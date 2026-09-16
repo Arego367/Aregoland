@@ -15,6 +15,8 @@
  * dieselbe Schuld-Übersicht. Die Schuld-Übersicht (`computeDebts`) rechnet aus
  * allen Ausgaben + bestätigten Ausgleichen die vereinfachten Paar-Schulden.
  */
+import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -375,6 +377,17 @@ function mergeById<T extends { id: string; updatedAt: string }>(key: LocalKey, c
  * Eingehendes Kosten-Item übernehmen (Ausgabe ODER Ausgleich). Die Absender-/
  * Mitglieds-Bindung prüft der Aufrufer (use-p2p-handlers). true, wenn übernommen.
  */
+/**
+ * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
+ * one? The receipt question for a packet `apply…` did not change: a duplicate or
+ * an older state is filed (the id lies here), a rejected one is not.
+ */
+export function isCostItemCovered(kind: CostItemKind, item: { id?: unknown; updatedAt?: unknown }): boolean {
+  const stored = readArr<Expense | Settlement>(kind === "expense" ? EXPENSE_KEY : SETTLE_KEY);
+  const at = typeof item?.updatedAt === "string" ? item.updatedAt : "";
+  return stored.some((s) => s.id === item?.id && (s.updatedAt ?? "") >= at);
+}
+
 export function applyReceivedCostItem(kind: CostItemKind, item: unknown): boolean {
   const i = item as Record<string, unknown>;
   if (!i || typeof i.id !== "string" || typeof i.groupId !== "string") return false;
@@ -482,10 +495,20 @@ function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
  * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
  * weiter versucht (**P16**).
  */
-export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement): boolean {
+export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement, ack: AckId = null): boolean {
   const rest = loadCostPending(roomId).filter((p) => p.item.id !== item.id);
-  return writeCostPending(roomId, [...rest, { kind, item }]);
+  return writeCostPending(roomId, [...rest, stampReceipt({ kind, item }, "group-area", ack)]);
 }
+
+/**
+ * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
+ * target does not acknowledge circle areas — then the own send success clears
+ * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
+ */
+export const costReceipts = receiptQueue<PendingCostItem>("group-area", {
+  load: (roomId) => loadCostPending(roomId) as WithReceipt<PendingCostItem>[],
+  write: writeCostPending,
+});
 
 export function removeCostPending(roomId: string, itemId: string): void {
   writeCostPending(roomId, loadCostPending(roomId).filter((p) => p.item.id !== itemId));

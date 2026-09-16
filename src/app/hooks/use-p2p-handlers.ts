@@ -140,7 +140,7 @@ import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, loadMomentPending, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, momentReceipts, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
@@ -150,13 +150,13 @@ import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
-import { applyReceivedPinboardEntry, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
-import { applyReceivedBringList, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedPinboardEntry, isPinboardEntryCovered, loadPinboardEntries, loadPinboardPending, pinboardReceipts, removePinboardPending } from "@/app/lib/pinboard";
+import { applyReceivedBringList, isBringSenderMember, bringReceipts, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
-import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
-import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
-import { applyReceivedCostItem, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
-import { applyReceivedBudgetItem, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
+import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, pollReceipts, removePollPending } from "@/app/lib/poll";
+import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending, timetableReceipts } from "@/app/lib/group-timetable";
+import { applyReceivedCostItem, isCostItemCovered, isCostSenderMember, costReceipts, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
+import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetSenderMember, budgetCount, budgetReceipts, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
@@ -166,12 +166,32 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
+import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
+import { removeCirclePendingByAckIds } from "@/app/lib/circle-receipt-queues";
+import type { SendRoom } from "@/app/lib/send-room";
+
+/** 1758l: a circle packet the handler could not place — a later run may. */
+const CIRCLE_NOT_PLACED_WHY =
+  "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
+/** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
+const CIRCLE_NOT_MEMBER_WHY =
+  "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";
+/** 1758l: a packet without the fields its branch needs never becomes placeable. */
+const CIRCLE_MALFORMED_WHY =
+  "The circle packet lacks the fields its branch needs (id, circle, kind). Sending the same packet again cannot change that.";
+/** 1758l: the consent gate's answer as a receipt verdict — the same mapping as the task branch. */
+function shareGateVerdict(gate: 'held' | 'dropped'): ReceiptVerdict {
+  return gate === 'held'
+    ? FILED
+    : neverFiled('Geteiltes aus diesem Kreis ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.');
+}
 import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
+  type ReceiptVerdict,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -939,30 +959,38 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       await flushTaskPendingQueue(manager, roomId);
     }
 
-    // Momente-Outbox (Kreis) — pro Peer-Room nachreichen
+    // Momente-Outbox (Kreis) — pro Peer-Room nachreichen.
+    //
+    // 1758l: durch den gemeinsamen Kreis-Lauf (`flushReceiptQueue`): wer
+    // quittiert, dessen Eintrag räumt die Quittung, sonst der Sende-Erfolg; Deckel
+    // und Frist je Eintrag. Alle vier Momente-Wege gehören zur Zeile `group-moment`.
     async function flushPendingMoments(roomId: string) {
-      const items = loadMomentPending(roomId);
-      // Alle vier Momente-Wege gehören zur Zeile `group-moment` (Rückzug inklusive).
-      const moment = { kind: 'group-moment', roomId, receipt: null, unackedBefore: 0, via: 'queue' } as const;
-      for (const item of items) {
-        let ok = false;
-        if (item.kind === 'post') {
-          // Die Bytes hängen seit 1461 nicht mehr am wartenden Paket, sondern im
-          // Medien-Speicher (`11 Kreis Modul.md` 11.37) — für die Leitung werden sie hier wieder angehängt.
-          // `null` = sie liegen nicht mehr hier (Aufräum-Lauf, Rückzug): dann
-          // fällt das Paket aus der Warteschlange, statt sie für immer zu
-          // blockieren. Ein Moment ohne sein Bild ist nicht der Moment, den
-          // jemand geteilt hat.
-          const wire = await inlineMomentMedia(item.moment);
-          if (!wire) { removeMomentPending(roomId, item); continue; }
-          ok = await resendFromQueue(moment, (raum) => manager.sendMoment(raum, wire));
-        }
-        else if (item.kind === 'revoke') ok = await resendFromQueue(moment, (raum) => manager.sendMomentRevoke(raum, item.msg, item.groupId ?? sendingGroupIdOfMoment(item.momentId)));
-        else if (item.kind === 'react') ok = await resendFromQueue(moment, (raum) => manager.sendMomentReact(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
-        else ok = await resendFromQueue(moment, (raum) => manager.sendMomentComment(raum, item.msg, sendingGroupIdOfMoment(item.momentId)));
-        if (ok) removeMomentPending(roomId, item);
-        else break;
-      }
+      momentReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: momentReceipts,
+        peerAcknowledges: manager.peerSupportsGroupAreaAck(roomId),
+        items: loadMomentPending(roomId),
+        send: async (item, ob, marks) => {
+          const moment = { kind: 'group-moment', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' } as const;
+          const mitKennung = <M extends object>(m: M): M => (ob ? { ...m, _ob: ob } : m);
+          if (item.kind === 'post') {
+            // Die Bytes hängen seit 1461 nicht mehr am wartenden Paket, sondern im
+            // Medien-Speicher (`11 Kreis Modul.md` 11.37) — für die Leitung werden sie hier wieder angehängt.
+            // `null` = sie liegen nicht mehr hier (Aufräum-Lauf, Rückzug): dann
+            // fällt das Paket aus der Warteschlange, statt sie für immer zu
+            // blockieren. Ein Moment ohne sein Bild ist nicht der Moment, den
+            // jemand geteilt hat.
+            const wire = await inlineMomentMedia(item.moment);
+            if (!wire) { removeMomentPending(roomId, item); return 'skip'; }
+            return resendFromQueue(moment, (raum) => manager.sendMoment(raum, wire, ob));
+          }
+          if (item.kind === 'revoke') return resendFromQueue(moment, (raum) => manager.sendMomentRevoke(raum, mitKennung(item.msg), item.groupId ?? sendingGroupIdOfMoment(item.momentId)));
+          if (item.kind === 'react') return resendFromQueue(moment, (raum) => manager.sendMomentReact(raum, mitKennung(item.msg), sendingGroupIdOfMoment(item.momentId)));
+          return resendFromQueue(moment, (raum) => manager.sendMomentComment(raum, mitKennung(item.msg), sendingGroupIdOfMoment(item.momentId)));
+        },
+        clearOnSendOk: (item) => removeMomentPending(roomId, item),
+      });
     }
 
     // Taschengeld (11.14) — Einstellungen, Buchungen + Anfragen nachreichen
@@ -998,21 +1026,38 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Die sechs Kreis-Bereiche (Pinnwand, Bringliste, Abstimmung, Stundenplan,
     // Kosten, Budget) gehören zur Zeile `group-area` — ihr Nachsenden geht durch
-    // die Nachsende-Tür (1825d). Sie räumen über den eigenen Sende-Erfolg: ein
-    // Eintrag liegt nur, weil sein erstes Senden scheiterte.
-    const bereich = (roomId: string) =>
-      ({ kind: 'group-area', roomId, receipt: null, unackedBefore: 0, via: 'queue' } as const);
+    // die Nachsende-Tür (1825d). 1758l: und durch den gemeinsamen Kreis-Lauf
+    // (`flushReceiptQueue`) — geräumt wird je Ziel von der Quittung oder vom
+    // Sende-Erfolg, mit Deckel und Frist je Eintrag.
+    async function flushBereich<T extends object>(
+      roomId: string,
+      ops: ReceiptQueueOps<T>,
+      items: WithReceipt<T>[],
+      send: (item: T, raum: SendRoom, me: { deviceId: string }, ob: string | null) => Promise<boolean>,
+      clearOnSendOk: (item: WithReceipt<T>) => void,
+    ): Promise<void> {
+      const me = loadIdentity();
+      if (!me) return;
+      ops.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops,
+        peerAcknowledges: manager.peerSupportsGroupAreaAck(roomId),
+        items,
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'group-area', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
+          (raum) => send(item, raum, me, ob),
+        ),
+        clearOnSendOk,
+      });
+    }
+    const kennung = (ob: string | null) => (ob ? { _ob: ob } : {});
 
     // Pinnwand-Einträge (11.18) — pro Peer-Room nachreichen
     async function flushPendingPinboard(roomId: string) {
-      const items = loadPinboardPending(roomId);
-      for (const entry of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendPinboard(raum, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry }));
-        if (ok) removePinboardPending(roomId, entry.id, entry.updatedAt);
-        else break;
-      }
+      await flushBereich(roomId, pinboardReceipts, loadPinboardPending(roomId),
+        (entry, raum, me, ob) => manager.sendPinboard(raum, { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry, ...kennung(ob) }),
+        (entry) => removePinboardPending(roomId, entry.id, entry.updatedAt));
     }
 
     // Anhänge (11.20) — je Peer-Room nachreichen: Id aus der Outbox, Blob aus IndexedDB.
@@ -1031,14 +1076,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // „Wer bringt was"-Listen (11.19) — pro Peer-Room nachreichen
     async function flushPendingBring(roomId: string) {
-      const items = loadBringPending(roomId);
-      for (const list of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendBringList(raum, { _t: 'bring_list_post', senderDeviceId: me.deviceId, list }));
-        if (ok) removeBringPending(roomId, list.id);
-        else break;
-      }
+      await flushBereich(roomId, bringReceipts, loadBringPending(roomId),
+        (list, raum, me, ob) => manager.sendBringList(raum, { _t: 'bring_list_post', senderDeviceId: me.deviceId, list, ...kennung(ob) }),
+        (list) => removeBringPending(roomId, list.id));
     }
 
     // Einkaufsliste (5.62) — pro Haushalts-Peer-Room den wartenden Voll-Stand nachreichen
@@ -1056,50 +1096,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Abstimmungen (11.21) — pro Peer-Room nachreichen
     async function flushPendingPoll(roomId: string) {
-      const items = loadPollPending(roomId);
-      for (const poll of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendPoll(raum, { _t: 'poll_post', senderDeviceId: me.deviceId, poll }));
-        if (ok) removePollPending(roomId, poll.id);
-        else break;
-      }
+      await flushBereich(roomId, pollReceipts, loadPollPending(roomId),
+        (poll, raum, me, ob) => manager.sendPoll(raum, { _t: 'poll_post', senderDeviceId: me.deviceId, poll, ...kennung(ob) }),
+        (poll) => removePollPending(roomId, poll.id));
     }
 
     // Stundenpläne (11.28) — pro Peer-Room nachreichen
     async function flushPendingTimetable(roomId: string) {
-      const items = loadTimetablePending(roomId);
-      for (const plan of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendTimetablePlan(raum, { _t: 'timetable_plan', senderDeviceId: me.deviceId, plan }));
-        if (ok) removeTimetablePending(roomId, plan.id);
-        else break;
-      }
+      await flushBereich(roomId, timetableReceipts, loadTimetablePending(roomId),
+        (plan, raum, me, ob) => manager.sendTimetablePlan(raum, { _t: 'timetable_plan', senderDeviceId: me.deviceId, plan, ...kennung(ob) }),
+        (plan) => removeTimetablePending(roomId, plan.id));
     }
 
     // Kosten-Items (11.22) — Ausgaben/Ausgleiche pro Peer-Room nachreichen
     async function flushPendingCost(roomId: string) {
-      const items = loadCostPending(roomId);
-      for (const p of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendCostItem(raum, { _t: 'cost_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item }));
-        if (ok) removeCostPending(roomId, p.item.id);
-        else break;
-      }
+      await flushBereich(roomId, costReceipts, loadCostPending(roomId),
+        (p, raum, me, ob) => manager.sendCostItem(raum, { _t: 'cost_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item, ...kennung(ob) }),
+        (p) => removeCostPending(roomId, p.item.id));
     }
 
     // Budget-Items (11.23) — pro Peer-Room nachreichen
     async function flushPendingBudget(roomId: string) {
-      const items = loadBudgetPending(roomId);
-      for (const p of items) {
-        const me = loadIdentity();
-        if (!me) return;
-        const ok = await resendFromQueue(bereich(roomId), (raum) => manager.sendBudgetItem(raum, { _t: 'budget_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item }));
-        if (ok) removeBudgetPending(roomId, p);
-        else break;
-      }
+      await flushBereich(roomId, budgetReceipts, loadBudgetPending(roomId),
+        (p, raum, me, ob) => manager.sendBudgetItem(raum, { _t: 'budget_item', senderDeviceId: me.deviceId, kind: p.kind, item: p.item, ...kennung(ob) }),
+        (p) => removeBudgetPending(roomId, p));
     }
 
     // Familien-Runden (11.15) — pro Peer-Room nachreichen
@@ -2248,40 +2268,48 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
 
     // Kreis-Momente: Übernahme mit Absender-Bindung (der behauptete Autor muss
     // konto-gebunden zum Transport-Peer gehören — Prüfung in moments.ts).
-    manager.onMomentPost((roomId, moment) => {
+    manager.onMomentPost(async (roomId, moment) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // Asynchron seit 1461: die Bytes gehen erst in den Medien-Speicher, dann
       // der Eintrag in den Feed. Die Meldung hängt weiter am ECHTEN Ergebnis —
       // 873g/G10: `applyReceivedMoment` liefert true nur bei wirklich
       // neuem/neuerem Moment (ein Re-Delivery desselben gibt false).
-      void applyReceivedMoment(moment, peerId).then((applied) => {
-        if (!applied || !decideNotif('moments', { senderDeviceId: peerId }).show) return;
+      const applied = await applyReceivedMoment(moment, peerId);
+      if (applied && decideNotif('moments', { senderDeviceId: peerId }).show) {
         setToast({
           text: i18n.t('settings.notifToastNewMoment'),
           type: 'info',
           onClick: () => deliverNotificationTarget({ screen: 'kreis' }),
         });
-      });
+      }
+      // 1758l: a re-delivery gives `false` and is filed all the same — the moment lies here.
+      return applied || isMomentCovered(moment) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
     manager.onMomentRevoke((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      applyRemoteMomentRevoke(msg, peerId);
+      if (applyRemoteMomentRevoke(msg, peerId)) return FILED;
+      // 1758l: what the revoke is for — the moment not standing here — already
+      // holds when it is not in the feed (revoked before, or never arrived). A
+      // refused revoke leaves it standing: not filed, it may come again.
+      return loadMoments().some((m) => m.id === msg.momentId) ? notYetFiled(CIRCLE_NOT_PLACED_WHY) : FILED;
     });
     manager.onMomentReact((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      applyMomentReaction(msg, peerId);
+      // 1758l: a duplicate merges without effect and reports success — filed.
+      // `false` is a rejected sender or a moment that is not (yet) here.
+      return applyMomentReaction(msg, peerId) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
     manager.onMomentComment((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      applyMomentComment(msg, peerId);
+      return applyMomentComment(msg, peerId) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // Gruppen-Anruf-Klingeln (11.12): live-only über die 1:1-Leitung. Der
@@ -2413,33 +2441,36 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Pinnwand (11.18): Eintrag eines Mitglieds — Absender-Bindung + Gruppen-
     // Mitgliedschaft prüft `applyReceivedPinboardEntry` selbst, LWW je Eintrag.
     manager.onPinboardPost((roomId, msg) => {
-      if (!msg?.entry) return;
+      if (!msg?.entry) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       // Absender-Bindung wie bei den Geschwister-Handlern (bring/poll/cost/budget):
       // ohne sie könnte ein Fremder mit gefälschtem `senderDeviceId` (= eigene ID oder
       // Verwalter-ID) das Zustimmungs-Gate umgehen. `applyReceivedPinboardEntry` bindet
       // zusätzlich `entry.authorDeviceId` + Mitgliedschaft.
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
       // Zustimmung beim Teilen (864): eine neue Pinnwand eines Nicht-Verwalters
       // erst nach Annehmen; danach fließen weitere Einträge (isKnown) ohne Abfrage.
-      if (gateIncomingShare({ kind: 'pinboard', objectId: msg.entry.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ entry: msg.entry, peerId }] } }) !== 'apply') return;
-      applyReceivedPinboardEntry(msg.entry, peerId);
+      const gate = gateIncomingShare({ kind: 'pinboard', objectId: msg.entry.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ entry: msg.entry, peerId }] } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      return applyReceivedPinboardEntry(msg.entry, peerId) || isPinboardEntryCovered(msg.entry) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // „Wer bringt was" (11.19): der SENDER (nicht ein einzelner Autor) muss ein
     // Mitglied der Gruppe sein — konto-gebunden zum Peer + in loadGroupMembers.
     manager.onBringList((roomId, msg) => {
-      if (!msg?.list?.groupId) return;
+      if (!msg?.list?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isBringSenderMember(msg.list.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // Zustimmung beim Teilen (864): eine neue „Wer bringt was"-Liste erst nach Annehmen.
-      if (gateIncomingShare({ kind: 'bring_list', objectId: msg.list.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title, payload: { list: msg.list } }) !== 'apply') return;
-      applyReceivedBringList(msg.list);
+      const gate = gateIncomingShare({ kind: 'bring_list', objectId: msg.list.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.list.title, payload: { list: msg.list } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      // The merge writes whenever the list is valid, a duplicate included — `false` is a rejected or unstored list.
+      return applyReceivedBringList(msg.list) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // Einkaufsliste (5.62): kontakt-basiert (nicht gruppen-, sondern haushalts-
@@ -2463,62 +2494,66 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Abstimmung (11.21): der SENDER muss ein Mitglied der Gruppe sein —
     // konto-gebunden zum Peer + in loadGroupMembers. Merge per Wähler-LWW.
     manager.onPoll((roomId, msg) => {
-      if (!msg?.poll?.groupId) return;
+      if (!msg?.poll?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!isPollSenderMember(msg.poll.groupId, msg.senderDeviceId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isPollSenderMember(msg.poll.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // Zustimmung beim Teilen (864): eine neue Umfrage erst nach Annehmen; danach
       // fließen Stimmen/Änderungen zur angenommenen Umfrage (isKnown) ohne Abfrage.
-      if (gateIncomingShare({ kind: 'poll', objectId: msg.poll.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.poll.question, payload: { poll: msg.poll } }) !== 'apply') return;
-      applyReceivedPoll(msg.poll);
+      const gate = gateIncomingShare({ kind: 'poll', objectId: msg.poll.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.poll.question, payload: { poll: msg.poll } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      return applyReceivedPoll(msg.poll) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // Stundenplan (11.28): der SENDER muss ein Mitglied der Gruppe sein —
     // konto-gebunden zum Peer + in loadGroupMembers. Merge pro Feld/Zeile/Eintrag.
     manager.onTimetablePlan((roomId, msg) => {
-      if (!msg?.plan?.groupId) return;
+      if (!msg?.plan?.groupId) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!isTimetableSenderMember(msg.plan.groupId, msg.senderDeviceId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isTimetableSenderMember(msg.plan.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // Zustimmung beim Teilen (864): ein neuer Plan erst nach Annehmen; danach
       // fließen Änderungen am angenommenen Plan (isKnown) ohne Abfrage.
-      if (gateIncomingShare({ kind: 'timetable', objectId: msg.plan.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.plan.name, payload: { plan: msg.plan } }) !== 'apply') return;
-      applyReceivedTimetablePlan(msg.plan);
+      const gate = gateIncomingShare({ kind: 'timetable', objectId: msg.plan.id, fromDeviceId: msg.senderDeviceId, peerId, title: msg.plan.name, payload: { plan: msg.plan } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      return applyReceivedTimetablePlan(msg.plan) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // Kosten-Item (11.22): der SENDER muss ein Mitglied der Gruppe sein —
     // konto-gebunden zum Peer + in loadGroupMembers. Merge union-nach-Id + LWW.
     manager.onCostItem((roomId, msg) => {
-      if (!msg?.item?.groupId || (msg.kind !== 'expense' && msg.kind !== 'settlement')) return;
+      if (!msg?.item?.groupId || (msg.kind !== 'expense' && msg.kind !== 'settlement')) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!isCostSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isCostSenderMember(msg.item.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // Zustimmung beim Teilen (864): eine neue Kosten-Aufteilung erst nach Annehmen;
       // danach fließen weitere Posten der angenommenen Gruppe (isKnown) ohne Abfrage.
-      if (gateIncomingShare({ kind: 'cost', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item }] } }) !== 'apply') return;
-      applyReceivedCostItem(msg.kind, msg.item);
+      const gate = gateIncomingShare({ kind: 'cost', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item }] } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      return applyReceivedCostItem(msg.kind, msg.item) || isCostItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // Budget-Item (11.23): Einstellung/Ausgabe eines persönlichen Frei-Betrags.
     // Drei Schichten: Absender konto-gebunden zum Peer (kein Spoofing) + Mitglied
     // der Gruppe + Eigentümer-Regel (prüft die Lib: nur das eigene Budget).
     manager.onBudgetItem((roomId, msg) => {
-      if (!msg?.item?.groupId || (msg.kind !== 'config' && msg.kind !== 'entry')) return;
+      if (!msg?.item?.groupId || (msg.kind !== 'config' && msg.kind !== 'entry')) return neverFiled(CIRCLE_MALFORMED_WHY);
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      if (!isBudgetSenderMember(msg.item.groupId, msg.senderDeviceId)) return;
+      if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return notYetFiled(SENDER_UNPROVEN_WHY);
+      if (!isBudgetSenderMember(msg.item.groupId, msg.senderDeviceId)) return notYetFiled(CIRCLE_NOT_MEMBER_WHY);
       // Zustimmung beim Teilen (864): ein neues geteiltes Budget erst nach Annehmen;
       // danach fließen weitere Budget-Posten der Gruppe (isKnown) ohne Abfrage.
-      if (gateIncomingShare({ kind: 'budget', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item, senderDeviceId: msg.senderDeviceId }] } }) !== 'apply') return;
-      applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId);
+      const gate = gateIncomingShare({ kind: 'budget', objectId: msg.item.groupId, fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { items: [{ kind: msg.kind, item: msg.item, senderDeviceId: msg.senderDeviceId }] } });
+      if (gate !== 'apply') return shareGateVerdict(gate);
+      return applyReceivedBudgetItem(msg.kind, msg.item, msg.senderDeviceId) || isBudgetItemCovered(msg.kind, msg.item) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
     // Anhang (11.20): reassemblierter Blob eines Mitglieds — Absender-Bindung
@@ -3788,6 +3823,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onPacketAck((roomId, ackIds) => {
       removeTaskPendingByAckIds(roomId, ackIds);
       removeCalendarPendingByAckIds(roomId, ackIds);
+      removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
       // Behauptung. Das Ziel steht in der Kennung selbst; die Gegenseite hat sie

@@ -587,15 +587,15 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
 
   // Eine Sorte ohne Quittung legt keine Erwartung an. BIS 1758 STAND HIER DIE
   // KREIS-NACHRICHT — sie hat seither eine (`msg_ack` auch im `group_msg`-Zweig).
-  // An ihre Stelle tritt der Kreis-BEREICH: fuer ihn gibt es weiter keine, seine
-  // Zeile sagt `own-send-ok`.
+  // An ihre Stelle trat der Kreis-BEREICH, bis auch er eine bekam (1758l);
+  // jetzt steht hier der Familien-Punkt — seine Zeile sagt `own-send-ok`.
   const g = "qu-g-00000000000000000";
   const gAcks = new Map();
-  const [zg] = deliveryTargetsFor("group-area", { fromDeviceId: ICH, anchors: [g] });
+  const [zg] = deliveryTargetsFor("family-reward", { fromDeviceId: ICH, anchors: [g] });
   clearProbe("delivery");
-  await deliver("group-area", { fromDeviceId: ICH, anchors: [g] }, draht({ erreicht: new Set([g]), acks: gAcks }));
+  await deliver("family-reward", { fromDeviceId: ICH, anchors: [g] }, draht({ erreicht: new Set([g]), acks: gAcks }));
   noteDeliveryReceipts(zg.roomId, ["irgendwas", String(gAcks.get(g))]);
-  ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Kreis-Bereich: keine Quittung behauptet");
+  ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Familien-Punkt: keine Quittung behauptet");
 
   // Eine Datei an eine Gegenseite, die Dateien nicht quittiert.
   const f = "qu-f-00000000000000000";
@@ -735,7 +735,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const r1 = await resendFromQueue({ kind: "message", roomId: zx.roomId, receipt: "m-ns1", unackedBefore: 2, via: "queue" }, async () => true);
   const r2 = await resendFromQueue({ kind: "message", roomId: zy.roomId, receipt: "m-ns2", unackedBefore: 0, via: "queue" }, async () => false);
   const r3 = await resendFromQueue({ kind: "calendar", roomId: zy.roomId, receipt: null, unackedBefore: null, via: "delta" }, async () => true);
-  const r4 = await resendFromQueue({ kind: "group-area", roomId: zy.roomId, receipt: null, unackedBefore: 0, via: "queue" }, async () => true);
+  const r4 = await resendFromQueue({ kind: "family-reward", roomId: zy.roomId, receipt: null, unackedBefore: 0, via: "queue" }, async () => true);
   ok(r1 === true && r2 === false && r3 === true && r4 === true, "mit Sonde: jedes Ergebnis kommt unveraendert zurueck");
   const z = (await eintraege()).filter((e) => art(e) === "nachsenden");
   ok(z.length === 4, `je Nachsenden genau eine Zeile (${z.length})`);
@@ -752,7 +752,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   ok(l1.includes(T.receiptExpected) && l2.includes(T.receiptExpected), "Text: Quittung erwartet (aus der Zeile)");
   ok(l3.includes(T.viaDelta) && !l3.includes(`${T.resendAttempt} `) && l3.includes(T.receiptNone),
      "Delta: als Nachlieferung benannt, ohne Versuchs-Zahl, ohne Quittungs-Kennung");
-  ok(l4.includes("(group-area)") && l4.includes(T.receiptSortNo), "Kreis-Bereich: diese Sorte quittiert nicht (aus der Zeile)");
+  ok(l4.includes("(family-reward)") && l4.includes(T.receiptSortNo), "Familien-Punkt: diese Sorte quittiert nicht (aus der Zeile)");
   ok(!z.map(zeile).join("\n").includes("203.0.113.7"), "keine Adresse im Nachsende-Mitschnitt");
 
   // Wirft der Rueckruf, wirft auch die Nachsende-Tuer — und die Zeile sagt „nicht angenommen".

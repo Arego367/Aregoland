@@ -8,6 +8,8 @@
  * wiederbelebt. Foto/Datei-Anhang folgt (teilt den chunked Anhang-Transport
  * mit den Kosten-Belegen) — dieser erste Bau trägt Text + Link.
  */
+import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -176,6 +178,15 @@ export function applyReceivedPinboardEntry(incoming: PinboardEntry, transportPee
  * Absender ist per Konstruktion ein eigenes Gerät — und gespiegelt wird auch,
  * was ein KONTAKT geschrieben hat (wie beim Chat-Spiegel und bei den Momenten).
  */
+/**
+ * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
+ * one? The receipt question for a packet `apply…` did not change: a duplicate or
+ * an older state is filed (the id lies here), a rejected one is not.
+ */
+export function isPinboardEntryCovered(incoming: PinboardEntry): boolean {
+  return readAll().some((e) => e.id === incoming?.id && (e.updatedAt ?? "") >= (incoming.updatedAt ?? ""));
+}
+
 export function applySyncedPinboardEntry(incoming: PinboardEntry): boolean {
   return mergeIncomingPinboardEntry(incoming);
 }
@@ -232,10 +243,20 @@ function writePinboardPending(roomId: string, items: PinboardEntry[]): boolean {
  * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
  * weiter versucht (**P16**).
  */
-export function addPinboardPending(roomId: string, entry: PinboardEntry): boolean {
+export function addPinboardPending(roomId: string, entry: PinboardEntry, ack: AckId = null): boolean {
   const rest = loadPinboardPending(roomId).filter((e) => e.id !== entry.id);
-  return writePinboardPending(roomId, [...rest, entry]);
+  return writePinboardPending(roomId, [...rest, stampReceipt(entry, "group-area", ack)]);
 }
+
+/**
+ * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
+ * target does not acknowledge circle areas — then the own send success clears
+ * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
+ */
+export const pinboardReceipts = receiptQueue<PinboardEntry>("group-area", {
+  load: (roomId) => loadPinboardPending(roomId) as WithReceipt<PinboardEntry>[],
+  write: writePinboardPending,
+});
 
 export function removePinboardPending(roomId: string, id: string, updatedAt: string): void {
   writePinboardPending(roomId, loadPinboardPending(roomId).filter((e) => !(e.id === id && e.updatedAt === updatedAt)));

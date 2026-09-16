@@ -11,6 +11,8 @@
  * Zeitstempel (`titleUpdatedAt`/`deletedAt`). Posten werden nie hart gelöscht,
  * sondern `removed`-markiert (LWW), damit ein Nachzügler nichts wiederbelebt.
  */
+import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -306,10 +308,20 @@ function writeBringPending(roomId: string, items: BringList[]): boolean {
  * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
  * weiter versucht (**P16**).
  */
-export function addBringPending(roomId: string, list: BringList): boolean {
+export function addBringPending(roomId: string, list: BringList, ack: AckId = null): boolean {
   const rest = loadBringPending(roomId).filter((l) => l.id !== list.id);
-  return writeBringPending(roomId, [...rest, list]);
+  return writeBringPending(roomId, [...rest, stampReceipt(list, "group-area", ack)]);
 }
+
+/**
+ * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
+ * target does not acknowledge circle areas — then the own send success clears
+ * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
+ */
+export const bringReceipts = receiptQueue<BringList>("group-area", {
+  load: (roomId) => loadBringPending(roomId) as WithReceipt<BringList>[],
+  write: writeBringPending,
+});
 
 export function removeBringPending(roomId: string, listId: string): void {
   writeBringPending(roomId, loadBringPending(roomId).filter((l) => l.id !== listId));

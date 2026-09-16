@@ -25,6 +25,8 @@
  * an, wenn der Absender konto-gebunden zum `memberDeviceId` ist (niemand setzt oder
  * bebucht ein fremdes Budget) UND Mitglied der Gruppe ist.
  */
+import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import {
@@ -466,6 +468,22 @@ export function applyIncomingBudgetEntry(raw: unknown): boolean {
  * nur, wenn der Absender konto-gebunden zum `memberDeviceId` ist — niemand setzt
  * oder bebucht ein fremdes Budget.
  */
+/**
+ * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
+ * one? The receipt question for a packet `apply…` did not change: a duplicate or
+ * an older state is filed (the id lies here), a rejected one is not.
+ */
+export function isBudgetItemCovered(kind: BudgetItemKind, item: unknown): boolean {
+  const i = item as { id?: unknown; groupId?: unknown; memberDeviceId?: unknown; updatedAt?: unknown } | null;
+  const at = typeof i?.updatedAt === "string" ? i.updatedAt : "";
+  if (kind === "config") {
+    if (typeof i?.groupId !== "string" || typeof i?.memberDeviceId !== "string") return false;
+    const stored = readConfigs()[budgetConfigKey(i.groupId, i.memberDeviceId)];
+    return !!stored && (stored.updatedAt ?? "") >= at;
+  }
+  return readLedger().some((e) => e.id === i?.id && (e.updatedAt ?? e.createdAt ?? "") >= at);
+}
+
 export function applyReceivedBudgetItem(kind: BudgetItemKind, item: unknown, senderDeviceId: string): boolean {
   const owner = (item as { memberDeviceId?: unknown })?.memberDeviceId;
   if (typeof owner !== "string" || !owner) return false;
@@ -567,11 +585,21 @@ function slotOf(p: PendingBudgetItem): string {
  * `local-store.ts`) — was nicht eingereiht werden konnte, gilt als nicht
  * abgeschickt und wird weiter versucht (**P16**).
  */
-export function addBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
+export function addBudgetPending(roomId: string, item: PendingBudgetItem, ack: AckId = null): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
-  queue.push(item);
+  queue.push(stampReceipt(item, "group-area", ack));
   return writeLocalList(pendingKey(roomId), queue.slice(-PENDING_CAP_PER_ROOM));
 }
+
+/**
+ * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
+ * target does not acknowledge circle areas — then the own send success clears
+ * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
+ */
+export const budgetReceipts = receiptQueue<PendingBudgetItem>("group-area", {
+  load: (roomId) => loadBudgetPending(roomId) as WithReceipt<PendingBudgetItem>[],
+  write: (roomId, items) => writeLocalList(pendingKey(roomId), items),
+});
 
 export function removeBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));

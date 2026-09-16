@@ -180,6 +180,8 @@ export interface P2PIdentityInfo {
    *  {@link deliveryCapable}: eine Fassung zwischen 802 und 1758 kennt die
    *  1:1-Quittung und echot im Kreis-Zweig trotzdem nichts. */
   groupAckCapable?: boolean;
+  /** 1758l: circle areas and moments are acknowledged (`pkt_ack` on `_ob`). */
+  groupAreaAckCapable?: boolean;
   /** Card 0.70: die höchste Fassung des schlanken Umschlags am Datenkanal, die
    *  die Gegenseite liest (`wire-frame.ts`). Fehlt sie, bekommt sie das alte Format. */
   compactWire?: number;
@@ -805,6 +807,12 @@ interface Conn {
    *  bisher „gesendet = raus": vorab vorgemerkt ginge das Foto bei jedem
    *  Wiederverbinden noch einmal komplett hinaus, bis der Deckel greift. */
   peerGroupAckCapable?: boolean;
+  /** 1758l: Die Gegenseite quittiert Kreis-Bereiche und Momente
+   *  (`groupAreaAckCapable`, `pkt_ack` auf `_ob`). Ein EIGENES Merkmal und nicht
+   *  {@link peerGroupAckCapable}: eine Fassung zwischen 1758e und 1758l quittiert
+   *  Kreis-Text und -Datei, echot bei den Bereichen aber nichts — sie hielte den
+   *  Eintrag sonst bis zum Deckel. Gesetzt und vergessen an derselben Stelle. */
+  peerGroupAreaAckCapable?: boolean;
   /** Card 0.70: Fassung des schlanken Umschlags, die die Gegenseite in ihrer
    *  Vorstellung angesagt hat (`compactWire`) — gesetzt an derselben Stelle wie
    *  {@link peerHaveCapable} und wie sie beim Abriss vergessen. Ohne Ansage geht
@@ -1181,6 +1189,8 @@ export interface MomentWire {
 /** Moment-Kopf: Metadaten + Medien-Chunk-Zahl (0 = ohne Medien, Paket komplett). */
 export interface MomentStartMessage {
   _t: 'moment_start';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   momentId: string;
   moment: MomentWire;
   totalChunks: number;
@@ -1191,6 +1201,8 @@ export interface MomentStartMessage {
 /** Herz-Reaktion einer Person auf einen Moment (on=false nimmt sie zurück). */
 export interface MomentReactMessage {
   _t: 'moment_react';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   momentId: string;
   deviceId: string;
   name: ShareableName;
@@ -1201,6 +1213,8 @@ export interface MomentReactMessage {
 /** Kommentar zu einem Moment (Insert-only, Union per Kommentar-Id). */
 export interface MomentCommentMessage {
   _t: 'moment_comment';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   momentId: string;
   comment: { id: string; authorDeviceId: string; authorName: ShareableName; text: string; createdAt: string };
 }
@@ -1358,6 +1372,8 @@ export interface GroupAreaConfigMessage {
 /** Ein Pinnwand-Eintrag (11.18) — Text/Link, LWW über updatedAt (Löschen = deleted). */
 export interface PinboardMessage {
   _t: 'pinboard_post';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   senderDeviceId: string;
   entry: {
     id: string;
@@ -1378,6 +1394,8 @@ export interface PinboardMessage {
 /** Eine „Wer bringt was"-Liste (11.19) — pro Feld + pro Posten LWW. */
 export interface BringListMessage {
   _t: 'bring_list_post';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   senderDeviceId: string;
   list: {
     id: string;
@@ -1407,6 +1425,8 @@ export interface ShoppingListMessage {
 /** Eine Abstimmung (11.21) — Meta per LWW, Stimmen pro Wähler per LWW (Union). */
 export interface PollMessage {
   _t: 'poll_post';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   senderDeviceId: string;
   poll: {
     id: string;
@@ -1437,6 +1457,8 @@ export interface PollMessage {
  */
 export interface TimetablePlanMessage {
   _t: 'timetable_plan';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   senderDeviceId: string;
   plan: TimetablePlan;
 }
@@ -1444,6 +1466,8 @@ export interface TimetablePlanMessage {
 /** Ein Kosten-Item (11.22) — Ausgabe ODER Ausgleich; Union-nach-Id + LWW. */
 export interface CostItemMessage {
   _t: 'cost_item';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   senderDeviceId: string;
   kind: 'expense' | 'settlement';
   item: {
@@ -1478,6 +1502,8 @@ export interface CostItemMessage {
  */
 export interface BudgetItemMessage {
   _t: 'budget_item';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   senderDeviceId: string;
   kind: 'config' | 'entry';
   item: {
@@ -1537,6 +1563,8 @@ export interface MomentChunkMessage {
 /** Autor zieht einen Moment zurück — Empfänger räumt lokal. */
 export interface MomentRevokeMessage {
   _t: 'moment_revoke';
+  /** 1758l: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   momentId: string;
   authorDeviceId: string;
   deletedAt: string;
@@ -1974,28 +2002,28 @@ export class P2PManager {
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) | null = null;
   private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => void) | null = null;
   private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => void) | null = null;
-  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) | null = null;
-  private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => void) | null = null;
-  private momentReactCb: ((roomId: string, msg: MomentReactMessage) => void) | null = null;
+  private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => ReceiptResult) | null = null;
+  private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => ReceiptResult) | null = null;
+  private momentReactCb: ((roomId: string, msg: MomentReactMessage) => ReceiptResult) | null = null;
   private groupCallRingCb: ((roomId: string, msg: GroupCallRingMessage) => void) | null = null;
   private groupCallCancelCb: ((roomId: string, msg: GroupCallCancelMessage) => void) | null = null;
   private groupCallKeyCb: ((roomId: string, msg: GroupCallKeyMessage) => void) | null = null;
   private pocketMoneyConfigCb: ((roomId: string, msg: PocketMoneyConfigMessage) => void) | null = null;
   private groupAreaConfigCb: ((roomId: string, msg: GroupAreaConfigMessage) => void) | null = null;
-  private pinboardCb: ((roomId: string, msg: PinboardMessage) => void) | null = null;
-  private bringListCb: ((roomId: string, msg: BringListMessage) => void) | null = null;
+  private pinboardCb: ((roomId: string, msg: PinboardMessage) => ReceiptResult) | null = null;
+  private bringListCb: ((roomId: string, msg: BringListMessage) => ReceiptResult) | null = null;
   private shoppingListCb: ((roomId: string, msg: ShoppingListMessage) => void) | null = null;
-  private pollCb: ((roomId: string, msg: PollMessage) => void) | null = null;
-  private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => void) | null = null;
-  private costItemCb: ((roomId: string, msg: CostItemMessage) => void) | null = null;
-  private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => void) | null = null;
+  private pollCb: ((roomId: string, msg: PollMessage) => ReceiptResult) | null = null;
+  private timetableCb: ((roomId: string, msg: TimetablePlanMessage) => ReceiptResult) | null = null;
+  private costItemCb: ((roomId: string, msg: CostItemMessage) => ReceiptResult) | null = null;
+  private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => ReceiptResult) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
   private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => void) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
-  private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => void) | null = null;
+  private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
-  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video' }>();
+  private momentBuffers = new Map<string, { moment: MomentWire; totalChunks: number; chunks: string[]; received: number; mediaKind: 'photo' | 'video'; ob?: string }>();
   private attachmentBuffers = new Map<string, { senderDeviceId: string; mime: string; groupId: string; scope?: 'group' | 'task'; totalChunks: number; chunks: string[]; received: number }>();
   private attachmentCb: ((roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) | null = null;
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
@@ -2243,6 +2271,8 @@ export class P2PManager {
   /** 1758: Quittiert diese Gegenseite Kreis-Inhalte? Entscheidet, ob ein
    *  Kreis-Foto vorab vorgemerkt wird und ob die Quittung den Eintrag räumt. */
   peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }
+  /** 1758l: quittiert die Gegenseite Kreis-Bereiche und Momente? */
+  peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
   /** 1816 (Card 0.69): Versteht die Gegenseite die Nachfrage vor dem Nachsenden? */
   peerSupportsHaveAsk(roomId: string): boolean {
     const c = this.conns.get(roomId);
@@ -2298,27 +2328,27 @@ export class P2PManager {
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) { this.taskInviteDeclineCb = cb; }
   onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => void) { this.taskApprovalReportCb = cb; }
   onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => void) { this.taskApprovalDecisionCb = cb; }
-  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => void) { this.momentPostCb = cb; }
-  onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => void) { this.momentRevokeCb = cb; }
-  onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => void) { this.momentReactCb = cb; }
+  onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => ReceiptResult) { this.momentPostCb = cb; }
+  onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => ReceiptResult) { this.momentRevokeCb = cb; }
+  onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => ReceiptResult) { this.momentReactCb = cb; }
   onGroupCallRing(cb: (roomId: string, msg: GroupCallRingMessage) => void) { this.groupCallRingCb = cb; }
   onGroupCallCancel(cb: (roomId: string, msg: GroupCallCancelMessage) => void) { this.groupCallCancelCb = cb; }
   onGroupCallKey(cb: (roomId: string, msg: GroupCallKeyMessage) => void) { this.groupCallKeyCb = cb; }
   onPocketMoneyConfig(cb: (roomId: string, msg: PocketMoneyConfigMessage) => void) { this.pocketMoneyConfigCb = cb; }
   onGroupAreaConfig(cb: (roomId: string, msg: GroupAreaConfigMessage) => void) { this.groupAreaConfigCb = cb; }
-  onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => void) { this.pinboardCb = cb; }
-  onBringList(cb: (roomId: string, msg: BringListMessage) => void) { this.bringListCb = cb; }
+  onPinboardPost(cb: (roomId: string, msg: PinboardMessage) => ReceiptResult) { this.pinboardCb = cb; }
+  onBringList(cb: (roomId: string, msg: BringListMessage) => ReceiptResult) { this.bringListCb = cb; }
   onShoppingList(cb: (roomId: string, msg: ShoppingListMessage) => void) { this.shoppingListCb = cb; }
-  onPoll(cb: (roomId: string, msg: PollMessage) => void) { this.pollCb = cb; }
-  onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => void) { this.timetableCb = cb; }
-  onCostItem(cb: (roomId: string, msg: CostItemMessage) => void) { this.costItemCb = cb; }
-  onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => void) { this.budgetItemCb = cb; }
+  onPoll(cb: (roomId: string, msg: PollMessage) => ReceiptResult) { this.pollCb = cb; }
+  onTimetablePlan(cb: (roomId: string, msg: TimetablePlanMessage) => ReceiptResult) { this.timetableCb = cb; }
+  onCostItem(cb: (roomId: string, msg: CostItemMessage) => ReceiptResult) { this.costItemCb = cb; }
+  onBudgetItem(cb: (roomId: string, msg: BudgetItemMessage) => ReceiptResult) { this.budgetItemCb = cb; }
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
   onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => void) { this.familyRewardCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
-  onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => void) { this.momentCommentCb = cb; }
+  onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
@@ -3254,7 +3284,7 @@ export class P2PManager {
    * Chat-Datei-Mechanik (Backpressure wie sendFile). Fail-closed wie Gruppen-
    * Pakete: über eine ungeprüfte Leitung geht kein Moment raus.
    */
-  async sendMoment(room: SendRoom, moment: MomentWire & { photo?: string; video?: string }): Promise<boolean> {
+  async sendMoment(room: SendRoom, moment: MomentWire & { photo?: string; video?: string }, ob?: string | null): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendMoment');
     if (roomId === null) return false;
     const c = this.conns.get(roomId);
@@ -3266,7 +3296,7 @@ export class P2PManager {
       const mediaKind: 'photo' | 'video' = moment.video ? 'video' : 'photo';
       const totalChunks = media ? Math.ceil(media.length / CHUNK_SIZE) : 0;
       const { photo: _drop, video: _drop2, ...wire } = moment;
-      const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind };
+      const start: MomentStartMessage = { _t: 'moment_start', momentId: moment.id, moment: wire, totalChunks, mediaKind, ...(ob ? { _ob: ob } : {}) };
       const startEncrypted = await this.encryptForConn(c, await groupPacketJson(start, moment.groupId), 'moment_start');
       c.channel.send(startEncrypted);
       // Momente gehören zum Kreis (11.8) — durch die gemeinsame Schleuse (894).
@@ -4712,6 +4742,7 @@ export class P2PManager {
       payload.deliveryCapable = true; // 802 (4.77): Empfangs-Bestätigung verstanden
       payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
       payload.groupAckCapable = true; // 1758: Kreis-Inhalte werden quittiert
+      payload.groupAreaAckCapable = true; // 1758l: Kreis-Bereiche und Momente werden quittiert
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
@@ -4800,6 +4831,7 @@ export class P2PManager {
           c.peerDeliveryCapable = info.deliveryCapable === true;
           c.peerHaveCapable = info.haveCapable === true;
           c.peerGroupAckCapable = info.groupAckCapable === true; // 1758
+          c.peerGroupAreaAckCapable = info.groupAreaAckCapable === true; // 1758l
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
@@ -5225,7 +5257,9 @@ export class P2PManager {
             const start = JSON.parse(text) as MomentStartMessage;
             if (start._t === 'moment_start' && start.momentId) {
               if (start.totalChunks <= 0) {
-                this.momentPostCb?.(c.roomId, start.moment);
+                // 1758l: quittiert wird das Urteil des Handlers (1844).
+                const filed = this.momentPostCb?.(c.roomId, start.moment);
+                if (start._ob) this.ackWhenFiled(c.roomId, [start._ob], filed, 'door-ack');
               } else {
                 this.momentBuffers.set(`${c.roomId}|${start.momentId}`, {
                   moment: start.moment,
@@ -5233,6 +5267,9 @@ export class P2PManager {
                   chunks: new Array(start.totalChunks).fill(''),
                   received: 0,
                   mediaKind: start.mediaKind ?? 'photo',
+                  // 1758l: die Kennung reist mit dem Kopf; quittiert wird erst,
+                  // wenn der ganze Moment abgelegt ist.
+                  ...(start._ob ? { ob: start._ob } : {}),
                 });
               }
             }
@@ -5249,10 +5286,11 @@ export class P2PManager {
                 if (buf.received >= buf.totalChunks) {
                   this.momentBuffers.delete(key);
                   const media = buf.chunks.join('');
-                  this.momentPostCb?.(
+                  const filed = this.momentPostCb?.(
                     c.roomId,
                     buf.mediaKind === 'video' ? { ...buf.moment, video: media } : { ...buf.moment, photo: media },
                   );
+                  if (buf.ob) this.ackWhenFiled(c.roomId, [buf.ob], filed, 'door-ack'); // 1758l
                 }
               }
             }
@@ -5290,17 +5328,29 @@ export class P2PManager {
         } else if (msg.t === 'moment_revoke') {
           try {
             const revoke = JSON.parse(text) as MomentRevokeMessage;
-            if (revoke._t === 'moment_revoke') this.momentRevokeCb?.(c.roomId, revoke);
+            if (revoke._t === 'moment_revoke') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.momentRevokeCb?.(c.roomId, revoke);
+              if (revoke._ob) this.ackWhenFiled(c.roomId, [revoke._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_react') {
           try {
             const react = JSON.parse(text) as MomentReactMessage;
-            if (react._t === 'moment_react') this.momentReactCb?.(c.roomId, react);
+            if (react._t === 'moment_react') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.momentReactCb?.(c.roomId, react);
+              if (react._ob) this.ackWhenFiled(c.roomId, [react._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'moment_comment') {
           try {
             const comment = JSON.parse(text) as MomentCommentMessage;
-            if (comment._t === 'moment_comment') this.momentCommentCb?.(c.roomId, comment);
+            if (comment._t === 'moment_comment') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.momentCommentCb?.(c.roomId, comment);
+              if (comment._ob) this.ackWhenFiled(c.roomId, [comment._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'group_call_ring') {
           try {
@@ -5330,12 +5380,20 @@ export class P2PManager {
         } else if (msg.t === 'pinboard_post') {
           try {
             const pb = JSON.parse(text) as PinboardMessage;
-            if (pb._t === 'pinboard_post') this.pinboardCb?.(c.roomId, pb);
+            if (pb._t === 'pinboard_post') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.pinboardCb?.(c.roomId, pb);
+              if (pb._ob) this.ackWhenFiled(c.roomId, [pb._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'bring_list_post') {
           try {
             const bl = JSON.parse(text) as BringListMessage;
-            if (bl._t === 'bring_list_post') this.bringListCb?.(c.roomId, bl);
+            if (bl._t === 'bring_list_post') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.bringListCb?.(c.roomId, bl);
+              if (bl._ob) this.ackWhenFiled(c.roomId, [bl._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'shopping_list_post') {
           try {
@@ -5345,22 +5403,38 @@ export class P2PManager {
         } else if (msg.t === 'poll_post') {
           try {
             const pl = JSON.parse(text) as PollMessage;
-            if (pl._t === 'poll_post') this.pollCb?.(c.roomId, pl);
+            if (pl._t === 'poll_post') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.pollCb?.(c.roomId, pl);
+              if (pl._ob) this.ackWhenFiled(c.roomId, [pl._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'timetable_plan') {
           try {
             const tp = JSON.parse(text) as TimetablePlanMessage;
-            if (tp._t === 'timetable_plan') this.timetableCb?.(c.roomId, tp);
+            if (tp._t === 'timetable_plan') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.timetableCb?.(c.roomId, tp);
+              if (tp._ob) this.ackWhenFiled(c.roomId, [tp._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'cost_item') {
           try {
             const ci = JSON.parse(text) as CostItemMessage;
-            if (ci._t === 'cost_item') this.costItemCb?.(c.roomId, ci);
+            if (ci._t === 'cost_item') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.costItemCb?.(c.roomId, ci);
+              if (ci._ob) this.ackWhenFiled(c.roomId, [ci._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'budget_item') {
           try {
             const bi = JSON.parse(text) as BudgetItemMessage;
-            if (bi._t === 'budget_item') this.budgetItemCb?.(c.roomId, bi);
+            if (bi._t === 'budget_item') {
+              // 1758l: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.budgetItemCb?.(c.roomId, bi);
+              if (bi._ob) this.ackWhenFiled(c.roomId, [bi._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'pocket_money_entry') {
           try {
@@ -5738,6 +5812,7 @@ export class P2PManager {
     // stehen, merkte eine Kreis-Datei für eine inzwischen ältere Gegenseite
     // vorab vor und ginge bei jedem Wiederverbinden komplett neu hinaus.
     c.peerGroupAckCapable = undefined;
+    c.peerGroupAreaAckCapable = undefined; // 1758l
     c.peerSpreadAckCapable = undefined; // 1818
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.

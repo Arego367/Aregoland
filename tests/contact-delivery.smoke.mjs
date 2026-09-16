@@ -135,7 +135,8 @@ ok(localStorage.getItem("aregoland_contact_hist_" + r9) === null, "Historie-Schl
 // aus einer Zahl daneben. Und die Zeile ohne Quittungs-Weg traegt ihn NICHT:
 // ohne diese Gegenprobe hiesse die 8 nur „irgendwo steht eine 8".
 ok(quietAfterFor("message") === 8, "Deckel der Nachricht-Zeile = 8");
-ok(quietAfterFor("group-moment") === null, "Gegenprobe: eine Zeile ohne Quittungs-Weg hat keinen Deckel");
+// 1758l: bis hierher stand der Kreis-Moment hier — er hat seither eine Quittung.
+ok(quietAfterFor("family-reward") === null, "Gegenprobe: eine Zeile ohne Quittungs-Weg hat keinen Deckel");
 
 // 1831: Der Delta-Nachlieferer haelt einen Eintrag nur so lange, wie die
 // laengste Frist der Tabelle laeuft — er liest aus der Historie, nicht aus den

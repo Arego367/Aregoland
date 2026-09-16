@@ -9,6 +9,8 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
+import { receiptOf, receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
@@ -930,6 +932,16 @@ function vetClaimedGroupId(incoming: Moment): Moment {
  * Prüfung wie geteilte Aufgaben) — niemand postet im Namen eines anderen.
  * Dedupe/LWW über `id`/`updatedAt`. True = übernommen.
  */
+/**
+ * 1758l: DOES THIS DEVICE ALREADY HOLD THE STATE THE PACKET CARRIES — or a newer
+ * one? The receipt question for a packet `apply…` did not change: a duplicate or
+ * an older state is filed (the id lies here), a rejected one is not.
+ */
+export function isMomentCovered(incoming: { id?: unknown; updatedAt?: unknown }): boolean {
+  const at = typeof incoming?.updatedAt === "string" ? incoming.updatedAt : "";
+  return loadMoments().some((m) => m.id === incoming?.id && (m.updatedAt ?? "") >= at);
+}
+
 export async function applyReceivedMoment(incoming: Moment, transportPeerId: string | null | undefined): Promise<boolean> {
   if (!incoming || typeof incoming.id !== "string" || !incoming.id) return false;
   if (typeof incoming.authorDeviceId !== "string" || typeof incoming.text !== "string") return false;
@@ -2072,19 +2084,38 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
  * bei sechs offline Empfängern füllen fünf Posts mit normalem Foto den gesamten
  * 5-MiB-Speicher der App, lange bevor der 20er-Deckel je Leitung greift.
  */
-export function addMomentPending(roomId: string, item: PendingMomentItem): boolean {
+export function addMomentPending(roomId: string, item: PendingMomentItem, ack: AckId = null): boolean {
   const before = loadMomentPending(roomId);
+  const stamped = stampReceipt(item, "group-moment", ack);
   if (item.kind === "revoke") {
-    const hadPost = before.some((x) => x.momentId === item.momentId && x.kind === "post");
-    const items = before.filter((x) => x.momentId !== item.momentId);
-    if (!hadPost) items.push(item);
+    // 1758l: DROPPED ONLY IF THE POST NEVER WENT OUT. A post entry with a receipt
+    // id lies until its receipt comes back — it may well have arrived already,
+    // and dropping the revoke then would leave the moment standing over there.
+    // A post entry without one is cleared by its own send success, so it lying
+    // here means it never went out.
+    const unsentPost = before.some((x) => x.momentId === item.momentId && x.kind === "post" && !receiptOf(x).ackId);
+    const items: PendingMomentItem[] = before.filter((x) => x.momentId !== item.momentId);
+    if (!unsentPost) items.push(stamped);
     if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
     return writeLocal(pendingKey(roomId), JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
   }
   const slot = pendingSlot(item);
-  const items = [...before.filter((x) => pendingSlot(x) !== slot), item].slice(-PENDING_CAP_PER_ROOM);
+  const items = [...before.filter((x) => pendingSlot(x) !== slot), stamped].slice(-PENDING_CAP_PER_ROOM);
   return writeLocal(pendingKey(roomId), JSON.stringify(items));
 }
+
+/**
+ * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
+ * target does not acknowledge circle areas — then the own send success clears
+ * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
+ */
+export const momentReceipts = receiptQueue<PendingMomentItem>("group-moment", {
+  load: (roomId) => loadMomentPending(roomId) as WithReceipt<PendingMomentItem>[],
+  write: (roomId, items) => {
+    if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
+    return writeLocal(pendingKey(roomId), JSON.stringify(items));
+  },
+});
 
 export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
   const slot = pendingSlot(item);

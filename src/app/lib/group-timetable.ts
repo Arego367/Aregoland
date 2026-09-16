@@ -23,6 +23,8 @@
  * gelöscht, sondern `removed`-markiert (LWW) — sonst holte ein Nachzügler aus
  * der Outbox eine gestrichene Stunde zurück.
  */
+import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { dropLocal, listLocalKeys, readLocal, readLocalList, writeLocal, writeLocalList, localKey, localKeyFamily } from "@/app/lib/local-store";
@@ -1050,10 +1052,20 @@ function writeTimetablePending(roomId: string, items: TimetablePlan[]): boolean 
  * was nicht eingereiht werden konnte, gilt als nicht abgeschickt und wird
  * weiter versucht (**P16**).
  */
-export function addTimetablePending(roomId: string, plan: TimetablePlan): boolean {
+export function addTimetablePending(roomId: string, plan: TimetablePlan, ack: AckId = null): boolean {
   const rest = loadTimetablePending(roomId).filter((p) => p.id !== plan.id);
-  return writeTimetablePending(roomId, [...rest, plan]);
+  return writeTimetablePending(roomId, [...rest, stampReceipt(plan, "group-area", ack)]);
 }
+
+/**
+ * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
+ * target does not acknowledge circle areas — then the own send success clears
+ * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
+ */
+export const timetableReceipts = receiptQueue<TimetablePlan>("group-area", {
+  load: (roomId) => loadTimetablePending(roomId) as WithReceipt<TimetablePlan>[],
+  write: writeTimetablePending,
+});
 
 export function removeTimetablePending(roomId: string, planId: string): void {
   writeTimetablePending(roomId, loadTimetablePending(roomId).filter((p) => p.id !== planId));

@@ -21,6 +21,11 @@
  *     nothing). The sender reads „does not acknowledge" from the line, parks
  *     upfront, and the door clears the entry once the line took the bytes —
  *     queue empty, text and file arrived exactly once.
+ *  6. Circle areas and moments (1758l): a pinboard entry and a moment (without
+ *     and with media, the second reaches the chunk path) — the receipt `pkt_ack`
+ *     on the door's id clears the entry; with the member's packet echo off it
+ *     stays; towards a member before 1758l (handshake without
+ *     `groupAreaAckCapable`, no echo) the door clears after sending.
  *
  * Not driven, copied: the send wiring from `App.tsx` (`sendP2PMessage` and
  * `sendP2PFile`, circle branches) and the two lines of `onDeliveryAck` from
@@ -92,7 +97,11 @@ type Gegenseite =
   /** Today's app with only the echo frame switched off — the counter-check. */
   | 'echo-aus'
   /** An app before 1758: does not announce the capability, echoes nothing. */
-  | 'vor-1758';
+  | 'vor-1758'
+  /** Today's app with only the packet echo (`pkt_ack`) switched off — the 1758l counter-check. */
+  | 'pkt-echo-aus'
+  /** An app between 1758 and 1758l: acknowledges circle text and file, echoes nothing for areas and moments. */
+  | 'vor-1758l';
 
 async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -150,12 +159,28 @@ async function verdrahte(
     w.__acks = [];
     w.__echos = 0;
     w.__strom = 0;
+    w.__pktEchos = 0;
+    w.__pktAcks = [];
 
     // THE RECEIVER'S VARIANT — at the bytes, not at a flag the sender could read.
     if (gegenseite === 'echo-aus' || gegenseite === 'vor-1758') {
       // The one frame that carries a receipt back (`msg_ack`). Everything
       // before it — filing, the receipt memory — stays as it is.
       p2p.sendDeliveryAck = async () => { w.__echos++; };
+    }
+    if (gegenseite === 'pkt-echo-aus' || gegenseite === 'vor-1758l') {
+      p2p.sendPacketAck = async () => { w.__pktEchos++; };
+    }
+    if (gegenseite === 'vor-1758l') {
+      const orig = p2p.encryptForRelay.bind(p2p);
+      p2p.encryptForRelay = (c: any, plaintext: string, appType?: string) => {
+        if (appType === 'id') {
+          const o = JSON.parse(plaintext);
+          delete o.groupAreaAckCapable;
+          plaintext = JSON.stringify(o);
+        }
+        return orig(c, plaintext, appType);
+      };
     }
     if (gegenseite === 'vor-1758') {
       // The handshake of a version before 1758 has no `groupAckCapable`. Taken
@@ -187,6 +212,15 @@ async function verdrahte(
     p2p.beginStreamingFile = (c: any, parsed: any) => { w.__strom++; return origStrom(c, parsed); };
 
     // The receiver's circle handler: filed. (Stubbed — see the head of the run.)
+    // 1758l: the area and moment handlers — stubbed as „filed" like the circle one.
+    p2p.onPinboardPost((rid: string, msg: any) => { w.__empfangen.push({ rid, id: msg.entry?.id }); return { filed: 'yes' }; });
+    p2p.onMomentPost((rid: string, m: any) => { w.__empfangen.push({ rid, id: m.id, medien: !!m.photo }); return { filed: 'yes' }; });
+    // The line from `use-p2p-handlers.ts` (`manager.onPacketAck`) that clears the circle queues.
+    p2p.onPacketAck(async (rid: string, ids: string[]) => {
+      w.__pktAcks.push({ rid, ids });
+      const { removeCirclePendingByAckIds } = await import('/src/app/lib/circle-receipt-queues.ts');
+      removeCirclePendingByAckIds(rid, ids);
+    });
     p2p.onGroupMessage((rid: string, msg: any) => {
       w.__empfangen.push({ rid, id: msg.senderMsgId, datei: !!(msg.fileBlob || msg.fileData) });
       return { filed: 'yes' };
@@ -436,5 +470,118 @@ test('1758h Gegenseite vor 1758: Merkmal fehlt am Draht, die Tuer traegt nach de
   console.log(`1758h | vor 1758: Text angekommen=${await angekommen(b, textId)} Datei angekommen=${await angekommen(b, dateiId)} Warteschlange=0 Quittungen=${await quittungenFuer(a, textId) + await quittungenFuer(a, dateiId)}`);
   expect(await angekommen(b, textId), 'genau einmal').toBe(1);
   expect(await angekommen(b, dateiId), 'genau einmal').toBe(1);
+  await schliesse(a, b);
+});
+
+// ── 6: circle areas and moments (1758l) ─────────────────────────────────────
+
+/** A pinboard entry, line for line from `use-calendar-sync-outbox.ts` `onSendPinboard`. */
+async function sendePinnwand(page: Page, gid: string, member: string, id: string) {
+  return page.evaluate(async ({ gid, member, id }) => {
+    const w = window as any;
+    const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
+    const { addPinboardPending, removePinboardPending } = await import('/src/app/lib/pinboard.ts');
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const at = new Date().toISOString();
+    const entry = { id, groupId: gid, authorDeviceId: me.deviceId, authorName: me.displayName, text: 'Hallo Pinnwand', createdAt: at, updatedAt: at };
+    const msg = { _t: 'pinboard_post', senderDeviceId: me.deviceId, entry };
+    const out = await deliver('group-area', { fromDeviceId: me.deviceId, anchors: [member] }, {
+      acknowledges: (t: any) => w.__p2p.peerSupportsGroupAreaAck(t.roomId),
+      send: (t: any, ack: string | null) => w.__p2p.sendPinboard(t.room, ack ? { ...msg, _ob: ack } : msg),
+      park: (t: any, ack: string | null) => { addPinboardPending(t.roomId, entry, ack); },
+      unpark: (t: any) => { removePinboardPending(t.roomId, entry.id, entry.updatedAt); },
+      wake: () => { /* Weck-Ruf: hier ohne Server */ },
+    });
+    return { delivered: out.delivered, parked: out.parkedDeviceIds.length };
+  }, { gid, member, id });
+}
+
+/** A moment, line for line from `onSendMoment` — `mitMedien` sends a photo, i.e. the chunk path. */
+async function sendeMoment(page: Page, gid: string, member: string, id: string, mitMedien: boolean) {
+  return page.evaluate(async ({ gid, member, id, mitMedien }) => {
+    const w = window as any;
+    const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
+    const { addMomentPending, removeMomentPending } = await import('/src/app/lib/moments.ts');
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const at = new Date().toISOString();
+    const moment: any = { id, groupId: gid, authorDeviceId: me.deviceId, authorName: me.displayName, text: 'Moment', recipients: [member], createdAt: at, updatedAt: at };
+    const wire = mitMedien ? { ...moment, photo: 'data:image/jpeg;base64,' + 'A'.repeat(40_000) } : moment;
+    const out = await deliver('group-moment', { fromDeviceId: me.deviceId, anchors: [member] }, {
+      acknowledges: (t: any) => w.__p2p.peerSupportsGroupAreaAck(t.roomId),
+      send: (t: any, ack: string | null) => w.__p2p.sendMoment(t.room, wire, ack),
+      park: (t: any, ack: string | null) => { addMomentPending(t.roomId, { kind: 'post', momentId: id, moment }, ack); },
+      unpark: (t: any) => { removeMomentPending(t.roomId, { kind: 'post', momentId: id, moment }); },
+      wake: () => { /* Weck-Ruf: hier ohne Server */ },
+    });
+    return { delivered: out.delivered, parked: out.parkedDeviceIds.length };
+  }, { gid, member, id, mitMedien });
+}
+
+async function liegtBereich(page: Page, raum: string, id: string): Promise<boolean> {
+  return page.evaluate(async ({ raum, id }) => {
+    const { loadPinboardPending } = await import('/src/app/lib/pinboard.ts');
+    const { loadMomentPending } = await import('/src/app/lib/moments.ts');
+    return loadPinboardPending(raum).some((e: any) => e.id === id) || loadMomentPending(raum).some((m: any) => m.momentId === id);
+  }, { raum, id });
+}
+
+const bereichsFaehigkeit = (g: Geraet) =>
+  g.page.evaluate(() => (window as any).__p2p.peerSupportsGroupAreaAck((window as any).__raum));
+const pktQuittungen = (g: Geraet) => g.page.evaluate(() => (window as any).__pktAcks.length);
+
+test('1758l Pinnwand und Moment: pkt_ack kommt ueber die Leitung zurueck und raeumt', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { a, b, raum, gid } = await baueAufbau(browser, 'bereich');
+  expect(await bereichsFaehigkeit(a), 'groupAreaAckCapable kam mit dem echten Handshake').toBe(true);
+  const faelle: Array<[string, () => Promise<{ delivered: boolean; parked: number }>]> = [
+    ['pin-1758l', () => sendePinnwand(a.page, gid, b.deviceId, 'pin-1758l')],
+    ['mom-1758l', () => sendeMoment(a.page, gid, b.deviceId, 'mom-1758l', false)],
+    ['mom-1758l-foto', () => sendeMoment(a.page, gid, b.deviceId, 'mom-1758l-foto', true)],
+  ];
+  for (const [id, sende] of faelle) {
+    const out = await sende();
+    expect(out.delivered && out.parked === 1, `${id}: genommen, vorgemerkt, nicht ausgetragen`).toBe(true);
+    await expect.poll(() => angekommen(b, id), { timeout: 15_000 }).toBe(1);
+    await expect.poll(() => liegtBereich(a.page, raum, id), { timeout: 15_000, message: `${id}: die Quittung raeumt` }).toBe(false);
+  }
+  const acks = await pktQuittungen(a);
+  // eslint-disable-next-line no-console
+  console.log(`1758l | Pinnwand + Moment + Moment mit Foto: angekommen=3 pkt_ack=${acks} Warteschlange=0`);
+  expect(acks).toBeGreaterThanOrEqual(3);
+  await schliesse(a, b);
+});
+
+test('1758l GEGENPROBE: Paket-Echo aus — Pinnwand und Moment liegen weiter', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { a, b, raum, gid } = await baueAufbau(browser, 'bereich-aus', { gegenseite: 'pkt-echo-aus' });
+  expect(await bereichsFaehigkeit(a)).toBe(true);
+  expect((await sendePinnwand(a.page, gid, b.deviceId, 'pin-aus')).parked).toBe(1);
+  expect((await sendeMoment(a.page, gid, b.deviceId, 'mom-aus', true)).parked).toBe(1);
+  await expect.poll(() => angekommen(b, 'pin-aus'), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => angekommen(b, 'mom-aus'), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__pktEchos), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+  await sleep(6_000);
+  const pin = await liegtBereich(a.page, raum, 'pin-aus');
+  const mom = await liegtBereich(a.page, raum, 'mom-aus');
+  // eslint-disable-next-line no-console
+  console.log(`1758l | Echo aus: pkt_ack=${await pktQuittungen(a)} Pinnwand liegt=${pin} Moment liegt=${mom}`);
+  expect(await pktQuittungen(a)).toBe(0);
+  expect(pin && mom, 'ohne Echo verschwindet nichts').toBe(true);
+  await schliesse(a, b);
+});
+
+test('1758l Gegenseite vor 1758l: Merkmal fehlt am Draht, die Tuer traegt nach dem Senden aus', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { a, b, raum, gid } = await baueAufbau(browser, 'bereich-alt', { gegenseite: 'vor-1758l' });
+  expect(await bereichsFaehigkeit(a), 'die Gegenseite sagt am Draht: keine Bereichs-Quittung').toBe(false);
+  expect(await faehigkeit(a), 'Gegenprobe: die Kreis-Quittung (Text/Datei) meldet sie weiter').toBe(true);
+  const p = await sendePinnwand(a.page, gid, b.deviceId, 'pin-alt');
+  const m = await sendeMoment(a.page, gid, b.deviceId, 'mom-alt', true);
+  expect(p.delivered && p.parked === 0 && m.delivered && m.parked === 0, 'genommen und von der Tuer ausgetragen').toBe(true);
+  expect(await liegtBereich(a.page, raum, 'pin-alt') || await liegtBereich(a.page, raum, 'mom-alt')).toBe(false);
+  await expect.poll(() => angekommen(b, 'pin-alt'), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => angekommen(b, 'mom-alt'), { timeout: 15_000 }).toBe(1);
+  // eslint-disable-next-line no-console
+  console.log(`1758l | vor 1758l: Pinnwand angekommen=1 Moment angekommen=1 Warteschlange=0 pkt_ack=${await pktQuittungen(a)}`);
   await schliesse(a, b);
 });

@@ -753,9 +753,11 @@ const haltbarkeitDiff = (a, b) => {
   // Empfangs-Quittung (benannte Restflaeche in Card 0.57). Die Tabelle sagt also
   // weiterhin nicht ueberall dasselbe, und der Unterschied sitzt jetzt in der
   // Spalte, in der er hingehoert.
-  const bereich = DELIVERY_RULES["group-area"];
+  // 1758l: und der Kreis-Bereich hat inzwischen auch eine Quittung; an seine
+  // Stelle tritt der Familien-Punkt, der weiter dem eigenen Sende-Erfolg glaubt.
+  const bereich = DELIVERY_RULES["family-reward"];
   ok(bereich.durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Kreis-Bereich glaubt weiter dem eigenen Sende-Erfolg — die Tabelle sagt nicht ueberall dasselbe");
+     "Gegenprobe: der Familien-Punkt glaubt weiter dem eigenen Sende-Erfolg — die Tabelle sagt nicht ueberall dasselbe");
   ok(!gleich(t.durability, bereich.durability),
      "und der Termin unterscheidet sich von ihm");
 }
@@ -860,8 +862,8 @@ const haltbarkeitDiff = (a, b) => {
     ok(r.durability.parkAt === "before-send" && r.durability.clearedBy === "ack",
        `${paar.name}-Rueckzug: vorgemerkt vor dem Senden, geraeumt von der Empfangs-Quittung`);
   }
-  ok(DELIVERY_RULES["group-area"].durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Kreis-Bereich glaubt weiter dem eigenen Sende-Erfolg — die Zusage oben ist keine Tautologie");
+  ok(DELIVERY_RULES["family-reward"].durability.clearedBy === "own-send-ok",
+     "Gegenprobe: der Familien-Punkt glaubt weiter dem eigenen Sende-Erfolg — die Zusage oben ist keine Tautologie");
 
   // (7) KEIN ZWEITER ORT FUER DIESELBE AUSKUNFT. `onRevoke` der Einladung sagt,
   //     WOMIT ein Rueckzug dieser Sorte weckt; die eigene Zeile sagt es noch

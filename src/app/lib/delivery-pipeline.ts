@@ -100,14 +100,11 @@
  *    BESCHREIBT sie, was der Aufrufer tut. Wer die Abrechnung umbaut, kann die
  *    Zeile still zur Lüge machen — dagegen steht ein Halt am echten
  *    Versand-Mantel in `tests/group-move.smoke.mjs`, nicht der Übersetzer.
- *  - **Drei Kreis-Zeilen haben keine Empfangs-Quittung** — Lebenslauf, Bereiche
- *    und Moment räumen ihren Eintrag auf den eigenen Sende-Erfolg hin, und der
- *    beweist nur, dass der Datenkanal die Bytes genommen hat. Seit 1758
- *    verlieren sie beim Abbruch nichts mehr; der Halb-Erfolg gilt bei ihnen
- *    weiter als Erfolg. Was fehlt, ist je Sorte ein Echo beim Empfänger und ein
- *    Räum-Weg in ihren Topf — bei den Bereichen sechsmal, je mit eigenem
- *    Paket-Typ. Eine eigene Entscheidung, keine Nebenwirkung dieser Spalte;
- *    solange sie nicht gefallen ist, sagt es die Zeile und nicht dieser Absatz.
+ *  - **Der Kreis-Lebenslauf hat keine Empfangs-Quittung** — er räumt seinen
+ *    Eintrag auf den eigenen Sende-Erfolg hin, und der beweist nur, dass der
+ *    Datenkanal die Bytes genommen hat. Seit 1758 verliert er beim Abbruch
+ *    nichts mehr; der Halb-Erfolg gilt bei ihm weiter als Erfolg. Bereiche und
+ *    Moment warten seit 1758l je Ziel auf die Quittung (`circle-receipts.ts`).
  *  - **Der eigene Spiegel bleibt beim Feature.** Für Text und Datei sagt die
  *    Zeile `pot chat_message`, und das stimmt — nur läuft er nicht im
  *    Sende-Weg, sondern eine Ebene tiefer beim ABLEGEN der Nachricht: seit
@@ -1637,23 +1634,28 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       audience: "unreached",
       capPerSend: null,
     },
-    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt; geräumt
-    // vom eigenen Sende-Erfolg, den die TÜR abräumt (`unpark`). Eine
-    // Empfangs-Quittung hat keiner der Bereiche — das wäre je Bereich ein
-    // eigenes Echo und steht als benannte Restfläche in Card 0.57.
+    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt.
+    //
+    // 1758l: GERÄUMT VON DER EMPFANGS-QUITTUNG, je Ziel. The member echoes the
+    // door's id (`_ob` → `pkt_ack`) once its handler filed the packet; the queue
+    // carries the id, a counter and a deadline per entry (`circle-receipts.ts`).
+    // A member on an app before 1758l does not announce `groupAreaAckCapable` —
+    // towards it the door clears after sending, as before.
     durability: {
       parkAt: "before-send",
-      clearedBy: "own-send-ok",
+      clearedBy: "ack-if-acknowledged",
       sendHistory: false,
       resend: "flush",
+      why: "A member on an app version before 1758l does not acknowledge circle areas and moments (`groupAreaAckCapable` absent from its handshake). Towards that member the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it.",
     },
     mirror: {
       via: "none",
       why: "Der SCHALTER reist (Topf `group_areas` — welche Bereiche die Gruppe eingeschaltet hat), der INHALT nicht: die sechs Bereichs-Module melden sich nirgends am Verteiler an. Auf dem zweiten Gerät steht der Bereich also da und ist leer — die unangenehmste Gestalt der Lücke, denn ein leerer Bereich sieht aus wie „da war halt noch nichts“. Defekt, 1655.",
     },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: GROUP_ASK_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    // 1758l: fragt, seit die Zeile eine Quittung hat — unter der Kennung der Tür.
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
@@ -1673,20 +1675,25 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       audience: "unreached",
       capPerSend: null,
     },
-    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt; geräumt
-    // vom eigenen Sende-Erfolg, den die TÜR abräumt (`unpark`). Eine
-    // Empfangs-Quittung hat keiner der Bereiche — das wäre je Bereich ein
-    // eigenes Echo und steht als benannte Restfläche in Card 0.57.
+    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt.
+    //
+    // 1758l: GERÄUMT VON DER EMPFANGS-QUITTUNG, je Ziel. The member echoes the
+    // door's id (`_ob` → `pkt_ack`) once its handler filed the packet; the queue
+    // carries the id, a counter and a deadline per entry (`circle-receipts.ts`).
+    // A member on an app before 1758l does not announce `groupAreaAckCapable` —
+    // towards it the door clears after sending, as before.
     durability: {
       parkAt: "before-send",
-      clearedBy: "own-send-ok",
+      clearedBy: "ack-if-acknowledged",
       sendHistory: false,
       resend: "flush",
+      why: "A member on an app version before 1758l does not acknowledge circle areas and moments (`groupAreaAckCapable` absent from its handshake). Towards that member the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it.",
     },
     mirror: { via: "pot", pots: ["moment"], timing: "live", payload: "live-bytes-only" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: GROUP_ASK_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    // 1758l: fragt, seit die Zeile eine Quittung hat — unter der Kennung der Tür.
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_BYTES_SPREAD_WHY}` },
   },
 };

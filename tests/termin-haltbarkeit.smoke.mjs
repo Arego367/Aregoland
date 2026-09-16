@@ -262,9 +262,11 @@ const histVon = (roomId) => {
   // keine Empfangs-Quittung, benannte Restflaeche in Card 0.57). Der
   // Unterschied ist damit eine Spalte weiter gerueckt — und das ist der
   // Fortschritt, nicht der Verlust der Gegenprobe.
-  const bereich = DELIVERY_RULES["group-area"].durability;
+  // 1758l: der Kreis-Bereich quittiert inzwischen auch; die Gegenprobe steht
+  // jetzt auf dem Familien-Punkt, der weiter dem eigenen Sende-Erfolg glaubt.
+  const bereich = DELIVERY_RULES["family-reward"].durability;
   ok(bereich.clearedBy === "own-send-ok",
-     "Gegenprobe: der Kreis-Bereich glaubt weiter dem eigenen Sende-Erfolg");
+     "Gegenprobe: der Familien-Punkt glaubt weiter dem eigenen Sende-Erfolg");
   ok(JSON.stringify(bereich) !== JSON.stringify(termin),
      "…und unterscheidet sich damit wirklich vom Termin");
 

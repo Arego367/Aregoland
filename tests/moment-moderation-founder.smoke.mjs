@@ -372,7 +372,7 @@ console.log("\n── (11) Sende-Weg ──────────────�
   ok(/kind: 'revoke', momentId: detail\.msg\.momentId, msg: detail\.msg, groupId \}/.test(outbox),
     "der wartende Rückzug behält die Gruppe");
   const handlers = read("src/app/hooks/use-p2p-handlers.ts");
-  ok(/sendMomentRevoke\(raum, item\.msg, item\.groupId \?\?/.test(handlers), "das Nachreichen nimmt die gemerkte Gruppe");
+  ok(/sendMomentRevoke\(raum, mitKennung\(item\.msg\), item\.groupId \?\?/.test(handlers), "das Nachreichen nimmt die gemerkte Gruppe");
 }
 
 console.log(failed ? `\n${failed} fehlgeschlagen` : "\nalle grün");

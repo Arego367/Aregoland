@@ -107,6 +107,14 @@
 //   H5  `App.tsx` gibt dem Kreis-Text kein `unpark` mehr mit
 //                        -> hier 1 ROT (Abschnitt 3, die Aufrufer-Griffe)
 //
+//   1758l — Bereiche und Moment auf der Quittung (Abschnitt 6):
+//   L1  der Pinnwand-Zweig echot die Kennung nicht mehr
+//                        -> hier 1 ROT („neun … Zweige echoen", nennt pinboard_post)
+//   L2  der Kreis-Lauf raeumt auch das quittierende Ziel auf den Sende-Erfolg
+//                        -> hier 6 ROT (Abschnitt 6, (2)–(4))
+//   L3  `pkt_ack` erreicht die Kreis-Warteschlangen nicht
+//                        -> hier 1 ROT (Abschnitt 6, (9))
+//
 //   M6  REINE UMBENENNUNG: `markiereKreisWegVonMir` heisst ueberall anders
 //                        -> GRUEN GEBLIEBEN, wie es sein muss. Ein Lauf, der auf
 //                           einen NAMEN zeigt statt auf eine Zusicherung, haelt
@@ -266,10 +274,14 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   //     angeht — fuer sie gibt es keine Empfangs-Quittung (Restflaeche in Card
   //     0.57). Ohne diesen Halt hiesse die Gleichheit oben vielleicht nur, dass
   //     inzwischen alle Zeilen dasselbe sagen.
-  for (const k of ["group-timeline", "group-area", "group-moment"]) {
-    ok(DELIVERY_RULES[k].durability.clearedBy === "own-send-ok",
-       `Gegenprobe: ${k} raeumt weiter auf den eigenen Sende-Erfolg hin`);
+  // 1758l: Bereiche und Moment sind mitgekommen — gegenueber einem
+  // quittierenden Mitglied raeumt die Quittung. Uebrig ist der Lebenslauf.
+  for (const k of ["group-area", "group-moment"]) {
+    ok(clearedByFor(k, true) === "ack" && clearedByFor(k, false) === "own-send-ok",
+       `${k}: je Ziel — Quittung, wo das Mitglied quittiert, sonst der eigene Sende-Erfolg`);
   }
+  ok(DELIVERY_RULES["group-timeline"].durability.clearedBy === "own-send-ok",
+     "Gegenprobe: group-timeline raeumt weiter auf den eigenen Sende-Erfolg hin");
   ok(clearedByFor("group-message", true) === "ack",
      "…und der Kreis-Chat eben nicht — die Tabelle sagt nicht ueberall dasselbe");
 }
@@ -400,7 +412,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   // verdrahtet haben, steht am Quelltext: eine Zeile mit `park` und ohne
   // `unpark` waere spaltenrichtig und liesse ihre Warteschlange volllaufen.
   const hook = quelle("../src/app/hooks/use-calendar-sync-outbox.ts");
-  const parks = (hook.match(/^\s*park: \(t\) => \{ add\w+Pending\(/gm) ?? []).length;
+  const parks = (hook.match(/^\s*park: \(t(?:, ack)?\) => \{ add\w+Pending\(/gm) ?? []).length;
   const unparks = (hook.match(/^\s*unpark: \(t\) => \{ remove\w+Pending\(/gm) ?? []).length;
   ok(parks > 0 && parks === unparks,
      `jede Kreis-Warteschlange im Hook hat ihr Gegenstueck (${parks} park, ${unparks} unpark)`);
@@ -520,6 +532,131 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   const weg = removePendingMessages(deriveRoomId(ICH, fuenf[0]), ["m-2"]);
   ok(weg.length === 1 && weg[0].groupId === "group-andere",
      `der entfernte Eintrag sagt, wozu er gehoerte (${weg[0]?.groupId})`);
+}
+
+// ── Abschnitt 6: Bereiche und Moment warten auf die Quittung (1758l) ─────────
+//
+// Die sieben Warteschlangen fuehren je Eintrag Kennung, Zaehler und Frist
+// (`circle-receipts.ts`), der gemeinsame Nachsende-Lauf entscheidet je Ziel.
+{
+  frischerSpeicher();
+  const cr = await import("../src/app/lib/circle-receipts.ts");
+  const pin = await import("../src/app/lib/pinboard.ts");
+  const mom = await import("../src/app/lib/moments.ts");
+  const R = deriveRoomId(ICH, MITGLIEDER[0]);
+  const eintrag = (id, updatedAt = "2026-09-17T10:00:00.000Z") =>
+    ({ id, groupId: GRUPPE, authorDeviceId: ICH, authorName: "Ich", text: "t", createdAt: updatedAt, updatedAt });
+
+  // (1) Vorgemerkt mit der Kennung der Tuer — und ohne, wenn das Ziel nicht quittiert.
+  pin.addPinboardPending(R, eintrag("p-1"), "ob-1");
+  pin.addPinboardPending(R, eintrag("p-2"), null);
+  const liegt = pin.loadPinboardPending(R);
+  ok(cr.receiptOf(liegt.find((e) => e.id === "p-1")).ackId === "ob-1" && !cr.receiptOf(liegt.find((e) => e.id === "p-2")).ackId,
+     "Bereich: die Warteschlange traegt die Kennung der Tuer — und keine, wo das Ziel nicht quittiert");
+  ok(typeof cr.receiptOf(liegt[0]).triesUntil === "number", "…und eine Frist ab dem Vormerken");
+
+  // (2) Der gemeinsame Lauf: quittierendes Mitglied -> nichts geraeumt, Paket traegt `_ob`, Zaehler +1.
+  const gesendet = [];
+  await cr.flushReceiptQueue({
+    roomId: R, ops: pin.pinboardReceipts, peerAcknowledges: true, items: pin.loadPinboardPending(R),
+    send: async (item, ob) => { gesendet.push({ id: item.id, ob, marks: "_receipt" in item }); return true; },
+    clearOnSendOk: (item) => pin.removePinboardPending(R, item.id, item.updatedAt),
+  });
+  const nachLauf = pin.loadPinboardPending(R);
+  ok(gesendet.find((g) => g.id === "p-1")?.ob === "ob-1" && nachLauf.some((e) => e.id === "p-1"),
+     "Nachsenden an ein quittierendes Mitglied: mit Kennung hinaus, der Eintrag BLEIBT bis zur Quittung");
+  ok(!nachLauf.some((e) => e.id === "p-2"),
+     "…ein Eintrag ohne Kennung (altes Mitglied oder aus der Zeit vor 1758l) raeumt der Sende-Erfolg");
+  ok(gesendet.every((g) => g.marks === false), "…und die Marken gehen nie mit aufs Kabel");
+  ok(cr.receiptOf(nachLauf.find((e) => e.id === "p-1")).attempts === 1, "…der Zaehler unquittierter Durchlaeufe steht auf 1");
+
+  // (3) Die Quittung raeumt — ueber die Kennung, nicht ueber den Eintrag.
+  ok(pin.pinboardReceipts.removeByAckIds(R, ["ob-fremd"]) === 0 && pin.loadPinboardPending(R).length === 1,
+     "Gegenprobe: eine fremde Kennung raeumt nichts");
+  ok(pin.pinboardReceipts.removeByAckIds(R, ["ob-1"]) === 1 && pin.loadPinboardPending(R).length === 0,
+     "die Quittung auf `ob-1` raeumt genau diesen Eintrag");
+
+  // (4) Der Deckel beendet das Versuchen, er wirft nichts weg.
+  pin.addPinboardPending(R, eintrag("p-3"), "ob-3");
+  for (let i = 0; i < 8; i++) {
+    await cr.flushReceiptQueue({
+      roomId: R, ops: pin.pinboardReceipts, peerAcknowledges: true, items: pin.loadPinboardPending(R),
+      send: async () => true, clearOnSendOk: () => {},
+    });
+  }
+  const gedeckelt = pin.loadPinboardPending(R).find((e) => e.id === "p-3");
+  ok(!!gedeckelt && cr.receiptOf(gedeckelt).triesUntil <= Date.now(),
+     "nach acht unquittierten Durchlaeufen endet das Versuchen — der Eintrag bleibt liegen (P16)");
+  let nochmalGesendet = 0;
+  await cr.flushReceiptQueue({
+    roomId: R, ops: pin.pinboardReceipts, peerAcknowledges: true, items: pin.loadPinboardPending(R),
+    send: async () => { nochmalGesendet++; return true; }, clearOnSendOk: () => {},
+  });
+  ok(nochmalGesendet === 0, "…und danach geht er nicht mehr hinaus");
+
+  // (5) Gegenueber einem NICHT quittierenden Mitglied raeumt der Sende-Erfolg auch
+  //     einen Eintrag MIT Kennung (das Mitglied ist inzwischen auf alter Fassung).
+  frischerSpeicher();
+  pin.addPinboardPending(R, eintrag("p-4"), "ob-4");
+  let obAlt = "unberuehrt";
+  await cr.flushReceiptQueue({
+    roomId: R, ops: pin.pinboardReceipts, peerAcknowledges: false, items: pin.loadPinboardPending(R),
+    send: async (_i, ob) => { obAlt = ob; return true; },
+    clearOnSendOk: (item) => pin.removePinboardPending(R, item.id, item.updatedAt),
+  });
+  ok(obAlt === null && pin.loadPinboardPending(R).length === 0,
+     "altes Mitglied: ohne Kennung hinaus und vom Sende-Erfolg geraeumt");
+
+  // (6) Ein Eintrag aus der Zeit vor 1758l bekommt seine Frist beim ersten Lauf (S15).
+  frischerSpeicher();
+  localStorage.setItem("aregoland_pinboard_pending_" + R, JSON.stringify([eintrag("p-alt")]));
+  pin.pinboardReceipts.ensureDeadlines(R);
+  ok(typeof cr.receiptOf(pin.loadPinboardPending(R)[0]).triesUntil === "number",
+     "ein Bestands-Eintrag ohne Marken bekommt seine Frist, bevor der Lauf ihn ansieht");
+
+  // (7) Moment-Rueckzug: der Post ist nur dann „nie hinausgegangen", wenn er keine Kennung traegt.
+  frischerSpeicher();
+  const post = { kind: "post", momentId: "mo-1", moment: { id: "mo-1" } };
+  const rueckzug = { kind: "revoke", momentId: "mo-1", msg: { _t: "moment_revoke", momentId: "mo-1", authorDeviceId: ICH, deletedAt: "x" } };
+  mom.addMomentPending(R, post, "ob-post");
+  mom.addMomentPending(R, rueckzug, "ob-rev");
+  const nachRueckzug = mom.loadMomentPending(R);
+  ok(nachRueckzug.length === 1 && nachRueckzug[0].kind === "revoke",
+     "Post mit Kennung (vielleicht schon angekommen): der Rueckzug BLEIBT und geht hinaus, der Post faellt");
+  frischerSpeicher();
+  mom.addMomentPending(R, post, null);
+  mom.addMomentPending(R, rueckzug, "ob-rev");
+  ok(mom.loadMomentPending(R).length === 0,
+     "Gegenprobe: Post ohne Kennung lag, weil er nie hinausging — dann entfaellt der Rueckzug mit ihm");
+
+  // (8) Das Echo in allen zehn Empfangs-Zweigen — am Quelltext, je Zweig bis zum naechsten.
+  const mgr = quelle("../src/app/lib/p2p-manager.ts");
+  const zweig = (t) => {
+    const i = mgr.indexOf(`} else if (msg.t === '${t}') {`);
+    if (i < 0) return "";
+    const rest = mgr.slice(i + 10);
+    const j = rest.indexOf("} else if (msg.t ===");
+    return j < 0 ? rest : rest.slice(0, j);
+  };
+  const tuerEcho = (f, v) => new RegExp(`if \\(${v}\\._ob\\) this\\.ackWhenFiled\\(c\\.roomId, \\[${v}\\._ob\\], filed, 'door-ack'\\)`).test(f);
+  const zweige = [["moment_revoke", "revoke"], ["moment_react", "react"], ["moment_comment", "comment"], ["pinboard_post", "pb"],
+    ["bring_list_post", "bl"], ["poll_post", "pl"], ["timetable_plan", "tp"], ["cost_item", "ci"], ["budget_item", "bi"]];
+  const ohneEcho = zweige.filter(([t, v]) => !tuerEcho(zweig(t), v)).map(([t]) => t);
+  ok(ohneEcho.length === 0, `neun Bereichs- und Momente-Zweige echoen die Kennung der Tuer, erst auf das Urteil des Handlers (ohne: ${ohneEcho.join(", ") || "keiner"})`);
+  const post2 = zweig("moment_start") + zweig("moment_chunk");
+  ok(/if \(start\._ob\) this\.ackWhenFiled/.test(post2) && /if \(buf\.ob\) this\.ackWhenFiled/.test(post2),
+     "…und der Moment-Post quittiert ohne Medien sofort, mit Medien erst nach dem letzten Stueck");
+  ok(!tuerEcho(zweig("shopping_list_post"), "sl"), "Gegenprobe: die Einkaufsliste (andere Zeile) schlaegt nicht an");
+
+  // (9) Die Quittung erreicht die Kreis-Warteschlangen — und alle sieben.
+  const flushQ = quelle("../src/app/hooks/use-p2p-handlers.ts");
+  const ackZweig = flushQ.slice(flushQ.indexOf("manager.onPacketAck("), flushQ.indexOf("manager.onDeliveryStateRequest("));
+  ok(/removeCirclePendingByAckIds\(roomId, ackIds\)/.test(ackZweig), "`pkt_ack` raeumt die Kreis-Warteschlangen");
+  const sammel = await import("../src/app/lib/circle-receipt-queues.ts");
+  ok(sammel.CIRCLE_RECEIPT_QUEUES.length === 7
+     && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-area").length === 6
+     && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-moment").length === 1,
+     `…ueber eine Sammelstelle mit allen sieben (sechs Bereiche, ein Moment) (${sammel.CIRCLE_RECEIPT_QUEUES.length})`);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

@@ -235,12 +235,15 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   // einmal, und zwar je Mitglied.
   ok(got.get("m-kreis") === "msg" && got.get("f-kreis") === "msg",
     "Kreis-Nachricht und Kreis-Datei werden gefragt, unter `msg`");
-  // Und die Gegenprobe, dass diese Quelle ein Nein ueberhaupt zeigen koennte:
-  // der Kreis-Bereich hat weiter keine Quittung, seine Zeile sagt nein.
-  ask.registerAskSource("test-bereich", () => [{ kind: "group-area", id: "a-kreis" }]);
+  // Und die Gegenprobe, dass diese Quelle ein Nein ueberhaupt zeigen koennte.
+  // 1758l: der Kreis-Bereich hat seither eine Quittung und wird unter `pkt`
+  // gefragt; das Nein zeigt jetzt der Familien-Punkt. Die Quelle gilt nur fuer
+  // diesen Raum, damit sie die Zaehlungen weiter unten nicht mitzaehlt.
+  ask.registerAskSource("test-bereich", (r) => r === ROOM ? [{ kind: "group-area", id: "a-kreis" }, { kind: "family-reward", id: "fr-kreis" }] : []);
   const nochmal = new Map((await ask.collectAskItems(ROOM)).map((i) => [i.id, i.k]));
-  ok(!nochmal.has("a-kreis"),
-    "Gegenprobe: der Kreis-Bereich wird NICHT gefragt — seine Zeile sagt nein");
+  ok(nochmal.get("a-kreis") === "pkt", "Kreis-Bereich wird gefragt, unter `pkt` (1758l)");
+  ok(!nochmal.has("fr-kreis"),
+    "Gegenprobe: der Familien-Punkt wird NICHT gefragt — seine Zeile sagt nein");
   // 1874: ALLE HABEN JETZT EINE ZEILE, und sie fallen auseinander — genau
   // daran misst sich, dass die SPALTE entscheidet und nicht die Kennung. Der
   // Aufgaben-Status und seit 1740 die Termin-Antwort raeumen ihren Eintrag ueber
