@@ -217,9 +217,16 @@ ok(!!ausnahme, "der Vorrat hat eine Ausnahme-Liste");
 const ausnahmeMuster = ausnahme ? [...ausnahme[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
 ok(ausnahmeMuster.includes("**/locale-*.js"),
   `die Ausnahme trifft das Namensmuster (${ausnahmeMuster.join(", ") || "leere Liste"})`);
-const grenze = /maximumFileSizeToCacheInBytes:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/.exec(konfigText);
-ok(!!grenze && Number(grenze[1]) <= 8,
-  `die Vorrats-Grenze steht wieder auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);
+// Die Schranke pro Datei ist seit Fehler #135 die Vorrats-Grenze selbst, keine
+// eigene Zahl — und die Vorrats-Grenze ist Start-Last plus Hülle. Geprüft wird
+// darum die Kette bis zu der einen Zahl, an der Wachstum der Hülle auffällt.
+ok(/maximumFileSizeToCacheInBytes:\s*PRECACHE_BUDGET_BYTES\s*,/.test(konfigText),
+  "die Schranke pro Datei ist die Vorrats-Grenze, keine eigene Zahl");
+ok(/const PRECACHE_BUDGET_BYTES\s*=\s*START_BUDGET_BYTES\s*\+\s*HUELLE_BUDGET_BYTES\s*;/.test(konfigText),
+  "die Vorrats-Grenze ist Start-Last plus Hülle, keine eigene Zahl");
+const grenze = /const HUELLE_BUDGET_BYTES\s*=\s*([\d.]+)\s*\*\s*1024\s*\*\s*1024/.exec(konfigText);
+ok(!!grenze && Number(grenze[1]) <= 1,
+  `die Hüllen-Grenze steht auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);
 
 // ===== 6. Der Erst-Start-Wortschatz bleibt klein ===========================
 // Er liegt fest im Bündel und wird von JEDEM mitgeschleppt, egal welche Sprache

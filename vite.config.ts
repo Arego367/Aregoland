@@ -352,8 +352,9 @@ let allChunkFiles: Set<string> | null = null;
 let startChunkError: Error | null = null;
 
 /**
- * Obergrenze für den Vorrat des Service Workers — alles, was ein frisch
- * installiertes Gerät im Hintergrund einlagert.
+ * Obergrenze für die HÜLLE im Vorrat des Service Workers — alles, was ein frisch
+ * installiertes Gerät im Hintergrund einlagert und NICHT zur Start-Last gehört:
+ * die Seiten, Schriften, Symbole und die Skripte aus `public/`.
  *
  * Vorher waren das 5,57 MiB: der Vorrat nahm jedes Bildschirm-Stück mit, auch
  * die vierzehn, die ein Nutzer nie öffnet. Aras' Entscheidung ist
@@ -361,17 +362,25 @@ let startChunkError: Error | null = null;
  * ein Bildschirm wird beim Öffnen geholt. Ohne diese Schranke rutschte der alte
  * Zustand unbemerkt zurück, sobald jemand die Ausnahme unten verstellt.
  *
- * Die Zahl stand einen Tag lang auf 2,9 MiB (Deckblatt 1787): das echte
- * Marken-Icon wiegt fuer dieselben sechs Dateien 347.972 statt 60.380 Byte, und
- * der Bau brach an dieser Schranke ab. Sie ist wieder auf 2,6, weil die zwei
- * 512er-Icons seither gar nicht mehr in den Vorrat gehen (`globIgnores` +
- * `includeManifestIcons` unten) — gezaehlt 2.493.201 Byte gegen vorher 2.487.682,
- * also 228 KiB Luft wie vorher 233 KiB. Wer sie das naechste Mal heben will,
- * prueft zuerst, ob wirklich die Huelle gewachsen ist: waechst der gezaehlte Wert,
- * ohne dass eine feste Datei groesser wurde, ist genau der Rueckfall da, gegen
- * den die Zahl steht.
+ * Der Vorrat besteht aus genau zwei Teilen, und jeder hat EINE Grenze. Die
+ * Start-Stücke bewacht START_BUDGET_BYTES; hier steht nur der Rest. Bis Fehler
+ * #135 gab es stattdessen eine Zahl für den ganzen Vorrat (2,6 MiB) — und damit
+ * stiess die gewöhnliche Arbeit am `unterbau` an drei Wände nacheinander: am
+ * 15.09.2026 an START_BUDGET_BYTES, am 16.09. an der Schranke pro Datei, und
+ * dieselbe Messung zeigte die dritte 2.024 Byte vor dem Reissen (Start-Stücke
+ * 2.271.060 + Hülle 453.213 gegen 2.726.297). Wächst der Code, meldet sich jetzt
+ * nur noch die Start-Last — das ist die Zahl, über die entschieden wird (P10).
+ *
+ * Gemessen bei der Umstellung (`74ebc221`): Hülle 453.213 Byte in 18 Dateien,
+ * die grössten die zwei OpenDyslexic-Schriften (120.356 + 115.280). 0,5 MiB
+ * lassen 71.075 Byte Luft — eine weitere Schrift dieser Grösse reisst sie. Wer
+ * sie heben will, prüft zuerst, WAS in der Hülle gewachsen ist; die Meldung
+ * nennt die Dateien.
  */
-const PRECACHE_BUDGET_BYTES = 2.6 * 1024 * 1024;
+const HUELLE_BUDGET_BYTES = 0.5 * 1024 * 1024;
+
+/** Der ganze Vorrat: Start-Last plus Hülle — keine eigene Zahl. */
+const PRECACHE_BUDGET_BYTES = START_BUDGET_BYTES + HUELLE_BUDGET_BYTES;
 
 /**
  * Vorrats-Ausnahme: nur die Start-Stücke werden vorab eingelagert.
@@ -413,16 +422,30 @@ function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
     return !stuecke.has(pfad) || start.has(pfad);
   });
 
+  const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
+  const huelle = behalten.filter((e) => !start.has(e.url.replace(/^\/+/, '').split('?')[0]));
+  const huelleBytes = huelle.reduce((s, e) => s + e.size, 0);
+  if (huelleBytes > HUELLE_BUDGET_BYTES) {
+    const gross = [...huelle].sort((a, b) => b.size - a.size).slice(0, 8);
+    throw new Error(
+      `[Vorrat] ${mib(huelleBytes)} Hülle würden vorab eingelagert — erlaubt sind ${mib(HUELLE_BUDGET_BYTES)}.\n` +
+      gross.map((e) => `    ${mib(e.size).padStart(9)}  ${e.url}`).join('\n') +
+      `\n\n  Zur Hülle zählt alles im Vorrat ausser den Start-Stücken: Seiten, Schriften, ` +
+      `Symbole, Skripte aus public/. Die Grenze steht in vite.config.ts (HUELLE_BUDGET_BYTES).`,
+    );
+  }
+  // Rückversicherung: die Start-Stücke hier sind dieselben, die der Wächter
+  // gegen START_BUDGET_BYTES gezählt hat. Reisst die Summe trotzdem, zählen
+  // die beiden nicht mehr dasselbe — und das soll auffallen, nicht durchgehen.
   const bytes = behalten.reduce((s, e) => s + e.size, 0);
   if (bytes > PRECACHE_BUDGET_BYTES) {
-    const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
     const gross = [...behalten].sort((a, b) => b.size - a.size).slice(0, 8);
     throw new Error(
-      `[Vorrat] ${mib(bytes)} würden vorab eingelagert — erlaubt sind ${mib(PRECACHE_BUDGET_BYTES)}.\n` +
+      `[Vorrat] ${mib(bytes)} würden vorab eingelagert — erlaubt sind ${mib(PRECACHE_BUDGET_BYTES)} ` +
+      `(Start-Last + Hülle), die Hülle allein liegt aber darunter.\n` +
       gross.map((e) => `    ${mib(e.size).padStart(9)}  ${e.url}`).join('\n') +
-      `\n\n  Vorab gehört nur, was der Start braucht. Ein Bildschirm-Stück hier drin heisst: ` +
-      `es haengt wieder statisch am Start (Deckblatt 1059). Die Grenze steht in ` +
-      `vite.config.ts (PRECACHE_BUDGET_BYTES).`,
+      `\n\n  Dann zählt der Vorrat andere Start-Stücke als startPayloadGuardPlugin — ` +
+      `die Rechnung beider gehört nebeneinandergelegt, nicht eine Grenze gehoben.`,
     );
   }
   return { manifest: behalten };
@@ -1018,20 +1041,25 @@ export default defineConfig(({ command }) => ({
         ],
       },
       injectManifest: {
-        // 2 MiB — knapp über dem groessten Stueck, das wirklich in den Vorrat
-        // geht (`unterbau`, ~1,58 MiB). Die Grenze wurde in kurzer Folge zweimal
-        // hochgeschraubt (8 → 12 MiB), weil alle 27 Sprachen mit im App-Stueck
-        // lagen und es mit jeder uebersetzten Sprache weiterwuchs. Seit die
-        // Sprachen einzeln nachgeladen werden (Card 0.30) und die App in Stuecke
-        // zerlegt ist (Card 0.32, Deckblatt 1059), waechst da nichts mehr von
-        // selbst — und die Grenze ist wieder das, wozu sie da ist: ein Alarm,
-        // wenn etwas Grosses unbemerkt in den Vorrat rutscht.
+        // Die Schranke pro DATEI ist die Schranke fuer den GANZEN Vorrat — keine
+        // eigene Zahl. In den Vorrat kommt ohnehin nur die Start-Last plus Huelle
+        // (`nurStartStueckeVorabladen`), und die bewachen schon zwei Grenzen:
+        // START_BUDGET_BYTES (was vor dem ersten Bildschirm geladen wird) und
+        // HUELLE_BUDGET_BYTES (der Rest des Vorrats). Eine Datei ueber ihrer
+        // Summe liesse den Vorrat ohnehin platzen.
         //
-        // Sie ist die Schranke pro DATEI. Was insgesamt vorab geladen wird,
-        // bewacht `startPayloadGuardPlugin` (START_BUDGET_BYTES) — das ist die
-        // Zahl, die dem Nutzer die Wartezeit macht. Wer eine der beiden
-        // hochsetzt, sollte vorher wissen, WAS gewachsen ist.
-        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+        // Bis Fehler #135 stand hier eine eigene Zahl, 2 MiB, und sie war eine
+        // dritte Wand gegen dasselbe gewoehnliche Wachstum: der `unterbau`
+        // wuchs vom 15. zum 16.09.2026 ueber 29 Auslieferungen von 1.994,24 auf
+        // 2.102,14 kB (Vite-Anzeige), der groesste Schritt 25,6 kB, und riss
+        // sie, waehrend die Start-Last (2,16 von 2,25 MiB) noch Luft hatte.
+        // Workbox wirft dann nur „won't be precached", ohne zu sagen, was
+        // gewachsen ist — die eigenen Grenzen nennen es.
+        //
+        // Die Wirkung des Plugins muss bleiben: ohne JEDE Schranke laege die
+        // Workbox-Vorgabe (2 MiB) wieder an. Wer hier eine eigene Zahl
+        // einsetzt, baut die dritte Wand zurueck.
+        maximumFileSizeToCacheInBytes: PRECACHE_BUDGET_BYTES,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // Die Sprach-Stuecke bleiben BEWUSST draussen: sonst laege wieder jede
         // der 27 Sprachen vorab auf dem Geraet. Ohne Netz verfuegbar sind sie

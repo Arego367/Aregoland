@@ -32,6 +32,9 @@
 @source '../app/components/Button.tsx';
 @source '../app/components/NoticeBox.tsx';
 @source '../app/components/InlineError.tsx';
+/* `InlineError` steht im Ansage-Rahmen (0.1.64) — und der traegt Klassen
+ * (`empty:sr-only`): ohne diese Zeile stuende ein leerer Rahmen sichtbar da. */
+@source '../app/components/LiveRegion.tsx';
 @source '../app/components/RadioCardGroup.tsx';
 @source '../app/components/ui/utils.ts';
 /* Aufgabe 1424 — das kanonische Eingabefeld (0.1.37). Der Kern kennt den
