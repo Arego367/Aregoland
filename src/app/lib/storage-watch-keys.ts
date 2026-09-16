@@ -35,6 +35,7 @@ import { BRING_PENDING_PREFIX } from "@/app/lib/bring-list";
 import { COST_PENDING_PREFIX } from "@/app/lib/cost-split";
 import { FAMILY_ROUND_PENDING_PREFIX } from "@/app/lib/family-round";
 import { GROUP_AREAS_PENDING_PREFIX } from "@/app/lib/group-areas";
+import { GROUP_EVENT_PENDING_PREFIX } from "@/app/lib/group-event-pending";
 import { ATTACHMENT_PENDING_PREFIX } from "@/app/lib/group-attachments";
 import { BUDGET_PENDING_PREFIX } from "@/app/lib/group-budget";
 import { TIMETABLE_PENDING_PREFIX } from "@/app/lib/group-timetable";
@@ -136,6 +137,11 @@ export const ROOM_QUEUE_STORAGE_KEYS = [
   GROUP_AREAS_PENDING_PREFIX,
   FAMILY_ROUND_PENDING_PREFIX,
   ATTACHMENT_PENDING_PREFIX,
+  // 1950: Der Gruppen-LEBENSLAUF — Einladung, Rauswurf, Austritt,
+  // Namensänderung. Er stand als einziger nicht hier, obwohl an ihm die
+  // Einladung hängt: nimmt der Speicher den Eintrag nicht an, ist sie weder
+  // zugestellt noch gemerkt, und der Einladende erfährt es sonst nirgends.
+  GROUP_EVENT_PENDING_PREFIX,
 ];
 
 /**

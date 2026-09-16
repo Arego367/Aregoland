@@ -1,24 +1,35 @@
 /**
- * The child side of a group invitation that waits for the guardian (1730).
+ * The receiving side of a group invitation that may not be taken in yet (1730).
  *
- * Two moments, both on the child's own device:
+ * Two moments, both on the invited person's own device:
  *
- *  1. **Asking** ({@link askGuardianAboutGroup}) — an invitation or the first
+ *  1. **Parking** ({@link parkGroupInvitation}) — an invitation or the first
  *     group message passed every check of its path and stopped only at the
- *     level. It is held here and the guardians are asked.
+ *     level. It is held here, and whoever may decide about it is asked.
  *  2. **Applying** ({@link applyHeldGroupInvitation}) — after the guardian's
- *     signed yes (`handleChildGroupJoinApproved`), or once the child decides
+ *     signed yes (`handleChildGroupJoinApproved`), or once the person decides
  *     itself ({@link drainHeldGroupInvitations}). It writes what the invitation
  *     path in `use-p2p-handlers.ts` writes: meta, member mirror, chat card.
+ *
+ * **Parking happens for every verdict that is not `self`, and asking only for
+ * the one where somebody can answer** (1950). Before that, a `none` verdict
+ * ended the invitation right there: nothing held, nobody asked, no trace on
+ * either side — the invited person saw nothing and the guardian was shown
+ * nothing (**P16**). Nothing about the verdict itself changed: `none` still
+ * takes nobody into a group, {@link drainHeldGroupInvitations} still asks
+ * `mayJoinGroup` before it writes anything. What changed is that the invitation
+ * now stands somewhere and says whose move it is (**P14**, **P17**) instead of
+ * vanishing.
  *
  * What is not believed at apply time: the founder verdict. The proof travels
  * with the held invitation and is checked again against the anchor in the group
  * identifier (`evaluateGroupFounderBinding`).
  */
 
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   dropHeldGroupInvitation,
+  groupAdmission,
   holdGroupInvitation,
   loadHeldGroupInvitations,
   mayJoinGroup,
@@ -36,15 +47,26 @@ import { loadPersistedChats, savePersistedChat } from "@/app/lib/chats";
 import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
 
 /**
- * Hold the invitation and ask the guardians. A second invitation to the same
- * group replaces the held one and asks again (the relay outbox keeps one
- * request per group).
+ * Hold the invitation, and ask the guardians if there are any who may answer.
+ * A second invitation to the same group replaces the held one and asks again
+ * (the relay outbox keeps one request per group).
+ *
+ * **On `none` it is held and nobody is asked** — deliberately, and it is not
+ * the same as throwing it away. There is nobody who could say yes today: an
+ * account without a guardian, one whose anchored guardian is not confirmed
+ * (1346), or one that went through neither door (441i). All three become
+ * answerable later — a guardian is linked or confirmed, the person goes through
+ * a door, the account reaches 12 — and {@link drainHeldGroupInvitations} picks
+ * the invitation up again at exactly that moment. Until then it stands in the
+ * Kreis and says whose move it is (**P14**).
  */
-export function askGuardianAboutGroup(
+export function parkGroupInvitation(
   inv: HeldGroupInvitation,
   opts: { me: string; inviterName: ShareableName },
 ): void {
-  holdGroupInvitation(inv);
+  const asks = groupAdmission() === "guardian";
+  holdGroupInvitation({ ...inv, guardianAsked: asks });
+  if (!asks) return;
   // Asked even when holding failed (full storage): the guardian's yes then
   // lets the next invitation or group message through
   // (`isGroupAdmittedByGuardian`). Not asking would leave the child outside
@@ -113,17 +135,36 @@ export async function applyHeldGroupInvitation(
 }
 
 /**
- * Apply every held invitation this device may now take in itself — the child
- * reached 12, or a yes arrived whose apply did not finish. Asked when the level
- * changes and once per start; a held invitation that still needs the guardian
- * stays where it is.
+ * Pick every held invitation up again — asked when the level changes and once
+ * per start. Two things happen here, and which one depends on what this device
+ * may do NOW, not on what it could do when the invitation arrived:
+ *
+ *  - `mayJoinGroup` says yes (the person reached 12, went through a door, or a
+ *    guardian's yes arrived whose apply did not finish) → the invitation is
+ *    applied and used up.
+ *  - it says no, but there is a guardian who may answer and he was never asked
+ *    → he is asked now. That is the case a `none` verdict left behind: the
+ *    invitation arrived while nobody could decide, and a guardian was linked or
+ *    confirmed afterwards. Without this line it would wait for a question
+ *    nobody ever asks (**P16**).
+ *
+ * An invitation that is still answerable by nobody stays where it is, visible
+ * in the Kreis.
  */
 export async function drainHeldGroupInvitations(
   me: { deviceId: string; displayName: ShareableName },
 ): Promise<AppliedGroupInvitation[]> {
   const applied: AppliedGroupInvitation[] = [];
   for (const inv of loadHeldGroupInvitations()) {
-    if (!mayJoinGroup(inv.groupId)) continue;
+    if (!mayJoinGroup(inv.groupId)) {
+      if (groupAdmission() === "guardian" && !inv.guardianAsked) {
+        parkGroupInvitation(inv, {
+          me: me.deviceId,
+          inviterName: inv.members.find((m) => m.deviceId === inv.senderDeviceId)?.displayName ?? NO_NAME,
+        });
+      }
+      continue;
+    }
     const result = await applyHeldGroupInvitation(inv, me);
     // Dropped either way: applied, or its proof no longer holds — the same
     // bytes would fail the same way next time.

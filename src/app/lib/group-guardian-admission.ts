@@ -99,13 +99,25 @@ export function mayJoinGroup(groupId: string): boolean {
   return groupAdmission() === "self" || isGroupAdmittedByGuardian(groupId);
 }
 
-// ── Invitations waiting for the guardian ────────────────────────────────────
+// ── Invitations waiting for a decision ──────────────────────────────────────
 
 /**
  * An invitation that arrived and passed every check of its path — sender bound
  * to the transport, founder proof, owner role — and stopped only at the level.
- * It stays on the child device until the guardian answers: a group event is
+ * It stays on this device until somebody may answer for it: a group event is
  * delivered once, nobody would send it again (`group-event-pending.ts`).
+ *
+ * **Every `groupAdmission()` that is not `self` ends up here, not only
+ * `guardian`** (1950). A `none` verdict used to drop the invitation on the
+ * floor: no group, nothing held, nobody asked — the invited person saw nothing
+ * and no guardian was ever shown anything (measured at 1950 for all three
+ * shapes of `none`: a child without a guardian, a child whose anchored guardian
+ * is not confirmed, and an account that went through neither door). That is a
+ * silent disappearance, and an invitation may not silently disappear
+ * (**P16**); a level a person may not pass alone is put to whoever can decide
+ * it instead of being refused (**P17**). Holding costs nothing and changes no
+ * verdict — {@link mayJoinGroup} still answers exactly as before, and nothing
+ * is applied until it says yes.
  *
  * The founder proof travels along and is checked AGAIN when the invitation is
  * applied; a stored verdict is not believed.
@@ -126,12 +138,35 @@ export interface HeldGroupInvitation {
   fromInvitation: boolean;
   /** When it was held (ms). */
   heldAt: number;
+  /**
+   * `true` once the guardians were asked for exactly this invitation. Only then
+   * does a later run leave it alone: without the mark, a held invitation whose
+   * account REACHED a decidable state in the meantime (a guardian was linked,
+   * or he became confirmed) would wait for a question nobody ever asked.
+   *
+   * Absent on an entry from before 1950 — and that reads as „not asked", which
+   * is the safe direction: asking twice replaces the one request the relay
+   * keeps per group (`relayKey`), asking never leaves the person outside.
+   */
+  guardianAsked?: boolean;
 }
 
 const HELD_KEY = localKey("aregoland_group_invitations_held", {
   stays: "transport",
   why: "Gruppen-Einladung an ein Kind unter 12, die auf das Ja des Verwalters wartet — kam nur an dieses Gerät.",
 });
+
+/**
+ * Fired when a held invitation comes, goes or changes — the Kreis listens and
+ * shows what is waiting. Same shape and same reason as
+ * {@link HELD_GROUP_CREATIONS_EVENT}: a held invitation that nobody can see is
+ * as good as gone (**P16**).
+ */
+export const HELD_GROUP_INVITATIONS_EVENT = "aregoland-group-invitations-held-changed";
+
+function announceHeld(): void {
+  try { window.dispatchEvent(new CustomEvent(HELD_GROUP_INVITATIONS_EVENT)); } catch { /* SSR / no DOM */ }
+}
 
 export function loadHeldGroupInvitations(): HeldGroupInvitation[] {
   return readLocalList<HeldGroupInvitation>(HELD_KEY).filter(
@@ -146,13 +181,16 @@ export function heldGroupInvitation(groupId: string): HeldGroupInvitation | null
 /** A newer invitation to the same group replaces the older one. `false` = not stored. */
 export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
   const rest = loadHeldGroupInvitations().filter((i) => i.groupId !== inv.groupId);
-  return writeLocalList(HELD_KEY, [...rest, inv]);
+  const stored = writeLocalList(HELD_KEY, [...rest, inv]);
+  if (stored) announceHeld();
+  return stored;
 }
 
 export function dropHeldGroupInvitation(groupId: string): void {
   const list = loadHeldGroupInvitations();
   const rest = list.filter((i) => i.groupId !== groupId);
-  if (rest.length !== list.length) writeLocalList(HELD_KEY, rest);
+  if (rest.length === list.length) return;
+  if (writeLocalList(HELD_KEY, rest)) announceHeld();
 }
 
 // ── Groups a child wants to create, waiting for the guardian ────────────────

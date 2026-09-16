@@ -73,7 +73,9 @@ import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
-import { groupAdmission, loadHeldGroupCreations, HELD_GROUP_CREATIONS_EVENT } from "@/app/lib/group-guardian-admission";
+import { groupAdmission, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
+import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT, type GroupInviteStatus } from "@/app/lib/group-invite-status";
+import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
 import { guardianName } from "@/app/hooks/use-guardian-lock";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
@@ -183,7 +185,7 @@ import ChoicePills from "./ChoicePills";
 import Toggle from "./Toggle";
 import { getVerwalter, isChildAccount, loadIdentity, type UserIdentity } from "@/app/auth/identity";
 import { loadLinkedChildPersons, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { resolveSenderDisplayName, ownDisplayName, ownShareableName, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolveGroupSenderName, resolveSenderDisplayName, ownDisplayName, ownShareableName, resolveKnownShareableName, resolveMemberName, resolveKnownMemberName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
@@ -214,7 +216,7 @@ import {
 } from "@/app/lib/moments";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
-import { areChildRoomLikesBlocked } from "@/app/lib/child-lock";
+import { areChildRoomLikesBlocked, isChildLocked } from "@/app/lib/child-lock";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 
 /**
@@ -392,6 +394,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Anlege-Wünsche, die auf das Ja des Verwalters warten — sie sind KEINE
     // Gruppen und stehen darum nicht in `groupChats`.
     heldCreations: loadHeldGroupCreations(),
+    // 1950: Einladungen, die angekommen sind und auf eine Entscheidung warten.
+    // Auch sie sind KEINE Gruppen. Vorher standen sie nirgends — beim Urteil
+    // `guardian` wusste nur der Verwalter davon, beim Urteil `none` niemand.
+    heldInvitations: loadHeldGroupInvitations(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
     tasks: loadTasks(),
@@ -410,6 +416,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Geräten als zwei Kinder, beide mit derselben AL-ID (Aras' Befund).
     children: loadLinkedChildPersons(),
     isChild: isChildAccount(),
+    // 1950: Kind-Konto auf 0/6. Entscheidet NICHT, ob die wartende Einladung
+    // steht — nur, ob ihr mitgereister Text dabei auf dem Schirm landet.
+    childLocked: isChildLocked(),
     guardians: isChildAccount() ? getVerwalter() : [],
   });
   const [snapshot, setSnapshot] = useState(loadSnapshot);
@@ -428,6 +437,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // bis zum nächsten App-Start weg (und eine zurückgenommene Stufe stehen).
     window.addEventListener(FSK_UPDATED_EVENT, refresh);
     window.addEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
+    // 1950: Eine wartende Einladung und der Stand der eigenen — beide wechseln,
+    // während der Mensch schon hier steht (eine Einladung kommt an, ein Flush
+    // leert die Warteschlange). Ohne diese drei Drähte stünde die Auskunft still
+    // und wäre damit irgendwann unwahr (**P16**).
+    window.addEventListener(HELD_GROUP_INVITATIONS_EVENT, refresh);
+    window.addEventListener(GROUP_INVITE_STATUS_EVENT, refresh);
+    window.addEventListener(GROUP_EVENT_PENDING_EVENT, refresh);
     // Forgejo #98: Kommt eine Gruppen-Nachricht an, während der Kreis offen
     // ist, änderte sich hier bisher nichts — der Ungelesen-Zähler an der Karte
     // stand erst nach einem Neuaufbau des Bildschirms da. Die Chat-Liste meldet
@@ -455,6 +471,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-group-members-changed", refresh);
       window.removeEventListener(FSK_UPDATED_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
+      window.removeEventListener(HELD_GROUP_INVITATIONS_EVENT, refresh);
+      window.removeEventListener(GROUP_INVITE_STATUS_EVENT, refresh);
+      window.removeEventListener(GROUP_EVENT_PENDING_EVENT, refresh);
       window.removeEventListener(CHATS_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
@@ -1376,6 +1395,60 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             })}
           </div>
 
+          {/* 1950: Einladungen, die angekommen sind und auf eine Entscheidung
+              warten. Sie stehen HIER, wo die Gruppen stehen, und bleiben
+              stehen, bis sie durch sind — kein Toast, der vorbeizieht.
+              Sie sehen nicht aus wie eine Gruppe (kein Chat, kein Anruf): was
+              noch keine Gruppe ist, darf nicht wie eine aussehen (**P16**).
+              Der Satz darunter sagt, WER am Zug ist (**P14**) — ein Verwalter,
+              der gefragt ist; ein Verwalter, den es noch braucht; oder die
+              eigene Altersstufe. Vor 1950 stand hier gar nichts: beim Urteil
+              `guardian` wusste nur der Verwalter von der Einladung, beim Urteil
+              `none` erfuhr niemand etwas.
+              Die Region steht immer im Baum und wechselt nur ihren Inhalt
+              (0.1.13). */}
+          <div role="status" aria-live="polite" className={snapshot.heldInvitations.length ? "space-y-2" : "sr-only"}>
+            {snapshot.heldInvitations.map((inv) => {
+              const from = snapshot.childLocked ? "" : resolveGroupSenderName({
+                groupId: inv.groupId,
+                senderDeviceId: inv.senderDeviceId,
+                wireName: inv.members.find((m) => m.deviceId === inv.senderDeviceId)?.displayName,
+                myDeviceId: identity?.deviceId ?? null,
+              });
+              const who = guardianName(null, snapshot.guardians);
+              const reason = snapshot.groupAdmission === "guardian"
+                ? (who ? t("kreis.inviteWaitingGuardian", { name: who }) : t("kreis.inviteWaitingGuardianNoName"))
+                : snapshot.groupAdmission === "none"
+                  ? (snapshot.isChild ? t("kreis.inviteNeedsGuardian") : t("kreis.inviteNeedsLevel"))
+                  : t("kreis.inviteArriving");
+              // DER MITGEREISTE TEXT STEHT NICHT AUF DEM SCHIRM EINES
+              // KIND-KONTOS AUF 0/6 (**R1**). Gruppen-Name und Absender-Name
+              // kommen ungeprüft von der Leitung, und der Einladungs-Weg fragt
+              // vor dieser Stelle NICHT nach Kontakt oder Verwalter-Freigabe —
+              // er bindet nur den Absender an seine Leitung. Für ein Kind unter
+              // 12 ist genau das der Weg, den die Fremd-Schirmung sonst zum
+              // Verwalter umlenkt; ihn hier auf den Schirm zu holen, hieße
+              // einem Fremden zwei frei wählbare Zeilen beim Kind zu geben.
+              // Der Verwalter bekommt beides weiterhin — dort ist es mediiert.
+              //
+              // Dass etwas WARTET, steht trotzdem da: das ist die Zusage aus
+              // **P16**, und sie braucht den fremden Text nicht.
+              return (
+                <div key={inv.groupId} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
+                  {snapshot.childLocked ? (
+                    <p className="text-sm font-medium text-fg">{t("kreis.inviteWaitingPlain")}</p>
+                  ) : (
+                    <>
+                      <p className="text-sm font-medium text-fg truncate">{inv.name || t("kreis.inviteUnnamedGroup")}</p>
+                      <p className="text-xs text-fg-muted mt-0.5">{t("kreis.inviteFrom", { name: from })}</p>
+                    </>
+                  )}
+                  <p className="text-xs text-fg-muted mt-1">{reason}</p>
+                </div>
+              );
+            })}
+          </div>
+
           {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:
               Social-Ecke für Gruppen). Jede Gruppe ist eine reiche, zuklappbare
               Karte: Chat + Anruf/Video + gemeinsame Termine/Aufgaben/Listen +
@@ -1501,6 +1574,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <div key={chat.id} ref={chat.id === initialOpenGroupId ? returnCardRef : undefined}>
                     <GroupCard
                       chat={chat}
+                      inviteStatus={groupInviteStatus(chat.id)}
                       isOpen={groupOpen[chat.id] ?? false}
                       onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
                       onOpenChat={() => onOpenGroupChat(chat)}
@@ -4326,8 +4400,14 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
 
 /** Reiche Gruppen-Karte: zuklappbar; oben Chat/Anruf/Video, darunter die
  *  gemeinsamen Termine/Aufgaben/Listen (shared) und die Momente (moments). */
-function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
+function GroupCard({ chat, inviteStatus, isOpen, onToggle, onOpenChat, onCall, areas }: {
   chat: PersistedChat;
+  /**
+   * 1950: Was aus MEINER Einladung in diese Gruppe geworden ist — `null`, wenn
+   * von diesem Gerät keine hinausging. Die Auskunft sagt nichts über die
+   * Eingeladenen und nennt keinen Grund, der bei ihnen läge (**P9**).
+   */
+  inviteStatus: GroupInviteStatus | null;
   isOpen: boolean;
   onToggle: () => void;
   onOpenChat: () => void;
@@ -4367,6 +4447,15 @@ function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
       isOpen={isOpen}
       onToggle={onToggle}
     >
+      {/* 1950: Der Stand der eigenen Einladung, an der Gruppe, um die es geht.
+          „Zugestellt" steht nicht dabei — das ist der Normalfall und wurde beim
+          Einladen gesagt; hier bleibt stehen, was noch NICHT durch ist, und es
+          verschwindet von selbst, sobald es durch ist. */}
+      {(inviteStatus === "on-the-way" || inviteStatus === "lost") && (
+        <p className={`px-3 pt-3 text-xs ${inviteStatus === "lost" ? "text-danger" : "text-fg-muted"}`}>
+          {t(inviteStatus === "lost" ? "kreis.inviteLost" : "kreis.inviteOnTheWay")}
+        </p>
+      )}
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-1">
         <button
           type="button"

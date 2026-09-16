@@ -69,7 +69,7 @@ const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL
 const buehne = (cond, msg) => { if (!cond) { console.error("STAGE DOES NOT STAND:", msg); process.exit(1); } };
 
 const aufnahme = await import("../src/app/lib/group-guardian-admission.ts");
-const { askGuardianAboutGroup } = await import("../src/app/lib/group-invitation-apply.ts");
+const { parkGroupInvitation, drainHeldGroupInvitations } = await import("../src/app/lib/group-invitation-apply.ts");
 const gruppenModul = await import("../src/app/lib/menschen-group-members.ts");
 const chatModul = await import("../src/app/lib/chats.ts");
 const raumModul = await import("../src/app/lib/room-id.ts");
@@ -153,7 +153,7 @@ const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "the event handler could be cut out of the hook");
 const bausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahme,
-  askGuardianAboutGroup,
+  parkGroupInvitation,
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif, followGroupMove, mayAnnounceGroupMove,
   setToast: () => {},
@@ -218,13 +218,62 @@ await empfange(raum, await baueEinladung(G2, mitglieder));
 ok(gruppeInDerGruppe(G2), "2e counter-probe: from 12 the same invitation creates the group at once");
 ok(!loadGuardianRelays().some((i) => i.payload?.t === "group_join_request"), "2f …and nobody is asked");
 
-// Counter-probe: child account without a guardian — nothing, and nobody asked.
+// Nobody who could answer (`none`): still no group and no request into the
+// void — but the invitation is HELD, not thrown away (1950). Before that it
+// ended here with nothing: no group, nothing held, nobody asked. The invited
+// person saw nothing and no guardian was ever shown anything (**P16**) — which
+// is exactly what was reported at 1950 and measured at this line.
 alsMia({ guardians: [] });
 const G3 = await evasGruppe();
 store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [] }));
 FSK(6);
 await empfange(raum, await baueEinladung(G3, mitglieder));
 ok(!gruppeInDerGruppe(G3) && !loadGuardianRelays().length, "2g no guardian: no group and no request into the void");
+ok(aufnahme.heldGroupInvitation(G3)?.fromInvitation === true && aufnahme.heldGroupInvitation(G3)?.guardianAsked !== true,
+  "2h …and it is held, marked as not asked — nothing vanishes (1950)");
+
+// The wall for an account that went through neither door holds the same way.
+{
+  store.clear();
+  const G3b = await evasGruppe();
+  store.set("aregoland_identity", JSON.stringify(MIA));
+  FSK(0, false);
+  buehne(aufnahme.groupAdmission() === "none", "stage: a fresh account without any proof answers `none`");
+  await empfange(raum, await baueEinladung(G3b, mitglieder));
+  ok(!gruppeInDerGruppe(G3b), "2i fresh account without any proof: still no group");
+  ok(aufnahme.heldGroupInvitation(G3b) !== null && !loadGuardianRelays().length,
+    "2j …held all the same, and nobody is asked into the void");
+}
+
+// And the held invitation is picked up the moment somebody CAN answer — that
+// is what makes holding more than a storage cost (**P17**).
+{
+  store.clear();
+  const G3c = await evasGruppe();
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [] }));
+  FSK(6);
+  await empfange(raum, await baueEinladung(G3c, mitglieder));
+  buehne(aufnahme.heldGroupInvitation(G3c) !== null, "stage: the invitation is held with nobody to ask");
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId] }));
+  await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+  ok(loadGuardianRelays().some((i) => i.payload?.t === "group_join_request" && i.payload?.group_id === G3c),
+    "2k a guardian is linked afterwards: he is asked about the held invitation");
+  ok(!gruppeInDerGruppe(G3c), "2l …and the group still does not exist before his yes");
+  ok(aufnahme.heldGroupInvitation(G3c)?.guardianAsked === true, "2m …marked as asked, so the next start does not ask again");
+}
+{
+  store.clear();
+  const G3d = await evasGruppe();
+  store.set("aregoland_identity", JSON.stringify(MIA));
+  FSK(0, false);
+  await empfange(raum, await baueEinladung(G3d, mitglieder));
+  buehne(aufnahme.heldGroupInvitation(G3d) !== null, "stage: the invitation is held behind the wall");
+  FSK(16);
+  const applied = await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+  ok(applied.length === 1 && gruppeInDerGruppe(G3d),
+    "2n the person goes through a door afterwards: the held invitation becomes the group");
+  ok(aufnahme.heldGroupInvitation(G3d) === null, "2o …and is used up");
+}
 
 // ── 3) The guardian's yes ──────────────────────────────────────────────────
 /** Everything Mia's device holds after the invitation, to replay the yes on. */

@@ -1,0 +1,362 @@
+// Die Gruppen-Einladung, von der Absenderin bis auf das Gerät des Eingeladenen (1950).
+//
+// Aras' Bericht: „Ich habe Emma und Mia in eine Gruppe eingeladen aber die
+// sehen das nicht, auf ihr Handy gibt es nicht. Ich musste auch nichts
+// bestätigen oder so, also die Einladung ist einfach nicht gekommen."
+//
+// Zwei Hälften, und beide laufen hier über die ECHTEN Module, nicht über einen
+// Nachbau:
+//
+//  1. ABSENDER — `createGroupWithCard` und danach `announceNewGroup` samt
+//     `dispatchGroupEvent`, beide AUS `App.tsx` GESCHNITTEN (über den
+//     TypeScript-Parser, nicht über Klammer-Zählen). Durch die Zustell-Tür
+//     (`openDirectFanout`, Zeile `group-timeline`), mit der echten Abrechnung
+//     (`settleGroupFanout`) und der echten Outbox. Attrappe ist allein die
+//     Leitung: sie sagt je Mitglied, ob es gerade erreichbar war.
+//  2. EMPFÄNGER — dasselbe Paket, das oben über die Leitung ging, in den aus
+//     dem Hook geschnittenen `onGroupEvent`-Weg, für jede Gestalt, in der ein
+//     Konto sein kann.
+//
+// WAS DER LAUF FESTHÄLT. Die Einladung geht hinaus und wird geparkt, wenn
+// niemand erreichbar ist (Hälfte 1). Und sie verschwindet auf der Gegenseite
+// bei KEINEM Urteil still (Hälfte 2): `self` legt an, `guardian` fragt,
+// und `none` — ein Kind ohne Verwalter, ein Kind mit unbestätigtem Verwalter,
+// ein Konto ohne jeden Nachweis — hält sie, bis jemand antworten kann. Bis
+// 1950 war genau dieses `none` das Ende der Kette: kein Spiegel, nichts
+// gehalten, niemand gefragt, keine Spur auf keiner Seite (**P16**, **P17**).
+//
+// Dazu die Auskunft an die EINLADENDE (`group-invite-status.ts`): zugestellt,
+// noch unterwegs, nicht angekommen — und nichts darüber, was die Gegenseite
+// tut oder warum es bei ihr nicht ging (**P9**).
+//
+// Läuft als:  npx tsx tests/group-invite-delivery.smoke.mjs
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.sessionStorage = {
+  _m: new Map(),
+  getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
+  setItem(k, v) { this._m.set(k, String(v)); },
+  removeItem(k) { this._m.delete(k); },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+if (typeof globalThis.CustomEvent !== "function") {
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+}
+if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
+
+const { readFileSync } = await import("node:fs");
+const ts = (await import("typescript")).default;
+
+let pass = 0, fail = 0;
+const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
+const buehne = (cond, msg) => { if (!cond) { console.error("BÜHNE STEHT NICHT:", msg); process.exit(1); } };
+
+const gruppen = await import("../src/app/lib/menschen-group-members.ts");
+const chats = await import("../src/app/lib/chats.ts");
+const raeume = await import("../src/app/lib/room-id.ts");
+const anker = await import("../src/app/lib/group-founder-binding.ts");
+const entfernt = await import("../src/app/lib/group-removal.ts");
+const aufnahme = await import("../src/app/lib/group-guardian-admission.ts");
+const { parkGroupInvitation, drainHeldGroupInvitations } = await import("../src/app/lib/group-invitation-apply.ts");
+const { createGroupWithCard } = await import("../src/app/lib/group-create-request.ts");
+const helfer = await import("../src/app/lib/app-helpers.ts");
+const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
+const { loadIdentity } = await import("../src/app/auth/identity.ts");
+const { saveFsk } = await import("../src/app/auth/fsk.ts");
+const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } = await import("../src/app/lib/task-invitations.ts");
+const { decideNotif } = await import("../src/app/lib/notif-gate.ts");
+const { loadGuardianRelays } = await import("../src/app/lib/guardian-relay-outbox.ts");
+const { followGroupMove, mayAnnounceGroupMove } = await import("../src/app/lib/group-move.ts");
+const { settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
+const { openDirectFanout, deliveryWakeFor } = await import("../src/app/lib/delivery-pipeline.ts");
+const ausgang = await import("../src/app/lib/group-event-pending.ts");
+const stand = await import("../src/app/lib/group-invite-status.ts");
+const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+
+// ── Die beiden Absender-Stücke aus App.tsx schneiden ────────────────────────
+//
+// Über den echten Parser und nicht über Klammer-Zählen: die Datei ist voll
+// Prosa in Klammern, und ein Zähler, der einmal an einem Kommentar abrutscht,
+// schneidet still das Falsche heraus und misst danach etwas anderes als das
+// Ausgelieferte.
+const APP = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+function schneideCallback(name) {
+  const quelle = ts.createSourceFile("App.tsx", APP, ts.ScriptTarget.ES2020, true, ts.ScriptKind.TSX);
+  let out = "";
+  const geh = (n) => {
+    if (ts.isVariableDeclaration(n) && n.name.getText() === name && n.initializer
+        && ts.isCallExpression(n.initializer) && n.initializer.expression.getText() === "useCallback") {
+      out = n.initializer.arguments[0].getText();
+    }
+    ts.forEachChild(n, geh);
+  };
+  geh(quelle);
+  return out;
+}
+function baue(quelle, bausteine) {
+  const js = ts.transpileModule("(" + quelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.Preserve } })
+    .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "");
+  return new Function(...Object.keys(bausteine), "return " + js + ";")(...Object.values(bausteine));
+}
+const qDispatch = schneideCallback("dispatchGroupEvent");
+const qAnnounce = schneideCallback("announceNewGroup");
+buehne(qDispatch.length > 500, "dispatchGroupEvent konnte aus App.tsx geschnitten werden");
+buehne(qAnnounce.length > 500, "announceNewGroup konnte aus App.tsx geschnitten werden");
+
+// ── Die Welt: eine Einladende, zwei Eingeladene ─────────────────────────────
+async function geraet(name) {
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const roh = await deriveDeviceIdFromJwk(publicKeyJwk);
+  return { deviceId: roh.replace(/^AC-/i, "").replace(/-/g, "").toLowerCase(), publicKeyJwk, privateKeyJwk, displayName: name, keyType: "jwk" };
+}
+async function konto() {
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  return { publicKeyJwk, privateKeyJwk, createdAt: new Date().toISOString() };
+}
+const ARAS = await geraet("Aras");
+const ARAS_KONTO = await konto();
+const EMMA = await geraet("Emma");
+const MIA = await geraet("Mia");
+const FSK = (level, verified = level > 0) =>
+  saveFsk({ level, verified, verifiedAt: verified ? "2026-01-01T00:00:00.000Z" : null, method: verified ? "self" : null });
+
+// ── 1) Der Absender: anlegen und ankündigen ────────────────────────────────
+const gesendet = [];
+let erreichbar = new Set();
+const manager = {
+  connect() {},
+  async sendGroupEvent({ evt, perMemberRoomIds }) {
+    gesendet.push({ evt, an: perMemberRoomIds.map((p) => p.deviceId) });
+    return perMemberRoomIds.map((p) => ({ deviceId: p.deviceId, delivered: erreichbar.has(p.deviceId) }));
+  },
+};
+const geweckt = [];
+const absenderTeile = {
+  manager, loadIdentity, openDirectFanout, deliveryWakeFor, settleGroupFanout,
+  addGroupEventPending: ausgang.addGroupEventPending,
+  noteGroupInviteResult: stand.noteGroupInviteResult,
+  sendDeliveryWake: (_w, t) => geweckt.push(t.deviceId),
+  waker: () => ({}),
+  buildGroupRecipients: helfer.buildGroupRecipients,
+  ownShareableName: helfer.ownShareableName,
+  refreshOwnFounderProof: gruppen.refreshOwnFounderProof,
+  loadGroupMembers: gruppen.loadGroupMembers,
+  groupWireMeta: gruppen.groupWireMeta,
+  buildGroupMoveProof: anker.buildGroupMoveProof,
+  i18n: { t: (k) => k },
+  identity: null,
+};
+const dispatchGroupEvent = baue(qDispatch, absenderTeile);
+const announceNewGroup = baue(qAnnounce, { ...absenderTeile, dispatchGroupEvent });
+
+async function ladeEin({ online }) {
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify(ARAS));
+  store.set("aregoland_account_key", JSON.stringify(ARAS_KONTO));
+  FSK(18);
+  gesendet.length = 0; geweckt.length = 0;
+  erreichbar = new Set(online);
+  const meta = await createGroupWithCard({
+    name: "Familie",
+    owner: { deviceId: ARAS.deviceId, displayName: "Aras", role: "owner" },
+    members: [
+      { deviceId: EMMA.deviceId, displayName: "Emma", role: "member" },
+      { deviceId: MIA.deviceId, displayName: "Mia", role: "member" },
+    ],
+  });
+  const zusage = await announceNewGroup(meta.id);
+  const wartend = [...store.keys()].filter((k) => k.startsWith(ausgang.GROUP_EVENT_PENDING_PREFIX));
+  return { meta, zusage, wire: gesendet[0], geweckt: [...geweckt], wartend, speicher: new Map(store) };
+}
+
+const online = await ladeEin({ online: [EMMA.deviceId, MIA.deviceId] });
+ok(raeume.isBoundGroupId(online.meta.id), "1a die Gruppe entsteht mit einer konto-gebundenen Kennung");
+ok(online.wire?.evt?.action === "group_announce" && online.wire.an.length === 2,
+  "1b die Einladung geht an BEIDE Mitglieder hinaus — sie bleibt nicht liegen");
+ok(online.wire?.evt?.members?.length === 3 && !!online.wire?.evt?.groupMeta?.founderProof,
+  "1c …mit voller Mitglieder-Liste und dem Gründer-Nachweis, also bootstrap-fähig");
+ok(online.zusage === true && online.wartend.length === 0,
+  "1d beide erreichbar: jeder versorgt, nichts wartet");
+
+const offline = await ladeEin({ online: [] });
+ok(offline.zusage === true, "1e niemand erreichbar: trotzdem jeder versorgt — die Outbox ist das Netz");
+ok(offline.wartend.length === 2 && offline.geweckt.length === 2,
+  "1f …je Mitglied ein Eintrag in der Warteschlange und ein inhaltsfreier Weck-Ruf");
+
+// ── 2) Der Empfänger: dasselbe Paket, jede Gestalt eines Kontos ────────────
+function schneideEmpfangsWeg() {
+  const quelle = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  const marke = "manager.onGroupEvent(";
+  const start = quelle.indexOf(marke);
+  if (start < 0) return "";
+  let tiefe = 0;
+  for (let i = start + marke.length - 1; i < quelle.length; i++) {
+    const c = quelle[i];
+    if (c === "(") tiefe++;
+    else if (c === ")" && --tiefe === 0) return quelle.slice(start + marke.length, i);
+  }
+  return "";
+}
+const empfangsQuelle = schneideEmpfangsWeg();
+buehne(empfangsQuelle.length > 1000, "der Empfangs-Weg konnte aus dem Hook geschnitten werden");
+const empfange = baue(empfangsQuelle, {
+  ...gruppen, ...chats, ...raeume, ...anker, ...entfernt, ...aufnahme,
+  parkGroupInvitation, loadIdentity,
+  getPeerIdFromRoomId: helfer.getPeerIdFromRoomId,
+  resolveGroupSenderName: helfer.resolveGroupSenderName,
+  ownShareableName: helfer.ownShareableName,
+  NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
+  decideNotif, followGroupMove, mayAnnounceGroupMove,
+  setToast: () => {}, setChatListVersion: () => {},
+});
+buehne(typeof empfange === "function", "…und gebaut werden");
+
+const paket = online.wire.evt;
+const GRUPPE = online.meta.id;
+const raum = `${EMMA.deviceId}:${ARAS.deviceId}`;
+const daGruppe = () => gruppen.loadGroupMeta(GRUPPE) !== null
+  || gruppen.loadGroupMembers(GRUPPE).length > 0
+  || chats.loadPersistedChats().some((c) => c.id === GRUPPE);
+
+/** Emmas Gerät in einer bestimmten Gestalt, dann die Einladung darauf. */
+async function alsEmma({ child = false, guardians = [], confirmed = true, level = 18, verified = level > 0 } = {}) {
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({
+    ...EMMA, ...(child ? { is_child: true } : {}), guardians, ...(confirmed ? {} : { guardian_confirmed: false }),
+  }));
+  FSK(level, verified);
+  await empfange(raum, JSON.parse(JSON.stringify(paket)));
+  await new Promise((r) => setTimeout(r, 30));
+  return {
+    urteil: aufnahme.groupAdmission(),
+    gruppe: daGruppe(),
+    gehalten: aufnahme.heldGroupInvitation(GRUPPE),
+    gefragt: loadGuardianRelays().some((i) => i.payload?.t === "group_join_request" && i.payload?.group_id === GRUPPE),
+  };
+}
+
+{
+  const r = await alsEmma({ level: 18 });
+  ok(r.urteil === "self" && r.gruppe && !r.gehalten,
+    "2a wer selbst entscheidet: die Gruppe steht sofort da");
+}
+{
+  const r = await alsEmma({ child: true, guardians: [ARAS.deviceId], level: 6 });
+  ok(r.urteil === "guardian" && !r.gruppe && r.gehalten && r.gefragt,
+    "2b Kind unter 12 mit bestätigtem Verwalter: gehalten, und er wird gefragt");
+}
+// Die drei Gestalten von `none` — und keine davon lässt die Einladung fallen.
+{
+  const r = await alsEmma({ child: true, guardians: [], level: 6 });
+  ok(r.urteil === "none" && !r.gruppe && !r.gefragt, "2c Kind ohne Verwalter: keine Gruppe, niemand ins Leere gefragt");
+  ok(r.gehalten?.fromInvitation === true && r.gehalten?.guardianAsked !== true,
+    "2d …aber gehalten und als ungefragt vermerkt (1950 — vorher fiel sie hier weg)");
+}
+{
+  const r = await alsEmma({ child: true, guardians: [ARAS.deviceId], confirmed: false, level: 6 });
+  ok(r.urteil === "none" && !r.gruppe && !r.gefragt && r.gehalten,
+    "2e Kind mit UNbestätigtem Verwalter: gehalten, sein Ja zählt ja noch nicht (1346)");
+}
+{
+  const r = await alsEmma({ level: 0, verified: false });
+  ok(r.urteil === "none" && !r.gruppe && !r.gefragt && r.gehalten,
+    "2f Konto ohne jeden Nachweis: gehalten hinter der Mauer aus 441i");
+}
+
+// ── 3) Und was daraus wird, sobald jemand antworten kann ───────────────────
+{
+  await alsEmma({ level: 0, verified: false });
+  buehne(aufnahme.heldGroupInvitation(GRUPPE) !== null, "Bühne: die Einladung liegt hinter der Mauer");
+  FSK(16);
+  const applied = await drainHeldGroupInvitations({ deviceId: EMMA.deviceId, displayName: "Emma" });
+  ok(applied.length === 1 && daGruppe() && !aufnahme.heldGroupInvitation(GRUPPE),
+    "3a der Mensch geht durch eine Tür: die gehaltene Einladung wird die Gruppe und ist verbraucht");
+}
+{
+  await alsEmma({ child: true, guardians: [], level: 6 });
+  store.set("aregoland_identity", JSON.stringify({ ...EMMA, is_child: true, guardians: [ARAS.deviceId] }));
+  await drainHeldGroupInvitations({ deviceId: EMMA.deviceId, displayName: "Emma" });
+  ok(loadGuardianRelays().some((i) => i.payload?.t === "group_join_request" && i.payload?.group_id === GRUPPE),
+    "3b ein Verwalter kommt dazu: er wird über die gehaltene Einladung gefragt");
+  ok(!daGruppe(), "3c …und vor seinem Ja entsteht weiterhin nichts");
+  ok(aufnahme.heldGroupInvitation(GRUPPE)?.guardianAsked === true,
+    "3d …einmal gefragt bleibt gefragt — der nächste Start fragt nicht noch einmal");
+}
+
+// ── 4) Was die EINLADENDE erfährt ─────────────────────────────────────────
+{
+  store.clear();
+  for (const [k, v] of online.speicher) store.set(k, v);
+  ok(stand.groupInviteStatus(online.meta.id) === "arrived",
+    "4a alle erreicht: „zugestellt“ — und `announceNewGroup` hat es selbst festgehalten");
+}
+{
+  store.clear();
+  for (const [k, v] of offline.speicher) store.set(k, v);
+  const g = offline.meta.id;
+  ok(stand.groupInviteStatus(g) === "on-the-way",
+    "4b niemand erreicht, alles geparkt: „noch unterwegs“ — das ist kein Fehler");
+  for (const key of offline.wartend) {
+    ausgang.removeGroupEventPending(key.slice(ausgang.GROUP_EVENT_PENDING_PREFIX.length), `announce:${g}`);
+  }
+  ok(stand.groupInviteStatus(g) === "arrived",
+    "4c der Flush leert die Warteschlange: die Auskunft wechselt von allein mit");
+  stand.noteGroupInviteResult(g, false);
+  ok(stand.groupInviteStatus(g) === "lost",
+    "4d ein Empfänger weder zugestellt noch gemerkt: „nicht angekommen“ — im Zweifel der unfreiere Stand");
+  ok(stand.groupInviteStatus("group-nie-von-hier") === null,
+    "4e eine Gruppe, in die ich selbst eingeladen wurde: gar keine Auskunft, es gibt nichts zu sagen");
+}
+// Die P9-Grenze, aus der Quelle: die Auskunft kennt kein Mitglied und keinen
+// Grund der Gegenseite. Sie kann es gar nicht — sie liest nur die eigene
+// Warteschlange und das eigene Versand-Ergebnis.
+{
+  const quelle = readFileSync(new URL("../src/app/lib/group-invite-status.ts", import.meta.url), "utf8")
+    .replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  ok(!/deviceId|member|Member|contact|Contact/.test(quelle),
+    "4f die Auskunft nennt kein einzelnes Mitglied — je Gruppe ein Zustand, nicht je Mensch (**P9**)");
+  ok(!/online|offline|reason|Grund|delivered/.test(quelle),
+    "4g …und keinen Grund, der bei der Gegenseite läge");
+}
+
+// ── 5) Der mitgereiste Text landet nicht auf dem Schirm eines Kindes ──────
+//
+// Der Einladungs-Weg bindet den Absender an seine Leitung und fragt sonst
+// NICHTS — kein Kontakt, keine Verwalter-Freigabe. Gruppen-Name und
+// Absender-Name sind damit frei wählbarer Fremd-Text. Beim Verwalter ist er
+// mediiert; auf dem Schirm eines Kind-Kontos auf 0/6 hat er nichts zu suchen
+// (**R1**). Aus der Quelle gelesen, weil der Kreis ohne Browser nicht läuft.
+{
+  const kreis = readFileSync(new URL("../src/app/components/KreisScreen.tsx", import.meta.url), "utf8");
+  const ab = kreis.indexOf("snapshot.heldInvitations.map(");
+  const bis = kreis.indexOf("Selbst-erstellte Gruppen", ab);
+  const zweig = ab > 0 && bis > ab ? kreis.slice(ab, bis) : "";
+  buehne(zweig.length > 200, "Bühne: der Zweig der wartenden Einladungen steht im Kreis");
+  ok(/snapshot\.childLocked \? \(/.test(zweig),
+    "5a ein Kind-Konto auf 0/6 bekommt den neutralen Satz statt des fremden Textes");
+  ok(/childLocked \? "" : resolveGroupSenderName\(/.test(zweig),
+    "5b …der Absender-Name wird für es gar nicht erst aufgelöst");
+  ok(/childLocked: isChildLocked\(\)/.test(kreis),
+    "5c …und die Frage kommt aus `isChildLocked`, nicht aus einer nachgebauten Stufen-Abfrage");
+  const trotzdem = zweig.slice(zweig.indexOf("snapshot.childLocked"));
+  ok(/\{reason\}/.test(trotzdem),
+    "5d …dass etwas WARTET, steht ihm trotzdem da — dafür braucht es den fremden Text nicht (**P16**)");
+}
+
+console.log(`\ngroup-invite-delivery.smoke: ${pass} ok, ${fail} fail`);
+process.exit(fail ? 1 : 0);

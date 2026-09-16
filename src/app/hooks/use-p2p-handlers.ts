@@ -39,8 +39,8 @@ import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId,
 } from "@/app/lib/menschen-group-members";
-import { dropHeldGroupInvitation, groupAdmission, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
-import { askGuardianAboutGroup, drainHeldGroupInvitations } from "@/app/lib/group-invitation-apply";
+import { dropHeldGroupInvitation, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
@@ -2815,8 +2815,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Gruppe: das Paket kommt wieder, bis es abgelegt ist, und jede
         // Wiederkehr wäre sonst eine neue Bitte. Die Einladung selbst fragt
         // jedes Mal (sie kommt nur, wenn jemand einlädt).
+        // 1950: Dieselbe Frage wie bei der Einladung, und dieselbe Antwort —
+        // geparkt wird bei jedem Urteil außer `self`. Stünde hier weiter
+        // `=== 'guardian'`, läge neben der geparkten Einladung ein zweiter Weg,
+        // auf dem dieselbe Gruppe still verschwindet (**S12**).
         if (!mayBootstrap
-          && groupAdmission() === 'guardian'
           && !heldGroupInvitation(msg.groupId)
           && isGroupMessageSenderAuthorized({ ...senderCheck, allowBootstrap: true })) {
           const bootVerdict = await evaluateGroupFounderBinding({
@@ -2826,7 +2829,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             localProofAt: 0,
           });
           if (bootVerdict.kind !== 'reject' && msg.senderDeviceId && Array.isArray(msg.members)) {
-            askGuardianAboutGroup({
+            parkGroupInvitation({
               groupId: msg.groupId,
               name: msg.groupMeta?.name ?? '',
               avatar: msg.groupMeta?.avatar,
@@ -3289,18 +3292,30 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // das Deckblatt ausschließt (**P5**).
         const groupKnown = members.length > 0 || loadGroupMeta(evt.groupId) !== null || isMove;
         if (!groupKnown && !mayJoinGroup(evt.groupId)) {
-          if (groupAdmission() === 'guardian') {
-            askGuardianAboutGroup({
-              groupId: evt.groupId,
-              name: evt.groupMeta?.name ?? '',
-              avatar: evt.groupMeta?.avatar,
-              members: announced,
-              founderProof: evt.groupMeta?.founderProof,
-              senderDeviceId: evt.senderDeviceId,
-              fromInvitation: true,
-              heldAt: Date.now(),
-            }, { me: me.deviceId, inviterName: evt.senderName ?? NO_NAME });
-          }
+          // 1950: JEDES Urteil, das nicht `self` ist, wird hier GEPARKT — nicht
+          // nur `guardian`. Bis dahin stand an dieser Stelle ein `return`, und
+          // für `none` war die Einladung damit weg: kein Spiegel, nichts
+          // gehalten, niemand gefragt, keine Spur auf keiner Seite. Genau das
+          // hat Aras gemeldet (er lud zwei Menschen ein, sie sahen nichts, und
+          // bestätigen musste er auch nichts) und genau das ist an dieser
+          // Stelle gemessen worden, für alle drei Gestalten von `none`.
+          //
+          // Am URTEIL ändert das Parken nichts: `mayJoinGroup` antwortet wie
+          // zuvor, und unten wird weiterhin nichts geschrieben. Es ändert, dass
+          // die Einladung irgendwo steht und sagt, wer am Zug ist (**P16**,
+          // **P17**) — `parkGroupInvitation` entscheidet, ob ein Verwalter
+          // gefragt werden kann, und `drainHeldGroupInvitations` nimmt sie
+          // wieder auf, sobald es einen gibt oder das Konto selbst darf.
+          parkGroupInvitation({
+            groupId: evt.groupId,
+            name: evt.groupMeta?.name ?? '',
+            avatar: evt.groupMeta?.avatar,
+            members: announced,
+            founderProof: evt.groupMeta?.founderProof,
+            senderDeviceId: evt.senderDeviceId,
+            fromInvitation: true,
+            heldAt: Date.now(),
+          }, { me: me.deviceId, inviterName: evt.senderName ?? NO_NAME });
           return;
         }
         // 1599: Ab HIER ist die Einladung durch — Absender gebunden, Nachweis
@@ -4332,6 +4347,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // 1730: Held group invitations this device may now take in itself — the
     // child reached 12, or a guardian's yes whose apply did not finish. Once at
     // start and whenever the level changes.
+    //
+    // 1950: AND whenever the guardian side changes (`aregoland-profile-updated`
+    // carries the server's `guardian_confirmed` from the handshake). Since a
+    // `none` verdict parks the invitation instead of dropping it, there is now
+    // something to pick up at exactly that moment: an invitation that arrived
+    // while nobody could answer for this account. Without this second wire it
+    // would wait for the next app start.
     const onGroupAdmissionMaybeChanged = () => {
       const meNow = loadIdentity();
       if (!meNow) return;
@@ -4341,9 +4363,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     onGroupAdmissionMaybeChanged();
     window.addEventListener(FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged);
+    window.addEventListener('aregoland-profile-updated', onGroupAdmissionMaybeChanged);
 
     return () => {
       window.removeEventListener(FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged);
+      window.removeEventListener('aregoland-profile-updated', onGroupAdmissionMaybeChanged);
       swContainer?.removeEventListener('message', onSwMessage);
       window.removeEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);

@@ -5067,6 +5067,25 @@ SMOKE_TESTS=(
   # keine Einladung nach dem Ja, Pruefsumme ohne Mitglieder, Unterschrift
   # ungeprueft. Heiler Stand 56 ok. Ohne Browser, ~6 s.
   tests/group-guardian-admission.smoke.mjs
+  # KREIS — DIE EINLADUNG, VON DER ABSENDERIN BIS AUFS GERAET (1950).
+  # Aras lud zwei Menschen ein, sie sahen nichts, und bestaetigen musste er
+  # auch nichts. Der Lauf misst die ganze Kette statt sie zu lesen: die beiden
+  # Absender-Stuecke AUS App.tsx GESCHNITTEN (ueber den TypeScript-Parser, nicht
+  # ueber Klammer-Zaehlen — die Datei ist voll Prosa in Klammern), durch die
+  # Zustell-Tuer und die echte Abrechnung, und das Paket, das dabei ueber die
+  # Leitung geht, danach in den aus dem Hook geschnittenen Empfangs-Weg.
+  #
+  # Der Befund stand am Ende der Kette: bei jedem `none`-Urteil — Kind ohne
+  # Verwalter, Kind mit unbestaetigtem Verwalter, Konto ohne jeden Nachweis —
+  # endete die Einladung mit einem `return`. Kein Spiegel, nichts gehalten,
+  # niemand gefragt, keine Spur auf keiner Seite (**P16**, **P17**). Jetzt wird
+  # sie gehalten und wieder aufgenommen, sobald jemand antworten kann.
+  #
+  # Gemessen, vier Rueckbauten einzeln: `none` faellt wieder durch (3 rot),
+  # Versand-Ergebnis nicht festgehalten (3 rot), Warteschlange nicht gelesen
+  # (1 rot), Verwalter nachtraeglich nicht gefragt (2 rot). Heiler Stand 23 ok.
+  # Ohne Browser, ~8 s.
+  tests/group-invite-delivery.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
   # eigenen Gruppen: `isGroupOwner` verglich eine GERAETE-Kennung Zeichen fuer

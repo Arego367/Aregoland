@@ -836,7 +836,7 @@ const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
 const entferntModul = await import("../src/app/lib/group-removal.ts");
 // 1730: Wer eine unbekannte Gruppe aufnehmen darf, fragt der Zweig seitdem hier.
 const aufnahmeModul = await import("../src/app/lib/group-guardian-admission.ts");
-const { askGuardianAboutGroup } = await import("../src/app/lib/group-invitation-apply.ts");
+const { parkGroupInvitation } = await import("../src/app/lib/group-invitation-apply.ts");
 
 /** Den Empfangs-Zweig aus dem Hook schneiden — Klammern gezählt, nicht geraten. */
 function schneideEmpfangsWeg() {
@@ -857,7 +857,7 @@ const empfangsQuelle = schneideEmpfangsWeg();
 buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook schneiden");
 const empfangsBausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahmeModul,
-  askGuardianAboutGroup,
+  parkGroupInvitation,
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,

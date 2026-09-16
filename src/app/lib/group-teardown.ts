@@ -24,6 +24,7 @@
  * eigenen Geräte — dort steht derselbe Stand, und ohne sie käme die Gruppe beim
  * nächsten Abgleich zurück.
  */
+import { dropGroupInviteResult } from "@/app/lib/group-invite-status";
 import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
 import { clearChatLocal, removePersistedChat } from "@/app/lib/chats";
 import { setChatMuted } from "@/app/lib/chat-mute";
@@ -84,6 +85,11 @@ export function purgeGroupContentLocal(groupId: string): void {
   setChatMuted(groupId, false);
   removeCallLogEntriesFor(groupId);
   clearCallsSeenFor(groupId);
+
+  // Das Ergebnis des eigenen Einladungs-Versands (1950) — es gehört zu einer
+  // Gruppe, die es hier nicht mehr gibt, und hat danach nichts mehr zu sagen
+  // (**R6**).
+  dropGroupInviteResult(groupId);
 
   // Angefangene, nie abgeschickte Texte an dieser Gruppe (Kladde, rein lokal).
   clearDraft(`chat:${groupId}`);

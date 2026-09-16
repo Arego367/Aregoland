@@ -26,6 +26,46 @@ const pendingKey = localKeyFamily(PENDING_PREFIX, {
 });
 const LEGACY_PREFIX = 'aregoland_group_invite_pending_';
 
+/**
+ * Derselbe Schlüssel-ANFANG für `storage-watch-keys.ts` (1950): scheitert das
+ * Parken am vollen Speicher, ist das Ereignis weder zugestellt noch gemerkt —
+ * und der Mensch sieht die Absage dort, wo sie gilt (**P14**). Bis 1950 stand
+ * diese Warteschlange als einzige der Gruppen-Warteschlangen nicht in der
+ * Liste, obwohl an ihr die EINLADUNG hängt.
+ */
+export const GROUP_EVENT_PENDING_PREFIX = PENDING_PREFIX;
+
+/**
+ * Feuert, wenn sich an einer dieser Warteschlangen etwas ändert. Daran hängt
+ * die Auskunft „noch unterwegs" beim Absender (`group-invite-status.ts`): sie
+ * ist aus der Warteschlange abgelesen und muss mit ihr wechseln, sonst stünde
+ * „unterwegs", nachdem längst zugestellt wurde (**P16**).
+ */
+export const GROUP_EVENT_PENDING_EVENT = 'aregoland-group-event-pending-changed';
+
+function announcePending(): void {
+  try { window.dispatchEvent(new CustomEvent(GROUP_EVENT_PENDING_EVENT)); } catch { /* SSR / no DOM */ }
+}
+
+/**
+ * Wartet in IRGENDEINER Leitung noch ein Ereignis dieser Art für diese Gruppe?
+ *
+ * Die eine Frage, aus der beim Absender „noch unterwegs" wird. Sie liest die
+ * Warteschlangen selbst und führt keinen zweiten Stand daneben — ein Zähler,
+ * den jemand nachhalten müsste, wäre die nächste Stelle, die auseinanderläuft
+ * (**A22**).
+ */
+export function hasPendingGroupEvent(groupId: string, action: P2PGroupEvent['action']): boolean {
+  ensureMigrated();
+  for (let i = 0; i < localStorage.length; i++) {
+    const storageKey = localStorage.key(i);
+    if (!storageKey?.startsWith(PENDING_PREFIX)) continue;
+    const roomId = storageKey.slice(PENDING_PREFIX.length);
+    if (loadGroupEventPending(roomId).some((q) => q.evt.groupId === groupId && q.evt.action === action)) return true;
+  }
+  return false;
+}
+
 export interface PendingGroupEvent {
   /** Stabiler Dedupe-/Entfern-Schlüssel (siehe {@link groupEventKey}). */
   key: string;
@@ -127,7 +167,9 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
 export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent): boolean {
   const queue = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
   queue.push({ key: groupEventKey(evt), evt });
-  return writeLocal(pendingKey(roomId), JSON.stringify(queue));
+  const stored = writeLocal(pendingKey(roomId), JSON.stringify(queue));
+  if (stored) announcePending();
+  return stored;
 }
 
 /**
@@ -152,6 +194,7 @@ export function clearSupersededGroupEventPending(roomId: string, evt: P2PGroupEv
     if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
     else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
   } catch { /* quota */ }
+  announcePending();
 }
 
 export function removeGroupEventPending(roomId: string, key: string): void {
@@ -159,6 +202,7 @@ export function removeGroupEventPending(roomId: string, key: string): void {
   const remaining = loadGroupEventPending(roomId).filter((q) => q.key !== key);
   if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
   else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
+  announcePending();
 }
 
 /**
@@ -188,4 +232,5 @@ export function removeGroupEventPendingForGroup(groupId: string): void {
     if (remaining.length === 0) localStorage.removeItem(storageKey);
     else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
   }
+  announcePending();
 }

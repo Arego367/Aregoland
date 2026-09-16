@@ -144,6 +144,7 @@ import { initGroupAreasSync } from "@/app/lib/group-areas";
 import { initGroupAreaContentSync } from "@/app/lib/group-area-sync";
 import { initGroupSync } from "@/app/lib/menschen-group-members";
 import { initGroupTeardown, removeGroupForMe } from "@/app/lib/group-teardown";
+import { groupInviteStatus, noteGroupInviteResult } from "@/app/lib/group-invite-status";
 import {
   initGroupMoveFollow,
   migrateGroupsToBoundIds,
@@ -2166,7 +2167,14 @@ export default function App() {
       senderName: ownShareableName(),
       ts: new Date().toISOString(),
     };
-    return await dispatchGroupEvent(me, evt, recipients);
+    // 1950: Das Ergebnis wird FESTGEHALTEN, nicht nur zurückgegeben. Der
+    // Rückgabewert gibt es seit 1414s, aber die Oberfläche warf ihn weg — der
+    // Einladende erfuhr danach gar nichts, weder ein Ja noch ein Nein
+    // (**P16**). Was daraus „zugestellt / noch unterwegs / nicht angekommen"
+    // wird und wo die P9-Grenzen liegen, steht in `group-invite-status.ts`.
+    const versorgt = await dispatchGroupEvent(me, evt, recipients);
+    noteGroupInviteResult(groupId, versorgt);
+    return versorgt;
   }, [identity, dispatchGroupEvent]);
 
   // 1414: Der Gruppen-Umzug beim Start — Bestandsgruppen, in denen ich die
@@ -2267,10 +2275,35 @@ export default function App() {
     }
   }, [identity, dispatchGroupEvent, announceNewGroup]);
 
+  // 1950: Jede Gruppe, deren Einladung beim letzten Versuch nicht vollständig
+  // hinausging, noch einmal ankündigen. Nur `lost` — was in der Outbox wartet,
+  // holt der Flush.
+  const retryLostGroupInvites = useCallback(async () => {
+    for (const chat of loadPersistedChats()) {
+      if (!chat.isGroup) continue;
+      if (groupInviteStatus(chat.id) !== "lost") continue;
+      try { await announceNewGroup(chat.id); } catch { /* der nächste Start ist wieder dran */ }
+    }
+  }, [announceNewGroup]);
+
   // Gemeinsamer Nach-dem-Anlegen-Pfad für beide Gruppen-Einstiege (Menschen +
   // Kreis): Mitglieder P2P einladen, dann direkt in den Gruppen-Chat.
   const handleGroupCreated = (groupId: string) => {
-    void announceNewGroup(groupId);
+    // 1950: In dem Augenblick, in dem der Mensch die Frage stellt, bekommt er
+    // die Antwort — eine von dreien, und keine davon sagt etwas über die
+    // Eingeladenen (**P9**). „Noch unterwegs" ist dabei kein Fehler, sondern
+    // die Wahrheit, solange jemand offline ist. Was danach noch offen bleibt,
+    // steht weiter an der Gruppe im Kreis, bis es durch ist (**P14**).
+    void announceNewGroup(groupId).then(() => {
+      const stand = groupInviteStatus(groupId);
+      if (!stand) return;
+      showAppToast({
+        text: i18n.t(stand === "arrived" ? "kreis.inviteArrivedToast"
+          : stand === "on-the-way" ? "kreis.inviteOnTheWayToast"
+          : "kreis.inviteLostToast"),
+        type: stand === "lost" ? "warning" : "info",
+      });
+    });
     const persisted = loadPersistedChats().find((c) => c.id === groupId);
     if (persisted) {
       openChat(groupId, {
@@ -2634,6 +2667,15 @@ export default function App() {
       // muss sich ändern. Läuft NACH dem Familien-Rückbau: der legt die Karten
       // erst an, die hier umziehen sollen.
       void runGroupMoves();
+      // 1950: Einladungen, die beim letzten Versuch nicht bei JEDEM Mitglied
+      // ankamen — weder zugestellt noch gemerkt —, gehen hier noch einmal
+      // hinaus. Das ist die Zusage aus **P16**: es bleibt liegen, bis es
+      // ankommt, statt still zu verschwinden. „Noch unterwegs" ist NICHT
+      // gemeint (dafür ist die Outbox da und ihr Flush); nur der echte
+      // Fehlschlag, und der kann allein an diesem Gerät liegen.
+      // Beim Empfänger folgenlos, wenn sie doch ankam: dieselbe Einladung auf
+      // dieselbe Kennung legt nichts zweimal an.
+      void retryLostGroupInvites();
       // Familien-Runde (11.14): das KIND sendet seine Verwalter-Liste (guardianIds)
       // an die Verwalter — Autorität über seine Verwalter, Basis für die
       // Mit-Verwalter-Erkennung (Taschengeld). Sie hängt NICHT an einer Gruppe und
