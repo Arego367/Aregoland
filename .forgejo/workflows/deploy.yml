@@ -30,6 +30,19 @@ concurrency:
 # sein eigener Diff enthaelt sie nicht. Fuer Signaling war das Aufgabe 950, fuer
 # die Oberflaeche Fehler #96 / Aufgabe 1476: Deploy 10107 meldete `success` in
 # unter einer Minute, gebaut wurde nichts, /version stand zwei Commits zurueck.
+#
+# EIN LAUF, EIN STAND (Aufgabe 1909). Die andere Seite dieses Vergleichs ist der
+# Stand, den DIESER Lauf geprueft hat: das Gate loest `origin/main` einmal auf,
+# prueft genau diesen Commit und reicht ihn als Job-Ausgabe `stand` weiter; der
+# Job `deploy` setzt jeden Checkout auf ihn statt auf `origin/main`. Vorher
+# pruefte das Gate `github.sha` und der Deploy baute die Spitze von main — bei
+# Rueckstau gingen so Commits live, die kein Gate gesehen hatte (Lauf 5214,
+# 15.09.2026: geprueft `193b683a`, ausgeliefert `0a4a9e3f`, sieben dazwischen).
+# 1476 bleibt davon unberuehrt: ein roter Lauf verliert weiterhin nichts, seine
+# Dateien stecken im geprueften Stand des naechsten Laufs, und verglichen wird
+# gegen den App-Server, nicht gegen einen Diff. Bei Rueckstau liefert ein Lauf
+# darum den Stand seines Gate-Beginns aus — einen Schritt hinterher, aber
+# geprueft; die neuere Spitze liefert der naechste Lauf.
 jobs:
   # Aufgabe 1910 — UEBERHOLTE LAEUFE LAUFEN GAR NICHT ERST.
   #
@@ -41,11 +54,10 @@ jobs:
   # damit erst Stunden spaeter drangewesen. Genau das ist „Deploy-Stillstand",
   # nur ohne einen einzigen roten Lauf.
   #
-  # Der Aufwand war dabei fast vollstaendig umsonst: der Job `deploy` unten baut
-  # IMMER `origin/main` (siehe `git reset --hard origin/main` dort), nie den
-  # Commit seines eigenen Laufs. Neun von zehn Laeufen haetten also 28 min lang
-  # einen ueberholten Stand geprueft und danach denselben Stand ausgeliefert wie
-  # der zehnte.
+  # Der Aufwand war dabei fast vollstaendig umsonst: ein Lauf, dessen Commit
+  # schon ueberholt ist, prueft und liefert nichts, was der Lauf der Spitze nicht
+  # ohnehin prueft und liefert. Neun von zehn Laeufen haetten 28 min lang
+  # dieselbe Arbeit getan wie der zehnte.
   #
   # KEIN `cancel-in-progress: true` als Abhilfe: ein abgebrochener Runner-Job
   # raeumt den SSH-Gegenpart auf dem Bau-Server NICHT ab (Fehler #66) — der
@@ -121,10 +133,16 @@ jobs:
   # mit `bash tests/core-flows-gate.sh` lauffaehig). Laeuft wie die anderen
   # Workflows per SSH auf dem Server (Node und Playwright-Browser da; den
   # Vite-Dienst startet Playwright selbst, auf einem eigenen abgeleiteten Port).
+  #
+  # Welchen Stand es prueft, loest das Gate selbst auf (Aufgabe 1909, siehe Kopf):
+  # `origin/main` nach dem Fetch, unter dem Bau-Lock. Genau dieser Commit ist die
+  # Job-Ausgabe `stand`, und nur er wird im Job `deploy` ausgeliefert.
   core-flows-gate:
     needs: ueberholt
     if: github.event_name == 'push' && needs.ueberholt.outputs.ueberholt != 'ja'
     runs-on: ubuntu-latest
+    outputs:
+      stand: ${{ steps.gate.outputs.stand }}
     steps:
       # Nur die gemeinsame Melde-Stelle (.forgejo/scripts) holen — sie sorgt
       # dafuer, dass mehrere rote Laeufe hintereinander EIN Ticket ergeben statt
@@ -194,6 +212,7 @@ jobs:
       # gehaertet (Tap-Ziel-Messungen warten jetzt auf CSS und Animation,
       # `tests/stable-box.ts`; die Zeit-Schwellen in signal-qa sind entschaerft).
       - name: Kern-Ablauf-Gate auf dem Bau-Server
+        id: gate
         run: |
           # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
           # (ssh exit != 0) und der Deploy wuerde trotz rotem Gate weiterlaufen.
@@ -224,6 +243,13 @@ jobs:
           # wartende Bau aufgibt — der laeuft dann durch, statt rot zu melden.
           # Wer die Grenze hochsetzt, muss den Abstand erhalten (sonst ist die
           # Bremse fuer alle anderen Bauten wirkungslos).
+          #
+          # Der gepruefte Stand (Aufgabe 1909): `origin/main` wird drueben EINMAL
+          # aufgeloest, als Zeile `[gate-stand] <commit>` gemeldet, und genau
+          # dieser Commit wird ausgecheckt. Die Zeile steht VOR dem ersten Test,
+          # darum zaehlt hier nur die erste. Sie wird auch bei rotem Gate
+          # gelesen — die Meldung unten nennt dann, was wirklich geprueft wurde.
+          rc=0
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
@@ -234,7 +260,9 @@ jobs:
               set -euo pipefail
               cd /root/Aregoland
               timeout 300 git fetch origin main
-              timeout 300 git reset --hard ${{ github.sha }}
+              STAND="$(git rev-parse --verify "origin/main^{commit}")"
+              echo "[gate-stand] $STAND"
+              timeout 300 git reset --hard "$STAND"
               rc=0
               timeout -k 60s 2700s bash tests/core-flows-gate.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
@@ -243,22 +271,41 @@ jobs:
                 echo "[gate-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
               fi
               exit $rc
-            ' 2>&1 | tee /tmp/core-flows-gate.log
+            ' 2>&1 | tee /tmp/core-flows-gate.log || rc=$?
+          # Genau 40 Kleinbuchstaben-Hex, sonst gilt die Zeile nicht: der Wert
+          # landet woertlich in den Befehlen des Jobs `deploy`.
+          # `{p;q}` statt `| head -n 1`: unter pipefail wuerde ein vorzeitig
+          # geschlossenes head den Schritt mit SIGPIPE rot faerben.
+          STAND="$(sed -n '/^\[gate-stand\] [0-9a-f]\{40\}$/{s/^\[gate-stand\] //p;q}' /tmp/core-flows-gate.log)"
+          if [ -n "$STAND" ]; then
+            echo "stand=$STAND" >> "$GITHUB_OUTPUT"
+            echo "→ Geprüfter Stand: $STAND"
+          else
+            # Kein Stand heisst: nichts ist nachweislich geprueft. Ein gruenes
+            # Gate ohne ihn darf den Deploy nicht freigeben (S10).
+            echo "→ Das Gate hat keinen geprüften Stand gemeldet — ohne ihn wird nicht ausgeliefert."
+            [ "$rc" -ne 0 ] || rc=1
+          fi
+          exit "$rc"
 
       - name: Gate rot → KZ-Aufgabe an Developer
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           COMMIT: ${{ github.sha }}
+          GEPRUEFT: ${{ steps.gate.outputs.stand }}
           REF: ${{ github.ref_name }}
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
           # Ueberholt-Pruefung anmelden (1119). Erlaubt ist das NUR hier, und nur
           # wegen zweier Eigenschaften dieses Jobs:
-          #   * Er prueft genau SEINEN Commit (`git reset --hard ${{ github.sha }}`
-          #     oben). Die Deploy-Jobs duerfen sich darum NICHT anmelden — die
-          #     bauen `origin/main`, ihr Fehler gilt also der Spitze und nicht
-          #     github.sha; ihn zu verschlucken waere ein echter Verlust.
+          #   * Er weiss genau, WELCHEN Commit er geprueft hat — den selbst
+          #     aufgeloesten Stand oben (1909), und als diesen meldet er sich an.
+          #     Ist kein Stand gemeldet worden (Lock nie erhalten, Fetch
+          #     gescheitert), bleibt TIP_COMMIT leer: dann gilt nichts als
+          #     geprueft, und gemeldet wird wie vor 1119. Die Schritte des Jobs
+          #     `deploy` melden sich nie an — ihr Fehler ist keiner, den ein
+          #     spaeterer Gate-Lauf noch einmal faende.
           #   * Er laeuft bei JEDEM Push auf main, ohne Pfad-Filter. Der
           #     ueberholende Commit wird also selbst geprueft. Genau daran fehlt
           #     es desktop-autobuild.yml (Pfad-Filter) und den Release-Ablaeufen
@@ -266,7 +313,7 @@ jobs:
           # Belegt wird das trotzdem noch einmal im Skript: es schweigt nur, wenn
           # es fuer die Spitze wirklich einen eigenen Lauf dieses Workflows sieht.
           TIP_BRANCH: ${{ github.ref_name }}
-          TIP_COMMIT: ${{ github.sha }}
+          TIP_COMMIT: ${{ steps.gate.outputs.stand }}
           TIP_WORKFLOW: deploy.yml
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
@@ -285,6 +332,7 @@ jobs:
             "body": (
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
+              f"**Geprüfter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner gemeldet)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n\n"
               "Das Kern-Ablauf-Gate (Anruf / Chat / Geräte-Abgleich / Anmelden) ist rot. "
               "Der Deploy wurde NICHT ausgeführt — nichts Kaputtes ist rausgegangen. Eine "
@@ -320,6 +368,24 @@ jobs:
         with:
           fetch-depth: 1
           sparse-checkout: .forgejo/scripts
+
+      # Ausgeliefert wird NUR der Stand, den das Gate geprueft hat (1909, siehe
+      # Kopf) — jeder Checkout unten setzt auf ihn, keiner auf `origin/main`.
+      # Das Gate gibt ihn nur als 40 Hex-Stellen heraus; hier wird das trotzdem
+      # noch einmal verlangt, bevor der Wert in einem Befehl steht. Fehlt er,
+      # ist nichts nachweislich geprueft, und dann wird nicht ausgeliefert.
+      - name: Geprüften Stand übernehmen
+        env:
+          STAND: ${{ needs.core-flows-gate.outputs.stand }}
+        run: |
+          # `[[ =~ ]]` statt grep: grep urteilt je Zeile und liesse einen Wert
+          # mit angehaengter zweiter Zeile durch.
+          if [[ "$STAND" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "[deploy-stand] $STAND"
+          else
+            echo "Das Gate hat keinen gültigen geprüften Stand übergeben ('$STAND') — ohne ihn wird nicht ausgeliefert."
+            exit 1
+          fi
 
       - name: Setup SSH
         run: |
@@ -411,8 +477,8 @@ jobs:
       #
       # Dieser Schritt laeuft darum bei JEDEM Push und fragt auf dem App-Server:
       # was liegt dort wirklich (`dist-<ziel>/build-commit.txt`), und wurde
-      # zwischen diesem Stand und der Spitze von main irgendetwas ausserhalb
-      # `signaling-server/` angefasst? Das Urteil faellt
+      # zwischen diesem Stand und dem vom Gate geprueften Stand irgendetwas
+      # ausserhalb `signaling-server/` angefasst? Das Urteil faellt
       # `.forgejo/scripts/frontend-build-needed.sh` (dort die volle Begruendung,
       # lokal pruefbar ueber tests/frontend-build-needed-selftest.sh).
       #
@@ -421,8 +487,8 @@ jobs:
       # aus, wenn dieser eine Commit keine Frontend-Datei anfasst.
       #
       # Der Schritt macht in einem Zug auch das, was frueher „Pull main
-      # (signaling-only change)" tat: den Checkout des App-Servers auf die Spitze
-      # von main heben. Der Signaling-Abgleich weiter unten vergleicht gegen
+      # (signaling-only change)" tat: den Checkout des App-Servers auf den
+      # geprueften Stand heben. Der Signaling-Abgleich weiter unten vergleicht gegen
       # genau diesen Checkout und braucht ihn aktuell — und die Entscheidung hier
       # ebenso. Die uebertragenen `dist-incoming-*/` sind ungetrackt und
       # ueberleben den Reset, `dist-*/build-commit.txt` auch.
@@ -440,8 +506,9 @@ jobs:
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
-              timeout 300 git reset --hard origin/main
-              bash .forgejo/scripts/frontend-build-needed.sh origin/main
+              timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
+              echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
+              bash .forgejo/scripts/frontend-build-needed.sh ${{ needs.core-flows-gate.outputs.stand }}
             ' | tee "$MESSUNG"
           # NUR ein ausdrueckliches „nein" ueberspringt den Bau. Fehlt die Zeile
           # oder ist sie zerschossen, wird gebaut: ein Bau zu viel kostet ~90 s,
@@ -456,7 +523,7 @@ jobs:
           # heisst es „bauen" — die sichere Richtung.
           if [ "$(tail -n 1 "$MESSUNG")" = 'frontend-bau=nein' ]; then
             echo "bauen=false" >> "$GITHUB_OUTPUT"
-            echo "→ Das ausgelieferte Bündel ist auf dem Stand von main — Oberflächen-Bau übersprungen."
+            echo "→ Das ausgelieferte Bündel ist auf dem geprüften Stand — Oberflächen-Bau übersprungen."
           else
             echo "bauen=true" >> "$GITHUB_OUTPUT"
             echo "→ Oberflächen-Bau läuft."
@@ -482,7 +549,8 @@ jobs:
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
-              timeout 300 git reset --hard origin/main
+              timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
+              echo "[deploy-stand] Bau-Server: $(git rev-parse HEAD)"
               rc=0
               timeout -k 60s 900s ./restart-frontend.sh all --build-only || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
@@ -565,7 +633,8 @@ jobs:
               # Das Skript selbst und die systemd-Units kommen aus dem Checkout —
               # der muss also auch hier auf dem Deploy-Stand sein. Die uebertragenen
               # dist-incoming-*/ sind ungetrackt und ueberleben den Reset.
-              timeout 300 git reset --hard origin/main
+              timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
+              echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
               rc=0
               timeout -k 60s 600s ./restart-frontend.sh all --publish-only || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
@@ -768,6 +837,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RUN_ID: ${{ github.run_id }}
           COMMIT: ${{ github.sha }}
+          GEPRUEFT: ${{ needs.core-flows-gate.outputs.stand }}
           REF: ${{ github.ref_name }}
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
@@ -786,6 +856,7 @@ jobs:
             "body": (
               f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
+              f"**Ausgelieferter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner übergeben)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (auto-deploy)\n\n"
               f"Der Deploy ist gescheitert. Welcher Step rot geworden ist und die Fehlermeldung "

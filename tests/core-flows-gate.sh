@@ -739,6 +739,23 @@ bash tests/smoke-tmp-waechter-selftest.sh
 # sie zaehlt die Meldung eine Datei zu viel und benennt den Grund falsch (P14).
 bash tests/frontend-build-needed-selftest.sh
 
+# Selbsttest: Gate und Deploy arbeiten an EINEM Stand (Aufgabe 1909). Das Gate
+# loest `origin/main` selbst auf und reicht ihn als Job-Ausgabe weiter; jeder
+# Checkout im Job `deploy` setzt auf ihn. Kommt ein `git reset --hard
+# origin/main` zurueck, ist das bei leerer Schlange GRUEN — Ungeprueftes geht
+# erst unter Rueckstau wieder raus, und kein Lauf zeigt es an.
+#
+# Gemessen vor dem Eintragen: 20 Laeufe gegen den heilen Stand -> 20x gruen,
+# ~0,7 s je Lauf. 15 Mutanten, jeder rot: jeder der drei Checkouts im Job
+# `deploy` zurueck auf origin/main; das Mess-Argument zurueck auf origin/main;
+# ein zusaetzliches `git pull origin main`; Gate-Checkout zurueck auf
+# github.sha; Job-Ausgabe entfernt; TIP_COMMIT zurueck auf github.sha; gruenes
+# Gate ohne Stand-Zeile nicht mehr rot; Stand-Muster ohne Zeilenende-Anker;
+# `q` entfernt (mehrere Stand-Zeilen landen in der Ausgabe); Ausgabe doppelt
+# geschrieben; `|| rc=$?` entfernt (Stand bei rotem Gate verloren); Uebernahme
+# per grep je Zeile statt `[[ =~ ]]`; Uebernahme hinter einer Bedingung.
+bash tests/deploy-gate-stand-selftest.sh
+
 # ── Das Urteil ueber einen roten Phase-2-Bericht (1613) ────────────────────
 # Es entscheidet ganz unten, ob ein rotes Gate einen zweiten, zeitlich
 # getrennten Anlauf bekommt (Begruendung dort). Geprueft wird es HIER, weil es

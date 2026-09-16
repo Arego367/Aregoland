@@ -2,9 +2,10 @@
 # Entscheidet, ob der FRONTEND-Bau im Deploy laufen muss (Aufgabe 1476).
 #
 # Laeuft auf dem APP-SERVER in /root/Aregoland, aus deploy.yml heraus per
-# `ssh … 'cd /root/Aregoland && … && bash .forgejo/scripts/frontend-build-needed.sh'`
-# — NACH `git fetch origin main && git reset --hard origin/main`, damit der
-# Vergleichs-Stand wirklich die Spitze von main ist.
+# `ssh … 'cd /root/Aregoland && … && bash .forgejo/scripts/frontend-build-needed.sh <stand>'`
+# — NACH `git fetch origin main && git reset --hard <stand>`. `<stand>` ist der
+# Commit, den das Kern-Ablauf-Gate DIESES Laufs geprueft hat (Aufgabe 1909),
+# nicht die Spitze von main: ausgeliefert wird nur, was geprueft ist.
 #
 # WARUM ES DAS GIBT
 # Vorher hing der Frontend-Zweig am Datei-Diff EINES Commits (`git diff HEAD~1
@@ -94,7 +95,7 @@ for kanal in app dev; do
   fi
 
   if [ "$geliefert" = "$T" ]; then
-    echo "  $kanal: $geliefert — auf dem Stand von main"
+    echo "  $kanal: $geliefert — auf dem Ziel-Stand"
     continue
   fi
 
