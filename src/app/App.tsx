@@ -12,6 +12,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
 import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
+import CallAnnouncer from "@/app/components/CallAnnouncer";
 // ── Bildschirme werden nachgeladen (Deckblatt 1059) ────────────────────────
 // Jeder Hauptbildschirm liegt in einem eigenen Stueck und wird erst geholt,
 // wenn er zum ersten Mal gezeigt wird. Was der Nutzer nie oeffnet, laedt er
@@ -4613,6 +4614,12 @@ export default function App() {
         ANDERER Anruf klingelt weiter ganz normal — der Banner liegt mit
         z-[200] über dem Fenster, sonst käme ein zweiter Anrufer während des
         Aufbaus weder zu sehen noch zu hören. */}
+    {/* 1745at: Die Ansage des Anruf-Fensters steht HIER, bevor ein Anruf
+        beginnt — das Fenster selbst wird erst mit dem Anruf eingehängt, und ein
+        Ansage-Bereich, der mit hereinkommt, bleibt stumm (0.1.64). Außerhalb der
+        Sperr-Abschirmung wie der Streifen; den Namen nimmt der Baustein hinter
+        einer Sperre selbst heraus (S16). Nicht bedingt einhängen. */}
+    <CallAnnouncer locked={lockOverlayCoversScreen} />
     <IncomingCallBanner
       locked={lockOverlayCoversScreen}
       incomingCall={incomingCall && incomingCall.roomId !== connectingCall?.roomId ? incomingCall : null}

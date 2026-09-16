@@ -10612,6 +10612,21 @@ PLAYWRIGHT_TESTS=(
   #        WAS ER NICHT MISST: ob eine Aufrufstelle den Rahmen benutzt (1745d),
   #        und was eine echte Sprachausgabe daraus macht.
   tests/live-region.spec.ts
+  # ANRUF-ANSAGE (1745at, Card 0.1.64 / 4.90) — ein Anruf wird angesagt, auch
+  #        wenn das Anruf-Fenster erst mit ihm erscheint. `CallOverlay` meldet
+  #        seinen Zustand an `CallAnnouncer`, der in `App.tsx` steht, bevor ein
+  #        Anruf beginnt. Gefragt an der WIRKUNG: steht der Anruf-Text in einer
+  #        Live-Region, die VOR dem Anruf markiert wurde? Eingehend dringend mit
+  #        Name, ausgehend hoeflich ohne, nach dem Anruf leer; S16 hinter der
+  #        Sperre mit Schalter aus (kein Name) und an (Name).
+  #        EICHUNG: ohne Ansager (der Stand vor 1745at) muss dieselbe Messung
+  #        „nicht angesagt" sagen — tut sie.
+  #        VERLAESSLICHKEIT, gemessen im Arbeitsordner 1745 auf e323dbc2:
+  #          heiler Baum                               5 von 5 gruen
+  #          Fenster meldet nicht                      4 rot, am Ansage-Halt
+  #          Namens-Riegel am Ansager weg              1 rot, „aber ohne Namen"
+  #          Zurueckziehen beim Aushaengen weg         1 rot, „keine alte Ansage"
+  tests/call-announcer.spec.ts
   # S16 AN DER VOLLBILD-SPERRE SELBST (1605): hinter ihr ist NICHTS erreichbar —
   #        weder zu lesen noch auszuloesen. Der Lauf darueber sichert EINEN
   #        Hinweis zu; das hier ist die Ursache darunter, und sie betrifft jeden

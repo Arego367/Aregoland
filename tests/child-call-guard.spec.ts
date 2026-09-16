@@ -61,6 +61,13 @@ test.describe.configure({ timeout: 90_000 });
 const BLOCKED_TOAST = 'Anrufe sind bei dir ausgeschaltet.';
 /** Text des CallOverlay im Zustand `dialing` — Beleg, dass ein Anruf WIRKLICH losging. */
 const DIALING_TEXT = 'Sichere Verbindung wird erstellt …';
+/**
+ * Die sichtbare Zeile im Anruf-Fenster. Seit 1745at steht derselbe Text zusätzlich
+ * unsichtbar in der Anruf-Ansage an der App-Wurzel (`CallAnnouncer`); gemeint ist
+ * hier das Fenster, also die Zeile außerhalb eines Ansage-Bereichs.
+ */
+const dialingLine = (page: import('@playwright/test').Page) =>
+  page.locator('p:not([data-live-region] *)', { hasText: DIALING_TEXT });
 
 interface Seeded {
   me: { deviceId: string };
@@ -278,7 +285,7 @@ test.describe('Verwalter-Schalter „Anrufe" — 1:1-Anruf in der laufenden App'
 
     // Der Wähl-Schirm kommt hoch (ChatScreen setzt outgoingDialing sofort, noch vor
     // jedem P2P) — Beleg, dass derselbe Klick ohne Sperre wirklich einen Anruf startet.
-    await expect(page.getByText(DIALING_TEXT)).toBeVisible({ timeout: 5000 });
+    await expect(dialingLine(page)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText(BLOCKED_TOAST)).toHaveCount(0);
   });
 
@@ -296,7 +303,7 @@ test.describe('Verwalter-Schalter „Anrufe" — 1:1-Anruf in der laufenden App'
 
     await page.getByLabel('Sprachanruf starten').click();
 
-    await expect(page.getByText(DIALING_TEXT)).toBeVisible({ timeout: 5000 });
+    await expect(dialingLine(page)).toBeVisible({ timeout: 5000 });
     await expect(page.getByText(BLOCKED_TOAST)).toHaveCount(0);
   });
 });

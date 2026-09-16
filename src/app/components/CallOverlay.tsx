@@ -20,6 +20,7 @@ import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { showCallerName } from '@/app/lib/notif-content';
+import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
@@ -244,6 +245,20 @@ export default function CallOverlay({
   // Gelesen beim Zeichnen: der Schalter liegt hinter der Sperre und kann sich
   // nicht ändern, solange dieses Fenster steht.
   const nameZeigen = !locked || showCallerName();
+
+  // Den Zustand an die stehende Ansage an der App-Wurzel melden (1745at). Beim
+  // Aushängen zurückziehen — sonst stünde „Eingehender Anruf" weiter im
+  // Ansage-Bereich, nachdem der Anruf längst vorbei ist. Der Name geht roh mit;
+  // ob er gesagt wird, entscheidet `CallAnnouncer` mit dem Sperr-Zustand der App.
+  const ansageOwner = useRef(Symbol('call-overlay'));
+  useEffect(() => {
+    const owner = ansageOwner.current;
+    setCallAnnouncement(owner, callState === 'idle' ? null : { callState, callType, contactName, remoteAcceptPending });
+  }, [callState, callType, contactName, remoteAcceptPending]);
+  useEffect(() => {
+    const owner = ansageOwner.current;
+    return () => setCallAnnouncement(owner, null);
+  }, []);
   // Die Einwilligungs-Frage zur Aufnahme nennt den Namen im Satz; ohne ihn steht
   // dort „Unbekannt". Das ist hier kein falsches Wort, sondern das gleiche
   // Zurückhalten wie oben — die Frage bleibt beantwortbar, ohne zu verraten,
@@ -619,17 +634,19 @@ export default function CallOverlay({
               Fenster löst den Banner ab, und der sagte sich über `role="alert"`
               selbst an; ohne das stünde ein blinder Nutzer nach dem Annehmen
               vor einem stummen Bildschirm. */}
-          {/* Ansage-Bereich statt Rolle, die am selben Knoten an- und abgeschaltet
-              wurde (0.1.64, Bauform E): er steht, solange das Fenster steht, und
-              der Zustandswechsel (Wählen → Klingeln → Aufbau) wird angesagt. Die
-              Dauer steht daneben ohne Rolle. Der ERSTE Zustand kommt mit dem
-              ganzen Fenster herein — das hängt am Einhängen beim Aufrufer. */}
-          <LiveRegion tone="polite" className="text-fg-muted text-sm">
-            {callState === 'dialing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.dialing')}
-            {callState === 'ringing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.ringing')}
-            {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
-            {callState === 'connecting' && t('call.connecting')}
-          </LiveRegion>
+          {/* Sichtbar ohne Rolle: angesagt wird der Zustand NICHT hier. Das Fenster
+              kommt mit seinem ersten Zustand herein, ein Ansage-Bereich darin
+              bliebe dabei stumm (0.1.64) — beim eingehenden Anruf der Fall, der
+              am meisten zählt. Die Ansage macht `CallAnnouncer` an der
+              App-Wurzel, gespeist über `call-announcement.ts` (Effekt oben). */}
+          {callState !== 'active' && (
+            <p className="text-fg-muted text-sm">
+              {callState === 'dialing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.dialing')}
+              {callState === 'ringing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.ringing')}
+              {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
+              {callState === 'connecting' && t('call.connecting')}
+            </p>
+          )}
           {callState === 'active' && <p className="text-fg-muted text-sm">{formatTime(elapsed)}</p>}
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
