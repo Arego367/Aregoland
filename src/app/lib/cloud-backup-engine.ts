@@ -561,6 +561,13 @@ interface BinaryEntry {
    */
   sealedByWindow?: true;
   /**
+   * 1753: Dieses Element müsste versiegelt neu hoch, aber hier liegen keine
+   * Original-Bytes mehr (`read()` gab `null`, etwa aufs Spiegelbild reduziert).
+   * Ohne den Merker listete jeder Lauf die Kategorie erneut, nur um wieder nichts
+   * hochladen zu können. Gelöscht wird dadurch nichts.
+   */
+  resealWithoutBytes?: true;
+  /**
    * Angefangener Stück-Upload. Steht auf der Platte, BEVOR das erste Stück
    * hochgeht — sonst wüsste nach einem Abbruch niemand mehr von den liegen
    * gebliebenen Stücken und sie würden zu Waisen in der Cloud des Nutzers.
@@ -1576,12 +1583,17 @@ async function findLateUnsealedOwnItems(
   folderName: string,
   category: string,
   known: Record<string, BinaryEntry>,
-  uploadable: Set<string>,
+  liveVersion: Map<string, string>,
   persist: () => void,
 ): Promise<Set<string>> {
   const out = new Set<string>();
+  // Nur ein Eintrag, dessen lokale Fassung noch GENAU die hochgeladene ist: das
+  // Versiegeln lädt denselben Inhalt noch einmal, nichts Neues. Hat sich das Element
+  // seitdem geändert, nimmt es der gewöhnliche Weg (neuer Pfad, alte Fassung in
+  // `stale`) — oder, bei abgewählter Art, eben nicht; dann gibt es auch nichts zu
+  // versiegeln, und gelistet wird dafür nicht.
   const open = Object.entries(known).filter(([id, e]) =>
-    uploadable.has(id) && e.storageKey && !e.parts && !e.sealedByWindow);
+    liveVersion.get(id) === e.updatedAt && e.storageKey && !e.parts && !e.sealedByWindow && !e.resealWithoutBytes);
   if (!open.length) return out;
   let listing: { storageKey: string; lastModified: string }[];
   try {
@@ -1651,12 +1663,14 @@ async function backupBinaryItems(
       const known = state[category] ?? {};
       state[category] = known;
       const liveIds = new Set(items.map((i) => i.id));
-      // Nur Elemente, die dieser Lauf auch hochladen würde — eine abgewählte Art ginge
-      // nie hoch, und ihr Eintrag ließe sonst jeden Lauf erneut listen.
-      const uploadable = new Set(items
-        .filter((i) => !respectScope || shouldSyncMediaKind(category, i.kind))
-        .map((i) => i.id));
-      const reseal = defer() ? new Set<string>() : await findLateUnsealedOwnItems(deps, folderName, category, known, uploadable, persist);
+      // Bewusst OHNE den Art-Schalter: das Versiegeln ist keine neue Sicherung, es
+      // macht ein Objekt lesbar, das schon in der Wolke liegt. Der Schalter gilt nur
+      // für dieses Gerät — ein anderes kann die Art an haben und wartet auf genau
+      // dieses Element. Dass daraus kein endloses Neu-Listen wird, trägt die Auswahl
+      // in `findLateUnsealedOwnItems` (nur unveränderte Einträge, Merker für
+      // fehlende Bytes), nicht dieser Filter.
+      const liveVersion = new Map(items.map((i) => [i.id, i.updatedAt]));
+      const reseal = defer() ? new Set<string>() : await findLateUnsealedOwnItems(deps, folderName, category, known, liveVersion, persist);
 
       for (const item of items) {
         // 939 — Mobilfunk-Bremse, vor JEDEM Element: hier hängen die großen
@@ -1670,7 +1684,13 @@ async function backupBinaryItems(
         // Element steht in `liveIds`, die Zombie-Räumung unten fasst es also
         // nicht an. Ein Schalter für „ab jetzt nicht mehr" darf nicht
         // rückwirkend die Sicherung räumen.
-        if (respectScope && !shouldSyncMediaKind(category, item.kind)) continue;
+        //
+        // Und aus demselben Grund darf er ein schon hochgeladenes Element nicht
+        // rückwirkend UNLESBAR halten: ein spätes unversiegeltes Objekt dieses Geräts
+        // geht auch bei abgewählter Art einmal versiegelt neu hoch (1753). Nur das —
+        // `reseal` enthält ausschließlich Einträge, deren lokale Fassung genau die
+        // schon hochgeladene ist; ein neues oder geändertes Element bleibt draußen.
+        if (respectScope && !shouldSyncMediaKind(category, item.kind) && !reseal.has(item.id)) continue;
         try {
           // Der Pfad hängt daran, ob das Element gestückelt abgelegt ist — das
           // steht erst nach `read()` fest. Für den Unverändert-Vergleich reicht
@@ -1701,7 +1721,13 @@ async function backupBinaryItems(
             continue;
           }
           const blob = await source.read(item.id);
-          if (!blob) continue; // zwischenzeitlich weg — nächster Lauf räumt den Zustand
+          if (!blob) {
+            // Zwischenzeitlich weg — nächster Lauf räumt den Zustand. Sollte das
+            // Element versiegelt neu hoch, gibt es dafür keine Bytes mehr (aufs
+            // Spiegelbild reduziert): merken, sonst listete jeder Lauf erneut.
+            if (prev && reseal.has(item.id)) { prev.resealWithoutBytes = true; persist(); }
+            continue;
+          }
 
           // Jedes Element geht STÜCKWEISE hoch: jedes Stück für sich verschlüsselt,
           // nie liegt mehr als eines im Speicher. Seit 1753 auch ein kleines (dann
