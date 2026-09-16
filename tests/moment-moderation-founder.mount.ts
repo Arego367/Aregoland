@@ -12,6 +12,8 @@
  *   'ohne-beglaubigung' — dieselbe Gruppe, aber ein Fingerabdruck-Konto ohne
  *                    Beglaubigung des Konto-Schluessels            → Grund + Geste
  *   'p14'          — alte Kennung, das alte Geraet abgemeldet     → Grund
+ *   'ac-kennung'   — gebundene Kennung meines Kontos, aber DIESES Geraet traegt
+ *                    eine Kennung der alten Sorte (1673f)            → Grund
  *   'fremd'        — Bens Gruppe, ich bin Mitglied                 → nichts
  */
 import React from 'react';
@@ -41,7 +43,7 @@ export async function mount(lage: string): Promise<void> {
 
   const A1 = 'A1-ALTES-HANDY';
   const BEN = 'BEN-HANDY';
-  const bound = lage === 'ersatz-anker' || lage === 'ohne-beglaubigung';
+  const bound = lage === 'ersatz-anker' || lage === 'ohne-beglaubigung' || lage === 'ac-kennung';
   const groupId = bound ? (await generateBoundGroupId())! : 'group-' + 'b'.repeat(24);
   if (!groupId) throw new Error(`Aufbau '${lage}': keine gebundene Kennung`);
 
@@ -51,6 +53,12 @@ export async function mount(lage: string): Promise<void> {
     // nicht, und ohne Touch entsteht keine.
     localStorage.removeItem('aregoland_account_key_cert');
     localStorage.setItem('aregoland_identity', JSON.stringify({ ...identity, keyType: 'android-keystore' }));
+  }
+
+  if (lage === 'ac-kennung') {
+    // Bestand der alten 48-Bit-Sorte (`crypto.ts`: weiter gueltig). Der Schluessel
+    // bleibt echt und beglaubigt — nur die Kennung ist nicht sein Fingerabdruck.
+    localStorage.setItem('aregoland_identity', JSON.stringify({ ...identity, deviceId: 'AC-0123-4567-89AB' }));
   }
 
   const members = lage === 'fremd'
@@ -71,7 +79,7 @@ export async function mount(lage: string): Promise<void> {
   localStorage.setItem('aregoland_moments', JSON.stringify([{
     id: 'moment-1673', authorDeviceId: BEN, authorName: 'Ben', text: 'Neun Kegel auf einen Wurf.',
     createdAt: now, updatedAt: now, groupId, groupIdVetted: true, moderators: [owner],
-    recipients: [{ deviceId: me, name: 'Ich' }],
+    recipients: [{ deviceId: JSON.parse(localStorage.getItem('aregoland_identity')!).deviceId, name: 'Ich' }],
   }]));
 
   // Riegel wie in `group-ownership-notice.mount.ts`: laeuft der Umzug (11.36)

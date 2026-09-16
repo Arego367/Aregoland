@@ -476,25 +476,44 @@ async function absorbFounderActorProof(proof: unknown): Promise<void> {
  *  - `"needs-cert"` — die Gruppe ist meine, aber dieses Gerät hat den
  *                     Konto-Schlüssel nicht beglaubigt. Das kann der Mensch mit
  *                     einer Geste auflösen (**P14**).
- *  - `"unprovable"` — die Gruppe ist meine, die Beglaubigung liegt vor, und der
- *                     Beleg entsteht trotzdem nicht: eine Kennung der alten
- *                     48-Bit-Sorte (`AC-…`) ist nicht der Fingerabdruck ihres
- *                     Schlüssels und kann nie Handelnde sein. Die Geste hülfe
- *                     dort nicht — ein Grund, der eine wirkungslose Geste
- *                     anbietet, wäre ein falsches Ja (**P16**). Dieselbe
- *                     Restfläche wie beim Mitglieds-Beleg oben.
+ *  - `"old-device-id"` — die Gruppe ist meine, aber die Kennung DIESES Geräts
+ *                     stammt aus einer älteren App-Fassung (48 Bit, `AC-…` oder
+ *                     12 Hex) und ist nicht der Fingerabdruck seines Schlüssels.
+ *                     Ein solches Gerät kann nie Handelnde sein, auch nicht nach
+ *                     der Beglaubigungs-Geste — die hülfe nicht und darf darum
+ *                     nicht angeboten werden (**P16**). Auflösen kann es der
+ *                     Mensch an einem anderen Gerät seines Kontos.
+ *  - `"group-unknown"` — die Gruppe ist meine, aber ihr Mitglieder-Spiegel ist
+ *                     hier leer. Ohne ihn gibt es keinen Gründer-Eintrag, gegen
+ *                     den die Liste des Autors gelesen werden könnte; der Beleg
+ *                     würde auch nicht abgelegt. Das heilt, sobald der Spiegel
+ *                     ankommt — der Aufrufer fragt dann neu.
+ *  - `"unprovable"` — alles oben liegt vor, und der Beleg entsteht trotzdem
+ *                     nicht (die Unterschrift scheitert). Kein benannter Grund
+ *                     außer diesem; auflösen kann ihn nur, wer den Fehler sieht.
  *  - `"not-mine"`   — keine gebundene Gruppe meines Kontos; nichts zu sagen.
+ *
+ * Bis 1673f fielen die drei vorletzten in EIN `"unprovable"`, und die Anzeige
+ * sagte dazu nichts — ein wortlos fehlender Knopf (Befund des Prüfers).
  */
-export async function primeOwnFounderActor(
-  groupId: string,
-): Promise<"ok" | "needs-cert" | "unprovable" | "not-mine"> {
+export type FounderActorReadiness =
+  | "ok" | "needs-cert" | "old-device-id" | "group-unknown" | "unprovable" | "not-mine";
+
+export async function primeOwnFounderActor(groupId: string): Promise<FounderActorReadiness> {
   const anchor = groupId ? founderAnchorOf(groupId) : null;
   if (!anchor) return "not-mine";
   if (await accountKeyAnchor(getAccountPublicKeyJwk()) !== anchor) return "not-mine";
+  if (loadGroupMembers(groupId).length === 0) return "group-unknown";
+  const me = loadIdentity();
+  if (!me?.deviceId) return "unprovable";
+  // Vor der Beglaubigungs-Frage: einem alten Gerät hülfe die Geste nicht.
+  let selfCertifying = false;
+  try { selfCertifying = !!me.publicKeyJwk && await deriveDeviceIdFromJwk(me.publicKeyJwk) === me.deviceId; }
+  catch { selfCertifying = false; }
+  if (!selfCertifying) return "old-device-id";
   const proof = await buildFounderActorProof(groupId);
   if (proof) await absorbFounderActorProof(proof);
-  const me = loadIdentity();
-  if (me?.deviceId && isProvenFounderActor(groupId, me.deviceId)) return "ok";
+  if (isProvenFounderActor(groupId, me.deviceId)) return "ok";
   return getAccountKeyCertSig() ? "unprovable" : "needs-cert";
 }
 

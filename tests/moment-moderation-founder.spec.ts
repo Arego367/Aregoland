@@ -9,6 +9,7 @@
  *   ersatz-anker       Knopf ja,  kein Grund
  *   ohne-beglaubigung  Knopf nein, Grund mit Geste
  *   p14                Knopf nein, Grund (derselbe Wortlaut wie im Profil)
+ *   ac-kennung         Knopf nein, Grund ohne Geste (1673f)
  *   fremd              Knopf nein, kein Grund (**P13**)
  *
  * MUTANTEN — gemessen 15.09.2026 gegen 72b2e74c + diesen Bau:
@@ -16,6 +17,7 @@
  *   B2  P14-Grund nie gerendert                           → rot an p14 (Grund)
  *   B3  P14-Grund IMMER gerendert                         → rot an ersatz-anker (kein Grund)
  *   B4  Beglaubigungs-Grund nie gerendert                 → rot an ohne-beglaubigung
+ *   B5  Grund der alten Kennung nie gerendert             → rot an ac-kennung (16.09.2026)
  * Der Lauf haelt beim ersten roten Halt an; genannt ist also der erste.
  * Heiler Baum gruen.
  *
@@ -25,6 +27,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 const P14 = 'stehst du noch mit einem Gerät';
 const CERT = 'Gerät für eure Gruppe bestätigen';
+const ALT = 'Kennung aus einer älteren App-Fassung';
 
 async function oeffne(page: Page, lage: string): Promise<void> {
   await page.goto('/');
@@ -58,8 +61,16 @@ test('Moderation am Ersatzgeraet: Knopf und Grund je Lage', async ({ page }) => 
   await expect(p14()).toBeVisible();
   await expect(knopf()).toHaveCount(0);
 
+  // 1673f: die Lage, in der keine Geste hilft — der Grund steht trotzdem, und
+  // die Beglaubigungs-Geste ausdruecklich NICHT (sie hielfe nicht).
+  await oeffne(page, 'ac-kennung');
+  await expect(page.getByText(ALT, { exact: false })).toBeVisible();
+  await expect(cert()).toHaveCount(0);
+  await expect(knopf()).toHaveCount(0);
+
   await oeffne(page, 'fremd');
   await expect(knopf()).toHaveCount(0);
   await expect(p14()).toHaveCount(0);
   await expect(cert()).toHaveCount(0);
+  await expect(page.getByText(ALT, { exact: false })).toHaveCount(0);
 });

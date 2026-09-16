@@ -18,7 +18,8 @@
 //                    und der Beweis-Index bleibt dabei unberührt.
 //   (3) ANZEIGE    — am Ersatzgerät steht der Knopf erst, wenn der Beleg
 //                    entstanden ist, und dann liest die Anzeige dieselbe Menge
-//                    wie die Annahme.
+//                    wie die Annahme. Jedes Nein trägt einen NAMEN (1673f):
+//                    `needs-cert`, `old-device-id`, `group-unknown`, `unprovable`.
 //   (4) FREMDES KONTO — Mallory (Mitglied) kann für Annas Gruppe keinen Beleg
 //                    bauen und ist dort nicht Gründerin.
 //   (5) GEFÄLSCHT  — ein Beleg, den Mallory mit IHREM Konto-Schlüssel über
@@ -46,6 +47,10 @@
 //   M7  Kennung nicht mehr am Moderations-Ereignis            → rot an (11)
 //   M8  `sendMomentRevoke` bittet nicht um den Gründer-Beleg  → rot an (11)
 //   M9  Gründer-Beleg zusätzlich in den Beweis-Index geschrieben → rot an (2) (3)
+//   M10 Prüfung der alten Geräte-Kennung entfernt              → rot an (3), 2 Zeilen
+//   M11 Prüfung des leeren Spiegels entfernt                   → rot an (3)
+//   M12 jedes übrige Nein als `needs-cert`                     → rot an (3)
+//   (M10–M12 gemessen 16.09.2026 gegen 11ef442a + 1673f.)
 // Heiler Baum: alle grün.
 //
 // M6 stirbt nur an EINER Zeile, und das ist die richtige: der gefälschte Beleg
@@ -224,9 +229,36 @@ console.log("\n── (3) Anzeige am Ersatzgerät ──────────
   // `AC-…`-Sorte): Beglaubigung liegt vor, der Beleg kann trotzdem nie
   // entstehen. Die Beglaubigungs-Geste hülfe nicht — also nicht `needs-cert`.
   clearProvenFounderActors();
-  worlds.a2.set("aregoland_identity", JSON.stringify({ ...JSON.parse(saved), deviceId: "AC-0123456789AB" }));
-  ok(await primeOwnFounderActor(G) === "unprovable", "alte Kennung: `unprovable`, keine wirkungslose Geste");
+  worlds.a2.set("aregoland_identity", JSON.stringify({ ...JSON.parse(saved), deviceId: "AC-0123-4567-89AB" }));
+  ok(await primeOwnFounderActor(G) === "old-device-id", "alte Kennung: benannt `old-device-id`, keine wirkungslose Geste");
+  // Dieselbe alte Kennung OHNE Beglaubigung: die Geste hülfe auch dann nicht,
+  // also darf sie nicht als `needs-cert` herauskommen.
+  worlds.a2.delete("aregoland_account_key_cert");
+  worlds.a2.set("aregoland_identity", JSON.stringify({ ...JSON.parse(saved), deviceId: "AC-0123-4567-89AB", keyType: "android-keystore" }));
+  ok(await primeOwnFounderActor(G) === "old-device-id", "alte Kennung ohne Beglaubigung: weiter `old-device-id`, nicht `needs-cert`");
+  ok(mayModerateMoment(bensMoment(), "AC-0123-4567-89AB") === false, "… und kein Knopf");
   worlds.a2.set("aregoland_identity", saved);
+  await ensureAccountKeyCert({ allowTouch: false });
+
+  // Der zweite Weg ins frühere stumme Nein (Befund 1673f): meine gebundene
+  // Gruppe, aber hier noch ohne Mitglieder-Spiegel.
+  clearProvenFounderActors();
+  const membersBackup = worlds.a2.get("aregoland_group_members");
+  saveGroupMembers(G, []);
+  ok(await primeOwnFounderActor(G) === "group-unknown", "leerer Spiegel: benannt `group-unknown`");
+  worlds.a2.set("aregoland_group_members", membersBackup);
+  ok(await primeOwnFounderActor(G) === "ok", "… und sobald der Spiegel da ist: `ok`");
+
+  // Der Rest: alles liegt vor, und die Unterschrift scheitert trotzdem (der
+  // private Teil des Konto-Schlüssels ist unbrauchbar). Kein stilles Nein.
+  clearProvenFounderActors();
+  const accBackup = worlds.a2.get("aregoland_account_key");
+  const broken = JSON.parse(accBackup);
+  worlds.a2.set("aregoland_account_key", JSON.stringify({ ...broken, privateKeyJwk: { ...broken.privateKeyJwk, d: "AAAA" } }));
+  const r = await primeOwnFounderActor(G);
+  ok(r === "unprovable", `Unterschrift scheitert: benannt \`unprovable\` (war: ${r})`);
+  worlds.a2.set("aregoland_account_key", accBackup);
+  clearProvenFounderActors();
 }
 
 // ── (4) Fremdes Konto ────────────────────────────────────────────────────────

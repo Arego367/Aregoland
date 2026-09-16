@@ -71,7 +71,7 @@ import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, loadGroupMembers, mayTakePartInGroups, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
@@ -1208,7 +1208,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   /**
    * Warum der Moderations-Knopf an diesem fremden Moment FEHLT, wenn es einen
-   * Grund gibt, den der Mensch auflösen kann (1673, **P14**). Zwei Lagen:
+   * Grund gibt (1673, **P14**). Jede Lage, in der die Gruppe mir gehört und
+   * der Knopf trotzdem fehlt, trägt einen — auch die, in der keine Geste hilft:
+   * dort sagt der Satz, wo es geht (Befund 1673f).
    *
    *  - `"device-gone"` — alte Gruppen-Kennung, und der eigene Mitglieds-Eintrag
    *    benennt ein Gerät, das nicht mehr zum Konto gehört. Derselbe Grund und
@@ -1216,11 +1218,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    *  - `"needs-cert"` — gebundene Gruppe MEINES Kontos, aber dieses Gerät hat
    *    den Konto-Schlüssel nicht beglaubigt; ohne das entsteht kein Gründer-Beleg,
    *    und die anderen nähmen das Paket nicht an. Auflösbar mit einer Geste.
+   *  - `"old-device-id"`, `"group-unknown"`, `"unprovable"` — die übrigen Nein
+   *    aus {@link primeOwnFounderActor}, jeder mit eigenem Satz und ohne Geste.
+   *    `"group-unknown"` heilt von selbst: der Effekt fragt neu, sobald sich die
+   *    Mitglieder der Gruppe ändern.
    *
    * Bei einer Gruppe, die jemand anderem gehört, steht nichts (**P13**) — dort
    * fehlt nichts.
    */
-  const [moderationGap, setModerationGap] = useState<{ momentId: string; reason: "device-gone" | "needs-cert" } | null>(null);
+  type ModerationGapReason = "device-gone" | "needs-cert" | "old-device-id" | "group-unknown" | "unprovable";
+  const [moderationGap, setModerationGap] = useState<{ momentId: string; reason: ModerationGapReason } | null>(null);
   const [certBusy, setCertBusy] = useState(false);
   const [certError, setCertError] = useState(false);
   const momentViewId = momentView?.id ?? null;
@@ -1233,12 +1240,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     let cancelled = false;
     void (async () => {
       const ownership = await groupOwnership(momentViewGroupId, identity.deviceId);
-      let reason: "device-gone" | "needs-cert" | null = null;
+      let reason: ModerationGapReason | null = null;
       if (!ownership.mine && ownership.reason === "device-gone") reason = "device-gone";
       else if (ownership.mine && ownership.via === "anchor") {
         // Legt den Beleg über dieselbe Prüfung ab wie ein Empfänger; danach
-        // liest `canModerateMoment` ihn.
-        if (await primeOwnFounderActor(momentViewGroupId) === "needs-cert") reason = "needs-cert";
+        // liest `canModerateMoment` ihn. Jedes Nein außer `not-mine` ist ein
+        // Grund — `not-mine` kann hier nach dem Anker-Ja nicht kommen.
+        const ready = await primeOwnFounderActor(momentViewGroupId);
+        if (ready !== "ok" && ready !== "not-mine") reason = ready;
       }
       if (cancelled) return;
       setFounderPrimed((n) => n + 1);
@@ -1246,6 +1255,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     })();
     return () => { cancelled = true; };
   }, [identity, momentViewId, momentViewGroupId, momentViewForeign, founderPrimeAgain]);
+  // Kommt der Mitglieder-Spiegel der offenen Gruppe erst jetzt an (oder ändert
+  // er sich), neu fragen — sonst bliebe `"group-unknown"` stehen, obwohl es
+  // längst geht.
+  useEffect(() => {
+    if (!momentViewGroupId) return;
+    return subscribeGroupMembersChanged((changed) => {
+      if (changed === null || changed === momentViewGroupId) setFounderPrimeAgain((n) => n + 1);
+    });
+  }, [momentViewGroupId]);
 
 
 
@@ -1714,6 +1732,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             {!canModerateMoment(live) && moderationGap?.momentId === live.id && moderationGap.reason === "device-gone" && (
               <NoticeBox tone="warning" icon={<UsersRound size={16} aria-hidden="true" />}>
                 {t("groupProfile.ownerUnknown")}
+              </NoticeBox>
+            )}
+            {!canModerateMoment(live) && moderationGap?.momentId === live.id
+              && (moderationGap.reason === "old-device-id" || moderationGap.reason === "group-unknown" || moderationGap.reason === "unprovable") && (
+              <NoticeBox tone="warning" icon={<ShieldAlert size={16} aria-hidden="true" />}>
+                {t(moderationGap.reason === "old-device-id" ? "kreis.momentModerateOldDevice"
+                  : moderationGap.reason === "group-unknown" ? "kreis.momentModerateGroupUnknown"
+                  : "kreis.momentModerateUnprovable")}
               </NoticeBox>
             )}
             {!canModerateMoment(live) && moderationGap?.momentId === live.id && moderationGap.reason === "needs-cert" && (
