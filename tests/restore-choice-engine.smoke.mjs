@@ -49,7 +49,7 @@ globalThis.Event = class { constructor(t) { this.type = t; } };
 globalThis.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o?.detail; } };
 globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
 
-const { registerSyncPot, applySyncState, buildFullState, buildRestoreOffer } =
+const { registerSyncPot, applySyncState, buildFullState, buildRestoreOffer, syncUpsert } =
   await import("../src/app/lib/sync-engine.ts");
 const { beginRestoreChoice, saveRestoreChoice, activeRestoreFilter, completeRestore, getRestorePhase } =
   await import("../src/app/lib/restore-choice.ts");
@@ -202,6 +202,38 @@ completeRestore();
   );
   ok("Gegenprobe: ganz übernommen rückt er vor", JSON.parse(store.get("aregoland_sync_peer_seq") ?? "{}")["handy-2"] === 78);
   chats.splice(chats.findIndex((c) => c.id === "bekannt"), 1);
+}
+
+// ── 2c) Die Historie räumt auf — und Altes bleibt alt (1708ao) ─────────────
+// Über dem Deckel fallen die ältesten Zeilen weg, und der Horizont rückt auf die
+// älteste verbliebene. Wer nach der Wahl genug ändert, schiebt ihn hinter die
+// Wahl. Ein Eintrag, dessen Zeile wegfiel, darf trotzdem nicht als „nach der Wahl
+// geändert" reisen: sein Zeitpunkt liegt verdichtet in einer eigenen Ablage.
+{
+  const alte = memoryPot("pinboard_entry");
+  await applySyncState(
+    { type: "sync_state", full: false, maxSeq: 90, ts: iso(NOW), pots: { pinboard_entry: [{ id: "alt-angepinnt", updatedAt: iso(NOW) }] }, changedAt: { pinboard_entry: { "alt-angepinnt": NOW - 200 * DAY } } },
+    "cloud",
+  );
+  ok("Aufbau: der alte Eintrag liegt da, mit seinem Zeitpunkt", alte.length === 1 && buildFullState().changedAt?.pinboard_entry?.["alt-angepinnt"] === NOW - 200 * DAY);
+  const viele = memoryPot("recipe");
+  const t0 = Date.now();
+  for (let i = 0; i < 4200; i++) {
+    const item = { id: `r${i}`, updatedAt: iso(NOW + 1000) };
+    viele.push(item);
+    syncUpsert("recipe", item);
+  }
+  const after = buildFullState();
+  const at = after.changedAt?.pinboard_entry?.["alt-angepinnt"];
+  console.log(`    (4200 Änderungen in ${Date.now() - t0} ms; Zeitpunkt danach ${at})`);
+  ok("Aufbau: die Zeile ist weggeräumt (die verdichtete Ablage trägt ihn)", !!store.get("aregoland_sync_history_condensed")?.includes("at"));
+  ok("nach dem Aufräumen ist der alte Eintrag weiter alt — vor der Wahl", typeof at === "number" && at < NOW);
+  ok("… und höchstens eine Stunde später als wirklich (aufgerundet, nie abgerundet)", at >= NOW - 200 * DAY && at - (NOW - 200 * DAY) < 60 * 60 * 1000);
+  const abgewählt = { unticked: ["circles"], untickedBeforeMs: NOW };
+  ok("ein Voll-Stand mit der Abwahl lässt ihn draußen", !buildFullState(undefined, abgewählt).pots.pinboard_entry);
+  ok("Gegenprobe: was nach der Wahl geändert wurde, zählt als neu", after.changedAt?.recipe?.r4199 > NOW);
+  alte.length = 0;
+  viele.length = 0;
 }
 
 // ── 3) Das Angebot: Mengen, keine Inhalte ─────────────────────────────────

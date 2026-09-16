@@ -383,6 +383,14 @@ interface HistoryState {
    * Einführung oder weggeräumt) — eine Anfrage darunter bekommt den Voll-Stand.
    */
   start: number;
+  /**
+   * Der Horizont bei der Entstehung dieser Historie — rückt NIE nach (1708ao).
+   * Obere Grenze für den Änderungs-Zeitpunkt eines Eintrags, der nie eine Zeile
+   * hatte (älter als die Historie). `start` taugt dafür nicht: es rückt beim
+   * Aufräumen hinter die jüngsten Änderungen. Fehlt bei einer Historie von vor
+   * diesem Feld; dann gilt ihr `start` beim ersten Laden.
+   */
+  base?: number;
   /** `${pot}\u0000${id}` (NUL-Trenner — kommt in keiner ID vor) → letzte Änderung (nur der NEUESTE Stand pro Eintrag). */
   entries: Record<string, HistoryEntry>;
 }
@@ -399,13 +407,71 @@ function loadHistory(): HistoryState {
     const raw = readLocal(HISTORY_KEY);
     const parsed = raw ? (JSON.parse(raw) as HistoryState) : null;
     if (parsed && typeof parsed.seq === "number" && typeof parsed.start === "number" && parsed.entries) {
+      if (typeof parsed.base !== "number") parsed.base = parsed.start;
       history = parsed;
       return history;
     }
   } catch { /* frisch starten */ }
   const now = Date.now();
-  history = { seq: now, start: now, entries: {} };
+  history = { seq: now, start: now, base: now, entries: {} };
   return history;
+}
+
+// ── Verdichtete Änderungs-Zeitpunkte (1708ao) ────────────────────────────────
+
+/**
+ * Was vom Änderungs-Zeitpunkt übrig bleibt, wenn die Historie eine Zeile
+ * wegräumt. Ohne das meldete jeder Eintrag, dessen Zeile wegfiel, den
+ * nachgerückten Horizont — und wer nach der Wahl genug ändert, schiebt den
+ * hinter die Wahl: dann gilt Altes als neu (gemessen vom Tester, 1708ao).
+ *
+ * Schmal, weil es je bestehendem Eintrag einmal liegt: Schlüssel ist ein
+ * 32-Bit-Hash von Topf+Kennung, Wert die STUNDE des Zeitpunkts, aufgerundet
+ * (beides Basis 36). Aufrunden und bei einer Hash-Kollision das Größere behalten
+ * lassen den Wert eine obere Grenze bleiben — er macht nie etwas älter.
+ */
+const CONDENSED_KEY = localKey("aregoland_sync_history_condensed", {
+  stays: "transport",
+  why: "Änderungs-Zeitpunkte der Einträge, deren Historien-Zeile weggeräumt wurde — damit Altes beim Neuverbinden alt bleibt.",
+});
+/** Deckel der verdichteten Ablage; was herausfällt, hebt `floor`. */
+const CONDENSED_CAP = 20_000;
+const HOUR_MS = 60 * 60 * 1000;
+
+interface CondensedState {
+  /** Hash → Stunde (aufgerundet), beides Basis 36. */
+  at: Record<string, string>;
+  /** Obere Grenze für alles, was aus `at` gefallen ist (Epoch ms). */
+  floor: number;
+}
+
+let condensed: CondensedState | null = null;
+
+function loadCondensed(): CondensedState {
+  if (condensed) return condensed;
+  try {
+    const parsed = JSON.parse(readLocal(CONDENSED_KEY) ?? "null");
+    if (parsed && typeof parsed === "object" && parsed.at && typeof parsed.floor === "number") {
+      condensed = parsed as CondensedState;
+      return condensed;
+    }
+  } catch { /* leer anfangen */ }
+  condensed = { at: {}, floor: 0 };
+  return condensed;
+}
+
+function saveCondensed(): void {
+  if (condensed) writeLocal(CONDENSED_KEY, JSON.stringify(condensed));
+}
+
+/** FNV-1a, 32 Bit, Basis 36 — nur ein kurzer Schlüssel, keine Geheimhaltung. */
+function condensedHash(key: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
 }
 
 function saveHistory(): void {
@@ -437,30 +503,65 @@ function recordHistory(pot: string, id: string, origin: string, deletedAtMs?: nu
   // Eigene Änderung oder Absender ohne Angabe: jetzt — für die Übernahme eine
   // obere Grenze, und das ist die sichere Richtung (sie macht nichts alt).
   const c = changedAtMs != null && Number.isFinite(changedAtMs) ? Math.min(clampFutureMs(changedAtMs), s) : s;
-  h.entries[historyKey(pot, id)] = deletedAtMs
+  const rowKey = historyKey(pot, id);
+  h.entries[rowKey] = deletedAtMs
     ? { s, o: origin, d: deletedAtMs, c }
     : { s, o: origin, c };
+  const store = loadCondensed();
+  let condensedChanged = false;
+  // Die Zeile steht wieder — ihre verdichtete Spur ist überholt.
+  const ownHash = condensedHash(rowKey);
+  if (store.at[ownHash] !== undefined) { delete store.at[ownHash]; condensedChanged = true; }
   const keys = Object.keys(h.entries);
   if (keys.length > HISTORY_CAP) {
     const sorted = keys.sort((a, b) => h.entries[a].s - h.entries[b].s);
     const drop = sorted.slice(0, keys.length - HISTORY_PRUNE_TO);
-    for (const k of drop) delete h.entries[k];
+    for (const k of drop) {
+      const gone = h.entries[k];
+      // Eine Löschung braucht keine Spur: den Eintrag gibt es nicht mehr.
+      if (gone.d === undefined) {
+        const hash = condensedHash(k);
+        const hours = Math.ceil((gone.c ?? gone.s) / HOUR_MS);
+        const prev = store.at[hash] !== undefined ? parseInt(store.at[hash], 36) : 0;
+        store.at[hash] = Math.max(prev, hours).toString(36);
+        condensedChanged = true;
+      }
+      delete h.entries[k];
+    }
     h.start = h.entries[sorted[drop.length]]?.s ?? h.seq;
+    const hashes = Object.keys(store.at);
+    if (hashes.length > CONDENSED_CAP) {
+      // Die ältesten Spuren fallen heraus; `floor` hält, was sie wussten.
+      const byHour = hashes.sort((a, b) => parseInt(store.at[a], 36) - parseInt(store.at[b], 36));
+      for (const hash of byHour.slice(0, hashes.length - CONDENSED_CAP)) {
+        store.floor = Math.max(store.floor, parseInt(store.at[hash], 36) * HOUR_MS);
+        delete store.at[hash];
+      }
+    }
   }
+  if (condensedChanged) saveCondensed();
   saveHistory();
 }
 
 /**
  * Wann ein Eintrag zuletzt geändert wurde — so, wie der Abgleich es weiß, nicht
- * der Topf (1708z). `c`, sonst `s`, sonst der Horizont der Historie. Die beiden
- * letzten sind obere Grenzen („spätestens da"); für die einzige Frage, die damit
- * gestellt wird — „vor T?" —, genügt das: liegt die Grenze vor T, ist der Eintrag
- * sicher alt, sonst kommt er an.
+ * der Topf (1708z). `c` aus der Zeile; ohne `c` ihr `s`; ohne Zeile die
+ * verdichtete Spur (1708ao); ohne Spur der größere von `base` und dem Boden der
+ * Ablage. Alles außer dem ersten sind obere Grenzen („spätestens da"); für die
+ * einzige Frage, die damit gestellt wird — „vor T?" —, genügt das: liegt die
+ * Grenze vor T, ist der Eintrag sicher alt, sonst kommt er an.
+ *
+ * NICHT `start`: das rückt beim Aufräumen hinter die jüngsten Änderungen.
  */
 function changedAtOf(pot: string, id: string): number {
   const h = loadHistory();
-  const entry = h.entries[historyKey(pot, id)];
-  return entry?.c ?? entry?.s ?? h.start;
+  const key = historyKey(pot, id);
+  const entry = h.entries[key];
+  if (entry) return entry.c ?? entry.s;
+  const store = loadCondensed();
+  const hours = store.at[condensedHash(key)];
+  if (hours !== undefined) return parseInt(hours, 36) * HOUR_MS;
+  return Math.max(h.base ?? h.start, store.floor);
 }
 
 function loadPeerSeq(): Record<string, number> {

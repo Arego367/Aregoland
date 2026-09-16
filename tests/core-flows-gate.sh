@@ -4213,6 +4213,18 @@ SMOKE_TESTS=(
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Kein Netz, keine Uhr-Abhaengigkeit ausser „jetzt".
   tests/restore-watermark-two-devices.smoke.mjs
+  # DIE REGEL AM ECHTEN VERTEILER, EIN GERAET (869, 1708z, 1708ao). Der Empfaenger
+  # fragt `changedAt` und nie den Stempel eines Topfs; wer uebernimmt, gibt den
+  # Zeitpunkt weiter; der Zeitraum gilt nicht fuer ein Delta; ohne Zeitpunkt wird
+  # nichts ausgelassen. Und (1708ao): ueber dem Deckel der Historie (4200
+  # Aenderungen nach der Wahl) bleibt ein Eintrag, dessen Zeile weggeraeumt wurde,
+  # alt — gemessen vom Tester, vorher meldete er den nachgerueckten Horizont und
+  # kam trotz Abwahl an. Mutanten, je rot: Rueckfall auf `start` (3), Spur mit `s`
+  # statt `c` (3); dazu aus 1708z Zeitraum fuer Delta/Aenderung, ohne Zeitpunkt
+  # wegwerfen, Zeitpunkt nicht weitergeben.
+  # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
+  # Buehne, 3 von 3 Laeufen. Laufzeit dort knapp 7 s (die 4200 Aenderungen).
+  tests/restore-choice-engine.smoke.mjs
   # SPEICHER-TUER (1685) — ein Schluessel traegt seine REICHWEITE.
   # Die dritte Tuer, eine Ebene unter den beiden oben. Jene greifen, sobald eine
   # Funktion etwas VERSCHICKT; wer nur fuer sich speicherte, kam an beiden vorbei.
