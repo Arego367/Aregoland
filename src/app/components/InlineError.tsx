@@ -44,7 +44,7 @@ interface InlineErrorProps {
  * herein (1745g). Die Rolle sitzt darum am Ansage-Bereich (0.1.64) darüber, der
  * stehen bleibt, und nicht mehr an der Zeile. Wer wieder ein Tor vor den
  * Baustein setzt, nimmt ihm die Ansage — den Satz selbst also bedingt machen
- * (`{fehler ? t("…") : null}`), nie den Baustein.
+ * (`{fehler ? t(grundKey) : null}`), nie den Baustein.
  */
 export default function InlineError({ children, id, className }: InlineErrorProps) {
   // „Leer" heißt: kein Satz. `0` zählt NICHT als leer — es stünde als Text da,
