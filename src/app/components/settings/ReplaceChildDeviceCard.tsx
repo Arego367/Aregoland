@@ -32,6 +32,7 @@ import SettingsCard from "../SettingsCard";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
 import { fetchChildAccountAnchor } from "@/app/lib/child-account-anchor";
 import { sendChildAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
+import { splitWitnessedGuardians, type WitnessedGuardianIds } from "@/app/lib/guardian-witness";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
 import { markChildForSettingsResend } from "@/app/lib/child-settings-resend";
 
@@ -71,7 +72,11 @@ export default function ReplaceChildDeviceCard({
 }) {
   const [phase, setPhase] = useState<'idle' | 'loading' | 'ready' | 'done'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [anchor, setAnchor] = useState<{ anchor: string; guardianIds: string[] } | null>(null);
+  const [anchor, setAnchor] = useState<{
+    anchor: string;
+    guardianIds: WitnessedGuardianIds;
+    unwitnessedCount: number;
+  } | null>(null);
 
   const prepare = useCallback(async () => {
     setError(null);
@@ -86,7 +91,16 @@ export default function ReplaceChildDeviceCard({
       setPhase('idle');
       return;
     }
-    setAnchor({ anchor: res.anchor.anchor, guardianIds: res.anchor.guardianIds });
+    // 1752: Mit reist nur, was dieses Gerät selbst bezeugen kann — die
+    // Server-Liste allein machte das neue Handy zum Anker für jede Kennung, die
+    // der Server hineinschreibt (`guardian-witness.ts`). Was herausfällt, steht
+    // unten, bevor verbunden wird (P14).
+    const split = splitWitnessedGuardians(childId, res.anchor.serverGuardianIds);
+    setAnchor({
+      anchor: res.anchor.anchor,
+      guardianIds: split.witnessed,
+      unwitnessedCount: split.unwitnessed.length,
+    });
     setPhase('ready');
   }, [childId, childName, t]);
 
@@ -128,22 +142,29 @@ export default function ReplaceChildDeviceCard({
           <p className="mt-1">{t('settings.childDeviceReplaceOldHint')}</p>
         </NoticeBox>
       ) : phase === 'ready' && anchor ? (
-        <AddDeviceByQrCard
-          t={t}
-          deliver={deliver}
-          /* 1348a: Kein „Code einfügen" auf diesem Weg. Hier kommt immer ein
-             Handy dazu, und ein Handy zeigt im Einstieg einen QR — einen Code
-             zum Abtippen gibt es dabei nirgends. Aras stand genau vor diesem
-             Knopf: „diesen CODE gibts es nirgendwo und wir brauchen es nicht."
-             In der allgemeinen Geräte-Liste bleibt er, weil dort ein Nest ohne
-             Kamera gekoppelt wird, das seinen Code auf die Konsole druckt. */
-          allowPasteCode={false}
-          title={t('settings.childDeviceReplaceConnectTitle')}
-          hint={t('settings.childDeviceReplaceConnectHint', { name: childName })}
-          sentText={t('settings.childDeviceReplaceSent', { name: childName })}
-          sendErrorText={t('settings.childDeviceReplaceSendError')}
-          onLinked={handleLinked}
-        />
+        <>
+          {anchor.unwitnessedCount > 0 && (
+            <NoticeBox tone="warning">
+              <p>{t('settings.childDeviceReplaceUnwitnessed', { name: childName, count: anchor.unwitnessedCount })}</p>
+            </NoticeBox>
+          )}
+          <AddDeviceByQrCard
+            t={t}
+            deliver={deliver}
+            /* 1348a: Kein „Code einfügen" auf diesem Weg. Hier kommt immer ein
+               Handy dazu, und ein Handy zeigt im Einstieg einen QR — einen Code
+               zum Abtippen gibt es dabei nirgends. Aras stand genau vor diesem
+               Knopf: „diesen CODE gibts es nirgendwo und wir brauchen es nicht."
+               In der allgemeinen Geräte-Liste bleibt er, weil dort ein Nest ohne
+               Kamera gekoppelt wird, das seinen Code auf die Konsole druckt. */
+            allowPasteCode={false}
+            title={t('settings.childDeviceReplaceConnectTitle')}
+            hint={t('settings.childDeviceReplaceConnectHint', { name: childName })}
+            sentText={t('settings.childDeviceReplaceSent', { name: childName })}
+            sendErrorText={t('settings.childDeviceReplaceSendError')}
+            onLinked={handleLinked}
+          />
+        </>
       ) : (
         <SettingsCard padding="none">
           <ActionRow

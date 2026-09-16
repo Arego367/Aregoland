@@ -71,6 +71,14 @@ const AUSNAHMEN = {
     // Gemessen in 1409z: über das Brett gelesen lieferte `getAccountRoster()`
     // ein Gerät mit, das nachweislich nicht im Speicher stand.
     "Konto-Geräte-Liste: Erlaubnis, keine Warteschlange (1409z)",
+  "src/app/lib/family-round.ts":
+    // ERLAUBNIS, aber nur an EINER Stelle. `getFamilyRoundExact` beantwortet
+    // „welche Verwalter hat das Kind selbst genannt?" — daran hängt, welche
+    // Kennung ein Verwalter-Gerät dem Ersatz-Handy eines Kindes als bezeugt
+    // mitgeben darf (`guardian-witness.ts`, 1752, R1). Eine Runde, die der
+    // Speicher nicht angenommen hat, bezeugt nichts. Die Anzeige-Leser der Datei
+    // (`getFamilyRound`, `readRounds`) bleiben auf `readLocal`.
+    "Familien-Runde als Zeugnis: getFamilyRoundExact liest roh (1752, R1)",
   "src/app/lib/moments.ts":
     // 1381 hat für die Momente den umgekehrten Vertrag festgelegt: was nicht
     // abgelegt wurde, wird NICHT gezeigt und nicht behauptet — der Mensch sieht

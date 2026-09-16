@@ -5427,6 +5427,24 @@ SMOKE_TESTS=(
   #        Gate laeuft — nicht auf AL: dort 5 von 5 gruen, der Rueckdreher 5 von
   #        5 rot.
   tests/recover-guardian-anchor.smoke.mjs
+  # ANKER UEBER DAS ERSATZGERAET (1752, S17/R1). Der Eintrag darueber haelt den
+  #        Riegel in `applyRecoverState` — der fragt den Anker, und der Anker
+  #        eines Ersatz-Handys kommt im Umschlag des Verwalters. Stand darin die
+  #        rohe Server-Liste, lieferte der Server beide Seiten der Schnittmenge.
+  #        Dieser Lauf faehrt die ganze Kette mit echten Schluesseln und zwei
+  #        getrennten Geraete-Speichern: fremde Kennung im zweiten Platz wird
+  #        weder Anker noch Verwalter noch Empfaenger; ehrlich mit einem und mit
+  #        zwei Verwaltern (Runde des Kindes, eigene Zustimmung, eigenes anderes
+  #        Geraet) kommt jeder an. Dass die Karte die Server-Liste nicht roh
+  #        weiterreichen KANN, haelt der Uebersetzer (`WitnessedGuardianIds`,
+  #        Phase 0) — gemessen: `serverGuardianIds as string[]` in die Karte
+  #        -> TS2322.
+  #        Gegenproben vor dem Eintragen, je an IHREM Halt rot, danach byteweise
+  #        zurueck: alles bezeugt -> 10 rot (K, W1, W7); nichts bezeugt -> 18;
+  #        Runde als Quelle raus -> 7 (K, W3); Zustimmung nicht gemerkt -> W4;
+  #        eigene entdeckte Geraete raus -> W5; Alias ohne Beweis angenommen ->
+  #        W6; eigene Kennung raus -> 6. Heil 33 von 33 gruen.
+  tests/child-replace-witness.smoke.mjs
   tests/account-key-cert.smoke.mjs
   # DER TIPP MUSS WIRKEN (1562, P14/P16). Der Eintrag darueber haelt die
   #        KRYPTO der Beglaubigungs-Kette; dieser haelt, dass sie beim Menschen

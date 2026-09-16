@@ -114,9 +114,12 @@ export function addGuardianAnchor(guardianId: string): boolean {
 //       `guardians` dort also weiter DIREKT — an jedem Aufrufer-Riegel vorbei.
 //     – Ersatzgerät-Weg (`child-account-anchor.ts` → `device-pairing.ts` →
 //       `OnboardingScreen` „device"): das frische Handy bildet seinen Anker-Satz
-//       aus Verwalter-IDs, die der SERVER geliefert hat. Dort füllt der Server
-//       also beide Seiten der Schnittmenge (gemessen, Tester 1628m); offen,
-//       läuft als Deckblatt 1752.
+//       aus den Verwalter-IDs im Umschlag des Verwalters. Die kamen roh vom
+//       Server, der damit beide Seiten der Schnittmenge füllte (gemessen, Tester
+//       1628m). Seit 1752 zu: in den Umschlag kommen nur `WitnessedGuardianIds`
+//       (`guardian-witness.ts`) — Server-Liste geschnitten mit dem, was das
+//       Verwalter-Gerät selbst kennt. Das neue Handy selbst prüft weiter nichts;
+//       der Riegel sitzt beim Absender.
 
 /**
  * 834c: Den Anker-Satz am gemeinsamen Daten-Verteiler registrieren, damit er über

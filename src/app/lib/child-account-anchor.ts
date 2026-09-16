@@ -41,30 +41,16 @@ export interface ChildAccountAnchor {
   minted: boolean;
   /**
    * Die server-seitig eingetragenen Verwalter-IDs des Kindes (`guardian_1/2`).
-   * Reisen mit ans Ersatzgerät, weil es den Anker-Satz mangels Geschwister-Gerät
-   * nicht per Geräte-Abgleich lernen kann.
    *
-   * **Sie sind SERVER-DATEN, kein Zeugnis.** Der Satz „es übernimmt eine
-   * server-gemeldete Verwalter-ID nur, wenn es sie out-of-band bezeugt hat"
-   * stand hier und ist an dieser Stelle zirkulär: das Ersatzgerät bildet seinen
-   * Anker-Satz GENAU AUS DIESER LISTE (`OnboardingScreen`, Weg „device"), die
-   * Schnittmenge hat also beide Seiten vom Server. Das Verwalter-Gerät prüft
-   * nichts nach und zeigt die Kennungen auch nirgends an. Gemessen vom Tester
-   * (1628m); Wortlaut berichtigt (**S7**), Verhalten unverändert — die Tür läuft
-   * als Deckblatt **1752** („Anker über das Ersatzgerät"). Wer sie dort schließt,
-   * nimmt diesen Absatz im selben Zug mit.
-   *
-   * **Was das Verwalter-Gerät dafür an Material hat, ist gemessen und wenig:**
-   * `aregoland_linked_children` und `aregoland_guardian_approved` füllen sich
-   * beide aus `auth_ok` (Kopfzeilen von `guardian-audit-notify.ts` bzw.
-   * `child-lock.ts`), kommen also wieder vom Server. Sicher weiß dieses Gerät
-   * nur SEINE EIGENE Kennung — für den zweiten Verwalter-Platz, den ein
-   * Angreifer besetzt, gibt es heute keine gerätelokale Quelle. Steht hier,
-   * weil die naheliegende Vermutung („das Gerät kann die Angabe doch prüfen")
-   * einen Auftrag sonst hinter eine Quelle schickt, die es nicht gibt (CEO,
-   * gegen 1628m nachgesehen).
+   * **SERVER-DATEN, kein Zeugnis — darum dieser Name.** Das Ersatzgerät bildet
+   * aus der mitgereisten Liste seinen Anker-Satz; käme sie roh von hier, lieferte
+   * der Server beide Seiten der Schnittmenge (gemessen, Tester 1628m). Sie reist
+   * darum nicht so weiter: {@link sendChildAccountAnchorToNewDevice} nimmt nur
+   * `WitnessedGuardianIds`, und die entstehen allein in
+   * `splitWitnessedGuardians` (`guardian-witness.ts`) — aus dieser Liste,
+   * geschnitten mit dem, was dieses Gerät selbst bezeugen kann.
    */
-  guardianIds: string[];
+  serverGuardianIds: string[];
 }
 
 export type ChildAccountAnchorResult =
@@ -150,7 +136,7 @@ export async function fetchChildAccountAnchor(
       fskLevel: Number(data.fsk_level) || 0,
       alId: data.al_id ?? null,
       minted: !!data.minted,
-      guardianIds: [data.guardian_1, data.guardian_2].filter(
+      serverGuardianIds: [data.guardian_1, data.guardian_2].filter(
         (g: unknown): g is string => typeof g === 'string' && g.length > 0,
       ),
     },

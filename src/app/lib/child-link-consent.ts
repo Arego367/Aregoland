@@ -61,6 +61,7 @@ import {
   type ChildLinkConsent,
 } from "@/app/lib/child-link-pending";
 import { isMyChild } from "@/app/lib/guardian-children";
+import { rememberCoGuardianConsent } from "@/app/lib/co-guardian-consents";
 import { dropLocal, writeLocal, localKey } from "@/app/lib/local-store";
 
 const KEY = localKey("aregoland_child_link_consent_requests", {
@@ -244,6 +245,10 @@ async function decide(
   const items = readAll();
   const hit = items.find((e) => sameRequest(e, req.childId, req.newParentId, req.childTimestamp));
   if (hit) { hit.decision = decision; writeAll(items); }
+  // 1752: Ein Ja bleibt als Zeugnis über den Mit-Verwalter liegen — die Frage
+  // selbst läuft ab. Daran hängt, ob dieses Gerät ihn beim Ersetzen eines
+  // Kind-Handys weiterreichen darf (`guardian-witness.ts`).
+  if (granted) rememberCoGuardianConsent(req.childId, req.newParentId);
   relayDecision(req, decision);
   return true;
 }

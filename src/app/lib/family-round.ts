@@ -110,6 +110,27 @@ export function getFamilyRound(childId: string): FamilyRound | null {
 }
 
 /**
+ * Die Runde, die unter GENAU dieser Kennung liegt — ohne Aliasse, roh gelesen.
+ *
+ * Für eine Berechtigung (`guardian-witness.ts`, 1752), nicht für die Anzeige.
+ * Zwei Unterschiede zu {@link getFamilyRound}, beide gewollt:
+ *  * Keine Aliasse: die kommen aus dem `linked_children`-Zwischenspeicher, also
+ *    vom Server. Eine Runde, die ein fremdes Gerät unter SEINER Kennung
+ *    geschickt hat, würde sonst über eine Server-Angabe zur Runde des Kindes.
+ *  * Kein Nachhol-Brett: eine nicht abgelegte Runde bezeugt nichts (1409z).
+ */
+export function getFamilyRoundExact(childId: string): FamilyRound | null {
+  if (!childId) return null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(ROUND_KEY) ?? "{}");
+    const round = raw && typeof raw === "object" && !Array.isArray(raw) ? raw[childId] : null;
+    return round && isValidRoundShape(round) && round.childId === childId ? round : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Die eigene Runde dieses Kind-Geräts: seine Verwalter, so wie es sie selbst
  * kennt (`getVerwalter`). `null` auf jedem Gerät, das kein Kind-Konto ist — nur
  * das Kind ist die Autorität über seine Verwalter, ein Verwalter hat nichts zu

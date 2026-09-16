@@ -2380,6 +2380,8 @@
     "childDeviceReplaceConnectHint": "Auf dem neuen Handy von {{name}} die Aregoland-App öffnen und „Vorhandenes Konto hinzufügen“ wählen — dann hier den angezeigten Code scannen.",
     "childDeviceReplaceSent": "Geschafft. {{name}} ist mit demselben Konto zurück — gleiche ID, gleiche Altersfreigabe, weiter mit dir verknüpft.",
     "childDeviceReplaceOldHint": "Das alte Gerät kannst du jetzt oben in der Liste entfernen.",
+    "childDeviceReplaceUnwitnessed_one": "Einen Verwalter von {{name}} kann dieses Gerät nicht selbst bestätigen — nur der Server nennt ihn. Das neue Handy erkennt ihn darum nicht als Verwalter. Bestätigen kann dieses Gerät einen Verwalter, wenn {{name}} ihn hierher gemeldet hat oder du ihm selbst zugestimmt hast.",
+    "childDeviceReplaceUnwitnessed_other": "{{count}} Verwalter von {{name}} kann dieses Gerät nicht selbst bestätigen — nur der Server nennt sie. Das neue Handy erkennt sie darum nicht als Verwalter. Bestätigen kann dieses Gerät einen Verwalter, wenn {{name}} ihn hierher gemeldet hat oder du ihm selbst zugestimmt hast.",
     "childDeviceReplaceSendError": "Das hat nicht geklappt. Beide Geräte müssen online sein — bitte erneut scannen.",
     "childDeviceReplaceErrFsk": "Ab Altersfreigabe 12 holt sich {{name}} das Konto selbst mit dem digitalen Altersnachweis zurück.",
     "childDeviceReplaceErrNotGuardian": "Du bist kein Verwalter dieses Kindes.",

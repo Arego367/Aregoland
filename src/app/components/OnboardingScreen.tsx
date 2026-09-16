@@ -383,8 +383,11 @@ export default function OnboardingScreen({ onComplete }: Props) {
           const { eudiHash, accountSecret, guardianIds, ackNonce } = anchor;
           const recovered = await recoverByEudiHash(eudiHash);
           if (!recovered.found) throw new Error("device_pairing_account_not_found");
-          // 876: Ersatzgerät eines Kindes — der Verwalter hat seine ID im E2E-Umschlag
-          // mitgeschickt. Sie hier als OUT-OF-BAND bezeugt eintragen (834), BEVOR das
+          // 876: Ersatzgerät eines Kindes — der Verwalter hat die Verwalter-IDs im
+          // E2E-Umschlag mitgeschickt, und zwar nur die, die SEIN Gerät selbst bezeugt
+          // (`guardian-witness.ts`, 1752 — nicht die rohe Server-Liste; der Kurzcode
+          // belegt, dass der Umschlag von ihm kommt). Sie hier als OUT-OF-BAND
+          // bezeugt eintragen (834), BEVOR das
           // erste `auth_ok` kommt: das Gerät übernimmt eine server-gemeldete
           // Verwalter-ID nur aus dem bezeugten Anker-Satz, und mangels Geschwister-
           // Gerät kann es ihn nicht per Geräte-Abgleich lernen. Ohne das bliebe das

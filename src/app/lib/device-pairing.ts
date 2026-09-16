@@ -52,6 +52,7 @@ import { newAckNonce, rememberAckNonce, ackProof, judgeAck, DEVICE_ADD_ACK_DOMAI
 import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pairing-code-gate";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
+import type { WitnessedGuardianIds } from "@/app/lib/guardian-witness";
 
 /** Legacy-Präfix des kompakten Geräte-Koppel-Codes (580): `ADP1:<id>:<key>`.
  *  Seit 582c trägt der erzeugte Code stattdessen das einheitliche Typ-Kennzeichen
@@ -338,40 +339,26 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
  *    entschlüsseln, Grundsatz 2.5.1). Das Feld ist additiv; der Empfänger kommt
  *    ohne aus und erzeugt sich beim Boot ein eigenes. Folge, ehrlich benannt: die
  *    alten Inhalte des Kindes kommen NICHT zurück, nur seine Identität.
- *  * **`guardian_ids` reisen mit.** Ein Kind-Gerät übernimmt eine server-gemeldete
- *    Verwalter-ID nur, wenn es sie OUT-OF-BAND bezeugt hat (Anker-Satz, 834).
- *    Ein frisches Ersatzgerät hat keinen Anker-Satz und — mangels Geschwister-
- *    Gerät — auch keinen Weg, ihn per Geräte-Abgleich zu lernen. Diese Liste ist
- *    darum das, woraus es seinen Anker-Satz überhaupt erst bildet.
+ *  * **`guardian_ids` reisen mit — aber nur bezeugte.** Ein frisches Ersatzgerät
+ *    hat keinen Anker-Satz (834) und — mangels Geschwister-Gerät — keinen Weg,
+ *    ihn per Geräte-Abgleich zu lernen. Diese Liste ist darum das, woraus es
+ *    seinen Anker-Satz überhaupt erst bildet; wer sie füllt, bestimmt, wer auf
+ *    dem Kind-Handy Verwalter werden kann.
  *
- *    HIER STAND EINE ZUSAGE, DIE NICHT TRÄGT (gemessen, Tester 1628m). Sie
- *    lautete: „Der Verwalter steht physisch am Kind-Handy und scannt dessen QR:
- *    genau dieser Akt IST das Bezeugen … untergeschoben werden kann damit nichts
- *    — der Empfänger übernimmt nur die SCHNITTMENGE aus bezeugten und vom Server
- *    gemeldeten Verwaltern." Zwei Fehler in einem Satz:
- *     1. Der QR-Scan bezeugt das ZIELGERÄT (welches Handy den Umschlag bekommt),
- *        nicht, WELCHE Verwalter-Kennungen echt sind. Das eine ist kein Beleg
- *        fürs andere.
- *     2. Die Schnittmenge trägt nur, solange ihre zwei Seiten aus verschiedenen
- *        Quellen kommen. Hier kommen beide vom Server: `guardianIds` baut
- *        {@link fetchChildAccountAnchor} aus `guardian_1`/`guardian_2` der
- *        Server-Antwort, das Verwalter-Gerät reicht sie ungeprüft weiter
- *        (`ReplaceChildDeviceCard`), und das Ersatzgerät verankert genau sie.
- *        Ein bösartiger Server lässt den echten Verwalter stehen und setzt in
- *        den freien zweiten Platz eine fremde Kennung — also genau den Platz,
- *        den 834 schützen soll.
- *    Der Umschlag selbst ist unverändert dicht (E2E ans Zielgerät); offen ist,
- *    woher sein INHALT stammt. Was hier steht, ist die Berichtigung des
- *    Wortlauts (**S7**) — das VERHALTEN ist unverändert. Die Tür selbst läuft
- *    als Deckblatt **1752** („Anker über das Ersatzgerät"). Wer sie dort
- *    schließt, nimmt diesen Absatz im selben Zug mit: er beschreibt dann einen
- *    Zustand, den es nicht mehr gibt, und zeigt auf eine längst erledigte
- *    Zuteilung.
+ *    Der QR-Scan bezeugt nur das ZIELGERÄT, nicht welche Verwalter echt sind.
+ *    Und die Server-Liste (`guardian_1/2` aus {@link fetchChildAccountAnchor})
+ *    darf nicht die Quelle sein: dann füllte der Server beide Seiten der
+ *    Schnittmenge, ein bösartiger Server setzte eine fremde Kennung in den
+ *    zweiten Platz (gemessen, Tester 1628m). Darum nimmt diese Funktion keine
+ *    `string[]`, sondern nur {@link WitnessedGuardianIds} — die entstehen allein
+ *    in `guardian-witness.ts`, als Schnittmenge aus Server-Liste und dem, was
+ *    DIESES Gerät selbst kennt (eigene Geräte, Familien-Runde des Kindes, eigene
+ *    Zustimmung). Eine rohe Liste übersetzt nicht (**S12**).
  */
 export async function sendChildAccountAnchorToNewDevice(
   target: DeviceAddQr,
   childAnchor: string,
-  guardianIds: string[],
+  guardianIds: WitnessedGuardianIds,
 ): Promise<string> {
   const self = loadIdentity();
   if (!self) throw new Error("device_pairing_no_identity");
@@ -381,7 +368,8 @@ export async function sendChildAccountAnchorToNewDevice(
   const ackNonce = newAckNonce();
   rememberAckNonce("device", target.deviceId, ackNonce);
   // 1301ab: beim Ersatzgerät eines Kindes am dringendsten — hier reisen die
-  // Verwalter-Kennungen mit, die das Gerät als bezeugt einträgt.
+  // Verwalter-Kennungen mit, die das Gerät als bezeugt einträgt (1752: nur die,
+  // die dieses Gerät selbst bezeugt hat).
   const pairCode = newPairCode();
   const anchor = JSON.stringify({
     v: ANCHOR_VERSION,
