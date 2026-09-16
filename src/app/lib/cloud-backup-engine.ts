@@ -443,21 +443,14 @@ interface PacketMeta {
  *   • Ist das veraltete Geraet die EINZIGE Quelle, faellt die Kategorie ganz aus
  *     und steht mit Grund in `failed`. Das ist laut, bis in die Oberflaeche:
  *     der Knopf zeigt dann seinen Fehler-Text.
- *   • Liefert ein ZWEITES eigenes Geraet die Kategorie, wird still der andere
- *     Stand genommen — und wenn das veraltete Geraet den neueren trug, bekommt
- *     der Nutzer den aelteren. Der Grund steht seit 1629ab in
- *     {@link CloudRestoreResult.unusedCandidates}, aber `failed` bleibt leer, und
- *     die Bedingung des Knopfes (`CloudOffloadViews.tsx`) zeigt GRUENES Fertig.
- *     Gegenprobe: bei einem ganz ausgefallenen Lauf sagt dieselbe Bedingung
- *     Fehler — der Zweig steckt also nicht fest.
+ *   • Liefert ein ZWEITES eigenes Geraet die Kategorie, wird der andere Stand
+ *     genommen — und wenn das veraltete Geraet den neueren trug, bekommt der
+ *     Nutzer den aelteren. `failed` bleibt dabei leer. Seit 1754 steht die
+ *     Kategorie in {@link CloudRestoreResult.shortfall} (`not_usable`, `earlier`),
+ *     und der Rettungs-Knopf sagt es, statt gruenes Fertig zu zeigen.
  *
- * `unusedCandidates` hat heute im ganzen `src/`-Baum genau einen Leser: die
- * Datei, die es schreibt (gezaehlt mit drei NUL-immunen Werkzeugen, Gegenprobe an
- * `res.restored`, das seinen Verbraucher sofort findet). Fuer den MENSCHEN hat
- * sich damit noch nichts geaendert.
- *
- * Ob dafuer etwas auf den Bildschirm gehoert, ist eine Produkt-Frage und liegt
- * beim CEO — nicht hier.
+ * Die Anzeige haengt NICHT an `unusedCandidates` und nicht an seinen Grund-
+ * Texten, sondern an `shortfall`, das der Lauf an Ort und Stelle fuellt.
  *
  * HIER STAND EINE ANLEITUNG, UND SIE WAR FALSCH. Sie sagte dem, der die
  * Oberflaeche verdrahtet, `stand_schon_dagewesen` heisse „definitionsgemaess KEIN
@@ -1844,6 +1837,16 @@ async function backupBinaryItems(
 
 // ── Wiederherstellung (Herunterladen) ─────────────────────────────────────────
 
+/** Why a category did not come back complete — see {@link CloudRestoreResult.shortfall}. */
+export type CloudRestoreShortfallCause = 'unknown_category' | 'not_usable' | 'storage_full' | 'older_than_before';
+
+export interface CloudRestoreShortfall {
+  category: string;
+  /** `nothing`: nothing (or not all) of it came back. `earlier`: a stand came back, but not the newest. */
+  got: 'nothing' | 'earlier';
+  causes: CloudRestoreShortfallCause[];
+}
+
 export interface CloudRestoreResult {
   ran: boolean;
   reason?: 'not-ready' | 'no-context';
@@ -1874,6 +1877,41 @@ export interface CloudRestoreResult {
    * (**P16**).
    */
   unusedCandidates: { category: string; storageKey: string; reason: string }[];
+  /**
+   * 1754 — did this run give the user what lay there? One entry per package
+   * category where it did NOT. Empty means: every category that lay in the cloud
+   * came back at the newest stand this run could know of.
+   *
+   * The criterion is the run, not a list of reasons (the reason texts in
+   * `unusedCandidates` are free to rename, and "which reasons count as loss" has
+   * been wrong twice, 1629am/1629ao). Every cause is set at the place in the
+   * loop where it happens:
+   *   • `unknown_category` — this app version does not know the category. Its
+   *     candidates are never looked at, so `unusedCandidates` stays EMPTY here;
+   *     a display hung on that collector is silent in exactly this case.
+   *   • `not_usable` — a candidate could not be downloaded, opened or taken
+   *     (no packet note, packet written for another path). If a later candidate
+   *     then came back, the user got the one BEFORE a newer object.
+   *   • `storage_full` — the packet did not fit; the category is incomplete.
+   *   • `older_than_before` — what came back (or the only thing there was) is
+   *     strictly older than a stand this device already took from the same
+   *     category. Compared against the stand memory as it was BEFORE this run,
+   *     over ALL paths of the category, so a pre-rollout copy that wins after the
+   *     honest object was deleted is caught too (1629ab) — on a device with
+   *     history. A device without history has nothing to compare against.
+   *
+   * What is deliberately NOT a shortfall: a category the caller left out
+   * (`respectScope`), a stand that was already loaded (`!force`), keys in
+   * `dropped` (this device never backs them up, so nothing of the user's lay
+   * there), and a successful run that overwrites newer local changes — that is
+   * what a full restore means (1754, margin note). And a second press on an
+   * honest account reports nothing: the same stand is taken again, equal is
+   * not older.
+   *
+   * `category` is the raw name from the object path and chosen by whoever put
+   * the object there. It is for code only — never put it on the screen.
+   */
+  shortfall: CloudRestoreShortfall[];
   /** Die großen Einzel-Elemente (Fotos, Sprachnotizen, Dateien) je Kategorie. */
   binary: { restored: number; skipped: number };
 }
@@ -1898,7 +1936,7 @@ export async function runCloudRestore(
   const respectScope = opts.respectScope ?? true;
   const force = opts.force ?? false;
   const result: CloudRestoreResult = {
-    ran: false, restored: [], skipped: [], failed: [], dropped: [], unusedCandidates: [],
+    ran: false, restored: [], skipped: [], failed: [], dropped: [], unusedCandidates: [], shortfall: [],
     binary: { restored: 0, skipped: 0 },
   };
   if (!deps.ready()) { result.reason = 'not-ready'; return result; }
@@ -1912,12 +1950,25 @@ export async function runCloudRestore(
   const ranked = rankPerContentType(metas);
   const loadState = readLoadState(deps.store);
   const standState = readStandState(deps.store);
+  // 1754: the newest stand this device had already taken per category, as it
+  // was BEFORE this run — the loop below raises `standState` as it goes.
+  const standBefore = new Map<string, number>();
+  for (const [storageKey, writtenAt] of Object.entries(standState)) {
+    const category = parseBackupObjectKey(storageKey)?.category;
+    const ms = Date.parse(writtenAt);
+    if (category === undefined || !Number.isFinite(ms)) continue;
+    standBefore.set(category, Math.max(standBefore.get(category) ?? ms, ms));
+  }
 
   for (const [contentType, candidates] of ranked) {
     const isAccount = contentType === ACCOUNT_CONTENT_TYPE;
     if (!isAccount) {
       const known = CLOUD_BACKUP_CATEGORY_IDS.some((id) => id === contentType);
-      if (!known) { result.skipped.push(contentType); continue; }
+      if (!known) {
+        result.skipped.push(contentType);
+        result.shortfall.push({ category: contentType, got: 'nothing', causes: ['unknown_category'] });
+        continue;
+      }
       if (respectScope && !shouldLoadCategory(contentType as CloudBackupCategoryId)) {
         result.skipped.push(contentType);
         continue;
@@ -1927,13 +1978,20 @@ export async function runCloudRestore(
     // ausfällt, darf die Kategorie nicht mitnehmen.
     let settled = false;
     const problems: string[] = [];
+    // 1754: what this category's loop ran into, recorded where it happens.
+    let notUsable = false;
+    let olderRejected = false;
+    let storageFull = false;
+    let takenAt: number | null = null;
     // 1629ab: Ein Grund geht IMMER nach außen, nicht nur wenn am Ende gar nichts
     // saß. `problems` speist weiterhin die `failed`-Meldung für den Fall, dass die
     // ganze Kategorie ausfällt; `unusedCandidates` sagt daneben, welcher Kandidat
     // warum nicht genommen wurde — auch wenn ein späterer durchging.
-    const verwirf = (storageKey: string, reason: string) => {
+    const verwirf = (storageKey: string, reason: string, older = false) => {
       problems.push(`${storageKey}: ${reason}`);
       result.unusedCandidates.push({ category: contentType, storageKey, reason });
+      if (older) olderRejected = true;
+      else notUsable = true;
     };
     for (const meta of candidates) {
       const seenKey = meta.storageKey;
@@ -2099,12 +2157,12 @@ export async function runCloudRestore(
         //     keine Sicherung laufen kann (offline, Anbieter nicht erreichbar).
         //
         // Dass ein ERFOLGREICHER Lauf neuere lokale Daten überschreiben kann und
-        // dabei grünes Fertig meldet, gehört zu 1754 („Antwort des Rettungs-
-        // Knopfes") — dort steht es als vierter gemessener Fall.
+        // dabei Fertig meldet, ist darum KEIN `shortfall` (1754): er hat gegeben,
+        // was dalag — das ist die Bedeutung eines Voll-Wiederherstellungs-Knopfes.
         if (packet) {
           const seenStand = standState[seenKey];
           if (seenStand && Date.parse(packet.writtenAt) < Date.parse(seenStand)) {
-            verwirf(seenKey, 'stand_schon_dagewesen');
+            verwirf(seenKey, 'stand_schon_dagewesen', true);
             continue;
           }
         }
@@ -2122,11 +2180,15 @@ export async function runCloudRestore(
         // naechste schriebe genauso halb — und dann laegen zwei Staende gemischt.
         if (rejected.length) {
           result.failed.push({ category: contentType, error: `Speicher voll: ${rejected.length} Schluessel nicht abgelegt` });
+          storageFull = true;
           settled = true;
           break;
         }
         loadState[seenKey] = meta.updatedAt;
         if (packet) standState[seenKey] = packet.writtenAt;
+        // A packet without a note may only come from before the rollout, so its
+        // provider stamp is an upper bound for when its content was written.
+        takenAt = Date.parse(packet ? packet.writtenAt : meta.updatedAt);
         result.restored.push(contentType);
         settled = true;
         break;
@@ -2136,9 +2198,28 @@ export async function runCloudRestore(
     }
     if (!settled) {
       // Alle Kandidaten waren Staende, die hier schon einmal ankamen: dann ist
-      // nichts kaputt, es ist nur nichts Neues da.
-      if (problems.length && problems.every((x) => x.endsWith('stand_schon_dagewesen'))) result.skipped.push(contentType);
+      // nichts kaputt, es ist nur nichts Neues da. (Seit 1754 am Ort gemerkt statt
+      // am Grund-Text abgelesen — der darf umbenannt werden.)
+      if (olderRejected && !notUsable) result.skipped.push(contentType);
       else result.failed.push({ category: contentType, error: problems.join('; ') || 'kein_kandidat' });
+    }
+
+    // 1754: did the user get what lay there? `takenAt` is only set when a
+    // candidate came back complete; the storage-full break leaves it null.
+    const causes: CloudRestoreShortfallCause[] = [];
+    if (notUsable || (!settled && !olderRejected)) causes.push('not_usable');
+    if (storageFull) causes.push('storage_full');
+    const hadBefore = standBefore.get(contentType);
+    if (takenAt !== null) {
+      if (hadBefore !== undefined && Number.isFinite(takenAt) && takenAt < hadBefore) causes.push('older_than_before');
+    } else if (!settled && olderRejected) {
+      causes.push('older_than_before');
+    }
+    // Settled without taking anything and without a full store: the `!force`
+    // branch found this stand already loaded, so the user still has it.
+    const alreadyLoaded = settled && takenAt === null && !storageFull;
+    if (causes.length) {
+      result.shortfall.push({ category: contentType, got: takenAt !== null || alreadyLoaded ? 'earlier' : 'nothing', causes });
     }
   }
 

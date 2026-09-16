@@ -2307,6 +2307,9 @@ SMOKE_TESTS=(
   # deterministisch: echte WebCrypto fuer die Krypto-Haelfte, eingesetzte Ports
   # fuer den Lauf, keine Uhr und kein Netz.
   tests/cloud-rueckspiel-verengung.smoke.mjs
+  # Antwort des Rettungs-Knopfes (1754): ein Lauf, der weniger gab als dalag, zeigt
+  # kein Fertig mehr — und ein glatter Lauf (auch der zweite Druck) meldet nichts.
+  tests/cloud-restore-answer.smoke.mjs
   tests/cloud-backup-chunks.smoke.mjs
   tests/cloud-backup-transfer.smoke.mjs
   # „Auch im Mobilfunk hochladen": Standard WLAN, aber unbekanntes Netz darf NIE

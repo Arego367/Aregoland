@@ -49,11 +49,13 @@ import HelpLink from "../HelpLink";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
+import { cloudRestoreAnswer, type CloudRestoreAnswer, type CloudRestoreArea, type CloudRestoreHint } from "@/app/lib/cloud-restore-answer";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -501,6 +503,11 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const [corsError, setCorsError] = useState(false);
+  // 1754: a run that gave less than lay there. Stays until the next press.
+  const [answer, setAnswer] = useState<CloudRestoreAnswer | null>(null);
+  // What came back is only live after a reload — leaving without one would let
+  // the running app write its old state over it.
+  const leave = answer?.reload ? () => window.location.reload() : onBack;
 
   const handleScan = async () => {
     setScanning(true);
@@ -520,15 +527,19 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
     setRestoring(true);
     setError('');
     setCorsError(false);
+    setAnswer(null);
     try {
       const res = await runCloudRestore(undefined, { respectScope: false, force: true });
       // Die großen Sachen zählen mit: ein Lauf, der nur Fotos zurückgeholt hat,
       // ist kein Fehlschlag.
-      if (!res.ran || (res.restored.length + res.binary.restored === 0 && res.failed.length > 0)) {
+      const outcome = cloudRestoreAnswer(res);
+      if (outcome.kind === 'failed') {
         if (!isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error))) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
         else setError(t('settings.cloudRestoreFailed'));
         return;
       }
+      // 1754: less came back than lay there — say what, instead of green done.
+      if (outcome.kind === 'partial') { setAnswer(outcome); return; }
       setDone(true);
       setTimeout(() => window.location.reload(), 2000);
     } catch (err) {
@@ -543,7 +554,7 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
       <AppHeader
         title={t('settings.cloudRestoreEntryTitle')}
-        onBack={onBack}
+        onBack={leave}
         onOpenProfile={sub.onOpenProfile}
         onOpenQRCode={sub.onOpenQRCode}
         onOpenSettings={sub.onOpenSettings}
@@ -594,8 +605,60 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
               )}
             </>
           )}
+          {/* 1754: the answer to a run that gave less than lay there. Its region
+              stands before the answer does (0.1.64), at the end of the column. */}
+          <LiveRegion tone="polite">
+            {answer && <CloudRestoreAnswerNotice t={t} answer={answer} />}
+          </LiveRegion>
         </div>
       </div>
+    </div>
+  );
+}
+
+const RESTORE_HINT_KEY: Record<CloudRestoreHint, string> = {
+  unknown: 'settings.cloudRestoreHintUnknown',
+  storageFull: 'settings.cloudRestoreHintStorageFull',
+  notUsable: 'settings.cloudRestoreHintNotUsable',
+  olderThanBefore: 'settings.cloudRestoreHintOlderThanBefore',
+};
+
+/** Our own label for an area — never the name from the cloud path (1754). */
+function restoreAreaLabel(t: TFn, area: Exclude<CloudRestoreArea, 'unknown'>): string {
+  const tile = CLOUD_BACKUP_TILES.find(x => x.id === area);
+  return tile ? t(`settings.${tile.labelKey}`) : '';
+}
+
+/**
+ * „Nicht alles ist zurückgekommen" (1754): which area came back incomplete or at
+ * an earlier stand, what the user can do about it, and — if anything was written —
+ * the reload that makes it live. The restore button stays above it for the next try.
+ */
+function CloudRestoreAnswerNotice({ t, answer }: { t: TFn; answer: CloudRestoreAnswer }) {
+  return (
+    <div className="space-y-3">
+      <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+        <div className="space-y-2">
+          <p className="font-semibold">{t('settings.cloudRestorePartialTitle')}</p>
+          <ul className="list-disc pl-4 space-y-0.5">
+            {answer.lines.map(line => (
+              <li key={line.area}>
+                {line.area === 'unknown'
+                  ? t('settings.cloudRestorePartialUnknown')
+                  : t(line.got === 'earlier' ? 'settings.cloudRestorePartialEarlier' : 'settings.cloudRestorePartialNothing',
+                      { area: restoreAreaLabel(t, line.area) })}
+              </li>
+            ))}
+          </ul>
+          {answer.hints.map(hint => <p key={hint}>{t(RESTORE_HINT_KEY[hint])}</p>)}
+          {answer.reload && <p>{t('settings.cloudRestorePartialReloadHint')}</p>}
+        </div>
+      </NoticeBox>
+      {answer.reload && (
+        <Button variant="secondary" block onClick={() => window.location.reload()}>
+          <RefreshCcw size={18} aria-hidden="true" /> {t('settings.cloudRestoreReloadBtn')}
+        </Button>
+      )}
     </div>
   );
 }

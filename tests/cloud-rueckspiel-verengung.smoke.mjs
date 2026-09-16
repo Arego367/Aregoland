@@ -19,10 +19,9 @@
 //      abgewiesene Kandidat wird gemeldet (`unusedCandidates`), auch wenn ein
 //      späterer durchging — sonst gilt „die Abweisung ist laut" nur im
 //      Ein-Geräte-Haushalt (1629ab). ACHTUNG beim Lesen dieser Halte: sie messen
-//      das ERGEBNIS-OBJEKT. Bis in die Oberfläche ist es damit noch nicht laut —
-//      `unusedCandidates` hat heute keinen Leser, und der Rettungs-Knopf zeigt in
-//      dieser Lage grünes Fertig (gemessen, 1629ai). Ob dort etwas hingehört,
-//      entscheidet der CEO; kein Halt hier behauptet es. „Das neueste gewinnt"
+//      das ERGEBNIS-OBJEKT. Was der Rettungs-Knopf daraus sagt, hält seit 1754
+//      `tests/cloud-restore-answer.smoke.mjs` — und zwar über `shortfall`, nicht
+//      über `unusedCandidates`. „Das neueste gewinnt"
 //      entschied allein der Anbieter-Zeitstempel, und den bekommt jeder neu Abgelegte
 //      geschenkt: ein altes, echt verschlüsseltes Paket wieder abzulegen machte es zum
 //      neuesten, ganz ohne Schlüssel (gemessen, 1629g). Und weil beide Prüfungen am

@@ -1,0 +1,278 @@
+// Aufgabe 1754 — Antwort des Rettungs-Knopfes: hat dieser Lauf dem Nutzer gegeben,
+// was dalag?
+//
+// Der Knopf kannte zwei Antworten: ganz kaputt, oder fertig. Alles dazwischen war
+// grünes Fertig (P16). Hier gehalten, in BEIDE Richtungen:
+//
+//   A) Die drei gemessenen Fälle melden jetzt etwas — und das Richtige:
+//        1 Zwei-Geräte-Haushalt: das Gerät mit alter App-Fassung trägt den neueren
+//          Stand, zurück kommt der ältere (1629ab).
+//        2 Nichts kam an, weil alles übersprungen wurde: das Schließfach trägt nur
+//          noch einen älteren Stand, lokal ist nichts mehr (1629aq Punkt 6).
+//        3 Vor-Rollout-Kopie gewinnt, nachdem das ehrliche Objekt gelöscht wurde
+//          (1629ac) — auf einem Gerät MIT Vorgeschichte.
+//      Dazu die dritte Gestalt aus 1754f: eine Kategorie, die diese App-Fassung
+//      nicht kennt. Dort bleibt `unusedCandidates` leer — der Halt zeigt das.
+//   B) Ein glatter Lauf meldet NICHTS — auch nicht beim zweiten Druck, und auch
+//      nicht, wenn der zweite Druck neuere lokale Daten überschreibt (das ist die
+//      Bedeutung des Knopfes, 1754 Randbemerkung).
+//   C) Kein Name aus der Wolke erreicht die Antwort: der Kategorie-Name ist frei
+//      vom Schreiber gewählt, der Fehler-Text trägt ganze Speicher-Schlüssel.
+//
+// Die Knopf-Bedingung selbst liegt in `cloudRestoreAnswer` (ohne React); die
+// Komponente verzweigt nur auf `kind`. GRENZE dieser Messung: die gerenderte
+// Komponente wird hier nicht gefahren — Teil D liest nur, dass sie die Antwort
+// aus dieser Funktion nimmt.
+//
+// MUTANTEN (gemessen 16.09.2026 gegen origin/main 19d356e9 plus diesen Bau, je
+// 1 Lauf, in Klammern die Zahl roter Halte; genannt ist der erste rote):
+//   1 `shortfall` wird nie gefüllt (meldet nicht mehr)  → ✗ „Fall 1: der Lauf sagt …" (10)
+//   2 `cloudRestoreAnswer` sagt nie `complete` (meldet immer)
+//                                                       → ✗ „glatter Lauf: nichts gemeldet …" (3)
+//   3 `older_than_before`-Vergleich raus                → ✗ „Fall 3: der Lauf sagt …" (2)
+//   4 unbekannte Kategorie meldet nichts                → ✗ „dritte Gestalt: der Lauf sagt …" (3)
+//   5 `areaOf` gibt den rohen Namen zurück              → ✗ „dritte Gestalt: der Knopf nennt …" (2)
+//   6 NUR umbenannt (Merker, Grund-Texte, Helfer)       → GRÜN (0), und der
+//     Verengungs-Lauf daneben bleibt ebenfalls grün (0) — die Grund-Texte sind
+//     seit 1754 auch dort, wo `skipped` von `failed` getrennt wird, frei.
+// Die Zahlen sind gemessen, nicht fortgeschrieben — wer einen Halt hinzufügt,
+// misst sie neu.
+//
+// Lauf:  npx tsx tests/cloud-restore-answer.smoke.mjs
+
+const lsStore = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+  setItem: (k, v) => lsStore.set(k, String(v)),
+  removeItem: (k) => lsStore.delete(k),
+  clear: () => lsStore.clear(),
+  key: (i) => Array.from(lsStore.keys())[i] ?? null,
+  get length() { return lsStore.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+
+let failed = false;
+const expect = (label, actual, expected) => {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) { console.log(`✗ ${label}  (erwartet ${e}, war ${a})`); failed = true; }
+  else console.log(`✓ ${label}`);
+};
+const ok = (label, cond) => { if (!cond) { console.log(`✗ ${label}`); failed = true; } else console.log(`✓ ${label}`); };
+
+lsStore.set('aregoland_eudi_hash', 'eudi-hash-fuer-den-pruefzweck-0123456789');
+lsStore.set('aregoland_account_secret', 'konto-geheimnis-nur-fuer-den-pruefzweck');
+
+const { runCloudRestore, backupObjectKey, parseBackupObjectKey, isPreZettelWindow } = await import('../src/app/lib/cloud-backup-engine.ts');
+const { isLegacyEudiWindow } = await import('../src/app/lib/cloud-crypto.ts');
+const { cloudRestoreAnswer } = await import('../src/app/lib/cloud-restore-answer.ts');
+const { readFileSync } = await import('node:fs');
+
+function mapStore(initial = {}, refuse = () => false) {
+  const m = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { if (refuse(k)) return false; m.set(k, String(v)); return true; },
+    keys: () => Array.from(m.keys()),
+    _get: (k) => (m.has(k) ? m.get(k) : null),
+  };
+}
+// Durchsichtige Wolke wie in `cloud-rueckspiel-verengung.smoke.mjs` — die Krypto ist
+// dort gemessen, hier geht es um die Antwort des Laufs.
+function makeCloud() { return { objects: new Map() }; }
+function depsFor(cloud, store, deviceId) {
+  return {
+    store,
+    now: () => Date.parse('2026-09-16T12:00:00.000Z'),
+    context: () => ({ deviceId, alId: 'al-1', signingKey: {} }),
+    ready: () => true,
+    encrypt: async (plain) => new Blob([new Uint8Array(plain)]),
+    decrypt: async (blob) => {
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      if (buf[0] === 0xff) throw new Error('unlesbar');
+      return buf.buffer;
+    },
+    upload: async () => {},
+    download: async (storageKey) => {
+      if (!cloud.objects.has(storageKey)) throw new Error('not_found');
+      return new Blob([new Uint8Array(cloud.objects.get(storageKey).bytes)]);
+    },
+    list: async () => [],
+    remove: async (storageKey) => { cloud.objects.delete(storageKey); },
+    discover: async () => Array.from(cloud.objects).flatMap(([storageKey, o]) => {
+      const parsed = parseBackupObjectKey(storageKey);
+      if (!parsed) return [];
+      return [{
+        storageKey, category: parsed.category, deviceId: parsed.deviceId,
+        updatedAt: o.lastModified, sizeBytes: o.bytes.byteLength,
+        legacyEudiEligible: isLegacyEudiWindow(o.lastModified),
+        preZettelEligible: isPreZettelWindow(o.lastModified),
+      }];
+    }),
+  };
+}
+const bytes = (obj) => new TextEncoder().encode(JSON.stringify(obj)).buffer;
+const mitZettel = (inhalt, writtenAt, deviceId, category) =>
+  bytes({ ...inhalt, __aregoland_backup_meta: { v: 1, writtenAt, deviceId, category } });
+const restore = (cloud, store, deviceId) =>
+  runCloudRestore(depsFor(cloud, store, deviceId), { respectScope: false, force: true });
+// Der Klartext-Name des Höchststand-Merkers — aus demselben Grund wie im
+// Verengungs-Lauf (Mutant 22 dort): mit der importierten Konstante wäre der Halt
+// gegen eine Umbenennung blind.
+const STAND_MERKER = 'aregoland_cloud_backup_stand_state';
+
+console.log('── A: die drei gemessenen Fälle melden etwas ──────────────────────');
+
+// FALL 1 — Zwei-Geräte-Haushalt (1629ab).
+const c1 = makeCloud();
+const pfadAlt = backupObjectKey('Menschen', 'people', 'geraet-ALT');
+c1.objects.set(pfadAlt, { bytes: bytes({ aregoland_contacts: '["stand-ALT-11uhr"]' }), lastModified: '2026-09-07T11:00:00.000Z' });
+c1.objects.set(backupObjectKey('Menschen', 'people', 'geraet-NEU'),
+  { bytes: mitZettel({ aregoland_contacts: '["stand-NEU-9uhr"]' }, '2026-09-07T09:00:00.000Z', 'geraet-NEU', 'people'), lastModified: '2026-09-07T09:01:00.000Z' });
+const s1 = mapStore();
+const r1 = await restore(c1, s1, 'frisch-1');
+expect('Anker Fall 1: zurück kommt der ÄLTERE Stand des zweiten Geräts', s1._get('aregoland_contacts'), '["stand-NEU-9uhr"]');
+ok('Anker Fall 1: `failed` ist leer — die alte Bedingung hätte grünes Fertig gezeigt', r1.failed.length === 0 && r1.restored.includes('people'));
+expect('Fall 1: der Lauf sagt, dass Menschen nur mit einem früheren Stand zurückkam',
+  r1.shortfall, [{ category: 'people', got: 'earlier', causes: ['not_usable'] }]);
+const a1 = cloudRestoreAnswer(r1);
+expect('Fall 1: der Knopf zeigt kein Fertig, sondern was fehlt',
+  a1, { kind: 'partial', lines: [{ area: 'menschen', got: 'earlier' }], hints: ['notUsable'], reload: true });
+
+// FALL 2 — nichts kam an, weil alles übersprungen wurde (1629aq Punkt 6).
+const c2 = makeCloud();
+const pfad2 = backupObjectKey('Menschen', 'people', 'mein-pc');
+c2.objects.set(pfad2, { bytes: mitZettel({ aregoland_contacts: '["Anna"]' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'people'), lastModified: '2026-09-07T23:00:00.000Z' });
+const s2 = mapStore({ [STAND_MERKER]: JSON.stringify({ [pfad2]: '2026-09-07T10:00:00.000Z' }) });
+const r2 = await restore(c2, s2, 'mein-pc');
+expect('Anker Fall 2: nichts kam an, `skipped` trägt die Kategorie, `failed` ist leer',
+  { restored: r2.restored, skipped: r2.skipped, failed: r2.failed }, { restored: [], skipped: ['people'], failed: [] });
+expect('Fall 2: der Lauf sagt, dass nichts zurückkam, und warum',
+  r2.shortfall, [{ category: 'people', got: 'nothing', causes: ['older_than_before'] }]);
+expect('Fall 2: der Knopf sagt es — ohne Neuladen, denn geschrieben wurde nichts',
+  cloudRestoreAnswer(r2), { kind: 'partial', lines: [{ area: 'menschen', got: 'nothing' }], hints: ['olderThanBefore'], reload: false });
+
+// FALL 3 — Vor-Rollout-Kopie, nachdem das ehrliche Objekt geräumt wurde (1629ac).
+const c3 = makeCloud();
+const pfadEhrlich = backupObjectKey('Backups', 'settings', 'geraet-Z');
+c3.objects.set(pfadEhrlich, { bytes: mitZettel({ aregoland_fsk: '6' }, '2026-09-07T08:00:00.000Z', 'geraet-Z', 'settings'), lastModified: '2026-09-07T08:01:00.000Z' });
+c3.objects.set(backupObjectKey('Backups', 'settings', 'geraet-entfernt'), { bytes: bytes({ aregoland_fsk: '16' }), lastModified: '2026-08-20T00:00:00.000Z' });
+const s3 = mapStore();
+const r3a = await restore(c3, s3, 'geraet-Y');
+expect('Anker Fall 3: solange das ehrliche Objekt daliegt, gilt 6 — und nichts wird gemeldet',
+  { fsk: s3._get('aregoland_fsk'), shortfall: r3a.shortfall }, { fsk: '6', shortfall: [] });
+c3.objects.delete(pfadEhrlich);
+const r3 = await restore(c3, s3, 'geraet-Y');
+expect('Anker Fall 3: nach dem Räumen gewinnt die Kopie, `failed` leer', { fsk: s3._get('aregoland_fsk'), failed: r3.failed }, { fsk: '16', failed: [] });
+expect('Fall 3: der Lauf sagt, dass ein älterer Stand kam als der, den dieses Gerät schon hatte',
+  r3.shortfall, [{ category: 'settings', got: 'earlier', causes: ['older_than_before'] }]);
+expect('Fall 3: der Knopf zeigt es unter „Mein Konto"',
+  cloudRestoreAnswer(r3), { kind: 'partial', lines: [{ area: 'account', got: 'earlier' }], hints: ['olderThanBefore'], reload: true });
+// RESTFLÄCHE, gemessen statt behauptet: ein Gerät OHNE Vorgeschichte hat nichts,
+// wogegen es die Kopie hielte — es bekommt sie und hört nichts.
+const r3frisch = await restore(c3, mapStore(), 'geraet-ohne-vorgeschichte');
+expect('Restfläche Fall 3: ohne Vorgeschichte bleibt der Lauf stumm', r3frisch.shortfall, []);
+
+// DIE DRITTE GESTALT (1754f) — eine Kategorie, die diese App-Fassung nicht kennt.
+const c4 = makeCloud();
+c4.objects.set(backupObjectKey('Menschen', 'people', 'geraet-A'),
+  { bytes: mitZettel({ aregoland_contacts: '["ok"]' }, '2026-09-10T09:00:00.000Z', 'geraet-A', 'people'), lastModified: '2026-09-10T09:01:00.000Z' });
+c4.objects.set(backupObjectKey('Neu', 'kommtErstMorgen', 'geraet-A'), { bytes: bytes({ x: 1 }), lastModified: '2026-09-10T09:02:00.000Z' });
+const r4 = await restore(c4, mapStore(), 'frisch-4');
+ok('Anker dritte Gestalt: der Sammler bleibt LEER — wer daran hängt, schweigt hier',
+  r4.unusedCandidates.length === 0 && r4.failed.length === 0 && r4.restored.includes('people'));
+expect('dritte Gestalt: der Lauf sagt trotzdem, dass etwas nicht zurückkam',
+  r4.shortfall, [{ category: 'kommtErstMorgen', got: 'nothing', causes: ['unknown_category'] }]);
+expect('dritte Gestalt: der Knopf nennt es „unbekannt", nicht beim Namen',
+  cloudRestoreAnswer(r4), { kind: 'partial', lines: [{ area: 'unknown', got: 'nothing' }], hints: ['unknown'], reload: true });
+
+// VOLLER SPEICHER — die Kategorie kam nicht ganz an; daneben kam eine andere an.
+const c5 = makeCloud();
+c5.objects.set(backupObjectKey('Menschen', 'people', 'geraet-A'),
+  { bytes: mitZettel({ aregoland_contacts: '["ok"]' }, '2026-09-10T09:00:00.000Z', 'geraet-A', 'people'), lastModified: '2026-09-10T09:01:00.000Z' });
+c5.objects.set(backupObjectKey('Kalender', 'calendar', 'geraet-A'),
+  { bytes: mitZettel({ aregoland_calendar_events: '[]' }, '2026-09-10T09:00:00.000Z', 'geraet-A', 'calendar'), lastModified: '2026-09-10T09:01:00.000Z' });
+const r5 = await restore(c5, mapStore({}, (k) => k === 'aregoland_calendar_events'), 'frisch-5');
+expect('voller Speicher: Alltag kam nicht ganz an, Menschen schon',
+  cloudRestoreAnswer(r5), { kind: 'partial', lines: [{ area: 'calendar', got: 'nothing' }], hints: ['storageFull'], reload: true });
+
+console.log('── B: ein glatter Lauf meldet NICHTS ──────────────────────────────');
+
+const cG = makeCloud();
+const pfadG = backupObjectKey('Menschen', 'people', 'mein-pc');
+cG.objects.set(pfadG, { bytes: mitZettel({ aregoland_contacts: '["Anna","Bert","Cem"]' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'people'), lastModified: '2026-09-07T09:01:00.000Z' });
+cG.objects.set(backupObjectKey('Backups', 'settings', 'mein-pc'), { bytes: mitZettel({ aregoland_fsk: '6' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'settings'), lastModified: '2026-09-07T09:01:00.000Z' });
+const sG = mapStore();
+const rG1 = await restore(cG, sG, 'mein-pc');
+expect('glatter Lauf: nichts gemeldet, der Knopf zeigt Fertig', { s: rG1.shortfall, k: cloudRestoreAnswer(rG1).kind }, { s: [], k: 'complete' });
+sG.setItem('aregoland_contacts', '');
+const rG2 = await restore(cG, sG, 'mein-pc');
+expect('ZWEITER Druck auf einem ehrlichen Konto: wieder nichts gemeldet', { s: rG2.shortfall, k: cloudRestoreAnswer(rG2).kind }, { s: [], k: 'complete' });
+ok('Anker: der zweite Druck hat den Stand wirklich wieder geholt', sG._get('aregoland_contacts') === '["Anna","Bert","Cem"]');
+sG.setItem('aregoland_contacts', '["Anna","Bert","Cem","Dora"]');
+const rG3 = await restore(cG, sG, 'mein-pc');
+expect('zweiter Druck über neueren lokalen Daten: kein Befund, nichts gemeldet (Randbemerkung)',
+  { s: rG3.shortfall, k: cloudRestoreAnswer(rG3).kind, lokal: sG._get('aregoland_contacts') }, { s: [], k: 'complete', lokal: '["Anna","Bert","Cem"]' });
+
+// Zwei moderne Geräte: der neuere gewinnt, der ältere wird gar nicht erst angesehen.
+const cZ = makeCloud();
+cZ.objects.set(backupObjectKey('Menschen', 'people', 'geraet-1'), { bytes: mitZettel({ aregoland_contacts: '["alt"]' }, '2026-09-07T09:00:00.000Z', 'geraet-1', 'people'), lastModified: '2026-09-07T09:01:00.000Z' });
+cZ.objects.set(backupObjectKey('Menschen', 'people', 'geraet-2'), { bytes: mitZettel({ aregoland_contacts: '["neu"]' }, '2026-09-07T11:00:00.000Z', 'geraet-2', 'people'), lastModified: '2026-09-07T11:01:00.000Z' });
+const sZ = mapStore();
+const rZ1 = await restore(cZ, sZ, 'geraet-3');
+const rZ2 = await restore(cZ, sZ, 'geraet-3');
+expect('zwei moderne Geräte, zweimal gedrückt: nichts gemeldet', [rZ1.shortfall, rZ2.shortfall, sZ._get('aregoland_contacts')], [[], [], '["neu"]']);
+
+// Übersprungen, weil schon geladen (`!force`, kein Knopf): kein Verlust.
+const cL = makeCloud();
+const pfadL = backupObjectKey('Menschen', 'people', 'mein-pc');
+cL.objects.set(pfadL, { bytes: mitZettel({ aregoland_contacts: '["x"]' }, '2026-09-07T09:00:00.000Z', 'mein-pc', 'people'), lastModified: '2026-09-07T09:01:00.000Z' });
+const rL = await runCloudRestore(depsFor(cL, mapStore({ aregoland_cloud_backup_load_state: JSON.stringify({ [pfadL]: '2026-09-07T09:01:00.000Z' }) }), 'mein-pc'), { respectScope: false });
+ok('Anker: ohne `force` wurde wirklich übersprungen', rL.skipped.includes('people') && !rL.restored.includes('people'));
+expect('… und das ist kein Verlust: nichts gemeldet', rL.shortfall, []);
+
+console.log('── C: kein Name aus der Wolke in der Antwort ───────────────────────');
+
+const FREMD = 'KontoGesperrtRufSofortAn';
+const cN = makeCloud();
+cN.objects.set(backupObjectKey('Menschen', 'people', 'geraet-A'),
+  { bytes: mitZettel({ aregoland_contacts: '["ok"]' }, '2026-09-10T09:00:00.000Z', 'geraet-A', 'people'), lastModified: '2026-09-10T09:01:00.000Z' });
+cN.objects.set(backupObjectKey('X', FREMD, 'geraet-A'), { bytes: bytes({}), lastModified: '2026-09-10T09:02:00.000Z' });
+cN.objects.set(backupObjectKey('Menschen', 'people', `${FREMD}-geraet`), { bytes: new Uint8Array([0xff]).buffer, lastModified: '2026-09-10T09:03:00.000Z' });
+const rN = await restore(cN, mapStore(), 'frisch-n');
+ok('Anker: der fremde Text steht im Lauf-Bericht (Kategorie und Speicher-Schlüssel)',
+  rN.shortfall.some((s) => s.category === FREMD) && rN.unusedCandidates.some((c) => c.storageKey.includes(b64(`${FREMD}-geraet`))));
+ok('kein roher Name und kein Speicher-Schlüssel in der Antwort des Knopfes',
+  !JSON.stringify(cloudRestoreAnswer(rN)).includes(FREMD) && !JSON.stringify(cloudRestoreAnswer(rN)).includes('bkv1'));
+// Und die Element-Seite: sie meldet nur über `failed`, als `<kategorie>/<element>`.
+const synth = {
+  ran: true, restored: ['people'], skipped: [], dropped: [], unusedCandidates: [], shortfall: [],
+  failed: [{ category: `chatMedia/${FREMD}`, error: `Aregoland-Dateien/${FREMD}: kaputt` }, { category: FREMD, error: 'x' }],
+  binary: { restored: 0, skipped: 0 },
+};
+expect('Element, das nicht zurückkam: unter seiner Kachel, Fremdes als „unbekannt"',
+  cloudRestoreAnswer(synth), { kind: 'partial', lines: [{ area: 'menschen', got: 'nothing' }, { area: 'unknown', got: 'nothing' }], hints: ['notUsable'], reload: true });
+ok('… und auch dort kein fremder Text', !JSON.stringify(cloudRestoreAnswer(synth)).includes(FREMD));
+
+console.log('── D: der Knopf nimmt die Antwort von hier ────────────────────────');
+
+// Nur gelesen, nicht gerendert (Grenze, siehe Kopf).
+const view = readFileSync(new URL('../src/app/components/settings/CloudOffloadViews.tsx', import.meta.url), 'utf8');
+const restoreView = view.slice(view.indexOf('export function CloudRestoreView'));
+ok('CloudRestoreView holt die Antwort aus `cloudRestoreAnswer`', /cloudRestoreAnswer\(res\)/.test(restoreView));
+ok('… und der Erfolg steht HINTER der Teil-Antwort, nicht davor',
+  restoreView.indexOf("'partial'") > 0 && restoreView.indexOf("'partial'") < restoreView.indexOf('setDone(true)'));
+const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
+const usedKeys = [...view.matchAll(/'settings\.(cloudRestore(?:Partial|Hint|Reload)\w*)'/g)].map((m) => m[1]);
+ok('Anker: die Teil-Antwort nennt ihre Texte', usedKeys.length >= 8);
+ok('jeder Text der Teil-Antwort steht im Deutschen', usedKeys.every((k) => typeof de.settings?.[k] === 'string' && de.settings[k].length > 0));
+
+function b64(s) { return Buffer.from(s).toString('base64url'); }
+
+console.log(failed ? '\nES GIBT ROTE PRUEFUNGEN' : '\nALLE TESTS GRÜN');
+process.exit(failed ? 1 : 0);
