@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "Daarvoor heb je een geverifieerd identiteitsbewijs en een ingestelde cloud nodig (hieronder).",
     "cloudSyncAccessTitle": "Je cloud",
     "cloudSyncAccessDesc": "Vul hier je eigen opslag in. De gegevens worden op dit apparaat versleuteld en gaan rechtstreeks naar jou — nooit via onze server.",
-    "cloudSyncS3Note": "In de webapp werkt alleen een S3-compatibele opslag (bijv. Hetzner Object Storage), en de opslag moet toegang vanuit deze app toestaan (CORS). WebDAV (bijv. NextCloud) werkt pas met de app voor telefoon/pc.",
     "cloudSyncS3NoteNative": "Vul een S3-compatibele opslag in (bijv. Hetzner Object Storage). De app spreekt je opslag rechtstreeks aan — je hoeft daar verder niets voor in te richten.",
     "cloudSyncCorsUseApp": "Het eenvoudigst: gebruik de geïnstalleerde app voor Windows of je telefoon. Daar heeft je opslag helemaal geen CORS nodig en werkt de synchronisatie meteen. Blijf je in de browser, dan moet je CORS bij je opslag zelf instellen:",
     "cloudSyncCorsGuide": "Je opslag stuurt de gegevens rechtstreeks van dit apparaat naar jou — onze server zit daar bewust niet tussen. Daarvoor moet je je opslag toestaan om toegang vanaf dit app-adres te accepteren (dat heet CORS). Voer dit adres in als toegestane herkomst, met de methoden GET, PUT en DELETE:",

@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "Na to potrebuješ overený preukaz a zapísaný cloud (nižšie).",
     "cloudSyncAccessTitle": "Tvoj cloud",
     "cloudSyncAccessDesc": "Zadaj tu svoje vlastné úložisko. Dáta sa zašifrujú na tomto zariadení a idú priamo k tebe — nikdy cez náš server.",
-    "cloudSyncS3Note": "Vo webovej aplikácii funguje iba úložisko kompatibilné s S3 (napr. Hetzner Object Storage), a úložisko musí povoliť prístupy z tejto aplikácie (CORS). WebDAV (napr. NextCloud) funguje až s aplikáciou pre mobil/PC.",
     "cloudSyncS3NoteNative": "Zadaj úložisko kompatibilné s S3 (napr. Hetzner Object Storage). Aplikácia sa s tvojím úložiskom spája priamo — netreba tam nič naviac nastavovať.",
     "cloudSyncCorsUseApp": "Najjednoduchšie: Použi nainštalovanú aplikáciu pre Windows alebo tvoj mobil. Tam tvoje úložisko vôbec nepotrebuje CORS a synchronizácia beží hneď. Ak zostaneš v prehliadači, musíš si CORS na svojom úložisku nastaviť sám:",
     "cloudSyncCorsGuide": "Tvoje úložisko posiela dáta priamo z tohto zariadenia k tebe — náš server je zámerne mimo hry. Aby to fungovalo, musíš svojmu úložisku povoliť prijímať prístupy z tejto adresy aplikácie (volá sa to CORS). Zadaj túto adresu ako povolený pôvod, s metódami GET, PUT a DELETE:",

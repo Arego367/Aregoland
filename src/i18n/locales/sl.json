@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "Za to potrebuješ preverjeno izkaznico in vpisan oblak (spodaj).",
     "cloudSyncAccessTitle": "Tvoj oblak",
     "cloudSyncAccessDesc": "Tukaj vpiši svojo lastno shrambo. Podatki se šifrirajo na tej napravi in gredo neposredno k tebi — nikoli prek našega strežnika.",
-    "cloudSyncS3Note": "V Web-App deluje samo shramba, združljiva s S3 (npr. Hetzner Object Storage), shramba pa mora dovoliti dostope iz te App (CORS). WebDAV (npr. NextCloud) deluje šele z App za telefon/računalnik.",
     "cloudSyncS3NoteNative": "Vpiši shrambo, združljivo s S3 (npr. Hetzner Object Storage). App komunicira neposredno s tvojo shrambo — tam ti ni treba ničesar dodatno nastaviti.",
     "cloudSyncCorsUseApp": "Najpreprosteje: uporabi nameščeno App za Windows ali svoj telefon. Tam tvoja shramba sploh ne potrebuje CORS in uskladitev steče takoj. Če ostaneš v brskalniku, moraš CORS na svoji shrambi nastaviti sam(a):",
     "cloudSyncCorsGuide": "Tvoja shramba pošilja podatke neposredno s te naprave k tebi — naš strežnik namerno ni vmes. Da to deluje, moraš svoji shrambi dovoliti sprejemanje dostopov s tega naslova App (temu se reče CORS). Vpiši ta naslov kot dovoljeni izvor, z metodami GET, PUT in DELETE:",

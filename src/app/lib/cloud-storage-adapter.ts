@@ -39,6 +39,10 @@ import { isDesktopShell } from '@/app/lib/desktop-updater';
 
 // ── Fehler ────────────────────────────────────────────────────────────────────
 
+/** Error message a WebDAV/NextCloud adapter throws outside the installed app —
+ *  the UI turns it into a sentence instead of showing the raw code. */
+export const WEBDAV_NATIVE_REQUIRED = 'storage_adapter_webdav_native_required';
+
 /** Anbieter ist gültig, aber auf dieser Plattform nicht direkt erreichbar
  *  (z.B. WebDAV im reinen Browser — braucht die installierte App). */
 export class StorageAdapterUnavailableError extends Error {
@@ -501,7 +505,7 @@ class WebDavAdapter implements StorageAdapter {
 
   private requireNative(): void {
     if (!isNativeHttpAvailable()) {
-      throw new StorageAdapterUnavailableError('storage_adapter_webdav_native_required');
+      throw new StorageAdapterUnavailableError(WEBDAV_NATIVE_REQUIRED);
     }
   }
 
@@ -896,6 +900,15 @@ export function resolveStorageAdapter(provider: string, config: Record<string, u
 }
 
 /**
+ * Does this provider need the installed app (native HTTP) on THIS platform?
+ * True only for WebDAV/NextCloud in the plain browser: their servers cannot be
+ * reached there at all, so the UI says so before anyone fills in a form.
+ */
+export function needsInstalledApp(provider: string): boolean {
+  return (provider === 'webdav' || provider === 'nextcloud') && !isNativeHttpAvailable();
+}
+
+/**
  * Kann dieser Anbieter auf DIESER Plattform direkt übertragen? WebDAV/NextCloud
  * brauchen die installierte App (native HTTP); S3 + Google Drive gehen auch im
  * Browser (CORS-fähig bzw. konfigurierbar). Der eigene PC geht nur IN der
@@ -911,7 +924,7 @@ export function isDirectTransferSupported(provider: string): boolean {
       return true;
     case 'webdav':
     case 'nextcloud':
-      return isNativeHttpAvailable();
+      return !needsInstalledApp(provider);
     case 'aregoland-desktop':
       return isDesktopShell();
     default:

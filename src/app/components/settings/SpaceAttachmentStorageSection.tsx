@@ -34,6 +34,7 @@ import {
 import { listSpaceFolders, getSpaceFolderProviderChain } from "@/app/lib/space-cloud-api";
 import { resolveRoomForFolder } from "@/app/lib/space-room-cloud";
 import { isDirectTransferSupported } from "@/app/lib/cloud-storage-adapter";
+import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import { distributeFolderKey } from "@/app/lib/space-cloud-folder-key-sync";
 import { loadLatestFolderKey } from "@/app/lib/space-cloud-folder-key-cache";
 import { generateFolderKey } from "@/app/lib/space-cloud-folder-key";
@@ -102,7 +103,10 @@ export default function SpaceAttachmentStorageSection({
       try {
         const ok = await setSpaceAttachmentFolder(actor, spaceId, folderId);
         if (!ok) {
-          setError(t("hausSettings.attachmentStorage.notDirectCapable"));
+          // In the browser a WebDAV folder is never direct-capable — that wording names S3 only.
+          setError(t(isNativeHttpAvailable()
+            ? "hausSettings.attachmentStorage.notDirectCapable"
+            : "hausSettings.attachmentStorage.notDirectCapableBrowser"));
           return;
         }
         // Ordner-Schlüssel an alle Mitglieder verteilen (vorhandenen bevorzugen,
@@ -188,7 +192,9 @@ export default function SpaceAttachmentStorageSection({
             </NoticeBox>
             {eligible.length === 0 ? (
               <NoticeBox tone="warning">
-                {t("hausSettings.attachmentStorage.noEligibleFolder")}
+                {t(isNativeHttpAvailable()
+                  ? "hausSettings.attachmentStorage.noEligibleFolder"
+                  : "hausSettings.attachmentStorage.noEligibleFolderBrowser")}
               </NoticeBox>
             ) : (
               <ul className="space-y-1.5" aria-label={t("hausSettings.attachmentStorage.pickLabel")}>

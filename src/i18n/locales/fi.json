@@ -1572,7 +1572,6 @@
     "cloudSyncNotReady": "Tähän tarvitset vahvistetun henkilöllisyystodistuksen ja rekisteröidyn pilven (alla).",
     "cloudSyncAccessTitle": "Pilvesi",
     "cloudSyncAccessDesc": "Syötä tähän oma tallennustilasi. Tiedot salataan tällä laitteella ja menevät suoraan sinulle — eivät koskaan palvelimemme kautta.",
-    "cloudSyncS3Note": "Selainsovelluksessa toimii vain S3-yhteensopiva tallennustila (esim. Hetzner Object Storage), ja tallennustilan täytyy sallia tämän sovelluksen käyttöoikeudet (CORS). WebDAV (esim. NextCloud) toimii vasta puhelin-/PC-sovelluksella.",
     "cloudSyncS3NoteNative": "Syötä S3-yhteensopiva tallennustila (esim. Hetzner Object Storage). Sovellus ottaa yhteyttä tallennustilaasi suoraan — sinun ei tarvitse asettaa siellä mitään erikseen.",
     "cloudSyncCorsUseApp": "Helpointa: käytä asennettua Windows- tai puhelinsovellusta. Siellä tallennustilasi ei tarvitse lainkaan CORSia ja synkronointi toimii heti. Jos jäät selaimeen, sinun täytyy asettaa CORS tallennustilaasi itse:",
     "cloudSyncCorsGuide": "Tallennustilasi lähettää tiedot suoraan tältä laitteelta sinulle — palvelimemme ei ole tietoisesti välissä. Jotta tämä toimii, sinun täytyy sallia tallennustilallesi käyttöoikeudet tästä sovellusosoitteesta (tätä kutsutaan CORSiksi). Syötä tämä osoite sallittuna lähteenä, menetelmillä GET, PUT ja DELETE:",

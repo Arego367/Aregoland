@@ -1572,7 +1572,6 @@
     "cloudSyncNotReady": "Per questo ti servono un'identità verificata e un cloud registrato (sotto).",
     "cloudSyncAccessTitle": "Il tuo cloud",
     "cloudSyncAccessDesc": "Registra qui il tuo archivio personale. I dati vengono cifrati su questo dispositivo e vanno direttamente a te — mai tramite il nostro server.",
-    "cloudSyncS3Note": "Nell'app web funziona solo un archivio compatibile con S3 (ad es. Hetzner Object Storage), e l'archivio deve consentire gli accessi da questa app (CORS). WebDAV (ad es. NextCloud) funziona solo con l'app per telefono/PC.",
     "cloudSyncS3NoteNative": "Registra un archivio compatibile con S3 (ad es. Hetzner Object Storage). L'app si rivolge direttamente al tuo archivio — non devi configurare nulla di extra lì.",
     "cloudSyncCorsUseApp": "Il modo più semplice: usa l'app installata per Windows o il tuo telefono. Lì il tuo archivio non ha bisogno di CORS e la sincronizzazione funziona subito. Se resti nel browser, devi configurare tu stesso CORS sul tuo archivio:",
     "cloudSyncCorsGuide": "Il tuo archivio invia i dati direttamente da questo dispositivo a te — il nostro server volutamente non è in mezzo. Perché funzioni, devi consentire al tuo archivio di accettare gli accessi da questo indirizzo dell'app (si chiama CORS). Registra questo indirizzo come origine consentita, con i metodi GET, PUT e DELETE:",

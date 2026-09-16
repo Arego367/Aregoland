@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "For dette trenger du en bekreftet ID og en registrert Sky (nedenfor).",
     "cloudSyncAccessTitle": "Din Sky",
     "cloudSyncAccessDesc": "Registrer din egen lagring her. Dataene krypteres på denne enheten og går direkte til deg — aldri via vår server.",
-    "cloudSyncS3Note": "I nettapp-versjonen fungerer bare en S3-kompatibel lagring (f.eks. Hetzner Object Storage), og lagringen må tillate tilgang fra denne appen (CORS). WebDAV (f.eks. NextCloud) fungerer først med appen for telefon/PC.",
     "cloudSyncS3NoteNative": "Registrer en S3-kompatibel lagring (f.eks. Hetzner Object Storage). Appen snakker direkte med lagringen din — du trenger ikke stille inn noe ekstra der.",
     "cloudSyncCorsUseApp": "Enklest: Bruk den installerte appen for Windows eller telefonen din. Der trenger lagringen din ikke CORS i det hele tatt, og synkroniseringen kjører med en gang. Blir du i nettleseren, må du stille inn CORS på lagringen din selv:",
     "cloudSyncCorsGuide": "Lagringen din sender dataene direkte fra denne enheten til deg — vår server er bevisst ikke mellomledd. For at dette skal fungere, må du la lagringen din godta tilgang fra denne app-adressen (dette kalles CORS). Registrer denne adressen som tillatt opprinnelse, med metodene GET, PUT og DELETE:",

@@ -1570,7 +1570,6 @@
     "cloudSyncNotReady": "Tam reikia patvirtinto dokumento ir įregistruoto debesies (žemiau).",
     "cloudSyncAccessTitle": "Jūsų debesis",
     "cloudSyncAccessDesc": "Čia įveskite savo nuosavą saugyklą. Duomenys užšifruojami šiame įrenginyje ir keliauja tiesiai pas jus — niekada per mūsų serverį.",
-    "cloudSyncS3Note": "Žiniatinklio programėlėje veikia tik su S3 suderinama saugykla (pvz., Hetzner Object Storage), o saugykla turi leisti prieigą iš šios programėlės (CORS). WebDAV (pvz., NextCloud) veiks tik su programėle telefonui ar kompiuteriui.",
     "cloudSyncS3NoteNative": "Įveskite S3 suderinamą saugyklą (pvz., Hetzner Object Storage). Programėlė kreipiasi tiesiai į jūsų saugyklą — jums ten nieko papildomai nustatyti nereikia.",
     "cloudSyncCorsUseApp": "Paprasčiausia: naudokite įdiegtą programėlę Windows ar telefonui. Ten jūsų saugyklai visiškai nereikia CORS ir sinchronizavimas veikia iš karto. Jei liekate naršyklėje, CORS savo saugykloje turite nustatyti patys:",
     "cloudSyncCorsGuide": "Jūsų saugykla siunčia duomenis tiesiai iš šio įrenginio pas jus — mūsų serveris sąmoningai nedalyvauja. Kad tai veiktų, turite leisti savo saugyklai priimti užklausas iš šios programėlės adreso (tai vadinama CORS). Įveskite šį adresą kaip leidžiamą kilmę, su metodais GET, PUT ir DELETE:",

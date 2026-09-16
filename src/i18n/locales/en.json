@@ -1606,7 +1606,6 @@
     "cloudSyncNotReady": "For this you need a verified ID and a cloud set up (below).",
     "cloudSyncAccessTitle": "Your cloud",
     "cloudSyncAccessDesc": "Enter your own storage here. The data is encrypted on this device and goes straight to you — never through our server.",
-    "cloudSyncS3Note": "In the web app only S3-compatible storage works (e.g. Hetzner Object Storage), and the storage must allow access from this app (CORS). WebDAV (e.g. NextCloud) only works with the app for phone/PC.",
     "cloudSyncS3NoteNative": "Enter S3-compatible storage (e.g. Hetzner Object Storage). The app talks to your storage directly — you don't need to set up anything extra there.",
     "cloudSyncCorsUseApp": "Easiest: use the installed app for Windows or your phone. There your storage needs no CORS at all and sync works right away. If you stay in the browser, you have to set up CORS on your storage yourself:",
     "cloudSyncCorsGuide": "Your storage sends the data straight from this device to you — our server is deliberately not in between. For this to work, you have to allow your storage to accept access from this app's address (this is called CORS). Add this address as an allowed origin, with the methods GET, PUT and DELETE:",

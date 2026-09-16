@@ -1814,7 +1814,6 @@
     "cloudSyncNotReady": "Pentru asta ai nevoie de un act de identitate verificat și de un cloud înregistrat (mai jos).",
     "cloudSyncAccessTitle": "Cloud-ul tău",
     "cloudSyncAccessDesc": "Introdu aici propriul tău spațiu de stocare. Datele sunt criptate pe acest dispozitiv și ajung direct la tine — niciodată prin serverul nostru.",
-    "cloudSyncS3Note": "În aplicația web funcționează doar un spațiu de stocare compatibil S3 (de ex. Hetzner Object Storage), iar spațiul de stocare trebuie să permită accesul din această aplicație (CORS). WebDAV (de ex. NextCloud) merge abia cu aplicația pentru telefon/PC.",
     "cloudSyncS3NoteNative": "Introdu un spațiu de stocare compatibil S3 (de ex. Hetzner Object Storage). Aplicația comunică direct cu spațiul tău de stocare — nu trebuie să configurezi nimic suplimentar acolo.",
     "cloudSyncCorsUseApp": "Cel mai simplu: folosește aplicația instalată pentru Windows sau telefonul tău. Acolo spațiul tău de stocare nu are nevoie deloc de CORS, iar sincronizarea pornește imediat. Dacă rămâi în browser, trebuie să configurezi CORS pe spațiul tău de stocare:",
     "cloudSyncCorsGuide": "Spațiul tău de stocare trimite datele direct de la acest dispozitiv la tine — serverul nostru nu este intenționat implicat. Ca să funcționeze, trebuie să permiți spațiului tău de stocare să accepte accesul de la această adresă a aplicației (asta se numește CORS). Introdu această adresă ca origine permisă, cu metodele GET, PUT și DELETE:",

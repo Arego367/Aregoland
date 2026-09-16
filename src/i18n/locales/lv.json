@@ -1570,7 +1570,6 @@
     "cloudSyncNotReady": "Tam vajadzīga verificēta identitāte un ievadīts mākonis (zemāk).",
     "cloudSyncAccessTitle": "Tavs mākonis",
     "cloudSyncAccessDesc": "Ievadi šeit savu krātuvi. Dati tiek šifrēti šajā ierīcē un nonāk tieši pie tevis — nekad caur mūsu serveri.",
-    "cloudSyncS3Note": "Tīmekļa lietotnē darbojas tikai ar S3 saderīga krātuve (piem., Hetzner Object Storage), un krātuvei jāatļauj piekļuve no šīs lietotnes (CORS). WebDAV (piem., NextCloud) darbosies tikai ar lietotni telefonam/datoram.",
     "cloudSyncS3NoteNative": "Ievadi ar S3 saderīgu krātuvi (piem., Hetzner Object Storage). Lietotne sazinās ar tavu krātuvi tieši — tev tur nekas papildu nav jāiestata.",
     "cloudSyncCorsUseApp": "Vienkāršāk: izmanto instalēto lietotni Windows vai savam telefonam. Tur tavai krātuvei CORS nemaz nav vajadzīgs, un sinhronizācija sākas uzreiz. Ja paliec pārlūkā, CORS savā krātuvē jāiestata pašam:",
     "cloudSyncCorsGuide": "Tava krātuve sūta datus tieši no šīs ierīces pie tevis — mūsu serveris apzināti nav pa vidu. Lai tas darbotos, tev jāatļauj savai krātuvei pieņemt pieprasījumus no šīs lietotnes adreses (to sauc par CORS). Ievadi šo adresi kā atļauto izcelsmi ar metodēm GET, PUT un DELETE:",

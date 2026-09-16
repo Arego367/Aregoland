@@ -1572,7 +1572,6 @@
     "cloudSyncNotReady": "Għal dan għandek bżonn karta tal-identità verifikata u sħaba mdaħħla (hawn taħt).",
     "cloudSyncAccessTitle": "Is-sħaba tiegħek",
     "cloudSyncAccessDesc": "Daħħal hawn il-ħażna tiegħek stess. Id-data tiġi ċifrata fuq dan l-apparat u tmur direttament għandek — qatt permezz tas-server tagħna.",
-    "cloudSyncS3Note": "Fl-app tal-web taħdem biss ħażna kompatibbli ma’ S3 (per eżempju Hetzner Object Storage), u l-ħażna trid tippermetti aċċess minn din l-app (CORS). WebDAV (per eżempju NextCloud) jaħdem biss bl-app għall-mowbajl/għall-PC.",
     "cloudSyncS3NoteNative": "Daħħal ħażna kompatibbli ma’ S3 (per eżempju Hetzner Object Storage). L-app tikkuntattja l-ħażna tiegħek direttament — m’għandekx bżonn tissettja xejn żejjed hemm.",
     "cloudSyncCorsUseApp": "L-aktar mod faċli: uża l-app installata għal Windows jew għall-mowbajl tiegħek. Hemm il-ħażna tiegħek ma jkollha bżonn l-ebda CORS u s-sinkronizzazzjoni tibda mill-ewwel. Jekk tibqa’ fil-browser, trid tissettja s-CORS fuq il-ħażna tiegħek int stess:",
     "cloudSyncCorsGuide": "Il-ħażna tiegħek tibgħat id-data direttament minn dan l-apparat għandek — is-server tagħna apposta mhux fin-nofs. Biex dan jirnexxi, trid tippermetti lill-ħażna tiegħek taċċetta aċċess minn dan l-indirizz tal-app (dan jissejjaħ CORS). Daħħal dan l-indirizz bħala oriġini permessa, bil-metodi GET, PUT u DELETE:",

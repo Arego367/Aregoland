@@ -12,6 +12,9 @@ import { useTranslation } from "@/i18n/react";
 import SelectField from '@/app/components/SelectField';
 import TextField from '@/app/components/TextField';
 import NumberField from '@/app/components/NumberField';
+import NoticeBox from '@/app/components/NoticeBox';
+import type { TFunction } from '@/i18n/lookup';
+import { WEBDAV_NATIVE_REQUIRED, needsInstalledApp } from '@/app/lib/cloud-storage-adapter';
 
 // Übersetzung Provider-Identifier → Anzeigename. Deckt alle Speicher-Anbieter
 // ab (auch die nicht-Cred-Varianten), damit beide Sheets denselben Namen zeigen.
@@ -148,6 +151,29 @@ export function CapacityInput({ value, unit, onValue, onUnit }: {
   );
 }
 
+/**
+ * Browser-only caveat for providers that need the installed app (WebDAV,
+ * NextCloud). It stands above the form, before anyone fills it in — the
+ * connection test would otherwise be the first place to learn it (P14).
+ * Renders nothing where the provider works.
+ */
+export function InstalledAppNotice({ provider }: { provider: string }) {
+  const { t } = useTranslation();
+  if (!needsInstalledApp(provider)) return null;
+  return <NoticeBox tone="warning">{t('cloud.providers.setup.needsInstalledApp')}</NoticeBox>;
+}
+
+/**
+ * The sentence for a failed connection test. A known internal code becomes a
+ * reason with a way out; anything else keeps the detail next to the generic line.
+ */
+export function providerTestFailedText(t: TFunction, detail?: string): string {
+  if (detail === WEBDAV_NATIVE_REQUIRED) return t('cloud.providers.setup.testFailedNeedsApp');
+  return detail
+    ? t('cloud.providers.setup.testFailedWithDetail', { detail })
+    : t('cloud.providers.setup.testFailed');
+}
+
 interface CredProviderFieldsProps {
   provider: string;
   local: Record<string, unknown>;
@@ -166,6 +192,8 @@ export function CredProviderFields({ provider, local, set, showLabel = true }: C
 
   return (
     <>
+      <InstalledAppNotice provider={provider} />
+
       {showLabel ? (
         <TextField
           label={t('cloud.providers.setup.label')}

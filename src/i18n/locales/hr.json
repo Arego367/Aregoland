@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "Za to trebaš potvrđen identitet i registriran oblak (dolje).",
     "cloudSyncAccessTitle": "Tvoj oblak",
     "cloudSyncAccessDesc": "Ovdje unesi svoju vlastitu pohranu. Podaci se šifriraju na ovom uređaju i idu izravno k tebi — nikad preko našeg poslužitelja.",
-    "cloudSyncS3Note": "U web-App-u radi samo S3-kompatibilna pohrana (npr. Hetzner Object Storage), a pohrana mora dopuštati pristupe iz ovog App-a (CORS). WebDAV (npr. NextCloud) radi tek s App-om za mobitel/računalo.",
     "cloudSyncS3NoteNative": "Unesi S3-kompatibilnu pohranu (npr. Hetzner Object Storage). App izravno komunicira s tvojom pohranom — tamo ništa dodatno ne moraš podešavati.",
     "cloudSyncCorsUseApp": "Najjednostavnije: koristi instalirani App za Windows ili svoj mobitel. Tamo tvojoj pohrani uopće nije potreban CORS i usklađivanje radi odmah. Ostaneš li u pregledniku, moraš sam podesiti CORS na svojoj pohrani:",
     "cloudSyncCorsGuide": "Tvoja pohrana šalje podatke izravno s ovog uređaja tebi — naš poslužitelj namjerno nije u sredini. Da bi to radilo, moraš svojoj pohrani dopustiti prihvaćanje pristupa s adrese ovog App-a (to se zove CORS). Unesi ovu adresu kao dopušteno podrijetlo, s metodama GET, PUT i DELETE:",

@@ -1571,7 +1571,6 @@
     "cloudSyncNotReady": "Selleks vajad kinnitatud identiteeti ja sisestatud pilve (allpool).",
     "cloudSyncAccessTitle": "Sinu pilv",
     "cloudSyncAccessDesc": "Sisesta siia oma enda salvestusruum. Andmed krüpteeritakse sellel seadmel ja lähevad otse sinu juurde — mitte kunagi meie serveri kaudu.",
-    "cloudSyncS3Note": "Veebirakenduses töötab ainult S3-ühilduv salvestusruum (nt Hetzner Object Storage) ja see salvestusruum peab lubama sellelt rakenduselt tulevaid päringuid (CORS). WebDAV (nt NextCloud) toimib alles telefoni- või arvutirakendusega.",
     "cloudSyncS3NoteNative": "Sisesta S3-ühilduv salvestusruum (nt Hetzner Object Storage). Rakendus pöördub sinu salvestusruumi poole otse — sina ei pea seal midagi täiendavalt seadistama.",
     "cloudSyncCorsUseApp": "Kõige lihtsam: kasuta installitud rakendust Windowsile või oma telefonile. Seal ei vaja sinu salvestusruum üldse CORS-i ja sünkroonimine käivitub kohe. Kui jääd brauserisse, pead CORS-i oma salvestusruumis ise seadistama:",
     "cloudSyncCorsGuide": "Sinu salvestusruum saadab andmed otse sellest seadmest sinu juurde — meie server on teadlikult vahelt väljas. Et see toimiks, pead lubama oma salvestusruumil vastu võtta päringuid sellelt rakenduse aadressilt (seda nimetatakse CORS-iks). Sisesta see aadress lubatud päritoluna, koos meetoditega GET, PUT ja DELETE:",

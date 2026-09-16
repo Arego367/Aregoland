@@ -31,7 +31,7 @@ import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import { SortableList, useSortableItem } from '@/app/components/ui/DragDrop';
 import {
-  CredProviderFields, providerDisplayName, normalizeProviderConfig,
+  CredProviderFields, providerDisplayName, normalizeProviderConfig, providerTestFailedText,
 } from '@/app/components/cloud/CredProviderFields';
 import { getRootFolder, pickRootFolder } from '@/app/lib/tauri-bridge';
 import { isDesktopShell } from '@/app/lib/desktop-updater';
@@ -680,9 +680,7 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
             className={`text-sm rounded-lg px-3 py-2 ${testResult.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
             {testResult.ok
               ? t('cloud.providers.setup.testOk')
-              : (testResult.detail
-                  ? t('cloud.providers.setup.testFailedWithDetail', { detail: testResult.detail })
-                  : t('cloud.providers.setup.testFailed'))}
+              : providerTestFailedText(t, testResult.detail)}
           </div>
         ) : null}
       </LiveRegion>

@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "Do tego potrzebujesz zweryfikowanego dowodu tożsamości i wprowadzonej chmury (poniżej).",
     "cloudSyncAccessTitle": "Twoja chmura",
     "cloudSyncAccessDesc": "Wprowadź tutaj swój własny magazyn danych. Dane są szyfrowane na tym urządzeniu i trafiają bezpośrednio do Ciebie — nigdy przez nasz serwer.",
-    "cloudSyncS3Note": "W aplikacji internetowej działa tylko magazyn kompatybilny z S3 (np. Hetzner Object Storage), a magazyn musi zezwalać na dostęp z tej aplikacji (CORS). WebDAV (np. NextCloud) będzie działać dopiero z aplikacją na telefon/komputer.",
     "cloudSyncS3NoteNative": "Wprowadź magazyn kompatybilny z S3 (np. Hetzner Object Storage). Aplikacja łączy się z Twoim magazynem bezpośrednio — nie musisz tam nic dodatkowo konfigurować.",
     "cloudSyncCorsUseApp": "Najprościej: użyj zainstalowanej aplikacji na Windows lub telefon. Tam Twój magazyn w ogóle nie potrzebuje CORS, a synchronizacja działa od razu. Jeśli zostajesz w przeglądarce, musisz samodzielnie skonfigurować CORS w swoim magazynie:",
     "cloudSyncCorsGuide": "Twój magazyn wysyła dane bezpośrednio z tego urządzenia do Ciebie — nasz serwer celowo nie pośredniczy. Aby to zadziałało, musisz zezwolić swojemu magazynowi na przyjmowanie dostępów z adresu tej aplikacji (nazywa się to CORS). Wprowadź ten adres jako dozwolone pochodzenie, z metodami GET, PUT i DELETE:",

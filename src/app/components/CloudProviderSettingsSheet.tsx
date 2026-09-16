@@ -38,7 +38,7 @@ import {
   type CloudProviderAccount, type CredProviderId,
 } from '@/app/lib/cloud-provider-api';
 import {
-  CredProviderFields, providerDisplayName, normalizeProviderConfig,
+  CredProviderFields, InstalledAppNotice, providerDisplayName, normalizeProviderConfig, providerTestFailedText,
   CapacityInput, capacityToBytes, bytesToCapacity, formatStorage, type CapacityUnit,
 } from '@/app/components/cloud/CredProviderFields';
 import {
@@ -178,7 +178,7 @@ export function CloudProviderSettingsSheet({
           }
         : a,
       ));
-      if (!res.ok) setError(res.detail || 'test_failed');
+      if (!res.ok) setError(providerTestFailedText(t, res.detail));
       else setStatusNote(t('cloud.providers.testOkStatus'));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'test_failed');
@@ -630,9 +630,7 @@ export function CloudProviderSettingsSheet({
                     className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
                     {credTest.ok
                       ? t('cloud.providers.setup.testOk')
-                      : (credTest.detail
-                          ? t('cloud.providers.setup.testFailedWithDetail', { detail: credTest.detail })
-                          : t('cloud.providers.setup.testFailed'))}
+                      : providerTestFailedText(t, credTest.detail)}
                   </div>
                 ) : null}
               </LiveRegion>
@@ -670,6 +668,7 @@ export function CloudProviderSettingsSheet({
             <div className="bg-background border border-line rounded-lg p-3 mb-4 space-y-2">
               <div className="text-sm text-fg-muted mb-1">{t('cloud.providers.nextcloud.title')}</div>
               <p className="text-xs text-fg-muted mb-2">{t('cloud.providers.nextcloud.hint')}</p>
+              <InstalledAppNotice provider="nextcloud" />
               {/* Eingabefeld-Baustein (0.1.37): Beschriftung, Hülle und
                   Fokus-Mechanik gehören ihm; das App-Passwort läuft über die
                   Passwort-Form mit Augen-Schalter. */}

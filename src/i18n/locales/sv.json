@@ -1567,7 +1567,6 @@
     "cloudSyncNotReady": "För det behöver du en verifierad legitimation och ett registrerat moln (nedan).",
     "cloudSyncAccessTitle": "Ditt moln",
     "cloudSyncAccessDesc": "Ange din egen lagring här. Data krypteras på den här enheten och går direkt till dig — aldrig via vår server.",
-    "cloudSyncS3Note": "I webbappen fungerar bara en S3-kompatibel lagring (t.ex. Hetzner Object Storage), och lagringen måste tillåta åtkomst från den här appen (CORS). WebDAV (t.ex. NextCloud) fungerar först med appen för mobilen/datorn.",
     "cloudSyncS3NoteNative": "Ange en S3-kompatibel lagring (t.ex. Hetzner Object Storage). Appen kommunicerar direkt med din lagring — du behöver inte ställa in något extra där.",
     "cloudSyncCorsUseApp": "Enklast: Använd den installerade appen för Windows eller din mobil. Där behöver din lagring inget CORS alls och synkroniseringen fungerar direkt. Stannar du i webbläsaren måste du själv ställa in CORS på din lagring:",
     "cloudSyncCorsGuide": "Din lagring skickar data direkt från den här enheten till dig — vår server är medvetet inte inblandad. För att det ska fungera måste du tillåta din lagring att acceptera åtkomst från den här app-adressen (det kallas CORS). Ange den här adressen som tillåtet ursprung, med metoderna GET, PUT och DELETE:",

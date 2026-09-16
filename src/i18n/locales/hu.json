@@ -1572,7 +1572,6 @@
     "cloudSyncNotReady": "Ehhez ellenőrzött igazolványra és egy megadott felhőre van szükséged (lent).",
     "cloudSyncAccessTitle": "A saját felhőd",
     "cloudSyncAccessDesc": "Add meg itt a saját tárhelyedet. Az adatok ezen az eszközön titkosítódnak, és közvetlenül hozzád kerülnek — soha nem a mi szerverünkön keresztül.",
-    "cloudSyncS3Note": "A webes alkalmazásban csak S3-kompatibilis tárhely működik (pl. Hetzner Object Storage), és a tárhelynek engedélyeznie kell az ebből az alkalmazásból érkező hozzáféréseket (CORS). A WebDAV (pl. NextCloud) csak a telefonos és a számítógépes alkalmazással működik.",
     "cloudSyncS3NoteNative": "Adj meg egy S3-kompatibilis tárhelyet (pl. Hetzner Object Storage). Az alkalmazás közvetlenül szólítja meg a tárhelyedet — ott nem kell külön beállítanod semmit.",
     "cloudSyncCorsUseApp": "A legegyszerűbb: használd a Windowsra vagy a telefonodra telepített alkalmazást. Ott a tárhelyednek egyáltalán nincs szüksége CORS-ra, és a szinkronizálás azonnal működik. Ha a böngészőben maradsz, magadnak kell beállítanod a CORS-t a tárhelyeden:",
     "cloudSyncCorsGuide": "A tárhelyed közvetlenül erről az eszközről küldi hozzád az adatokat — a mi szerverünk szándékosan nincs közte. Ahhoz, hogy ez működjön, engedélyezned kell a tárhelyeden az erről az alkalmazás-címről érkező hozzáféréseket (ezt hívják CORS-nak). Add meg ezt a címet engedélyezett forrásként, a GET, PUT és DELETE metódusokkal:",

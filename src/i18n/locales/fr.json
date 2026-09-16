@@ -1572,7 +1572,6 @@
     "cloudSyncNotReady": "Pour cela, il te faut une pièce d'identité vérifiée et un nuage enregistré (ci-dessous).",
     "cloudSyncAccessTitle": "Ton nuage",
     "cloudSyncAccessDesc": "Enregistre ici ton propre stockage. Les données sont chiffrées sur cet appareil et vont directement à toi — jamais via notre serveur.",
-    "cloudSyncS3Note": "Dans l'application web, seul un stockage compatible S3 fonctionne (p. ex. Hetzner Object Storage), et le stockage doit autoriser les accès depuis cette application (CORS). WebDAV (p. ex. NextCloud) ne marche qu'avec l'application pour téléphone/PC.",
     "cloudSyncS3NoteNative": "Enregistre un stockage compatible S3 (p. ex. Hetzner Object Storage). L'application s'adresse directement à ton stockage — tu n'as rien à configurer de plus là-bas.",
     "cloudSyncCorsUseApp": "Le plus simple : utilise l'application installée pour Windows ou ton téléphone. Là, ton stockage n'a pas besoin de CORS et la synchronisation marche tout de suite. Si tu restes dans le navigateur, tu dois configurer CORS toi-même sur ton stockage :",
     "cloudSyncCorsGuide": "Ton stockage envoie les données directement de cet appareil à toi — notre serveur n'est volontairement pas au milieu. Pour que ça marche, tu dois autoriser ton stockage à accepter les accès depuis cette adresse d'application (cela s'appelle CORS). Enregistre cette adresse comme origine autorisée, avec les méthodes GET, PUT et DELETE :",
