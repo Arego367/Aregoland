@@ -75,7 +75,7 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { dismissGroupInvitation, groupAdmission, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
-import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT, type GroupInviteStatus } from "@/app/lib/group-invite-status";
+import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
 import { guardianName } from "@/app/lib/guardian-name";
@@ -1399,6 +1399,35 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             })}
           </LiveRegion>
 
+          {/* 1950w: Der Stand MEINER Einladung — je Gruppe, bei der noch etwas
+              offen ist, eine Zeile. Sie stand zuerst in der Gruppen-Karte, und
+              die ist zugeklappt: gemessen sah der Mensch nach dem Toast nichts
+              mehr, auch nicht nach einem Neustart (1950u). Darum steht sie HIER,
+              in derselben Zeilen-Form wie die wartenden Wünsche und Einladungen
+              daneben, und NUR hier — eine zweite Kopie in der Karte wäre ein
+              zweiter Stand (**A22**).
+              `arrived` steht nicht: das ist der Normalfall und wurde beim
+              Einladen gesagt. Was durch ist, verschwindet von selbst — der
+              Snapshot hört auf `GROUP_INVITE_STATUS_EVENT` und
+              `GROUP_EVENT_PENDING_EVENT`. Der Satz spricht nur über die eigene
+              Sendung, nie über die Eingeladenen (**P9**). Kein Knopf: `lost`
+              greift der nächste Start von selbst auf, und was der Mensch dafür
+              tun kann, sagt der Satz (**P14**). */}
+          <LiveRegion tone="polite" className="space-y-2">
+            {allGroups.map((chat) => {
+              const stand = groupInviteStatus(chat.id);
+              if (stand !== "on-the-way" && stand !== "lost") return null;
+              return (
+                <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
+                  <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
+                  <p className={`text-xs mt-0.5 ${stand === "lost" ? "text-danger" : "text-fg-muted"}`}>
+                    {t(stand === "lost" ? "kreis.inviteLost" : "kreis.inviteOnTheWay")}
+                  </p>
+                </div>
+              );
+            })}
+          </LiveRegion>
+
           {/* 1950: Einladungen, die angekommen sind und auf eine Entscheidung
               warten. Sie stehen HIER, wo die Gruppen stehen, und bleiben
               stehen, bis sie durch sind — kein Toast, der vorbeizieht.
@@ -1605,7 +1634,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   <div key={chat.id} ref={chat.id === initialOpenGroupId ? returnCardRef : undefined}>
                     <GroupCard
                       chat={chat}
-                      inviteStatus={groupInviteStatus(chat.id)}
                       isOpen={groupOpen[chat.id] ?? false}
                       onToggle={() => setGroupOpen((s) => ({ ...s, [chat.id]: !s[chat.id] }))}
                       onOpenChat={() => onOpenGroupChat(chat)}
@@ -4439,14 +4467,8 @@ function InitialBubble({ name, tone, size = "md" }: { name: string; tone: string
 
 /** Reiche Gruppen-Karte: zuklappbar; oben Chat/Anruf/Video, darunter die
  *  gemeinsamen Termine/Aufgaben/Listen (shared) und die Momente (moments). */
-function GroupCard({ chat, inviteStatus, isOpen, onToggle, onOpenChat, onCall, areas }: {
+function GroupCard({ chat, isOpen, onToggle, onOpenChat, onCall, areas }: {
   chat: PersistedChat;
-  /**
-   * 1950: Was aus MEINER Einladung in diese Gruppe geworden ist — `null`, wenn
-   * von diesem Gerät keine hinausging. Die Auskunft sagt nichts über die
-   * Eingeladenen und nennt keinen Grund, der bei ihnen läge (**P9**).
-   */
-  inviteStatus: GroupInviteStatus | null;
   isOpen: boolean;
   onToggle: () => void;
   onOpenChat: () => void;
@@ -4486,15 +4508,6 @@ function GroupCard({ chat, inviteStatus, isOpen, onToggle, onOpenChat, onCall, a
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      {/* 1950: Der Stand der eigenen Einladung, an der Gruppe, um die es geht.
-          „Zugestellt" steht nicht dabei — das ist der Normalfall und wurde beim
-          Einladen gesagt; hier bleibt stehen, was noch NICHT durch ist, und es
-          verschwindet von selbst, sobald es durch ist. */}
-      {(inviteStatus === "on-the-way" || inviteStatus === "lost") && (
-        <p className={`px-3 pt-3 text-xs ${inviteStatus === "lost" ? "text-danger" : "text-fg-muted"}`}>
-          {t(inviteStatus === "lost" ? "kreis.inviteLost" : "kreis.inviteOnTheWay")}
-        </p>
-      )}
       <div className="flex items-center gap-1.5 px-3 pt-3 pb-1">
         <button
           type="button"

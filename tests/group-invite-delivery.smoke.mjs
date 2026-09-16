@@ -334,6 +334,27 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
     "4g …und keinen Grund, der bei der Gegenseite läge");
 }
 
+// Wo es steht (1950w): gemessen stand die Zeile in der Gruppen-Karte, und die
+// ist zugeklappt — nach dem Toast sah der Mensch nichts mehr (1950u). Sie
+// gehört in den stehenden Bereich über der Liste, und NUR dorthin (**A22**).
+// Aus der Quelle gelesen, weil der Kreis ohne Browser nicht läuft.
+{
+  const kreis = readFileSync(new URL("../src/app/components/KreisScreen.tsx", import.meta.url), "utf8");
+  const code = kreis.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const liste = code.indexOf("allGroups.length > 0 ?");
+  const karte = code.indexOf("function GroupCard(");
+  buehne(liste > 0 && karte > liste, "Bühne: Gruppen-Liste und Gruppen-Karte stehen im Kreis");
+  const vorne = code.slice(0, liste);
+  const zeile = vorne.lastIndexOf("groupInviteStatus(chat.id)");
+  ok(zeile > 0 && vorne.lastIndexOf("<LiveRegion", zeile) > vorne.lastIndexOf("</LiveRegion>", zeile),
+    "4h der Stand steht im stehenden Bereich ÜBER der Gruppen-Liste — sichtbar ohne Aufklappen");
+  ok(/kreis\.inviteLost/.test(vorne) && /kreis\.inviteOnTheWay/.test(vorne),
+    "4i …mit beiden offenen Zuständen, „unterwegs“ UND „nicht rausgegangen“");
+  const rest = code.slice(liste);
+  ok(!/inviteStatus|groupInviteStatus|kreis\.inviteLost\b|kreis\.inviteOnTheWay\b/.test(rest),
+    "4j …und nicht noch einmal in der Liste oder in der Karte (**A22**)");
+}
+
 // ── 5) Der mitgereiste Text landet nicht auf dem Schirm eines Kindes ──────
 //
 // Der Einladungs-Weg bindet den Absender an seine Leitung und fragt sonst

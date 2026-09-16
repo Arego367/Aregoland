@@ -2293,7 +2293,8 @@ export default function App() {
     // die Antwort — eine von dreien, und keine davon sagt etwas über die
     // Eingeladenen (**P9**). „Noch unterwegs" ist dabei kein Fehler, sondern
     // die Wahrheit, solange jemand offline ist. Was danach noch offen bleibt,
-    // steht weiter an der Gruppe im Kreis, bis es durch ist (**P14**).
+    // steht weiter im Kreis über den Gruppen, bis es durch ist (**P14**) —
+    // auch bei zugeklappter Karte und nach einem Neustart (1950w).
     void announceNewGroup(groupId).then(() => {
       const stand = groupInviteStatus(groupId);
       if (!stand) return;
