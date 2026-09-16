@@ -10388,6 +10388,30 @@ PLAYWRIGHT_TESTS=(
   #        aus `/root/Aregoland` (100 M) mit `node_modules` als Symlink, die
   #        geaenderten Dateien per `scp` darauf, danach `git worktree remove`.
   tests/cert-hint-live-region.spec.ts
+  # ANSAGE-BEREICH (1745y, Card 0.1.64) — `LiveRegion` haelt die Live-Region,
+  #        in der eine Ansage mitten in der Sitzung erscheint. Eine Sprachausgabe
+  #        liest sie nur vor, wenn sich ihr INHALT aendert, waehrend sie schon im
+  #        Baum steht (**R5**). Der Rahmen ist EIN Baustein fuer viele
+  #        Aufrufstellen — faellt seine Zusage, schweigen sie alle, und keiner
+  #        ihrer eigenen Laeufe sieht es (**S12**). Gefahren werden fuenf Formen
+  #        von leer nach gefuellt, ohne Neu-Mounten: `&&` mit StatusCard, ein
+  #        selbstgebauter Kasten mit Abstands-Klasse, ein Kind, das selbst `null`
+  #        rendert und von allein umspringt, `assertive`, und die echte
+  #        Aufrufstelle `SpaceAnchorFailureNotice` ueber ihren echten Weg.
+  #        Gefragt: derselbe Knoten, Rolle und `aria-live` behalten, leer aus dem
+  #        Fluss (`sr-only`), gefuellt im Fluss.
+  #        EICHUNG IN BEIDE RICHTUNGEN: Bauform A ohne Rahmen
+  #        (`{x && <div role="status">}`) MUSS als neuer Knoten erkannt werden —
+  #        eigener Test, sonst beweist das Gruen nichts.
+  #        VERLAESSLICHKEIT, gemessen am Arbeitsordner 1745 auf b51f1e65:
+  #          heiler Baum                               6 von 6 gruen
+  #          `empty:sr-only` entfernt                  5 rot, am sr-only-Halt
+  #          Rolle ans Kind, wenn gefuellt (Bauform C) 5 rot, an „derselbe Knoten"
+  #          `aria-live` entfernt                      5 rot, am aria-live-Halt
+  #        Die Eichung bleibt in allen drei gruen — sie haengt nicht am Rahmen.
+  #        WAS ER NICHT MISST: ob eine Aufrufstelle den Rahmen benutzt (1745d),
+  #        und was eine echte Sprachausgabe daraus macht.
+  tests/live-region.spec.ts
   # S16 AN DER VOLLBILD-SPERRE SELBST (1605): hinter ihr ist NICHTS erreichbar —
   #        weder zu lesen noch auszuloesen. Der Lauf darueber sichert EINEN
   #        Hinweis zu; das hier ist die Ursache darunter, und sie betrifft jeden

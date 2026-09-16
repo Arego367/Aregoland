@@ -3,6 +3,7 @@ import { CloudOff, ShieldAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import StatusCard from "@/app/components/StatusCard";
 import Button from "@/app/components/Button";
+import LiveRegion from "@/app/components/LiveRegion";
 import {
   loadSpaceAnchorFailure,
   subscribeSpaceAnchorFailures,
@@ -81,7 +82,6 @@ export default function SpaceAnchorFailureNotice({
   retrying?: boolean;
   className?: string;
 }) {
-  const { t } = useTranslation();
   const [failure, setFailure] = useState<SpaceAnchorFailure | null>(() => loadSpaceAnchorFailure(spaceId));
 
   // Der Eintrag ändert sich ohne Render-Anlass: der Wiederholungs-Takt läuft im
@@ -97,11 +97,44 @@ export default function SpaceAnchorFailureNotice({
   // statt weg. Eine Sprachausgabe liest eine Live-Region nur vor, wenn sich
   // deren INHALT ändert, während sie schon im Baum steht; kommt sie zusammen
   // mit ihrem Text herein, sagt NVDA/JAWS/VoiceOver in aller Regel nichts.
-  // Genau das wäre hier der Regelfall: der Anker scheitert im Hintergrund, die
+  // Genau das ist hier der Regelfall: der Anker scheitert im Hintergrund, die
   // Karte erscheint mitten in der Sitzung (**R5**).
-  if (!failure) return <div role="status" aria-live="polite" className="sr-only" />;
+  //
+  // Bis 1745y stand der Griff hier von Hand — zwei Zweige, beide mit der Rolle
+  // an der Wurzel. Er ist herausgezogen in den Ansage-Bereich (0.1.64), weil er
+  // nur in dieser einen Datei stand und der nächste Nachbau ihn darum nicht
+  // hatte. Das `&&` im Rahmen ist die Schreibweise, die der Rahmen harmlos macht.
+  //
+  // `polite` (→ `role="status"`), NICHT `assertive`: die Karte taucht mitten in
+  // der Sitzung auf, weil im Hintergrund etwas scheiterte — eine Sprachausgabe
+  // soll das erfahren, aber nicht mitten im Wort unterbrochen werden (**R5**,
+  // und **P13**: es informiert, es drängt nicht).
+  return (
+    <LiveRegion tone="polite">
+      {failure && (
+        <AnchorFailureCard
+          reason={failure.reason}
+          onRetry={onRetry}
+          retrying={retrying}
+          className={className}
+        />
+      )}
+    </LiveRegion>
+  );
+}
 
-  const reason = failure.reason;
+function AnchorFailureCard({
+  reason,
+  onRetry,
+  retrying,
+  className,
+}: {
+  reason: SpaceAnchorFailureReason;
+  onRetry: () => void;
+  retrying?: boolean;
+  className?: string;
+}) {
+  const { t } = useTranslation();
   const fremd = reason === "fremd";
 
   // Jeder Schlüssel steht als FESTER Text im Aufruf, nicht als
@@ -125,29 +158,23 @@ export default function SpaceAnchorFailureNotice({
     }
   })();
 
-  // `role="status"` (höflich), NICHT `alert`: Die Karte taucht mitten in der
-  // Sitzung auf, weil im Hintergrund etwas scheiterte — eine Sprachausgabe soll
-  // das erfahren, aber nicht mitten im Wort unterbrochen werden (**R5**, und
-  // **P13**: es informiert, es drängt nicht).
   return (
-    <div role="status" aria-live="polite">
-      <StatusCard
-        tone={fremd ? "danger" : "warning"}
-        icon={fremd ? <ShieldAlert size={18} aria-hidden="true" /> : <CloudOff size={18} aria-hidden="true" />}
-        title={title}
-        description={body}
-        action={RETRY_HELPS[reason] ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={onRetry}
-            disabled={retrying}
-          >
-            {retrying ? t("spaces.anchorRetrying") : t("spaces.anchorRetry")}
-          </Button>
-        ) : undefined}
-        className={className}
-      />
-    </div>
+    <StatusCard
+      tone={fremd ? "danger" : "warning"}
+      icon={fremd ? <ShieldAlert size={18} aria-hidden="true" /> : <CloudOff size={18} aria-hidden="true" />}
+      title={title}
+      description={body}
+      action={RETRY_HELPS[reason] ? (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={onRetry}
+          disabled={retrying}
+        >
+          {retrying ? t("spaces.anchorRetrying") : t("spaces.anchorRetry")}
+        </Button>
+      ) : undefined}
+      className={className}
+    />
   );
 }
