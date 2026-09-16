@@ -45,7 +45,7 @@ import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { sendGuardianDelivery, childProfileDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery } from "@/app/lib/guardian-delivery-outbox";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/guardian-mirror";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
@@ -198,11 +198,11 @@ async function resendChildProfile(guardianId: string, childGroupId: string, devi
     if (!key) continue;
     try {
       const cipher = await encryptGuardianSettingPayload(deviceId, key, profileJson);
-      sendGuardianDelivery(deviceId, childProfileDeliveryKey(deviceId), {
-        type: "child_profile_sync",
-        child_id: deviceId,
+      sendChildProfileDelivery({
+        childId: deviceId,
         from: guardianId,
-        encrypted_profile: cipher,
+        encryptedProfile: cipher,
+        updatedAt: typeof profile.updatedAt === "string" ? profile.updatedAt : "",
       });
     } catch { /* Schlüssel unbrauchbar → Gerät fällt weg, nächster Versuch später */ }
   }

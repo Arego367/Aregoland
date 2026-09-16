@@ -35,6 +35,8 @@
 //      und quittiert; B sieht den Namen, nachgereicht wird nur einmal.
 //  11. Eine Zustellung, die das Kind nicht quittiert hat, gilt nach der
 //      Unterwegs-Spanne als wartend — je Sorte und je Kind.
+//  12. Die Meldung des Kindes räumt gehaltene Zustellungen, die es nachweislich
+//      hält — Profil, Einstellung und Freigabe gleich —, eine neuere bleibt.
 //
 // Läuft als:  npx tsx tests/child-guardian-state.smoke.mjs
 
@@ -91,7 +93,7 @@ const { writeGuardianSettingsMirror, initGuardianMirrorSync, dropMirrorsOfUnlink
 const { purgePersonLocally } = await import("../src/app/lib/person-purge.ts");
 const { loadCallGrants } = await import("../src/app/lib/contact-grants.ts");
 const { initChildProfileSync } = await import("../src/app/lib/child-profile-sync.ts");
-const { enqueueGuardianDelivery, loadGuardianDeliveries, waitingGuardianDeliveries } = await import("../src/app/lib/guardian-delivery-outbox.ts");
+const { enqueueGuardianDelivery, loadGuardianDeliveries, waitingGuardianDeliveries, sendChildProfileDelivery } = await import("../src/app/lib/guardian-delivery-outbox.ts");
 const { encryptForRecipient } = await import("../src/app/lib/cross-owner-crypto.ts");
 const { signData } = await import("../src/app/auth/crypto.ts");
 initGuardianMirrorSync();
@@ -388,6 +390,40 @@ ok(spaeter.devices.has(D.deviceId), "11c nach der Unterwegs-Spanne wartet es —
 ok(waitingGuardianDeliveries([D.deviceId], "setting:", Date.now() + 16_000).devices.size === 0, "11d je Sorte getrennt");
 ok(waitingGuardianDeliveries([D.deviceId], "childprofile:", Date.now() + 16_000).devices.size === 1
   && waitingGuardianDeliveries([C.deviceId], "childprofile:", Date.now() + 16_000).devices.size === 0, "11e je Kind getrennt");
+
+
+// ── 12) Die Meldung des Kindes räumt, was angekommen ist ─────────────────────
+// Der Warte-Hinweis liest die gehaltenen Zustellungen. Hängt ihr Räumen allein
+// an der Quittung, steht er, sobald die Quittung irgendwo verloren geht — auch
+// wenn das Kind längst alles hat und es allen Verwaltern gemeldet hat. Die
+// unterschriebene Meldung ist derselbe Beleg: je Sorte, je Zeitpunkt.
+const t5 = "2026-09-15T10:20:00.000Z";
+const t6 = "2026-09-15T10:25:00.000Z";
+useDevice("a");
+localStorage.removeItem("aregoland_pending_guardian_deliveries");
+// Das Profil über den echten Paket-Bau — derselbe, den der Familien-Reiter ruft.
+sendChildProfileDelivery({ childId: D.deviceId, from: A.deviceId, encryptedProfile: "x", updatedAt: t5 });
+enqueueGuardianDelivery(D.deviceId, "setting:world", { type: "child_settings_update", timestamp: t5 });
+enqueueGuardianDelivery(D.deviceId, `contact:${K1.deviceId}`, { type: "child_contact_approved", timestamp: t5 });
+const spaet = () => Date.now() + 16_000;
+ok(["childprofile:", "setting:", "contact:"].every((k) => waitingGuardianDeliveries([D.deviceId], k, spaet()).devices.size === 1),
+  "12a Ausgangslage: alle drei Sorten warten");
+useDevice("d");
+recordGuardianProfile({ firstName: "Neu" }, t5);
+recordGuardianSetting("world", "off", t5);
+recordGuardianContact(K1.deviceId, true, t5, { name: "Oma", publicKeyJwk: K1.publicKeyJwk });
+wire.length = 0;
+await sendChildGuardianState();
+await tick();
+const hatAllesFuerA = wire.find((w) => w.to === A.deviceId).msg;
+useDevice("a");
+await handleChildGuardianState(hatAllesFuerA);
+ok(waitingGuardianDeliveries([D.deviceId], "childprofile:", spaet()).devices.size === 0, "12b Profil: das Kind meldet es → wartet nicht mehr");
+ok(waitingGuardianDeliveries([D.deviceId], "setting:", spaet()).devices.size === 0, "12c Einstellung: das Kind meldet sie → wartet nicht mehr");
+ok(waitingGuardianDeliveries([D.deviceId], "contact:", spaet()).devices.size === 0, "12d Freigabe: das Kind meldet sie → wartet nicht mehr");
+enqueueGuardianDelivery(D.deviceId, `childprofile:${D.deviceId}`, { type: "child_profile_sync", timestamp: t6 });
+await handleChildGuardianState(hatAllesFuerA);
+ok(waitingGuardianDeliveries([D.deviceId], "childprofile:", spaet()).devices.size === 1, "12e ein NEUERES Profil als gemeldet wartet weiter");
 
 if (failed) { console.error(`\n${failed} FAIL`); process.exit(1); }
 console.log("\nALL PASS");

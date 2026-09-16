@@ -257,6 +257,40 @@ function relayDelivery(item: GuardianDeliveryItem): void {
 }
 
 /**
+ * 1707: Das Kind-Profil in die Warteschlange — die EINE Stelle, an der sein
+ * Paket gebaut wird (Speichern im Familien-Reiter, Nachliefern nach einem
+ * Geräte-Ersatz, Nachreichen eines Bestands-Profils).
+ *
+ * Der Setz-Zeitpunkt steht dabei auch AUSSEN (`timestamp`), nicht nur im
+ * verschlossenen Profil: an ihm räumt {@link dropSupersededGuardianDelivery} die
+ * Zustellung, sobald das Kind unterschrieben meldet, dass es diesen Stand oder
+ * einen neueren hält. Fehlt er, räumt allein die Quittung — und der
+ * Warte-Hinweis im Familien-Reiter stünde, sobald sie ausbleibt, über einem
+ * Profil, das längst bei allen ist.
+ */
+export function sendChildProfileDelivery(args: {
+  childId: string;
+  from: string;
+  encryptedProfile: string;
+  updatedAt: string;
+  /** Nachgereichtes Bestands-Profil statt eines gespeicherten. */
+  report?: boolean;
+}): boolean {
+  const { childId, from, encryptedProfile, updatedAt, report } = args;
+  return sendGuardianDelivery(
+    childId,
+    report ? childProfileReportDeliveryKey(childId) : childProfileDeliveryKey(childId),
+    {
+      type: "child_profile_sync",
+      child_id: childId,
+      from,
+      encrypted_profile: encryptedProfile,
+      timestamp: updatedAt,
+    },
+  );
+}
+
+/**
  * Reiht eine Zustellung ein UND stellt sie sofort zu. Beim offline-Kind löst der
  * Inbox-Relay server-seitig den inhaltslosen Weck-Ruf aus; bleibt es offline,
  * holen der Backoff-Treiber und der Kind-Pull die Zustellung nach.

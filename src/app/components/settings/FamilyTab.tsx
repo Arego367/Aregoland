@@ -54,7 +54,7 @@ import {
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendGuardianDelivery, childProfileDeliveryKey, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -1681,16 +1681,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // über lange Offline-Zeiten. Voraussetzung: ein für das Kind verschlüsselter
         // Ciphertext liegt vor (sonst kann das Kind nichts entschlüsseln).
         for (const zielId of relayZiele) {
-          sendGuardianDelivery(
-            zielId,
-            childProfileDeliveryKey(zielId),
-            {
-              type: 'child_profile_sync',
-              child_id: zielId,
-              from: identity.deviceId,
-              encrypted_profile: encrypted[zielId],
-            },
-          );
+          sendChildProfileDelivery({
+            childId: zielId,
+            from: identity.deviceId,
+            encryptedProfile: encrypted[zielId],
+            updatedAt,
+          });
         }
       })();
       // 368j (A3): KEIN Klartext-POST an /child-profile mehr — der Server hält

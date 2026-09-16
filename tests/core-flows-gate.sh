@@ -5385,7 +5385,9 @@ SMOKE_TESTS=(
   # beim Kind raus -> 10f+10h+10k; Nachreichen des Bestands-Profils raus -> 10d;
   # leere Antwort auf die Nachfrage raus -> 10b; gehaltenes Verwalter-Profil
   # nicht geprueft -> 10k; Unterwegs-Spanne raus -> 11b; Aenderungs-Ereignis der
-  # Zustellungen raus -> 11a.
+  # Zustellungen raus -> 11a; Profil-Raeumen an der Meldung des Kindes raus ->
+  # 12b; Zeitstempel im Profil-Paket (`sendChildProfileDelivery`) raus -> 12b;
+  # auch neuere Zustellungen raeumen -> 6d+12e.
   tests/child-guardian-state.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs

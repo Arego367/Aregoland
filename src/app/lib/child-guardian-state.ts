@@ -58,7 +58,7 @@ import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles, loadL
 import { adoptReportedChildProfile } from "@/app/lib/child-profile-sync";
 import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
-import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { CHILD_ALLOW_LINKS_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved } from "@/app/lib/child-lock";
 import { GUARDIAN_LOCKS_KEY } from "@/app/lib/guardian-locks";
@@ -88,8 +88,6 @@ const STATE_DOMAIN = "aregoland-child-guardian-state:v1:";
 /** Der Wire-Typ der Rückmeldung und der der Nachfrage. */
 export const CHILD_GUARDIAN_STATE_TYPE = "child_guardian_state";
 export const GUARDIAN_PULL_CHILD_STATE_TYPE = "guardian_pull_child_state";
-/** Der Typ, unter dem ein Verwalter dem Kind ein Profil zustellt. */
-const CHILD_PROFILE_SYNC_TYPE = "child_profile_sync";
 
 function tsMs(iso: string | undefined): number {
   const n = iso ? Date.parse(iso) : NaN;
@@ -489,6 +487,11 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
     for (const field of PROFILE_FIELDS) {
       if (state.profile.data[field] !== undefined) data[field] = state.profile.data[field];
     }
+    // Die unterschriebene Meldung belegt, dass dieses Kind-Gerät das Profil vom
+    // Zeitpunkt `at` hält — eine gehaltene Zustellung, die nicht neuer ist, ist
+    // angekommen. So hängt „wartet noch" nicht allein an der Quittung.
+    dropSupersededGuardianDelivery(childId, childProfileDeliveryKey(childId), state.profile.at);
+    dropSupersededGuardianDelivery(childId, childProfileReportDeliveryKey(childId), state.profile.at);
     const storeKey = mirrorKeyFor(loadChildProfiles(), childId);
     if (adoptReportedChildProfile(childId, { ...data, updatedAt: state.profile.at }, storeKey)) {
       // Das Kind steht auch als Kontakt in der Menschen-Liste — dort denselben
@@ -574,12 +577,7 @@ export async function resendLegacyProfileForReport(childId: string): Promise<boo
   } catch {
     return false;
   }
-  return sendGuardianDelivery(childId, childProfileReportDeliveryKey(childId), {
-    type: CHILD_PROFILE_SYNC_TYPE,
-    child_id: childId,
-    from: identity.deviceId,
-    encrypted_profile: encrypted,
-  });
+  return sendChildProfileDelivery({ childId, from: identity.deviceId, encryptedProfile: encrypted, updatedAt: at, report: true });
 }
 
 /** Verwalter-Seite: der Inbox-Zweig. Still bei jeder Absage (**S10**). */
