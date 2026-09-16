@@ -216,6 +216,19 @@ export const EXPORT_TABELLEN = {
       proof_fingerprint: 'Aus deinem EUDI-Nachweis gerechnet — derselbe Maßstab wie beim EUDI-Anker: kein Wert im Export. Er sperrt dein Gerät wieder auf; den Nachweis selbst hast du.',
     },
   },
+  child_device_holds: {
+    gruppe: 'geraete_wartend',
+    beschreibung: 'Geräte, die auf das Ja deines Verwalters warten, bevor sie zu deinem Konto gehören: Gerätename, wann gefragt, ob und wann ein Verwalter Ja gesagt hat.',
+    // Account-wide via the anchor: the waiting device is not linked yet, so its
+    // id is not in `ctx.geraete`.
+    wo: (ctx) => ({ sql: `eudi_hash = ?`, params: [ctx.anker] }),
+    spalten: ['device_id', 'device_name', 'requested_at', 'approved_at'],
+    weggelassen: {
+      eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.',
+      requested_by: 'Kann die Kennung eines anderen Menschen sein (dein Verwalter, wenn er das Gerät angefragt hat). Wann gefragt wurde, steht dabei.',
+      approved_by: 'Kennung eines anderen Menschen (dein Verwalter). Ob und wann Ja gesagt wurde, steht dabei.',
+    },
+  },
 
   // ── AL-ID ───────────────────────────────────────────────────────────────
   al_id_registry: {

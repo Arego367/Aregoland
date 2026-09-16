@@ -85,6 +85,14 @@ export const EXPORT_FIXTURES = {
       VALUES (?, ?, 'suspend', ?, ?, ?, ?)`)
       .run(k.geraet, k.geraet, jetzt(), 'ab'.repeat(32), k.marke, jetzt()),
   },
+  child_device_holds: {
+    markeIn: 'device_name',
+    // The waiting device is not the account's own `k.geraet` (that one is
+    // linked) — a separate id, found only through the anchor.
+    anlegen: (db, k) => db.prepare(`INSERT INTO child_device_holds
+      (device_id, eudi_hash, requested_by, device_name, requested_at) VALUES (?, ?, ?, ?, ?)`)
+      .run('hold-' + k.marke, k.anker, k.geraet, k.marke, jetzt()),
+  },
 
   // ── AL-ID ──────────────────────────────────────────────────────────────
   // `al_id_registry` und `al_id_account_anchor` haben schon eine Zeile (sie
