@@ -678,8 +678,9 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </div>
               {/* Absage des Schreibfelds — Speichern, Foto, Aufnahme, Ort teilen
                   sich EINE Zeile unter ihrer Knopf-Reihe und sie bleibt stehen,
-                  bis der nächste Versuch läuft (`0 App Modul.md` 0.1.56). */}
-              {composerError && <InlineError id="tagebuch-absage">{composerError}</InlineError>}
+                  bis der nächste Versuch läuft (`0 App Modul.md` 0.1.56).
+                  Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
+              <InlineError id="tagebuch-absage">{composerError}</InlineError>
             </div>
           ) : (
             <button

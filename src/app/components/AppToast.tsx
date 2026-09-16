@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { Ban, Check, Info, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import LiveRegion from "./LiveRegion";
 import {
   hideAppToast,
   subscribeAppToast,
@@ -72,10 +73,9 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: -80, opacity: 0 }}
       onClick={toast.onClick ? () => runOnce(toast.onClick!) : undefined}
-      // EAA (WCAG 4.1.3): Toast ist eine Live-Region — Screenreader liest den
-      // Text beim Einblenden vor. Warnung/Fehler dringlicher (assertive).
-      aria-live={tone.live}
-      aria-atomic="true"
+      // EAA (WCAG 4.1.3): Die Ansage macht NICHT der Toast selbst — er kommt mit
+      // seinem Text herein und bliebe als Live-Region stumm (0.1.64). Er
+      // erscheint in einem stehenden Ansage-Bereich des Hosts (`AppToastHost`).
       {...(containerIsButton
         ? {
             role: "button",
@@ -87,7 +87,7 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
               }
             },
           }
-        : { role: "status" })}
+        : {})}
       className={`pointer-events-auto w-max max-w-full px-5 py-2.5 rounded-xl shadow-2xl ${tone.className} ${
         toast.onClick ? "cursor-pointer active:scale-[0.98] transition-transform" : ""
       } ${
@@ -139,11 +139,26 @@ export default function AppToastHost() {
   useEffect(() => subscribeAppToast(setToasts), []);
   return (
     <div className="fixed top-[max(1rem,env(safe-area-inset-top))] start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[300] flex flex-col items-center gap-2 w-max max-w-[min(24rem,calc(100vw-2rem))] pointer-events-none">
-      <AnimatePresence>
-        {toasts.map((toast) => (
-          <ToastItem key={toast.id} toast={toast} />
-        ))}
-      </AnimatePresence>
+      {/* Die Toasts erscheinen IN zwei stehenden Ansage-Bereichen (0.1.64), einer je
+          Ton: ein Toast kommt samt Text herein und wäre als eigene Live-Region
+          stumm (1745m). Die Bereiche stehen mit dem Host für das ganze App-Leben da;
+          leer nehmen sie keinen Platz. Warnung/Fehler dringlicher (assertive). Der
+          Preis: Toasts verschiedenen Tons stehen nach Ton gruppiert statt streng
+          nach Eingang — gleichzeitig verschiedene Töne sind selten. */}
+      <LiveRegion tone="polite" className="flex flex-col items-center gap-2">
+        <AnimatePresence>
+          {toasts.filter((toast) => TONE[toast.type].live === "polite").map((toast) => (
+            <ToastItem key={toast.id} toast={toast} />
+          ))}
+        </AnimatePresence>
+      </LiveRegion>
+      <LiveRegion tone="assertive" className="flex flex-col items-center gap-2">
+        <AnimatePresence>
+          {toasts.filter((toast) => TONE[toast.type].live === "assertive").map((toast) => (
+            <ToastItem key={toast.id} toast={toast} />
+          ))}
+        </AnimatePresence>
+      </LiveRegion>
     </div>
   );
 }

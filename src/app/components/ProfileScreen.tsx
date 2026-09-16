@@ -15,6 +15,7 @@ import SettingRow from "./SettingRow";
 import NoticeBox from "./NoticeBox";
 import CollapsibleSection from "./CollapsibleSection";
 import InlineError from "./InlineError";
+import LiveRegion from "./LiveRegion";
 import BirthdayAge from "./BirthdayAge";
 import {
   reduceBirthday,
@@ -878,11 +879,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             />
           </div>
 
-          {avatarError && (
-            <p role="alert" className="-mt-6 mb-6 text-sm text-danger text-center max-w-xs">
-              {avatarError}
-            </p>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach der
+              Bildwahl — sonst bliebe sie beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive" className="-mt-6 mb-6 max-w-xs">
+            {avatarError && (
+              <p className="text-sm text-danger text-center">
+                {avatarError}
+              </p>
+            )}
+          </LiveRegion>
 
           {/* Unique ID Section */}
           <div className="w-full bg-accent-soft border border-accent/30 rounded-2xl p-4 mb-4 flex flex-col items-center text-center relative overflow-hidden">
@@ -1006,9 +1011,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           </div>
           {/* Die Absage zu den AL-ID-Wegen — unter der Reihe, aus der sie kam,
               und sie bleibt bis zum nächsten Versuch stehen (0.1.56). */}
-          {idActionError && (
-            <div className="w-full mb-4"><InlineError id="al-id-absage">{idActionError}</InlineError></div>
-          )}
+          {/* Hülle und Absage stehen immer, nur der Satz ist bedingt (0.1.64) — der
+              Abstand kommt erst mit dem Satz. */}
+          <div className={idActionError ? "w-full mb-4" : "w-full"}><InlineError id="al-id-absage">{idActionError}</InlineError></div>
 
           {/*
             997b: Wechsel-Bestätigung. Unumkehrbar (die alte Nummer ist danach
@@ -1068,16 +1073,20 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 disabled={wishBusy}
               />
               {/*
-                Die frohe Botschaft. `role="status"` meldet sie dem Screenreader
+                Die frohe Botschaft. Der höfliche Ansage-Bereich meldet sie dem Screenreader
                 nach, ohne ihn zu unterbrechen — den Gegenfall (abgelehnt) trägt
                 schon das Feld selbst über `error` (0.1.37).
               */}
-              {wishFreeId && (
-                <p role="status" className="flex items-start gap-2 text-sm text-accent">
-                  <Check size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-                  {t('profile.idWishFree', { id: wishFreeId })}
-                </p>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Auskunft kommt 400 ms
+                  nach dem letzten Tastendruck — sonst bliebe sie beim Erscheinen stumm. */}
+              <LiveRegion tone="polite">
+                {wishFreeId && (
+                  <p className="flex items-start gap-2 text-sm text-accent">
+                    <Check size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                    {t('profile.idWishFree', { id: wishFreeId })}
+                  </p>
+                )}
+              </LiveRegion>
               <NoticeBox tone="info" icon={<AlertCircle size={14} />}>
                 {t('profile.idWishReserved')}
               </NoticeBox>
@@ -1260,12 +1269,16 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 label={t('profile.idReportMeaning')}
                 hint={t('profile.idReportMeaningHint')}
               />
-              {reportError && (
-                <p role="alert" className="flex items-start gap-2 text-sm text-danger">
-                  <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-                  {reportError}
-                </p>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+                  Absenden — sonst bliebe sie beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {reportError && (
+                  <p className="flex items-start gap-2 text-sm text-danger">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                    {reportError}
+                  </p>
+                )}
+              </LiveRegion>
               <Button block onClick={handleIdReport}>{t('profile.idReportSubmit')}</Button>
             </div>
           </BottomSheet>

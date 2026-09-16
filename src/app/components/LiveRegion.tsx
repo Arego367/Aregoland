@@ -39,9 +39,11 @@ import type { ReactNode } from "react";
  * ohne dass der Rahmen neu gerendert wird. Die Klassen-Liste bleibt dabei in
  * beiden Zuständen dieselbe; am Knoten ändert sich nichts als sein Inhalt.
  * `sr-only` statt weg: der Knoten bleibt im Vorlese-Baum, nimmt aber keinen
- * Platz ein. In einem `space-y-*`-Elternteil verschiebt er trotzdem den Abstand
- * des nächsten Kindes (0.1.64) — dort gehört er ans Ende oder in eine
- * `flex`-Spalte mit `gap`.
+ * Platz ein — auch nicht in einer `flex`- oder `grid`-Spalte mit `gap`. Steht
+ * er leer als LETZTES Kind einer `space-y-*`-Spalte, bekäme das Kind davor den
+ * Stapel-Rand und darunter klaffte eine Lücke (Tailwind 4 setzt den Rand unter
+ * jedes Kind außer dem letzten). Das nimmt eine Regel in `tailwind.css` weg,
+ * die an `data-live-region` hängt — darum steht das Attribut hier.
  *
  * **Nicht jede Karte bekommt einen Rahmen.** Er ist NUR für Ansagen, die
  * dazukommen, während der Mensch schon auf der Seite ist — ein Fehler nach
@@ -76,6 +78,7 @@ export default function LiveRegion({
     <div
       role={tone === "assertive" ? "alert" : "status"}
       aria-live={tone}
+      data-live-region=""
       className={className ? `${className} empty:sr-only` : "empty:sr-only"}
     >
       {children}

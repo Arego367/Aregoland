@@ -11,6 +11,7 @@ import SettingRow from "./SettingRow";
 import RadioCardGroup from "./RadioCardGroup";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import { PALETTE_SOLID_CLASS, type PaletteTone } from "@/app/lib/palette-color";
 
 interface DiscoverScreenProps {
@@ -179,11 +180,15 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
             >
               {t('discover.createBtn')}
             </Button>
-            {createNote && (
-              <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
-                <p role="status" id="entdecken-vorschau-hinweis">{t('discover.createPreviewNote')}</p>
-              </NoticeBox>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt nach dem
+                Tippen auf „Erstellen" — sonst bliebe er stumm. */}
+            <LiveRegion tone="polite">
+              {createNote && (
+                <NoticeBox tone="info" icon={<Info size={16} aria-hidden="true" />}>
+                  <p id="entdecken-vorschau-hinweis">{t('discover.createPreviewNote')}</p>
+                </NoticeBox>
+              )}
+            </LiveRegion>
 
           </div>
         </div>

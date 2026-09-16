@@ -15,6 +15,7 @@ import Button from './Button';
 import ChoicePills from './ChoicePills';
 import CollapsibleSection from './CollapsibleSection';
 import NoticeBox from './NoticeBox';
+import LiveRegion from './LiveRegion';
 import ProgressBar from './ProgressBar';
 import TextField from './TextField';
 import { CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
@@ -510,14 +511,15 @@ export default function WeatherScreen({
             <p className="text-6xl mb-4" aria-hidden="true">🌤️</p>
             <h2 className="text-xl font-bold text-fg mb-2">{t('weather.empty.title')}</h2>
             <p className="text-sm text-fg-muted mb-6 leading-relaxed">{t('weather.empty.body')}</p>
-            {error && (
-              <div
-                role="alert"
-                className="mb-6 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger text-start"
-              >
-                {error}
-              </div>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
+                Abruf bzw. der Ortung — sonst bliebe er beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive" className="mb-6">
+              {error && (
+                <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger text-start">
+                  {error}
+                </div>
+              )}
+            </LiveRegion>
             <div className="space-y-2">
               <Button onClick={() => openSearch('home')} block>
                 <Home size={18} aria-hidden="true" />
@@ -682,14 +684,15 @@ export default function WeatherScreen({
 
           return (
           <div className="max-w-md mx-auto">
-            {error && (
-              <div
-                role="alert"
-                className="mb-4 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger"
-              >
-                {error}
-              </div>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
+                Abruf — sonst bliebe er beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive" className="mb-4">
+              {error && (
+                <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
+                  {error}
+                </div>
+              )}
+            </LiveRegion>
 
             {view
               .filter((v) => v.visible)
@@ -751,11 +754,13 @@ export default function WeatherScreen({
           {searching && (
             <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.searching')}</p>
           )}
-          {!searching && searchError && (
-            <div role="alert" className="px-4 py-4">
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach der
+              Suche — sonst bliebe er beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive" className="px-4 py-4">
+            {!searching && searchError && (
               <NoticeBox tone="danger">{searchError}</NoticeBox>
-            </div>
-          )}
+            )}
+          </LiveRegion>
           {!searching && !searchError && searchQuery.trim() && searchResults.length === 0 && (
             <p className="px-4 py-6 text-sm text-fg-muted">{t('weather.noMatches')}</p>
           )}

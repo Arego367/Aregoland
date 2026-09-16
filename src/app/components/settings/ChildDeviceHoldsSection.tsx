@@ -142,9 +142,10 @@ export default function ChildDeviceHoldsSection({
                   <X size={14} aria-hidden="true" /> {t("settings.childDeviceHoldNo")}
                 </Button>
               </div>
-              {error?.id === hold.deviceId && (
-                <InlineError id={`device-hold-error-${hold.deviceId}`}>{error.text}</InlineError>
-              )}
+              {/* Immer gerendert, nur der Satz ist bedingt (0.1.64, 1745i). */}
+              <InlineError id={`device-hold-error-${hold.deviceId}`}>
+                {error?.id === hold.deviceId ? error.text : null}
+              </InlineError>
             </div>
           );
         })}

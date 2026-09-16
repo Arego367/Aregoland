@@ -16,6 +16,7 @@ import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/App
 import { Plus, PackageOpen, X } from 'lucide-react';
 import TextField from '@/app/components/TextField';
 import Button from '@/app/components/Button';
+import LiveRegion from '@/app/components/LiveRegion';
 import MultiSelect from '@/app/components/MultiSelect';
 import Badge from '@/app/components/Badge';
 import {
@@ -124,11 +125,14 @@ export default function FolderOffloadSheet(props: FolderOffloadSheetProps): JSX.
         </div>
       )}
 
-      {(errorMessage || localError) && (
-        <div role="alert" className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
-          {errorMessage || localError}
-        </div>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {(errorMessage || localError) && (
+          <div className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
+            {errorMessage || localError}
+          </div>
+        )}
+      </LiveRegion>
 
       {/* Vorlagen — Datei-Arten. Mehrere aus einer festen Menge → Baustein
           Mehrfachauswahl (0.1.38): die gewählte Pille trägt die weiche

@@ -3,6 +3,7 @@ import { HardDrive } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import StatusCard from "@/app/components/StatusCard";
 import Button from "@/app/components/Button";
+import LiveRegion from "@/app/components/LiveRegion";
 import { localWriteFailure, subscribeLocalWrite, type LocalWriteFailure } from "@/app/lib/local-store";
 
 /**
@@ -86,31 +87,38 @@ export default function StorageFailureNotice({
     return subscribeLocalWrite(read);
   }, [watched]);
 
-  if (!failure) return null;
-
-  // `role="status"` (höflich), NICHT `alert`: Die Karte taucht mitten in der
-  // Sitzung auf, weil im Hintergrund etwas scheiterte — eine Sprachausgabe soll
-  // das erfahren, aber nicht mitten im Wort unterbrochen werden (**R5** und
+  // `polite` (→ `role="status"`), NICHT `assertive`: Die Karte taucht mitten in
+  // der Sitzung auf, weil im Hintergrund etwas scheiterte — eine Sprachausgabe
+  // soll das erfahren, aber nicht mitten im Wort unterbrochen werden (**R5** und
   // **P13**: es informiert, es drängt nicht). Sehende sehen sie an derselben
   // Stelle stehen.
+  //
+  // Der Ansage-Bereich (0.1.64) steht IMMER, auch ohne Fehlschlag — leer statt
+  // weg. Bis 1745c gab dieser Baustein `null` zurück: dann kam die Region
+  // mitsamt ihrem Text herein, und eine Sprachausgabe sagt dabei in aller Regel
+  // nichts — an allen zwölf Aufrufstellen auf einmal (gemessen, 1745f). Darum
+  // entscheidet der Baustein INNEN, und die Aufrufstellen hängen ihn unbedingt
+  // ein. Wer hier wieder `return null` schreibt, macht alle zwölf stumm.
   return (
-    <div role="status">
-      <StatusCard
-        tone="danger"
-        icon={<HardDrive size={18} aria-hidden="true" />}
-        title={title}
-        description={failure === "blocked" ? t("storage.writeBlockedBody") : fullBody}
-        action={failure === "full" && !hideAction ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => window.dispatchEvent(new Event("aregoland-open-storage"))}
-          >
-            {t("storage.writeFullAction")}
-          </Button>
-        ) : undefined}
-        className={className}
-      />
-    </div>
+    <LiveRegion tone="polite">
+      {failure && (
+        <StatusCard
+          tone="danger"
+          icon={<HardDrive size={18} aria-hidden="true" />}
+          title={title}
+          description={failure === "blocked" ? t("storage.writeBlockedBody") : fullBody}
+          action={failure === "full" && !hideAction ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => window.dispatchEvent(new Event("aregoland-open-storage"))}
+            >
+              {t("storage.writeFullAction")}
+            </Button>
+          ) : undefined}
+          className={className}
+        />
+      )}
+    </LiveRegion>
   );
 }

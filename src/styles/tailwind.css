@@ -44,3 +44,20 @@
   left: 0;
   bottom: var(--kb-inset, 0px);
 }
+
+/* 1745: Ein LEERER Ansage-Bereich (`LiveRegion`, Card 0.1.64) als letztes Kind
+   einer `space-y-*`-Spalte. Tailwind 4 setzt den Abstand als Rand UNTER jedes
+   Kind außer dem letzten (`:where(& > :not(:last-child))`). Steht der leere
+   Bereich am Ende, ist das Kind davor nicht mehr das letzte und bekommt den
+   Rand — unter dem sichtbaren Inhalt klafft eine Lücke, obwohl der Bereich
+   selbst `sr-only` ist und keinen Platz nimmt. Diese Regel nimmt genau diesen
+   Rand weg und sonst nichts: Spezifität 0 wie die `space-y`-Regel, nach ihr in
+   derselben Ebene — sie gewinnt also nur gegen den Stapel-Abstand, nicht gegen
+   einen eigenen Rand am Kind (`mb-4` bleibt). Ohne sie müsste jede Aufrufstelle
+   den Bereich von Hand vom Ende fernhalten; das hält beim nächsten Nachbau
+   niemand durch (**S12**). Gemessen in `tests/live-region.spec.ts`. */
+@layer utilities {
+  :where([class*="space-y-"] > :has(+ [data-live-region]:empty:last-child)) {
+    margin-block-end: 0;
+  }
+}

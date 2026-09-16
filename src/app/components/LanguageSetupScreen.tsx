@@ -7,6 +7,7 @@ import { bootStrings } from "@/i18n/boot-strings";
 import { localeSize, preferredLanguage, rememberPendingLanguage, setLanguage } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import NoticeBox from "./NoticeBox";
 import ProgressBar from "./ProgressBar";
 import RadioCardGroup from "./RadioCardGroup";
@@ -168,11 +169,15 @@ export default function LanguageSetupScreen({ onDone }: Props) {
             />
           </div>
 
-          {failed && (
-            <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
-              {text("needsInternet")}
-            </NoticeBox>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (1745): die Absage kommt erst nach
+              dem Laden auf „Weiter" und bliebe beim Erscheinen sonst stumm. */}
+          <LiveRegion tone="assertive">
+            {failed && (
+              <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
+                {text("needsInternet")}
+              </NoticeBox>
+            )}
+          </LiveRegion>
 
           {busy ? (
             <ProgressBar form="indeterminate" label={text("loading")} />

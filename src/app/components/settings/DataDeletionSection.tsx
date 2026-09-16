@@ -27,6 +27,7 @@ import { useState, useEffect, useMemo } from "react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import { Check } from "lucide-react";
 import { Users, Trash2, HardDrive, Loader2 } from "lucide-react";
 import { markMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
@@ -86,13 +87,16 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
                 setProfilGeloescht(true);
               }}
             />
-            {profilGeloescht && (
-              <div className="p-3">
-                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                  <p role="status">{t('settings.profileDeleted')}</p>
-                </NoticeBox>
-              </div>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Bestätigung beim Erscheinen stumm. */}
+            <LiveRegion tone="polite">
+              {profilGeloescht && (
+                <div className="p-3">
+                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                    <p>{t('settings.profileDeleted')}</p>
+                  </NoticeBox>
+                </div>
+              )}
+            </LiveRegion>
             <DeleteRowResetAccount onResetAccount={onResetAccount} t={t} />
             <DeleteRowLocalDelete t={t} />
           </SettingsCard>

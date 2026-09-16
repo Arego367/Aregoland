@@ -31,6 +31,7 @@ import { useState } from "react";
 import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import Button from "../Button";
 import { loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -52,7 +53,6 @@ export default function SpaceDeviceCertBanner() {
     // erklären. Rein lokal gelesen — kein Server wird dafür gefragt (S2).
     getAccountRoster().filter(d => d.deviceId !== identity.deviceId).length > 0 &&
     !getAccountKeyCertSig();
-  if (!needed) return null;
 
   const handleConfirm = async () => {
     setBusy(true);
@@ -68,19 +68,31 @@ export default function SpaceDeviceCertBanner() {
     setTick((v) => v + 1);
   };
 
+  // Ansage-Bereiche stehen immer da, auch solange nichts fehlt (0.1.64): der
+  // Hinweis erscheint gemessen mitten in der Sitzung — hinter `return null` und
+  // ganz ohne Live-Region blieb er dabei stumm. Die Absage
+  // steht als eigener Bereich DANEBEN, nicht im Hinweis: keine Region in einer Region.
   return (
-    <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
-      <p className="text-sm font-medium text-fg">{t("spaceDeviceCert.bannerTitle")}</p>
-      <p className="mt-1 leading-relaxed">{t("spaceDeviceCert.bannerBody")}</p>
-      {error && (
-        <NoticeBox tone="danger" className="mt-3"><p role="alert">{t("spaceDeviceCert.error")}</p></NoticeBox>
-      )}
-      <Button variant="warn" onClick={handleConfirm} disabled={busy} block className="mt-3">
-        {busy
-          ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-          : <ShieldCheck size={16} aria-hidden="true" />}
-        {t("spaceDeviceCert.confirmBtn")}
-      </Button>
-    </NoticeBox>
+    <>
+      <LiveRegion tone="polite">
+        {needed && (
+          <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
+            <p className="text-sm font-medium text-fg">{t("spaceDeviceCert.bannerTitle")}</p>
+            <p className="mt-1 leading-relaxed">{t("spaceDeviceCert.bannerBody")}</p>
+            <Button variant="warn" onClick={handleConfirm} disabled={busy} block className="mt-3">
+              {busy
+                ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                : <ShieldCheck size={16} aria-hidden="true" />}
+              {t("spaceDeviceCert.confirmBtn")}
+            </Button>
+          </NoticeBox>
+        )}
+      </LiveRegion>
+      <LiveRegion tone="assertive">
+        {needed && error && (
+          <NoticeBox tone="danger" className="mt-3"><p>{t("spaceDeviceCert.error")}</p></NoticeBox>
+        )}
+      </LiveRegion>
+    </>
   );
 }

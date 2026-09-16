@@ -31,6 +31,13 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 const OLD_ID = 'AL-7K3';
 const NEW_ID = 'AL-9QT';
+/**
+ * Eine Ansage, die gerade etwas sagt. Seit 1745 steht der Ansage-Bereich
+ * (0.1.64) auch leer im Baum — gefragt ist hier, was angesagt WIRD, nicht ob
+ * der Bereich existiert.
+ */
+const GEFUELLT_ALERT = '[role="alert"]:not(:empty)';
+const GEFUELLT_STATUS = '[role="status"]:not(:empty)';
 
 /** Antwort-Attrappe für einen Endpunkt; `null` = Route nicht bedienen. */
 type Stub = { status: number; body: Record<string, unknown> } | null;
@@ -262,7 +269,7 @@ test('Melden legt den Text vor und biegt in den Support ab — schickt aber nich
 
   // Halb ausgefüllt → sichtbarer Hinweis, kein stilles Nichts.
   await sheet.getByRole('button', { name: 'Weiter zum Support' }).click();
-  await expect(sheet.getByRole('alert')).toContainText('Bitte alle drei Felder ausfüllen.');
+  await expect(sheet.locator(GEFUELLT_ALERT)).toContainText('Bitte alle drei Felder ausfüllen.');
 
   await sheet.getByLabel('In welcher Sprache klingt sie übel?').fill('Türkisch');
   await sheet.getByLabel('Was heißt sie dort?').fill('klingt wie ein Schimpfwort');
@@ -421,7 +428,7 @@ test('Beim Tippen sagt die App sofort, ob die Wunsch-ID frei ist', async ({ page
   await wishBtn(page).click();
   await wishField(page).fill('SONNE23');
 
-  await expect(wishSheet(page).getByRole('status')).toContainText('AL-SONNE23 ist frei.');
+  await expect(wishSheet(page).locator(GEFUELLT_STATUS)).toContainText('AL-SONNE23 ist frei.');
   await expect(wishSubmit(page)).toBeEnabled();
 });
 
@@ -460,7 +467,7 @@ test('Zu kurz fragt gar nicht erst beim Server nach und lässt sich nicht abschi
   await page.waitForTimeout(900);
   expect(gefragt, 'unter der Mindestlänge braucht es keine Frage ans Netz').toBe(0);
   // Und es steht kein Fehler am Feld — beim Tippen der ersten Zeichen wäre das Nörgeln.
-  await expect(wishSheet(page).getByRole('alert')).toHaveCount(0);
+  await expect(wishSheet(page).locator(GEFUELLT_ALERT)).toHaveCount(0);
 });
 
 test('Der ausgesuchte Wunsch steht sofort in der Anzeige, das Blatt geht zu', async ({ page }) => {
@@ -511,7 +518,7 @@ test('Schnappt jemand die ID im letzten Moment weg, bleibt das Blatt offen und s
   // Beweis, wenn die nachlaufende Auskunft ihre Gelegenheit gehabt hätte.
   await page.waitForTimeout(1800);
   await expect(wishSheet(page)).toContainText('Diese AL-ID ist schon vergeben.');
-  await expect(wishSheet(page).getByRole('status'), 'kein „ist frei" über der Absage').toHaveCount(0);
+  await expect(wishSheet(page).locator(GEFUELLT_STATUS), 'kein „ist frei" über der Absage').toHaveCount(0);
   await expect(wishSubmit(page), 'derselbe Wunsch bleibt gesperrt, bis etwas anderes dasteht').toBeDisabled();
 });
 
@@ -530,7 +537,7 @@ test('Nach der Absage öffnet ein anderer Wunsch den Weg wieder', async ({ page 
 
   // Die Absage galt jenem Text, nicht diesem — sonst säße der Mensch fest.
   await wishField(page).fill('MONDLICHT');
-  await expect(wishSheet(page).getByRole('status')).toContainText('AL-MONDLICHT ist frei.');
+  await expect(wishSheet(page).locator(GEFUELLT_STATUS)).toContainText('AL-MONDLICHT ist frei.');
   await expect(wishSheet(page)).not.toContainText('Diese AL-ID ist schon vergeben.');
   await expect(wishSubmit(page)).toBeEnabled();
 });
@@ -548,7 +555,7 @@ test('„Hat nicht geklappt" ist kein Nein zum Wunsch — derselbe Versuch geht 
   // Erst die Auskunft abwarten und DANN abschicken: sonst liefe noch eine
   // Auskunft mit, die den Knopf von selbst wieder aufmacht — der Test bewiese
   // dann nicht, dass die Absage ihn offen lässt.
-  await expect(wishSheet(page).getByRole('status')).toContainText('AL-SONNE23 ist frei.');
+  await expect(wishSheet(page).locator(GEFUELLT_STATUS)).toContainText('AL-SONNE23 ist frei.');
   await wishSubmit(page).click();
 
   await expect(wishSheet(page)).toContainText('Das hat nicht geklappt. Versuch es später noch einmal.');

@@ -21,6 +21,7 @@ import { Trash2, Undo2, Upload, X } from 'lucide-react';
 import SelectField from '@/app/components/SelectField';
 import NumberField from '@/app/components/NumberField';
 import Button from '@/app/components/Button';
+import LiveRegion from '@/app/components/LiveRegion';
 import SettingRow from '@/app/components/SettingRow';
 
 export type RetentionMode = 'all' | 'count' | 'days';
@@ -140,14 +141,14 @@ export default function FileVersionsSheet(props: FileVersionsSheetProps): JSX.El
             </DialogClose>
           </div>
 
-          {errorMessage && (
-            <div
-              role="alert"
-              className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger"
-            >
-              {errorMessage}
-            </div>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {errorMessage && (
+              <div className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
+                {errorMessage}
+              </div>
+            )}
+          </LiveRegion>
 
           <p className="mt-2 text-sm text-fg-muted">
             {t('cloud.versions.intro', {

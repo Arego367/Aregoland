@@ -471,8 +471,9 @@ function MeldeFuss({
           </div>
           {/* Die Absage steht als Zeile unter dem Knopf und bleibt stehen, bis
               der nächste Versuch startet (0.1.56) — kein Toast, der weg ist,
-              bevor der Melder überlegt hat, was er ändern soll. */}
-          {fehler && <InlineError id={`${formId}-fehler`}>{fehler}</InlineError>}
+              bevor der Melder überlegt hat, was er ändern soll.
+              Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
+          <InlineError id={`${formId}-fehler`}>{fehler}</InlineError>
         </div>
       )}
     </div>

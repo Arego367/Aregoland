@@ -3,6 +3,7 @@ import { UserX } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import StatusCard from "./StatusCard";
+import LiveRegion from "./LiveRegion";
 import { DEVICE_UNLISTED_EVENT, isDeviceUnlisted } from "@/app/lib/device-unlisted";
 
 /**
@@ -36,27 +37,33 @@ export default function DeviceUnlistedBanner() {
     return () => window.removeEventListener(DEVICE_UNLISTED_EVENT, handler);
   }, []);
 
-  if (!unlisted) return null;
-
+  // Der Ansage-Bereich (0.1.64) steht IMMER, auch wenn nichts anzusagen ist —
+  // leer statt weg. Bis 1745c stand hier `return null`, und die Rolle kam erst
+  // mit dem Banner herein: eine Sprachausgabe liest eine Live-Region nur vor,
+  // wenn sich ihr INHALT ändert, während sie schon im Baum steht, und so blieb
+  // der Banner beim Erscheinen stumm (gemessen, 1745f). Er erscheint mitten in
+  // der Sitzung, darum zählt das hier (**R5**). Kein `return null` davor.
   return (
-    <div className="px-3 pt-3">
-      <div role="status" aria-live="polite" className="max-w-2xl mx-auto">
-        <StatusCard
-          tone="warning"
-          icon={<UserX size={20} aria-hidden="true" />}
-          title={t("settings.deviceUnlistedTitle")}
-          description={t("settings.deviceUnlistedDesc")}
-          action={
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => window.dispatchEvent(new Event("aregoland-open-device-settings"))}
-            >
-              {t("settings.deviceUnlistedAction")}
-            </Button>
-          }
-        />
-      </div>
-    </div>
+    <LiveRegion tone="polite" className="px-3 pt-3">
+      {unlisted && (
+        <div className="max-w-2xl mx-auto">
+          <StatusCard
+            tone="warning"
+            icon={<UserX size={20} aria-hidden="true" />}
+            title={t("settings.deviceUnlistedTitle")}
+            description={t("settings.deviceUnlistedDesc")}
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => window.dispatchEvent(new Event("aregoland-open-device-settings"))}
+              >
+                {t("settings.deviceUnlistedAction")}
+              </Button>
+            }
+          />
+        </div>
+      )}
+    </LiveRegion>
   );
 }

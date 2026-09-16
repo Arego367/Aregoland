@@ -36,6 +36,7 @@ import SectionTile from "../SectionTile";
 import { TransferPrioritySection } from "./TransferSettingsTab";
 import RadioCardGroup from "../RadioCardGroup";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import ActionRow from "../ActionRow";
 import ProgressBar, { type ProgressTone } from "../ProgressBar";
 import NumberField from "../NumberField";
@@ -231,19 +232,25 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
                   {retentionBusy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
                   {t("cloud.versions.settings.save")}
                 </Button>
-                {retentionSaved && (
-                  <span className="text-xs text-accent flex items-center gap-1">
-                    <Check size={14} aria-hidden="true" />
-                    {t("cloud.versions.settings.saved")}
-                  </span>
-                )}
+                {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+                <LiveRegion tone="polite">
+                  {retentionSaved && (
+                    <span className="text-xs text-accent flex items-center gap-1">
+                      <Check size={14} aria-hidden="true" />
+                      {t("cloud.versions.settings.saved")}
+                    </span>
+                  )}
+                </LiveRegion>
               </div>
 
-              {retentionError && (
-                <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
-                  {retentionError}
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {retentionError && (
+                  <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+                    {retentionError}
+                  </NoticeBox>
+                )}
+              </LiveRegion>
             </div>
           </CollapsibleSection>
 
@@ -463,9 +470,12 @@ function CloudStatsSection({
         </p>
       )}
 
-      {!loading && error && (
-        <p className="text-sm text-danger" role="alert">{t("cloud.stats.loadError")}</p>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {!loading && error && (
+          <p className="text-sm text-danger">{t("cloud.stats.loadError")}</p>
+        )}
+      </LiveRegion>
 
       {!loading && !error && stats && stats.total.files === 0 && (
         <p className="text-sm text-fg-muted">{t("cloud.stats.empty")}</p>

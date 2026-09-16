@@ -188,6 +188,45 @@ export function messeNachher(): Nachher {
   };
 }
 
+/**
+ * Der leere Bereich als letztes Kind einer `space-y-*`-Spalte darf keine Lücke
+ * reißen — Tailwind 4 setzt den Stapel-Rand unter jedes Kind außer dem letzten,
+ * und ohne die Regel in `tailwind.css` bekäme das Kind davor ihn (Befund beim
+ * Einbau, 1745). Gemessen werden vier Spalten mit `display:flow-root`, damit
+ * ein Rand in der Höhe steckt statt durch die Spalte zu fallen:
+ *
+ * - `ohne`       — nur der Text: die Bezugshöhe.
+ * - `leerLetzt`  — Text + leerer Bereich am Ende: muss gleich hoch sein.
+ * - `eigenerRand`— Text mit `mb-4` + leerer Bereich: der EIGENE Rand bleibt
+ *                  (die Regel darf nur den Stapel-Rand nehmen).
+ * - `gefuellt`   — Text + gefüllter Bereich: der Stapel-Abstand ist da.
+ */
+export async function stapel(): Promise<{ ohne: number; leerLetzt: number; eigenerRand: number; gefuellt: number; rand: number }> {
+  await abraeumen();
+  const el = document.createElement('div');
+  el.id = HOST_ID;
+  el.style.cssText = 'position:fixed;inset:0;z-index:10;overflow:auto;background:#fff;';
+  document.body.appendChild(el);
+  root = createRoot(el);
+  const spalte = (id: string, ...kinder: React.ReactNode[]) =>
+    React.createElement('div', { id, className: 'space-y-4', style: { display: 'flow-root' } }, ...kinder);
+  const text = (extra?: string) => React.createElement('p', { className: extra }, TEXT);
+  flushSync(() => root!.render(React.createElement('div', null,
+    spalte('s-ohne', text()),
+    spalte('s-leer', text(), React.createElement(LiveRegion, { tone: 'polite' })),
+    spalte('s-rand', text('mb-4'), React.createElement(LiveRegion, { tone: 'polite' })),
+    spalte('s-voll', text(), React.createElement(LiveRegion, { tone: 'polite' }, text())),
+  )));
+  await new Promise((r) => requestAnimationFrame(() => r(null)));
+  const h = (id: string) => (document.getElementById(id) as HTMLElement).getBoundingClientRect().height;
+  // Der Wert von `mb-4`/`space-y-4` in Pixeln, am Baum gemessen statt angenommen.
+  const probe = document.createElement('p');
+  probe.className = 'mb-4';
+  el.appendChild(probe);
+  const rand = parseFloat(getComputedStyle(probe).marginBottom);
+  return { ohne: h('s-ohne'), leerLetzt: h('s-leer'), eigenerRand: h('s-rand'), gefuellt: h('s-voll'), rand };
+}
+
 export async function abraeumen(): Promise<void> {
   if (root) { root.unmount(); root = null; }
   schalten = null;

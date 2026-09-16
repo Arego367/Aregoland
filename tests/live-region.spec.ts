@@ -114,3 +114,24 @@ test('Eichung: ohne Rahmen (Bauform A) schlägt der Lauf an', async ({ page }) =
   // hier „neu" sagen. Sonst beweist das Grün oben nichts.
   expect(nachher.derselbeKnoten, 'die Region kam mit ihrem Text herein — die Messung erkennt es').toBe(false);
 });
+
+test('Stapel: ein leerer Bereich am Ende einer space-y-Spalte reißt keine Lücke', async ({ page }) => {
+  await page.goto('/');
+  await waitForAppCss(page);
+  const m = await helfer(page);
+  const h = await page.evaluate((mod) => mod.stapel(), m) as {
+    ohne: number; leerLetzt: number; eigenerRand: number; gefuellt: number; rand: number;
+  };
+  await page.evaluate((mod) => mod.abraeumen(), m);
+
+  // ANKER: der Rand ist wirklich ein Rand, und der Text hat eine Höhe — sonst
+  // wären alle Gleichheiten unten trivial wahr.
+  expect(h.rand, 'Aufbau: mb-4 ergibt einen echten Rand').toBeGreaterThan(0);
+  expect(h.ohne, 'Aufbau: die Bezugs-Spalte hat eine Höhe').toBeGreaterThan(0);
+  expect(h.gefuellt, 'Anker: gefüllt steht der Stapel-Abstand da').toBeCloseTo(2 * h.ohne + h.rand, 0);
+
+  // DIE ZUSAGE.
+  expect(h.leerLetzt, 'leerer Bereich am Ende: keine Lücke unter dem Text').toBeCloseTo(h.ohne, 0);
+  // Gegenrichtung: die Regel nimmt NUR den Stapel-Rand, keinen eigenen.
+  expect(h.eigenerRand, 'ein eigener Rand am Kind davor bleibt').toBeCloseTo(h.ohne + h.rand, 0);
+});

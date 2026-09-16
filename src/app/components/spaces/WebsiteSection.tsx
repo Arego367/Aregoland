@@ -343,7 +343,8 @@ export default function WebsiteSection({
           </div>
         )}
 
-        {adressFehler?.domain === e.domain && <InlineError>{adressFehler.grund}</InlineError>}
+        {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+        <InlineError>{adressFehler?.domain === e.domain ? adressFehler.grund : null}</InlineError>
       </div>
     );
   }
@@ -407,7 +408,8 @@ export default function WebsiteSection({
             />
           )}
         </div>
-        {fehler?.id === def.id && <InlineError className="pb-2">{fehler.grund}</InlineError>}
+        {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+        <InlineError className="pb-2">{fehler?.id === def.id ? fehler.grund : null}</InlineError>
       </div>
     );
   }
@@ -487,7 +489,8 @@ export default function WebsiteSection({
           >
             {ruht ? "Seite zurückholen" : "Um ein Jahr verlängern"}
           </Button>
-          {renewFehler && <InlineError className="mt-2">{renewFehler}</InlineError>}
+          {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+          <InlineError className="mt-2">{renewFehler}</InlineError>
         </div>
       )}
 
@@ -520,8 +523,9 @@ export default function WebsiteSection({
           </div>
 
           {/* Fehlschlag beim Lesen heißt NICHT „keine Adressen" — dann steht der
-              Grund da statt einer leeren Liste, die wie eine Auskunft aussieht. */}
-          {eigeneFehler && <InlineError className="pb-3">{eigeneFehler}</InlineError>}
+              Grund da statt einer leeren Liste, die wie eine Auskunft aussieht.
+              Der Bereich steht immer (1745), sonst bleibt die Absage stumm. */}
+          <InlineError className="pb-3">{eigeneFehler}</InlineError>
           {!eigeneFehler && eigene === null && (
             <p className="text-[11px] text-fg-muted pb-3">Wird geladen …</p>
           )}
@@ -597,7 +601,8 @@ export default function WebsiteSection({
             actionVariant="soft"
             onAction={() => setFrageAbgeben(true)}
           />
-          {abgebenFehler && <InlineError>{abgebenFehler}</InlineError>}
+          {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+          <InlineError>{abgebenFehler}</InlineError>
         </>
       )}
 

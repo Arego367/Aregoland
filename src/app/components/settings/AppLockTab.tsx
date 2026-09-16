@@ -211,7 +211,8 @@ export function AppLockSettingsSections({ openSection, onToggle }: AppLockSettin
           {/* Die Absage zum Schalter — eine Form für alle Absagen der App
               (0.1.56); vorher eine getönte Gefahr-Box, die lauter war als die
               beiden Hinweis-Boxen darüber und dieselbe Aussage anders malte. */}
-          {bioError && <InlineError id="applock-bio-absage">{bioError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError id="applock-bio-absage">{bioError}</InlineError>
         </div>
       </CollapsibleSection>
 

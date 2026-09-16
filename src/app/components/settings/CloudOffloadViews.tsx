@@ -154,6 +154,7 @@ const HETZNER_CORS_DOC_URL = 'https://docs.hetzner.com/storage/object-storage/';
  */
 function CorsGuideNotice({ t }: { t: TFn }) {
   if (isNativeHttpAvailable()) return null;
+  // Kein Ansage-Rahmen: steht beim Öffnen schon da (Plattform-Prüfung, kein Abo); nach Fehlern trägt ihn die Aufrufstelle.
   const origin = typeof window !== 'undefined' ? window.location.origin : 'app.aregoland.eu';
   return (
     <NoticeBox tone="info" icon={<ShieldCheck size={14} aria-hidden="true" />}>
@@ -305,7 +306,10 @@ function CloudSyncControls({ t }: { t: TFn }) {
         ) : (
           <Button variant="secondary" block onClick={() => setShowAccessForm(true)}>{t('settings.cloudSyncSaveAccess')}</Button>
         )}
-        {accessSaved && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncAccessSaved')}</p>}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+        <LiveRegion tone="polite">
+          {accessSaved && <p className="text-xs text-accent">{t('settings.cloudSyncAccessSaved')}</p>}
+        </LiveRegion>
       </SettingsCard>
 
       <SettingsCard className="space-y-3">
@@ -314,16 +318,22 @@ function CloudSyncControls({ t }: { t: TFn }) {
             ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudSyncBackingUp')}</>
             : <><Upload size={18} aria-hidden="true" /> {t('settings.cloudSyncBackupNow')}</>}
         </Button>
-        {backupState === 'done' && <p className="text-xs text-accent" role="status">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
-        {backupState === 'nothing' && <p className="text-xs text-fg-muted" role="status">{t('settings.cloudSyncBackupNothing')}</p>}
-        {backupState === 'partial' && <p className="text-xs text-warning" role="status">{t('settings.cloudSyncBackupPartial', { count: backupCount, failed: backupFailedCount })}</p>}
-        {backupState === 'failed' && <p className="text-xs text-danger" role="alert">{t('settings.cloudSyncBackupFailed')}</p>}
-        {backupState === 'cors' && (
-          <div role="alert" className="space-y-1.5">
-            <p className="text-xs text-danger">{t('settings.cloudSyncBackupCorsFailed')}</p>
-            <CorsGuideNotice t={t} />
-          </div>
-        )}
+        {/* Ansage-Bereiche stehen vorher schon da (0.1.64), je einer pro Ton:
+            sonst bleibt das Ergebnis der Sicherung beim Erscheinen stumm. */}
+        <LiveRegion tone="polite">
+          {backupState === 'done' && <p className="text-xs text-accent">{t('settings.cloudSyncBackupDone', { count: backupCount })}</p>}
+          {backupState === 'nothing' && <p className="text-xs text-fg-muted">{t('settings.cloudSyncBackupNothing')}</p>}
+          {backupState === 'partial' && <p className="text-xs text-warning">{t('settings.cloudSyncBackupPartial', { count: backupCount, failed: backupFailedCount })}</p>}
+        </LiveRegion>
+        <LiveRegion tone="assertive">
+          {backupState === 'failed' && <p className="text-xs text-danger">{t('settings.cloudSyncBackupFailed')}</p>}
+          {backupState === 'cors' && (
+            <div className="space-y-1.5">
+              <p className="text-xs text-danger">{t('settings.cloudSyncBackupCorsFailed')}</p>
+              <CorsGuideNotice t={t} />
+            </div>
+          )}
+        </LiveRegion>
       </SettingsCard>
     </div>
   );
@@ -565,9 +575,12 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
           <p className="text-sm text-fg-muted">{t('settings.cloudRestoreIntro')}</p>
           <NoticeBox tone="warning" icon={<AlertTriangle size={14} aria-hidden="true" />}>{t('settings.cloudRestoreAnchorWarning')}</NoticeBox>
 
-          {done ? (
-            <StatusCard tone="accent" icon={<Check size={24} aria-hidden="true" />} title={t('settings.cloudRestoreDone')} />
-          ) : (
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): „Wiederhergestellt" kommt erst
+              nach dem Knopfdruck und bliebe sonst stumm. */}
+          <LiveRegion tone="polite">
+            {done && <StatusCard tone="accent" icon={<Check size={24} aria-hidden="true" />} title={t('settings.cloudRestoreDone')} />}
+          </LiveRegion>
+          {!done && (
             <>
               {available === null ? (
                 <Button block onClick={handleScan} disabled={scanning}>
@@ -597,12 +610,15 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
                   </Button>
                 </>
               )}
-              {error && (
-                <div role="alert" className="space-y-1.5">
-                  <p className="text-xs text-danger text-center">{error}</p>
-                  {corsError && <CorsGuideNotice t={t} />}
-                </div>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {error && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-danger text-center">{error}</p>
+                    {corsError && <CorsGuideNotice t={t} />}
+                  </div>
+                )}
+              </LiveRegion>
             </>
           )}
           {/* 1754: the answer to a run that gave less than lay there. Its region

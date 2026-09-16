@@ -290,21 +290,21 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
     await mount(page, { language: 'en', open: 'appLockPin' });
     await openPinDialog(page);
     await fillPin(page, '12', '12');
-    await expect(page.locator(`${DIALOG} [role="alert"]`)).toHaveText(
+    await expect(page.locator(`${DIALOG} [role="alert"]:not(:empty)`)).toHaveText(
       'PIN needs at least 4 digits (numbers only).',
     );
     expectNoGerman(await shownText(page, DIALOG));
 
     // 2. Beide Eingaben verschieden.
     await fillPin(page, '1234', '5678');
-    await expect(page.locator(`${DIALOG} [role="alert"]`)).toHaveText('The two PINs do not match.');
+    await expect(page.locator(`${DIALOG} [role="alert"]:not(:empty)`)).toHaveText('The two PINs do not match.');
     expectNoGerman(await shownText(page, DIALOG));
 
     // 3. Speichern scheitert (Speicher gesperrt/voll).
     await mount(page, { language: 'en', open: 'appLockPin', pinSaveFails: true });
     await openPinDialog(page);
     await fillPin(page, '1234', '1234');
-    await expect(page.locator(`${DIALOG} [role="alert"]`)).toHaveText('PIN could not be saved.');
+    await expect(page.locator(`${DIALOG} [role="alert"]:not(:empty)`)).toHaveText('PIN could not be saved.');
     expectNoGerman(await shownText(page, DIALOG));
   });
 });

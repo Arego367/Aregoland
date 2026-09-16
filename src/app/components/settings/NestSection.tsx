@@ -62,6 +62,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
 import StatusCard, { type StatusTone } from "../StatusCard";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import Button from "../Button";
 import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
@@ -270,19 +271,23 @@ function NestStorageDeviceCard({
       onToggle={onToggle}
     >
       <div className="p-3 space-y-3">
-        {loading ? (
-          <div className="flex items-center gap-2 text-sm text-fg-muted px-1 py-2">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-            {t("settings.nestSettingsChecking")}
-          </div>
-        ) : (
-          <StatusCard
-            tone={reachable ? "accent" : "warning"}
-            icon={reachable ? <CircleCheck size={20} aria-hidden="true" /> : <TriangleAlert size={20} aria-hidden="true" />}
-            title={reachable ? t("settings.nestSettingsReachable") : t("settings.nestSettingsUnreachable")}
-            description={reachable ? usageLine : t("settings.nestSettingsUnreachableHint")}
-          />
-        )}
+        {/* Ansage-Bereich steht mit dem Aufklappen schon da (0.1.64): „erreichbar"/
+            „nicht erreichbar" kommt erst nach der Abfrage und löst „wird geprüft" ab. */}
+        <LiveRegion tone="polite">
+          {loading ? (
+            <div className="flex items-center gap-2 text-sm text-fg-muted px-1 py-2">
+              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              {t("settings.nestSettingsChecking")}
+            </div>
+          ) : (
+            <StatusCard
+              tone={reachable ? "accent" : "warning"}
+              icon={reachable ? <CircleCheck size={20} aria-hidden="true" /> : <TriangleAlert size={20} aria-hidden="true" />}
+              title={reachable ? t("settings.nestSettingsReachable") : t("settings.nestSettingsUnreachable")}
+              description={reachable ? usageLine : t("settings.nestSettingsUnreachableHint")}
+            />
+          )}
+        </LiveRegion>
 
         {/* Geräte-Name */}
         <TextField
@@ -311,7 +316,10 @@ function NestStorageDeviceCard({
           size="sm"
         />
 
-        {error && <NoticeBox tone="warning">{error}</NoticeBox>}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): das Speichern schlug fehl — sonst bleibt die Absage stumm. */}
+        <LiveRegion tone="assertive">
+          {error && <NoticeBox tone="warning">{error}</NoticeBox>}
+        </LiveRegion>
 
         <div className="flex items-center gap-2">
           <Button variant="primary" size="sm" onClick={save} disabled={saving} className="shrink-0">
@@ -684,13 +692,19 @@ function NestRecoveryCard({ t, isOpen, onToggle, endpointKey }: {
           <p className="text-xs text-fg-muted px-1 pt-1">{t("settings.nestRecoveryProofHint")}</p>
         </div>
 
-        {error && <NoticeBox tone="warning"><p role="alert">{error}</p></NoticeBox>}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): Fehler und Konflikt kommen
+            erst nach dem Hinterlegen. Der Konflikt-Satz steht hier, seine Knöpfe unten. */}
+        <LiveRegion tone="assertive" className="space-y-3">
+          {error && <NoticeBox tone="warning"><p>{error}</p></NoticeBox>}
+          {conflict && (
+            <NoticeBox tone="warning">
+              <p>{t("settings.nestRecoveryConflict")}</p>
+            </NoticeBox>
+          )}
+        </LiveRegion>
 
         {conflict ? (
           <div className="space-y-2">
-            <NoticeBox tone="warning">
-              <p role="alert">{t("settings.nestRecoveryConflict")}</p>
-            </NoticeBox>
             <Button variant="danger" size="sm" block onClick={() => void store(true)} disabled={busy}>
               {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <LifeBuoy size={16} aria-hidden="true" />}
               {t("settings.nestRecoveryConflictReplace")}
@@ -829,13 +843,11 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
       <div className="p-3 space-y-3">
         <NoticeBox tone="info">{t("settings.nestRetrieveHint")}</NoticeBox>
 
-        {loading ? (
-          <div className="flex items-center gap-2 text-sm text-fg-muted px-1 py-2">
-            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-            {t("settings.nestRetrieveChecking")}
-          </div>
-        ) : error ? (
-          <div role="alert">
+        {/* Ansage-Bereiche stehen mit dem Aufklappen schon da (0.1.64): Fehler und
+            „nichts im Nest" kommen erst nach der Abfrage (auch nach „Neu laden") —
+            als Zweige im Ternary kamen sie samt Rolle herein und blieben stumm. */}
+        <LiveRegion tone="assertive">
+          {!loading && error && (
             <StatusCard
               tone="warning"
               icon={<TriangleAlert size={20} aria-hidden="true" />}
@@ -847,15 +859,25 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
                 </Button>
               }
             />
+          )}
+        </LiveRegion>
+        <LiveRegion tone="polite">
+          {!loading && !error && loaded && objects.length === 0 && (
+            <StatusCard
+              tone="neutral"
+              icon={<Inbox size={20} aria-hidden="true" />}
+              title={t("settings.nestRetrieveEmpty")}
+              description={t("settings.nestRetrieveEmptyHint")}
+            />
+          )}
+        </LiveRegion>
+
+        {loading ? (
+          <div className="flex items-center gap-2 text-sm text-fg-muted px-1 py-2">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            {t("settings.nestRetrieveChecking")}
           </div>
-        ) : loaded && objects.length === 0 ? (
-          <StatusCard
-            tone="neutral"
-            icon={<Inbox size={20} aria-hidden="true" />}
-            title={t("settings.nestRetrieveEmpty")}
-            description={t("settings.nestRetrieveEmptyHint")}
-          />
-        ) : (
+        ) : error || (loaded && objects.length === 0) ? null : (
           <>
             <div className="rounded-xl border border-line overflow-hidden divide-y divide-line">
               {shown.map((o) => {
@@ -893,7 +915,10 @@ function NestRetrievalCard({ t, isOpen, onToggle }: { t: TFn; isOpen: boolean; o
                 {t("settings.nestRetrieveMore", { count: hiddenCount })}
               </p>
             )}
-            {failedHash && <div role="alert"><NoticeBox tone="warning">{t("settings.nestRetrieveFailed")}</NoticeBox></div>}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive">
+              {failedHash && <NoticeBox tone="warning">{t("settings.nestRetrieveFailed")}</NoticeBox>}
+            </LiveRegion>
             <div className="flex items-center">
               <Button variant="secondary" size="sm" onClick={() => void load()} disabled={loading}>
                 <RefreshCw size={16} aria-hidden="true" />
@@ -1038,19 +1063,27 @@ function NestCaptureControls({
         checked={auto}
         onChange={toggle}
       />
-      {usesGallery && asking && (
-        <div role="status">
+      {/* Ansage-Bereiche stehen vorher schon da (0.1.64): „wird gefragt", „fehlt"
+          und „nur teilweise" kommen nach dem Schalter bzw. der Rückfrage, die
+          Absage ebenso. Die Knopf-Zeilen stehen darunter, nicht im Bereich. */}
+      <LiveRegion tone="polite">
+        {usesGallery && asking && (
           <NoticeBox tone="info">{t("settings.nestAutoCaptureAsking")}</NoticeBox>
-        </div>
-      )}
-      {usesGallery && denied && (
-        <div role="alert">
+        )}
+        {usesGallery && missing && !asking && !denied && (
+          <NoticeBox tone="warning">{t("settings.nestAutoCaptureNeedsAccess")}</NoticeBox>
+        )}
+        {usesGallery && auto && !missing && !asking && !denied && accessMode === "partial" && (
+          <NoticeBox tone="warning">{t("settings.nestAutoCapturePartial")}</NoticeBox>
+        )}
+      </LiveRegion>
+      <LiveRegion tone="assertive">
+        {usesGallery && denied && (
           <NoticeBox tone="warning">{t("settings.nestAutoCaptureDenied")}</NoticeBox>
-        </div>
-      )}
+        )}
+      </LiveRegion>
       {usesGallery && missing && !asking && !denied && (
         <>
-          <NoticeBox tone="warning">{t("settings.nestAutoCaptureNeedsAccess")}</NoticeBox>
           <div className="rounded-xl border border-line overflow-hidden">
             <ActionRow
               title={t("settings.nestAutoCaptureGrantTitle")}
@@ -1064,7 +1097,6 @@ function NestCaptureControls({
       )}
       {usesGallery && auto && !missing && !asking && !denied && accessMode === "partial" && (
         <>
-          <NoticeBox tone="warning">{t("settings.nestAutoCapturePartial")}</NoticeBox>
           <div className="rounded-xl border border-line overflow-hidden">
             <ActionRow
               title={t("settings.nestAutoCaptureExtendTitle")}

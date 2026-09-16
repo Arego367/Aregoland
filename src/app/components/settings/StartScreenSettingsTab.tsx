@@ -708,7 +708,8 @@ function TilePersonalizeDialog({ pref, onClose, onLabel, onTone, onIcon, onPickI
               </Button>
             )}
           </div>
-          {imageError && <InlineError>{imageError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError>{imageError}</InlineError>
         </div>
       </div>
 

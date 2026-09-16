@@ -25,6 +25,7 @@ import {
 } from '@/app/components/ui/AppDialog';
 import { GripVertical, Plus, Settings2, Trash2, X } from 'lucide-react';
 import Button from '@/app/components/Button';
+import LiveRegion from '@/app/components/LiveRegion';
 import AddEntryButton from '@/app/components/AddEntryButton';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
@@ -318,11 +319,14 @@ export function ProviderChainSheet({
         {t('cloud.providers.descriptionFor', { folder: folderName })}
       </DialogDescription>
 
-          {errorMessage ? (
-            <div role="alert" className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
-              {errorMessage}
-            </div>
-          ) : null}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {errorMessage ? (
+              <div className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
+                {errorMessage}
+              </div>
+            ) : null}
+          </LiveRegion>
 
           <SortableList
             items={entries.map((e, i) => `${e.provider}-${i}`)}
@@ -669,16 +673,19 @@ function ProviderConfigEditor({ provider, config, onChange, onClose, onTestConne
 
       <p className="text-xs text-fg-muted">{t('cloud.providers.setup.encryptedHint')}</p>
 
-      {testResult ? (
-        <div role="status" aria-live="polite"
-          className={`text-sm rounded-lg px-3 py-2 ${testResult.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
-          {testResult.ok
-            ? t('cloud.providers.setup.testOk')
-            : (testResult.detail
-                ? t('cloud.providers.setup.testFailedWithDetail', { detail: testResult.detail })
-                : t('cloud.providers.setup.testFailed'))}
-        </div>
-      ) : null}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+      <LiveRegion tone="polite">
+        {testResult ? (
+          <div
+            className={`text-sm rounded-lg px-3 py-2 ${testResult.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
+            {testResult.ok
+              ? t('cloud.providers.setup.testOk')
+              : (testResult.detail
+                  ? t('cloud.providers.setup.testFailedWithDetail', { detail: testResult.detail })
+                  : t('cloud.providers.setup.testFailed'))}
+          </div>
+        ) : null}
+      </LiveRegion>
 
       <div className="flex flex-wrap gap-2 justify-end">
         {onTestConnection ? (

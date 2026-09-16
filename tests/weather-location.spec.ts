@@ -151,7 +151,7 @@ test('Bricht die Ortssuche weg, steht der Grund da — nicht „nicht gefunden"'
   const dialog = page.locator('[role="dialog"]');
   await dialog.locator('input').first().fill('Hamburg');
 
-  const meldung = dialog.locator('[role="alert"]');
+  const meldung = dialog.locator('[role="alert"]:not(:empty)');
   await expect(meldung).toBeVisible();
   await expect(meldung).toContainText('nicht erreichbar');
   // Die Falschaussage von früher darf nicht daneben stehen.
@@ -167,13 +167,13 @@ test('Findet die Suche wirklich nichts, bleibt es bei „nicht gefunden"', async
   await dialog.locator('input').first().fill('Xyzzz');
 
   await expect(dialog.getByText(/Ort nicht gefunden/)).toBeVisible();
-  await expect(dialog.locator('[role="alert"]')).toHaveCount(0);
+  await expect(dialog.locator('[role="alert"]:not(:empty)')).toHaveCount(0);
 });
 
 test('Kommt das Wetter nicht durch, steht kein englischer Technik-Satz da', async ({ page }) => {
   await mount(page);
 
-  const box = host(page).locator('[role="alert"]').first();
+  const box = host(page).locator('[role="alert"]:not(:empty)').first();
   await expect(box).toBeVisible();
   const text = await box.innerText();
   expect(text, 'kein roher fetch-Fehler auf dem Schirm').not.toContain('fetch');

@@ -29,6 +29,7 @@ import Button from '@/app/components/Button';
 import AddEntryButton from '@/app/components/AddEntryButton';
 import ProgressBar from '@/app/components/ProgressBar';
 import TextField from '@/app/components/TextField';
+import LiveRegion from '@/app/components/LiveRegion';
 import type { SigningKey } from '@/app/auth/crypto';
 import {
   createNextcloudAccount, createCredProviderAccount, deleteProviderAccount,
@@ -392,11 +393,14 @@ export function CloudProviderSettingsSheet({
             {statusNote ?? (loading ? t('cloud.loading') : '')}
           </div>
 
-          {error ? (
-            <div role="alert" className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
-              {error}
-            </div>
-          ) : null}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {error ? (
+              <div className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
+                {error}
+              </div>
+            ) : null}
+          </LiveRegion>
 
           {loading ? (
             <div className="flex items-center gap-2 text-sm text-fg-muted mb-3">
@@ -619,16 +623,19 @@ export function CloudProviderSettingsSheet({
               <CredProviderFields provider={addState.provider} local={credCfg} set={setCredField} />
               <CapacityInput value={credCapNum} unit={credCapUnit} onValue={setCredCapNum} onUnit={setCredCapUnit} />
               <p className="text-xs text-fg-muted">{t('cloud.providers.setup.encryptedHint')}</p>
-              {credTest ? (
-                <div role="status" aria-live="polite"
-                  className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
-                  {credTest.ok
-                    ? t('cloud.providers.setup.testOk')
-                    : (credTest.detail
-                        ? t('cloud.providers.setup.testFailedWithDetail', { detail: credTest.detail })
-                        : t('cloud.providers.setup.testFailed'))}
-                </div>
-              ) : null}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+              <LiveRegion tone="polite">
+                {credTest ? (
+                  <div
+                    className={`text-sm rounded-lg px-3 py-2 ${credTest.ok ? 'text-accent bg-accent-soft border border-accent/30' : 'text-danger bg-danger-soft border border-danger/30'}`}>
+                    {credTest.ok
+                      ? t('cloud.providers.setup.testOk')
+                      : (credTest.detail
+                          ? t('cloud.providers.setup.testFailedWithDetail', { detail: credTest.detail })
+                          : t('cloud.providers.setup.testFailed'))}
+                  </div>
+                ) : null}
+              </LiveRegion>
               <div className="flex flex-wrap gap-2 justify-end">
                 {onTestConnection ? (
                   <Button

@@ -41,6 +41,7 @@ import {
 import Button from '@/app/components/Button';
 import Badge from '@/app/components/Badge';
 import NoticeBox from '@/app/components/NoticeBox';
+import LiveRegion from '@/app/components/LiveRegion';
 import TextField from '@/app/components/TextField';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
@@ -483,18 +484,22 @@ export default function SpaceDownloadsTab({
       {!hasStorage && (
         <NoticeBox tone="warning">{t('spaceDownloads.noStorage')}</NoticeBox>
       )}
-      {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+      </LiveRegion>
       {/* Große Dateien laufen in Stücken — ohne Zahl sähe es aus, als hinge es. */}
-      {progress != null && (
-        <div aria-live="polite">
+      {/* Ansage-Bereich steht vorher schon da (0.1.64), wie bei den beiden folgenden. */}
+      <LiveRegion tone="polite">
+        {progress != null && (
           <NoticeBox tone="info">
             {t('spaceDownloads.progressBusy', { percent: Math.round(progress * 100) })}
           </NoticeBox>
-        </div>
-      )}
+        )}
+      </LiveRegion>
       {/* „Geht nicht" bekommt einen Grund — und zwar dort, wo es nicht ging. */}
-      {storeIssue && (
-        <div aria-live="polite">
+      <LiveRegion tone="polite">
+        {storeIssue && (
           <NoticeBox tone="warning">
             {storeIssue.reason === 'limit'
               ? t('spaceDownloads.storeIssueLimit', {
@@ -506,13 +511,11 @@ export default function SpaceDownloadsTab({
                   })
                 : t('spaceDownloads.storeIssueError')}
           </NoticeBox>
-        </div>
-      )}
-      {evictedNote && (
-        <div aria-live="polite">
-          <NoticeBox tone="info">{t('spaceDownloads.noteEvicted')}</NoticeBox>
-        </div>
-      )}
+        )}
+      </LiveRegion>
+      <LiveRegion tone="polite">
+        {evictedNote && <NoticeBox tone="info">{t('spaceDownloads.noteEvicted')}</NoticeBox>}
+      </LiveRegion>
       {/* Steht irgendwo „Auf diesem Gerät", ohne dass der Browser die
           Dauerhaft-Zusage gegeben hat, verspricht das Abzeichen mehr, als wir
           halten können — dann steht die Wahrheit einmal darüber (**S7**).

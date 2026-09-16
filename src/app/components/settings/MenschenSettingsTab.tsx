@@ -35,6 +35,7 @@ import TextField from "../TextField";
 import SectionTile from "../SectionTile";
 import { TransferPrioritySection } from "./TransferSettingsTab";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
 import RadioCardGroup from "../RadioCardGroup";
@@ -423,6 +424,9 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   onChange={() => {}}
                   disabled
                 />
+                {/* Kein Ansage-Rahmen nötig (1745u): dieser Abschnitt erscheint nur mit
+                    der Sperre und ist zugeklappt — der Hinweis wird beim Aufklappen
+                    gelesen, nicht mitten in der Sitzung eingeblendet. */}
                 <GuardianLockNotice kategorie="calls" />
               </div>
             </CollapsibleSection>
@@ -522,7 +526,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               onResult={(msg, isError) => setKindResetError(isError ? msg : null)}
             />
           )}
-          {kindResetError && <InlineError>{kindResetError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError>{kindResetError}</InlineError>
 
           {/* 894 (0.36) — Vorrang der Chat-Medien in der Übertragungs-Schleuse.
               Steht hier, weil Menschen seine Einstellungen hier hat; Tempo für
@@ -580,7 +585,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
               )}
               {/* Kam der Schalter nicht bis zum Server, steht der Grund hier —
                   unter dem Schalter, der zurückgesprungen ist (0.1.56). */}
-              {policyError && <InlineError>{policyError}</InlineError>}
+              {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+              <InlineError>{policyError}</InlineError>
 
               {/* Schalter 2: In der Suche auffindbar (Verzeichnis). Nur einschaltbar,
                   wenn Anfragen erlaubt sind (Kopplung) und das Konto nicht gesperrt
@@ -639,7 +645,8 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                     </div>
                   ))}
                 </div>
-                {feldError && <InlineError>{feldError}</InlineError>}
+                {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                <InlineError>{feldError}</InlineError>
                 <p className="text-[9px] text-fg-muted">{t('settings.discoverableOnlyIfSet')}</p>
               </div>
               )}
@@ -669,12 +676,18 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
                   {t('settings.selfUnlockLiveGate')}
                 </NoticeBox>
               )}
-              {directoryStatus === "success" && (
-                <p className="text-xs text-accent">{discoverable ? t('settings.directoryRegister') : t('settings.directoryRemoved')}</p>
-              )}
-              {directoryStatus === "error" && (
-                <p className="text-xs text-danger">{t('common.error')}</p>
-              )}
+              {/* Ansage-Bereiche stehen vorher schon da (0.1.64): Ergebnis und Fehler des
+                  Verzeichnis-Schalters kommen erst nach der Server-Antwort — sonst stumm. */}
+              <LiveRegion tone="polite">
+                {directoryStatus === "success" && (
+                  <p className="text-xs text-accent">{discoverable ? t('settings.directoryRegister') : t('settings.directoryRemoved')}</p>
+                )}
+              </LiveRegion>
+              <LiveRegion tone="assertive">
+                {directoryStatus === "error" && (
+                  <p className="text-xs text-danger">{t('common.error')}</p>
+                )}
+              </LiveRegion>
             </SettingsCard>
             </div>
           </CollapsibleSection>

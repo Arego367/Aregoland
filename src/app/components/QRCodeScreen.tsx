@@ -38,6 +38,7 @@ import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
 import { LinkSafetyWarningDialog } from "@/app/components/ContentLink";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import { type ScanResult } from "@/app/lib/scan-classify";
 import { applyTheme, saveTheme } from "@/app/lib/theme";
@@ -610,11 +611,10 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     Code). Scannen löst ihn wie einen getippten Kurzcode über den Server
                     ein. Gemeinsamer Baustein (582c, QrCodeTile). */}
                 <div className="relative group">
-                  {shortCodeLoading ? (
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
-                      <Loader2 size={32} className="text-fg-muted animate-spin" aria-hidden="true" />
-                    </div>
-                  ) : shortCodeError ? (
+                  {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst
+                      nach dem Registrieren, sonst bliebe er beim Erscheinen stumm. */}
+                  <LiveRegion tone="assertive">
+                  {!shortCodeLoading && shortCodeError ? (
                     /*
                       1172m: Fehler-Text in FESTEM Dunkelrot, nicht in der
                       Gefahr-Rolle. Die Flaeche darunter ist fest weiss (ein QR
@@ -626,10 +626,16 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       hier war er nur nie angewendet. Fest weisse Flaeche =>
                       feste Schrift, wie auf den Palette-Kacheln (0.1.2).
                     */
-                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-700 text-sm text-center px-4" role="alert">
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center text-red-700 text-sm text-center px-4">
                       {shortCodeError}
                     </div>
-                  ) : shortCode ? (
+                  ) : null}
+                  </LiveRegion>
+                  {shortCodeLoading ? (
+                    <div /* rollen-umbau: nicht anfassen — QR braucht weissen Grund (0.1.19) */ className="bg-white p-6 rounded-3xl shadow-2xl mb-6 w-full max-w-[280px] aspect-square flex items-center justify-center">
+                      <Loader2 size={32} className="text-fg-muted animate-spin" aria-hidden="true" />
+                    </div>
+                  ) : shortCodeError ? null : shortCode ? (
                     <QrCodeTile
                       ref={qrRef}
                       value={stampAregoCode("contact", contactQrBody(shortCode, shortCodePresence))}
@@ -781,13 +787,18 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                 </div>
 
                 {/* Kurzcode */}
+                {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst
+                    nach dem Registrieren, sonst bliebe er beim Erscheinen stumm. */}
+                <LiveRegion tone="assertive">
+                  {!shortCodeLoading && shortCodeError && (
+                    <p className="text-sm text-danger text-center">{shortCodeError}</p>
+                  )}
+                </LiveRegion>
                 {shortCodeLoading ? (
                   <div className="flex justify-center py-3">
                     <Loader2 size={22} className="text-accent animate-spin" aria-hidden="true" />
                   </div>
-                ) : shortCodeError ? (
-                  <p className="text-sm text-danger text-center" role="alert">{shortCodeError}</p>
-                ) : shortCode ? (
+                ) : shortCodeError ? null : shortCode ? (
                   // Baustein 0.1.70: der Kontakt-Kurzcode wird verschickt und
                   // durchgesagt — darum mit Kopieren; abgelaufen → `dimmed`.
                   <CodeReadout
@@ -833,9 +844,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   ref={scanContainerRef}
                   className="w-full max-w-[320px] aspect-square rounded-3xl overflow-hidden border border-line mt-4 bg-black"
                 />
-                {(scanError || cameraError) && (
-                  <p className="text-danger text-sm mt-4 text-center" role="alert">{scanError || cameraError}</p>
-                )}
+                {/* Ansage-Bereich steht mit dem Kamera-Bild schon da (0.1.64): der Fehler
+                    kommt, während man vor der Kamera bleibt — sonst stumm. */}
+                <LiveRegion tone="assertive">
+                  {(scanError || cameraError) && (
+                    <p className="text-danger text-sm mt-4 text-center">{scanError || cameraError}</p>
+                  )}
+                </LiveRegion>
                 {!scanning && !scanError && !cameraError && (
                   <Button onClick={startScanner} size="lg" className="mt-4">
                     <Camera size={20} aria-hidden="true" />
@@ -856,6 +871,101 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   animate={{ opacity: 1, y: 0 }}
                   className="w-full max-w-sm mt-4 space-y-4"
                 >
+                  {/* Ansage-Bereich für die Karten, die NACH einem Tippen an die Stelle der
+                      Frage-Karte treten (0.1.64) — die Ergebnis-Ansicht bleibt dabei stehen,
+                      also muss der Rahmen schon da sein. Es ist immer nur eine davon sichtbar;
+                      der Rahmen steht darum oben: leer am Ende der `space-y-4`-Liste gäbe er
+                      der Karte davor einen Abstand nach unten (Tailwind v4). */}
+                  <LiveRegion tone="polite">
+                    {/* Gerät gekoppelt — Erfolg */}
+                    {scanResult.type === "device" && deviceCoupleState === "sent" && (
+                      <div className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
+                        <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
+                          <Check size={28} className="text-accent" aria-hidden="true" />
+                        </div>
+                        <div className="font-bold text-lg text-accent">{t('qrScreen.deviceCoupled')}</div>
+                        <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupledDesc')}</div>
+                        <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
+                          {t('qrScreen.scanAnother')}
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht
+                        gemeldet — vermutlich offline. KEIN falscher Erfolg. */}
+                    {scanResult.type === "device" && deviceCoupleState === "unconfirmed" && (
+                      <div className="bg-warning-soft border border-warning/30 rounded-2xl p-5 text-center space-y-3">
+                        <div className="w-16 h-16 rounded-full bg-warning-soft flex items-center justify-center mx-auto">
+                          <Smartphone size={28} className="text-warning" aria-hidden="true" />
+                        </div>
+                        <div className="font-bold text-lg text-warning">{t('qrScreen.deviceCoupleUnconfirmed')}</div>
+                        <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupleUnconfirmedDesc')}</div>
+                        <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
+                          {t('qrScreen.scanAnother')}
+                        </Button>
+                      </div>
+                    )}
+
+                    {scanResult.type === "contact" && guardianAsked && (
+                      <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
+                        <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+                          <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
+                        </div>
+                        <div className="font-bold text-lg text-icon-pink">{t('childLock.contactAskedTitle')}</div>
+                        <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
+                        <p className="text-sm text-fg-muted leading-relaxed">{t('childLock.contactAskedDesc')}</p>
+                        <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
+                          {t('qrScreen.scanAnother')}
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Contact added success */}
+                    {scanResult.type === "contact" && contactAdded && (
+                      <div className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
+                        <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
+                          <UserPlus size={28} className="text-accent" />
+                        </div>
+                        <div className="font-bold text-lg text-accent">{t('addContact.contactAdded')}</div>
+                        <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
+                        {contactPairingWarning && (
+                          // Kommt oft erst NACH der Karte (Sym-Pairing antwortet später); der
+                          // stehende Rahmen oben sagt auch das Nachrücken an — keine zweite Region.
+                          <div
+                            className="flex items-start gap-2 bg-warning-soft border border-warning/30 rounded-xl px-4 py-3 text-start"
+                          >
+                            <Smartphone size={16} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
+                            <span className="text-xs text-warning">{contactPairingWarning}</span>
+                          </div>
+                        )}
+                        <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
+                          {t('qrScreen.scanAnother')}
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Child link — die Bitte ist raus, jetzt ist der Verwalter dran.
+                        1353d: Kein „fertig" mehr an dieser Stelle — verknüpft ist
+                        erst, wenn der Verwalter bestätigt hat. Was fehlt und wer es
+                        auflösen kann, steht darum hier (**P14**). */}
+                    {scanResult.type === "child-link" && childLinkRequested && (
+                      <div className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
+                        <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
+                          <Hourglass size={28} className="text-icon-pink" aria-hidden="true" />
+                        </div>
+                        <div className="font-bold text-lg">{t('qrScreen.childLinkPending')}</div>
+                        <div className="text-sm text-fg-muted">
+                          {scannedParentName
+                            ? t('qrScreen.childLinkPendingDesc', { name: scannedParentName })
+                            : t('qrScreen.childLinkPendingDescNoName')}
+                        </div>
+                        <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
+                          {t('qrScreen.scanAnother')}
+                        </Button>
+                      </div>
+                    )}
+                  </LiveRegion>
+
                   {/* Gerät koppeln (582e) — neues Gerät tritt diesem Konto bei */}
                   {/* 1951b: Das neue Gerät wartet auf den Verwalter — der Grund steht hier.
                       Nach dem Ja führt derselbe Scan weiter: der Server sagt dann Ja. */}
@@ -886,25 +996,35 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupleQuestion')}</div>
                         </div>
                       </div>
-                      {deviceCoupleState === "sending" && deviceShownCode ? (
+                      {/* Stehende Hülle, damit die Ansage-Bereiche darin schon vor dem
+                          Tippen auf „Koppeln" da sind (0.1.64) — sonst blieben „Sende…"
+                          und der Fehler stumm. Der Fehler-Rahmen sitzt IN der Hülle statt
+                          als letztes Kind der `space-y-4`-Karte: leer gäbe er sonst dem
+                          Kind davor einen Abstand nach unten (Tailwind v4: margin-block-end). */}
+                      <div>
+                      <div className="space-y-3">
+                      {deviceCoupleState === "sending" && deviceShownCode && (
                         // 1301ab: Baustein 0.1.70, wie in AddDeviceByQrCard.
-                        <div className="space-y-3">
-                          <CodeReadout
-                            value={deviceShownCode}
-                            label={t('settings.deviceAddCodeTitle')}
-                            hint={t('settings.deviceAddCodeHint')}
-                          />
-                          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
+                        <CodeReadout
+                          value={deviceShownCode}
+                          label={t('settings.deviceAddCodeTitle')}
+                          hint={t('settings.deviceAddCodeHint')}
+                        />
+                      )}
+                      <LiveRegion tone="polite">
+                        {deviceCoupleState === "sending" && (deviceShownCode ? (
+                          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted">
                             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
                             <span className="text-sm">{t('settings.deviceAddCodeWaiting')}</span>
                           </div>
-                        </div>
-                      ) : deviceCoupleState === "sending" ? (
-                        <div className="flex items-center justify-center gap-2 py-3 text-fg-muted" role="status">
-                          <Loader2 size={18} className="animate-spin" aria-hidden="true" />
-                          <span className="text-sm">{t('settings.deviceAddSending')}</span>
-                        </div>
-                      ) : (
+                        ) : (
+                          <div className="flex items-center justify-center gap-2 py-3 text-fg-muted">
+                            <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+                            <span className="text-sm">{t('settings.deviceAddSending')}</span>
+                          </div>
+                        ))}
+                      </LiveRegion>
+                      {deviceCoupleState !== "sending" && (
                         <div className="flex gap-3">
                           <Button onClick={handleCoupleDevice} className="flex-1">
                             <Smartphone size={18} aria-hidden="true" />
@@ -921,37 +1041,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           </Button>
                         </div>
                       )}
-                      {scanError && <p className="text-danger text-sm" role="alert">{scanError}</p>}
+                      </div>
+                      <LiveRegion tone="assertive" className="mt-4">
+                        {scanError && <p className="text-danger text-sm">{scanError}</p>}
+                      </LiveRegion>
+                      </div>
                     </SettingsCard>
-                  )}
-
-                  {/* Gerät gekoppelt — Erfolg */}
-                  {scanResult.type === "device" && deviceCoupleState === "sent" && (
-                    <div role="status" className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
-                        <Check size={28} className="text-accent" aria-hidden="true" />
-                      </div>
-                      <div className="font-bold text-lg text-accent">{t('qrScreen.deviceCoupled')}</div>
-                      <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupledDesc')}</div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
-                        {t('qrScreen.scanAnother')}
-                      </Button>
-                    </div>
-                  )}
-
-                  {/* 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht
-                      gemeldet — vermutlich offline. KEIN falscher Erfolg. */}
-                  {scanResult.type === "device" && deviceCoupleState === "unconfirmed" && (
-                    <div className="bg-warning-soft border border-warning/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-warning-soft flex items-center justify-center mx-auto">
-                        <Smartphone size={28} className="text-warning" aria-hidden="true" />
-                      </div>
-                      <div className="font-bold text-lg text-warning" role="status">{t('qrScreen.deviceCoupleUnconfirmed')}</div>
-                      <div className="text-sm text-fg-muted">{t('qrScreen.deviceCoupleUnconfirmedDesc')}</div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
-                        {t('qrScreen.scanAnother')}
-                      </Button>
-                    </div>
                   )}
 
                   {/* Contact */}
@@ -964,6 +1059,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-start gap-3">
                         <AlertCircle size={20} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+                        {/* Kein Ansage-Rahmen: die Absage kommt MIT dem Scan-Ergebnis, die ganze
+                            Ansicht wechselt von der Kamera zur Karte (0.1.64, kein Nachrücken). */}
                         <p className="text-sm text-fg leading-relaxed" role="alert">
                           {t(
                             scanResult.reason === 'offline' ? 'addContact.connectionError'
@@ -977,20 +1074,6 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                         {t('qrScreen.scanAnother')}
                       </Button>
                     </SettingsCard>
-                  )}
-
-                  {scanResult.type === "contact" && guardianAsked && (
-                    <div role="status" className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
-                        <ShieldCheck size={28} className="text-icon-pink" aria-hidden="true" />
-                      </div>
-                      <div className="font-bold text-lg text-icon-pink">{t('childLock.contactAskedTitle')}</div>
-                      <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
-                      <p className="text-sm text-fg-muted leading-relaxed">{t('childLock.contactAskedDesc')}</p>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
-                        {t('qrScreen.scanAnother')}
-                      </Button>
-                    </div>
                   )}
 
                   {scanResult.type === "contact" && !contactAdded && !guardianAsked && (
@@ -1021,6 +1104,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                       <p className="text-sm text-fg-muted">
                         {t(isChildLocked() ? 'childLock.contactAskQuestion' : 'qrScreen.addContactQuestion')}
                       </p>
+                      <div>
                       <div className="flex gap-3">
                         <Button
                           onClick={handleAddContact}
@@ -1039,32 +1123,14 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
-                      {scanError && <p className="text-danger text-sm" role="alert">{scanError}</p>}
-                    </SettingsCard>
-                  )}
-
-                  {/* Contact added success */}
-                  {scanResult.type === "contact" && contactAdded && (
-                    <div role="status" className="bg-accent-soft border border-accent/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center mx-auto">
-                        <UserPlus size={28} className="text-accent" />
+                      {/* Ansage-Bereich steht mit der Karte schon da (0.1.64): sonst bliebe der
+                          Fehler nach „Hinzufügen" stumm. In einer Hülle mit den Knöpfen, damit er
+                          leer nicht als letztes `space-y`-Kind Abstand erzeugt. */}
+                      <LiveRegion tone="assertive" className="mt-4">
+                        {scanError && <p className="text-danger text-sm">{scanError}</p>}
+                      </LiveRegion>
                       </div>
-                      <div className="font-bold text-lg text-accent">{t('addContact.contactAdded')}</div>
-                      <div className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: scanResult.payload.deviceId, displayName: scanResult.payload.displayName })}</div>
-                      {contactPairingWarning && (
-                        <div
-                          role="status"
-                          aria-live="polite"
-                          className="flex items-start gap-2 bg-warning-soft border border-warning/30 rounded-xl px-4 py-3 text-start"
-                        >
-                          <Smartphone size={16} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
-                          <span className="text-xs text-warning">{contactPairingWarning}</span>
-                        </div>
-                      )}
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
-                        {t('qrScreen.scanAnother')}
-                      </Button>
-                    </div>
+                    </SettingsCard>
                   )}
 
                   {/* Child link — Eltern-Kind-Verknüpfung */}
@@ -1095,6 +1161,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                             : t(childLinkSelfDetermined ? 'qrScreen.childLinkConfirmSelfDeterminedNoName' : 'qrScreen.childLinkConfirmNoName')}
                         </div>
                       )}
+                      <div>
                       <div className="flex gap-3 pt-2">
                         <Button
                           onClick={handleLinkParent}
@@ -1114,28 +1181,13 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <X size={18} aria-hidden="true" />
                         </Button>
                       </div>
-                      {scanError && <p className="text-danger text-sm" role="alert">{scanError}</p>}
-                    </div>
-                  )}
-
-                  {/* Child link — die Bitte ist raus, jetzt ist der Verwalter dran.
-                      1353d: Kein „fertig" mehr an dieser Stelle — verknüpft ist
-                      erst, wenn der Verwalter bestätigt hat. Was fehlt und wer es
-                      auflösen kann, steht darum hier (**P14**). */}
-                  {scanResult.type === "child-link" && childLinkRequested && (
-                    <div role="status" className="bg-icon-pink-soft border border-icon-pink/30 rounded-2xl p-5 text-center space-y-3">
-                      <div className="w-16 h-16 rounded-full bg-icon-pink-soft flex items-center justify-center mx-auto">
-                        <Hourglass size={28} className="text-icon-pink" aria-hidden="true" />
+                      {/* Ansage-Bereich steht mit der Karte schon da (0.1.64): sonst bliebe der
+                          Fehler nach „Verknüpfen" stumm. In einer Hülle mit den Knöpfen, damit er
+                          leer nicht als letztes `space-y`-Kind Abstand erzeugt. */}
+                      <LiveRegion tone="assertive" className="mt-3">
+                        {scanError && <p className="text-danger text-sm">{scanError}</p>}
+                      </LiveRegion>
                       </div>
-                      <div className="font-bold text-lg">{t('qrScreen.childLinkPending')}</div>
-                      <div className="text-sm text-fg-muted">
-                        {scannedParentName
-                          ? t('qrScreen.childLinkPendingDesc', { name: scannedParentName })
-                          : t('qrScreen.childLinkPendingDescNoName')}
-                      </div>
-                      <Button variant="secondary" size="sm" onClick={resetScan} className="mt-2 border border-line">
-                        {t('qrScreen.scanAnother')}
-                      </Button>
                     </div>
                   )}
 
@@ -1273,9 +1325,12 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           <div className="text-sm text-fg-muted">{t('settings.themeSharePrivacy')}</div>
                         </div>
                       </div>
-                      {themeApplied ? (
-                        <p role="status" className="text-sm text-accent">{t('settings.themeShareApplied')}</p>
-                      ) : (
+                      {/* Ansage-Bereich steht mit der Karte schon da (0.1.64): sonst bliebe
+                          „übernommen" nach dem Tippen stumm. */}
+                      <LiveRegion tone="polite">
+                        {themeApplied && <p className="text-sm text-accent">{t('settings.themeShareApplied')}</p>}
+                      </LiveRegion>
+                      {!themeApplied && (
                         <p className="text-sm text-fg-muted">{t('qrScreen.themeQuestion')}</p>
                       )}
                       <div className="flex gap-3">

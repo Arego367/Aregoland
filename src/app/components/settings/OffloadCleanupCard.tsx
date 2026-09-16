@@ -12,6 +12,7 @@ import { CheckCircle2, Clock, PackageOpen, RefreshCw, Loader2 } from "lucide-rea
 import { loadIdentity } from "@/app/auth/identity";
 import { reconcileOffload, cleanupOffload, type OffloadStatus, type OffloadCleanupResult } from "@/app/lib/cloud-offload-engine";
 import StatusCard from "../StatusCard";
+import LiveRegion from "../LiveRegion";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -147,20 +148,26 @@ export default function OffloadCleanupCard({ t, isOpen, onToggle }: Props): JSX.
       <div className="p-3 space-y-3">
         {renderStatus()}
 
-        {error && (
-          <div role="alert" className="rounded-md border border-danger/40 bg-danger-soft p-3 text-sm text-danger">
-            {error}
-          </div>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
+          {error && (
+            <div className="rounded-md border border-danger/40 bg-danger-soft p-3 text-sm text-danger">
+              {error}
+            </div>
+          )}
+        </LiveRegion>
 
-        {result && (
-          <div role="status" className="rounded-md border border-accent/30 bg-accent-soft p-3 text-sm text-fg">
-            {t("settings.offloadCleanupDone", { count: result.cleanedCount, size: formatBytes(result.cleanedBytes) })}
-            {result.uploadedCount > 0 && ` ${t("settings.offloadCleanupUploaded", { count: result.uploadedCount })}`}
-            {result.skippedCount > 0 && ` ${t("settings.offloadCleanupSkipped", { count: result.skippedCount })}`}
-            {result.unverifiedCount > 0 && ` ${t("settings.offloadCleanupUnverified", { count: result.unverifiedCount })}`}
-          </div>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+        <LiveRegion tone="polite">
+          {result && (
+            <div className="rounded-md border border-accent/30 bg-accent-soft p-3 text-sm text-fg">
+              {t("settings.offloadCleanupDone", { count: result.cleanedCount, size: formatBytes(result.cleanedBytes) })}
+              {result.uploadedCount > 0 && ` ${t("settings.offloadCleanupUploaded", { count: result.uploadedCount })}`}
+              {result.skippedCount > 0 && ` ${t("settings.offloadCleanupSkipped", { count: result.skippedCount })}`}
+              {result.unverifiedCount > 0 && ` ${t("settings.offloadCleanupUnverified", { count: result.unverifiedCount })}`}
+            </div>
+          )}
+        </LiveRegion>
 
         <SettingsCard padding="sm" className="text-sm text-fg-muted">
           {t("settings.offloadSafetyNote")}

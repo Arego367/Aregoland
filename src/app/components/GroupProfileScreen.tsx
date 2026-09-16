@@ -245,9 +245,8 @@ export default function GroupProfileScreen({
               <UsersIcon size={16} aria-hidden="true" />
             </span>
           </button>
-          {avatarNote && (
-            <InlineError id="gruppenbild-absage" className="justify-center">{t("groupProfile.avatarSoon")}</InlineError>
-          )}
+          {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+          <InlineError id="gruppenbild-absage" className="justify-center">{avatarNote ? t("groupProfile.avatarSoon") : null}</InlineError>
 
           {editingName ? (
             <div className="mt-4 flex items-center gap-2 w-full max-w-xs">
@@ -312,7 +311,8 @@ export default function GroupProfileScreen({
               <span className="text-xs">{t("groupProfile.video")}</span>
             </Button>
           </div>
-          {callError && <InlineError id="gruppen-anruf-absage">{callError}</InlineError>}
+          {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+          <InlineError id="gruppen-anruf-absage">{callError}</InlineError>
         </section>
 
         {/* 11.11: Safe-Space-Hinweis — Mitglieder folgen der Verwalter-Beziehung. */}

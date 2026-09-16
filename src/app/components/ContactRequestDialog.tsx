@@ -6,6 +6,7 @@ import Button from './Button';
 import type { IncomingContactRequest } from '@/app/lib/contact-requests';
 import { resolveContactRequestName } from '@/app/lib/app-helpers';
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 
 interface ContactRequestDialogProps {
   /** Offene Anfrage, oder null wenn der Dialog geschlossen ist. */
@@ -76,14 +77,16 @@ export function ContactRequestDialog({
           {/* Angenommen — und was daraus wurde. Der Kontakt steht ab jetzt in
               der Liste; ob die Antwort SCHON beim anderen ist, sieht man dort
               aber nicht. Darum bleibt das Blatt stehen und sagt es (0.1.56). */}
-          {result && (
-            <div className="space-y-3">
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): das Ergebnis kommt nach dem
+              Annehmen — sonst bliebe es beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className="mb-3">
+            {result && (
               <NoticeBox tone="accent" icon={<UserCheck size={16} aria-hidden="true" />}>
-                <p role="status">{result}</p>
+                <p>{result}</p>
               </NoticeBox>
-              <Button block onClick={onClose}>{t('common.done')}</Button>
-            </div>
-          )}
+            )}
+          </LiveRegion>
+          {result && <Button block onClick={onClose}>{t('common.done')}</Button>}
           {!result && (
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">

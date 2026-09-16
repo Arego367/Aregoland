@@ -10,6 +10,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import CollapsibleSection from './CollapsibleSection';
 import SectionTile from './SectionTile';
 import VerifyWallNotice from './VerifyWallNotice';
+import LiveRegion from './LiveRegion';
 import { UserIdentity, buildDirectorySearchUrl } from '@/app/auth/identity';
 import { StoredContact, saveContact, isNonceUsed, markNonceUsed, loadContacts, isBlocked } from '@/app/auth/contacts';
 import { ensureContactChat } from '@/app/lib/contact-link';
@@ -194,12 +195,16 @@ function SearchView({
         ]}
       />
 
-      {dir.error && (
-        <div className="flex items-center gap-2 bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
-          <AlertCircle size={14} className="text-danger shrink-0" aria-hidden="true" />
-          <p className="text-xs text-danger">{dir.error}</p>
-        </div>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
+          Abruf — sonst bliebe er beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {dir.error && (
+          <div className="flex items-center gap-2 bg-danger-soft border border-danger/30 rounded-xl px-3 py-2">
+            <AlertCircle size={14} className="text-danger shrink-0" aria-hidden="true" />
+            <p className="text-xs text-danger">{dir.error}</p>
+          </div>
+        )}
+      </LiveRegion>
 
       {/* Lade-Spinner beim Erst-Abruf */}
       {dir.loading && !dir.loaded && (
@@ -208,12 +213,15 @@ function SearchView({
         </div>
       )}
 
-      {/* Treffer-Zähler */}
-      {dir.loaded && !dir.error && dir.profiles.length > 0 && (
-        <p className="text-xs text-fg-muted text-center" aria-live="polite">
-          {t('addContact.browseCount', { count: visible.length })}
-        </p>
-      )}
+      {/* Treffer-Zähler. Ansage-Bereich steht vorher schon da (0.1.64): die Zahl
+          kommt nach dem Abruf — sonst bliebe sie beim ersten Erscheinen stumm. */}
+      <LiveRegion tone="polite">
+        {dir.loaded && !dir.error && dir.profiles.length > 0 && (
+          <p className="text-xs text-fg-muted text-center">
+            {t('addContact.browseCount', { count: visible.length })}
+          </p>
+        )}
+      </LiveRegion>
 
       {/* Niemand öffentlich auffindbar */}
       {dir.loaded && !dir.error && dir.profiles.length === 0 && (
@@ -451,16 +459,16 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
           <ShieldCheck size={14} className="text-accent" />
           <span className="text-xs text-accent">{t('addContact.p2pReady')}</span>
         </div>
-        {pairingWarning && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-start gap-2 bg-warning-soft border border-warning/30 rounded-xl px-4 py-3 text-start"
-          >
-            <AlertCircle size={16} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
-            <span className="text-xs text-warning">{pairingWarning}</span>
-          </div>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): die Warnung kommt erst nach
+            dem Handshake — sonst bliebe sie stumm. */}
+        <LiveRegion tone="polite">
+          {pairingWarning && (
+            <div className="flex items-start gap-2 bg-warning-soft border border-warning/30 rounded-xl px-4 py-3 text-start">
+              <AlertCircle size={16} className="text-warning mt-0.5 shrink-0" aria-hidden="true" />
+              <span className="text-xs text-warning">{pairingWarning}</span>
+            </div>
+          )}
+        </LiveRegion>
       </motion.div>
     );
   }

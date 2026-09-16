@@ -250,6 +250,8 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
           if (outsideClosable) onClose();
         }}
       />
+      {/* Kein Ansage-Bereich nötig (0.1.64): `dialog`/`alertdialog` ist keine Live-Region —
+          angesagt wird der Dialog, weil der Fokus beim Öffnen hineinwandert (s. oben). */}
       <div
         ref={setContentNode}
         role={alert ? 'alertdialog' : 'dialog'}

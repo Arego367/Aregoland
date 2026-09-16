@@ -255,7 +255,7 @@ test.describe("Support-Chat: Anhang geht nicht raus", () => {
     await expect(warnung).toContainText("nicht mehr lesen");
     await expect(warnung).toContainText("noch einmal an");
     // Kein Fehler-Ton: es ging etwas raus.
-    await expect(page.locator(`${HOST} [role=alert]`)).toHaveCount(0);
+    await expect(page.locator(`${HOST} [role=alert]:not(:empty)`)).toHaveCount(0);
 
     // HALT 4 — der Verlauf zeigt die eigene Nachricht, der Entwurf ist leer, und die
     // Sprechblase behauptet KEINEN Anhang (P16: die Zahl muss wahr sein).
@@ -283,7 +283,7 @@ test.describe("Support-Chat: Anhang geht nicht raus", () => {
     await expect.poll(() => cap.finalize, { message: "/support/finalize nie gerufen" }).not.toBeNull();
 
     // HALT 1 — Fehler-Ton, nicht Warnung, nicht Erfolg.
-    const fehler = page.locator(`${HOST} [role=alert]`);
+    const fehler = page.locator(`${HOST} [role=alert]:not(:empty)`);
     await expect(fehler, "Fehler-Box fehlt — ein Fehlschlag wurde als Erfolg gemeldet").toBeVisible();
     await expect(fehler).toContainText("konnte nicht gesendet werden");
     await expect(page.locator(HOST).getByText("Deine Nachricht ist angekommen", { exact: false })).toHaveCount(0);
@@ -336,7 +336,7 @@ test.describe("Support-Chat: Anhang geht nicht raus", () => {
       page.locator(HOST).getByText("Deine Nachricht ist angekommen", { exact: false }),
       "Warnung ohne Verlust",
     ).toHaveCount(0);
-    await expect(page.locator(`${HOST} [role=alert]`)).toHaveCount(0);
+    await expect(page.locator(`${HOST} [role=alert]:not(:empty)`)).toHaveCount(0);
 
     // HALT 2 — und die Sprechblase zählt den Anhang jetzt sehr wohl mit.
     await expect(page.locator(HOST).getByText("1 Anhang", { exact: false })).toBeVisible();

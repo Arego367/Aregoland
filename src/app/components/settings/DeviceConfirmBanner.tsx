@@ -17,6 +17,7 @@ import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import Button from "../Button";
 import SectionTile from "../SectionTile";
 import {
@@ -87,14 +88,18 @@ export default function DeviceConfirmBanner() {
 
   return (
     <>
+      {/* Kein Ansage-Bereich nötig: steht beim Öffnen der Seite schon da (beim Rendern gelesen); seine Richtung ist das Verschwinden nach dem Bestätigen. */}
       <NoticeBox tone="warning" icon={<ShieldAlert size={20} aria-hidden="true" />}>
         <p className="text-sm font-medium text-fg">{t("deviceTrust.bannerTitle")}</p>
         <p className="mt-1 leading-relaxed">
           {oneTap ? t("deviceTrust.bannerBodyOneTap") : t("deviceTrust.bannerBody")}
         </p>
-        {oneTap && error && (
-          <NoticeBox tone="danger" className="mt-3"><p role="alert">{error}</p></NoticeBox>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
+          {oneTap && error && (
+            <NoticeBox tone="danger" className="mt-3"><p>{error}</p></NoticeBox>
+          )}
+        </LiveRegion>
         <Button
           variant="warn"
           onClick={oneTap ? handleOneTap : () => { setInput(""); setError(null); setOpen(true); }}

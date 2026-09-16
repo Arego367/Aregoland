@@ -45,7 +45,7 @@ async function mount(page: Page): Promise<void> {
 const order = (page: Page) => page.getByTestId('order').innerText();
 const clicks = (page: Page) => page.getByTestId('clicks').innerText();
 /** Ansage-Region der ERSTEN Liste (der Aufbau hat zwei). */
-const liveRegion = (page: Page) => page.locator('[aria-live="assertive"]').first();
+const liveRegion = (page: Page) => page.locator('span[aria-live="assertive"]').first();
 
 /** Mitte eines Elements im Fenster. */
 async function centerOf(page: Page, testId: string): Promise<{ x: number; y: number }> {

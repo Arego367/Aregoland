@@ -77,6 +77,7 @@ import { markDeviceNeedsInitialSnapshot, clearSyncDecryptFailure, stopDeviceSync
 import QrCodeTile from "../QrCodeTile";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import TextField from "../TextField";
 import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE } from "@/app/lib/pairing-code-gate";
 import { writeLocal } from "@/app/lib/local-store";
@@ -421,11 +422,44 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
 
   return (
     <div className="space-y-3">
-        {error && (
-          <NoticeBox tone="danger" className="text-sm">
-            <p role="alert">{error}</p>
-          </NoticeBox>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
+          {error && (
+            <NoticeBox tone="danger" className="text-sm">
+              <p>{error}</p>
+            </NoticeBox>
+          )}
+        </LiveRegion>
+
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): „wird übernommen" löst
+            den Code-Zweig ab, als eigener Zweig kam es samt Rolle herein und blieb stumm. */}
+        <LiveRegion tone="polite">
+          {canReceive && state === "applying" && (
+            <div className="flex flex-col items-center gap-3 py-6 text-fg-muted">
+              <Loader2 size={24} className="animate-spin text-accent" aria-hidden="true" />
+              <p className="text-sm">{t("settings.deviceRelinkApplying")}</p>
+            </div>
+          )}
+        </LiveRegion>
+
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): die Frage „anderes Konto
+            übernehmen?" kommt mit einem fremden Anker, während der Mensch wartet.
+            Die Knöpfe stehen unten im Zweig, nicht im Bereich — angesagt werden Frage und Warnung. */}
+        <LiveRegion tone="assertive">
+          {canReceive && state === "confirm" && (
+            <div className="space-y-3">
+              <div className="flex items-start gap-2">
+                <ArrowRightLeft size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="text-sm text-fg leading-relaxed">
+                  {t("settings.deviceRelinkSwitchIntro", { account: switchTarget ?? "" })}
+                </p>
+              </div>
+              <NoticeBox tone="warning">
+                <p>{t("settings.deviceRelinkSwitchWarning")}</p>
+              </NoticeBox>
+            </div>
+          )}
+        </LiveRegion>
 
         {!canReceive ? (
           // P14: der Grund steht dort, wo es nicht ging — und der Weg zurück
@@ -438,40 +472,29 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               <X size={18} aria-hidden="true" /> {t("common.cancel")}
             </Button>
           </div>
-        ) : state === "applying" ? (
-          <div className="flex flex-col items-center gap-3 py-6 text-fg-muted" role="status">
-            <Loader2 size={24} className="animate-spin text-accent" aria-hidden="true" />
-            <p className="text-sm">{t("settings.deviceRelinkApplying")}</p>
-          </div>
-        ) : state === "confirm" ? (
-          <div className="space-y-3">
-            <div className="flex items-start gap-2">
-              <ArrowRightLeft size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
-              <p className="text-sm text-fg leading-relaxed">
-                {t("settings.deviceRelinkSwitchIntro", { account: switchTarget ?? "" })}
-              </p>
-            </div>
-            <NoticeBox tone="warning">
-              <p role="alert">{t("settings.deviceRelinkSwitchWarning")}</p>
-            </NoticeBox>
-            <div className="space-y-2">
-              <Button variant="danger" block onClick={confirmSwitch}>
-                {t("settings.deviceRelinkSwitchConfirm")}
-              </Button>
-              <Button variant="secondary" block onClick={stopReceiving}>
-                <X size={18} aria-hidden="true" /> {t("common.cancel")}
-              </Button>
-            </div>
+        ) : state === "applying" ? null : state === "confirm" ? (
+          // Frage und Warnung stehen oben im Ansage-Bereich; hier nur die Knöpfe.
+          <div className="space-y-2">
+            <Button variant="danger" block onClick={confirmSwitch}>
+              {t("settings.deviceRelinkSwitchConfirm")}
+            </Button>
+            <Button variant="secondary" block onClick={stopReceiving}>
+              <X size={18} aria-hidden="true" /> {t("common.cancel")}
+            </Button>
           </div>
         ) : (state === "waiting" || state === "code") && qr ? (
           <div className="space-y-3">
             {/* 1301ab: Code-Feld über dem QR — der QR bleibt stehen, damit ein
                 zuerst eingetroffener fremder Anker den echten nicht verdrängt. */}
-            {state === "code" && legacySeen && (
-              <NoticeBox tone="warning">
-                <p role="status">{t("settings.deviceRelinkCodeOldDevice")}</p>
-              </NoticeBox>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt mit
+                einem eintreffenden Anker, während der QR schon steht. */}
+            <LiveRegion tone="polite">
+              {state === "code" && legacySeen && (
+                <NoticeBox tone="warning">
+                  <p>{t("settings.deviceRelinkCodeOldDevice")}</p>
+                </NoticeBox>
+              )}
+            </LiveRegion>
             {state === "code" && codedSeen && (
               <div className="space-y-3">
                 <TextField

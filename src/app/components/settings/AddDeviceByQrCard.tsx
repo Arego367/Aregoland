@@ -33,6 +33,7 @@ import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
@@ -215,7 +216,10 @@ export default function AddDeviceByQrCard({
         </div>
       </div>
 
-      {(error || cameraError) && <NoticeBox tone="danger" className="text-sm"><p role="alert">{error || cameraError}</p></NoticeBox>}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {(error || cameraError) && <NoticeBox tone="danger" className="text-sm"><p>{error || cameraError}</p></NoticeBox>}
+      </LiveRegion>
 
       {/* 1951b: Geräte, deren Code hier gelesen wurde und die auf den Verwalter warten. */}
       {!deliver && <SentDeviceHoldsList t={t} busy={state === 'sending' || state === 'code'} onConnect={(target) => void deliverAnchor(target)} />}
@@ -225,36 +229,54 @@ export default function AddDeviceByQrCard({
       {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher wurde er
           lautlos verworfen und die Kamera lief weiter — der Mensch hielt sein
           Handy hin und wartete auf etwas, das nie kam (**P14**). */}
-      {scannedOther && <ScannedElsewhereNotice result={scannedOther} onRetry={rescan} />}
+      <ScannedElsewhereNotice result={scannedOther ?? null} onRetry={rescan} />
 
-      {state === 'sent' ? (
-        <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-          <p role="status">{sentText ?? t('settings.deviceAddSent')}</p>
-        </NoticeBox>
-      ) : state === 'unconfirmed' ? (
-        // 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht gemeldet —
-        // vermutlich offline. KEIN falscher Erfolg, Hinweis statt Häkchen.
-        <NoticeBox tone="warning" className="space-y-3">
-          <p role="status">{t('settings.deviceAddUnconfirmed')}</p>
-          <Button variant="secondary" block onClick={() => { setState('idle'); setError(null); }}>
-            {t('settings.deviceAddRetry')}
-          </Button>
-        </NoticeBox>
-      ) : state === 'code' && shownCode ? (
-        // 1301ab: Der Code steht hier und NUR hier — wer den QR des neuen Geräts
-        // gesehen hat, kennt ihn nicht. Baustein 0.1.70.
-        <div className="space-y-3">
-          <CodeReadout
-            value={shownCode}
-            label={t('settings.deviceAddCodeTitle')}
-            hint={t('settings.deviceAddCodeHint')}
-          />
-          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
+      {/* 1301ab: Der Code steht hier und NUR hier — wer den QR des neuen Geräts
+          gesehen hat, kennt ihn nicht. Baustein 0.1.70. Er steht VOR dem
+          Ansage-Bereich und nicht darin: `CodeReadout` trägt selbst eine
+          Live-Region („Kopiert"), und die darf nicht in einer zweiten sitzen. */}
+      {state === 'code' && shownCode && (
+        <CodeReadout
+          value={shownCode}
+          label={t('settings.deviceAddCodeTitle')}
+          hint={t('settings.deviceAddCodeHint')}
+        />
+      )}
+
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): Gesendet, Unbestätigt,
+          Warten und Senden springen um, während der Mensch schon hier ist —
+          als eigene Zweige im Ternary kamen sie samt Rolle herein und blieben stumm. */}
+      <LiveRegion tone="polite">
+        {state === 'sent' && (
+          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+            <p>{sentText ?? t('settings.deviceAddSent')}</p>
+          </NoticeBox>
+        )}
+        {state === 'unconfirmed' && (
+          // 582i: Anker abgeschickt, aber das neue Gerät hat sich nicht gemeldet —
+          // vermutlich offline. KEIN falscher Erfolg, Hinweis statt Häkchen.
+          <NoticeBox tone="warning" className="space-y-3">
+            <p>{t('settings.deviceAddUnconfirmed')}</p>
+            <Button variant="secondary" block onClick={() => { setState('idle'); setError(null); }}>
+              {t('settings.deviceAddRetry')}
+            </Button>
+          </NoticeBox>
+        )}
+        {state === 'code' && !!shownCode && (
+          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted">
             <Loader2 size={16} className="animate-spin" aria-hidden="true" />
             <span className="text-sm">{t('settings.deviceAddCodeWaiting')}</span>
           </div>
-        </div>
-      ) : scanActive ? (
+        )}
+        {state === 'sending' && !scanActive && !pasteActive && (
+          <div className="flex items-center justify-center gap-2 py-4 text-fg-muted">
+            <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+            <span className="text-sm">{t('settings.deviceAddSending')}</span>
+          </div>
+        )}
+      </LiveRegion>
+
+      {state === 'sent' || state === 'unconfirmed' || (state === 'code' && shownCode) ? null : scanActive ? (
         <div className="space-y-3">
           {/* bg-black bleibt: das ist die Flaeche, auf der das Kamerabild laeuft —
               Inhalt, keine Theme-Flaeche (0.1.27). */}
@@ -287,12 +309,7 @@ export default function AddDeviceByQrCard({
             </Button>
           </div>
         </div>
-      ) : state === 'sending' ? (
-        <div className="flex items-center justify-center gap-2 py-4 text-fg-muted" role="status">
-          <Loader2 size={18} className="animate-spin" aria-hidden="true" />
-          <span className="text-sm">{t('settings.deviceAddSending')}</span>
-        </div>
-      ) : showCodeActive ? (
+      ) : state === 'sending' ? null : showCodeActive ? (
         <ShowThisDeviceCodePanel t={t} isOpen onClose={() => setShowCodeActive(false)} />
       ) : (
         <div className="space-y-2">

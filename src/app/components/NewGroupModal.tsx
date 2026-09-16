@@ -263,7 +263,8 @@ export default function NewGroupModal({
         </div>
       )}
       <footer className="px-4 py-3 border-t border-line flex flex-col gap-2">
-        {requestError && <InlineError id={errorId}>{requestError}</InlineError>}
+        {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+        <InlineError id={errorId}>{requestError}</InlineError>
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">
             {t("common.cancel")}

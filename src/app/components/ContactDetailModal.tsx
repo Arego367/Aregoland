@@ -32,6 +32,7 @@ import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import i18n from "@/i18n/i18n";
+import LiveRegion from "@/app/components/LiveRegion";
 import { sendContactShare } from "@/app/lib/contact-pairing";
 import { resolveShareableSenderName } from "@/app/lib/app-helpers";
 
@@ -974,9 +975,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               <p className="text-[11px] text-fg-muted px-1">{t('contactDetail.insertAtChildOlderHint')}</p>
             )}
 
-            {insertFailed && (
-              <p className="text-sm text-danger" role="alert">{t('contactDetail.insertAtChildError')}</p>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+                Eintragen — sonst bliebe sie beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive">
+              {insertFailed && (
+                <p className="text-sm text-danger">{t('contactDetail.insertAtChildError')}</p>
+              )}
+            </LiveRegion>
 
             <AlertDialogCancel asChild>
               <Button variant="ghost" block disabled={!!insertingChildId} className="border border-line text-fg-muted">
@@ -1048,9 +1053,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
               })}
             </div>
 
-            {shareFailed && (
-              <p className="text-sm text-danger" role="alert">{t('contactDetail.shareContactError')}</p>
-            )}
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+                Teilen — sonst bliebe sie beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive">
+              {shareFailed && (
+                <p className="text-sm text-danger">{t('contactDetail.shareContactError')}</p>
+              )}
+            </LiveRegion>
 
             <AlertDialogCancel asChild>
               <Button variant="ghost" block disabled={!!sharingToId} className="border border-line text-fg-muted">

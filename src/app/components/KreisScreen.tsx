@@ -65,6 +65,7 @@ import {
   AlertDialogCancel,
 } from "./ui/AppDialog";
 import InlineError from "./InlineError";
+import LiveRegion from "./LiveRegion";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
@@ -1391,9 +1392,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       {t("kreis.groupCreateWithdraw")}
                     </Button>
                   </div>
-                  {creationWithdrawError === c.requestId && (
-                    <InlineError id={`creation-withdraw-${c.requestId}`}>{t("kreis.groupCreateWithdrawFailed")}</InlineError>
-                  )}
+                  {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+                  <InlineError id={`creation-withdraw-${c.requestId}`}>{creationWithdrawError === c.requestId ? t("kreis.groupCreateWithdrawFailed") : null}</InlineError>
                 </div>
               );
             })}
@@ -1471,9 +1471,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       {t("kreis.inviteDismiss")}
                     </Button>
                   </div>
-                  {inviteDismissError === inv.groupId && (
-                    <InlineError id={`invite-dismiss-${inv.groupId}`}>{t("kreis.inviteDismissFailed")}</InlineError>
-                  )}
+                  {/* Immer gerendert, nur der Satz ist bedingt (0.1.64, 1745i). */}
+                  <InlineError id={`invite-dismiss-${inv.groupId}`}>
+                    {inviteDismissError === inv.groupId ? t("kreis.inviteDismissFailed") : null}
+                  </InlineError>
                 </div>
               );
             })}
@@ -1610,10 +1611,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       onOpenChat={() => onOpenGroupChat(chat)}
                       onCall={(mediaType) => startGroupCallForGroup(chat, mediaType)}
                       areas={<>
-                        {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe. */}
-                        {groupCallError?.chatId === chat.id && (
-                          <InlineError>{groupCallError.text}</InlineError>
-                        )}
+                        {/* Die Absage zum Gruppen-Anruf steht an DIESER Gruppe.
+                            Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
+                        <InlineError>{groupCallError?.chatId === chat.id ? groupCallError.text : null}</InlineError>
                         {sections}
                       </>}
                     />
@@ -1799,7 +1799,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   else setMomentError({ where: `dismiss:${live.id}`, text: momentBlockedText("storage") });
                 }}
               />
-              {momentError?.where === `dismiss:${live.id}` && <InlineError>{momentError.text}</InlineError>}
+              {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+              <InlineError>{momentError?.where === `dismiss:${live.id}` ? momentError.text : null}</InlineError>
             </div>
           );
           return (
@@ -1834,7 +1835,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 {activeHearts(live).length}
               </Button>
             )}
-            {momentError?.where === `heart:${live.id}` && <InlineError>{momentError.text}</InlineError>}
+            {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+            <InlineError>{momentError?.where === `heart:${live.id}` ? momentError.text : null}</InlineError>
 
             {/* Kommentare — Insert-only, Union per Id. */}
             <div className="space-y-2">
@@ -1851,7 +1853,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               ))}
               {identity && <MomentCommentInput onSend={(text) => commentMoment(live, text)} />}
-              {momentError?.where === `comment:${live.id}` && <InlineError>{momentError.text}</InlineError>}
+              {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+              <InlineError>{momentError?.where === `comment:${live.id}` ? momentError.text : null}</InlineError>
             </div>
 
             {ownDeviceIds.has(live.authorDeviceId) && (
@@ -1866,7 +1869,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 onAction={() => { if (revokeOwnMoment(live)) setMomentView(null); }}
               />
             )}
-            {momentError?.where === `revoke:${live.id}` && <InlineError>{momentError.text}</InlineError>}
+            {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+            <InlineError>{momentError?.where === `revoke:${live.id}` ? momentError.text : null}</InlineError>
 
             {/* Moderation (1323): dieselbe Stelle wie das eigene „Zurückziehen",
                 nur für den Gründer/Admin am FREMDEN Moment. Rückfrage davor —
@@ -1883,7 +1887,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 onAction={() => setModerateConfirm(live)}
               />
             )}
-            {momentError?.where === `moderate:${live.id}` && <InlineError>{momentError.text}</InlineError>}
+            {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+            <InlineError>{momentError?.where === `moderate:${live.id}` ? momentError.text : null}</InlineError>
 
             {/* 1673 (P14): der Knopf fehlt aus einem Grund, und der Grund steht
                 hier. Nur wenn der Knopf wirklich fehlt — sonst wäre er Lärm. */}
@@ -1928,11 +1933,14 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     </Button>
                   }
                 />
-                {certError && (
-                  <NoticeBox tone="danger">
-                    <p role="alert">{t("guardianCert.error")}</p>
-                  </NoticeBox>
-                )}
+                {/* Ansage-Bereich steht vorher schon da (1745): sonst bleibt die Absage beim Erscheinen stumm. */}
+                <LiveRegion tone="assertive">
+                  {certError && (
+                    <NoticeBox tone="danger">
+                      <p>{t("guardianCert.error")}</p>
+                    </NoticeBox>
+                  )}
+                </LiveRegion>
               </>
             )}
           </div>
@@ -2497,7 +2505,8 @@ function PocketMoneySheet({
             </label>
           )}
           <NoticeBox tone="accent">{t("kreis.pocketFromToday")}</NoticeBox>
-          {saveFailed && <InlineError id="pocket-save-error">{t("kreis.pocketSaveFailed")}</InlineError>}
+          {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+          <InlineError id="pocket-save-error">{saveFailed ? t("kreis.pocketSaveFailed") : null}</InlineError>
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={onClose}>{t("common.cancel")}</Button>
             <Button className="flex-1" disabled={!valid} onClick={save}>{t("common.save")}</Button>
@@ -4891,8 +4900,9 @@ function MomentComposeSheet({
           <span className="text-xs text-fg-muted truncate">{t("kreis.memberCount", { count: members.length })}</span>
         </div>
         {/* Die Absage zum gewählten Bild/Video steht im Blatt, unter der
-            Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl. */}
-        {mediaError && <InlineError>{mediaError}</InlineError>}
+            Stelle, an der ausgewählt wird, und bleibt bis zur nächsten Wahl.
+            Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
+        <InlineError>{mediaError}</InlineError>
         <Button
           block
           disabled={!canShare}
@@ -4915,7 +4925,8 @@ function MomentComposeSheet({
         >
           {busy ? t("kreis.composeBusy") : t("kreis.composeShare")}
         </Button>
-        {shareError && <InlineError id="moment-share-error">{shareError}</InlineError>}
+        {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+        <InlineError id="moment-share-error">{shareError}</InlineError>
       </div>
     </AdaptiveSheet>
   );

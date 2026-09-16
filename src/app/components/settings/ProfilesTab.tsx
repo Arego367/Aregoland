@@ -45,6 +45,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import HelpLink from "../HelpLink";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile, { type SectionTileTone } from "../SectionTile";
@@ -396,11 +397,14 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
               Erklaerung — steht jetzt in der Anleitung, der Hilfe-Verweis unten
               zeigt darauf (0.1.12/0.1.34). */}
 
-          {error && (
-            <NoticeBox tone="danger">
-              {error}
-            </NoticeBox>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {error && (
+              <NoticeBox tone="danger">
+                {error}
+              </NoticeBox>
+            )}
+          </LiveRegion>
 
           {/* 510k: Struktur A — eine Karte pro Profil (CollapsibleSection
               variant="card" + SectionTile), Status als StatusCard, Aktionen als

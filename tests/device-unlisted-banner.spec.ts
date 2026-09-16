@@ -37,7 +37,7 @@ function earned(): { lastAt: number; count: number; spanMs: number } {
  * Test irgendeinen fremden Live-Bereich statt des Hinweises.
  */
 function banner(page: Page) {
-  return page.locator('#device-unlisted-host').getByRole('status');
+  return page.locator('#device-unlisted-host [role="status"]:not(:empty)');
 }
 
 async function mount(page: Page, evidence: { lastAt: number; count: number; spanMs: number } | null): Promise<void> {

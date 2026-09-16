@@ -198,7 +198,7 @@ async function mount(page: Page, props: MountProps): Promise<void> {
   }, props);
   // Anker 1: der Streifen steht wirklich da. Ohne ihn misst alles darunter
   // einen leeren Wirt — und eine Abwesenheits-Prüfung besteht dort immer.
-  await expect(page.locator('#incoming-call-host [role="alert"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('#incoming-call-host [role="alert"]:not(:empty)')).toBeVisible({ timeout: 10_000 });
   // Anker 2: der Schalter steht so, wie der Aufbau ihn wollte.
   expect(
     await page.evaluate(async () => {

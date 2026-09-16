@@ -9,6 +9,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { setOwnFskLevel } from "@/app/lib/fsk-actions";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import RadioCardGroup, { type RadioCardOption } from "./RadioCardGroup";
 
 /**
@@ -158,19 +159,27 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       />
 
       {/* Der Grund steht DORT, wo es nicht ging, und bleibt stehen (**P14**). */}
-      {errorCode && (
-        <p role="alert" className="text-sm text-danger">{t(reasonKey(errorCode))}</p>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+          Speichern — sonst bliebe sie beim Erscheinen stumm (im Betrieb beobachtet). */}
+      <LiveRegion tone="assertive">
+        {errorCode && (
+          <p className="text-sm text-danger">{t(reasonKey(errorCode))}</p>
+        )}
+      </LiveRegion>
 
       {/* Nach dem Bitten: eine ruhige Bestätigung, kein Dialog, der etwas
           verlangt. Der letzte Satz ist der wichtige — das Kind soll wissen, dass
           jetzt nichts weiter zu tun ist (Entwurf des Designers). */}
-      {asked !== null && (
-        <NoticeBox tone="accent" icon={<Check size={20} aria-hidden="true" />}>
-          <p className="font-medium">{t("settings.fskChoiceAsked")}</p>
-          <p className="mt-1">{t("settings.fskChoiceAskedBody", { level: asked })}</p>
-        </NoticeBox>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung kommt nach dem
+          Bitten — sonst bliebe sie stumm. */}
+      <LiveRegion tone="polite">
+        {asked !== null && (
+          <NoticeBox tone="accent" icon={<Check size={20} aria-hidden="true" />}>
+            <p className="font-medium">{t("settings.fskChoiceAsked")}</p>
+            <p className="mt-1">{t("settings.fskChoiceAskedBody", { level: asked })}</p>
+          </NoticeBox>
+        )}
+      </LiveRegion>
 
       {/* **R5**: der vorgelesene Name ist derselbe wie der sichtbare — sonst
           hörte ein betreutes Kind „Speichern", während „Fragen" dasteht, und

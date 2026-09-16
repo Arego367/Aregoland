@@ -16,6 +16,7 @@ import {
 } from "@/app/auth/unlock-secret";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import TextField from "./TextField";
 import LockEmergencyPanel, {
   LockEmergencyButton,
@@ -420,14 +421,15 @@ export default function LockScreen({ onUnlock }: Props) {
             </>
           )}
 
-          {error && (
-            <p
-              role="alert"
-              className="mt-4 text-sm text-danger text-center"
-            >
-              {error}
-            </p>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+              Entsperr-Versuch — sonst bliebe sie beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {error && (
+              <p className="mt-4 text-sm text-danger text-center">
+                {error}
+              </p>
+            )}
+          </LiveRegion>
 
           <Button
             variant="ghost"

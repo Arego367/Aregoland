@@ -34,6 +34,7 @@ import TextField from "./TextField";
 import CollapsibleSection from "./CollapsibleSection";
 import ReadoutField from "./ReadoutField";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /**
@@ -1067,28 +1068,30 @@ export default function SupportChatTab({
 
               Die Eingabe darunter bleibt (anders als bei `finalClosed`) — sie ist
               genau der Weg aus diesem Zustand heraus. */}
-          {supportDetached && (
-            /* `role="status"` außen wie beim endgültigen Abschluss: der Hinweis kann
-               auch nachträglich auftauchen, während der Faden offen vor einem liegt
-               (der Hintergrund-Abruf zählt den dritten Fehlgriff voll) — dann muss die
-               Sprachausgabe ihn ansagen. */
-            <div role="status">
+          {/* Ansage-Bereich außen wie beim endgültigen Abschluss: der Hinweis kann
+              auch nachträglich auftauchen, während der Faden offen vor einem liegt
+              (der Hintergrund-Abruf zählt den dritten Fehlgriff voll) — dann muss die
+              Sprachausgabe ihn ansagen. Der Bereich steht vorher schon da (0.1.64),
+              sonst bliebe der Hinweis beim Erscheinen stumm. */}
+          <LiveRegion tone="polite">
+            {supportDetached && (
               <NoticeBox tone="info" icon={<Info size={14} />}>
                 {t("spaces.officialSupportDetachedNotice")}
               </NoticeBox>
-            </div>
-          )}
+            )}
+          </LiveRegion>
 
           {/* 990: ENDGÜLTIG abgeschlossen — hier liest niemand mehr mit, deshalb ist die
               Eingabe darunter weg (nicht nur ausgegraut). Der Verlauf bleibt vollständig
               stehen, gesperrt wird nur das Schreiben. Der Weg zum neuen Anliegen steht
               direkt IM Hinweis, damit niemand erst oben im Verlauf danach suchen muss. */}
-          {supportFinalClosed && (
-            /* `role="status"` liegt außen: die Box ersetzt die Eingabe und taucht auch
-               nachträglich auf (409 nach dem Absenden aus einem alten Tab) — dann muss
-               die Sprachausgabe sie ansagen. Die Box selbst ist der kanonische
-               Hinweis-Baustein (0.1.12), kein Eigenbau-Kasten. */
-            <div role="status">
+          {/* Der Ansage-Bereich liegt außen: die Box ersetzt die Eingabe und taucht auch
+              nachträglich auf (409 nach dem Absenden aus einem alten Tab) — dann muss
+              die Sprachausgabe sie ansagen. Er steht vorher schon da (0.1.64), sonst
+              bliebe sie stumm. Die Box selbst ist der kanonische Hinweis-Baustein
+              (0.1.12), kein Eigenbau-Kasten. */}
+          <LiveRegion tone="polite">
+            {supportFinalClosed && (
               <NoticeBox tone="warning" icon={<Info size={14} />}>
                 <div className="space-y-2">
                   <p>{t("spaces.officialSupportClosedFinalNotice")}</p>
@@ -1099,8 +1102,8 @@ export default function SupportChatTab({
                   </Button>
                 </div>
               </NoticeBox>
-            </div>
-          )}
+            )}
+          </LiveRegion>
 
           {/* Datei-Vorschau — 651a: Foto als Bild-Kachel, Video als stummes Vorschau-
               Video (erster Frame). Bei unbekanntem MIME (Android content://-URI ohne
@@ -1402,29 +1405,29 @@ export default function SupportChatTab({
             </div>
           )}
 
+          {/* Ansage-Bereiche stehen vorher schon da (0.1.64): das Ergebnis kommt nach dem
+              Senden — sonst bliebe es beim Erscheinen stumm. */}
           {/* Fehler — nichts ist rausgegangen. */}
-          {supportResult?.kind === "error" && (
-            <div role="alert">
+          <LiveRegion tone="assertive">
+            {supportResult?.kind === "error" && (
               <NoticeBox tone="danger">{supportResult.text}</NoticeBox>
-            </div>
-          )}
+            )}
+          </LiveRegion>
 
-          {/* 1595: Angekommen, aber ein Anhang blieb zurück. Eigener Ton zwischen den
-              beiden anderen — rot wäre unwahr (die Nachricht steht am Anliegen), grün
-              genauso (etwas fehlt). `role="status"`, nicht `alert`: es ist kein
-              Fehlschlag, aber die Sprachausgabe muss es trotzdem vorlesen. */}
-          {supportResult?.kind === "warn" && (
-            <div role="status">
+          <LiveRegion tone="polite">
+            {/* 1595: Angekommen, aber ein Anhang blieb zurück. Eigener Ton zwischen den
+                beiden anderen — rot wäre unwahr (die Nachricht steht am Anliegen), grün
+                genauso (etwas fehlt). `polite`, nicht `assertive`: es ist kein
+                Fehlschlag, aber die Sprachausgabe muss es trotzdem vorlesen. */}
+            {supportResult?.kind === "warn" && (
               <NoticeBox tone="warning">{supportResult.text}</NoticeBox>
-            </div>
-          )}
+            )}
 
-          {/* 569b: Bestätigung nach „gesendet und gelöscht" */}
-          {supportResult?.kind === "success" && (
-            <div role="status">
+            {/* 569b: Bestätigung nach „gesendet und gelöscht" */}
+            {supportResult?.kind === "success" && (
               <NoticeBox tone="accent">{supportResult.text}</NoticeBox>
-            </div>
-          )}
+            )}
+          </LiveRegion>
         </div>
       </div>
     </div>

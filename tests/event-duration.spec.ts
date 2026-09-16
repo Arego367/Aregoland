@@ -204,7 +204,7 @@ test('ein Bis-Datum vor dem Datum lässt sich nicht speichern', async ({ page })
   await endDateField(page).fill('27.07.2026');
   await endDateField(page).blur();
 
-  await expect(page.getByRole('alert'), 'kein Hinweis auf das falsche Bis-Datum').toContainText('Bis-Datum');
+  await expect(page.locator('[role="alert"]:not(:empty)'), 'kein Hinweis auf das falsche Bis-Datum').toContainText('Bis-Datum');
   // Speichern gesperrt: ein Termin mit umgekehrter Spanne verschwände lautlos.
   await expect(page.getByRole('button', { name: 'Termin erstellen' })).toBeDisabled();
 });

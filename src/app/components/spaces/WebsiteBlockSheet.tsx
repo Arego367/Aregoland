@@ -368,8 +368,9 @@ export default function WebsiteBlockSheet({
       </div>
 
       {/* Die Absage steht unter dem Knopf, der sie ausgelöst hat, und bleibt
-          dort stehen (0.1.56) — kein Toast, der weg ist, bevor er gelesen ist. */}
-      {fehler && <InlineError>{fehler}</InlineError>}
+          dort stehen (0.1.56) — kein Toast, der weg ist, bevor er gelesen ist.
+          Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
+      <InlineError>{fehler}</InlineError>
     </AdaptiveSheet>
   );
 }

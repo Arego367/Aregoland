@@ -11,6 +11,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import GuardianLockNotice from "../GuardianLockNotice";
 import RadioCardGroup from "../RadioCardGroup";
 import ProgressBar from "../ProgressBar";
@@ -367,25 +368,29 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
                 />
               </div>
               {langBusy && <ProgressBar form="indeterminate" label={t('settings.languageLoading')} />}
-              {langFailed && (
-                <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
-                  <div className="space-y-2">
-                    <p>{t('settings.languageOffline')}</p>
-                    {/* Der zweite Anlauf braucht einen frischen Start: der Browser
-                        merkt sich den gescheiterten Ladeversuch und liefert in
-                        dieser Sitzung immer denselben Fehler — auch mit Netz
-                        (Card 0.31). Der Wunsch reist mit und wird beim Start
-                        eingelöst. */}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => { rememberPendingLanguage(langFailed); reloadWithTransition(); }}
-                    >
-                      {t('settings.languageRetry')}
-                    </Button>
-                  </div>
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Sprache ließ sich nicht
+                  laden — kommt nach dem Tippen, sonst bliebe es beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {langFailed && (
+                  <NoticeBox tone="warning" icon={<WifiOff size={14} aria-hidden="true" />}>
+                    <div className="space-y-2">
+                      <p>{t('settings.languageOffline')}</p>
+                      {/* Der zweite Anlauf braucht einen frischen Start: der Browser
+                          merkt sich den gescheiterten Ladeversuch und liefert in
+                          dieser Sitzung immer denselben Fehler — auch mit Netz
+                          (Card 0.31). Der Wunsch reist mit und wird beim Start
+                          eingelöst. */}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => { rememberPendingLanguage(langFailed); reloadWithTransition(); }}
+                      >
+                        {t('settings.languageRetry')}
+                      </Button>
+                    </div>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
               <GuardianLockNotice kategorie="language" />
             </div>
           </CollapsibleSection>

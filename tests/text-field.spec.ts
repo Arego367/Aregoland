@@ -98,7 +98,7 @@ test.describe('Eingabefeld (0.1.37)', () => {
 
     // Farbe allein trägt nie die Bedeutung (0.3): neben der Gefahr-Farbe steht
     // ein Symbol, und die Fehlerzeile hat NICHT dieselbe Farbe wie die Hilfszeile.
-    const errorRow = page.locator(`${HOST} [role="alert"]`);
+    const errorRow = page.locator(`${HOST} [role="alert"]:not(:empty)`);
     await expect(errorRow.locator('svg')).toHaveCount(1);
 
     const errorColor = await errorRow.evaluate((el) => getComputedStyle(el).color);

@@ -14,6 +14,7 @@ import {
   Users as UsersIcon,
 } from "lucide-react";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import AddEntryButton from "./AddEntryButton";
 import TextField from "./TextField";
 import NumberField from "./NumberField";
@@ -1197,9 +1198,11 @@ function ProofSection({
           )}
         </div>
       )}
-      {error && (
-        <div role="alert" className="text-[11px] text-danger">{error}</div>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
+          Hochladen/Öffnen — sonst bliebe er beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {error && <div className="text-[11px] text-danger">{error}</div>}
+      </LiveRegion>
     </div>
   );
 }
@@ -1317,9 +1320,11 @@ function ProofPreview({ attachment, myDeviceId }: ProofPreviewProps) {
             : t("spaces.roomTasks.proofOpen")}
         </button>
       )}
-      {error && (
-        <div role="alert" className="text-[11px] text-danger">{error}</div>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
+          Hochladen/Öffnen — sonst bliebe er beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {error && <div className="text-[11px] text-danger">{error}</div>}
+      </LiveRegion>
     </div>
   );
 }

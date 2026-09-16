@@ -16,6 +16,7 @@ import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
 import Button from "../Button";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import type { UserIdentity } from "@/app/auth/identity";
 import { analyzeGdprMedia, downloadGdprArchive, type GdprMediaAnalysis } from "@/app/lib/gdpr-export";
 
@@ -102,11 +103,15 @@ export default function GdprExportDialog({ open, onClose, identity }: Props) {
         </div>
       )}
 
-      {phase === "error" && (
-        <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
-          {t("settings.gdprExportError")}
-        </NoticeBox>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt erst nach
+          der Analyse bzw. dem Export — sonst bliebe er beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {phase === "error" && (
+          <NoticeBox tone="danger" icon={<AlertTriangle size={14} aria-hidden="true" />}>
+            {t("settings.gdprExportError")}
+          </NoticeBox>
+        )}
+      </LiveRegion>
 
       {analysis != null && (phase === "ready" || phase === "building") && (
         <div className="space-y-3">

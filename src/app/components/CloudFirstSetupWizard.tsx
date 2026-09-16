@@ -19,6 +19,7 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle, DialogDescription } from '@/app/components/ui/AppDialog';
+import LiveRegion from '@/app/components/LiveRegion';
 import {
   ChevronLeft, Cloud, ExternalLink, HardDrive, Loader2, Monitor, Server, X,
 } from 'lucide-react';
@@ -171,11 +172,14 @@ export function CloudFirstSetupWizard({
             </button>
           </div>
 
-          {error && (
-            <div role="alert" className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
-              {error}
-            </div>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {error && (
+              <div className="text-sm text-danger bg-danger-soft border border-danger/30 rounded-lg px-3 py-2 mb-3">
+                {error}
+              </div>
+            )}
+          </LiveRegion>
 
           {step === 'pick' && (
             <>

@@ -25,6 +25,7 @@ import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle
 import { getShellInfo } from "@/app/lib/native/bridge";
 import { getEditionInfo, formatEdition } from "@/app/lib/edition-version";
 import { loadIdentity } from "@/app/auth/identity";
+import LiveRegion from "./LiveRegion";
 
 declare const __GIT_HASH__: string;
 declare const __BUILD_DATE__: string;
@@ -132,22 +133,23 @@ export function AppSecurityStatusBlock() {
           />
         )}
 
-        {bundleStatus === "unknown" && (
-          <div
-            className="bg-warning-soft border border-warning/30 rounded-lg px-3 py-2 mt-2 text-[11px] text-warning leading-relaxed"
-            role="status"
-          >
-            {/* 1420v: Der Host stand hier fest auf `app.aregoland.eu`. Seit alle
-                drei App-Adressen die App selbst ausliefern, wäre das für jeden
-                Zweiten die FALSCHE Adresse — der Satz sagt „wenn du sie von
-                dort hast, ist alles in Ordnung", und ein Sicherheits-Satz, der
-                die falsche Herkunft nennt, ist schlimmer als keiner (**S7**).
-                `serverHost()` nennt den Ort, von dem diese App wirklich kommt:
-                im Browser den eigenen Ursprung, in der eingebetteten Hülle
-                weiterhin `app.aregoland.eu`. */}
-            {t("spaces.officialStatusUnsigned", { domain: serverHost() })}
-          </div>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): der Bündel-Status springt nach
+            dem Versions-Abgleich um — sonst bliebe der Hinweis beim Erscheinen stumm. */}
+        <LiveRegion tone="polite">
+          {bundleStatus === "unknown" && (
+            <div className="bg-warning-soft border border-warning/30 rounded-lg px-3 py-2 mt-2 text-[11px] text-warning leading-relaxed">
+              {/* 1420v: Der Host stand hier fest auf `app.aregoland.eu`. Seit alle
+                  drei App-Adressen die App selbst ausliefern, wäre das für jeden
+                  Zweiten die FALSCHE Adresse — der Satz sagt „wenn du sie von
+                  dort hast, ist alles in Ordnung", und ein Sicherheits-Satz, der
+                  die falsche Herkunft nennt, ist schlimmer als keiner (**S7**).
+                  `serverHost()` nennt den Ort, von dem diese App wirklich kommt:
+                  im Browser den eigenen Ursprung, in der eingebetteten Hülle
+                  weiterhin `app.aregoland.eu`. */}
+              {t("spaces.officialStatusUnsigned", { domain: serverHost() })}
+            </div>
+          )}
+        </LiveRegion>
 
         {shellInfo && (
           <>

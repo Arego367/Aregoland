@@ -136,7 +136,9 @@ export async function messen(betroffen: boolean): Promise<Befund> {
   );
   await warteBisGelegt(betroffen);
 
-  const karte = host().firstElementChild as HTMLElement | null;
+  // Die Karte ist das Kind des Ansage-Bereichs (0.1.64) — der Bereich selbst
+  // steht immer, leer als 1×1-`sr-only`, und zählt nicht als Fläche.
+  const karte = host().firstElementChild?.firstElementChild as HTMLElement | null;
   const kasten = karte?.getBoundingClientRect();
   const knopf = host().querySelector('button');
   const knopfKasten = knopf?.getBoundingClientRect();

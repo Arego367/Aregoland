@@ -22,6 +22,7 @@ import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { DAY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import AddEntryButton from "./AddEntryButton";
 import CollapsibleSection from "./CollapsibleSection";
 import ChoicePills from "./ChoicePills";
@@ -3259,12 +3260,10 @@ export default function CalendarScreen({
                 </motion.div>
               )}
             </AnimatePresence>
-            {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. */}
-            {isCrisisQuery(calSearchQuery) && (
-              <div className="px-4 pb-3">
-                <CrisisHelpCard />
-              </div>
-            )}
+            {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. Der
+                Baustein steht unbedingt da und sagt die Karte an, sobald sie
+                erscheint (1745c, 0.1.64) — kein Tor davor. */}
+            <CrisisHelpCard show={isCrisisQuery(calSearchQuery)} className="px-4 pb-3" />
             {/* Search results */}
             {!isCrisisQuery(calSearchQuery) && (calSearchQuery.trim() || hasActiveSearchFilters) && (
               <div className="px-4 pb-3 max-h-64 overflow-y-auto space-y-1.5">
@@ -5484,9 +5483,13 @@ export function EventFormModal({
         {/* Was die vier Angaben zusammen bedeuten — in einem Satz. Ohne Spanne
             und ohne Mitternachts-Überlauf steht hier nichts. */}
         {spanHint && <p className="text-xs text-fg-muted mb-4">{spanHint}</p>}
-        {endDateInvalid && (
-          <p className="text-xs text-danger mb-4" role="alert">{t('calendar.endDateBeforeStart')}</p>
-        )}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt beim Ändern
+            des Datums — sonst bliebe sie beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
+          {endDateInvalid && (
+            <p className="text-xs text-danger mb-4">{t('calendar.endDateBeforeStart')}</p>
+          )}
+        </LiveRegion>
 
         {/* Dauer — kanonisches Auswahl-Feld (0.1.32) statt der früheren
             Eigenbau-Liste am kleinen Pfeil. Hier wird nur GEWÄHLT: kein

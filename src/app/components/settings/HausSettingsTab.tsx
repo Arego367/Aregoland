@@ -153,6 +153,9 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
                   onChange={() => {}}
                   disabled
                 />
+                {/* Kein Ansage-Rahmen nötig (1745u): dieser Abschnitt erscheint nur mit
+                    der Sperre und ist zugeklappt — der Hinweis wird beim Aufklappen
+                    gelesen, nicht mitten in der Sitzung eingeblendet. */}
                 <GuardianLockNotice kategorie="room_likes" />
               </div>
             </CollapsibleSection>

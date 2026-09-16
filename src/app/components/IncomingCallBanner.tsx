@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from "@/app/components/ui/m
 import { Phone, PhoneOff, Video, MessageSquare } from "lucide-react";
 import Button from "@/app/components/Button";
 import InlineError from "@/app/components/InlineError";
+import LiveRegion from "@/app/components/LiveRegion";
 import i18n from "@/i18n/i18n";
 import { CallTone } from "@/app/lib/call-tone";
 import { loadRejectTemplates, type RejectTemplate } from "@/app/lib/reject-templates";
@@ -143,13 +144,28 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
   }, [roomId, vibrationEnabled]);
 
   return (
+    <>
+    {/* Ansage-Bereich steht immer da (0.1.64): der Banner kommt samt Text herein und
+        blieb mit `role="alert"` am Banner selbst stumm. Angesagt wird nur, WER und WAS
+        anruft — nicht der ganze Banner mit Knöpfen und aufklappender Vorlagen-Liste. */}
+    <LiveRegion tone="assertive" className="sr-only">
+      {incomingCall && nameZeigen && <p>{incomingCall.chatName}</p>}
+      {incomingCall && (
+        <p>
+          {connecting
+            ? i18n.t('call.connecting', { defaultValue: 'Verbindung wird hergestellt …' })
+            : incomingCall.callType === 'video'
+              ? i18n.t('call.incomingVideo')
+              : i18n.t('call.incomingAudio')}
+        </p>
+      )}
+    </LiveRegion>
     <AnimatePresence>
       {incomingCall && (
         <motion.div
           initial={{ y: -100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}
-          role="alert"
           className="fixed top-0 inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_env(safe-area-inset-top))] bg-background backdrop-blur-xl border-b border-line shadow-2xl"
         >
           <div className="max-w-lg mx-auto">
@@ -242,7 +258,8 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
               </div>
             </div>
 
-            {acceptError && <InlineError id="anruf-annehmen-absage">{acceptError}</InlineError>}
+            {/* Immer gerendert, nur der Satz ist bedingt (0.1.64). */}
+            <InlineError id="anruf-annehmen-absage">{acceptError}</InlineError>
 
             {/* 448t: Vorlagen-Auswahl — Tippen lehnt ab UND sendet die Nachricht.
                 `!locked` steht hier ein ZWEITES Mal, obwohl der Knopf darüber
@@ -277,5 +294,6 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
         </motion.div>
       )}
     </AnimatePresence>
+    </>
   );
 }

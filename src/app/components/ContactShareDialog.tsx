@@ -5,6 +5,7 @@ import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@
 import Button from './Button';
 import type { IncomingContactShare } from '@/app/lib/contact-shares';
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import { resolvePeerLabel, resolveContactAlId } from "@/app/lib/app-helpers";
 
 interface ContactShareDialogProps {
@@ -88,15 +89,19 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
             <p className="text-xs text-icon-cyan leading-relaxed">{t('contactShare.hint')}</p>
           </div>
 
-          {result ? (
-            /* Die Anfrage liegt jetzt beim anderen — hier sieht man davon
-               nichts. Also bleibt das Blatt stehen und sagt es (0.1.56). */
-            <div className="space-y-3">
+          {/* Die Anfrage liegt jetzt beim anderen — hier sieht man davon
+              nichts. Also bleibt das Blatt stehen und sagt es (0.1.56).
+              Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe das
+              Ergebnis beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className="mb-3">
+            {result && (
               <NoticeBox tone="accent" icon={<UserPlus size={16} aria-hidden="true" />}>
-                <p role="status">{result}</p>
+                <p>{result}</p>
               </NoticeBox>
-              <Button block onClick={onClose}>{t('common.done')}</Button>
-            </div>
+            )}
+          </LiveRegion>
+          {result ? (
+            <Button block onClick={onClose}>{t('common.done')}</Button>
           ) : (
           <div className="space-y-2">
             <Button variant="primary" block size="lg" onClick={handleRequest} disabled={busy}>

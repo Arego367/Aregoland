@@ -85,6 +85,7 @@ import Tabs from "../Tabs";
 import Toggle from "../Toggle";
 import NoticeBox from "../NoticeBox";
 import InlineError from "../InlineError";
+import LiveRegion from "../LiveRegion";
 import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
 import CollapsibleSection from "../CollapsibleSection";
@@ -2270,7 +2271,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     onChange={() => void handleToggleNickSelfEdit()}
                     disabled={isFsk16Plus}
                   />
-                  {nickSwitchError && <InlineError>{nickSwitchError}</InlineError>}
+                  {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                  <InlineError>{nickSwitchError}</InlineError>
                   {isFsk16Plus && <NoticeBox tone="accent">{t('settings.childNicknameFsk16Auto')}</NoticeBox>}
                 </SettingsCard>
               )}
@@ -2285,11 +2287,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   gehört DORTHIN, wo gespeichert wurde — direkt unter den Knopf
                   (**P14**). Vorher endete dieser Fall in einem stillen `return`,
                   und die Liste zeigte den neuen Namen, als wäre er angekommen. */}
-              {!isSelfDetermined && (profileHeldNotice || profilWartet) && (
-                <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                  <p role="status">{profileHeldNotice || profilWartet}</p>
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt nach dem Speichern — sonst stumm. */}
+              <LiveRegion tone="polite">
+                {!isSelfDetermined && (profileHeldNotice || profilWartet) && (
+                  <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                    <p>{profileHeldNotice || profilWartet}</p>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
 
               {!isSelfDetermined && (
                 <NoticeBox tone="accent" icon={<Bell size={18} aria-hidden="true" />}>
@@ -2362,7 +2367,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       />
                       {/* Die Absage zur Stufe steht unter der Auswahl, an der sie
                           entstanden ist, und bleibt bis zum nächsten Versuch. */}
-                      {fskError && <InlineError>{fskError}</InlineError>}
+                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                      <InlineError>{fskError}</InlineError>
                       </>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
@@ -2397,18 +2403,26 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       bleibt, solange er gilt (`0 App Modul.md` 0.1.56, Abgrenzung
                       „Zustand statt Handlung"); vorher erfuhr man ihn erst NACH
                       einem Tipp, und der Toast war nach vier Sekunden weg. */}
-                  {kindSchluesselFehlt && (
-                    <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                      <p role="status">{t('settings.childSettingNoKey')}</p>
-                    </NoticeBox>
-                  )}
-                  {settingDeliveryError && <InlineError>{settingDeliveryError}</InlineError>}
+                  {/* Ansage-Bereich steht vorher schon da (0.1.64): der Zustand kann umspringen,
+                      während die Karte offen ist — dann bliebe er beim Erscheinen stumm. */}
+                  <LiveRegion tone="polite">
+                    {kindSchluesselFehlt && (
+                      <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                        <p>{t('settings.childSettingNoKey')}</p>
+                      </NoticeBox>
+                    )}
+                  </LiveRegion>
+                  {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                  <InlineError>{settingDeliveryError}</InlineError>
                   {/* 1707: gesetzt, aber beim Kind noch nicht angekommen — bleibt stehen, bis es quittiert. */}
-                  {!kindSchluesselFehlt && einstellungWartet && (
-                    <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                      <p role="status">{einstellungWartet}</p>
-                    </NoticeBox>
-                  )}
+                  {/* Ansage-Bereich steht vorher schon da (0.1.64): „wartet" kommt nach dem Setzen — sonst stumm. */}
+                  <LiveRegion tone="polite">
+                    {!kindSchluesselFehlt && einstellungWartet && (
+                      <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                        <p>{einstellungWartet}</p>
+                      </NoticeBox>
+                    )}
+                  </LiveRegion>
                   <SettingsCard padding="none" className="divide-y divide-line">
                     <ActionRow
                       icon={<Bell size={16} aria-hidden="true" />}
@@ -2461,7 +2475,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     onChange={() => void handleToggleCallsEnabled()}
                     disabled={childSettingSaving}
                   />
-                  {callsSwitchError && <InlineError>{callsSwitchError}</InlineError>}
+                  {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                  <InlineError>{callsSwitchError}</InlineError>
                   {/* 552h: Gefällt-mir/Upvote im Haus — für Kinder per Default aus
                       (EU-Leitlinie 6.3.1.9). Der Verwalter schaltet die Zähler hier
                       bewusst frei. */}
@@ -2522,21 +2537,27 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   <>
                     <p className="text-xs text-fg-muted">{t('settings.childReleaseDesc', { name: childDisplayName })}</p>
                     {/* 1707: „ist jetzt freigegeben" wäre ein falsches Ja, solange es beim Kind noch nicht angekommen ist. */}
-                    {freigabeWartet && (
-                      <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                        <p role="status">{freigabeWartet}</p>
-                      </NoticeBox>
-                    )}
-                    {releaseDone && !freigabeWartet && (
-                      <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                        {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
-                      </NoticeBox>
-                    )}
-                    {releaseFailed && (
-                      <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                        {t('settings.childReleaseFailed')}
-                      </NoticeBox>
-                    )}
+                    {/* Ansage-Bereiche stehen vorher schon da (0.1.64): „wartet", „freigegeben"
+                        und „ging nicht" kommen nach dem Tippen bzw. mit der Quittung des Kindes. */}
+                    <LiveRegion tone="polite">
+                      {freigabeWartet && (
+                        <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                          <p>{freigabeWartet}</p>
+                        </NoticeBox>
+                      )}
+                      {releaseDone && !freigabeWartet && (
+                        <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                          {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
+                        </NoticeBox>
+                      )}
+                    </LiveRegion>
+                    <LiveRegion tone="assertive">
+                      {releaseFailed && (
+                        <NoticeBox tone="danger" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                          {t('settings.childReleaseFailed')}
+                        </NoticeBox>
+                      )}
+                    </LiveRegion>
                     {releaseRows.length === 0 ? (
                       <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
@@ -2744,6 +2765,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               >
                 <div className="p-3 space-y-3">
                   <p className="text-xs text-fg-muted">{t('settings.coGuardianDesc', { name: childDisplayName })}</p>
+                  {/* Ansage-Bereich steht vorher schon da (0.1.64): „niemand sonst" kommt erst
+                      mit der Server-Antwort und löst „lädt" ab — sonst bliebe es stumm. */}
+                  <LiveRegion tone="polite">
+                    {coGuardians !== undefined && coGuardians.length === 0 && (
+                      <NoticeBox tone="info" icon={<Check size={16} aria-hidden="true" />}>
+                        {t('settings.coGuardianNone')}
+                      </NoticeBox>
+                    )}
+                  </LiveRegion>
                   {coGuardians === undefined ? (
                     /* Noch nichts vom Server gehört (der Sofort-Stand kommt aus
                        dem Zwischenspeicher und kennt das Feld nicht). „Niemand
@@ -2753,11 +2783,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                       {t('common.loading')}
                     </div>
-                  ) : coGuardians.length === 0 ? (
-                    <NoticeBox tone="info" icon={<Check size={16} aria-hidden="true" />}>
-                      {t('settings.coGuardianNone')}
-                    </NoticeBox>
-                  ) : (
+                  ) : coGuardians.length === 0 ? null : (
                     <>
                       {/* Ab 12 entscheidet das Kind über seine Verwalter (987), und
                           der Server weist den Verwalter-Auftrag ab. Der Knopf wird
@@ -3059,7 +3085,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               aria-describedby={coGuardianError ? "platz-raeumen-absage" : undefined}
             >{coGuardianBusy ? '...' : t('settings.coGuardianRemove')}</Button>
           </div>
-          {coGuardianError && <InlineError id="platz-raeumen-absage">{coGuardianError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError id="platz-raeumen-absage">{coGuardianError}</InlineError>
         </CenteredDialog>
 
         {/* 417k: Verknüpfung lösen — Bestätigung */}
@@ -3090,7 +3117,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               aria-describedby={unlinkError ? "verknuepfung-absage" : undefined}
             >{unlinking ? '...' : t('settings.childUnlinkTitle')}</Button>
           </div>
-          {unlinkError && <InlineError id="verknuepfung-absage">{unlinkError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError id="verknuepfung-absage">{unlinkError}</InlineError>
         </CenteredDialog>
 
         {/* 503c: Einzelnes Gerät entfernen — Bestätigung */}
@@ -3111,7 +3139,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               aria-describedby={removeDeviceError ? "geraet-weg-absage" : undefined}
             >{removingDevice ? '...' : t('settings.childDeviceRemoveAction')}</Button>
           </div>
-          {removeDeviceError && <InlineError id="geraet-weg-absage">{removeDeviceError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError id="geraet-weg-absage">{removeDeviceError}</InlineError>
         </CenteredDialog>
       </div>
     );
@@ -3225,7 +3254,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <X size={14} aria-hidden="true" /> {t('settings.childLinkRequestReject')}
                       </Button>
                     </div>
-                    {childLinkError && <InlineError id="kind-bitte-absage">{childLinkError}</InlineError>}
+                    {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                    <InlineError id="kind-bitte-absage">{childLinkError}</InlineError>
                   </div>
                 ))}
               </SettingsCard>
@@ -3295,7 +3325,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <X size={14} aria-hidden="true" /> {t('settings.childLinkConsentReject')}
                         </Button>
                       </div>
-                      {consentError && <InlineError id="zweitverwalter-fehler">{consentError}</InlineError>}
+                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                      <InlineError id="zweitverwalter-fehler">{consentError}</InlineError>
                     </div>
                   );
                 })}
@@ -3511,9 +3542,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
                       </div>
-                      {inboxError?.id === req.id && (
-                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
-                      )}
+                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -3582,9 +3612,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
                       </div>
-                      {inboxError?.id === req.id && (
-                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
-                      )}
+                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -3651,9 +3680,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
                       </div>
-                      {inboxError?.id === req.id && (
-                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
-                      )}
+                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -3715,9 +3743,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
                       </div>
-                      {inboxError?.id === req.id && (
-                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
-                      )}
+                      {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -4041,7 +4068,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             >
               <QrCode size={20} aria-hidden="true" /> {t('settings.addChild')}
             </Button>
-            {addChildError && <InlineError id="kind-hinzufuegen-absage">{addChildError}</InlineError>}
+            {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+            <InlineError id="kind-hinzufuegen-absage">{addChildError}</InlineError>
             </>
           ) : (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
@@ -4068,16 +4096,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   schließt daraus, dass nichts passiert ist. Bestätigt wird
                   weiterhin nur an der einen Karte — hier steht der Weg dorthin,
                   kein zweiter Knopf mit derselben Wirkung. */}
-              {childLinkRequests.length > 0 && (
-                <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                  <div className="space-y-2">
-                    <p>{t('settings.addChildRequestArrived', { count: childLinkRequests.length })}</p>
-                    <Button variant="secondary" size="sm" onClick={() => { setShowAddChild(false); setChildLinkCode(null); setChildLinkCodeUnstored(false); }}>
-                      <Inbox size={14} aria-hidden="true" /> {t('settings.addChildRequestOpen')}
-                    </Button>
-                  </div>
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bitte trifft ein, während
+                  der Verwalter hier wartet — sonst bliebe sie beim Erscheinen stumm. */}
+              <LiveRegion tone="polite">
+                {childLinkRequests.length > 0 && (
+                  <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                    <div className="space-y-2">
+                      <p>{t('settings.addChildRequestArrived', { count: childLinkRequests.length })}</p>
+                      <Button variant="secondary" size="sm" onClick={() => { setShowAddChild(false); setChildLinkCode(null); setChildLinkCodeUnstored(false); }}>
+                        <Inbox size={14} aria-hidden="true" /> {t('settings.addChildRequestOpen')}
+                      </Button>
+                    </div>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
               {/* 1589: Der Speicher hat den Einmal-Teil nicht angenommen. Dann
                   gibt es hier keinen Code zu zeigen — ein QR, dessen Teil dieses
                   Gerät nicht wiedererkennt, sähe genauso aus und würde jede Bitte
@@ -4085,16 +4117,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   wer ihn auflösen kann (**P14**): der Mensch, mit Platz auf dem
                   Gerät. Er bleibt stehen, bis es geht — ein neuer Versuch ist
                   einen Knopfdruck entfernt. */}
-              {childLinkCodeUnstored && (
-                <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
-                  <div className="space-y-2">
-                    <p>{t('settings.addChildCodeNotStored')}</p>
-                    <Button variant="secondary" size="sm" onClick={handleGenerateQR}>
-                      <QrCode size={14} aria-hidden="true" /> {t('settings.addChildNewCode')}
-                    </Button>
-                  </div>
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach „Neuer Code" — sonst stumm. */}
+              <LiveRegion tone="assertive">
+                {childLinkCodeUnstored && (
+                  <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
+                    <div className="space-y-2">
+                      <p>{t('settings.addChildCodeNotStored')}</p>
+                      <Button variant="secondary" size="sm" onClick={handleGenerateQR}>
+                        <QrCode size={14} aria-hidden="true" /> {t('settings.addChildNewCode')}
+                      </Button>
+                    </div>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
               {childLinkCode && (
                 <div className="flex flex-col items-center space-y-3">
                   <QrCodeTile value={childLinkCode} ariaLabel={t('settings.addChild')} maxWidthClass="max-w-[240px]" />
@@ -4146,92 +4181,98 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   <SectionTile icon={HeartHandshake} tone="pink" />
                   <div><p className="font-medium">{t('settings.fskParentTitle')}</p><p className="text-xs text-fg-muted">{t('settings.fskParentDesc')}</p></div>
                 </div>
-                {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") ? (
-                  <div className="flex items-center gap-2 justify-center py-2">
-                    <Check size={18} className="text-accent" />
-                    <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked || t('settings.fskParentDefault') })}</p>
-                  </div>
-                ) : parentPending ? (
-                  /* 1353d: Die Bitte ist raus — verknüpft ist noch nichts. Was
-                     fehlt und wer es auflösen kann, steht hier stehend statt als
-                     Toast (**P14**). Lehnt der Verwalter ab oder läuft die Frist
-                     ab, wechselt derselbe Block auf den Grund und bietet einen
-                     neuen Anlauf an. */
-                  <div className="space-y-2 py-1" role="status">
-                    {/* 1586: Sitzt schon ein Verwalter auf diesem Konto, wartet die
-                        Bitte auf SEINE Zustimmung — und das ist ein anderer Grund
-                        als „der Neue hat noch nicht bestätigt". Wer beides gleich
-                        benennt, schickt das Kind zum Falschen (**P14**: der Grund
-                        sagt, wer ihn auflösen kann). Verknüpft ist in beiden Fällen
-                        nichts (**P16**). */}
-                    <NoticeBox
-                      tone={(parentPending.declinedAt || parentPending.consentDeclinedBy) ? "warning" : "info"}
-                      icon={(parentPending.declinedAt || parentPending.consentDeclinedBy)
-                        ? <X size={16} aria-hidden="true" />
-                        : <Hourglass size={16} aria-hidden="true" />}
-                    >
-                      {parentPending.declinedAt
-                        ? t('settings.fskParentDeclined')
-                        : parentPending.consentDeclinedBy
-                          ? t('settings.fskParentConsentDeclined', { name: parentPending.consentDeclinedBy })
-                          : isChildLinkExpired(parentPending)
-                            ? t('settings.fskParentRequestExpired')
-                            : (!parentPending.consent && parentPending.consentRequests?.length)
-                              /* 1589: Hier ist die volle Kaskade richtig — anders als
-                                 bei der wartenden Bitte IST der Gefragte schon Verwalter.
-                                 Der dritte Anlauf („gibt es genau einen, war er es")
-                                 trifft damit genau den, der zustimmen muss. */
-                              ? (guardianName(parentPending.consentRequests[0].guardianId, getVerwalter())
-                                  ? t('settings.fskParentConsentPending', { name: guardianName(parentPending.consentRequests[0].guardianId, getVerwalter()) })
-                                  : t('settings.fskParentConsentPendingNoName'))
-                              /* 1589: Name statt roher Kennung — und ohne Namen ein
-                                 Satz, der keinen braucht. Leere Verwalter-Liste, damit
-                                 der „gibt es nur einen"-Anlauf von `guardianName` hier
-                                 nicht den FALSCHEN Menschen benennt: der Erbetene ist
-                                 noch kein Verwalter. Begründung im Kopf von
-                                 `scannedParentName` (QRCodeScreen). */
-                              : (guardianName(parentPending.parentId, []) 
-                                  ? t('settings.fskParentRequestPending', { name: guardianName(parentPending.parentId, []) })
-                                  : t('settings.fskParentRequestPendingNoName'))}
-                    </NoticeBox>
-                    {/* 1357: Kein „Bitte neu stellen" mehr. Die Bitte trägt den
-                        Einmal-Teil aus dem Code, den das Kind gescannt hat — der ist
-                        nach einer Ablehnung verbraucht und nach einem Tag abgelaufen,
-                        genau wie die Bitte selbst. Ein Knopf, der ihn noch einmal
-                        einreicht, wäre ein Knopf ins Leere (**P14**): der Verwalter
-                        bekäme nichts zu sehen und das Kind erführe nie, warum. Was
-                        wirklich hilft, steht darum im Text darüber — einen neuen Code
-                        zeigen lassen und noch einmal scannen. */}
-                    <Button
-                      variant="secondary"
-                      block
-                      onClick={() => clearPendingChildLink(parentPending.parentId)}
-                    >
-                      <X size={18} aria-hidden="true" />{t('settings.fskParentRequestCancel')}
-                    </Button>
-                  </div>
-                ) : parentConfirm ? (
-                  /* 1353e: Was das Verknüpfen bedeutet, steht VOR dem Knopf — und
-                     zwar stehend, nicht als Toast (Aras 1138b). Vorher verknüpfte
-                     der Scan sofort und nichts sagte, was danach gilt. Welcher der
-                     beiden Sätze zutrifft, hängt an der eigenen Stufe; die Stufe
-                     selbst steht nicht im Text (FSK-Katalog Regel 1). */
-                  <div className="space-y-2 py-1">
-                    <NoticeBox tone="accent" icon={<Baby size={16} aria-hidden="true" />}>
-                      {guardianName(parentConfirm.parentId, [])
-                        ? t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { name: guardianName(parentConfirm.parentId, []) })
-                        : t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDeterminedNoName' : 'qrScreen.childLinkConfirmNoName')}
-                    </NoticeBox>
-                    <div className="flex gap-2">
-                      <Button className="flex-1" onClick={() => void finishGuardianLink(parentConfirm)}>
-                        <LinkIcon size={18} aria-hidden="true" />{t('qrScreen.childLinkConfirmButton')}
-                      </Button>
-                      <Button variant="secondary" className="flex-1" onClick={() => { setParentConfirm(null); setParentScanError(null); }}>
-                        <X size={18} aria-hidden="true" />{t('common.cancel')}
+                {/* Ansage-Bereich steht vorher schon da (0.1.64): „verknüpft", „Bitte ist raus"
+                    (auch ihr Umspringen auf „abgelehnt") und die Rückfrage nach dem Scan kommen,
+                    während der Mensch schon hier ist. Scanner und Code-Eingabe bleiben draußen. */}
+                <LiveRegion tone="polite">
+                  {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") ? (
+                    <div className="flex items-center gap-2 justify-center py-2">
+                      <Check size={18} className="text-accent" />
+                      <p className="text-sm text-accent">{t('settings.fskParentLinked', { name: parentLinked || t('settings.fskParentDefault') })}</p>
+                    </div>
+                  ) : parentPending ? (
+                    /* 1353d: Die Bitte ist raus — verknüpft ist noch nichts. Was
+                       fehlt und wer es auflösen kann, steht hier stehend statt als
+                       Toast (**P14**). Lehnt der Verwalter ab oder läuft die Frist
+                       ab, wechselt derselbe Block auf den Grund und bietet einen
+                       neuen Anlauf an. */
+                    <div className="space-y-2 py-1">
+                      {/* 1586: Sitzt schon ein Verwalter auf diesem Konto, wartet die
+                          Bitte auf SEINE Zustimmung — und das ist ein anderer Grund
+                          als „der Neue hat noch nicht bestätigt". Wer beides gleich
+                          benennt, schickt das Kind zum Falschen (**P14**: der Grund
+                          sagt, wer ihn auflösen kann). Verknüpft ist in beiden Fällen
+                          nichts (**P16**). */}
+                      <NoticeBox
+                        tone={(parentPending.declinedAt || parentPending.consentDeclinedBy) ? "warning" : "info"}
+                        icon={(parentPending.declinedAt || parentPending.consentDeclinedBy)
+                          ? <X size={16} aria-hidden="true" />
+                          : <Hourglass size={16} aria-hidden="true" />}
+                      >
+                        {parentPending.declinedAt
+                          ? t('settings.fskParentDeclined')
+                          : parentPending.consentDeclinedBy
+                            ? t('settings.fskParentConsentDeclined', { name: parentPending.consentDeclinedBy })
+                            : isChildLinkExpired(parentPending)
+                              ? t('settings.fskParentRequestExpired')
+                              : (!parentPending.consent && parentPending.consentRequests?.length)
+                                /* 1589: Hier ist die volle Kaskade richtig — anders als
+                                   bei der wartenden Bitte IST der Gefragte schon Verwalter.
+                                   Der dritte Anlauf („gibt es genau einen, war er es")
+                                   trifft damit genau den, der zustimmen muss. */
+                                ? (guardianName(parentPending.consentRequests[0].guardianId, getVerwalter())
+                                    ? t('settings.fskParentConsentPending', { name: guardianName(parentPending.consentRequests[0].guardianId, getVerwalter()) })
+                                    : t('settings.fskParentConsentPendingNoName'))
+                                /* 1589: Name statt roher Kennung — und ohne Namen ein
+                                   Satz, der keinen braucht. Leere Verwalter-Liste, damit
+                                   der „gibt es nur einen"-Anlauf von `guardianName` hier
+                                   nicht den FALSCHEN Menschen benennt: der Erbetene ist
+                                   noch kein Verwalter. Begründung im Kopf von
+                                   `scannedParentName` (QRCodeScreen). */
+                                : (guardianName(parentPending.parentId, []) 
+                                    ? t('settings.fskParentRequestPending', { name: guardianName(parentPending.parentId, []) })
+                                    : t('settings.fskParentRequestPendingNoName'))}
+                      </NoticeBox>
+                      {/* 1357: Kein „Bitte neu stellen" mehr. Die Bitte trägt den
+                          Einmal-Teil aus dem Code, den das Kind gescannt hat — der ist
+                          nach einer Ablehnung verbraucht und nach einem Tag abgelaufen,
+                          genau wie die Bitte selbst. Ein Knopf, der ihn noch einmal
+                          einreicht, wäre ein Knopf ins Leere (**P14**): der Verwalter
+                          bekäme nichts zu sehen und das Kind erführe nie, warum. Was
+                          wirklich hilft, steht darum im Text darüber — einen neuen Code
+                          zeigen lassen und noch einmal scannen. */}
+                      <Button
+                        variant="secondary"
+                        block
+                        onClick={() => clearPendingChildLink(parentPending.parentId)}
+                      >
+                        <X size={18} aria-hidden="true" />{t('settings.fskParentRequestCancel')}
                       </Button>
                     </div>
-                  </div>
-                ) : parentScanActive ? (
+                  ) : parentConfirm ? (
+                    /* 1353e: Was das Verknüpfen bedeutet, steht VOR dem Knopf — und
+                       zwar stehend, nicht als Toast (Aras 1138b). Vorher verknüpfte
+                       der Scan sofort und nichts sagte, was danach gilt. Welcher der
+                       beiden Sätze zutrifft, hängt an der eigenen Stufe; die Stufe
+                       selbst steht nicht im Text (FSK-Katalog Regel 1). */
+                    <div className="space-y-2 py-1">
+                      <NoticeBox tone="accent" icon={<Baby size={16} aria-hidden="true" />}>
+                        {guardianName(parentConfirm.parentId, [])
+                          ? t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDetermined' : 'qrScreen.childLinkConfirm', { name: guardianName(parentConfirm.parentId, []) })
+                          : t(isChildSelfDetermined() ? 'qrScreen.childLinkConfirmSelfDeterminedNoName' : 'qrScreen.childLinkConfirmNoName')}
+                      </NoticeBox>
+                      <div className="flex gap-2">
+                        <Button className="flex-1" onClick={() => void finishGuardianLink(parentConfirm)}>
+                          <LinkIcon size={18} aria-hidden="true" />{t('qrScreen.childLinkConfirmButton')}
+                        </Button>
+                        <Button variant="secondary" className="flex-1" onClick={() => { setParentConfirm(null); setParentScanError(null); }}>
+                          <X size={18} aria-hidden="true" />{t('common.cancel')}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </LiveRegion>
+                {parentLinked || (loadFsk()?.verified && loadFsk()?.method === "parent") || parentPending || parentConfirm ? null : parentScanActive ? (
                   <>
                     <div id="parent-scan-region" className="w-full rounded-xl overflow-hidden" />
                     <Button variant="secondary" onClick={stopParentScanner} block><X size={18} />{t('common.cancel')}</Button>
@@ -4283,12 +4324,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 )}
                 {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher
                     verschwand er lautlos und die Kamera lief weiter (**P14**). */}
-                {parentScannedOther && (
-                  <ScannedElsewhereNotice result={parentScannedOther} onRetry={rescanParent} />
-                )}
-                {(parentScanError || parentCameraError) && (
-                  <p className="text-xs text-danger text-center" role="alert">{parentScanError || parentCameraError}</p>
-                )}
+                <ScannedElsewhereNotice result={parentScannedOther ?? null} onRetry={rescanParent} />
+                {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+                <LiveRegion tone="assertive">
+                  {(parentScanError || parentCameraError) && (
+                    <p className="text-xs text-danger text-center">{parentScanError || parentCameraError}</p>
+                  )}
+                </LiveRegion>
               </SettingsCard>
             </div>
           )}
@@ -4324,7 +4366,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               {removingGuardian ? '...' : t('settings.childRemoveGuardianAction')}
             </Button>
           </div>
-          {removeGuardianError && <InlineError id="verwalter-weg-absage">{removeGuardianError}</InlineError>}
+          {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
+          <InlineError id="verwalter-weg-absage">{removeGuardianError}</InlineError>
         </CenteredDialog>
       </div>
     </div>

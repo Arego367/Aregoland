@@ -36,6 +36,7 @@ import FolderOffloadSheet from '@/app/components/FolderOffloadSheet';
 import { type OffloadFilter } from '@/app/lib/cloud-offload';
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/components/AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
+import LiveRegion from "@/app/components/LiveRegion";
 import { CLOUD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
@@ -1388,8 +1389,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               </h2>
               <p className="text-sm text-fg-muted mt-1">{t('cloud.trash.intro')}</p>
             </div>
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+            <LiveRegion tone="assertive">
             {trashError && (
-              <div role="alert" className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-sm flex items-start justify-between gap-2">
+              <div className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-sm flex items-start justify-between gap-2">
                 <span>{trashError}</span>
                 <button
                   onClick={() => setTrashError(null)}
@@ -1400,6 +1403,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </button>
               </div>
             )}
+            </LiveRegion>
             {trashLoading && (
               <div className="flex items-center justify-center py-8 gap-2 text-fg-muted">
                 <Loader2 size={20} className="animate-spin" aria-hidden="true" />
@@ -1479,8 +1483,10 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           </div>
         )}
 
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
         {error && (
-          <div role="alert" className="mb-4 p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-sm flex items-start justify-between gap-2">
+          <div className="mb-4 p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-sm flex items-start justify-between gap-2">
             <span>{error}</span>
             <button
               onClick={() => setError(null)}
@@ -1491,6 +1497,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             </button>
           </div>
         )}
+        </LiveRegion>
 
         {owner && !showTrash && !loading && entries.length === 0 && (
           <div className="flex flex-col items-center justify-center py-12 text-center space-y-4">

@@ -238,6 +238,7 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
           })}
         </div>
 
+        {/* Kein Ansage-Bereich nötig (1745): stehender Erklärsatz im Blatt, keine Ansage. */}
         <NoticeBox tone="info">{t("restore.basicsHint")}</NoticeBox>
       </div>
 

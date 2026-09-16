@@ -19,6 +19,7 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import GuardianLockNotice from "../GuardianLockNotice";
 import HelpLink from "../HelpLink";
 import StatusCard from "../StatusCard";
@@ -641,11 +642,14 @@ export default function SecuritySettingsTab({
                 </NoticeBox>
               )}
 
-              {!listBusy && listError && (
-                <NoticeBox tone="danger" icon={<AlertCircle size={16} aria-hidden="true" />}>
-                  {listError}
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem Laden der Liste — sonst stumm. */}
+              <LiveRegion tone="assertive">
+                {!listBusy && listError && (
+                  <NoticeBox tone="danger" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                    {listError}
+                  </NoticeBox>
+                )}
+              </LiveRegion>
 
               {listStatus.loaded ? (
                 <StatusCard

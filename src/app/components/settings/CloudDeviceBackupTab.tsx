@@ -108,6 +108,7 @@ import AppHeader from "../AppHeader";
 import Button from "../Button";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import StatusCard from "../StatusCard";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
@@ -639,8 +640,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               die App läuft weiter. Weg zurück ist der Code dieses Geräts in
               der Karte „Gerät verbinden" (1349f — vorher die eigene Karte
               „Dieses Gerät neu koppeln"). */}
-          {unlisted && (
-            <div role="status" aria-live="polite">
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite">
+            {unlisted && (
               <StatusCard
                 tone="warning"
                 icon={<UserX size={20} aria-hidden="true" />}
@@ -652,14 +654,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   </Button>
                 }
               />
-            </div>
-          )}
+            )}
+          </LiveRegion>
 
           {/* 662p: Abgleich-Ausfall — die Geräte treffen sich, können sich aber
               nicht mehr entschlüsseln (Konto-Geheimnis passt nicht). Dauer-
               Warnung mit direktem Weg an den Code dieses Geräts (1349f). */}
-          {syncBroken && (
-            <div role="alert">
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {syncBroken && (
               <StatusCard
                 tone="danger"
                 icon={<AlertTriangle size={20} aria-hidden="true" />}
@@ -671,8 +674,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   </Button>
                 }
               />
-            </div>
-          )}
+            )}
+          </LiveRegion>
 
           {/* EBENE 0 — automatischer P2P-Abgleich, immer an, kein Schalter. */}
           <StatusCard
@@ -682,35 +685,41 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             description={t('settings.deviceBackupAutoSyncDesc')}
           />
 
-          {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
+          </LiveRegion>
 
           {/* 1029 (S6): „Hier wurde ein Gerät entfernt." Steht auf ALLEN
               verbleibenden Geräten (die Notiz reist P2P mit, removed-devices.ts),
               nicht nur auf dem, an dem jemand es ausgelöst hat — sonst wäre das
               Verschwinden aus der Liste ein stiller Zustandswechsel. Bleibt
               stehen, bis der Nutzer sie wegklickt, längstens zwei Wochen. */}
-          {removedNotes.map((note) => (
-            <div key={note.id} role="status">
-              <StatusCard
-                tone="warning"
-                icon={<ShieldOff size={20} aria-hidden="true" />}
-                title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                description={note.lockSignalSent
-                  ? t('settings.deviceRemovedNoteDesc')
-                  : t('settings.deviceRemovedNoteDescNoSignal')}
-                action={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => dismissRemovedDeviceNote(note.id)}
-                    aria-label={t('settings.deviceRemovedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  >
-                    {t('settings.deviceRemovedNoteDismiss')}
-                  </Button>
-                }
-              />
-            </div>
-          ))}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className="space-y-6">
+            {removedNotes.map((note) => (
+              <div key={note.id}>
+                <StatusCard
+                  tone="warning"
+                  icon={<ShieldOff size={20} aria-hidden="true" />}
+                  title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                  description={note.lockSignalSent
+                    ? t('settings.deviceRemovedNoteDesc')
+                    : t('settings.deviceRemovedNoteDescNoSignal')}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => dismissRemovedDeviceNote(note.id)}
+                      aria-label={t('settings.deviceRemovedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                    >
+                      {t('settings.deviceRemovedNoteDismiss')}
+                    </Button>
+                  }
+                />
+              </div>
+            ))}
+          </LiveRegion>
 
           {/* 1531 (S6): „Der Schlüssel-Wechsel steht noch aus." Steht NUR auf dem
               Gerät, an dem entfernt wurde — nur dort liegt die Pendenz, und nur
@@ -723,8 +732,9 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               Nachrichten über etwas Geschehenes, das hier ist ein LAUFENDER
               Zustand. Es verschwindet, wenn das letzte Gerät quittiert hat — von
               selbst, nicht auf Knopfdruck (S6: kein stilles Herabstufen). */}
-          {rotationPending.length > 0 && (
-            <div role="status">
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite">
+            {rotationPending.length > 0 && (
               <StatusCard
                 tone="warning"
                 icon={<KeyRound size={20} aria-hidden="true" />}
@@ -733,8 +743,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   devices: rotationPending.map(deviceLabel).join(', '),
                 })}
               />
-            </div>
-          )}
+            )}
+          </LiveRegion>
 
           {/* 1159 (S6): „Hier wurde ein Gerät stillgelegt." Reist P2P zu den
               eigenen weiteren Geräten. Ton `warning`, nicht `danger`: nichts ist
@@ -743,26 +753,29 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               schon wieder aufgesperrt wurde. Aufgesperrt wird ohne Netz und ohne
               Server, also erfährt es davon nichts und darf es nicht behaupten
               (S7). */}
-          {suspendedNotes.map((note) => (
-            <div key={note.id} role="status">
-              <StatusCard
-                tone="warning"
-                icon={<PowerOff size={20} aria-hidden="true" />}
-                title={t('settings.deviceSuspendedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                description={t('settings.deviceSuspendedNoteDesc')}
-                action={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => dismissSuspendedDeviceNote(note.id)}
-                    aria-label={t('settings.deviceSuspendedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  >
-                    {t('settings.deviceSuspendedNoteDismiss')}
-                  </Button>
-                }
-              />
-            </div>
-          ))}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className="space-y-6">
+            {suspendedNotes.map((note) => (
+              <div key={note.id}>
+                <StatusCard
+                  tone="warning"
+                  icon={<PowerOff size={20} aria-hidden="true" />}
+                  title={t('settings.deviceSuspendedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                  description={t('settings.deviceSuspendedNoteDesc')}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => dismissSuspendedDeviceNote(note.id)}
+                      aria-label={t('settings.deviceSuspendedNoteDismissAria', { device: note.name || t('settings.deviceFallbackUnknown') })}
+                    >
+                      {t('settings.deviceSuspendedNoteDismiss')}
+                    </Button>
+                  }
+                />
+              </div>
+            ))}
+          </LiveRegion>
 
           {/* GERÄTE-LISTE — 510q: Struktur A. Jedes Gerät ist eine eigene
               aufklappbare Karte (SectionTile mit dem Symbol der Geraete-Art,

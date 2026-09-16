@@ -34,6 +34,7 @@ import {
 import SettingsCard from "../SettingsCard";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import CodeReadout from "../CodeReadout";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import { useDeviceTrust } from "@/app/auth/device-trust";
@@ -151,38 +152,51 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
         </div>
       </div>
 
-      {error && <NoticeBox tone="danger" className="text-sm"><p role="alert">{error}</p></NoticeBox>}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
+        {error && <NoticeBox tone="danger" className="text-sm"><p>{error}</p></NoticeBox>}
+      </LiveRegion>
 
-      {state === 'sent' ? (
-        <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-          <p role="status">{t('settings.nestAddSent')}</p>
-        </NoticeBox>
-      ) : state === 'codeA' || state === 'unconfirmed' ? (
-        <div className="space-y-3">
-          <CodeReadout
-            value={codeA}
-            label={t('settings.nestAddCodeATitle')}
-            hint={t('settings.nestAddCodeAHint')}
-          />
-          {state === 'codeA' ? (
-            <div className="flex items-center justify-center gap-2 py-1 text-fg-muted" role="status">
-              <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-              <span className="text-sm">{t('settings.nestAddWaiting')}</span>
+      {/* Code A steht VOR dem Ansage-Bereich, nicht darin: `CodeReadout` trägt
+          selbst eine Live-Region, und die darf nicht in einer zweiten sitzen. */}
+      {(state === 'codeA' || state === 'unconfirmed') && (
+        <CodeReadout
+          value={codeA}
+          label={t('settings.nestAddCodeATitle')}
+          hint={t('settings.nestAddCodeAHint')}
+        />
+      )}
+
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): Warten, Unbestätigt und
+          Verbunden springen um, während der Mensch schon hier ist — als Zweige
+          im Ternary kamen sie samt Rolle herein und blieben stumm. */}
+      <LiveRegion tone="polite">
+        {state === 'sent' && (
+          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+            <p>{t('settings.nestAddSent')}</p>
+          </NoticeBox>
+        )}
+        {state === 'codeA' && (
+          <div className="flex items-center justify-center gap-2 py-1 text-fg-muted">
+            <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            <span className="text-sm">{t('settings.nestAddWaiting')}</span>
+          </div>
+        )}
+        {state === 'unconfirmed' && (
+          <NoticeBox tone="warning" className="space-y-3">
+            <p>{t('settings.nestAddUnconfirmed')}</p>
+            {/* `flex-1` statt `block`: zwei Knoepfe mit voller Breite in
+                EINER Reihe schieben einander hinaus — der Standard-Knopf
+                (0.1.7) traegt `shrink-0` und kann nicht nachgeben. */}
+            <div className="flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={restart}>{t('settings.nestAddRestart')}</Button>
+              <Button className="flex-1" onClick={keepWaiting}>{t('settings.nestAddKeepWaiting')}</Button>
             </div>
-          ) : (
-            <NoticeBox tone="warning" className="space-y-3">
-              <p role="status">{t('settings.nestAddUnconfirmed')}</p>
-              {/* `flex-1` statt `block`: zwei Knoepfe mit voller Breite in
-                  EINER Reihe schieben einander hinaus — der Standard-Knopf
-                  (0.1.7) traegt `shrink-0` und kann nicht nachgeben. */}
-              <div className="flex gap-2">
-                <Button variant="secondary" className="flex-1" onClick={restart}>{t('settings.nestAddRestart')}</Button>
-                <Button className="flex-1" onClick={keepWaiting}>{t('settings.nestAddKeepWaiting')}</Button>
-              </div>
-            </NoticeBox>
-          )}
-        </div>
-      ) : state === 'enter' ? (
+          </NoticeBox>
+        )}
+      </LiveRegion>
+
+      {state === 'sent' || state === 'codeA' || state === 'unconfirmed' ? null : state === 'enter' ? (
         <div className="space-y-3">
           {/* Der Hinweis-Absatz wandert an das Feld (`hint`, 0.1.37) und der
               Feld-Name ist jetzt ein Name statt des Hinweis-Satzes. Die frueher

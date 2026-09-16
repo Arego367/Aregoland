@@ -31,6 +31,7 @@ import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/n
 import Button from "./Button";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
+import LiveRegion from "./LiveRegion";
 import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE, type ReceivedAnchor } from "@/app/lib/pairing-code-gate";
 import ProofMissingBanner from "./ProofMissingBanner";
 import PrivacyPolicy from "./PrivacyPolicy";
@@ -809,11 +810,15 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 </div>
               </div>
 
-              {deviceError && (
-                <NoticeBox tone="danger">
-                  <p role="alert">{deviceError}</p>
-                </NoticeBox>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): der Fehler kommt nach dem
+                  Aufbau bzw. Beitritt — sonst bliebe er beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {deviceError && (
+                  <NoticeBox tone="danger">
+                    <p>{deviceError}</p>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
 
               {/* 1315 (P14): Der Anker des anderen Geräts kommt über den Raum
                   `inbox:<dieses Gerät>`, und dort stellt der Server nur an eine
@@ -825,23 +830,32 @@ export default function OnboardingScreen({ onComplete }: Props) {
               <ProofMissingBanner />
               <DeviceHoldWaitingNotice t={t} />
 
-              {deviceState === "joining" ? (
-                <div className="flex flex-col items-center gap-3 py-8 text-fg-muted" role="status">
-                  <Loader2 size={28} className="animate-spin text-accent" aria-hidden="true" />
-                  <p className="text-sm">{t("onboarding.deviceJoining")}</p>
-                </div>
-              ) : (
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): „tritt bei" kommt nach dem
+                  Code bzw. Scan — sonst bliebe es beim Erscheinen stumm. */}
+              <LiveRegion tone="polite">
+                {deviceState === "joining" && (
+                  <div className="flex flex-col items-center gap-3 py-8 text-fg-muted">
+                    <Loader2 size={28} className="animate-spin text-accent" aria-hidden="true" />
+                    <p className="text-sm">{t("onboarding.deviceJoining")}</p>
+                  </div>
+                )}
+              </LiveRegion>
+              {deviceState !== "joining" && (
                 <div className="space-y-4">
                   {/* 1301ab: Sobald ein Anker da ist, verlangt das Gerät den
                       Kurzcode vom anderen Gerät. Der QR bleibt DARUNTER stehen:
                       kam zuerst ein fremder Anker, scannt der Mensch trotzdem mit
                       seinem eigenen Gerät und tippt DESSEN Code — der echte Anker
                       wird dann gewählt, der fremde bleibt liegen. */}
-                  {deviceState === "code" && deviceLegacySeen && (
-                    <NoticeBox tone="warning">
-                      <p role="status">{t("onboarding.deviceCodeOldDevice")}</p>
-                    </NoticeBox>
-                  )}
+                  {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt mit dem
+                      Anker des anderen Geräts — sonst bliebe er beim Erscheinen stumm. */}
+                  <LiveRegion tone="polite">
+                    {deviceState === "code" && deviceLegacySeen && (
+                      <NoticeBox tone="warning">
+                        <p>{t("onboarding.deviceCodeOldDevice")}</p>
+                      </NoticeBox>
+                    )}
+                  </LiveRegion>
                   {deviceState === "code" && deviceCodedSeen && (
                     <div className="space-y-3">
                       <TextField
@@ -964,11 +978,20 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   spellCheck={false}
                 />
 
-                {recoverError && (
-                  <NoticeBox tone="danger">
-                    <p role="alert">{recoverError}</p>
-                  </NoticeBox>
-                )}
+                {/* Ansage-Bereiche stehen vorher schon da (0.1.64): Absage und „läuft" kommen
+                    nach dem Tippen auf Start — sonst blieben sie beim Erscheinen stumm. Der
+                    unsichtbare steht VOR dem Knopf, damit er am Ende von `space-y-4` keinen
+                    Abstand erzeugt. */}
+                <LiveRegion tone="assertive">
+                  {recoverError && (
+                    <NoticeBox tone="danger">
+                      <p>{recoverError}</p>
+                    </NoticeBox>
+                  )}
+                </LiveRegion>
+                <LiveRegion tone="polite" className="sr-only">
+                  {recoverState === "busy" && t("onboarding.recoverBusy")}
+                </LiveRegion>
 
                 <Button
                   block
@@ -980,9 +1003,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
                     : <LifeBuoy size={18} aria-hidden="true" />}
                   {recoverState === "busy" ? t("onboarding.recoverBusy") : t("onboarding.recoverStart")}
                 </Button>
-              {recoverState === "busy" && (
-                <p role="status" className="sr-only">{t("onboarding.recoverBusy")}</p>
-              )}
               </div>
             </div>
           )}

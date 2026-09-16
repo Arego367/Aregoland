@@ -10501,6 +10501,12 @@ PLAYWRIGHT_TESTS=(
   #          Rolle ans Kind, wenn gefuellt (Bauform C) 5 rot, an „derselbe Knoten"
   #          `aria-live` entfernt                      5 rot, am aria-live-Halt
   #        Die Eichung bleibt in allen drei gruen — sie haengt nicht am Rahmen.
+  #        STAPEL (1745c): ein LEERER Bereich als letztes Kind einer
+  #        `space-y-*`-Spalte darf keine Luecke reissen — Tailwind 4 setzt den
+  #        Stapel-Rand unter jedes Kind ausser dem letzten, die Regel in
+  #        `tailwind.css` nimmt ihn weg. Geeicht in beide Richtungen: Regel
+  #        entfernt → rot („keine Luecke"), Regel mit `!important` → rot
+  #        („eigener Rand bleibt"). Heil gruen.
   #        WAS ER NICHT MISST: ob eine Aufrufstelle den Rahmen benutzt (1745d),
   #        und was eine echte Sprachausgabe daraus macht.
   tests/live-region.spec.ts

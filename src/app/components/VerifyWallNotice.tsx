@@ -34,6 +34,7 @@ export default function VerifyWallNotice({ onOpenHelp }: { onOpenHelp?: () => vo
   // tut es die Aregoland-ID — die Hand-Freischaltung nimmt beides (Card 2.4.13b).
   const kennung = loadAlId() ?? loadIdentity()?.deviceId ?? null;
 
+  // Kein Ansage-Bereich nötig (1745): beim Rendern gelesen, kein Abo — der Kasten steht schon da, wenn die Ansicht aufgeht.
   return (
     <NoticeBox tone="info" icon={<ShieldQuestion size={20} aria-hidden="true" />}>
       <p>{t("verifyWall.socialBlocked")}</p>

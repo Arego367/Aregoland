@@ -26,6 +26,7 @@ import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import NoticeBox from "@/app/components/NoticeBox";
 import InlineError from "@/app/components/InlineError";
+import LiveRegion from "@/app/components/LiveRegion";
 import { showAppToast } from "@/app/lib/app-toast";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import {
@@ -2566,8 +2567,10 @@ export default function ChatScreen({
           Chat mit genau dieser Person, denn nur so ist sie beurteilbar. Nichts
           tun IST die Ablehnung: es gibt keinen Zeitablauf, der in ein Ja kippt,
           und keine Vorauswahl. */}
-      {restoreRequest && (
-        <div className="px-4 pt-3" role="status">
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): die Frage kommt per Nachricht
+          herein, während der Chat offen ist — sonst bliebe sie beim Erscheinen stumm. */}
+      <LiveRegion tone="polite" className="px-4 pt-3">
+        {restoreRequest && (
           <NoticeBox tone="accent" icon={<History size={16} />}>
             <p className="font-semibold mb-1">{t('chat.restore.requestTitle')}</p>
             <p className="mb-2">{t('chat.restore.requestBody', { name: resolvePeerLabel(restoreRequest.fromDeviceId, restoreRequest.fromName) })}</p>
@@ -2593,8 +2596,8 @@ export default function ChatScreen({
               </Button>
             </div>
           </NoticeBox>
-        </div>
-      )}
+        )}
+      </LiveRegion>
 
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
@@ -2606,27 +2609,34 @@ export default function ChatScreen({
 
         {/* Die Absage zum Anruf steht direkt unter dem Kopf, in dem sein Knopf
             sitzt, und bleibt bis zum nächsten Versuch stehen (0.1.56). */}
-        {callError && <InlineError className="mb-2">{callError}</InlineError>}
+        {/* Immer gerendert, nur der Satz ist bedingt: sonst bliebe die Absage stumm (0.1.64). */}
+        <InlineError className="mb-2">{callError}</InlineError>
 
         {/* Voller Speicher — der Zustand gilt für DIESEN Verlauf und bleibt
             sichtbar, statt als Einblendung vorbeizuziehen. */}
-        {storageTrouble === 'unsaved' ? (
-          <InlineError className="mb-2">{t('chat.storageFullUnsaved')}</InlineError>
-        ) : storageTrouble === 'trimmed' ? (
-          <NoticeBox tone="warning" className="mb-2" icon={<History size={16} aria-hidden="true" />}>
-            <p role="status">{t('chat.storageFullTrimmed')}</p>
-          </NoticeBox>
-        ) : null}
+        {/* Beide Ansage-Bereiche stehen vorher schon da (0.1.64): der Zustand springt
+            beim Speichern um — sonst bliebe die Meldung beim Erscheinen stumm. */}
+        <InlineError className="mb-2">{storageTrouble === 'unsaved' ? t('chat.storageFullUnsaved') : null}</InlineError>
+        <LiveRegion tone="polite">
+          {storageTrouble === 'trimmed' && (
+            <NoticeBox tone="warning" className="mb-2" icon={<History size={16} aria-hidden="true" />}>
+              <p>{t('chat.storageFullTrimmed')}</p>
+            </NoticeBox>
+          )}
+        </LiveRegion>
 
         {/* Was aus „für beide löschen" wurde — der eigene Verlauf ist sichtbar
             leer, der Stand beim Gegenüber ist es nicht. */}
-        {clearResult && (clearResult.ok ? (
-          <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />} className="mb-2">
-            <p role="status">{clearResult.text}</p>
-          </NoticeBox>
-        ) : (
-          <InlineError className="mb-2">{clearResult.text}</InlineError>
-        ))}
+        {/* Ansage-Bereiche stehen vorher schon da (0.1.64): das Ergebnis kommt nach dem
+            Löschen — sonst bliebe es beim Erscheinen stumm. */}
+        <LiveRegion tone="polite">
+          {clearResult?.ok && (
+            <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />} className="mb-2">
+              <p>{clearResult.text}</p>
+            </NoticeBox>
+          )}
+        </LiveRegion>
+        <InlineError className="mb-2">{clearResult && !clearResult.ok ? clearResult.text : null}</InlineError>
 
         {/* 901: Leerer Chat auf einem Gerät, das den Verlauf verloren hat — hier
             fragt man beim Kontakt nach. Bewusst kein automatisches Anfragen bei
@@ -3120,11 +3130,18 @@ export default function ChatScreen({
             placeholder={t('chat.report.notePlaceholder')}
           />
 
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung kommt nach dem
+              Senden — sonst bliebe sie beim Erscheinen stumm. */}
+          <LiveRegion tone="polite">
+            {reportSent && (
+              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
+                <p>{t('chat.report.sentToast')}</p>
+              </NoticeBox>
+            )}
+          </LiveRegion>
+
           {reportSent ? (
             <>
-              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                <p role="status">{t('chat.report.sentToast')}</p>
-              </NoticeBox>
               <Button block onClick={() => { setReportTarget(null); setReportNote(""); setReportSent(false); }}>
                 {t('common.close')}
               </Button>
@@ -3147,7 +3164,8 @@ export default function ChatScreen({
                 {reportSending ? t('chat.report.sending') : t('chat.report.send')}
               </Button>
             </div>
-            {reportError && <InlineError id="chat-melden-absage">{reportError}</InlineError>}
+            {/* Immer gerendert, nur der Satz ist bedingt (0.1.64). */}
+            <InlineError id="chat-melden-absage">{reportError}</InlineError>
             </>
           )}
         </div>

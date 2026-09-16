@@ -48,6 +48,7 @@ function ScreenLoadFailed() {
   // behandelt (app-weite Konvention).
   const offline = typeof navigator !== "undefined" && navigator.onLine === false;
 
+  // Kein Ansage-Bereich nötig (1745): ersetzt den ganzen Bildschirm — ein Seitenwechsel, die Sprachausgabe liest ohnehin neu.
   return (
     <div className="min-h-dvh flex items-center justify-center p-6">
       <div className="w-full max-w-sm flex flex-col gap-4">

@@ -24,6 +24,7 @@ import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/App
 import { Plus, Tag as TagIcon, X } from 'lucide-react';
 import TextField from '@/app/components/TextField';
 import Button from '@/app/components/Button';
+import LiveRegion from '@/app/components/LiveRegion';
 import Badge from '@/app/components/Badge';
 
 const MAX_TAG_LENGTH = 64;
@@ -164,14 +165,14 @@ export default function FileTagsSheet(props: FileTagsSheetProps): JSX.Element {
 
           <p className="mt-2 text-sm text-fg-muted">{t('cloud.tags.intro')}</p>
 
-          {(errorMessage || localError) && (
-            <div
-              role="alert"
-              className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger"
-            >
-              {errorMessage || localError}
-            </div>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {(errorMessage || localError) && (
+              <div className="mt-3 rounded-md border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
+                {errorMessage || localError}
+              </div>
+            )}
+          </LiveRegion>
 
           <div className="mt-4">
             <div className="flex items-end gap-2">

@@ -39,6 +39,7 @@ import { loadLatestFolderKey } from "@/app/lib/space-cloud-folder-key-cache";
 import { generateFolderKey } from "@/app/lib/space-cloud-folder-key";
 import ActionRow from "../ActionRow";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 
 interface EligibleFolder {
   id: string;
@@ -157,6 +158,7 @@ export default function SpaceAttachmentStorageSection({
           {t("hausSettings.attachmentStorage.desc")}
         </p>
 
+        {/* Kein Ansage-Rahmen: „Lädt" steht schon beim Öffnen da (Anfangszustand) und verschwindet nur. */}
         {loading ? (
           <p className="text-xs text-fg-muted" aria-live="polite">
             {t("hausSettings.attachmentStorage.loading")}
@@ -208,7 +210,10 @@ export default function SpaceAttachmentStorageSection({
           </>
         )}
 
-        {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+        {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+        <LiveRegion tone="assertive">
+          {error && <NoticeBox tone="danger">{error}</NoticeBox>}
+        </LiveRegion>
       </div>
     </>
   );

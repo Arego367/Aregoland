@@ -14,6 +14,7 @@ import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
+import LiveRegion from '@/app/components/LiveRegion';
 import CallControlButton from '@/app/components/CallControlButton';
 import { CallTone } from '@/app/lib/call-tone';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
@@ -432,10 +433,12 @@ export default function CallOverlay({
   // Video-Anruf). Grün = Bild der Gegenseite kommt an; Bernstein = kein Bild.
   // Gleiche Logik wie zuvor für den Ton (504k) — am echten Gerät direkt ablesbar,
   // ob das Bild überhaupt ankommt (Transport) oder nur nicht angezeigt wird.
+  // Angesagt wird der Hinweis NICHT am Abzeichen: das hängt an der Kopfzeile, die
+  // mit den Bedienelementen ein- und ausblendet, und käme jedes Mal samt Text herein
+  // (stumm, 0.1.64). Die Ansage steht im Ansage-Bereich oben im Fenster.
   const remoteVideoBadge = isVideoCallActive ? (
     <span
-      role="status"
-      aria-live="polite"
+      aria-hidden="true"
       className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}
     >
       {remoteVideoLive
@@ -454,6 +457,20 @@ export default function CallOverlay({
       className="fixed inset-0 z-[100] bg-background flex flex-col"
       onClick={handleScreenTap}
     >
+      {/* Ansage-Bereich steht mit dem Fenster da (0.1.64): ob das Bild der Gegenseite
+          ankommt, springt im laufenden Video-Anruf um — sonst bliebe es stumm. */}
+      <LiveRegion tone="polite" className="sr-only">
+        {isVideoCallActive && (remoteVideoLive ? t('call.remoteVideoAlive') : t('call.remoteVideoSilent'))}
+      </LiveRegion>
+      {/* Dasselbe für die Antwort auf die Aufnahme-Bitte: sie kommt von der Gegenseite
+          zurück, und die sichtbaren Zeilen hängen im Video-Anruf an der ausblendenden
+          Kopfzeile. „Wartet" informiert, „abgelehnt" ist die Absage. */}
+      <LiveRegion tone="polite" className="sr-only">
+        {callState === 'active' && recording?.consent === 'requesting' && t('call.recordConsentWaiting')}
+      </LiveRegion>
+      <LiveRegion tone="assertive" className="sr-only">
+        {callState === 'active' && recording?.consent === 'rejected' && t('call.recordConsentRejected')}
+      </LiveRegion>
       {/* 504g: EIN dauerhaftes Remote-<video> trägt Bild UND Ton. Sobald ein
           remoteStream da ist, bleibt es gemountet (kein Remount → keine Ton-Lücke)
           und ist NIE display:none. Beim Video-Anruf mit Bild füllt es den Schirm;
@@ -510,13 +527,13 @@ export default function CallOverlay({
                 </MediaLabel>
                 {recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
                 {recording?.consent === 'requesting' && (
-                  <span className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
+                  <span aria-hidden="true" className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
                     <Clock size={12} className="shrink-0" aria-hidden="true" />
                     {t('call.recordConsentWaiting')}
                   </span>
                 )}
                 {recording?.consent === 'rejected' && (
-                  <span className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
+                  <span aria-hidden="true" className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}>
                     <X size={12} className="shrink-0" aria-hidden="true" />
                     {t('call.recordConsentRejected')}
                   </span>
@@ -602,23 +619,24 @@ export default function CallOverlay({
               Fenster löst den Banner ab, und der sagte sich über `role="alert"`
               selbst an; ohne das stünde ein blinder Nutzer nach dem Annehmen
               vor einem stummen Bildschirm. */}
-          <p
-            className="text-fg-muted text-sm"
-            role={callState === 'active' ? undefined : 'status'}
-            aria-live={callState === 'active' ? undefined : 'polite'}
-          >
+          {/* Ansage-Bereich statt Rolle, die am selben Knoten an- und abgeschaltet
+              wurde (0.1.64, Bauform E): er steht, solange das Fenster steht, und
+              der Zustandswechsel (Wählen → Klingeln → Aufbau) wird angesagt. Die
+              Dauer steht daneben ohne Rolle. Der ERSTE Zustand kommt mit dem
+              ganzen Fenster herein — das hängt am Einhängen beim Aufrufer. */}
+          <LiveRegion tone="polite" className="text-fg-muted text-sm">
             {callState === 'dialing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.dialing')}
             {callState === 'ringing' && t(remoteAcceptPending ? 'call.acceptedConnecting' : 'call.ringing')}
             {callState === 'incoming' && (callType === 'video' ? t('call.incomingVideo') : t('call.incomingAudio'))}
             {callState === 'connecting' && t('call.connecting')}
-            {callState === 'active' && formatTime(elapsed)}
-          </p>
+          </LiveRegion>
+          {callState === 'active' && <p className="text-fg-muted text-sm">{formatTime(elapsed)}</p>}
           {callState === 'active' && recording?.isRecording && <RecordingIndicator elapsed={recording.elapsed} />}
           {callState === 'active' && recording?.consent === 'requesting' && (
-            <span className="text-xs text-warning">{t('call.recordConsentWaiting')}</span>
+            <span aria-hidden="true" className="text-xs text-warning">{t('call.recordConsentWaiting')}</span>
           )}
           {callState === 'active' && recording?.consent === 'rejected' && (
-            <span className="text-xs text-danger">{t('call.recordConsentRejected')}</span>
+            <span aria-hidden="true" className="text-xs text-danger">{t('call.recordConsentRejected')}</span>
           )}
           {/* Aufnahme-Einwilligungsdialog (Audio) */}
           <AnimatePresence>

@@ -1063,14 +1063,16 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
         />
       )}
 
-      {error ? (
-        // Die Fehlerzeile wird NICHT hier gemalt, sondern vom Absage-Baustein
-        // (0.1.56) — dieselbe Zeile, die unter einem Knopf steht, wenn eine
-        // Handlung abgelehnt wird. Das Feld reicht nur den Satz hinein und
-        // hängt ihn über `aria-describedby` an sich; eine Änderung am Aussehen
-        // trifft damit beide Orte auf einmal.
-        <InlineError id={errorId}>{error}</InlineError>
-      ) : hint ? (
+      {/* Die Fehlerzeile wird NICHT hier gemalt, sondern vom Absage-Baustein
+          (0.1.56) — dieselbe Zeile, die unter einem Knopf steht, wenn eine
+          Handlung abgelehnt wird. Das Feld reicht nur den Satz hinein und
+          hängt ihn über `aria-describedby` an sich; eine Änderung am Aussehen
+          trifft damit beide Orte auf einmal.
+          Der Baustein steht UNBEDINGT da, auch ohne Fehler (1745i): ein Fehler
+          am Feld kommt beim Tippen oder Absenden, also mitten in der Sitzung,
+          und angesagt wird er nur, wenn sein Bereich schon vorher steht. */}
+      <InlineError id={errorId}>{error}</InlineError>
+      {!error && hint ? (
         <p id={hintId} className="mt-1.5 text-xs text-fg-muted">
           {hint}
         </p>

@@ -414,11 +414,10 @@ export default function MenschenScreen({
           fullBody={t("menschen.storageFullBody")}
           className="mx-4 mt-3"
         />
-        {searchActive && isCrisisQuery(searchQuery) ? (
-          <div className="p-4">
-            <CrisisHelpCard />
-          </div>
-        ) : searchActive && searchResults ? (
+        {/* Die Notfall-Hilfe steht unbedingt da und sagt die Karte an, sobald
+            sie erscheint (1745c, 0.1.64) — kein Tor davor. */}
+        <CrisisHelpCard show={searchActive && isCrisisQuery(searchQuery)} className="p-4" />
+        {searchActive && isCrisisQuery(searchQuery) ? null : searchActive && searchResults ? (
           <SearchResultsView
             query={searchQuery}
             results={searchResults}

@@ -101,6 +101,7 @@ import SpaceAnchorFailureNotice from "./SpaceAnchorFailureNotice";
 import SpaceFounderGoneNotice from "./SpaceFounderGoneNotice";
 import { markFounderGone, clearFounderGone, allFounderGone, SPACE_FOUNDER_GONE_EVENT, type SpaceFounderGone } from "@/app/lib/space-founder-gone-status";
 import InlineError from "./InlineError";
+import LiveRegion from "./LiveRegion";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
 import Badge, { type BadgeTone } from "./Badge";
@@ -7559,7 +7560,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             {t('spaces.joinConfirmButton')}
           </Button>
         </div>
-        {joinError && <InlineError id="join-absage">{joinError}</InlineError>}
+        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+        <InlineError id="join-absage">{joinError}</InlineError>
       </AdaptiveSheet>
     );
   };
@@ -7869,20 +7871,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               den sie gehört — also steht sie hier, wo der Mensch nach dem Öffnen
               des Links landet, und bleibt stehen, bis er sie wegtippt (0.1.56,
               Abgrenzung „Zustand statt Handlung"). */}
-          {inviteLinkError && (
-            <NoticeBox tone="danger" className="mb-3" icon={<AlertCircle size={16} aria-hidden="true" />}>
-              <div className="flex items-start gap-2">
-                <p role="alert" className="flex-1 min-w-0">{inviteLinkError}</p>
-                <button
-                  onClick={() => setInviteLinkError("")}
-                  aria-label={t('common.close')}
-                  className="shrink-0 min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger rounded-lg"
-                >
-                  <X size={16} aria-hidden="true" />
-                </button>
-              </div>
-            </NoticeBox>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+              Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {inviteLinkError && (
+              <NoticeBox tone="danger" className="mb-3" icon={<AlertCircle size={16} aria-hidden="true" />}>
+                <div className="flex items-start gap-2">
+                  <p className="flex-1 min-w-0">{inviteLinkError}</p>
+                  <button
+                    onClick={() => setInviteLinkError("")}
+                    aria-label={t('common.close')}
+                    className="shrink-0 min-w-[44px] min-h-[44px] -my-2 flex items-center justify-center text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger rounded-lg"
+                  >
+                    <X size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </NoticeBox>
+            )}
+          </LiveRegion>
 
           {/* Die Bibliothek (Card 6.96) — der Weg zu den eigenen gebundenen
               Inhalten. Sie steht nur da, wenn es etwas zu sehen gibt: ein leeres
@@ -7925,10 +7931,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             );
           })()}
 
-          {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. */}
-          {isCrisisQuery(searchQuery) && (
-            <div className="pb-2"><CrisisHelpCard /></div>
-          )}
+          {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. Der
+              Baustein steht unbedingt da und sagt die Karte an, sobald sie
+              erscheint (1745c, 0.1.64) — kein Tor davor. */}
+          <CrisisHelpCard show={isCrisisQuery(searchQuery)} className="pb-2" />
 
           {/* 1135: Seit der festverdrahtete Aregoland-Eintrag weg ist, kann die
               Liste wirklich leer sein — vorher stand dort immer mindestens ein
@@ -8165,10 +8171,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             </div>
 
             {/* Ergebnisse */}
-            {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. */}
-            {isCrisisQuery(discoverSearch) ? (
-              <CrisisHelpCard />
-            ) : discoverLoading ? (
+            {/* 555e: Krisen-Suchanfrage → Notfall-Hilfe statt Treffer. Der
+                Baustein steht unbedingt da und sagt die Karte an, sobald sie
+                erscheint (1745c, 0.1.64) — kein Tor davor. */}
+            <CrisisHelpCard show={isCrisisQuery(discoverSearch)} />
+            {isCrisisQuery(discoverSearch) ? null : discoverLoading ? (
               <div className="text-center py-12 text-fg-muted text-sm">{t('spaces.discoverLoading')}</div>
             ) : discoverSpaces.length === 0 ? (
               <div className="text-center py-12">
@@ -8424,9 +8431,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           </div>
                         </NoticeBox>
                       )}
-                      {discoverError?.spaceId === ps.space_id && (
-                        <InlineError id={`discover-absage-${ps.space_id}`} className="w-full">{discoverError.text}</InlineError>
-                      )}
+                      {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                      <InlineError id={`discover-absage-${ps.space_id}`} className="w-full">{discoverError?.spaceId === ps.space_id ? discoverError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -8462,40 +8468,43 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <p className="text-xs text-fg-muted">{t('spaces.scanCameraStarting')}</p>
                 </div>
               )}
-              {(inviteScanError || inviteCameraError) && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/90 gap-3">
-                  <p className="text-sm text-danger text-center px-4" role="alert">{inviteScanError || inviteCameraError}</p>
-                  {/* 1252: Hier stand ein hand-gebautes `<button>` mit eigenen
-                      Klassen — samt `py-2` bei `text-xs`, also rund 32 px hoch
-                      statt der 44 aus R5. Der Baustein (0.1.7) bringt die
-                      Untergrenze selbst mit, darum löst der Umbau auf ihn beide
-                      Punkte auf einmal. `secondary`, nicht `primary`: die eine
-                      volle Aktion dieser Seite ist der Bestätigen-Knopf am
-                      getippten Code, und ein zweiter voller Ton daneben nähme
-                      ihm den Rang.
-                      Die Beschriftung kommt aus `common.retry` statt aus einem
-                      neuen Haus-Schlüssel: dasselbe Wort, und es liegt bereits
-                      in allen 27 Sprachen — ein eigener Schlüssel stünde bis
-                      zum Sprachen-Loop überall auf Deutsch. */}
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => { setInviteScanError(""); rescanInvite(); }}
-                  >
-                    <RotateCcw size={14}  aria-hidden="true" />
-                    {t('common.retry')}
-                  </Button>
-                </div>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                  Meldung beim Erscheinen stumm. Die Fläche darin liegt weiter
+                  absolut über dem Kamerabild. */}
+              <LiveRegion tone="assertive">
+                {(inviteScanError || inviteCameraError) && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-background/90 gap-3">
+                    <p className="text-sm text-danger text-center px-4">{inviteScanError || inviteCameraError}</p>
+                    {/* 1252: Hier stand ein hand-gebautes `<button>` mit eigenen
+                        Klassen — samt `py-2` bei `text-xs`, also rund 32 px hoch
+                        statt der 44 aus R5. Der Baustein (0.1.7) bringt die
+                        Untergrenze selbst mit, darum löst der Umbau auf ihn beide
+                        Punkte auf einmal. `secondary`, nicht `primary`: die eine
+                        volle Aktion dieser Seite ist der Bestätigen-Knopf am
+                        getippten Code, und ein zweiter voller Ton daneben nähme
+                        ihm den Rang.
+                        Die Beschriftung kommt aus `common.retry` statt aus einem
+                        neuen Haus-Schlüssel: dasselbe Wort, und es liegt bereits
+                        in allen 27 Sprachen — ein eigener Schlüssel stünde bis
+                        zum Sprachen-Loop überall auf Deutsch. */}
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => { setInviteScanError(""); rescanInvite(); }}
+                    >
+                      <RotateCcw size={14}  aria-hidden="true" />
+                      {t('common.retry')}
+                    </Button>
+                  </div>
+                )}
+              </LiveRegion>
             </div>
 
             {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher stand
                 darauf „Dieser Einladungscode ist ungültig" — was nicht stimmte:
                 ein Kontakt- oder Geräte-Code ist gültig, nur eben woanders
                 zuhause. Jetzt wird er benannt statt beschuldigt. */}
-            {inviteScannedOther && (
-              <ScannedElsewhereNotice result={inviteScannedOther} onRetry={rescanInvite} />
-            )}
+            <ScannedElsewhereNotice result={inviteScannedOther ?? null} onRetry={rescanInvite} />
 
             {/* Trennlinie */}
             <div className="flex items-center gap-3">
@@ -8524,7 +8533,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Check size={18}  aria-hidden="true" />
               </Button>
             </div>
-            {inviteTypedError && <InlineError id="invite-code-absage">{inviteTypedError}</InlineError>}
+            {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+            <InlineError id="invite-code-absage">{inviteTypedError}</InlineError>
           </div>
         </div>
         {renderJoinConfirm()}
@@ -8797,9 +8807,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </motion.div>
                 )}
               </AnimatePresence>
-              {appearanceError && (
-                <p role="alert" className="mt-2 text-xs text-danger">{appearanceError}</p>
-              )}
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                  Meldung beim Erscheinen stumm. */}
+              <LiveRegion tone="assertive">
+                {appearanceError && (
+                  <p className="mt-2 text-xs text-danger">{appearanceError}</p>
+                )}
+              </LiveRegion>
             </div>
 
             {/* Name + Beschreibung — sichtbare Beschriftung mit echter
@@ -9149,15 +9163,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               <p className="text-[11px] text-fg-muted">{t('spaces.cleanupProtectedNote', { count: protectedCount })}</p>
             )}
 
-            {cleanupResult ? (
-              <>
+            {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                Meldung beim Erscheinen stumm. */}
+            <LiveRegion tone="polite">
+              {cleanupResult && (
                 <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                  <p role="status">{cleanupResult}</p>
+                  <p>{cleanupResult}</p>
                 </NoticeBox>
-                <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
-                  {t('common.close')}
-                </Button>
-              </>
+              )}
+            </LiveRegion>
+            {cleanupResult ? (
+              <Button block onClick={() => { setCleanupResult(null); setCleanupOpen(false); }}>
+                {t('common.close')}
+              </Button>
             ) : (
               <Button
                 variant="primary"
@@ -9591,9 +9609,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 für eine Frist zu. Dann greift der erste Ausgang von P14: der
                 Grund steht da, und er bleibt stehen, solange die Sperre läuft.
                 Der Text ist der des Gründers (P11) — wir bewerten niemanden. */}
-            {spaceCallError && (
-              <InlineError className="mb-2">{spaceCallError}</InlineError>
-            )}
+            {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+            <InlineError className="mb-2">{spaceCallError}</InlineError>
 
             {myCallBlock && !spaceDead && (
               <NoticeBox tone="warning" icon={<Lock size={14} aria-hidden="true" />}>
@@ -10490,26 +10507,31 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         (die Nachricht wurde verworfen und geloggt); jetzt steht
                         der Grund dort, wo es nicht geht, und bleibt stehen, bis
                         er weg ist (P14). Geht mit dem Welcome von selbst weg. */}
-                    {mlsLeafPending && (
-                      <div className="px-4 pt-3 shrink-0">
+                    {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                        Meldung beim Erscheinen stumm. */}
+                    <LiveRegion tone="polite" className="px-4 pt-3 shrink-0">
+                      {mlsLeafPending && (
                         <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
-                          <p role="status">{t('spaces.mlsLeafPendingWarning')}</p>
+                          <p>{t('spaces.mlsLeafPendingWarning')}</p>
                         </NoticeBox>
-                      </div>
-                    )}
+                      )}
+                    </LiveRegion>
 
                     {/* Messages */}
                     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
                       {/* Voller Speicher — gilt für DIESEN Kanal und bleibt
                           sichtbar, statt als Einblendung vorbeizuziehen
                           (`0 App Modul.md` 0.1.56, „Zustand statt Handlung"). */}
-                      {channelStorageTrouble === 'unsaved' ? (
-                        <InlineError>{t('chat.storageFullUnsaved')}</InlineError>
-                      ) : channelStorageTrouble === 'trimmed' ? (
-                        <NoticeBox tone="warning" icon={<Clock size={14} aria-hidden="true" />}>
-                          <p role="status">{t('chat.storageFullTrimmed')}</p>
-                        </NoticeBox>
-                      ) : null}
+                      {/* Beide Ansage-Bereiche stehen vorher schon da (0.1.64), je einer
+                          pro Ton — sonst bliebe die Meldung beim Erscheinen stumm. */}
+                      <InlineError>{channelStorageTrouble === 'unsaved' ? t('chat.storageFullUnsaved') : null}</InlineError>
+                      <LiveRegion tone="polite">
+                        {channelStorageTrouble === 'trimmed' && (
+                          <NoticeBox tone="warning" icon={<Clock size={14} aria-hidden="true" />}>
+                            <p>{t('chat.storageFullTrimmed')}</p>
+                          </NoticeBox>
+                        )}
+                      </LiveRegion>
                       {chatMessages.length === 0 && (
                         <div className="text-center py-10 text-fg-muted">
                           <MessageCircle size={28} className="mx-auto mb-2 opacity-50"  aria-hidden="true" />
@@ -10877,13 +10899,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             sie wieder im Raum ist. Auch während einer
                             Aufnahme sichtbar — die Sprachnachricht geht
                             denselben Weg. */}
-                        {(sendError || sendLineDown) && (
-                          <InlineError className="mx-4 mb-3">
-                            {sendError
-                              ? (recordingLost ? `${sendError} ${t('spaces.recordingNotKept')}` : sendError)
-                              : t(recordingLost ? 'spaces.sendLineDownRecording' : 'spaces.sendLineDown')}
-                          </InlineError>
-                        )}
+                        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                        <InlineError className="mx-4 mb-3">
+                          {sendError
+                            ? (recordingLost ? `${sendError} ${t('spaces.recordingNotKept')}` : sendError)
+                            : sendLineDown
+                              ? t(recordingLost ? 'spaces.sendLineDownRecording' : 'spaces.sendLineDown')
+                              : null}
+                        </InlineError>
                       </div>
                     ) : (
                       /* An der Stelle des Schreibfelds steht, WARUM hier nichts
@@ -11697,9 +11720,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             ? t('contactRequest.sentToast')
                             : t('spaces.insertContact')}
                         </Button>
-                        {memberActionError?.deviceId === member.deviceId && (
-                          <InlineError id={`mitglied-absage-${member.deviceId}`}>{memberActionError.text}</InlineError>
-                        )}
+                        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                        <InlineError id={`mitglied-absage-${member.deviceId}`}>{memberActionError?.deviceId === member.deviceId ? memberActionError.text : null}</InlineError>
                         </>
                       );
                     })()}
@@ -12273,7 +12295,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <div className="mb-3 p-3 rounded-lg bg-icon-indigo-soft border border-icon-indigo/30 space-y-3">
                     <p className="text-[11px] text-icon-indigo leading-snug">{t('spaces.organigram.editMode.hint')}</p>
-                    {organigramError && <InlineError>{organigramError}</InlineError>}
+                    {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                    <InlineError>{organigramError}</InlineError>
                     <div>
                       <p className="text-[10px] font-semibold text-fg-muted uppercase tracking-wider mb-1.5">{t('spaces.organigram.editMode.rolesPaletteHeading')}</p>
                       <div className="flex flex-wrap gap-1.5">
@@ -12601,9 +12624,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               );
                             })()}
                           </div>
-                          {appearanceError && (
-                            <p role="alert" className="text-xs text-danger">{appearanceError}</p>
-                          )}
+                          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                              Meldung beim Erscheinen stumm. */}
+                          <LiveRegion tone="assertive">
+                            {appearanceError && (
+                              <p className="text-xs text-danger">{appearanceError}</p>
+                            )}
+                          </LiveRegion>
                           {/* Beschreibung */}
                           <TextField
                             form="multiline"
@@ -12790,7 +12817,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   className="flex-1"
                                 />
                               </div>
-                              {newEmojiUploadError && <InlineError>{newEmojiUploadError}</InlineError>}
+                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                              <InlineError>{newEmojiUploadError}</InlineError>
                               <div className="flex gap-2">
                                 <Button
                                   size="sm"
@@ -12854,10 +12882,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 label={t('spaces.customEmoji_addBtn')}
                                 onClick={() => emojiFileRef.current?.click()}
                               />
-                              {newEmojiUploadError && <InlineError>{newEmojiUploadError}</InlineError>}
+                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                              <InlineError>{newEmojiUploadError}</InlineError>
                             </>
                           )}
-                          {emojiSyncError && <InlineError>{emojiSyncError}</InlineError>}
+                          {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                          <InlineError>{emojiSyncError}</InlineError>
                           <p className="text-[10px] text-fg-muted px-0.5 leading-relaxed">
                             {t('spaces.customEmoji_hint')}
                           </p>
@@ -13806,7 +13836,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 Dein Haus bekommt sofort eine feste Adresse unter aregoland.eu —
                                 ohne Antrag. Einen Wunschnamen kannst du dir danach zusätzlich holen.
                               </p>
-                              {siteAnschaltFehler && <InlineError>{siteAnschaltFehler}</InlineError>}
+                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                              <InlineError>{siteAnschaltFehler}</InlineError>
                             </div>
                           )}
 
@@ -13964,9 +13995,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         {caldavLoading ? '…' : t('spaces.caldavFeedEnable')}
                       </button>
                     )}
-                    {caldavState === 'off' && caldavError && (
-                      <InlineError id="caldav-absage">{caldavError}</InlineError>
-                    )}
+                    {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                    <InlineError id="caldav-absage">{caldavState === 'off' ? caldavError : null}</InlineError>
                     {caldavState === 'on' && caldavToken && (
                       <div className="space-y-2">
                         <div className="bg-surface border border-line rounded-xl p-3">
@@ -14057,7 +14087,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         >
                           {t('spaces.caldavFeedDisable')}
                         </Button>
-                        {caldavError && <InlineError id="caldav-absage-on">{caldavError}</InlineError>}
+                        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                        <InlineError id="caldav-absage-on">{caldavError}</InlineError>
                       </div>
                     )}
                     <div className="bg-accent-soft border border-accent/30 rounded-xl p-3">
@@ -14187,14 +14218,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   {/* 1173: Derselbe Fehl-Pfad wie beim Kurzcode — hier stand
                                       bisher gar nichts, der QR blieb einfach aus. Der Knopf
                                       darunter ist der Weg zurück, der Grund gehört daneben. */}
-                                  {inviteCodeError && !inviteCodeLoading && (
-                                    <p className="text-[11px] text-warning leading-relaxed mt-2" role="status" aria-live="polite">
-                                      {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
-                                        : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
-                                        : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
-                                        : 'spaces.inviteErrOffline')}
-                                    </p>
-                                  )}
+                                  {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                                      Meldung beim Erscheinen stumm. */}
+                                  <LiveRegion tone="polite">
+                                    {inviteCodeError && !inviteCodeLoading && (
+                                      <p className="text-[11px] text-warning leading-relaxed mt-2">
+                                        {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
+                                          : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
+                                          : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
+                                          : 'spaces.inviteErrOffline')}
+                                      </p>
+                                    )}
+                                  </LiveRegion>
                                   {inviteCodeLoading ? (
                                     <div className="flex justify-center py-2">
                                       <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
@@ -14227,6 +14262,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <span className="text-[10px] text-fg-muted">{t('spaces.inviteShortCodeMultiUse')}</span>
                                   </div>
                                 </div>
+                                {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe
+                                    der Grund beim Erscheinen stumm. Der Knopf „Nochmal" bleibt
+                                    unten im Zweig. */}
+                                <LiveRegion tone="polite" className="mb-2">
+                                  {!inviteCodeLoading && !inviteShortCode && inviteCodeError && (
+                                    <p className="text-[11px] text-warning text-center leading-relaxed">
+                                      {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
+                                        : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
+                                        : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
+                                        : 'spaces.inviteErrOffline')}
+                                    </p>
+                                  )}
+                                </LiveRegion>
                                 {inviteCodeLoading ? (
                                   <div className="flex justify-center py-2">
                                     <div className="w-5 h-5 border-2 border-accent border-t-transparent rounded-full animate-spin" />
@@ -14245,21 +14293,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                      vorher, und ein abgebrochener Fingerabdruck landete in
                                      derselben Zeile. Ohne Grund kein Text: solange nichts
                                      versucht wurde, wird auch nichts behauptet. */
-                                  <div className="space-y-2">
-                                    {/* R5: Der Grund taucht erst nach dem Fehlschlag auf — ohne
-                                        Live-Bereich bliebe er beim Vorlesen unbemerkt, und der
-                                        Schirm zeigte einfach nichts an. */}
-                                    <p className="text-[11px] text-warning text-center leading-relaxed" role="status" aria-live="polite">
-                                      {t(inviteCodeError === "sign" ? 'spaces.inviteErrSign'
-                                        : inviteCodeError === "denied" ? 'spaces.inviteErrDenied'
-                                        : inviteCodeError === "retry" ? 'spaces.inviteErrRetry'
-                                        : 'spaces.inviteErrOffline')}
-                                    </p>
-                                    <Button onClick={() => regenerateInvite()} variant="soft" className="w-full font-bold">
-                                      <RotateCcw size={14}  aria-hidden="true" />
-                                      {t('spaces.inviteRetry')}
-                                    </Button>
-                                  </div>
+                                  /* R5: Der Grund taucht erst nach dem Fehlschlag auf — er steht
+                                     im Ansage-Bereich oben, hier nur der Weg zurück. */
+                                  <Button onClick={() => regenerateInvite()} variant="soft" className="w-full font-bold">
+                                    <RotateCcw size={14}  aria-hidden="true" />
+                                    {t('spaces.inviteRetry')}
+                                  </Button>
                                 ) : null}
                               </div>
                               )}
@@ -14379,9 +14418,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </p>
                               {/* Der Grund steht dort, wo es nicht ging, und bleibt
                                   stehen, bis der nächste Versuch startet (**P14**, 0.1.56). */}
-                              {spaceFskError && (
-                                <p role="alert" className="text-xs text-danger">{t(spaceFskErrorKey(spaceFskError))}</p>
-                              )}
+                              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                                  Meldung beim Erscheinen stumm. */}
+                              <LiveRegion tone="assertive">
+                                {spaceFskError && (
+                                  <p className="text-xs text-danger">{t(spaceFskErrorKey(spaceFskError))}</p>
+                                )}
+                              </LiveRegion>
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -14582,18 +14625,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                   <Send size={14}  aria-hidden="true" />
                                   {t('spaces.fskSendApplication')}
                                 </Button>
-                                {fskAntragError && (
-                                  <InlineError id="fsk-antrag-absage">{fskAntragError}</InlineError>
-                                )}
+                                {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                                <InlineError id="fsk-antrag-absage">{fskAntragError}</InlineError>
                               </div>
                             )}
 
-                            {fskAntragSent && (
-                              <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex gap-2">
-                                <Check size={16} className="text-accent shrink-0 mt-0.5"  aria-hidden="true" />
-                                <p className="text-xs text-accent">{t('spaces.fskApplicationSent')}</p>
-                              </div>
-                            )}
+                            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung
+                                kommt erst nach dem Absenden und bliebe sonst stumm. */}
+                            <LiveRegion tone="polite">
+                              {fskAntragSent && (
+                                <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex gap-2">
+                                  <Check size={16} className="text-accent shrink-0 mt-0.5"  aria-hidden="true" />
+                                  <p className="text-xs text-accent">{t('spaces.fskApplicationSent')}</p>
+                                </div>
+                              )}
+                            </LiveRegion>
 
                             {/* 366ad: Kein Selbst-Freischalten mehr (Code/Token raus).
                                 Nach geprüftem Antrag setzt die Kommandozentrale die
@@ -14864,7 +14910,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <Euro size={16} aria-hidden="true" />
                                 {t('spaces.roomSubTopUpNow', { price: PAY_TOP_UP_PRICE })}
                               </Button>
-                              {topUpError && <InlineError id="aufladen-absage">{topUpError}</InlineError>}
+                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                              <InlineError id="aufladen-absage">{topUpError}</InlineError>
 
                               {/* Voucher-Stub (9.3) — 341a: Variante B. Sichtbar,
                                   aber als "Bald verfügbar" deaktiviert (Eingabe
@@ -15095,7 +15142,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 <Crown size={14} aria-hidden="true" />
                                 {ftBusy ? t('spaces.founderHandoverOfferAccepting') : t('spaces.founderHandoverOfferAccept')}
                               </Button>
-                              {ftAcceptError && <InlineError id="uebertragung-annahme-absage">{ftAcceptError}</InlineError>}
+                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                              <InlineError id="uebertragung-annahme-absage">{ftAcceptError}</InlineError>
                             </div>
                           )}
 
@@ -15141,7 +15189,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               >
                                 {t('spaces.founderHandoverWithdraw')}
                               </Button>
-                              {ftWithdrawError && <InlineError id="uebertragung-ruecknahme-absage">{ftWithdrawError}</InlineError>}
+                              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                              <InlineError id="uebertragung-ruecknahme-absage">{ftWithdrawError}</InlineError>
                             </div>
                           )}
 
@@ -15247,7 +15296,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       {ftSubmitting ? t('spaces.founderHandoverSubmitting') : t('spaces.founderHandoverSubmit')}
                                     </Button>
                                   </div>
-                                  {ftError && <InlineError id="uebertragung-antrag-absage">{ftError}</InlineError>}
+                                  {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                                  <InlineError id="uebertragung-antrag-absage">{ftError}</InlineError>
                                 </div>
                               )}
                             </>
@@ -15334,7 +15384,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >{t('spaces.deleteFinalConfirm')}</Button>
                           <Button variant="secondary" size="sm" onClick={() => { setDeleteStep(0); setDeleteError(null); }} className="flex-1 text-fg-muted text-xs font-medium">{t('common.cancel')}</Button>
                         </div>
-                        {deleteError && <InlineError id="schliessen-absage">{deleteError}</InlineError>}
+                        {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                        <InlineError id="schliessen-absage">{deleteError}</InlineError>
                       </div>
                     )}
                   </div>
@@ -15929,16 +15980,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     size="sm"
                                   />
                                 </div>
-                                {csErrors.length > 0 && (
-                                  <div role="alert" className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 space-y-1">
-                                    {csErrors.map((msg, i) => (
-                                      <div key={i} className="flex items-start gap-2 text-[11px] text-warning">
-                                        <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden="true" />
-                                        <span>{msg}</span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
+                                {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                                    Meldung beim Erscheinen stumm. Höflich, nicht dringend: die Liste
+                                    rechnet sich beim Tippen neu und ist keine Absage auf einen
+                                    Knopfdruck — dringend unterbräche sie jedes Tippen (0.1.13). */}
+                                <LiveRegion tone="polite">
+                                  {csErrors.length > 0 && (
+                                    <div className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 space-y-1">
+                                      {csErrors.map((msg, i) => (
+                                        <div key={i} className="flex items-start gap-2 text-[11px] text-warning">
+                                          <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden="true" />
+                                          <span>{msg}</span>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </LiveRegion>
                                 <div className="flex gap-2 pt-1">
                                   <Button variant="secondary" size="sm" onClick={() => setShowChildScheduleModal(false)} className="flex-1 text-xs">
                                     {t('common.cancel')}
@@ -16247,15 +16304,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 </DialogClose>
               </div>
 
-              {absenceDone && (
-                /* Gemeldet. Der Bildschirm dahinter zeigt davon nichts — die
-                   Bestätigung bleibt darum hier stehen, bis der Mensch zumacht. */
-                <>
+              {/* Gemeldet. Der Bildschirm dahinter zeigt davon nichts — die
+                  Bestätigung bleibt darum hier stehen, bis der Mensch zumacht.
+                  Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt sie stumm. */}
+              <LiveRegion tone="polite">
+                {absenceDone && (
                   <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                    <p role="status">{t("spaces.absenceReported")}</p>
+                    <p>{t("spaces.absenceReported")}</p>
                   </NoticeBox>
-                  <Button block onClick={() => setShowAbsenceModal(false)}>{t('common.close')}</Button>
-                </>
+                )}
+              </LiveRegion>
+              {absenceDone && (
+                <Button block onClick={() => setShowAbsenceModal(false)}>{t('common.close')}</Button>
               )}
 
               {/* Step indicator */}
@@ -16372,7 +16432,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       aria-describedby={absenceError ? "abwesenheit-absage" : undefined}
                     >{t("spaces.absenceSubmit")}</Button>
                   </div>
-                  {absenceError && <InlineError id="abwesenheit-absage">{absenceError}</InlineError>}
+                  {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                  <InlineError id="abwesenheit-absage">{absenceError}</InlineError>
                 </div>
               )}
 
@@ -16480,7 +16541,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       aria-describedby={absenceError ? "abwesenheit-absage" : undefined}
                     >{t("spaces.absenceSubmit")}</Button>
                   </div>
-                  {absenceError && <InlineError id="abwesenheit-absage">{absenceError}</InlineError>}
+                  {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                  <InlineError id="abwesenheit-absage">{absenceError}</InlineError>
                 </div>
               )}
           </AdaptiveSheet>
@@ -16723,7 +16785,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   aria-describedby={slotBookError ? "buchen-absage" : undefined}
                 >{t("spaces.bookingConfirmBook")}</Button>
               </div>
-              {slotBookError && <InlineError id="buchen-absage">{slotBookError}</InlineError>}
+              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+              <InlineError id="buchen-absage">{slotBookError}</InlineError>
           </AdaptiveSheet>
         )}
 
@@ -16790,13 +16853,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               )}
 
               {/* Submit */}
-              {bookingRequestDone ? (
-                <>
+              {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
+                  Bestätigung beim Erscheinen stumm. */}
+              <LiveRegion tone="polite">
+                {bookingRequestDone && (
                   <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                    <p role="status">{t("spaces.bookingRequestSent")}</p>
+                    <p>{t("spaces.bookingRequestSent")}</p>
                   </NoticeBox>
-                  <Button block onClick={() => setShowBookingRequest(false)}>{t('common.close')}</Button>
-                </>
+                )}
+              </LiveRegion>
+              {bookingRequestDone ? (
+                <Button block onClick={() => setShowBookingRequest(false)}>{t('common.close')}</Button>
               ) : (
                 <div className="flex gap-2">
                   <Button variant="secondary" onClick={() => setShowBookingRequest(false)} className="flex-1 text-fg-muted">{t("common.cancel")}</Button>
@@ -17123,17 +17190,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   </DialogClose>
                 </div>
 
-                {reportSent ? (
-                  /* Die Meldung ist raus. Der Melder sieht sonst nichts davon —
-                     also steht die Bestätigung hier und bleibt, bis er zumacht. */
-                  <>
+                {/* Die Meldung ist raus. Der Melder sieht sonst nichts davon —
+                    also steht die Bestätigung hier und bleibt, bis er zumacht.
+                    Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt sie stumm. */}
+                <LiveRegion tone="polite">
+                  {reportSent && (
                     <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                      <p role="status">{t('spaces.reportSentToast')}</p>
+                      <p>{t('spaces.reportSentToast')}</p>
                     </NoticeBox>
-                    <Button block onClick={() => { setReportSheet(null); setReportSent(false); }}>
-                      {t('common.close')}
-                    </Button>
-                  </>
+                  )}
+                </LiveRegion>
+                {reportSent ? (
+                  <Button block onClick={() => { setReportSheet(null); setReportSent(false); }}>
+                    {t('common.close')}
+                  </Button>
                 ) : (
                 <>
                 {isMessage && reportSheet.preview && (
@@ -17313,7 +17383,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   aria-describedby={softBlockError ? "softblock-absage" : undefined}
                 >{t('spaces.softBlockConfirm')}</Button>
               </div>
-              {softBlockError && <InlineError id="softblock-absage">{softBlockError}</InlineError>}
+              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+              <InlineError id="softblock-absage">{softBlockError}</InlineError>
           </AdaptiveSheet>
         )}
 
@@ -17382,7 +17453,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   aria-describedby={permanentBanError ? "permanentban-absage" : undefined}
                 >{t('spaces.permanentBanConfirm')}</Button>
               </div>
-              {permanentBanError && <InlineError id="permanentban-absage">{permanentBanError}</InlineError>}
+              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+              <InlineError id="permanentban-absage">{permanentBanError}</InlineError>
           </AdaptiveSheet>
         )}
 
@@ -17633,7 +17705,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 <Send size={14}  aria-hidden="true" />
                 {urlSubmitting ? t('spaces.publicUrlSubmitting') : t('spaces.publicUrlSubmit')}
               </Button>
-              {urlError && <InlineError id="url-antrag-absage">{urlError}</InlineError>}
+              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+              <InlineError id="url-antrag-absage">{urlError}</InlineError>
           </AdaptiveSheet>
         )}
 
@@ -17866,7 +17939,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {addNodeSubmitting ? t('spaces.nodesAdding') : t('spaces.nodesAddConfirm')}
                 </Button>
               </div>
-              {addNodeError && <InlineError id="knoten-absage">{addNodeError}</InlineError>}
+              {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+              <InlineError id="knoten-absage">{addNodeError}</InlineError>
           </AdaptiveSheet>
         )}
 
@@ -17910,7 +17984,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {revokeNodeBusy ? t('spaces.nodesRevoking') : t('spaces.nodesRevokeConfirm')}
                   </Button>
                 </div>
-                {revokeNodeError && <InlineError id="knoten-weg-absage">{revokeNodeError}</InlineError>}
+                {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
+                <InlineError id="knoten-weg-absage">{revokeNodeError}</InlineError>
             </AdaptiveSheet>
           );
         })()}

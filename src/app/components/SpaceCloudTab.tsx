@@ -50,6 +50,7 @@ import Button from '@/app/components/Button';
 import { memberDisplayName, memberHasDevice } from '@/app/lib/spaces-domain';
 import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
+import LiveRegion from '@/app/components/LiveRegion';
 import Breadcrumb from '@/app/components/Breadcrumb';
 import TextField from '@/app/components/TextField';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
@@ -1629,8 +1630,10 @@ export default function SpaceCloudTab({
           {!effectiveCanDelete && (
             <p className="text-xs text-fg-muted px-1 py-2">{t('spaceCloud.trash.noAccess')}</p>
           )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
           {trashError && (
-            <div role="alert" className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs flex items-start justify-between gap-2">
+            <div className="mb-3 p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs flex items-start justify-between gap-2">
               <span>{trashError}</span>
               <button
                 onClick={() => setTrashError(null)}
@@ -1641,6 +1644,7 @@ export default function SpaceCloudTab({
               </button>
             </div>
           )}
+          </LiveRegion>
           {trashLoading && (
             <div className="flex items-center justify-center py-6 gap-2 text-fg-muted text-sm">
               <Loader2 size={16} className="animate-spin" aria-hidden="true" />
@@ -1724,8 +1728,10 @@ export default function SpaceCloudTab({
         </div>
       )}
 
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+      <LiveRegion tone="assertive">
       {!showTrash && error && (
-        <div role="alert" className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs flex items-start justify-between gap-2">
+        <div className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs flex items-start justify-between gap-2">
           <span>{error}</span>
           <button
             onClick={() => setError(null)}
@@ -1736,9 +1742,12 @@ export default function SpaceCloudTab({
           </button>
         </div>
       )}
+      </LiveRegion>
 
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt nach dem Senden. */}
+      <LiveRegion tone="polite">
       {!showTrash && crossOwnerNotice && (
-        <div role="status" className="p-3 bg-icon-teal-soft border border-icon-teal/30 rounded-lg text-icon-teal text-xs flex items-start justify-between gap-2">
+        <div className="p-3 bg-icon-teal-soft border border-icon-teal/30 rounded-lg text-icon-teal text-xs flex items-start justify-between gap-2">
           <span>{crossOwnerNotice}</span>
           <button
             onClick={() => setCrossOwnerNotice(null)}
@@ -1749,6 +1758,7 @@ export default function SpaceCloudTab({
           </button>
         </div>
       )}
+      </LiveRegion>
 
       {!showTrash && !loading && entries.length === 0 && !filterDeletableReady && (
         <div className="flex flex-col items-center justify-center py-10 text-center space-y-3">
@@ -2195,16 +2205,21 @@ export default function SpaceCloudTab({
             </>
           )}
 
-          {shareError && (
-            <div role="alert" className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
-              {shareError}
-            </div>
-          )}
-          {shareNotice && (
-            <div role="status" className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
-              {shareNotice}
-            </div>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {shareError && (
+              <div className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
+                {shareError}
+              </div>
+            )}
+          </LiveRegion>
+          <LiveRegion tone="polite">
+            {shareNotice && (
+              <div className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
+                {shareNotice}
+              </div>
+            )}
+          </LiveRegion>
         </div>
 
         <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-line">
@@ -2272,16 +2287,21 @@ export default function SpaceCloudTab({
 
           <p className="text-xs text-fg-muted leading-relaxed">{t('spaceCloud.delegation.revokeHint')}</p>
 
-          {delegationError && (
-            <div role="alert" className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
-              {delegationError}
-            </div>
-          )}
-          {delegationNotice && (
-            <div role="status" className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
-              {delegationNotice}
-            </div>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {delegationError && (
+              <div className="p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-xs">
+                {delegationError}
+              </div>
+            )}
+          </LiveRegion>
+          <LiveRegion tone="polite">
+            {delegationNotice && (
+              <div className="p-3 bg-warning-soft border border-warning/30 rounded-lg text-warning text-xs">
+                {delegationNotice}
+              </div>
+            )}
+          </LiveRegion>
         </div>
 
         <div className="flex justify-end gap-2 pt-4 mt-2 border-t border-line">

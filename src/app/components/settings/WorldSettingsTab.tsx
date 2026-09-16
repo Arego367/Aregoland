@@ -131,6 +131,9 @@ export default function WorldSettingsTab({
                     { value: "off", label: t("settings.guardianLock.worldOff") },
                   ]}
                 />
+                {/* Kein Ansage-Rahmen nötig (1745u): dieser Abschnitt erscheint nur mit
+                    der Sperre und ist zugeklappt — der Hinweis wird beim Aufklappen
+                    gelesen, nicht mitten in der Sitzung eingeblendet. */}
                 <GuardianLockNotice kategorie="world" />
               </div>
             </CollapsibleSection>

@@ -9,6 +9,7 @@ import SectionTile from "../SectionTile";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { APPEARANCE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import RadioCardGroup from "../RadioCardGroup";
 import ChoicePills from "../ChoicePills";
 import ActionRow from "../ActionRow";
@@ -315,17 +316,16 @@ function ThemeShareSection({
                     stand darauf „Das ist kein gültiger Erscheinungsbild-Code" —
                     was nicht stimmte: ein Haus-Code ist gültig, nur eben
                     woanders zuhause. Jetzt wird er benannt. */}
-                {scannedOther && (
-                  <ScannedElsewhereNotice result={scannedOther} onRetry={rescan} />
-                )}
+                <ScannedElsewhereNotice result={scannedOther ?? null} onRetry={rescan} />
 
-                {(error || cameraError) && (
-                  <div role="alert">
+                {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+                <LiveRegion tone="assertive">
+                  {(error || cameraError) && (
                     <NoticeBox tone="danger" icon={<AlertCircle size={14} aria-hidden="true" />}>
                       {error || cameraError}
                     </NoticeBox>
-                  </div>
-                )}
+                  )}
+                </LiveRegion>
               </div>
             )}
           </div>
@@ -779,9 +779,12 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
             )}
           </div>
 
-          {bgError && (
-            <p role="alert" className="text-xs text-danger">{bgError}</p>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {bgError && (
+              <p className="text-xs text-danger">{bgError}</p>
+            )}
+          </LiveRegion>
 
           {/* Lesbarkeits-Schutz: Stärke der Tönung über dem Bild. */}
           <div className="space-y-2 pt-1">
@@ -896,9 +899,12 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
             )}
           </div>
 
-          {headerError && (
-            <p role="alert" className="text-xs text-danger">{headerError}</p>
-          )}
+          {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Absage beim Erscheinen stumm. */}
+          <LiveRegion tone="assertive">
+            {headerError && (
+              <p className="text-xs text-danger">{headerError}</p>
+            )}
+          </LiveRegion>
 
           <NoticeBox tone="info" icon={<ImageIcon size={14} aria-hidden="true" />}>
             {t("settings.bgImageLocalNote")}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
+import LiveRegion from "./LiveRegion";
 import {
   DESKTOP_UPDATE_EVENT,
   checkForShellUpdate,
@@ -48,10 +49,8 @@ export default function DesktopUpdateBanner() {
     return () => window.removeEventListener(DESKTOP_UPDATE_EVENT, onEvent);
   }, []);
 
-  if (!update || dismissed) return null;
-
   const handleInstall = async () => {
-    if (installing) return;
+    if (installing || !update) return;
     setInstalling(true);
     setError(false);
     try {
@@ -62,46 +61,55 @@ export default function DesktopUpdateBanner() {
     }
   };
 
+  // Der Ansage-Bereich (0.1.64) steht IMMER, auch wenn nichts anzusagen ist —
+  // leer statt weg. Bis 1745c stand hier `return null`, und die Rolle kam erst
+  // mit dem Banner herein: eine Sprachausgabe liest eine Live-Region nur vor,
+  // wenn sich ihr INHALT ändert, während sie schon im Baum steht, und so blieb
+  // der Banner beim Erscheinen stumm (dieselbe Bauform wie die gemessenen
+  // Nachbarn, 1745f). Er erscheint mitten in der Sitzung (**R5**). Kein
+  // `return null` davor.
+  const shown = !!update && !dismissed;
+
   return (
-    <div className="px-3 pt-3">
-      <div
-        role="status"
-        aria-live="polite"
-        className="max-w-2xl mx-auto bg-surface border border-accent rounded-2xl shadow-lg"
-      >
-        <div className="p-3 flex items-center gap-3">
-          <div className="bg-accent/15 p-2 rounded-lg shrink-0" aria-hidden="true">
-            <Download size={20} className="text-accent" />
+    <LiveRegion tone="polite" className="px-3 pt-3">
+      {shown && (
+        <div
+          className="max-w-2xl mx-auto bg-surface border border-accent rounded-2xl shadow-lg"
+        >
+          <div className="p-3 flex items-center gap-3">
+            <div className="bg-accent/15 p-2 rounded-lg shrink-0" aria-hidden="true">
+              <Download size={20} className="text-accent" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-fg">{t("version.desktopUpdateBannerTitle")}</p>
+              <p className="text-xs text-fg-muted mt-0.5">
+                {error ? t("version.desktopUpdateBannerError") : t("version.desktopUpdateBannerDesc")}
+              </p>
+            </div>
+            {/* Installieren ist die Haupt-Aktion des Banners → volle Stufe aus dem
+                Knopf-Baustein (0.1.7). Vorher trug der Knopf die Akzent-Fläche von
+                Hand und damit auch Höhe, Rundung und Fokus-Ring aus eigenen Klassen. */}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleInstall}
+              disabled={installing}
+              aria-label={t("version.desktopUpdateBannerInstall")}
+            >
+              {installing ? t("version.desktopUpdateBannerInstalling") : t("version.desktopUpdateBannerInstall")}
+            </Button>
+            {/* Wegklicken ist die leise Stufe (0.1.7) — derselbe Schließ-Knopf wie überall. */}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setDismissed(true)}
+              aria-label={t("version.desktopUpdateBannerDismissAria")}
+            >
+              <X size={18} aria-hidden="true" />
+            </Button>
           </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-fg">{t("version.desktopUpdateBannerTitle")}</p>
-            <p className="text-xs text-fg-muted mt-0.5">
-              {error ? t("version.desktopUpdateBannerError") : t("version.desktopUpdateBannerDesc")}
-            </p>
-          </div>
-          {/* Installieren ist die Haupt-Aktion des Banners → volle Stufe aus dem
-              Knopf-Baustein (0.1.7). Vorher trug der Knopf die Akzent-Fläche von
-              Hand und damit auch Höhe, Rundung und Fokus-Ring aus eigenen Klassen. */}
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleInstall}
-            disabled={installing}
-            aria-label={t("version.desktopUpdateBannerInstall")}
-          >
-            {installing ? t("version.desktopUpdateBannerInstalling") : t("version.desktopUpdateBannerInstall")}
-          </Button>
-          {/* Wegklicken ist die leise Stufe (0.1.7) — derselbe Schließ-Knopf wie überall. */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setDismissed(true)}
-            aria-label={t("version.desktopUpdateBannerDismissAria")}
-          >
-            <X size={18} aria-hidden="true" />
-          </Button>
         </div>
-      </div>
-    </div>
+      )}
+    </LiveRegion>
   );
 }

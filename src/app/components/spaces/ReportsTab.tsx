@@ -245,9 +245,8 @@ export default function ReportsTab({
             )}
           </div>
         )}
-        {moderationError?.reportId === r.id && (
-          <InlineError>{moderationError.text}</InlineError>
-        )}
+        {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
+        <InlineError>{moderationError?.reportId === r.id ? moderationError.text : null}</InlineError>
       </div>
     );
   };

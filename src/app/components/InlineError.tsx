@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
+import LiveRegion from "./LiveRegion";
 
 // Die EINE Form für „das ging nicht" (`0 App Modul.md` 0.1.56). Eine Absage
 // steht dort, wo sie entstanden ist — unter dem Knopf, den der Nutzer gedrückt
@@ -14,8 +15,11 @@ import { AlertCircle } from "lucide-react";
 // Baustein, damit „am Feld" und „am Knopf" nicht zweimal dasselbe sind.
 
 interface InlineErrorProps {
-  /** Der Satz. Sagt den Grund UND wer ihn auflösen kann (P14). */
-  children: ReactNode;
+  /**
+   * Der Satz. Sagt den Grund UND wer ihn auflösen kann (P14). Leer (`null`,
+   * `false`, `""`), solange nichts abgelehnt ist — dann steht nur der Bereich.
+   */
+  children?: ReactNode;
   /** Für `aria-describedby` am auslösenden Knopf bzw. Feld. */
   id?: string;
   /** Nur Fluss und Breite des Blocks — keine Optik (wie bei jedem Baustein). */
@@ -29,16 +33,34 @@ interface InlineErrorProps {
  * wandert. Die Zeile bleibt danach stehen; wer später zum Knopf zurückkehrt,
  * findet über `aria-describedby` wieder her, warum es nicht ging — die Ansage
  * selbst ist einmalig.
+ *
+ * **Der Baustein wird IMMER gerendert, und ohne Satz ist er leer.** Die
+ * Aufrufstelle schreibt `<InlineError>{fehler}</InlineError>` — nicht
+ * `{fehler && <InlineError>…}`. Der Grund: eine Sprachausgabe liest eine
+ * Live-Region nur verlässlich vor, wenn sie schon im Baum steht, BEVOR ihr Text
+ * kommt (ARIA19: „The error container must be present in the DOM on page load
+ * for the error message to be spoken by most screen readers"). Bis 1745i hing
+ * diese Absage an 71 von 72 Stellen per `&&` und kam mitsamt ihrer Rolle
+ * herein (1745g). Die Rolle sitzt darum am Ansage-Bereich (0.1.64) darüber, der
+ * stehen bleibt, und nicht mehr an der Zeile. Wer wieder ein Tor vor den
+ * Baustein setzt, nimmt ihm die Ansage — den Satz selbst also bedingt machen
+ * (`{fehler ? t("…") : null}`), nie den Baustein.
  */
 export default function InlineError({ children, id, className }: InlineErrorProps) {
+  // „Leer" heißt: kein Satz. `0` zählt NICHT als leer — es stünde als Text da,
+  // und eine Absage „0" wäre ein Fehler an der Aufrufstelle, den man sehen soll.
+  const hasText = children !== null && children !== undefined && children !== false && children !== true && children !== "";
   return (
-    <p
-      id={id}
-      role="alert"
-      className={`flex items-start gap-1.5 mt-1.5 text-xs text-danger ${className ?? ""}`}
-    >
-      <AlertCircle size={14} aria-hidden="true" className="shrink-0 mt-0.5" />
-      <span className="min-w-0">{children}</span>
-    </p>
+    <LiveRegion tone="assertive">
+      {hasText && (
+        <p
+          id={id}
+          className={`flex items-start gap-1.5 mt-1.5 text-xs text-danger ${className ?? ""}`}
+        >
+          <AlertCircle size={14} aria-hidden="true" className="shrink-0 mt-0.5" />
+          <span className="min-w-0">{children}</span>
+        </p>
+      )}
+    </LiveRegion>
   );
 }
