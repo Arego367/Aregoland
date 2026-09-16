@@ -49,7 +49,10 @@ export interface FamilyRound {
    * (Marke `siblingIds-optional` in {@link isValidRoundShape}).
    *
    * WANN ES WEG KANN — nachsehbar, nicht geschätzt: sobald jede ausgelieferte
-   * Fassung die Marke trägt. Im Repo-Wurzelordner liefert dann jede der drei
+   * Fassung die Marke trägt. Nachgesehen wird beim nächsten Release, nach dem
+   * alle drei Plattformen einen Stand von nach dieser Marke tragen — vorher ist
+   * die Antwort sicher 0 (gemessen an `android-v0.0.55`, `windows-v0.0.51`,
+   * `linux-v0.0.51`). Im Repo-Wurzelordner liefert dann jede der drei
    * Zeilen eine Zahl größer 0 (die Web-App trägt ohnehin immer den Stand von
    * `main`):
    *
