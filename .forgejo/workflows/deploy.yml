@@ -125,8 +125,10 @@ jobs:
   # Aufgabe 525 (Anlass 518i/518j) — DEPLOY-GATE fuer die Kern-Ablaeufe.
   # Spielt ANRUF, CHAT, GERAETE-ABGLEICH und ANMELDEN bei JEDEM Push durch, BEVOR
   # deployt wird. Der eigentliche Deploy haengt per `needs` an diesem Job: ist hier
-  # etwas rot, laeuft der Deploy gar nicht erst an — nichts Kaputtes geht raus, und
-  # der Developer bekommt ueber das Failure-Issue eine KZ-Aufgabe. Genau das
+  # etwas rot, laeuft der Deploy gar nicht erst an — der gepruefte Stand geht
+  # nicht auf den Server, dort bleibt, was zuletzt ausgeliefert wurde (Aufgabe
+  # 1284c: mehr weiss dieser Lauf nicht) —, und der Developer bekommt ueber das
+  # Failure-Issue eine KZ-Aufgabe. Genau das
   # Sicherheitsnetz gegen "Szenario 1 war ~20x leise kaputt".
   #
   # Die kuratierte Test-Liste lebt in tests/core-flows-gate.sh (eine Quelle, lokal
@@ -335,9 +337,11 @@ jobs:
               f"**Geprüfter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner gemeldet)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n\n"
               "Das Kern-Ablauf-Gate (Anruf / Chat / Geräte-Abgleich / Anmelden) ist rot. "
-              "Der Deploy wurde NICHT ausgeführt — nichts Kaputtes ist rausgegangen. Eine "
-              "Änderung hat einen Kern-Ablauf gebrochen. Bitte fixen und neu pushen; danach "
-              "deployt der Push automatisch. Genau dafür ist dieses Netz da.\n\n"
+              "Dieser Lauf hat nichts ausgeliefert: der geprüfte Stand geht nicht auf den "
+              "Server. Dort liegt weiter der zuletzt ausgelieferte Stand — über diesen "
+              "Workflow kommt nur, was ein grünes Gate geprüft hat; den Hand-Weg "
+              "`deploy-manual` prüft kein Gate. Welche Prüfung rot ist, steht unten. "
+              "Bitte beheben und neu pushen; danach deployt der Push automatisch.\n\n"
               "**Test-Ausgabe (Ende):**\n\n"
               "```\n" + os.environ.get('TEST_LOG', '(kein Log)') + "\n```\n"
             ),
@@ -559,6 +563,16 @@ jobs:
                 echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
               fi
               [ $rc -eq 0 ] || exit $rc
+              # Welcher Lauf dieses Buendel gebaut hat (Aufgabe 1284c). Der
+              # Deploy-Waechter fragt damit Forgejo, ob das Gate DIESES Laufs gruen
+              # war — `build-commit.txt` allein sagt das seit 1909 nicht mehr, weil
+              # das Gate nicht github.sha prueft, sondern den Stand seines Beginns.
+              # Erst NACH restart-frontend.sh: das OTA-Buendel ist dann schon
+              # geschnuert und traegt keine Lauf-Nummer — derselbe Commit ergibt
+              # weiter dasselbe Buendel (S8).
+              for ziel in dev app; do
+                echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"
+              done
               # Archiv NOCH UNTER DEM LOCK schnueren: danach ist es unveraenderlich
               # und ein Release-Bau, der gleich darauf den Lock bekommt, kann den
               # Inhalt nicht mehr unter dem Transfer wegziehen.
@@ -875,6 +889,12 @@ jobs:
                  -d @/tmp/issue.json \
             || true
 
+  # DER HAND-WEG — UNGEPRUEFT. Per `workflow_dispatch` ausgeloest, ohne Gate, und
+  # er baut `origin/main`, nicht einen geprueften Stand. Er ist der Notweg, wenn
+  # der regulaere Weg klemmt. Was er ausliefert, traegt seine Lauf-Nummer in
+  # `dist-*/build-run.txt`; der Deploy-Waechter erkennt ihn an diesem Job-Namen
+  # und fuehrt ihn als Hand-Weg statt als „ohne gruenes Gate" (Aufgabe 1284c).
+  # Wer den Job umbenennt, muss `JOB_HAND` in deploy-watchdog.py mitziehen.
   deploy-manual:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -966,6 +986,12 @@ jobs:
               # der Block damit rot.
               if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi
               if [ $rc -eq 0 ]; then
+                # Lauf-Kennung wie im Job `deploy` (1284c). Hier heisst sie: HAND-WEG,
+                # kein Gate — der Waechter erkennt den Lauf an seinem Job
+                # `deploy-manual` und meldet ihn nicht als ungeprueft.
+                for ziel in dev app; do
+                  echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"
+                done
                 timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
               fi
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then

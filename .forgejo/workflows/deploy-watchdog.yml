@@ -267,10 +267,16 @@ jobs:
           REPORT_ONLY_NEW: '1'
           WATCHDOG_HOURS: '2'
         run: |
-          python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json
-          if [ -f /tmp/issue.json ]; then
-            python3 .forgejo/scripts/report-failure.py /tmp/issue.json
-          fi
+          python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json \
+            /tmp/issue-gate.json
+          # Zwei getrennte Meldungen mit eigenem Titel (1284c): der Rueckstand und
+          # ein ausgeliefertes Buendel ohne gruenes Gate. Jede hat ihre eigene
+          # Doppel-Meldungs-Sperre.
+          for meldung in /tmp/issue.json /tmp/issue-gate.json; do
+            if [ -f "$meldung" ]; then
+              python3 .forgejo/scripts/report-failure.py "$meldung"
+            fi
+          done
 
       # Der Waechter selbst ist ausgefallen (Checkout, SSH, API, Skript-Fehler).
       # Das MUSS auffallen: ein blinder Waechter ist genauso still wie der

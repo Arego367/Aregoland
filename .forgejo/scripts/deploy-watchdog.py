@@ -29,16 +29,20 @@ Gemeldet wird nur, wenn ein NICHT ausgelieferter Commit aelter als die Schwelle
 ist (WATCHDOG_HOURS, Standard 2 h). Begruendung der Schwelle: deploy.yml laeuft
 serialisiert, ~12,6 Minuten je Lauf; am staerksten gemessenen Push-Tag
 (13.08.2026, ~20 Pushes in 6 h) war der aelteste nicht ausgelieferte Commit nie
-aelter als ~36 Minuten, weil jeder Bau auf origin/main zurueckgesetzt wird und
-damit ALLE bis dahin gelandeten Commits auf einmal ausliefert. 2 h sind das
+aelter als ~36 Minuten, weil jeder Bau ALLE bis dahin gelandeten Commits auf
+einmal ausliefert. Seit 1909 ist das der Stand, den das Gate des Laufs bei
+seinem Beginn aufgeloest hat — unter Rueckstau also hoechstens einen Lauf hinter
+der Spitze, nicht mehr die Spitze selbst. 2 h sind das
 Dreifache davon und decken auch eine Wartezeit hinter einem Android-/Desktop-Bau
 ab. Wer laenger als 2 h nicht ausliefert, hat ein Problem — kein volles Postfach.
 
 Aufruf:
-  python3 .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json
+  python3 .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json \
+      /tmp/issue-gate.json
 
   /tmp/geliefert.txt  Messung vom App-Server, Zeilen (siehe deploy-watchdog.yml):
                         frontend <app|dev> <commit|unbekannt>
+                        frontend-lauf <app|dev> <run|unbekannt>
                         signaling <unit> <datei> <blob|unbekannt>
                         signaling-blind <unit> <grund>
                         fehler <grund>
@@ -46,6 +50,9 @@ Aufruf:
                       und nicht, wenn der Rueckstand die Folge eines roten Laufs
                       mit offenem Ticket ist: dann steht die Messung als
                       Kommentar an DIESEM Ticket (an_ursache_haengen).
+  /tmp/issue-gate.json  wird NUR geschrieben, wenn auf dem Server ein Buendel
+                      liegt, fuer das kein gruenes Gate belegt ist (1284c,
+                      deckung_pruefen).
                       Das Posten (samt Doppel-Meldungs-Sperre) macht danach
                       report-failure.py — eine Melde-Stelle fuer alle Workflows.
 
@@ -213,6 +220,25 @@ def messung_lesen(pfad):
         raise NichtMessbar("kein einziger ausgelieferter Commit lesbar "
                            "(dist-*/build-commit.txt fehlt auf dem App-Server?)")
     return frontend, signaling
+
+
+def laeufe_lesen(pfad):
+    """{"app": <Lauf-Nummer|None>, "dev": …} aus den frontend-lauf-Zeilen.
+
+    Eigene Funktion statt einer dritten Rueckgabe von messung_lesen: die Nummer
+    ist fuer den Rueckstand bedeutungslos, und eine fehlende Zeile (aeltere
+    Messung, aelteres Buendel) macht die Messung nicht unbrauchbar."""
+    laeufe = {}
+    try:
+        with open(pfad, "r", encoding="utf-8", errors="replace") as f:
+            zeilen = f.read().splitlines()
+    except OSError:
+        return laeufe
+    for zeile in zeilen:
+        teile = zeile.split()
+        if len(teile) == 3 and teile[0] == "frontend-lauf":
+            laeufe[teile[1]] = int(teile[2]) if teile[2].isdigit() else None
+    return laeufe
 
 
 # ── Stand von main holen ─────────────────────────────────────────────────────
@@ -499,10 +525,16 @@ def messung_text(befunde, tip, frontend, root, token):
     return zeilen
 
 
-def text_bauen(befunde, tip, frontend, schwelle_h, root, token):
+def text_bauen(befunde, tip, frontend, schwelle_h, root, token, ursache=None):
     """Der Ticket-Text. Er wird in der KZ zur Developer-Aufgabe und von Menschen
-    gelesen — darum richtiges Deutsch mit Umlauten, das Wichtigste zuerst."""
+    gelesen — darum richtiges Deutsch mit Umlauten, das Wichtigste zuerst.
+
+    Direkt unter der ersten Zeile steht der GRUND (1284c): „Server hinter der
+    Spitze" ist bei rotem Gate der gebaute Zustand und liest sich ohne ihn wie
+    ein Ausfall."""
     zeilen = messung_text(befunde, tip, frontend, root, token)
+    if ursache is not None:
+        zeilen[1:1] = ["", grund_text(ursache)]
     zeilen.append("### Was zu tun ist")
     zeilen.append("")
     zeilen.append("1. Nachsehen, warum nichts durchkommt: rotes Kern-Ablauf-Gate, "
@@ -565,6 +597,11 @@ LAUF_VERWEIS = re.compile(r"/actions/runs/(\d+)")
 MARKER_ANHANG = "<!-- deploy-rueckstand-folge %s -->"
 
 AKTIV = ("waiting", "running", "blocked")
+
+# Job-Namen aus deploy.yml. Wer dort umbenennt, zieht hier mit — der Selbsttest
+# prueft, dass beide Namen im Workflow stehen.
+JOB_GATE = "core-flows-gate"
+JOB_HAND = "deploy-manual"
 
 
 def rueckstand_shas(commits, befunde):
@@ -649,17 +686,25 @@ def jobs_leser(root, token, seiten=8):
     return lesen
 
 
+ZUSTAND_TEXT = {"waiting": "wartet", "running": "läuft", "blocked": "blockiert"}
+
+
 def ursache_finden(laeufe, jobs_von, schwelle_s):
-    """Ist der Rueckstand die Folge roter Laeufe?
+    """Warum liegt der Stand von main nicht auf dem Server?
 
     `laeufe`: deploy.yml-Laeufe auf nicht ausgelieferten Commits, neueste zuerst.
-    Rueckgabe: ("rot", [Lauf-IDs des roten Blocks, neueste zuerst]) oder
-               ("anders", Grund) — dann bleibt es beim eigenen Ticket.
+    Rueckgabe: {"art", "rote", "aktiv", "text"} mit art
+      "rot"       — Gate rot. `rote`: der rote Block, neueste zuerst.
+      "laeuft"    — Gate laeuft: ein Lauf ist unterwegs, davor nichts Rotes.
+      "steht"     — Deploy steht: gruen ohne Auslieferung, abgebrochen, Haenger,
+                    gar kein Lauf. Der Fall, den sonst niemand meldet.
+      "unbekannt" — nicht feststellbar (A17: dann steht das so da).
+    `aktiv`: die unterwegs gesehenen Laeufe [(id, Zustand)] — auch bei „rot"
+    und „steht", damit das Ticket sagt, was schon unterwegs ist.
 
     Gegangen wird vom neuesten Lauf rueckwaerts:
       * wartend / laufend — die Schlange, kein Urteil. AUSSER ein Lauf laeuft
-        schon laenger als die Schwelle: das ist ein Haenger und nicht die Folge
-        eines roten Laufs davor.
+        schon laenger als die Schwelle: das ist ein Haenger, „steht".
       * gruen, aber das Gate und jeder andere Job ausser `ueberholt`
         uebersprungen — ein ueberholter Lauf (1910), er hat an einen neueren
         abgegeben. Kein Urteil.
@@ -669,6 +714,11 @@ def ursache_finden(laeufe, jobs_von, schwelle_s):
         Rueckstand eben NICHT die Folge eines roten.
     """
     rote = []
+    aktiv = []
+
+    def ergebnis(art, text):
+        return {"art": art, "rote": rote, "aktiv": aktiv, "text": text}
+
     for lauf in laeufe:
         lauf_id = int(lauf.get("id") or 0)
         zustand = (lauf.get("status") or "").strip().lower()
@@ -678,8 +728,10 @@ def ursache_finden(laeufe, jobs_von, schwelle_s):
             seit = zeit(lauf.get("started"))
             if (zustand == "running" and seit is not None and seit.year > 1970
                     and (jetzt() - seit).total_seconds() >= schwelle_s):
-                return "anders", "Lauf %s läuft seit %s" % (
-                    lauf_id, dauer((jetzt() - seit).total_seconds()))
+                return ergebnis("steht", "Lauf `%s` läuft seit %s, länger als die Schwelle "
+                                "— meist hält er den Bau-Lock" % (
+                                    lauf_id, dauer((jetzt() - seit).total_seconds())))
+            aktiv.append((lauf_id, zustand))
             continue
         if zustand == "failure":
             rote.append(lauf_id)
@@ -688,21 +740,59 @@ def ursache_finden(laeufe, jobs_von, schwelle_s):
             jobs = jobs_von(lauf_id)
             # Ueberholt nur, wenn das Gate SELBST als uebersprungen gelesen ist —
             # eine halb gelesene Job-Liste ohne Gate beweist nichts.
-            if (jobs and jobs.get("core-flows-gate") == "skipped"
+            if (jobs and jobs.get(JOB_GATE) == "skipped"
                     and all(status == "skipped" for name, status in jobs.items()
                             if name != "ueberholt")):
                 continue
             if rote:
                 break
             if not jobs:
-                return "anders", "Jobs von Lauf %s nicht lesbar" % lauf_id
-            return "anders", "Lauf %s ist grün, ausgeliefert ist trotzdem nicht" % lauf_id
+                return ergebnis("unbekannt", "die Jobs von Lauf `%s` sind nicht lesbar" % lauf_id)
+            return ergebnis("steht", "Lauf `%s` ist grün und hat trotzdem nicht ausgeliefert"
+                            % lauf_id)
         if rote:
             break
-        return "anders", "Lauf %s endete mit „%s“" % (lauf_id, zustand or "?")
+        return ergebnis("steht", "Lauf `%s` endete mit „%s“" % (lauf_id, zustand or "?"))
     if rote:
-        return "rot", rote
-    return "anders", "kein roter Lauf auf den nicht ausgelieferten Commits"
+        return ergebnis("rot", "")
+    if aktiv:
+        return ergebnis("laeuft", "")
+    return ergebnis("steht", "für die nicht ausgelieferten Commits gibt es keinen Lauf")
+
+
+def ursache_ermitteln(root, token, commits, befunde, jobs_von, schwelle_h):
+    """ursache_finden mit Netz davor — jede Stoerung ergibt „unbekannt"."""
+    try:
+        laeufe = laeufe_holen(root, token, rueckstand_shas(commits, befunde))
+        if laeufe is None:
+            return {"art": "unbekannt", "rote": [], "aktiv": [],
+                    "text": "die Lauf-Liste ist nicht lesbar"}
+        return ursache_finden(laeufe, jobs_von, schwelle_h * 3600)
+    except Exception as e:  # main() gibt den Grund ohnehin ins Lauf-Log
+        return {"art": "unbekannt", "rote": [], "aktiv": [],
+                "text": "die Suche ist gestolpert (%s)" % type(e).__name__}
+
+
+def grund_text(ursache):
+    """Der Grund als eine Zeile fuer das Ticket: Zustand benennen, nicht bewerten."""
+    art = ursache["art"]
+    if art == "rot":
+        rote = ursache["rote"]
+        text = "**Grund: das Kern-Ablauf-Gate ist rot** — Lauf `%s`" % rote[0]
+        if len(rote) > 1:
+            text += " (davor %s)" % ", ".join("`%s`" % r for r in rote[1:6])
+        text += ". Ohne grünes Gate wird nicht ausgeliefert; so ist es gebaut."
+    elif art == "laeuft":
+        text = ("**Grund: ein Gate-Lauf ist unterwegs.** Nichts davor ist rot; die "
+                "Schlange ist länger als die Schwelle.")
+    elif art == "steht":
+        text = "**Grund: der Deploy steht** — %s." % ursache["text"]
+    else:
+        text = "**Grund nicht feststellbar** — %s." % ursache["text"]
+    if ursache["aktiv"]:
+        text += " Unterwegs: %s." % ", ".join(
+            "Lauf `%s` (%s)" % (i, ZUSTAND_TEXT.get(z, z)) for i, z in ursache["aktiv"][:5])
+    return text
 
 
 def offene_deploy_tickets(api, token):
@@ -785,33 +875,29 @@ def anhang_text(befunde, tip, frontend, root, token, lauf_id, schluessel):
     return "\n".join(zeilen)
 
 
-def an_ursache_haengen(api, token, root, commits, befunde, tip, frontend, schwelle_h):
+def an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache):
     """True, wenn der Rueckstand am Ticket seiner Ursache steht (jetzt angehaengt
     oder schon in diesem Stillstand) — dann KEIN eigenes Ticket. Jedes False
     heisst: eigenes Ticket wie bisher."""
     try:
-        return _an_ursache_haengen(api, token, root, commits, befunde, tip,
-                                   frontend, schwelle_h)
+        return _an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache)
     except Exception as e:  # ein Stolpern darf die Meldung nicht kosten
         print("[waechter] Ursachen-Suche gestolpert (%s) — eigenes Ticket." % e)
         return False
 
 
-def _an_ursache_haengen(api, token, root, commits, befunde, tip, frontend, schwelle_h):
+def _an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache):
     if melden.offenes_issue_finden(api, token, TITEL_STILLSTAND) is not None:
         return False  # schon als Stillstand gemeldet — report-failure schweigt dazu
-    laeufe = laeufe_holen(root, token, rueckstand_shas(commits, befunde))
-    if laeufe is None:
-        print("[waechter] Lauf-Liste nicht lesbar — eigenes Ticket.")
+    if ursache["art"] != "rot":
+        print("[waechter] Ursache ist kein roter Lauf (%s: %s) — eigenes Ticket."
+              % (ursache["art"], ursache["text"]))
         return False
-    art, was = ursache_finden(laeufe, jobs_leser(root, token), schwelle_h * 3600)
-    if art != "rot":
-        print("[waechter] Ursache ist kein roter Lauf (%s) — eigenes Ticket." % was)
-        return False
-    treffer = ticket_der_ursache(api, token, was)
+    rote = ursache["rote"]
+    treffer = ticket_der_ursache(api, token, rote)
     if treffer is None:
         print("[waechter] Rote Läufe %s, aber kein offenes Ticket nennt sie — "
-              "eigenes Ticket." % ", ".join(str(r) for r in was))
+              "eigenes Ticket." % ", ".join(str(r) for r in rote))
         return False
     nummer, kommentare, lauf_id = treffer
     schluessel = anhang_schluessel(frontend)
@@ -829,6 +915,152 @@ def _an_ursache_haengen(api, token, root, commits, befunde, tip, frontend, schwe
     print("[waechter] Rückstand an #%s gehängt (Folge von Lauf %s) — kein eigenes Ticket."
           % (nummer, lauf_id))
     return True
+
+
+# ── Deckung: lief das Ausgelieferte durch ein gruenes Gate? (1284c) ─────────
+#
+# Seit 1909 liefert der regulaere Weg nur den Stand aus, den das Gate DESSELBEN
+# Laufs geprueft hat. Genau darum ist das die richtige Gegenprobe: ueber den
+# regulaeren Weg kann sie nicht anschlagen — schlaegt sie an, kam der Stand auf
+# einem anderen Weg auf den Server (Hand-Bau mit restart-frontend.sh, ein
+# veraenderter Workflow), oder die Zusage aus 1909 haelt nicht.
+#
+# Gefragt wird Forgejo, nicht der Server. Der Server sagt nur, WELCHER Lauf das
+# Buendel gebaut hat (`dist-*/build-run.txt`, geschrieben von deploy.yml); ob
+# dessen Gate gruen war, steht in den Jobs dieses Laufs. Den Commit allein zu
+# fragen reicht seit 1909 nicht: das Gate prueft nicht github.sha, sondern den
+# Stand seines Beginns, und der steht nur im Lauf-Log, das die API nicht gibt.
+#
+# Drei Ausgaenge, und nur einer meldet:
+#   gedeckt     Gate des bauenden Laufs gruen.
+#   Hand-Weg    Der Lauf hat den Job `deploy-manual` gefahren — der Notweg, ohne
+#               Gate und so gebaut. Nicht gemeldet, sonst stuende nach jedem
+#               Notfall-Deploy alle 30 Minuten dasselbe da; er steht im Log.
+#   ungeprueft  Alles andere, das sich BELEGEN laesst: Gate des Laufs nicht
+#               gruen, oder keine Lauf-Nummer und kein Lauf auf dem Commit mit
+#               gruenem Gate. → Ticket TITEL_UNGEPRUEFT.
+# Was sich nicht belegen laesst (Jobs nicht lesbar, Lauf ausserhalb des
+# Fensters), wird nicht behauptet (A17) — es steht im Log.
+#
+# Ohne Lauf-Nummer (Buendel aelter als 1284c, oder nicht ueber den Workflow
+# gebaut) wird ersatzweise der Commit gefragt: gibt es einen deploy.yml-Lauf
+# auf genau diesem Commit mit gruenem Gate? Vor 1909 war das die exakte Frage.
+# Die Grenze davon: ein Hand-Bau eines Commits, dessen eigener Lauf gruen war,
+# faellt so nicht auf — das ist nur der Uebergang, jeder regulaere Bau seit
+# 1284c schreibt die Nummer.
+
+TITEL_UNGEPRUEFT = "[Deploy-Failure] Ausgelieferter Stand ohne grünes Gate"
+
+
+def deckung_urteil(lauf_id, jobs_von, laeufe_auf_commit):
+    """(Ausgang, Text) fuer EIN Buendel. Ausgang: "gedeckt", "hand",
+    "ungeprueft" oder "unbekannt".
+
+    `laeufe_auf_commit`: Callable ohne Argumente → deploy.yml-Laeufe auf dem
+    Buendel-Commit oder None. Nur gerufen, wenn die Lauf-Nummer fehlt."""
+    if lauf_id is not None:
+        jobs = jobs_von(lauf_id)
+        if not jobs:
+            return "unbekannt", "Jobs von Lauf `%s` nicht lesbar" % lauf_id
+        if jobs.get(JOB_HAND) not in (None, "skipped"):
+            return "hand", "Hand-Weg `%s`, Lauf `%s`" % (JOB_HAND, lauf_id)
+        gate = jobs.get(JOB_GATE)
+        if gate == "success":
+            return "gedeckt", "Gate von Lauf `%s` grün" % lauf_id
+        if gate in AKTIV:
+            return "unbekannt", "Gate von Lauf `%s` noch unterwegs" % lauf_id
+        return "ungeprueft", "gebaut von Lauf `%s`, dessen Gate %s" % (
+            lauf_id, "endete mit „%s“" % gate if gate else "gar nicht lief")
+
+    laeufe = laeufe_auf_commit()
+    if laeufe is None:
+        return "unbekannt", "keine Lauf-Nummer, und die Lauf-Liste ist nicht lesbar"
+    if not laeufe:
+        return "unbekannt", "keine Lauf-Nummer, und kein Lauf auf diesem Commit im Fenster"
+    ohne_jobs = []
+    for lauf in laeufe:
+        lauf_id = int(lauf.get("id") or 0)
+        jobs = jobs_von(lauf_id)
+        if not jobs:
+            ohne_jobs.append(lauf_id)
+            continue
+        if jobs.get(JOB_GATE) == "success":
+            return "gedeckt", "keine Lauf-Nummer; Gate von Lauf `%s` auf diesem Commit grün" % lauf_id
+        if jobs.get(JOB_HAND) not in (None, "skipped"):
+            return "hand", "keine Lauf-Nummer; Hand-Weg `%s` auf diesem Commit, Lauf `%s`" % (
+                JOB_HAND, lauf_id)
+        if jobs.get(JOB_GATE) in AKTIV:
+            return "unbekannt", "keine Lauf-Nummer; Gate von Lauf `%s` noch unterwegs" % lauf_id
+    if ohne_jobs:
+        return "unbekannt", "keine Lauf-Nummer; Jobs von Lauf %s nicht lesbar" % ", ".join(
+            "`%s`" % i for i in ohne_jobs)
+    return "ungeprueft", ("keine Lauf-Nummer im Bündel, und kein Lauf auf diesem Commit "
+                          "(%s) hat ein grünes Gate" % ", ".join(
+                              "`%s`" % int(l.get("id") or 0) for l in laeufe[:5]))
+
+
+def deckung_pruefen(root, token, commits, frontend, laeufe_je_kanal, jobs_von, schwelle_h):
+    """Befunde [(Kanaele, Commit, Text)] — nur „ungeprueft" und nur ueber der
+    Schwelle. Gebuendelt wie oberflaeche_pruefen: app und dev stehen praktisch
+    immer gleich."""
+    gruppen = {}
+    for kanal in sorted(frontend):
+        commit = frontend[kanal]
+        if commit is None:
+            continue
+        gruppen.setdefault((commit, laeufe_je_kanal.get(kanal)), []).append(kanal)
+
+    befunde = []
+    for (commit, lauf_id), kanaele in sorted(gruppen.items(), key=lambda p: p[1]):
+        ausgang, text = deckung_urteil(
+            lauf_id, jobs_von, lambda: laeufe_holen(root, token, {commit}))
+        print("[waechter] Deckung %s (%s): %s — %s" % (
+            " + ".join(kanaele), commit[:8], ausgang, text))
+        if ausgang != "ungeprueft":
+            continue
+        datum = None
+        for c in commits:
+            if sha_von(c) == commit:
+                datum = datum_von(c)
+                break
+        # Nicht im Fenster heisst aelter als 200 Commits — also ueber jeder Schwelle.
+        if datum is not None and (jetzt() - datum).total_seconds() < schwelle_h * 3600:
+            print("[waechter] Deckung: unter der Schwelle, keine Meldung.")
+            continue
+        befunde.append((kanaele, commit, text))
+    return befunde
+
+
+def deckung_text(befunde, schwelle_h):
+    zeilen = [
+        "**Auf dem App-Server liegt ein Bündel, für das kein grünes Kern-Ablauf-Gate "
+        "belegt ist.**",
+        "",
+        "Gemessen: `dist-<kanal>/build-run.txt` nennt den Lauf, der das Bündel gebaut "
+        "hat; seine Jobs kommen aus Forgejo. Über `deploy.yml` geht seit 1909 nur aus, "
+        "was das Gate desselben Laufs geprüft hat — dieser Stand kam also auf einem "
+        "anderen Weg, oder diese Zusage hält nicht.",
+        "",
+    ]
+    for kanaele, commit, text in befunde:
+        zeilen.append("* `%s` — Commit `%s`: %s" % (" + ".join(kanaele), commit[:12], text))
+    zeilen += [
+        "",
+        "### Was zu tun ist",
+        "",
+        "1. Nachsehen, wie der Stand auf den Server kam: ein Bau von Hand "
+        "(`restart-frontend.sh`), ein geänderter Workflow, ein Lauf, dessen Gate "
+        "übersprungen wurde.",
+        "2. Über den regulären Weg neu ausliefern — ein Push auf `main`; der nächste "
+        "grüne Lauf ersetzt das Bündel.",
+        "3. Erst schließen, wenn der Wächter das Bündel als gedeckt führt (Lauf-Log: "
+        "`Deckung … gedeckt`).",
+        "",
+        "_Der Hand-Weg `%s` wird nicht gemeldet — er hat kein Gate, und das ist so "
+        "gebaut. Schwelle: %s h. Solange dieses Ticket offen ist, meldet der Wächter "
+        "nicht erneut._" % (JOB_HAND, schwelle_text(schwelle_h)),
+    ]
+    return "\n".join(zeilen)
 
 
 # ── Entwarnung (Deckblatt 1546) ──────────────────────────────────────────────
@@ -944,6 +1176,7 @@ def entwarnung_melden(api, token, tip, frontend, signaling, spitzen_dateien, bef
 def main():
     mess_pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/geliefert.txt"
     ziel_pfad = sys.argv[2] if len(sys.argv) > 2 else "/tmp/issue.json"
+    gate_pfad = sys.argv[3] if len(sys.argv) > 3 else "/tmp/issue-gate.json"
     api = (os.environ.get("REPO_API") or "").rstrip("/")
     token = os.environ.get("FORGEJO_TOKEN") or ""
     branch = (os.environ.get("WATCHDOG_BRANCH") or "main").strip() or "main"
@@ -978,6 +1211,22 @@ def main():
             spitzen_dateien = {e.get("name"): e.get("sha") for e in eintraege
                                if isinstance(e, dict) and e.get("type") == "file"}
 
+    jobs_von = jobs_leser(root, token)
+
+    # Unabhaengig vom Rueckstand: auch ein voellig aktueller Server kann einen
+    # Stand tragen, den kein gruenes Gate gesehen hat.
+    try:
+        ungedeckt = deckung_pruefen(root, token, commits, frontend,
+                                    laeufe_lesen(mess_pfad), jobs_von, schwelle_h)
+    except Exception as e:  # die Rueckstands-Pruefung darunter muss trotzdem laufen
+        print("[waechter] Deckungs-Pruefung gestolpert (%s) — kein Urteil." % e)
+        ungedeckt = []
+    if ungedeckt:
+        with open(gate_pfad, "w", encoding="utf-8") as f:
+            json.dump({"title": TITEL_UNGEPRUEFT,
+                       "body": deckung_text(ungedeckt, schwelle_h)}, f, ensure_ascii=False)
+        print("[waechter] MELDUNG (ohne grünes Gate) geschrieben nach %s" % gate_pfad)
+
     befunde = oberflaeche_pruefen(commits, frontend)
     befunde += signaling_pruefen(commits, signaling, spitzen_dateien)
 
@@ -1004,12 +1253,14 @@ def main():
               "keine Meldung.")
         return 0
 
-    if an_ursache_haengen(api, token, root, commits, ueber, tip, frontend, schwelle_h):
+    ursache = ursache_ermitteln(root, token, commits, ueber, jobs_von, schwelle_h)
+    print("[waechter] Grund: %s %s" % (ursache["art"], ursache["text"]))
+    if an_ursache_haengen(api, token, root, ueber, tip, frontend, ursache):
         return 0
 
     payload = {
         "title": TITEL_STILLSTAND,
-        "body": text_bauen(ueber, tip, frontend, schwelle_h, root, token),
+        "body": text_bauen(ueber, tip, frontend, schwelle_h, root, token, ursache),
     }
     with open(ziel_pfad, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)

@@ -51,6 +51,7 @@ PAIRS = (("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß"))
 NOT_REPORT_SITES = {
     ".gitignore",
     "tests/core-flows-gate.sh",
+    "tests/deploy-gate-stand-selftest.sh",
     "tests/deploy-watchdog-selftest.py",
     "tests/report-failure-outdated.smoke.mjs",
     "tests/ssh-flut-waechter-selftest.py",
@@ -183,8 +184,10 @@ def shell_selectors(rel):
 SCRIPTS = {
     ".forgejo/scripts/report-failure.py": dict(assigned=("kommentar",)),
     ".forgejo/scripts/deploy-watchdog.py": dict(
-        functions=("text_bauen", "letzte_laeufe", "entwarnung_text", "dauer", "utc_text"),
-        constants=("TITEL_STILLSTAND",)),
+        functions=("text_bauen", "messung_text", "grund_text", "ursache_finden", "ursache_ermitteln",
+                   "anhang_text", "deckung_urteil", "deckung_text", "letzte_laeufe",
+                   "entwarnung_text", "dauer", "utc_text"),
+        constants=("TITEL_STILLSTAND", "TITEL_UNGEPRUEFT")),
     ".forgejo/scripts/ssh-flut-waechter.py": dict(
         functions=("beurteilen",), constants=("TITEL",), assigned=("zeilen",)),
 }

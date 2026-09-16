@@ -683,7 +683,7 @@ def main_lauf(geliefert_sha, offenes_ticket=True):
     os.environ["FORGEJO_TOKEN"] = "test"
     alte_argv = sys.argv
     try:
-        sys.argv = ["deploy-watchdog.py", pfad, ziel]
+        sys.argv = ["deploy-watchdog.py", pfad, ziel, messung("")]
         rc = w.main()
     finally:
         melden.request = echtes_request
@@ -725,43 +725,68 @@ GEARBEITET = {"ueberholt": "success", "core-flows-gate": "success",
 jobs_fest = {21: UEBERHOLT, 22: GEARBEITET}.get
 schwelle_s = 2 * 3600
 
-pruefe("roter Lauf ist der neueste → rot",
-       w.ursache_finden([lauf(20, "failure")], jobs_fest, schwelle_s) == ("rot", [20]))
-pruefe("wartender Lauf davor ist die Schlange, kein Urteil → rot",
-       w.ursache_finden([lauf(23, "waiting"), lauf(20, "failure")], jobs_fest, schwelle_s)
-       == ("rot", [20]))
-pruefe("ueberholter gruener Lauf dazwischen zaehlt nicht → rot",
-       w.ursache_finden([lauf(21, "success"), lauf(20, "failure")], jobs_fest, schwelle_s)
-       == ("rot", [20]))
-pruefe("mehrere rote hintereinander bilden einen Block, neueste zuerst",
-       w.ursache_finden([lauf(25, "failure"), lauf(21, "success"), lauf(20, "failure")],
-                        jobs_fest, schwelle_s) == ("rot", [25, 20]))
-pruefe("der Block endet an einem gruenen Lauf, der wirklich gearbeitet hat",
-       w.ursache_finden([lauf(25, "failure"), lauf(22, "success"), lauf(20, "failure")],
-                        jobs_fest, schwelle_s) == ("rot", [25]))
+def urteil(laeufe, jobs=jobs_fest):
+    u = w.ursache_finden(laeufe, jobs, schwelle_s)
+    return u["art"], u["rote"]
 
-art, _ = w.ursache_finden([lauf(22, "success"), lauf(20, "failure")], jobs_fest, schwelle_s)
-pruefe("GEGENRICHTUNG: gruener Lauf hat gearbeitet, trotzdem nichts ausgeliefert → eigenes Ticket",
-       art == "anders")
-art, _ = w.ursache_finden([], jobs_fest, schwelle_s)
-pruefe("GEGENRICHTUNG: gar kein Lauf → eigenes Ticket", art == "anders")
-art, _ = w.ursache_finden([lauf(20, "cancelled")], jobs_fest, schwelle_s)
-pruefe("GEGENRICHTUNG: gestorbener Lauf → eigenes Ticket", art == "anders")
+
+pruefe("roter Lauf ist der neueste → rot",
+       urteil([lauf(20, "failure")]) == ("rot", [20]))
+pruefe("wartender Lauf davor ist die Schlange, kein Urteil → rot",
+       urteil([lauf(23, "waiting"), lauf(20, "failure")]) == ("rot", [20]))
+pruefe("ueberholter gruener Lauf dazwischen zaehlt nicht → rot",
+       urteil([lauf(21, "success"), lauf(20, "failure")]) == ("rot", [20]))
+pruefe("mehrere rote hintereinander bilden einen Block, neueste zuerst",
+       urteil([lauf(25, "failure"), lauf(21, "success"), lauf(20, "failure")]) == ("rot", [25, 20]))
+pruefe("der Block endet an einem gruenen Lauf, der wirklich gearbeitet hat",
+       urteil([lauf(25, "failure"), lauf(22, "success"), lauf(20, "failure")]) == ("rot", [25]))
+
+art, _ = urteil([lauf(22, "success"), lauf(20, "failure")])
+pruefe("GEGENRICHTUNG: gruener Lauf hat gearbeitet, trotzdem nichts ausgeliefert → Deploy steht",
+       art == "steht")
+art, _ = urteil([])
+pruefe("GEGENRICHTUNG: gar kein Lauf → Deploy steht", art == "steht")
+art, _ = urteil([lauf(20, "cancelled")])
+pruefe("GEGENRICHTUNG: gestorbener Lauf → Deploy steht", art == "steht")
 alt = (w.jetzt() - datetime.timedelta(hours=3)).isoformat()
-art, _ = w.ursache_finden([lauf(26, "running", started=alt), lauf(20, "failure")],
-                          jobs_fest, schwelle_s)
-pruefe("GEGENRICHTUNG: Lauf haengt laenger als die Schwelle (Bau-Lock) → eigenes Ticket, "
-       "auch mit rotem Lauf dahinter", art == "anders")
+art, _ = urteil([lauf(26, "running", started=alt), lauf(20, "failure")])
+pruefe("GEGENRICHTUNG: Lauf haengt laenger als die Schwelle (Bau-Lock) → Deploy steht, "
+       "auch mit rotem Lauf dahinter", art == "steht")
 frisch = (w.jetzt() - datetime.timedelta(minutes=10)).isoformat()
 pruefe("ein gerade laufender Lauf ist kein Haenger",
-       w.ursache_finden([lauf(26, "running", started=frisch), lauf(20, "failure")],
-                        jobs_fest, schwelle_s)[0] == "rot")
-art, _ = w.ursache_finden([lauf(27, "success"), lauf(20, "failure")], jobs_fest, schwelle_s)
-pruefe("GEGENRICHTUNG: Jobs eines gruenen Laufs nicht lesbar → eigenes Ticket", art == "anders")
-art, _ = w.ursache_finden([lauf(28, "success"), lauf(20, "failure")],
-                          {28: {"ueberholt": "success", "deploy-manual": "skipped"}}.get,
-                          schwelle_s)
-pruefe("GEGENRICHTUNG: halbe Job-Liste ohne Gate gilt nicht als ueberholt", art == "anders")
+       urteil([lauf(26, "running", started=frisch), lauf(20, "failure")])[0] == "rot")
+art, _ = urteil([lauf(27, "success"), lauf(20, "failure")])
+pruefe("GEGENRICHTUNG: Jobs eines gruenen Laufs nicht lesbar → unbekannt, kein Anhang",
+       art == "unbekannt")
+art, _ = urteil([lauf(28, "success"), lauf(20, "failure")],
+                {28: {"ueberholt": "success", "deploy-manual": "skipped"}}.get)
+pruefe("GEGENRICHTUNG: halbe Job-Liste ohne Gate gilt nicht als ueberholt", art != "rot")
+
+# Der Grund im Ticket (1284c): Gate läuft / Gate rot / Deploy steht.
+print("Grund im Stand-Ticket:")
+u = w.ursache_finden([lauf(23, "waiting"), lauf(21, "success")], jobs_fest, schwelle_s)
+pruefe("nur Schlange, davor nichts Rotes → „laeuft“", u["art"] == "laeuft")
+pruefe("„laeuft“ nennt den Lauf unterwegs",
+       "Gate-Lauf ist unterwegs" in w.grund_text(u) and "`23` (wartet)" in w.grund_text(u))
+u = w.ursache_finden([lauf(23, "waiting"), lauf(20, "failure"), lauf(19, "failure")],
+                     jobs_fest, schwelle_s)
+g = w.grund_text(u)
+pruefe("„rot“ nennt den roten Lauf, die davor und was unterwegs ist",
+       "Gate ist rot" in g and "`20`" in g and "`19`" in g and "`23` (wartet)" in g)
+pruefe("„rot“ benennt den Zustand als gebaut, nicht als Ausfall", "so ist es gebaut" in g)
+g = w.grund_text(w.ursache_finden([lauf(22, "success")], jobs_fest, schwelle_s))
+pruefe("„steht“ nennt den gruenen Lauf ohne Auslieferung",
+       "Deploy steht" in g and "`22`" in g)
+g = w.grund_text({"art": "unbekannt", "rote": [], "aktiv": [], "text": "x nicht lesbar"})
+pruefe("„unbekannt“ sagt das, statt zu raten", "nicht feststellbar" in g and "x nicht lesbar" in g)
+tb = w.text_bauen([{"art": "oberflaeche", "kanal": "app", "seit": w.jetzt(),
+                    "commit": c_neu, "offen": [c_neu], "geliefert": "c" * 40,
+                    "im_fenster": True}],
+                  "a" * 40, {"app": "c" * 40}, 2.0, "https://example.invalid/x", "",
+                  {"art": "steht", "rote": [], "aktiv": [], "text": "Lauf `9` endete"})
+zeilen_tb = tb.splitlines()
+pruefe("der Grund steht direkt unter der ersten Zeile des Tickets",
+       zeilen_tb[0].startswith("**Der Stand von `main`") and zeilen_tb[2].startswith("**Grund:"))
 
 pruefe("Lauf-Verweis trennt 538 von 5380",
        w.laeufe_im_text("**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/5380\n") == {5380})
@@ -811,12 +836,14 @@ def folge_lauf(laeufe, tickets, kommentare=None, tasks=(), post_status=201,
                    % (GELIEFERT_ROT, GELIEFERT_ROT, BLOB))
     ziel = messung("")
     os.remove(ziel)
+    gate_ziel = messung("")
+    os.remove(gate_ziel)
     melden.request = falsches_request
     os.environ["REPO_API"] = "https://example.invalid/api/v1/repos/a/b/issues"
     os.environ["FORGEJO_TOKEN"] = "test"
     alte_argv = sys.argv
     try:
-        sys.argv = ["deploy-watchdog.py", pfad, ziel]
+        sys.argv = ["deploy-watchdog.py", pfad, ziel, gate_ziel]
         rc = w.main()
     finally:
         melden.request = echtes_request
@@ -877,6 +904,134 @@ pruefe("GEGENRICHTUNG: Anhang nicht angekommen → eigenes Ticket, nichts versch
 rc, ticket, posts = folge_lauf(ROT, [GATE_TICKET], kommentare_status=500)
 pruefe("GEGENRICHTUNG: Kommentare nicht lesbar → eigenes Ticket",
        ticket and posts == [])
+
+# ── Deckung: lief das Ausgelieferte durch ein gruenes Gate? (1284c) ─────────
+print()
+print("Deckung (ausgeliefertes Buendel gegen die Jobs seines Laufs):")
+
+GATE_GRUEN = {"ueberholt": "success", "core-flows-gate": "success",
+              "deploy": "success", "deploy-manual": "skipped"}
+GATE_ROT = {"ueberholt": "success", "core-flows-gate": "failure",
+            "deploy": "skipped", "deploy-manual": "skipped"}
+HAND = {"ueberholt": "skipped", "core-flows-gate": "skipped",
+        "deploy": "skipped", "deploy-manual": "success"}
+jobs_d = {50: GATE_GRUEN, 51: GATE_ROT, 52: HAND, 53: UEBERHOLT}.get
+nie = lambda: (_ for _ in ()).throw(AssertionError("Commit-Frage ohne Not"))  # noqa: E731
+
+pruefe("Lauf-Nummer da, Gate gruen → gedeckt, ohne den Commit zu fragen",
+       w.deckung_urteil(50, jobs_d, nie)[0] == "gedeckt")
+pruefe("Hand-Weg deploy-manual → erkannt, nicht als ungeprueft",
+       w.deckung_urteil(52, jobs_d, nie)[0] == "hand")
+pruefe("Gate des bauenden Laufs rot → ungeprueft",
+       w.deckung_urteil(51, jobs_d, nie)[0] == "ungeprueft")
+pruefe("Gate des bauenden Laufs uebersprungen → ungeprueft",
+       w.deckung_urteil(53, jobs_d, nie)[0] == "ungeprueft")
+pruefe("Jobs des Laufs nicht lesbar → unbekannt, nichts behauptet",
+       w.deckung_urteil(99, jobs_d, nie)[0] == "unbekannt")
+pruefe("keine Nummer, Lauf auf dem Commit mit gruenem Gate → gedeckt (Uebergang)",
+       w.deckung_urteil(None, jobs_d, lambda: [lauf(51, "failure"), lauf(50, "success")])[0]
+       == "gedeckt")
+pruefe("keine Nummer, Laeufe auf dem Commit, keiner mit gruenem Gate → ungeprueft",
+       w.deckung_urteil(None, jobs_d, lambda: [lauf(51, "failure"), lauf(53, "success")])[0]
+       == "ungeprueft")
+pruefe("keine Nummer, kein Lauf im Fenster → unbekannt (Uebergang, nicht melden)",
+       w.deckung_urteil(None, jobs_d, lambda: [])[0] == "unbekannt")
+pruefe("keine Nummer, Lauf-Liste nicht lesbar → unbekannt",
+       w.deckung_urteil(None, jobs_d, lambda: None)[0] == "unbekannt")
+
+ts = w.laeufe_lesen(messung("frontend app %s\nfrontend-lauf app 5380\n"
+                            "frontend-lauf dev unbekannt\n" % ("a" * 40)))
+pruefe("frontend-lauf-Zeilen werden gelesen, 'unbekannt' wird None",
+       ts == {"app": 5380, "dev": None})
+pruefe("Messung ohne frontend-lauf-Zeilen bleibt lesbar (aelterer Server)",
+       w.laeufe_lesen(messung("frontend app %s\n" % ("a" * 40))) == {})
+
+# Die Namen, an denen das Urteil haengt, stehen wirklich dort, wo sie geschrieben
+# werden. Benennt jemand den Job um oder laesst die Datei weg, schweigt die
+# Gegenprobe sonst still ("unbekannt") oder meldet jeden Hand-Deploy.
+with open(os.path.join(WURZEL, ".forgejo", "workflows", "deploy.yml"), encoding="utf-8") as f:
+    deploy_yml = f.read()
+with open(os.path.join(WURZEL, ".forgejo", "scripts", "deploy-watchdog-measure.sh"),
+          encoding="utf-8") as f:
+    mess_sh = f.read()
+pruefe("Job-Namen des Urteils stehen als Jobs in deploy.yml",
+       re.search(r"^  %s:$" % re.escape(w.JOB_GATE), deploy_yml, re.M) is not None
+       and re.search(r"^  %s:$" % re.escape(w.JOB_HAND), deploy_yml, re.M) is not None)
+pruefe("beide Bau-Wege in deploy.yml schreiben build-run.txt mit der Lauf-Nummer",
+       deploy_yml.count('echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"') == 2)
+pruefe("die Messung liest build-run.txt und gibt frontend-lauf aus",
+       "build-run.txt" in mess_sh and "frontend-lauf $ziel" in mess_sh)
+# S8: die Lauf-Nummer darf nicht ins OTA-Buendel geraten — sie wird erst NACH
+# restart-frontend.sh geschrieben, das das Buendel schnuert.
+bau = deploy_yml[deploy_yml.index("./restart-frontend.sh all --build-only"):]
+pruefe("build-run.txt entsteht erst nach dem Bau (nicht im nachbaubaren Buendel)",
+       bau.index("build-run.txt") < bau.index("tar -czf /tmp/aregoland-dist.tgz"))
+hand = deploy_yml[deploy_yml.index("./restart-frontend.sh all ||"):]
+pruefe("auch der Hand-Weg schreibt sie erst nach restart-frontend.sh",
+       "build-run.txt" in hand[:hand.index("restart-signaling.sh all")])
+
+
+def deckung_lauf(mess_extra, tasks, laeufe_liste, commit_alt_h=3):
+    def falsches_request(methode, url, token, payload=None):
+        if methode == "POST":
+            return 201, "{}"
+        if "/branches/" in url:
+            return 200, '{"commit": {"id": "%s"}}' % GELIEFERT_ROT
+        if "/commits?" in url:
+            return 200, json.dumps([{"sha": GELIEFERT_ROT, "created": (
+                w.jetzt() - datetime.timedelta(hours=commit_alt_h)).isoformat(),
+                "files": [{"filename": "src/app/App.tsx"}]}])
+        if "/contents/signaling-server" in url:
+            return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
+        if "/actions/runs" in url:
+            return 200, json.dumps({"workflow_runs": laeufe_liste})
+        if "/actions/tasks" in url:
+            return 200, json.dumps({"workflow_runs": [
+                {"run_number": r, "name": n, "status": st}
+                for r, jobs in tasks.items() for n, st in jobs.items()]})
+        return 200, "[]"
+
+    pfad = messung("frontend app %s\nfrontend dev %s\n%s"
+                   "signaling aregoland-signaling server.js %s\n"
+                   % (GELIEFERT_ROT, GELIEFERT_ROT, mess_extra, BLOB))
+    ziel, gate_ziel = messung(""), messung("")
+    os.remove(ziel)
+    os.remove(gate_ziel)
+    melden.request = falsches_request
+    alte_argv = sys.argv
+    try:
+        sys.argv = ["deploy-watchdog.py", pfad, ziel, gate_ziel]
+        rc = w.main()
+    finally:
+        melden.request = echtes_request
+        sys.argv = alte_argv
+    inhalt = None
+    if os.path.exists(gate_ziel):
+        with open(gate_ziel, encoding="utf-8") as f:
+            inhalt = json.load(f)
+    return rc, inhalt
+
+
+MIT_NUMMER = "frontend-lauf app 60\nfrontend-lauf dev 60\n"
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_GRUEN}, [])
+pruefe("main(): gedecktes Buendel → keine Meldung", rc == 0 and meldung is None)
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: HAND}, [])
+pruefe("main(): Hand-Weg → keine Meldung", rc == 0 and meldung is None)
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [])
+pruefe("main(): Gate des bauenden Laufs rot → Meldung mit eigenem Titel",
+       rc == 0 and meldung is not None and meldung["title"] == w.TITEL_UNGEPRUEFT)
+pruefe("die Meldung nennt Kanaele, Commit und Lauf",
+       meldung and "`app + dev`" in meldung["body"] and GELIEFERT_ROT[:12] in meldung["body"]
+       and "`60`" in meldung["body"])
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [], commit_alt_h=0.5)
+pruefe("main(): unter der Schwelle → keine Meldung", rc == 0 and meldung is None)
+rc, meldung = deckung_lauf("", {70: UEBERHOLT},
+                           [lauf(70, "success", sha=GELIEFERT_ROT)])
+pruefe("main(): keine Nummer, einziger Lauf auf dem Commit hat kein gruenes Gate → Meldung",
+       meldung is not None)
+rc, meldung = deckung_lauf("", {}, [])
+pruefe("main(): keine Nummer, kein Lauf bekannt → keine Meldung (Uebergang)",
+       rc == 0 and meldung is None)
 
 print()
 if FEHLER:

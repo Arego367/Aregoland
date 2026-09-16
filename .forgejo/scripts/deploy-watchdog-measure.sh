@@ -6,6 +6,7 @@
 #
 # Gibt Zeilen aus, die deploy-watchdog.py liest:
 #   frontend <app|dev> <commit|unbekannt>       Commit des ausgelieferten Buendels
+#   frontend-lauf <app|dev> <run|unbekannt>     Lauf, der es gebaut hat (1284c)
 #   signaling <unit> <datei> <blob|unbekannt>   Git-Kennung jeder Datei im Container
 #   signaling-blind <unit> <grund>              Container nicht befragbar
 #   fehler <grund>                              gar nicht messbar
@@ -22,6 +23,10 @@ cd /root/Aregoland 2>/dev/null || { echo "fehler checkout-/root/Aregoland-fehlt"
 for ziel in app dev; do
   sha="$(tr -dc '0-9a-f' < "dist-$ziel/build-commit.txt" 2>/dev/null || true)"
   echo "frontend $ziel ${sha:-unbekannt}"
+  # Die Lauf-Nummer schreibt deploy.yml neben den Commit. Fehlt sie, ist das
+  # Buendel nicht ueber den Workflow gebaut — oder aelter als 1284c.
+  lauf="$(tr -dc '0-9' < "dist-$ziel/build-run.txt" 2>/dev/null || true)"
+  echo "frontend-lauf $ziel ${lauf:-unbekannt}"
 done
 
 # ── Signaling: welche Bytes traegt der laufende Container wirklich? ──────────
