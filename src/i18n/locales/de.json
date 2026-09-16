@@ -5059,6 +5059,8 @@
     "encryptBlocked": "Nachricht nicht gesendet. Die Verschlüsselung für diesen Kanal ist auf diesem Gerät noch nicht bereit — deine Nachricht wird nicht unverschlüsselt verschickt. Versuch es gleich nochmal.",
     "mlsEncryptBlocked": "Nachricht nicht gesendet. Die sichere Verschlüsselung für diesen Raum ist auf diesem Gerät noch nicht bereit — deine Nachricht wird nicht unverschlüsselt verschickt. Versuch es gleich nochmal.",
     "sendLineDown": "Nicht gesendet: dieses Gerät ist gerade nicht mit dem Kanal verbunden. Schließ den Kanal und öffne ihn wieder, dann schick es noch einmal.",
+    "sendLineDownRecording": "Sprachnachricht nicht gesendet: dieses Gerät ist nicht mehr mit dem Kanal verbunden. Die Aufnahme ist nicht gespeichert. Schließ den Kanal und öffne ihn wieder, dann nimm sie neu auf.",
+    "recordingNotKept": "Die Aufnahme ist nicht gespeichert — nimm sie neu auf.",
     "mlsLeafPendingWarning": "Dieses Gerät kann die Nachrichten hier noch nicht lesen. Der Gründer nimmt es dazu, sobald bei ihm angekommen ist, dass es zu dir gehört — das geht von selbst, sobald ihr beide online seid.",
     "noMessagesYet": "Noch keine Nachrichten. Schreib die erste!",
     "chatInputPlaceholder": "Nachricht schreiben...",

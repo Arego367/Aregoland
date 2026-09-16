@@ -305,6 +305,26 @@ ok('Eingabe: ohne Leitung wird nicht angenommen, bevor der Entwurf fällt',
   && handleFn.indexOf('!channelLineReady()') < handleFn.indexOf('clearChatInputDraft()'));
 ok('… und scheitert es erst nach dem Abschicken, kommt der Text zurück',
   /if \(!sent\) restoreUnsentText\(/.test(handleFn));
+// Die Sprachnachricht (1686l): eine Aufnahme wird nirgends zurückgelegt. Darum
+// wird ohne Leitung gar nicht erst aufgenommen, und scheitert die Sendung nach
+// der Aufnahme, sagt die Absage, dass sie neu aufgenommen werden muss — statt
+// „schick es noch einmal" für etwas zu versprechen, das es nicht mehr gibt.
+const recordFn = SCREEN.slice(
+  SCREEN.indexOf('const startRecording = async'),
+  SCREEN.indexOf('const stopRecording = '),
+);
+ok('Aufnahme: ohne Leitung wird das Mikrofon gar nicht erst geöffnet',
+  recordFn.indexOf('!channelLineReady()') >= 0
+  && recordFn.indexOf('!channelLineReady()') < recordFn.indexOf('getUserMedia('));
+ok('… und scheitert die Sendung danach, merkt sich die Absage die verlorene Aufnahme',
+  /sendSpaceChatMsg\(msg\)\.then\(sent => \{\s*if \(!sent\) setRecordingLost\(true\);/.test(recordFn));
+ok('… und sagt es: bei toter Leitung ein eigener Satz, bei der Verschlüsselung ein Zusatz',
+  /recordingLost \? 'spaces\.sendLineDownRecording' : 'spaces\.sendLineDown'/.test(SCREEN)
+  && /recordingLost \? `\$\{sendError\} \$\{t\('spaces\.recordingNotKept'\)\}`/.test(SCREEN));
+const DE = JSON.parse(readFileSync('src/i18n/locales/de.json', 'utf8'));
+ok('… und die Sätze versprechen kein erneutes Schicken, sondern eine neue Aufnahme',
+  /neu auf/.test(DE.spaces?.sendLineDownRecording ?? '') && !/schick/.test(DE.spaces?.sendLineDownRecording ?? '')
+  && /neu auf/.test(DE.spaces?.recordingNotKept ?? ''));
 
 console.log(failed === 0 ? '\nAlle Checks bestanden.' : `\n${failed} Check(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

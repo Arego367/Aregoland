@@ -870,6 +870,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // stand. Eigener Zustand neben `sendError`, weil er einen eigenen Weg hinaus
   // hat: er fällt, sobald die Leitung wieder im Raum ist.
   const [sendLineDown, setSendLineDown] = useState(false);
+  // 1686l: Die gescheiterte Sendung war eine Sprachnachricht. Anders als ein
+  // Text wird eine Aufnahme nirgends zurückgelegt — die Absage muss das sagen,
+  // statt „schick es noch einmal" zu versprechen.
+  const [recordingLost, setRecordingLost] = useState(false);
   // Space appearance
   const [spaceIcon, setSpaceIcon] = useState<{ type: "emoji" | "image"; value: string } | null>(null);
   const [spaceBanner, setSpaceBanner] = useState<{ type: "color"; value: string } | null>(null);
@@ -6608,6 +6612,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setShowChannelRoles(false);
     setSendError(null);
     setSendLineDown(false);
+    setRecordingLost(false);
   };
 
   /**
@@ -6673,6 +6678,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    * `false` heißt: nichts davon ist geschehen, der Grund steht an der Eingabe.
    */
   const sendSpaceChatMsg = async (msg: SpaceChatMessage): Promise<boolean> => {
+    // 1686l: Ein neuer Versuch — ob er eine Aufnahme kostet, sagt erst sein Ergebnis.
+    setRecordingLost(false);
     // 1097: Zweiter Riegel neben dem nie geöffneten Chat-Raum — ein toter Raum
     // schickt nichts, auch nicht aus einem noch offenen Fenster heraus.
     if (selectedSpace && isSpaceDead(selectedSpace.id)) return false;
@@ -6900,6 +6907,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const startRecording = async () => {
+    // 1686l: Ohne stehende Leitung gar nicht erst aufnehmen — wer vor dem
+    // Sprechen schon keine Leitung hat, spricht sonst umsonst (derselbe Grund
+    // wie „gar nicht erst lesen" in `handleSendFile`).
+    if (!channelLineReady()) {
+      setSendLineDown(true);
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mr = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm" });
@@ -6922,7 +6936,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             fileData: reader.result as string,
             fileMime: "audio/webm",
           };
-          sendSpaceChatMsg(msg);
+          // 1686l: Stirbt die Leitung WÄHREND der Aufnahme, lehnt der Sende-Weg
+          // ab. Die Aufnahme wird nicht vorgehalten (es gibt keinen Ort, an dem
+          // sie wartend stünde, ohne einen zweiten Zustands-Baustein neben
+          // 0.1.68) — die Absage sagt darum, dass sie neu aufgenommen werden muss.
+          void sendSpaceChatMsg(msg).then(sent => {
+            if (!sent) setRecordingLost(true);
+          });
         };
         reader.readAsDataURL(blob);
       };
@@ -10848,7 +10868,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             denselben Weg. */}
                         {(sendError || sendLineDown) && (
                           <InlineError className="mx-4 mb-3">
-                            {sendError ?? t('spaces.sendLineDown')}
+                            {sendError
+                              ? (recordingLost ? `${sendError} ${t('spaces.recordingNotKept')}` : sendError)
+                              : t(recordingLost ? 'spaces.sendLineDownRecording' : 'spaces.sendLineDown')}
                           </InlineError>
                         )}
                       </div>
