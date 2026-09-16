@@ -5075,7 +5075,9 @@ SMOKE_TESTS=(
   # ohne Zurueckstellen, Ja-Topf nicht angemeldet, milde Lesart in der Frage,
   # im Handler und in der Funktion selbst, angelegte Gruppe ohne ihr Ja, Blatt
   # ohne Grund, uebernommenes Ja nicht gespeichert, alte Eintraege nicht
-  # gelesen. Heiler Stand 77 ok. Ohne Browser, ~7 s.
+  # gelesen. Heiler Stand 79 ok (dazu: vor der ersten nachgewiesenen
+  # Anmeldung gehalten und niemand gefragt, mit der Bestaetigung gefragt).
+  # Ohne Browser, ~7 s.
   tests/group-guardian-admission.smoke.mjs
   # KREIS — DIE EINLADUNG, VON DER ABSENDERIN BIS AUFS GERAET (1950).
   # Aras lud zwei Menschen ein, sie sahen nichts, und bestaetigen musste er

@@ -637,6 +637,29 @@ function kindHandler() {
       "8g a group already on this device runs on: the sibling's update is taken without asking");
   }
   {
+    // 1730u × 1950: with the strict reading, „child device before its first
+    // proven sign-in" is a real `none`. The invitation is parked and nobody is
+    // asked — and the guardian IS asked the moment the confirmation arrives.
+    const { setVerwalterConfirmed } = await import("../src/app/auth/identity.ts");
+    alsMia();
+    const id = JSON.parse(store.get("aregoland_identity"));
+    delete id.guardian_confirmed;
+    store.set("aregoland_identity", JSON.stringify(id));
+    const g = await evasGruppe();
+    const einladung = await baueEinladung(g, mitglieder);
+    parkGroupInvitation({
+      groupId: g, name: "Familie", members: mitglieder, founderProof: einladung.groupMeta.founderProof,
+      senderDeviceId: EVA, fromInvitation: true, heldAt: Date.now(),
+    }, { me: MIA.deviceId, inviterName: "Eva" });
+    ok(aufnahme.heldGroupInvitation(g) !== null && !loadGuardianRelays().some((i) => i.payload?.t === "group_join_request"),
+      "8j before the first proven sign-in: held, nobody asked");
+    setVerwalterConfirmed(true);
+    await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
+    ok(loadGuardianRelays().some((i) => i.payload?.t === "group_join_request" && i.payload.group_id === g)
+      && !gruppeInDerGruppe(g),
+      "8k the confirmation arrives: now the guardian is asked — and the group still waits for his yes");
+  }
+  {
     const quelle = readFileSync(new URL("../src/app/lib/menschen-group-members.ts", import.meta.url), "utf8");
     const ab = quelle.indexOf("export function applyIncomingGroup");
     const zweig = quelle.slice(ab, quelle.indexOf("\n}\n", ab));
