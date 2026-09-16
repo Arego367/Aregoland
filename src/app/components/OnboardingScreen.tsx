@@ -33,6 +33,7 @@ import NoticeBox from "./NoticeBox";
 import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE, type ReceivedAnchor } from "@/app/lib/pairing-code-gate";
 import ProofMissingBanner from "./ProofMissingBanner";
 import PrivacyPolicy from "./PrivacyPolicy";
+import TermsOfService from "./TermsOfService";
 import { hasPrivacyConsent, recordPrivacyConsent } from "@/app/lib/privacy-consent";
 
 /**
@@ -213,7 +214,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
   // lokal schon vor, ist das Tor offen. Die Zustimmung verlässt das Gerät nie.
   const [consentGiven, setConsentGiven] = useState(() => hasPrivacyConsent());
   const [consentChecked, setConsentChecked] = useState(false);
-  const [showPolicy, setShowPolicy] = useState(false);
+  // Welcher Rechtstext gerade als Vollbild offen ist. Die Nutzungsbedingungen
+  // (1718) haben KEINEN eigenen Haken: sie müssen dastehen, nicht abgenickt
+  // werden (DSA Art. 14) — sie teilen sich nur die Überlagerung.
+  const [openDoc, setOpenDoc] = useState<"privacy" | "terms" | null>(null);
 
   const acceptConsent = useCallback(() => {
     if (!consentChecked) return;
@@ -221,13 +225,13 @@ export default function OnboardingScreen({ onComplete }: Props) {
     setConsentGiven(true);
   }, [consentChecked]);
 
-  // Datenschutz-Overlay per Esc schließbar (Tastatur-Bedienung, EAA).
+  // Rechtstext-Overlay per Esc schließbar (Tastatur-Bedienung, EAA).
   useEffect(() => {
-    if (!showPolicy) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowPolicy(false); };
+    if (!openDoc) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenDoc(null); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showPolicy]);
+  }, [openDoc]);
 
   // ── Tür A: eigenes Konto ───────────────────────────────────────────────────
   const [verifying, setVerifying] = useState(false);
@@ -627,11 +631,27 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   der Weiter-Knopf. */}
               <button
                 type="button"
-                onClick={() => setShowPolicy(true)}
+                onClick={() => setOpenDoc("privacy")}
                 className="w-full text-start flex items-center gap-3 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <ScrollText size={20} className="shrink-0 text-accent" aria-hidden="true" />
                 <span className="flex-1 font-medium text-fg">{t("onboarding.consentReadLink")}</span>
+                <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
+              </button>
+
+              {/* 1718n: Die Nutzungsbedingungen, in derselben Form wie der
+                  Verweis darüber. DSA Art. 14 Abs. 3 will sie für Kinder
+                  verständlich — das nützt nur, wenn sie ein Kind auch sieht,
+                  und der erste Start ist der Augenblick, in dem jeder hinsieht.
+                  Nur ein Verweis: kein zweiter Haken, und der Weiter-Knopf
+                  hängt nicht daran (**P13**). */}
+              <button
+                type="button"
+                onClick={() => setOpenDoc("terms")}
+                className="w-full text-start flex items-center gap-3 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <ScrollText size={20} className="shrink-0 text-accent" aria-hidden="true" />
+                <span className="flex-1 font-medium text-fg">{t("onboarding.termsReadLink")}</span>
                 <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
               </button>
 
@@ -918,27 +938,29 @@ export default function OnboardingScreen({ onComplete }: Props) {
         </div>
       </div>
 
-      {/* ── Datenschutzerklärung als Vollbild-Overlay (dunkel wie im Info-Bereich) ── */}
-      {showPolicy && (
+      {/* ── Rechtstext als Vollbild-Overlay (dunkel wie im Info-Bereich) ── */}
+      {openDoc && (
         <div
           className="fixed inset-0 z-[60] bg-background text-fg overflow-y-auto safe-edges"
           role="dialog"
           aria-modal="true"
-          aria-label={t("onboarding.policyTitle")}
+          aria-label={openDoc === "privacy" ? t("onboarding.policyTitle") : t("help.terms")}
         >
           <div className="sticky top-0 z-10 bg-background backdrop-blur border-b border-line flex items-center gap-3 px-4 py-3">
             <button
               type="button"
-              onClick={() => setShowPolicy(false)}
+              onClick={() => setOpenDoc(null)}
               aria-label={t("common.back")}
               className="p-2 rounded-full bg-fg/20 text-fg min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />
             </button>
-            <h2 className="font-bold text-base">{t("onboarding.policyTitle")}</h2>
+            <h2 className="font-bold text-base">
+              {openDoc === "privacy" ? t("onboarding.policyTitle") : t("help.terms")}
+            </h2>
           </div>
           <div className="mx-auto max-w-md px-4 py-4">
-            <PrivacyPolicy />
+            {openDoc === "privacy" ? <PrivacyPolicy /> : <TermsOfService />}
           </div>
         </div>
       )}

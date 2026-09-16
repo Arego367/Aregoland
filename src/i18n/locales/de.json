@@ -109,6 +109,7 @@
   "onboarding": {
     "welcomeTitle": "Willkommen bei Aregoland",
     "consentReadLink": "Datenschutzerklärung lesen",
+    "termsReadLink": "Nutzungsbedingungen lesen",
     "consentCheckbox": "Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.",
     "consentContinue": "Weiter",
     "policyTitle": "Datenschutzerklärung",

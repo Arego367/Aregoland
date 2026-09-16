@@ -131,6 +131,17 @@ export const CASES: AuditCases = {
     render: () => React.createElement(OnboardingScreen, { onComplete: NOOP } as never),
     seed: ohneZustimmung,
   },
+  /**
+   * Die Nutzungsbedingungen ueber demselben Tor (1718n) — dieselbe
+   * Ueberlagerung, zweiter Rechtstext, mit fetten Stellen und
+   * Zwischen-Ueberschriften. Weg und Aufraeumen wie beim Fall darueber.
+   */
+  'willkommen/nutzungsbedingungen': {
+    deck: '2',
+    open: ['button:has-text("Nutzungsbedingungen lesen")'],
+    render: () => React.createElement(OnboardingScreen, { onComplete: NOOP } as never),
+    seed: ohneZustimmung,
+  },
 };
 
 export const { mountCase, caseTrigger, caseModus, caseIds, unmountCase } = makeCaseApi(CASES);
