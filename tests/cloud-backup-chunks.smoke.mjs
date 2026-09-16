@@ -10,8 +10,10 @@
 //   • Wiederaufnahme: der nächste Lauf lädt nur die noch fehlenden Stücke.
 //   • Rundlauf: ein leeres Gerät bekommt Byte für Byte dasselbe zurück — auch
 //     über „Original laden" (`fetchBinaryItemFromCloud`).
-//   • Kleine Elemente bleiben beim EINEN `.bbv1`-Objekt (kein Neu-Upload des
-//     Bestands), beide Formen liegen nebeneinander und kommen beide zurück.
+//   • Seit 1753 geht auch ein KLEINES Element in diesem Format hoch (ein Stück):
+//     nur hier ist der Pfad-Stempel versiegelt. Das EINE `.bbv1`-Objekt aus der
+//     Zeit davor bleibt rückparsebar; ob es angenommen wird, misst
+//     `cloud-element-frische.smoke.mjs`.
 //   • Die Stück-Pfade kommen der Entdeckung nicht in die Quere (eigener
 //     Wurzel-Ordner, eigene Endung, für beide Parser unsichtbar).
 //   • Reste räumen: geänderte/gelöschte Elemente nehmen ihre Stücke mit, und ein
@@ -169,12 +171,13 @@ ok('Sicherung lief ohne Fehler', backup.ran && backup.failed.length === 0);
 expect('beide Elemente gesichert', backup.binary.uploaded, 2);
 
 const manifestKey = chunkedBinaryObjectKey('Tagebuch', 'diary', 'dm-big', '2026-08-01T10:00:00Z', 'PC-1');
+const smallManifest = chunkedBinaryObjectKey('Tagebuch', 'diary', 'dm-small', '2026-08-01T10:00:00Z', 'PC-1');
 const smallKey = binaryObjectKey('Tagebuch', 'diary', 'dm-small', '2026-08-01T10:00:00Z', 'PC-1');
-expect('das große Element hat genau EINE Marke', keysWith(cloud, '.bcv1'), [manifestKey]);
-expect('das kleine Element bleibt beim einen Objekt', keysWith(cloud, '.bbv1'), [smallKey]);
-expect('das große Element liegt in 3 Stücken', keysWith(cloud, '.bpv1').length, 3);
+expect('jedes Element hat genau EINE Marke', keysWith(cloud, '.bcv1').sort(), [manifestKey, smallManifest].sort());
+expect('auch das kleine Element liegt NICHT mehr als unversiegeltes Einzel-Objekt (1753)', keysWith(cloud, '.bbv1'), []);
+expect('das große Element liegt in 3 Stücken, das kleine in einem', keysWith(cloud, '.bpv1').length, 4);
 expect('die Stück-Pfade leiten sich aus der Marke ab',
-  keysWith(cloud, '.bpv1').sort(), chunkPartKeys(manifestKey, 3));
+  keysWith(cloud, '.bpv1').sort(), [...chunkPartKeys(manifestKey, 3), ...chunkPartKeys(smallManifest, 1)].sort());
 ok('die Stücke liegen im eigenen Wurzel-Ordner',
   keysWith(cloud, '.bpv1').every((k) => k.startsWith(`${BINARY_PARTS_ROOT_FOLDER_NAME}/`)));
 
@@ -187,7 +190,7 @@ ok('die Element-Entdeckung ignoriert die Stücke',
 expect('die Marke ist als gestückeltes Element rückparsebar',
   parseBinaryObjectKey(manifestKey),
   { itemId: 'dm-big', updatedAt: '2026-08-01T10:00:00.000Z', deviceId: 'PC-1', chunked: true });
-expect('ein Ein-Objekt-Element bleibt unverändert rückparsebar',
+expect('ein Ein-Objekt-Element aus der Zeit davor bleibt rückparsebar',
   parseBinaryObjectKey(smallKey),
   { itemId: 'dm-small', updatedAt: '2026-08-01T10:00:00.000Z', deviceId: 'PC-1' });
 

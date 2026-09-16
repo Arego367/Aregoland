@@ -198,7 +198,9 @@ const baseStore = () => mapStore({
   expect('nichts gescheitert', res2.failed, []);
   expect('nichts mehr zurückgestellt', res2.deferred, 0);
   ok('alle drei Elemente liegen jetzt in der eigenen Cloud',
-    [...cloud.keys()].filter((k) => k.includes('/diary/')).length === 3);
+    // Gezählt wird je Element seine Marke unter `Aregoland-Dateien/` — seit 1753 geht
+    // jedes Element im Stück-Format hoch, seine Stücke liegen unter `Aregoland-Teile/`.
+    [...cloud.keys()].filter((k) => k.startsWith('Aregoland-Dateien/') && k.includes('/diary/')).length === 3);
 }
 
 // 2d) Ohne Netz-Auskunft (Desktop) läuft der selbsttätige Lauf ganz normal.

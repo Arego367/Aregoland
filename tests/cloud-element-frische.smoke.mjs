@@ -1,0 +1,642 @@
+// Aufgabe 1753 — Frische der großen Elemente (Fotos, Sprachnotizen, Dateien).
+//
+// Der Befund (Developer 1629aa, gefahren; CEO im Quelltext gegengelesen): welche
+// Fassung eines Elements gewinnt, entschied der Zeitstempel IM PFAD — und den setzt
+// der Schreiber. Wer ins Schließfach schreiben darf, legte aufgehobene alte Bytes
+// unter einem Pfad ab, der `2030` behauptet, und überschrieb damit den neueren
+// Stand: ohne Schlüssel, ohne den Knopf, `failed: []`. Und weil die Zahl frei
+// wählbar war, gewann die Wiedervorlage gegen jeden ehrlichen späteren Stand.
+//
+// Was hier festgenagelt ist:
+//   1) DER ANGRIFF IST ZU — mit und ohne `force`, in jeder Form, die ein Angreifer
+//      ohne Schlüssel bauen kann: das Stück-Format unter einen späteren Pfad
+//      verschoben, alte Stücke unter den ehrlichen Pfad getauscht, unversiegelte
+//      Bytes unter einem `.bbv1`-Pfad neu abgelegt.
+//   2) DIE GEGENRICHTUNG — ein ehrlich neueres Element kommt an: auf einem Gerät,
+//      das lange aus war; auf einem frischen Gerät; aus dem Bestand von vor der
+//      Grenze; und „zuletzt geändert" schlägt weiter „zuletzt hochgeladen".
+//   3) P16 — jede abgewiesene Fassung steht mit ihrem Pfad im Bericht, und kam
+//      nichts Neueres an, steht das Element in `failed`.
+//   4) DER PREIS UND SEINE HEILUNG — ein Gerät mit alter App-Fassung, das nach der
+//      Grenze ein unversiegeltes Element ablegt: laut abgewiesen, und nach dem
+//      Aktualisieren legt es sein eigenes spätes Objekt versiegelt neu ab.
+//   5) „Original laden" und die Spiegelbild-Vorbedingung folgen derselben Regel.
+//   6) DIE RESTFLÄCHE, gefahren: Löschen plus Zurücklegen einer älteren echten
+//      Fassung, eine vor der Grenze gepflanzte falsche Zahl, ein Listing ohne
+//      Anbieter-Stempel, ein vor dem Aktualisieren reduziertes Element.
+//
+// KRYPTO IST ECHT. Das Siegel ist genau die Frage: mit einer durchsichtigen
+// Verschlüsselung könnte der Angreifer im Prüflauf den Stück-Kopf einfach neu
+// schreiben, und „zu" hieße nichts. Der Angreifer hier fasst nur Bytes an, die er
+// im Schließfach gesehen hat.
+//
+// Zu jeder verneinenden Zusicherung steht im selben Lauf ein Anker, der belegt,
+// dass der Aufbau getragen hat.
+//
+// KANARIENVOGEL: derselbe Lauf gegen die Fassung VOR 1753 (origin/main 19d356e9,
+// nur `isPreElementBindingWindow` als Attrappe dazu) — der Ablauf aus 1629aa kommt
+// dort durch: „neu abgelegte Alt-Bytes unter 2030" schreibt BESTAND-ALT über den
+// lokalen Stand, ohne `failed`. Teil 3 (die ehrlichen Fälle) war dort schon grün:
+// sie halten unverändert, nicht neu.
+//
+// MUTANTEN (gemessen 16.09.2026 gegen origin/main 19d356e9 plus diesen Bau, je
+// 1 Lauf; gezählt rote Halte über die vier Läufe cloud-element-frische,
+// cloud-backup-engine, cloud-backup-chunks, cloud-rueckspiel-verengung):
+//   M1  Siegel-Prüfung im Lader raus (`.bbv1` immer angenommen) → 10
+//   M2  Grenze immer offen                                     → 15
+//   M3  Grenze immer zu (Bestand abgewiesen)                   → 16 (davon 3 in cloud-backup-engine)
+//   M4  kleine Elemente wieder als unversiegeltes `.bbv1`      → 48
+//   M5  kein Ausweichen auf den nächsten Kandidaten            → 5
+//   M6  Abweisung nicht in `unusedCandidates`                  → 7
+//   M7  Abweisung nicht in `failed`                            → 10 (davon 4 in cloud-backup-chunks)
+//   M8  Heilung aus                                            → 6
+//   M9  Heilung lädt auch den Bestand vor der Grenze neu hoch  → 2
+//   M10 Heilungs-Merker nie gesetzt (listet jeden Lauf)        → 1
+//   M11 „Original laden" ohne Ausweichen                       → 1
+//   M13 Spiegelbild-Vorbedingung zählt spätes `.bbv1` mit      → 1
+//   M12 NUR umbenannt: Grenz-Konstante, Kandidaten-Typ und beide Helfer,
+//       Grund-Text, Heilungs-Merker-Feld                       → 0 (GRÜN, muss es bleiben)
+// Die Halte fragen nach der FORM der Meldung (nennt sie den Pfad?), nicht nach dem
+// Wortlaut des Grundes — darum bleibt M12 grün. Der exportierte Name
+// `isPreElementBindingWindow` wird dagegen hier importiert: wer ihn umbenennt,
+// benennt ihn hier mit um. Wer einen Halt hinzufügt, misst ALLE neu — fortschreiben
+// geht nicht (1629am).
+//
+// Lauf:  npx tsx tests/cloud-element-frische.smoke.mjs
+
+// ── Browser-Globals (vor dem Import setzen) ──────────────────────────────────
+const lsStore = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (lsStore.has(k) ? lsStore.get(k) : null),
+  setItem: (k, v) => lsStore.set(k, String(v)),
+  removeItem: (k) => lsStore.delete(k),
+  clear: () => lsStore.clear(),
+  key: (i) => Array.from(lsStore.keys())[i] ?? null,
+  get length() { return lsStore.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', language: 'de', onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+
+let failed = false;
+const expect = (label, actual, expected) => {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) { console.log(`✗ ${label}  (erwartet ${e}, war ${a})`); failed = true; }
+  else console.log(`✓ ${label}`);
+};
+const ok = (label, cond) => { if (!cond) { console.log(`✗ ${label}`); failed = true; } else console.log(`✓ ${label}`); };
+/** Ein Block, der WIRFT, ist ein roter Halt — und nimmt die Blöcke danach nicht mit. */
+const guard = async (fn) => {
+  try { await fn(); } catch (err) { console.log(`✗ Block warf: ${err instanceof Error ? err.message : String(err)}`); failed = true; }
+};
+
+// Das Konto-Geheimnis muss VOR dem Import stehen: der Sicherungs-Schlüssel hängt daran.
+lsStore.set('aregoland_eudi_hash', 'eudi-hash-fuer-den-pruefzweck-1753');
+lsStore.set('aregoland_account_secret', 'konto-geheimnis-nur-fuer-den-pruefzweck-1753');
+
+const engine = await import('../src/app/lib/cloud-backup-engine.ts');
+const crypt = await import('../src/app/lib/cloud-crypto.ts');
+const chunks = await import('../src/app/lib/cloud-backup-chunks.ts');
+const {
+  runCloudBackup, runCloudRestore, registerBackupBinarySource, __clearBackupBinarySources,
+  binaryObjectKey, chunkedBinaryObjectKey, fetchBinaryItemFromCloud, isPreElementBindingWindow,
+  listOwnBinaryItemIdsInCloud,
+} = engine;
+const { encryptBackupBlob, decryptBackupBlob } = crypt;
+const { chunkPartKeys } = chunks;
+
+// ── Werkzeug ─────────────────────────────────────────────────────────────────
+
+const FOLDER = 'Tagebuch';
+const CAT = 'diary';
+const VOR_DER_GRENZE = '2026-09-10T00:00:00.000Z';
+const NACH_DER_GRENZE = '2026-09-17T00:00:00.000Z';
+
+const enc = (t) => new TextEncoder().encode(t);
+
+function makeSource(initial = {}) {
+  const items = new Map(Object.entries(initial)); // id → { updatedAt, text }
+  return {
+    items,
+    list: async () => Array.from(items, ([id, v]) => ({ id, updatedAt: v.updatedAt })),
+    read: async (id) => (items.has(id) ? new Blob([items.get(id).text]) : null),
+    has: async (id) => items.has(id),
+    write: async (item, blob) => { items.set(item.id, { updatedAt: item.updatedAt, text: await blob.text() }); },
+  };
+}
+const useSource = (s) => { __clearBackupBinarySources(); registerBackupBinarySource(CAT, s); };
+
+/**
+ * Das Schließfach. Den Zeitstempel eines Objekts vergibt der ANBIETER beim Ablegen
+ * (`at`, eine Uhr, die nur vorwärts läuft) — kein Schreiber kann ihn wählen.
+ */
+function makeCloud(startIso) {
+  const objects = new Map();
+  let clock = Date.parse(startIso);
+  return {
+    objects,
+    setClock: (iso) => { clock = Math.max(clock, Date.parse(iso)); },
+    stamp: () => new Date(clock += 1000).toISOString(),
+    lists: 0,
+  };
+}
+
+function depsFor(cloud, store, deviceId) {
+  return {
+    store,
+    now: () => Date.parse(NACH_DER_GRENZE),
+    context: () => ({ deviceId, alId: 'al-1753', signingKey: { keyType: 'jwk' } }),
+    ready: () => true,
+    encrypt: (plain) => encryptBackupBlob(plain),
+    decrypt: (blob, opts) => decryptBackupBlob(blob, opts),
+    upload: async (storageKey, blob) => {
+      cloud.objects.set(storageKey, { bytes: await blob.arrayBuffer(), lastModified: cloud.stamp() });
+    },
+    download: async (storageKey) => {
+      if (!cloud.objects.has(storageKey)) throw new Error(`not_found: ${storageKey}`);
+      return new Blob([new Uint8Array(cloud.objects.get(storageKey).bytes)]);
+    },
+    list: async (prefix) => {
+      cloud.lists++;
+      return Array.from(cloud.objects)
+        .filter(([k]) => k.startsWith(prefix))
+        .map(([storageKey, o]) => ({ storageKey, lastModified: o.lastModified, sizeBytes: o.bytes.byteLength }));
+    },
+    remove: async (storageKey) => { cloud.objects.delete(storageKey); },
+    discover: async () => [],
+  };
+}
+
+function mapStore(initial = {}) {
+  const m = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { m.set(k, String(v)); return true; },
+    keys: () => Array.from(m.keys()),
+  };
+}
+
+/** Alle Objekte eines gestückelten Elements (Marke + Stücke), so wie sie gerade liegen. */
+function snapshotChunked(cloud, manifestKey) {
+  const out = new Map();
+  for (const [k, v] of cloud.objects) {
+    if (k === manifestKey || k.startsWith(manifestKey.replace(/^Aregoland-Dateien\//, 'Aregoland-Teile/').slice(0, -'.bcv1'.length) + '/')) {
+      out.set(k, v);
+    }
+  }
+  return out;
+}
+
+/**
+ * Der Angreifer legt aufgehobene Objekte eines gestückelten Elements unter einer
+ * ANDEREN Marke ab — dieselben Bytes, nur der Pfad sagt etwas anderes. Er kann
+ * dabei nicht entschlüsseln und nicht neu verschlüsseln; der Anbieter stempelt neu.
+ */
+function replantChunked(cloud, saved, fromManifest, toManifest) {
+  const fromParts = fromManifest.replace(/^Aregoland-Dateien\//, 'Aregoland-Teile/').slice(0, -'.bcv1'.length);
+  const toParts = toManifest.replace(/^Aregoland-Dateien\//, 'Aregoland-Teile/').slice(0, -'.bcv1'.length);
+  for (const [k, v] of saved) {
+    const target = k === fromManifest ? toManifest : toParts + k.slice(fromParts.length);
+    cloud.objects.set(target, { bytes: v.bytes, lastModified: cloud.stamp() });
+  }
+}
+
+const namesKey = (res, key) => res.unusedCandidates.some((u) => u.storageKey === key);
+const failedFor = (res, id) => res.failed.filter((f) => f.category === `${CAT}/${id}`);
+
+console.log('── Teil 0: die Grenze selbst ──────────────────────────────────────');
+
+ok('vor der Grenze abgelegt: unversiegelt erlaubt', isPreElementBindingWindow(VOR_DER_GRENZE) === true);
+ok('eine Millisekunde davor: erlaubt', isPreElementBindingWindow('2026-09-16T18:55:59.999Z') === true);
+ok('auf der Grenze: nicht mehr', isPreElementBindingWindow('2026-09-16T18:56:00.000Z') === false);
+ok('danach: nicht mehr', isPreElementBindingWindow(NACH_DER_GRENZE) === false);
+ok('ohne Stempel: zu', isPreElementBindingWindow('') === false && isPreElementBindingWindow(undefined) === false);
+ok('unlesbarer Stempel: zu', isPreElementBindingWindow('irgendwann') === false);
+
+console.log('── Teil 1: der Ablauf aus 1629aa ist zu ───────────────────────────');
+
+// Gerät A sichert Fassung ALT, der Angreifer hebt die Objekte auf; der Nutzer
+// ändert das Foto, A sichert NEU und räumt ALT weg.
+const T_ALT = '2026-09-17T10:00:00.000Z';
+const T_NEU = '2026-09-17T12:00:00.000Z';
+const T_LUEGE = '2030-01-01T00:00:00.000Z';
+
+const cloud = makeCloud(NACH_DER_GRENZE);
+const storeA = mapStore();
+const depsA = depsFor(cloud, storeA, 'GERAET-A');
+const srcA = makeSource({ 'dm-a': { updatedAt: T_ALT, text: 'ALTE-FASSUNG' } });
+useSource(srcA);
+const b1 = await runCloudBackup(depsA, { respectScope: false });
+ok('Anker: ALT ist gesichert', b1.failed.length === 0 && b1.binary.uploaded === 1);
+
+const altManifest = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-a', T_ALT, 'GERAET-A');
+const saved = snapshotChunked(cloud, altManifest);
+expect('Anker: der Angreifer hat Marke und Stück von ALT aufgehoben', saved.size, 2);
+
+srcA.items.set('dm-a', { updatedAt: T_NEU, text: 'NEUE-FASSUNG' });
+const b2 = await runCloudBackup(depsA, { respectScope: false });
+ok('Anker: NEU ist gesichert', b2.failed.length === 0 && b2.binary.uploaded === 1);
+const neuManifest = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-a', T_NEU, 'GERAET-A');
+ok('Anker: ALT ist aus der Wolke geräumt', !cloud.objects.has(altManifest) && cloud.objects.has(neuManifest));
+
+// Positiv-Kontrolle VOR dem Angriff: ein frisches Gerät bekommt NEU.
+await guard(async () => {
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(cloud, mapStore(), 'FRISCH-0'), { respectScope: false, force: true });
+  expect('Positiv-Kontrolle: ohne Angriff kommt NEU', fresh.items.get('dm-a')?.text, 'NEUE-FASSUNG');
+  ok('Positiv-Kontrolle: nichts abgewiesen, nichts gescheitert', r.failed.length === 0 && r.unusedCandidates.length === 0);
+});
+
+// Der Angriff: die alten Objekte unter einen Pfad, der 2030 behauptet.
+const luegeManifest = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-a', T_LUEGE, 'GERAET-A');
+replantChunked(cloud, saved, altManifest, luegeManifest);
+ok('Anker: die Wiedervorlage liegt im Schließfach', cloud.objects.has(luegeManifest));
+
+// a) OHNE force, auf einem Gerät mit dem lokalen Stand NEU.
+await guard(async () => {
+  const local = makeSource({ 'dm-a': { updatedAt: T_NEU, text: 'NEUE-FASSUNG' } });
+  useSource(local);
+  const r = await runCloudRestore(depsFor(cloud, mapStore(), 'GERAET-B'), { respectScope: false });
+  expect('ohne force: der lokale Stand NEU bleibt', local.items.get('dm-a'), { updatedAt: T_NEU, text: 'NEUE-FASSUNG' });
+  expect('ohne force: nichts zurückgeholt', r.binary.restored, 0);
+  ok('ohne force: die Wiedervorlage steht mit ihrem Pfad im Bericht', namesKey(r, luegeManifest));
+  ok('ohne force: das Element steht in failed — nichts Neueres kam an, obwohl ein Neueres behauptet war',
+    failedFor(r, 'dm-a').length === 1 && failedFor(r, 'dm-a')[0].error.includes(luegeManifest));
+});
+
+// b) MIT force, auf einem frischen Gerät.
+await guard(async () => {
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(cloud, mapStore(), 'FRISCH-1'), { respectScope: false, force: true });
+  expect('mit force: das frische Gerät bekommt NEU, nicht die Wiedervorlage', fresh.items.get('dm-a'), { updatedAt: T_NEU, text: 'NEUE-FASSUNG' });
+  ok('mit force: die Wiedervorlage steht mit ihrem Pfad im Bericht', namesKey(r, luegeManifest));
+  expect('mit force: failed bleibt leer — die echte Fassung kam an', failedFor(r, 'dm-a'), []);
+});
+
+// c) Ein späterer ehrlicher Stand verliert NICHT gegen die Zahl 2030.
+srcA.items.set('dm-a', { updatedAt: '2026-09-18T09:00:00.000Z', text: 'NOCH-NEUER' });
+useSource(srcA);
+await runCloudBackup(depsA, { respectScope: false });
+await guard(async () => {
+  const local = makeSource({ 'dm-a': { updatedAt: T_NEU, text: 'NEUE-FASSUNG' } });
+  useSource(local);
+  await runCloudRestore(depsFor(cloud, mapStore(), 'GERAET-B'), { respectScope: false });
+  expect('der nächste ehrliche Stand kommt trotz liegender Wiedervorlage an', local.items.get('dm-a')?.text, 'NOCH-NEUER');
+});
+
+console.log('── Teil 2: die anderen Formen der Wiedervorlage ───────────────────');
+
+// d) Alte Stücke unter den EHRLICHEN neuesten Pfad getauscht (Marke bleibt echt).
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const s = makeSource({ 'dm-t': { updatedAt: T_ALT, text: 'TAUSCH-ALT' } });
+  useSource(s);
+  const d = depsFor(c, mapStore(), 'GERAET-A');
+  await runCloudBackup(d, { respectScope: false });
+  const mAlt = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-t', T_ALT, 'GERAET-A');
+  const savedT = snapshotChunked(c, mAlt);
+  s.items.set('dm-t', { updatedAt: T_NEU, text: 'TAUSCH-NEU' });
+  await runCloudBackup(d, { respectScope: false });
+  const mNeu = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-t', T_NEU, 'GERAET-A');
+  const partAlt = chunkPartKeys(mAlt, 1)[0];
+  const partNeu = chunkPartKeys(mNeu, 1)[0];
+  ok('Anker: beide Stück-Pfade sind die erwarteten', savedT.has(partAlt) && c.objects.has(partNeu));
+  c.objects.set(partNeu, { bytes: savedT.get(partAlt).bytes, lastModified: c.stamp() });
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-2'), { respectScope: false, force: true });
+  ok('getauschte Stücke: die alten Bytes kommen NICHT an', fresh.items.get('dm-t')?.text !== 'TAUSCH-ALT');
+  ok('getauschte Stücke: laut, mit Pfad', namesKey(r, mNeu) && failedFor(r, 'dm-t').length === 1);
+});
+
+// e) Unversiegelte Bytes aus der Zeit VOR der Grenze, heute unter einem `.bbv1`-Pfad
+//    neu abgelegt, der 2030 behauptet. Die Bytes sind echt — nur der Stempel ist neu.
+await guard(async () => {
+  const c = makeCloud(VOR_DER_GRENZE);
+  const altKey = binaryObjectKey(FOLDER, CAT, 'dm-e', '2026-09-09T00:00:00.000Z', 'ALT-APP');
+  const altBytes = await (await encryptBackupBlob(enc('BESTAND-ALT').buffer)).arrayBuffer();
+  c.objects.set(altKey, { bytes: altBytes, lastModified: c.stamp() });
+  const neuKey = binaryObjectKey(FOLDER, CAT, 'dm-e', '2026-09-12T00:00:00.000Z', 'ALT-APP');
+  c.objects.set(neuKey, { bytes: await (await encryptBackupBlob(enc('BESTAND-NEU').buffer)).arrayBuffer(), lastModified: c.stamp() });
+
+  // Anker: vor dem Angriff kommt der neuere Bestand an.
+  {
+    const fresh = makeSource();
+    useSource(fresh);
+    await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-3'), { respectScope: false, force: true });
+    expect('Anker: Bestand von vor der Grenze kommt an (der neuere)', fresh.items.get('dm-e')?.text, 'BESTAND-NEU');
+  }
+
+  c.setClock(NACH_DER_GRENZE);
+  const luege = binaryObjectKey(FOLDER, CAT, 'dm-e', T_LUEGE, 'ALT-APP');
+  c.objects.set(luege, { bytes: altBytes, lastModified: c.stamp() });
+  let downloadsOfLie = 0;
+  const d = depsFor(c, mapStore(), 'GERAET-B');
+  const realDownload = d.download;
+  d.download = async (k) => { if (k === luege) downloadsOfLie++; return realDownload(k); };
+  const local = makeSource({ 'dm-e': { updatedAt: '2026-09-12T00:00:00.000Z', text: 'BESTAND-NEU' } });
+  useSource(local);
+  const r = await runCloudRestore(d, { respectScope: false });
+  expect('neu abgelegte Alt-Bytes unter 2030: der lokale Stand bleibt', local.items.get('dm-e')?.text, 'BESTAND-NEU');
+  ok('… mit Pfad im Bericht und in failed', namesKey(r, luege) && failedFor(r, 'dm-e').length === 1);
+  expect('… und sie wurde nicht einmal heruntergeladen', downloadsOfLie, 0);
+
+  const fresh = makeSource();
+  useSource(fresh);
+  await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-4'), { respectScope: false, force: true });
+  expect('… und ein frisches Gerät bekommt den echten neueren Bestand', fresh.items.get('dm-e')?.text, 'BESTAND-NEU');
+});
+
+// f) Ein Stück eines versiegelten Elements als unversiegeltes `.bbv1` ausgegeben.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const s = makeSource({ 'dm-f': { updatedAt: T_NEU, text: 'ECHT' } });
+  useSource(s);
+  await runCloudBackup(depsFor(c, mapStore(), 'GERAET-A'), { respectScope: false });
+  const part = chunkPartKeys(chunkedBinaryObjectKey(FOLDER, CAT, 'dm-f', T_NEU, 'GERAET-A'), 1)[0];
+  const luege = binaryObjectKey(FOLDER, CAT, 'dm-f', T_LUEGE, 'GERAET-A');
+  c.objects.set(luege, { bytes: c.objects.get(part).bytes, lastModified: c.stamp() });
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-5'), { respectScope: false, force: true });
+  expect('Stück als .bbv1 unter 2030: es kommt die echte Fassung', fresh.items.get('dm-f'), { updatedAt: T_NEU, text: 'ECHT' });
+  ok('… und die Fälschung steht im Bericht', namesKey(r, luege));
+});
+
+console.log('── Teil 3: die Gegenrichtung — ehrlich Neueres kommt an ───────────');
+
+// g) Ein Gerät, das lange aus war: lokal eine alte Fassung, inzwischen zwei neuere.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const s = makeSource({ 'dm-g': { updatedAt: '2026-09-17T01:00:00.000Z', text: 'V1' } });
+  useSource(s);
+  const d = depsFor(c, mapStore(), 'GERAET-A');
+  await runCloudBackup(d, { respectScope: false });
+  s.items.set('dm-g', { updatedAt: '2026-10-01T01:00:00.000Z', text: 'V2' });
+  c.setClock('2026-10-01T02:00:00.000Z');
+  await runCloudBackup(d, { respectScope: false });
+  s.items.set('dm-g', { updatedAt: '2027-03-01T01:00:00.000Z', text: 'V3' });
+  c.setClock('2027-03-01T02:00:00.000Z');
+  await runCloudBackup(d, { respectScope: false });
+
+  const sleeper = makeSource({ 'dm-g': { updatedAt: '2026-09-17T01:00:00.000Z', text: 'V1' } });
+  useSource(sleeper);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'SCHLAEFER'), { respectScope: false });
+  expect('lange aus: das Gerät bekommt den inzwischen neuesten Stand', sleeper.items.get('dm-g'), { updatedAt: '2027-03-01T01:00:00.000Z', text: 'V3' });
+  ok('lange aus: sauber — nichts abgewiesen, nichts gescheitert', r.failed.length === 0 && r.unusedCandidates.length === 0);
+});
+
+// h) Lange aus UND die neueren Fassungen liegen gemischt: Bestand von vor der Grenze
+//    (unversiegelt) und neu Versiegeltes von einem zweiten Gerät.
+await guard(async () => {
+  const c = makeCloud(VOR_DER_GRENZE);
+  c.objects.set(binaryObjectKey(FOLDER, CAT, 'dm-h', '2026-09-08T00:00:00.000Z', 'ALT-APP'),
+    { bytes: await (await encryptBackupBlob(enc('H-BESTAND').buffer)).arrayBuffer(), lastModified: c.stamp() });
+  c.objects.set(binaryObjectKey(FOLDER, CAT, 'dm-k', '2026-09-09T00:00:00.000Z', 'ALT-APP'),
+    { bytes: await (await encryptBackupBlob(enc('K-BESTAND-NEUER').buffer)).arrayBuffer(), lastModified: c.stamp() });
+  c.setClock(NACH_DER_GRENZE);
+  const s = makeSource({
+    'dm-h': { updatedAt: '2026-09-20T00:00:00.000Z', text: 'H-VERSIEGELT-NEUER' },
+    'dm-k': { updatedAt: '2026-09-01T00:00:00.000Z', text: 'K-VERSIEGELT-AELTER' },
+  });
+  useSource(s);
+  await runCloudBackup(depsFor(c, mapStore(), 'GERAET-B'), { respectScope: false });
+
+  const sleeper = makeSource({
+    'dm-h': { updatedAt: '2026-08-01T00:00:00.000Z', text: 'H-URALT' },
+    'dm-k': { updatedAt: '2026-08-01T00:00:00.000Z', text: 'K-URALT' },
+  });
+  useSource(sleeper);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'SCHLAEFER-2'), { respectScope: false });
+  expect('gemischt: das versiegelte Neuere schlägt den Bestand', sleeper.items.get('dm-h')?.text, 'H-VERSIEGELT-NEUER');
+  expect('gemischt: der NEUERE Bestand schlägt das ältere Versiegelte', sleeper.items.get('dm-k')?.text, 'K-BESTAND-NEUER');
+  ok('gemischt: sauber', r.failed.length === 0 && r.unusedCandidates.length === 0);
+
+  const fresh = makeSource();
+  useSource(fresh);
+  const rf = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-6'), { respectScope: false, force: true });
+  expect('frisches Gerät: beide Elemente kommen', [fresh.items.get('dm-h')?.text, fresh.items.get('dm-k')?.text], ['H-VERSIEGELT-NEUER', 'K-BESTAND-NEUER']);
+  ok('frisches Gerät: sauber', rf.failed.length === 0 && rf.unusedCandidates.length === 0);
+});
+
+// i) „Zuletzt geändert" schlägt weiter „zuletzt hochgeladen" — auch versiegelt.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const a = makeSource({ 'dm-i': { updatedAt: '2026-09-20T00:00:00.000Z', text: 'NEU-FRUEH-HOCH' } });
+  useSource(a);
+  await runCloudBackup(depsFor(c, mapStore(), 'GERAET-A'), { respectScope: false });
+  c.setClock('2026-10-05T00:00:00.000Z');
+  const b = makeSource({ 'dm-i': { updatedAt: '2026-09-18T00:00:00.000Z', text: 'ALT-SPAET-HOCH' } });
+  useSource(b);
+  await runCloudBackup(depsFor(c, mapStore(), 'GERAET-B'), { respectScope: false });
+  const fresh = makeSource();
+  useSource(fresh);
+  await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-7'), { respectScope: false, force: true });
+  expect('zuletzt GEÄNDERT gewinnt, nicht zuletzt hochgeladen', fresh.items.get('dm-i')?.text, 'NEU-FRUEH-HOCH');
+});
+
+// j) Nichts Neueres da: übersprungen, nicht gescheitert.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const a = makeSource({ 'dm-j': { updatedAt: T_ALT, text: 'J' } });
+  useSource(a);
+  await runCloudBackup(depsFor(c, mapStore(), 'GERAET-A'), { respectScope: false });
+  const local = makeSource({ 'dm-j': { updatedAt: T_NEU, text: 'J-LOKAL-NEUER' } });
+  useSource(local);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'GERAET-B'), { respectScope: false });
+  ok('nichts Neueres: übersprungen, nicht in failed', r.binary.skipped === 1 && r.failed.length === 0 && r.unusedCandidates.length === 0);
+});
+
+console.log('── Teil 4: der Preis — alte App-Fassung nach der Grenze — und die Heilung ─');
+
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  // Das Gerät mit der alten App-Fassung hat nach der Grenze ein Element als EIN
+  // unversiegeltes Objekt abgelegt und sich das in seinem Zustand gemerkt — genau
+  // so, wie die Fassung vor 1753 es tat.
+  const T_P = '2026-09-17T08:00:00.000Z';
+  const lateKey = binaryObjectKey(FOLDER, CAT, 'dm-p', T_P, 'ALT-APP-GERAET');
+  c.objects.set(lateKey, { bytes: await (await encryptBackupBlob(enc('P-ECHT').buffer)).arrayBuffer(), lastModified: c.stamp() });
+  // Und ein zweites Element, das es schon VOR der Grenze so abgelegt hatte.
+  const earlyKey = binaryObjectKey(FOLDER, CAT, 'dm-q', '2026-09-01T00:00:00.000Z', 'ALT-APP-GERAET');
+  c.objects.set(earlyKey, { bytes: await (await encryptBackupBlob(enc('Q-ECHT').buffer)).arrayBuffer(), lastModified: VOR_DER_GRENZE });
+  const oldState = {
+    [CAT]: {
+      'dm-p': { updatedAt: T_P, storageKey: lateKey },
+      'dm-q': { updatedAt: '2026-09-01T00:00:00Z', storageKey: earlyKey },
+    },
+  };
+  const oldStore = mapStore({ aregoland_cloud_backup_binary_state: JSON.stringify(oldState) });
+
+  // Solange es nicht aktualisiert hat: laut abgewiesen, nicht still.
+  {
+    const fresh = makeSource();
+    useSource(fresh);
+    const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-8'), { respectScope: false, force: true });
+    ok('Preis: das späte unversiegelte Element kommt nicht an', !fresh.items.has('dm-p'));
+    ok('Preis: es ist LAUT — in failed, mit Pfad', failedFor(r, 'dm-p').length === 1 && namesKey(r, lateKey));
+    expect('Anker: das frühe unversiegelte Element kommt sehr wohl', fresh.items.get('dm-q')?.text, 'Q-ECHT');
+  }
+
+  // Die Vorbedingung fürs Reduzieren aufs Spiegelbild darf das späte Objekt nicht
+  // als „liegt sicher in der Wolke" zählen — sonst würfe das Gerät ein Original weg,
+  // dessen einzige Wolken-Kopie kein Gerät annimmt.
+  const ownBefore = await listOwnBinaryItemIdsInCloud(CAT, depsFor(c, mapStore(), 'ALT-APP-GERAET'));
+  expect('Spiegelbild-Vorbedingung: das späte unversiegelte zählt NICHT, das frühe schon',
+    [ownBefore.has('dm-p'), ownBefore.has('dm-q')], [false, true]);
+
+  // Das Gerät aktualisiert und sichert wieder.
+  const src = makeSource({
+    'dm-p': { updatedAt: T_P, text: 'P-ECHT' },
+    'dm-q': { updatedAt: '2026-09-01T00:00:00Z', text: 'Q-ECHT' },
+  });
+  useSource(src);
+  const d = depsFor(c, oldStore, 'ALT-APP-GERAET');
+  const listsBefore = c.lists;
+  const heal = await runCloudBackup(d, { respectScope: false });
+  ok('Heilung: der Lauf ist sauber', heal.failed.length === 0);
+  expect('Heilung: GENAU das späte Element geht neu hoch, das frühe nicht', heal.binary.uploaded, 1);
+  ok('Heilung: versiegelt abgelegt, das späte .bbv1 weggeräumt',
+    c.objects.has(chunkedBinaryObjectKey(FOLDER, CAT, 'dm-p', T_P, 'ALT-APP-GERAET')) && !c.objects.has(lateKey));
+  ok('Heilung: das frühe .bbv1 bleibt liegen', c.objects.has(earlyKey));
+  expect('Heilung: dafür wurde einmal gelistet', c.lists - listsBefore, 1);
+
+  const listsMid = c.lists;
+  const again = await runCloudBackup(d, { respectScope: false });
+  expect('Heilung: der nächste Lauf lädt nichts mehr hoch', again.binary.uploaded, 0);
+  expect('Heilung: und listet dafür nicht erneut', c.lists - listsMid, 0);
+
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-9'), { respectScope: false, force: true });
+  const ownAfter = await listOwnBinaryItemIdsInCloud(CAT, depsFor(c, mapStore(), 'ALT-APP-GERAET'));
+  expect('Spiegelbild-Vorbedingung nach der Heilung: beide zählen', [ownAfter.has('dm-p'), ownAfter.has('dm-q')], [true, true]);
+  expect('nach der Heilung: beide Elemente kommen an', [fresh.items.get('dm-p')?.text, fresh.items.get('dm-q')?.text], ['P-ECHT', 'Q-ECHT']);
+  ok('nach der Heilung: sauber', r.failed.length === 0 && r.unusedCandidates.length === 0);
+});
+
+// Ein Gerät, das nur Versiegeltes kennt, listet beim Sichern gar nicht.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const s = makeSource({ 'dm-l': { updatedAt: T_ALT, text: 'L' } });
+  useSource(s);
+  const d = depsFor(c, mapStore(), 'GERAET-A');
+  await runCloudBackup(d, { respectScope: false });
+  await runCloudBackup(d, { respectScope: false });
+  expect('nur Versiegeltes: das Sichern listet nie', c.lists, 0);
+});
+
+console.log('── Teil 5: „Original laden" folgt derselben Regel ─────────────────');
+
+await guard(async () => {
+  // Dasselbe Schließfach wie Teil 1: dort liegt die Wiedervorlage unter 2030 und
+  // daneben der ehrliche Stand.
+  const blob = await fetchBinaryItemFromCloud(CAT, 'dm-a', depsFor(cloud, mapStore(), 'VORSCHAU'));
+  expect('Original laden: zeigt den ehrlichen Stand, nicht die Wiedervorlage', await blob?.text(), 'NOCH-NEUER');
+  const nothing = await fetchBinaryItemFromCloud(CAT, 'gibt-es-nicht', depsFor(cloud, mapStore(), 'VORSCHAU'));
+  expect('Original laden: nichts dort → null', nothing, null);
+  const c = makeCloud(NACH_DER_GRENZE);
+  c.objects.set(luegeManifest, { bytes: saved.get(altManifest).bytes, lastModified: c.stamp() });
+  let threw = false;
+  try { await fetchBinaryItemFromCloud(CAT, 'dm-a', depsFor(c, mapStore(), 'VORSCHAU')); } catch { threw = true; }
+  ok('Original laden: nur eine Wiedervorlage dort → kein Bild, sondern ein Fehler', threw);
+});
+
+console.log('── Teil 6: die Restfläche — gefahren, damit sie nicht größer geschrieben wird ─');
+
+// Diese Halte halten fest, was OFFEN bleibt. Wer eine davon schließt, schreibt sie
+// bewusst um — sie dürfen nicht still stehenbleiben.
+
+// r1) LÖSCHEN. Der Angreifer räumt die neueste versiegelte Fassung weg und legt die
+//     aufgehobene ältere unter ihren EIGENEN ursprünglichen Pfad zurück.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const s = makeSource({ 'dm-r': { updatedAt: T_ALT, text: 'R-ALT' } });
+  useSource(s);
+  const d = depsFor(c, mapStore(), 'GERAET-A');
+  await runCloudBackup(d, { respectScope: false });
+  const mAlt = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-r', T_ALT, 'GERAET-A');
+  const savedR = snapshotChunked(c, mAlt);
+  s.items.set('dm-r', { updatedAt: T_NEU, text: 'R-NEU' });
+  await runCloudBackup(d, { respectScope: false });
+  const mNeu = chunkedBinaryObjectKey(FOLDER, CAT, 'dm-r', T_NEU, 'GERAET-A');
+  for (const k of snapshotChunked(c, mNeu).keys()) c.objects.delete(k);
+  replantChunked(c, savedR, mAlt, mAlt);
+  ok('Anker: nur noch die alte Fassung liegt da', c.objects.has(mAlt) && !c.objects.has(mNeu));
+
+  const fresh = makeSource();
+  useSource(fresh);
+  const rf = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-R'), { respectScope: false, force: true });
+  expect('Restfläche Löschen: ein frisches Gerät bekommt die ältere echte Fassung', fresh.items.get('dm-r')?.text, 'R-ALT');
+  ok('Restfläche Löschen: und der Lauf sagt nichts — es gibt nichts Abgewiesenes zu nennen',
+    rf.failed.length === 0 && rf.unusedCandidates.length === 0);
+
+  const older = makeSource({ 'dm-r': { updatedAt: '2026-09-17T08:00:00.000Z', text: 'R-URALT' } });
+  useSource(older);
+  const ro = await runCloudRestore(depsFor(c, mapStore(), 'SCHLAEFER-R'), { respectScope: false });
+  expect('Restfläche Löschen: ein Gerät mit noch älterem Stand bekommt sie ebenso, still', [older.items.get('dm-r')?.text, ro.failed.length, ro.unusedCandidates.length], ['R-ALT', 0, 0]);
+
+  const newer = makeSource({ 'dm-r': { updatedAt: T_NEU, text: 'R-NEU' } });
+  useSource(newer);
+  await runCloudRestore(depsFor(c, mapStore(), 'GERAET-B'), { respectScope: false });
+  expect('Grenze der Restfläche: wer NEU lokal hat, behält es', newer.items.get('dm-r')?.text, 'R-NEU');
+});
+
+// r2) Ein unversiegeltes Objekt, das VOR der Grenze mit falscher Zahl abgelegt wurde,
+//     gewinnt weiter — neue kann niemand mehr ablegen.
+await guard(async () => {
+  const c = makeCloud(VOR_DER_GRENZE);
+  const planted = binaryObjectKey(FOLDER, CAT, 'dm-v', T_LUEGE, 'ALT-APP');
+  c.objects.set(planted, { bytes: await (await encryptBackupBlob(enc('V-ALT-GEPFLANZT').buffer)).arrayBuffer(), lastModified: c.stamp() });
+  c.setClock(NACH_DER_GRENZE);
+  const s = makeSource({ 'dm-v': { updatedAt: '2026-09-20T00:00:00.000Z', text: 'V-EHRLICH-NEU' } });
+  useSource(s);
+  await runCloudBackup(depsFor(c, mapStore(), 'GERAET-A'), { respectScope: false });
+  const fresh = makeSource();
+  useSource(fresh);
+  await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-V'), { respectScope: false, force: true });
+  expect('Restfläche vor der Grenze gepflanzt: die falsche Zahl gewinnt weiter', fresh.items.get('dm-v')?.text, 'V-ALT-GEPFLANZT');
+});
+
+// r3) Liefert das Listing keinen Anbieter-Stempel, bleibt die Tür zu — auch für ein
+//     ehrliches Alt-Objekt.
+await guard(async () => {
+  const c = makeCloud(VOR_DER_GRENZE);
+  const key = binaryObjectKey(FOLDER, CAT, 'dm-s', '2026-09-01T00:00:00.000Z', 'ALT-APP');
+  c.objects.set(key, { bytes: await (await encryptBackupBlob(enc('S-EHRLICH').buffer)).arrayBuffer(), lastModified: '' });
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-S'), { respectScope: false, force: true });
+  ok('Restfläche ohne Stempel: das ehrliche Alt-Objekt kommt NICHT, laut', !fresh.items.has('dm-s') && namesKey(r, key) && failedFor(r, 'dm-s').length === 1);
+});
+
+// r4) Was die Heilung NICHT erreicht: die alte App-Fassung hat das Element nach der
+//     Grenze gesichert UND es vor dem Aktualisieren aufs Spiegelbild reduziert. Dann
+//     liefert `read()` `null`, es gibt keine Original-Bytes mehr zum Versiegeln.
+await guard(async () => {
+  const c = makeCloud(NACH_DER_GRENZE);
+  const T_W = '2026-09-17T09:00:00.000Z';
+  const lateKey = binaryObjectKey(FOLDER, CAT, 'dm-w', T_W, 'ALT-APP-GERAET');
+  c.objects.set(lateKey, { bytes: await (await encryptBackupBlob(enc('W-ECHT').buffer)).arrayBuffer(), lastModified: c.stamp() });
+  const store = mapStore({ aregoland_cloud_backup_binary_state: JSON.stringify({ [CAT]: { 'dm-w': { updatedAt: T_W, storageKey: lateKey } } }) });
+  const reduced = makeSource({ 'dm-w': { updatedAt: T_W, text: 'VORSCHAU' } });
+  reduced.read = async () => null;
+  useSource(reduced);
+  const b = await runCloudBackup(depsFor(c, store, 'ALT-APP-GERAET'), { respectScope: false });
+  expect('Restfläche reduziert: die Heilung lädt nichts hoch', b.binary.uploaded, 0);
+  ok('Restfläche reduziert: und löscht nichts — das .bbv1 liegt weiter da', c.objects.has(lateKey));
+  const fresh = makeSource();
+  useSource(fresh);
+  const r = await runCloudRestore(depsFor(c, mapStore(), 'FRISCH-W'), { respectScope: false, force: true });
+  ok('Restfläche reduziert: das Element bleibt abgewiesen, laut', !fresh.items.has('dm-w') && failedFor(r, 'dm-w').length === 1);
+});
+
+__clearBackupBinarySources();
+console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE TESTS GRÜN');
+process.exit(failed ? 1 : 0);

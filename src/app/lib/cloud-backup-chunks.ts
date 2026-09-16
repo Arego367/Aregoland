@@ -49,12 +49,18 @@
  * weder vertauschen noch weglassen noch aus einem anderen Element einschleusen —
  * das fiele beim Zusammensetzen sofort auf. Die Objekt-Kennung wird aus dem
  * Manifest-Pfad abgeleitet (SHA-256), ist also ohne Zusatz-Zustand reproduzierbar.
+ *
+ * DAMIT IST AUCH DER PFAD VERSIEGELT — und das trägt seit 1753 die Frische der
+ * großen Elemente: das Manifest wird gegen Element-Id, Gerät und Änderungs-Zeit
+ * aus dem Pfad gehalten, und die Objekt-Kennung deckt den VOLLEN Pfad samt
+ * Kachel, Art und Millisekunden. Ein Manifest mitsamt seinen Stücken unter einen
+ * Pfad zu legen, der einen späteren Zeitpunkt behauptet, scheitert am Siegel.
+ * Darum geht seit 1753 jedes Element in diesem Format hoch, auch ein kleines —
+ * das EINE `.bbv1`-Objekt versiegelt nichts (`isPreElementBindingWindow` im Motor).
  */
 
 /** Stück-Größe. Über der S3-Mindestgröße und klein genug für ein Telefon. */
 export const BINARY_CHUNK_SIZE = 8 * 1024 * 1024;
-/** Ab hier wird gestückelt (darunter bleibt es beim EINEN `.bbv1`-Objekt). */
-export const BINARY_CHUNK_THRESHOLD = BINARY_CHUNK_SIZE;
 /** Obergrenze der Stück-Größe, wenn bei sehr großen Dateien hochskaliert wird. */
 const MAX_CHUNK_SIZE = 64 * 1024 * 1024;
 /** Ab so vielen Stücken wird die Stück-Größe verdoppelt (weniger Objekte). */

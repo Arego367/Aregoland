@@ -2315,6 +2315,24 @@ SMOKE_TESTS=(
   # rot; Wartendes in `failed` -> 2 Checks rot; unbekanntes Netz gilt als
   # Mobilfunk -> 2 Checks rot. Ohne Browser -> Millisekunden, deterministisch.
   tests/auto-upload-cellular.smoke.mjs
+  # FRISCHE DER GROSSEN ELEMENTE (1753): welche Fassung eines Fotos, einer
+  # Sprachnotiz, einer Datei gewinnt, entschied der Zeitstempel IM PFAD — und den
+  # setzt der Schreiber. Aufgehobene alte Bytes unter einem Pfad, der 2030
+  # behauptet, ueberschrieben den neueren Stand: ohne Schluessel, ohne den Knopf,
+  # `failed: []` (gefahren, 1629aa). Jetzt geht jedes Element im Stueck-Format hoch,
+  # das den Pfad versiegelt; ein unversiegeltes `.bbv1` gilt nur noch, wenn der
+  # ANBIETER es vor der Grenze abgelegt hat. Festgenagelt: der Angriff in vier
+  # Formen (mit und ohne `force`), die ehrliche Gegenrichtung (lange aus, frisch,
+  # Bestand, zuletzt geaendert), die Meldung (P16), der Preis fuer Geraete mit
+  # alter App-Fassung samt Selbstheilung, „Original laden" und die Spiegelbild-
+  # Vorbedingung. ECHTE WebCrypto — das Siegel ist die Frage.
+  #
+  # Kanarienvogel und 13 Mutanten (12 sterben, der Umbenennungs-Mutant bleibt
+  # gruen) stehen gemessen im Kopf der Datei — dort, wo sie beim Hinzufuegen eines
+  # Halts gelesen werden. Gegen den heilen Stand gruen, hier UND auf dem Bau-Server
+  # (Node v22.23.2, belegt mit einem Kanarienvogel dort: Grenze immer offen -> 15
+  # rot). Ohne Browser, ~2 s, deterministisch: feste Anbieter-Uhr, kein Netz.
+  tests/cloud-element-frische.smoke.mjs
   # GALERIE-BERECHTIGUNG (945a): Die App fragte sie NIE an — der Anstoss aus dem
   # Web fehlte, obwohl Plugin, Rust-Weg und Kotlin-Callback komplett dastanden.
   # Genau die "leise kaputt"-Klasse: der Schalter "Automatisch ins Nest

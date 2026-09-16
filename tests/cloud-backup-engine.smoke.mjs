@@ -44,7 +44,7 @@ const mod = await import('../src/app/lib/cloud-backup-engine.ts');
 const {
   collectCategory, applyCategory, backupObjectKey, parseBackupObjectKey, pickNewestPerContentType,
   runCloudBackup, runCloudRestore,
-  binaryObjectKey, parseBinaryObjectKey, registerBackupBinarySource, __clearBackupBinarySources,
+  binaryObjectKey, chunkedBinaryObjectKey, parseBinaryObjectKey, registerBackupBinarySource, __clearBackupBinarySources,
   backupObjectMetaFromListing,
 } = mod;
 
@@ -321,8 +321,10 @@ const bBackup = await runCloudBackup(mediaDeps, { respectScope: false });
 ok('Binär-Backup lief ohne Fehler', bBackup.ran && bBackup.failed.length === 0);
 expect('beide Elemente hochgeladen', bBackup.binary.uploaded, 2);
 
-// Stückelung: ein Objekt PRO Element, nicht ein Sammel-Paket.
-const binKeys = [...mediaCloud.objects.keys()].filter((k) => k.endsWith('.bbv1'));
+// Stückelung: ein Objekt PRO Element, nicht ein Sammel-Paket. Gezählt wird die
+// MARKE (`.bcv1`): seit 1753 geht jedes Element im versiegelten Stück-Format hoch,
+// auch ein kleines — seine Stücke liegen im eigenen Wurzel-Ordner daneben.
+const binKeys = [...mediaCloud.objects.keys()].filter((k) => k.endsWith('.bcv1'));
 expect('ein eigenes Cloud-Objekt je Element', binKeys.length, 2);
 ok('Element-Objekte liegen getrennt von den Paketen', binKeys.every((k) => k.startsWith('Aregoland-Dateien/Tagebuch/diary/')));
 ok('Paket-Discovery ignoriert die Element-Objekte', binKeys.every((k) => parseBackupObjectKey(k) === null));
@@ -419,7 +421,7 @@ source.items.delete('dm-b');
 const bBackup4 = await runCloudBackup(mediaDeps, { respectScope: false });
 expect('gelöschtes Element auch in der Cloud entfernt', bBackup4.binary.removed, 1);
 expect('nur noch ein Element-Objekt in der Cloud',
-  [...mediaCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 1);
+  [...mediaCloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 1);
 
 const zombieSource = makeBinarySource();
 __clearBackupBinarySources();
@@ -445,19 +447,19 @@ const liar = makeBinarySource({
 __clearBackupBinarySources();
 registerBackupBinarySource('diary', liar);
 await runCloudBackup(liarDeps, { respectScope: false });
-expect('beide Elemente sind gesichert', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+expect('beide Elemente sind gesichert', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 2);
 
 // Jetzt lügt die Liste: sie verschweigt dm-2, obwohl has()/read() es noch kennen.
 liar.list = async () => [{ id: 'dm-1', updatedAt: '2026-06-01T10:00:00Z' }];
 const liarBackup = await runCloudBackup(liarDeps, { respectScope: false });
 expect('lückenhafte Liste löscht NICHTS aus der Sicherung', liarBackup.binary.removed, 0);
-expect('beide Elemente liegen weiterhin in der Cloud', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+expect('beide Elemente liegen weiterhin in der Cloud', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 2);
 
 // Und wenn die Quelle beim Aufzählen WIRFT, bleibt die Sicherung ebenfalls unangetastet.
 liar.list = async () => { throw new Error('indexeddb_kaputt'); };
 const liarBackup2 = await runCloudBackup(liarDeps, { respectScope: false });
 expect('kaputte Quelle löscht NICHTS aus der Sicherung', liarBackup2.binary.removed, 0);
-expect('Sicherung bleibt vollständig', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+expect('Sicherung bleibt vollständig', [...liarCloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 2);
 ok('kaputte Quelle wird als Fehler gemeldet, nicht verschluckt', liarBackup2.failed.some((f) => f.category === 'diary'));
 
 // ── Scheitert das Aufräumen der alten Fassung, darf sie nicht verwaisen ──────
@@ -478,13 +480,13 @@ const realRemove = orphanDeps.remove;
 orphanDeps.remove = async () => { throw new Error('netz_weg'); };
 orphanSource.items.set('dm-o', { updatedAt: '2026-06-02T00:00:00Z', text: 'FOTO-V2' });
 await runCloudBackup(orphanDeps, { respectScope: false });
-expect('alte Fassung liegt noch da (Löschen scheiterte)', [...orphanCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 2);
+expect('alte Fassung liegt noch da (Löschen scheiterte)', [...orphanCloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 2);
 
 // Netz wieder da: der nächste Lauf muss die vorgemerkte alte Fassung nachräumen.
 orphanDeps.remove = realRemove;
 const orphanBackup = await runCloudBackup(orphanDeps, { respectScope: false });
 expect('nächster Lauf räumt die alte Fassung nach', orphanBackup.binary.removed, 1);
-expect('nur noch die neue Fassung liegt in der Cloud', [...orphanCloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 1);
+expect('nur noch die neue Fassung liegt in der Cloud', [...orphanCloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 1);
 
 // Und die Härte-Probe: Foto löschen, während eine Waise vorgemerkt ist →
 // BEIDE Fassungen müssen weg, sonst kommt die alte als Zombie zurück.
@@ -500,7 +502,7 @@ await runCloudBackup(orphan2Deps, { respectScope: false });
 orphan2Deps.remove = realRemove2;
 orphan2Source.items.delete('dm-p'); // Nutzer löscht das Foto
 await runCloudBackup(orphan2Deps, { respectScope: false });
-expect('beim Löschen gehen ALLE Fassungen weg', [...orphan2Cloud.objects.keys()].filter((k) => k.endsWith('.bbv1')).length, 0);
+expect('beim Löschen gehen ALLE Fassungen weg', [...orphan2Cloud.objects.keys()].filter((k) => k.endsWith('.bcv1')).length, 0);
 
 const zombie2 = makeBinarySource();
 useSource(zombie2);
@@ -538,7 +540,7 @@ backDeps.remove = realRemove3;
 // Jetzt springt der Stempel zurück auf t1 — der Pfad ist wieder der vorgemerkte.
 backSource.items.set('dm-b', { updatedAt: '2026-06-01T00:00:00Z', text: 'ZURUECK-AUF-ALT' });
 await runCloudBackup(backDeps, { respectScope: false });
-const backKey = binaryObjectKey('Tagebuch', 'diary', 'dm-b', '2026-06-01T00:00:00Z', 'BACK-1');
+const backKey = chunkedBinaryObjectKey('Tagebuch', 'diary', 'dm-b', '2026-06-01T00:00:00Z', 'BACK-1');
 ok('die gerade hochgeladene Fassung wird nicht selbst weggeräumt', backCloud.objects.has(backKey));
 
 // Ein unlesbarer lokaler Zeitstempel darf die eigene Fassung nicht still ersetzen.
@@ -572,7 +574,7 @@ expect('abgewählte Kategorie sichert keine Elemente', scopedBackup.binary.uploa
 const scopedRestoreSource = makeBinarySource();
 __clearBackupBinarySources();
 registerBackupBinarySource('diary', scopedRestoreSource);
-mediaCloud.objects.forEach((v, k) => { if (k.endsWith('.bbv1')) scopedCloud.objects.set(k, v); });
+mediaCloud.objects.forEach((v, k) => { if (k.startsWith('Aregoland-Dateien/') || k.startsWith('Aregoland-Teile/')) scopedCloud.objects.set(k, v); });
 const scopedRestore = await runCloudRestore(scopedDeps, { respectScope: true });
 expect('abgewählte Kategorie holt keine Elemente zurück', scopedRestore.binary.restored, 0);
 localStorage.removeItem('aregoland_cloud_backup_scope');

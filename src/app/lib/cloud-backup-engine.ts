@@ -46,13 +46,14 @@
  * ECHTEN Änderungs-Zeitpunkt meint und nicht den Hochlade-Zeitpunkt des
  * Anbieters — siehe {@link binaryObjectKey}.
  *
- * SEHR GROSSE ELEMENTE (Video, große Chat-Datei) gehen zusätzlich INNERHALB des
- * Elements gestückelt hoch: jedes Stück für sich verschlüsselt, als eigenes
- * Objekt, und die Marke (`.bcv1`, {@link chunkedBinaryObjectKey}) erst nach dem
- * letzten Stück. So liegt nie mehr als ein Stück im Speicher — weder beim
- * Sichern noch beim Zurückholen — und es gibt keinen Größen-Deckel. Format und
- * Zusammensetzen: `cloud-backup-chunks.ts`. Kleines bleibt beim EINEN
- * `.bbv1`-Objekt, der Bestand muss also nicht neu hoch.
+ * JEDES ELEMENT geht dabei INNERHALB des Elements gestückelt hoch: jedes Stück
+ * für sich verschlüsselt, als eigenes Objekt, und die Marke (`.bcv1`,
+ * {@link chunkedBinaryObjectKey}) erst nach dem letzten Stück. So liegt nie mehr
+ * als ein Stück im Speicher — weder beim Sichern noch beim Zurückholen — und es
+ * gibt keinen Größen-Deckel. Format und Zusammensetzen: `cloud-backup-chunks.ts`.
+ * Bis 1753 blieb Kleines beim EINEN `.bbv1`-Objekt; seitdem nicht mehr, weil nur
+ * das Stück-Format den Pfad-Stempel versiegelt ({@link isPreElementBindingWindow}).
+ * Was schon als `.bbv1` liegt, bleibt liegen und muss nicht neu hoch.
  *
  * SICHTBARE STRUKTUR (Aras' Wunsch 486a/486d): Der Schlüssel-Pfad in der eigenen
  * Cloud IST die sichtbare Kachel-Struktur — `Aregoland/<Kachel>/<typ>.<gerät>.bkv1`.
@@ -86,7 +87,6 @@ import {
   isBackupTransferAvailable,
 } from '@/app/lib/cloud-backup-transfer';
 import {
-  BINARY_CHUNK_THRESHOLD,
   CHUNK_MANIFEST_SUFFIX,
   chunkPartCount,
   chunkPartKey,
@@ -561,6 +561,13 @@ interface BinaryEntry {
    */
   stale?: StaleRef[];
   /**
+   * 1753: Dieses Element liegt noch als EIN unversiegeltes Objekt (`.bbv1`), und
+   * das Listing hat gezeigt, dass der Anbieter es vor der Grenze abgelegt hat —
+   * das Zurückholen nimmt es also an, ein Neu-Hochladen ist nicht nötig. Merkt sich
+   * das nur, damit nicht jeder Lauf dafür erneut listet.
+   */
+  sealedByWindow?: true;
+  /**
    * Angefangener Stück-Upload. Steht auf der Platte, BEVOR das erste Stück
    * hochgeht — sonst wüsste nach einem Abbruch niemand mehr von den liegen
    * gebliebenen Stücken und sie würden zu Waisen in der Cloud des Nutzers.
@@ -969,6 +976,145 @@ export function parseBinaryObjectKey(
   } catch {
     return null;
   }
+}
+
+/**
+ * 1753 — Ab wann MUSS ein großes Element seinen Zeitstempel versiegelt tragen?
+ *
+ * DER BEFUND: Der Zeitstempel im Pfad entscheidet, welche Fassung gewinnt — und
+ * den setzt der Schreiber. Beim EINEN `.bbv1`-Objekt ist er durch nichts gedeckt:
+ * die Bytes sind nur der verschlüsselte Inhalt. Wer ins Schließfach schreiben darf,
+ * legt aufgehobene alte Bytes unter einem Pfad ab, der `2030` behauptet, und
+ * überschreibt damit jeden ehrlichen späteren Stand — ohne Schlüssel, ohne den
+ * Knopf, und der Lauf meldete `failed: []` (gemessen, 1629aa).
+ *
+ * WARUM NICHT DER ANBIETER-STEMPEL ALLEIN: Er ist nicht wählbar, aber er wird beim
+ * Ablegen FRISCH vergeben. Legt der Angreifer die alten Bytes heute neu ab, ist ihr
+ * Stempel „jetzt" — und „jetzt" ist später als jede ehrliche Änderung davor. Er
+ * nähme dem Angriff nur das „beliebig lange", nicht das Zurückdrehen selbst. Und
+ * als Versions-Wert verlöre er den ehrlichen Fall, für den der Pfad-Stempel da ist
+ * (siehe {@link binaryObjectKey}: zuletzt hochgeladen ≠ zuletzt geändert).
+ *
+ * WORAN ES STATTDESSEN HÄNGT: am Schlüssel. Das gestückelte Format
+ * (`cloud-backup-chunks.ts`) versiegelt den Pfad schon — das Manifest trägt
+ * Element-Id, Gerät und Änderungs-Zeit IN der Verschlüsselung und wird gegen den
+ * Pfad gehalten, und jedes Stück trägt SHA-256 des vollen Manifest-Pfads (also auch
+ * Kachel, Art und Millisekunden). Verschobene Bytes gehen nicht mehr auf. Seit 1753
+ * geht darum JEDES Element in diesem Format hoch, auch ein kleines.
+ *
+ * WARUM DIESES FORMAT UND KEIN NEUES: App-Fassungen seit 935 (04.08.2026) lesen es
+ * bereits. Ein neues Format hätte jedes Gerät, das noch nicht aktualisiert hat,
+ * blind für alles gemacht, was ein aktualisiertes sichert.
+ *
+ * WAS DANN NOCH OHNE SIEGEL KOMMT: ein `.bbv1`. Ehrlich stammt es entweder aus der
+ * Zeit davor oder von einem Gerät mit älterer App-Fassung. Ob es vor der Grenze
+ * lag, sagt allein der ANBIETER-Stempel — ihn kann kein Schreiber in die
+ * Vergangenheit legen, also ist genau das die Frage, die er beantworten kann.
+ * Danach ist ein `.bbv1` entweder ein nicht aktualisiertes Gerät oder eine
+ * Wiedervorlage, und die beiden sind nicht zu unterscheiden.
+ *
+ * DIE GRENZE liegt VOR dem Festschreiben dieser Fassung (gemessen: `date -u` beim
+ * Bauen, 16.09.2026 18:56 UTC). Kein Rand nach vorn — jede Minute danach wäre eine
+ * Minute, in der eine Wiedervorlage noch durchgeht (dieselbe Überlegung wie
+ * {@link PACKET_META_CUTOFF_MS}).
+ *
+ * DER PREIS, benannt statt eingebaut: ein Gerät mit älterer App-Fassung, das nach
+ * der Grenze ein Element sichert, trägt es nicht mehr bei, bis es aktualisiert hat.
+ * Das ist LAUT (das Element steht mit Grund in `failed`, wenn nichts Gültiges
+ * Neueres da ist) und HEILT von selbst: das aktualisierte Gerät findet sein eigenes
+ * spätes `.bbv1` im Listing und legt es versiegelt neu ab
+ * ({@link backupBinaryItems}). Nie aktualisiert, bleibt es draußen.
+ */
+const ELEMENT_BINDING_CUTOFF_MS = Date.parse('2026-09-16T18:56:00.000Z');
+
+/**
+ * Darf ein UNVERSIEGELTES Element-Objekt (`.bbv1`) mit diesem ANBIETER-Stempel
+ * noch angenommen werden? Nur der Stempel aus dem Cloud-Listing taugt dafür; ohne
+ * lesbaren Stempel bleibt die Tür zu.
+ */
+export function isPreElementBindingWindow(providerLastModified: string | null | undefined): boolean {
+  if (!providerLastModified) return false;
+  const ms = Date.parse(providerLastModified);
+  return Number.isFinite(ms) && ms < ELEMENT_BINDING_CUTOFF_MS;
+}
+
+/** Ein Element-Objekt aus dem Listing, als Kandidat für seine Element-Id. */
+interface BinaryCandidate {
+  storageKey: string;
+  /** Aus dem Pfad. Trägt die Versions-Frage nur, weil er versiegelt ist oder aus der Zeit davor stammt. */
+  updatedAt: string;
+  deviceId: string;
+  kind?: BinaryMediaKind;
+  chunked?: true;
+  /** ANBIETER-Stempel — beantwortet die Übergangs-Fragen (1629b, 1753). */
+  lastModified: string;
+}
+
+/**
+ * Alle Kandidaten je Element-Id, neueste Fassung (Pfad-Stempel) zuerst. Bei
+ * Gleichstand das versiegelte Objekt vor dem unversiegelten — sonst stünde eine
+ * Wiedervorlage mit demselben Stempel vor der echten und würde gemeldet, obwohl
+ * nichts fehlt.
+ *
+ * Bewusst ALLE statt nur der neueste: fällt der neueste bei der Prüfung durch
+ * (untergeschoben, unvollständig, nicht zu öffnen), kommt der nächste dran.
+ * Sonst reichte ein einziges wertloses Objekt mit `2030` im Pfad, um jede
+ * ehrliche Fassung dieses Elements für immer zu verdecken.
+ */
+function rankBinaryCandidates(
+  listing: { storageKey: string; lastModified: string }[],
+  accept: (parsed: NonNullable<ReturnType<typeof parseBinaryObjectKey>>) => boolean,
+): Map<string, BinaryCandidate[]> {
+  const out = new Map<string, BinaryCandidate[]>();
+  for (const obj of listing) {
+    const parsed = parseBinaryObjectKey(obj.storageKey);
+    if (!parsed || !accept(parsed)) continue;
+    const list = out.get(parsed.itemId) ?? [];
+    list.push({
+      storageKey: obj.storageKey,
+      updatedAt: parsed.updatedAt,
+      deviceId: parsed.deviceId,
+      lastModified: obj.lastModified,
+      ...(parsed.kind ? { kind: parsed.kind } : {}),
+      ...(parsed.chunked ? { chunked: true as const } : {}),
+    });
+    out.set(parsed.itemId, list);
+  }
+  for (const list of out.values()) {
+    list.sort((a, b) =>
+      Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+      || Number(!!b.chunked) - Number(!!a.chunked)
+      || (a.storageKey < b.storageKey ? -1 : a.storageKey > b.storageKey ? 1 : 0));
+  }
+  return out;
+}
+
+/**
+ * Lädt einen Kandidaten und prüft dabei, dass sein Pfad-Stempel gedeckt ist.
+ * Wirft, wenn nicht — der Aufrufer meldet den Grund und nimmt den nächsten.
+ */
+async function loadBinaryCandidate(
+  deps: CloudBackupDeps,
+  itemId: string,
+  cand: BinaryCandidate,
+): Promise<Blob> {
+  if (cand.chunked) {
+    // Das Manifest wird gegen Id, Gerät und Zeit aus dem Pfad gehalten, jedes
+    // Stück gegen den vollen Pfad — hier ist der Pfad-Stempel versiegelt.
+    return downloadChunkedBinary(deps, cand.storageKey, {
+      itemId, updatedAt: cand.updatedAt, deviceId: cand.deviceId,
+    });
+  }
+  // 1753: ein unversiegeltes Objekt nur, wenn der Anbieter es vor der Grenze
+  // abgelegt hat. Geprüft VOR dem Herunterladen — eine Wiedervorlage kostet dann
+  // nicht einmal die Bandbreite.
+  if (!isPreElementBindingWindow(cand.lastModified)) throw new Error('element_ohne_siegel');
+  return new Blob([await deps.decrypt(
+    await deps.download(cand.storageKey),
+    // 1629b: Der Zeitstempel IM Pfad taugt hier nicht — den setzt das
+    // schreibende Gerät. Gefragt ist der des Anbieters.
+    { allowLegacyEudiKey: isLegacyEudiWindow(cand.lastModified) },
+  )]);
 }
 
 /** Stabiler Schlüssel-Pfad eines Inhalts-Typs auf DIESEM Gerät — idempotent über Läufe. */
@@ -1414,6 +1560,54 @@ async function sweepStale(
 }
 
 /**
+ * 1753 — Welche EIGENEN Elemente liegen noch als unversiegeltes `.bbv1`, das der
+ * Anbieter NACH der Grenze abgelegt hat? Genau die weist das Zurückholen ab
+ * ({@link isPreElementBindingWindow}); geschrieben hat sie dieses Gerät, solange
+ * es eine ältere App-Fassung hatte. Ohne diesen Blick blieben sie für immer
+ * draußen: der Unverändert-Vergleich sähe denselben Stand unter demselben Pfad
+ * und lüde nie neu hoch. Die zurückgegebenen Ids gehen darum versiegelt neu hoch,
+ * die alte Fassung räumt der `stale`-Mechanismus.
+ *
+ * Gelistet wird nur, solange ein Eintrag noch ungeklärt ist; ein vor der Grenze
+ * abgelegtes Objekt wird gemerkt ({@link BinaryEntry.sealedByWindow}) und nie
+ * wieder gefragt. Taucht ein Pfad im Listing gar nicht auf, wird nichts
+ * entschieden — ein abgeschnittenes Listing darf weder eine Neu-Sicherung noch
+ * den Merker auslösen. Scheitert das Listing, versucht es der nächste Lauf.
+ */
+async function findLateUnsealedOwnItems(
+  deps: CloudBackupDeps,
+  folderName: string,
+  category: string,
+  known: Record<string, BinaryEntry>,
+  uploadable: Set<string>,
+  persist: () => void,
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  const open = Object.entries(known).filter(([id, e]) =>
+    uploadable.has(id) && e.storageKey && !e.parts && !e.sealedByWindow);
+  if (!open.length) return out;
+  let listing: { storageKey: string; lastModified: string }[];
+  try {
+    listing = await deps.list(binaryObjectPrefix(folderName, category));
+  } catch {
+    return out;
+  }
+  const stamps = new Map(listing.map((o) => [o.storageKey, o.lastModified]));
+  let marked = false;
+  for (const [id, entry] of open) {
+    if (!stamps.has(entry.storageKey!)) continue;
+    if (isPreElementBindingWindow(stamps.get(entry.storageKey!))) {
+      entry.sealedByWindow = true;
+      marked = true;
+    } else {
+      out.add(id);
+    }
+  }
+  if (marked) persist();
+  return out;
+}
+
+/**
  * Die großen Sachen: sichert jedes Element einer registrierten Binär-Quelle als
  * EIGENES Cloud-Objekt.
  *
@@ -1460,6 +1654,12 @@ async function backupBinaryItems(
       const known = state[category] ?? {};
       state[category] = known;
       const liveIds = new Set(items.map((i) => i.id));
+      // Nur Elemente, die dieser Lauf auch hochladen würde — eine abgewählte Art ginge
+      // nie hoch, und ihr Eintrag ließe sonst jeden Lauf erneut listen.
+      const uploadable = new Set(items
+        .filter((i) => !respectScope || shouldSyncMediaKind(category, i.kind))
+        .map((i) => i.id));
+      const reseal = defer() ? new Set<string>() : await findLateUnsealedOwnItems(deps, folderName, category, known, uploadable, persist);
 
       for (const item of items) {
         // 939 — Mobilfunk-Bremse, vor JEDEM Element: hier hängen die großen
@@ -1483,7 +1683,8 @@ async function backupBinaryItems(
           // Wie beim Paket-Weg zählt auch der Pfad: wechselt die Geräte-Kennung,
           // liegt unter dem neuen Pfad noch nichts — dann trotz gleichem
           // Zeitstempel hochladen, sonst wäre das Element dort ungesichert.
-          if (prev && prev.updatedAt === item.updatedAt && prev.storageKey === (prev.parts ? chunkKey : wholeKey)) {
+          if (prev && prev.updatedAt === item.updatedAt && prev.storageKey === (prev.parts ? chunkKey : wholeKey)
+            && !reseal.has(item.id)) {
             result.binary.unchanged++;
             // Ein angefangener Upload, der auf ein ANDERES Ziel zeigte, hat
             // Stücke hinterlassen. Hier kommt er nie wieder dran (dieses Element
@@ -1505,58 +1706,53 @@ async function backupBinaryItems(
           const blob = await source.read(item.id);
           if (!blob) continue; // zwischenzeitlich weg — nächster Lauf räumt den Zustand
 
-          // Ab einer gewissen Größe geht das Element STÜCKWEISE hoch: jedes
-          // Stück für sich verschlüsselt, nie liegt mehr als eines im Speicher.
-          // Kleines bleibt beim EINEN Objekt — nichts am Bestand ändert sich.
-          const chunked = blob.size > BINARY_CHUNK_THRESHOLD;
-          const storageKey = chunked ? chunkKey : wholeKey;
-          let parts = 0;
+          // Jedes Element geht STÜCKWEISE hoch: jedes Stück für sich verschlüsselt,
+          // nie liegt mehr als eines im Speicher. Seit 1753 auch ein kleines (dann
+          // eben EIN Stück) — nur dieses Format versiegelt den Pfad-Stempel, siehe
+          // {@link isPreElementBindingWindow}. Schon Gesichertes bleibt, wie es
+          // liegt: der Unverändert-Vergleich oben prüft gegen die gemerkte Form.
+          const storageKey = chunkKey;
 
-          if (chunked) {
-            const chunkSize = chunkSizeFor(blob.size);
-            const total = chunkPartCount(blob.size, chunkSize);
-            // Wiederaufnahme: passt die Vormerkung des letzten Laufs zu genau
-            // diesem Ziel, wird ab dem letzten bestätigten Stück weitergemacht.
-            const resume = prev?.pending;
-            const fits = !!resume && resume.storageKey === storageKey
-              && resume.size === blob.size && resume.chunkSize === chunkSize && resume.parts === total;
-            const startAt = fits ? Math.max(0, Math.min(resume!.done, total)) : 0;
+          const chunkSize = chunkSizeFor(blob.size);
+          const total = chunkPartCount(blob.size, chunkSize);
+          // Wiederaufnahme: passt die Vormerkung des letzten Laufs zu genau
+          // diesem Ziel, wird ab dem letzten bestätigten Stück weitergemacht.
+          const resume = prev?.pending;
+          const fits = !!resume && resume.storageKey === storageKey
+            && resume.size === blob.size && resume.chunkSize === chunkSize && resume.parts === total;
+          const startAt = fits ? Math.max(0, Math.min(resume!.done, total)) : 0;
 
-            // Die Vormerkung steht auf der Platte, BEVOR das erste Stück
-            // hochgeht: stirbt der Lauf danach, weiß der nächste von den
-            // liegen gebliebenen Stücken — sonst würden sie zu Waisen in der
-            // Cloud des Nutzers, die niemand mehr kennt.
-            const carried: StaleRef[] = [...(prev?.stale ?? [])];
-            // Zielt die alte Vormerkung woanders hin (Element geändert), sind
-            // IHRE Stücke Müll und müssen weg.
-            if (resume && !fits) carried.push({ key: resume.storageKey, parts: resume.parts });
-            const started: BinaryEntry = {
-              ...(prev ?? {}),
-              ...(carried.length ? { stale: carried } : {}),
-              pending: { storageKey, size: blob.size, chunkSize, parts: total, done: startAt },
-            };
-            known[item.id] = started;
-            persist();
+          // Die Vormerkung steht auf der Platte, BEVOR das erste Stück
+          // hochgeht: stirbt der Lauf danach, weiß der nächste von den
+          // liegen gebliebenen Stücken — sonst würden sie zu Waisen in der
+          // Cloud des Nutzers, die niemand mehr kennt.
+          const carried: StaleRef[] = [...(prev?.stale ?? [])];
+          // Zielt die alte Vormerkung woanders hin (Element geändert), sind
+          // IHRE Stücke Müll und müssen weg.
+          if (resume && !fits) carried.push({ key: resume.storageKey, parts: resume.parts });
+          const started: BinaryEntry = {
+            ...(prev ?? {}),
+            ...(carried.length ? { stale: carried } : {}),
+            pending: { storageKey, size: blob.size, chunkSize, parts: total, done: startAt },
+          };
+          known[item.id] = started;
+          persist();
 
-            const done = await uploadChunkedBinary(
-              deps, storageKey, blob,
-              { itemId: item.id, updatedAt: item.updatedAt, deviceId: ctx.deviceId },
-              {
-                startAt,
-                onPart: (n) => {
-                  started.pending!.done = n;
-                  // Nicht nach JEDEM Stück auf die Platte: das Schreiben
-                  // serialisiert den ganzen Zustand. Ein gröberer Takt kostet
-                  // nach einem Abbruch höchstens ein paar erneute Stücke.
-                  if (n % CHUNK_PROGRESS_PERSIST_EVERY === 0) persist();
-                },
+          const done = await uploadChunkedBinary(
+            deps, storageKey, blob,
+            { itemId: item.id, updatedAt: item.updatedAt, deviceId: ctx.deviceId },
+            {
+              startAt,
+              onPart: (n) => {
+                started.pending!.done = n;
+                // Nicht nach JEDEM Stück auf die Platte: das Schreiben
+                // serialisiert den ganzen Zustand. Ein gröberer Takt kostet
+                // nach einem Abbruch höchstens ein paar erneute Stücke.
+                if (n % CHUNK_PROGRESS_PERSIST_EVERY === 0) persist();
               },
-            );
-            parts = done.parts;
-          } else {
-            const sealed = await deps.encrypt(await blob.arrayBuffer());
-            await deps.upload(storageKey, sealed);
-          }
+            },
+          );
+          const parts = done.parts;
 
           // Die alte Fassung liegt unter einem anderen Pfad (der Zeitstempel
           // steckt darin) — erst NACH dem geglückten Upload wegräumen, sonst
@@ -1968,6 +2164,14 @@ export async function runCloudRestore(
  * geladen; ist sie gleich alt oder neuer, bleibt sie stehen. Das macht den Lauf
  * inkrementell und einen Abbruch harmlos — der nächste holt nur noch den Rest.
  *
+ * 1753: Der Pfad-Stempel zählt nur, wo er GEDECKT ist — versiegelt im Stück-Format
+ * oder vom Anbieter vor der Grenze abgelegt ({@link isPreElementBindingWindow}).
+ * Ein Kandidat, der das nicht erfüllt oder sich nicht laden lässt, steht mit Grund
+ * in `unusedCandidates`, und der nächstälteste kommt dran — solange er noch neuer
+ * ist als der lokale Stand. Kam dabei nichts Neueres an, obwohl ein neuerer
+ * Kandidat da war, steht das Element in `failed` (P16): sonst sähe ein Lauf, der
+ * eine Wiedervorlage abgewiesen hat, genauso aus wie einer, in dem es nichts gab.
+ *
  * `force` (Voll-Wiederherstellung) lädt auch bei gleichem Stand neu: genau das
  * repariert ein lokal kaputtes oder halb geschriebenes Foto aus der Sicherung.
  */
@@ -1990,81 +2194,68 @@ async function restoreBinaryItems(
       const localVersion = new Map<string, string>();
       for (const it of await source.list()) localVersion.set(it.id, it.updatedAt);
 
-      // Pro Element-Id die zuletzt GEÄNDERTE Fassung über alle eigenen Geräte.
-      const newest = new Map<string, {
-        storageKey: string; updatedAt: string; sizeBytes: number;
-        deviceId: string; kind?: BinaryMediaKind; chunked?: true;
-        /** ANBIETER-Zeitstempel — nur er beantwortet die Übergangs-Frage (1629b). */
-        lastModified: string;
-      }>();
-      for (const obj of listing) {
-        const parsed = parseBinaryObjectKey(obj.storageKey);
-        if (!parsed) continue;
-        // Abgewählte Art gar nicht erst herunterladen — die Art steht im Pfad,
-        // dafür ist sie dort. Sonst zöge dieses Gerät jedes Foto durch die
-        // Leitung, nur um es danach wegzuwerfen.
+      // Abgewählte Art gar nicht erst herunterladen — die Art steht im Pfad,
+      // dafür ist sie dort. Sonst zöge dieses Gerät jedes Foto durch die
+      // Leitung, nur um es danach wegzuwerfen.
+      const ranked = rankBinaryCandidates(listing, (parsed) => {
         if (respectScope && !shouldSyncMediaKind(category, parsed.kind)) {
           result.binary.skipped++;
-          continue;
+          return false;
         }
-        const cur = newest.get(parsed.itemId);
-        if (!cur || Date.parse(parsed.updatedAt) > Date.parse(cur.updatedAt)) {
-          newest.set(parsed.itemId, {
-            storageKey: obj.storageKey,
-            updatedAt: parsed.updatedAt,
-            sizeBytes: obj.sizeBytes,
-            deviceId: parsed.deviceId,
-            lastModified: obj.lastModified,
-            ...(parsed.kind ? { kind: parsed.kind } : {}),
-            ...(parsed.chunked ? { chunked: true as const } : {}),
-          });
-        }
-      }
+        return true;
+      });
 
-      for (const [itemId, meta] of newest) {
-        try {
-          const local = localVersion.get(itemId);
-          if (!force && local !== undefined) {
-            const localMs = Date.parse(local);
-            // Unlesbarer lokaler Zeitstempel (Modul-Vertragsbruch): dann ist
-            // nicht zu entscheiden, welche Fassung neuer ist. Im Zweifel die
-            // lokale NICHT überschreiben, aber auch nicht schweigen — sonst
-            // ersetzt ein stiller Vergleich gegen NaN sie durch eine ältere.
-            if (Number.isNaN(localMs)) {
-              result.failed.push({ category: `${category}/${itemId}`, error: 'local_bad_updatedAt' });
-              continue;
-            }
-            if (localMs >= Date.parse(meta.updatedAt)) { result.binary.skipped++; continue; }
+      for (const [itemId, candidates] of ranked) {
+        const label = `${category}/${itemId}`;
+        let localMs: number | undefined;
+        const local = localVersion.get(itemId);
+        if (!force && local !== undefined) {
+          localMs = Date.parse(local);
+          // Unlesbarer lokaler Zeitstempel (Modul-Vertragsbruch): dann ist
+          // nicht zu entscheiden, welche Fassung neuer ist. Im Zweifel die
+          // lokale NICHT überschreiben, aber auch nicht schweigen — sonst
+          // ersetzt ein stiller Vergleich gegen NaN sie durch eine ältere.
+          if (Number.isNaN(localMs)) {
+            result.failed.push({ category: label, error: 'local_bad_updatedAt' });
+            continue;
           }
-          // Ein gestückeltes Element kommt Stück für Stück zurück — es darf beim
-          // Zurückholen genauso wenig am Stück in den Speicher wie beim Sichern,
-          // sonst wäre der Fehler nur verschoben.
-          const blob = meta.chunked
-            ? await downloadChunkedBinary(deps, meta.storageKey, {
-                itemId, updatedAt: meta.updatedAt, deviceId: meta.deviceId,
-              })
-            : new Blob([await deps.decrypt(
-                await deps.download(meta.storageKey),
-                // 1629b: Der Zeitstempel IM Pfad taugt hier nicht — den setzt das
-                // schreibende Gerät. Gefragt ist der des Anbieters.
-                { allowLegacyEudiKey: isLegacyEudiWindow(meta.lastModified) },
-              )]);
-          // Die Größe aus dem Klartext, NICHT `meta.sizeBytes` aus dem Listing:
-          // das ist die Größe des verschlüsselten Objekts (Magic + IV + Tag obendrauf)
-          // und das Modul bekäme sonst eine andere Größe zurück, als es gesichert hat.
-          // `kind` aus dem Pfad durchreichen: so muss die Quelle nicht aus den
-          // Bytes raten, wohin das Element gehört.
-          await source.write(
-            { id: itemId, updatedAt: meta.updatedAt, sizeBytes: blob.size, ...(meta.kind ? { kind: meta.kind } : {}) },
-            blob,
-          );
-          result.binary.restored++;
-        } catch (err) {
-          result.failed.push({
-            category: `${category}/${itemId}`,
-            error: err instanceof Error ? err.message : String(err),
-          });
         }
+
+        const problems: string[] = [];
+        let settled = false;
+        for (const cand of candidates) {
+          if (localMs !== undefined && localMs >= Date.parse(cand.updatedAt)) break;
+          let blob: Blob;
+          try {
+            blob = await loadBinaryCandidate(deps, itemId, cand);
+          } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err);
+            result.unusedCandidates.push({ category: label, storageKey: cand.storageKey, reason });
+            problems.push(`${cand.storageKey}: ${reason}`);
+            continue;
+          }
+          // Schreiben scheitert an DIESEM Gerät (Speicher voll), nicht am
+          // Kandidaten — kein Ausweichen auf eine ältere Fassung, die genauso
+          // wenig hineinginge.
+          try {
+            // Die Größe aus dem Klartext, NICHT aus dem Listing: das ist die Größe
+            // des verschlüsselten Objekts, und das Modul bekäme sonst eine andere
+            // Größe zurück, als es gesichert hat. `kind` aus dem Pfad durchreichen:
+            // so muss die Quelle nicht aus den Bytes raten, wohin das Element gehört.
+            await source.write(
+              { id: itemId, updatedAt: cand.updatedAt, sizeBytes: blob.size, ...(cand.kind ? { kind: cand.kind } : {}) },
+              blob,
+            );
+            result.binary.restored++;
+          } catch (err) {
+            result.failed.push({ category: label, error: err instanceof Error ? err.message : String(err) });
+          }
+          settled = true;
+          break;
+        }
+        if (settled) continue;
+        if (problems.length) result.failed.push({ category: label, error: problems.join('; ') });
+        else result.binary.skipped++;
       }
     } catch (err) {
       result.failed.push({ category, error: err instanceof Error ? err.message : String(err) });
@@ -2080,8 +2271,13 @@ async function restoreBinaryItems(
  * es sehen will. Nimmt die zuletzt GEÄNDERTE Fassung über alle eigenen Geräte
  * (der Pfad trägt die Geräte-Kennung), lädt und entschlüsselt sie.
  *
- * `null`, wenn die Cloud nicht bereit ist, nichts dazu dort liegt oder der Abruf
- * scheitert — der Aufrufer bleibt dann bei der Vorschau (nie ein toter Zustand).
+ * 1753: dieselbe Regel wie beim Zurückholen — ein Pfad-Stempel zählt nur gedeckt,
+ * und fällt der neueste Kandidat durch, kommt der nächste dran. Sonst zeigte
+ * „Original laden" eine Wiedervorlage, die das Zurückholen abweist.
+ *
+ * `null`, wenn die Cloud nicht bereit ist oder nichts dazu dort liegt — der
+ * Aufrufer bleibt dann bei der Vorschau (nie ein toter Zustand). Fällt JEDER
+ * Kandidat durch, wirft es mit dem Grund des letzten.
  * Kein Aregoland-Server im Pfad: das ist die EIGENE Cloud des Nutzers.
  */
 export async function fetchBinaryItemFromCloud(
@@ -2092,32 +2288,19 @@ export async function fetchBinaryItemFromCloud(
   if (!deps.ready()) return null;
   const folderName = CATEGORY_FOLDER[category];
   const listing = await deps.list(binaryObjectPrefix(folderName, category));
-  let best: { storageKey: string; ms: number; updatedAt: string; deviceId: string; chunked?: true; lastModified: string } | null = null;
-  for (const obj of listing) {
-    const parsed = parseBinaryObjectKey(obj.storageKey);
-    if (!parsed || parsed.itemId !== itemId) continue;
-    const ms = Date.parse(parsed.updatedAt);
-    if (!Number.isFinite(ms)) continue;
-    if (!best || ms > best.ms) {
-      best = {
-        storageKey: obj.storageKey, ms, lastModified: obj.lastModified,
-        updatedAt: parsed.updatedAt, deviceId: parsed.deviceId,
-        ...(parsed.chunked ? { chunked: true as const } : {}),
-      };
+  const candidates = rankBinaryCandidates(listing, (parsed) => parsed.itemId === itemId).get(itemId);
+  if (!candidates?.length) return null;
+  let lastError: unknown = null;
+  for (const cand of candidates) {
+    // Auch hier stückweise: „Original laden" auf einem Vorschau-Gerät darf ein
+    // Riesen-Video nicht am Stück in den Speicher legen.
+    try {
+      return await loadBinaryCandidate(deps, itemId, cand);
+    } catch (err) {
+      lastError = err;
     }
   }
-  if (!best) return null;
-  // Auch hier stückweise: „Original laden" auf einem Vorschau-Gerät darf ein
-  // Riesen-Video nicht am Stück in den Speicher legen.
-  if (best.chunked) {
-    return await downloadChunkedBinary(deps, best.storageKey, {
-      itemId, updatedAt: best.updatedAt, deviceId: best.deviceId,
-    });
-  }
-  const sealed = await deps.download(best.storageKey);
-  // 1629b: Übergangs-Schlüssel nur im Anbieter-Fenster, nicht nach dem Pfad-Stempel.
-  const plain = await deps.decrypt(sealed, { allowLegacyEudiKey: isLegacyEudiWindow(best.lastModified) });
-  return new Blob([plain]);
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 /**
@@ -2140,6 +2323,12 @@ export async function fetchBinaryItemFromCloud(
  * tauchen hier gar nicht auf. Damit kann ein Upload, der mitten drin abgebrochen
  * ist, nie als „liegt in der Cloud" durchgehen — sonst würfe die Reduktion das
  * einzige vollständige lokale Exemplar weg.
+ *
+ * WAS DAS ZURÜCKHOLEN ABWEIST, ZÄHLT AUCH NICHT (1753): ein unversiegeltes `.bbv1`,
+ * das der Anbieter nach der Grenze abgelegt hat ({@link isPreElementBindingWindow}).
+ * Es liegt zwar da, aber kein Gerät nimmt es an — auch „Original laden" nicht.
+ * Solange es so liegt, bleibt das Original auf dem Gerät; der nächste Sicherungs-
+ * Lauf legt es versiegelt neu ab ({@link findLateUnsealedOwnItems}), danach zählt es.
  */
 export async function listOwnBinaryItemIdsInCloud(
   category: CloudBackupCategoryId,
@@ -2153,7 +2342,8 @@ export async function listOwnBinaryItemIdsInCloud(
   const listing = await deps.list(binaryObjectPrefix(folderName, category));
   for (const obj of listing) {
     const parsed = parseBinaryObjectKey(obj.storageKey);
-    if (parsed && parsed.deviceId === ctx.deviceId) out.add(parsed.itemId);
+    if (!parsed || parsed.deviceId !== ctx.deviceId) continue;
+    if (parsed.chunked || isPreElementBindingWindow(obj.lastModified)) out.add(parsed.itemId);
   }
   return out;
 }
