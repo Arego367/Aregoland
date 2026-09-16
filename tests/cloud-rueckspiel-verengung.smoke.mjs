@@ -94,7 +94,16 @@
 // 0 rot, während auf jedem VORHANDENEN Gerät der Rückdreh-Riegel einmal blind
 // gewesen wäre (Prüfer 1629ay). Der Halt hält den Namen darum als Klartext auf der
 // Prüf-Seite; wer ihn durch einen Import der Konstante „aufräumt", stellt die
-// Blindheit wieder her.
+// Blindheit wieder her — gemessen (1629bg): derselbe Mutant macht den Halt mit
+// Klartext-Namen 2 rot und den mit importiertem Namen 0 rot. Die eine Zeile ist der
+// ganze Unterschied zwischen einem Halt, der misst, und einem, der immer grün ist.
+//
+// UND DER ERSTE GRIFF IST DER GEFÄHRLICHE. `STAND_STATE_KEY` und `LOAD_STATE_KEY`
+// sind gar nicht exportiert — nur `UPLOAD_STATE_KEY` ist es. Das „Aufräumen"
+// braucht also ZWEI Griffe: erst den Export, dann den Import. Wer hier baut, sollte
+// beim ERSTEN stutzen: ein `export` vor einer dieser Konstanten kann aus einem ganz
+// anderen Grund entstehen (ein zweites Modul will den Namen) und öffnet die Tür,
+// ohne dass jemand diese Datei auch nur ansieht.
 //
 // 23 HAT DIESELBE GESCHICHTE WIE 22, einen Schlüssel weiter. Der `!force`-Zweig
 // sah aus wie toter Code, und mit dieser Begründung hatte ich den Halt zuerst NICHT
@@ -414,7 +423,9 @@ ok('… und der Grund steht im Bericht',
 //
 // DARUM STEHT DER NAME HIER ALS KLARTEXT und wird nicht aus dem Modul geholt.
 // Wer ihn „aufräumt", indem er die Konstante importiert, stellt genau die
-// Blindheit wieder her, gegen die dieser Halt steht.
+// Blindheit wieder her, gegen die dieser Halt steht — gemessen, und der Weg dahin
+// führt über ein `export`, das die Konstante heute nicht hat. Das Warum steht im
+// Kopf der Datei bei Mutant 22.
 const STAND_MERKER_NAME = 'aregoland_cloud_backup_stand_state';
 const cloudBestand = makeCloud('2026-09-07T00:00:00.000Z');
 const pfadBestand = backupObjectKey('Menschen', 'people', 'mein-pc');
