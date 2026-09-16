@@ -31,7 +31,8 @@ import {
 } from "@/app/lib/group-founder-binding";
 import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
-import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
+import { registerSyncPot, syncUpsert, syncRemove, definePot, deferIncomingEntry } from "@/app/lib/sync-engine";
+import { initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 
@@ -551,6 +552,24 @@ export function applyIncomingGroup(raw: unknown): boolean {
   // räumt, jenes schickt nach). Das Zweitgerät zieht selber um, sobald es die
   // neue Gruppe mit ihrem `movedFrom` sieht.
   if (!local && isMovedAwayGroupId(g.id)) return false;
+  // 1730t: DER VIERTE WEG, auf dem eine Gruppe hier entsteht — ein eigenes
+  // Gerät bringt sie mit. Er stellt dieselbe Frage wie Einladung, erste
+  // Nachricht und Anlegen (`mayJoinGroup`, 11.45). Das Argument „es kommt ja
+  // nur von meinem eigenen Gerät, und das hat selbst gefragt" trägt nicht
+  // allein: Stufe und Verwalter-Bestätigung sind je Gerät gespiegelt und kommen
+  // zu verschiedenen Zeiten an — ein Geschwister, das eine Anmeldung zurückliegt,
+  // legt eine Gruppe an, die dieses Gerät ablehnen würde. Im Zweifel steht der
+  // sichere Zustand (**P16**).
+  //
+  // Abgelehnt heißt hier „noch nicht", nicht „nie": das Ja des Verwalters reist
+  // selbst über den Abgleich (`group_admission`), und eine Stufe wird gelernt.
+  // Darum zurückgestellt statt verworfen — der nächste Abgleich bringt die
+  // Gruppe wieder. Eine BEKANNTE Gruppe (`local`) läuft unberührt weiter:
+  // gestuft ist das Entstehen, nicht das Weiterleben.
+  if (!local && !mayJoinGroup(g.id)) {
+    deferIncomingEntry();
+    return false;
+  }
   if (local && Date.parse(local.updatedAt ?? "") >= (Date.parse(g.updatedAt) || 0)) return false;
   const { members, ...meta } = g;
   applying = true;
@@ -683,6 +702,9 @@ let wired = false;
 export function initGroupSync(): void {
   if (wired) return;
   wired = true;
+  // 1730t: erst das Ja, dann die Gruppe — in einer Abgleich-Antwort liegt die
+  // Zusage damit schon da, wenn die Gruppe ankommt, die sie freigibt.
+  initGroupAdmissionSync();
   registerSyncPot<SyncedGroup>({
     pot: POT_GROUP,
     idOf: (g) => g.id,

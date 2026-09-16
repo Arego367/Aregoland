@@ -854,6 +854,22 @@ function potSpecForValue(spec: SyncedValueSpec): SyncPotSpec<ValueItem> {
  */
 let valueDeferrals = 0;
 
+/**
+ * Ein Topf kann einen Fern-Eintrag JETZT nicht übernehmen, soll ihn aber
+ * wiederbekommen — nicht „abgewiesen", sondern „noch nicht" (1730t). Er ruft
+ * das und gibt `false` zurück; {@link applyIncomingEntry} zählt ihn dann als
+ * `missed`, der Merker bleibt stehen, und der nächste Abgleich bringt den
+ * Eintrag erneut. Derselbe Zähler wie beim Wert-Topf oben — es ist dieselbe
+ * Aussage.
+ *
+ * Nur für einen Grund, der sich von selbst auflöst (ein Ja, das noch unterwegs
+ * ist, eine Stufe, die das Gerät noch nicht gelernt hat). Ein Eintrag, der nie
+ * passen wird, ist `false` ohne diesen Ruf — sonst fragte das Gerät ihn ewig neu.
+ */
+export function deferIncomingEntry(): void {
+  valueDeferrals += 1;
+}
+
 function wireValueSpec(spec: SyncedValueSpec): void {
   if (!pots.has(spec.pot)) registerSyncPot(potSpecForValue(spec));
   // Aktuellen Stand als „zuletzt gesendet" merken, damit ein unbeteiligtes

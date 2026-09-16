@@ -5065,7 +5065,17 @@ SMOKE_TESTS=(
   # verbraucht (zweite Gruppe), Bestaetigung weg, zu viele Mitglieder
   # durchgelassen, Bitte an den Verwalter bleibt ewig, Kreis wieder nach Stufe,
   # keine Einladung nach dem Ja, Pruefsumme ohne Mitglieder, Unterschrift
-  # ungeprueft. Heiler Stand 56 ok. Ohne Browser, ~6 s.
+  # ungeprueft.
+  #
+  # DER VIERTE WEG (1730t) und die strenge Bestaetigung (1730u): der
+  # Geraete-Abgleich (`applyIncomingGroup`) fragt dieselbe Frage und stellt
+  # zurueck statt zu verwerfen; das Ja des Verwalters reist selbst mit (Topf
+  # `group_admission`); ein fehlendes `guardian_confirmed` ist ein Nein.
+  # Zehn weitere Rueckbauten, 10 von 10 rot: Abgleich ohne Frage, abgelehnt
+  # ohne Zurueckstellen, Ja-Topf nicht angemeldet, milde Lesart in der Frage,
+  # im Handler und in der Funktion selbst, angelegte Gruppe ohne ihr Ja, Blatt
+  # ohne Grund, uebernommenes Ja nicht gespeichert, alte Eintraege nicht
+  # gelesen. Heiler Stand 77 ok. Ohne Browser, ~7 s.
   tests/group-guardian-admission.smoke.mjs
   # KREIS — DIE EINLADUNG, VON DER ABSENDERIN BIS AUFS GERAET (1950).
   # Aras lud zwei Menschen ein, sie sahen nichts, und bestaetigen musste er

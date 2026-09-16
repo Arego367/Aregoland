@@ -51,6 +51,10 @@ const syncEngine = await import("../src/app/lib/sync-engine.ts");
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
 
+// 1730t: Der Abgleich fragt seitdem, ob dieses Gerät eine ihm unbekannte Gruppe
+// aufnehmen darf (`mayJoinGroup`) — ein Gerät ohne jede Stufe steht vor der
+// Mauer. Hier geht es um den Abgleich selbst: ein erwachsenes Konto.
+store.set("aregoland_fsk", JSON.stringify({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" }));
 initGroupSync();
 const { buildFullState, applySyncState } = syncEngine;
 

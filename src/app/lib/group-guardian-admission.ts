@@ -21,11 +21,12 @@
  *  3. Everyone else takes part themselves.
  *
  * One addition, and it comes from the guardian side, not from invention: a
- * guardian who is not CONFIRMED cannot decide for a child (1346,
- * `hasConfirmedVerwalter`). The Haus join asks the same (`spaceJoinGate`).
- * There the server refuses his approval; a group has no server in between
+ * guardian who is not CONFIRMED cannot decide for a child (1346). The Haus join
+ * asks the same (`spaceJoinGate`). There the server refuses his approval; a group has no server in between
  * (**S2**), so the child device refuses it itself — and does not ask him in the
- * first place, otherwise it would wait for a yes that cannot count.
+ * first place, otherwise it would wait for a yes that cannot count. Because the
+ * value is the bolt here and not display, it is read strictly
+ * (`isVerwalterConfirmedByServer`): an absent field is a no (**S10**, 1730u).
  *
  * WHERE THIS IS DECIDED. On the receiving side, on the child's own device — the
  * only level a device knows reliably is its own (**S17**). This is not a server
@@ -39,12 +40,15 @@
  * itself whether it lets the group in.
  *
  * Leaf module: reads only its own storage and the account state, so the p2p
- * handler, the guardian relay outbox and the child actions can all ask it.
+ * handler, the guardian relay outbox, the group stores and the child actions can
+ * all ask it. The one thing it sends is the approval record to the account's own
+ * devices (`syncUpsert`).
  */
 
 import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
-import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
+import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import type { WireMember } from "@/app/lib/group-founder-binding";
 import type { ShareableName } from "@/app/lib/shareable-name";
 
@@ -59,7 +63,9 @@ export type GroupAdmission = "self" | "guardian" | "none";
 
 export function groupAdmission(): GroupAdmission {
   if (isChildLocked()) {
-    return getVerwalter().length > 0 && hasConfirmedVerwalter() ? "guardian" : "none";
+    // 1730u: streng — ein fehlendes `guardian_confirmed` ist kein „bestätigt"
+    // (**S10**). Hier steht kein Server hinter dem Wert, er IST der Riegel.
+    return getVerwalter().length > 0 && isVerwalterConfirmedByServer() ? "guardian" : "none";
   }
   if (isAccountUnverified()) return "none";
   return "self";
@@ -69,29 +75,85 @@ export function groupAdmission(): GroupAdmission {
 
 /**
  * The groups a guardian approved, checked against his signature
- * (`handleChildGroupJoinApproved`). Once there, this group may come into being
- * here on any of the three ways — also when the held invitation is gone (full
- * storage, or the yes came to a device that never held it): then the next
- * invitation or the next group message creates it.
+ * (`handleChildGroupJoinApproved`, and a group created on his yes —
+ * `handleChildGroupCreateApproved`). Once there, this group may come into being
+ * here on every way — also when the held invitation is gone (full storage, or
+ * the yes came to another device of this account): then the next invitation,
+ * group message or device sync creates it.
  *
- * Never removed. It is a list of group identifiers and nothing else; a removed
- * entry would turn a real yes back into a question nobody asks again.
+ * **It travels to the account's other devices** (pot `group_admission`, 1730t).
+ * The yes reaches exactly the device that asked; the group itself reaches the
+ * others through the device sync, and `applyIncomingGroup` asks `mayJoinGroup`
+ * like every other way. Without the entry travelling, the child's second device
+ * would refuse a group its guardian approved. What travels is only „this group
+ * was approved", and it is written nowhere but behind a verified signature — the
+ * same account's devices, sealed, are the only senders (`device-sync.ts`).
+ *
+ * Never removed. A removed entry would turn a real yes back into a question
+ * nobody asks again. Entries from before 1730t are plain identifiers and are
+ * still read.
  */
+export interface GroupAdmissionRecord {
+  /** The group identifier. */
+  id: string;
+  /** When the yes was stored (ISO) — the sync's comparison stamp. */
+  updatedAt: string;
+}
+
+export const POT_GROUP_ADMISSION = definePot<GroupAdmissionRecord>("group_admission");
+
 const ADMITTED_KEY = localKey("aregoland_group_guardian_admitted", {
-  stays: "transport",
-  why: "Gruppen, zu denen der Verwalter Ja gesagt hat — die Zusage geht an das Gerät, das gefragt hat; die Gruppe selbst reist danach über den Geräte-Abgleich.",
+  travels: "pot",
+  pot: "group_admission",
 });
 
+function readAdmitted(): GroupAdmissionRecord[] {
+  return readLocalList<unknown>(ADMITTED_KEY)
+    .map((e) => (typeof e === "string" ? { id: e, updatedAt: "" }
+      : e && typeof e === "object" && typeof (e as GroupAdmissionRecord).id === "string"
+        ? { id: (e as GroupAdmissionRecord).id, updatedAt: String((e as GroupAdmissionRecord).updatedAt ?? "") }
+        : null))
+    .filter((e): e is GroupAdmissionRecord => !!e && !!e.id);
+}
+
 export function isGroupAdmittedByGuardian(groupId: string): boolean {
-  return !!groupId && readLocalList<string>(ADMITTED_KEY).includes(groupId);
+  return !!groupId && readAdmitted().some((r) => r.id === groupId);
+}
+
+/** Store without sending — the one write both the local yes and the sync use. */
+function storeAdmitted(record: GroupAdmissionRecord): boolean {
+  const list = readAdmitted();
+  if (list.some((r) => r.id === record.id)) return true;
+  return writeLocalList(ADMITTED_KEY, [...list, record]);
 }
 
 /** `false` = not stored; the caller must not acknowledge the approval then (**P16**). */
 export function markGroupAdmittedByGuardian(groupId: string): boolean {
   if (!groupId) return false;
-  const list = readLocalList<string>(ADMITTED_KEY).filter((id) => typeof id === "string");
-  if (list.includes(groupId)) return true;
-  return writeLocalList(ADMITTED_KEY, [...list, groupId]);
+  if (isGroupAdmittedByGuardian(groupId)) return true;
+  const record = { id: groupId, updatedAt: new Date().toISOString() };
+  if (!storeAdmitted(record)) return false;
+  syncUpsert(POT_GROUP_ADMISSION, record);
+  return true;
+}
+
+/**
+ * Wired in `initGroupSync` — BEFORE the group pot, so that in one sync answer the
+ * approval is in place when the group it approves is applied. Should the group
+ * still arrive first, `applyIncomingGroup` defers it and the next sync brings it
+ * again.
+ */
+export function initGroupAdmissionSync(): void {
+  registerSyncPot<GroupAdmissionRecord>({
+    pot: POT_GROUP_ADMISSION,
+    idOf: (r) => (r && typeof r.id === "string" ? r.id : ""),
+    updatedAtOf: (r) => String(r?.updatedAt ?? ""),
+    applyUpsert: (r) => !!r && typeof r.id === "string" && !!r.id
+      && storeAdmitted({ id: r.id, updatedAt: String(r.updatedAt ?? "") }),
+    // A yes is never taken back by a sibling.
+    applyRemove: () => false,
+    readState: () => readAdmitted(),
+  });
 }
 
 /** The one question the receiving paths ask about an UNKNOWN group. */

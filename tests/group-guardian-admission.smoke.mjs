@@ -30,6 +30,8 @@
 //     bound to name and members and creates exactly that, once. Counter-probes:
 //     another list, another name, a stranger's signature, an unconfirmed
 //     guardian, a withdrawn wish, too many members.
+//  8. The FOURTH way — a group the account's own devices bring through the
+//     device sync — asks the same question; the guardian's yes travels with it.
 //
 // Runs as:  npx tsx tests/group-guardian-admission.smoke.mjs
 
@@ -113,7 +115,7 @@ const EVA_KONTO = await neuesKonto();
 function alsMia({ child = true, guardians = [PAPA.deviceId], confirmed = true, level = 6 } = {}) {
   store.clear();
   store.set("aregoland_identity", JSON.stringify({
-    ...MIA, ...(child ? { is_child: true } : {}), guardians, ...(confirmed ? {} : { guardian_confirmed: false }),
+    ...MIA, ...(child ? { is_child: true } : {}), guardians, guardian_confirmed: confirmed,
   }));
   FSK(level);
 }
@@ -123,6 +125,15 @@ alsMia();
 ok(aufnahme.groupAdmission() === "guardian", "1a child on 6 with a confirmed guardian: the guardian decides");
 alsMia({ confirmed: false });
 ok(aufnahme.groupAdmission() === "none", "1b …with an UNCONFIRMED guardian: nobody who could say yes (1346)");
+{
+  // 1730u: the field ABSENT — a device that never had a proven `auth_ok`. It is
+  // an answer nobody gave, and that is a no (S10), not a „confirmed".
+  alsMia();
+  const id = JSON.parse(store.get("aregoland_identity"));
+  delete id.guardian_confirmed;
+  store.set("aregoland_identity", JSON.stringify(id));
+  ok(aufnahme.groupAdmission() === "none", "1b2 …with the confirmation ABSENT: no, not a confirmed one (S10)");
+}
 alsMia({ guardians: [] });
 ok(aufnahme.groupAdmission() === "none", "1c child account without a guardian: like the scan, it stops");
 alsMia({ level: 0 });
@@ -197,7 +208,7 @@ const gruppeInDerGruppe = (g) => gruppenModul.loadGroupMeta(g) !== null
 alsMia();
 const G1 = await evasGruppe();
 buehne(raumModul.isBoundGroupId(G1), "Eva's group identifier is bound to her account");
-store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId] }));
+store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
 FSK(6);
 await empfange(raum, await baueEinladung(G1, mitglieder));
 await new Promise((r) => setTimeout(r, 50));
@@ -212,7 +223,7 @@ ok(bitte && !bitte.payload.members.some((m) => m.device_id === MIA.deviceId)
 // Counter-probe: the same invitation on a device that decides itself.
 alsMia({ level: 12 });
 const G2 = await evasGruppe();
-store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId] }));
+store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
 FSK(12);
 await empfange(raum, await baueEinladung(G2, mitglieder));
 ok(gruppeInDerGruppe(G2), "2e counter-probe: from 12 the same invitation creates the group at once");
@@ -254,7 +265,7 @@ ok(aufnahme.heldGroupInvitation(G3)?.fromInvitation === true && aufnahme.heldGro
   FSK(6);
   await empfange(raum, await baueEinladung(G3c, mitglieder));
   buehne(aufnahme.heldGroupInvitation(G3c) !== null, "stage: the invitation is held with nobody to ask");
-  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId] }));
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
   await drainHeldGroupInvitations({ deviceId: MIA.deviceId, displayName: "Mia" });
   ok(loadGuardianRelays().some((i) => i.payload?.t === "group_join_request" && i.payload?.group_id === G3c),
     "2k a guardian is linked afterwards: he is asked about the held invitation");
@@ -281,7 +292,7 @@ async function miaMitGehaltenerEinladung({ confirmed = true } = {}) {
   store.clear();
   const g = await evasGruppe();
   store.set("aregoland_identity", JSON.stringify({
-    ...MIA, is_child: true, guardians: [PAPA.deviceId], ...(confirmed ? {} : { guardian_confirmed: false }),
+    ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: confirmed,
   }));
   FSK(6);
   // Hold as the path does (driven in 2); the confirmed flag decides only the yes.
@@ -340,6 +351,15 @@ function kindHandler() {
     "3h the guardian's signature moved onto another group: outside, nothing admitted");
 }
 {
+  const { g } = await miaMitGehaltenerEinladung();
+  const id = JSON.parse(store.get("aregoland_identity"));
+  delete id.guardian_confirmed;
+  store.set("aregoland_identity", JSON.stringify(id));
+  const ja = await jaVon(PAPA, MIA.deviceId, g);
+  await kindHandler().handleChildGroupJoinApproved(ja.message);
+  ok(!gruppeInDerGruppe(g), "3i2 the confirmation ABSENT on this device: his yes does not count either (S10)");
+}
+{
   const { g } = await miaMitGehaltenerEinladung({ confirmed: false });
   const ja = await jaVon(PAPA, MIA.deviceId, g);
   await kindHandler().handleChildGroupJoinApproved(ja.message);
@@ -371,7 +391,7 @@ function kindHandler() {
   const { isGroupMessageSenderAuthorized } = await import("../src/app/lib/group-message-guard.ts");
   alsMia();
   const g = await evasGruppe();
-  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId] }));
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
   FSK(6);
   const frage = () => isGroupMessageSenderAuthorized({
     transportPeer: EVA, senderDeviceId: EVA, priorMembers: [], broughtMembers: mitglieder,
@@ -386,7 +406,7 @@ function kindHandler() {
 {
   alsMia();
   const g = await evasGruppe();
-  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId] }));
+  store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
   FSK(6);
   gruppenModul.saveGroupMeta({ id: g, name: "Familie", createdAt: "2026-01-01T00:00:00.000Z" });
   gruppenModul.saveGroupMembers(g, [{ deviceId: EVA, displayName: "Eva", role: "owner" }]);
@@ -478,6 +498,7 @@ function kindHandler() {
       && mitglieder7.some((m) => m.deviceId === LEA.deviceId) && mitglieder7.some((m) => m.deviceId === TOM.deviceId),
       "7g …with the child as founder and exactly the chosen members");
     ok(chatModul.loadPersistedChats().some((c) => c.id === g), "7h …in the chat list");
+    ok(aufnahme.isGroupAdmittedByGuardian(g), "7h2 …and the yes it was created on travels with it to the child's other devices");
     ok(events.includes(GROUP_CREATED_BY_APPROVAL_EVENT), "7i …and the app is asked to invite the members");
     ok(aufnahme.heldGroupCreation(r.creation.requestId) === null && relayObjectGone(bitte.payload) === true,
       "7j the wish is used up, the request to the guardian goes with it");
@@ -545,10 +566,85 @@ function kindHandler() {
     const iFrage = blatt.indexOf('if (nowAdmission === "guardian") {');
     const iSelbst = blatt.indexOf('if (nowAdmission !== "self")');
     const iAnlegen = blatt.indexOf("await createGroupWithCard(");
+    const selbstZweig = blatt.slice(iSelbst, iAnlegen);
+    ok(/setRequestError\(t\("kreis\.newGroup\.nobodyCanAnswer"\)\)/.test(selbstZweig),
+      "7t2 when the question turned to no while the sheet was open, the reason stands under the button (P14)");
     ok(iFrage > 0 && iSelbst > iFrage && iAnlegen > iSelbst,
       "7t the sheet asks before it creates: guardian → wish, anything but self → nothing");
     ok(!/contact:group-create/.test(readFileSync(new URL("../src/app/lib/fsk-catalog.ts", import.meta.url), "utf8")),
       "7u no level of its own left for creating");
+  }
+}
+
+// ── 8) The FOURTH way: the account's own devices (1730t) ─────────────────────
+//
+// `applyIncomingGroup` (device sync) asks `mayJoinGroup` like the other three.
+// Refused means „not yet": the guardian's yes travels itself (pot
+// `group_admission`), registered BEFORE the group pot, so in one sync answer it
+// is in place when the group arrives. Driven through the real engine entry
+// (`applySyncState`), not through the store function.
+{
+  const { applySyncState, buildFullState } = await import("../src/app/lib/sync-engine.ts");
+  gruppenModul.initGroupSync();
+  const datensatz = (id, name = "Familie") => ({
+    id, name, createdAt: "2026-09-01T00:00:00.000Z", updatedAt: new Date().toISOString(),
+    members: [{ deviceId: EVA, displayName: "Eva", role: "owner" }, { deviceId: MIA.deviceId, displayName: "Mia", role: "member" }],
+  });
+
+  {
+    alsMia();
+    const g = await evasGruppe();
+    await applySyncState({ pots: { group: [datensatz(g)] } }, "sibling");
+    ok(!gruppeInDerGruppe(g), "8a a sibling brings a group this device may not take in: nothing written");
+  }
+  {
+    alsMia({ level: 12 });
+    const g = await evasGruppe();
+    await applySyncState({ pots: { group: [datensatz(g)] } }, "sibling");
+    ok(gruppeInDerGruppe(g), "8b counter-probe: a device that decides itself takes the same record");
+  }
+  {
+    alsMia();
+    const g = await evasGruppe();
+    await applySyncState({
+      pots: { group_admission: [{ id: g, updatedAt: new Date().toISOString() }], group: [datensatz(g)] },
+    }, "sibling");
+    ok(gruppeInDerGruppe(g), "8c the guardian's yes travels with it: the approved group arrives in the same answer");
+    ok(aufnahme.isGroupAdmittedByGuardian(g), "8d …and the yes is stored here too");
+  }
+  {
+    alsMia();
+    const g = await evasGruppe();
+    aufnahme.markGroupAdmittedByGuardian(g);
+    const stand = buildFullState();
+    ok((stand.pots?.group_admission ?? []).some((r) => r.id === g),
+      "8e a yes stored on this device is in what it offers its siblings");
+  }
+  {
+    alsMia();
+    const g = await evasGruppe();
+    store.set("aregoland_group_guardian_admitted", JSON.stringify([g]));
+    ok(aufnahme.isGroupAdmittedByGuardian(g) && aufnahme.mayJoinGroup(g),
+      "8f a yes stored before it travelled (plain identifier) still counts");
+  }
+  {
+    alsMia();
+    const g = await evasGruppe();
+    gruppenModul.saveGroupMeta({ id: g, name: "Familie", createdAt: "2026-01-01T00:00:00.000Z" });
+    const spaeter = { ...datensatz(g, "Familie neu"), updatedAt: new Date(Date.now() + 60_000).toISOString() };
+    await applySyncState({ pots: { group: [spaeter] } }, "sibling");
+    ok(gruppenModul.loadGroupMeta(g)?.name === "Familie neu",
+      "8g a group already on this device runs on: the sibling's update is taken without asking");
+  }
+  {
+    const quelle = readFileSync(new URL("../src/app/lib/menschen-group-members.ts", import.meta.url), "utf8");
+    const ab = quelle.indexOf("export function applyIncomingGroup");
+    const zweig = quelle.slice(ab, quelle.indexOf("\n}\n", ab));
+    ok(/if \(!local && !mayJoinGroup\(g\.id\)\) \{\s*deferIncomingEntry\(\);\s*return false;/.test(zweig),
+      "8h refused means deferred, not dropped — the next sync brings the group again");
+    const init = quelle.slice(quelle.indexOf("export function initGroupSync"));
+    ok(init.indexOf("initGroupAdmissionSync()") > 0 && init.indexOf("initGroupAdmissionSync()") < init.indexOf("registerSyncPot<SyncedGroup>"),
+      "8i the yes is registered before the group pot");
   }
 }
 

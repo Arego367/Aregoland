@@ -279,7 +279,8 @@
       "askHint": "Die Gruppe entsteht erst, wenn {{name}} Ja sagt. Bis dahin bekommt niemand eine Einladung.",
       "askHintNoName": "Die Gruppe entsteht erst, wenn jemand, der auf dich aufpasst, Ja sagt. Bis dahin bekommt niemand eine Einladung.",
       "askTooMany": "So viele Menschen passen nicht in eine Bitte — höchstens {{max}}. Wähle weniger aus.",
-      "askNotStored": "Der Speicher dieses Geräts ist voll. Deine Bitte ist nicht rausgegangen — schaffe Platz, dann geht es."
+      "askNotStored": "Der Speicher dieses Geräts ist voll. Deine Bitte ist nicht rausgegangen — schaffe Platz, dann geht es.",
+      "nobodyCanAnswer": "Gerade kann niemand Ja zu einer neuen Gruppe sagen — darum entsteht hier keine."
     },
     "areaEvents": "Termine",
     "areaTasks": "Aufgaben",

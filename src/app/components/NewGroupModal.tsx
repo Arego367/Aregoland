@@ -176,7 +176,14 @@ export default function NewGroupModal({
       onRequested();
       return;
     }
-    if (nowAdmission !== "self") { setAdmission(nowAdmission); return; }
+    // 1730v: Kippt die Frage zwischen Öffnen und Tippen auf `none` (der letzte
+    // Verwalter ist weg, die Stufe gefallen), bleibt der Knopf gesperrt — und
+    // der Grund steht darunter, statt eines grauen Knopfs ohne Wort (P14).
+    if (nowAdmission !== "self") {
+      setAdmission(nowAdmission);
+      setRequestError(t("kreis.newGroup.nobodyCanAnswer"));
+      return;
+    }
     const meta = await createGroupWithCard({ name: trimmedName, owner, members });
     // Hier werden KEINE Bereiche eingeschaltet — siehe Kopf-Kommentar.
     onCreated(meta.id);

@@ -18,6 +18,11 @@ if (!isMainThread) {
   Date.now = () => realNow() + clockOffset;
   const reachable = new Set();
   const store = new Map(seed);
+  // 1730t: The device sync asks whether this device may take in a group it does
+  // not know (`mayJoinGroup`); a device without any level stands before the
+  // wall and may not. This run is about the watermark, not about admission —
+  // every device here is an adult account.
+  if (!store.has("aregoland_fsk")) store.set("aregoland_fsk", JSON.stringify({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" }));
   let rejecting = !!rejectKey;
   globalThis.localStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),

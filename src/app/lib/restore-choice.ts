@@ -188,6 +188,10 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       "account_key",
       "own_profile",
       "guardian_anchor",
+      // 1730t: Das Ja eines Verwalters zu einer Gruppe. Ohne es lehnt das
+      // wiederhergestellte Gerät eines Kindes unter 12 jede freigegebene Gruppe
+      // ab — Verkabelung des Kontos, keine Datenart, die jemand wählt.
+      "group_admission",
       "guardian_audit",
       // 1375h: Der Verlauf des Kindes gehört in dieselbe Gruppe wie der des
       // Verwalters. Er liegt seit 1375h NUR noch auf dem Gerät — beim Server ist

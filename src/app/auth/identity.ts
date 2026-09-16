@@ -1039,6 +1039,32 @@ export function hasConfirmedVerwalter(): boolean {
 }
 
 /**
+ * 1730u — Dieselbe Frage, streng gelesen: nur ein ausdrückliches `true` aus einem
+ * nachgewiesenen `auth_ok` zählt als bestätigt. Fehlt das Feld, ist das eine
+ * Antwort, die niemand gegeben hat — und die ist ein Nein (**S10**).
+ *
+ * Für wen: für jede Stelle, an der dieser Wert nicht Anzeige ist, sondern der
+ * Riegel selbst — weil kein Server dahinter steht (**S2**). Das sind die Gruppen
+ * (`groupAdmission`, das Ja des Verwalters zu einer Einladung und zu einem
+ * Anlege-Wunsch). Der Grund, aus dem {@link hasConfirmedVerwalter} ein fehlendes
+ * Feld als „ja" liest, gilt dort nicht: bei der Haus-Kachel hält der Server den
+ * Riegel, hier niemand.
+ *
+ * Was es kostet, gemessen: der Server legt das Feld in JEDES nachgewiesene
+ * `auth_ok` und in `/whoami` des Eigentümers (`hasConfirmedGuardian` für ein Kind,
+ * sonst `false`). Es fehlt also nur auf einem Gerät, das noch nie eine
+ * nachgewiesene Anmeldung hatte — und das hat auch keine Inbox-Leitung, über die
+ * ein Ja ankäme. Kommt das Feld, meldet `setVerwalterConfirmed` es über
+ * `aregoland-profile-updated`, und die gehaltenen Einladungen werden neu gefragt.
+ */
+export function isVerwalterConfirmedByServer(): boolean {
+  try {
+    const id = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    return id.guardian_confirmed === true;
+  } catch { return false; }
+}
+
+/**
  * 1346 — Spiegelt die Server-Auskunft aus dem `auth_ok`. Schreibt nur bei echter
  * Abweichung und meldet die Änderung über `aregoland-profile-updated` — an dem
  * Ereignis hängt die Startseite, die daraufhin die Haus-Kachel neu bewertet.

@@ -2,7 +2,7 @@ import { wireName } from "@/app/lib/shareable-name";
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
-import { getVerwalter, hasConfirmedVerwalter, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
+import { getVerwalter, isVerwalterConfirmedByServer, loadIdentity, setKindStatus, removeVerwalter, getSigningKey, type UserIdentity, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
 import {
   recordVerifiedGuardianAction,
   acceptGuardianAuditNote,
@@ -1851,7 +1851,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[1730] child_group_join_approved ohne Signatur verworfen');
       return;
     }
-    if (!getVerwalter().includes(parentId) || !hasConfirmedVerwalter()) {
+    if (!getVerwalter().includes(parentId) || !isVerwalterConfirmedByServer()) {
       console.warn('[1730] child_group_join_approved von Nicht-Verwalter verworfen');
       return;
     }
@@ -1923,7 +1923,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       console.warn('[1730o] child_group_create_approved ohne Signatur verworfen');
       return;
     }
-    if (!getVerwalter().includes(parentId) || !hasConfirmedVerwalter()) {
+    if (!getVerwalter().includes(parentId) || !isVerwalterConfirmedByServer()) {
       console.warn('[1730o] child_group_create_approved von Nicht-Verwalter verworfen');
       return;
     }
@@ -1973,6 +1973,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         holdGroupCreation(held);
         return;
       }
+      // 1730t: The group travels to the child's other devices through the
+      // device sync, and there it asks `mayJoinGroup` like every other way. The
+      // yes it was created on travels with it (`group_admission`) — otherwise
+      // the second device would refuse a group the guardian approved.
+      markGroupAdmittedByGuardian(meta.id);
       window.dispatchEvent(new CustomEvent(GROUP_CREATED_BY_APPROVAL_EVENT, { detail: { groupId: meta.id } }));
       setChatListVersion((v) => v + 1);
       showFlashToast(`${guardianDid(parentId)} zugestimmt — die Gruppe „${meta.name}" ist angelegt.`, 'green', { durationMs: 5000 });

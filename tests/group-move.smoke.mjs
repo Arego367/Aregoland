@@ -145,6 +145,11 @@ function alsGeraet(konto, deviceId, displayName = "Ich") {
   if (konto) store.set(ACCOUNT_KEY_STORE, JSON.stringify(konto));
   else store.delete(ACCOUNT_KEY_STORE);
   store.set("aregoland_identity", JSON.stringify({ deviceId, displayName }));
+  // 1730t: Der Geräte-Abgleich fragt seitdem, ob dieses Gerät eine ihm
+  // unbekannte Gruppe aufnehmen darf (`mayJoinGroup`) — ein Gerät ohne jede
+  // Stufe steht vor der Mauer und darf es nicht. Hier geht es um Umzüge, nicht
+  // um die Aufnahme: die Bühne ist ein erwachsenes Konto.
+  store.set("aregoland_fsk", JSON.stringify({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" }));
 }
 
 const KONTO = await neuesKonto();

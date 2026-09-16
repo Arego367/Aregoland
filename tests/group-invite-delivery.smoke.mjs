@@ -237,7 +237,7 @@ const daGruppe = () => gruppen.loadGroupMeta(GRUPPE) !== null
 async function alsEmma({ child = false, guardians = [], confirmed = true, level = 18, verified = level > 0 } = {}) {
   store.clear();
   store.set("aregoland_identity", JSON.stringify({
-    ...EMMA, ...(child ? { is_child: true } : {}), guardians, ...(confirmed ? {} : { guardian_confirmed: false }),
+    ...EMMA, ...(child ? { is_child: true } : {}), guardians, guardian_confirmed: confirmed,
   }));
   FSK(level, verified);
   await empfange(raum, JSON.parse(JSON.stringify(paket)));
@@ -289,7 +289,7 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
 }
 {
   await alsEmma({ child: true, guardians: [], level: 6 });
-  store.set("aregoland_identity", JSON.stringify({ ...EMMA, is_child: true, guardians: [ARAS.deviceId] }));
+  store.set("aregoland_identity", JSON.stringify({ ...EMMA, is_child: true, guardians: [ARAS.deviceId], guardian_confirmed: true }));
   await drainHeldGroupInvitations({ deviceId: EMMA.deviceId, displayName: "Emma" });
   ok(loadGuardianRelays().some((i) => i.payload?.t === "group_join_request" && i.payload?.group_id === GRUPPE),
     "3b ein Verwalter kommt dazu: er wird über die gehaltene Einladung gefragt");
