@@ -4,7 +4,13 @@ import { nimmFskWahl } from './fsk-choice-step';
 /**
  * „Gruppe anlegen" trägt die STUFE, nicht das Kind-Flag (1358).
  *
- * Der Katalog stuft „Gruppe anlegen" auf 12 (`contact:group-create`,
+ * Seit 1730o trägt „Gruppe anlegen" keine eigene Zahl mehr: es fragt dieselbe
+ * Frage wie das Aufgenommen-werden (`groupAdmission`) — unter 12 über den
+ * Verwalter, ab 12 selbst, ohne Verwalter selbst, und die Mauer hält ein Konto
+ * ohne jeden Nachweis draußen. Die Fälle unten bleiben wahr: das frische Konto
+ * steht vor der Mauer (Eintrag fehlt), ab 12 steht er da.
+ *
+ * Früher stufte der Katalog „Gruppe anlegen" auf 12 (`contact:group-create`,
  * `Doku/Agenten/FSK-Stufen.md` → Menschen). Der Code fragte bis 1358 etwas
  * anderes: `canCreateGroup = !isChildLocked()` — und `isChildLocked()` verlangt
  * ein KIND-Konto auf 0/6. Ein frisches Konto ohne jeden Nachweis trägt das
@@ -35,7 +41,7 @@ import { nimmFskWahl } from './fsk-choice-step';
  * Gegenprobe (Quelltext zurückgebaut, jedes Mal rot):
  *   • In `KreisScreen.tsx` `snapshot.mayGroup` wieder auf `!isChildLocked()`
  *     drehen → Fall 1 und 2 rot (Eintrag steht auf FSK 0 wieder da).
- *   • `mayCreateGroup()` fest auf `false` → Fall 3 rot.
+ *   • `canCreateGroup` fest auf `false` → Fall 3 rot.
  *
  * Läuft als:  npx playwright test tests/kreis-gruppe-fsk.spec.ts
  */

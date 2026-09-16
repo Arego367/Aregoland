@@ -32,8 +32,11 @@
  * bolt and is never described as one (**S7**): a modified device of the other
  * side accepts what it wants.
  *
- * Creating a group is a different question and stays where it is
- * (`mayCreateGroup`, level 12).
+ * CREATING a group asks the same question (`KreisScreen`, `NewGroupModal`):
+ * `self` creates at once, `guardian` holds the wish until the guardian's yes
+ * ({@link HeldGroupCreation}), `none` does not offer creating at all. There is
+ * no level of its own for it any more — every member's device answers for
+ * itself whether it lets the group in.
  *
  * Leaf module: reads only its own storage and the account state, so the p2p
  * handler, the guardian relay outbox and the child actions can all ask it.
@@ -43,6 +46,7 @@ import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
 import type { WireMember } from "@/app/lib/group-founder-binding";
+import type { ShareableName } from "@/app/lib/shareable-name";
 
 /**
  * How does an unknown group come into being on this device?
@@ -149,4 +153,86 @@ export function dropHeldGroupInvitation(groupId: string): void {
   const list = loadHeldGroupInvitations();
   const rest = list.filter((i) => i.groupId !== groupId);
   if (rest.length !== list.length) writeLocalList(HELD_KEY, rest);
+}
+
+// ── Groups a child wants to create, waiting for the guardian ────────────────
+
+/**
+ * A group a child under 12 with a guardian wants to CREATE. Held is not
+ * created (**P16**): no group identifier exists yet, nothing is stored in the
+ * group stores, nothing is announced, no chat card stands. Only the guardian's
+ * signed yes turns it into a group (`handleChildGroupCreateApproved`); a wish
+ * that is never answered never becomes one.
+ *
+ * Its own store and not the held invitations: an invitation is a group that
+ * exists elsewhere and carries its founder proof; this is a name and a list of
+ * the child's own contacts, and it has no identifier until it is created.
+ *
+ * What happens when the guardian falls away: the wish stays and says so where
+ * it stands (`KreisScreen`) — nobody can answer it any more, and the child can
+ * take it back. It is never created on its own, not even from 12: the child
+ * then creates itself, with one tap, instead of a group appearing that it asked
+ * for months ago.
+ */
+export interface HeldGroupCreation {
+  /** Local identifier of the wish — the guardian's yes names it. */
+  requestId: string;
+  name: string;
+  /** The chosen contacts, names as they will be sent (never my nickname). */
+  members: { deviceId: string; displayName: ShareableName }[];
+  /** When the child asked (ms). */
+  requestedAt: number;
+}
+
+const HELD_CREATIONS_KEY = localKey("aregoland_group_creations_held", {
+  stays: "transport",
+  why: "Gruppe, die ein Kind unter 12 anlegen möchte — wartet auf das Ja des Verwalters und ist bis dahin keine Gruppe.",
+});
+
+/** Fired when a held creation comes, goes or is answered — the Kreis listens. */
+export const HELD_GROUP_CREATIONS_EVENT = "aregoland-group-creations-held-changed";
+
+export function loadHeldGroupCreations(): HeldGroupCreation[] {
+  return readLocalList<HeldGroupCreation>(HELD_CREATIONS_KEY).filter(
+    (c): c is HeldGroupCreation =>
+      !!c && typeof c.requestId === "string" && !!c.requestId && typeof c.name === "string" && Array.isArray(c.members),
+  );
+}
+
+export function heldGroupCreation(requestId: string): HeldGroupCreation | null {
+  return loadHeldGroupCreations().find((c) => c.requestId === requestId) ?? null;
+}
+
+/** `false` = not stored — then nothing may be sent to the guardian (**P16**). */
+export function holdGroupCreation(creation: HeldGroupCreation): boolean {
+  const rest = loadHeldGroupCreations().filter((c) => c.requestId !== creation.requestId);
+  const stored = writeLocalList(HELD_CREATIONS_KEY, [...rest, creation]);
+  if (stored) window.dispatchEvent(new CustomEvent(HELD_GROUP_CREATIONS_EVENT));
+  return stored;
+}
+
+/** `false` = the store did not take the removal; the wish is still there. */
+export function dropHeldGroupCreation(requestId: string): boolean {
+  const list = loadHeldGroupCreations();
+  const rest = list.filter((c) => c.requestId !== requestId);
+  if (rest.length === list.length) return true;
+  const stored = writeLocalList(HELD_CREATIONS_KEY, rest);
+  if (stored) window.dispatchEvent(new CustomEvent(HELD_GROUP_CREATIONS_EVENT));
+  return stored;
+}
+
+/**
+ * What the guardian's yes to a creation covers: the name and exactly these
+ * members. The request travels through a relay that does not prove its sender
+ * (812), so the guardian may have been shown another list than the child holds —
+ * the yes is bound to the content, and the child device compares before it
+ * creates anything.
+ *
+ * SHA-256 over `[name, sorted member ids]`, hex. Names of members are not in it:
+ * they are display, the ids decide who gets in.
+ */
+export async function groupCreationDigest(name: string, memberIds: ReadonlyArray<string>): Promise<string> {
+  const canonical = JSON.stringify([name, [...memberIds].sort()]);
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical)));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }

@@ -848,3 +848,111 @@ export function requestGroupJoinApproval(req: {
     })),
   });
 }
+
+// ── 1730o: A child under 12 wants to CREATE a group ─────────────────────────
+//
+// Aras (1730n): „Unter 12 durch Verwalter, über 12 selber" — for creating as
+// for everything. The wish waits on the child device
+// (`group-guardian-admission.ts`, `HeldGroupCreation`); what travels is what the
+// guardian decides about: the name and who would be in it.
+
+const GROUP_CREATE_INBOX_KEY = localKey("aregoland_parent_group_create_inbox", {
+  travels: "sender",
+  how: "Das Kind-Gerät schickt den Wunsch, eine Gruppe anzulegen, an jedes Verwalter-Gerät.",
+});
+
+/**
+ * How many members a wish to create may carry. ALL of them travel — the
+ * guardian's yes is bound to exactly this list (`groupCreationDigest`), so he
+ * has to see every one, not a shortened list. The relay refuses an envelope
+ * above 8192 characters; 30 identifiers with names stay well below it.
+ */
+export const MAX_GROUP_CREATE_MEMBERS = 30;
+
+export interface PendingChildGroupCreateRequest {
+  /** Unique id of the inbox entry. */
+  id: string;
+  /** Aregoland-ID of the child device that asked — the yes goes back to it. */
+  childId: string;
+  /** The wish on the child device (`HeldGroupCreation.requestId`). */
+  requestId: string;
+  groupName: string;
+  /** Every member the child chose, the child itself not included. */
+  members: PendingChildGroupJoinMember[];
+  requestedAt: number;
+}
+
+export function loadPendingChildGroupCreateRequests(): PendingChildGroupCreateRequest[] {
+  try {
+    const raw = localStorage.getItem(GROUP_CREATE_INBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveGroupCreateInbox(list: PendingChildGroupCreateRequest[]): void {
+  writeLocal(GROUP_CREATE_INBOX_KEY, JSON.stringify(list));
+  window.dispatchEvent(new CustomEvent("aregoland-parent-group-create-inbox-updated"));
+}
+
+/**
+ * Adds a wish. One per child and wish. `null` when it carries more members than
+ * a wish may — a yes to a list the guardian was shown only in part would be a
+ * decision about people he never saw.
+ */
+export function addPendingChildGroupCreateRequest(req: {
+  childId: string;
+  requestId: string;
+  groupName: string;
+  members: unknown;
+  id?: string;
+  requestedAt?: number;
+}): PendingChildGroupCreateRequest | null {
+  if (!Array.isArray(req.members) || req.members.length > MAX_GROUP_CREATE_MEMBERS) return null;
+  const members = req.members
+    .filter((m): m is { device_id: unknown; display_name?: unknown } => !!m && typeof m === "object")
+    .map((m) => ({ deviceId: cap(m.device_id, MAX_ID_LEN), displayName: wireName(cap(m.display_name, MAX_MEMBER_NAME_LEN)) }))
+    .filter((m) => !!m.deviceId);
+  if (members.length !== req.members.length) return null;
+  const entry: PendingChildGroupCreateRequest = {
+    id: req.id ?? `groupcreate_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    requestedAt: req.requestedAt ?? Date.now(),
+    childId: req.childId,
+    requestId: req.requestId,
+    groupName: req.groupName,
+    members,
+  };
+  const list = loadPendingChildGroupCreateRequests()
+    .filter((r) => !(r.childId === req.childId && r.requestId === req.requestId));
+  list.push(entry);
+  saveGroupCreateInbox(list);
+  return entry;
+}
+
+export function removePendingChildGroupCreateRequest(id: string): void {
+  saveGroupCreateInbox(loadPendingChildGroupCreateRequests().filter((r) => r.id !== id));
+}
+
+/**
+ * 1730o — Bridge (child side): a child under 12 with a guardian wants to create
+ * a group. Waits locally until it can go out (Weg B, 812h) — the child's own
+ * wish, lost without a network nobody would ever learn of it.
+ */
+export function requestGroupCreateApproval(req: {
+  requestId: string;
+  groupName: string;
+  members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
+}): void {
+  void sendGuardianRelay({
+    t: "group_create_request",
+    request_id: cap(req.requestId, MAX_ID_LEN),
+    group_name: cap(req.groupName, MAX_NAME_LEN),
+    members: req.members.map((m) => ({
+      device_id: cap(m.deviceId, MAX_ID_LEN),
+      display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
+    })),
+  });
+}

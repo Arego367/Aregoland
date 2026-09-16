@@ -33,7 +33,6 @@ import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { registerSyncPot, syncUpsert, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
-import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 
 /**
@@ -894,32 +893,6 @@ export function generateGroupId(): string {
  */
 export function isGroupId(id: string): boolean {
   return isGroupRoomId(id);
-}
-
-// ── FSK: Stufe 12 für das Anlegen einer Gruppe ──────────────────────────────
-
-/**
- * Darf dieses Konto eine Gruppe ANLEGEN? (FSK-Katalog, `contact:group-create`
- * = Stufe 12; `Doku/Regeln/FSK-Stufen.md` → Menschen)
- *
- * Nur noch das Anlegen. Bis 1730 war das EINE Frage für Anlegen UND
- * Aufgenommen-werden (1358) — seit Aras' Entscheidung (1703x) sind es zwei:
- * aufgenommen wird ein Konto in jedem Alter, unter 12 über den Verwalter. Das
- * fragt `groupAdmission` / `mayJoinGroup` (`group-guardian-admission.ts`), und
- * zwar auf der Empfangsseite (`use-p2p-handlers`). Wer hier wieder die
- * Empfangsseite anhängt, nimmt dem Kind die Gruppe, in die sein Verwalter es
- * gerade gelassen hat.
- *
- * Sichtbar wird die Antwort im Kreis (`KreisScreen`, `mayGroup`): unter 12
- * fehlt der Menü-Eintrag GANZ — kein abgeblendeter Knopf, kein Hinweis
- * (Katalog-Regel 1).
- *
- * Die Frage ist bewusst NICHT `isChildLocked()` (FSK 0/6 UND Kind-Flag): die 12
- * hängt an der Stufe, nicht am Flag. Ein frisches Konto ohne jeden Nachweis
- * trägt das Kind-Flag nie und käme sonst durch (1358).
- */
-export function mayCreateGroup(): boolean {
-  return hasFskFor("contact:group-create");
 }
 
 // ── Erstellen / Verlassen / Löschen ─────────────────────────────────────────

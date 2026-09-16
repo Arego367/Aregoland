@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
+import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
 
 // localStorage-Schlüssel-Migration als Modul-Side-Effect (Aufgabe 1066).
@@ -2281,6 +2282,19 @@ export default function App() {
       });
     }
   };
+
+  // 1730o: Eine Gruppe, die ein Kind unter 12 anlegen wollte, entsteht erst mit
+  // dem unterschriebenen Ja seines Verwalters — im Kind-Handler, außerhalb von
+  // React. Eingeladen wird dann auf demselben Weg wie nach dem direkten
+  // Anlegen; nur der Chat öffnet sich nicht, das Kind schaut gerade woanders hin.
+  useEffect(() => {
+    const onCreatedByApproval = (e: Event) => {
+      const groupId = (e as CustomEvent<{ groupId?: unknown }>).detail?.groupId;
+      if (typeof groupId === 'string' && groupId) void announceNewGroup(groupId);
+    };
+    window.addEventListener(GROUP_CREATED_BY_APPROVAL_EVENT, onCreatedByApproval);
+    return () => window.removeEventListener(GROUP_CREATED_BY_APPROVAL_EVENT, onCreatedByApproval);
+  }, [announceNewGroup]);
 
   // ── Gruppen-Anruf (11.12): App-weiter Mesh-Call über den Haus-Call-Stack ──
   // Der Call-Raum trägt die virtuelle Space-Id `group:<callId>`; Klingeln läuft

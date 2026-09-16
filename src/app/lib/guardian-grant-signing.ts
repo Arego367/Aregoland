@@ -89,6 +89,24 @@ export function groupJoinApprovalSignedData(
 }
 
 /**
+ * Signed string of a guardian's yes to a group a child wants to CREATE
+ * (`child_group_create_approved`, 1730o).
+ *
+ * `contentDigest` binds the yes to the name and exactly the members the guardian
+ * was shown (`groupCreationDigest`) — the request reached him through a relay
+ * that does not prove its sender, so the child device compares it with what it
+ * holds before anything is created.
+ */
+export function groupCreateApprovalSignedData(
+  childId: string,
+  requestId: string,
+  contentDigest: string,
+  timestamp: string,
+): string {
+  return childId + "approve_group_create" + requestId + contentDigest + timestamp;
+}
+
+/**
  * 1375h — Die drei Verwalter-Handlungen, die dem Kind bis dahin GAR NICHT
  * zugestellt wurden, und ihre bereits vorhandenen signierten Strings.
  *

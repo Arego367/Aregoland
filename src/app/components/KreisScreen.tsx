@@ -72,7 +72,10 @@ import ContentLink from "@/app/components/ContentLink";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
-import { loadGroupMeta, loadGroupMembers, mayCreateGroup, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
+import { groupAdmission, loadHeldGroupCreations, HELD_GROUP_CREATIONS_EVENT } from "@/app/lib/group-guardian-admission";
+import { withdrawGroupCreation } from "@/app/lib/group-create-request";
+import { guardianName } from "@/app/hooks/use-guardian-lock";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
@@ -384,8 +387,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Schalter, kein Rückfall — geht ein Gerät hier nicht auf, bekommt es
     // nichts, statt auf einer Behauptung zugestellt zu werden (**S13**).
     deliveryIndex: buildDeliveryIndex(),
-    // FSK 12 (`contact:group-create`) — die Stufe, nicht das Kind-Flag (1358).
-    mayGroup: mayCreateGroup(),
+    // 1730o: Anlegen fragt dieselbe Frage wie das Aufgenommen-werden.
+    groupAdmission: groupAdmission(),
+    // Anlege-Wünsche, die auf das Ja des Verwalters warten — sie sind KEINE
+    // Gruppen und stehen darum nicht in `groupChats`.
+    heldCreations: loadHeldGroupCreations(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
     tasks: loadTasks(),
@@ -421,6 +427,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Ohne diesen Draht bliebe ein frisch freigeschaltetes „Gruppe erstellen"
     // bis zum nächsten App-Start weg (und eine zurückgenommene Stufe stehen).
     window.addEventListener(FSK_UPDATED_EVENT, refresh);
+    window.addEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
     // Forgejo #98: Kommt eine Gruppen-Nachricht an, während der Kreis offen
     // ist, änderte sich hier bisher nichts — der Ungelesen-Zähler an der Karte
     // stand erst nach einem Neuaufbau des Bildschirms da. Die Chat-Liste meldet
@@ -447,6 +454,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-linked-children-updated", refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
       window.removeEventListener(FSK_UPDATED_EVENT, refresh);
+      window.removeEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
       window.removeEventListener(CHATS_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
       window.removeEventListener(POCKET_MONEY_EVENT, refresh);
@@ -601,16 +609,17 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   );
 
 
-  // Gruppen-Erstellung: eingeloggt UND Stufe 12 — der Katalog stuft „Gruppe
-  // anlegen" auf 12 (`contact:group-create`). Bis 1358 hing das an
-  // `isChildLocked()`, also am Kind-Flag: ein frisches Konto ohne jeden
-  // Nachweis trägt das Flag nie und durfte darum Gruppen anlegen. Unter 12
-  // fehlt der Eintrag GANZ (Katalog-Regel 1) — der Menü-Eintrag wird nicht
-  // gerendert, nicht abgeblendet, und nirgends steht ein Alter dabei.
-  // Das Aufgenommen-werden ist seit 1730 eine eigene Frage (`groupAdmission`,
-  // auf der Empfangsseite) — hier steht allein das Anlegen.
-  const canCreateGroup = identity !== null && snapshot.mayGroup;
+  // Gruppen-Erstellung (1730o): dieselbe Frage wie das Aufgenommen-werden
+  // (`groupAdmission`). `self` legt an, `guardian` bittet — beides steht im Menü.
+  // Bei `none` fehlt der Eintrag GANZ (Katalog-Regel 1): ein Kind-Konto ohne
+  // Verwalter und ein Konto, das durch keine der zwei Türen gegangen ist, sieht
+  // keinen abgeblendeten Knopf und keinen Hinweis. Es ist bewusst NICHT
+  // `isChildLocked()` allein — ein frisches Konto ohne jeden Nachweis trägt das
+  // Kind-Flag nie (1358); die Mauer in `groupAdmission` hält es draußen.
+  const canCreateGroup = identity !== null && snapshot.groupAdmission !== "none";
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
+  // Die Absage beim Zurückziehen eines Anlege-Wunsches steht an DIESEM Wunsch.
+  const [creationWithdrawError, setCreationWithdrawError] = useState<string | null>(null);
 
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
@@ -1322,6 +1331,51 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           />
 
 
+          {/* 1730o: Gruppen, die dieses Konto anlegen möchte und die auf das Ja
+              des Verwalters warten. Sie stehen DORT, wo angelegt wurde, und
+              bleiben stehen, bis das Ja kommt oder das Kind sie zurückzieht
+              (P14) — kein Toast. Sie sehen nicht aus wie eine Gruppe (keine
+              Karte, kein Chat, kein Anruf): was noch keine Gruppe ist, darf
+              nicht wie eine aussehen (P16).
+              Die Region steht immer im Baum und wechselt nur ihren Inhalt: der
+              erste Wunsch kommt dazu, während der Mensch schon hier ist
+              (0.1.13). */}
+          <div role="status" aria-live="polite" className={snapshot.heldCreations.length ? "space-y-2" : "sr-only"}>
+            {snapshot.heldCreations.map((c) => {
+              const who = guardianName(null, snapshot.guardians);
+              const reason = snapshot.groupAdmission === "guardian"
+                ? (who ? t("kreis.groupCreateWaiting", { name: who }) : t("kreis.groupCreateWaitingNoName"))
+                : snapshot.groupAdmission === "self"
+                  ? t("kreis.groupCreateNoLongerNeeded")
+                  : t("kreis.groupCreateNobodyCanAnswer");
+              return (
+                <div key={c.requestId} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-fg truncate">{c.name}</p>
+                      <p className="text-xs text-fg-muted mt-0.5">{reason}</p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
+                      aria-label={t("kreis.groupCreateWithdrawAria", { name: c.name })}
+                      aria-describedby={creationWithdrawError === c.requestId ? `creation-withdraw-${c.requestId}` : undefined}
+                      onClick={() => {
+                        setCreationWithdrawError(withdrawGroupCreation(c.requestId) ? null : c.requestId);
+                      }}
+                    >
+                      {t("kreis.groupCreateWithdraw")}
+                    </Button>
+                  </div>
+                  {creationWithdrawError === c.requestId && (
+                    <InlineError id={`creation-withdraw-${c.requestId}`}>{t("kreis.groupCreateWithdrawFailed")}</InlineError>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
           {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:
               Social-Ecke für Gruppen). Jede Gruppe ist eine reiche, zuklappbare
               Karte: Chat + Anruf/Video + gemeinsame Termine/Aufgaben/Listen +
@@ -1870,6 +1924,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
             setCreateGroupOpen(false);
             onGroupCreated(groupId);
           }}
+          onRequested={() => setCreateGroupOpen(false)}
         />
       )}
       {/* „Mitglied zuweisen" (609dv): Auswahl der Empfänger beim Anlegen. */}

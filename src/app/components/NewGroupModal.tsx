@@ -5,18 +5,25 @@ import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { FLUSH_EDGE } from "./AppHeader";
 import Button from "./Button";
 import TextField from "./TextField";
-import type { UserIdentity } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { resolveSenderDisplayName, resolveShareableSenderName, resolvePeerName, ownShareableName } from "@/app/lib/app-helpers";
-import { createGroup, type GroupMember } from "@/app/lib/menschen-group-members";
-import { savePersistedChat } from "@/app/lib/chats";
+import { type GroupMember } from "@/app/lib/menschen-group-members";
+import { getVerwalter, type UserIdentity } from "@/app/auth/identity";
+import { groupAdmission } from "@/app/lib/group-guardian-admission";
+import { createGroupWithCard, requestGroupCreation } from "@/app/lib/group-create-request";
+import { MAX_GROUP_CREATE_MEMBERS } from "@/app/lib/parent-inbox";
+import { guardianName } from "@/app/hooks/use-guardian-lock";
+import NoticeBox from "./NoticeBox";
+import InlineError from "./InlineError";
 
 /**
  * Gruppen-Anlege-Sheet (app-weit) — aus dem MenschenScreen extrahiert, damit
  * auch der Kreis Gruppen anlegen kann. Name + Mitglieder-Multi-Select; bei
- * „Erstellen" wird die Gruppe lokal angelegt (`createGroup`) + als Chat
+ * „Erstellen" wird die Gruppe lokal angelegt (`createGroupWithCard`) + als Chat
  * persistiert, der Aufrufer übernimmt announce + Chat-Öffnen (`onCreated`).
+ * Unter 12 mit Verwalter (1730o) entsteht nichts: der Wunsch wird gehalten und
+ * der Verwalter gefragt (`requestGroupCreation`, `onRequested`).
  *
  * **Hier stehen keine Bereichs-Schalter** (11.17). Der Moment, in dem jemand
  * eine Gruppe anlegt, ist der schlechteste für diese Wahl: er hat die Gruppe
@@ -85,25 +92,37 @@ function getInitials(name: string): string {
 }
 
 export default function NewGroupModal({
-  open, identity, onClose, onCreated, initialMemberIds,
+  open, identity, onClose, onCreated, onRequested, initialMemberIds,
 }: {
   open: boolean;
   identity: UserIdentity;
   onClose: () => void;
   onCreated: (groupId: string) => void;
+  /**
+   * 1730o: The account asked its guardian instead of creating. Nothing exists
+   * yet — the caller only closes the sheet; the wish stands in the Kreis.
+   */
+  onRequested: () => void;
   /** Vorbelegte Mitglieder-Auswahl (z.B. die Mitglieder eines Kreises) — abwählbar. */
   initialMemberIds?: string[];
 }) {
   const { t } = useTranslation();
   const nameInputId = useId();
+  const errorId = useId();
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [contacts, setContacts] = useState(() => loadGroupCandidates());
+  // 1730o: Unter 12 mit Verwalter wird aus „Anlegen" eine Bitte. Die Frage wird
+  // beim Öffnen gestellt — derselbe Schnappschuss wie die Kandidaten.
+  const [admission, setAdmission] = useState(() => groupAdmission());
+  const [requestError, setRequestError] = useState<string | null>(null);
   // Bereiche stehen standardmäßig AUS (Aras) — der Ersteller schaltet ein, was gebraucht wird.
 
   useEffect(() => {
     if (open) {
       setName("");
+      setAdmission(groupAdmission());
+      setRequestError(null);
       const candidates = loadGroupCandidates();
       setContacts(candidates);
       // Vorbelegung nur mit tatsächlich wählbaren Kontakten.
@@ -113,6 +132,8 @@ export default function NewGroupModal({
     // initialMemberIds bewusst nur beim Öffnen ausgewertet (Schnappschuss).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const askWho = admission === "guardian" ? guardianName(null, getVerwalter()) : null;
 
   const togglePick = (deviceId: string) => {
     setPicked((prev) => {
@@ -140,21 +161,23 @@ export default function NewGroupModal({
       displayName: resolvePeerName(c.deviceId, c.displayName),
       role: "member",
     }));
-    // 1380: legt die Kennung an das eigene Konto gebunden an und stellt den
-    // Gründer-Nachweis gleich mit aus — die Einladung im Anschluss trägt ihn.
-    const meta = await createGroup({ name: trimmedName, owner, members });
-    // PersistedChat-Eintrag anlegen.
-    savePersistedChat({
-      id: meta.id,
-      name: meta.name,
-      avatarUrl: meta.avatar ?? "",
-      isGroup: true,
-      lastMessage: "",
-      roomId: meta.id,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      sortKey: Date.now(),
-      unreadCount: 0,
-    });
+    // 1730o: Die Frage wird beim Tippen noch einmal gestellt, nicht nur beim
+    // Öffnen — eine Stufe, die sich dazwischen geändert hat, zählt.
+    const nowAdmission = groupAdmission();
+    if (nowAdmission === "guardian") {
+      // Held is not created (P16): kein Gruppen-Eintrag, keine Karte, keine
+      // Einladung. Der Wunsch wartet und steht im Kreis.
+      const result = requestGroupCreation({
+        name: trimmedName,
+        members: members.map((m) => ({ deviceId: m.deviceId, displayName: m.displayName })),
+      });
+      if (result.kind === "too_many") { setRequestError(t("kreis.newGroup.askTooMany", { max: MAX_GROUP_CREATE_MEMBERS })); return; }
+      if (result.kind === "not_stored") { setRequestError(t("kreis.newGroup.askNotStored")); return; }
+      onRequested();
+      return;
+    }
+    if (nowAdmission !== "self") { setAdmission(nowAdmission); return; }
+    const meta = await createGroupWithCard({ name: trimmedName, owner, members });
     // Hier werden KEINE Bereiche eingeschaltet — siehe Kopf-Kommentar.
     onCreated(meta.id);
   };
@@ -220,13 +243,33 @@ export default function NewGroupModal({
           );
         })}
       </ul>
-      <footer className="px-4 py-3 border-t border-line flex gap-2">
-        <Button variant="secondary" onClick={onClose} className="flex-1">
-          {t("common.cancel")}
-        </Button>
-        <Button onClick={() => void handleCreate()} disabled={!name.trim()} className="flex-1">
-          {t("kreis.newGroup.create")}
-        </Button>
+      {/* 1730o: Wer vor dem Tippen wissen muss, dass die Gruppe noch nicht
+          entsteht, liest es hier — und bei wem es liegt (P14). Der Satz
+          nennt den Menschen, nicht die Rolle (1588). */}
+      {admission === "guardian" && (
+        <div className="px-4 pt-3">
+          <NoticeBox tone="info">
+            {askWho
+              ? t("kreis.newGroup.askHint", { name: askWho })
+              : t("kreis.newGroup.askHintNoName")}
+          </NoticeBox>
+        </div>
+      )}
+      <footer className="px-4 py-3 border-t border-line flex flex-col gap-2">
+        {requestError && <InlineError id={errorId}>{requestError}</InlineError>}
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">
+            {t("common.cancel")}
+          </Button>
+          <Button
+            onClick={() => void handleCreate()}
+            disabled={!name.trim() || admission === "none"}
+            className="flex-1"
+            aria-describedby={requestError ? errorId : undefined}
+          >
+            {admission === "guardian" ? t("kreis.newGroup.ask") : t("kreis.newGroup.create")}
+          </Button>
+        </div>
       </footer>
     </AdaptiveSheet>
   );

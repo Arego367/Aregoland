@@ -16,7 +16,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -46,15 +46,17 @@ import {
   calendarDeliveryKey,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
+  groupCreateDeliveryKey,
   childProfileDeliveryKey,
   childProfileReportDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
-import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
-import { dropHeldGroupInvitation, heldGroupInvitation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData } from "@/app/lib/guardian-grant-signing";
+import { dropHeldGroupCreation, dropHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { applyHeldGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject } from "@/app/lib/guardian-grant-ledger";
+import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { savePendingRequest } from "@/app/lib/spaces-api";
@@ -209,6 +211,9 @@ export interface ChildActionHandlers {
   /** 1730: a child under 12 was invited into a group — the guardian decides. */
   handleChildGroupJoinRequest: (msg: any) => void;
   handleChildGroupJoinApproved: (msg: any) => Promise<void>;
+  /** 1730o: a child under 12 wants to create a group — the guardian decides. */
+  handleChildGroupCreateRequest: (msg: any) => void;
+  handleChildGroupCreateApproved: (msg: any) => Promise<void>;
 }
 
 /**
@@ -1578,6 +1583,25 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     );
   };
 
+  /**
+   * 1730o — Guardian: a child under 12 wants to create a group. Only for MY
+   * children (`isMyChild`); a forged request creates at most an entry the
+   * guardian rejects — and his yes is bound to the list he was shown, so it
+   * never creates another group on the child device.
+   */
+  const handleChildGroupCreateRequest: ChildActionHandlers['handleChildGroupCreateRequest'] = (msg) => {
+    const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+    const requestId = typeof msg.request_id === 'string' ? msg.request_id : '';
+    const groupName = typeof msg.group_name === 'string' ? msg.group_name.trim() : '';
+    if (!childId || !requestId || !groupName || !isMyChild(childId)) return;
+    if (!addPendingChildGroupCreateRequest({ childId, requestId, groupName, members: msg.members })) return;
+    showFlashToast(
+      `${getChildDisplayName(childId)} möchte eine Gruppe anlegen — zum Prüfen antippen.`,
+      'orange',
+      { durationMs: 5000, onClick: openFamily },
+    );
+  };
+
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
   // Meldungen eines Kind-Geräts als fünf Klartext-Nachrichten durch den Server; jetzt
   // liegen sie in einem für unser Gerät verschlossenen Umschlag, und erst der
@@ -1614,6 +1638,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'fsk_request': handleChildFskRequest(payload); break;
         case 'contact_scan_request': handleChildContactScanRequest(payload); break;
         case 'group_join_request': handleChildGroupJoinRequest(payload); break;
+        case 'group_create_request': handleChildGroupCreateRequest(payload); break;
         default: break;
       }
     })();
@@ -1871,6 +1896,95 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
   };
 
+  /**
+   * 1730o — Child: the guardian said yes to a group this child wants to create.
+   * The bolt, like the yes to an invitation above: no server in between (**S2**),
+   * so what this device checks is all there is. Same chain — from 12 refused,
+   * addressed to this device, guardian anchored and confirmed, key
+   * self-certifying, signature, replay stamp — plus the content: the signed
+   * digest must be the digest of the wish this device holds. Only then the
+   * group comes into being and is announced.
+   */
+  const handleChildGroupCreateApproved: ChildActionHandlers['handleChildGroupCreateApproved'] = async (msg) => {
+    if (!identity) return;
+    if (isChildSelfDetermined()) {
+      console.warn('[987] child_group_create_approved verworfen — ab FSK 12 legt das Kind seine Gruppen selbst an');
+      return;
+    }
+    const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
+    const requestId = typeof msg.request_id === 'string' ? msg.request_id : null;
+    const digest = typeof msg.content_digest === 'string' ? msg.content_digest : null;
+    if (!requestId || !digest) return;
+    const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
+    const signature = typeof msg.signature === 'string' ? msg.signature : null;
+    const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (!parentId || !signature || !timestamp) {
+      console.warn('[1730o] child_group_create_approved ohne Signatur verworfen');
+      return;
+    }
+    if (!getVerwalter().includes(parentId) || !hasConfirmedVerwalter()) {
+      console.warn('[1730o] child_group_create_approved von Nicht-Verwalter verworfen');
+      return;
+    }
+    const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
+      ? msg.parent_public_key_jwk as JsonWebKey : null;
+    const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
+    if (!guardianKey) {
+      console.warn('[1730o] Verwalter-Public-Key nicht auflösbar — Anlege-Zusage verworfen');
+      return;
+    }
+    const dataToVerify = groupCreateApprovalSignedData(identity.deviceId, requestId, digest, timestamp);
+    if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
+      console.warn('[1730o] child_group_create_approved mit ungültiger Signatur verworfen');
+      return;
+    }
+    if (!admitGuardianGrant(groupCreateGrantSubject(requestId), timestamp)) {
+      console.warn('[835] child_group_create_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      return;
+    }
+    const held = heldGroupCreation(requestId);
+    if (held) {
+      // The yes is bound to the list the guardian was shown. Another list —
+      // a request the relay did not prove, or a wish changed in between — is
+      // not what he said yes to: nothing is created, and nothing acknowledged.
+      const own = await groupCreationDigest(held.name, held.members.map((m) => m.deviceId));
+      if (own !== digest) {
+        console.warn('[1730o] child_group_create_approved für eine andere Liste — nichts angelegt');
+        return;
+      }
+      recordVerifiedGuardianAction(parentId, 'group_create_approval', 'approve_group_create', timestamp);
+      // Remove the wish BEFORE creating: a repeated delivery of the same yes
+      // must find nothing, or it would create the group a second time. If the
+      // store does not take the removal, nothing is created now — the yes
+      // comes again (**P16**).
+      if (!dropHeldGroupCreation(requestId)) return;
+      let meta;
+      try {
+        meta = await createGroupWithCard({
+          name: held.name,
+          owner: { deviceId: identity.deviceId, displayName: ownShareableName(), role: 'owner' },
+          members: held.members.map((m) => ({ deviceId: m.deviceId, displayName: m.displayName, role: 'member' as const })),
+        });
+      } catch (err) {
+        // Not created: the wish goes back where it stood, and without an
+        // acknowledgement the yes comes again.
+        console.error('[1730o] Gruppe nach Zusage nicht angelegt:', err);
+        holdGroupCreation(held);
+        return;
+      }
+      window.dispatchEvent(new CustomEvent(GROUP_CREATED_BY_APPROVAL_EVENT, { detail: { groupId: meta.id } }));
+      setChatListVersion((v) => v + 1);
+      showFlashToast(`${guardianDid(parentId)} zugestimmt — die Gruppe „${meta.name}" ist angelegt.`, 'green', { durationMs: 5000 });
+    }
+    // No held wish: the child took it back, or this yes already created the
+    // group. Either way there is nothing to create — acknowledged, so the
+    // guardian's outbox stops.
+    if (localWriteRejections() === rejectionsAtStart) {
+      void sendGuardianDeliveryAck(identity, parentId, groupCreateDeliveryKey(requestId));
+    }
+  };
+
   // 987b: handleGuardianAccessChanged ENTFERNT. Der Schalter „Verwalter-
   // Einstellungen erlauben" (ab FSK 16) gibt es nicht mehr — samt Server-Feld und
   // Endpunkt —, also kommt auch die Meldung `guardian_access_changed` nie mehr.
@@ -1905,5 +2019,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildContactScanRequest,
     handleChildGroupJoinRequest,
     handleChildGroupJoinApproved,
+    handleChildGroupCreateRequest,
+    handleChildGroupCreateApproved,
   };
 }

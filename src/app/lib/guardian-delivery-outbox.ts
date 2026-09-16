@@ -48,6 +48,7 @@ import {
   calendarApprovalSignedData,
   spaceJoinApprovalSignedData,
   groupJoinApprovalSignedData,
+  groupCreateApprovalSignedData,
 } from "@/app/lib/guardian-grant-signing";
 
 /**
@@ -96,6 +97,7 @@ export interface GuardianDeliveryItem {
    *  - Kalender-Abo:  `calendar:<spaceId>`
    *  - Haus-Beitritt: `spacejoin:<spaceId>` (1129a)
    *  - Gruppe:        `groupjoin:<groupId>` (1730)
+   *  - Gruppe anlegen: `groupcreate:<requestId>` (1730o)
    *  - Kind-Profil:   `childprofile:<childId>` (483l — Name, Avatar, Adressen)
    * Das Kind berechnet denselben Schlüssel für die Quittung.
    */
@@ -350,6 +352,8 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
       str("timestamp"),
       str("space_name_encrypted"),
     );
+  } else if (type === "child_group_create_approved") {
+    signedData = groupCreateApprovalSignedData(item.childId, str("request_id"), str("content_digest"), str("timestamp"));
   } else if (type === "child_group_join_approved") {
     signedData = groupJoinApprovalSignedData(item.childId, str("group_id"), str("timestamp"));
   } else if (type === "child_space_join_approved") {
@@ -523,6 +527,10 @@ export function spaceJoinDeliveryKey(spaceId: string): string {
 /** 1730: key of the guardian's yes to a group invitation — one per group. */
 export function groupJoinDeliveryKey(groupId: string): string {
   return `groupjoin:${groupId}`;
+}
+/** 1730o: key of the guardian's yes to a group the child wants to create — one per wish. */
+export function groupCreateDeliveryKey(requestId: string): string {
+  return `groupcreate:${requestId}`;
 }
 /**
  * 483l: Schlüssel für die Zustellung des vollen Kind-Profils (Name, Avatar,

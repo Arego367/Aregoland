@@ -50,10 +50,13 @@ import {
   loadPendingChildGroupJoinRequests,
   removePendingChildGroupJoinRequest,
   type PendingChildGroupJoinRequest,
+  loadPendingChildGroupCreateRequests,
+  removePendingChildGroupCreateRequest,
+  type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
-import { approveGroupJoinForChild } from "@/app/lib/group-join-approval";
+import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
 import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
@@ -499,6 +502,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // 1730: Gruppen-Einladungen an ein Kind unter 12. Die Einladung wartet auf
   // dem Kind-Gerät; hier entscheidet der Verwalter.
   const [pendingGroupJoinRequests, setPendingGroupJoinRequests] = useState<PendingChildGroupJoinRequest[]>([]);
+  // 1730o: Gruppen, die ein Kind unter 12 anlegen möchte.
+  const [pendingGroupCreateRequests, setPendingGroupCreateRequests] = useState<PendingChildGroupCreateRequest[]>([]);
+  useEffect(() => {
+    if (isChildAccount) return;
+    const refresh = () => setPendingGroupCreateRequests(loadPendingChildGroupCreateRequests());
+    refresh();
+    window.addEventListener("aregoland-parent-group-create-inbox-updated", refresh);
+    return () => window.removeEventListener("aregoland-parent-group-create-inbox-updated", refresh);
+  }, [isChildAccount]);
   useEffect(() => {
     if (isChildAccount) return;
     const refresh = () => setPendingGroupJoinRequests(loadPendingChildGroupJoinRequests());
@@ -821,6 +833,32 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // bleibt draußen, und niemand erfährt einen Grund (P9).
   const handleRejectGroupJoinRequest = (req: PendingChildGroupJoinRequest) => {
     removePendingChildGroupJoinRequest(req.id);
+  };
+
+  // 1730o: Verwalter stimmt einer Gruppe zu, die sein Kind anlegen möchte. Das
+  // Ja ist an genau den Namen und genau die Mitglieder dieser Karte gebunden —
+  // das Kind-Gerät legt nichts anderes an. Liegt das Ja nicht sicher in der
+  // Warteschlange, bleibt der Wunsch stehen und der Grund steht an ihm (P14).
+  const handleAcceptGroupCreateRequest = async (req: PendingChildGroupCreateRequest) => {
+    if (!identity) return;
+    setInboxError(null);
+    const ok = await approveGroupCreateForChild({
+      identity,
+      childId: req.childId,
+      requestId: req.requestId,
+      groupName: req.groupName,
+      memberIds: req.members.map((m) => m.deviceId),
+    });
+    if (!ok) {
+      setInboxError({ id: req.id, text: t('settings.groupJoinRequestFailed') });
+      return;
+    }
+    removePendingChildGroupCreateRequest(req.id);
+  };
+  // Ablehnen: der Wunsch fliegt hier raus, sonst passiert nichts (P9). Beim Kind
+  // bleibt er stehen, bis es ihn zurückzieht — gesagt wird es ihm am Küchentisch.
+  const handleRejectGroupCreateRequest = (req: PendingChildGroupCreateRequest) => {
+    removePendingChildGroupCreateRequest(req.id);
   };
 
   /**
@@ -3551,6 +3589,70 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 })}
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupJoinRequestHint')}</p>
+            </div>
+          )}
+
+          {/* 1730o: Gruppen, die ein Kind unter 12 anlegen möchte. Dieselbe
+              Karte wie die Einladung darüber. Alle Mitglieder stehen da, nicht
+              eine gekürzte Liste — das Ja gilt genau für diese Menschen. */}
+          {!isChildAccount && pendingGroupCreateRequests.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
+                <Users size={14} className="text-icon-pink" aria-hidden="true" />
+                {t('settings.groupCreateRequestTitle')}
+                <Badge
+                  form="count"
+                  tone="accent"
+                  count={pendingGroupCreateRequests.length}
+                  ariaLabel={`${t('settings.groupCreateRequestTitle')}: ${pendingGroupCreateRequests.length}`}
+                  className="ms-1"
+                />
+              </h3>
+              <SettingsCard padding="none" className="divide-y divide-line">
+                {pendingGroupCreateRequests.map((req) => {
+                  const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
+                  const memberNames = req.members
+                    .map((m) => resolveKnownContactRequestName({ deviceId: m.deviceId, displayName: m.displayName }) ?? t('menschen.unknownLabel'))
+                    .join(', ');
+                  return (
+                    <div key={req.id} className="p-4 space-y-3">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-full bg-icon-blue-solid flex items-center justify-center text-white shrink-0" aria-hidden="true">
+                          <Users size={18} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium text-sm text-fg truncate">{req.groupName}</div>
+                          <div className="text-xs text-accent mt-1">{t('settings.groupCreateRequestAttempt', { name: childName })}</div>
+                          <div className="text-xs text-fg-muted mt-1">
+                            {memberNames
+                              ? t('settings.groupJoinRequestMembers', { names: memberNames })
+                              : t('settings.groupCreateRequestNoMembers')}
+                          </div>
+                          <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => void handleAcceptGroupCreateRequest(req)}
+                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                        >
+                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                        </Button>
+                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectGroupCreateRequest(req)}>
+                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                        </Button>
+                      </div>
+                      {inboxError?.id === req.id && (
+                        <InlineError id={`inbox-absage-${req.id}`}>{inboxError.text}</InlineError>
+                      )}
+                    </div>
+                  );
+                })}
+              </SettingsCard>
+              <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupCreateRequestHint')}</p>
             </div>
           )}
 

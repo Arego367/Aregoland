@@ -83,7 +83,7 @@ import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
 import { loadFskLevel } from "@/app/lib/child-lock";
-import { groupAdmission, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { groupAdmission, heldGroupCreation, isGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 
 /**
  * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR. Entschieden, mit Grund, in
@@ -176,6 +176,9 @@ export function relayKey(payload: Record<string, unknown>): string {
     // different groups both reach the guardian.
     case "group_join_request":
       return `${t}:${String(payload.group_id ?? "")}`;
+    // 1730o: one wish to create = one entry; two wishes are two groups.
+    case "group_create_request":
+      return `${t}:${String(payload.request_id ?? "")}`;
     default:
       return t;
   }
@@ -242,6 +245,15 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
       const groupId = String(payload.group_id ?? "");
       if (!groupId) return false;
       return isGroupAdmittedByGuardian(groupId) || groupAdmission() === "self";
+    }
+    // 1730o: The wish to create a group. It is held BEFORE it is sent
+    // (`requestGroupCreation` sends nothing that is not stored), so a missing
+    // held wish is not a storage failure: the child took it back, or the yes
+    // already turned it into a group. Either way it asks for nothing.
+    case "group_create_request": {
+      const requestId = String(payload.request_id ?? "");
+      if (!requestId) return false;
+      return heldGroupCreation(requestId) === null;
     }
     // Die übrigen behalten — jede mit ihrem Grund:
     //

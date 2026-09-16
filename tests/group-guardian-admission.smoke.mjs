@@ -25,6 +25,11 @@
 //     into a KNOWN group without asking anyone.
 //  6. Removed before the yes: the held invitation goes, a later yes creates no
 //     group nobody writes to any more.
+//  7. CREATING a group asks the same question: under 12 with a guardian a wish
+//     is held and nothing that looks like a group exists; the signed yes is
+//     bound to name and members and creates exactly that, once. Counter-probes:
+//     another list, another name, a stranger's signature, an unconfirmed
+//     guardian, a withdrawn wish, too many members.
 //
 // Runs as:  npx tsx tests/group-guardian-admission.smoke.mjs
 
@@ -362,6 +367,140 @@ function kindHandler() {
     senderDeviceId: "LUKAS-HANDY", senderName: "Lukas", ts: new Date().toISOString(),
   });
   ok(aufnahme.heldGroupInvitation(g) !== null, "6c counter-probe: a plain member cannot throw the invitation away");
+}
+
+// ── 7) Creating a group — the same question (1730o) ────────────────────────
+//
+// Under 12 with a guardian nothing exists before the yes: no group in any
+// store, no chat card, no announcement queued. The yes is bound to the name
+// and exactly these members; the child device creates only that, and only once.
+{
+  const { requestGroupCreation, withdrawGroupCreation, GROUP_CREATED_BY_APPROVAL_EVENT } =
+    await import("../src/app/lib/group-create-request.ts");
+  const { approveGroupCreateForChild } = await import("../src/app/lib/group-join-approval.ts");
+  const { relayObjectGone } = await import("../src/app/lib/guardian-relay-outbox.ts");
+  const events = [];
+  globalThis.dispatchEvent = (e) => { events.push(e?.type); return true; };
+
+  const LEA = { deviceId: "LEA-HANDY", displayName: "Lea" };
+  const TOM = { deviceId: "TOM-HANDY", displayName: "Tom" };
+  /** Nothing that looks like a group anywhere on this device. */
+  const nichtsVonEinerGruppe = () =>
+    [...store.keys()].every((k) => !k.startsWith("aregoland_group_event_pending_"))
+    && Object.keys(JSON.parse(store.get("aregoland_group_meta") ?? "{}")).length === 0
+    && Object.keys(JSON.parse(store.get("aregoland_group_members") ?? "{}")).length === 0
+    && chatModul.loadPersistedChats().every((c) => !c.isGroup);
+
+  /** The yes as the guardian device sends it, for the list IT was shown. */
+  async function jaZumAnlegen(signer, childId, requestId, name, memberIds) {
+    const zurueck = new Map(store);
+    store.clear();
+    store.set("aregoland_identity", JSON.stringify(signer));
+    const held = await approveGroupCreateForChild({ identity: signer, childId, requestId, groupName: name, memberIds });
+    const item = loadGuardianDeliveries().find((i) => i.message?.type === "child_group_create_approved");
+    store.clear();
+    for (const [k, v] of zurueck) store.set(k, v);
+    return { held, message: item?.message };
+  }
+  function miaWillAnlegen({ confirmed = true } = {}) {
+    alsMia({ confirmed });
+    const r = requestGroupCreation({ name: "Fußball", members: [LEA, TOM] });
+    return r;
+  }
+
+  {
+    const r = miaWillAnlegen();
+    ok(r.kind === "held", "7a child under 12 with guardian: the wish is held");
+    ok(nichtsVonEinerGruppe(), "7b BEFORE the yes: no group store entry, no chat card, nothing queued to anybody");
+    const bitte = loadGuardianRelays().find((i) => i.payload?.t === "group_create_request");
+    ok(bitte?.payload?.request_id === r.creation.requestId
+      && bitte.payload.members.length === 2 && bitte.payload.group_name === "Fußball",
+      "7c the guardian is asked, with the name and EVERY member");
+    ok(relayObjectGone(bitte.payload) === false, "7d the request stays while the wish stands");
+
+    const ja = await jaZumAnlegen(PAPA, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId, TOM.deviceId]);
+    ok(ja.held && ja.message, "7e the guardian device holds its signed yes");
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    const gruppen = Object.values(JSON.parse(store.get("aregoland_group_meta") ?? "{}"));
+    ok(gruppen.length === 1 && gruppen[0].name === "Fußball", "7f AFTER the yes: exactly this group exists");
+    const g = gruppen[0]?.id;
+    const mitglieder7 = gruppenModul.loadGroupMembers(g);
+    ok(mitglieder7.some((m) => m.deviceId === MIA.deviceId && m.role === "owner")
+      && mitglieder7.some((m) => m.deviceId === LEA.deviceId) && mitglieder7.some((m) => m.deviceId === TOM.deviceId),
+      "7g …with the child as founder and exactly the chosen members");
+    ok(chatModul.loadPersistedChats().some((c) => c.id === g), "7h …in the chat list");
+    ok(events.includes(GROUP_CREATED_BY_APPROVAL_EVENT), "7i …and the app is asked to invite the members");
+    ok(aufnahme.heldGroupCreation(r.creation.requestId) === null && relayObjectGone(bitte.payload) === true,
+      "7j the wish is used up, the request to the guardian goes with it");
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    ok(Object.keys(JSON.parse(store.get("aregoland_group_meta") ?? "{}")).length === 1,
+      "7k the same yes delivered again creates no second group");
+  }
+  {
+    const r = miaWillAnlegen();
+    const ja = await jaZumAnlegen(PAPA, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId]);
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    ok(nichtsVonEinerGruppe() && aufnahme.heldGroupCreation(r.creation.requestId) !== null,
+      "7l the guardian was shown ANOTHER list: nothing is created, the wish stays");
+  }
+  {
+    const r = miaWillAnlegen();
+    const ja = await jaZumAnlegen(PAPA, MIA.deviceId, r.creation.requestId, "Party", [LEA.deviceId, TOM.deviceId]);
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    ok(nichtsVonEinerGruppe(), "7m …another name: nothing is created");
+  }
+  {
+    const r = miaWillAnlegen();
+    const ja = await jaZumAnlegen(FREMD, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId, TOM.deviceId]);
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    ok(nichtsVonEinerGruppe(), "7n a validly signed yes by someone not anchored as guardian: nothing");
+  }
+  {
+    // The case in which the signature is the ONLY bolt: everything else is
+    // right — the anchored guardian named, his real key along, the digest of
+    // exactly this wish — but the signature is by someone else.
+    const r = miaWillAnlegen();
+    const echt = await jaZumAnlegen(PAPA, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId, TOM.deviceId]);
+    const fremd = await jaZumAnlegen(FREMD, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId, TOM.deviceId]);
+    await kindHandler().handleChildGroupCreateApproved({ ...echt.message, signature: fremd.message.signature, timestamp: fremd.message.timestamp });
+    ok(nichtsVonEinerGruppe(), "7v the guardian named, his key along, the right list — but another signature: nothing");
+  }
+  {
+    const r = miaWillAnlegen({ confirmed: false });
+    const ja = await jaZumAnlegen(PAPA, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId, TOM.deviceId]);
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    ok(nichtsVonEinerGruppe(), "7o the anchored guardian is not confirmed: his yes creates nothing");
+  }
+  {
+    const r = miaWillAnlegen();
+    const ja = await jaZumAnlegen(PAPA, MIA.deviceId, r.creation.requestId, "Fußball", [LEA.deviceId, TOM.deviceId]);
+    ok(withdrawGroupCreation(r.creation.requestId), "7p stage: the child takes the wish back");
+    await kindHandler().handleChildGroupCreateApproved(ja.message);
+    ok(nichtsVonEinerGruppe(), "7q a yes after withdrawing creates nothing");
+  }
+  {
+    alsMia();
+    const viele = Array.from({ length: 31 }, (_, i) => ({ deviceId: `K${i}-HANDY`, displayName: `K${i}` }));
+    const r = requestGroupCreation({ name: "Klasse", members: viele });
+    ok(r.kind === "too_many" && aufnahme.loadHeldGroupCreations().length === 0
+      && !loadGuardianRelays().some((i) => i.payload?.t === "group_create_request"),
+      "7r more members than a wish can show whole: nothing held, nobody asked");
+  }
+  // The two entry points ask this question — read from the source, like 4).
+  {
+    const kreis = readFileSync(new URL("../src/app/components/KreisScreen.tsx", import.meta.url), "utf8");
+    const blatt = readFileSync(new URL("../src/app/components/NewGroupModal.tsx", import.meta.url), "utf8");
+    ok(/const canCreateGroup = identity !== null && snapshot\.groupAdmission !== "none";/.test(kreis)
+      && /groupAdmission: groupAdmission\(\)/.test(kreis),
+      "7s the Kreis offers creating by the same question, not by a level");
+    const iFrage = blatt.indexOf('if (nowAdmission === "guardian") {');
+    const iSelbst = blatt.indexOf('if (nowAdmission !== "self")');
+    const iAnlegen = blatt.indexOf("await createGroupWithCard(");
+    ok(iFrage > 0 && iSelbst > iFrage && iAnlegen > iSelbst,
+      "7t the sheet asks before it creates: guardian → wish, anything but self → nothing");
+    ok(!/contact:group-create/.test(readFileSync(new URL("../src/app/lib/fsk-catalog.ts", import.meta.url), "utf8")),
+      "7u no level of its own left for creating");
+  }
 }
 
 console.log(`\ngroup-guardian-admission.smoke: ${pass} ok, ${fail} fail`);

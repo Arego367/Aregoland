@@ -5023,8 +5023,16 @@ SMOKE_TESTS=(
   # 10 rot: Einladungs-Riegel offen, Bestaetigung im Handler weg, Unterschrift
   # ungeprueft, Entfernen ohne Eigentuemer-Pruefung, Frage ohne Bestaetigung,
   # Bootstrap immer erlaubt, gehaltene Einladung nicht verbraucht, Mauer
-  # ignoriert, keine Bitte an den Verwalter, Ja-Merker ignoriert. Heiler Stand
-  # 34 ok. Ohne Browser, ~5 s.
+  # ignoriert, keine Bitte an den Verwalter, Ja-Merker ignoriert.
+  #
+  # ANLEGEN (1730o) fragt dieselbe Frage: unter 12 mit Verwalter entsteht vor
+  # dem Ja nichts, das Ja ist an Name und Mitglieder gebunden und legt genau
+  # das an, einmal. Zehn weitere Rueckbauten, 10 von 10 rot: Blatt ohne
+  # Verwalter-Zweig, Pruefsumme ungeprueft, Wunsch vor dem Anlegen nicht
+  # verbraucht (zweite Gruppe), Bestaetigung weg, zu viele Mitglieder
+  # durchgelassen, Bitte an den Verwalter bleibt ewig, Kreis wieder nach Stufe,
+  # keine Einladung nach dem Ja, Pruefsumme ohne Mitglieder, Unterschrift
+  # ungeprueft. Heiler Stand 56 ok. Ohne Browser, ~6 s.
   tests/group-guardian-admission.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
@@ -9969,7 +9977,7 @@ PLAYWRIGHT_TESTS=(
   # „Eintrag nicht da" auch bei einem gar nicht gerenderten Kreis gruen.
   #
   # Gemessen (nicht geschaetzt): Kind-Flag statt Stufe zurueckgebaut → 10 von 10
-  # Laeufen rot; `mayTakePartInGroups()` (seit 1730 `mayCreateGroup()`) fest auf `false` → 10 von 10 rot;
+  # Laeufen rot; die Stufen-Frage (heute `groupAdmission`, 1730o) fest auf `false` → 10 von 10 rot;
   # heiler Stand → 0 von 20 Laeufen rot. Ohne WebRTC → ~7 s.
   tests/kreis-gruppe-fsk.spec.ts
   # DIE ANDERE HAELFTE DERSELBEN FRAGE (1587): BEITRAGEN IN EINER GRUPPE, DIE ES
@@ -9977,8 +9985,8 @@ PLAYWRIGHT_TESTS=(
   # sonst nichts im Kreis — was der Kreis selbst mitbringt (Kinder-Bereich,
   # Taschengeld, Familien-Belohnung, Momente) bleibt ohne Stufe
   # (Doku/Agenten/FSK-Stufen.md → „Alltag, Kreis, Tagebuch"), und
-  # `mayCreateGroup` sagt dasselbe ueber sich selbst: gestuft ist das
-  # ANLEGEN einer Gruppe, nicht das Reden in einer, die schon da ist.
+  # gefragt wird beim ANLEGEN einer Gruppe (`groupAdmission`), nicht beim
+  # Reden in einer, die schon da ist.
   #
   # Der Befund (Aras): „Warum Mia kann nicht in der Gruppe ein Moment teilen?" —
   # auf die Rueckfrage „Fehlt der Knopf". Der Eintrag darueber hat 1358 die Frage

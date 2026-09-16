@@ -1660,6 +1660,13 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // Kind (1730o): Verwalter hat einem Anlege-Wunsch zugestimmt. Das Kind
+        // prüft Unterschrift und Liste und legt erst dann die Gruppe an.
+        if (msg.type === 'child_group_create_approved' && typeof msg.request_id === 'string') {
+          void child.handleChildGroupCreateApproved(msg);
+          return;
+        }
+
         // Kind: Verwalter hat dem Haus-Beitritt zugestimmt (1129a). Die
         // Beitrittsanfrage hat der Server beim Zustimmen schon angelegt — das
         // Kind prüft hier nur die Verwalter-Signatur und stellt seine Anzeige um.

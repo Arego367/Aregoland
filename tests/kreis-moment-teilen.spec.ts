@@ -9,9 +9,8 @@ import { test, expect, type Page } from '@playwright/test';
  * Der Katalog stuft die Momente NICHT (`Doku/Agenten/FSK-Stufen.md` → „Alltag,
  * Kreis, Tagebuch": „Was der Kreis SELBST mitbringt — Kinder-Bereich,
  * Taschengeld, Familien-Belohnung, Momente —, bleibt ohne Stufe."). Gestuft ist
- * allein „Gruppe anlegen" (12, `contact:group-create`); das sagt auch
- * `mayCreateGroup` über sich selbst: gestuft ist das ANLEGEN einer Gruppe,
- * nicht das Reden in einer, die schon da ist.
+ * allein das ANLEGEN einer Gruppe (`groupAdmission`, unter 12 über den
+ * Verwalter) — nicht das Reden in einer, die schon da ist.
  *
  * Der Code fragte trotzdem die Stufe: `canShare={canCreateGroup}` mit
  * `canCreateGroup = identity !== null && snapshot.mayGroup` (KreisScreen). Bis

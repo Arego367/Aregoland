@@ -85,6 +85,11 @@ export function groupJoinGrantSubject(groupId: string): string {
   return `groupjoin:${groupId}`;
 }
 
+/** Stamp subject of a guardian's yes to a group a child wants to create (1730o). */
+export function groupCreateGrantSubject(requestId: string): string {
+  return `groupcreate:${requestId}`;
+}
+
 /**
  * Merker-Subjekt einer vom Verwalter gesetzten Kind-EINSTELLUNG (1301i).
  *

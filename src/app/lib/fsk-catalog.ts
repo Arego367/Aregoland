@@ -60,7 +60,6 @@ export const FSK_REQUIRED: Record<string, number> = {
   "contact:code-redeem": 16,    // fremden Kurzcode einlösen (getippt, durchgesagt)
   "contact:directory": 16,      // Verzeichnis-Suche und -Browse
   "contact:accept-unknown": 16, // Anfragen von Unbekannten annehmen
-  "contact:group-create": 12,   // Gruppe anlegen
 
   // Haus
   // 1714et: von 12 auf 16, und die Zahl kommt nicht aus einer Risiko-Abwägung,
