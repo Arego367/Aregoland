@@ -11790,6 +11790,14 @@ PLAYWRIGHT_TESTS=(
   #       Den Server-Teil davon (wiederholter join -> `joined`, kein `full`,
   #       kein zweites `peer_joined`) haelt `mux-multiroom.smoke.mjs` Teil 8.
   tests/join-ohne-antwort.spec.ts
+  # 1951 — die Oberflaeche der Geraetefreigabe beim Kind unter 12. Die Server-
+  #       Haelfte haengt im Glob (`child-device-hold.smoke.mjs`), der Sender in
+  #       `device-hold-sender.smoke.mjs`; diese Haelfte faellt sonst still: das
+  #       Banner fordert keine EUDI-Bestaetigung und nennt den Verwalter beim
+  #       Namen, die Verwalter-Liste, das wartende Geraet und die gesendete
+  #       Frage stehen am echt gerenderten Baustein da.
+  tests/device-confirm-banner-child.spec.ts
+  tests/device-hold-ui.spec.ts
 )
 
 echo
