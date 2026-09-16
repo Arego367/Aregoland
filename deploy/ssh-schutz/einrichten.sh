@@ -24,7 +24,7 @@ KZ_ANSCHLUSS="${2:-}"
 # Ohne die KZ-Adresse wird NICHT eingerichtet. Ein leerer Platzhalter in
 # `ignoreip` waere die schlimmste Variante: fail2ban laedt die Zeile klaglos,
 # die Ausnahme fehlt aber — und die naechste Sperre koennte die KZ treffen.
-if ! printf '%s' "$KZ_ANSCHLUSS" | grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$'; then
+if ! grep -qE '^([0-9]{1,3}\.){3}[0-9]{1,3}(/[0-9]{1,2})?$' <<<"$KZ_ANSCHLUSS"; then
 	cat >&2 <<'HINT'
 Adresse der KZ fehlt oder sieht nicht wie eine IPv4-Adresse aus.
 
@@ -135,7 +135,7 @@ fail2ban-client get sshd maxretry | tail -1 | awk '{print "  Schwelle:  " $0 " V
 fail2ban-client get sshd findtime | tail -1 | awk '{print "  Zeitfenster: " $0 "s"}'
 echo "--- Bereichs-Stufensperre ---"
 systemctl is-active aregoland-ssh-bereiche.timer | sed 's/^/  Zeitgeber: /'
-/usr/local/sbin/ssh-bereich-eskalation.sh stand | head -3 | sed 's/^/  /'
+/usr/local/sbin/ssh-bereich-eskalation.sh stand | sed -n '1,3s/^/  /p'
 echo
 echo "Fertig. Die Sperr-Regel von fail2ban entsteht erst mit der ersten Sperre;"
 echo "sie muss dann auf demselben Port stehen wie oben:"

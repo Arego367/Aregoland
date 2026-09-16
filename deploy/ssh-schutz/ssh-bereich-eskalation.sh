@@ -147,7 +147,7 @@ pruefen)
 			echo "UEBERSPRUNGEN: $block ist einer unserer eigenen Bereiche."
 			continue
 		fi
-		alt=$(grep -P "^\Q$block\E\t" "$MERKLISTE" 2>/dev/null | head -1)
+		alt=$(grep -P "^\Q$block\E\t" "$MERKLISTE" 2>/dev/null | sed -n 1p)
 		stufe=0; bis=0
 		if [ -n "$alt" ]; then
 			stufe=$(printf '%s' "$alt" | cut -f2)

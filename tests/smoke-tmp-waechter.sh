@@ -85,7 +85,7 @@ FUNDSTELLEN=$(grep -rnE "['\"\`]/tmp/" \
 
 if [ -n "$FUNDSTELLEN" ]; then
   echo "Ablage-Wache ROT — hier steht ein fester Pfad unter /tmp:"
-  echo "$FUNDSTELLEN" | head -20 | sed 's/^/   /'
+  sed -n '1,20s/^/   /p' <<<"$FUNDSTELLEN"
   echo "   Ein fester Pfad ist ueber zwei gleichzeitige Laeufe hinweg DIESELBE"
   echo "   Datei — und jeder Smoke loescht sie beim Start und am Ende. Der"
   echo "   Nachbar-Lauf wird dadurch rot, nicht dieser hier."

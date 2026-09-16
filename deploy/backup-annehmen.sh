@@ -162,7 +162,7 @@ pruefen() {
     return 1
   fi
   local juengste
-  juengste=$(find "$EINGANG" -maxdepth 1 -type f -name '*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+  juengste=$(find "$EINGANG" -maxdepth 1 -type f -name '*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | sed -n 1p | cut -d' ' -f2-)
   if [ -z "$juengste" ]; then
     echo "FEHLER: keine einzige Sicherung im Eingang"
     return 1

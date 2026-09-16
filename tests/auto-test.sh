@@ -14,7 +14,7 @@ echo ""
 
 # Prüfen ob Dev-Server läuft
 DEV_URL="https://localhost:446"
-if curl -sk -o /dev/null -w "%{http_code}" "$DEV_URL" 2>/dev/null | grep -q "200"; then
+if grep -q "200" <<<"$(curl -sk -o /dev/null -w "%{http_code}" "$DEV_URL" 2>/dev/null)"; then
   echo "[OK] Dev-Server läuft auf $DEV_URL"
 else
   echo "[INFO] Dev-Server wird gestartet..."

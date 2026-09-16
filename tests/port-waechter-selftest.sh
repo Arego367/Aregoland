@@ -69,12 +69,12 @@ fall() {
   got=$([ "$rc" -ne 0 ] && echo ROT || echo GRUEN)
   if [ "$got" != "$erwartet" ]; then
     echo "   ROT  — $name: Wache sagt $got, erwartet $erwartet"
-    echo "$ausgabe" | head -4 | sed 's/^/          /'
+    sed -n '1,4s/^/          /p' <<<"$ausgabe"
     fehler=$((fehler + 1)); return
   fi
-  if [ -n "$brocken" ] && ! echo "$ausgabe" | grep -q -- "$brocken"; then
+  if [ -n "$brocken" ] && ! grep -q -- "$brocken" <<<"$ausgabe"; then
     echo "   ROT  — $name: $got stimmt, aber die Meldung nennt '$brocken' nicht"
-    echo "$ausgabe" | head -4 | sed 's/^/          /'
+    sed -n '1,4s/^/          /p' <<<"$ausgabe"
     fehler=$((fehler + 1)); return
   fi
   echo "   ok   — $name ($got)"

@@ -196,7 +196,7 @@ fi
   df -hP "$DIR" | sed 's/^/    /'
   echo
   echo "  Die groessten Posten darin:"
-  du -skx "$DIR"/* 2>/dev/null | sort -rn | head -8 \
+  du -skx "$DIR"/* 2>/dev/null | sort -rn | sed -n 1,8p \
     | awk '{ $1 = sprintf("%8.1f MB", $1/1024); print "   " $0 }' || true
   echo
   echo "  WARUM DIESER ABBRUCH BESSER IST ALS DER LAUF: 124 der 130 Signaling-Smokes"

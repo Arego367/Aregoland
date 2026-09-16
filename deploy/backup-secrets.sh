@@ -254,20 +254,20 @@ hole_datenbank() {
   # Kurzlebiges raus — nur hier in der Kopie.
   local geleert="" spalten=""
   for t in $FLUECHTIGE_TABELLEN; do
-    sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$t';" 2>/dev/null | grep -q 1 || continue
+    grep -q 1 <<<"$(sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$t';" 2>/dev/null)" || continue
     sqlite3 "$ziel" "DELETE FROM $t;" 2>/dev/null && geleert="$geleert $t"
   done
   # Einzelne Spalten, deren Tabelle bleiben muss (1181).
   local eintrag tabelle spalte
   for eintrag in $FLUECHTIGE_SPALTEN; do
     tabelle="${eintrag%%.*}"; spalte="${eintrag#*.}"
-    sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$tabelle';" 2>/dev/null | grep -q 1 || continue
+    grep -q 1 <<<"$(sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$tabelle';" 2>/dev/null)" || continue
     # Die Spalte muss einzeln geprüft werden, nicht nur die Tabelle: Spalten
     # kommen hier per ALTER TABLE zur Laufzeit dazu und fehlen auf einer alten
     # Datenbank (so gemessen 1181 an `public_spaces.caldav_token`). Ohne diese
     # Zeile scheiterte das UPDATE dort still (`2>/dev/null`) und die Sicherung
     # sähe aus, als wäre geleert worden.
-    sqlite3 "$ziel" "PRAGMA table_info($tabelle);" 2>/dev/null | cut -d'|' -f2 | grep -qx "$spalte" || continue
+    grep -qx "$spalte" <<<"$(sqlite3 "$ziel" "PRAGMA table_info($tabelle);" 2>/dev/null | cut -d'|' -f2)" || continue
     sqlite3 "$ziel" "UPDATE $tabelle SET $spalte = NULL;" 2>/dev/null && spalten="$spalten $eintrag"
   done
   # Ohne VACUUM können die gelöschten Zeilen als freie Seiten in der Datei
@@ -281,7 +281,7 @@ hole_datenbank() {
     log "aus der Kopie entfernt — Tabellen:${geleert:- keine} · Spalten:${spalten:- keine}"
   fi
 
-  sqlite3 "$ziel" "PRAGMA integrity_check;" 2>/dev/null | head -1 | grep -qx "ok" \
+  grep -qx "ok" <<<"$(sqlite3 "$ziel" "PRAGMA integrity_check;" 2>/dev/null | sed -n 1p)" \
     || { log "FEHLER: Kopie besteht die Integritätsprüfung nicht"; return 1; }
   return 0
 }
@@ -370,7 +370,7 @@ cmd_sichern() {
     # Erst die Bestätigung der Gegenstelle macht den Lauf gültig. Ein stiller
     # Abbruch mitten in der Übertragung darf nicht als Erfolg durchgehen — der
     # Empfänger prüft dafür das Format und antwortet nur dann mit „OK".
-    if [ "$rc" -ne 0 ] || ! echo "$antwort" | grep -q "^OK "; then
+    if [ "$rc" -ne 0 ] || ! grep -q "^OK " <<<"$antwort"; then
       log "FEHLER beim Senden (Code $rc): ${antwort:-keine Antwort}"
       return 1
     fi
@@ -468,7 +468,7 @@ cmd_pruefen() {
     # genau das als Fehlschlag durchreichen, obwohl die Antwort stimmt.
     local probe
     probe=$(timeout 30 ssh -T -o BatchMode=yes -o ConnectTimeout=15 -p "$port" "$user@$host" </dev/null 2>&1)
-    if ! echo "$probe" | grep -q "zu klein"; then
+    if ! grep -q "zu klein" <<<"$probe"; then
       echo "FEHLER: Ziel $user@$host antwortet nicht wie erwartet: ${probe:-keine Antwort}"
       fehler=1
     fi
@@ -477,7 +477,7 @@ cmd_pruefen() {
   fi
 
   local juengste
-  juengste=$(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
+  juengste=$(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | sed -n 1p | cut -d' ' -f2-)
   if [ -z "$juengste" ]; then
     echo "FEHLER: keine lokale Sicherung in $LOKAL_DIR"
     return 1

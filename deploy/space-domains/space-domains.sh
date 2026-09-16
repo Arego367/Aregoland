@@ -243,8 +243,8 @@ abgleichen() {
   local gewollt=() domain slug live
   while IFS=$'\t' read -r domain slug live; do
     [ -n "$domain" ] || continue
-    if ! printf '%s' "$domain" | grep -Eq "$NAME_OK"; then fehler "Name abgelehnt: $domain"; continue; fi
-    if ! printf '%s' "$slug" | grep -Eq "$SLUG_OK"; then fehler "Kürzel abgelehnt für $domain: $slug"; continue; fi
+    if ! grep -Eq "$NAME_OK" <<<"$domain"; then fehler "Name abgelehnt: $domain"; continue; fi
+    if ! grep -Eq "$SLUG_OK" <<<"$slug"; then fehler "Kürzel abgelehnt für $domain: $slug"; continue; fi
     gewollt+=("$domain")
   done <<< "$ziele"
 
@@ -298,8 +298,8 @@ abgleichen() {
   local neue_zertifikate=0
   while IFS=$'\t' read -r domain slug live; do
     [ -n "$domain" ] || continue
-    printf '%s' "$domain" | grep -Eq "$NAME_OK" || continue
-    printf '%s' "$slug" | grep -Eq "$SLUG_OK" || continue
+    grep -Eq "$NAME_OK" <<<"$domain" || continue
+    grep -Eq "$SLUG_OK" <<<"$slug" || continue
 
     if [ ! -r "$LIVE_DIR/$domain/fullchain.pem" ]; then
       # ── Erst das Zertifikat, DANN der Block ────────────────────────────────

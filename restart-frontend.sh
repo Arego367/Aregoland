@@ -300,7 +300,7 @@ publish_target() {
     {
       echo "$build_commit"
       [[ -f "$commits_log" ]] && grep -E '^[0-9a-f]{40}$' "$commits_log" | grep -v "^${build_commit}$" || true
-    } | head -n 20 > "$tmp_log"
+    } | sed -n 1,20p > "$tmp_log"
     # 0644 statt mktemp-default 0600 — der Signaling-Container laeuft als
     # node-User und braucht Lesezugriff auf das Volume-File. Ohne diesen
     # chmod liefert /version eine leere known-commits-Liste (1261d).

@@ -36,7 +36,7 @@ if [[ -z "$TEMPLATE" ]]; then
   echo "Kein Debian-12-Template gefunden. Bitte 'pveam update' ausführen." >&2
   exit 1
 fi
-if ! pveam list local | grep -q "$TEMPLATE"; then
+if ! grep -q "$TEMPLATE" <<<"$(pveam list local)"; then
   echo "Lade Template $TEMPLATE …"
   pveam download local "$TEMPLATE"
 fi

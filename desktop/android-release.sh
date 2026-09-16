@@ -233,7 +233,7 @@ log "Werkzeugkette prüfen (toolchain.lock)…"
 # beim ersten Mal ein paar Minuten und passiert genau einmal.
 RUST_TOOLCHAIN_FILE="${REPO_ROOT}/rust-toolchain.toml"
 [[ -f "${RUST_TOOLCHAIN_FILE}" ]] || fail "rust-toolchain.toml fehlt (${RUST_TOOLCHAIN_FILE}) — ohne sie baut jede Maschine mit ihrem eigenen rustc."
-RUST_CHANNEL="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "${RUST_TOOLCHAIN_FILE}" | head -n1)"
+RUST_CHANNEL="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "${RUST_TOOLCHAIN_FILE}" | sed -n 1p)"
 [[ "${RUST_CHANNEL}" == "${AREGOLAND_TOOLCHAIN_RUST}" ]] \
   || fail "rust-toolchain.toml sagt '${RUST_CHANNEL}', toolchain.lock sagt '${AREGOLAND_TOOLCHAIN_RUST}' — beide Dateien müssen dieselbe Rust-Fassung nennen."
 toolcheck "rustc" "${AREGOLAND_TOOLCHAIN_RUST}" \
@@ -243,7 +243,7 @@ toolcheck "rustc" "${AREGOLAND_TOOLCHAIN_RUST}" \
 # cargo-tauri erzeugt gen/android bei JEDEM Bau neu — eine andere Fassung heißt
 # anderes Projekt, andere AGP-/Gradle-Fassung, anderes Artefakt.
 toolcheck "cargo-tauri" "${AREGOLAND_TOOLCHAIN_TAURI_CLI}" \
-  "$(cargo tauri --version 2>/dev/null | head -n1 | awk '{print $NF}')" \
+  "$(cargo tauri --version 2>/dev/null | sed -n 1p | awk '{print $NF}')" \
   "Nachinstallieren: cargo install tauri-cli@${AREGOLAND_TOOLCHAIN_TAURI_CLI} --locked."
 
 # Node baut das Web-Bündel, das die Hülle einbettet.
@@ -264,7 +264,7 @@ toolcheck "pnpm" "${AREGOLAND_TOOLCHAIN_PNPM}" \
 # Java entscheidet, welche Bytecode-Fassung Gradle und Kotlin erzeugen. Geprüft
 # wird das JDK, das Gradle wirklich nimmt (JAVA_HOME), nicht irgendein java im
 # PATH.
-JAVA_VERSION_FULL="$("${JAVA_HOME}/bin/java" -version 2>&1 | head -n1 | sed -E 's/.*version "([^"]+)".*/\1/')"
+JAVA_VERSION_FULL="$("${JAVA_HOME}/bin/java" -version 2>&1 | sed -n 1p | sed -E 's/.*version "([^"]+)".*/\1/')"
 toolcheck "java (Hauptnummer)" "${AREGOLAND_TOOLCHAIN_JAVA_MAJOR}" "${JAVA_VERSION_FULL%%.*}" \
   "JDK ${AREGOLAND_TOOLCHAIN_JAVA_MAJOR} installieren oder JAVA_HOME darauf zeigen lassen (gefunden: ${JAVA_VERSION_FULL})."
 
@@ -760,7 +760,7 @@ OUT_BASE="${TAURI_DIR}/${GRADLE_DIR}/app/build/outputs"
 collect() {
   local glob="$1" label="$2"
   local found
-  found="$(ls -1 ${glob} 2>/dev/null | head -n1 || true)"
+  found="$(ls -1 ${glob} 2>/dev/null | sed -n 1p || true)"
   [[ -n "${found}" ]] || fail "Kein ${label} gefunden (${glob}) — Build-Output prüfen"
   ARTIFACTS+=("${found}")
   log "  ${label}: $(basename "${found}") ($(stat -c%s "${found}") Bytes)"
@@ -783,10 +783,10 @@ fi
 REQUIRED_SDK="${AREGOLAND_TARGET_SDK:-36}"
 MERGED_MANIFEST="$(ls -1 "${GRADLE_DIR}"/app/build/intermediates/merged_manifest*/universalRelease/*/AndroidManifest.xml \
                           "${GRADLE_DIR}"/app/build/intermediates/merged_manifests/universalRelease/*/AndroidManifest.xml \
-                   2>/dev/null | head -n1 || true)"
+                   2>/dev/null | sed -n 1p || true)"
 if [[ -n "${MERGED_MANIFEST}" ]]; then
   MANIFEST_TARGET="$(grep -o 'android:targetSdkVersion="[0-9]*"' "${MERGED_MANIFEST}" \
-                     | head -n1 | grep -o '[0-9]*' || true)"
+                     | sed -n 1p | grep -o '[0-9]*' || true)"
   [[ -n "${MANIFEST_TARGET}" ]] \
     || fail "Ziel-API-Level: kein targetSdkVersion im gemergten Manifest (${MERGED_MANIFEST})"
   (( MANIFEST_TARGET >= REQUIRED_SDK )) \
@@ -807,7 +807,7 @@ fi
 #     vollem Pfad auftauchen.
 BUILD_TOOLS_USED="$(grep -rhoE "build-tools/[0-9]+\.[0-9]+\.[0-9]+" \
                       "${GRADLE_DIR}/app/build/intermediates" 2>/dev/null \
-                    | sed 's|build-tools/||' | sort -u | head -n2)"
+                    | sed 's|build-tools/||' | sort -u | sed -n 1,2p)"
 if [[ -z "${BUILD_TOOLS_USED}" ]]; then
   # Kein harter Abbruch: dass die Werkzeug-Pfade in den Zwischenständen stehen,
   # ist nicht zugesichert. Der Pflock im Gradle-Patch bleibt der Nachweis.
@@ -823,7 +823,7 @@ fi
 #    weist sie ab. Gesetzt wird das in desktop/src-tauri/.cargo/config.toml —
 #    geht der Schalter verloren, fällt es HIER auf, nicht erst in der Console.
 READELF="$(command -v readelf || true)"
-[[ -n "${READELF}" ]] || READELF="$(ls -1 "${NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf 2>/dev/null | head -n1 || true)"
+[[ -n "${READELF}" ]] || READELF="$(ls -1 "${NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf 2>/dev/null | sed -n 1p || true)"
 [[ -n "${READELF}" ]] || fail "readelf/llvm-readelf fehlt — 16-KB-Ausrichtung nicht prüfbar"
 # unzip getrennt prüfen, sonst lügt die Diagnose: das `|| true` am Aufruf unten
 # schluckt auch „command not found", das Entpack-Verzeichnis bliebe leer, und
@@ -1095,7 +1095,7 @@ write_native_version_manifest() {
 # übersprungen (kein roter Build) — Aras hinterlegt ihn einmalig, danach lädt
 # jeder Release automatisch hoch.
 if [[ "${build_aab}" == true && "${IS_VERSION_TAG}" == true && "${AREGOLAND_PLAY_UPLOAD:-1}" == "1" ]]; then
-  AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | head -n1 || true)"
+  AAB_PATH="$(ls -1 ${OUT_BASE}/bundle/universalRelease/*.aab 2>/dev/null | sed -n 1p || true)"
   [[ -n "${AAB_PATH}" ]] || fail "Play-Upload: kein AAB unter ${OUT_BASE}/bundle/universalRelease/ gefunden"
 
   # shellcheck source=desktop/android-play-upload.sh

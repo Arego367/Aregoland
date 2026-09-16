@@ -129,7 +129,7 @@ for kanal in app dev; do
   ausserhalb="$(printf '%s\n' "$pfade" | grep -v "^${SIGNALING_PRAEFIX}" || true)"
   if [ -n "$ausserhalb" ]; then
     echo "grund: $kanal liegt auf $geliefert, dazwischen $(printf '%s\n' "$ausserhalb" | wc -l) Datei(en) ausserhalb ${SIGNALING_PRAEFIX}:"
-    printf '%s\n' "$ausserhalb" | head -20 | sed 's/^/    /'
+    printf '%s\n' "$ausserhalb" | sed -n '1,20s/^/    /p'
     bauen=1
   else
     echo "  $kanal: $geliefert — dazwischen ausschliesslich ${SIGNALING_PRAEFIX}"

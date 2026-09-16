@@ -187,10 +187,10 @@ regel_rustup() {
   # den Pflock ziehen.
   local pin=""
   [ -f "$REPO_ROOT/rust-toolchain.toml" ] &&
-    pin="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/rust-toolchain.toml" | head -1)"
+    pin="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO_ROOT/rust-toolchain.toml" | sed -n 1p)"
   local pin_lock=""
   [ -f "$REPO_ROOT/toolchain.lock" ] &&
-    pin_lock="$(sed -n 's/^AREGOLAND_TOOLCHAIN_RUST="\([^"]*\)".*/\1/p' "$REPO_ROOT/toolchain.lock" | head -1)"
+    pin_lock="$(sed -n 's/^AREGOLAND_TOOLCHAIN_RUST="\([^"]*\)".*/\1/p' "$REPO_ROOT/toolchain.lock" | sed -n 1p)"
 
   if [ -z "$pin" ] || [ -z "$pin_lock" ]; then
     warn "Rust-Fassung nicht aus rust-toolchain.toml/toolchain.lock lesbar — Werkzeugketten bleiben unangetastet."

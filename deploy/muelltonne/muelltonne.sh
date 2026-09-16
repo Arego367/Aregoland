@@ -178,7 +178,7 @@ cmd_einrichten() {
   systemctl enable --now aregoland-muelltonne.timer
 
   log "eingerichtet — Tonne $TONNE, Tages-Timer aktiv, journald begrenzt"
-  systemctl list-timers aregoland-muelltonne.timer --no-pager 2>/dev/null | head -3
+  systemctl list-timers aregoland-muelltonne.timer --no-pager 2>/dev/null | sed -n 1,3p
   return 0
 }
 

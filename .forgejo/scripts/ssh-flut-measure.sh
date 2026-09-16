@@ -45,7 +45,7 @@ echo "fail2ban $($S systemctl is-active fail2ban 2>/dev/null || echo tot)"
 # Genau hier lag der Fehler, den 1359 aufgedeckt hat: eingestellt `ssh`,
 # gesperrt auf 22, gehoert wird auf 1612.
 echo "sshd_port $($S sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
-f2b_port=$($S nft list chain inet f2b-table f2b-chain 2>/dev/null | grep -oE 'dport [0-9]+' | awk '{print $2}' | head -1)
+f2b_port=$($S nft list chain inet f2b-table f2b-chain 2>/dev/null | grep -oE 'dport [0-9]+' | awk '{print $2}' | sed -n 1p)
 echo "f2b_regel_port ${f2b_port:-keine}"
 
 # Erlaubnis-Liste: leer waere schlimm (dann kaeme niemand mehr rein) und fehlend
@@ -55,7 +55,7 @@ echo "erlaubt4_eintraege $($S nft list set inet aregoland-ssh erlaubt4 2>/dev/nu
 # --- Wurf-Zaehler ------------------------------------------------------------
 # Wie viele Pakete die einzelnen Regeln seit dem letzten Laden geworfen haben.
 zaehler() { $S nft list chain inet aregoland-ssh eingang 2>/dev/null \
-	| grep -F "$1" | grep -oE 'packets [0-9]+' | awk '{print $2}' | head -1; }
+	| grep -F "$1" | grep -oE 'packets [0-9]+' | awk '{print $2}' | sed -n 1p; }
 echo "wurf_flut $(zaehler '@flut4' || echo 0)"
 echo "wurf_auto $(zaehler '@auto4' || echo 0)"
 echo "wurf_fremd $(zaehler '!= @erlaubt4' || echo 0)"

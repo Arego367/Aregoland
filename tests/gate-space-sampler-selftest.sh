@@ -116,7 +116,7 @@ laufen_lassen() { # werte..., -> $BAU/merker.txt
   wait "$pid" 2>/dev/null || true
 }
 
-feld() { sed -n "s/^$1=//p" "$BAU/merker.txt" | head -1; }
+feld() { sed -n "s/^$1=//p" "$BAU/merker.txt" | sed -n 1p; }
 
 echo "── Selbsttest Platz-Abtaster (Deckblatt 1792) ──────────────────────"
 
@@ -223,8 +223,8 @@ pruefe "Abtaster endet, wenn sein Lauf weg ist (kein Waisenkind auf dem Bau-Serv
 GATE="tests/core-flows-gate.sh"
 pruefe "Gate ruft den Abtaster auf" \
   "$(grep -q "tests/gate-space-sampler.sh" "$GATE" && echo 0 || echo 1)"
-Z_ABT="$(grep -n "tests/gate-space-sampler.sh" "$GATE" | head -1 | cut -d: -f1)"
-Z_PW="$(grep -n "npx playwright test .*PLAYWRIGHT_TESTS" "$GATE" | head -1 | cut -d: -f1)"
+Z_ABT="$(grep -n "tests/gate-space-sampler.sh" "$GATE" | sed -n 1p | cut -d: -f1)"
+Z_PW="$(grep -n "npx playwright test .*PLAYWRIGHT_TESTS" "$GATE" | sed -n 1p | cut -d: -f1)"
 pruefe "Aufruf steht VOR dem Playwright-Lauf (Zeile ${Z_ABT:-?} < ${Z_PW:-?})" \
   "$([ -n "$Z_ABT" ] && [ -n "$Z_PW" ] && [ "$Z_ABT" -lt "$Z_PW" ] && echo 0 || echo 1)"
 # Gefragt wird die FORM, nicht der Name: das Urteil bekommt ZWEI Argumente

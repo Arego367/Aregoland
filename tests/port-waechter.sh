@@ -147,7 +147,7 @@ PORT_SITES=$( { \
 BAD_PORT_LINES=$(echo "$PORT_SITES" | awk -F'\t' '$1 >= 32768 && $1 <= 65535 { print $3 }')
 if [ -n "$BAD_PORT_LINES" ]; then
   echo "Port-Wache ROT — fester Horch-Port im fluechtigen Bereich (32768-60999):"
-  echo "$BAD_PORT_LINES" | head -20
+  sed -n 1,20p <<<"$BAD_PORT_LINES"
   echo "   Feste Horch-Ports gehoeren UNTER 32768, sonst kollidieren sie zufaellig"
   echo "   mit den Absender-Ports ausgehender Verbindungen (EADDRINUSE)."
   echo "   Ein Smoke braucht gar keinen festen Port: await smokePort()"
@@ -169,7 +169,7 @@ DUP_PORTS=$(echo "$PORT_SITES" | awk -F'\t' 'NF >= 2 { seen[$1 "\t" $2] = 1 }
         for (p in n) if (n[p] > 1) print "   Port " p ":" f[p] }' | sort)
 if [ -n "$DUP_PORTS" ]; then
   echo "Port-Wache ROT — derselbe Horch-Port in mehreren Smokes:"
-  echo "$DUP_PORTS" | head -20
+  sed -n 1,20p <<<"$DUP_PORTS"
   echo "   Jeder Smoke braucht einen eigenen Port, sonst faellt er zufaellig mit"
   echo "   EADDRINUSE um, wenn der Vorgaenger seinen Port noch haelt."
   echo "   Such dir keinen neuen aus — lass ihn dir geben:"
@@ -203,7 +203,7 @@ FESTE_PORTS=$(echo "$PORT_SITES" | awk -F'\t' '
   END { for (k in fest) { split(k, a, "\t"); print "   Port " a[1] " in " a[2] } }' | sort)
 if [ -n "$FESTE_PORTS" ]; then
   echo "Port-Wache ROT — hier ist ein fester Horch-Port von Hand gewaehlt worden:"
-  echo "$FESTE_PORTS" | head -20
+  sed -n 1,20p <<<"$FESTE_PORTS"
   echo "   Such dir keinen aus — lass ihn dir geben:"
   echo
   echo "       import { smokePort } from './test-port.mjs';"

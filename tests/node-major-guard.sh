@@ -159,13 +159,13 @@ SHIP="$SHIP_MAJORS"
 
 # ── 2) Womit der Bau-Server baut ────────────────────────────────────────────
 [ -f "$LOCKFILE" ] || fail "$LOCKFILE fehlt — ohne festgelegte Werkzeug-Fassungen ist das Ergebnis nicht nachbaubar (S8)."
-LOCK_FULL="$(sed -nE 's/^AREGOLAND_TOOLCHAIN_NODE="([^"]+)".*/\1/p' "$LOCKFILE" | head -n1)"
+LOCK_FULL="$(sed -nE 's/^AREGOLAND_TOOLCHAIN_NODE="([^"]+)".*/\1/p' "$LOCKFILE" | sed -n 1p)"
 [ -n "$LOCK_FULL" ] || fail "$LOCKFILE: AREGOLAND_TOOLCHAIN_NODE fehlt oder ist leer."
 LOCK="${LOCK_FULL%%.*}"
 
 # ── 3) Der Repo-Stand fuer Arbeitsplaetze ───────────────────────────────────
 [ -f "$NVMRC" ] || fail "$NVMRC fehlt — der Arbeitsplatz-Stand ist dann nirgends aufgeschrieben."
-NVMRC_FULL="$(tr -d ' \t\r' < "$NVMRC" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | head -n1)"
+NVMRC_FULL="$(tr -d ' \t\r' < "$NVMRC" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sed -n 1p)"
 [ -n "$NVMRC_FULL" ] || fail "$NVMRC enthaelt keine lesbare Fassungsnummer."
 NVMRC_FULL="${NVMRC_FULL#v}"
 NVM="${NVMRC_FULL%%.*}"

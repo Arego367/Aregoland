@@ -399,8 +399,8 @@ pruefe "Schwelle ${SCHWELLE_MB:-?} MB deckt den gemessenen Bedarf ${GEMESSENER_B
 GATE="tests/core-flows-gate.sh"
 pruefe "Gate ruft die Wache auf" \
   "$(grep -q "bash tests/tmp-space-guard.sh" "$GATE" && echo 0 || echo 1)"
-Z_WACHE="$(grep -n "^bash tests/tmp-space-guard.sh"      "$GATE" | head -1 | cut -d: -f1)"
-Z_PHASE0="$(grep -n "^pnpm install --frozen-lockfile"    "$GATE" | head -1 | cut -d: -f1)"
+Z_WACHE="$(grep -n "^bash tests/tmp-space-guard.sh"      "$GATE" | sed -n 1p | cut -d: -f1)"
+Z_PHASE0="$(grep -n "^pnpm install --frozen-lockfile"    "$GATE" | sed -n 1p | cut -d: -f1)"
 pruefe "Aufruf steht VOR dem ersten pnpm install (Zeile ${Z_WACHE:-?} < ${Z_PHASE0:-?})" \
   "$([ -n "$Z_WACHE" ] && [ -n "$Z_PHASE0" ] && [ "$Z_WACHE" -lt "$Z_PHASE0" ] && echo 0 || echo 1)"
 
@@ -422,7 +422,7 @@ pruefe "Gate ruft diesen Selbsttest auf" \
 ANZ_WACHE="$(grep -c "^bash tests/tmp-space-guard.sh" "$GATE")"
 pruefe "Gate blickt zweimal auf /tmp (Start + vor Phase 1b), gefunden: $ANZ_WACHE" \
   "$([ "$ANZ_WACHE" -ge 2 ] && echo 0 || echo 1)"
-Z_1B="$(grep -n 'echo "── Phase 1b' "$GATE" | head -1 | cut -d: -f1)"
+Z_1B="$(grep -n 'echo "── Phase 1b' "$GATE" | sed -n 1p | cut -d: -f1)"
 Z_VOR1B="$(grep -n "^bash tests/tmp-space-guard.sh" "$GATE" | tail -1 | cut -d: -f1)"
 pruefe "letzter Wache-Aufruf steht VOR Phase 1b (Zeile ${Z_VOR1B:-?} < ${Z_1B:-?})" \
   "$([ -n "$Z_VOR1B" ] && [ -n "$Z_1B" ] && [ "$Z_VOR1B" -lt "$Z_1B" ] && echo 0 || echo 1)"
