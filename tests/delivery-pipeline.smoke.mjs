@@ -323,7 +323,14 @@ async function buildPerson(deviceCount) {
   // dafuer einen Satz. Ob die Spalte zu den uebrigen passt (fragt nur, wer
   // quittiert), prueft `delivery-ask.smoke.mjs`; hier nur, dass sie da ist und
   // ihr Nein begruendet.
-  const spalten = ["targets", "wake", "durability", "mirror", "offline", "ask"];
+  //
+  // ALLE ACHT, nicht sechs (1818). Die zwei juengsten standen hier nicht, und
+  // dieser Abschnitt ist die EINZIGE Stelle, die eine leere Begruendung
+  // ueberhaupt faengt — der Uebersetzer zaehlt Felder, er liest keine Saetze.
+  // Seit die Card ihre Zeilen nicht mehr abschreibt (0.57), ist der `why`-Satz
+  // der einzige Ort, an dem der Grund einer Sorte steht; eine Spalte, die hier
+  // fehlt, waere ein Grund, den niemand mehr vermisst (**P14**).
+  const spalten = ["targets", "wake", "durability", "mirror", "offline", "ask", "expiry", "spread"];
   let leer = 0;
   let saetze = 0;
   for (const sorte of SORTEN) {
