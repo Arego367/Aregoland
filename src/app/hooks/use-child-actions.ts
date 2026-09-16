@@ -1,3 +1,4 @@
+import { wireName } from "@/app/lib/shareable-name";
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
 import { createSharePayload, deriveRoomId, encodePayload } from "@/app/auth/share";
@@ -1550,7 +1551,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       groupId,
       groupName: typeof msg.group_name === 'string' ? msg.group_name : '',
       inviterId,
-      inviterName: typeof msg.inviter_name === 'string' ? msg.inviter_name : '',
+      inviterName: wireName(msg.inviter_name),
       memberCount: Number(msg.member_count) || 0,
       members: msg.members,
     });
@@ -1838,7 +1839,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!markGroupAdmittedByGuardian(groupId)) return;
     const held = heldGroupInvitation(groupId);
     if (held) {
-      const applied = await applyHeldGroupInvitation(held, identity);
+      const applied = await applyHeldGroupInvitation(held, { deviceId: identity.deviceId, displayName: ownShareableName() });
       dropHeldGroupInvitation(groupId);
       if (applied) {
         setChatListVersion((v) => v + 1);

@@ -16,6 +16,7 @@
  * identifier (`evaluateGroupFounderBinding`).
  */
 
+import type { ShareableName } from "@/app/lib/shareable-name";
 import {
   dropHeldGroupInvitation,
   holdGroupInvitation,
@@ -41,7 +42,7 @@ import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
  */
 export function askGuardianAboutGroup(
   inv: HeldGroupInvitation,
-  opts: { me: string; inviterName: string },
+  opts: { me: string; inviterName: ShareableName },
 ): void {
   holdGroupInvitation(inv);
   // Asked even when holding failed (full storage): the guardian's yes then
@@ -71,7 +72,7 @@ export interface AppliedGroupInvitation {
  */
 export async function applyHeldGroupInvitation(
   inv: HeldGroupInvitation,
-  me: { deviceId: string; displayName: string },
+  me: { deviceId: string; displayName: ShareableName },
 ): Promise<AppliedGroupInvitation | null> {
   if (groupRemovedByMe(inv.groupId) && !inv.fromInvitation) return null;
   const verdict = await evaluateGroupFounderBinding({
@@ -118,7 +119,7 @@ export async function applyHeldGroupInvitation(
  * stays where it is.
  */
 export async function drainHeldGroupInvitations(
-  me: { deviceId: string; displayName: string },
+  me: { deviceId: string; displayName: ShareableName },
 ): Promise<AppliedGroupInvitation[]> {
   const applied: AppliedGroupInvitation[] = [];
   for (const inv of loadHeldGroupInvitations()) {

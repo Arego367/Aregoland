@@ -71,7 +71,8 @@ const raumModul = await import("../src/app/lib/room-id.ts");
 const ankerModul = await import("../src/app/lib/group-founder-binding.ts");
 const entferntModul = await import("../src/app/lib/group-removal.ts");
 const { followGroupMove, mayAnnounceGroupMove } = await import("../src/app/lib/group-move.ts");
-const { getPeerIdFromRoomId, resolveGroupSenderName } = await import("../src/app/lib/app-helpers.ts");
+const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName } = await import("../src/app/lib/app-helpers.ts");
+const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } =
@@ -148,7 +149,7 @@ buehne(empfangsQuelle.length > 1000, "the event handler could be cut out of the 
 const bausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahme,
   askGuardianAboutGroup,
-  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, isSenderAccountBound, isSenderAccountProven,
+  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif, followGroupMove, mayAnnounceGroupMove,
   setToast: () => {},
   setChatListVersion: () => {},

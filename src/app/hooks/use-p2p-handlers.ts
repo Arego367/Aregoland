@@ -1,4 +1,4 @@
-import { wireName } from "@/app/lib/shareable-name";
+import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
@@ -2836,7 +2836,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               senderDeviceId: msg.senderDeviceId,
               fromInvitation: false,
               heldAt: Date.now(),
-            }, { me: me.deviceId, inviterName: msg.senderName ?? '' });
+            }, { me: me.deviceId, inviterName: msg.senderName ?? NO_NAME });
           }
         }
         return notYetFiled(
@@ -3300,7 +3300,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               senderDeviceId: evt.senderDeviceId,
               fromInvitation: true,
               heldAt: Date.now(),
-            }, { me: me.deviceId, inviterName: evt.senderName ?? '' });
+            }, { me: me.deviceId, inviterName: evt.senderName ?? NO_NAME });
           }
           return;
         }
@@ -4336,7 +4336,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     const onGroupAdmissionMaybeChanged = () => {
       const meNow = loadIdentity();
       if (!meNow) return;
-      void drainHeldGroupInvitations(meNow).then((applied) => {
+      void drainHeldGroupInvitations({ deviceId: meNow.deviceId, displayName: ownShareableName() }).then((applied) => {
         if (applied.length) setChatListVersion((v) => v + 1);
       });
     };

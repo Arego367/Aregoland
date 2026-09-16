@@ -32,7 +32,7 @@
  * beim Kind durch — der Bridge-Weg stellt nur die Sichtbarkeit beim Verwalter her.
  */
 
-import type { ShareableName } from "@/app/lib/shareable-name";
+import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { loadIdentity } from "@/app/auth/identity";
 import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
@@ -739,7 +739,8 @@ const MAX_MEMBER_NAME_LEN = 40;
 
 export interface PendingChildGroupJoinMember {
   deviceId: string;
-  displayName: string;
+  /** Snapshot as the invitation carried it; the inbox resolves when rendering (0.1.60). */
+  displayName: ShareableName;
 }
 
 export interface PendingChildGroupJoinRequest {
@@ -753,7 +754,7 @@ export interface PendingChildGroupJoinRequest {
   groupName: string;
   /** Who invited. */
   inviterId: string;
-  inviterName: string;
+  inviterName: ShareableName;
   /** The other members, without the child, at most {@link MAX_GROUP_MEMBERS_SHOWN}. */
   members: PendingChildGroupJoinMember[];
   /** All members without the child, even those not listed by name. */
@@ -766,7 +767,7 @@ function capMembers(raw: unknown): PendingChildGroupJoinMember[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((m): m is { device_id: unknown; display_name?: unknown } => !!m && typeof m === "object")
-    .map((m) => ({ deviceId: cap(m.device_id, MAX_ID_LEN), displayName: cap(m.display_name, MAX_MEMBER_NAME_LEN) }))
+    .map((m) => ({ deviceId: cap(m.device_id, MAX_ID_LEN), displayName: wireName(cap(m.display_name, MAX_MEMBER_NAME_LEN)) }))
     .filter((m) => !!m.deviceId)
     .slice(0, MAX_GROUP_MEMBERS_SHOWN);
 }
@@ -831,8 +832,8 @@ export function requestGroupJoinApproval(req: {
   groupId: string;
   groupName: string;
   inviterId: string;
-  inviterName: string;
-  members: ReadonlyArray<{ deviceId: string; displayName?: string }>;
+  inviterName: ShareableName;
+  members: ReadonlyArray<{ deviceId: string; displayName?: ShareableName }>;
 }): void {
   void sendGuardianRelay({
     t: "group_join_request",

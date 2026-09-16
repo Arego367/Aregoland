@@ -821,6 +821,7 @@ ok(currentGroupId("") === "", "und ohne Merker gibt es nichts aufzulösen");
 // dieser Lauf. Ein Anker, dessen Wortlaut nicht mehr passt, wird still grün.
 const ts = (await import("typescript")).default;
 const { getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName } = await import("../src/app/lib/app-helpers.ts");
+const { NO_NAME } = await import("../src/app/lib/shareable-name.ts");
 const { loadIdentity } = await import("../src/app/auth/identity.ts");
 const { saveFsk } = await import("../src/app/auth/fsk.ts");
 const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof } =
@@ -857,7 +858,7 @@ buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook
 const empfangsBausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahmeModul,
   askGuardianAboutGroup,
-  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, isSenderAccountBound, isSenderAccountProven,
+  loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
   // Die einzigen Attrappen: zwei React-Setzer. Sie entscheiden nichts, sie
