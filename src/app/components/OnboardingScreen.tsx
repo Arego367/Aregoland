@@ -132,11 +132,23 @@ type Mode = "choice" | "device" | "recover" | "level";
  * Hier stand bis 1702h ein Stern-Symbol in einer `bg-accent-soft`-Kachel — ein
  * Platzhalter fuer die Marke. Das Logo ist die Marke.
  *
- * OHNE Kachel, und das ist die Regel aus 0.1.66, nicht Geschmack: mit Kachel
- * steht das Logo nur dort, wo es sich auf FREMDEM Grund behaupten muss
- * (Homescreen, App-Store, Favicon, Social Media). Auf unserer eigenen Flaeche
- * waere der dunkle Block mit hartem Rand ein Fremdkoerper und im hellen Modus
- * ein Loch auf weisser Seite.
+ * MIT Kachel, eine Fassung in beiden Modi — 0.1.66: „Die Kachel gehoert zum
+ * Logo. Immer, ueberall, ohne Ausnahme." Sie ist kein Rahmen um die Marke,
+ * sondern ein Teil von ihr: das Atom ist aus hellen Werten gezeichnet (Bahnen
+ * `#a5b4fc` bei 0,3–0,5 Deckung, Trabanten `#e0e7ff` bei 0,4–0,8) und setzt
+ * eine dunkle Flaeche voraus — die Kachel IST diese Flaeche. Beide
+ * Vektor-Quellen tragen den `rect`; ein kachelloses Atom kommt in keinem der
+ * Pakete vor.
+ *
+ * Hier stand zwischendurch das Atom OHNE Kachel, und danach kurz eine
+ * Fallunterscheidung (ohne im Dunkeln, mit im Hellen). Beides ist weg, und
+ * zwar gemessen: im Bahnen-Bereich erreicht das kachellose Atom im hellen
+ * Modus 1,37 : 1 und KEINEN einzigen von 768 Punkten ueber 3 : 1 (dunkel
+ * 7,91 : 1 / 5 Punkte). Mit Kachel sind es 6,06 : 1 und 764 von 768 — und das
+ * gilt fuer beide Modi, weil die Kachel den ganzen `viewBox` deckt: jeder
+ * gemessene Punkt liegt auf ihr, nicht auf der App-Flaeche. Damit gibt es
+ * nichts mehr zu unterscheiden. Nach A20 steht hier darum keine feinere
+ * Bedingung, sondern gar keine.
  *
  * NICHT UMFAERBEN. Die Werte sind Marken-Farben, keine Rollen aus 0.1.2 — das
  * Logo liegt 25 Grad neben `--accent` (Marke 277, Akzent 252) und ist bunter.
@@ -152,10 +164,12 @@ type Mode = "choice" | "device" | "recover" | "level";
  * `font-family:"Anthropic Sans"` und Textausrichtung, an Kreisen und Ellipsen,
  * wo nichts davon wirkt (7.859 → 2.235 Bytes bei identischem Bild).
  *
- * Der Verlauf haengt an `useId()` und die `<defs>` liegen IM svg, nicht
- * daneben: der Begruessungs-Block steht auf allen Zustaenden, und eine feste
- * `id` waere doppelt im DOM, sobald je zwei Instanzen gleichzeitig stehen —
- * dann zieht der zweite Verlauf still den ersten (1702j).
+ * Die Verlaeufe haengen an `useId()` und die `<defs>` liegen IM svg, nicht
+ * daneben: eine feste `id` waere doppelt im DOM, sobald je zwei Instanzen
+ * gleichzeitig stehen — dann zieht der zweite Verlauf still den ersten
+ * (1702j). Und es sind ZWEI Verlaeufe mit je eigener Kennung, nicht einer:
+ * teilten sich Kachel und Schein eine, griffe bei zwei Logos auf einem Schirm
+ * fuer beide der des ersten.
  *
  * Kleinste sinnvolle Groesse waeren 32 px; hier sind es 76 aus dem Entwurf.
  * Fuer Screenreader traegt schon die Ueberschrift daneben den Namen, das Bild
@@ -167,7 +181,9 @@ function AregolandLogo() {
   // Fehler, die nichts rot macht — der Verlauf loest dann einfach nicht
   // auf und der Schein hinter dem Kern fehlt still. Ohne sie bleibt der
   // Zaehler (`r0`, `r1`) und damit die Eindeutigkeit.
-  const glow = `aregoland-logo-glow-${useId().replace(/:/g, "")}`;
+  const eigen = `aregoland-logo-${useId().replace(/:/g, "")}`;
+  const bg = `${eigen}-bg`;
+  const glow = `${eigen}-glow`;
   return (
     <svg
       width={76}
@@ -179,11 +195,17 @@ function AregolandLogo() {
       focusable="false"
     >
       <defs>
+        <radialGradient id={bg} cx="50%" cy="40%" r="60%">
+          <stop offset="0%" stopColor="#6366f1" />
+          <stop offset="50%" stopColor="#4f46e5" />
+          <stop offset="100%" stopColor="#1e1b4b" />
+        </radialGradient>
         <radialGradient id={glow} cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#a5b4fc" stopOpacity="0.4" />
           <stop offset="100%" stopColor="#4f46e5" stopOpacity="0" />
         </radialGradient>
       </defs>
+      <rect width="680" height="680" rx="120" fill={`url(#${bg})`} />
       <circle cx="340" cy="340" r="200" fill={`url(#${glow})`} />
       <circle cx="340" cy="340" r="140" fill="none" stroke="#a5b4fc" strokeWidth="1.5" strokeOpacity="0.3" />
       <circle cx="340" cy="340" r="100" fill="none" stroke="#a5b4fc" strokeWidth="1" strokeOpacity="0.2" />
@@ -549,7 +571,30 @@ export default function OnboardingScreen({ onComplete }: Props) {
       <div className="min-h-full flex flex-col items-center px-5 py-8">
         <div className="w-full max-w-md mx-auto space-y-6">
 
-          {/* Begrüßung */}
+          {/* ── Begrüßung: Logo, Überschrift und die Ansage ──
+              EINE Bedingung fuer den ganzen Block, nicht drei Regeln zum
+              Auseinanderhalten (0.1.66, Designer 1702r). Der Eingang hat vier
+              Zustaende, und nur `choice` BEGRUESST; die anderen drei sind
+              Arbeitsseiten und tragen jede ihre eigene Ueberschrift —
+              `doorDeviceTitle`, `doorRecoverTitle`, `fskChoiceTitle`. Der
+              Block stand bis hierher unbedingt, also sagte JEDER der vier
+              Schirme „Willkommen bei Aregoland", der Stufen-Schirm eben
+              zusaetzlich zu seiner Frage: zwei Ueberschriften uebereinander.
+              Das war seit langem so und fiel erst mit dem 76-px-Logo auf.
+
+              Der halbe Schritt waere, nur das Logo zu bedingen — dann bliebe
+              „Willkommen bei Aregoland" ueber „Was willst du ausprobieren?"
+              stehen, also genau der Fehler. Nebenbei kommen rund 160 px
+              zurueck, und zwar auf dem Stufen-Schirm, um dessen Laenge auf
+              kleinen Handys sich Aras gesorgt hat (1702n).
+
+              `mode === "choice"` positiv gefragt und nicht `!== "device"`:
+              `Mode` hat VIER Werte, und der vierte ist die Stufen-Wahl nach
+              dem Anlegen (`level`, 1714). Positiv sind beide Schritte des
+              Eingangs abgedeckt — der Datenschutz-Schirm ist ein Zweig
+              INNERHALB von `choice` —, ein Ausschluss haette `level` still
+              mitgenommen. */}
+          {mode === "choice" && (
           <div className="text-center space-y-3 pt-4">
             <AregolandLogo />
             <h1 className="text-2xl font-bold text-fg">{t("onboarding.welcomeTitle")}</h1>
@@ -575,20 +620,14 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 die Daten-Ansage gebaut wurde — er ist unterrichtet und kann es
                 zurueckdrehen (1702l).
 
-                `mode === "choice"` und nicht `!== "device"`: `Mode` hat VIER
-                Werte, und der vierte ist die Stufen-Wahl nach dem Anlegen
-                (`level`, 1714). Positiv gefragt sind beide Schritte des
-                Eingangs abgedeckt (der Datenschutz-Schirm laeuft unter
-                `choice`) und alle drei Unterseiten aussen vor — dort arbeitet
-                jemand an einer Sache, und derselbe Satz auf vier Schirmen
-                waere Tapete (0.1.59). Ein Ausschluss haette `level` still
-                mitgenommen. */}
-            {mode === "choice" && (
-              <p className="text-sm text-fg-muted leading-relaxed">
-                {t("onboarding.devPhaseWelcomeHint")}
-              </p>
-            )}
+                Die Reichweite steht am Block darueber: derselbe Satz auf
+                vier Schirmen waere Tapete (0.1.59), und die Ansage teilt sie
+                sich mit Logo und Ueberschrift. */}
+            <p className="text-sm text-fg-muted leading-relaxed">
+              {t("onboarding.devPhaseWelcomeHint")}
+            </p>
           </div>
+          )}
 
           {/* ── Datenschutz-Tor: erst lesen + zustimmen, dann die Türen ── */}
           {!consentGiven && (
