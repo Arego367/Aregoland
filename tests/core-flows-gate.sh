@@ -200,6 +200,31 @@ echo "==================================================================="
 echo " KERN-ABLAUF-GATE  (Anruf · Chat · Geraete-Abgleich · Anmelden)"
 echo "==================================================================="
 
+# ── Nur bis Phase 0: der Vorab-Lauf aus AL (Deckblatt 1804) ─────────────────
+# `GATE_NUR_PHASE0=1` faehrt dieses Skript unveraendert bis zum Urteil von
+# Phase 0 und endet dort. KEINE ZWEITE LISTE: was der Vorab-Lauf prueft, ist
+# genau das, was hier oben bis `Phase 0 gruen.` steht — die Platz-Wache und die
+# Node-Wache davor eingeschlossen. Wer hier einen Eintrag aufnimmt, nimmt ihn
+# damit auch in den Vorab-Lauf auf, ohne dass er es wissen muss.
+#
+# Wer das faehrt: AL, gleich nach jedem Push eines Arbeitsordners, gegen einen
+# sauberen Auszug genau des gepushten Commits — und bei Rot an das Deckblatt,
+# das gepusht hat (server/phase0Waechter.ts im AL-Repo). Von Hand geht es
+# genauso: `GATE_NUR_PHASE0=1 bash tests/core-flows-gate.sh`.
+#
+# ER SAGT, WAS ER AUSLAESST (P14). Ein gruener Vorab-Lauf ist kein gruenes
+# Gate: Phase 1, 1b und 2 laufen nicht, und er laeuft auf einer anderen
+# Maschine als das Tor (Kopf dieser Datei). Darum steht das am Anfang UND am
+# Ende der Ausgabe, und die Schlusszeile ist zugleich die Marke, an der AL
+# erkennt, dass der Schalter wirklich gegriffen hat — ohne sie laege ein Lauf
+# vor, der das ganze Gate faehrt.
+GATE_NUR_PHASE0="${GATE_NUR_PHASE0:-}"
+if [ "$GATE_NUR_PHASE0" = 1 ]; then
+  echo " VORAB-LAUF: nur bis zum Ende von Phase 0 (GATE_NUR_PHASE0=1)."
+  echo " Phase 1, 1b und 2 laufen NICHT — gruen hier ist kein gruenes Gate."
+  echo "==================================================================="
+fi
+
 # ── Platz-Wache: /tmp VOR allem anderen ─────────────────────────────────────
 # Ganz vorne, noch vor Phase 0, und das ist der Punkt: Phase 0 beginnt mit
 # `pnpm install`, das selbst nach /tmp schreibt. Eine Wache dahinter kaeme fuer
@@ -1060,6 +1085,10 @@ if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
   exit 1
 fi
 echo "Phase 0 gruen."
+if [ "$GATE_NUR_PHASE0" = 1 ]; then
+  echo "[gate-nur-phase0] ende — Phase 0 gruen; Phase 1, 1b und 2 NICHT gefahren."
+  exit 0
+fi
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
 # Logik-Ebene der vier Ablaeufe ohne Browser. Laeuft vor dem Browser-Lauf →
