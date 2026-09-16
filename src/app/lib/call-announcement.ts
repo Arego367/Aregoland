@@ -19,15 +19,34 @@
  * der Wurzel ist das nicht mehr so.
  */
 import type { CallState, CallType } from "@/app/components/CallOverlay";
+import type { SpaceCallState } from "@/app/lib/space-call-manager";
 
-export interface CallAnnouncement {
-  callState: CallState;
-  callType: CallType;
-  /** Der Name, wie das Fenster ihn kennt — gezeigt wird er erst nach dem Sperr-Riegel. */
-  contactName: string;
-  /** 666k: der Angerufene hat angenommen, seine Leitung baut noch auf. */
-  remoteAcceptPending?: boolean;
-}
+/**
+ * Zwei Fenster melden hierher, und beide über DENSELBEN Weg (1745ay): zwei
+ * Melder für dieselbe Sorte Ereignis liefen auseinander, sobald einer geändert
+ * wird. Das Gruppen-Fenster (`SpaceCallOverlay`) wird genauso erst mit dem Anruf
+ * eingehängt wie das Einzel-Fenster.
+ */
+export type CallAnnouncement =
+  | {
+      kind: "direct";
+      callState: CallState;
+      callType: CallType;
+      /** Der Name, wie das Fenster ihn kennt — gesagt wird er erst nach dem Sperr-Riegel. */
+      contactName: string;
+      /** 666k: der Angerufene hat angenommen, seine Leitung baut noch auf. */
+      remoteAcceptPending?: boolean;
+    }
+  | {
+      kind: "group";
+      groupState: SpaceCallState;
+      /**
+       * Haus- bzw. Gruppenname. Fällt unter DENSELBEN Sperr-Riegel wie ein
+       * Personenname: er sagt, mit wem jemand zusammen ist — nicht weniger als
+       * ein Name, eher mehr (**S16**, wie `SpaceCallOverlay` selbst).
+       */
+      groupName: string;
+    };
 
 type Eintrag = { owner: symbol; value: CallAnnouncement };
 

@@ -6018,6 +6018,7 @@
   "spaceCall": {
     "leaveCallAria": "Anruf verlassen – {{count}} aktiv",
     "joining": "Tritt bei...",
+    "joined": "Du bist im Anruf.",
     "leaving": "Verlasse Anruf...",
     "reconnecting": "Verbindung wird wiederhergestellt …",
     "cancel": "Abbrechen",

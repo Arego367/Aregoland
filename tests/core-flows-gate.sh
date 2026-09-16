@@ -10626,6 +10626,11 @@ PLAYWRIGHT_TESTS=(
   #          Fenster meldet nicht                      4 rot, am Ansage-Halt
   #          Namens-Riegel am Ansager weg              1 rot, „aber ohne Namen"
   #          Zurueckziehen beim Aushaengen weg         1 rot, „keine alte Ansage"
+  #        GRUPPENANRUF (1745ay): `SpaceCallOverlay` meldet ueber denselben Weg —
+  #        Beitreten, im Anruf, Verlassen hoeflich mit Gruppenname; S16 fuer den
+  #        Gruppennamen (Schalter aus/an); Eichung ohne Ansager. Gemessen auf
+  #        160b7c5d: heil 9 von 9 gruen; Gruppe meldet nicht → 3 rot; Namens-
+  #        Riegel fuer die Gruppe weg → 1 rot; kein Zurueckziehen → 1 rot.
   tests/call-announcer.spec.ts
   # S16 AN DER VOLLBILD-SPERRE SELBST (1605): hinter ihr ist NICHTS erreichbar —
   #        weder zu lesen noch auszuloesen. Der Lauf darueber sichert EINEN

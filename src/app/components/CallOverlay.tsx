@@ -253,7 +253,7 @@ export default function CallOverlay({
   const ansageOwner = useRef(Symbol('call-overlay'));
   useEffect(() => {
     const owner = ansageOwner.current;
-    setCallAnnouncement(owner, callState === 'idle' ? null : { callState, callType, contactName, remoteAcceptPending });
+    setCallAnnouncement(owner, callState === 'idle' ? null : { kind: 'direct', callState, callType, contactName, remoteAcceptPending });
   }, [callState, callType, contactName, remoteAcceptPending]);
   useEffect(() => {
     const owner = ansageOwner.current;

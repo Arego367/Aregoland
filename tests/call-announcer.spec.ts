@@ -112,3 +112,71 @@ test('Eichung: ohne stehende Ansage-Stelle schlägt die Messung an', async ({ pa
   expect(a.alert + a.status, 'aber in keiner vorher stehenden Region — die Messung erkennt es').toBe('');
   await page.evaluate((mod) => mod.abraeumen(), m);
 });
+
+// ── Gruppenanruf (1745ay) ────────────────────────────────────────────────────
+// `SpaceCallOverlay` hängt genauso erst am Anruf wie das Einzel-Fenster. Ein
+// EINGEHENDER Gruppenanruf läuft über den Streifen; hier geht es um die Zustände
+// danach, die der Mensch selbst ausgelöst hat — höflich, mit dem Gruppennamen.
+
+test('Gruppenanruf: Beitreten, im Anruf, Verlassen — höflich, mit Gruppenname', async ({ page }) => {
+  const m = await helfer(page);
+  await page.evaluate((mod) => mod.aufbauen({ mitAnsager: true, locked: false, namenErlaubt: false }), m);
+  const t = await page.evaluate((mod) => mod.TEXTE, m) as Record<string, string>;
+  const gruppe = await page.evaluate((mod) => mod.GRUPPE, m) as string;
+
+  await page.evaluate((mod) => mod.gruppenZustand('joining'), m);
+  const a = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  expect(a.sichtbar, 'Anker: das Gruppen-Fenster zeigt den Beitritt').toContain(t.groupJoining);
+  expect(a.status, 'der Beitritt wird höflich angesagt').toContain(t.groupJoining);
+  expect(a.status, 'mit dem Gruppennamen').toContain(gruppe);
+  expect(a.alert, 'nicht dringend').toBe('');
+
+  await page.evaluate((mod) => mod.gruppenZustand('active'), m);
+  const b = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  expect(b.status, 'ob der Beitritt geklappt hat, wird gesagt').toContain(t.groupJoined);
+  expect(b.status, 'der Beitritt steht nicht mehr da').not.toContain(t.groupJoining);
+
+  await page.evaluate((mod) => mod.gruppenZustand('leaving'), m);
+  const c = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  expect(c.status, 'das Verlassen wird gesagt').toContain(t.groupLeaving);
+
+  await page.evaluate((mod) => mod.gruppenZustand('idle'), m);
+  const d = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  expect(d.alert + d.status, 'nach dem Gruppenanruf steht keine alte Ansage mehr da').toBe('');
+  await page.evaluate((mod) => mod.abraeumen(), m);
+});
+
+test('Gruppenanruf S16: hinter der Sperre und Schalter AUS — der Zustand ja, der Gruppenname nein', async ({ page }) => {
+  const m = await helfer(page);
+  await page.evaluate((mod) => mod.aufbauen({ mitAnsager: true, locked: true, namenErlaubt: false }), m);
+  const t = await page.evaluate((mod) => mod.TEXTE, m) as Record<string, string>;
+  const gruppe = await page.evaluate((mod) => mod.GRUPPE, m) as string;
+  await page.evaluate((mod) => mod.gruppenZustand('active'), m);
+  const a = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  // ANKER: angesagt wird überhaupt — sonst bestünde die Abwesenheit trivial.
+  expect(a.status, 'Anker: der Zustand wird angesagt').toContain(t.groupJoined);
+  expect(a.status, 'aber ohne Gruppennamen').not.toContain(gruppe);
+  expect(a.sichtbar, 'und auch sichtbar steht kein Gruppenname').not.toContain(gruppe);
+  await page.evaluate((mod) => mod.abraeumen(), m);
+});
+
+test('Gruppenanruf S16: hinter der Sperre und Schalter AN — der Gruppenname darf gesagt werden', async ({ page }) => {
+  const m = await helfer(page);
+  await page.evaluate((mod) => mod.aufbauen({ mitAnsager: true, locked: true, namenErlaubt: true }), m);
+  const gruppe = await page.evaluate((mod) => mod.GRUPPE, m) as string;
+  await page.evaluate((mod) => mod.gruppenZustand('joining'), m);
+  const a = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  expect(a.status, 'die Wahl des Nutzers gilt auch hier').toContain(gruppe);
+  await page.evaluate((mod) => mod.abraeumen(), m);
+});
+
+test('Eichung Gruppenanruf: ohne stehende Ansage-Stelle schlägt die Messung an', async ({ page }) => {
+  const m = await helfer(page);
+  await page.evaluate((mod) => mod.aufbauen({ mitAnsager: false, locked: false, namenErlaubt: false }), m);
+  const t = await page.evaluate((mod) => mod.TEXTE, m) as Record<string, string>;
+  await page.evaluate((mod) => mod.gruppenZustand('joining'), m);
+  const a = await page.evaluate((mod) => mod.angesagt(), m) as Angesagt;
+  expect(a.sichtbar, 'Anker: der Beitritt steht sichtbar da').toContain(t.groupJoining);
+  expect(a.alert + a.status, 'aber in keiner vorher stehenden Region — die Messung erkennt es').toBe('');
+  await page.evaluate((mod) => mod.abraeumen(), m);
+});

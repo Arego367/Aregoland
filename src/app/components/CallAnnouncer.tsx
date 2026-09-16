@@ -22,8 +22,17 @@ import { getCallAnnouncement, subscribeCallAnnouncement } from "@/app/lib/call-a
  *   eine Auskunft über den Fortgang und keine Absage (0.1.13). Ohne Namen: wen
  *   er anruft, weiß er.
  *
- * Im Gespräch (`active`) sagt dieser Baustein nichts — dort stünde die Dauer, und
- * die änderte sich im Sekundentakt.
+ * Im Gespräch (`active`) sagt dieser Baustein zum Einzelanruf nichts — dort
+ * stünde die Dauer, und die änderte sich im Sekundentakt.
+ *
+ * **Gruppenanruf → `polite`, im höflichen Rahmen** (1745ay): Beitreten, im Anruf,
+ * Verlassen. Den Beitritt hat der Mensch selbst ausgelöst, er erwartet ihn und
+ * weiß, wohin — Fortgang, keine Absage. Anders als beim Einzelanruf sagt er
+ * einmal „du bist im Anruf": der Beitritt kann dauern oder scheitern, und wer
+ * nicht auf den Schirm sieht, erführe sonst nicht, ob er geklappt hat. Mit dem
+ * Gruppennamen, weil ein Gruppenanruf aus mehreren Häusern kommen kann — unter
+ * demselben Sperr-Riegel wie ein Personenname. Ein EINGEHENDER Gruppenanruf
+ * läuft über den Anruf-Streifen (`IncomingCallBanner`), nicht hier.
  *
  * **S16:** Hinter einer Vollbild-Sperre fällt der Name weg, außer „Anruf: wer
  * anruft" erlaubt ihn — dieselbe Regel wie am Streifen und am Fenster. Hier ist
@@ -35,20 +44,27 @@ export default function CallAnnouncer({ locked }: { locked: boolean }) {
   const a = useSyncExternalStore(subscribeCallAnnouncement, getCallAnnouncement, getCallAnnouncement);
   const nameZeigen = !locked || showCallerName();
 
-  const eingehend = a?.callState === "incoming";
+  const einzel = a?.kind === "direct" ? a : null;
+  const gruppe = a?.kind === "group" ? a : null;
+
+  const eingehend = einzel?.callState === "incoming";
   const fortgang =
-    a?.callState === "dialing" ? t(a.remoteAcceptPending ? "call.acceptedConnecting" : "call.dialing")
-    : a?.callState === "ringing" ? t(a.remoteAcceptPending ? "call.acceptedConnecting" : "call.ringing")
-    : a?.callState === "connecting" ? t("call.connecting")
+    einzel?.callState === "dialing" ? t(einzel.remoteAcceptPending ? "call.acceptedConnecting" : "call.dialing")
+    : einzel?.callState === "ringing" ? t(einzel.remoteAcceptPending ? "call.acceptedConnecting" : "call.ringing")
+    : einzel?.callState === "connecting" ? t("call.connecting")
+    : gruppe?.groupState === "joining" ? t("spaceCall.joining")
+    : gruppe?.groupState === "active" ? t("spaceCall.joined")
+    : gruppe?.groupState === "leaving" ? t("spaceCall.leaving")
     : null;
 
   return (
     <>
       <LiveRegion tone="assertive" className="sr-only">
-        {eingehend && nameZeigen && a.contactName && <p>{a.contactName}</p>}
-        {eingehend && <p>{a.callType === "video" ? t("call.incomingVideo") : t("call.incomingAudio")}</p>}
+        {eingehend && nameZeigen && einzel.contactName && <p>{einzel.contactName}</p>}
+        {eingehend && <p>{einzel.callType === "video" ? t("call.incomingVideo") : t("call.incomingAudio")}</p>}
       </LiveRegion>
       <LiveRegion tone="polite" className="sr-only">
+        {fortgang && gruppe && nameZeigen && gruppe.groupName && <p>{gruppe.groupName}</p>}
         {fortgang && <p>{fortgang}</p>}
       </LiveRegion>
     </>

@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { loadFsk } from '@/app/auth/fsk';
 import { showCallerName } from '@/app/lib/notif-content';
+import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { isNativeShell, nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import Button from './Button';
@@ -348,6 +349,23 @@ export default function SpaceCallOverlay({
   const { t } = useTranslation();
   // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
   const nameZeigen = !locked || showCallerName();
+
+  // Den Zustand an die stehende Anruf-Ansage an der App-Wurzel melden (1745ay).
+  // Dieses Fenster wird erst mit dem Gruppenanruf eingehängt (`App.tsx`,
+  // `SpacesScreen`); ein Ansage-Bereich darin käme mit „Tritt bei…" herein und
+  // bliebe stumm (0.1.64) — wer nicht auf den Schirm sieht, erführe weder, dass
+  // der Beitritt läuft, noch, ob er geklappt hat. Beim Aushängen zurückziehen,
+  // sonst stünde die Ansage nach dem Anruf weiter da. Der Name geht roh mit; ob
+  // er gesagt wird, entscheidet `CallAnnouncer` mit dem Sperr-Zustand der App.
+  const ansageOwner = useRef(Symbol('space-call-overlay'));
+  useEffect(() => {
+    const owner = ansageOwner.current;
+    setCallAnnouncement(owner, callState === 'idle' ? null : { kind: 'group', groupState: callState, groupName: spaceName });
+  }, [callState, spaceName]);
+  useEffect(() => {
+    const owner = ansageOwner.current;
+    return () => setCallAnnouncement(owner, null);
+  }, []);
   // EIN Griff statt vieler: jeder Ort, der einen Teilnehmer benennt, geht durch
   // `namen()` — die Kacheln, die Liste und der Hinweis „X teilt den Bildschirm".
   // Wer hier eine Stelle vergisst, verrät genau dort weiter; ein einziger Griff
