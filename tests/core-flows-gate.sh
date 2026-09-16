@@ -242,7 +242,19 @@ bash tests/node-major-guard.sh
 #
 # Zuerst, weil am billigsten: Sekunden statt Minuten und 100% deterministisch
 # (kein Browser, kein WebRTC) — dieselbe Fail-Fast-Logik wie Phase 1 vor Phase 2.
-# Lint vor Typecheck, weil schneller (~6 s vs. ~23 s) — fail-fast auch hier drin.
+#
+# ZWISCHEN den Phasen fail-fast, INNERHALB von Phase 0 nicht (1748). Das
+# Argument oben handelt von der Reihenfolge der PHASEN und traegt innerhalb von
+# Phase 0 nicht: dort ist jeder Eintrag deterministisch, keiner baut auf einem
+# anderen auf, und die Obergrenze dessen, was Sammeln kostet, ist die Summe der
+# Phase selbst. Anhalten beim ersten Rot kostet dagegen eine ganze zweite
+# Gate-Runde samt Stillstand fuer alle: bei Fehler #116 stand im Log nur der
+# Lint-Fehler, dahinter lag in derselben Phase noch der Export-Einordnungs-
+# Waechter rot — wer nur das Gemeldete behob, pushte ins naechste rote Gate.
+# Also sammelt Phase 0 und urteilt am Ende, genau wie
+# `account-export-scope-guard.mjs` es in sich schon tut. Wie das gebaut ist und
+# was ein neuer Eintrag dafuer tragen muss, steht beim Sammler direkt hinter
+# `pnpm install`.
 #
 # WAS HIER AUFGENOMMEN WIRD: Pruefungen, deren Befund schon zu Beginn feststeht
 # und die deterministisch in Sekunden fallen. Die Wachen und Selbsttests weiter
@@ -374,8 +386,69 @@ if [ -n "$nm_speicher" ] && [ "$nm_speicher" != ".pnpm" ]; then
   fi
 fi
 pnpm install --frozen-lockfile
-pnpm lint --quiet
-pnpm typecheck
+
+# ── Ab hier SAMMELT Phase 0 (1748) ──────────────────────────────────────────
+# Begruendung im Kopf der Phase. Jeder Eintrag traegt `|| phase0_rot $? $LINENO`:
+# ein rotes Ende wird gemerkt, die Phase laeuft weiter, und `phase0_urteil` vor
+# Phase 1 nennt ALLE roten Eintraege in einem Block und endet dann rot. Der
+# Block steht ganz unten im Log und damit sicher in den letzten 6000 Zeichen,
+# die deploy.yml ans Failure-Issue haengt — die Meldungen der Eintraege selbst
+# stehen weiter oben in ihrem Abschnitt und koennen herausfallen, die Namen nicht.
+#
+# DER NAME KOMMT AUS DER ZEILE, nicht aus einem zweiten Text daneben: der
+# Sammler liest die Aufrufzeile an `$LINENO` aus dieser Datei. Ein Name, der
+# neben dem Befehl steht, stimmt nur bis zur ersten Umbenennung.
+#
+# WAS DER ANHANG NICHT TRAEGT, BLEIBT FAIL-FAST — und zwar bewusst an zwei
+# Stellen, weil dahinter nichts mehr etwas aussagt:
+#   * alles VOR dieser Zeile: Symlink- und Entfuehrungs-Wache und `pnpm install`.
+#     Ohne lockfile-konformes node_modules meldeten Lint und Typecheck "Cannot
+#     find module" statt ihres eigentlichen Befunds.
+#   * `ensure_native_dep` weiter unten: ohne benutzbares better-sqlite3 bootet
+#     der Export-Waechter nicht.
+# Bricht eine dieser Voraussetzungen ab, geht das bis dahin Gesammelte trotzdem
+# nicht verloren: die EXIT-Falle gibt es aus. Dieselbe Falle faengt einen neuen
+# Eintrag, der den Anhang vergisst — er haelt die Phase dann an wie vor 1748,
+# aber nichts davor Gemerkte verschwindet still.
+#
+# WER EINEN EINTRAG AUFNIMMT: er haengt den Anhang an und baut auf keinem
+# anderen Eintrag auf. Braucht er etwas, das ein anderer erst herstellt, ist das
+# eine Voraussetzung und steht ohne Anhang davor.
+#
+# Keine Funktion und kein `( … )` als Eintrag: hinter `||` gilt `set -e` darin
+# nicht mehr, und ein Fehler mitten im Rumpf gaebe gruen zurueck, sobald der
+# letzte Befehl gelingt. Eigene Prozesse (`node`, `bash`, `python3`, `pnpm`)
+# betrifft das nicht — ihr Ausgang ist ihr eigenes Urteil.
+PHASE0_ROT=()
+phase0_rot() {  # <ausgang> <zeile>
+  local aufruf
+  aufruf="$(sed -n "${2}p" tests/core-flows-gate.sh)"
+  aufruf="${aufruf%% || phase0_rot*}"
+  PHASE0_ROT+=("Ausgang $1 — $aufruf")
+  echo "   ↳ Phase 0: '$aufruf' rot (Ausgang $1) — gemerkt, die Phase laeuft weiter."
+}
+phase0_urteil() {  # <ende|abbruch>
+  [ "${#PHASE0_ROT[@]}" -gt 0 ] || return 0
+  echo
+  echo "==================================================================="
+  if [ "$1" = abbruch ]; then
+    echo " Phase 0 ABGEBROCHEN (Meldung direkt darueber)."
+    echo " Davor schon rot — ${#PHASE0_ROT[@]} Eintrag/Eintraege:"
+  else
+    echo " Phase 0 ROT — ${#PHASE0_ROT[@]} Eintrag/Eintraege, alle gesammelt:"
+  fi
+  local e
+  for e in "${PHASE0_ROT[@]}"; do
+    echo "   • $e"
+  done
+  echo " Die Meldung jedes Eintrags steht oben in seinem Abschnitt. Alle beheben,"
+  echo " bevor gepusht wird — jeder einzelne haelt den Deploy fuer alle an."
+  echo "==================================================================="
+}
+trap 'phase0_urteil abbruch' EXIT
+
+pnpm lint --quiet || phase0_rot $? $LINENO
+pnpm typecheck || phase0_rot $? $LINENO
 
 # Vorab-Wache: keine feste Wartezeit als letzte Schranke vor dem Setzen von
 # Konto-Daten (Deckblatt 1069).
@@ -396,7 +469,7 @@ pnpm typecheck
 #
 # Die Wache traegt ihre eigene Begruendung, ihre Grenzen und die benannte
 # Ausnahme (`// feste-wartezeit-ok: <Grund>`) im Kopf der Datei.
-node tests/fixed-wait-guard.mjs
+node tests/fixed-wait-guard.mjs || phase0_rot $? $LINENO
 
 # ── Liegt jedes Modul, das der Signaling-Container braucht, auch IM Image? ────
 #
@@ -419,7 +492,7 @@ node tests/fixed-wait-guard.mjs
 #
 # Sechs Halte, je ein eigener Mutant, dazu ein Gruen-Mutant (alles umbenannt,
 # nichts kaputt → bleibt gruen). Zahlen im Kopf der Datei.
-node tests/signaling-image-vollstaendig.mjs
+node tests/signaling-image-vollstaendig.mjs || phase0_rot $? $LINENO
 
 # Dieselbe Krankheit auf der Node-Seite (Deckblatt 1539): eine feste Wartezeit
 # als letzte Schranke vor einer `expect`-Zeile in `tests/*.mjs`.
@@ -441,7 +514,7 @@ node tests/signaling-image-vollstaendig.mjs
 # ganzen Smoke-Block angeschlagen — fuer eine Meldung, die schon vorher feststeht.
 #
 # Begruendung, Grenzen und die benannte Ausnahme stehen im Kopf der Datei.
-node tests/smoke-fixed-wait-guard.mjs
+node tests/smoke-fixed-wait-guard.mjs || phase0_rot $? $LINENO
 
 # Selbsttest des Deploy-Waechters (Aufgabe 1161). Gleiche Klasse wie die Wache
 # darueber: reine Rechen-Pruefung mit erfundenen Commit-Listen, kein Netz, kein
@@ -473,7 +546,7 @@ node tests/smoke-fixed-wait-guard.mjs
 # (ohne sie zweimal die Stunde ein Kommentar), die Entwarnung als NEUES Issue
 # statt als Kommentar, und der weggelassene Aufruf in main(), bei dem die
 # ganze Regel richtig bleibt und trotzdem niemand sie ruft.
-python3 -B tests/deploy-watchdog-selftest.py
+python3 -B tests/deploy-watchdog-selftest.py || phase0_rot $? $LINENO
 
 # Selbsttest der Deploy-SSH-Hilfe (Aufgabe 1360). Dieselbe Klasse wie die zwei
 # darueber: reine Rechen-Pruefung mit einer ssh-Attrappe, kein Netz, kein Server,
@@ -501,7 +574,7 @@ python3 -B tests/deploy-watchdog-selftest.py
 # Heredoc-Einrueckung kaputt. Nicht gefangen — und nachgewiesen gleichwertig,
 # also keine Luecke: `-ne 255` zu `-eq 0` (die Zeile ist nur ein Schnellweg, das
 # Urteil faellt am grep darunter; Fall-Matrix ueber fuenf Faelle identisch).
-bash tests/deploy-ssh-retry-selftest.sh
+bash tests/deploy-ssh-retry-selftest.sh || phase0_rot $? $LINENO
 
 # Selbsttest des SSH-Flut-Waechters (Aufgabe 1359e). Dieselbe Klasse wie die
 # drei darueber: reine Rechen-Pruefung mit erfundenen Messwerten, kein Netz,
@@ -527,7 +600,7 @@ bash tests/deploy-ssh-retry-selftest.sh
 # ignoriert; toter Dienst ignoriert; falscher fail2ban-Port ignoriert; leere
 # Erlaubnis-Liste ignoriert; neu eskalierte Bereiche ignoriert; Messung ohne
 # Hostnamen als gesund gewertet; Wurf-Zaehler loest faelschlich aus.
-python3 -B tests/ssh-flut-waechter-selftest.py
+python3 -B tests/ssh-flut-waechter-selftest.py || phase0_rot $? $LINENO
 
 # Report texts with real umlauts. Same class as the selftests above: pure
 # computation, no network, no server, no browser.
@@ -549,7 +622,7 @@ python3 -B tests/ssh-flut-waechter-selftest.py
 # selector function, and on a new report site in a workflow and in a script.
 # Green on three controls: legitimate ue/ss words in a payload, a transliterated
 # log line, a transliterated YAML comment.
-python3 -B tests/report-texts-umlaut-selftest.py
+python3 -B tests/report-texts-umlaut-selftest.py || phase0_rot $? $LINENO
 
 # Selbsttest der Platz-Wache (Aufgabe 1481). Dieselbe Klasse wie die vier
 # darueber: reine Rechen-Pruefung, kein Netz, kein Server, kein Browser, und sie
@@ -600,7 +673,7 @@ python3 -B tests/report-texts-umlaut-selftest.py
 # laeuft dieser Selbsttest im Gate nicht mehr und meldet darum auch nichts. Kein
 # Pruefwerkzeug bemerkt seine eigene Abschaltung. Die Zeile, die den Aufruf
 # prueft, hilft nur dem, der den Selbsttest von Hand startet.
-bash tests/tmp-space-guard-selftest.sh
+bash tests/tmp-space-guard-selftest.sh || phase0_rot $? $LINENO
 
 # Selbsttest der drei Port-Wachen (Deckblatt 1269). Dieselbe Klasse wie die sechs
 # darueber: reine Textpruefung gegen einen kleinen Wegwerf-Baum in /tmp, kein
@@ -636,7 +709,7 @@ bash tests/tmp-space-guard-selftest.sh
 # steht, laeuft gruen durch und sieht damit aus wie ein Prueflauf, der nichts
 # taugt — der bequeme Schluss waere "raus damit" gewesen. Die Messung hat den
 # Mutanten deshalb VOR dem Lesen belegt und lieber gar kein Ergebnis gemeldet.
-bash tests/port-waechter-selftest.sh
+bash tests/port-waechter-selftest.sh || phase0_rot $? $LINENO
 
 # Selbsttest der Ablage-Wache (Deckblatt 1558b). Dieselbe Klasse wie die sechs
 # darueber: reine Textpruefung gegen einen kleinen Wegwerf-Baum, kein Netz, kein
@@ -677,7 +750,7 @@ bash tests/port-waechter-selftest.sh
 # eines Block-Kommentars, die weder mit // noch mit * beginnt), und genau der
 # steht jetzt im Selbsttest. Steht hier, weil der bequeme Schluss beide Male
 # "die Regel taugt nichts, raus damit" gewesen waere.
-bash tests/smoke-tmp-waechter-selftest.sh
+bash tests/smoke-tmp-waechter-selftest.sh || phase0_rot $? $LINENO
 
 # Selbsttest der Frontend-Bau-Entscheidung (Aufgabe 1476). Dieselbe Klasse wie
 # die fuenf darueber: reine Rechen-Pruefung mit kleinen Wegwerf-Git-Repos und
@@ -737,7 +810,7 @@ bash tests/smoke-tmp-waechter-selftest.sh
 # Zeilenenden weg, eine reine Leerzeile wird damit zur leeren Zeichenkette und
 # `[ -n … ]` sagt korrekt „nichts ausserhalb". Sie bleiben trotzdem stehen: ohne
 # sie zaehlt die Meldung eine Datei zu viel und benennt den Grund falsch (P14).
-bash tests/frontend-build-needed-selftest.sh
+bash tests/frontend-build-needed-selftest.sh || phase0_rot $? $LINENO
 
 # Selbsttest: Gate und Deploy arbeiten an EINEM Stand (Aufgabe 1909). Das Gate
 # loest `origin/main` selbst auf und reicht ihn als Job-Ausgabe weiter; jeder
@@ -754,7 +827,7 @@ bash tests/frontend-build-needed-selftest.sh
 # `q` entfernt (mehrere Stand-Zeilen landen in der Ausgabe); Ausgabe doppelt
 # geschrieben; `|| rc=$?` entfernt (Stand bei rotem Gate verloren); Uebernahme
 # per grep je Zeile statt `[[ =~ ]]`; Uebernahme hinter einer Bedingung.
-bash tests/deploy-gate-stand-selftest.sh
+bash tests/deploy-gate-stand-selftest.sh || phase0_rot $? $LINENO
 
 # ── Das Urteil ueber einen roten Phase-2-Bericht (1613) ────────────────────
 # Es entscheidet ganz unten, ob ein rotes Gate einen zweiten, zeitlich
@@ -765,7 +838,7 @@ bash tests/deploy-gate-stand-selftest.sh
 # kuenstliche Berichte, kein Browser, kein Port. Zahlen (5 saubere Laeufe, 10
 # rote Mutanten, 1 Umbenennungs-Mutant der gruen bleiben muss) stehen im Kopf
 # des Selbsttests und nur dort.
-bash tests/gate-transport-verdict-selftest.sh
+bash tests/gate-transport-verdict-selftest.sh || phase0_rot $? $LINENO
 
 # ── Der Platz-Abtaster (1792) ──────────────────────────────────────────────
 # Aus demselben Grund hier: er laeuft in JEDEM Lauf, wird aber NIE rot — er ist
@@ -778,7 +851,7 @@ bash tests/gate-transport-verdict-selftest.sh
 # wird. Er haelt ausserdem Abtaster und Urteil gegeneinander: ein Merker in
 # einer Form, die das Urteil nicht versteht, waere in beiden Selbsttests
 # einzeln gruen und zusammen wertlos.
-bash tests/gate-space-sampler-selftest.sh
+bash tests/gate-space-sampler-selftest.sh || phase0_rot $? $LINENO
 
 # ── Signaling-Server-Abhaengigkeiten — der Lauf darunter braucht sie ────────
 # (Der Block stand frueher vor Phase 2, dann vor Phase 1; seit 1550b steht er in
@@ -979,8 +1052,13 @@ ensure_native_dep signaling-server better-sqlite3 'new (require("better-sqlite3"
 # Eintrags-Geruest), und 5/5 rot im wo-Smoke, der dann abbricht statt die
 # Tabelle still zu ueberspringen. Eine uebersprungene Tabelle saehe aus wie eine
 # gepruefte.
-node signaling-server/account-export-scope-guard.mjs
+node signaling-server/account-export-scope-guard.mjs || phase0_rot $? $LINENO
 
+trap - EXIT
+if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
+  phase0_urteil ende
+  exit 1
+fi
 echo "Phase 0 gruen."
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
