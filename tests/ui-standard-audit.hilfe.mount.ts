@@ -7,8 +7,8 @@
  * hat keinen naechsten Ort mehr.
  *
  * WAS DIE HILFE AN PORTALEN HAT (1258): das Konto-Menue am Avatar, sonst
- * nichts. Alle sieben Unterseiten — Anliegen, Meine Anliegen, Bedienung,
- * Sicherheits-Fragen, Notfall, Diagnose, Datenschutz — sind reine Lese- und
+ * nichts. Alle acht Unterseiten — Anliegen, Meine Anliegen, Bedienung,
+ * Sicherheits-Fragen, Notfall, Diagnose, Datenschutz, Nutzungsbedingungen — sind reine Lese- und
  * Listen-Schirme; keine oeffnet einen Dialog, ein Blatt oder ein Punkt-Menue,
  * und eine handgebaute Ueberlagerung (`fixed inset-0` ohne Dialog-Rolle, die
  * tueckischste Blindstelle aus 0.1.8) steht in keiner von ihnen.
@@ -92,6 +92,16 @@ export const CASES: AuditCases = {
     deck: '2',
     modus: 'ansicht',
     open: ['button:has-text("Datenschutz")'],
+    render: hilfe,
+  },
+  /**
+   * Die Nutzungsbedingungen (1718) — der zweite Rechtstext, gleiche Machart,
+   * dazu fette Stellen und Zwischen-Ueberschriften im Fliesstext.
+   */
+  'hilfe/nutzungsbedingungen': {
+    deck: '2',
+    modus: 'ansicht',
+    open: ['button:has-text("Nutzungsbedingungen")'],
     render: hilfe,
   },
   /**

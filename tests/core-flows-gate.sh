@@ -1558,6 +1558,20 @@ SMOKE_TESTS=(
   #        Funktionsdefinition statt den Listen-Eintrag — der Vergleich war
   #        immer wahr. Sie sieht jetzt nur die Plugin-Liste an.
   tests/al-id-regeln-seite.smoke.mjs
+  # NUTZUNGSBEDINGUNGEN (1718, DSA Art. 14) — in der Hilfe der App UND
+  #        erzeugt unter `aregoland.eu/nutzungsbedingungen`. Beide Fassungen
+  #        lesen EINEN Aufbau (src/app/lib/terms-of-service.ts) und die Texte
+  #        spaces.officialTerms* — still kaputt geht es darum an den Naehten:
+  #        ein Schluessel fehlt in de.json (roher Name in der App), ein neuer
+  #        Absatz steht in de.json, aber in keinem Aufbau (in keiner Fassung zu
+  #        sehen), eine Auszeichnung, die die Seite nicht kennt, nginx-Block
+  #        weg, Kuerzel nicht gesperrt, Plugin nicht registriert.
+  #        Netzlos, datenbankfrei, unter einer Sekunde.
+  #        Gegenprobe, je einzeln eingebaut: Absatz aus dem Aufbau gestrichen
+  #        -> rot; try_files in aregoland.conf verbogen -> rot; aus
+  #        SHADOWED_URL_SLUGS raus -> rot; <i> statt <b> in de.json -> rot.
+  #        Heiler Stand 29 von 29 gruen.
+  tests/nutzungsbedingungen-seite.smoke.mjs
   # PREIS-AUSSAGEN (Grundsatz P15, seit 1290): Aregoland wird VERKAUFT — ein
   #        Preis in Euro ist richtig und wird nicht mehr beanstandet. Der Test
   #        haelt die drei Saetze fest, die P15 zieht: keine Zusage in die

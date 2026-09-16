@@ -691,6 +691,14 @@ jobs:
               [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum antwortet $IM_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
               curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
                 || { echo "aregoland.eu/impressum antwortet zwar, traegt aber das Impressum nicht (Kuerzel-Rueckfall statt location = /impressum?)"; exit 1; }
+              # Die Nutzungsbedingungen (1718, DSA Art. 14) — erzeugt beim Bauen,
+              # gleiche Bauart der Auslieferung. Gemessen an einem Satz aus
+              # Abschnitt 5, nicht an der Ueberschrift: die stuende auch in einer
+              # halb leeren Seite.
+              NB_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/nutzungsbedingungen)
+              [ "$NB_CODE" = "200" ] || { echo "aregoland.eu/nutzungsbedingungen antwortet $NB_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              curl -sk https://aregoland.eu/nutzungsbedingungen | grep -q "Wann wir dir etwas wegnehmen" \
+                || { echo "aregoland.eu/nutzungsbedingungen antwortet zwar, traegt aber die Bedingungen nicht (Kuerzel-Rueckfall statt location = /nutzungsbedingungen?)"; exit 1; }
               # 1420v: Alle drei App-Adressen liefern die App SELBST aus — kein
               # Sprung mehr von .de/.com auf .eu (Aras: keine Verlinkung, das
               # werde als Spam gesehen). Ein 301/302 hier hiesse, der

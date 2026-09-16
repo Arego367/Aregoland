@@ -220,6 +220,7 @@ test.describe('Weg zu Aregolands Rechtsseiten', () => {
     await mount(page, 'leer');
     await expect(page.locator(`${HOST} a[href="/impressum"]`)).toHaveCount(1);
     await expect(page.locator(`${HOST} a[href="/datenschutz"]`)).toHaveCount(1);
+    await expect(page.locator(`${HOST} a[href="/nutzungsbedingungen"]`)).toHaveCount(1);
     // Gegenprobe zur Abgrenzung: der Verweis des HAUSES fehlt hier weiterhin,
     // weil es seinen Abschnitt nicht gibt (**P14**).
     await expect(page.locator(`${HOST} a[href="#recht-datenschutz"]`)).toHaveCount(0);
@@ -256,11 +257,12 @@ test.describe('Weg zu Aregolands Rechtsseiten', () => {
     const ziele = await page
       .locator(`${HOST} a[href^="/"]`)
       .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
-    expect(ziele).toEqual(['/impressum', '/datenschutz']);
+    expect(ziele).toEqual(['/impressum', '/datenschutz', '/nutzungsbedingungen']);
 
     for (const [ziel, ueberschrift] of [
       ['/impressum', 'Impressum'],
       ['/datenschutz', 'Datenschutzerklärung'],
+      ['/nutzungsbedingungen', 'Nutzungsbedingungen'],
     ] as const) {
       const antwort = await page.goto(ziel);
       expect(antwort?.status(), `${ziel} antwortet nicht`).toBe(200);
@@ -279,7 +281,7 @@ test.describe('Weg zu Aregolands Rechtsseiten', () => {
     await mount(page, 'leer');
     const verweise = page.locator(`${HOST} a[href^="/"]`);
     const anzahl = await verweise.count();
-    expect(anzahl).toBe(2);
+    expect(anzahl).toBe(3);
     for (let i = 0; i < anzahl; i++) {
       const box = await verweise.nth(i).boundingBox();
       expect(box!.height, `Verweis ${i} ist zu flach`).toBeGreaterThanOrEqual(44);

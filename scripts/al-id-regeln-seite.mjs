@@ -116,8 +116,11 @@ export function markdownZuHtml(markdown) {
  * Stil-Datei einzuziehen wäre ein Umbau an vier Seiten und stand nicht im
  * Auftrag; hier dem Bestand zu folgen ist ehrlicher als einen vierten,
  * abweichenden Weg zu eröffnen.
+ *
+ * Exportiert, weil die zweite erzeugte Seite (`nutzungsbedingungen-seite.ts`)
+ * ihn mitbenutzt, statt eine fünfte Kopie anzulegen.
  */
-const STIL = `
+export const STIL = `
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
     body {

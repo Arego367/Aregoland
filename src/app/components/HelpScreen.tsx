@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox, FileText } from "lucide-react";
+import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, Inbox, FileText, ScrollText } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import { useSupportUnread } from "@/app/hooks/use-support-unread";
@@ -14,8 +14,9 @@ const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
 const SupportChatTab = lazy(() => import("./SupportChatTab"));
 const SupportTicketsTab = lazy(() => import("./SupportTicketsTab"));
 const PrivacyPolicyTab = lazy(() => import("./PrivacyPolicyTab"));
+const TermsOfServiceTab = lazy(() => import("./TermsOfServiceTab"));
 
-type HelpSubmenu = "main" | "support" | "tickets" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy";
+type HelpSubmenu = "main" | "support" | "tickets" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms";
 
 interface HelpScreenProps {
   onBack: () => void;
@@ -176,6 +177,13 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
       </Suspense>
     );
   }
+  if (active === "terms") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <TermsOfServiceTab onBack={goMain} {...accountSlots} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -285,6 +293,22 @@ export default function HelpScreen({ onBack, identity, initialBedienungFile, onI
                   <FileText size={20} aria-hidden="true" />
                 </div>
                 <span className="font-medium">{t("help.privacy")}</span>
+              </div>
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+            </button>
+
+            {/* 1718: Die Nutzungsbedingungen (DSA Art. 14) stehen neben der
+                Datenschutzerklärung — zwei Rechtstexte, ein Platz. Keine
+                Zustimmung: sie müssen dastehen, nicht abgenickt werden. */}
+            <button
+              onClick={() => setActive("terms")}
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-icon-cyan-soft p-2 rounded-lg text-icon-cyan">
+                  <ScrollText size={20} aria-hidden="true" />
+                </div>
+                <span className="font-medium">{t("help.terms")}</span>
               </div>
               <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
             </button>

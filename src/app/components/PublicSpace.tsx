@@ -236,6 +236,9 @@ const FUSS_LINK =
 const PLATTFORM_RECHTSSEITEN = [
   { href: '/impressum', text: 'Impressum von Aregoland' },
   { href: '/datenschutz', text: 'Datenschutz von Aregoland' },
+  // 1718: DSA Art. 14 — wer hier ohne Konto landet, erreicht die Hilfe der App
+  // nicht; die Bedingungen müssen trotzdem dastehen.
+  { href: '/nutzungsbedingungen', text: 'Nutzungsbedingungen von Aregoland' },
 ] as const;
 
 /**

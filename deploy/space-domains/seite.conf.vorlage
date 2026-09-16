@@ -93,6 +93,18 @@ server {
         try_files /datenschutz.html =404;
         add_header Cache-Control "public, max-age=3600" always;
     }
+    location = /nutzungsbedingungen {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /nutzungsbedingungen.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
+    location = /nutzungsbedingungen/ {
+        include /etc/nginx/snippets/hsts.conf;
+        gzip on;
+        try_files /nutzungsbedingungen.html =404;
+        add_header Cache-Control "public, max-age=3600" always;
+    }
     location = /al-id-regeln {
         include /etc/nginx/snippets/hsts.conf;
         gzip on;

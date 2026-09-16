@@ -6,6 +6,7 @@ import { execSync } from 'child_process'
 // Die oeffentliche Seite /al-id-regeln entsteht aus der Bedienungs-Hilfe.
 // Eigenes Modul, damit der Pruef-Lauf denselben Weg messen kann wie der Bau.
 import * as AL_ID_REGELN from './scripts/al-id-regeln-seite.mjs'
+import * as NUTZUNGSBEDINGUNGEN from './scripts/nutzungsbedingungen-seite'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -580,14 +581,37 @@ function oeffentlicheSeiteBauenPlugin(): Plugin {
  */
 function alIdRegelnSeitePlugin(): Plugin {
   const quelle = path.resolve(projectDir, AL_ID_REGELN.QUELL_DATEI);
+  return erzeugteSeitePlugin('aregoland-al-id-regeln-seite', AL_ID_REGELN.SEITEN_PFAD, () =>
+    AL_ID_REGELN.seiteAusDatei(quelle),
+  );
+}
+
+/**
+ * Vite plugin: die öffentliche Seite `/nutzungsbedingungen` (Deckblatt 1718).
+ *
+ * Gleiche Bauart wie `/al-id-regeln`: erzeugt, nicht abgelegt. Der Wortlaut
+ * kommt aus `de.json` (`spaces.officialTerms*`), der Aufbau aus
+ * `src/app/lib/terms-of-service.ts` — dieselben Quellen, die die Hilfe der App
+ * liest. Eine zweite, getippte Fassung wie bei der Datenschutzerklärung gibt es
+ * darum nicht. Steht aus demselben Grund VOR `oeffentlicheSeiteDevPlugin`.
+ */
+function nutzungsbedingungenSeitePlugin(): Plugin {
+  const quelle = path.resolve(projectDir, NUTZUNGSBEDINGUNGEN.QUELL_DATEI);
+  return erzeugteSeitePlugin('aregoland-nutzungsbedingungen-seite', NUTZUNGSBEDINGUNGEN.SEITEN_PFAD, () =>
+    NUTZUNGSBEDINGUNGEN.seiteAusDatei(quelle),
+  );
+}
+
+/**
+ * Eine erzeugte Seite: beim Bauen als `<pfad>.html` in den Ausgabe-Ordner, im
+ * Dev-Server unter `/<pfad>` beantwortet. nginx liefert sie live über eine
+ * eigene `location =` aus (deploy/nginx/aregoland.conf).
+ */
+function erzeugteSeitePlugin(name: string, seitenPfad: string, seite: () => string): Plugin {
   let outDir = '';
 
-  function seite(): string {
-    return AL_ID_REGELN.seiteAusDatei(quelle);
-  }
-
   return {
-    name: 'aregoland-al-id-regeln-seite',
+    name,
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir);
     },
@@ -597,23 +621,23 @@ function alIdRegelnSeitePlugin(): Plugin {
     closeBundle() {
       if (!outDir) return;
       mkdirSync(outDir, { recursive: true });
-      writeFileSync(path.join(outDir, `${AL_ID_REGELN.SEITEN_PFAD}.html`), seite());
+      writeFileSync(path.join(outDir, `${seitenPfad}.html`), seite());
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pfad = (req.url ?? '').split('?')[0].replace(/\/$/, '');
-        if (pfad !== `/${AL_ID_REGELN.SEITEN_PFAD}` && pfad !== `/${AL_ID_REGELN.SEITEN_PFAD}.html`) {
+        if (pfad !== `/${seitenPfad}` && pfad !== `/${seitenPfad}.html`) {
           return next();
         }
         let html: string;
         try {
           html = seite();
         } catch (e) {
-          // Beim Entwickeln laut sein: fehlt der Abschnitt, ist die Seite leer,
-          // und das fällt sonst erst dem Käufer auf.
+          // Beim Entwickeln laut sein: fehlt die Quelle, ist die Seite leer,
+          // und das fällt sonst erst dem Besucher auf.
           res.statusCode = 500;
           res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-          res.end(`al-id-regeln: ${(e as Error).message}`);
+          res.end(`${seitenPfad}: ${(e as Error).message}`);
           return;
         }
         res.statusCode = 200;
@@ -639,7 +663,8 @@ function alIdRegelnSeitePlugin(): Plugin {
 // und die Seite meldet „Diese Seite existiert nicht" — live steht sie da.
 // `al-id-regeln` steht hier BEWUSST nicht mit drin, obwohl es eine eigene
 // `location =` hat: die Seite ist nicht abgelegt, sondern erzeugt, und
-// `alIdRegelnSeitePlugin` beantwortet den Pfad im Dev-Server schon vorher. Der
+// `alIdRegelnSeitePlugin` beantwortet den Pfad im Dev-Server schon vorher (ebenso
+// `nutzungsbedingungen` über `nutzungsbedingungenSeitePlugin`). Der
 // Zweck dieser Liste — im Dev nicht in den Kuerzel-Rueckfall zu fallen — ist
 // damit erfuellt; ein Eintrag hier wuerde die Adresse auf eine `public/`-Datei
 // umschreiben, die es nicht gibt, und 404 liefern.
@@ -898,6 +923,8 @@ export default defineConfig(({ command }) => ({
     // Vor oeffentlicheSeiteDevPlugin: das dort schriebe `/al-id-regeln` auf eine
     // `public/`-Datei um, die es nicht gibt (die Seite wird erzeugt).
     alIdRegelnSeitePlugin(),
+    // Aus demselben Grund davor: auch `/nutzungsbedingungen` wird erzeugt.
+    nutzungsbedingungenSeitePlugin(),
     // Nach devServerRootPlugin: beide hängen ihre Middleware vor Vites eigene,
     // in dieser Reihenfolge. `/__dev-server-root` bliebe zwar ohnehin
     // unangetastet (führender Unterstrich), aber wer zuerst dransteht, gewinnt.

@@ -1322,6 +1322,8 @@ const RESERVED_URL_SLUGS = new Set([
   // Hauptseiten-Host unter genau diesem Pfad (eigene `location =`), ein Haus
   // mit diesem Kuerzel bekaeme also eine Adresse, die seine Seite nie ausliefert.
   'al-id-regeln',
+  // 1718: die Nutzungsbedingungen — gleicher Grund, eigene `location =`.
+  'nutzungsbedingungen',
 ]);
 
 // Die Teilmenge, die auch der Weg VON HAND nicht vergeben darf (1434).
@@ -1352,7 +1354,7 @@ const RESERVED_URL_SLUGS = new Set([
 // Pfad, und dagegen wird hier nicht auf Verdacht entschieden.
 const SHADOWED_URL_SLUGS = new Set([
   'assets', 'datenschutz', 'impressum', 'konto-loeschen', 'get', 'public-root',
-  'al-id-regeln',
+  'al-id-regeln', 'nutzungsbedingungen',
 ]);
 
 // 1545: Die FORM der automatischen Haus-Adresse — `aregoland.eu/al-h-1001d`.
@@ -18125,8 +18127,12 @@ const server = createServer(async (req, res) => {
   // echte Founder/Admin-Rollen-Prüfung kann der Server NICHT leisten — er führt
   // bewusst kein Mitglieder-Roster (Server-weiß-wenig-Prinzip). Die Signatur
   // bindet den Eintrag aber unfälschbar an eine echte Identität (belastbarer
-  // set_by-Audit-Trail, kein anonymer Massen-Missbrauch); die Founder/Admin-Gate
-  // bleibt im Client (canSetSpaceBan). Die volle Bann-Liste samt reason bekommt
+  // set_by-Audit-Trail, kein anonymer Massen-Missbrauch). Eine benannte
+  // Rollen-Prüfung gibt es auch im Client NICHT: der Weg zum Bann ist allein der
+  // Meldungen-Reiter (`ReportsTab`), und den zeigt `SpacesScreen.tsx` nur, wenn
+  // eine der eigenen Rollen Empfänger einer Meldung ist (`myReportInbox`). Wer
+  // die Anfrage selbst signiert, kommt daran vorbei — das ist die Lage, kein
+  // Riegel. Die volle Bann-Liste samt reason bekommt
   // bei /space-bans-for-user nur der Betroffene selbst (callerId == device_id).
 
   if (req.method === 'POST' && req.url === '/space-ban') {

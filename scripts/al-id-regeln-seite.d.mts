@@ -9,6 +9,7 @@
 export const QUELL_DATEI: string
 export const QUELL_ABSCHNITT: string
 export const SEITEN_PFAD: string
+export const STIL: string
 export function abschnittHolen(markdown: string, ueberschrift?: string): string
 export function markdownZuHtml(markdown: string): string
 export function seiteBauen(markdown: string): string
