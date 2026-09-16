@@ -83,6 +83,13 @@ import { OVERLAY_HOST_ATTR, ShieldedContext } from "@/app/components/ui/overlay"
  * Ebene, und dieser Fang erkennt sie an genau dieser Spur wieder. Eine Ebene,
  * die der SPERR-SCHIRM selbst aufmacht, steht außerhalb des Anbieters, bekommt
  * die Spur nicht und bleibt bedienbar.
+ *
+ * Umgekehrt darf die stillgelegte Ebene die SPERRE nicht mitsperren: ihre
+ * Riegel am Rumpf (`body` ohne Druck, `aria-hidden` auf `#root`) träfen den
+ * Sperr-Schirm, der in `#root` liegt. Solange {@link ShieldedContext} wahr ist,
+ * lässt sie sie darum los (`useAriaHideOutside`, `useBlockOutsidePointerEvents`
+ * in `ui/overlay.tsx`, Aufgabe 1732) — still bleibt die App trotzdem, weil
+ * dieser Baustein und das `inert` der Ebene dafür reichen.
  */
 
 /**

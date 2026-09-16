@@ -99,10 +99,21 @@ export function useOverlayHost(active: boolean): HTMLElement | null {
   useEffect(() => {
     if (!host || !abgeschirmt) return;
     host.setAttribute("inert", "");
-    host.setAttribute("aria-hidden", "true");
+    // Über denselben Zähler wie `useAriaHideOutside`: eine Ebene, die der
+    // Sperr-Schirm selbst aufmacht, blendet diese Ebene auch aus — wer zuerst
+    // loslässt, darf den Wert des anderen nicht mitnehmen.
+    hideFromReaders(host);
+    // Und nicht mehr gezeichnet: `inert` nimmt die Ebene aus Fokus und Zeiger,
+    // aber nicht aus dem Bild. Gemessen stand ein Menü (z-[71]) sichtbar über
+    // der Konto-Sperre (`AccountLockedModal`, z-[70]) — S16 ist „niemand SIEHT etwas",
+    // nicht nur „niemand bedient etwas". Über die Stapel-Höhe ist das nicht zu
+    // lösen, eine Ebene aus einem gestapelten Blatt liegt immer darüber.
+    const visibilityBefore = host.style.visibility;
+    host.style.visibility = "hidden";
     return () => {
       host.removeAttribute("inert");
-      host.removeAttribute("aria-hidden");
+      releaseFromReaders(host);
+      host.style.visibility = visibilityBefore;
     };
   }, [host, abgeschirmt]);
 
@@ -127,32 +138,86 @@ export function useOverlayHost(active: boolean): HTMLElement | null {
 // ----------------------------------------------------- Sprachausgabe-Modus -
 
 /**
+ * Wer ein Element gerade ausblendet — gezählt, nicht gestapelt. Der Wert, den
+ * das Element VOR dem ersten Ausblenden trug, kommt erst zurück, wenn der
+ * letzte losgelassen hat.
+ *
+ * Gezählt statt „jeder merkt sich den Wert davor", weil die Reihenfolge nicht
+ * mehr fest ist, seit eine Ebene ihre Riegel unter einer Sperre zurückzieht
+ * (1732): React legt die Riegel nach dem Entsperren Kind vor Eltern wieder an —
+ * ein Menü in einem Dialog also VOR seinem Dialog. Mit gemerkten Vorwerten
+ * hätte das Menü danach „ausgeblendet" als Vorwert des Dokuments notiert und
+ * beim Zuklappen den Dialog-Rumpf still im Vorlese-Baum stehen lassen oder
+ * umgekehrt. Ein Zähler kennt keine Reihenfolge.
+ */
+const readerHidden = new Map<Element, { count: number; before: string | null }>();
+
+function hideFromReaders(el: Element): void {
+  let entry = readerHidden.get(el);
+  if (!entry) {
+    entry = { count: 0, before: el.getAttribute("aria-hidden") };
+    readerHidden.set(el, entry);
+  }
+  entry.count += 1;
+  el.setAttribute("aria-hidden", "true");
+}
+
+function releaseFromReaders(el: Element): void {
+  const entry = readerHidden.get(el);
+  if (!entry) return;
+  entry.count -= 1;
+  if (entry.count > 0) return;
+  readerHidden.delete(el);
+  if (entry.before === null) el.removeAttribute("aria-hidden");
+  else el.setAttribute("aria-hidden", entry.before);
+}
+
+/**
  * Blendet alles außer der eigenen Ebene für die Sprachausgabe aus — das ist es,
  * was eine Überlagerung überhaupt erst modal macht: der Vorleser läuft nicht
  * hinter dem offenen Menü weiter.
  *
- * Jede Ebene merkt sich den VORHERIGEN Wert je Element und stellt ihn beim
- * Schließen wieder her. Nur so überlebt der Fall „Menü in einem Dialog": das
- * Menü blendet auch die Dialog-Ebene aus, gibt sie beim Zuklappen aber genau so
- * zurück, wie der Dialog sie hinterlassen hat.
+ * WELCHE Elemente, wird beim Aufgehen festgelegt und bleibt so. Nur so überlebt
+ * der Fall „Menü in einem Dialog": das Menü blendet die Dialog-Ebene aus, der
+ * Dialog das Menü aber nie — es gab es noch nicht, als er aufging.
+ *
+ * **Unter einer Sperre zieht die Ebene den Riegel zurück (1732).** Der
+ * Sperr-Schirm liegt in `#root`, und `#root` ist eines der Elemente, die hier
+ * ausgeblendet werden. Stand beim Sperren ein Menü offen, lag der ganze
+ * Sperr-Schirm samt Notfall-Knopf unter einem fremden `aria-hidden` — im
+ * Vorlese-Baum hielt ihn nur noch Chromiums Notbremse („Blocked aria-hidden …
+ * descendant retained focus"). Still bleibt die App darunter trotzdem: sie
+ * liegt in `LockShield`, und die Ebene selbst trägt dann `inert` und
+ * `aria-hidden` (`useOverlayHost`). Nach dem Entsperren kommt der Riegel über
+ * dieselben Elemente zurück.
  */
 export function useAriaHideOutside(host: HTMLElement | null, active: boolean): void {
+  const abgeschirmt = useContext(ShieldedContext);
+  const outside = useRef<Element[] | null>(null);
+
   useEffect(() => {
     if (!active || !host) return;
-    const touched: Array<[Element, string | null]> = [];
-    for (const el of Array.from(document.body.children)) {
-      if (el === host || el.contains(host)) continue;
-      if (el.tagName === "SCRIPT" || el.tagName === "STYLE" || el.tagName === "LINK") continue;
-      touched.push([el, el.getAttribute("aria-hidden")]);
-      el.setAttribute("aria-hidden", "true");
-    }
+    outside.current = Array.from(document.body.children).filter(
+      (el) =>
+        el !== host &&
+        !el.contains(host) &&
+        el.tagName !== "SCRIPT" &&
+        el.tagName !== "STYLE" &&
+        el.tagName !== "LINK",
+    );
     return () => {
-      for (const [el, previous] of touched) {
-        if (previous === null) el.removeAttribute("aria-hidden");
-        else el.setAttribute("aria-hidden", previous);
-      }
+      outside.current = null;
     };
   }, [host, active]);
+
+  useEffect(() => {
+    const touched = outside.current;
+    if (!touched || abgeschirmt) return;
+    for (const el of touched) hideFromReaders(el);
+    return () => {
+      for (const el of touched) releaseFromReaders(el);
+    };
+  }, [host, active, abgeschirmt]);
 }
 
 // ------------------------------------------------------- Druck von außen aus -
@@ -177,8 +242,17 @@ let outsideBlocks = 0;
 let bodyPointerEventsBefore: string | null = null;
 
 export function useBlockOutsidePointerEvents(host: HTMLElement | null, active: boolean): void {
+  const abgeschirmt = useContext(ShieldedContext);
+
   useEffect(() => {
-    if (!active || !host) return;
+    // Unter einer Sperre gibt die Ebene den Rumpf frei (1732). Der Riegel sitzt
+    // am `body` und erbt damit bis in den Sperr-Schirm — gemessen war dessen
+    // Notfall-Knopf sichtbar und nicht zu drücken, bis die Seite neu lud. Die
+    // App darunter hält `LockShield` (`inert` + Ereignis-Fang), die Ebene
+    // selbst `inert` aus `useOverlayHost`; dieser Riegel wird dafür nicht
+    // gebraucht. Gezählt wird nur, wer wirklich sperrt — die Reihenfolge, in
+    // der Ebenen danach wieder zugreifen, spielt für den Zähler keine Rolle.
+    if (!active || !host || abgeschirmt) return;
     host.style.pointerEvents = "auto";
     if (outsideBlocks === 0) {
       bodyPointerEventsBefore = document.body.style.pointerEvents;
@@ -192,7 +266,7 @@ export function useBlockOutsidePointerEvents(host: HTMLElement | null, active: b
         bodyPointerEventsBefore = null;
       }
     };
-  }, [host, active]);
+  }, [host, active, abgeschirmt]);
 }
 
 // ---------------------------------------------------------- Der Ebenen-Stapel -
@@ -219,13 +293,25 @@ interface OverlayLayer {
   container: () => HTMLElement | null;
   /** Was Esc auslöst. `null` = diese Ebene hat keinen Esc-Ausgang. */
   escape: () => (() => void) | null;
+  /** Liegt die Ebene gerade unter einer Vollbild-Sperre? Erst zur Ereignis-Zeit gelesen. */
+  shielded: () => boolean;
 }
 
 const layerStack: OverlayLayer[] = [];
 let keysBound = false;
 
+/**
+ * Die oberste Ebene, die gerade bedient werden darf. Eine Ebene unter einer
+ * Sperre bleibt an ihrer Stelle im Stapel (nach dem Entsperren ist sie wieder
+ * genau dort), bekommt aber weder Esc noch Tab (1732): sonst fing ein offener
+ * Dialog unter der Sperre den Tabulator ab, und Esc schlösse ein Menü, das
+ * hinter dem Sperr-Schirm liegt — eine Bedienung der gesperrten App.
+ */
 function topLayer(): OverlayLayer | undefined {
-  return layerStack[layerStack.length - 1];
+  for (let i = layerStack.length - 1; i >= 0; i--) {
+    if (!layerStack[i].shielded()) return layerStack[i];
+  }
+  return undefined;
 }
 
 function handleOverlayKey(event: KeyboardEvent): void {
@@ -278,6 +364,8 @@ export function useOverlayLayer(
 ): void {
   const latest = useRef(options);
   latest.current = options;
+  const abgeschirmt = useRef(false);
+  abgeschirmt.current = useContext(ShieldedContext);
 
   useEffect(() => {
     if (!active) return;
@@ -285,6 +373,7 @@ export function useOverlayLayer(
       trap: latest.current.trap,
       container: () => latest.current.container(),
       escape: () => latest.current.onEscape,
+      shielded: () => abgeschirmt.current,
     };
     layerStack.push(entry);
     if (!keysBound) {

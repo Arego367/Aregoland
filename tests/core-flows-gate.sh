@@ -10402,6 +10402,33 @@ PLAYWRIGHT_TESTS=(
   #        sehen ist, entscheidet der Nutzer ueber seine Schalter. Fuer den
   #        Anruf-Streifen misst das der Lauf gleich darunter.
   tests/lock-shield.spec.ts
+  # R3 AN DER SPERRE UEBER EINER OFFENEN UEBERLAGERUNG (1732): Menue und Dialog
+  #        legen beim Aufgehen zwei Riegel an den RUMPF — `body` ohne Druck und
+  #        `aria-hidden` auf `#root`, in dem der Sperr-Schirm liegt. Ging die
+  #        Sperre darueber zu (Menue offen lassen, Auto-Sperre greift), war der
+  #        Notfall-Knopf sichtbar und nicht zu druecken, bis die Seite neu lud.
+  #        Der Lauf darueber sah das nie: er sperrt ueber einen Neustart, danach
+  #        steht keine Ueberlagerung mehr offen. Dieser stellt die Lage ZUR
+  #        LAUFZEIT her — Menue oder Dialog auf, ANKER „die Riegel liegen am
+  #        Rumpf", dann PIN-Sperre (Hintergrund-Wechsel), Sicherheits-Gate (Netz
+  #        weg), Kontakt-Riegel. Je Lage beide Richtungen zugleich: Notfall-Knopf
+  #        trifft, steht unter keinem aria-hidden, Tab bleibt im Sperr-Schirm,
+  #        echter Klick geht auf — UND Kopfzeile wie Ueberlagerung nicht im
+  #        Vorlese-Baum, nicht zu sehen, kein Fokus, kein erzwungenes Ereignis,
+  #        Esc schliesst die Ueberlagerung nicht. Beim Gate zusaetzlich: nach dem Entsperren sperrt
+  #        sie den Rumpf wieder und gibt ihn beim Schliessen frei.
+  #        VERLAESSLICHKEIT — gemessen 16.09.2026 gegen 1250075e:
+  #          heiler Baum                                   5 von 5 gruen
+  #          alter Stand von overlay.tsx                   rot, am DRUCK-Halt
+  #          Druck-Riegel bleibt unter der Sperre          rot, am DRUCK-Halt
+  #          aria-hidden bleibt unter der Sperre           rot, am ARIA-Halt
+  #          Stapel ueberspringt die Ebene nicht           rot, am ESC-Halt
+  #          Ebene ohne `inert`                            rot, am FOKUS-Halt
+  #          Druck-Riegel kommt nach Entsperren nicht zurueck  rot, am WIEDER-Halt
+  #          Ebene unter der Sperre weiter gezeichnet      rot, am BILD-Halt
+  #        (ein Menue z-[71] stand sichtbar ueber der Konto-Sperre z-[70]).
+  #        Mutanten je EIN Lauf, nicht fuenf.
+  tests/lock-over-overlay.spec.ts
   # DER ANRUF-STREIFEN HINTER DER SPERRE (1605g): er richtet sich nach dem
   #        Schalter des Nutzers, nicht nach einer Regel von uns. Der Lauf darueber
   #        legt hinter einer Vollbild-Sperre alles still — bis auf die Ebenen, die
