@@ -2308,6 +2308,7 @@
     "cloudRestorePartialEarlier": "{{area}}: ein früherer Stand ist zurückgekommen.",
     "cloudRestorePartialUnknown": "Inhalt, den diese Fassung von Aregoland nicht kennt, ist nicht zurückgekommen.",
     "cloudRestoreHintUnknown": "In deiner Cloud liegt etwas, das diese Fassung von Aregoland nicht kennt. Gibt es eine neuere Fassung, aktualisiere die App und hol es danach noch einmal.",
+    "cloudRestoreHintOlderApp": "Etwas wurde ohne Siegel gesichert – meist von einem deiner Geräte mit einer älteren Fassung von Aregoland. Aktualisiere Aregoland dort und lass es sichern, danach hol es hier noch einmal.",
     "cloudRestoreHintStorageFull": "Auf diesem Gerät war nicht genug Platz. Mach Platz frei und hol es danach noch einmal.",
     "cloudRestoreHintNotUsable": "Etwas ließ sich nicht laden oder nicht übernehmen. Versuch es später noch einmal. Hilft das nicht: Öffne Aregoland auf deinen anderen Geräten, aktualisiere es dort und lass sie sichern – danach hol es hier noch einmal.",
     "cloudRestoreHintOlderThanBefore": "In deiner Cloud liegt davon nur ein älterer Stand als der, den dieses Gerät schon einmal hatte. Hat eines deiner anderen Geräte den neueren noch, lass es dort sichern und hol ihn danach hier.",

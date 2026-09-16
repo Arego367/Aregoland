@@ -24,17 +24,21 @@
 // Komponente wird hier nicht gefahren — Teil D liest nur, dass sie die Antwort
 // aus dieser Funktion nimmt.
 //
-// MUTANTEN (gemessen 16.09.2026 gegen origin/main 19d356e9 plus diesen Bau, je
+// MUTANTEN (gemessen 16.09.2026 gegen origin/main 028d71db plus diesen Bau, je
 // 1 Lauf, in Klammern die Zahl roter Halte; genannt ist der erste rote):
-//   1 `shortfall` wird nie gefüllt (meldet nicht mehr)  → ✗ „Fall 1: der Lauf sagt …" (10)
+//   1 `shortfall` wird nie gefüllt (meldet nicht mehr)  → ✗ „Fall 1: der Lauf sagt …" (13)
 //   2 `cloudRestoreAnswer` sagt nie `complete` (meldet immer)
 //                                                       → ✗ „glatter Lauf: nichts gemeldet …" (3)
 //   3 `older_than_before`-Vergleich raus                → ✗ „Fall 3: der Lauf sagt …" (2)
 //   4 unbekannte Kategorie meldet nichts                → ✗ „dritte Gestalt: der Lauf sagt …" (3)
 //   5 `areaOf` gibt den rohen Namen zurück              → ✗ „dritte Gestalt: der Knopf nennt …" (2)
-//   6 NUR umbenannt (Merker, Grund-Texte, Helfer)       → GRÜN (0), und der
-//     Verengungs-Lauf daneben bleibt ebenfalls grün (0) — die Grund-Texte sind
-//     seit 1754 auch dort, wo `skipped` von `failed` getrennt wird, frei.
+//   7 „ohne Zettel/Siegel" nicht mehr getrennt (alles `not_usable`)
+//                                                       → ✗ „Fall 1: der Lauf sagt …" (5)
+//   8 ein benannter Grund hebt „nichts kam zurück" nicht mehr aus der allgemeinen
+//     Fehler-Meldung                                    → ✗ „… der Knopf zeigt trotzdem den BENANNTEN …" (1)
+//   6 NUR umbenannt (Merker, Grund-Texte, Fehler-Klasse, Helfer) → GRÜN (0); der
+//     Verengungs- und der Element-Frische-Lauf daneben bleiben ebenfalls grün (0):
+//     kein Grund-Text entscheidet etwas.
 // Die Zahlen sind gemessen, nicht fortgeschrieben — wer einen Halt hinzufügt,
 // misst sie neu.
 //
@@ -68,7 +72,7 @@ const ok = (label, cond) => { if (!cond) { console.log(`✗ ${label}`); failed =
 lsStore.set('aregoland_eudi_hash', 'eudi-hash-fuer-den-pruefzweck-0123456789');
 lsStore.set('aregoland_account_secret', 'konto-geheimnis-nur-fuer-den-pruefzweck');
 
-const { runCloudRestore, backupObjectKey, parseBackupObjectKey, isPreZettelWindow } = await import('../src/app/lib/cloud-backup-engine.ts');
+const { runCloudRestore, backupObjectKey, parseBackupObjectKey, isPreZettelWindow, binaryObjectKey, registerBackupBinarySource, __clearBackupBinarySources } = await import('../src/app/lib/cloud-backup-engine.ts');
 const { isLegacyEudiWindow } = await import('../src/app/lib/cloud-crypto.ts');
 const { cloudRestoreAnswer } = await import('../src/app/lib/cloud-restore-answer.ts');
 const { readFileSync } = await import('node:fs');
@@ -102,7 +106,9 @@ function depsFor(cloud, store, deviceId) {
       if (!cloud.objects.has(storageKey)) throw new Error('not_found');
       return new Blob([new Uint8Array(cloud.objects.get(storageKey).bytes)]);
     },
-    list: async () => [],
+    list: async (prefix) => Array.from(cloud.objects)
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([storageKey, o]) => ({ storageKey, lastModified: o.lastModified, sizeBytes: o.bytes.byteLength })),
     remove: async (storageKey) => { cloud.objects.delete(storageKey); },
     discover: async () => Array.from(cloud.objects).flatMap(([storageKey, o]) => {
       const parsed = parseBackupObjectKey(storageKey);
@@ -139,10 +145,10 @@ const r1 = await restore(c1, s1, 'frisch-1');
 expect('Anker Fall 1: zurück kommt der ÄLTERE Stand des zweiten Geräts', s1._get('aregoland_contacts'), '["stand-NEU-9uhr"]');
 ok('Anker Fall 1: `failed` ist leer — die alte Bedingung hätte grünes Fertig gezeigt', r1.failed.length === 0 && r1.restored.includes('people'));
 expect('Fall 1: der Lauf sagt, dass Menschen nur mit einem früheren Stand zurückkam',
-  r1.shortfall, [{ category: 'people', got: 'earlier', causes: ['not_usable'] }]);
+  r1.shortfall, [{ category: 'people', got: 'earlier', causes: ['unsealed'] }]);
 const a1 = cloudRestoreAnswer(r1);
 expect('Fall 1: der Knopf zeigt kein Fertig, sondern was fehlt',
-  a1, { kind: 'partial', lines: [{ area: 'menschen', got: 'earlier' }], hints: ['notUsable'], reload: true });
+  a1, { kind: 'partial', lines: [{ area: 'menschen', got: 'earlier' }], hints: ['olderApp'], reload: true });
 
 // FALL 2 — nichts kam an, weil alles übersprungen wurde (1629aq Punkt 6).
 const c2 = makeCloud();
@@ -201,6 +207,57 @@ const r5 = await restore(c5, mapStore({}, (k) => k === 'aregoland_calendar_event
 expect('voller Speicher: Alltag kam nicht ganz an, Menschen schon',
   cloudRestoreAnswer(r5), { kind: 'partial', lines: [{ area: 'calendar', got: 'nothing' }], hints: ['storageFull'], reload: true });
 
+// DIE ELEMENT-SEITE (Fotos, Sprachnotizen, Dateien). Ein unversiegeltes Element,
+// das der Anbieter nach der Grenze abgelegt hat, wird abgewiesen — meist das
+// Gerät mit älterer App-Fassung. Getrennt wird am Ort der Abweisung, nicht am
+// Grund-Text. Durchsichtige Bytes; die Siegel-Krypto misst
+// `cloud-element-frische.smoke.mjs`.
+const VOR_DER_GRENZE = '2026-09-10T00:00:00.000Z';
+const NACH_DER_GRENZE = '2026-09-17T00:00:00.000Z';
+const quelle = () => {
+  const items = new Map();
+  return {
+    items,
+    list: async () => Array.from(items, ([id, v]) => ({ id, updatedAt: v.updatedAt })),
+    read: async (id) => (items.has(id) ? new Blob([items.get(id).text]) : null),
+    has: async (id) => items.has(id),
+    write: async (item, blob) => { items.set(item.id, { updatedAt: item.updatedAt, text: await blob.text() }); },
+  };
+};
+const element = (id, geaendert, geraet, text, abgelegt) => [
+  binaryObjectKey('Tagebuch', 'diary', id, geaendert, geraet),
+  { bytes: new TextEncoder().encode(text).buffer, lastModified: abgelegt },
+];
+const cE = makeCloud();
+cE.objects.set(...element('e1', '2026-09-09T09:00:00.000Z', 'geraet-NEU', 'e1-frueher', VOR_DER_GRENZE));
+cE.objects.set(...element('e1', '2026-09-16T11:00:00.000Z', 'geraet-ALT', 'e1-neuer', NACH_DER_GRENZE));
+const qE = quelle();
+__clearBackupBinarySources(); registerBackupBinarySource('diary', qE);
+const rE = await restore(cE, mapStore(), 'frisch-e');
+expect('Anker Element: zurück kommt die frühere Fassung, `failed` bleibt leer',
+  { text: qE.items.get('e1')?.text, failed: rE.failed, zurueck: rE.binary.restored }, { text: 'e1-frueher', failed: [], zurueck: 1 });
+expect('Element: der Lauf sagt, dass nur eine frühere Fassung kam, und warum',
+  rE.shortfall, [{ category: 'diary/e1', got: 'earlier', causes: ['unsealed'] }]);
+expect('Element: der Knopf nennt die Kachel und sagt, was der Mensch tun kann',
+  cloudRestoreAnswer(rE), { kind: 'partial', lines: [{ area: 'diary', got: 'earlier' }], hints: ['olderApp'], reload: true });
+// Nur das unversiegelte Element, sonst nichts: nichts kam zurück, etwas „fiel aus" —
+// die allgemeine Fehler-Meldung (Ausweis, Zugang, Kopplung) wäre hier der falsche Grund.
+const cE2 = makeCloud();
+cE2.objects.set(...element('e2', '2026-09-16T11:00:00.000Z', 'geraet-ALT', 'e2', NACH_DER_GRENZE));
+const qE2 = quelle();
+__clearBackupBinarySources(); registerBackupBinarySource('diary', qE2);
+const rE2 = await restore(cE2, mapStore(), 'frisch-e2');
+ok('Anker: nichts kam zurück, und `failed` trägt das Element', rE2.binary.restored === 0 && rE2.failed.some((f) => f.category === 'diary/e2'));
+expect('… der Knopf zeigt trotzdem den BENANNTEN Grund, nicht die allgemeine Fehler-Meldung',
+  cloudRestoreAnswer(rE2), { kind: 'partial', lines: [{ area: 'diary', got: 'nothing' }], hints: ['olderApp'], reload: false });
+// Gegenprobe: ist der Grund unbekannt (nur nicht zu öffnen), bleibt es die allgemeine Meldung.
+const cE3 = makeCloud();
+cE3.objects.set(...element('e3', '2026-09-09T11:00:00.000Z', 'geraet-A', '\u00ff', VOR_DER_GRENZE));
+cE3.objects.get(binaryObjectKey('Tagebuch', 'diary', 'e3', '2026-09-09T11:00:00.000Z', 'geraet-A')).bytes = new Uint8Array([0xff]).buffer;
+__clearBackupBinarySources(); registerBackupBinarySource('diary', quelle());
+const rE3 = await restore(cE3, mapStore(), 'frisch-e3');
+expect('Gegenprobe: nur „ließ sich nicht öffnen" → die allgemeine Fehler-Meldung', cloudRestoreAnswer(rE3).kind, 'failed');
+
 console.log('── B: ein glatter Lauf meldet NICHTS ──────────────────────────────');
 
 const cG = makeCloud();
@@ -224,9 +281,14 @@ const cZ = makeCloud();
 cZ.objects.set(backupObjectKey('Menschen', 'people', 'geraet-1'), { bytes: mitZettel({ aregoland_contacts: '["alt"]' }, '2026-09-07T09:00:00.000Z', 'geraet-1', 'people'), lastModified: '2026-09-07T09:01:00.000Z' });
 cZ.objects.set(backupObjectKey('Menschen', 'people', 'geraet-2'), { bytes: mitZettel({ aregoland_contacts: '["neu"]' }, '2026-09-07T11:00:00.000Z', 'geraet-2', 'people'), lastModified: '2026-09-07T11:01:00.000Z' });
 const sZ = mapStore();
+// Element-Seite ebenso: eine versiegelte bzw. vor der Grenze abgelegte Fassung.
+cZ.objects.set(...element('ok', '2026-09-09T09:00:00.000Z', 'geraet-2', 'ok', VOR_DER_GRENZE));
+const qZ = quelle();
+__clearBackupBinarySources(); registerBackupBinarySource('diary', qZ);
 const rZ1 = await restore(cZ, sZ, 'geraet-3');
 const rZ2 = await restore(cZ, sZ, 'geraet-3');
 expect('zwei moderne Geräte, zweimal gedrückt: nichts gemeldet', [rZ1.shortfall, rZ2.shortfall, sZ._get('aregoland_contacts')], [[], [], '["neu"]']);
+ok('Anker: das Element kam dabei beide Male wirklich zurück', rZ1.binary.restored === 1 && rZ2.binary.restored === 1 && qZ.items.get('ok')?.text === 'ok');
 
 // Übersprungen, weil schon geladen (`!force`, kein Knopf): kein Verlust.
 const cL = makeCloud();
@@ -252,7 +314,7 @@ ok('kein roher Name und kein Speicher-Schlüssel in der Antwort des Knopfes',
 // Und die Element-Seite: sie meldet nur über `failed`, als `<kategorie>/<element>`.
 const synth = {
   ran: true, restored: ['people'], skipped: [], dropped: [], unusedCandidates: [], shortfall: [],
-  failed: [{ category: `chatMedia/${FREMD}`, error: `Aregoland-Dateien/${FREMD}: kaputt` }, { category: FREMD, error: 'x' }],
+  failed: [{ category: `chatMedia/${FREMD}`, error: 'local_bad_updatedAt' }, { category: FREMD, error: `Aregoland-Dateien/${FREMD}: kaputt` }],
   binary: { restored: 0, skipped: 0 },
 };
 expect('Element, das nicht zurückkam: unter seiner Kachel, Fremdes als „unbekannt"',

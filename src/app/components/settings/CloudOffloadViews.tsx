@@ -618,6 +618,7 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
 
 const RESTORE_HINT_KEY: Record<CloudRestoreHint, string> = {
   unknown: 'settings.cloudRestoreHintUnknown',
+  olderApp: 'settings.cloudRestoreHintOlderApp',
   storageFull: 'settings.cloudRestoreHintStorageFull',
   notUsable: 'settings.cloudRestoreHintNotUsable',
   olderThanBefore: 'settings.cloudRestoreHintOlderThanBefore',

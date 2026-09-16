@@ -1085,7 +1085,11 @@ function rankBinaryCandidates(
 /**
  * Lädt einen Kandidaten und prüft dabei, dass sein Pfad-Stempel gedeckt ist.
  * Wirft, wenn nicht — der Aufrufer meldet den Grund und nimmt den nächsten.
+ * Ein unversiegelter Kandidat wirft {@link UnsealedElementError}: so trennt der
+ * Aufrufer ihn am Typ, nicht am Grund-Text (1754).
  */
+class UnsealedElementError extends Error {}
+
 async function loadBinaryCandidate(
   deps: CloudBackupDeps,
   itemId: string,
@@ -1101,7 +1105,7 @@ async function loadBinaryCandidate(
   // 1753: ein unversiegeltes Objekt nur, wenn der Anbieter es vor der Grenze
   // abgelegt hat. Geprüft VOR dem Herunterladen — eine Wiedervorlage kostet dann
   // nicht einmal die Bandbreite.
-  if (!isPreElementBindingWindow(cand.lastModified)) throw new Error('element_ohne_siegel');
+  if (!isPreElementBindingWindow(cand.lastModified)) throw new UnsealedElementError('element_ohne_siegel');
   return new Blob([await deps.decrypt(
     await deps.download(cand.storageKey),
     // 1629b: Der Zeitstempel IM Pfad taugt hier nicht — den setzt das
@@ -1838,9 +1842,10 @@ async function backupBinaryItems(
 // ── Wiederherstellung (Herunterladen) ─────────────────────────────────────────
 
 /** Why a category did not come back complete — see {@link CloudRestoreResult.shortfall}. */
-export type CloudRestoreShortfallCause = 'unknown_category' | 'not_usable' | 'storage_full' | 'older_than_before';
+export type CloudRestoreShortfallCause = 'unknown_category' | 'unsealed' | 'not_usable' | 'storage_full' | 'older_than_before';
 
 export interface CloudRestoreShortfall {
+  /** Package category, or `<category>/<item>` for a large element (photo, voice note, file). */
   category: string;
   /** `nothing`: nothing (or not all) of it came back. `earlier`: a stand came back, but not the newest. */
   got: 'nothing' | 'earlier';
@@ -1879,7 +1884,7 @@ export interface CloudRestoreResult {
   unusedCandidates: { category: string; storageKey: string; reason: string }[];
   /**
    * 1754 — did this run give the user what lay there? One entry per package
-   * category where it did NOT. Empty means: every category that lay in the cloud
+   * category — and per large element, as `<category>/<item>` — where it did NOT. Empty means: every category that lay in the cloud
    * came back at the newest stand this run could know of.
    *
    * The criterion is the run, not a list of reasons (the reason texts in
@@ -1889,10 +1894,15 @@ export interface CloudRestoreResult {
    *   • `unknown_category` — this app version does not know the category. Its
    *     candidates are never looked at, so `unusedCandidates` stays EMPTY here;
    *     a display hung on that collector is silent in exactly this case.
+   *   • `unsealed` — a candidate carried no packet note (package) or no seal
+   *     (element) although the provider stored it after the cutoff. Its writer
+   *     is mostly an own device on an older app version; a replay looks the
+   *     same, so the screen says "mostly", never "certainly".
    *   • `not_usable` — a candidate could not be downloaded, opened or taken
-   *     (no packet note, packet written for another path). If a later candidate
-   *     then came back, the user got the one BEFORE a newer object.
-   *   • `storage_full` — the packet did not fit; the category is incomplete.
+   *     (packet written for another path, element listing broke). If a later
+   *     candidate then came back, the user got the one BEFORE a newer object.
+   *   • `storage_full` — the packet did not fit, or the element could not be
+   *     written on this device; the category or element is incomplete.
    *   • `older_than_before` — what came back (or the only thing there was) is
    *     strictly older than a stand this device already took from the same
    *     category. Compared against the stand memory as it was BEFORE this run,
@@ -1980,6 +1990,7 @@ export async function runCloudRestore(
     const problems: string[] = [];
     // 1754: what this category's loop ran into, recorded where it happens.
     let notUsable = false;
+    let unsealed = false;
     let olderRejected = false;
     let storageFull = false;
     let takenAt: number | null = null;
@@ -1987,10 +1998,11 @@ export async function runCloudRestore(
     // saß. `problems` speist weiterhin die `failed`-Meldung für den Fall, dass die
     // ganze Kategorie ausfällt; `unusedCandidates` sagt daneben, welcher Kandidat
     // warum nicht genommen wurde — auch wenn ein späterer durchging.
-    const verwirf = (storageKey: string, reason: string, older = false) => {
+    const verwirf = (storageKey: string, reason: string, kind: 'older' | 'unsealed' | 'other' = 'other') => {
       problems.push(`${storageKey}: ${reason}`);
       result.unusedCandidates.push({ category: contentType, storageKey, reason });
-      if (older) olderRejected = true;
+      if (kind === 'older') olderRejected = true;
+      else if (kind === 'unsealed') unsealed = true;
       else notUsable = true;
     };
     for (const meta of candidates) {
@@ -2098,7 +2110,7 @@ export async function runCloudRestore(
         // der Punkt, an dem entschieden statt gebolzt wird. Die Entscheidung liegt
         // beim CEO, nicht hier.
         if (!packet && meta.preZettelEligible !== true) {
-          verwirf(seenKey, 'paket_ohne_beipackzettel');
+          verwirf(seenKey, 'paket_ohne_beipackzettel', 'unsealed');
           continue;
         }
         // Der Beipackzettel sagt selbst, wohin das Paket gehört und wann sein
@@ -2162,7 +2174,7 @@ export async function runCloudRestore(
         if (packet) {
           const seenStand = standState[seenKey];
           if (seenStand && Date.parse(packet.writtenAt) < Date.parse(seenStand)) {
-            verwirf(seenKey, 'stand_schon_dagewesen', true);
+            verwirf(seenKey, 'stand_schon_dagewesen', 'older');
             continue;
           }
         }
@@ -2200,14 +2212,15 @@ export async function runCloudRestore(
       // Alle Kandidaten waren Staende, die hier schon einmal ankamen: dann ist
       // nichts kaputt, es ist nur nichts Neues da. (Seit 1754 am Ort gemerkt statt
       // am Grund-Text abgelesen — der darf umbenannt werden.)
-      if (olderRejected && !notUsable) result.skipped.push(contentType);
+      if (olderRejected && !notUsable && !unsealed) result.skipped.push(contentType);
       else result.failed.push({ category: contentType, error: problems.join('; ') || 'kein_kandidat' });
     }
 
     // 1754: did the user get what lay there? `takenAt` is only set when a
     // candidate came back complete; the storage-full break leaves it null.
     const causes: CloudRestoreShortfallCause[] = [];
-    if (notUsable || (!settled && !olderRejected)) causes.push('not_usable');
+    if (unsealed) causes.push('unsealed');
+    if (notUsable || (!settled && !olderRejected && !unsealed)) causes.push('not_usable');
     if (storageFull) causes.push('storage_full');
     const hadBefore = standBefore.get(contentType);
     if (takenAt !== null) {
@@ -2304,6 +2317,9 @@ async function restoreBinaryItems(
 
         const problems: string[] = [];
         let settled = false;
+        // 1754: what this element ran into, recorded where it happens.
+        const causes = new Set<CloudRestoreShortfallCause>();
+        let wrote = false;
         for (const cand of candidates) {
           if (localMs !== undefined && localMs >= Date.parse(cand.updatedAt)) break;
           let blob: Blob;
@@ -2313,6 +2329,7 @@ async function restoreBinaryItems(
             const reason = err instanceof Error ? err.message : String(err);
             result.unusedCandidates.push({ category: label, storageKey: cand.storageKey, reason });
             problems.push(`${cand.storageKey}: ${reason}`);
+            causes.add(err instanceof UnsealedElementError ? 'unsealed' : 'not_usable');
             continue;
           }
           // Schreiben scheitert an DIESEM Gerät (Speicher voll), nicht am
@@ -2328,18 +2345,24 @@ async function restoreBinaryItems(
               blob,
             );
             result.binary.restored++;
+            wrote = true;
           } catch (err) {
             result.failed.push({ category: label, error: err instanceof Error ? err.message : String(err) });
+            causes.add('storage_full');
           }
           settled = true;
           break;
         }
+        // 1754: a rejected newer candidate before what was written → `earlier`;
+        // nothing written although a newer candidate lay there → `nothing`.
+        if (causes.size) result.shortfall.push({ category: label, got: wrote ? 'earlier' : 'nothing', causes: [...causes] });
         if (settled) continue;
         if (problems.length) result.failed.push({ category: label, error: problems.join('; ') });
         else result.binary.skipped++;
       }
     } catch (err) {
       result.failed.push({ category, error: err instanceof Error ? err.message : String(err) });
+      result.shortfall.push({ category, got: 'nothing', causes: ['not_usable'] });
     }
   }
 }

@@ -24,7 +24,7 @@ import { CLOUD_BACKUP_TILES, tileOfCategory, type CloudBackupTileId } from '@/ap
 export type CloudRestoreArea = CloudBackupTileId | 'unknown';
 
 /** What the user can do about it — one sentence each on the screen. */
-export type CloudRestoreHint = 'unknown' | 'storageFull' | 'notUsable' | 'olderThanBefore';
+export type CloudRestoreHint = 'unknown' | 'olderApp' | 'storageFull' | 'notUsable' | 'olderThanBefore';
 
 export interface CloudRestoreAnswer {
   /** `failed`: nothing came back and something broke. `partial`: see `lines`. */
@@ -41,12 +41,13 @@ const ACCOUNT_PACKAGE = 'account';
 
 const HINT_OF_CAUSE: Record<CloudRestoreShortfallCause, CloudRestoreHint> = {
   unknown_category: 'unknown',
+  unsealed: 'olderApp',
   storage_full: 'storageFull',
   not_usable: 'notUsable',
   older_than_before: 'olderThanBefore',
 };
 
-const HINT_ORDER: CloudRestoreHint[] = ['unknown', 'storageFull', 'notUsable', 'olderThanBefore'];
+const HINT_ORDER: CloudRestoreHint[] = ['unknown', 'olderApp', 'storageFull', 'notUsable', 'olderThanBefore'];
 
 function areaOf(category: string): CloudRestoreArea {
   if (category === ACCOUNT_PACKAGE) return 'account';
@@ -56,7 +57,12 @@ function areaOf(category: string): CloudRestoreArea {
 export function cloudRestoreAnswer(res: CloudRestoreResult): CloudRestoreAnswer {
   const cameBack = res.restored.length + res.binary.restored;
   const reload = cameBack > 0;
-  if (!res.ran || (cameBack === 0 && res.failed.length > 0)) {
+  // Nothing came back and something broke: the general failure (identity,
+  // cloud access, pairing, CORS) — unless the run knows a more specific cause
+  // the user can act on. A wrong cause is worse than a general one, so only a
+  // cause set at its place in the engine lifts it out of here.
+  const specific = res.shortfall.some((s) => s.causes.some((c) => c !== 'not_usable'));
+  if (!res.ran || (cameBack === 0 && res.failed.length > 0 && !specific)) {
     return { kind: 'failed', lines: [], hints: [], reload: false };
   }
 
@@ -67,14 +73,15 @@ export function cloudRestoreAnswer(res: CloudRestoreResult): CloudRestoreAnswer 
   };
 
   for (const s of res.shortfall) {
-    note(areaOf(s.category), s.got);
+    // Packages carry the bare category, elements `<category>/<item>`.
+    const slash = s.category.indexOf('/');
+    note(areaOf(slash < 0 ? s.category : s.category.slice(0, slash)), s.got);
     for (const cause of s.causes) hints.add(HINT_OF_CAUSE[cause]);
   }
 
-  // The element side (photos, voice notes, files) reports into `failed` only,
-  // as `<category>/<item>` or as the bare category when its listing broke. Every
-  // package failure already stands in `shortfall` under its exact name, so what
-  // is left over here is an element that lay there and did not come back.
+  // Every failure of packages and elements already stands in `shortfall` under
+  // its exact name. What is left over in `failed` (an unreadable local version
+  // stamp) is still something that did not come back — counted, never guessed.
   const packageCategories = new Set(res.shortfall.map((s) => s.category));
   for (const f of res.failed) {
     if (packageCategories.has(f.category)) continue;
