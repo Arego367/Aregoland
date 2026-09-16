@@ -74,6 +74,12 @@
 //  21 Höchststand ganz raus                → ✗ „Wiedervorlage des alten Stands …" (6)
 //  22 Speicher-Name des Höchststand-Merkers UMBENANNT
 //                                          → ✗ „der Riegel findet den Merker …" (2)
+//  23 Speicher-Name des `loadState`-Merkers UMBENANNT
+//                                          → ✗ „der `loadState`-Merker eines …" (2)
+//  24 der `!force`-Riegel selbst ausgebaut  → ✗ dieselben zwei Halte wie 23 (2)
+// 23 und 24 teilen sich die Halte, und das ist richtig so: den Merker zu verlieren
+// und ihn zu ignorieren ist von außen dasselbe — das Paket wird erneut angewandt.
+// Sie sind darum KEIN Paar wie 20/21, sondern zwei Wege in denselben Schaden.
 //
 // 20 und 21 sind das Paar, auf das es an dieser Stelle ankommt: sie sterben an
 // DISJUNKTEN Halten. 20 rötet nur die Rettungs-Halte und lässt die Rückdreh-Halte
@@ -90,11 +96,20 @@
 // Prüf-Seite; wer ihn durch einen Import der Konstante „aufräumt", stellt die
 // Blindheit wieder her.
 //
-// ALLE ZAHLEN sind am 15.09.2026 gegen `ff2e5a99` NEU gemessen, nicht
-// fortgeschrieben. Beim vorigen Mal standen drei überholt da (13: 11→14, 14: 6→9,
-// 16: 1→2), gefunden vom Prüfer (1629am); diesmal haben sich 18 (2→3) und 21 (4→6)
-// bewegt, weil die zwei neuen Halte sie mittreffen. Der Grund ist immer derselbe:
-// neue Halte treffen alte Mutanten mit. Wer hier einen Halt hinzufügt, misst die
+// 23 HAT DIESELBE GESCHICHTE WIE 22, einen Schlüssel weiter. Der `!force`-Zweig
+// sah aus wie toter Code, und mit dieser Begründung hatte ich den Halt zuerst NICHT
+// gebaut. Beide Hälften waren falsch (Prüfer 1629bc): `force` ist mit `?? false`
+// VOREINGESTELLT — wer `runCloudRestore` ruft und `force` wegläßt, steht dort, ganz
+// ohne Entschluss. Und der Merker wird bei JEDEM Lauf geschrieben, auch mit
+// `force`; sein Name trägt also heute echte Daten auf echten Geräten. Ein Halt
+// darüber bewacht damit nichts Totes.
+//
+// ALLE ZAHLEN sind am 16.09.2026 gegen `dd8bfab8` NEU gemessen, nicht
+// fortgeschrieben. Diesmal hat sich keine bewegt — die neuen Halte liegen im
+// `!force`-Zweig, den die anderen Mutanten nicht berühren. Das ist kein Grund,
+// beim nächsten Mal darauf zu verzichten: beim vorletzten Mal standen drei
+// überholt da (13: 11→14, 14: 6→9, 16: 1→2, gefunden vom Prüfer 1629am), beim
+// letzten zwei (18: 2→3, 21: 4→6). Wer hier einen Halt hinzufügt, misst die
 // Mutanten nach — fortschreiben geht nicht.
 // Was 17 abdeckt und was nicht, damit sich niemand darauf verlässt: der GRUND-TEXT
 // (`paket_ohne_beipackzettel`) darf frei umbenannt werden — der Halt darunter fragt,
@@ -415,6 +430,44 @@ const rBestand = await runCloudRestore(depsFor(cloudBestand, storeBestand, ctxR,
 expect('der Riegel findet den Merker eines Bestands-Geräts und weist den alten Stand ab',
   storeBestand._get('aregoland_contacts'), '["NEU"]');
 ok('… und nennt den Grund', rBestand.unusedCandidates.some((c) => c.storageKey === pfadBestand));
+
+// DASSELBE FÜR DEN ZWEITEN MERKER (Prüfer 1629bc). `runCloudRestore` führt zwei
+// Buchhaltungen, und beide hängen an einem Speicher-Namen, den eine Umbenennung
+// still wegnehmen kann. Für den Höchststand steht der Halt darüber; hier der für
+// `aregoland_cloud_backup_load_state`.
+//
+// Ich hatte ihn erst NICHT gebaut, mit der Begründung, er bewache einen toten
+// Zweig. Beide Hälften davon waren falsch, gemessen: `force` ist mit `?? false`
+// voreingestellt — wer `runCloudRestore` ruft und `force` weglässt, steht im
+// `!force`-Zweig, ganz ohne Entschluss. Und der Merker wird bei JEDEM Lauf
+// geschrieben, auch mit `force`; sein Name trägt also heute echte Daten.
+//
+// Auch hier der Name als KLARTEXT statt der importierten Konstante — sonst misst
+// der Halt sich selbst und wäre gegen eine Umbenennung blind (dieselbe Falle wie
+// oben; gemessen: vor diesem Halt war eine Umbenennung 78 grün, 0 rot).
+const LOAD_MERKER_NAME = 'aregoland_cloud_backup_load_state';
+const cloudLoad = makeCloud('2026-09-07T00:00:00.000Z');
+const pfadLoad = backupObjectKey('Menschen', 'people', 'mein-pc');
+cloudLoad.objects.set(pfadLoad,
+  { bytes: paketR('["aus-der-wolke"]', '2026-09-07T09:00:00.000Z'), lastModified: '2026-09-07T09:01:00.000Z' });
+// Ein Gerät, das dieses Paket schon einmal geholt hat — der Merker steht von Hand
+// da, wie im Bestand, nicht aus einem früheren Lauf dieser Datei.
+const storeLoad = mapStore({
+  [LOAD_MERKER_NAME]: JSON.stringify({ [pfadLoad]: '2026-09-07T09:01:00.000Z' }),
+});
+// OHNE `force` — das ist der Zweig, den ein Aufrufer durch bloßes Weglassen trifft.
+const rLoad = await runCloudRestore(depsFor(cloudLoad, storeLoad, ctxR, nowR), { respectScope: false });
+ok('der `loadState`-Merker eines Bestands-Geräts wird gefunden: nichts wird erneut geholt',
+  rLoad.skipped.includes('people') && !rLoad.restored.includes('people'));
+expect('… und nichts wird erneut angewandt', storeLoad._get('aregoland_contacts'), null);
+// Anker: derselbe Lauf MIT `force` holt sehr wohl — sonst wäre das Überspringen
+// oben auch bei einem kaputten Aufbau wahr.
+const storeLoadForce = mapStore({
+  [LOAD_MERKER_NAME]: JSON.stringify({ [pfadLoad]: '2026-09-07T09:01:00.000Z' }),
+});
+await runCloudRestore(depsFor(cloudLoad, storeLoadForce, ctxR, nowR), { respectScope: false, force: true });
+expect('Anker: mit `force` wird derselbe Stand sehr wohl geholt',
+  storeLoadForce._get('aregoland_contacts'), '["aus-der-wolke"]');
 
 // Und der zweite Weg, den derselbe Angreifer nähme: dieselben Bytes an einem
 // FREMDEN Pfad ablegen, damit kein Höchststand dagegensteht. Der Beipackzettel im

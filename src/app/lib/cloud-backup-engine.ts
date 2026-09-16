@@ -1741,32 +1741,27 @@ export async function runCloudRestore(
     };
     for (const meta of candidates) {
       const seenKey = meta.storageKey;
-      // WER DIESE ZEILE ERREICHBAR MACHT, LIEST BITTE ZUERST DAS HIER (1629ba).
+      // DIESER ZWEIG IST DIE VOREINSTELLUNG, NICHT DER AUSNAHMEFALL.
       //
-      // Der `!force`-Zweig ist heute TOT: `runCloudRestore` hat im ganzen
-      // `src/`-Baum genau einen Aufrufer, und der fährt `force: true`
-      // (`CloudOffloadViews.tsx`, der Rettungs-Knopf). Gezählt mit drei
-      // NUL-immunen Werkzeugen.
+      // `const force = opts.force ?? false` — wer `runCloudRestore` ruft und
+      // `force` schlicht WEGLÄSST, steht hier. Heute tut das niemand: der einzige
+      // Aufrufer im ganzen `src/`-Baum ist der Rettungs-Knopf, und der fährt
+      // `force: true`. Der Zweig ist also UNBENUTZT — er ist ein Weglassen
+      // entfernt, nicht einen Entschluss (Prüfer 1629bc; hier stand „tot" und
+      // „unerreichbar", und beides war falsch).
       //
-      // Darum ist auch etwas anderes heute folgenlos, das es nicht bliebe: der
-      // Name von {@link LOAD_STATE_KEY} ist im Prüflauf NICHT abgesichert.
-      // Gemessen (Prüfer 1629ba, von mir nachgefahren): den Schlüssel umbenennen
-      // → 78 grün, 0 rot. Der Merker wäre auf jedem vorhandenen Gerät weg, und
-      // niemand sähe es. Für {@link STAND_STATE_KEY} gibt es dagegen einen Halt,
-      // weil dort ein Rückdreh-Riegel daranhängt (M22 im Prüflauf).
+      // Und der Merker darunter ist ohnehin schon in Betrieb: {@link LOAD_STATE_KEY}
+      // wird bei JEDEM Lauf geschrieben, auch mit `force` — nur GELESEN wird er
+      // allein hier. Sein Name trägt damit heute echte Daten auf echten Geräten.
+      // Ein Halt im Prüflauf hält ihn fest (M23), genau wie M22 den Höchststand:
+      // beide nehmen den Namen als Klartext auf der Prüf-Seite, sonst wäre eine
+      // Umbenennung unsichtbar.
       //
-      // WIRD DER LAUFENDE ABGLEICH VERDRAHTET (`force: false`), kippt das: ein
-      // verlorener `loadState` heißt, dass jedes Paket einmal ERNEUT angewandt
-      // wird — und ein erneut angewandtes Paket überschreibt lokale Änderungen,
-      // die seit seinem Schreiben entstanden und noch nicht gesichert sind (der
-      // Fall aus 1629aq, nur ausgelöst durch einen Umzug statt durch einen
-      // zweiten Druck). Dann gehört hier derselbe Halt her wie für den
-      // Höchststand: ein `loadState` unter dem KLARTEXT-Namen, der vor dem Lauf
-      // dasteht, und ein Lauf ohne `force`.
-      //
-      // Der Halt steht jetzt nicht da, weil er heute einen unerreichbaren Zweig
-      // bewachen würde — und ein grüner Halt, der nichts halten kann, sieht aus
-      // wie Schutz. Die Bedingung steht stattdessen hier, wo sie jemanden trifft.
+      // WAS EIN VERLORENER `loadState` KOSTET, sobald jemand ohne `force` ruft:
+      // jedes Paket wird einmal ERNEUT angewandt — und ein erneut angewandtes
+      // Paket überschreibt lokale Änderungen, die seit seinem Schreiben entstanden
+      // und noch nicht gesichert sind (der Fall aus 1629aq, nur ausgelöst durch
+      // einen Umzug statt durch einen zweiten Druck).
       if (!force && loadState[seenKey] && Date.parse(loadState[seenKey]) >= Date.parse(meta.updatedAt)) {
         result.skipped.push(contentType);
         settled = true;
