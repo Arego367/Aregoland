@@ -499,10 +499,22 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   // Die DATEI bleibt durchlaessig, und das ist Absicht: sie raeumt auf die
   // Quittung. Ihr Grund ist der fehlende Byte-Weg (1830), nicht die
   // Haltbarkeit — dieser Riegel schuetzt dort nicht und soll es nicht.
-  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "file" }) === true,
-     "17c: `file` laesst das Tor durch — ihr Grund ist der Byte-Weg, nicht die Haltbarkeit");
-  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "group-file" }) === true,
+  //
+  // 1758h: was die Datei raeumt, entscheidet sich JE ZIEL — also auch, ob sie
+  // reist. Gegenueber einem Ziel, das Dateien quittiert, laesst das Tor sie
+  // durch; gegenueber einem ohne Quittung raeumt der eigene Sende-Erfolg, und
+  // dann reist sie nicht. Ohne Antwort gilt „quittiert nicht" (**S10**).
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "file" }, true) === true,
+     "17c: `file` an ein quittierendes Ziel laesst das Tor durch — ihr Grund ist der Byte-Weg, nicht die Haltbarkeit");
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "group-file" }, true) === true,
      "17d: `group-file` ebenso");
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "file" }, false) === false
+     && q.mayIDeliver({ ...fremdesGeraet, kind: "group-file" }, false) === false,
+     "17f: …aber an ein Ziel OHNE Quittung reisen beide NICHT — dort raeumt der eigene Sende-Erfolg (1758h)");
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "group-file" }) === false,
+     "17g: ohne Antwort, ob das Ziel quittiert, bleibt der Eintrag beim Erzeuger (**S10**)");
+  ok(q.mayIDeliver({ ...fremdesGeraet, kind: "message" }, false) === true,
+     "17h Gegenprobe: eine Zeile, die IMMER auf die Quittung raeumt, fragt gar nicht nach dem Ziel — `message` reist auch mit „quittiert nicht“");
   // Und eine Zeile, die gar nicht wartet, hat nichts, was reisen koennte.
   ok(q.mayIDeliver({ ...fremdesGeraet, kind: "call" }) === false,
      "17e: `call` wartet gar nicht (`parkAt: none`) — es gibt nichts zu uebernehmen");

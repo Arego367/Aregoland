@@ -35,7 +35,7 @@
  * einmal, sein Ergebnis kommt unverändert zurück; die Sonde misst daneben.
  */
 
-import { DELIVERY_RULES, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { waitsForReceipt, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { openResendNote, type ReceiptExpectation, type ResendVia } from "@/app/lib/delivery-diag";
 import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
 
@@ -145,8 +145,7 @@ export interface ResendRequest {
  * der Weg überhaupt eine Kennung trägt.
  */
 function expectationFor(req: ResendRequest): ReceiptExpectation | "none" {
-  const d = DELIVERY_RULES[req.kind].durability;
-  if (d.parkAt === "none" || d.clearedBy !== "ack") return "sort-no";
+  if (!waitsForReceipt(req.kind)) return "sort-no";
   return req.receipt ? "yes" : "none";
 }
 

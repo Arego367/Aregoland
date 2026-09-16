@@ -135,7 +135,7 @@ const ME = "dev-me-000000000000";
 const PEER = "dev-peer-00000000000";
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME }));
 
-const { DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
+const { DELIVERY_RULES, waitsForReceipt } = await import("../src/app/lib/delivery-pipeline.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
 const ask = await import("../src/app/lib/delivery-ask.ts");
 const cd = await import("../src/app/lib/contact-delivery.ts");
@@ -164,7 +164,10 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   let passt = 0;
   for (const s of SORTEN) {
     const r = DELIVERY_RULES[s];
-    const quittiert = r.durability.parkAt !== "none" && r.durability.clearedBy === "ack";
+    // 1758h: „hat einen Quittungs-Weg" heisst, fuer IRGENDEIN Ziel raeumt die
+    // Quittung — eine Zeile auf `ack-if-acknowledged` fragt ihre quittierenden
+    // Gegenseiten, und nur die antworten.
+    const quittiert = waitsForReceipt(s);
     const fragt = r.ask.asks === "before-resend";
     if (quittiert === fragt) passt++;
     else console.error(`  ${s}: quittiert=${quittiert}, fragt=${fragt}`);

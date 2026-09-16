@@ -479,6 +479,7 @@ function draht(sendResult) {
     send: async (t) => { spur.push(`send:${t.deviceId}`); return typeof sendResult === "function" ? sendResult(t) : sendResult; },
     ensure: (t) => { spur.push(`ensure:${t.deviceId}`); },
     park: (t) => { spur.push(`park:${t.deviceId}`); },
+    unpark: (t) => { spur.push(`unpark:${t.deviceId}`); },
     note: (t, phase) => { spur.push(`note:${phase}:${t.deviceId}`); },
     wake: (t, how) => { spur.push(`wake:${how.via}:${how.kind ?? "-"}:${t.deviceId}`); },
     mirror: () => { spur.push("mirror"); },
@@ -525,37 +526,45 @@ function draht(sendResult) {
   ok(parkR >= 0 && sendR >= 0 && parkR < sendR,
      `Termin-Absage: ebenfalls vorgemerkt VOR dem Senden (${r.spur.join(" ")})`);
 
-  // DIE GEGENPROBE, DASS DIESE MESSUNG DIE ANDERE REIHENFOLGE UEBERHAUPT SEHEN
+  // DIE GEGENPROBE, DASS DIESE MESSUNG EIN „NACH DEM SENDEN" UEBERHAUPT SEHEN
   // KANN. Ohne sie hiesse „vorher" oben vielleicht nur, dass `draht` immer
   // zuerst `park` schreibt.
   //
-  // HIER STAND BIS 1758 DER KREIS-CHAT (`after-failed-send`). Den Spalten-Wert
-  // gibt es nicht mehr — er war die Ursache von 1641h, 1758b und 1846, und er
-  // steht nicht mehr zur Wahl, statt danebenzustehen und verboten zu sein
-  // (**S12**). Die andere Reihenfolge gibt es weiterhin, nur haengt sie jetzt am
-  // ZIEL und nicht an der Sorte: `before-send-if-acked` merkt gegenueber einer
-  // Gegenseite OHNE Quittung erst nach einem Fehlschlag vor. Genau das ist die
-  // Datei-Zeile, und `draht` bietet kein `acknowledges` an — also gilt fuer sie
-  // „quittiert nicht".
+  // HIER STAND BIS 1758 DER KREIS-CHAT (`after-failed-send`), BIS 1758h DIE
+  // DATEI (`before-send-if-acked`: gegenueber einer Gegenseite ohne Quittung
+  // erst nach einem Fehlschlag vorgemerkt). Beide Formen gibt es nicht mehr —
+  // ein Vormerken NACH dem Senden kommt in der Tuer nicht mehr vor, und genau
+  // das verlor die Mitglieder hinter einem Abbruch (1846d). Was je Ziel
+  // verschieden bleibt, ist das RAEUMEN: gegenueber einer Gegenseite ohne
+  // Quittung traegt die Tuer den Eintrag nach gelungenem Senden selbst wieder
+  // aus (`unpark`). Das ist der Griff, der NACH dem Senden kommt — an ihm wird
+  // gemessen, dass die Spur die andere Reihenfolge sehen kann.
+  //
+  // `draht` bietet kein `acknowledges` an — also gilt fuer ihn „quittiert nicht".
   const g = draht(true);
   const ergG = await deliver("file", anfrage, g);
-  ok(!g.spur.some((s) => s.startsWith("park:")) && ergG.parkedDeviceIds.length === 0,
-     `Gegenprobe: gegenueber einer Gegenseite ohne Quittung wird bei gelungenem Senden NICHTS vorgemerkt (${g.spur.join(" ")})`);
+  const parkG1 = g.spur.findIndex((s) => s.startsWith("park:"));
+  const sendG1 = g.spur.findIndex((s) => s.startsWith("send:"));
+  const unparkG1 = g.spur.findIndex((s) => s.startsWith("unpark:"));
+  ok(parkG1 >= 0 && sendG1 >= 0 && parkG1 < sendG1,
+     `Datei, Gegenseite ohne Quittung: TROTZDEM vorab vorgemerkt (${g.spur.join(" ")})`);
+  ok(unparkG1 >= 0 && sendG1 < unparkG1 && ergG.parkedDeviceIds.length === 0,
+     `Gegenprobe: …und NACH gelungenem Senden von der Tuer wieder ausgetragen (${g.spur.join(" ")})`);
   const g2 = draht(false);
-  await deliver("file", anfrage, g2);
-  const sendG = g2.spur.findIndex((s) => s.startsWith("send:"));
-  const parkG = g2.spur.findIndex((s) => s.startsWith("park:"));
-  ok(sendG >= 0 && parkG >= 0 && sendG < parkG,
-     `Gegenprobe: und bei toter Leitung erst NACH dem Sende-Versuch (${g2.spur.join(" ")})`);
+  const ergG2 = await deliver("file", anfrage, g2);
+  ok(!g2.spur.some((s) => s.startsWith("unpark:")) && ergG2.parkedDeviceIds.length === 2,
+     `…und bei toter Leitung bleibt der Eintrag liegen — ausgetragen wird nur auf Erfolg (${g2.spur.join(" ")})`);
   // …und die dritte Richtung: dieselbe Zeile, dieselbe Runde, nur sagt der
-  // Aufrufer diesmal „diese Gegenseite quittiert". Ohne sie hiesse die 0 oben
-  // vielleicht nur, dass `file` ueberhaupt nie vorab vormerkt.
+  // Aufrufer diesmal „diese Gegenseite quittiert". Ohne sie hiesse das `unpark`
+  // oben vielleicht nur, dass `file` IMMER auf den Sende-Erfolg raeumt.
   const g3 = { ...draht(true), acknowledges: () => true };
-  await deliver("file", anfrage, g3);
+  const ergG3 = await deliver("file", anfrage, g3);
   const parkG3 = g3.spur.findIndex((s) => s.startsWith("park:"));
   const sendG3 = g3.spur.findIndex((s) => s.startsWith("send:"));
   ok(parkG3 >= 0 && sendG3 >= 0 && parkG3 < sendG3,
-     `Gegenprobe: gegenueber einer quittierenden Gegenseite merkt DIESELBE Zeile vorab vor (${g3.spur.join(" ")})`);
+     `Gegenprobe: gegenueber einer quittierenden Gegenseite merkt DIESELBE Zeile ebenso vorab vor (${g3.spur.join(" ")})`);
+  ok(!g3.spur.some((s) => s.startsWith("unpark:")) && ergG3.parkedDeviceIds.length === 2,
+     `…und traegt NICHTS aus — dort raeumt allein die Quittung (${g3.spur.join(" ")})`);
 
   // 1758/1846: UND VOR DEM ERSTEN ZIEL, NICHT VOR JEDEM EINZELNEN. Das ist der
   // Unterschied, an dem 1846 haengt: bei sechzehn Mitgliedern kommt eine

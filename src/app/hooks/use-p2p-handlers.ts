@@ -169,7 +169,7 @@ import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
-import { quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
+import { clearedByFor, quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
 } from "@/app/lib/receipt-verdict";
@@ -1340,6 +1340,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const orders = new Map(
             (flushPeerId ? loadOrders(flushPeerId) : []).map((o) => [o.receipt, o] as const),
           );
+          // 1758h: Quittiert diese Gegenseite Kreis-Inhalte? Einmal je Lauf
+          // gelesen — dieselbe Antwort entscheidet, was den Kreis-Eintrag
+          // räumt, und ob ein Schwestergerät ihn übernehmen darf.
+          const kreisQuittiert = manager.peerSupportsGroupAck(roomId);
           for (const item of pending) {
             // 1831: Ist das Versuchen vorbei — Frist abgelaufen, Deckel
             // erreicht oder die Gegenseite hat gesperrt —, wird nicht mehr
@@ -1359,7 +1363,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // „Nein" heißt: der Eintrag bleibt liegen und das bekannte Gerät
             // stellt zu, wenn es zurückkommt — also genau das Verhalten von
             // heute, kein Rückschritt.
-            if (order && !mayIDeliver(order)) continue;
+            //
+            // 1758h: the gate also asks what clears THIS entry. A circle entry
+            // towards a peer without circle receipts clears on its own send
+            // success; a sister device must not take it over (**S10**).
+            if (order && !mayIDeliver(order, kreisQuittiert)) continue;
             // DIE BREMSE, KEIN SCHLOSS (1817f). Hat ein anderes eigenes Gerät
             // gerade einen Versuch gemacht, fange ich nicht auch noch an. Ist
             // der Abgleich noch nicht durch, stellen zwei zu — das kostet Bytes
@@ -1397,8 +1405,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               const gkey = packetKey(roomId, 'msg', item.msgId);
               if (wasRecentlySent(gkey)) continue;
               markPacketSent(gkey);
+              const groupClearedBy = clearedByFor('group-message', kreisQuittiert);
               const groupOk = await resendFromQueue(
-                { kind: 'group-message', roomId, receipt: item.msgId, unackedBefore: item.attempts ?? 0, via: 'queue' },
+                { kind: 'group-message', roomId, receipt: groupClearedBy === 'ack' ? item.msgId : null, unackedBefore: item.attempts ?? 0, via: 'queue' },
                 async (raum) => (await manager.sendGroupText({
                   groupId: item.groupId!,
                   msgId: item.msgId,
@@ -1415,8 +1424,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // Eine Gegenseite, die Kreis-Inhalte gar nicht quittiert (Fassung
               // vor 1758), räumt den Eintrag nie — für sie gilt weiter
               // „gesendet = raus", sonst läge er bis zum Deckel. Für jede
-              // quittungs-fähige zählt nur der Deckel.
-              if (!manager.peerSupportsGroupAck(roomId)) {
+              // quittungs-fähige zählt nur der Deckel. 1758h: die Zeile sagt
+              // es je Ziel (`clearedBy: "ack-if-acknowledged"`), nicht diese Stelle.
+              if (groupClearedBy === 'own-send-ok') {
                 cappedRemove.push(item.msgId);
               } else {
                 // 1831: Der Deckel wirft nicht mehr raus — er beendet das
@@ -1539,9 +1549,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               const gfkey = packetKey(roomId, 'file', f.msgId);
               if (wasRecentlySent(gfkey)) continue;
               markPacketSent(gfkey);
-              const gfAcked = manager.peerSupportsGroupAck(roomId);
+              const gfClearedBy = clearedByFor('group-file', manager.peerSupportsGroupAck(roomId));
               const groupOk = await resendFromQueue(
-                { kind: 'group-file', roomId, receipt: gfAcked ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
+                { kind: 'group-file', roomId, receipt: gfClearedBy === 'ack' ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
                 async (raum) => (await manager.sendGroupFile({
                   groupId: f.groupId!,
                   msgId: f.msgId,
@@ -1560,7 +1570,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // Gegenseite ohne Kreis-Quittung: „gesendet = raus" wie beim
               // 1:1-Alt-Client — sonst ginge das Foto bei jedem Wiederverbinden
               // komplett neu hinaus, bis der Deckel greift.
-              if (!gfAcked) {
+              if (gfClearedBy === 'own-send-ok') {
                 fileRemoveNow.push(f.msgId);
               } else {
                 // 1831: Der Deckel beendet das Versuchen, er wirft nichts weg.
@@ -1603,12 +1613,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             }
             // Quittiert die Gegenseite Dateien nicht (Alt-Client), trägt dieses
             // Nachsenden keine Quittungs-Kennung — dann steht auch keine Zeit da.
+            const fileClearedBy = clearedByFor('file', manager.peerSupportsDelivery(roomId));
             const ok = await resendFromQueue(
-              { kind: 'file', roomId, receipt: manager.peerSupportsDelivery(roomId) ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
+              { kind: 'file', roomId, receipt: fileClearedBy === 'ack' ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
               (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId),
             );
             if (!ok) break;
-            if (manager.peerSupportsDelivery(roomId)) {
+            if (fileClearedBy === 'ack') {
               const n = await bumpPendingFileAttempts(roomId, f.msgId);
               const fcap = quietAfterFor('file');
               if (fcap !== null && n >= fcap) {

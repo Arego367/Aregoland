@@ -11,9 +11,14 @@
  * wire. The run without a kill counts 16 receipts from 16 real browser
  * contexts over a real signaling server, and the queue drains to empty.
  *
- * Counter-check built in: the same setup with `acknowledges: () => false`
- * (a peer without circle receipts, the state before 1758) must LOSE members —
- * proof that the counter can go down as well.
+ * Since 1758h the same holds towards members WITHOUT circle receipts (an app
+ * before 1758, `acknowledges: () => false`): they are parked upfront as well,
+ * and the door clears their entry once the line took the bytes. Measured in
+ * 1846d before that change: kill after 6 s, queue 0, lost 12 and 11.
+ *
+ * Counter-check built in: the same kill with `park` switched off must LOSE
+ * members — proof that the counter can go down as well. (Until 1758h the
+ * counter-check was the old peer itself; it no longer loses anything.)
  *
  * Not driven, copied: the two lines from `use-p2p-handlers.ts`
  * (`onDeliveryAck` → `removePendingFiles`), because this run sends without
@@ -23,8 +28,8 @@
  * As a burst, 1 of 16 lines came up (1847) — without the stagger this run
  * measures nothing, and it looks like a broken setup, not a known defect.
  *
- * ON DEMAND, not in the gate: 17 browser contexts per probe, 5 probes,
- * ~3.3 min. The rows themselves are held in the gate by
+ * ON DEMAND, not in the gate: 17 browser contexts per probe, 6 probes,
+ * ~6 min. The rows themselves are held in the gate by
  * `tests/kreis-haltbarkeit.smoke.mjs`.
  *
  * Harness from `tests/group-leave-fanout-wire.spec.ts` (own DB, WS shim,
@@ -123,7 +128,11 @@ async function verdrahte(g: Geraet, peers: Array<{ deviceId: string; room: strin
     const w = window as any;
     w.__dateien = [];
     w.__acks = [];
-    p2p.onGroupMessage((rid: string, msg: any) => { w.__dateien.push({ rid, id: msg.senderMsgId }); });
+    // „Abgelegt" — seit 1844 geht eine Quittung nur auf dieses Urteil hinaus. Ein
+    // Handler ohne Rueckgabe gilt als „noch nicht abgelegt", und dann kommt keine
+    // Quittung zurueck: die Probe ohne Abschuss blieb damit bei 16 Eintraegen
+    // stehen (gefahren in 1758h, bevor diese Zeile das Urteil zurueckgab).
+    p2p.onGroupMessage((rid: string, msg: any) => { w.__dateien.push({ rid, id: msg.senderMsgId }); return { filed: 'yes' }; });
     // Genau die zwei Zeilen aus `use-p2p-handlers.ts` (`manager.onDeliveryAck`),
     // die für die Datei-Warteschlange zählen — abgeschrieben, weil dieser Lauf
     // den Versand ohne die volle App fährt.
@@ -166,8 +175,13 @@ async function seedKreis(page: Page, gid: string, mitglieder: string[]): Promise
  * Der Versand, Zeile für Zeile aus `App.tsx` `sendP2PFile` (Gruppen-Zweig).
  * Startet und kehrt SOFORT zurück — der Abschuss trifft ihn mitten im Lauf.
  */
-async function starteVersand(page: Page, gid: string, msgId: string, quittiert = true): Promise<void> {
-  await page.evaluate(({ gid, msgId, quittiert }) => {
+async function starteVersand(
+  page: Page,
+  gid: string,
+  msgId: string,
+  { quittiert = true, ohnePark = false }: { quittiert?: boolean; ohnePark?: boolean } = {},
+): Promise<void> {
+  await page.evaluate(({ gid, msgId, quittiert, ohnePark }) => {
     const w = window as any;
     w.__fertig = false;
     w.__out = null;
@@ -175,7 +189,7 @@ async function starteVersand(page: Page, gid: string, msgId: string, quittiert =
       const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
       const { loadGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
       const { buildGroupRecipients } = await import('/src/app/lib/app-helpers.ts');
-      const { savePendingFile } = await import('/src/app/lib/chats.ts');
+      const { savePendingFile, removePendingFiles } = await import('/src/app/lib/chats.ts');
       const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
       const members = loadGroupMembers(gid);
       const recipients = buildGroupRecipients(me.deviceId, members);
@@ -189,9 +203,10 @@ async function starteVersand(page: Page, gid: string, msgId: string, quittiert =
       // wie in App.tsx, wenn `mediaId` gesetzt ist.
       const geparkt = { mediaId: `media-${msgId}`, fileName: 'foto.jpg', fileMime: 'image/jpeg', groupId: gid };
       // `quittiert: false` stellt eine Gegenseite VOR 1758 nach: sie quittiert
-      // Kreis-Inhalte nicht, also faellt die Zeile fuer sie auf den alten Weg
-      // zurueck (erst nach einem Fehlschlag vormerken). Das ist die Gegenprobe —
-      // dort MUSS der Verlust wieder auftreten, sonst misst dieser Lauf nichts.
+      // Kreis-Inhalte nicht. Seit 1758h wird sie trotzdem vorab vorgemerkt, und
+      // die Tuer traegt ihren Eintrag nach gelungenem Senden wieder aus.
+      // `ohnePark` ist die Gegenprobe: ohne Vormerken MUSS der Verlust wieder
+      // auftreten, sonst misst dieser Lauf nichts.
       const kreisQuittiert = (t: any) => quittiert && w.__p2p.peerSupportsGroupAck(t.roomId);
       w.__out = await deliver('group-file',
         { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId), receiptId: msgId },
@@ -201,12 +216,17 @@ async function starteVersand(page: Page, gid: string, msgId: string, quittiert =
             const r = await w.__p2p.sendGroupFile({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
             return r[0]?.delivered === true;
           },
-          park: async (t: any) => { await savePendingFile(t.roomId, { msgId, ...geparkt }); return true; },
+          park: async (t: any) => {
+            if (ohnePark) return false;
+            await savePendingFile(t.roomId, { msgId, ...geparkt });
+            return true;
+          },
+          unpark: async (t: any) => { await removePendingFiles(t.roomId, [msgId]); },
           wake: () => { /* Weck-Ruf: hier ohne Server */ },
         });
       w.__fertig = true;
     })();
-  }, { gid, msgId, quittiert });
+  }, { gid, msgId, quittiert, ohnePark });
 }
 
 /** Was nach dem Abschuss im Speicher liegt — von einer FRISCHEN Seite gelesen. */
@@ -310,17 +330,16 @@ test('1846 Gegenprobe ohne Abschuss: alle 16 genau einmal, Warteschlange danach 
   for (const e of empfaenger) await e.ctx.close();
 });
 
-test('1846 GEGENPROBE: gegenueber einer Gegenseite ohne Kreis-Quittung faellt der Eintrag weg', async ({ browser }) => {
-  // Der Zaehler oben muss auch NACH UNTEN koennen, sonst ist „16 von 16
-  // vorgemerkt" keine Messung. `acknowledges` sagt hier fuer jedes Mitglied
-  // Nein — genau die Lage vor 1758 (`after-failed-send`). Erwartet: die
-  // Mitglieder hinter dem Abschuss stehen NIRGENDS.
+test('1758h Gegenseite ohne Kreis-Quittung, Abschuss nach 6 s: kein Mitglied ohne Eintrag', async ({ browser }) => {
+  // Die Messung aus 1846d, nach dem Umbau neu gefahren. Vorher merkte die Zeile
+  // eine Gegenseite ohne Kreis-Quittung erst nach einem Fehlschlag vor, und die
+  // Mitglieder hinter dem Abschuss standen nirgends (verloren 12 bzw. 11).
   test.setTimeout(300_000);
   const tag = 'alt';
-  const msgId = 'msg-1846-alt';
+  const msgId = 'msg-1758h-alt';
   const { a, empfaenger, raeume, gid } = await baueAufbau(browser, tag);
 
-  await starteVersand(a.page, gid, msgId, false);
+  await starteVersand(a.page, gid, msgId, { quittiert: false });
   await sleep(6000);
   await a.page.goto('/blank-1846');
   await sleep(1000);
@@ -331,8 +350,64 @@ test('1846 GEGENPROBE: gegenueber einer Gegenseite ohne Kreis-Quittung faellt de
   const nQueue = jeRaum.filter(Boolean).length;
   const verloren = angekommen.map((an, i) => (!an && !jeRaum[i] ? i + 1 : 0)).filter(Boolean);
   // eslint-disable-next-line no-console
-  console.log(`1846 | GEGENPROBE (alter Weg, Abschuss nach 6s): angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
-  expect(verloren.length, 'auf dem alten Weg geht der Rest verloren — der Zaehler kann also auch runter').toBeGreaterThan(0);
+  console.log(`1758h | ohne Kreis-Quittung, Abschuss nach 6s: angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
+  expect(nAn, 'der Abschuss kam mitten im Auffaechern').toBeLessThan(MITGLIEDER);
+  expect(verloren, 'jedes nicht erreichte Mitglied steht in der Warteschlange').toEqual([]);
+
+  await a.ctx.close();
+  for (const e of empfaenger) await e.ctx.close();
+});
+
+test('1758h Gegenseite ohne Kreis-Quittung, ohne Abschuss: alle 16 genau einmal, Warteschlange sofort leer', async ({ browser }) => {
+  // Die andere Richtung: vorab vorgemerkt darf nicht heissen, dass das Foto
+  // liegen bleibt und bei jedem Verbinden noch einmal hinausgeht — gegenueber
+  // einer Gegenseite, die nie quittiert, raeumt die Tuer selbst.
+  test.setTimeout(300_000);
+  const tag = 'alt-ganz';
+  const msgId = 'msg-1758h-alt-ganz';
+  const { a, empfaenger, raeume, gid } = await baueAufbau(browser, tag);
+
+  await starteVersand(a.page, gid, msgId, { quittiert: false });
+  await expect.poll(() => a.page.evaluate(() => (window as any).__fertig === true), { timeout: 180_000 }).toBe(true);
+
+  const je: number[] = [];
+  for (const e of empfaenger) {
+    const ids = await e.page.evaluate(() => (window as any).__dateien.map((d: any) => d.id));
+    je.push(ids.filter((x: string) => x === msgId).length);
+  }
+  const { jeRaum } = await zaehleWarteschlange(a.page, raeume, msgId);
+  // eslint-disable-next-line no-console
+  console.log(`1758h | ohne Kreis-Quittung, ohne Abschuss: je Mitglied angekommen = ${JSON.stringify(je)}, Warteschlange=${jeRaum.filter(Boolean).length}`);
+  expect(je, 'jedes der 16 Mitglieder hat das Foto GENAU EINMAL').toEqual(new Array(MITGLIEDER).fill(1));
+  expect(jeRaum.filter(Boolean).length, 'die Tuer hat jeden Eintrag nach dem Senden ausgetragen').toBe(0);
+
+  await a.ctx.close();
+  for (const e of empfaenger) await e.ctx.close();
+});
+
+test('1846 GEGENPROBE: ohne Vormerken faellt der Eintrag weg — der Zaehler kann also runter', async ({ browser }) => {
+  // Der Zaehler oben muss auch NACH UNTEN koennen, sonst ist „kein Mitglied ohne
+  // Eintrag" keine Messung. Bis 1758h war die Gegenseite ohne Kreis-Quittung
+  // selbst diese Gegenprobe; sie verliert seitdem nichts mehr. Jetzt schaltet
+  // der Lauf das Vormerken ab (`park` sagt „nichts vorgemerkt").
+  test.setTimeout(300_000);
+  const tag = 'ohne-park';
+  const msgId = 'msg-1846-ohne-park';
+  const { a, empfaenger, raeume, gid } = await baueAufbau(browser, tag);
+
+  await starteVersand(a.page, gid, msgId, { ohnePark: true });
+  await sleep(6000);
+  await a.page.goto('/blank-1846');
+  await sleep(1000);
+
+  const angekommen = await angekommenJeMitglied(empfaenger, msgId);
+  const { jeRaum, roomsWithPending } = await zaehleWarteschlange(a.page, raeume, msgId);
+  const nAn = angekommen.filter(Boolean).length;
+  const nQueue = jeRaum.filter(Boolean).length;
+  const verloren = angekommen.map((an, i) => (!an && !jeRaum[i] ? i + 1 : 0)).filter(Boolean);
+  // eslint-disable-next-line no-console
+  console.log(`1846 | GEGENPROBE (ohne Vormerken, Abschuss nach 6s): angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
+  expect(verloren.length, 'ohne Vormerken geht der Rest verloren — der Zaehler kann also runter').toBeGreaterThan(0);
 
   await a.ctx.close();
   for (const e of empfaenger) await e.ctx.close();

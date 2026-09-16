@@ -12,9 +12,10 @@
  * Was das ändert: der Unterschied zwischen Text und Datei ist keine Eigenheit
  * zweier Funktionen mehr, die man nebeneinanderlegen muss, sondern eine
  * sichtbare Spalte. Er hat beim Umhängen auch gleich eine Korrektur an der
- * Tabelle erzwungen — die Datei merkt nur gegenüber einer QUITTIERENDEN
- * Gegenseite vor dem Senden vor (`parkAt: "before-send-if-acked"`); in Schritt A
- * stand dort `before-send` mit dem Vorbehalt als Halbsatz im Kommentar.
+ * Tabelle erzwungen — bei der Datei räumt nur gegenüber einer QUITTIERENDEN
+ * Gegenseite die Quittung (`clearedBy: "ack-if-acknowledged"`, seit 1758h; davor
+ * `parkAt: "before-send-if-acked"`); in Schritt A stand dort `before-send` mit
+ * dem Vorbehalt als Halbsatz im Kommentar.
  *
  * Heute geht eine 1:1-Nachricht an GENAU EINE Pair-Room `deriveRoomId(meinGerät,
  * kontaktBekanntesGerät)` — nur das eine bekannte (Haupt-)Gerät der Gegenseite
@@ -52,7 +53,7 @@
  * der Pending-Queue und geht beim (Wieder-)Verbinden dieses Geräts raus.
  */
 
-import { savePendingMessage, savePendingFile, removePendingMessages, type PendingFile } from "@/app/lib/chats";
+import { savePendingMessage, savePendingFile, removePendingMessages, removePendingFiles, type PendingFile } from "@/app/lib/chats";
 import { recordContactSend, forgetContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { deliver, type DeliveryTarget, type DeliveryWire } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
@@ -199,11 +200,12 @@ export async function fanOutFile(
     : typeof fileData === 'string'
       ? { fileData, fileName, fileMime }
       : null;
-  // 802 (4.77): Outbox-first NUR bei quittungs-fähiger Gegenseite — ein alter
-  // Client quittiert Dateien nie (kein `msg_ack` auf die chunkId), die Datei
-  // würde sonst bei jedem Wiederverbinden komplett neu übertragen. Genau das ist
-  // seit 1661 die Spalte `parkAt: "before-send-if-acked"`, und dies ist die
-  // Antwort darauf.
+  // 802 (4.77): Ein alter Client quittiert Dateien nie (kein `msg_ack` auf die
+  // chunkId); räumte die Quittung seinen Eintrag, würde die Datei bei jedem
+  // Wiederverbinden komplett neu übertragen. Seit 1758h ist das die Spalte
+  // `clearedBy: "ack-if-acknowledged"`: vorgemerkt wird für jede Gegenseite,
+  // und für den alten Client räumt die Tür nach gelungenem Senden (`unpark`).
+  // Dies ist die Antwort auf die Frage, welche von beiden ein Ziel ist.
   const acknowledges = (t: DeliveryTarget) => !!queued && manager.peerSupportsDelivery(t.roomId);
 
   const wire: DeliveryWire = {
@@ -215,6 +217,7 @@ export async function fanOutFile(
       await savePendingFile(t.roomId, { msgId, ...queued });
       return true;
     },
+    unpark: async (t) => { await removePendingFiles(t.roomId, [msgId]); },
     note: (t, phase) => {
       // NUR für die quittierende Gegenseite — für einen Alt-Client wird nichts
       // eingetragen und nichts gedrosselt (er quittiert nie, die Drossel hinge

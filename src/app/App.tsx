@@ -119,7 +119,7 @@ import {
   CHATS_CHANGED_EVENT,
   loadHistory, saveHistory, type StoredMessage,
   savePendingMessage, savePendingFile,
-  removePendingMessages, removePendingFiles, updatePendingMessageText,
+  removePendingMessages, removePendingFiles, updatePendingMessageText, updateMessagesStatus,
   savePendingChatClear,
   loadContactStatuses, setContactStatus,
   type ContactStatus,
@@ -2744,6 +2744,29 @@ export default function App() {
 
   // ── Send-Funktion für ChatScreen ───────────────────────────────────────────
 
+  /**
+   * 1758h: THE CIRCLE CHECK MARK WHEN THE DOOR ITSELF LEFT NOTHING BEHIND.
+   *
+   * The check mark of a circle send says the state of this device — „still
+   * lies with me" or „is away from me" — and flips only when no member entry is
+   * left (`markiereKreisWegVonMir`, `use-p2p-handlers.ts`). That flip used to
+   * come only from a receipt or from the resend flush. Since the door clears
+   * the entry of a member without receipts right after sending, a circle whose
+   * members all predate 1758 has nothing left for either of them to clear, and
+   * the mark would stay on „still lies with me" although nothing lies (**P16**).
+   * So the send path asks the same question once: nothing parked, nothing
+   * pending → away from me. Nothing about any other device goes into it (**P9**).
+   */
+  const markCircleSendAwayIfNothingLies = useCallback((
+    groupId: string,
+    msgId: string,
+    out: { parkedDeviceIds: string[]; pendingDeviceIds: string[] },
+  ) => {
+    if (out.parkedDeviceIds.length > 0 || out.pendingDeviceIds.length > 0) return;
+    updateMessagesStatus(groupId, [msgId], 'delivered');
+    if (activeChatDataRef.current?.roomId === groupId) activeChatStatusRef.current?.(msgId, 'delivered');
+  }, []);
+
   /** Sendet P2P oder queued als pending. Gibt 'delivered' | 'pending' | false zurück. */
   const sendP2PMessage = useCallback(async (text: string, msgId: string): Promise<'delivered' | 'pending' | false> => {
     const data = activeChatDataRef.current;
@@ -2783,14 +2806,21 @@ export default function App() {
       // msgId (`msg_ack`, seit 1758 auch im `group_msg`-Zweig), nicht auf die
       // Kennung der Tür. Die Zustell-Sonde misst daran die Zeit bis zur
       // Quittung; am Versand ändert es nichts. Genau wie beim 1:1-Text.
+      //
+      // 1758h: `clearedBy: "ack-if-acknowledged"`. A member whose app does not
+      // acknowledge circle content is parked upfront like everyone else, and
+      // the door clears its entry again once the line took the bytes (`unpark`).
       const out = await deliver("group-message", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
+        acknowledges: (t) => manager.peerSupportsGroupAck(t.roomId),
         send: async (t) => {
           const r = await manager.sendGroupText({ ...gruppe, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
           return r[0]?.delivered === true;
         },
         park: (t) => savePendingMessage(t.roomId, msgId, text, data.roomId),
+        unpark: (t) => { removePendingMessages(t.roomId, [msgId]); },
         wake: (t, how) => sendDeliveryWake(waker(me), t, how),
       });
+      markCircleSendAwayIfNothingLies(data.roomId, msgId, out);
       return out.delivered ? 'delivered' : 'pending';
     }
     const roomId = data.roomId;
@@ -2807,7 +2837,7 @@ export default function App() {
       deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
     });
     return delivered ? 'delivered' : 'pending';
-  }, [manager, identity]);
+  }, [manager, identity, markCircleSendAwayIfNothingLies]);
 
   /**
    * Sendet eine Datei gestückelt über den P2P-DataChannel — in JEDER Größe (879).
@@ -2864,10 +2894,12 @@ export default function App() {
         : typeof fileData === 'string'
           ? { fileData, fileName, fileMime, groupId: data.roomId }
           : null;
-      // 1758: Vorab vorgemerkt wird nur gegenüber einer Gegenseite, die
-      // Kreis-Inhalte quittiert — eine ältere räumte den Eintrag nie, und das
-      // Foto ginge bei jedem Wiederverbinden komplett neu hinaus. Das ist die
-      // Spalte `parkAt: "before-send-if-acked"`, dieselbe wie bei der 1:1-Datei.
+      // 1758h: Vorab vorgemerkt wird gegenüber JEDEM Mitglied. Was den Eintrag
+      // räumt, entscheidet sich je Mitglied: bei einer Gegenseite, die
+      // Kreis-Inhalte quittiert, die Quittung; bei einer älteren die Tür nach
+      // gelungenem Senden (`unpark`) — sonst ginge das Foto bei jedem
+      // Wiederverbinden komplett neu hinaus. Das ist die Spalte
+      // `clearedBy: "ack-if-acknowledged"`, dieselbe wie bei der 1:1-Datei.
       const kreisQuittiert = (t: DeliveryTarget) => !!geparkt && manager.peerSupportsGroupAck(t.roomId);
       const out = await deliver("group-file", { fromDeviceId: me.deviceId, anchors: recipients.map((r) => r.deviceId), receiptId: msgId }, {
         acknowledges: kreisQuittiert,
@@ -2882,8 +2914,10 @@ export default function App() {
           await savePendingFile(t.roomId, { msgId, ...geparkt });
           return true;
         },
+        unpark: async (t) => { await removePendingFiles(t.roomId, [msgId]); },
         wake: (t, how) => sendDeliveryWake(waker(me), t, how),
       });
+      markCircleSendAwayIfNothingLies(data.roomId, msgId, out);
       return out.delivered;
     }
     const roomId = data.roomId;
@@ -2900,7 +2934,7 @@ export default function App() {
       deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me),
     }, mediaId);
     return delivered;
-  }, [manager, identity]);
+  }, [manager, identity, markCircleSendAwayIfNothingLies]);
 
   /** Sendet ein Edit-Signal an den Peer */
   const sendP2PEdit = useCallback(async (msgId: string, newText: string): Promise<boolean> => {

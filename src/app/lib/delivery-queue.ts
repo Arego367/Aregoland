@@ -781,15 +781,24 @@ export function pruneIntros(stillConnected: (target: string) => boolean): number
  * unknown sender, a delivery path that regularly manufactures strangers out of
  * known contacts teaches the opposite (**R1**).
  */
-export function mayIDeliver(order: DeliveryOrder): boolean {
+export function mayIDeliver(
+  order: DeliveryOrder,
+  /**
+   * Does the order's TARGET acknowledge this kind, as this device knows it from
+   * its own line to it? Only read for a row that decides its clearing per
+   * target (`ack-if-acknowledged`, 1758h). Missing means no — the entry stays
+   * with its creator.
+   */
+  targetAcknowledges: boolean = false,
+): boolean {
   if (!order?.target) return false;
   if (order.createdBy && order.createdBy === myDeviceId()) return true;
   // REGEL 1 UND REGEL 2 AN EINER STELLE, beide aus der Tabelle gelesen:
   // `travellingKind` gibt `null` fuer eine Zeile, die diese Fassung nicht kennt
   // (Regel 2) UND fuer eine, die auf den eigenen Sende-Erfolg raeumt oder gar
-  // nicht wartet (Regel 1). Keine Liste von Sorten — eine Liste waere ab der
-  // naechsten neuen Zeile falsch.
-  const zeile = travellingKind(order.kind);
+  // nicht wartet (Regel 1) — seit 1758h je Ziel, nicht je Sorte. Keine Liste
+  // von Sorten — eine Liste waere ab der naechsten neuen Zeile falsch.
+  const zeile = travellingKind(order.kind, targetAcknowledges);
   if (zeile === null || KINDS_NOT_TRAVELLING_YET.has(zeile)) return false;
   // Nur die BEGLAUBIGTE Ablage öffnet das Tor. Eine Behauptung trägt beim
   // Empfänger keine Berechtigung, und die Kreis-Sorten rechnen ohnehin über den
@@ -812,10 +821,17 @@ export function mayIDeliver(order: DeliveryOrder): boolean {
  * reist. Die faengt {@link travellingKind} aus der Haltbarkeits-Spalte, und
  * zwar ohne Liste.
  */const KINDS_NOT_TRAVELLING_YET: ReadonlySet<DeliveryKind> = new Set<DeliveryKind>([
-  // Kreis-Text. AUFGELOEST DURCH: 1758 — dort wird seine Haltbarkeit gerade
-  // umgebaut (wer je Ziel quittiert), und zwei Umbauten am selben Draht ziehen
-  // gegeneinander. Sein Speicher teilt er mit dem 1:1-Text, darum liegt er im
-  // Topf und ist auf jedem Geraet sichtbar; nur uebernehmen darf ihn keiner.
+  // Kreis-Text. Sein Speicher teilt er mit dem 1:1-Text, darum liegt er im Topf
+  // und ist auf jedem Geraet sichtbar; nur uebernehmen darf ihn keiner.
+  // The per-target half is built (1758h): an entry towards a member without
+  // circle receipts cannot travel, whatever this list says. What is not
+  // measured is the other half — that a SISTER device's resend lands with the
+  // recipient under the author and in the circle, not as a stranger: the flush
+  // sends `group_msg` with its own `senderDeviceId`.
+  // AUFGELOEST DURCH: a run in `tests/delivery-queue.smoke.mjs` (or over the
+  // wire) in which a sister device delivers a circle text and the recipient
+  // files it in the circle history under the author — as done there for the
+  // invitation. Green → the entry goes.
   "group-message",
   // Aufgaben-Status, Listen-Eintrags-Status und Aufgaben-Austritt. Sie haben mit
   // 1874 eine Zeile bekommen, damit ihr Eintrag eine FRIST traegt — und weil sie

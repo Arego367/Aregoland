@@ -36,10 +36,11 @@
 //     wenn ein Anruf-Push ohne Anruf-Art verlangt wird: ein Klingeln, das nicht
 //     klingelt, saehe von aussen aus wie ein Empfaenger, der nicht abnimmt
 //     (**P16**).
-//  4. DIE DATEI-SPALTE, DIE BEIM UMHAENGEN ENTSTANDEN IST. `parkAt:
-//     "before-send-if-acked"` — in Schritt A stand dort `before-send` und der
-//     Alt-Client-Vorbehalt als HALBSATZ im Kommentar daneben. Gemessen wird die
-//     Beziehung: dieselbe Sorte, zwei Gegenseiten, zwei Reihenfolgen.
+//  4. DIE DATEI-SPALTE, DIE BEIM UMHAENGEN ENTSTANDEN IST. Seit 1758h
+//     `clearedBy: "ack-if-acknowledged"` (davor `parkAt: "before-send-if-acked"`)
+//     — in Schritt A stand dort `before-send` und der Alt-Client-Vorbehalt als
+//     HALBSATZ im Kommentar daneben. Gemessen wird die Beziehung: dieselbe
+//     Sorte, zwei Gegenseiten, dieselbe Reihenfolge, zwei Arten zu raeumen.
 //  5. EIN FEHLENDER SPIEGEL SAGT NEIN STATT ZU SCHWEIGEN (`mirrored`).
 //  6. DER ECHTE FAN-OUT. `fanOutText` gegen eine Attrappen-Leitung: die Ziele
 //     der Zeile werden bedient, VOR dem Senden liegt die Nachricht wirklich in
@@ -448,6 +449,7 @@ function draht(sendResult, acked) {
     send: async (t) => { spur.push(`send:${t.deviceId}`); return typeof sendResult === "function" ? sendResult(t) : sendResult; },
     ensure: (t) => { spur.push(`ensure:${t.deviceId}`); },
     park: (t) => { spur.push(`park:${t.deviceId}`); },
+    unpark: (t) => { spur.push(`unpark:${t.deviceId}`); },
     note: (t, phase) => { spur.push(`note:${phase}:${t.deviceId}`); },
     wake: (t, how) => { spur.push(`wake:${how.via}:${how.kind ?? "-"}:${t.deviceId}`); },
   };
@@ -457,9 +459,13 @@ function draht(sendResult, acked) {
 
 // ── Abschnitt 4: die Datei-Spalte, die beim Umhaengen entstanden ist ─────────
 //
-// `before-send-if-acked`: dieselbe Sorte, zwei Gegenseiten, zwei Reihenfolgen.
-// In Schritt A stand hier `before-send` und der Vorbehalt als Halbsatz im
-// Kommentar — genau die Bauform, die dieses Deckblatt einsammelt.
+// `ack-if-acknowledged` (1758h): dieselbe Sorte, zwei Gegenseiten, DIESELBE
+// Reihenfolge — vorgemerkt wird fuer beide vorab —, aber zwei Arten zu raeumen.
+// Bis 1758h merkte die Zeile gegenueber einem Alt-Client erst nach einem
+// Fehlschlag vor (`before-send-if-acked`), und ein Abbruch mitten im
+// Auffaechern verlor ihn (1846d). In Schritt A stand hier `before-send` und der
+// Vorbehalt als Halbsatz im Kommentar — genau die Bauform, die dieses Deckblatt
+// einsammelt.
 {
   const anfrage = { fromDeviceId: ich.deviceId, anchors: [beaHandy.deviceId] };
 
@@ -468,17 +474,23 @@ function draht(sendResult, acked) {
   const parkA = a.spur.findIndex((s) => s.startsWith("park:"));
   const sendA = a.spur.findIndex((s) => s.startsWith("send:"));
   ok(parkA >= 0 && parkA < sendA, `Datei an eine quittierende Gegenseite: vorgemerkt VOR dem Senden (${a.spur.join(" ")})`);
+  ok(!a.spur.some((s) => s.startsWith("unpark:")),
+     `…und nach gelungenem Senden NICHT ausgetragen — die Quittung raeumt (${a.spur.join(" ")})`);
 
   const b = draht(false, false);
   await deliver("file", anfrage, b);
   const sendB = b.spur.findIndex((s) => s.startsWith("send:"));
   const parkB = b.spur.findIndex((s) => s.startsWith("park:"));
-  ok(parkB >= 0 && sendB < parkB, `Datei an einen Alt-Client: erst nach dem Fehlschlag (${b.spur.join(" ")})`);
+  ok(parkB >= 0 && parkB < sendB && !b.spur.some((s) => s.startsWith("unpark:")),
+     `Datei an einen Alt-Client, Leitung tot: ebenfalls VORAB vorgemerkt, und der Eintrag bleibt (${b.spur.join(" ")})`);
 
   const c = draht(true, false);
   await deliver("file", anfrage, c);
-  ok(!c.spur.some((s) => s.startsWith("park:")),
-     `Datei an einen Alt-Client, die durchgeht: gar nicht vorgemerkt (${c.spur.join(" ")})`);
+  const parkC = c.spur.findIndex((s) => s.startsWith("park:"));
+  const sendC = c.spur.findIndex((s) => s.startsWith("send:"));
+  const unparkC = c.spur.findIndex((s) => s.startsWith("unpark:"));
+  ok(parkC >= 0 && parkC < sendC && sendC < unparkC,
+     `Datei an einen Alt-Client, die durchgeht: vorab vorgemerkt und nach dem Senden von der Tuer ausgetragen (${c.spur.join(" ")})`);
 
   // Und die Beziehung zur Nachricht: dieselbe Sorte Ziel, dieselbe Weck-Politik,
   // GENAU EINE Spalte verschieden. Eine Vertauschung der beiden Zeilen traegt
@@ -496,8 +508,9 @@ function draht(sendResult, acked) {
   const m = DELIVERY_RULES.message, f = DELIVERY_RULES.file;
   ok(gleich(m.targets, f.targets) && gleich(m.offline, f.offline),
      "Nachricht und Datei: dieselbe Ziel-Form, dieselbe Antwort auf Offline");
-  ok(f.durability.parkAt === "before-send-if-acked" && m.durability.parkAt === "before-send",
-     "die Datei fragt, die Nachricht nicht — nicht umgekehrt");
+  ok(f.durability.parkAt === "before-send" && m.durability.parkAt === "before-send"
+     && f.durability.clearedBy === "ack-if-acknowledged" && m.durability.clearedBy === "ack",
+     "die Datei fragt je Gegenseite, was raeumt, die Nachricht nicht — nicht umgekehrt");
 }
 
 // ── Abschnitt 5: ein fehlender Spiegel sagt Nein statt zu schweigen ──────────

@@ -153,7 +153,7 @@ const {
 const { recordContactSend, markPacketSent, packetKey, getContactRebuilder } =
   await import("../src/app/lib/contact-delivery.ts");
 // 1831: Der Deckel ist ein Spalten-Wert geworden, und er wirft nichts mehr raus.
-const { quietAfterFor, tryingEnded } = await import("../src/app/lib/delivery-pipeline.ts");
+const { quietAfterFor, tryingEnded, clearedByFor } = await import("../src/app/lib/delivery-pipeline.ts");
 const DECKEL = quietAfterFor("calendar");
 const { saveCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
@@ -271,9 +271,11 @@ const histVon = (roomId) => {
   // UND DIE ANDERE RICHTUNG, seit 1758: der Kreis-Chat ist mitgekommen. Ohne
   // diesen Halt bliebe unbemerkt, wenn jemand ihn zurueckdreht — die Gegenprobe
   // oben faende dann weiterhin ihren Unterschied und waere gruen.
+  // 1758h: „was raeumt" je Ziel gelesen — gegenueber einem quittierenden
+  // Mitglied ist es die Quittung, wie beim Termin.
   const kreis = DELIVERY_RULES["group-message"].durability;
-  ok(kreis.parkAt === "before-send" && kreis.clearedBy === "ack",
-     `der Kreis-Chat traegt jetzt dieselbe Haltbarkeits-Form (${kreis.parkAt}/${kreis.clearedBy})`);
+  ok(kreis.parkAt === "before-send" && clearedByFor("group-message", true) === "ack",
+     `der Kreis-Chat traegt jetzt dieselbe Haltbarkeits-Form (${kreis.parkAt}/${clearedByFor("group-message", true)})`);
 }
 
 // ── Abschnitt 2: gelungener Sende-Aufruf raeumt NICHTS mehr ─────────────────

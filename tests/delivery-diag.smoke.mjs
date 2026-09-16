@@ -435,9 +435,10 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
     ok(hatAlle(zielB) && zielB.includes(T.notReached) && !zielB.includes(T.accepted), `${kind}: Ziel B — nicht erreicht, Versuch, Geraet, Weg`);
     ok(zielA.includes(T.relayNo) && zielB.includes(T.noLine), `${kind}: A hat eine direkte Leitung, B gar keine`);
 
-    // Die Quittungs-Erwartung folgt der ZEILE, nicht einer Liste hier.
-    const erwartet = rule.durability.parkAt !== "none" && rule.durability.clearedBy === "ack"
-      ? T.receiptExpected : T.receiptSortNo;
+    // Die Quittungs-Erwartung folgt der ZEILE, nicht einer Liste hier — seit
+    // 1758h je Ziel gelesen (`clearedByFor`); `draht` sagt fuer jedes Ziel
+    // „quittiert".
+    const erwartet = tuer.clearedByFor(kind, true) === "ack" ? T.receiptExpected : T.receiptSortNo;
     ok(zielA.includes(erwartet) && zielB.includes(erwartet), `${kind}: Quittung — „${erwartet}" (aus der Zeile)`);
 
     ok(schluss.includes(`2 ${T.targets}`) && schluss.includes(`1 ${T.accepted}`) && schluss.includes(`1 ${T.notReached}`)

@@ -92,6 +92,21 @@
 //                        -> tsc ROT (genau 1 Fehler, auf genau der Zeile),
 //                           dieser Lauf startet gar nicht
 //
+//   1758h — was raeumt, je Ziel (`clearedBy: "ack-if-acknowledged"`), gemessen
+//   gegen origin/main `e323dbc2` plus diesem Umbau, mitgefahren `tuer`,
+//   `delivery-pipeline-wired` (wired) und `delivery-queue` (queue):
+//   H1  gegenueber einer Gegenseite ohne Quittung wieder nicht vorab vorgemerkt
+//                        -> hier 2 ROT (Abschnitt 2, „alte Gegenseite, Abbruch"),
+//                           tuer 5 ROT, wired 2 ROT, queue gruen
+//   H2  die Tuer traegt nur bei einer ganzen `own-send-ok`-Zeile aus
+//                        -> hier 3 ROT, tuer 1 ROT, wired 1 ROT, queue gruen
+//   H3  das Reise-Tor fragt das Ziel nicht mehr
+//                        -> queue 2 ROT (17f, 17g), sonst gruen
+//   H4  `clearedByFor` sagt fuer die Zeile immer `ack`
+//                        -> hier 3 ROT, tuer 1, wired 1, queue 2 ROT
+//   H5  `App.tsx` gibt dem Kreis-Text kein `unpark` mehr mit
+//                        -> hier 1 ROT (Abschnitt 3, die Aufrufer-Griffe)
+//
 //   M6  REINE UMBENENNUNG: `markiereKreisWegVonMir` heisst ueberall anders
 //                        -> GRUEN GEBLIEBEN, wie es sein muss. Ein Lauf, der auf
 //                           einen NAMEN zeigt statt auf eine Zusicherung, haelt
@@ -130,7 +145,7 @@ if (typeof globalThis.CustomEvent !== "function") {
 }
 globalThis.dispatchEvent = () => true;
 
-const { deliver, DELIVERY_RULES } = await import("../src/app/lib/delivery-pipeline.ts");
+const { deliver, DELIVERY_RULES, clearedByFor } = await import("../src/app/lib/delivery-pipeline.ts");
 const { savePendingMessage, loadPendingMessages, removePendingMessages, isGroupMessageQueued } =
   await import("../src/app/lib/chats.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
@@ -163,12 +178,16 @@ const quelle = (pfad) => readFileSync(new URL(pfad, import.meta.url), "utf8");
  * gemessen. `abbruchNach` stellt den Fall aus 1846 nach: Android beendet die
  * App mitten im Auffaechern, der Sende-Aufruf kehrt nie zurueck.
  */
-function kreisDraht(msgId, text, { abbruchNach = Infinity, sendResult = true } = {}) {
+function kreisDraht(msgId, text, { abbruchNach = Infinity, sendResult = true, quittiert = true } = {}) {
   const spur = [];
   let gesendet = 0;
   return {
     spur,
     get gesendet() { return gesendet; },
+    // 1758h: wie `App.tsx` — ob ein Mitglied Kreis-Inhalte quittiert, sagt seine
+    // Leitung (`peerSupportsGroupAck`); `quittiert: false` stellt eine
+    // Gegenseite vor 1758 nach.
+    acknowledges: () => quittiert,
     send: async (t) => {
       if (gesendet >= abbruchNach) {
         // Kein `false`, sondern gar keine Rueckkehr: die App ist weg. Genau das
@@ -181,6 +200,7 @@ function kreisDraht(msgId, text, { abbruchNach = Infinity, sendResult = true } =
       return typeof sendResult === "function" ? sendResult(t) : sendResult;
     },
     park: (t) => { spur.push(`park:${t.deviceId}`); savePendingMessage(t.roomId, msgId, text, GRUPPE); },
+    unpark: (t) => { spur.push(`unpark:${t.deviceId}`); removePendingMessages(t.roomId, [msgId]); },
     wake: () => {},
   };
 }
@@ -216,24 +236,30 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
 
   // (2) Jede der fuenf merkt vor dem Senden vor — entweder immer, oder (wo eine
   //     Gegenseite ohne Quittung das Foto sonst achtmal neu bekaeme) gegenueber
-  //     jeder, die quittiert.
+  //     jeder, die quittiert. 1758h: das „entweder" ist weg — vorab vorgemerkt
+  //     wird gegenueber JEDER Gegenseite; verschieden ist nur, was raeumt.
   for (const k of KREIS) {
     const d = DELIVERY_RULES[k].durability;
-    ok(d.parkAt === "before-send" || d.parkAt === "before-send-if-acked",
-       `${k}: vorgemerkt vor dem Senden (${d.parkAt})`);
+    ok(d.parkAt === "before-send",
+       `${k}: vorgemerkt vor dem Senden, fuer jedes Ziel (${d.parkAt})`);
   }
+  ok(!/"before-send-if-acked"/.test(tuer.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")),
+     "…und die Form, die gegenueber einer Gegenseite ohne Quittung erst nach einem Fehlschlag vormerkte, gibt es nicht mehr (1846d)");
 
   // (3) DIE BEZIEHUNG: der Kreis-Chat traegt Feld fuer Feld die Haltbarkeits-Form
   //     des 1:1-Chats. Nicht „dieselbe Zeile" — Weckruf und Toepfe duerfen
   //     abweichen —, sondern dieselbe Antwort auf „wann vorgemerkt" und „was
-  //     raeumt".
+  //     raeumt". 1758h: „was raeumt" je Ziel gelesen — gegenueber einer
+  //     QUITTIERENDEN Gegenseite ist es fuer beide die Quittung.
   const paare = [["message", "group-message"], ["file", "group-file"]];
   for (const [eins, kreis] of paare) {
     const a = DELIVERY_RULES[eins].durability;
     const b = DELIVERY_RULES[kreis].durability;
-    ok(a.parkAt === b.parkAt && a.clearedBy === b.clearedBy,
-       `${kreis} traegt die Haltbarkeits-Form von ${eins} (${b.parkAt}/${b.clearedBy})`);
+    ok(a.parkAt === b.parkAt && clearedByFor(eins, true) === "ack" && clearedByFor(kreis, true) === "ack",
+       `${kreis} traegt gegenueber einer quittierenden Gegenseite die Haltbarkeits-Form von ${eins} (${b.parkAt}/${clearedByFor(kreis, true)})`);
   }
+  ok(clearedByFor("group-file", false) === clearedByFor("file", false),
+     `…und gegenueber einer Gegenseite OHNE Quittung raeumt die Kreis-Datei wie die 1:1-Datei (${clearedByFor("group-file", false)})`);
 
   // (4) UND DIE GEGENPROBE, dass dieser Vergleich Unterschiede ueberhaupt sieht:
   //     die drei uebrigen Kreis-Zeilen sind NICHT mitgekommen, was `clearedBy`
@@ -244,7 +270,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
     ok(DELIVERY_RULES[k].durability.clearedBy === "own-send-ok",
        `Gegenprobe: ${k} raeumt weiter auf den eigenen Sende-Erfolg hin`);
   }
-  ok(DELIVERY_RULES["group-message"].durability.clearedBy === "ack",
+  ok(clearedByFor("group-message", true) === "ack",
      "…und der Kreis-Chat eben nicht — die Tabelle sagt nicht ueberall dasselbe");
 }
 
@@ -291,6 +317,26 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   ok(wartenAuf("m-3") === 16,
      `…und liegt trotzdem bei allen 16 — geraeumt wird von der Quittung, nicht vom Sende-Erfolg (${wartenAuf("m-3")})`);
 
+  // 1758h: DIESELBE PROBE GEGENUEBER MITGLIEDERN OHNE KREIS-QUITTUNG (Fassung
+  // vor 1758). Bis hierher merkte die Tuer sie erst nach einem Fehlschlag vor,
+  // und der Abbruch verlor sie — gefahren in 1846d: 16 Mitglieder, Abschuss
+  // nach 6 s, Warteschlange 0, verloren 12 bzw. 11. Jetzt: vorab vorgemerkt wie
+  // alle, und die Tuer traegt den Eintrag nach gelungenem Senden selbst wieder
+  // aus.
+  frischerSpeicher();
+  const altAbbruch = kreisDraht("m-4", "Hallo Kreis", { abbruchNach: 3, quittiert: false });
+  let altGeworfen = false;
+  try { await deliver("group-message", { ...anfrage, receiptId: "m-4" }, altAbbruch); } catch { altGeworfen = true; }
+  ok(altGeworfen && altAbbruch.gesendet === 3,
+     `Vorbedingung: auch gegenueber der alten Gegenseite bricht die Sendung nach dem 3. Mitglied ab (${altAbbruch.gesendet})`);
+  ok(wartenAuf("m-4") === 13,
+     `alte Gegenseite, Abbruch: die 13, die nie an die Reihe kamen, liegen ALLE — nur die 3 erreichten sind ausgetragen (${wartenAuf("m-4")})`);
+  frischerSpeicher();
+  const altHeil = kreisDraht("m-5", "Hallo Kreis", { quittiert: false });
+  await deliver("group-message", { ...anfrage, receiptId: "m-5" }, altHeil);
+  ok(altHeil.spur.filter((s) => s.startsWith("send:")).length === 16 && wartenAuf("m-5") === 0,
+     `alte Gegenseite, ohne Abbruch: 16 Sendungen, und die Warteschlange ist danach LEER — sonst ginge alles beim naechsten Verbinden noch einmal hinaus (${wartenAuf("m-5")} liegen)`);
+
   // Und der Kreis-Lebenslauf faehrt nicht durch die Tuer — sein Vormerken vorab
   // steht darum als Quelltext-Halt da. Geschnitten am naechsten Aufruf, nicht
   // auf feste Zeichenzahl (M13-Lehre aus `termin-haltbarkeit.smoke.mjs`).
@@ -334,17 +380,21 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   ok(g2.size === 4 && e2.size === 3 && !e2.has(MITGLIEDER[0]),
      `Gegenprobe: genau das nicht erreichte Mitglied behaelt seinen Eintrag (${e2.size} von ${g2.size} weggenommen)`);
 
-  // Und die Zeile, die auf die Quittung wartet, bekommt KEIN `unpark` — dort
+  // Und das Ziel, das auf die Quittung wartet, bekommt KEIN `unpark` — dort
   // waere „gesendet" genau der Halb-Erfolg, den die Warteschlange abfangen soll.
+  // 1758h: je Ziel. Zwei Mitglieder quittieren, zwei nicht (Fassung vor 1758) —
+  // nur die zwei ohne Quittung traegt die Tuer nach dem Senden wieder aus.
   const e3 = new Set();
+  const quittierend = new Set(MITGLIEDER.slice(0, 2));
   await deliver("group-message", { fromDeviceId: ICH, anchors: MITGLIEDER.slice(0, 4) }, {
+    acknowledges: (t) => quittierend.has(t.deviceId),
     send: async () => true,
     park: () => {},
     unpark: (t) => { e3.add(t.deviceId); },
     wake: () => {},
   });
-  ok(e3.size === 0,
-     `Gegenprobe: der Kreis-CHAT raeumt nichts auf den eigenen Sende-Erfolg hin (${e3.size})`);
+  ok(e3.size === 2 && [...e3].every((d) => !quittierend.has(d)),
+     `Gegenprobe: der Kreis-CHAT raeumt auf den eigenen Sende-Erfolg hin NUR fuer die Mitglieder ohne Quittung (${e3.size} von 4, keines der quittierenden)`);
 
   // Dass JEDER der sechs Bereiche und die vier Momente-Wege ihr `unpark`
   // verdrahtet haben, steht am Quelltext: eine Zeile mit `park` und ohne
@@ -354,6 +404,33 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   const unparks = (hook.match(/^\s*unpark: \(t\) => \{ remove\w+Pending\(/gm) ?? []).length;
   ok(parks > 0 && parks === unparks,
      `jede Kreis-Warteschlange im Hook hat ihr Gegenstueck (${parks} park, ${unparks} unpark)`);
+
+  // 1758h: DIE DREI AUFRUFER DER ZEILEN AUF `ack-if-acknowledged` geben beide
+  // Griffe mit. Ohne `acknowledges` gilt jedes Ziel als „quittiert nicht" — dann
+  // raeumte der eigene Sende-Erfolg auch gegenueber einem quittierenden Mitglied,
+  // und der 1758b-Befund waere zurueck. Ohne `unpark` liefe die Warteschlange
+  // gegenueber jeder alten Gegenseite voll. Der Uebersetzer faengt beides nicht:
+  // beide Griffe sind optional. Geschnitten am Ende des Aufrufs, nicht auf feste
+  // Zeichenzahl (M13-Lehre).
+  const griffe = (datei, vonBis) => {
+    const src = quelle(datei);
+    const i = src.indexOf(vonBis[0]);
+    if (i < 0) return "";
+    const j = src.indexOf(vonBis[1], i);
+    return j < 0 ? "" : src.slice(i, j);
+  };
+  const aufrufer = [
+    ["App.tsx, Kreis-Text", "../src/app/App.tsx", ['deliver("group-message"', "\n      });"]],
+    ["App.tsx, Kreis-Datei", "../src/app/App.tsx", ["const kreisQuittiert", "\n      });"]],
+    ["message-fanout.ts, 1:1-Datei", "../src/app/lib/message-fanout.ts", ["export async function fanOutFile", 'deliver("file"']],
+  ];
+  for (const [name, datei, vonBis] of aufrufer) {
+    const fenster = griffe(datei, vonBis);
+    ok(/\backnowledges[:,]/.test(fenster) && /\bunpark:/.test(fenster),
+       `${name}: gibt \`acknowledges\` UND \`unpark\` mit`);
+  }
+  ok(griffe("../src/app/App.tsx", ['deliver("group-erfunden"', "\n      });"]) === "",
+     "Gegenprobe: ein Aufruf, den es nicht gibt, liefert kein Fenster — der Halt kann also rot werden");
 }
 
 // ── Abschnitt 4: die Quittung, die es bis 1758 gar nicht gab ────────────────
