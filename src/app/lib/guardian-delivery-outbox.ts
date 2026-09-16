@@ -121,7 +121,52 @@ export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
  * `hasGuardianDeliveries()` meldet nicht fälschlich „nichts offen".
  */
 function save(list: GuardianDeliveryItem[]): boolean {
-  return writeLocalList(KEY, list);
+  const ok = writeLocalList(KEY, list);
+  if (typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
+  }
+  return ok;
+}
+
+/** 1707: Feuert, wenn sich die gehaltenen Zustellungen geändert haben. */
+export const GUARDIAN_DELIVERIES_CHANGED_EVENT = "aregoland-guardian-deliveries-changed";
+
+/**
+ * 1707: Wie lange eine frisch eingereihte Zustellung als „unterwegs" gilt und
+ * noch nicht als „wartet". Ist das Kind erreichbar, quittiert es in Sekunden;
+ * ohne diese Spanne stünde nach jedem Speichern kurz ein Warte-Hinweis da, der
+ * gleich wieder verschwindet (**P13**).
+ */
+export const GUARDIAN_DELIVERY_WAIT_GRACE_MS = 15_000;
+
+/**
+ * 1707: Welche dieser Kind-Geräte eine Zustellung noch nicht quittiert haben —
+ * je Sorte über den Vorsatz des Dedupe-Schlüssels (`childprofile:`, `setting:`,
+ * `contact:`), und nur, wenn sie länger als {@link GUARDIAN_DELIVERY_WAIT_GRACE_MS}
+ * liegt. Das ist der Zustand, den der Verwalter sehen muss: gespeichert, aber
+ * beim Kind noch nicht angekommen (**P14**, **P16**). `nextChangeInMs` sagt,
+ * wann eine noch junge Zustellung die Spanne überschreitet — dann ist neu zu
+ * fragen; `null`, wenn keine mehr jung ist.
+ */
+export function waitingGuardianDeliveries(
+  childDeviceIds: readonly string[],
+  keyPrefix: string,
+  now: number = Date.now(),
+): { devices: Set<string>; nextChangeInMs: number | null } {
+  const ids = new Set(childDeviceIds);
+  const devices = new Set<string>();
+  let nextChangeInMs: number | null = null;
+  for (const item of loadGuardianDeliveries()) {
+    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix)) continue;
+    const age = now - (Number.isFinite(item.createdAt) ? item.createdAt : 0);
+    if (age >= GUARDIAN_DELIVERY_WAIT_GRACE_MS) {
+      devices.add(item.childId);
+    } else {
+      const rest = GUARDIAN_DELIVERY_WAIT_GRACE_MS - age;
+      nextChangeInMs = nextChangeInMs === null ? rest : Math.min(nextChangeInMs, rest);
+    }
+  }
+  return { devices, nextChangeInMs };
 }
 
 export function hasGuardianDeliveries(): boolean {
@@ -452,6 +497,15 @@ export function groupJoinDeliveryKey(groupId: string): string {
  */
 export function childProfileDeliveryKey(childId: string): string {
   return `childprofile:${childId}`;
+}
+/**
+ * 1707: Das Bestands-Profil, das ein Verwalter-Gerät dem Kind einmal nachreicht,
+ * damit es bei den ANDEREN Verwaltern steht (`child-guardian-state.ts`,
+ * `resendLegacyProfileForReport`). Eigener Schlüssel: es darf eine gerade
+ * wartende echte Profil-Zustellung weder ersetzen noch von ihr ersetzt werden.
+ */
+export function childProfileReportDeliveryKey(childId: string): string {
+  return `childprofilereport:${childId}`;
 }
 
 /** Schickt die Empfangs-Quittung des Kindes aus, sobald die Identität geladen ist. */

@@ -7,6 +7,11 @@
 //         vom Server KEIN child_profile_sync. Die dauerhafte Nachholung leistet
 //         die client-seitige Hold-und-Pull-Outbox (guardian-delivery-outbox.ts),
 //         die dieser server-only Smoke nicht abdeckt.
+// Test 3 (1707): … deren Zustellung aber durch den Server muss. Die gehaltene
+//         Relay-Form (`encrypted_profile`, Leitung ohne Sitzung) erreicht das
+//         Kind; die Befehlsform ohne Sitzung geht nirgends hin. Gegenprobe:
+//         Befehls-Weiche wieder auf den Typ allein -> „gehaltene Zustellung
+//         kommt beim Kind an" rot (vor der Reparatur so gemessen).
 
 import { spawn } from 'child_process';
 import { unlinkSync, existsSync } from 'fs';
@@ -151,6 +156,47 @@ try {
 
   const caught = childDev2.received('child_profile_sync');
   assertEq(caught.length, 0, '483l: kein Server-Replay beim Reconnect (Puffer ausgebaut)');
+
+  // ── Test 3 (1707): die GEHALTENE Zustellung erreicht das Kind ──────────
+  // Die Outbox des Verwalters stellt über `relayToInbox` zu: eine eigene,
+  // NICHT angemeldete Leitung tritt `inbox:<Kind>` bei und sendet die
+  // Relay-Form — ein einzelnes `encrypted_profile`, kein `encrypted_profiles`.
+  // Dieser Rahmen trägt denselben Typ wie der Server-Befehl. Fing der Server
+  // ihn als Befehl ab, verwarf er ihn mangels Sitzung still, und ein Profil,
+  // das der Verwalter bei ausgeschaltetem Kind-Gerät gespeichert hatte, kam
+  // nie an (gemessen im Browser). Er muss durch den Relay.
+  console.log('--- Test 3 (1707): gehaltene Zustellung über den Relay ---');
+  const BLOB_3 = 'PWv1::ciphertext-held';
+  const relay = new WebSocket(WS_URL);
+  await new Promise((r, j) => { relay.once('open', r); relay.once('error', j); });
+  relay.send(JSON.stringify({ type: 'join', roomId: `inbox:${CHILD}` }));
+  await new Promise((r) => setTimeout(r, 150));
+  relay.send(JSON.stringify({
+    type: 'child_profile_sync',
+    child_id: CHILD,
+    from: PARENT,
+    encrypted_profile: BLOB_3,
+  }));
+  // Kontrolle über dieselbe Leitung: eine gehaltene Einstellung (kein
+  // gleichnamiger Server-Befehl) kommt an — sonst mäße dieser Test nur, dass
+  // der Relay gar nicht trägt.
+  relay.send(JSON.stringify({ type: 'child_settings_update', child_id: CHILD, payload_encrypted: 'PWv1::control' }));
+  await new Promise((r) => setTimeout(r, 300));
+  assertEq(childDev2.received('child_settings_update').length, 1, '1707: Kontrolle — der Relay trägt');
+  const held = childDev2.received('child_profile_sync').filter((e) => e.encrypted_profile === BLOB_3);
+  assertEq(held.length, 1, '1707: gehaltene Zustellung kommt beim Kind an');
+  assertEq(held[0]?.from, PARENT, '1707: Absender-Feld unverändert');
+  // Gegenprobe: die Befehlsform bleibt ein Befehl — von einer Leitung ohne
+  // Sitzung geht sie weder durch den Befehl noch durch den Relay hinaus.
+  relay.send(JSON.stringify({
+    type: 'child_profile_sync',
+    child_id: CHILD,
+    encrypted_profiles: { [CHILD]: 'PWv1::ciphertext-command-without-session' },
+  }));
+  await new Promise((r) => setTimeout(r, 300));
+  const leaked = childDev2.received('child_profile_sync').filter((e) => JSON.stringify(e).includes('command-without-session'));
+  assertEq(leaked.length, 0, '1707: Befehlsform ohne Sitzung geht nicht hinaus');
+  try { relay.close(); } catch {}
 
   parent.disconnect(); childDev2.disconnect();
   console.log('\nALL PASS');

@@ -54,11 +54,12 @@ import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-id
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { readLocal, writeLocal, dropLocal, localKey } from "@/app/lib/local-store";
-import { getChildPublicKey, isMyChild, loadChildProfiles, loadLinkedChildren } from "@/app/lib/guardian-children";
+import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { adoptReportedChildProfile } from "@/app/lib/child-profile-sync";
 import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
-import { contactDeliveryKey, dropSupersededGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, loadGuardianDeliveries, sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { CHILD_ALLOW_LINKS_KEY, CHILD_ROOM_LIKES_KEY, CHILD_SPACE_SEARCH_KEY, CHILD_WORLD_MODE_KEY, isChildSelfDetermined, loadVerwalterApproved } from "@/app/lib/child-lock";
 import { GUARDIAN_LOCKS_KEY } from "@/app/lib/guardian-locks";
 import { GUARDIAN_GRANT_LEDGER_KEY, contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
@@ -87,6 +88,8 @@ const STATE_DOMAIN = "aregoland-child-guardian-state:v1:";
 /** Der Wire-Typ der Rückmeldung und der der Nachfrage. */
 export const CHILD_GUARDIAN_STATE_TYPE = "child_guardian_state";
 export const GUARDIAN_PULL_CHILD_STATE_TYPE = "guardian_pull_child_state";
+/** Der Typ, unter dem ein Verwalter dem Kind ein Profil zustellt. */
+const CHILD_PROFILE_SYNC_TYPE = "child_profile_sync";
 
 function tsMs(iso: string | undefined): number {
   const n = iso ? Date.parse(iso) : NaN;
@@ -132,17 +135,27 @@ export function isGuardianProfileOutdated(at: string): boolean {
   return !!held && tsMs(held.at) > tsMs(at);
 }
 
-/** Ein übernommenes Verwalter-Profil festhalten und melden. */
-export function recordGuardianProfile(profile: Record<string, unknown>, at: string): void {
-  if (!validIso(at)) return;
+/**
+ * Ein übernommenes Verwalter-Profil festhalten und melden. `true`, wenn der
+ * Stand danach dasteht — abgelegt oder schon von einem neueren überholt.
+ */
+export function recordGuardianProfile(profile: Record<string, unknown>, at: string): boolean {
+  if (!validIso(at)) return false;
   const state = loadChildGuardianState();
-  if (state.profile && tsMs(state.profile.at) > tsMs(at)) return;
+  if (state.profile && tsMs(state.profile.at) > tsMs(at)) return true;
   const data: Record<string, unknown> = {};
   for (const field of PROFILE_FIELDS) {
     if (profile[field] !== undefined) data[field] = profile[field];
   }
   state.profile = { data, at };
-  if (saveState(state)) scheduleChildGuardianStateSend("change");
+  if (!saveState(state)) return false;
+  scheduleChildGuardianStateSend("change");
+  return true;
+}
+
+/** Hält dieses Kind-Gerät schon ein Profil, das ein Verwalter gesetzt hat? */
+export function holdsGuardianProfile(): boolean {
+  return !!loadChildGuardianState().profile;
 }
 
 /** Eine übernommene Verwalter-Einstellung (Klartext) festhalten und melden. */
@@ -282,9 +295,12 @@ const MIN_GAP_MS = 30_000;
 
 let sendTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSentAt = 0;
+/** Eine Nachfrage wartet mit — dann geht auch ein leerer Stand hinaus. */
+let pullPending = false;
 
 export function scheduleChildGuardianStateSend(reason: "change" | "connect" | "pull"): void {
   if (typeof window === "undefined") return;
+  if (reason === "pull") pullPending = true;
   if (sendTimer) {
     if (reason !== "change") return;
     clearTimeout(sendTimer);
@@ -294,7 +310,9 @@ export function scheduleChildGuardianStateSend(reason: "change" | "connect" | "p
     : Math.max(COALESCE_MS, lastSentAt + MIN_GAP_MS - Date.now());
   sendTimer = setTimeout(() => {
     sendTimer = null;
-    void sendChildGuardianState();
+    const answerEmpty = pullPending;
+    pullPending = false;
+    void sendChildGuardianState({ answerEmpty });
   }, wait);
 }
 
@@ -342,14 +360,20 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 /**
  * Den gehaltenen Stand an jedes Verwalter-Gerät melden: unterschrieben mit dem
  * Schlüssel dieses Kind-Geräts, verschlossen je Empfänger. Gibt zurück, an wie
- * viele Geräte etwas hinausging. Ohne gehaltenen Stand geht nichts hinaus.
+ * viele Geräte etwas hinausging.
+ *
+ * Ohne gehaltenen Stand geht nichts hinaus — außer auf eine Nachfrage
+ * (`answerEmpty`). Die leere Antwort ist die, an der ein Verwalter-Gerät
+ * erkennt, dass sein Bestands-Profil hier nie als Verwalter-Stand angekommen
+ * ist, und es nachreicht (`resendLegacyProfileForReport`). Ohne sie bliebe ein
+ * Kind, für das vor dem Umbau nur das Profil gepflegt war, für immer stumm.
  */
-export async function sendChildGuardianState(): Promise<number> {
+export async function sendChildGuardianState(opts: { answerEmpty?: boolean } = {}): Promise<number> {
   const identity = loadIdentity();
   if (!identity?.deviceId || !isChildAccount() || getVerwalter().length === 0) return 0;
   migrateLegacyGuardianState();
   const state = loadChildGuardianState();
-  if (isEmpty(state)) return 0;
+  if (isEmpty(state) && !opts.answerEmpty) return 0;
   const recipients = await childGuardianStateRecipients();
   if (!recipients.length) return 0;
   lastSentAt = Date.now();
@@ -500,6 +524,62 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
 
   if (mirrorChanged) window.dispatchEvent(new Event(GUARDIAN_MIRROR_UPDATED_EVENT));
   if (grantsChanged) window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));
+
+  if (!state.profile) void resendLegacyProfileForReport(childId);
+}
+
+/**
+ * Verwalter-Seite: das Bestands-Profil nachreichen (**S15**).
+ *
+ * Meldet ein Kind-Gerät einen Stand OHNE Profil, hält es kein einziges, das ein
+ * Verwalter seit dem Umbau gesetzt hat. Liegt HIER eins, ist es eines von vor
+ * dem Umbau — beim setzenden Verwalter sichtbar, bei den anderen nirgends. Dieses
+ * Gerät reicht es dem Kind einmal nach, damit das Kind es festhält und meldet.
+ *
+ * Warum von hier und nicht vom Kind aus dessen eigenem Profil: im Profil des
+ * Kindes steht auch, was es selbst gesetzt hat (Bild, Status, Adressen), und das
+ * geht keinen Verwalter an (**R2**). Im Profil-Speicher eines Verwalters steht nur,
+ * was ohnehin bei einem Verwalter angekommen ist — gesetzt von einem Verwalter
+ * oder vom Kind ausdrücklich an seine Verwalter geschickt.
+ *
+ * Das Kind nimmt es nur als MELDUNG an (`reportOnly` im verschlossenen Profil,
+ * nicht im Rahmen — umlegen kann es niemand): es hält es fest, wenn es noch kein
+ * Verwalter-Profil hält, und fasst sein eigenes Profil NICHT an. Was der
+ * Verwalter damals gesetzt hat, hat es übernommen, als es ankam; wartet eine
+ * echte Zustellung noch, wird hier nichts nachgereicht, sie trägt es selbst.
+ *
+ * Den Setz-Zeitpunkt trägt der Eintrag (`updatedAt`); fehlt er, gilt der früheste
+ * denkbare — jede Änderung eines Verwalters seit dem Umbau schlägt ihn.
+ */
+export async function resendLegacyProfileForReport(childId: string): Promise<boolean> {
+  const row = loadLinkedChildren().find((c) => c.childId === childId);
+  if (!row || (row.fsk_stufe ?? 0) >= 12) return false;
+  const stored = getChildProfile(childId, { groupId: row.groupId ?? null, alId: row.alId ?? null });
+  if (!stored) return false;
+  const data: Record<string, unknown> = {};
+  for (const field of PROFILE_FIELDS) {
+    if (stored[field] !== undefined && stored[field] !== null && stored[field] !== "") data[field] = stored[field];
+  }
+  if (!Object.keys(data).length) return false;
+  const held = loadGuardianDeliveries().some((i) =>
+    i.childId === childId && (i.key === childProfileDeliveryKey(childId) || i.key === childProfileReportDeliveryKey(childId)));
+  if (held) return false;
+  const identity = loadIdentity();
+  const childKey = getChildPublicKey(childId);
+  if (!identity?.deviceId || !childKey) return false;
+  const at = validIso(stored.updatedAt) ? stored.updatedAt : new Date(1).toISOString();
+  let encrypted: string;
+  try {
+    encrypted = await encryptGuardianSettingPayload(childId, childKey, JSON.stringify({ ...data, updatedAt: at, reportOnly: true }));
+  } catch {
+    return false;
+  }
+  return sendGuardianDelivery(childId, childProfileReportDeliveryKey(childId), {
+    type: CHILD_PROFILE_SYNC_TYPE,
+    child_id: childId,
+    from: identity.deviceId,
+    encrypted_profile: encrypted,
+  });
 }
 
 /** Verwalter-Seite: der Inbox-Zweig. Still bei jeder Absage (**S10**). */

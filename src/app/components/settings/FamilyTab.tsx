@@ -54,7 +54,7 @@ import {
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendGuardianDelivery, childProfileDeliveryKey, clearGuardianDeliveriesForChild } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, childProfileDeliveryKey, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -1112,6 +1112,28 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // beim nächsten über einem Profil, für das sie nie galt.
   useEffect(() => { setProfileHeldNotice(null); }, [selectedChild]);
 
+  // 1707: Was dieses Gerät dem Kind noch nicht zustellen konnte, steht als
+  // Zustand an der Stelle, an der es gesetzt wurde — abgeleitet aus der
+  // gehaltenen Zustellung selbst, nicht aus dem Moment des Speicherns. Neu
+  // gelesen wird, wenn sich die Zustellungen ändern (Quittung, neuer Stand) und
+  // wenn eine frische die Unterwegs-Spanne überschreitet.
+  const [deliveriesVersion, setDeliveriesVersion] = useState(0);
+  useEffect(() => {
+    const onChange = () => setDeliveriesVersion(v => v + 1);
+    window.addEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
+  }, []);
+  useEffect(() => {
+    const child = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : undefined;
+    if (!child) return;
+    const group = child.group_id ?? child.child_id;
+    const ids = linkedChildren.filter(c => (c.group_id ?? c.child_id) === group).map(c => c.child_id);
+    const { nextChangeInMs } = waitingGuardianDeliveries(ids, '');
+    if (nextChangeInMs === null) return;
+    const timer = setTimeout(() => setDeliveriesVersion(v => v + 1), nextChangeInMs + 50);
+    return () => clearTimeout(timer);
+  }, [selectedChild, linkedChildren, deliveriesVersion]);
+
   // Live-Updates vom Kind, von einem anderen Verwalter (über das Kind, 1707)
   // und von den eigenen Geräten.
   useEffect(() => {
@@ -1231,6 +1253,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // (154f). Der Zustand wird sichtbar angezeigt, statt erst beim Tippen zu
     // melden; die Regler bleiben bedienbar, sie melden nur nichts mehr ins Leere.
     const kindSchluesselFehlt = !groupDevices.some(d => getChildPublicKey(d.child_id));
+    // 1707: Gespeichert, aber beim Kind noch nicht quittiert — je Sorte die Zahl
+    // der Kind-Geräte, bei denen es noch fehlt. Derselbe Satz wie beim fehlenden
+    // Schlüssel: dort wartet es auf den Schlüssel, hier auf das Gerät.
+    void deliveriesVersion;
+    const kindGeraeteIds = groupDevices.map(d => d.child_id);
+    const wartetText = (offen: number): string | null => offen === 0
+      ? null
+      : offen >= kindGeraeteIds.length
+        ? t('settings.childChangeHeldAll')
+        : t('settings.childChangeHeldSome', { offen, alle: kindGeraeteIds.length });
+    const profilWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'childprofile:').devices.size);
+    const einstellungWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'setting:').devices.size);
+    const freigabeWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'contact:').devices.size);
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
     // kommt der Rest des Profils dazu.
     const nickLocked = isFsk16Plus || isSelfDetermined;
@@ -2215,9 +2250,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   gehört DORTHIN, wo gespeichert wurde — direkt unter den Knopf
                   (**P14**). Vorher endete dieser Fall in einem stillen `return`,
                   und die Liste zeigte den neuen Namen, als wäre er angekommen. */}
-              {!isSelfDetermined && profileHeldNotice && (
+              {!isSelfDetermined && (profileHeldNotice || profilWartet) && (
                 <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                  <p role="status">{profileHeldNotice}</p>
+                  <p role="status">{profileHeldNotice || profilWartet}</p>
                 </NoticeBox>
               )}
 
@@ -2333,6 +2368,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     </NoticeBox>
                   )}
                   {settingDeliveryError && <InlineError>{settingDeliveryError}</InlineError>}
+                  {/* 1707: gesetzt, aber beim Kind noch nicht angekommen — bleibt stehen, bis es quittiert. */}
+                  {!kindSchluesselFehlt && einstellungWartet && (
+                    <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                      <p role="status">{einstellungWartet}</p>
+                    </NoticeBox>
+                  )}
                   <SettingsCard padding="none" className="divide-y divide-line">
                     <ActionRow
                       icon={<Bell size={16} aria-hidden="true" />}
@@ -2445,7 +2486,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 <div className="p-3 space-y-3">
                   <>
                     <p className="text-xs text-fg-muted">{t('settings.childReleaseDesc', { name: childDisplayName })}</p>
-                    {releaseDone && (
+                    {/* 1707: „ist jetzt freigegeben" wäre ein falsches Ja, solange es beim Kind noch nicht angekommen ist. */}
+                    {freigabeWartet && (
+                      <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
+                        <p role="status">{freigabeWartet}</p>
+                      </NoticeBox>
+                    )}
+                    {releaseDone && !freigabeWartet && (
                       <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
                         {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
                       </NoticeBox>

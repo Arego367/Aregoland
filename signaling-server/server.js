@@ -31972,7 +31972,13 @@ wss.on('connection', (ws, req) => {
     }
 
     // ── Verwalter sendet Kind-Profil (P2P-Sync) ───────────────────────────────
-    if (msg.type === 'child_profile_sync') {
+    // 1707: Befehl ist NUR die Form mit `encrypted_profiles` (eine Map je
+    // Empfänger). Die gehaltene Zustellung der Verwalter-Outbox trägt denselben
+    // Typ, kommt aber als Relay-Form (ein einzelnes `encrypted_profile`) über eine
+    // Leitung ohne Sitzung in `inbox:<Kind>`. Hier abgefangen, endete sie am
+    // `!session` still — ein Profil, das bei ausgeschaltetem Kind-Gerät
+    // gespeichert wurde, kam darum nie an. Sie gehört in den Relay darunter.
+    if (msg.type === 'child_profile_sync' && msg.encrypted_profiles !== undefined) {
       const session = wsSessions.get(ws);
       if (!session) return;
       const childId = String(msg.child_id ?? '');

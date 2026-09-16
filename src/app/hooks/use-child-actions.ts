@@ -36,7 +36,7 @@ import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
 import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
-import { clearChildGuardianState, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
+import { clearChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
@@ -47,6 +47,7 @@ import {
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
   childProfileDeliveryKey,
+  childProfileReportDeliveryKey,
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData } from "@/app/lib/guardian-grant-signing";
@@ -940,6 +941,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       ? profile.updatedAt : new Date().toISOString();
     let stored = false;
     let superseded = false;
+    const fromGuardianId = typeof msg.from === 'string' ? msg.from : '';
+    if (isMe && profile.reportOnly === true) {
+      // 1707: Ein Verwalter-Gerät reicht ein Profil von vor dem Umbau nach —
+      // nur als MELDUNG an die anderen Verwalter (`resendLegacyProfileForReport`).
+      // Das eigene Profil bleibt unberührt: übernommen wurde es, als es damals
+      // ankam, und was das Kind seither selbst geändert hat, bleibt stehen.
+      // Festgehalten wird es nur, wenn noch kein Verwalter-Profil gehalten ist —
+      // eines seit dem Umbau ist ohnehin neuer. Kein Hinweis ans Kind: für es
+      // ändert sich nichts.
+      const held = holdsGuardianProfile() || recordGuardianProfile(profile, profileAt);
+      if (held && fromGuardianId && localWriteRejections() === rejectionsAtStart) {
+        void sendGuardianDeliveryAck(identity, fromGuardianId, childProfileReportDeliveryKey(msg.child_id));
+      }
+      return;
+    }
     if (!isMe) {
       // 1707: Hier stand der Zweig „Ich bin der andere Verwalter" — ein Profil,
       // das ein Verwalter für den ZWEITEN Verwalter verschlüsselt hatte. Er kam

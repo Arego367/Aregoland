@@ -5336,7 +5336,11 @@ SMOKE_TESTS=(
   # Unterschriebenen nicht verglichen -> 7b; ueberholte gehaltene Zustellung
   # nicht geraeumt -> 6c; auch die NEUERE geraeumt -> 6d; Spiegel beim Verbinden
   # nicht geraeumt -> 8c; Lesefehler-Riegel raus -> 8a; weiter verknuepftes Kind
-  # nicht behalten -> 8d; Freigaben beim Push nicht getilgt -> 8e.
+  # nicht behalten -> 8d; Freigaben beim Push nicht getilgt -> 8e; Meldungs-Zweig
+  # beim Kind raus -> 10f+10h+10k; Nachreichen des Bestands-Profils raus -> 10d;
+  # leere Antwort auf die Nachfrage raus -> 10b; gehaltenes Verwalter-Profil
+  # nicht geprueft -> 10k; Unterwegs-Spanne raus -> 11b; Aenderungs-Ereignis der
+  # Zustellungen raus -> 11a.
   tests/child-guardian-state.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
