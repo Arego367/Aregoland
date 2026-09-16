@@ -1364,7 +1364,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               Die Region steht immer im Baum und wechselt nur ihren Inhalt: der
               erste Wunsch kommt dazu, während der Mensch schon hier ist
               (0.1.13). */}
-          <div role="status" aria-live="polite" className={snapshot.heldCreations.length ? "space-y-2" : "sr-only"}>
+          <LiveRegion tone="polite" className="space-y-2">
             {snapshot.heldCreations.map((c) => {
               const who = guardianName(null, snapshot.guardians);
               const reason = snapshot.groupAdmission === "guardian"
@@ -1397,7 +1397,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               );
             })}
-          </div>
+          </LiveRegion>
 
           {/* 1950: Einladungen, die angekommen sind und auf eine Entscheidung
               warten. Sie stehen HIER, wo die Gruppen stehen, und bleiben
@@ -1411,7 +1411,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               `none` erfuhr niemand etwas.
               Die Region steht immer im Baum und wechselt nur ihren Inhalt
               (0.1.13). */}
-          <div role="status" aria-live="polite" className={snapshot.heldInvitations.length ? "space-y-2" : "sr-only"}>
+          <LiveRegion tone="polite" className="space-y-2">
             {snapshot.heldInvitations.map((inv) => {
               const from = snapshot.childLocked ? "" : resolveGroupSenderName({
                 groupId: inv.groupId,
@@ -1478,7 +1478,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               );
             })}
-          </div>
+          </LiveRegion>
 
           {/* Selbst-erstellte Gruppen — die Haupt-Ansicht des Kreises (Aras 609cx:
               Social-Ecke für Gruppen). Jede Gruppe ist eine reiche, zuklappbare
