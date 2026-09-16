@@ -31,7 +31,7 @@ import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipien
 import { getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { guardianName } from "@/app/lib/guardian-name";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
 
 /** Was der Server zu einem Gerät sagt (`POST /identity/device-hold`). */

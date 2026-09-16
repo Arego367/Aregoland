@@ -9,7 +9,7 @@ import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { loadFsk, type GuardianFskLevel } from "@/app/auth/fsk";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { childLinkErrorMessage } from "@/app/lib/child-link-error";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { guardianName } from "@/app/lib/guardian-name";
 import {
   loadIncomingConsentRequests,
   grantChildLinkConsent,

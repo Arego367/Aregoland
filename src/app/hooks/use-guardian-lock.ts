@@ -1,8 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "@/i18n/react";
 import { getVerwalter } from "@/app/auth/identity";
-import { resolveKnownSenderName } from "@/app/lib/app-helpers";
-import { findContactByDevice } from "@/app/lib/contact-device-rosters";
+import { guardianName } from "@/app/lib/guardian-name";
 import {
   GUARDIAN_LOCKS_EVENT,
   guardianLockSetterId,
@@ -63,32 +62,4 @@ export function useGuardianLock(kategorie: GuardianLockCategory): GuardianLockIn
     ? t("settings.guardianLock.byNamed", { name })
     : t("settings.guardianLock.by");
   return { locked: true, hint: `${t(`settings.guardianLock.${kategorie}`)} ${by}` };
-}
-
-/**
- * Anzeigename des Verwalters, der gesetzt hat — oder `null`, wenn das Gerät
- * niemanden namentlich kennt. Nie die rohe Kennung (439k): `resolveKnownSenderName`
- * liefert dann von sich aus `null`.
- *
- * Drei Anläufe, weil die Kennung im Merker die des SENDENDEN Geräts ist:
- *  1. direkt — der Regelfall (das Verwalter-Gerät steht als Kontakt).
- *  2. über die Geräte-Liste des Kontakts: hat der Verwalter mehrere Geräte und
- *     schickt vom Zweitgerät, kennt das Kind nur sein Erstgerät als Kontakt.
- *  3. gibt es genau EINEN Verwalter, war er es ohnehin — dann sein Name, egal
- *     von welchem seiner Geräte der Auftrag kam.
- *
- * Exportiert, weil die flüchtigen Hinweise beim Kind (`use-child-actions.ts`)
- * dieselbe Frage stellen: dort steht der Name statt des Rollenworts im Satz.
- */
-export function guardianName(setterId: string | null, guardians: string[]): string | null {
-  if (setterId) {
-    const direct = resolveKnownSenderName(setterId);
-    if (direct) return direct;
-    const owner = findContactByDevice(setterId);
-    if (owner) {
-      const viaOwner = resolveKnownSenderName(owner);
-      if (viaOwner) return viaOwner;
-    }
-  }
-  return guardians.length === 1 ? resolveKnownSenderName(guardians[0]) : null;
 }

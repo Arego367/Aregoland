@@ -29,7 +29,7 @@ import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFro
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { guardianName } from "@/app/lib/guardian-name";
 import { approveContactForChild } from "@/app/lib/contact-grants";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";

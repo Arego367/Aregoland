@@ -17,7 +17,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter } from "@/app/auth/identity";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { guardianName } from "@/app/lib/guardian-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName, resolveContactRequestName } from "@/app/lib/app-helpers";
 import { createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, isShortCode, contactQrBody, splitContactQrBody, type ContactSharePayload } from "@/app/auth/share";

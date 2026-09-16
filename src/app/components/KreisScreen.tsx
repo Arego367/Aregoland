@@ -78,7 +78,7 @@ import { dismissGroupInvitation, groupAdmission, loadHeldGroupCreations, loadHel
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT, type GroupInviteStatus } from "@/app/lib/group-invite-status";
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { guardianName } from "@/app/lib/guardian-name";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,

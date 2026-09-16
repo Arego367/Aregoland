@@ -13,7 +13,7 @@ import { getVerwalter, type UserIdentity } from "@/app/auth/identity";
 import { groupAdmission } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, requestGroupCreation } from "@/app/lib/group-create-request";
 import { MAX_GROUP_CREATE_MEMBERS } from "@/app/lib/parent-inbox";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { guardianName } from "@/app/lib/guardian-name";
 import NoticeBox from "./NoticeBox";
 import InlineError from "./InlineError";
 

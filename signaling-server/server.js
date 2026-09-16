@@ -3867,6 +3867,20 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   try { db.run(`DELETE FROM push_tokens WHERE device_id = ?`, [deviceId]); } catch {}
   try { db.run(`DELETE FROM reminder_schedule WHERE device_id = ?`, [deviceId]); } catch {}
   // 379e: pre_key_bundles entfernt — kein Cascade mehr nötig.
+  // Eine wartende Geräte-Freigabe (`child_device_holds`, 2.7.10) fällt mit, egal
+  // welche ihrer Kennungen hier geht: das wartende Gerät, das Gerät, das gefragt
+  // hat (Kind-Gerät oder der Verwalter beim „Kind-Gerät ersetzen"), der Verwalter,
+  // der Ja gesagt hat, oder das Konto, auf das es wartet. Mit dem Konto des
+  // Verwalters geht auch sein Ja — das Kind fragt dann neu. Sonst stünden Konto-Anker und Kennung bis zu 7 Tage
+  // weiter da, nachdem jemand „lösch mich" gesagt hat (R6). Der Anker muss VOR
+  // der Zeile in `eudi_identity_link` gelesen werden — danach ist er weg.
+  try {
+    const holdAnchor = findEudiHashForDeviceId(deviceId);
+    db.run(
+      `DELETE FROM child_device_holds WHERE device_id = ? OR requested_by = ? OR approved_by = ?${holdAnchor ? ' OR eudi_hash = ?' : ''}`,
+      holdAnchor ? [deviceId, deviceId, deviceId, holdAnchor] : [deviceId, deviceId, deviceId]
+    );
+  } catch {}
   try { db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [deviceId]); } catch {}
   // Aufgabe 1175b: Hauptgerät-Marker mit weg, falls vorhanden.
   // 483h/483l: guardian_settings_sync und pending_child_sync sind ausgebaut — beim

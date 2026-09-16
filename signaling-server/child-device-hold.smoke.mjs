@@ -33,6 +33,16 @@
 //      Frage legt die Freigabe an, R1 koppelt mit Nachweis von R0 → 200.
 //  11. Ab FSK 12 und ohne Verwalter: `free`, Koppeln geht direkt.  [Gegenprobe]
 //  12. Keine Antwort ist ein Nein: eine abgelaufene Frage zählt als `none`.
+//  13. Die Löschkette: löscht das Kind sein Konto, fällt seine wartende Frage in
+//      derselben Sekunde (über den Konto-Anker); löscht ein Verwalter sein Konto,
+//      fällt die Freigabe, die ER angelegt hat (über `requested_by`), und die,
+//      zu der er nur Ja gesagt hat (über `approved_by`). Die Frage eines anderen
+//      Kontos bleibt stehen.                                       [Gegenprobe]
+//
+// MUTANTEN (gegen purgeSingleDeviceId):
+//   M1  `OR eudi_hash = ?` gestrichen    -> 13a rot
+//   M2  `OR requested_by = ?` gestrichen -> 13c rot
+//   M3  `OR approved_by = ?` gestrichen  -> 13d rot
 //
 // Lauf: node signaling-server/child-device-hold.smoke.mjs
 
@@ -43,7 +53,7 @@ import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityList, signChildLink,
+  makeIdentity, online, signEudiRegister, signIdentityLink, signIdentityList, signChildLink, signAccountDelete,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -62,11 +72,12 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const G = await makeIdentity();   // Verwalter
 const X = await makeIdentity();   // bestätigter Erwachsener, aber nicht Verwalter
 const T2 = await makeIdentity();  // Zweitgerät eines Kindes auf FSK 12
+const G2 = await makeIdentity();  // zweiter Verwalter, der sein Konto löscht (13)
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [G.id]: 18, [X.id]: 18, [T2.id]: 12 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [G.id]: 18, [X.id]: 18, [T2.id]: 12, [G2.id]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -290,6 +301,66 @@ try {
   db.close();
   assertEq((await deviceHold(E0, 'status', E0.id)).json?.status, 'none', '12 nach der Frist: none');
   assertEq(holdOf(await holdsList(G), E0.id), undefined, '12 und aus der Liste');
+
+  console.log('--- 13) die Löschkette ---');
+  const holdRows = (sql, ...args) => {
+    const d = new Database(TEST_DB, { readonly: true });
+    try { return d.prepare(sql).get(...args).n; } finally { d.close(); }
+  };
+  // Kind C mit G, fragt für W0; K fragt für Z0 (bleibt stehen).
+  const C = await makeIdentity();
+  const HC = 'eudi-hash-1951r-kind';
+  assertEq((await post('/eudi/register', await signEudiRegister(C, HC))).status, 200, '13 setup C Anker');
+  assertEq((await post('/identity/link', await signIdentityLink(C, HC, { device_name: 'C' }))).status, 200, '13 setup C verknüpft');
+  assertEq((await post('/child-link', await signChildLink(C, G))).status, 200, '13 setup C mit G');
+  const W0 = await makeIdentity();
+  const Z0 = await makeIdentity();
+  assertEq((await deviceHold(C, 'request', W0.id)).json?.status, 'pending', '13 C fragt für W0');
+  assertEq((await deviceHold(K, 'request', Z0.id)).json?.status, 'pending', '13 K fragt für Z0');
+  // Eine Frage, die NUR über den Anker an C hängt: ein Gerät, das den Anker
+  // selbst mitbrachte (Konto-Rettung), fragt beim Koppeln für sich selbst.
+  const V = await makeIdentity();
+  assertEq((await post('/identity/link', await signIdentityLink(V, HC, { device_name: 'Rettung' }))).status, 403, '13 setup V wartet (Konto-Rettung)');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE device_id = ? AND requested_by = ? AND eudi_hash = ?`, V.id, V.id, HC), 1, '13 setup V hängt nur über den Anker an C');
+  const wsC = await online(TEST_PORT, C);
+  sockets.push(wsC);
+  const del = await post('/account/delete', await signAccountDelete(C));
+  assertEq(del.status, 200, '13 C löscht sein Konto');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE eudi_hash = ?`, HC), 0, '13a keine Zeile mit dem Anker von C');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE device_id = ? OR requested_by = ?`, W0.id, C.id), 0, '13b weder W0 noch C stehen noch da');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE device_id = ?`, Z0.id), 1, '13 Gegenprobe: die Frage von K steht');
+
+  // Verwalter G2 von Kind D legt selbst eine Freigabe an und löscht dann sein Konto.
+  const HG2 = 'eudi-hash-1951r-verwalter2';
+  assertEq((await post('/eudi/register', await signEudiRegister(G2, HG2))).status, 200, '13 setup G2 Anker');
+  assertEq((await post('/identity/link', await signIdentityLink(G2, HG2, { device_name: 'G2' }))).status, 200, '13 setup G2 verknüpft');
+  sockets.push(await online(TEST_PORT, G2));
+  const Dk = await makeIdentity();
+  const HD = 'eudi-hash-1951r-kind2';
+  assertEq((await post('/eudi/register', await signEudiRegister(Dk, HD))).status, 200, '13 setup D Anker');
+  assertEq((await post('/identity/link', await signIdentityLink(Dk, HD, { device_name: 'D' }))).status, 200, '13 setup D verknüpft');
+  assertEq((await post('/child-link', await signChildLink(Dk, G2))).status, 200, '13 setup D mit G2');
+  const Q0 = await makeIdentity();
+  assertEq((await holdAnswer(G2, Dk.id, Q0.id, true)).json?.state, 'approved', '13 G2 gibt Q0 selbst frei');
+  // Und eine Frage, die das Kind D gestellt hat und zu der G2 nur Ja sagt.
+  const P0 = await makeIdentity();
+  assertEq((await deviceHold(Dk, 'request', P0.id)).json?.status, 'pending', '13 D fragt für P0');
+  assertEq((await holdAnswer(G2, Dk.id, P0.id, true)).json?.state, 'approved', '13 G2 sagt Ja zu P0');
+  // Damit P0 NUR über `approved_by` an G2 hängt, fällt die Frage nicht über den Anker:
+  // D bleibt, das Konto von D wird nicht gelöscht.
+  // Die Frage liegt am Konto von D — nur `requested_by` soll sie mit G2 verbinden.
+  // Das Ja trägt G2 ebenfalls; hier auf eine andere Kennung gesetzt, sonst mäße
+  // 13c nicht `requested_by`, sondern `approved_by` (das misst 13d an P0).
+  {
+    const d = new Database(TEST_DB);
+    d.prepare(`UPDATE child_device_holds SET approved_by = ? WHERE device_id = ?`).run('AC-ANDERER-VERWALTER', Q0.id);
+    d.close();
+  }
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE device_id = ? AND requested_by = ? AND eudi_hash = ?`, Q0.id, G2.id, HD), 1, '13 setup Zeile trägt G2 als Fragenden');
+  assertEq((await post('/account/delete', await signAccountDelete(G2))).status, 200, '13 G2 löscht sein Konto');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE requested_by = ?`, G2.id), 0, '13c keine Zeile mit G2 als Fragendem');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE approved_by = ?`, G2.id), 0, '13d kein Ja von G2 steht noch da');
+  assertEq(holdRows(`SELECT COUNT(*) AS n FROM child_device_holds WHERE device_id = ?`, Z0.id), 1, '13 Gegenprobe: die Frage von K steht weiter');
 
   console.log('\nALL PASS');
 } catch (e) {
