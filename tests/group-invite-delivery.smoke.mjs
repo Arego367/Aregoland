@@ -358,5 +358,76 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
     "5d …dass etwas WARTET, steht ihm trotzdem da — dafür braucht es den fremden Text nicht (**P16**)");
 }
 
+// ── 6) Wegräumen — und es muss HALTEN ─────────────────────────────────────
+//
+// Eine Einladung, die niemand beantworten kann, steht ohne Frist (1950o). Es
+// muss darum einen Weg geben, sie wegzuräumen — und der Weg ist nur einer,
+// wenn die Zeile danach nicht beim nächsten Paket wieder dasteht (**P16**).
+// Genau das ist die Stelle, an der es schiefgeht: der Bootstrap der ersten
+// Gruppen-NACHRICHT parkt dieselbe Gruppe erneut, und das Paket kommt wieder,
+// bis es abgelegt ist.
+{
+  await alsEmma({ child: true, guardians: [], level: 6 });
+  buehne(aufnahme.heldGroupInvitation(GRUPPE) !== null, "Bühne: die Einladung wartet, niemand kann antworten");
+
+  ok(aufnahme.dismissGroupInvitation(GRUPPE) === true, "6a weggeräumt");
+  ok(aufnahme.heldGroupInvitation(GRUPPE) === null, "6b …die Zeile ist weg");
+  ok(aufnahme.isGroupInvitationDismissed(GRUPPE) === true, "6c …und das Gerät weiß es");
+
+  // Der Weg, an dem es sonst zurückkäme: jemand REDET in der Gruppe. Genau der
+  // Aufruf, den `onGroupMessage` macht — `fromInvitation: false`.
+  parkGroupInvitation({
+    groupId: GRUPPE, name: "Familie", members: paket.members,
+    founderProof: paket.groupMeta?.founderProof, senderDeviceId: ARAS.deviceId,
+    fromInvitation: false, heldAt: Date.now(),
+  }, { me: EMMA.deviceId, inviterName: "Aras" });
+  ok(aufnahme.heldGroupInvitation(GRUPPE) === null,
+    "6d eine Gruppen-NACHRICHT bringt sie nicht zurück — sonst wäre das Wegräumen keins");
+
+  // Und der Weg, an dem sie zurückkommen DARF: jemand lädt wirklich neu ein.
+  await empfange(raum, JSON.parse(JSON.stringify(paket)));
+  await new Promise((r) => setTimeout(r, 30));
+  ok(aufnahme.heldGroupInvitation(GRUPPE) !== null,
+    "6e eine echte neue Einladung bringt sie zurück — sonst wäre daraus eine stille Dauersperre geworden");
+  ok(aufnahme.isGroupInvitationDismissed(GRUPPE) === false, "6f …und der Vermerk ist damit aufgehoben");
+}
+// Nimmt der Speicher den Vermerk nicht an, bleibt ALLES stehen. Andersherum
+// verschwände die Zeile jetzt und käme beim nächsten Paket wieder — ein „weg",
+// das nicht hält, ist schlimmer als gar keiner (**P16**).
+{
+  await alsEmma({ child: true, guardians: [], level: 6 });
+  const echt = globalThis.localStorage.setItem;
+  globalThis.localStorage.setItem = () => { throw new Error("quota"); };
+  let ergebnis;
+  try { ergebnis = aufnahme.dismissGroupInvitation(GRUPPE); } finally { globalThis.localStorage.setItem = echt; }
+  ok(ergebnis === false, "6g voller Speicher: das Wegräumen meldet sich als nicht gelungen");
+  ok(aufnahme.heldGroupInvitation(GRUPPE) !== null, "6h …und die Einladung steht noch da");
+}
+// Es verlässt kein Signal das Gerät. Aus der Quelle: die Funktion schreibt in
+// einen Speicher und sonst nichts — kein Versand, kein Weck-Ruf, keine Bitte.
+// Der Einladende hat erfahren, dass seine Einladung ankam, und erfährt nie mehr
+// (**P9**).
+{
+  const quelle = readFileSync(new URL("../src/app/lib/group-guardian-admission.ts", import.meta.url), "utf8")
+    .replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const ab = quelle.indexOf("export function dismissGroupInvitation");
+  const koerper = quelle.slice(ab, quelle.indexOf("export function", ab + 10));
+  buehne(koerper.length > 80, "Bühne: `dismissGroupInvitation` steht in der Quelle");
+  ok(!/send|Send|enqueue|relay|Relay|request|fetch|manager|wake/.test(koerper),
+    "6i das Wegräumen sendet nichts — es schreibt in den eigenen Speicher und sonst nichts");
+  ok(!/markTombstone|syncRemove|syncUpsert/.test(koerper),
+    "6j …und es benutzt NICHT die reisende Lösch-Notiz: die entfernte die Gruppe auf meinen anderen Geräten, wo längst ein Ja liegen kann");
+}
+// Und der Weg, den 6d nachstellt, ist wirklich der Weg des Empfängers: die
+// Nachricht parkt mit `fromInvitation: false`, die Einladung mit `true`.
+{
+  const hook = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  const nachricht = hook.slice(hook.indexOf("manager.onGroupMessage("), hook.indexOf("manager.onGroupEvent("));
+  ok(/parkGroupInvitation\(\{[\s\S]*?fromInvitation: false/.test(nachricht),
+    "6k der Nachrichten-Weg parkt als `fromInvitation: false`");
+  ok(/parkGroupInvitation\(\{[\s\S]*?fromInvitation: true/.test(empfangsQuelle),
+    "6l der Einladungs-Weg als `true` — an diesem einen Feld hängt der Unterschied");
+}
+
 console.log(`\ngroup-invite-delivery.smoke: ${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

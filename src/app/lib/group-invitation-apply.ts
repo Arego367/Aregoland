@@ -31,8 +31,10 @@ import {
   dropHeldGroupInvitation,
   groupAdmission,
   holdGroupInvitation,
+  isGroupInvitationDismissed,
   loadHeldGroupInvitations,
   mayJoinGroup,
+  undismissGroupInvitation,
   type HeldGroupInvitation,
 } from "@/app/lib/group-guardian-admission";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
@@ -59,11 +61,21 @@ import { requestGroupJoinApproval } from "@/app/lib/parent-inbox";
  * a door, the account reaches 12 — and {@link drainHeldGroupInvitations} picks
  * the invitation up again at exactly that moment. Until then it stands in the
  * Kreis and says whose move it is (**P14**).
+ *
+ * **And it stands until the person clears it away** (1950o). Whoever did that
+ * gets no row back from somebody merely TALKING in the group — a removal that
+ * does not hold is not a removal (**P16**). A real new invitation does bring it
+ * back and lifts the dismissal, otherwise the clearing away would have turned
+ * into a permanent block that nobody chose and nobody can see. That is exactly
+ * the line 1599 drew for a group I removed myself, and it is read off the same
+ * field (`fromInvitation`) — the one place where both cases meet (**A13**).
  */
 export function parkGroupInvitation(
   inv: HeldGroupInvitation,
   opts: { me: string; inviterName: ShareableName },
 ): void {
+  if (inv.fromInvitation) undismissGroupInvitation(inv.groupId);
+  else if (isGroupInvitationDismissed(inv.groupId)) return;
   const asks = groupAdmission() === "guardian";
   holdGroupInvitation({ ...inv, guardianAsked: asks });
   if (!asks) return;
@@ -169,6 +181,9 @@ export async function drainHeldGroupInvitations(
     // Dropped either way: applied, or its proof no longer holds — the same
     // bytes would fail the same way next time.
     dropHeldGroupInvitation(inv.groupId);
+    // Und der Weggeräumt-Vermerk mit: die Einladung ist durch, es gibt nichts
+    // mehr fernzuhalten. Stünde er weiter da, hielte er nur noch Platz.
+    undismissGroupInvitation(inv.groupId);
     if (result) applied.push(result);
   }
   return applied;

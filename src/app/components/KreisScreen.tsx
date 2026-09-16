@@ -73,7 +73,7 @@ import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
-import { groupAdmission, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
+import { dismissGroupInvitation, groupAdmission, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT, type GroupInviteStatus } from "@/app/lib/group-invite-status";
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
@@ -639,6 +639,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
   // Die Absage beim Zurückziehen eines Anlege-Wunsches steht an DIESEM Wunsch.
   const [creationWithdrawError, setCreationWithdrawError] = useState<string | null>(null);
+  // 1950o: Das Wegräumen einer wartenden Einladung ist nicht gelungen (voller
+  // Speicher). Dann steht ALLES noch — und es steht auch da, statt dass die
+  // Zeile verschwindet und beim nächsten Paket wiederkommt (**P16**).
+  const [inviteDismissError, setInviteDismissError] = useState<string | null>(null);
 
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
@@ -1433,17 +1437,43 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               //
               // Dass etwas WARTET, steht trotzdem da: das ist die Zusage aus
               // **P16**, und sie braucht den fremden Text nicht.
+              // 1950o: Und ein Weg, sie wegzuräumen — dieselbe Zeilen-Form wie
+              // beim Anlege-Wunsch nebenan (**A13**). Das ist KEINE Ablehnung:
+              // es verlässt kein Signal das Gerät, der Einladende erfährt davon
+              // nichts und soll es auch nicht (**P9**). Darum heißt der Knopf
+              // „entfernen" und nicht „ablehnen".
               return (
-                <div key={inv.groupId} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
-                  {snapshot.childLocked ? (
-                    <p className="text-sm font-medium text-fg">{t("kreis.inviteWaitingPlain")}</p>
-                  ) : (
-                    <>
-                      <p className="text-sm font-medium text-fg truncate">{inv.name || t("kreis.inviteUnnamedGroup")}</p>
-                      <p className="text-xs text-fg-muted mt-0.5">{t("kreis.inviteFrom", { name: from })}</p>
-                    </>
+                <div key={inv.groupId} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                      {snapshot.childLocked ? (
+                        <p className="text-sm font-medium text-fg">{t("kreis.inviteWaitingPlain")}</p>
+                      ) : (
+                        <>
+                          <p className="text-sm font-medium text-fg truncate">{inv.name || t("kreis.inviteUnnamedGroup")}</p>
+                          <p className="text-xs text-fg-muted mt-0.5">{t("kreis.inviteFrom", { name: from })}</p>
+                        </>
+                      )}
+                      <p className="text-xs text-fg-muted mt-1">{reason}</p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="shrink-0"
+                      aria-label={snapshot.childLocked
+                        ? t("kreis.inviteDismissAriaPlain")
+                        : t("kreis.inviteDismissAria", { name: inv.name || t("kreis.inviteUnnamedGroup") })}
+                      aria-describedby={inviteDismissError === inv.groupId ? `invite-dismiss-${inv.groupId}` : undefined}
+                      onClick={() => {
+                        setInviteDismissError(dismissGroupInvitation(inv.groupId) ? null : inv.groupId);
+                      }}
+                    >
+                      {t("kreis.inviteDismiss")}
+                    </Button>
+                  </div>
+                  {inviteDismissError === inv.groupId && (
+                    <InlineError id={`invite-dismiss-${inv.groupId}`}>{t("kreis.inviteDismissFailed")}</InlineError>
                   )}
-                  <p className="text-xs text-fg-muted mt-1">{reason}</p>
                 </div>
               );
             })}

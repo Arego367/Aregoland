@@ -186,6 +186,71 @@ export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
   return stored;
 }
 
+/**
+ * Invitations the invited person cleared away (1950o).
+ *
+ * **Why clearing away needs a memory at all.** Dropping the held entry alone is
+ * not a way to clear anything: the first group message of the same group parks
+ * it again (`onGroupMessage` files nothing without the level, so the packet
+ * returns until it is filed — `11 Kreis Modul.md` 11.45). The row would be back
+ * within the minute, and the app would have said yes to something that did not
+ * happen (**P16**).
+ *
+ * **Which way back stays open** is exactly the distinction the held invitation
+ * already carries in `fromInvitation`, and it is the one 1599 settled for a
+ * group I removed myself: an INVITATION brings it back, somebody TALKING in the
+ * group does not. So this list is read in one place ({@link isGroupInvitationDismissed},
+ * asked by `parkGroupInvitation`) and lifted in one place (a fresh
+ * `group_announce`).
+ *
+ * **Deliberately NOT the sync tombstone** that `group-removal.ts` uses, and this
+ * is not a second memory of the same fact — it is a different fact. That one
+ * says „this group was here and I deleted it"; it travels in the snapshot and
+ * deletes the group on my other devices, which is right for a group I had. Here
+ * the group was never here: nothing to delete, and a travelling deletion could
+ * hit a device where a guardian's yes has meanwhile landed. A held invitation
+ * reaches exactly one device, and so does its removal.
+ *
+ * A list of group identifiers and nothing else.
+ */
+const DISMISSED_KEY = localKey("aregoland_group_invitations_dismissed", {
+  stays: "transport",
+  why: "Gruppen-Einladungen, die der Eingeladene weggeräumt hat — die Einladung kam nur an dieses Gerät, die Entscheidung gilt auch nur hier.",
+});
+
+export function isGroupInvitationDismissed(groupId: string): boolean {
+  return !!groupId && readLocalList<string>(DISMISSED_KEY).includes(groupId);
+}
+
+/**
+ * Wegräumen: erst merken, dann den Eintrag fallen lassen. `false` = der
+ * Speicher hat das Merken nicht angenommen — dann bleibt ALLES stehen und der
+ * Aufrufer sagt es. Andersherum verschwände die Zeile jetzt und käme beim
+ * nächsten Paket wieder; ein „weggeräumt", das nicht hält, ist keins (**P16**).
+ *
+ * Kein Signal verlässt dabei das Gerät. Der Einladende hat erfahren, dass seine
+ * Einladung angekommen ist, und erfährt nie mehr als das (**P9**) — das hier ist
+ * keine Ablehnung, sondern ein Aufräumen auf dem eigenen Schirm.
+ */
+export function dismissGroupInvitation(groupId: string): boolean {
+  if (!groupId) return false;
+  const list = readLocalList<string>(DISMISSED_KEY).filter((id) => typeof id === "string");
+  if (!list.includes(groupId) && !writeLocalList(DISMISSED_KEY, [...list, groupId])) return false;
+  dropHeldGroupInvitation(groupId);
+  return true;
+}
+
+/**
+ * Eine ECHTE neue Einladung hebt das Wegräumen auf — sonst wäre daraus eine
+ * dauerhafte Sperre geworden, die niemand gewollt und niemand gesehen hat.
+ * Gerufen von `parkGroupInvitation`, und nur für `fromInvitation`.
+ */
+export function undismissGroupInvitation(groupId: string): void {
+  const list = readLocalList<string>(DISMISSED_KEY);
+  if (!list.includes(groupId)) return;
+  writeLocalList(DISMISSED_KEY, list.filter((id) => id !== groupId));
+}
+
 export function dropHeldGroupInvitation(groupId: string): void {
   const list = loadHeldGroupInvitations();
   const rest = list.filter((i) => i.groupId !== groupId);
