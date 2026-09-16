@@ -29,6 +29,8 @@ import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updat
 import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
+import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
+import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
 import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib/guardian-audit-notify";
 import { isChildLocked, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined } from "@/app/lib/contact-requests";
@@ -399,6 +401,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             child_id: identity.deviceId,
           });
         }
+        // 1707: Und umgekehrt melden, was die Verwalter an diesem Gerät gesetzt
+        // haben — ein Verwalter, der die letzte Meldung verpasst hat, weil er
+        // nicht erreichbar war, bekommt sie so, sobald beide da sind.
+        scheduleChildGuardianStateSend('connect');
       }
 
       // Aufgabe 1082 / 155j (Option B): Community-Kalender-Abos werden NICHT mehr
@@ -941,6 +947,16 @@ export function useInboxListener(args: InboxListenerArgs) {
             // wie keine Kinder (jeder Lesefehler sieht so aus), und fuer einen
             // Wegwerf-Weg ist das die gefaehrliche Richtung.
             dropUnreachableAuditOrphans(
+              Array.isArray(msg.linked_children) ? msg.linked_children.length : 0,
+            );
+            // 1707: Jedes eigene Kind fragen, was seine Verwalter gesetzt haben —
+            // auch der andere Verwalter. Nach dem frischen Cache, weil gefragt
+            // wird, wer JETZT in der server-gelieferten Kind-Liste steht.
+            pullChildGuardianStates();
+            // … und aus den Spiegeln nehmen, was zu keinem dieser Kinder mehr
+            // gehört — der Rest eines Verwalters, der entfernt wurde, während
+            // dieses Gerät den Push nicht bekam.
+            dropMirrorsOfUnlinkedChildren(
               Array.isArray(msg.linked_children) ? msg.linked_children.length : 0,
             );
           }
@@ -1683,6 +1699,21 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Der Server sieht nur den Umschlag.
         if (msg.type === 'child_guardian_relay' && typeof msg.child_id === 'string') {
           child.handleGuardianRelay(msg);
+          return;
+        }
+
+        // 1707: Verwalter — ein Kind-Gerät meldet, was seine Verwalter gesetzt
+        // haben (Profil, Einstellungen, Kalender-Layer, Freigaben). Geprüft an
+        // der Unterschrift des Kindes, übernommen je Eintrag nach dem späteren
+        // Setz-Zeitpunkt (`child-guardian-state.ts`).
+        if (msg.type === 'child_guardian_state' && typeof msg.child_id === 'string') {
+          void handleChildGuardianState(msg);
+          return;
+        }
+
+        // 1707: Kind — ein Verwalter-Gerät fragt beim Verbinden nach diesem Stand.
+        if (msg.type === 'guardian_pull_child_state' && typeof msg.child_id === 'string') {
+          handleGuardianPullChildState(msg);
           return;
         }
 

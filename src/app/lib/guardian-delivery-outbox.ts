@@ -167,6 +167,32 @@ function removeGuardianDeliveryIfUnchanged(childId: string, key: string, created
 }
 
 /**
+ * 1707: Räumt eine gehaltene Zustellung, die das Kind nachweislich schon hat
+ * oder die überholt ist — belegt durch die UNTERSCHRIEBENE Rückmeldung des
+ * Kindes (`child-guardian-state.ts`), dass es für genau diese Sache einen Stand
+ * vom Zeitpunkt `atIso` hält.
+ *
+ * Wofür: Haben zwei Verwalter dieselbe Sache kurz nacheinander gesetzt und kam
+ * die ältere zuletzt beim Kind an, verwirft das Kind sie als zu alt
+ * (`guardian-grant-ledger.ts`) und quittiert sie nicht. Ohne diesen Weg stellte
+ * das Gerät des älteren Verwalters sie für immer weiter zu. Geräumt wird nur,
+ * was nicht NEUER ist als der gemeldete Stand; eine Zustellung ohne Zeitstempel
+ * bleibt liegen (sie wartet weiter auf die Quittung).
+ */
+export function dropSupersededGuardianDelivery(childId: string, key: string, atIso: string): boolean {
+  const at = Date.parse(atIso);
+  if (!childId || !key || !Number.isFinite(at)) return false;
+  const list = loadGuardianDeliveries();
+  const next = list.filter((i) => {
+    if (i.childId !== childId || i.key !== key) return true;
+    const held = Date.parse(typeof i.message.timestamp === "string" ? i.message.timestamp : "");
+    return !(Number.isFinite(held) && held <= at);
+  });
+  if (next.length === list.length) return false;
+  return save(next);
+}
+
+/**
  * Löscht ALLE gehaltenen Zustellungen für ein Kind — beim Lösen der Verknüpfung
  * (Kontakt-Abbruch): die ausstehende Outbox/Historie für dieses Kind fällt weg
  * (Aras 483h). No-op, wenn nichts offen ist.

@@ -1,0 +1,275 @@
+// Was ein Verwalter am Kind setzt, sieht jeder Verwalter — über das KIND
+// (Deckblatt 1707, `src/app/lib/child-guardian-state.ts`).
+//
+// Drei Geräte in einem Lauf: das Kind, die Verwalterin A und der Verwalter B.
+// Jedes hat seinen eigenen Speicher; der Lauf schaltet zwischen ihnen um. Die
+// Relay-Rahmen werden an der WebSocket abgegriffen statt verschickt, dann dem
+// Empfänger-Gerät vorgelegt.
+//
+// SICHERT AB, und jede Zeile ist eine Bedingung aus 1707g/h/l/m:
+//   1. Das Kind hält fest, was ein Verwalter gesetzt hat — ein älterer Stand
+//      überschreibt keinen neueren (je Kategorie, das Profil als Ganzes).
+//   2. Gemeldet wird an die verankerten Verwalter, NICHT an eine unbelegte
+//      Geräte-Liste (dort ginge der Name des Kindes an wen auch immer).
+//   3. Auf dem Draht steht kein Klartext (**S1**).
+//   4. Bei B landet der Name im Kind-Profil-Speicher — dort, woraus der
+//      Familien-Reiter liest (`getChildDisplayName`) —, die Einstellung im
+//      Spiegel, die Freigabe in der Freigabe-Liste.
+//   5. Ein neuerer eigener Stand bei B wird von einer älteren Meldung nicht
+//      überschrieben.
+//   6. Eine Rücknahme nimmt die Freigabe weg, und eine danach wieder
+//      eingespielte alte Meldung bringt sie NICHT zurück. Eine gehaltene
+//      Zustellung, die das Kind schon überholt hat, wird geräumt — eine neuere
+//      bleibt liegen.
+//   7. Gefälscht (fremde Unterschrift), umgehängt (andere Kind-Kennung im
+//      Unterschriebenen) oder für ein anderes Gerät verschlossen → abgewiesen.
+//   8. Widerruf: steht das Kind nicht mehr in B's server-gelieferter Kind-Liste,
+//      nimmt B nichts mehr an — und was er davon gespiegelt hatte, ist weg
+//      (beim Verbinden wie beim Push), ohne ein weiter verknüpftes Kind
+//      mitzunehmen.
+//   9. Kein Verwalter wird Kontakt des anderen — B's Kontaktliste bleibt, wie
+//      sie war.
+//
+// Läuft als:  npx tsx tests/child-guardian-state.smoke.mjs
+
+import { webcrypto } from "node:crypto";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+// ── Drei Speicher, einer aktiv ────────────────────────────────────────────────
+const stores = { child: new Map(), a: new Map(), b: new Map() };
+let active = stores.child;
+function useDevice(name) { active = stores[name]; }
+globalThis.localStorage = {
+  getItem: (k) => (active.has(k) ? active.get(k) : null),
+  setItem: (k, v) => active.set(k, String(v)),
+  removeItem: (k) => active.delete(k),
+  clear: () => active.clear(),
+  key: (i) => Array.from(active.keys())[i] ?? null,
+  get length() { return active.size; },
+};
+globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+const listeners = new Map();
+globalThis.addEventListener = (t, fn) => { if (!listeners.has(t)) listeners.set(t, new Set()); listeners.get(t).add(fn); };
+globalThis.removeEventListener = (t, fn) => { listeners.get(t)?.delete(fn); };
+globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; };
+
+// Relay abgreifen: `relayToInbox` tritt `inbox:<ziel>` bei und sendet dann den
+// Rahmen. Festgehalten wird je Ziel der erste Rahmen, der kein `join` ist.
+const wire = [];
+class FakeWebSocket {
+  constructor() { this.readyState = 0; this.room = null; setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 0); }
+  send(text) {
+    const msg = JSON.parse(text);
+    if (msg.type === "join") { this.room = msg.roomId; return; }
+    if (this.room && !this.gotOne) { this.gotOne = true; wire.push({ to: this.room.slice("inbox:".length), text, msg }); }
+  }
+  close() { this.readyState = 3; }
+}
+FakeWebSocket.OPEN = 1;
+globalThis.WebSocket = FakeWebSocket;
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+const realSetTimeout = globalThis.setTimeout;
+// Die Wiederhol-Takte des Relays (bis 9 s) nicht abwarten.
+globalThis.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, Math.min(ms ?? 0, 5), ...rest);
+
+const { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair } = await import("../src/app/auth/crypto.ts");
+const {
+  recordGuardianProfile, recordGuardianSetting, recordGuardianContact, isGuardianProfileOutdated,
+  loadChildGuardianState, sendChildGuardianState, openChildGuardianState, handleChildGuardianState,
+} = await import("../src/app/lib/child-guardian-state.ts");
+const { getChildDisplayName } = await import("../src/app/lib/guardian-children.ts");
+const { writeGuardianSettingsMirror, initGuardianMirrorSync, dropMirrorsOfUnlinkedChildren } = await import("../src/app/lib/guardian-mirror.ts");
+const { purgePersonLocally } = await import("../src/app/lib/person-purge.ts");
+const { loadCallGrants } = await import("../src/app/lib/contact-grants.ts");
+const { initChildProfileSync } = await import("../src/app/lib/child-profile-sync.ts");
+const { enqueueGuardianDelivery, loadGuardianDeliveries } = await import("../src/app/lib/guardian-delivery-outbox.ts");
+const { encryptForRecipient } = await import("../src/app/lib/cross-owner-crypto.ts");
+const { signData } = await import("../src/app/auth/crypto.ts");
+initGuardianMirrorSync();
+initChildProfileSync();
+
+let failed = 0;
+function ok(cond, msg) {
+  if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg);
+}
+const tick = () => new Promise((r) => realSetTimeout(r, 40));
+
+async function makeIdentity(extra = {}) {
+  const pair = await generateIdentityKeyPair();
+  const deviceId = await deriveDeviceId(pair.publicKey);
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  return { deviceId, displayName: "x", publicKeyJwk, privateKeyJwk, keyType: "jwk", createdAt: new Date().toISOString(), ...extra };
+}
+
+const A = await makeIdentity();
+const B = await makeIdentity();
+const M = await makeIdentity(); // ein Fremder
+const C = await makeIdentity({ is_child: true, accountType: "child", guardians: [A.deviceId, B.deviceId] });
+const K1 = await makeIdentity(); // ein freigegebener Kontakt
+
+// Kind-Gerät: kennt beide Verwalter mit Schlüssel. Dazu eine UNBELEGTE
+// Geräte-Liste für A, in die jemand den Fremden geschrieben hat.
+useDevice("child");
+localStorage.setItem("aregoland_identity", JSON.stringify(C));
+localStorage.setItem("aregoland_contacts", JSON.stringify([
+  { deviceId: A.deviceId, displayName: "Mama", publicKeyJwk: A.publicKeyJwk, addedAt: "2026-01-01T00:00:00Z" },
+  { deviceId: B.deviceId, displayName: "Papa", publicKeyJwk: B.publicKeyJwk, addedAt: "2026-01-01T00:00:00Z" },
+]));
+localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify({
+  [A.deviceId]: { devices: [{ deviceId: M.deviceId, publicKeyJwk: M.publicKeyJwk }], updatedAt: "2026-01-01T00:00:00Z" },
+}));
+
+// Verwalter B: das Kind steht in der server-gelieferten Liste, der Schlüssel des
+// Kindes ist bekannt, sonst kennt B niemanden.
+useDevice("b");
+localStorage.setItem("aregoland_identity", JSON.stringify(B));
+localStorage.setItem("aregoland_linked_children", JSON.stringify([{ childId: C.deviceId, displayName: C.deviceId, groupId: C.deviceId }]));
+localStorage.setItem("aregoland_contacts", JSON.stringify([
+  { deviceId: C.deviceId, displayName: "", publicKeyJwk: C.publicKeyJwk, addedAt: "2026-01-01T00:00:00Z" },
+]));
+const contactsBefore = localStorage.getItem("aregoland_contacts");
+
+useDevice("a");
+localStorage.setItem("aregoland_identity", JSON.stringify(A));
+
+const t0 = "2026-09-15T10:00:00.000Z";
+const t1 = "2026-09-15T10:05:00.000Z";
+const t2 = "2026-09-15T10:10:00.000Z";
+const t3 = "2026-09-15T10:15:00.000Z";
+
+// ── 1) Kind hält fest ─────────────────────────────────────────────────────────
+useDevice("child");
+recordGuardianProfile({ firstName: "Mia", lastName: "Beispiel", nickname: "Miau", avatarBase64: "data:x", fremd: "nein" }, t1);
+recordGuardianSetting("world", "off", t1);
+recordGuardianSetting("world", "on", t0);
+recordGuardianSetting("visible_spaces", JSON.stringify(["s1"]), t1);
+recordGuardianContact(K1.deviceId, true, t1, { name: "Oma", publicKeyJwk: K1.publicKeyJwk });
+const held = loadChildGuardianState();
+ok(held.settings.world?.payload === "off", "1a ein älterer Stand überschreibt keinen neueren (Welt bleibt „off“)");
+ok(held.profile?.data.firstName === "Mia" && held.profile?.data.fremd === undefined, "1b vom Profil werden nur die Verwalter-Felder gehalten");
+ok(isGuardianProfileOutdated(t0) && !isGuardianProfileOutdated(t2), "1c ein älteres ankommendes Profil gilt als überholt, ein neueres nicht");
+
+// ── 2) + 3) Melden ────────────────────────────────────────────────────────────
+wire.length = 0;
+const sent = await sendChildGuardianState();
+await tick();
+const ziele = new Set(wire.map((w) => w.to));
+ok(sent === 2 && ziele.has(A.deviceId) && ziele.has(B.deviceId), "2a an beide verankerten Verwalter gemeldet");
+ok(!ziele.has(M.deviceId), "2b NICHT an ein Gerät aus einer unbelegten Geräte-Liste");
+ok(wire.every((w) => !w.text.includes("Mia") && !w.text.includes("Oma") && !w.text.includes("off")), "3 auf dem Draht steht kein Klartext");
+const forB = wire.find((w) => w.to === B.deviceId).msg;
+const forA = wire.find((w) => w.to === A.deviceId).msg;
+
+// ── 4) B übernimmt ────────────────────────────────────────────────────────────
+useDevice("b");
+await handleChildGuardianState(forB);
+ok(getChildDisplayName(C.deviceId) === "Miau", "4a der Name steht bei B dort, woraus der Familien-Reiter liest");
+const mirrorB = JSON.parse(localStorage.getItem("aregoland_child_guardian_settings") ?? "{}")[C.deviceId] ?? {};
+ok(mirrorB.world === "off", "4b die Einstellung steht in B's Spiegel");
+ok(JSON.stringify(JSON.parse(localStorage.getItem("aregoland_child_visible_spaces") ?? "{}")[C.deviceId]) === '["s1"]', "4c die Kalender-Layer stehen in B's Spiegel");
+const grantB = loadCallGrants().find((g) => g.contactId === K1.deviceId);
+ok(grantB?.childId === C.deviceId && grantB?.contactDisplayName === "Oma", "4d die Freigabe steht in B's Liste — B kann sie also zurücknehmen");
+
+// ── 5) Neuerer eigener Stand bleibt ──────────────────────────────────────────
+writeGuardianSettingsMirror(C.deviceId, { world: "limited" }, t2);
+await handleChildGuardianState(forB);
+const mirrorB2 = JSON.parse(localStorage.getItem("aregoland_child_guardian_settings"))[C.deviceId];
+ok(mirrorB2.world === "limited", "5 eine ältere Meldung überschreibt B's neueren Stand nicht");
+
+// ── 6) Rücknahme, dann Wiedereinspielen ──────────────────────────────────────
+useDevice("child");
+recordGuardianContact(K1.deviceId, false, t3);
+wire.length = 0;
+await sendChildGuardianState();
+await tick();
+const revokeForB = wire.find((w) => w.to === B.deviceId).msg;
+useDevice("b");
+await handleChildGuardianState(revokeForB);
+ok(!loadCallGrants().some((g) => g.contactId === K1.deviceId), "6a die Rücknahme nimmt die Freigabe bei B weg");
+await handleChildGuardianState(forB);
+ok(!loadCallGrants().some((g) => g.contactId === K1.deviceId), "6b eine wieder eingespielte alte Meldung bringt sie nicht zurück");
+
+// ── 6c) Gehaltene, überholte Zustellung wird geräumt ──────────────────────────
+// B hatte „Links" um t0 gesetzt, das Kind hat inzwischen einen Stand von t1
+// (von A). B's gehaltene Zustellung ist überholt und darf nicht endlos weiter
+// zugestellt werden; eine NEUERE (t2) bleibt liegen.
+useDevice("child");
+recordGuardianSetting("allow_links", "false", t1);
+wire.length = 0;
+await sendChildGuardianState();
+await tick();
+const linksForB = wire.find((w) => w.to === B.deviceId).msg;
+useDevice("b");
+enqueueGuardianDelivery(C.deviceId, "setting:allow_links", { type: "child_settings_update", timestamp: t0 });
+enqueueGuardianDelivery(C.deviceId, "setting:world", { type: "child_settings_update", timestamp: t3 });
+await handleChildGuardianState(linksForB);
+const gehalten = loadGuardianDeliveries().map((i) => i.key);
+ok(!gehalten.includes("setting:allow_links"), "6c eine gehaltene Zustellung, die das Kind überholt hat, wird geräumt");
+ok(gehalten.includes("setting:world"), "6d eine NEUERE gehaltene Zustellung bleibt liegen");
+
+// ── 7) Fälschungen ───────────────────────────────────────────────────────────
+async function sealFor(recipient, bodyObj, signer) {
+  const body = JSON.stringify(bodyObj);
+  const sig = await signData({ keyType: "jwk", privateKeyJwk: signer.privateKeyJwk }, "aregoland-child-guardian-state:v1:" + body);
+  const plain = new TextEncoder().encode(JSON.stringify({ body, sig, jwk: signer.publicKeyJwk }));
+  const blob = await encryptForRecipient(recipient.deviceId, recipient.publicKeyJwk, plain.buffer.slice(0));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
+  return { type: "child_guardian_state", child_id: C.deviceId, sealed: btoa(bin) };
+}
+const boeseState = { settings: { allow_links: { payload: "true", at: "2027-01-01T00:00:00.000Z" } }, contacts: {} };
+const vomFremden = await sealFor(B, { child_id: C.deviceId, sent_at: t3, state: boeseState }, M);
+const r7a = await openChildGuardianState(vomFremden);
+ok(!r7a.ok && r7a.reason === "bad-signature", `7a vom Fremden unterschrieben → abgewiesen (${r7a.reason})`);
+const umgehaengt = await sealFor(B, { child_id: M.deviceId, sent_at: t3, state: boeseState }, C);
+const r7b = await openChildGuardianState(umgehaengt);
+ok(!r7b.ok && r7b.reason === "unreadable", `7b andere Kind-Kennung im Unterschriebenen → abgewiesen (${r7b.reason})`);
+const r7c = await openChildGuardianState(forA);
+ok(!r7c.ok && r7c.reason === "unreadable", `7c für A verschlossen, bei B vorgelegt → abgewiesen (${r7c.reason})`);
+await handleChildGuardianState(vomFremden);
+ok(JSON.parse(localStorage.getItem("aregoland_child_guardian_settings"))[C.deviceId].allow_links === false, "7d und davon steht nichts im Spiegel (Links bleiben so, wie das Kind sie gemeldet hat)");
+
+// ── 8) Widerruf ──────────────────────────────────────────────────────────────
+// B verwaltet noch ein zweites Kind X; das bleibt stehen, während C geht.
+const X = "x-kind-geraet-0001";
+const settingsMap = JSON.parse(localStorage.getItem("aregoland_child_guardian_settings"));
+settingsMap[X] = { world: "off", _at: { world: t0 } };
+localStorage.setItem("aregoland_child_guardian_settings", JSON.stringify(settingsMap));
+localStorage.setItem("aregoland_child_visible_spaces", JSON.stringify({ [C.deviceId]: ["raum-1"], [X]: ["raum-2"] }));
+const grantOf = (childId) => ({ childId, contactId: "kontakt-1", contactDisplayName: "Oma", issuedAt: Date.parse(t0) });
+localStorage.setItem("aregoland_call_grants", JSON.stringify([grantOf(C.deviceId), grantOf(X)]));
+const mirrorsOf = (id) => ({
+  settings: !!JSON.parse(localStorage.getItem("aregoland_child_guardian_settings") ?? "{}")[id],
+  spaces: !!JSON.parse(localStorage.getItem("aregoland_child_visible_spaces") ?? "{}")[id],
+  grants: loadCallGrants().some((g) => g.childId === id),
+});
+// Gegenprobe zuerst: der Server meldet Kinder, der Cache ist leer (Lesefehler) → nichts geht weg.
+localStorage.setItem("aregoland_linked_children", JSON.stringify([]));
+dropMirrorsOfUnlinkedChildren(2);
+const nachLesefehler = mirrorsOf(C.deviceId);
+ok(nachLesefehler.settings && nachLesefehler.spaces && nachLesefehler.grants, "8a leerer Cache bei gemeldeten Kindern räumt nichts");
+localStorage.setItem("aregoland_linked_children", JSON.stringify([{ childId: X, displayName: X, groupId: X }]));
+const r8 = await openChildGuardianState(forB);
+ok(!r8.ok && r8.reason === "not-my-child", `8b nicht mehr Verwalter → nichts wird angenommen (${r8.reason})`);
+dropMirrorsOfUnlinkedChildren(1);
+const nachC = mirrorsOf(C.deviceId);
+ok(!nachC.settings && !nachC.spaces && !nachC.grants, "8c was von C gespiegelt war, ist weg — Einstellungen, Layer, Freigaben");
+const nachX = mirrorsOf(X);
+ok(nachX.settings && nachX.spaces && nachX.grants, "8d das weiter verknüpfte Kind X bleibt ganz stehen");
+
+// ── 9) Keine Verbindung zwischen den Erwachsenen ─────────────────────────────
+const contactsAfter = JSON.parse(localStorage.getItem("aregoland_contacts"));
+ok(!contactsAfter.some((c) => c.deviceId === A.deviceId), "9a A steht nicht in B's Kontakten");
+ok(contactsAfter.length === JSON.parse(contactsBefore).length, "9b B's Kontaktliste hat keinen Eintrag dazubekommen");
+
+// ── 8e) Widerruf über den Push — nach 9, weil er C's Kontakt-Zeile mitnimmt ───
+localStorage.setItem("aregoland_call_grants", JSON.stringify([grantOf(C.deviceId), grantOf(X)]));
+purgePersonLocally(C.deviceId);
+ok(!mirrorsOf(C.deviceId).grants && mirrorsOf(X).grants, "8e der Push-Weg (`purgePersonLocally`) nimmt C's Freigaben mit, X's nicht");
+
+if (failed) { console.error(`\n${failed} FAIL`); process.exit(1); }
+console.log("\nALL PASS");
+process.exit(0);

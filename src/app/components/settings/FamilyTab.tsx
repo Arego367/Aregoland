@@ -31,7 +31,7 @@ import {
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
 import { loadLinkedChildren, removeLinkedChildFromCache } from "@/app/lib/guardian-children";
-import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked } from "@/app/lib/contact-grants";
+import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -98,7 +98,8 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
-import { markChildDeviceForResend, CHILD_VISIBLE_SPACES_KEY, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
+import { markChildDeviceForResend, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
+import { writeGuardianSettingsMirror, writeVisibleSpacesMirror, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
@@ -128,7 +129,6 @@ import QuietHoursEditor from "./QuietHoursEditor";
 import TextField from "../TextField";
 import Badge from "../Badge";
 import MultiSelect from "../MultiSelect";
-import { writeLocal } from "@/app/lib/local-store";
 
 // Verwalter-Einstellungen fürs Kinderkonto (Aufgabe 80): parent-seitig zuletzt
 // gesetzte Werte je Kind, damit die Auswahl-Zeile den aktuellen Wert zeigt und
@@ -1070,18 +1070,56 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // beim nächsten über einem Profil, für das sie nie galt.
   useEffect(() => { setProfileHeldNotice(null); }, [selectedChild]);
 
-  // Live-Updates from child/other manager
+  // Live-Updates vom Kind, von einem anderen Verwalter (über das Kind, 1707)
+  // und von den eigenen Geräten.
   useEffect(() => {
-    if (!selectedChild) return;
-    const handler = () => {
-      const cp = (getChildProfile(selectedChild) ?? {}) as Record<string, any>;
+    const child = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : undefined;
+    const hint = child ? { groupId: child.group_id, alId: child.al_id } : undefined;
+    const onProfile = () => {
+      // Die Kinder-Liste trägt den Namen mit — sonst stünde oben der neue Name
+      // und in der Liste weiter der alte.
+      setLinkedChildren(prev => prev.map(c => {
+        const p = getChildProfile(c.child_id, { groupId: c.group_id, alId: c.al_id });
+        if (!p) return c;
+        const full = [p.firstName, p.lastName].filter(Boolean).join(' ').trim();
+        const displayName = p.nickname?.trim() || full || c.displayName;
+        return { ...c, firstName: p.firstName, lastName: p.lastName, nickname: p.nickname, displayName };
+      }));
+      if (!selectedChild) return;
+      const cp = (getChildProfile(selectedChild, hint) ?? {}) as Record<string, any>;
+      if (cp.firstName !== undefined) setChildFirstName(cp.firstName);
+      if (cp.lastName !== undefined) setChildLastName(cp.lastName);
       if (cp.nickname !== undefined) setChildNickname(cp.nickname);
+      if (cp.status !== undefined) setChildStatus(cp.status);
+      if (cp.addresses !== undefined) setChildAddresses(cp.addresses);
       if (cp.socialLinks !== undefined) setChildSocialLinks(cp.socialLinks);
       if (cp.contactEntries !== undefined) setChildContactEntries(cp.contactEntries);
+      if (cp.avatarBase64 !== undefined) setChildAvatarBase64(cp.avatarBase64);
     };
-    window.addEventListener('aregoland-child-profile-updated', handler);
-    return () => window.removeEventListener('aregoland-child-profile-updated', handler);
-  }, [selectedChild]);
+    const onMirror = () => {
+      if (!selectedChild) return;
+      try {
+        const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+        setChildGuardianSettings(pickByChildAlias<Record<string, unknown>>(map, selectedChild, hint) ?? {});
+      } catch { /* unlesbar → Anzeige bleibt */ }
+      try {
+        const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
+        const ids = pickByChildAlias<string[]>(map, selectedChild, hint);
+        setChildVisibleSpaceIds(Array.isArray(ids) ? ids : null);
+      } catch { /* unlesbar → Anzeige bleibt */ }
+    };
+    const onGrants = () => setGrantsVersion(v => v + 1);
+    window.addEventListener('aregoland-child-profile-updated', onProfile);
+    window.addEventListener('aregoland-linked-children-updated', onProfile);
+    window.addEventListener(GUARDIAN_MIRROR_UPDATED_EVENT, onMirror);
+    window.addEventListener(CALL_GRANTS_UPDATED_EVENT, onGrants);
+    return () => {
+      window.removeEventListener('aregoland-child-profile-updated', onProfile);
+      window.removeEventListener('aregoland-linked-children-updated', onProfile);
+      window.removeEventListener(GUARDIAN_MIRROR_UPDATED_EVENT, onMirror);
+      window.removeEventListener(CALL_GRANTS_UPDATED_EVENT, onGrants);
+    };
+  }, [selectedChild, linkedChildren]);
 
   const handleGenerateQR = () => {
     if (!identity) return;
@@ -1190,15 +1228,32 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Schon beim Kind freigegebene Kontakte (loadCallGrants liegt nur auf dem
     // Verwalter-Gerät). grantsVersion erzwingt das Neu-Lesen nach einer Freigabe.
     void grantsVersion;
-    const releasedContactIds = new Set(
-      loadCallGrants().filter(g => g.childId === activeChild.child_id).map(g => g.contactId),
-    );
+    // 1707: über ALLE Geräte des Kindes — die Freigabe eines anderen Verwalters
+    // meldet jedes Kind-Gerät für sich zurück.
+    const kindGeraete = new Set(groupDevices.map(d => d.child_id));
+    const childGrants = loadCallGrants().filter(g => kindGeraete.has(g.childId));
+    const releasedContactIds = new Set(childGrants.map(g => g.contactId));
     // Eigene echte P2P-Kontakte (mit Schlüssel), die freigegeben werden können —
     // ausser das Kind selbst. 464: nur sinnvoll für gelockte Kinder (FSK < 12);
     // ab FSK 12 teilt der Verwalter normal und das Kind nimmt selbst an.
     const releasableContacts = loadContacts().filter(
       c => !!c.publicKeyJwk && c.deviceId !== activeChild.child_id,
     );
+    // 1707: Eine Freigabe, die ein ANDERER Verwalter für einen Kontakt erteilt
+    // hat, den dieses Konto gar nicht kennt, stand bis hierher nirgends — und
+    // was nicht dasteht, lässt sich nicht zurücknehmen. Sie steht jetzt in
+    // derselben Liste, als freigegeben, zum Zurücknehmen.
+    const releaseRows: Array<{ deviceId: string; name: string; contact: StoredContact | null }> = [
+      ...releasableContacts.map(c => ({ deviceId: c.deviceId, name: contactName(c), contact: c })),
+      ...[...new Map(childGrants
+        .filter(g => !releasableContacts.some(c => c.deviceId === g.contactId))
+        .map(g => [g.contactId, g] as const)).values()]
+        .map(g => ({
+          deviceId: g.contactId,
+          name: g.contactDisplayName?.trim() || resolveSenderDisplayName(g.contactId),
+          contact: null,
+        })),
+    ];
 
     // 464: Einen eigenen Kontakt direkt beim Kind als freigegeben einsetzen —
     // derselbe signierte Verwalter-Pfad (approveContactForChild) wie „Beim Kind
@@ -1272,11 +1327,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // nach einem Geräte-Ersatz gebraucht, das außerhalb dieser Kind-Detailseite
     // läuft. Hier bleibt nur die Oberfläche: Speicher-Zustand + Fehler-Meldung.
     // 503d: Zustellung geht an ALLE Geräte des Kindes (gleiche group_id).
-    const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payload?: string) => {
+    const handleVerwalterSettingUpdate = async (kategorie: string, aktion: string, payload?: string, at?: string) => {
       if (!identity) return;
       setChildSettingSaving(true);
       const res = await sendGuardianSettingToChildDevices(
-        identity, groupDevices.map(d => d.child_id), kategorie, aktion, payload,
+        identity, groupDevices.map(d => d.child_id), kategorie, aktion, payload, undefined, at,
       );
       // Der Versand lief los, kam aber nicht bis zum Kind — das ist kein
       // Knopf-Ergebnis mehr, sondern ein Zustand: die Meldung bleibt im
@@ -1303,13 +1358,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       }
       const next = { ...childGuardianSettings, ...patch };
       setChildGuardianSettings(next);
-      try {
-        const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
-        const safeMap = map && typeof map === 'object' ? map : {};
-        safeMap[activeChild.child_id] = next;
-        writeLocal(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
-      } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
-      void handleVerwalterSettingUpdate(kategorie, 'update', payload);
+      // 1707: gestempelt und an die eigenen Geräte verteilt — mit dem Zeitpunkt,
+      // den auch das Kind unterschrieben bekommt. Schlägt das Ablegen fehl,
+      // läuft der Versand trotzdem.
+      const at = new Date().toISOString();
+      writeGuardianSettingsMirror(activeChild.child_id, patch, at);
+      void handleVerwalterSettingUpdate(kategorie, 'update', payload, at);
       // Kein Erfolgs-Toast: die Zeile zeigt den neuen Wert, der Schalter steht um.
       void confirmMsg;
     };
@@ -1344,12 +1398,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       // Gerät ohne bekannten Schlüssel bekam sie nie mehr.
       const naechste: ChildGuardianSettings = { ...childGuardianSettings, fsk: { level, ts } };
       setChildGuardianSettings(naechste);
-      try {
-        const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
-        const safeMap = map && typeof map === 'object' ? map : {};
-        safeMap[activeChild.child_id] = naechste;
-        writeLocal(CHILD_GUARDIAN_SETTINGS_KEY, JSON.stringify(safeMap));
-      } catch { /* Speicher voll/gesperrt — Versand läuft trotzdem */ }
+      writeGuardianSettingsMirror(activeChild.child_id, { fsk: { level, ts } }, ts);
       try {
         // 503d: FSK an ALLE Geräte des Kindes (gleiche group_id). FSK ist
         // serverseitig kontoweit, muss aber je Geräte-Zeile als Klartext-Feld
@@ -1363,7 +1412,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // für die Altersfreigabe nie einen Verlaufs-Eintrag (1375h).
         const zielIds = groupDevices.map(d => d.child_id);
         const res = await sendGuardianSettingToChildDevices(
-          identity, zielIds, 'fsk', 'update', JSON.stringify({ level, ts }), { fsk_level: level },
+          identity, zielIds, 'fsk', 'update', JSON.stringify({ level, ts }), { fsk_level: level }, ts,
         );
         // Geräte ohne bekannten Schlüssel warten jetzt, statt verloren zu gehen:
         // sie bekommen die Stufe, sobald Verwalter und Gerät einmal gleichzeitig
@@ -1461,6 +1510,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       if (!identity) return;
       setChildNameSaving(true);
       setProfileHeldNotice(null);
+      // 1707: EIN Setz-Zeitpunkt für den eigenen Speicher und für das Kind. Er
+      // reist im Profil mit, das Kind hält ihn fest und meldet ihn jedem
+      // Verwalter zurück — geändert haben zwei Verwalter kurz nacheinander,
+      // gewinnt daran das spätere Profil ganz, nicht die Hälfte von jedem.
+      const updatedAt = new Date().toISOString();
       const profile = {
         firstName: childFirstName.trim(),
         lastName: childLastName.trim(),
@@ -1473,17 +1527,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       };
       // 368i: lokal speichern, linked-children-Cache anreichern und an die eigenen
       // Geräte des Verwalters per Device-Sync verteilen (dauerhafte Namensquelle).
-      persistChildProfile(activeChild.child_id, { ...profile, updatedAt: new Date().toISOString() });
+      persistChildProfile(activeChild.child_id, { ...profile, updatedAt });
       // 368h: Das Kind-Profil läuft Ende-zu-Ende (PWCv1) — der Server sieht
-      // keinen Klartext-Namen mehr. Pro Empfänger einmal verschlüsselt:
-      //  - das Kind selbst (Schlüssel aus linked_children/auth_ok, Anker 283),
-      //  - die Familien-Kontakte (Mit-Verwalter, Schlüssel aus dem
-      //    auth_ok-family_contacts-Sync, lokal als Kontakt mit Public-Key).
-      // Der Server pickt daraus Kind + zweiten Verwalter und leitet nur den
-      // jeweiligen Ciphertext weiter. Ohne Empfänger-Schlüssel wird nichts
-      // gesendet — kein Klartext-Fallback (server-blind).
+      // keinen Klartext-Namen mehr. Verschlüsselt wird je Gerät des Kindes.
+      // Ohne Empfänger-Schlüssel wird nichts gesendet — kein Klartext-Fallback.
+      //
+      // 1707: Hier stand zusätzlich eine Schleife über die Kontakte mit der
+      // Kategorie „Familie", die das Profil für den zweiten Verwalter
+      // verschlüsseln sollte. Sie traf nie: die Kategorie hatte seit dem
+      // 12.07.2026 keinen Schreiber mehr, und der zweite Verwalter ist gar kein
+      // Kontakt — die Liste, aus der sein Schlüssel kommen sollte, ist für
+      // Verwalter leer (gemessen, 1707c). Den zweiten Verwalter erreicht das
+      // Profil jetzt über das Kind (`child-guardian-state.ts`).
       void (async () => {
-        const profileJson = JSON.stringify(profile);
+        const profileJson = JSON.stringify({ ...profile, updatedAt });
         const encrypted: Record<string, string> = {};
         // 1347a: an ALLE Geräte des Kindes, nicht nur an den Vertreter der Gruppe.
         // Der Vertreter ist das ÄLTESTE Gerät des Kind-Kontos — bei Aras war das
@@ -1502,21 +1559,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           try {
             encrypted[zielId] = await encryptGuardianSettingPayload(zielId, childKey, profileJson);
           } catch { /* Schlüssel dieses Geräts unbrauchbar — Empfänger fällt weg */ }
-        }
-        // Familien-Kontakte (Kategorie 'family') mit Public-Key — der zweite
-        // Verwalter ist hierüber erreichbar; weitere Familien-Kontakte schaden
-        // nicht, der Server nutzt nur den passenden zweiten Verwalter.
-        let famCats: Record<string, string[]> = {};
-        try { famCats = JSON.parse(localStorage.getItem('aregoland_contact_categories') ?? '{}') || {}; } catch { famCats = {}; }
-        for (const c of loadContacts()) {
-          if (!c.deviceId || !c.publicKeyJwk || c.deviceId === identity.deviceId) continue;
-          if (!Array.isArray(famCats[c.deviceId]) || !famCats[c.deviceId].includes('family')) continue;
-          if (encrypted[c.deviceId]) continue;
-          try {
-            encrypted[c.deviceId] = await encryptGuardianSettingPayload(
-              c.deviceId, c.publicKeyJwk, profileJson,
-            );
-          } catch { /* Kontakt-Schlüssel unbrauchbar — überspringen */ }
         }
         // 1601: Kein einziger Empfänger-Schlüssel — bisher endete das Speichern
         // hier mit einem nackten `return`: nichts ging raus, nichts wurde
@@ -1542,24 +1584,21 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           }
         };
         // Der Server leitet je Auftrag NUR an die ID weiter, die in `child_id`
-        // steht (plus den zweiten Verwalter) — also ein Auftrag je erreichbarem
-        // Kind-Gerät. Der Ciphertext für den Mit-Verwalter reist nur im ERSTEN
-        // mit; sonst würde er je Kind-Gerät erneut geweckt.
+        // steht — also ein Auftrag je erreichbarem Kind-Gerät.
         const relayZiele = kindZiele.filter((id) => encrypted[id]);
-        const auftraege = relayZiele.length ? relayZiele : [activeChild.child_id];
-        auftraege.forEach((zielId, i) => {
+        for (const zielId of relayZiele) {
           sendSync(JSON.stringify({
             type: 'child_profile_sync',
             child_id: zielId,
-            encrypted_profiles: i === 0 ? encrypted : { [zielId]: encrypted[zielId] },
+            encrypted_profiles: { [zielId]: encrypted[zielId] },
           }), 0);
-        });
+        }
         // 483l: Der frühere Server-Offline-Puffer (pending_child_sync, 48h) ist WEG.
         // Damit das Kind-Profil das Kind auch dann erreicht, wenn es beim Speichern
         // offline ist, wird es zusätzlich lokal gehalten und per Hold-und-Pull
         // (Inbox-Relay, Weck-Ruf + Backoff, App.tsx) ans Kind nachgestellt, bis es
         // signiert quittiert. `child_profile_sync` (oben) bleibt der validierte
-        // Live-Weg ans Kind UND den zweiten Verwalter; die Outbox sichert das Kind
+        // Live-Weg ans Kind; die Outbox sichert das Kind
         // über lange Offline-Zeiten. Voraussetzung: ein für das Kind verschlüsselter
         // Ciphertext liegt vor (sonst kann das Kind nichts entschlüsseln).
         for (const zielId of relayZiele) {
@@ -1578,8 +1617,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       // 368j (A3): KEIN Klartext-POST an /child-profile mehr — der Server hält
       // den Kind-Namen nicht länger im Klartext. Zustellung läuft komplett Ende-
       // zu-Ende: an die eigenen Verwalter-Geräte via persistChildProfile/Device-
-      // Sync (oben), ans Kind + den zweiten Verwalter via child_profile_sync
-      // (PWCv1, oben). Die lokale Liste aktualisieren wir direkt.
+      // Sync (oben), ans Kind via child_profile_sync (PWCv1, oben) und von dort
+      // an jeden Verwalter (1707). Die lokale Liste aktualisieren wir direkt.
       setLinkedChildren(prev => prev.map(c =>
         c.child_id === activeChild.child_id
           ? { ...c, firstName: profile.firstName, lastName: profile.lastName, nickname: profile.nickname, displayName: [profile.firstName, profile.lastName].filter(Boolean).join(' ') }
@@ -1624,13 +1663,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleSetVisibleSpaces = async (next: string[]) => {
       // Aufgabe 1083: Eltern-Whitelist welche Raum-Layer das Kind im Kalender sieht.
       // Die Auswahl aktualisiert die parent-seitige Map und schickt sie via /child-settings/update an das Kind.
-      setChildVisibleSpaceIds(next);
-      try {
-        const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
-        map[activeChild.child_id] = next;
-        writeLocal(CHILD_VISIBLE_SPACES_KEY, JSON.stringify(map));
-      } catch {}
-      void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(next));
+      // 1707: Räume, die ein ANDERER Verwalter freigegeben hat und die hier
+      // nicht in der Auswahl stehen (das eigene Konto ist dort kein Mitglied),
+      // bleiben freigegeben — sonst nähme jede Änderung hier sie still weg.
+      const eigene = new Set(parentSpaces.map(sp => sp.id));
+      const fremde = (childVisibleSpaceIds ?? []).filter(id => !eigene.has(id));
+      const gesamt = [...next, ...fremde.filter(id => !next.includes(id))];
+      setChildVisibleSpaceIds(gesamt);
+      const at = new Date().toISOString();
+      writeVisibleSpacesMirror(activeChild.child_id, gesamt, at);
+      void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(gesamt), at);
     };
 
     const handleToggleCallsEnabled = async () => {
@@ -2368,19 +2410,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         {t('settings.childReleaseFailed')}
                       </NoticeBox>
                     )}
-                    {releasableContacts.length === 0 ? (
+                    {releaseRows.length === 0 ? (
                       <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
                       <SettingsCard padding="none" className="divide-y divide-line max-h-72 overflow-y-auto">
-                      {releasableContacts.map(c => {
-                        const already = releasedContactIds.has(c.deviceId);
-                        const busy = releaseBusyId === c.deviceId;
-                        const nm = contactName(c);
+                      {releaseRows.map(({ deviceId, name: nm, contact: c }) => {
+                        const already = releasedContactIds.has(deviceId);
+                        const busy = releaseBusyId === deviceId;
                         return (
                           // 478: Schon freigegebene Kontakte sind jetzt antippbar zum
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
                           // wie bisher zum Freigeben.
-                          <button key={c.deviceId} onClick={() => already ? setRevokeReleaseTarget({ deviceId: c.deviceId, name: nm }) : void handleReleaseContact(c)} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
+                          <button key={deviceId} onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy}
                             aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })}
                             className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                             <div className="flex items-center gap-3 min-w-0">

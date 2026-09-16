@@ -177,6 +177,7 @@ import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
 import { initWorldSync } from "@/app/lib/world-sync";
 import { initChildProfileSync } from "@/app/lib/child-profile-sync";
+import { initGuardianMirrorSync } from "@/app/lib/guardian-mirror";
 import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
 import { initChildGuardianAuditSync } from "@/app/lib/child-guardian-audit";
 import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
@@ -1379,7 +1380,7 @@ export default function App() {
 
       // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
       // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initGroupAreaContentSync(); initFamilyRoundSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianAuditSync();
+      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initGroupAreaContentSync(); initFamilyRoundSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianMirrorSync(); initGuardianAuditSync();
     // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
     // der des Verwalters, nur auf der anderen Seite.
     initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initMediaHolderSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});

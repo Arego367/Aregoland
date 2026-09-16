@@ -186,6 +186,11 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // nichts mehr, was ein Wiederherstellen nachreichen könnte.
       "child_guardian_audit",
       "child_profile",
+      // 1707: Was ein Verwalter am Kind gesetzt hat, gehört zum Kind-Profil —
+      // Einstellungen, Kalender-Layer und Kontakt-Freigaben.
+      "child_guardian_setting",
+      "child_visible_spaces",
+      "call_grant",
       "cloud_access",
       "allow_links",
       "link_safety",

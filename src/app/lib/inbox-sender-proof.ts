@@ -179,7 +179,7 @@ export const INBOX_SENDER_PROOF = {
   },
   child_profile_sync: {
     kind: 'open',
-    why: 'Der Klartext-Rückfall ist weg (1301d) — er brauchte gar keinen Schlüssel. Der verschlossene Weg bleibt PWCv1, und Entschlüsseln-Können ist kein Absender-Nachweis; es fehlt die Unterschrift, die der server-gebaute Relay-Zweig nicht mitbringt (1859a).',
+    why: 'Der Klartext-Rückfall ist weg (1301d) — er brauchte gar keinen Schlüssel, und der Zweig für den zweiten Verwalter ist weg (1707), der Profile für ein fremdes Kind annahm. Beim Kind bleibt PWCv1, und Entschlüsseln-Können ist kein Absender-Nachweis; es fehlt die Unterschrift, die der server-gebaute Relay-Zweig nicht mitbringt (1859a).',
     step: '1859a',
   },
   child_profile_self_edit: {
@@ -349,6 +349,15 @@ export const INBOX_SENDER_PROOF = {
     kind: 'branch-verifies',
     why: 'Verwalter-Kette; setzt die Marke, an der join_response haengt.',
     where: 'handleChildSpaceJoinApproved (use-child-actions.ts)',
+  },
+  child_guardian_state: {
+    kind: 'branch-verifies',
+    why: 'Übernommen wird nur für ein Kind aus der eigenen server-gelieferten Kind-Liste und nur, wenn genau dieses Kind-Gerät den Stand unterschrieben hat — mit seinem bekannten Schlüssel oder einem, der sich selbst auf die Kind-Kennung zertifiziert; je Eintrag gewinnt dann der spätere Setz-Zeitpunkt.',
+    where: 'openChildGuardianState (child-guardian-state.ts, 1707) — vor adoptChildGuardianState',
+  },
+  guardian_pull_child_state: {
+    kind: 'none',
+    why: 'Stößt nur an, dass dieses Kind-Gerät seinen eigenen Stand an seine eigenen, vom Server gelieferten Verwalter meldet — nichts aus dem Rahmen wird geglaubt, die Empfänger kommen nicht aus ihm, und ein Mindestabstand hält eine Flut von Nachfragen bei einer Meldung.',
   },
   child_guardian_relay: {
     kind: 'local-anchor',

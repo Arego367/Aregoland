@@ -41,15 +41,28 @@ import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { definePot, registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sync-engine";
+import { isResurrection } from "@/app/lib/device-sync-tombstones";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
  *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
-export const GRANTS_KEY = localKey("aregoland_call_grants", {
-  stays: "unserved",
-  why: "Welche Kontakte ein Verwalter einem Kind freigegeben hat, liegt nur auf dem Verwalter-Gerät, auf dem freigegeben wurde.",
-});
+export const GRANTS_KEY = localKey("aregoland_call_grants", { travels: "pot", pot: "call_grant" });
+
+/**
+ * 1707: Die Freigaben reisen. Bis hierher lagen sie nur auf dem Verwalter-Gerät,
+ * auf dem freigegeben wurde — der zweite Verwalter sah keine, und zurücknehmen
+ * konnte er darum auch keine (1707k). Zwei Wege füllen die Liste jetzt: der
+ * Geräte-Abgleich für die eigenen Geräte (dieser Topf) und die Rückmeldung des
+ * Kindes für jeden Verwalter ({@link adoptReportedGrant}, `child-guardian-state.ts`).
+ * LWW über `issuedAt`, ein Zurücknehmen hinterlässt eine Lösch-Notiz.
+ */
+const POT_GRANT = definePot<CallGrant>("call_grant");
+
+function grantId(childId: string, contactId: string): string {
+  return childId && contactId ? `${childId}|${contactId}` : "";
+}
 
 // ── Verwalter-Seite: erteilte Freigaben merken (UI-Status, Widerruf-Basis) ────
 
@@ -81,18 +94,30 @@ function saveCallGrants(list: CallGrant[]): boolean {
 /** Hält eine erteilte Freigabe fest (idempotent pro child+contact, frischer issuedAt). */
 export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?: number }): boolean {
   if (!grant.childId || !grant.contactId) return false;
-  const all = loadCallGrants();
-  const list = all.filter(
-    (g) => !(g.childId === grant.childId && g.contactId === grant.contactId),
-  );
-  list.push({
+  const stored: CallGrant = {
     childId: grant.childId,
     contactId: grant.contactId,
     contactDisplayName: grant.contactDisplayName,
     contactPublicKeyJwk: grant.contactPublicKeyJwk,
     issuedAt: grant.issuedAt ?? Date.now(),
-  });
+  };
+  if (!putCallGrant(stored)) return false;
+  syncUpsert(POT_GRANT, stored);
+  return true;
+}
+
+/** Schreibt eine Freigabe, OHNE zu verteilen. */
+function putCallGrant(grant: CallGrant): boolean {
+  const list = loadCallGrants().filter(
+    (g) => !(g.childId === grant.childId && g.contactId === grant.contactId),
+  );
+  list.push(grant);
   return saveCallGrants(list);
+}
+
+/** Entfernt eine Freigabe, OHNE zu verteilen. `false` = sie steht noch da. */
+function dropCallGrant(childId: string, contactId: string): boolean {
+  return saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
 }
 
 /**
@@ -100,8 +125,88 @@ export function recordCallGrant(grant: Omit<CallGrant, "issuedAt"> & { issuedAt?
  * `false` = die Freigabe steht noch da (1445).
  */
 export function removeCallGrant(childId: string, contactId: string): boolean {
-  return saveCallGrants(loadCallGrants().filter((g) => !(g.childId === childId && g.contactId === contactId)));
+  if (!dropCallGrant(childId, contactId)) return false;
+  syncRemove(POT_GRANT, grantId(childId, contactId));
+  return true;
 }
+
+/**
+ * 1707: Was das Kind über eine Freigabe zurückmeldet, in die eigene Liste
+ * übernehmen. `atMs` ist der Zeitpunkt, den der handelnde Verwalter
+ * unterschrieben hat — beim Freigeben wie beim Zurücknehmen. Ein älterer Stand
+ * überschreibt nie einen neueren, in keiner Richtung. `true`, wenn sich die
+ * Liste geändert hat.
+ */
+export function adoptReportedGrant(report: {
+  childId: string;
+  contactId: string;
+  granted: boolean;
+  atMs: number;
+  contactDisplayName?: string;
+  contactPublicKeyJwk?: JsonWebKey;
+}): boolean {
+  const { childId, contactId, granted, atMs } = report;
+  const id = grantId(childId, contactId);
+  if (!id || !Number.isFinite(atMs) || atMs <= 0) return false;
+  const existing = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactId);
+  if (granted) {
+    if (existing && existing.issuedAt >= atMs) return false;
+    if (isResurrection(POT_GRANT, id, atMs)) return false;
+    const stored: CallGrant = {
+      childId,
+      contactId,
+      contactDisplayName: report.contactDisplayName || existing?.contactDisplayName,
+      contactPublicKeyJwk: report.contactPublicKeyJwk ?? existing?.contactPublicKeyJwk,
+      issuedAt: atMs,
+    };
+    if (!putCallGrant(stored)) return false;
+    syncUpsert(POT_GRANT, stored);
+    return true;
+  }
+  if (!existing || existing.issuedAt > atMs) return false;
+  if (!dropCallGrant(childId, contactId)) return false;
+  syncRemove(POT_GRANT, id, atMs);
+  return true;
+}
+
+let grantSyncWired = false;
+
+/**
+ * Meldet die Freigaben am Geräte-Abgleich an (1707). `isMyChild` kommt als
+ * Parameter: `guardian-children` hängt über die Kontakte schon an dieser Datei,
+ * ein Import zurück schlösse den Kreis. Aufgerufen von `initGuardianMirrorSync`.
+ */
+export function initCallGrantSync(isMyChild: (childId: string) => boolean): void {
+  if (grantSyncWired) return;
+  grantSyncWired = true;
+  registerSyncPot<CallGrant>({
+    pot: POT_GRANT,
+    idOf: (g) => grantId(g?.childId ?? "", g?.contactId ?? ""),
+    updatedAtOf: (g) => (Number.isFinite(g?.issuedAt) ? new Date(g.issuedAt).toISOString() : ""),
+    // Nur für eigene Kinder — ein entferntes Kind kommt über ein
+    // Geschwister-Gerät nicht zurück (**R6**).
+    accept: (g) => !!g && typeof g.contactId === "string" && isMyChild(g.childId),
+    applyUpsert: (g) => {
+      const existing = loadCallGrants().find((x) => x.childId === g.childId && x.contactId === g.contactId);
+      if (existing && existing.issuedAt >= g.issuedAt) return false;
+      return putCallGrant(g);
+    },
+    applyRemove: (id) => {
+      const [childId, contactId] = id.split("|");
+      const had = loadCallGrants().some((g) => g.childId === childId && g.contactId === contactId);
+      return had && dropCallGrant(childId, contactId);
+    },
+    readState: loadCallGrants,
+    afterApply: (applied, removed) => {
+      if ((applied.length || removed.length) && typeof window !== "undefined") {
+        window.dispatchEvent(new Event(CALL_GRANTS_UPDATED_EVENT));
+      }
+    },
+  });
+}
+
+/** Feuert, wenn Freigaben von außen (eigenes Gerät oder Kind) hereinkamen. */
+export const CALL_GRANTS_UPDATED_EVENT = "aregoland-call-grants-updated";
 
 /**
  * 454i: Entfernt ALLE Freigaben dieses Kontakts über ALLE Kinder — fürs Entfernen
@@ -113,8 +218,25 @@ export function removeCallGrantsForContact(contactId: string): CallGrant[] {
   if (!contactId) return [];
   const all = loadCallGrants();
   const removed = all.filter((g) => g.contactId === contactId);
-  if (removed.length) saveCallGrants(all.filter((g) => g.contactId !== contactId));
+  if (removed.length && saveCallGrants(all.filter((g) => g.contactId !== contactId))) {
+    for (const g of removed) syncRemove(POT_GRANT, grantId(g.childId, g.contactId));
+  }
   return removed;
+}
+
+/**
+ * 1707: Tilgt lokal jede Freigabe, deren Kind-Gerät `match` trifft — für ein
+ * Kind, das nicht mehr zu diesem Konto gehört. Seit die Freigaben reisen, stehen hier auch die eines
+ * ANDEREN Verwalters, samt Name und Schlüssel seines Kontakts; wer nicht mehr
+ * Verwalter ist, behält sie nicht (**R6**). Keine Lösch-Notiz: die
+ * Schwester-Geräte räumen aus demselben Anlass selbst, und angenommen wird dort
+ * ohnehin nur für ein eigenes Kind.
+ */
+export function dropCallGrantsForChildren(match: (childId: string) => boolean): number {
+  const all = loadCallGrants();
+  const rest = all.filter((g) => !match(g.childId));
+  if (rest.length === all.length) return 0;
+  return saveCallGrants(rest) ? all.length - rest.length : 0;
 }
 
 // ── Widerruf client-gehalten: Hold-und-Pull (454cx, ersetzt 454ar/454z-Best-Effort) ──
@@ -453,6 +575,8 @@ export async function approveContactForChild(args: {
     contactId: contactDeviceId,
     contactDisplayName,
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
+    // 1707: der unterschriebene Zeitpunkt — derselbe, den das Kind zurückmeldet.
+    issuedAt: Date.parse(ts),
   });
   // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
   // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +

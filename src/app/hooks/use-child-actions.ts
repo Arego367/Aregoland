@@ -35,6 +35,7 @@ import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
 import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
+import { clearChildGuardianState, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
 import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
@@ -433,6 +434,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (localWriteRejections() === rejectionsAtStart) {
       void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId));
     }
+    // 1707: Die Freigabe steht jetzt — jeder Verwalter soll sie sehen und
+    // zurücknehmen können, nicht nur der, der sie erteilt hat.
+    recordGuardianContact(contactId, true, timestamp, { name: displayName, publicKeyJwk });
     return true;
   };
 
@@ -493,6 +497,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       removePersistedChat(contactId);
       setContactsVersion(v => v + 1);
       setChatListVersion(v => v + 1);
+      // 1707: Die Rücknahme gilt für jeden Verwalter — auch der, der die
+      // Freigabe erteilt hat, soll sehen, dass sie weg ist.
+      recordGuardianContact(contactId, false, timestamp);
       // 454cx (Hold-und-Pull): dem Verwalter quittieren, dass der Widerruf angekommen
       // ist — danach hört sein Gerät auf, ihn erneut zuzustellen. Auch bei einer
       // Wieder-Zustellung (Kontakt schon weg) wird quittiert, damit der gehaltene
@@ -874,7 +881,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(`${guardianDid()} deinen Namen geändert.`, 'blue');  // 1588: keine Kennung in der Nachricht — siehe guardianDid
   };
 
-  // Kind/Verwalter: Vollständiges Profil-Sync vom Verwalter
+  // Kind: Vollständiges Profil-Sync vom Verwalter
   const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = async (msg, _ws) => {
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     if (!identity) return;
@@ -916,15 +923,34 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const isMe = msg.child_id === identity.deviceId;
     // 987: Ab FSK 12 ändert nur noch das Kind selbst sein Profil (Name, Bild,
     // Status, Adressen) — ein Verwalter-Sync fürs EIGENE Konto wird verworfen.
-    // Der `else`-Zweig (ich bin der zweite Verwalter, fremdes Kind-Profil) bleibt
-    // unberührt: der läuft immer auf einem Verwalter-Gerät, das ohnehin ab 12
-    // steht, und ist reines Spiegeln zwischen Verwaltern — keine Fremdbestimmung.
     if (isMe && isChildSelfDetermined()) {
       console.warn('[987] child_profile_sync verworfen — ab FSK 12 ändert nur das Kind selbst sein Profil');
       return;
     }
+    // 1707: Der Setz-Zeitpunkt des Verwalters reist im Profil mit. Ohne ihn
+    // (Absender vor 1707) gilt der Empfang als Zeitpunkt.
+    const profileAt = typeof profile.updatedAt === 'string' && Number.isFinite(Date.parse(profile.updatedAt))
+      ? profile.updatedAt : new Date().toISOString();
     let stored = false;
-    if (isMe) {
+    let superseded = false;
+    if (!isMe) {
+      // 1707: Hier stand der Zweig „Ich bin der andere Verwalter" — ein Profil,
+      // das ein Verwalter für den ZWEITEN Verwalter verschlüsselt hatte. Er kam
+      // gemessen nie an (1707c: der Absender hatte den Schlüssel des anderen
+      // gar nicht), und über den offenen Relay nahm er von jedem an, der den
+      // öffentlichen Schlüssel des Verwalters kannte, ein Profil für dessen
+      // Kind. Der zweite Verwalter bekommt das Profil jetzt vom KIND, geprüft
+      // an dessen Unterschrift (`child-guardian-state.ts`).
+      return;
+    }
+    if (isGuardianProfileOutdated(profileAt)) {
+      // Ein anderer Verwalter hat danach schon gesetzt, und das steht hier. Das
+      // ältere Profil wird nicht übernommen — aber quittiert, sonst stellt der
+      // Absender es endlos weiter zu. Was er stattdessen sieht, meldet dieses
+      // Gerät ihm zurück.
+      stored = true;
+      superseded = true;
+    } else {
       // Ich bin das Kind — Profil übernehmen
       try {
         // Bestehendes Profil robust lesen — defektes JSON darf das Sync nicht abbrechen.
@@ -958,15 +984,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           } catch { /* Avatar zu groß — Kernprofil bleibt erhalten */ }
         }
         window.dispatchEvent(new Event('aregoland-profile-updated'));
+        // 1707: festhalten, was ein Verwalter gesetzt hat — und nur das —, damit
+        // jeder Verwalter es sieht, nicht nur der, der es geschickt hat.
+        recordGuardianProfile(p, profileAt);
       } catch { /* Kernschreibvorgang fehlgeschlagen — kein ACK; Verwalter-Outbox (483l) stellt erneut zu */ }
-    } else {
-      // Ich bin der andere Verwalter — Kind-Profil lokal speichern (368i: über den
-      // Device-Sync-Chokepoint → lokal + Cache + an die eigenen Geräte verteilen).
-      try {
-        persistChildProfile(msg.child_id, { ...profile, updatedAt: new Date().toISOString() });
-        stored = true;
-        window.dispatchEvent(new Event('aregoland-child-profile-updated'));
-      } catch {}
     }
     // 483l: ACK erst NACH erfolgreichem lokalem Speichern — jetzt SIGNIERT direkt
     // ans Verwalter-Gerät (guardian_delivery_ack), nicht mehr an den Server (der
@@ -979,7 +1000,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (stored && fromGuardian && localWriteRejections() === rejectionsAtStart) {
       void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id));
     }
-    if (isMe && stored) {
+    if (stored && !superseded) {
       showFlashToast(`${guardianDid(fromGuardian)} dein Profil aktualisiert.`, 'blue');
     }
   };
@@ -1040,6 +1061,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         }
         // 989: eigenständig → keine Verwalter-Sperren mehr, auch keine Merker.
         clearGuardianLocks();
+        // 1707: … und niemanden mehr, dem gemeldet wird, was Verwalter gesetzt hatten.
+        clearChildGuardianState();
         window.dispatchEvent(new Event('aregoland-profile-updated'));
       } catch {}
       showFlashToast('Du bist jetzt volljährig — dein Konto ist eigenständig!', 'green', { durationMs: 6000 });
@@ -1161,6 +1184,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // gehaltene Zustellung sicher gelöscht wird und nicht endlos nachkommt.
           if (result.applied && identity && guardianId) {
             void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
+          }
+          // 1707: Was wirklich übernommen wurde, bekommt jeder Verwalter zu
+          // sehen. Ein ignorierter Auftrag (ab 12 entscheidet das Kind) nicht —
+          // er gilt hier nicht.
+          if (result.applied && !result.ignored && identity?.privateKeyJwk) {
+            const priv = identity.privateKeyJwk;
+            void decryptGuardianSettingPayload(priv, identity.deviceId, payload)
+              .then((klartext) => recordGuardianSetting(kategorie, klartext, tsVerw))
+              .catch(() => { /* bereits übernommen; die Rückmeldung fehlt nur für diese Kategorie */ });
           }
           // Forgejo #51: Die Meldung ans Kind NUR bei echter Wert-Änderung — nicht
           // bei jedem Sync/jeder Re-Zustellung mit gleichem Wert (falscher

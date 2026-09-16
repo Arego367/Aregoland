@@ -5275,6 +5275,24 @@ SMOKE_TESTS=(
   # Gemessen gegen 516b98dd, auf dem Bau-Server (Node 22.23.2), wo dieses Gate
   # laeuft — nicht auf AL.
   tests/guardian-change-reaches-child.smoke.mjs
+  # WAS EIN VERWALTER SETZT, SIEHT JEDER VERWALTER — UEBER DAS KIND (1707,
+  # S1/S13/S17/P16/R6). Zwei bestaetigte Verwalter konnten am Server alles gleich,
+  # aber keiner sah, was der andere gesetzt hatte: Name, Einstellungen,
+  # Kalender-Layer, Freigaben (gemessen 1707c/1707k). Das Kind haelt jetzt fest,
+  # was es von Verwaltern uebernommen hat, und meldet es jedem verankerten
+  # Verwalter-Geraet unterschrieben zurueck. Der Rueckfall waere doppelt still:
+  # faellt die Pruefung, nimmt ein Verwalter einen gefaelschten Stand an; faellt
+  # die Empfaenger-Wahl, geht der Name des Kindes an ein Geraet aus einer
+  # unbelegten Liste.
+  # Gegenproben vor dem Eintragen, je an IHREM Halt rot, danach byteweise
+  # zurueck: Unterschrift nicht geprueft -> 7a+7d; rohe statt belegte
+  # Geraete-Liste -> 2a+2b; Loesch-Notiz beim Uebernehmen ignoriert -> 6b;
+  # `isMyChild` raus -> 8; LWW-Vergleich im Spiegel raus -> 5; Kind-Kennung im
+  # Unterschriebenen nicht verglichen -> 7b; ueberholte gehaltene Zustellung
+  # nicht geraeumt -> 6c; auch die NEUERE geraeumt -> 6d; Spiegel beim Verbinden
+  # nicht geraeumt -> 8c; Lesefehler-Riegel raus -> 8a; weiter verknuepftes Kind
+  # nicht behalten -> 8d; Freigaben beim Push nicht getilgt -> 8e.
+  tests/child-guardian-state.smoke.mjs
   tests/guardian-fsk-stale.smoke.mjs
   tests/guardian-anchors.smoke.mjs
   # DER ANKER GILT AUCH BEIM WIEDERHERSTELLEN (1628, S7/S17/R1). Der Eintrag

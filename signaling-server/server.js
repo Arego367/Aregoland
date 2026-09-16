@@ -31987,13 +31987,11 @@ wss.on('connection', (ws, req) => {
         ? msg.encrypted_profiles : null;
       if (!encProfiles) return;
 
-      // Welcher Verwalter ist der ANDERE (nicht der Sender)? Empfänger sind das
-      // Kind + der zweite Verwalter — jeweils die kanonische ID, an die der
-      // Blob gebunden ist. Die weiteren eigenen Geräte eines Empfängers holen
-      // das Profil über Device-Sync (368i), nicht über diesen Kanal.
-      const senderLinked = getLinkedDeviceIds(session.device_id);
-      const senderIsV1 = v1 && (v1 === session.device_id || senderLinked.has(v1));
-      const otherGuardian = senderIsV1 ? v2 : v1;
+      // 1707: Empfänger ist nur noch das Kind. Hier stand zusätzlich „der
+      // ANDERE Verwalter" — ein Umschlag, den kein Absender je bauen konnte (er
+      // hatte den Schlüssel des anderen nicht, gemessen 1707c). Der andere
+      // Verwalter bekommt das Profil jetzt vom Kind zurückgemeldet, unterschrieben
+      // und ohne dass die zwei Erwachsenen einander etwas zustellen.
 
       // 483l: KEIN Server-Puffer mehr (pending_child_sync ist ausgebaut). Der Server
       // VERMITTELT nur noch live an gerade online-Empfänger und weckt offline-Geräte
@@ -32002,28 +32000,23 @@ wss.on('connection', (ws, req) => {
       // auf dem Verwalter-Gerät (guardian-delivery-outbox.ts, child_profile_sync via
       // Inbox-Relay + Backoff + Kind-Pull). Die Guardian-Prüfung oben bleibt der
       // Schutz des validierten Live-Relays.
-      const recipients = [childId, otherGuardian].filter(Boolean);
-      const seen = new Set();
-      for (const recipientId of recipients) {
-        if (recipientId === session.device_id || seen.has(recipientId)) continue;
-        seen.add(recipientId);
-        const cipher = encProfiles[recipientId];
-        if (typeof cipher !== 'string' || !cipher) continue;
-        const payload = JSON.stringify({
-          type: 'child_profile_sync',
-          child_id: childId,
-          from: session.device_id,
-          encrypted_profile: cipher,
-        });
-        let delivered = false;
-        const sockets = onlineUsers.get(recipientId);
-        if (sockets) {
-          for (const s of sockets) {
-            if (s.readyState === 1) { try { s.send(payload); delivered = true; } catch {} }
-          }
+      if (childId === session.device_id) return;
+      const cipher = encProfiles[childId];
+      if (typeof cipher !== 'string' || !cipher) return;
+      const payload = JSON.stringify({
+        type: 'child_profile_sync',
+        child_id: childId,
+        from: session.device_id,
+        encrypted_profile: cipher,
+      });
+      let delivered = false;
+      const sockets = onlineUsers.get(childId);
+      if (sockets) {
+        for (const s of sockets) {
+          if (s.readyState === 1) { try { s.send(payload); delivered = true; } catch {} }
         }
-        if (!delivered) wakeupTargetDevices(recipientId);
       }
+      if (!delivered) wakeupTargetDevices(childId);
       return;
     }
 

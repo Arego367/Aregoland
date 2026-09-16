@@ -46,6 +46,7 @@ import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianDelivery, childProfileDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/guardian-mirror";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -57,16 +58,9 @@ export const CHILD_RESEND_PENDING_KEY = localKey("aregoland_child_resend_pending
   why: "Merker des Verwalters, welche Kind-Geräte die Einstellungen noch nachgeliefert bekommen.",
 });
 const PENDING_KEY = CHILD_RESEND_PENDING_KEY;
-/** Verwalter-seitig gehaltene Kind-Einstellungen: Map Kind-ID → Werte. */
-export const CHILD_GUARDIAN_SETTINGS_KEY = localKey("aregoland_child_guardian_settings", {
-  stays: "unserved",
-  why: "Die vom Verwalter gesetzten Kind-Einstellungen liegen nur auf dem Verwalter-Gerät, auf dem er sie gesetzt hat.",
-});
-/** Verwalter-seitig gehaltene sichtbare Kalender-Layer: Map Kind-ID → Raum-IDs. */
-export const CHILD_VISIBLE_SPACES_KEY = localKey("aregoland_child_visible_spaces", {
-  stays: "unserved",
-  why: "Die Verwalter-Kopie der Kalender-Freigabe je Kind liegt nur auf dem Verwalter-Gerät, auf dem sie gesetzt wurde.",
-});
+// Die zwei Spiegel-Ablagen sind seit 1707 in `guardian-mirror.ts` deklariert —
+// dort, wo sie reisen. Hier nur weitergereicht, damit die Leser nicht wandern.
+export { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY };
 /** Vorsatz eines Merkers, der nur EIN Gerät meint (siehe Kopf). */
 const DEVICE_PREFIX = "dev:";
 
@@ -143,6 +137,10 @@ function buildSettingPayloads(
   if (typeof held.room_likes === "boolean") out.push({ kategorie: "room_likes", payload: String(held.room_likes) });
   if (typeof held.world === "string" && held.world) out.push({ kategorie: "world", payload: held.world });
   if (typeof held.allow_links === "boolean") out.push({ kategorie: "allow_links", payload: String(held.allow_links) });
+  // 1707: „Häuser finden" fehlte hier — nach einem Geräte-Ersatz stand der
+  // Schalter beim Kind wieder auf seiner Vorgabe, obwohl ein Verwalter ihn
+  // gesetzt hatte, und niemand erfuhr es.
+  if (typeof held.space_search === "boolean") out.push({ kategorie: "space_search", payload: String(held.space_search) });
   // 1601: Die Altersfreigabe fehlte hier — sie war die einzige Verwalter-Vorgabe,
   // die gar nicht nachgeliefert wurde. Sie reist anders als die übrigen: der Wert
   // verschlossen als `{level, ts}` (den Zeitstempel braucht der Stale-Schutz beim

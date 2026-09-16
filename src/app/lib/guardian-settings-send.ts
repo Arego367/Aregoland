@@ -73,6 +73,12 @@ export async function sendGuardianSettingToChildDevices(
    * Outbox-Paket: was das Kind übernimmt, kommt aus dem verschlossenen Wert.
    */
   extra?: Record<string, unknown>,
+  /**
+   * 1707: Der Setz-Zeitpunkt, wenn der Aufrufer ihn schon festgelegt hat — er
+   * stempelt damit denselben Moment in seinen Spiegel, den das Kind
+   * unterschrieben bekommt und später zurückmeldet.
+   */
+  at?: string,
 ): Promise<GuardianSettingSendResult> {
   let delivered = 0;
   let anyKey = false;
@@ -82,7 +88,7 @@ export async function sendGuardianSettingToChildDevices(
   // daraus rechnet — mit einem eigenen Zeitpunkt je Gerät stünde dieselbe
   // Einstellung nach dem Geräte-Abgleich mehrfach in seinem Verlauf. Die
   // Unterschrift bleibt je Gerät eigen (die Kind-Kennung steckt mit drin).
-  const ts = new Date().toISOString();
+  const ts = at && Number.isFinite(Date.parse(at)) ? at : new Date().toISOString();
   for (const childId of childDeviceIds) {
     try {
       let payloadEncrypted = '';

@@ -35,6 +35,7 @@ import { buildPersonIndex } from "@/app/lib/person-identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { readLocal, writeLocal, dropLocal } from "@/app/lib/local-store";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/child-settings-resend";
+import { dropCallGrantsForChildren } from "@/app/lib/contact-grants";
 
 /**
  * Die beiden Verwalter-Töpfe, die je Kind-Kennung ablegen und die bis 1589
@@ -128,6 +129,8 @@ export function purgePersonLocally(
     if (opts.meDeviceId) clearChatLocal(deriveRoomId(opts.meDeviceId, id));
   }
   toepfeRaeumen(targets);
+  // 1707: die Kontakt-Freigaben je Kind — sie liegen als Liste, nicht als Map.
+  dropCallGrantsForChildren((childId) => targets.has(childId));
 
   return { deviceIds: [...targets] };
 }

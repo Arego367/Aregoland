@@ -14,9 +14,10 @@
  * nachsynct) — der bestätigte Reinstall-Trade-off, kein Server-Block.
  *
  * Schreibseite: alle Verwalter-seitigen Profil-Schreibstellen (FamilyTab-Editor,
- * eingehender `child_profile_sync`/`_self_edit`/`_updated` vom Kind oder zweiten
- * Verwalter) laufen über {@link persistChildProfile} / {@link removeChildProfile}
- * — die schreiben lokal, reichern den linked-children-Cache an und verteilen.
+ * eingehender `child_profile_self_edit`/`_updated` vom Kind) laufen über
+ * {@link persistChildProfile} / {@link removeChildProfile} — die schreiben lokal,
+ * reichern den linked-children-Cache an und verteilen. Was ein ANDERER Verwalter
+ * gesetzt hat, meldet das Kind zurück ({@link adoptReportedChildProfile}, 1707).
  *
  * Merge/Lösch-Notizen/Abgleich: zentral im gemeinsamen Daten-Verteiler
  * (sync-engine.ts, Topf `child_profile`).
@@ -53,6 +54,26 @@ export function persistChildProfile(childId: string, patch: ChildProfileEntry): 
   if (!stored) return;
   reapplyChildProfilesToCache();
   syncUpsert(POT_CHILD, { childId, profile: stored } satisfies ChildProfileItem);
+}
+
+/**
+ * 1707: Das Profil, das das KIND zurückmeldet — also der Stand, den ein
+ * Verwalter zuletzt gesetzt und das Kind übernommen hat. LWW über `updatedAt`
+ * (der Zeitpunkt des setzenden Verwalters), das ganze Profil auf einmal: es wird
+ * nie aus zwei Ständen zusammengesetzt. Landet im Kind-Profil-Speicher — dort,
+ * woraus der Familien-Reiter, die Verwalter-Meldungen und die Kalender-Pillen
+ * den Namen lesen (`getChildDisplayName`) — und reist an die eigenen Geräte.
+ *
+ * `childId` ist die Kennung des meldenden Kind-Geräts; abgelegt wird unter dem
+ * Eintrag, den dieses Kind schon hat, sonst unter seiner Gruppen-Kennung.
+ * `true`, wenn sich etwas geändert hat.
+ */
+export function adoptReportedChildProfile(childId: string, profile: ChildProfileEntry, storeKey: string): boolean {
+  if (!childId || !storeKey || !profile?.updatedAt) return false;
+  if (!mergeIncomingChildProfile(storeKey, profile)) return false;
+  reapplyChildProfilesToCache();
+  syncUpsert(POT_CHILD, { childId: storeKey, profile } satisfies ChildProfileItem);
+  return true;
 }
 
 /** Entfernt ein Kind-Profil lokal und verteilt das Entfernen. */
