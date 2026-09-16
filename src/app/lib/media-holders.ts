@@ -1,6 +1,8 @@
 /**
  * Halter-Topf (1830, Rückholweg ohne Nest) — WELCHES eigene Gerät die Bytes
- * WELCHES Chat-Anhangs hält.
+ * WELCHES Mediums hält: Chat-Anhänge (`chat-media.ts`) und die Anhänge an
+ * Kreis-Einträgen und Freigabe-Aufgaben (`group-attachments.ts`). Ein Topf für
+ * beide Speicher; die Kennungen unterscheiden sich an ihrer Form („cm-" / „att-").
  *
  * Der Chat-Spiegel trägt die Nachricht auf alle eigenen Geräte, die Bytes aber
  * nur live und große Dateien gar nicht (`chat-mirror-sync.ts`). Ein Gerät, dem
@@ -22,7 +24,8 @@
  *    also nie denselben Eintrag, und „neuer gewinnt" verliert nichts.
  *
  * WAHR, NICHT HÄUFIG: Gemeldet wird am Speicher-Punkt (`putChatMedia` /
- * `deleteChatMedia` rufen {@link noteMediaHolding}), nicht von den Bildschirmen.
+ * `deleteChatMedia`, `putAttachment` / `deleteAttachmentsForGroup` rufen
+ * {@link noteMediaHolding}), nicht von den Bildschirmen.
  * Ein eigener Eintrag, der von einem anderen Gerät zurückkommt, wird nie
  * übernommen — was dieses Gerät hält, weiß es selbst. Und die Liste ist ein
  * Hinweis, kein Beleg: ob das Gerät die Bytes wirklich noch hat, sagt erst seine
@@ -38,6 +41,7 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import {
   setChatMediaHoldingListener, listChatMediaMeta, getChatMedia, type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
+import { setAttachmentHoldingListener, listAttachmentIds } from "@/app/lib/group-attachments";
 
 /** Ein Eimer eines Geräts: die Medien-Kennungen, deren Bytes es hält. */
 export interface MediaHolderBucket {
@@ -245,21 +249,29 @@ export const mediaHolderPot: SyncPotSpec<MediaHolderBucket> = {
 };
 
 /**
- * Gleicht die eigenen Eimer mit dem Medien-Speicher ab: was dort liegt und hier
- * nicht gemeldet ist, wird gemeldet; was gemeldet ist und dort fehlt, fällt weg.
- * Fängt ein, was vor dem Anschluss geschrieben wurde (Bestand, frühere
- * App-Fassung). Liest die Bytes nur der NOCH NICHT gemeldeten Medien — ein
- * Durchgang je Start kostet danach nur einen Schlüssel-Cursor.
+ * Gleicht die eigenen Eimer mit beiden Medien-Speichern ab: was dort liegt und
+ * hier nicht gemeldet ist, wird gemeldet; was gemeldet ist und dort fehlt, fällt
+ * weg. Fängt ein, was vor dem Anschluss geschrieben wurde (Bestand, frühere
+ * App-Fassung). Liest die Bytes nur der NOCH NICHT gemeldeten Chat-Medien — ein
+ * Durchgang je Start kostet danach nur Schlüssel-Cursor.
+ *
+ * Jeder Speicher, der sich nicht lesen lässt, bricht den ganzen Durchgang ab:
+ * „nicht gelesen" ist kein „nicht da", und sonst räumte der Abgleich die
+ * Meldungen des Speichers, den er gar nicht gesehen hat.
  */
 export async function reconcileMediaHolders(): Promise<void> {
   const me = ownDeviceId();
   if (!me) return;
   const present = new Set<string>();
+  const attachments = new Set<string>();
   for (const origin of ["direct", "space"] as ChatMediaOrigin[]) {
     let metas;
     try { metas = await listChatMediaMeta(origin); } catch { return; } // Speicher zu → nichts räumen
     for (const m of metas) present.add(m.id);
   }
+  try {
+    for (const id of await listAttachmentIds()) { present.add(id); attachments.add(id); }
+  } catch { return; }
   const claimed = new Set<string>();
   for (const item of Object.values(readStore())) {
     if (item.deviceId === me) for (const id of item.ids) claimed.add(id);
@@ -267,6 +279,8 @@ export async function reconcileMediaHolders(): Promise<void> {
   for (const id of claimed) if (!present.has(id)) noteMediaHolding(id, false);
   for (const id of present) {
     if (claimed.has(id)) continue;
+    // Im Anhang-Speicher liegt nur, was ganz da ist — kein Spiegelbild, kein Rest.
+    if (attachments.has(id)) { noteMediaHolding(id, true); continue; }
     try {
       const media = await getChatMedia(id);
       if (media && (media.blob || media.dataUrl)) noteMediaHolding(id, true);
@@ -279,6 +293,7 @@ export function initMediaHolderSync(): void {
   wired = true;
   registerSyncPot(mediaHolderPot);
   setChatMediaHoldingListener(noteMediaHolding);
+  setAttachmentHoldingListener(noteMediaHolding);
   if (dirty.size) scheduleFlush();
   const t = setTimeout(() => { void reconcileMediaHolders(); }, RECONCILE_DELAY_MS);
   (t as { unref?: () => void }).unref?.();

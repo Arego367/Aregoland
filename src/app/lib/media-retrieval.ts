@@ -1,6 +1,8 @@
 /**
- * Rückholweg ohne Nest (1830) — was eine Blase sagt, deren Bytes hier fehlen,
- * und wie sie sie holt.
+ * Rückholweg ohne Nest (1830) — was eine Stelle sagt, deren Bytes hier fehlen,
+ * und wie sie sie holt. Gilt für Chat-Anhänge und für die Anhänge an
+ * Kreis-Einträgen und Freigabe-Aufgaben (`group-attachments.ts`, 1759): ein
+ * Halter-Topf, eine Anfrage, zwei Ablagen.
  *
  * Zwei Quellen, zwei Fragen: der Halter-Topf (`media-holders.ts`) sagt, WELCHES
  * eigene Gerät die Bytes meldet; der Byte-Transport (`nest-byte-transport.ts`)
@@ -25,6 +27,8 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { mediaHoldersOf } from "@/app/lib/media-holders";
 import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
 import { storeRetrievedChatMedia, isChatMediaAbsent, type ChatMediaOrigin } from "@/app/lib/chat-media";
+import { hasAttachment, putAttachment, type AttachmentBlob } from "@/app/lib/group-attachments";
+import { bytesToBase64 } from "@/app/lib/nest/nest-byte-crypto";
 
 /** Ein eigenes Gerät, das die Bytes meldet; `name` null, wenn es keinen Namen trägt. */
 export interface MediaHolderDevice {
@@ -95,7 +99,7 @@ export async function retrieveChatMedia(args: {
   origin: ChatMediaOrigin;
 }): Promise<boolean> {
   if (!(await isChatMediaAbsent(args.mediaId))) return true;
-  const got = await getNestByteTransport().fetchChatMedia(args.mediaId);
+  const got = await getNestByteTransport().fetchHeldMedia(args.mediaId);
   if (!got) return false;
   // Zweite Prüfung: während des Holens kann die Datei auf anderem Weg
   // angekommen sein (Nachsenden, Spiegel) — dann bleibt, was da ist.
@@ -108,4 +112,33 @@ export async function retrieveChatMedia(args: {
   } catch {
     return false; // z.B. Speicher voll — die Blase sagt es, nichts ist abgelegt
   }
+}
+
+/**
+ * Holt die Bytes eines Anhangs (Kreis-Eintrag, Freigabe-Aufgabe) von einem
+ * eigenen Gerät und legt sie unter DERSELBEN Id im Anhang-Speicher ab. `true` =
+ * liegen jetzt hier.
+ *
+ * Wohin der Anhang gehört (`groupId`, `scope`), sagt der Aufrufer — die Stelle,
+ * die den Eintrag gerade zeigt, kennt ihn. Nichts davon kommt vom liefernden
+ * Gerät, und es wird auch nicht noch einmal gegen den Container geprüft: wer
+ * fragt, hat den Eintrag schon (1759g — sonst hinge die Antwort am selben
+ * Riegel wie das erste Fächern).
+ */
+export async function retrieveAttachment(args: {
+  attachmentId: string;
+  groupId: string;
+  scope?: AttachmentBlob["scope"];
+}): Promise<boolean> {
+  if (await hasAttachment(args.attachmentId)) return true;
+  const got = await getNestByteTransport().fetchHeldMedia(args.attachmentId);
+  if (!got) return false;
+  // Während des Holens kann er auf dem Mitglieder-Weg angekommen sein.
+  if (await hasAttachment(args.attachmentId)) return true;
+  return putAttachment(args.attachmentId, {
+    dataUrl: `data:${got.mime};base64,${bytesToBase64(got.bytes)}`,
+    mime: got.mime,
+    groupId: args.groupId,
+    ...(args.scope ? { scope: args.scope } : {}),
+  });
 }

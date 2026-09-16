@@ -19,7 +19,10 @@ import {
   type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { MEDIA_HOLDERS_CHANGED_EVENT } from "@/app/lib/media-holders";
-import { missingMediaState, retrieveChatMedia, type MissingMediaState } from "@/app/lib/media-retrieval";
+import {
+  missingMediaState, retrieveChatMedia, retrieveAttachment, type MissingMediaState,
+} from "@/app/lib/media-retrieval";
+import { ATTACHMENT_EVENT, hasAttachment, type AttachmentBlob } from "@/app/lib/group-attachments";
 
 /**
  * Zählt hoch, sobald die Bytes GENAU dieses Mediums nachträglich hier ankommen
@@ -163,12 +166,57 @@ export function useMissingMedia(
   origin: ChatMediaOrigin,
 ): MissingMediaView {
   const mediaId = msg.mediaId;
+  const arrived = useArrivedTick(mediaId);
+  return useMissingHeldMedia(mediaId, arrived, {
+    isAbsent: (id) => isChatMediaAbsent(id),
+    retrieve: (id) => retrieveChatMedia({ mediaId: id, type: msg.type, origin }),
+  });
+}
+
+/**
+ * Dasselbe für einen Anhang an einem Kreis-Eintrag oder einer Freigabe-Aufgabe
+ * (`group-attachments.ts`, 1759). Derselbe Halter-Topf, dieselbe Runde, nur die
+ * Ablage ist eine andere. `groupId`/`scope` kommen vom Eintrag, den die Stelle
+ * zeigt — dorthin gehört der geholte Anhang.
+ */
+export function useMissingAttachment(att: {
+  attachmentId: string;
+  groupId: string;
+  scope?: AttachmentBlob["scope"];
+}): MissingMediaView {
+  const arrived = useEventTick(ATTACHMENT_EVENT);
+  return useMissingHeldMedia(att.attachmentId, arrived, {
+    isAbsent: async (id) => !(await hasAttachment(id)),
+    retrieve: (id) => retrieveAttachment({ attachmentId: id, groupId: att.groupId, scope: att.scope }),
+  });
+}
+
+/** Zählt bei jedem Feuern des Ereignisses hoch (der Anhang-Speicher sagt nicht, welcher). */
+function useEventTick(type: string): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const on = () => setTick((n) => n + 1);
+    window.addEventListener(type, on);
+    return () => window.removeEventListener(type, on);
+  }, [type]);
+  return tick;
+}
+
+/** Der gemeinsame Kern beider Stellen: nachsehen, Zustand halten, auf Antippen holen. */
+function useMissingHeldMedia(
+  mediaId: string | undefined,
+  arrived: number,
+  store: { isAbsent: (id: string) => Promise<boolean>; retrieve: (id: string) => Promise<boolean> },
+): MissingMediaView {
   const [phase, setPhase] = useState<MissingMediaView["phase"]>("checking");
   const [state, setState] = useState<MissingMediaState>({ kind: "none" });
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const mounted = useRef(true);
-  const arrived = useArrivedTick(mediaId);
+  // Die Speicher-Zugriffe sind bei jedem Render neue Funktionen — gelesen wird
+  // die jüngste, ohne dass sie die Effekte neu anwirft.
+  const storeRef = useRef(store);
+  storeRef.current = store;
 
   useEffect(() => {
     mounted.current = true;
@@ -179,7 +227,7 @@ export function useMissingMedia(
     if (!mediaId) return;
     let alive = true;
     setPhase("checking");
-    void isChatMediaAbsent(mediaId)
+    void storeRef.current.isAbsent(mediaId)
       .then((absent) => { if (alive) setPhase(absent ? "absent" : "present"); })
       .catch(() => { if (alive) setPhase("absent"); });
     return () => { alive = false; };
@@ -201,11 +249,11 @@ export function useMissingMedia(
     if (!mediaId || busy) return;
     setBusy(true);
     setFailed(false);
-    retrieveChatMedia({ mediaId, type: msg.type, origin })
+    storeRef.current.retrieve(mediaId)
       .then((ok) => { if (mounted.current && !ok) setFailed(true); })
       .catch(() => { if (mounted.current) setFailed(true); })
       .finally(() => { if (mounted.current) setBusy(false); });
-  }, [mediaId, msg.type, origin, busy]);
+  }, [mediaId, busy]);
 
   return { phase, state, busy, failed, fetch };
 }

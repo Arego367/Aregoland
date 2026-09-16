@@ -14,25 +14,33 @@
  * niemand, ist aber ein eigenes Gerät erreichbar, heißt der Knopf „Auf deinen
  * Geräten suchen": er verspricht das Suchen, nicht den Fund. Bleibt die Runde
  * leer, sagt die Zeile darunter das.
+ *
+ * Denselben Knopf tragen die Anhang-Stellen (Kreis-Eintrag, Freigabe-Aufgabe,
+ * 1759) über {@link MissingAttachmentAction}: dort steht der Satz der Stelle
+ * selbst (0.1.69), und nur der Knopf tritt daneben.
  */
 
 import { useTranslation } from "@/i18n/react";
 import { Image as ImageIcon, Download, Search, Loader2 } from "lucide-react";
-import { useMissingMedia } from "@/app/hooks/use-chat-media";
+import { useMissingMedia, useMissingAttachment, type MissingMediaView } from "@/app/hooks/use-chat-media";
 import type { ChatMediaOrigin } from "@/app/lib/chat-media";
+import type { AttachmentBlob } from "@/app/lib/group-attachments";
 import type { MediaHolderDevice } from "@/app/lib/media-retrieval";
+
+const DEFAULT_ROW = "flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/10 text-xs";
 
 export function MissingMediaNotice({
   msg,
   origin,
-  className = "flex items-center gap-2 p-2 rounded-lg mb-1 bg-current/10 text-xs",
+  className = DEFAULT_ROW,
 }: {
   msg: { mediaId?: string; type?: string };
   origin: ChatMediaOrigin;
   className?: string;
 }) {
   const { t } = useTranslation();
-  const { phase, state, busy, failed, fetch } = useMissingMedia(msg, origin);
+  const view = useMissingMedia(msg, origin);
+  const { phase, state, failed } = view;
 
   const label = (d: MediaHolderDevice): string =>
     d.name ? t("chat.mediaMissing.deviceNamed", { name: d.name }) : t("chat.mediaMissing.deviceUnnamed");
@@ -49,48 +57,8 @@ export function MissingMediaNotice({
     );
   }
 
-  // Die beiden Zweige, in denen das Antippen etwas bewirkt. Beide holen über
-  // dieselbe Runde `fetchChatMedia`; sie versprechen nur Verschiedenes.
-  const action =
-    state.kind === "reachable"
-      ? {
-          // Beim Laden kein Gerätename: gefragt werden alle erreichbaren eigenen
-          // Geräte, geliefert hat vielleicht ein anderes (P16).
-          label: t("chat.mediaMissing.reachable", { device: label(state.holder) }),
-          aria: t("chat.mediaMissing.loadAria", { device: label(state.holder) }),
-          busyLabel: t("chat.mediaLoading"),
-          icon: <Download size={16} aria-hidden="true" />,
-        }
-      : state.kind === "ask"
-        ? {
-            label: t("chat.mediaMissing.ask"),
-            aria: t("chat.mediaMissing.askAria"),
-            busyLabel: t("chat.mediaMissing.searching"),
-            icon: <Search size={16} aria-hidden="true" />,
-          }
-        : null;
-
-  if (action) {
-    return (
-      <div>
-        <button
-          type="button"
-          onClick={fetch}
-          disabled={busy}
-          aria-busy={busy}
-          aria-label={action.aria}
-          className={`${className} w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
-        >
-          {busy
-            ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />
-            : action.icon}
-          <span>{busy ? action.busyLabel : action.label}</span>
-        </button>
-        {failed && !busy && (
-          <p role="alert" className="text-xs opacity-80 px-2 pb-1">{t("chat.mediaMissing.failed")}</p>
-        )}
-      </div>
-    );
+  if (state.kind === "reachable" || state.kind === "ask") {
+    return <MediaFetchButton view={view} className={className} />;
   }
 
   const text =
@@ -113,6 +81,81 @@ export function MissingMediaNotice({
         {text}
         {failed && <> {t("chat.mediaMissing.failed")}</>}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Der Hol-Knopf an einem Anhang, dessen Bytes hier fehlen (Pinnwand-Foto,
+ * Kosten-Beleg, Stundenplan-Bild, Foto-Beweis). Steht NUR, wo das Antippen
+ * wirklich etwas tut (`reachable`, `ask`); sonst rendert er nichts, und die
+ * Stelle sagt mit ihrem eigenen Satz, dass der Anhang hier nicht liegt (0.1.69).
+ */
+export function MissingAttachmentAction({
+  attachmentId,
+  groupId,
+  scope,
+  className = DEFAULT_ROW,
+}: {
+  attachmentId: string;
+  groupId: string;
+  scope?: AttachmentBlob["scope"];
+  className?: string;
+}) {
+  const view = useMissingAttachment({ attachmentId, groupId, scope });
+  if (view.phase !== "absent") return null;
+  return <MediaFetchButton view={view} className={className} />;
+}
+
+/**
+ * Der eine Knopf beider Stellen. Die beiden Zweige, in denen das Antippen etwas
+ * bewirkt, holen über dieselbe Runde `fetchHeldMedia`; sie versprechen nur
+ * Verschiedenes.
+ */
+function MediaFetchButton({ view, className }: { view: MissingMediaView; className: string }) {
+  const { t } = useTranslation();
+  const { state, busy, failed, fetch } = view;
+  const label = (d: MediaHolderDevice): string =>
+    d.name ? t("chat.mediaMissing.deviceNamed", { name: d.name }) : t("chat.mediaMissing.deviceUnnamed");
+
+  const action =
+    state.kind === "reachable"
+      ? {
+          // Beim Laden kein Gerätename: gefragt werden alle erreichbaren eigenen
+          // Geräte, geliefert hat vielleicht ein anderes (P16).
+          label: t("chat.mediaMissing.reachable", { device: label(state.holder) }),
+          aria: t("chat.mediaMissing.loadAria", { device: label(state.holder) }),
+          busyLabel: t("chat.mediaLoading"),
+          icon: <Download size={16} aria-hidden="true" />,
+        }
+      : state.kind === "ask"
+        ? {
+            label: t("chat.mediaMissing.ask"),
+            aria: t("chat.mediaMissing.askAria"),
+            busyLabel: t("chat.mediaMissing.searching"),
+            icon: <Search size={16} aria-hidden="true" />,
+          }
+        : null;
+
+  if (!action) return null;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={fetch}
+        disabled={busy}
+        aria-busy={busy}
+        aria-label={action.aria}
+        className={`${className} w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+      >
+        {busy
+          ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+          : action.icon}
+        <span>{busy ? action.busyLabel : action.label}</span>
+      </button>
+      {failed && !busy && (
+        <p role="alert" className="text-xs opacity-80 px-2 pb-1">{t("chat.mediaMissing.failed")}</p>
+      )}
     </div>
   );
 }

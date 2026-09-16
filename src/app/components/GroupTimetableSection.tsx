@@ -22,6 +22,7 @@ import Button from "@/app/components/Button";
 import Badge from "@/app/components/Badge";
 import AddEntryButton from "@/app/components/AddEntryButton";
 import Raster from "@/app/components/Raster";
+import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
 import {
   PACKED_EVENT,
   TIMETABLE_WEEKDAYS,
@@ -491,7 +492,7 @@ function hausKandidaten(): { spaceId: string; spaceName: string; anzahl: number 
  * steht dann der Name, den der Mensch dem Bild gegeben hat: für die
  * Sprachausgabe ist der ohnehin das Bild (**R5**).
  */
-function PlanBild({ image }: { image: TimetableImage }) {
+function PlanBild({ image, groupId }: { image: TimetableImage; groupId: string }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -506,6 +507,7 @@ function PlanBild({ image }: { image: TimetableImage }) {
       <div className="rounded-xl bg-surface-2 border border-line px-3 py-4 text-center">
         <p className="text-xs text-fg">{image.name}</p>
         <p className="mt-1 text-[11px] text-fg-muted">{t("kreis.timetableImageWaiting")}</p>
+        <MissingAttachmentAction attachmentId={image.attachmentId} groupId={groupId} className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-current/10 text-xs" />
       </div>
     );
   }
@@ -987,7 +989,7 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
               wird: wann Schluss ist und was mitmuss. */}
           {!zeigtTabelle && plan.image && (
             <div className="space-y-2">
-              <PlanBild image={plan.image} />
+              <PlanBild image={plan.image} groupId={plan.groupId} />
               <BildTage plan={plan} heute={heute} onTag={canEdit ? (wd) => setTagBlatt(wd) : undefined} />
             </div>
           )}

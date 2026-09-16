@@ -22,6 +22,7 @@ import TextField from "./TextField";
 import type { Task, TaskInvitedMember } from "@/app/types";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getAttachment, ATTACHMENT_EVENT } from "@/app/lib/group-attachments";
+import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
 
 export interface ApprovalPhoto {
   dataUrl: string;
@@ -131,7 +132,7 @@ export function TaskApprovalReportDialog({
  * war, kann sie nicht unterscheiden — ein „lädt" wäre im zweiten Fall für
  * immer falsch. Dazu, was der Mensch trotzdem tun kann.
  */
-function ApprovalProofPhoto({ attachmentId, memberName }: { attachmentId: string; memberName: string }) {
+function ApprovalProofPhoto({ attachmentId, taskId, memberName }: { attachmentId: string; taskId: string; memberName: string }) {
   const { t } = useTranslation();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
@@ -160,6 +161,7 @@ function ApprovalProofPhoto({ attachmentId, memberName }: { attachmentId: string
           <>
             <p className="text-sm text-fg">{t("day.approvalPhotoMissing")}</p>
             <p className="text-xs text-fg-muted">{t("day.approvalPhotoMissingHint", { name: memberName })}</p>
+            <MissingAttachmentAction attachmentId={attachmentId} groupId={taskId} scope="task" className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-current/10 text-xs" />
           </>
         )}
       </div>
@@ -224,7 +226,7 @@ export function TaskApprovalDecideDialog({
         </p>
 
         {report?.attachmentId && (
-          <ApprovalProofPhoto attachmentId={report.attachmentId} memberName={member.name} />
+          <ApprovalProofPhoto attachmentId={report.attachmentId} taskId={task.id} memberName={member.name} />
         )}
 
         {rejecting ? (

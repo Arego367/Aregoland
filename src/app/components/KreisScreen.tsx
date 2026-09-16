@@ -70,6 +70,7 @@ import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
+import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
@@ -2794,8 +2795,11 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
   );
 }
 
-/** Zeigt ein Pinnwand-Foto aus IndexedDB (async; Platzhalter, bis der Blob per P2P da ist). */
-function PinboardPhoto({ photoId }: { photoId: string }) {
+/**
+ * Zeigt ein Pinnwand-Foto aus IndexedDB (async; Platzhalter, bis der Blob per P2P da ist).
+ * Liegt es auf einem eigenen anderen Gerät, holt der Knopf darunter es (10.14a).
+ */
+function PinboardPhoto({ photoId, groupId }: { photoId: string; groupId: string }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -2807,9 +2811,12 @@ function PinboardPhoto({ photoId }: { photoId: string }) {
   }, [photoId]);
   if (!url) {
     return (
-      <div className="mt-1 h-20 rounded-lg bg-surface border border-line flex items-center justify-center text-[11px] text-fg-muted">
-        {t("kreis.pinboardPhotoLoading")}
-      </div>
+      <>
+        <div className="mt-1 h-20 rounded-lg bg-surface border border-line flex items-center justify-center text-[11px] text-fg-muted">
+          {t("kreis.pinboardPhotoLoading")}
+        </div>
+        <MissingAttachmentAction attachmentId={photoId} groupId={groupId} />
+      </>
     );
   }
   return <img src={url} alt={t("kreis.pinboardPhotoAlt")} className="mt-1 max-h-56 w-auto rounded-lg border border-line object-contain" />;
@@ -2860,7 +2867,7 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
                   <LinkIcon size={12} aria-hidden="true" /> {e.link}
                 </ContentLink>
               )}
-              {e.photoId && <PinboardPhoto photoId={e.photoId} />}
+              {e.photoId && <PinboardPhoto photoId={e.photoId} groupId={e.groupId} />}
               <div className="mt-1 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-fg-muted truncate">{resolveMemberName(e.authorDeviceId, myDeviceId)}</span>
                 {e.authorDeviceId === myDeviceId && (
@@ -3389,8 +3396,11 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
   );
 }
 
-/** Beleg-Anzeige einer Ausgabe (11.22) — kleines Symbol, Antippen zeigt groß. */
-function CostReceipt({ receiptId }: { receiptId: string }) {
+/**
+ * Beleg-Anzeige einer Ausgabe (11.22) — kleines Symbol, Antippen zeigt groß.
+ * Liegt der Beleg auf einem eigenen anderen Gerät, holt der Knopf darunter ihn (10.14a).
+ */
+function CostReceipt({ receiptId, groupId }: { receiptId: string; groupId: string }) {
   const { t } = useTranslation();
   const [url, setUrl] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -3414,6 +3424,11 @@ function CostReceipt({ receiptId }: { receiptId: string }) {
       </button>
       {open && url && (
         <img src={url} alt={t("kreis.costReceiptAlt")} className="mt-1 basis-full max-h-56 w-auto rounded-lg border border-line object-contain" />
+      )}
+      {!url && (
+        <div className="order-last basis-full empty:hidden">
+          <MissingAttachmentAction attachmentId={receiptId} groupId={groupId} />
+        </div>
       )}
     </>
   );
@@ -3467,7 +3482,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, onCreate, onAnnounce, o
         <ul className="space-y-1">
           {expenses.map((e) => (
             <li key={e.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-surface-2 border border-line px-2.5 py-1.5">
-              {e.receiptId && <CostReceipt receiptId={e.receiptId} />}
+              {e.receiptId && <CostReceipt receiptId={e.receiptId} groupId={e.groupId} />}
               <span className="flex-1 min-w-0 text-sm text-fg">
                 <span className="truncate">{e.note}</span>
                 <span className="text-xs text-fg-muted"> · {resolveMemberName(e.payerDeviceId, myDeviceId)}</span>

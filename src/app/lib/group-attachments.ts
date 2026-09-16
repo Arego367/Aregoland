@@ -8,6 +8,11 @@
  * Am Objekt hängt nur eine kleine Referenz (`attachmentId` + `mime`); der Blob
  * selbst wandert getrennt. Fehlt der Blob beim Empfänger noch (Chunks unterwegs
  * / offline), zeigt die UI einen Platzhalter, bis er da ist.
+ *
+ * Die EIGENEN anderen Geräte stehen in keiner Empfänger-Menge. Sie holen die
+ * Bytes auf Antippen über denselben Rückholweg wie ein Chat-Anhang (10.14a):
+ * dieser Speicher meldet, was er hält, in den Halter-Topf (`media-holders.ts`),
+ * und `mreq` am Byte-Transport beantwortet seine Kennungen mit.
  */
 
 import { listLocalKeys, readLocalList, writeLocalList, localKeyFamily } from "@/app/lib/local-store";
@@ -29,6 +34,9 @@ const PENDING_CAP_PER_ROOM = 20;
 
 export const ATTACHMENT_EVENT = "aregoland-attachment-changed";
 
+/** Form einer Anhang-Kennung ({@link newAttachmentId}: „att-" + 20 Hex). */
+export const ATTACHMENT_ID_RE = /^att-[0-9a-f]{20}$/;
+
 export interface AttachmentBlob {
   /** Komprimierte DataURL (Foto: JPEG; sonstige Datei: base64-DataURL). */
   dataUrl: string;
@@ -45,6 +53,22 @@ export interface AttachmentBlob {
 function notify(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(ATTACHMENT_EVENT)); } catch { /* noop */ }
+}
+
+// ── Halter-Meldung (Rückholweg, 10.14a) ──────────────────────────────────────
+
+/** Wer wissen will, welche Anhänge dieses Gerät hält. Gesetzt von `media-holders.ts`. */
+export type AttachmentHoldingListener = (attachmentId: string, held: boolean) => void;
+
+let holdingListener: AttachmentHoldingListener | null = null;
+
+/** Dasselbe Muster wie `setChatMediaHoldingListener`: gemeldet wird am Speicher-Punkt. */
+export function setAttachmentHoldingListener(fn: AttachmentHoldingListener | null): void {
+  holdingListener = fn;
+}
+
+function notifyHolding(id: string, held: boolean): void {
+  try { holdingListener?.(id, held); } catch { /* der Speicher ist geschrieben — die Meldung ist Nebensache */ }
 }
 
 // ── IndexedDB (Blob-Speicher) ────────────────────────────────────────────────
@@ -67,8 +91,11 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-/** Blob speichern (put by attachmentId). */
-export async function putAttachment(id: string, blob: AttachmentBlob): Promise<void> {
+/**
+ * Blob speichern (put by attachmentId). `true` = liegt wirklich da; erst dann
+ * meldet dieses Gerät sich als Halter (P16).
+ */
+export async function putAttachment(id: string, blob: AttachmentBlob): Promise<boolean> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
@@ -77,8 +104,12 @@ export async function putAttachment(id: string, blob: AttachmentBlob): Promise<v
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    notify();
-  } catch { /* Quota/IDB-Fehler: der Anhang fehlt dann, der Text bleibt */ }
+  } catch {
+    return false; // Quota/IDB-Fehler: der Anhang fehlt dann, der Text bleibt
+  }
+  notifyHolding(id, true);
+  notify();
+  return true;
 }
 
 /** Blob laden (null, wenn noch nicht da). */
@@ -96,6 +127,17 @@ export async function getAttachment(id: string): Promise<AttachmentBlob | null> 
 
 export async function hasAttachment(id: string): Promise<boolean> {
   return (await getAttachment(id)) !== null;
+}
+
+/** Alle Kennungen, zu denen hier Bytes liegen — für den Abgleich des Halter-Topfs. */
+export async function listAttachmentIds(): Promise<string[]> {
+  const db = await openDb();
+  return await new Promise<string[]>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readonly");
+    const req = tx.objectStore(STORE).getAllKeys();
+    req.onsuccess = () => resolve((req.result as IDBValidKey[]).map(String));
+    req.onerror = () => reject(req.error);
+  });
 }
 
 // ── Fanout ───────────────────────────────────────────────────────────────────
@@ -200,6 +242,7 @@ export async function deleteAttachmentsForGroup(groupId: string): Promise<string
       tx.onabort = () => resolve();
     });
   } catch { /* IDB nicht erreichbar — dann bleiben die Bytes liegen */ }
+  for (const id of removed) notifyHolding(id, false);
   if (removed.length > 0) {
     for (const roomId of listAttachmentPendingRooms()) {
       const ids = loadAttachmentPending(roomId);

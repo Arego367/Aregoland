@@ -2538,7 +2538,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         );
       }
       if (!isMember) return;
-      void putAttachment(info.attachmentId, { dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId });
+      // `scope` bleibt am Blob: liefert dieses Gerät den Anhang später an ein
+      // eigenes Gerät weiter (Rückholweg, 10.14a) oder räumt es den Container,
+      // steht so fest, ob `groupId` eine Gruppe oder eine Aufgabe meint.
+      void putAttachment(info.attachmentId, {
+        dataUrl: info.dataUrl, mime: info.mime, groupId: info.groupId,
+        ...(info.scope === 'task' ? { scope: 'task' as const } : {}),
+      });
     });
 
     // Familien-Runde (11.14): das KIND sendet seine Verwalter-Liste an seine

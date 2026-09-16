@@ -72,11 +72,28 @@ globalThis.indexedDB = {
     const req = {};
     queueMicrotask(() => {
       const store = {
-        put: (v) => { tableOf(name).set(v.hash ?? v.id, v); return {}; },
+        put: (v, k) => { tableOf(name).set(k ?? v.hash ?? v.id, v); return {}; },
+        getAllKeys: () => { const r = {}; queueMicrotask(() => { r.result = [...tableOf(name).keys()]; r.onsuccess?.(); }); return r; },
         get: (k) => { const r = {}; queueMicrotask(() => { r.result = tableOf(name).get(k); r.onsuccess?.(); }); return r; },
         getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = tableOf(name).has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
         count: (k) => { const r = {}; queueMicrotask(() => { r.result = tableOf(name).has(k) ? 1 : 0; r.onsuccess?.(); }); return r; },
         delete: (k) => { tableOf(name).delete(k); return {}; },
+        openCursor: () => {
+          const r = {};
+          const rows = [...tableOf(name).entries()];
+          let i = 0;
+          const step = () => queueMicrotask(() => {
+            const row = rows[i++];
+            r.result = row ? {
+              key: row[0], value: row[1], continue: step,
+              delete: () => { tableOf(name).delete(row[0]); },
+              update: (v) => { tableOf(name).set(row[0], v); },
+            } : null;
+            r.onsuccess?.();
+          });
+          step();
+          return r;
+        },
         indexNames: { contains: () => true },
         createIndex: () => {},
         index: () => ({
@@ -98,7 +115,9 @@ globalThis.indexedDB = {
       req.result = {
         objectStoreNames: { contains: () => false },
         createObjectStore: () => store,
-        transaction: () => { const tx = { objectStore: () => store }; queueMicrotask(() => tx.oncomplete?.()); return tx; },
+        // Abschluss erst nach allen Mikro-Schritten: ein Cursor läuft sonst über
+        // einen schon abgeschlossenen Vorgang.
+        transaction: () => { const tx = { objectStore: () => store }; setTimeout(() => tx.oncomplete?.(), 0); return tx; },
         close() {},
       };
       req.onupgradeneeded?.();
@@ -307,7 +326,7 @@ link(true);
   await on("A", () => A.handleControl({ k: "offer", id: "x1", hash: "0".repeat(64), area: "photos", name: pId, mime: "image/jpeg", size: 10, chunks: 1, mediaId: pId }, "B"));
   ok("ungefragtes Angebot → skip", sent.at(-1)?.k === "skip" && A.incoming.size === 0);
   // Wunsch offen, aber das Angebot kommt von einem nicht gefragten Gerät.
-  const pending = on("A", () => A.fetchChatMedia(pId));
+  const pending = on("A", () => A.fetchHeldMedia(pId));
   await on("A", () => A.handleControl({ k: "offer", id: "x2", hash: "0".repeat(64), area: "photos", name: pId, mime: "image/jpeg", size: 10, chunks: 1, mediaId: pId }, "Z"));
   ok("Angebot eines nicht gefragten Geräts → skip", sent.at(-1)?.k === "skip" && !A.incoming.has("x2"));
   await on("A", () => A.handleControl({ k: "offer", id: "x3", hash: "0".repeat(64), area: "photos", name: pId, mime: "image/jpeg", size: 100_000, chunks: 999, mediaId: pId }, "B"));
@@ -374,6 +393,92 @@ link(true);
   ok("Voll-Stand: Bestand mit Bytes in der Nachricht bleibt draußen", !state.some((x) => x.message.id === "old"));
 }
 
+// ── 10. 1759: Anhänge an Kreis-Einträgen und Freigabe-Aufgaben ──────────────
+// Derselbe Weg, nicht ein zweiter: der Anhang-Speicher meldet in denselben
+// Halter-Topf, und dasselbe `mreq` beantwortet ihn.
+{
+  const att = await import("../src/app/lib/group-attachments.ts");
+  att.setAttachmentHoldingListener(holders.noteMediaHolding);
+  link(true);
+
+  // B legt den Foto-Beweis ab; A war dabei nicht da (keine Leitung, kein Fächern).
+  link(false);
+  const attId = att.newAttachmentId();
+  const putOk = await on("B", () => att.putAttachment(attId, { dataUrl, mime: "image/jpeg", groupId: "task-1", scope: "task" }));
+  const attBucket = holders.mediaHolderBucketOf(attId);
+  const bAtt = JSON.parse(ls.B.aregoland_media_holders)[`B|${attBucket}`];
+  ok("Anhang: B meldet am Speicher-Punkt in denselben Halter-Topf", putOk === true && !!bAtt && bAtt.ids.includes(attId));
+  const potBytes = ls.B.aregoland_media_holders.length;
+  ok("im Topf reisen nur Kennungen, nie Bytes", potBytes < 4_000 && !ls.B.aregoland_media_holders.includes(dataUrl.slice(30, 90)), `${potBytes} Zeichen bei ${photo.length} Bytes Foto`);
+  ok("A kennt den Anhang nicht, und keine Freigabe-Aufgabe liegt auf A",
+    await on("A", () => att.hasAttachment(attId)) === false && !ls.A.aregoland_tasks);
+
+  // Später treffen sich die beiden.
+  on("A", () => holders.mediaHolderPot.applyUpsert(bAtt, { live: true }));
+  link(true);
+  const st = on("A", () => retrieval.missingMediaState(attId));
+  ok("Anhang: Zustand „reachable“ nennt B", st.kind === "reachable" && st.holder.deviceId === "B");
+  events.length = 0;
+  const got = await on("A", () => retrieval.retrieveAttachment({ attachmentId: attId, groupId: "task-1", scope: "task" }));
+  const onA = await on("A", () => att.getAttachment(attId));
+  const bytesA = onA ? Buffer.from(onA.dataUrl.split(";base64,")[1], "base64") : null;
+  ok("Anhang kommt NACH dem verpassten Moment an — ohne dass die Aufgabe auf A liegt (1759g)", got === true && !!onA);
+  ok("Fingerabdruck gleich, abgelegt unter DERSELBEN Id",
+    !!bytesA && await sha256Hex(new Uint8Array(bytesA)) === await sha256Hex(photo));
+  ok("Container kommt vom Fragenden: groupId + scope der Aufgabe", onA?.groupId === "task-1" && onA?.scope === "task" && onA?.mime === "image/jpeg");
+  ok("Anhang-Ereignis gefeuert (die Stelle liest neu)", events.some((e) => e.dev === "A" && e.type === att.ATTACHMENT_EVENT));
+  ok("A meldet sich jetzt selbst als Halter", JSON.parse(ls.A.aregoland_media_holders)[`A|${attBucket}`]?.ids.includes(attId));
+  ok("nichts im Nest-Speicher von A abgelegt", !idb.A.get("aregoland-nest-bytes")?.size);
+  const bigLs = Object.entries(ls.A).filter(([, v]) => String(v).length > 50_000).map(([k]) => k);
+  ok("kein localStorage-Eintrag auf A trägt die Bytes", bigLs.length === 0, bigLs.join(","));
+
+  // Ungemeldeter Halter (ältere Fassung): die Runde findet ihn trotzdem.
+  const hiddenAtt = att.newAttachmentId();
+  att.setAttachmentHoldingListener(null);
+  await on("B", () => att.putAttachment(hiddenAtt, { dataUrl, mime: "image/jpeg", groupId: "g-1" }));
+  att.setAttachmentHoldingListener(holders.noteMediaHolding);
+  ok("Anhang ungemeldet, eigenes Gerät erreichbar → „ask“", on("A", () => retrieval.missingMediaState(hiddenAtt)).kind === "ask");
+  ok("und die Runde holt ihn wirklich",
+    await on("A", () => retrieval.retrieveAttachment({ attachmentId: hiddenAtt, groupId: "g-1" })) === true
+    && (await on("A", () => att.getAttachment(hiddenAtt)))?.groupId === "g-1");
+
+  // Abgleich nach dem Start: meldet den ungemeldeten, räumt KEINEN gemeldeten Anhang.
+  await on("B", () => holders.reconcileMediaHolders());
+  const bStore = JSON.parse(ls.B.aregoland_media_holders);
+  ok("Abgleich meldet einen Anhang, der vor dem Anschluss abgelegt wurde",
+    bStore[`B|${holders.mediaHolderBucketOf(hiddenAtt)}`]?.ids.includes(hiddenAtt));
+  ok("Abgleich räumt die Meldung eines vorhandenen Anhangs nicht weg", bStore[`B|${attBucket}`]?.ids.includes(attId));
+
+  // Ohne erreichbares Gerät: nichts, sofort.
+  link(false);
+  const noneId = att.newAttachmentId();
+  const t0 = Date.now();
+  ok("Anhang ohne erreichbares Gerät: false, ohne Wartezeit",
+    await on("A", () => retrieval.retrieveAttachment({ attachmentId: noneId, groupId: "g-1" })) === false && Date.now() - t0 < 50);
+  link(true);
+  ok("eine Kennung falscher Form wird gar nicht erst gefragt",
+    await on("A", () => A.fetchHeldMedia("att-xyz")) === null);
+
+  // B räumt den Container → Meldung weg; eine Anfrage bekommt eine Absage.
+  await on("B", () => att.deleteAttachmentsForGroup("task-1"));
+  ok("Löschen am Speicher-Punkt nimmt die Meldung zurück",
+    !JSON.parse(ls.B.aregoland_media_holders)[`B|${attBucket}`].ids.includes(attId));
+  const t1 = Date.now();
+  const fresh = att.newAttachmentId();
+  ok("B hat den Anhang nicht → Absage statt Frist",
+    await on("A", () => A.fetchHeldMedia(fresh)) === null && Date.now() - t1 < 1000, `${Date.now() - t1} ms`);
+
+  // EIN Weg: im Transport genau eine Stelle, die `mreq` schickt, und keine zweite Anfrage-Art.
+  const transport = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/lib/nest/nest-byte-transport.ts"), "utf8");
+  ok("Transport: genau eine Sende-Stelle für `mreq`, keine eigene Anhang-Anfrage",
+    (transport.match(/k: "mreq", id/g) ?? []).length === 1 && !/k: "areq"|attachment_req/.test(transport));
+  const retrievalSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/lib/media-retrieval.ts"), "utf8");
+  ok("Rückholen fragt die Aufgaben-Liste nicht (kein zweiter Riegel, 1759g)", !/loadTasks/.test(retrievalSrc));
+  const handlers = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/hooks/use-p2p-handlers.ts"), "utf8");
+  const recvAt = handlers.indexOf("manager.onAttachment(");
+  ok("Empfang behält `scope` am Blob (1759f)", recvAt > 0 && /scope: 'task' as const/.test(handlers.slice(recvAt, recvAt + 2500)));
+}
+
 // ── 9. Quell-Riegel ──────────────────────────────────────────────────────────
 {
   const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, "..", f), "utf8");
@@ -381,19 +486,33 @@ link(true);
   const space = read("src/app/components/SpacesScreen.tsx");
   ok("ChatScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle", !/t\(['"]chat\.mediaLoading['"]\)/.test(chat));
   ok("SpacesScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle", !/t\(['"]chat\.mediaLoading['"]\)/.test(space));
+  const kreis = read("src/app/components/KreisScreen.tsx");
+  const plan = read("src/app/components/GroupTimetableSection.tsx");
+  const approval = read("src/app/components/TaskApprovalDialogs.tsx");
+  ok("alle vier Anhang-Stellen tragen den Hol-Knopf (1759)",
+    (kreis.match(/<MissingAttachmentAction /g) ?? []).length === 2
+    && (plan.match(/<MissingAttachmentAction /g) ?? []).length === 1
+    && /<MissingAttachmentAction [^>]*scope="task"/.test(approval));
   ok("beide Bildschirme nutzen die Fehlt-Stelle", (chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4);
   const notice = read("src/app/components/MissingMediaNotice.tsx");
-  const reachableAt = notice.indexOf('state.kind === "reachable"');
-  const askAt = notice.indexOf('state.kind === "ask"');
+  // Der Knopf steht in EINER Komponente, die Chat-Blase und Anhang-Stellen teilen.
+  const btnFn = notice.indexOf("function MediaFetchButton(");
+  const body = notice.slice(btnFn);
+  const reachableAt = body.indexOf('state.kind === "reachable"');
+  const askAt = body.indexOf('state.kind === "ask"');
   const buttonAt = notice.indexOf("<button");
-  ok("genau ein Knopf, und er steht hinter `if (action)` — sonst nirgends",
-    buttonAt > 0 && notice.indexOf("<button", buttonAt + 1) === -1 && notice.lastIndexOf("if (action)", buttonAt) > 0);
-  const ladenAt = notice.indexOf('"chat.mediaMissing.reachable"');
+  ok("genau ein Knopf, und er steht hinter `if (!action) return null` — sonst nirgends",
+    btnFn > 0 && buttonAt > btnFn && notice.indexOf("<button", buttonAt + 1) === -1
+    && notice.lastIndexOf("if (!action) return null;", buttonAt) > btnFn);
+  const ladenAt = body.indexOf('"chat.mediaMissing.reachable"');
   ok("„Original laden“ nur, wo ein Halter meldet UND erreichbar ist; der Such-Knopf daneben (P16)",
     reachableAt > 0 && askAt > reachableAt && ladenAt > reachableAt && ladenAt < askAt
     && (notice.match(/chat\.mediaMissing\.reachable/g) ?? []).length === 1);
   ok("jeder andere Zustand fällt auf `null` durch — kein Knopf, der nichts halten kann",
-    /:\s*null;/.test(notice.slice(askAt)));
+    /:\s*null;/.test(body.slice(askAt)));
+  const chatNotice = notice.slice(notice.indexOf("export function MissingMediaNotice("), notice.indexOf("export function MissingAttachmentAction("));
+  ok("die Chat-Blase zeigt den Knopf nur in `reachable`/`ask`",
+    /if \(state\.kind === "reachable" \|\| state\.kind === "ask"\) \{\s*return <MediaFetchButton /.test(chatNotice));
   const app = read("src/app/App.tsx");
   ok("Halter-Topf ist beim Start angemeldet", /initMediaHolderSync\(\)/.test(app));
   const de = JSON.parse(read("src/i18n/locales/de.json"));
