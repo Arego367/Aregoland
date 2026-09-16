@@ -1,4 +1,5 @@
 import { wireName } from "@/app/lib/shareable-name";
+import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
@@ -1159,6 +1160,23 @@ export function useInboxListener(args: InboxListenerArgs) {
           window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor', {
             detail: { sealed: msg.sealed, from: typeof msg.from === 'string' ? msg.from : null },
           }));
+          return;
+        }
+
+        // 1951b: Ein Kind-Gerät unter 12 hat den Code dieses Geräts gelesen und
+        // wartet auf den Verwalter; hier kommen dessen Namen an. Übernommen wird
+        // erst nach der eigenen Frage beim Server (`acceptDeviceHoldNotice`).
+        if (msg.type === 'device_hold_notice' && typeof msg.sealed === 'string') {
+          void acceptDeviceHoldNotice(msg.sealed);
+          return;
+        }
+        // 1951b: Weckrufe ohne Inhalt — die Seiten fragen selbst nach.
+        if (msg.type === 'device_hold_changed') {
+          onDeviceHoldChanged();
+          return;
+        }
+        if (msg.type === 'child_device_hold_changed') {
+          window.dispatchEvent(new Event(CHILD_DEVICE_HOLDS_CHANGED_EVENT));
           return;
         }
 

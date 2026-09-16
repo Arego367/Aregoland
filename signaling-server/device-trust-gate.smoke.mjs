@@ -54,11 +54,14 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 const B = await makeIdentity();
 // 1951a: das Kind-Zweitgerät der Gegenprobe 12 steht auf FSK 12 (beim WS-Login gesetzt).
 const M2 = await makeIdentity();
+// 1951b: Der Verwalter muss BESTÄTIGT sein (FSK 18), sonst gibt es niemanden, der
+// für das Kind entscheidet, und es bestätigt sich selbst wie jedes Konto (P17).
+const G = await makeIdentity();
 
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
     ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '',
-    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [B.id]: 18, [M2.id]: 12 }),
+    AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [B.id]: 18, [M2.id]: 12, [G.id]: 18 }),
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -178,17 +181,19 @@ try {
   const vm9 = Object.fromEntries((list9.json?.linked_identities || []).map(d => [d.device_id, d.eudi_verified]));
   assertEq(vm9[NEST.id], false, '9 Nest bleibt eudi_verified=false');
 
-  // Ein Kind-Konto mit zwei Geräten: Verwalter G verknüpft das Kind, das Kind
-  // setzt seinen Anker (Gründungsgerät), das Zweitgerät dockt darunter an.
-  const G = await makeIdentity();
+  // Ein Kind-Konto mit zwei Geräten: das Kind setzt seinen Anker
+  // (Gründungsgerät), das Zweitgerät dockt darunter an, DANACH verknüpft der
+  // Verwalter G das Kind. So steht ein gekoppeltes, nie freigegebenes Zweitgerät
+  // da — seit 1951b der Bestand von vor der Regel; ein neues wartet schon beim
+  // Koppeln auf G (child-device-hold.smoke.mjs).
   const wsG = await online(TEST_PORT, G);
   async function childAccount(first, second, hash, { guardian }) {
-    if (guardian) {
-      assertEq((await post('/child-link', await signChildLink(first, G))).status, 200, `setup ${hash}: Verwalter verknüpft`);
-    }
     assertEq((await post('/eudi/register', await signEudiRegister(first, hash))).status, 200, `setup ${hash}: Anker registriert`);
     assertEq((await post('/identity/link', await signIdentityLink(first, hash, { device_name: 'Erstgerät' }))).status, 200, `setup ${hash}: Erstgerät verknüpft`);
     assertEq((await post('/identity/link', await signIdentityLink(second, hash, { device_name: 'Zweitgerät' }))).status, 200, `setup ${hash}: Zweitgerät verknüpft`);
+    if (guardian) {
+      assertEq((await post('/child-link', await signChildLink(first, G))).status, 200, `setup ${hash}: Verwalter verknüpft`);
+    }
   }
   async function verifiedOf(signer, hash, id) {
     const l = await post('/identity/list', await signIdentityList(signer, hash));

@@ -29,7 +29,7 @@ const banner = (page: Page) => page.locator('#banner-host');
 test('Kind unter 12 mit Verwalter: kein EUDI, kein Knopf, der Verwalter als Name', async ({ page }) => {
   const hint = await mount(page, { isChild: true, fsk: 6, guardians: [PAPA], names: { [PAPA]: 'Papa Tom' } });
   await expect(banner(page)).toContainText('Dieses Gerät ist noch nicht bestätigt');
-  await expect(banner(page)).toContainText('deinen Verwalter Papa Tom');
+  await expect(banner(page)).toContainText('wenn dein Verwalter Papa Tom es freigegeben hat');
   await expect(banner(page)).not.toContainText('EUDI');
   await expect(banner(page)).not.toContainText(PAPA);
   await expect(banner(page).getByRole('button')).toHaveCount(0);
@@ -45,7 +45,7 @@ test('Zwei Verwalter: beide Namen', async ({ page }) => {
 
 test('Verwalter ohne bekannten Namen: keine Kennung, das Rollenwort', async ({ page }) => {
   const hint = await mount(page, { isChild: true, fsk: 0, guardians: [PAPA], names: {} });
-  await expect(banner(page)).toContainText('über deinen Verwalter.');
+  await expect(banner(page)).toContainText('wenn dein Verwalter es freigegeben hat.');
   await expect(banner(page)).not.toContainText(PAPA);
   expect(hint).not.toContain(PAPA);
 });

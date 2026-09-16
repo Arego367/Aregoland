@@ -24,6 +24,7 @@ import {
   waitForNestPairAck,
   type NestPairInfo,
 } from "@/app/lib/nest-pairing";
+import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -94,6 +95,14 @@ export default function AddNestCard({ t, onLinked }: { t: TFn; onLinked?: () => 
     try {
       await sendNestPairAnchor(target, code);
     } catch (err) {
+      // 1951b: Ein Speicher ist ein weiteres Gerät des Kontos — beim Kind unter 12
+      // erst nach dem Ja des Verwalters. Nichts ging hinaus.
+      if (err instanceof DeviceHeldError) {
+        const name = joinGuardianNames(t, accountGuardianNames());
+        setError(name ? t('deviceHold.nestHeld', { name }) : t('deviceHold.nestHeldNoName'));
+        setState('error');
+        return;
+      }
       console.error('Nest-Anker senden fehlgeschlagen:', err);
       setError(t('settings.nestAddSendError'));
       setState('error');

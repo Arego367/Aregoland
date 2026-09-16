@@ -272,6 +272,19 @@ export const INBOX_SENDER_PROOF = {
     kind: 'none',
     why: 'Derselbe Weckruf fuer die Fern-Stilllegung (maybeCheckSuspension), dieselbe Begruendung.',
   },
+  device_hold_notice: {
+    kind: 'branch-verifies',
+    why: 'Traegt nur die Namen der Verwalter an ein Geraet, das auf deren Ja wartet (1951b). Uebernommen wird er erst, wenn der Server dem Geraet auf seine eigene unterschriebene Frage bestaetigt, dass es wirklich wartet — sonst stellte jeder, der die Kennung kennt, dort einen beliebigen Namen hin.',
+    where: 'acceptDeviceHoldNotice (device-hold.ts) — versiegelter Umschlag, dann ownHoldStatus gegen /identity/device-hold',
+  },
+  device_hold_changed: {
+    kind: 'none',
+    why: 'Reiner Weckruf ohne Inhalt: jede Seite fragt danach selbst unterschrieben beim Server, wie es steht (refreshOwnDeviceHold, die Liste der gesendeten Fragen, der Vertrauensstatus aus /whoami). Ein gefaelschter Rahmen kostet eine Anfrage.',
+  },
+  child_device_hold_changed: {
+    kind: 'none',
+    why: 'Derselbe Weckruf fuer den Verwalter: seine Liste holt fetchChildDeviceHolds unterschrieben beim Server, aus dem Rahmen wird nichts gelesen.',
+  },
   device_add_anchor: {
     kind: 'branch-verifies',
     why: 'Ein Geraet im Kopplungs-Schirm tritt keinem Konto bei, dessen Koppler den Kurzcode nicht kennt (1301ab). Der Koppler wuerfelt den Code, legt ihn IN den versiegelten Anker und zeigt ihn nur auf seinem eigenen Schirm; der Mensch tippt ihn am neuen Geraet ein. Wer nur den QR gesehen hat, kennt ihn nicht. Der Zweig sammelt Anker und laesst nur den mit dem getippten Code wirken — ein frueher Fremd-Anker verdraengt den echten also nicht. Ein Anker ohne Code (Geraet auf altem Stand) wirkt nie; der Schirm sagt, warum.',

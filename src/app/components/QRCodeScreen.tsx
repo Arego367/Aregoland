@@ -10,6 +10,7 @@ import SectionTile from "./SectionTile";
 import { downloadQrTilePng } from "@/app/lib/qr-image";
 import { stampAregoCode, parseAregoCode, aregoCodeType } from "@/app/lib/arego-code";
 import { parseDeviceAddQrPayload, sendAccountAnchorToNewDevice, waitForAccountAnchorAck, type DeviceAddQr } from "@/app/lib/device-pairing";
+import { DeviceHeldError, accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
 import { PAIR_ACK_TIMEOUT_MS } from "@/app/lib/pairing-code-gate";
 import CodeReadout from "./CodeReadout";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -391,9 +392,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
   // ── Geräte-Kopplung (582e) ── Scannt dieser (bestehende) Scanner den QR eines
   // neuen Geräts, koppeln wir es direkt hier — dieselbe Logik wie der eigene
   // Geräte-Scanner (AddDeviceByQrCard): Account-Anker E2E-verschlüsselt zustellen.
-  const [deviceCoupleState, setDeviceCoupleState] = useState<"idle" | "sending" | "sent" | "unconfirmed" | "error">("idle");
+  const [deviceCoupleState, setDeviceCoupleState] = useState<"idle" | "sending" | "sent" | "unconfirmed" | "held" | "error">("idle");
   // 1301ab: der Kurzcode, den das neue Gerät verlangt. Er steht nur hier.
   const [deviceShownCode, setDeviceShownCode] = useState<string | null>(null);
+
+  const deviceHeldName = deviceCoupleState === "held" ? joinGuardianNames(t, accountGuardianNames()) : null;
 
   const handleCoupleDevice = async () => {
     if (scanResult?.type !== "device" || deviceCoupleState === "sending") return;
@@ -411,6 +414,11 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       const confirmed = await ackPromise;
       setDeviceCoupleState(confirmed ? "sent" : "unconfirmed");
     } catch (err) {
+      // 1951b: Nichts ging hinaus — das neue Gerät wartet auf den Verwalter.
+      if (err instanceof DeviceHeldError) {
+        setDeviceCoupleState("held");
+        return;
+      }
       console.error("Geräte-Kopplung fehlgeschlagen:", err);
       setDeviceCoupleState("error");
       setScanError(t('settings.deviceAddSendError'));
@@ -849,7 +857,22 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                   className="w-full max-w-sm mt-4 space-y-4"
                 >
                   {/* Gerät koppeln (582e) — neues Gerät tritt diesem Konto bei */}
-                  {scanResult.type === "device" && deviceCoupleState !== "sent" && deviceCoupleState !== "unconfirmed" && (
+                  {/* 1951b: Das neue Gerät wartet auf den Verwalter — der Grund steht hier.
+                      Nach dem Ja führt derselbe Scan weiter: der Server sagt dann Ja. */}
+                  {scanResult.type === "device" && deviceCoupleState === "held" && (
+                    <SettingsCard padding="lg" className="space-y-3">
+                      <p className="text-sm text-fg" role="status">
+                        {deviceHeldName
+                          ? t("deviceHold.scanHeld", { name: deviceHeldName })
+                          : t("deviceHold.scanHeldNoName")}
+                      </p>
+                      <Button variant="secondary" size="sm" onClick={resetScan} className="border border-line">
+                        {t('qrScreen.scanAnother')}
+                      </Button>
+                    </SettingsCard>
+                  )}
+
+                  {scanResult.type === "device" && deviceCoupleState !== "sent" && deviceCoupleState !== "unconfirmed" && deviceCoupleState !== "held" && (
                     <SettingsCard padding="lg" className="space-y-4">
                       <div className="flex items-center gap-4">
                         {/* Voll-deckende Palette-Kachel → weisse Aufschrift (0.1.2).

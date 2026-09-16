@@ -2924,6 +2924,26 @@ async function initDb() {
   // TTL 30 Tage: nach Ablauf sind alle bekannten Geräte sicher 410'd, der
   // Tombstone kann verschwinden, ein neuer Nutzer könnte die ID rein
   // theoretisch wieder belegen (kryptographisch unmöglich ohne den Schlüssel).
+  // 1951b: Ein weiteres Gerät eines Kind-Kontos unter FSK 12 wartet hier auf
+  // das Ja eines Verwalters, BEVOR es zum Konto gehört. Reiner Beziehungs-Stand
+  // (S2): welche Geräte-Kennung auf welches Konto wartet, wer gefragt hat, wie
+  // das Gerät heißt, wann — und ob ein Verwalter Ja gesagt hat. Kein Inhalt,
+  // kein Schlüssel. `device_id` ist die Kennung, die das Gerät beim Zeigen
+  // seines Codes trägt; beim Koppeln bekommt es eine neue und weist die alte per
+  // Unterschrift nach (`hold_claim` an /identity/link). Frist:
+  // CHILD_DEVICE_HOLD_TTL_MS, dann ist keine Antwort ein Nein (S10).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS child_device_holds (
+      device_id     TEXT PRIMARY KEY,
+      eudi_hash     TEXT NOT NULL,
+      requested_by  TEXT DEFAULT NULL,
+      device_name   TEXT DEFAULT NULL,
+      requested_at  TEXT NOT NULL,
+      approved_by   TEXT DEFAULT NULL,
+      approved_at   TEXT DEFAULT NULL
+    )
+  `);
+
   db.run(`
     CREATE TABLE IF NOT EXISTS deleted_device_ids (
       device_id TEXT PRIMARY KEY,
@@ -7047,6 +7067,8 @@ export function runMaintenanceTick() {
   // Geräte sicher über 410/account_deleted resetet, der Tombstone wird obsolet.
   const tombstoneCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   db.run(`DELETE FROM deleted_device_ids WHERE deleted_at < ?`, [tombstoneCutoff]);
+  // 1951b: Unbeantwortete Geräte-Freigaben laufen ab — keine Antwort ist ein Nein.
+  pruneChildDeviceHolds();
 
   // Aufgabe 1138: Stats-Snapshot für /api/public-stats aktualisieren. Stündlich
   // ist deutlich häufiger als die geforderten „1x täglich" — kein Overhead, da
@@ -12909,6 +12931,167 @@ function isConfirmedAdultAccount(deviceId) {
 function hasConfirmedGuardian(childId) {
   const { guardians } = getAccountGuardians(childId);
   return guardians.some((g) => isConfirmedAdultAccount(g));
+}
+
+// ── 1951b: Ein weiteres Gerät eines Kindes unter 12 — gehalten bis zum Ja ────
+//
+// Aras (1951): ein zusätzliches Gerät wird nicht still zum Gerät eines Kindes.
+// Unter FSK 12 hat das Kind kein eigenes EUDI; wer dort sonst „bestätigt", ist
+// das Kind selbst mit einem selbst gewürfelten Anker. Darum entscheidet der
+// Verwalter: bis zu seinem Ja gehört das Gerät nicht zum Konto
+// (`Regeln/FSK-Stufen.md`, „An additional device is held").
+//
+// Die Regel steht an zwei Türen des Servers: `/identity/link` hängt ein solches
+// Gerät nur mit Ja an, `/identity/confirm-device` lässt es sich nicht selbst
+// freischalten. Den Anker zu HALTEN, bevor er das neue Gerät erreicht, ist Sache
+// des sendenden Kind-Geräts (`requestDeviceHold`, device-pairing.ts) — der
+// Server sieht den Anker nie.
+const CHILD_DEVICE_HOLD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Entscheidet ein Verwalter über die Geräte dieses Kontos? Unter FSK 12 und mit
+ * mindestens einem BESTÄTIGTEN Verwalter. Ohne ihn gäbe es niemanden, der Ja
+ * sagen könnte — dann entscheidet der Mensch selbst wie bisher (P17), statt auf
+ * niemanden zu warten (P16). Stufe und Verwalter kontoweit aus der Datenbank,
+ * nie aus dem Aufruf (S17).
+ */
+function guardianDecidesDevices(deviceId) {
+  if (!deviceId) return false;
+  return getAccountFsk(deviceId) < SELF_DETERMINATION_FSK && hasConfirmedGuardian(deviceId);
+}
+
+/** Dieselbe Frage für einen Konto-Anker (das neue Gerät hat noch keine Zeile). */
+function guardianDecidesDevicesForHash(eudiHash) {
+  if (!db || !eudiHash) return false;
+  const rows = db.exec(
+    `SELECT device_id FROM eudi_identity_link
+      WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+      ORDER BY created_at ASC, device_id ASC LIMIT 1`,
+    [eudiHash]
+  );
+  const anyDevice = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
+  return !!anyDevice && guardianDecidesDevices(anyDevice);
+}
+
+function pruneChildDeviceHolds() {
+  if (!db) return;
+  const cutoff = new Date(Date.now() - CHILD_DEVICE_HOLD_TTL_MS).toISOString();
+  db.run(`DELETE FROM child_device_holds WHERE COALESCE(approved_at, requested_at) < ?`, [cutoff]);
+}
+
+function readChildDeviceHold(deviceId) {
+  if (!db || !deviceId) return null;
+  pruneChildDeviceHolds();
+  const r = db.exec(
+    `SELECT device_id, eudi_hash, requested_by, device_name, requested_at, approved_by, approved_at
+       FROM child_device_holds WHERE device_id = ?`,
+    [deviceId]
+  );
+  if (!r.length || !r[0].values.length) return null;
+  const [device_id, eudi_hash, requested_by, device_name, requested_at, approved_by, approved_at] = r[0].values[0];
+  return { device_id, eudi_hash, requested_by, device_name, requested_at, approved_by, approved_at };
+}
+
+function isLinkedUnderHash(eudiHash, deviceId) {
+  const r = db.exec(`SELECT 1 FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`, [eudiHash, deviceId]);
+  return !!(r.length && r[0].values.length);
+}
+
+/** Ein Vertreter-Gerät des Kontos: das älteste Personen-Gerät unter dem Anker. */
+function oldestPersonDeviceForHash(eudiHash) {
+  const r = db.exec(
+    `SELECT device_id FROM eudi_identity_link
+      WHERE eudi_hash = ? AND is_separated = 0 AND is_storage_device = 0
+      ORDER BY created_at ASC, device_id ASC LIMIT 1`,
+    [eudiHash]
+  );
+  return r.length && r[0].values.length ? r[0].values[0][0] : null;
+}
+
+/**
+ * Weckruf an alle, die die Liste betrifft: die Verwalter-Geräte (ihre Einträge)
+ * und die Geräte des Kind-Kontos samt dem wartenden Gerät (ihr Zustand). Ohne
+ * Inhalt — jede Seite fragt danach beim Server nach, was gilt. Die Verwalter
+ * bekommen offline einen Weck-Ruf; gesehen wird der Eintrag ohnehin erst, wenn
+ * die App die Liste holt, und die liegt beim Server (P16).
+ */
+function notifyChildDeviceHold(eudiHash, waitingDeviceId) {
+  const rep = oldestPersonDeviceForHash(eudiHash);
+  if (rep) {
+    for (const g of getAccountGuardians(rep).guardians) {
+      pushToGuardianDevices(g, JSON.stringify({ type: 'child_device_hold_changed' }));
+    }
+  }
+  const targets = new Set(rep ? getLinkedDeviceIds(rep) : []);
+  if (waitingDeviceId) targets.add(waitingDeviceId);
+  const data = JSON.stringify({ type: 'device_hold_changed' });
+  for (const id of targets) {
+    const sockets = onlineUsers.get(id);
+    if (!sockets) continue;
+    for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); } catch {} } }
+  }
+}
+
+/**
+ * Legt einen Wartenden an oder lässt einen bestehenden stehen. Ein Gerät wartet
+ * auf höchstens EIN Konto: fragt ein anderes, gilt die neuere Frage.
+ */
+function holdChildDevice(deviceId, eudiHash, requestedBy, deviceName) {
+  const existing = readChildDeviceHold(deviceId);
+  const name = typeof deviceName === 'string' && deviceName.trim() ? deviceName.trim().slice(0, 80) : null;
+  if (existing && existing.eudi_hash === eudiHash) {
+    if (name && !existing.approved_at && existing.device_name !== name) {
+      db.run(`UPDATE child_device_holds SET device_name = ? WHERE device_id = ?`, [name, deviceId]);
+      notifyChildDeviceHold(eudiHash, deviceId);
+    }
+    return existing;
+  }
+  if (existing) db.run(`DELETE FROM child_device_holds WHERE device_id = ?`, [deviceId]);
+  const now = new Date().toISOString();
+  db.run(
+    `INSERT INTO child_device_holds (device_id, eudi_hash, requested_by, device_name, requested_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [deviceId, eudiHash, requestedBy ?? null, name, now]
+  );
+  notifyChildDeviceHold(eudiHash, deviceId);
+  return readChildDeviceHold(deviceId);
+}
+
+/**
+ * Nimmt EIN Gerät aus dem Konto eines Kindes (1347k) — die Prüfungen macht der
+ * Aufrufer. Geteilt von `/child-remove-device` und dem Nein des Verwalters zu
+ * einem schon gekoppelten, nie freigegebenen Gerät (1951b).
+ */
+function removeChildDeviceRow(child_id, guardian_id) {
+  const rdAnchor = findEudiHashForDeviceId(child_id);
+  db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [child_id]);
+  db.run(`DELETE FROM user_auth WHERE device_id = ?`, [child_id]);
+  // 1162g (wie /identity/unlink): Das Gerät ist jetzt ankerlos. Lief gegen den
+  // Anker, den es gerade verlassen hat, ein Bann, dann galt dieses Gerät bis
+  // eben als die gebannte Person — ohne diesen Satz verschwände das mit der
+  // Link-Zeile. Der Satz verbietet nichts, er hält nur die Bann-Bindung.
+  if (rdAnchor) noteBanAnchorCarry(child_id, rdAnchor);
+
+  // Beide Seiten auffrischen. Für die Verwalter-Geräte ist genau DIESE
+  // Geräte-Kennung aus der Kinder-Liste gefallen — dieselbe Nachricht wie
+  // beim Lösen, nur eben für ein Gerät statt für alle.
+  pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
+  // Und das entfernte Gerät selbst: es hat diesen Verwalter nicht mehr.
+  const rdSockets = onlineUsers.get(child_id);
+  let rdDelivered = false;
+  if (rdSockets) {
+    const rdNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
+    for (const ws of rdSockets) { if (ws.readyState === 1) { ws.send(rdNotify); rdDelivered = true; } }
+  }
+  if (!rdDelivered) wakeupTargetDevices(child_id);
+}
+
+/** Wie steht ein Gerät aus Sicht eines Kontos? */
+function childDeviceHoldStatus(eudiHash, deviceId) {
+  if (isLinkedUnderHash(eudiHash, deviceId)) return 'linked';
+  const row = readChildDeviceHold(deviceId);
+  if (row && row.eudi_hash === eudiHash) return row.approved_at ? 'approved' : 'pending';
+  return guardianDecidesDevicesForHash(eudiHash) ? 'none' : 'free';
 }
 
 /**
@@ -24549,27 +24732,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'last_device', message: 'Das letzte Gerät kann nicht entfernt werden' }));
         return;
       }
-      const rdAnchor = findEudiHashForDeviceId(child_id);
-      db.run(`DELETE FROM eudi_identity_link WHERE device_id = ?`, [child_id]);
-      db.run(`DELETE FROM user_auth WHERE device_id = ?`, [child_id]);
-      // 1162g (wie /identity/unlink): Das Gerät ist jetzt ankerlos. Lief gegen den
-      // Anker, den es gerade verlassen hat, ein Bann, dann galt dieses Gerät bis
-      // eben als die gebannte Person — ohne diesen Satz verschwände das mit der
-      // Link-Zeile. Der Satz verbietet nichts, er hält nur die Bann-Bindung.
-      if (rdAnchor) noteBanAnchorCarry(child_id, rdAnchor);
-
-      // Beide Seiten auffrischen. Für die Verwalter-Geräte ist genau DIESE
-      // Geräte-Kennung aus der Kinder-Liste gefallen — dieselbe Nachricht wie
-      // beim Lösen, nur eben für ein Gerät statt für alle.
-      pushToGuardianDevices(guardian_id, JSON.stringify({ type: 'child_unlinked', child_id }));
-      // Und das entfernte Gerät selbst: es hat diesen Verwalter nicht mehr.
-      const rdSockets = onlineUsers.get(child_id);
-      let rdDelivered = false;
-      if (rdSockets) {
-        const rdNotify = JSON.stringify({ type: 'child_unlinked', parent_id: guardian_id });
-        for (const ws of rdSockets) { if (ws.readyState === 1) { ws.send(rdNotify); rdDelivered = true; } }
-      }
-      if (!rdDelivered) wakeupTargetDevices(child_id);
+      removeChildDeviceRow(child_id, guardian_id);
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, removed_device_id: child_id, remaining: rdAccountIds.length - 1 }));
@@ -26562,6 +26725,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'eudi_hash_conflict', existing_device_id: existing[0].values[0][0] }));
         return;
       }
+      // 1951b: Dieselbe Frage wie an /identity/link — über diese Tür darf ein
+      // weiteres Gerät nicht am Ja des Verwalters vorbei unter den Anker eines
+      // Kindes unter 12 kommen. Ein Gerät, das schon darunter hängt (das
+      // Nachmelden des eigenen Ankers), ist nicht gemeint.
+      const otherPerson = db.exec(
+        `SELECT 1 FROM eudi_identity_link
+          WHERE eudi_hash = ? AND device_id != ? AND is_separated = 0 AND is_storage_device = 0 LIMIT 1`,
+        [normalized, device_id]
+      );
+      if (otherPerson.length && otherPerson[0].values.length
+          && !isLinkedUnderHash(normalized, device_id)
+          && guardianDecidesDevicesForHash(normalized)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_held_for_guardian', held_device_id: device_id }));
+        return;
+      }
 
       // Hash speichern (user_auth Eintrag muss existieren)
       const now = new Date().toISOString();
@@ -26970,7 +27149,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && req.url === '/identity/link') {
     try {
       const body = await readBody(req);
-      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role } = JSON.parse(body);
+      const { eudi_hash, device_id, device_name, attestation, attestation_chain, key_material, hardware_security_level, signature, timestamp, public_key_jwk, role, hold_claim } = JSON.parse(body);
       // 611d: role:'storage' kennzeichnet ein reines Speicher-Gerät (Nest) schon
       // im /identity/link selbst — siehe Insert-Pfad unten. Jeder andere/fehlende
       // Wert = normales Personen-Gerät (unverändertes Verhalten).
@@ -27167,6 +27346,40 @@ const server = createServer(async (req, res) => {
         // die es gerade UNTER FSK 12 gibt (Konto-Rettung nach Geräteverlust, P4;
         // „Gerät ersetzen" fürs Kind, 876).
 
+        // 1951b: Ein weiteres Gerät eines Kind-Kontos unter 12 wird erst mit dem
+        // Ja eines Verwalters Teil des Kontos. Das ist kein Alters-Riegel (der
+        // Absatz darüber gilt weiter): nichts wird abgewiesen, das Gerät WARTET,
+        // und Konto-Rettung und „Gerät ersetzen" gehen über dieses Ja. Gefragt
+        // wird nach der Kennung, die das Gerät vor dem Koppeln trug — beim
+        // Koppeln bekommt es eine neue (`addThisDeviceToEudi`), und nur die alte
+        // kennen das Kind-Gerät und der Verwalter. Die alte weist es mit ihrer
+        // Unterschrift über die neue nach; ohne `hold_claim` ist es die eigene.
+        let holdApprovedFor = null;
+        if (!isFounder && guardianDecidesDevicesForHash(normalized)) {
+          let holdId = id;
+          if (hold_claim && typeof hold_claim === 'object') {
+            const claimId = sanitizeId(hold_claim.device_id);
+            const claimOk = !!claimId && await verifyIdentityOwnership(
+              claimId, hold_claim.signature, claimId + 'device_hold_claim' + id + normalized + timestamp, hold_claim.public_key_jwk
+            );
+            if (!claimOk) {
+              res.writeHead(403, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'invalid_hold_claim' }));
+              return;
+            }
+            holdId = claimId;
+          }
+          const hold = readChildDeviceHold(holdId);
+          if (hold && hold.eudi_hash === normalized && hold.approved_at) {
+            holdApprovedFor = holdId;
+          } else {
+            holdChildDevice(holdId, normalized, holdId, device_name);
+            res.writeHead(403, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'device_held_for_guardian', held_device_id: holdId }));
+            return;
+          }
+        }
+
         // Aufgabe 1138: neuer EUDI-Hash (erstes Personen-Gerät) → Lifetime-Counter +1.
         if (isFounder) bumpLifetimeCounter('eudi_hashes_total_linked', 1);
         const name = typeof device_name === 'string' ? device_name.slice(0, 80) : null;
@@ -27175,7 +27388,10 @@ const server = createServer(async (req, res) => {
         // unbestätigt und muss sich erst per EUDI ausweisen (/identity/confirm-device),
         // bevor es kritische Aktionen ausführen darf. Ein Nest weist sich nie als
         // Person aus → nie eudi_verified.
-        const eudiVerified = isFounder ? 1 : 0;
+        // 1951b: Das Ja des Verwalters steht beim Kind unter 12 an der Stelle
+        // des Ausweises — ein freigegebenes Gerät ist ein normales Kind-Gerät.
+        // Ein Nest bleibt auch dann ohne (es weist sich nie als Person aus).
+        const eudiVerified = isFounder || (holdApprovedFor && !isStorageRole) ? 1 : 0;
         // 611d: Speicher-Modus gleich im selben Aufruf festschreiben — nicht erst in
         // einem zweiten /identity/cloud-device-mode-Call DANACH (Zeitfenster 611c).
         const cloudMode = isStorageRole ? 'storage' : null;
@@ -27198,6 +27414,11 @@ const server = createServer(async (req, res) => {
         // Aufgabe 503: Kind-Konto? Verwalter + FSK von einem Geschwister-Gerät auf
         // das neue Gerät ziehen, sonst entginge es allen Kinderschutz-Sperren und
         // bliebe für den Verwalter unsichtbar. Bei Erwachsenen-Konten ein No-op.
+        // 1951b: Die Freigabe ist eingelöst — sie gilt für genau dieses Koppeln.
+        if (holdApprovedFor) {
+          db.run(`DELETE FROM child_device_holds WHERE device_id = ?`, [holdApprovedFor]);
+          notifyChildDeviceHold(normalized, holdApprovedFor);
+        }
         const propagatedGuardians = propagateGuardianToNewDevice(normalized, id);
         if (propagatedGuardians && propagatedGuardians.length) {
           // Verwalter-Geräte benachrichtigen → ihre linked_children-Liste lädt das
@@ -28331,12 +28552,12 @@ const server = createServer(async (req, res) => {
       // das Kind mit einem Hash, den es selbst gewürfelt hat. Stufe und Verwalter
       // kommen kontoweit aus der Datenbank, nie aus dem Aufruf (S17), und stehen
       // HINTER dem Eigentümer-Nachweis — sonst wäre der Endpunkt eine Auskunft
-      // über fremde Konten. Ein Konto ohne Verwalter und jedes ab FSK 12 bleibt
-      // unberührt (P17). Ein schon bestätigtes Gerät (das Gründungsgerät des
-      // Kindes) hebt hier nichts mehr an — sein Aufruf bleibt folgenlos wie bisher.
-      if (!isDeviceEudiVerified(device_id)
-          && getAccountFsk(device_id) < SELF_DETERMINATION_FSK
-          && getAccountGuardians(device_id).guardians.length > 0) {
+      // über fremde Konten. Ein Konto ohne bestätigten Verwalter und jedes ab
+      // FSK 12 bleibt unberührt (P17). Ein schon bestätigtes Gerät (das
+      // Gründungsgerät des Kindes) hebt hier nichts mehr an — sein Aufruf bleibt
+      // folgenlos wie bisher. Freigeschaltet wird so ein Gerät vom Verwalter
+      // (1951b, `POST /child-settings/device-holds` action `answer`).
+      if (!isDeviceEudiVerified(device_id) && guardianDecidesDevices(device_id)) {
         res.writeHead(403, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'child_device_needs_guardian', message: 'Ein Kind-Gerät unter 12 bestätigt sich nicht selbst' }));
         return;
@@ -28349,6 +28570,284 @@ const server = createServer(async (req, res) => {
       // 1171: nur der Cluster des (signiert nachgewiesenen) Aufrufers.
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, eudi_verified: true, linked_identities: listClusterForCaller(normalized, device_id) }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /identity/device-hold — ein weiteres Kind-Gerät wartet (1951b) ─────
+  //
+  // Die Seite des KINDES. Drei Handlungen, alle vom Gerät selbst unterschrieben
+  // über `<device_id>device_hold_<action><new_device_id><ts>`:
+  //
+  //  * `request` — ein Gerät des Kind-Kontos hat den Code eines neuen Geräts
+  //    gelesen und fragt, BEVOR es den Konto-Anker zustellt. Antwort `free`
+  //    (niemand muss Ja sagen — ab 12, ohne bestätigten Verwalter, Erwachsene),
+  //    `pending` (jetzt wartet es; die Verwalter werden geweckt), `approved`
+  //    (Ja liegt vor, zustellen) oder `linked`. Ohne Antwort stellt das Gerät
+  //    nichts zu (S10).
+  //  * `status` — dieselbe Frage ohne etwas anzulegen. Fragt das wartende Gerät
+  //    nach sich selbst (`device_id === new_device_id`), meldet es dabei seinen
+  //    Namen, damit der Verwalter weiß, welches Gerät gemeint ist; die Antwort
+  //    ist dann `pending`, `approved` oder `none` und nichts über das Konto.
+  //  * `withdraw` — das Kind zieht die Frage zurück.
+  //
+  // Stufe und Verwalter liest der Server am Konto des NACHGEWIESENEN Aufrufers
+  // (S17); die Frage „wartet dieses Gerät" beantwortet er nur dem Konto, auf das
+  // es wartet, oder dem Gerät selbst.
+  if (req.method === 'POST' && req.url === '/identity/device-hold') {
+    try {
+      const body = await readBody(req);
+      const { action, device_id, new_device_id, device_name, signature, timestamp, public_key_jwk } = JSON.parse(body);
+      if (!['request', 'status', 'withdraw'].includes(action) || !device_id || !new_device_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'action, device_id, new_device_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      const dhAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(dhAge) || dhAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const caller = sanitizeId(device_id);
+      const target = sanitizeId(new_device_id);
+      if (!caller || !target) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_device_id' }));
+        return;
+      }
+      const dhValid = await verifyIdentityOwnership(
+        caller, signature, caller + 'device_hold_' + action + target + timestamp, public_key_jwk
+      );
+      if (!dhValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      pruneChildDeviceHolds();
+
+      // Das wartende Gerät fragt nach sich selbst.
+      if (action === 'status' && caller === target) {
+        const own = readChildDeviceHold(target);
+        if (own && !own.approved_at) holdChildDevice(target, own.eudi_hash, own.requested_by, device_name);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: own ? (own.approved_at ? 'approved' : 'pending') : 'none' }));
+        return;
+      }
+
+      const dhHash = findEudiHashForDeviceId(caller);
+      if (!dhHash || isStorageDeviceId(caller) || !isLinkedUnderHash(dhHash, caller)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'caller_not_linked_under_eudi' }));
+        return;
+      }
+      if (action === 'withdraw') {
+        const row = readChildDeviceHold(target);
+        if (row && row.eudi_hash === dhHash) {
+          db.run(`DELETE FROM child_device_holds WHERE device_id = ?`, [target]);
+          notifyChildDeviceHold(dhHash, target);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: childDeviceHoldStatus(dhHash, target) }));
+        return;
+      }
+      let dhStatus = childDeviceHoldStatus(dhHash, target);
+      if (action === 'request' && dhStatus === 'none') {
+        holdChildDevice(target, dhHash, caller, null);
+        dhStatus = 'pending';
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: dhStatus }));
+    } catch {
+      res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // ── POST /child-settings/device-holds — der Verwalter sieht und entscheidet (1951b) ─
+  //
+  // Unter `/child-settings/`, weil nginx genau dieses Präfix schon weiterleitet
+  // (`deploy/nginx/snippets/aregoland-api-locations.conf`) — ein eigener Pfad
+  // landete ungeroutet im SPA-Fallback.
+  //
+  // Die Seite des VERWALTERS, Nachweis wie bei /child-remove-device: Unterschrift
+  // (live bewiesener oder mitgelieferter selbst-zertifizierender Schlüssel),
+  // frisch (5 Min), Verwalter-Gerät EUDI-bestätigt, Verwalter-Konto bestätigt.
+  // Wer Verwalter ist, steht in `guardian_1/2` des Kind-Kontos — gelesen, nie aus
+  // dem Aufruf geglaubt (S17).
+  //
+  //  * `list` — `<guardian_id>child_device_holds<ts>`. Alle Geräte seiner Kinder
+  //    unter 12, die auf ihn warten: die gehaltenen (`pending`) und die, die vor
+  //    dieser Regel schon gekoppelt wurden und nie freigegeben sind
+  //    (`unconfirmed` — `eudi_verified=0`, kein Nest, nicht abgespalten). Die
+  //    Liste liegt beim Server, darum sieht sie auch, wer beim Fragen offline war.
+  //  * `answer` — `<guardian_id>child_device_hold_answer<child_id><device_id><yes|no><ts>`.
+  //    Ja: das wartende Gerät darf koppeln (die Zeile trägt das Ja), ein schon
+  //    gekoppeltes wird freigeschaltet (`eudi_verified=1`). Gibt es noch keine
+  //    Zeile, legt das Ja sie an — so geht der eigene Weg des Verwalters
+  //    („Kind-Gerät ersetzen") durch dieselbe Tür. Nein: die Frage ist weg; ein
+  //    schon gekoppeltes Gerät verlässt das Konto wie bei /child-remove-device.
+  if (req.method === 'POST' && req.url === '/child-settings/device-holds') {
+    try {
+      const body = await readBody(req);
+      const { action, guardian_id, child_id, device_id, approve, signature, timestamp, guardian_public_key_jwk } = JSON.parse(body);
+      if (!['list', 'answer'].includes(action) || !guardian_id || !signature || !timestamp) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'action, guardian_id, signature, timestamp erforderlich' }));
+        return;
+      }
+      const cdAge = Math.abs(Date.now() - new Date(timestamp).getTime());
+      if (!Number.isFinite(cdAge) || cdAge > 5 * 60 * 1000) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'timestamp_expired' }));
+        return;
+      }
+      const gid = sanitizeId(guardian_id);
+      const childId = action === 'answer' ? sanitizeId(child_id) : null;
+      const targetId = action === 'answer' ? sanitizeId(device_id) : null;
+      if (!gid || (action === 'answer' && (!childId || !targetId || typeof approve !== 'boolean'))) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_request' }));
+        return;
+      }
+      const signed = action === 'list'
+        ? gid + 'child_device_holds' + timestamp
+        : gid + 'child_device_hold_answer' + childId + targetId + (approve ? 'yes' : 'no') + timestamp;
+      const cdValid = await verifyIdentityOwnership(gid, signature, signed, guardian_public_key_jwk);
+      if (!cdValid) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      if (!isDeviceEudiVerified(gid)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_not_verified', message: 'Gerät erst per EUDI bestätigen' }));
+        return;
+      }
+      if (denyIfGuardianUnconfirmed(res, gid)) return;
+      pruneChildDeviceHolds();
+
+      if (action === 'list') {
+        const mine = [...getLinkedDeviceIds(gid)];
+        const ph = mine.map(() => '?').join(',');
+        const childRows = db.exec(
+          `SELECT device_id FROM user_auth WHERE guardian_1 IN (${ph}) OR guardian_2 IN (${ph})`,
+          [...mine, ...mine]
+        );
+        const hashes = new Set();
+        if (childRows.length) {
+          for (const [cid] of childRows[0].values) {
+            const h = findEudiHashForDeviceId(cid);
+            if (h) hashes.add(h);
+          }
+        }
+        const holds = [];
+        for (const h of hashes) {
+          const rep = oldestPersonDeviceForHash(h);
+          if (!rep || !guardianDecidesDevices(rep)) continue;
+          const { v1, v2 } = getAccountGuardians(rep);
+          if (!isGuardianMatch(gid, v1, v2)) continue;
+          const waiting = db.exec(
+            `SELECT device_id, device_name, requested_at FROM child_device_holds
+              WHERE eudi_hash = ? AND approved_at IS NULL ORDER BY requested_at ASC`,
+            [h]
+          );
+          if (waiting.length) {
+            for (const [did, dname, at] of waiting[0].values) {
+              holds.push({ device_id: did, child_id: rep, device_name: dname ?? null, requested_at: at, state: 'pending' });
+            }
+          }
+          const unconfirmed = db.exec(
+            `SELECT device_id, device_name, created_at FROM eudi_identity_link
+              WHERE eudi_hash = ? AND eudi_verified = 0 AND is_storage_device = 0 AND is_separated = 0
+              ORDER BY created_at ASC`,
+            [h]
+          );
+          if (unconfirmed.length) {
+            for (const [did, dname, at] of unconfirmed[0].values) {
+              holds.push({ device_id: did, child_id: rep, device_name: dname ?? null, requested_at: at, state: 'unconfirmed' });
+            }
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ holds }));
+        return;
+      }
+
+      // answer
+      const cdHash = findEudiHashForDeviceId(childId);
+      if (!cdHash) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_not_found' }));
+        return;
+      }
+      const { v1: cdV1, v2: cdV2 } = getAccountGuardians(childId);
+      if (!isGuardianMatch(gid, cdV1, cdV2)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
+        return;
+      }
+      if (!guardianDecidesDevices(childId)) {
+        // Ab 12 entscheidet das Kind selbst über seine Geräte (P17).
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'child_self_verified', message: 'Ab 12 entscheidet das Kind über seine Geräte' }));
+        return;
+      }
+      const linkRow = db.exec(
+        `SELECT eudi_verified, is_storage_device, is_separated FROM eudi_identity_link WHERE eudi_hash = ? AND device_id = ?`,
+        [cdHash, targetId]
+      );
+      if (linkRow.length && linkRow[0].values.length) {
+        const [verified, storage, separated] = linkRow[0].values[0];
+        if (verified === 1 || storage === 1 || separated === 1) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'not_waiting' }));
+          return;
+        }
+        if (approve) {
+          db.run(`UPDATE eudi_identity_link SET eudi_verified = 1 WHERE eudi_hash = ? AND device_id = ?`, [cdHash, targetId]);
+          notifyChildDeviceHold(cdHash, targetId);
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: true, state: 'confirmed' }));
+          return;
+        }
+        removeChildDeviceRow(targetId, gid);
+        notifyChildDeviceHold(cdHash, targetId);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, state: 'removed' }));
+        return;
+      }
+      const row = readChildDeviceHold(targetId);
+      if (row && row.eudi_hash !== cdHash) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_waiting' }));
+        return;
+      }
+      if (approve) {
+        if (!row) {
+          db.run(
+            `INSERT INTO child_device_holds (device_id, eudi_hash, requested_by, device_name, requested_at)
+             VALUES (?, ?, ?, NULL, ?)`,
+            [targetId, cdHash, gid, new Date().toISOString()]
+          );
+        }
+        db.run(
+          `UPDATE child_device_holds SET approved_by = ?, approved_at = ? WHERE device_id = ?`,
+          [gid, new Date().toISOString(), targetId]
+        );
+        notifyChildDeviceHold(cdHash, targetId);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, state: 'approved' }));
+        return;
+      }
+      if (row) {
+        db.run(`DELETE FROM child_device_holds WHERE device_id = ?`, [targetId]);
+        notifyChildDeviceHold(cdHash, targetId);
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, state: 'declined' }));
     } catch {
       res.writeHead(400); res.end();
     }

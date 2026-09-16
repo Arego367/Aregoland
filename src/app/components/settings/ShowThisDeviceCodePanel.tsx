@@ -375,7 +375,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         // kein Kind-Konto / Sender vor 876; dann ändert die Schleife nichts.
         for (const gid of p.guardianIds) addGuardianAnchor(gid);
         // Dem gescannten Konto beitreten — exakt der Tür-C-Pfad des Onboardings.
-        await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName());
+        await addThisDeviceToEudi(p.eudiHash, p.existing, defaultDeviceName(), { holdIdentity: oldIdentity });
         // Konto-Geheimnis VOR dem Reload persistieren, sonst erzeugt die
         // Boot-Kette ein eigenes (falsches) und der Abgleich bleibt unlesbar.
         setAccountSecret(p.accountSecret);
@@ -400,7 +400,10 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
         console.error("Konto-Übernahme fehlgeschlagen:", err);
         processed.current = false;
         setState("error");
-        setError(t("settings.deviceRelinkSwitchError"));
+        // 1951b: kein Fehler, sondern ein Warten auf den Verwalter — der Grund steht darüber.
+        setError((err as Error)?.message === "device_held_for_guardian"
+          ? t("deviceHold.joinHeld")
+          : t("settings.deviceRelinkSwitchError"));
       }
     })();
   }, [t]);

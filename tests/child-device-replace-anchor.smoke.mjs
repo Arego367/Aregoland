@@ -55,6 +55,13 @@ FakeWebSocket.OPEN = 1;
 FakeWebSocket.CLOSING = 2;
 FakeWebSocket.CLOSED = 3;
 globalThis.WebSocket = FakeWebSocket;
+// 1951b: Vor jeder Zustellung fragt der Koppler den Server, ob ein Verwalter
+// entscheidet (`requestDeviceHold`). Hier ist es ein Konto ohne — der Server sagt
+// `free`. Was den Halt selbst misst: tests/device-hold-sender.smoke.mjs.
+const echterFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => (String(url) === '/identity/device-hold'
+  ? new Response(JSON.stringify({ status: 'free' }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  : echterFetch(url, init));
 
 const { deriveDeviceId, exportKeyPairAsJWK, generateIdentityKeyPair } =
   await import("../src/app/auth/crypto.ts");

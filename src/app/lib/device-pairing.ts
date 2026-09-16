@@ -53,6 +53,7 @@ import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pair
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
 import type { WitnessedGuardianIds } from "@/app/lib/guardian-witness";
+import { requestDeviceHold } from "@/app/lib/device-hold";
 
 /** Legacy-Präfix des kompakten Geräte-Koppel-Codes (580): `ADP1:<id>:<key>`.
  *  Seit 582c trägt der erzeugte Code stattdessen das einheitliche Typ-Kennzeichen
@@ -301,6 +302,13 @@ export async function sendAccountAnchorToNewDevice(target: DeviceAddQr): Promise
   await ensureEudiHashRegistered();
   const eudiHash = getEudiHash();
   if (!eudiHash) throw new Error("device_pairing_no_eudi_hash");
+  // 1951b: Erst fragen, dann zustellen. Entscheidet bei diesem Konto ein
+  // Verwalter (Kind unter 12), wirft das hier `DeviceHeldError`, und weder Anker
+  // noch Konto-Geheimnis verlassen das Gerät — ein späteres Nein wäre sonst
+  // wertlos (S15). Ohne Antwort des Servers wirft es auch: keine Antwort ist ein
+  // Nein (S10), und koppeln ginge ohne Server ohnehin nicht. Hier und nicht bei
+  // den Aufrufern, damit kein Sende-Weg an der Frage vorbeiführt (S12).
+  await requestDeviceHold(target);
   // Das scannende Gerät ist die Quelle der Wahrheit fürs Konto-Geheimnis —
   // fehlt es noch (Bestandsgerät direkt nach dem Update), wird es hier erzeugt.
   const accountSecret = ensureAccountSecret();

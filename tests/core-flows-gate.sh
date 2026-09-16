@@ -7788,6 +7788,16 @@ SMOKE_TESTS=(
   #        Mutanten je an SEINEM Halt, Liste im Kopf der Datei; Umbenennung
   #        gruen. Kein Netz, ~2 s.
   tests/pairing-code-gate.smoke.mjs
+  # 1951b: EIN WEITERES GERAET EINES KINDES UNTER 12 BEKOMMT VOR DEM JA DES
+  #        VERWALTERS NICHTS VOM KONTO. Den Halt am Server misst
+  #        signaling-server/child-device-hold.smoke.mjs (per GLOB); den Anker sieht
+  #        der Server aber nie — ob er das neue Geraet erreicht, entscheidet der
+  #        Sender. Festgenagelt an den echten Sende-Funktionen: `pending` und keine
+  #        Antwort -> kein `device_add_anchor`/`nest_pair_anchor`, der Hinweis ans
+  #        neue Geraet traegt nur Namen; nach `approved` geht der Anker; das
+  #        wartende Geraet uebernimmt den Hinweis nur mit Bestaetigung des Servers
+  #        und loescht ihn bei `none`. Mutanten im Kopf der Datei. Kein Netz, ~2 s.
+  tests/device-hold-sender.smoke.mjs
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

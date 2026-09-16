@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useEffect, useId } from "react";
+import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
 import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
@@ -452,7 +453,10 @@ export default function OnboardingScreen({ onComplete }: Props) {
           console.error("Gerät-Pairing fehlgeschlagen:", err);
           deviceProcessed.current = false;
           setDeviceState("error");
-          setDeviceError(t("onboarding.deviceAddError"));
+          // 1951b: Der Server hält das Gerät für den Verwalter an — der Grund steht darüber.
+          setDeviceError((err as Error)?.message === "device_held_for_guardian"
+            ? t("deviceHold.joinHeld")
+            : t("onboarding.deviceAddError"));
         }
       })();
   }, [deviceCode, t]);
@@ -555,7 +559,9 @@ export default function OnboardingScreen({ onComplete }: Props) {
       window.location.reload();
     } catch (err) {
       console.error("Konto-Rückholung fehlgeschlagen:", err);
-      setRecoverError(t("onboarding.recoverErrGeneric"));
+      setRecoverError((err as Error)?.message === "device_held_for_guardian"
+        ? t("deviceHold.joinHeld")
+        : t("onboarding.recoverErrGeneric"));
       setRecoverState("form");
     }
   }, [recoverState, recoverUrl, recoverProof, t]);
@@ -729,6 +735,8 @@ export default function OnboardingScreen({ onComplete }: Props) {
               (siehe Kopf-Kommentar). */}
           {consentGiven && mode === "choice" && (
             <div className="space-y-3" data-testid="onboarding-ways">
+              {/* 1951b: Wartet dieses Gerät auf einen Verwalter, steht das auch nach einem Neustart hier. */}
+              <DeviceHoldWaitingNotice t={t} />
               <button
                 type="button"
                 onClick={createAccount}
@@ -815,6 +823,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                   hier also verdeckt. Darum steht er hier noch einmal, genau wo
                   gewartet wird. Er rendert nichts, solange der Nachweis steht. */}
               <ProofMissingBanner />
+              <DeviceHoldWaitingNotice t={t} />
 
               {deviceState === "joining" ? (
                 <div className="flex flex-col items-center gap-3 py-8 text-fg-muted" role="status">
@@ -919,6 +928,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 <NoticeBox tone="info">
                   <p>{t("onboarding.recoverHint")}</p>
                 </NoticeBox>
+                <DeviceHoldWaitingNotice t={t} />
 
                 {/* Eingabefeld (0.1.37). Die Tastatur-Angaben reisen mit: der
                     Schlüssel wird abgetippt, ohne `characters` käme er klein an

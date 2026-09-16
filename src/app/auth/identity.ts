@@ -1703,9 +1703,22 @@ export async function addThisDeviceToEudi(
   hash: string,
   existing: RecoverFoundResult,
   deviceName?: string,
-  opts: CreateIdentityOptions = {},
+  opts: CreateIdentityOptions & {
+    /**
+     * 1951b: Die Identität, unter der dieses Gerät seinen Code gezeigt hat, wenn
+     * sie beim Aufruf nicht mehr gespeichert ist (Konto-Wechsel wischt vorher).
+     */
+    holdIdentity?: UserIdentity | null;
+  } = {},
 ): Promise<UserIdentity> {
   const normalized = hash.trim();
+  // 1951b: Die Identität VOR dem Koppeln. Unter ihrer Kennung hat ein Kind-Gerät
+  // unter 12 dieses Gerät beim Verwalter angemeldet; das Koppeln weist sie mit
+  // ihrer Unterschrift nach (`hold_claim`). Und scheitert das Koppeln, kommt
+  // genau sie zurück — sonst verlöre ein wartendes Gerät die Kennung, auf die
+  // das Ja des Verwalters lautet.
+  const previousRaw = localStorage.getItem(STORAGE_KEY);
+  const previous = loadIdentity();
   // 961: Ein Verzeichnis-Eintrag von vor dieser Änderung kann die Geräte-ID als
   // „Namen" führen — das neue Gerät darf sie nicht übernehmen.
   const rawProfileName = existing.profile?.displayName?.trim();
@@ -1775,6 +1788,9 @@ export async function addThisDeviceToEudi(
   // der Wechsel heilen soll.
   try {
     const { signature, timestamp } = await signIdentityLink(identity, normalized);
+    const { signDeviceHoldClaim } = await import('@/app/lib/device-hold');
+    const claimant = opts.holdIdentity ?? previous;
+    const holdClaim = claimant ? await signDeviceHoldClaim(claimant, identity.deviceId, normalized, timestamp) : null;
     const resp = await fetch('/identity/link', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1791,10 +1807,21 @@ export async function addThisDeviceToEudi(
           : {}),
         ...(attestation ? { attestation } : {}),
         ...(attestationChain ? { attestation_chain: attestationChain } : {}),
+        ...(holdClaim ? { hold_claim: holdClaim } : {}),
       }),
     });
-    if (!resp.ok) throw new Error('identity_link_failed');
+    if (!resp.ok) {
+      // 1951b: Ein Kind-Konto unter 12 nimmt dieses Gerät erst mit dem Ja des
+      // Verwalters auf. Das ist kein Fehler, sondern ein Warten — der Grund
+      // bleibt auf dem Gerät stehen (P14).
+      let held = false;
+      try { held = (await resp.clone().json())?.error === 'device_held_for_guardian'; } catch { /* kein JSON */ }
+      if (held) throw new Error('device_held_for_guardian');
+      throw new Error('identity_link_failed');
+    }
     applyRecoverState(normalized, existing, identity);
+    // 1951b: Dieses Gerät gehört jetzt zum Konto — es wartet auf nichts mehr.
+    void import('@/app/lib/device-hold').then((m) => m.clearDeviceHoldWaiting());
     // Aufgabe 593a: Vertrauensstatus aus der Server-Wahrheit spiegeln. Das erste
     // (primäre) Gerät unter einem Hash gilt als bestätigt, jedes weitere neu
     // angehängte Gerät startet unbestätigt → kritische Aktionen sofort gesperrt,
@@ -1816,8 +1843,17 @@ export async function addThisDeviceToEudi(
     return identity;
   } catch (err) {
     // Atomare Rücknahme (siehe Kommentar oben): non-ok-Antwort UND Netz-Reject/
-    // Sign-Abbruch landen hier. Lokale Identität wieder entfernen.
-    localStorage.removeItem(STORAGE_KEY);
+    // Sign-Abbruch landen hier. Lokale Identität wieder entfernen — oder, wenn
+    // vorher eine da war, genau die zurücklegen (1951b).
+    if (previousRaw) {
+      try { storeIdentityOrThrow(previousRaw); } catch { localStorage.removeItem(STORAGE_KEY); }
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+    if ((err as Error)?.message === 'device_held_for_guardian') {
+      const { markOwnDeviceHeld } = await import('@/app/lib/device-hold');
+      markOwnDeviceHeld();
+    }
     // Aufgabe 316d: den frisch erzeugten Hardware-Schlüssel nicht verwaisen lassen.
     // Der Android-Keystore-Schlüssel lässt sich gezielt über seinen Alias löschen;
     // ein WebAuthn-Credential verwaltet die Plattform selbst (keine Lösch-API) und

@@ -38,6 +38,9 @@ import { useDeviceTrust } from "@/app/auth/device-trust";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import TextField from "../TextField";
 import ShowThisDeviceCodePanel from "./ShowThisDeviceCodePanel";
+import SentDeviceHoldsList from "./SentDeviceHoldsList";
+import DeviceHoldWaitingNotice from "../DeviceHoldWaitingNotice";
+import { DeviceHeldError, forgetSentDeviceHold } from "@/app/lib/device-hold";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -138,9 +141,12 @@ export default function AddDeviceByQrCard({
       setState('code');
       const confirmed = await ackPromise;
       setState(confirmed ? 'sent' : 'unconfirmed');
-      if (confirmed) onLinked?.();
+      if (confirmed) { forgetSentDeviceHold(target.deviceId); onLinked?.(); }
       return confirmed;
     } catch (err) {
+      // 1951b: Nichts ging hinaus — das neue Gerät wartet auf den Verwalter.
+      // Der Eintrag darüber sagt worauf und auf wen, und bleibt stehen (P14).
+      if (err instanceof DeviceHeldError) { setState('idle'); return false; }
       console.error('Geräte-Anker senden fehlgeschlagen:', err);
       setState('error');
       setError(sendErrorText ?? t('settings.deviceAddSendError'));
@@ -210,6 +216,11 @@ export default function AddDeviceByQrCard({
       </div>
 
       {(error || cameraError) && <NoticeBox tone="danger" className="text-sm"><p role="alert">{error || cameraError}</p></NoticeBox>}
+
+      {/* 1951b: Geräte, deren Code hier gelesen wurde und die auf den Verwalter warten. */}
+      {!deliver && <SentDeviceHoldsList t={t} busy={state === 'sending' || state === 'code'} onConnect={(target) => void deliverAnchor(target)} />}
+      {/* 1951b: Und umgekehrt: wartet DIESES Gerät (es hat seinen Code gezeigt) auf einen Verwalter. */}
+      {canShowOwnCode && <DeviceHoldWaitingNotice t={t} />}
 
       {/* 1349g: Ein erkannter Code, der hier nicht hingehört. Vorher wurde er
           lautlos verworfen und die Kamera lief weiter — der Mensch hielt sein

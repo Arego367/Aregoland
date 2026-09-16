@@ -94,6 +94,7 @@ import ActionRow from "../ActionRow";
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
+import ChildDeviceHoldsSection from "./ChildDeviceHoldsSection";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { CHILD_APPLIED_STORAGE_KEYS, FAMILY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDeviceTrust } from "@/app/auth/device-trust";
@@ -3590,6 +3591,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               </SettingsCard>
               <p className="text-[11px] text-fg-muted px-2 leading-relaxed">{t('settings.groupJoinRequestHint')}</p>
             </div>
+          )}
+
+          {/* 1951b: Neue Geräte der Kinder unter 12 — erst nach dem Ja gehören sie dazu. */}
+          {!isChildAccount && (
+            <ChildDeviceHoldsSection t={t} childName={(id) => childIdToName.get(id) ?? t("menschen.unknownLabel")} />
           )}
 
           {/* 1730o: Gruppen, die ein Kind unter 12 anlegen möchte. Dieselbe

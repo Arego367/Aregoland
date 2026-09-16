@@ -30,6 +30,7 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { newAckNonce, rememberAckNonce, judgeAck } from "@/app/lib/pairing-ack-proof";
 import { relayToInbox } from "@/app/lib/inbox-relay";
+import { requestDeviceHold } from "@/app/lib/device-hold";
 import { decryptStringWithCode } from "@/app/lib/short-code-crypto";
 import { deviceIdSelfCertifies, deviceIdHex } from "@/app/lib/device-pairing";
 
@@ -168,6 +169,10 @@ export async function sendNestPairAnchor(target: NestPairInfo, codeA: string): P
   if (!self) throw new Error("nest_pairing_no_identity");
   const eudiHash = getEudiHash();
   if (!eudiHash) throw new Error("nest_pairing_no_eudi_hash");
+  // 1951b: Auch ein Speicher ist ein weiteres Gerät des Kontos — beim Kind
+  // unter 12 erst nach dem Ja des Verwalters (`DeviceHeldError`, siehe
+  // sendAccountAnchorToNewDevice).
+  await requestDeviceHold({ deviceId: target.deviceId, publicKeyJwk: target.publicKeyJwk }, { keep: false });
   // 1301u: siehe pairing-ack-proof.ts — nur der Knoten kann die Zahl lesen.
   const ackNonce = newAckNonce();
   rememberAckNonce("nest", target.deviceId, ackNonce);

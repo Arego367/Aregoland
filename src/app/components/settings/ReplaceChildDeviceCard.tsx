@@ -35,6 +35,7 @@ import { sendChildAccountAnchorToNewDevice } from "@/app/lib/device-pairing";
 import { splitWitnessedGuardians, type WitnessedGuardianIds } from "@/app/lib/guardian-witness";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
 import { markChildForSettingsResend } from "@/app/lib/child-settings-resend";
+import { answerChildDeviceHold } from "@/app/lib/device-hold";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -106,9 +107,17 @@ export default function ReplaceChildDeviceCard({
 
   const deliver = useCallback(async (target: DeviceAddQr) => {
     if (!anchor) throw new Error('child_replace_no_anchor');
+    // 1951b: Dass der Verwalter selbst verbindet, IST sein Ja — es wird vorher
+    // beim Server eingetragen, sonst hielte der Server das Ersatz-Handy beim
+    // Koppeln an. Ab 12 oder ohne bestätigten Verwalter gibt es nichts zu
+    // bejahen; dann entscheidet der Server beim Koppeln selbst.
+    const yes = await answerChildDeviceHold({ childId, deviceId: target.deviceId }, true);
+    if (!yes.ok && yes.error !== 'child_self_verified' && yes.error !== 'guardian_not_confirmed') {
+      throw new Error(yes.error);
+    }
     // 1301ab: der Kurzcode geht an die Karte zurück, die ihn anzeigt.
     return sendChildAccountAnchorToNewDevice(target, anchor.anchor, anchor.guardianIds);
-  }, [anchor]);
+  }, [anchor, childId]);
 
   const handleLinked = useCallback(() => {
     setPhase('done');

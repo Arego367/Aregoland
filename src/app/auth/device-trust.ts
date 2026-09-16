@@ -17,7 +17,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { loadIdentity, getEudiHash, getVerwalter, signDeviceConfirm, DEVICE_TRUSTED_KEY as TRUST_KEY } from "@/app/auth/identity";
 import { writeLocal } from "@/app/lib/local-store";
 import { isChildAccount, loadFskLevel, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
-import { guardianName } from "@/app/hooks/use-guardian-lock";
+import { hasConfirmedVerwalter } from "@/app/auth/identity";
+import { accountGuardianNames, joinGuardianNames } from "@/app/lib/device-hold";
 
 const EVENT = 'aregoland-device-trust-changed';
 
@@ -145,11 +146,13 @@ type Translate = (key: string, opts?: Record<string, unknown>) => string;
  * `ensureChildAccountAnchor`, ein Tipp darauf wäre das Kind, das sich selbst
  * beglaubigt. Dieselbe Paarung wie das entfallene Kopplungs-Gate in
  * `AddDeviceByQrCard` (`isChildAccount() && loadFskLevel() < 12`), dazu
- * mindestens ein Verwalter: ohne ihn gäbe es niemanden, über den es läuft (P17).
- * Nur Anzeige — den Riegel hält der Server (`child_device_needs_guardian`).
+ * mindestens ein bestätigter Verwalter: ohne ihn gäbe es niemanden, der Ja sagen
+ * könnte (P17). Freigeschaltet wird so ein Gerät vom Verwalter (1951b). Nur
+ * Anzeige — den Riegel hält der Server (`child_device_needs_guardian`).
  */
 export function isGuardianHeldDevice(): boolean {
-  return isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK && getVerwalter().length > 0;
+  return isChildAccount() && loadFskLevel() < SELF_DETERMINATION_FSK
+    && getVerwalter().length > 0 && hasConfirmedVerwalter();
 }
 
 /** Was die Antwort von {@link isGuardianHeldDevice} ändern kann: Stufe, Verwalter. */
@@ -170,21 +173,9 @@ export function useGuardianHeldDevice(): boolean {
   return useSyncExternalStore(subscribeGuardianHeld, isGuardianHeldDevice, isGuardianHeldDevice);
 }
 
-/**
- * 1951a: Die Verwalter dieses Kontos als NAME — nie als Kennung. Dieselbe
- * Kaskade wie der Sperr-Hinweis ({@link guardianName}); wer auf diesem Gerät
- * nicht namentlich bekannt ist, fällt weg. `null`, wenn keiner einen Namen hat.
- */
+/** Die Verwalter als ein Stück Satz, nie als Kennung (`device-hold.ts`). */
 function guardianNamesText(t: Translate): string | null {
-  const guardians = getVerwalter();
-  const names = [...new Set(
-    guardians
-      .map((g) => guardianName(g, guardians.length === 1 ? guardians : []))
-      .filter((n): n is string => !!n),
-  )];
-  if (names.length === 0) return null;
-  if (names.length === 1) return names[0];
-  return t("deviceTrust.guardianEither", { first: names[0], second: names[1] });
+  return joinGuardianNames(t, accountGuardianNames());
 }
 
 /** 1951a: Grund im Banner eines Geräts, das sich nicht selbst bestätigt. */
