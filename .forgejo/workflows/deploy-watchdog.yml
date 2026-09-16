@@ -235,10 +235,16 @@ jobs:
       # /tmp/issue.json ausschliesslich, wenn die Schwelle gerissen ist.
       #
       # REPORT_ONLY_NEW=1: solange ein Ticket gleichen Titels OFFEN ist, meldet
-      # der Waechter nicht erneut — auch keinen Kommentar. Ein Kommentar wuerde
-      # vom AL-Poller als neuer Schritt an den Developer gespiegelt, aus einem
-      # Zustand wuerden also alle 30 Minuten Aufgaben. Ein GESCHLOSSENES Ticket
-      # zaehlt weiter nicht: faellt es zurueck, geht ein neues auf.
+      # der Waechter nicht erneut — auch keinen Kommentar, sonst stuenden alle
+      # 30 Minuten derselbe Zustand im Ticket (AL selbst verschluckt Kommentare
+      # des Bot-Kontos, forgejoPoller.ts). Ein GESCHLOSSENES Ticket zaehlt
+      # weiter nicht: faellt es zurueck, geht ein neues auf.
+      #
+      # FOLGE STATT EIGENES TICKET (1284): ist der Rueckstand die Folge eines
+      # roten deploy.yml-Laufs, fuer den ein Ticket OFFEN ist, schreibt das
+      # Skript gar kein /tmp/issue.json, sondern haengt seine Messung einmal je
+      # Stillstand an dieses Ticket. Jeder andere Rueckstand und jede
+      # Unsicherheit bleibt beim eigenen Ticket — an_ursache_haengen().
       #
       # GENAU EINE Ausnahme, seit 1546: die Entwarnung. Ist der Rueckstand weg
       # und beide Haelften sind gemessen, haengt der Waechter EINMALIG einen

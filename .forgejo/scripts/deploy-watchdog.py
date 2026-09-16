@@ -42,7 +42,10 @@ Aufruf:
                         signaling <unit> <datei> <blob|unbekannt>
                         signaling-blind <unit> <grund>
                         fehler <grund>
-  /tmp/issue.json     wird NUR geschrieben, wenn wirklich etwas zu melden ist.
+  /tmp/issue.json     wird NUR geschrieben, wenn wirklich etwas zu melden ist —
+                      und nicht, wenn der Rueckstand die Folge eines roten Laufs
+                      mit offenem Ticket ist: dann steht die Messung als
+                      Kommentar an DIESEM Ticket (an_ursache_haengen).
                       Das Posten (samt Doppel-Meldungs-Sperre) macht danach
                       report-failure.py — eine Melde-Stelle fuer alle Workflows.
 
@@ -429,9 +432,11 @@ def letzte_laeufe(root, token, workflow="deploy.yml", anzahl=5):
     return zeilen
 
 
-def text_bauen(befunde, tip, frontend, schwelle_h, root, token):
-    """Der Ticket-Text. Er wird in der KZ zur Developer-Aufgabe und von Menschen
-    gelesen — darum richtiges Deutsch mit Umlauten, das Wichtigste zuerst."""
+def messung_text(befunde, tip, frontend, root, token):
+    """Die Messung selbst — Rueckstand, Spitze, ausgelieferter Stand, die nicht
+    ausgelieferten Commits, die letzten Laeufe. Dieselben Zeilen stehen im
+    eigenen Ticket (text_bauen) und im Anhang an das Ticket der Ursache
+    (anhang_text): wer an einem der beiden liest, sieht dieselbe Messung."""
     aeltester_befund = max(befunde, key=lambda b: (jetzt() - b["seit"]).total_seconds())
     steht = dauer((jetzt() - aeltester_befund["seit"]).total_seconds())
 
@@ -491,7 +496,13 @@ def text_bauen(befunde, tip, frontend, schwelle_h, root, token):
         zeilen.append("")
         zeilen.extend(laeufe)
         zeilen.append("")
+    return zeilen
 
+
+def text_bauen(befunde, tip, frontend, schwelle_h, root, token):
+    """Der Ticket-Text. Er wird in der KZ zur Developer-Aufgabe und von Menschen
+    gelesen — darum richtiges Deutsch mit Umlauten, das Wichtigste zuerst."""
+    zeilen = messung_text(befunde, tip, frontend, root, token)
     zeilen.append("### Was zu tun ist")
     zeilen.append("")
     zeilen.append("1. Nachsehen, warum nichts durchkommt: rotes Kern-Ablauf-Gate, "
@@ -506,6 +517,318 @@ def text_bauen(befunde, tip, frontend, schwelle_h, root, token):
                   "Wächter nicht erneut — er meldet wieder, wenn der Zustand nach dem "
                   "Schließen zurückfällt._" % schwelle_text(schwelle_h))
     return "\n".join(zeilen)
+
+
+# ── Folge statt eigenes Ticket (Deckblatt 1284, Schritt F) ─────────────────
+#
+# Ein rotes Gate haelt den Deploy an — gewollt. Zwei Stunden spaeter merkt der
+# Waechter, dass nichts ausgeliefert ist, und machte daraus bis hierher ein
+# EIGENES ★★-Ticket. Gemessen 20.08.–16.09.2026: 15 Stand-Tickets neben 29
+# Gate-Tickets; 10 von 11 Stand-Tickets (Karte 0.64) entstanden 1,1–3,8 h nach
+# einem Gate- oder Deploy-Ticket. Das zweite Ticket meldet nichts Neues, es
+# meldet die Folge von etwas, das schon gemeldet ist und an dem schon jemand sitzt.
+#
+# Darum: ist die Ursache des Rueckstands ein ROTER Lauf, und steht fuer diesen
+# Lauf ein OFFENES Ticket, haengt der Waechter seine Messung dort an und macht
+# keins auf. Alles andere bleibt wie es war — und das ist die eigentliche
+# Bedingung dieser Aenderung:
+#
+#   * Ein Rueckstand OHNE roten Lauf davor behaelt sein eigenes Ticket: ein
+#     gruener Lauf, der nichts ausgeliefert hat; ein Lauf, der ueber die
+#     Schwelle hinaus laeuft (haengender Bau-Lock); ein abgebrochener Lauf; gar
+#     kein Lauf. Den meldet sonst niemand — genau dafuer gibt es den Waechter.
+#   * „Es gibt schon ein Ticket" heisst OFFEN (P16). Ein geschlossenes war fuer
+#     jemanden erledigt; bleibt der Rueckstand, ist das ein neuer Befund.
+#   * Jede Unsicherheit — Lauf-Liste, Job-Liste, Ticket-Liste oder Kommentare
+#     nicht lesbar, Anhang nicht angekommen — heisst: eigenes Ticket wie bisher.
+#     Eine Doppel-Meldung kostet einen Blick, eine verschluckte laesst den
+#     Stillstand ungesehen.
+#
+# Der Anhang ist ein Kommentar des Bot-Kontos. AL spiegelt Bot-Kommentare nicht
+# als Schritt (Echo-Schutz in forgejoPoller.ts) — er steht also am Forgejo-Ticket,
+# ohne neue Uhr und ohne neuen Stern, genau wie die „Schon wieder"-Kommentare
+# der roten Laeufe daneben.
+
+TITEL_WAECHTER_AUSFALL = "[Deploy-Failure] Deploy-Wächter läuft nicht"
+MARKER_DEPLOY = "[Deploy-Failure]"
+DEPLOY_WORKFLOW = "deploy.yml"
+
+# Ein Lauf-Verweis in einem Ticket-Text: `…/actions/runs/5380`. Die Melder in
+# deploy.yml schreiben ihn als **Forgejo-Run:** in Body und Wiederholungs-
+# Kommentar. Verglichen wird die ganze Zahl, nie ein Textstueck — 538 ist
+# nicht 5380.
+LAUF_VERWEIS = re.compile(r"/actions/runs/(\d+)")
+
+# Einmal je Stillstand, nicht je Waechter-Lauf: der Schluessel ist der
+# ausgelieferte Stand. Bewegt der sich und bleibt danach wieder stehen, ist das
+# ein neuer Stillstand und bekommt einen neuen Anhang.
+MARKER_ANHANG = "<!-- deploy-rueckstand-folge %s -->"
+
+AKTIV = ("waiting", "running", "blocked")
+
+
+def rueckstand_shas(commits, befunde):
+    """Alle nicht ausgelieferten Commits der Befunde — auch die, die fuer das
+    Urteil nicht zaehlen (reine Signaling-Commits, [skip ci]): ihr Lauf kann
+    trotzdem der sein, der rot wurde."""
+    shas = set()
+    for befund in befunde:
+        if befund["art"] == "oberflaeche":
+            offen, _ = rueckstand(commits, befund["geliefert"])
+            shas.update(sha_von(c) for c in offen)
+        elif befund.get("commit") is not None:
+            ziel = sha_von(befund["commit"])
+            for commit in commits:
+                shas.add(sha_von(commit))
+                if sha_von(commit) == ziel:
+                    break
+    shas.discard("")
+    return shas
+
+
+def laeufe_holen(root, token, shas):
+    """deploy.yml-Laeufe auf nicht ausgelieferten Commits, neueste zuerst — oder
+    None, wenn die Liste nicht lesbar ist."""
+    gefunden = []
+    for seite in range(1, MAX_PAGES + 1):
+        frage = urllib.parse.urlencode({"page": seite, "limit": PAGE_LIMIT})
+        daten = melden.read_json("%s/actions/runs?%s" % (root, frage), token)
+        teil = (daten or {}).get("workflow_runs")
+        if not isinstance(teil, list):
+            return None if seite == 1 else gefunden
+        vorbei = False
+        for lauf in teil:
+            if (lauf.get("workflow_id") or "") != DEPLOY_WORKFLOW:
+                continue
+            if (lauf.get("commit_sha") or "").strip().lower() in shas:
+                gefunden.append(lauf)
+            elif gefunden:
+                vorbei = True  # aelter als der Rueckstand — weiter hinten kommt nichts mehr
+        if vorbei or len(teil) < PAGE_LIMIT:
+            break
+    gefunden.sort(key=lambda l: int(l.get("id") or 0), reverse=True)
+    return gefunden
+
+
+def jobs_leser(root, token, seiten=8):
+    """run_id → {Job-Name: Zustand} aus `/actions/tasks` — oder None.
+
+    Nur fuer gruene Laeufe noetig: seit 1910 endet ein UEBERHOLTER Lauf mit
+    Lauf-Zustand `success`, obwohl er nichts geprueft und nichts ausgeliefert
+    hat. Unterscheiden laesst sich das nur an seinen Jobs (`/actions/runs/<id>/
+    jobs` gibt es in dieser Forgejo-Fassung nicht, Karte 0.64)."""
+    zwischen = {}
+    # `kleinste`: die aelteste schon gelesene Lauf-Nummer. Die Liste kommt
+    # neueste zuerst; ist sie unter run_id angekommen, stehen dessen Jobs
+    # vollstaendig im Zwischenspeicher, und weiterlesen braucht es nicht.
+    stand = {"seite": 0, "ende": False, "kleinste": None}
+
+    def lesen(run_id):
+        while (not stand["ende"] and stand["seite"] < seiten
+               and (stand["kleinste"] is None or stand["kleinste"] >= run_id)):
+            stand["seite"] += 1
+            frage = urllib.parse.urlencode({"page": stand["seite"], "limit": PAGE_LIMIT})
+            daten = melden.read_json("%s/actions/tasks?%s" % (root, frage), token)
+            teil = (daten or {}).get("workflow_runs")
+            if not isinstance(teil, list) or not teil:
+                stand["ende"] = True
+                break
+            for task in teil:
+                nummer = task.get("run_number")
+                if nummer is None:
+                    continue
+                nummer = int(nummer)
+                zwischen.setdefault(nummer, {})[task.get("name") or ""] = (
+                    (task.get("status") or "").strip().lower())
+                if stand["kleinste"] is None or nummer < stand["kleinste"]:
+                    stand["kleinste"] = nummer
+            if len(teil) < PAGE_LIMIT:
+                stand["ende"] = True
+        return zwischen.get(run_id)
+
+    return lesen
+
+
+def ursache_finden(laeufe, jobs_von, schwelle_s):
+    """Ist der Rueckstand die Folge roter Laeufe?
+
+    `laeufe`: deploy.yml-Laeufe auf nicht ausgelieferten Commits, neueste zuerst.
+    Rueckgabe: ("rot", [Lauf-IDs des roten Blocks, neueste zuerst]) oder
+               ("anders", Grund) — dann bleibt es beim eigenen Ticket.
+
+    Gegangen wird vom neuesten Lauf rueckwaerts:
+      * wartend / laufend — die Schlange, kein Urteil. AUSSER ein Lauf laeuft
+        schon laenger als die Schwelle: das ist ein Haenger und nicht die Folge
+        eines roten Laufs davor.
+      * gruen, aber das Gate und jeder andere Job ausser `ueberholt`
+        uebersprungen — ein ueberholter Lauf (1910), er hat an einen neueren
+        abgegeben. Kein Urteil.
+      * rot — gehoert zum roten Block.
+      * alles andere (gruen und wirklich gearbeitet, abgebrochen, Jobs nicht
+        lesbar) — beendet den Block. Liegt davor noch kein roter Lauf, ist der
+        Rueckstand eben NICHT die Folge eines roten.
+    """
+    rote = []
+    for lauf in laeufe:
+        lauf_id = int(lauf.get("id") or 0)
+        zustand = (lauf.get("status") or "").strip().lower()
+        if zustand in AKTIV:
+            if rote:
+                continue
+            seit = zeit(lauf.get("started"))
+            if (zustand == "running" and seit is not None and seit.year > 1970
+                    and (jetzt() - seit).total_seconds() >= schwelle_s):
+                return "anders", "Lauf %s läuft seit %s" % (
+                    lauf_id, dauer((jetzt() - seit).total_seconds()))
+            continue
+        if zustand == "failure":
+            rote.append(lauf_id)
+            continue
+        if zustand == "success":
+            jobs = jobs_von(lauf_id)
+            # Ueberholt nur, wenn das Gate SELBST als uebersprungen gelesen ist —
+            # eine halb gelesene Job-Liste ohne Gate beweist nichts.
+            if (jobs and jobs.get("core-flows-gate") == "skipped"
+                    and all(status == "skipped" for name, status in jobs.items()
+                            if name != "ueberholt")):
+                continue
+            if rote:
+                break
+            if not jobs:
+                return "anders", "Jobs von Lauf %s nicht lesbar" % lauf_id
+            return "anders", "Lauf %s ist grün, ausgeliefert ist trotzdem nicht" % lauf_id
+        if rote:
+            break
+        return "anders", "Lauf %s endete mit „%s“" % (lauf_id, zustand or "?")
+    if rote:
+        return "rot", rote
+    return "anders", "kein roter Lauf auf den nicht ausgelieferten Commits"
+
+
+def offene_deploy_tickets(api, token):
+    """Offene Tickets der roten Laeufe: [(Nummer, Body)] — oder None.
+
+    Der Titel des Waechters selbst zaehlt nicht, und der Titel des Stillstands
+    auch nicht: beide nennen Laeufe nur als Auskunft, nicht als ihre Ursache."""
+    tickets = []
+    for seite in range(1, melden.MAX_PAGES + 1):
+        frage = urllib.parse.urlencode(
+            {"state": "open", "type": "issues", "limit": PAGE_LIMIT, "page": seite})
+        status, leib = melden.request("GET", "%s?%s" % (api, frage), token)
+        if status != 200 or leib is None:
+            return None
+        try:
+            teil = json.loads(leib)
+        except ValueError:
+            return None
+        if not isinstance(teil, list):
+            return None
+        for issue in teil:
+            titel = (issue.get("title") or "").strip()
+            if not titel.startswith(MARKER_DEPLOY):
+                continue
+            if titel in (TITEL_STILLSTAND, TITEL_WAECHTER_AUSFALL):
+                continue
+            if issue.get("number") is None:
+                continue
+            tickets.append((issue.get("number"), issue.get("body") or ""))
+        if len(teil) < PAGE_LIMIT:
+            break
+    return tickets
+
+
+def laeufe_im_text(text):
+    return set(int(n) for n in LAUF_VERWEIS.findall(text or ""))
+
+
+def ticket_der_ursache(api, token, rote):
+    """(Nummer, Kommentare) des offenen Tickets, das den neuesten roten Lauf des
+    Blocks nennt — oder None. Kommentare zaehlen mit: ein roter Lauf, der auf
+    ein schon offenes Ticket trifft, steht nur in dessen „Schon wieder"."""
+    tickets = offene_deploy_tickets(api, token)
+    if not tickets:
+        return None
+    gelesen = []
+    for nummer, body in tickets:
+        kommentare = melden.read_json("%s/%s/comments" % (api, nummer), token)
+        if not isinstance(kommentare, list):
+            continue  # nicht lesbar → dieses Ticket kann nichts belegen
+        genannt = laeufe_im_text(body)
+        for k in kommentare:
+            genannt |= laeufe_im_text((k or {}).get("body"))
+        gelesen.append((nummer, kommentare, genannt))
+    for lauf_id in rote:
+        for nummer, kommentare, genannt in gelesen:
+            if lauf_id in genannt:
+                return nummer, kommentare, lauf_id
+    return None
+
+
+def anhang_schluessel(frontend):
+    return MARKER_ANHANG % " ".join(
+        "%s=%s" % (k, (v or "?")[:12]) for k, v in sorted(frontend.items()))
+
+
+def anhang_text(befunde, tip, frontend, root, token, lauf_id, schluessel):
+    zeilen = [
+        "**Deploy-Wächter: dieser Rückstand folgt aus Lauf `%s`, für den dieses "
+        "Ticket offen ist.** Darum steht die Messung hier und nicht in einem "
+        "eigenen Ticket „Stand von main ist nicht ausgeliefert“." % lauf_id,
+        "",
+    ]
+    zeilen += messung_text(befunde, tip, frontend, root, token)
+    zeilen.append("_Einmal je ausgeliefertem Stand. Wird dieses Ticket geschlossen, "
+                  "während der Rückstand bleibt, meldet der Wächter ihn als eigenes "
+                  "Ticket._")
+    zeilen.append("")
+    zeilen.append(schluessel)
+    return "\n".join(zeilen)
+
+
+def an_ursache_haengen(api, token, root, commits, befunde, tip, frontend, schwelle_h):
+    """True, wenn der Rueckstand am Ticket seiner Ursache steht (jetzt angehaengt
+    oder schon in diesem Stillstand) — dann KEIN eigenes Ticket. Jedes False
+    heisst: eigenes Ticket wie bisher."""
+    try:
+        return _an_ursache_haengen(api, token, root, commits, befunde, tip,
+                                   frontend, schwelle_h)
+    except Exception as e:  # ein Stolpern darf die Meldung nicht kosten
+        print("[waechter] Ursachen-Suche gestolpert (%s) — eigenes Ticket." % e)
+        return False
+
+
+def _an_ursache_haengen(api, token, root, commits, befunde, tip, frontend, schwelle_h):
+    if melden.offenes_issue_finden(api, token, TITEL_STILLSTAND) is not None:
+        return False  # schon als Stillstand gemeldet — report-failure schweigt dazu
+    laeufe = laeufe_holen(root, token, rueckstand_shas(commits, befunde))
+    if laeufe is None:
+        print("[waechter] Lauf-Liste nicht lesbar — eigenes Ticket.")
+        return False
+    art, was = ursache_finden(laeufe, jobs_leser(root, token), schwelle_h * 3600)
+    if art != "rot":
+        print("[waechter] Ursache ist kein roter Lauf (%s) — eigenes Ticket." % was)
+        return False
+    treffer = ticket_der_ursache(api, token, was)
+    if treffer is None:
+        print("[waechter] Rote Läufe %s, aber kein offenes Ticket nennt sie — "
+              "eigenes Ticket." % ", ".join(str(r) for r in was))
+        return False
+    nummer, kommentare, lauf_id = treffer
+    schluessel = anhang_schluessel(frontend)
+    if any(schluessel in ((k or {}).get("body") or "") for k in kommentare):
+        print("[waechter] Rückstand steht schon an #%s (Lauf %s) — nichts Neues."
+              % (nummer, lauf_id))
+        return True
+    status, _ = melden.request(
+        "POST", "%s/%s/comments" % (api, nummer), token,
+        {"body": anhang_text(befunde, tip, frontend, root, token, lauf_id, schluessel)})
+    if status not in (200, 201):
+        print("[waechter] Anhang an #%s nicht angekommen (HTTP %s) — eigenes Ticket."
+              % (nummer, status))
+        return False
+    print("[waechter] Rückstand an #%s gehängt (Folge von Lauf %s) — kein eigenes Ticket."
+          % (nummer, lauf_id))
+    return True
 
 
 # ── Entwarnung (Deckblatt 1546) ──────────────────────────────────────────────
@@ -679,6 +1002,9 @@ def main():
     if not ueber:
         print("[waechter] Unter der Schwelle — das ist der normale Lauf der Schlange, "
               "keine Meldung.")
+        return 0
+
+    if an_ursache_haengen(api, token, root, commits, ueber, tip, frontend, schwelle_h):
         return 0
 
     payload = {

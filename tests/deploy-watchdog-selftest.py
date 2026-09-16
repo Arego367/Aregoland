@@ -15,6 +15,7 @@ Von Hand:  python3 tests/deploy-watchdog-selftest.py
 
 import datetime
 import importlib.util
+import json
 import os
 import re
 import subprocess
@@ -702,6 +703,180 @@ pruefe("kein offenes Ticket → main() schreibt nichts",
 rc, gerufen = main_lauf("7" * 40)
 pruefe("Rueckstand unter der Schwelle → main() entwarnt NICHT (nur weil er\n       schweigt, ist nichts wieder da)",
        rc == 0 and [m for m, _, _ in gerufen if m == "POST"] == [])
+
+# ── Folge statt eigenes Ticket (Deckblatt 1284, Schritt F) ─────────────────
+# Ein Rueckstand, der aus einem roten Lauf mit OFFENEM Ticket folgt, wird an
+# dieses Ticket gehaengt statt als eigenes ★★-Ticket gemeldet. Geprueft werden
+# BEIDE Richtungen — die, die ein Ticket spart, und alle, in denen das eigene
+# Ticket bleiben muss, weil es sonst niemand meldet.
+print()
+print("Folge eines roten Laufs (Anhang statt eigenes Ticket):")
+
+
+def lauf(lauf_id, zustand, sha="a" * 40, started=None):
+    return {"id": lauf_id, "workflow_id": "deploy.yml", "commit_sha": sha,
+            "status": zustand, "started": started or "1970-01-01T00:00:00Z"}
+
+
+UEBERHOLT = {"ueberholt": "success", "core-flows-gate": "skipped",
+             "deploy": "skipped", "deploy-manual": "skipped"}
+GEARBEITET = {"ueberholt": "success", "core-flows-gate": "success",
+              "deploy": "success", "deploy-manual": "skipped"}
+jobs_fest = {21: UEBERHOLT, 22: GEARBEITET}.get
+schwelle_s = 2 * 3600
+
+pruefe("roter Lauf ist der neueste → rot",
+       w.ursache_finden([lauf(20, "failure")], jobs_fest, schwelle_s) == ("rot", [20]))
+pruefe("wartender Lauf davor ist die Schlange, kein Urteil → rot",
+       w.ursache_finden([lauf(23, "waiting"), lauf(20, "failure")], jobs_fest, schwelle_s)
+       == ("rot", [20]))
+pruefe("ueberholter gruener Lauf dazwischen zaehlt nicht → rot",
+       w.ursache_finden([lauf(21, "success"), lauf(20, "failure")], jobs_fest, schwelle_s)
+       == ("rot", [20]))
+pruefe("mehrere rote hintereinander bilden einen Block, neueste zuerst",
+       w.ursache_finden([lauf(25, "failure"), lauf(21, "success"), lauf(20, "failure")],
+                        jobs_fest, schwelle_s) == ("rot", [25, 20]))
+pruefe("der Block endet an einem gruenen Lauf, der wirklich gearbeitet hat",
+       w.ursache_finden([lauf(25, "failure"), lauf(22, "success"), lauf(20, "failure")],
+                        jobs_fest, schwelle_s) == ("rot", [25]))
+
+art, _ = w.ursache_finden([lauf(22, "success"), lauf(20, "failure")], jobs_fest, schwelle_s)
+pruefe("GEGENRICHTUNG: gruener Lauf hat gearbeitet, trotzdem nichts ausgeliefert → eigenes Ticket",
+       art == "anders")
+art, _ = w.ursache_finden([], jobs_fest, schwelle_s)
+pruefe("GEGENRICHTUNG: gar kein Lauf → eigenes Ticket", art == "anders")
+art, _ = w.ursache_finden([lauf(20, "cancelled")], jobs_fest, schwelle_s)
+pruefe("GEGENRICHTUNG: gestorbener Lauf → eigenes Ticket", art == "anders")
+alt = (w.jetzt() - datetime.timedelta(hours=3)).isoformat()
+art, _ = w.ursache_finden([lauf(26, "running", started=alt), lauf(20, "failure")],
+                          jobs_fest, schwelle_s)
+pruefe("GEGENRICHTUNG: Lauf haengt laenger als die Schwelle (Bau-Lock) → eigenes Ticket, "
+       "auch mit rotem Lauf dahinter", art == "anders")
+frisch = (w.jetzt() - datetime.timedelta(minutes=10)).isoformat()
+pruefe("ein gerade laufender Lauf ist kein Haenger",
+       w.ursache_finden([lauf(26, "running", started=frisch), lauf(20, "failure")],
+                        jobs_fest, schwelle_s)[0] == "rot")
+art, _ = w.ursache_finden([lauf(27, "success"), lauf(20, "failure")], jobs_fest, schwelle_s)
+pruefe("GEGENRICHTUNG: Jobs eines gruenen Laufs nicht lesbar → eigenes Ticket", art == "anders")
+art, _ = w.ursache_finden([lauf(28, "success"), lauf(20, "failure")],
+                          {28: {"ueberholt": "success", "deploy-manual": "skipped"}}.get,
+                          schwelle_s)
+pruefe("GEGENRICHTUNG: halbe Job-Liste ohne Gate gilt nicht als ueberholt", art == "anders")
+
+pruefe("Lauf-Verweis trennt 538 von 5380",
+       w.laeufe_im_text("**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/5380\n") == {5380})
+
+# Der ganze Weg durch main(), mit untergeschobener request()-Funktion.
+TIP_ROT = "4" * 40
+GELIEFERT_ROT = "5" * 40
+GATE_TITEL = "[Deploy-Failure] Kern-Ablauf-Gate rot — Deploy gestoppt"
+
+
+def folge_lauf(laeufe, tickets, kommentare=None, tasks=(), post_status=201,
+               kommentare_status=200):
+    """tickets: [(Nummer, Titel, Body)] — das sind die OFFENEN."""
+    gerufen = []
+    kommentare = kommentare or {}
+
+    def falsches_request(methode, url, token, payload=None):
+        gerufen.append((methode, url, payload))
+        if methode == "POST":
+            return post_status, '{"id": 9}'
+        if "/branches/" in url:
+            return 200, '{"commit": {"id": "%s"}}' % TIP_ROT
+        if "/commits?" in url:
+            return 200, json.dumps([
+                {"sha": TIP_ROT, "created": (w.jetzt() - datetime.timedelta(hours=3)).isoformat(),
+                 "files": [{"filename": "src/app/App.tsx"}]},
+                {"sha": GELIEFERT_ROT, "created": (w.jetzt() - datetime.timedelta(hours=5)).isoformat(),
+                 "files": [{"filename": "src/app/App.tsx"}]},
+            ])
+        if "/contents/signaling-server" in url:
+            return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
+        if "/actions/runs" in url:
+            return 200, json.dumps({"workflow_runs": laeufe})
+        if "/actions/tasks" in url:
+            return 200, json.dumps({"workflow_runs": list(tasks)})
+        if url.endswith("/comments"):
+            nummer = int(url.rsplit("/", 2)[-2])
+            if kommentare_status != 200:
+                return kommentare_status, None
+            return 200, json.dumps(kommentare.get(nummer, []))
+        if "/issues?" in url:
+            return 200, json.dumps([{"number": n, "title": t, "body": b} for n, t, b in tickets])
+        return 200, "[]"
+
+    pfad = messung("frontend app %s\nfrontend dev %s\n"
+                   "signaling aregoland-signaling server.js %s\n"
+                   % (GELIEFERT_ROT, GELIEFERT_ROT, BLOB))
+    ziel = messung("")
+    os.remove(ziel)
+    melden.request = falsches_request
+    os.environ["REPO_API"] = "https://example.invalid/api/v1/repos/a/b/issues"
+    os.environ["FORGEJO_TOKEN"] = "test"
+    alte_argv = sys.argv
+    try:
+        sys.argv = ["deploy-watchdog.py", pfad, ziel]
+        rc = w.main()
+    finally:
+        melden.request = echtes_request
+        sys.argv = alte_argv
+    posts = [(u, p) for m, u, p in gerufen if m == "POST"]
+    return rc, os.path.exists(ziel), posts
+
+
+ROT = [lauf(40, "failure", sha=TIP_ROT)]
+GATE_TICKET = (7, GATE_TITEL, "**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/40\n")
+KOMMENTAR_URL = "https://example.invalid/api/v1/repos/a/b/issues/7/comments"
+
+rc, ticket, posts = folge_lauf(ROT, [GATE_TICKET])
+pruefe("roter Lauf mit offenem Ticket → Messung als Kommentar an DIESES Ticket, kein eigenes",
+       rc == 0 and not ticket and [u for u, _ in posts] == [KOMMENTAR_URL])
+pruefe("der Anhang traegt die Messung und den Stillstands-Schluessel",
+       posts and "Nicht ausgeliefert" in posts[0][1]["body"]
+       and w.anhang_schluessel({"app": GELIEFERT_ROT, "dev": GELIEFERT_ROT}) in posts[0][1]["body"])
+
+rc, ticket, posts = folge_lauf(
+    ROT, [(7, GATE_TITEL, "**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/39\n")],
+    kommentare={7: [{"body": "**Schon wieder** …\n**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/40\n"}]})
+pruefe("der rote Lauf steht nur im „Schon wieder“-Kommentar → wird trotzdem gefunden",
+       not ticket and [u for u, _ in posts] == [KOMMENTAR_URL])
+
+schluessel = w.anhang_schluessel({"app": GELIEFERT_ROT, "dev": GELIEFERT_ROT})
+rc, ticket, posts = folge_lauf(ROT, [GATE_TICKET], kommentare={7: [{"body": "x\n" + schluessel}]})
+pruefe("zweiter Waechter-Lauf im selben Stillstand → weder Kommentar noch Ticket",
+       rc == 0 and not ticket and posts == [])
+
+rc, ticket, posts = folge_lauf(ROT, [])
+pruefe("GEGENRICHTUNG: Ticket des roten Laufs ist GESCHLOSSEN → eigenes Ticket (P16)",
+       rc == 0 and ticket and posts == [])
+rc, ticket, posts = folge_lauf(
+    ROT, [(7, GATE_TITEL, "**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/400\n")])
+pruefe("GEGENRICHTUNG: offenes Ticket nennt einen ANDEREN Lauf → eigenes Ticket",
+       ticket and posts == [])
+rc, ticket, posts = folge_lauf(
+    [lauf(41, "success", sha=TIP_ROT), lauf(40, "failure", sha=TIP_ROT)], [GATE_TICKET],
+    tasks=[{"run_number": 41, "name": n, "status": st} for n, st in GEARBEITET.items()])
+pruefe("GEGENRICHTUNG: gruener Lauf nach dem roten, trotzdem nichts ausgeliefert → eigenes Ticket",
+       ticket and posts == [])
+rc, ticket, posts = folge_lauf(
+    [lauf(41, "success", sha=TIP_ROT), lauf(40, "failure", sha=TIP_ROT)], [GATE_TICKET],
+    tasks=[{"run_number": 41, "name": n, "status": st} for n, st in UEBERHOLT.items()])
+pruefe("ueberholter gruener Lauf nach dem roten (Job-Liste gelesen) → Anhang",
+       not ticket and [u for u, _ in posts] == [KOMMENTAR_URL])
+rc, ticket, posts = folge_lauf([], [GATE_TICKET])
+pruefe("GEGENRICHTUNG: kein Lauf auf den offenen Commits → eigenes Ticket",
+       ticket and posts == [])
+rc, ticket, posts = folge_lauf(ROT, [(7, "[Deploy-Failure] Stand von main ist nicht ausgeliefert",
+                                      "Lauf http://forgejo:3000/A/b/actions/runs/40")])
+pruefe("offenes Stillstands-Ticket zaehlt nicht als Ursache → Meldung wie bisher "
+       "(report-failure schweigt dann selbst)", ticket and posts == [])
+rc, ticket, posts = folge_lauf(ROT, [GATE_TICKET], post_status=500)
+pruefe("GEGENRICHTUNG: Anhang nicht angekommen → eigenes Ticket, nichts verschluckt",
+       ticket and len(posts) == 1)
+rc, ticket, posts = folge_lauf(ROT, [GATE_TICKET], kommentare_status=500)
+pruefe("GEGENRICHTUNG: Kommentare nicht lesbar → eigenes Ticket",
+       ticket and posts == [])
 
 print()
 if FEHLER:
