@@ -24,8 +24,12 @@
  *     (ein Geschwister auf altem Stand kennt das Filter-Feld nicht und schickt
  *     alles; die Wahl des Nutzers gilt trotzdem).
  *  5. Ist der erste gefilterte Voll-Stand GANZ übernommen, ist die Sache `done` —
- *     ab da läuft der Abgleich wieder ungefiltert (nur noch Deltas: NEUE
- *     Änderungen sollen immer kommen, unabhängig von der Einmal-Wahl). Konnte
+ *     ab da fragt der Transport wieder ohne Filter. Die WAHL gilt aber weiter
+ *     ({@link activeRestoreFilter}): sie spricht über einen Zeitpunkt, nicht über
+ *     die Geschwister, die beim Koppeln erreichbar waren. Ein Geschwister, dem
+ *     dieses Gerät noch nie begegnet ist, schickt später seinen Voll-Stand — was
+ *     darin abgewählt und älter als die Wahl ist, bleibt draußen; NEUE Änderungen
+ *     kommen immer, unabhängig von der Einmal-Wahl. Konnte
  *     dieses Gerät etwas nicht übernehmen (Topf unbekannt, Speicher voll), bleibt
  *     die Phase auf `chosen` und der Merker stehen (`sync-engine.ts`,
  *     `applyState`): der nächste Stand kommt wieder gefiltert, die Wahl gilt
@@ -391,28 +395,36 @@ export function completeRestore(): void {
 }
 
 /**
- * Der Filter für die laufende Rückhol-Phase — `null`, wenn gerade nicht
- * gefiltert wird (normales Gerät, offene Frage oder fertige Rückholung).
+ * Der Filter, den der EMPFÄNGER anwendet — `null`, wenn nichts zu filtern ist
+ * (normales Gerät, offene Frage, oder eine Wahl, die nichts ausließ).
  * Enthält die abgewählten Gruppen und die Zeit-Grenze; die Grundlagen sind von
  * beidem ausgenommen (sie stehen nie in `skipGroups`, und die Zeit-Grenze
  * überspringt sie in {@link filterDropsByAge}).
  *
- * Das ist der Filter, den der EMPFÄNGER anwendet. Was die Anfrage mitträgt,
- * sagt {@link requestRestoreFilter}.
+ * Er gilt in `chosen` UND in `done`. Die Wahl spricht über das, was es beim
+ * Wählen gab, gleich welches Geschwister es bringt und wann — auch eines, das
+ * erst nach dem Koppeln zum ersten Mal auftaucht und seinen Voll-Stand schickt.
+ * In `done` hält darum eine abgewählte Gruppe nur zurück, was vor der Wahl lag
+ * ({@link RestoreFilter.skipBeforeMs}); ohne lesbaren Wahl-Zeitpunkt entfällt
+ * die Abwahl dort ganz, statt auch Neues für immer abzuweisen.
+ *
+ * Was die Anfrage mitträgt, sagt {@link requestRestoreFilter}.
  */
 export function activeRestoreFilter(): RestoreFilter | null {
-  if (getRestorePhase() !== "chosen") return null;
+  const phase = getRestorePhase();
+  if (phase !== "chosen" && phase !== "done") return null;
   const choice = loadRestoreChoice();
   if (!choice) return null;
   const keep = new Set([...choice.groups, ...alwaysGroupIds()]);
   const skipGroups = RESTORE_GROUPS.filter((g) => !keep.has(g.id)).map((g) => g.id);
+  const decidedMs = Date.parse(choice.decidedAt);
   const filter: RestoreFilter = {};
-  if (skipGroups.length) {
+  if (skipGroups.length && (Number.isFinite(decidedMs) || phase === "chosen")) {
     filter.skipGroups = skipGroups;
-    const decidedMs = Date.parse(choice.decidedAt);
     if (Number.isFinite(decidedMs)) filter.skipBeforeMs = decidedMs;
   }
   if (choice.minUpdatedAtMs != null) filter.minUpdatedAtMs = choice.minUpdatedAtMs;
+  if (phase === "done" && !filter.skipGroups && filter.minUpdatedAtMs == null) return null;
   return filter;
 }
 
@@ -424,6 +436,11 @@ export function activeRestoreFilter(): RestoreFilter | null {
  * Zeit-Grenze bleibt, denn sie hält nie etwas Neues zurück.
  */
 export function requestRestoreFilter(): RestoreFilter | null {
+  // Nach der Rückholung fragt der Transport wieder ohne Filter; die Wahl setzt
+  // dann allein der Empfänger durch. Ein Geschwister auf altem Stand kennt
+  // `skipBeforeMs` nicht und hielte eine abgewählte Gruppe als ganzen Topf
+  // zurück — auch das, was nach der Wahl neu entstand.
+  if (getRestorePhase() !== "chosen") return null;
   const filter = activeRestoreFilter();
   if (!filter || !loadRestoreChoice()?.retrying) return filter;
   return filter.minUpdatedAtMs != null ? { minUpdatedAtMs: filter.minUpdatedAtMs } : {};

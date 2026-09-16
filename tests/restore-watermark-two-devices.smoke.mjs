@@ -1,6 +1,6 @@
-// Two real devices, one account: what comes back after pairing, and what never does.
+// Real devices, one account: what comes back after pairing, and what never does.
 //
-// Each device is a worker thread — its own storage, its own module instances
+// Two devices, and a third that only shows up after pairing. Each device is a worker thread — its own storage, its own module instances
 // (engine, transport, group store). They talk through the REAL transport path:
 // `onPeerReachable` builds the request, the engine answers, the answer goes back
 // through `injectEvent`. Only the wire itself (WebRTC + encryption) is replaced.
@@ -10,7 +10,8 @@ import { Worker, isMainThread, parentPort, workerData } from "node:worker_thread
 
 if (!isMainThread) {
   // ── Device side ───────────────────────────────────────────────────────────
-  const { name, peer, seed, registerGroups, rejectKey, oldSender } = workerData;
+  const { name, seed, registerGroups, rejectKey, oldSender } = workerData;
+  const reachable = new Set();
   const store = new Map(seed);
   let rejecting = !!rejectKey;
   globalThis.localStorage = {
@@ -61,13 +62,14 @@ if (!isMainThread) {
   sync.encodeEnvelope = async (event) => event;
   sync.mesh = {
     sendTo: (to, event) => parentPort.postMessage({ kind: "wire", from: name, to, event }),
-    reachablePeerIds: () => [peer],
+    reachablePeerIds: () => [...reachable],
     setPeers: async () => {},
     nudgeAll: () => {},
   };
 
   const report = () => ({
     groupHere: !!groups.loadGroupMeta("g-fussball"),
+    tabletGroupHere: !!groups.loadGroupMeta("g-tablet"),
     peerSeq: JSON.parse(store.get("aregoland_sync_peer_seq") ?? "null"),
     phase: rc.getRestorePhase(),
     tasks: tasks.map((t) => t.id),
@@ -81,19 +83,19 @@ if (!isMainThread) {
         if (oldSender && msg.event?.type === "sync_state_request" && msg.event.restore) delete msg.event.restore.skipBeforeMs;
         sync.injectEvent(msg.event, msg.from);
       }
-      else if (msg.cmd === "meet") { sync.snapshotReqAt.clear(); sync.onPeerReachable(peer); }
+      else if (msg.cmd === "meet") { reachable.add(msg.peer); sync.snapshotReqAt.clear(); sync.onPeerReachable(msg.peer); }
       else if (msg.cmd === "pair") { ds.markDeviceNeedsInitialSnapshot(); sync.needsInitialSnapshot = true; }
       else if (msg.cmd === "createGroup") {
-        groups.saveGroupMeta({ id: "g-fussball", name: "Fußball", createdAt: new Date(Date.now() - 86_400_000).toISOString() });
-        groups.saveGroupMembers("g-fussball", [{ deviceId: "HANDY", displayName: "Ich", role: "owner" }]);
+        groups.saveGroupMeta({ id: msg.groupId ?? "g-fussball", name: "Fußball", createdAt: new Date(Date.now() - 86_400_000).toISOString() });
+        groups.saveGroupMembers(msg.groupId ?? "g-fussball", [{ deviceId: "HANDY", displayName: "Ich", role: "owner" }]);
         // The circle is old: its live change was delivered and acknowledged long
         // ago. Only the state exchange can bring it to a device paired today.
-        store.delete("aregoland_device_sync_outbox");
+        if (!msg.keepOutbox) store.delete("aregoland_device_sync_outbox");
       } else if (msg.cmd === "createTask") {
         const t = { id: msg.id2 ?? msg.taskId, updatedAt: new Date().toISOString() };
         tasks.push(t);
         engine.syncUpsert(engine.definePot("task"), t);
-        store.delete("aregoland_device_sync_outbox");
+        if (!msg.keepOutbox) store.delete("aregoland_device_sync_outbox");
       } else if (msg.cmd === "rows") {
         const rows = rc.summarizeOffers(rc.listRestoreOffers(), "?").filter((r) => r.items > 0);
         parentPort.postMessage({ kind: "reply", id: msg.id, value: rows.map((r) => `${r.id}:${r.items}`) });
@@ -118,9 +120,9 @@ if (!isMainThread) {
   let seq = 0;
   const waiting = new Map();
 
-  function spawn(name, peer, opts = {}) {
+  function spawn(name, _peer, opts = {}) {
     const w = new Worker(new URL(import.meta.url), {
-      workerData: { name, peer, seed: opts.seed ?? [], registerGroups: opts.registerGroups ?? true, rejectKey: opts.rejectKey ?? null, oldSender: !!opts.oldSender },
+      workerData: { name, seed: opts.seed ?? [], registerGroups: opts.registerGroups ?? true, rejectKey: opts.rejectKey ?? null, oldSender: !!opts.oldSender },
     });
     return new Promise((resolve) => {
       w.on("message", (msg) => {
@@ -144,7 +146,7 @@ if (!isMainThread) {
     const until = Date.now() + 5000;
     while ((inFlight > 0 || Date.now() - lastWire < 400) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
   }
-  async function meet() { await call("PC", { cmd: "meet" }); await call("HANDY", { cmd: "meet" }); await settle(); }
+  async function meet(a = "PC", b = "HANDY") { await call(a, { cmd: "meet", peer: b }); await call(b, { cmd: "meet", peer: a }); await settle(); }
   async function stop(name) { await settle(); inFlight = 0; await devices.get(name).terminate(); devices.delete(name); }
 
   const ALL_ROWS = ["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"];
@@ -183,7 +185,7 @@ if (!isMainThread) {
   ok("unticking the catch-all no longer takes the circle", catchAll.first.groupHere);
 
   // The choice still holds: whoever unticks circles does not get them — ever.
-  const noCircles = await scenario("user unticks „Kreise und Momente“", { keep: without("circles") });
+  const noCircles = await scenario("user unticks „Kreise“", { keep: without("circles") });
   ok("unticked circle does not arrive", !noCircles.first.groupHere);
   ok("… a decided skip lets the watermark move (the choice is the reason)", !!noCircles.first.peerSeq?.HANDY);
   ok("… and it does not come on the next meeting either", !noCircles.later.groupHere);
@@ -214,6 +216,53 @@ if (!isMainThread) {
   ok("… the choice still holds after the update", !skew.later.tasks.includes("t-old"));
   ok("… and now the watermark moves and the restore is done", !!skew.later.peerSeq?.HANDY && skew.later.phase === "done");
   ok("… and what was new while waiting is still there", skew.later.tasks.includes("t-new"));
+  }
+
+  // ── A sibling that shows up only after pairing ───────────────────────────
+  // The choice speaks about a point in time, not about the devices that were
+  // reachable while pairing. The tablet sleeps through the pairing; when it wakes
+  // up, this device has never met it and gets its FULL state.
+  {
+    console.log("\n── the tablet was off while pairing; it shows up afterwards");
+    await spawn("HANDY", "PC");
+    await spawn("TABLET", "PC");
+    await spawn("PC", "HANDY");
+    await call("HANDY", { cmd: "createGroup" });
+    await call("HANDY", { cmd: "createTask", taskId: "t-old" });
+    // The tablet never got its changes acknowledged: they still wait in its
+    // outbox and go out as single changes the moment it meets anyone.
+    await call("TABLET", { cmd: "createGroup", groupId: "g-tablet", keepOutbox: true });
+    await call("TABLET", { cmd: "createTask", taskId: "t-old-tablet", keepOutbox: true });
+    await call("PC", { cmd: "pair" });
+    await meet("PC", "HANDY");
+    await call("PC", { cmd: "choose", groups: without("circles", "tasks") });
+    await settle();
+    const afterPairing = await call("PC", { cmd: "report" });
+    console.log("  after pairing with the phone:", JSON.stringify(afterPairing));
+    // After the choice, the tablet gets something NEW in an unticked row.
+    await new Promise((r) => setTimeout(r, 5));
+    await call("TABLET", { cmd: "createTask", taskId: "t-new-tablet", keepOutbox: true });
+    await meet("PC", "TABLET");
+    const afterTablet = await call("PC", { cmd: "report" });
+    console.log("  after the tablet shows up:   ", JSON.stringify(afterTablet));
+    ok("counter-check: the restore is done before the tablet shows up", afterPairing.phase === "done" && !afterPairing.groupHere);
+    ok("the tablet exchange really happened: its watermark moved", !!afterTablet.peerSeq?.TABLET);
+    ok("a sibling met only after pairing does not bring an unticked circle from before the choice", !afterTablet.tabletGroupHere);
+    ok("… nor an unticked task from before the choice", !afterTablet.tasks.includes("t-old-tablet"));
+    ok("… but something NEW in the unticked row still arrives", afterTablet.tasks.includes("t-new-tablet"));
+
+    // The way back that exists today: pair this device again. The question comes
+    // again, and a new choice replaces the old one.
+    await call("PC", { cmd: "pair" });
+    await meet("PC", "HANDY");
+    await meet("PC", "TABLET");
+    await call("PC", { cmd: "choose", groups: ALL_ROWS });
+    await settle();
+    const repaired = await call("PC", { cmd: "report" });
+    console.log("  after pairing again, all kept:", JSON.stringify(repaired));
+    ok("pairing again with every row kept brings back what was unticked before", repaired.groupHere && repaired.tasks.includes("t-old"));
+    ok("… from every sibling reachable at that moment", repaired.tabletGroupHere && repaired.tasks.includes("t-old-tablet"));
+    await stop("HANDY"); await stop("TABLET"); await stop("PC");
   }
 
   // Full storage: the circle could not be stored, the app is closed.

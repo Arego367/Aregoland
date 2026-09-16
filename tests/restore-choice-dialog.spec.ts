@@ -67,11 +67,18 @@ test.describe('Neuverbinden — was soll zurückkommen?', () => {
 
     // 1708: Kreise und Momente stehen unter ihrem Namen — nicht unter einem Wort,
     // unter dem niemand seine Gruppen vermutet.
-    await expect(page.getByRole('switch', { name: 'Kreise und Momente' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Kreise', exact: true })).toBeVisible();
     await expect(page.getByText(/10 Einträge · 4 KB · von Altes Handy/)).toBeVisible();
+    // Keine Zeile wirft mehr weg, als dasteht: was der Titel nicht nennt, sagt
+    // eine eigene Zeile darunter — nicht an die Mengen-Zeile gehängt.
+    await expect(page.getByText(/^Mit Momenten, Pinnwand, Abstimmungen, Kosten teilen/)).toBeVisible();
+    await expect(page.getByText(/^Mit Einkaufsliste, Essensplan, Kochbuch/)).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Taschengeld' })).toBeVisible();
+    await expect(page.getByRole('switch', { name: 'Geld', exact: true })).toHaveCount(0);
     // Das Auffangbecken sagt, was darin liegt.
     await expect(page.getByRole('switch', { name: 'Aus einer neueren App-Fassung' })).toBeVisible();
-    await expect(page.getByText(/noch nicht kennt\. Sie kommen erst nach einem Update/)).toBeVisible();
+    await expect(page.getByText(/^Daten, die diese App-Fassung noch nicht kennt\. Sie kommen erst nach einem Update/)).toBeVisible();
+    await expect(page.getByText(/ · Daten, die/)).toHaveCount(0);
     await expect(page.getByText('Sonstiges')).toHaveCount(0);
   });
 

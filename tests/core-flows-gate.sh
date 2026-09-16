@@ -4141,8 +4141,16 @@ SMOKE_TESTS=(
   # die Rueckholung offen; die Wahl des Nutzers gilt dabei weiter (auch gegen ein
   # Geschwister auf dem Stand vor 1708); Neues in einer abgewaehlten Zeile kommt
   # trotzdem an; eine ENTSCHIEDENE Abwahl laesst den Merker vorruecken.
+  # DRITTES GERAET (1708j): die Wahl gilt ueber die Koppel-Phase hinaus. Ein
+  # Tablet, das beim Koppeln aus war und erst danach auftaucht, schickt seinen
+  # Voll-Stand und seine nie quittierten Einzel-Aenderungen — Abgewaehltes von vor
+  # der Wahl bleibt draussen, Neues kommt an. Gemessen VOR dem Umbau (Tester,
+  # auch schon vor 1708a): der abgewaehlte Bestand kam still doch an. Dazu der
+  # Weg zurueck, den es heute gibt: erneut koppeln, alles behalten, dann kommt
+  # es von jedem gerade erreichbaren Geschwister.
   # Mutanten, je rot: Merker immer vorruecken (5 bzw. auf dem Bau-Server 10),
-  # Wahl ohne Zeitpunkt (1), Wiederholung traegt die Abwahl weiter zum Sender (2).
+  # Wahl ohne Zeitpunkt (1), Wiederholung traegt die Abwahl weiter zum Sender (2),
+  # Wahl nur in der Phase `chosen` (2), Einzel-Aenderung ungefiltert (2).
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Kein Netz, keine Uhr-Abhaengigkeit ausser „jetzt".
   tests/restore-watermark-two-devices.smoke.mjs

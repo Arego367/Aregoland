@@ -6567,13 +6567,17 @@
       "calendar": "Kalender",
       "tasks": "Aufgaben und Listen",
       "diary": "Tagebuch",
-      "money": "Geld",
+      "money": "Taschengeld",
       "cloud": "Wolke-Verzeichnis",
       "world": "Welt",
-      "circles": "Kreise und Momente",
+      "circles": "Kreise",
       "other": "Aus einer neueren App-Fassung"
     },
-    "otherHint": "Daten, die diese App-Fassung noch nicht kennt. Sie kommen erst nach einem Update auf diesem Gerät an."
+    "groupHint": {
+      "tasks": "Mit Einkaufsliste, Essensplan, Kochbuch und Familien-Belohnungen.",
+      "circles": "Mit Momenten, Pinnwand, Abstimmungen, Kosten teilen, Budget, Stundenplan und „Wer bringt was“. Termine, Aufgaben, Listen und Chats eines Kreises kommen mit ihrer eigenen Zeile.",
+      "other": "Daten, die diese App-Fassung noch nicht kennt. Sie kommen erst nach einem Update auf diesem Gerät an."
+    }
   },
   "screenLoad": {
     "title": "Dieser Bildschirm ließ sich nicht laden.",

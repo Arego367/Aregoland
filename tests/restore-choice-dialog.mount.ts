@@ -39,6 +39,9 @@ export async function mountRestoreChoice(opts: MountOptions): Promise<void> {
         // 1708: Kreise und Momente — früher still im Auffangbecken.
         group: { n: 3, bytes: 1_500 },
         moment: { n: 7, bytes: 2_500 },
+        // „Aufgaben und Listen" hält auch das Kochbuch, „Taschengeld" nur Taschengeld.
+        recipe: { n: 4, bytes: 900 },
+        pocket_money_entry: { n: 5, bytes: 400 },
         // Ein Topf, den diese App-Fassung nicht kennt.
         pot_einer_neueren_fassung: { n: 2, bytes: 200 },
       },

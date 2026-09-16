@@ -176,9 +176,17 @@ ok(
 completeRestore();
 ok("Phase = done", getRestorePhase() === "done");
 ok(
-  "danach fließt wieder alles (die Einmal-Wahl darf den laufenden Abgleich nicht kastrieren)",
-  activeRestoreFilter() === null,
+  "danach fragt der Transport wieder ohne Filter (die Einmal-Wahl darf den laufenden Abgleich nicht kastrieren)",
+  requestRestoreFilter() === null,
 );
+// 1708: Die Wahl spricht über einen Zeitpunkt, nicht über die Geschwister, die
+// beim Koppeln erreichbar waren. Ein später erstmals getroffenes Geschwister
+// schickt seinen Voll-Stand — Abgewähltes von vor der Wahl bleibt draußen.
+const afterDone = activeRestoreFilter();
+ok("die Wahl gilt nach der Rückholung weiter", filterDropsEntry(afterDone, "cal_event", BEFORE));
+ok("… Neues nach der Wahl kommt an", !filterDropsEntry(afterDone, "cal_event", NOW + 1000));
+ok("… Gewähltes kommt an", !filterDropsEntry(afterDone, "chat_message", BEFORE));
+ok("… und die Zeit-Grenze gilt weiter", filterDropsEntry(afterDone, "chat_message", NOW - 90 * DAY));
 ok("die Verlaufs-Grenze bleibt aber bestehen", restoreHistoryFloor() !== null);
 
 // ── 7) „Nichts zurückholen" ────────────────────────────────────────────────
@@ -200,6 +208,10 @@ beginRestoreChoice();
 saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"], null, NOW);
 const all = activeRestoreFilter();
 ok("alles gewählt → nichts wird ausgelassen", !all.skipGroups || all.skipGroups.length === 0);
+completeRestore();
+ok("alles gewählt, Rückholung durch → nach der Rückholung gibt es gar keinen Filter", activeRestoreFilter() === null);
+beginRestoreChoice();
+saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cloud", "world", "circles", "other"], null, NOW);
 ok("… auch kein unbekannter Topf", !filterDropsEntry(all, "was_ganz_neues", BEFORE));
 ok("… und keine Verlaufs-Grenze", restoreHistoryFloor() === null);
 

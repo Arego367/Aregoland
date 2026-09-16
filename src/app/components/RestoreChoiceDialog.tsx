@@ -26,8 +26,8 @@ import {
   Package,
   PiggyBank,
   Users,
-  UsersRound,
 } from "lucide-react";
+import CircleOfPeople from "@/app/components/icons/CircleOfPeople";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import ChoicePills from "@/app/components/ChoicePills";
@@ -47,18 +47,25 @@ import { getDeviceSync } from "@/app/lib/device-sync";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { RESTORE_STORAGE_KEYS } from "@/app/lib/restore-choice";
 
-/** Symbol + Farbton je Datenart (Kachel aus der 8er-Palette, 0.1.11). */
-const GROUP_LOOK: Record<string, { icon: typeof Users; tone: "amber" | "green" | "teal" | "cyan" | "blue" | "indigo" | "violet" | "pink" }> = {
+/**
+ * Symbol + Farbton je Datenart (Kachel aus der 8er-Palette, 0.1.11). Steht eine
+ * Zeile für ein ganzes Modul, trägt sie dessen Symbol und Ton (0.1.71).
+ *
+ * `hint`: die Zeile hält mehrere Arten, die ihr Titel nicht alle nennt — dann
+ * sagt `restore.groupHint.<id>` darunter, was mitgeht. Keine Zeile darf mehr
+ * wegwerfen, als dasteht (**P14**).
+ */
+const GROUP_LOOK: Record<string, { icon: typeof Users; tone: "amber" | "green" | "teal" | "cyan" | "blue" | "indigo" | "violet" | "pink"; hint?: true }> = {
   people: { icon: Users, tone: "pink" },
-  chats: { icon: MessageSquare, tone: "blue" },
+  chats: { icon: MessageSquare, tone: "indigo" },
   calendar: { icon: CalendarDays, tone: "violet" },
-  tasks: { icon: CheckSquare, tone: "amber" },
-  diary: { icon: NotebookPen, tone: "indigo" },
+  tasks: { icon: CheckSquare, tone: "amber", hint: true },
+  diary: { icon: NotebookPen, tone: "pink" },
   money: { icon: PiggyBank, tone: "green" },
   cloud: { icon: Cloud, tone: "cyan" },
   world: { icon: Globe2, tone: "teal" },
-  circles: { icon: UsersRound, tone: "pink" },
-  other: { icon: Package, tone: "teal" },
+  circles: { icon: CircleOfPeople, tone: "blue", hint: true },
+  other: { icon: Package, tone: "teal", hint: true },
 };
 
 /** Auswahl-Zeiträume in Tagen; `all` = alles. */
@@ -205,7 +212,7 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
                 <SettingRow
                   className="flex-1"
                   title={t(`restore.group.${row.id}`)}
-                  description={[
+                  description={
                     row.items > 0
                       ? t("restore.groupAmount", {
                           // `count` wählt die Ein-/Mehrzahl, `items` ist die
@@ -220,12 +227,9 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
                           size: formatBytes(row.bytes),
                           devices: row.devices.join(", "),
                         })
-                      : t("restore.groupEmpty"),
-                    // Das Auffangbecken sagt, was darin liegt — ein Wort, unter
-                    // dem niemand etwas Bestimmtes vermutet, wählt still ab
-                    // (1708, **P14**).
-                    row.id === "other" ? t("restore.otherHint") : "",
-                  ].filter(Boolean).join(" · ")}
+                      : t("restore.groupEmpty")
+                  }
+                  hint={look.hint ? t(`restore.groupHint.${row.id}`) : undefined}
                   checked={selected.includes(row.id)}
                   onChange={(next) => toggle(row.id, next)}
                 />

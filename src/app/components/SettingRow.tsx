@@ -7,8 +7,15 @@ import Toggle from "./Toggle";
 
 interface SettingRowProps {
   title: string;
-  /** Graue Erklärzeile unter dem Titel. */
+  /** Graue Erklärzeile unter dem Titel — bei einer Wert-Zeile der Wert. */
   description?: string;
+  /**
+   * Eine eigene Erklärung dieser Zeile, als eigene Zeile UNTER `description`.
+   * Getrennt, weil `description` oft ein Wert ist („40 Einträge · 8 KB") und ein
+   * angehängter Satz dessen Trenner zweierlei heißen ließe (0.1.17). Eng getippt
+   * statt freiem Inhalt: was eine Zeile tragen darf, entscheidet der Baustein.
+   */
+  hint?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
   /** Teilweise-Zustand für Sammel-Schalter (siehe {@link Toggle}). */
@@ -25,6 +32,7 @@ interface SettingRowProps {
 export default function SettingRow({
   title,
   description,
+  hint,
   checked,
   onChange,
   indeterminate,
@@ -36,6 +44,7 @@ export default function SettingRow({
       <div className="min-w-0">
         <div className="text-sm font-medium text-fg">{title}</div>
         {description && <div className="text-xs text-fg-muted mt-0.5 leading-snug">{description}</div>}
+        {hint && <div className="text-xs text-fg-muted mt-0.5 leading-snug">{hint}</div>}
       </div>
       <Toggle
         checked={checked}

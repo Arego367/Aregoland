@@ -45,7 +45,7 @@ globalThis.location = { protocol: "https:", host: "localhost", hostname: "localh
 
 const { registerSyncPot, applySyncState, buildFullState, buildRestoreOffer } =
   await import("../src/app/lib/sync-engine.ts");
-const { beginRestoreChoice, saveRestoreChoice, activeRestoreFilter, completeRestore } =
+const { beginRestoreChoice, saveRestoreChoice, activeRestoreFilter, completeRestore, getRestorePhase } =
   await import("../src/app/lib/restore-choice.ts");
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -115,9 +115,10 @@ ok(
   devices.some((d) => d.id === "handy"),
 );
 
-// Nach dem Durchgang gilt der Filter nicht mehr — sonst bliebe der laufende
-// Abgleich für immer beschnitten.
-ok("Rückhol-Phase ist abgeschlossen", activeRestoreFilter() === null);
+// Nach dem Durchgang ist die Rückholung abgeschlossen. Die Wahl gilt weiter
+// (1708), aber nur für das, was es beim Wählen schon gab — der laufende Abgleich
+// bleibt für Neues offen (siehe unten).
+ok("Rückhol-Phase ist abgeschlossen", getRestorePhase() === "done");
 
 await applySyncState(
   {

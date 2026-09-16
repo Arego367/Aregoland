@@ -67,6 +67,7 @@ import { logDiag } from "@/app/lib/diagnostics";
 import {
   activeRestoreFilter,
   completeRestore,
+  getRestorePhase,
   filterDropsEntry,
   filterDropsPot,
   isRestoreQuestionOpen,
@@ -1046,8 +1047,10 @@ function buildStateSince(since: number | null, restore?: RestoreFilter | null): 
 async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<void> {
   // 869: Die Wahl des Nutzers gilt auch dann, wenn das Geschwister-Gerät sie gar
   // nicht kennt (älterer Stand → schickt den vollen Bestand). Darum wird HIER
-  // noch einmal mit demselben Filter aussortiert. Die Cloud-Rückholung und die
-  // Nest-Brücke sind ausdrückliche Nutzer-Aktionen und bleiben ungefiltert.
+  // noch einmal mit demselben Filter aussortiert — auch nach der Rückholung,
+  // für ein Geschwister, das erst jetzt zum ersten Mal auftaucht (1708). Die
+  // Cloud-Rückholung und die Nest-Brücke sind ausdrückliche Nutzer-Aktionen und
+  // bleiben ungefiltert.
   const fromDevice = fromDeviceId !== "cloud" && fromDeviceId !== "nest";
   const restore = fromDevice ? activeRestoreFilter() : null;
   // Wurde auch nur EIN gewollter Eintrag nicht übernommen (`missed`), gilt diese
@@ -1147,7 +1150,7 @@ async function applyState(event: SyncStateEvent, fromDeviceId: string): Promise<
   // kommt nie ein Voll-Stand, und der Filter dürfte trotzdem nicht ewig
   // hängenbleiben. Eine unvollständige Antwort beendet ihn NICHT (1708) — sonst
   // käme der nächste, ungefilterte Stand mit allem, was der Nutzer abgewählt hat.
-  if (fromDevice && restore) completeRestore();
+  if (fromDevice && getRestorePhase() === "chosen") completeRestore();
 }
 
 // ── Init: an den Transport hängen ─────────────────────────────────────────────
@@ -1190,6 +1193,12 @@ export function initSyncEngine(): void {
             pots.get(event.pot)?.afterApply?.([], [event.id]);
           }
         } else {
+          // 1708: Die Wahl beim Neuverbinden gilt auch für eine Einzel-Änderung.
+          // Ein Geschwister, das erst jetzt auftaucht, reicht beim Treffen seine
+          // noch nicht quittierten Änderungen nach — auch solche von vor der Wahl.
+          const restore = activeRestoreFilter();
+          const spec = restore ? pots.get(event.pot) : undefined;
+          if (restore && spec && filterDropsEntry(restore, event.pot, tsMs(spec.updatedAtOf(event.item)))) break;
           void applyIncomingUpsert(event.pot, event.item, fromDeviceId, origin, true).then((applied) => {
             if (!applied) return;
             logDiag("sync", "change ← device", `pot=${event.pot} op=upsert`);
