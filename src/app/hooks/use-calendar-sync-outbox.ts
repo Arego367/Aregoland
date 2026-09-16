@@ -399,12 +399,7 @@ export function useCalendarSyncOutbox(opts: {
     const onSendTaskInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ msg: TaskInviteMessage; recipientDeviceIds: string[] }>).detail;
       if (!detail?.msg || !detail?.recipientDeviceIds) return;
-      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `task`. DIESELBE
-      // Ziel-Menge wie der Termin (`anchor-only`) und in jeder anderen Spalte das
-      // Gegenteil — vorgemerkt VOR dem Senden, Quittung räumt, Sende-Historie,
-      // Nachlieferer. Das ist der Vergleich, an dem die ganze Card hängt: er
-      // steht jetzt als zwei Zeilen nebeneinander statt als zwei Schleifen in
-      // derselben Datei, die man erst nebeneinanderlegen muss.
+      // 1661 (Schritt C): durch die Zustell-Tür, Zeile `task`.
       //
       // 802 (4.77): Outbox-first — VOR dem Senden mit Ack-ID (`_ob`) einreihen;
       // die Empfangs-Quittung (pkt_ack) räumt den Eintrag, nicht der

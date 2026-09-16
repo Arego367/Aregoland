@@ -41,7 +41,7 @@ import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent, InviteStatus } from "@/app/types";
 import type { CalendarInviteMessage } from "@/app/lib/p2p-manager";
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
-import { loadInvitations, addInvitation } from "@/app/lib/calendar-invitations";
+import { loadInvitations, addInvitation, buildCalendarInviteMessage } from "@/app/lib/calendar-invitations";
 import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calendar-sync";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -115,7 +115,9 @@ export function buildCalendarResync(input: {
     if (!belongsToPeer(organizerId, myDeviceId)) continue;
     const invitee = ev.invitees?.find((i) => belongsToPeer(i.deviceId, peerId));
     if (!invitee) continue;
-    invites.push(buildInvite(ev, invitee.deviceId, myDeviceId, myName));
+    // The send path's own builder: the Privacy-Shield (1179) is decided in one
+    // place, per person, and the two ways cannot drift apart.
+    invites.push(buildCalendarInviteMessage(ev, invitee.deviceId, myName, myDeviceId));
     if (invites.length >= RESYNC_MAX_EVENTS) break;
   }
 
@@ -144,48 +146,6 @@ export function buildCalendarResync(input: {
   }
 
   return { invites, own };
-}
-
-/**
- * Einladung für genau einen Empfänger bauen — inklusive Privacy-Shield Voll
- * (1179): wer nicht auf der Whitelist steht, bekommt nur den Zeitblock.
- * Gleiche Form wie der normale Teilen-Pfad, damit die Empfangsseite nichts
- * Neues lernen muss.
- */
-function buildInvite(
-  ev: CalendarEvent,
-  recipientId: string,
-  myDeviceId: string,
-  myName: ShareableName,
-): CalendarInviteMessage {
-  const whitelist =
-    ev.shielded && ev.shieldedRecipients !== undefined ? new Set(ev.shieldedRecipients) : null;
-  const blocked = whitelist !== null && !whitelist.has(recipientId);
-  if (blocked) {
-    return {
-      _t: "calendar_invite",
-      eventId: ev.id,
-      title: "",
-      date: ev.date,
-      startTime: ev.startTime,
-      duration: ev.duration,
-      organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-      organizerName: myName,
-      blocked: true,
-    };
-  }
-  return {
-    _t: "calendar_invite",
-    eventId: ev.id,
-    title: ev.title,
-    date: ev.date,
-    startTime: ev.startTime,
-    duration: ev.duration,
-    organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-    organizerName: myName,
-    note: ev.note,
-    address: ev.address,
-  };
 }
 
 /** Schneidet die Antwort in Pakete, damit kein Datenkanal-Paket zu groß wird. */

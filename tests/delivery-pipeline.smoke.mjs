@@ -435,9 +435,11 @@ ok(await handleIncomingDeviceRoster(beaHandy.deviceId, bea.msg),
      `anchor-fanout holt Beas belegtes Zweitgeraet dazu (${nachricht.length})`);
   ok(nachricht.includes(beaPc.deviceId), "Gegenprobe: Beas PC IST erreichbar");
 
-  const termin = ids("calendar", [beaHandy.deviceId]);
-  ok(termin.length === 1 && termin[0] === beaHandy.deviceId,
-     `anchor-only bleibt bei der eingebackenen Kennung (${termin.length}) — dieselbe Person, dieselbe Sekunde`);
+  // Seit 1645k ist die Aufgabe die `anchor-only`-Sorte dieses Halts; der
+  // Termin traegt `person-devices` (gemessen in `termin-mensch.smoke.mjs`).
+  const aufgabe = ids("task", [beaHandy.deviceId]);
+  ok(aufgabe.length === 1 && aufgabe[0] === beaHandy.deviceId,
+     `anchor-only bleibt bei der eingebackenen Kennung (${aufgabe.length}) — dieselbe Person, dieselbe Sekunde`);
 
   const bereich = ids("group-area", [beaHandy.deviceId]);
   ok(bereich.length === 2, `person-devices holt jedes belegte Geraet (${bereich.length})`);
@@ -509,8 +511,10 @@ function draht(sendResult) {
   const sendB = b.spur.findIndex((s) => s.startsWith("send:"));
   ok(parkB >= 0 && sendB >= 0 && parkB < sendB,
      `Termin: bei gelungenem Sende-Aufruf TROTZDEM vorgemerkt, und zwar vorher (${b.spur.join(" ")})`);
-  ok(erg.delivered === true && erg.parkedDeviceIds.length === 1,
-     "Termin: das Ergebnis sagt dasselbe wie die Spur");
+  // Zwei vorgemerkt, nicht eines: seit 1645k geht der Termin an jedes belegte
+  // Geraet des Menschen (`person-devices`), also auch an Beas PC.
+  ok(erg.delivered === true && erg.parkedDeviceIds.length === 2 && erg.parkedDeviceIds.includes(beaPc.deviceId),
+     `Termin: das Ergebnis sagt dasselbe wie die Spur (${erg.parkedDeviceIds.length})`);
 
   // Und die Termin-ABSAGE genauso. Eine verlorene Absage laesst beim Empfaenger
   // einen Termin stehen, der nicht mehr gilt — dieselbe Klasse Fehler.
@@ -684,7 +688,7 @@ const haltbarkeitDiff = (a, b) => {
 // Weckruf, andere Toepfe).
 //
 // Geprueft wird die BEZIEHUNG zwischen zwei Zeilen, nicht das Vorkommen
-// einzelner Werte: „genau zwei von fuenf Spalten verschieden, und diese zwei".
+// einzelner Werte: „genau drei von fuenf Spalten verschieden, und diese drei" (bis 1645k zwei).
 // Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen — beide Zeilen
 // truegen dann immer noch dieselben Werte, nur im falschen Amt (1575f).
 {
@@ -698,8 +702,10 @@ const haltbarkeitDiff = (a, b) => {
   // beiden `anchor-only`, nur die Saetze daneben unterscheiden sich. So gemessen
   // haengt die Zusage ausserdem nicht mehr am Wortlaut — wer eine Begruendung
   // umformuliert, macht diesen Lauf nicht rot (1575c).
-  ok(gleich(t.targets, a.targets),
-     "Termin und Aufgabe: dieselbe Form der Ziel-Menge (beide `anchor-only`)");
+  // Seit 1645k NICHT mehr dieselbe Ziel-Menge: der Termin laedt den Menschen
+  // ein (`person-devices`), die Aufgabe noch das Geraet (`anchor-only`).
+  ok(t.targets.how === "person-devices" && a.targets.how === "anchor-only",
+     `Termin und Aufgabe: verschiedene Ziel-Menge seit 1645k (${t.targets.how} / ${a.targets.how})`);
   ok(gleich(t.offline, a.offline), "dieselbe Antwort auf Offline");
   ok(!gleich(t.wake.kind, a.wake.kind), "verschiedene Weck-Sorte");
   ok(gleich(t.durability, a.durability), "DIESELBE Haltbarkeit (1645a)");
@@ -707,8 +713,8 @@ const haltbarkeitDiff = (a, b) => {
 
   const spalten = SPALTEN;
   const verschieden = spaltenDiff(t, a);
-  ok(verschieden.length === 2,
-     `nur noch zwei von fuenf Spalten verschieden (${verschieden.join(", ")})`);
+  ok(verschieden.length === 3 && verschieden.includes("targets"),
+     `drei von fuenf Spalten verschieden — Ziel-Menge, Weckruf, Toepfe (${verschieden.join(", ")})`);
   ok(!verschieden.includes("durability"),
      "und die Haltbarkeit ist NICHT mehr darunter");
 

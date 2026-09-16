@@ -24,7 +24,7 @@
 //     derselbe Aufbau wie `delivery-targets.smoke.mjs`). Mit Gegenprobe in beide
 //     Richtungen: die Menge traegt wirklich ein Zweitgeraet (sonst hiesse
 //     „gleich" nur, dass beide leer sind), und eine Sorte mit ANDERER Spalte 1
-//     (`calendar`, `anchor-only`) ist ungleich — sonst hiesse „gleich" nur, dass
+//     (`task`, `anchor-only`) ist ungleich — sonst hiesse „gleich" nur, dass
 //     der Vergleich nichts sieht.
 //  2. DER WECK-KANAL KOMMT AUS DER ZEILE. Und zwar als BEZIEHUNG zwischen
 //     Anruf und Klingeln („beide klingeln nativ, genau EINES weckt zusaetzlich"),
@@ -343,10 +343,10 @@ ok(await handleIncomingDeviceRoster(cemHandy.deviceId, cem.msg), "Vorbedingung: 
   }
 
   // Die Gegenprobe, dass dieser Vergleich UEBERHAUPT einen Unterschied sehen
-  // kann: der Termin loest dieselbe Person ueber `anchor-only` auf und ist
-  // darum ungleich. Ohne sie hiesse „gleich" vielleicht nur, dass beide Seiten
-  // dasselbe Nichts liefern.
-  ok(JSON.stringify(neu("calendar", beaHandy.deviceId)) !== JSON.stringify(vorher),
+  // kann: die Aufgabe loest dieselbe Person ueber `anchor-only` auf und ist
+  // darum ungleich (bis 1645k stand hier der Termin). Ohne sie hiesse „gleich"
+  // vielleicht nur, dass beide Seiten dasselbe Nichts liefern.
+  ok(JSON.stringify(neu("task", beaHandy.deviceId)) !== JSON.stringify(vorher),
      "Gegenprobe: eine Sorte mit anderer Spalte 1 ist ungleich — der Vergleich sieht Unterschiede");
 
   // Das Klingeln: mehrere Menschen als Anker, gegen `deliveryFanOut` gemessen.

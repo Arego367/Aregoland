@@ -61,8 +61,9 @@ import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments
 import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
-import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
+import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { loadContactNotes } from "@/app/lib/contact-notes";
 import { resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { loadIdentity, isChildAccount, getVerwalter } from "@/app/auth/identity";
@@ -1415,7 +1416,9 @@ export default function CalendarScreen({
   const [searchInvitees, setSearchInvitees] = useState<string[]>([]);
   const calSearchRef = useRef<HTMLInputElement>(null);
   const searchLabelsList = useMemo<CalendarLabel[]>(() => loadLabels(), [calSearchOpen]);
-  const searchContactsList = useMemo<StoredContact[]>(() => loadContacts(), [calSearchOpen]);
+  // One chip per person — an event may carry any of the person's devices.
+  const searchPeople = useMemo(() => contactPersonRows(), [calSearchOpen]);
+  const searchContactsList = searchPeople.rows;
   const resetSearchFilters = useCallback(() => {
     setSearchDateFrom("");
     setSearchDateTo("");
@@ -1948,13 +1951,13 @@ export default function CalendarScreen({
           if (!selectedLabelNames.has(evLabel)) return false;
         }
         if (searchInvitees.length > 0) {
-          const inviteeIds = new Set((ev.invitees ?? []).map((i) => i.deviceId));
-          if (!searchInvitees.some((id) => inviteeIds.has(id))) return false;
+          const invitees = ev.invitees ?? [];
+          if (!searchInvitees.some((id) => invitees.some((i) => searchPeople.samePerson(id, i.deviceId)))) return false;
         }
         return true;
       })
       .sort((a, b) => a.date.localeCompare(b.date));
-  }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchLabelsList, hasActiveSearchFilters]);
+  }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchPeople, searchLabelsList, hasActiveSearchFilters]);
 
   const todayStr = toDateStr(new Date());
 
@@ -2423,10 +2426,11 @@ export default function CalendarScreen({
       const exists = prev.findIndex((e) => e.id === eventWithOrganizer.id);
       if (exists >= 0) {
         wasUpdate = true;
-        const nextIds = new Set((eventWithOrganizer.invitees ?? []).map((i) => i.deviceId));
-        removedInviteeIds = (prev[exists].invitees ?? [])
-          .map((i) => i.deviceId)
-          .filter((id) => !nextIds.has(id) && id !== myDeviceId);
+        removedInviteeIds = uninvitedPersons(
+          (prev[exists].invitees ?? []).map((i) => i.deviceId),
+          (eventWithOrganizer.invitees ?? []).map((i) => i.deviceId),
+          myDeviceId,
+        );
         const next = [...prev];
         next[exists] = eventWithOrganizer;
         return next;
@@ -5042,11 +5046,15 @@ export function EventFormModal({
   // Labels
   const [labels, setLabels] = useState<CalendarLabel[]>(() => loadLabels());
 
-  // Invitees
+  // Invitees — one row per PERSON (the appointment invites the person; it is
+  // delivered to their proven devices, row `calendar`). `contacts` stays the
+  // name source for ids that are not a row, e.g. a sibling id from before.
   const contacts = useMemo(() => loadContacts(), []);
+  const people = useMemo(() => contactPersonRows(), []);
   const [selectedInvitees, setSelectedInvitees] = useState<string[]>(
     initial?.invitees?.map((i) => i.deviceId) ?? defaultInviteeIds ?? []
   );
+  const inviteePersons = onePerPerson(selectedInvitees, people.samePerson);
   const [showInviteePicker, setShowInviteePicker] = useState(false);
   // „Ich bin selbst dabei" (5.66): beim Bearbeiten aus dem Bestand (Feld fehlt =
   // dabei wie bisher), beim Neu-Anlegen greift die Vorbelegung aus der Kreis-
@@ -5180,9 +5188,7 @@ export function EventFormModal({
   };
 
   const toggleInvitee = (deviceId: string) => {
-    setSelectedInvitees((prev) =>
-      prev.includes(deviceId) ? prev.filter((id) => id !== deviceId) : [...prev, deviceId]
-    );
+    setSelectedInvitees((prev) => togglePerson(prev, deviceId, people.samePerson));
   };
 
   const handleSaveDefaults = () => {
@@ -5777,17 +5783,17 @@ export function EventFormModal({
         </SectionPill>
 
         {/* Invitees */}
-        {contacts.length > 0 && (
+        {people.rows.length > 0 && (
           <div className="mb-4">
             <label className="text-xs text-fg-muted font-bold mb-2 block">{t('calendar.invitees')}</label>
-            {selectedInvitees.length > 0 && (
+            {inviteePersons.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {/* Schildchen mit Entfernen-Kreuz (0.1.39). Vorher eine selbst
                     gebaute Mini-Pille, deren Kreuz 12 × 12 px maß und an jedem
                     Chip gleich „Löschen" hieß — bei fünf Kreuzen nebeneinander
                     sagte die Sprachausgabe fünfmal dasselbe. Der Baustein macht
                     das Schildchen 44 px hoch und der Name nennt den Menschen. */}
-                {selectedInvitees.map((id) => {
+                {inviteePersons.map((id) => {
                   const c = contacts.find((ct) => ct.deviceId === id);
                   const name = pickerLabel(id, c?.displayName);
                   return (
@@ -5810,14 +5816,14 @@ export function EventFormModal({
             <CollapsibleSection
               variant="inline"
               title={t('calendar.addInvitees')}
-              summary={selectedInvitees.length > 0 ? String(selectedInvitees.length) : undefined}
+              summary={inviteePersons.length > 0 ? String(inviteePersons.length) : undefined}
               isOpen={showInviteePicker}
               onToggle={() => setShowInviteePicker(!showInviteePicker)}
               leading={<UserPlus size={14} aria-hidden="true" />}
             >
               <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
-                {contacts.map((c) => {
-                  const selected = selectedInvitees.includes(c.deviceId);
+                {people.rows.map((c) => {
+                  const selected = selectedInvitees.some((id) => people.samePerson(id, c.deviceId));
                   return (
                     <button
                       key={c.deviceId}
@@ -5983,18 +5989,15 @@ export function EventFormModal({
             </div>
             {shieldedRecipients !== undefined && (
               <div className="space-y-1">
-                {selectedInvitees.map((id) => {
+                {inviteePersons.map((id) => {
                   const c = contacts.find((ct) => ct.deviceId === id);
-                  const checked = shieldedRecipients.includes(id);
+                  const checked = shieldedRecipients.some((x) => people.samePerson(x, id));
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() =>
-                        setShieldedRecipients((prev) => {
-                          const set = prev ?? [];
-                          return set.includes(id) ? set.filter((x) => x !== id) : [...set, id];
-                        })
+                        setShieldedRecipients((prev) => togglePerson(prev ?? [], id, people.samePerson))
                       }
                       aria-pressed={checked}
                       className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${

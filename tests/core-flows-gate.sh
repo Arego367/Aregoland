@@ -6212,6 +6212,13 @@ SMOKE_TESTS=(
   #        `termin-haltbarkeit` (calendar_rsvp), ein nacktes `return;` im Handler
   #        in `quittung-abgelegt`. Kuratiert: laedt App-Code, braucht tsx.
   tests/termin-antwort-leitung.smoke.mjs
+  # THE APPOINTMENT INVITES THE PERSON (1645k — P16, S13). The picker shows
+  #        one row per proven person, and delivery reaches that person's proven
+  #        devices (`calendar`/`calendar-revoke`: `person-devices`), with the
+  #        Privacy-Shield and removal decided per person. The two entries above
+  #        hold the way there and back; this one the target set. Counter-probe
+  #        per half and the mutants stand in the file's head.
+  tests/termin-mensch.smoke.mjs
   # UND DER KREIS HAELT JETZT SO LANGE WIE DAS 1:1 (1758, Schritte B bis D).
   #        Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`, beim Namen
   #        genannt, damit ein spaeter eingeschobener Eintrag diesen Verweis nicht

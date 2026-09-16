@@ -62,7 +62,7 @@
  * für die FÜNF Kreis-Zeilen ebenso — und dort ist zusätzlich der Spalten-WERT
  * gefallen, der den Defekt trug (`after-failed-send`, siehe {@link
  * DurabilityRule}). Die übrigen bekannten Defekte haben eigene Deckblätter und
- * werden dort entschieden, nicht hier: Termin-Ziele 1645b, Kreis-Live-Spiegel
+ * werden dort entschieden, nicht hier: Kreis-Live-Spiegel
  * 1649, Kreis-Bereiche 1655, Herkunft der Bereichs-Kennungen 1648.
  *
  * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
@@ -848,7 +848,7 @@ const GROUP_ASK_WHY =
  * zwölfmal abgeschrieben.
  */
 const PAIR_ANCHOR_WHY =
-  "Genau die Kennungen, an die der Mensch sich gerichtet hat: der Organisator des Termins, der Verwalter, das Kind, die eingeladenen Mitglieder. Der Aufrufer baut je Kennung einen Paar-Raum (`deriveRoomId`) und löst keine Geschwister-Geräte auf — wer auf einem zweiten Gerät sitzt, bekommt es über den eigenen Abgleich oder gar nicht. Dieselbe Lücke wie bei Termin und Aufgabe (1645b); hier NICHT geschlossen, das wäre eine Verhaltensänderung und keine Frist.";
+  "Genau die Kennungen, an die der Mensch sich gerichtet hat: der Organisator des Termins, der Verwalter, das Kind, die eingeladenen Mitglieder. Der Aufrufer baut je Kennung einen Paar-Raum (`deriveRoomId`) und löst keine Geschwister-Geräte auf — wer auf einem zweiten Gerät sitzt, bekommt es über den eigenen Abgleich oder gar nicht. Dieselbe Lücke wie bei der Aufgabe; hier NICHT geschlossen, das wäre eine Verhaltensänderung und keine Frist.";
 
 /**
  * Warum acht der zwölf keinen Quittungs-Weg haben — einmal für alle acht.
@@ -948,8 +948,13 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * Nachlieferer. Jetzt wie die Aufgabe — vorgemerkt VOR dem Senden, geräumt
    * allein von der Empfangs-Quittung (`_ob` → `pkt_ack`).
    *
-   * Die Ziel-Menge bleibt der offene Rest: `anchor-only` heißt weiterhin, dass
-   * eine tote Kennung niemanden erreicht (1645b).
+   * THE APPOINTMENT INVITES A PERSON, NOT A DEVICE (1645k): `person-devices`.
+   * The picker offers one row per person (`person-picker.ts`), so the
+   * delivery has to reach that person's proven devices — otherwise the fold
+   * would be a promise the delivery does not keep (**P16**). Before, the row
+   * was `anchor-only`: an invitation baked onto a dead device reached nobody,
+   * and there was no second way. The fan-out goes through the recipient door
+   * (proof mode only); what is merely claimed does not become a target.
    *
    * DER RÜCKWEG TRÄGT DIE UMSTELLUNG SEIT 1740. Eine Antwort wird an die
    * Leitung gebunden und dem MENSCHEN zugeordnet (`applyReceivedRsvp`,
@@ -962,10 +967,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * gemacht.
    */
   calendar: {
-    targets: {
-      how: "anchor-only",
-      why: "Die eingebackenen Kennungen aus dem Termin-Datensatz (`CalendarEvent.invitees`), so wie sie beim Anlegen in der Kontaktliste standen. Zeigt eine davon auf ein totes Gerät, erreicht der Termin niemanden, und einen zweiten Weg gibt es nicht — der Rückhol-Weg (`calendar-resync`) löst Geschwister-Geräte sehr wohl auf, der Sende-Weg nicht. Offen, 1645b.",
-    },
+    targets: { how: "person-devices" },
     // `onRevoke` bleibt gesetzt, obwohl die Absage seit 1645a eine eigene Zeile
     // hat — genau wie bei `task`/`task-list`. Es geloescht zu haben hiesse: ein
     // Aufrufer, der weiter `revoke: true` gaebe, stuende STILL ohne Weckruf da.
@@ -994,12 +996,14 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * das ist Absicht (**A13**): eine Absage, die verlorengeht, lässt beim
    * Empfänger einen Termin stehen, der nicht mehr gilt. Dieselbe Klasse Fehler
    * wie die verlorene Einladung.
+   *
+   * The same target set as the invitation (`person-devices`, 1645k): whatever
+   * the invitation reached, the cancel reaches too. Narrower, a sibling device
+   * would keep an appointment that no longer holds. Who counts as removed is
+   * decided per person for the same reason (`uninvitedPersons`).
    */
   "calendar-revoke": {
-    targets: {
-      how: "anchor-only",
-      why: "Die eingebackenen Kennungen des Termins, so wie sie beim Löschen/Entfernen dastanden. Dieselbe Lücke wie bei der Einladung: zeigt eine auf ein totes Gerät, erreicht die Absage niemanden — und dort bleibt der abgesagte Termin stehen (1645b).",
-    },
+    targets: { how: "person-devices" },
     wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "before-send",
@@ -1019,15 +1023,15 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   },
 
   /**
-   * Aufgabe. Dieselbe enge Ziel-Menge wie der Termin — und sonst in jeder
-   * Spalte das Gegenteil: vorgemerkt vor dem Senden, mit Quittungs-Kennung, in
-   * der Sende-Historie, mit Nachlieferer auf beiden Wegen (Warteschlange und
-   * Delta-Rebuilder).
+   * Aufgabe. Vorgemerkt vor dem Senden, mit Quittungs-Kennung, in der
+   * Sende-Historie, mit Nachlieferer auf beiden Wegen (Warteschlange und
+   * Delta-Rebuilder). The target set is still the narrow one the appointment
+   * had until 1645k: the task picker offers devices, not people.
    */
   task: {
     targets: {
       how: "anchor-only",
-      why: "Die eingebackenen `invitedMembers[].deviceId` plus `invitedBy`. Dieselbe Lücke wie beim Termin — nur ohne dessen Haltbarkeits-Loch daneben.",
+      why: "Die eingebackenen `invitedMembers[].deviceId` plus `invitedBy`. Zeigt eine davon auf ein totes Gerät, erreicht die Aufgabe niemanden, und einen zweiten Weg gibt es nicht. Der Termin hat diese Lücke mit 1645k geschlossen (Auswahl je Mensch, Zustellung an dessen belegte Geräte); die Aufgabe nicht.",
     },
     wake: { via: "wakeup", kind: "task", onRevoke: "revoke", audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },

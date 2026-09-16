@@ -15,6 +15,7 @@ import {
 import { loadCalendarEvents, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven, peerStillInvolved } from "@/app/lib/task-invitations";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { ownShareableName } from "@/app/lib/app-helpers";
 import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import {
@@ -702,6 +703,39 @@ export function bumpCalendarPendingAttempts(
 }
 
 /**
+ * Whether the Privacy-Shield whitelist withholds the content from this device.
+ *
+ * The whitelist names PEOPLE by one of their devices — the one picked in the
+ * form. Since the invitation reaches every proven device of an invitee (row
+ * `calendar`, `person-devices`), a sibling device of a whitelisted person gets
+ * the full invitation too; checked device-exact, the same person would see
+ * title and place on one device and „Geblockt" on the other. Proof mode only
+ * (**S13**): a claimed device list does not open the content.
+ */
+function shieldBlocks(ev: CalendarEvent, recipientDeviceId: string): boolean {
+  if (!ev.shielded || ev.shieldedRecipients === undefined) return false;
+  if (ev.shieldedRecipients.includes(recipientDeviceId)) return false;
+  const index = buildDeliveryIndex();
+  return !ev.shieldedRecipients.some((id) => index.sameAccount(id, recipientDeviceId));
+}
+
+/**
+ * The devices that get a cancel when an event's invitees change: every id of a
+ * person who is no longer invited under ANY of their devices.
+ *
+ * Compared per person, because the invitation and its cancel both reach the
+ * person's proven devices. A device-exact diff would cancel a person who is
+ * still invited under a sibling id — and that cancel lands on the very devices
+ * the invitation just reached.
+ */
+export function uninvitedPersons(before: readonly string[], after: readonly string[], myDeviceId?: string): string[] {
+  const index = buildDeliveryIndex();
+  return before.filter((id) =>
+    id !== myDeviceId && !after.some((keep) => index.sameAccount(keep, id)),
+  );
+}
+
+/**
  * Die Wire-Form einer Termin-Einladung für EINEN Empfänger — die eine Stelle,
  * die entscheidet, WAS beim Eingeladenen ankommt.
  *
@@ -722,10 +756,7 @@ export function buildCalendarInviteMessage(
   organizerName: ShareableName,
   myDeviceId: string,
 ): CalendarInviteMessage {
-  const whitelist = ev.shielded && ev.shieldedRecipients !== undefined
-    ? new Set(ev.shieldedRecipients)
-    : null;
-  const blocked = whitelist !== null && !whitelist.has(recipientDeviceId);
+  const blocked = shieldBlocks(ev, recipientDeviceId);
   const base = {
     _t: "calendar_invite" as const,
     eventId: ev.id,

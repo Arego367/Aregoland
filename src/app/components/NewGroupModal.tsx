@@ -5,8 +5,7 @@ import { AdaptiveSheet, DialogTitle } from "./ui/AppDialog";
 import { FLUSH_EDGE } from "./AppHeader";
 import Button from "./Button";
 import TextField from "./TextField";
-import { loadContacts } from "@/app/auth/contacts";
-import { buildPersonIndex } from "@/app/lib/person-identity";
+import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveSenderDisplayName, resolveShareableSenderName, resolvePeerName, ownShareableName } from "@/app/lib/app-helpers";
 import { type GroupMember } from "@/app/lib/menschen-group-members";
 import { getVerwalter, type UserIdentity } from "@/app/auth/identity";
@@ -46,42 +45,13 @@ import InlineError from "./InlineError";
  * darf der Spitzname nicht hinein, er ist rein lokal (`contact-notes.ts`).
  */
 function loadGroupCandidates(): { deviceId: string; displayName: string; label: string }[] {
-  // 1589 (Aras, Support #122): „Auch deren Alte Geräte Sichtbar." Diese Liste
-  // hing an der Kontakt-Zeile, und die gibt es je GERÄT — ein Mensch mit Handy
-  // und Rechner stand hier zweimal, mit derselben Aufschrift und ohne dass man
-  // die Zeilen unterscheiden konnte. Die Menschen-Liste faltet das seit 538o
-  // (`collapsePersons`), diese Auswahl nicht; sie war die letzte Stelle, an der
-  // Aregoland Geräte statt Menschen anbietet.
-  //
-  // **Beweis-Modus, nicht der volle Index** (1561/1650): Was hier gewählt wird,
-  // wird MITGLIED einer Gruppe — die Kennung dieser Zeile ist ein Zustell-Ziel,
-  // kein Anzeigewert. Eine behauptete Geräte-Liste dürfte darum nicht
-  // entscheiden, welcher von zwei echten Kontakten die Zeile ist; sonst lädt
-  // ein Fremder sich über eine untergeschobene Behauptung in fremde Gruppen.
-  // Ungefaltet bleibt damit, was nur behauptet ist — eine Zeile zu viel ist
-  // der richtige Preis (dieselbe Abwägung wie in `collapsePersons`).
-  const index = buildPersonIndex({ provenOnly: true });
-  const kontakte = loadContacts();
-  const kontaktIds = new Set(kontakte.map((k) => k.deviceId));
-  const gesehen = new Set<string>();
-  const kandidaten: { deviceId: string; displayName: string; label: string }[] = [];
-  for (const c of kontakte) {
-    const pid = index.personIdOf(c.deviceId);
-    if (gesehen.has(pid)) continue;
-    gesehen.add(pid);
-    // Vertreter: das Hauptgerät, sonst die Zeile, die wir gerade in der Hand
-    // haben. Beides sind echte Kontakt-Kennungen, also bleibt die Zeile
-    // ansprechbar — dieselbe Regel wie bei der Menschen-Liste.
-    const geraete = index.devicesOf(c.deviceId);
-    const haupt = geraete.find((d) => index.isMain(d.deviceId))?.deviceId;
-    const vertreter = haupt && kontaktIds.has(haupt) ? haupt : c.deviceId;
-    kandidaten.push({
-      deviceId: vertreter,
-      displayName: resolveShareableSenderName(vertreter),
-      label: resolveSenderDisplayName(vertreter),
-    });
-  }
-  return kandidaten;
+  // One row per person, in proof mode — what is picked here becomes a MEMBER,
+  // so the row's id is a delivery target. Why and how: `person-picker.ts`.
+  return contactPersonRows().rows.map((c) => ({
+    deviceId: c.deviceId,
+    displayName: resolveShareableSenderName(c.deviceId),
+    label: resolveSenderDisplayName(c.deviceId),
+  }));
 }
 
 function getInitials(name: string): string {
