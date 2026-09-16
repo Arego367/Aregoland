@@ -216,8 +216,8 @@ async function aufbau(browser: Browser) {
 test('1816 Leitung: eine verlorene Quittung wird erfragt statt die Aufgabe noch einmal zu schicken', async ({ browser }) => {
   // Budget über der angemeldeten Geduld — Hausmuster aus 1484. Nachgerechnet
   // bis zum `});` und in die Helfer hinein: 2×30 s `warteSignal` (in `aufbau`)
-  // + 15 s `warteFaehigkeit` + drei `expect.poll` à 15 s + 0,5 s Pause + höchstens
-  // 5 s für die Frage im Flush (`ASK_TIMEOUT_MS`) = 125,5 s.
+  // + 15 s `warteFaehigkeit` + vier `expect.poll` à 15 s + 0,5 s Pause + höchstens
+  // 5 s für die Frage im Flush (`ASK_TIMEOUT_MS`) = 140,5 s.
   test.setTimeout(150_000);
   const { a, b, room } = await aufbau(browser);
 
@@ -245,7 +245,11 @@ test('1816 Leitung: eine verlorene Quittung wird erfragt statt die Aufgabe noch 
   // Aufbau-Gegenprobe: sie ist bei Ben WIRKLICH angekommen. Ohne sie hieße
   // „nicht noch einmal geschickt" gar nichts.
   await expect.poll(() => b.page.evaluate(() => (window as any).__aufgaben), { timeout: 15_000 }).toContain('t-da');
-  expect(await b.page.evaluate(() => (window as any).__verlierePktAck), 'Bens Quittung ist verloren gegangen').toBe(0);
+  // Die Quittung geht erst hinaus, wenn der Handler sein Urteil gesprochen hat
+  // (1844, `ackWhenFiled`) — also NACH dem Mitschreiben oben. Einmal gelesen
+  // wäre das ein Wettlauf; darum gepollt.
+  await expect.poll(() => b.page.evaluate(() => (window as any).__verlierePktAck),
+    { message: 'Bens Quittung ist verloren gegangen', timeout: 15_000 }).toBe(0);
   await sleep(500);
   expect(await a.page.evaluate((r) => import('/src/app/lib/task-invitations.ts').then((t) => t.loadTaskPending(r).map((i: any) => i.taskId)), room),
     'Vorbedingung: bei Anna liegt die Aufgabe noch (keine Quittung)').toContain('t-da');
@@ -282,9 +286,10 @@ test('1816 Leitung: eine verlorene Quittung wird erfragt statt die Aufgabe noch 
 });
 
 test('1816 Leitung: eine Datei, die schon da ist, kostet eine Frage statt der ganzen Datei', async ({ browser }) => {
-  // 2×30 s `warteSignal` + 15 s Fähigkeit + 15 s Poll auf den Empfang + höchstens
-  // 5 s Wiederaufnahme-Punkt (`FILE_RESUME_TIMEOUT_MS`) + höchstens 5 s Frage =
-  // 100 s, dazu die Übertragung von 1 MiB über die Loopback-Leitung.
+  // 2×30 s `warteSignal` + 15 s Fähigkeit + 15 s Poll auf den Empfang + 15 s Poll
+  // auf die verlorene Quittung + höchstens 5 s Wiederaufnahme-Punkt
+  // (`FILE_RESUME_TIMEOUT_MS`) + höchstens 5 s Frage = 115 s, dazu die
+  // Übertragung von 1 MiB über die Loopback-Leitung.
   test.setTimeout(150_000);
   const { a, b, room } = await aufbau(browser);
   expect(await warteFaehigkeit(a.page, 15_000)).toBe(true);
@@ -315,7 +320,12 @@ test('1816 Leitung: eine Datei, die schon da ist, kostet eine Frage statt der ga
   // Aufbau-Gegenprobe: die Datei ist bei Ben WIRKLICH angekommen, und seine
   // Quittung ist WIRKLICH verlorengegangen.
   await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('f-da');
-  expect(await b.page.evaluate(() => (window as any).__verliereMsgAck), 'Bens Quittung ist verloren gegangen').toBe(0);
+  // Die Datei-Quittung kommt NACH dem Mitschreiben: erst das Urteil des
+  // Handlers (1844), dann auf `msg_ack` noch der nachgeladene Spiegel-Abgleich
+  // (1818, `chatMirrorSpreads`). Einmal gelesen war das ein Wettlauf, den ein
+  // kalter Vite-Modulgraph oder ein zweiter Worker verlor; darum gepollt.
+  await expect.poll(() => b.page.evaluate(() => (window as any).__verliereMsgAck),
+    { message: 'Bens Quittung ist verloren gegangen', timeout: 15_000 }).toBe(0);
   await sleep(500);
   const vorFrage = await a.page.evaluate((r) => import('/src/app/lib/chats.ts')
     .then((c) => c.loadPendingFiles(r)).then((l: any[]) => l.map((f) => f.msgId)), room);
