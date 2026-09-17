@@ -1984,6 +1984,18 @@ SMOKE_TESTS=(
   #        nicht — darum prueft der Test die Quelle plus, dass der Waechter noch
   #        eingehaengt ist.
   tests/bundle-split.smoke.mjs
+  # HINTERGRUND-STUECK — Empfang, Verbindungen und Geraete-Abgleich laden nach dem
+  #        ersten Bildschirm (Deckblatt 1966, Card 0.35). Was hier bricht, bricht
+  #        STILL: ein Empfaenger, der sich nach dem Aufgehen der Leitung anmeldet,
+  #        verliert Rahmen, die niemand vermisst; ein Ereignis vor dem Stueck ist
+  #        einfach weg. Geprueft wird, dass App.tsx den Riegel spannt, bevor es das
+  #        Stueck nachlaedt, dass die Reihenfolge im Stueck steht (Handler →
+  #        Verbindungen → Inbox → Outbox → Geraete-Abgleich → Riegel auf), dass die
+  #        Leitung den Riegel fragt, bevor sie einen Socket baut, und dass jeder
+  #        fruehe Hoerer in EARLY_EVENTS steht. Gegenproben je rot: Riegel-Pruefung
+  #        in der Leitung entfernt, Riegel vor dem Abgleich geoeffnet, ein Typ aus
+  #        der Liste gestrichen, ein Empfangs-Hook wieder in App.tsx importiert.
+  tests/background-piece.smoke.mjs
   # DEMO-SPRACHE — der Demo-Modus stellt den laufenden Wortschatz UM, statt ihn
   #        nur in den Speicher zu schreiben. Der alte Weg (`writeLocal
   #        ("aregoland_language","de")` als Erstes im Demo-Einstieg) kam im
@@ -9116,6 +9128,14 @@ PLAYWRIGHT_TESTS=(
   #        das Warten der Signal-Rahmen rot (Faehigkeiten fehlen), ohne den
   #        Neuaufbau nach der Wartezeit rot (Faehigkeiten fehlen).
   tests/signal-store-late-wire.spec.ts
+  # CHAT — der Hoer-Riegel (1966, Card 0.35): gespannt und zu, baut die gemeinsame
+  #        Leitung keinen Socket — weder fuer Beitritte noch fuer das Anruf-Wecken —,
+  #        und genau einen, sobald der Riegel aufgeht; ungespannt (ohne App.tsx)
+  #        wie vorher. Dazu der Rueckstand frueher Ereignisse: je Hoer-Stelle
+  #        einmal, in Reihenfolge, entdoppelt, begrenzt, und das Ueberlaufen wird
+  #        gemeldet. Unechter Socket, ~14 s. Gegenprobe: Riegel-Pruefung in der
+  #        Leitung entfernt → rot.
+  tests/listen-latch.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)

@@ -6815,6 +6815,13 @@
       "other": "Daten, die diese App-Fassung noch nicht kennt. Sie kommen erst nach einem Update auf diesem Gerät an."
     }
   },
+  "listenLatch": {
+    "title": "Nachrichten kommen gerade nicht an",
+    "desc": "Der Empfang ließ sich beim Start nicht einrichten – bis dahin erreichen dich keine Nachrichten und Anrufe. Neu laden hilft meistens. Hilft es nicht, liegt der Fehler bei uns: bitte über die Hilfe melden.",
+    "reload": "Neu laden",
+    "overflowTitle": "Beim Start ist nicht alles ausgeführt worden",
+    "overflowDesc": "Während die App startete, kam mehr an, als sie bis zum Empfang aufheben kann – einiges davon wurde nicht ausgeführt. Sieh nach, ob zuletzt Gesendetes angekommen ist. Wiederholt sich das, liegt der Fehler bei uns: bitte über die Hilfe melden."
+  },
   "screenLoad": {
     "title": "Dieser Bildschirm ließ sich nicht laden.",
     "offline": "Dafür braucht die App kurz Internet — sie holt ihn beim ersten Öffnen.",

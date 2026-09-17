@@ -1,0 +1,143 @@
+/**
+ * The listen latch: no shared signaling line opens before everything that
+ * listens on it is registered (Deckblatt 1966, card 0.35).
+ *
+ * WHY IT EXISTS. `P2PManager` and `device-sync-mesh` keep ONE callback slot per
+ * message kind and call it as `cb?.(…)` — a frame that arrives while the slot is
+ * empty is gone. The server is no mailbox (S2), so nothing brings it back. Until
+ * 1966 the order „register, then connect" held only because the registering
+ * hooks and the connecting effect sat in the same component of `App.tsx`, one
+ * declared after the other: a property of one file's layout, not of the code.
+ * Since the receive wiring loads after the first paint (`BackgroundPiece`), the
+ * order is enforced here instead.
+ *
+ * WHAT IT GATES. Exactly one thing: `SignalingMux.boot()`, the single place that
+ * opens the shared line. Every P2P room, every own-device link and every peer
+ * connection they build hangs on that line — a peer connection only comes into
+ * being inside a signaling handler, so nothing reaches the wire around it (S12).
+ * There is no way to skip it, not for calls and not for our own code.
+ *
+ * WHAT IT DOES NOT TOUCH. How a frame is handled, acknowledged or retried. A
+ * room joined while the latch is shut stays registered on the mux — the same
+ * state as a line that is still connecting — and joins when the line opens; a
+ * frame sent meanwhile gets `false` from `sendToRoom`, which every caller already
+ * treats as „not sent, keep it pending". The latch adds no queue of its own
+ * beyond the one line waiting to boot.
+ *
+ * WHO ARMS IT. `App.tsx`, at module level, next to the lazy `BackgroundPiece` —
+ * the latch exists exactly where the late registration exists. A context that
+ * never loads `App.tsx` (a test page importing the mux or `P2PManager` on its
+ * own) has nothing that registers late, so an unarmed latch counts as open.
+ * Arming is not an opt-out a caller can choose: no caller of `connect`,
+ * `ensureFreshConnection` or `wake` sees it, and the one module that loads the
+ * piece cannot be loaded without arming.
+ *
+ * WHO OPENS IT. Only `BackgroundPiece`, as the last step of a COMPLETE setup.
+ * A half-registered piece leaves it shut. If it never opens, `ListenLatchBanner`
+ * says so — the app must never sit silently „offline" (P14).
+ */
+
+import { armEarlyEvents, stopEarlyEvents } from "@/app/lib/early-events";
+
+let armed = false;
+let open = false;
+let openedAt: number | null = null;
+const waiters = new Set<() => void>();
+
+/** Event fired once when the latch opens — for the banner and the measurement. */
+export const LISTEN_LATCH_OPEN_EVENT = "aregoland-listen-latch-open";
+
+/** Event fired when the setup that would open the latch failed. */
+export const LISTEN_SETUP_FAILED_EVENT = "aregoland-listen-setup-failed";
+
+let setupFailed = false;
+let armedAt: number | null = null;
+
+/** Is everything that listens on the shared line registered? */
+export function isListening(): boolean {
+  return open || !armed;
+}
+
+/** Is there a latch at all — i.e. was `App.tsx` loaded? */
+export function isListenLatchArmed(): boolean {
+  return armed;
+}
+
+/** Called once by `App.tsx` at module level. Never un-arms. */
+export function armListenLatch(): void {
+  if (open || armed) return;
+  armed = true;
+  armedAt = typeof performance !== "undefined" ? performance.now() : null;
+  // Was vor dem Stück ankommt, hebt es auf (`early-events.ts`). Läuft der
+  // Rückstand über, steht das im Banner — nichts geht still verloren (P16).
+  armEarlyEvents(() => {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(EARLY_EVENTS_OVERFLOW_EVENT));
+  });
+}
+
+/** Event fired when the early-event backlog hit its bound. */
+export const EARLY_EVENTS_OVERFLOW_EVENT = "aregoland-early-events-overflow";
+
+/** `performance.now()` at the moment the latch was armed, or `null`. */
+export function listenLatchArmedAt(): number | null {
+  return armedAt;
+}
+
+/**
+ * The piece could not be loaded, or its setup threw before it opened the
+ * latch. The latch stays shut — a half-registered piece must not listen — and
+ * `ListenLatchBanner` shows why (P14).
+ */
+export function reportListenSetupFailure(reason: unknown): void {
+  if (open) return;
+  setupFailed = true;
+  console.warn("[listen-latch] setup failed, the shared line stays shut:", reason);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(LISTEN_SETUP_FAILED_EVENT));
+}
+
+/** Did the setup fail (and is the latch therefore shut for this session)? */
+export function listenSetupFailed(): boolean {
+  return setupFailed && !open;
+}
+
+/** `performance.now()` at the moment the latch opened, or `null` while shut. */
+export function listeningSince(): number | null {
+  return openedAt;
+}
+
+/**
+ * Run `fn` once the latch is open — immediately if it already is. The same
+ * function passed twice runs once (a Set), so a caller that asks again while
+ * waiting does not pile up.
+ */
+export function whenListening(fn: () => void): void {
+  if (isListening()) {
+    fn();
+    return;
+  }
+  waiters.add(fn);
+}
+
+/** Opened by `BackgroundPiece` after its complete setup — and only there. */
+export function openListening(): void {
+  if (open) return;
+  open = true;
+  openedAt = typeof performance !== "undefined" ? performance.now() : null;
+  try {
+    performance.mark("aregoland:listen-latch-open");
+  } catch {
+    /* no User Timing (tests) */
+  }
+  // Alles registriert: der Rückstand hat gedient, ab hier hört das Stück selbst.
+  stopEarlyEvents();
+  const pending = [...waiters];
+  waiters.clear();
+  for (const fn of pending) {
+    try {
+      fn();
+    } catch {
+      /* one waiter must not keep the others shut */
+    }
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(LISTEN_LATCH_OPEN_EVENT));
+}

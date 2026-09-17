@@ -11,6 +11,8 @@ import RestoreChoiceDialog from "@/app/components/RestoreChoiceDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
 import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
+import ListenLatchBanner, { BackgroundBoundary } from "@/app/components/ListenLatchBanner";
+import { armListenLatch } from "@/app/lib/listen-latch";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import CallAnnouncer from "@/app/components/CallAnnouncer";
 // ── Bildschirme werden nachgeladen (Deckblatt 1059) ────────────────────────
@@ -21,8 +23,15 @@ import CallAnnouncer from "@/app/components/CallAnnouncer";
 // Die Startseite (DashboardScreen) bleibt bewusst fest im Start-Buendel: sie
 // ist der Normalfall des ersten Bildschirms.
 const ProfileScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.profile));
+// 1966: Empfang, Verbindungen und Geräte-Abgleich liegen im Hintergrund-Stück.
+// Der Riegel wird HIER gespannt, beim Laden des Moduls — genau dort, wo das
+// Stück nachgeladen wird: die gemeinsame Leitung geht erst auf, wenn es alles
+// registriert hat (`listen-latch.ts`). Das Stück selbst wird mit dem ersten
+// Rendern geholt, liegt im Vorrat und hängt am Build-Wächter (ein Stück, nie
+// statisch am Start).
+armListenLatch();
+const BackgroundPiece = lazy(withChunkRecovery(() => import("@/app/components/BackgroundPiece")));
 const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
-import { backfillContactChats, CONTACT_LINKED_EVENT } from "@/app/lib/contact-link";
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
 import DashboardScreen from "@/app/components/DashboardScreen";
@@ -56,7 +65,7 @@ import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
   loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
-  buildWhoamiUrl, ACCOUNT_ANCHOR_SET_EVENT,
+  buildWhoamiUrl,
 } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
@@ -72,7 +81,7 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
-  loadContacts, initContactSync, saveContact, blockContact, wirePersonQueues,
+  loadContacts, saveContact, blockContact, wirePersonQueues,
 } from "@/app/auth/contacts";
 import { forgetPersonQueues } from "@/app/lib/person-queues";
 import { isAppLockActive, setAppLockedNow } from "@/app/auth/app-lock";
@@ -129,33 +138,18 @@ import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
-import { startDeviceSync } from "@/app/lib/device-sync";
-import { initSyncEngine } from "@/app/lib/sync-engine";
-import { startNestSyncBridge } from "@/app/lib/nest/nest-sync-bridge";
 import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
-import { initRewardSync } from "@/app/lib/task-rewards";
-import { initFamilyRewardSync } from "@/app/lib/family-rewards";
-import { initRecipesSync } from "@/app/lib/recipes";
-import { initMealPlanSync } from "@/app/lib/meal-plan";
-import { initShoppingListSync } from "@/app/lib/shopping-list";
-import { initContactCategoriesSync } from "@/app/lib/contact-categories";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
-import { initPocketMoneySync } from "@/app/lib/pocket-money";
-import { initDiarySync } from "@/app/lib/diary";
-import { initGroupAreasSync } from "@/app/lib/group-areas";
-import { initGroupAreaContentSync } from "@/app/lib/group-area-sync";
-import { initGroupSync } from "@/app/lib/menschen-group-members";
-import { initGroupTeardown, removeGroupForMe } from "@/app/lib/group-teardown";
+import { removeGroupForMe } from "@/app/lib/group-teardown";
 import { groupInviteStatus, noteGroupInviteResult } from "@/app/lib/group-invite-status";
 import {
-  initGroupMoveFollow,
   migrateGroupsToBoundIds,
   pendingGroupMoveAnnouncements,
   markGroupMoveAnnounced,
   currentGroupId,
   buildGroupMoveProof,
 } from "@/app/lib/group-move";
-import { initFamilyRoundSync, computeOwnFamilyRound } from "@/app/lib/family-round";
+import { computeOwnFamilyRound } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
 import CallOverlay from "@/app/components/CallOverlay";
@@ -183,38 +177,11 @@ function waker(me: { deviceId: string; publicKeyJwk: JsonWebKey } & Parameters<t
 // hereingereicht und nicht in `contacts.ts` importiert wird, steht dort.
 wirePersonQueues(forgetPersonQueues);
 import { purgePersonLocally } from "@/app/lib/person-purge";
-import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
-import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";
-import { initWorldSync } from "@/app/lib/world-sync";
-import { initChildProfileSync } from "@/app/lib/child-profile-sync";
-import { initGuardianMirrorSync } from "@/app/lib/guardian-mirror";
-import { initGuardianAuditSync } from "@/app/lib/guardian-audit-local";
-import { initChildGuardianAuditSync } from "@/app/lib/child-guardian-audit";
-import { initOwnProfileSync } from "@/app/lib/own-profile-sync";
-import { initAccountDevices } from "@/app/lib/account-devices";
-import { initAccountKeySync } from "@/app/lib/account-key";
 import { provenAccountAnchor } from "@/app/lib/account-key-cert";
-import { initSpaceMemberDevices } from "@/app/lib/space-member-devices-sync";
-import { initChatMirrorSync } from "@/app/lib/chat-mirror-sync";
-import { initMediaHolderSync } from "@/app/lib/media-holders";
-import { initCallRingSync, notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
-import { initDesktopCloudRelay } from "@/app/lib/desktop-cloud-relay";
-import { initCloudAccessSync } from "@/app/lib/cloud-access-sync";
-import { initCloudFolderSecretSync } from "@/app/lib/cloud-folder-secret-sync";
-import { initSettingsSync } from "@/app/lib/settings-sync";
-import { initAllowLinksSync } from "@/app/lib/allow-links-sync";
-import { initUnlockSecretSync } from "@/app/lib/unlock-secret-sync";
-import { initLinkSafetySync } from "@/app/lib/link-safety-sync";
-import { initNestPlacementSync } from "@/app/lib/nest/nest-placement-sync";
-import { initDeviceKeepMode } from "@/app/lib/device-keep-mode";
-import { startNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 // 867: Eine hinterlegte Konto-Rettung veraltet still, wenn das Konto-Geheimnis
 // rotiert (685). Der Start frischt sie dann auf — aber nur, wenn der Nutzer
 // überhaupt einmal hinterlegt hat.
-import { refreshRecoveryDepositIfStale } from "@/app/lib/nest/nest-recovery";
-import { initCloudBackupManifest } from "@/app/lib/cloud-backup-manifest";
-import { initCloudBackupScheduler } from "@/app/lib/cloud-backup-scheduler";
-import { initCloudBackupSources } from "@/app/lib/cloud-backup-sources";
 import { ensureWorldSeeded } from "@/app/lib/world-storage";
 import { initPhotoBackupManager } from "@/app/lib/photo-backup-manager";
 import { initNestCaptureManager } from "@/app/lib/nest/nest-capture-manager";
@@ -252,21 +219,16 @@ import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, type Gro
 import { addGroupEventPending, groupEventKey, removeGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
-import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
-import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useAutoLock } from "@/app/hooks/use-auto-lock";
 import { useSecurityGate } from "@/app/hooks/use-security-gate";
 import { isDeviceLocked, getDeviceLock, DEVICE_LOCK_CHANGED_EVENT } from "@/app/auth/device-lock";
 import { useDeviceRevocationWatch } from "@/app/hooks/use-device-revocation-watch";
 import { POST_RESET_NOTICE_KEY, POST_RESET_NOTICE_DEVICE_REMOVED } from "@/app/auth/device-revocation";
 import { useHelperRelay } from "@/app/hooks/use-helper-relay";
-import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useProfileBroadcast } from "@/app/hooks/use-profile-broadcast";
 import { sayFarewell } from "@/app/lib/account-farewell";
 import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcast";
-import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
 import { writeLocal, localKey } from "@/app/lib/local-store";
-import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
 
@@ -667,160 +629,16 @@ export default function App() {
     // damit das Block-Rückmelde-System, das hier app-weit rausfällt.
   }, []);
 
-  // ── P2P-Manager-Callbacks registrieren ─────────────────────────────────────
-  // P2P-Messages, Calls, Calendar-Invites, Tasks, Groups, Contact-Discover/-Removed.
-  // Refs werden reingereicht, damit der ChatScreen seine live-Handler registrieren kann.
-  useP2PHandlers({
-    manager,
-    activeChatHandlerRef, activeChatStatusRef, activeChatCallRef,
-    activeCallRoomsRef,
-    activeChatEditRef, activeChatDeleteRef, activeChatClearRef,
-    activeChatDataRef, currentScreenRef,
-    pendingCallOfferRef, pendingCallIceRef,
-    setP2PStatuses, setToast: showAppToast, setChatListVersion, setContactsVersion,
-    setIncomingCall, setTotalUnread,
-    handleContactRemovedByPeer, updateContactStatus,
-    openChatRef,
-  });
-
   // 63a: Eigenes Profil (Name/Bild/Status) an verbundene Kontakte verteilen,
   // sobald es sich ändert.
   useProfileBroadcast(manager, identity?.deviceId);
   useDeviceRosterBroadcast(manager, identity?.deviceId);
 
-  // 596: MLS-Commit-Empfang. Hält pro lokal gehaltenem MLS-Group-State einen
-  // Dauer-Subscriber auf `space-mls:<spaceId>` offen und wendet fremde Commits
-  // (Add/Remove) via applyIncomingCommit an, damit alle Mitglieder eines
-  // MLS-Großraums auf die neue Epoch mitziehen — nicht nur der Gründer.
-  useMlsCommitReceiver(identity);
+  // ── Verbindungen, Empfang und Geräte-Abgleich ─────────────────────────────
+  // Stehen seit 1966 im Hintergrund-Stück (`BackgroundPiece`), das mit dem Start
+  // geholt und direkt danach ausgeführt wird. Die gemeinsame Leitung geht erst
+  // auf, wenn dort alles registriert ist (`listen-latch.ts`).
 
-  // ── Verbindungen starten wenn Identität da ────────────────────────────────
-  useEffect(() => {
-    if (!identity) return;
-
-    // Identity-Payload für alle Verbindungen
-    manager.setIdentityPayload(
-      JSON.stringify({
-        deviceId: identity.deviceId,
-        displayName: identity.displayName,
-        publicKeyJwk: identity.publicKeyJwk,
-      }),
-    );
-
-    // Für jeden persistierten Chat eine Verbindung starten.
-    // 502a: NICHT mehr synchron vor dem Signal-Setup — sonst öffnet der
-    // DataChannel, bevor Store + Bundle stehen, und der id-Handshake geht ohne
-    // Bundle über ECDH raus. Die Gegenseite kann dann keine Signal-Session bauen,
-    // beide bleiben fail-closed auf ECDH hängen und Anruf/Chat werden still
-    // verworfen ("mal geht, mal nicht"). Erst Store + Bundle setzen, DANN
-    // verbinden. setSignalBundle heilt zusätzlich bereits offene Conns (Race-Netz).
-    // 740: gestaffelt statt alle im selben Moment — der jüngste Chat sofort,
-    // die übrigen versetzt. Beim Kaltstart konkurrieren sonst 6-7 gleichzeitige
-    // Socket-Boots mit dem App-Aufbau (CPU/Funk) und fluten den Server mit einer
-    // Join-Welle. Die Regel steht seit 1826 in `connect-stagger.ts`, weil die
-    // Rückkehr (`flushAllPending`) dieselbe braucht. Ein zwischenzeitliches
-    // ensureFreshConnection (Anruf/Senden) verbindet denselben Room sofort —
-    // manager.connect ist idempotent, der spätere Anstoß läuft dann ins Leere.
-    let coldStagger: ConnectStagger | null = null;
-    let connectsCancelled = false;
-    const startPersistedConnections = () => {
-      // Effect schon abgeräumt (Identitäts-Wechsel, während das Signal-Setup
-      // noch lief)? Dann nichts mehr verbinden — sonst verbände der späte
-      // .finally()-Aufruf Rooms der alten Identität und armierte Timer, die
-      // kein Cleanup mehr sieht.
-      if (connectsCancelled) return;
-      const me = identity ?? loadIdentity();
-      // Alt-Bestand heilen: wer einen Kurzcode/QR eingelöst hat, BEVOR der
-      // Einlöser-Pfad den Chat anlegte, hat einen Kontakt ohne Chat — und wäre
-      // ohne dieses Nachziehen für immer unerreichbar (die Start-Verbindungen
-      // unten lesen NUR die Chats). Idempotent, ohne Alt-Bestand ein No-Op.
-      if (me) backfillContactChats(me.deviceId);
-      const chats = loadPersistedChats();
-      const roomIds: string[] = [];
-      for (const chat of chats) {
-        if (chat.roomId.includes(':')) {
-          roomIds.push(chat.roomId);
-        } else if (chat.isGroup && me && isGroupId(chat.roomId)) {
-          // 1188: Gruppen-Chat — pro Mitglied (außer mir) die Pair-Room aufmachen,
-          // damit eingehende Gruppen-Nachrichten live ankommen.
-          for (const m of loadGroupMembers(chat.roomId)) {
-            if (m.deviceId === me.deviceId) continue;
-            roomIds.push(deriveRoomId(me.deviceId, m.deviceId));
-          }
-        }
-      }
-      coldStagger = staggerConnects(roomIds, (roomId) => manager.connect(roomId));
-    };
-
-    // Frisch verknüpfter Kontakt (Kurzcode/QR eingelöst): sofort den Pair-Room
-    // betreten. Ohne das wartet die Gegenseite in einem leeren Room — sie
-    // offeriert erst, wenn wir joinen (der Handshake hängt an `peer_joined`).
-    const onContactLinked = (e: Event) => {
-      const roomId = (e as CustomEvent<{ roomId?: string }>).detail?.roomId;
-      if (roomId) manager.ensureFreshConnection(roomId);
-    };
-    window.addEventListener(CONTACT_LINKED_EVENT, onContactLinked);
-
-    // Signal Key-Manager initialisieren (ARE-342; 379e: kein Server-Vorrat, das
-    // signierte Live-Bundle geht im id-Handshake direkt P2P raus).
-    void (async () => {
-      try {
-        const { getSigningKey } = await import('@/app/auth/identity');
-        const { initializeKeyManager } = await import('@/app/lib/signal/key-manager');
-        const result = await initializeKeyManager(identity.deviceId, getSigningKey(identity));
-        manager.setSignalStore(result.store);
-        manager.setSignalBundle(result.bundle);
-        // 454k: das eigene Bundle synchron spiegeln, damit createSharePayload
-        // es jedem Pairing-Payload beilegt (geprüfte Linie schon beim Kontakt).
-        void import('@/app/lib/signal/local-bundle-mirror')
-          .then(({ saveLocalSignalBundle }) => saveLocalSignalBundle(result.bundle))
-          .catch((err) => console.warn('[App] Signal-Bundle-Spiegel nicht ladbar:', err));
-        console.log('[App] Signal Key-Manager initialisiert', result.isNewIdentity ? '(neue Identität)' : '(geladen)');
-      } catch (err) {
-        // Deckt jetzt AUCH den Fall ab, dass das Krypto-Stück selbst nicht kommt
-        // (kein Netz beim Kaltstart, oder nach einem Update ist der alte
-        // Dateiname weg — Deckblatt 1059). Vorher hing der `finally` unten am
-        // INNEREN Versprechen: scheiterte schon der Import, lief er nie, und die
-        // App stand ohne Verbindungen da, ohne dass irgendwo etwas gemeldet wurde.
-        console.warn('[App] Signal Key-Manager Fehler:', err);
-      } finally {
-        // 502a: Verbindungen erst NACH dem Signal-Setup starten (auch bei Fehler,
-        // damit die App nicht offline bleibt — dann greift das ECDH-/Reconnect-Netz).
-        startPersistedConnections();
-      }
-    })();
-
-    // 380a/381: eigenen MLS-Handshake-Pool proaktiv füllen, damit JEDES Gerät
-    // im id-Handshake frische KeyPackages anbietet (p2p-manager liest den
-    // gecachten Pool synchron). Ohne das offeriert ein nie selbst ge-bootstrapptes
-    // Gerät kein KeyPackage und könnte keiner MLS-Gruppe beitreten; mit nur einem
-    // KP scheiterte der zweite/dritte Beitritt (verbrauchte private Hälfte).
-    // Fire-and-forget: WASM läuft nur beim Nachlegen, sonst billiger
-    // localStorage-Treffer.
-    import('@/app/lib/mls/key-package')
-      .then(({ replenishHandshakeKeyPackages }) => replenishHandshakeKeyPackages(identity.deviceId))
-      .catch((err) => console.warn('[App] MLS-Handshake-Pool konnte nicht gefüllt werden:', err));
-
-    // Notification-Permission anfordern — NICHT für Kind-Konten (586at):
-    // Kind-Push-Default ist AUS (DSA Art. 28, notif-settings.ts isMasterPushOn =
-    // !isChildAccount()), darum darf ein gelocktes Kind nicht ungefragt den
-    // System-Dialog beim App-Start sehen. Für Kinder kommt die Erlaubnis erst
-    // kontextbezogen über den Schalter in den Benachrichtigungs-Einstellungen
-    // (NotificationsTab) — also nach Verwalter-/Nutzer-Aktion, nicht beim Start.
-    if ('Notification' in window && Notification.permission === 'default' && !isChildAccount()) {
-      Notification.requestPermission();
-    }
-
-    // 740: noch ausstehende gestaffelte Verbindungs-Timer stoppen, wenn die
-    // Identität wechselt/verschwindet — sonst verbänden sie Rooms der alten.
-    // Das Flag deckt zusätzlich den Fall, dass startPersistedConnections erst
-    // NACH diesem Cleanup aufgerufen wird (spät settelndes Signal-Setup).
-    return () => {
-      connectsCancelled = true;
-      coldStagger?.cancel();
-      window.removeEventListener(CONTACT_LINKED_EVENT, onContactLinked);
-    };
-  }, [identity?.deviceId, manager]);
 
   // Theme beim Start anwenden (434e): Hell/Dunkel + die vom Nutzer gewählten
   // Farb-Kanäle (Akzent, Hintergrund-Tönung, Text-Tönung, Icon-Sättigung).
@@ -1193,20 +1011,6 @@ export default function App() {
     void ensureChildAccountAnchor();
   }, [identity?.deviceId]);
 
-  // 1840: Entsteht der Konto-Anker erst in der laufenden App (Tür „Neues Konto
-  // anlegen", Anker in den Einstellungen, Kind-Anker oben), fand der Start-Lauf
-  // weiter unten noch keinen vor und hat Geräte-Abgleich und Nest-Wege nicht
-  // gestartet. Hier dieselben Starts nachholen, sobald der Anker liegt — sonst
-  // bliebe ein gleich danach gekoppeltes Gerät bis zum nächsten Neustart leer.
-  // Die `init…`-Anbindungen braucht es nicht erneut: sie hängen am Singleton
-  // und liefen im Start-Lauf schon, auch ohne Anker.
-  useEffect(() => {
-    const onAnchor = () => {
-      void startDeviceSync().then(() => { startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
-    };
-    window.addEventListener(ACCOUNT_ANCHOR_SET_EVENT, onAnchor);
-    return () => window.removeEventListener(ACCOUNT_ANCHOR_SET_EVENT, onAnchor);
-  }, []);
 
   // 4.11: is_child-Backfill für Bestandsdaten — einmalig pro Browser-Profil.
   // Aufgabe 298: Lookup ist jetzt ausweis-pflichtig — wir brauchen die eigene
@@ -1415,12 +1219,6 @@ export default function App() {
         })
         .catch(() => {}); // Offline: lokale Daten als Fallback
 
-      // Multi-Device-Sync starten (1070 Sub b) — verteilt Kontakte/Blocklist P2P
-      // an alle anderen verknüpften Geräte unter demselben EUDI-Hash.
-      startDeviceSync().then(() => { initContactSync(); initContactCategoriesSync(); initPocketMoneySync(); initDiarySync(); initGroupAreasSync(); initGroupTeardown(); initGroupMoveFollow(); initGroupSync(); initGroupAreaContentSync(); initFamilyRoundSync(); initRewardSync(); initFamilyRewardSync(); initRecipesSync(); initMealPlanSync(); initShoppingListSync(); initCloudFileSync(); initCloudIndexSync(); initWorldSync(); initChildProfileSync(); initGuardianMirrorSync(); initGuardianAuditSync();
-    // 1375h: Der Verlauf des Kindes gleicht über seine eigenen Geräte ab — wie
-    // der des Verwalters, nur auf der anderen Seite.
-    initChildGuardianAuditSync(); initOwnProfileSync(); initAccountDevices(); initAccountKeySync(); initSpaceMemberDevices(); initChatMirrorSync(); initMediaHolderSync(); initCloudAccessSync(); initCloudFolderSecretSync(); initSettingsSync(); initAllowLinksSync(); initUnlockSecretSync(); initLinkSafetySync(); initNestPlacementSync(); initDeviceKeepMode(); initSyncEngine(); initCloudBackupManifest(); initCloudBackupSources(); initCloudBackupScheduler(); initCallRingSync(); initDesktopCloudRelay(); startNestByteTransport(); startNestSyncBridge(); void refreshRecoveryDepositIfStale(); }).catch(() => {});
       ensureWorldSeeded();
 
       // Auth passiert jetzt per WebSocket-Handshake, nicht per HTTP
@@ -1493,20 +1291,6 @@ export default function App() {
     setCurrentScreen("menschen");
     setContactRequestDetail(req);
   }, []);
-
-  // ── Persistenter Inbox-Listener + Online-Presence ─────────────────────────
-  useInboxListener({
-    identity,
-    manager,
-    triggerAccountAutoReset: () => triggerAccountAutoReset(),
-    updateContactStatus,
-    setToast: showAppToast,
-    setContactsVersion,
-    setChatListVersion,
-    setSpaceDeepLink,
-    setCurrentScreen,
-    openContactRequest: openContactRequestById,
-  });
 
   // ── Netzwerk-Helfer-Relay (Aufgabe 50, Card 2.4.22) ───────────────────────
   useHelperRelay(identity);
@@ -3659,9 +3443,6 @@ export default function App() {
     } catch { /* Storage nicht lesbar — dann ohne Hinweis */ }
   }, []);
 
-  // ── Kalender/Aufgaben-Sync-Outbox (CalendarScreen → P2P) ──────────────────
-  useCalendarSyncOutbox({ identity, manager });
-
   // ── Render ─────────────────────────────────────────────────────────────────
 
   const activeRoomId = activeChatData?.roomId ?? '';
@@ -3735,6 +3516,44 @@ export default function App() {
   return (
     <AppErrorBoundary>
     <MotionConfig reducedMotion={reduceMotion ? "always" : "user"}>
+    {/* 1966: Das Hintergrund-Stück — Empfang, Verbindungen, Geräte-Abgleich.
+        Zeigt nichts, steht unbedingt im Baum (auch hinter jeder Sperre, wie
+        vorher die Hooks in App), eigene Fehler-Grenze: kommt das Stück nicht,
+        läuft die App weiter, der Riegel bleibt zu, und `ListenLatchBanner`
+        sagt es. Die Reihenfolge darin ist die aus App.tsx — Kopf von
+        `BackgroundPiece.tsx`. */}
+    <BackgroundBoundary>
+      <Suspense fallback={null}>
+        <BackgroundPiece
+          identity={identity}
+          manager={manager}
+          p2pHandlers={{
+            manager,
+            activeChatHandlerRef, activeChatStatusRef, activeChatCallRef,
+            activeCallRoomsRef,
+            activeChatEditRef, activeChatDeleteRef, activeChatClearRef,
+            activeChatDataRef, currentScreenRef,
+            pendingCallOfferRef, pendingCallIceRef,
+            setP2PStatuses, setToast: showAppToast, setChatListVersion, setContactsVersion,
+            setIncomingCall, setTotalUnread,
+            handleContactRemovedByPeer, updateContactStatus,
+            openChatRef,
+          }}
+          inboxListener={{
+            identity,
+            manager,
+            triggerAccountAutoReset: () => triggerAccountAutoReset(),
+            updateContactStatus,
+            setToast: showAppToast,
+            setContactsVersion,
+            setChatListVersion,
+            setSpaceDeepLink,
+            setCurrentScreen,
+            openContactRequest: openContactRequestById,
+          }}
+        />
+      </Suspense>
+    </BackgroundBoundary>
     {/* ⚠️ Wer hier eine VOLLBILD-Sperre dazunimmt oder eine wegnimmt, zieht
         `lockOverlayCoversScreen` (oben) mit. Daran haengt, ob der
         Beglaubigungs-Hinweis stumm gestellt wird — er verraet eine BEZIEHUNG
@@ -3852,6 +3671,10 @@ export default function App() {
           niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
           nichts — steht nur da, bis das Gerät wieder in der Liste steht. */}
       <DeviceUnlistedBanner />
+      {/* 1966 (P14): Der Empfang kam beim Start nicht zustande — die gemeinsame
+          Leitung bleibt zu, und das steht hier, statt dass die App still
+          „offline" wirkt. Endet von selbst, sobald der Riegel aufgeht. */}
+      <ListenLatchBanner />
       {/* 1247 (S6/P14): Die Anmeldung lief ohne Eigentums-Nachweis — der Server
           stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
           gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}

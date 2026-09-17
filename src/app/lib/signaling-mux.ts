@@ -43,6 +43,7 @@ import { signalingWsUrl } from '@/app/lib/server-base';
 import { loadIdentity } from '@/app/auth/identity';
 import { getOwnershipProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
+import { isListening, whenListening } from '@/app/lib/listen-latch';
 
 
 // Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
@@ -297,8 +298,21 @@ export class SignalingMux {
     }
   }
 
+  /** Waits for the listen latch — one waiter, however often boot is asked (1966). */
+  private readonly bootWhenListening = () => this.ensureLine();
+
   private boot(): void {
     if (this.destroyed || this.rooms.size === 0) return;
+    // 1966: Die Leitung oeffnet erst, wenn alles registriert ist, was auf ihr
+    // hoert (`listen-latch.ts`). Vorher bleibt sie im selben Zustand wie eine
+    // Leitung, die noch verbindet: die Raeume stehen in `rooms`, `sendToRoom`
+    // liefert `false`, und `onopen` joint sie alle, sobald der Riegel aufgeht.
+    // Das ist die EINE Stelle, an der ein Socket dieser Leitung entsteht — kein
+    // Aufrufer kommt daran vorbei, auch kein Anruf-Wecken (`wake`) (S12).
+    if (!isListening()) {
+      whenListening(this.bootWhenListening);
+      return;
+    }
     // 740: Jeden noch anstehenden Reconnect-Timer verwerfen — dieser boot IST der
     // maßgebliche Verbindungsversuch. Sonst öffnet ein per `joinRoom`/`wake`
     // ausgelöster boot einen Socket, und der noch laufende Backoff-Timer (aus dem

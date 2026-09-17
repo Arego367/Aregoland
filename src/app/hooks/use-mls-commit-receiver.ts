@@ -1,3 +1,4 @@
+import { listenEarly } from "@/app/lib/early-events";
 import { useEffect, useRef } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import {
@@ -400,7 +401,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
     // 596: Sofort neu bewerten, wenn ein frischer Group-State entsteht
     // (Bootstrap/Join) — schließt das Fenster zwischen Join und nächstem Tick.
     const onGroupsChanged = () => void reevaluate();
-    window.addEventListener(MLS_GROUPS_CHANGED_EVENT, onGroupsChanged);
+    listenEarly(window, MLS_GROUPS_CHANGED_EVENT, onGroupsChanged, 'use-mls-commit-receiver');
 
     void reevaluate();
     const handle = window.setInterval(() => void reevaluate(), REEVAL_INTERVAL_MS);

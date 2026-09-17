@@ -1,3 +1,4 @@
+import { listenEarly } from "@/app/lib/early-events";
 import { useEffect } from "react";
 import type { UserIdentity } from "@/app/auth/identity";
 import { getSigningKey } from "@/app/auth/identity";
@@ -918,15 +919,15 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
-    window.addEventListener('aregoland-send-calendar-invite', onSendInvite);
-    window.addEventListener('aregoland-send-calendar-invite-cancel', onSendInviteCancel);
-    window.addEventListener('aregoland-send-calendar-rsvp', onSendRsvp);
-    window.addEventListener('aregoland-send-calendar-proposal', onSendProposal);
-    window.addEventListener('aregoland-send-calendar-proposal-response', onSendProposalResponse);
-    window.addEventListener('aregoland-send-slot-request', onSendSlotRequest);
-    window.addEventListener('aregoland-send-slot-response', onSendSlotResponse);
-    window.addEventListener('aregoland-send-event-alternative-proposal', onSendEventAlt);
-    window.addEventListener('aregoland-send-task-invite', onSendTaskInvite);
+    listenEarly(window, 'aregoland-send-calendar-invite', onSendInvite, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-calendar-invite-cancel', onSendInviteCancel, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-calendar-rsvp', onSendRsvp, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-calendar-proposal', onSendProposal, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-calendar-proposal-response', onSendProposalResponse, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-slot-request', onSendSlotRequest, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-slot-response', onSendSlotResponse, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-event-alternative-proposal', onSendEventAlt, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-invite', onSendTaskInvite, 'use-calendar-sync-outbox');
     // Buchungen (Ausgabe/Quittung) und Wünsche/Anfragen — gleicher Fanout.
     const onSendPocketMoneyEntry = async (e: Event) => {
       const detail = (e as CustomEvent<{ entry: PocketMoneyEntry; targetDeviceIds: string[] }>).detail;
@@ -1148,11 +1149,11 @@ export function useCalendarSyncOutbox(opts: {
       });
     };
 
-    window.addEventListener('aregoland-send-budget-item', onSendBudgetItem);
-    window.addEventListener('aregoland-send-pocket-money-config', onSendPocketMoneyConfig);
-    window.addEventListener('aregoland-send-family-round', onSendFamilyRound);
-    window.addEventListener('aregoland-send-family-reward', onSendFamilyReward);
-    window.addEventListener('aregoland-send-group-areas', onSendGroupAreas);
+    listenEarly(window, 'aregoland-send-budget-item', onSendBudgetItem, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-pocket-money-config', onSendPocketMoneyConfig, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-family-round', onSendFamilyRound, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-family-reward', onSendFamilyReward, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-group-areas', onSendGroupAreas, 'use-calendar-sync-outbox');
     // Anhang (11.20): chunked P2P an alle Gruppen-Mitglieder-Geräte.
     const onSendAttachment = async (e: Event) => {
       const detail = (e as CustomEvent<{ attachmentId: string; dataUrl: string; mime: string; groupId: string; scope?: 'group' | 'task'; recipientDeviceIds: string[] }>).detail;
@@ -1176,33 +1177,33 @@ export function useCalendarSyncOutbox(opts: {
       }
     };
 
-    window.addEventListener('aregoland-send-pinboard', onSendPinboard);
-    window.addEventListener('aregoland-send-bring-list', onSendBringList);
-    window.addEventListener('aregoland-send-shopping-list', onSendShoppingList);
-    window.addEventListener('aregoland-send-poll', onSendPoll);
-    window.addEventListener('aregoland-send-timetable', onSendTimetable);
-    window.addEventListener('aregoland-send-cost-item', onSendCostItem);
-    window.addEventListener('aregoland-send-attachment', onSendAttachment);
-    window.addEventListener('aregoland-send-pocket-money-entry', onSendPocketMoneyEntry);
-    window.addEventListener('aregoland-send-pocket-money-request', onSendPocketMoneyRequest);
-    window.addEventListener('aregoland-send-moment', onSendMoment);
-    window.addEventListener('aregoland-send-moment-revoke', onSendMomentRevoke);
-    window.addEventListener('aregoland-send-moment-react', onSendMomentReact);
-    window.addEventListener('aregoland-send-moment-comment', onSendMomentComment);
-    window.addEventListener('aregoland-send-task-status-update', onSendTaskStatusUpdate);
-    window.addEventListener('aregoland-send-task-invite-revoke', onSendTaskInviteRevoke);
-    window.addEventListener('aregoland-send-task-list-invite-revoke', onSendTaskListInviteRevoke);
-    window.addEventListener('aregoland-send-task-invite-decline', onSendTaskInviteDecline);
-    window.addEventListener('aregoland-send-task-approval-report', onSendTaskApprovalReport);
-    window.addEventListener('aregoland-send-task-approval-decision', onSendTaskApprovalDecision);
-    window.addEventListener('aregoland-send-task-list-invite', onSendTaskListInvite);
-    window.addEventListener('aregoland-send-task-list-item-status', onSendTaskListItemStatus);
-    window.addEventListener('aregoland-send-task-discussion', onSendTaskDiscussion);
-    window.addEventListener('aregoland-send-room-task-upsert', onSendRoomTaskUpsert);
-    window.addEventListener('aregoland-send-room-task-remove', onSendRoomTaskRemove);
-    window.addEventListener('aregoland-send-room-task-comment', onSendRoomTaskComment);
-    window.addEventListener('aregoland-send-booking-relay', onSendBookingRelay);
-    window.addEventListener('aregoland-send-absence-relay', onSendAbsenceRelay);
+    listenEarly(window, 'aregoland-send-pinboard', onSendPinboard, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-bring-list', onSendBringList, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-shopping-list', onSendShoppingList, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-poll', onSendPoll, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-timetable', onSendTimetable, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-cost-item', onSendCostItem, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-attachment', onSendAttachment, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-pocket-money-entry', onSendPocketMoneyEntry, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-pocket-money-request', onSendPocketMoneyRequest, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-moment', onSendMoment, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-moment-revoke', onSendMomentRevoke, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-moment-react', onSendMomentReact, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-moment-comment', onSendMomentComment, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-status-update', onSendTaskStatusUpdate, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-invite-revoke', onSendTaskInviteRevoke, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-list-invite-revoke', onSendTaskListInviteRevoke, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-invite-decline', onSendTaskInviteDecline, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-approval-report', onSendTaskApprovalReport, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-approval-decision', onSendTaskApprovalDecision, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-list-invite', onSendTaskListInvite, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-list-item-status', onSendTaskListItemStatus, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-task-discussion', onSendTaskDiscussion, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-room-task-upsert', onSendRoomTaskUpsert, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-room-task-remove', onSendRoomTaskRemove, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-room-task-comment', onSendRoomTaskComment, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-booking-relay', onSendBookingRelay, 'use-calendar-sync-outbox');
+    listenEarly(window, 'aregoland-send-absence-relay', onSendAbsenceRelay, 'use-calendar-sync-outbox');
 
     // Beim Mount: alle bereits offenen Verbindungen auf gepufferte Pakete prüfen
     // — über die gemeinsame Flush-Kette in `calendar-invitations.ts`, dieselbe

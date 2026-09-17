@@ -562,8 +562,9 @@ link(true);
     && (notice.match(/missingStateText\(t, state\)/g) ?? []).length >= 3);
   ok("die Chat-Blase zeigt den Knopf nur in `reachable`/`ask`",
     /if \(state\.kind === "reachable" \|\| state\.kind === "ask"\) \{\s*return <MediaFetchButton /.test(chatNotice));
-  const app = read("src/app/App.tsx");
-  ok("Halter-Topf ist beim Start angemeldet", /initMediaHolderSync\(\)/.test(app));
+  // Seit 1966 meldet das Hintergrund-Stück die Töpfe beim Start an, nicht mehr App.tsx.
+  const startLauf = read("src/app/components/BackgroundPiece.tsx");
+  ok("Halter-Topf ist beim Start angemeldet", /initMediaHolderSync\(\)/.test(startLauf));
   const de = JSON.parse(read("src/i18n/locales/de.json"));
   const mm = de.chat?.mediaMissing ?? {};
   ok("alle Texte der Fehlt-Stelle stehen auf Deutsch da",

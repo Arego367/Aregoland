@@ -270,6 +270,42 @@ function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undef
 }
 
 /**
+ * Das Hintergrund-Stück (1966): Empfang, Verbindungen, Geräte-Abgleich. Wird
+ * mit dem Start geholt, liegt im Vorrat wie die Start-Stücke und läuft direkt
+ * nach dem ersten Bildschirm (`src/app/components/BackgroundPiece.tsx`).
+ */
+const BACKGROUND_ROOT = path.resolve(projectDir, 'src/app/components/BackgroundPiece.tsx');
+
+let backgroundSet: Set<string> | null = null;
+
+/**
+ * Entscheidet, ob ein Modul in das Stück „hintergrund" gehört: alles, was vom
+ * Hintergrund-Stück aus statisch hängt und nicht schon am Start. Dieselbe
+ * Bauform wie `unterbauChunk` — keine Liste, die Kette wird je Bau gerechnet.
+ *
+ * WARUM EIN manualChunk UND NICHT ROLLUPS EIGENE AUFTEILUNG: Rollup legt Code,
+ * den das Stück mit einem nachgeladenen Bildschirm teilt, in ein eigenes
+ * gemeinsames Stück. Dann hinge der Hintergrund an mehreren Dateien — genau das,
+ * was 1966 ausschliesst: EIN Stück neben dem Start, nicht viele (Deckblatt,
+ * Punkt 3). Ein Bildschirm, der denselben Code braucht, holt ihn aus diesem
+ * Stück; das liegt ohnehin schon im Vorrat und läuft seit dem Start.
+ */
+function hintergrundChunk(id: string, getModuleInfo: GetModuleInfo): string | undefined {
+  if (!backgroundSet) {
+    const bg = collectStatic(BACKGROUND_ROOT, getModuleInfo);
+    if (bg.size < 2) {
+      throw new Error(
+        `[hintergrund] Hintergrund-Stück nicht gefunden: ${BACKGROUND_ROOT} liefert ${bg.size} Module. ` +
+        `Wurde die Datei verschoben? Ohne sie läge der Empfang wieder am Start.`,
+      );
+    }
+    for (const mainDep of collectStatic(MAIN_ROOT, getModuleInfo)) bg.delete(mainDep);
+    backgroundSet = bg;
+  }
+  return backgroundSet.has(id) ? 'hintergrund' : undefined;
+}
+
+/**
  * Die Start-Last hat ZWEI Wächter, und jeder steht gegen etwas anderes.
  *
  * 1. DIE TÜREN (`startTuerenPruefen`, Bau-Fehler, keine Zahl). Ein Bildschirm,
@@ -298,7 +334,8 @@ function unterbauChunk(id: string, getModuleInfo: GetModuleInfo): string | undef
  *
  * Gezählt wird das Start-Stück, der Unterbau, die geteilten Bibliotheken und
  * das CSS. Die Sprache zählt nicht mit — sie hängt an Card 0.30 und wird
- * einzeln geholt.
+ * einzeln geholt. Das Hintergrund-Stück (1966) zählt ebenfalls nicht mit: es
+ * läuft NACH dem ersten Bildschirm und steht als `nachPaint` in der Rechnung.
  */
 const START_BUDGET_BYTES = 2.25 * 1024 * 1024;
 
@@ -384,12 +421,14 @@ function kettenText(id: string, vorher: Map<string, string | null>): string {
  *
  *   a) ein Bildschirm aus `SCREEN_CHUNKS` hängt statisch am Start;
  *   b) eine Sprach-Datei hängt statisch am Start;
- *   c) ein Modul, das von AUSSERHALB der Start-Kette per `import()` geholt wird,
+ *   c) ein Modul, das von AUSSERHALB der Start-Kette (und außerhalb des
+ *      Hintergrund-Stücks, das immer mitläuft) per `import()` geholt wird,
  *      hängt selbst am Start — das Nachladen dort ist dann wirkungslos. So fällt
  *      jede nachgeladene Tür auf, die keine eigene Liste hat: ein Tab in den
  *      Einstellungen, der Emoji-Wähler, der Code des Demo-Modus;
  *   d) eine Bibliothek hängt am Start, die nicht in `START_PAKETE` steht — oder
- *      eine dort genannte hängt nicht mehr daran.
+ *      eine dort genannte hängt nicht mehr daran;
+ *   e) das Hintergrund-Stück (`BACKGROUND_ROOT`) hängt statisch am Start.
  *
  * WAS ER NICHT FÄNGT, und das ist bekannt: ein eigenes nachgeladenes Stück,
  * dessen EINZIGER Aufrufer schon am Start hängt (`key-manager`, 4,8 KB;
@@ -412,10 +451,14 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
     if (start.has(id)) funde.push(`Bildschirm ${modulName(id)} hängt statisch am Start:\n      ${kettenText(id, vorher)}`);
   }
 
+  // Das Hintergrund-Stück läuft bei JEDEM Start gleich nach dem ersten Bildschirm
+  // (1966). Ein `import()` aus ihm auf ein Start-Modul ist darum so wirkungslos
+  // und so harmlos wie eines aus App.tsx — es ist keine Tür, die zufallen könnte.
+  const hintergrund = collectStatic(BACKGROUND_ROOT, graph);
   const pakete = new Set<string>();
   for (const id of start) {
     if (LOCALE_MODULE.test(id)) funde.push(`Sprache ${modulName(id)} hängt statisch am Start:\n      ${kettenText(id, vorher)}`);
-    const von = (graph(id)?.dynamicImporters ?? []).filter((x) => !start.has(x));
+    const von = (graph(id)?.dynamicImporters ?? []).filter((x) => !start.has(x) && !hintergrund.has(x));
     if (von.length > 0 && !LOCALE_MODULE.test(id) && !bildschirme.includes(id)) {
       funde.push(
         `${modulName(id)} wird von ${von.map(modulName).join(', ')} nachgeladen, hängt aber statisch am Start:\n` +
@@ -433,6 +476,15 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
     if (!pakete.has(paket)) funde.push(`START_PAKETE nennt ${paket}, aber die Bibliothek hängt nicht mehr am Start — Eintrag streichen.`);
   }
 
+  // e) Das Hintergrund-Stück (1966) hängt nie statisch am Start — sonst läge der
+  //    Empfang wieder vor dem ersten Bildschirm, und niemand sähe es.
+  if (!graph(BACKGROUND_ROOT)) {
+    throw new Error(`[Start-Türen] ${modulName(BACKGROUND_ROOT)} fehlt im Modul-Graph — verschoben? Ohne das Stück prüft Tür e nichts.`);
+  }
+  if (start.has(BACKGROUND_ROOT)) {
+    funde.push(`Das Hintergrund-Stück hängt statisch am Start:\n      ${kettenText(BACKGROUND_ROOT, vorher)}`);
+  }
+
   if (funde.length > 0) {
     throw new Error(
       `[Start-Türen] ${funde.length} Tür(en) der Start-Kette stehen offen:\n` +
@@ -448,8 +500,11 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
 }
 
 /**
- * Die Dateien, die vor dem ersten Bildschirm geladen werden — gefüllt vom
- * Wächter beim Bauen, gelesen von der Vorrats-Ausnahme des Service Workers.
+ * Die Dateien, die vorab eingelagert werden: was vor dem ersten Bildschirm
+ * geladen wird, plus das Hintergrund-Stück, das direkt danach läuft (1966) —
+ * gefüllt vom Wächter beim Bauen, gelesen von der Vorrats-Ausnahme des Service
+ * Workers. Beide Teile gehören offline aufs Gerät, genau wie vorher, als der
+ * Empfang noch im Start-Stück lag: der Download bleibt derselbe.
  * Ein Bau, zwei Verbraucher: so kann der Vorrat nicht von der echten Start-Last
  * abdriften, und es gibt keine Liste, die jemand pflegen müsste.
  */
@@ -785,6 +840,45 @@ function startPayloadGuardPlugin(): Plugin {
         }
         dateien.sort((a, b) => b.bytes - a.bytes || (a.datei < b.datei ? -1 : 1));
 
+        // Das Hintergrund-Stück (1966): alles, woran es statisch hängt und was nicht
+        // schon am Start liegt. Das muss GENAU EINE Datei sein — ein Stück neben
+        // dem Start, nicht viele (Deckblatt 1966, Punkt 3). Zerfällt es, ist das
+        // eine Frage an den CEO, keine Entscheidung im Bau.
+        const hintergrund = chunks.find((c) => c.name === 'hintergrund');
+        if (!hintergrund) {
+          throw new Error(
+            '[hintergrund] Das Stück „hintergrund" ist im Bündel nicht auffindbar. Ohne es läge der ' +
+            'Empfang nirgends im Vorrat. Wurde src/app/components/BackgroundPiece.tsx umbenannt?',
+          );
+        }
+        const nachPaint = new Set<string>();
+        const walkNachPaint = (fileName: string) => {
+          if (eager.has(fileName) || nachPaint.has(fileName)) return;
+          nachPaint.add(fileName);
+          const part = bundle[fileName];
+          if (part?.type !== 'chunk') return;
+          for (const next of part.imports) walkNachPaint(next);
+          for (const css of part.viteMetadata?.importedCss ?? []) if (!eager.has(css)) nachPaint.add(css);
+        };
+        walkNachPaint(hintergrund.fileName);
+        const nachPaintJs = [...nachPaint].filter((f) => f.endsWith('.js'));
+        if (nachPaintJs.length !== 1) {
+          throw new Error(
+            `[hintergrund] Das Hintergrund-Stück zerfällt in ${nachPaintJs.length} Dateien:\n` +
+            nachPaintJs.map((f) => `    ${f}`).join('\n') +
+            `\n\n  Erlaubt ist EINES neben dem Start (Deckblatt 1966, Punkt 3). Meist hängt es statisch an ` +
+            `einer Bibliothek mit eigenem Stück (etwa \`signal\`) — dann dort nachladen. Muss es wirklich ` +
+            `geteilt werden, ist das eine Frage an den CEO, keine Änderung hier.`,
+          );
+        }
+        const nachPaintDateien = [...nachPaint]
+          .map((datei) => {
+            const part = bundle[datei];
+            return { datei, bytes: part?.type === 'chunk' ? Buffer.byteLength(part.code) : Buffer.byteLength(part?.source ?? '') };
+          })
+          .sort((a, b) => b.bytes - a.bytes || (a.datei < b.datei ? -1 : 1));
+        const nachPaintBytes = nachPaintDateien.reduce((sum, d) => sum + d.bytes, 0);
+
         const rechnung = await startLastRechnung(bundle, eager, graph, vorher);
         this.emitFile({
           type: 'asset',
@@ -802,6 +896,9 @@ function startPayloadGuardPlugin(): Plugin {
             dateien,
             gruppen: rechnung.gruppen,
             module: rechnung.module,
+            // Nicht Teil der Summe vor dem ersten Bildschirm, aber Teil des
+            // Downloads: das Hintergrund-Stück (1966).
+            nachPaint: { bytes: nachPaintBytes, dateien: nachPaintDateien },
           }),
         });
 
@@ -813,9 +910,10 @@ function startPayloadGuardPlugin(): Plugin {
               `nach der Auslieferung zur Einordnung.`
             : `[Vorab-Ladung] ${mib(bytes)} von ${mib(START_BUDGET_BYTES)} (${eager.size} Dateien).`,
         );
+        this.warn(`[Hintergrund] ${mib(nachPaintBytes)} nach dem ersten Bildschirm (${nachPaint.size} Dateien, im Vorrat).`);
         // Für den Vorrat des Service Workers weiterreichen: er soll genau das
         // einlagern, was hier steht — und sonst kein Bildschirm-Stück.
-        startChunkFiles = eager;
+        startChunkFiles = new Set([...eager, ...nachPaint]);
         allChunkFiles = new Set(chunks.map((c) => c.fileName));
       } catch (e) {
         // Weiterwerfen — der Bau MUSS hier abbrechen. Gemerkt wird nur,
@@ -1192,7 +1290,7 @@ export default defineConfig(({ command }) => ({
       output: {
         manualChunks(id: string, { getModuleInfo }: { getModuleInfo: GetModuleInfo }) {
           if (id.includes('@privacyresearch/libsignal-protocol-typescript')) return 'signal';
-          return unterbauChunk(id, getModuleInfo);
+          return unterbauChunk(id, getModuleInfo) ?? hintergrundChunk(id, getModuleInfo);
         },
         // Sprach-Stücke tragen ein eigenes Namensmuster, damit der Service
         // Worker sie vom Vorrat ausnehmen kann (`globIgnores` unten). Ohne den

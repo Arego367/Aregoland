@@ -1,3 +1,4 @@
+import { listenEarly } from "@/app/lib/early-events";
 import { wireName } from "@/app/lib/shareable-name";
 import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
 import { useEffect } from "react";
@@ -3871,7 +3872,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       connect();
     };
     if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibilityChange);
+      listenEarly(document, 'visibilitychange', onVisibilityChange, 'use-inbox-listener');
     }
 
     // 448bv: Handy entsperrt (native ACTION_USER_PRESENT → 'aregolandnative:user-unlocked').
@@ -3888,7 +3889,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       reconnectAttempt = 0;
       connect();
     };
-    window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+    listenEarly(window, 'aregolandnative:user-unlocked', onUserUnlocked, 'use-inbox-listener');
 
     // 1247: „Jetzt ausweisen" aus dem stehenden Hinweis (ProofMissingBanner).
     // Der zwischengespeicherte Nachweis wird verworfen — sonst liefe der neue
@@ -3902,7 +3903,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       reconnectAttempt = 0;
       connect();
     };
-    window.addEventListener(IDENTITY_REPROVE_EVENT, onReprove);
+    listenEarly(window, IDENTITY_REPROVE_EVENT, onReprove, 'use-inbox-listener');
 
     // 371c: Wird ein neuer Kontakt-Sender-Outbox-Auftrag eingereiht (Ziel war
     // offline), muss der Server dieses Ziel ab sofort mit-beobachten — sonst
@@ -3917,7 +3918,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // das Schlüssel-Lernen (374) gesetzt. 1377f: die VOLLE Liste (Regel 5).
       ws.send(JSON.stringify({ type: 'update_presence', hideOnlineStatus: true, ...presenceWatchList() }));
     };
-    window.addEventListener(CONTACT_OUTBOX_CHANGED, onOutboxChanged);
+    listenEarly(window, CONTACT_OUTBOX_CHANGED, onOutboxChanged, 'use-inbox-listener');
 
     // 1377f: Das Ziel sitzt im Paar-Raum mit mir → es hat mich als Kontakt.
     // Der Server sagt einem Absender ohne Grund nicht mehr, ob seine Kopplung
@@ -3930,7 +3931,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       const peer = teile[0] === identity.deviceId ? teile[1] : teile[1] === identity.deviceId ? teile[0] : null;
       if (peer) onPairPeerPresent(identity, peer);
     };
-    window.addEventListener(PAIR_PEER_PRESENT_EVENT, onPairPeer);
+    listenEarly(window, PAIR_PEER_PRESENT_EVENT, onPairPeer, 'use-inbox-listener');
 
     // 1831: Der Server hat beim Beitritt gesagt, dass dieser Paar-Raum durch
     // eine Sperre getrennt ist — über ihn kommt nichts hinüber. Das Versuchen
@@ -3942,7 +3943,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (typeof roomId !== 'string') return;
       void endTryingForRoom(roomId);
     };
-    window.addEventListener(PAIR_REFUSED_EVENT, onPairRefused);
+    listenEarly(window, PAIR_REFUSED_EVENT, onPairRefused, 'use-inbox-listener');
 
     // 1377f: Aufträge, die das Ziel in 30 Tagen nicht abgeschlossen hat, enden —
     // und das wird gesagt, nicht verschwiegen (P16, P14). Die Wortwahl sagt
@@ -3962,14 +3963,14 @@ export function useInboxListener(args: InboxListenerArgs) {
           : 'contactOutbox.expiredRequest';
       setToast({ text: i18n.t(key, { name }), type: 'info' });
     };
-    window.addEventListener(CONTACT_OUTBOX_EXPIRED, onOutboxExpired);
+    listenEarly(window, CONTACT_OUTBOX_EXPIRED, onOutboxExpired, 'use-inbox-listener');
     // 1377f: … und dasselbe für Aufträge, die die Obergrenze verdrängt hat.
     const onOutboxDropped = (e: Event) => {
       const items = (e as CustomEvent<ContactOutboxItem[]>).detail;
       if (!Array.isArray(items) || items.length === 0) return;
       setToast({ text: i18n.t('contactOutbox.droppedMany', { count: items.length }), type: 'info' });
     };
-    window.addEventListener(CONTACT_OUTBOX_DROPPED, onOutboxDropped);
+    listenEarly(window, CONTACT_OUTBOX_DROPPED, onOutboxDropped, 'use-inbox-listener');
 
     connect();
 

@@ -1,3 +1,4 @@
+import { listenEarly } from "@/app/lib/early-events";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useEffect, type MutableRefObject } from "react";
 import {
@@ -4178,7 +4179,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     };
     const swContainer = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
-    swContainer?.addEventListener('message', onSwMessage);
+    listenEarly(swContainer, 'message', onSwMessage, 'use-p2p-handlers');
 
     // ── Anruf-Wakeup aus der nativen Android-Hülle (440d) ─────────────────────
     // Auf dem nativen Gerät läuft der Anruf-Push NICHT über den Service Worker,
@@ -4341,8 +4342,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         void handleWakeupRouting(detail);
       }
     };
-    window.addEventListener('aregolandnative:call-incoming', onNativeCallIncoming);
-    window.addEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
+    listenEarly(window, 'aregolandnative:call-incoming', onNativeCallIncoming, 'use-p2p-handlers');
+    listenEarly(window, 'aregolandnative:push-wakeup', onNativePushWakeup, 'use-p2p-handlers');
 
     // ── MLS-Welcome Fan-Out (380a) ─────────────────────────────────────────
     // Der Gründer (auto-switch.ts, eine lib ohne Manager-Zugriff) feuert dieses
@@ -4363,7 +4364,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         void sendMessageWakeup(me.deviceId, getSigningKey(me), detail.targetDeviceId, me.publicKeyJwk);
       }
     };
-    window.addEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
+    listenEarly(window, 'aregoland-send-mls-welcome', onSendMlsWelcome, 'use-p2p-handlers');
 
     // ── 901: Rückholung anstoßen ────────────────────────────────────────────
     // Der ChatScreen schreibt nur den lokalen Auftrag (Frage bzw. erteiltes Ja)
@@ -4380,7 +4381,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       void flushRestoreGrant(roomId);
       void flushCalendarResync(roomId);
     };
-    window.addEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
+    listenEarly(window, RESTORE_FLUSH_EVENT, onRestoreFlush, 'use-p2p-handlers');
 
     // 1834 (Card 0.89): „Erneut senden" hat die Aufträge einer Sendung wieder
     // geöffnet (neue Frist). Hinaus gehen sie über den gewöhnlichen Nachsende-
@@ -4393,7 +4394,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         else manager.ensureFreshConnection(roomId);
       }
     };
-    window.addEventListener(SENDING_RESEND_EVENT, onSendingResend);
+    listenEarly(window, SENDING_RESEND_EVENT, onSendingResend, 'use-p2p-handlers');
 
     // 448w: Wieder-Online → wartende Nachrichten nachreichen. 'online' feuert,
     // wenn das Gerät wieder Netz hat; 'visibilitychange' fängt das Android-Muster
@@ -4401,14 +4402,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // dann oft tot — ensureFreshConnection im Flush zieht sie hoch).
     const onBackOnline = () => flushAllPending('online');
     const onVisible = () => { if (document.visibilityState === 'visible') flushAllPending('visible'); };
-    window.addEventListener('online', onBackOnline);
-    document.addEventListener('visibilitychange', onVisible);
+    listenEarly(window, 'online', onBackOnline, 'use-p2p-handlers');
+    listenEarly(document, 'visibilitychange', onVisible, 'use-p2p-handlers');
 
     // 448bv: Handy entsperrt (native ACTION_USER_PRESENT) — wie der Foreground
     // (onVisible) die wartenden AUSGEHENDEN Nachrichten nachreichen. Reine Symmetrie
     // zum Foreground, damit „Entsperren" sich verhält wie „App nach vorn".
     const onUserUnlocked = () => flushAllPending('unlocked');
-    window.addEventListener('aregolandnative:user-unlocked', onUserUnlocked);
+    listenEarly(window, 'aregolandnative:user-unlocked', onUserUnlocked, 'use-p2p-handlers');
 
     // 757be: Beim Start EINMAL nachreichen. Die Auslöser oben (online/sichtbar/
     // entsperrt) feuern auf einem frisch geladenen, bereits sichtbaren+online Tab
@@ -4467,8 +4468,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       });
     };
     onGroupAdmissionMaybeChanged();
-    window.addEventListener(FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged);
-    window.addEventListener('aregoland-profile-updated', onGroupAdmissionMaybeChanged);
+    listenEarly(window, FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged, 'use-p2p-handlers');
+    listenEarly(window, 'aregoland-profile-updated', onGroupAdmissionMaybeChanged, 'use-p2p-handlers');
 
     return () => {
       window.removeEventListener(FSK_UPDATED_EVENT, onGroupAdmissionMaybeChanged);
