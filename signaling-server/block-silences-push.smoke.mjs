@@ -11,17 +11,17 @@
 // anders antwortet oder schneller zurückkommt, ist ein größeres Loch als das,
 // was wir stopfen."
 //
-// DIE BAUFORM, die das erfüllt: Der Riegel sitzt an der TOKEN-ABFRAGE, nicht als
-// eigener Zweig. Ein gesperrter Absender bekommt damit Wort für Wort dieselbe
-// Antwort wie bei einem Ziel, das gar keine Weckrufe angemeldet hat
-// (`{ok:true, pushed:0, reason:"no_tokens"}`) — und das ist der häufigste
-// Normalfall überhaupt (Desktop, Push nie erlaubt). Es gibt also keinen Zustand,
-// aus dem sich „ich bin gesperrt" ablesen ließe.
+// DIE BAUFORM, die das erfüllt: Beim Weckruf antwortet der Server einem
+// fremden Absender seit 1763 VOR der Token-Abfrage und vor der Sperr-Frage —
+// immer dasselbe `{ok:true}`. Es gibt nur einen Zweig, also keinen Zustand, aus
+// dem sich „ich bin gesperrt" ablesen ließe. Der Riegel selbst sitzt weiter an
+// der Token-Abfrage: ob ein Push rausgeht, misst darum dieser Lauf an einem
+// lokalen Push-Endpunkt, nicht an der Antwort.
 //
 // Geprüft wird:
-//   1. Vor der Sperre: Weckruf an ein Ziel MIT Token → Antwort OHNE `reason`.
-//   2. Ein Ziel OHNE Token → `reason: "no_tokens"` (die Vergleichs-Antwort).
-//   3. Nach der Sperre: der Gesperrte bekommt BYTE-GLEICH die Antwort aus (2).
+//   1. Vor der Sperre: Weckruf an das Opfer → Push kommt am Endpunkt an.
+//   2. Ein Ziel OHNE Token → die Vergleichs-Antwort.
+//   3. Nach der Sperre: KEIN Push, und die Antwort ist BYTE-GLEICH die aus (2).
 //   4. Ein Unbeteiligter ist davon nicht betroffen.
 //   5. Dasselbe für den Anruf-Weckruf (`/push/call`) — im Browser baut der
 //      Service Worker die Anruf-Meldung und kennt die Sperr-Liste nicht.
@@ -31,10 +31,11 @@
 // Lauf: `node signaling-server/block-silences-push.smoke.mjs`.
 
 import { spawn } from 'child_process';
+import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { subtle } from 'crypto';
+import { subtle, createECDH, randomBytes } from 'crypto';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -42,6 +43,7 @@ import { smokeDbPath } from './test-db.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('block-silences-push-smoke.db');
 const TEST_PORT = await smokePort();
+const MOCK_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
@@ -65,11 +67,31 @@ async function signCanonical(priv, data) {
   return Buffer.from(sig).toString('base64');
 }
 
-/** Ein Web-Push-Abo anmelden — reicht, damit das Ziel „Tokens hat". */
+// Der lokale Push-Endpunkt: zählt, was bei ihm ankommt. Er entschlüsselt nicht —
+// hier zählt nur OB, nicht WAS (das prüft web-push-vapid.smoke.mjs).
+const arrivals = [];
+const mock = createServer((req, res) => {
+  req.resume();
+  req.on('end', () => { arrivals.push(req.url); res.writeHead(201); res.end(); });
+});
+
+/** Wie viele Pushes kommen binnen `ms` am Endpunkt an? Zählt ab JETZT. */
+async function pushesWithin(fn, ms = 800) {
+  arrivals.length = 0;
+  const out = await fn();
+  await new Promise((r) => setTimeout(r, ms));
+  return { ...out, pushes: arrivals.length };
+}
+
+/** Ein Web-Push-Abo anmelden, das auf den lokalen Endpunkt zeigt. */
 async function registerPush(id) {
+  const ua = createECDH('prime256v1'); ua.generateKeys();
   const token = JSON.stringify({
-    endpoint: `https://push.example/${id.id}`,
-    keys: { p256dh: 'BOTest', auth: 'AuthTest' },
+    endpoint: `http://127.0.0.1:${MOCK_PORT}/push/${id.id}`,
+    keys: {
+      p256dh: ua.getPublicKey().toString('base64url'),
+      auth: randomBytes(16).toString('base64url'),
+    },
   });
   const timestamp = Date.now();
   const signature = await signCanonical(id.priv, id.id + token + timestamp);
@@ -139,6 +161,7 @@ async function run() {
   child.on('exit', (code, signal) => { childExit = { code, signal }; });
 
   const sockets = [];
+  await new Promise((r) => mock.listen(MOCK_PORT, r));
   try {
     let ready = false;
     const deadline = Date.now() + 8000;
@@ -167,18 +190,18 @@ async function run() {
     // Die Vergleichs-Antwort: ein Ziel, das gar keine Weckrufe angemeldet hat.
     // Genau so muss ein gesperrter Absender es später sehen.
     let noTokensBody = null;
-    await check('Ziel OHNE Weckruf-Abo → reason "no_tokens" (die Vergleichs-Antwort)', async () => {
-      const { status, data } = await wakeup(blocked, silent.id);
+    await check('Ziel OHNE Weckruf-Abo → die Vergleichs-Antwort, kein Push', async () => {
+      const { status, data, pushes } = await pushesWithin(() => wakeup(blocked, silent.id));
       assertEq(status, 200, 'status');
-      assertEq(data.reason, 'no_tokens', 'reason');
+      assertEq(pushes, 0, 'pushes');
       noTokensBody = JSON.stringify(data);
     });
 
-    await check('Vor der Sperre: Weckruf an das Opfer → Antwort OHNE reason (Tokens vorhanden)', async () => {
-      const { status, data } = await wakeup(blocked, victim.id);
+    await check('Vor der Sperre: Weckruf an das Opfer → Push kommt an, Antwort gleich der Vergleichs-Antwort', async () => {
+      const { status, data, pushes } = await pushesWithin(() => wakeup(blocked, victim.id));
       assertEq(status, 200, 'status');
-      assertEq(data.ok, true, 'ok');
-      assertEq(data.reason, undefined, 'reason');
+      assertEq(pushes, 1, 'pushes');
+      assertEq(JSON.stringify(data), noTokensBody, 'Antwort-Rumpf');
     });
 
     await check('Sperre setzen → 200', async () => {
@@ -188,9 +211,9 @@ async function run() {
     });
 
     await check('Nach der Sperre: der Gesperrte weckt niemanden mehr', async () => {
-      const { status, data } = await wakeup(blocked, victim.id);
+      const { status, pushes } = await pushesWithin(() => wakeup(blocked, victim.id));
       assertEq(status, 200, 'status');
-      assertEq(data.reason, 'no_tokens', 'reason');
+      assertEq(pushes, 0, 'pushes');
     });
 
     await check('… und zwar BYTE-GLEICH wie bei einem Ziel ohne Weckruf-Abo (kein ableitbarer Unterschied)', async () => {
@@ -199,9 +222,9 @@ async function run() {
     });
 
     await check('Der Unbeteiligte weckt weiter (die Sperre gilt nur für den Gesperrten)', async () => {
-      const { status, data } = await wakeup(mallory, victim.id);
+      const { status, pushes } = await pushesWithin(() => wakeup(mallory, victim.id));
       assertEq(status, 200, 'status');
-      assertEq(data.reason, undefined, 'reason');
+      assertEq(pushes, 1, 'pushes');
     });
 
     await check('Anruf-Weckruf: der Gesperrte klingelt nicht mehr durch', async () => {
@@ -217,18 +240,19 @@ async function run() {
     });
 
     await check('Der Selbst-Test an das EIGENE Gerät läuft weiter (er kann keine Sperre treffen)', async () => {
-      const { status, data } = await wakeup(victim, victim.id, { test: true });
+      const { status, data, pushes } = await pushesWithin(() => wakeup(victim, victim.id, { test: true }));
       assertEq(status, 200, 'status');
       assertEq(data.ok, true, 'ok');
       assertEq(data.reason, undefined, 'reason');
+      assertEq(pushes, 1, 'pushes');
     });
 
     await check('Nach dem Aufheben ist alles wie vorher', async () => {
       const rev = await revokeContactBan(victim, blocked.id);
       assertEq(rev.status, 200, 'revoke status');
-      const { status, data } = await wakeup(blocked, victim.id);
+      const { status, pushes } = await pushesWithin(() => wakeup(blocked, victim.id));
       assertEq(status, 200, 'status');
-      assertEq(data.reason, undefined, 'reason');
+      assertEq(pushes, 1, 'pushes');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));
@@ -237,6 +261,7 @@ async function run() {
   } finally {
     try { for (const s of sockets) s.close(); } catch {}
     child.kill('SIGTERM');
+    mock.close();
     await new Promise((r) => setTimeout(r, 200));
   }
 

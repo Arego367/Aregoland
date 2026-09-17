@@ -206,9 +206,11 @@ try {
   received = null;
   const wk = await wakeup(alice, bob.id);
   assertEq(wk.status, 200, '5 wakeup status');
-  assertEq(wk.json?.ok, true, '5 wakeup ok');
-  assertEq(wk.json?.pushed, 1, '5 wakeup pushed=1');
-  assert(received !== null, '5 mock endpoint received POST');
+  // 1763: An ein FREMDES Gerät antwortet der Server nur noch `{ok:true}`, und
+  // zwar bevor er zustellt — ob beim Ziel etwas angemeldet ist, liest der
+  // Absender nicht mehr ab. Ob der Push rausging, misst darum der Mock.
+  assertEq(JSON.stringify(wk.json), JSON.stringify({ ok: true }), '5 wakeup reply is bare ok');
+  assert(await waitForPush(), '5 mock endpoint received POST');
   assertEq(received.headers['content-encoding'], 'aes128gcm', '5 content-encoding aes128gcm');
   assert(String(received.headers['authorization'] || '').startsWith('vapid t='), '5 vapid authorization header');
   // 446d: /push/wakeup markiert das Wecksignal als 'message' (inhaltsfrei, nur der
@@ -237,8 +239,7 @@ try {
   received = null;
   const rv = await wakeup(alice, bob.id, 'revoke');
   assertEq(rv.status, 200, '6 revoke wakeup status');
-  assertEq(rv.json?.pushed, 1, '6 revoke wakeup pushed=1');
-  assert(received !== null, '6 mock endpoint received POST');
+  assert(await waitForPush(), '6 mock endpoint received POST');
   assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'revoke', room: pairRoom }), '6 kind revoke passes the whitelist unchanged');
 
   // 6b) 956: Der stille Rück-Weckruf „ich bin wach, schick jetzt". Er MUSS die
@@ -250,14 +251,14 @@ try {
   // derselbe, egal wer weckt — er ist ja sortiert.
   const dv = await wakeup(alice, bob.id, 'deliver');
   assertEq(dv.status, 200, '6b deliver wakeup status');
-  assert(received !== null, '6b mock endpoint received POST');
+  assert(await waitForPush(), '6b mock endpoint received POST');
   assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'deliver', room: pairRoom }), '6b kind deliver passes the whitelist unchanged');
 
   // 7) Unbekannter kind → Fallback 'message' (die Whitelist wirkt wirklich).
   received = null;
   const uk = await wakeup(alice, bob.id, 'kind_aus_der_zukunft');
   assertEq(uk.status, 200, '7 unknown kind status');
-  assert(received !== null, '7 mock endpoint received POST');
+  assert(await waitForPush(), '7 mock endpoint received POST');
   assertEq(decrypt(received.body), JSON.stringify({ _t: 'wakeup', kind: 'message', room: pairRoom }), '7 unknown kind falls back to message');
 
   // 8) Test-Benachrichtigung an SICH SELBST, mit Verzögerung: Der Server nimmt
@@ -289,8 +290,7 @@ try {
   const fw = await wakeup(alice, bob.id, 'calendar', { test: true, delay_ms: 20000 });
   assertEq(fw.status, 200, '9 fremder Test-Versuch status');
   assertEq(fw.json?.scheduled, undefined, '9 keine Verzögerung für fremde Geräte');
-  assertEq(fw.json?.pushed, 1, '9 sofort zugestellt');
-  assert(received !== null, '9 mock endpoint received POST');
+  assert(await waitForPush(1000), '9 sofort zugestellt');
   assertEq(
     decrypt(received.body),
     JSON.stringify({ _t: 'wakeup', kind: 'calendar', room: pairRoom }),

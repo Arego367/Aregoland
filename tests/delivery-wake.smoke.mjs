@@ -276,7 +276,7 @@ const {
   const server = read('signaling-server/server.js');
   ok(/const pairRoom = device_id === target_device_id[\s\S]{0,200}\[device_id, target_device_id\]\.sort\(\)\.join\(':'\)/.test(server),
     'Vermittler leitet den Paar-Raum genau wie die App ab (deriveRoomId)');
-  ok(/sendFcmWakeup\(token, wakeKind, null, isTest, pairRoom \? blindCallRoom\(pairRoom\) : null\)/.test(server),
+  ok(/sendFcmWakeup\(token, wakeKind, null, isTest, pairRoom \? blindCallRoom\(pairRoom\) : null, quiet\)/.test(server),
     'Google-Push bekommt die VERSCHLEIERTE Kennung, nie den Raum im Klartext');
   ok(/if \(blind && blind\.rn && blind\.rt\) \{ data\.rn = blind\.rn; data\.rt = blind\.rt; \}/.test(server),
     'rn/rt landen in der Push-Nutzlast');

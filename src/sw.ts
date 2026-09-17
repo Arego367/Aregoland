@@ -818,7 +818,7 @@ function testKindBody(kind: string | undefined): string {
 }
 
 self.addEventListener("push", (event) => {
-  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean } = {};
+  let data: { _t?: string; room?: string; kind?: string; callType?: string; test?: boolean; quiet?: boolean } = {};
   try {
     if (event.data) data = event.data.json();
   } catch {
@@ -1069,7 +1069,9 @@ self.addEventListener("push", (event) => {
           });
         } else {
           const quiet = await isQuietNow();
-          const muted = quiet || !prefs.sounds;
+          // 1763: `quiet` vom Server — das Ziel hat im laufenden Fenster schon
+          // genug Töne bekommen. Die Meldung steht trotzdem da, nur ohne Ton.
+          const muted = quiet || !prefs.sounds || data.quiet === true;
           await self.registration.showNotification("Aregoland", {
             body: typedBody,
             icon: "/favicon.ico",

@@ -252,7 +252,9 @@ class AregolandFcmService : FirebaseMessagingService() {
             // Kontakt/Termin/Aufgabe/Liste an ihrem eigenen; Familie/Erinnerung nur
             // am Master. Default je an.
             if (NotifPrefsStore.typeEnabled(applicationContext, kind)) {
-                val sounds = NotifPrefsStore.soundsEnabled(applicationContext)
+                // 1763: `quiet` vom Server — das Ziel hat im laufenden Fenster
+                // schon genug Töne bekommen. Gemeldet wird trotzdem, nur leise.
+                val sounds = NotifPrefsStore.soundsEnabled(applicationContext) && data["quiet"] != "1"
                 // Erinnerungen NENNEN den Termin: der Titel liegt lokal im
                 // gespiegelten Erinnerungs-Plan (RemindersStore). Nur wenn sich
                 // nichts Fälliges zuordnen lässt, bleibt es bei der generischen

@@ -7303,6 +7303,12 @@ const pushSyncWakeupRateLimit = new Map(); // deviceId → [timestamp, ...] — 
 // paarmal Testen die 5 Weckrufe/Minute, und die nächste ECHTE Nachricht an einen
 // offline Kontakt bliebe ohne Weckruf liegen.
 const pushTestWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
+// 1763: Ton-Grenze je ZIEL am Weckruf — begründet am Weckruf selbst. Nur im
+// Arbeitsspeicher, geht mit dem Kehrlauf, sobald das Fenster leer ist.
+const WAKEUP_AUDIBLE_PER_TARGET = 3;
+const WAKEUP_AUDIBLE_WINDOW_MS = 30 * 60_000;
+const WAKEUP_AUDIBLE_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian']);
+const wakeupAudibleByTarget = new Map(); // 'direct'|'space' + '|' + targetDeviceId → [timestamp, ...]
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -8621,6 +8627,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) pushWakeupRateLimit.delete(k);
     else                    pushWakeupRateLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of wakeupAudibleByTarget) {
+    const fresh = stamps.filter(t => t > now - WAKEUP_AUDIBLE_WINDOW_MS);
+    if (fresh.length === 0) wakeupAudibleByTarget.delete(k);
+    else                    wakeupAudibleByTarget.set(k, fresh);
   }
   // 1845e: die beiden IP-Töpfe laufen im selben Kehrlauf mit. Aus demselben
   // Grund wie die Karten darunter (905b) — der Weckruf soll keine Spur
@@ -14428,6 +14439,8 @@ async function fetchFcmAccessToken() {
  *   Gerät möglich, siehe /push/wakeup). Die Hülle zeigt daraufhin
  *   „Test-Benachrichtigung" statt der echten Typ-Meldung — sonst suchte der
  *   Nutzer nach einer Nachricht, die es nie gab. Ebenfalls inhaltsfrei.
+ * @param quiet Die Meldung ohne Ton (1763): das Ziel hat im laufenden Fenster
+ *   schon genug Töne bekommen. Geweckt und gemeldet wird trotzdem.
  * @param blind Verschleierte Kennung des Paar-Raums Absender↔Empfänger
  *   (`{rn, rt}` aus {@link blindCallRoom}). Damit weiß das geweckte Gerät, WER
  *   es erreichen will, ohne dass der Push-Vermittler das mitliest — es kann den
@@ -14436,7 +14449,7 @@ async function fetchFcmAccessToken() {
  *   eingefroren/beendet ist. Wie beim Anruf (905a) ist das Paar pro Push frisch
  *   gewürfelt und für Google bedeutungslos.
  */
-async function sendFcmWakeup(token, kind = null, notify = null, test = false, blind = null) {
+async function sendFcmWakeup(token, kind = null, notify = null, test = false, blind = null, quiet = false) {
   if (!fcmServiceAccount) return { gone: false };
   const accessToken = await fetchFcmAccessToken();
   if (!accessToken) return { gone: false };
@@ -14445,6 +14458,7 @@ async function sendFcmWakeup(token, kind = null, notify = null, test = false, bl
   // FCM-Datenfelder sind Zeichenketten — der Test-Marker daher '1', nicht true.
   const data = kind ? { _t: 'wakeup', kind } : { _t: 'wakeup' };
   if (test) data.test = '1';
+  if (quiet) data.quiet = '1';
   if (blind && blind.rn && blind.rt) { data.rn = blind.rn; data.rt = blind.rt; }
   // 459f: ZUVERLÄSSIGE Anzeige. Ein reiner data-Push muss von der App selbst zur
   // Anzeige gebracht werden — dazu muss Android die App aus dem Tiefschlaf wecken,
@@ -29816,6 +29830,28 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
       }
+      // 1763: Wer ein FREMDES Ziel weckt, bekommt ab hier nur noch EINE Antwort
+      // — sofort, Wort für Wort gleich, vor jeder Frage an das Ziel. Vorher las
+      // jeder, der eine Arego-ID kannte, zwei Dinge über einen Menschen ab, mit
+      // dem er nichts zu tun hat: ob dort ein Gerät für Weckrufe angemeldet ist
+      // (`reason:'no_tokens'` fehlte oder stand da, und mit Tokens kam die
+      // Antwort erst nach dem Push-Dienst zurück) und welche Anzeige-Stufe er
+      // eingestellt hat (`reveal`). Beides steht beim Ziel, beides geht den
+      // Absender nichts an (**S13**). Gelesen hat es im Client niemand: der
+      // Weckruf wertet nur den Status aus.
+      //
+      // Die Antwort fällt VOR Token-Abfrage und Sperr-Frage. Damit hält die
+      // 1197-Bedingung „ein Gesperrter misst keinen Unterschied" nicht mehr, weil
+      // zwei Zweige zufällig gleich aussehen, sondern weil es nur einen gibt.
+      //
+      // Der Selbst-Weckruf (Absender == Ziel) antwortet weiter ausführlich: dort
+      // fragt jemand nach sich selbst, und `no_tokens` ist genau der Satz, den
+      // der Test der Benachrichtigungen braucht (**P14**).
+      const isSelf = device_id === target_device_id;
+      if (!isSelf) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+      }
       // Push-Tokens des Ziels + dessen gespiegelte Benachrichtigungs-Einstellungen
       // laden (459f).
       //
@@ -29834,18 +29870,62 @@ const server = createServer(async (req, res) => {
       const rows = (!isTest && isContactBanned(target_device_id, device_id))
         ? []
         : db.exec(
-            `SELECT token, provider, notify_messages, notify_sounds, reveal
-               FROM push_tokens WHERE device_id = ?`,
+            `SELECT token, provider FROM push_tokens WHERE device_id = ?`,
             [target_device_id]
           );
       if (!rows.length || !rows[0].values.length) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        // `no_tokens` ist beim Test-Weckruf die wichtigste Antwort: dieses Gerät
-        // ist gar nicht für Weckrufe angemeldet — dann kann NIE etwas ankommen,
-        // und der Nutzer soll genau das lesen statt „Test kaputt".
-        res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
+        if (isSelf) {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          // `no_tokens` ist beim Test-Weckruf die wichtigste Antwort: dieses Gerät
+          // ist gar nicht für Weckrufe angemeldet — dann kann NIE etwas ankommen,
+          // und der Nutzer soll genau das lesen statt „Test kaputt".
+          res.end(JSON.stringify({ ok: true, pushed: 0, reason: 'no_tokens' }));
+        }
         return;
       }
+      // 1763: Die Drossel am ZIEL — sie trennt nicht Zustellung von
+      // Nicht-Zustellung, sondern hörbar von still.
+      //
+      // Der Absender-Topf oben hält einen Fremden nicht: eine Geräte-Kennung ist
+      // ein selbst erzeugtes Schlüsselpaar, jede neue ist ein frischer Topf. Ohne
+      // Grenze am Ziel legt, wer eine Arego-ID kennt, einen Dauerton auf einen
+      // gesperrten Bildschirm — beim Kind-Konto nachts.
+      //
+      // Eine Grenze, die Weckrufe VERWIRFT, wäre selbst ein Sperr-Werkzeug: wer
+      // sie vollmacht, hielte die echten Weckrufe des Ziels auf — und eine
+      // Kontakt-Anfrage kommt bauartbedingt von jemandem, der noch kein Kontakt
+      // ist, und ist ohne Server-Puffer nur über diesen Weckruf zu erreichen.
+      // Ein Kontakt-Filter geht nicht: der Server kennt keine Beziehungen und
+      // soll keine kennen (**S2**, **S11**). Darum geht JEDER Weckruf weiter raus
+      // und weckt das Gerät; über der Grenze nur ohne Ton. Die Meldung steht
+      // trotzdem auf dem Bildschirm, die Sache kommt an.
+      //
+      // Der Absender erfährt davon nichts: seine Antwort ist oben schon raus.
+      //
+      // Gezählt werden nur Weckrufe, die tatsächlich ein Gerät erreichen (Tokens
+      // da, keine Sperre) und die überhaupt klingeln könnten — der stille
+      // Rückzug und der Rück-Weckruf verbrauchen keinen Platz. Der Selbst-Test
+      // zählt nicht: er geht nur ans eigene Gerät und soll den Ton prüfen.
+      //
+      // Das Maß: WAKEUP_AUDIBLE_PER_TARGET Töne je WAKEUP_AUDIBLE_WINDOW_MS. Ein
+      // echter Weckruf holt das Gerät online, danach fließt der Chat live und
+      // weckt nicht mehr; drei Töne in einer halben Stunde an ein Gerät, das
+      // nicht online kommt, sagen dem Menschen alles, was ein vierter sagen
+      // könnte (**P13**).
+      //
+      // `space` zählt in einen eigenen Topf. Ein Haus ist der eine ehrliche Fall,
+      // in dem viele verschiedene Menschen dasselbe Gerät wecken — zählte er mit,
+      // machte ein lebhaftes Haus die Direktnachricht stumm. Dieselbe Abwägung
+      // wie beim Haus-Kontingent im Client (`SPACE_WAKE_BUDGET`): eine Nachricht
+      // an einen Menschen darf von einem Rundschreiben nicht verdrängt werden.
+      const quiet = !isSelf
+        && WAKEUP_AUDIBLE_KINDS.has(wakeKind)
+        && !takeRateSlot(
+          wakeupAudibleByTarget,
+          `${wakeKind === 'space' ? 'space' : 'direct'}|${target_device_id}`,
+          WAKEUP_AUDIBLE_PER_TARGET,
+          WAKEUP_AUDIBLE_WINDOW_MS,
+        );
       // 746 (finalisiert 497r): reines, INHALTSFREIES Daten-Wecksignal
       // {_t:'wakeup', kind:'message'} — KEIN Server-Benachrichtigungsblock mehr.
       // Die generische Meldung „Neue Nachricht" baut jetzt durchgängig das
@@ -29858,11 +29938,8 @@ const server = createServer(async (req, res) => {
       // Meldung posten kann.
       // 535l: Der Server prüft KEINE Ruhezeit/Schalter mehr (er kennt sie nicht).
       //   Er pusht bedingungslos und inhaltsfrei; das Empfangsgerät entscheidet.
-      // maxReveal wird weiter zurückgegeben (Client-Vertrag für die spätere
-      // Opt-in-Anreicherungs-Stufe); der Inhalt läuft NIE über den Server.
-      const revealRank = { none: 0, sender: 1, full: 2 };
+      //   Die eine Ausnahme ist `quiet` (1763, oben): sie nimmt nur den Ton weg.
       let pushed = 0;
-      let maxReveal = 'none';
       // 956: Der Paar-Raum Absender↔Empfänger — dieselbe Ableitung wie in der App
       // (`deriveRoomId`: beide Arego-IDs sortiert, mit ':' verbunden). Er reist NICHT
       // im Klartext mit: über Google geht nur die verschleierte Kennung (`rn`/`rt`,
@@ -29883,12 +29960,10 @@ const server = createServer(async (req, res) => {
         ? null
         : [device_id, target_device_id].sort().join(':');
       const deliver = async () => {
-        for (const [token, provider, , , reveal] of rows[0].values) {
+        for (const [token, provider] of rows[0].values) {
           try {
             if (provider === 'fcm') {
-              const level = reveal === 'sender' || reveal === 'full' ? reveal : 'none';
-              if (revealRank[level] > revealRank[maxReveal]) maxReveal = level;
-              const r = await sendFcmWakeup(token, wakeKind, null, isTest, pairRoom ? blindCallRoom(pairRoom) : null);
+              const r = await sendFcmWakeup(token, wakeKind, null, isTest, pairRoom ? blindCallRoom(pairRoom) : null, quiet);
               // NUR zählen, was Google angenommen hat. Vorher zählte jeder
               // Versuch als Erfolg — der Test-Weckruf meldete „gesendet", auch
               // wenn gar nichts rausging, und der Nutzer suchte den Fehler auf
@@ -29903,11 +29978,11 @@ const server = createServer(async (req, res) => {
               const r = await sendWebPush(
                 JSON.parse(token),
                 isTest
-                  ? { _t: 'wakeup', kind: wakeKind, test: true }
+                  ? { _t: 'wakeup', kind: wakeKind, test: true, ...(quiet ? { quiet: true } : {}) }
                   // 956: Der Paar-Raum im Klartext — die Web-Push-Nutzlast ist nach
                   // RFC 8291 für den Vermittler unlesbar verschlüsselt, hier fällt
                   // also nichts ab (gleiche Aufteilung wie beim Anruf, 905a).
-                  : { _t: 'wakeup', kind: wakeKind, ...(pairRoom ? { room: pairRoom } : {}) },
+                  : { _t: 'wakeup', kind: wakeKind, ...(pairRoom ? { room: pairRoom } : {}), ...(quiet ? { quiet: true } : {}) },
                 vapidKeys,
               );
               if (r.ok) pushed++;
@@ -29940,13 +30015,15 @@ const server = createServer(async (req, res) => {
         return;
       }
       await deliver();
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      // `reveal` zurückgeben, damit der Absender beim NÄCHSTEN Wecksignal an dieses
-      // Ziel weiß, ob er Absender/Inhalt überhaupt mitschicken soll (459f-Opt-in,
-      // client-seitig gecacht — Erstkontakt bleibt so von selbst inhaltsfrei).
-      res.end(JSON.stringify({ ok: true, pushed, reveal: maxReveal }));
+      if (isSelf) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, pushed }));
+      }
     } catch {
-      res.writeHead(500); res.end();
+      // Ist die Antwort an einen fremden Absender schon raus, bleibt es dabei —
+      // ein zweiter Kopf ginge ohnehin nicht, und ein Fehler beim Zustellen ist
+      // nichts, was er erfahren soll.
+      if (!res.headersSent) { res.writeHead(500); res.end(); }
     }
     return;
   }
