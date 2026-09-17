@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect, useCallback, useMemo, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
+import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
 import {
   CenteredAlertDialog,
@@ -1048,6 +1050,8 @@ export default function ChatScreen({
 
   // ── Anruf-State (via CallManager) ──────────────────────────────────────────
   const [callState, setCallState] = useState<CallState>('idle');
+  // Steht gerade eine Vollbild-Sperre? `LockShield` um den Chat sagt es.
+  const screenLocked = useContext(ShieldedContext);
   const [callType, setCallType] = useState<CallType>('audio');
   // 435b: true ab dem Tippen auf „Anrufen" bis der echte Anruf startet
   // (callState verlässt 'idle') oder es abgebrochen wird / scheitert. Trägt den
@@ -3018,10 +3022,19 @@ export default function ChatScreen({
       </div>
 
       {/* Anruf-Overlay — 435b: 'dialing' zeigt den ausgehenden Anruf-Bildschirm
-          sofort beim Tippen, schon bevor die P2P-Verbindung steht. */}
+          sofort beim Tippen, schon bevor die P2P-Verbindung steht.
+          Am Dokument-Rumpf, nicht hier im Chat (Card 0.60): der Chat liegt unter
+          `LockShield`, das Fenster (z-[100]) über jeder Sperre. Hier drin wäre es
+          hinter der Sperre sichtbar und stillgelegt — kein Auflegen. Draußen
+          gilt für es dasselbe wie für Streifen und Aufbau-Fenster in `App.tsx`:
+          bedienbar, und der Name richtet sich nach „Anruf: wer anruft". Der
+          Anbieter darunter sagt dasselbe dem, was das Fenster selbst aufmacht. */}
+      {createPortal(
+      <ShieldedContext.Provider value={false}>
       <AnimatePresence>
         {(callState !== 'idle' || outgoingDialing) && (
           <CallOverlay
+            locked={screenLocked}
             callState={callState !== 'idle' ? callState : 'dialing'}
             callType={callType}
             contactName={callContactName}
@@ -3039,6 +3052,9 @@ export default function ChatScreen({
           />
         )}
       </AnimatePresence>
+      </ShieldedContext.Provider>,
+      document.body,
+      )}
 
       {/* Clear Chat Dialog */}
       <CenteredAlertDialog open={isClearDialogOpen} onOpenChange={setIsClearDialogOpen}>

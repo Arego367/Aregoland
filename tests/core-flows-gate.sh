@@ -11032,8 +11032,17 @@ PLAYWRIGHT_TESTS=(
   #        Ein echter Anruf braeuchte eine zweite echte Gegenstelle, ein
   #        Gruppen-Anruf mehrere. Fuer den Streifen hat der Pruefer die
   #        Verdrahtung an der echten App nachgeholt (1605m); es ist dieselbe
-  #        Zeile `lockOverlayCoversScreen` an derselben Stelle in App.tsx.
+  #        Zeile `lockOverlayCoversScreen` an derselben Stelle in App.tsx. Fuer
+  #        das Zweier-Fenster aus dem Chat misst es der naechste Lauf.
   tests/call-window-locked.spec.ts
+  # DAS ANRUF-FENSTER EINES LAUFENDEN ZWEIER-ANRUFS hinter der Sperre — an der
+  #        ECHTEN App mit echter Gegenstelle. Der Lauf darueber montiert das
+  #        Fenster im Pruefstand und kann nicht sehen, WO die App es zeichnet;
+  #        genau daran lag es: `ChatScreen` zeichnete es unter `LockShield`,
+  #        sichtbar ueber der Sperre und stillgelegt — kein Auflegen. Beide
+  #        Richtungen: Auflegen beendet den Anruf auf der Gegenseite, und im
+  #        Fenster steht kein Name. Zahlen und Grenzen: Card 0.60.
+  tests/call-hangup-locked.spec.ts
   # SICHERHEIT — der SPERR-BILDSCHIRM, an dem man sich aussperrt (1016). Genau die
   # Lage wie beim Gate darueber, nur schaerfer: die Spec stand in KEINEM Gate und
   # war auf main unbemerkt ROT — der Fall „kein lokales Konto" der Wiederherstellung

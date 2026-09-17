@@ -34,6 +34,8 @@ import { test, expect, type Page } from '@playwright/test';
  * raus. Dass die App `locked` mitgibt, misst dieser Lauf nicht; für den
  * Anruf-Streifen hat der Prüfer es an der echten App nachgeholt (1605m), und es
  * ist dieselbe Zeile `lockOverlayCoversScreen` an derselben Stelle in `App.tsx`.
+ * Für das Fenster eines laufenden Zweier-Anrufs aus dem Chat misst es
+ * `call-hangup-locked.spec.ts` an der echten App.
  *
  * DIE GEGENRICHTUNG STEHT IN JEDEM HALT: der Anruf bleibt bedienbar. Ein
  * Anruf-Fenster ohne Auflegen wäre schlimmer als ein Name, der dasteht — und
