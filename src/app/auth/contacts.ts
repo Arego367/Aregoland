@@ -302,6 +302,35 @@ export function removeContact(deviceId: string): void {
   syncRemove(POT_CONTACT, deviceId);
 }
 
+/**
+ * 1875: what still waits for a person outside the delivery pot — handed in by
+ * the app (`App.tsx`, module scope), NOT imported here.
+ *
+ * WHY HANDED IN: the queues live in modules that import this file themselves
+ * (the restore flow, the calendar re-sync, the chat store). Importing them here
+ * closed a load cycle, measured: seven modules threw „cannot access before
+ * initialization" whenever one of them was the first to load, none without it.
+ * App.tsx sits above all of them and wires it before anything renders; the
+ * guard in `tests/person-queues-forget.smoke.mjs` reads that it does.
+ */
+let personQueueForgetter: ((deviceId: string) => unknown) | null = null;
+let personQueueWarned = false;
+
+export function wirePersonQueues(forget: (deviceId: string) => unknown): void {
+  personQueueForgetter = forget;
+}
+
+function forgetPersonQueues(deviceId: string): void {
+  if (!personQueueForgetter) {
+    if (!personQueueWarned) {
+      personQueueWarned = true;
+      console.warn("[1875] wirePersonQueues was never called — queues outside the delivery pot are not cleared on removal");
+    }
+    return;
+  }
+  void personQueueForgetter(deviceId);
+}
+
 function internalRemoveContact(deviceId: string): boolean {
   // 454i: Die Anruf-Freigaben dieses Kontakts gehen mit dem Kontakt — auf dem
   // Verwalter-Gerät wird danach kein Erlaubnis-Schein mehr erneuert. Läuft vor
@@ -314,6 +343,20 @@ function internalRemoveContact(deviceId: string): boolean {
   if (removedGrants.length) {
     void notifyContactRevoked(removedGrants);
   }
+  // 1817p: Die Vorstell-Notiz („der hat unsere beglaubigte Liste") samt allem,
+  // was noch für ihn im Topf wartet. Zwei Gründe, und der zweite ist der
+  // härtere: die Tatsache VERALTET (er vergisst unsere Liste, unsere Notiz
+  // behauptete weiter, er könne uns zuordnen — das Tor für die Schwestergeräte
+  // stünde auf einer Tatsache offen, die es nicht mehr gibt), und ohne das hier
+  // entstünde eine Liste jeder Kennung, der wir uns je vorgestellt haben, ohne
+  // Frist, auf allen eigenen Geräten (**R6**). Wer einen Menschen entfernt,
+  // schickt ihm nichts mehr.
+  // 1875: und dasselbe für die Warteschlangen, die nie in den Topf umgezogen
+  // sind (`person-queues.ts`). Beides VOR dem Früh-Return: die weiteren Geräte
+  // eines Menschen werden über ihre Kennung entfernt, sind aber nie eigene
+  // Kontakt-Zeilen — was an sie wartet, bliebe sonst liegen.
+  forgetTarget(deviceId);
+  forgetPersonQueues(deviceId);
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);
   if (filtered.length === all.length) return false;
@@ -321,15 +364,6 @@ function internalRemoveContact(deviceId: string): boolean {
   deleteContactNote(deviceId);
   // 506: die vom Kontakt geteilte Geräte-Liste geht mit dem Kontakt.
   removeContactRoster(deviceId);
-  // 1817p: Und die andere Richtung — die Vorstell-Notiz („der hat unsere
-  // beglaubigte Liste") samt allem, was noch für ihn wartet. Zwei Gründe, und
-  // der zweite ist der härtere: die Tatsache VERALTET (er vergisst unsere Liste
-  // eine Zeile weiter oben, unsere Notiz behauptete weiter, er könne uns
-  // zuordnen — das Tor für die Schwestergeräte stünde auf einer Tatsache offen,
-  // die es nicht mehr gibt), und ohne das hier entstünde eine Liste jeder
-  // Kennung, der wir uns je vorgestellt haben, ohne Frist, auf allen eigenen
-  // Geräten (**R6**). Wer einen Menschen entfernt, schickt ihm nichts mehr.
-  forgetTarget(deviceId);
   // 635 (Schicht 1): flüchtige Verwalter-Geräte-Auflösung dieses Kontakts vergessen.
   clearGuardianTarget(deviceId);
   persistContacts(filtered);

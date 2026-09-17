@@ -6772,6 +6772,25 @@ SMOKE_TESTS=(
   # `forgetAccountDevice` leert die GANZE Liste -> 3 rot (das waere schlimmer als
   # das offene Fenster — beim Kind fielen alle Verwalter-Geraete weg, R1).
   tests/device-roster-forget.smoke.mjs
+  # WER EINEN MENSCHEN ENTFERNT, SCHICKT IHM NICHTS MEHR (1875) — auch nicht aus
+  # den Warteschlangen, die nie in den Zustell-Topf umgezogen sind: Datei (nur
+  # direkte), Korrektur, Rueckhol-Frage und -Ja, Termin-Ruecklauf, „fuer beide
+  # loeschen", Kontakt-Outbox. Vorher raeumte `internalRemoveContact` nur den
+  # Topf, und das Geraet stellte weiter zu (P16, R6). Gemessen ueber den lokalen
+  # Weg, ueber die Loesch-Notiz eines Schwestergeraets und fuer ein weiteres
+  # Geraet desselben Menschen, das keine eigene Kontakt-Zeile ist. Die
+  # GEGENRICHTUNG steht mit drin: ein anderer Kontakt behaelt alles, die
+  # Kreis-Datei an denselben Menschen bleibt, und wo nichts wartet, entsteht
+  # nichts. Dazu gelesen: App.tsx reicht das Raeumen im Modul-Rumpf herein, und
+  # contacts.ts importiert die Warteschlangen nicht (das schloss einen
+  # Lade-Kreis, gemessen: sieben Module warfen beim Zuerst-Laden).
+  # Rein rechnerisch, kein Browser, kein Netz (<5 s).
+  # Gegenproben vor dem Eintragen (jeder Mutant erst im Baum belegt, danach
+  # zurueckgedreht und wieder gruen gesehen): Aufruf aus internalRemoveContact
+  # entfernt -> 21 rot; Raeumen hinter den Frueh-Return -> 8 rot; Datei-Raeumen
+  # nimmt die Kreis-Datei mit -> 2 rot; Kontakt-Outbox fuer alle Ziele geraeumt
+  # -> 1 rot; Aufruf in App.tsx entfernt -> 1 rot.
+  tests/person-queues-forget.smoke.mjs
   # HAUPTGERAET-WAHL (717, 1257a) — WELCHES Geraet Hauptgeraet ist, entscheidet
   # keine Nutzer-Wahl und kein Server-Zustand, sondern eine reine Funktion, die
   # jedes Geraet ueber dieselbe Registry-Liste selbst rechnet: aeltestes

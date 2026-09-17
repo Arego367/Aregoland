@@ -72,8 +72,9 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { deriveRoomId, decodePayload, type ContactSharePayload } from "@/app/auth/share";
 import { fanOutText, fanOutFile } from "@/app/lib/message-fanout";
 import {
-  loadContacts, initContactSync, saveContact, blockContact,
+  loadContacts, initContactSync, saveContact, blockContact, wirePersonQueues,
 } from "@/app/auth/contacts";
+import { forgetPersonQueues } from "@/app/lib/person-queues";
 import { isAppLockActive, setAppLockedNow } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
@@ -175,6 +176,12 @@ import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 function waker(me: { deviceId: string; publicKeyJwk: JsonWebKey } & Parameters<typeof getSigningKey>[0]): DeliveryWaker {
   return { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me) };
 }
+
+// 1875: Wer einen Menschen entfernt, schickt ihm nichts mehr — auch nicht aus
+// den Warteschlangen außerhalb des Topfs. Hier im Modul-Rumpf und nicht in einem
+// Effekt: gewired, bevor irgendetwas rendert oder ein Abgleich ankommt. Warum es
+// hereingereicht und nicht in `contacts.ts` importiert wird, steht dort.
+wirePersonQueues(forgetPersonQueues);
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { initCloudFileSync } from "@/app/lib/cloud-file-sync";
 import { initCloudIndexSync } from "@/app/lib/cloud-index-sync";

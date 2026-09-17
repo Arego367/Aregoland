@@ -1256,6 +1256,21 @@ export function clearPendingFiles(roomId: string): Promise<void> {
   return withFileQueueLock(roomId, () => idbPutFiles(roomId, []));
 }
 
+/**
+ * Only the DIRECT files of a pair room — the circle files to the same device
+ * stay (1875, `person-queues.ts`): a removed contact can still share a circle,
+ * and the circle keeps delivering to its members. Writes only when there was a
+ * direct file to take away.
+ */
+export function clearDirectPendingFiles(roomId: string): Promise<void> {
+  return withFileQueueLock(roomId, async () => {
+    const all = await idbGetFiles(roomId);
+    const circle = all.filter((f) => !!f?.groupId);
+    if (circle.length === all.length) return;
+    await idbPutFiles(roomId, circle);
+  });
+}
+
 // ── Pending-Chat-Clear (Outbox für 'Für beide löschen' wenn Peer offline) ────
 
 const PENDING_CLEAR_PREFIX = 'aregoland_pend_clear_';
