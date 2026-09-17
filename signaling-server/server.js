@@ -73,7 +73,8 @@
  *
  * WebSocket:
  *  Räume vom Typ "chat:…" / normale IDs → max 2 Peers (P2P Chat)
- *  Räume vom Typ "inbox:<deviceId>"      → bis zu 50 Peers, nur Live-Zustellung
+ *  Räume vom Typ "inbox:<deviceId>"      → nur Live-Zustellung, bis zu 50 Leitungen
+ *   derselben nachgewiesenen Kennung (1822: Absender belegen keinen Platz)
  *  (379a: kein Offline-Puffer — Empfänger offline heißt: Sender hält lokal und
  *   versucht später erneut). Beitreten und senden darf jeder, zugestellt wird
  *   nur an die Leitung, die <deviceId> nachgewiesen hat (1315).
@@ -11995,6 +11996,7 @@ async function provenJoinDeviceId(ws, msg) {
       return null;
     }
     ws._provenJoinId = claimed;
+    inboxPlaetzeNachNachweis(ws); // 1822
     return claimed;
   })();
   const eintrag = { id: claimedHex, lauf };
@@ -12030,6 +12032,77 @@ function socketProvesDeviceId(ws, deviceId) {
   const session = wsSessions.get(ws);
   if (session && session.auth_owner && deviceIdHex(session.device_id) === want) return true;
   return !!ws._provenJoinId && deviceIdHex(ws._provenJoinId) === want;
+}
+
+// ── 1822: Im Inbox-Raum sitzt nur, wer die Kennung nachgewiesen hat ──────────
+//
+// DER BEFUND (gemessen). Der Raum fasste 50 Leitungen, und beitreten darf jeder
+// (jeder Absender muss es). 50 anonyme Leitungen in `inbox:<opfer>`, danach
+// meldete sich das Opfer an wie die App — und bekam `1008 Room full`: die GANZE
+// Leitung zu, samt nachgewiesener Sitzung, 3 von 3. Bei 48 Füllern kam es
+// hinein. Absender kamen ebenso wenig hinein. Ohne Konto, ohne Nachweis, so
+// lange der Angreifer will.
+//
+// DIE BAUFORM. Seit 1315 wird hier nur an Leitungen zugestellt, die die Kennung
+// nachgewiesen haben — alle anderen saßen nur noch im Raum, um Plätze zu
+// belegen. Also besetzen sie keine mehr: ein Beitritt gibt das Recht zu senden
+// (`ws._rooms`), einen PLATZ in der Raum-Menge bekommt nur die nachgewiesene
+// Leitung. Füller haben damit nichts, was sie füllen könnten (**S12**), und der
+// Deckel hält trotzdem: er zählt nur Leitungen derselben Kennung, und die kann
+// nur öffnen, wer den Schlüssel hält — er sperrt damit höchstens sich selbst.
+// Die Zustell-Schleife läuft dadurch nur über diese Leitungen; ein Deckel für
+// Absender würde wieder einen Raum bauen, den man füllen kann.
+//
+// WANN DER PLATZ GENOMMEN WIRD. Die App schickt `auth` und `join` ohne Warten,
+// und die Signatur wird nebenläufig geprüft — beim Beitritt steht der Nachweis
+// oft noch nicht (gemessen in 1315: ein Riegel, der dort fragt, sperrte den
+// Inhaber 5 von 5 aus). Darum wird an BEIDEN Enden gefragt und an keinem
+// gewartet: beim Beitritt (steht der Nachweis schon?) und in dem Moment, in dem
+// ein Nachweis fertig wird (`auth`, Nachweis im `join`) für jeden Inbox-Raum,
+// dem die Leitung schon beigetreten ist. Was zuletzt kommt, setzt; ein `await`
+// im `join`-Zweig gibt es dafür nicht (1821).
+//
+// Die Prüfung beim Zustellen (`socketProvesDeviceId` im Relay) bleibt stehen:
+// eine Leitung kann ihre Sitzung später durch eine unbewiesene ersetzen und
+// sitzt dann noch.
+const INBOX_EIGENE_LEITUNGEN = 50;
+
+/**
+ * Setzt die Leitung in die Raum-Menge von `inbox:<id>`, wenn sie beigetreten ist
+ * und <id> nachgewiesen hat. `'sitzt'`, `'wartet'` (kein Nachweis, oder nicht
+ * beigetreten) oder `'voll'` — dann ist der Beitritt abgewiesen wie jeder volle
+ * Raum: Mux mit `join_rejected`, sonst die Leitung mit `1008`.
+ */
+function inboxPlatzNehmen(ws, roomId) {
+  if (ws.readyState !== 1 || !ws._rooms?.has(roomId)) return 'wartet';
+  if (!socketProvesDeviceId(ws, roomId.slice('inbox:'.length))) return 'wartet';
+  let room = rooms.get(roomId);
+  if (!room) { room = new Set(); rooms.set(roomId, room); }
+  if (room.has(ws)) return 'sitzt';
+  if (room.size >= INBOX_EIGENE_LEITUNGEN) {
+    // 654: absterbende Leitungen zuerst räumen, wie an jedem vollen Raum.
+    for (const peer of room) {
+      if (peer.readyState !== 1) room.delete(peer);
+    }
+  }
+  if (room.size >= INBOX_EIGENE_LEITUNGEN) {
+    ws._rooms.delete(roomId);
+    if (ws._isMux) {
+      try { ws.send(JSON.stringify({ type: 'join_rejected', room: roomId, reason: 'full' })); } catch {}
+    } else {
+      ws.close(1008, 'Room full');
+    }
+    return 'voll';
+  }
+  room.add(ws);
+  return 'sitzt';
+}
+
+/** Ein Nachweis ist auf dieser Leitung fertig geworden: Plätze nachholen (1822). */
+function inboxPlaetzeNachNachweis(ws) {
+  for (const r of [...(ws._rooms ?? [])]) {
+    if (r.startsWith('inbox:')) inboxPlatzNehmen(ws, r);
+  }
 }
 
 // ── Die Haus-Kennung traegt ihren Gruender in sich (Deckblatt 1525 Schritt C) ─
@@ -31241,7 +31314,9 @@ wss.on('connection', (ws, req) => {
       // Es bleibt trotzdem beim Nicht-Warten, weil hier gar nichts zu warten
       // ist: der Beitritt hängt an diesem Nachweis nicht (senden darf auch, wer
       // nicht zuhört), der Nachweis wird erst beim ZUSTELLEN gefragt, und bis
-      // der Besitzer in der App annimmt, ist er längst geprüft. Ein `await`
+      // der Besitzer in der App annimmt, ist er längst geprüft. Seinen Platz im
+      // Raum holt der Nachweis selbst nach, wenn er fertig ist (1822,
+      // `inboxPlaetzeNachNachweis` in `provenJoinDeviceId`). Ein `await`
       // würde nur jeden Inbox-Beitritt hinter eine ECDSA-Prüfung stellen.
       if (isInbox && typeof msg.signature === 'string' && !wsSessions.get(ws)?.auth_owner) {
         const refusedRoom = joinRoomId;
@@ -31541,6 +31616,23 @@ wss.on('connection', (ws, req) => {
         return;
       }
 
+      // ── 1822: Inbox-Raum — beitreten heißt senden dürfen, sitzen heißt Nachweis ─
+      //
+      // Begründung und Messung an `inboxPlatzNehmen`. Hier gilt: jeder Beitritt
+      // gelingt (`joined`, Senderecht), einen Platz in der Raum-Menge nimmt nur
+      // die Leitung, deren Nachweis schon steht — sonst holt ihr Nachweis das
+      // nach, sobald er fertig ist. Nichts vom allgemeinen Weg darunter fehlt:
+      // Bann, Kanal-Liste und Anwesenheit gibt es an diesem Raum nicht
+      // (`raumAnwesenheit` → null), einen `selfId` schickt kein Inbox-Beitritt.
+      if (isInbox) {
+        if (msg.mux) ws._isMux = true;
+        ws._rooms.add(joinRoomId);
+        if (inboxPlatzNehmen(ws, joinRoomId) === 'voll') return;
+        roomId = joinRoomId; // 1821: erst nach dem gelungenen Beitritt
+        ws.send(JSON.stringify({ type: 'joined', room: joinRoomId }));
+        return;
+      }
+
       // ── 1847: dieselbe Leitung meldet sich für denselben Raum noch einmal ──
       //
       // Die App schickt einen `join` neu, wenn auf den ersten keine Antwort
@@ -31609,7 +31701,7 @@ wss.on('connection', (ws, req) => {
       // einem Haus mit mehr als zwei MLS-Geraeten kam das dritte damit gar nicht
       // in die Schluessel-Verteilung — und diese Leitungen verbinden sich nicht
       // von selbst neu.
-      const limit   = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta || isSpaceMls) ? 500 : 2;
+      const limit   = isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta || isSpaceMls) ? 500 : 2;
       if (!schonImRaum && room.size >= limit) {
         // 654: Zweite Linie für Alt-Clients ohne selfId — bereits geschlossene/
         // absterbende Sockets (readyState !== OPEN) aus dem Raum fegen, bevor wir
@@ -31948,6 +32040,9 @@ wss.on('connection', (ws, req) => {
       // 1247: dito — eine unbewiesene Sitzung darf den Sitzungs-Eintrag des
       // echten Eigentümers nicht überschreiben.
       if (authOwner) sessionsByDeviceId.set(deviceId, session);
+      // 1822: der `join inbox:<me>` der App kam meist schon vor diesem Nachweis
+      // an — sein Platz im Raum wird jetzt genommen (`inboxPlatzNehmen`).
+      if (authOwner) inboxPlaetzeNachNachweis(ws);
       // 240e: Session-Token ausstellen — Träger-Nachweis dieser (per authOwner
       // signiert belegten) Identität für HTTP-Endpoints wie /space-sync.
       // 1171e: Nur für eine NACHGEWIESENE Sitzung, und für alle Sitzungen
