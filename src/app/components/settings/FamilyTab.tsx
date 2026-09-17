@@ -109,7 +109,7 @@ import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { markChildDeviceForResend, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
-import { writeGuardianSettingsMirror, writeVisibleSpacesMirror, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
+import { writeGuardianSettingsMirror, writeVisibleSpacesMirror, mergeVisibleSpacesSelection, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
@@ -1822,12 +1822,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleSetVisibleSpaces = async (next: string[]) => {
       // Aufgabe 1083: Eltern-Whitelist welche Raum-Layer das Kind im Kalender sieht.
       // Die Auswahl aktualisiert die parent-seitige Map und schickt sie via /child-settings/update an das Kind.
-      // 1707: Räume, die ein ANDERER Verwalter freigegeben hat und die hier
-      // nicht in der Auswahl stehen (das eigene Konto ist dort kein Mitglied),
-      // bleiben freigegeben — sonst nähme jede Änderung hier sie still weg.
-      const eigene = new Set(parentSpaces.map(sp => sp.id));
-      const fremde = (childVisibleSpaceIds ?? []).filter(id => !eigene.has(id));
-      const gesamt = [...next, ...fremde.filter(id => !next.includes(id))];
+      // Was daraus wird — Liste oder „keine Auswahl" —, steht in `mergeVisibleSpacesSelection`.
+      const gesamt = mergeVisibleSpacesSelection(parentSpaces.map(sp => sp.id), childVisibleSpaceIds, next);
       setChildVisibleSpaceIds(gesamt);
       const at = new Date().toISOString();
       writeVisibleSpacesMirror(activeChild.child_id, gesamt, at);

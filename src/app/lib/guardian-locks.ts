@@ -159,7 +159,7 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
 
 /**
  * Kategorien, bei denen ALLEIN der gespeicherte Wert zählt — der Merker genügt
- * nicht. Zwei Fälle, beide aus demselben Grund: der zugestellte Wert kann der
+ * nicht. Drei Fälle, alle aus demselben Grund: der zugestellte Wert kann der
  * NORMALZUSTAND sein und schränkt dann nichts ein.
  *  - `quiet_hours`: eine leere bzw. abgeschaltete Ruhezeiten-Vorgabe. Sonst
  *    stünde der Hinweis über dem eigenen Ruhezeiten-Editor des Kindes, ohne dass
@@ -167,10 +167,13 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
  *  - `space_search` (1129b): Default AN. Stellt der Verwalter die Haus-Suche
  *    wieder AN, ist das genau der Normalzustand — ein Hinweis behauptete dann,
  *    das Kind dürfe etwas nicht.
+ *  - `visible_spaces`: nimmt der Verwalter seine Kalender-Auswahl zurück
+ *    („alle"), kommt ein `null` an und das Kind hat keine Whitelist mehr — der
+ *    Merker bleibt aber von der Übernahme stehen.
  * Bei allen anderen Kategorien ist jeder zugestellte Wert eine echte Vorgabe
  * (auch „an" oder „normal").
  */
-const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search"];
+const VALUE_ONLY: readonly GuardianLockCategory[] = ["quiet_hours", "space_search", "visible_spaces"];
 
 /**
  * Liegt für diese Kategorie ein vom Verwalter gesetzter Wert im Speicher?

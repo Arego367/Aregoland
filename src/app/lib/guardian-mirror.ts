@@ -28,7 +28,7 @@
 
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
-import { childDeviceAliases } from "@/app/lib/child-device-aliases";
+import { childDeviceAliases, pickByChildAlias } from "@/app/lib/child-device-aliases";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { initCallGrantSync, dropCallGrantsForChildren, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 
@@ -37,7 +37,12 @@ export const CHILD_GUARDIAN_SETTINGS_KEY = localKey("aregoland_child_guardian_se
   travels: "pot",
   pot: "child_guardian_setting",
 });
-/** Verwalter-seitig gehaltene sichtbare Kalender-Layer: Map Kind-ID → Raum-IDs. */
+/**
+ * Verwalter-seitig gehaltene sichtbare Kalender-Layer: Map Kind-ID → Raum-IDs.
+ * Kein Eintrag = keine Auswahl, das Kind sieht alle Räume. Ob das „nie gesetzt"
+ * oder „zurückgenommen" heißt, sagt der Stempel `visible_spaces` im
+ * Einstellungs-Spiegel.
+ */
 export const CHILD_VISIBLE_SPACES_KEY = localKey("aregoland_child_visible_spaces", {
   travels: "pot",
   pot: "child_visible_spaces",
@@ -77,7 +82,8 @@ interface SettingItem {
 }
 interface SpacesItem {
   childId: string;
-  ids: string[];
+  /** `null` = Auswahl zurückgenommen, keine Whitelist. */
+  ids: string[] | null;
   at: string;
 }
 
@@ -111,12 +117,16 @@ function tsMs(iso: string | undefined): number {
  * an, und die Anzeige nähme mal den einen, mal den anderen.
  */
 export function mirrorKeyFor(map: Record<string, unknown>, childId: string): string {
-  const row = loadLinkedChildren().find((c) => c.childId === childId);
-  const hint = { groupId: row?.groupId ?? null, alId: row?.alId ?? null };
+  const hint = hintFor(childId);
   for (const alias of childDeviceAliases(childId, hint)) {
     if (map[alias] !== undefined && map[alias] !== null) return alias;
   }
-  return row?.groupId || childId;
+  return hint.groupId || childId;
+}
+
+function hintFor(childId: string): { groupId: string | null; alId: string | null } {
+  const row = loadLinkedChildren().find((c) => c.childId === childId);
+  return { groupId: row?.groupId ?? null, alId: row?.alId ?? null };
 }
 
 function notify(): void {
@@ -179,28 +189,58 @@ export function adoptGuardianSetting(childId: string, key: string, value: unknow
 
 // ── Sichtbare Kalender-Layer ─────────────────────────────────────────────────
 
-function putSpaces(childId: string, ids: string[], at: string): boolean {
+function putSpaces(childId: string, ids: string[] | null, at: string): boolean {
   const map = readMap(CHILD_VISIBLE_SPACES_KEY);
-  map[mirrorKeyFor(map, childId)] = ids;
+  if (ids === null) {
+    // Unter JEDER Kennung des Kindes weg — bliebe eine alte stehen, läse die
+    // Anzeige (`pickByChildAlias`) weiter eine Liste, die es beim Kind nicht
+    // mehr gibt.
+    const hint = hintFor(childId);
+    for (const alias of childDeviceAliases(childId, hint)) delete map[alias];
+    if (hint.groupId) delete map[hint.groupId];
+  } else {
+    map[mirrorKeyFor(map, childId)] = ids;
+  }
   if (!writeLocal(CHILD_VISIBLE_SPACES_KEY, JSON.stringify(map))) return false;
   return putSetting(childId, SPACES_AT, null, at);
 }
 
+/**
+ * Was aus einer Auswahl im Familien-Reiter wird. `own` sind die Räume, die
+ * dieser Verwalter anbietet, `held` die Auswahl, die gerade für das Kind steht,
+ * `next` die neue Auswahl aus `own`.
+ *
+ * Räume, die ein ANDERER Verwalter freigegeben hat und die hier nicht angeboten
+ * werden (1707), bleiben freigegeben — sonst nähme jede Änderung hier sie still
+ * weg.
+ *
+ * Alles ausgewählt heißt „keine Auswahl" — `null`, nicht die volle Liste
+ * (1774). Die Liste hielte jedes Haus draußen, das später dazukommt, und ließe
+ * sich nie wieder loswerden. Steht eine Freigabe eines anderen Verwalters darin,
+ * bleibt es eine Liste: seine Vorgabe nimmt dieser Griff nicht weg.
+ */
+export function mergeVisibleSpacesSelection(own: readonly string[], held: readonly string[] | null, next: readonly string[]): string[] | null {
+  const ownSet = new Set(own);
+  const foreign = (held ?? []).filter((id) => !ownSet.has(id));
+  if (foreign.length === 0 && own.every((id) => next.includes(id))) return null;
+  return [...next, ...foreign.filter((id) => !next.includes(id))];
+}
+
 /** Eigene Verwalter-Handlung: Kalender-Layer setzen und verteilen. */
-export function writeVisibleSpacesMirror(childId: string, ids: string[], at: string = new Date().toISOString()): boolean {
-  if (!childId || !Array.isArray(ids)) return false;
+export function writeVisibleSpacesMirror(childId: string, ids: string[] | null, at: string = new Date().toISOString()): boolean {
+  if (!childId || (ids !== null && !Array.isArray(ids))) return false;
   if (!putSpaces(childId, ids, at)) return false;
   syncUpsert(POT_SPACES, { childId, ids, at });
   return true;
 }
 
 /** Kalender-Layer von außen übernehmen — LWW. */
-export function adoptVisibleSpaces(childId: string, ids: string[], at: string): boolean {
-  if (!childId || !Array.isArray(ids) || !at) return false;
+export function adoptVisibleSpaces(childId: string, ids: string[] | null, at: string): boolean {
+  if (!childId || (ids !== null && !Array.isArray(ids)) || !at) return false;
   const settings = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
   const prev = settings[mirrorKeyFor(settings, childId)] as Entry | undefined;
   if (tsMs(stampOf(prev, SPACES_AT)) >= tsMs(at)) return false;
-  return putSpaces(childId, ids.filter((x) => typeof x === "string"), at);
+  return putSpaces(childId, ids === null ? null : ids.filter((x) => typeof x === "string"), at);
 }
 
 // ── Rückmeldung des Kindes, übersetzt in den Spiegel ─────────────────────────
@@ -216,8 +256,8 @@ export function adoptReportedSetting(childId: string, kategorie: string, payload
   if (kategorie === "visible_spaces") {
     let ids: unknown;
     try { ids = JSON.parse(payload); } catch { return false; }
-    if (!Array.isArray(ids)) return false;
-    const clean = ids.filter((x): x is string => typeof x === "string");
+    if (ids !== null && !Array.isArray(ids)) return false;
+    const clean = ids === null ? null : ids.filter((x): x is string => typeof x === "string");
     if (!adoptVisibleSpaces(childId, clean, at)) return false;
     syncUpsert(POT_SPACES, { childId, ids: clean, at });
     return true;
@@ -341,18 +381,30 @@ export function initGuardianMirrorSync(): void {
     pot: POT_SPACES,
     idOf: (item) => item?.childId ?? "",
     updatedAtOf: (item) => item?.at ?? "",
-    accept: (item) => !!item && Array.isArray(item.ids) && isMyChild(item.childId),
+    accept: (item) => !!item && (item.ids === null || Array.isArray(item.ids)) && isMyChild(item.childId),
     applyUpsert: (item) => adoptVisibleSpaces(item.childId, item.ids, item.at),
     applyRemove: () => false,
     readState: () => {
       const settings = readMap(CHILD_GUARDIAN_SETTINGS_KEY);
-      return Object.entries(readMap(CHILD_VISIBLE_SPACES_KEY))
+      const spaces = readMap(CHILD_VISIBLE_SPACES_KEY);
+      const out: SpacesItem[] = Object.entries(spaces)
         .filter(([, ids]) => Array.isArray(ids))
         .map(([childId, ids]) => ({
           childId,
           ids: ids as string[],
           at: stampOf(settings[childId] as Entry | undefined, SPACES_AT),
         }));
+      // Zurückgenommen: gestempelt, aber ohne Liste. Ohne diese Zeile käme ein
+      // eigenes Gerät, das die Rücknahme verpasst hat, nie davon herunter.
+      // Eine Liste unter einer anderen Kennung desselben Kindes ist keine
+      // Rücknahme — dann steht ihr Stempel hier, und die Liste gilt.
+      for (const [childId, raw] of Object.entries(settings)) {
+        if (!raw || typeof raw !== "object") continue;
+        if (pickByChildAlias(spaces, childId, hintFor(childId)) !== undefined) continue;
+        const at = stampOf(raw as Entry, SPACES_AT);
+        if (at) out.push({ childId, ids: null, at });
+      }
+      return out;
     },
     afterApply: (applied) => { if (applied.length) notify(); },
   });

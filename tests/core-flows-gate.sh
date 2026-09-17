@@ -7917,6 +7917,20 @@ SMOKE_TESTS=(
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/guardian-setting-admission.smoke.mjs
 
+  # 1774: DIE KALENDER-EBENEN, DIE EIN VERWALTER FREIGIBT.
+  #        ANLASS (gemessen, Tester 1774): „Alle auswaehlen" schickte die volle
+  #        Liste der eigenen Haeuser statt „keine Auswahl" — einmal angefasst,
+  #        hatte das Kind fuer immer eine Liste, und jedes Haus ausserhalb fiel
+  #        aus seinem Kalender. Der Lauf haelt den Rueckweg auf allen vier
+  #        Stationen: Auswahl-Regel, Kind-Geraet (samt Hinweis), Verwalter-
+  #        Spiegel unter jeder Kind-Kennung, zweites eigenes Geraet per Voll-Stand.
+  #        Gegenproben, je an IHREM Halt rot: Regel gibt nie null -> 1a; Kind
+  #        nimmt null nicht an -> 1b; Hinweis am Merker statt am Wert -> 1b;
+  #        Voll-Stand ohne Ruecknahme -> 1d; nur eine Kennung geraeumt -> 1c;
+  #        Topf weist null ab -> 1d.
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~1 s.
+  tests/kalender-ebenen-verwalter.smoke.mjs
+
   # 1301w: DER KIND-HOLT-AB-WEG SCHICKT NUR, WAS OHNEHIN FUER DIESES KIND WAR.
   #        `child_pull_contact_revokes` und `child_pull_guardian_settings` kommen
   #        ueber den offenen Relay mit frei gewaehlter `child_id` und tragen keinen

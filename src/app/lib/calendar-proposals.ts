@@ -163,11 +163,17 @@ export function loadVisibleSpaceIds(): string[] | null {
   } catch { return null; }
 }
 
-/** Schreibt die Whitelist (auf Kind-Seite, nach Empfang vom Verwalter). */
-export function saveVisibleSpaceIds(ids: string[]): void {
+/**
+ * Schreibt die Whitelist (auf Kind-Seite, nach Empfang vom Verwalter).
+ * `null` nimmt sie ganz weg — zurück zu „keine Whitelist", alle Räume sichtbar.
+ * Das ist nicht dasselbe wie die volle Liste: die hielte jedes Haus draußen,
+ * das erst danach dazukommt.
+ */
+export function saveVisibleSpaceIds(ids: string[] | null): void {
   try {
     const settings = JSON.parse(localStorage.getItem(CHILD_SETTINGS_KEY) ?? "{}");
-    settings.visibleSpaceIds = ids;
+    if (ids === null) delete settings.visibleSpaceIds;
+    else settings.visibleSpaceIds = ids;
     writeLocal(CHILD_SETTINGS_KEY, JSON.stringify(settings));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("aregoland-child-settings-changed"));

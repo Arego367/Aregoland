@@ -230,13 +230,17 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       }
       // 469: case "visibility" entfernt — Online-Status gibt es nicht mehr.
       case "visible_spaces": {
+        // `null` = der Verwalter nimmt seine Auswahl ganz zurück („alle"), das
+        // Kind hat danach keine Whitelist mehr. Ohne diesen Weg bliebe nach dem
+        // ersten Anfassen für immer eine Liste stehen.
         const parsed = JSON.parse(payload);
-        if (!Array.isArray(parsed)) return NOT_APPLIED;
-        const nextIds = parsed.filter((x: unknown): x is string => typeof x === "string");
-        const prevIds = loadVisibleSpaceIds() ?? [];
-        const changed =
-          prevIds.length !== nextIds.length ||
-          [...prevIds].sort().join(",") !== [...nextIds].sort().join(",");
+        if (parsed !== null && !Array.isArray(parsed)) return NOT_APPLIED;
+        const nextIds = parsed === null ? null : parsed.filter((x: unknown): x is string => typeof x === "string");
+        const prevIds = loadVisibleSpaceIds();
+        const changed = prevIds === null || nextIds === null
+          ? prevIds !== nextIds
+          : prevIds.length !== nextIds.length ||
+            [...prevIds].sort().join(",") !== [...nextIds].sort().join(",");
         saveVisibleSpaceIds(nextIds);
         return { applied: true, changed };
       }
