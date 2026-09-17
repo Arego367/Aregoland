@@ -3942,6 +3942,12 @@ SMOKE_TESTS=(
   # Zusage; wer es festnageln will, muesste die Zahl der Schlafe zaehlen.
   tests/transfer-throttle.smoke.mjs
   tests/task-sender-binding.smoke.mjs
+  # ALLTAG — Einkaufsliste vom Zweitgeraet (1873): das Absender-Tor rechnet
+  # konto-weit. Ben hat Anna vom Handy aufgenommen; ein Posten von ihrem Tablet
+  # fiel am geraete-exakten Tor still weg. Echt beglaubigte Konten, echtes Paket.
+  # Gegenproben vor dem Eintragen: Tor wieder geraete-exakt -> die A2-Pruefungen
+  # rot; Bootstrap-Bein konto-weit gelockert -> die Fremd-Zweitgeraet-Pruefung rot.
+  tests/shopping-sender-account.smoke.mjs
   tests/task-item-ownership.smoke.mjs
   # ALLTAG — geteilte Liste loeschen / Mitglied entfernen (817b): loescht der
   # Ersteller eine geteilte Liste oder wirft er ein Mitglied raus, verschwindet

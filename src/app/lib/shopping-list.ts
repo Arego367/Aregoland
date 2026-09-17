@@ -52,6 +52,7 @@ import type {
 import { loadMealPlan } from "@/app/lib/meal-plan";
 import { loadRecipes } from "@/app/lib/recipes";
 import { loadIdentity } from "@/app/auth/identity";
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { ownShareableName } from "@/app/lib/app-helpers";
 import {
   definePot,
@@ -775,15 +776,23 @@ function sanitizeMembers(raw: unknown): ShoppingMember[] {
 }
 
 /**
- * Absender-Mitglieds-Bindung fürs Empfangen: der Sender ist entweder schon in
- * MEINEM Roster ODER (Bootstrap beim Dazukommen) der eingehende Roster listet
- * sowohl den Sender als auch MICH als aktives Mitglied — d.h. ein bestätigter
- * Kontakt hat mich in seinen Haushalt aufgenommen. So schiebt kein Fremder eine
- * Liste unter, und ein neues Mitglied kommt trotzdem sauber rein.
+ * Absender-Mitglieds-Bindung fürs Empfangen: der Sender gehört entweder zum
+ * KONTO eines Mitglieds in MEINEM Roster ODER (Bootstrap beim Dazukommen) der
+ * eingehende Roster listet sowohl den Sender als auch MICH als aktives Mitglied
+ * — d.h. ein bestätigter Kontakt hat mich in seinen Haushalt aufgenommen. So
+ * schiebt kein Fremder eine Liste unter, und ein neues Mitglied kommt trotzdem
+ * sauber rein.
+ *
+ * Das erste Bein rechnet konto-weit wie die Kreis-Geschwister (`isBringSenderMember`):
+ * der Roster trägt nur das Gerät, von dem aus jemand aufgenommen wurde, und ein
+ * Zweitgerät trägt sich nirgends selbst ein. Das Bootstrap-Bein bleibt
+ * geräte-exakt — es steht auf einem mitgereisten Roster, nicht auf meinem.
  */
 export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: ShoppingMember[]): boolean {
   if (!senderDeviceId) return false;
-  if (activeMembers().some((m) => m.deviceId === senderDeviceId)) return true;
+  if (activeMembers().some(
+    (m) => m.deviceId === senderDeviceId || isSenderAccountProven(m.deviceId, senderDeviceId),
+  )) return true;
   const me = myDeviceId();
   const active = (incomingMembers ?? []).filter((m) => !m.removed).map((m) => m.deviceId);
   return !!me && active.includes(senderDeviceId) && active.includes(me);
