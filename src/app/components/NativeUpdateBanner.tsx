@@ -3,6 +3,7 @@ import { Download, ExternalLink, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
+import { BannerEntry } from "./BannerRow";
 import { useVersionSync } from "@/app/lib/version-sync";
 import { openPlayStore } from "@/app/lib/native/bridge";
 
@@ -45,52 +46,42 @@ export default function NativeUpdateBanner() {
   const shown = nativeState === "soft" && !dismissed;
 
   return (
-    <LiveRegion tone="polite" className="px-3 pt-3">
+    <LiveRegion tone="polite">
       {shown && (
-        <div
-          className="max-w-2xl mx-auto bg-accent-soft backdrop-blur-md border border-accent/30 rounded-2xl shadow-lg"
-        >
-          {/* Text-first (Support #78): Titel + Erklärung stehen ganz oben, damit
-              sie ohne Ablenkung durch Icon lesbar sind. Icon + Knöpfe folgen in
-              einer Zeile darunter. */}
-          <div className="p-3">
-            <p className="text-sm font-bold text-accent">
-              {t("version.nativeUpdateAvailableTitle")}
-            </p>
-            <p className="text-xs text-accent mt-0.5">
-              {t("version.nativeUpdateAvailableDesc")}
-            </p>
-            <div className="mt-3 flex items-center gap-2">
-              <div className="bg-accent-soft p-2 rounded-lg shrink-0" aria-hidden="true">
-                <Download size={20} className="text-accent" />
-              </div>
-              {/* Aktualisieren ist die Haupt-Aktion des Banners → volle Stufe aus dem
-                  Knopf-Baustein (0.1.7). Vorher trug der Knopf die Akzent-Fläche von
-                  Hand und damit auch Höhe, Rundung und Fokus-Ring aus eigenen Klassen. */}
-              <Button
-                variant="primary"
-                size="sm"
-                className="flex-1"
-                onClick={handleOpen}
-                disabled={opening}
-                aria-label={t("version.nativeUpdateOpenAria")}
-              >
-                <ExternalLink size={14} aria-hidden="true" />
-                {opening ? t("version.nativeUpdateOpening") : t("version.nativeUpdateOpen")}
-              </Button>
-              {/* Wegklicken ist eine leise Aktion, kein Akzent (0.1.7): nackte
-                  Akzent-Schrift zeigt auf dem Handy keine Fläche zum Tippen. */}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setDismissed(true)}
-                aria-label={t("version.nativeUpdateDismissAria")}
-              >
-                <X size={18} aria-hidden="true" />
-              </Button>
-            </div>
-          </div>
-        </div>
+        // 1966ay: Ein Eintrag der Banner-Zeile (0.1.79). Der handgebaute Kasten
+        // samt `backdrop-blur-md`/`shadow-lg` ist weg — in einer gedeckelten
+        // Rollfläche hat er nichts zu suchen —, und die volle Stufe des Knopfes
+        // auch: in der Zeile ist jede Aktion `secondary` (0.1.7). Wegtippbar
+        // bleibt dieser Zustand, denn er meldet nichts Kaputtes (P16).
+        <BannerEntry
+          id="update-native"
+          tone="accent"
+          icon={<Download size={20} aria-hidden="true" />}
+          title={t("version.nativeUpdateAvailableTitle")}
+          description={t("version.nativeUpdateAvailableDesc")}
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleOpen}
+              disabled={opening}
+              aria-label={t("version.nativeUpdateOpenAria")}
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              {opening ? t("version.nativeUpdateOpening") : t("version.nativeUpdateOpen")}
+            </Button>
+          }
+          dismiss={
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setDismissed(true)}
+              aria-label={t("version.nativeUpdateDismissAria")}
+            >
+              <X size={18} aria-hidden="true" />
+            </Button>
+          }
+        />
       )}
     </LiveRegion>
   );

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ShieldAlert } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
-import StatusCard from "./StatusCard";
+import { BannerEntry } from "./BannerRow";
 import LiveRegion from "./LiveRegion";
 import {
   IDENTITY_PROOF_EVENT,
@@ -53,21 +53,22 @@ export default function ProofMissingBanner() {
   // der Banner beim Erscheinen stumm (gemessen, 1745f). Er erscheint mitten in
   // der Sitzung, darum zählt das hier (**R5**). Kein `return null` davor.
   return (
-    <LiveRegion tone="polite" className="px-3 pt-3">
+    <LiveRegion tone="polite">
       {missing && (
-        <div className="max-w-2xl mx-auto">
-          <StatusCard
-            tone="warning"
-            icon={<ShieldAlert size={20} aria-hidden="true" />}
-            title={t("settings.proofMissingTitle")}
-            description={t("settings.proofMissingDesc")}
-            action={
-              <Button size="sm" variant="secondary" onClick={requestIdentityReproof}>
-                {t("settings.proofMissingAction")}
-              </Button>
-            }
-          />
-        </div>
+        // 1966ay: Ein Eintrag der Banner-Zeile, keine Karte mehr — Polsterung,
+        // Breite und Rand trägt die Zeile (0.1.79).
+        <BannerEntry
+          id="proof-missing"
+          tone="warning"
+          icon={<ShieldAlert size={20} aria-hidden="true" />}
+          title={t("settings.proofMissingTitle")}
+          description={t("settings.proofMissingDesc")}
+          actions={
+            <Button size="sm" variant="secondary" onClick={requestIdentityReproof}>
+              {t("settings.proofMissingAction")}
+            </Button>
+          }
+        />
       )}
     </LiveRegion>
   );

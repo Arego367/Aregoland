@@ -88,6 +88,8 @@ async function attackFromInside(page: Page): Promise<void> {
     all[0]?.scrollIntoView({ block: 'start' });
     window.scrollTo(0, 100_000);
     document.scrollingElement?.scrollTo(0, 100_000);
+    const scroll = row?.querySelector<HTMLElement>('[data-banner-scroll]');
+    if (scroll) { scroll.scrollTop = 0; scroll.scrollLeft = 0; }
     if (row) { row.scrollTop = 0; row.scrollLeft = 0; }
   });
 }

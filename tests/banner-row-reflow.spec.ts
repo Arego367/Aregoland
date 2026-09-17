@@ -52,13 +52,16 @@ async function shell(page: Page): Promise<Shell> {
     if (!row) throw new Error('no banner row in the shell');
     const area = row.nextElementSibling as HTMLElement | null;
     if (!area) throw new Error('no screen area below the banner row');
+    // Gerollt wird IN der Karte des offenen Zustands, nie in der Zeile selbst
+    // (1966ay): die Zeile schneidet ab, damit nichts sie verschieben kann.
+    const scroll = row.querySelector<HTMLElement>('[data-banner-scroll]') ?? row;
     return {
       window: window.innerHeight,
       row: row.getBoundingClientRect().height,
       area: area.getBoundingClientRect().height,
-      rowScrollable: row.scrollHeight > row.clientHeight + 1,
-      rowScrollTop: row.scrollTop,
-      rowScrollMax: row.scrollHeight - row.clientHeight,
+      rowScrollable: scroll.scrollHeight > scroll.clientHeight + 1,
+      rowScrollTop: scroll.scrollTop,
+      rowScrollMax: scroll.scrollHeight - scroll.clientHeight,
     };
   });
 }
@@ -139,11 +142,12 @@ test('400 % zoom: the notice is readable to its end, and „Neu laden" can be pr
   // The end of the text can be reached by scrolling inside the row.
   const end = await page.evaluate(() => {
     const row = document.querySelector<HTMLElement>('[data-banner-row]')!;
-    row.scrollTop = row.scrollHeight;
-    const rowBox = row.getBoundingClientRect();
-    const card = row.querySelector<HTMLElement>('[data-live-region] div');
+    const scroll = row.querySelector<HTMLElement>('[data-banner-scroll]')!;
+    scroll.scrollTop = scroll.scrollHeight;
+    const rowBox = scroll.getBoundingClientRect();
+    const card = scroll.querySelector<HTMLElement>('[data-banner-entry]');
     const cardBox = card!.getBoundingClientRect();
-    return { rowTop: rowBox.top, rowBottom: rowBox.bottom, cardBottom: cardBox.bottom, scrollTop: row.scrollTop };
+    return { rowTop: rowBox.top, rowBottom: rowBox.bottom, cardBottom: cardBox.bottom, scrollTop: scroll.scrollTop };
   });
   expect(end.scrollTop, 'the row did not scroll').toBeGreaterThan(0);
   expect(end.cardBottom, 'the end of the notice stays below the row — text is cut off')
@@ -186,13 +190,13 @@ test('400 % zoom: a banner of any size keeps the bound — 5000 px probe in the 
 
   // A banner nobody has written yet: taller than any text could be.
   await page.evaluate(() => {
-    const row = document.querySelector<HTMLElement>('[data-banner-row]');
-    if (!row) throw new Error('no banner row');
+    const scroll = document.querySelector<HTMLElement>('[data-banner-row] [data-banner-scroll]');
+    if (!scroll) throw new Error('no banner row');
     const probe = document.createElement('div');
     probe.id = 'banner-probe';
     probe.style.height = '5000px';
     probe.textContent = 'Probe';
-    row.appendChild(probe);
+    scroll.appendChild(probe);
   });
   // The row measures itself — give the observer its frame.
   await expect.poll(async () => (await shell(page)).rowScrollable).toBe(true);

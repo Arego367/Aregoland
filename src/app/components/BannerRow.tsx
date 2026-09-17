@@ -1,44 +1,222 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { ChevronRight } from "lucide-react";
+import { useTranslation } from "@/i18n/react";
+import Button from "./Button";
+import LiveRegion from "./LiveRegion";
+import { FullScreenDialog } from "@/app/components/ui/AppDialog";
 import { writeBannerRowBottom } from "@/app/lib/banner-row-inset";
 
 /**
  * Die Banner-Zeile der Schale: EIN Platz für alles, was app-weit über dem
- * Bildschirm-Bereich steht (Deckblatt 1966, Befund 1966an, Card 0.35).
+ * Bildschirm-Bereich steht (Deckblatt 1966, Card 0.1.79 und 0.35).
  *
- * WAS DARIN STEHT. Der Hinweis bei zugem Hör-Riegel, die zwei Update-Banner,
- * „dieses Gerät steht nicht in der Liste", der fehlende Eigentums-Nachweis, die
- * fehlende Konto-Beglaubigung. Jedes davon steht dort, wo der Mensch ist, auf
- * jedem Bildschirm — und der Bildschirm darunter wird kürzer, statt verdeckt zu
- * werden (1966r).
+ * WAS DARIN STEHT, und in welcher Reihenfolge, sagt {@link BANNER_ORDER}. Jedes
+ * Banner bringt seinen Zustand als {@link BannerEntry} herein; welcher davon
+ * offen steht, entscheidet allein diese Reihenfolge — nie die Ankunft. Zwei
+ * Geräte im selben Zustand zeigen sonst verschiedene Zeilen, und ein Eintrag,
+ * der dazwischenspringt, schiebt den Satz weg, den jemand gerade liest (P13).
  *
- * WARUM SIE EINE GRENZE BRAUCHT. Genau dieses „der Bereich darunter wird
- * kürzer" wurde bei starkem Zoom zum Ausschluss: bei 400 % (320 × 256 CSS-px)
- * war der Riegel-Hinweis allein 423 px hoch, der Bildschirm-Bereich also 0 px —
- * auf JEDEM Bildschirm. Nichts war mehr erreichbar, und der Hinweis selbst war
- * unten abgeschnitten und nicht zu rollen: weder der Grund noch der Ausweg
- * (R5/WCAG 1.4.10 „Reflow", und P14 dazu — der Grund muss lesbar sein).
+ * WARUM NUR EINER OFFEN STEHT. Die Zeile hat einen Deckel (40 % des Fensters,
+ * 1966an), und der ist R5: darunter muss ein benutzbarer Bildschirm bleiben.
+ * Gemessen bei drei stehenden Zuständen war der dritte bei 1280 × 720 zu 0 %
+ * sichtbar und bei 320 × 256 schon der zweite — und nichts wies auf sie hin
+ * (1966au). Ein Zustand, der am kürzesten Möglichen gebaut ist (Symbol, Titel,
+ * 44-px-Trefferfläche), ist 52 px hoch; bei 320 × 256 gibt der Deckel 102 px
+ * her. Zwei davon sind 130 px und passen nicht. „Jeden kürzer machen" kann es
+ * also nicht — es gibt keine Form, die mehr als einen Zustand bei dieser Größe
+ * auf dem Schirm hält.
  *
- * DIE FORM, und sie gilt für JEDES Banner, auch für eins, das es noch nicht
- * gibt: Die Zeile nimmt höchstens den Anteil des Fensters, der unten in ihrer
- * Klasse steht (`max-h-[…]` — dort und nur dort). Was darin
- * nicht ganz hineinpasst, ROLLT darin — nichts wird abgeschnitten, kein Text
- * geht verloren, und der Bildschirm-Bereich behält den Rest. Der Deckel hängt
- * am Fenster und nicht an einer Pixel-Zahl: er wächst mit einem großen Schirm
- * mit und greift auf einem kleinen genau dann, wenn er muss.
+ * ALSO: der oberste steht offen, und die übrigen stehen hinter EINER Zeile, die
+ * sagt wie viele es sind und sie öffnet — ein echter Knopf, mit der Tastatur
+ * erreichbar, außerhalb der Rollfläche, damit er nie wegrollen kann. Ein Zähler,
+ * der die Gründe ERSETZT, wäre weniger als nichts (P14 verlangt den Grund); ein
+ * Zähler, der auf sie FÜHRT, ist ein Verzeichnis. Der Preis steht ausgesprochen
+ * in Card 0.1.79: der zweite Grund ist ein Tipp entfernt statt auf dem Schirm.
+ *
+ * LEER HEISST LEER: keine Polsterung, keine Karte, kein Haarstrich, 0 px hoch,
+ * und der geschriebene Wert 0. Stünde die Polsterung immer da, schöbe sie jeden
+ * Bildschirm der App dauerhaft nach unten. Die Banner selbst bleiben dabei an
+ * ihrem Platz im Baum (`display: contents` an den Hüllen): ihr Ansage-Bereich
+ * ist derselbe DOM-Knoten wie vorher, sonst käme er beim Erscheinen mit seinem
+ * Text herein und bliebe stumm (0.1.64, gemessen 1745f).
  *
  * SIE SCHREIBT IHRE UNTERKANTE an `<html>` (`--banner-row-bottom`): dort beginnt
  * jede Fläche, die fest am Fenster hängt (`inset-visible`, die Dialoge, der
- * Anruf-Streifen, die Meldungen) — sonst läge sie über dem Banner. Leer ist die
- * Zeile 0 hoch und der Wert 0; dann sitzt alles, wo es immer saß.
+ * Anruf-Streifen, die Meldungen) — sonst läge sie über den Bannern.
  *
- * Gemessen in `tests/banner-row-reflow.spec.ts` (auch mit einem eingesetzten
- * Riesen-Banner, damit die Zusage nicht an den heutigen Texten hängt) und in
- * `tests/listen-notice-views.spec.ts`.
+ * Gemessen in `tests/banner-row-count.spec.ts` (jeder stehende Zustand ist
+ * auffindbar, bei einem, zwei und allen sechs, an drei Fenstergrößen),
+ * `tests/banner-row-reflow.spec.ts` und `tests/listen-notice-views.spec.ts`.
  */
 
-export default function BannerRow({ children }: { children: ReactNode }) {
-  const rowRef = useRef<HTMLDivElement | null>(null);
+/**
+ * Die Reihenfolge, in drei Bändern — danach, was zwischen dem Menschen und der
+ * App steht, nie nach Ankunft (Card 0.1.79):
+ *   1. es kommt nichts an,
+ *   2. dieses Gerät oder dieses Konto stimmt nicht,
+ *   3. es gibt etwas Besseres.
+ * Der erste stehende Zustand dieser Liste ist der offene.
+ */
+export const BANNER_ORDER = [
+  // Band 1 — es kommt nichts an.
+  "listen-latch",
+  "proof-missing",
+  // Band 2 — dieses Gerät oder dieses Konto stimmt nicht.
+  "device-unlisted",
+  "guardian-cert",
+  // Band 3 — es gibt etwas Besseres.
+  "update-native",
+  "update-desktop",
+] as const;
 
+export type BannerId = (typeof BANNER_ORDER)[number];
+export type BannerTone = "warning" | "accent";
+
+/** Weiche Tönung als Fläche, volle Ton-Farbe am Symbol — wie 0.1.13, ohne Rand und Rundung. */
+const TONE: Record<BannerTone, { box: string; icon: string }> = {
+  accent: { box: "bg-accent-soft", icon: "text-accent" },
+  warning: { box: "bg-warning-soft", icon: "text-warning" },
+};
+
+interface Standing {
+  id: BannerId;
+  tone: BannerTone;
+  title: string;
+  icon: ReactNode;
+}
+
+interface RowContext {
+  report: (id: BannerId, standing: Standing | null) => void;
+  /** Der offene Zustand — der oberste stehende der Band-Reihenfolge. */
+  openId: BannerId | null;
+  /** Platz in der Vollbild-Fläche, solange sie offen ist (sonst `null`). */
+  slots: Partial<Record<BannerId, HTMLElement | null>>;
+}
+
+const Ctx = createContext<RowContext | null>(null);
+
+function rank(id: BannerId): number {
+  const i = BANNER_ORDER.indexOf(id);
+  return i < 0 ? BANNER_ORDER.length : i;
+}
+
+/**
+ * Ein Zustand in der Zeile — Symbol, Titel, Beschreibung, darunter die Aktion.
+ *
+ * Er rendert sich NUR, wenn er der offene ist; steht die Vollbild-Fläche offen,
+ * rendert er sich in seinen Platz darin (`createPortal`, dasselbe Bauteil und
+ * damit derselbe Zustand — ein zweites Mal gerendert hätte ein weggetipptes
+ * Update-Banner zwei getrennte „weggetippt"-Merker). Gemeldet wird er immer,
+ * denn die Zeile zählt daraus, wie viele stehen.
+ *
+ * DIE AKTION STEHT UNTER DEM TEXT, über die volle Breite der Textspalte: die
+ * Zeile ist die engste Stelle, die zwei Knöpfe an einem Eintrag trägt, und sie
+ * muss bei 320 CSS-px halten. Rechts daneben blieben für den Text etwa 80 px —
+ * zwei Wörter je Reihe, und der Grund würde zum Streifen. Jede Aktion ist
+ * `secondary`, der Schließen-Knopf `ghost`/`icon`: die volle Stufe gehört der
+ * EINEN Haupt-Aktion eines Dialogs oder einer Seite (0.1.7), und die Zeile ist
+ * keins von beidem.
+ */
+export function BannerEntry({
+  id, tone, icon, title, description, actions, dismiss,
+}: {
+  id: BannerId;
+  tone: BannerTone;
+  icon: ReactNode;
+  title: string;
+  description?: ReactNode;
+  /** Knöpfe unter dem Text. Alle `secondary` (0.1.7). */
+  actions?: ReactNode;
+  /** Nur für einen Zustand, der VORBEI sein kann (P16) — heute die zwei Update-Banner. */
+  dismiss?: ReactNode;
+}) {
+  const ctx = useContext(Ctx);
+  const report = ctx?.report;
+
+  // Das Symbol steht bewusst NICHT in der Abhängigkeits-Liste: es ist bei jedem
+  // Rendern ein neues Element, und ein Melden bei jedem Rendern meldete sich
+  // selbst wieder an (Melden → neuer Zustand in der Zeile → Rendern → Melden).
+  // Der Wert wird darum mitgeführt statt beobachtet; was den Eintrag wirklich
+  // ändert — Kennung, Ton, Titel — steht in der Liste.
+  const iconRef = useRef(icon);
+  iconRef.current = icon;
+  useEffect(() => {
+    if (!report) return;
+    report(id, { id, tone, title, icon: iconRef.current });
+    return () => report(id, null);
+  }, [report, id, tone, title]);
+
+  const body = (
+    <div className={`flex items-start gap-3 p-4 ${TONE[tone].box}`} data-banner-entry={id}>
+      <span className={`shrink-0 ${TONE[tone].icon}`} aria-hidden="true">{icon}</span>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold text-fg">{title}</div>
+        {description && <div className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</div>}
+        {actions && <div className="mt-3 flex items-center gap-2 [&>*]:flex-1">{actions}</div>}
+      </div>
+      {dismiss && <div className="shrink-0">{dismiss}</div>}
+    </div>
+  );
+
+  const slot = ctx?.slots[id];
+  if (slot) return createPortal(body, slot);
+  if (ctx && ctx.openId !== id) return null;
+  return body;
+}
+
+export default function BannerRow({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const [standing, setStanding] = useState<Standing[]>([]);
+  const [listOpen, setListOpen] = useState(false);
+  const [slots, setSlots] = useState<Partial<Record<BannerId, HTMLElement | null>>>({});
+  /**
+   * Je Zustand EIN gleichbleibender Ref-Griff. Eine bei jedem Rendern neu
+   * gebaute Funktion hängt React ab und wieder an (erst `null`, dann der
+   * Knoten) — mit einem Zustands-Wechsel darin dreht sich das endlos
+   * („Maximum update depth exceeded", gemessen beim Bauen).
+   */
+  const slotSetters = useRef(new Map<BannerId, (el: HTMLElement | null) => void>());
+  const slotRef = useCallback((id: BannerId) => {
+    const known = slotSetters.current.get(id);
+    if (known) return known;
+    const setter = (el: HTMLElement | null) => {
+      setSlots((prev) => (prev[id] === el || (!prev[id] && !el) ? prev : { ...prev, [id]: el }));
+    };
+    slotSetters.current.set(id, setter);
+    return setter;
+  }, []);
+  /** Ist der Text des offenen Zustands länger als der Deckel hergibt? */
+  const [cut, setCut] = useState(false);
+
+  const report = useCallback((id: BannerId, next: Standing | null) => {
+    setStanding((prev) => {
+      const rest = prev.filter((s) => s.id !== id);
+      const all = next ? [...rest, next] : rest;
+      return all.sort((a, b) => rank(a.id) - rank(b.id));
+    });
+  }, []);
+
+  const open = standing[0] ?? null;
+  const others = standing.slice(1);
+  const filled = standing.length > 0;
+
+  // Schließt sich von selbst, sobald nichts mehr dahintersteht — sonst bliebe
+  // eine leere Fläche stehen, die der Mensch nicht mehr zuordnen kann.
+  useEffect(() => { if (others.length === 0) setListOpen(false); }, [others.length]);
+
+  const ctx = useMemo<RowContext>(() => ({
+    report,
+    openId: open?.id ?? null,
+    slots: listOpen ? slots : {},
+  }), [report, open?.id, listOpen, slots]);
+
+  // 1966af: Die Unterkante der Zeile an `<html>` schreiben — ab dort beginnt
+  // jede Fläche, die über der App liegt. Leere Zeile = 0.
+  const rowRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row) return;
@@ -57,17 +235,108 @@ export default function BannerRow({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Der untere Kartenrand steht genau dann, wenn nichts vom offenen Zustand
+  // verborgen ist — er sagt „hier ist es zu Ende". Fehlt er, geht der Text
+  // weiter, und die Rollfläche ist dann ein benannter, fokussierbarer Bereich
+  // (0.1.29), sonst käme niemand mit der Tastatur an den Rest.
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const area = scrollRef.current;
+    if (!area) return;
+    const measure = () => setCut(area.scrollHeight > area.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    for (const child of Array.from(area.children)) observer.observe(child);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [open?.id, filled]);
+
   return (
-    <div
-      ref={rowRef}
-      data-banner-row=""
-      // `shrink-0` + `max-h-[40%]`: die Zeile nimmt, was sie braucht, aber nie
-      // mehr als ihren Anteil; `overflow-y-auto` gibt dem Rest darin eine
-      // Rollfläche statt einer Schere. `overscroll-contain` hält das Rollen in
-      // der Zeile, statt es an den Bildschirm darunter weiterzugeben.
-      className="shrink-0 max-h-[40%] overflow-y-auto overscroll-contain"
-    >
-      {children}
-    </div>
+    <Ctx.Provider value={ctx}>
+      <div
+        ref={rowRef}
+        data-banner-row=""
+        // Gefüllt: Deckel (40 % — die EINE Stelle, an der die Zahl steht),
+        // 12 px rundum, Haarstrich gegen den Bildschirm-Bereich. Leer: nichts,
+        // 0 px hoch. `overflow-clip` statt `hidden`: die Zeile selbst rollt nie
+        // (1966af — ein `hidden`-Kasten lässt sich von Code rollen), gerollt
+        // wird nur in der Karte darin.
+        className={filled
+          ? "shrink-0 max-h-[40%] overflow-clip p-3 border-b border-line flex flex-col"
+          : "shrink-0"}
+      >
+        <div className={filled ? "mx-auto w-full max-w-2xl flex flex-col min-h-0" : "contents"}>
+          <div
+            className={filled
+              ? `rounded-2xl border border-line overflow-hidden flex flex-col min-h-0 ${cut ? "border-b-0 rounded-b-none" : ""}`
+              : "contents"}
+          >
+            <div
+              ref={scrollRef}
+              data-banner-scroll=""
+              className={filled ? "overflow-y-auto min-h-0" : "contents"}
+              // Nur wenn wirklich etwas übersteht: sonst stünde ein leerer
+              // Rollbereich im Vorlese-Baum und im Tab-Weg.
+              tabIndex={filled && cut ? 0 : undefined}
+              aria-label={filled && cut ? open?.title : undefined}
+            >
+              {children}
+            </div>
+          </div>
+          {/* Der Ansage-Bereich STEHT — leer, solange nur ein Zustand da ist,
+              und die Bedingung liegt darin (0.1.64): käme er erst mit seinem
+              Text herein, bliebe er beim Erscheinen stumm. Genau das wird
+              vorgelesen, wenn ein zweiter Zustand dazukommt, der nicht der
+              offene ist. Der Name des Knopfes trägt die Titel der anderen,
+              damit „was steht da noch" nicht erst nach dem Öffnen beantwortet
+              ist. */}
+          <LiveRegion tone="polite" className="mt-2 shrink-0">
+            {filled && others.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                data-banner-more=""
+                className="w-full justify-between min-h-[44px]"
+                onClick={() => setListOpen(true)}
+                aria-label={t("bannerRow.moreLabel", {
+                  count: others.length,
+                  titles: others.map((s) => s.title).join(", "),
+                })}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className={`shrink-0 ${TONE[others[0].tone].icon}`} aria-hidden="true">
+                    {others[0].icon}
+                  </span>
+                  <span className="truncate">{t("bannerRow.more", { count: others.length })}</span>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" className="shrink-0 rtl-mirror" />
+              </Button>
+            )}
+          </LiveRegion>
+        </div>
+      </div>
+
+      {/* Die ganze Länge aller stehenden Zustände — eine Fläche, die der Mensch
+          selbst geöffnet hat und ansieht, darum darf sie rollen (0.1.8). Der
+          Trennstrich hängt am Behälter (`divide-y`), nicht an jedem Kind: ein
+          Kind, das gerade nichts rendert, gäbe dem ersten SICHTBAREN sonst einen
+          Strich über sich (0.1.64). */}
+      <FullScreenDialog
+        open={listOpen && others.length > 0}
+        onClose={() => setListOpen(false)}
+        title={t("bannerRow.allTitle")}
+        padding="none"
+      >
+        <div className="mx-auto w-full max-w-2xl divide-y divide-line">
+          {standing.map((s) => (
+            <div key={s.id} ref={slotRef(s.id)} />
+          ))}
+        </div>
+      </FullScreenDialog>
+    </Ctx.Provider>
   );
 }

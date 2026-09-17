@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { UserX } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
-import StatusCard from "./StatusCard";
+import { BannerEntry } from "./BannerRow";
 import LiveRegion from "./LiveRegion";
 import { DEVICE_UNLISTED_EVENT, isDeviceUnlisted } from "@/app/lib/device-unlisted";
 
@@ -44,25 +44,25 @@ export default function DeviceUnlistedBanner() {
   // der Banner beim Erscheinen stumm (gemessen, 1745f). Er erscheint mitten in
   // der Sitzung, darum zählt das hier (**R5**). Kein `return null` davor.
   return (
-    <LiveRegion tone="polite" className="px-3 pt-3">
+    <LiveRegion tone="polite">
       {unlisted && (
-        <div className="max-w-2xl mx-auto">
-          <StatusCard
-            tone="warning"
-            icon={<UserX size={20} aria-hidden="true" />}
-            title={t("settings.deviceUnlistedTitle")}
-            description={t("settings.deviceUnlistedDesc")}
-            action={
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => window.dispatchEvent(new Event("aregoland-open-device-settings"))}
-              >
-                {t("settings.deviceUnlistedAction")}
-              </Button>
-            }
-          />
-        </div>
+        // 1966ay: Ein Eintrag der Banner-Zeile, keine Karte mehr (0.1.79).
+        <BannerEntry
+          id="device-unlisted"
+          tone="warning"
+          icon={<UserX size={20} aria-hidden="true" />}
+          title={t("settings.deviceUnlistedTitle")}
+          description={t("settings.deviceUnlistedDesc")}
+          actions={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => window.dispatchEvent(new Event("aregoland-open-device-settings"))}
+            >
+              {t("settings.deviceUnlistedAction")}
+            </Button>
+          }
+        />
       )}
     </LiveRegion>
   );

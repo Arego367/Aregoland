@@ -9190,6 +9190,25 @@ PLAYWRIGHT_TESTS=(
   #        genommen → drei Faelle rot (Menue nicht einmal antippbar); nur das
   #        Rollen in der Zeile genommen → Text-Fall rot.
   tests/banner-row-reflow.spec.ts
+  # JEDER STEHENDE HINWEIS IST AUFFINDBAR — egal wie viele stehen (1966au,
+  #        Card 0.1.79). Vorher: bei drei stehenden Zustaenden war der dritte bei
+  #        1280 x 720 zu 0 % sichtbar, bei 320 x 256 schon der zweite, und nichts
+  #        wies auf sie hin — einer davon der fehlende Eigentums-Nachweis (S6).
+  #        Geprueft bei EINEM, ZWEI und ALLEN SECHS Zustaenden, an drei
+  #        Fenstergroessen: der Deckel haelt, der oberste steht offen (ganz, wo
+  #        Platz ist; als Streifen, wo keiner ist — dann als benannter,
+  #        fokussierbarer Rollbereich), und jeder weitere ist ueber die
+  #        angeheftete Zeile erreichbar: sichtbar, >= 44 px, mit der Tastatur
+  #        fokussierbar, im Namen die Titel dahinter, und sie oeffnet auf jeden
+  #        einzelnen. Bei genau einem Zustand steht keine Zeile. Dazu die leere
+  #        Zeile: 0 px, keine Polsterung, kein Haarstrich, kein geschriebener
+  #        Wert. Die Zustaende kommen aus `tests/banner-row.mount.ts` (echte
+  #        Zeile, echte Eintraege), weil ein Browser nicht alle sechs erzeugen
+  #        kann — das PC-Update braucht Tauri, die Konto-Beglaubigung ein
+  #        Fingerabdruck-Konto mit Zweitgeraet; ein letzter Fall faehrt die ECHTE
+  #        App mit zwei echten Zustaenden. Gegenproben: angeheftete Zeile
+  #        entfernt bzw. in die Rollflaeche gelegt -> rot.
+  tests/banner-row-count.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)

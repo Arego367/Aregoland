@@ -2,7 +2,7 @@ import { Component, Suspense, useEffect, useState, type ReactNode } from "react"
 import { WifiOff } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
-import StatusCard from "./StatusCard";
+import { BannerEntry } from "./BannerRow";
 import LiveRegion from "./LiveRegion";
 import {
   listenLatchReasonKeys,
@@ -114,31 +114,43 @@ export default function ListenLatchBanner() {
   }, []);
 
   return (
-    <LiveRegion tone="polite" className="px-3 pt-3">
+    <LiveRegion tone="polite">
       {reason && (
-        <div className="max-w-2xl mx-auto">
-          <StatusCard
-            tone="warning"
-            icon={<WifiOff size={20} aria-hidden="true" />}
-            title={t(reason.title)}
-            description={t(reason.desc)}
-            action={
-              <Button size="sm" variant="secondary" onClick={() => location.reload()}>
-                {t("listenLatch.reload")}
-              </Button>
-            }
-          />
-        </div>
+        // 1966ay: Ein Eintrag der Banner-Zeile, keine Karte mehr — Polsterung,
+        // Breite und Rand trägt die Zeile (0.1.79). Der Rückstands-Hinweis steht
+        // in demselben Eintrag statt als zweite Karte: die Zeile hält EINEN
+        // offenen Zustand, und beide sagen dasselbe Ereignis.
+        <BannerEntry
+          id="listen-latch"
+          tone="warning"
+          icon={<WifiOff size={20} aria-hidden="true" />}
+          title={t(reason.title)}
+          description={
+            <>
+              {t(reason.desc)}
+              {overflow && (
+                <>
+                  <span className="mt-2 block font-semibold text-fg">{t("listenLatch.overflowTitle")}</span>
+                  {t("listenLatch.overflowDesc")}
+                </>
+              )}
+            </>
+          }
+          actions={
+            <Button size="sm" variant="secondary" onClick={() => location.reload()}>
+              {t("listenLatch.reload")}
+            </Button>
+          }
+        />
       )}
-      {overflow && (
-        <div className="max-w-2xl mx-auto mt-2">
-          <StatusCard
-            tone="warning"
-            icon={<WifiOff size={20} aria-hidden="true" />}
-            title={t("listenLatch.overflowTitle")}
-            description={t("listenLatch.overflowDesc")}
-          />
-        </div>
+      {!reason && overflow && (
+        <BannerEntry
+          id="listen-latch"
+          tone="warning"
+          icon={<WifiOff size={20} aria-hidden="true" />}
+          title={t("listenLatch.overflowTitle")}
+          description={t("listenLatch.overflowDesc")}
+        />
       )}
     </LiveRegion>
   );

@@ -3,6 +3,7 @@ import { Download, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import LiveRegion from "./LiveRegion";
+import { BannerEntry } from "./BannerRow";
 import {
   DESKTOP_UPDATE_EVENT,
   checkForShellUpdate,
@@ -71,26 +72,19 @@ export default function DesktopUpdateBanner() {
   const shown = !!update && !dismissed;
 
   return (
-    <LiveRegion tone="polite" className="px-3 pt-3">
+    <LiveRegion tone="polite">
       {shown && (
-        <div
-          className="max-w-2xl mx-auto bg-surface border border-accent rounded-2xl shadow-lg"
-        >
-          <div className="p-3 flex items-center gap-3">
-            <div className="bg-accent/15 p-2 rounded-lg shrink-0" aria-hidden="true">
-              <Download size={20} className="text-accent" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-fg">{t("version.desktopUpdateBannerTitle")}</p>
-              <p className="text-xs text-fg-muted mt-0.5">
-                {error ? t("version.desktopUpdateBannerError") : t("version.desktopUpdateBannerDesc")}
-              </p>
-            </div>
-            {/* Installieren ist die Haupt-Aktion des Banners → volle Stufe aus dem
-                Knopf-Baustein (0.1.7). Vorher trug der Knopf die Akzent-Fläche von
-                Hand und damit auch Höhe, Rundung und Fokus-Ring aus eigenen Klassen. */}
+        // 1966ay: Ein Eintrag der Banner-Zeile (0.1.79) — handgebauter Kasten
+        // und volle Knopf-Stufe fallen weg, wegtippbar bleibt er (P16).
+        <BannerEntry
+          id="update-desktop"
+          tone="accent"
+          icon={<Download size={20} aria-hidden="true" />}
+          title={t("version.desktopUpdateBannerTitle")}
+          description={error ? t("version.desktopUpdateBannerError") : t("version.desktopUpdateBannerDesc")}
+          actions={
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
               onClick={handleInstall}
               disabled={installing}
@@ -98,7 +92,8 @@ export default function DesktopUpdateBanner() {
             >
               {installing ? t("version.desktopUpdateBannerInstalling") : t("version.desktopUpdateBannerInstall")}
             </Button>
-            {/* Wegklicken ist die leise Stufe (0.1.7) — derselbe Schließ-Knopf wie überall. */}
+          }
+          dismiss={
             <Button
               variant="ghost"
               size="icon"
@@ -107,8 +102,8 @@ export default function DesktopUpdateBanner() {
             >
               <X size={18} aria-hidden="true" />
             </Button>
-          </div>
-        </div>
+          }
+        />
       )}
     </LiveRegion>
   );

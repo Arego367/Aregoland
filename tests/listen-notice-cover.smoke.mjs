@@ -33,7 +33,7 @@
  *
  * Aufruf: npx tsx tests/listen-notice-cover.smoke.mjs
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT, fixedSurfaces, surfaceForm, GATE_FILES } from './fixed-surfaces.mjs';
 
@@ -65,15 +65,42 @@ const ok = (bedingung, text) => {
     'App.tsx: the banner row carries fewer banners than the app has — one of them moved out');
 
   const bannerRow = lies('src/app/components/BannerRow.tsx');
-  const cls = bannerRow.match(/className="([^"]*)"/)?.[1] ?? '';
-  const tokens = cls.split(/\s+/);
+  const rowCls = bannerRow.match(/className=\{filled\s*\n?\s*\? "([^"]*)"/)?.[1] ?? '';
+  const tokens = rowCls.split(/\s+/);
   ok(/^max-h-\[\d+%\]$/.test(tokens.find((t) => t.startsWith('max-h-')) ?? ''),
-    `BannerRow.tsx: no share of the window as a bound (\`max-h-[N%]\`) — found \`${cls}\``);
-  ok(tokens.includes('overflow-y-auto'),
-    'BannerRow.tsx: the row does not scroll inside itself — a banner too tall for the bound would be cut off (P14)');
+    `BannerRow.tsx: no share of the window as a bound (\`max-h-[N%]\`) — found \`${rowCls}\``);
   ok(tokens.includes('shrink-0'), 'BannerRow.tsx: the row may be squeezed by the screen area');
+  ok(tokens.includes('overflow-clip'),
+    'BannerRow.tsx: the row itself is scrollable again — code could scroll a banner out of it (1966af)');
+  ok(/data-banner-scroll=""/.test(bannerRow) && /"overflow-y-auto min-h-0"/.test(bannerRow),
+    'BannerRow.tsx: the open state has no scroll area of its own — a text longer than the bound would be cut off (P14)');
   ok(/writeBannerRowBottom\(r\.height > 0 \? r\.bottom : 0\)/.test(bannerRow),
     'BannerRow.tsx: the row no longer writes its lower edge — overlays would lie over the banners');
+
+  // 1966au: Mehr als ein Zustand — genau EINER steht offen, der Rest hinter
+  // einer angehefteten Zeile. Die Zeile liegt AUSSERHALB der Rollfläche, ist ein
+  // echter Knopf, mindestens 44 px, und öffnet die Vollbild-Fläche.
+  const line = bannerRow.match(/data-banner-more=""[\s\S]{0,400}?className="([^"]*)"/)?.[1] ?? '';
+  ok(/min-h-\[44px\]/.test(line), `BannerRow.tsx: the line for the other states is below 44 px (R5) — \`${line}\``);
+  ok(/<Button[\s\S]{0,200}?data-banner-more/.test(bannerRow),
+    'BannerRow.tsx: the line is no real button — a keyboard would not reach the other states');
+  ok(bannerRow.indexOf('data-banner-more') > bannerRow.indexOf('data-banner-scroll'),
+    'BannerRow.tsx: the line no longer stands after the scroll area — it could scroll away with it');
+  ok(/<FullScreenDialog/.test(bannerRow),
+    'BannerRow.tsx: nothing opens the full list any more — the other states would be unreachable');
+  ok(/others\.map\(|others\[0\]/.test(bannerRow) && /t\("bannerRow\.moreLabel"/.test(bannerRow),
+    'BannerRow.tsx: the line no longer names the states behind it');
+
+  // Jede Kennung eines Eintrags steht in der Band-Reihenfolge — sonst stünde ein
+  // Zustand am Ende, ohne dass jemand das entschieden hätte.
+  const order = [...bannerRow.matchAll(/^\s{2}"([a-z-]+)",$/gm)].map((m) => m[1]);
+  ok(order.length >= 6, `BannerRow.tsx: BANNER_ORDER could not be read (${order.length} entries)`);
+  for (const file of readdirSync(path.join(ROOT, 'src/app/components')).filter((f) => f.endsWith('.tsx'))) {
+    const text = readFileSync(path.join(ROOT, 'src/app/components', file), 'utf8');
+    for (const m of text.matchAll(/<BannerEntry[\s\S]{0,120}?id="([a-z-]+)"/g)) {
+      ok(order.includes(m[1]), `${file}: the state „${m[1]}" is not in BANNER_ORDER — its place in the row would be an accident`);
+    }
+  }
 }
 
 // ── 1. No ancestor of the notice scrolls ──────────────────────────────────────

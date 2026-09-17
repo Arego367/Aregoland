@@ -551,14 +551,14 @@
     "inviteDismiss": "Einladung entfernen",
     "inviteDismissAria": "Einladung in die Gruppe {{name}} entfernen",
     "inviteDismissAriaPlain": "Wartende Gruppen-Einladung entfernen",
-    "inviteDismissFailed": "Der Speicher dieses Ger\u00e4ts ist voll. Die Einladung konnte nicht entfernt werden \u2014 schaffe Platz, dann geht es.",
+    "inviteDismissFailed": "Der Speicher dieses Geräts ist voll. Die Einladung konnte nicht entfernt werden — schaffe Platz, dann geht es.",
     "inviteNeedsLevel": "Stell zuerst in Mein Konto deine Altersstufe ein. Danach kommt die Einladung von selbst an.",
     "inviteArriving": "Kommt gleich an.",
-    "inviteOnTheWay": "Die Einladung ist noch unterwegs. Dein Ger\u00e4t schickt sie weiter, bis sie da ist.",
-    "inviteLost": "Die Einladung ist nicht bei allen rausgegangen. Dein Ger\u00e4t versucht es beim n\u00e4chsten Start noch einmal \u2014 ist der Speicher voll, schaffe vorher Platz.",
+    "inviteOnTheWay": "Die Einladung ist noch unterwegs. Dein Gerät schickt sie weiter, bis sie da ist.",
+    "inviteLost": "Die Einladung ist nicht bei allen rausgegangen. Dein Gerät versucht es beim nächsten Start noch einmal — ist der Speicher voll, schaffe vorher Platz.",
     "inviteArrivedToast": "Einladung zugestellt.",
     "inviteOnTheWayToast": "Einladung ist unterwegs. Sie kommt an, sobald sie durchgeht.",
-    "inviteLostToast": "Die Einladung ist nicht bei allen rausgegangen. Dein Ger\u00e4t versucht es sp\u00e4ter noch einmal.",
+    "inviteLostToast": "Die Einladung ist nicht bei allen rausgegangen. Dein Gerät versucht es später noch einmal.",
     "groupMoments": "Momente",
     "groupMomentsEmpty": "Noch keine Momente — teil doch den ersten!",
     "groupOpenChat": "Chat öffnen",
@@ -6845,5 +6845,12 @@
     "otherOpen": "Dahin gehen",
     "again": "Weiter scannen",
     "unknownHere": "Damit kann Aregoland nichts anfangen."
+  },
+  "bannerRow": {
+    "more_one": "Noch 1 Hinweis",
+    "more_other": "Noch {{count}} Hinweise",
+    "moreLabel_one": "Noch 1 Hinweis: {{titles}}",
+    "moreLabel_other": "Noch {{count}} Hinweise: {{titles}}",
+    "allTitle": "Hinweise"
   }
 }

@@ -110,7 +110,7 @@ import { useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import NoticeBox from "./NoticeBox";
-import StatusCard from "./StatusCard";
+import { BannerEntry } from "./BannerRow";
 import Button from "./Button";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
@@ -204,28 +204,34 @@ export default function GuardianCertBanner() {
   // leeren Zweig oben, damit der wiederverwendete Knoten sie behält. Nicht
   // verschieben, ohne den leeren Zweig mitzunehmen (siehe dort).
   return (
-    <div role="status" aria-live="polite" className="px-3 pt-3">
-      <div className="max-w-2xl mx-auto">
-        <StatusCard
-          tone="warning"
-          icon={<ShieldAlert size={20} aria-hidden="true" />}
-          title={t(titleKey)}
-          description={t(bodyKey)}
-          action={
-            <Button size="sm" variant="warn" onClick={handleConfirm} disabled={busy}>
-              {busy
-                ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                : <ShieldCheck size={16} aria-hidden="true" />}
-              {t("guardianCert.confirmBtn")}
-            </Button>
-          }
-        />
-        {error && (
-          <NoticeBox tone="danger" className="mt-2">
-            <p role="alert">{t("guardianCert.error")}</p>
-          </NoticeBox>
-        )}
-      </div>
+    <div role="status" aria-live="polite">
+      {/* 1966ay: Ein Eintrag der Banner-Zeile (0.1.79) — die Zeile trägt
+          Polsterung, Breite und Rand, und in ihr gibt es keine volle Stufe:
+          der Knopf ist `secondary` statt `warn` (0.1.7). */}
+      <BannerEntry
+        id="guardian-cert"
+        tone="warning"
+        icon={<ShieldAlert size={20} aria-hidden="true" />}
+        title={t(titleKey)}
+        description={
+          <>
+            {t(bodyKey)}
+            {error && (
+              <NoticeBox tone="danger" className="mt-2">
+                <p role="alert">{t("guardianCert.error")}</p>
+              </NoticeBox>
+            )}
+          </>
+        }
+        actions={
+          <Button size="sm" variant="secondary" onClick={handleConfirm} disabled={busy}>
+            {busy
+              ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+              : <ShieldCheck size={16} aria-hidden="true" />}
+            {t("guardianCert.confirmBtn")}
+          </Button>
+        }
+      />
     </div>
   );
 }
