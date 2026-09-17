@@ -42,17 +42,17 @@
 // lokalen Stand, ohne `failed`. Teil 3 (die ehrlichen Fälle) war dort schon grün:
 // sie halten unverändert, nicht neu.
 //
-// MUTANTEN (gemessen 17.09.2026 gegen origin/main 87536f1a plus diesen Bau, je
+// MUTANTEN (gemessen 17.09.2026 gegen origin/main 8d171bfc plus diesen Bau, je
 // 1 Lauf; gezählt rote Halte über die vier Läufe cloud-element-frische,
 // cloud-backup-engine, cloud-backup-chunks, cloud-rueckspiel-verengung):
-//   M1  Siegel-Prüfung im Lader raus (`.bbv1` immer angenommen) → 12
-//   M2  Grenze immer offen                                     → 19
+//   M1  Siegel-Prüfung im Lader raus (`.bbv1` immer angenommen) → 13
+//   M2  Grenze immer offen                                     → 20
 //   M3  Grenze immer zu (Bestand abgewiesen)                   → 16 (davon 3 in cloud-backup-engine)
-//   M4  kleine Elemente wieder als unversiegeltes `.bbv1`      → 55
+//   M4  kleine Elemente wieder als unversiegeltes `.bbv1`      → 62
 //   M5  kein Ausweichen auf den nächsten Kandidaten            → 5
 //   M6  Abweisung nicht in `unusedCandidates`                  → 9
-//   M7  Abweisung nicht in `failed`                            → 11 (davon 4 in cloud-backup-chunks)
-//   M8  Heilung aus                                            → 12
+//   M7  Abweisung nicht in `failed`                            → 12 (davon 4 in cloud-backup-chunks)
+//   M8  Heilung aus                                            → 20
 //   M9  Heilung lädt auch den Bestand vor der Grenze neu hoch  → 2
 //   M10 Heilungs-Merker nie gesetzt (listet jeden Lauf)        → 1
 //   M11 „Original laden" ohne Ausweichen                       → 1
@@ -63,8 +63,12 @@
 //   M17 Merker „keine Bytes zum Versiegeln" nie gesetzt        → 1
 //   M18 Manifest nicht mehr gegen die Zeit im Pfad gehalten    → 1  (cloud-backup-chunks.ts)
 //   M19 Stück nicht mehr an den vollen Pfad gebunden           → 2  (cloud-backup-chunks.ts)
+//   M20 fehlender Pfad im Listing bleibt ungeklärt (listet ewig) → 8
+//   M21 Merker „fehlt bei abgewählter Art" nie gesetzt         → 1
+//   M22 derselbe Merker hält auch bei wieder eingeschalteter Art → 2
+//   M23 fehlender Pfad lädt auch bei abgewählter Art hoch      → 6
 //   M12 NUR umbenannt: Grenz-Konstante, Kandidaten-Typ und beide Helfer,
-//       beide Heilungs-Merker-Felder, die Versions-Karte       → 0 (GRÜN, muss es bleiben)
+//       alle drei Heilungs-Merker-Felder, die Versions-Karte  → 0 (GRÜN, muss es bleiben)
 // M18 und M19 sind die zwei Siegel. Gegen die Wiedervorlage trägt jedes allein
 // (Prüfer 1753l: erst ohne BEIDE ist der Angriff wieder offen); dass beide stehen,
 // ist Absicht — und darum hat jedes seinen eigenen Halt, der nur an ihm stirbt.
@@ -617,6 +621,122 @@ await guard(async () => {
   const r = await runCloudRestore(depsFor(c, mapStore(), 'TABLET'), { respectScope: true });
   expect('Art aus beim Schreiber, an beim Leser: das Foto kommt an', reader.items.get('dm-k')?.text, 'K-FOTO');
   expect('… ohne Fehler für dieses Foto', failedFor(r, 'dm-k'), []);
+});
+
+// Das Objekt eines Eintrags steht NICHT im Listing (von außen weggeräumt, anderer
+// Speicher mit altem Zustand, oder das Listing ist am Seiten-Deckel abgeschnitten).
+// Vorher listete dann jeder Lauf die Kategorie erneut, für immer (Prüfer 1753s).
+await guard(async () => {
+  const SCOPE_KEY = 'aregoland_cloud_backup_scope';
+  const T_A = '2026-09-17T06:00:00.000Z';
+  const photoSource = (id, text) => {
+    const items = new Map([[id, { updatedAt: T_A, text, kind: 'photo' }]]);
+    return {
+      list: async () => Array.from(items, ([k, v]) => ({ id: k, updatedAt: v.updatedAt, kind: v.kind })),
+      read: async (k) => (items.has(k) ? new Blob([items.get(k).text]) : null),
+      has: async (k) => items.has(k),
+      write: async () => { throw new Error('nicht_erwartet'); },
+    };
+  };
+  const runs = async (d, n, respectScope) => {
+    const lists = [], uploads = [];
+    for (let i = 0; i < n; i++) {
+      const l0 = d.__cloud.lists;
+      const b = await runCloudBackup(d, { respectScope });
+      lists.push(d.__cloud.lists - l0); uploads.push(b.binary.uploaded);
+    }
+    return { lists, uploads };
+  };
+  const setup = (id) => {
+    const c = makeCloud(NACH_DER_GRENZE);
+    const goneKey = binaryObjectKey(FOLDER, CAT, id, T_A, 'HANDY', 'photo');
+    const store = mapStore({ aregoland_cloud_backup_binary_state: JSON.stringify({ [CAT]: { [id]: { updatedAt: T_A, storageKey: goneKey } } }) });
+    const d = depsFor(c, store, 'HANDY');
+    d.__cloud = c;
+    return { c, d, goneKey };
+  };
+
+  // a) Art an: das fehlende Objekt geht versiegelt neu hoch, danach wird nicht mehr gelistet.
+  {
+    const { c, d } = setup('dm-fehlt-an');
+    useSource(photoSource('dm-fehlt-an', 'FEHLT-AN'));
+    const r = await runs(d, 4, true);
+    expect('Objekt fehlt, Art an: gelistet [1,0,0,0]', r.lists, [1, 0, 0, 0]);
+    expect('… und einmal versiegelt neu hoch', r.uploads, [1, 0, 0, 0]);
+    const reader = makeSource();
+    useSource(reader);
+    await runCloudRestore(depsFor(c, mapStore(), 'TABLET'), { respectScope: false, force: true });
+    expect('… und ein anderes Gerät bekommt das Element wieder', reader.items.get('dm-fehlt-an')?.text, 'FEHLT-AN');
+  }
+
+  // b) Art aus: nichts hoch (das wäre neuer Inhalt), und nicht jeden Lauf listen.
+  //    Wird die Art wieder eingeschaltet, wird der Eintrag erneut gefragt.
+  {
+    const { c, d } = setup('dm-fehlt-aus');
+    useSource(photoSource('dm-fehlt-aus', 'FEHLT-AUS'));
+    let off, on;
+    try {
+      localStorage.setItem(SCOPE_KEY, JSON.stringify({ diary: { backup: true, load: true, photos: false, voice: true } }));
+      off = await runs(d, 4, true);
+    } finally {
+      localStorage.removeItem(SCOPE_KEY);
+    }
+    expect('Objekt fehlt, Art aus: gelistet [1,0,0,0]', off.lists, [1, 0, 0, 0]);
+    expect('… nichts hochgeladen', off.uploads, [0, 0, 0, 0]);
+    ok('… und die Wolke bleibt leer', ![...c.objects.keys()].some((k) => k.startsWith('Aregoland-Dateien/')));
+    on = await runs(d, 3, true);
+    expect('Art wieder an: einmal gelistet, einmal hoch, dann Ruhe', [on.lists, on.uploads], [[1, 0, 0], [1, 0, 0]]);
+  }
+
+  // c) Das Listing ist nur ABGESCHNITTEN: das späte Objekt liegt da, fehlt aber in der
+  //    Antwort. Neu versiegeln ist dann dieselbe Heilung — derselbe Inhalt, und das
+  //    alte Objekt geht erst nach dem geglückten Upload weg.
+  {
+    const c = makeCloud(NACH_DER_GRENZE);
+    const lateKey = binaryObjectKey(FOLDER, CAT, 'dm-abgeschnitten', T_A, 'HANDY', 'photo');
+    c.objects.set(lateKey, { bytes: await (await encryptBackupBlob(enc('ABGESCHNITTEN').buffer)).arrayBuffer(), lastModified: c.stamp() });
+    const store = mapStore({ aregoland_cloud_backup_binary_state: JSON.stringify({ [CAT]: { 'dm-abgeschnitten': { updatedAt: T_A, storageKey: lateKey } } }) });
+    const d = depsFor(c, store, 'HANDY');
+    const fullList = d.list;
+    d.list = async (prefix) => (await fullList(prefix)).filter((o) => o.storageKey !== lateKey);
+    useSource(photoSource('dm-abgeschnitten', 'ABGESCHNITTEN'));
+    const b = await runCloudBackup(d, { respectScope: true });
+    ok('abgeschnittenes Listing: versiegelt hoch, das alte Objekt erst danach weg',
+      b.binary.uploaded === 1 && c.objects.has(chunkedBinaryObjectKey(FOLDER, CAT, 'dm-abgeschnitten', T_A, 'HANDY', 'photo')) && !c.objects.has(lateKey));
+    const reader = makeSource();
+    useSource(reader);
+    const r = await runCloudRestore(depsFor(c, mapStore(), 'TABLET'), { respectScope: false, force: true });
+    ok('… und das Element kommt überall an', reader.items.get('dm-abgeschnitten')?.text === 'ABGESCHNITTEN' && failedFor(r, 'dm-abgeschnitten').length === 0);
+  }
+
+  // d) Restfläche: abgeschnittenes Listing UND Art aus. Das späte Objekt liegt da, wird
+  //    aber gemerkt statt versiegelt — es bleibt abgewiesen, bis die Art an ist. Nichts
+  //    wird gelöscht.
+  {
+    const c = makeCloud(NACH_DER_GRENZE);
+    const lateKey = binaryObjectKey(FOLDER, CAT, 'dm-abg-aus', T_A, 'HANDY', 'photo');
+    c.objects.set(lateKey, { bytes: await (await encryptBackupBlob(enc('ABG-AUS').buffer)).arrayBuffer(), lastModified: c.stamp() });
+    const store = mapStore({ aregoland_cloud_backup_binary_state: JSON.stringify({ [CAT]: { 'dm-abg-aus': { updatedAt: T_A, storageKey: lateKey } } }) });
+    const d = depsFor(c, store, 'HANDY');
+    const fullList = d.list;
+    d.list = async (prefix) => (await fullList(prefix)).filter((o) => o.storageKey !== lateKey);
+    useSource(photoSource('dm-abg-aus', 'ABG-AUS'));
+    let b;
+    try {
+      localStorage.setItem(SCOPE_KEY, JSON.stringify({ diary: { backup: true, load: true, photos: false, voice: true } }));
+      b = await runCloudBackup(d, { respectScope: true });
+    } finally {
+      localStorage.removeItem(SCOPE_KEY);
+    }
+    expect('Restfläche abgeschnitten + Art aus: nichts hoch, nichts gelöscht', [b.binary.uploaded, c.objects.has(lateKey)], [0, true]);
+    const reader = makeSource();
+    useSource(reader);
+    const r = await runCloudRestore(depsFor(c, mapStore(), 'TABLET'), { respectScope: false, force: true });
+    ok('… und das Element bleibt abgewiesen, laut', !reader.items.has('dm-abg-aus') && failedFor(r, 'dm-abg-aus').length === 1);
+    useSource(photoSource('dm-abg-aus', 'ABG-AUS'));
+    const b2 = await runCloudBackup(d, { respectScope: true });
+    ok('… bis die Art an ist: dann versiegelt hoch', b2.binary.uploaded === 1 && !c.objects.has(lateKey));
+  }
 });
 
 // Ein Gerät, das nur Versiegeltes kennt, listet beim Sichern gar nicht.

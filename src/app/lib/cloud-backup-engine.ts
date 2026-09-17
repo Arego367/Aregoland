@@ -568,6 +568,14 @@ interface BinaryEntry {
    */
   resealWithoutBytes?: true;
   /**
+   * 1753: Das Objekt dieses Eintrags stand nicht im Listing, und die Art ist auf
+   * diesem Gerät abgewählt. Hochladen hieße dann NEUEN Inhalt einer abgewählten Art
+   * in die Wolke legen — also nichts tun, aber auch nicht jeden Lauf erneut listen.
+   * Gilt nur, solange die Art aus ist: wird sie wieder eingeschaltet, wird der
+   * Eintrag erneut gefragt.
+   */
+  absentWhileDeselected?: true;
+  /**
    * Angefangener Stück-Upload. Steht auf der Platte, BEVOR das erste Stück
    * hochgeht — sonst wüsste nach einem Abbruch niemand mehr von den liegen
    * gebliebenen Stücken und sie würden zu Waisen in der Cloud des Nutzers.
@@ -1580,9 +1588,20 @@ async function sweepStale(
  *
  * Gelistet wird nur, solange ein Eintrag noch ungeklärt ist; ein vor der Grenze
  * abgelegtes Objekt wird gemerkt ({@link BinaryEntry.sealedByWindow}) und nie
- * wieder gefragt. Taucht ein Pfad im Listing gar nicht auf, wird nichts
- * entschieden — ein abgeschnittenes Listing darf weder eine Neu-Sicherung noch
- * den Merker auslösen. Scheitert das Listing, versucht es der nächste Lauf.
+ * wieder gefragt. Scheitert das Listing, versucht es der nächste Lauf.
+ *
+ * TAUCHT EIN PFAD IM LISTING GAR NICHT AUF, liegt das Objekt nicht (mehr) da —
+ * von außen weggeräumt, anderer Speicher mit altem Zustand — oder das Listing ist
+ * am Seiten-Deckel abgeschnitten; von hier aus ist das nicht zu unterscheiden. Nichts
+ * zu entscheiden hieß: jeder Lauf listete erneut, für immer (Prüfer 1753s). Darum:
+ *   • Art an → versiegelt neu hoch aus dem lokalen Original. In beiden Lesarten
+ *     richtig: fehlt das Objekt, liegt danach wieder eine Sicherung da; war das
+ *     Listing nur abgeschnitten, ist es derselbe Inhalt, und die alte Fassung geht
+ *     erst nach dem geglückten Upload weg.
+ *   • Art aus → das wäre neuer Inhalt einer abgewählten Art. Nichts hochladen, aber
+ *     merken ({@link BinaryEntry.absentWhileDeselected}), solange die Art aus ist.
+ * Kein Merker für „sieht angenommen aus" aus einem fehlenden Pfad: `sealedByWindow`
+ * setzt nur ein Pfad, der mit seinem Stempel im Listing steht.
  */
 async function findLateUnsealedOwnItems(
   deps: CloudBackupDeps,
@@ -1590,6 +1609,7 @@ async function findLateUnsealedOwnItems(
   category: string,
   known: Record<string, BinaryEntry>,
   liveVersion: Map<string, string>,
+  deselected: Set<string>,
   persist: () => void,
 ): Promise<Set<string>> {
   const out = new Set<string>();
@@ -1599,7 +1619,8 @@ async function findLateUnsealedOwnItems(
   // `stale`) — oder, bei abgewählter Art, eben nicht; dann gibt es auch nichts zu
   // versiegeln, und gelistet wird dafür nicht.
   const open = Object.entries(known).filter(([id, e]) =>
-    liveVersion.get(id) === e.updatedAt && e.storageKey && !e.parts && !e.sealedByWindow && !e.resealWithoutBytes);
+    liveVersion.get(id) === e.updatedAt && e.storageKey && !e.parts && !e.sealedByWindow && !e.resealWithoutBytes
+    && !(e.absentWhileDeselected && deselected.has(id)));
   if (!open.length) return out;
   let listing: { storageKey: string; lastModified: string }[];
   try {
@@ -1610,7 +1631,16 @@ async function findLateUnsealedOwnItems(
   const stamps = new Map(listing.map((o) => [o.storageKey, o.lastModified]));
   let marked = false;
   for (const [id, entry] of open) {
-    if (!stamps.has(entry.storageKey!)) continue;
+    if (!stamps.has(entry.storageKey!)) {
+      if (deselected.has(id)) {
+        entry.absentWhileDeselected = true;
+        marked = true;
+      } else {
+        out.add(id);
+      }
+      continue;
+    }
+    if (entry.absentWhileDeselected) { delete entry.absentWhileDeselected; marked = true; }
     if (isPreElementBindingWindow(stamps.get(entry.storageKey!))) {
       entry.sealedByWindow = true;
       marked = true;
@@ -1676,7 +1706,10 @@ async function backupBinaryItems(
       // in `findLateUnsealedOwnItems` (nur unveränderte Einträge, Merker für
       // fehlende Bytes), nicht dieser Filter.
       const liveVersion = new Map(items.map((i) => [i.id, i.updatedAt]));
-      const reseal = defer() ? new Set<string>() : await findLateUnsealedOwnItems(deps, folderName, category, known, liveVersion, persist);
+      const deselected = new Set(items
+        .filter((i) => respectScope && !shouldSyncMediaKind(category, i.kind))
+        .map((i) => i.id));
+      const reseal = defer() ? new Set<string>() : await findLateUnsealedOwnItems(deps, folderName, category, known, liveVersion, deselected, persist);
 
       for (const item of items) {
         // 939 — Mobilfunk-Bremse, vor JEDEM Element: hier hängen die großen
