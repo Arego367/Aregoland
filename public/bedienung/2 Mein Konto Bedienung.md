@@ -384,7 +384,13 @@ Er ist 24 Zeichen lang und steht in Vierer-Gruppen da (`ABCD-EFGH-…`). Beim Ab
 
 Er steht unter den Sperren, vor den beiden Link-Karten. Er sperrt **dieses Gerät sofort und von Hand**: wenn du es aus der Hand gibst, verleihst, oder gerade merkst, dass es weg ist. Nach einer Rückfrage startet die App neu und ist zu. Wieder aufmachen kannst du sie nur mit deinem Entsperr-Geheimnis, das du direkt am Gerät eingibst. Die Rückfrage **zeigt dir den Wert dabei noch einmal** — danach ist die Einstellungs-Seite ja weg. Abtippen musst du ihn hier nicht: wer den Notknopf drückt, hat es eilig. Hast du noch keins, würfelt der Dialog eins und legt es beim Bestätigen an. Vom Sperr-Bildschirm aus erreichst du außerdem die **Notfall-Anlaufstellen**.
 
-**Wie stark der Schutz ist, hängt vom Gerät ab.** Auf einem Android-Handy mit unserer App liegt der Schlüssel im Sicherheits-Chip des Geräts — das ist echter Schutz. Im Browser oder am Rechner liegt er als Software auf dem Gerät; das hält Gelegenheits-Diebe auf, mehr nicht. Was bei dir gilt, sagt dir die Seite selbst gleich oben.
+**Wie stark der Schutz ist, hängt vom Gerät ab — und er schützt weniger, als der Name vermuten lässt.** Gemeint ist immer nur der **eine** Schlüssel, mit dem sich dieses Gerät als deins ausweist. Deine Chats, Kontakte und Dateien liegen im Speicher der App; die schützt dieser Schlüssel nicht, egal wo er liegt — und auch nicht das, was die Sperren auf dieser Seite verdecken.
+
+* **Android-Handy mit unserer App:** Der Schlüssel **kann** im Sicherheits-Chip liegen — aber nur, wenn dein Handy das auch bestätigt. Bestätigt es das nicht, steht oben auf der Seite eine Warnung, und dann rechne mit Software-Schutz.
+* **Browser oder Rechner:** Der Schlüssel liegt als Software im Speicher der App, wie deine Chats und Dateien auch. Das hält Gelegenheits-Diebe auf, mehr nicht.
+* **Passkey:** Der Schlüssel liegt bei deinem Gerät oder deinem Passwort-Manager. Ob dort in einem Chip, kann die App nicht sehen — sie behauptet es deshalb auch nicht.
+
+Liegt er im Chip, verlässt er ihn nie. Ob er sich **nur am entsperrten Handy** benutzen lässt, steht nur dort, wo die App das bei der Erzeugung des Schlüssels wirklich gemessen hat; bei älteren Schlüsseln sagt sie dazu nichts — weder so noch so. Was bei dir gilt, sagt dir die Seite selbst gleich oben.
 
 ### App-Sperre einschalten (Biometrie oder PIN)
 
