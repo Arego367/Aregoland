@@ -22,7 +22,7 @@ import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentityWide } from './test-child-identity.mjs';
+import { makeIdentityWide, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -109,8 +109,17 @@ try {
   assertEq(count(parStatuses, 429), N - 5, '2 wakeup concurrent rejected');
 
   // 3) sync-wakeup concurrent
+  // 1883: der stille Abgleich-Weckruf geht nur noch an EIGENE Geräte — Sender und
+  // Ziele hängen darum unter einem gemeinsamen Konto-Anker. Eigene Ziele, nicht
+  // die von oben: der Anker soll nur hier wirken.
   const syncer = await makeIdentityWide();
-  const syncBodies = await Promise.all(targets.map((t) => signPair(syncer, t.id)));
+  const syncTargets = await Promise.all(Array.from({ length: N }, () => makeIdentityWide()));
+  const SYNC_HASH = 'eudi-hash-1845-sync-slot';
+  for (const d of [syncer, ...syncTargets]) {
+    const st = await post('/identity/link', await signIdentityLink(d, SYNC_HASH));
+    if (st !== 200) throw new Error(`FAIL 3 setup: link ${d.id} → ${st}`);
+  }
+  const syncBodies = await Promise.all(syncTargets.map((t) => signPair(syncer, t.id)));
   const syncStatuses = await Promise.all(syncBodies.map((b) => post('/push/sync-wakeup', b)));
   assertEq(count(syncStatuses, 200), 5, '3 sync-wakeup concurrent accepted');
   assertEq(count(syncStatuses, 429), N - 5, '3 sync-wakeup concurrent rejected');

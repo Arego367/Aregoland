@@ -26,7 +26,10 @@
 //   5. Dasselbe wie 1 an /push/call.
 //   6. Wer NUR das eigene Geraet weckt, bekommt keinen IP-Topf: /push/sync-wakeup
 //      laesst 250 von einer IP durch, und der Test-Weckruf geht auch dann noch,
-//      wenn der Weckruf-Topf derselben IP schon leer ist.
+//      wenn der Weckruf-Topf derselben IP schon leer ist. Seit 1883 sind die 50
+//      Absender Geraete DESSELBEN Kontos — ein Fremder kaeme dort gar nicht mehr
+//      bis zum Topf (sync-wakeup-auth.smoke.mjs). Der Fall misst damit genau das,
+//      was er im Titel sagt: der EIGENE Fan-out bleibt ungebremst.
 //
 // GEGENGEPROBT, sonst heisst gruen hier nichts:
 //   * Beide IP-Toepfe ausgebaut (Absender-Toepfe unveraendert) → rot in Punkt 1
@@ -67,7 +70,7 @@ import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentityWide } from './test-child-identity.mjs';
+import { makeIdentityWide, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -224,6 +227,14 @@ try {
   await withServer('self', async (post) => {
     const IP = '198.51.100.9';
     const senders = await Promise.all(Array.from({ length: 50 }, () => makeIdentityWide()));
+    // 1883: Der stille Abgleich-Weckruf trifft nur EIGENE Geraete. Ein Konto mit
+    // 51 Geraeten ist der einzige ehrliche Weg, 250 davon auf ein Ziel zu
+    // schicken — genau der Fan-out, den die IP-Bremse nicht kosten darf.
+    const SELF_HASH = 'eudi-hash-1845e-eigener-fanout';
+    for (const d of [target, ...senders]) {
+      const st = await post('/identity/link', await signIdentityLink(d, SELF_HASH), IP);
+      if (st !== 200) throw new Error(`FAIL 6 setup: link ${d.id} → ${st}`);
+    }
     const st = await fanOut(post, '/push/sync-wakeup', senders, target, SENDER_MAX, () => IP);
     assertEq(count(st, 200), 250, '6 sync-wakeup, one IP, 50 senders accepted');
     assertEq(count(st, 429), 0, '6 sync-wakeup, one IP, 50 senders rejected');

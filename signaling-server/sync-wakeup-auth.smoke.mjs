@@ -9,7 +9,21 @@
 //      registrierte FCM-Token des Ziels wird gefunden (self-zertifizierend, 424l;
 //      FCM im Test nicht konfiguriert → No-Op, zählt aber als pushed).
 //   2. sync-wakeup mit KAPUTTER Signatur → 403 invalid_signature.
-//   3. Rate-Limit: der 6. Weckruf binnen einer Minute → 429.
+//   3. Ein FREMDES Gerät (nie unter denselben Anker verknüpft) → 403
+//      not_own_device, kein Push (1883).
+//   4. Ein vom Ziel GESPERRTER → ebenfalls 403. Das ist der Kern von 1883: an
+//      /push/wakeup und /push/call hielt die Sperre, hier kam der Gesperrte
+//      durch — still, das Opfer erfuhr es nie (**S12**).
+//   5. Die GEGENRICHTUNG, sonst hieße grün hier nichts: das eigene SPEICHER-Gerät
+//      (Nest, is_storage_device=1) bleibt ein gültiges Ziel. Es steht in der
+//      Geräte-Liste des Kontos und damit in `knownDevices` — wer den Riegel über
+//      `getLinkedDeviceIds` baut (filtert Speicher-Geräte), würgt den Abgleich
+//      mit dem eigenen Nest still ab und wird hier rot.
+//   6. Rate-Limit: der 6. Weckruf binnen einer Minute → 429.
+//
+// GEGENGEPROBT: Riegel (`isOwnSyncTarget`) im Handler ausgebaut → rot in 3 und 4
+// mit 200/pushed=1, also genau dem gemessenen Befund aus 1883b; 1, 5 und 6
+// bleiben dabei grün.
 //
 // Lauf: node signaling-server/sync-wakeup-auth.smoke.mjs
 
@@ -18,7 +32,7 @@ import { webcrypto } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
-import { makeIdentityWide } from './test-child-identity.mjs';
+import { makeIdentityWide, signIdentityLink } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -95,9 +109,26 @@ try {
   await waitForReady();
   console.log('server ready');
 
+  const HASH = 'eudi-hash-1883-sync-wakeup';
   const phone = await makeIdentityWide();   // Ziel (wird geweckt)
   const pc = await makeIdentityWide();       // Sender (eigenes anderes Gerät)
+  const tablet = await makeIdentityWide();   // drittes eigenes Gerät (eigener 5/min-Topf)
+  const nest = await makeIdentityWide();     // eigenes Speicher-Gerät (Nest)
   const token = 'fcm-sync-token-' + phone.id.slice(3, 11);
+
+  // 1883: Der Weckruf geht nur noch an ein EIGENES Gerät — die Geräte also unter
+  // denselben Konto-Anker hängen (dieselbe Liste, aus der der Client seine Ziele
+  // bezieht: /identity/list → listClusterForCaller). Das erste Personen-Gerät ist
+  // das Gründungsgerät.
+  for (const [dev, extra, label] of [
+    [phone, { device_name: 'Handy' }, 'Handy (Gründungsgerät)'],
+    [pc, { device_name: 'PC' }, 'PC'],
+    [tablet, { device_name: 'Tablet' }, 'Tablet'],
+    [nest, { role: 'storage', device_name: 'Nest' }, 'Nest (Speicher-Gerät)'],
+  ]) {
+    const r = await post('/identity/link', await signIdentityLink(dev, HASH, extra));
+    assertEq(r.status, 200, `0 ${label} verknüpft`);
+  }
 
   // Ziel-Token registrieren (self-zert., ohne WS).
   const reg = await post('/push/register', await signPushRegister(phone, token));
@@ -113,14 +144,60 @@ try {
   assertEq(r2.status, 403, '2 kaputte Signatur abgewiesen');
   assertEq(r2.json?.error, 'invalid_signature', '2 Fehlercode invalid_signature');
 
-  // ── 3) Rate-Limit: 5/min pro Sender, der 6. → 429 ───────────────────────────
-  // r1 war Versuch 1; vier weitere füllen das Fenster, der sechste fällt durch.
+  // ── 3) fremdes Gerät: gültig unterschrieben, aber nie verknüpft → 403 ───────
+  // Der Befund aus 1883b: hier kam vorher 200 mit pushed=1 zurück. Die Kennung
+  // ist rein lokal erzeugt und kostet nichts — sie ist genau das, womit der
+  // Absender-Topf (5/min) umgangen wurde.
+  const fremd = await makeIdentityWide();
+  const r3 = await post('/push/sync-wakeup', await signSyncWakeup(fremd, phone.id));
+  assertEq(r3.status, 403, '3 fremdes Gerät abgewiesen');
+  assertEq(r3.json?.error, 'not_own_device', '3 Fehlercode not_own_device');
+  assertEq(r3.json?.pushed, undefined, '3 nichts gepusht');
+
+  // ── 4) der Gesperrte kommt auch nicht durch (S12) ───────────────────────────
+  // Das Opfer sperrt regulär über /contact-ban. An /push/wakeup und /push/call
+  // hielt die Sperre; an diesem Endpunkt wurde sie gar nicht gefragt, und weil
+  // der Weckruf still ist, erfuhr das Opfer nie davon. Der Riegel macht es
+  // unmöglich, statt es zu verbieten — die Sperr-Frage daneben wäre hinter ihm
+  // tote Strecke.
+  const gesperrt = await makeIdentityWide();
+  const banTs = Date.now();
+  const banBody = {
+    target_id: gesperrt.id,
+    timestamp: banTs,
+    blocker_public_key_jwk: phone.jwk,
+    signature: await sign(phone, `contact-ban-set|${phone.id}|${gesperrt.id}|${banTs}`),
+  };
+  const banRes = await fetch(`${BASE}/contact-ban`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-aregoland-id': phone.id },
+    body: JSON.stringify(banBody),
+  });
+  const banJson = await banRes.json().catch(() => null);
+  assertEq(banRes.status, 200, '4 Sperre gesetzt');
+  assertEq(banJson?.status, 'active', '4 Sperre aktiv');
+  const r4 = await post('/push/sync-wakeup', await signSyncWakeup(gesperrt, phone.id));
+  assertEq(r4.status, 403, '4 Gesperrter abgewiesen');
+  assertEq(r4.json?.error, 'not_own_device', '4 Fehlercode not_own_device');
+  assertEq(r4.json?.pushed, undefined, '4 nichts gepusht');
+
+  // ── 5) Gegenrichtung: das eigene Nest bleibt weckbar ────────────────────────
+  const nestToken = 'fcm-sync-nest-' + nest.id.slice(3, 11);
+  assertEq((await post('/push/register', await signPushRegister(nest, nestToken))).status, 200, '5 Nest-Token registriert');
+  const r5 = await post('/push/sync-wakeup', await signSyncWakeup(tablet, nest.id));
+  assertEq(r5.status, 200, '5 eigenes Speicher-Gerät weckbar');
+  assertEq(r5.json?.pushed, 1, '5 Nest-Token gefunden, pushed=1');
+
+  // ── 6) Rate-Limit: 5/min pro Sender, der 6. → 429 ───────────────────────────
+  // r1 war Versuch 1 des PC; vier weitere füllen das Fenster, der sechste fällt
+  // durch. Die abgewiesenen Weckrufe oben zählen nicht in diesen Topf — sie kamen
+  // von anderen Kennungen, und Punkt 5 lief über das Tablet.
   let last;
   for (let i = 0; i < 5; i++) {
     last = await post('/push/sync-wakeup', await signSyncWakeup(pc, phone.id));
   }
-  assertEq(last.status, 429, '3 sechster Weckruf binnen 1 min rate-limited');
-  assertEq(last.json?.error, 'rate_limit', '3 Fehlercode rate_limit');
+  assertEq(last.status, 429, '6 sechster Weckruf binnen 1 min rate-limited');
+  assertEq(last.json?.error, 'rate_limit', '6 Fehlercode rate_limit');
 
   console.log('\nALL PASS');
 } catch (e) {

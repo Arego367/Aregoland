@@ -13670,6 +13670,44 @@ function getLinkedDeviceIds(deviceId) {
 }
 
 /**
+ * 1883: Ist `targetDeviceId` ein EIGENES Gerät des Absenders — also das, was der
+ * stille Abgleich-Weckruf (`/push/sync-wakeup`) überhaupt wecken darf?
+ *
+ * Der Absender ist an dieser Stelle bereits per Unterschrift nachgewiesen; hier
+ * geht es allein um die BEZIEHUNG zum Ziel. Gemessen war sie ungeprüft: ein nie
+ * verknüpfter Fremder weckte ein beliebiges Gerät (`pushed:1`), und ein vom Ziel
+ * regulär Gesperrter weckte sein Opfer weiter — an `/push/wakeup` und
+ * `/push/call` hielt die Sperre, nur hier nicht. Der Weckruf zeigt keine Meldung,
+ * das Opfer merkte davon also nie etwas (**S12**: ein Schutz, den der Nutzer
+ * selbst gesetzt hat, darf nicht über eine zweite Tür umgehbar sein).
+ *
+ * Der Maßstab ist derselbe Satz, aus dem der Client seine Ziele bezieht: die
+ * nicht-abgespaltenen Zeilen desselben Konto-Ankers (`/identity/list` →
+ * {@link listClusterForCaller}). Speicher-Geräte (Nest) sind ausdrücklich dabei —
+ * sie stehen in der Geräte-Liste des Kontos und damit in `knownDevices`; sie hier
+ * über {@link getLinkedDeviceIds} herauszufiltern hieße, den Abgleich mit dem
+ * eigenen Nest still abzuwürgen. Ein abgespaltenes Profil ist sein eigener
+ * Cluster (2.7.3) und weckt darum niemanden außer sich selbst — das fällt schon
+ * daraus, dass {@link findEudiHashForDeviceId} nur nicht-abgespaltene Zeilen
+ * kennt.
+ *
+ * KEINE Sperr-Frage daneben: sie wäre hinter diesem Riegel tote Strecke (wer
+ * durchkommt, weckt sich selbst), und ein Konto, das sein eigenes Gerät gesperrt
+ * hätte, bliebe ohne Abgleich stehen. Der Riegel macht den Missbrauch unmöglich,
+ * statt ihn zu verbieten (**S12**).
+ *
+ * EISERNE REGEL: reine Lese-Ableitung aus schon vorhandenen Server-Tatsachen,
+ * nichts wird gespeichert.
+ */
+function isOwnSyncTarget(senderDeviceId, targetDeviceId) {
+  if (!senderDeviceId || !targetDeviceId) return false;
+  if (senderDeviceId === targetDeviceId) return true;
+  const eudiHash = findEudiHashForDeviceId(senderDeviceId);
+  if (!eudiHash) return false;
+  return isLinkedUnderEudi(eudiHash, targetDeviceId);
+}
+
+/**
  * Support #64 (726): Alle Geräte EINER Person — der eudi-Cluster PLUS die
  * Geräte mit derselben server-vergebenen AL-ID. Der eudi-Cluster
  * ({@link getLinkedDeviceIds}) verliert Geister-/Alt-Geräte, die aus
@@ -30162,9 +30200,26 @@ const server = createServer(async (req, res) => {
   // er löst nur den Plattform-Push aus. Signatur-Vertrag identisch zu /push/wakeup
   // (device_id + target_device_id + timestamp), aber self-zertifizierend (424l,
   // optionaler public_key_jwk) — der Weckruf feuert beim App-Start, oft vor dem
-  // WS-Beweis des Schlüssels. Der Server prüft nur die Unterschrift, nicht die
+  // WS-Beweis des Schlüssels.
+  //
+  // 1883 BERICHTIGT: Hier stand „der Server prüft nur die Unterschrift, nicht die
   // Verwandtschaft — ein stiller Weckruf ist weniger missbrauchbar als der
-  // Nachrichten-Weckruf und folgt demselben Muster.
+  // Nachrichten-Weckruf und folgt demselben Muster". Der zweite Halbsatz trug
+  // gemessen nicht: `/push/wakeup` und `/push/call` fragen die Sperre des Ziels,
+  // dieser Endpunkt folgte ihrem Muster gerade NICHT. Gemessen (1883b) weckte ein
+  // nie verknüpfter Fremder ein beliebiges Gerät mit `pushed:1`, und ein vom Ziel
+  // regulär Gesperrter weckte sein Opfer unbegrenzt weiter — still, also ohne dass
+  // das Opfer je etwas davon erfuhr. „Weniger missbrauchbar" war damit auch der
+  // erste Halbsatz nicht: der Absender-Topf (5/min) hängt an einer kostenlosen,
+  // rein lokal erzeugten Kennung, 30 Weckrufe mit je frischer Kennung kamen alle
+  // durch.
+  //
+  // Seitdem gilt, was Kopfzeile und Überschrift die ganze Zeit versprachen: das
+  // Ziel muss ein EIGENES Gerät sein (`isOwnSyncTarget`, dort die Begründung).
+  // Damit fällt auch das Orakel weg, das `reason:'no_tokens'` gegen die Antwort
+  // ohne `reason` war: wer bis zur Token-Abfrage kommt, fragt nur noch über seine
+  // eigenen Geräte — dieselbe Lage wie beim Selbst-Weckruf an `/push/wakeup`, wo
+  // die ausführliche Antwort bewusst stehen bleibt (**P14**).
   if (req.method === 'POST' && req.url === '/push/sync-wakeup') {
     try {
       const body = await readBody(req);
@@ -30205,6 +30260,22 @@ const server = createServer(async (req, res) => {
       if (!takeRateSlot(pushSyncWakeupRateLimit, device_id, 5, 60_000)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
+        return;
+      }
+      // 1883: Das Ziel muss ein EIGENES Gerät sein. Der Riegel steht NACH der
+      // Platz-Nahme, nicht davor: sonst wäre die Fremd-Weckung zwar wirkungslos,
+      // aber umsonst — beliebig viele Anfragen mit fremdem Ziel kosteten den
+      // Absender nichts und den Server je eine Signatur-Prüfung. So bleibt der
+      // Preis genau der von vorher.
+      //
+      // Der abgewiesene Aufrufer erfährt nichts über das Ziel: die Antwort ist
+      // eine Funktion allein seines EIGENEN Geräte-Clusters, den er ohnehin kennt
+      // (**S13**). Ein ehrlicher Client landet hier nur mit einer veralteten
+      // `knownDevices`-Liste — der Weckruf ist best-effort, und der nächste
+      // Registry-Abgleich dampft den toten Eintrag ohnehin ein (634a/1131a).
+      if (!isOwnSyncTarget(device_id, target_device_id)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_own_device' }));
         return;
       }
       const rows = db.exec(
