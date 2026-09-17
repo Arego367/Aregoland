@@ -11,7 +11,12 @@ export interface ChoicePillOption<V extends string> {
 
 interface ChoicePillsProps<V extends string> {
   options: ChoicePillOption<V>[];
-  value: V;
+  /**
+   * `null` = nothing chosen yet: no pill lights up and every radio stays
+   * `aria-checked="false"`. For a value this device does not know
+   * (`0 App Modul.md` 0.1.65) — never as a stand-in for a real choice.
+   */
+  value: V | null;
   onChange: (value: V) => void;
   /** Screenreader-Name der Gruppe (Pflicht — es ist eine echte radiogroup). */
   ariaLabel: string;
@@ -29,7 +34,8 @@ interface ChoicePillsProps<V extends string> {
 }
 
 /**
- * Auswahl-Pillen — eine Zeile gleich breiter Pillen, genau eine ausgewählt.
+ * Auswahl-Pillen — eine Zeile gleich breiter Pillen, höchstens eine ausgewählt
+ * (keine, solange der Wert unbekannt ist).
  * Echte `radiogroup`/`radio`-Semantik, Touch-Ziel ≥ 44 px, Fokus sichtbar.
  * Für kurze Sets (2–4 Optionen) wie „Alle / Eigene Liste / Niemand".
  */

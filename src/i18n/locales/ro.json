@@ -2243,7 +2243,6 @@
     "childQuietHoursOff": "Dezactivat",
     "childQuietHoursChangeAria": "Schimbă orele de liniște pentru {{name}}",
     "childLanguageRowTitle": "Limbă",
-    "childNotSetYet": "Nesetat încă",
     "childLanguageChangeAria": "Schimbă limba aplicației pentru {{name}}",
     "childStartScreenRowTitle": "Ecran de start",
     "childStartScreenChangeAria": "Schimbă ecranul de start pentru {{name}}",

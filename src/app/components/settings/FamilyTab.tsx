@@ -367,7 +367,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [childContactEntries, setChildContactEntries] = useState<{ type: string; label: string; value: string }[]>([]);
   const [childAvatarBase64, setChildAvatarBase64] = useState<string | null>(null);
   const [childNickSelfEdit, setChildNickSelfEdit] = useState(false);
-  const [childCallsEnabled, setChildCallsEnabled] = useState(true);
+  // 1764: `null` = the server answer carried no switch — unknown, not „allowed".
+  const [childCallsEnabled, setChildCallsEnabled] = useState<boolean | null>(null);
   // 464: „Kontakte freigeben" im Kind-Detail — der Verwalter setzt einen seiner
   // eigenen Kontakte direkt beim Kind ein (selber signierter Pfad wie „Beim Kind
   // einfügen" im Kontakt-Profil). releaseBusyId = gerade laufende Freigabe,
@@ -1124,7 +1125,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     setChildContactEntries(cp.contactEntries ?? []);
     setChildAvatarBase64(cp.avatarBase64 ?? null);
     setChildNickSelfEdit(child.nickname_self_edit ?? false);
-    setChildCallsEnabled(child.calls_enabled ?? true);
+    setChildCallsEnabled(typeof child.calls_enabled === 'boolean' ? child.calls_enabled : null);
     // visibleSpaceIds — parent-side per-child Whitelist (Aufgabe 1083)
     try {
       const map = JSON.parse(localStorage.getItem('aregoland_child_visible_spaces') ?? '{}');
@@ -1561,6 +1562,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setChildSettingSaving(false);
     };
 
+    // 1764: A value missing from the mirror is UNKNOWN on this device — nobody
+    // set it, or another guardian did and it has not arrived. The two cannot be
+    // told apart, so a row never shows the built-in default as if it were known
+    // (`0 App Modul.md` 0.1.65). The default only remains where something has to
+    // be sent whole (notifications, quiet hours): the dialog says so.
+    const notifKnown = !!childGuardianSettings.notifications;
+    const quietHoursKnown = !!childGuardianSettings.quiet_hours;
+    const knownFlag = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null);
     const currentNotif: ChildNotifSettings = childGuardianSettings.notifications ?? DEFAULT_CHILD_NOTIF;
     const toggleChildNotif = (key: keyof ChildNotifSettings) => {
       const next: ChildNotifSettings = { ...currentNotif, [key]: !currentNotif[key] };
@@ -1574,18 +1583,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     };
     // 552h: Verwalter schaltet die Haus-„Gefällt-mir"/Upvote-Zähler fürs Kind frei.
     // Default aus (EU-Leitlinie 6.3.1.9) — der Schalter setzt 'room_likes' E2E ans Kind.
-    const childRoomLikes = childGuardianSettings.room_likes === true;
-    const toggleChildRoomLikes = () => {
-      const next = !childRoomLikes;
+    const childRoomLikes = knownFlag(childGuardianSettings.room_likes);
+    const setChildRoomLikes = (next: boolean) => {
+      if (next === childRoomLikes) return;
       pushGuardianSetting('room_likes', next ? 'true' : 'false', { room_likes: next }, t(next ? 'settings.childRoomLikesOn' : 'settings.childRoomLikesOff'));
     };
     // 838: Verwalter erlaubt/sperrt das Öffnen von Links fürs FSK-0/6-Kind. Default
     // aus — bis der Verwalter freigibt, sieht das Kind Links als reinen Text. Wirkt
     // nur bei gelockten Kindern (FSK 0/6); ab FSK 12 steuert das Kind es selbst, der
     // Schalter wird darum nur für FSK < 12 gezeigt.
-    const childAllowLinks = childGuardianSettings.allow_links === true;
-    const toggleChildAllowLinks = () => {
-      const next = !childAllowLinks;
+    const childAllowLinks = knownFlag(childGuardianSettings.allow_links);
+    const setChildAllowLinks = (next: boolean) => {
+      if (next === childAllowLinks) return;
       pushGuardianSetting('allow_links', next ? 'true' : 'false', { allow_links: next }, t(next ? 'settings.childAllowLinksOn' : 'settings.childAllowLinksOff'));
     };
     // 1129b (Aras): „Für Verwalter das erlauben es zu finden oder nicht, also
@@ -1595,16 +1604,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // kuratierte Kinder-Auswahl. Default AN (anders als Links/Gefällt-mir):
     // die Stufe filtert bereits, und beitreten kann das Kind ohnehin nicht
     // allein (1129a). Reine Anzeige, kein Schutzversprechen (S7).
-    const childSpaceSearch = childGuardianSettings.space_search !== false;
-    const toggleChildSpaceSearch = () => {
-      const next = !childSpaceSearch;
+    const childSpaceSearch = knownFlag(childGuardianSettings.space_search);
+    const setChildSpaceSearch = (next: boolean) => {
+      if (next === childSpaceSearch) return;
       pushGuardianSetting('space_search', next ? 'true' : 'false', { space_search: next }, t(next ? 'settings.childSpaceSearchOn' : 'settings.childSpaceSearchOff'));
     };
     // 694 (Aras-Grundsatz): Verwalter-Welt-Hebel — nur bei FSK-0/6-Kindern. Der
     // Verwalter darf die Welt (öffentlicher Feed) zusätzlich begrenzen ("limited",
     // nur FSK-0-Inhalte) oder ganz abschalten ("off"). Ab FSK 12 verschwindet der
     // Hebel — das echte Alter bestimmt, kein Verwalter-Eingriff mehr.
-    const childWorldMode: 'on' | 'limited' | 'off' = childGuardianSettings.world ?? 'on';
+    const childWorldMode: 'on' | 'limited' | 'off' | null = childGuardianSettings.world ?? null;
     const WORLD_MODE_LABEL_KEYS: Record<'on' | 'limited' | 'off', string> = {
       on: 'settings.childWorldModeOn',
       limited: 'settings.childWorldModeLimited',
@@ -1616,6 +1625,41 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     };
     // 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet die Diagnose
     // auf seinem eigenen Gerät selbst (sie enthält keine Info über das Kind).
+
+    // 1764: Does any row of the „Verwalter-Einstellungen" card lack a value on
+    // this device? Then the card explains once why (0.1.65).
+    const settingsAnyUnknown = !notifKnown || !quietHoursKnown
+      || !childGuardianSettings.language || !childGuardianSettings.start_screen
+      || childCallsEnabled === null || childRoomLikes === null
+      || childAllowLinks === null || childSpaceSearch === null;
+    // 1764: One on/off setting as a choice (ChoicePills, 0.1.15). The state
+    // sentence under the row says what holds — or that this device does not know.
+    const renderOnOffChoice = (row: {
+      title: string;
+      desc: string;
+      value: boolean | null;
+      stateOn: string;
+      stateOff: string;
+      onChange: (next: boolean) => void;
+    }) => (
+      <div>
+        <p className="text-sm text-fg mb-0.5">{row.title}</p>
+        <p className="text-xs text-fg-muted mb-2">{row.desc}</p>
+        <ChoicePills<'on' | 'off'>
+          ariaLabel={row.title}
+          value={row.value === null ? null : row.value ? 'on' : 'off'}
+          onChange={(v) => row.onChange(v === 'on')}
+          disabled={childSettingSaving}
+          options={[
+            { value: 'on', label: t('settings.childChoiceOn') },
+            { value: 'off', label: t('settings.childChoiceOff') },
+          ]}
+        />
+        <p className="text-xs text-fg-muted mt-2">
+          {row.value === null ? t('settings.childValueUnknown') : row.value ? row.stateOn : row.stateOff}
+        </p>
+      </div>
+    );
 
     // 1375i: `loadAuditLog` ist ERSATZLOS weg. Der Verlauf kommt nicht mehr vom
     // Server (`GET /child-settings/audit/:child_id`), sondern aus dem eigenen
@@ -1790,9 +1834,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       void handleVerwalterSettingUpdate('visible_spaces', 'update', JSON.stringify(gesamt), at);
     };
 
-    const handleToggleCallsEnabled = async () => {
-      if (!identity) return;
-      const newVal = !childCallsEnabled;
+    const handleSetCallsEnabled = async (newVal: boolean) => {
+      if (!identity || newVal === childCallsEnabled) return;
       try {
         // 986: signiert — sonst hätte jeder, der die Kind-ID und die ID eines
         // Verwalters kennt, dem Kind das Anrufen abschalten können.
@@ -2373,7 +2416,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
                         <p className="text-xs font-medium text-fg mb-1">{t('settings.childWorldTitle')}</p>
-                        <p className="text-xs text-fg-muted mb-2">{t('settings.childWorldDesc')}</p>
+                        <p className="text-xs text-fg-muted mb-2">
+                          {t('settings.childWorldDesc')}
+                          {childWorldMode === null && <> {t('settings.childSettingsUnknownHint')}</>}
+                        </p>
                         <ChoicePills<'on' | 'limited' | 'off'>
                           ariaLabel={t('settings.childWorldAria')}
                           value={childWorldMode}
@@ -2384,6 +2430,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                             { value: 'off', label: t('settings.childWorldOptionOff') },
                           ]}
                         />
+                        {/* 1764: no pill lit is „unknown" — the sentence tells it apart from a real choice (0.1.65). */}
+                        {childWorldMode === null && <p className="text-xs text-fg-muted mt-2">{t('settings.childValueUnknown')}</p>}
                       </div>
                     </>
                 </div>
@@ -2396,7 +2444,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 onToggle={() => toggleChildSection('guardianSettings')}
               >
                 <div className="p-3 space-y-3">
-                  <p className="text-xs text-fg-muted">{t('settings.childGuardianSettingsDesc')}</p>
+                  <p className="text-xs text-fg-muted">
+                    {t('settings.childGuardianSettingsDesc')}
+                    {/* 1764: why a row can be unknown — once per card, only while one is (0.1.65). */}
+                    {settingsAnyUnknown && <> {t('settings.childSettingsUnknownHint')}</>}
+                  </p>
                   {/* Ohne Schlüssel des Kindes kann hier NICHTS verschlüsselt
                       zugestellt werden — das ist ein Zustand, kein Ergebnis eines
                       Knopfdrucks. Er steht darum sichtbar über den Reglern und
@@ -2428,7 +2480,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       icon={<Bell size={16} aria-hidden="true" />}
                       iconTone="accent"
                       title={t('settings.childNotifRowTitle')}
-                      subtitle={[
+                      subtitle={!notifKnown ? t('settings.childValueUnknown') : [
                         currentNotif.push && t('settings.childNotifPartPush'),
                         currentNotif.messages && t('settings.childNotifPartMessages'),
                         currentNotif.calls && t('settings.childNotifPartCalls'),
@@ -2442,7 +2494,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       icon={<Moon size={16} aria-hidden="true" />}
                       iconTone="accent"
                       title={t('settings.childQuietHoursRowTitle')}
-                      subtitle={currentQuietHours.enabled && currentQuietHours.windows.length > 0
+                      subtitle={!quietHoursKnown ? t('settings.childValueUnknown') : currentQuietHours.enabled && currentQuietHours.windows.length > 0
                         ? t('settings.childQuietHoursActive', { count: currentQuietHours.windows.length })
                         : t('settings.childQuietHoursOff')}
                       actionLabel={t('common.change')}
@@ -2453,7 +2505,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       icon={<Globe size={16} aria-hidden="true" />}
                       iconTone="accent"
                       title={t('settings.childLanguageRowTitle')}
-                      subtitle={childGuardianSettings.language ? languageName(childGuardianSettings.language) : t('settings.childNotSetYet')}
+                      subtitle={childGuardianSettings.language ? languageName(childGuardianSettings.language) : t('settings.childValueUnknown')}
                       actionLabel={t('common.change')}
                       actionAriaLabel={t('settings.childLanguageChangeAria', { name: childDisplayName })}
                       onAction={() => { setLangQuery(''); setSettingDialog('language'); }}
@@ -2462,52 +2514,60 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       icon={<LayoutGrid size={16} aria-hidden="true" />}
                       iconTone="accent"
                       title={t('settings.childStartScreenRowTitle')}
-                      subtitle={childGuardianSettings.start_screen ? startScreenLabel(t, childGuardianSettings.start_screen) : t('settings.childNotSetYet')}
+                      subtitle={childGuardianSettings.start_screen ? startScreenLabel(t, childGuardianSettings.start_screen) : t('settings.childValueUnknown')}
                       actionLabel={t('common.change')}
                       actionAriaLabel={t('settings.childStartScreenChangeAria', { name: childDisplayName })}
                       onAction={() => setSettingDialog('start_screen')}
                     />
                   </SettingsCard>
-                  <SettingRow
-                    title={t('settings.childCallsRowTitle')}
-                    description={t(childCallsEnabled ? 'settings.childCallsOn' : 'settings.childCallsOff')}
-                    checked={childCallsEnabled}
-                    onChange={() => void handleToggleCallsEnabled()}
-                    disabled={childSettingSaving}
-                  />
+                  {/* 1764: An/Aus as a choice, not a switch. A switch only knows the
+                      opposite of what it shows — from an unknown value that is a
+                      guess, and „Aus" was not sendable at all. With no pill lit,
+                      both directions are one tap away (0.1.65). */}
+                  {renderOnOffChoice({
+                    title: t('settings.childCallsRowTitle'),
+                    desc: t('settings.childCallsChoiceDesc'),
+                    value: childCallsEnabled,
+                    stateOn: t('settings.childCallsOn'),
+                    stateOff: t('settings.childCallsOff'),
+                    onChange: (v) => void handleSetCallsEnabled(v),
+                  })}
                   {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                   <InlineError>{callsSwitchError}</InlineError>
-                  {/* 552h: Gefällt-mir/Upvote im Haus — für Kinder per Default aus
+                  {/* 552h: Gefällt-mir/Upvote im Haus — beim Kind ohne Verwalter-Wert aus
                       (EU-Leitlinie 6.3.1.9). Der Verwalter schaltet die Zähler hier
                       bewusst frei. */}
-                  <SettingRow
-                    title={t('settings.childRoomLikesRowTitle')}
-                    description={t(childRoomLikes ? 'settings.childRoomLikesDescOn' : 'settings.childRoomLikesDescOff')}
-                    checked={childRoomLikes}
-                    onChange={toggleChildRoomLikes}
-                    disabled={childSettingSaving}
-                  />
+                  {renderOnOffChoice({
+                    title: t('settings.childRoomLikesRowTitle'),
+                    desc: t('settings.childRoomLikesChoiceDesc'),
+                    value: childRoomLikes,
+                    stateOn: t('settings.childRoomLikesDescOn'),
+                    stateOff: t('settings.childRoomLikesDescOff'),
+                    onChange: setChildRoomLikes,
+                  })}
                   {/* 838: Links erlauben — für FSK-0/6-Kinder steuert der Verwalter,
-                      ob Links klickbar sind (Default aus = Links als reiner Text). Ab
-                      FSK 12 entscheidet das Kind selbst; die ganze Karte ist dort
-                      ohnehin weg (987b), darum hier kein eigener FSK-Zweig mehr. */}
-                  <SettingRow
-                    title={t('settings.childAllowLinksRowTitle')}
-                    description={t(childAllowLinks ? 'settings.childAllowLinksDescOn' : 'settings.childAllowLinksDescOff')}
-                    checked={childAllowLinks}
-                    onChange={toggleChildAllowLinks}
-                    disabled={childSettingSaving}
-                  />
+                      ob Links klickbar sind (beim Kind ohne Verwalter-Wert: reiner Text).
+                      Ab FSK 12 entscheidet das Kind selbst; die ganze Karte ist dort
+                      ohnehin weg (987b). */}
+                  {renderOnOffChoice({
+                    title: t('settings.childAllowLinksRowTitle'),
+                    desc: t('settings.childAllowLinksChoiceDesc'),
+                    value: childAllowLinks,
+                    stateOn: t('settings.childAllowLinksDescOn'),
+                    stateOff: t('settings.childAllowLinksDescOff'),
+                    onChange: setChildAllowLinks,
+                  })}
                   {/* 1129b: Häuser finden — der Verwalter schaltet die Haus-Suche
-                      an oder aus (Default AN). Was das Kind findet, ändert der
-                      Schalter nicht; das macht der Stufenfilter am Server. */}
-                  <SettingRow
-                    title={t('settings.childSpaceSearchRowTitle')}
-                    description={t(childSpaceSearch ? 'settings.childSpaceSearchDescOn' : 'settings.childSpaceSearchDescOff')}
-                    checked={childSpaceSearch}
-                    onChange={toggleChildSpaceSearch}
-                    disabled={childSettingSaving}
-                  />
+                      an oder aus. Was das Kind findet, ändert das nicht; das macht
+                      der Stufenfilter am Server. */}
+                  {renderOnOffChoice({
+                    title: t('settings.childSpaceSearchRowTitle'),
+                    desc: t('settings.childSpaceSearchChoiceDesc'),
+                    value: childSpaceSearch,
+                    stateOn: t('settings.childSpaceSearchDescOn'),
+                    stateOff: t('settings.childSpaceSearchDescOff'),
+                    onChange: setChildSpaceSearch,
+                  })}
                   {/* 569a: Diagnose-Schalter fürs Kind entfernt — das Kind schaltet
                       die Diagnose selbst (Hilfe → Diagnose), sie enthält keine Info
                       über das Kind, nur technische Geräte-/Verbindungs-Schritte. */}
@@ -2536,6 +2596,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 <div className="p-3 space-y-3">
                   <>
                     <p className="text-xs text-fg-muted">{t('settings.childReleaseDesc', { name: childDisplayName })}</p>
+                    {/* 1764: with no grant on this device the list would read as „none
+                        released" — and what is not listed cannot be withdrawn (0.1.65). */}
+                    {childGrants.length === 0 && <p className="text-xs text-fg-muted">{t('settings.childReleaseUnknown')}</p>}
                     {/* 1707: „ist jetzt freigegeben" wäre ein falsches Ja, solange es beim Kind noch nicht angekommen ist. */}
                     {/* Ansage-Bereiche stehen vorher schon da (0.1.64): „wartet", „freigegeben"
                         und „ging nicht" kommen nach dem Tippen bzw. mit der Quittung des Kindes. */}
@@ -2876,7 +2939,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 {childAuditEntries.length === 0 ? (
                   <div className="p-8 text-center text-fg-muted text-sm">
                     <History size={32} className="mx-auto mb-2 opacity-30" aria-hidden="true" />
-                    {t('settings.childAuditEmpty')}
+                    {/* 1764: a sentence about this device's record, not about the world —
+                        this list only holds what this account did (guardian-audit-local.ts). */}
+                    {t('settings.childAuditEmptyGuardian')}
                   </div>
                 ) : (
                   <div className="divide-y divide-line max-h-96 overflow-y-auto">
@@ -3028,6 +3093,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             </button>
           </div>
           <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childNotifDialogDesc')}</DialogDescription>
+          {/* 1764: the four go out as one — from an unknown value, a single tap sends all of them as shown here. */}
+          {!notifKnown && <p className="text-xs text-fg-muted mb-3">{t('settings.childNotifDialogUnknown')}</p>}
           <div className="divide-y divide-line">
             {([
               { key: 'push' as const, label: t('settings.childNotifPushTitle'), desc: t('settings.childNotifPushDesc') },
@@ -3058,6 +3125,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             </button>
           </div>
           <DialogDescription className="text-sm text-fg-muted mb-3">{t('settings.childQuietHoursDialogDesc')}</DialogDescription>
+          {/* 1764: quiet hours are replaced whole — say so while this device does not know them. */}
+          {!quietHoursKnown && <p className="text-xs text-fg-muted mb-3">{t('settings.childQuietHoursDialogUnknown')}</p>}
           <QuietHoursEditor value={currentQuietHours} onChange={setChildQuietHours} disabled={childSettingSaving} t={t} />
         </CenteredDialog>
 
