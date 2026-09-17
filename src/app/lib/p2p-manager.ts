@@ -691,6 +691,12 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
 // im Millisekunden-Bereich) IMMER vorher quittiert; kurz genug, dass ein totes
 // Gerät zügig erkannt wird.
 const DELIVERY_ACK_TIMEOUT_MS = 6_000;
+
+// 1852: So lange wartet ein Signal-Rahmen, der vor dem Signal-Store ankommt, auf
+// den Store. Kommt der Store in dieser Zeit nicht (Schlüssel-Setup gescheitert),
+// geht der Rahmen den alten Weg — ohne Store ist er nicht zu entschlüsseln.
+const SIGNAL_STORE_WAIT_MS = 30_000;
+
 // 802 (4.77): Datei-Quittungen brauchen mehr Luft als Text — das Reassembly großer
 // Dateien beim Empfänger dauert, ein 6-s-Timeout mitten in erfolgreicher Übertragung
 // würde grundlos wecken.
@@ -2051,6 +2057,8 @@ export class P2PManager {
   private globalIdentityPayload: string | undefined;
   /** Signal Store für X3DH Sessions (lazy-loaded) */
   private signalStore: SignalStore | null = null;
+  /** 1852: Signal-Rahmen, die vor dem Store ankamen und auf ihn warten — in Ankunfts-Reihenfolge. */
+  private signalStoreWaiters: Array<() => void> = [];
   /** Eigenes signiertes Live-Bundle (379e) — geht im id-Handshake direkt P2P
    *  an die Gegenseite. `null`, wenn (noch) keins signiert werden konnte. */
   private localSignalBundle: LocalSignalBundle | null = null;
@@ -2382,6 +2390,11 @@ export class P2PManager {
   /** Setzt den Signal Store für X3DH-fähige Verbindungen */
   setSignalStore(store: SignalStore) {
     this.signalStore = store;
+    // 1852: Wartende Signal-Rahmen in Ankunfts-Reihenfolge weiterlassen, und
+    // Leitungen, die schon vor dem Store standen, ihre gespeicherte Sitzung laden.
+    const waiters = this.signalStoreWaiters.splice(0);
+    for (const w of waiters) w();
+    this.loadSessionsForOpenConns();
   }
 
   /** Setzt das eigene signierte Live-Bundle (379e) für den id-Handshake. */
@@ -2411,6 +2424,45 @@ export class P2PManager {
     for (const c of this.conns.values()) {
       if (c.channel?.readyState === 'open' && !c.signalSession) void this.sendIdHandshake(c);
     }
+  }
+
+  /**
+   * 1852 — Eine Leitung, die VOR dem Signal-Store aufgebaut wurde (ein Senden
+   * oder Anstoß im ersten Moment nach dem Start, bevor `initializeKeyManager`
+   * fertig ist), hat in `startWebRTC` keine gespeicherte Sitzung laden können
+   * und steht nur auf ECDH. Die Gegenseite hält ihre Sitzung aber im Speicher
+   * und baut nichts neu — ohne diesen Schritt bliebe der Chat fail-closed, bis
+   * die Gegenseite zufällig etwas schickt. Sobald der Store da ist, darum die
+   * bestehende, schon ID-geprüfte Sitzung nachladen (dieselbe wie in
+   * `startWebRTC`, kein neues X3DH) und den Nachsende-Pfad anstoßen.
+   */
+  private loadSessionsForOpenConns(): void {
+    for (const c of this.conns.values()) {
+      if (c.signalSession || c.destroyed || !c.roomId.includes(':')) continue;
+      void this.ensureSignalSessionLoaded(c).then(() => {
+        if (c.signalSession && !c.destroyed) this.flushAfterSignalConverged(c.roomId);
+      });
+    }
+  }
+
+  /**
+   * 1852 — Wartet, bis der Signal-Store gesetzt ist (höchstens
+   * SIGNAL_STORE_WAIT_MS). Ein Signal-Rahmen, der vorher ankam, ging bisher
+   * verloren: ohne Store keine Sitzung, der ECDH-Rückfall kann ihn nicht lesen.
+   * Traf es die Vorstellung der Gegenseite, blieb die Leitung auf ECDH oder ohne
+   * deren Fähigkeiten stehen — und die Gegenseite schickt sie nicht noch einmal.
+   */
+  private waitForSignalStore(): Promise<void> {
+    if (this.signalStore) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => {
+        const i = this.signalStoreWaiters.indexOf(done);
+        if (i >= 0) this.signalStoreWaiters.splice(i, 1);
+        resolve();
+      }, SIGNAL_STORE_WAIT_MS);
+      this.signalStoreWaiters.push(done);
+    });
   }
 
   /** Verbindung starten mit Peer-Arego-ID für Signal-Session-Lookup */
@@ -4246,6 +4298,9 @@ export class P2PManager {
    * ankommenden PreKeyWhisperMessage (type 3) ab. Gilt für beide Umschläge.
    */
   private async deriveResponderSession(c: Conn): Promise<void> {
+    if (c.signalSession) return;
+    // 1852: kam der Rahmen vor dem Store, auf ihn warten statt ihn zu verlieren.
+    if (!this.signalStore) await this.waitForSignalStore();
     if (c.signalSession || !this.signalStore) return;
     const peer = this.peerForRoom(c.roomId);
     if (!peer) return;

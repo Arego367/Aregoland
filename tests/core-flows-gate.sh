@@ -8972,6 +8972,15 @@ PLAYWRIGHT_TESTS=(
   # Bruchklasse ab, wegen der 1:1-Chat und Anruf nach einem Netz-Blip beidseitig tot
   # blieben (Forgejo #49), und laeuft in ~24 s.
   tests/p2p-renegotiate.spec.ts
+  # CHAT — die gepruefte Leitung nach einem Neuladen, wenn die Leitung VOR dem
+  #        Signal-Store steht (1852). Ein Senden im ersten Moment nach dem Start
+  #        zieht die Leitung hoch, bevor `initializeKeyManager` fertig ist; die
+  #        Vorstellung der Gegenseite kam dann vor dem Store an, ging verloren und
+  #        wird nie wiederholt — der Chat blieb fail-closed auf ECDH, bis die
+  #        Gegenseite zufaellig schrieb. Echte Zwei-Kontext-Leitung, ~30 s.
+  #        Gegenproben: ohne Reparatur rot (Linie UND Faehigkeiten fehlen), ohne
+  #        das Warten der Signal-Rahmen rot (Faehigkeiten fehlen).
+  tests/signal-store-late-wire.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)
