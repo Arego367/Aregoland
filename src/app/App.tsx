@@ -7,11 +7,10 @@ import "@/app/lib/legacy-storage-migration";
 
 import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import AppToastHost from "@/app/components/AppToast";
-import RestoreChoiceDialog from "@/app/components/RestoreChoiceDialog";
 import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
 import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
-import ListenLatchBanner, { BackgroundBoundary } from "@/app/components/ListenLatchBanner";
+import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
 import { armListenLatch } from "@/app/lib/listen-latch";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import CallAnnouncer from "@/app/components/CallAnnouncer";
@@ -30,7 +29,25 @@ const ProfileScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.profile));
 // Rendern geholt, liegt im Vorrat und hängt am Build-Wächter (ein Stück, nie
 // statisch am Start).
 armListenLatch();
-const BackgroundPiece = lazy(withChunkRecovery(() => import("@/app/components/BackgroundPiece")));
+const loadBackgroundPiece = withChunkRecovery(() => import("@/app/components/BackgroundPiece"));
+/** Das Stück laden; ein Ladefehler wird markiert, damit `AfterPaint` ihn von einem Render-Fehler trennt. */
+const backgroundPiece = () => loadBackgroundPiece().catch(markPieceLoadError);
+const BackgroundPiece = lazy(backgroundPiece);
+// 1966 (Schritt F): Flächen, die erst auf ein Ereignis oder einen Zustand hin
+// erscheinen, liegen im selben Stück — ohne Netz nutzbar, darum im Vorrat, aber
+// nicht vor dem ersten Bildschirm. Gerendert über `<AfterPaint>`.
+const OnboardingScreen = lazy(() => backgroundPiece().then((m) => ({ default: m.OnboardingScreen })));
+const ContactDetailModal = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactDetailModal })));
+const CallOverlay = lazy(() => backgroundPiece().then((m) => ({ default: m.CallOverlay })));
+const SpaceCallOverlay = lazy(() => backgroundPiece().then((m) => ({ default: m.SpaceCallOverlay })));
+const RestoreChoiceDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.RestoreChoiceDialog })));
+const ContactLinkDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactLinkDialog })));
+const ContactShareDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactShareDialog })));
+const ContactRequestDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ContactRequestDialog })));
+const AlIdForcedNoticeDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.AlIdForcedNoticeDialog })));
+const ThemeLinkDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.ThemeLinkDialog })));
+const ProfilePickerModal = lazy(() => backgroundPiece().then((m) => ({ default: m.ProfilePickerModal })));
+const PendingShareDialog = lazy(() => backgroundPiece().then((m) => ({ default: m.PendingShareDialog })));
 const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
@@ -39,7 +56,6 @@ const MoneyScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.money));
 const WeatherScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.weather));
 const FamilyTab = lazy(withChunkRecovery(SCREEN_CHUNKS.family));
 const MenschenScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.menschen));
-import { ContactDetailModal } from "@/app/components/ContactDetailModal";
 const GroupProfileScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.groupProfile));
 const SpacesScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.spaces));
 const DiscoverScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.discover));
@@ -49,7 +65,6 @@ const DiaryScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.diary));
 const ChatScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.chatConversation));
 const CloudScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.cloud));
 const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
-import ProfilePickerModal from "@/app/components/ProfilePickerModal";
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
@@ -61,7 +76,6 @@ import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLocked
 import LockScreen from "@/app/components/LockScreen";
 import SecurityGateScreen from "@/app/components/SecurityGateScreen";
 import LockShield from "@/app/components/LockShield";
-import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
   loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
@@ -86,12 +100,7 @@ import {
 import { forgetPersonQueues } from "@/app/lib/person-queues";
 import { isAppLockActive, setAppLockedNow } from "@/app/auth/app-lock";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
-import { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
-import { ContactShareDialog } from "@/app/components/ContactShareDialog";
-import { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
-import ThemeLinkDialog from "@/app/components/ThemeLinkDialog";
 // 1094b: Meldung über einen Zwangstausch der AL-ID (Card 2.1.19).
-import AlIdForcedNoticeDialog from "@/app/components/AlIdForcedNoticeDialog";
 import { decodeThemeShare, type ThemeConfig } from "@/app/lib/theme";
 import {
   getContactRequest, removeContactRequest, markContactRequestDeclined, type IncomingContactRequest,
@@ -102,7 +111,6 @@ import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
 } from "@/app/lib/contact-shares";
-import { PendingShareDialog } from "@/app/components/PendingShareDialog";
 import {
   pendingSharesFromPerson, acceptPendingShare, declinePendingShare, reconcilePendingShares,
   pendingShareText, PENDING_SHARE_ADDED_EVENT, type PendingShare,
@@ -151,8 +159,6 @@ import {
 } from "@/app/lib/group-move";
 import { computeOwnFamilyRound } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
-import SpaceCallOverlay from "@/app/components/SpaceCallOverlay";
-import CallOverlay from "@/app/components/CallOverlay";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, MAX_GROUP_CALL_MEMBERS } from "@/app/lib/group-call";
 import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-manager";
@@ -3632,9 +3638,9 @@ export default function App() {
         uns — es gibt dafür Schalter. */}
     <LockShield locked={lockOverlayCoversScreen}>
     {zeigtWillkommen && (
-      <OnboardingScreen
+      <AfterPaint><OnboardingScreen
         onComplete={() => { markOnboardingDone(); setShowOnboarding(false); setFskStatus(loadFsk()); }}
-      />
+      /></AfterPaint>
     )}
     {/* 501a: Safe-Area rundum — bei Android edge-to-edge (viewport-fit=cover in
         index.html) zeichnet die WebView bis unter Kamera/Statusleiste (oben) und
@@ -3650,7 +3656,7 @@ export default function App() {
     >
       <div className="flex-1 min-h-0 relative">
       {profilePicker && (
-        <ProfilePickerModal
+        <AfterPaint><ProfilePickerModal
           profiles={profilePicker.profiles}
           activeId={profilePicker.activeId}
           onPick={(id) => {
@@ -3659,7 +3665,7 @@ export default function App() {
             }
             setProfilePicker(null);
           }}
-        />
+        /></AfterPaint>
       )}
       {/* 1261b/38: Versions-Drift — stilles Auto-Update im Hintergrund (startSilentAutoUpdate in main.tsx), Hard-Block nach Frist. */}
       {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
@@ -4323,24 +4329,24 @@ export default function App() {
       </ScreenLoadBoundary>
 
       {/* 343b: Dialog auf eine eingehende Kontakt-Empfehlung („Teilen"). */}
-      <ContactShareDialog
+      <AfterPaint><ContactShareDialog
         share={contactShareDetail}
         onClose={() => { setContactShareDetail(null); setContactShareResult(null); }}
         onRequest={handleRequestContactShare}
         onDismiss={handleDismissContactShare}
         result={contactShareResult}
-      />
+      /></AfterPaint>
 
       {/* 864: Dialog auf eine eingehende Freigabe („X möchte … mit dir teilen"). */}
-      <PendingShareDialog
+      <AfterPaint><PendingShareDialog
         share={pendingShareDetail}
         onClose={() => setPendingShareDetail(null)}
         onAccept={handleAcceptPendingShare}
         onDecline={handleDeclinePendingShare}
-      />
+      /></AfterPaint>
 
       {/* 328: Dialog auf einen geöffneten Kontakt-Teilen-Link (`?qr=…`). */}
-      <ContactLinkDialog
+      <AfterPaint><ContactLinkDialog
         payload={linkContactPayload}
         onClose={() => setLinkContactPayload(null)}
         // 1563: Steht das Konto ohne Nachweis vor der Mauer, führt der Hinweis im
@@ -4355,32 +4361,32 @@ export default function App() {
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
         }}
-      />
+      /></AfterPaint>
 
       {/* 405f: Vorschau-Dialog auf einen geöffneten Theme-Teilen-Link (`?theme=…`). */}
-      <ThemeLinkDialog config={linkTheme} onClose={() => setLinkTheme(null)} />
+      <AfterPaint><ThemeLinkDialog config={linkTheme} onClose={() => setLinkTheme(null)} /></AfterPaint>
 
       {/* 1094b: „Deine AL-ID wurde getauscht" — steht auf App-Ebene, weil die
           Meldung beim Anmelden kommt und den Menschen erreichen muss, egal auf
           welchem Bildschirm er gerade ist. Holt sich alles selbst (Speicher +
           Ereignis); von hier kommt nur der Weg in die Hilfe für den Widerspruch. */}
-      <AlIdForcedNoticeDialog onOpenHelp={openHelp} />
+      <AfterPaint><AlIdForcedNoticeDialog onOpenHelp={openHelp} /></AfterPaint>
 
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
-      <ContactRequestDialog
+      <AfterPaint><ContactRequestDialog
         request={contactRequestDetail}
         onClose={() => { setContactRequestDetail(null); setContactRequestResult(null); }}
         onAccept={handleAcceptContactRequest}
         onReject={handleRejectContactRequest}
         onBlock={handleBlockContactRequest}
         result={contactRequestResult}
-      />
+      /></AfterPaint>
 
       {/* 1201: App-Level ContactDetailModal — Avatar-Tap auf Person aus
           MenschenScreen öffnet dieses Modal. Aktionen aus dem Modal
           (Chat, Anruf, Blockieren, Entfernen) routen an die App-Handler. */}
       {contactDetail && (
-        <ContactDetailModal
+        <AfterPaint><ContactDetailModal
           contact={contactDetail}
           onClose={() => setContactDetail(null)}
           onUpdateContact={(updated) => {
@@ -4427,7 +4433,7 @@ export default function App() {
             void contactId;
             setContactDetail(null);
           }}
-        />
+        /></AfterPaint>
       )}
 
       {/* 869: Neuverbinden-Abfrage — „was willst du zurückholen?". Zeigt sich
@@ -4435,7 +4441,7 @@ export default function App() {
           Bestand zurück, bis der Nutzer gewählt hat. Während des Onboardings
           bewusst NICHT: dort läuft die Kopplung selbst noch (die Frage kommt
           nach dem Neustart, den die Kopplung ohnehin auslöst). */}
-      {!showOnboarding && !appLocked && <RestoreChoiceDialog />}
+      {!showOnboarding && !appLocked && <AfterPaint><RestoreChoiceDialog /></AfterPaint>}
 
       </div>
     </div>
@@ -4473,7 +4479,7 @@ export default function App() {
         Ablehnen/Vorlage) genau das, was er war: die Meldung über einen Anruf,
         über den der Nutzer noch nicht entschieden hat. */}
     {connectingCall && (
-      <CallOverlay
+      <AfterPaint><CallOverlay
         locked={lockOverlayCoversScreen}
         callState="connecting"
         callType={connectingCall.callType}
@@ -4485,7 +4491,7 @@ export default function App() {
         localStream={null}
         remoteStream={null}
         instant
-      />
+      /></AfterPaint>
     )}
 
     {/* Globaler Incoming-Call-Banner — zeigt an wenn Chat nicht offen ist.
@@ -4513,7 +4519,7 @@ export default function App() {
     {/* Gruppen-Anruf (11.12): laufender Mesh-Call — gleiche Oberfläche wie
         der Haus-Anruf, App-weit gerendert (Kreis, Gruppen-Chat, Profil). */}
     {groupCallState !== "idle" && identity && (
-      <SpaceCallOverlay
+      <AfterPaint><SpaceCallOverlay
         locked={lockOverlayCoversScreen}
         callState={groupCallState}
         mediaType={groupCallMediaType}
@@ -4542,7 +4548,7 @@ export default function App() {
         }}
         onMuteRemote={(id) => groupCallManagerRef.current?.muteRemote(id)}
         onKick={(id) => groupCallManagerRef.current?.kick(id)}
-      />
+      /></AfterPaint>
     )}
     </MotionConfig>
     </AppErrorBoundary>

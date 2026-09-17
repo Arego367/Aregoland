@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useState, type ReactNode } from "react";
 import { WifiOff } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
@@ -23,26 +23,62 @@ import { earlyEventsOverflowed } from "@/app/lib/early-events";
  */
 export const LISTEN_LATCH_WATCH_MS = 30_000;
 
-/**
- * Catches a background piece that cannot be loaded or that throws while
- * rendering (Deckblatt 1966). It renders nothing either way — the app goes on —
- * but it reports the failure, so the latch stays shut VISIBLY (P14).
- * `withChunkRecovery` in `App.tsx` has already tried the one reload by then.
- */
-export class BackgroundBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+/** Marks an error as „the background piece could not be loaded" (see `App.tsx`). */
+export const PIECE_LOAD_ERROR = Symbol("aregoland.backgroundPieceLoad");
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+/** Tag a failed import of the background piece, so a boundary can tell it apart. */
+export function markPieceLoadError(err: unknown): never {
+  if (err && typeof err === "object") (err as Record<symbol, unknown>)[PIECE_LOAD_ERROR] = true;
+  throw err;
+}
+
+function isPieceLoadError(err: unknown): boolean {
+  return !!err && typeof err === "object" && (err as Record<symbol, unknown>)[PIECE_LOAD_ERROR] === true;
+}
+
+/**
+ * Catches a background piece — or one of its surfaces — that cannot be LOADED
+ * (Deckblatt 1966). It renders nothing then and the app goes on, but it reports
+ * the failure, so a shut latch is visible (P14). `withChunkRecovery` in
+ * `App.tsx` has already tried the one reload by then.
+ *
+ * Any OTHER error is thrown on unchanged: a surface with a bug in its own render
+ * reaches the app-wide error boundary, exactly as when it lived in `App.tsx`. A
+ * boundary that swallowed every error would turn a crash into a silently
+ * missing dialog.
+ */
+export class BackgroundBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  state: { error: unknown } = { error: null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
   }
 
   componentDidCatch(err: unknown) {
-    reportListenSetupFailure(err);
+    if (isPieceLoadError(err)) reportListenSetupFailure(err);
   }
 
   render() {
-    return this.state.failed ? null : this.props.children;
+    if (this.state.error) {
+      if (!isPieceLoadError(this.state.error)) throw this.state.error;
+      return null;
+    }
+    return this.props.children;
   }
+}
+
+/**
+ * A surface from the background piece, rendered where `App.tsx` needs it: its
+ * own Suspense (nothing else of the app waits for it) and its own boundary.
+ * Until the piece has arrived — right after the first paint — it renders
+ * nothing; it never shows a loading state.
+ */
+export function AfterPaint({ children }: { children: ReactNode }) {
+  return (
+    <BackgroundBoundary>
+      <Suspense fallback={null}>{children}</Suspense>
+    </BackgroundBoundary>
+  );
 }
 
 /**

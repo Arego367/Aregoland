@@ -23,6 +23,7 @@
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
   import { preloadLandingScreen } from "./app/screen-chunks";
+  import { isOnboardingDone } from "./app/auth/fsk";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
 
@@ -161,7 +162,19 @@
     // gehört hinter die Wahl, nicht darunter. Nachgeladen, weil sie genau
     // einmal im Leben eines Geräts gebraucht wird.
     const root = createRoot(document.getElementById("root")!);
+    // 1966 (Schritt F): Ein Konto, das noch nie eingerichtet wurde, landet auf
+    // dem Willkommen-Weg — und der liegt im Hintergrund-Stück, nicht mehr vor
+    // dem ersten Bildschirm. Für genau dieses Konto wird das Stück HIER geholt:
+    // vor `<App />` abgewartet, damit dessen erster Rahmen den Willkommen-Weg
+    // schon zeigt statt kurz die leere App; vor der Sprachwahl nur angestoßen,
+    // denn die kommt zuerst und soll darauf nicht warten. Ein neues Konto lädt
+    // das Stück ohnehin sofort. Mit derselben Frist wie die Sprache oben: hängt
+    // das Netz, malt die App, und `App.tsx` holt das Stück normal nach.
+    const willkommenStueck = isOnboardingDone() ? null : import("./app/components/BackgroundPiece").catch(() => {});
     if (hasChosenLanguage()) {
+      if (willkommenStueck) {
+        await Promise.race([willkommenStueck, new Promise((resolve) => setTimeout(resolve, 8000))]);
+      }
       root.render(<App />);
     } else {
       const { default: LanguageSetupScreen } = await import("./app/components/LanguageSetupScreen");

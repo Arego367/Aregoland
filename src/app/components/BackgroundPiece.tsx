@@ -60,6 +60,30 @@ import { initCloudBackupSources } from "@/app/lib/cloud-backup-sources";
 import { openListening, reportListenSetupFailure } from "@/app/lib/listen-latch";
 
 /**
+ * The surfaces that only appear on an event or a state, loaded with this piece
+ * (Deckblatt 1966, Schritt F). Each is usable without a connection, so each is
+ * precached — and none belongs before the first paint. `App.tsx` renders them
+ * through `afterPaint(…)`; re-exported HERE so they land in this one piece
+ * instead of a piece of their own.
+ *
+ * What stays before paint on purpose: the gates (device lock `AccountLockedModal`,
+ * `LockScreen`, `SecurityGateScreen`), the forced update screens and the incoming
+ * call banner — they are there in the first frame (S16, card 0.35).
+ */
+export { default as OnboardingScreen } from "@/app/components/OnboardingScreen";
+export { ContactDetailModal } from "@/app/components/ContactDetailModal";
+export { default as CallOverlay } from "@/app/components/CallOverlay";
+export { default as SpaceCallOverlay } from "@/app/components/SpaceCallOverlay";
+export { default as RestoreChoiceDialog } from "@/app/components/RestoreChoiceDialog";
+export { ContactLinkDialog } from "@/app/components/ContactLinkDialog";
+export { ContactShareDialog } from "@/app/components/ContactShareDialog";
+export { ContactRequestDialog } from "@/app/components/ContactRequestDialog";
+export { default as AlIdForcedNoticeDialog } from "@/app/components/AlIdForcedNoticeDialog";
+export { default as ThemeLinkDialog } from "@/app/components/ThemeLinkDialog";
+export { default as ProfilePickerModal } from "@/app/components/ProfilePickerModal";
+export { PendingShareDialog } from "@/app/components/PendingShareDialog";
+
+/**
  * The background piece: everything that receives and syncs, loaded after the
  * first paint (Deckblatt 1966, card 0.35).
  *

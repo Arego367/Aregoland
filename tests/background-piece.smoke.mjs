@@ -41,9 +41,10 @@ const ok = (bedingung, text) => {
 {
   const app = code(lies('src/app/App.tsx'));
   const arm = app.search(/^armListenLatch\(\);$/m);
-  const lazyPiece = app.search(/^const BackgroundPiece = lazy\(withChunkRecovery\(\(\) => import\("@\/app\/components\/BackgroundPiece"\)\)\);$/m);
+  const lazyPiece = app.search(/^const loadBackgroundPiece = withChunkRecovery\(\(\) => import\("@\/app\/components\/BackgroundPiece"\)\);$/m);
   ok(arm >= 0, 'App.tsx: armListenLatch() is not called at module level');
   ok(lazyPiece >= 0, 'App.tsx: BackgroundPiece is not loaded lazily with withChunkRecovery');
+  ok(/^const BackgroundPiece = lazy\(backgroundPiece\);$/m.test(app), 'App.tsx: the piece is not rendered from the marked loader');
   ok(arm >= 0 && lazyPiece >= 0 && arm < lazyPiece, 'App.tsx: the latch must be armed before the piece is referenced');
   ok(/<BackgroundBoundary>[\s\S]*<BackgroundPiece[\s\S]*<\/BackgroundBoundary>/.test(app), 'App.tsx: BackgroundPiece is not rendered inside BackgroundBoundary');
   ok(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
@@ -51,6 +52,23 @@ const ok = (bedingung, text) => {
     ok(!new RegExp(`from "@/app/hooks/${hook}"`).test(app), `App.tsx imports ${hook} again — it belongs to the background piece`);
   }
   ok(!/startDeviceSync\(/.test(app), 'App.tsx starts device sync itself again — that belongs to the background piece');
+
+  // Schritt F: the event and state surfaces come from the piece, never statically.
+  const piece = lies('src/app/components/BackgroundPiece.tsx');
+  const surfaces = [...piece.matchAll(/^export \{ (?:default as )?(\w+) \} from "@\/app\/components\/(\w+)";$/gm)];
+  ok(surfaces.length >= 12, `BackgroundPiece.tsx: surface re-exports not found (${surfaces.length})`);
+  for (const [, name, file] of surfaces) {
+    ok(!new RegExp(`from "@/app/components/${file}"`).test(app), `App.tsx imports ${file} statically again — it would pull it back before the first paint`);
+    ok(new RegExp(`^const ${name} = lazy\\(\\(\\) => backgroundPiece\\(\\)\\.then\\(\\(m\\) => \\(\\{ default: m\\.${name} \\}\\)\\)\\);$`, 'm').test(app),
+      `App.tsx: ${name} is not loaded from the background piece`);
+    const uses = [...app.matchAll(new RegExp(`<${name}\\b`, 'g'))].map((m) => m.index);
+    ok(uses.length > 0 && uses.every((i) => app.slice(Math.max(0, i - 12), i) === '<AfterPaint>'), `App.tsx: <${name}> is not wrapped in <AfterPaint> — waiting for it would blank the app`);
+  }
+  const gates = ['AccountLockedModal', 'LockScreen', 'SecurityGateScreen', 'UpdateRequiredScreen', 'NativeUpdateRequiredScreen', 'IncomingCallBanner'];
+  for (const gate of gates) {
+    ok(new RegExp(`^import [^;]*\\b${gate}\\b[^;]* from "@/app/components/${gate}";$`, 'm').test(app), `App.tsx: the gate ${gate} is no longer static — it must stand in the first frame (S16)`);
+    ok(!surfaces.some(([, name]) => name === gate), `BackgroundPiece.tsx re-exports the gate ${gate}`);
+  }
 }
 
 // ── 2. The order inside the piece ────────────────────────────────────────────
