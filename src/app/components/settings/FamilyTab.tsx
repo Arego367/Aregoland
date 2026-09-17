@@ -408,7 +408,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [removeGuardianTarget, setRemoveGuardianTarget] = useState<{ id: string; name: string } | null>(null);
   const [removingGuardian, setRemovingGuardian] = useState(false);
   // Die Absage im Verwalter-Entfernen-Dialog. Sie steht unter dessen Knopf und
-  // hält den Dialog offen (`0 App Modul.md` 0.1.56) — vorher schloss er sich,
+  // hält den Dialog offen (`0 App Module.md` 0.1.56) — vorher schloss er sich,
   // und ein Toast trug den Grund fünf Sekunden lang davon, während in der Liste
   // der Verwalter unverändert stand.
   const [removeGuardianError, setRemoveGuardianError] = useState<string | null>(null);
@@ -1577,7 +1577,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // 1764: A value missing from the mirror is UNKNOWN on this device — nobody
     // set it, or another guardian did and it has not arrived. The two cannot be
     // told apart, so a row never shows the built-in default as if it were known
-    // (`0 App Modul.md` 0.1.65). The default only remains where something has to
+    // (`0 App Module.md` 0.1.65). The default only remains where something has to
     // be sent whole (notifications, quiet hours): the dialog says so.
     const notifKnown = !!childGuardianSettings.notifications;
     const quietHoursKnown = !!childGuardianSettings.quiet_hours;
@@ -2460,7 +2460,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   {/* Ohne Schlüssel des Kindes kann hier NICHTS verschlüsselt
                       zugestellt werden — das ist ein Zustand, kein Ergebnis eines
                       Knopfdrucks. Er steht darum sichtbar über den Reglern und
-                      bleibt, solange er gilt (`0 App Modul.md` 0.1.56, Abgrenzung
+                      bleibt, solange er gilt (`0 App Module.md` 0.1.56, Abgrenzung
                       „Zustand statt Handlung"); vorher erfuhr man ihn erst NACH
                       einem Tipp, und der Toast war nach vier Sekunden weg. */}
                   {/* Ansage-Bereich steht vorher schon da (0.1.64): der Zustand kann umspringen,

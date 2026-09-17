@@ -3,7 +3,7 @@ import { stableBoundingBox } from "./stable-box";
 
 /**
  * Der Schalter „Meine Einstellungen beilegen" im Beilegen-Bereich des Support-Chats
- * (2 Mein Konto Modul.md 2.3.1) am echt gerenderten `SupportChatTab`.
+ * (2 Account Module.md 2.3.1) am echt gerenderten `SupportChatTab`.
  *
  * Warum es diesen Test gibt: Die Zusage an den Nutzer ist „du siehst vorher im
  * Klartext, was mitgeht". Die trägt nur, wenn DREI Dinge zusammen stimmen — und

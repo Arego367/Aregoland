@@ -523,7 +523,7 @@ export function isFskVerified(fsk: FskStatus | null): boolean {
 // eine Stufe, und wer sie nicht hat, sieht die Funktion **gar nicht** — nicht
 // gesperrt, nicht ausgegraut, kein Hinweis „ab 18 verfügbar".
 //
-// Der verbindliche Katalog steht in `Doku/Agenten/FSK-Stufen.md`. Gebaut ist er
+// Der verbindliche Katalog steht in `Doku/Rules/FSK-Levels.md`. Gebaut ist er
 // an zwei Stellen: `FSK_REQUIRED` in `signaling-server/server.js` (dort wird
 // ENTSCHIEDEN) und `lib/fsk-catalog.ts` in der App (dort wird nur AUSGEBLENDET —
 // Höflichkeit, kein Schutz). Wer hier wieder „keine Kachel-Schlösser" liest,

@@ -4,7 +4,7 @@ import { test } from './fixtures/account-fixture';
 /**
  * R3 an der Vollbild-Sperre, wenn beim Sperren schon eine Überlagerung offen
  * stand: der Sperr-Schirm bleibt bedienbar, die App darunter bleibt still
- * (Aufgabe 1732, Card 0.60 in `0 App Modul.md`).
+ * (Aufgabe 1732, Card 0.60 in `0 App Module.md`).
  *
  * WARUM DIESER LAUF EXISTIERT. Menü und Dialog legen beim Aufgehen zwei Riegel
  * an den Dokument-Rumpf: `body` auf `pointer-events: none` und `aria-hidden`

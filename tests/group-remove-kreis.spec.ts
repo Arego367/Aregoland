@@ -356,7 +356,7 @@ test('Kreis: Bereiche im Verwalten-Blatt mit der Maus umsortieren', async ({ pag
  * Mitglieder". Wer keine Liste sieht, ist also nicht auf diesem Schirm. Und in
  * den Kreis, wo die Gruppe entsteht und lebt, führte kein Weg dorthin: der
  * einzige lebende Einstieg war ein unbeschrifteter Tipp auf den Chat-Kopf
- * (`4 Menschen Modul.md` 4.15), und das Verwalten-Blatt daneben trug
+ * (`4 People Module.md` 4.15), und das Verwalten-Blatt daneben trug
  * Bereichs-Schalter und „Gruppe entfernen", aber nichts über Mitglieder.
  *
  * Das ist derselbe Befund wie oben im Kopf dieser Datei, eine Tür weiter — und

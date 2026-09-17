@@ -289,7 +289,7 @@ async function jsonOrThrow(res: Response, op: string): Promise<unknown> {
 // Strategie (A2): Jede Lese-Funktion bildet ihr Ergebnis zuerst aus dem lokalen
 // Index. Ist die jeweilige Sicht im Index leer, holt sie den Server-Stand als
 // Quelle (Backfill in den Index, damit nichts verschwindet, solange der Index
-// noch leer ist — `Aufgaben.md`/524a). Schlägt der Server-Aufruf fehl (z.B. nach
+// noch leer ist — `Tasks.md`/524a). Schlägt der Server-Aufruf fehl (z.B. nach
 // dem Server-Abbau in A6), liefert die Funktion das — dann maßgebliche — leere
 // Index-Ergebnis. Schreibwege (commit/rename/…) spiegeln in A3 in den Index;
 // bis dahin gibt es ein schmales Fenster, in dem ein frisch am Server

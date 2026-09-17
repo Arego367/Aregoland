@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Der zusammengelegte Sicherheits-Bereich (Aufgabe 1011b, 2 Mein Konto Modul.md
+ * Der zusammengelegte Sicherheits-Bereich (Aufgabe 1011b, 2 Account Module.md
  * 2.8.6) an den echt gerenderten Seiten.
  *
  * Warum es diesen Test gibt: Dasselbe Thema lag auf zwei Seiten — PIN,

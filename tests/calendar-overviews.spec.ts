@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Die Gesamt-Listen im Alltag (5 Alltag Modul.md 5.65) — je ein Vollbild-
+ * Die Gesamt-Listen im Alltag (5 Day Module.md 5.65) — je ein Vollbild-
  * Überblick über ALLE Termine / Aufgaben / Listen, geöffnet aus dem Drei-Punkte-
  * Menü. Geprüft wird Aras' Kern-Vorgabe (Aufgabe 842): Vergangenes/Erledigtes
  * steht OBEN, der Anlege-Knopf in der MITTE bei „jetzt", Kommendes UNTEN — und

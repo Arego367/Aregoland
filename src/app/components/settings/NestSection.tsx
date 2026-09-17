@@ -14,7 +14,7 @@
  * (`nest-distribution.ts`) bzw. der Geräte-Liste; die „M Wolken"-Zahl ergänzt
  * Schritt D (Wolke-Zuweisung pro Bereich) — bis dahin nur „auf N Geräten".
  *
- * Struktur A (0 App Modul.md): Karten-Liste aus `CollapsibleSection variant="card"`
+ * Struktur A (0 App Module.md): Karten-Liste aus `CollapsibleSection variant="card"`
  * mit `SectionTile`, Optionen als kanonische `RadioCardGroup`, Status als
  * `StatusCard`.
  */

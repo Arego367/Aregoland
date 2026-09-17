@@ -49,7 +49,7 @@
  * Grenze des Konto-Schlüssel-Modells überall". Das beschrieb, es beschloss
  * nichts — und es stimmt nicht mehr: beim Entfernen wechselt der
  * Konto-Schlüssel, und ein abgelöster weist in keinem Glied dieser Kette mehr
- * aus (`verifyAccountKeyCertificate`, Card `4 Menschen Modul.md` 4.118). Der
+ * aus (`verifyAccountKeyCertificate`, Card `4 People Module.md` 4.118). Der
  * Beleg trägt die Nachfolge-Kette mit, damit jeder Empfänger die Ablösung kennt.
  *
  * RESTFLÄCHE (**P14**):

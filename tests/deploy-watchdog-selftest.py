@@ -242,7 +242,7 @@ print("Wiederhol-Fenster der Messung (gegen die SSH-Drossel des App-Servers):")
 # Anlass: Lauf 3182 (25.08.2026). Die Messung hatte DREI Versuche im 20-s-Takt,
 # zusammen 40 s Spanne. Auf Port 1612 des App-Servers laeuft ein Einbruchs-Flood;
 # sshd wirft dann Verbindungen weg, BEVOR sich jemand anmeldet, in Episoden bis
-# 66 s (0 App Modul.md 0.43). 40 s Spanne liegen INNERHALB einer Episode — die
+# 66 s (0 App Module.md 0.43). 40 s Spanne liegen INNERHALB einer Episode — die
 # drei Versuche waren also keine drei Proben, sondern drei Blicke auf denselben
 # Augenblick. Ueber 303 Laeufe gemessen: Versuch 1 scheiterte 17x, Versuch 2 noch
 # 2x, Versuch 3 noch 1x — und dieses eine Mal legte ein 40-Sekunden-Zucker den

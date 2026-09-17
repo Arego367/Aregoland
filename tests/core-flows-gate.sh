@@ -33,7 +33,7 @@
 # Arbeitsplatz gruen ist, kann dort rot sein, und dann steht der Deploy fuer ALLE
 # (Fehler #105/#106: fuenf Gate-Laeufe rot, fuenf Commits liegengeblieben,
 # 2 h 23 min). NACHGESCHLAGEN, NICHT ERINNERT — welche Maschine das ist, steht in
-# der Doku (Agenten/Server.md -> Forgejo-Server); sie kann morgen eine andere sein.
+# der Doku (Operations/Server.md -> Forgejo-Server); sie kann morgen eine andere sein.
 #
 # DIE HAUPTFASSUNG IST SEIT 1577 DIESELBE WIE IN PRODUKTION, und das ist keine
 # Zusage, die hier im Kommentar verrottet: `tests/node-major-guard.sh` haelt in
@@ -60,7 +60,7 @@
 # steht auf 22.22.1 (nachgemessen) — also auf der Seite, die bricht; die Wache
 # laesst ihn durch, weil sie nur die Hauptnummer vergleicht. "Gleiche Hauptnummer"
 # ist damit kein Ersatz fuer "gruen gesehen, wo das Gate laeuft", nicht einmal ein
-# Hinweis darauf. Zahlen und Gegenproben: Card 0.54 in `0 App Modul.md`.
+# Hinweis darauf. Zahlen und Gegenproben: Card 0.54 in `0 App Module.md`.
 #
 # WOHER DIE UNDICI-ZAHLEN KOMMEN — auf zwei unabhaengigen Wegen belegt, die
 # dieselben Zahlen liefern. (1) `process.versions.undici` im OFFIZIELLEN Build:
@@ -608,7 +608,7 @@ bash tests/deploy-ssh-retry-selftest.sh || phase0_rot $? $LINENO
 # Anlass: Auf Port 1612 lief tagelang ein Einbruchs-Flood, und fail2ban sperrte
 # dabei auf Port 22 statt 1612 — die Sperr-Liste sah voll aus, die Regel hat nie
 # ein Paket beruehrt. Gemerkt hat es niemand, weil JEDE Statusabfrage gesund
-# antwortete. Der Waechter meldet genau solche Zustaende (0 App Modul.md 0.44).
+# antwortete. Der Waechter meldet genau solche Zustaende (0 App Module.md 0.44).
 #
 # Warum das ins Netz gehoert: Der Waechter tut im Normalfall NICHTS — man sieht
 # ihm nicht an, ob er noch richtig urteilt. Verrutscht eine Regel, faellt es erst
@@ -1260,7 +1260,7 @@ SMOKE_TESTS=(
   #        Mutant `stored: true` fest -> 10x rot, GENAU B1+C1. Zwei Mutanten,
   #        drei verschiedene Halte.
   tests/child-link-ticket-speicher.smoke.mjs
-  # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Modul.md 0.1.32,
+  # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Module.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind
   #        die erste Umsetzung der Regel. Die Liste haengt seither an ZWEI Stellen
   #        — der Termin-Editor liest sie, die Kalender-Einstellungen pflegen sie.
@@ -1269,7 +1269,7 @@ SMOKE_TESTS=(
   #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
   #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
   tests/duration-presets.smoke.mjs
-  # UEBERTRAGUNGS-SCHLEUSE (894, 0 App Modul.md 0.21): die EINE Stelle, die
+  # UEBERTRAGUNGS-SCHLEUSE (894, 0 App Module.md 0.21): die EINE Stelle, die
   #        entscheidet, welche laufende Uebertragung als Naechstes ein Stueck
   #        senden darf und wie schnell. Bricht der Vorrang, kommt das Chat-Foto
   #        trotzdem an — nur eben erst nach der Sicherung; bricht die Drossel,
@@ -1624,7 +1624,7 @@ SMOKE_TESTS=(
   #        als Bau-Abfall in ~/.gradle/caches, und ein Pruefer, der mit dem
   #        naechsten Aufraeumen verschwindet, waere derselbe Fehler eine Ebene
   #        hoeher.
-  # HILFE-VERWEIS (0 App Modul.md 0.1.34): loest die dauersichtbaren Erklaer-Boxen
+  # HILFE-VERWEIS (0 App Module.md 0.1.34): loest die dauersichtbaren Erklaer-Boxen
   #        ab — die Erklaerung steht nur noch in der Anleitung, die Seite zeigt
   #        bloss hin. Damit haengt jede Erklaerung an einem Ziel, das leise
   #        wegbrechen kann: wird eine Ueberschrift in Bedienung/ umbenannt oder
@@ -5664,7 +5664,7 @@ SMOKE_TESTS=(
   # Der Mutant "eine Kategorie fehlt" war beim ersten Lauf scheinbar gruen —
   # er stand gar nicht im Baum (das Setz-Skript hatte nicht geschrieben). Von
   # Hand gesetzt, im Baum belegt und nachgemessen: 1 rot. Genau der Fall, vor
-  # dem `Agenten/Developer.md` warnt; darum steht er hier und nicht die erste
+  # dem `Agents/Developer.md` warnt; darum steht er hier und nicht die erste
   # Zahl. Der Rename-Mutant (`guardianDid` durchbenannt, 9 Stellen, im Baum
   # belegt) bleibt GRUEN. `childSettingToastText` wird dagegen importiert —
   # ein Umbenennen macht diesen Lauf rot; das ist ein Import-Bruch mit klarer
@@ -6714,7 +6714,7 @@ SMOKE_TESTS=(
   # sonst Platzhalter, nie die Kennung und nie ihr Anfang.
   tests/contact-name-no-device-id.smoke.mjs
   # NAME, DER HINAUSGEHT (1727) — der lokale Spitzname eines Kontakts darf das
-  #        Geraet nie verlassen (0 App Modul.md 0.1.60, 0.84). Anzeige- und
+  #        Geraet nie verlassen (0 App Module.md 0.1.60, 0.84). Anzeige- und
   #        Sende-Kaskade lieferten beide einen gewoehnlichen Text; gemessen
   #        wanderte der Anzeige-Wert an fuenf Stellen in etwas, das hinausgeht
   #        (Kosten, Moment-Empfaenger, Familien-Rueckbau, Kind-Freigabe). Seither
@@ -8710,7 +8710,7 @@ PLAYWRIGHT_TESTS=(
   #       zweimal `:103`, und 1378 hat die Spec umgebaut — `test.setTimeout`
   #       wanderte auf 149, auf 103 steht seitdem `};`. Der Symbolname trug die
   #       Angabe ohnehin schon; die Zahl daneben war die einzige Haelfte, die
-  #       falsch werden konnte (Meldung des Deckblatts 1378, `AL Inhalt.md` →
+  #       falsch werden konnte (Meldung des Deckblatts 1378, `CC Contents.md` →
   #       Raus-Liste). Wer hier wieder eine Nummer eintraegt, baut die Falle neu
   #       ein.
   #
@@ -9733,7 +9733,7 @@ PLAYWRIGHT_TESTS=(
   #       Groesse weggelassen → jeweils rot.
   tests/language-settings.spec.ts
   # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
-  #       (0 App Modul.md 0.1.50). Gemessen wird die gezeichnete Kante
+  #       (0 App Module.md 0.1.50). Gemessen wird die gezeichnete Kante
   #       (`padding-inline` aus getComputedStyle), nicht der Klassenname: `p-4`
   #       und `px-4` sind dasselbe, und derselbe Klassenname ergibt in zwei
   #       Elternteilen zwei Kanten. Dieselbe Bruchart wie die EAA-Basics — den
@@ -9754,7 +9754,7 @@ PLAYWRIGHT_TESTS=(
   #       Stand: 12 von 12 gruen, kein Flaky.
   tests/seitenrand.spec.ts
   # EAA — Toast mit Aktions-Knoepfen an der Tastatur. Der Toast-Baustein
-  #       (0 App Modul.md 0.1.20) traegt die Antwort-Knoepfe auf Anfragen, die
+  #       (0 App Module.md 0.1.20) traegt die Antwort-Knoepfe auf Anfragen, die
   #       eine Antwort brauchen: „Annehmen"/„Ablehnen" einer Haus-Beitrittsanfrage,
   #       „Zulassen"/„Ablehnen" der Kind-Aktionsanfrage. Trug derselbe Toast
   #       zusaetzlich ein Antipp-Ziel, fing der Rahmen als Knopf das Enter/Space
@@ -9823,7 +9823,7 @@ PLAYWRIGHT_TESTS=(
   #       zurueck am gesperrten Eintrag und `img` aus der Tipp-Ausnahme -> genau
   #       die zwei zugehoerigen Tests rot, zurueckgedreht -> gruen. ~45 s.
   tests/sending-state-ui.spec.ts
-  # EAA — GESPERRTER MENUE-EINTRAG AN DER TASTATUR (0 App Modul.md 0.1.33).
+  # EAA — GESPERRTER MENUE-EINTRAG AN DER TASTATUR (0 App Module.md 0.1.33).
   #       Bei einem gesperrten Eintrag IST die Aufschrift der Grund (P14,
   #       „Nur Gruender und Admins koennen Raeume anlegen"). Ein Eintrag, der nie
   #       scharf wird, wird in einem `role="menu"` nie vorgelesen — fuer Tastatur
@@ -9845,7 +9845,7 @@ PLAYWRIGHT_TESTS=(
   #       Auswahl-Feld auf `reachable` (dort auch select-menu.spec rot).
   #       Ohne Browser-Anmeldung und ohne WebRTC -> ~55 s, deterministisch.
   tests/menu-locked-entry.spec.ts
-  # EAA — Rand-Kontrast der Bedienelemente (0 App Modul.md 0.1.2 →
+  # EAA — Rand-Kontrast der Bedienelemente (0 App Module.md 0.1.2 →
   #       --line-strong). Ein Feld hebt sich vom Seitengrund weder durch seine
   #       Flaeche (1,04:1) noch durch seinen Rand ab, solange der Rand aus
   #       --line kommt (1,4:1 hell / 1,5:1 dunkel) — wer schlecht sieht, erkennt
@@ -9865,7 +9865,7 @@ PLAYWRIGHT_TESTS=(
   #       zurueckgedreht → gruen. Ohne Browser-Anmeldung und ohne WebRTC → ~4 s,
   #       deterministisch.
   tests/field-border-contrast.spec.ts
-  # SCHRIFTFARBE DES HAUSES (0 App Modul.md 0.1.42) — die Flaeche gehoert dem
+  # SCHRIFTFARBE DES HAUSES (0 App Module.md 0.1.42) — die Flaeche gehoert dem
   #       Nutzer, also auch die Aufschrift darauf. Gemessen wird die FARBE am
   #       Bildpunkt der echten Haus-Kachel, nicht der Klassen-Name: ein
   #       `text-white` neben einer Text-Rolle im selben Attribut sieht richtig
@@ -9879,7 +9879,7 @@ PLAYWRIGHT_TESTS=(
   #       Aufschrift-Klasse in `renderSpaceCard` entfernt → beide rot;
   #       zurueckgedreht → gruen. Ohne Anmeldung und ohne WebRTC → ~12 s.
   tests/space-text-color.spec.ts
-  # HAUS-LOOK (0 App Modul.md 0.1.54, 6.86) — die REICHWEITE, die kein Smoke
+  # HAUS-LOOK (0 App Module.md 0.1.54, 6.86) — die REICHWEITE, die kein Smoke
   #       sieht. Gemessen werden die Farb-Kanaele an `<html>` (dort sitzt das
   #       Erscheinungsbild): im Haus die des HAUSES, davor und danach die des
   #       NUTZERS. Der Rueckfall ist der eigentliche Grund fuer den Test —
@@ -9927,7 +9927,7 @@ PLAYWRIGHT_TESTS=(
   #       stillgelegt, Fehlschlag wieder als „aus" gezeigt, Aufklappen wieder
   #       auf den POST gelegt. Netz vollstaendig abgefangen, kein WebRTC → ~12 s.
   tests/caldav-feed-state.spec.ts
-  # ZAHLEN-FELD OHNE NATIVE FORM (0 App Modul.md 0.1.31) — der stille
+  # ZAHLEN-FELD OHNE NATIVE FORM (0 App Module.md 0.1.31) — der stille
   #       Zahlendreher beim Geld. Solange das Feld ein `<input type="number">`
   #       war, raeumte der BROWSER den getippten Wert auf, bevor der Baustein
   #       ihn sah: ob „2,50" eingebbar ist, entschied damit die Sprache des
@@ -9955,7 +9955,7 @@ PLAYWRIGHT_TESTS=(
   #       Einheit gerechnet → die zugehoerigen 2 rot; zurueckgedreht → gruen.
   #       Ohne Browser-Anmeldung und ohne WebRTC → ~18 s, deterministisch.
   tests/number-field.spec.ts
-  # HILFE-VERWEIS, SPRUNG INS KAPITEL (0 App Modul.md 0.1.34) — die Haelfte, die
+  # HILFE-VERWEIS, SPRUNG INS KAPITEL (0 App Module.md 0.1.34) — die Haelfte, die
   #       man am Code NICHT sieht. Der Verweis loest die dauersichtbaren
   #       Erklaer-Boxen ab; die Erklaerung steht nur noch in der Anleitung. Damit
   #       haengt alles daran, dass der Sprung im ECHTEN Aufbau sitzt: die
@@ -10356,7 +10356,7 @@ PLAYWRIGHT_TESTS=(
   #       vorgetaeuscht), deterministisch.
   tests/antrag-unterschrift.spec.ts
   # TERMIN-DAUER — erste Umsetzung von "Waehlen und Verwalten trennen"
-  #       (0 App Modul.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
+  #       (0 App Module.md 0.1.32) am echten Termin-Formular. Die Dauer-Liste tat
   #       frueher beides gleichzeitig: an jeder Zeile ein Loeschen-Kreuz, unten
   #       ein Anlege-Feld. Ein Loeschen-Kreuz mitten in einer Auswahl trifft man
   #       beim Tippen versehentlich, und der Vorschlag ist still weg. Geprueft:
@@ -10372,12 +10372,12 @@ PLAYWRIGHT_TESTS=(
   # VERWALTUNGS-BLATT — die Sheet-Huelle EntityManagerSheet.tsx traegt SECHS
   #       Verwalter im Alltag (Termine, Aufgaben, Listen, Zeitbloecke,
   #       Geburtstage, Termin-Anfragen); geprueft wird sie am Zeitblock-Editor
-  #       (5 Alltag Modul.md 5.10). Anlass war Support #90: unten stand ein
+  #       (5 Day Module.md 5.10). Anlass war Support #90: unten stand ein
   #       blauer "Fertig"-Knopf, der nur schliesst — er sah aus wie die
   #       Haupt-Aktion, wurde gedrueckt, und der Zeitblock wurde nie angelegt.
   #       Genau die "leise kaputt"-Klasse: am Bild sieht man einem Knopf nicht
   #       an, dass er nichts tut. Geprueft: kein beschrifteter Fuss-Knopf, der
-  #       bloss schliesst (0 App Modul.md 0.1.8), der Anlege-Weg klappt die Form
+  #       bloss schliesst (0 App Module.md 0.1.8), der Anlege-Weg klappt die Form
   #       wirklich auf und ihr Namensfeld traegt die SICHTBARE Beschriftung
   #       (0.1.37), und das X im Kopf hat Screenreader-Namen, 44x44 px (EAA) und
   #       loest per Enter aus (WCAG 2.1.1).
@@ -10613,7 +10613,7 @@ PLAYWRIGHT_TESTS=(
   # SCHON GIBT, TRAEGT KEINE STUFE. Der Katalog stuft „Gruppe anlegen" (12) und
   # sonst nichts im Kreis — was der Kreis selbst mitbringt (Kinder-Bereich,
   # Taschengeld, Familien-Belohnung, Momente) bleibt ohne Stufe
-  # (Doku/Agenten/FSK-Stufen.md → „Alltag, Kreis, Tagebuch"), und
+  # (Doku/Rules/FSK-Levels.md → „Alltag, Kreis, Tagebuch"), und
   # gefragt wird beim ANLEGEN einer Gruppe (`groupAdmission`), nicht beim
   # Reden in einer, die schon da ist.
   #
@@ -11433,7 +11433,7 @@ PLAYWRIGHT_TESTS=(
   # Die drei Specs hier zusammen: ohne WebRTC ~16 s unter Gate-Bedingungen (CI=1),
   # deterministisch — kein Retry noetig (26 Faelle, mit 1077 neu gemessen).
   tests/lock-screen.spec.ts
-  # OBERFLAECHE — der Notfall-Weg aus beiden Sperren oben (1033, 0 App Modul.md
+  # OBERFLAECHE — der Notfall-Weg aus beiden Sperren oben (1033, 0 App Module.md
   # 0.27). Er ist reine Information: Nummern und Links aus den acht Kategorien,
   # deren Nummern niemand auswendig kennt — kein Schutzversprechen. Der Grund,
   # warum er trotzdem ins Gate gehoert, ist gerade das: sein Ausfall faellt von
@@ -11867,7 +11867,7 @@ PLAYWRIGHT_TESTS=(
   # Feld erst nach dem Kamerastart setzen (= der echte Fehler) -> 2 von 2 rot.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 12 von 12 gruen, kein Flaky.
   tests/scanner-region-appears.spec.ts
-  # AUSKUNFT MIT HARDWARE-SCHLUESSEL (1178, `2 Mein Konto Modul.md` 2.6.7) —
+  # AUSKUNFT MIT HARDWARE-SCHLUESSEL (1178, `2 Account Module.md` 2.6.7) —
   # der Bruch, den kein Klick-Test sieht. `collectGdprExportFull` holte seine
   # beiden Server-Teile per `Promise.all`; beide signieren vorher, und bei einem
   # Passkey-Konto ist jede Signatur ein `navigator.credentials.get()`. Davon
@@ -11906,7 +11906,7 @@ PLAYWRIGHT_TESTS=(
   # Gegenprobe vor dem Eintragen: die Bedingung umgedreht -> alle 3 rot,
   # zurueckgedreht -> gruen.
   tests/gdpr-export-two-prompts.spec.ts
-  # „HEUTE" IM ALLTAG (1388, `5 Alltag Modul.md` 5.3) — der Knopf in der
+  # „HEUTE" IM ALLTAG (1388, `5 Day Module.md` 5.3) — der Knopf in der
   #       Kalender-Werkzeugleiste und sein Sprung. Er ist zweimal umgezogen:
   #       06.08.2026 aus der Leiste ins Profil-Menue (Platz), 28.08.2026 zurueck
   #       in die Leiste, weil Aras ihn im Menue nicht gefunden hat (Support #118:

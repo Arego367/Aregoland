@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * „Heute" im Alltag — der Knopf in der Werkzeugleiste und sein Sprung (5 Alltag
- * Modul.md 5.3).
+ * „Heute" im Alltag — der Knopf in der Werkzeugleiste und sein Sprung (5 Day
+ * Module.md 5.3).
  *
  * **Warum es diesen Lauf gibt.** „Heute" ist zweimal umgezogen: am 06.08.2026
  * aus der Werkzeugleiste ins Profil-Menü (Platz in der Leiste), am 28.08.2026

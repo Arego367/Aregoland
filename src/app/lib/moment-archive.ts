@@ -1,7 +1,7 @@
 /**
  * Momente-Archiv — der KALTE Bestand des Kreis-Feeds.
  *
- * Doku: `11 Kreis Modul.md` → 11.8 (Deckel) und 11.39 (dieses Archiv).
+ * Doku: `11 Circle Module.md` → 11.8 (Deckel) und 11.39 (dieses Archiv).
  *
  * WARUM ES DAS GIBT: Der Feed (`aregoland_moments`) hält die neuesten 200
  * Momente im Schlüssel-Speicher. Bis 1493 hat `writeMoments` alles darüber

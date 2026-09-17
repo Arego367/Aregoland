@@ -39,7 +39,7 @@ import {
  * das Haus von allein in Ordnung kommt, sobald wir den Anker freigegeben haben.
  *
  * Kein neuer Baustein, eine Zusammensetzung: kanonische Status-Karte
- * (`0 App Modul.md` 0.1.13) mit dem kanonischen Knopf (0.1.7).
+ * (`0 App Module.md` 0.1.13) mit dem kanonischen Knopf (0.1.7).
  */
 
 /** Bei welchem Grund ein erneuter Versuch überhaupt etwas ausrichten kann. */

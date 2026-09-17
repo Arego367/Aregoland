@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n/react";
 import { cn } from "./ui/utils";
 import Button from "./Button";
 
-// Der EINE Kasten für Text, in den NICHTS getippt wird (`0 App Modul.md`
+// Der EINE Kasten für Text, in den NICHTS getippt wird (`0 App Module.md`
 // 0.1.46): fertiger Text zum Lesen, Markieren und Kopieren — Diagnose-
 // Mitschnitte, Protokolle, Anhang-Vorschauen, maschinenlesbare Nachweise.
 //

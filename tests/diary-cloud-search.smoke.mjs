@@ -1,4 +1,4 @@
-// Smoke: „In deiner Wolke suchen" am Tagebuch (1881k, `0 App Modul.md` 0.1.69).
+// Smoke: „In deiner Wolke suchen" am Tagebuch (1881k, `0 App Module.md` 0.1.69).
 //
 // Ein Tagebuch-Medium, das auf diesem Gerät gar nicht liegt, wird auf Antippen
 // aus der eigenen Wolke geholt (`retrieveDiaryMediaFromCloud`). Abgesichert:

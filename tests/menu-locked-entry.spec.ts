@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * A locked menu entry is reachable by keyboard and announced
- * (`0 App Modul.md` 0.1.33, "Und mit der Tastatur ist er erreichbar"). For a
+ * (`0 App Module.md` 0.1.33, "Und mit der Tastatur ist er erreichbar"). For a
  * locked entry the label IS the reason (P14) — an entry that never takes the
  * roving focus is never read out in a `role="menu"`, so the reason is simply
  * not there for keyboard and screen-reader users (R5).

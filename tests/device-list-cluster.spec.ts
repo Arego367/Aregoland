@@ -3,7 +3,7 @@ import { waitForAppCss } from './stable-box';
 
 /**
  * Die Geräte-Liste zeigt den EIGENEN Profil-Cluster (Aufgabe 1131l,
- * `2 Mein Konto Modul.md` 2.7.14), am echt gerenderten `CloudDeviceBackupTab`.
+ * `2 Account Module.md` 2.7.14), am echt gerenderten `CloudDeviceBackupTab`.
  *
  * Der Befund, den dieser Test festnagelt: die Liste filterte roh mit
  * `!isSeparated`. Aus Sicht eines ABGESPALTENEN Profils ist dieser Filter

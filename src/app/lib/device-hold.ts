@@ -1,6 +1,6 @@
 /**
  * Ein weiteres Gerät eines Kindes unter 12 — gehalten bis zum Ja des Verwalters
- * (1951b, Card „2 Mein Konto Modul.md" 2.7.10, Regel `Regeln/FSK-Stufen.md`
+ * (1951b, Card „2 Account Module.md" 2.7.10, Regel `Rules/FSK-Levels.md`
  * „An additional device is held until the guardian says yes").
  *
  * Drei Seiten, eine Datei:

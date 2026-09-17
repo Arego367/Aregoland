@@ -2072,7 +2072,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Hand-Freischaltung wendet der Server erst IM Handshake an (`applyAccountFsk`,
   // siehe `auth/fsk.ts`), der Boot-`/whoami` läuft davor. Ein frisch auf 12
   // gehobenes Konto suchte dann mit `bis FSK 0` weiter und fand nichts, obwohl
-  // die Suche jeder Stufe offensteht (Katalog `Agenten/FSK-Stufen.md`,
+  // die Suche jeder Stufe offensteht (Katalog `Rules/FSK-Levels.md`,
   // „Haus-Suche") — genau die Stufe, die es nie gewählt hat, filterte sein
   // Ergebnis.
   //
@@ -7738,7 +7738,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                wenn schon ein Haus da ist. Wer noch in keinem Haus ist (also
                genau der, der suchen will) sah damit gar nichts zum Suchen und
                las das als Alters-Sperre. Gestuft ist die Suche NICHT (Katalog
-               `Agenten/FSK-Stufen.md`, „Haus-Suche"): gefiltert wird allein ihr
+               `Rules/FSK-Levels.md`, „Haus-Suche"): gefiltert wird allein ihr
                Ergebnis, am Server, nach der eigenen Stufe. `searchHidden` bleibt
                davor — das ist der Verwalter-Schalter für ein Kind unter 12 und
                das Konto, das ohnehin nirgends beitreten kann, beides aus 1129b. */
@@ -8187,7 +8187,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   // Untergrenze an der Inhalts-Spalte rutschen die Knöpfe in eine
                   // eigene Zeile, sobald es eng wird; auf einem breiten Schirm
                   // stehen sie weiter daneben. Eine Reihe, die umbricht, ist
-                  // lesbar — eine gequetschte nicht (`0 App Modul.md` 0.3).
+                  // lesbar — eine gequetschte nicht (`0 App Module.md` 0.3).
                   return (
                     <div key={ps.space_id}
                       className="flex flex-wrap items-center gap-3 p-4 bg-surface border border-line rounded-2xl"
@@ -10495,7 +10495,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
                       {/* Voller Speicher — gilt für DIESEN Kanal und bleibt
                           sichtbar, statt als Einblendung vorbeizuziehen
-                          (`0 App Modul.md` 0.1.56, „Zustand statt Handlung"). */}
+                          (`0 App Module.md` 0.1.56, „Zustand statt Handlung"). */}
                       {/* Beide Ansage-Bereiche stehen vorher schon da (0.1.64), je einer
                           pro Ton — sonst bliebe die Meldung beim Erscheinen stumm. */}
                       <InlineError>{channelStorageTrouble === 'unsaved' ? t('chat.storageFullUnsaved') : null}</InlineError>
@@ -12535,7 +12535,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             />
                             <p className="text-[10px] text-fg-muted px-0.5">{t('spaces.textColorHint')}</p>
                           </div>
-                          {/* Haus-Look (0 App Modul.md 0.1.54, 6.86): Hintergrund
+                          {/* Haus-Look (0 App Module.md 0.1.54, 6.86): Hintergrund
                               + Akzentfarbe für die App der MITGLIEDER, solange sie
                               im Haus sind. Genau diese zwei Hebel — Schrift,
                               Rundung, Dichte und Hell/Dunkel bleiben beim Nutzer.
@@ -13468,7 +13468,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           `space:publish` — die Technik behält ihren Namen.
 
                           1057d: Die findbare Stellung gibt es erst ab FSK 16 (Katalog
-                          `Agenten/FSK-Stufen.md`) — darunter steht die Möglichkeit
+                          `Rules/FSK-Levels.md`) — darunter steht die Möglichkeit
                           gar nicht da, kein grauer Knopf und kein „ab 16". Der
                           Server entscheidet es ohnehin selbst (`space:publish`),
                           das hier ist nur der Spiegel.

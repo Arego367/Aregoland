@@ -1,6 +1,6 @@
 /**
  * Faelle fuer `space-look.spec.ts` — der Haus-Look auf dem ECHTEN Haus-Schirm
- * (0 App Modul.md 0.1.54, 6 Haus Modul.md 6.86).
+ * (0 App Module.md 0.1.54, 6 Spaces Module.md 6.86).
  *
  * Der Grund-Bestand kommt aus `ui-standard-audit.base.ts` (Identitaet, Kontakte,
  * Haus „Familie Wilkat"); hier steht nur, was diesen Fall ausmacht: was im

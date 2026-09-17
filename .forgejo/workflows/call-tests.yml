@@ -27,7 +27,7 @@ name: Anruf-Regressionstest
 #
 # Dieser Workflow bleibt als MANUELL ausloesbarer Anruf-Schnelllauf bestehen
 # (workflow_dispatch) — z.B. um nur die Anruf-Schicht gezielt zu pruefen, ohne den
-# ganzen Gate-Lauf. Szenario 1 (Szenarien.md) verweist weiter auf diese Datei.
+# ganzen Gate-Lauf. Szenario 1 (Scenarios.md) verweist weiter auf diese Datei.
 #
 # Wie die Android-/Desktop-Workflows laeuft die eigentliche Arbeit per SSH auf dem
 # BAU-Server (BUILD_HOST) — dort sind Node, der Playwright-Browser und die

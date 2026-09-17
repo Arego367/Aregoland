@@ -3,7 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import { inlineText, parseText, sectionAnchor, type Block, type CellAlign, type Inline } from "@/app/lib/text-format";
 import ContentLink from "@/app/components/ContentLink";
 
-// 0 App Modul.md 0.1.28: Die EINE Anzeige für formatierten Text — Gegenstück zur
+// 0 App Module.md 0.1.28: Die EINE Anzeige für formatierten Text — Gegenstück zur
 // Formatier-Leiste (0.1.25). Kein Screen bringt seine eigene Stil-Zuordnung mit.
 // Zerlegt wird in `lib/text-format.ts`, gestylt hier: Logik und Aussehen getrennt.
 // Aussehen ausschließlich aus den Theme-Rollen (0.1.2) — keine harten Farben/px.

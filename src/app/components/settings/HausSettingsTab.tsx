@@ -329,7 +329,7 @@ function HouseEditor({
         onChange={(next) => patchFloating({ hideCallButtons: next })}
       />
 
-      {/* 3a. Haus-Look für mich abschalten (0 App Modul.md 0.1.54 Ebene 3,
+      {/* 3a. Haus-Look für mich abschalten (0 App Module.md 0.1.54 Ebene 3,
           6.86). Nur bei Häusern, die überhaupt einen Look gesetzt haben — ein
           Schalter ohne Wirkung ist schlimmer als keiner. Rein lokal, pro Haus:
           Haus A darf gefallen und Haus B nicht, und das Haus erfährt nichts

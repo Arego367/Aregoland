@@ -17,7 +17,7 @@ export function pillenBreite(n: number): number {
   return n * PILLE_MIN_PX + (n - 1) * PILLEN_ABSTAND_PX;
 }
 
-// Mehrfachauswahl (`0 App Modul.md` 0.1.38) — für MEHRERE aus einer festen
+// Mehrfachauswahl (`0 App Module.md` 0.1.38) — für MEHRERE aus einer festen
 // Menge: Wochentage einer Wiederholung, Filter, Rechte, angehakte Mitglieder.
 // Ersetzt die rohen `type="checkbox"`-Kästchen und die pro Seite neu gebauten
 // Wochentag-Knopfreihen.

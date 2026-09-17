@@ -19,7 +19,7 @@ interface ContactShareDialogProps {
   /**
    * Bestätigung nach dem Anfragen. Die Anfrage liegt beim anderen und
    * hinterlässt hier nichts Sichtbares — das Blatt bleibt darum stehen und sagt
-   * es (`0 App Modul.md` 0.1.56), statt einen Toast hinterherzuschicken.
+   * es (`0 App Module.md` 0.1.56), statt einen Toast hinterherzuschicken.
    */
   result?: string | null;
 }

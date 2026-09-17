@@ -3,7 +3,7 @@
  * Editor-Komponenten sie ohne react-refresh-Warnung importieren können.
  *
  * Die Kachel-Farbe steht NICHT hier: sie kommt aus der Icon-Palette über die
- * Farb-Auswahl (`0 App Modul.md` 0.1.42, `ColorPicker`). Das frühere
+ * Farb-Auswahl (`0 App Module.md` 0.1.42, `ColorPicker`). Das frühere
  * `WORLD_GRADIENTS` (acht harte Tailwind-Verlaufspaare) ist damit weg.
  */
 
@@ -23,7 +23,7 @@ import {
 /**
  * Die neun Symbole samt i18n-Schlüssel ihres lesbaren Namens. Der Name steht
  * bei jedem Eintrag mit dabei, nicht in einer zweiten Liste: die Symbol-Auswahl
- * (`0 App Modul.md` 0.1.47) verlangt zu jedem Symbol einen Namen in Worten —
+ * (`0 App Module.md` 0.1.47) verlangt zu jedem Symbol einen Namen in Worten —
  * ein Bild allein trägt nie die Bedeutung. Vorher stand hier der rohe Schlüssel
  * („Newspaper-Icon wählen"), also ein englischer Bezeichner in einer deutschen
  * Oberfläche.

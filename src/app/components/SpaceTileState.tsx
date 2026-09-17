@@ -1,5 +1,5 @@
 /**
- * The state of a house on its tile in the house list (0 App Modul.md 0.1.27,
+ * The state of a house on its tile in the house list (0 App Module.md 0.1.27,
  * "Ein ZUSTAND auf einer Fläche, die der Nutzer färbt").
  *
  * The tile is a solid palette tone the house picks. Our role tones

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Dauer eines Termins — Wählen und Verwalten sind getrennt
- * (`0 App Modul.md` 0.1.32, „Selbst verwaltete Möglichkeiten").
+ * (`0 App Module.md` 0.1.32, „Selbst verwaltete Möglichkeiten").
  *
  * Warum es diesen Test gibt: Die Dauer-Liste am Termin tat früher zweierlei
  * gleichzeitig — wählen UND verwalten. An jeder Zeile hing ein Löschen-Kreuz,

@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Das kanonische Zahlen-Feld aus `0 App Modul.md` 0.1.31 — der Baustein, der
+ * Das kanonische Zahlen-Feld aus `0 App Module.md` 0.1.31 — der Baustein, der
  * das native `<input type="number">` ablöst.
  *
  * Warum es diesen Test gibt: Der Schaden ist genau die Sorte, die man am Code

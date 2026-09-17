@@ -22,7 +22,7 @@
  *    verschweigen sähe aus, als wäre der Inhalt weg.
  *  Dazu **abgelaufen**, wenn das Haus eine Frist gesetzt hatte.
  *
- * Bausteine ausschließlich aus `0 App Modul.md` (**P3**): Button, Badge,
+ * Bausteine ausschließlich aus `0 App Module.md` (**P3**): Button, Badge,
  * NoticeBox, AppMenu, FullScreenDialog (über den Betrachter). EAA: aria-Label an
  * jedem Bedien-Element, 44-px-Tap-Ziele, dekorative Symbole `aria-hidden`.
  * Texte nur `de`.

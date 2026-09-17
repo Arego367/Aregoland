@@ -4,7 +4,7 @@ import { BookOpen, ChevronDown, ChevronRight } from "lucide-react";
 import Button from "./Button";
 import { requestHelpTarget } from "@/app/lib/help-target";
 
-// 0 App Modul.md 0.1.34: Der EINE Weg, wie eine Seite auf ihre Erklärung zeigt —
+// 0 App Module.md 0.1.34: Der EINE Weg, wie eine Seite auf ihre Erklärung zeigt —
 // Ersatz für die dauerhaften Erklär-Boxen (0.1.12). Statt denselben Text bei
 // jedem Besuch zu wiederholen, steht unten eine dezente Zeile, die direkt ins
 // passende Kapitel der Bedienungsanleitung springt. Die Anleitung ist die

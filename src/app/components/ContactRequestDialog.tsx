@@ -20,7 +20,7 @@ interface ContactRequestDialogProps {
   onBlock: (request: IncomingContactRequest) => void;
   /**
    * Was aus dem Annehmen wurde. Steht IM Blatt und hält es offen
-   * (`0 App Modul.md` 0.1.56) — vorher schloss es sich, und ein Toast trug die
+   * (`0 App Module.md` 0.1.56) — vorher schloss es sich, und ein Toast trug die
    * Auskunft davon, ob die Antwort schon rausging oder erst später geht.
    */
   result?: string | null;

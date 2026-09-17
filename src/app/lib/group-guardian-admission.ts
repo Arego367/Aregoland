@@ -254,7 +254,7 @@ export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
  * **Why clearing away needs a memory at all.** Dropping the held entry alone is
  * not a way to clear anything: the first group message of the same group parks
  * it again (`onGroupMessage` files nothing without the level, so the packet
- * returns until it is filed — `11 Kreis Modul.md` 11.45). The row would be back
+ * returns until it is filed — `11 Circle Module.md` 11.45). The row would be back
  * within the minute, and the app would have said yes to something that did not
  * happen (**P16**).
  *

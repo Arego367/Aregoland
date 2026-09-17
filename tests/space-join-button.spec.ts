@@ -198,7 +198,7 @@ test.describe('Beitreten in „Häuser entdecken" (1198)', () => {
 
     // Ein „geht nicht" ohne Grund ist keine Antwort — der Server lehnt ab (403),
     // und das muss auf dem Schirm ankommen statt still zu verpuffen. Seit der
-    // Umstellung auf die Absage am Ort (`0 App Modul.md` 0.1.56) nennt sie den
+    // Umstellung auf die Absage am Ort (`0 App Module.md` 0.1.56) nennt sie den
     // Grund GETRENNT: hier hat das Haus abgelehnt, also sagt sie genau das —
     // und nicht mehr „bitte versuche es erneut", was bei einer Ablehnung ins
     // Leere läuft.

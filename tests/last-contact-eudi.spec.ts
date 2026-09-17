@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Eskalation der Tage-Sperre (Aufgabe 1011c, 2 Mein Konto Modul.md 2.8.6).
+ * Eskalation der Tage-Sperre (Aufgabe 1011c, 2 Account Module.md 2.8.6).
  *
  * Warum es diesen Test gibt: Bis hierher öffnete sich die Sperre „letzter
  * Kontakt zu lange her" von selbst, sobald wieder Kontakt bestand — es reichte
@@ -20,7 +20,7 @@ import path from 'node:path';
  *   - der Riegel liegt im Speicher und hält den Neustart aus
  *   - der EUDI-Hash öffnet sie; ein falscher Hash nicht
  *   - der Notfall-Knopf ist am Sperrbildschirm da und zeigt die Anlaufstellen
- *     wirklich sichtbar (0 App Modul.md 0.27 — reine Information: Nummern und
+ *     wirklich sichtbar (0 App Module.md 0.27 — reine Information: Nummern und
  *     Links, deren Ausfall von selbst niemandem auffiele)
  *   - Einrichtungs-Sperre: unter FSK 18 GAR NICHT da (1057m, Katalog-Regel 1);
  *     mit FSK 18 nur nach richtig eingetipptem Hash; einmal an bleibt sie auf

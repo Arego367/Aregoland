@@ -4,7 +4,7 @@ import path from 'node:path';
 
 /**
  * Notfall-Hilfe aus der PIN-Sperre und dem Sicherheits-Gate heraus
- * (0 App Modul.md 0.27).
+ * (0 App Module.md 0.27).
  *
  * Warum es diesen Test gibt: Der Weg ist reine Information — Nummern und Links
  * aus den acht Kategorien, deren Nummern niemand auswendig kennt. Genau darum

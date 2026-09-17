@@ -1,5 +1,5 @@
 // Ein weiteres Gerät eines Kindes unter 12 bekommt vor dem Ja des Verwalters
-// NICHTS vom Konto (1951b, `2 Mein Konto Modul.md` 2.7.10).
+// NICHTS vom Konto (1951b, `2 Account Module.md` 2.7.10).
 //
 // Den Halt am Server misst `signaling-server/child-device-hold.smoke.mjs`. Der
 // Server sieht den Konto-Anker aber nie — ob er das neue Gerät erreicht,

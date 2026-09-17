@@ -1,4 +1,4 @@
-// Guard: `localStorage` behind the device vault (1841a, `0 App Modul.md` 0.88).
+// Guard: `localStorage` behind the device vault (1841a, `0 App Module.md` 0.88).
 //
 // Runs the real vault module against a Storage stand-in that behaves like the
 // browser's where it matters here: methods on the prototype, `length` as a

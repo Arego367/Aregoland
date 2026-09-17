@@ -4,7 +4,7 @@
  * sich die nackten Import-Namen (react, @/…) wie im echten App-Code auf.
  * Vorbild: `text-field.mount.ts`.
  *
- * Gemountet wird das kanonische Zahlen-Feld (`0 App Modul.md` 0.1.31) in seinen
+ * Gemountet wird das kanonische Zahlen-Feld (`0 App Module.md` 0.1.31) in seinen
  * beiden Ausprägungen: mit Nachkommastellen (Geld, Tempo) und ohne
  * (Stückzahl). Der Bogen ist absichtlich höher als das Fenster — nur in einem
  * scrollbaren Bogen lässt sich zeigen, dass das Mausrad den Wert NICHT mehr

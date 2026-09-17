@@ -17,9 +17,9 @@ import LockEmergencyPanel, {
  * ihn dann nicht mehr). Reversibel, kein Eingabe-Element.
  *
  * Liegt als `fixed`-Vollbild außerhalb der App-Schale → rückt sich per
- * `safe-area` selbst um die System-Streifen ein (0 App Modul.md 0.3).
+ * `safe-area` selbst um die System-Streifen ein (0 App Module.md 0.3).
  *
- * Der Weg zur Notfall-Hilfe steht auch hier (0 App Modul.md 0.27) — und gerade
+ * Der Weg zur Notfall-Hilfe steht auch hier (0 App Module.md 0.27) — und gerade
  * hier passt er am besten: Dieser Bildschirm sperrt zu, WEIL keine Verbindung
  * besteht, und eine Telefonnummer ist genau das, was ohne Internet noch
  * funktioniert. Die Liste liegt lokal (`emergencyContacts.ts`) und wird IN

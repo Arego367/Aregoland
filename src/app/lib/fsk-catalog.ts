@@ -2,7 +2,7 @@
  * FSK-Katalog der Oberfläche (1057d).
  *
  * Spiegel der Server-Tabelle `FSK_REQUIRED` in `signaling-server/server.js`. Der
- * verbindliche Katalog steht in `Doku/Agenten/FSK-Stufen.md`; hier liegt nur die
+ * verbindliche Katalog steht in `Doku/Rules/FSK-Levels.md`; hier liegt nur die
  * Fassung, die die Oberfläche zum Ausblenden braucht.
  *
  * **Diese Datei entscheidet nichts.** Sie blendet aus — das ist Höflichkeit, kein
@@ -41,7 +41,7 @@ export const FSK_REQUIRED: Record<string, number> = {
   "tile:world": 0,       // Welt — Inhalte nach eigener Stufe gefiltert
   "tile:cloud": 0,       // Wolke — eigenes Gerät/Nest harmlos, Fremd-Anbieter siehe unten
   // 1354: von 18 auf 0. Die 18 war mit Art. 28 DSA begründet — der bindet uns
-  // nach Art. 19 gar nicht (`Doku/Agenten/Rechtspflichten.md`), und er zielt auf
+  // nach Art. 19 gar nicht (`Doku/Rules/Legal-Duties.md`), und er zielt auf
   // Werbung und Druck, nicht auf eine stehende Seite mit einer IBAN. Aras,
   // 1354g: „Das mit der Spende für mich ist keine Aufforderung." Getragen wird
   // die 0 davon, dass die Spende DARIN ihre eigene Stufe trägt (`money:donate`,
@@ -87,7 +87,7 @@ export const FSK_REQUIRED: Record<string, number> = {
   // Geld
   // 1354r: Die Kachel steht auf 0, der Spenden-Teil darin auf 12 — Aras hat ihn
   // eigens mit einer Stufe versehen, damit ein Kind die Kachel öffnen kann und
-  // nur die Spende zubleibt. Was das Merkmal deckt, steht in `9 Geld Modul.md`
+  // nur die Spende zubleibt. Was das Merkmal deckt, steht in `9 Money Module.md`
   // (9.6): Leitsatz-Karte, Überweisungs-QR, die drei Kopier-Felder, der
   // Freiwilligkeits-Hinweis und das Geräte-Banner darüber.
   //

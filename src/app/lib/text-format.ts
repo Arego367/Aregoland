@@ -2,7 +2,7 @@
  * Aregoland-Textformat — Zerleger für formatierten Text.
  *
  * Eigenbau, keine fremde Bibliothek. Zerlegt hier, angezeigt im Baustein
- * `FormattedText` (0 App Modul.md 0.1.28) — Logik und Aussehen bleiben getrennt.
+ * `FormattedText` (0 App Module.md 0.1.28) — Logik und Aussehen bleiben getrennt.
  *
  * Die Schreibweise ist die vertraute (Sternchen für fett, Strich für Listen).
  * WIR legen fest, was der Zerleger kann; niemand lernt eine neue Notation. Was
@@ -580,7 +580,7 @@ export function inlineText(nodes: Inline[]): string {
 /**
  * Sprungmarke für eine Überschrift, abgeleitet aus ihrem reinen Text.
  *
- * Damit spricht der Hilfe-Verweis (0 App Modul.md 0.1.34) ein Kapitel über
+ * Damit spricht der Hilfe-Verweis (0 App Module.md 0.1.34) ein Kapitel über
  * **seine Überschrift** an — die Bedienungsanleitung muss keine Marken pflegen,
  * und wer sie schreibt, muss von der Mechanik nichts wissen. Gleicher Text ⇒
  * gleiche Marke, auf beiden Seiten mit derselben Funktion gerechnet.

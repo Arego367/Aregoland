@@ -316,7 +316,7 @@ export default function AddDeviceByQrCard({
       ) : (
         <div className="space-y-2">
           {/* Kind unter 12: der Verwalter-Weg steht VORN, der QR-Weg bleibt
-              darunter erreichbar (`Agenten/FSK-Stufen.md` — „Zweitgerät koppeln
+              darunter erreichbar (`Rules/FSK-Levels.md` — „Zweitgerät koppeln
               trägt bewusst keine Stufe … Unter 12 führt der Verwalter-Weg — er
               sperrt aber nicht"). Ein Riegel wäre hier falsch: er schlösse die
               Konto-Rückholung nach Geräteverlust zu (P4), und die trifft gerade

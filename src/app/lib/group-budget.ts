@@ -84,7 +84,7 @@ export type BudgetItemKind = "config" | "entry";
 const CONFIG_KEY = localKey("aregoland_budget_config", { travels: "pot", pot: "budget_config" });
 const LEDGER_KEY = localKey("aregoland_budget_ledger", { travels: "pot", pot: "budget_entry" });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const BUDGET_PENDING_PREFIX = "aregoland_budget_pending_";

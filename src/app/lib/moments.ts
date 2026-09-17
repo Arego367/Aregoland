@@ -482,7 +482,7 @@ const MOMENTS_CAP = 200;
  */
 const MOMENTS_ARCHIVE_BATCH = 200;
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const MOMENTS_PENDING_PREFIX = "aregoland_moments_pending_";
@@ -499,7 +499,7 @@ function notify(): void {
 
 export function loadMoments(): Moment[] {
   // **Bewusst OHNE Nachhol-Brett** — eine der benannten Ausnahmen von der
-  // Lese-Regel aus `0 App Modul.md` 0.48 (1409n).
+  // Lese-Regel aus `0 App Module.md` 0.48 (1409n).
   //
   // Die Momente sind der eine Topf, fuer den das Brett ausdruecklich NICHT
   // gedacht ist: ein Moment mit Video passt gar nicht darauf, und grosse
@@ -746,7 +746,7 @@ function newMomentId(): string {
  * hinaus (1381). Beides gehört zusammen — ein Moment, den nur die Empfänger
  * haben, steht in keinem eigenen Feed, lässt sich nicht zurückziehen und kann
  * hier auch nichts mehr auslösen. Der Aufrufer sagt es dem Menschen als Absage
- * unter dem Knopf (`0 App Modul.md` 0.1.56) und lässt das Blatt offen, damit der
+ * unter dem Knopf (`0 App Module.md` 0.1.56) und lässt das Blatt offen, damit der
  * Entwurf nicht mit verloren geht.
  *
  * Asynchron seit 1461: die Bytes gehen ZUERST in den Medien-Speicher, erst dann

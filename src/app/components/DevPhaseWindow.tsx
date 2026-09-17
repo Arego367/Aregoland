@@ -1,5 +1,5 @@
 /**
- * Aregoland — Entwicklungs-Fenster (Card 9.7, Maßstab `0 App Modul.md` 0.1.67)
+ * Aregoland — Entwicklungs-Fenster (Card 9.7, Maßstab `0 App Module.md` 0.1.67)
  *
  * Geht AUF, wo sonst eine Bezahlung liefe: am Bezahl-Knopf, nie an der Funktion.
  * Es ist eine Entwarnung, keine Sperre — der Mensch greift nach etwas, und die

@@ -1,7 +1,7 @@
 /**
  * Momente-Medien — Foto und Kurzvideo eines Kreis-Moments.
  *
- * Doku: `11 Kreis Modul.md` → 11.37 Momente-Medien im Gerätespeicher.
+ * Doku: `11 Circle Module.md` → 11.37 Momente-Medien im Gerätespeicher.
  *
  * IndexedDB statt localStorage, aus demselben Grund wie beim Chat
  * (`chat-media.ts`) und beim Tagebuch (`diary-media.ts`): Medien sprengen das

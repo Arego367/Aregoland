@@ -4,7 +4,7 @@
  * die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Vorbild:
  * `select-menu.mount.ts`.
  *
- * Gemountet wird das kanonische Eingabefeld (`0 App Modul.md` 0.1.37) in allen
+ * Gemountet wird das kanonische Eingabefeld (`0 App Module.md` 0.1.37) in allen
  * sieben Formen: einzeilig, mehrzeilig, Passwort, Suche, Datum, Uhrzeit und
  * Code — dazu je eine Ausprägung mit Hilfszeile, mit Fehler und ohne sichtbare
  * Beschriftung, ein einzeiliges Feld mit Vorschlagsliste und ein mehrzeiliges

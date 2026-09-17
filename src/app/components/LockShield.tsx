@@ -3,7 +3,7 @@ import { OVERLAY_HOST_ATTR, ShieldedContext } from "@/app/components/ui/overlay"
 
 /**
  * Stillstellung hinter einer Vollbild-Sperre (Aufgabe 1605, Card 0.60 in
- * `0 App Modul.md`).
+ * `0 App Module.md`).
  *
  * Ein Sperr-Schirm deckt die App optisch vollständig zu — und nur optisch. Der
  * Tester hat an der echten App gemessen (Befund 1562ae): hinter der PIN-Sperre

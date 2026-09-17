@@ -12753,7 +12753,7 @@ function getAccountFsk(deviceId) {
 }
 
 /**
- * 1057c — Der Katalog aus `Doku/Agenten/FSK-Stufen.md` als Tabelle. EINE Quelle
+ * 1057c — Der Katalog aus `Doku/Rules/FSK-Levels.md` als Tabelle. EINE Quelle
  * für alle server-seitigen Alters-Riegel; wer eine Stufe ändern will, ändert sie
  * hier und im Katalog, nicht verstreut an den Endpunkten.
  *
@@ -12847,7 +12847,7 @@ const FSK_REQUIRED = {
 // gar nicht mehr, weil eine fremde ID keine gültige Signatur hat.
 //
 // 1057c — NICHT hier drin, und das ist entschieden: **Zweitgerät koppeln trägt
-// bewusst keine Stufe** (`Agenten/FSK-Stufen.md` → Mein Konto). Der erste
+// bewusst keine Stufe** (`Rules/FSK-Levels.md` → Mein Konto). Der erste
 // Entwurf nannte 12, das war falsch und ist nach 1057i im Katalog korrigiert —
 // hier steht der Grund, warum der Riegel auch server-seitig fehlt.
 //
@@ -13009,7 +13009,7 @@ function isNestRendezvousPayload(payload) {
  * sein Sync-Verkehr ist Ende-zu-Ende verschlüsselt, also für es selbst wertlos.
  *
  * Was NICHT berührt ist: „Bestand — der Zugang endet, die Stufe bleibt"
- * (`Agenten/FSK-Stufen.md`). Der Satz gilt nach unten, und nach unten ist die
+ * (`Rules/FSK-Levels.md`). Der Satz gilt nach unten, und nach unten ist die
  * Untergrenze unverändert scharf: ein Kind in einem Haus über seiner Stufe
  * verliert hier weiter den Zugang.
  */
@@ -13044,7 +13044,7 @@ function spaceFskTuerErlaubt(spaceLevels, own, door) {
  * Aras (1346): „jeder FSK 18 der sein Kind anlegt und sagt FSK 6, darf dennoch
  * kein Welt bzw. andere Kinder zuschauen ohne EUDI Bestätigung." Daraus die
  * Regel des Katalogs: „In ein Haus kommt nur, wer selbst bestätigt ist oder
- * einen bestätigten Verwalter hat" (`Agenten/FSK-Stufen.md`).
+ * einen bestätigten Verwalter hat" (`Rules/FSK-Levels.md`).
  *
  * Das Loch davor (gemessen 1345d): zwei frische Konten hoben sich GEGENSEITIG
  * über die Mauer. A erklärt B zu seinem Verwalter (nur B signiert, am `parent_id`
@@ -13083,7 +13083,7 @@ function hasConfirmedGuardian(childId) {
 // Unter FSK 12 hat das Kind kein eigenes EUDI; wer dort sonst „bestätigt", ist
 // das Kind selbst mit einem selbst gewürfelten Anker. Darum entscheidet der
 // Verwalter: bis zu seinem Ja gehört das Gerät nicht zum Konto
-// (`Regeln/FSK-Stufen.md`, „An additional device is held").
+// (`Rules/FSK-Levels.md`, „An additional device is held").
 //
 // Die Regel steht an zwei Türen des Servers: `/identity/link` hängt ein solches
 // Gerät nur mit Ja an, `/identity/confirm-device` lässt es sich nicht selbst
@@ -13295,7 +13295,7 @@ function denyIfGuardianUnconfirmed(res, guardianId) {
  * zweite Ausgang. Die Alternative wäre `join_needs_guardian` gewesen: das Kind
  * wartete dann für immer auf eine Zustimmung, die nicht kommen kann, und das ist
  * nach dem Katalog „keine Höflichkeit, sondern eine Enttäuschung". Zugleich ist
- * es der Bestands-Fall aus `Agenten/FSK-Stufen.md` („der Zugang endet, die Stufe
+ * es der Bestands-Fall aus `Rules/FSK-Levels.md` („der Zugang endet, die Stufe
  * bleibt"): Ein Kind, das schon auf 6 steht, behält seine Zahl, der Weg ins Haus
  * ist zu — und die App versteckt das Haus, statt einen Grund zu nennen.
  */
@@ -13875,7 +13875,7 @@ const GUARDED_DEVICE_IDS_SQL = `
  * Zahl davor standen sie an zwei Stellen und hätten auseinanderlaufen können,
  * ohne dass irgendwas rot wird: ein Eintrag, den die eine Tür zulässt und die
  * andere versteckt, ist für den Nutzer ein stummes „geht nicht" (**P14**).
- * Steht so im Katalog (`Doku/Regeln/FSK-Stufen.md`, „Being publicly findable").
+ * Steht so im Katalog (`Doku/Rules/FSK-Levels.md`, „Being publicly findable").
  */
 const DIRECTORY_LISTING_MIN_FSK = 16;
 
@@ -21845,7 +21845,7 @@ const server = createServer(async (req, res) => {
       // hinter der Obergrenze, antwortete der Endpunkt weiter jedem, und die
       // Auskunft bliebe wortgleich dieselbe. Darum gilt hier wie an den
       // Einladungscodes „der Nachweis kommt vor der Stufe"
-      // (`Agenten/FSK-Stufen.md`) — wer daran umbaut, tauscht die beiden
+      // (`Rules/FSK-Levels.md`) — wer daran umbaut, tauscht die beiden
       // nicht. Aus demselben Grund steht er vor der Zielwert-Allowlist: alles,
       // was über das HAUS entscheidet, liegt hinter ihm.
       //
@@ -22010,7 +22010,7 @@ const server = createServer(async (req, res) => {
         // Deckel 254 statt 200: das ist die RFC-Obergrenze einer Adresse, also
         // kappt er keine gültige. Bei einem Schutz-Antrag geht das über Kosmetik
         // hinaus — der Antragsteller ist NUR über diese Adresse erreichbar
-        // (in seiner App entsteht dabei kein Anliegen, siehe `Agenten/Aufgaben.md`).
+        // (in seiner App entsteht dabei kein Anliegen, siehe `Work/Tasks.md`).
         `| **E-Mail** | ${cell(emailStr, 254)} |`,
         `| **Datum** | ${nowIso} |`,
         ``,
@@ -27511,7 +27511,7 @@ const server = createServer(async (req, res) => {
         const isFounder = !isStorageRole && !hasPersonDevice;
 
         // 1057c: HIER steht bewusst KEIN Alters-Riegel, und das ist entschieden:
-        // „Zweitgerät koppeln" trägt keine Stufe (`Agenten/FSK-Stufen.md` → Mein
+        // „Zweitgerät koppeln" trägt keine Stufe (`Rules/FSK-Levels.md` → Mein
         // Konto, korrigiert nach 1057i; die lange Begründung steht bei
         // FSK_REQUIRED). Durchgesetzt zerschlüge eine Schranke zwei gebaute Wege,
         // die es gerade UNTER FSK 12 gibt (Konto-Rettung nach Geräteverlust, P4;

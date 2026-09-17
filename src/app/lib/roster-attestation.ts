@@ -59,7 +59,7 @@ function boundAccountKeyOf(contactDeviceId: string): JsonWebKey | null {
  * solange der gebundene nicht abgelöst ist — ein anderer, nicht abgelöster
  * (`unrelated`, Bestand vor 1843). Ist der gebundene abgelöst und hat mehr als
  * ein Ende, zählt KEINER: echter Wechsel und Gegen-Wechsel des entfernten Geräts
- * sind hier nicht zu unterscheiden (Card `4 Menschen Modul.md` 4.118).
+ * sind hier nicht zu unterscheiden (Card `4 People Module.md` 4.118).
  *
  * Ohne gebundenen Schlüssel (noch nicht gebunden, Verwalter-Linie): wenigstens
  * keiner, um den gestritten wird.

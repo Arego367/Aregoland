@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 
 /**
  * Seed `localStorage` the way a real device gets its data: once, before the
- * app has ever started on it (1841a, `0 App Modul.md` 0.88).
+ * app has ever started on it (1841a, `0 App Module.md` 0.88).
  *
  * The device vault seals the key store at boot and, after it has brought an
  * existing plaintext store over, no longer believes plaintext: whoever can

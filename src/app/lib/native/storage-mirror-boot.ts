@@ -14,7 +14,7 @@
  * Dateien lesbar waren — komplett in den localStorage zurückspielen (ganz oder
  * gar nicht; ein halber Stand wäre schlimmer als ein leerer). Zurückgespielt
  * wird roh, so wie es im Browser-Speicher lag: versiegelt; geöffnet wird es
- * danach vom Tresor (`0 App Modul.md` 0.88). Ein bewusst geleertes Konto holt nichts
+ * danach vom Tresor (`0 App Module.md` 0.88). Ein bewusst geleertes Konto holt nichts
  * zurück: wipeLocalAccount() räumt den Spiegel VOR dem Reload (storage-mirror.ts).
  *
  * Scheitert die Rückholung mit Fehler, wird `window.__aregolandRestoreFailed`

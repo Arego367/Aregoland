@@ -8,7 +8,7 @@
  * schaltet jede Datenart einzeln und wählt einen Zeitraum; nur das Gewählte
  * wird geholt.
  *
- * Bausteine ausschließlich aus `0 App Modul.md` 0.1: CenteredDialog (0.1.8),
+ * Bausteine ausschließlich aus `0 App Module.md` 0.1: CenteredDialog (0.1.8),
  * SettingRow (0.1.17), ChoicePills (0.1.15), NoticeBox (0.1.12), Button (0.1.7),
  * SectionTile (0.1.11), LiveRegion (0.1.64).
  */

@@ -1,5 +1,5 @@
 /**
- * Anzeige- und Tipp-Format des Zahlen-Feldes (`0 App Modul.md` 0.1.31). Reine
+ * Anzeige- und Tipp-Format des Zahlen-Feldes (`0 App Module.md` 0.1.31). Reine
  * Funktionen, damit die Deutung der Zahl ohne Oberfläche prüfbar bleibt — wie
  * `date-field-format.ts` beim Eingabefeld (0.1.37).
  *

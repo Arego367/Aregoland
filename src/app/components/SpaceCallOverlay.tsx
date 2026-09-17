@@ -48,7 +48,7 @@ interface SpaceCallOverlayProps {
   /**
    * Was am Anruf nicht ging (Beitritt abgelehnt, Bildschirm-Teilen nicht
    * möglich). Steht IM Anruf-Bild und bleibt stehen, bis der nächste Versuch
-   * läuft (`0 App Modul.md` 0.1.56) — ein Toast wäre hier besonders schlecht:
+   * läuft (`0 App Module.md` 0.1.56) — ein Toast wäre hier besonders schlecht:
    * wer im Anruf ist, schaut auf das Bild, nicht auf den Bildschirmrand.
    */
   callError?: string | null;

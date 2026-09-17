@@ -659,7 +659,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
   // der Katalog stuft „Gruppe anlegen" (12) und sonst nichts im Kreis
-  // (`Doku/Agenten/FSK-Stufen.md` → „Alltag, Kreis, Tagebuch": was der Kreis
+  // (`Doku/Rules/FSK-Levels.md` → „Alltag, Kreis, Tagebuch": was der Kreis
   // selbst mitbringt — Kinder-Bereich, Taschengeld, Familien-Belohnung,
   // Momente — bleibt ohne Stufe): gestuft ist das ANLEGEN einer Gruppe, nicht
   // das Reden in einer, die schon da ist.
@@ -1035,7 +1035,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Warum ein Anruf nicht geht, sagt der Gruppen-Anruf der App-Ebene selbst
     // (1966ae) — hier steht nur, WO: an DIESER Gruppe, darum ihre Kennung dazu;
     // in einer Liste aus Gruppen wäre sonst nicht zu sehen, welche gemeint ist
-    // (`0 App Modul.md` 0.1.56).
+    // (`0 App Module.md` 0.1.56).
     const showReason = (text: string) => setGroupCallError({ chatId: chat.id, text });
     const reason = onStartGroupCall(
       { memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType },
@@ -1050,7 +1050,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * Absage zu einer eigenen Handlung am Moment (1381). `where` sagt, unter
    * WELCHEM Knopf sie steht — in einer Ansicht mit Herz, Kommentar und
    * Zurückziehen wäre sonst nicht zu sehen, welcher gemeint ist
-   * (`0 App Modul.md` 0.1.56).
+   * (`0 App Module.md` 0.1.56).
    */
   const [momentError, setMomentError] = useState<{ where: string; text: string } | null>(null);
   /**
@@ -1059,7 +1059,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
    * jemand schickt, wird dann nicht gespeichert und meldet sich (richtigerweise)
    * auch nicht. Dafür gibt es keinen Knopf, unter den eine Absage gehörte —
    * das steht als Status-Karte an der betroffenen Stelle und bleibt, bis es
-   * vorbei ist (`0 App Modul.md` 0.1.13).
+   * vorbei ist (`0 App Module.md` 0.1.13).
    */
   // 1445: Die Karte selbst hängt jetzt am gemeinsamen Baustein
   // (`StorageFailureNotice`) und hört dort auf `LOCAL_WRITE_EVENT`. Hier bleibt
@@ -1352,7 +1352,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           {/* Der Speicher dieses Geräts nimmt keine Momente mehr an (1381).
               Ein Zustand im Hintergrund, kein Knopfdruck — darum die Status-Karte
               an der Stelle, die er betrifft, mit dem Knopf, der ihn auflöst; sie
-              bleibt stehen, bis wieder etwas durchgeht (`0 App Modul.md` 0.1.13).
+              bleibt stehen, bis wieder etwas durchgeht (`0 App Module.md` 0.1.13).
               Der Satz sagt beides: was gerade nicht passiert UND was hilft (P14). */}
           {/* 1445: Dieselbe Karte, jetzt aus dem gemeinsamen Baustein — bis
               dahin war sie hier von Hand gebaut und die einzige ihrer Art. Die
@@ -4645,7 +4645,7 @@ function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void })
 
 /**
  * Die anzeigbare Adresse des Moment-Mediums. Die Bytes liegen seit 1461 im
- * Medien-Speicher (`moment-media.ts`, `11 Kreis Modul.md` 11.37), nicht mehr am Eintrag — geladen wird
+ * Medien-Speicher (`moment-media.ts`, `11 Circle Module.md` 11.37), nicht mehr am Eintrag — geladen wird
  * darum erst hier, und nur was gebraucht wird (**P10**). `url: null` mit
  * `settled: false` heißt: wird noch gelesen, die Stelle bleibt leer; mit
  * `settled: true`: liegt hier nicht. Nie eine kaputte Bildfläche.

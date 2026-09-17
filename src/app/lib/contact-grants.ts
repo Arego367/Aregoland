@@ -46,7 +46,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove } from "@/app/lib/sy
 import { isResurrection } from "@/app/lib/device-sync-tombstones";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const GRANTS_KEY = localKey("aregoland_call_grants", { travels: "pot", pot: "call_grant" });
@@ -259,7 +259,7 @@ export function dropCallGrantsForChildren(match: (childId: string) => boolean): 
 // wer mit wem" bleibt gewahrt: der Relay leitet nur durch, speichert nichts.
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const PENDING_CONTACT_REVOKES_KEY = localKey("aregoland_pending_contact_revokes", {

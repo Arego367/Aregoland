@@ -5,7 +5,7 @@
  * localStorage, kein Server.
  *
  * Liegt hier statt im `CalendarScreen`, weil zwei Stellen darauf zugreifen —
- * getrennt nach WÄHLEN und VERWALTEN (`0 App Modul.md` 0.1.32, „Selbst
+ * getrennt nach WÄHLEN und VERWALTEN (`0 App Module.md` 0.1.32, „Selbst
  * verwaltete Möglichkeiten"):
  *   - der Termin-Editor LIEST die Liste (Auswahl-Feld),
  *   - die Kalender-Einstellungen PFLEGEN sie (anlegen/löschen).

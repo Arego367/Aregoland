@@ -73,7 +73,7 @@ Launch-Codename. Drift-Korrekturen gewinnen bei Überschneidung.
 
 Das ältere, signalbasierte Verfahren: es riet an Textmerkmalen, welche Übersetzung
 veraltet sein könnte. Bei Arabisch waren 96 % der Treffer Fehlalarm — das ist verbrannte
-Zeit. Der Sprachen-Loop hat es deshalb ausdrücklich abgeräumt (`Agenten/Wartungs-Loop.md`);
+Zeit. Der Sprachen-Loop hat es deshalb ausdrücklich abgeräumt (`Work/Maintenance-Loop.md`);
 **`staleage.mjs` ersetzt es vollständig** und ist zugleich genauer und billiger. Die Datei
 liegt nur noch hier, um alte Befunde nachvollziehen zu können. In älteren 840er-Schritten
 wird sie noch empfohlen — dort gilt der Loop-Eintrag, nicht der Schritt.

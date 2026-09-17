@@ -72,7 +72,7 @@ test('Chat-Rumpf folgt der Farb-Tönung aus dem Erscheinungsbild', async ({ page
  *
  * Boden 4.4 statt 4.5: der aktuell niedrigste Wert ist die Verpasst-Pille mit
  * 4.46:1 im Hell-Theme — `text-danger` auf `bg-danger-soft`, exakt das
- * kanonische NoticeBox-Muster (`0 App Modul.md` 0.1.12). Der Rest fehlt an der
+ * kanonische NoticeBox-Muster (`0 App Module.md` 0.1.12). Der Rest fehlt an der
  * Rolle `--danger` selbst (hell L 0.52), nicht an diesem Screen; solange die
  * Rolle nicht entschieden ist, wird hier nichts Eigenes erfunden.
  */

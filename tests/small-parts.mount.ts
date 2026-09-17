@@ -4,7 +4,7 @@
  * die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Vorbild:
  * `select-menu.mount.ts`.
  *
- * Gemountet werden die kleinen Bausteine aus `0 App Modul.md`: Schildchen
+ * Gemountet werden die kleinen Bausteine aus `0 App Module.md`: Schildchen
  * (0.1.39), Pfadleiste (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl
  * (0.1.42), Ablesefeld (0.1.46), Symbol-Auswahl (0.1.47) und der Anlege-Knopf
  * (0.1.49). Sie hängen an keinem Screen — geprüft wird der Baustein selbst.

@@ -89,7 +89,7 @@ export default function DiscoverScreen({ onBack, onOpenProfile, onOpenQRCode, on
   const handleCreateSpace = () => {
     // Probe-Aufbau: es wird noch nichts angelegt — und genau das sagt die
     // Rückmeldung jetzt, statt „erstellt!" zu behaupten. Sie steht unter dem
-    // Knopf, der sie ausgelöst hat, und bleibt dort stehen (`0 App Modul.md`
+    // Knopf, der sie ausgelöst hat, und bleibt dort stehen (`0 App Module.md`
     // 0.1.56); der frühere Toast war nach sechs Sekunden weg, und wer ihn
     // verpasste, hielt ein Haus für angelegt, das es nie gab (**P14**: was nicht
     // ging, sagt warum). Darum springt die Ansicht auch nicht mehr zurück.

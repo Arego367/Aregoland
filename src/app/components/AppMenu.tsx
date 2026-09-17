@@ -16,7 +16,7 @@ import { cn } from "./ui/utils";
 import { composeHandlers, mergeRefs, type Align, type Side } from "./ui/overlay";
 import { MENU_ITEM_BASE, MenuSeparator, MenuSurface, menuContentClass, useMenuClose } from "./ui/menu";
 
-// EIN Menü-Look für die ganze App (`0 App Modul.md` 0.1.33) — für JEDES
+// EIN Menü-Look für die ganze App (`0 App Module.md` 0.1.33) — für JEDES
 // aufklappende Menü, egal wo es hängt: am Profil-Avatar im Kopf (0.1.1), an den
 // drei Punkten neben einem einzelnen Eintrag (Datei, Zeile in einer Liste), an
 // einem Knopf mitten in der Seite, als Halte-/Rechtsklick-Menü auf einer

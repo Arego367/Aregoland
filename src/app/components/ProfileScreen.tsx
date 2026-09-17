@@ -506,7 +506,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     setShowIdChange(false);
     if (res.ok) {
       // Kein Erfolgs-Toast: die neue AL-ID steht ab jetzt oben im Profil — der
-      // geänderte Stand IST die Rückmeldung (`0 App Modul.md` 0.1.56).
+      // geänderte Stand IST die Rückmeldung (`0 App Module.md` 0.1.56).
       setIdActionError(null);
       return;
     }
@@ -955,7 +955,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
           <div className="w-full flex flex-wrap items-center justify-center gap-2 mb-4">
               {/*
                 1057d: „Wechseln" gibt es ab FSK 12 — darunter erscheint der Knopf
-                gar nicht (Katalog `Agenten/FSK-Stufen.md`). Kein Hinweis, kein
+                gar nicht (Katalog `Rules/FSK-Levels.md`). Kein Hinweis, kein
                 grauer Knopf. Wer eine unglückliche Nummer trägt und die Stufe
                 nicht hat, geht über „AL-ID melden" — das trägt NIE eine Stufe,
                 denn wer melden will, ist gerade in Not. Entschieden wird die

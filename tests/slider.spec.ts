@@ -2,7 +2,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Der Regler aus `0 App Modul.md` 0.1.45 — der EINE Schieber der App
+ * Der Regler aus `0 App Module.md` 0.1.45 — der EINE Schieber der App
  * (`src/app/components/Slider.tsx`).
  *
  * Warum es diesen Test gibt: Der Baustein ersetzt das native

@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test';
  * Der Befund (Aras, 1587): „Warum Mia kann nicht in der Gruppe ein Moment
  * teilen?" — und auf die Rückfrage, wie es aussieht: „Fehlt der Knopf".
  *
- * Der Katalog stuft die Momente NICHT (`Doku/Agenten/FSK-Stufen.md` → „Alltag,
+ * Der Katalog stuft die Momente NICHT (`Doku/Rules/FSK-Levels.md` → „Alltag,
  * Kreis, Tagebuch": „Was der Kreis SELBST mitbringt — Kinder-Bereich,
  * Taschengeld, Familien-Belohnung, Momente —, bleibt ohne Stufe."). Gestuft ist
  * allein das ANLEGEN einer Gruppe (`groupAdmission`, unter 12 über den

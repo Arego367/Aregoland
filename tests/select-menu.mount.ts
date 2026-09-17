@@ -5,7 +5,7 @@
  * `app-toast.mount.ts`.
  *
  * Gemountet werden die kanonischen Auswahl-/Menü-Bausteine aus
- * `0 App Modul.md`: das Auswahl-Feld (0.1.32), das Menü (0.1.33), die
+ * `0 App Module.md`: das Auswahl-Feld (0.1.32), das Menü (0.1.33), die
  * Mehrfachauswahl (0.1.38) und der Aufklapp-Bereich in der Variante `inline`
  * (0.1.36).
  */

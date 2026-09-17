@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { stableBoundingBox } from "./stable-box";
 
 /**
- * 1189 — Der Support-Chat beginnt aus dem Menü IMMER neu (2 Mein Konto Modul.md
+ * 1189 — Der Support-Chat beginnt aus dem Menü IMMER neu (2 Account Module.md
  * 2.3.1), am echt gerenderten `SupportChatTab`.
  *
  * Warum es diesen Test gibt: Hier hängen ZWEI Wege an derselben Komponente, und

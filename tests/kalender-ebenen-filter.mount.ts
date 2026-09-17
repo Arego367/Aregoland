@@ -1,5 +1,5 @@
 /**
- * Test-Helfer zu `kalender-ebenen-filter.spec.ts` (5 Alltag Modul.md 5.54).
+ * Test-Helfer zu `kalender-ebenen-filter.spec.ts` (5 Day Module.md 5.54).
  *
  * Ein Kind-Konto in zwei Häusern, in denen auch seine Verwalterin ist, mit je
  * einem Termin heute. Seine

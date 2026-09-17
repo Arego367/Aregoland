@@ -6,7 +6,7 @@ import { createLucideIcon } from "lucide-react";
  * Orbit-Ring mit drei kleinen Knoten-Punkten (oben-rechts, rechts, unten-links).
  * Bewusst KEINE Fremd-Grafik: als echtes Lucide-Icon über `createLucideIcon`
  * gezeichnet, damit Strichstärke, Farbe (currentColor → Theme/Palette) und
- * Render-Verhalten 1:1 zu den übrigen Kachel-Icons passen (0 App Modul.md 0.1.2).
+ * Render-Verhalten 1:1 zu den übrigen Kachel-Icons passen (0 App Module.md 0.1.2).
  * Klar unterscheidbar von der Menschen-Kachel (dort nur zwei Figuren, kein Ring).
  */
 const CircleOfPeople = createLucideIcon("circle-of-people", [

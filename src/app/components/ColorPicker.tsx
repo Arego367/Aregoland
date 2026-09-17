@@ -9,7 +9,7 @@ import {
 } from "../lib/palette-color";
 import { cn } from "./ui/utils";
 
-// Farb-Auswahl (`0 App Modul.md` 0.1.42) — der Nutzer gibt einer Sache eine
+// Farb-Auswahl (`0 App Module.md` 0.1.42) — der Nutzer gibt einer Sache eine
 // Farbe (Kalender, Kategorie, Aufgabe, Raum-Rolle) und wählt dafür aus den acht
 // Tönen der Icon-Palette (0.1.2), nicht aus dem ganzen Farbraum.
 //

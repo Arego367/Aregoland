@@ -1,5 +1,5 @@
 // Smoke-Test für den Anzeige-Baustein (src/app/components/FormattedText.tsx,
-// 0 App Modul.md 0.1.28). Prüft am ECHTEN Render-Ergebnis, was der Baustein zusagt:
+// 0 App Module.md 0.1.28). Prüft am ECHTEN Render-Ergebnis, was der Baustein zusagt:
 //
 //   • EAA: echte Überschriften/Listen/Tabellen (nicht gemalt), kein zweites h1,
 //     scope=col, Links unterstrichen statt nur farbig, scrollbare Bereiche per

@@ -1,4 +1,4 @@
-// Smoke-Test für den Profil-Geburtstag (src/app/lib/birthday.ts, 4 Menschen Modul.md 4.66).
+// Smoke-Test für den Profil-Geburtstag (src/app/lib/birthday.ts, 4 People Module.md 4.66).
 //
 // Abgesichert:
 //   • Daten-Sparsamkeit: abgewählte Teile verlassen das Gerät NICHT. Das ist

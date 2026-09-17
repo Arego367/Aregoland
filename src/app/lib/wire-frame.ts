@@ -1,5 +1,5 @@
 /**
- * Der schlanke Umschlag am Datenkanal (Card 0.70 in `0 App Modul.md`).
+ * Der schlanke Umschlag am Datenkanal (Card 0.70 in `0 App Module.md`).
  *
  * WARUM ES IHN GIBT: Bis hierhin ging jede Signal-Nachricht als Text über die
  * Leitung — `JSON.stringify({ t: 'sig', type, body })`, und `body` ist der

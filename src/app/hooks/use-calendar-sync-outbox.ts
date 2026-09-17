@@ -432,7 +432,7 @@ export function useCalendarSyncOutbox(opts: {
     const onSendMoment = async (e: Event) => {
       const detail = (e as CustomEvent<{ moment: Moment; recipientDeviceIds: string[] }>).detail;
       if (!detail?.moment || !detail?.recipientDeviceIds) return;
-      // Die Bytes liegen seit 1461 im Medien-Speicher (`11 Kreis Modul.md` 11.37);
+      // Die Bytes liegen seit 1461 im Medien-Speicher (`11 Circle Module.md` 11.37);
       // für die Leitung werden sie
       // wieder angehängt — EINMAL für alle Empfänger, nicht je Leitung. `null`
       // heißt: der Moment trägt einen Verweis, aber die Bytes liegen nicht (mehr)

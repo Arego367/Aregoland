@@ -56,7 +56,7 @@ import { writeLocal, localKey } from "@/app/lib/local-store";
  * unten async.
  *
  * Der Notfall-Knopf steht in ALLEN Fällen da — und er ist **reine Information**
- * (0 App Modul.md 0.27): Nummern und Links, sonst nichts. Kein
+ * (0 App Module.md 0.27): Nummern und Links, sonst nichts. Kein
  * Schutzversprechen und kein Rettungsweg. 110 und 112 wählt jedes Handy aus
  * seinem eigenen Sperrbildschirm, ohne PIN, ohne SIM, ohne uns; sein Wert liegt
  * in den sieben Kategorien jenseits des akuten Notrufs (Telefonseelsorge,

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { testDevServerUrl } from '../dev-server';
 
 /**
- * The device vault in a real Chromium profile (1841a, `0 App Modul.md` 0.88).
+ * The device vault in a real Chromium profile (1841a, `0 App Module.md` 0.88).
  *
  * 1755j measured the problem in exactly this place: every secret and every
  * content marker stood in plaintext in `Default/Local Storage/leveldb/…`, and

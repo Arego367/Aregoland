@@ -7,7 +7,7 @@
  * dem Raum ein Top-Ordner der Haus-Wolke zugewiesen (sonst greifen die Rechte
  * nicht, ehrlich als Hinweis benannt — Aras 524bq, keine Zukunfts-Versprechen).
  *
- * Layout = Struktur A (0 App Modul.md 0.1.5): senkrechte Liste aus
+ * Layout = Struktur A (0 App Module.md 0.1.5): senkrechte Liste aus
  * `CollapsibleSection variant="card"` (eine pro Raum) mit `SectionTile`,
  * darin nur kanonische Bausteine — `RadioCardGroup` (Ordner-Wahl),
  * `NoticeBox` (Hinweise), `SettingRow` (je ein Häkchen-Toggle), `ActionRow`

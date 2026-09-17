@@ -1,6 +1,6 @@
 /**
  * Faelle des UI-Standard-Pruefers — Bereich BAUSTEIN (App-weite Bausteine aus
- * `0 App Modul.md` 0.1, die in mehreren Modulen stecken und darum keinem
+ * `0 App Module.md` 0.1, die in mehreren Modulen stecken und darum keinem
  * einzelnen gehoeren).
  *
  * Zwei Sorten in EINER Datei (Doku 0.1.8):

@@ -1,8 +1,8 @@
 import { test, expect, type Page, type CDPSession } from '@playwright/test';
 
 /**
- * Wischen blättert im Alltag durch die Zeit (5 Alltag Modul.md 5.68,
- * 0 App Modul.md 0.1.55) — Support #109.
+ * Wischen blättert im Alltag durch die Zeit (5 Day Module.md 5.68,
+ * 0 App Module.md 0.1.55) — Support #109.
  *
  * Aras' Vorgabe im Wortlaut: „Ja, die Zeit Blättern. Also das was ich mit den
  * Pfeilen am Datum mache." Genau das wird hier eingeklagt: der Wisch muss

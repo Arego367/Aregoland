@@ -56,7 +56,7 @@ interface Props {
 export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccount }: Props) {
   // Das gelöschte Profil hinterlässt an dieser Stelle nichts Sichtbares — die
   // Zeile bleibt stehen, wie sie war. Darum die Bestätigung an genau dieser
-  // Zeile, und sie bleibt (`0 App Modul.md` 0.1.56); vorher trug ein Toast sie
+  // Zeile, und sie bleibt (`0 App Module.md` 0.1.56); vorher trug ein Toast sie
   // 2,5 Sekunden lang quer über den Schirm.
   const [profilGeloescht, setProfilGeloescht] = useState(false);
 

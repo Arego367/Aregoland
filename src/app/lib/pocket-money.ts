@@ -41,7 +41,7 @@ import { readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKe
 export const CONFIG_KEY = localKey("aregoland_pocket_money_config", { travels: "pot", pot: "pocket_money_config" });
 export const LEDGER_KEY = localKey("aregoland_pocket_money_ledger", { travels: "pot", pot: "pocket_money_entry" });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const POCKET_MONEY_PENDING_PREFIX = "aregoland_pocket_money_pending_";
@@ -166,7 +166,7 @@ export interface PocketMoneyRequest {
  * als nicht eingestellt — der Verwalter bekam „nicht gespeichert" zu sehen,
  * während sein Gerät den neuen Betrag längst zeigte, und verschickt wurde
  * nichts, also bekam das Kind ihn nie (**P16**). Dass der Speicher eng ist,
- * sagt der Mensch-sichtbare Zustand (`0 App Modul.md` 0.1.13), nicht diese
+ * sagt der Mensch-sichtbare Zustand (`0 App Module.md` 0.1.13), nicht diese
  * Auskunft.
  */
 function heldOnDevice(placement: LocalPlacement): boolean {

@@ -11,7 +11,7 @@
  *
  * WAS ENTDECKEN AN PORTALEN HAT — die kurze Liste, und warum sie kurz ist:
  * Das Konto-Menue am Avatar ist das EINZIGE. `DiscoverScreen.tsx` baut sich aus
- * Karten, Zeilen, Feldern und Hinweis-Kaesten (0 App Modul.md) und macht selbst
+ * Karten, Zeilen, Feldern und Hinweis-Kaesten (0 App Module.md) und macht selbst
  * nichts auf: kein Dialog, kein Blatt, kein Punkt-Menue. Die Anlege-Maske sieht
  * zwar aus wie ein aufgeklapptes Etwas, ist aber ein Schirm-Wechsel im Schirm
  * (`view: 'create'`) und liegt darum als ANSICHT unten.

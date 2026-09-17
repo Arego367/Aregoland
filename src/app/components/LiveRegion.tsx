@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 /**
  * Ansage-Bereich — der Rahmen, der die Live-Region hält, in der eine Ansage
- * SPÄTER erscheint (`0 App Modul.md` 0.1.64). Kein Aussehen, nur die Rolle.
+ * SPÄTER erscheint (`0 App Module.md` 0.1.64). Kein Aussehen, nur die Rolle.
  *
  * **Warum es ihn gibt.** Eine Sprachausgabe liest eine Live-Region nur vor,
  * wenn sich deren INHALT ändert, während sie schon im Baum steht. Kommt sie

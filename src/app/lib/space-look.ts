@@ -1,6 +1,6 @@
 /**
  * Haus-Look — das Aussehen, das ein Haus seinen Mitgliedern mitgibt
- * (`0 App Modul.md` 0.1.54, `6 Haus Modul.md` 6.86).
+ * (`0 App Module.md` 0.1.54, `6 Spaces Module.md` 6.86).
  *
  * GENAU ZWEI HEBEL: Hintergrund und Akzentfarbe. Es sind dieselben zwei Werte,
  * die der Nutzer in seinem Erscheinungsbild stellt (theme.ts) — ein Haus wählt
@@ -12,7 +12,7 @@
  * DER AUTO-KONTRAST BLEIBT. Gesetzt werden nur der Akzent-Farbton und
  * Sättigung + Farbton des Grundes; die Helligkeit und die Klemmung des Textes
  * gegen den Grund kommen unverändert aus dem Farb-Fundament (theme.css,
- * `0 App Modul.md` 0.1.2). Ein Haus kann die App seiner Mitglieder also nicht
+ * `0 App Module.md` 0.1.2). Ein Haus kann die App seiner Mitglieder also nicht
  * unleserlich machen — anders als bei seiner eigenen vollflächigen Farbe
  * (space-text-color.ts), wo die Fläche dem Haus gehört und wir nichts
  * nachbessern.

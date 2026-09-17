@@ -5,7 +5,7 @@ import { cn } from "./ui/utils";
 import Button from "./Button";
 
 // Der EINE Kasten für einen kurzen Code, den ein Mensch HIER abliest, um ihn
-// woanders einzutippen oder durchzusagen (`0 App Modul.md` 0.1.70). Gegenseite
+// woanders einzutippen oder durchzusagen (`0 App Module.md` 0.1.70). Gegenseite
 // des Code-Feldes (0.1.37, Form `code`).
 //
 // Fest, überall gleich: eine Größe, Text-Rolle statt Akzent, gerahmter Kasten.

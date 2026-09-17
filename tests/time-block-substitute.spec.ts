@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Ersatz-Block einer Zeitblock-Unterbrechung in der Tages-Ansicht
- * (5 Alltag Modul.md 5.10.3 + 5.2, Deckblatt 1064).
+ * (5 Day Module.md 5.10.3 + 5.2, Deckblatt 1064).
  *
  * Vorher ließ eine Unterbrechung nur ein Loch: „ich habe meine Arbeitszeit
  * pausiert weil ich Urlaub habe und da ist jetzt nichts, ich würde aber gerne

@@ -4,7 +4,7 @@
  * so lösen sich die nackten Import-Namen (react, @/…) wie im echten App-Code
  * auf. Vorbild: `small-parts.mount.ts`.
  *
- * Gemountet wird der Aufklapp-Bereich (`0 App Modul.md` 0.1.36) mit den beiden
+ * Gemountet wird der Aufklapp-Bereich (`0 App Module.md` 0.1.36) mit den beiden
  * Kopfzeilen-Rändern und einem frei gebauten Titel — genau die Bauform, die die
  * Zeile im `EntityManagerSheet` braucht (Ziehgriff links, Löschen rechts).
  */

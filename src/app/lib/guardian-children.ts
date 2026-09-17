@@ -20,7 +20,7 @@ import i18n from '@/i18n/i18n';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const LINKED_CHILDREN_KEY = localKey("aregoland_linked_children", {
@@ -40,7 +40,7 @@ const STORAGE_KEY = LINKED_CHILDREN_KEY;
  * sobald ein anderes eigenes Gerät online ist.
  */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const CHILD_PROFILES_KEY = localKey("aregoland_child_profiles", { travels: "pot", pot: "child_profile" });

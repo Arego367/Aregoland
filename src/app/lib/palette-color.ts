@@ -1,4 +1,4 @@
-// Palette-Töne der Icon-Palette (`0 App Modul.md` 0.1.2) als Daten — plus der
+// Palette-Töne der Icon-Palette (`0 App Module.md` 0.1.2) als Daten — plus der
 // Weg von einer gespeicherten Hex-Farbe auf den nächstliegenden Ton (0.1.42).
 //
 // Warum das nötig ist: Bis hierher durfte der Nutzer über das native

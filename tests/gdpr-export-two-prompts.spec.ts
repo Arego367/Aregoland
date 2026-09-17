@@ -1,6 +1,6 @@
 /**
  * Der Hinweis auf die zwei Fingerabdruck-Abfragen im Export-Dialog
- * (Aufgabe 1178, `2 Mein Konto Modul.md` 2.6.7), am echt gerenderten
+ * (Aufgabe 1178, `2 Account Module.md` 2.6.7), am echt gerenderten
  * `GdprExportDialog`.
  *
  * Warum das einen Test verdient: Der Satz hängt an EINER Bedingung

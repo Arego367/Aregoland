@@ -30,7 +30,7 @@ interface ReportsTabProps {
   handleRevokePermanentBan: (report: SpaceReport, ban: SpaceBan) => void;
   /**
    * Die Absage zu EINER Meldung — sie steht unter deren Knöpfen und bleibt dort
-   * (`0 App Modul.md` 0.1.56). Vorher trug ein Toast sie sechs Sekunden lang
+   * (`0 App Module.md` 0.1.56). Vorher trug ein Toast sie sechs Sekunden lang
    * quer über den Schirm, und in einer Liste aus Meldungen war danach nicht
    * mehr zu sehen, welche gemeint war.
    */

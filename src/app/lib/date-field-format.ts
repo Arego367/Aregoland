@@ -1,6 +1,6 @@
 /**
  * Anzeige- und Tipp-Format für die Datums- und Uhrzeit-Form des Eingabefelds
- * (`0 App Modul.md` 0.1.37). Reine Funktionen, damit die Formatlogik ohne
+ * (`0 App Module.md` 0.1.37). Reine Funktionen, damit die Formatlogik ohne
  * Oberfläche prüfbar bleibt — wie `calendar-grid.ts`.
  *
  * Der Wert nach außen bleibt immer maschinenlesbar (ISO 8601): `YYYY-MM-DD`

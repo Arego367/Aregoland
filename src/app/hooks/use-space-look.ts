@@ -1,6 +1,6 @@
 /**
- * Haus-Look an die offene Haus-Ansicht hängen (`0 App Modul.md` 0.1.54,
- * `6 Haus Modul.md` 6.86).
+ * Haus-Look an die offene Haus-Ansicht hängen (`0 App Module.md` 0.1.54,
+ * `6 Spaces Module.md` 6.86).
  *
  * `spaceId` = das Haus, das gerade AUF DEM SCHIRM ist, sonst `null`. Genau
  * daran hängt der Look — nicht an einem gespeicherten „ich bin in Haus X"-

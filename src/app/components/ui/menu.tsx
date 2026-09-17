@@ -1,6 +1,6 @@
 /**
  * Aregoland — die eigene Aufklapp-Grundlage. Sie trägt alles, was in der App
- * aufklappt: das Menü und das Halte-Menü (`0 App Modul.md` 0.1.33) und die Liste
+ * aufklappt: das Menü und das Halte-Menü (`0 App Module.md` 0.1.33) und die Liste
  * des Auswahl-Feldes (0.1.32). Die Grundtechnik darunter (Portal, Esc-Kette,
  * Fokus, Positionierung) teilt sie sich mit den Dialogen — sie steht in
  * `ui/overlay.tsx`.

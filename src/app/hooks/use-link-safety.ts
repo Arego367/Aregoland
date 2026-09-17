@@ -95,7 +95,7 @@ function maybeAskToRefresh(t: Translate): void {
 
   // Ein Ereignis von woanders: der Bestand ist alt geworden, ohne dass jemand
   // etwas gedrückt hat. Als Toast ist das erlaubt — aber nur, wenn er AN SEINE
-  // STELLE führt (`0 App Modul.md` 0.1.20). Er führt darum in die
+  // STELLE führt (`0 App Module.md` 0.1.20). Er führt darum in die
   // Sicherheits-Einstellung, wo das Auffrischen mit Fortschritt, Alter und
   // Fehler-Zeile längst steht (`SecuritySettingsTab`, `loadLists`).
   //

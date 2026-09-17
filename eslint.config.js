@@ -174,7 +174,7 @@ export default tseslint.config(
             "Nicht direkt in den Speicher schreiben: `writeLocal`/`writeLocalList` aus `src/app/lib/local-store.ts` benutzen — die melden, ob es wirklich geklappt hat (1409). Muss eine Stelle blind bleiben (Hintergrund-Marker, `sessionStorage`), gehört sie mit Grund in die Ausnahme-Liste in `eslint.config.js`, nicht in ein eslint-disable an der Fundstelle.",
         },
       ],
-      // ── Am Geräte-Tresor vorbei lesen (1841a, `0 App Modul.md` 0.88) ───────
+      // ── Am Geräte-Tresor vorbei lesen (1841a, `0 App Module.md` 0.88) ───────
       //
       // Der Tresor beantwortet `localStorage` über `Storage.prototype`
       // (getItem, key, length). Zwei Schreibweisen gehen daran vorbei und lesen

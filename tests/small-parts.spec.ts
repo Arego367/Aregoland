@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
- * Die kleinen Bausteine aus `0 App Modul.md`: Schildchen (0.1.39), Pfadleiste
+ * Die kleinen Bausteine aus `0 App Module.md`: Schildchen (0.1.39), Pfadleiste
  * (0.1.40), Fortschrittsbalken (0.1.41), Farb-Auswahl (0.1.42), Ablesefeld
  * (0.1.46), Symbol-Auswahl (0.1.47) und der Anlege-Knopf (0.1.49). Sie lösen
  * die überall einzeln zusammengesetzten Mini-Pillen, Ordner-Ketten, Balken, den

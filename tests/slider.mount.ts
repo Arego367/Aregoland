@@ -4,7 +4,7 @@
  * die nackten Import-Namen (react, @/…) wie im echten App-Code auf. Vorbild:
  * `small-parts.mount.ts`.
  *
- * Gemountet wird der Regler (`0 App Modul.md` 0.1.45) in drei Ausprägungen:
+ * Gemountet wird der Regler (`0 App Module.md` 0.1.45) in drei Ausprägungen:
  * mit sichtbarer Beschriftung, nur mit `ariaLabel`, und gesperrt. Er hängt an
  * keinem Screen — geprüft wird der Baustein selbst.
  *

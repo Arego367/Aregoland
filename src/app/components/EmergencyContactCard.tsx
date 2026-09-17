@@ -9,7 +9,7 @@ import SettingsCard from "./SettingsCard";
  *
  * Liegt seit 1033b in einer eigenen Datei, weil ihn ZWEI Flächen zeigen: der
  * Hilfe-Bereich (`EmergencyContactsTab`) und jede Vollbild-Sperre über
- * `LockEmergencyPanel` (0 App Modul.md 0.27). Eine zweite, nachgebaute Karte
+ * `LockEmergencyPanel` (0 App Module.md 0.27). Eine zweite, nachgebaute Karte
  * wäre genau der Fehler, den die Konvention verbietet — im Notfall läse jemand
  * die ältere der beiden Listen.
  *

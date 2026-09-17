@@ -10,7 +10,7 @@
  * der Einfüge-Dialog als Fallback. Auf bestätigten Geräten rendert die
  * Komponente nichts (null) — sie kann daher gefahrlos oben auf jede Seite mit
  * gesperrten Aktionen gesetzt werden. Nutzt ausschließlich kanonische Bausteine
- * (NoticeBox, Button, CenteredDialog, SectionTile) aus „0 App Modul.md".
+ * (NoticeBox, Button, CenteredDialog, SectionTile) aus „0 App Module.md".
  */
 import { useState } from "react";
 import { ShieldCheck, ShieldAlert, Loader2 } from "lucide-react";

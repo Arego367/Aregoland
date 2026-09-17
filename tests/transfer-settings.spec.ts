@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Die Bedienoberfläche der Übertragungs-Schleuse (894, `0 App Modul.md` 0.36):
+ * Die Bedienoberfläche der Übertragungs-Schleuse (894, `0 App Module.md` 0.36):
  * der app-weite Tempo-Regler und der Vorrang je Art
  * (`src/app/components/settings/TransferSettingsTab.tsx`).
  *

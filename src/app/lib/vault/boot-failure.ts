@@ -1,6 +1,6 @@
 /**
  * What the start screen says when the device vault does not open
- * (`0 App Modul.md` 0.88; the screen itself is 0.1.76). The app does not start
+ * (`0 App Module.md` 0.88; the screen itself is 0.1.76). The app does not start
  * on such a store: it would create a new account over data it cannot read
  * (P16). So the start screen stops and says why, and who can resolve it (P14).
  *

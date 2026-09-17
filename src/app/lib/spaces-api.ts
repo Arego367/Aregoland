@@ -579,7 +579,7 @@ export async function buildJoinSealed(data: {
 /**
  * Warum eine Beitrittsanfrage nicht durchkam. Jeder Grund hat einen eigenen
  * Satz in der Oberfläche — welcher davon der Mensch selbst auflösen kann und
- * welcher bei uns liegt, steht dort (**P14**, `0 App Modul.md` 0.1.56).
+ * welcher bei uns liegt, steht dort (**P14**, `0 App Module.md` 0.1.56).
  */
 export type JoinRequestResult =
   | { ok: true }

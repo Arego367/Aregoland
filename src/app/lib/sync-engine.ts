@@ -158,7 +158,7 @@ export interface SyncPotSpec<T = unknown> {
   afterApply?(applied: T[], removedIds: string[]): void;
   /**
    * Ein Geschwistergerät hat gerade seinen Voll-/Delta-Stand ABGEHOLT — der
-   * Haken läuft direkt nach der Antwort (1461, `11 Kreis Modul.md` 11.37).
+   * Haken läuft direkt nach der Antwort (1461, `11 Circle Module.md` 11.37).
    *
    * Für Töpfe, deren Stand die großen Bytes NICHT tragen kann: `readState()`
    * wird synchron gebaut, ein Medien-Speicher antwortet asynchron. Was dort

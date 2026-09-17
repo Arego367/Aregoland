@@ -465,7 +465,7 @@ function ContentRowItem({
  * Die Aktionen zu einem Inhalt — „Für später", „Zu Liste", „Gesehen" und (nur
  * in einer eigenen Liste) „Entfernen".
  *
- * EINE Komponente, zwei Darstellungen — die Abgrenzung aus `0 App Modul.md`
+ * EINE Komponente, zwei Darstellungen — die Abgrenzung aus `0 App Module.md`
  * 0.1.33 („offene Aktionsleiste oder Punkt-Menü?") entscheidet nach dem Platz,
  * nicht nach der Zahl der Aktionen:
  *

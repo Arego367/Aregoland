@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Der Hilfe-Verweis (0 App Modul.md 0.1.34) springt ins KAPITEL — nicht an den
+ * Der Hilfe-Verweis (0 App Module.md 0.1.34) springt ins KAPITEL — nicht an den
  * Anfang der Anleitung.
  *
  * Warum es diese Prüfung im Browser gibt: Der Sprung hängt an einer Reihenfolge,

@@ -38,7 +38,7 @@ import {
   type DesktopBehavior,
 } from "@/app/lib/desktop-background";
 
-// Struktur A (0 App Modul.md 0.1.5, Aufgabe 510e): EINE Liste aus
+// Struktur A (0 App Module.md 0.1.5, Aufgabe 510e): EINE Liste aus
 // `CollapsibleSection variant="card"` — Sprache (teal), Startseite,
 // Speicher-Limit und, nur in der Desktop-Hülle, Update (blau). Referenz ist die
 // Menschen-Einstellungsseite.

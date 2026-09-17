@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
- * Zwangstausch der AL-ID — die Meldung an den Menschen (1094b/1094d, `2 Mein Konto
- * Modul.md` 2.1.19), am echt gerenderten Dialog.
+ * Zwangstausch der AL-ID — die Meldung an den Menschen (1094b/1094d, `2 Account
+ * Module.md` 2.1.19), am echt gerenderten Dialog.
  *
  * Den Tausch selbst prüft `signaling-server/al-id-forced-swap.smoke.mjs`. Hier
  * wird geprüft, was der Smoke nicht sehen kann — dass der Mensch WIRKLICH

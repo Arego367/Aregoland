@@ -5,7 +5,7 @@
  * auf. Vorbild: `select-menu.mount.ts`.
  *
  * Gemountet werden die Bausteine, die die Rand-Rolle für Bedienelemente tragen
- * (`0 App Modul.md` 0.1.2 → `--line-strong`): Eingabefeld (0.1.37), Auswahl-Feld
+ * (`0 App Module.md` 0.1.2 → `--line-strong`): Eingabefeld (0.1.37), Auswahl-Feld
  * (0.1.32), Zahlen-Feld (0.1.31) und Dauer (0.1.18) — jedes auf JEDER der drei
  * Flächen, weil ein Feld auf jeder davon sitzen kann.
  */

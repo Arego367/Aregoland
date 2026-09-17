@@ -21,7 +21,7 @@
  * `{"level":18,"verified":true}`. Die verbotene Bauform fiel dabei auch OHNE
  * künstliche Last um — 800 ms reichten schlicht nie.
  *
- * Das Haus hat dazu eine Haltung (`0 App Modul.md`, zu `stableBoundingBox`):
+ * Das Haus hat dazu eine Haltung (`0 App Module.md`, zu `stableBoundingBox`):
  * „Eine feste Wartezeit ist keine Lösung, sondern derselbe Fehler mit größerer
  * Zahl."
  *

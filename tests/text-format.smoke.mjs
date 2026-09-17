@@ -1,4 +1,4 @@
-// Smoke-Test für den Text-Zerleger (src/app/lib/text-format.ts, 0 App Modul.md 0.1.28).
+// Smoke-Test für den Text-Zerleger (src/app/lib/text-format.ts, 0 App Module.md 0.1.28).
 //
 // Abgesichert:
 //   • Link-Prüfung: Allowlist, getarnte Schemata, protokoll-relative Ziele.

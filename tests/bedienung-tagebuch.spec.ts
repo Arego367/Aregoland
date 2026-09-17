@@ -22,7 +22,7 @@ import path from 'path';
  *    Aregoland-Server, auf dem der Deploy baut, hat kein /root/kz — dort
  *    überspringt er sich, sagt das aber laut im Lauf. Im CI-Gate steht er
  *    bewusst nicht: dort könnte er nur skippen und falsche Sicherheit geben.
- *    Gedeckt ist der Weg stattdessen prozessual (Regel in Agenten/CEO.md:
+ *    Gedeckt ist der Weg stattdessen prozessual (Regel in Agents/CEO.md:
  *    Kapitel anlegen/ändern → im selben Zug Spiegel-Schritt an den Developer).
  */
 

@@ -228,7 +228,7 @@ export function sameDeviceProfile(a: DeviceProfile | undefined, b: DeviceProfile
 /**
  * Anzeige-Namen für eine Geräte-Liste — garantiert eindeutig und ohne je die
  * rohe Geräte-ID zu zeigen (die bleibt technisch, siehe „zeigt AL-ID, nie die
- * Geräte-ID" in `4 Menschen Modul.md`).
+ * Geräte-ID" in `4 People Module.md`).
  *
  *  1. Gerät mit Steckbrief → dessen Name.
  *  2. Gerät ohne Steckbrief → neutrale Bezeichnung „Gerät N". N ist die feste

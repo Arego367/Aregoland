@@ -3,7 +3,7 @@
 // Empfangen, wo gerade niemand etwas gedrückt hat. Darum meldet die Bibliothek
 // ihn nicht mehr selbst per Einblendung (die war weg, bevor jemand hinsah),
 // sondern merkt ihn hier; angezeigt wird er dort, wo er gilt — als bleibender
-// Hinweis über dem betroffenen Verlauf (`0 App Modul.md` 0.1.56, Abgrenzung
+// Hinweis über dem betroffenen Verlauf (`0 App Module.md` 0.1.56, Abgrenzung
 // „Zustand statt Handlung").
 //
 // Bewusst NUR im Arbeitsspeicher: der Zustand gilt für diese Sitzung. Schafft

@@ -2,7 +2,7 @@
  * FSK-Stufen an der Bedienungs-Anleitung (1057k).
  *
  * Die Anleitung ist selbst Oberfläche und folgt Katalog-Regel 1
- * (`Doku/Agenten/FSK-Stufen.md`). Ein Kapitel eines gestuften Moduls ist unter
+ * (`Doku/Rules/FSK-Levels.md`). Ein Kapitel eines gestuften Moduls ist unter
  * der Stufe **gar nicht erreichbar** — sonst wäre es ein STÄRKERER Hinweis als
  * die graue Kachel, die wir verboten haben: es nennt die Funktion nicht nur, es
  * erklärt sie. Heute trifft das `9 Geld Bedienung.md`, mit Konto-Nummer,

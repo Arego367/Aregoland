@@ -26,7 +26,7 @@
 import { localKey } from "@/app/lib/local-store";
 
 /** Exportiert auch für `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau über diesen Schlüssel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau über diesen Schlüssel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberfläche — ein umbenannter
  *  Schlüssel liesse den Hinweis sonst still verschwinden. */
 export const CAL_EVENTS_KEY = localKey("aregoland_calendar_events", { travels: "pot", pot: "cal_event" });

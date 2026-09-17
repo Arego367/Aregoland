@@ -66,7 +66,7 @@ export const BLOCK_TYPE_ICONS: Record<string, LucideIcon> = {
 
 /**
  * Lesbarer Name je Symbol (i18n-Schlüssel). Die Symbol-Auswahl
- * (`0 App Modul.md` 0.1.47) verlangt zu jedem Symbol einen Namen in Worten —
+ * (`0 App Module.md` 0.1.47) verlangt zu jedem Symbol einen Namen in Worten —
  * vorher stand hier der rohe Schlüssel („briefcase"), also ein englischer
  * Bezeichner in einer deutschen Oberfläche.
  *

@@ -30,7 +30,7 @@ Adresse der KZ fehlt oder sieht nicht wie eine IPv4-Adresse aus.
 
 Aufruf: einrichten.sh <quell-ordner> <adresse-der-kz>
 
-Die aktuelle Adresse steht in `Agenten/Server.md`; abfragen laesst sie sich auf
+Die aktuelle Adresse steht in `Operations/Server.md`; abfragen laesst sie sich auf
 der KZ mit `curl -s https://api.ipify.org`. Sie ist eine Einwahl-Adresse und
 wechselt — nach einem Wechsel dieses Skript einfach erneut aufrufen.
 HINT

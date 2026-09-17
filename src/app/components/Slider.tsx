@@ -8,7 +8,7 @@ import {
 } from "react";
 
 /**
- * Slider — der „Regler" aus `0 App Modul.md` 0.1.45: EIN Wert aus einer Spanne,
+ * Slider — der „Regler" aus `0 App Module.md` 0.1.45: EIN Wert aus einer Spanne,
  * eingestellt durch Ziehen statt Tippen (Tempo-Deckel, Lautstärke, Anteile).
  *
  * Kein natives `<input type="range">`: dessen Spur und Griff sind nur über

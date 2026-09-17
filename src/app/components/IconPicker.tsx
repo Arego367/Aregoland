@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { Check, type LucideIcon } from "lucide-react";
 import { cn } from "./ui/utils";
 
-// Symbol-Auswahl (`0 App Modul.md` 0.1.47) — der Nutzer gibt einer Sache ein
+// Symbol-Auswahl (`0 App Module.md` 0.1.47) — der Nutzer gibt einer Sache ein
 // Symbol (Welt-Filter, Welt-Liste, Zeitblock-Typ im Alltag) und wählt es aus
 // einer festen übergebenen Menge.
 //

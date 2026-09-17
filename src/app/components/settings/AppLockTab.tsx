@@ -36,7 +36,7 @@ import TextField from "../TextField";
  * PIN will, kann nur PIN, wer nur Touch ID will, kann nur Touch ID. Solange
  * mindestens ein Faktor aktiv ist, fragt die App beim Cold-Start.
  *
- * Struktur A (0 App Modul.md 0.1.5, Aufgabe 510b): zwei `CollapsibleSection
+ * Struktur A (0 App Module.md 0.1.5, Aufgabe 510b): zwei `CollapsibleSection
  * variant="card"` (Biometrie/blau, PIN/amber) mit `SectionTile`, je ein
  * `SettingRow` für den Schalter, Fehler als `NoticeBox`. Referenz ist die
  * Menschen-Einstellungsseite.

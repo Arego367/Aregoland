@@ -3,7 +3,7 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
  * „Dieses Gerät steht nicht in der Geräte-Liste" — der app-weite Hinweis
- * (Aufgabe 1131b, `2 Mein Konto Modul.md` 2.7.11 Punkt 5), am echt gerenderten
+ * (Aufgabe 1131b, `2 Account Module.md` 2.7.11 Punkt 5), am echt gerenderten
  * `DeviceUnlistedBanner`.
  *
  * Die Entprellung hat ihre eigene Regression (`tests/device-unlisted.smoke.mjs`,

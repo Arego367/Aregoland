@@ -1,5 +1,5 @@
 /**
- * Aufschrift auf Medien (0 App Modul.md 0.1.27).
+ * Aufschrift auf Medien (0 App Module.md 0.1.27).
  *
  * Für Text und Knöpfe, die auf INHALT liegen statt auf einer Theme-Fläche:
  * Haus-Banner (Nutzer-Farbe oder eigenes Bild), Videobild im Anruf, Kamera-

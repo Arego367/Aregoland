@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * Wir fordern KEINE Attestierung an (Aufgabe 1011m, 2 Mein Konto Modul.md 2.7.5).
+ * Wir fordern KEINE Attestierung an (Aufgabe 1011m, 2 Account Module.md 2.7.5).
  *
  * Warum das einen eigenen Test verdient: Der Unterschied zwischen
  * `attestation: "none"` und `"direct"` ist ein einziges Wort im Code, er ist

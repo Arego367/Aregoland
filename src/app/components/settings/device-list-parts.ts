@@ -8,7 +8,7 @@
  *
  * Nur Nachschlage-Werk, kein eigener Oberflächen-Baustein: gezeichnet wird
  * weiterhin mit `SectionTile`, `CollapsibleSection`, `StatusCard` und
- * `ActionRow` aus `0 App Modul.md`.
+ * `ActionRow` aus `0 App Module.md`.
  */
 
 import { Laptop, Monitor, MonitorSmartphone, Smartphone, type LucideIcon } from "lucide-react";

@@ -1,5 +1,5 @@
 /**
- * 0 App Modul.md 0.1.34 — der EINE Weg, aus einer Seite heraus ein **Kapitel**
+ * 0 App Module.md 0.1.34 — der EINE Weg, aus einer Seite heraus ein **Kapitel**
  * der Bedienungsanleitung zu öffnen. Nur der Hilfe-Verweis (`HelpLink`) ruft
  * hier an; die Hilfe-Seite (`HelpScreen`) holt das Ziel wieder ab.
  *

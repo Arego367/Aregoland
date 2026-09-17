@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /**
- * EAA-Wächter für die Rand-Rolle der Bedienelemente (`0 App Modul.md` 0.1.2
+ * EAA-Wächter für die Rand-Rolle der Bedienelemente (`0 App Module.md` 0.1.2
  * → `--line-strong`).
  *
  * Ein Eingabefeld hebt sich vom Seitengrund weder durch seine Fläche

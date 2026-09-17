@@ -24,7 +24,7 @@
  * EINMALIG, nicht pro Haus: die Beglaubigung gilt fürs ganze Konto. Nach dem Tipp
  * verschwindet der Hinweis, und der Abgleich stellt die Beweise für alle Häuser
  * aus. Gebaut nur aus kanonischen Bausteinen (NoticeBox, Button) aus
- * „0 App Modul.md" — Vorbild ist {@link GuardianCertBanner}, das dasselbe für die
+ * „0 App Module.md" — Vorbild ist {@link GuardianCertBanner}, das dasselbe für die
  * Verwalter-Linie tut.
  */
 import { useState } from "react";

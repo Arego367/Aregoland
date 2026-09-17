@@ -124,7 +124,7 @@ function showFlashToast(
 
 /**
  * Ein Toast, der zum Handeln auffordert, muss auch dorthin FÜHREN
- * (`0 App Modul.md` 0.1.20) — sonst sagt er nur, dass anderswo etwas liegt, und
+ * (`0 App Module.md` 0.1.20) — sonst sagt er nur, dass anderswo etwas liegt, und
  * ist weg, bevor der Mensch gefunden hat, wo. Die drei Bitten eines Kindes
  * („in „Familie" prüfen") öffnen darum den Familien-Bereich beim Antippen.
  */

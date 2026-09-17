@@ -1,5 +1,5 @@
 // Download-Freigaben überleben den Konto-Schlüssel-Wechsel (1843j, Card
-// `4 Menschen Modul.md` 4.118).
+// `4 People Module.md` 4.118).
 //
 // Eine gebundene Download-Freigabe ist auf den Konto-Schlüssel verpackt und
 // unter seinem Fingerabdruck abgelegt. Wechselt der Schlüssel beim Entfernen

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { X, type LucideIcon } from "lucide-react";
 import { cn } from "./ui/utils";
 
-// Schildchen (`0 App Modul.md` 0.1.39) — das kleine Etikett am Inhalt, in zwei
+// Schildchen (`0 App Module.md` 0.1.39) — das kleine Etikett am Inhalt, in zwei
 // Formen:
 //   * Merkmal — ein Wort oder Symbol direkt am Inhalt („FSK 12", „Verwalter",
 //     „Entwurf", ein Datei-Schlagwort), optional mit Entfernen-Kreuz.
@@ -114,7 +114,7 @@ export type BadgeProps = FeatureProps | CountProps;
 const SHELL = "inline-flex items-center justify-center rounded-full font-semibold leading-none";
 
 /**
- * Schildchen — Merkmal oder Zähler. Siehe `0 App Modul.md` 0.1.39.
+ * Schildchen — Merkmal oder Zähler. Siehe `0 App Module.md` 0.1.39.
  */
 export default function Badge(props: BadgeProps) {
   const tone = props.tone ?? "neutral";

@@ -1,7 +1,7 @@
 /**
  * FSK-Stufen an den Kacheln (1057d).
  *
- * Der Katalog (`Doku/Agenten/FSK-Stufen.md`) stellt „Entdecken" auf FSK 18; die
+ * Der Katalog (`Doku/Rules/FSK-Levels.md`) stellt „Entdecken" auf FSK 18; die
  * übrigen acht Kacheln liegen bei 0 — „Geld" seit 1354j auch: die 18 war mit
  * Art. 28 DSA begründet, der uns nach Art. 19 gar nicht bindet. Gestuft ist
  * seitdem die SPENDE in der Kachel (`money:donate`, 12), nicht die Tür; das

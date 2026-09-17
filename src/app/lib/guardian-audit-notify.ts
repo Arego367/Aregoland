@@ -212,7 +212,7 @@ export function noteGuardianAction(
 
 /** Vorgemerkte Umhäng-Aufträge: Kennung des neu gekoppelten Kind-Geräts. */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const REBIND_PENDING_KEY = localKey("aregoland_audit_rebind_pending", {
@@ -280,7 +280,7 @@ const REBIND_DONE_KEY = localKey("aregoland_audit_rebind_done", {
  * weist er ab (`last_device`, 409).
  */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const REBIND_ORPHANS_KEY = localKey("aregoland_audit_rebind_orphans", {

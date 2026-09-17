@@ -975,7 +975,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           const mitKennung = <M extends object>(m: M): M => (ob ? { ...m, _ob: ob } : m);
           if (item.kind === 'post') {
             // Die Bytes hängen seit 1461 nicht mehr am wartenden Paket, sondern im
-            // Medien-Speicher (`11 Kreis Modul.md` 11.37) — für die Leitung werden sie hier wieder angehängt.
+            // Medien-Speicher (`11 Circle Module.md` 11.37) — für die Leitung werden sie hier wieder angehängt.
             // `null` = sie liegen nicht mehr hier (Aufräum-Lauf, Rückzug): dann
             // fällt das Paket aus der Warteschlange, statt sie für immer zu
             // blockieren. Ein Moment ohne sein Bild ist nicht der Moment, den

@@ -1,4 +1,4 @@
-// Kontakte folgen der Konto-Schlüssel-Nachfolge (1843h, Card `4 Menschen Modul.md` 4.118).
+// Kontakte folgen der Konto-Schlüssel-Nachfolge (1843h, Card `4 People Module.md` 4.118).
 //
 // Nachgebaut ist Weg 2 aus 1843b: EIN Konto mit Hauptgerät M und Zweitgerät R,
 // beide mit dem Konto-Schlüssel K1. R wird entfernt und behält K1. Kontakt C

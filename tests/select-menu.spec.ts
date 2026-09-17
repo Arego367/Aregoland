@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Die kanonischen Auswahl-/Menü-Bausteine aus `0 App Modul.md`: Auswahl-Feld
+ * Die kanonischen Auswahl-/Menü-Bausteine aus `0 App Module.md`: Auswahl-Feld
  * (0.1.32), Menü (0.1.33), Mehrfachauswahl (0.1.38) und der Aufklapp-Bereich
  * in der Variante `inline` (0.1.36). Sie haben das rohe `<select>`, die
  * rohen Häkchen-Kästchen, die seiten-eigenen Menüs und die seiten-eigene

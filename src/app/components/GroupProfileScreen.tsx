@@ -38,7 +38,7 @@ interface GroupProfileScreenProps {
   onStartChat: () => void;
   /**
    * Startet den Gruppen-Anruf. Rückgabe: `null` = läuft, sonst der GRUND — er
-   * steht dann unter der Knopf-Reihe (`0 App Modul.md` 0.1.56).
+   * steht dann unter der Knopf-Reihe (`0 App Module.md` 0.1.56).
    */
   onStartCall: (type: "audio" | "video", onLateReason: (reason: string) => void) => string | null;
   /** Owner tappt auf ein Mitglied → 1:1-Chat dieses Mitglieds öffnen. */
@@ -227,7 +227,7 @@ export default function GroupProfileScreen({
           <button
             // Der Tipp bewirkt nichts — dann steht wenigstens da, warum, und
             // zwar an der Stelle, an der getippt wurde (**P14**,
-            // `0 App Modul.md` 0.1.56). Vorher war es ein Toast am oberen Rand.
+            // `0 App Module.md` 0.1.56). Vorher war es ein Toast am oberen Rand.
             onClick={() => setAvatarNote(true)}
             className="relative group"
             title={t("groupProfile.avatarSoon")}

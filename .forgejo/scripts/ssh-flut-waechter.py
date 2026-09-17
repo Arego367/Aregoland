@@ -202,7 +202,7 @@ def main():
     if ruhig:
         zeilen.append(f"Ruhig geblieben: {', '.join(ruhig)}.")
         zeilen.append("")
-    zeilen.append("Hintergrund: `0 App Modul.md` Cards 0.44, 0.45, 0.46.")
+    zeilen.append("Hintergrund: `0 App Module.md` Cards 0.44, 0.45, 0.46.")
 
     with open("/tmp/issue.json", "w", encoding="utf-8") as f:
         json.dump({"title": TITEL, "body": "\n".join(zeilen)}, f, ensure_ascii=False)

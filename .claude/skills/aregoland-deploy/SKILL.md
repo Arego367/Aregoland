@@ -37,9 +37,9 @@ Entwickler (lokal) → Forgejo (aregoland/aregoland, Branch: main)
 
 **Beide Zweige entscheiden am wirklich ausgelieferten Stand, nicht am Datei-Diff eines Commits** (Aufgabe 1476 für die Oberfläche, 950 für Signaling). Den Job `detect-changes` gibt es nicht mehr.
 
-- **Oberflächen-Bau** → der Schritt „Ausgelieferten Stand messen und main holen" läuft bei jedem Push, liest auf dem App-Server `dist-app/build-commit.txt` + `dist-dev/build-commit.txt` und fragt über `.forgejo/scripts/frontend-build-needed.sh`: wurde zwischen diesem Stand und der Spitze von `main` irgendetwas außerhalb `signaling-server/` angefasst? Nur dann wird gebaut (`./restart-frontend.sh all --build-only`), das Bündel zum App-Server übertragen und dort ausgeliefert (`--publish-only`), danach Health-Check. Das Urteil steht als letzte Zeile `frontend-bau=ja|nein` im Log; alles außer einem ausdrücklichen `nein` baut (Doku: `0 App Modul.md` 0.51).
+- **Oberflächen-Bau** → der Schritt „Ausgelieferten Stand messen und main holen" läuft bei jedem Push, liest auf dem App-Server `dist-app/build-commit.txt` + `dist-dev/build-commit.txt` und fragt über `.forgejo/scripts/frontend-build-needed.sh`: wurde zwischen diesem Stand und der Spitze von `main` irgendetwas außerhalb `signaling-server/` angefasst? Nur dann wird gebaut (`./restart-frontend.sh all --build-only`), das Bündel zum App-Server übertragen und dort ausgeliefert (`--publish-only`), danach Health-Check. Das Urteil steht als letzte Zeile `frontend-bau=ja|nein` im Log; alles außer einem ausdrücklichen `nein` baut (Doku: `0 App Module.md` 0.51).
 - **Signaling-only Änderung ohne Rückstand** → kein Oberflächen-Bau; der Checkout wird trotzdem auf `main` gehoben.
-- **Signaling-Neustart** → gleiche Bauart: der Schritt „Signaling-Stand abgleichen" läuft bei jedem Push und ruft `./restart-signaling.sh all --if-changed`, das nur bei Abweichung baut und neu startet (Doku: `0 App Modul.md` 0.20).
+- **Signaling-Neustart** → gleiche Bauart: der Schritt „Signaling-Stand abgleichen" läuft bei jedem Push und ruft `./restart-signaling.sh all --if-changed`, das nur bei Abweichung baut und neu startet (Doku: `0 App Module.md` 0.20).
 - **Manueller Trigger (`workflow_dispatch`)** → Job `deploy-manual`: Voll-Redeploy auf dem App-Server (`restart-frontend.sh all` + `restart-signaling.sh all`, ohne Schalter also immer).
 
 Auf dem Server passiert in jedem Fall:
@@ -94,7 +94,7 @@ Der Deploy startet den Signaling-Server direkt — aber nur, wenn der laufende
 Container nicht schon dem Stand des Checkouts entspricht. Die Kennung des
 Quell-Stands steckt als Image-Label `aregoland.signaling-state` im gebauten
 Image; `--if-changed` liest sie aus dem Image des laufenden Containers zurück
-(Details + Grenzen: `0 App Modul.md` 0.20).
+(Details + Grenzen: `0 App Module.md` 0.20).
 
 ```bash
 # Läuft der Container auf dem Stand des Checkouts?

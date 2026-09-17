@@ -3,7 +3,7 @@
 // Ein einziges rohes NUL-Byte macht eine Quelldatei für ripgrep zur Binärdatei:
 // eine baumweite Suche („wer ruft das noch?", „ist das Symbol weg?") liefert für
 // sie NICHTS — und das liest sich genau wie ein sauberes Ergebnis
-// (`AL Inhalt.md`, Messfalle 2). Gefunden in `account-key-lineage.ts`, wo die
+// (`CC Contents.md`, Messfalle 2). Gefunden in `account-key-lineage.ts`, wo die
 // Nachfolge-Regeln stehen, und in drei älteren Dateien.
 //
 // Ein NUL als Trenner in einem Merker-Schlüssel ist erlaubt — als Escape-Folge

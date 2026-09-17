@@ -1251,7 +1251,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           Ablauf-Timer, kein „wenn du nicht widersprichst" — es braucht ein
           ausdrückliches Ja (S10), und zwar eines, das nur der Halter dieses
           Werts geben kann.
-          Bausteine: CenteredAlertDialog + TextField + Button (0 App Modul.md),
+          Bausteine: CenteredAlertDialog + TextField + Button (0 App Module.md),
           derselbe Weg wie im Sperrbildschirm. */}
       <CenteredAlertDialog
         open={selfRemoveConfirm}

@@ -1,5 +1,5 @@
 // Guard: the vault's synchronous primitives are the standards, not look-alikes
-// (1841a, `0 App Modul.md` 0.88).
+// (1841a, `0 App Module.md` 0.88).
 //
 // Three kinds of evidence, because each alone misses something:
 //   1. RFC test vectors (8439, 4231, 5869, FIPS 180-4 examples) — the fixed

@@ -1,6 +1,6 @@
 /**
  * Bytes ↔ string at 15 bits per character, for values the vault stores in
- * `localStorage` (`0 App Modul.md` 0.88).
+ * `localStorage` (`0 App Module.md` 0.88).
  *
  * The key store only holds strings, and its quota counts characters. Base64
  * would store 6 bits per character — a sealed value would take a third more

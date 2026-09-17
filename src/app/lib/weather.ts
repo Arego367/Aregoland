@@ -519,7 +519,7 @@ export function upcomingHours(snap: WeatherSnapshot, count: number): UpcomingHou
  *
  * **Bewusst NICHT über `writeLocal`, sondern `writeLocalBackground`.** Der ehrliche Weg zählt jede Ablehnung
  * mit, und an diesem Zähler hängt der Riegel des Daten-Verteilers („ist bei
- * DIESEM Vorgang etwas nicht in den Speicher gekommen?", `0 App Modul.md`
+ * DIESEM Vorgang etwas nicht in den Speicher gekommen?", `0 App Module.md`
  * 0.48). Ein Wetter-Abruf, der nebenher hereinkommt, würde einen gerade
  * laufenden Abgleich verfälschen — dieselbe Begründung wie bei den Aufräum-
  * Markern in `chat-media.ts`. Ein Zwischenspeicher, den niemand vermisst,

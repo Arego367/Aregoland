@@ -491,7 +491,7 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
                 </NoticeBox>
               )}
               {/* Bewusst der neutrale Ton: „ist erledigt" ist eine Information,
-                  keine Warnung — und NoticeBox kennt (0 App Modul.md 0.1) nur
+                  keine Warnung — und NoticeBox kennt (0 App Module.md 0.1) nur
                   info/accent/warning/danger. Keine neue Variante im Screen. */}
               {batteryUnrestricted === true && (
                 <NoticeBox tone="info" icon={<CheckCircle2 size={16} aria-hidden="true" />}>

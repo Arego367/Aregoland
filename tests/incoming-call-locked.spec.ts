@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Der Anruf-Streifen hinter einer Sperre richtet sich nach dem Schalter des
- * Nutzers (Aufgabe 1605, Card 0.60 in `0 App Modul.md`).
+ * Nutzers (Aufgabe 1605, Card 0.60 in `0 App Module.md`).
  *
  * WARUM ES DIESEN LAUF GIBT. 1605 hat alles hinter einer Vollbild-Sperre
  * stillgelegt — bis auf die Ebenen, die ÜBER ihr liegen. Der Anruf-Streifen ist

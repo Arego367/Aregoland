@@ -554,7 +554,7 @@ export function CloudProviderSettingsSheet({
 
           {/*
             1057d: Einen FREMD-Anbieter anzubinden gibt es erst ab FSK 16 (Katalog
-            `Agenten/FSK-Stufen.md`) — ein OAuth-Rundlauf zu Google Drive, Dropbox
+            `Rules/FSK-Levels.md`) — ein OAuth-Rundlauf zu Google Drive, Dropbox
             oder OneDrive ist ein Konto-Abschluss bei einem Dritten, und 16 ist das
             Einwilligungsalter nach DSGVO Art. 8 in Deutschland. Darunter erscheint
             der Knopf GAR NICHT: kein grauer Knopf, kein „ab 16". Das eigene Gerät

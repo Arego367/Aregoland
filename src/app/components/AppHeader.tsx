@@ -9,7 +9,7 @@ import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
 
 // EIN globaler Kopf für alle Screens. Identische Maße, identische Positionen —
 // Wiedererkennung beim Navigieren. Keine Forks pro Screen, Variation nur über
-// Props. Aufbau streng nach `0 App Modul.md` 0.1.1: links Zurück/Titel, rechts
+// Props. Aufbau streng nach `0 App Module.md` 0.1.1: links Zurück/Titel, rechts
 // NUR das Profil — der Avatar ist der einzige Knopf rechts und öffnet DAS EINE
 // Menü (oben die Konto-Punkte, Trennstrich, darunter die Aktionen dieser Seite).
 // Kein separates Drei-Punkte-Menü mehr, kein Plus-Knopf, kein Suchfeld, keine

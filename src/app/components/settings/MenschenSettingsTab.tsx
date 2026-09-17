@@ -280,7 +280,7 @@ export default function MenschenSettingsTab({ onBack, t, onOpenProfile, onOpenQR
   }, [isChildAccount, identity]);
 
   // Absagen dieser Seite. Jede steht an ihrer Stelle und bleibt dort, bis der
-  // nächste Versuch läuft (`0 App Modul.md` 0.1.56) — der frühere `showToast`-
+  // nächste Versuch läuft (`0 App Module.md` 0.1.56) — der frühere `showToast`-
   // Helfer machte aus jeder Rückmeldung eine Einblendung, auch aus dem reinen
   // „gespeichert", das der umgelegte Schalter ohnehin zeigt.
   const [feldError, setFeldError] = useState<string | null>(null);

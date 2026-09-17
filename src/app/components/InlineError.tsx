@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import LiveRegion from "./LiveRegion";
 
-// Die EINE Form für „das ging nicht" (`0 App Modul.md` 0.1.56). Eine Absage
+// Die EINE Form für „das ging nicht" (`0 App Module.md` 0.1.56). Eine Absage
 // steht dort, wo sie entstanden ist — unter dem Knopf, den der Nutzer gedrückt
 // hat, oder unter dem Feld, das nicht passt —, sie bleibt stehen, bis ihr Grund
 // weg ist, und sie sieht überall gleich aus. Nie ein Toast: der blendet nach

@@ -1,5 +1,5 @@
 // Haus-Look — das Aussehen, das ein Haus seinen Mitgliedern mitgibt
-// (0 App Modul.md 0.1.54, 6 Haus Modul.md 6.86).
+// (0 App Module.md 0.1.54, 6 Spaces Module.md 6.86).
 //
 // Warum es diesen Test gibt: Der Look reist im Haus-Sync, und dessen Sender ist
 // JEDES Mitglied. Beim Anwenden wird der Wert zu einer Zahl in einer

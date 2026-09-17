@@ -22,7 +22,7 @@
  * wird nur in der App angezeigt (`BoundDownloadViewer`); einen Weg von hier in
  * den Dateimanager gibt es für ihn nicht.
  *
- * Bausteine ausschließlich aus `0 App Modul.md` (**P3**): Button, TextField,
+ * Bausteine ausschließlich aus `0 App Module.md` (**P3**): Button, TextField,
  * RadioCardGroup, Toggle, Badge, NoticeBox, AddEntryButton, CenteredDialog,
  * FullScreenDialog, AppMenu. EAA: aria-Label an jedem Bedien-Element,
  * 44-px-Tap-Ziele, Fokus-Ringe über die Bausteine, dekorative Symbole

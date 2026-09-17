@@ -16,7 +16,7 @@ import {
 } from "@/app/lib/transfer-gate";
 
 /**
- * Oberfläche zur Übertragungs-Schleuse (894, `0 App Modul.md` 0.36): der
+ * Oberfläche zur Übertragungs-Schleuse (894, `0 App Module.md` 0.36): der
  * app-weite Tempo-Deckel und der Vorrang je Art.
  *
  * WO WAS SITZT: Der Vorrang einer Art steht dort, wo ihre Sache ihre

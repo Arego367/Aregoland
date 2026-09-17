@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
- * AL-ID wechseln, melden und aussuchen im Profil (997b/1001, `2 Mein Konto
- * Modul.md` 2.1.12 / 2.1.13 / 2.1.16), am echt gerenderten `ProfileScreen`.
+ * AL-ID wechseln, melden und aussuchen im Profil (997b/1001, `2 Account
+ * Module.md` 2.1.12 / 2.1.13 / 2.1.16), am echt gerenderten `ProfileScreen`.
  *
  * Der Server-Teil (997a) hat seine eigene Regression
  * (`signaling-server/al-id-account-anchor.smoke.mjs`). Hier wird geprüft, was
@@ -164,7 +164,7 @@ test('Beide Knöpfe stehen an der AL-ID, sind benannt und groß genug zum Tippen
 });
 
 test('Unter FSK 12 gibt es den Wechsel-Knopf gar nicht — und keinen Hinweis darauf', async ({ page }) => {
-  // 1057d: „AL-ID wechseln" liegt laut Katalog (`Agenten/FSK-Stufen.md`) bei 12.
+  // 1057d: „AL-ID wechseln" liegt laut Katalog (`Rules/FSK-Levels.md`) bei 12.
   // Regel 1 ist schärfer als „gesperrt": darunter steht der Knopf NICHT da, und
   // es gibt auch keinen Satz, der ihn erwähnt — ein Hinweis weckt bei Kindern
   // nur Begehrlichkeiten. „Melden" bleibt für JEDE Stufe da: wer melden will,
@@ -206,7 +206,7 @@ test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige',
   await dialog.getByRole('button', { name: 'Wechseln' }).click();
 
   // Die Anzeige oben springt ohne Neu-Öffnen um — und genau DAS ist seit dem
-  // Umbau auf die Absage am Ort die ganze Rückmeldung (`0 App Modul.md`
+  // Umbau auf die Absage am Ort die ganze Rückmeldung (`0 App Module.md`
   // 0.1.56): der geänderte Zustand sagt es, kein Erfolgs-Toast daneben.
   await expect(host(page).getByText(NEW_ID, { exact: true })).toBeVisible();
   await expect(host(page).getByText(OLD_ID, { exact: true })).toHaveCount(0);

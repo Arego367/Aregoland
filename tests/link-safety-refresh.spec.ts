@@ -76,7 +76,7 @@ test.describe('Link-Sicherheitsprüfung — Auffrisch-Hinweis', () => {
   });
 
   /**
-   * Seit dem Umbau auf die Absage am Ort (`0 App Modul.md` 0.1.56/0.1.20) lädt
+   * Seit dem Umbau auf die Absage am Ort (`0 App Module.md` 0.1.56/0.1.20) lädt
    * der Hinweis NICHT mehr selbst: er führt in die Sicherheits-Einstellung, wo
    * das Auffrischen mit Fortschritt, Alter und Fehler-Zeile steht. Vorher lud
    * er die Listen und meldete Lauf, Erfolg und Fehlschlag in drei weiteren

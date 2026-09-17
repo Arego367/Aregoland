@@ -2952,7 +2952,7 @@ export const BANNER_PRESETS = [
 
 /**
  * Die 16 Schnell-Symbole eines Hauses — Zeichen und lesbarer Name in EINER
- * Liste. Die Symbol-Auswahl (`0 App Modul.md` 0.1.47) verlangt zu jedem Zeichen
+ * Liste. Die Symbol-Auswahl (`0 App Module.md` 0.1.47) verlangt zu jedem Zeichen
  * einen Namen für die Sprachausgabe: ein Emoji wird je nach Gerät gar nicht
  * oder anders benannt, als es hier gemeint ist.
  *

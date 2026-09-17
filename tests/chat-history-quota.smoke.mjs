@@ -105,7 +105,7 @@ const { loadChatStorageState, clearChatStorageState } =
 
 // Was der Nutzer zu sehen bekommt — der Kern von „nicht still verlieren".
 //
-// Seit dem Umbau auf die Absage am Ort (`0 App Modul.md` 0.1.56) ist das KEIN
+// Seit dem Umbau auf die Absage am Ort (`0 App Module.md` 0.1.56) ist das KEIN
 // Toast mehr: der volle Speicher trifft auch den EMPFANG, wo gerade niemand
 // etwas gedrückt hat. Der Zustand wird gemerkt und über dem betroffenen Verlauf
 // angezeigt — und er BLEIBT, bis das Speichern wieder klappt. Genau das prüfen

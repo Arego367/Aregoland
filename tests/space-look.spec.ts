@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Der Haus-Look kommt an — und geht wieder (0 App Modul.md 0.1.54, 6.86).
+ * Der Haus-Look kommt an — und geht wieder (0 App Module.md 0.1.54, 6.86).
  *
  * Der Logik-Teil haengt am Smoke (`space-look.smoke.mjs`): was durch die
  * Pruefung kommt, was reist, was lokal bleibt. Hier geht es um die Strecke

@@ -1,7 +1,7 @@
 // Smoke-Test für die Dauer-Vorschläge (src/app/lib/duration-presets.ts).
 //
 // Warum es diesen Test gibt: Die Liste wird seit der Trennung von WÄHLEN und
-// VERWALTEN (`0 App Modul.md` 0.1.32) an ZWEI Stellen benutzt — der Termin-
+// VERWALTEN (`0 App Module.md` 0.1.32) an ZWEI Stellen benutzt — der Termin-
 // Editor liest sie, die Kalender-Einstellungen pflegen sie. Genau da geht es
 // leise kaputt: legt die eine Seite etwas an, das die andere nicht sieht (oder
 // löscht sie einen eingebauten Vorschlag weg), merkt das niemand beim Klicken.

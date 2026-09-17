@@ -57,7 +57,7 @@ interface Props {
   onRejectWithMessage: (text: string) => void;
   /**
    * Warum das Annehmen nicht ging. Steht unter den Knöpfen des Banners und
-   * hält es offen (`0 App Modul.md` 0.1.56) — vorher verschwand das Banner und
+   * hält es offen (`0 App Module.md` 0.1.56) — vorher verschwand das Banner und
    * ein Toast trug den Grund davon, während der Mensch noch auf „Annehmen"
    * starrte.
    */

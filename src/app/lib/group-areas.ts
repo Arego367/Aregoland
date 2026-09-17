@@ -64,7 +64,7 @@ const ORDER_KEY = localKey("aregoland_group_area_order", {
   why: "Die eigene Reihenfolge der Bereiche soll nicht an Mitglieder, fehlt aber auch auf den eigenen Geräten.",
 });
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
- *  fragt genau ueber diesen Schluessel ab (`0 App Modul.md` 0.48). Darum als
+ *  fragt genau ueber diesen Schluessel ab (`0 App Module.md` 0.48). Darum als
  *  Konstante und nicht als Zeichenkette in der Oberflaeche — ein umbenannter
  *  Schluessel liesse den Hinweis sonst still verschwinden. */
 export const GROUP_AREAS_PENDING_PREFIX = "aregoland_group_areas_pending_";

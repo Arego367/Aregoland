@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * Anhänge im Support-Chat mit LEEREM `File.type` (2 Mein Konto Modul.md 2.3.1)
+ * Anhänge im Support-Chat mit LEEREM `File.type` (2 Account Module.md 2.3.1)
  * am echt gerenderten `SupportChatTab`.
  *
  * Warum es diesen Test gibt: Der Android-System-Picker liefert `content://`-URIs,

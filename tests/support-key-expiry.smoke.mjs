@@ -1,5 +1,5 @@
 // Smoke-Test für den abgelaufenen Support-Antwort-Schlüssel
-// (src/app/lib/supportTickets.ts, 2 Mein Konto Modul.md 2.3.1).
+// (src/app/lib/supportTickets.ts, 2 Account Module.md 2.3.1).
 //
 // Anlass (1018l): Seit 1018d hat der Antwort-Schlüssel eines Support-Anliegens eine
 // Frist — 30 Tage nach dem Schließen, und als äußerer Deckel 30 Tage ohne jeden

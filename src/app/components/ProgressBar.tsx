@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { cn } from "./ui/utils";
 
-// Fortschrittsbalken (`0 App Modul.md` 0.1.41) — „wie viel von wie viel":
+// Fortschrittsbalken (`0 App Module.md` 0.1.41) — „wie viel von wie viel":
 // belegter Speicher, laufender Auf-/Download, erreichte Punkte. Vorher in
 // `CloudSettingsTab`, `KreisScreen`, `WeatherScreen`, `SpacesScreen`,
 // `ChatScreen` und `CloudProviderSettingsSheet` je einzeln zusammengesetzt —

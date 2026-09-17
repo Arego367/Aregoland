@@ -93,7 +93,7 @@ interface ChatScreenProps {
   /**
    * Startet den Mesh-Gruppen-Anruf der App-Ebene. Rückgabe: `null` = läuft,
    * sonst der GRUND, warum nicht — der Chat zeigt ihn an seiner Stelle
-   * (`0 App Modul.md` 0.1.56), statt dass die App-Ebene eine Einblendung wirft.
+   * (`0 App Module.md` 0.1.56), statt dass die App-Ebene eine Einblendung wirft.
    * `onLateReason` bekommt den Grund, wenn der Anruf erst WÄHREND des Wartens
    * endet (1966ae: der Empfang stellt sich als ausgefallen heraus).
    */
@@ -784,7 +784,7 @@ export default function ChatScreen({
 
   // Absage rund um den Anruf. Der Anruf-Knopf sitzt im Kopf des Chats — unter
   // ihm ist kein Platz, also steht die Zeile oben im Verlauf, unmittelbar
-  // darunter, und bleibt stehen (`0 App Modul.md` 0.1.56). Ein Toast war hier
+  // darunter, und bleibt stehen (`0 App Module.md` 0.1.56). Ein Toast war hier
   // besonders schlecht: wer anruft, hält das Gerät ans Ohr und liest nicht.
   const [callError, setCallError] = useState<string | null>(null);
   // Absage im Melde-Dialog — unter dessen Absende-Knopf; das Blatt bleibt offen.

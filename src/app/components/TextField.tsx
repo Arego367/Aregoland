@@ -9,7 +9,7 @@ import {
   type TextFieldWorte,
 } from "./TextFieldCore";
 
-// Die App-Hülle des kanonischen Eingabefeldes (`0 App Modul.md` 0.1.37).
+// Die App-Hülle des kanonischen Eingabefeldes (`0 App Module.md` 0.1.37).
 //
 // Der Baustein selbst liegt in `TextFieldCore.tsx` und kennt den Wortschatz der
 // App nicht — er bekommt seine eigenen Texte und die beiden Auswähler von

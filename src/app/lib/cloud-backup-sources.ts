@@ -51,7 +51,7 @@ export function initCloudBackupSources(): void {
   void migrateInlineChatMedia()
     .then(() => sweepOrphanedChatMedia())
     .catch(() => { /* nicht aufräumen ist immer die sichere Seite */ });
-  // Momente-Medien (1461, `11 Kreis Modul.md` 11.37): Foto und Kurzvideo eines Kreis-Moments. Sie hingen
+  // Momente-Medien (1461, `11 Circle Module.md` 11.37): Foto und Kurzvideo eines Kreis-Moments. Sie hingen
   // vorher als Text IM Moment und reisten damit über den localStorage-Schlüssel
   // `aregoland_moments` in derselben Kategorie `kreis` mit — ohne diese Quelle
   // wäre der Umzug in den Medien-Speicher ein stiller Verlust der Sicherung.

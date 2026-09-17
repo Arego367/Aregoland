@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Das kanonische Eingabefeld aus `0 App Modul.md` 0.1.37 — der Baustein, der die
+ * Das kanonische Eingabefeld aus `0 App Module.md` 0.1.37 — der Baustein, der die
  * roh in die Seiten geschriebenen `<input>`/`<textarea>` ablöst.
  *
  * Warum es diesen Test gibt: Beim rohen Feld erledigte der Browser Beschriftung,

@@ -1,5 +1,5 @@
 /**
- * Synchronous primitives for the device vault (`0 App Modul.md` 0.88).
+ * Synchronous primitives for the device vault (`0 App Module.md` 0.88).
  *
  * WebCrypto is asynchronous, and the key store (`localStorage`) is read and
  * written synchronously in several hundred places — a rejected write has to

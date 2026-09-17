@@ -14,7 +14,7 @@ interface ChoicePillsProps<V extends string> {
   /**
    * `null` = nothing chosen yet: no pill lights up and every radio stays
    * `aria-checked="false"`. For a value this device does not know
-   * (`0 App Modul.md` 0.1.65) — never as a stand-in for a real choice.
+   * (`0 App Module.md` 0.1.65) — never as a stand-in for a real choice.
    */
   value: V | null;
   onChange: (value: V) => void;

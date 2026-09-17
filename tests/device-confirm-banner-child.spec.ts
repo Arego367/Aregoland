@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Geräte-Bestätigung auf dem Zweitgerät eines Kindes (1951a, `2 Mein Konto
- * Modul.md` 2.7.10), am echt gerenderten `DeviceConfirmBanner`.
+ * Geräte-Bestätigung auf dem Zweitgerät eines Kindes (1951a, `2 Account
+ * Module.md` 2.7.10), am echt gerenderten `DeviceConfirmBanner`.
  *
  * Ein Kind-Konto unter FSK 12 mit Verwalter hat kein eigenes EUDI — das Banner
  * darf dort nichts verlangen, was das Kind nie erfüllen kann: kein EUDI-Wort,

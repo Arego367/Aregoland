@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Der Sperr-Bildschirm (2 Mein Konto Modul.md 2.8.3/2.8.4) am echt gerenderten
+ * Der Sperr-Bildschirm (2 Account Module.md 2.8.3/2.8.4) am echt gerenderten
  * `LockScreen`.
  *
  * Warum es diesen Test gibt: Der Bildschirm trug seine Texte fest verdrahtet auf

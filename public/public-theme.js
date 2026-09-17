@@ -4,7 +4,7 @@
  * WER ENTSCHEIDET: das Geraet des Besuchers. Diese Seite hat kein Konto und
  * keine Einstellung, also gibt es niemanden zu fragen — und das Haus darf es
  * nicht sein: der Hell-Modus ist Barrierefreiheit (R5), kein Geschmack (0 App
- * Modul.md, Haus-Look). Ohne erkennbare Vorliebe gilt der Vorgabewert der App:
+ * Module.md, Haus-Look). Ohne erkennbare Vorliebe gilt der Vorgabewert der App:
  * dunkel (2.4.2).
  *
  * WARUM EIN SKRIPT und keine Medienabfrage in der Stil-Datei: die Farb-Rollen

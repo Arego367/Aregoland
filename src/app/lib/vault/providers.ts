@@ -1,5 +1,5 @@
 /**
- * Providers: where the lock on the vault's data key lives (`0 App Modul.md`
+ * Providers: where the lock on the vault's data key lives (`0 App Module.md`
  * 0.88). The vault does not know how a platform keeps a key; it asks the
  * providers of this platform, in order, and uses the first slot that opens.
  *

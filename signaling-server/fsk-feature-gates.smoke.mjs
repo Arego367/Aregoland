@@ -1,6 +1,6 @@
 // Smoke-Test 1057c — FSK-Stufen an Funktionen, server-seitig durchgesetzt.
 //
-// Der Katalog (`Doku/Agenten/FSK-Stufen.md`) ordnet jeder Funktion eine Stufe zu.
+// Der Katalog (`Doku/Rules/FSK-Levels.md`) ordnet jeder Funktion eine Stufe zu.
 // Dieser Test prüft die Stellen, an denen der SERVER sie durchsetzt — also dort,
 // wo er ohnehin vermittelt. Bei E2E/P2P (Chat, Kalender, Kreis, Tagebuch) gibt es
 // keinen Aufruf zu verweigern; dort sitzt der Riegel beim Empfänger und wird hier

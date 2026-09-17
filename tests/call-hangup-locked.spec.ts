@@ -30,7 +30,7 @@ import { dirname, resolve } from 'node:path';
  * App sperrt also mitten im Gespräch. Das ist nicht accepted, sondern hier
  * der erste Anker: ohne „App gesperrt" misst nichts darunter etwas.
  *
- * ZAHLEN — stehen in Card 0.60 (`0 App Modul.md`), mit dem Stand, gegen den
+ * ZAHLEN — stehen in Card 0.60 (`0 App Module.md`), mit dem Stand, gegen den
  * sie gemessen sind.
  *
  * GRENZEN, benannt statt zugedeckt:

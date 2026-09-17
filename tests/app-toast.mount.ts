@@ -4,7 +4,7 @@
  * so lösen sich die nackten Import-Namen (react, @/…) wie im echten App-Code
  * auf. Vorbild: `restore-choice-dialog.mount.ts`.
  *
- * Gemountet wird der ECHTE Toast-Host (`0 App Modul.md` 0.1.20) mit einem
+ * Gemountet wird der ECHTE Toast-Host (`0 App Module.md` 0.1.20) mit einem
  * vorbereiteten Toast — nachgestellt ist die Haus-Beitrittsanfrage aus
  * `use-inbox-listener.ts`: ganzer Toast antippbar (Deep-Link) UND Aktions-Knopf.
  */

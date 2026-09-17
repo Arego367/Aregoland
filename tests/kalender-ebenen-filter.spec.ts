@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Ein Lese-Weg löscht nichts (5 Alltag Modul.md 5.54).
+ * Ein Lese-Weg löscht nichts (5 Day Module.md 5.54).
  *
  * Die Verwalter-Liste engt den Kalender eines Kindes ein. Früher schrieb der
  * Kalender-Schirm das eingeengte Ergebnis beim bloßen Ansehen in den Speicher:

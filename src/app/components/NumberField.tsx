@@ -8,7 +8,7 @@ import {
 } from "@/app/lib/number-field-format";
 
 /**
- * NumberField (0 App Modul.md 0.1.31) — kanonisches Zahlen-Eingabefeld: der
+ * NumberField (0 App Module.md 0.1.31) — kanonisches Zahlen-Eingabefeld: der
  * Nutzer TIPPT eine Zahl selbst ein (statt aus festen Stufen zu wählen). Rechts
  * eine optionale Einheit-Aufschrift (z.B. „GB"). LEERES Feld = `null` (der
  * Aufrufer deutet das, z.B. „Unbegrenzt"). Ersetzt die pro Seite inline

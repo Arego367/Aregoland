@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Die Einstellung „Links auf Gefahren prüfen" (Aufgabe 866, 2 Mein Konto
- * Modul.md → Sicherheit) an der echt gerenderten `SecuritySettingsTab`.
+ * Die Einstellung „Links auf Gefahren prüfen" (Aufgabe 866, 2 Account
+ * Module.md → Sicherheit) an der echt gerenderten `SecuritySettingsTab`.
  *
  * Warum es diesen Test gibt: An diesem Schalter hängt eine ZUSAGE an den
  * Nutzer, die man dem Code nicht ansieht — „standardmäßig wird nichts geladen".

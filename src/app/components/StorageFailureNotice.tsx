@@ -25,7 +25,7 @@ import { localWriteFailure, subscribeLocalWrite, type LocalWriteFailure } from "
  * zwar leise — im Alltag der Entwicklung ist kein Geraet voll.
  *
  * **Kein neuer Baustein, eine Zusammensetzung.** Gerendert wird die kanonische
- * Status-Karte (`0 App Modul.md` 0.1.13) mit dem kanonischen Knopf (0.1.7) —
+ * Status-Karte (`0 App Module.md` 0.1.13) mit dem kanonischen Knopf (0.1.7) —
  * genau das, was der Momente-Feed vorher von Hand zusammenbaute. Es entsteht
  * keine neue Form, nur eine Stelle statt vieler.
  *

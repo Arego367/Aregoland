@@ -1,5 +1,5 @@
 /**
- * The device vault for `localStorage` (`0 App Modul.md` 0.88).
+ * The device vault for `localStorage` (`0 App Module.md` 0.88).
  *
  * Opened once at boot, before any app module loads (`src/main.tsx`). From then
  * on `Storage.prototype` answers `window.localStorage` from a decrypted view in

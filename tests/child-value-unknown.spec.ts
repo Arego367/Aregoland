@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * A value this device does not know (`0 App Modul.md` 0.1.65), on the real
+ * A value this device does not know (`0 App Module.md` 0.1.65), on the real
  * Family tab.
  *
  * The finding this holds: with an empty mirror the guardian read „Links

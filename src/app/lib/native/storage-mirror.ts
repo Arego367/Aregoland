@@ -11,7 +11,7 @@
  * Bauart:
  *   * Gespiegelt wird, was der Geräte-Tresor im Browser-Speicher ablegt — der
  *     Tresor-Kopf, die versiegelten Einträge und die wenigen offenen Schlüssel
- *     (`0 App Modul.md` 0.88). Nie die entschlüsselte Sicht: der Spiegel hängt
+ *     (`0 App Module.md` 0.88). Nie die entschlüsselte Sicht: der Spiegel hängt
  *     an `onVaultRawChange` statt an `Storage.prototype`, und ohne offenen
  *     Tresor schreibt er gar nichts. Sonst stünde auf der Platte der Klartext,
  *     den der Tresor aus dem Browser-Speicher gerade herausgenommen hat.

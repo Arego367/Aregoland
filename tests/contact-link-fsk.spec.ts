@@ -13,7 +13,7 @@ import { test, expect, type Page } from '@playwright/test';
  * Kind-Konto nahmen darüber einen wildfremden Erwachsenen auf, während derselbe
  * Mensch in derselben Minute unter „Kontakt hinzufügen" gar kein Eingabefeld
  * mehr vorfand. Der Katalog stuft „Kurzcode einlösen (getippt, durchgesagt,
- * WEITERGEREICHT)" auf 16 (`Agenten/FSK-Stufen.md`, Menschen) — ein
+ * WEITERGEREICHT)" auf 16 (`Rules/FSK-Levels.md`, Menschen) — ein
  * weitergeleiteter Link ist genau das.
  *
  * Fünf Fälle, dieselben fünf wie in der Messung. Die letzten beiden sind die

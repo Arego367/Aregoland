@@ -28,7 +28,7 @@ import {
   parseTimeText,
 } from "@/app/lib/date-field-format";
 
-// Das kanonische Feld für GETIPPTE Eingaben (`0 App Modul.md` 0.1.37) — hier
+// Das kanonische Feld für GETIPPTE Eingaben (`0 App Module.md` 0.1.37) — hier
 // der KERN. Löst die roh in die Seiten geschriebenen `<input>`/`<textarea>` ab
 // — jedes davon mit selbst zusammengesetzten Klassen, weshalb das
 // Erscheinungsbild dort nicht greift.

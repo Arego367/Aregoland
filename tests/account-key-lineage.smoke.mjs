@@ -1,4 +1,4 @@
-// Netz für die Konto-Schlüssel-Nachfolge (1843, Card `4 Menschen Modul.md` 4.118).
+// Netz für die Konto-Schlüssel-Nachfolge (1843, Card `4 People Module.md` 4.118).
 //
 // Ein entferntes Gerät behält den privaten Konto-Schlüssel. Der Wechsel beim
 // Entfernen macht den alten Schlüssel zu einem ABGELÖSTEN — und ein abgelöster

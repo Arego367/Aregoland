@@ -75,7 +75,7 @@ export const GUARDIAN_DELIVERY_EXPIRY: ExpiryRule = {
 /** Der Schlüssel der gehaltenen Zustellungen.
  *
  *  Exportiert für `storage-watch-keys.ts`: die Absage bei vollem Speicher fragt
- *  genau über ihn ab (`0 App Modul.md` 0.48). Hier hängt der teuerste Verlust —
+ *  genau über ihn ab (`0 App Module.md` 0.48). Hier hängt der teuerste Verlust —
  *  was der Verwalter einstellt oder freigibt, wartet unter diesem Schlüssel,
  *  bis das Kind quittiert. */
 export const GUARDIAN_DELIVERY_KEY = localKey("aregoland_pending_guardian_deliveries", {

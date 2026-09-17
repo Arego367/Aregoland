@@ -3,7 +3,7 @@
 // Warum es diesen Test gibt: Die App hat bis hierher an vier Stellen eine
 // BELIEBIGE Farbe zugelassen (natives `type="color"` in Kalender-Einstellungen,
 // Kalender, Aufgaben-Editor, Raum-Rollen). Diese Farben liegen als Hex-Strings
-// gespeichert. Ab der Farb-Auswahl (`0 App Modul.md` 0.1.42) wählt der Nutzer
+// gespeichert. Ab der Farb-Auswahl (`0 App Module.md` 0.1.42) wählt der Nutzer
 // nur noch aus acht Tönen — und genau dann entscheidet diese Datei, in welcher
 // Farbe die Bestandsdaten weiter erscheinen. Läuft das schief, wird aus dem
 // grünen Kalender von gestern still ein pinker.

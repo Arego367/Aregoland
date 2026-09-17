@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Der spätere Sprachwechsel in den Einstellungen (2 Mein Konto Modul.md 2.4.4)
+ * Der spätere Sprachwechsel in den Einstellungen (2 Account Module.md 2.4.4)
  * am echt gerenderten `AppSettingsTab`.
  *
  * Er muss genauso laufen wie die Wahl beim ersten Start (Card 0.31): die Größe

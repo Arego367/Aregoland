@@ -3,7 +3,7 @@
  * einem großen Medium (Foto/Video) eine kleine, verkleinerte Vorschau: das
  * „Spiegelbild". Auf Geräten, die nur die Vorschau halten (statt des Originals),
  * bleibt dieses Spiegelbild lokal; das Volloriginal wird bei Bedarf von einem
- * erreichbaren Behalten-Gerät geladen (Rückholweg, siehe `10 Wolke Modul.md`
+ * erreichbaren Behalten-Gerät geladen (Rückholweg, siehe `10 Cloud Module.md`
  * 10.14). GETEILT von allen Medien-Bereichen (Wolke, Nest, Chat, Tagebuch) —
  * EINE Erzeugung, kein Nachbau je Bereich.
  *

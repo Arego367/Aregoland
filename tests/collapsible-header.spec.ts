@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Die beiden Kopfzeilen-Ränder des Aufklapp-Bereichs (`0 App Modul.md` 0.1.36)
+ * Die beiden Kopfzeilen-Ränder des Aufklapp-Bereichs (`0 App Module.md` 0.1.36)
  * und der frei gebaute Titel.
  *
  * Warum es diesen Test gibt: Die ganze Bauform existiert wegen einer Regel, die

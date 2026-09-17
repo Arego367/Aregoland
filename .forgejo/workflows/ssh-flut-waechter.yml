@@ -130,6 +130,6 @@ jobs:
         run: |
           cat > /tmp/issue.json <<JSON
           {"title": "[SSH-Schutz-Failure] Der SSH-Flut-Wächter läuft nicht",
-           "body": "Der stündliche SSH-Flut-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob der SSH-Schutz auf App- und Bau-Server noch steht.\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Kamen beide Maschinen überhaupt ans Telefon? (SSH auf Port 1612)\n* Steht die Erlaubnis-Liste noch richtig — kommt der Bau-Server auf den App-Server? (Card 0.46)\n* Liegen die Skripte im Checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nHintergrund: \`0 App Modul.md\` Cards 0.44, 0.45, 0.46."}
+           "body": "Der stündliche SSH-Flut-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob der SSH-Schutz auf App- und Bau-Server noch steht.\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Kamen beide Maschinen überhaupt ans Telefon? (SSH auf Port 1612)\n* Steht die Erlaubnis-Liste noch richtig — kommt der Bau-Server auf den App-Server? (Card 0.46)\n* Liegen die Skripte im Checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nHintergrund: \`0 App Module.md\` Cards 0.44, 0.45, 0.46."}
           JSON
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json || true

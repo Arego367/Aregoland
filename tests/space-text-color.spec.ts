@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test';
 
 /**
- * Die Schriftfarbe des Hauses kommt auf der Flaeche an (0 App Modul.md 0.1.42).
+ * Die Schriftfarbe des Hauses kommt auf der Flaeche an (0 App Module.md 0.1.42).
  *
  * Der Logik-Teil haengt am Smoke (`space-text-color.smoke.mjs`) — hier geht es
  * um die Strecke danach, die kein Smoke sieht: liest die echte Haus-Kachel den

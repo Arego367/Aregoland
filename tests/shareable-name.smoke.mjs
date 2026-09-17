@@ -1,5 +1,5 @@
 // Prüflauf: ein Name, der das Gerät verlässt, geht durch die Sende-Kaskade
-// (0 App Modul.md 0.1.60 „Wie ein Mensch heißt", Deckblatt 1727).
+// (0 App Module.md 0.1.60 „Wie ein Mensch heißt", Deckblatt 1727).
 //
 // DER FALL. Der Spitzname, den ich einem Kontakt gebe (`contact-notes.ts`), ist
 // rein lokal. Die Anzeige-Kaskade stellt ihn vorn hin, die Sende-Kaskade lässt ihn

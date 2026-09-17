@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Die lokale Link-Prüfung an der zentralen Link-Fläche `ContentLink`
- * (Aufgabe 866b, 2 Mein Konto Modul.md → Sicherheit).
+ * (Aufgabe 866b, 2 Account Module.md → Sicherheit).
  *
  * Warum es diesen Test gibt: Eine Sicherheits-Warnung ist nur so viel wert wie
  * ihre Treffsicherheit — und beide Fehlerrichtungen sind still. Warnt sie zu

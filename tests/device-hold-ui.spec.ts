@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * Freigabe eines weiteren Kind-Geräts (1951b, `2 Mein Konto Modul.md` 2.7.10) —
+ * Freigabe eines weiteren Kind-Geräts (1951b, `2 Account Module.md` 2.7.10) —
  * die drei Oberflächen am echt gerenderten Baustein, der Server abgefangen.
  * Den Server selbst misst `signaling-server/child-device-hold.smoke.mjs`, den
  * Sender `tests/device-hold-sender.smoke.mjs`.

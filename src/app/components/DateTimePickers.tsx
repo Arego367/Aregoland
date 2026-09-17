@@ -6,7 +6,7 @@ import Button from "./Button";
 import { cn } from "./ui/utils";
 import { getMonthGrid, parseDate, toDateStr } from "@/app/lib/calendar-grid";
 
-// Die beiden eigenen Auswähler des Eingabefelds (`0 App Modul.md` 0.1.37).
+// Die beiden eigenen Auswähler des Eingabefelds (`0 App Module.md` 0.1.37).
 // Sie ersetzen die Auswähler, die `<input type="date">`/`type="time"` vom
 // Betriebssystem hochfahren — die tragen Systemfarben und Systemschrift und
 // reagieren nicht auf das Erscheinungsbild.

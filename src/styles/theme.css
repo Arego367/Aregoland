@@ -554,7 +554,7 @@ html.reduce-motion *::after {
   scroll-behavior: auto !important;
 }
 
-/* Fortschrittsbalken, unbestimmte Form (0 App Modul.md 0.1.41). Ein Stück
+/* Fortschrittsbalken, unbestimmte Form (0 App Module.md 0.1.41). Ein Stück
    Füllung wandert durch die Spur — „läuft, Ende unbekannt". Logische
    Richtungs-Eigenschaft (`inset-inline-start`), damit es in
    rechts-nach-links-Sprachen von selbst andersherum läuft.

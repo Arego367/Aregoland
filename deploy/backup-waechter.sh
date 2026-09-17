@@ -141,7 +141,7 @@ Häufigste Ursachen: der Sende-Lauf auf dem App-Server kommt nicht durch (Netz, 
 
 **Nicht tun:** die 7-Tage-Löschung verlängern, um „den letzten guten Stand zu retten". Das wäre der R6-Bruch. Die Antwort auf einen leeren Eingang ist diese Meldung, nicht eine längere Aufbewahrung.
 
-Technik und Hintergrund: `6 Haus Modul.md`, Abschnitt Datensicherung.
+Technik und Hintergrund: `6 Spaces Module.md`, Abschnitt Datensicherung.
 ENDE
 }
 

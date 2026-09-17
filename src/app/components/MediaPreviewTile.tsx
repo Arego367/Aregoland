@@ -2,7 +2,7 @@ import { Loader2, Download, Play } from "lucide-react";
 import { MEDIA_SURFACE } from "./MediaOverlay";
 
 /**
- * MediaPreviewTile (0 App Modul.md 0.1.30) — der EINE Baustein für den
+ * MediaPreviewTile (0 App Module.md 0.1.30) — der EINE Baustein für den
  * „Behalten je Gerät"-Zustand eines Mediums (Aufgabe 851, Stufe 2). Zeigt das
  * echte, verkleinerte „Spiegelbild" des Bildes — leicht gedimmt, solange nur die
  * Vorschau da ist — mit einer kleinen „Original laden"-Aufschrift darauf. Ist

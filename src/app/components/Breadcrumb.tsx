@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ChevronRight } from "lucide-react";
 import { cn } from "./ui/utils";
 
-// Pfadleiste (`0 App Modul.md` 0.1.40) — zeigt, wo der Nutzer gerade steckt,
+// Pfadleiste (`0 App Module.md` 0.1.40) — zeigt, wo der Nutzer gerade steckt,
 // und führt zurück: Ordner in der Wolke, verschachtelte Räume im Haus. Vorher
 // war die Kette mehrfach getrennt nachgebaut (`CloudScreen` zweimal,
 // `CloudFolderGalleryView`, `SpaceCloudTab`) — jede mit eigenem Trenner, eigener

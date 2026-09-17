@@ -3,7 +3,7 @@
 //
 // Aras (1346): „jeder FSK 18 der sein Kind anlegt und sagt FSK 6, darf dennoch
 // kein Welt bzw. andere Kinder zuschauen ohne EUDI Bestätigung." Im Katalog
-// (`Doku/Agenten/FSK-Stufen.md`): „In ein Haus kommt nur, wer selbst bestätigt
+// (`Doku/Rules/FSK-Levels.md`): „In ein Haus kommt nur, wer selbst bestätigt
 // ist oder einen bestätigten Verwalter hat."
 //
 // DAS LOCH (gemessen 1345d): Zwei frische Konten hoben sich GEGENSEITIG über die
@@ -257,7 +257,7 @@ try {
   // Aufgebaut ohne Handgriff an der Datenbank: das Kind steht auf 6 (von seinem
   // bestätigten Verwalter gesetzt), und dieser löst die Verknüpfung. Übrig
   // bleibt der unbestätigte Verwalter — genau der Bestands-Zustand aus
-  // `Agenten/FSK-Stufen.md`. Die Stufe bleibt (kein Herabstufen, 1056), aber der
+  // `Rules/FSK-Levels.md`. Die Stufe bleibt (kein Herabstufen, 1056), aber der
   // Weg ins Haus ist zu.
   assertEq((await post('/child-unlink', await signChildUnlink(bestaetigt, kind.id))).status, 200,
     '5a bestätigter Verwalter löst die Verknüpfung');

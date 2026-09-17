@@ -1,6 +1,6 @@
 // Wächter 1057m — Regel 1 des FSK-Katalogs, beim Bauen statt beim Stolpern.
 //
-// Der Katalog (`Doku/Agenten/FSK-Stufen.md`) sagt: wer die Stufe nicht hat, sieht
+// Der Katalog (`Doku/Rules/FSK-Levels.md`) sagt: wer die Stufe nicht hat, sieht
 // die Funktion **gar nicht** — kein gesperrter Knopf, kein ausgegrautes Feld, kein
 // Hinweistext. In drei Durchläufen ist dieselbe Bauform dreimal übrig geblieben
 // („Mein Code", „Kontakt hinzufügen", abgespaltene Profile), jedes Mal erst beim
@@ -24,7 +24,7 @@
 // Begehrlichkeiten.
 //
 // Geprüft wird nur `de`: neue UI-Strings entstehen ausschließlich dort
-// (`Agenten/KZ Inhalt.md`). Was in `de` nicht steht, kann in keiner anderen
+// (`Work/CC Contents.md`). Was in `de` nicht steht, kann in keiner anderen
 // Sprache neu auftauchen.
 //
 // Lauf: `node tests/fsk-no-age-hints.smoke.mjs`

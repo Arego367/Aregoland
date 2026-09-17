@@ -44,7 +44,7 @@
  * ── 1843: der Konto-SCHLÜSSEL wechselt mit ───────────────────────────────────
  * Das Geheimnis ist symmetrisch; der Konto-Schlüssel ist ein Paar, und das
  * entfernte Gerät hält auch dessen privaten Teil. Darum wechselt beim Entfernen
- * auch er ({@link rotateAccountKeyForRemoval}, Card `4 Menschen Modul.md`
+ * auch er ({@link rotateAccountKeyForRemoval}, Card `4 People Module.md`
  * 4.118). Der neue private Teil reist auf GENAU diesem Handschlag: im
  * versiegelten `deliver`, neben dem Geheimnis. Er ist dort so gut belegt wie
  * das Geheimnis selbst — der Umschlag geht nur auf, wenn das Innere das neue

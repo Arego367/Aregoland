@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 /**
  * Was passiert, wenn ein Support-ANHANG nicht rausgeht — am echt gerenderten
- * `SupportChatTab` (2 Mein Konto Modul.md 2.3.1).
+ * `SupportChatTab` (2 Account Module.md 2.3.1).
  *
  * Warum es diesen Test gibt: Genau hier log die App ihren Nutzer an. Auf einem
  * Gerät ließ sich der ausgewählte Screenshot beim Senden nicht mehr lesen — der

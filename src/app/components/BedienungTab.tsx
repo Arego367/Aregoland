@@ -13,7 +13,7 @@ import TextField from "./TextField";
 interface BedienungTabProps {
   onBack: () => void;
   initialFile?: string | null;
-  /** Überschrift des Kapitels, zu dem gesprungen werden soll (0 App Modul.md 0.1.34). */
+  /** Überschrift des Kapitels, zu dem gesprungen werden soll (0 App Module.md 0.1.34). */
   initialSection?: string | null;
   onInitialFileConsumed?: () => void;
   onOpenProfile: () => void;

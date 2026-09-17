@@ -1,5 +1,5 @@
 // Smoke-Test für den Hilfe-Verweis (src/app/components/HelpLink.tsx,
-// 0 App Modul.md 0.1.34) und den Kapitel-Sprung, an dem er hängt. Prüft am
+// 0 App Module.md 0.1.34) und den Kapitel-Sprung, an dem er hängt. Prüft am
 // ECHTEN Render-Ergebnis bzw. am echten Quelltext, was der Baustein zusagt:
 //
 //   • dezente Zeile, Aussehen nur aus den Theme-Rollen (0.1.2) — keine harten

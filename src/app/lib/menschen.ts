@@ -109,7 +109,7 @@ export function buildMenschenEntries(): MenschenEntry[] {
     // Kreis, samt ihrem Chat. Vorher fielen nur System-Gruppen raus; eine
     // normale Gruppe lief in BEIDEN Listen mit, und wer im Kreis schrieb, sah
     // es auch unter Menschen. Der Weg ins Gruppen-Profil bleibt: Kreis →
-    // Gruppen-Karte → Chat öffnen → Kopf antippen (`4 Menschen Modul.md` 4.15).
+    // Gruppen-Karte → Chat öffnen → Kopf antippen (`4 People Module.md` 4.15).
     if (chat.isGroup) continue;
     byId.set(chat.id, chatToEntry(chat));
   }

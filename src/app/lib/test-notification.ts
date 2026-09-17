@@ -130,7 +130,7 @@ function noteArrival(kind: string): void {
   // Der Weckruf kommt ASYNCHRON an, oft Minuten später und auf einem anderen
   // Bildschirm — insofern ein Ereignis, kein unmittelbares Ergebnis eines
   // Knopfdrucks. Als Toast bleibt er darum erlaubt, muss aber an seine Stelle
-  // führen (`0 App Modul.md` 0.1.20): zurück in die Benachrichtigungs-
+  // führen (`0 App Module.md` 0.1.20): zurück in die Benachrichtigungs-
   // Einstellungen, wo der Test gestartet wurde und sein Ergebnis hingehört.
   showAppToast({
     text: i18n.t("settings.notifTestArrivedToast", { type: testKindLabel(kind) }),

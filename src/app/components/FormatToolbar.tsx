@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Button from "./Button";
 
-// 0 App Modul.md 0.1.25: Die EINE Formatier-Leiste für Schreibfelder. Standard
+// 0 App Module.md 0.1.25: Die EINE Formatier-Leiste für Schreibfelder. Standard
 // ist VERSTECKT — ein Schreibfeld zeigt zunächst keine Werkzeuge, einfaches
 // Schreiben bleibt die Voreinstellung; ein kleiner Schalter holt die Leiste
 // hervor. Kein Screen baut sich eine eigene Werkzeugleiste. Aussehen kommt

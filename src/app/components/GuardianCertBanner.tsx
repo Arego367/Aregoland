@@ -103,7 +103,7 @@
  * EAA: `role="status"`/`aria-live="polite"` (ein stehender Zustand, keine
  * Meldung über etwas gerade Geschehenes), Icons dekorativ, Knopf per
  * Enter/Space, Touch-Ziel ≥ 44 px über `Button`. Gebaut nur aus kanonischen
- * Bausteinen (StatusCard, NoticeBox, Button) aus „0 App Modul.md" — Schwester
+ * Bausteinen (StatusCard, NoticeBox, Button) aus „0 App Module.md" — Schwester
  * des [[SpaceDeviceCertBanner]], das dasselbe für die Häuser tut.
  */
 import { useEffect, useState } from "react";

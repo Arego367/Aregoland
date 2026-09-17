@@ -1,5 +1,5 @@
 /**
- * Test-Helfer zu `alltag-wischen.spec.ts` (5 Alltag Modul.md 5.68).
+ * Test-Helfer zu `alltag-wischen.spec.ts` (5 Day Module.md 5.68).
  *
  * Zwei Prüfstände:
  *

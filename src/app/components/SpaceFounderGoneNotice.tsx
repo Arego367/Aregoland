@@ -3,7 +3,7 @@
  * Übersichts-Tab.
  *
  * 1617 Schritt AJ, Entwurf des Designers (`Doku/Designer/…/Haus-ohne-Gruender-1617.html`),
- * Baustein-Regel in `0 App Modul.md` **0.1.27**.
+ * Baustein-Regel in `0 App Module.md` **0.1.27**.
  *
  * WARUM `NoticeBox` (0.1.12) und NICHT die Status-Karte (0.1.13): In die
  * Status-Karte gehört, was im Hintergrund SCHEITERT — „mit dem Knopf, der es

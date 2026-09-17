@@ -2,13 +2,13 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Der Zeitblock-Editor (5 Alltag Modul.md 5.10) am echt gerenderten Sheet.
+ * Der Zeitblock-Editor (5 Day Module.md 5.10) am echt gerenderten Sheet.
  *
  * Auslöser war Support #90: unten stand ein blauer „Fertig"-Knopf, der nur
  * schließt. Er sah aus wie die Haupt-Aktion, also wurde er gedrückt — und der
  * Zeitblock wurde nie angelegt, denn das macht der unscheinbare gestrichelte
  * „+ Zeitblock hinzufügen" darüber. Seither gilt app-weit: der hervorgehobene
- * Knopf ist die Haupt-Aktion, sonst gibt es keinen (0 App Modul.md 0.1.8).
+ * Knopf ist die Haupt-Aktion, sonst gibt es keinen (0 App Module.md 0.1.8).
  *
  * Geprüft wird darum:
  *   - unten steht KEIN Knopf mehr, der bloß schließt
@@ -66,7 +66,7 @@ test('Anlegen bleibt der eine sichtbare Weg', async ({ page }) => {
   await mount(page, [BLOCK]);
 
   // Der gestrichelte Anlege-Knopf kommt seit dem Auszug aus dem Baustein
-  // (0 App Modul.md 0.1.49): das „+" ist dort ein Symbol und ausdrücklich
+  // (0 App Module.md 0.1.49): das „+" ist dort ein Symbol und ausdrücklich
   // `aria-hidden`, der Screenreader-Name ist das nackte Label. Darum steht hier
   // kein „+" mehr — und `exact`, damit die Suche nicht auch den Knopf UNTEN im
   // Anlege-Formular trifft, der weiterhin „+ Zeitblock hinzufügen" heißt.

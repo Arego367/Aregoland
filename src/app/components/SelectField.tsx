@@ -5,7 +5,7 @@ import { MENU_ITEM_BASE, MenuSurface, menuContentClass, useMenuClose } from "./u
 import { type Align } from "./ui/overlay";
 
 // Das kanonische Feld zum Auswählen EINER Möglichkeit aus VIELEN
-// (`0 App Modul.md` 0.1.32). Löst das rohe `<select>` ab — die Liste, die das
+// (`0 App Module.md` 0.1.32). Löst das rohe `<select>` ab — die Liste, die das
 // Betriebssystem selbst hochfährt: sie sieht auf jedem Gerät anders aus, trägt
 // Systemfarben und -schrift und reagiert nicht auf das Erscheinungsbild.
 //

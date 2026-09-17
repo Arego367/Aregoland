@@ -201,7 +201,7 @@ test.describe('Was ein Kind vom Haus sieht (1129b)', () => {
  * zu tun; genau das hält der zweite Test fest, damit die Erklärung nicht wieder
  * auf die Stufe rutscht.
  *
- * Die Suche ist nach `Agenten/FSK-Stufen.md` KEINE gestufte Funktion — gefiltert
+ * Die Suche ist nach `Rules/FSK-Levels.md` KEINE gestufte Funktion — gefiltert
  * wird allein ihr Ergebnis, am Server, nach der eigenen Stufe.
  *
  * Gegenprobe: den Kopf-Eintrag `discover` in `SpacesScreen.tsx` wieder hinter

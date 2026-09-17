@@ -1,6 +1,6 @@
 /**
  * Aregoland — die gemeinsame Grundtechnik für alles, was sich ÜBER die Seite
- * legt: das Menü und das Halte-Menü (`0 App Modul.md` 0.1.33), die aufgeklappte
+ * legt: das Menü und das Halte-Menü (`0 App Module.md` 0.1.33), die aufgeklappte
  * Liste des Auswahl-Feldes (0.1.32) sowie Dialog und Warn-Dialog (0.1.8).
  *
  * Eigenbau statt fremder Grundlage (Eiserne Regel B): eine Überlagerung ist

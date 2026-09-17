@@ -51,7 +51,7 @@ const TINT_HUE: Record<Exclude<TintChoice, "neutral">, number> = {
 // driftet ab, sobald ein Ton dazukommt. Und bewusst eine LISTE zum Vergleichen
 // statt eines Nachschlagens per `TABELLE[wert]` — das liefert bei "__proto__"
 // ein Objekt und bei "constructor" eine Funktion zurück, und weder `??` noch
-// `||` fangen das ab (0 App Modul.md 0.1.42).
+// `||` fangen das ab (0 App Module.md 0.1.42).
 export const ACCENT_CHOICES = Object.keys(ACCENT_HUE) as AccentChoice[];
 export const TINT_CHOICES: TintChoice[] = [
   "neutral",

@@ -1,5 +1,5 @@
 /**
- * The vault header (`0 App Modul.md` 0.88): which locks hold the data key, and
+ * The vault header (`0 App Module.md` 0.88): which locks hold the data key, and
  * what has already been brought over from plaintext.
  *
  * It lies in the clear under its own name — it has to be readable before

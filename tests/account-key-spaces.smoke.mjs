@@ -1,5 +1,5 @@
 // Häuser und Gruppen folgen der Konto-Schlüssel-Nachfolge (1843i, Card
-// `4 Menschen Modul.md` 4.118).
+// `4 People Module.md` 4.118).
 //
 // Nachgebaut ist Weg 1 aus 1843b: EIN Konto, Mitglieds-Gerät M und Zweitgerät R
 // mit dem Konto-Schlüssel K1. R wird entfernt und behält K1, seinen eigenen

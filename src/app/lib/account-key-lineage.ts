@@ -14,7 +14,7 @@
  *   • K2 unterschreibt: der neue nimmt an. Ohne diese Hälfte könnte jeder mit K1
  *     einen FREMDEN öffentlichen Schlüssel zum Nachfolger erklären — eine
  *     Unterschrift über einen öffentlichen Wert beweist nichts
- *     (`4 Menschen Modul.md`, „Der Schnelltest für diese ganze Klasse").
+ *     (`4 People Module.md`, „Der Schnelltest für diese ganze Klasse").
  * Wer eine solche Aussage gesehen hat, führt K1 als ABGELÖST: keine
  * Geräte-Liste, kein Haus-Geräte-Beweis und kein Beleg unter K1 zählt mehr —
  * unabhängig davon, welches Datum darin steht. Genau darum hilft das Neu-Datieren
@@ -49,7 +49,7 @@
  *    selbst geliefert hat. Über ein Konto, mit dem er nichts zu tun hat, kann er
  *    nichts vergessen machen.
  *  • **Abgelegt wird der Schluss „K1 hat einen Nachfolger K2", nicht die
- *    Aussage.** Die Regel aus `4 Menschen Modul.md` 4.106 („Beleg, nicht
+ *    Aussage.** Die Regel aus `4 People Module.md` 4.106 („Beleg, nicht
  *    Schluss") richtet sich gegen einen Schluss, der eine TÜR ÖFFNET — wer den
  *    Speicher-Schlüssel beschreibt, soll sich keine Berechtigung hinschreiben
  *    können. Dieser Schluss öffnet nichts: ein abgelegter Nachfolger macht einen

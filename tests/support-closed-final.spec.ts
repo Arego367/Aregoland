@@ -3,7 +3,7 @@ import { stableBoundingBox } from "./stable-box";
 
 /**
  * 990 — Ein ENDGÜLTIG abgeschlossenes Anliegen ist schreibgeschützt
- * (2 Mein Konto Modul.md 2.3.1) am echt gerenderten `SupportChatTab`.
+ * (2 Account Module.md 2.3.1) am echt gerenderten `SupportChatTab`.
  *
  * Warum es diesen Test gibt: Hier stehen sich ZWEI Anforderungen gegenüber, und
  * beide sind still brechbar — die Seite sieht in jedem Fall normal aus:

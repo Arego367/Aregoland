@@ -1,5 +1,5 @@
 /**
- * Mount helper for `child-value-unknown.spec.ts` (`0 App Modul.md` 0.1.65).
+ * Mount helper for `child-value-unknown.spec.ts` (`0 App Module.md` 0.1.65).
  *
  * Mounts the REAL Family tab in its child detail view for a guardian whose
  * mirror of the child's settings is either empty or pre-filled. The child is a

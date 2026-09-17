@@ -1003,7 +1003,7 @@ export default function SupportChatTab({
                             Antworten kommen aus Forgejo — fremder Text, den wir nicht
                             kontrollieren. Ein nicht-klickbarer Link lockt niemanden auf eine
                             Betrugsseite; darum wird hier bewusst nicht formatiert
-                            (0 App Modul.md 0.1.28). */}
+                            (0 App Module.md 0.1.28). */}
                         {/* 990: Der Endgültig-Marker wird beim Anzeigen weggeschnitten.
                             Neue Antworten kommen schon ohne ihn (der Server filtert),
                             Anliegen aus der Zeit davor liegen aber noch MIT ihm im

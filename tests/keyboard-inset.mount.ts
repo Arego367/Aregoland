@@ -4,7 +4,7 @@
  * transformiert — so lösen sich die nackten Import-Namen (react, @/…) wie im
  * echten App-Code auf. Vorbild: `app-toast.mount.ts`.
  *
- * Gemountet wird das ECHTE Blatt aus dem Baukasten (`0 App Modul.md` 0.1.8) mit
+ * Gemountet wird das ECHTE Blatt aus dem Baukasten (`0 App Module.md` 0.1.8) mit
  * einem Schreibfeld darin — nachgestellt ist das Momente-Blatt
  * (`MomentComposeSheet`), an dem Aras die verdeckte Eingabe gemeldet hat. Das
  * Blatt kommt unverändert aus `ui/AppDialog`; gemessen wird also der Baustein,

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Die App-Sperre-EINSTELLUNGEN (2 Mein Konto Modul.md 2.8) am echt gerenderten
+ * Die App-Sperre-EINSTELLUNGEN (2 Account Module.md 2.8) am echt gerenderten
  * `AppLockSettingsSections`.
  *
  * Warum es diesen Test gibt: Der Sperr-Bildschirm selbst spricht seit dem
@@ -312,7 +312,7 @@ test.describe('App-Sperre-Einstellungen — Übersetzung', () => {
 /**
  * Hier stand bis 1165f der Gegentest: vier Bestätigungs-Toasts („Biometrics
  * turned on." und die drei anderen), geprüft auf ihr Englisch. Die vier gibt es
- * nicht mehr, und das ist kein Versehen — `0 App Modul.md` 0.1.56 sagt, dass der
+ * nicht mehr, und das ist kein Versehen — `0 App Module.md` 0.1.56 sagt, dass der
  * Erfolg einer eigenen Handlung kein Gegenstück braucht: „Gelingt die Aktion,
  * ist der geänderte Zustand die Rückmeldung … der Schalter steht um." Ein Toast
  * ist nur noch für ein Ereignis von woanders da (0.1.20). Die vier i18n-

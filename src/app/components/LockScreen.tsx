@@ -33,7 +33,7 @@ import LockEmergencyPanel, {
  * Alle sichtbaren Texte und aria-Labels liegen unter i18n `appLock.*`.
  *
  * Der Weg zur Notfall-Hilfe steht in BEIDEN Ansichten — Ziffern-Pad und
- * Wiederherstellung (0 App Modul.md 0.27). Er ist reine Information,
+ * Wiederherstellung (0 App Module.md 0.27). Er ist reine Information,
  * Nummern und Links; kein zweiter Aufsperr-Weg und kein Schutzversprechen. Wer
  * die PIN vergessen hat, kommt darüber NICHT in die App — er kommt an Nummern,
  * die er sonst suchen müsste. Geöffnet wird die Liste IN dieser Überlagerung
@@ -48,7 +48,7 @@ import LockEmergencyPanel, {
  * neu. Drei eigene Container (früherer Stand) hätten den Trap auf einem längst
  * abgehängten Element zurückgelassen — er hielte den Tabulator dann nirgends
  * mehr. Gleiche Bauweise wie `AccountLockedModal` und `SecurityGateScreen`
- * (0 App Modul.md 0.1.51).
+ * (0 App Module.md 0.1.51).
  */
 interface Props {
   onUnlock: () => void;

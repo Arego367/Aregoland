@@ -4,7 +4,7 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import EmergencyContactCard from "./EmergencyContactCard";
 
 // Die Karte je Anlaufstelle liegt seit 1033b in `EmergencyContactCard` — sie
-// wird auch aus jeder Vollbild-Sperre gezeigt (0 App Modul.md 0.27), und zwei
+// wird auch aus jeder Vollbild-Sperre gezeigt (0 App Module.md 0.27), und zwei
 // nachgebaute Fassungen liefen auseinander.
 
 interface EmergencyContactsTabProps {

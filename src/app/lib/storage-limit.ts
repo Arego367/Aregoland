@@ -357,7 +357,7 @@ export function warnStorageLimitReached(): void {
   try {
     // Ein Ausfall im Hintergrund: hier hat gerade niemand einen Knopf gedrückt,
     // die Datei wurde beim Ablegen übersprungen. Als Toast ist das erlaubt —
-    // aber nur, weil er AN SEINE STELLE führt (`0 App Modul.md` 0.1.20): in die
+    // aber nur, weil er AN SEINE STELLE führt (`0 App Module.md` 0.1.20): in die
     // Speicher-Einstellung, wo Stand, Grenze und der Ausweg dauerhaft stehen.
     // Dasselbe Muster wie beim Abgleich-Ausfall der Geräte.
     showAppToast({

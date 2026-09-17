@@ -29,7 +29,7 @@ interface HelpScreenProps {
 }
 
 export default function HelpScreen({ onBack, identity, initialBedienungFile, onInitialBedienungConsumed, onOpenProfile, onOpenQRCode, onOpenSettings }: HelpScreenProps) {
-  // 0 App Modul.md 0.1.34: Der Hilfe-Verweis auf einer Seite merkt sein Ziel und
+  // 0 App Module.md 0.1.34: Der Hilfe-Verweis auf einer Seite merkt sein Ziel und
   // wechselt dann hierher. Wir holen es beim Aufbau ab — das Ereignis unten
   // käme zu früh, denn beim Antippen gibt es diese Seite noch gar nicht.
   const [helpTarget, setHelpTarget] = useState<HelpTarget | null>(() => peekHelpTarget());

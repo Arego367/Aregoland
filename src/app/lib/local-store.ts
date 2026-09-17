@@ -21,7 +21,7 @@
  * 2. **Sie merkt sich, welcher Schlüssel gerade nicht schreibbar ist.** Das
  *    ist ein ZUSTAND, kein Ereignis: er gilt so lange, bis derselbe Schlüssel
  *    wieder durchgeht. Genau daran hängt die Status-Karte an der betroffenen
- *    Stelle (`0 App Modul.md` 0.1.13), die stehen bleibt, bis es vorbei ist.
+ *    Stelle (`0 App Module.md` 0.1.13), die stehen bleibt, bis es vorbei ist.
  * 3. **Sie legt das Abgelehnte auf ein Nachhol-Brett** ({@link readLocal},
  *    Aufgabe 1445). Nach **P16** gilt, was nicht abgelegt wurde, als nicht
  *    geschehen — es bleibt liegen und wird weiter versucht, statt still zu
@@ -43,7 +43,7 @@
  * eingereiht, Gerät voll, App neu gestartet, Widerruf weg. Beim Start liest
  * {@link restoreShelf} es einmal ein und versucht sofort, es richtig abzulegen.
  * Ein Nachhol-Brett ersetzt trotzdem keinen Platz auf dem Gerät — der Mensch
- * muss es SEHEN (`0 App Modul.md` 0.1.13).
+ * muss es SEHEN (`0 App Module.md` 0.1.13).
  *
  * **Warum eine eigene Datei und nicht zehn sorgfältige Aufrufer:** ein
  * `catch { }` ist zwei Zeichen breit und in 94 Stellen dieser App
@@ -219,7 +219,7 @@ export const LOCAL_WRITE_EVENT = "aregoland-local-write-changed";
  * Unterschied ist der ganze Punkt.** Jenes meldet einen ZUSTAND — wird gerade
  * abgelehnt oder wieder angenommen. Es schweigt bei einem ganz normalen
  * gelungenen Schreibvorgang, und genau das ist dort richtig: die Status-Karte
- * am vollen Speicher (`0 App Modul.md` 0.1.13) steht an zwölf Stellen der App
+ * am vollen Speicher (`0 App Module.md` 0.1.13) steht an zwölf Stellen der App
  * und soll nicht bei jeder Ablage neu rechnen. Wer aber wissen will, wie VIEL
  * dort liegt, braucht das Gegenteil: jede Änderung am Inhalt, auch die
  * unauffällige.
@@ -255,7 +255,7 @@ export type LocalWriteFailure = "full" | "blocked";
  * Merker wieder WEGGEHT: nimmt der Speicher später irgendwo ebenso viele Zeichen
  * an, beweist dieser Eintrag nichts mehr. Ohne das klebte er an einem Schlüssel,
  * den vielleicht nie wieder jemand schreibt (eine Leitungs-Outbox etwa) — und
- * die Status-Karte stünde nach dem Aufräumen weiter da (`0 App Modul.md`
+ * die Status-Karte stünde nach dem Aufräumen weiter da (`0 App Module.md`
  * 0.1.13: sie bleibt, bis es WIRKLICH vorbei ist, nicht länger).
  */
 const failing = new Map<string, { reason: LocalWriteFailure; chars: number }>();
@@ -430,7 +430,7 @@ function provenFreeChars(key: string, value: string, vorherigeLaenge: number): n
  *   übersteht ihn ({@link restoreShelf}), und der nächste freie Platz legt ihn
  *   wirklich ab. Das Gerät hat den Wert also übernommen — nur eben nicht dort,
  *   wo er hingehört. Dass es eng ist, sagt der Mensch-sichtbare Zustand
- *   ({@link localWriteFailure}, `0 App Modul.md` 0.1.13), nicht diese Auskunft.
+ *   ({@link localWriteFailure}, `0 App Module.md` 0.1.13), nicht diese Auskunft.
  * * `nowhere` — abgelehnt UND nicht aufs Brett gekommen (zu groß, oder das
  *   Brett ist voll). Unter dem Schlüssel steht der bisherige Stand unverändert
  *   weiter da.
@@ -519,7 +519,7 @@ export function writeLocal(key: LocalKey, value: string): boolean {
  * ist (ein Wetter-Abruf, eine Aufräum-Marke, eine Takt-Uhr). Sie dürfen den
  * Zähler {@link localWriteRejections} nicht bewegen: an ihm hängt der Riegel
  * des Daten-Verteilers („ist bei DIESEM Vorgang etwas nicht in den Speicher
- * gekommen?", `0 App Modul.md` 0.48), und ein nebenher hereinkommender Abruf
+ * gekommen?", `0 App Module.md` 0.48), und ein nebenher hereinkommender Abruf
  * würde einen laufenden Abgleich verfälschen.
  *
  * Bis 1685 riefen diese Stellen `localStorage.setItem` darum selbst auf und
@@ -620,7 +620,7 @@ export function placeLocalList(key: LocalKey, items: readonly unknown[]): LocalP
  * der Aufrufer beim Durchlaufen Schlüssel entfernt.
  *
  * Über `key(i)` bis `length`, nie über `Object.keys(localStorage)`: das liest am
- * Geräte-Tresor vorbei die versiegelten Rohnamen (`0 App Modul.md` 0.88), und
+ * Geräte-Tresor vorbei die versiegelten Rohnamen (`0 App Module.md` 0.88), und
  * der Linter lässt es darum nicht zu. Anders als {@link listLocalKeys} ohne das
  * Nachhol-Brett — genau das, was vorher `Object.keys` lieferte.
  */
@@ -863,7 +863,7 @@ export interface LocalStoreEntry {
  * **Die Einheit ist die, gegen die der Browser selbst misst.** Gezählt werden
  * UTF-16-Einheiten von Schlüssel und Wert — und zwar so, wie sie im Browser-
  * Speicher LIEGEN: versiegelt durch den Geräte-Tresor ({@link localStoreCost},
- * `0 App Modul.md` 0.88), nicht der Klartext, den die App sieht. Der Deckel wurde in echtem Chromium
+ * `0 App Module.md` 0.88), nicht der Klartext, den die App sieht. Der Deckel wurde in echtem Chromium
  * zu 5.242.132 solcher Einheiten ausgemessen (1445b) bzw. 5.226.000 (1445n) —
  * also rund 5 MiB, gerechnet in genau dieser Einheit. Wer stattdessen die Bytes
  * einer UTF-8-Kodierung zählte, bekäme eine Zahl, die zu keinem Deckel passt.

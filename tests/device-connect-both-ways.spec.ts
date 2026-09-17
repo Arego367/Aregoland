@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /**
  * Der Geräte-Bereich zeigt BEIDE Richtungen ohne Umweg (Aufgabe 1349f,
- * `2 Mein Konto Modul.md` 2.7.2 / `10 Wolke Modul.md`).
+ * `2 Account Module.md` 2.7.2 / `10 Cloud Module.md`).
  *
  * Der Befund, den dieser Lauf festnagelt: Kein eingerichtetes Gerät zeigte
  * seinen eigenen Code. Er lag hinter der Karte „Dieses Gerät neu koppeln", die

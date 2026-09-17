@@ -393,7 +393,7 @@ export default function App() {
   // schon offen war.
   const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup"; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
-  // unter dessen Knöpfen und hält es offen (`0 App Modul.md` 0.1.56).
+  // unter dessen Knöpfen und hält es offen (`0 App Module.md` 0.1.56).
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
   // Absage im laufenden/startenden Gruppen-Anruf — sie steht im Anruf-Bild.
   const [groupCallError, setGroupCallError] = useState<string | null>(null);
@@ -1438,7 +1438,7 @@ export default function App() {
   // Dieselbe Tür für die Bitten eines Kindes: der Toast, der um eine
   // Entscheidung bittet („möchte einem Haus beitreten"), führt beim Antippen in
   // den Familien-Bereich, wo die Bitte liegt. Ein Toast, der nur SAGT, wo etwas
-  // liegt, ist weg, bevor der Mensch es gefunden hat (`0 App Modul.md` 0.1.20).
+  // liegt, ist weg, bevor der Mensch es gefunden hat (`0 App Module.md` 0.1.20).
   useEffect(() => {
     const handler = () => setCurrentScreen("family");
     window.addEventListener("aregoland-open-family", handler);
@@ -1448,7 +1448,7 @@ export default function App() {
   // Und dieselbe Tür für den Hinweis auf einen alten Link-Listen-Bestand: er
   // führt in die Sicherheits-Einstellung, wo das Auffrischen samt Fortschritt
   // und Fehler-Zeile steht — statt selbst zu laden und das Ergebnis in drei
-  // weiteren Einblendungen zu melden (`0 App Modul.md` 0.1.20/0.1.56).
+  // weiteren Einblendungen zu melden (`0 App Module.md` 0.1.20/0.1.56).
   useEffect(() => {
     const handler = () => {
       setSettingsDeepLink({ submenu: "security", nonce: Date.now() });
@@ -1459,7 +1459,7 @@ export default function App() {
   }, []);
 
   // Und für den Speicher-Hinweis: er führt in die App-Einstellungen, wo Stand,
-  // Grenze und der Ausweg dauerhaft stehen (`0 App Modul.md` 0.1.20 — ein Toast
+  // Grenze und der Ausweg dauerhaft stehen (`0 App Module.md` 0.1.20 — ein Toast
   // darf melden, was im Hintergrund schiefging, wenn er dorthin führt).
   useEffect(() => {
     const handler = () => {
@@ -1832,7 +1832,7 @@ export default function App() {
     // Kein Erfolgs-Toast: das Geteilte steht ab jetzt in seinem Modul, und der
     // Eintrag ist aus der Freigabe-Liste weg — dieselbe Linie wie bei der
     // Beitrittsanfrage, deren Aktions-Toast auch keine Quittung nachschiebt
-    // (`0 App Modul.md` 0.1.20/0.1.56).
+    // (`0 App Module.md` 0.1.20/0.1.56).
     advancePendingShare(share.fromDeviceId);
   }, [advancePendingShare]);
 
@@ -1855,7 +1855,7 @@ export default function App() {
       // Bewusst ohne `onClick`: die zwei Knöpfe reichen, den vollen Dialog
       // erreicht man über den Menschen-Eintrag. (Der frühere Grund — der
       // Toast-Rahmen fing als Knopf das Enter/Space der inneren Knöpfe ab — ist
-      // im Baustein behoben, `0 App Modul.md` 0.1.20.)
+      // im Baustein behoben, `0 App Module.md` 0.1.20.)
       showAppToast({
         text,
         type: 'info',
@@ -2281,7 +2281,7 @@ export default function App() {
       onError: (err) => {
         if (err.code === "space_banned" || err.code === "not_a_member") return;
         // Die Absage steht IM Anruf-Bild und bleibt, bis der nächste Versuch
-        // läuft (`0 App Modul.md` 0.1.56) — wer im Anruf ist, schaut auf das
+        // läuft (`0 App Module.md` 0.1.56) — wer im Anruf ist, schaut auf das
         // Bild, nicht auf den oberen Bildschirmrand.
         setGroupCallError(i18n.t(`spaceCall.error_${err.code}`, { defaultValue: i18n.t("spaceCall.errorGeneric") }));
       },
@@ -2342,7 +2342,7 @@ export default function App() {
   //
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
-  // mehr selbst ein (`0 App Modul.md` 0.1.56).
+  // mehr selbst ein (`0 App Module.md` 0.1.56).
   const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): string | null => {
     const me = identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
@@ -2887,7 +2887,7 @@ export default function App() {
       });
       if (grund) {
         // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
-        // (`0 App Modul.md` 0.1.56). Vorher verschwand es sofort, und ein
+        // (`0 App Module.md` 0.1.56). Vorher verschwand es sofort, und ein
         // Toast trug die Absage davon — der Mensch sah nur, dass sein
         // „Annehmen" nichts tat.
         setIncomingCallError(grund);
@@ -3409,7 +3409,7 @@ export default function App() {
    * `openEmergencyContacts()` wechselte auf den Hilfe-Bildschirm — und der wird
    * INNERHALB der App-Schale gezeichnet, also unter jedem Sperr-Overlay. Wer den
    * Knopf drückte, sah nichts. Die Sperren zeigen die Anlaufstellen seitdem in
-   * sich selbst (`LockEmergencyPanel`, 0 App Modul.md 0.27) und brauchen von der
+   * sich selbst (`LockEmergencyPanel`, 0 App Module.md 0.27) und brauchen von der
    * App gar nichts dafür — das ist der Punkt: eine Sperre, um die man auf einen
    * App-Bildschirm herumgehen kann, ist keine.
    */
@@ -3825,7 +3825,7 @@ export default function App() {
             onStartGroupCall={(type, onLateReason) => {
               const members = loadGroupMembers(activeChatData.id);
               // Der Grund geht zurück an den Chat — dort steht er unter dem
-              // Kopf, in dem der Anruf-Knopf sitzt (`0 App Modul.md` 0.1.56).
+              // Kopf, in dem der Anruf-Knopf sitzt (`0 App Module.md` 0.1.56).
               return startGroupCall({
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: activeChatData.name,
@@ -4026,7 +4026,7 @@ export default function App() {
               const members = loadGroupMembers(gid);
               const meta = loadGroupMeta(gid);
               // Der Grund geht zurück ans Gruppen-Profil und steht dort unter
-              // der Knopf-Reihe (`0 App Modul.md` 0.1.56).
+              // der Knopf-Reihe (`0 App Module.md` 0.1.56).
               return startGroupCall({
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
@@ -4399,7 +4399,7 @@ export default function App() {
           // Kein Erfolgs-Toast: der Dialog zeigt seine eigene Bestätigung
           // („Kontakt hinzugefügt" samt Haken und Fertig-Knopf) und bleibt
           // dafür stehen — der Toast sagte dasselbe ein zweites Mal, quer über
-          // den Schirm (`0 App Modul.md` 0.1.56).
+          // den Schirm (`0 App Module.md` 0.1.56).
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
         }}

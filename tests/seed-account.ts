@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test';
  * Klick ab. Genau so ist `diary-narrow.spec.ts` in einem Sammellauf umgefallen,
  * während es allein grün war (1056m).
  *
- * Das Haus hat dazu eine Haltung (`0 App Modul.md`, zu `stableBoundingBox`):
+ * Das Haus hat dazu eine Haltung (`0 App Module.md`, zu `stableBoundingBox`):
  * „Eine feste Wartezeit ist keine Lösung, sondern derselbe Fehler mit größerer
  * Zahl." Darum wartet hier jeder Schritt auf einen Zustand, den man lesen kann.
  *

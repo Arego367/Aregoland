@@ -1,5 +1,5 @@
 // Der Konto-Schlüssel wechselt beim Entfernen und reist auf dem Handschlag
-// (1843g, Card `4 Menschen Modul.md` 4.118).
+// (1843g, Card `4 People Module.md` 4.118).
 //
 // Drei Geräte eines Kontos, jedes mit EIGENEM Speicher: M entfernt R, S ist das
 // übrige Gerät. Gefahren wird der echte `handleRotationFrame` (offer → request →

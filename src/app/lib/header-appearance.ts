@@ -1,6 +1,6 @@
 // Aufgabe 723a: Kopf-Personalisierung — der Nutzer gestaltet den App-Kopf
 // (AppHeader, 0.1.1) selbst. Prinzip: Werkzeuge geben, Nutzer entscheidet —
-// KEINE erzwungene Lesbarkeit (bewusste Vorgabe, Doku 0 App Modul.md 0.1.1).
+// KEINE erzwungene Lesbarkeit (bewusste Vorgabe, Doku 0 App Module.md 0.1.1).
 //
 // Der Kern-Aufbau des Kopfes bleibt fix (Zurück/Titel — Profil-Menü);
 // personalisierbar ist nur das Aussehen:

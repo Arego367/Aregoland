@@ -77,7 +77,7 @@ jobs:
       # Auf Port 1612 des App-Servers lief bis zum 25.08.2026 ein Einbruchs-Flood;
       # sshd warf Verbindungen weg, BEVOR sich jemand angemeldet hatte
       # (MaxStartups) — in Episoden bis 66 s Laenge, zusammen 15 % der Zeit
-      # (0 App Modul.md 0.43). Seit dem 25.08.2026 06:21 UTC sind die flutenden
+      # (0 App Module.md 0.43). Seit dem 25.08.2026 06:21 UTC sind die flutenden
       # Bereiche vor sshd gesperrt (nftables `inet aregoland-ssh`, 0.44, Aufgabe
       # 1359): in den 19 Minuten danach EINE Drossel-Meldung statt ~460 je Stunde,
       # 25 von 25 Verbindungen glatt. Die frueheren drei
@@ -212,7 +212,7 @@ jobs:
                 echo "Das hielt ueber die vollen $FENSTER_S Sekunden an und ist damit deutlich"
                 echo 'laenger als die laengste je gemessene Drossel-Episode (66 s).'
                 echo 'Erster Griff: steht die SSH-Sperre noch? `nft list table inet aregoland-ssh`'
-                echo 'auf dem App-Server (0 App Modul.md 0.44). Bis 25.08.2026 war die Drossel'
+                echo 'auf dem App-Server (0 App Module.md 0.44). Bis 25.08.2026 war die Drossel'
                 echo 'unter der SSH-Flut der Dauerzustand (0.43); Mechanik des Fensters: 0.38.'
               } > /tmp/waechter-diagnose.txt
             elif [ "$nur_host_key" = 1 ]; then

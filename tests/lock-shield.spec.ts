@@ -3,7 +3,7 @@ import { test } from './fixtures/account-fixture';
 
 /**
  * S16 an der Vollbild-Sperre: hinter ihr ist NICHTS erreichbar — weder zu lesen
- * noch auszulösen (Aufgabe 1605, Card 0.60 in `0 App Modul.md`).
+ * noch auszulösen (Aufgabe 1605, Card 0.60 in `0 App Module.md`).
  *
  * WARUM DIESER LAUF EXISTIERT. Ein Sperr-Schirm deckte bis 1605 nur optisch.
  * Der Tester hat an der echten App gemessen (Befund 1562ae): hinter der aktiven

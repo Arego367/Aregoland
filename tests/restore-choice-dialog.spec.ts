@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 /**
- * Die Neuverbinden-Abfrage (Aufgabe 869, `2 Mein Konto Modul.md` 2.7.13) an der
+ * Die Neuverbinden-Abfrage (Aufgabe 869, `2 Account Module.md` 2.7.13) an der
  * echt gerenderten Oberfläche.
  *
  * Warum es diesen Test gibt: Die Abfrage ist eine ZUSAGE an den Nutzer, die man

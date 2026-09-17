@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Toast mit Aktions-Knöpfen an der Tastatur (`0 App Modul.md` 0.1.20).
+ * Toast mit Aktions-Knöpfen an der Tastatur (`0 App Module.md` 0.1.20).
  *
  * Warum es diesen Test gibt: Hat ein Toast BEIDES — ganzen Toast antippbar
  * (`onClick`, Deep-Link) und Aktions-Knöpfe („Annehmen"/„Ablehnen") —, dann war

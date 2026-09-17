@@ -1,5 +1,5 @@
 // Smoke-Test für den sparsamen Support-Antworten-Abruf
-// (src/app/lib/supportTickets.ts, 6 Haus Modul.md „Support-Client").
+// (src/app/lib/supportTickets.ts, 6 Spaces Module.md „Support-Client").
 //
 // Anlass (924, aufgefallen bei 923): Der Hintergrund-Abruf fragte JEDE Minute ALLE
 // lokal gemerkten Anliegen gleichzeitig ab. Auf einem Testgerät mit ~90 Anliegen

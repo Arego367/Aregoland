@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox } from './stable-box';
 
 /**
- * Die Geburtstags-Sektion im Profil (4 Menschen Modul.md 4.66), am echt
+ * Die Geburtstags-Sektion im Profil (4 People Module.md 4.66), am echt
  * gerenderten `ProfileScreen`.
  *
  * Geprüft wird, was der Unit-Test (tests/birthday.smoke.mjs) NICHT sehen kann:

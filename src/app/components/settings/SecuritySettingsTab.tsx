@@ -79,7 +79,7 @@ import { formatBytes } from "@/app/lib/storage-limit";
 /**
  * Sicherheit-Einstellungen (Aufgabe 574e).
  *
- * Eigene Top-Level-Seite (Struktur A, 0 App Modul.md 0.1.5) für alle Schlösser
+ * Eigene Top-Level-Seite (Struktur A, 0 App Module.md 0.1.5) für alle Schlösser
  * — jedes optional, Default AUS, alles rein lokal.
  *
  * Aufgabe 1011b: EIN Ort für das ganze Thema. Die App-Sperre (Biometrie, PIN,

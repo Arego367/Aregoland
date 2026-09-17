@@ -1,4 +1,4 @@
-// Schriftfarbe eines Hauses auf seiner eigenen Farb-Flaeche (0 App Modul.md 0.1.42).
+// Schriftfarbe eines Hauses auf seiner eigenen Farb-Flaeche (0 App Module.md 0.1.42).
 //
 // Warum es diesen Test gibt: Die Haus-Farbe ist eine voll-deckende Flaeche, die
 // der NUTZER waehlt — also gehoert die Aufschrift-Farbe mit zu dieser Wahl, und

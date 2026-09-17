@@ -33,7 +33,7 @@ interface WorldSettingsTabProps {
 
 const DISPLAY_MODES: WorldDisplayMode[] = ["cards", "rows", "grid", "list"];
 
-// Struktur A (0 App Modul.md 0.1.5): nur eine Sektion gleichzeitig offen.
+// Struktur A (0 App Module.md 0.1.5): nur eine Sektion gleichzeitig offen.
 type SectionKey = "displayMode" | "startEntity" | "guardianWorld";
 // Sentinel für „kein Start-Ziel" in der echten radiogroup (Wert muss string sein).
 const START_OFF = "__off__";

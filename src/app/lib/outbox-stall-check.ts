@@ -98,7 +98,7 @@ function loadLedger(): StallLedger {
  * Aufraeum-Marker in `chat-media.ts` und die Wetter-Zwischenspeicher: Der
  * ehrliche Weg zaehlt jede Ablehnung mit, und an diesem Zaehler haengt der
  * Riegel des Daten-Verteilers („ist bei DIESEM Vorgang etwas nicht in den
- * Speicher gekommen?", `0 App Modul.md` 0.48). Diese Uhr laeuft im Hintergrund
+ * Speicher gekommen?", `0 App Module.md` 0.48). Diese Uhr laeuft im Hintergrund
  * auf einen Takt, nicht dort, wo ein Mensch gerade etwas ablegen wollte — sie
  * duerfte einen nebenher laufenden Abgleich nicht umstossen.
  *
