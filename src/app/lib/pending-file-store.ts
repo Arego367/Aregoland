@@ -122,9 +122,18 @@ export async function idbGetFiles(roomId: string): Promise<PendingFile[]> {
   return rawGet(roomId);
 }
 
+/**
+ * Fires after every write of the file queue (1834, Card 0.89) — the state of a
+ * chat sending reads this queue, and a write here changes it.
+ */
+export const PENDING_FILES_CHANGED = 'aregoland-pending-files-changed';
+
 export async function idbPutFiles(roomId: string, files: PendingFile[]): Promise<void> {
   await ensureMigrated();
-  return rawPut(roomId, files);
+  await rawPut(roomId, files);
+  if (typeof window !== 'undefined') {
+    try { window.dispatchEvent(new Event(PENDING_FILES_CHANGED)); } catch { /* no window */ }
+  }
 }
 
 export async function idbAllRoomIdsWithFiles(): Promise<string[]> {

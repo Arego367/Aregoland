@@ -34,6 +34,9 @@ import {
   loadDurationPresets, formatDurationMinutes,
 } from "@/app/lib/duration-presets";
 import NoticeBox from "./NoticeBox";
+import { AnswerSendingLine, InvitationSendingLine } from "./SendingLine";
+import { useSendingRead } from "@/app/hooks/use-sending-state";
+import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import GuardianHiddenSpacesNotice from "./GuardianHiddenSpacesNotice";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
@@ -1743,7 +1746,20 @@ export default function CalendarScreen({
     }
   }, [selectedDate, view, daysAnchor, daysConfig]);
 
+  // 1834 (0.1.68): eine abgesagte Einladung bleibt stehen, solange ihre Antwort
+  // noch unterwegs oder nicht zugestellt ist — sonst hätte die Antwort-Zeile
+  // keinen Ort. Als sortierte Kennungen, damit die Karte unten nur dann neu
+  // rechnet, wenn sich an dieser Menge wirklich etwas ändert.
+  const declinedIds = invitations.filter((i) => i.myStatus === "declined").map((i) => i.eventId).sort().join(",");
+  const declinedOnTheirWay = useSendingRead(
+    `declined|${declinedIds}`,
+    (now) => readDeclinedAnswersOnTheirWay(declinedIds ? declinedIds.split(",") : [], now),
+    { eventIds: [] as string[], nextChangeAt: null as number | null },
+  );
+  const keepDeclinedKey = declinedOnTheirWay.eventIds.join(",");
+
   const eventsMap = useMemo(() => {
+    const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
     const m = new Map<string, DisplayEvent[]>();
     // Wiederholung UND Spanne in einem Durchgang (5.4.4): ein mehrtägiger
     // Termin liefert je Tag ein Stück, ein Fenster über Mitternacht auch am
@@ -1776,7 +1792,7 @@ export default function CalendarScreen({
       m.set(calEv.date, list);
     }
     // Merge received invitations (not declined)
-    for (const invEv of invitationsToEvents(invitations)) {
+    for (const invEv of invitationsToEvents(invitations, (id) => keepDeclined.has(id))) {
       const list = m.get(invEv.date) ?? [];
       list.push(invEv);
       m.set(invEv.date, list);
@@ -1808,7 +1824,7 @@ export default function CalendarScreen({
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, expansionRange, shownLayers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion]);
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey]);
 
   // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
   // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
@@ -4234,8 +4250,10 @@ export default function CalendarScreen({
                   detail: { eventId, organizerDeviceId, status },
                 }));
               }
-              setDetailEvent(null);
-              setDetailInstanceDate(null);
+              // 1834 (0.1.68): die Karte bleibt nach dem Antippen OFFEN — die Zeile
+              // unter der Antwort-Reihe zeigt an Ort und Stelle erst die Uhr, dann
+              // den Haken. Eine Karte, die sich im Augenblick der Antwort schließt,
+              // zeigt den Zustand niemandem.
             }}
             onKeepRevoked={(eventId) => {
               keepRevokedInvitation(eventId);
@@ -6238,6 +6256,12 @@ export function EventDetailModal({
         {event.invitees && event.invitees.length > 0 && (
           <div className="mt-3">
             <p className="text-xs text-fg-muted font-bold mb-1.5">{t('calendar.invitees')}</p>
+            {/* 1834 (0.1.68): EINE Zeile über den Eingeladenen — der Zustand
+                meiner Einladung, nie an den einzelnen Namen. Nur an meinem
+                eigenen Termin; eine empfangene Einladung trägt keine Liste. */}
+            {!event.id.startsWith("invite-") && (
+              <InvitationSendingLine event={event} myDeviceId={loadIdentity()?.deviceId ?? ""} />
+            )}
             <div className="space-y-1">
               {event.invitees.map((inv) => (
                 <div key={inv.deviceId} className="flex items-center gap-2 text-sm">
@@ -6308,6 +6332,10 @@ export function EventDetailModal({
                 <XCircle size={14} aria-hidden="true" /> {t('calendar.rsvpDecline')}
               </Button>
             </div>
+            {/* 1834 (0.1.68): EINE Zeile UNTER der Antwort-Reihe — der Zustand
+                meiner Antwort. Nichts an der einzelnen Möglichkeit; vor der
+                ersten Antwort steht gar keine Zeile. */}
+            <AnswerSendingLine eventId={event.id.replace("invite-", "")} organizerDeviceId={event.organizerDeviceId} />
           </div>
         )}
 

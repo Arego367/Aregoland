@@ -1,0 +1,390 @@
+// Der Zustand einer Sendung (1834, Card 0.89 — P16, P9, S2, A20).
+//
+// WAS ER HAELT, und was sonst niemand haelt:
+//
+//   1. **Drei Zustaende, kein vierter, kein Grund.** Die Union `SendingState`
+//      wird aus dem Quelltext gelesen und muss genau drei Glieder haben; jedes
+//      Ergebnis der Faltung ist eines davon oder `null` und traegt kein zweites
+//      Feld. Das Sendungs-Buch nimmt kein Feld an, das nicht in seiner
+//      geschlossenen Liste steht — ein `reason`, der auf der Leitung
+//      mitkommt, liegt danach nirgends.
+//   2. **Ein Haken nur auf eine echte Quittung.** `noteSendingReached` wird aus
+//      dem Quelltext abgeleitet, und jede Aufrufstelle muss im Rumpf eines der
+//      zwei Quittungs-Handler stehen (`onDeliveryAck`, `onPacketAck`). Ein
+//      dritter Schreiber macht den Lauf rot. Dazu: keine Stelle, die ein
+//      Zeichen zeichnet oder liest, fasst `.status` an — das Feld steht an drei
+//      Stellen ohne jede Quittung auf „delivered".
+//   3. **Die Schwelle (1834ad).** Geraete → Person (eines quittiert = erreicht,
+//      alle beendet = beendet), Personen → Sendung (eine beendet → X, sonst
+//      eine wartet → Uhr, sonst eine unbekannt → nichts, sonst alle erreicht →
+//      Haken). Mit den Gegenproben, ohne die die Regeln nur hiessen, dass
+//      irgendetwas herauskommt: erreicht bleibt erreicht, auch wenn das
+//      Tablet-Auftrag am siebten Tag endet; ein Ziel, dessen Auftrag der eigene
+//      Sende-Erfolg geraeumt hat, haelt den Haken zurueck; eine ALTE Quittung
+//      (Termin bearbeitet) zaehlt nicht fuer die neue Fassung; eine nie
+//      verbuchte Sendung wird nie „zugestellt".
+//   4. **Das Buch ueber zwei Geraete.** Eine Quittung, die das Schwestergeraet
+//      notiert hat, geht hinter einem eigenen Schreiben nicht verloren; eine
+//      Neu-Vormerkung (neue Quittungs-Kennung) gewinnt; `done` gewinnt.
+//   5. **Die Frist ueber zwei Geraete** (1834ac Q2). Innerhalb einer Runde gewinnt
+//      die fruehere Frist (sonst hebt ein Schwestergeraet ein Nein zurueck auf
+//      die Uhr); eine hoehere Runde — „erneut senden" — gewinnt ganz. Und
+//      `resendOrder` oeffnet nur, was wirklich beendet ist.
+//   6. **Die liegengebliebene Einladung** (1834ac Q4): eine Ausladung raeumt die
+//      wartende Einladung desselben Termins fuer dieses Ziel — und nur diese.
+//   7. **Die Datei ohne Bytes** (1834w). Nur dort steht ein Grund: eine nicht
+//      zugestellte Datei, deren eigene Bytes weg sind, landet in `bytesGone`.
+//      Eine Datei MIT Bytes und ein nicht zugestellter Text landen dort nicht
+//      (Gegenproben). Und im Chat steht vor dem „Erneut senden" die Weiche auf
+//      `bytesGone` — ohne sie boete das Menue einen Eintrag an, der nichts tut.
+//
+// MUTANTEN, von Hand gefahren beim Bau (je rot, heil gruen):
+//   M1 `SendingState` um `"refused"` erweitert                 → 1 Halt (1a)
+//   M2 Faltung: `any reached → delivered` statt „alle"          → 4 Halte (3c, 3d, 3e, 3g)
+//   M3 Faltung: erreicht wird nach „beendet" geprueft          → 1 Halt (3b)
+//   M4 `noteSendingReached` zusaetzlich neben dem Flush-`cappedRemove` → 1 Halt (2a)
+//   M5 `SendingSign` liest ein `.status`                       → 1 Halt (2c)
+//   M6 `applyUpsert` uebernimmt das eingehende Objekt ungefiltert → 1 Halt (1c)
+//   M7 `mergeRound`: `Math.max` statt `Math.min`                → 4 Halte (5a, 5b0, 5b1, 5b)
+//   M8 `mergeRound`: Runde wird nicht verglichen                → 2 Halte (5b, 5c)
+//   M9 `addCalendarPending` ohne das Raeumen der Einladung      → 1 Halt (6a)
+//   M10 `readChatSendingStates` setzt `bytesGone` bei jeder X-Datei → 1 Halt (7b)
+//   M11 die `bytesGone`-Weiche im ChatScreen entfernt           → 1 Halt (7d)
+//
+// ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
+// macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
+//
+// Laeuft als:  npx tsx tests/sending-state.smoke.mjs
+import { webcrypto } from "node:crypto";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve, relative, join } from "node:path";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(__dirname, "..");
+const SRC = resolve(ROOT, "src");
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+if (typeof globalThis.CustomEvent !== "function") {
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+}
+if (typeof globalThis.Event !== "function") {
+  globalThis.Event = class Event { constructor(type) { this.type = type; } };
+}
+
+// IndexedDB-Eigenbau — dasselbe Muster wie `delivery-frist.smoke.mjs` (**A13**).
+const rows = new Map();
+const idbStore = {
+  put: (v, k) => { rows.set(k ?? v?.id, v); return {}; },
+  get: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.get(k); r.onsuccess?.(); }); return r; },
+  getKey: (k) => { const r = {}; queueMicrotask(() => { r.result = rows.has(k) ? k : undefined; r.onsuccess?.(); }); return r; },
+  getAllKeys: () => { const r = {}; queueMicrotask(() => { r.result = [...rows.keys()]; r.onsuccess?.(); }); return r; },
+  delete: (k) => { rows.delete(k); return {}; },
+  indexNames: { contains: () => true },
+  createIndex: () => {},
+  index: () => ({ openKeyCursor: () => ({}), openCursor: () => ({}) }),
+};
+globalThis.indexedDB = {
+  open: () => {
+    const req = {};
+    queueMicrotask(() => {
+      req.result = {
+        objectStoreNames: { contains: () => false },
+        createObjectStore: () => idbStore,
+        transaction: () => { const tx = { objectStore: () => idbStore }; queueMicrotask(() => tx.oncomplete?.()); return tx; },
+        onversionchange: null,
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+globalThis.IDBKeyRange = { bound: (lower, upper) => ({ lower, upper }) };
+
+let jetzt = 1_790_000_000_000;
+Date.now = () => jetzt;
+
+let failed = 0;
+const ok = (c, m) => { if (!c) { console.error("FAIL:", m); failed++; } else console.log("ok:", m); };
+
+const ICH = "a1a1a1a1a1a1a1a1a1a1a1a1";
+const ANNA = "b1b1b1b1b1b1b1b1b1b1b1b1";
+const ANNA_TABLET = "b2b2b2b2b2b2b2b2b2b2b2b2";
+const BEN = "c1c1c1c1c1c1c1c1c1c1c1c1";
+const CARL = "d1d1d1d1d1d1d1d1d1d1d1d1";
+const raum = (a, b) => [a, b].sort().join(":");
+const ichBin = () => localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+/** Frischer Speicher — samt der eigenen Identitaet, ohne die kein Paar-Raum einer ist. */
+const frisch = () => { store.clear(); ichBin(); };
+ichBin();
+
+const TAG = 24 * 60 * 60 * 1000;
+const zustand = await import("../src/app/lib/sending-state.ts");
+const buch = await import("../src/app/lib/sending-ledger.ts");
+const q = await import("../src/app/lib/delivery-queue.ts");
+const chats = await import("../src/app/lib/chats.ts");
+const kalender = await import("../src/app/lib/calendar-invitations.ts");
+const lesen = await import("../src/app/lib/sending-read.ts");
+
+const quelle = (p) => readFileSync(resolve(ROOT, p), "utf8");
+function alleQuellen(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...alleQuellen(p));
+    else if (/\.(ts|tsx)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+const QUELLEN = alleQuellen(SRC).map((p) => ({ datei: relative(ROOT, p), text: readFileSync(p, "utf8") }));
+ok(QUELLEN.length > 300, `Vorbedingung: der Baum ist gelesen (${QUELLEN.length} Dateien)`);
+
+/** Ohne Kommentare — ein Satz ueber eine Funktion ist kein Aufruf. */
+const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`])\/\/[^\n]*/g, (m, a) => a + " ".repeat(m.length - a.length));
+
+// ── 1) Drei Zustaende, kein vierter, kein Grund ─────────────────────────────
+{
+  const src = quelle("src/app/lib/sending-state.ts");
+  const union = src.match(/export type SendingState\s*=\s*([^;]+);/)?.[1] ?? "";
+  const glieder = union.split("|").map((s) => s.trim()).filter(Boolean);
+  ok(glieder.length === 3 && ["\"in-delivery\"", "\"delivered\"", "\"not-delivered\""].every((g) => glieder.includes(g)),
+     `1a: SendingState hat genau drei Glieder (${glieder.join(" | ")})`);
+
+  const samePerson = (a, b) => a === b || ([a, b].every((x) => x === ANNA || x === ANNA_TABLET));
+  const orte = [ANNA, ANNA_TABLET, BEN];
+  const faelle = [];
+  for (const parked of [{}, { [ANNA]: "r", [ANNA_TABLET]: "r", [BEN]: "r" }]) {
+    for (const reached of [{}, { [ANNA]: "r" }, { [BEN]: "r" }, { [ANNA]: "r", [BEN]: "r" }, { [ANNA_TABLET]: "alt" }]) {
+      for (const offen of [[], [ANNA], [BEN], [ANNA, BEN]]) {
+        for (const beendet of [[], [ANNA_TABLET], [BEN]]) {
+          faelle.push({
+            recipients: Object.keys(parked), parked, reached, samePerson, now: jetzt,
+            orders: [...offen.map((t) => ({ target: t, triesUntil: jetzt + TAG })), ...beendet.map((t) => ({ target: t, triesUntil: jetzt - 1 }))],
+          });
+        }
+      }
+    }
+  }
+  const ergebnisse = faelle.map((f) => zustand.foldSendingState(f));
+  const erlaubt = new Set(["in-delivery", "delivered", "not-delivered", null]);
+  ok(ergebnisse.every((e) => erlaubt.has(e.state)), `1b: jedes Ergebnis ist einer der drei Zustaende oder keiner (${faelle.length} Faelle)`);
+  ok(ergebnisse.every((e) => Object.keys(e).sort().join(",") === "nextChangeAt,state"),
+     "1b2: und traegt kein Feld ausser Zustand und naechstem Wechsel — kein Grund");
+  ok(new Set(ergebnisse.map((e) => e.state)).size === 4, "1b3 Gegenprobe: die Faelle erreichen wirklich alle vier Ausgaenge");
+  void orte;
+
+  frisch();
+  buch.sendingLedgerPot.applyUpsert({ id: "chat:m-grund", parked: { [ANNA]: "m-grund" }, reached: {}, updatedAt: "2026-09-17T10:00:00.000Z", reason: "blocked", blockedBy: ANNA }, { live: true });
+  const abgelegt = localStorage.getItem("aregoland_sending_ledger") ?? "";
+  ok(abgelegt.includes("m-grund") && !abgelegt.includes("reason") && !abgelegt.includes("blocked"),
+     "1c: ein Grund, der auf der Leitung mitkommt, liegt danach nirgends im Buch");
+  const felder = (quelle("src/app/lib/sending-ledger.ts").match(/export interface SendingRecord \{([\s\S]*?)\n\}/)?.[1] ?? "")
+    .replace(/\/\*[\s\S]*?\*\//g, "").match(/^\s*(\w+)\??:/gm)?.map((f) => f.replace(/[\s?:]/g, "")).sort() ?? [];
+  ok(felder.join(",") === "done,id,parked,reached,updatedAt", `1d: die Feld-Liste des Buchs ist geschlossen (${felder.join(", ")})`);
+}
+
+// ── 2) Ein Haken nur auf eine echte Quittung ────────────────────────────────
+{
+  const stellen = [];
+  for (const { datei, text } of QUELLEN) {
+    const roh = ohneKommentare(text);
+    for (const m of roh.matchAll(/\bnoteSendingReached\s*\(/g)) {
+      if (datei === "src/app/lib/sending-ledger.ts" && /export function noteSendingReached\s*\($/.test(roh.slice(0, m.index + m[0].length))) continue;
+      stellen.push({ datei, at: m.index, roh });
+    }
+  }
+  // Der Rumpf eines Quittungs-Handlers: von `manager.onDeliveryAck(` bzw.
+  // `manager.onPacketAck(` bis zur schliessenden Klammer seines Aufrufs.
+  const imHandler = ({ roh, at }) => {
+    for (const name of ["onDeliveryAck", "onPacketAck"]) {
+      for (const m of roh.matchAll(new RegExp(`manager\\.${name}\\(`, "g"))) {
+        let tiefe = 0;
+        for (let i = m.index + m[0].length - 1; i < roh.length; i++) {
+          if (roh[i] === "(") tiefe++;
+          else if (roh[i] === ")") { tiefe--; if (tiefe === 0) { if (at > m.index && at < i) return name; break; } }
+        }
+      }
+    }
+    return null;
+  };
+  const draussen = stellen.filter((s) => s.datei !== "src/app/hooks/use-p2p-handlers.ts" || !imHandler(s));
+  ok(stellen.length >= 3, `Vorbedingung: die Aufrufstellen sind gefunden (${stellen.length})`);
+  ok(draussen.length === 0,
+     `2a: „erreicht" schreiben nur die zwei Quittungs-Handler (${draussen.map((s) => s.datei).join(", ") || "keine Stelle draussen"})`);
+  const handler = new Set(stellen.map(imHandler).filter(Boolean));
+  ok(handler.has("onDeliveryAck") && handler.has("onPacketAck"), "2b: und zwar beide — Chat und Termin");
+
+  const zeichnen = ["src/app/components/SendingSign.tsx", "src/app/components/SendingLine.tsx", "src/app/lib/sending-state.ts", "src/app/lib/sending-read.ts"];
+  const liestStatus = zeichnen.filter((p) => /\.status\b|\bstatus\s*===/.test(ohneKommentare(quelle(p))));
+  ok(liestStatus.length === 0, `2c: keine Stelle, die ein Zeichen macht, liest \`.status\` (${liestStatus.join(", ") || "keine"})`);
+  const chat = ohneKommentare(quelle("src/app/components/ChatScreen.tsx"));
+  const zeichenQuellen = [...chat.matchAll(/<SendingSign state=\{([^}]*)\}/g)].map((m) => m[1].trim());
+  ok(zeichenQuellen.length >= 2 && zeichenQuellen.every((z) => z === "sendingStateOf(msg)" || z === "sendingState"),
+     `2d: jedes Zeichen im Chat kommt aus dem Sendungs-Zustand (${zeichenQuellen.join(" · ")})`);
+  const parkStellen = QUELLEN.flatMap(({ datei, text }) =>
+    [...ohneKommentare(text).matchAll(/\bnoteSendingParked\s*\(/g)].map(() => datei))
+    .filter((d) => d !== "src/app/lib/sending-ledger.ts");
+  ok(parkStellen.length > 0 && parkStellen.every((d) => d === "src/app/lib/chats.ts" || d === "src/app/lib/calendar-invitations.ts"),
+     `2e: „vorgemerkt" schreiben nur die Park-Griffe der Warteschlangen (${[...new Set(parkStellen)].join(", ")})`);
+}
+
+// ── 3) Die Schwelle ─────────────────────────────────────────────────────────
+{
+  const samePerson = (a, b) => a === b || ([a, b].every((x) => x === ANNA || x === ANNA_TABLET));
+  const falte = (o) => zustand.foldSendingState({ samePerson, now: jetzt, reached: {}, orders: [], ...o }).state;
+  const offen = (t) => ({ target: t, triesUntil: jetzt + TAG });
+  const aus = (t) => ({ target: t, triesUntil: jetzt - 1 });
+  const zweiGeraete = { recipients: [ANNA, ANNA_TABLET], parked: { [ANNA]: "m", [ANNA_TABLET]: "m" } };
+
+  ok(falte({ ...zweiGeraete, reached: { [ANNA]: "m" }, orders: [offen(ANNA_TABLET)] }) === "delivered",
+     "3a: eine Person ist erreicht, sobald EINES ihrer Geraete quittiert — das Tablet in der Schublade haelt nichts auf");
+  ok(falte({ ...zweiGeraete, reached: { [ANNA]: "m" }, orders: [aus(ANNA_TABLET)] }) === "delivered",
+     "3b: ERREICHT BLEIBT ERREICHT — endet der Tablet-Auftrag am siebten Tag, kippt der Haken nicht auf X");
+  ok(falte({ ...zweiGeraete, orders: [offen(ANNA), aus(ANNA_TABLET)] }) === "in-delivery",
+     "3b2: beendet ist eine Person erst, wenn ALLE ihre Auftraege endeten");
+  ok(falte({ ...zweiGeraete, orders: [aus(ANNA), aus(ANNA_TABLET)] }) === "not-delivered", "3b3: … dann X");
+
+  const kreis = { recipients: [ANNA, BEN, CARL], parked: { [ANNA]: "k", [BEN]: "k", [CARL]: "k" } };
+  ok(falte({ ...kreis, reached: { [ANNA]: "k", [BEN]: "k" }, orders: [offen(CARL)] }) === "in-delivery",
+     "3c: im Kreis: solange einer aussteht, die Uhr — nicht der Haken");
+  ok(falte({ ...kreis, reached: { [ANNA]: "k", [BEN]: "k" }, orders: [aus(CARL)] }) === "not-delivered",
+     "3d: endet das Versuchen fuer einen, X — auch wenn die anderen ankamen");
+  ok(falte({ ...kreis, reached: { [ANNA]: "k", [BEN]: "k" }, orders: [] }) === null,
+     "3e: hat der eigene Sende-Erfolg den Eintrag eines Mitglieds geraeumt, weiss das Geraet es nicht — kein Zeichen, kein Haken");
+  ok(falte({ ...kreis, reached: { [ANNA]: "k", [BEN]: "k", [CARL]: "k" } }) === "delivered",
+     "3f Gegenprobe: erst wenn alle quittiert haben, der Haken");
+  ok(falte({ ...kreis, reached: { [ANNA]: "k" }, orders: [aus(BEN), offen(CARL)] }) === "not-delivered",
+     "3g: X geht vor Uhr");
+
+  ok(falte({ recipients: [ANNA], parked: { [ANNA]: "neu" }, reached: { [ANNA]: "alt" }, orders: [offen(ANNA)] }) === "in-delivery",
+     "3h: eine ALTE Quittung (vor der Bearbeitung) zaehlt nicht fuer die neue Fassung");
+  ok(falte({ recipients: [], parked: {}, reached: { [ANNA]: "m" }, orders: [] }) === null,
+     "3i: eine nie verbuchte Sendung wird nie „zugestellt\", auch mit Quittung");
+  ok(falte({ recipients: [], parked: {}, orders: [aus(ANNA)] }) === "not-delivered",
+     "3j Gegenprobe: … aber ihr liegender Auftrag sagt weiter Uhr oder X");
+  ok(zustand.foldSendingState({ recipients: [ANNA], parked: { [ANNA]: "m" }, reached: {}, samePerson, now: jetzt, orders: [{ target: ANNA, triesUntil: jetzt + 5 }, { target: ANNA, triesUntil: jetzt + 9 }] }).nextChangeAt === jetzt + 5,
+     "3k: der naechste Wechsel ist die frueheste laufende Frist — die Anzeige kippt auch ohne Schreiben");
+  ok(falte({ recipients: [ANNA], parked: {}, reached: {}, done: true }) === "delivered", "3l: `done` ist zugestellt");
+}
+
+// ── 4) Das Buch ueber zwei Geraete ──────────────────────────────────────────
+{
+  frisch();
+  buch.noteSendingParked("chat:m-4", ANNA, "m-4");
+  buch.noteSendingParked("chat:m-4", BEN, "m-4");
+  ok(JSON.stringify(buch.readSending("chat:m-4")?.parked) === JSON.stringify({ [ANNA]: "m-4", [BEN]: "m-4" }), "4a: vorgemerkt steht mit Quittungs-Kennung im Buch");
+  const vomTablet = { id: "chat:m-4", parked: { [ANNA]: "m-4", [BEN]: "m-4" }, reached: { [BEN]: "m-4" }, updatedAt: "2020-01-01T00:00:00.000Z" };
+  buch.noteSendingReached("chat:m-4", ANNA, "m-4");
+  buch.sendingLedgerPot.applyUpsert(vomTablet, { live: true });
+  const nach = buch.readSending("chat:m-4");
+  ok(nach?.reached[ANNA] === "m-4" && nach?.reached[BEN] === "m-4",
+     "4b: eine Quittung vom Schwestergeraet geht hinter der eigenen (juengeren) nicht verloren — und die eigene nicht hinter ihr");
+
+  buch.noteSendingParked("invite:t-4", ANNA, "r-alt");
+  buch.noteSendingReached("invite:t-4", ANNA, "r-alt");
+  buch.noteSendingParked("invite:t-4", ANNA, "r-neu");
+  ok(buch.readSending("invite:t-4")?.reached[ANNA] === undefined, "4c: eine Neu-Vormerkung (Termin bearbeitet) nimmt die alte Quittung weg");
+  buch.sendingLedgerPot.applyUpsert({ id: "invite:t-4", parked: { [ANNA]: "r-alt" }, reached: { [ANNA]: "r-alt" }, updatedAt: "2020-01-01T00:00:00.000Z" }, { live: true });
+  const t4 = buch.readSending("invite:t-4");
+  ok(t4?.parked[ANNA] === "r-neu" && t4?.reached[ANNA] === undefined,
+     "4d: eine aeltere Abschrift vom Schwestergeraet holt die alte Fassung nicht zurueck");
+
+  buch.sendingLedgerPot.applyUpsert({ id: "chat:m-4", parked: {}, reached: {}, done: true, updatedAt: "2020-01-01T00:00:00.000Z" }, { live: true });
+  ok(buch.readSending("chat:m-4")?.done === true, "4e: `done` gewinnt");
+  buch.noteSendingParked("chat:m-4", CARL, "m-4");
+  ok(buch.readSending("chat:m-4")?.done === true && !buch.readSending("chat:m-4")?.parked[CARL], "4f: und bleibt, was es ist");
+}
+
+// ── 5) Die Frist ueber zwei Geraete ─────────────────────────────────────────
+{
+  frisch();
+  q.initDeliveryQueueSync();
+  const r = raum(ICH, ANNA);
+  chats.savePendingMessage(r, "m-5", "Hallo");
+  const auftrag = q.loadOrders(ANNA).find((o) => o.receipt === "m-5");
+  ok(!!auftrag && typeof auftrag.triesUntil === "number", "Vorbedingung: der Auftrag traegt eine Frist");
+  chats.endPendingMessageTrying(r, "m-5", jetzt);
+  const abschrift = { ...auftrag, attemptsBy: { [ANNA_TABLET]: 1 }, updatedAt: new Date(jetzt + 60_000).toISOString() };
+  q.deliveryOrderPot.applyUpsert(abschrift, { live: true });
+  ok(q.loadOrders(ANNA).find((o) => o.receipt === "m-5")?.triesUntil === jetzt,
+     "5a: eine JUENGERE Abschrift von vor dem Nein hebt die Frist nicht zurueck (gleiche Runde → Math.min)");
+
+  jetzt += 1000;
+  ok(q.resendOrder(ANNA, "m-5", jetzt) === true, "5b0: erneut senden oeffnet den beendeten Auftrag");
+  const neu = q.loadOrders(ANNA).find((o) => o.receipt === "m-5");
+  ok(neu.round === 1 && neu.triesUntil === jetzt + 7 * TAG && Object.keys(neu.attemptsBy).length === 0,
+     "5b1: … mit neuer Frist, Zaehler auf null und naechster Runde");
+  q.deliveryOrderPot.applyUpsert({ ...auftrag, triesUntil: jetzt - 1000, updatedAt: new Date(jetzt + 120_000).toISOString() }, { live: true });
+  ok(q.loadOrders(ANNA).find((o) => o.receipt === "m-5")?.triesUntil === jetzt + 7 * TAG,
+     "5b: eine noch so junge Abschrift der ALTEN Runde nimmt das erneute Senden nicht zurueck");
+  ok(q.resendOrder(ANNA, "m-5", jetzt) === false, "5c: ein Auftrag, der noch versucht, wird nicht erneut geoeffnet");
+}
+
+// ── 6) Die liegengebliebene Einladung ───────────────────────────────────────
+{
+  frisch();
+  const r = raum(ICH, ANNA);
+  kalender.addCalendarPending(r, { kind: "invite", eventId: "t-6", invite: { _t: "calendar_invite", eventId: "t-6" }, ackId: "ack-6" });
+  kalender.addCalendarPending(r, { kind: "invite", eventId: "t-anders", invite: { _t: "calendar_invite", eventId: "t-anders" }, ackId: "ack-anders" });
+  ok(buch.readSending("invite:t-6")?.parked[ANNA] === "ack-6", "Vorbedingung: die Einladung steht vorgemerkt im Buch");
+  kalender.addCalendarPending(r, { kind: "invite_cancel", eventId: "t-6", cancel: { _t: "calendar_invite_cancel", eventId: "t-6" }, ackId: "ack-6c" });
+  const liegt = kalender.loadCalendarPending(r).map((i) => `${i.kind}:${i.eventId}`).sort();
+  ok(!liegt.includes("invite:t-6") && liegt.includes("invite_cancel:t-6"), "6a: die Ausladung raeumt die wartende Einladung desselben Termins");
+  ok(liegt.includes("invite:t-anders"), "6b Gegenprobe: die Einladung eines ANDEREN Termins bleibt");
+  const weg = kalender.removeCalendarPendingByAckIds(r, ["ack-anders", "ack-fremd"]);
+  ok(weg.length === 1 && weg[0].receipt === "ack-anders" && weg[0].target === ANNA,
+     "6c: die Quittung gibt genau zurueck, was sie wirklich geraeumt hat — der Handler notiert nur das");
+}
+
+// ── 7) Die Datei ohne Bytes ─────────────────────────────────────────────────
+{
+  frisch();
+  rows.clear();
+  const r = raum(ICH, ANNA);
+  await chats.savePendingFile(r, { msgId: "f-weg", fileName: "a.jpg", fileMime: "image/jpeg" });
+  await chats.savePendingFile(r, { msgId: "f-da", fileName: "b.jpg", fileMime: "image/jpeg", fileData: "data:image/jpeg;base64,AAAA" });
+  chats.savePendingMessage(r, "t-x", "Text");
+  await chats.endPendingFileTrying(r, "f-weg", jetzt);
+  await chats.endPendingFileTrying(r, "f-da", jetzt);
+  chats.endPendingMessageTrying(r, "t-x", jetzt);
+  jetzt += 1;
+  const gelesen = await lesen.readChatSendingStates(["f-weg", "f-da", "t-x"], jetzt);
+  ok(gelesen.states.get("f-weg") === "not-delivered" && gelesen.states.get("f-da") === "not-delivered" && gelesen.states.get("t-x") === "not-delivered",
+     "Vorbedingung: alle drei stehen auf X");
+  ok(gelesen.bytesGone.has("f-weg"), "7a: die Datei, deren Bytes hier weg sind, traegt den Grund");
+  ok(!gelesen.bytesGone.has("f-da") && !gelesen.bytesGone.has("t-x"),
+     "7b: eine Datei MIT Bytes und ein Text tragen keinen — die anderen Wege in „nicht zugestellt\" bleiben ohne Satz");
+  ok([...Object.keys(gelesen)].sort().join(",") === "bytesGone,nextChangeAt,states", "7c: der Grund steht neben dem Zustand, nicht in ihm");
+  const chat = ohneKommentare(quelle("src/app/components/ChatScreen.tsx"));
+  const weiche = chat.indexOf("sending.bytesGone.has(msg.id)");
+  const erneut = chat.indexOf("id: 'resend',");
+  const grund = chat.indexOf("id: 'resend-bytes-gone'");
+  ok(weiche > 0 && grund > weiche && erneut > grund && /disabled:\s*true/.test(chat.slice(grund, erneut)),
+     "7d: im Menue entscheidet die Weiche zuerst — ohne Bytes ein gesperrter Grund, sonst erst „Erneut senden\"");
+
+  const erneutOk = await import("../src/app/lib/sending-resend.ts").then((m) => m.resendChatSending("t-x", jetzt));
+  ok(erneutOk.length === 1 && erneutOk[0] === r, "7e: „Erneut senden\" oeffnet den beendeten Text und nennt den Raum fuer den Nachsende-Lauf");
+  const nachher = await lesen.readChatSendingStates(["t-x"], jetzt);
+  ok(nachher.states.get("t-x") === "in-delivery", "7f: … und die Blase zeigt wieder die Uhr");
+}
+
+if (failed > 0) {
+  console.error(`\n${failed} Halt(e) rot.`);
+  process.exit(1);
+}
+console.log("\nsending-state: alles gruen.");

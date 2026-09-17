@@ -15,6 +15,8 @@ import { isGuardianAnchored, addGuardianAnchor, initGuardianAnchorSync } from "@
 import { initRemovedDeviceSync } from "@/app/lib/removed-devices";
 import { initSuspendedDeviceSync } from "@/app/lib/suspended-devices";
 import { initDeliveryQueueSync, pruneIntros } from "@/app/lib/delivery-queue";
+import { initSendingLedgerSync } from "@/app/lib/sending-ledger";
+import { sweepSendingLedgerAtStart } from "@/app/lib/sending-sweep";
 import { isRosterPeer } from "@/app/lib/device-roster-share";
 import { migrateLegacyTextQueue } from "@/app/lib/chats";
 import { migrateLegacyTaskQueue } from "@/app/lib/task-invitations";
@@ -259,6 +261,18 @@ export function useInboxListener(args: InboxListenerArgs) {
     // Quittung räumt es über die Lösch-Notizen überall. Der Umzug der alten,
     // geräte-lokalen Text-Warteschlange läuft direkt danach, einmal (**S15**).
     initDeliveryQueueSync();
+    // 1834 (Card 0.89): das Sendungs-Buch — ob eine eigene Sendung angekommen
+    // ist, reist auf die eigenen Geräte. Was zu keiner gezeigten Sendung mehr
+    // gehört, fällt beim Start weg (**R6**), und zwar nur hier auf dem Gerät.
+    initSendingLedgerSync();
+    // Nicht im Start selbst: das Aufräumen liest jeden Verlauf einmal, und der
+    // Start soll davon nichts merken (**P10**).
+    const sendingSweepTimer = setTimeout(() => {
+      try {
+        const gefegt = sweepSendingLedgerAtStart();
+        if (gefegt.removed + gefegt.folded > 0) console.info(`[1834] Sendungs-Buch: ${gefegt.removed} weg, ${gefegt.folded} zusammengelegt`);
+      } catch { /* das Aufräumen darf nichts aufhalten */ }
+    }, 15_000);
     // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —
     // was zu niemandem mehr gehört, mit dem wir verbunden sind, fällt weg
     // (**R6**). Nur die Notiz; wartende Zustellungen nimmt allein das Entfernen
@@ -3933,6 +3947,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
     return () => {
       unmounted = true;
+      clearTimeout(sendingSweepTimer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }

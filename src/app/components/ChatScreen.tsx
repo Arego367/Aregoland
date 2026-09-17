@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History, RotateCw, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -29,6 +29,11 @@ import { logDiag } from "@/app/lib/diagnostics";
 import NoticeBox from "@/app/components/NoticeBox";
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
+import SendingSign from "@/app/components/SendingSign";
+import { useSendingRead } from "@/app/hooks/use-sending-state";
+import { readChatSendingStates, type ChatSendingStates } from "@/app/lib/sending-read";
+import { resendChatSending } from "@/app/lib/sending-resend";
+import type { SendingState } from "@/app/lib/sending-state";
 import { showAppToast } from "@/app/lib/app-toast";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import {
@@ -405,7 +410,7 @@ function GalleryVideoFile({ msg, children }: { msg: Message; children: React.Rea
   return null;
 }
 
-function AudioMessage({ msg, timestamp }: { msg: Message; timestamp?: string }) {
+function AudioMessage({ msg, timestamp, sendingState }: { msg: Message; timestamp?: string; sendingState?: SendingState | null }) {
   const { t } = useTranslation();
   const src = useMediaUrl(msg) ?? '';
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -536,9 +541,14 @@ function AudioMessage({ msg, timestamp }: { msg: Message; timestamp?: string }) 
           <div className="absolute inset-y-0 start-0 rounded-full bg-current/70 transition-[width]" style={{ width: `${progress * 100}%` }} />
         </div>
       </div>
-      <span className="text-[10px] shrink-0 tabular-nums opacity-80">
-        {playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}
-        {timestamp ? ` · ${timestamp}` : ''}
+      <span className="text-[10px] shrink-0 tabular-nums opacity-80 inline-flex items-center gap-1">
+        <span>
+          {playing ? fmt(audioRef.current?.currentTime ?? 0) : fmt(duration)}
+          {timestamp ? ` · ${timestamp}` : ''}
+        </span>
+        {/* 1834 (0.1.68): dasselbe Zeichen hinter derselben Uhrzeit wie in jeder
+            anderen eigenen Blase — hier steht die Uhrzeit in der Player-Zeile. */}
+        <SendingSign state={sendingState} />
       </span>
     </div>
   );
@@ -597,6 +607,9 @@ function linkifyText(text: string): (string | JSX.Element)[] {
  */
 const isPairRoom = (roomId: string) => roomId.includes(':');
 
+/** Vor dem ersten Lesen weiß der Chat über keine Sendung etwas — also kein Zeichen. */
+const EMPTY_SENDING_STATES: ChatSendingStates = { states: new Map(), bytesGone: new Set(), nextChangeAt: null };
+
 
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall,
@@ -643,6 +656,41 @@ export default function ChatScreen({
     messagesRoomRef.current = roomId;
     setMessages(loadHistory(roomId));
   }
+
+  // 1834 (0.1.68, Card 0.89): der Zustand JEDER eigenen Sendung — Uhr, Haken, X
+  // oder, wo dieses Gerät es nicht weiß, nichts. Gelesen am Sendungs-Buch und an
+  // den wartenden Aufträgen, nie an `msg.status`: das steht an drei Stellen auf
+  // „delivered", ohne dass je eine Quittung kam.
+  const ownSendingIds = useMemo(
+    () => messages.filter((m) => m.sender === 'me' && m.type !== 'call').map((m) => m.id),
+    [messages],
+  );
+  const sending = useSendingRead<ChatSendingStates>(
+    `${roomId}|${ownSendingIds.join(',')}`,
+    (now) => readChatSendingStates(ownSendingIds, now),
+    EMPTY_SENDING_STATES,
+  );
+  const sendingStateOf = (msg: Message): SendingState | null =>
+    msg.sender === 'me' ? sending.states.get(msg.id) ?? null : null;
+  // Wird eine Nachricht nicht zugestellt, WÄHREND der Chat offen ist, sagt es der
+  // Ansage-Bereich einmal höflich (0.1.64) — nicht beim Öffnen für alles, was
+  // schon vorher nicht ankam, und nie „zugestellt" (das wäre Geplapper).
+  const [sendingAnnouncement, setSendingAnnouncement] = useState('');
+  const previousSendingRef = useRef<{ roomId: string; states: Map<string, SendingState> } | null>(null);
+  useEffect(() => {
+    const before = previousSendingRef.current;
+    previousSendingRef.current = { roomId, states: sending.states };
+    if (!before || before.roomId !== roomId) return;
+    const kippte = [...sending.states].some(
+      ([id, state]) => state === 'not-delivered' && before.states.has(id) && before.states.get(id) !== 'not-delivered',
+    );
+    if (!kippte) return;
+    // Leeren und im nächsten Takt setzen: derselbe Satz ein zweites Mal wird nur
+    // angesagt, wenn sich der Inhalt des Bereichs dazwischen geändert hat.
+    setSendingAnnouncement('');
+    const timer = setTimeout(() => setSendingAnnouncement(t('chat.delivery.announceNotDelivered')), 50);
+    return () => clearTimeout(timer);
+  }, [sending.states, roomId, t]);
 
   /**
    * 896 — Eine SELBST erzeugte Nachricht in den Zustand UND sofort synchron in den
@@ -2573,6 +2621,10 @@ export default function ChatScreen({
           und keine Vorauswahl. */}
       {/* Ansage-Bereich steht vorher schon da (0.1.64): die Frage kommt per Nachricht
           herein, während der Chat offen ist — sonst bliebe sie beim Erscheinen stumm. */}
+      {/* 1834 (0.1.68): EIN Ansage-Bereich für „nicht zugestellt", der vorher schon
+          dasteht (0.1.64) — kein role="alert" an jeder Blase. Nur für die
+          Sprachausgabe: sichtbar ist das X an der Blase selbst. */}
+      <LiveRegion tone="polite" className="sr-only">{sendingAnnouncement}</LiveRegion>
       <LiveRegion tone="polite" className="px-4 pt-3">
         {restoreRequest && (
           <NoticeBox tone="accent" icon={<History size={16} />}>
@@ -2763,7 +2815,35 @@ export default function ChatScreen({
           return (
           <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-warning rounded-2xl" : ""}`}>
             <AppContextMenu
+              // 1834 (0.1.68): bei einer nicht zugestellten Nachricht öffnet schon
+              // kurzes Tippen dieses Menü — ein X ist genau die Stelle, auf die
+              // man tippt, und der Ausweg steht darin zuoberst.
+              openOnTap={sendingStateOf(msg) === 'not-delivered'}
               actions={[
+                ...(sendingStateOf(msg) !== 'not-delivered'
+                  ? []
+                  : sending.bytesGone.has(msg.id)
+                    // Die eine Ausnahme: die Bytes der Datei sind auf DIESEM Gerät
+                    // weg, „Erneut senden" hätte nichts zu senden. Der Grund steht
+                    // an seiner Stelle — er gehört dem Menschen selbst (P14), sagt
+                    // über den anderen nichts (P9), und er ist gesperrt, weil er
+                    // nichts auslöst. Warn-Glyph statt Kreispfeil: der liest sich
+                    // neben diesem Satz als „tipp mich".
+                    ? [{
+                        id: 'resend-bytes-gone',
+                        label: t('chat.delivery.fileGone'),
+                        disabledLabel: t('chat.delivery.fileGone'),
+                        disabled: true,
+                        icon: AlertCircle,
+                      }]
+                    : [{
+                        id: 'resend',
+                        label: t('chat.actions.resend'),
+                        icon: RotateCw,
+                        // Die Blase bleibt, wo sie ist, und zeigt wieder die Uhr,
+                        // sobald die neue Frist im Auftrag steht (0.1.68).
+                        onClick: () => { void resendChatSending(msg.id); },
+                      }]),
                 { id: 'reply', label: t('chat.actions.reply'), icon: Reply, onClick: () => handleReply(msg) },
                 ...(msg.type !== 'image' && !isVoiceMessage(msg) && !!msg.text
                   ? [{
@@ -2840,7 +2920,7 @@ export default function ChatScreen({
                     <ImageBubble msg={msg} onPreview={setPreviewImage} />
                   )}
                   {isVoiceMessage(msg) && hasMedia(msg) && (
-                    <AudioMessage msg={msg} timestamp={msg.timestamp} />
+                    <AudioMessage msg={msg} timestamp={msg.timestamp} sendingState={sendingStateOf(msg)} />
                   )}
                   {msg.type === 'file' && !isVoiceMessage(msg) && hasMedia(msg) && (
                     <FileBubble msg={msg} />
@@ -2869,8 +2949,12 @@ export default function ChatScreen({
                     <div className="flex items-center justify-end gap-1 mt-1 opacity-80">
                       {msg.isEdited && <span className="text-[10px] italic me-1">{t('chat.edited')}</span>}
                       <span className="text-[10px]">{msg.timestamp}</span>
-                      {/* 454az: Keine Zustell-/Lese-Status-Anzeige mehr (kein Häkchen,
-                          kein „zugestellt"/„gelesen") — app-weit entfernt. */}
+                      {/* 1834 (0.1.68): der Zustand der EIGENEN Sendung, direkt
+                          hinter der Uhrzeit — nie „gelesen", nie ein Grund, und
+                          wo das Gerät es nicht weiß, gar nichts. 454az hatte das
+                          Häkchen als Lese-Anzeige entfernt; es kommt nicht zurück,
+                          es gibt jetzt ein Zeichen für den Zustand der Sendung. */}
+                      <SendingSign state={sendingStateOf(msg)} />
                     </div>
                   )}
                 </div>

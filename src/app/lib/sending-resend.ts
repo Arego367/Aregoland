@@ -1,0 +1,49 @@
+/**
+ * „Erneut senden" for a chat sending (Card 0.89, surface 0.1.68).
+ *
+ * WHAT IT IS: a new deadline for every order of this sending whose trying has
+ * ENDED — nothing else (**S2**: a new send starts a new deadline). An order that
+ * still tries is left alone, and a target that already acknowledged has no
+ * order left to touch, so nobody gets the thing twice on purpose; a duplicate
+ * that happens anyway dies at the recipient's de-duplication over the `msgId`.
+ *
+ * WHAT IT IS NOT: a second send path. The bytes go out through the queue's own
+ * resend (the flush), through the resend door and with its ticket (0.68) —
+ * this module only reopens the orders and asks for the flush.
+ */
+
+import { loadOrdersOfFamily, resendOrder, roomOfTarget } from "@/app/lib/delivery-queue";
+import { loadAllPendingFiles, resendPendingFile } from "@/app/lib/chats";
+
+/** Asks the resend flush to run for these pair rooms (`use-p2p-handlers.ts`). */
+export const SENDING_RESEND_EVENT = "aregoland-sending-resend";
+
+export interface SendingResendDetail {
+  rooms: string[];
+}
+
+/**
+ * Send one chat sending again — text or file, 1:1 or circle. Returns the pair
+ * rooms that got something to send; empty means there was nothing ended.
+ */
+export async function resendChatSending(msgId: string, now: number = Date.now()): Promise<string[]> {
+  if (!msgId) return [];
+  const rooms = new Set<string>();
+  for (const order of loadOrdersOfFamily("text")) {
+    if (order.receipt !== msgId) continue;
+    if (!resendOrder(order.target, order.receipt, now)) continue;
+    const room = roomOfTarget(order.target);
+    if (room) rooms.add(room);
+  }
+  for (const { roomId, file } of await loadAllPendingFiles()) {
+    if (file.msgId !== msgId) continue;
+    if (await resendPendingFile(roomId, msgId, now)) rooms.add(roomId);
+  }
+  const list = [...rooms];
+  if (list.length > 0 && typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent<SendingResendDetail>(SENDING_RESEND_EVENT, { detail: { rooms: list } }));
+    } catch { /* no window — the next regular flush takes it along */ }
+  }
+  return list;
+}

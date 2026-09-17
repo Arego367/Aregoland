@@ -73,6 +73,7 @@ import ContentLink from "@/app/components/ContentLink";
 import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { dismissGroupInvitation, groupAdmission, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
@@ -694,7 +695,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       events.push({ key: `ev-${ev.id}`, eventId: ev.id, title: ev.title, date: next, startTime: ev.startTime, tag: { kind: "all" } });
     }
     for (const inv of snapshot.invitations) {
-      if (inv.blocked || inv.myStatus === "declined") continue;
+      // 1834 (0.1.68): eine Absage, die noch unterwegs oder nicht zugestellt ist,
+      // hält die Einladung sichtbar — erst die zugestellte darf gehen.
+      if (inv.blocked) continue;
+      if (inv.myStatus === "declined" && readDeclinedAnswersOnTheirWay([inv.eventId]).eventIds.length === 0) continue;
       if (!deviceIds.has(inv.organizerDeviceId) || inv.date < today) continue;
       // Empfangene Einladung: im Kalender liegt sie unter `invite-<eventId>`
       // (invitationsToEvents) — nicht unter der nackten Termin-Kennung.

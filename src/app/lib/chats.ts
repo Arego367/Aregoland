@@ -14,6 +14,8 @@ import {
   targetsWithOrders, updateOrder, type DeliveryOrder,
 } from "@/app/lib/delivery-queue";
 import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
+import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
+import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { loadIdentity } from "@/app/auth/identity";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
@@ -683,6 +685,11 @@ export function savePendingMessage(
   // `enqueueOrder` ist selbst idempotent je (Ziel, Kennung) — die
   // Outbox-first-Ablage und ein Zeitablauf-Wiederaufruf legen kein Doppel an,
   // und der Zähler eines schon stehenden Eintrags bleibt stehen.
+  // 1834 (Card 0.89): the sending ledger learns this target — the receipt of a
+  // chat sending is its `msgId`, for every target. Noted before the order, not
+  // after it: the target is a recipient whether or not its order could be
+  // stored, and leaving it out would let a check through for the others.
+  noteSendingParked(chatSending(msgId), target, msgId);
   return enqueueOrder('text', groupId ? 'group-message' : 'message', target, msgId, entry);
 }
 
@@ -1085,6 +1092,11 @@ export function loadPendingFiles(roomId: string): Promise<PendingFile[]> {
  * (Datei-Bubble auf 'pending').
  */
 export function savePendingFile(roomId: string, file: PendingFile): Promise<boolean> {
+  // 1834 (Card 0.89): noted before the IndexedDB write, not after it. The
+  // target is a recipient of this sending whether or not its entry could be
+  // stored; leaving it out would let a check through for the others.
+  const target = targetOfRoom(roomId);
+  if (target && file.msgId) noteSendingParked(chatSending(file.msgId), target, file.msgId);
   return withFileQueueLock(roomId, async () => {
     try {
       const all = await idbGetFiles(roomId);
@@ -1182,6 +1194,61 @@ export function removePendingFiles(roomId: string, deliveredIds: string[]): Prom
     await idbPutFiles(roomId, all.filter((p) => !idSet.has(p.msgId)));
     return removed;
   });
+}
+
+/**
+ * 1834 (Card 0.89): send a waiting file again — a new deadline and a fresh
+ * attempt counter for the entry of this `msgId`, and only if its trying has
+ * ENDED. The entry stays where it is (its bytes are the resend's source); the
+ * file queue does not travel, so there is no round to carry. `false`: nothing
+ * to send again.
+ */
+export function resendPendingFile(roomId: string, msgId: string, now: number = Date.now()): Promise<boolean> {
+  return withFileQueueLock(roomId, async () => {
+    const all = await idbGetFiles(roomId);
+    let changed = false;
+    const next = all.map((f) => {
+      if (f.msgId !== msgId || typeof f.triesUntil !== 'number' || now < f.triesUntil) return f;
+      const until = triesUntilFor(f.groupId ? 'group-file' : 'file', now);
+      if (until === null) return f;
+      changed = true;
+      const { attempts: _alt, ...rest } = f;
+      return { ...rest, triesUntil: until };
+    });
+    if (changed) await idbPutFiles(roomId, next);
+    return changed;
+  });
+}
+
+/**
+ * 1834 (Card 0.89): every waiting file, over all rooms — what the state of a
+ * chat sending reads. The file queue lives in IndexedDB, one list per room.
+ */
+export async function loadAllPendingFiles(): Promise<Array<{ roomId: string; file: PendingFile }>> {
+  const out: Array<{ roomId: string; file: PendingFile }> = [];
+  try {
+    for (const roomId of await idbAllRoomIdsWithFiles()) {
+      for (const file of await idbGetFiles(roomId)) if (file?.msgId) out.push({ roomId, file });
+    }
+  } catch { /* IndexedDB nicht erreichbar — dann ist hier nichts nachweisbar wartend */ }
+  return out;
+}
+
+/**
+ * Are the bytes of a waiting file still on this device? (1831n, 1834w)
+ *
+ * The same question the resend branch asks before it gives up on an entry
+ * (`pendingFileSource` in `use-p2p-handlers.ts`), and the same answer: a
+ * `mediaId` whose blob does not resolve counts as gone, even if a trimmed
+ * mirror entry of it is still there. Recognised at the entry itself — never at
+ * a stored reason (**P9**). An unreadable media store answers „still there": a
+ * reason shown in doubt would be a false one.
+ */
+export async function pendingFileHasBytes(f: Pick<PendingFile, 'fileData' | 'mediaId'>): Promise<boolean> {
+  if (f.mediaId) {
+    try { return (await getChatMediaBlob(f.mediaId)) !== null; } catch { return true; }
+  }
+  return !!f.fileData;
 }
 
 /** Löscht die gesamte Datei-Wiederhol-Queue eines Rooms */

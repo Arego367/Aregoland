@@ -228,6 +228,9 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // hält. Keine Datenart, die jemand wählt, sondern die Zustellung selbst.
       "delivery_order",
       "delivery_intro",
+      // Ob eine eigene Sendung angekommen ist (1834, Card 0.89) — gehört zur
+      // Zustellung selbst, nicht zu einer Datenart.
+      "sending_ledger",
       "media_holder",
       // Die Verwalter-Liste eines Kindes, die der Verwalter für Taschengeld und
       // Familien-Belohnungen braucht, um den Mit-Verwalter zu erreichen. Keine

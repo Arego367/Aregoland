@@ -7737,6 +7737,23 @@ SMOKE_TESTS=(
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
   tests/delivery-frist.smoke.mjs
+  # DER ZUSTAND EINER SENDUNG (1834, Card 0.89 — P16, P9, S2, A20). Der Absender
+  #        sieht an jeder eigenen Sendung Uhr, Haken oder X — und nie „gelesen",
+  #        nie einen Grund, nie einen Zaehlerstand. Die Zusicherungen, die sonst
+  #        niemand haelt: (1) DREI Zustaende, kein vierter, kein Grund-Feld — die
+  #        Union wird aus dem Quelltext gelesen, und das Sendungs-Buch nimmt kein
+  #        Feld ausser seiner geschlossenen Liste an. (2) EIN HAKEN NUR AUF EINE
+  #        ECHTE QUITTUNG: die Schreib-Stellen fuer „erreicht" werden
+  #        ABGELEITET und muessen im Rumpf der zwei Quittungs-Handler stehen;
+  #        kein Zeichen liest `StoredMessage.status` (das steht an drei Stellen
+  #        ohne Quittung auf „delivered"). (3) Die Schwelle aus 1834ad samt
+  #        „erreicht bleibt erreicht". (4)+(5) Buch und Frist ueber zwei Geraete:
+  #        eine Quittung vom Schwestergeraet geht nicht verloren, ein Nein wird
+  #        nicht zurueck auf die Uhr gehoben, ein „erneut senden" nicht
+  #        zurueckgenommen. (6) Die Ausladung raeumt die liegengebliebene
+  #        Einladung. (7) Nur die Datei ohne Bytes traegt einen Grund.
+  #        Elf Mutanten im Kopf des Laufs, je von Hand rot gefahren. ~3 s.
+  tests/sending-state.smoke.mjs
   # DAS ENDE AM GEGENSTAND IN DER VERWALTER-BRIDGE (1874 G, Card 0.80 — S2, P16,
   #        P14, R2, A13, A17). Die Kind->Verwalter-Warteschlange hatte GAR KEIN
   #        Ende: gemessen (1874c) lag dieselbe Meldung nach zehn Jahren und zwei
@@ -9590,6 +9607,20 @@ PLAYWRIGHT_TESTS=(
   #       zugehoerigen Tests rot, zurueckgedreht -> gruen. Ohne
   #       Browser-Anmeldung und ohne WebRTC -> ~23 s, deterministisch.
   tests/select-menu.spec.ts
+  # DER ZUSTAND EINER SENDUNG IM ECHTEN DOM (1834, 0.1.68, Card 0.89). Am Code
+  #       sieht man nicht, ob ein Zeichen vorgelesen wird, ob der gesperrte
+  #       Grund-Satz lesbar bleibt, ob kurzes Tippen das Menue oeffnet und ob ein
+  #       Bild in der Blase sein Tippen behaelt. Echte Bausteine, echte Leser,
+  #       Speicher ueber die echten Schreib-Griffe belegt. Geprueft: Uhr/Haken/X
+  #       mit unsichtbarem Wort und `aria-hidden`-Zeichen, ohne Wissen keines ·
+  #       Tippen oeffnet NUR bei X, „Erneut senden" zuoberst, das Bild behaelt
+  #       sein Tippen · Datei ohne Bytes: Grund zuoberst, gesperrt, Deckung 1 ·
+  #       die Uhr kippt auf X, wenn die Frist ablaeuft, ohne Schreiben · Termin:
+  #       eine Zeile mit Wort, erneut senden nur an den Beendeten; Antwort: vor
+  #       der ersten keine Zeile. Gegenprobe vor dem Eintragen: `opacity-50`
+  #       zurueck am gesperrten Eintrag und `img` aus der Tipp-Ausnahme -> genau
+  #       die zwei zugehoerigen Tests rot, zurueckgedreht -> gruen. ~45 s.
+  tests/sending-state-ui.spec.ts
   # EAA — Rand-Kontrast der Bedienelemente (0 App Modul.md 0.1.2 →
   #       --line-strong). Ein Feld hebt sich vom Seitengrund weder durch seine
   #       Flaeche (1,04:1) noch durch seinen Rand ab, solange der Rand aus

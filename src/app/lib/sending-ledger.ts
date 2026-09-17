@@ -1,0 +1,279 @@
+/**
+ * The sending ledger — the one place that knows a sending of mine ARRIVED
+ * (Card 0.89, Deckblatt 1834).
+ *
+ * WHY IT EXISTS. The delivery queue cannot say „delivered": a receipt REMOVES
+ * the order, and so do six other things (the own send success of a row without
+ * a receipt, the hold at the first proof, a re-queue, removing a person,
+ * clearing a chat, the „sent = gone" fallback of the flush). An empty queue is
+ * „nothing lies here", never „it arrived". And `StoredMessage.status:
+ * 'delivered'` cannot say it either — it is written at three places WITHOUT any
+ * receipt. A check built on either would be the false Yes **P16** forbids.
+ *
+ * WHAT IT HOLDS. One record per sending: which target devices were parked, each
+ * with the receipt of the order parked for it, and which of them came back
+ * acknowledged, with the receipt that came back. A target counts as reached
+ * only while both receipts are the same — a re-park with a new receipt (an
+ * edited appointment, a changed answer) makes the old one stale by itself.
+ *
+ * WHO WRITES. `noteSendingParked` — the park grips of the queues, nothing else.
+ * `noteSendingReached` — the two receipt handlers, nothing else
+ * (`tests/sending-state.smoke.mjs` derives the call sites from the source).
+ *
+ * WHAT IT NEVER HOLDS. A reason, a time of reading, anything about the other
+ * person beyond „this device of theirs acknowledged this receipt" — which the
+ * queue knew anyway (**P9**).
+ */
+
+import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+
+const LEDGER_KEY = localKey("aregoland_sending_ledger", {
+  travels: "pot",
+  pot: "sending_ledger",
+});
+
+const POT_SENDING_LEDGER = definePot<SendingRecord>("sending_ledger");
+
+/** Fires after every change — local or arrived over the sync. */
+export const SENDING_LEDGER_CHANGED = "aregoland-sending-ledger-changed";
+
+/**
+ * One sending, as its sender's devices know it.
+ *
+ * The field list is closed on purpose: a reason field here would be a reason a
+ * surface could later show after all (**P9**). The run holds the list.
+ */
+export interface SendingRecord {
+  /** The sending — see {@link chatSending}, {@link invitationSending}, {@link answerSending}. */
+  id: string;
+  /** Target device → the receipt of the order parked for it. */
+  parked: Record<string, string>;
+  /** Target device → the receipt that came back from it. */
+  reached: Record<string, string>;
+  /**
+   * Every person of a CHAT sending has been reached. Final, because a chat
+   * sending's receipt is its `msgId` and never changes — so the record can
+   * drop its device maps (see {@link sweepSendingLedger}). Never set on an
+   * invitation or an answer: an edit re-parks them with a new receipt.
+   */
+  done?: true;
+  updatedAt: string;
+}
+
+/** A chat sending — text or file, 1:1 or circle. Its receipt is the `msgId`. */
+export function chatSending(msgId: string): string {
+  return `chat:${msgId}`;
+}
+
+/** The invitation of an appointment — the version currently on its way. */
+export function invitationSending(eventId: string): string {
+  return `invite:${eventId}`;
+}
+
+/** My answer to an invitation. */
+export function answerSending(eventId: string): string {
+  return `answer:${eventId}`;
+}
+
+function emitChanged(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(SENDING_LEDGER_CHANGED)); } catch { /* no window */ }
+}
+
+// A render reads the ledger once per message on screen; parsing the list each
+// time would cost a parse per bubble. The cache is keyed by the stored TEXT,
+// not by „this module wrote last": a restore or another tab writes the key
+// directly, and a cache that trusted itself would show the old state.
+let cache: { raw: string; map: Map<string, SendingRecord> } | null = null;
+
+function isRecord(r: unknown): r is SendingRecord {
+  const x = r as SendingRecord | null;
+  return !!x && typeof x.id === "string" && !!x.parked && typeof x.parked === "object"
+    && !!x.reached && typeof x.reached === "object";
+}
+
+function readAll(): Map<string, SendingRecord> {
+  const raw = readLocal(LEDGER_KEY) ?? "";
+  if (cache && cache.raw === raw) return cache.map;
+  const map = new Map<string, SendingRecord>();
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) for (const r of parsed) if (isRecord(r)) map.set(r.id, r);
+  } catch { /* unreadable — an empty ledger, which shows no state rather than a wrong one */ }
+  cache = { raw, map };
+  return map;
+}
+
+function writeAll(map: Map<string, SendingRecord>): boolean {
+  const written = writeLocal(LEDGER_KEY, JSON.stringify([...map.values()]));
+  cache = null;
+  emitChanged();
+  return written;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+/** The record of one sending, or `null` when this device knows nothing of it. */
+export function readSending(id: string): SendingRecord | null {
+  return readAll().get(id) ?? null;
+}
+
+/**
+ * Note that a target was parked for this sending, with the receipt of its order.
+ *
+ * Called by the park grips of the queues — the door's first pass parks every
+ * target before the first byte goes out (0.57), so the set is complete even for
+ * a target whose order the own send success removes a moment later. That
+ * target stays „unknown" in the fold and holds the sign back, instead of
+ * letting a false check through.
+ */
+export function noteSendingParked(id: string, target: string, receipt: string): void {
+  if (!id || !target || !receipt) return;
+  const all = readAll();
+  const before = all.get(id);
+  if (before?.done) return; // a chat sending that reached everyone stays reached
+  if (before?.parked[target] === receipt) return;
+  const reached = { ...(before?.reached ?? {}) };
+  if (reached[target] !== undefined && reached[target] !== receipt) delete reached[target];
+  const next: SendingRecord = {
+    id,
+    parked: { ...(before?.parked ?? {}), [target]: receipt },
+    reached,
+    updatedAt: nowIso(),
+  };
+  const copy = new Map(all);
+  copy.set(id, next);
+  if (!writeAll(copy)) return; // nothing stored ⇒ nothing announced (1409f)
+  syncUpsert(POT_SENDING_LEDGER, next);
+}
+
+/**
+ * Note that a target acknowledged this sending — THE fact a check stands on.
+ *
+ * **Only the two receipt handlers call this**, and only for orders the receipt
+ * really removed. Anything else that writes here — a send success, an empty
+ * queue, `status: 'delivered'` — would put a check on something nobody
+ * acknowledged (**P16**). The run derives the call sites from the source.
+ */
+export function noteSendingReached(id: string, target: string, receipt: string): void {
+  if (!id || !target || !receipt) return;
+  const all = readAll();
+  const before = all.get(id);
+  if (before?.done) return;
+  if (before?.reached[target] === receipt) return;
+  const next: SendingRecord = {
+    id,
+    parked: { ...(before?.parked ?? {}) },
+    reached: { ...(before?.reached ?? {}), [target]: receipt },
+    updatedAt: nowIso(),
+  };
+  const copy = new Map(all);
+  copy.set(id, next);
+  if (!writeAll(copy)) return;
+  syncUpsert(POT_SENDING_LEDGER, next);
+}
+
+/**
+ * Merge two copies of one record — the receiving side of the sync.
+ *
+ * `parked` is the union; where both name a different receipt for the same
+ * target, the newer record wins (that is a re-park). `reached` is the union,
+ * kept only where it matches the merged `parked` — a receipt noted on the other
+ * device is never lost behind a local write, and a stale one never counts.
+ * `done` wins: it is only ever set on a chat sending, whose receipt never
+ * changes.
+ */
+export function mergeSendingRecords(mine: SendingRecord, theirs: SendingRecord): SendingRecord {
+  if (mine.done || theirs.done) {
+    const newer = Date.parse(theirs.updatedAt ?? "") > Date.parse(mine.updatedAt ?? "") ? theirs : mine;
+    return { id: mine.id, parked: {}, reached: {}, done: true, updatedAt: newer.updatedAt };
+  }
+  const theirsNewer = Date.parse(theirs.updatedAt ?? "") > Date.parse(mine.updatedAt ?? "");
+  const [newer, older] = theirsNewer ? [theirs, mine] : [mine, theirs];
+  const parked: Record<string, string> = { ...older.parked, ...newer.parked };
+  const reached: Record<string, string> = {};
+  for (const source of [older.reached, newer.reached]) {
+    for (const [target, receipt] of Object.entries(source)) {
+      if (parked[target] === undefined || parked[target] === receipt) reached[target] = receipt;
+    }
+  }
+  return { id: mine.id, parked, reached, updatedAt: newer.updatedAt };
+}
+
+/**
+ * Remove every record whose sending is not shown on this device any more —
+ * a message deleted, cleared or trimmed off the end of its history, an
+ * appointment deleted, an invitation gone (**R6**). And fold a chat record
+ * whose every person was reached down to its fact alone.
+ *
+ * **Locally only, no deletion note.** A sister device may still show the same
+ * message, and a deletion note would take its check away. A record another
+ * device sends back is swept again at the next start. Runs once at start.
+ *
+ * `allReached` answers whether a chat record reached every person — the caller
+ * brings it, because it needs the person index this module must not know.
+ */
+export function sweepSendingLedger(
+  shown: (id: string) => boolean,
+  allReached: (record: SendingRecord) => boolean,
+): { removed: number; folded: number } {
+  const all = readAll();
+  const next = new Map<string, SendingRecord>();
+  let removed = 0;
+  let folded = 0;
+  for (const [id, record] of all) {
+    if (!shown(id)) { removed++; continue; }
+    if (!record.done && id.startsWith("chat:") && allReached(record)) {
+      next.set(id, { id, parked: {}, reached: {}, done: true, updatedAt: record.updatedAt });
+      folded++;
+      continue;
+    }
+    next.set(id, record);
+  }
+  if (removed > 0 || folded > 0) writeAll(next);
+  return { removed, folded };
+}
+
+/** Register the pot. Idempotent; called once at app start. */
+export function initSendingLedgerSync(): void {
+  registerSyncPot<SendingRecord>(sendingLedgerPot);
+}
+
+/**
+ * The pot as it registers itself — named so a run can drive the receiving side
+ * directly. Not `registerJsonArrayPot`: that one replaces an entry wholesale,
+ * and a receipt noted on a sister device has to MERGE ({@link mergeSendingRecords}).
+ */
+export const sendingLedgerPot: SyncPotSpec<SendingRecord> = {
+  pot: POT_SENDING_LEDGER,
+  idOf: (r) => r.id,
+  updatedAtOf: (r) => r.updatedAt ?? "",
+  readState: () => [...readAll().values()],
+  applyUpsert(incoming) {
+    if (!isRecord(incoming)) return false;
+    const clean: SendingRecord = {
+      id: incoming.id,
+      parked: { ...incoming.parked },
+      reached: { ...incoming.reached },
+      ...(incoming.done ? { done: true as const } : {}),
+      updatedAt: incoming.updatedAt ?? "",
+    };
+    const all = readAll();
+    const mine = all.get(clean.id);
+    const merged = mine ? mergeSendingRecords(mine, clean) : clean;
+    if (mine && JSON.stringify(mine) === JSON.stringify(merged)) return false;
+    const copy = new Map(all);
+    copy.set(clean.id, merged);
+    return writeAll(copy);
+  },
+  applyRemove(id) {
+    const all = readAll();
+    if (!all.has(id)) return false;
+    const copy = new Map(all);
+    copy.delete(id);
+    return writeAll(copy);
+  },
+};

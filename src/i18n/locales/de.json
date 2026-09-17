@@ -1022,7 +1022,15 @@
       "copy": "Kopieren",
       "edit": "Bearbeiten",
       "deleteForMe": "Für mich löschen",
-      "deleteForBoth": "Für beide löschen"
+      "deleteForBoth": "Für beide löschen",
+      "resend": "Erneut senden"
+    },
+    "delivery": {
+      "inDelivery": "in Zustellung",
+      "delivered": "zugestellt",
+      "notDelivered": "nicht zugestellt",
+      "announceNotDelivered": "Eine Nachricht wurde nicht zugestellt.",
+      "fileGone": "Die Datei ist auf diesem Gerät nicht mehr da. Wenn du sie noch hast, kannst du sie neu schicken."
     },
     "toast": {
       "copied": "Nachricht kopiert",
@@ -3400,6 +3408,13 @@
     "requestCalendar": "Kalender anfragen",
     "subscribeRequested": "Anfrage an deinen Verwalter geschickt",
     "invitees": "Eingeladene",
+    "invitationInDelivery": "Einladung in Zustellung",
+    "invitationDelivered": "Einladung zugestellt",
+    "invitationNotDelivered": "Einladung nicht zugestellt",
+    "answerInDelivery": "Antwort in Zustellung",
+    "answerDelivered": "Antwort zugestellt",
+    "answerNotDelivered": "Antwort nicht zugestellt",
+    "resend": "Erneut senden",
     "inviteeRemove": "{{name}} aus den Eingeladenen entfernen",
     "addInvitees": "Kontakte einladen",
     "includeSelf": "Ich bin selbst dabei",
@@ -6191,6 +6206,7 @@
     "tabEmpty": "Keine Treffer",
     "tabEmptyDesc": "Mit den aktuellen Filtern sind keine Einträge sichtbar. Passe den Reiter an oder wechsle zurück zu Aktivität.",
     "callMissed": "Verpasst",
+    "notDelivered": "Nicht zugestellt",
     "callAudio": "Audioanruf",
     "callVideo": "Videoanruf",
     "justNow": "gerade eben",

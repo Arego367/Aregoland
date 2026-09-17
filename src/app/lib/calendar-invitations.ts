@@ -35,6 +35,7 @@ import {
 import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage, CalendarRsvpMessage } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { answerSending, invitationSending, noteSendingParked } from "@/app/lib/sending-ledger";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -224,9 +225,18 @@ export function deleteRevokedInvitation(eventId: string): void {
 }
 
 /** Convert received invitations to CalendarEvents for display */
-export function invitationsToEvents(invitations: ReceivedInvitation[]): CalendarEvent[] {
+export function invitationsToEvents(
+  invitations: ReceivedInvitation[],
+  /**
+   * 1834 (0.1.68): a declined invitation whose answer is still on its way or did
+   * not arrive stays visible — its answer line needs a place, and a declined
+   * invitation that vanished at the tap is exactly the one nobody ever learns
+   * about (**P16**). The caller brings the answer's state.
+   */
+  keepDeclined: (eventId: string) => boolean = () => false,
+): CalendarEvent[] {
   return invitations
-    .filter((inv) => inv.myStatus !== "declined")
+    .filter((inv) => inv.myStatus !== "declined" || keepDeclined(inv.eventId))
     .map((inv) => {
       // Privacy-Shield Voll (1179) — blocked-only Variante: kein Title/Ort/Note,
       // nur Zeitfenster sichtbar. Label „Geblockt HH:MM–HH:MM" wird hier zusammen-
@@ -482,14 +492,37 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
   const key = pendingItemKey(item);
   const alt = calendarOrders(target).filter((o) => {
     const q = o.order as unknown as PendingCalendarItem;
-    return q?.kind === item.kind && pendingItemKey(q) === key;
+    if (q?.kind === item.kind && pendingItemKey(q) === key) return true;
+    // 1834ac Q4: an un-invitation drops that target's still waiting invitation
+    // of the same appointment. Before, both lay side by side, the flush kept
+    // resending the invitation from its stored payload — and the appointment
+    // would show „nicht zugestellt" because of somebody who is no longer
+    // invited (a false No, **P16**).
+    return item.kind === "invite_cancel" && q?.kind === "invite" && q.eventId === item.eventId;
   });
   if (alt.length) removeOrders(target, alt.map((o) => o.receipt));
   const { attempts: schon, triesUntil: _t, ...auftrag } = item;
+  const receipt = receiptOf(item);
   // `attempts` am Eintrag bleibt ein gueltiger Weg: der Topf fuehrt den Zaehler,
   // aber wer ihn mitgibt (Umzug, Wiederaufnahme), bekommt ihn auch gezaehlt —
   // sonst faenge ein uebernommener Eintrag beim Deckel von vorn an.
-  enqueueOrder("calendar", deliveryKindOfPendingCalendar(item.kind) ?? null, target, receiptOf(item), auftrag as unknown as Record<string, unknown>, schon ?? 0);
+  const parked = enqueueOrder("calendar", deliveryKindOfPendingCalendar(item.kind) ?? null, target, receipt, auftrag as unknown as Record<string, unknown>, schon ?? 0);
+  // 1834 (Card 0.89): the sending ledger learns the target and the receipt now
+  // on its way — the state of an invitation or an answer is the state of the
+  // version that is parked, never of an older one.
+  const sending = sendingOfCalendarItem(item);
+  if (parked && sending) noteSendingParked(sending, target, receipt);
+}
+
+/**
+ * The sending an entry belongs to in the ledger (Card 0.89) — `null` for the
+ * sorts that have no surface for their state.
+ */
+export function sendingOfCalendarItem(item: Pick<PendingCalendarItem, "kind"> & { eventId?: string }): string | null {
+  if (!item.eventId) return null;
+  if (item.kind === "invite") return invitationSending(item.eventId);
+  if (item.kind === "rsvp") return answerSending(item.eventId);
+  return null;
 }
 
 /**
@@ -615,21 +648,30 @@ function histKindOf(item: PendingCalendarItem): string | null {
  * `ackId`/`_ob`) und räumt im selben Zug ihre Sende-Historie — die Gegenseite
  * hat das Paket verarbeitet, es wird nie wieder nachgeliefert.
  */
-export function removeCalendarPendingByAckIds(roomId: string, ackIds: string[]): void {
+export function removeCalendarPendingByAckIds(
+  roomId: string,
+  ackIds: string[],
+): Array<{ target: string; receipt: string; item: PendingCalendarItem }> {
   const target = targetOfRoom(roomId);
-  if (!target) return;
+  if (!target) return [];
   const set = new Set(ackIds);
   const weg = calendarOrders(target).filter((o) => {
     const q = o.order as unknown as PendingCalendarItem;
     return typeof q?.ackId === "string" && set.has(q.ackId);
   });
-  if (weg.length === 0) return;
+  if (weg.length === 0) return [];
   for (const o of weg) {
     const q = o.order as unknown as PendingCalendarItem;
     const hist = histKindOf(q);
     if (hist) forgetContactSend(roomId, hist, pendingItemKey(q));
   }
-  removeOrders(target, weg.map((o) => o.receipt));
+  // What was REALLY removed — the receipt handler notes exactly these as
+  // reached (Card 0.89), not what the acknowledgement merely named.
+  return removeOrders(target, weg.map((o) => o.receipt)).map((o) => ({
+    target: o.target,
+    receipt: o.receipt,
+    item: o.order as unknown as PendingCalendarItem,
+  }));
 }
 
 /**

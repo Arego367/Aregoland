@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   Phone, Video, PhoneMissed, MessageSquare, Users, BellOff,
-  Search, UserPlus, Ban, Share2,
+  Search, UserPlus, Ban, Share2, X,
 } from "lucide-react";
+import { useSendingRead } from "@/app/hooks/use-sending-state";
+import { readUndeliveredChats } from "@/app/lib/sending-read";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import AppHeader, { FLUSH_EDGE, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { PEOPLE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
@@ -146,8 +149,26 @@ function highlight(text: string, query: string): React.ReactNode {
   );
 }
 
-function ActivityLine({ activity, t }: { activity: MenschenLastActivity; t: (k: string, p?: Record<string, unknown>) => string }) {
+function ActivityLine({ activity, t, undelivered = false }: {
+  activity: MenschenLastActivity;
+  t: (k: string, p?: Record<string, unknown>) => string;
+  /**
+   * 1834 (0.1.68): a sending of mine in this chat is not delivered. It stands
+   * in place of the preview for as long as it is so — otherwise not arriving
+   * vanishes the moment nobody opens the chat again (**P16**). No reason, no
+   * row marking, no counter: those say „the other one sent something".
+   */
+  undelivered?: boolean;
+}) {
   if (activity.type === "message") {
+    if (undelivered) {
+      return (
+        <span className="flex items-center gap-1.5 text-danger truncate">
+          <X size={12} className="shrink-0" aria-hidden="true" />
+          <span className="truncate">{t("menschen.notDelivered")}</span>
+        </span>
+      );
+    }
     return <span className="truncate">{activity.preview ?? ""}</span>;
   }
 
@@ -199,6 +220,20 @@ export default function MenschenScreen({
   identity,
   onContactAdded,
 }: MenschenScreenProps) {
+  // 1834 (0.1.68): in welchen Chats eine eigene Sendung nicht zugestellt ist.
+  const undeliveredChats = useSendingRead(
+    // Neu gelesen auch, wenn die Liste neu lädt: hat der andere inzwischen
+    // geschrieben, geht seine Nachricht in der Zeile vor.
+    `menschen|${entriesVersion ?? ""}`,
+    (now) => readUndeliveredChats(now),
+    { chatIds: new Set<string>(), nextChangeAt: null },
+  );
+  const isUndelivered = useMemo(() => {
+    const ids = [...undeliveredChats.chatIds];
+    if (ids.length === 0) return () => false;
+    const index = buildDeliveryIndex();
+    return (entryId: string) => ids.some((id) => id === entryId || index.sameAccount(id, entryId));
+  }, [undeliveredChats]);
   // 1188/1201/4.6: Avatar-Tap-Verzweigung (Card 4.2) — Person öffnet
   // ContactDetailModal (1201), Gruppe öffnet Gruppen-Profil (1188), Raum
   // öffnet das Raum-Profil (4.6). Fällt sonst auf den Select-Pfad zurück.
@@ -591,7 +626,7 @@ export default function MenschenScreen({
                           )}
                         </div>
                         <div className="text-sm text-fg-muted truncate flex items-center">
-                          {entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} /> : <span className="text-fg-muted">—</span>}
+                          {entry.lastActivity ? <ActivityLine activity={entry.lastActivity} t={t} undelivered={entry.kind === "person" && isUndelivered(entry.id)} /> : <span className="text-fg-muted">—</span>}
                         </div>
                       </button>
 

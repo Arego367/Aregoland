@@ -291,12 +291,27 @@ function whenTouchOrPen(handler: () => void) {
  * die Fläche hier KEINE Beschriftung nach ihrem Anker: sonst läse die
  * Sprachausgabe vor dem ersten Eintrag den ganzen Zeilentext vor.
  */
+/**
+ * What already answers a tap inside the anchored content keeps its tap — an
+ * image opens, a link follows, a player plays. `openOnTap` only takes the taps
+ * nobody else wants (0.1.68).
+ */
+const OWN_TAP = "a, button, input, textarea, select, audio, video, img, [role='button'], [role='slider'], [role='link']";
+
 export function AppContextMenu({
   actions,
   children,
+  openOnTap = false,
 }: {
   actions: AppMenuAction[];
   children: ReactNode;
+  /**
+   * A short tap opens the menu as well — for content whose way out is the
+   * menu, such as a message that was not delivered: an X is exactly the spot
+   * one taps, and „Erneut senden" stands at the top of this menu (0.1.68).
+   * Off by default: a tap on a row normally means „open it".
+   */
+  openOnTap?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -342,6 +357,18 @@ export function AppContextMenu({
     onPointerCancel: composeHandlers(
       element.props.onPointerCancel as ((event: React.PointerEvent) => void) | undefined,
       whenTouchOrPen(clearHold),
+    ),
+    onClick: composeHandlers(
+      element.props.onClick as ((event: React.MouseEvent) => void) | undefined,
+      (event: React.MouseEvent) => {
+        if (!openOnTap || event.defaultPrevented) return;
+        const target = event.target as Element | null;
+        if (target?.closest?.(OWN_TAP)) return;
+        // Whoever just marked text with the mouse is not asking for a menu.
+        if (typeof window !== "undefined" && (window.getSelection?.()?.toString() ?? "") !== "") return;
+        clearHold();
+        setOpen(true);
+      },
     ),
   } as Record<string, unknown>);
 

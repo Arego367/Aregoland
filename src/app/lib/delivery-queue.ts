@@ -181,6 +181,17 @@ export interface DeliveryOrder {
    * in eine Entscheidung. Eine Zahl reicht, und sie kann nicht abweichen.
    */
   attemptsBy: Record<string, number>;
+  /**
+   * How often a human sent this again (1834, Card 0.89). Missing means 0.
+   *
+   * It is what lets „send again" survive the sync. Two copies of a deadline
+   * merge with `Math.min` — otherwise a sister device noting an attempt on an
+   * older copy lifts a refusal back to the clock. But `Math.min` alone would
+   * swallow send again as well: the sister's copy carries the old, ended
+   * deadline. So a higher round takes deadline and counter over whole, an equal
+   * round merges them. No clock is compared — a round is a count.
+   */
+  round?: number;
 }
 
 /**
@@ -308,6 +319,36 @@ function ohneAltfelder(o: DeliveryOrder): DeliveryOrder {
   if (mit.triedBy === undefined) return o;
   const { triedBy: _abgelegt, ...rest } = mit;
   return rest;
+}
+
+/**
+ * Deadline and counter of two copies of one order (1834ac, Card 0.89).
+ *
+ * The deadline used to ride along with last-write-wins: a sister device that
+ * noted an attempt on a copy from BEFORE a refusal wrote the newer entry, and
+ * the lowered deadline went back up — the X flipped back to the clock and the
+ * trying resumed. Within one round the earlier deadline wins now (`Math.min`,
+ * the rule `setOrderDeadlines` already follows). A higher round is a human's
+ * „send again" and takes both over whole.
+ */
+function mergeRound(
+  mine: DeliveryOrder,
+  theirs: DeliveryOrder,
+): Pick<DeliveryOrder, "triesUntil" | "attemptsBy" | "round"> {
+  const a = mine.round ?? 0;
+  const b = theirs.round ?? 0;
+  if (a !== b) {
+    const winner = a > b ? mine : theirs;
+    return { triesUntil: winner.triesUntil, attemptsBy: winner.attemptsBy ?? {}, ...(winner.round ? { round: winner.round } : {}) };
+  }
+  const deadlines = [mine.triesUntil, theirs.triesUntil].filter(
+    (t): t is number => typeof t === "number" && Number.isFinite(t),
+  );
+  return {
+    triesUntil: deadlines.length > 0 ? Math.min(...deadlines) : undefined,
+    attemptsBy: mergeCounters(mine.attemptsBy, theirs.attemptsBy),
+    ...(a ? { round: a } : {}),
+  };
 }
 
 /** The total number of attempts across all my devices — what the cap reads. */
@@ -469,6 +510,49 @@ export function setOrderDeadlines(target: string, until?: number, receipt?: stri
   if (touched.length === 0) return;
   if (!writeOrders(next)) return; // nothing stored ⇒ nothing announced (1409f)
   for (const o of touched) syncUpsert(POT_DELIVERY_ORDER, o);
+}
+
+/**
+ * Send again — a new deadline for ONE order, and nothing else (1834, **S2**).
+ *
+ * A human decided it, so the deadline starts over from its row and the attempt
+ * counter goes to zero, exactly like a re-queue would. The order is kept rather
+ * than replaced: its identifier is target plus receipt, the receipt is what the
+ * recipient de-duplicates on, and a deletion note on an order is final — a
+ * replacement under the same identifier would not travel. The new {@link
+ * DeliveryOrder.round} is what makes the new deadline win over an older copy on
+ * a sister device.
+ *
+ * Only for an order whose trying has ENDED; an order still trying needs no
+ * second push, and restarting its clock would be the deadline that quietly
+ * extends itself. `false`: nothing to send again.
+ */
+export function resendOrder(target: string, receipt: string, now: number = Date.now()): boolean {
+  const id = orderId(target, receipt);
+  const all = readOrders();
+  const idx = all.findIndex((o) => o.id === id);
+  if (idx < 0) return false;
+  const before = all[idx];
+  const zeile = knownKind(before.kind);
+  if (!zeile || typeof before.triesUntil !== "number" || now < before.triesUntil) return false;
+  const until = triesUntilFor(zeile, now);
+  if (until === null) return false;
+  const next: DeliveryOrder = {
+    ...before,
+    triesUntil: until,
+    attemptsBy: {},
+    round: (before.round ?? 0) + 1,
+    updatedAt: nowIso(),
+  };
+  all[idx] = next;
+  if (!writeOrders(all)) return false;
+  syncUpsert(POT_DELIVERY_ORDER, next);
+  return true;
+}
+
+/** Every waiting order of one queue, over all targets. */
+export function loadOrdersOfFamily(family: DeliveryFamily): DeliveryOrder[] {
+  return readOrders().filter((o) => o.family === family);
 }
 
 /**
@@ -856,8 +940,9 @@ export function mayIDeliver(
  *
  * The orders pot does NOT use {@link registerJsonArrayPot}: that one replaces
  * an entry wholesale by last-write-wins, and the per-device counters have to
- * MERGE instead (see {@link mergeCounters}). Everything else about the entry is
- * plain last-write-wins over `updatedAt`, exactly as elsewhere.
+ * MERGE instead (see {@link mergeCounters}), and so does the deadline (by round,
+ * see {@link DeliveryOrder.round}). Everything else about the entry is plain
+ * last-write-wins over `updatedAt`, exactly as elsewhere.
  */
 export function initDeliveryQueueSync(): void {
   registerSyncPot<DeliveryOrder>(deliveryOrderPot);
@@ -919,7 +1004,7 @@ export const deliveryOrderPot: SyncPotSpec<DeliveryOrder> = {
     const neuer = Date.parse(incoming.updatedAt ?? "") > Date.parse(mine.updatedAt ?? "");
     all[idx] = ohneAltfelder({
       ...(neuer ? incoming : mine),
-      attemptsBy: mergeCounters(mine.attemptsBy, incoming.attemptsBy),
+      ...mergeRound(mine, incoming),
     });
     return writeOrders(all);
   },

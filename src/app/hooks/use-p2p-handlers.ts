@@ -80,9 +80,12 @@ import {
   updateRsvp,
   handleCalendarInviteCancel,
   removeCalendarPendingByAckIds,
+  sendingOfCalendarItem,
   flushCalendarPendingQueue,
   registerCalendarContactRebuilders,
 } from "@/app/lib/calendar-invitations";
+import { chatSending, noteSendingReached } from "@/app/lib/sending-ledger";
+import { SENDING_RESEND_EVENT, type SendingResendDetail } from "@/app/lib/sending-resend";
 import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
   loadRestoreAsk,
@@ -172,7 +175,7 @@ import {
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
-import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
+import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId, targetOfRoom } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
@@ -1389,7 +1392,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // und ist beim Empfänger unsichtbar (gemessen, 1801s §1): entdoppelt
             // wird beim Ablegen über die Kennung, und die reist mit dem Auftrag.
             // Übersprungen heißt nicht verloren: der nächste Anstoß nimmt den
-            // Eintrag wieder mit, und der Verlauf ordnet nach Zeitstempel.
+            // Eintrag wieder mit. Beim Empfänger landet er dann nach seiner
+            // ANKUNFT, nicht nach der Schreib-Zeit: kein Chat-Paket trägt eine,
+            // der Empfänger stempelt seine eigene Uhr und hängt hinten an
+            // (gelesen, 1834ac Q3) — hier stand bis dahin das Gegenteil.
             if (order && !takeBrakeTurn(order)) continue;
             if (item.groupId) {
               if (!flushMe || !flushPeerId) break;
@@ -3774,6 +3780,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // chunkId = msgId). Beides aus der Outbox + der Sende-Historie räumen (bestätigt
       // = angekommen = nie wieder nachliefern).
       const files = removePendingFiles(roomId, msgIds);
+      // 1834 (Card 0.89): THE FACT A CHECK STANDS ON — and only for what this
+      // receipt really removed. `status: 'delivered'` below is written at three
+      // more places without any receipt; the sign never reads it.
+      const quittiertVon = targetOfRoom(roomId);
+      if (quittiertVon) {
+        for (const m of removedMsgs) noteSendingReached(chatSending(m.msgId), quittiertVon, m.msgId);
+        void files.then((weg) => {
+          for (const f of weg) noteSendingReached(chatSending(f.msgId), quittiertVon, f.msgId);
+        }).catch(() => { /* Warteschlange nicht lesbar — dann ist nichts nachweislich geräumt */ });
+      }
       for (const id of msgIds) {
         forgetContactSend(roomId, 'msg', id);
         forgetContactSend(roomId, 'file', id);
@@ -3840,7 +3856,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Flush („ohne `ackId` gilt gesendet = raus").
     manager.onPacketAck((roomId, ackIds) => {
       removeTaskPendingByAckIds(roomId, ackIds);
-      removeCalendarPendingByAckIds(roomId, ackIds);
+      // 1834 (Card 0.89): an invitation or an answer the receipt really removed
+      // is reached — the one other place that writes this fact.
+      for (const weg of removeCalendarPendingByAckIds(roomId, ackIds)) {
+        const sending = sendingOfCalendarItem(weg.item);
+        if (sending) noteSendingReached(sending, weg.target, weg.receipt);
+      }
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als
@@ -4361,6 +4382,19 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     };
     window.addEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
 
+    // 1834 (Card 0.89): „Erneut senden" hat die Aufträge einer Sendung wieder
+    // geöffnet (neue Frist). Hinaus gehen sie über den gewöhnlichen Nachsende-
+    // Lauf — stehende Leitung sofort, sonst frisch anstoßen, dessen
+    // 'connected' reicht dann nach. Kein zweiter Sende-Weg.
+    const onSendingResend = (e: Event) => {
+      const rooms = (e as CustomEvent<SendingResendDetail>).detail?.rooms ?? [];
+      for (const roomId of rooms) {
+        if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
+        else manager.ensureFreshConnection(roomId);
+      }
+    };
+    window.addEventListener(SENDING_RESEND_EVENT, onSendingResend);
+
     // 448w: Wieder-Online → wartende Nachrichten nachreichen. 'online' feuert,
     // wenn das Gerät wieder Netz hat; 'visibilitychange' fängt das Android-Muster
     // ab, bei dem die App aus dem eingefrorenen Hintergrund zurückkommt (Sockets
@@ -4444,6 +4478,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregolandnative:push-wakeup', onNativePushWakeup);
       window.removeEventListener('aregoland-send-mls-welcome', onSendMlsWelcome);
       window.removeEventListener(RESTORE_FLUSH_EVENT, onRestoreFlush);
+      window.removeEventListener(SENDING_RESEND_EVENT, onSendingResend);
       window.removeEventListener('online', onBackOnline);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
