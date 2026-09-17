@@ -1519,12 +1519,17 @@ export async function runCloudBackup(
  * Räumt die vorgemerkten früheren Fassungen eines Elements aus der eigenen Cloud.
  * Was jetzt nicht wegzubekommen ist, bleibt vorgemerkt — ein späterer Lauf holt
  * es nach. So kann keine Waise liegen bleiben, die niemand mehr kennt.
+ *
+ * Und es steht in `failed` (1772): vorher blieb ein gescheitertes Wegräumen
+ * still. Ein Zugang ohne Löschrecht ließ so jede alte Fassung für immer in der
+ * Cloud liegen, versuchte es bei jedem Lauf vergeblich — und meldete grün.
  */
 async function sweepStale(
   deps: CloudBackupDeps,
   entry: BinaryEntry,
   result: CloudBackupResult,
   persist: () => void,
+  label: string,
 ): Promise<void> {
   // Einzige Quelle der Wahrheit ist `entry.stale` — es steht schon auf der
   // Platte, bevor der erste Lösch-Versuch losgeht. Stirbt der Lauf mitten im
@@ -1554,8 +1559,9 @@ async function sweepStale(
       // bliebe der Rumpf einer alten Riesen-Datei für immer in der Cloud liegen.
       for (const key of staleRefKeys(ref)) await deps.remove(key);
       result.binary.removed++;
-    } catch {
+    } catch (err) {
       left.push(ref); // bleibt vorgemerkt
+      result.failed.push({ category: label, error: err instanceof Error ? err.message : String(err) });
     }
   }
   if (left.length) entry.stale = left;
@@ -1717,7 +1723,7 @@ async function backupBinaryItems(
             }
             // Nichts Neues hochzuladen, aber vielleicht liegt noch eine frühere
             // Fassung herum, die beim letzten Mal nicht wegzubekommen war.
-            if (prev.stale?.length) await sweepStale(deps, prev, result, persist);
+            if (prev.stale?.length) await sweepStale(deps, prev, result, persist, `${category}/${item.id}`);
             continue;
           }
           const blob = await source.read(item.id);
@@ -1808,7 +1814,7 @@ async function backupBinaryItems(
           };
           result.binary.uploaded++;
           persist();
-          await sweepStale(deps, known[item.id], result, persist);
+          await sweepStale(deps, known[item.id], result, persist, `${category}/${item.id}`);
         } catch (err) {
           result.failed.push({
             category: `${category}/${item.id}`,

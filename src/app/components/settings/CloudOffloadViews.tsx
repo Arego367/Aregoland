@@ -44,6 +44,10 @@ import { isOnCellular, subscribeNetworkType } from "@/app/lib/network-type";
 import { isBackupTransferAvailable, isBackupTransferNetworkError } from "@/app/lib/cloud-backup-transfer";
 import { isNativeHttpAvailable } from "@/app/lib/native/http";
 import { isCloudBackupKeyAvailable } from "@/app/lib/cloud-crypto";
+import {
+  loadCloudBackupStatus, recordCloudBackupRun, CLOUD_BACKUP_STATUS_EVENT,
+  type CloudBackupStatus,
+} from "@/app/lib/cloud-backup-status";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import HelpLink from "../HelpLink";
 import Button from "../Button";
@@ -193,6 +197,14 @@ function CloudSyncControls({ t }: { t: TFn }) {
   const [backupState, setBackupState] = useState<'idle' | 'running' | 'done' | 'nothing' | 'partial' | 'failed' | 'cors'>('idle');
   const [backupCount, setBackupCount] = useState(0);
   const [backupFailedCount, setBackupFailedCount] = useState(0);
+  // 1772: Wie die Läufe DIESES Geräts ausgegangen sind — auch die selbsttätigen,
+  // von denen niemand etwas sieht. Steht, bis ein vollständiger Lauf es auflöst.
+  const [backupStatus, setBackupStatus] = useState<CloudBackupStatus>(() => loadCloudBackupStatus());
+  useEffect(() => {
+    const handler = () => setBackupStatus(loadCloudBackupStatus());
+    window.addEventListener(CLOUD_BACKUP_STATUS_EVENT, handler);
+    return () => window.removeEventListener(CLOUD_BACKUP_STATUS_EVENT, handler);
+  }, []);
 
   const keyReady = useMemo(() => isCloudBackupKeyAvailable(), []);
   const transferReady = hasAccess && isBackupTransferAvailable();
@@ -218,6 +230,7 @@ function CloudSyncControls({ t }: { t: TFn }) {
     setBackupState('running');
     try {
       const res = await runCloudBackup();
+      recordCloudBackupRun(res, Date.now());
       // Die großen Sachen zählen mit: ein Lauf, der nur Fotos gesichert hat, darf
       // nicht „nichts gesichert" melden.
       const saved = res.uploaded.length + res.binary.uploaded;
@@ -233,12 +246,34 @@ function CloudSyncControls({ t }: { t: TFn }) {
       if (res.failed.length) { setBackupFailedCount(res.failed.length); setBackupState('partial'); return; }
       setBackupState(saved ? 'done' : 'nothing');
     } catch (err) {
+      recordCloudBackupRun({ thrown: err }, Date.now());
       setBackupState(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
     }
   };
 
   return (
     <div className="space-y-4">
+      {/* 1772: Kommt die Sicherung nicht (ganz) an — auch die selbsttätige, von
+          der niemand etwas sieht —, steht das OBEN auf der Seite, mit Grund: dort
+          landet, wer dem Hinweis folgt, wie bei der Geräte-Seite (0.1.13). Ein
+          Zustand, der im Hintergrund entsteht, darum im Ansage-Bereich, der
+          vorher schon dasteht (0.1.64). */}
+      <LiveRegion tone="polite">
+        {backupStatus.trouble && (
+          <StatusCard
+            tone={backupStatus.trouble.outcome === 'failed' ? 'danger' : 'warning'}
+            icon={<AlertTriangle size={20} aria-hidden="true" />}
+            title={t(backupStatus.trouble.outcome === 'failed' ? 'settings.cloudSyncTroubleFailedTitle' : 'settings.cloudSyncTroublePartialTitle')}
+            description={
+              backupStatus.trouble.cause === 'unreachable'
+                ? t(isNativeHttpAvailable() ? 'settings.cloudSyncTroubleUnreachableNative' : 'settings.cloudSyncTroubleUnreachable')
+                : backupStatus.trouble.cause === 'denied'
+                  ? t('settings.cloudSyncTroubleDenied')
+                  : t('settings.cloudSyncTroubleOther', { count: backupStatus.trouble.failedCount })
+            }
+          />
+        )}
+      </LiveRegion>
       <SettingsCard className="space-y-3">
         {/* 510q: Struktur A — kanonische Schalter-Zeile statt selbstgebauter
             Flex-Zeile mit Toggle. */}
@@ -313,6 +348,15 @@ function CloudSyncControls({ t }: { t: TFn }) {
       </SettingsCard>
 
       <SettingsCard className="space-y-3">
+        {backupStatus.lastCompleteAt !== null ? (
+          <p className="text-xs text-fg-muted">
+            {t('settings.cloudSyncLastComplete', {
+              date: new Date(backupStatus.lastCompleteAt).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),
+            })}
+          </p>
+        ) : backupStatus.trouble && (
+          <p className="text-xs text-fg-muted">{t('settings.cloudSyncNeverComplete')}</p>
+        )}
         <Button block onClick={handleBackupNow} disabled={!ready || backupState === 'running'}>
           {backupState === 'running'
             ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> {t('settings.cloudSyncBackingUp')}</>

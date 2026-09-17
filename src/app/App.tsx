@@ -404,7 +404,7 @@ export default function App() {
   // Einstellungen, von wo aus der Test gestartet wurde. Zähler statt Wahr/Falsch,
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
-  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app"; nonce: number } | null>(null);
+  const [settingsDeepLink, setSettingsDeepLink] = useState<{ submenu: "notifications" | "security" | "app" | "cloud-backup"; nonce: number } | null>(null);
   // Absage am eingehenden Anruf (Annehmen ging nicht) — sie steht im Banner
   // unter dessen Knöpfen und hält es offen (`0 App Modul.md` 0.1.56).
   const [incomingCallError, setIncomingCallError] = useState<string | null>(null);
@@ -1632,6 +1632,18 @@ export default function App() {
     };
     window.addEventListener("aregoland-open-storage", handler);
     return () => window.removeEventListener("aregoland-open-storage", handler);
+  }, []);
+
+  // Und für den Hinweis, dass die Sicherung in die eigene Cloud nicht mehr
+  // (ganz) ankommt (1772): er führt auf die Sicherungs-Seite, wo die Status-
+  // Karte mit dem Grund steht und „Jetzt sichern" danebenliegt.
+  useEffect(() => {
+    const handler = () => {
+      setSettingsDeepLink({ submenu: "cloud-backup", nonce: Date.now() });
+      setCurrentScreen("settings");
+    };
+    window.addEventListener("aregoland-open-cloud-backup", handler);
+    return () => window.removeEventListener("aregoland-open-cloud-backup", handler);
   }, []);
 
   // Und für den angekommenen Test-Weckruf: zurück in die Benachrichtigungs-

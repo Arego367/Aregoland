@@ -42,13 +42,16 @@ interface SettingsScreenProps {
    * Tap eindeutig, damit ein zweiter Sprung auch dann greift, wenn die Seite
    * schon offen war.
    */
-  notificationDeepLink?: { submenu: "notifications" | "security" | "app"; nonce: number } | null;
+  notificationDeepLink?: { submenu: "notifications" | "security" | "app" | "cloud-backup"; nonce: number } | null;
   onNotificationDeepLinkConsumed?: () => void;
 }
 
 export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLink, onOpenProfile, onOpenQRCode, onOpenHelp, onOpenDevices, notificationDeepLink = null, onNotificationDeepLinkConsumed }: SettingsScreenProps) {
   const [activeSubmenu, setActiveSubmenu] = useState<"main" | "app" | "appearance" | "notifications" | "fsk" | "profiles" | "module" | "security">("main");
   const [moduleSubmenuId, setModuleSubmenuId] = useState<ModuleSettingsId | null>(null);
+  // Tief-Einstieg in eine Unterseite der Wolke-Einstellung; `nonce` als Schlüssel,
+  // damit ein zweiter Sprung die Seite auch dann öffnet, wenn sie schon offen war.
+  const [cloudInitialView, setCloudInitialView] = useState<{ view: "cloud-scope"; nonce: number } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const { t } = useTranslation();
@@ -71,12 +74,19 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
     if (!notificationDeepLink) return;
     if (consumedDeepLinkRef.current === notificationDeepLink.nonce) return;
     consumedDeepLinkRef.current = notificationDeepLink.nonce;
-    setActiveSubmenu(notificationDeepLink.submenu);
-    setModuleSubmenuId(null);
+    // 1772: Die Sicherungs-Seite liegt eine Ebene tiefer, in der Wolke-Einstellung.
+    if (notificationDeepLink.submenu === "cloud-backup") {
+      setActiveSubmenu("module");
+      setModuleSubmenuId("cloud");
+      setCloudInitialView({ view: "cloud-scope", nonce: notificationDeepLink.nonce });
+    } else {
+      setActiveSubmenu(notificationDeepLink.submenu);
+      setModuleSubmenuId(null);
+    }
     onNotificationDeepLinkConsumed?.();
   }, [notificationDeepLink, onNotificationDeepLinkConsumed]);
 
-  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); };
+  const goMain = () => { setActiveSubmenu("main"); setModuleSubmenuId(null); setCloudInitialView(null); };
 
   const openModuleSettings = (id: ModuleSettingsId) => { setModuleSubmenuId(id); setActiveSubmenu("module"); };
 
@@ -122,7 +132,7 @@ export default function SettingsScreen({ onBack, onResetAccount, onExitFskDeepLi
   if (activeSubmenu === "profiles") return <ProfilesTab onBack={goMain} onNavigateFsk={() => setActiveSubmenu("fsk")} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "menschen") return <MenschenSettingsTab onBack={goMain} t={t} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "calendar") return <CalendarSettingsTab onBack={goMain} {...subHeaderProps} />;
-  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
+  if (activeSubmenu === "module" && moduleSubmenuId === "cloud") return <CloudSettingsTab key={cloudInitialView?.nonce ?? "cloud"} initialView={cloudInitialView?.view} onBack={goMain} onResetAccount={onResetAccount} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "spaces") return <HausSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId === "world") return <WorldSettingsTab onBack={goMain} {...subHeaderProps} />;
   if (activeSubmenu === "module" && moduleSubmenuId) return <ModulePlaceholderTab moduleId={moduleSubmenuId} onBack={goMain} t={t} {...subHeaderProps} />;

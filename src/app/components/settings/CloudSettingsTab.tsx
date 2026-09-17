@@ -52,8 +52,11 @@ interface Props {
   onOpenSettings: () => void;
   onOpenHelp?: () => void;
   onOpenSearch: () => void;
-  /** Tief-Einstieg: direkt „Nest" (Geräte) öffnen (Verweis aus Mein Konto → Geräte). */
-  initialView?: 'main' | 'devices-backup';
+  /**
+   * Tief-Einstieg: direkt „Nest" (Geräte) öffnen (Verweis aus Mein Konto → Geräte)
+   * bzw. die Sicherungs-Seite (1772: der Hinweis, dass die Sicherung nicht ankommt).
+   */
+  initialView?: 'main' | 'devices-backup' | 'cloud-scope';
   /** 576a: Konto-Reset aus der „Daten löschen"-Karte braucht den lokalen Wipe-Trigger (App.tsx). */
   onResetAccount?: () => void;
 }

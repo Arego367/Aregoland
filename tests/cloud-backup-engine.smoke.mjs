@@ -579,6 +579,111 @@ const scopedRestore = await runCloudRestore(scopedDeps, { respectScope: true });
 expect('abgewählte Kategorie holt keine Elemente zurück', scopedRestore.binary.restored, 0);
 localStorage.removeItem('aregoland_cloud_backup_scope');
 
+// ── 1772: Ein Lauf, der weniger geschafft hat, sieht nicht aus wie ein Erfolg ──
+//
+// Fall B aus dem Befund: ein Zugang OHNE Löschrecht. Das bearbeitete Foto geht
+// neu hoch, die alte Fassung bleibt liegen — und das Wegräumen scheiterte bisher
+// still: `failed` leer, der Knopf grün, bei jedem Lauf neu und vergeblich
+// versucht. Jetzt steht es in `failed`, mit dem Grund, den der Speicher nannte.
+{
+  const denyCloud = makeCloud();
+  const denyDeps = depsFor(denyCloud, mapStore(), { deviceId: 'DENY-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-27T08:00:00Z') });
+  const denySource = makeBinarySource({ 'dm-d': { updatedAt: '2026-06-01T00:00:00Z', text: 'V1' } });
+  __clearBackupBinarySources();
+  registerBackupBinarySource('diary', denySource);
+  await runCloudBackup(denyDeps, { respectScope: false });
+  denyDeps.remove = async () => { throw new Error('backup_transfer_s3_delete_403: AccessDenied'); };
+  denySource.items.set('dm-d', { updatedAt: '2026-06-02T00:00:00Z', text: 'V2' });
+  const denied = await runCloudBackup(denyDeps, { respectScope: false });
+  expect('ohne Löschrecht: neue Fassung hoch, nichts weggeräumt', [denied.binary.uploaded, denied.binary.removed], [1, 0]);
+  ok('ohne Löschrecht: das gescheiterte Wegräumen steht in failed', denied.failed.some((f) => f.category === 'diary/dm-d' && f.error.includes('_403')));
+  const deniedAgain = await runCloudBackup(denyDeps, { respectScope: false });
+  ok('…und bei jedem weiteren Lauf wieder, solange es nicht geht', deniedAgain.binary.unchanged === 1 && deniedAgain.failed.some((f) => f.category === 'diary/dm-d'));
+
+  // Gegenprobe: MIT Löschrecht bleibt `failed` leer und die alte Fassung ist weg.
+  const allowCloud = makeCloud();
+  const allowDeps = depsFor(allowCloud, mapStore(), { deviceId: 'ALLOW-1', alId: 'al-xyz', signingKey: { keyType: 'jwk' } }, { t: Date.parse('2026-06-27T08:00:00Z') });
+  const allowSource = makeBinarySource({ 'dm-a': { updatedAt: '2026-06-01T00:00:00Z', text: 'V1' } });
+  __clearBackupBinarySources();
+  registerBackupBinarySource('diary', allowSource);
+  await runCloudBackup(allowDeps, { respectScope: false });
+  allowSource.items.set('dm-a', { updatedAt: '2026-06-02T00:00:00Z', text: 'V2' });
+  const allowed = await runCloudBackup(allowDeps, { respectScope: false });
+  expect('Gegenprobe mit Löschrecht: weggeräumt, failed leer', [allowed.binary.removed, allowed.failed.length], [1, 0]);
+}
+
+// ── 1772: Der Status-Merker — der Leser, der bisher fehlte ───────────────────
+{
+  const st = await import('../src/app/lib/cloud-backup-status.ts');
+  const { recordCloudBackupRun, loadCloudBackupStatus, shouldTellCloudBackupTrouble, markCloudBackupTroubleTold, classifyBackupErrors,
+    TROUBLE_RUNS_BEFORE_TELLING, TROUBLE_AGE_BEFORE_TELLING_MS, TELL_AGAIN_AFTER_MS } = st;
+  const asStatusStore = (m) => ({ read: m.getItem, write: m.setItem });
+  const store = asStatusStore(mapStore());
+  const H = 60 * 60 * 1000;
+  const run = (over = {}) => ({ ran: true, uploaded: [], failed: [], deferred: 0, binary: { uploaded: 0 }, ...over });
+
+  expect('leerer Merker', loadCloudBackupStatus(store), { lastCompleteAt: null, trouble: null, toldAt: null });
+  recordCloudBackupRun(run({ ran: false }), 1000, store);
+  expect('ein Lauf, der nicht startete (not-ready), ändert nichts', loadCloudBackupStatus(store).lastCompleteAt, null);
+  recordCloudBackupRun(run({ uploaded: ['people'] }), 2000, store);
+  expect('vollständiger Lauf setzt „zuletzt vollständig gesichert"', loadCloudBackupStatus(store).lastCompleteAt, 2000);
+
+  // Fall A: toter Zugang — alles scheitert am Netz.
+  const dead = run({ failed: [{ category: 'account', error: 'backup_transfer_network: Failed to fetch' }] });
+  let s1 = recordCloudBackupRun(dead, 10 * H, store);
+  expect('toter Zugang: Ausgang failed, Grund unreachable', [s1.trouble.outcome, s1.trouble.cause, s1.trouble.runs], ['failed', 'unreachable', 1]);
+  expect('…und „zuletzt vollständig" bleibt beim alten Stand', s1.lastCompleteAt, 2000);
+  ok('ein einzelner Fehlschlag ist noch kein Anlass für einen Hinweis', !shouldTellCloudBackupTrouble(s1, 10 * H));
+  ok('…auch nicht, wenn er schon lange her ist — es braucht Läufe in Folge', !shouldTellCloudBackupTrouble(s1, 10 * H + TROUBLE_AGE_BEFORE_TELLING_MS * 5));
+  for (let i = 1; i < TROUBLE_RUNS_BEFORE_TELLING; i++) s1 = recordCloudBackupRun(dead, 10 * H + i * 5 * 60 * 1000, store);
+  expect('Fehlschläge in Folge werden gezählt, `since` bleibt der erste', [s1.trouble.runs, s1.trouble.since], [TROUBLE_RUNS_BEFORE_TELLING, 10 * H]);
+  ok('genug Läufe, aber noch zu kurz → kein Hinweis', !shouldTellCloudBackupTrouble(s1, 10 * H + 10 * 60 * 1000));
+  const later = 10 * H + TROUBLE_AGE_BEFORE_TELLING_MS;
+  ok('erwiesen (Läufe UND Dauer) → Hinweis', shouldTellCloudBackupTrouble(s1, later));
+  markCloudBackupTroubleTold(later, store);
+  ok('gleich danach nicht noch einmal', !shouldTellCloudBackupTrouble(loadCloudBackupStatus(store), later + H));
+  ok('am nächsten Tag wieder, solange es nicht geht', shouldTellCloudBackupTrouble(loadCloudBackupStatus(store), later + TELL_AGAIN_AFTER_MS));
+
+  // Ein Lauf, der nur aufs WLAN wartet, ist weder kaputt noch vollständig.
+  const waiting = recordCloudBackupRun(run({ deferred: 3 }), later + 2 * H, store);
+  ok('wartet aufs WLAN: Fehlschlag bleibt stehen, „zuletzt vollständig" rückt nicht vor', waiting.trouble !== null && waiting.lastCompleteAt === 2000);
+
+  // Fall B: etwas kam an, das Wegräumen scheiterte am fehlenden Recht.
+  const partial = recordCloudBackupRun(run({ binary: { uploaded: 1 }, failed: [{ category: 'diary/dm-d', error: 'backup_transfer_s3_delete_403: AccessDenied' }] }), later + 3 * H, store);
+  expect('ohne Löschrecht: Ausgang partial, Grund denied', [partial.trouble.outcome, partial.trouble.cause], ['partial', 'denied']);
+
+  // Ein geworfener Lauf ist ebenfalls ein Fehlschlag, nicht Stille.
+  const thrown = recordCloudBackupRun({ thrown: new Error('boom') }, later + 4 * H, store);
+  expect('geworfener Lauf: failed, Grund other', [thrown.trouble.outcome, thrown.trouble.cause], ['failed', 'other']);
+
+  // Heilung: ein vollständiger Lauf räumt den Fehlschlag und den Hinweis-Stempel.
+  const healed = recordCloudBackupRun(run(), later + 5 * H, store);
+  expect('vollständiger Lauf heilt', [healed.trouble, healed.toldAt, healed.lastCompleteAt], [null, null, later + 5 * H]);
+
+  expect('Grund-Einordnung: Netz vor Recht vor Rest',
+    [classifyBackupErrors(['x', 'backup_transfer_s3_put_403: no', 'backup_transfer_network']), classifyBackupErrors(['backup_transfer_s3_get_401: no']), classifyBackupErrors(['backup_transfer_s3_put_500: no'])],
+    ['unreachable', 'denied', 'other']);
+
+  // Kaputter Merker → leer statt Absturz.
+  const broken = asStatusStore(mapStore({ aregoland_cloud_backup_status: '{nope' }));
+  expect('unlesbarer Merker gilt als leer', loadCloudBackupStatus(broken).trouble, null);
+}
+
+// ── 1772: Der Zeitgeber liest das Ergebnis, statt es wegzuwerfen ─────────────
+//
+// Am Quelltext gehalten: `runOnce` hängt an `defaultCloudBackupDeps()` und an
+// Timern, die ein Lauf hier nicht treiben kann. Gehalten wird genau die Stelle,
+// an der es kaputt war — das weggeworfene Ergebnis und das stumme `catch`.
+{
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/app/lib/cloud-backup-scheduler.ts', import.meta.url), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  const body = src.slice(src.indexOf('async function runOnce'), src.indexOf('function schedule'));
+  ok('Zeitgeber: das Ergebnis des Laufs wird festgehalten', /const result = await runCloudBackup\(defaultCloudBackupDeps\(\), \{ auto: true \}\);\s*noteRun\(result\);/.test(body));
+  ok('Zeitgeber: kein stummes catch mehr — ein geworfener Lauf wird festgehalten', /catch \(err\) \{\s*noteRun\(\{ thrown: err \}\);/.test(body) && !/catch \{/.test(body));
+  ok('Zeitgeber: der Merker wird geschrieben und der Hinweis geprüft', /recordCloudBackupRun\(run, now\)/.test(src) && /shouldTellCloudBackupTrouble\(status, now\)/.test(src));
+}
+
 __clearBackupBinarySources();
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nALLE TESTS GRÜN');
