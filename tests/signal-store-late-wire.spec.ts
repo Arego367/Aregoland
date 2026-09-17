@@ -14,6 +14,10 @@
  * schrieb. Gemessen: 30 s ohne Heilung. Jetzt wartet der Signal-Rahmen auf den
  * Store, und A steht mit Bs Fähigkeiten wieder auf der geprüften Linie.
  *
+ * Zweiter Fall: der Store kommt erst NACH der Wartezeit. Bs Vorstellung ist dann
+ * wirklich verloren; beim Eintreffen des Stores baut A die Leitung neu auf,
+ * und beide stellen sich neu vor — wieder ohne dass B von sich aus etwas schickt.
+ *
  * Harness wörtlich aus `tests/delivery-ask-wire.spec.ts` (**A13**).
  *
  * Laeuft als:  npx playwright test tests/signal-store-late-wire.spec.ts
@@ -94,14 +98,17 @@ async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
  * Empfänger, der mitschreibt. `storeDelay` > 0: erst verbinden, den Signal-Store
  * erst so viele Millisekunden später setzen (wie `App.tsx` es tut, nur später).
  */
-async function verdrahte(g: Geraet, peerId: string, room: string, storeDelay = 0): Promise<void> {
-  await g.page.evaluate(async ({ peerId, room, storeDelay }) => {
+async function verdrahte(g: Geraet, peerId: string, room: string, storeDelay = 0, waitMs = 0): Promise<void> {
+  await g.page.evaluate(async ({ peerId, room, storeDelay, waitMs }) => {
     const { P2PManager } = await import('/src/app/lib/p2p-manager.ts');
     const chats = await import('/src/app/lib/chats.ts');
     const identity = JSON.parse(localStorage.getItem('aregoland_identity')!);
     localStorage.setItem('aregoland_contacts', JSON.stringify(
       [{ deviceId: peerId, displayName: 'Peer', publicKeyJwk: {}, addedAt: new Date().toISOString() }]));
     const p2p = new P2PManager();
+    // Die Wartezeit eines Signal-Rahmens auf den Store kürzen, damit der Ablauf
+    // ohne 30 s Warten erreicht wird.
+    if (waitMs) (p2p as any).signalStoreWaitMs = waitMs;
     p2p.setIdentityPayload(JSON.stringify({
       deviceId: identity.deviceId, displayName: identity.displayName, publicKeyJwk: identity.publicKeyJwk,
     }));
@@ -125,7 +132,7 @@ async function verdrahte(g: Geraet, peerId: string, room: string, storeDelay = 0
     w.__room = room;
     p2p.connect(room);
     if (storeDelay) setTimeout(() => void setzeStore(), storeDelay);
-  }, { peerId, room, storeDelay });
+  }, { peerId, room, storeDelay, waitMs });
 }
 
 async function warteSignal(page: Page, ms: number): Promise<boolean> {
@@ -189,6 +196,42 @@ test('1852: A lädt neu und verbindet vor dem Signal-Store — die geprüfte Lei
   await expect.poll(() => stand(a.page), { timeout: 20_000 })
     .toMatchObject({ sec: 'signal', delivery: true, store: true });
   expect(await sende(a.page, 'zwei', 'm-2'), 'nach dem Neuladen: die Leitung nimmt die Nachricht').toBe(true);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-2');
+
+  await a.ctx.close(); await b.ctx.close();
+});
+
+test('1852: der Store kommt erst nach der Wartezeit — A baut die Leitung neu auf und bekommt Bens Vorstellung trotzdem', async ({ browser }) => {
+  // 2×30 s `warteSignal` + 15 s Poll auf m-1 + 8 s Poll auf den Verlust + 30 s
+  // Poll nach dem Store + 15 s Poll auf m-2 = 128 s.
+  test.setTimeout(140_000);
+  const a = await createGeraet(browser, 'Anna');
+  const b = await createGeraet(browser, 'Ben');
+  const room = await a.page.evaluate(async ({ x, y }) => {
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    return deriveRoomId(x, y);
+  }, { x: a.deviceId, y: b.deviceId });
+  await verdrahte(a, b.deviceId, room);
+  await verdrahte(b, a.deviceId, room);
+  expect(await warteSignal(a.page, 30_000), 'Anna: geprüfte Leitung steht').toBe(true);
+  expect(await warteSignal(b.page, 30_000), 'Ben: geprüfte Leitung steht').toBe(true);
+  expect(await sende(a.page, 'eins', 'm-1')).toBe(true);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-1');
+
+  await a.page.reload();
+  // Wartezeit 1,5 s, Store nach 8 s: die Frist ist sicher vorbei, bevor er kommt.
+  await verdrahte(a, b.deviceId, room, 8_000, 1_500);
+  // Aufbau-Gegenprobe: ein Rahmen von Ben ist wirklich verloren gegangen, und der
+  // Store fehlt da noch — sonst misst dieser Test den ersten Fall.
+  await expect.poll(() => a.page.evaluate(() => {
+    const w = window as any;
+    return w.__p2p.conns.get(w.__room)?.signalFrameLostBeforeStore === true && !w.__p2p.signalStore;
+  }), { message: 'ein Rahmen ging vor dem Store verloren', timeout: 8_000, intervals: [100] }).toBe(true);
+  expect((await stand(a.page)).sec, 'ohne Store keine geprüfte Linie').not.toBe('signal');
+
+  await expect.poll(() => stand(a.page), { timeout: 30_000 })
+    .toMatchObject({ sec: 'signal', status: 'connected', delivery: true, store: true });
+  expect(await sende(a.page, 'zwei', 'm-2'), 'nach dem Neuaufbau: die Leitung nimmt die Nachricht').toBe(true);
   await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-2');
 
   await a.ctx.close(); await b.ctx.close();

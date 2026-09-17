@@ -694,8 +694,9 @@ export async function buildIceServers(): Promise<RTCIceServer[]> {
 const DELIVERY_ACK_TIMEOUT_MS = 6_000;
 
 // 1852: So lange wartet ein Signal-Rahmen, der vor dem Signal-Store ankommt, auf
-// den Store. Kommt der Store in dieser Zeit nicht (Schlüssel-Setup gescheitert),
-// geht der Rahmen den alten Weg — ohne Store ist er nicht zu entschlüsseln.
+// den Store. Kommt der Store in dieser Zeit nicht, ist der Rahmen nicht zu lesen
+// und geht verloren — kommt der Store später doch, baut er die Leitung neu auf
+// (`rebuildForLostIntroduction`), damit sich die Gegenseite neu vorstellt.
 const SIGNAL_STORE_WAIT_MS = 30_000;
 
 // 802 (4.77): Datei-Quittungen brauchen mehr Luft als Text — das Reassembly großer
@@ -742,6 +743,10 @@ interface Conn {
    *  siehe RENEGOTIATE_DELAYS_MS und scheduleRenegotiate(). */
   renegotiateTimer?: ReturnType<typeof setTimeout>;
   renegotiateAttempts: number;
+  /** 1852: Ein Signal-Rahmen der Gegenseite kam vor dem Signal-Store und ging nach
+   *  Ablauf der Wartezeit verloren. Beim Eintreffen des Stores wird die Leitung
+   *  darum einmal neu aufgebaut (`loadSessionsForOpenConns`). */
+  signalFrameLostBeforeStore?: boolean;
   /** 896: Die schnelle Treppe ist durch — ab hier läuft die langsame
    *  Dauerschleife (RENEGOTIATE_IDLE_RETRY_MS). Ein echter neuer Anstoß
    *  (Erfolg, peer_joined, ensureFreshConnection) setzt sie zurück. */
@@ -2068,6 +2073,9 @@ export class P2PManager {
   private signalStore: SignalStore | null = null;
   /** 1852: Signal-Rahmen, die vor dem Store ankamen und auf ihn warten — in Ankunfts-Reihenfolge. */
   private signalStoreWaiters: Array<() => void> = [];
+  /** 1852: Wartezeit eines Signal-Rahmens auf den Store — ein Feld statt nur der
+   *  Konstante, damit der Leitungs-Test den Ablauf erreicht, ohne 30 s zu warten. */
+  private signalStoreWaitMs = SIGNAL_STORE_WAIT_MS;
   /** Eigenes signiertes Live-Bundle (379e) — geht im id-Handshake direkt P2P
    *  an die Gegenseite. `null`, wenn (noch) keins signiert werden konnte. */
   private localSignalBundle: LocalSignalBundle | null = null;
@@ -2462,11 +2470,37 @@ export class P2PManager {
    */
   private loadSessionsForOpenConns(): void {
     for (const c of this.conns.values()) {
-      if (c.signalSession || c.destroyed || !c.roomId.includes(':')) continue;
+      if (c.destroyed || !c.roomId.includes(':')) continue;
+      if (c.signalFrameLostBeforeStore) {
+        c.signalFrameLostBeforeStore = false;
+        this.rebuildForLostIntroduction(c);
+        continue;
+      }
+      if (c.signalSession) continue;
       void this.ensureSignalSessionLoaded(c).then(() => {
         if (c.signalSession && !c.destroyed) this.flushAfterSignalConverged(c.roomId);
       });
     }
+  }
+
+  /**
+   * 1852 — Der Ausweg, wenn die Wartezeit abgelaufen ist, bevor der Store kam.
+   * Der verlorene Rahmen kann die Vorstellung der Gegenseite gewesen sein, und
+   * die wiederholt sie nie von selbst. Das Nachladen der Sitzung allein brächte
+   * die geprüfte Linie zurück, aber ohne ihre Fähigkeiten (Datei-Quittung,
+   * Nachfrage, Kreis-Quittungen) — die Leitung liefe still schlechter. Darum die
+   * WebRTC-Schicht abbauen und über die Wiederbelebungs-Treppe neu aufbauen: das
+   * Schließen des Kanals weckt auch die Gegenseite, beim Öffnen stellen sich
+   * beide neu vor, und `startWebRTC` lädt die gespeicherte Sitzung jetzt mit
+   * Store. Kein neues X3DH außer auf dem Weg, den jeder Aufbau ohnehin nimmt;
+   * bis der Kanal steht, wartet Liegendes wie bei jedem Abbruch.
+   */
+  private rebuildForLostIntroduction(c: Conn): void {
+    logDiag('connection', 'rebuild — Signal frame lost before the store', `room=${diagShortId(c.roomId)}`);
+    this.teardownPeer(c);
+    this.setStatus(c, 'waiting');
+    this.cancelRenegotiate(c, true);
+    this.scheduleRenegotiate(c);
   }
 
   /**
@@ -2478,13 +2512,14 @@ export class P2PManager {
    */
   private waitForSignalStore(): Promise<void> {
     if (this.signalStore) return Promise.resolve();
+    const waitMs = this.signalStoreWaitMs;
     return new Promise((resolve) => {
       const done = () => { clearTimeout(timer); resolve(); };
       const timer = setTimeout(() => {
         const i = this.signalStoreWaiters.indexOf(done);
         if (i >= 0) this.signalStoreWaiters.splice(i, 1);
         resolve();
-      }, SIGNAL_STORE_WAIT_MS);
+      }, waitMs);
       this.signalStoreWaiters.push(done);
     });
   }
@@ -4324,8 +4359,13 @@ export class P2PManager {
   private async deriveResponderSession(c: Conn): Promise<void> {
     if (c.signalSession) return;
     // 1852: kam der Rahmen vor dem Store, auf ihn warten statt ihn zu verlieren.
-    if (!this.signalStore) await this.waitForSignalStore();
-    if (c.signalSession || !this.signalStore) return;
+    if (!this.signalStore) {
+      await this.waitForSignalStore();
+      // Abgelaufen: der Rahmen ist nicht zu lesen. Merken, damit der Store bei
+      // seiner Ankunft die Leitung neu aufbaut (`rebuildForLostIntroduction`).
+      if (!this.signalStore) { c.signalFrameLostBeforeStore = true; return; }
+    }
+    if (c.signalSession) return;
     const peer = this.peerForRoom(c.roomId);
     if (!peer) return;
     const { getSessionCipher } = await import('@/app/lib/signal/session-manager');

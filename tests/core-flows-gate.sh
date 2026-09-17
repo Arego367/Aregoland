@@ -9036,9 +9036,12 @@ PLAYWRIGHT_TESTS=(
   #        zieht die Leitung hoch, bevor `initializeKeyManager` fertig ist; die
   #        Vorstellung der Gegenseite kam dann vor dem Store an, ging verloren und
   #        wird nie wiederholt — der Chat blieb fail-closed auf ECDH, bis die
-  #        Gegenseite zufaellig schrieb. Echte Zwei-Kontext-Leitung, ~30 s.
+  #        Gegenseite zufaellig schrieb. Zweiter Fall: der Store kommt erst nach
+  #        der Wartezeit — dann baut der Store die Leitung neu auf, und beide
+  #        stellen sich neu vor. Echte Zwei-Kontext-Leitung, ~36 s fuer beide.
   #        Gegenproben: ohne Reparatur rot (Linie UND Faehigkeiten fehlen), ohne
-  #        das Warten der Signal-Rahmen rot (Faehigkeiten fehlen).
+  #        das Warten der Signal-Rahmen rot (Faehigkeiten fehlen), ohne den
+  #        Neuaufbau nach der Wartezeit rot (Faehigkeiten fehlen).
   tests/signal-store-late-wire.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
