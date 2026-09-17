@@ -35,15 +35,35 @@
 //   E  `role`/`aria-live` einer Ansage hängt an einem Ausdruck — die Rolle
 //      wird am stehenden Knoten umgeschaltet.
 //
-// ── Was er NICHT prüft, ausdrücklich ────────────────────────────────────────
+// ── Was er NICHT prüft — die Grenze, und der Deckel daneben ─────────────────
 //
-// Eine Ansage ganz OHNE Rolle — ein `NoticeBox`, eine `StatusCard` oder ein
-// selbstgebauter Kasten, der nach einem Fehler dazukommt. Die Frage „kommt da
-// Text, den niemand angesagt bekommt?" lässt sich am Quelltext nicht von einem
-// Erklärkasten unterscheiden, der beim Öffnen schon dasteht. Wie breit sie
-// wäre, zeigt `--breite` (Zahl der bedingt eingehängten Kästen ohne Rahmen);
-// die Entscheidung dazu liegt beim CEO (1745d). Die handgebauten Kästen
-// bewacht außerdem 1765c von der anderen Seite.
+// **Er prüft das Markup, nicht Text ohne Rolle.** Ein `NoticeBox`, eine
+// `StatusCard` oder ein selbstgebauter Kasten, der nach einem Fehler dazukommt,
+// trägt kein Merkmal: am Quelltext ist er nicht von einem Erklärkasten zu
+// unterscheiden, der beim Öffnen schon dasteht. Die Wirkungsfrage („kommt Text
+// dazu, den niemand angesagt bekommt?") wäre nur im Browser zu messen — und dort
+// mit einer Abdeckung, die an der Fahrt hängt: ein grüner Lauf sähe genauso aus,
+// wenn er die halbe App nie besucht hätte. Darum ist sie bewusst nicht im Gate
+// (entschieden in 1745bg).
+//
+// **Stattdessen steht ein DECKEL auf der Zahl** dieser Kästen
+// (`DECKEL_OHNE_ROLLE` unten: bedingt eingehängte `NoticeBox`/`StatusCard`
+// ohne Ansage darüber). Der Bestand ist gemessen und benannt; ungedeckt wäre
+// die Zukunft. Steigt die Zahl, wird der Lauf rot — nicht als Urteil, sondern
+// damit jeder neue Kasten ohne Rolle eine bewusste Entscheidung wird: ist die
+// neue Stelle eine Ansage (kommt sie nach einer Handlung oder im Hintergrund
+// dazu), gehört ein `LiveRegion` darum; ist sie ein Erklärkasten, der beim
+// Öffnen dasteht, geht der Deckel um eins hoch. Fällt die Zahl, wird der Lauf
+// ebenfalls rot und verlangt, den Deckel zu senken — sonst wüchse stillschweigend
+// Luft hinein, in die der nächste Kasten ungesehen passt.
+//
+// **Die Grenze des Deckels:** er zählt, er vergleicht nicht. Wer im selben Zug
+// einen Kasten entfernt und einen neuen einfügt, bleibt bei derselben Zahl und
+// grün. Und zwei Plätze, die gleichzeitig je einen Kasten hinzufügen, heben den
+// Deckel beide auf dieselbe Zahl — nach dem Zusammenführen wird der Lauf rot und
+// verlangt einen Schritt mehr. Beides ist hingenommen; eine Liste jeder
+// einzelnen Stelle wäre genauer und würde bei jeder Umformulierung rot.
+// Die handgebauten Kästen bewacht außerdem 1765c von der anderen Seite.
 //
 // ── Ausnahmen stehen an der Stelle, nicht hier ──────────────────────────────
 //
@@ -66,6 +86,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -74,6 +95,14 @@ const LIVE_ROLES = new Set(['status', 'alert', 'log']);
 const MARKER = 'live-region-ok:';
 const MARKER_REASON_MIN = 20;
 const MARKER_LOOKBACK = 6;
+
+/**
+ * Der Deckel: so viele bedingt eingehängte `NoticeBox`/`StatusCard` OHNE Ansage
+ * darüber gibt es im Bestand (gemessen auf 05ab18f4). Nur bewusst ändern — siehe
+ * „Was er NICHT prüft" im Kopf. Hoch: die neue Stelle ist ein Erklärkasten, der
+ * beim Öffnen dasteht. Runter: die Zahl ist gefallen.
+ */
+const DECKEL_OHNE_ROLLE = 88;
 
 // ── Hilfen am Baum ───────────────────────────────────────────────────────────
 
@@ -310,7 +339,8 @@ function analyse(text, fileName, frames) {
 /** Breite der Wirkungsfrage: bedingt eingehängte Kästen ohne Rolle und ohne Rahmen darüber. */
 function breite(text, fileName, frames) {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  let n = 0;
+  const stellen = [];
+  const merke = (node) => stellen.push(`${fileName}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`);
   const insideFrame = (node) => {
     for (let p = node.parent; p; p = p.parent) {
       const o = openingOf(p);
@@ -333,12 +363,12 @@ function breite(text, fileName, frames) {
     return false;
   };
   const visit = (node) => {
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && kastenAtRoot(node.right) && !insideFrame(node)) n++;
-    if (ts.isConditionalExpression(node)) for (const b of [node.whenTrue, node.whenFalse]) if (kastenAtRoot(b) && !insideFrame(node)) n++;
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && kastenAtRoot(node.right) && !insideFrame(node)) merke(node);
+    if (ts.isConditionalExpression(node)) for (const b of [node.whenTrue, node.whenFalse]) if (kastenAtRoot(b) && !insideFrame(node)) merke(b);
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return n;
+  return stellen;
 }
 
 // ── Eichung ──────────────────────────────────────────────────────────────────
@@ -419,8 +449,30 @@ const FIXTURES = [
     }` },
 ];
 
+/**
+ * Eichung des Zählers unter dem Deckel — in beide Richtungen: was zählen muss,
+ * zählt; was nicht zählen darf (steht im Rahmen, steht unbedingt, ist eine
+ * Ansage mit Rolle), zählt nicht. Ohne das wäre ein Deckel auf einem Zähler, der
+ * nie zählt, immer grün.
+ */
+const ZAEHL_FIXTURES = [
+  { name: 'bedingte NoticeBox ohne Rahmen', expect: 1, code: `
+    export function K({ err }) { return <div>{err && <NoticeBox tone="danger">{err}</NoticeBox>}</div>; }` },
+  { name: 'bedingte StatusCard im Ternär, hinter einer Hülle', expect: 1, code: `
+    export function K({ ok }) { return <div>{ok ? <div className="mt-2"><StatusCard title="x" /></div> : null}</div>; }` },
+  { name: 'bedingte NoticeBox IN einem Rahmen', expect: 0, code: `
+    export function K({ err }) { return <LiveRegion tone="assertive">{err && <NoticeBox tone="danger">{err}</NoticeBox>}</LiveRegion>; }` },
+  { name: 'unbedingte NoticeBox', expect: 0, code: `
+    export function K() { return <div><NoticeBox tone="info">Hinweis</NoticeBox></div>; }` },
+];
+
 function eichen() {
   const fehler = [];
+  for (const f of ZAEHL_FIXTURES) {
+    const frames = new Set(['LiveRegion']);
+    const got = breite(f.code, 'fixture.tsx', frames).length;
+    if (got !== f.expect) fehler.push(`Zähler — ${f.name}: erwartet ${f.expect}, gezählt ${got}`);
+  }
   for (const f of FIXTURES) {
     const frames = new Set(['LiveRegion']);
     const sf = ts.createSourceFile('fixture.tsx', f.code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -451,7 +503,7 @@ if (eichFehler.length) {
   for (const f of eichFehler) console.error('  - ' + f);
   process.exit(1);
 }
-console.log(`✓ Eichung: ${FIXTURES.length} nachgebaute Fälle, jeder schlägt an oder nicht an wie erwartet`);
+console.log(`✓ Eichung: ${FIXTURES.length} nachgebaute Fälle und ${ZAEHL_FIXTURES.length} Zähl-Fälle, jeder wie erwartet`);
 
 // `--wurzel <ordner>`: einen ANDEREN Baum prüfen (z. B. einen alten Stand aus
 // `git archive`) — für die Eichung an echten Dateien, nicht fürs Gate.
@@ -480,12 +532,47 @@ for (const [f, t] of texts) {
 }
 console.log(`  ${texts.size} Dateien geprüft, ${ausnahmen.length} begründete Ausnahmen an der Stelle`);
 
-if (process.argv.includes('--breite')) {
-  let summe = 0;
-  for (const [f, t] of texts) summe += breite(t, path.relative(ROOT, f), frames);
-  console.log(`  Breite der Wirkungsfrage: ${summe} bedingt eingehängte NoticeBox/StatusCard ohne Rahmen darüber`);
-}
+const ohneRolle = [];
+for (const [f, t] of texts) ohneRolle.push(...breite(t, path.relative(ROOT, f), frames));
+console.log(`  ${ohneRolle.length} bedingt eingehängte NoticeBox/StatusCard ohne Ansage darüber (Deckel ${DECKEL_OHNE_ROLLE})`);
+if (process.argv.includes('--breite')) for (const st of ohneRolle) console.log(`  (ohne Rolle) ${st}`);
 if (process.argv.includes('--ausnahmen')) for (const a of ausnahmen) console.log(`  (ok) ${a.file}:${a.line} ${a.form} — ${a.what}`);
+
+let rot = false;
+
+/** Die Stellen in Dateien, die gegenüber dem Stamm geändert sind — wo die neue Stelle am ehesten liegt. */
+function geaenderteStellen(stellen) {
+  try {
+    const basis = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const namen = new Set([
+      ...execFileSync('git', ['diff', '--name-only', basis], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n'),
+      ...execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n'),
+    ].filter(Boolean));
+    const treffer = stellen.filter((st) => namen.has(st.slice(0, st.lastIndexOf(':'))));
+    return treffer.length ? treffer : null;
+  } catch {
+    return null;
+  }
+}
+
+if (wurzelArg < 0 && ohneRolle.length > DECKEL_OHNE_ROLLE) {
+  rot = true;
+  console.error(`✗ Deckel überschritten: ${ohneRolle.length} bedingt eingehängte NoticeBox/StatusCard ohne Ansage darüber, Deckel ${DECKEL_OHNE_ROLLE}.`);
+  console.error('  Eine neue Stelle ist dazugekommen. Sieh sie an:');
+  console.error('   • Kommt der Kasten nach einer Handlung oder im Hintergrund dazu, während der Mensch schon');
+  console.error('     auf der Seite steht? Dann ist er eine Ansage → `LiveRegion` darum (0.1.64), der Deckel bleibt.');
+  console.error('   • Steht er beim Öffnen der Ansicht schon da (ein Erklärkasten)? Dann DECKEL_OHNE_ROLLE');
+  console.error(`     in tests/live-region-guard.smoke.mjs auf ${ohneRolle.length} setzen.`);
+  const kandidaten = geaenderteStellen(ohneRolle);
+  console.error(kandidaten ? '  Stellen in geänderten Dateien:' : '  Alle Stellen (geänderte Dateien nicht ermittelbar):');
+  for (const st of kandidaten ?? ohneRolle) console.error(`    ${st}`);
+}
+if (wurzelArg < 0 && ohneRolle.length < DECKEL_OHNE_ROLLE) {
+  rot = true;
+  console.error(`✗ Deckel zu hoch: nur noch ${ohneRolle.length} bedingt eingehängte NoticeBox/StatusCard ohne Ansage darüber, Deckel ${DECKEL_OHNE_ROLLE}.`);
+  console.error(`  DECKEL_OHNE_ROLLE in tests/live-region-guard.smoke.mjs auf ${ohneRolle.length} senken — sonst passt der nächste`);
+  console.error('  Kasten ungesehen in die Luft, die hier frei geworden ist.');
+}
 
 if (alle.length) {
   console.error(`✗ ${alle.length} Ansage(n), die beim Erscheinen stumm bleiben (Card 0.1.13 / 0.1.64):`);
@@ -493,6 +580,9 @@ if (alle.length) {
   console.error('\n  Umstellen auf `LiveRegion` (0.1.64): der Rahmen steht, das `&&` gehört hinein.');
   console.error('  Braucht die Stelle keinen Rahmen (die ganze Ansicht wechselt, oder der Text steht beim Öffnen');
   console.error(`  schon da), gehört darüber ein Kommentar „${MARKER} <Grund>" — der Satz steht dann an der Stelle.`);
-  process.exit(1);
+  rot = true;
+} else {
+  console.log('✓ keine Ansage, die beim Erscheinen stumm bleibt');
 }
-console.log('✓ keine Ansage, die beim Erscheinen stumm bleibt');
+if (rot) process.exit(1);
+if (wurzelArg < 0) console.log(`✓ Deckel hält: ${ohneRolle.length} von ${DECKEL_OHNE_ROLLE}`);

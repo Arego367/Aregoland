@@ -1765,8 +1765,14 @@ SMOKE_TESTS=(
   #        ERSTE FUNDE im umgestellten Bestand, in keiner Liste gewesen:
   #        MissingMediaNotice (A) und SentDeviceHoldsList (F) — umgestellt.
   #        WAS ER NICHT PRUEFT: Kaesten GANZ ohne Rolle (NoticeBox/StatusCard
-  #        nach einem Fehler). Am Quelltext nicht vom Erklaerkasten zu trennen;
-  #        `--breite` zaehlt sie (88 auf 160b7c5d). Entscheidung beim CEO.
+  #        nach einem Fehler) — am Quelltext nicht vom Erklaerkasten zu trennen,
+  #        und im Browser nur mit einer Abdeckung, die an der Fahrt haengt
+  #        (entschieden 1745bg). Stattdessen DECKEL auf ihre Zahl
+  #        (`DECKEL_OHNE_ROLLE`, 88 auf 05ab18f4): steigt sie → rot, hinsehen
+  #        (Ansage → LiveRegion, Erklaerkasten → Deckel hoch); faellt sie → rot,
+  #        Deckel senken. Geeicht: neuer Kasten → rot mit Stelle; ein Kasten
+  #        weniger → rot „senken"; Zaehler blind → Eichung rot. Grenze: ein
+  #        Tausch (einer raus, einer rein) bleibt gruen.
   tests/live-region-guard.smoke.mjs
   # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
   #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).
