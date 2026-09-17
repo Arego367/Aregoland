@@ -18,7 +18,7 @@ Sprache: alltagsdeutsch, ohne Fachjargon. Gepflegt werden aktuell Deutsch und En
 
 ## Themen — eine Datei pro Modul
 
-Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Inhalt Modul.md`). Querschnitts-Themen (Sicherheit, Datenschutz, EUDI, Kinderschutz) sind nicht mehr eigene Dateien — sie leben dort, wo man sie bedient: Alters-Verifizierung und Familie/Kinderschutz in `2 Mein Konto Bedienung.md`, das Sicherheits-/Datenschutz-Gesamtbild hier in dieser Übersicht.
+Die Bedienung ist 1:1 nach den Modulen aufgebaut (Nummerierung wie `1 Contents Module.md`). Querschnitts-Themen (Sicherheit, Datenschutz, EUDI, Kinderschutz) sind nicht mehr eigene Dateien — sie leben dort, wo man sie bedient: Alters-Verifizierung und Familie/Kinderschutz in `2 Mein Konto Bedienung.md`, das Sicherheits-/Datenschutz-Gesamtbild hier in dieser Übersicht.
 
 | Datei | Thema |
 |---|---|
