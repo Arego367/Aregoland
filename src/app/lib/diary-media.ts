@@ -269,6 +269,20 @@ export async function reduceDiaryMediaToPreview(id: string): Promise<number> {
 }
 
 /**
+ * Gibt es auf diesem Gerät eine eigene Wolke, in der gesucht werden kann? Nur dann
+ * steht an einem fehlenden Tagebuch-Medium „In deiner Wolke suchen" (0.1.69).
+ * Dynamisch wie {@link fetchDiaryMediaOriginal}; im Zweifel nein.
+ */
+export async function isDiaryCloudSearchable(): Promise<boolean> {
+  try {
+    const { isOwnCloudReady } = await import("@/app/lib/cloud-backup-engine");
+    return isOwnCloudReady();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Holt das Volloriginal eines reduzierten Tagebuch-Mediums aus der eigenen Cloud
  * („Original laden", 851ag). Gibt die DataURL nur zum Anzeigen zurück (kein
  * erneutes Ablegen). `null` bei Cloud nicht erreichbar / nichts dort — dann bleibt

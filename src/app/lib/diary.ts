@@ -29,7 +29,7 @@
  * Dienst wäre eine nicht freigegebene Fremd-Abhängigkeit — und der
  * datensparsamste Weg ist ohnehin, gar keinen zu fragen.
  */
-import { deleteDiaryMedia, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
+import { deleteDiaryMedia, fetchDiaryMediaOriginal, getDiaryMedia, putDiaryMedia, type DiaryMediaKind } from "@/app/lib/diary-media";
 import {
   definePot,
   defineValuePot,
@@ -490,6 +490,29 @@ async function applyIncomingDiaryMedia(media: DiaryMediaWire): Promise<boolean> 
   if (removeWantLocal(media.id)) syncRemove(POT_MEDIA_WANT, media.id);
   notify();
   return true;
+}
+
+/**
+ * Ein Tagebuch-Medium, das auf diesem Gerät gar nicht liegt, aus der eigenen
+ * Wolke holen („In deiner Wolke suchen", 0.1.69). `true` = liegt jetzt hier.
+ *
+ * Eine Runde auf Antippen, kein Fund versprochen: ob je ein eigenes Gerät es
+ * hochgeladen hat, weiß dieses Gerät nicht. Abgelegt wird über denselben Weg wie
+ * die Bytes eines eigenen Geräts — damit fällt auch der offene Wunsch weg, und
+ * `DIARY_EVENT` lässt jede Stelle neu lesen. Liegt schon etwas unter der Id
+ * (inzwischen angekommen, oder ein Spiegelbild), bleibt es, wie es ist.
+ */
+export async function retrieveDiaryMediaFromCloud(
+  id: string,
+  kind: DiaryMediaKind,
+  // Nur für Prüfläufe austauschbar: die echte Wolke braucht Schlüssel und Anbieter.
+  fetchOriginal: (id: string) => Promise<string | null> = fetchDiaryMediaOriginal,
+): Promise<boolean> {
+  if (await getDiaryMedia(id).catch(() => null)) return true;
+  const dataUrl = await fetchOriginal(id).catch(() => null);
+  if (!dataUrl) return false;
+  if (await getDiaryMedia(id).catch(() => null)) return true;
+  return applyIncomingDiaryMedia({ id, kind, dataUrl, updatedAt: new Date().toISOString() });
 }
 
 /**

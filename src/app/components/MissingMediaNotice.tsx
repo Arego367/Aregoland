@@ -114,10 +114,15 @@ export function MissingAttachmentNotice({
  * Satz, gedämpfte Rolle. Keine Warn-Farbe, kein `role="alert"` — es ist ein
  * normaler Zustand, auf einem zweiten Gerät der Regelfall.
  */
-export function NotOnDeviceSentence({ text, className = "" }: { text: string; className?: string }) {
+export function NotOnDeviceSentence({ text, className = "", glyph = true }: {
+  text: string;
+  className?: string;
+  /** `false`, wo die Stelle schon ein eigenes Symbol führt (Sprachnotiz: Mikrofon) — ein zweites käme nicht dazu (0.1.69). */
+  glyph?: boolean;
+}) {
   return (
     <p className={`flex items-center justify-center gap-2 text-xs text-fg-muted ${className}`}>
-      <ImageIcon size={16} className="shrink-0" aria-hidden="true" />
+      {glyph && <ImageIcon size={16} className="shrink-0" aria-hidden="true" />}
       <span>{text}</span>
     </p>
   );
@@ -147,9 +152,9 @@ function missingStateText(t: TFunction, state: MissingMediaView["state"]): strin
 }
 
 /**
- * Der eine Knopf beider Stellen. Die beiden Zweige, in denen das Antippen etwas
- * bewirkt, holen über dieselbe Runde `fetchHeldMedia`; sie versprechen nur
- * Verschiedenes.
+ * Der Hol-Knopf der Chat-Blase und der Anhang-Stellen. Die beiden Zweige, in
+ * denen das Antippen etwas bewirkt, holen über dieselbe Runde `fetchHeldMedia`;
+ * sie versprechen nur Verschiedenes.
  */
 function MediaFetchButton({ view, className }: { view: MissingMediaView; className: string }) {
   const { t } = useTranslation();
@@ -178,26 +183,54 @@ function MediaFetchButton({ view, className }: { view: MissingMediaView; classNa
 
   if (!action) return null;
   return (
+    <FetchRowButton
+      {...action}
+      busy={busy}
+      failedText={failed ? t("chat.mediaMissing.failed") : null}
+      onClick={fetch}
+      className={className}
+    />
+  );
+}
+
+/**
+ * Der Knopf, der eine Runde anstößt — hier der einzige der Datei. Die ganze
+ * Zeile ist der Knopf; darunter steht der Ansage-Bereich für die leere Runde.
+ * Genutzt vom Hol-Knopf oben und von „In deiner Wolke suchen" am Tagebuch
+ * (0.1.69) — dieselbe Zeile, dasselbe Verhalten, nur ein anderes Versprechen.
+ */
+export function FetchRowButton({ label, aria, busyLabel, icon, busy, failedText, onClick, className = DEFAULT_ROW }: {
+  label: string;
+  aria: string;
+  busyLabel: string;
+  icon: ReactNode;
+  busy: boolean;
+  /** Der Satz unter der Zeile nach einer leeren Runde, sonst `null`. */
+  failedText: string | null;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
     <div>
       <button
         type="button"
-        onClick={fetch}
+        onClick={onClick}
         disabled={busy}
         aria-busy={busy}
-        aria-label={action.aria}
+        aria-label={aria}
         className={`${className} w-full text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
       >
         {busy
           ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" />
-          : action.icon}
-        <span>{busy ? action.busyLabel : action.label}</span>
+          : icon}
+        <span>{busy ? busyLabel : label}</span>
       </button>
       {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
           Tippen auf „Nachladen" — sonst bliebe sie beim Erscheinen stumm.
           Gefunden vom Prüflauf `tests/live-region-guard.smoke.mjs` (1745d). */}
       <LiveRegion tone="assertive">
-        {failed && !busy && (
-          <p className="text-xs opacity-80 px-2 pb-1">{t("chat.mediaMissing.failed")}</p>
+        {failedText && !busy && (
+          <p className="text-xs opacity-80 px-2 pb-1">{failedText}</p>
         )}
       </LiveRegion>
     </div>

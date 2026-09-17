@@ -71,6 +71,7 @@ import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
 import { MissingAttachmentNotice, NotOnDeviceSentence } from "@/app/components/MissingMediaNotice";
+import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -4713,7 +4714,7 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
   // `wanted: false` beim Video — der Haken läuft (Regeln der Haken), lädt aber
   // nichts. Für ein Play-Zeichen ein 3-MB-Video aus dem Speicher zu holen wäre
   // genau das, was **P10** verbietet.
-  const { url } = useMomentMedia(moment, kind === "photo");
+  const { url, settled } = useMomentMedia(moment, kind === "photo");
   if (kind === "video") {
     return (
       <span className="relative aspect-video bg-surface flex items-center justify-center">
@@ -4728,8 +4729,14 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
   if (kind === "photo" && url) {
     return <img src={url} alt="" aria-hidden="true" className="w-full aspect-video object-cover" />;
   }
+  if (kind === "photo" && settled) {
+    // Nachgesehen, liegt hier nicht: der Platzhalter sagt, dass dort ein Bild
+    // war — eine leere Fläche sagte „gleich kommt etwas". Kein Satz: der steht
+    // einen Tipp weiter in der Vollansicht, wo er eine Folge hat (0.1.69).
+    return <ImagePlaceholder decorative className="w-full aspect-video" />;
+  }
   if (kind === "photo") {
-    // Noch nicht geladen: eine ruhige Fläche in der Größe, die das Bild
+    // Wird noch gelesen: eine ruhige Fläche in der Größe, die das Bild
     // einnehmen wird — kein Springen, keine Behauptung.
     return <span aria-hidden="true" className="block w-full aspect-video bg-surface" />;
   }

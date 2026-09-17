@@ -66,7 +66,9 @@
     "notOnDevice": {
       "photo": "Das Foto liegt nicht auf diesem Gerät.",
       "video": "Das Video liegt nicht auf diesem Gerät.",
-      "file": "Die Datei liegt nicht auf diesem Gerät.",
+      "voice": "Die Sprachnotiz liegt nicht auf diesem Gerät.",
+      "cloudSearch": "In deiner Wolke suchen",
+      "cloudEmpty": "In deiner Wolke liegt die Datei nicht.",
       "photos_one": "Ein Foto liegt nicht auf diesem Gerät.",
       "photos_other": "{{count}} Fotos liegen nicht auf diesem Gerät."
     },

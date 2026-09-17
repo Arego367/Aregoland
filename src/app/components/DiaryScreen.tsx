@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
   BookOpen,
@@ -12,6 +12,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Smile,
   Square,
   Trash2,
@@ -50,6 +51,7 @@ import {
   moodWeek,
   newDiaryMediaId,
   removeDiaryQuestion,
+  retrieveDiaryMediaFromCloud,
   saveDiaryEntry,
   setDiaryQuestionsEnabled,
   updateDiaryQuestion,
@@ -63,10 +65,12 @@ import {
   putDiaryMedia,
   getDiaryMediaView,
   fetchDiaryMediaOriginal,
+  isDiaryCloudSearchable,
+  type DiaryMediaKind,
 } from "@/app/lib/diary-media";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
-import { NotOnDeviceSentence } from "@/app/components/MissingMediaNotice";
+import { FetchRowButton, NotOnDeviceSentence } from "@/app/components/MissingMediaNotice";
 
 /**
  * Tagebuch — schnell schreiben ohne Pflicht-Vorlage, Stimmung pro Eintrag +
@@ -603,10 +607,13 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                     ))}
                   </div>
                   {photos.some((id) => mediaCache[id] === "") && (
-                    <NotOnDeviceSentence
-                      className="mt-1.5 justify-start"
-                      text={t("common.notOnDevice.photos", { count: photos.filter((id) => mediaCache[id] === "").length })}
-                    />
+                    <>
+                      <NotOnDeviceSentence
+                        className="mt-1.5 justify-start"
+                        text={t("common.notOnDevice.photos", { count: photos.filter((id) => mediaCache[id] === "").length })}
+                      />
+                      <DiaryCloudSearch ids={photos.filter((id) => mediaCache[id] === "")} kind="photo" />
+                    </>
                   )}
                 </div>
               )}
@@ -617,6 +624,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   key={id}
                   dataUrl={mediaCache[id]}
                   missing={mediaCache[id] === ""}
+                  action={mediaCache[id] === "" ? <DiaryCloudSearch ids={[id]} kind="voice" /> : undefined}
                   onRemove={() => setVoices((list) => list.filter((x) => x !== id))}
                 />
               ))}
@@ -1011,7 +1019,13 @@ function QuestionInput({
  * Browser (Edge) spielen `data:audio/webm` nicht ab. Native `<audio controls>`
  * bringt Tastatur-Bedienung und Screenreader-Namen mit.
  */
-function VoiceNote({ dataUrl, missing = false, onRemove }: { dataUrl?: string; missing?: boolean; onRemove?: () => void }) {
+function VoiceNote({ dataUrl, missing = false, onRemove, action }: {
+  dataUrl?: string;
+  missing?: boolean;
+  onRemove?: () => void;
+  /** Steht unter der Zeile — „In deiner Wolke suchen", wenn die Datei hier fehlt. */
+  action?: ReactNode;
+}) {
   const { t } = useTranslation();
   const [src, setSrc] = useState<string | null>(null);
 
@@ -1033,15 +1047,66 @@ function VoiceNote({ dataUrl, missing = false, onRemove }: { dataUrl?: string; m
   }, [dataUrl]);
 
   return (
-    <div className="flex items-center gap-2 p-2 rounded-xl bg-surface border border-line">
-      <Mic size={18} className="text-icon-violet shrink-0" aria-hidden="true" />
-      {/* Liegt die Datei hier nicht, tritt der Satz an die Stelle des Spielers —
-          ein Spieler ohne Quelle wäre ein Knopf, der nichts tut (0.1.69). */}
-      {missing
-        ? <NotOnDeviceSentence className="flex-1 min-w-0 justify-start" text={t("common.notOnDevice.file")} />
-        : <audio controls src={src ?? undefined} aria-label={t("diary.voiceAria")} className="flex-1 min-w-0 h-9" />}
-      {onRemove && <IconButton icon={X} label={t("diary.removeVoice")} onClick={onRemove} className="-my-2" />}
+    <div className="p-2 rounded-xl bg-surface border border-line">
+      <div className="flex items-center gap-2">
+        <Mic size={18} className="text-icon-violet shrink-0" aria-hidden="true" />
+        {/* Liegt die Datei hier nicht, tritt der Satz an die Stelle des Spielers —
+            ein Spieler ohne Quelle wäre ein Knopf, der nichts tut. Kein Bild-Glyph
+            dazu: die Zeile hat ihr Mikrofon schon (0.1.69). */}
+        {missing
+          ? <NotOnDeviceSentence glyph={false} className="flex-1 min-w-0 justify-start" text={t("common.notOnDevice.voice")} />
+          : <audio controls src={src ?? undefined} aria-label={t("diary.voiceAria")} className="flex-1 min-w-0 h-9" />}
+        {onRemove && <IconButton icon={X} label={t("diary.removeVoice")} onClick={onRemove} className="-my-2" />}
+      </div>
+      {action}
     </div>
+  );
+}
+
+/**
+ * „In deiner Wolke suchen" an Tagebuch-Medien, die auf diesem Gerät gar nicht
+ * liegen (0.1.69). Verspricht das Suchen, nicht den Fund: ob je ein eigenes Gerät
+ * sie hochgeladen hat, weiß dieses Gerät nicht. Steht nur, solange die eigene
+ * Wolke hier eingerichtet ist — sonst gibt es keine Runde, und es bleibt beim
+ * Satz, ohne Wegweiser zur Einrichtung. Eine Runde für alle übergebenen Ids; wird
+ * etwas gefunden, legt es sich ab und die Stelle liest über `DIARY_EVENT` neu.
+ */
+function DiaryCloudSearch({ ids, kind, className = "mt-1.5 flex items-center gap-2 p-2 rounded-lg bg-current/10 text-xs" }: {
+  ids: string[];
+  kind: DiaryMediaKind;
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    let alive = true;
+    void isDiaryCloudSearchable().then((ok) => { if (alive) setAvailable(ok); });
+    return () => { alive = false; mounted.current = false; };
+  }, []);
+  if (!available || ids.length === 0) return null;
+  const search = () => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    void Promise.all(ids.map((id) => retrieveDiaryMediaFromCloud(id, kind).catch(() => false)))
+      .then((found) => { if (mounted.current) setFailed(found.some((ok) => !ok)); })
+      .finally(() => { if (mounted.current) setBusy(false); });
+  };
+  return (
+    <FetchRowButton
+      label={t("common.notOnDevice.cloudSearch")}
+      aria={t("common.notOnDevice.cloudSearch")}
+      busyLabel={t("chat.mediaMissing.searching")}
+      icon={<Search size={16} aria-hidden="true" />}
+      busy={busy}
+      failedText={failed ? t("common.notOnDevice.cloudEmpty") : null}
+      onClick={search}
+      className={className}
+    />
   );
 }
 
@@ -1145,7 +1210,7 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
 
   if (!media) return null;
   const photos = entry.photos ?? [];
-  const missingPhotos = photos.filter((id) => isPhotoMissing(media.photos[id])).length;
+  const missingPhotos = photos.filter((id) => isPhotoMissing(media.photos[id]));
   return (
     <>
       {photos.length > 0 && (
@@ -1153,12 +1218,22 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
           <div className="flex flex-wrap gap-2">
             {photos.map((id) => <DiaryPhoto key={id} id={id} view={media.photos[id] ?? null} />)}
           </div>
-          {missingPhotos > 0 && (
-            <NotOnDeviceSentence className="mt-1.5 justify-start" text={t("common.notOnDevice.photos", { count: missingPhotos })} />
+          {missingPhotos.length > 0 && (
+            <>
+              <NotOnDeviceSentence className="mt-1.5 justify-start" text={t("common.notOnDevice.photos", { count: missingPhotos.length })} />
+              <DiaryCloudSearch ids={missingPhotos} kind="photo" />
+            </>
           )}
         </div>
       )}
-      {(entry.voices ?? []).map((id) => <VoiceNote key={id} dataUrl={media.voices[id]} missing={!media.voices[id]} />)}
+      {(entry.voices ?? []).map((id) => (
+        <VoiceNote
+          key={id}
+          dataUrl={media.voices[id]}
+          missing={!media.voices[id]}
+          action={media.voices[id] ? undefined : <DiaryCloudSearch ids={[id]} kind="voice" />}
+        />
+      ))}
     </>
   );
 }

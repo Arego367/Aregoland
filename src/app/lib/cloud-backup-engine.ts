@@ -703,6 +703,16 @@ export interface CloudBackupDeps {
   deferUpload?(): boolean;
 }
 
+/**
+ * Ist die eigene Wolke auf DIESEM Gerät eingerichtet — Schlüssel da und ein
+ * Anbieter, zu dem das Gerät selbst Bytes tragen kann? Dieselbe Prüfung wie
+ * `ready()` der Default-Ports. Eine Stelle, die eine Suche in der Wolke anbietet,
+ * fragt hier, ob es die Runde überhaupt gibt (0.1.69).
+ */
+export function isOwnCloudReady(): boolean {
+  return isCloudBackupKeyAvailable() && isBackupTransferAvailable();
+}
+
 function localStorageKVStore(): KVStore {
   return {
     // Ueber `readLocal` (1409n): die Sicherung soll den Stand mitnehmen, den die
@@ -740,7 +750,7 @@ export function defaultCloudBackupDeps(): CloudBackupDeps {
         return null;
       }
     },
-    ready: () => isCloudBackupKeyAvailable() && isBackupTransferAvailable(),
+    ready: () => isOwnCloudReady(),
     encrypt: (plain) => encryptBackupBlob(plain),
     decrypt: (blob, opts) => decryptBackupBlob(blob, opts),
     upload: (storageKey, blob) => uploadBackupObject(storageKey, blob),

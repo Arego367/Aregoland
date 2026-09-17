@@ -515,6 +515,21 @@ link(true);
   ok("Tagebuch: fehlende Fotos und Sprachnotizen fallen nicht still weg (0.1.69)",
     !/\?\s*<VoiceNote[^>]*\/>\s*:\s*null/.test(readMedia) && /common\.notOnDevice\.photos/.test(readMedia)
     && /missing=\{!media\.voices\[id\]\}/.test(readMedia));
+  // 1881k: am Tagebuch sucht ein Knopf in der eigenen Wolke — nur, wenn es die
+  // Runde gibt, und über denselben Zeilen-Knopf. Die Sprachnotiz nennt sich beim
+  // Namen und trägt kein zweites Symbol.
+  const cloudFn = diary.slice(diary.indexOf("function DiaryCloudSearch("), diary.indexOf("function DiaryPhoto("));
+  ok("Tagebuch: „In deiner Wolke suchen“ nur bei eingerichteter Wolke, als `FetchRowButton`, leere Runde sagt es (0.1.69)",
+    /isDiaryCloudSearchable\(\)/.test(cloudFn) && /if \(!available \|\| ids\.length === 0\) return null;/.test(cloudFn)
+    && /<FetchRowButton/.test(cloudFn) && /common\.notOnDevice\.cloudEmpty/.test(cloudFn) && !/<button/.test(diary.slice(diary.indexOf("function DiaryCloudSearch("), diary.indexOf("function DiaryCloudSearch(") + cloudFn.length))
+    && (diary.match(/<DiaryCloudSearch /g) ?? []).length === 4);
+  const voiceFn = diary.slice(diary.indexOf("function VoiceNote("), diary.indexOf("function DiaryCloudSearch("));
+  ok("Sprachnotiz ohne Bytes: „Die Sprachnotiz …“, ohne Bild-Glyph neben dem Mikrofon (0.1.69)",
+    /<NotOnDeviceSentence glyph=\{false\}[^>]*common\.notOnDevice\.voice/.test(voiceFn) && !/notOnDevice\.file/.test(diary));
+  const tile = kreis.slice(kreis.indexOf("function MomentTileMedia("));
+  ok("Moment-Kachel: nach dem Nachsehen der Platzhalter, kein Satz (0.1.69)",
+    /kind === "photo" && settled\) \{[^}]*<ImagePlaceholder decorative/.test(tile)
+    && !/NotOnDeviceSentence/.test(tile.slice(0, tile.indexOf("\n}\n"))));
   const moment = kreis.slice(kreis.indexOf("function MomentFullMedia("), kreis.indexOf("function MomentTileMedia("));
   ok("Moment-Vollansicht sagt den Satz erst nach dem Nachsehen (0.1.69, P13)",
     /settled && \(\s*<NotOnDeviceSentence/.test(moment));
@@ -526,9 +541,10 @@ link(true);
   const reachableAt = body.indexOf('state.kind === "reachable"');
   const askAt = body.indexOf('state.kind === "ask"');
   const buttonAt = notice.indexOf("<button");
-  ok("genau ein Knopf, und er steht hinter `if (!action) return null` — sonst nirgends",
-    btnFn > 0 && buttonAt > btnFn && notice.indexOf("<button", buttonAt + 1) === -1
-    && notice.lastIndexOf("if (!action) return null;", buttonAt) > btnFn);
+  const rowFn = notice.indexOf("export function FetchRowButton(");
+  ok("genau ein Knopf in der Datei, in `FetchRowButton`; der Hol-Knopf reicht ihn erst hinter `if (!action) return null` durch",
+    btnFn > 0 && rowFn > btnFn && buttonAt > rowFn && notice.indexOf("<button", buttonAt + 1) === -1
+    && /if \(!action\) return null;\s*return \(\s*<FetchRowButton/.test(notice.slice(btnFn, rowFn)));
   const ladenAt = body.indexOf('"chat.mediaMissing.reachable"');
   ok("„Original laden“ nur, wo ein Halter meldet UND erreichbar ist; der Such-Knopf daneben (P16)",
     reachableAt > 0 && askAt > reachableAt && ladenAt > reachableAt && ladenAt < askAt
@@ -553,6 +569,20 @@ link(true);
   ok("alle Texte der Fehlt-Stelle stehen auf Deutsch da",
     ["deviceNamed", "deviceUnnamed", "reachable", "loadAria", "unreachableOne", "unreachableMany", "appOnly",
      "ask", "askAria", "searching", "othersOffline", "appOnlyUnknown", "none", "failed"].every((k) => typeof mm[k] === "string" && mm[k]));
+}
+
+// ── 11. Tagebuch: „In deiner Wolke suchen" (1881k) ─────────────────────────
+// Eigener Prozess mit eigenem Browser-Ersatz: der Tagebuch-Speicher darf den
+// Speicher-Ersatz dieses Laufs nicht teilen. Läuft hier mit, damit er im Gate steht.
+{
+  const { spawnSync } = await import("node:child_process");
+  const run = spawnSync(process.execPath, ["--import", "tsx", path.resolve(import.meta.dirname, "diary-cloud-search.smoke.mjs")], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+  for (const line of out.split("\n").filter((l) => /^[✓✗] /.test(l))) console.log("  " + line);
+  ok("Tagebuch-Wolke: `tests/diary-cloud-search.smoke.mjs` grün", run.status === 0 && /alles grün/.test(out));
 }
 
 clearInterval(keep);
