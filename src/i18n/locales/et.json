@@ -1084,8 +1084,6 @@
     "childSafeResetDone": "Turvalised seaded taastatud.",
     "childSafeResetPartial": "Kohapeal lähtestatud — serveri seadistus järgneb niipea, kui oled võrgus.",
     "securityLockTitle": "Turvalisus",
-    "securityLockHardwareBacked": "Selles telefonis hoitakse su võtit turvakiibis — ilma seadme lukustust avamata ei saa seda kasutada. Tõeline kaitse.",
-    "securityLockSoftwareOnly": "Arvutis ja brauseris on su võti tarkvarana — need lülitid kaitsevad siin ainult juhuvarga eest, mitte tehniliselt osava ründaja eest. Tõelist riistvaralist kaitset pakub ainult telefonirakendus.",
     "securityLockOfflineTitle": "Interneti puudumine → rakendus lukus",
     "securityLockOfflineDesc": "Kuni su seadmel pole ühendust Aregolandiga, jääb rakendus lukku. Niipea kui oled taas võrgus, avaneb see iseenesest — sa ei pea midagi sisestama.",
     "securityLockOfflineRow": "Lukusta interneti puudumisel",

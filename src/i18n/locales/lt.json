@@ -1083,8 +1083,6 @@
     "childSafeResetDone": "Saugūs nustatymai atkurti.",
     "childSafeResetPartial": "Atstatyta vietoje — serverio nustatymas bus pritaikytas, kai tik prisijungsite prie interneto.",
     "securityLockTitle": "Sauga",
-    "securityLockHardwareBacked": "Šiame telefone jūsų raktas saugomas apsaugos lustelyje — be įrenginio atrakinimo juo pasinaudoti neįmanoma. Tikra apsauga.",
-    "securityLockSoftwareOnly": "Kompiuteryje ir naršyklėje jūsų raktas saugomas kaip programinė įranga — šie jungikliai čia apsaugo tik nuo atsitiktinio vagies, bet ne nuo techniškai išmanančio užpuoliko. Tikra aparatinė apsauga yra tik telefono programėlėje.",
     "securityLockOfflineTitle": "Nėra interneto → programėlė užrakinta",
     "securityLockOfflineDesc": "Kol jūsų įrenginys neturi ryšio su Aregoland, programėlė lieka užrakinta. Kai tik vėl prisijungsite prie interneto, ji atsirakins pati — jums nereikės nieko įvesti.",
     "securityLockOfflineRow": "Užrakinti, kai nėra interneto",

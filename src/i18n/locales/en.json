@@ -1118,8 +1118,6 @@
     "childSafeResetDone": "Safe settings restored.",
     "childSafeResetPartial": "Reset locally — the server setting will follow as soon as you're online.",
     "securityLockTitle": "Security",
-    "securityLockHardwareBacked": "On this phone your key is kept in the security chip — it can't be used without unlocking the device. Real protection.",
-    "securityLockSoftwareOnly": "On computers and in the browser your key is software-only — these switches only protect against casual thieves here, not against a technically skilled attacker. Real hardware protection exists only in the phone app.",
     "securityLockOfflineTitle": "No internet → app locked",
     "securityLockOfflineDesc": "As long as your device has no connection to Aregoland, the app stays locked. Once you're back online it opens by itself — you don't have to enter anything.",
     "securityLockOfflineRow": "Lock when internet is missing",

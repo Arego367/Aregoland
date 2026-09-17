@@ -40,6 +40,8 @@ import TextField from "../TextField";
 import { setSelfLock } from "../AccountLockedModal";
 import { AppLockSettingsSections } from "./AppLockTab";
 import { hasTauriAndroidShell } from "@/app/lib/native/bridge";
+import { loadIdentity } from "@/app/auth/identity";
+import { deviceKeyProtection, type DeviceKeyProtection } from "@/app/auth/device-key-protection";
 import {
   UNLOCK_SECRET_EVENT,
   formatUnlockSecret,
@@ -86,7 +88,7 @@ import { formatBytes } from "@/app/lib/storage-limit";
  * nicht auf zwei Seiten verteilt. Reihenfolge von gerätenah nach
  * zustandsabhängig:
  *
- *  1. Plattform-Ehrlichkeit — was die Schlösser auf DIESEM Gerät wert sind.
+ *  1. Key notice — where this device's key really lies and what it protects.
  *  2. App-Sperre (`AppLockSettingsSections`): Biometrie, PIN, Untätigkeit.
  *  3. Verbindungs-Sperren: Schalter 1 (kein Internet → gesperrt, 574e),
  *     Schalter 2 (letzter Kontakt zu lange her, 574f).
@@ -94,10 +96,8 @@ import { formatBytes } from "@/app/lib/storage-limit";
  *  5. Links erlauben / Links auf Gefahren prüfen — anderes Thema (was darf
  *     angezeigt/geprüft werden), steht darum unter den Schlössern.
  *
- * Die Plattform-Ehrlichkeit stand früher über den Verbindungs-Sperren, erklärt
- * aber genau PIN/Biometrie (im Browser liegt der Schlüssel als Software) — sie
- * steht jetzt sichtbar bei ihnen, außerhalb jeder Karte, damit sie nicht in
- * einem zugeklappten Akkordeon verschwindet.
+ * The key notice explains exactly PIN/biometrics, so it stands visibly above
+ * them, outside every card, where a collapsed accordion cannot hide it.
  *
  * Der frühere Schalter 4 (Selbstlöschung bei Verlust) ist seit 685
  * Standard-Verhalten ohne Opt-in — Mechanik in `auth/device-revocation.ts`, das
@@ -108,6 +108,22 @@ import { formatBytes } from "@/app/lib/storage-limit";
  * entsperren (PIN/Biometrie); die Verbindungs-Sperren sind rein
  * zustandsabhängig und heben sich von selbst (`SecurityGateScreen`).
  */
+const KEY_NOTICE: Record<DeviceKeyProtection, { tone: "accent" | "warning" | "info"; text: string }> = {
+  "chip-unlock": { tone: "accent", text: "settings.securityKeyChipUnlock" },
+  "chip-locked": { tone: "accent", text: "settings.securityKeyChipLocked" },
+  chip: { tone: "accent", text: "settings.securityKeyChip" },
+  "keystore-unconfirmed": { tone: "warning", text: "settings.securityKeyUnconfirmed" },
+  passkey: { tone: "info", text: "settings.securityKeyPasskey" },
+  "software-android": { tone: "warning", text: "settings.securityKeySoftwareAndroid" },
+  software: { tone: "warning", text: "settings.securityKeySoftware" },
+};
+
+const KEY_NOTICE_ICON = {
+  accent: <Smartphone size={16} aria-hidden="true" />,
+  warning: <AlertCircle size={16} aria-hidden="true" />,
+  info: <KeyRound size={16} aria-hidden="true" />,
+};
+
 interface SecuritySettingsTabProps {
   t: (key: string, opts?: Record<string, unknown>) => string;
   onBack: () => void;
@@ -351,10 +367,13 @@ export default function SecuritySettingsTab({
     window.location.reload();
   };
 
-  // Plattform-Ehrlichkeit: nur auf der Android-Hülle liegt der private Schlüssel
-  // im Hardware-Keystore (unlockedDeviceRequired). Im Browser/Desktop ist er ein
-  // Software-Schlüssel — die Schalter sind dort nur Software-Schutz.
-  const hardwareBacked = hasTauriAndroidShell();
+  // Platform honesty follows the key itself, not the shell the app runs in: on
+  // the Android shell the Keystore may have been unavailable or report SOFTWARE
+  // (S7). The notice names what the key protects — only this device's identity,
+  // not what the switches below cover.
+  const [keyProtection] = useState<DeviceKeyProtection | null>(() =>
+    deviceKeyProtection(loadIdentity(), hasTauriAndroidShell()),
+  );
 
   return (
     <div className="flex flex-col h-full w-full bg-background text-fg font-sans">
@@ -370,19 +389,15 @@ export default function SecuritySettingsTab({
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
 
-          {/* Zustand DIESES Geraets — gilt gerade und muss gelesen werden,
-              bleibt darum stehen (0.1.12). 1011b: steht jetzt ganz oben, direkt
-              ueber Biometrie/PIN — genau die erklaert er (im Browser liegt der
-              Schluessel als Software). Bewusst ausserhalb der Karten, sonst
-              waere er im zugeklappten Akkordeon unsichtbar. Das Bedienungs-
-              Kapitel greift ihn am Ende nochmal auf. */}
-          {hardwareBacked ? (
-            <NoticeBox tone="accent" icon={<Smartphone size={16} aria-hidden="true" />}>
-              {t('settings.securityLockHardwareBacked')}
-            </NoticeBox>
-          ) : (
-            <NoticeBox tone="warning" icon={<AlertCircle size={16} aria-hidden="true" />}>
-              {t('settings.securityLockSoftwareOnly')}
+          {/* State of THIS device — applies now and has to be read, so it stays
+              standing (0.1.12), outside the cards, directly above the
+              biometrics/PIN cards it explains. */}
+          {keyProtection && (
+            <NoticeBox
+              tone={KEY_NOTICE[keyProtection].tone}
+              icon={KEY_NOTICE_ICON[KEY_NOTICE[keyProtection].tone]}
+            >
+              {t(KEY_NOTICE[keyProtection].text)}
             </NoticeBox>
           )}
 

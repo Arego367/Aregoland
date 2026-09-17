@@ -1085,8 +1085,6 @@
     "childSafeResetDone": "Turvalliset asetukset palautettu.",
     "childSafeResetPartial": "Palautettu paikallisesti — palvelinasetus seuraa, kun olet taas verkossa.",
     "securityLockTitle": "Turvallisuus",
-    "securityLockHardwareBacked": "Tässä puhelimessa avaimesi on tallennettu suojattuun turvasiruun — sitä ei voi käyttää ilman laitteen lukituksen avaamista. Todellinen suoja.",
-    "securityLockSoftwareOnly": "Tietokoneella ja selaimessa avaimesi on tallennettuna ohjelmistona — nämä kytkimet suojaavat täällä vain satunnaisilta varkailta, ei teknisesti taitavaa hyökkääjää vastaan. Todellista laitteistosuojaa saa vain puhelinsovelluksessa.",
     "securityLockOfflineTitle": "Ei internetiä → sovellus lukittu",
     "securityLockOfflineDesc": "Niin kauan kuin laitteellasi ei ole yhteyttä Aregolandiin, sovellus pysyy lukittuna. Heti kun olet taas verkossa, se avautuu itsestään — sinun ei tarvitse syöttää mitään.",
     "securityLockOfflineRow": "Lukitse, kun internet puuttuu",

@@ -68,6 +68,12 @@ export interface UserIdentity {
   keystoreAlias?: string;
   /** Vorhanden bei keyType 'android-keystore' — vom Native-Layer gemeldetes Level. */
   hardwareSecurityLevel?: HardwareSecurityLevelLower;
+  /**
+   * keyType 'android-keystore' only: was the key generated bound to an unlocked
+   * phone (`setUnlockedDeviceRequired`, Android 9+)? Missing on keys or shells
+   * older than the field — then nothing is claimed either way.
+   */
+  hardwareUnlockRequired?: boolean;
   createdAt: string;
   keyMaterial?: KeyMaterial;
   /** Default 'jwk' wenn nicht gesetzt — alle Bestands-Identitäten sind Software. */
@@ -503,6 +509,9 @@ async function createIdentityAndroidKeystore(displayName: string): Promise<UserI
     publicKeyJwk: cred.publicKeyJwk,
     keystoreAlias: cred.keystoreAlias,
     hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
+    ...(cred.unlockedDeviceRequired !== undefined
+      ? { hardwareUnlockRequired: cred.unlockedDeviceRequired }
+      : {}),
     createdAt: new Date().toISOString(),
     keyMaterial: 'hardware-android',
     keyType: 'android-keystore',
@@ -1780,6 +1789,9 @@ export async function addThisDeviceToEudi(
       publicKeyJwk: cred.publicKeyJwk,
       keystoreAlias: cred.keystoreAlias,
       hardwareSecurityLevel: cred.securityLevel.toLowerCase() as HardwareSecurityLevelLower,
+      ...(cred.unlockedDeviceRequired !== undefined
+        ? { hardwareUnlockRequired: cred.unlockedDeviceRequired }
+        : {}),
       createdAt: new Date().toISOString(),
       keyMaterial: 'hardware-android',
       keyType: 'android-keystore',

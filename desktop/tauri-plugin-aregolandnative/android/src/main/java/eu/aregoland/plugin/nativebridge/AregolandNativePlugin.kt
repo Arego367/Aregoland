@@ -812,7 +812,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
 
     /**
      * Legt einen ECDSA-P-256-Schlüssel an (StrongBox bevorzugt, TEE-Fallback) und
-     * liefert { publicKeyJwk, securityLevel, attestation? }.
+     * liefert { publicKeyJwk, securityLevel, unlockedDeviceRequired, attestation? }.
      */
     @Command
     fun generateHardwareKey(invoke: Invoke) {
@@ -822,6 +822,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             val ret = JSObject()
             ret.put("publicKeyJwk", result.publicKeyJwk)
             ret.put("securityLevel", result.securityLevel)
+            ret.put("unlockedDeviceRequired", result.unlockedDeviceRequired)
             // 589e: volle Cert-Kette als JSON-Array (Leaf → … → Google-Root).
             if (result.attestationChain != null) ret.put("attestationChain", JSONArray(result.attestationChain))
             invoke.resolve(ret)

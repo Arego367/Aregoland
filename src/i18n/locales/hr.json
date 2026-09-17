@@ -1083,8 +1083,6 @@
     "childSafeResetDone": "Sigurne postavke su vraćene.",
     "childSafeResetPartial": "Lokalno resetirano — postavka na poslužitelju slijedi čim budeš online.",
     "securityLockTitle": "Sigurnost",
-    "securityLockHardwareBacked": "Na ovom mobitelu tvoj je ključ pohranjen u sigurnosnom čipu — bez otključavanja uređaja nije upotrebljiv. Prava zaštita.",
-    "securityLockSoftwareOnly": "Na računalu i u pregledniku tvoj ključ postoji kao softver — ovi prekidači ovdje štite samo od prigodnih lopova, ne od tehnički potkovanog napadača. Pravu hardversku zaštitu pruža samo aplikacija za mobitel.",
     "securityLockOfflineTitle": "Nema interneta → aplikacija zaključana",
     "securityLockOfflineDesc": "Dok tvoj uređaj nema vezu s Aregolandom, aplikacija ostaje zaključana. Čim ponovno budeš online, sama se otvara — ne moraš ništa unositi.",
     "securityLockOfflineRow": "Zaključaj kad nema interneta",

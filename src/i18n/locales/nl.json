@@ -1083,8 +1083,6 @@
     "childSafeResetDone": "Veilige instellingen hersteld.",
     "childSafeResetPartial": "Lokaal teruggezet — de server-instelling volgt zodra je online bent.",
     "securityLockTitle": "Veiligheid",
-    "securityLockHardwareBacked": "Op deze telefoon wordt je sleutel bewaard in de beveiligingschip — zonder het apparaat te ontgrendelen is hij niet bruikbaar. Echte bescherming.",
-    "securityLockSoftwareOnly": "Op de computer en in de browser ligt je sleutel als software opgeslagen — deze schakelaars beschermen hier alleen tegen gelegenheidsdieven, niet tegen een technisch onderlegde aanvaller. Echte hardwarebescherming is er alleen in de telefoon-app.",
     "securityLockOfflineTitle": "Geen internet → app vergrendeld",
     "securityLockOfflineDesc": "Zolang je apparaat geen verbinding met Aregoland heeft, blijft de app vergrendeld. Zodra je weer online bent, opent ze zichzelf — je hoeft niets in te voeren.",
     "securityLockOfflineRow": "Vergrendelen bij ontbrekend internet",

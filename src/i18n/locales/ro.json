@@ -1233,8 +1233,6 @@
     "childSafeResetDone": "Setările sigure au fost restaurate.",
     "childSafeResetPartial": "Resetat local — setarea pe server urmează de îndată ce ești online.",
     "securityLockTitle": "Securitate",
-    "securityLockHardwareBacked": "Pe acest telefon, cheia ta este păstrată în cipul de securitate — fără deblocarea dispozitivului, nu poate fi folosită. Protecție reală.",
-    "securityLockSoftwareOnly": "Pe computer și în browser, cheia ta există doar ca software — aceste comutatoare protejează aici doar împotriva hoților ocazionali, nu împotriva unui atacator cu cunoștințe tehnice. Protecție hardware reală există doar în aplicația de telefon.",
     "securityLockOfflineTitle": "Fără internet → aplicație blocată",
     "securityLockOfflineDesc": "Cât timp dispozitivul tău nu are conexiune la Aregoland, aplicația rămâne blocată. De îndată ce ești din nou online, se deschide de la sine — nu trebuie să introduci nimic.",
     "securityLockOfflineRow": "Blochează la lipsa internetului",

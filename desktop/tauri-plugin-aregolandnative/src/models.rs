@@ -43,6 +43,10 @@ pub struct HardwareKeyResult {
     pub public_key_jwk: serde_json::Value,
     pub attestation_chain: Option<Vec<String>>,
     pub security_level: String,
+    /// Generated with `setUnlockedDeviceRequired(true)` (Android 9+). `None` when
+    /// the Kotlin side predates the field — the frontend then claims nothing.
+    #[serde(default)]
+    pub unlocked_device_required: Option<bool>,
 }
 
 /// Ergebnis von `sign_with_hardware_key` (Aufgabe 497o): raw IEEE-P1363-Signatur

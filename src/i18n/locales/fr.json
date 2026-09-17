@@ -1085,8 +1085,6 @@
     "childSafeResetDone": "Paramètres sûrs restaurés.",
     "childSafeResetPartial": "Réinitialisé en local — le paramètre du serveur suivra dès que tu seras en ligne.",
     "securityLockTitle": "Sécurité",
-    "securityLockHardwareBacked": "Sur ce téléphone, ta clé est conservée dans la puce de sécurité — sans déverrouiller l'appareil, elle n'est pas utilisable. Une vraie protection.",
-    "securityLockSoftwareOnly": "Sur ordinateur et dans le navigateur, ta clé est sous forme de logiciel — ces interrupteurs ne protègent ici que contre les voleurs occasionnels, pas contre un attaquant compétent techniquement. La vraie protection matérielle n'existe que dans l'application du téléphone.",
     "securityLockOfflineTitle": "Pas d'Internet → application verrouillée",
     "securityLockOfflineDesc": "Tant que ton appareil n'a pas de connexion à Aregoland, l'application reste verrouillée. Dès que tu es de nouveau en ligne, elle s'ouvre d'elle-même — tu n'as rien à saisir.",
     "securityLockOfflineRow": "Verrouiller en l'absence d'Internet",

@@ -471,6 +471,8 @@ export interface AndroidKeystoreCredential {
   /** Volle X.509-Attestation-Kette (Leaf → … → Google-Root), base64url-DER. */
   attestationChain: string[] | null;
   securityLevel: HardwareSecurityLevel;
+  /** Bound to an unlocked phone? `undefined` when the shell does not report it. */
+  unlockedDeviceRequired?: boolean;
 }
 
 /**
@@ -515,6 +517,7 @@ export async function createAndroidKeystoreCredential(): Promise<AndroidKeystore
     publicKeyJwk: result.publicKeyJwk,
     attestationChain: result.attestationChain,
     securityLevel: result.securityLevel,
+    unlockedDeviceRequired: result.unlockedDeviceRequired,
   };
 }
 

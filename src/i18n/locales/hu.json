@@ -1085,8 +1085,6 @@
     "childSafeResetDone": "A biztonságos beállítások helyreálltak.",
     "childSafeResetPartial": "Helyben visszaállítva — a szerveres beállítás követi, amint online leszel.",
     "securityLockTitle": "Biztonság",
-    "securityLockHardwareBacked": "Ezen a telefonon a kulcsod a biztonsági chipben van őrizve — az eszköz feloldása nélkül nem használható. Ez valódi védelem.",
-    "securityLockSoftwareOnly": "Számítógépen és böngészőben a kulcsod szoftveresen van tárolva — ezek a kapcsolók itt csak az alkalmi tolvajok ellen védenek, a műszakilag felkészült támadó ellen nem. Valódi hardveres védelem csak a telefonos alkalmazásban van.",
     "securityLockOfflineTitle": "Nincs internet → az alkalmazás zárolva",
     "securityLockOfflineDesc": "Amíg az eszközöd nem tud kapcsolódni az Aregolandhoz, az alkalmazás zárolva marad. Amint újra online vagy, magától kinyílik — nem kell semmit beírnod.",
     "securityLockOfflineRow": "Zárolás, ha nincs internet",

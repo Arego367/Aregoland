@@ -45,6 +45,7 @@
     "test:device-suspension-ui": "playwright test tests/device-suspension-ui.spec.ts",
     "test:unlock-secret": "tsx tests/unlock-secret.smoke.mjs",
     "test:unlock-secret-ui": "playwright test tests/unlock-secret-ui.spec.ts",
+    "test:device-key-protection": "tsx tests/device-key-protection.smoke.mjs",
     "test:media-preview": "tsx tests/media-preview.smoke.mjs",
     "test:person-identity": "tsx tests/person-identity-mutual.smoke.mjs && tsx tests/person-identity-account-key.smoke.mjs",
     "test:guardian-relay": "tsx tests/guardian-relay-crypto.smoke.mjs && tsx tests/guardian-relay-outbox.smoke.mjs",

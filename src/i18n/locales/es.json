@@ -1085,8 +1085,6 @@
     "childSafeResetDone": "Ajustes seguros restaurados.",
     "childSafeResetPartial": "Restablecido en local — el ajuste del servidor llegará en cuanto estés en línea.",
     "securityLockTitle": "Seguridad",
-    "securityLockHardwareBacked": "En este móvil tu clave está guardada en el chip de seguridad — sin desbloquear el dispositivo no se puede usar. Protección real.",
-    "securityLockSoftwareOnly": "En ordenadores y en el navegador tu clave está como software — estos interruptores solo protegen aquí frente a ladrones ocasionales, no frente a un atacante con conocimientos técnicos. La protección real por hardware solo existe en la app del móvil.",
     "securityLockOfflineTitle": "Sin internet → app bloqueada",
     "securityLockOfflineDesc": "Mientras tu dispositivo no tenga conexión con Aregoland, la app permanece bloqueada. En cuanto vuelvas a estar en línea, se abre por sí sola — no tienes que introducir nada.",
     "securityLockOfflineRow": "Bloquear si falta internet",

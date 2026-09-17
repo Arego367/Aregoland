@@ -1083,8 +1083,6 @@
     "childSafeResetDone": "Bezpečné nastavenia boli obnovené.",
     "childSafeResetPartial": "Lokálne resetované — nastavenie na serveri sa uplatní hneď, ako budeš online.",
     "securityLockTitle": "Bezpečnosť",
-    "securityLockHardwareBacked": "V tomto telefóne je tvoj kľúč uložený v bezpečnostnom čipe — bez odomknutia zariadenia je nepoužiteľný. Skutočná ochrana.",
-    "securityLockSoftwareOnly": "Na počítači a v prehliadači je tvoj kľúč uložený len ako softvér — tieto prepínače tu chránia len pred príležitostným zlodejom, nie pred technicky zdatným útočníkom. Skutočná hardvérová ochrana existuje len v mobilnej aplikácii.",
     "securityLockOfflineTitle": "Žiadny internet → aplikácia uzamknutá",
     "securityLockOfflineDesc": "Kým tvoje zariadenie nemá spojenie s Aregoland, aplikácia zostáva uzamknutá. Hneď ako budeš znova online, sama sa otvorí — nemusíš nič zadávať.",
     "securityLockOfflineRow": "Uzamknúť pri chýbajúcom internete",

@@ -1083,8 +1083,6 @@
     "childSafeResetDone": "Drošie iestatījumi ir atjaunoti.",
     "childSafeResetPartial": "Lokāli atiestatīts — servera iestatījums seko, tiklīdz būsi tiešsaistē.",
     "securityLockTitle": "Drošība",
-    "securityLockHardwareBacked": "Šajā telefonā tava atslēga glabājas drošības mikroshēmā — bez ierīces atbloķēšanas to nevar izmantot. Īsta aizsardzība.",
-    "securityLockSoftwareOnly": "Datorā un pārlūkā tava atslēga ir programmatūras veidā — šie slēdži šeit aizsargā tikai pret gadījuma zagļiem, nevis pret tehniski prasmīgu uzbrucēju. Īstu aparatūras aizsardzību sniedz tikai telefona lietotne.",
     "securityLockOfflineTitle": "Nav interneta → lietotne bloķēta",
     "securityLockOfflineDesc": "Kamēr tavai ierīcei nav savienojuma ar Aregoland, lietotne paliek bloķēta. Tiklīdz esi atkal tiešsaistē, tā atveras pati — tev nekas nav jāievada.",
     "securityLockOfflineRow": "Bloķēt, ja nav interneta",

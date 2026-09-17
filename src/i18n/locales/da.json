@@ -1083,8 +1083,6 @@
     "childSafeResetDone": "Sikre indstillinger genoprettet.",
     "childSafeResetPartial": "Nulstillet lokalt — server-indstillingen følger med, så snart du er online.",
     "securityLockTitle": "Sikkerhed",
-    "securityLockHardwareBacked": "På denne telefon opbevares din nøgle i sikkerheds-chippen — uden at låse enheden op kan den ikke bruges. Ægte beskyttelse.",
-    "securityLockSoftwareOnly": "På computer og i browseren ligger din nøgle som software — disse kontakter beskytter her kun mod lejlighedstyve, ikke mod en teknisk kyndig angriber. Ægte hardware-beskyttelse findes kun i telefon-appen.",
     "securityLockOfflineTitle": "Intet internet → app låst",
     "securityLockOfflineDesc": "Så længe din enhed ikke har forbindelse til Aregoland, forbliver appen låst. Så snart du er online igen, åbner den sig selv — du behøver ikke indtaste noget.",
     "securityLockOfflineRow": "Lås ved manglende internet",

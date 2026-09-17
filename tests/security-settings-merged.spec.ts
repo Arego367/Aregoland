@@ -21,6 +21,8 @@ import path from 'node:path';
  *   - der Ehrlichkeits-Hinweis („dein Schlüssel liegt als Software vor") steht
  *     VOR den PIN/Biometrie-Karten und ist ohne Aufklappen sichtbar — er
  *     erklärt genau diese Schalter
+ *   - der Hinweis folgt dem gemessenen Zustand des Schlüssels, nicht der
+ *     Plattform (1842): Chip nur bei STRONGBOX/TEE, sonst die Warnung
  *   - die App-Einstellungen tragen kein Schloss mehr (kein Duplikat, kein Stub)
  *   - Akkordeon: nur eine Karte gleichzeitig offen, über die ganze Seite hinweg
  *     (die zugezogenen App-Sperre-Karten teilen sich den Zustand der Seite)
@@ -144,7 +146,7 @@ test.describe('Sicherheits-Bereich — zusammengelegt', () => {
     // NICHT in einer Karte stecken: zugeklappt wäre er unsichtbar, und dann
     // richtet man PIN und Biometrie ein, ohne zu erfahren, was sie hier wert
     // sind.
-    const notice = page.locator(HOST).getByText(de.settings.securityLockSoftwareOnly);
+    const notice = page.locator(HOST).getByText(de.settings.securityKeySoftware);
     await expect(notice).toBeVisible();
 
     // „Über PIN/Biometrie" wörtlich genommen: der Hinweis liegt auf dem Schirm
@@ -163,6 +165,30 @@ test.describe('Sicherheits-Bereich — zusammengelegt', () => {
     // wieder etwas anderes als das, was direkt darunter steht.
     expect((await cardTitles(page))[0]).toBe(de.appLock.settingsBioTitle);
   });
+
+  // 1842: which notice stands is read off the key, never off the shell. A
+  // Keystore key whose chip is not confirmed must not get the chip sentence.
+  const KEY_CASES: Array<[string, MountOptions['identity'], string]> = [
+    ['Chip, an Entsperren gebunden', { keyType: 'android-keystore', hardwareSecurityLevel: 'strongbox', hardwareUnlockRequired: true }, 'securityKeyChipUnlock'],
+    ['Chip, nicht gebunden', { keyType: 'android-keystore', hardwareSecurityLevel: 'tee', hardwareUnlockRequired: false }, 'securityKeyChipLocked'],
+    ['Chip, Bindung nie gemeldet', { keyType: 'android-keystore', hardwareSecurityLevel: 'tee' }, 'securityKeyChip'],
+    ['Keystore meldet SOFTWARE', { keyType: 'android-keystore', hardwareSecurityLevel: 'software', hardwareUnlockRequired: true }, 'securityKeyUnconfirmed'],
+    ['Keystore meldet UNKNOWN', { keyType: 'android-keystore', hardwareSecurityLevel: 'unknown' }, 'securityKeyUnconfirmed'],
+    ['Passkey', { keyType: 'webauthn' }, 'securityKeyPasskey'],
+  ];
+  for (const [name, identity, key] of KEY_CASES) {
+    test(`Schlüssel-Hinweis folgt dem Schlüssel: ${name}`, async ({ page }) => {
+      await mount(page, 'security', { language: 'de', identity });
+      await expect(page.locator(HOST).getByText(de.settings[key], { exact: true })).toBeVisible();
+      // Exactly one notice, and never a chip sentence where the chip is not confirmed.
+      const chipTexts = ['securityKeyChipUnlock', 'securityKeyChipLocked', 'securityKeyChip']
+        .filter((k) => k !== key)
+        .map((k) => de.settings[k]);
+      for (const other of chipTexts) {
+        await expect(page.locator(HOST).getByText(other, { exact: true })).toHaveCount(0);
+      }
+    });
+  }
 
   test('Akkordeon: nur eine Karte gleichzeitig offen — auch über die zugezogenen hinweg', async ({ page }) => {
     await mount(page, 'security', { language: 'de' });

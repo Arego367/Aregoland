@@ -287,6 +287,7 @@ const IDENTITY_EXPORT_ALLOWLIST = [
   "credentialId",
   "keystoreAlias",
   "hardwareSecurityLevel",
+  "hardwareUnlockRequired",
   "createdAt",
   "keyMaterial",
   "keyType",

@@ -40,6 +40,15 @@ export interface MountOptions {
   offlineLock?: boolean;
   /** Schalter 2 — letzter Kontakt zu lange her → gesperrt. */
   lastContactLock?: boolean;
+  /**
+   * Identity fields that decide the key notice (1842). Default: a software key
+   * (`keyType: 'jwk'`) — the browser case.
+   */
+  identity?: {
+    keyType?: 'jwk' | 'webauthn' | 'android-keystore';
+    hardwareSecurityLevel?: 'strongbox' | 'tee' | 'software' | 'unknown';
+    hardwareUnlockRequired?: boolean;
+  };
 }
 
 let mounted: Root | null = null;
@@ -87,6 +96,19 @@ function resetState(opts: MountOptions): void {
       offlineLockEnabled: !!opts.offlineLock,
       lastContactLockEnabled: !!opts.lastContactLock,
       lastContactWindowMs: 24 * 60 * 60 * 1000,
+    }),
+  );
+
+  localStorage.setItem(
+    'aregoland_identity',
+    JSON.stringify({
+      deviceId: 'AL-TEST-1842',
+      displayName: 'Testmensch',
+      publicKeyJwk: { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' },
+      createdAt: '2026-09-17T00:00:00.000Z',
+      keyType: 'jwk',
+      ...(opts.identity?.keyType === 'android-keystore' ? { keystoreAlias: 'aregoland-identity-test' } : {}),
+      ...opts.identity,
     }),
   );
 

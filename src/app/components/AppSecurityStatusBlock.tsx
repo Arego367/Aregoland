@@ -25,6 +25,7 @@ import { getBundleIntegrityStatus, getLocalBundleCommit } from "@/app/lib/bundle
 import { getShellInfo } from "@/app/lib/native/bridge";
 import { getEditionInfo, formatEdition } from "@/app/lib/edition-version";
 import { loadIdentity } from "@/app/auth/identity";
+import { deviceKeyProtection, isChipProtection } from "@/app/auth/device-key-protection";
 import LiveRegion from "./LiveRegion";
 
 declare const __GIT_HASH__: string;
@@ -55,6 +56,11 @@ export function AppSecurityStatusBlock() {
 
   const shellInfo = getShellInfo();
   const identity = loadIdentity();
+  // A Keystore key counts as good only where the chip is confirmed (STRONGBOX/
+  // TEE) — a reported SOFTWARE level must not show green (S6).
+  const hardwareKeyOk = identity?.keyMaterial === "hardware-android"
+    ? isChipProtection(deviceKeyProtection(identity, true))
+    : !!shellInfo?.hardwareKeystore;
 
   const channelLabel = version.channel === "live" ? "Live" : version.channel === "test" ? "Beta" : "—";
   const localCommit = getLocalBundleCommit();
@@ -197,7 +203,7 @@ export function AppSecurityStatusBlock() {
             />
             <StatusRow
               icon={
-                shellInfo.hardwareKeystore ? (
+                hardwareKeyOk ? (
                   <CheckCircle2 size={12} className="text-accent" aria-hidden="true" />
                 ) : (
                   <ShieldAlert size={12} className="text-warning" aria-hidden="true" />
@@ -211,7 +217,7 @@ export function AppSecurityStatusBlock() {
                     ? t("spaces.officialStatusAvailable")
                     : t("spaces.officialStatusUnavailable")
               }
-              valueTone={shellInfo.hardwareKeystore ? "ok" : "warn"}
+              valueTone={hardwareKeyOk ? "ok" : "warn"}
             />
           </>
         )}

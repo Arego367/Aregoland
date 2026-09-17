@@ -50,6 +50,8 @@ object HardwareKeyStore {
         val publicKeyJwk: JSONObject,
         val securityLevel: String,
         val attestationChain: List<String>?,
+        /** Generated with setUnlockedDeviceRequired(true) — only possible from API 28. */
+        val unlockedDeviceRequired: Boolean,
     )
 
     /** Prüft, ob unter dem Alias bereits ein Hardware-Schlüssel angelegt ist. */
@@ -99,7 +101,9 @@ object HardwareKeyStore {
             Log.w(TAG, "attestation chain extract failed", t); null
         }
 
-        return GeneratedKey(publicKeyJwk, securityLevel, attestationChain)
+        // Same condition as in newSpecBuilder(): below API 28 the binding does not exist.
+        val unlockedDeviceRequired = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        return GeneratedKey(publicKeyJwk, securityLevel, attestationChain, unlockedDeviceRequired)
     }
 
     /**

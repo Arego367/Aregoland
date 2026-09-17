@@ -52,9 +52,9 @@ import TextField from "../TextField";
  * (`SecuritySettingsTab`, Konto → Sicherheit), nicht mehr die App-Einstellungen
  * — PIN, Biometrie, Untätigkeits-Sperre, Verbindungs-Sperren und Selbst-Sperre
  * stehen dort zusammen. Ein Thema gehört nicht auf zwei Seiten verteilt.
- * Der Ehrlichkeits-Hinweis der Plattform (`settings.securityLockSoftwareOnly` /
- * `…HardwareBacked`) steht dort direkt über diesen Karten: er erklärt genau
- * sie — im Browser liegt der Schlüssel als Software.
+ * Der Schlüssel-Hinweis (`settings.securityKey…`, gewählt nach dem gemessenen
+ * Zustand des Geräte-Schlüssels) steht dort direkt über diesen Karten: er sagt,
+ * was sie auf diesem Gerät wert sind.
  *
  * Alle sichtbaren Texte, Toasts und aria-Labels liegen unter i18n
  * `appLock.settings*` — nichts steht fest im Code. Das zählt hier so viel wie

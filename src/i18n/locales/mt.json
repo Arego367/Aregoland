@@ -1085,8 +1085,6 @@
     "childSafeResetDone": "L-issettjar sigur ġie rrestawrat.",
     "childSafeResetPartial": "Irrisettjat lokalment — l-issettjar fuq is-server isegwi malli tkun onlajn.",
     "securityLockTitle": "Sigurtà",
-    "securityLockHardwareBacked": "Fuq dan il-mowbajl iċ-ċavetta tiegħek qiegħda fiċ-ċippa tas-sigurtà — ma tistax tintuża mingħajr ma tiftaħ l-apparat. Protezzjoni vera.",
-    "securityLockSoftwareOnly": "Fuq il-kompjuter u fil-browser iċ-ċavetta tiegħek tinsab bħala softwer — hawn dawn is-swiċċijiet jipproteġuk biss kontra ħallelin tal-okkażjoni, mhux kontra attakkant b’ħiliet tekniċi. Protezzjoni vera tal-ħardwer issibha biss fl-app tal-mowbajl.",
     "securityLockOfflineTitle": "L-ebda internet → l-app tissakkar",
     "securityLockOfflineDesc": "Sakemm l-apparat tiegħek ma jkollux konnessjoni ma’ Aregoland, l-app tibqa’ msakkra. Malli terġa’ tkun onlajn, tinfetaħ waħedha — ma jkollok iddaħħal xejn.",
     "securityLockOfflineRow": "Sakkar meta ma jkunx hemm internet",

@@ -72,6 +72,11 @@ export interface NativeHardwareKeyResult {
    */
   attestationChain: string[] | null;
   securityLevel: HardwareSecurityLevel;
+  /**
+   * Generated with `setUnlockedDeviceRequired(true)` (Android 9+)? Missing when
+   * the shell predates the field — the key then makes no claim about it.
+   */
+  unlockedDeviceRequired?: boolean;
 }
 
 // ── Tauri-IPC-Brücke (Aufgabe 497n) ──────────────────────────────────────────
@@ -776,11 +781,15 @@ export async function nativeGenerateHardwareKey(
       publicKeyJwk: JsonWebKey;
       attestationChain?: string[] | null;
       securityLevel?: string;
+      unlockedDeviceRequired?: boolean | null;
     }>('generate_hardware_key', { alias, attestationChallengeB64: challengeB64 });
     return {
       publicKeyJwk: r.publicKeyJwk,
       attestationChain: Array.isArray(r.attestationChain) ? r.attestationChain : null,
       securityLevel: normalizeSecurityLevel(r.securityLevel),
+      ...(typeof r.unlockedDeviceRequired === 'boolean'
+        ? { unlockedDeviceRequired: r.unlockedDeviceRequired }
+        : {}),
     };
   }
   throw new Error('native_hardware_key_unavailable');
