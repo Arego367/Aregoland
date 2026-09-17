@@ -1283,6 +1283,17 @@ export const EUDI_HASH_KEY = localKey("aregoland_eudi_hash", {
 });
 
 /**
+ * 1840: Feuert, sobald {@link registerEudiHash} den Konto-Anker lokal abgelegt
+ * hat. Alles, was beim App-Start am Anker hängt (Geräte-Abgleich, Nest-Wege),
+ * startet dort nur, wenn der Anker SCHON da ist — ein Konto, das erst in der
+ * laufenden App entsteht („Neues Konto anlegen", Anker in den Einstellungen,
+ * Kind-Anker), bliebe sonst bis zum nächsten Neustart ohne Abgleich, und ein
+ * gleich danach gekoppeltes Gerät bekäme nichts. `App.tsx` hört darauf und
+ * startet dieselben Wege wie beim Start; jeder Start ist idempotent.
+ */
+export const ACCOUNT_ANCHOR_SET_EVENT = "aregoland-account-anchor-set";
+
+/**
  * Erzeugt einen Kandidaten-EUDI-Hash in Form eines SHA-256-Hex-Strings
  * (32 Random-Bytes → 64 Zeichen 0-9a-f). Solange das echte EUDI-Wallet
  * noch nicht angebunden ist, würfelt die App den Hash selbst.
@@ -1297,7 +1308,7 @@ export function generateEudiHashCandidate(): string {
 export async function registerEudiHash(hash: string): Promise<void> {
   const normalized = hash.trim();
   if (!normalized) return;
-  writeLocal(EUDI_HASH_KEY, normalized);
+  const stored = writeLocal(EUDI_HASH_KEY, normalized);
   // Hash auch im FSK-Status speichern
   const fsk = loadFsk();
   if (fsk) {
@@ -1362,6 +1373,12 @@ export async function registerEudiHash(hash: string): Promise<void> {
     } catch {
       // Server nicht erreichbar — Hash ist lokal gespeichert, wird beim nächsten Heartbeat synchronisiert
     }
+  }
+  // 1840: Erst NACH dem Server-Versuch ansagen — der Abgleich fragt beim Start
+  // die Geräte-Liste unter genau diesem Anker ab. Auch bei Ablehnung/Offline:
+  // lokal liegt der Anker, und damit startet auch der nächste App-Start.
+  if (stored) {
+    try { window.dispatchEvent(new Event(ACCOUNT_ANCHOR_SET_EVENT)); } catch { /* ohne window (Smoke) */ }
   }
 }
 

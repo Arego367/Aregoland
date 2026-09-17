@@ -477,8 +477,13 @@ export function waitForAccountAnchorAck(
         // für eine Bestätigung ohne Beweis (pairing-ack-proof.ts).
         const scannerId = loadIdentity()?.deviceId ?? "";
         void judgeAck("device", scannerId, targetDeviceId, detail?.proof).then((urteil) => {
-          if (urteil === "accept") finish(true);
-          else console.warn("[1301aq] Kopplungs-Bestätigung ohne gültigen Beweis verworfen");
+          if (urteil === "accept") {
+            // 1840: Das neue Gerät steht jetzt unter dem Anker und startet gleich
+            // neu. Dieses Gerät lernt es sofort, statt erst im Heiltakt — sonst
+            // wartet der Paar-Raum bis zu einer Minute auf seine zweite Seite.
+            void import("@/app/lib/device-sync").then((m) => m.refreshOwnDeviceList()).catch(() => {});
+            finish(true);
+          } else console.warn("[1301aq] Kopplungs-Bestätigung ohne gültigen Beweis verworfen");
         });
       }
     };

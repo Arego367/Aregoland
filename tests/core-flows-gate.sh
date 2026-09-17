@@ -8628,6 +8628,25 @@ PLAYWRIGHT_TESTS=(
   #       Ansage-Feld, Merker und Fassungs-Konstante -> 0/3 rot. Budget je
   #       Test 200/220/190 s ueber angemeldeten 165/180/150 s. Dauer ~13 s.
   tests/wire-envelope.spec.ts
+  # ERST-ABGLEICH EINES FRISCH GEKOPPELTEN GERAETS (1840, Card 2.7.2). Drei
+  #       echte Geraete, echter Signaling-Server, echte Kopplung (Umschlag +
+  #       Bestaetigung), echtes WebRTC. Ein Kontakt des bestehenden Geraets muss
+  #       binnen 25 s auf dem neuen stehen — heil nach ~1 s. Zwei Faelle:
+  #       (1) Erstgeraet OHNE Neustart nach „Neues Konto anlegen" (der Abgleich
+  #       startete vorher erst beim naechsten App-Start); (2) Drittgeraet, das
+  #       Zweitgeraet ist zu (das neue Geraet fragte die Geraete-Liste mit dem
+  #       Token seiner Kennung von VOR der Kopplung ab, das bestehende lernte
+  #       das neue erst im 60-s-Heiltakt). Warum im Gate: nur zwischen echten
+  #       Geraeten zu sehen, jede der drei Stellen ist einzeln unauffaellig.
+  #       Port VERGEBEN (`signaling-server/test-port.mjs`).
+  #       Budget je Test 270 / 520 s ueber angemeldeten 243 / 486 s (Summe bis
+  #       zum `});` und in die Helfer hinein).
+  #       GEMESSEN gegen 59ee449c plus Umbau, hier (Node v22.22.1, 2 Worker):
+  #       heil 4 von 4 gruen, je ~60 s fuer beide. Drei Mutanten, je einzeln:
+  #       Anker-Hoerer in App.tsx weg -> nur (1) rot; Nachladen nach der
+  #       Bestaetigung weg -> beide rot; Token-Hoerer in device-sync weg ->
+  #       beide rot. Jeweils am Halt „Kontakt auf B binnen 25 s".
+  tests/device-sync-first-pairing.spec.ts
   # KREIS -> ANLEGEN -> ZURUECK IN DEN KREIS (11.29, Aufgabe 1326a) — der Befund
   # war „nach dem erstellen lande ich im Alltag". Der Alltag ist auf diesem Weg
   # nur die Durchreise: er haelt die Maske, die im Kreis angestossen wurde.

@@ -54,6 +54,7 @@ import {
 } from "@/app/lib/device-sync-outbox";
 import { DeviceSyncMesh } from "@/app/lib/device-sync-mesh";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
+import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 
 const HKDF_INFO_VERSION = "v1";
 const HKDF_SALT_CHANNEL = "aregoland-device-sync-channel";
@@ -512,6 +513,8 @@ class DeviceSyncManager {
   /** 607g (Befund 1): Sicherheitsnetz-Retry für start(), falls der Anker noch nicht da war. */
   private startRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private startRetryCount = 0;
+  /** 1840: laufender Start — ein zweiter Aufruf wartet auf denselben. */
+  private starting: Promise<void> | null = null;
   /** 607g (Befund 2): drossel-freie Erst-Schnappschuss-Anfragen seit dem letzten frischen Treffen. */
   private initialSnapshotAsks = 0;
   /** 662p: Entschlüssel-Fehlversuche in Folge pro Absender (Erfolg setzt zurück). */
@@ -543,13 +546,37 @@ class DeviceSyncManager {
       this.nudge();
     }
   };
+  /**
+   * 1840: Neuer Sitzungs-Token → die Geräte-Liste SOFORT neu holen, ungedrosselt.
+   *
+   * Der Server gibt `/identity/list` nur einem ausgewiesenen Aufrufer heraus, und
+   * ausgewiesen ist die App erst nach dem WS-Handshake. Der Start fragt aber schon
+   * davor — auf einem frisch gekoppelten Gerät sogar mit dem Token der Kennung von
+   * VOR der Kopplung, die gar nicht unter dem Anker steht (403). Die Antwort taugt
+   * dann nicht (`unanswered`), und das Gerät kennt kein einziges Geschwister: es
+   * wählt niemanden an, und die anderen erreichen es nicht, weil ein Paar-Raum
+   * beide Seiten braucht. Bis hierhin holte erst die 60-s-Drossel des Heiltakts
+   * die Liste nach. Der Token kommt einmal je Anmeldung, das Nachfragen kostet
+   * also nichts.
+   */
+  private readonly onSessionToken = () => this.refreshOwnDevices();
   private readonly onNativeWakeup = (ev: Event) => {
     const detail = (ev as CustomEvent<{ kind?: string }>).detail;
     if (detail?.kind === "sync") this.nudge();
   };
 
   /** Startet Sync wenn EUDI-Hash + Identität verfügbar sind. Idempotent. */
-  async start(): Promise<void> {
+  start(): Promise<void> {
+    // 1840: Seit der Anker auch in der laufenden App den Start auslöst, können
+    // zwei Aufrufe sich überholen. Zwischen der Prüfung auf `stopped` und dem
+    // Umlegen liegt ein `await` — ohne diese Klammer bauten beide ein Mesh auf.
+    if (!this.starting) {
+      this.starting = this.startOnce().finally(() => { this.starting = null; });
+    }
+    return this.starting;
+  }
+
+  private async startOnce(): Promise<void> {
     if (!this.stopped) return;
     const eudi = getEudiHash();
     const identity = loadIdentity();
@@ -878,6 +905,19 @@ class DeviceSyncManager {
     void this.seedKnownDevices();
   }
 
+  /**
+   * 1840: Die Geräte-Liste JETZT neu holen, an der 60-s-Drossel vorbei — für die
+   * Momente, in denen feststeht, dass sich an ihr gerade etwas geändert hat: ein
+   * neuer Sitzungs-Token (die Antwort davor galt einem anderen oder gar keinem
+   * Aufrufer) oder eine bestätigte Kopplung (das neue Gerät steht schon unter dem
+   * Anker). Ein Paar-Raum braucht BEIDE Seiten; lernte das bestehende Gerät das
+   * neue erst im Heiltakt, wartete das neue bis zu einer Minute auf nichts.
+   */
+  refreshOwnDevices(): void {
+    if (this.stopped) return;
+    void this.seedKnownDevices();
+  }
+
   stop(): void {
     this.stopped = true;
     this.clearStartRetry();
@@ -896,6 +936,7 @@ class DeviceSyncManager {
     window.addEventListener("online", this.onOnline);
     navigator.serviceWorker?.addEventListener("message", this.onSwMessage);
     window.addEventListener("aregolandnative:push-wakeup", this.onNativeWakeup);
+    window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, this.onSessionToken);
   }
 
   /**
@@ -914,6 +955,7 @@ class DeviceSyncManager {
     window.removeEventListener("online", this.onOnline);
     navigator.serviceWorker?.removeEventListener("message", this.onSwMessage);
     window.removeEventListener("aregolandnative:push-wakeup", this.onNativeWakeup);
+    window.removeEventListener(SESSION_TOKEN_CHANGED_EVENT, this.onSessionToken);
   }
 
   /**
@@ -1284,6 +1326,11 @@ export function markDeviceNeedsInitialSnapshot(): void {
   // Ab hier hält der Abgleich den Bestand zurück, bis der Nutzer in der
   // Neuverbinden-Abfrage gewählt hat, was er zurückholen will.
   beginRestoreChoice();
+}
+
+/** 1840: siehe {@link DeviceSyncManager.refreshOwnDevices}. */
+export function refreshOwnDeviceList(): void {
+  singleton?.refreshOwnDevices();
 }
 
 export function stopDeviceSync(): void {

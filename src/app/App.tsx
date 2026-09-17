@@ -56,7 +56,7 @@ import OnboardingScreen from "@/app/components/OnboardingScreen";
 
 import {
   loadIdentity, createIdentity, UserIdentity, getSigningKey, saveAlId, getVerwalter,
-  buildWhoamiUrl,
+  buildWhoamiUrl, ACCOUNT_ANCHOR_SET_EVENT,
 } from "@/app/auth/identity";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
@@ -1185,6 +1185,21 @@ export default function App() {
     if (!identity?.deviceId) return;
     void ensureChildAccountAnchor();
   }, [identity?.deviceId]);
+
+  // 1840: Entsteht der Konto-Anker erst in der laufenden App (Tür „Neues Konto
+  // anlegen", Anker in den Einstellungen, Kind-Anker oben), fand der Start-Lauf
+  // weiter unten noch keinen vor und hat Geräte-Abgleich und Nest-Wege nicht
+  // gestartet. Hier dieselben Starts nachholen, sobald der Anker liegt — sonst
+  // bliebe ein gleich danach gekoppeltes Gerät bis zum nächsten Neustart leer.
+  // Die `init…`-Anbindungen braucht es nicht erneut: sie hängen am Singleton
+  // und liefen im Start-Lauf schon, auch ohne Anker.
+  useEffect(() => {
+    const onAnchor = () => {
+      void startDeviceSync().then(() => { startNestByteTransport(); startNestSyncBridge(); }).catch(() => {});
+    };
+    window.addEventListener(ACCOUNT_ANCHOR_SET_EVENT, onAnchor);
+    return () => window.removeEventListener(ACCOUNT_ANCHOR_SET_EVENT, onAnchor);
+  }, []);
 
   // 4.11: is_child-Backfill für Bestandsdaten — einmalig pro Browser-Profil.
   // Aufgabe 298: Lookup ist jetzt ausweis-pflichtig — wir brauchen die eigene
