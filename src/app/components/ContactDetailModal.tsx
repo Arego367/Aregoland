@@ -485,19 +485,18 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
 
             {/* 1843r: Nur das gekoppelte Gerät ist erreichbar (0.1.13 — Zustand im
                 Hintergrund, bleibt bis zur Auflösung). Der Bereich steht vorher
-                schon da; gefüllt wird er, sobald die Prüfung „mehrdeutig" sagt. */}
-            {!isGroup && (
-              <LiveRegion tone="polite" className="w-full mb-6">
-                {keyAmbiguous && (
-                  <StatusCard
-                    tone="warning"
-                    icon={<Unlink size={18} />}
-                    title={t('contactDetail.keyAmbiguousTitle', { name: sharedName })}
-                    description={t('contactDetail.keyAmbiguousDesc', { name: sharedName })}
-                  />
-                )}
-              </LiveRegion>
-            )}
+                schon da — auch bei Gruppen, leer nimmt er keinen Platz (0.1.64);
+                gefüllt wird er, sobald die Prüfung „mehrdeutig" sagt. */}
+            <LiveRegion tone="polite" className="w-full mb-6">
+              {!isGroup && keyAmbiguous && (
+                <StatusCard
+                  tone="warning"
+                  icon={<Unlink size={18} />}
+                  title={t('contactDetail.keyAmbiguousTitle', { name: sharedName })}
+                  description={t('contactDetail.keyAmbiguousDesc', { name: sharedName })}
+                />
+              )}
+            </LiveRegion>
 
             {/* 454cn: Sicherheits-Check (Sicherheitsnummer) aus der Oberfläche
                 entfernt — die Schlüssel-Echtheit ist durch die ID-Bindung
