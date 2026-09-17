@@ -10221,10 +10221,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           <div className="flex items-center justify-between mb-2">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 rounded-full bg-icon-blue-solid text-white flex items-center justify-center text-xs font-bold">
-                                {((() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : post.authorName; })()[0] ?? "?").toUpperCase()}
+                                {((() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : memberDisplayName({ deviceId: post.authorId, displayName: post.authorName }); })()[0] ?? "?").toUpperCase()}
                               </div>
                               <div>
-                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : post.authorName; })()}</div>
+                                <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : memberDisplayName({ deviceId: post.authorId, displayName: post.authorName }); })()}</div>
                                 <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
                               </div>
                             </div>
@@ -10559,7 +10559,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             ? t('day.miniChatYou')
                             : authorMember
                               ? memberDisplayName(authorMember)
-                              : msg.authorName;
+                              // Kein Mitglied mehr: der mitgereiste Name ist ein
+                              // Schnappschuss und geht durch die Kaskade (0.1.60).
+                              : memberDisplayName({ deviceId: msg.authorId, displayName: msg.authorName });
                           const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
                           const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
                           const clickable = !!onOpenTaskDiscussion;
@@ -10612,7 +10614,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           >
                             <div className={`max-w-[75%] ${isMe ? "order-2" : ""} relative`}>
                               {!isMe && (
-                                <span className="text-[10px] text-fg-muted font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, msg.authorId)); return m ? memberDisplayName(m) : msg.authorName; })()}</span>
+                                <span className="text-[10px] text-fg-muted font-medium ms-1 mb-0.5 block">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, msg.authorId)); return m ? memberDisplayName(m) : memberDisplayName({ deviceId: msg.authorId, displayName: msg.authorName }); })()}</span>
                               )}
                               {canReportMsg && (
                                 <button

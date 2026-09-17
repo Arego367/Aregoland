@@ -113,6 +113,26 @@ const ziel = { deviceId: neu.deviceId, publicKeyJwk: neu.publicKeyJwk };
   }
 }
 
+// ── 1i: mein Spitzname für den Verwalter bleibt hier (1727al) ───────────────
+// Der scharfe Fall braucht BEIDES: meinen lokalen Spitznamen UND den Namen im
+// Kontaktspeicher — mit nur einem von beiden misst er die Reihenfolge nicht
+// (0.1.60). Der Hinweis geht hinaus, also die Sende-Kaskade (0.84).
+// Mutant: `accountGuardianShareableNames()` im Hinweis durch `accountGuardianNames()` ersetzt -> 1i rot.
+{
+  localStorage.setItem('aregoland_contact_notes', JSON.stringify({ [papa.deviceId]: { nickname: 'Bärchen-Papa' } }));
+  holdAnswer = 'pending';
+  relayed.length = 0;
+  try { await D.sendAccountAnchorToNewDevice(ziel); } catch { /* erwartet: DeviceHeldError */ }
+  await settle();
+  const hinweis = sent('device_hold_notice')[0];
+  const klar = hinweis ? await X.decryptStringFromSender(neu.privateKeyJwk, neu.deviceId, hinweis.sealed) : '';
+  halt('1i der Hinweis trägt den Kontakt-Namen, nie meinen Spitznamen',
+    !!hinweis && JSON.parse(klar).guardian_names?.[0] === 'Papa Tom' && !klar.includes('Bärchen-Papa'), klar || 'kein Hinweis');
+  halt('1j Gegenprobe: angezeigt wird hier weiter mein Spitzname',
+    H.accountGuardianNames()[0] === 'Bärchen-Papa', JSON.stringify(H.accountGuardianNames()));
+  localStorage.removeItem('aregoland_contact_notes');
+}
+
 // ── 2: keine Antwort ────────────────────────────────────────────────────────
 for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
   holdAnswer = antwort;

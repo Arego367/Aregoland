@@ -31,7 +31,8 @@ import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipien
 import { getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
-import { guardianName } from "@/app/lib/guardian-name";
+import { guardianName, guardianShareableName } from "@/app/lib/guardian-name";
+import type { ShareableName } from "@/app/lib/shareable-name";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
 
 /** Was der Server zu einem Gerät sagt (`POST /identity/device-hold`). */
@@ -68,6 +69,29 @@ export function accountGuardianNames(): string[] {
       .map((g) => guardianName(g, guardians.length === 1 ? guardians : []))
       .filter((n): n is string => !!n),
   )];
+}
+
+/**
+ * Wie {@link accountGuardianNames}, aber für den Hinweis an das neue Gerät: der
+ * geht hinaus, also die Sende-Fassung — nie mein Spitzname für den Verwalter.
+ */
+export function accountGuardianShareableNames(): ShareableName[] {
+  const guardians = getVerwalter();
+  return [...new Set(
+    guardians
+      .map((g) => guardianShareableName(g, guardians.length === 1 ? guardians : []))
+      .filter((n): n is ShareableName => !!n),
+  )];
+}
+
+/**
+ * Was im versiegelten Hinweis steht. Getypt, BEVOR es zu Text wird: ein
+ * `JSON.stringify` über ein ungetyptes Objekt erreicht die Marke nicht (0.84) —
+ * genau so ging hier mein Spitzname für den Verwalter hinaus (1727al).
+ */
+interface DeviceHoldNotice {
+  v: 1;
+  guardian_names: ShareableName[];
 }
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
@@ -187,10 +211,11 @@ async function sendHoldNotice(target: DeviceAddQr): Promise<void> {
   const self = loadIdentity();
   if (!self) return;
   try {
+    const notice: DeviceHoldNotice = { v: 1, guardian_names: accountGuardianShareableNames() };
     const sealed = await encryptStringForRecipient(
       target.deviceId,
       target.sealPublicKeyJwk ?? target.publicKeyJwk,
-      JSON.stringify({ v: 1, guardian_names: accountGuardianNames() }),
+      JSON.stringify(notice),
     );
     relayToInbox(target.deviceId, { type: DEVICE_HOLD_NOTICE_TYPE, sealed, from: self.deviceId });
   } catch {
