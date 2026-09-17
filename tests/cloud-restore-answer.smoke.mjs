@@ -36,8 +36,15 @@
 //                                                       → ✗ „Fall 1: der Lauf sagt …" (5)
 //   8 ein benannter Grund hebt „nichts kam zurück" nicht mehr aus der allgemeinen
 //     Fehler-Meldung                                    → ✗ „… der Knopf zeigt trotzdem den BENANNTEN …" (1)
-//   9 Teil-Zweig ohne CORS-Hilfe (gemessen 17.09.2026 gegen c03d8823)
+//   9 Teil-Zweig ohne CORS-Hilfe (gemessen 17.09.2026 gegen bb97e818)
 //                                                       → ✗ „auch im Teil-Zweig führt …" (1)
+//  10 Hilfe wieder an einem eigenen Merker (`corsError`), Satz getrennt
+//                                                       → ✗ „Satz und Hilfe hängen an EINEM …" (1)
+//  11 Teil-Zweig setzt nur den Satz, nicht die Hilfe (`'failed'`) → ✗ „auch im Teil-Zweig …" (1)
+//  12 Hilfe wird nie gerendert                          → ✗ „Satz und Hilfe hängen an EINEM …" (1)
+//     GRENZE von 9–12: am Quelltext gelesen, nicht gerendert. Der Mutant des
+//     Prüfers aus 1754ai (nur Merker, ohne Satz) ist mit EINEM Zustand nicht mehr
+//     hinschreibbar — das ist die eigentliche Reparatur, nicht der Halt.
 //   6 NUR umbenannt (Merker, Grund-Texte, Fehler-Klasse, Helfer) → GRÜN (0); der
 //     Verengungs- und der Element-Frische-Lauf daneben bleiben ebenfalls grün (0):
 //     kein Grund-Text entscheidet etwas.
@@ -333,10 +340,18 @@ ok('… und der Erfolg steht HINTER der Teil-Antwort, nicht davor',
   restoreView.indexOf("'partial'") > 0 && restoreView.indexOf("'partial'") < restoreView.indexOf('setDone(true)'));
 // Ein gesperrter Transport (CORS) neben einem benannten Grund: der Lauf ist
 // `partial`, und die Einrichtungs-Hilfe muss trotzdem erreichbar bleiben.
+//
+// Gemessen wird nicht ein Merker, sondern dass Hilfe und Satz an EINEM Zustand
+// hängen (Prüfer 1754ai): mit zwei Zuständen blieb ein Mutant grün, der nur den
+// Merker setzte — die Hilfe stand aber im Block des Satzes und erschien nie.
 const partialZweig = restoreView.slice(restoreView.indexOf("outcome.kind === 'partial'"), restoreView.indexOf('setDone(true)'));
 ok('Anker: die Transport-Sperre wird VOR der Verzweigung einmal bestimmt',
   /const transferBlocked = [^;]*isBackupTransferNetworkError/.test(restoreView));
-ok('auch im Teil-Zweig führt die Transport-Sperre zur CORS-Hilfe', /transferBlocked[^}]*setCorsError\(true\)/.test(partialZweig));
+ok('auch im Teil-Zweig führt die Transport-Sperre zur CORS-Hilfe', /if \(transferBlocked\) setFailure\('cors'\)/.test(partialZweig));
+ok('Satz und Hilfe hängen an EINEM Zustand — kein eigener Merker für die Hilfe',
+  !/useState[^;]*\n?[^;]*corsError|setCorsError|const \[error, setError\]/.test(restoreView)
+  && /\{failure === 'cors' && <CorsGuideNotice/.test(restoreView)
+  && /\{failure && \(/.test(restoreView));
 const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
 const usedKeys = [...view.matchAll(/'settings\.(cloudRestore(?:Partial|Hint|Reload)\w*)'/g)].map((m) => m[1]);
 ok('Anker: die Teil-Antwort nennt ihre Texte', usedKeys.length >= 8);

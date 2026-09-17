@@ -555,8 +555,9 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
   const [available, setAvailable] = useState<{ contentType: string; updatedAt: string }[] | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [done, setDone] = useState(false);
-  const [error, setError] = useState('');
-  const [corsError, setCorsError] = useState(false);
+  // ONE state for the failure line and its CORS guide: the guide cannot exist
+  // without its text, and the text cannot claim CORS without the guide (1754ai).
+  const [failure, setFailure] = useState<'' | 'failed' | 'cors'>('');
   // 1754: a run that gave less than lay there. Stays until the next press.
   const [answer, setAnswer] = useState<CloudRestoreAnswer | null>(null);
   // What came back is only live after a reload — leaving without one would let
@@ -565,22 +566,19 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
 
   const handleScan = async () => {
     setScanning(true);
-    setError('');
-    setCorsError(false);
+    setFailure('');
     try {
       const items = await listRestorableCategories();
       setAvailable(items.map(i => ({ contentType: i.contentType, updatedAt: i.updatedAt })));
     } catch (err) {
-      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
-      else setError(t('settings.cloudRestoreFailed'));
+      setFailure(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
     } finally {
       setScanning(false);
     }
   };
   const handleRestore = async () => {
     setRestoring(true);
-    setError('');
-    setCorsError(false);
+    setFailure('');
     setAnswer(null);
     try {
       const res = await runCloudRestore(undefined, { respectScope: false, force: true });
@@ -589,23 +587,21 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
       const outcome = cloudRestoreAnswer(res);
       const transferBlocked = !isNativeHttpAvailable() && res.failed.some(f => isBackupTransferNetworkError(f.error));
       if (outcome.kind === 'failed') {
-        if (transferBlocked) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
-        else setError(t('settings.cloudRestoreFailed'));
+        setFailure(transferBlocked ? 'cors' : 'failed');
         return;
       }
       // 1754: less came back than lay there — say what, instead of green done.
       // A specific cause lifts the run out of `failed`; a blocked transfer next to
       // it still gets its setup guide under the button, not only „try again later".
       if (outcome.kind === 'partial') {
-        if (transferBlocked) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
+        if (transferBlocked) setFailure('cors');
         setAnswer(outcome);
         return;
       }
       setDone(true);
       setTimeout(() => window.location.reload(), 2000);
     } catch (err) {
-      if (!isNativeHttpAvailable() && isBackupTransferNetworkError(err)) { setError(t('settings.cloudRestoreCorsFailed')); setCorsError(true); }
-      else setError(t('settings.cloudRestoreFailed'));
+      setFailure(!isNativeHttpAvailable() && isBackupTransferNetworkError(err) ? 'cors' : 'failed');
     } finally {
       setRestoring(false);
     }
@@ -663,10 +659,10 @@ export function CloudRestoreView({ onBack, t, ...sub }: { onBack: () => void; t:
               )}
               {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
               <LiveRegion tone="assertive">
-                {error && (
+                {failure && (
                   <div className="space-y-1.5">
-                    <p className="text-xs text-danger text-center">{error}</p>
-                    {corsError && <CorsGuideNotice t={t} />}
+                    <p className="text-xs text-danger text-center">{t(failure === 'cors' ? 'settings.cloudRestoreCorsFailed' : 'settings.cloudRestoreFailed')}</p>
+                    {failure === 'cors' && <CorsGuideNotice t={t} />}
                   </div>
                 )}
               </LiveRegion>
