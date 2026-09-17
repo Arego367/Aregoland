@@ -1446,6 +1446,23 @@ SMOKE_TESTS=(
   #        purgeGroupContentLocal entfernt -> drei Punkte rot, zurueckgedreht
   #        gruen.
   tests/group-teardown.smoke.mjs
+  # KREIS-AUSTRITT RAEUMT DIE PAAR-RAUM-WARTESCHLANGEN (1875f) — eine
+  # Warteschlange endet mit der Beziehung, der sie dient. Ein Kreis-Beitrag
+  # wartet unter der Geraete-Kennung JEDES Mitglieds (Paar-Raum), nicht unter der
+  # Kreis-Kennung; `clearChatLocal(groupId)` kam dort nie hin. Gemessen blieben
+  # nach dem Austritt Kreis-Text im Topf, Kreis-Datei und ein Momente-Rueckzug
+  # liegen, ueber die Loesch-Notiz eines Schwestergeraets dazu die
+  # Kreis-Ereignisse — ohne jede Frist (R6). Jetzt geraeumt ueber beide Wege, mit
+  # GEGENRICHTUNG: zweiter Kreis mit derselben Person ganz, 1:1-Text und direkte
+  # Datei an sie bleiben, das eigene `left` bleibt, wo nichts wartete entsteht
+  # nichts; der Umzug-Pfad (`purgeGroupContentLocal`) raeumt sie nicht.
+  # Rein rechnerisch, kein Browser, kein Netz (<5 s).
+  # Gegenproben vor dem Eintragen (jeder Mutant erst im Baum belegt, danach
+  # zurueckgedreht und wieder gruen gesehen): Austritt ohne Paar-Raum-Raeumung
+  # -> 3 rot; Haken zurueck auf purgeGroupContentLocal -> 5 rot; Kreis-Text aller
+  # Kreise geraeumt -> 3 rot; Ereignisse nach dem Einreihen des left geraeumt ->
+  # 1 rot; jeder Momente-Rueckzug geraeumt -> 3 rot.
+  tests/circle-exit-queues.smoke.mjs
   # DER AUSTRITT VERLAESST DAS GERAET (11.26/11.38, Deckblatt 1484) — „Gruppe
   #        entfernen" raeumte sauber auf und schickte NICHTS. Niemand in der
   #        Gruppe erfuhr, dass jemand gegangen ist; der Ausgetretene stand bei

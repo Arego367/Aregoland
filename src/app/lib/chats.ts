@@ -924,6 +924,37 @@ export function moveGroupChatLocal(from: string, to: string): number {
 }
 
 /**
+ * Everything of ONE circle that still waits in a pair room — circle text in the
+ * pot and circle files — on my own exit from that circle (1875f).
+ *
+ * A circle post goes to each member through the pair room with that member, so
+ * it waits under the MEMBER's device, not under the circle id; clearing the
+ * circle room (`clearChatLocal(groupId)`) never reaches it. Without this, the
+ * entries stayed for good: the resend run finds no members any more and only
+ * ends the trying (**P16**), so text and file bytes outlived every relation
+ * they had (**R6**).
+ *
+ * Only this circle: a second circle with the same person and the 1:1 queue to
+ * them stay. Writes only where something of this circle waited.
+ */
+export async function removeGroupPendingLocal(groupId: string): Promise<void> {
+  if (!groupId) return;
+  for (const target of targetsWithOrders()) {
+    const weg = textOrders(target).filter((o) => (o.order as { groupId?: unknown }).groupId === groupId);
+    if (weg.length > 0) removeOrders(target, weg.map((o) => o.receipt));
+  }
+  try {
+    for (const roomId of await idbAllRoomIdsWithFiles()) {
+      await withFileQueueLock(roomId, async () => {
+        const all = await idbGetFiles(roomId);
+        const rest = all.filter((f) => f?.groupId !== groupId);
+        if (rest.length !== all.length) await idbPutFiles(roomId, rest);
+      });
+    }
+  } catch { /* IndexedDB unavailable — then nothing can be delivered from it either */ }
+}
+
+/**
  * Umzug einer Gruppe (1414), Datei-Hälfte: die wartenden ANHÄNGE tragen die
  * Gruppe ebenfalls als Feld, liegen aber in IndexedDB. Eigene Funktion, weil sie
  * asynchron ist — der Rest des Umzugs darf nicht daran hängen, ob IndexedDB

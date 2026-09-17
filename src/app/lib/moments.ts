@@ -1203,6 +1203,29 @@ export function removeGroupMomentsLocal(groupId: string): number {
 }
 
 /**
+ * The waiting moment packets of ONE circle, on my own exit from it (1875f).
+ *
+ * {@link removeGroupMomentsLocal} clears the queue by the moments it finds in
+ * the feed — and returns before that when it finds none. A pending REVOKE has
+ * no moment in the feed any more (it goes out after the moment is gone, 1381),
+ * so it stayed. It carries its circle (`groupId`, 1673), and so does a pending
+ * post. React and comment packets carry only the moment id; they go with the
+ * feed clearing above. A revoke queued before 1673 names no circle and cannot
+ * be told apart — it stays and runs into its deadline.
+ */
+export function removeGroupMomentPendingLocal(groupId: string): void {
+  if (!groupId) return;
+  for (const roomId of listMomentPendingRooms()) {
+    const items = loadMomentPending(roomId);
+    const keep = items.filter((x) =>
+      !((x.kind === "revoke" && x.groupId === groupId) || (x.kind === "post" && x.moment?.groupId === groupId)));
+    if (keep.length === items.length) continue;
+    if (keep.length === 0) dropLocal(pendingKey(roomId));
+    else writeLocal(pendingKey(roomId), JSON.stringify(keep));
+  }
+}
+
+/**
  * Die Momente einer Gruppe auf eine NEUE Kennung umschreiben (Umzug, 1414).
  * Gegenstück zu {@link removeGroupMomentsLocal}: derselbe Bestand, nur unter
  * einer anderen Gruppe — der Moment behält seine Id, seinen Text und seine

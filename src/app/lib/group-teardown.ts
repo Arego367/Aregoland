@@ -26,11 +26,11 @@
  */
 import { dropGroupInviteResult } from "@/app/lib/group-invite-status";
 import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
-import { clearChatLocal, removePersistedChat } from "@/app/lib/chats";
+import { clearChatLocal, removePersistedChat, removeGroupPendingLocal } from "@/app/lib/chats";
 import { setChatMuted } from "@/app/lib/chat-mute";
 import { removeCallLogEntriesFor, clearCallsSeenFor } from "@/app/lib/calls";
 import { clearDraft } from "@/app/lib/drafts";
-import { removeGroupMomentsLocal } from "@/app/lib/moments";
+import { removeGroupMomentsLocal, removeGroupMomentPendingLocal } from "@/app/lib/moments";
 import { removeGroupPinboardLocal } from "@/app/lib/pinboard";
 import { removeGroupPollsLocal } from "@/app/lib/poll";
 import { removeGroupBringListsLocal } from "@/app/lib/bring-list";
@@ -40,6 +40,7 @@ import { removeGroupBudgetLocal } from "@/app/lib/group-budget";
 import { removeGroupAreaState } from "@/app/lib/group-areas";
 import { removeGroupSettings } from "@/app/lib/menschen-groups";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
+import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
 
 /**
  * Alles an einer Gruppen-Kennung LÖSEN, außer den Stammdaten (Meta +
@@ -146,6 +147,34 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
   // auf allen meinen Geräten weg) + noch wartende Gruppen-Events.
   leaveGroup(groupId);
   purgeGroupContentLocal(groupId);
+  forgetGroupQueuesLocal(groupId);
+}
+
+/**
+ * 1875f: what of this circle still waits in the PAIR rooms with its members —
+ * circle text in the pot, circle files, moment packets that name the circle.
+ * A queue ends with the relation it serves; my membership has ended.
+ *
+ * Deliberately NOT part of {@link purgeGroupContentLocal}: that one also runs
+ * after a circle MOVE (`group-move.ts`), where these entries are rewritten to
+ * the new id — the file rewrite runs asynchronously, and a clearing next to it
+ * could take files that were about to move.
+ */
+function forgetGroupQueuesLocal(groupId: string): void {
+  void removeGroupPendingLocal(groupId);
+  removeGroupMomentPendingLocal(groupId);
+}
+
+/**
+ * The deletion note of another of my devices: the whole exit, as far as it is
+ * local. `leaveGroup` does not run here (the note already took meta and
+ * members), so the waiting circle events go here — this device parks no `left`
+ * of its own.
+ */
+function applyGroupExitFromSisterDevice(groupId: string): void {
+  purgeGroupContentLocal(groupId);
+  removeGroupEventPendingForGroup(groupId);
+  forgetGroupQueuesLocal(groupId);
 }
 
 /**
@@ -159,5 +188,5 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
  * sondern als leerer Wert zur Ladezeit.
  */
 export function initGroupTeardown(): void {
-  setGroupTeardownHook(purgeGroupContentLocal);
+  setGroupTeardownHook(applyGroupExitFromSisterDevice);
 }
