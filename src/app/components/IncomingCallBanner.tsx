@@ -163,13 +163,13 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
     <AnimatePresence>
       {incomingCall && (
         // 1966af: Der Streifen beginnt unter dem Hinweis „Nachrichten kommen
-        // gerade nicht an" (`--listen-notice-bottom`), der die Statusleiste dann
+        // gerade nicht an" (`--banner-row-bottom`), der die Statusleiste dann
         // schon freihält — ohne Hinweis ist beides 0 wie vorher.
         <motion.div
           initial={{ y: -100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}
-          className="fixed top-[var(--listen-notice-bottom,0px)] inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_max(0px,env(safe-area-inset-top)_-_var(--listen-notice-bottom,0px)))] bg-background backdrop-blur-xl border-b border-line shadow-2xl"
+          className="fixed top-[var(--banner-row-bottom,0px)] inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_max(0px,env(safe-area-inset-top)_-_var(--banner-row-bottom,0px)))] bg-background backdrop-blur-xl border-b border-line shadow-2xl"
         >
           <div className="max-w-lg mx-auto">
             <div className="flex items-center gap-4">

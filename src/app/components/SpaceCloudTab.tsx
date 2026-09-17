@@ -76,7 +76,7 @@ import {
 import { relayDownloadViaBridge, NoBridgeOnlineError } from '@/app/lib/space-cloud-relay';
 import { isClientSideProvider } from '@/app/lib/cloud-storage-adapter';
 import { RoomCloudAccessDeniedError } from '@/app/lib/space-room-cloud';
-import { testCloudProviderConnection, lookupRecipientPublicKey, DesktopCloudOfflineError } from '@/app/lib/cloud-api';
+import { testCloudProviderConnection, lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { ProviderChainSheet, type ProviderChainEntry } from '@/app/components/ProviderChainSheet';
 import {
   hasSpaceCloudKey, plaintextSizeFromEncrypted,
@@ -112,7 +112,6 @@ import RoomCloudRightsSheet from '@/app/components/RoomCloudRightsSheet';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
-import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 
 /**
  * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Muss
@@ -871,9 +870,11 @@ export default function SpaceCloudTab({
       const relayMsg = relayErrorMessage(err);
       if (relayMsg) {
         setVersionsError(relayMsg);
-      } else if (err instanceof DesktopCloudOfflineError) {
-        setVersionsError(t(listenLatchReasonKeys()?.desc ?? 'cloud.desktopOffline'));
       } else {
+        // 1966ap: Kein `DesktopCloudOfflineError`-Zweig mehr. Der Haus-Versions-
+        // Upload geht über `uploadBlobToSpaceChain` (Brücke, `NoBridgeOnlineError`
+        // → `relayErrorMessage`); den PC-Weg (`cloud-api.ts`) berührt er nie, der
+        // Zweig konnte also nie greifen. Der PC-Weg steht in `CloudScreen`.
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
       }
     } finally {

@@ -9,21 +9,26 @@
  * shell up. And every surface fixed to the window (`fixed inset-0`: call window,
  * image viewer, dialog backdrop) lay over the row anyway.
  *
- * THE FORM, held here in the source (`tests/listen-latch-banner.spec.ts` measures
- * it in the running app):
- *   1. No ancestor of the notice is scrollable: `#root` and `body` clip
- *      (`overflow: clip`), and the screen area below the notice clips upwards.
+ * THE FORM, held here in the source (`tests/listen-latch-banner.spec.ts` and
+ * `tests/banner-row-reflow.spec.ts` measure it in the running app):
+ *   0. Every app-wide banner stands in ONE row above the screen area
+ *      (`BannerRow.tsx`), and that row is bounded: a share of the window, with a
+ *      scrolling area inside, so no banner can take the screen away (1966an).
+ *      None is rendered inside the screen area, where it would take height
+ *      without the bound.
+ *   1. No ancestor of the row is scrollable: `#root` and `body` clip
+ *      (`overflow: clip`), and the screen area below the row clips upwards.
  *   2. Every surface fixed to the window — derived from the source by
  *      `tests/fixed-surfaces.mjs`, not listed — has one of the forms that keep it
  *      off the notice: `inset-visible` (whose top edge is the notice),
- *      `--listen-notice-bottom` in its own edge or height cap, or it is an
+ *      `--banner-row-bottom` in its own edge or height cap, or it is an
  *      invisible measuring copy. `inset-gate` covers the notice and is allowed
  *      only in the locks and update constraints (S16); each of those files is
  *      rendered outside `LockShield` in `App.tsx`, and each still uses it.
  *   3. The fixed style objects are the two named ones: anchored surfaces, whose
  *      room is computed from a visible viewport that starts below the notice, and
  *      the drag preview, which follows the finger and takes no input.
- *   4. The notice writes its lower edge (`writeListenNoticeBottom`), and
+ *   4. The notice writes its lower edge (`writeBannerRowBottom`), and
  *      `inset-visible` reads it.
  *
  * Aufruf: npx tsx tests/listen-notice-cover.smoke.mjs
@@ -41,6 +46,36 @@ const ok = (bedingung, text) => {
   else { rot++; console.error(`  ✗ ${text}`); }
 };
 
+// ── 0. One bounded row carries every app-wide banner ─────────────────────────
+{
+  const app = lies('src/app/App.tsx');
+  const rowStart = app.indexOf('<BannerRow>');
+  const rowEnd = app.indexOf('</BannerRow>');
+  ok(rowStart > 0 && rowEnd > rowStart, 'App.tsx: no banner row — every banner would take the screen on its own');
+  const inRow = rowStart > 0 ? app.slice(rowStart, rowEnd) : '';
+  ok(/<ListenLatchBanner \/>/.test(inRow), 'App.tsx: the shut-latch notice no longer stands in the banner row');
+  // Whatever else is app-wide belongs there too — and NOT below, in the screen
+  // area, where it would take height without the row's bound.
+  const shieldClose = app.indexOf('</LockShield>');
+  const below = app.slice(rowEnd, shieldClose > rowEnd ? shieldClose : app.length);
+  for (const m of below.matchAll(/<([A-Z][A-Za-z]*Banner)\b/g)) {
+    ok(false, `App.tsx: <${m[1]}> stands below the banner row — it would push the screen away unbounded (1966an)`);
+  }
+  ok((inRow.match(/<[A-Z][A-Za-z]*Banner\b/g) ?? []).length >= 5,
+    'App.tsx: the banner row carries fewer banners than the app has — one of them moved out');
+
+  const bannerRow = lies('src/app/components/BannerRow.tsx');
+  const cls = bannerRow.match(/className="([^"]*)"/)?.[1] ?? '';
+  const tokens = cls.split(/\s+/);
+  ok(/^max-h-\[\d+%\]$/.test(tokens.find((t) => t.startsWith('max-h-')) ?? ''),
+    `BannerRow.tsx: no share of the window as a bound (\`max-h-[N%]\`) — found \`${cls}\``);
+  ok(tokens.includes('overflow-y-auto'),
+    'BannerRow.tsx: the row does not scroll inside itself — a banner too tall for the bound would be cut off (P14)');
+  ok(tokens.includes('shrink-0'), 'BannerRow.tsx: the row may be squeezed by the screen area');
+  ok(/writeBannerRowBottom\(r\.height > 0 \? r\.bottom : 0\)/.test(bannerRow),
+    'BannerRow.tsx: the row no longer writes its lower edge — overlays would lie over the banners');
+}
+
 // ── 1. No ancestor of the notice scrolls ──────────────────────────────────────
 {
   const css = lies('src/styles/app-lock.css');
@@ -52,8 +87,8 @@ const ok = (bedingung, text) => {
       `app-lock.css: ${sel} must end on \`overflow: clip\` — \`hidden\` is still scrollable by code (found: ${values.join(', ') || 'none'})`);
   }
   const app = lies('src/app/App.tsx');
-  const row = app.match(/<ListenLatchBanner \/>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="([^"]*)">/);
-  ok(!!row, 'App.tsx: ListenLatchBanner no longer stands directly above the screen area');
+  const row = app.match(/<\/BannerRow>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="([^"]*)">/);
+  ok(!!row, 'App.tsx: the screen area no longer stands directly below the banner row');
   const area = row ? row[1].split(/\s+/) : [];
   ok(area.includes('overflow-y-clip') || area.includes('overflow-clip'),
     'App.tsx: the screen area below the notice does not clip — a screen could paint over the notice');
@@ -109,22 +144,19 @@ const surfaces = fixedSurfaces();
   }
   const overlay = lies('src/app/components/ui/overlay.tsx');
   const viewport = overlay.match(/function visibleViewport\(\)[\s\S]*?\n\}/)?.[0] ?? '';
-  ok(/top:\s*Math\.max\(.*listenNoticeBottom\(\)\)/.test(viewport),
+  ok(/top:\s*Math\.max\(.*bannerRowBottom\(\)\)/.test(viewport),
     'ui/overlay.tsx: visibleViewport() no longer starts below the notice — an anchored surface opening upwards could cover it');
 }
 
 // ── 4. The notice writes its edge, the utility reads it ───────────────────────
 {
-  const banner = lies('src/app/components/ListenLatchBanner.tsx');
-  ok(/writeListenNoticeBottom\(r\.height > 0 \? r\.bottom : 0\)/.test(banner),
-    'ListenLatchBanner.tsx: the notice no longer writes its lower edge');
   const tw = lies('src/styles/tailwind.css');
   const visible = tw.match(/@utility inset-visible \{([^}]*)\}/)?.[1] ?? '';
-  ok(/top:\s*var\(--listen-notice-bottom,\s*0px\)/.test(visible), 'tailwind.css: `inset-visible` no longer starts at the notice');
+  ok(/top:\s*var\(--banner-row-bottom,\s*0px\)/.test(visible), 'tailwind.css: `inset-visible` no longer starts at the notice');
   const gate = tw.match(/@utility inset-gate \{([^}]*)\}/)?.[1] ?? '';
   ok(/top:\s*0;/.test(gate), 'tailwind.css: `inset-gate` missing or not at the top edge');
-  const lib = lies('src/app/lib/listen-notice-inset.ts');
-  ok(/LISTEN_NOTICE_BOTTOM_VAR = "--listen-notice-bottom"/.test(lib), 'listen-notice-inset.ts: the variable name changed — every class form names it literally');
+  const lib = lies('src/app/lib/banner-row-inset.ts');
+  ok(/BANNER_ROW_BOTTOM_VAR = "--banner-row-bottom"/.test(lib), 'banner-row-inset.ts: the variable name changed — every class form names it literally');
 }
 
 console.log(`listen-notice-cover: ${gruen} grün, ${rot} rot`);

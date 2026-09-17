@@ -50,8 +50,14 @@ const ok = (bedingung, text) => {
   ok(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
   // 1966r: its own row ABOVE the screen area — among the screens' banners an open
   // chat scrolled it out of sight (tests/listen-latch-banner.spec.ts measures it).
-  ok(/<ListenLatchBanner \/>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="flex-1 min-h-0 relative\b[^"]*">/.test(app),
-    'App.tsx: ListenLatchBanner no longer stands directly above the screen area — inside it, an open chat hides it');
+  // 1966an: that row is now the one place for every app-wide banner, and it is
+  // bounded (tests/listen-notice-cover.smoke.mjs, tests/banner-row-reflow.spec.ts).
+  const rowStart = app.indexOf('<BannerRow>');
+  const rowEnd = app.indexOf('</BannerRow>');
+  ok(rowStart > 0 && rowEnd > rowStart && app.slice(rowStart, rowEnd).includes('<ListenLatchBanner />'),
+    'App.tsx: ListenLatchBanner no longer stands in the banner row above the screen area — inside a screen, an open chat hides it');
+  ok(/<\/BannerRow>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="flex-1 min-h-0 relative\b[^"]*">/.test(app),
+    'App.tsx: the screen area no longer stands directly below the banner row');
   for (const hook of ['use-p2p-handlers', 'use-inbox-listener', 'use-calendar-sync-outbox', 'use-mls-commit-receiver']) {
     ok(!new RegExp(`from "@/app/hooks/${hook}"`).test(app), `App.tsx imports ${hook} again — it belongs to the background piece`);
   }

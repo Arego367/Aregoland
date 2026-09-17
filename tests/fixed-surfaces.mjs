@@ -92,14 +92,14 @@ export const GATE_FILES = [
  * Which form keeps a class surface off the notice — or `null` if none does.
  *   `gate`      — `inset-gate`, only in {@link GATE_FILES};
  *   `visible`   — `inset-visible` (top edge at the notice);
- *   `notice`    — its own edge or height cap names `--listen-notice-bottom`;
+ *   `notice`    — its own edge or height cap names `--banner-row-bottom`;
  *   `invisible` — a measuring copy nobody sees (`invisible`).
  */
 export function surfaceForm(surface) {
   const { tokens, text } = surface;
   if (tokens.some((t) => /(^|:)inset-gate$/.test(t))) return 'gate';
   if (tokens.some((t) => /(^|:)inset-visible$/.test(t))) return 'visible';
-  if (text.includes('--listen-notice-bottom')) return 'notice';
+  if (text.includes('--banner-row-bottom')) return 'notice';
   if (tokens.includes('invisible')) return 'invisible';
   return null;
 }

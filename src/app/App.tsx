@@ -11,6 +11,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
 import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
+import BannerRow from "@/app/components/BannerRow";
 import { armListenLatch, listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
@@ -3699,18 +3700,78 @@ export default function App() {
     <div
       className="size-full flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
-      {/* 1966 (P14): Der Empfang kam beim Start nicht zustande — die gemeinsame
-          Leitung bleibt zu, und das steht hier, statt dass die App still
-          „offline" wirkt. Endet von selbst, sobald der Riegel aufgeht. Eine
-          eigene Zeile ÜBER dem Bildschirm-Bereich, nicht bei den übrigen
-          Hinweisen darin: ein Chat füllt seinen Bereich und rollt zur neuesten
-          Nachricht, und dort lag der Hinweis oberhalb des Sichtbaren (1966r). */}
-      <ListenLatchBanner />
+      {/* 1966an: Die Banner-Zeile — EIN Platz für alles, was app-weit über dem
+          Bildschirm-Bereich steht, mit einer Grenze für die ganze Zeile
+          (`BannerRow.tsx`). Sie steht über dem Bereich und nicht darin: ein Chat
+          füllt seinen Bereich und rollt zur neuesten Nachricht, und dort lagen
+          die Hinweise oberhalb des Sichtbaren (1966r). Wer ein neues app-weites
+          Banner baut, hängt es hier hinein — dann gilt die Grenze für es mit. */}
+      <BannerRow>
+        {/* 1966 (P14): Der Empfang kam beim Start nicht zustande — die
+            gemeinsame Leitung bleibt zu, und das steht hier, statt dass die App
+            still „offline" wirkt. Endet von selbst, sobald der Riegel aufgeht. */}
+        <ListenLatchBanner />
+        {/* 1261b/38: Versions-Drift — stilles Auto-Update im Hintergrund (startSilentAutoUpdate in main.tsx), Hard-Block nach Frist. */}
+        {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
+        <NativeUpdateBanner />
+        {/* 493: Update der Desktop-Hülle (nur Aregoland-Desktop/Tauri). */}
+        <DesktopUpdateBanner />
+        {/* 1131b (S6): Dieses Gerät steht nicht mehr in der Geräte-Liste des
+            Kontos. App-weit, weil ein Hinweis nur in den Geräte-Einstellungen
+            niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
+            nichts — steht nur da, bis das Gerät wieder in der Liste steht. */}
+        <DeviceUnlistedBanner />
+        {/* 1247 (S6/P14): Die Anmeldung lief ohne Eigentums-Nachweis — der Server
+            stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
+            gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}
+        <ProofMissingBanner />
+        {/* 1562 (P14/P16): Die Konto-Beglaubigung dieses Fingerabdruck-Kontos
+            fehlt — ohne sie erkennt das eigene Kind die ANDEREN Geraete des
+            Verwalters nicht, und bei einem gesperrten Kind (FSK 6) wird daraus
+            `dropped`: es sieht nichts, und der Verwalter erfaehrt nichts. Stand
+            bis 1562 nur in der Familien-Sicht; wer die nie oeffnet, erfuhr es
+            nie. Traegt den Weg zurueck (ein Tipp) und geht von selbst weg.
+
+            NICHT HINTER EINER SPERRE (S16). Anders als seine beiden Nachbarn sagt
+            er etwas ueber eine BEZIEHUNG — „damit dein Kind …" verraet, dass
+            dieser Mensch ein Kind hat, der Kontakt-Wortlaut, dass er Kontakte
+            hat. Optisch deckt jede Sperre voll, im VORLESE-Baum stand er
+            trotzdem, und als `aria-live` wurde er dort sogar angesagt: kommt ein
+            Zweitgeraet dazu, waehrend das Geraet in der Tasche liegt, erfaehrt
+            das jeder, der es in der Hand haelt (gemessen, 1562ae).
+
+            DIESE ZEILE BLEIBT — und zwar dauerhaft, nicht bis zu einem naechsten
+            Ereignis. Sie stand hier zuerst mit einem Wartepunkt („faellt weg,
+            sobald 1605 gebaut und gemessen ist"). Beides ist eingetreten: 1605
+            legt hinter jeder Sperre alles stumm, und der Pruefer hat am ECHTEN
+            Zugaenglichkeits-Baum von Chromium gemessen, dass das auch einen
+            Live-Bereich trifft, der erst WAEHREND der Sperre entsteht (1605h).
+            Der Wartepunkt ist damit erfuellt, der Riegel bleibt trotzdem.
+
+            WARUM ER BLEIBT, mit der Einschraenkung dazu (1605h): Gegen einen
+            BEDINGUNGS-Fehler ist er KEIN zweiter Riegel — er liest dieselbe Zeile
+            `lockOverlayCoversScreen` wie die Stillstellung; faellt die eine,
+            fallen beide. Gegen einen MECHANISMUS-Fehler ist er sehr wohl einer:
+            traegt `inert`/`aria-hidden` in einem Browser nicht so wie in
+            Chromium, haelt er weiter, weil er gar nicht erst zeichnet. Und
+            gemessen ist NUR Chromium — Firefox und WebKit sind auf der
+            Pruef-Maschine nicht installiert. Er kostet eine Zeile.
+
+            KEINE NEUE AUFLOESE-BEDINGUNG. Kein „faellt weg, sobald WebKit
+            gemessen ist". Eine Zeile mit Verfallsdatum wird von allein falsch und
+            holt niemand ab — genau das ist hier passiert, in dieser Datei, an
+            dieser Stelle. Wer den Riegel doch ausbauen will, entscheidet das dann
+            und mit dem Stand von dann, nicht auf Zuruf einer alten Zeile.
+
+            live-region-ok: bewusster Sperr-Riegel (S16) — der Banner kommt mit dem
+            Entsperren, also mit dem Wechsel des ganzen Bildschirms (1745d). */}
+        {!lockOverlayCoversScreen && <GuardianCertBanner />}
+      </BannerRow>
       {/* 1966af: `overflow-y-clip` — was ein Bildschirm nach oben über seinen
-          Bereich hinaus zeichnet, wird abgeschnitten, statt über dem Hinweis zu
+          Bereich hinaus zeichnet, wird abgeschnitten, statt über der Zeile zu
           liegen; rollen lässt sich der Bereich dadurch nicht (anders als mit
-          `hidden`). Was fest am Fenster hängt, hält `--listen-notice-bottom`
-          vom Hinweis fern (`app/lib/listen-notice-inset.ts`). */}
+          `hidden`). Was fest am Fenster hängt, hält `--banner-row-bottom`
+          von der Zeile fern (`app/lib/banner-row-inset.ts`). */}
       <div className="flex-1 min-h-0 relative overflow-y-clip">
       {profilePicker && (
         <AfterPaint><ProfilePickerModal
@@ -3724,61 +3785,6 @@ export default function App() {
           }}
         /></AfterPaint>
       )}
-      {/* 1261b/38: Versions-Drift — stilles Auto-Update im Hintergrund (startSilentAutoUpdate in main.tsx), Hard-Block nach Frist. */}
-      {/* 1261c: Native-APK-Update via Play Store + Grace-Period (nur Android-Shell). */}
-      <NativeUpdateBanner />
-      {/* 493: Update der Desktop-Hülle (nur Aregoland-Desktop/Tauri). */}
-      <DesktopUpdateBanner />
-      {/* 1131b (S6): Dieses Gerät steht nicht mehr in der Geräte-Liste des
-          Kontos. App-weit, weil ein Hinweis nur in den Geräte-Einstellungen
-          niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
-          nichts — steht nur da, bis das Gerät wieder in der Liste steht. */}
-      <DeviceUnlistedBanner />
-      {/* 1247 (S6/P14): Die Anmeldung lief ohne Eigentums-Nachweis — der Server
-          stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
-          gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}
-      <ProofMissingBanner />
-      {/* 1562 (P14/P16): Die Konto-Beglaubigung dieses Fingerabdruck-Kontos
-          fehlt — ohne sie erkennt das eigene Kind die ANDEREN Geraete des
-          Verwalters nicht, und bei einem gesperrten Kind (FSK 6) wird daraus
-          `dropped`: es sieht nichts, und der Verwalter erfaehrt nichts. Stand
-          bis 1562 nur in der Familien-Sicht; wer die nie oeffnet, erfuhr es
-          nie. Traegt den Weg zurueck (ein Tipp) und geht von selbst weg.
-
-          NICHT HINTER EINER SPERRE (S16). Anders als seine beiden Nachbarn sagt
-          er etwas ueber eine BEZIEHUNG — „damit dein Kind …" verraet, dass
-          dieser Mensch ein Kind hat, der Kontakt-Wortlaut, dass er Kontakte
-          hat. Optisch deckt jede Sperre voll, im VORLESE-Baum stand er
-          trotzdem, und als `aria-live` wurde er dort sogar angesagt: kommt ein
-          Zweitgeraet dazu, waehrend das Geraet in der Tasche liegt, erfaehrt
-          das jeder, der es in der Hand haelt (gemessen, 1562ae).
-
-          DIESE ZEILE BLEIBT — und zwar dauerhaft, nicht bis zu einem naechsten
-          Ereignis. Sie stand hier zuerst mit einem Wartepunkt („faellt weg,
-          sobald 1605 gebaut und gemessen ist"). Beides ist eingetreten: 1605
-          legt hinter jeder Sperre alles stumm, und der Pruefer hat am ECHTEN
-          Zugaenglichkeits-Baum von Chromium gemessen, dass das auch einen
-          Live-Bereich trifft, der erst WAEHREND der Sperre entsteht (1605h).
-          Der Wartepunkt ist damit erfuellt, der Riegel bleibt trotzdem.
-
-          WARUM ER BLEIBT, mit der Einschraenkung dazu (1605h): Gegen einen
-          BEDINGUNGS-Fehler ist er KEIN zweiter Riegel — er liest dieselbe Zeile
-          `lockOverlayCoversScreen` wie die Stillstellung; faellt die eine,
-          fallen beide. Gegen einen MECHANISMUS-Fehler ist er sehr wohl einer:
-          traegt `inert`/`aria-hidden` in einem Browser nicht so wie in
-          Chromium, haelt er weiter, weil er gar nicht erst zeichnet. Und
-          gemessen ist NUR Chromium — Firefox und WebKit sind auf der
-          Pruef-Maschine nicht installiert. Er kostet eine Zeile.
-
-          KEINE NEUE AUFLOESE-BEDINGUNG. Kein „faellt weg, sobald WebKit
-          gemessen ist". Eine Zeile mit Verfallsdatum wird von allein falsch und
-          holt niemand ab — genau das ist hier passiert, in dieser Datei, an
-          dieser Stelle. Wer den Riegel doch ausbauen will, entscheidet das dann
-          und mit dem Stand von dann, nicht auf Zuruf einer alten Zeile.
-
-          live-region-ok: bewusster Sperr-Riegel (S16) — der Banner kommt mit dem
-          Entsperren, also mit dem Wechsel des ganzen Bildschirms (1745d). */}
-      {!lockOverlayCoversScreen && <GuardianCertBanner />}
       {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
           ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles
           Boot-Kritische (Sperre, Anruf, Update-Zwang, Meldungen) steht bewusst

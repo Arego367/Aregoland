@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useState, type ReactNode } from "react";
 import { WifiOff } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
@@ -11,7 +11,6 @@ import {
 } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import { earlyEventsOverflowed } from "@/app/lib/early-events";
-import { writeListenNoticeBottom } from "@/app/lib/listen-notice-inset";
 
 /** Marks an error as „the background piece could not be loaded" (see `App.tsx`). */
 export const PIECE_LOAD_ERROR = Symbol("aregoland.backgroundPieceLoad");
@@ -80,10 +79,12 @@ export function AfterPaint({ children }: { children: ReactNode }) {
  * scrolls to its newest message, and a notice inside that area ended up above
  * the visible part — hidden exactly where the user notices that nobody writes
  * (measured, 1966r). As its own row it stays on every screen and the screen
- * below gets shorter instead of covered. Nothing can scroll it away (`#root`
- * clips instead of hiding, `app-lock.css`), and nothing fixed to the window lies
- * over it: its lower edge is the top of every overlay form
- * (`listen-notice-inset.ts`, 1966af).
+ * below gets shorter instead of covered. It is one banner in that row, and the
+ * row — not this notice — carries what holds for all of them: a bound on its
+ * share of the window with a scrolling area inside (`BannerRow.tsx`, 1966an),
+ * and the lower edge at which every overlay form starts (`banner-row-inset.ts`,
+ * 1966af). Nothing can scroll it away either (`#root` clips instead of hiding,
+ * `app-lock.css`).
  *
  * A messenger that quietly does not connect is the worst failure: the user
  * reads it as „nobody wrote". So this stands app-wide as soon as the setup
@@ -112,30 +113,7 @@ export default function ListenLatchBanner() {
     return () => window.removeEventListener(EARLY_EVENTS_OVERFLOW_EVENT, onOverflow);
   }, []);
 
-  // 1966af: Die Unterkante des Hinweises an <html> schreiben — ab dort beginnt
-  // jede Fläche, die über der App liegt. Ohne Hinweis ist die Zeile 0 hoch
-  // (leerer Ansage-Bereich), dann gilt 0 und nichts verschiebt sich.
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    if (!row) return;
-    const write = () => {
-      const r = row.getBoundingClientRect();
-      writeListenNoticeBottom(r.height > 0 ? r.bottom : 0);
-    };
-    write();
-    const observer = new ResizeObserver(write);
-    observer.observe(row);
-    window.addEventListener("resize", write);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", write);
-      writeListenNoticeBottom(0);
-    };
-  }, []);
-
   return (
-    <div ref={rowRef} className="shrink-0">
     <LiveRegion tone="polite" className="px-3 pt-3">
       {reason && (
         <div className="max-w-2xl mx-auto">
@@ -163,6 +141,5 @@ export default function ListenLatchBanner() {
         </div>
       )}
     </LiveRegion>
-    </div>
   );
 }

@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { seedFreshDevice } from './seed-device';
 import { fixedSurfaces, surfaceForm } from './fixed-surfaces.mjs';
+import {
+  BOOT_WAIT_MS, LOAD_TITLE, PIECE, openView, screenNames, seed,
+} from './banner-row-helpers';
 
 /**
  * The shut-latch notice stays in view and on top — on EVERY view, whatever the
@@ -41,80 +42,6 @@ import { fixedSurfaces, surfaceForm } from './fixed-surfaces.mjs';
  * none of them is up here, and `listen-notice-cover.smoke.mjs` holds them apart.
  */
 
-const BOOT_WAIT_MS = 30_000;
-const DE = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
-const LOAD_TITLE = DE.listenLatch.loadTitle as string;
-const PIECE = '**/src/app/components/BackgroundPiece.tsx*';
-
-const SPACE_ID = 'latch-notice-space';
-const CHANNEL_ID = `ch-global-${SPACE_ID}`;
-const CHANNEL_NAME = 'Hinweis-Kanal';
-const GROUP_ID = 'latch-notice-group';
-
-interface Seeded { meId: string; peerId: string; peerName: string }
-
-async function seed(page: Page): Promise<Seeded> {
-  await page.goto('/');
-  const accounts = await page.evaluate(async () => {
-    const { deriveDeviceIdFromJwk } = await import('/src/app/auth/crypto.ts');
-    const make = async (displayName: string) => {
-      const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-      const publicKeyJwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
-      const privateKeyJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
-      return { displayName, publicKeyJwk, privateKeyJwk, deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), createdAt: new Date().toISOString() };
-    };
-    return { me: await make('Hinweis Tester'), peer: await make('Berta Beispiel') };
-  });
-  await seedFreshDevice(page, (s: {
-    me: { deviceId: string; displayName: string }; peer: { deviceId: string; displayName: string; publicKeyJwk: unknown };
-    space: { id: string; channel: string; channelName: string }; groupId: string;
-  }) => {
-    const now = new Date().toISOString();
-    localStorage.setItem('aregoland_identity', JSON.stringify(s.me));
-    localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: now, method: 'self' }));
-    localStorage.setItem('aregoland_onboarding_done', '1');
-    localStorage.setItem('aregoland_contacts', JSON.stringify([{
-      deviceId: s.peer.deviceId, displayName: s.peer.displayName, publicKeyJwk: s.peer.publicKeyJwk, addedAt: now,
-    }]));
-    localStorage.setItem('aregoland_contact_status', JSON.stringify({ [s.peer.deviceId]: 'mutual' }));
-    localStorage.setItem('aregoland_chats', JSON.stringify([{
-      id: s.peer.deviceId, name: s.peer.displayName, avatarUrl: '', isGroup: false, lastMessage: 'Hallo',
-      roomId: [s.peer.deviceId, s.me.deviceId].sort().join(':'), time: '10:00', sortKey: Date.now(), unreadCount: 0,
-    }]));
-    localStorage.setItem('aregoland_group_meta', JSON.stringify({ [s.groupId]: { id: s.groupId, name: 'Hinweis-Gruppe', createdAt: now } }));
-    localStorage.setItem('aregoland_group_members', JSON.stringify({ [s.groupId]: [
-      { deviceId: s.me.deviceId, displayName: s.me.displayName, role: 'owner' },
-      { deviceId: s.peer.deviceId, displayName: s.peer.displayName, role: 'member' },
-    ] }));
-    localStorage.setItem('aregoland_spaces', JSON.stringify([{
-      id: s.space.id, name: 'Hinweis-Haus', description: 'Test', template: 'school',
-      color: 'from-blue-600 via-purple-600 to-indigo-700', identityRule: 'real_name',
-      founderId: s.me.deviceId, createdAt: now, visibility: 'private', fsk: 18,
-      members: [{ deviceId: s.me.deviceId, displayName: s.me.displayName, role: 'founder', roles: ['founder'], joinedAt: now }],
-      posts: [],
-      channels: [{
-        id: s.space.channel, spaceId: s.space.id, name: s.space.channelName, isGlobal: true,
-        readRoles: ['founder', 'admin', 'guest'], writeRoles: ['founder', 'admin'], public: true, createdAt: now, unreadCount: 0,
-      }],
-      rooms: [], customRoles: [], tags: [],
-      features: {
-        channels: true, rooms: true, tasks: true, events: true, news: true, timetable: true,
-        absence: true, customRoles: true, fsk: true, publicVisibility: true, identityRule: true,
-      },
-    }]));
-    localStorage.setItem('aregoland_spaces_order', JSON.stringify([s.space.id]));
-  }, { ...accounts, space: { id: SPACE_ID, channel: CHANNEL_ID, channelName: CHANNEL_NAME }, groupId: GROUP_ID }, 'latch-notice-views');
-  return { meId: accounts.me.deviceId, peerId: accounts.peer.deviceId, peerName: accounts.peer.displayName };
-}
-
-/** The view names — from the running app's own screen directory. */
-async function screenNames(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
-    const { SCREEN_CHUNKS } = await import('/src/app/screen-chunks.ts');
-    return ['dashboard', ...Object.keys(SCREEN_CHUNKS)];
-  });
-}
-
 interface NoticeState { top: number; bottom: number; covered: string[] }
 
 /** Where the notice is, and which of its sample points something else covers. */
@@ -141,19 +68,27 @@ async function noticeState(page: Page): Promise<NoticeState> {
   });
 }
 
-/** Everything a view could do to the notice from inside, done at once. */
+/**
+ * Everything a view could do to the notice from inside, done at once — and
+ * afterwards the banner row is put back to its own top. The row IS allowed to
+ * scroll inside itself (that is how a banner too tall for its bound stays
+ * readable, 1966an); what must not happen is the row moving, or the view
+ * pushing it out of sight.
+ */
 async function attackFromInside(page: Page): Promise<void> {
   await page.getByText(LOAD_TITLE, { exact: true }).evaluate((title) => {
     for (let el: HTMLElement | null = title.parentElement; el; el = el.parentElement) {
       el.scrollTop = 100_000;
       el.scrollLeft = 100_000;
     }
-    const area = document.querySelector<HTMLElement>('#root [data-live-region]')?.closest('div.shrink-0')?.nextElementSibling as HTMLElement | null;
+    const row = document.querySelector<HTMLElement>('[data-banner-row]');
+    const area = row?.nextElementSibling as HTMLElement | null;
     const all = area ? area.querySelectorAll<HTMLElement>('*') : document.querySelectorAll<HTMLElement>('body *');
     all[all.length - 1]?.scrollIntoView({ block: 'end' });
     all[0]?.scrollIntoView({ block: 'start' });
     window.scrollTo(0, 100_000);
     document.scrollingElement?.scrollTo(0, 100_000);
+    if (row) { row.scrollTop = 0; row.scrollLeft = 0; }
   });
 }
 
@@ -176,9 +111,6 @@ async function fixedOverNotice(page: Page): Promise<string[]> {
 }
 
 async function checkView(page: Page, label: string): Promise<void> {
-  // The boot splash fades out after the first app frame and removes itself
-  // (`boot-splash.ts`) — it is the start, not a surface over the view.
-  await page.waitForFunction(() => !document.getElementById('boot-splash'), null, { timeout: BOOT_WAIT_MS });
   const before = await noticeState(page);
   expect(before.top, `${label}: the notice is above the window`).toBeGreaterThanOrEqual(0);
   expect(before.covered, `${label}: something lies over the notice`).toEqual([]);
@@ -189,14 +121,6 @@ async function checkView(page: Page, label: string): Promise<void> {
   expect(after.covered, `${label}: after scrolling something lies over the notice`).toEqual([]);
 }
 
-/** Land on a view through the remembered spot, the way a restart does. */
-async function landOn(page: Page, spot: Record<string, unknown>): Promise<void> {
-  await page.evaluate((s) => {
-    localStorage.setItem('aregoland_last_spot', JSON.stringify({ ...s, at: Date.now() }));
-  }, spot);
-  await page.reload();
-  await page.waitForFunction((screen) => document.documentElement.dataset.screen === screen, spot.screen, { timeout: BOOT_WAIT_MS });
-}
 
 test('every screen, the chat and a house channel: the notice stays in view and on top', async ({ page }) => {
   test.setTimeout(600_000);
@@ -211,27 +135,7 @@ test('every screen, the chat and a house channel: the notice stays in view and o
   const checked: string[] = [];
 
   for (const screen of screens) {
-    if (screen === 'qrcode') {
-      await landOn(page, { screen: 'dashboard' });
-      await page.getByRole('button', { name: DE.common.menu }).first().click({ timeout: BOOT_WAIT_MS });
-      await page.getByRole('menuitem', { name: DE.common.qrCode }).first().click();
-      await page.waitForFunction(() => document.documentElement.dataset.screen === 'qrcode', null, { timeout: BOOT_WAIT_MS });
-      // The menu fades out and holds the app still until it is gone.
-      await expect(page.getByRole('menu')).toHaveCount(0, { timeout: BOOT_WAIT_MS });
-      await page.waitForFunction(() => document.body.style.pointerEvents !== 'none', null, { timeout: BOOT_WAIT_MS });
-    } else if (screen === 'chatConversation') {
-      await landOn(page, { screen, chat: { id: s.peerId, name: s.peerName, avatarUrl: '', isGroup: false, roomId: [s.peerId, s.meId].sort().join(':') } });
-      await expect(page.getByRole('textbox').last(), 'the chat did not open').toBeVisible({ timeout: BOOT_WAIT_MS });
-    } else if (screen === 'groupProfile') {
-      await landOn(page, { screen, groupId: GROUP_ID });
-      await expect(page.getByText('Hinweis-Gruppe').first(), 'the group profile did not open').toBeVisible({ timeout: BOOT_WAIT_MS });
-    } else if (screen === 'spaces') {
-      // The house channel — the view of 1966af.
-      await landOn(page, { screen, space: { spaceId: SPACE_ID, channelId: CHANNEL_ID } });
-      await expect(page.locator('header').getByText(CHANNEL_NAME), 'the house channel did not open').toBeVisible({ timeout: BOOT_WAIT_MS });
-    } else {
-      await landOn(page, { screen });
-    }
+    await openView(page, screen, s);
     await checkView(page, screen);
     checked.push(screen);
   }

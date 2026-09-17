@@ -133,13 +133,13 @@ function ToastItem({ toast }: { toast: ActiveAppToast }) {
  * Store, `lib/app-toast.ts`). Der Host abonniert den zentralen Store
  * (`showAppToast`) und rendert pro Toast einen eigenen Auto-Dismiss-Timer.
  * Genau EINMAL in App.tsx gerendert. 1966af: Steht der Hinweis „Nachrichten
- * kommen gerade nicht an", beginnen die Toasts unter ihm (`--listen-notice-bottom`).
+ * kommen gerade nicht an", beginnen die Toasts unter ihm (`--banner-row-bottom`).
  */
 export default function AppToastHost() {
   const [toasts, setToasts] = useState<ActiveAppToast[]>([]);
   useEffect(() => subscribeAppToast(setToasts), []);
   return (
-    <div className="fixed top-[max(1rem,env(safe-area-inset-top),calc(var(--listen-notice-bottom,0px)_+_0.5rem))] start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[300] flex flex-col items-center gap-2 w-max max-w-[min(24rem,calc(100vw-2rem))] pointer-events-none">
+    <div className="fixed top-[max(1rem,env(safe-area-inset-top),calc(var(--banner-row-bottom,0px)_+_0.5rem))] start-1/2 -translate-x-1/2 rtl:translate-x-1/2 z-[300] flex flex-col items-center gap-2 w-max max-w-[min(24rem,calc(100vw-2rem))] pointer-events-none">
       {/* Die Toasts erscheinen IN zwei stehenden Ansage-Bereichen (0.1.64), einer je
           Ton: ein Toast kommt samt Text herein und wäre als eigene Live-Region
           stumm (1745m). Die Bereiche stehen mit dem Host für das ganze App-Leben da;

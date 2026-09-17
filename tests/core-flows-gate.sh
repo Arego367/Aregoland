@@ -2008,6 +2008,9 @@ SMOKE_TESTS=(
   #        zu rollen. Gegenproben je rot: ein Anruf-Fenster zurueck auf
   #        `fixed inset-0`, `#root` zurueck auf nur `hidden`, `inset-gate` an
   #        einem Dialog.
+  #        1966an: dazu die Banner-Zeile selbst — jedes app-weite Banner steht
+  #        darin und keins darunter im Bildschirm-Bereich, und die Zeile traegt
+  #        ihre Grenze, ihr Rollen und ihre Unterkante.
   tests/listen-notice-cover.smoke.mjs
   # DEMO-SPRACHE — der Demo-Modus stellt den laufenden Wortschatz UM, statt ihn
   #        nur in den Speicher zu schreiben. Der alte Weg (`writeLocal
@@ -9174,6 +9177,19 @@ PLAYWRIGHT_TESTS=(
   #        Hinweis. Gegenproben: `#root` nur `hidden` → Haus-Kanal rot;
   #        `inset-visible` oben auf 0 → Formen rot.
   tests/listen-notice-views.spec.ts
+  # REFLOW BEI 400 % — die Banner-Zeile der Schale nimmt hoechstens ihren Anteil
+  #        am Fenster, der Rest bleibt dem Bildschirm (1966an, R5/WCAG 1.4.10).
+  #        Vorher: bei 320 x 256 CSS-px war der Riegel-Hinweis allein 423 px hoch,
+  #        der Bildschirm-Bereich 0 px auf ALLEN 19 Ansichten — nichts erreichbar,
+  #        und der Hinweis selbst abgeschnitten und nicht zu rollen (P14 dazu).
+  #        Geprueft je Ansicht: Zeile <= Anteil, Bereich >= Rest, letztes Element
+  #        der Ansicht erreichbar; dazu Text bis zum Ende lesbar, „Neu laden"
+  #        drueckbar, Konto-Menue zu oeffnen und sein Eintrag erreichbar, und ein
+  #        5000-px-Banner in der Zeile haelt dieselbe Grenze — die Zusage haengt
+  #        also nicht an den heutigen Texten. Gegenproben: Grenze aus der Zeile
+  #        genommen → drei Faelle rot (Menue nicht einmal antippbar); nur das
+  #        Rollen in der Zeile genommen → Text-Fall rot.
+  tests/banner-row-reflow.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)

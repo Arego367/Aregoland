@@ -131,23 +131,23 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  */
 /*
  * 1966af: Oben endet die sichtbare Fläche am Hinweis „Nachrichten kommen gerade
- * nicht an" (`--listen-notice-bottom`, `app/lib/listen-notice-inset.ts`), wie sie
+ * nicht an" (`--banner-row-bottom`, `app/lib/banner-row-inset.ts`), wie sie
  * unten an der Tastatur endet — ohne Hinweis 0. Die Mitte der Karten liegt darum
  * in der Mitte zwischen beiden, und der Deckel zieht beide ab. Die festen
  * Positionen stehen als EIN Stück (`fixed` samt Kante und Deckel), damit
  * `tests/listen-notice-cover.smoke.mjs` jede `fixed`-Fläche an ihrer Stelle
  * ganz sieht.
  */
-const KB_TOP_SM = 'sm:top-[calc(50%_+_(var(--listen-notice-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)]';
+const KB_TOP_SM = 'sm:top-[calc(50%_+_(var(--banner-row-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)]';
 /** Immer zentrierte Karte. */
 const FIXED_CENTER =
-  'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 top-[calc(50%_+_(var(--listen-notice-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--listen-notice-bottom,0px)))]';
+  'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 top-[calc(50%_+_(var(--banner-row-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
 /** Unten klebendes Blatt, bis 92 % hoch. */
 const FIXED_SHEET_92 =
-  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)_-_var(--listen-notice-bottom,0px)))]';
+  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
 /** Unten klebendes Blatt, bis 90 % hoch (ab `sm:` zentriert). */
 const FIXED_SHEET_90 =
-  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--listen-notice-bottom,0px)))]';
+  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
