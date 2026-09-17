@@ -125,10 +125,15 @@ function MenuAction({ action }: { action: AppMenuAction }) {
         }}
         className={cn(
           MENU_ITEM_BASE,
-          itemToneClass(action),
-          action.active && !action.danger && !action.warning && "text-accent",
-          disabled &&
-            "opacity-50 cursor-not-allowed data-[highlighted]:bg-transparent data-[highlighted]:text-fg-muted",
+          // A locked entry dims its TEXT, not its opacity (0.1.33): half
+          // opacity put the one sentence that explains the lock at 3.43 : 1 in
+          // the light theme, under the 4.5 : 1 text needs (R5). The muted role
+          // REPLACES the tone — a red „Löschen" that deletes nothing shouts
+          // louder than it can act.
+          disabled
+            ? "text-fg-muted cursor-not-allowed data-[highlighted]:bg-transparent data-[highlighted]:text-fg-muted"
+            : itemToneClass(action),
+          !disabled && action.active && !action.danger && !action.warning && "text-accent",
         )}
       >
         {Icon && <Icon size={18} aria-hidden="true" className="shrink-0" />}
