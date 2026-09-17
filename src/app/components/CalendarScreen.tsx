@@ -1576,7 +1576,9 @@ export default function CalendarScreen({
     // damit `spaceEvents` neu rechnet (neue Raum-Termin-Posts live anzeigen),
     // auch wenn die Raum-Stammdaten gleich bleiben und `sync` via setLayers
     // `prev` zurückgibt.
-    const onSpacesChanged = () => { sync(); setSpacesVersion((v) => v + 1); };
+    // 1774: der Filter hängt auch an den Mitglieder-Listen (ein Verwalter tritt
+    // einem Haus bei oder aus) — darum hier mit neu lesen.
+    const onSpacesChanged = () => { sync(); setSpacesVersion((v) => v + 1); setVisibleSpaceIdsState(loadCalendarSpaceFilter()); };
     const unsubscribe = subscribeSpacesChanged(onSpacesChanged);
     return unsubscribe;
   }, []);

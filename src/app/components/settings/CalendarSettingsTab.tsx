@@ -75,6 +75,7 @@ import {
 } from "@/app/lib/calendar-sync";
 import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-scheduler";
 import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
+import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { writeLocal } from "@/app/lib/local-store";
 import { CALENDAR_EVENTS_KEY as CAL_EVENTS_KEY } from "@/app/lib/calendar-events-store";
@@ -210,7 +211,10 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
     window.addEventListener("aregoland-calendar-layers-changed", refresh);
     window.addEventListener("aregoland:calendar-subscriptions-changed", refresh);
     window.addEventListener("aregoland-child-settings-changed", refreshFilter);
+    // 1774: der Filter hängt auch an den Mitglieder-Listen der Häuser.
+    const unsubscribeSpaces = subscribeSpacesChanged(refreshFilter);
     return () => {
+      unsubscribeSpaces();
       window.removeEventListener("aregoland-calendar-layers-changed", refresh);
       window.removeEventListener("aregoland:calendar-subscriptions-changed", refresh);
       window.removeEventListener("aregoland-child-settings-changed", refreshFilter);

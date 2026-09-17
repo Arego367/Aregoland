@@ -9,6 +9,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent } from "@/app/types";
 import { isChildAccount, isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { loadScopedGuardianSpaceFilter } from "@/app/lib/guardian-calendar-scope";
 
 const OUTBOX_KEY = localKey("aregoland_calendar_proposals_outbox", {
   stays: "unserved",
@@ -183,10 +184,12 @@ export function saveVisibleSpaceIds(ids: string[] | null): void {
 
 /**
  * Die Liste, die für DIESES Konto im Kalender wirkt: nur ein Kind-Konto wird
- * eingeengt, jedes andere bekommt `null` (kein Filter).
+ * eingeengt, jedes andere bekommt `null` (kein Filter). Eingeengt wird nur bei
+ * Häusern, in denen ein Verwalter ist — ein Haus ohne Verwalter bleibt immer
+ * sichtbar (`guardian-calendar-scope.ts`).
  */
 export function loadCalendarSpaceFilter(): string[] | null {
-  return isChildAccount() ? loadVisibleSpaceIds() : null;
+  return isChildAccount() ? loadScopedGuardianSpaceFilter(loadVisibleSpaceIds()) : null;
 }
 
 /**

@@ -206,24 +206,33 @@ function putSpaces(childId: string, ids: string[] | null, at: string): boolean {
 }
 
 /**
- * Was aus einer Auswahl im Familien-Reiter wird. `own` sind die Räume, die
- * dieser Verwalter anbietet, `held` die Auswahl, die gerade für das Kind steht,
- * `next` die neue Auswahl aus `own`.
+ * Was aus einer Auswahl im Familien-Reiter wird. `own` sind ALLE Häuser dieses
+ * Verwalters, `offered` die davon, in denen auch das Kind ist — nur über die
+ * bestimmt er (1774, `guardian-calendar-scope.ts`). `held` ist die Auswahl, die
+ * gerade für das Kind steht, `next` die neue Auswahl aus `offered`.
  *
- * Räume, die ein ANDERER Verwalter freigegeben hat und die hier nicht angeboten
- * werden (1707), bleiben freigegeben — sonst nähme jede Änderung hier sie still
- * weg.
+ * Räume, die ein ANDERER Verwalter freigegeben hat und die nicht zu diesem
+ * gehören (1707), bleiben freigegeben — sonst nähme jede Änderung hier sie still
+ * weg. Eigene Häuser, die nicht angeboten werden, fallen heraus: dort ist das
+ * Kind nicht, eine Wahl über sie bewirkt nichts.
  *
- * Alles ausgewählt heißt „keine Auswahl" — `null`, nicht die volle Liste
- * (1774). Die Liste hielte jedes Haus draußen, das später dazukommt, und ließe
- * sich nie wieder loswerden. Steht eine Freigabe eines anderen Verwalters darin,
- * bleibt es eine Liste: seine Vorgabe nimmt dieser Griff nicht weg.
+ * Alles Angebotene ausgewählt heißt „keine Auswahl" — `null`, nicht die volle
+ * Liste (1774). Die Liste hielte jedes gemeinsame Haus draußen, das später
+ * dazukommt, und ließe sich nie wieder loswerden. Steht eine Freigabe eines
+ * anderen Verwalters darin, bleibt es eine Liste: seine Vorgabe nimmt dieser
+ * Griff nicht weg.
  */
-export function mergeVisibleSpacesSelection(own: readonly string[], held: readonly string[] | null, next: readonly string[]): string[] | null {
+export function mergeVisibleSpacesSelection(
+  own: readonly string[],
+  offered: readonly string[],
+  held: readonly string[] | null,
+  next: readonly string[],
+): string[] | null {
   const ownSet = new Set(own);
   const foreign = (held ?? []).filter((id) => !ownSet.has(id));
-  if (foreign.length === 0 && own.every((id) => next.includes(id))) return null;
-  return [...next, ...foreign.filter((id) => !next.includes(id))];
+  if (foreign.length === 0 && offered.every((id) => next.includes(id))) return null;
+  const chosen = next.filter((id) => offered.includes(id));
+  return [...chosen, ...foreign.filter((id) => !chosen.includes(id))];
 }
 
 /** Eigene Verwalter-Handlung: Kalender-Layer setzen und verteilen. */

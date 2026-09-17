@@ -1,7 +1,8 @@
 /**
  * Test-Helfer zu `kalender-ebenen-filter.spec.ts` (5 Alltag Modul.md 5.54).
  *
- * Ein Kind-Konto in zwei eigenen Häusern mit je einem Termin heute. Seine
+ * Ein Kind-Konto in zwei Häusern, in denen auch seine Verwalterin ist, mit je
+ * einem Termin heute. Seine
  * Ebenen-Einträge tragen eine eigene Wahl: „Schulklasse 4b" sichtbar mit eigener
  * Farbe, „Fussball Jugend" ausgeschaltet mit eigener Farbe. Die angekommene
  * Verwalter-Liste enthält nur eine fremde Kennung — beide Häuser sind also
@@ -33,7 +34,12 @@ function space(id: string, name: string, color: string, title: string) {
     name,
     color,
     founderId: 'AL-TEST-KIND-0001',
-    members: [{ deviceId: 'AL-TEST-KIND-0001', displayName: 'Kind', role: 'founder', roles: ['founder'] }],
+    // Die Verwalterin ist Mitglied: ihre Liste wirkt nur auf gemeinsame Häuser
+    // (1774, `guardian-calendar-scope.ts`) — ohne sie gäbe es nichts einzuengen.
+    members: [
+      { deviceId: 'AL-TEST-KIND-0001', displayName: 'Kind', role: 'founder', roles: ['founder'] },
+      { deviceId: 'AL-TEST-MAMA-0002', displayName: 'Mama', role: 'member', roles: ['member'] },
+    ],
     channels: [],
     posts: [{ id: `post-${id}`, badge: 'event', title, eventDate: iso(new Date()), eventTime: '10:00' }],
   };

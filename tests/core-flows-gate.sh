@@ -7931,7 +7931,10 @@ SMOKE_TESTS=(
   #        Gegenproben, je an IHREM Halt rot: Regel gibt nie null -> 1a; Kind
   #        nimmt null nicht an -> 1b; Hinweis am Merker statt am Wert -> 1b;
   #        Voll-Stand ohne Ruecknahme -> 1d; nur eine Kennung geraeumt -> 1c;
-  #        Topf weist null ab -> 1d.
+  #        Topf weist null ab -> 1d. Seit 1774h auch die Regel „nur gemeinsame
+  #        Haeuser" (Teil 2): Haeuser ohne Verwalter nicht zugefuegt -> 2a+2b;
+  #        Geschwister-Geraete ignoriert -> 2a+2c; Kind-Filter roh -> 2b;
+  #        Angebot als eigene Menge -> 2d.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~1 s.
   tests/kalender-ebenen-verwalter.smoke.mjs
 
@@ -9054,6 +9057,23 @@ PLAYWRIGHT_TESTS=(
   #       ChoicePills as before the fix (671091bd^) -> 4/4 red. Healthy: 3/3
   #       green under CI=1, ~30 s. No signaling, no WebRTC.
   tests/child-value-unknown.spec.ts
+  # DER KALENDER-AUSSCHNITT DES VERWALTERS (1774) — am echt gerenderten
+  #       Familien-Reiter und Kalender. Der Verwalter bestimmt nur ueber Haeuser,
+  #       in denen er UND das Kind sind (Aras 1774g); ein Haus ohne Verwalter
+  #       faellt nie aus dem Kalender des Kindes. Gemessen hatte der Pruefer das
+  #       Gegenteil: der Reiter bot die eigenen Haeuser an, und beim ersten Tipp
+  #       verschwanden Schulklasse und Verein. Faelle: nur das gemeinsame Haus
+  #       wird angeboten, alles gewaehlt heisst keine Liste (Spiegel), ohne
+  #       gemeinsames Haus sagt der Reiter es; beim Kind stehen in der Verfassung
+  #       der Messung beide Termine wieder, die Gegenprobe (Verwalterin in der
+  #       Schulklasse) blendet genau den einen aus. Gegenproben: Kind-Filter roh
+  #       -> 2 rot; Angebot aus allen Verwalter-Haeusern -> 1 rot. ~35 s.
+  tests/kalender-verwalter-ausschnitt.spec.ts
+  # EIN LESE-WEG LOESCHT NICHTS (1775) — der Kalender-Filter wirkt nur auf die
+  #       Anzeige, die Ebenen-Eintraege des Kindes samt Wahl bleiben liegen. Seit
+  #       1774 sind die Haeuser im Einhaeng-Helfer gemeinsame (die Verwalterin
+  #       ist Mitglied), sonst gaebe es nichts einzuengen: ohne das -> 2 rot.
+  tests/kalender-ebenen-filter.spec.ts
   # DER NAME IN DER VERWALTER-INBOX (1714bt, Fall C) — dieselbe Bruchart wie
   #       der Verlauf darueber, eine Zeile hoeher: die Karte nannte den
   #       Anklopfenden mit dem ROHEN Leitungs-Namen. Faellt der leer aus, setzt

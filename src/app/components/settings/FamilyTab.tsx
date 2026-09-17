@@ -110,9 +110,10 @@ import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { markChildDeviceForResend, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
 import { writeGuardianSettingsMirror, writeVisibleSpacesMirror, mergeVisibleSpacesSelection, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
+import { spacesSharedWithChild, type ScopeMember } from "@/app/lib/guardian-calendar-scope";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
 import { getChildPublicKey, getChildProfile } from "@/app/lib/guardian-children";
-import { pickByChildAlias } from "@/app/lib/child-device-aliases";
+import { pickByChildAlias, childDeviceAliases } from "@/app/lib/child-device-aliases";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { loadGuardianAuditEntries, GUARDIAN_AUDIT_UPDATED_EVENT, type GuardianAuditEntry } from "@/app/lib/guardian-audit-local";
@@ -384,7 +385,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [revokeReleaseTarget, setRevokeReleaseTarget] = useState<{ deviceId: string; name: string } | null>(null);
   const [revokeReleaseBusy, setRevokeReleaseBusy] = useState(false);
   const [childVisibleSpaceIds, setChildVisibleSpaceIds] = useState<string[] | null>(null);
-  const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string }[]>([]);
+  const [parentSpaces, setParentSpaces] = useState<{ id: string; name: string; color?: string; members?: ScopeMember[] }[]>([]);
   const [childNameSaving, setChildNameSaving] = useState(false);
   const childAvatarInputRef = useRef<HTMLInputElement>(null);
   const [guardianNames, setVerwalterNames] = useState<{ id: string; name: string }[]>([]);
@@ -1132,11 +1133,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       const ids = pickByChildAlias<string[]>(map, child.child_id, { groupId: child.group_id, alId: child.al_id });
       setChildVisibleSpaceIds(Array.isArray(ids) ? ids : null);
     } catch { setChildVisibleSpaceIds(null); }
-    // Räume des Verwalters laden — Quelle für die Multi-Select-Liste
+    // Räume des Verwalters laden — Quelle für die Multi-Select-Liste. Die
+    // Mitglieder braucht die Auswahl: angeboten werden nur Häuser, in denen
+    // auch das Kind ist (1774, `spacesSharedWithChild`).
     try {
       const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') ?? '[]');
       setParentSpaces(Array.isArray(spaces)
-        ? spaces.map((s: { id: string; name: string; color?: string }) => ({ id: s.id, name: s.name, color: s.color }))
+        ? spaces.map((s: { id: string; name: string; color?: string; members?: ScopeMember[] }) => ({ id: s.id, name: s.name, color: s.color, members: s.members }))
         : []);
     } catch { setParentSpaces([]); }
     // Aufgabe 80: zuletzt gesetzte Verwalter-Einstellungen für dieses Kind laden.
@@ -1274,6 +1277,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const groupId = activeChild.group_id ?? activeChild.child_id;
     const groupDevices = linkedChildren.filter(c => (c.group_id ?? c.child_id) === groupId);
     const childFsk = Math.max(activeChild.fsk_stufe ?? 0, ...groupDevices.map(d => d.fsk_stufe ?? 0));
+    // 1774: Der Verwalter bestimmt nur über Häuser, in denen er UND das Kind
+    // sind. Die Häuser, in denen nur das Kind ist, kennt er nicht und soll sie
+    // nicht kennen (R2) — beim Kind bleiben sie immer sichtbar.
+    const sharedSpaces = spacesSharedWithChild(parentSpaces, [
+      ...groupDevices.map(d => d.child_id),
+      ...childDeviceAliases(activeChild.child_id, { groupId: activeChild.group_id, alId: activeChild.al_id }),
+    ]);
+    const sharedSpaceIds = sharedSpaces.map(sp => sp.id);
+    const shownVisibleSpaceIds = (childVisibleSpaceIds ?? sharedSpaceIds).filter(id => sharedSpaceIds.includes(id));
     const isFsk16Plus = childFsk >= 16;
     // 987 (Aras-Grundsatz aus 921): Ab FSK 12 ist das Kind eigenständig — der
     // Verwalter kann an SEINEM Konto nichts mehr ändern. Diese Seite wird ab hier
@@ -1823,7 +1835,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       // Aufgabe 1083: Eltern-Whitelist welche Raum-Layer das Kind im Kalender sieht.
       // Die Auswahl aktualisiert die parent-seitige Map und schickt sie via /child-settings/update an das Kind.
       // Was daraus wird — Liste oder „keine Auswahl" —, steht in `mergeVisibleSpacesSelection`.
-      const gesamt = mergeVisibleSpacesSelection(parentSpaces.map(sp => sp.id), childVisibleSpaceIds, next);
+      const gesamt = mergeVisibleSpacesSelection(parentSpaces.map(sp => sp.id), sharedSpaceIds, childVisibleSpaceIds, next);
       setChildVisibleSpaceIds(gesamt);
       const at = new Date().toISOString();
       writeVisibleSpacesMirror(activeChild.child_id, gesamt, at);
@@ -2647,18 +2659,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
 
               {/* Sichtbare Kalender-Layer (Aufgabe 1083) — Eltern-Whitelist welche
                   Räume das Kind im Kalender sieht. 510i: Struktur A — aufklappbare
-                  Karte, Schalter je Raum als kanonische SettingRow. */}
+                  Karte, Schalter je Raum als kanonische SettingRow. 1774: nur
+                  gemeinsame Häuser — Titel und Text sagen, dass das ein
+                  Ausschnitt ist. */}
               <CollapsibleSection
                 variant="card"
-                title={t('settings.childCalendarLayersTitle')}
+                title={t('settings.childCalendarSharedTitle')}
                 leading={<SectionTile icon={Layers} tone="blue" />}
                 isOpen={openChildSection === 'calendarLayers'}
                 onToggle={() => toggleChildSection('calendarLayers')}
               >
                 <div className="p-3 space-y-3">
-                  <p className="text-xs text-fg-muted">{t('settings.childCalendarLayersDesc')}</p>
-                  {parentSpaces.length === 0 ? (
-                    <p className="text-xs text-fg-muted text-center py-4">{t('settings.childCalendarLayersEmpty')}</p>
+                  <p className="text-xs text-fg-muted">{t('settings.childCalendarSharedDesc', { name: childDisplayName })}</p>
+                  {sharedSpaces.length === 0 ? (
+                    <p className="text-xs text-fg-muted text-center py-4">{t('settings.childCalendarSharedEmpty', { name: childDisplayName })}</p>
                   ) : (
                     // Mehrere aus einer festen Menge → Mehrfachauswahl (0.1.38),
                     // Form `list`. Vorher eine Schalter-Zeile je Raum ohne
@@ -2668,19 +2682,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     // das wird hier zur vollen Liste aufgeloest.
                     <SettingsCard padding="sm">
                       <MultiSelect
-                        options={parentSpaces.map(sp => ({
+                        options={sharedSpaces.map(sp => ({
                           value: sp.id,
                           label: sp.name,
                           disabled: childSettingSaving,
                         }))}
-                        value={childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)}
+                        value={shownVisibleSpaceIds}
                         onChange={handleSetVisibleSpaces}
-                        ariaLabel={t('settings.childCalendarLayersTitle')}
+                        ariaLabel={t('settings.childCalendarSharedTitle')}
                         form="list"
                         selectAll
                         summary={t('settings.childCalendarLayersSummary', {
-                          selected: (childVisibleSpaceIds ?? parentSpaces.map(sp => sp.id)).length,
-                          total: parentSpaces.length,
+                          selected: shownVisibleSpaceIds.length,
+                          total: sharedSpaces.length,
                         })}
                       />
                     </SettingsCard>

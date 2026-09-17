@@ -14,6 +14,21 @@
 //         des Kindes („null") wird übernommen;
 //      d) ein zweites eigenes Gerät des Verwalters bekommt die Rücknahme über
 //         den Geräte-Abgleich, auch als Voll-Stand.
+//   2. Nur gemeinsame Häuser (Aras, 1774g). Ein Haus, in dem kein Verwalter
+//      ist, fällt nie aus dem Kalender des Kindes; über gemeinsame bestimmt der
+//      Verwalter weiter; eine Liste von vorher heilt ohne Zutun.
+//      a) die Regel beim Kind, rein: Häuser ohne Verwalter kommen zur Liste,
+//         gemeinsame nur, wenn freigegeben; `null` bleibt `null`; ein Verwalter
+//         als belegtes Geschwister-Gerät zählt als Mitglied;
+//      b) gefahren über die echte Lese-Stelle aller Kalender-Flächen
+//         (`loadCalendarSpaceFilter` + `filterBySpaceFilter`) mit der Verfassung
+//         aus der Messung: Liste `["sp-1"]` mit nur fremden Kennungen, Kind in
+//         zwei eigenen Häusern → beide Häuser stehen wieder da; ein Erwachsener
+//         wird nie gefiltert;
+//      c) der Verwalter bekommt nur Häuser angeboten, in denen das Kind ist
+//         (auch über ein Geschwister-Gerät des Kindes);
+//      d) seine Auswahl: nicht angebotene eigene Häuser fallen heraus und
+//         halten die Liste nicht fest.
 //
 // Läuft als:  npx tsx tests/kalender-ebenen-verwalter.smoke.mjs
 
@@ -44,6 +59,8 @@ const {
   initGuardianMirrorSync, CHILD_VISIBLE_SPACES_KEY,
 } = await import("../src/app/lib/guardian-mirror.ts");
 const { buildFullState, applySyncState } = await import("../src/app/lib/sync-engine.ts");
+const { scopeGuardianSpaceFilter, spacesSharedWithChild } = await import("../src/app/lib/guardian-calendar-scope.ts");
+const { loadCalendarSpaceFilter, filterBySpaceFilter } = await import("../src/app/lib/calendar-proposals.ts");
 initGuardianMirrorSync();
 
 let failed = 0;
@@ -61,11 +78,11 @@ const t3 = "2026-09-17T10:10:00.000Z";
 
 // ── 1a) Auswahl-Regel ─────────────────────────────────────────────────────────
 const own = ["sp-1", "sp-2"];
-ok(mergeVisibleSpacesSelection(own, null, ["sp-1", "sp-2"]) === null, "1a alles ausgewählt ohne Auswahl → null");
-ok(mergeVisibleSpacesSelection(own, ["sp-1"], ["sp-2", "sp-1"]) === null, "1a alles wieder ausgewählt → null, nicht die volle Liste");
-ok(eq(mergeVisibleSpacesSelection(own, null, ["sp-1"]), ["sp-1"]), "1a eins abgewählt → Liste");
-ok(eq(mergeVisibleSpacesSelection(own, ["sp-1"], []), []), "1a alles abgewählt → leere Liste, nicht null");
-ok(eq(mergeVisibleSpacesSelection(own, ["sp-1", "b-haus"], ["sp-1", "sp-2"]), ["sp-1", "sp-2", "b-haus"]),
+ok(mergeVisibleSpacesSelection(own, own, null, ["sp-1", "sp-2"]) === null, "1a alles ausgewählt ohne Auswahl → null");
+ok(mergeVisibleSpacesSelection(own, own, ["sp-1"], ["sp-2", "sp-1"]) === null, "1a alles wieder ausgewählt → null, nicht die volle Liste");
+ok(eq(mergeVisibleSpacesSelection(own, own, null, ["sp-1"]), ["sp-1"]), "1a eins abgewählt → Liste");
+ok(eq(mergeVisibleSpacesSelection(own, own, ["sp-1"], []), []), "1a alles abgewählt → leere Liste, nicht null");
+ok(eq(mergeVisibleSpacesSelection(own, own, ["sp-1", "b-haus"], ["sp-1", "sp-2"]), ["sp-1", "sp-2", "b-haus"]),
   "1a Freigabe eines anderen Verwalters bleibt stehen und hält die Liste");
 
 // ── 1b) Kind-Gerät ────────────────────────────────────────────────────────────
@@ -115,6 +132,60 @@ adoptVisibleSpaces(CHILD, ["sp-1"], t1);
 ok(eq(spacesMap()[CHILD], ["sp-1"]), "1d zweites Gerät hält noch die alte Liste");
 await applySyncState(full, "test");
 ok(Object.keys(spacesMap()).length === 0, "1d zweites Gerät übernimmt die Rücknahme");
+
+// ── 2a) Regel beim Kind, rein ────────────────────────────────────────────────
+const member = (deviceId, siblings = []) => ({ deviceId, memberDevices: { devices: siblings.map((d) => ({ deviceId: d })) } });
+const G1_PHONE = "verwalter-eins-handy";
+const kindHaus1 = { id: "kind-haus-1", members: [member(CHILD), member("lehrerin")] };
+const kindHaus2 = { id: "kind-haus-2", members: [member(CHILD)] };
+const familie = { id: "familie", members: [member(CHILD), member(G1)] };
+const verein = { id: "verein", members: [member(CHILD), member("trainer"), member(G1_PHONE, [G1])] };
+const guardians = new Set([G1]);
+const scoped = (list) => scopeGuardianSpaceFilter(list, [kindHaus1, kindHaus2, familie, verein], guardians);
+ok(scoped(null) === null, "2a keine Liste bleibt keine Liste");
+const nurFremde = new Set(scoped(["sp-1"]));
+ok(nurFremde.has("kind-haus-1") && nurFremde.has("kind-haus-2"), "2a Häuser ohne Verwalter kommen immer dazu");
+ok(!nurFremde.has("familie"), "2a ein gemeinsames Haus, das nicht freigegeben ist, bleibt draußen");
+ok(!nurFremde.has("verein"), "2a ein Verwalter als belegtes Geschwister-Gerät zählt als Mitglied");
+ok(new Set(scoped(["familie"])).has("familie"), "2a ein freigegebenes gemeinsames Haus ist drin");
+
+// ── 2b) Gefahren über die Lese-Stelle der Kalender-Flächen ───────────────────
+useDevice("child");
+localStorage.setItem("aregoland_spaces", JSON.stringify([kindHaus1, kindHaus2, familie]));
+localStorage.setItem("aregoland_child_settings", JSON.stringify({ visibleSpaceIds: ["sp-1"] }));
+const events = [
+  { id: "e1", spaceId: "kind-haus-1" }, { id: "e2", spaceId: "kind-haus-2" }, { id: "e3", spaceId: "familie" },
+];
+let shown = filterBySpaceFilter(events, loadCalendarSpaceFilter()).map((e) => e.id);
+ok(eq(shown, ["e1", "e2"]), `2b Messung: Liste nur mit fremden Kennungen → beide Häuser des Kindes stehen wieder da (${shown})`);
+localStorage.setItem("aregoland_child_settings", JSON.stringify({ visibleSpaceIds: ["sp-1", "familie"] }));
+shown = filterBySpaceFilter(events, loadCalendarSpaceFilter()).map((e) => e.id);
+ok(eq(shown, ["e1", "e2", "e3"]), "2b ein freigegebenes gemeinsames Haus erscheint");
+localStorage.setItem("aregoland_child_settings", JSON.stringify({}));
+ok(loadCalendarSpaceFilter() === null, "2b ohne Liste kein Filter");
+localStorage.setItem("aregoland_child_settings", JSON.stringify({ visibleSpaceIds: [] }));
+shown = filterBySpaceFilter(events, loadCalendarSpaceFilter()).map((e) => e.id);
+ok(eq(shown, ["e1", "e2"]), "2b leere Liste nimmt nur gemeinsame Häuser weg");
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "erwachsen", guardians: [G1] }));
+ok(loadCalendarSpaceFilter() === null, "2b ein Erwachsener wird nie gefiltert");
+
+// ── 2c) Angebot beim Verwalter ───────────────────────────────────────────────
+const parentSpaces = [
+  { id: "familie", members: [member(G1), member(CHILD)] },
+  { id: "arbeit", members: [member(G1)] },
+  { id: "fussball", members: [member(G1), member("anderes-kind", [CHILD_2])] },
+];
+ok(eq(spacesSharedWithChild(parentSpaces, [CHILD, CHILD_2]).map((s) => s.id), ["familie", "fussball"]),
+  "2c angeboten werden nur Häuser mit dem Kind, auch über ein Geschwister-Gerät");
+ok(spacesSharedWithChild(parentSpaces, []).length === 0, "2c ohne Kind-Kennung nichts");
+
+// ── 2d) Auswahl über den Ausschnitt ──────────────────────────────────────────
+const ownAll = ["familie", "arbeit", "fussball"];
+const offered = ["familie", "fussball"];
+ok(mergeVisibleSpacesSelection(ownAll, offered, ["arbeit"], ["familie", "fussball"]) === null,
+  "2d alles Angebotene ausgewählt → null, auch wenn ein nicht angebotenes eigenes Haus in der alten Liste stand");
+ok(eq(mergeVisibleSpacesSelection(ownAll, offered, ["arbeit", "familie"], ["familie"]), ["familie"]),
+  "2d nicht angebotene eigene Häuser fallen aus der Liste");
 
 if (failed) { console.error(`\n${failed} Fehler`); process.exit(1); }
 console.log("\nalle Prüfungen bestanden");
