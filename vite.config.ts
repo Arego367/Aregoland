@@ -318,7 +318,7 @@ function hintergrundChunk(id: string, getModuleInfo: GetModuleInfo): string | un
  *    Bildschirm geladen wird, ist eine Produkt-Frage (P10). Liegt die Last
  *    darüber, geht der Bau trotzdem durch; `start-last.json` im Bündel trägt die
  *    Rechnung, und AL meldet sie nach der Auslieferung zur Einordnung (Card
- *    0.32). Die Zahl ist eine MELDE-SCHWELLE: sie steigt nicht — sie sinkt, wenn
+ *    0.35). Die Zahl ist eine MELDE-SCHWELLE: sie steigt nicht — sie sinkt, wenn
  *    die Last sinkt.
  *
  * WARUM ZWEI UND NICHT EINE. Bis 1966 stand beides an dieser einen Zahl, und
@@ -336,8 +336,23 @@ function hintergrundChunk(id: string, getModuleInfo: GetModuleInfo): string | un
  * das CSS. Die Sprache zählt nicht mit — sie hängt an Card 0.30 und wird
  * einzeln geholt. Das Hintergrund-Stück (1966) zählt ebenfalls nicht mit: es
  * läuft NACH dem ersten Bildschirm und steht als `nachPaint` in der Rechnung.
+ *
+ * DIE ZAHL (1966g): gemessene Last plus Luft für gewöhnliches Wachstum.
+ *   - Gemessen am fertigen Bündel von `b7b08a3b`, nach den zwei Schnitten aus
+ *     1966 (Empfang und Ereignis-Flächen ins Hintergrund-Stück): 1.696.859 Byte
+ *     in 5 Dateien. Vorher, an `4b8e86bf`: 2.343.836 Byte in 5 Dateien.
+ *   - Luft: 256 KiB. Gewöhnliche Arbeit legt je Commit rund 0,9 bis 1,1 KiB auf
+ *     die Start-Kette — gemessen 892 Byte je Commit über 86 Commits
+ *     (`193b683a` → `5c5b465d`) und 1.055 Byte je Commit über 73 Commits
+ *     (`5c5b465d` → `4b8e86bf`). 256 KiB decken also rund 250 Commits bei der
+ *     höheren Rate. Bei dem Tempo vom September 2026 (73 Commits an einem
+ *     Vormittag) sind das wenige Tage — gewollt: die Meldung soll kommen, wenn
+ *     die Last merklich zurückwächst, nicht erst, wenn der Schnitt verbraucht
+ *     ist.
+ *   - Sie steigt nicht wieder (1966, Punkt 4). Meldet sie sich, wird eingeordnet,
+ *     nicht angehoben; sinkt die Last durch einen weiteren Schnitt, sinkt sie mit.
  */
-const START_BUDGET_BYTES = 2.25 * 1024 * 1024;
+const START_BUDGET_BYTES = 1_696_859 + 256 * 1024;
 
 type ModulGraph = (id: string) => {
   importedIds: readonly string[];
