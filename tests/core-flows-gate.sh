@@ -9722,6 +9722,28 @@ PLAYWRIGHT_TESTS=(
   #       zurueck am gesperrten Eintrag und `img` aus der Tipp-Ausnahme -> genau
   #       die zwei zugehoerigen Tests rot, zurueckgedreht -> gruen. ~45 s.
   tests/sending-state-ui.spec.ts
+  # EAA — GESPERRTER MENUE-EINTRAG AN DER TASTATUR (0 App Modul.md 0.1.33).
+  #       Bei einem gesperrten Eintrag IST die Aufschrift der Grund (P14,
+  #       „Nur Gruender und Admins koennen Raeume anlegen"). Ein Eintrag, der nie
+  #       scharf wird, wird in einem `role="menu"` nie vorgelesen — fuer Tastatur
+  #       und Sprachausgabe war der Grund schlicht nicht da (R5). Mit der Maus
+  #       faellt das nie auf. Geprueft am echten AppMenu: Pfeile halten auf ihm,
+  #       Name = Grund, `aria-disabled` bleibt · Enter/Leertaste/Klick loesen
+  #       nichts aus und lassen das Menue offen · scharf in `bg-surface-2` +
+  #       Akzent-Ring, nie in der Akzent-Flaeche · Pos1/Ende und
+  #       Anfangsbuchstabe ueber dieselbe Menge, mit der Tastatur geoeffnet steht
+  #       der erste auch gesperrt scharf · die Maus hebt ihn ebenso hervor · Tab
+  #       verlaesst das Menue. Gegenprobe am Auswahl-Feld (0.1.32): die gesperrte
+  #       Moeglichkeit bleibt fuer Pfeile, Anfangsbuchstabe und Maus
+  #       uebersprungen. Gegen kaputte Staende gefahren (danach zurueckgedreht)
+  #       -> jeweils rot: gesperrte Eintraege wieder aus der Menge geworfen;
+  #       erreichbar UND ausloesbar (beide Riegel raus); nur der Klick-Riegel
+  #       in AppMenu raus; Enter auf gesperrt klappt zu; Akzent-Flaeche statt
+  #       Anhebung; Ring weg; Anfangsbuchstabe ueber die gefilterte Menge;
+  #       Pos1 ueber die gefilterte Menge; Maus ueberspringt gesperrt;
+  #       Auswahl-Feld auf `reachable` (dort auch select-menu.spec rot).
+  #       Ohne Browser-Anmeldung und ohne WebRTC -> ~55 s, deterministisch.
+  tests/menu-locked-entry.spec.ts
   # EAA — Rand-Kontrast der Bedienelemente (0 App Modul.md 0.1.2 →
   #       --line-strong). Ein Feld hebt sich vom Seitengrund weder durch seine
   #       Flaeche (1,04:1) noch durch seinen Rand ab, solange der Rand aus

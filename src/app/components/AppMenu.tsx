@@ -130,8 +130,11 @@ function MenuAction({ action }: { action: AppMenuAction }) {
           // the light theme, under the 4.5 : 1 text needs (R5). The muted role
           // REPLACES the tone — a red „Löschen" that deletes nothing shouts
           // louder than it can act.
+          // Focused, it stays reachable but in another FORM than a triggerable
+          // entry: the neutral lift plus the accent focus ring, never the full
+          // accent fill — that one means „this runs" (0.1.33, WCAG 2.4.7).
           disabled
-            ? "text-fg-muted cursor-not-allowed data-[highlighted]:bg-transparent data-[highlighted]:text-fg-muted"
+            ? "text-fg-muted cursor-not-allowed data-[highlighted]:bg-surface-2 data-[highlighted]:text-fg-muted data-[highlighted]:ring-2 data-[highlighted]:ring-inset data-[highlighted]:ring-accent"
             : itemToneClass(action),
           !disabled && action.active && !action.danger && !action.warning && "text-accent",
         )}
@@ -143,7 +146,7 @@ function MenuAction({ action }: { action: AppMenuAction }) {
           <Check
             size={16}
             aria-hidden="true"
-            className="shrink-0 group-data-[highlighted]:text-accent-fg"
+            className={cn("shrink-0", !disabled && "group-data-[highlighted]:text-accent-fg")}
           />
         )}
       </div>
@@ -244,6 +247,7 @@ export default function AppMenu({
         side={side}
         sideOffset={sideOffset}
         autoFocus={autoFocus}
+        lockedItems="reachable"
         labelledBy={triggerId}
         className={menuContentClass(contentClassName)}
       >
@@ -382,6 +386,7 @@ export function AppContextMenu({
         side="bottom"
         align="start"
         sideOffset={4}
+        lockedItems="reachable"
         className={menuContentClass("animate-in fade-in zoom-in-95 duration-200")}
       >
         <MenuActions actions={actions} />

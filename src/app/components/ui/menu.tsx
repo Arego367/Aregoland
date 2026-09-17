@@ -91,8 +91,24 @@ function allItems(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
 }
 
-function enabledItems(root: HTMLElement): HTMLElement[] {
-  return allItems(root).filter((el) => el.getAttribute("aria-disabled") !== "true");
+function isLocked(item: HTMLElement): boolean {
+  return item.getAttribute("aria-disabled") === "true";
+}
+
+/**
+ * What a locked entry is to the roving focus (0.1.33). `reachable`: arrows,
+ * Home/End, type-ahead and the pointer all stop on it, so its label — which
+ * for a locked action IS the reason (P14) — gets announced; it still triggers
+ * nothing. `skipped`: it is not part of the set at all — the select field
+ * (0.1.32), where the reachable entries are exactly the values one can pick.
+ * No default: every surface answers the question itself.
+ */
+export type LockedItems = "reachable" | "skipped";
+
+/** The ONE set every key and the pointer walk over — never a second one. */
+function focusableItems(root: HTMLElement, lockedItems: LockedItems): HTMLElement[] {
+  const items = allItems(root);
+  return lockedItems === "reachable" ? items : items.filter((item) => !isLocked(item));
 }
 
 export interface MenuSurfaceProps {
@@ -113,6 +129,8 @@ export interface MenuSurfaceProps {
    * der Tastatur der erste (`first`) bzw. der gehakte Eintrag (`checked`).
    */
   autoFocus?: "surface" | "first" | "checked";
+  /** Whether locked entries join the roving focus — see {@link LockedItems}. */
+  lockedItems: LockedItems;
   /** Id des Auslösers; die Fläche trägt dann dessen Namen für die Sprachausgabe. */
   labelledBy?: string;
   children: ReactNode;
@@ -132,6 +150,7 @@ export function MenuSurface({
   className,
   style,
   autoFocus = "surface",
+  lockedItems,
   labelledBy,
   children,
 }: MenuSurfaceProps) {
@@ -159,7 +178,7 @@ export function MenuSurface({
   // Hooks) — die Fläche steht also schon an ihrem Platz, wenn der Fokus kommt.
   useLayoutEffect(() => {
     if (!open || !content) return;
-    const items = enabledItems(content);
+    const items = focusableItems(content, lockedItems);
     const target =
       autoFocus === "checked"
         ? (items.find((item) => item.getAttribute("aria-checked") === "true") ?? items[0])
@@ -167,7 +186,7 @@ export function MenuSurface({
           ? items[0]
           : undefined;
     (target ?? content).focus({ preventScroll: true });
-  }, [open, content, autoFocus]);
+  }, [open, content, autoFocus, lockedItems]);
 
   // `data-highlighted` an dem Eintrag, der gerade scharf steht — daran hängen
   // die Hervorhebungs-Klassen. Über den echten Fokus statt über einen eigenen
@@ -195,7 +214,7 @@ export function MenuSurface({
   const onKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (!content) return;
-      const items = enabledItems(content);
+      const items = focusableItems(content, lockedItems);
       const current = document.activeElement as HTMLElement | null;
       const index = current ? items.indexOf(current) : -1;
       const focusAt = (next: number) => items[next]?.focus({ preventScroll: false });
@@ -230,7 +249,10 @@ export function MenuSurface({
         case " ":
           if (index >= 0) {
             event.preventDefault();
-            items[index].click();
+            // A locked entry is reachable, never triggerable: nothing fires,
+            // the menu stays open, and nothing is announced a second time —
+            // its name was the reason (0.1.33).
+            if (!isLocked(items[index])) items[index].click();
           }
           return;
         default:
@@ -255,17 +277,22 @@ export function MenuSurface({
         }
       }
     },
-    [content, onClose],
+    [content, onClose, lockedItems],
   );
 
   // Mit der Maus wandert die Hervorhebung unter den Zeiger — ohne das gäbe es
   // beim Überfahren gar keine Rückmeldung.
-  const onPointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse") return;
-    const item = (event.target as HTMLElement).closest<HTMLElement>(MENU_ITEM_SELECTOR);
-    if (!item || item.getAttribute("aria-disabled") === "true") return;
-    if (item !== document.activeElement) item.focus({ preventScroll: true });
-  }, []);
+  // Same set as the keys: where a locked entry is reachable, hovering
+  // highlights it too.
+  const onPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.pointerType !== "mouse") return;
+      const item = (event.target as HTMLElement).closest<HTMLElement>(MENU_ITEM_SELECTOR);
+      if (!item || (lockedItems === "skipped" && isLocked(item))) return;
+      if (item !== document.activeElement) item.focus({ preventScroll: true });
+    },
+    [lockedItems],
+  );
 
   const onPointerLeave = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {

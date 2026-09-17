@@ -184,6 +184,9 @@ export default function SelectField<V extends string | number>({
         side="bottom"
         sideOffset={4}
         autoFocus={autoFocus}
+        // A locked option is not there to pick, so it is not there to reach
+        // either — it carries no reason anyone has to hear (0.1.32).
+        lockedItems="skipped"
         labelledBy={triggerId}
         // Mindestbreite = Breite des Feldes (statt der 220 px des Menüs), damit
         // ein schmales Feld in einer dichten Zeile die Liste nicht aufbläht.
