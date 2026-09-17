@@ -340,7 +340,7 @@ function hintergrundChunk(id: string, getModuleInfo: GetModuleInfo): string | un
  * DIE ZAHL (1966g): gemessene Last plus Luft für gewöhnliches Wachstum.
  *   - Gemessen am fertigen Bündel von `b7b08a3b`, nach den zwei Schnitten aus
  *     1966 (Empfang und Ereignis-Flächen ins Hintergrund-Stück): 1.696.859 Byte
- *     in 5 Dateien. Vorher, an `4b8e86bf`: 2.343.836 Byte in 5 Dateien.
+ *     in 5 Dateien. Vorher, an `4b8e86bf`: 2.345.382 Byte in 5 Dateien.
  *   - Luft: 256 KiB. Gewöhnliche Arbeit legt je Commit rund 0,9 bis 1,1 KiB auf
  *     die Start-Kette — gemessen 892 Byte je Commit über 86 Commits
  *     (`193b683a` → `5c5b465d`) und 1.055 Byte je Commit über 73 Commits
@@ -679,10 +679,21 @@ const bauDeckblatt = (() => {
 /**
  * Die Rechnung hinter der Start-Last: Bytes je Modul und je Gruppe.
  *
- * JE MODUL wird einzeln verkleinert und auf die echte Stück-Größe hochgerechnet.
+ * JE MODUL wird einzeln verkleinert, und diese Zahl steht so in der Rechnung.
  * Die unverkleinerte Länge taugt dafür nicht: das Verhältnis schwankt je Modul
  * zwischen 0,18 und 1,32 (gemessen an `5c5b465d`, 339 Module über 2 KB) — die
  * Kommentare in diesem Projekt wiegen zu verschieden.
+ *
+ * NICHT auf die Stück-Größe hochgerechnet — das stand hier bis 1966t, und es
+ * verschmierte das Wachstum: EIN Faktor je Stück (Stück ÷ Summe) ändert sich,
+ * sobald ein Modul wächst, und zieht jedes andere mit. Gemessen mit 300.000
+ * Zeichen in `DashboardScreen.tsx`: „647 gewachsen", `react-dom` +2.456,
+ * `lucide-react` +2.202, und vom echten Zuwachs fehlten dem Dashboard rund
+ * 31 KB. Die Meldung soll ohne Nachmessen entscheidbar sein (1966d) — eine
+ * Tabelle, die eine unveränderte Bibliothek wachsen lässt, schickt an die
+ * falsche Stelle. Darum die eigene Zahl je Modul; die Summe der Gruppen liegt
+ * damit etwas über den Datei-Bytes (einzeln verkleinert fehlt das gemeinsame
+ * Umbenennen, gemessen Faktor 0,87), und die Datei-Bytes stehen daneben.
  *
  * DIE GRUPPE ist, wer ein Modul EXKLUSIV an den Start holt: sein Vorfahr im
  * Dominator-Baum der Start-Kette direkt unter dem Start-Rumpf (`main.tsx`,
@@ -721,9 +732,7 @@ async function startLastRechnung(
         return Buffer.byteLength(m.code!);
       }
     }));
-    const summe = klein.reduce((x, y) => x + y, 0);
-    const faktor = summe > 0 ? Buffer.byteLength(teil.code ?? '') / summe : 0;
-    eintraege.forEach(([id], i) => modulBytes.set(id, Math.round(klein[i] * faktor)));
+    eintraege.forEach(([id], i) => modulBytes.set(id, klein[i]));
   }
 
   // Dominatoren (Cooper/Harvey/Kennedy) über die Start-Kette, mit einer
@@ -902,7 +911,10 @@ function startPayloadGuardPlugin(): Plugin {
           // (reproduzierbarer Bau, S8).
           source: JSON.stringify({
             art: 'aregoland-start-last',
-            fassung: 1,
+            // 2 = Bytes je Modul einzeln verkleinert (1966t); 1 hatte sie auf die
+            // Stück-Größe hochgerechnet. AL vergleicht Gruppen und Module nur
+            // innerhalb derselben Fassung.
+            fassung: 2,
             commit: gitHashFull,
             deckblatt: bauDeckblatt,
             stand: buildDate,

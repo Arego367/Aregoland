@@ -9136,6 +9136,14 @@ PLAYWRIGHT_TESTS=(
   #        gemeldet. Unechter Socket, ~14 s. Gegenprobe: Riegel-Pruefung in der
   #        Leitung entfernt → rot.
   tests/listen-latch.spec.ts
+  # CHAT — der Hinweis bei zugem Riegel steht dort, wo der Mensch ist (1966r):
+  #        eigene Zeile ueber dem Bildschirm-Bereich, auch im offenen Chat. Zwei
+  #        Faelle bis in den Chat gefahren — das Stueck kommt nicht (Text nennt
+  #        auch die fehlenden Fenster), und die Einrichtung meldet einen Fehler.
+  #        Geprueft wird Sichtbarkeit im Bild UND dass nichts darueber liegt.
+  #        ~27 s. Gegenprobe: Hinweis zurueck zwischen die Bildschirm-Hinweise
+  #        → beide rot.
+  tests/listen-latch-banner.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)

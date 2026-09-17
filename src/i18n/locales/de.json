@@ -6819,6 +6819,8 @@
     "title": "Nachrichten kommen gerade nicht an",
     "desc": "Der Empfang ließ sich beim Start nicht einrichten – bis dahin erreichen dich keine Nachrichten und Anrufe. Neu laden hilft meistens. Hilft es nicht, liegt der Fehler bei uns: bitte über die Hilfe melden.",
     "reload": "Neu laden",
+    "loadTitle": "Die App ist nicht vollständig gestartet",
+    "loadDesc": "Ein Teil der App ließ sich beim Start nicht laden – bis dahin erreichen dich keine Nachrichten und Anrufe, und einige Fenster öffnen sich nicht. Neu laden hilft meistens. Hilft es nicht, liegt der Fehler bei uns: bitte über die Hilfe melden.",
     "overflowTitle": "Beim Start ist nicht alles ausgeführt worden",
     "overflowDesc": "Während die App startete, kam mehr an, als sie bis zum Empfang aufheben kann – einiges davon wurde nicht ausgeführt. Sieh nach, ob zuletzt Gesendetes angekommen ist. Wiederholt sich das, liegt der Fehler bei uns: bitte über die Hilfe melden."
   },

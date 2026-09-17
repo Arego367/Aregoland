@@ -83,14 +83,22 @@ export function listenLatchArmedAt(): number | null {
   return armedAt;
 }
 
+/** Why the latch stayed shut: the piece never arrived, or its setup threw. */
+export type ListenSetupFailure = "load" | "setup";
+
+let failureKind: ListenSetupFailure | null = null;
+
 /**
- * The piece could not be loaded, or its setup threw before it opened the
- * latch. The latch stays shut — a half-registered piece must not listen — and
- * `ListenLatchBanner` shows why (P14).
+ * The piece could not be loaded (`"load"`), or its setup threw before it opened
+ * the latch (`"setup"`). The latch stays shut — a half-registered piece must not
+ * listen — and `ListenLatchBanner` shows why (P14). A load failure wins: with
+ * the piece missing, not only receiving is gone but every surface in it, and the
+ * notice has to say that too.
  */
-export function reportListenSetupFailure(reason: unknown): void {
+export function reportListenSetupFailure(reason: unknown, kind: ListenSetupFailure = "setup"): void {
   if (open) return;
   setupFailed = true;
+  if (failureKind !== "load") failureKind = kind;
   console.warn("[listen-latch] setup failed, the shared line stays shut:", reason);
   if (typeof window !== "undefined") window.dispatchEvent(new Event(LISTEN_SETUP_FAILED_EVENT));
 }
@@ -98,6 +106,11 @@ export function reportListenSetupFailure(reason: unknown): void {
 /** Did the setup fail (and is the latch therefore shut for this session)? */
 export function listenSetupFailed(): boolean {
   return setupFailed && !open;
+}
+
+/** Which failure it was — `null` while nothing failed. */
+export function listenSetupFailureKind(): ListenSetupFailure | null {
+  return listenSetupFailed() ? failureKind : null;
 }
 
 /** `performance.now()` at the moment the latch opened, or `null` while shut. */

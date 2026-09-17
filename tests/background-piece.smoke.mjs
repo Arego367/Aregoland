@@ -48,6 +48,10 @@ const ok = (bedingung, text) => {
   ok(arm >= 0 && lazyPiece >= 0 && arm < lazyPiece, 'App.tsx: the latch must be armed before the piece is referenced');
   ok(/<BackgroundBoundary>[\s\S]*<BackgroundPiece[\s\S]*<\/BackgroundBoundary>/.test(app), 'App.tsx: BackgroundPiece is not rendered inside BackgroundBoundary');
   ok(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
+  // 1966r: its own row ABOVE the screen area — among the screens' banners an open
+  // chat scrolled it out of sight (tests/listen-latch-banner.spec.ts measures it).
+  ok(/<ListenLatchBanner \/>\s*<div className="flex-1 min-h-0 relative">/.test(app),
+    'App.tsx: ListenLatchBanner no longer stands directly above the screen area — inside it, an open chat hides it');
   for (const hook of ['use-p2p-handlers', 'use-inbox-listener', 'use-calendar-sync-outbox', 'use-mls-commit-receiver']) {
     ok(!new RegExp(`from "@/app/hooks/${hook}"`).test(app), `App.tsx imports ${hook} again — it belongs to the background piece`);
   }

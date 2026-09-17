@@ -9,7 +9,8 @@ import { test, expect, type Page } from '@playwright/test';
  * latch opens, and the registered rooms are still there. Unarmed (a context
  * that never loaded `App.tsx`), the mux behaves as before. And what arrives on
  * window before the background piece listens reaches each listening site once,
- * in order, de-duplicated, bounded — and hitting the bound is reported.
+ * in arrival order across types, de-duplicated, bounded — and hitting the bound
+ * is reported.
  *
  * WHY WITH A FAKE SOCKET. The question is WHEN a socket is constructed, not
  * what the server answers; a real server would only add timing. The fake counts
@@ -98,6 +99,7 @@ test('early events: each site gets the backlog once, in order, de-duplicated; li
   const r = await page.evaluate(async () => {
     const latch = await import('/src/app/lib/listen-latch.ts');
     const { listenEarly } = await import('/src/app/lib/early-events.ts');
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
     latch.armListenLatch();
     const send = (id: string) => window.dispatchEvent(new CustomEvent('aregoland-send-moment', { detail: { id } }));
     send('a');
@@ -106,20 +108,44 @@ test('early events: each site gets the backlog once, in order, de-duplicated; li
     const got: Record<string, string[]> = { outbox1: [], outbox2: [], other: [], late: [] };
     const h1 = (e: Event) => got.outbox1.push((e as CustomEvent).detail.id);
     listenEarly(window, 'aregoland-send-moment', h1, 'outbox');
-    send('c'); // arrives live at h1
+    await tick(); // the backlog is handed over after the registering effects
+    send('c'); // a new task: arrives live at h1
     // The effect re-runs before the latch opens: cleanup, then a fresh handler at the same site.
     window.removeEventListener('aregoland-send-moment', h1);
     const h2 = (e: Event) => got.outbox2.push((e as CustomEvent).detail.id);
     listenEarly(window, 'aregoland-send-moment', h2, 'outbox');
     listenEarly(window, 'aregoland-send-moment', (e: Event) => got.other.push((e as CustomEvent).detail.id), 'other-site');
+    await tick();
     latch.openListening();
     listenEarly(window, 'aregoland-send-moment', (e: Event) => got.late.push((e as CustomEvent).detail.id), 'after-open');
+    await tick();
     return got;
   });
   expect(r.outbox1).toEqual(['a', 'b', 'c']);
   expect(r.outbox2).toEqual([]); // the same site does not get a second copy
   expect(r.other).toEqual(['a', 'b', 'c']);
   expect(r.late).toEqual([]); // after the latch opened the backlog is gone
+});
+
+test('early events: arrival order holds across types, whatever order the hook registers in (1966s)', async ({ page }) => {
+  await blankPage(page);
+  const order = await page.evaluate(async () => {
+    const latch = await import('/src/app/lib/listen-latch.ts');
+    const { listenEarly } = await import('/src/app/lib/early-events.ts');
+    latch.armListenLatch();
+    const fire = (type: string, id: string) => window.dispatchEvent(new CustomEvent(type, { detail: { id } }));
+    // The user invites, then withdraws the invitation — both before the piece listens.
+    fire('aregoland-send-task-list-invite', 'L1');
+    fire('aregoland-send-task-list-invite-revoke', 'L1');
+    fire('aregoland-send-task-list-invite', 'L2');
+    const seen: string[] = [];
+    // The outbox registers the REVOKE first, as use-calendar-sync-outbox.ts does.
+    listenEarly(window, 'aregoland-send-task-list-invite-revoke', (e: Event) => seen.push(`revoke ${(e as CustomEvent).detail.id}`), 'outbox');
+    listenEarly(window, 'aregoland-send-task-list-invite', (e: Event) => seen.push(`invite ${(e as CustomEvent).detail.id}`), 'outbox');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return seen;
+  });
+  expect(order).toEqual(['invite L1', 'revoke L1', 'invite L2']);
 });
 
 test('early events: hitting the bound is reported, not silent', async ({ page }) => {

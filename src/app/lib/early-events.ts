@@ -15,10 +15,22 @@
  * level) starts recording every type in {@link EARLY_EVENTS}. A hook in the
  * piece registers with `listenEarly(target, type, handler)` instead of
  * `target.addEventListener`: the handler is added as usual AND receives the
- * recorded backlog of that type, in arrival order. The backlog goes to the
+ * recorded backlog of that type. The backlog goes to the
  * piece's handler only — never re-dispatched, because the same types also have
  * listeners on the start chain (notification routing, diagnostics), and those
  * already saw the event once.
+ *
+ * IN ARRIVAL ORDER — ACROSS TYPES. Every recorded event gets one number from a
+ * single sequence. The deliveries are not made while a hook registers (that
+ * would follow the order of its `listenEarly` calls), but collected and handed
+ * over together in a microtask right after the registering effects, sorted by
+ * that number. Measured before (1966s): the outbox registers the list-invite
+ * REVOKE before the list INVITE, so an invite and its withdrawal fired in that
+ * order arrived as withdrawal, then invite — and the recipient kept an
+ * invitation the sender had taken back. One limit, stated: an event fired in
+ * the SAME task as the registration (synchronously inside an effect) reaches
+ * the live handler at once, ahead of the backlog; user and network events are
+ * tasks of their own and cannot fall into that gap.
  *
  * WHEN IT ENDS. With the latch (`openListening`): from then on everything is
  * registered, recording stops and the backlog is dropped. Every handler that
@@ -104,9 +116,14 @@ export const EARLY_EVENTS: Readonly<Record<EarlyTarget, readonly string[]>> = {
 /** Upper bound of the backlog over all types. */
 export const EARLY_EVENTS_LIMIT = 200;
 
-type Entry = { event: Event; fingerprint: string | null; deliveredTo: Set<string> };
+type Entry = { seq: number; event: Event; fingerprint: string | null; deliveredTo: Set<string> };
 
 let recording = false;
+/** One arrival sequence over all types — the order the backlog is handed over in. */
+let arrival = 0;
+/** Backlog deliveries of the current registration batch, sorted before they run. */
+const pending: Array<{ seq: number; type: string; event: Event; handler: (event: Event) => void }> = [];
+let flushQueued = false;
 let overflowed = false;
 let total = 0;
 const backlog = new Map<string, Entry[]>();
@@ -162,7 +179,7 @@ export function armEarlyEvents(onOverflow: () => void): void {
         }
         // Wer schon live hört, hat es gerade bekommen — ein Effekt, der danach neu
         // läuft, darf es nicht ein zweites Mal aus dem Rückstand ziehen.
-        entries.push({ event, fingerprint, deliveredTo: new Set(liveSites.get(key)) });
+        entries.push({ seq: ++arrival, event, fingerprint, deliveredTo: new Set(liveSites.get(key)) });
         backlog.set(key, entries);
         total++;
       };
@@ -188,7 +205,8 @@ export function earlyEventsOverflowed(): boolean {
 
 /**
  * `target.addEventListener(type, handler)` — plus the events of this type that
- * arrived before the piece listened, delivered to THIS handler in order.
+ * arrived before the piece listened, delivered to THIS handler in a microtask,
+ * in arrival order across every type registered in the same batch.
  * Remove it as usual with `target.removeEventListener(type, handler)`.
  *
  * `site` names the listening place (the hook). A recorded event reaches each
@@ -217,12 +235,24 @@ export function listenEarly<E extends Event = Event>(
   }
   const entries = backlog.get(key);
   if (!entries) return;
-  for (const entry of [...entries]) {
+  for (const entry of entries) {
     if (entry.deliveredTo.has(site)) continue;
     entry.deliveredTo.add(site);
-    const { event } = entry;
+    pending.push({ seq: entry.seq, type, event: entry.event, handler: handler as (event: Event) => void });
+  }
+  if (pending.length > 0 && !flushQueued) {
+    flushQueued = true;
+    queueMicrotask(flushPending);
+  }
+}
+
+/** Hands the collected backlog over in arrival order, across all types and sites. */
+function flushPending(): void {
+  flushQueued = false;
+  const batch = pending.splice(0).sort((a, b) => a.seq - b.seq);
+  for (const { type, event, handler } of batch) {
     try {
-      handler(event as E);
+      handler(event);
     } catch (err) {
       console.error(`[early-events] handler for ${type} failed on a recorded event:`, err);
     }

@@ -3654,6 +3654,13 @@ export default function App() {
     <div
       className="size-full flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
+      {/* 1966 (P14): Der Empfang kam beim Start nicht zustande — die gemeinsame
+          Leitung bleibt zu, und das steht hier, statt dass die App still
+          „offline" wirkt. Endet von selbst, sobald der Riegel aufgeht. Eine
+          eigene Zeile ÜBER dem Bildschirm-Bereich, nicht bei den übrigen
+          Hinweisen darin: ein Chat füllt seinen Bereich und rollt zur neuesten
+          Nachricht, und dort lag der Hinweis oberhalb des Sichtbaren (1966r). */}
+      <ListenLatchBanner />
       <div className="flex-1 min-h-0 relative">
       {profilePicker && (
         <AfterPaint><ProfilePickerModal
@@ -3677,10 +3684,6 @@ export default function App() {
           niemanden erreicht, der ausgesperrt ist. Sperrt nichts, blockiert
           nichts — steht nur da, bis das Gerät wieder in der Liste steht. */}
       <DeviceUnlistedBanner />
-      {/* 1966 (P14): Der Empfang kam beim Start nicht zustande — die gemeinsame
-          Leitung bleibt zu, und das steht hier, statt dass die App still
-          „offline" wirkt. Endet von selbst, sobald der Riegel aufgeht. */}
-      <ListenLatchBanner />
       {/* 1247 (S6/P14): Die Anmeldung lief ohne Eigentums-Nachweis — der Server
           stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
           gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}

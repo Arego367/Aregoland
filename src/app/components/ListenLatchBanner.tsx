@@ -9,6 +9,7 @@ import {
   isListenLatchArmed,
   listenLatchArmedAt,
   listenSetupFailed,
+  listenSetupFailureKind,
   reportListenSetupFailure,
   LISTEN_LATCH_OPEN_EVENT,
   LISTEN_SETUP_FAILED_EVENT,
@@ -55,7 +56,7 @@ export class BackgroundBoundary extends Component<{ children: ReactNode }, { err
   }
 
   componentDidCatch(err: unknown) {
-    if (isPieceLoadError(err)) reportListenSetupFailure(err);
+    if (isPieceLoadError(err)) reportListenSetupFailure(err, "load");
   }
 
   render() {
@@ -85,6 +86,13 @@ export function AfterPaint({ children }: { children: ReactNode }) {
  * „Nachrichten kommen gerade nicht an" — the shared signaling line is shut
  * because the receive wiring did not come up (`listen-latch.ts`).
  *
+ * WHERE IT STANDS. `App.tsx` renders it as the first row of the app shell, ABOVE
+ * the screen area, not among the screens' banners: a chat fills its area and
+ * scrolls to its newest message, and a notice inside that area ended up above
+ * the visible part — hidden exactly where the user notices that nobody writes
+ * (measured, 1966r). As its own row it stays on every screen and the screen
+ * below gets shorter instead of covered.
+ *
  * A messenger that quietly does not connect is the worst failure: the user
  * reads it as „nobody wrote". So this stands app-wide as soon as the setup
  * reported a failure, or when the latch is still shut after
@@ -100,6 +108,10 @@ export function AfterPaint({ children }: { children: ReactNode }) {
 export default function ListenLatchBanner() {
   const { t } = useTranslation();
   const [show, setShow] = useState(() => shouldShow());
+  // Kam das Stück gar nicht, fehlen nicht nur Nachrichten und Anrufe, sondern
+  // auch jede Fläche darin (Kontakt-Details, Anruf-Fenster, Dialoge) — ein Tipp
+  // darauf tut dann nichts, und genau das muss hier stehen (P14).
+  const loadFailed = show && listenSetupFailureKind() === "load";
   const [overflow, setOverflow] = useState(() => earlyEventsOverflowed());
 
   useEffect(() => {
@@ -124,14 +136,14 @@ export default function ListenLatchBanner() {
   }, []);
 
   return (
-    <LiveRegion tone="polite" className="px-3 pt-3">
+    <LiveRegion tone="polite" className="px-3 pt-3 shrink-0">
       {show && (
         <div className="max-w-2xl mx-auto">
           <StatusCard
             tone="warning"
             icon={<WifiOff size={20} aria-hidden="true" />}
-            title={t("listenLatch.title")}
-            description={t("listenLatch.desc")}
+            title={t(loadFailed ? "listenLatch.loadTitle" : "listenLatch.title")}
+            description={t(loadFailed ? "listenLatch.loadDesc" : "listenLatch.desc")}
             action={
               <Button size="sm" variant="secondary" onClick={() => location.reload()}>
                 {t("listenLatch.reload")}
