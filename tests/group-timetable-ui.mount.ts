@@ -196,6 +196,19 @@ export async function mountMitBild(heute: string): Promise<void> {
   window.__ttRedraw();
 }
 
+/**
+ * Derselbe Bild-Plan, aber sein Blob liegt auf diesem Gerät NICHT — der Fall des
+ * zweiten eigenen Geräts und jedes Mitglieds, das beim Fächern nicht zuhörte
+ * (0.1.69). Der Plan steht da, das Bild kam nie.
+ */
+export async function mountBildOhneBytes(heute: string): Promise<void> {
+  await aufbauen({ heute: Number(heute), morgen: 0, leer: true });
+  const plan = createTimetablePlan(GROUP, 'Jonas', { deviceId: 'AL-TEST-SELBST-0001' });
+  setTimetableImage(plan.id, { attachmentId: 'att-fehlt', mime: 'image/gif', name: 'Stundenplan 3a' });
+  setTimetableSettings(plan.id, { source: 'image' });
+  window.__ttRedraw();
+}
+
 /** Ein Plan mit HAUS-Quelle — samt einer ausgefallenen Stunde. */
 export async function mountAusHaus(heute: string): Promise<void> {
   await aufbauen({ heute: Number(heute), morgen: 0, leer: true });

@@ -22,7 +22,8 @@ import Button from "@/app/components/Button";
 import Badge from "@/app/components/Badge";
 import AddEntryButton from "@/app/components/AddEntryButton";
 import Raster from "@/app/components/Raster";
-import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
+import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
+import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import {
   PACKED_EVENT,
   TIMETABLE_WEEKDAYS,
@@ -54,9 +55,7 @@ import {
   type TimetableWeek,
 } from "@/app/lib/group-timetable";
 import {
-  ATTACHMENT_EVENT,
   announceAttachment,
-  getAttachment,
   newAttachmentId,
   putAttachment,
 } from "@/app/lib/group-attachments";
@@ -487,27 +486,24 @@ function hausKandidaten(): { spaceId: string; spaceName: string; anzahl: number 
 /**
  * Zeigt das Foto des Plans aus IndexedDB.
  *
- * Der Blob reist getrennt vom Plan (11.20) — beim Empfänger ist der Plan darum
- * oft ein paar Sekunden früher da als sein Bild. Statt einer leeren Fläche
- * steht dann der Name, den der Mensch dem Bild gegeben hat: für die
- * Sprachausgabe ist der ohnehin das Bild (**R5**).
+ * Der Blob reist getrennt vom Plan (11.20): an ein eigenes anderes Gerät gar
+ * nicht, an ein Mitglied nur, wenn es beim Fächern zuhörte. Liegt er hier nicht,
+ * bleibt der Name stehen, den der Mensch dem Bild gegeben hat (für die
+ * Sprachausgabe ist der ohnehin das Bild, **R5**), und darunter steht der
+ * Zustand aus 10.14a statt des Bildes (0.1.69). Solange nachgesehen wird, bleibt
+ * die Fläche leer.
  */
 function PlanBild({ image, groupId }: { image: TimetableImage; groupId: string }) {
-  const { t } = useTranslation();
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = () => { getAttachment(image.attachmentId).then((b) => { if (alive) setUrl(b?.dataUrl ?? null); }); };
-    load();
-    window.addEventListener(ATTACHMENT_EVENT, load);
-    return () => { alive = false; window.removeEventListener(ATTACHMENT_EVENT, load); };
-  }, [image.attachmentId]);
+  const { url, checked } = useAttachmentDataUrl(image.attachmentId);
   if (!url) {
     return (
-      <div className="rounded-xl bg-surface-2 border border-line px-3 py-4 text-center">
-        <p className="text-xs text-fg">{image.name}</p>
-        <p className="mt-1 text-[11px] text-fg-muted">{t("kreis.timetableImageWaiting")}</p>
-        <MissingAttachmentAction attachmentId={image.attachmentId} groupId={groupId} className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-current/10 text-xs" />
+      <div className="min-h-24 rounded-xl bg-surface-2 border border-line px-3 py-4 text-center">
+        {checked && (
+          <>
+            <p className="text-xs text-fg">{image.name}</p>
+            <MissingAttachmentNotice attachmentId={image.attachmentId} groupId={groupId} className="mt-2" />
+          </>
+        )}
       </div>
     );
   }

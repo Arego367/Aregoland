@@ -230,7 +230,6 @@
     "pinboardPhotoAdd": "Kuva",
     "pinboardPhotoRemove": "Poista kuva",
     "pinboardPhotoAlt": "Ilmoitustaulun kuva",
-    "pinboardPhotoLoading": "Kuva latautuu…",
     "areaHideAria": "Piilota {{area}} ryhmässä {{name}}",
     "areaManage": "Hallinnoi osa-alueita",
     "areaManageAria": "Hallinnoi ryhmän {{name}} osa-alueita",

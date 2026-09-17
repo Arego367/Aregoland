@@ -230,7 +230,6 @@
     "pinboardPhotoAdd": "Foto",
     "pinboardPhotoRemove": "Quitar la foto",
     "pinboardPhotoAlt": "Foto del tablón",
-    "pinboardPhotoLoading": "Cargando la foto…",
     "areaHideAria": "Ocultar {{area}} en {{name}}",
     "areaManage": "Gestionar áreas",
     "areaManageAria": "Gestionar las áreas de {{name}}",

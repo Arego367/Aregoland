@@ -229,7 +229,6 @@
     "pinboardPhotoAdd": "Bilde",
     "pinboardPhotoRemove": "Fjern bilde",
     "pinboardPhotoAlt": "Oppslagstavle-bilde",
-    "pinboardPhotoLoading": "Bildet lastes…",
     "areaHideAria": "Skjul {{area}} i {{name}}",
     "areaManage": "Administrer områder",
     "areaManageAria": "Administrer områdene til {{name}}",

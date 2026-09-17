@@ -10,10 +10,30 @@ export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElemen
   const { src, alt, style, className, ...rest } = props
 
   return didError ? (
+    <ImagePlaceholder className={className} style={style} originalUrl={src} />
+  ) : (
+    <img src={src} alt={alt} className={className} style={style} {...rest} onError={handleError} />
+  )
+}
+
+/**
+ * Der Platzhalter eines Bildes (0.1.26) — auch ohne Ladefehler nutzbar, etwa für
+ * eine Kachel, deren Bytes auf diesem Gerät nicht liegen (0.1.69). `decorative`:
+ * die Stelle sagt es mit einem eigenen Satz, der Platzhalter schweigt dann für
+ * die Sprachausgabe.
+ */
+export function ImagePlaceholder({ className, style, originalUrl, decorative = false }: {
+  className?: string
+  style?: React.CSSProperties
+  originalUrl?: string
+  decorative?: boolean
+}) {
+  return (
     <div
       className={`inline-block bg-surface-2 text-fg-muted text-center align-middle ${className ?? ''}`}
       style={style}
-      data-original-url={src}
+      data-original-url={originalUrl}
+      aria-hidden={decorative || undefined}
     >
       <div className="flex items-center justify-center w-full h-full">
         {/* Platzhalter-Glyph: stroke=currentColor, damit er die Text-Rolle des
@@ -25,8 +45,7 @@ export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElemen
           stroke="currentColor"
           strokeLinejoin="round"
           strokeWidth="3.7"
-          role="img"
-          aria-label="Bild konnte nicht geladen werden"
+          {...(decorative ? {} : { role: 'img', 'aria-label': 'Bild konnte nicht geladen werden' })}
           className="w-full h-full max-w-[88px] max-h-[88px] opacity-50"
         >
           <rect x="16" y="16" width="56" height="56" rx="6" />
@@ -35,7 +54,5 @@ export function ImageWithFallback(props: React.ImgHTMLAttributes<HTMLImageElemen
         </svg>
       </div>
     </div>
-  ) : (
-    <img src={src} alt={alt} className={className} style={style} {...rest} onError={handleError} />
   )
 }

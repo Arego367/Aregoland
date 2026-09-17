@@ -13,7 +13,7 @@
  * Container über AppDialog/BottomSheet — gleiche Hülle wie der Aufgaben-Editor.
  */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Camera, Check, Clock, X } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
@@ -21,8 +21,8 @@ import Button from "./Button";
 import TextField from "./TextField";
 import type { Task, TaskInvitedMember } from "@/app/types";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
-import { getAttachment, ATTACHMENT_EVENT } from "@/app/lib/group-attachments";
-import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
+import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
+import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 
 export interface ApprovalPhoto {
   dataUrl: string;
@@ -127,49 +127,27 @@ export function TaskApprovalReportDialog({
  * Foto-Beweis-Ansicht — liest async aus IndexedDB und tauscht das Foto ein,
  * sobald es ankommt.
  *
- * Fehlt es, sagt die Stelle den ZUSTAND („nicht angekommen"), keinen Vorgang
- * (P14): ob die Chunks gerade unterwegs sind oder dieses Gerät nie ein Ziel
- * war, kann sie nicht unterscheiden — ein „lädt" wäre im zweiten Fall für
- * immer falsch. Dazu, was der Mensch trotzdem tun kann.
+ * Fehlt es, trägt dieselbe Fläche den Zustand aus 10.14a (0.1.69): Knopf, wo ein
+ * eigenes Gerät es hat, sonst ein Satz über dieses Gerät — keiner über die Welt
+ * („nicht angekommen" wäre bei einem gelöschten Foto gelogen) und keiner, der
+ * einen Menschen nennt. Solange nachgesehen wird, bleibt die Fläche leer.
  */
-function ApprovalProofPhoto({ attachmentId, taskId, memberName }: { attachmentId: string; taskId: string; memberName: string }) {
+function ApprovalProofPhoto({ attachmentId, taskId }: { attachmentId: string; taskId: string }) {
   const { t } = useTranslation();
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
-  const [checked, setChecked] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      void getAttachment(attachmentId).then((blob) => {
-        if (cancelled) return;
-        if (blob) setDataUrl(blob.dataUrl);
-        setChecked(true);
-      });
-    };
-    load();
-    window.addEventListener(ATTACHMENT_EVENT, load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(ATTACHMENT_EVENT, load);
-    };
-  }, [attachmentId]);
-
-  if (!dataUrl) {
+  const { url } = useAttachmentDataUrl(attachmentId);
+  if (!url) {
     return (
-      <div className="mb-4 min-h-32 rounded-xl bg-surface border border-line flex flex-col items-center justify-center gap-1 px-4 py-3 text-center">
-        {checked && (
-          <>
-            <p className="text-sm text-fg">{t("day.approvalPhotoMissing")}</p>
-            <p className="text-xs text-fg-muted">{t("day.approvalPhotoMissingHint", { name: memberName })}</p>
-            <MissingAttachmentAction attachmentId={attachmentId} groupId={taskId} scope="task" className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-current/10 text-xs" />
-          </>
-        )}
-      </div>
+      <MissingAttachmentNotice
+        attachmentId={attachmentId}
+        groupId={taskId}
+        scope="task"
+        className="mb-4 min-h-32 rounded-xl bg-surface border border-line flex items-center justify-center px-4 py-3 text-center"
+      />
     );
   }
   return (
     <img
-      src={dataUrl}
+      src={url}
       alt={t("day.approvalPhotoAlt")}
       className="mb-4 max-h-64 w-auto rounded-xl border border-line object-contain"
     />
@@ -226,7 +204,7 @@ export function TaskApprovalDecideDialog({
         </p>
 
         {report?.attachmentId && (
-          <ApprovalProofPhoto attachmentId={report.attachmentId} taskId={task.id} memberName={member.name} />
+          <ApprovalProofPhoto attachmentId={report.attachmentId} taskId={task.id} />
         )}
 
         {rejecting ? (

@@ -38,7 +38,7 @@ function morgenIndex(heute: number): number {
 type Aufbau =
   | 'mountMitPlan' | 'mountOhnePlan' | 'mountNurLesend'
   | 'mountMitBild' | 'mountAusHaus' | 'mountLeereQuelle'
-  | 'mountHausWaehlbar' | 'mountBildWaehlbar';
+  | 'mountHausWaehlbar' | 'mountBildWaehlbar' | 'mountBildOhneBytes';
 
 async function mount(page: Page, fn: Aufbau): Promise<void> {
   const heute = heuteIndex();
@@ -256,6 +256,20 @@ test('Bild-Quelle: das Foto IST der Plan, und es hat einen Namen', async ({ page
   await expect(wirt.getByRole('button', { name: /Ganze Woche/ })).toHaveCount(0);
 });
 
+test('Bild-Quelle ohne Bytes: der Name bleibt, und die Stelle sagt, wo das Bild nicht ist', async ({ page }) => {
+  await mount(page, 'mountBildOhneBytes');
+  const wirt = page.locator(HOST);
+  // Der Name reist mit dem Plan, nicht mit den Bytes — er bleibt stehen (0.1.69).
+  await expect(wirt.getByText('Stundenplan 3a', { exact: true })).toBeVisible();
+  // Einer der Sätze aus 10.14a: im Browser läuft kein Byte-Transport, also sagt
+  // die Stelle, was sie weiß — je nachdem, ob das Konto weitere Geräte hat.
+  await expect(wirt.getByText(/Die Datei liegt auf keinem deiner Geräte\.|Ob eines sie doch hat, kann nur die Aregoland-App nachsehen\./))
+    .toBeVisible();
+  // Kein Wort, das eine Ankunft verspricht (P16), und kein totes Bild.
+  await expect(wirt.getByText(/unterwegs|lädt|Wird geladen/)).toHaveCount(0);
+  await expect(wirt.getByRole('img', { name: 'Stundenplan 3a' })).toHaveCount(0);
+});
+
 test('Bild-Quelle: Schluss-Zeit und was mitmuss hängen am Wochentag', async ({ page }) => {
   await mount(page, 'mountMitBild');
   const wirt = page.locator(HOST);
@@ -430,7 +444,7 @@ test('ein Bild wählen: erst mit Namen wird gespeichert', async ({ page }) => {
   await expect(wirt.getByRole('img', { name: 'Stundenplan 4b' })).toHaveCount(1);
   // Und es reist: der Plan ZUM VERTEILEN gemeldet — und der Blob eigens
   // hinterher. Beides ist nötig; nur der Plan hiesse, beim anderen stünde
-  // dauerhaft „Das Bild ist noch unterwegs.", ohne dass hier etwas auffiele.
+  // dauerhaft „liegt nicht auf diesem Gerät", ohne dass hier etwas auffiele.
   expect(await page.evaluate(() => window.__ttAnnounced)).toBeGreaterThan(0);
   const anhaenge = await page.evaluate(() => window.__ttAttachments);
   expect(anhaenge.length, 'das Bild selbst wurde nie gefächert').toBeGreaterThan(0);

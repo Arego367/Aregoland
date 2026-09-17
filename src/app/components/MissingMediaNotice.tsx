@@ -1,6 +1,8 @@
 /**
- * Die Stelle einer Chat-Blase, deren Bytes auf diesem Gerät fehlen (1830,
- * Rückholweg ohne Nest). Ersetzt dort das endlose „Wird geladen …".
+ * Die Stelle eines Anhangs, dessen Bytes auf diesem Gerät fehlen — eine Bauform
+ * für die Chat-Blase (1830, Rückholweg ohne Nest), die Anhang-Stellen an
+ * Kreis-Eintrag und Freigabe-Aufgabe (1759) und die Stellen ohne Rückholweg
+ * (Moment, Tagebuch; 0.1.69).
  *
  * Aussehen wie der bisherige Platzhalter der Blase (Symbol + eine Zeile), damit
  * nichts springt. Anklickbar ist sie nur, wo das Antippen wirklich etwas tut —
@@ -15,15 +17,18 @@
  * Geräten suchen": er verspricht das Suchen, nicht den Fund. Bleibt die Runde
  * leer, sagt die Zeile darunter das.
  *
- * Denselben Knopf tragen die Anhang-Stellen (Kreis-Eintrag, Freigabe-Aufgabe,
- * 1759) über {@link MissingAttachmentAction}: dort steht der Satz der Stelle
- * selbst (0.1.69), und nur der Knopf tritt daneben.
+ * Die Anhang-Stellen sagen dieselben sechs Zustände mit demselben Wortlaut
+ * ({@link MissingAttachmentNotice}); wo es keinen Weg gibt, steht der bloße Satz
+ * ({@link NotOnDeviceSentence}). Solange das Gerät noch in seinem eigenen
+ * Speicher nachsieht, steht an einer Anhang-Stelle gar nichts (P13).
  */
 
 import { useTranslation } from "@/i18n/react";
 import LiveRegion from "@/app/components/LiveRegion";
 import { Image as ImageIcon, Download, Search, Loader2 } from "lucide-react";
 import { useMissingMedia, useMissingAttachment, type MissingMediaView } from "@/app/hooks/use-chat-media";
+import type { TFunction } from "@/i18n/lookup";
+import type { ReactNode } from "react";
 import type { ChatMediaOrigin } from "@/app/lib/chat-media";
 import type { AttachmentBlob } from "@/app/lib/group-attachments";
 import type { MediaHolderDevice } from "@/app/lib/media-retrieval";
@@ -43,10 +48,6 @@ export function MissingMediaNotice({
   const view = useMissingMedia(msg, origin);
   const { phase, state, failed } = view;
 
-  const label = (d: MediaHolderDevice): string =>
-    d.name ? t("chat.mediaMissing.deviceNamed", { name: d.name }) : t("chat.mediaMissing.deviceUnnamed");
-  const labels = (ds: MediaHolderDevice[]): string => ds.map(label).join(", ");
-
   // Noch nicht nachgesehen, oder die Bytes sind inzwischen da (die Blase liest
   // gleich neu): der bisherige Platzhalter.
   if (!msg.mediaId || phase !== "absent") {
@@ -62,18 +63,7 @@ export function MissingMediaNotice({
     return <MediaFetchButton view={view} className={className} />;
   }
 
-  const text =
-    state.kind === "unreachable"
-      ? t(state.holders.length > 1 ? "chat.mediaMissing.unreachableMany" : "chat.mediaMissing.unreachableOne", {
-          devices: labels(state.holders),
-        })
-      : state.kind === "app-only"
-        ? state.holders.length
-          ? t("chat.mediaMissing.appOnly", { devices: labels(state.holders) })
-          : t("chat.mediaMissing.appOnlyUnknown")
-        : state.kind === "others-offline"
-          ? t("chat.mediaMissing.othersOffline")
-          : t("chat.mediaMissing.none");
+  const text = missingStateText(t, state);
 
   return (
     <div className={`${className} opacity-80`}>
@@ -87,25 +77,73 @@ export function MissingMediaNotice({
 }
 
 /**
- * Der Hol-Knopf an einem Anhang, dessen Bytes hier fehlen (Pinnwand-Foto,
- * Kosten-Beleg, Stundenplan-Bild, Foto-Beweis). Steht NUR, wo das Antippen
- * wirklich etwas tut (`reachable`, `ask`); sonst rendert er nichts, und die
- * Stelle sagt mit ihrem eigenen Satz, dass der Anhang hier nicht liegt (0.1.69).
+ * Die Stelle eines Anhangs, dessen Bytes hier fehlen (Pinnwand-Foto,
+ * Kosten-Beleg, Stundenplan-Bild, Foto-Beweis). `className` ist die Fläche, die
+ * der Anhang mit Bytes hätte — sie steht immer da und behält ihre Größe.
+ *
+ * Darin steht, solange nachgesehen wird, nichts; danach der Zustand aus 10.14a,
+ * Wort für Wort wie an der Chat-Blase: in `reachable`/`ask` der Knopf, sonst
+ * der Satz. Ein zweiter Satz der Stelle daneben wäre dieselbe Tatsache zweimal
+ * (0.1.69, „Wo ein Rückholweg besteht, spricht 10.14a").
  */
-export function MissingAttachmentAction({
+export function MissingAttachmentNotice({
   attachmentId,
   groupId,
   scope,
-  className = DEFAULT_ROW,
+  className,
 }: {
   attachmentId: string;
   groupId: string;
   scope?: AttachmentBlob["scope"];
   className?: string;
 }) {
+  const { t } = useTranslation();
   const view = useMissingAttachment({ attachmentId, groupId, scope });
-  if (view.phase !== "absent") return null;
-  return <MediaFetchButton view={view} className={className} />;
+  const { phase, state, failed } = view;
+  let inner: ReactNode = null;
+  if (phase === "absent") {
+    inner = state.kind === "reachable" || state.kind === "ask"
+      ? <MediaFetchButton view={view} className={ATTACHMENT_ROW} />
+      : <NotOnDeviceSentence text={failed ? `${missingStateText(t, state)} ${t("chat.mediaMissing.failed")}` : missingStateText(t, state)} />;
+  }
+  return <div className={className}>{inner}</div>;
+}
+
+/**
+ * Der bloße Satz einer Stelle, deren Bytes hier fehlen (0.1.69): Bild-Glyph und
+ * Satz, gedämpfte Rolle. Keine Warn-Farbe, kein `role="alert"` — es ist ein
+ * normaler Zustand, auf einem zweiten Gerät der Regelfall.
+ */
+export function NotOnDeviceSentence({ text, className = "" }: { text: string; className?: string }) {
+  return (
+    <p className={`flex items-center justify-center gap-2 text-xs text-fg-muted ${className}`}>
+      <ImageIcon size={16} className="shrink-0" aria-hidden="true" />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+const ATTACHMENT_ROW = "flex items-center gap-2 p-2 rounded-lg bg-current/10 text-xs";
+
+/** Der Satz der vier Zustände ohne Knopf — eine Stelle für Blase und Anhang (10.14a). */
+function missingStateText(t: TFunction, state: MissingMediaView["state"]): string {
+  const label = (d: MediaHolderDevice): string =>
+    d.name ? t("chat.mediaMissing.deviceNamed", { name: d.name }) : t("chat.mediaMissing.deviceUnnamed");
+  const labels = (ds: MediaHolderDevice[]): string => ds.map(label).join(", ");
+  switch (state.kind) {
+    case "unreachable":
+      return t(state.holders.length > 1 ? "chat.mediaMissing.unreachableMany" : "chat.mediaMissing.unreachableOne", {
+        devices: labels(state.holders),
+      });
+    case "app-only":
+      return state.holders.length
+        ? t("chat.mediaMissing.appOnly", { devices: labels(state.holders) })
+        : t("chat.mediaMissing.appOnlyUnknown");
+    case "others-offline":
+      return t("chat.mediaMissing.othersOffline");
+    default:
+      return t("chat.mediaMissing.none");
+  }
 }
 
 /**

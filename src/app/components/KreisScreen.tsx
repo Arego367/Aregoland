@@ -70,7 +70,8 @@ import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
-import { MissingAttachmentAction } from "@/app/components/MissingMediaNotice";
+import { MissingAttachmentNotice, NotOnDeviceSentence } from "@/app/components/MissingMediaNotice";
+import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
@@ -179,7 +180,6 @@ import {
 } from "@/app/lib/cost-split";
 import {
   ATTACHMENT_EVENT,
-  getAttachment,
   putAttachment,
   announceAttachment,
   newAttachmentId,
@@ -217,6 +217,7 @@ import {
   setOwnMomentHeart,
   type Moment,
 } from "@/app/lib/moments";
+import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { areChildRoomLikesBlocked, isChildLocked } from "@/app/lib/child-lock";
@@ -2800,27 +2801,20 @@ function GroupMomentsSection({ moments, likesBlocked, onOpenMoment, canShare, on
 }
 
 /**
- * Zeigt ein Pinnwand-Foto aus IndexedDB (async; Platzhalter, bis der Blob per P2P da ist).
- * Liegt es auf einem eigenen anderen Gerät, holt der Knopf darunter es (10.14a).
+ * Zeigt ein Pinnwand-Foto aus IndexedDB. Liegt es hier nicht, trägt dieselbe
+ * Fläche den Zustand aus 10.14a — Knopf, wo ein eigenes Gerät es hat, sonst den
+ * Satz (0.1.69); solange nachgesehen wird, bleibt sie leer.
  */
 function PinboardPhoto({ photoId, groupId }: { photoId: string; groupId: string }) {
   const { t } = useTranslation();
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const load = () => { getAttachment(photoId).then((blob) => { if (alive) setUrl(blob?.dataUrl ?? null); }); };
-    load();
-    window.addEventListener(ATTACHMENT_EVENT, load);
-    return () => { alive = false; window.removeEventListener(ATTACHMENT_EVENT, load); };
-  }, [photoId]);
+  const { url } = useAttachmentDataUrl(photoId);
   if (!url) {
     return (
-      <>
-        <div className="mt-1 h-20 rounded-lg bg-surface border border-line flex items-center justify-center text-[11px] text-fg-muted">
-          {t("kreis.pinboardPhotoLoading")}
-        </div>
-        <MissingAttachmentAction attachmentId={photoId} groupId={groupId} />
-      </>
+      <MissingAttachmentNotice
+        attachmentId={photoId}
+        groupId={groupId}
+        className="mt-1 min-h-20 rounded-lg bg-surface border border-line flex items-center justify-center p-2"
+      />
     );
   }
   return <img src={url} alt={t("kreis.pinboardPhotoAlt")} className="mt-1 max-h-56 w-auto rounded-lg border border-line object-contain" />;
@@ -3402,19 +3396,25 @@ function PollComposeSheet({ group, identity, memberDeviceIds, onClose }: {
 
 /**
  * Beleg-Anzeige einer Ausgabe (11.22) — kleines Symbol, Antippen zeigt groß.
- * Liegt der Beleg auf einem eigenen anderen Gerät, holt der Knopf darunter ihn (10.14a).
+ *
+ * Liegt der Beleg hier nicht, gibt es nichts aufzuklappen und darum auch keinen
+ * Knopf, der einen Aufklapp-Zustand behauptet (R5): an seiner Stelle steht das
+ * Wort „Beleg", und die Zeile unter der Ausgabe trägt dauerhaft den Zustand aus
+ * 10.14a (0.1.69). Solange nachgesehen wird, hält eine leere Fläche den Platz.
  */
 function CostReceipt({ receiptId, groupId }: { receiptId: string; groupId: string }) {
   const { t } = useTranslation();
-  const [url, setUrl] = useState<string | null>(null);
+  const { url, checked } = useAttachmentDataUrl(receiptId);
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const load = () => { getAttachment(receiptId).then((blob) => { if (alive) setUrl(blob?.dataUrl ?? null); }); };
-    load();
-    window.addEventListener(ATTACHMENT_EVENT, load);
-    return () => { alive = false; window.removeEventListener(ATTACHMENT_EVENT, load); };
-  }, [receiptId]);
+  if (!url) {
+    if (!checked) return <span className="shrink-0 w-11 h-11 -my-1.5" aria-hidden="true" />;
+    return (
+      <>
+        <span className="shrink-0 text-xs text-fg-muted">{t("kreis.costReceiptWord")}</span>
+        <MissingAttachmentNotice attachmentId={receiptId} groupId={groupId} className="order-last basis-full" />
+      </>
+    );
+  }
   return (
     <>
       <button
@@ -3424,15 +3424,10 @@ function CostReceipt({ receiptId, groupId }: { receiptId: string; groupId: strin
         aria-expanded={open}
         className="shrink-0 w-11 h-11 -my-1.5 flex items-center justify-center rounded-lg text-fg-muted hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        {url ? <img src={url} alt="" className="h-7 w-7 rounded object-cover border border-line" /> : <ImageIcon size={16} aria-hidden="true" />}
+        <img src={url} alt="" className="h-7 w-7 rounded object-cover border border-line" />
       </button>
-      {open && url && (
+      {open && (
         <img src={url} alt={t("kreis.costReceiptAlt")} className="mt-1 basis-full max-h-56 w-auto rounded-lg border border-line object-contain" />
-      )}
-      {!url && (
-        <div className="order-last basis-full empty:hidden">
-          <MissingAttachmentAction attachmentId={receiptId} groupId={groupId} />
-        </div>
       )}
     </>
   );
@@ -4642,38 +4637,59 @@ function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void })
 /**
  * Die anzeigbare Adresse des Moment-Mediums. Die Bytes liegen seit 1461 im
  * Medien-Speicher (`moment-media.ts`, `11 Kreis Modul.md` 11.37), nicht mehr am Eintrag — geladen wird
- * darum erst hier, und nur was gebraucht wird (**P10**). `null` heißt: noch
- * nicht da (oder gar nichts da); die Stelle zeigt bis dahin ihren Platzhalter,
- * statt eine kaputte Bildfläche zu behaupten.
+ * darum erst hier, und nur was gebraucht wird (**P10**). `url: null` mit
+ * `settled: false` heißt: wird noch gelesen, die Stelle bleibt leer; mit
+ * `settled: true`: liegt hier nicht. Nie eine kaputte Bildfläche.
  *
  * Bestands-Momente, die ihre Bytes noch am Eintrag tragen (der Umzug ist im
  * Hintergrund noch nicht bei ihnen gewesen), kommen ohne Umweg durch.
  */
-function useMomentMediaUrl(moment: Moment, wanted = true): string | null {
+function useMomentMedia(moment: Moment, wanted = true): { url: string | null; settled: boolean } {
   const inline = wanted ? (moment.photo ?? moment.video ?? null) : null;
   const mediaId = wanted ? (moment.mediaId ?? null) : null;
-  const [url, setUrl] = useState<string | null>(inline);
+  // `settled`: nachgesehen. Erst dann heißt `url: null` „liegt hier nicht" statt
+  // „wird noch gelesen" (0.1.69).
+  const [read, setRead] = useState<{ id: string; url: string | null } | null>(null);
+  const [arrived, setArrived] = useState(0);
   useEffect(() => {
-    if (inline) { setUrl(inline); return; }
-    if (!mediaId) { setUrl(null); return; }
+    if (inline || !mediaId) return;
     let alive = true;
-    setUrl(null);
-    void loadMomentMediaUrl(mediaId).then((next) => { if (alive) setUrl(next); });
+    void loadMomentMediaUrl(mediaId).then((next) => { if (alive) setRead({ id: mediaId, url: next }); });
     return () => { alive = false; };
-  }, [inline, mediaId]);
-  return url;
+  }, [inline, mediaId, arrived]);
+  // Fehlt das Medium, horcht die Stelle, ob es nachträglich hier abgelegt wird —
+  // sonst stünde der Satz noch da, wenn die Bytes längst liegen (P16).
+  const absent = !inline && !!mediaId && read?.id === mediaId && read.url === null;
+  useEffect(() => {
+    if (!absent || !mediaId) return;
+    const on = (e: Event) => {
+      if ((e as CustomEvent<{ id?: string }>).detail?.id === mediaId) setArrived((n) => n + 1);
+    };
+    window.addEventListener(MOMENT_MEDIA_STORED_EVENT, on);
+    return () => window.removeEventListener(MOMENT_MEDIA_STORED_EVENT, on);
+  }, [absent, mediaId]);
+  if (inline) return { url: inline, settled: true };
+  if (!mediaId) return { url: null, settled: true };
+  return read?.id === mediaId ? { url: read.url, settled: true } : { url: null, settled: false };
 }
 
-/** Foto/Video in der Vollansicht — lädt aus dem Medien-Speicher (1461). */
+/**
+ * Foto/Video in der Vollansicht — lädt aus dem Medien-Speicher (1461). Liegt es
+ * hier nicht, sagt dieselbe Fläche das (0.1.69); einen Weg zurück gibt es für
+ * diesen Speicher nicht, also steht dort kein Knopf. Solange nachgesehen wird,
+ * bleibt die Fläche leer.
+ */
 function MomentFullMedia({ moment }: { moment: Moment }) {
   const { t } = useTranslation();
-  const url = useMomentMediaUrl(moment);
+  const { url, settled } = useMomentMedia(moment);
   const kind = momentMediaKind(moment);
   if (!kind) return null;
   if (!url) {
     return (
-      <div className="w-full rounded-2xl bg-surface-2 aspect-video flex items-center justify-center text-xs text-fg-muted">
-        {t("kreis.momentMediaLoading")}
+      <div className="w-full rounded-2xl bg-surface-2 aspect-video flex items-center justify-center px-4">
+        {settled && (
+          <NotOnDeviceSentence text={t(kind === "video" ? "common.notOnDevice.video" : "common.notOnDevice.photo")} />
+        )}
       </div>
     );
   }
@@ -4697,7 +4713,7 @@ function MomentTileMedia({ moment }: { moment: Moment }) {
   // `wanted: false` beim Video — der Haken läuft (Regeln der Haken), lädt aber
   // nichts. Für ein Play-Zeichen ein 3-MB-Video aus dem Speicher zu holen wäre
   // genau das, was **P10** verbietet.
-  const url = useMomentMediaUrl(moment, kind === "photo");
+  const { url } = useMomentMedia(moment, kind === "photo");
   if (kind === "video") {
     return (
       <span className="relative aspect-video bg-surface flex items-center justify-center">

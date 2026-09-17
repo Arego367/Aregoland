@@ -22,7 +22,7 @@ import { MEDIA_HOLDERS_CHANGED_EVENT } from "@/app/lib/media-holders";
 import {
   missingMediaState, retrieveChatMedia, retrieveAttachment, type MissingMediaState,
 } from "@/app/lib/media-retrieval";
-import { ATTACHMENT_EVENT, hasAttachment, type AttachmentBlob } from "@/app/lib/group-attachments";
+import { ATTACHMENT_EVENT, getAttachment, hasAttachment, type AttachmentBlob } from "@/app/lib/group-attachments";
 
 /**
  * Zählt hoch, sobald die Bytes GENAU dieses Mediums nachträglich hier ankommen
@@ -191,6 +191,27 @@ export function useMissingAttachment(att: {
   });
 }
 
+/**
+ * Die Bytes eines Anhangs aus dem Anhang-Speicher, zum Anzeigen. `checked`
+ * heißt: nachgesehen — erst dann darf eine Stelle ohne `url` sagen, dass er
+ * hier nicht liegt (0.1.69). Kommt er nachträglich an (Fächern, Rückholen),
+ * liest die Stelle neu; das vorige Ergebnis bleibt bis dahin stehen.
+ */
+export function useAttachmentDataUrl(attachmentId: string | undefined): { url: string | null; checked: boolean } {
+  const arrived = useEventTick(ATTACHMENT_EVENT);
+  const [read, setRead] = useState<{ id: string; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!attachmentId) return;
+    let alive = true;
+    getAttachment(attachmentId)
+      .then((blob) => { if (alive) setRead({ id: attachmentId, url: blob?.dataUrl ?? null }); })
+      .catch(() => { if (alive) setRead({ id: attachmentId, url: null }); });
+    return () => { alive = false; };
+  }, [attachmentId, arrived]);
+  const mine = read && read.id === attachmentId ? read : null;
+  return { url: mine?.url ?? null, checked: mine !== null };
+}
+
 /** Zählt bei jedem Feuern des Ereignisses hoch (der Anhang-Speicher sagt nicht, welcher). */
 function useEventTick(type: string): number {
   const [tick, setTick] = useState(0);
@@ -227,9 +248,19 @@ function useMissingHeldMedia(
     if (!mediaId) return;
     let alive = true;
     setPhase("checking");
+    // Der Zustand steht fest, BEVOR die Stelle „fehlt" sagt — sonst stünde für
+    // einen Takt der Satz des letzten Zustands da und spränge dann um (P13).
+    const settle = (absent: boolean) => {
+      if (!alive) return;
+      if (absent) {
+        const next = missingMediaState(mediaId);
+        setState((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      }
+      setPhase(absent ? "absent" : "present");
+    };
     void storeRef.current.isAbsent(mediaId)
-      .then((absent) => { if (alive) setPhase(absent ? "absent" : "present"); })
-      .catch(() => { if (alive) setPhase("absent"); });
+      .then(settle)
+      .catch(() => settle(true));
     return () => { alive = false; };
   }, [mediaId, arrived]);
 

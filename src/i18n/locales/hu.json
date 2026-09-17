@@ -230,7 +230,6 @@
     "pinboardPhotoAdd": "Fotó",
     "pinboardPhotoRemove": "Fotó eltávolítása",
     "pinboardPhotoAlt": "Faliújság-fotó",
-    "pinboardPhotoLoading": "A fotó betöltése…",
     "areaHideAria": "{{area}} elrejtése a(z) {{name}} csoportban",
     "areaManage": "Területek kezelése",
     "areaManageAria": "A(z) {{name}} csoport területeinek kezelése",

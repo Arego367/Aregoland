@@ -161,6 +161,14 @@ export function newMomentMediaId(): string {
   return `mm-${Array.from(random, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * Feuert, sobald die Bytes eines Mediums hier abgelegt sind (`detail.id`). Eine
+ * offene Stelle, die gerade sagt, dass das Medium hier nicht liegt, liest dann
+ * neu (0.1.69) — der Nachreiche-Lauf eines eigenen Geräts bringt Bytes zu einem
+ * längst bekannten Moment, ohne dass sich der Eintrag rührt.
+ */
+export const MOMENT_MEDIA_STORED_EVENT = "aregoland-moment-media-stored";
+
 /** Legt ein Medium ab (idempotent — gleiche Id überschreibt sich selbst). */
 export async function putMomentMedia(media: MomentMedia): Promise<void> {
   const db = await openDb();
@@ -171,6 +179,10 @@ export async function putMomentMedia(media: MomentMedia): Promise<void> {
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
   });
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent(MOMENT_MEDIA_STORED_EVENT, { detail: { id: media.id } }));
+  } catch { /* noop */ }
 }
 
 /** Holt ein Medium oder `null`. */

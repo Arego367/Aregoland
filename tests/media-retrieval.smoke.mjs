@@ -489,10 +489,35 @@ link(true);
   const kreis = read("src/app/components/KreisScreen.tsx");
   const plan = read("src/app/components/GroupTimetableSection.tsx");
   const approval = read("src/app/components/TaskApprovalDialogs.tsx");
-  ok("alle vier Anhang-Stellen tragen den Hol-Knopf (1759)",
-    (kreis.match(/<MissingAttachmentAction /g) ?? []).length === 2
-    && (plan.match(/<MissingAttachmentAction /g) ?? []).length === 1
-    && /<MissingAttachmentAction [^>]*scope="task"/.test(approval));
+  ok("alle vier Anhang-Stellen tragen die Fehlt-Stelle mit Hol-Knopf (1759, 1881)",
+    (kreis.match(/<MissingAttachmentNotice\s/g) ?? []).length === 2
+    && (plan.match(/<MissingAttachmentNotice\s/g) ?? []).length === 1
+    && /<MissingAttachmentNotice\s[^>]*scope="task"/.test(approval));
+  // 0.1.69: kein Wort, das eine Ankunft verspricht, und kein Satz über die Welt
+  // an einer Stelle, deren Bytes fehlen. Die alten Schlüssel sind aus allen
+  // Sprachen weg, und keine Stelle ruft sie mehr.
+  const gone = ["kreis.pinboardPhotoLoading", "kreis.timetableImageWaiting", "kreis.momentMediaLoading",
+    "day.approvalPhotoMissing", "day.approvalPhotoMissingHint"];
+  const localeDir = path.resolve(import.meta.dirname, "../src/i18n/locales");
+  const locales = fs.readdirSync(localeDir).filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(localeDir, f), "utf8")));
+  const lookup = (obj, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), obj);
+  ok("kein „lädt“/„unterwegs“/„nicht angekommen“ mehr an einer Anhang-Stelle (0.1.69)",
+    gone.every((k) => !kreis.includes(`"${k}"`) && !plan.includes(`"${k}"`) && !approval.includes(`"${k}"`)
+      && locales.every((l) => lookup(l, k) === undefined)));
+  const receiptFn = kreis.slice(kreis.indexOf("function CostReceipt("), kreis.indexOf("/** Der Kosten-teilen-Bereich"));
+  const receiptNoBytes = receiptFn.slice(receiptFn.indexOf("if (!url) {"), receiptFn.indexOf("  return (\n    <>\n      <button"));
+  ok("Kosten-Beleg ohne Bytes: kein Knopf und kein `aria-expanded`, dafür Wort und Zeile (R5, 0.1.69)",
+    receiptNoBytes.length > 0 && !/<button|aria-expanded/.test(receiptNoBytes)
+    && /kreis\.costReceiptWord/.test(receiptNoBytes) && /<MissingAttachmentNotice\s/.test(receiptNoBytes));
+  const diary = read("src/app/components/DiaryScreen.tsx");
+  const readMedia = diary.slice(diary.indexOf("function ReadMedia("));
+  ok("Tagebuch: fehlende Fotos und Sprachnotizen fallen nicht still weg (0.1.69)",
+    !/\?\s*<VoiceNote[^>]*\/>\s*:\s*null/.test(readMedia) && /common\.notOnDevice\.photos/.test(readMedia)
+    && /missing=\{!media\.voices\[id\]\}/.test(readMedia));
+  const moment = kreis.slice(kreis.indexOf("function MomentFullMedia("), kreis.indexOf("function MomentTileMedia("));
+  ok("Moment-Vollansicht sagt den Satz erst nach dem Nachsehen (0.1.69, P13)",
+    /settled && \(\s*<NotOnDeviceSentence/.test(moment));
   ok("beide Bildschirme nutzen die Fehlt-Stelle", (chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4);
   const notice = read("src/app/components/MissingMediaNotice.tsx");
   // Der Knopf steht in EINER Komponente, die Chat-Blase und Anhang-Stellen teilen.
@@ -510,7 +535,15 @@ link(true);
     && (notice.match(/chat\.mediaMissing\.reachable/g) ?? []).length === 1);
   ok("jeder andere Zustand fällt auf `null` durch — kein Knopf, der nichts halten kann",
     /:\s*null;/.test(body.slice(askAt)));
-  const chatNotice = notice.slice(notice.indexOf("export function MissingMediaNotice("), notice.indexOf("export function MissingAttachmentAction("));
+  const chatNotice = notice.slice(notice.indexOf("export function MissingMediaNotice("), notice.indexOf("export function MissingAttachmentNotice("));
+  const attNotice = notice.slice(notice.indexOf("export function MissingAttachmentNotice("), notice.indexOf("export function NotOnDeviceSentence("));
+  ok("die Anhang-Stelle zeigt den Knopf nur in `reachable`/`ask` und sonst den Satz aus 10.14a — nie `null` nach dem Nachsehen",
+    /phase === "absent"/.test(attNotice)
+    && /state\.kind === "reachable" \|\| state\.kind === "ask"\s*\?\s*<MediaFetchButton /.test(attNotice)
+    && /:\s*<NotOnDeviceSentence text=\{[^}]*missingStateText\(t, state\)/.test(attNotice));
+  ok("Blase und Anhang-Stelle teilen EINE Satz-Quelle für die Zustände ohne Knopf",
+    (notice.match(/"chat\.mediaMissing\.none"/g) ?? []).length === 1
+    && (notice.match(/missingStateText\(t, state\)/g) ?? []).length >= 3);
   ok("die Chat-Blase zeigt den Knopf nur in `reachable`/`ask`",
     /if \(state\.kind === "reachable" \|\| state\.kind === "ask"\) \{\s*return <MediaFetchButton /.test(chatNotice));
   const app = read("src/app/App.tsx");

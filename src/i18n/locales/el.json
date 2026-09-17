@@ -230,7 +230,6 @@
     "pinboardPhotoAdd": "Φωτογραφία",
     "pinboardPhotoRemove": "Αφαίρεση φωτογραφίας",
     "pinboardPhotoAlt": "Φωτογραφία πίνακα ανακοινώσεων",
-    "pinboardPhotoLoading": "Η φωτογραφία φορτώνει…",
     "areaHideAria": "Απόκρυψη «{{area}}» στην ομάδα «{{name}}»",
     "areaManage": "Διαχείριση ενοτήτων",
     "areaManageAria": "Διαχείριση ενοτήτων της ομάδας «{{name}}»",
