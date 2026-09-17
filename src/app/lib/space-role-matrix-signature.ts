@@ -160,8 +160,8 @@ export function canonicalRoleMatrix(customRoles: unknown): string | null {
     ]);
   }
   rows.sort((a, b) => {
-    const ka = `${a[0]} ${a[1]}`;
-    const kb = `${b[0]} ${b[1]}`;
+    const ka = `${a[0]}\u0000${a[1]}`;
+    const kb = `${b[0]}\u0000${b[1]}`;
     return ka < kb ? -1 : ka > kb ? 1 : 0;
   });
   return JSON.stringify(rows);

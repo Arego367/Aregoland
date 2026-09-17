@@ -49,6 +49,12 @@ export interface RemovedDeviceNote {
    * einen Zustand zu behaupten, den es nicht gibt (S6/S7).
    */
   lockSignalSent: boolean;
+  /**
+   * 1843r: Lief beim Entfernen auch der Wechsel des Konto-Schlüssels? Nur dann
+   * sagt die Notiz, dass sich das Gerät nicht mehr als das Konto ausweisen kann
+   * (**S7**). Fehlt das Feld (anderer Weg, ältere Fassung), sagt sie es nicht.
+   */
+  keyRotated?: boolean;
 }
 
 function readAll(): RemovedDeviceNote[] {
@@ -97,13 +103,14 @@ export function getRemovedDeviceNotes(): RemovedDeviceNote[] {
 }
 
 /** Notiz anlegen und an die eigenen weiteren Geräte verteilen. */
-export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent: boolean): void {
+export function noteDeviceRemoved(deviceId: string, name: string, lockSignalSent: boolean, keyRotated = false): void {
   if (!deviceId) return;
   const note: RemovedDeviceNote = {
     id: deviceId,
     name: name || "",
     updatedAt: new Date().toISOString(),
     lockSignalSent,
+    ...(keyRotated ? { keyRotated: true } : {}),
   };
   // Erst ablegen, dann an die eigenen Geraete spiegeln (1409f).
   if (!writeAll([note, ...readAll().filter((n) => n.id !== deviceId)])) return;

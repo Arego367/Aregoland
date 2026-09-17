@@ -424,9 +424,10 @@ export async function verifyFounderActorProof(proof: unknown): Promise<string | 
   try {
     const anchor = founderAnchorOf(proof.groupId);
     if (!anchor) return null;
-    // 1843: derselbe Schlüssel wie im Anker (nicht abgelöst) oder sein einziger Nachfolger.
-    await absorbAccountKeySuccessions(proof.lineage);
-    if (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk))) return null;
+    // 1843: derselbe Schlüssel wie im Anker (nicht abgelöst) oder sein einziger
+    // Nachfolger — mit der mitgereisten Kette als Beleg, abgelegt wird sie erst
+    // nach bestandener Prüfung ({@link absorbFounderActorProof}).
+    if (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk, proof.lineage))) return null;
     const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
     if (!actorDeviceId) return null;
     if (!(await verifyAccountKeyCertificate({
@@ -480,6 +481,8 @@ async function absorbFounderActorProof(proof: unknown): Promise<void> {
   if (loadGroupMembers(proof.groupId).length === 0) return;
   const actorDeviceId = await verifyFounderActorProof(proof);
   if (!actorDeviceId) return;
+  // 1843s: unter dem Handelnden, dessen Unterschrift eben aufging.
+  await absorbAccountKeySuccessions(proof.lineage, actorDeviceId);
   if (provenFounderActors.size >= PROVEN_FOUNDER_MAX) provenFounderActors.clear();
   provenFounderActors.add(`${proof.groupId}\u0000${actorDeviceId}`);
 }
@@ -743,8 +746,6 @@ export async function absorbGroupActorProof(text: string): Promise<void> {
   if (!hasMember) return;
   const proof = parsed?.[GROUP_ACTOR_FIELD];
   if (!wellFormed(proof)) return;
-  // 1843: die mitgereiste Kette lernen, bevor geprüft wird.
-  await absorbAccountKeySuccessions(proof.lineage);
   // Der Beleg gilt für eine Gruppe, in der dieser Eintrag WIRKLICH steht — oder
   // für eine, die ich noch gar nicht kenne. Der zweite Fall ist die EINLADUNG:
   // dort ist mein Spiegel leer, und die Gründerin kündigt gerade erst an. Ohne
@@ -759,6 +760,9 @@ export async function absorbGroupActorProof(text: string): Promise<void> {
   if (known.length > 0 && !known.some((m) => m.deviceId === proof.memberId)) return;
   const actorDeviceId = await verifyGroupActorProof(proof);
   if (!actorDeviceId) return;
+  // 1843s: Die Kette erst NACH bestandener Prüfung ablegen, und unter dem
+  // Handelnden, dessen Kennung eben aus seinem eigenen Schlüssel gerechnet wurde.
+  await absorbAccountKeySuccessions(proof.lineage, actorDeviceId);
   // Schon bekannt? Dann ist der Zustand bereits der, den der Beleg herstellen
   // will — nichts einzutragen. Die Abkürzung steht seit 1606f HINTER der
   // Prüfung: sie hing vorher an der Kennung des Aufrufers, und die gibt es

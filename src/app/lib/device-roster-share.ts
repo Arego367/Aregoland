@@ -485,7 +485,7 @@ async function learnAccountKeyFromRoster(
   // 1843: Einen Schlüssel, um den gestritten wird (ein Vorgänger hat mehr als
   // ein Ende), bindet niemand neu — das wäre genau der Gegen-Wechsel eines
   // entfernten Geräts, zum Anker gemacht. Abgelöste fallen schon in der Kette.
-  if (valid && cert && !(await isAccountKeyContested(msg.accountKeyJwk))) {
+  if (valid && cert && !(await isAccountKeyContested(msg.accountKeyJwk, msg.accountKeyLineage))) {
     bindContactAccountKey(contactDeviceId, msg.accountKeyJwk, cert);
   }
 }
@@ -513,7 +513,7 @@ export async function handleIncomingDeviceRoster(
   // 1843: Die Nachfolge-Kette zuerst — jede Prüfung unten soll schon wissen,
   // welche Konto-Schlüssel abgelöst sind. (Der Empfangs-Weg nimmt sie ohnehin
   // auf; hier wird darauf GEWARTET.)
-  await absorbAccountKeySuccessions(msg.accountKeyLineage);
+  await absorbAccountKeySuccessions(msg.accountKeyLineage, contactDeviceId);
 
   // 834o: Verwalter-Linie (Kind ← Verwalter) — die Geräte-Liste an die VERANKERTE
   // Verwalter-Identität binden (nicht mehr zirkulär gegen den mitgelieferten Schlüssel,

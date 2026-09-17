@@ -52,10 +52,11 @@
 //     von einem aufgelösten Wert und wird hier nicht geprüft.
 //
 // Gelesen wird über `git ls-files` und `readFileSync` — nicht über ripgrep. Drei
-// Quelldateien tragen ein NUL-Byte (`spaces-domain.ts`, `space-role-matrix-
-// signature.ts`, `ui/motion.tsx`), und ein baumweites `rg` schneidet dort ab oder
-// lässt sie stumm weg. Dass der Lauf hinter das NUL in `spaces-domain.ts` sieht,
-// prüft er selbst (Regel 0).
+// Quelldateien trugen ein rohes NUL-Byte (`spaces-domain.ts`, `space-role-matrix-
+// signature.ts`, `ui/motion.tsx`), und ein baumweites `rg` schnitt dort ab oder
+// ließ sie stumm weg. Seit 1843w steht dort die Escape-Folge, und
+// `tests/source-no-nul.smoke.mjs` hält den ganzen Baum frei. Regel 0 prüft
+// darum jetzt beides: die Haus-Domäne ist NUL-frei, und der Lauf sieht sie ganz.
 //
 // Läuft als:  npx tsx tests/shareable-name.smoke.mjs
 import { readFileSync } from "node:fs";
@@ -112,12 +113,13 @@ function ownerOf(node) {
   const raw = readFileSync(path.join(root, rel));
   const nul = raw.indexOf(0);
   const behind = raw.indexOf(Buffer.from("export function memberDisplayName"));
-  ok(nul > 0 && behind > nul, `${rel}: Messpunkt liegt nicht mehr hinter dem NUL-Byte (NUL ${nul}, Messpunkt ${behind}) — den Messpunkt neu wählen`);
+  ok(nul === -1, `${rel}: trägt wieder ein rohes NUL-Byte (Byte ${nul}) — als Escape-Folge schreiben (1843w)`);
+  ok(behind > 0, `${rel}: Messpunkt \`memberDisplayName\` nicht gefunden — den Messpunkt neu wählen`);
   const src = parse(rel);
   let seen = false;
   const visit = (n) => { if (ts.isFunctionDeclaration(n) && n.name?.text === "memberDisplayName") seen = true; ts.forEachChild(n, visit); };
   visit(src);
-  ok(seen, `${rel}: der Parser sieht \`memberDisplayName\` hinter dem NUL-Byte nicht — der Lauf läse die Haus-Domäne nur halb`);
+  ok(seen, `${rel}: der Parser sieht \`memberDisplayName\` nicht — der Lauf läse die Haus-Domäne nur halb`);
 }
 
 // ── Regel 1: die Marke ist eine Marke ───────────────────────────────────────

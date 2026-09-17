@@ -168,7 +168,7 @@ try {
   });
 
   // ── 1) PUT ────────────────────────────────────────────────────────────────
-  const payload = Buffer.from('Aregoland-Anhang — äöü, 1234,  ÿ', 'utf8');
+  const payload = Buffer.from('Aregoland-Anhang — äöü, 1234, \u0000ÿ', 'utf8');
   await client.putObject('raum/anhang.bin', payload, 'application/octet-stream');
   assertSigned('1 PUT');
   assertEq(last().method, 'PUT', '1 kommt als PUT an');

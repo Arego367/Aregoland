@@ -151,13 +151,29 @@ on("C");
 const { P2PManager } = await import("../src/app/lib/p2p-manager.ts").catch(() => ({}));
 if (P2PManager?.prototype?.onDeviceRoster) {
   const fake = Object.create(P2PManager.prototype);
+  // Die Gegenstelle der Leitung — im Betrieb aus der Raum-Kennung der lebenden Verbindung.
+  fake.peerForRoom = () => M.deviceId;
   let handed = false;
   P2PManager.prototype.onDeviceRoster.call(fake, () => { handed = true; });
   fake.deviceRosterCb("raum", mMsg);
-  await settle();
+  await settle(); await settle();
   ok(handed, "2: der Empfangs-Weg reicht die Liste weiter");
+  // 1843s: Ein Fremder (weder Listen-Partner noch in einer Kontakt-Liste) legt
+  // über den Empfangs-Weg nichts ab — sonst wäre jede Leitung eine neue Herkunft.
+  const stranger = await pair();
+  const sK = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+  const sChain = [await lineage.createAccountKeySuccession("rotate", sK, await exportKeyPairAsJWK(await generateIdentityKeyPair()))];
+  const fremd = Object.create(P2PManager.prototype);
+  fremd.peerForRoom = () => stranger.deviceId;
+  P2PManager.prototype.onDeviceRoster.call(fremd, () => {});
+  fremd.deviceRosterCb("raum-fremd", { ...mMsg, accountKeyLineage: sChain });
+  await settle(); await settle();
+  on("C");
+  const disk = JSON.parse(current.get("aregoland_account_key_lineage") ?? "{}");
+  ok(!(disk.origins ?? {})[stranger.deviceId], "2: ein Fremder legt über den Empfangs-Weg nichts ab");
+  ok(!!(disk.origins ?? {})[M.deviceId], "2: …M, das in R's Liste steht, schon");
 } else {
-  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage);
+  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
   ok(true, "2: (Empfangs-Klasse nicht einzeln ladbar — Kette direkt aufgenommen)");
 }
 ok(await lineage.isAccountKeyRetired(K1.publicKeyJwk), "2: bei C ist K1 abgelöst, ohne dass M Kontakt ist");
@@ -184,7 +200,7 @@ ok(await lineage.isAccountKeyRetired(K1.publicKeyJwk), "2: bei C ist K1 abgelös
   // Ohne die Kette ist K1 bei diesem C noch nicht abgelöst — die Liste gilt.
   useStore("C");
   ok(again.length === 2, "3: ohne bekannte Ablösung gilt R's Liste (Ausgangslage)");
-  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage);
+  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
   await settle(); await settle();
   ok(getAttestedContactDevices(R.deviceId).length === 0, "3: sobald die Ablösung bekannt wird, verliert sie ihren Schluss — ohne Neustart");
 }
@@ -208,10 +224,10 @@ const s13 = await lineage.createAccountKeySuccession("rotate", K1, K3);
   const rFork = await rosterFrom("R");
   const window = await deliver("C2", R, rFork);
   ok(window.length === 2, "5: kennt C2 nur den Gegen-Wechsel, zählt R's Liste — das benannte Fenster (P14)");
-  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage);
+  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
   await settle(); await settle();
   on("C2");
-  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage);
+  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
   const closed = await deliver("C2", R, rFork);
   ok(closed.length === 0, "5: …bis die erste echte Aussage ankommt");
 }
@@ -222,7 +238,7 @@ const s13 = await lineage.createAccountKeySuccession("rotate", K1, K3);
   ok((await deliver("D", M, oldFromM)).length === 2, "6: D an M gekoppelt, vorher: M und R belegt");
   ok((await deliver("D", M, mMsg)).join() === ids(M).join(), "6: M's Liste unter K2 ist als Nachfolger belegt, R ist nicht mehr darin");
   on("D");
-  await lineage.absorbAccountKeySuccessions([s13]);
+  await lineage.absorbAccountKeySuccessions([s13], "kontakt-leitung");
   const mAgain = (await rosterAt("M", [M], K2rec, stamp()), await rosterFrom("M"));
   ok((await deliver("D", M, mAgain)).length === 0, "6: kennt D auch den Gegen-Wechsel, zählt auch M's Liste nicht (Sperre, kein Zurückkommen)");
 }
@@ -235,7 +251,7 @@ const s13 = await lineage.createAccountKeySuccession("rotate", K1, K3);
   on("M");
   const certM2 = await certOver(M, K2rec.publicKeyJwk);
   on("D");
-  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage);
+  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
   contacts.saveContact({ deviceId: M.deviceId, displayName: "Anna", publicKeyJwk: M.publicKeyJwk, addedAt: "2026-09-10T00:00:00.000Z", accountKeyJwk: K2rec.publicKeyJwk, accountKeyCert: certM2 });
   const boundAfter = JSON.parse(current.get("aregoland_contacts"))[0].accountKeyJwk;
   ok(canonicalPub(boundAfter) === canonicalPub(K2rec.publicKeyJwk), "7: neu gekoppelt → D bindet K2");
@@ -246,6 +262,30 @@ const s13 = await lineage.createAccountKeySuccession("rotate", K1, K3);
   contacts.saveContact({ deviceId: M.deviceId, displayName: "Anna", publicKeyJwk: M.publicKeyJwk, addedAt: "2026-09-11T00:00:00.000Z", accountKeyJwk: Kx.publicKeyJwk, accountKeyCert: await certOver(M, Kx.publicKeyJwk) });
   const boundKept = JSON.parse(current.get("aregoland_contacts"))[0].accountKeyJwk;
   ok(canonicalPub(boundKept) === canonicalPub(K2rec.publicKeyJwk), "7: Gegenprobe — ein nicht abgelöster Anker wird nicht überschrieben (TOFU bleibt)");
+}
+
+// ── 8. Die Flut (1843s): R schiebt die Ablösung nicht mehr hinaus ─────────────
+// Gemessen war: 260 eigene Aussagen R's in 16 Listen, danach war R's alte Liste
+// wieder belegt. R liefert hier über SEINE Leitung (C ist mit R gekoppelt) —
+// abgelegt wird darunter, und M's Ablösung liegt unter M.
+{
+  await setupContact("F", [R]);
+  on("F");
+  await deliver("F", R, oldFromR); // bindet K1
+  on("F");
+  await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, M.deviceId); // wie der Empfangs-Weg unter M's Leitung
+  let prev = K1; const chain = [];
+  for (let i = 0; i < 260; i++) { const nx = await exportKeyPairAsJWK(await generateIdentityKeyPair()); chain.push(await lineage.createAccountKeySuccession("rotate", prev, nx)); prev = nx; }
+  const forged = (await rosterAt("R", [M, R], K1, stamp()), await rosterFrom("R"));
+  let proven = 0;
+  for (let i = 0; i < chain.length; i += 16) {
+    const withFlood = { ...forged, accountKeyLineage: chain.slice(i, i + 16) };
+    if ((await deliver("F", R, withFlood)).length) proven++;
+  }
+  ok(proven === 0, `8: 16 Listen mit je 16 Flut-Aussagen über R's Leitung — keine einzige belegt (${proven})`);
+  on("F");
+  ok(await lineage.isAccountKeyRetired(K1.publicKeyJwk), "8: K1 ist bei F danach weiter abgelöst");
+  ok((await deliver("F", R, forged)).length === 0, "8: …auch über einen Neustart: R's alte Liste zählt nicht");
 }
 
 if (failed) { console.error(`\n${failed} Prüfung(en) rot`); process.exit(1); }

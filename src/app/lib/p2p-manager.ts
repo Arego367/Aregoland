@@ -2397,11 +2397,25 @@ export class P2PManager {
    * sich mit dem später entfernten Gerät gekoppelt hat, kennt die übrigen Geräte
    * nicht als Kontakt. Ihre Kette muss trotzdem ankommen, sonst erfährt er nie,
    * dass der alte Schlüssel abgelöst ist. Die Aussagen belegen sich selbst.
+   *
+   * 1843s: Abgelegt wird unter der Gegenstelle DIESER Leitung — so flutet ein
+   * Absender nur seinen eigenen Teil des Speichers. Und nur von einer
+   * Gegenstelle, mit der dieses Gerät eine Beziehung hat: ein Listen-Partner
+   * oder ein Gerät, das in der Liste eines Kontakts steht. Ein Fremder legt
+   * hier nichts ab.
    */
   onDeviceRoster(cb: DeviceRosterCb) {
     this.deviceRosterCb = (roomId, msg) => {
-      if (Array.isArray(msg?.accountKeyLineage) && msg.accountKeyLineage.length) {
-        void absorbAccountKeySuccessions(msg.accountKeyLineage).catch(() => {});
+      const peer = this.peerForRoom(roomId);
+      if (peer && Array.isArray(msg?.accountKeyLineage) && msg.accountKeyLineage.length) {
+        void (async () => {
+          const [{ isRosterPeer }, { findContactByDevice }] = await Promise.all([
+            import('@/app/lib/device-roster-share'),
+            import('@/app/lib/contact-device-rosters'),
+          ]);
+          if (!isRosterPeer(peer) && !findContactByDevice(peer)) return;
+          await absorbAccountKeySuccessions(msg.accountKeyLineage, peer);
+        })().catch(() => {});
       }
       cb(roomId, msg);
     };

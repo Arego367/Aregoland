@@ -1180,6 +1180,8 @@
     "qrOnlyHint": "Scanne den QR-Code der anderen Person. Dafür müsst ihr zusammen sein."
   },
   "contactDetail": {
+    "keyAmbiguousTitle": "Von {{name}} erreichst du gerade nur das eine Gerät, mit dem ihr euch gekoppelt habt.",
+    "keyAmbiguousDesc": "Koppelt euch neu, dann erreichst du wieder alle Geräte von {{name}}.",
     "groupDetails": "Gruppen Details",
     "contactDetails": "Kontakt Details",
     "detailsFor": "Details und Aktionen für {{name}}",
@@ -2437,6 +2439,8 @@
     "deviceSelfRemoveUnlockConfirm": "Ja, entfernen und leeren",
     "deviceSelfRemoveNoValue": "Auf diesem Gerät liegt kein Wert, den dieses Feld annehmen könnte — weder ein eigenes Entsperr-Geheimnis noch der Konto-Anker. Leg dir unter Sicherheit ein Entsperr-Geheimnis an, dann geht das hier.",
     "deviceRemovedNoteTitle": "„{{device}}“ wurde aus dem Konto entfernt",
+    "deviceRemovedNoteKeyRotated": "Dieses Gerät kann sich nicht mehr als dein Konto ausweisen.",
+    "deviceRemoveCertLine": "Bestätige dieses Gerät noch einmal, damit deine Geräte bei Kontakten und in Häusern weiter als deine zählen.",
     "deviceRemovedNoteDesc": "Es sperrt sich, sobald es sich das nächste Mal meldet.",
     "deviceRemovedNoteDescNoSignal": "Die Sperre für das Gerät selbst konnte gerade nicht hinterlegt werden — entferne es noch einmal, wenn du wieder Verbindung hast.",
     "deviceRemovedNoteDismiss": "Verstanden",

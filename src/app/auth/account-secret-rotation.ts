@@ -262,9 +262,9 @@ async function isStillLinked(deviceId: string): Promise<boolean> {
  * Auch mit leerer Ziel-Liste (Zwei-Geräte-Konto) wird rotiert: genau dann ist
  * niemand mehr zu beliefern und das entfernte Gerät sofort ausgesperrt.
  */
-export async function beginAccountSecretRotation(targetDeviceIds: string[]): Promise<void> {
+export async function beginAccountSecretRotation(targetDeviceIds: string[]): Promise<{ keyRotated: boolean }> {
   const identity = loadIdentity();
-  if (!identity) return;
+  if (!identity) return { keyRotated: false };
   const targets = Array.from(new Set(targetDeviceIds.filter((id) => id && id !== identity.deviceId)));
   const rotatedAt = new Date().toISOString();
   applyRotatedAccountSecret(generateAccountSecret(), rotatedAt);
@@ -281,10 +281,14 @@ export async function beginAccountSecretRotation(targetDeviceIds: string[]): Pro
   // das das entfernte Gerät kennt. Danach setzt der Abgleich mit dem neuen auf.
   // Auch ohne Ziele (Zwei-Geräte-Konto): der Schlüssel des entfernten Geräts soll
   // nirgends mehr ausweisen.
+  // 1843r: Ob der Wechsel wirklich lief, sagt der Aufrufer dem Menschen — nur
+  // dann steht in der Notiz, dass sich das Gerät nicht mehr ausweisen kann.
+  let keyRotated = false;
   await restartDeviceSync(async () => {
     const { rotateAccountKeyForRemoval } = await import("@/app/lib/account-key");
-    await rotateAccountKeyForRemoval();
+    keyRotated = !!(await rotateAccountKeyForRemoval());
   });
+  return { keyRotated };
 }
 
 // Offer-Resends pro Ziel drosseln (onPeerReachable kann rasch mehrfach feuern).

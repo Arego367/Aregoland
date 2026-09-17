@@ -267,7 +267,7 @@ function childList(children: React.ReactNode): React.ReactElement[] {
 }
 
 function keysOf(list: { key: React.Key | null }[]): string {
-  return list.map((c) => String(c.key)).join(" ");
+  return list.map((c) => String(c.key)).join("\u0000");
 }
 
 /**

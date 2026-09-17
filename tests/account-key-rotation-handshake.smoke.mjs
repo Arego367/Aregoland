@@ -202,6 +202,30 @@ async function manualOffer(keyFp) {
   ok(!/rotateAccountKeyForRemoval[\s\S]*applyRotatedAccountSecret/.test(body), "5: …und erst nach dem neuen Geheimnis");
 }
 
+// ── 6. Was der Mensch sieht (1843r) — gelesen und gefahren ───────────────────
+{
+  const src = readFileSync(new URL("../src/app/components/settings/CloudDeviceBackupTab.tsx", import.meta.url), "utf8");
+  const fn = src.slice(src.indexOf("const removeOtherDevice = async"), src.indexOf("const removeOwnDevice = async"));
+  ok(/const \{ keyRotated \} = await beginAccountSecretRotation/.test(fn) && fn.includes("noteDeviceRemoved(device.deviceId, deviceLabel(device.deviceId), flagOk, keyRotated)"), "6: die Notiz erfährt, ob der Schlüssel-Wechsel wirklich lief");
+  const touchAt = fn.indexOf("ensureAccountKeyCert({ allowTouch: true })");
+  ok(touchAt > fn.indexOf("finally {") && touchAt > fn.indexOf("noteDeviceRemoved("), "6: die Fingerabdruck-Abfrage kommt NACH dem Entfernen — das Entfernen hängt nicht an ihr");
+  ok(/if \(rotated && requiresTouchToSign\(loadIdentity\(\)\)\)/.test(fn), "6: …nur bei gelaufenem Wechsel und nur bei einem Fingerabdruck-Konto");
+  ok(/try \{ await ensureAccountKeyCert\(\{ allowTouch: true \}\); \} catch/.test(fn), "6: …und ein Abbruch oder Fehler hält nichts an");
+  ok(/note\.keyRotated \? \[t\('settings\.deviceRemovedNoteKeyRotated'\)\]/.test(src), "6: der Satz steht nur bei einer Notiz mit gelaufenem Wechsel");
+  const de = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8"));
+  ok(de.settings.deviceRemovedNoteKeyRotated === "Dieses Gerät kann sich nicht mehr als dein Konto ausweisen.", "6: der Satz ist wörtlich der entschiedene");
+  on("M");
+  const { noteDeviceRemoved, getRemovedDeviceNotes } = await import("../src/app/lib/removed-devices.ts");
+  noteDeviceRemoved("geraet-mit", "A", true, true);
+  noteDeviceRemoved("geraet-ohne", "B", true);
+  const notes = getRemovedDeviceNotes();
+  ok(notes.find((n) => n.id === "geraet-mit")?.keyRotated === true && !notes.find((n) => n.id === "geraet-ohne")?.keyRotated, "6: die Notiz trägt das Merkmal nur, wo es gesetzt wurde (Verwalter-Weg: ohne)");
+  const modal = readFileSync(new URL("../src/app/components/ContactDetailModal.tsx", import.meta.url), "utf8");
+  const region = modal.slice(modal.indexOf('<LiveRegion tone="polite" className="w-full mb-6">'));
+  ok(region.length > 0 && region.indexOf("keyAmbiguous &&") < region.indexOf("</LiveRegion>") && region.indexOf("contactDetail.keyAmbiguousTitle") < region.indexOf("</LiveRegion>"), "6: der Kontakt-Hinweis füllt einen Ansage-Bereich, der vorher schon steht");
+  ok(de.contactDetail.keyAmbiguousTitle.startsWith("Von {{name}} erreichst du gerade nur das eine Gerät") && de.contactDetail.keyAmbiguousDesc.startsWith("Koppelt euch neu"), "6: der Kontakt-Hinweis ist wörtlich der entschiedene");
+}
+
 if (failed) { console.error(`\n${failed} Prüfung(en) rot`); process.exit(1); }
 console.log("\nalle Prüfungen grün");
 process.exit(0);

@@ -3225,6 +3225,11 @@ SMOKE_TESTS=(
   # -> 1 rot; Gabelungs-Regel auf „mind. ein Ende" -> 2 rot; nextSig nicht
   # geprueft -> 1 rot; Wache „schon gewechselt" im Merge -> 1 rot.
   tests/account-key-lineage.smoke.mjs
+  # KEIN ROHES NUL-BYTE IM QUELLTEXT (1843w): ein einziges macht die Datei fuer
+  # ripgrep zur Binaerdatei, und jede baumweite Suche liefert fuer sie NICHTS —
+  # lesbar wie ein sauberes Ergebnis. So stand `account-key-lineage.ts` unsichtbar
+  # im Baum. Gegenprobe vor dem Eintragen: rohes NUL an eine Datei gehaengt -> rot.
+  tests/source-no-nul.smoke.mjs
   # …UND WO DIE NACHFOLGE GREIFEN MUSS (1843g–j). Vier Laeufe, je einer je Weg,
   # auf dem ein entferntes Geraet mit dem alten Schluessel zurueckkam oder ein
   # ehrlicher Kaeufer etwas verloeren haette. Jeder baut die Lage mit echten

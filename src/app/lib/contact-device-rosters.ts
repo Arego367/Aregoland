@@ -67,6 +67,12 @@ interface StoredRoster {
     sig: string;
     /** Der Konto-Schlüssel, der sie geleistet hat. */
     accountKeyJwk: JsonWebKey;
+    /**
+     * 1843s: Die Nachfolge-Kette, mit der sie ankam. Einem Nachfolger folgen
+     * darf die Prüfung nur mit nachgerechneten Aussagen — beim App-Start liegen
+     * sie genau hier, neben dem Beleg, den sie tragen.
+     */
+    lineage?: DeviceRosterMessage["accountKeyLineage"];
   };
   /**
    * NUR ALT-BESTAND (vor 1606m) — der fertige SCHLUSS ohne sein Beweismaterial.
@@ -258,7 +264,11 @@ export async function saveContactRoster(
   // gerechnet. Nur ein Beleg, der gerade aufgegangen ist, wird abgelegt: sonst
   // stünde Material auf der Platte, das nichts trägt.
   const attestation = attestedIds.length && msg.rosterAttestation && msg.accountKeyJwk
-    ? { sig: msg.rosterAttestation, accountKeyJwk: msg.accountKeyJwk }
+    ? {
+      sig: msg.rosterAttestation,
+      accountKeyJwk: msg.accountKeyJwk,
+      ...(Array.isArray(msg.accountKeyLineage) && msg.accountKeyLineage.length ? { lineage: msg.accountKeyLineage.slice(-16) } : {}),
+    }
     : undefined;
   const store = loadStore();
   const existing = store[contactDeviceId];
@@ -410,6 +420,7 @@ export async function verifyStoredAttestations(): Promise<{ geprueft: number; be
       updatedAt: entry.updatedAt,
       rosterAttestation: entry.attestation.sig,
       accountKeyJwk: entry.attestation.accountKeyJwk,
+      ...(entry.attestation.lineage ? { accountKeyLineage: entry.attestation.lineage } : {}),
     } as DeviceRosterMessage);
     const known = new Set(entry.devices.map((d) => d.deviceId));
     const next = ids.filter((id) => known.has(id));

@@ -28,7 +28,7 @@ import {
   Trash2, Edit2, Check, X, Loader2, RefreshCw,
   Info, Star, HardDrive, MonitorSmartphone, CloudOff, RefreshCcw, ShieldOff,
   AlertTriangle,
-  UserX, PowerOff, KeyRound,
+  UserX, PowerOff, KeyRound, Fingerprint,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import i18n from "@/i18n/i18n";
@@ -47,9 +47,11 @@ import {
   getElectedMainDeviceId,
   loadIdentity,
   getEudiHash,
+  requiresTouchToSign,
   type LinkedDevice,
   type CloudDeviceMode,
 } from "@/app/auth/identity";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import {
   verifyUnlockInput,
   isUnlockOnLegacyAnchor,
@@ -165,6 +167,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // 1843r: steht, solange beim Entfernen die Fingerabdruck-Abfrage offen ist.
+  const [certPromptOpen, setCertPromptOpen] = useState(false);
   // 941: Steckbrief + „zuletzt gesehen" liegen lokal, nicht in `devices` vom
   // Server — nach einem Umbenennen und bei jedem Abgleich neu einlesen.
   const [cardTick, setCardTick] = useState(0);
@@ -382,6 +386,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // Gerät auch loswerden können, wenn der Server gerade nicht antwortet.
   // Klappt es nicht, steht es als Hinweis da statt als stiller Fehlschlag (S6).
   const removeOtherDevice = async (device: LinkedDevice) => {
+    let rotated = false;
     setBusyId(device.deviceId);
     try {
       const flagOk = await reportDeviceRevoked(device.deviceId).catch(() => false);
@@ -395,14 +400,26 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       const rotationTargets = remaining
         .filter(d => !d.isSeparated && d.deviceId !== device.deviceId)
         .map(d => d.deviceId);
-      await beginAccountSecretRotation(rotationTargets);
-      noteDeviceRemoved(device.deviceId, deviceLabel(device.deviceId), flagOk);
+      const { keyRotated } = await beginAccountSecretRotation(rotationTargets);
+      noteDeviceRemoved(device.deviceId, deviceLabel(device.deviceId), flagOk, keyRotated);
       if (!flagOk) setError(t('settings.deviceRemoveSignalFailed'));
       await refresh();
+      rotated = keyRotated;
     } catch {
       setError(t('settings.deviceRemoveFailed'));
     } finally {
       setBusyId(null);
+    }
+    // 1843r: Ein Fingerabdruck-Konto bestätigt den NEUEN Konto-Schlüssel gleich
+    // hier, in dem Ablauf, den der Mensch selbst begonnen hat — sonst zählen
+    // seine übrigen Geräte bei Kontakten und in Häusern erst, wenn er es später
+    // nachholt. Das Entfernen hängt NIE daran: es ist oben schon geschehen.
+    // Abgebrochen, gescheitert, kein Sensor — dann bleibt der bekannte Hinweis
+    // „Gerät bestätigen" stehen (**P16**).
+    if (rotated && requiresTouchToSign(loadIdentity())) {
+      setCertPromptOpen(true);
+      try { await ensureAccountKeyCert({ allowTouch: true }); } catch { /* bleibt beim Hinweis */ }
+      setCertPromptOpen(false);
     }
   };
   /**
@@ -685,6 +702,16 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
             description={t('settings.deviceBackupAutoSyncDesc')}
           />
 
+          {/* 1843r: Die eine Zeile über der Fingerabdruck-Abfrage beim Entfernen —
+              die Abfrage selbst (System bzw. Browser) nennt keinen Grund. */}
+          <LiveRegion tone="polite">
+            {certPromptOpen && (
+              <NoticeBox tone="info" icon={<Fingerprint size={20} aria-hidden="true" />} className="text-sm">
+                {t('settings.deviceRemoveCertLine')}
+              </NoticeBox>
+            )}
+          </LiveRegion>
+
           {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
           <LiveRegion tone="assertive">
             {error && <NoticeBox tone="danger" className="text-sm">{error}</NoticeBox>}
@@ -703,9 +730,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                   tone="warning"
                   icon={<ShieldOff size={20} aria-hidden="true" />}
                   title={t('settings.deviceRemovedNoteTitle', { device: note.name || t('settings.deviceFallbackUnknown') })}
-                  description={note.lockSignalSent
-                    ? t('settings.deviceRemovedNoteDesc')
-                    : t('settings.deviceRemovedNoteDescNoSignal')}
+                  description={[
+                    // 1843r: nur, wo der Schlüssel-Wechsel wirklich lief.
+                    ...(note.keyRotated ? [t('settings.deviceRemovedNoteKeyRotated')] : []),
+                    note.lockSignalSent
+                      ? t('settings.deviceRemovedNoteDesc')
+                      : t('settings.deviceRemovedNoteDescNoSignal'),
+                  ].join(' ')}
                   action={
                     <Button
                       size="sm"

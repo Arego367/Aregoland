@@ -253,9 +253,13 @@ export async function isOwnAnchor(anchor: string): Promise<boolean> {
  * der Fingerabdruck. Hat der Anker zwei Nachfolger (Gegen-Wechsel eines
  * entfernten Geräts), zählt keiner.
  */
-export async function founderKeyFitsAnchor(anchor: string, accountKeyJwk: JsonWebKey | null | undefined): Promise<boolean> {
+export async function founderKeyFitsAnchor(
+  anchor: string,
+  accountKeyJwk: JsonWebKey | null | undefined,
+  lineage?: readonly unknown[] | null,
+): Promise<boolean> {
   if (!anchor || !accountKeyJwk) return false;
-  const verdict = await judgeAccountKeyAgainstPin(anchor, accountKeyJwk);
+  const verdict = await judgeAccountKeyAgainstPin(anchor, accountKeyJwk, lineage);
   return verdict === "same" || verdict === "successor";
 }
 
@@ -369,18 +373,24 @@ export async function verifyGroupFounderProof(
   const proof = raw;
   if (proof.group_id !== groupId) return null;
   if (proof.issued_at > Date.now() + FUTURE_TOLERANCE_MS) return null;
-  // 1843: erst die mitgereiste Kette lernen, dann fragen, ob der Schlüssel für
-  // den Anker stehen darf (derselbe und nicht abgelöst, oder sein einziger
-  // Nachfolger). Vorher reichte „hasht auf den Anker" — und das bestand auch,
-  // wer den alten Gründer-Schlüssel behalten hat.
-  await absorbAccountKeySuccessions(proof.founder_account_key_lineage);
-  if (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk))) return null;
+  // 1843: fragen, ob der Schlüssel für den Anker stehen darf (derselbe und nicht
+  // abgelöst, oder sein einziger Nachfolger) — mit der mitgereisten Kette als
+  // Beleg. Vorher reichte „hasht auf den Anker", und das bestand auch, wer den
+  // alten Gründer-Schlüssel behalten hat.
+  if (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk, proof.founder_account_key_lineage))) return null;
   const ok = await verifyData(
     proof.founder_account_key_jwk,
     proof.account_signature,
     groupFounderCanonical(proof),
   );
-  return ok ? proof : null;
+  if (!ok) return null;
+  // 1843s: Abgelegt wird die Kette erst NACH der Unterschrift — und unter dem
+  // Schlüssel, der sie geleistet hat. Fluten kann darunter nur, wer ihn hält.
+  await absorbAccountKeySuccessions(
+    proof.founder_account_key_lineage,
+    `founder-key:${await accountKeyAnchor(proof.founder_account_key_jwk)}`,
+  );
+  return proof;
 }
 
 // ── Der eine Urteilsspruch für jeden Spiegel-Schreiber ────────────────────────

@@ -619,7 +619,7 @@ async function respondToEntitlementRequest(
   if ((await accountIdFromAccountKey(message.account_public_key_jwk)) !== message.account_id) return;
   // 1843: erst die Kette lernen — dann fällt eine Anfrage unter einem abgelösten
   // Schlüssel in der Kette durch, und ein Nachfolger wird unten erkannt.
-  await absorbAccountKeySuccessions(message.account_key_lineage);
+  await absorbAccountKeySuccessions(message.account_key_lineage, sender);
   const chainOk = await verifyAccountKeyChain({
     senderDeviceId: sender,
     identityPublicKeyJwk: message.identity_public_key_jwk,
@@ -645,7 +645,7 @@ async function respondToEntitlementRequest(
     // jetzt anfragt. Mehrdeutig (ein entferntes Gerät hat selbst gewechselt) →
     // nichts: dann fragt das Mitglieds-Gerät selbst, und das trifft zu.
     const successor = !!l.accountId && l.accountId !== message.account_id
-      && await judgeAccountKeyAgainstPin(l.accountId, message.account_public_key_jwk) === "successor";
+      && await judgeAccountKeyAgainstPin(l.accountId, message.account_public_key_jwk, message.account_key_lineage) === "successor";
     if (l.accountId !== message.account_id && !bySelf && !successor) continue;
     mine.push(l);
     // Der Merker folgt dem Konto auf die neue Kennung: als eindeutiger Nachfolger —

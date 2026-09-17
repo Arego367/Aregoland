@@ -2073,7 +2073,7 @@ export function memberNameInfo(
   member: { deviceId: string; displayName?: string; alId?: string },
 ): { name: string; known: boolean } {
   const own = member.displayName?.trim();
-  const cacheKey = `${member.deviceId} ${own ?? ""} ${member.alId ?? ""}`;
+  const cacheKey = `${member.deviceId}\u0000${own ?? ""}\u0000${member.alId ?? ""}`;
   const cached = takeCachedName(cacheKey);
   if (cached) return cached;
   // Mein eigener lokaler Spitzname steht vorn — auch im Haus (0.1.60: die

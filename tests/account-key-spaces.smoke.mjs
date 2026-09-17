@@ -124,14 +124,14 @@ const honestK2 = await proofFor({ spaceId: SPACE, member: M, memberCert: mCertK2
 // ── 1. Der Befund ────────────────────────────────────────────────────────────
 freshNode();
 {
-  const best = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: honestK1 }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW);
+  const best = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: honestK1 }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW, "haus-absender");
   ok(best.get(M.deviceId)?.devices?.some((d) => d.deviceId === R.deviceId), "1: ohne Ablösung schlägt R's jetzt datierter Beweis den ehrlichen (der Befund aus 1843b)");
 }
 
 // ── 2. Nach der Ablösung ─────────────────────────────────────────────────────
 freshNode();
 {
-  const best = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: forged }], [{ deviceId: M.deviceId, memberDevices: honestK2 }], NOW);
+  const best = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: forged }], [{ deviceId: M.deviceId, memberDevices: honestK2 }], NOW, "haus-absender");
   ok(best.get(M.deviceId)?.accountKeyJwk && canonicalPub(best.get(M.deviceId).accountKeyJwk) === canonicalPub(K2.publicKeyJwk), "2: M's Beweis unter K2 gewinnt, obwohl R's Fälschung neuer datiert ist");
   ok(!best.get(M.deviceId)?.devices?.some((d) => d.deviceId === R.deviceId), "2: …R steht nicht mehr darin");
   ok(!(await verifyMemberDevices(SPACE, M.deviceId, forged, NOW)), "2: R's Fälschung selbst geht nicht mehr auf");
@@ -139,7 +139,7 @@ freshNode();
   let redated = 0;
   for (let i = 1; i <= 5; i++) {
     const again = await proofFor({ spaceId: SPACE, member: M, memberCert: mCertK1, key: K1, devices: [rEntryK1], issuedAt: iso(NOW + i * 1000) });
-    const b = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: best.get(M.deviceId) }], [{ deviceId: M.deviceId, memberDevices: again }], NOW + i * 1000);
+    const b = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: best.get(M.deviceId) }], [{ deviceId: M.deviceId, memberDevices: again }], NOW + i * 1000, "haus-absender");
     if (b.get(M.deviceId)?.devices?.some((d) => d.deviceId === R.deviceId)) redated++;
   }
   ok(redated === 0, `2: fünfmal neu datiert — R kommt nie zurück (${redated} von 5)`);
@@ -150,7 +150,7 @@ freshNode();
 // ── 3. R's Gegen-Wechsel ─────────────────────────────────────────────────────
 freshNode();
 {
-  await lineage.absorbAccountKeySuccessions([s12, s13]);
+  await lineage.absorbAccountKeySuccessions([s12, s13], "haus-absender");
   // R hat K3 und seine eigene Beglaubigung über K3 — aber keine von M.
   const rEntryK3 = { ...R, accountKeyCert: await certOver(R, K3) };
   const forkProof = await proofFor({ spaceId: SPACE, member: M, memberCert: mCertK1, key: K3, devices: [rEntryK3], issuedAt: iso(NOW), chain: [s13] });
@@ -162,22 +162,22 @@ freshNode();
 {
   // Knoten V hat R's Fälschung angenommen, bevor er von der Ablösung wusste.
   freshNode();
-  const vBefore = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: honestK1 }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW);
+  const vBefore = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: honestK1 }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW, "haus-absender");
   const vMembers = [{ deviceId: M.deviceId, memberDevices: vBefore.get(M.deviceId) }];
   const localSpace = { id: SPACE, founderId: "gruender", members: [{ deviceId: "gruender" }, ...vMembers] };
   ok((await admitSpaceSync({ senderDeviceId: R.deviceId, localSpace, spaceId: SPACE })).ok, "4: vorher lässt V R's Haus-Abgleich zu (R steht als Gerät von M da)");
   // Ein dritter Knoten N, der die Ablösung nicht kennt, reicht die Fälschung weiter —
   // und im selben Abgleich kommt M's neuer Beweis mit Kette an.
-  const vAfter = await computeBestMemberDevices(SPACE, vMembers, [{ deviceId: M.deviceId, memberDevices: forged }, { deviceId: M.deviceId, memberDevices: honestK2 }], NOW);
+  const vAfter = await computeBestMemberDevices(SPACE, vMembers, [{ deviceId: M.deviceId, memberDevices: forged }, { deviceId: M.deviceId, memberDevices: honestK2 }], NOW, "haus-absender");
   const afterMembers = [{ deviceId: "gruender" }, { deviceId: M.deviceId, memberDevices: vAfter.get(M.deviceId) }];
   ok(!vAfter.get(M.deviceId)?.devices?.some((d) => d.deviceId === R.deviceId), "4: sobald M's Beweis mit Kette ankommt, ist R bei V draußen");
   const admission = await admitSpaceSync({ senderDeviceId: R.deviceId, localSpace: { ...localSpace, members: afterMembers }, spaceId: SPACE });
   ok(!admission.ok && admission.reason === "not-a-member", "4: …und V weist R's Haus-Abgleich als Nicht-Mitglied ab");
   // Umgekehrte Reihenfolge: erst die Fälschung weitergereicht, dann M's Beweis.
   freshNode();
-  const first = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: honestK1 }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW);
-  const second = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: first.get(M.deviceId) }], [{ deviceId: M.deviceId, memberDevices: honestK2 }], NOW);
-  const third = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: second.get(M.deviceId) }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW + 5000);
+  const first = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: honestK1 }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW, "haus-absender");
+  const second = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: first.get(M.deviceId) }], [{ deviceId: M.deviceId, memberDevices: honestK2 }], NOW, "haus-absender");
+  const third = await computeBestMemberDevices(SPACE, [{ deviceId: M.deviceId, memberDevices: second.get(M.deviceId) }], [{ deviceId: M.deviceId, memberDevices: forged }], NOW + 5000, "haus-absender");
   ok(!third.get(M.deviceId)?.devices?.some((d) => d.deviceId === R.deviceId), "4: kommt die Fälschung DANACH noch einmal, bleibt R draußen");
   // Knoten W erfährt die Ablösung auf anderem Weg (z.B. über einen Kontakt) — ohne Haus-Abgleich.
   freshNode();
@@ -186,7 +186,7 @@ freshNode();
   initSpaceMemberDevices(); // der Start-Haken der App — hängt den Hörer an die Ablösung
   for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
   ok(!!JSON.parse(store.get("aregoland_spaces"))[0].members.find((m) => m.deviceId === M.deviceId)?.memberDevices, "4: (W hält R's Beweis, solange es die Ablösung nicht kennt)");
-  await lineage.absorbAccountKeySuccessions([s12]);
+  await lineage.absorbAccountKeySuccessions([s12], "haus-absender");
   for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 5));
   const wSpace = JSON.parse(store.get("aregoland_spaces"))[0];
   ok(!wSpace.members.find((m) => m.deviceId === M.deviceId)?.memberDevices, "4: W wirft R's gespeicherten Beweis sofort heraus, ohne auf einen Abgleich zu warten");
@@ -206,7 +206,7 @@ freshNode();
   // Gemerkt: das Paar landet im flüchtigen Topf.
   await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: rBeleg }));
   ok(isProvenKinship(M.deviceId, R.deviceId), "5: …und steht als belegte Zugehörigkeit im Topf");
-  await lineage.absorbAccountKeySuccessions([s12]);
+  await lineage.absorbAccountKeySuccessions([s12], "haus-absender");
   ok(!isProvenKinship(M.deviceId, R.deviceId), "5: sobald die Ablösung bekannt wird, ist die gemerkte Zugehörigkeit weg");
   ok((await verifyGroupActorProof(rBeleg)) === null, "5: R's Beleg unter K1 geht nicht mehr auf");
   const mpcBeleg = { v: 1, groupId: GROUP, memberId: M.deviceId, identityPublicKeyJwk: M.publicKeyJwk, accountKeyJwk: K2.publicKeyJwk, accountKeyCert: mCertK2, actorIdentityPublicKeyJwk: Mpc.publicKeyJwk, actorAccountKeyCert: await certOver(Mpc, K2), sig: await sign(K2, actorCanonical(M.deviceId, Mpc.deviceId)), lineage: [s12] };
@@ -226,7 +226,7 @@ freshNode();
   ok(!(await verifyGroupFounderProof(await founderProof(K2), groupId)), "6: ein anderer Schlüssel ohne Kette trägt ihn nicht");
   ok(!!(await verifyGroupFounderProof(await founderProof(K2, [s12]), groupId)), "6: K2 mit Kette K1 → K2 trägt ihn als einziger Nachfolger");
   ok(!(await verifyGroupFounderProof(await founderProof(K1), groupId)), "6: K1 selbst trägt ihn danach nicht mehr — auch nicht für R");
-  await lineage.absorbAccountKeySuccessions([s13]);
+  await lineage.absorbAccountKeySuccessions([s13], "haus-absender");
   ok(!(await verifyGroupFounderProof(await founderProof(K2, [s12]), groupId)), "6: nach R's Gegen-Wechsel trägt keiner (sicherer Zustand)");
   ok(!(await verifyGroupFounderProof(await founderProof(K3, [s13]), groupId)), "6: …auch R's K3 nicht");
   // Gründer-Beleg (Moderation) — dieselbe Regel.
@@ -235,6 +235,9 @@ freshNode();
   const faProof = async (key, actor, chain) => ({ v: 1, groupId, accountKeyJwk: key.publicKeyJwk, actorIdentityPublicKeyJwk: actor.publicKeyJwk, actorAccountKeyCert: await certOver(actor, key), sig: await sign(key, FA_DOMAIN + JSON.stringify({ v: 1, t: "group_founder_actor", group_id: groupId, actor: actor.deviceId })), ...(chain ? { lineage: chain } : {}) });
   ok((await verifyFounderActorProof(await faProof(K1, R))) === R.deviceId, "6: vor dem Wechsel handelt R mit K1 als Gründerin (der Befund)");
   ok((await verifyFounderActorProof(await faProof(K2, M, [s12]))) === M.deviceId, "6: M mit K2 und Kette handelt als Gründerin");
+  // Im Betrieb legt der Empfangs-Weg die Kette nach bestandener Prüfung unter dem
+  // Handelnden ab (`absorbFounderActorProof`) — `verifyFounderActorProof` selbst prüft nur.
+  await lineage.absorbAccountKeySuccessions([s12], M.deviceId);
   ok((await verifyFounderActorProof(await faProof(K1, R))) === null, "6: R mit K1 danach nicht mehr");
 }
 
@@ -258,8 +261,30 @@ freshNode();
   // Ein anderes Mitglied, das nur diesen Abgleich sieht, lernt die Ablösung — und R's Beweis für S fällt.
   freshNode();
   const rForS = await proofFor({ spaceId: SPACE, member: S, memberCert: sCertK1, key: K1, devices: [rEntryK1], issuedAt: iso(NOW) });
-  const best = await computeBestMemberDevices(SPACE, [], [{ deviceId: S.deviceId, memberDevices: stored }, { deviceId: S.deviceId, memberDevices: rForS }], NOW);
+  const best = await computeBestMemberDevices(SPACE, [], [{ deviceId: S.deviceId, memberDevices: stored }, { deviceId: S.deviceId, memberDevices: rForS }], NOW, "haus-absender");
   ok(!best.get(S.deviceId), "7: beim Empfänger zählt danach weder S's alter noch R's gefälschter Beweis — S ist Ein-Geräte-Mitglied, R draußen");
+}
+
+// ── 8. Die Flut (1843s) im Haus und am Gründer-Anker ─────────────────────────
+// Gemessen war: an einem Knoten ohne Beweis für M nahm er R's jetzt datierte
+// Fälschung nach der Flut wieder an, und `founderKeyFitsAnchor(anchor, K1)` war
+// wieder wahr. Die Flut kommt hier über R als Haus-Absender — der beglaubigte
+// Absender, unter dem abgelegt wird.
+{
+  freshNode();
+  await computeBestMemberDevices(SPACE, [], [{ deviceId: M.deviceId, memberDevices: honestK2 }], NOW, "absender-M");
+  let prev = K1; const chain = [];
+  for (let i = 0; i < 260; i++) { const nx = await newPair(); chain.push(await lineage.createAccountKeySuccession("rotate", prev, nx)); prev = nx; }
+  for (let i = 0; i < chain.length; i += 16) {
+    const carrier = { ...forged, accountKeyLineage: chain.slice(i, i + 16) };
+    await computeBestMemberDevices(SPACE, [], [{ deviceId: M.deviceId, memberDevices: carrier }], NOW, "absender-R");
+  }
+  lineage.resetAccountKeyLineageForTests(); // Neustart: nur, was auf der Platte liegt
+  const after = await computeBestMemberDevices(SPACE, [], [{ deviceId: M.deviceId, memberDevices: forged }], NOW, "absender-R");
+  ok(!after.get(M.deviceId), "8: nach 16 Flut-Abgleichen über R und einem Neustart nimmt ein Knoten ohne Beweis für M R's Fälschung nicht an");
+  const anchor = await lineage.accountKeyFingerprint(K1.publicKeyJwk);
+  const { founderKeyFitsAnchor } = await import("../src/app/lib/group-founder-binding.ts");
+  ok(!(await founderKeyFitsAnchor(anchor, K1.publicKeyJwk)), "8: …und K1 steht nicht wieder für den Gründer-Anker");
 }
 
 if (failed) { console.error(`\n${failed} Prüfung(en) rot`); process.exit(1); }

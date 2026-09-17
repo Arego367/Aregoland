@@ -948,6 +948,16 @@ const ERLAUBT = [
     warum: "guardianRecipients: echte Empfaenger-Liste, gleiche Bauform — NICHT gemessen, liegt auf dem Kinderschutz-Meldeweg (R1); die Frage laeuft als eigenes Deckblatt 1583, wo 'nichts zu bauen' ein erlaubtes Ergebnis ist" },
   { datei: "src/app/lib/presence-watch-list.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "offen",
     warum: "watchIds an den SERVER (Presence) — andere Klasse als eine Nutzlast, NICHT gemessen; ebenfalls Deckblatt 1583. Mit 1377f aus `use-inbox-listener.ts` hierher gezogen (EINE Liste fuer `auth` und `update_presence`, Regel 5); seitdem beantwortet der Server die Frage nur noch fuer ein Ziel, zu dem er einen Grund kennt" },
+  // 1843s: der Empfangs-Weg der Nachfolge-Ketten. Er fragt die rohe Liste nur,
+  // OB eine Gegenstelle eine Beziehung ist, damit ein Fremder unter seiner
+  // Leitung nichts ablegt. Es entsteht kein Ziel und kein Beleg: abgelegt wird
+  // ein Nachfolge-SCHLUSS, der nur schließen kann (Card 4.118), und nur im
+  // eigenen Teil DIESER Gegenstelle. Eine untergeschobene Liste lässt also
+  // höchstens eine weitere Gegenstelle ihre EIGENEN Schlüssel ablösen.
+  { datei: "src/app/lib/p2p-manager.ts", tuer: "rohe Kontakt-Geraeteliste", n: 1, art: "zuordnung",
+    warum: "onDeviceRoster (1843s): findContactByDevice(peer) entscheidet nur, ob die Nachfolge-Kette dieser Leitung unter ihr abgelegt wird — kein Ziel, keine Berechtigung; ein abgelegter Nachfolge-Schluss kann nur ablösen oder mehrdeutig machen (4.118)" },
+  { datei: "src/app/lib/p2p-manager.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "zuordnung",
+    warum: "dieselbe Stelle, derselbe Grund — der dynamische Import des Moduls wird vom Riegel für beide Türen gezählt" },
   { datei: "src/app/lib/person-identity.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "zuordnung",
     warum: "der Index-Bauer selbst — hier WIRD die Trennung roh/belegt getroffen, er muss beides sehen" },
   { datei: "src/app/lib/device-directory.ts", tuer: "alle rohen Kontakt-Listen", n: 1, art: "anzeige",

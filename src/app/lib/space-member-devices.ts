@@ -50,7 +50,7 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { readOwnClusterDevices } from "@/app/auth/identity";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
-import { absorbAccountKeySuccessions, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
+import { absorbAccountKeySuccessions, isAccountKeyRetired, type AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { narrowMemberDevices, type SpaceMember, type SpaceMemberDevice, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
@@ -122,6 +122,8 @@ export async function verifyMemberDevices(
   memberId: string,
   proof: SpaceMemberDevices | undefined,
   now?: number,
+  /** 1843s: Ketten, die im selben Abgleich mitreisen — nur für dieses Urteil. */
+  extraLineage?: readonly AccountKeySuccession[],
 ): Promise<boolean> {
   if (!proof || !spaceId || !memberId) return false;
   // 1221j: Die ZEIT-Prüfung läuft IMMER frisch, VOR dem Merker und außerhalb von
@@ -138,7 +140,7 @@ export async function verifyMemberDevices(
   // gilt, ist aber KEIN unveränderlicher Wert: ein Beweis, den ein entferntes
   // Gerät mit dem alten Schlüssel ausgestellt hat, war vor dem Bekanntwerden der
   // Ablösung gültig und ist es danach nicht mehr.
-  if (!proof.accountKeyJwk || await isAccountKeyRetired(proof.accountKeyJwk)) return false;
+  if (!proof.accountKeyJwk || await isAccountKeyRetired(proof.accountKeyJwk, extraLineage)) return false;
   // Ergebnis-Merker: ein Haus-Sync prüft die Beweise ALLER Mitglieder, und die
   // meisten sind bei jedem Sync dieselben. Ohne den Merker liefe bei jedem
   // eingehenden Paket die volle Kette (drei Krypto-Schritte) je Mitglied neu —
@@ -250,23 +252,37 @@ export async function computeBestMemberDevices(
   localMembers: readonly Pick<SpaceMember, "deviceId" | "memberDevices">[] | undefined,
   incomingMembers: readonly { deviceId: string; memberDevices?: SpaceMemberDevices }[] | undefined,
   now?: number,
+  /**
+   * 1843s: Der BEGLAUBIGTE Absender dieses Abgleichs. Unter ihm werden die
+   * mitgereisten Ketten abgelegt — nie unter der Mitglieds-Kennung im Beweis,
+   * die steht im Paket und gilt nicht (**S17**). Ohne Absender wird nichts
+   * abgelegt; die Ketten zählen dann nur für dieses Urteil.
+   */
+  origin?: string,
 ): Promise<Map<string, SpaceMemberDevices>> {
   const best = new Map<string, SpaceMemberDevices>();
-  // 1843: Erst die mitgereisten Nachfolge-Ketten lernen — der lokale Stand und
-  // der eingehende können beide davon tragen. Danach fällt jeder Beweis, der auf
-  // einen abgelösten Konto-Schlüssel lautet, in `verifyMemberDevices` durch,
+  // 1843: Erst die mitgereisten Nachfolge-Ketten einbeziehen — der lokale Stand
+  // und der eingehende können beide davon tragen. Danach fällt jeder Beweis, der
+  // auf einen abgelösten Konto-Schlüssel lautet, in `verifyMemberDevices` durch,
   // auch wenn er neuer datiert ist als der ehrliche: ein entferntes Gerät
   // gewinnt die LWW nicht mehr, nur weil es jetzt unterschreibt.
+  const batch: AccountKeySuccession[] = [];
   for (const m of [...(localMembers ?? []), ...(incomingMembers ?? [])]) {
     const chain = m?.memberDevices?.accountKeyLineage;
-    if (Array.isArray(chain) && chain.length) await absorbAccountKeySuccessions(chain);
+    if (Array.isArray(chain)) batch.push(...chain.slice(-16));
+  }
+  if (origin) {
+    for (const m of incomingMembers ?? []) {
+      const chain = m?.memberDevices?.accountKeyLineage;
+      if (Array.isArray(chain) && chain.length) await absorbAccountKeySuccessions(chain, origin);
+    }
   }
   const consider = async (memberId: string, proof: SpaceMemberDevices | undefined): Promise<void> => {
     if (!proof || !memberId) return;
     const cur = best.get(memberId);
     // Nur prüfen, was überhaupt gewinnen kann (spart Krypto bei Wiederholungen).
     if (cur && !(Date.parse(proof.issuedAt) > Date.parse(cur.issuedAt))) return;
-    if (!(await verifyMemberDevices(spaceId, memberId, proof, now))) return;
+    if (!(await verifyMemberDevices(spaceId, memberId, proof, now, batch))) return;
     best.set(memberId, proof);
   };
   for (const m of localMembers ?? []) await consider(m.deviceId, m.memberDevices);

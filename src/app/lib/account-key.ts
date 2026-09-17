@@ -332,6 +332,9 @@ function announceAccountKey(rec: AccountKeyRecord): void {
  */
 const CONVERGE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** 1843s: Herkunft der EIGENEN Nachfolge im Nachfolge-Speicher. */
+const OWN_ORIGIN = "self";
+
 /** Zwei Ketten vereinigen, Reihenfolge erhalten, Doppelte fallen weg, jüngste zuletzt. */
 function unionLineage(a: readonly AccountKeySuccession[] | undefined, b: readonly AccountKeySuccession[] | undefined): AccountKeySuccession[] {
   const out: AccountKeySuccession[] = [];
@@ -395,8 +398,9 @@ async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): P
     return false;
   }
   const incomingLineage = await verifiedLineage(incoming.lineage);
-  // Aus der Kette LERNEN ist immer harmlos — die Aussagen tragen ihren Beweis selbst.
-  await absorbAccountKeySuccessions(incomingLineage);
+  // 1843s: Über den Topf wird NICHTS abgelegt — in der Übergangszeit nach dem
+  // Entfernen kann hier auch das entfernte Gerät schreiben. Die Kette zählt nur
+  // für die Urteile unten.
   const local = loadStored();
   if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
     // Derselbe Schlüssel — höchstens die Kette ist länger geworden.
@@ -404,13 +408,16 @@ async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): P
     if (merged.length !== (local.lineage?.length ?? 0)) saveStored({ ...local, lineage: merged });
     return false;
   }
-  if (await isAccountKeyRetired(incoming.publicKeyJwk)) {
+  if (await isAccountKeyRetired(incoming.publicKeyJwk, incomingLineage)) {
     if (local) announceAccountKey(local);
     return false;
   }
   if (local) {
     if ((local.lineage?.length ?? 0) > 0) { announceAccountKey(local); return false; }
-    if (await isAccountKeyRetired(local.publicKeyJwk)) return false;
+    // Die mitreisende Kette zählt hier mit: benennt sie UNSEREN Schlüssel als
+    // Vorgänger, ist der eingehende ein Nachfolger — und der kommt nur über den
+    // Handschlag (siehe oben), nie über den Topf.
+    if (await isAccountKeyRetired(local.publicKeyJwk, incomingLineage)) return false;
     if (!incomingWins(incoming, local)) {
       // Unser Schlüssel ist der stabilere → das andere Gerät übernimmt UNSEREN beim
       // nächsten Treffen. Hier nichts ändern, aber unseren Stand erneut ankündigen,
@@ -436,7 +443,7 @@ async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): P
   // Abgleich wieder (1409m).
   keepRetiredPrivate(local);
   if (!saveStored(rec)) return false;
-  if (merge) await absorbAccountKeySuccessions([merge]);
+  if (merge) await absorbAccountKeySuccessions([merge], OWN_ORIGIN);
   afterLocalKeyChanged();
   return true;
 }
@@ -462,7 +469,8 @@ export async function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | nul
   const lineage = await verifiedLineage(incoming.lineage);
   const last = lineage[lineage.length - 1];
   if (!last || !accountPublicKeyMatches(last.next, incoming.publicKeyJwk)) return false;
-  await absorbAccountKeySuccessions(lineage);
+  // Der Aussteller ist geprüft (Handschlag) — die Kette ist die eigene.
+  await absorbAccountKeySuccessions(lineage, OWN_ORIGIN);
   const local = loadStored();
   if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
     const merged = unionLineage(local.lineage, lineage);
@@ -491,7 +499,7 @@ export async function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | nul
   if (changed) keepRetiredPrivate(local);
   if (loser && !accountPublicKeyMatches(loser.publicKeyJwk, rec.publicKeyJwk)) keepRetiredPrivate(loser);
   if (!saveStored(rec)) return false;
-  if (merge) await absorbAccountKeySuccessions([merge]);
+  if (merge) await absorbAccountKeySuccessions([merge], OWN_ORIGIN);
   if (changed || merge) afterLocalKeyChanged();
   return true;
 }
@@ -532,7 +540,7 @@ export async function rotateAccountKeyForRemoval(): Promise<AccountKeyRecord | n
     };
     keepRetiredPrivate(local);
     if (!saveStored(rec)) return null;
-    await absorbAccountKeySuccessions([succession]);
+    await absorbAccountKeySuccessions([succession], OWN_ORIGIN);
     afterLocalKeyChanged();
     return rec;
   } catch {

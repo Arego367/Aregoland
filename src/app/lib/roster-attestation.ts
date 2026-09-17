@@ -64,12 +64,16 @@ function boundAccountKeyOf(contactDeviceId: string): JsonWebKey | null {
  * Ohne gebundenen Schlüssel (noch nicht gebunden, Verwalter-Linie): wenigstens
  * keiner, um den gestritten wird.
  */
-async function accountKeyFitsContact(contactDeviceId: string, accountKeyJwk: JsonWebKey): Promise<boolean> {
+async function accountKeyFitsContact(
+  contactDeviceId: string,
+  accountKeyJwk: JsonWebKey,
+  lineage: readonly unknown[] | undefined,
+): Promise<boolean> {
   const bound = boundAccountKeyOf(contactDeviceId);
-  if (!bound) return !(await isAccountKeyContested(accountKeyJwk));
+  if (!bound) return !(await isAccountKeyContested(accountKeyJwk, lineage));
   const pin = await accountKeyFingerprint(bound);
   if (!pin) return false;
-  return pinVerdictAccepts(await judgeAccountKeyAgainstPin(pin, accountKeyJwk));
+  return pinVerdictAccepts(await judgeAccountKeyAgainstPin(pin, accountKeyJwk, lineage));
 }
 import { type AccountDevice } from "@/app/lib/account-devices";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
@@ -221,8 +225,10 @@ export async function verifyRosterAttestation(
 ): Promise<string[]> {
   if (!msg.rosterAttestation || !msg.accountKeyJwk || !contactDeviceId) return [];
   // 1843: erst lernen, welche Konto-Schlüssel abgelöst sind — dann prüfen.
-  await absorbAccountKeySuccessions(msg.accountKeyLineage);
-  if (!(await accountKeyFitsContact(contactDeviceId, msg.accountKeyJwk))) return [];
+  // Abgelegt unter der Kanal-Kennung (1843s) — der Speicher ruft das auch beim
+  // App-Start mit dem abgelegten Beleg, dort ist `contactDeviceId` dieselbe.
+  await absorbAccountKeySuccessions(msg.accountKeyLineage, contactDeviceId);
+  if (!(await accountKeyFitsContact(contactDeviceId, msg.accountKeyJwk, msg.accountKeyLineage))) return [];
   const attestable = attestableDevices(msg.devices);
   // Glied 1 braucht den Eintrag des Ausliefernden. Fehlt er, ist die Liste nicht
   // seine — dann bleibt sie eine Behauptung (und wird trotzdem gespeichert).

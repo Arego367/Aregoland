@@ -2655,6 +2655,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             // eigenen Geschwister-Geräte nie.
             const bestDevices1221 = await computeBestMemberDevices(
               msg.space_id, snap863?.members, msg.members as any[], Date.now(),
+              // 1843s: die Nachfolge-Ketten zählen unter dem BEGLAUBIGTEN Absender.
+              auth?.senderDeviceId ?? '',
             );
             // 925: Rechte-Matrix (`customRoles` samt Häkchen) — bis hierher wurde
             // sie ROH aus dem Paket übernommen, wer eine echte eigene Rolle trug,

@@ -11,7 +11,7 @@ import {
 } from "@/app/components/ui/AppDialog";
 import {
   X, MessageCircle, Phone, PhoneOff, Video, Calendar, Mail, MapPin,
-  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2
+  Users, User, Shield, Crown, Briefcase, ListPlus, Check, Trash2, Ban, Copy, Pencil, Lock, Baby, Loader2, Share2, Unlink
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -33,6 +33,8 @@ import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import i18n from "@/i18n/i18n";
 import LiveRegion from "@/app/components/LiveRegion";
+import StatusCard from "@/app/components/StatusCard";
+import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyPinAmbiguous } from "@/app/lib/account-key-lineage";
 import { sendContactShare } from "@/app/lib/contact-pairing";
 import { resolveShareableSenderName } from "@/app/lib/app-helpers";
 
@@ -130,6 +132,34 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
       window.addEventListener("aregoland-linked-children-updated", refreshChildren);
       return () => window.removeEventListener("aregoland-linked-children-updated", refreshChildren);
     }
+  }, [contact]);
+
+  // 1843r: Ist die Nachfolge des Konto-Schlüssels, an den dieser Kontakt gebunden
+  // ist, mehrdeutig (ein entferntes Gerät hat selbst gewechselt), zählt keines
+  // seiner weiteren Geräte mehr — erreichbar bleibt nur das gekoppelte. Das darf
+  // nicht still sein (**S6**): der Grund steht hier, bleibt bis er aufgelöst ist,
+  // und nennt, wer ihn auflöst (**P14**) — neu koppeln bindet an den Schlüssel,
+  // den das Gegenüber jetzt vorzeigt (`internalSaveContact`, Card 4.118).
+  const [keyAmbiguous, setKeyAmbiguous] = useState(false);
+  useEffect(() => {
+    setKeyAmbiguous(false);
+    if (!contact || contact.type === 'group') return;
+    const contactId = contact.id;
+    let alive = true;
+    const check = () => {
+      const bound = loadContacts().find((c) => c.deviceId === contactId);
+      const pin = bound?.accountKeyCert ? bound.accountKeyJwk : undefined;
+      if (!pin) { setKeyAmbiguous(false); return; }
+      void isAccountKeyPinAmbiguous(pin).then((v) => { if (alive) setKeyAmbiguous(v); }).catch(() => {});
+    };
+    check();
+    window.addEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, check);
+    window.addEventListener('aregoland-contacts-changed', check);
+    return () => {
+      alive = false;
+      window.removeEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, check);
+      window.removeEventListener('aregoland-contacts-changed', check);
+    };
   }, [contact]);
 
   // 1187f: Hier stand der Server-Nachschlag „welche AL-ID hat diese Geräte-ID?"
@@ -451,6 +481,22 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, tabs, on
                   </Button>
                 </div>
               </div>
+            )}
+
+            {/* 1843r: Nur das gekoppelte Gerät ist erreichbar (0.1.13 — Zustand im
+                Hintergrund, bleibt bis zur Auflösung). Der Bereich steht vorher
+                schon da; gefüllt wird er, sobald die Prüfung „mehrdeutig" sagt. */}
+            {!isGroup && (
+              <LiveRegion tone="polite" className="w-full mb-6">
+                {keyAmbiguous && (
+                  <StatusCard
+                    tone="warning"
+                    icon={<Unlink size={18} />}
+                    title={t('contactDetail.keyAmbiguousTitle', { name: sharedName })}
+                    description={t('contactDetail.keyAmbiguousDesc', { name: sharedName })}
+                  />
+                )}
+              </LiveRegion>
             )}
 
             {/* 454cn: Sicherheits-Check (Sicherheitsnummer) aus der Oberfläche

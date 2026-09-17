@@ -138,7 +138,7 @@ const fromMold = await requestAs(M, K1);          // M's Anfrage von VOR dem Wec
   await applyIncomingSpaceDownloadGrant(fromMold, { spaceId: SPACE, senderDeviceId: M.deviceId });
   ok(listDownloadGrants(SPACE, ENTRY)[0]?.accountId === K1id, "2: der Aussteller kennt M's Konto unter K1");
   ok((await distributeDownloadEntitlements(SPACE, ENTRY)).delivered.includes(M.deviceId), "2: vor der Ablösung stellt er auf K1 zu");
-  await lineage.absorbAccountKeySuccessions([s12]);
+  await lineage.absorbAccountKeySuccessions([s12], "anfrager");
   const res = await distributeDownloadEntitlements(SPACE, ENTRY);
   ok(!res.delivered.includes(M.deviceId) && res.pendingAccountUnknown.includes(M.deviceId), "2: nach der Ablösung verpackt er nicht mehr auf K1 — M wartet auf die eigene Anfrage");
   // 3. Das Zweitgerät S fragt unter K2 mit Kette an.
@@ -167,7 +167,7 @@ const fromMold = await requestAs(M, K1);          // M's Anfrage von VOR dem Wec
   storeDownloadEntryKey(SPACE, ENTRY, key);
   grantDownloadAccess({ spaceId: SPACE, entryId: ENTRY, memberDeviceId: M.deviceId });
   await applyIncomingSpaceDownloadGrant(fromMold, { spaceId: SPACE, senderDeviceId: M.deviceId });
-  await lineage.absorbAccountKeySuccessions([s12]);
+  await lineage.absorbAccountKeySuccessions([s12], "anfrager");
   await applyIncomingSpaceDownloadGrant(fromR, { spaceId: SPACE, senderDeviceId: R.deviceId });
   ok(listDownloadGrants(SPACE, ENTRY)[0]?.accountId === K1id, "4: R's Gegen-Wechsel übernimmt den Merker nicht");
   await applyIncomingSpaceDownloadGrant(fromRold, { spaceId: SPACE, senderDeviceId: R.deviceId });
