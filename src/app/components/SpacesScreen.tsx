@@ -9578,7 +9578,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 Nicht bei einem toten Haus: dort ist der Anker gegenstandslos,
                 und die Todes-Anzeige weiter unten ist die einzige Auskunft, die
                 dann noch etwas erklärt (gleiche Rangfolge wie beim
-                Abo-Overlay, 1097). */}
+                Abo-Overlay, 1097).
+                live-region-ok: Gründer-Schranke und totes Haus stehen beim Öffnen
+                des Hauses fest; der Ansage-Bereich kommt mit der Ansicht, die
+                Absage erscheint darin (1745d). */}
             {!spaceDead && selectedSpace.founderId === identity?.deviceId && (
               <SpaceAnchorFailureNotice
                 spaceId={selectedSpace.id}
@@ -9599,7 +9602,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
                 Nicht bei einem toten Haus: dort ist die Frist gegenstandslos,
                 und die Todes-Anzeige ist die einzige Auskunft, die dann noch
-                etwas erklärt — gleiche Rangfolge wie beim Anker darüber. */}
+                etwas erklärt — gleiche Rangfolge wie beim Anker darüber.
+                live-region-ok: ob das Haus tot ist, steht beim Öffnen fest; der
+                Ansage-Bereich kommt mit der Ansicht, die Frist erscheint darin. */}
             {!spaceDead && (
               <SpaceFounderGoneNotice spaceId={selectedSpace.id} className="mb-2" />
             )}

@@ -162,7 +162,7 @@ export default function SpaceAttachmentStorageSection({
           {t("hausSettings.attachmentStorage.desc")}
         </p>
 
-        {/* Kein Ansage-Rahmen: „Lädt" steht schon beim Öffnen da (Anfangszustand) und verschwindet nur. */}
+        {/* live-region-ok: „Lädt" steht schon beim Öffnen da (Anfangszustand) und verschwindet nur. */}
         {loading ? (
           <p className="text-xs text-fg-muted" aria-live="polite">
             {t("hausSettings.attachmentStorage.loading")}

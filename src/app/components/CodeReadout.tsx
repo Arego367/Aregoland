@@ -110,7 +110,9 @@ export default function CodeReadout({
         )}
       </div>
       {/* Der Erfolg in Worten auch für die Sprachausgabe: ein wechselndes
-          `aria-label` allein wird nicht angesagt. */}
+          `aria-label` allein wird nicht angesagt.
+          live-region-ok: `copy` ist eine feste Eigenschaft der Anzeige — der
+          Bereich steht ab dem Öffnen da, und nur `copied` wechselt darin. */}
       {copy && (
         <span role="status" aria-live="polite" className="sr-only">
           {copied ? t("common.copied") : ""}

@@ -3858,7 +3858,10 @@ export default function App() {
           gemessen ist". Eine Zeile mit Verfallsdatum wird von allein falsch und
           holt niemand ab — genau das ist hier passiert, in dieser Datei, an
           dieser Stelle. Wer den Riegel doch ausbauen will, entscheidet das dann
-          und mit dem Stand von dann, nicht auf Zuruf einer alten Zeile. */}
+          und mit dem Stand von dann, nicht auf Zuruf einer alten Zeile.
+
+          live-region-ok: bewusster Sperr-Riegel (S16) — der Banner kommt mit dem
+          Entsperren, also mit dem Wechsel des ganzen Bildschirms (1745d). */}
       {!lockOverlayCoversScreen && <GuardianCertBanner />}
       {/* 1059: Die Bildschirme liegen in eigenen Stuecken und werden erst beim
           ersten Zeigen geholt. EINE Suspense-Grenze um den ganzen Block — alles

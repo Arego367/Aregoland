@@ -21,6 +21,7 @@
  */
 
 import { useTranslation } from "@/i18n/react";
+import LiveRegion from "@/app/components/LiveRegion";
 import { Image as ImageIcon, Download, Search, Loader2 } from "lucide-react";
 import { useMissingMedia, useMissingAttachment, type MissingMediaView } from "@/app/hooks/use-chat-media";
 import type { ChatMediaOrigin } from "@/app/lib/chat-media";
@@ -153,9 +154,14 @@ function MediaFetchButton({ view, className }: { view: MissingMediaView; classNa
           : action.icon}
         <span>{busy ? action.busyLabel : action.label}</span>
       </button>
-      {failed && !busy && (
-        <p role="alert" className="text-xs opacity-80 px-2 pb-1">{t("chat.mediaMissing.failed")}</p>
-      )}
+      {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
+          Tippen auf „Nachladen" — sonst bliebe sie beim Erscheinen stumm.
+          Gefunden vom Prüflauf `tests/live-region-guard.smoke.mjs` (1745d). */}
+      <LiveRegion tone="assertive">
+        {failed && !busy && (
+          <p className="text-xs opacity-80 px-2 pb-1">{t("chat.mediaMissing.failed")}</p>
+        )}
+      </LiveRegion>
     </div>
   );
 }

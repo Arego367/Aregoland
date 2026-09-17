@@ -70,11 +70,15 @@ export default function SentDeviceHoldsList({
     };
   }, [refresh]);
 
-  if (holds.length === 0) return null;
   const name = joinGuardianNames(t, accountGuardianNames());
 
+  // Der Ansage-Bereich (0.1.64) steht IMMER, auch ohne offene Anfrage — leer
+  // statt weg. Bis 1745d stand hier `return null`, und die Region kam mit der
+  // ersten Anfrage herein: eine Anfrage entsteht aber genau dann, wenn der
+  // Mensch schon auf dieser Karte steht (nach dem Scan), und blieb so stumm.
+  // Gefunden vom Prüflauf `tests/live-region-guard.smoke.mjs` (Bauform F).
   return (
-    <div className="space-y-2" role="status" aria-live="polite">
+    <LiveRegion tone="polite" className="space-y-2">
       {holds.map((h) => {
         const id = h.target.deviceId;
         const s = status[id];
@@ -135,6 +139,6 @@ export default function SentDeviceHoldsList({
           </NoticeBox>
         );
       })}
-    </div>
+    </LiveRegion>
   );
 }

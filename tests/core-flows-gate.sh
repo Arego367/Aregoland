@@ -1745,6 +1745,29 @@ SMOKE_TESTS=(
   #        ("Menschen und Geld kosten nichts", "Ein Monat kostet 1 EUR",
   #        "1 Punkt pro Aufgabe") — beide 0 von 5 rot.
   tests/no-price-claims.smoke.mjs
+  # LIVE-REGION (1745d, Card 0.1.13 / 0.1.64, **R5**) — eine Ansage, die beim
+  #        Erscheinen stumm bliebe, kommt nicht durch. Eine Live-Region wird nur
+  #        vorgelesen, wenn sie VOR ihrem Text im Baum steht. Am Syntaxbaum
+  #        (TypeScript-Compiler, nicht grep) werden die im Browser gefahrenen
+  #        stummen Bauformen gesucht: A bedingt eingehaengt (auch der saubere
+  #        Baustein per `&&` an der Aufrufstelle), C Zweige mit verschiedener
+  #        Wurzel, E Rolle am Ausdruck, F `return null` neben der Ansage.
+  #        Ansage-Bausteine findet der Lauf SELBST (Wurzel = LiveRegion oder
+  #        feste Live-Rolle) — ein neuer ist ohne Listen-Pflege mit drin.
+  #        Ausnahmen stehen an der Stelle: `live-region-ok: <Grund>`.
+  #        EICHUNG, bevor er ueber den Bestand spricht: 16 nachgebaute Faelle
+  #        (B/D gruen, A/C/E/F rot, Dialog/Bildschirm nicht rot, Ausnahme ohne
+  #        Grund rot) — sonst bricht er ab. Dazu einmalig an echten Staenden:
+  #        GuardianCertBanner vor 1657g → C; SpaceAnchorFailureNotice
+  #        (Handbau) → gruen; ganzer Stand f5a317a6 (vor dem Umbau) → 175 rot,
+  #        darunter jeder gefahrene Bruch aus 1745f (drei Banner F,
+  #        GuardianCertBanner C, FskLevelChoice A).
+  #        ERSTE FUNDE im umgestellten Bestand, in keiner Liste gewesen:
+  #        MissingMediaNotice (A) und SentDeviceHoldsList (F) — umgestellt.
+  #        WAS ER NICHT PRUEFT: Kaesten GANZ ohne Rolle (NoticeBox/StatusCard
+  #        nach einem Fehler). Am Quelltext nicht vom Erklaerkasten zu trennen;
+  #        `--breite` zaehlt sie (88 auf 160b7c5d). Entscheidung beim CEO.
+  tests/live-region-guard.smoke.mjs
   # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
   #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).
   #        Unsere Texte geben nur zwei her; Deutsch und Englisch brauchen genau

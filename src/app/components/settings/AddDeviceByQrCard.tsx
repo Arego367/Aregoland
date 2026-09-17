@@ -221,7 +221,9 @@ export default function AddDeviceByQrCard({
         {(error || cameraError) && <NoticeBox tone="danger" className="text-sm"><p>{error || cameraError}</p></NoticeBox>}
       </LiveRegion>
 
-      {/* 1951b: Geräte, deren Code hier gelesen wurde und die auf den Verwalter warten. */}
+      {/* 1951b: Geräte, deren Code hier gelesen wurde und die auf den Verwalter warten.
+          live-region-ok: `deliver` ist eine feste Eigenschaft dieser Karte — der
+          Ansage-Bereich der Liste steht ab dem Öffnen, neue Anfragen kommen darin. */}
       {!deliver && <SentDeviceHoldsList t={t} busy={state === 'sending' || state === 'code'} onConnect={(target) => void deliverAnchor(target)} />}
       {/* 1951b: Und umgekehrt: wartet DIESES Gerät (es hat seinen Code gezeigt) auf einen Verwalter. */}
       {canShowOwnCode && <DeviceHoldWaitingNotice t={t} />}
