@@ -25,7 +25,9 @@ import { testDevServerUrl } from '../dev-server';
  *   3. ANOTHER TAB → hears the real name and value in its `storage` event and
  *      reads the value; the app's listeners filter on `ev.key`.
  *   4. BOOT THEME → the one plain key still reaches `boot-theme.js`.
- *   5. A CHANGED HEADER → the app does not start, the start screen says why.
+ *   5. A CHANGED HEADER → the app does not start, the start screen says why
+ *      (0.1.76: alert region, a retry beside it that brings the same screen
+ *      back, reachable on a small phone; none at `no_crypto`).
  */
 
 const BASE = testDevServerUrl(path.resolve(import.meta.dirname, '..'));
@@ -155,12 +157,69 @@ test.describe('Device vault in a real profile', () => {
       const appModuleRequests: string[] = [];
       page.on('request', (req) => { if (req.url().includes('/src/main-app')) appModuleRequests.push(req.url()); });
       await page.reload();
-      const alert = page.locator('#boot-splash[role="alert"]');
+      // The screen of 0.1.76: the reason in the standing alert region, the
+      // retry beside it, the frame without a role of its own.
+      const alert = page.locator('#boot-alert[role="alert"]');
       await expect(alert).toContainText('lassen sich nicht öffnen', { timeout: 60_000 });
       await expect(alert).toContainText('von außen verändert');
       await page.waitForLoadState('networkidle');
       expect(appModuleRequests).toEqual([]);
       expect(await page.evaluate(() => document.getElementById('root')?.childElementCount ?? 0)).toBe(0);
+
+      const screen = await page.evaluate(() => {
+        const splash = document.getElementById('boot-splash')!;
+        const button = document.querySelector('#boot-act button') as HTMLButtonElement | null;
+        const described = button ? document.getElementById(button.getAttribute('aria-describedby') ?? '') : null;
+        return {
+          splashRole: splash.getAttribute('role'),
+          splashLabel: splash.getAttribute('aria-label'),
+          first: splash.firstElementChild?.className,
+          spinner: splash.querySelector('.boot-spinner') !== null,
+          buttonText: button?.textContent ?? null,
+          buttonInRegion: button ? button.closest('[role]') !== null : null,
+          describedInAlert: described ? document.getElementById('boot-alert')!.contains(described) : false,
+          focus: document.activeElement === document.body,
+          statusEmptyHeight: document.getElementById('boot-say')!.getBoundingClientRect().height,
+        };
+      });
+      expect(screen).toEqual({
+        splashRole: null, splashLabel: null, first: 'boot-mark', spinner: false,
+        buttonText: 'Erneut versuchen', buttonInRegion: false, describedInAlert: true, focus: true, statusEmptyHeight: 0,
+      });
+
+      // Reachable on a small phone, upright and on its side: the top (mark,
+      // title) is not cut off, and the button can be scrolled to.
+      for (const size of [{ width: 320, height: 480 }, { width: 480, height: 320 }]) {
+        await page.setViewportSize(size);
+        const reach = await page.evaluate(() => {
+          const splash = document.getElementById('boot-splash')!;
+          splash.scrollTop = 0;
+          const markTop = splash.querySelector('.boot-mark')!.getBoundingClientRect().top;
+          const button = document.querySelector('#boot-act button')!;
+          // Scrolled to the very end, the whole button stands inside the screen.
+          splash.scrollTop = splash.scrollHeight;
+          const r = button.getBoundingClientRect();
+          return { markTop, buttonVisible: r.top >= 0 && r.bottom <= window.innerHeight, buttonHeight: r.height };
+        });
+        expect(reach.markTop, `mark top at ${size.width}x${size.height}`).toBeGreaterThanOrEqual(0);
+        expect(reach.buttonVisible, `button reachable at ${size.width}x${size.height}`).toBe(true);
+        expect(reach.buttonHeight).toBeGreaterThanOrEqual(48);
+      }
+
+      // The retry reloads; the cause is real, so the same screen stands again.
+      await page.locator('#boot-act button').click();
+      await expect(page.locator('#boot-alert')).toContainText('von außen verändert', { timeout: 60_000 });
+      expect(appModuleRequests).toEqual([]);
+
+      // `no_crypto` has no retry: the same browser fails again.
+      const noCrypto = await page.evaluate(async () => {
+        const modulePath = '/src/app/lib/vault/boot-failure.ts';
+        const mod = await import(/* @vite-ignore */ modulePath);
+        mod.showVaultFailure('no_crypto');
+        return { buttons: document.querySelectorAll('#boot-act button').length, text: document.getElementById('boot-alert')!.textContent };
+      });
+      expect(noCrypto.buttons).toBe(0);
+      expect(noCrypto.text).toContain('aktuellen Browser');
       await context.close();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

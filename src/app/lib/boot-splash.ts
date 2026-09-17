@@ -38,19 +38,34 @@ export function hideBootSplash(): void {
   setTimeout(remove, 600);
 }
 
-function makeSplash(label: string): HTMLElement {
+/**
+ * Dieselbe Gestalt wie der `#boot-splash` aus index.html (Card 0.1.76): ein
+ * Objekt, Wortmarke zuerst, darunter der Spinner und die drei leeren Plätze.
+ * Kein `role`, kein `aria-label` am Rahmen — ein Name am Bereich verschluckt
+ * seinen Inhalt, und der Dokument-Titel nennt Aregoland schon.
+ */
+function makeSplash(): HTMLElement {
   const el = document.createElement("div");
   el.id = SPLASH_ID;
-  el.setAttribute("role", "status");
-  el.setAttribute("aria-label", label);
-  const spinner = document.createElement("div");
-  spinner.className = "boot-spinner";
-  spinner.setAttribute("aria-hidden", "true");
   const mark = document.createElement("div");
   mark.className = "boot-mark";
   mark.setAttribute("aria-hidden", "true");
   mark.textContent = "Aregoland";
-  el.append(spinner, mark);
+  const spinner = document.createElement("div");
+  spinner.className = "boot-spinner";
+  spinner.setAttribute("aria-hidden", "true");
+  const alert = document.createElement("div");
+  alert.id = "boot-alert";
+  alert.className = "boot-say";
+  alert.setAttribute("role", "alert");
+  const say = document.createElement("div");
+  say.id = "boot-say";
+  say.className = "boot-say";
+  say.setAttribute("role", "status");
+  const act = document.createElement("div");
+  act.id = "boot-act";
+  act.className = "boot-act";
+  el.append(mark, spinner, alert, say, act);
   return el;
 }
 
@@ -60,7 +75,7 @@ function makeSplash(label: string): HTMLElement {
  * hart zu verschwinden bzw. weiß zu blitzen. Fällt auf einen direkten Reload
  * zurück, wenn kein DOM verfügbar ist.
  */
-export function reloadWithTransition(label = "Aregoland wird aktualisiert"): void {
+export function reloadWithTransition(): void {
   if (typeof window === "undefined") return;
   if (typeof document === "undefined" || !document.body) {
     window.location.reload();
@@ -68,7 +83,7 @@ export function reloadWithTransition(label = "Aregoland wird aktualisiert"): voi
   }
   try {
     if (!document.getElementById(SPLASH_ID)) {
-      document.body.appendChild(makeSplash(label));
+      document.body.appendChild(makeSplash());
     }
     // Totmann-Schalter (Frieren beim Öffnen): Kommt die Reload-Navigation nie
     // an (Netz ganz weg UND kein Cache-Fallback), lebt DIESES Dokument hinter

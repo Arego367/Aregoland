@@ -78,7 +78,10 @@
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 1.25rem;
+          justify-content: safe center;
+          box-sizing: border-box;
+          padding-block: 2rem;
+          overflow-y: auto;
           background: var(--boot-bg, #1c1c1c);
           color: var(--boot-fg, #f2f2f2);
           transition: opacity .3s ease;
@@ -93,7 +96,13 @@
           font: 600 1.5rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
           letter-spacing: .02em;
         }
+        /* Die drei Zustände (Card 0.1.76): die Wortmarke steht oben und bleibt
+           stehen; darunter nimmt der Spinner den Platz, den sonst Text und
+           Knopf nehmen. Leere Bereiche nehmen keinen Platz und keinen Abstand —
+           der Abstand hängt an :not(:empty), nicht an der Spalte. */
         #boot-splash .boot-spinner {
+          flex: none;
+          margin-top: 1.25rem;
           width: 28px;
           height: 28px;
           border-radius: 50%;
@@ -102,6 +111,46 @@
           animation: boot-spin .8s linear infinite;
         }
         @keyframes boot-spin { to { transform: rotate(360deg); } }
+        #boot-splash .boot-say:not(:empty) {
+          margin-top: 1.25rem;
+          box-sizing: border-box;
+          width: 100%;
+          max-width: 32rem;
+          padding-inline: 1.5rem;
+          text-align: center;
+          -webkit-user-select: text;
+          user-select: text;
+        }
+        #boot-splash .boot-title {
+          margin: 0;
+          font: 600 1.125rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        #boot-splash .boot-body {
+          margin: .5rem 0 0;
+          font: 400 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        }
+        #boot-splash .boot-act:not(:empty) {
+          margin-top: 1.5rem;
+        }
+        #boot-splash .boot-btn {
+          min-height: 48px;
+          min-width: 44px;
+          padding: 0 1.25rem;
+          border-radius: .75rem;
+          font: 500 1rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+          cursor: pointer;
+        }
+        #boot-splash .boot-btn:disabled { cursor: default; }
+        #boot-splash .boot-btn:focus-visible {
+          outline: 2px solid var(--boot-fg, #f2f2f2);
+          outline-offset: 2px;
+        }
+        #boot-splash .boot-btn-quiet {
+          background: transparent;
+          color: var(--boot-fg, #f2f2f2);
+          border: 1px solid var(--boot-fg, #f2f2f2);
+          border-color: color-mix(in srgb, var(--boot-fg, #f2f2f2) 50%, transparent);
+        }
         /* EAA/WCAG 2.3.3: Bewegung respektieren — Spinner steht dann still. */
         @media (prefers-reduced-motion: reduce) {
           #boot-splash { transition: none; }
@@ -112,9 +161,12 @@
 
     <body>
       <div id="root"></div>
-      <div id="boot-splash" role="status" aria-label="Aregoland wird geladen">
-        <div class="boot-spinner" aria-hidden="true"></div>
+      <div id="boot-splash">
         <div class="boot-mark" aria-hidden="true">Aregoland</div>
+        <div class="boot-spinner" aria-hidden="true"></div>
+        <div id="boot-alert" class="boot-say" role="alert"></div>
+        <div id="boot-say" class="boot-say" role="status"></div>
+        <div id="boot-act" class="boot-act"></div>
       </div>
       <script type="module" src="/src/main.tsx"></script>
     </body>
