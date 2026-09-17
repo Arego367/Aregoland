@@ -42,31 +42,32 @@
 // lokalen Stand, ohne `failed`. Teil 3 (die ehrlichen Fälle) war dort schon grün:
 // sie halten unverändert, nicht neu.
 //
-// MUTANTEN (gemessen 17.09.2026 gegen origin/main 8d171bfc plus diesen Bau, je
+// MUTANTEN (gemessen 17.09.2026 gegen origin/main 6dd9d1cf plus diesen Bau, je
 // 1 Lauf; gezählt rote Halte über die vier Läufe cloud-element-frische,
 // cloud-backup-engine, cloud-backup-chunks, cloud-rueckspiel-verengung):
 //   M1  Siegel-Prüfung im Lader raus (`.bbv1` immer angenommen) → 13
-//   M2  Grenze immer offen                                     → 20
+//   M2  Grenze immer offen                                     → 22
 //   M3  Grenze immer zu (Bestand abgewiesen)                   → 16 (davon 3 in cloud-backup-engine)
-//   M4  kleine Elemente wieder als unversiegeltes `.bbv1`      → 62
+//   M4  kleine Elemente wieder als unversiegeltes `.bbv1`      → 66
 //   M5  kein Ausweichen auf den nächsten Kandidaten            → 5
 //   M6  Abweisung nicht in `unusedCandidates`                  → 9
 //   M7  Abweisung nicht in `failed`                            → 12 (davon 4 in cloud-backup-chunks)
-//   M8  Heilung aus                                            → 20
+//   M8  Heilung aus                                            → 22
 //   M9  Heilung lädt auch den Bestand vor der Grenze neu hoch  → 2
 //   M10 Heilungs-Merker nie gesetzt (listet jeden Lauf)        → 1
 //   M11 „Original laden" ohne Ausweichen                       → 1
 //   M13 Spiegelbild-Vorbedingung zählt spätes `.bbv1` mit      → 1
-//   M14 Art-Schalter hält das Versiegeln wieder auf            → 5
+//   M14 Art-Schalter hält das Versiegeln wieder auf            → 6
 //   M15 Art-Schalter ganz wirkungslos (neues Foto geht hoch)   → 3
 //   M16 Versiegeln auch für GEÄNDERTE Elemente                 → 2
 //   M17 Merker „keine Bytes zum Versiegeln" nie gesetzt        → 1
 //   M18 Manifest nicht mehr gegen die Zeit im Pfad gehalten    → 1  (cloud-backup-chunks.ts)
 //   M19 Stück nicht mehr an den vollen Pfad gebunden           → 2  (cloud-backup-chunks.ts)
-//   M20 fehlender Pfad im Listing bleibt ungeklärt (listet ewig) → 8
-//   M21 Merker „fehlt bei abgewählter Art" nie gesetzt         → 1
-//   M22 derselbe Merker hält auch bei wieder eingeschalteter Art → 2
-//   M23 fehlender Pfad lädt auch bei abgewählter Art hoch      → 6
+//   M20 fehlender Pfad im Listing bleibt ungeklärt (listet ewig) → 9
+//   M21 Merker „fehlt bei abgewählter Art" nie gesetzt         → 2
+//   M22 derselbe Merker hält auch bei wieder eingeschalteter Art → 4
+//   M23 fehlender Pfad lädt auch bei abgewählter Art hoch      → 8
+//   M24 Merker bleibt, obwohl der Pfad wieder im Listing steht → 1
 //   M12 NUR umbenannt: Grenz-Konstante, Kandidaten-Typ und beide Helfer,
 //       alle drei Heilungs-Merker-Felder, die Versions-Karte  → 0 (GRÜN, muss es bleiben)
 // M18 und M19 sind die zwei Siegel. Gegen die Wiedervorlage trägt jedes allein
@@ -707,6 +708,48 @@ await guard(async () => {
     useSource(reader);
     const r = await runCloudRestore(depsFor(c, mapStore(), 'TABLET'), { respectScope: false, force: true });
     ok('… und das Element kommt überall an', reader.items.get('dm-abgeschnitten')?.text === 'ABGESCHNITTEN' && failedFor(r, 'dm-abgeschnitten').length === 0);
+  }
+
+  // e) Der Merker muss GEHEN, sobald der Pfad wieder im Listing steht. Sonst hält ein
+  //    einziger gescheiterter Versiegel-Upload das Element dauerhaft aus der Heilung,
+  //    sobald die Art danach wieder aus ist (Prüfer 1753y) — obwohl das Versiegeln
+  //    gerade bei abgewählter Art gelten soll.
+  {
+    const c = makeCloud(NACH_DER_GRENZE);
+    const lateKey = binaryObjectKey(FOLDER, CAT, 'dm-merker', T_A, 'HANDY', 'photo');
+    c.objects.set(lateKey, { bytes: await (await encryptBackupBlob(enc('MERKER').buffer)).arrayBuffer(), lastModified: c.stamp() });
+    const store = mapStore({ aregoland_cloud_backup_binary_state: JSON.stringify({ [CAT]: { 'dm-merker': { updatedAt: T_A, storageKey: lateKey } } }) });
+    const d = depsFor(c, store, 'HANDY');
+    const fullList = d.list;
+    const realUpload = d.upload;
+    useSource(photoSource('dm-merker', 'MERKER'));
+    const off = JSON.stringify({ diary: { backup: true, load: true, photos: false, voice: true } });
+
+    // 1) Art aus, Pfad fehlt im Listing → Merker.
+    d.list = async (prefix) => (await fullList(prefix)).filter((o) => o.storageKey !== lateKey);
+    let listsAfter;
+    try {
+      localStorage.setItem(SCOPE_KEY, off);
+      await runCloudBackup(d, { respectScope: true });
+      const l0 = c.lists;
+      await runCloudBackup(d, { respectScope: true });
+      listsAfter = c.lists - l0;
+    } finally { localStorage.removeItem(SCOPE_KEY); }
+    expect('Anker: der Merker hält — mit Art aus wird nicht erneut gelistet', listsAfter, 0);
+
+    // 2) Pfad wieder da, Art an — aber der Upload scheitert (Netz weg).
+    d.list = fullList;
+    d.upload = async () => { throw new Error('netz_weg'); };
+    const b2 = await runCloudBackup(d, { respectScope: true });
+    ok('Anker: der Versiegel-Upload scheiterte, laut, und das .bbv1 liegt weiter da', failedFor(b2, 'dm-merker').length === 1 && c.objects.has(lateKey));
+
+    // 3) Netz wieder da, die Art inzwischen wieder aus → die Heilung läuft trotzdem.
+    d.upload = realUpload;
+    let b3;
+    try { localStorage.setItem(SCOPE_KEY, off); b3 = await runCloudBackup(d, { respectScope: true }); }
+    finally { localStorage.removeItem(SCOPE_KEY); }
+    ok('Merker ging mit dem Pfad im Listing: danach, mit Art aus, geht es versiegelt hoch',
+      b3.binary.uploaded === 1 && c.objects.has(chunkedBinaryObjectKey(FOLDER, CAT, 'dm-merker', T_A, 'HANDY', 'photo')) && !c.objects.has(lateKey));
   }
 
   // d) Restfläche: abgeschnittenes Listing UND Art aus. Das späte Objekt liegt da, wird
