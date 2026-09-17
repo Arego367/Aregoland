@@ -2102,6 +2102,22 @@ SMOKE_TESTS=(
   #        dataExtractionRules tun es, und nur, wenn beide Abschnitte jede
   #        Domaene ausschliessen (ein leerer Abschnitt kopiert alles).
   tests/android-no-copy-path.smoke.mjs
+  # KONTO — der Geraete-Tresor (1841a, Card 0.88). Zwei Laeufe, weil sie
+  #        Verschiedenes beweisen:
+  #        vault-crypto: die synchronen Primitive SIND die Standards — RFC-
+  #        Vektoren (8439 inkl. der Poly1305-Kantenfaelle aus A.3, 4231, 5869),
+  #        Vergleich mit OpenSSL ueber Zufallseingaben an jeder Blockgrenze, und
+  #        Poly1305 gegen eine BigInt-Referenz mit Eingaben aus lauter Einsen
+  #        (die Uebertraege der Limb-Arithmetik sind genau dort, wo ein
+  #        handgeschriebener MAC bricht, und Zufall erreicht sie selten).
+  #        vault-local: der echte Tresor gegen einen Storage-Nachbau mit
+  #        Kontingent — Uebernahme ohne lesbaren Rest, untergeschobener Klartext
+  #        wird nicht geglaubt, vertauschte Eintraege und ein veraenderter Kopf
+  #        oeffnen nichts, ein voller Speicher wirft beim Aufrufer, und was sich
+  #        nicht umziehen laesst, bleibt lesbar liegen. Gegen einen kaputten
+  #        Stand gefahren: fehlende Zwischenablage meldete "gesichert" -> rot.
+  tests/vault-crypto.smoke.mjs
+  tests/vault-local.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   tests/mls.smoke.mjs
   tests/mls.fullimpl.smoke.mjs
@@ -11884,6 +11900,19 @@ PLAYWRIGHT_TESTS=(
   #       Inhalts-Aenderung nicht; `dropLocal` meldet sie nicht; und das
   #       Zusammenfassen feuert nur einmal und verschluckt danach alles.
   tests/speicher-karte-frisch.spec.ts
+  # GERAETE-TRESOR IM ECHTEN PROFIL (1841a, Card 0.88): Dieselbe Probe wie
+  #       1755j — eine Dateisuche ueber den Profil-Ordner, ohne Browser. Was
+  #       nach dem Tresor geschrieben wurde, steht dort in keiner Datei (Wert
+  #       und Schluesselname, UTF-8 und UTF-16; Gegenprobe: der Kopf wird
+  #       gefunden). Ein zweiter Tab hoert den echten Namen, das Hell/Dunkel des
+  #       Start-Schirms kommt noch an, und ein von aussen veraenderter Kopf
+  #       stoppt den Start, bevor das App-Modul ueberhaupt geladen wird.
+  #       Gegen kaputte Staende (danach zurueckgedreht) -> rot: Klartext statt
+  #       versiegelt; Weiterreichen an andere Tabs ausgebaut; das `return` nach
+  #       der Fehler-Anzeige entfernt (der erste Bau der Probe war dagegen noch
+  #       gruen — sie pruefte nur ein leeres #root, und die App war zu langsam).
+  #       Nur der Dev-Server: 2 Tests, ~30 s.
+  tests/vault-profile-files.spec.ts
 
   # DEMO-MODUS — laesst die begehbare Fassung das ECHTE Konto in Ruhe, und
   #       schickt sie wirklich nichts hinaus? `/?demo=1` startet die ECHTE App

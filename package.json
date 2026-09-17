@@ -35,6 +35,8 @@
     "test:delivery-wake": "tsx tests/delivery-wake.smoke.mjs",
     "test:battery-exemption": "tsx tests/battery-exemption.smoke.mjs",
     "test:android-no-copy-path": "tsx tests/android-no-copy-path.smoke.mjs",
+    "test:vault": "tsx tests/vault-crypto.smoke.mjs && tsx tests/vault-local.smoke.mjs",
+    "test:vault-profile": "playwright test tests/vault-profile-files.spec.ts",
     "test:storage-limit": "tsx tests/storage-limit.smoke.mjs",
     "test:voller-speicher": "tsx tests/voller-speicher.smoke.mjs",
     "test:device-keep-mode": "tsx tests/device-keep-mode.smoke.mjs",

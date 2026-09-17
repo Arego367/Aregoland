@@ -46,7 +46,7 @@ import { broadcastEventUpsert, POT_EVENT, POT_INVITATION } from "@/app/lib/calen
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_TTL_MS } from "@/app/lib/history-restore";
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
 
 /** Höchstens so viele Termine je Richtung — Deckel gegen aufgeblähte Antworten. */
 export const RESYNC_MAX_EVENTS = 200;
@@ -359,7 +359,7 @@ export function clearCalendarResync(transportRoomId: string): void {
 
 /** Abgelaufene Aufträge wegräumen (Lesen genügt — {@link loadCalendarResync} räumt selbst). */
 export function pruneCalendarResync(): void {
-  for (const key of Object.keys(localStorage)) {
+  for (const key of localStorageKeys()) {
     if (key.startsWith(RESYNC_PREFIX)) loadCalendarResync(key.slice(RESYNC_PREFIX.length));
   }
 }

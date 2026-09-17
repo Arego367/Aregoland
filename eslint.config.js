@@ -174,6 +174,41 @@ export default tseslint.config(
             "Nicht direkt in den Speicher schreiben: `writeLocal`/`writeLocalList` aus `src/app/lib/local-store.ts` benutzen — die melden, ob es wirklich geklappt hat (1409). Muss eine Stelle blind bleiben (Hintergrund-Marker, `sessionStorage`), gehört sie mit Grund in die Ausnahme-Liste in `eslint.config.js`, nicht in ein eslint-disable an der Fundstelle.",
         },
       ],
+      // ── Am Geräte-Tresor vorbei lesen (1841a, `0 App Modul.md` 0.88) ───────
+      //
+      // Der Tresor beantwortet `localStorage` über `Storage.prototype`
+      // (getItem, key, length). Zwei Schreibweisen gehen daran vorbei und lesen
+      // den ROHEN Browser-Speicher: der Index-Zugriff `localStorage[x]` bzw.
+      // `localStorage.x` und `Object.keys/entries/values(localStorage)`. Beide
+      // liefern die versiegelten Namen und Werte — eine Stelle, die so liest,
+      // findet ihre Daten nicht mehr, und niemand merkt warum.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "MemberExpression[object.name='localStorage'][computed=true], MemberExpression[object.property.name='localStorage'][computed=true], MemberExpression:not([property.name=/^(getItem|setItem|removeItem|clear|key|length)$/]) > TSAsExpression.object Identifier[name='localStorage']",
+          message:
+            "Kein Index-Zugriff auf `localStorage`: er liest am Geräte-Tresor vorbei den versiegelten Rohbestand (0.88). `localStorage.getItem`/`key(i)`/`length` benutzen.",
+        },
+        {
+          selector:
+            "MemberExpression[object.name='localStorage'][computed=false]:not([property.name=/^(getItem|setItem|removeItem|clear|key|length)$/]), MemberExpression[object.property.name='localStorage'][computed=false]:not([property.name=/^(getItem|setItem|removeItem|clear|key|length)$/])",
+          message:
+            "Nur die Methoden von `Storage` auf `localStorage`: ein benannter Eintrag (`localStorage.x`) liest am Geräte-Tresor vorbei den versiegelten Rohbestand (0.88).",
+        },
+        {
+          selector:
+            "CallExpression[callee.object.name='Object'][callee.property.name=/^(keys|entries|values|getOwnPropertyNames)$/] > :matches(Identifier[name='localStorage'], MemberExpression[property.name='localStorage']).arguments",
+          message:
+            "`Object.keys(localStorage)` liest am Geräte-Tresor vorbei die versiegelten Namen (0.88). Über `localStorage.key(i)` bis `localStorage.length` gehen.",
+        },
+        {
+          selector:
+            "ForInStatement > :matches(Identifier[name='localStorage'], MemberExpression[property.name='localStorage']).right, BinaryExpression[operator='in'] > :matches(Identifier[name='localStorage'], MemberExpression[property.name='localStorage']).right, SpreadElement > :matches(Identifier[name='localStorage'], MemberExpression[property.name='localStorage'])",
+          message:
+            "`for … in localStorage`, `x in localStorage` und `{...localStorage}` lesen am Geräte-Tresor vorbei die versiegelten Namen (0.88). `localStorageKeys()` aus `local-store.ts` oder `getItem` benutzen.",
+        },
+      ],
     },
   },
   {
@@ -206,12 +241,12 @@ export default tseslint.config(
       // Der Riegel sieht die Variable trotzdem — darum steht die Datei hier und
       // nicht stillschweigend außerhalb.
       "src/app/lib/cloud-backup-engine.ts",
-      // Der native Spiegel SCHREIBT nicht, er umhüllt: er ersetzt
-      // `Storage.prototype.setItem` durch eine Fassung, die den Originalaufruf
-      // weiterreicht und den Schlüssel zusätzlich in die native Ablage spiegelt.
-      // Genau diese Stelle hat der Riegel gefunden, obwohl sie in keiner
-      // abgezählten Liste stand — sie heißt nirgends `localStorage.setItem`.
-      "src/app/lib/native/storage-mirror.ts",
+      // Der Geräte-Tresor (0.88) ist die Schicht UNTER dem ehrlichen
+      // Schreibweg: er ersetzt `Storage.prototype.setItem` durch die Fassung,
+      // die versiegelt ablegt, und schreibt dafür selbst roh in den Speicher.
+      // (Bis 1841a stand hier der native Spiegel, der `setItem` umhüllte; er
+      // hängt jetzt am Tresor und schreibt nichts mehr in den Browser-Speicher.)
+      "src/app/lib/vault/local-vault.ts",
     ],
     rules: {
       "no-restricted-properties": "off",

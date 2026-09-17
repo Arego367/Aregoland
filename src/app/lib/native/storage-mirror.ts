@@ -9,18 +9,21 @@
  * Ablage (Card 0.11) — app-privat, kein Kontingent, kein Räumen.
  *
  * Bauart:
- *   * EIN zentraler Haken statt 206 Dateien anfassen: `Storage.prototype`
- *     (setItem/removeItem/clear) wird gepatcht; nur Aufrufe auf
- *     `window.localStorage` zählen (sessionStorage bleibt unberührt). Der
- *     Web-Pfad bleibt zu 100 % localStorage — der Spiegel ist reine Sicherung,
- *     kein Lese-Pfad.
+ *   * Gespiegelt wird, was der Geräte-Tresor im Browser-Speicher ablegt — der
+ *     Tresor-Kopf, die versiegelten Einträge und die wenigen offenen Schlüssel
+ *     (`0 App Modul.md` 0.88). Nie die entschlüsselte Sicht: der Spiegel hängt
+ *     an `onVaultRawChange` statt an `Storage.prototype`, und ohne offenen
+ *     Tresor schreibt er gar nichts. Sonst stünde auf der Platte der Klartext,
+ *     den der Tresor aus dem Browser-Speicher gerade herausgenommen hat.
  *   * Geänderte Schlüssel sammeln sich in einem Dirty-Set; ein Debounce-Flush
  *     (1,5 s) schreibt sie NACHEINANDER in die Ablage (Datei `kv/<base64url
- *     des Schlüssels>` — pfadsicher, verlustfrei umkehrbar). Gelöschte
- *     Schlüssel löschen ihre Spiegel-Datei.
+ *     des gespeicherten Namens>`). Ein versiegelter Eintrag liegt als seine
+ *     Bytes dort, alles andere als UTF-8. Gelöschte Schlüssel löschen ihre
+ *     Spiegel-Datei.
  *   * Voll-Abgleich beim Start (verzögert, 8 s nach Init): ALLE aktuellen
  *     Schlüssel einmal als dirty markieren (erster Lauf füllt so den ganzen
- *     Spiegel) und Spiegel-Dateien ohne lebenden Schlüssel wegräumen.
+ *     Spiegel) und Spiegel-Dateien ohne lebenden Schlüssel wegräumen — auch die
+ *     Klartext-Dateien eines Spiegels von vor dem Tresor.
  *   * Nach gescheiterter Boot-Rückholung (`window.__aregolandRestoreFailed`)
  *     bleibt der Spiegel diese Sitzung STUMM — sonst überschriebe die frisch
  *     erzeugte Ersatz-Identität den alten, noch rettbaren Spiegel-Stand.
@@ -39,8 +42,16 @@ import {
   appStoragePut,
   isAppStorageAvailable,
 } from './app-storage';
+import {
+  VAULT_ENTRY_PREFIX,
+  isVaultOpen,
+  onVaultRawChange,
+  vaultRawGet,
+  vaultRawKeys,
+} from '../vault/local-vault';
+import { denseToBytes } from '../vault/dense';
 
-const MIRROR_PREFIX = 'kv';
+export const MIRROR_PREFIX = 'kv';
 const FLUSH_DEBOUNCE_MS = 1_500;
 const FULL_SWEEP_DELAY_MS = 8_000;
 
@@ -50,7 +61,7 @@ const dirty = new Set<string>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let flushRunning: Promise<void> | null = null;
 
-function keyToFile(key: string): string {
+export function keyToFile(key: string): string {
   const bytes = new TextEncoder().encode(key);
   let binary = '';
   const chunk = 0x8000;
@@ -77,6 +88,17 @@ function fileToKey(file: string): string | null {
   }
 }
 
+/**
+ * The file content for a stored value: a sealed entry as its bytes (the
+ * 15-bit text would take 3 UTF-8 bytes per character on disk), anything else as
+ * UTF-8. `null` when a sealed value is not in the vault's encoding — then it is
+ * not mirrored rather than mirrored wrongly.
+ */
+export function storedValueToFile(rawKey: string, value: string): Uint8Array | null {
+  if (rawKey.startsWith(VAULT_ENTRY_PREFIX)) return denseToBytes(value);
+  return new TextEncoder().encode(value);
+}
+
 function markDirty(key: string): void {
   if (silenced) return;
   dirty.add(key);
@@ -94,15 +116,15 @@ async function flush(): Promise<void> {
   const work = [...dirty];
   dirty.clear();
   const run = (async () => {
-    const encoder = new TextEncoder();
     for (const key of work) {
       if (silenced) return;
       try {
-        const value = localStorage.getItem(key);
+        const value = vaultRawGet(key);
         if (value === null) {
           await appStorageDelete(keyToFile(key));
         } else {
-          await appStoragePut(keyToFile(key), encoder.encode(value));
+          const bytes = storedValueToFile(key, value);
+          if (bytes) await appStoragePut(keyToFile(key), bytes);
         }
       } catch {
         // Einzel-Fehler (IPC-Ruckler): Schlüssel zurücklegen, nächster Anlass
@@ -124,12 +146,9 @@ async function fullSweep(): Promise<void> {
   if (silenced) return;
   try {
     const live = new Set<string>();
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key !== null) {
-        live.add(key);
-        dirty.add(key);
-      }
+    for (const key of vaultRawKeys()) {
+      live.add(key);
+      dirty.add(key);
     }
     const mirrored = await appStorageList(MIRROR_PREFIX);
     for (const file of mirrored) {
@@ -150,11 +169,14 @@ async function fullSweep(): Promise<void> {
 
 /**
  * Spiegel scharf schalten — einmal früh im Boot (main-app.tsx), nur in der
- * Hülle. Im Browser/PWA No-Op (dort gibt es keine native Ablage).
+ * Hülle. Im Browser/PWA No-Op (dort gibt es keine native Ablage). Ohne offenen
+ * Tresor bleibt er aus: dann gibt es nichts Versiegeltes zu spiegeln, und
+ * Klartext gehört nicht auf die Platte.
  */
 export function initStorageMirror(): void {
   if (installed || !isAppStorageAvailable()) return;
-  if (typeof window === 'undefined' || typeof Storage === 'undefined') return;
+  if (typeof window === 'undefined') return;
+  if (!isVaultOpen()) return;
   installed = true;
   if (window.__aregolandRestoreFailed) {
     // Boot-Rückholung gescheitert → Spiegel-Stand ist wertvoller als alles,
@@ -163,29 +185,7 @@ export function initStorageMirror(): void {
     return;
   }
 
-  const proto = Storage.prototype;
-  const origSet = proto.setItem;
-  const origRemove = proto.removeItem;
-  const origClear = proto.clear;
-  proto.setItem = function (key: string, value: string) {
-    origSet.call(this, key, value);
-    if (this === window.localStorage) markDirty(key);
-  };
-  proto.removeItem = function (key: string) {
-    origRemove.call(this, key);
-    if (this === window.localStorage) markDirty(key);
-  };
-  proto.clear = function () {
-    const keys: string[] = [];
-    if (this === window.localStorage) {
-      for (let i = 0; i < this.length; i++) {
-        const k = this.key(i);
-        if (k !== null) keys.push(k);
-      }
-    }
-    origClear.call(this);
-    for (const k of keys) markDirty(k);
-  };
+  onVaultRawChange(markDirty);
 
   // Erst-Befüllung + Drift-Heilung, bewusst NACH dem Boot-Trubel.
   setTimeout(() => void fullSweep(), FULL_SWEEP_DELAY_MS);

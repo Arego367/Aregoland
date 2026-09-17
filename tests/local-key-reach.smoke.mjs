@@ -444,7 +444,11 @@ function exportNameVon(datei, lokal) {
 {
   const erlaubt = [
     { datei: LOCAL_STORE, muster: /localStorage\.setItem\(/g, grund: "die Tür selbst" },
-    { datei: "src/app/lib/native/storage-mirror.ts", muster: /proto\.setItem = function|origSet/g, grund: "umhüllt setItem, schreibt nichts Eigenes" },
+    // Der Geräte-Tresor (0.88) liegt UNTER der Tür: er ersetzt
+    // `Storage.prototype.setItem` durch die versiegelnde Fassung, hält die
+    // Original-Methode fest und legt Kopf und Übernahme selbst roh ab. Jeder
+    // App-Schreibvorgang kommt schon deklariert durch die Tür bei ihm an.
+    { datei: "src/app/lib/vault/local-vault.ts", muster: /\.setItem\b/g, grund: "die Schicht unter der Tür (Geräte-Tresor)" },
     { datei: "src/app/lib/cloud-backup-engine.ts", muster: /\bstore\.setItem\(/g, grund: "KVStore.setItem nimmt selbst die Marke" },
     { datei: "src/i18n/i18n.ts", muster: /sessionStorage\.setItem\(/g, grund: "sessionStorage" },
     { datei: "src/app/hooks/use-child-actions.ts", muster: /sessionStorage\.setItem\(/g, grund: "sessionStorage" },
