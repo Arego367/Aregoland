@@ -2097,6 +2097,11 @@ SMOKE_TESTS=(
   #        Manifest, Rust, Befehlsliste, Berechtigungen, Oberflaeche) — faellt
   #        eine aus, tippt der Nutzer ins Leere. Gegenproben im Kopf der Datei.
   tests/battery-exemption.smoke.mjs
+  # KONTO — kein Kopier-Weg vom Android-Geraet (1841e). allowBackup="false"
+  #        schliesst ab Android 12 den Geraete-Umzug NICHT; erst die
+  #        dataExtractionRules tun es, und nur, wenn beide Abschnitte jede
+  #        Domaene ausschliessen (ein leerer Abschnitt kopiert alles).
+  tests/android-no-copy-path.smoke.mjs
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   tests/mls.smoke.mjs
   tests/mls.fullimpl.smoke.mjs

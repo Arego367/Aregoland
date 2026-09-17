@@ -792,6 +792,15 @@ if [[ -n "${MERGED_MANIFEST}" ]]; then
   (( MANIFEST_TARGET >= REQUIRED_SDK )) \
     || fail "Ziel-API-Level zu niedrig: Manifest sagt ${MANIFEST_TARGET}, gefordert >= ${REQUIRED_SDK} (Google Play, Frist 31.08.2026)"
   log "Ziel-API-Level geprüft: targetSdkVersion=${MANIFEST_TARGET} (>= ${REQUIRED_SDK})"
+  # No copy path off the device (1841e). allowBackup="false" alone leaves the
+  # device-to-device move open on Android 12+; only dataExtractionRules closes
+  # it. Both come from the plugin manifest through the merge — should the
+  # generated template ever override one, it fails here, not on a user's move.
+  grep -q 'android:allowBackup="false"' "${MERGED_MANIFEST}" \
+    || fail "Kopier-Weg offen: android:allowBackup=\"false\" fehlt im gemergten Manifest (${MERGED_MANIFEST})"
+  grep -q 'android:dataExtractionRules="@xml/data_extraction_rules"' "${MERGED_MANIFEST}" \
+    || fail "Geräte-Umzug offen: android:dataExtractionRules fehlt im gemergten Manifest (${MERGED_MANIFEST}) — ohne sie nimmt der Umzug auf ein neues Android-Gerät die App-Daten mit"
+  log "Kopier-Wege geprüft: allowBackup=false, dataExtractionRules gesetzt"
 else
   # Kein harter Abbruch: der Pfad der AGP-Zwischenstufe ist nicht vertraglich
   # zugesichert. Der verbindliche Nachweis lief bereits im Gradle-Patch oben.

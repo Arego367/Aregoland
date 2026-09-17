@@ -176,11 +176,16 @@
       ueber QR-Kopplung + Nest, nicht ueber Google. tools:replace uebersteuert
       den Default im Manifest-Merge (gleicher Mechanismus wie
       networkSecurityConfig darunter).
+
+      allowBackup="false" alone does not close the device-to-device move on
+      Android 12+ (our targetSdk is 36): dataExtractionRules excludes every
+      domain from cloud backup AND device transfer (1841e, see the rules file).
     -->
     <application
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:networkSecurityConfig="@xml/network_security_config"
-        tools:replace="android:networkSecurityConfig,android:allowBackup">
+        tools:replace="android:networkSecurityConfig,android:allowBackup,android:dataExtractionRules">
         <service
             android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
             android:exported="false">

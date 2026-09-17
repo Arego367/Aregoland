@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  No app data leaves the device through Android's own copy paths (1841e).
+
+  android:allowBackup="false" (AndroidManifest.xml) only covers every path on
+  Android 11 and lower. For an app targeting Android 12+ (we target 36) it
+  switches off the cloud backup, but NOT the device-to-device transfer
+  (D2D, e.g. the cable/wireless move to a new phone) — and some manufacturers
+  keep their own move tools on that path. That transfer would carry the native
+  mirror of the browser storage (app-store/) to another device.
+
+  Both sections exclude every storage domain explicitly. An empty section would
+  mean the opposite: with no include and no exclude, Android copies everything.
+
+  Changing devices runs through QR pairing + nest, never through Android.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>
