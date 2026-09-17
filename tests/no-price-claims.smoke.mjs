@@ -9,7 +9,9 @@
 //   2) Pauschale Gratis-Behauptung über Aregoland — „Aregoland kostet dich
 //      nichts". Seit 1204 schlicht falsch. Eine GEGENWARTS-Aussage über einen
 //      BENANNTEN freien Bereich bleibt erlaubt: „Menschen und Geld kosten
-//      nichts" ist wahr (1204 G3) und soll nicht rot werden.
+//      nichts" ist wahr (1204 G3) und soll nicht rot werden. Ebenso erlaubt:
+//      eine Gratis-Aussage, die im selben Satz die Entwicklungsphase als ihre
+//      Bedingung nennt — sie fällt mit der Phase (siehe VORLAEUFIG).
 //   3) Ein Betrag ohne Euro — Punkte, Münzen, jede ausgedachte Einheit als
 //      Preis. P15: „Was etwas kostet, steht in Euro dabei." Grund sind die
 //      EU-Leitlinien zu Art. 28 Abs. 4 DSA (Preis in Landeswährung).
@@ -80,6 +82,17 @@ const DAUER = /\b(bleibt|bleiben|immer|immerzu|nie|niemals|dauerhaft|ewig|für i
 // keines dieser Wörter und bleibt darum erlaubt.
 const GANZ = /\b(aregoland|die app|diese app|die ganze app|alles|sämtliche|sämtliches|komplett|vollständig|überall|rundum|jede funktion|alle funktionen)\b/i;
 
+// Die eine Ausnahme von Regel 2: die Gratis-Aussage nennt im selben Satz die
+// Entwicklungsphase als ihre Bedingung („Aregoland ist in der
+// Entwicklungsphase, und solange sie läuft, ist alles kostenlos."). Bewusst NUR
+// das Phasen-Wort, nicht „zurzeit", „derzeit" oder „momentan": die bleiben
+// stehen, wenn die Phase vorbei ist, und „Zurzeit ist alles kostenlos." wäre
+// für immer grün. Das Phasen-Wort streicht, wer die Phase beendet — und
+// derselbe Satz wird dann von selbst wieder rot. Darum trägt die Ausnahme kein
+// Ablaufdatum. Regel 1 und Regel 3 kennen sie nicht: „In der
+// Entwicklungsphase bleibt Aregoland kostenlos." bleibt eine Zusage.
+const VORLAEUFIG = /\b(entwicklungsphase|in der entwicklung)\b/i;
+
 // Regel 3 — ein PREIS in einer ausgedachten Einheit. Drei Bedingungen, und alle
 // drei sind nötig: eine Zahl (oder ein Platzhalter), direkt daneben die
 // Fantasie-Einheit, und im selben Satz ein Wort, das den Vorgang zum Bezahlen
@@ -101,11 +114,37 @@ function verstoesse(text) {
   const raus = [];
   for (const satz of saetze(text)) {
     if (GRATIS.test(satz) && DAUER.test(satz)) raus.push(`Zusage in die Zukunft: „${satz.trim()}"`);
-    if (GRATIS.test(satz) && GANZ.test(satz)) raus.push(`pauschale Gratis-Behauptung: „${satz.trim()}"`);
+    if (GRATIS.test(satz) && GANZ.test(satz) && !VORLAEUFIG.test(satz)) raus.push(`pauschale Gratis-Behauptung: „${satz.trim()}"`);
     const einheit = satz.match(FANTASIE_EINHEIT);
     if (einheit && BEZAHL_WORT.test(satz)) raus.push(`Betrag ohne Euro: „${einheit[0].trim()}" in „${satz.trim()}"`);
   }
   return raus;
+}
+
+// ── 0) Die Regeln selbst, an festen Sätzen ───────────────────────────────────
+// Zugesichert wird, an WELCHER Regel ein Satz fällt, nicht bloß rot oder grün:
+// „Zurzeit und immer ist alles kostenlos." ist mit und ohne Ausnahme rot, aber
+// mit einer zu breiten Ausnahme nur noch an Regel 1 — ein Rot/Grün-Vergleich
+// sähe den Unterschied nicht.
+const regeln = (text) => verstoesse(text).map((v) =>
+  v.startsWith("Zusage") ? "R1" : v.startsWith("pauschale") ? "R2" : "R3").sort().join("+");
+for (const [satz, soll] of [
+  ["Aregoland ist in der Entwicklungsphase, und solange sie läuft, ist alles kostenlos.", ""],
+  ["Wir sind in der Entwicklungsphase und alles ist noch kostenlos.", ""],
+  ["In der Entwicklungsphase kostet dich alles nichts.", ""],
+  ["Menschen und Geld kosten nichts.", ""],
+  ["Die ersten 7 Tage sind gratis.", ""],
+  ["Aregoland bleibt für immer kostenlos.", "R1+R2"],
+  ["In der Entwicklungsphase bleibt Aregoland kostenlos.", "R1"],
+  ["Zurzeit und immer ist alles kostenlos.", "R1+R2"],
+  ["Aregoland kostet dich nichts.", "R2"],
+  // Die Phase herausgestrichen: derselbe Satz wird von selbst wieder rot.
+  ["Und solange sie läuft, ist alles kostenlos.", "R2"],
+  // Ein Zeitwort ist keine Phase — es überdauert sie.
+  ["Zurzeit ist alles kostenlos.", "R2"],
+  ["Derzeit ist alles kostenlos.", "R2"],
+]) {
+  ok(regeln(satz) === soll, `„${satz}" fällt an ${soll || "keiner Regel"} — ist: ${regeln(satz) || "keiner Regel"}`);
 }
 
 // Ausnahmen — mit Grund. Eine Ausnahme ist eine Zusage, dass der Text den
