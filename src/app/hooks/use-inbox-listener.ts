@@ -84,7 +84,7 @@ import {
   type SpaceRemovalMessage,
 } from "@/app/lib/space-removal-sync";
 import { allowSpaceAgain } from "@/app/lib/space-purge";
-import { noteGuardianPresence } from "@/app/lib/guardian-relay-outbox";
+import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { loadTemplatesForSpace, replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
 import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
@@ -1748,6 +1748,17 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 1707: Kind — ein Verwalter-Gerät fragt beim Verbinden nach diesem Stand.
         if (msg.type === 'guardian_pull_child_state' && typeof msg.child_id === 'string') {
           handleGuardianPullChildState(msg);
+          // 1824: Ein Verwalter-Gerät ist zurück — der einzige Anlass, an dem das
+          // versteckte Kind das erfährt. Wartende eigene Meldungen gehen jetzt raus.
+          noteGuardianReturned(msg);
+          return;
+        }
+
+        // 1824: Kind — ein Verwalter-Gerät quittiert eine Meldung aus der
+        // Warteschlange. Erst das macht sie für dieses Gerät zugestellt; geprüft
+        // wird im Handler (eigenes Verwalter-Gerät, Unterschrift, wartender Stand).
+        if (msg.type === 'guardian_relay_ack' && typeof msg.child_id === 'string') {
+          void handleGuardianRelayAck(msg);
           return;
         }
 

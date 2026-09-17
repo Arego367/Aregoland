@@ -387,6 +387,11 @@ export const INBOX_SENDER_PROOF = {
     why: 'Der verschlossene Kind-zu-Verwalter-Trichter. Der Umschlag ist PWCv1 und damit KEIN Absender-Nachweis; was ihn traegt, ist die eigene Kind-Liste in den Unter-Handlern.',
     where: 'isMyChild in den handleStranger/Decision/Calendar/Cloud-Zweigen (use-child-actions.ts)',
   },
+  guardian_relay_ack: {
+    kind: 'branch-verifies',
+    why: 'Macht eine Kind-Meldung fuer ein Verwalter-Geraet zugestellt und raeumt sie damit womoeglich aus der Warteschlange. Geglaubt wird nur einem eigenen, lokal verankerten Verwalter-Geraet: die Unterschrift ueber Geraet, Kind und relay_id wird mit DEM Schluessel geprueft, fuer den die Meldung verschlossen wurde, nicht mit einem aus dem Rahmen, und nur fuer einen Stand, der noch wartet.',
+    where: 'handleGuardianRelayAck (guardian-relay-outbox.ts)',
+  },
   guardian_audit_note: {
     kind: 'branch-verifies',
     why: 'Geprueft wird nicht die Notiz, sondern die Unterschrift der HANDLUNG, von der sie erzaehlt.',

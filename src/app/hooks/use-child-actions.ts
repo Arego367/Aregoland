@@ -18,6 +18,7 @@ import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
+import { sendGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { addChildDecisionNotice, type ChildDecisionNotice } from "@/app/lib/child-decision-log";
@@ -1628,6 +1629,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const inner = await openGuardianRelay(msg.sealed);
       if (!inner || inner.child_id !== outerChildId) return;
       const payload = { ...inner, child_id: outerChildId };
+      const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
       switch (inner.t) {
         case 'stranger_request': handleStrangerRequest(payload); break;
         case 'child_request_decision': handleChildRequestDecision(payload); break;
@@ -1640,6 +1642,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'group_join_request': handleChildGroupJoinRequest(payload); break;
         case 'group_create_request': handleChildGroupCreateRequest(payload); break;
         default: break;
+      }
+      // 1824: Dem Kind quittieren, dass DIESES Gerät die Meldung hat — sonst gilt
+      // sie dort nie als zugestellt und bleibt in seiner Warteschlange. Nur für
+      // eigene Kinder (derselbe Anker wie in den Zweigen oben) und nur, wenn beim
+      // Ablegen kein Schreibvorgang abgewiesen wurde: eine Quittung für etwas, das
+      // hier nicht liegt, wäre genau das falsche Ja (P16). Die Fremd-Anfrage trägt
+      // keine `relay_id` — sie wartet beim Kind nicht und braucht keine Quittung.
+      const relayId = typeof inner.relay_id === 'string' ? inner.relay_id : '';
+      if (identity && relayId && isMyChild(outerChildId) && localWriteRejections() === rejectionsAtStart) {
+        void sendGuardianRelayAck(identity, outerChildId, relayId);
       }
     })();
   };

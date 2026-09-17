@@ -51,19 +51,36 @@
  *    die Regel nicht.
  *  - **Empfang einer Geräte-Liste** — macht bisher unbekannte Verwalter-Zweitgeräte
  *    erreichbar; danach neu bewerten.
+ *  - **Ein Verwalter-Gerät meldet sich an** (`guardian_pull_child_state`, das jedes
+ *    Verwalter-Gerät beim Verbinden an seine Kinder schickt) — der einzige Anlass,
+ *    der dem versteckten Kind sagt, dass ein Verwalter ZURÜCK ist, ohne dass es
+ *    selbst neu verbinden muss ({@link noteGuardianReturned}).
  * Der `presence_update`-Pfad ist zusätzlich verdrahtet (Gürtel und Hosenträger),
- * läuft für den versteckten Client aber real meist ins Leere. Jedes Gerät bekommt
- * so GENAU EINEN Versand, sobald es erreichbar ist — danach steht es in
- * `deliveredTo` und löst nie wieder Verkehr aus. Der Server sieht damit nur den
- * Versand selbst, so wie bei jeder frischen Meldung auch.
+ * läuft für den versteckten Client aber real meist ins Leere.
  *
- * **Warum der Online-Beleg zählt:** Der Server puffert nichts (372) — ein an ein
- * offline Verwalter-Gerät geschicktes Paket ist einfach weg. Ein Eintrag gilt darum
- * erst dann für ein Gerät als erledigt, wenn er verschickt wurde, WÄHREND dieses
- * Gerät nachweislich online war. Der Beleg ist sein Anwesenheits-Schlüssel: unter
- * 469 ist der sichtbare Status immer `null`, ein mitgelieferter Schlüssel heißt
- * „dieses Gerät ist JETZT online" (dasselbe Signal, an dem die Kontakt-Outbox und
- * `flushCrossOwnerOutbox` hängen).
+ * **ZUGESTELLT HEISST: DAS GERÄT HAT QUITTIERT (1824).** Der Server puffert nichts
+ * (372) — ein an ein offline Verwalter-Gerät geschicktes Paket ist einfach weg.
+ * Bis 1824 galt ein Eintrag für ein Gerät als erledigt, wenn er verschickt wurde,
+ * während das Gerät bei der LETZTEN Momentaufnahme online war. Das Kind ist aber
+ * versteckt angemeldet und bekommt zwischen zwei Momentaufnahmen nichts — ging das
+ * Gerät dazwischen offline, lief die Meldung ins Leere, stand als zugestellt da
+ * und fiel aus der Liste (gemessen 1824b, bei einem Verwalter mit einem Gerät ganz
+ * weg). Ob ein Gerät eine Meldung hat, weiß wirklich nur das Gerät selbst. Darum
+ * trägt jede Meldung eine zufällige `relay_id` im Umschlag, und das Verwalter-Gerät
+ * schickt nach dem Ablegen eine unterschriebene Quittung zurück
+ * ({@link sendGuardianRelayAck} / {@link handleGuardianRelayAck}). Erst sie trägt
+ * das Gerät in `deliveredTo` ein.
+ *
+ * Die Momentaufnahme bleibt als ANLASS: an ein Gerät, das sie als online zeigt,
+ * wird gesendet — ein mitgelieferter Anwesenheits-Schlüssel heißt „dieses Gerät
+ * ist JETZT online" (unter 469 ist der sichtbare Status immer `null`). Ein Beleg
+ * für die Zustellung ist sie nicht mehr.
+ *
+ * **Kein Trommeln.** Ein Gerät, an das gerade gesendet wurde, bekommt dieselbe
+ * Meldung erst wieder, wenn seine Quittung {@link ACK_WAIT_MS} lang ausblieb — dann
+ * wird es (bis FSK 6) geweckt, und der NÄCHSTE Anlass sendet erneut. Ein
+ * Wiederhol-Timer, der von sich aus sendet, entsteht dadurch nicht. Die Quittung
+ * dient allein dieser Warteschlange: sie wird nirgends angezeigt (**P9**, **P16**).
  *
  * **Keine Obergrenze — die Menge ist strukturell begrenzt.** Wie bei 483h gibt es
  * weder Anzahl- noch Alters-Deckel; die Wachstums-Bremse ist der Dedupe-Schlüssel
@@ -74,7 +91,9 @@
  * Deckel wäre ein Rückschritt: eine gekappte eigene Meldung erreicht den Verwalter nie.
  */
 
-import { loadIdentity, getVerwalter, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
+import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
@@ -93,14 +112,14 @@ import { groupAdmission, heldGroupCreation, isGroupAdmittedByGuardian } from "@/
  * Spalten verlangt, die auf sie nicht ehrlich passen: die Ziel-Menge (alle
  * bekannten Verwalter-Geräte, aufgelöst aus Kontakten und Geräte-Listen, nicht
  * über die Empfänger-Tür), der Weckruf (nur bis FSK 6, und die Spalte kennt
- * keine Stufe) und was den Eintrag räumt (weder Quittung noch eigener
- * Sende-Erfolg, sondern: JEDES bekannte Verwalter-Gerät hat ihn, und die
- * Geräte-Listen aller Verwalter sind vollständig). Geraten wird keine davon
+ * keine Stufe) und was den Eintrag räumt (nicht EINE Quittung und nicht der
+ * eigene Sende-Erfolg, sondern: JEDES bekannte Verwalter-Gerät hat ihn quittiert,
+ * und die Geräte-Listen aller Verwalter sind vollständig). Geraten wird keine davon
  * (**A17**).
  */
 export const GUARDIAN_RELAY_EXPIRY: ExpiryRule = {
   ends: "event",
-  by: "Jedes bekannte Verwalter-Gerät hat die Meldung (`deliveredTo`), und die Geräte-Listen aller Verwalter sind vollständig — ersatzweise fällt weg, worum die Meldung bittet ({@link relayObjectGone}), oder die Verwalterschaft endet.",
+  by: "Jedes bekannte Verwalter-Gerät hat die Meldung quittiert (`deliveredTo`), und die Geräte-Listen aller Verwalter sind vollständig — ersatzweise fällt weg, worum die Meldung bittet ({@link relayObjectGone}), oder die Verwalterschaft endet.",
   why: "Eine Uhr wäre hier lautloser Verlust: Diese Meldungen entstehen genau einmal, niemand sieht die Warteschlange, und ein „erneut senden“ gibt es nicht — verfiele eine, erführe der Verwalter nie davon. Die sieben Tage der Tabelle stehen auf „keiner bleibt so lange offline“, und ein Kind-Gerät ist genau das. Was diese Einträge wirklich veralten lässt, ist kein Datum, sondern ihr Gegenstand: eine zurückgezogene Bitte, eine erfüllte Stufe.",
 };
 
@@ -120,7 +139,13 @@ export interface GuardianRelayItem {
   payload: Record<string, unknown>;
   /** Unix-ms, wann zuletzt eingereiht. */
   createdAt: number;
-  /** Geräte-IDs, an die verschickt wurde, WÄHREND das Gerät online war. */
+  /**
+   * Zufällige Kennung DIESES Stands der Meldung — reist im Umschlag mit und kommt
+   * in der Quittung zurück. Ein neuer Stand derselben Sache bekommt eine neue, damit
+   * eine späte Quittung für den alten ihn nicht als zugestellt ausgibt.
+   */
+  relayId: string;
+  /** Geräte-IDs, die DIESEN Stand quittiert haben (1824 — nicht: „war online"). */
   deliveredTo: string[];
 }
 
@@ -136,8 +161,58 @@ export interface GuardianRelayItem {
  */
 let onlineNow = new Set<string>();
 
+/**
+ * 1824: Wie lange nach einem Versand auf die Quittung eines Geräts gewartet wird,
+ * bevor es geweckt wird und der nächste Anlass wieder an es senden darf. Die
+ * Quittung geht beim Empfänger sofort raus (`relayToInbox` sendet beim Öffnen und
+ * wiederholt bis 9 s) — was in dieser Zeit nicht zurück ist, gilt als nicht da.
+ */
+export const ACK_WAIT_MS = 12_000;
+let ackWaitMs = ACK_WAIT_MS;
+
+/**
+ * 1824: Geräte, an die ein Stand gerade geschickt wurde und deren Quittung noch
+ * aussteht — je `relayId`, mit dem Sende-Zeitpunkt. Flüchtig wie `onlineNow`:
+ * nach einem Neustart der App ist nichts mehr unterwegs, und der nächste Anlass
+ * sendet neu.
+ */
+const awaitingAck = new Map<string, Map<string, number>>();
+
+/**
+ * 1824: Meldet sich ein Verwalter-Gerät an, NACHDEM an es gesendet wurde, hat es
+ * diesen Versand sicher nicht bekommen — es war ja nicht verbunden. Welches Gerät
+ * sich meldet, sagt der Rahmen nicht; darum darf ein Anmelde-Rahmen an ein Gerät,
+ * dessen Quittung noch aussteht, erneut senden, sobald der Versand so alt ist.
+ * Kürzer wäre ein Doppel an ein Gerät, das nur langsam quittiert.
+ */
+const RETURN_RESEND_AFTER_MS = 2_000;
+
+function newRelayId(): string {
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Liest die Warteschlange. Ein Eintrag von VOR 1824 hat keine `relayId`, und sein
+ * `deliveredTo` stammt aus der alten Rechnung „war bei der letzten Momentaufnahme
+ * online" — genau die, die Meldungen verlor. Er bekommt eine Kennung und eine
+ * leere Zustell-Liste: dann geht er an jedes Gerät noch einmal, und nur eine
+ * Quittung räumt ihn. Ein Doppel beim Verwalter ist der billige Fehler, ein
+ * falsches „hat es" der teure (**P16**, **S15**).
+ */
 function loadItems(): GuardianRelayItem[] {
-  return readLocalList<GuardianRelayItem>(STORE_KEY);
+  const items = readLocalList<GuardianRelayItem>(STORE_KEY);
+  let migrated = false;
+  for (const item of items) {
+    if (typeof item.relayId !== "string" || !item.relayId) {
+      item.relayId = newRelayId();
+      item.deliveredTo = [];
+      migrated = true;
+    }
+  }
+  if (migrated) saveItems(items);
+  return items;
 }
 
 /**
@@ -299,7 +374,7 @@ export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean 
   const key = relayKey(payload);
   if (!key) return false;
   const items = loadItems().filter((i) => i.key !== key);
-  items.push({ key, payload, createdAt: Date.now(), deliveredTo: [] });
+  items.push({ key, payload, createdAt: Date.now(), relayId: newRelayId(), deliveredTo: [] });
   return saveItems(items);
 }
 
@@ -314,6 +389,24 @@ export function noteGuardianPresence(onlineDeviceIds: string[]): void {
 }
 
 /**
+ * 1824: Ein Verwalter-Gerät hat sich gerade angemeldet und fragt nach dem Stand
+ * dieses Kindes (`guardian_pull_child_state`). WELCHES Gerät, sagt der Rahmen nicht
+ * beglaubigt — darum gilt er nur als Anlass: jedes Gerät, das noch nicht quittiert
+ * hat und nicht gerade auf eine Quittung wartet, bekommt die Meldung. Der Server
+ * reicht sie nur an die tatsächlich verbundenen durch; wer nicht da ist, quittiert
+ * nicht und wartet weiter.
+ *
+ * Ein gefälschter Rahmen bewirkt höchstens einen Umschlag an die eigenen,
+ * verankerten Verwalter-Geräte — dieselbe Wirkung, die er an
+ * `handleGuardianPullChildState` schon hat.
+ */
+export function noteGuardianReturned(msg: { child_id?: unknown }): void {
+  const identity = loadIdentity();
+  if (!identity?.deviceId || msg?.child_id !== identity.deviceId) return;
+  void flushGuardianRelayOutbox({ anyGuardianBack: true });
+}
+
+/**
  * Läufe streng nacheinander. Mehrere Anlässe können dicht beieinander liegen (ein
  * Verwalter-Gerät geht online, während eine Geräte-Liste ankommt); liefen die Läufe
  * parallel, läsen beide dieselbe Zustell-Historie, bevor einer sie schreibt — und
@@ -322,21 +415,23 @@ export function noteGuardianPresence(onlineDeviceIds: string[]): void {
  */
 let flushChain: Promise<void> = Promise.resolve();
 
-export function flushGuardianRelayOutbox(): Promise<void> {
-  flushChain = flushChain.then(() => runFlush()).catch(() => { /* nächster Anlass */ });
+export function flushGuardianRelayOutbox(opts: { anyGuardianBack?: boolean } = {}): Promise<void> {
+  flushChain = flushChain.then(() => runFlush(opts.anyGuardianBack === true)).catch(() => { /* nächster Anlass */ });
   return flushChain;
 }
 
 /**
  * Verschickt, was verschickbar ist: für jeden wartenden Eintrag die Verwalter-
- * Geräte, die (a) einen Schlüssel haben, (b) gerade online sind und (c) den
- * Eintrag noch nicht bekommen haben. Ein Eintrag verschwindet erst, wenn ihn jedes
- * bekannte Verwalter-Gerät hat UND wir die Geräte-Listen aller Verwalter kennen.
+ * Geräte, die (a) einen Schlüssel haben, (b) ihn noch nicht quittiert haben,
+ * (c) gerade nicht auf eine Quittung warten und (d) als erreichbar gelten — laut
+ * Momentaufnahme, oder weil sich gerade ein Verwalter-Gerät angemeldet hat
+ * (`anyGuardianBack`). Ein Eintrag verschwindet erst, wenn ihn jedes bekannte
+ * Verwalter-Gerät quittiert hat UND wir die Geräte-Listen aller Verwalter kennen.
  *
  * Best-effort und still: Ist die WS zu oder kein Schlüssel da, passiert nichts —
  * der Eintrag bleibt liegen und kommt beim nächsten Anlass erneut dran.
  */
-async function runFlush(): Promise<void> {
+async function runFlush(anyGuardianBack: boolean): Promise<void> {
   if (!loadItems().length) return;
   // 1874 G: Erst das Ende am Gegenstand — und zwar VOR jedem Ausstieg unten.
   // Eine zurückgezogene Bitte soll auch dann verschwinden, wenn gerade kein
@@ -351,10 +446,16 @@ async function runFlush(): Promise<void> {
   const complete = rostersComplete();
 
   for (const item of loadItems()) {
-    // Wer fehlt noch — und von denen: wer ist gerade wirklich erreichbar? Der Server
-    // puffert nichts (372), an ein offline Gerät zu senden wäre ins Leere.
+    // Wer hat den Stand noch nicht quittiert — und von denen: an wen lohnt ein
+    // Versand jetzt? Nicht an ein Gerät, dessen Quittung gerade unterwegs sein kann.
+    const inFlight = awaitingAck.get(item.relayId) ?? new Map<string, number>();
+    const now = Date.now();
     const missing = recipients.filter((r) => !item.deliveredTo.includes(r.deviceId));
-    const reachable = missing.filter((r) => onlineNow.has(r.deviceId));
+    const reachable = missing.filter((r) => {
+      const sentAt = inFlight.get(r.deviceId);
+      if (anyGuardianBack) return sentAt === undefined || now - sentAt >= RETURN_RESEND_AFTER_MS;
+      return sentAt === undefined && onlineNow.has(r.deviceId);
+    });
 
     if (reachable.length) {
       // Verschlossen wird für ALLE bekannten Verwalter-Geräte, nicht nur für die
@@ -366,6 +467,7 @@ async function runFlush(): Promise<void> {
       const sealed = await sealForRecipients(recipients, {
         ...item.payload,
         child_id: identity.deviceId,
+        relay_id: item.relayId,
       });
       // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron.
       const ws: WebSocket | null =
@@ -373,18 +475,17 @@ async function runFlush(): Promise<void> {
       if (sealed.length === recipients.length && ws && ws.readyState === WebSocket.OPEN) {
         try {
           ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
-          // Erledigt ist nur, wer erreichbar WAR — für die anderen wartet der
-          // Eintrag weiter. Frisch laden und zurückschreiben, statt einen über den
-          // Krypto-Schritt gehaltenen Schnappschuss zu speichern: währenddessen kann
-          // eine neue Meldung eingereiht worden sein, die sonst verloren ginge.
-          markDelivered(item.key, reachable.map((r) => r.deviceId));
+          // 1824: Verschickt ist NICHT zugestellt. Die Geräte warten jetzt auf ihre
+          // Quittung; `deliveredTo` schreibt erst {@link handleGuardianRelayAck}.
+          awaitAck(item.relayId, reachable.map((r) => r.deviceId));
         } catch {
           /* Versand fehlgeschlagen — Eintrag bleibt liegen */
         }
       }
       // sealed.length < recipients.length: ein Schlüssel war unbrauchbar. Dann geht
-      // NICHTS raus und nichts wird markiert — sonst gälte ein Gerät als bedient,
-      // das nie einen Umschlag bekam (und die Umschlag-Zahl wäre wieder ein Zähler).
+      // NICHTS raus und niemand wartet auf eine Quittung — sonst gälte ein Gerät als
+      // bedient, das nie einen Umschlag bekam (und die Umschlag-Zahl wäre wieder
+      // ein Zähler).
     }
 
     // 873s (FSK-Treppe, Aras-Entscheidung): Verwalter, die NICHT erreichbar sind,
@@ -398,24 +499,156 @@ async function runFlush(): Promise<void> {
     // Verwalter online kommt — der Weck-Ruf beschleunigt genau das. Er trägt KEINEN
     // Inhalt (nur `kind`), der Server puffert nichts (eiserne Regel).
     //
-    // Bewusst NACH dem Sende-Versuch: wer gerade erreichbar war, ist schon bedient
-    // und wird nicht geweckt.
-    if (guardianNotifyTier() === "wake") {
-      try {
-        const stillMissing = missing.filter((r) => !onlineNow.has(r.deviceId));
-        if (stillMissing.length) {
-          const key = getSigningKey(identity);
-          for (const r of stillMissing) {
-            void sendWakeup(identity.deviceId, key, r.deviceId, identity.publicKeyJwk, "family");
-          }
-        }
-      } catch {
-        /* Wecken ist best-effort — nie den Flush der Warteschlange gefährden. */
-      }
-    }
+    // Bewusst NACH dem Sende-Versuch: wer gerade einen Umschlag bekam, wird hier
+    // nicht geweckt — bleibt seine Quittung aus, weckt ihn {@link awaitAck}.
+    const nowWaiting = awaitingAck.get(item.relayId) ?? new Map<string, number>();
+    wakeGuardianDevices(
+      identity,
+      missing
+        .filter((r) => !nowWaiting.has(r.deviceId) && !onlineNow.has(r.deviceId))
+        .map((r) => r.deviceId),
+    );
 
-    if (complete) removeIfComplete(item.key, recipients.map((r) => r.deviceId));
+    if (complete) removeIfComplete(item.relayId, recipients.map((r) => r.deviceId));
   }
+}
+
+/** Inhaltsfreier Weck-Ruf an Verwalter-Geräte — nur bis FSK 6 (873s), best-effort. */
+function wakeGuardianDevices(
+  identity: NonNullable<ReturnType<typeof loadIdentity>>,
+  deviceIds: string[],
+): void {
+  if (!deviceIds.length || guardianNotifyTier() !== "wake") return;
+  try {
+    const key = getSigningKey(identity);
+    for (const id of deviceIds) {
+      void sendWakeup(identity.deviceId, key, id, identity.publicKeyJwk, "family");
+    }
+  } catch {
+    /* Wecken ist best-effort — nie den Flush der Warteschlange gefährden. */
+  }
+}
+
+/**
+ * 1824: Diese Geräte haben den Stand gerade bekommen — sofern sie wirklich da
+ * sind. Bleibt die Quittung {@link ACK_WAIT_MS} lang aus, gelten sie als nicht
+ * erreicht: sie werden geweckt (bis FSK 6) und dürfen beim nächsten Anlass wieder
+ * bedient werden. Dieser Zeitgeber sendet selbst nichts.
+ */
+function awaitAck(relayId: string, deviceIds: string[]): void {
+  let waiting = awaitingAck.get(relayId);
+  if (!waiting) { waiting = new Map(); awaitingAck.set(relayId, waiting); }
+  const sentAt = Date.now();
+  for (const id of deviceIds) waiting.set(id, sentAt);
+  setTimeout(() => {
+    const map = awaitingAck.get(relayId);
+    if (!map) return;
+    // Nur, wer seit DIESEM Versand nicht erneut bedient wurde — ein neuerer
+    // Versand bringt seine eigene Frist mit.
+    const expired = deviceIds.filter((id) => map.get(id) === sentAt);
+    for (const id of expired) map.delete(id);
+    if (!map.size) awaitingAck.delete(relayId);
+    const item = loadItems().find((i) => i.relayId === relayId);
+    const identity = loadIdentity();
+    if (!item || !identity?.deviceId) return;
+    wakeGuardianDevices(identity, expired.filter((id) => !item.deliveredTo.includes(id)));
+  }, ackWaitMs);
+}
+
+// ── Quittung (1824) ──────────────────────────────────────────────────────────
+
+export const GUARDIAN_RELAY_ACK_TYPE = "guardian_relay_ack";
+
+/**
+ * Was die Quittung unterschreibt — eine Stelle für beide Seiten. Das Gerät, das
+ * quittiert, das Kind, an das sie geht, und der Stand, den es abgelegt hat.
+ */
+export function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, relayId: string): string {
+  return guardianDeviceId + GUARDIAN_RELAY_ACK_TYPE + childId + relayId;
+}
+
+/**
+ * Verwalter-Seite: den Empfang einer Kind-Meldung quittieren — erst, NACHDEM sie
+ * abgelegt ist (`handleGuardianRelay` in `use-child-actions.ts`). Über den
+ * Inbox-Relay des Kindes, wie die Quittung in der Gegenrichtung
+ * (`sendGuardianDeliveryAck`). Kommt sie nicht an, schickt das Kind beim nächsten
+ * Anlass erneut, und dieses Gerät quittiert erneut.
+ */
+export async function sendGuardianRelayAck(
+  identity: UserIdentity,
+  childId: string,
+  relayId: string,
+): Promise<void> {
+  const message = await buildGuardianRelayAck(identity, childId, relayId);
+  if (message) relayToInbox(childId, message);
+}
+
+/** Der Rahmen der Quittung — getrennt vom Versand, damit er ohne Browser messbar ist. */
+export async function buildGuardianRelayAck(
+  identity: UserIdentity,
+  childId: string,
+  relayId: string,
+): Promise<Record<string, unknown> | null> {
+  if (!identity?.deviceId || !childId || !relayId) return null;
+  try {
+    const signature = await signData(
+      getSigningKey(identity),
+      guardianRelayAckSignedData(identity.deviceId, childId, relayId),
+    );
+    return {
+      type: GUARDIAN_RELAY_ACK_TYPE,
+      child_id: childId,
+      device_id: identity.deviceId,
+      relay_id: relayId,
+      signature,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Kind-Seite: eine Quittung annehmen. Geglaubt wird ihr nur, wenn
+ *  - sie an DIESES Kind geht,
+ *  - das quittierende Gerät eines der eigenen, lokal verankerten Verwalter-Geräte
+ *    ist ({@link guardianRecipients}) — geprüft wird mit DEM Schlüssel, für den die
+ *    Meldung verschlossen wurde, nicht mit einem aus dem Rahmen (**S17**),
+ *  - die Unterschrift über Gerät, Kind und `relay_id` aufgeht,
+ *  - und genau dieser Stand noch wartet.
+ * Sonst still verwerfen (**S10**). Eine gefälschte Quittung würde eine Meldung als
+ * zugestellt ausgeben — darum die volle Kette.
+ */
+export async function handleGuardianRelayAck(msg: {
+  child_id?: unknown;
+  device_id?: unknown;
+  relay_id?: unknown;
+  signature?: unknown;
+}): Promise<boolean> {
+  const identity = loadIdentity();
+  const childId = typeof msg?.child_id === "string" ? msg.child_id : "";
+  const deviceId = typeof msg?.device_id === "string" ? msg.device_id : "";
+  const relayId = typeof msg?.relay_id === "string" ? msg.relay_id : "";
+  const signature = typeof msg?.signature === "string" ? msg.signature : "";
+  if (!identity?.deviceId || childId !== identity.deviceId || !deviceId || !relayId || !signature) return false;
+  const recipients = guardianRecipients();
+  const recipient = recipients.find((r) => r.deviceId === deviceId);
+  if (!recipient) return false;
+  if (!loadItems().some((i) => i.relayId === relayId)) return false;
+  let valid = false;
+  try {
+    valid = await verifyAnyIdentitySignature(
+      recipient.jwk,
+      signature,
+      guardianRelayAckSignedData(deviceId, childId, relayId),
+    );
+  } catch {
+    valid = false;
+  }
+  if (!valid) return false;
+  if (!markDelivered(relayId, deviceId)) return false;
+  awaitingAck.get(relayId)?.delete(deviceId);
+  if (rostersComplete()) removeIfComplete(relayId, recipients.map((r) => r.deviceId));
+  return true;
 }
 
 /**
@@ -428,22 +661,27 @@ function pruneGoneRelays(): void {
   if (bleiben.length !== items.length) saveItems(bleiben);
 }
 
-/** Zustell-Historie fortschreiben — frisch laden, ändern, speichern (kein Lost Update). */
-function markDelivered(key: string, deviceIds: string[]): void {
+/**
+ * Quittung eintragen — frisch laden, ändern, speichern (kein Lost Update). Am
+ * STAND (`relayId`), nicht am Schlüssel: ein inzwischen ersetzter Stand derselben
+ * Sache hat eine andere Kennung und bleibt unberührt.
+ */
+function markDelivered(relayId: string, deviceId: string): boolean {
   const items = loadItems();
-  const item = items.find((i) => i.key === key);
-  if (!item) return;
-  item.deliveredTo = [...new Set([...item.deliveredTo, ...deviceIds])];
-  saveItems(items);
+  const item = items.find((i) => i.relayId === relayId);
+  if (!item) return false;
+  if (!item.deliveredTo.includes(deviceId)) item.deliveredTo = [...item.deliveredTo, deviceId];
+  return saveItems(items);
 }
 
-/** Eintrag streichen, sobald ihn jedes bekannte Verwalter-Gerät hat. */
-function removeIfComplete(key: string, deviceIds: string[]): void {
+/** Eintrag streichen, sobald ihn jedes bekannte Verwalter-Gerät quittiert hat. */
+function removeIfComplete(relayId: string, deviceIds: string[]): void {
   const items = loadItems();
-  const item = items.find((i) => i.key === key);
+  const item = items.find((i) => i.relayId === relayId);
   if (!item) return;
   if (!deviceIds.every((id) => item.deliveredTo.includes(id))) return;
-  saveItems(items.filter((i) => i.key !== key));
+  saveItems(items.filter((i) => i.relayId !== relayId));
+  awaitingAck.delete(relayId);
 }
 
 /** Nur für Tests/Diagnose: was wartet gerade? */
@@ -451,7 +689,13 @@ export function loadGuardianRelays(): GuardianRelayItem[] {
   return loadItems();
 }
 
-/** Nur für Tests: den flüchtigen Online-Zustand zurücksetzen. */
+/** Nur für Tests: den flüchtigen Online- und Warte-Zustand zurücksetzen. */
 export function resetGuardianRelayOnlineState(): void {
   onlineNow = new Set();
+  awaitingAck.clear();
+}
+
+/** Nur für Tests: die Wartezeit auf eine Quittung verkürzen ({@link ACK_WAIT_MS}). */
+export function setGuardianRelayAckWaitForTests(ms: number): void {
+  ackWaitMs = ms;
 }

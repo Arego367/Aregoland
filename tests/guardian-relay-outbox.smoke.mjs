@@ -15,8 +15,17 @@
 //   1) Kein Verwalter-Schlüssel → Meldung wartet lokal, nichts geht raus
 //   2) Verwalter offline → Meldung wartet weiter (der Server puffert nichts)
 //   3) Verwalter online + Schlüssel da → Meldung geht raus, Eintrag verschwindet
+//      erst mit der Quittung des Geräts (1824)
 //   4) War-online-jetzt-offline: der alte Online-Beleg darf NICHT nachwirken
-//   5) Kein Retry-Trommeln: erneuter Anlass sendet NICHT nochmal
+//  4b) 1824 Fall 8: veraltete Momentaufnahme, Gerät weg → bleibt liegen, Weck-Ruf,
+//      erneuter Versand beim nächsten Anlass, erledigt erst mit Quittung
+//   5) Kein Retry-Trommeln: erneuter Anlass sendet NICHT nochmal, solange die
+//      Quittung unterwegs sein kann
+//  5b) Falsche Quittungen (Fremd-Gerät, fremde Unterschrift, falscher Stand,
+//      falsches Kind) machen nichts zugestellt
+//  5c) Späte Quittung eines ersetzten Stands trifft den neuen nicht
+//  5d) Ein Verwalter-Gerät meldet sich an → wartende Meldung geht raus
+//  5e) Alt-Einträge ohne relay_id: alte Zustell-Liste gilt nicht
 //   6) Konstante Umschlag-Zahl: Nachreichung sieht auf der Leitung aus wie frisch
 //   7) Zweitgerät des Verwalters taucht später auf → bekommt die Meldung nach
 //   8) Teilweise unbrauchbarer Schlüssel → nichts wird fälschlich als zugestellt markiert
@@ -43,12 +52,26 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// Weck-Rufe mitzählen: `sendWakeup` ruft `fetch(…/push/wakeup)`.
+const wakes = [];
+globalThis.fetch = async (url, init) => {
+  if (String(url).includes("/push/wakeup")) {
+    try { wakes.push(JSON.parse(init.body).target_device_id); } catch { /* egal */ }
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const {
   enqueueGuardianRelay,
   flushGuardianRelayOutbox,
   noteGuardianPresence,
+  noteGuardianReturned,
   loadGuardianRelays,
   resetGuardianRelayOnlineState,
+  setGuardianRelayAckWaitForTests,
+  buildGuardianRelayAck,
+  handleGuardianRelayAck,
 } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
 const { forwardStrangerRequestToGuardians, notifyGuardiansOfChildDecision } =
@@ -122,6 +145,14 @@ function knowRoster(devices) {
     },
   }));
 }
+// Die Quittung, wie `handleGuardianRelay` sie auf dem Verwalter-Gerät baut.
+async function ackFrom(device, opened) {
+  return buildGuardianRelayAck(
+    { deviceId: device.deviceId, publicKeyJwk: device.publicKeyJwk, privateKeyJwk: device.privateKeyJwk },
+    String(opened?.child_id ?? child.deviceId),
+    String(opened?.relay_id ?? ""),
+  );
+}
 function clearQueue() {
   localStorage.removeItem("aregoland_pending_guardian_relays");
 }
@@ -142,20 +173,30 @@ ok(loadGuardianRelays().length === 1, "Die Meldung wartet lokal, statt zu verfal
 knowGuardianPhone();
 knowRoster([guardianPhone]);
 noteGuardianPresence([]); // niemand online
+// 1584c F2: den Lauf ABWARTEN — ohne das prüfte die Zeile den Rest aus Abschnitt 1
+// und blieb auch mit ausgebautem Präsenz-Riegel grün.
+await flushGuardianRelayOutbox();
 ok(sent.length === 0, "Verwalter offline → nichts geht raus (der Server puffert nichts)");
 ok(loadGuardianRelays().length === 1, "Die Meldung wartet weiter, bis der Verwalter erreichbar ist");
 
-// ── 3) Verwalter geht online → Meldung geht raus und ist erledigt ────────────
+// ── 3) Verwalter geht online → Meldung geht raus, erledigt erst mit Quittung ─
 noteGuardianPresence([guardianPhone.deviceId]);
 await flushGuardianRelayOutbox();
 ok(sent.length === 1, "Verwalter online → die wartende Meldung geht raus");
 ok(sent[0]?.type === "guardian_relay", "Sie geht als verschlossener Umschlag raus");
-ok(loadGuardianRelays().length === 0, "Nach dem Senden ist der Eintrag weg (Outbox geleert)");
+ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.length === 0,
+   "1824: Verschickt ist nicht zugestellt — ohne Quittung bleibt der Eintrag liegen");
 
 beDevice(guardianPhone);
 const opened = await openGuardianRelay(sent[0].sealed);
 ok(opened?.from_display_name === PAYLOAD.from_display_name, "Der Verwalter sieht den Inhalt der nachgereichten Meldung");
 ok(opened?.child_id === child.deviceId, "Die Kind-ID steckt im nachgereichten Umschlag");
+ok(typeof opened?.relay_id === "string" && opened.relay_id === loadGuardianRelays()[0]?.relayId,
+   "Die relay_id des wartenden Stands steckt im Umschlag");
+const ack3 = await ackFrom(guardianPhone, opened);
+beDevice(child, [guardianPhone.deviceId]);
+ok(await handleGuardianRelayAck(ack3), "Die Quittung des Verwalter-Geräts wird angenommen");
+ok(loadGuardianRelays().length === 0, "Mit der Quittung ist der Eintrag weg (Outbox geleert)");
 
 // ── 4) War-online-jetzt-offline: der alte Beleg darf nicht nachwirken ────────
 // (Befund: onlineNow wuchs nur — ein morgens online gesehener Verwalter galt
@@ -163,6 +204,7 @@ ok(opened?.child_id === child.deviceId, "Die Kind-ID steckt im nachgereichten Um
 beDevice(child, [guardianPhone.deviceId]);
 knowGuardianPhone();
 knowRoster([guardianPhone]);
+clearQueue();
 resetGuardianRelayOnlineState();
 attachWs();
 noteGuardianPresence([guardianPhone.deviceId]); // Verwalter war online …
@@ -173,14 +215,125 @@ await flushGuardianRelayOutbox();
 ok(sent.length === 0, "Der alte Online-Beleg wirkt nicht nach — nichts geht ins Leere");
 ok(loadGuardianRelays().length === 1, "Die Meldung wartet, bis der Verwalter WIEDER online ist");
 
+// ── 4b) 1824 Fall 8: die Momentaufnahme ist VERALTET — das Gerät ist weg ─────
+// Das versteckte Kind bekommt zwischen zwei Momentaufnahmen nichts. Die letzte
+// sagt „online", das Gerät ist aber inzwischen offline: gesendet wird, eine
+// Quittung kommt nie. Vor 1824 stand die Meldung hier als zugestellt da und war
+// weg. Jetzt muss sie liegen bleiben, das Gerät geweckt werden und der nächste
+// Anlass sie erneut schicken.
+const staleGuardian = await makeDevice();   // eigenes Gerät: die Weck-Drossel je Ziel greift nicht
+beDevice(child, [staleGuardian.deviceId]);
+localStorage.setItem(CONTACTS_KEY, JSON.stringify([
+  { deviceId: staleGuardian.deviceId, displayName: "Papa", publicKeyJwk: staleGuardian.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
+]));
+localStorage.setItem(ROSTER_KEY, JSON.stringify({
+  [staleGuardian.deviceId]: { devices: [{ deviceId: staleGuardian.deviceId, publicKeyJwk: staleGuardian.publicKeyJwk, isMain: true, updatedAt: "2026-01-01T00:00:00.000Z" }], updatedAt: "2026-01-01T00:00:00.000Z" },
+}));
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+wakes.length = 0;
+setGuardianRelayAckWaitForTests(150);
+noteGuardianPresence([staleGuardian.deviceId]);   // Momentaufnahme: online
+await flushGuardianRelayOutbox();
+enqueueGuardianRelay(PAYLOAD);                     // … Gerät ist inzwischen weg
+await flushGuardianRelayOutbox();
+ok(sent.length === 1, "Fall 8: an das (vermeintlich) erreichbare Gerät wird gesendet");
+ok(loadGuardianRelays().length === 1, "Fall 8: ohne Quittung bleibt die Meldung liegen — nicht still verloren");
+ok(wakes.length === 0, "Fall 8: kein Weck-Ruf, solange die Quittung noch unterwegs sein kann");
+await flushGuardianRelayOutbox();
+ok(sent.length === 1, "Fall 8: während der Wartezeit schickt ein weiterer Anlass NICHT erneut");
+await sleep(250);
+ok(wakes.includes(staleGuardian.deviceId), "Fall 8: bleibt die Quittung aus, wird das Gerät geweckt");
+await flushGuardianRelayOutbox();
+ok(sent.length === 2, "Fall 8: nach der Wartezeit schickt der nächste Anlass erneut");
+beDevice(staleGuardian);
+const opened4b = await openGuardianRelay(sent[1].sealed);
+const ack4b = await ackFrom(staleGuardian, opened4b);
+beDevice(child, [staleGuardian.deviceId]);
+ok(await handleGuardianRelayAck(ack4b), "Fall 8: das zurückgekehrte Gerät quittiert");
+ok(loadGuardianRelays().length === 0, "Fall 8: erst jetzt ist die Meldung erledigt");
+setGuardianRelayAckWaitForTests(60_000);
+
 // ── 5) Kein Retry-Trommeln ───────────────────────────────────────────────────
+beDevice(child, [guardianPhone.deviceId]);
+knowGuardianPhone();
+knowRoster([guardianPhone]);
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+enqueueGuardianRelay(PAYLOAD);
 noteGuardianPresence([guardianPhone.deviceId]);
 await flushGuardianRelayOutbox();
 ok(sent.length === 1, "Erreichbar → einmal senden");
 await flushGuardianRelayOutbox();
 noteGuardianPresence([guardianPhone.deviceId]);
 await flushGuardianRelayOutbox();
-ok(sent.length === 1, "Weitere Anlässe senden NICHT nochmal — kein für den Server ablesbares Muster");
+noteGuardianReturned({ child_id: child.deviceId });
+await flushGuardianRelayOutbox();
+ok(sent.length === 1, "Solange die Quittung unterwegs sein kann, senden weitere Anlässe NICHT nochmal");
+beDevice(guardianPhone);
+const ack5 = await ackFrom(guardianPhone, await openGuardianRelay(sent[0].sealed));
+beDevice(child, [guardianPhone.deviceId]);
+await handleGuardianRelayAck(ack5);
+noteGuardianPresence([guardianPhone.deviceId]);
+await flushGuardianRelayOutbox();
+ok(sent.length === 1 && loadGuardianRelays().length === 0, "Nach der Quittung löst nichts mehr Verkehr aus");
+
+// ── 5b) Falsche Quittungen machen nichts zugestellt ──────────────────────────
+const stranger = await makeDevice();
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+enqueueGuardianRelay(PAYLOAD);
+noteGuardianPresence([guardianPhone.deviceId]);
+await flushGuardianRelayOutbox();
+beDevice(guardianPhone);
+const opened5b = await openGuardianRelay(sent[0].sealed);
+const echt = await ackFrom(guardianPhone, opened5b);
+beDevice(child, [guardianPhone.deviceId]);
+ok(!(await handleGuardianRelayAck(await ackFrom(stranger, opened5b))),
+   "Quittung eines Fremd-Geräts (kein Verwalter-Gerät) wird verworfen");
+ok(!(await handleGuardianRelayAck({ ...(await ackFrom(stranger, opened5b)), device_id: guardianPhone.deviceId })),
+   "Fremde Unterschrift unter der Kennung des Verwalter-Geräts wird verworfen");
+ok(!(await handleGuardianRelayAck({ ...echt, relay_id: "0".repeat(24) })),
+   "Unterschrift passt nicht zur relay_id → verworfen");
+ok(!(await handleGuardianRelayAck({ ...echt, child_id: stranger.deviceId })),
+   "Quittung an ein anderes Kind → verworfen");
+ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.length === 0,
+   "Nach allen falschen Quittungen gilt die Meldung weiter als nicht zugestellt");
+
+// ── 5c) Späte Quittung für einen ERSETZTEN Stand ─────────────────────────────
+enqueueGuardianRelay({ ...PAYLOAD, decision: "rejected" }); // gleicher Schlüssel, neuer Stand
+ok(!(await handleGuardianRelayAck(echt)), "Die Quittung des alten Stands trifft den neuen nicht");
+ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.length === 0,
+   "Der neue Stand wartet weiter auf seine eigene Quittung");
+
+// ── 5d) Ein Verwalter-Gerät meldet sich an → Meldung geht ohne Momentaufnahme raus
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+noteGuardianPresence([]);                      // letzte Momentaufnahme: niemand online
+enqueueGuardianRelay(PAYLOAD);
+await flushGuardianRelayOutbox();
+ok(sent.length === 0, "Momentaufnahme leer → nichts geht raus");
+noteGuardianReturned({ child_id: stranger.deviceId });
+await flushGuardianRelayOutbox();
+ok(sent.length === 0, "Ein Anmelde-Rahmen für ein ANDERES Kind löst nichts aus");
+noteGuardianReturned({ child_id: child.deviceId });
+await flushGuardianRelayOutbox();
+ok(sent.length === 1, "Ein Verwalter-Gerät meldet sich an → die wartende Meldung geht raus");
+
+// ── 5e) Einträge von vor 1824: alte Zustell-Liste gilt nicht als Quittung ────
+localStorage.setItem("aregoland_pending_guardian_relays", JSON.stringify([
+  { key: "child_request_decision:abc123def456abc123def456", payload: PAYLOAD, createdAt: 1, deliveredTo: [guardianPhone.deviceId] },
+]));
+const migriert = loadGuardianRelays();
+ok(migriert.length === 1 && typeof migriert[0].relayId === "string" && migriert[0].relayId.length > 0,
+   "Ein Alt-Eintrag bekommt eine relay_id");
+ok(migriert[0].deliveredTo.length === 0,
+   "Seine alte Zustell-Liste (aus der Momentaufnahme) wird verworfen — er geht noch einmal an jedes Gerät");
+ok(loadGuardianRelays()[0].relayId === migriert[0].relayId, "Die vergebene relay_id bleibt stehen");
 
 // ── 6) Konstante Umschlag-Zahl: Nachreichung ununterscheidbar von frisch ─────
 beDevice(child, [guardianPhone.deviceId]);
@@ -211,14 +364,22 @@ attachWs();
 enqueueGuardianRelay(PAYLOAD);
 noteGuardianPresence([guardianPhone.deviceId]);
 await flushGuardianRelayOutbox();
+beDevice(guardianPhone);
+const ack7a = await ackFrom(guardianPhone, await openGuardianRelay(sent[0].sealed));
+beDevice(child, [guardianPhone.deviceId]);
+await handleGuardianRelayAck(ack7a);
 ok(loadGuardianRelays().length === 1, "Ohne vollständige Geräte-Liste bleibt der Eintrag liegen");
 knowRoster([guardianPhone, guardianPc]); // PC wird bekannt
 noteGuardianPresence([guardianPc.deviceId]);
 await flushGuardianRelayOutbox();
-ok(loadGuardianRelays().length === 0, "PC bekannt + online → nachgereicht, Eintrag erledigt");
 const lastSealed = sent[sent.length - 1].sealed;
 beDevice(guardianPc);
-ok((await openGuardianRelay(lastSealed)) !== null, "Der PC kann die nachgereichte Meldung öffnen");
+const opened7 = await openGuardianRelay(lastSealed);
+ok(opened7 !== null, "Der PC kann die nachgereichte Meldung öffnen");
+const ack7b = await ackFrom(guardianPc, opened7);
+beDevice(child, [guardianPhone.deviceId]);
+await handleGuardianRelayAck(ack7b);
+ok(loadGuardianRelays().length === 0, "PC bekannt + quittiert → nachgereicht, Eintrag erledigt");
 
 // ── 8) Teil-Fehler beim Verschließen markiert nichts fälschlich ──────────────
 beDevice(child, [guardianPhone.deviceId]);

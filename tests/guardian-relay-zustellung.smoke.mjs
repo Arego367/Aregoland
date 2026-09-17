@@ -1,0 +1,533 @@
+// Aufgabe 1824 — Die Kind→Verwalter-Warteschlange gegen den ECHTEN Server:
+// „zugestellt" heißt, das Verwalter-Gerät hat quittiert — nicht, dass es bei der
+// LETZTEN Momentaufnahme online war.
+//
+// DER BEFUND (gemessen 1824b). Das Kind meldet sich versteckt an und bekommt
+// zwischen zwei Momentaufnahmen nichts. Ging ein Verwalter-Gerät dazwischen
+// offline, schickte das Kind trotzdem, trug das Gerät als bedient ein und warf
+// den Eintrag weg. Bei einem Verwalter mit einem Gerät war die Meldung ganz weg —
+// auch nach Neuverbindung beider Seiten ging nichts mehr raus.
+//
+// WAS HIER LÄUFT. Echter `signaling-server/server.js` auf Wegwerf-Datenbank,
+// echte Verknüpfung über `/child-link` (Mit-Verwalter mit Zustimmung), echtes
+// Zweitgerät über `/eudi/register` + `/identity/link`. Auf der Kind-Seite das
+// echte Modul `guardian-relay-outbox.ts` über die echten Sender aus
+// `parent-inbox.ts` — eine Bitte (`requestSpaceJoinApproval`) UND eine
+// Info-Meldung (`notifyGuardiansOfChildDecision`). Den Stand aus `auth_ok` gibt
+// der Lauf so an `noteGuardianPresence`, wie `use-inbox-listener.ts` es tut
+// (Schlüssel + `statuses === true`), und Quittung wie Anmelde-Rahmen so an das
+// Modul, wie der Listener sie verteilt.
+//
+// Die Verwalter-Geräte sind rohe, angemeldete Leitungen. Sie öffnen den Umschlag
+// mit dem echten `openGuardianRelay` und quittieren mit dem echten
+// `buildGuardianRelayAck` über einen frischen Relay-Socket in `inbox:<Kind>` —
+// derselbe Weg wie `relayToInbox`. NICHT gefahren wird damit die Verdrahtung in
+// `handleGuardianRelay` (`use-child-actions.ts`, ein React-Hook): dass dort nach
+// dem Ablegen quittiert wird, steht im Code, nicht in diesem Lauf.
+//
+//   Fall 8  ein Verwalter, EIN Gerät, geht zwischen den Momentaufnahmen offline
+//           → Meldung bleibt, Weck-Ruf, kommt an, sobald das Gerät zurück ist
+//   Fall 8' dasselbe, aufgelöst durch Neuverbindung des Kindes (1824b-Weg)
+//   Fall 9  Gegenprobe: Gerät bleibt online → kommt an, Eintrag weg
+//   Fall 1  ein Verwalter, ZWEI Geräte, B geht offline → A quittiert, B später
+//   Fall 4  zwei Verwalter-PERSONEN, die zweite geht offline (Info-Meldung)
+//   Fall 6  Auslöser Geräte-Liste, B offline
+//   Ktr. 3  frische Momentaufnahme vor dem Einreihen, B offline → nichts an B,
+//           Weck-Ruf, kommt beim nächsten auth_ok
+//   Ktr. 3b dasselbe, B kommt zurück, das Kind bleibt verbunden → Anmelde-Rahmen
+//
+// Gegenproben (Mutanten in guardian-relay-outbox.ts, je gefahren):
+//   „verschickt = zugestellt" (der Befund)        → Fälle 8, 8', 9, 1, 4, 6 rot
+//   Anmelde-Rahmen löst nur einen normalen Lauf aus → Fälle 1, 4, 6, Ktr. 3b rot
+//   zurückgekehrtes Gerät mit ausstehender Quittung
+//   wird nie erneut bedient                        → Fälle 1, 4, 6 rot
+//
+// Lauf:  npx tsx tests/guardian-relay-zustellung.smoke.mjs
+
+import { spawn } from "node:child_process";
+import { unlinkSync, existsSync } from "node:fs";
+import { webcrypto } from "node:crypto";
+import { smokePort } from "../signaling-server/test-port.mjs";
+import { smokeDbPath } from "../signaling-server/test-db.mjs";
+
+// ── Browser-Umgebung, die der App-Code beim Laden erwartet ────────────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.WebSocket = globalThis.WebSocket ?? { OPEN: 1 };
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.dispatchEvent = () => true;
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+const TEST_DB = smokeDbPath("guardian-relay-zustellung-smoke.db");
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+
+// Weck-Rufe des Kindes mitzählen (`sendWakeup` → fetch …/push/wakeup); alles
+// andere geht an den Test-Server.
+const realFetch = globalThis.fetch;
+const wakes = [];
+globalThis.fetch = async (input, init) => {
+  const url = String(input);
+  if (url.includes("/push/wakeup")) {
+    try { wakes.push(JSON.parse(init.body).target_device_id); } catch { /* egal */ }
+    return { ok: true, status: 200, json: async () => ({}) };
+  }
+  return realFetch(url.startsWith("/") ? BASE + url : input, init);
+};
+
+const { WebSocket: WsClient } = await import("../signaling-server/websocket-client.js");
+const { signChildLink, signEudiRegister, signIdentityLink, online } = await import("../signaling-server/test-child-identity.mjs");
+const { deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
+const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
+const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
+const { requestSpaceJoinApproval, notifyGuardiansOfChildDecision } = await import("../src/app/lib/parent-inbox.ts");
+
+// Kurze Wartezeit auf die Quittung, wo der Lauf den Weck-Ruf abwartet. In den
+// Fällen 1, 4 und 6 gilt die ECHTE (`ACK_WAIT_MS`): sie ist länger als die
+// Wiederholungen des Anmelde-Rahmens (bis 9 s), und nur so misst der Lauf, dass
+// ein zurückgekehrtes Gerät bedient wird, WÄHREND seine Quittung noch aussteht —
+// mit der kurzen Frist schickte ohnehin der nächste Rahmen, und der Fall bliebe
+// auch ohne diesen Weg grün (gemessen).
+const ACK_WAIT = 1200;
+relay.setGuardianRelayAckWaitForTests(ACK_WAIT);
+
+for (const p of [TEST_DB, TEST_DB + "-wal", TEST_DB + "-shm"]) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+const SERVER_JS = new URL("../signaling-server/server.js", import.meta.url).pathname;
+const server = spawn(process.execPath, [SERVER_JS], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: "test", S3_BUCKET: "" },
+  stdio: ["ignore", "pipe", "pipe"],
+});
+const serverOutput = [];
+server.stdout.on("data", (b) => serverOutput.push(b.toString()));
+server.stderr.on("data", (b) => serverOutput.push(b.toString()));
+let serverExit = null;
+server.on("exit", (code, signal) => { serverExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (serverExit) throw new Error(`Server beim Start beendet (code=${serverExit.code})`);
+    try {
+      const r = await realFetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (r.ok) return;
+    } catch {}
+    await sleep(100);
+  }
+  throw new Error("server not ready");
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+/** Wartet, bis `cond()` wahr ist (höchstens `ms`) — Server-Wege sind asynchron. */
+async function until(cond, ms = 12_000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await cond()) return true;
+    await sleep(40);
+  }
+  return !!(await cond());
+}
+async function post(path, body) {
+  const r = await realFetch(`${BASE}${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+const openSockets = new Set();
+
+/** Ein Schlüsselpaar in beiden Formen: Server-Helfer ({id,jwk,priv}) und App-Identität. */
+async function makeKeys() {
+  const kp = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const jwk = await webcrypto.subtle.exportKey("jwk", kp.publicKey);
+  const privJwk = await webcrypto.subtle.exportKey("jwk", kp.privateKey);
+  const id = await deriveDeviceIdFromJwk(jwk);
+  return {
+    id, jwk, priv: kp.privateKey,
+    identity: { deviceId: id, displayName: "", publicKeyJwk: jwk, privateKeyJwk: privJwk, createdAt: new Date().toISOString(), keyType: "jwk" },
+  };
+}
+
+/**
+ * Frischer, unangemeldeter Socket in `inbox:<ziel>` — wie `relayToInbox`
+ * (`src/app/lib/inbox-relay.ts`), auch mit dessen Wiederholungen nach 0, 1,5, 4
+ * und 9 s. Läuft im Hintergrund weiter, wie in der App.
+ */
+async function relayToInbox(targetId, message) {
+  const ws = new WsClient(WS_URL);
+  openSockets.add(ws);
+  await new Promise((res, rej) => { ws.once("open", res); ws.once("error", rej); });
+  ws.send(JSON.stringify({ type: "join", roomId: `inbox:${targetId}` }));
+  await sleep(60);
+  const text = JSON.stringify(message);
+  for (const d of [0, 1500, 4000, 9000]) {
+    setTimeout(() => { try { if (ws.readyState === 1) ws.send(text); } catch {} }, d);
+  }
+  setTimeout(() => { openSockets.delete(ws); try { ws.close(); } catch {} }, 10_500);
+}
+
+/** Ein Verwalter-Gerät: angemeldete Leitung, sammelt Umschläge, quittiert. */
+class GuardianDevice {
+  constructor(keys, name) { this.keys = keys; this.name = name; this.envelopes = []; this.ws = null; }
+  async up() {
+    this.ws = await online(TEST_PORT, this.keys, { fsk: 18 });
+    openSockets.add(this.ws);
+    this.ws.on("message", (m) => {
+      try {
+        const msg = JSON.parse(m.toString());
+        if (msg.type === "child_guardian_relay") this.envelopes.push(msg);
+      } catch {}
+    });
+    await sleep(80);
+  }
+  async down() {
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return;
+    openSockets.delete(ws);
+    ws.close();
+    await sleep(200);
+  }
+  /** Sich wie die App anmelden: Leitung auf, dann `guardian_pull_child_state` an das Kind. */
+  async comeBack(childId) {
+    this.envelopes = [];                              // nur zählen, was NACH der Rückkehr kommt
+    await this.up();
+    await relayToInbox(childId, { type: "guardian_pull_child_state", child_id: childId });
+  }
+  /** Den jüngsten Umschlag öffnen — mit DIESER Identität (der App-Code liest sie synchron). */
+  async openLatest() {
+    const last = this.envelopes[this.envelopes.length - 1];
+    if (!last) return null;
+    const childIdentity = localStorage.getItem("aregoland_identity");
+    localStorage.setItem("aregoland_identity", JSON.stringify(this.keys.identity));
+    const pending = openGuardianRelay(last.sealed);
+    localStorage.setItem("aregoland_identity", childIdentity);
+    const inner = await pending;
+    return inner && inner.child_id === last.child_id ? inner : null;
+  }
+  /** Öffnen und quittieren, wie `handleGuardianRelay` es nach dem Ablegen tut. */
+  async openAndAck() {
+    const inner = await this.openLatest();
+    if (!inner?.relay_id) return inner;
+    const ack = await relay.buildGuardianRelayAck(this.keys.identity, String(inner.child_id), String(inner.relay_id));
+    await relayToInbox(String(inner.child_id), ack);
+    return inner;
+  }
+}
+
+/** Das Kind: das echte Modul in diesem Prozess, seine Leitung zum echten Server. */
+class Child {
+  constructor(keys) { this.keys = keys; this.ws = null; }
+  becomeThisDevice(guardianIds, contacts, rosters = {}) {
+    store.clear();
+    localStorage.setItem("aregoland_identity", JSON.stringify({ ...this.keys.identity, guardians: guardianIds }));
+    localStorage.setItem("aregoland_contacts", JSON.stringify(contacts.map((g) => ({
+      deviceId: g.keys.id, displayName: g.name, publicKeyJwk: g.keys.jwk, addedAt: "2026-01-01T00:00:00.000Z",
+    }))));
+    this.setRosters(rosters);
+    relay.resetGuardianRelayOnlineState();
+  }
+  setRosters(rosters) {
+    const out = {};
+    for (const [owner, devices] of Object.entries(rosters)) {
+      out[owner] = {
+        devices: devices.map((d) => ({ deviceId: d.keys.id, publicKeyJwk: d.keys.jwk, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" })),
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      };
+    }
+    localStorage.setItem("aregoland_contact_device_rosters", JSON.stringify(out));
+  }
+  /** Verbinden wie die App: versteckt, Verwalter beobachten, eigene Inbox, Stand an die Warteschlange. */
+  async connect(watchIds) {
+    let authOk = null;
+    const ws = await online(TEST_PORT, this.keys, { watchIds, hideOnlineStatus: true, onAuthOk: (m) => { authOk = m; } });
+    openSockets.add(ws);
+    this.ws = ws;
+    ws.on("message", (m) => {
+      let msg;
+      try { msg = JSON.parse(m.toString()); } catch { return; }
+      // Verteilung wie in use-inbox-listener.ts.
+      if (msg.type === "guardian_relay_ack" && typeof msg.child_id === "string") void relay.handleGuardianRelayAck(msg);
+      if (msg.type === "guardian_pull_child_state" && typeof msg.child_id === "string") relay.noteGuardianReturned(msg);
+    });
+    ws.send(JSON.stringify({ type: "join", roomId: `inbox:${this.keys.id}` }));
+    globalThis.__aregolandWs = ws;
+    await sleep(120);
+    const keys = authOk?.keys && typeof authOk.keys === "object" ? authOk.keys : {};
+    const ids = new Set(Object.keys(keys));
+    for (const [id, on] of Object.entries(authOk?.statuses ?? {})) if (on === true) ids.add(id);
+    relay.noteGuardianPresence([...ids]);
+    await relay.flushGuardianRelayOutbox();
+    return [...ids];
+  }
+  async disconnect() {
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return;
+    openSockets.delete(ws);
+    ws.close();
+    await sleep(200);
+  }
+  queue() { return relay.loadGuardianRelays(); }
+}
+
+/** Ein Verwalter-Mensch mit n Geräten; das erste trägt den Konto-Anker. */
+let eudiCounter = 0;
+async function makeGuardian(name, deviceCount) {
+  const devices = [];
+  for (let i = 0; i < deviceCount; i++) devices.push(new GuardianDevice(await makeKeys(), `${name}${i + 1}`));
+  if (deviceCount > 1) {
+    const hash = `eudi-hash-1824-${++eudiCounter}`;
+    const reg = await post("/eudi/register", await signEudiRegister(devices[0].keys, hash));
+    if (reg.status !== 200) throw new Error(`/eudi/register ${reg.status} ${JSON.stringify(reg.json)}`);
+    for (const d of devices.slice(1)) {
+      const link = await post("/identity/link", await signIdentityLink(d.keys, hash));
+      if (link.status !== 200) throw new Error(`/identity/link ${link.status} ${JSON.stringify(link.json)}`);
+    }
+  }
+  return devices;
+}
+async function linkChild(childKeys, guardianKeys, consentFrom = null) {
+  const r = await post("/child-link", await signChildLink(childKeys, guardianKeys, consentFrom ? { consentFrom } : {}));
+  if (r.status !== 200) throw new Error(`/child-link ${r.status} ${JSON.stringify(r.json)}`);
+}
+
+const JOIN = { spaceId: "haus-1824", spaceName: "Fußballverein", gruenderId: "gruender-1824" };
+
+async function closeAll() {
+  for (const ws of openSockets) { try { ws.close(); } catch {} }
+  openSockets.clear();
+  await sleep(150);
+}
+
+try {
+  await waitForReady();
+
+  // ── Fall 8: ein Verwalter, EIN Gerät, geht zwischen den Momentaufnahmen offline ─
+  {
+    const [k] = await makeGuardian("K", 1);
+    const child = new Child(await makeKeys());
+    await k.up();
+    await linkChild(child.keys, k.keys);
+    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    const seen = await child.connect([k.keys.id]);
+    ok(seen.includes(k.keys.id), "Fall 8: Momentaufnahme zeigt das Verwalter-Gerät online");
+    await k.down();                                   // offline — das Kind erfährt nichts
+    wakes.length = 0;
+    requestSpaceJoinApproval(JOIN);                   // Bitte des Kindes
+    await relay.flushGuardianRelayOutbox();
+    await sleep(300);
+    ok(child.queue().length === 1, "Fall 8: die Bitte bleibt in der Warteschlange (vor 1824: weg)");
+    ok(child.queue()[0]?.deliveredTo.length === 0, "Fall 8: sie gilt für das Gerät NICHT als zugestellt");
+    ok(await until(() => wakes.includes(k.keys.id), ACK_WAIT + 2000), "Fall 8: bleibt die Quittung aus, weckt das Kind das Gerät");
+    await k.comeBack(child.keys.id);                  // Gerät zurück, Kind bleibt verbunden
+    ok(await until(() => k.envelopes.length > 0), "Fall 8: das zurückgekehrte Gerät bekommt die Bitte, ohne dass das Kind neu verbindet");
+    const inner = await k.openAndAck();
+    ok(inner?.t === "space_join_request" && inner?.space_id === JOIN.spaceId, "Fall 8: der Umschlag geht auf und trägt die Bitte");
+    ok(await until(() => child.queue().length === 0), "Fall 8: mit der Quittung ist die Bitte erledigt");
+    await closeAll();
+  }
+
+  // ── Fall 8': derselbe Verlust-Fall, aufgelöst durch Neuverbindung des Kindes ──
+  {
+    const [k] = await makeGuardian("L", 1);
+    const child = new Child(await makeKeys());
+    await k.up();
+    await linkChild(child.keys, k.keys);
+    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.connect([k.keys.id]);
+    await k.down();
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    await sleep(ACK_WAIT + 300);                      // Quittung bleibt aus
+    ok(child.queue().length === 1, "Fall 8': ohne Quittung bleibt die Bitte liegen");
+    await k.up();                                     // Gerät zurück, OHNE Anmelde-Rahmen
+    await child.disconnect();
+    relay.resetGuardianRelayOnlineState();            // App-Neustart: nichts ist mehr unterwegs
+    await child.connect([k.keys.id]);                 // Kind verbindet neu → frischer Stand
+    ok(await until(() => k.envelopes.length > 0), "Fall 8': nach Neuverbindung des Kindes geht die Bitte an das Gerät");
+    await k.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Fall 8': mit der Quittung ist sie erledigt");
+    await closeAll();
+  }
+
+  // ── Fall 9: Gegenprobe — das Gerät bleibt online ─────────────────────────────
+  {
+    const [k] = await makeGuardian("M", 1);
+    const child = new Child(await makeKeys());
+    await k.up();
+    await linkChild(child.keys, k.keys);
+    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.connect([k.keys.id]);
+    wakes.length = 0;
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => k.envelopes.length === 1), "Fall 9: das online gebliebene Gerät bekommt die Bitte");
+    ok(child.queue().length === 1, "Fall 9: vor der Quittung liegt sie noch");
+    await k.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Fall 9: mit der Quittung ist sie erledigt");
+    await sleep(ACK_WAIT + 300);
+    ok(!wakes.includes(k.keys.id), "Fall 9: ein Gerät, das quittiert hat, wird nicht geweckt");
+    await closeAll();
+  }
+
+  // ── Fall 1: ein Verwalter, zwei Geräte, B geht offline ───────────────────────
+  relay.setGuardianRelayAckWaitForTests(relay.ACK_WAIT_MS);
+  {
+    const [a, b] = await makeGuardian("G", 2);
+    const child = new Child(await makeKeys());
+    await a.up();
+    await b.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
+    const seen = await child.connect([a.keys.id, b.keys.id]);
+    ok(seen.includes(a.keys.id) && seen.includes(b.keys.id), "Fall 1: Momentaufnahme zeigt beide Geräte online");
+    await b.down();
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length === 1), "Fall 1 (Gegenprobe): Gerät A bekommt die Bitte");
+    await a.openAndAck();
+    ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Fall 1: A hat quittiert");
+    ok(child.queue().length === 1 && !child.queue()[0].deliveredTo.includes(b.keys.id),
+       "Fall 1: für B gilt die Bitte NICHT als zugestellt, sie bleibt liegen");
+    await b.comeBack(child.keys.id);
+    ok(await until(() => b.envelopes.length > 0), "Fall 1: B bekommt die Bitte, sobald es zurück ist");
+    await b.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Fall 1: erst mit B's Quittung ist sie erledigt");
+    await closeAll();
+  }
+
+  // ── Fall 4: zwei Verwalter-Personen, die zweite geht offline (Info-Meldung) ──
+  {
+    const [p] = await makeGuardian("P", 1);
+    const [q] = await makeGuardian("Q", 1);
+    const child = new Child(await makeKeys());
+    await p.up();
+    await q.up();
+    await linkChild(child.keys, p.keys);
+    await linkChild(child.keys, q.keys, p.keys);
+    child.becomeThisDevice([p.keys.id, q.keys.id], [p, q], { [p.keys.id]: [p], [q.keys.id]: [q] });
+    const seen = await child.connect([p.keys.id, q.keys.id]);
+    ok(seen.includes(p.keys.id) && seen.includes(q.keys.id), "Fall 4: Momentaufnahme zeigt beide Verwalter online");
+    await q.down();
+    notifyGuardiansOfChildDecision({ decision: "blocked", fromDeviceId: "beef00beef00beef00beef00", fromDisplayName: "Ein Fremder" });
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => p.envelopes.length === 1), "Fall 4 (Gegenprobe): der erste Verwalter bekommt die Info-Meldung");
+    const innerP = await p.openAndAck();
+    ok(innerP?.t === "child_request_decision", "Fall 4: es ist die Info-Meldung (keine Bitte)");
+    ok(await until(() => child.queue()[0]?.deliveredTo.includes(p.keys.id)), "Fall 4: der erste Verwalter hat quittiert");
+    ok(child.queue().length === 1, "Fall 4: für den zweiten Verwalter bleibt die Meldung liegen");
+    await q.comeBack(child.keys.id);
+    ok(await until(() => q.envelopes.length > 0), "Fall 4: der zweite Verwalter erfährt es, sobald er zurück ist");
+    await q.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Fall 4: erst dann ist die Meldung erledigt");
+    await closeAll();
+  }
+
+  // ── Fall 6: Auslöser Geräte-Liste, B offline ─────────────────────────────────
+  {
+    const [a, b] = await makeGuardian("R", 2);
+    const child = new Child(await makeKeys());
+    await a.up();
+    await b.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], {});     // B dem Kind noch unbekannt
+    await child.connect([a.keys.id, b.keys.id]);
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length === 1), "Fall 6: A bekommt die Bitte");
+    await a.openAndAck();
+    ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Fall 6: A hat quittiert, Liste unvollständig → liegt");
+    await sleep(ACK_WAIT + 200);
+    await b.down();                                   // B geht offline …
+    child.setRosters({ [a.keys.id]: [a, b] });        // … dann kommt die Geräte-Liste
+    await relay.flushGuardianRelayOutbox();           // Auslöser wie in use-p2p-handlers.ts
+    await sleep(300);
+    ok(child.queue().length === 1 && !child.queue()[0].deliveredTo.includes(b.keys.id),
+       "Fall 6: nach dem Listen-Auslöser gilt die Bitte für B NICHT als zugestellt");
+    await b.comeBack(child.keys.id);
+    ok(await until(() => b.envelopes.length > 0), "Fall 6: B bekommt sie, sobald es zurück ist");
+    await b.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Fall 6: mit B's Quittung erledigt");
+    await closeAll();
+  }
+
+  // ── Kontrolle 3: frischer Stand VOR dem Einreihen, B offline ─────────────────
+  relay.setGuardianRelayAckWaitForTests(ACK_WAIT);
+  {
+    const [a, b] = await makeGuardian("S", 2);
+    const child = new Child(await makeKeys());
+    await a.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
+    const seen = await child.connect([a.keys.id, b.keys.id]);
+    ok(seen.includes(a.keys.id) && !seen.includes(b.keys.id), "Kontrolle 3: frischer Stand zeigt B offline");
+    wakes.length = 0;
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length === 1), "Kontrolle 3: A bekommt die Bitte");
+    ok(wakes.includes(b.keys.id), "Kontrolle 3: das offline gemeldete B wird sofort geweckt");
+    await a.openAndAck();
+    ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Kontrolle 3: A hat quittiert, für B wartet sie");
+    await b.up();
+    await child.disconnect();
+    await child.connect([a.keys.id, b.keys.id]);
+    ok(await until(() => b.envelopes.length > 0), "Kontrolle 3: beim nächsten auth_ok geht sie an B");
+    await b.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Kontrolle 3: mit B's Quittung erledigt");
+    await closeAll();
+  }
+
+  // ── Kontrolle 3b: Stand sagt B offline, B kommt zurück, Kind bleibt verbunden ─
+  // Hier trägt allein der Anmelde-Rahmen: die Momentaufnahme sagt „offline", und
+  // das versteckte Kind bekommt keine neue.
+  {
+    const [a, b] = await makeGuardian("T", 2);
+    const child = new Child(await makeKeys());
+    await a.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a, b] });
+    await child.connect([a.keys.id, b.keys.id]);
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length === 1), "Kontrolle 3b: A bekommt die Bitte");
+    await a.openAndAck();
+    ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Kontrolle 3b: A hat quittiert");
+    await b.comeBack(child.keys.id);
+    ok(await until(() => b.envelopes.length > 0), "Kontrolle 3b: B bekommt sie über den Anmelde-Rahmen, ohne Neuverbindung des Kindes");
+    await b.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Kontrolle 3b: mit B's Quittung erledigt");
+    await closeAll();
+  }
+} catch (err) {
+  failed++;
+  console.error(err?.stack || err);
+  console.error("--- server output ---\n" + serverOutput.slice(-15).join(""));
+} finally {
+  await closeAll();
+  try { server.kill("SIGTERM"); } catch {}
+  await sleep(200);
+  for (const p of [TEST_DB, TEST_DB + "-wal", TEST_DB + "-shm"]) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  console.log(failed === 0 ? "\nguardian-relay-zustellung: ALL PASS" : `\n✗ guardian-relay-zustellung: ${failed} Prüfung(en) rot`);
+  process.exit(failed === 0 ? 0 : 1);
+}

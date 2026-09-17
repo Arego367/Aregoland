@@ -7782,6 +7782,42 @@ SMOKE_TESTS=(
   #        Kein Netz, kein Browser, keine echte Uhr noetig.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/guardian-relay-gegenstand.smoke.mjs
+  # 1824: ZUGESTELLT HEISST QUITTIERT — die Kind->Verwalter-Warteschlange
+  #        (`guardian-relay-outbox.ts`, P16, S17, S10, P9).
+  #        ANLASS (gemessen 1824b): das Kind meldet sich versteckt an und bekommt
+  #        zwischen zwei Momentaufnahmen nichts. Ging ein Verwalter-Geraet
+  #        dazwischen offline, schickte das Kind trotzdem, trug es als bedient
+  #        ein und warf die Meldung weg — bei einem Verwalter mit einem Geraet
+  #        ganz weg, still und dauerhaft, auf dem Kinderschutz-Meldeweg.
+  #        WAS SIE HALTEN: erst die unterschriebene Quittung des Geraets macht
+  #        eine Meldung fuer dieses Geraet zugestellt; ohne sie bleibt sie
+  #        liegen, das Geraet wird geweckt, und sie geht wieder raus, sobald es
+  #        zurueck ist — ueber die Neuverbindung des Kindes ODER den
+  #        Anmelde-Rahmen des Verwalter-Geraets, auch waehrend seine Quittung
+  #        noch aussteht. Falsche Quittungen (Fremd-Geraet, fremde Unterschrift,
+  #        anderer Stand, anderes Kind) machen nichts zugestellt.
+  #        `guardian-relay-outbox.smoke.mjs` misst das Modul allein, auch
+  #        1584c F2 (Zeile „Verwalter offline" wartet jetzt den Lauf ab);
+  #        `guardian-relay-zustellung.smoke.mjs` faehrt die Faelle 1, 4, 6, 8
+  #        samt Gegenproben und Kontrolle 3 gegen den ECHTEN Server (echtes
+  #        /child-link, echtes Zweitgeraet, echte Sender, Bitte UND Info-Meldung).
+  #        WAS SIE NICHT DECKEN: die Verdrahtung im React-Hook
+  #        (`handleGuardianRelay` quittiert nach dem Ablegen) — die steht im
+  #        Code, nicht in diesem Lauf.
+  #        GRUEN GESEHEN, WO DAS GATE LAEUFT: Bau-Server (AregolandForgejo, Node
+  #        v22.23.2), eigene Buehne unter /root (Stand b4d3f768 plus Umbau), je
+  #        3 von 3 gruen (50 bzw. 42 Halte); dort der Mutant „verschickt =
+  #        zugestellt" -> 16 Halte rot, heil danach gruen; Buehne abgeraeumt.
+  #        Hier (Node v22.22.1) zusaetzlich 3/3 gruen unter Voll-Last auf allen
+  #        16 Kernen. Mutanten hier je rot an ihrem Halt: Praesenz-Riegel raus;
+  #        verschickt = zugestellt; Unterschrift ungeprueft; Anmelde-Rahmen
+  #        wirkungslos; kein Weck-Ruf nach ausbleibender Quittung; Alt-Eintrag
+  #        behaelt seine Liste; zurueckgekehrtes Geraet mit ausstehender
+  #        Quittung nie erneut bedient.
+  #        Dauer ~2 s bzw. ~30 s (echter Server, echte Wartezeit auf Quittungen).
+  #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
+  tests/guardian-relay-outbox.smoke.mjs
+  tests/guardian-relay-zustellung.smoke.mjs
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
   #        hat; die uebrigen Geraete DESSELBEN Menschen bekommen es ueber dessen
