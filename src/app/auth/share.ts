@@ -32,6 +32,10 @@ import { getAccountKeyCertSig, getAccountDeviceBindingSig } from '@/app/lib/acco
 // signierten WS-Login. Der Nest-Code läuft über denselben Endpunkt, ist aber
 // ungegated — er kommt ohne Token durch.
 import { getSessionToken } from '@/app/auth/session-token';
+// 1859: `pairing-offers` is loaded at the call, not here — it reads the outbox
+// lifetime, and the outbox chain leads back to this file (a static import made
+// `contact-outbox` evaluate before `delivery-pipeline` had its constants).
+const loadPairingOffers = () => import('@/app/lib/pairing-offers');
 
 // Zeichenvorrat des 6-Zeichen-Kurzcodes — identisch zum CHARSET des Servers
 // (server.js: ohne verwechselbare Zeichen I/O/0/1). 366x: der Client erzeugt den
@@ -309,9 +313,14 @@ export interface RegisteredShortCode {
 
 export async function registerShortCode(payload: ContactSharePayload): Promise<RegisteredShortCode> {
   const fields = loadDiscoverableFields();
+  const { mintIssuedPairingKey } = await loadPairingOffers();
   const sealedContent = {
     displayName: payload.displayName,
     ...(fields.alId && payload.al_id ? { al_id: payload.al_id } : {}),
+    // 1859: the pairing secret of this code. Whoever redeems the code proves it
+    // in his pairing, and only then does this device connect (`pairing-offers.ts`).
+    // Sealed with the code like the name — the server never sees it.
+    pairing_key: mintIssuedPairingKey(),
   };
   // Server-sichtbarer Payload OHNE Namen: nur Arego-ID + Pubkey (+ Signal-Bundle).
   const publicPayload: ContactSharePayload = { ...payload, displayName: '' };
@@ -413,9 +422,12 @@ export async function redeemShortCode(
   if (typeof sealed === 'string' && sealed) {
     try {
       const json = await decryptStringWithCode(normalized, sealed);
-      const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
+      const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_key?: unknown };
       if (typeof parsed.displayName === 'string' && parsed.displayName) p.displayName = parsed.displayName;
       if (typeof parsed.al_id === 'string' && parsed.al_id) p.al_id = parsed.al_id;
+      // 1859: kept for the issuer — the pairing sent to him proves it. A code of
+      // an older app has none; the pairing then arrives there without proof.
+      (await loadPairingOffers()).rememberRedeemedPairingKey(p.deviceId, parsed.pairing_key);
     } catch {
       /* Blob unlesbar (falscher/abweichender Code) → Payload-Werte behalten. */
     }

@@ -256,9 +256,44 @@ export function clearGuardianDeliveriesForChild(childId: string): void {
   if (next.length !== list.length) save(next);
 }
 
-/** Stellt eine gehaltene Zustellung über den Inbox-Relay ans Kind (best-effort). */
+/** Stellt eine gehaltene Zustellung ans Kind (best-effort). */
 function relayDelivery(item: GuardianDeliveryItem): void {
-  relayToInbox(item.childId, item.message);
+  deliverToChild(item.childId, item.message);
+}
+
+/**
+ * 1859: The one place a held delivery leaves for the child.
+ *
+ * The child profile no longer goes over the open relay: the child's app
+ * takes a profile only as a frame the server attested, and the server builds
+ * that frame only for a proven guardian of this child
+ * (`child_profile_sync` in inbox-sender-proof.ts). So it goes out on this
+ * device's own proven connection, in the shape the server checks. Is that
+ * connection not open right now, nothing goes out and the delivery stays
+ * held — the next attempt (backoff, the child's pull) takes it.
+ *
+ * Everything else still goes over the relay; its receivers verify the
+ * guardian's signature themselves.
+ */
+function deliverToChild(childId: string, message: Record<string, unknown>): void {
+  if (message.type === "child_profile_sync") {
+    sendChildProfileSyncViaServer(childId, message);
+    return;
+  }
+  relayToInbox(childId, message);
+}
+
+export function sendChildProfileSyncViaServer(childId: string, message: Record<string, unknown>): boolean {
+  const cipher = typeof message.encrypted_profile === "string" ? message.encrypted_profile : "";
+  if (!childId || !cipher || typeof window === "undefined") return false;
+  try {
+    const ws = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify({ type: "child_profile_sync", child_id: childId, encrypted_profiles: { [childId]: cipher } }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -306,7 +341,7 @@ export function sendGuardianDelivery(
   message: Record<string, unknown>,
 ): boolean {
   const held = enqueueGuardianDelivery(childId, key, message);
-  relayToInbox(childId, message);
+  deliverToChild(childId, message);
   return held;
 }
 

@@ -7973,6 +7973,21 @@ SMOKE_TESTS=(
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/inbox-sender-proof.smoke.mjs
 
+  # 1859: WARUM EIN RAHMEN BLEIBENDEN ZUSTAND AENDERN DARF. Ein Fremder trug sich
+  #        ueber den offenen Relay als GEGENSEITIGER Kontakt eines Erwachsenen ein
+  #        (Paar-Raum inklusive) und schrieb einem Kind das Profil — die App
+  #        konnte einen hineinrelayten Rahmen nicht von einem unterscheiden, den
+  #        der Server nach einer Pruefung baut. Der Lauf rechnet die Beglaubigung
+  #        des Servers (`attestFrame`) gegen die Pruefung der App
+  #        (`isServerFrame`) und misst den Kopplungs-Beleg (`judgePairing`):
+  #        Code-Geheimnis gebunden an Absender, Ziel und ersten Beweiser; eigene
+  #        Anfrage nur fuer genau dieses Ziel; alles andere `none`.
+  #        Gegenproben je rot an ihrem Halt: Bindung an den ersten Beweiser raus
+  #        -> 2h; MAC nicht mehr gerechnet -> 1d/1e/1f. Der Server-Teil laeuft im
+  #        1b-Glob (`signaling-server/server-frame-proof.smoke.mjs`).
+  #        Echte WebCrypto, kein Netz, ~1 s. Kuratiert: laedt App-Code, braucht tsx.
+  tests/pairing-evidence.smoke.mjs
+
   # 1301b: DIE WAHRHEIT UEBER DAS EIGENE KONTO HOLT MAN, MAN LAESST SIE SICH
   #        NICHT SAGEN. `account-truth.ts` ersetzt vier Zweige, die eine Aussage
   #        ueber das eigene Konto aus dem Rumpf einer relayfaehigen Nachricht

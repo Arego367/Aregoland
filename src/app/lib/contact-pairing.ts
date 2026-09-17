@@ -55,6 +55,7 @@ import {
 } from "@/app/lib/contact-outbox";
 import { isAccountUnverified, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
+import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 
 type PairingKind = "sym-pairing" | "contact-request" | "contact-share";
 
@@ -200,11 +201,14 @@ async function sealOwnName(
   full: ContactSharePayload,
   targetDeviceId: string,
   recipientPublicKeyJwk: JsonWebKey,
+  /** 1859: only for a pairing — the proof that I redeemed a code of the target. */
+  proof?: string | null,
 ): Promise<string> {
   const fields = loadDiscoverableFields();
   const content = {
     displayName: full.displayName,
     ...(fields.alId && full.al_id ? { al_id: full.al_id } : {}),
+    ...(proof ? { pairing_proof: proof } : {}),
   };
   return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, JSON.stringify(content));
 }
@@ -245,7 +249,13 @@ async function deliverShare(
   // Ziel — der Server sieht nur Ciphertext.
   if (recipientPublicKeyJwk) {
     try {
-      const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk);
+      // 1859: a pairing proves the secret of the target's code, if I redeemed
+      // one — read at every send, so a retry from the outbox proves it too.
+      // Without one (the answer to a request) the target connects because it
+      // asked me; see `pairing-offers.ts`.
+      const pairingKey = kind === "sym-pairing" ? redeemedPairingKeyFor(targetDeviceId) : null;
+      const proof = pairingKey ? await pairingProof(pairingKey, identity.deviceId, targetDeviceId) : null;
+      const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk, proof);
       const body = JSON.stringify({
         payload: encodePayload(strippedPayload(full)),
         sealed,
@@ -439,6 +449,9 @@ export async function sendContactRequest(
   if (isAccountUnverified() && !isContactVerwalterApproved(targetDeviceId)) {
     return { ok: false, reason: "failed" };
   }
+  // 1859: noted before anything goes out — the target's answer (a pairing)
+  // connects on this device only because this device asked (`pairing-offers.ts`).
+  noteAskedContact(targetDeviceId);
   // 374 (Punkt 2): Empfänger-Schlüssel kommt jetzt aus dem live gelernten
   // Identitäts-Schlüssel-Speicher (Anwesenheits-Signal, self-zertifizierend) —
   // NICHT mehr aus dem Server-Verzeichnis (`/directory/public-key` entfällt).

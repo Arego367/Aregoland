@@ -56,7 +56,6 @@ import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprova
 import { dropHeldGroupCreation, dropHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { applyHeldGroupInvitation } from "@/app/lib/group-invitation-apply";
-import { signalingWsUrl } from "@/app/lib/server-base";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { admitGuardianSetting } from "@/app/lib/guardian-setting-admission";
 import { removeSpaceJoinWish } from "@/app/lib/space-join-guardian";
@@ -188,7 +187,6 @@ export interface ChildActionHandlers {
   handleChildActionRequest: (msg: any, ws: WebSocket) => void;
   handleChildActionResponse: (msg: any) => void;
   handleChildFskUpgraded: (msg: any) => void;
-  handleChildProfileUpdated: (msg: any) => void;
   handleChildProfileSync: (msg: any, ws: WebSocket) => void;
   handleChildProfileSelfEdit: (msg: any) => void;
   handleChildDetached: (msg: any) => void;
@@ -623,36 +621,27 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (targetId) {
         const myPayload = createSharePayload(currentId, 24 * 60 * 60 * 1000);
         const encoded = encodePayload(myPayload);
-        // 448ax: contact_reverse zuverlaessig zustellen. Frueher genau EIN Versuch
-        // ueber eine sofort wieder geschlossene WebSocket — verfehlte die Gegenseite,
-        // wenn deren Inbox-WS im Verknuepfungs-Moment kurz weg war (Reconnect-Fenster
-        // nach Konto-Reset) ODER beim Kind setKindStatus (aus child_linked) noch nicht
-        // gelaufen war (dann verwirft das Kind den Schluessel → kein P2P → Anruf
-        // verschwindet beim Anrufer). Jetzt mehrfach ueber ~22s erneut senden: der
-        // Relay leitet bei jedem (Wieder-)Join der Gegenseite weiter, und ein spaeterer
-        // Versuch trifft das Kind erst nach gesetztem Verwalter. Idempotent — der
-        // Empfaenger dedupliziert ueber die Nonce des Payloads (markNonceUsed).
-        const reverseWs = new WebSocket(signalingWsUrl());
+        // 448ax: contact_reverse zuverlaessig zustellen — mehrfach ueber ~22s,
+        // weil die Gegenseite im Verknuepfungs-Moment kurz weg sein kann (Reconnect
+        // nach Konto-Reset) oder beim Kind setKindStatus noch nicht gelaufen ist.
+        // Idempotent: der Empfaenger dedupliziert ueber die Nonce des Payloads.
+        //
+        // 1859: Ueber die EIGENE, nachgewiesene Leitung an den Server, nicht mehr
+        // in den offenen Relay-Raum des Ziels. Der Server stellt die Karte nur fuer
+        // ein Paar zu, das er als Verwalter und Kind kennt, und beglaubigt den
+        // Rahmen — ein Empfaenger nimmt nur noch diesen. Ist die Leitung bei einem
+        // Versuch gerade nicht offen, faellt dieser Versuch aus; der naechste
+        // nimmt sie, sobald sie wieder steht.
         const attemptDelays = [0, 1500, 4000, 9000, 16000, 22000];
-        const timers: ReturnType<typeof setTimeout>[] = [];
-        const sendReverse = () => {
-          try {
-            if (reverseWs.readyState === WebSocket.OPEN) {
-              reverseWs.send(JSON.stringify({ type: 'contact_reverse', payload: encoded, family: true }));
-            }
-          } catch {}
-        };
-        reverseWs.onopen = () => {
-          reverseWs.send(JSON.stringify({ type: 'join', roomId: `inbox:${targetId}` }));
-          for (const delay of attemptDelays) {
-            timers.push(setTimeout(sendReverse, delay));
-          }
-          timers.push(setTimeout(() => { try { reverseWs.close(); } catch {} }, attemptDelays[attemptDelays.length - 1] + 1500));
-        };
-        reverseWs.onerror = () => {
-          for (const t of timers) clearTimeout(t);
-          try { reverseWs.close(); } catch {}
-        };
+        const handover = JSON.stringify({ type: 'contact_reverse', target_id: targetId, payload: encoded });
+        for (const delay of attemptDelays) {
+          setTimeout(() => {
+            try {
+              const mainWs = (window as any).__aregolandWs as WebSocket | null | undefined;
+              if (mainWs && mainWs.readyState === WebSocket.OPEN) mainWs.send(handover);
+            } catch { /* next attempt */ }
+          }, delay);
+        }
       }
     }
 
@@ -843,58 +832,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     showFlashToast(`Dein Kind hat sich auf FSK ${msg.new_fsk} hochgestuft.`, 'blue', { durationMs: 5000 });
   };
 
-  // Kind: Verwalter hat Profil aktualisiert (legacy)
-  const handleChildProfileUpdated: ChildActionHandlers['handleChildProfileUpdated'] = (msg) => {
-    // Aufgabe 79: Variante für das ZWEITE Verwalter-Gerät — trägt `child_id` und
-    // betrifft ein verknüpftes Kind, nicht das eigene Profil. Lokalen Kind-Profil-
-    // Cache aktualisieren und FamilyTab nachladen, NICHT das eigene Profil anfassen.
-    const me = identity?.deviceId;
-    if (msg.child_id && msg.child_id !== me) {
-      // 1301e: Der volle Nachweis fehlt hier weiter — der Rahmen wird vom Server
-      // gebaut, eine Absender-Unterschrift kann niemand daran hängen (1301q). Die
-      // lokale Schranke geht trotzdem: es muss ein Kind dieses Verwalters sein.
-      // Das ersetzt die Unterschrift nicht, nimmt dem Fremden aber die frei
-      // gewählte Kennung aus der Hand.
-      if (!isMyChild(msg.child_id)) {
-        console.warn('[1301e] child_profile_updated nennt kein eigenes Kind — verworfen');
-        return;
-      }
-      // 368i: über den Device-Sync-Chokepoint speichern → lokal + linked-children-
-      // Cache anreichern + an die eigenen Geräte broadcasten.
-      const patch: Record<string, unknown> = {};
-      if (msg.firstName !== undefined) patch.firstName = msg.firstName;
-      if (msg.lastName !== undefined) patch.lastName = msg.lastName;
-      if (msg.nickname !== undefined) patch.nickname = msg.nickname;
-      persistChildProfile(msg.child_id, patch);
-      window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
-      return;
-    }
-    // 987: Ab FSK 12 ändert nur noch das Kind selbst sein Profil. Ab hier geht es
-    // ums EIGENE Profil (der Zweig oben war das zweite Verwalter-Gerät) — eine
-    // Verwalter-Namensänderung wird nicht mehr übernommen. Der Server weist den
-    // Aufruf schon ab; das hier deckt den offenen Inbox-Relay ab.
-    if (isChildSelfDetermined()) {
-      console.warn('[987] child_profile_updated verworfen — ab FSK 12 ändert nur das Kind selbst sein Profil');
-      return;
-    }
-    try {
-      const profile = JSON.parse(localStorage.getItem('aregoland_profile') ?? '{}');
-      if (msg.firstName !== undefined) profile.firstName = msg.firstName;
-      if (msg.lastName !== undefined) profile.lastName = msg.lastName;
-      if (msg.nickname !== undefined) profile.nickname = msg.nickname;
-      writeLocal(PROFILE_KEY, JSON.stringify(profile));
-      const idRaw = localStorage.getItem('aregoland_identity');
-      if (idRaw) {
-        const id = JSON.parse(idRaw);
-        const fullName = [msg.firstName, msg.lastName].filter(Boolean).join(' ');
-        if (fullName) id.displayName = fullName;
-        writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
-      }
-      window.dispatchEvent(new Event('aregoland-profile-updated'));
-    } catch {}
-    showFlashToast(`${guardianDid()} deinen Namen geändert.`, 'blue');  // 1588: keine Kennung in der Nachricht — siehe guardianDid
-  };
-
   // Kind: Vollständiges Profil-Sync vom Verwalter
   const handleChildProfileSync: ChildActionHandlers['handleChildProfileSync'] = async (msg, _ws) => {
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
@@ -1038,6 +975,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // — oder einen AL-ID-Gutschein eingelöst (1042a). Beides kommt über dieselbe
   // Nachricht; verschieden ist nur, was der Verwalter davon sehen soll.
   const handleChildProfileSelfEdit: ChildActionHandlers['handleChildProfileSelfEdit'] = (msg) => {
+    // 1859: The frame is the server's (the gate let only an attested one in),
+    // and it names a child — which must be one of mine. A frame for a child
+    // this device does not hold would write a profile nobody shows.
+    if (typeof msg.child_id !== 'string' || !isMyChild(msg.child_id)) {
+      console.warn('[1859] child_profile_self_edit nennt kein eigenes Kind — verworfen');
+      return;
+    }
     // 1042a: Die AL-ID ist der Ersatz-Anzeigename. Heißt das Kind auf einmal
     // anders, muss der Verwalter das mitbekommen — mit der neuen ID im Satz, sonst
     // wüsste er nur DASS sich etwas geändert hat. Gespeichert wird hier nichts:
@@ -2018,7 +1962,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     handleChildActionRequest,
     handleChildActionResponse,
     handleChildFskUpgraded,
-    handleChildProfileUpdated,
     handleChildProfileSync,
     handleChildProfileSelfEdit,
     handleChildDetached,

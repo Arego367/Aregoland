@@ -9,7 +9,7 @@
 //                         B erst nach eigener EUDI-Bestätigung, Fremd-X korrekt
 //                         signiert und trotzdem 403 not_guardian.
 //   Sub b (Push):         B bekommt live `child_linked` beim Verknüpfen durch A.
-//   Sub b (Push):         A bekommt live `child_profile_updated`, wenn B den Namen ändert.
+//   Sub b (Push):         seit 1859 entfallen — `POST /child-profile` ist ausgebaut (kein Nachweis).
 //
 // Lauf: node signaling-server/guardian-multidevice.smoke.mjs
 
@@ -170,14 +170,13 @@ try {
   const setFromBUnsigned = await post('/child-settings', { child_id: C, parent_id: B.id, nickname_self_edit: false });
   assertEq(setFromBUnsigned.status, 400, 'child-settings unsigniert = 400 (986)');
 
+  // 1859: `POST /child-profile` ist ausgebaut — er nahm `parent_id` ohne jeden
+  // Nachweis. Das Profil erreicht die eigenen Geräte über den Geräte-Abgleich
+  // (368i), das Kind Ende-zu-Ende (`child_profile_sync`).
   const profFromB = await post('/child-profile', { child_id: C, parent_id: B.id, firstName: 'Lina', lastName: 'Muster', nickname: 'Lini' });
-  assertEq(profFromB.status, 200, 'child-profile von B = 200');
+  assertTrue(profFromB.status === 404, `child-profile gibt es nicht mehr (Status ${profFromB.status})`);
   await new Promise((r) => setTimeout(r, 300));
-
-  // Sub b: A bekommt live child_profile_updated, weil B den Namen geändert hat.
-  const aProf = devA.received('child_profile_updated');
-  assertTrue(aProf.some((e) => e.child_id === C && e.firstName === 'Lina'),
-    'A erhielt live child_profile_updated für C (Sub b)');
+  assertEq(devA.received('child_profile_updated').length, 0, 'A bekam KEIN child_profile_updated');
 
   // Sub a (Striktheit): fremdes Gerät X (anderer EUDI-Hash) bleibt 403 — keine Lockerung.
   // 986: X signiert KORREKT und ist EUDI-bestätigt (eigener Hash, Gründungsgerät);

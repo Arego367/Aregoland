@@ -28,9 +28,9 @@ import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
 import { loadFsk, applyAccountFsk, applySelfChosenFsk, relockAfterGuardianLoss, fskLevelsFloor } from "@/app/auth/fsk";
-import { decodePayload, deriveRoomId } from "@/app/auth/share";
+import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/auth/share";
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
-import { savePersistedChat, loadPersistedChats, loadHistory, saveHistory, getContactStatus, type ContactStatus } from "@/app/lib/chats";
+import { savePersistedChat, loadPersistedChats, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
@@ -104,7 +104,9 @@ import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
-import { admitInboxMessage } from "@/app/lib/inbox-sender-proof";
+import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
+import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
+import { judgePairing } from "@/app/lib/pairing-offers";
 import { askAccountTruth, askFskOf } from "@/app/lib/account-truth";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
@@ -287,6 +289,10 @@ export function useInboxListener(args: InboxListenerArgs) {
     let currentWs: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
+    // 1859: the key under which the server attests the frames it builds for
+    // one connection (`server-frame-proof.ts`). One per socket, in memory only,
+    // gone with the socket.
+    const frameKeys = new WeakMap<WebSocket, { hex: string; key: Promise<CryptoKey> }>();
     // Aufgabe 287: Eigentümer-Nachweis für den WS-Handshake. Der zwischen-
     // gespeicherte Nachweis liegt seit 1378 in `@/app/auth/ownership-proof` —
     // einmal für die ganze App statt einmal je Leitungs-Sorte. Der Grund ist
@@ -377,6 +383,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         ...presenceWatchList(),
         hideOnlineStatus: hideOnline,
         ...(authProof ?? {}),
+        // 1859: this connection's key for server-attested frames. Only in the
+        // signed `auth`, over TLS, to the server — nobody else ever sees it.
+        ...(frameKeys.get(ws) ? { frame_key: frameKeys.get(ws)!.hex } : {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
         // damit Cross-Device-Bridge-Anfragen anderer Geräte hier landen.
         ...(isAregolandDesktop() ? { client_type: 'aregoland-desktop' } : {}),
@@ -546,7 +555,91 @@ export function useInboxListener(args: InboxListenerArgs) {
       }
     };
 
-    const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: { senderDeviceId: string }) => {
+    /**
+     * 343a: An incoming contact request, shown to the human — or, on a locked
+     * child account, handed to the guardians. 1859: one place for the two ways a
+     * request arrives: a `contact_request`, and a pairing without evidence that
+     * the server would have let through as a request.
+     */
+    const showContactRequest = async (p: ContactSharePayload, displayName: string, alId: string | undefined): Promise<void> => {
+      // 437: Bereits gegenseitiger Kontakt → keine (Rück-)Anfrage nötig.
+      // Muss VOR dem FSK-Bridge-Zweig stehen, sonst meldet ein gelocktes
+      // Kind das Echo (die Gegenseite schickt nach dem beidseitigen
+      // Verbinden ihrerseits eine Kontakt-Anfrage zurück) erneut an seine
+      // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
+      if (getContactStatus(p.deviceId) === 'mutual') return;
+      // 1377f: Ohne Grund für das Paar hält die App des Absenders eine
+      // Anfrage bis zu 30 Tage und schickt sie einmal am Tag wieder — sie
+      // erfährt ja nicht, ob sie ankam (und soll auch nicht erfahren, ob sie
+      // abgelehnt wurde, P9). Eine hier abgelehnte Anfrage wird darum still
+      // übergangen, und eine schon wartende nicht noch einmal gemeldet.
+      if (isContactRequestDeclined(p.deviceId)) return;
+      const anfrageWartetSchon = !!getContactRequest(p.deviceId);
+
+      // FSK-Treppe (343d / 437i): Auf Kind-Konten richtet sich die eingehende
+      // Anfrage nach der FSK-Stufe.
+      // • FSK 0/6 (isChildLocked): Die Anfrage wird dem Kind NICHT angezeigt,
+      //   sondern an die Verwalter weitergereicht (Bridge, 302 — Verwalter
+      //   entscheidet Ja/Nein).
+      // • FSK 12: nicht mehr gelockt (437i) — das Kind entscheidet selbst
+      //   (fällt durch zur normalen Anzeige unten); der Verwalter wird beim
+      //   Entscheiden informiert (notifyGuardianOfDecision, child-decision-log).
+      // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
+      if (isChildLocked()) {
+        // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",
+        // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
+        // die treffende Formulierung; angenommen wird über denselben
+        // signierten approve-contact-Pfad.
+        forwardStrangerRequestToGuardians({
+          fromDeviceId: p.deviceId,
+          fromDisplayName: wireName(displayName),
+          fromPublicKeyJwk: p.publicKeyJwk,
+          kind: 'connect',
+        });
+        return;
+      }
+
+      addContactRequest({
+        deviceId: p.deviceId,
+        displayName: wireName(displayName),
+        publicKeyJwk: p.publicKeyJwk,
+        receivedAt: Date.now(),
+        ...(alId ? { alId } : {}),
+        // 454k: das Bundle des Anfragenden mit der Anfrage aufheben; beim
+        // ANNEHMEN wird daraus die geprüfte Signal-Linie aufgebaut.
+        ...(p.signalBundle ? { signalBundle: p.signalBundle } : {}),
+        // 635 (Schicht 2): Konto-Schlüssel mit aufheben; beim ANNEHMEN per
+        // TOFU an den Kontakt binden (stabiler Identitäts-Anker).
+        // 1559: die NACHWEISE reisen mit, sonst wäre der Anker beim
+        // Annehmen nicht mehr prüfbar. Geprüft wird dort, wo gebunden wird
+        // (App.tsx, `handleAcceptContactRequest`) — hier liegt er nur.
+        // Aufgezählt wird in `carriedAccountAnchor` und nicht hier: von
+        // Hand aufgezählt sieht ein halber Nachweis vollständig aus.
+        ...carriedAccountAnchor(p),
+      });
+      setContactsVersion((v) => v + 1);
+      setChatListVersion((v) => v + 1);
+      if (anfrageWartetSchon) return; // 1377f: dieselbe Anfrage — kein zweiter Hinweis
+
+      // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
+      // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
+      // beim Antippen nichts).
+      const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName });
+      setToast({
+        text: `${reqName} möchte sich mit dir verbinden`,
+        type: 'info',
+        onClick: () => openContactRequest(p.deviceId),
+      });
+      if (readNotifSettings().push) {
+        postAppNotification('Kontakt-Anfrage', {
+          body: `${reqName} möchte sich mit dir verbinden`,
+          icon: '/favicon.ico',
+          tag: `aregoland-contact-request-${p.deviceId}`,
+        }, { screen: 'contacts' });
+      }
+    };
+
+    const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: InboxProofContext) => {
       try {
         const msg = JSON.parse(e.data as string);
 
@@ -569,7 +662,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Absage waere selbst eine Auskunft.
         //
         // `auth` ist die vom Umschlag BEGLAUBIGTE Absender-Kennung und reist als
-        // Parameter, nie als Feld im Rumpf (1536, **S17**).
+        // Parameter, nie als Feld im Rumpf (1536, **S17**). Ebenso
+        // `auth.serverFrame` (1859): gesetzt allein von `ws.onmessage`, nach
+        // gerechneter Beglaubigung — ein weitergereichter innerer Rahmen hat sie nie.
         if (!admitInboxMessage(msg?.type, auth).pass) return;
 
         // Auth-Handshake Antwort
@@ -1396,12 +1491,6 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Verwalter: Kind hat FSK hochgestuft
         if (msg.type === 'child_fsk_upgraded' && msg.child_id) {
           child.handleChildFskUpgraded(msg);
-          return;
-        }
-
-        // Kind: Verwalter hat Profil aktualisiert (legacy)
-        if (msg.type === 'child_profile_updated') {
-          child.handleChildProfileUpdated(msg);
           return;
         }
 
@@ -3272,15 +3361,43 @@ export function useInboxListener(args: InboxListenerArgs) {
             }
             let displayName = p.displayName;
             let alId = p.al_id;
+            // 1859: the proof of a redeemed code travels in the same sealed part.
+            let pairingProofRaw: unknown = null;
             if (symSealed && identity?.privateKeyJwk) {
               try {
                 const json = await decryptStringFromSender(
                   identity.privateKeyJwk, identity.deviceId, symSealed,
                 );
-                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
+                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
                 if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
+                pairingProofRaw = parsed.pairing_proof;
               } catch { /* Klartext-Fallback */ }
+            }
+
+            // 1859: WHY may this sender become a mutual contact? Either he proves
+            // the secret of one of my codes, or I asked exactly him — the frame
+            // itself is the server's (the gate let only an attested one in).
+            // Neither: no connection. A sender who is already a contact changes
+            // nothing here (his name and anchor are not the frame's to rewrite);
+            // anybody else becomes at most a REQUEST — the one way a pairing
+            // from an older app still arrives visibly instead of connecting one
+            // side only — and only if the server says a request would have got
+            // through (block, "no requests from strangers").
+            const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw) : 'none';
+            if (evidence === 'none') {
+              const known = loadContacts().some((c) => c.deviceId === p.deviceId)
+                && getContactStatus(p.deviceId) !== 'removed';
+              if (known) {
+                console.warn('[1859] sym_pairing ohne Nachweis von einem Kontakt — nichts geändert');
+                return;
+              }
+              if ((msg as { request_allowed?: unknown }).request_allowed !== true) {
+                console.warn('[1859] sym_pairing ohne Nachweis verworfen');
+                return;
+              }
+              await showContactRequest(p, displayName, alId);
+              return;
             }
 
             const alreadyMutual = getContactStatus(p.deviceId) === 'mutual';
@@ -3377,81 +3494,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               } catch { /* Klartext-Fallback */ }
             }
 
-            // 437: Bereits gegenseitiger Kontakt → keine (Rück-)Anfrage nötig.
-            // Muss VOR dem FSK-Bridge-Zweig stehen, sonst meldet ein gelocktes
-            // Kind das Echo (die Gegenseite schickt nach dem beidseitigen
-            // Verbinden ihrerseits eine Kontakt-Anfrage zurück) erneut an seine
-            // Verwalter — eine Doppel-Anfrage in der Verwalter-Inbox.
-            if (getContactStatus(p.deviceId) === 'mutual') return;
-            // 1377f: Ohne Grund für das Paar hält die App des Absenders eine
-            // Anfrage bis zu 30 Tage und schickt sie einmal am Tag wieder — sie
-            // erfährt ja nicht, ob sie ankam (und soll auch nicht erfahren, ob sie
-            // abgelehnt wurde, P9). Eine hier abgelehnte Anfrage wird darum still
-            // übergangen, und eine schon wartende nicht noch einmal gemeldet.
-            if (isContactRequestDeclined(p.deviceId)) return;
-            const anfrageWartetSchon = !!getContactRequest(p.deviceId);
-
-            // FSK-Treppe (343d / 437i): Auf Kind-Konten richtet sich die eingehende
-            // Anfrage nach der FSK-Stufe.
-            // • FSK 0/6 (isChildLocked): Die Anfrage wird dem Kind NICHT angezeigt,
-            //   sondern an die Verwalter weitergereicht (Bridge, 302 — Verwalter
-            //   entscheidet Ja/Nein).
-            // • FSK 12: nicht mehr gelockt (437i) — das Kind entscheidet selbst
-            //   (fällt durch zur normalen Anzeige unten); der Verwalter wird beim
-            //   Entscheiden informiert (notifyGuardianOfDecision, child-decision-log).
-            // • FSK 16+: kein Hardlock — normale Anzeige, Verwalter nicht involviert.
-            if (isChildLocked()) {
-              // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",
-              // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
-              // die treffende Formulierung; angenommen wird über denselben
-              // signierten approve-contact-Pfad.
-              forwardStrangerRequestToGuardians({
-                fromDeviceId: p.deviceId,
-                fromDisplayName: wireName(displayName),
-                fromPublicKeyJwk: p.publicKeyJwk,
-                kind: 'connect',
-              });
-              return;
-            }
-
-            addContactRequest({
-              deviceId: p.deviceId,
-              displayName: wireName(displayName),
-              publicKeyJwk: p.publicKeyJwk,
-              receivedAt: Date.now(),
-              ...(alId ? { alId } : {}),
-              // 454k: das Bundle des Anfragenden mit der Anfrage aufheben; beim
-              // ANNEHMEN wird daraus die geprüfte Signal-Linie aufgebaut.
-              ...(p.signalBundle ? { signalBundle: p.signalBundle } : {}),
-              // 635 (Schicht 2): Konto-Schlüssel mit aufheben; beim ANNEHMEN per
-              // TOFU an den Kontakt binden (stabiler Identitäts-Anker).
-              // 1559: die NACHWEISE reisen mit, sonst wäre der Anker beim
-              // Annehmen nicht mehr prüfbar. Geprüft wird dort, wo gebunden wird
-              // (App.tsx, `handleAcceptContactRequest`) — hier liegt er nur.
-              // Aufgezählt wird in `carriedAccountAnchor` und nicht hier: von
-              // Hand aufgezählt sieht ein halber Nachweis vollständig aus.
-              ...carriedAccountAnchor(p),
-            });
-            setContactsVersion((v) => v + 1);
-            setChatListVersion((v) => v + 1);
-            if (anfrageWartetSchon) return; // 1377f: dieselbe Anfrage — kein zweiter Hinweis
-
-            // 363z: Echten Namen zeigen (nie die nackte ID) und den Toast
-            // antippbar machen — Tap öffnet den Antwort-Dialog (vorher passierte
-            // beim Antippen nichts).
-            const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName });
-            setToast({
-              text: `${reqName} möchte sich mit dir verbinden`,
-              type: 'info',
-              onClick: () => openContactRequest(p.deviceId),
-            });
-            if (readNotifSettings().push) {
-              postAppNotification('Kontakt-Anfrage', {
-                body: `${reqName} möchte sich mit dir verbinden`,
-                icon: '/favicon.ico',
-                tag: `aregoland-contact-request-${p.deviceId}`,
-              }, { screen: 'contacts' });
-            }
+            await showContactRequest(p, displayName, alId);
           })();
           return;
         }
@@ -3651,6 +3694,11 @@ export function useInboxListener(args: InboxListenerArgs) {
           return;
         }
 
+        // 1859: Only the family handover exists. The server builds this frame
+        // solely for a pair it knows as guardian and child, and the gate let
+        // only an attested one in. The form without `family` has no sender any
+        // more — it was the stranger's way to become a contact.
+        if (!msg.family) { console.warn('[1859] contact_reverse ohne Familie verworfen'); return; }
         if (isNonceUsed(p.n)) return;
         if (isBlocked(p.deviceId)) return;
         // 454r: ID↔Schlüssel-Bindung (async) prüfen, BEVOR der Kontakt aus dem
@@ -3666,8 +3714,6 @@ export function useInboxListener(args: InboxListenerArgs) {
         try {
         markNonceUsed(p.n);
 
-        const isFamily = !!msg.family;
-        const prevStatus = getContactStatus(p.deviceId);
         const rid = identity ? deriveRoomId(identity.deviceId, p.deviceId) : null;
         // 417n: rohe Geräte-ID als „Name" → AL-ID statt langer Hex-ID anzeigen.
         // 448bd: saveContact ist Last-Write-Wins über addedAt — jeder
@@ -3705,63 +3751,26 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Wieder-Verbinden-Pfad, damit der erste Chat/Anruf über Signal läuft.
         void learnPairedSignalBundle(p);
 
-        if (isFamily) {
-          updateContactStatus(p.deviceId, 'mutual');
+        // 1859: only the family handover reaches this point (see above).
+        updateContactStatus(p.deviceId, 'mutual');
 
-          if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
-            if (!existing) {
-              savePersistedChat({
-                id: p.deviceId, name: pName, avatarUrl: '',
-                isGroup: false, lastMessage: '', roomId: rid,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                sortKey: Date.now(), unreadCount: 0,
-              });
-            }
-            manager.ensureFreshConnection(rid);
-          }
-        } else if (prevStatus === 'removed') {
-          updateContactStatus(p.deviceId, 'pending');
-
-          if (rid) {
-            const history = loadHistory(rid);
-            history.push({
-              id: `sys-${Date.now()}`,
-              text: `${pName} hat dich erneut als Kontakt hinzugefügt. Füge ${pName} zurück hinzu um wieder schreiben zu können.`,
-              sender: 'them', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              status: 'read', type: 'text',
+        if (rid) {
+          const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
+          if (!existing) {
+            savePersistedChat({
+              id: p.deviceId, name: pName, avatarUrl: '',
+              isGroup: false, lastMessage: '', roomId: rid,
+              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              sortKey: Date.now(), unreadCount: 0,
             });
-            saveHistory(rid, history);
-            manager.ensureFreshConnection(rid);
           }
-        } else if (prevStatus === 'mutual') {
-          // Bereits gegenseitig → nichts ändern
-        } else {
-          if (prevStatus !== 'pending') {
-            updateContactStatus(p.deviceId, 'pending');
-          }
-
-          if (rid) {
-            const existing = loadPersistedChats().find((c) => c.id === p.deviceId);
-            if (!existing) {
-              savePersistedChat({
-                id: p.deviceId, name: pName, avatarUrl: '',
-                isGroup: false, lastMessage: '', roomId: rid,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                sortKey: Date.now(), unreadCount: 0,
-              });
-            }
-            manager.ensureFreshConnection(rid);
-          }
+          manager.ensureFreshConnection(rid);
         }
 
         setContactsVersion((v) => v + 1);
         setChatListVersion((v) => v + 1);
 
-        const toastText = isFamily
-          ? `${pName} wurde als Familienkontakt hinzugefügt`
-          : `${pName} hat dich als Kontakt hinzugefügt`;
-        setToast({ text: toastText, type: 'info' });
+        setToast({ text: `${pName} wurde als Familienkontakt hinzugefügt`, type: 'info' });
         if (readNotifSettings().push) {
           postAppNotification('Neuer Kontakt', {
             body: `${pName} hat dich als Kontakt hinzugefügt`,
@@ -3810,9 +3819,26 @@ export function useInboxListener(args: InboxListenerArgs) {
       const ws = new WebSocket(signalingWsUrl());
       currentWs = ws;
       (window as any).__aregolandWs = ws;
+      const frameHex = createFrameKey();
+      frameKeys.set(ws, { hex: frameHex, key: importFrameKey(frameHex) });
 
       ws.onopen = () => { void handleOpen(ws).catch(() => {}); };
-      ws.onmessage = (e) => handleMessage(ws, e);
+      // 1859: A frame that ends in the server's attestation is checked before it
+      // is handled — the check is asynchronous (WebCrypto). Frames behind it wait
+      // in `inOrder`, so the order in which frames arrive stays the order in
+      // which they are handled; with nothing to check, nothing waits.
+      let inOrder: Promise<void> | null = null;
+      ws.onmessage = (e) => {
+        const attestedLooking = splitServerFrame(e.data) !== null;
+        if (!attestedLooking && !inOrder) { handleMessage(ws, e); return; }
+        const step = async () => {
+          const serverFrame = attestedLooking && await isServerFrame(e.data, frameKeys.get(ws)?.key ?? null);
+          handleMessage(ws, e, serverFrame ? { serverFrame: true } : undefined);
+        };
+        const next: Promise<void> = (inOrder ?? Promise.resolve()).then(step).catch(() => {});
+        inOrder = next;
+        void next.then(() => { if (inOrder === next) inOrder = null; });
+      };
       ws.onerror = () => {};
       ws.onclose = () => {
         // Aufgabe 310: Reconnect nur planen, wenn der aktive Socket gekappt wird.

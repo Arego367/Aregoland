@@ -7,6 +7,9 @@
 //         vom Server KEIN child_profile_sync. Die dauerhafte Nachholung leistet
 //         die client-seitige Hold-und-Pull-Outbox (guardian-delivery-outbox.ts),
 //         die dieser server-only Smoke nicht abdeckt.
+// Test 1b (1859): Die Befehlsform verlangt eine NACHGEWIESENE Verwalter-Sitzung —
+//         der Rahmen geht beglaubigt hinaus, und eine bloß behauptete Kennung
+//         darf diese Beglaubigung nicht bekommen.
 // Test 3 (1707): … deren Zustellung aber durch den Server muss. Die gehaltene
 //         Relay-Form (`encrypted_profile`, Leitung ohne Sitzung) erreicht das
 //         Kind; die Befehlsform ohne Sitzung geht nirgends hin. Gegenprobe:
@@ -98,8 +101,8 @@ try {
 
   // 1353d: `/child-link` verlangt auch die Unterschrift des Verwalters — die
   // Eltern-Seite braucht darum ein echtes Schlüsselpaar statt einer erfundenen
-  // Kennung. Für den Profil-Relay selbst bleibt sie unverändert unsigniert
-  // (`new Device(PARENT)` ohne Identität), genau das prüft dieser Test.
+  // Kennung. 1859: Für die Befehlsform meldet sich der Verwalter jetzt WIE DIE
+  // APP signiert an — eine unsignierte Sitzung wird unten als Gegenprobe gefahren.
   const parentIdent = await makeChildIdentity();
   const PARENT = parentIdent.id;
   const childIdent = await makeChildIdentity();
@@ -112,8 +115,17 @@ try {
 
   // ── Test 1: Kind online beim Save -> Live-Sync ──────────────────────────
   console.log('--- Test 1: Kind online, Live-Sync ---');
-  const parent = new Device(PARENT); await parent.connect(18);
+  const parent = new Device(PARENT, parentIdent); await parent.connect(18);
   const childDev = new Device(CHILD, childIdent); await childDev.connect(0);
+
+  // 1859: Gegenprobe zuerst — dieselbe Befehlsform von einer Sitzung, die die
+  // Verwalter-Kennung nur BEHAUPTET, erreicht das Kind nicht. Der echte Rahmen
+  // gleich danach zeigt, dass die Leitung zum Kind trägt.
+  const claimed = new Device(PARENT); await claimed.connect(18);
+  claimed.send({ type: 'child_profile_sync', child_id: CHILD, encrypted_profiles: { [CHILD]: 'PWv1::claimed-guardian' } });
+  await new Promise((r) => setTimeout(r, 300));
+  assertEq(childDev.received('child_profile_sync').length, 0, '1859: behauptete Verwalter-Kennung erreicht das Kind nicht');
+  claimed.disconnect();
 
   // 368h: Das Profil läuft Ende-zu-Ende (PWCv1). Der Verwalter liefert pro
   // Empfänger einen Ciphertext; der Server leitet nur den passenden weiter und
@@ -158,7 +170,12 @@ try {
   assertEq(caught.length, 0, '483l: kein Server-Replay beim Reconnect (Puffer ausgebaut)');
 
   // ── Test 3 (1707): die GEHALTENE Zustellung erreicht das Kind ──────────
-  // Die Outbox des Verwalters stellt über `relayToInbox` zu: eine eigene,
+  // 1859: Die App schickt die gehaltene Zustellung nicht mehr so — sie geht über
+  // die eigene nachgewiesene Leitung in der Befehlsform, und das Kind nimmt nur
+  // noch den beglaubigten Rahmen an. Der Server bleibt aber ein blinder Relay
+  // für eine Leitung, die in `inbox:<Kind>` sendet (ein Gerät auf altem Stand
+  // tut das weiter), und genau das hält dieser Teil fest.
+  // Die Outbox des Verwalters stellte über `relayToInbox` zu: eine eigene,
   // NICHT angemeldete Leitung tritt `inbox:<Kind>` bei und sendet die
   // Relay-Form — ein einzelnes `encrypted_profile`, kein `encrypted_profiles`.
   // Dieser Rahmen trägt denselben Typ wie der Server-Befehl. Fing der Server

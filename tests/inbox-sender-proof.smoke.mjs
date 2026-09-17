@@ -201,6 +201,36 @@ for (const t of attestiert) {
     `${t} bleibt auch mit beglaubigtem Absender zu`);
 }
 
+// ── Abschnitt 4s: `server-attested` haengt an der Leitung, nicht am Absender ──
+// 1859: Ein Rahmen, den der SERVER baut, hat keinen beglaubigten Absender — er
+// hat die Beglaubigung des Servers fuer genau diese Verbindung. Die setzt allein
+// `ws.onmessage` nach gerechnetem MAC; eine beglaubigte Absender-Kennung aus
+// einem inneren Umschlag ersetzt sie nicht, sonst liesse ein Hausmitglied sich
+// als Server ausgeben. Wieder zuerst am mitgegebenen Eintrag gemessen.
+const serverProbe = { kind: 'server-attested', why: 'Pruefstand: ein Eintrag, der die Beglaubigung des Servers verlangt.', where: 'Pruefstand' };
+halt('4e server-attested ohne Beglaubigung ist zu',
+  admitByProof(serverProbe).pass === false
+  && admitByProof(serverProbe, {}).pass === false
+  && admitByProof(serverProbe, { serverFrame: false }).pass === false
+  && admitByProof(serverProbe, { serverFrame: 'true' }).pass === false,
+  'ein Eintrag, der die Beglaubigung des Servers verlangt, kam ohne durch — das ist genau der hineinrelayte Rahmen');
+halt('4f server-attested mit beglaubigtem ABSENDER bleibt zu',
+  admitByProof(serverProbe, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === false,
+  'eine Absender-Kennung aus einem inneren Umschlag oeffnete, was nur der Server sagen darf');
+halt('4g server-attested mit Beglaubigung offen',
+  admitByProof(serverProbe, { serverFrame: true }).pass === true,
+  'ein beglaubigter Server-Rahmen kommt nicht durch — der Riegel riegelte die eigene App ab');
+
+const serverAttestiert = [...eintraege].filter((t) => INBOX_SENDER_PROOF[t].kind === 'server-attested');
+for (const t of serverAttestiert) {
+  halt(`4h ${t} ohne Beglaubigung zu`,
+    admitInboxMessage(t).pass === false && admitInboxMessage(t, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass === false,
+    `${t} verlangt die Beglaubigung des Servers und kam ohne durch`);
+  halt(`4i ${t} mit Beglaubigung offen`,
+    admitInboxMessage(t, { serverFrame: true }).pass === true,
+    `${t} bleibt auch als beglaubigter Server-Rahmen zu`);
+}
+
 // ── Abschnitt 5: `never` ist zu, egal wer sendet ────────────────────────────
 // Manche Zweige sind durch keinen Nachweis richtig zu machen: ein Geraet loescht
 // sich nie auf Zuruf von aussen (Aras, 1131q). Dafuer gibt es `never`, und der
@@ -250,7 +280,7 @@ halt('6b die Liste schrumpft ehrlich', offenJetzt.length <= OFFEN_BEIM_BAU.size,
 // ── Abschnitt 7: Jede Entscheidung traegt ihren Grund ───────────────────────
 // Ein Eintrag ohne Begruendung ist eine Behauptung, keine Entscheidung — und der
 // Naechste kann ihn weder pruefen noch abraeumen.
-const ARTEN = new Set(['none', 'branch-verifies', 'local-anchor', 'attested', 'never', 'open']);
+const ARTEN = new Set(['none', 'branch-verifies', 'local-anchor', 'attested', 'server-attested', 'never', 'open']);
 // `local-anchor` ist die schwaechere Schwester von `branch-verifies`: eine
 // Pruefung gegen eine LOKALE Liste (eigene Verwalter, eigene Kinder, eigene
 // Kontakte, eigener Hausstand). Sie beweist den Absender NICHT — sie nimmt ihm
@@ -264,14 +294,14 @@ for (const [t, e] of Object.entries(INBOX_SENDER_PROOF)) {
   // wo der Riegel gebaut wird (etwa 1859a fuer die server-gebauten Rahmen).
   // Verlangt ist eine Schritt-Nummer, kein bestimmtes Deckblatt.
   if (e.kind === 'open' && !/^[0-9]{3,5}[a-z]{1,2}$/.test(String(e.step ?? ''))) ohneSchritt.push(t);
-  if ((e.kind === 'branch-verifies' || e.kind === 'local-anchor') && (typeof e.where !== 'string' || !e.where.trim())) ohneStelle.push(t);
+  if ((e.kind === 'branch-verifies' || e.kind === 'local-anchor' || e.kind === 'server-attested') && (typeof e.where !== 'string' || !e.where.trim())) ohneStelle.push(t);
 }
 halt('7a jede Art ist eine bekannte', falscheArt.length === 0, `unbekannte Nachweis-Art bei: ${falscheArt.join(', ')}`);
 halt('7b jeder Eintrag traegt seinen Grund', ohneGrund.length === 0, `ohne brauchbare Begruendung: ${ohneGrund.join(', ')}`);
 halt('7c jeder offene Eintrag nennt seinen Schritt', ohneSchritt.length === 0,
   `'open' ohne Schritt-Nummer: ${ohneSchritt.join(', ')} — ein offener Riegel ohne Abholer bleibt liegen`);
 halt('7d jede Selbstpruefung nennt ihre Stelle', ohneStelle.length === 0,
-  `'branch-verifies'/'local-anchor' ohne Angabe wo: ${ohneStelle.join(', ')} — sonst ist die Selbstpruefung eine Behauptung`);
+  `'branch-verifies'/'local-anchor'/'server-attested' ohne Angabe wo: ${ohneStelle.join(', ')} — sonst ist die Selbstpruefung eine Behauptung`);
 
 console.log();
 if (rot) {

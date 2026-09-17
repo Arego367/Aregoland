@@ -350,7 +350,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     }) as LinkedChild),
   );
   // Aufgabe 79: Live-Refresh, wenn ein anderes Gerät desselben Verwalters ein
-  // Kind verknüpft/umbenennt (Server-Push `child_linked`/`child_profile_updated`).
+  // Kind verknüpft (Server-Push `child_linked`).
   const [familyRefreshBump, setFamilyRefreshBump] = useState(0);
   // 593a: Verwalter-Beziehung ändern (Kind verknüpfen/lösen, Kind-Einstellungen)
   // ist eine kritische Aktion — nur auf einem EUDI-bestätigten Gerät; der Server

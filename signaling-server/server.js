@@ -110,6 +110,7 @@ import { WebSocketServer } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe, ladeFreigabeSchluessel } from './transfer-approval.js';
+import { attestFrame, readFrameKey } from './server-frame-proof.js';
 import {
   testConnection as testStorage,
   uploadFile,
@@ -10155,7 +10156,7 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
  * `helper_sub`) und stand in `onlineUsers` nur mit, ohne je etwas daraus zu
  * brauchen.
  */
-function sendToProvenSessions(deviceId, payload) {
+function sendToProvenSessions(deviceId, payload, opts = {}) {
   const sockets = onlineUsers.get(deviceId);
   if (!sockets) return false;
   let delivered = false;
@@ -10163,9 +10164,26 @@ function sendToProvenSessions(deviceId, payload) {
     if (ws.readyState !== 1) continue;
     const session = wsSessions.get(ws);
     if (!session || !session.auth_owner || session.device_id !== deviceId) continue;
-    try { ws.send(payload); delivered = true; } catch {}
+    try { ws.send(opts.attest ? attestedFor(ws, payload) : payload); delivered = true; } catch {}
   }
   return delivered;
+}
+
+/**
+ * 1859: The text as THIS connection receives it when the server speaks for
+ * itself — with the `srv` attestation appended, keyed by the secret the app
+ * sent in its own proven `auth` (`server-frame-proof.js`). A connection
+ * without proof or without a key gets the plain text: the frame still
+ * arrives, it just does not count as the server's word there.
+ *
+ * Opt-in per call site, never for every frame: a handler that forwards a
+ * frame whose `type` a client chose must not be able to lend it the server's
+ * voice.
+ */
+function attestedFor(ws, text) {
+  const session = wsSessions.get(ws);
+  if (!session || !session.auth_owner || !session.frame_key) return text;
+  return attestFrame(session.frame_key, text);
 }
 
 // Die anderen Geräte desselben Kontos tragen ab sofort dieselbe neue AL-ID. Sind
@@ -10247,7 +10265,9 @@ function notifyGuardiansOfAlIdChange(deviceId, alId) {
       // verfänglichste der beiden: sie trägt Geräte-ID, AL-ID UND Stufe eines
       // KINDES, und das Kind steht nie im Verzeichnis (R4). Wer bloß die
       // Geräte-ID eines Verwalters kannte, bekam sie hier frei Haus.
-      const delivered = sendToProvenSessions(id, payload);
+      // 1859: attested — the guardian's app takes this frame only as the
+      // server's own word (`child_profile_self_edit` in inbox-sender-proof.ts).
+      const delivered = sendToProvenSessions(id, payload, { attest: true });
       // Offline → nur der inhaltsfreie Weck-Ruf, kein Server-Puffer (eiserne Regel).
       // „Offline" heißt seither auch: keine BEWIESENE Sitzung offen. Der Weck-Ruf
       // ist genau der richtige Rückfall — er sagt nichts, er holt den Verwalter
@@ -10926,14 +10946,16 @@ function purgeForcedAlIdNotices() {
 // Multi-Device-Fallback, KEIN Puffer. Harte Regel (Aregoland.md): Server ist
 // Vermittler, nie Speicher. Bei offline-Empfänger wiederholt der Sender selbst
 // (Client-Outbox + Presence-Weckruf, siehe 371c). buffered ist immer false.
-function deliverLiveOnly(targetDeviceId, raw) {
+function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
   const text = typeof raw === 'string' ? raw : raw.toString();
+  // 1859: `attest` — this frame is the server's own word (see `attestedFor`).
+  const out = (s) => (opts.attest ? attestedFor(s, text) : text);
   let delivered = 0;
   const direct = onlineUsers.get(targetDeviceId);
   if (direct && direct.size > 0) {
     for (const s of direct) {
       if (s.readyState === 1) {
-        try { s.send(text); delivered++; } catch { /* ignore */ }
+        try { s.send(out(s)); delivered++; } catch { /* ignore */ }
       }
     }
   }
@@ -10944,7 +10966,7 @@ function deliverLiveOnly(targetDeviceId, raw) {
   if (fallback) {
     for (const s of fallback.sockets) {
       if (s.readyState === 1) {
-        try { s.send(text); delivered++; } catch { /* ignore */ }
+        try { s.send(out(s)); delivered++; } catch { /* ignore */ }
       }
     }
     if (delivered > 0) {
@@ -14352,14 +14374,15 @@ function childSwitchesSignedValues(nicknameSelfEdit, callsEnabled, maxCallPartic
  * Online → WebSocket, offline → inhaltsfreier Weck-Ruf (379a: kein Inbox-Puffer
  * mehr). `excludeId` lässt das auslösende Gerät aus.
  */
-function pushToGuardianDevices(guardianDeviceId, payload, excludeId) {
+function pushToGuardianDevices(guardianDeviceId, payload, excludeId, opts = {}) {
   const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
   for (const id of getLinkedDeviceIds(guardianDeviceId)) {
     if (excludeId && id === excludeId) continue;
     const sockets = onlineUsers.get(id);
     let delivered = false;
     if (sockets) {
-      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(data); delivered = true; } catch {} } }
+      // 1859: `attest` — see `attestedFor`.
+      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(opts.attest ? attestedFor(ws, data) : data); delivered = true; } catch {} } }
     }
     // 379a: offline → kein 24-h-Puffer mehr, nur Weck-Ruf. Das auslösende Gerät
     // reicht die Änderung beim nächsten direkten Treffen über den Geräte-Sync nach.
@@ -15064,8 +15087,24 @@ const server = createServer(async (req, res) => {
       // opak weiter (sieht nur Ciphertext, der Payload trägt keinen Namen mehr).
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
         ? parsed.sealed : null;
-      const envelope = JSON.stringify({ type: 'sym_pairing', payload, ...(sealed ? { sealed } : {}) });
-      const result = deliverLiveOnly(targetId, envelope);
+      // 1859: Would the same sender get a CONTACT REQUEST through to this target?
+      // The target's app needs the answer for exactly one case: a pairing that
+      // carries no proof of a redeemed code (a sender on an older version) is
+      // shown there as a request instead of a connection — and a request has
+      // to pass the same two gates as `/contact-request` (block, switch), or
+      // this endpoint would be the way around them. The flag says only that;
+      // the sender learns nothing of it (S10).
+      const policyRowsSym = db.exec(`SELECT accept_unknown_requests FROM user_auth WHERE device_id = ?`, [targetId]);
+      const requestsOff = !!(policyRowsSym.length && policyRowsSym[0].values.length && policyRowsSym[0].values[0][0] === 0);
+      const requestAllowed = !requestsOff && !isContactBanned(targetId, senderId);
+      const envelope = JSON.stringify({
+        type: 'sym_pairing',
+        payload,
+        ...(sealed ? { sealed } : {}),
+        ...(requestAllowed ? { request_allowed: true } : {}),
+      });
+      // 1859: attested — the target takes a pairing only as the server's word.
+      const result = deliverLiveOnly(targetId, envelope, { attest: true });
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: `delivered` nur mit Grund (`zustellAuskunft`), sonst `null` —
       // dieselbe Antwort für online, offline und unbekannt. `viaFallback` ist
@@ -15183,7 +15222,9 @@ const server = createServer(async (req, res) => {
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
         ? parsed.sealed : null;
       const envelope = JSON.stringify({ type: 'contact_request', payload, ...(sealed ? { sealed } : {}) });
-      const result = deliverLiveOnly(targetId, envelope);
+      // 1859: attested — the four gates above (signature, rate, block, switch)
+      // hold only if the target cannot be reached around them by the relay.
+      const result = deliverLiveOnly(targetId, envelope, { attest: true });
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: `delivered` nur mit Grund. Kommt die Anfrage aus einem Haus, nennt
       // der Absender es (`space_id`) — das ist der Grund aus Zeile 2 in 1377h.
@@ -25157,72 +25198,11 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /child-profile — Verwalter ändert Name des Kindes ──────────────────
-  if (req.method === 'POST' && req.url === '/child-profile') {
-    try {
-      const body = await readBody(req);
-      const { child_id, parent_id, firstName, lastName, nickname } = JSON.parse(body);
-      if (!child_id || !parent_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_id und parent_id erforderlich' }));
-        return;
-      }
-      // Prüfen ob parent_id tatsächlich Verwalter ist — 1046: kontoweit, sonst
-      // scheitert der Verwalter, sobald er das Zweitgerät des Kindes anspricht.
-      const rows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ?`, [child_id]);
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'child_not_found' }));
-        return;
-      }
-      const { v1, v2 } = getAccountGuardians(child_id);
-      if (!isGuardianMatch(parent_id, v1, v2)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_guardian', message: 'Du bist kein Verwalter dieses Kindes' }));
-        return;
-      }
-      // 987e (Aras 987d: „gilt für alles, insbesondere für 17-Jährige"): Ab FSK 12
-      // ändert nur noch das Kind selbst sein Profil. Vorher hatte dieser Weg gar
-      // kein Alters-Gate — ein Verwalter konnte den Namen eines 17-Jährigen
-      // umschreiben. Wer eigenständig ist, heißt nicht, wie ein anderer es einträgt.
-      // Der Haupt-Weg (E2E `child_profile_sync`) hat denselben Riegel auf dem
-      // Kind-Gerät; dieser Endpunkt ist nur noch der Alt-Client-Rest (368j).
-      if (isChildSelfDetermined(child_id)) {
-        denyChildSelfDetermined(res, 'Ab FSK 12 ändert nur das Kind selbst sein Profil — kein Verwalter-Eingriff.');
-        return;
-      }
-      // Aufgabe 368j (A3): Der Kind-Name wird NICHT mehr im Server-Klartext
-      // (user_directory) abgelegt. Der dauerhafte Name läuft Ende-zu-Ende —
-      // Device-Sync zwischen den eigenen Verwalter-Geräten (368i) und PWCv1 ans
-      // Kind / den zweiten Verwalter (368h). Dieser Endpoint dient nur noch der
-      // Live-Benachrichtigung des Kindes (transienter Relay, kein Speicher) und
-      // bleibt für Alt-Clients erhalten; neue Clients rufen ihn nicht mehr auf.
-
-      // Kind per WebSocket benachrichtigen
-      const notify = JSON.stringify({ type: 'child_profile_updated', firstName, lastName, nickname });
-      const childSockets = onlineUsers.get(child_id);
-      let delivered = false;
-      if (childSockets) {
-        for (const ws of childSockets) { if (ws.readyState === 1) { ws.send(notify); delivered = true; } }
-      }
-      if (!delivered) wakeupTargetDevices(child_id); // 379a: kein Puffer, nur Weck-Ruf
-
-      // Aufgabe 79 (Sub b): Profiländerung an die ANDEREN Geräte des Verwalters
-      // spiegeln (child_id inklusive, das auslösende Gerät ausgenommen) — so
-      // zeigt das zweite Gerät den neuen Namen ohne Reload.
-      pushToGuardianDevices(
-        parent_id,
-        JSON.stringify({ type: 'child_profile_updated', child_id, firstName, lastName, nickname }),
-        parent_id
-      );
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
+  // 1859: `POST /child-profile` is gone. It took `parent_id` from the body
+  // without any proof and built `child_profile_updated` from the plain names
+  // in it — anyone who knew a child's id could make the server push a name to
+  // the child. No app has called it since 368j: the profile travels end to
+  // end (`child_profile_sync`).
 
   // ── POST /fsk/self-set — ein Konto setzt seine eigene Stufe (1714) ─────────
   //
@@ -32053,6 +32033,11 @@ wss.on('connection', (ws, req) => {
       // mitgeführt, damit gated Pfade (z.B. 202g Call-Mitgliedschaft) eine
       // bewiesene ID von einer bloß behaupteten unterscheiden können.
       const session = { device_id: deviceId, fsk_stufe: fskStufe, auth_owner: authOwner };
+      // 1859: the connection's own key for frames the server attests
+      // (`server-frame-proof.js`). Only on a proven session — an unproven one
+      // receives nothing from the server that would need it.
+      const frameKey = authOwner ? readFrameKey(msg.frame_key) : null;
+      if (frameKey) session.frame_key = frameKey;
       // 1227c: Aregoland-Desktop-Sessions zusätzlich in desktopSessions
       // registrieren, damit Cross-Device-Bridge-Anfragen die richtige WS
       // finden. Anfragen-Backlog wird im selben Schritt an die Anfrager-Inboxen
@@ -32753,7 +32738,10 @@ wss.on('connection', (ws, req) => {
     // gespeichert wurde, kam darum nie an. Sie gehört in den Relay darunter.
     if (msg.type === 'child_profile_sync' && msg.encrypted_profiles !== undefined) {
       const session = wsSessions.get(ws);
-      if (!session) return;
+      // 1859: only a PROVEN session. The frame below goes out attested, so the
+      // child takes it as the server's word that a guardian sent it — a claimed
+      // id must not get that far.
+      if (!session || !session.auth_owner) return;
       const childId = String(msg.child_id ?? '');
       if (!childId) return;
 
@@ -32798,7 +32786,7 @@ wss.on('connection', (ws, req) => {
       const sockets = onlineUsers.get(childId);
       if (sockets) {
         for (const s of sockets) {
-          if (s.readyState === 1) { try { s.send(payload); delivered = true; } catch {} }
+          if (s.readyState === 1) { try { s.send(attestedFor(s, payload)); delivered = true; } catch {} }
         }
       }
       if (!delivered) wakeupTargetDevices(childId);
@@ -32813,7 +32801,8 @@ wss.on('connection', (ws, req) => {
     // ── Kind sendet erlaubte Profiländerungen (Self-Edit) ────────────────────
     if (msg.type === 'child_profile_self_edit') {
       const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
+      // 1859: only a PROVEN session — the frame goes out attested (see above).
+      if (!session?.auth_owner || !session.is_child || !session.guardians?.length) return;
 
       // FSK prüfen für Berechtigungen
       const fskRows = db.exec(`SELECT fsk_stufe FROM user_auth WHERE device_id = ?`, [session.device_id]);
@@ -32836,8 +32825,45 @@ wss.on('connection', (ws, req) => {
       // An alle Verwalter senden — Aufgabe 79 (Sub b): inkl. ALLER verknüpften
       // Geräte jedes Verwalters, nicht nur der einen gespeicherten ID.
       for (const parentId of session.guardians) {
-        pushToGuardianDevices(parentId, payload);
+        pushToGuardianDevices(parentId, payload, undefined, { attest: true });
       }
+      return;
+    }
+
+    // ── 1859: family contact handover (`contact_reverse`) ─────────────────────
+    //
+    // Right after a guardian link, each side hands its own contact card to the
+    // other so both have each other as a contact. That frame used to go over
+    // the open relay, and the receiving adult took it from anyone: a stranger
+    // entered himself as a MUTUAL contact, and the victim joined the pair room
+    // with him (1298 step C). Now it goes through here, and the server says it
+    // only for a pair it knows as guardian and child — in either direction —
+    // and only for the card of the proven sender itself.
+    //
+    // Live only, like every other inbox delivery: an offline target gets a
+    // content-free wake-up, and the sender repeats (use-child-actions.ts).
+    // Only the new shape (`target_id`). The old shape — relayed into the
+    // target's inbox room by a device on an older version — falls through to
+    // the relay below unchanged; a receiver on the current version no longer
+    // takes it, because it is not attested.
+    if (msg.type === 'contact_reverse' && typeof msg.target_id === 'string') {
+      const session = wsSessions.get(ws);
+      if (!session?.auth_owner) return;
+      const senderId = session.device_id;
+      const targetId = sanitizeId(String(msg.target_id ?? ''));
+      const payload = typeof msg.payload === 'string' && msg.payload.length <= 16384 ? msg.payload : null;
+      if (!targetId || !payload || targetId === senderId) return;
+      let card;
+      try { card = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { card = null; }
+      if (!card || typeof card.deviceId !== 'string' || sanitizeId(card.deviceId) !== senderId) return;
+      const ofTarget = getAccountGuardians(targetId);
+      const ofSender = getAccountGuardians(senderId);
+      const family = isGuardianMatch(senderId, ofTarget.v1, ofTarget.v2)
+        || isGuardianMatch(targetId, ofSender.v1, ofSender.v2);
+      if (!family) return;
+      const envelope = JSON.stringify({ type: 'contact_reverse', payload, family: true });
+      const result = deliverLiveOnly(targetId, envelope, { attest: true });
+      if (!result.delivered) wakeupTargetDevices(targetId);
       return;
     }
 

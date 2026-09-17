@@ -159,8 +159,8 @@ try {
     200, '1d FSK 6: Kontakt-Freigabe geht');
   assertEq((await post('/child-settings/approve-calendar-subscription', await signApproveCalendarSub(guardian, childId, 'raum-1'))).status,
     200, '1e FSK 6: Kalender-Freigabe geht');
-  assertEq((await post('/child-profile', { child_id: childId, parent_id: guardian.id, firstName: 'Neu' })).status,
-    200, '1f FSK 6: Profil ändern geht');
+  // 1f entfallen (1859): `POST /child-profile` gibt es nicht mehr — das Profil
+  // reist Ende-zu-Ende (`child_profile_sync`), die 12er-Grenze hält das Kind-Gerät.
   assertEq((await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(guardian, childId)}`)).status,
     200, '1g FSK 6: Verwalter-Export geht');
 
@@ -214,10 +214,9 @@ try {
   assertEq(cal.status, 403, '6 Kalender-Freigabe → 403');
   assertEq(cal.json?.error, 'child_self_verified', '6 Kalender-Freigabe → child_self_verified');
 
-  // ── 7) Profil (987e) — galt vorher in JEDEM Alter, auch mit 17 ───────────
-  const prof = await post('/child-profile', { child_id: childId, parent_id: guardian.id, firstName: 'Fremdbestimmt' });
-  assertEq(prof.status, 403, '7 Profil ändern → 403');
-  assertEq(prof.json?.error, 'child_self_verified', '7 Profil ändern → child_self_verified');
+  // ── 7) Profil (987e) — entfallen mit dem Endpunkt (1859) ─────────────────
+  // Der Endpunkt nahm `parent_id` ohne Nachweis und ist ausgebaut. Die Grenze
+  // „ab 12 nur das Kind selbst" steht auf dem Kind-Gerät (handleChildProfileSync).
 
   // ── 8) Datenexport (987f) — Recht wechselt den Inhaber, es geht nicht weg ─
   const exportByGuardian = await get(`/child-settings/export/${encodeURIComponent(childId)}${await signChildExportQuery(guardian, childId)}`);

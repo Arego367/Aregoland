@@ -73,19 +73,27 @@
  *                      Sie reist als Parameter von `handleMessage`, nie als Feld
  *                      im Rumpf (1536, **S17**) — wer über den Relay hereinkommt,
  *                      hat gar keine, und das heißt „zu", nicht „unbekannt".
+ *  - `server-attested` Der Rahmen gilt nur als Wort des SERVERS: er muss die
+ *                      Beglaubigung tragen, die nur der Server für genau diese
+ *                      Verbindung rechnen kann (`server-frame-proof.ts`, 1859).
+ *                      Ein hineinrelayter Rahmen trägt sie nie. Das beweist,
+ *                      dass der Server geprüft hat, was er vor dem Bau prüft —
+ *                      `where` nennt diese Prüfung und die feine Frage, die der
+ *                      Zweig danach noch selbst stellt. Kein Schutz gegen einen
+ *                      übernommenen Server (**S9**).
  *  - `never`           Darf von der Leitung aus überhaupt nicht anlaufen. Kein
  *                      Nachweis macht das richtig; der Zweig gehört zugemacht.
  *  - `open`            Der Riegel ist noch nicht gebaut. `schritt` nennt, wer ihn
  *                      baut. Läuft durch — aber sichtbar und gezählt, statt
  *                      unbemerkt zu fehlen (**P14**).
  */
-export type InboxProofKind = 'none' | 'branch-verifies' | 'local-anchor' | 'attested' | 'never' | 'open';
+export type InboxProofKind = 'none' | 'branch-verifies' | 'local-anchor' | 'attested' | 'server-attested' | 'never' | 'open';
 
 export type InboxProofEntry = {
   kind: InboxProofKind;
   /** Warum dieser Typ genau diesen Nachweis braucht — ein Satz, kein Verweis. */
   why: string;
-  /** Bei `branch-verifies` und `local-anchor`: wo die Prüfung steht. */
+  /** Bei `branch-verifies`, `local-anchor` und `server-attested`: wo die Prüfung steht. */
   where?: string;
   /** Nur bei `open`: welcher Schritt den Riegel baut. */
   step?: string;
@@ -159,33 +167,28 @@ export const INBOX_SENDER_PROOF = {
     why: 'Der Zweig glaubt dem Rahmen nichts: er löst allein einen Neu-Abruf beim Server aus (der Empfänger im Haus-Bildschirm liest msg.status gar nicht, er zählt nur seinen Reload-Tick hoch). Ein gefälschter Rahmen kostet eine Anfrage und zeigt danach die Server-Wahrheit.',
   },
   sym_pairing: {
-    kind: 'open',
-    why: 'Der fehlende Nachweis ist, dass der Absender meinen Code eingelesen hat — und der liegt beim Server: der Kurzcode wird dort vergeben und dort einmalig eingelöst, das Gerät führt darüber keine Marke. Braucht den Server oder eine Produkt-Entscheidung (1859a).',
-    step: '1859a',
+    kind: 'server-attested',
+    why: 'Macht den Absender sofort zum gegenseitigen Kontakt samt Paar-Raum. Der Server beglaubigt nur, dass die Unterschrift des Absenders aufging — das kann jeder für seine eigene Kennung. Verbunden wird darum erst, wenn der Absender das Geheimnis eines meiner Kurzcodes beweist oder ich genau ihn angefragt habe; ohne beides wird höchstens eine Anfrage daraus, und nur, wenn der Server sagt, dass eine Anfrage durchkäme.',
+    where: '/sym-pairing baut den Rahmen nach geprüfter Absender-Unterschrift; im Zweig judgePairing (pairing-offers.ts, 1859a), sonst showContactRequest nur mit request_allowed',
   },
   contact_reverse: {
-    kind: 'open',
-    why: 'Dieselbe Lücke auf dem Familien-Weg; Kinder halten über isChildLocked, Erwachsene nicht. Hängt am selben Code-Einlöse-Nachweis wie sym_pairing (1859a).',
-    step: '1859a',
+    kind: 'server-attested',
+    why: 'Die Familien-Übergabe der eigenen Karte nach einer Verwalter-Verknüpfung. Der Server baut den Rahmen nur für ein Paar, das er als Verwalter und Kind kennt, und nur mit der Karte des nachgewiesenen Absenders selbst. Die Form ohne Familie hat keinen Absender mehr und wird verworfen.',
+    where: 'WS-Zweig contact_reverse in server.js (isGuardianMatch in beide Richtungen, Karte == Sitzung, 1859a); im Zweig msg.family, beim gelockten Kind zusätzlich getVerwalter()',
   },
   presence_update: {
     kind: 'none',
     why: 'Der Stempel der Verlust-Sperre ist nach handleOpen gewandert (1301d) — was bleibt, glaubt dem Rahmen nichts: Schlüssel werden nur selbst-zertifizierend gelernt, die Widerruf- und Stilllegungs-Prüfung holt ihre Wahrheit selbst, und der Rest stößt die EIGENE Outbox an ein Ziel an, an das wir ohnehin senden wollten.',
   },
-  child_profile_updated: {
-    kind: 'open',
-    why: 'Der Rahmen wird VOM SERVER gebaut (server.js:24451/24464, Namen im Klartext) — eine Absender-Unterschrift kann daran niemand hängen, solange der Server ihn erzeugt (1859a).',
-    step: '1859a',
-  },
   child_profile_sync: {
-    kind: 'open',
-    why: 'Der Klartext-Rückfall ist weg (1301d) — er brauchte gar keinen Schlüssel, und der Zweig für den zweiten Verwalter ist weg (1707), der Profile für ein fremdes Kind annahm. Beim Kind bleibt PWCv1, und Entschlüsseln-Können ist kein Absender-Nachweis; es fehlt die Unterschrift, die der server-gebaute Relay-Zweig nicht mitbringt (1859a).',
-    step: '1859a',
+    kind: 'server-attested',
+    why: 'Schreibt dem Kind Namen, Status und Adressen ins eigene Profil. PWCv1 ist Verschwiegenheit, kein Absender-Nachweis — darum zählt nur der Rahmen, den der Server nach geprüfter Verwalter-Beziehung einer nachgewiesenen Sitzung baut. Auch die gehaltene Zustellung der Verwalter-Outbox geht diesen Weg statt über den offenen Relay.',
+    where: 'WS-Zweig child_profile_sync in server.js (auth_owner + isGuardianMatch, 1859a); sendChildProfileSyncViaServer (guardian-delivery-outbox.ts); im Zweig isMe und die FSK-12-Grenze',
   },
   child_profile_self_edit: {
-    kind: 'open',
-    why: 'Auch hier baut der Server den Rahmen mit (server.js:9805, beim AL-ID-Wechsel) — dieselbe Lage wie bei child_profile_updated (1859a).',
-    step: '1859a',
+    kind: 'server-attested',
+    why: 'Legt Spitzname und Kontakt-Felder eines Kindes beim Verwalter ab bzw. meldet dessen neue AL-ID. Beide Rahmen baut allein der Server — aus der nachgewiesenen Kind-Sitzung oder beim AL-ID-Wechsel —, eine Unterschrift des Kindes kann an den zweiten niemand hängen; also zählt nur die Beglaubigung.',
+    where: 'WS-Zweig child_profile_self_edit (auth_owner + is_child) und notifyGuardiansOfAlIdChange in server.js (1859a); im Zweig isMyChild',
   },
 
   child_settings_update: {
@@ -403,9 +406,9 @@ export const INBOX_SENDER_PROOF = {
     where: 'isMyChild in handleGuardianAuditRebind (use-child-actions.ts)',
   },
   contact_request: {
-    kind: 'open',
-    why: 'Haengt am selben Code-Einloese-Nachweis wie sym_pairing, erzeugt aber nur eine Anfrage statt einer Verbindung (1859a).',
-    step: '1859a',
+    kind: 'server-attested',
+    why: 'Legt eine Anfrage mit Namen in die Menschen-Liste. Anfragen von Unbekannten sind gewollt — aber nur durch die Tür, die Unterschrift, Mindestabstand, Sperre und den Schalter „keine Anfragen von Unbekannten“ prüft. Über den Relay ginge jede Kennung samt fremdem Namen an allen vier vorbei.',
+    where: '/contact-request in server.js baut den Rahmen erst nach allen vier Prüfungen (1859a)',
   },
 } as const satisfies Record<string, InboxProofEntry>;
 
@@ -416,7 +419,18 @@ export type InboxAdmission = {
   /** Darf der Zweig anlaufen? */
   pass: boolean;
   /** Warum nicht — nur fürs Protokoll dieses Geräts, nie für den Absender (S10). */
-  reason: 'ok' | 'no-entry' | 'never-from-wire' | 'no-attested-sender';
+  reason: 'ok' | 'no-entry' | 'never-from-wire' | 'no-attested-sender' | 'not-a-server-frame';
+};
+
+/**
+ * Was der Eingang über einen Rahmen WEISS — nie aus dem Rumpf, immer aus der
+ * Leitung selbst (**S17**).
+ */
+export type InboxProofContext = {
+  /** Die vom Umschlag beglaubigte Absender-Kennung (1536). */
+  senderDeviceId?: string;
+  /** Der Rahmen trägt die Beglaubigung des Servers für diese Verbindung (1859). */
+  serverFrame?: boolean;
 };
 
 /**
@@ -428,7 +442,7 @@ export type InboxAdmission = {
  */
 export function admitInboxMessage(
   type: unknown,
-  auth?: { senderDeviceId?: string } | null,
+  auth?: InboxProofContext | null,
 ): InboxAdmission {
   if (typeof type !== 'string') return { pass: false, reason: 'no-entry' };
   return admitByProof(
@@ -446,10 +460,13 @@ export function admitInboxMessage(
  */
 export function admitByProof(
   entry: InboxProofEntry | undefined,
-  auth?: { senderDeviceId?: string } | null,
+  auth?: InboxProofContext | null,
 ): InboxAdmission {
   if (!entry) return { pass: false, reason: 'no-entry' };
   if (entry.kind === 'never') return { pass: false, reason: 'never-from-wire' };
+  if (entry.kind === 'server-attested' && auth?.serverFrame !== true) {
+    return { pass: false, reason: 'not-a-server-frame' };
+  }
   if (entry.kind === 'attested') {
     const sender = typeof auth?.senderDeviceId === 'string' ? auth.senderDeviceId : '';
     if (!sender) return { pass: false, reason: 'no-attested-sender' };

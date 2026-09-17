@@ -78,6 +78,21 @@ class FakeWebSocket {
 }
 FakeWebSocket.OPEN = 1;
 globalThis.WebSocket = FakeWebSocket;
+// 1859: Das Kind-Profil geht nicht mehr über den Relay, sondern über die eigene
+// nachgewiesene Leitung in der Form, die der Server prüft; der Server baut
+// daraus den Rahmen fürs Kind und setzt `from` aus der Sitzung. Genau das
+// spielt diese Leitung nach — `from` ist das Gerät, das gerade aktiv ist.
+globalThis.__aregolandWs = {
+  readyState: 1,
+  send(text) {
+    const msg = JSON.parse(text);
+    if (msg.type !== "child_profile_sync" || !msg.encrypted_profiles) return;
+    const to = msg.child_id;
+    const from = JSON.parse(localStorage.getItem("aregoland_identity") ?? "{}").deviceId;
+    const built = { type: "child_profile_sync", child_id: to, from, encrypted_profile: msg.encrypted_profiles[to] };
+    wire.push({ to, text: JSON.stringify(built), msg: built });
+  },
+};
 globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
 const realSetTimeout = globalThis.setTimeout;
 // Die Wiederhol-Takte des Relays (bis 9 s) nicht abwarten.
