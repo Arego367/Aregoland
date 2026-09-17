@@ -1170,8 +1170,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // was sich ENTSCHLÜSSELN ließ — und der PWCv1/ECIES-Umschlag hängt allein am
     // ÖFFENTLICHEN Schlüssel des Kindes. Gemessen (1301h): eine rohe Verbindung
     // ohne jede Anmeldung legte damit den Schutzschalter „Links öffnen" um.
-    // Begründung, Abgrenzung und was die Unterschrift NICHT bindet, stehen am
-    // Modul-Kopf von `guardian-setting-admission.ts`.
+    // Begründung, Abgrenzung und der Übergang von der Unterschrift ohne Wert
+    // stehen am Modul-Kopf von `guardian-setting-admission.ts`.
     const sigVerw = typeof msg.signature === 'string' ? msg.signature : '';
     const tsVerw = typeof msg.timestamp === 'string' ? msg.timestamp : '';
     void (async () => {
@@ -1182,6 +1182,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         guardianId,
         signature: sigVerw,
         timestamp: tsVerw,
+        // 1855: derselbe Umschlag, der unten übernommen wird — die Unterschrift
+        // deckt ihn, also muss er hier geprüft werden und nicht ein anderer.
+        payloadEncrypted: payload,
+        fskLevel: msg.fsk_level,
         guardianKeyFallback: (msg.guardian_public_key_jwk && typeof msg.guardian_public_key_jwk === 'object')
           ? msg.guardian_public_key_jwk as JsonWebKey : null,
       }, resolveGuardianPublicKey);

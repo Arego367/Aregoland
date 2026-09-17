@@ -49,7 +49,10 @@ import {
   spaceJoinApprovalSignedData,
   groupJoinApprovalSignedData,
   groupCreateApprovalSignedData,
+  guardianSettingSignedData,
+  guardianSettingFskField,
 } from "@/app/lib/guardian-grant-signing";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 
 /**
  * 1874 G — DIESE WARTESCHLANGE TRÄGT KEINE UHR, und das ist entschieden, nicht
@@ -319,10 +322,15 @@ export function sendGuardianDelivery(
  * Zustellung abräumen (er kann die Verwalter-Unterschrift nicht fälschen),
  * räumt aber die alten 811-Pakete mit weg.
  *
- * Nur die SIGNIERTEN Freigaben (Kontakt/Kalender) tragen eine prüfbare
- * Unterschrift. Einstellungen/Profil reisen als PWCv1-Ciphertext ohne eigene
- * Signatur — für die gibt es nichts zu prüfen und sie kennen das
- * Signatur-Format-Zombie-Problem auch nicht → nie selbst-pruning.
+ * Geprüft werden alle Pakete, die eine Unterschrift tragen: die Freigaben und
+ * seit 1855 auch die Einstellungen (`child_settings_update`). Deren Format hat
+ * sich geändert — der Wert steht jetzt mit in der Unterschrift —, und ein Kind
+ * auf heutigem Stand lehnt eine alte ab. Bei ihnen genügt Wegräumen aber nicht:
+ * die Einstellung ist dann nirgends mehr unterwegs. Darum merkt
+ * {@link flushGuardianDeliveries} das Gerät zum Nachliefern vor — der gehaltene
+ * Stand geht frisch unterschrieben neu raus. Das Kind-Profil trägt keine
+ * Unterschrift und wird nie selbst geräumt, ebenso wenig ein Paket, dem sie
+ * fehlt.
  *
  * Fail-safe: Lässt sich das Paket NICHT positiv als veraltet erkennen
  * (unbekannter Typ, fehlender Schlüssel/fehlende Signatur, Prüf-Fehler), bleibt
@@ -365,24 +373,47 @@ async function isDeliveryStale(item: GuardianDeliveryItem): Promise<boolean> {
       str("sealed"),
       str("space_name_encrypted"),
     );
+  } else if (type === "child_settings_update") {
+    signedData = guardianSettingSignedData(
+      item.childId,
+      str("kategorie"),
+      str("timestamp"),
+      guardianSettingFskField(msg.fsk_level),
+      str("payload_encrypted"),
+    );
   }
   if (signedData === null) return false; // unsignierter Typ → nie selbst-pruning
   const signature = str("signature");
   if (!signature) return false; // nichts zu prüfen → liegen lassen
-  // Gegen denselben Schlüssel prüfen, den das Kind nutzt: den im Paket
-  // mitgeschickten (self-zertifizierenden) Verwalter-Public-Key, ersatzweise die
-  // eigene Identität. So spiegelt der Check exakt die Kind-Signaturprüfung.
-  // Der Schlüssel wird hier — anders als beim Kind (`isKeySelfCertifying`) — NICHT
-  // erneut gegen die ID nachgerechnet: Die Outbox ist geräte-lokal (localStorage,
-  // kein Sync-Topf, nie server-beschreibbar), das Paket also selbst gebaut — der
-  // mitgeschickte Schlüssel ist der eigene. Gewönne die Outbox je einen Sync-Topf,
-  // müsste diese Annahme neu geprüft werden.
+  // 1855c — Welcher Schlüssel gilt, entscheidet die KENNUNG des Unterzeichners,
+  // nicht das Paket (**S17**). Ein mitgebrachter Schlüssel zählt nur, wenn er
+  // sich selbst auf genau diese Kennung zertifiziert — dieselbe Prüfung wie beim
+  // Kind (`resolveGuardianPublicKey` in `use-child-actions.ts`). Sonst gilt der
+  // eigene, und zwar nur, wenn das Paket auf dieses Gerät lautet.
+  //
+  // Bis 1855 wurde der mitgebrachte Schlüssel ungeprüft genommen, mit dem Grund,
+  // die Outbox sei geräte-örtlich und das Paket also selbst gebaut. Der Grund
+  // stimmt heute noch — aber ein Riegel, der nur hält, solange niemand sonst in
+  // die Liste schreibt, hält nicht mehr, sobald sie einen Sync-Topf bekommt
+  // (1817). Er steht jetzt, bevor das geschieht.
+  //
+  // Findet sich kein Schlüssel, bleibt das Paket liegen (fail-safe unten): ob ein
+  // fremdes Paket hier überhaupt stehen darf, ist eine andere Frage als seine
+  // Echtheit, und sie wird nicht durch Wegwerfen beantwortet.
+  const signerId = str("parent_id") || str("guardian_id");
+  if (!signerId) return false;
   const embedded =
     msg.parent_public_key_jwk && typeof msg.parent_public_key_jwk === "object"
       ? (msg.parent_public_key_jwk as JsonWebKey)
       : null;
-  const verifyKey = embedded ?? loadIdentity()?.publicKeyJwk ?? null;
-  if (!verifyKey) return false; // kein Schlüssel → liegen lassen
+  let verifyKey: JsonWebKey | null = null;
+  if (embedded && (await isKeySelfCertifying(signerId, embedded))) {
+    verifyKey = embedded;
+  } else {
+    const me = loadIdentity();
+    if (me?.deviceId === signerId && me.publicKeyJwk) verifyKey = me.publicKeyJwk;
+  }
+  if (!verifyKey) return false; // kein Schlüssel zu dieser Kennung → liegen lassen
   try {
     const valid = await verifyAnyIdentitySignature(verifyKey, signature, signedData);
     return !valid; // heute ungültig → veraltet → raus
@@ -407,6 +438,15 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
   );
   for (const item of pending) {
     if (await isDeliveryStale(item)) {
+      // 1855: Eine veraltete EINSTELLUNG ist nicht erledigt, nur falsch
+      // unterschrieben — erst nachliefern vormerken, dann räumen. Hält der
+      // Speicher den Merker nicht, bleibt das Paket bis zum nächsten Takt liegen,
+      // statt still zu verschwinden (**P16**). Geladen erst hier: das
+      // Nachliefern sendet selbst über diese Outbox.
+      if (item.message.type === "child_settings_update") {
+        const { markChildDeviceForResend } = await import("@/app/lib/child-settings-resend");
+        if (!markChildDeviceForResend(item.childId)) continue;
+      }
       removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
       continue;
     }

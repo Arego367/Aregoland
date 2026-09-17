@@ -570,22 +570,31 @@ export async function signRemoveGuardian(childIdentity, guardianId, { withKey = 
 // 987: Liefert den fertigen Body für POST /child-settings/update mit gültiger
 // Verwalter-Signatur. Spiegelbild von sendGuardianSettingToChildDevices im
 // Client (src/app/lib/guardian-settings-send.ts): Signatur über
-// `<child_id><kategorie><ts>`, geprüft gegen den live im WS-Login bewiesenen
+// `guardianSettingSignedData` — seit 1855 mit dem Wert (Umschlag und blanke
+// Stufe aus `extra`) —, geprüft gegen den live im WS-Login bewiesenen
 // Schlüssel — der Verwalter muss also online sein.
 export async function signGuardianSettingUpdate(guardianIdentity, childId, kategorie, extra = {}) {
   const timestamp = new Date().toISOString();
-  const data = childId + kategorie + timestamp;
+  const payloadEncrypted = typeof extra.payload_encrypted === 'string' ? extra.payload_encrypted : '';
+  const data = guardianSettingSignedData(childId, kategorie, timestamp, extra.fsk_level, payloadEncrypted);
   const sig = await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, guardianIdentity.priv, new TextEncoder().encode(data));
   return {
     guardian_id: guardianIdentity.id,
     child_id: childId,
     kategorie,
     aktion: 'update',
-    payload_encrypted: '',
+    payload_encrypted: payloadEncrypted,
     signature: Buffer.from(sig).toString('base64'),
     timestamp,
     ...extra,
   };
+}
+
+// 1855: Zeichengleich mit `guardianSettingSignedData` in server.js und in
+// src/app/lib/guardian-grant-signing.ts.
+export function guardianSettingSignedData(childId, kategorie, timestamp, fskLevel, payloadEncrypted) {
+  const fsk = fskLevel === undefined || fskLevel === null ? '' : String(fskLevel);
+  return childId + 'guardian_setting' + kategorie + '|' + timestamp + '|' + fsk + '|' + payloadEncrypted;
 }
 
 // 987a: Liefert den fertigen Body für POST /child-settings/approve-contact mit

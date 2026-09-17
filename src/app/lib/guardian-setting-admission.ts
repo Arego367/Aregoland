@@ -28,15 +28,25 @@
  * ist nur VOR die Übernahme gewandert und steht jetzt hier, wo man sie prüfen
  * kann.
  *
- * WAS DIE UNTERSCHRIFT NICHT BINDET, offen gesagt: den WERT. Signiert wird
- * `childId + kategorie + timestamp` — auf beiden Seiten gleich, Kind wie Server
- * (`POST /child-settings/update` prüft denselben String). Wer ein echtes Tripel
- * aus Verwalter-Kennung, Unterschrift und Zeitstempel in die Hand bekommt, kann
- * den verschlossenen Wert DERSELBEN Kategorie durch einen eigenen ersetzen. Das
- * zu schließen heißt, den signierten String auf beiden Seiten zu ändern — eine
- * Sache für Client UND Server, und darum nicht hier. Die Kontakt-Freigabe macht
- * es vor: dort hängt der verschlüsselte Name mit in der Signatur, genau gegen
- * diesen Tausch.
+ * DIE UNTERSCHRIFT BINDET DEN WERT (1855). Bis dahin deckte sie nur
+ * `childId + kategorie + timestamp` — wer ein echtes Tripel aus
+ * Verwalter-Kennung, Unterschrift und Zeitstempel in die Hand bekam, tauschte
+ * den verschlossenen Wert derselben Kategorie gegen einen selbst gebauten
+ * Umschlag, und am Server die Stufe (eine Unterschrift für 6 setzte 12,
+ * gemessen). Jetzt stehen der Umschlag und die blanke Stufe mit im String
+ * (`guardianSettingSignedData`), auf beiden Seiten gleich. Geprüft wird darum
+ * genau der Umschlag, der danach übernommen wird — der Aufrufer reicht ihn
+ * hier herein und nimmt denselben zum Entschlüsseln.
+ *
+ * DER ÜBERGANG. Ein Paket mit der alten Unterschrift geht hier nicht mehr durch
+ * (`bad-signature`) — es hielte das Loch offen, gleich ob es von einem alten
+ * Verwalter-Gerät kommt. Liegen bleibt es trotzdem nicht: der Verwalter prüft
+ * seine gehaltenen Einstellungen selbst gegen das heutige Format
+ * (`isDeliveryStale` in `guardian-delivery-outbox.ts`), räumt eine veraltete und
+ * merkt das Gerät zum Nachliefern vor — dann geht der gehaltene Stand frisch
+ * unterschrieben neu raus. Ein Verwalter auf altem Stand kommt gar nicht erst so
+ * weit: der Server weist seine Unterschrift als `client_outdated` ab, bevor
+ * etwas eingereiht wird.
  *
  * KEINE FRIST, SONDERN EIN HIGH-WATER-MERKER. Der Server verlangt einen
  * Zeitstempel jünger als 5 Minuten; das Kind darf das NICHT verlangen. Eine
@@ -56,7 +66,7 @@
 
 import { getVerwalter } from "@/app/auth/identity";
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
+import { guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/guardian-grant-signing";
 import { admitGuardianGrant, settingGrantSubject } from "@/app/lib/guardian-grant-ledger";
 
 /** Warum eine Einstellung übernommen bzw. verworfen wurde — für Prüfläufe und Diagnose. */
@@ -87,6 +97,10 @@ export interface GuardianSettingAdmissionInput {
   guardianId: string;
   signature: string;
   timestamp: string;
+  /** Der verschlossene Wert, GENAU der, der nach dem Ja übernommen wird. */
+  payloadEncrypted: string;
+  /** Die mitunterschriebene blanke Stufe aus dem Rahmen (`fsk_level`), sonst `undefined`. */
+  fskLevel: unknown;
   /** Der im Rahmen mitgeschickte Verwalter-Schlüssel — nur brauchbar, wenn er sich selbst zertifiziert. */
   guardianKeyFallback: JsonWebKey | null;
 }
@@ -117,7 +131,9 @@ export async function admitGuardianSetting(
   if (!key) return { ok: false, reason: "no-key" };
 
   const echt = await verifyAnyIdentitySignature(
-    key, signature, guardianSettingSignedData(childDeviceId, kategorie, timestamp),
+    key, signature, guardianSettingSignedData(
+      childDeviceId, kategorie, timestamp, guardianSettingFskField(input.fskLevel), input.payloadEncrypted,
+    ),
   ).catch(() => false);
   if (!echt) return { ok: false, reason: "bad-signature" };
 

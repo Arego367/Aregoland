@@ -176,17 +176,47 @@ export function childExportSignedData(childId: string, timestamp: string): strin
 /**
  * `POST /child-settings/update` — eine Verwalter-Einstellung (`update`).
  *
- * Der String steht schon so im Server-Aufruf; die Zustellung ans Kind trug ihn
- * bis 1375h nur nicht mit. Er deckt Kind, Kategorie und Zeit ab — nicht den
- * verschlossenen Wert. Für den Verlauf reicht das genau: dort steht „dein
- * Verwalter hat die Sprache gesetzt", nie welche.
+ * Deckt Kind, Kategorie, Zeit UND DEN WERT — beide Gestalten, in denen er reist:
+ *  - `payloadEncrypted` — der für das Kind verschlossene Wert, den es übernimmt;
+ *  - `fskLevel` — die blanke Stufe, die der Server bei `kategorie:'fsk'` als
+ *    Anker schreibt ({@link guardianSettingFskField}; leer bei allen anderen).
+ *
+ * WARUM DER WERT HINEINGEHÖRT (1855): Der PWCv1/ECIES-Umschlag ist
+ * Verschwiegenheit, keine Absender-Authentisierung — ihn baut jeder, der den
+ * öffentlichen Schlüssel des Kindes kennt. Ohne den Wert im String trug ein
+ * echtes Tripel aus Verwalter-Kennung, Unterschrift und Zeitstempel jeden
+ * fremden Umschlag derselben Kategorie, und am Server jede andere Stufe: eine
+ * Unterschrift für „6" setzte, gemessen, auch „12". Das Tripel erreicht
+ * mindestens das Kind selbst — es reist im Paket. Dieselbe Begründung wie beim
+ * Namen der Kontakt-Freigabe (811e), nur hier nie gezogen.
+ *
+ * `guardian_setting` als eigene Domäne und `|` zwischen den hinteren Feldern:
+ * Zeit, Stufe und Umschlag (ISO, Ziffern, Base64) tragen nie ein `|`, der
+ * String lässt sich also von hinten nur auf eine Weise zerlegen — auch wenn der
+ * Server die Kategorie frei annimmt. Die Fassung davor (`childId + kategorie +
+ * timestamp`) gilt nirgends mehr; der Server erkennt sie und sagt es
+ * (`client_outdated`), statt sie als falsche Unterschrift abzuweisen.
+ *
+ * Zeichengleich mit `guardianSettingSignedData` in `signaling-server/server.js`.
  */
 export function guardianSettingSignedData(
   childId: string,
   kategorie: string,
   timestamp: string,
+  fskLevel: string,
+  payloadEncrypted: string,
 ): string {
-  return childId + kategorie + timestamp;
+  return childId + "guardian_setting" + kategorie + "|" + timestamp + "|" + fskLevel + "|" + payloadEncrypted;
+}
+
+/**
+ * Die Stufe, wie sie in {@link guardianSettingSignedData} steht: fehlt sie
+ * (`undefined`/`null`), zählt sie als leer, sonst als Text — `6` und `"6"` sind
+ * derselbe Wert. Sender, Kind und Server rechnen sie auf dieselbe Weise, egal
+ * ob die Zahl aus JSON oder aus dem Aufruf kommt.
+ */
+export function guardianSettingFskField(value: unknown): string {
+  return value === undefined || value === null ? "" : String(value);
 }
 
 /**

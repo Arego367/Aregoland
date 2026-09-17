@@ -190,8 +190,8 @@ export const INBOX_SENDER_PROOF = {
 
   child_settings_update: {
     kind: 'branch-verifies',
-    why: 'Übernommen wird erst nach geprüfter Verwalter-Unterschrift: die Kennung muss in den eigenen Verwaltern stehen, der Schlüssel sich auflösen, die Unterschrift über Kind, Kategorie und Zeit aufgehen, der Stand frisch sein.',
-    where: 'admitGuardianSetting (guardian-setting-admission.ts, 1301i) — vor uebernimmEinstellung in use-child-actions.ts; der WERT ist dabei nicht mitsigniert — liegt bei 1855',
+    why: 'Übernommen wird erst nach geprüfter Verwalter-Unterschrift: die Kennung muss in den eigenen Verwaltern stehen, der Schlüssel sich auflösen, die Unterschrift über Kind, Kategorie, Zeit und den Wert (Umschlag und Stufe) aufgehen, der Stand frisch sein.',
+    where: 'admitGuardianSetting (guardian-setting-admission.ts, 1301i, Wert seit 1855) — vor uebernimmEinstellung in use-child-actions.ts, mit demselben Umschlag',
   },
 
   al_id_changed: {

@@ -50,9 +50,10 @@ const expect = (label, actual, expected) => {
 };
 
 const { signData, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
-const { contactApprovalSignedData, calendarApprovalSignedData } = await import(
+const { contactApprovalSignedData, calendarApprovalSignedData, guardianSettingSignedData } = await import(
   "../src/app/lib/guardian-grant-signing.ts"
 );
+const { CHILD_RESEND_PENDING_KEY } = await import("../src/app/lib/child-settings-resend.ts");
 const {
   enqueueGuardianDelivery,
   flushGuardianDeliveries,
@@ -69,6 +70,10 @@ const parentPrivJwk = await crypto.subtle.exportKey("jwk", kp.privateKey);
 const guardianId = await deriveDeviceIdFromJwk(parentPubJwk);
 const signingKey = { keyType: "jwk", privateKeyJwk: parentPrivJwk };
 const sign = (data) => signData(signingKey, data);
+
+// 1855: Die Einstellungs-Pakete tragen keinen Schlüssel — geprüft wird gegen
+// die eigene Identität, und nur, wenn das Paket auf dieses Gerät lautet.
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: guardianId, publicKeyJwk: parentPubJwk }));
 
 const childId = "child-device-id";
 const T = "2026-06-01T10:00:00.000Z";
@@ -146,7 +151,62 @@ const validNoChildId = contactMsg(cNoField, encNoField, await sign(contactApprov
 delete validNoChildId.child_id;
 enqueueGuardianDelivery(childId, contactDeliveryKey(cNoField), validNoChildId);
 
-expect("7 Pakete eingereiht", loadGuardianDeliveries().length, 7);
+// 8) 1855 — Einstellung im HEUTIGEN Format (Wert mitsigniert) → BLEIBT.
+const umschlagNeu = "UFdDdjEAAAECHTneu";
+enqueueGuardianDelivery(childId, settingDeliveryKey("allow_links"), {
+  type: "child_settings_update",
+  guardian_id: guardianId,
+  child_id: childId,
+  kategorie: "allow_links",
+  aktion: "update",
+  payload_encrypted: umschlagNeu,
+  signature: await sign(guardianSettingSignedData(childId, "allow_links", T, "", umschlagNeu)),
+  timestamp: T,
+});
+
+// 8b) … auch die Altersfreigabe, deren Stufe mitsigniert im Paket steht → BLEIBT.
+const umschlagFsk = "UFdDdjEAAAECHTfsk";
+enqueueGuardianDelivery(childId, settingDeliveryKey("fsk"), {
+  type: "child_settings_update",
+  guardian_id: guardianId,
+  child_id: childId,
+  kategorie: "fsk",
+  aktion: "update",
+  payload_encrypted: umschlagFsk,
+  signature: await sign(guardianSettingSignedData(childId, "fsk", T, "6", umschlagFsk)),
+  timestamp: T,
+  fsk_level: 6,
+});
+
+// 9) 1855 — Einstellung im ALTEN Format (`childId + kategorie + ts`, ohne Wert).
+//    Ein heutiges Kind lehnt sie ab → RAUS, und das Gerät wird zum Nachliefern
+//    vorgemerkt, sonst wäre die Einstellung nirgends mehr unterwegs.
+enqueueGuardianDelivery(childId, settingDeliveryKey("world"), {
+  type: "child_settings_update",
+  guardian_id: guardianId,
+  child_id: childId,
+  kategorie: "world",
+  aktion: "update",
+  payload_encrypted: "UFdDdjEAAAECHTalt",
+  signature: await sign(childId + "world" + T),
+  timestamp: T,
+});
+
+// 10) 1855c — Paket, das auf DIESES Gerät lautet, aber einen fremden Schlüssel
+//     mitbringt und damit gültig unterschrieben ist. Bis 1855 zählte der
+//     mitgebrachte Schlüssel ungeprüft: das Paket galt als echt und wurde weiter
+//     zugestellt. Er zertifiziert die Kennung nicht → gilt nicht → geprüft wird
+//     gegen den eigenen → ungültig → RAUS.
+const fremdKp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+const fremdPub = await crypto.subtle.exportKey("jwk", fremdKp.publicKey);
+const cFremd = "contact-fremdschluessel";
+const fremdPriv = await crypto.subtle.exportKey("jwk", fremdKp.privateKey);
+enqueueGuardianDelivery(childId, contactDeliveryKey(cFremd), {
+  ...contactMsg(cFremd, "", await signData({ keyType: "jwk", privateKeyJwk: fremdPriv }, contactApprovalSignedData(childId, cFremd, T, ""))),
+  parent_public_key_jwk: fremdPub,
+});
+
+expect("11 Pakete eingereiht", loadGuardianDeliveries().length, 11);
 
 await flushGuardianDeliveries();
 
@@ -160,15 +220,21 @@ expect("heutige Kalender-Freigabe bleibt", has(calendarDeliveryKey(sFresh)), tru
 expect("Kalender-Zombie fliegt raus", has(calendarDeliveryKey(sZombie)), false);
 expect("unsignierte Einstellung bleibt (nie selbst-pruning)", has(settingDeliveryKey("language")), true);
 expect("gültiges Paket ohne child_id-Wire-Feld bleibt (item.childId-Härtung)", has(contactDeliveryKey(cNoField)), true);
-expect("nach Prune bleiben genau die 5 gültigen Pakete", loadGuardianDeliveries().length, 5);
+expect("1855: Einstellung im heutigen Format bleibt", has(settingDeliveryKey("allow_links")), true);
+expect("1855: Altersfreigabe mit mitsignierter Stufe bleibt", has(settingDeliveryKey("fsk")), true);
+expect("1855: Einstellung im alten Format (ohne Wert) fliegt raus", has(settingDeliveryKey("world")), false);
+const vorgemerkt = JSON.parse(localStorage.getItem(CHILD_RESEND_PENDING_KEY) ?? "[]");
+expect("1855: … und das Gerät steht zum Nachliefern vor", vorgemerkt.includes("dev:" + childId), true);
+expect("1855c: fremder Schlüssel unter eigener Kennung zählt nicht — raus", has(contactDeliveryKey(cFremd)), false);
+expect("nach Prune bleiben genau die 7 gültigen Pakete", loadGuardianDeliveries().length, 7);
 
 // Idempotenz: erneutes Fluschen ändert nichts mehr (kein Re-Prune gültiger Pakete).
 await flushGuardianDeliveries();
-expect("zweiter Flush lässt die 5 gültigen Pakete stehen", loadGuardianDeliveries().length, 5);
+expect("zweiter Flush lässt die 7 gültigen Pakete stehen", loadGuardianDeliveries().length, 7);
 
 // Gefiltertes Fluschen (Kind-Pull) prüft nur die Pakete dieses Kindes.
 await flushGuardianDeliveries(childId);
-expect("gefilterter Flush (child-pull) hält die 5 gültigen Pakete", loadGuardianDeliveries().length, 5);
+expect("gefilterter Flush (child-pull) hält die 7 gültigen Pakete", loadGuardianDeliveries().length, 7);
 
 if (failed) process.exitCode = 1;
 console.log(process.exitCode ? "\n— Smoke-Test fehlgeschlagen —" : "\n— Alle Smoke-Tests OK —");

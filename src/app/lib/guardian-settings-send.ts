@@ -23,7 +23,7 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { guardianSettingSignedData } from "@/app/lib/guardian-grant-signing";
+import { guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/guardian-grant-signing";
 import { getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
@@ -69,8 +69,10 @@ export async function sendGuardianSettingToChildDevices(
    * Zusätzliche Klartext-Felder für den Server-POST — heute genau eins:
    * `fsk_level` bei der Kategorie `fsk`. Die Stufe ist der eine server-
    * autoritative Anker (Verzeichnis-Band + Inbox-Routing), der Wert selbst reist
-   * trotzdem verschlossen im `payload`. Absichtlich NUR im POST und nicht im
-   * Outbox-Paket: was das Kind übernimmt, kommt aus dem verschlossenen Wert.
+   * trotzdem verschlossen im `payload`. Was das Kind übernimmt, kommt weiter aus
+   * dem verschlossenen Wert; `fsk_level` reist seit 1855 trotzdem auch im
+   * Outbox-Paket mit, weil es mitunterschrieben ist und das Kind die Unterschrift
+   * sonst nicht nachrechnen kann.
    */
   extra?: Record<string, unknown>,
   /**
@@ -100,7 +102,13 @@ export async function sendGuardianSettingToChildDevices(
       } else {
         anyKey = true;
       }
-      const sig = await signData(getSigningKey(identity), guardianSettingSignedData(childId, kategorie, ts));
+      // 1855: Der Wert steht mit in der Unterschrift — der verschlossene und die
+      // blanke Stufe. Warum: `guardianSettingSignedData`.
+      const fskLevel = guardianSettingFskField(extra?.fsk_level);
+      const sig = await signData(
+        getSigningKey(identity),
+        guardianSettingSignedData(childId, kategorie, ts, fskLevel, payloadEncrypted),
+      );
       const resp = await fetch('/child-settings/update', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -140,6 +148,7 @@ export async function sendGuardianSettingToChildDevices(
         // Verlauf, und ein Paket aus der Zeit davor bringt eben keinen Eintrag.
         signature: sig,
         timestamp: ts,
+        ...(fskLevel ? { fsk_level: extra?.fsk_level } : {}),
       });
     } catch (err) {
       console.error('child-settings/update Netzwerkfehler:', err);

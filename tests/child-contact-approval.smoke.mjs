@@ -396,6 +396,7 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
   {
     const identity = JSON.parse(store.get('aregoland_identity'));
     const vorher = gesehen.length;
+    const umschlag = await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'menschen');
     createChildActionHandlers({
       identity,
       manager: { ensureFreshConnection() {}, connect() {}, disconnect() {} },
@@ -404,16 +405,16 @@ expect('987: ab FSK 12 wird auch eine ECHTE Verwalter-Freigabe verworfen', await
       setChatListVersion: () => {},
     }).handleChildSettingsUpdate({
       kategorie: 'start_screen',
-      payload_encrypted: await encryptGuardianSettingPayload(CHILD, child.publicKeyJwk, 'menschen'),
+      payload_encrypted: umschlag,
       guardian_id: guardian.deviceId,
       // 1301i: Das Paket braucht jetzt die Verwalter-Unterschrift, sonst wird es
       // gar nicht mehr übernommen — und dann entsteht auch kein Hinweis, dessen
       // Wortlaut hier geprüft werden soll. Sie reist seit 1375h ohnehin mit; bis
       // 1301i entschied sie nur über den Verlaufs-Eintrag, nicht über die
-      // Übernahme. Der signierte String ist `childId + kategorie + timestamp`
+      // Übernahme. Der signierte String deckt seit 1855 auch den Wert
       // (`guardianSettingSignedData`) — hier ausgeschrieben, damit dieser Lauf
       // beim nächsten Umbau am String scheitert und nicht still grün bleibt.
-      signature: await signAs(guardian.privateKey, CHILD + 'start_screen' + TS),
+      signature: await signAs(guardian.privateKey, CHILD + 'guardian_setting' + 'start_screen' + '|' + TS + '|' + '' + '|' + umschlag),
       timestamp: TS,
     });
     // Anker: ohne einen NEUEN Hinweis prüft die Zeile darunter nichts.

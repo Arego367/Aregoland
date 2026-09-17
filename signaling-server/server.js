@@ -14082,6 +14082,23 @@ function childLinkSignedData(childId, parentId, timestamp, ticket) {
 }
 
 /**
+ * 1855 — Der String, den ein Verwalter für `POST /child-settings/update`
+ * unterschreibt. Zeichengleich mit `guardianSettingSignedData` und
+ * `guardianSettingFskField` in `src/app/lib/guardian-grant-signing.ts`; wer den
+ * einen ändert, ändert den anderen mit.
+ *
+ * Er deckt den WERT in beiden Gestalten: den verschlossenen Umschlag, den das
+ * Kind übernimmt, und die blanke Stufe, die hier bei `kategorie:'fsk'` als Anker
+ * geschrieben wird. Ohne sie setzte eine echte Unterschrift für 6 auch 12 — und
+ * die Unterschrift reist im Paket zum Kind, das damit sich selbst in die
+ * Selbstbestimmung gehoben hätte (gemessen). Begründung der Trennzeichen: dort.
+ */
+function guardianSettingSignedData(childId, kategorie, timestamp, fskLevel, payloadEncrypted) {
+  const fsk = fskLevel === undefined || fskLevel === null ? '' : String(fskLevel);
+  return childId + 'guardian_setting' + kategorie + '|' + timestamp + '|' + fsk + '|' + payloadEncrypted;
+}
+
+/**
  * 1586 — Der String, mit dem ein VORHANDENER Verwalter einem ZWEITEN zustimmt.
  *
  * Zeichengleich mit `childLinkConsentSignedData` in
@@ -25324,19 +25341,30 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'guardian_id, child_id, kategorie, aktion, signature, timestamp erforderlich' }));
         return;
       }
-      // Timestamp-Validierung (max 5 Minuten alt)
+      // Timestamp-Validierung (max 5 Minuten alt). 1855: Ein unlesbarer
+      // Zeitstempel ergibt NaN, und `NaN > 5 min` ist falsch — er lief also als
+      // frisch durch, und eine Unterschrift darüber galt für immer.
       const tsAge = Math.abs(Date.now() - new Date(timestamp).getTime());
-      if (tsAge > 5 * 60 * 1000) {
+      if (!Number.isFinite(tsAge) || tsAge > 5 * 60 * 1000) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      // ECDSA-Signaturverifikation
-      const dataToVerify = child_id + kategorie + timestamp;
+      // ECDSA-Signaturverifikation — 1855: über den WERT mit, siehe
+      // `guardianSettingSignedData`.
+      const dataToVerify = guardianSettingSignedData(child_id, kategorie, timestamp, fsk_level, payload_encrypted ?? '');
       const valid = await verifyEcdsaSignature(guardian_id, signature, dataToVerify);
       if (!valid) {
+        // Der Übergang: Geht die Unterschrift über die Fassung ohne Wert auf,
+        // ist sie echt, nur von einer App auf altem Stand. Das ist ein anderer
+        // Grund als eine falsche Unterschrift, und er hat einen anderen Löser —
+        // den Menschen, der seine App neu lädt (**P14**, **P18**). Angenommen
+        // wird sie trotzdem nicht: genau diese Fassung trug jede fremde Stufe.
+        const alt = await verifyEcdsaSignature(guardian_id, signature, child_id + kategorie + timestamp);
         res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
+        res.end(JSON.stringify(alt
+          ? { error: 'client_outdated', message: 'Deine App ist nicht auf dem neuesten Stand. Starte sie neu, dann geht die Einstellung raus.' }
+          : { error: 'invalid_signature' }));
         return;
       }
       // Aufgabe 593a: Kind-Einstellungen ändern ist eine Verwalter-Aktion — das

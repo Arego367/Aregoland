@@ -7967,11 +7967,14 @@ SMOKE_TESTS=(
   #        Gebaut werden musste nichts Neues: die Verwalter-Unterschrift reist seit
   #        1375h mit und wurde geprueft — nur um ueber einen VERLAUFS-EINTRAG zu
   #        entscheiden. Sie ist jetzt vor die Uebernahme gewandert.
-  #        WAS ER NICHT DECKT, und das steht auch im Lauf: der WERT ist nicht
-  #        mitsigniert (childId+kategorie+timestamp, beidseitig gleich) — Halt 5a
-  #        nagelt das als Zusicherung ueber den HEUTIGEN Stand fest, damit es
-  #        niemand fuer geschlossen haelt. Und die Verdrahtung im Hook misst der
-  #        Tester (1301f).
+  #        1855: Seitdem bindet die Unterschrift auch den WERT (Umschlag und
+  #        blanke Stufe) — Abschnitt 5 misst fremden Umschlag, fremde Stufe und
+  #        die alte Fassung ohne Wert als abgewiesen. Gegenproben je an ihrem
+  #        Halt rot: Umschlag aus dem String -> 5a+5e; Stufe aus dem String ->
+  #        5b+5e; Stufe nicht normalisiert -> 5e; Kind prueft festen leeren
+  #        Umschlag -> 0a (8 Halte); Kind ignoriert die Stufe -> 5c. Die
+  #        Server-Seite: signaling-server/child-setting-value-signature.smoke.mjs
+  #        (Phase 1b, per Glob). Die Verdrahtung im Hook misst der Tester.
   #        GEMESSEN gegen 923673ad plus Umbau: hier (Node v22.22.1) und auf der
   #        Gate-Maschine (v22.23.2, eigene Buehne) gruen, 17 Halte. 13 Mutanten je
   #        5/5 rot (Tabelle in Card 0.75); durchgehende Umbenennung -> 0/5 rot.

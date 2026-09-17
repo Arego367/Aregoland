@@ -18,16 +18,17 @@
 // Alles hier laeuft gegen die ECHTE Funktion mit ECHTER WebCrypto — kein
 // Browser, kein Netz, kein Nachbau.
 //
-// WAS DIESER LAUF NICHT DECKT, und das gehoert danebengeschrieben:
+// SEIT 1855 BINDET DIE UNTERSCHRIFT DEN WERT. Bis dahin deckte sie nur
+// `childId + kategorie + ts` — wer ein echtes Tripel in die Hand bekam, tauschte
+// den verschlossenen Wert DERSELBEN Kategorie, und am Server die Stufe (eine
+// Unterschrift fuer 6 setzte 12, gemessen). Abschnitt 5 hielt das bis dahin als
+// OFFEN fest; jetzt misst er, dass es zu ist: fremder Umschlag, fremde Stufe und
+// die alte Fassung ohne Wert prallen ab.
 //
-//  1. DER WERT IST NICHT MITSIGNIERT. Signiert wird `childId + kategorie + ts`,
-//     auf beiden Seiten gleich (der Server prueft denselben String). Wer ein
-//     echtes Tripel in die Hand bekommt, kann den verschlossenen Wert DERSELBEN
-//     Kategorie tauschen. Abschnitt 5 misst das ausdruecklich als OFFEN — es
-//     steht hier als Zusicherung ueber den heutigen Stand, damit es niemand fuer
-//     geschlossen haelt. Zu schliessen ist es nur auf beiden Seiten zugleich.
-//  2. DIE VERDRAHTUNG im Hook — dass `handleChildSettingsUpdate` wirklich erst
-//     fragt und dann uebernimmt. Das misst der Tester am echten Aufbau (1301f).
+// WAS DIESER LAUF NICHT DECKT, und das gehoert danebengeschrieben:
+//  DIE VERDRAHTUNG im Hook — dass `handleChildSettingsUpdate` wirklich erst
+//  fragt, dann uebernimmt, und dabei DENSELBEN Umschlag prueft, den es
+//  entschluesselt. Das misst der Tester am echten Aufbau (1301f, 1855b).
 //
 // GEMESSEN gegen 923673ad plus Umbau, je 5 Laeufe, heil davor und danach gruen,
 // Dateien nach dem Rueckbau byteweise gleich:
@@ -45,6 +46,7 @@
 //   G10  EIN Merker fuer alle Kategorien statt je einer    -> 5/5 rot  @ 4d
 //   G11  Merker VOR der Krypto fortgeschrieben             -> 5/5 rot  @ 4e
 //   G12  der signierte String bekommt ein viertes Glied    -> 5/5 rot  @ 5a
+//        (bis 1855 — seitdem steht an 5 die Bindung des Werts, Mutanten dort)
 //   GG   DURCHGEHENDE UMBENENNUNG der Funktion samt Import -> 0/5 rot  (gruen)
 //
 // G9 IST DER WICHTIGSTE VON ALLEN, weil er nicht wie ein Fehler aussieht: eine
@@ -78,7 +80,7 @@ globalThis.localStorage = {
 };
 
 const { admitGuardianSetting } = await import('../src/app/lib/guardian-setting-admission.ts');
-const { guardianSettingSignedData } = await import('../src/app/lib/guardian-grant-signing.ts');
+const { guardianSettingSignedData, guardianSettingFskField } = await import('../src/app/lib/guardian-grant-signing.ts');
 const { GUARDIAN_GRANT_LEDGER_KEY, settingGrantSubject } = await import('../src/app/lib/guardian-grant-ledger.ts');
 
 let rot = 0; const gefallen = [];
@@ -121,10 +123,16 @@ function buehneStellen(verwalterListe = [VERWALTER]) {
 const aufloeser = (bekannt) => async (id) => (bekannt[id] ?? null);
 
 const JETZT = () => new Date().toISOString();
+const UMSCHLAG = 'UFdDdjEAAAECHT-echt-vom-Verwalter';
 async function paket({ guardianId = VERWALTER, signer = verw.priv, kategorie = 'allow_links',
-                       childInSig = KIND, kategorieInSig = null, ts = JETZT(), tsInSig = null } = {}) {
-  const daten = guardianSettingSignedData(childInSig, kategorieInSig ?? kategorie, tsInSig ?? ts);
-  return { childDeviceId: KIND, kategorie, guardianId, signature: await unterschreibe(signer, daten), timestamp: ts, guardianKeyFallback: null };
+                       childInSig = KIND, kategorieInSig = null, ts = JETZT(), tsInSig = null,
+                       umschlag = UMSCHLAG, umschlagInSig = null, fsk = undefined, fskInSig = null,
+                       daten = null } = {}) {
+  const signiert = daten ?? guardianSettingSignedData(
+    childInSig, kategorieInSig ?? kategorie, tsInSig ?? ts,
+    guardianSettingFskField(fskInSig ?? fsk), umschlagInSig ?? umschlag);
+  return { childDeviceId: KIND, kategorie, guardianId, signature: await unterschreibe(signer, signiert), timestamp: ts,
+           payloadEncrypted: umschlag, fskLevel: fsk, guardianKeyFallback: null };
 }
 const bekannt = { [VERWALTER]: verw.pub, [FREMD]: fremd.pub };
 
@@ -230,14 +238,42 @@ const echtDanach = await admitGuardianSetting(await paket({ ts: JETZT() }), aufl
 halt('4e ein abgewiesenes Paket vergiftet den Merker nicht', echtDanach.ok === true,
   `nach einem abgewiesenen Fake mit Riesen-Zeitstempel kam der echte Verwalter nicht mehr durch (${echtDanach.reason}) — der Merker wird zu frueh fortgeschrieben`);
 
-// ── Abschnitt 5: Was HEUTE OFFEN ist — als Zusicherung, nicht als Luecke ────
-// Die Unterschrift bindet den WERT nicht (`childId + kategorie + timestamp`).
-// Dieser Halt sagt das im Klartext: er ist gruen, SOLANGE es offen ist, und wird
-// rot, sobald jemand den signierten String erweitert — dann gehoert der
-// Kommentar oben umgeschrieben, statt dass die Zusicherung still falsch wird.
-halt('5a der Wert ist (noch) nicht mitsigniert',
-  guardianSettingSignedData(KIND, 'allow_links', '2026-01-01T00:00:00.000Z') === KIND + 'allow_links' + '2026-01-01T00:00:00.000Z',
-  'der signierte String hat sich geaendert — wenn der Wert jetzt mitsigniert wird, gehoeren die Kommentare in `guardian-setting-admission.ts` und Card 0.75 nachgezogen, und der Server muss denselben String pruefen');
+// ── Abschnitt 5: Die Unterschrift bindet den WERT (1855) ────────────────────
+// Bis 1855 stand hier die Zusicherung, dass der Wert NICHT mitsigniert ist. Der
+// Angriff dazu: ein echtes Tripel behalten, den Umschlag selbst bauen (dafuer
+// genuegt der oeffentliche Schluessel des Kindes) — aus „Links: aus" wird „an".
+buehneStellen();
+const fremderUmschlag = await admitGuardianSetting(
+  { ...(await paket({ umschlag: UMSCHLAG })), payloadEncrypted: 'UFdDdjEAAAECHT-selbst-gebaut' }, aufloeser(bekannt));
+halt('5a echtes Tripel mit fremdem Umschlag', fremderUmschlag.ok === false && fremderUmschlag.reason === 'bad-signature',
+  `ein selbst gebauter Umschlag unter einer echten Unterschrift wurde uebernommen (${fremderUmschlag.reason}) — dann bindet die Unterschrift den Wert nicht, genau das Loch aus 1855`);
+
+buehneStellen();
+const fremdeStufe = await admitGuardianSetting(
+  { ...(await paket({ kategorie: 'fsk', fsk: 6 })), fskLevel: 12 }, aufloeser(bekannt));
+halt('5b echtes Tripel mit fremder Stufe', fremdeStufe.ok === false && fremdeStufe.reason === 'bad-signature',
+  `eine Unterschrift fuer Stufe 6 trug die Stufe 12 (${fremdeStufe.reason}) — am Server hebt genau das ein Kind in die Selbstbestimmung`);
+
+buehneStellen();
+const echteStufe = await admitGuardianSetting(await paket({ kategorie: 'fsk', fsk: 6 }), aufloeser(bekannt));
+const stufeAlsText = await admitGuardianSetting(
+  { ...(await paket({ kategorie: 'fsk', fsk: 0, ts: new Date(Date.now() + 1000).toISOString() })), fskLevel: '0' }, aufloeser(bekannt));
+halt('5c die echte Stufe kommt an — als Zahl wie als Text', echteStufe.ok === true && stufeAlsText.ok === true,
+  `der Verwalter setzt „fsk" nicht mehr (${echteStufe.reason} / ${stufeAlsText.reason}) — die Stufe kommt aus JSON mal als 6, mal als „6"; ein Riegel, der die eigene App abriegelt, ist schlimmer als das Loch`);
+
+buehneStellen();
+const alteFassung = await admitGuardianSetting(
+  await paket({ daten: KIND + 'allow_links' + '2026-01-01T00:00:00.000Z', ts: '2026-01-01T00:00:00.000Z' }), aufloeser(bekannt));
+halt('5d die alte Fassung ohne Wert gilt nicht mehr', alteFassung.ok === false && alteFassung.reason === 'bad-signature',
+  `eine Unterschrift ueber \`childId + kategorie + ts\` wurde angenommen (${alteFassung.reason}) — dann traegt jedes alte Tripel weiter jeden fremden Umschlag`);
+
+// Die Fassung selbst — damit ein Umbau am String hier rot wird und nicht still
+// an Server und Kind vorbeilaeuft: `signaling-server/server.js` rechnet
+// `guardianSettingSignedData` zeichengleich nach.
+halt('5e der signierte String hat genau diese Gestalt',
+  guardianSettingSignedData(KIND, 'fsk', '2026-01-01T00:00:00.000Z', guardianSettingFskField(6), 'U') === KIND + 'guardian_setting' + 'fsk' + '|2026-01-01T00:00:00.000Z|6|U'
+  && guardianSettingFskField(undefined) === '' && guardianSettingFskField(null) === '',
+  'der signierte String hat sich geaendert — `guardianSettingSignedData` in signaling-server/server.js und signaling-server/test-child-identity.mjs, Card 0.75 und der Modul-Kopf von `guardian-setting-admission.ts` gehoeren im selben Zug nachgezogen');
 
 // ── Abschnitt 6: Der Merker liegt wirklich lokal ───────────────────────────
 buehneStellen();
