@@ -13,7 +13,8 @@ import { test, expect, type Page } from '@playwright/test';
  *   - kurzes Tippen öffnet das Menü NUR bei X, „Erneut senden" zuoberst; ein
  *     Bild in der Blase behält sein Tippen
  *   - die Datei ohne Bytes: der Grund steht zuoberst, gesperrt, in VOLLER
- *     Deckung (0.1.33)
+ *     Deckung auf der gedämpften Text-Rolle — Wort und Glyph (0.1.33) — und
+ *     ein Klick darauf lässt das Menü stehen
  *   - der Zustand kippt von Uhr auf X, wenn die Frist abläuft — ohne Schreiben
  *   - Termin: eine Zeile mit Wort, „Erneut senden" geht nur an den, dessen
  *     Einladung endete; Antwort: vor der ersten Antwort keine Zeile
@@ -77,6 +78,26 @@ test.describe('Zustand einer Sendung (0.1.68)', () => {
     await expect(erster).toHaveAttribute('aria-disabled', 'true');
     const deckung = await erster.evaluate((el) => getComputedStyle(el).opacity);
     expect(deckung).toBe('1');
+    // 0.1.33: word AND glyph dim by the muted text role, never by opacity —
+    // not on the entry, and not one level further in on the label or the icon.
+    const inneres = await erster.evaluate((el) => {
+      const probe = document.createElement('span');
+      probe.className = 'text-fg-muted';
+      el.appendChild(probe);
+      const muted = getComputedStyle(probe).color;
+      probe.remove();
+      const parts = [el.querySelector('span'), el.querySelector('svg')];
+      return {
+        opacities: parts.map((part) => (part ? getComputedStyle(part).opacity : null)),
+        colors: parts.map((part) => (part ? getComputedStyle(part).color : null)),
+        muted,
+      };
+    });
+    expect(inneres.opacities, 'Aufschrift oder Glyph des gesperrten Eintrags abgeblendet').toEqual(['1', '1']);
+    expect(inneres.colors, 'gesperrter Eintrag steht nicht auf der gedämpften Text-Rolle').toEqual([inneres.muted, inneres.muted]);
+    // Readable must not mean clickable: a click leaves the menu standing.
+    await erster.click({ force: true });
+    await expect(page.getByRole('menu'), 'Klick auf den gesperrten Eintrag hat das Menü zugemacht').toBeVisible();
     await expect(page.getByRole('menu').getByRole('menuitem', { name: 'Erneut senden' })).toHaveCount(0);
   });
 
