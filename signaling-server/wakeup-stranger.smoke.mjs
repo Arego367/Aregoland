@@ -20,7 +20,8 @@
 //     jeder Weckruf weiter raus, nur mit `quiet`:
 //   B1. Sechs Fremde wecken dasselbe Ziel gleichzeitig → alle sechs kommen an,
 //       drei mit Ton, drei still.
-//   B2. Eine Kontakt-Anfrage über der Grenze kommt an — still, nicht verworfen.
+//   B2. Die Nachrichten-Flut aus B1 macht die Kontakt-Anfrage nicht still; über
+//       der Grenze ihres eigenen Topfs kommt sie an — still, nicht verworfen.
 //   B3. Die Antwort an den Absender ist mit und ohne Ton dieselbe.
 //   B4. Der stille Rückzug und der Rück-Weckruf verbrauchen keinen Ton-Platz.
 //   B5. Ein gesperrter Absender (1197) verbraucht keinen — sonst schaltete er das
@@ -28,6 +29,10 @@
 //   B6. Der Selbst-Test bleibt hörbar, auch über der Grenze.
 //   B7. Haus-Weckrufe zählen in einen eigenen Topf: ein lebhaftes Haus macht
 //       die Direktnachricht nicht stumm, und umgekehrt.
+//   B8. Eine Nachrichten-Flut macht den Verwalter-Ruf (`family`) nicht still,
+//       eine Anfrage-Flut die Nachricht nicht, Geteiltes keins von beiden.
+//   B9. Die Obergrenze, die ein Fremder erreicht, der alle Arten flutet: vier
+//       Töpfe × drei = zwölf Töne, alles darüber still und trotzdem zugestellt.
 //
 // GEGENPROBE: Gegen den Stand vor 1763 muss A1, A2 und B1 rot werden — sonst
 // hieße „alles gleich" nur „ich messe nichts".
@@ -215,13 +220,12 @@ try {
     assertEq(quiet, 3, 'still');
     for (const a of to(target.id)) assertEq(a.payload.kind, 'message', 'kind');
   });
-  await check('B2 Kontakt-Anfrage über der Grenze kommt an — still, nicht verworfen', async () => {
-    const r = await stranger(target.id, 'contact');
-    assertEq(r.status, 200, 'status');
-    assertEq(await waitFor(() => to(target.id).length === 7), true, 'angekommen');
-    const last = to(target.id)[6].payload;
-    assertEq(last.kind, 'contact', 'kind');
-    assertEq(last.quiet, true, 'quiet');
+  await check('B2 Kontakt-Anfrage: nicht still wegen der Nachrichten-Flut, über ihrer eigenen Grenze still und zugestellt', async () => {
+    for (let i = 0; i < 4; i++) assertEq((await stranger(target.id, 'contact')).status, 200, 'status');
+    assertEq(await waitFor(() => to(target.id).length === 10), true, `angekommen (${to(target.id).length})`);
+    const contacts = to(target.id).filter((a) => a.payload.kind === 'contact');
+    assertEq(contacts.length, 4, 'alle vier Anfragen zugestellt');
+    assertEq(contacts.filter((a) => a.payload.quiet === true).length, 1, 'still');
   });
   await check('B3 die Antwort verrät nicht, ob gedrosselt wurde', async () => {
     for (const r of burst) assertEq(r.text, replies.withPush.text, 'Antwort');
@@ -276,6 +280,30 @@ try {
     await stranger(target.id, 'space');
     assertEq(await waitFor(() => to(target.id).length === before + 1), true, 'angekommen');
     assertEq(to(target.id)[before].payload.quiet, undefined, 'Haus hörbar trotz vollem Direkt-Topf');
+  });
+  await check('B8 Nachrichten-Flut lässt den Verwalter-Ruf hörbar, Anfrage-Flut die Nachricht, Geteiltes beide', async () => {
+    const a = await makeIdentity();
+    await register(a);
+    for (let i = 0; i < 5; i++) await stranger(a.id, 'message');
+    for (let i = 0; i < 5; i++) await stranger(a.id, 'calendar');
+    await stranger(a.id, 'family');
+    assertEq(await waitFor(() => to(a.id).length === 11), true, 'angekommen');
+    assertEq(to(a.id).find((x) => x.payload.kind === 'family').payload.quiet, undefined, 'Verwalter-Ruf hörbar');
+    const b = await makeIdentity();
+    await register(b);
+    for (let i = 0; i < 5; i++) await stranger(b.id, 'contact');
+    for (let i = 0; i < 5; i++) await stranger(b.id, 'task');
+    await stranger(b.id, 'message');
+    assertEq(await waitFor(() => to(b.id).length === 11), true, 'angekommen');
+    assertEq(to(b.id).find((x) => x.payload.kind === 'message').payload.quiet, undefined, 'Nachricht hörbar');
+  });
+  await check('B9 Obergrenze eines Fremden, der alle Arten flutet: zwölf Töne je Ziel, der Rest still und zugestellt', async () => {
+    const t = await makeIdentity();
+    await register(t);
+    const kinds = ['message', 'file', 'contact', 'family', 'guardian', 'calendar', 'task', 'list', 'moment', 'space'];
+    for (let round = 0; round < 4; round++) for (const kind of kinds) await stranger(t.id, kind);
+    assertEq(await waitFor(() => to(t.id).length === 40), true, `angekommen (${to(t.id).length})`);
+    assertEq(to(t.id).filter((x) => x.payload.quiet !== true).length, 12, 'hörbar');
   });
 } catch (err) {
   crashed = true;

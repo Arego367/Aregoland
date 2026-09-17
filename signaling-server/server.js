@@ -7307,8 +7307,21 @@ const pushTestWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 // Arbeitsspeicher, geht mit dem Kehrlauf, sobald das Fenster leer ist.
 const WAKEUP_AUDIBLE_PER_TARGET = 3;
 const WAKEUP_AUDIBLE_WINDOW_MS = 30 * 60_000;
-const WAKEUP_AUDIBLE_KINDS = new Set(['message', 'file', 'contact', 'calendar', 'task', 'list', 'moment', 'space', 'family', 'guardian']);
-const wakeupAudibleByTarget = new Map(); // 'direct'|'space' + '|' + targetDeviceId → [timestamp, ...]
+// Ton-Topf je Weck-Art. Eine Art, die hier fehlt, klingelt nie und zählt nicht
+// (`revoke`, `deliver`). Vier Töpfe × WAKEUP_AUDIBLE_PER_TARGET ist die
+// Obergrenze an Tönen, die ein Fremder einem Ziel je Fenster verschafft.
+const WAKEUP_SOUND_POT = Object.freeze({
+  // Die Anfrage: kommt von jemandem, der noch kein Kontakt ist, bzw. ist der
+  // Weg zwischen Kind und Verwalter.
+  contact: 'request', family: 'request', guardian: 'request',
+  // An einen Menschen gerichtet.
+  message: 'direct', file: 'direct',
+  // Geteiltes aus dem Alltag und dem Kreis.
+  calendar: 'share', task: 'share', list: 'share', moment: 'share',
+  // Das Haus — viele Absender an dasselbe Gerät.
+  space: 'space',
+});
+const wakeupAudibleByTarget = new Map(); // `${pot}|${targetDeviceId}` → [timestamp, ...]
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -29913,16 +29926,26 @@ const server = createServer(async (req, res) => {
       // nicht online kommt, sagen dem Menschen alles, was ein vierter sagen
       // könnte (**P13**).
       //
-      // `space` zählt in einen eigenen Topf. Ein Haus ist der eine ehrliche Fall,
-      // in dem viele verschiedene Menschen dasselbe Gerät wecken — zählte er mit,
-      // machte ein lebhaftes Haus die Direktnachricht stumm. Dieselbe Abwägung
-      // wie beim Haus-Kontingent im Client (`SPACE_WAKE_BUDGET`): eine Nachricht
-      // an einen Menschen darf von einem Rundschreiben nicht verdrängt werden.
+      // Gezählt wird je Topf, und die Töpfe folgen dem Zweck
+      // (`WAKEUP_SOUND_POT`). Die Abwägung ist dieselbe wie beim Haus-Kontingent
+      // im Client (`SPACE_WAKE_BUDGET`): was an einen Menschen gerichtet ist,
+      // darf von anderem Verkehr nicht verdrängt werden — und die Anfrage, die
+      // einzige Tür zu jemandem, den man noch nicht kennt, und beim Kind der Weg
+      // zum Verwalter (**R12**), erst recht nicht. Eine Nachrichten-Flut macht
+      // darum die Anfrage nicht still, ein lebhaftes Haus nicht die
+      // Direktnachricht.
+      //
+      // Das ist KEINE Ausnahme nach `kind` — `kind` wählt der Absender, eine
+      // Ausnahme wäre sein Hebel. Jeder Topf bleibt einzeln gedeckelt; der
+      // Angreifer gewinnt höchstens den Faktor „Anzahl Töpfe": 4 × 3 = 12 Töne je
+      // 30 Minuten an ein Ziel. Wer gezielt IN einem Topf flutet, macht diesen
+      // Topf still — dagegen hilft keine Aufteilung, weil er die Art frei wählt.
+      const soundPot = WAKEUP_SOUND_POT[wakeKind];
       const quiet = !isSelf
-        && WAKEUP_AUDIBLE_KINDS.has(wakeKind)
+        && !!soundPot
         && !takeRateSlot(
           wakeupAudibleByTarget,
-          `${wakeKind === 'space' ? 'space' : 'direct'}|${target_device_id}`,
+          `${soundPot}|${target_device_id}`,
           WAKEUP_AUDIBLE_PER_TARGET,
           WAKEUP_AUDIBLE_WINDOW_MS,
         );
