@@ -34,6 +34,19 @@
 //   B9. Die Obergrenze, die ein Fremder erreicht, der alle Arten flutet: vier
 //       Töpfe × drei = zwölf Töne, alles darüber still und trotzdem zugestellt.
 //
+// C — DER VERWALTER-WEG. Kind und Verwalter (`user_auth`) haben je Paar einen
+//     eigenen Topf; ihn füllt kein Fremder (R3, R12):
+//   C1. Kontaktanfragen- und Nachrichten-Flut auf das Gerät des Verwalters →
+//       der Ruf seines Kindes klingelt trotzdem.
+//   C2. Dasselbe in der Gegenrichtung: Verwalter weckt Kind.
+//   C3. Kein Orakel: das Kind bekommt Wort für Wort die Antwort eines Fremden,
+//       ebenso schnell.
+//   C4. Der Topf hängt an der Beziehung, nicht an `kind`: ein Fremder mit
+//       `kind:'family'` bleibt über der Grenze still.
+//   Die Grenze des Paar-Topfs (WAKEUP_BOND_AUDIBLE_PER_PAIR = 10 je 30 min)
+//   steht hier NICHT: der Absender-Topf lässt nur 5 je Minute durch, zehn
+//   Töne von einem Gerät bräuchten drei Minuten Lauf.
+//
 // GEGENPROBE: Gegen den Stand vor 1763 muss A1, A2 und B1 rot werden — sonst
 // hieße „alles gleich" nur „ich messe nichts".
 //
@@ -45,7 +58,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import crypto, { webcrypto } from 'crypto';
-import { makeIdentity, online } from './test-child-identity.mjs';
+import { makeIdentity, makeChildIdentity, signChildLink, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -304,6 +317,47 @@ try {
     for (let round = 0; round < 4; round++) for (const kind of kinds) await stranger(t.id, kind);
     assertEq(await waitFor(() => to(t.id).length === 40), true, `angekommen (${to(t.id).length})`);
     assertEq(to(t.id).filter((x) => x.payload.quiet !== true).length, 12, 'hörbar');
+  });
+  // ── C: der Verwalter-Weg ─────────────────────────────────────────────────
+  const guardian = await makeIdentity();
+  const kid = await makeChildIdentity();
+  sockets.push(await online(TEST_PORT, guardian, { fsk: 18 }));
+  sockets.push(await online(TEST_PORT, kid, { fsk: 0 }));
+  await check('C  Kind mit Verwalter verknüpft, beide für Weckrufe angemeldet', async () => {
+    assertEq((await post('/child-link', await signChildLink(kid, guardian))).status, 200, 'child-link');
+    assertEq((await register(guardian)).status, 200, 'Verwalter angemeldet');
+    assertEq((await register(kid)).status, 200, 'Kind angemeldet');
+  });
+  await check('C1 Kontaktanfragen- und Nachrichten-Flut auf den Verwalter: der Ruf des Kindes klingelt', async () => {
+    for (let i = 0; i < 4; i++) await stranger(guardian.id, 'contact');
+    for (let i = 0; i < 4; i++) await stranger(guardian.id, 'message');
+    assertEq(await waitFor(() => to(guardian.id).length === 8), true, 'Flut angekommen');
+    assertEq(to(guardian.id).filter((a) => a.payload.quiet === true).length, 2, 'Flut ist über der Grenze (Gegenprobe)');
+    assertEq((await wakeup(kid, guardian.id, 'family')).status, 200, 'status');
+    assertEq((await wakeup(kid, guardian.id, 'message')).status, 200, 'status');
+    assertEq(await waitFor(() => to(guardian.id).length === 10), true, 'angekommen');
+    for (const a of to(guardian.id).slice(8)) assertEq(a.payload.quiet, undefined, `Kind ${a.payload.kind} hörbar`);
+  });
+  await check('C2 Gegenrichtung: Flut auf das Kind, der Ruf des Verwalters klingelt', async () => {
+    for (let i = 0; i < 4; i++) await stranger(kid.id, 'contact');
+    assertEq(await waitFor(() => to(kid.id).length === 4), true, 'Flut angekommen');
+    assertEq(to(kid.id).filter((a) => a.payload.quiet === true).length, 1, 'Flut ist über der Grenze (Gegenprobe)');
+    assertEq((await wakeup(guardian, kid.id, 'family')).status, 200, 'status');
+    assertEq(await waitFor(() => to(kid.id).length === 5), true, 'angekommen');
+    assertEq(to(kid.id)[4].payload.quiet, undefined, 'Verwalter hörbar');
+  });
+  await check('C3 kein Orakel: das Kind bekommt die Antwort eines Fremden, ebenso schnell', async () => {
+    const fromKid = await wakeup(kid, guardian.id, 'family');
+    const fromStranger = await stranger(guardian.id, 'family');
+    assertEq(fromKid.text, fromStranger.text, 'Antwort');
+    if (fromKid.ms >= MOCK_DELAY_MS / 2) throw new Error(`Kind: ${fromKid.ms} ms`);
+    if (fromStranger.ms >= MOCK_DELAY_MS / 2) throw new Error(`Fremder: ${fromStranger.ms} ms`);
+  });
+  await check('C4 der Topf hängt an der Beziehung, nicht an kind: ein Fremder mit family bleibt still', async () => {
+    const before = to(guardian.id).length;
+    for (let i = 0; i < 4; i++) await stranger(guardian.id, 'family');
+    assertEq(await waitFor(() => to(guardian.id).length === before + 4), true, 'angekommen');
+    assertEq(to(guardian.id).slice(before).filter((a) => a.payload.quiet !== true).length, 0, 'Fremder hörbar');
   });
 } catch (err) {
   crashed = true;

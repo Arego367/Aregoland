@@ -7321,7 +7321,18 @@ const WAKEUP_SOUND_POT = Object.freeze({
   // Das Haus — viele Absender an dasselbe Gerät.
   space: 'space',
 });
-const wakeupAudibleByTarget = new Map(); // `${pot}|${targetDeviceId}` → [timestamp, ...]
+// Der Verwalter-Weg (Kind ↔ Verwalter) zählt nicht in diese Töpfe, sondern je
+// Paar in einen eigenen, weiter gefassten — Begründung am Weckruf.
+const WAKEUP_BOND_AUDIBLE_PER_PAIR = 10;
+const wakeupAudibleByTarget = new Map(); // `${pot}|${targetDeviceId}` bzw. `bond|${target}|${sender}` → [timestamp, ...]
+
+/** Ist der Absender Verwalter des Ziels oder das Ziel Verwalter des Absenders? Aus `user_auth`, je Konto. */
+function isWakeupGuardianBond(senderId, targetId) {
+  const ofTarget = getAccountGuardians(targetId);
+  if (isGuardianMatch(senderId, ofTarget.v1, ofTarget.v2)) return true;
+  const ofSender = getAccountGuardians(senderId);
+  return isGuardianMatch(targetId, ofSender.v1, ofSender.v2);
+}
 
 // Rate-Limiting für Anruf-Push: max 5/min pro Arego-ID (84a)
 const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -29940,15 +29951,25 @@ const server = createServer(async (req, res) => {
       // Angreifer gewinnt höchstens den Faktor „Anzahl Töpfe": 4 × 3 = 12 Töne je
       // 30 Minuten an ein Ziel. Wer gezielt IN einem Topf flutet, macht diesen
       // Topf still — dagegen hilft keine Aufteilung, weil er die Art frei wählt.
+      //
+      // Die EINE Beziehung, die der Server kennt, trägt einen eigenen Topf: Kind
+      // und Verwalter (`user_auth.guardian_1/2`). Über diesen Weg holt ein Kind
+      // Hilfe, und ein Verwalter erreicht sein Kind — eine Flut von
+      // Kontaktanfragen darf ihn nicht still machen (**R3**, **R12**). Gelesen
+      // wird die hinterlegte Beziehung zur oben bereits unterschriebenen
+      // `device_id`, nie `kind` oder sonst etwas aus dem Rumpf (**S17**): ein
+      // Fremder müsste wirklich Kind oder Verwalter des Ziels sein. Der Topf ist
+      // je PAAR, damit ihn niemand anderes füllen kann, und selbst gedeckelt —
+      // dass ein Kind den eigenen Verwalter zuschüttet, ist eine Familiensache,
+      // kein Angriff. Und er verrät nichts: die Antwort ist oben schon raus, die
+      // Frage nach der Beziehung fällt erst danach.
       const soundPot = WAKEUP_SOUND_POT[wakeKind];
+      const bond = !isSelf && !!soundPot && isWakeupGuardianBond(device_id, target_device_id);
       const quiet = !isSelf
         && !!soundPot
-        && !takeRateSlot(
-          wakeupAudibleByTarget,
-          `${soundPot}|${target_device_id}`,
-          WAKEUP_AUDIBLE_PER_TARGET,
-          WAKEUP_AUDIBLE_WINDOW_MS,
-        );
+        && !(bond
+          ? takeRateSlot(wakeupAudibleByTarget, `bond|${target_device_id}|${device_id}`, WAKEUP_BOND_AUDIBLE_PER_PAIR, WAKEUP_AUDIBLE_WINDOW_MS)
+          : takeRateSlot(wakeupAudibleByTarget, `${soundPot}|${target_device_id}`, WAKEUP_AUDIBLE_PER_TARGET, WAKEUP_AUDIBLE_WINDOW_MS));
       // 746 (finalisiert 497r): reines, INHALTSFREIES Daten-Wecksignal
       // {_t:'wakeup', kind:'message'} — KEIN Server-Benachrichtigungsblock mehr.
       // Die generische Meldung „Neue Nachricht" baut jetzt durchgängig das
