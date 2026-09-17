@@ -875,6 +875,18 @@ export default function App() {
     return () => window.removeEventListener("aregoland-open-emergency-help", open);
   }, []);
 
+  // Der Verweis „Aregoland unterstützen" im Entwicklungs-Fenster (Card 9.7)
+  // springt in den Geld-Bereich. Das Fenster zeigt ihn nur mit `money:donate`;
+  // die Prüfung auf die Kachel hier ist die zweite Hälfte desselben Satzes —
+  // ohne Kachel gibt es keinen Geld-Bereich, in den man springen könnte.
+  useEffect(() => {
+    const open = () => {
+      if (hasFskFor("tile:money")) setCurrentScreen("money");
+    };
+    window.addEventListener("aregoland-open-money", open);
+    return () => window.removeEventListener("aregoland-open-money", open);
+  }, []);
+
   // 1353d: Eine noch unbestätigte Bitte um eine Verwalter-Verknüpfung liegt auf
   // DIESEM Gerät (der Server puffert nichts, **S2**). Sie geht raus, sobald der
   // Verwalter erreichbar ist — also beim Start, bei Netz und beim Zurückkommen in

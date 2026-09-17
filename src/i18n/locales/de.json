@@ -751,7 +751,12 @@
     "recipientLabel": "Empfänger",
     "recipientHint": "Das ist der Kontoinhaber. Der Name muss so in der Überweisung stehen, sonst warnt deine Bank, dass er nicht zum Konto passt.",
     "copyRecipientAria": "Empfänger kopieren",
-    "copiedRecipient": "Empfänger kopiert"
+    "copiedRecipient": "Empfänger kopiert",
+    "devWindowBadge": "Entwicklungsphase",
+    "devWindowTitle": "Zurzeit kostet nichts",
+    "devWindowBody": "Aregoland ist in der Entwicklungsphase, und solange sie läuft, ist alles kostenlos. Hier gibt es nichts zu kaufen und nichts freizuschalten.",
+    "devWindowContinue": "Weiter",
+    "devWindowSupport": "Aregoland unterstützen"
   },
   "weather": {
     "title": "Wetter",
