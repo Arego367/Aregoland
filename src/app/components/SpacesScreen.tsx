@@ -104,6 +104,7 @@ import InlineError from "./InlineError";
 import LiveRegion from "./LiveRegion";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
 import { MediaScrim, MEDIA_SURFACE, MEDIA_SURFACE_HOVER } from "./MediaOverlay";
+import { SpaceTileStateIcon, SpaceTileStateLabel, type SpaceTileStateKind } from "./SpaceTileState";
 import Badge, { type BadgeTone } from "./Badge";
 import ColorPicker from "./ColorPicker";
 import IconPicker from "./IconPicker";
@@ -7586,6 +7587,39 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setTimeout(() => { isDragging.current = false; }, 200);
   };
 
+  // Which state a house tile shows — ONE decision for symbol and label, so the
+  // two can never disagree. Precedence (0.1.27): dead, then "being deleted",
+  // then anchor, then subscription. Which FORM each state gets (line or chip)
+  // lives in `SPACE_TILE_STATES`.
+  const spaceTileStateOf = (space: Space): SpaceTileStateKind | null => {
+    // 1097: a closed house is recognisable in the list at once — otherwise one
+    // taps it and wonders why nothing works any more.
+    if (isSpaceDead(space.id)) return "dead";
+    // 1617 AJ: the house is being deleted. Without this line only whoever goes
+    // inside would learn it — and a state with a DEADLINE only helps whoever
+    // learns it in time (finding 1617n). No date on the tile: in a list that
+    // is noise (**P13**); inside, the day stands.
+    if (founderGoneStates[space.id]) return "founderGone";
+    // The anchor did not go through. Before the subscription: who owns the
+    // house on the server is the more basic question, and without an anchor
+    // there is nothing to pay for. Without it a taken house would look intact
+    // in the list ("the one robbed notices nothing", 1273). Two states,
+    // because the two situations differ: "belongs to someone else" is final
+    // and needs us, "not on the server" passes by itself (**P14**).
+    // Founder-only: an entry can outlive a founder change (the retry loop
+    // never touches other people's houses, so it never clears it there) — to
+    // the successor it would be information about a house that is no longer
+    // theirs (**P9**).
+    const anchorFail = space.founderId === identity?.deviceId
+      ? anchorFailures.find(f => f.spaceId === space.id)
+      : undefined;
+    if (anchorFail) return anchorFail.reason === 'fremd' ? "anchorForeign" : "anchorPending";
+    const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
+    if (ps === "suspended" || ps === "deleted_pending") return "suspended";
+    if (ps === "grace") return "grace";
+    return null;
+  };
+
   // 196b: Karten-Inhalt einer Raum-Kachel — geteilt zwischen Zieh-Modus
   // (SortableTile) und statischer Liste (plain div).
   const renderSpaceCard = (space: Space) => {
@@ -7595,7 +7629,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const app = loadAppearance(space.id);
     // Schriftfarbe, die das Haus für seine Farb-Fläche gewählt hat (0.1.42).
     // `undefined` = nichts gewählt, dann bleibt die Kachel bei den Text-Rollen
-    // wie bisher. Gefahr/Warnung unten bleiben in JEDEM Fall unangetastet.
+    // wie bisher. The state below never uses a role tone here: on this surface
+    // `text-danger`/`text-warning` measured 1,19–2,58:1 (R5, 0.1.27) — it is
+    // either a line in this ink or a chip on its own surface (`SpaceTileState`).
     // 1172h: Ohne eigene Wahl steht die Aufschrift WEISS, nicht auf den
     // Text-Rollen. Die Kachel ist eine voll-deckende Palette-Flaeche
     // (`-solid`, fester Mittelton L 0.53) — und fuer die sagt 0.1.2 seit jeher
@@ -7608,6 +7644,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // UI-Standard-Pruefers, Faelle `haus/liste` und `haus/reiter-*`.
     const inkClass = spaceTextClass(app?.textColor) ?? "text-white";
     const inkMutedClass = spaceTextMutedClass(app?.textColor) ?? "text-white";
+    const tileState = spaceTileStateOf(space);
     return (
       <div
         /* Voll-deckender Palette-Ton statt roher Verlaufs-Klassen (0.1.42).
@@ -7632,87 +7669,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           <div className="flex-1 min-w-0 flex flex-col justify-center">
             <h3 className={`text-base font-bold truncate flex items-center gap-1.5 ${inkClass}`}>
               {space.name}
-              {(() => {
-                // 1097: Ein geschlossenes Haus ist in der Liste sofort als
-                // solches zu erkennen — sonst tippt man es an und wundert sich,
-                // warum nichts mehr geht. Der Tod steht vor dem Abo-Stand.
-                if (isSpaceDead(space.id)) {
-                  return <Lock size={12} className={`shrink-0 ${inkMutedClass}`} aria-hidden="true" />;
-                }
-                // 1617 Schritt AJ: Das Haus wird gelöscht — steht VOR dem Anker
-                // und vor dem Abo-Stand (Rangfolge in 0.1.27: Tod, dann „wird
-                // gelöscht", dann Anker, dann Abo). Ein Haus mit Endpunkt ist die
-                // grundlegendere Auskunft als ob sein Anker durchging.
-                //
-                // Ohne diese Zeile erreichte der Kasten nur den, der hineingeht —
-                // und ein Zustand mit FRIST nützt nur dem, der ihn rechtzeitig
-                // erfährt. Wer 60 Tage nicht hineinsieht, erführe es weiter erst,
-                // wenn das Haus weg ist (Befund 1617n).
-                if (founderGoneStates[space.id]) {
-                  return <Hourglass size={12} className={`shrink-0 ${inkMutedClass}`} aria-hidden="true" />;
-                }
-                // Der Anker ging nicht durch. Steht VOR dem Abo-Stand: wem das
-                // Haus auf dem Server gehört, ist die grundlegendere Frage als
-                // ob es bezahlt ist — und ohne Anker gibt es gar nichts zu
-                // bezahlen. Ohne diese Zeile sähe ein besetztes Haus in der
-                // Liste heil aus, und genau das war der Befund („der
-                // Bestohlene merkt nichts", 1273).
-                if (space.founderId === identity?.deviceId && anchorFailures.some(f => f.spaceId === space.id)) {
-                  return <CloudOff size={12} className="text-danger shrink-0" aria-hidden="true" />;
-                }
-                const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
-                if (ps === "suspended" || ps === "deleted_pending") {
-                  return <Lock size={12} className="text-danger shrink-0"  aria-hidden="true" />;
-                }
-                if (ps === "grace") {
-                  return <Euro size={12} className="text-warning shrink-0"  aria-hidden="true" />;
-                }
-                return null;
-              })()}
+              <SpaceTileStateIcon kind={tileState} inkMutedClass={inkMutedClass} />
             </h3>
             {space.description && <p className={`text-xs mt-0.5 line-clamp-1 ${inkMutedClass}`}>{space.description}</p>}
-            {(() => {
-              if (isSpaceDead(space.id)) {
-                return <p className={`text-[10px] mt-0.5 ${inkMutedClass}`}>{t('spaces.deadListLabel')}</p>;
-              }
-              // Gleiche Rangfolge wie beim Zeichen. `inkMutedClass` und KEIN
-              // Rollen-Ton: auf der voll deckenden Haus-Farbe hält `text-warning`
-              // nur 1,17–1,45:1 (**R5**) — dieselbe Entscheidung wie bei
-              // „Haus-Abo läuft ab" und „Haus geschlossen" (0.1.27).
-              //
-              // Eine Zeile, kein Schildchen: die Trennfrage in 0.1.27 lautet
-              // „muss jemand etwas tun", und die Antwort ist nein.
-              //
-              // Ohne Datum — die Kachel trug nie eins, und ein Datum je Kachel
-              // wäre in einer Liste Lärm (**P13**). Wer es genau wissen will,
-              // geht hinein; dort steht der Tag.
-              if (founderGoneStates[space.id]) {
-                return <p className={`text-[10px] mt-0.5 ${inkMutedClass}`}>{t('spaces.founderGoneListLabel')}</p>;
-              }
-              // Gleiche Rangfolge wie beim Zeichen oben. Zwei Texte, weil die
-              // beiden Lagen verschieden schwer sind: „gehört jemand anderem"
-              // ist endgültig und braucht uns, „nicht auf dem Server" geht von
-              // selbst vorbei (**P14**).
-              // Gleiche Gründer-Schranke wie beim Zeichen: ein Eintrag kann
-              // stehen bleiben, nachdem das Haus den Gründer gewechselt hat
-              // (der Wiederhol-Takt fasst fremde Häuser nicht an, räumt ihn
-              // dort also nie weg). Dem Nachfolger wäre er eine Auskunft über
-              // ein Haus, das nicht mehr seins ist (**P9**).
-              const anchorFail = space.founderId === identity?.deviceId
-                ? anchorFailures.find(f => f.spaceId === space.id)
-                : undefined;
-              if (anchorFail) {
-                return <p className="text-[10px] text-danger mt-0.5">{anchorFail.reason === 'fremd' ? t('spaces.anchorListForeign') : t('spaces.anchorListPending')}</p>;
-              }
-              const ps = effectiveSpacePayStatus(ensureSpacePayState(space));
-              if (ps === "suspended" || ps === "deleted_pending") {
-                return <p className="text-[10px] text-danger mt-0.5">{t('spaces.roomSubListSuspended')}</p>;
-              }
-              if (ps === "grace") {
-                return <p className="text-[10px] text-warning mt-0.5">{t('spaces.roomSubListGrace')}</p>;
-              }
-              return null;
-            })()}
+            <SpaceTileStateLabel kind={tileState} inkMutedClass={inkMutedClass} />
             {(() => {
               const unread = (space.channels ?? []).reduce((s, ch) => s + (ch.unreadCount ?? 0), 0);
               // 873u: Steht keine echte Zahl zur Verfügung (Kanal nie offen gehabt →

@@ -21,6 +21,8 @@ import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection'
 import SpaceCloudTab from '@/app/components/SpaceCloudTab';
 import SpaceDownloadsTab from '@/app/components/SpaceDownloadsTab';
 import SpacesScreen from '@/app/components/SpacesScreen';
+import { SPACE_TILE_STATES, SpaceTileStateIcon, SpaceTileStateLabel, type SpaceTileStateKind } from '@/app/components/SpaceTileState';
+import { PALETTE_SOLID_CLASS, PALETTE_TONES } from '@/app/lib/palette-color';
 
 import { makeCaseApi, heute, IDENTITY, NAV, NOOP, SPACE, type AuditCases } from './ui-standard-audit.base';
 
@@ -188,6 +190,44 @@ function seedDownloads(): void {
   }]));
 }
 
+/**
+ * Every tile state on every one of the eight house tones (0.1.27).
+ *
+ * `haus/liste` only ever shows what its seed produces — one state. The
+ * subscription states cannot be produced there at all while
+ * `PAY_ENFORCEMENT_ENABLED` is off, and a run that never produces a state does
+ * not guard it (**S12**). So the tile's state part is mounted directly: the
+ * same component the list uses, on the same solid surface, in the same ink the
+ * list falls back to without a chosen colour. The state kinds come from the
+ * table itself, so a new state is measured without anyone adding it here.
+ */
+function tileStates() {
+  const kinds = Object.keys(SPACE_TILE_STATES) as SpaceTileStateKind[];
+  return React.createElement(
+    'div',
+    { className: 'grid gap-2 p-3' },
+    PALETTE_TONES.flatMap(tone => kinds.map(kind =>
+      React.createElement(
+        'div',
+        { key: `${tone}-${kind}`, className: `rounded-2xl border border-line ${PALETTE_SOLID_CLASS[tone]}` },
+        // A button like the list's tile — the tile IS a control, and a case
+        // without one counts as empty.
+        React.createElement(
+          'button',
+          { type: 'button', className: 'w-full text-start min-w-0 flex flex-col p-3' },
+          React.createElement(
+            'h3',
+            { className: 'text-base font-bold truncate flex items-center gap-1.5 text-white' },
+            `Haus ${tone}`,
+            React.createElement(SpaceTileStateIcon, { kind, inkMutedClass: 'text-white' }),
+          ),
+          React.createElement(SpaceTileStateLabel, { kind, inkMutedClass: 'text-white' }),
+        ),
+      ),
+    )),
+  );
+}
+
 export const CASES: AuditCases = {
   // ── Ansichten ─────────────────────────────────────────────────────────────
   /**
@@ -210,6 +250,12 @@ export const CASES: AuditCases = {
     seed: () => {
       localStorage.setItem('aregoland_spaces', '[]');
     },
+  },
+  /** Every state of a house tile, on all eight tones — see `tileStates`. */
+  'haus/kachel-zustaende': {
+    deck: '1795',
+    modus: 'ansicht',
+    render: () => tileStates(),
   },
   /**
    * Die dreizehn Reiter EINES Hauses. Jeder ist ein eigener Schirm mit eigener
