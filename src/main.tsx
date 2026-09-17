@@ -10,7 +10,6 @@
 // Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
 import { restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
-import { openDeviceVault } from "./app/lib/vault/local-vault";
 
 /**
  * Der Demo-Modus (Deckblatt 1703) hängt an derselben Stelle wie die Rückholung
@@ -44,18 +43,6 @@ void (async () => {
   } catch {
     // Rückholung darf den Start nie verhindern — Fehler-Markierung setzt sie
     // selbst (window.__aregolandRestoreFailed, pausiert den Spiegel).
-  }
-  // Der Geräte-Tresor (Card 0.88): NACH der Rückholung, die roh zurückspielt,
-  // und VOR allem, was den Schlüssel-Speicher liest. Ab hier sieht die App nur
-  // noch die entschlüsselte Sicht, und alles, was sie schreibt, liegt
-  // versiegelt. Öffnet er nicht, startet die App NICHT — sie legte sonst über
-  // Daten, die sie nicht lesen kann, ein neues Konto an (P16); der
-  // Start-Schirm sagt stattdessen, warum.
-  const vaultOpened = await openDeviceVault();
-  if (vaultOpened.state === "failed") {
-    const { showVaultFailure } = await import("./app/lib/vault/boot-failure");
-    showVaultFailure(vaultOpened.reason);
-    return;
   }
   try {
     // Signal/MLS-Krypto-Bestände (IndexedDB) — ebenfalls VOR dem App-Code:

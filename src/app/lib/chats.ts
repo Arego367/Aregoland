@@ -8,7 +8,7 @@ import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
-import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
   targetsWithOrders, updateOrder, type DeliveryOrder,
@@ -462,7 +462,7 @@ export function clearHistory(roomId: string): void {
  */
 export function listHistoryRoomIds(): string[] {
   const ids: string[] = [];
-  for (const key of localStorageKeys()) {
+  for (const key of Object.keys(localStorage)) {
     if (key.startsWith(HISTORY_PREFIX)) ids.push(key.slice(HISTORY_PREFIX.length));
   }
   return ids;

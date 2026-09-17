@@ -27,7 +27,7 @@ import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
 import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
-import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, writeLocalBackground, localKey, movedLocalKey } from "@/app/lib/local-store";
 
 /**
  * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
@@ -727,7 +727,7 @@ export async function migrateInlineChatMedia(): Promise<void> {
   let complete = true;
 
   // 1:1-/Gruppen-Verläufe: ein localStorage-Schlüssel je Raum.
-  for (const key of localStorageKeys()) {
+  for (const key of Object.keys(localStorage)) {
     if (!key.startsWith("aregoland_msg_")) continue;
     try {
       const msgs = JSON.parse(localStorage.getItem(key) ?? "[]") as MediaCarrier[];
@@ -858,7 +858,7 @@ function collectReferencedMediaIds(): ReferenceScan {
     for (const m of msgs as MediaCarrier[]) if (m?.mediaId) ids.add(m.mediaId);
   };
 
-  for (const key of localStorageKeys()) {
+  for (const key of Object.keys(localStorage)) {
     if (!key.startsWith("aregoland_msg_")) continue;
     hasDirectSource = true;
     take(JSON.parse(localStorage.getItem(key) ?? "[]"));

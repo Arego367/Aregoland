@@ -14,7 +14,7 @@
  */
 
 import type { AbsenceRelayMessage } from '@/app/types';
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_absence_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -68,7 +68,7 @@ export function removeAbsencePending(roomId: string, key: string): void {
 
 export function listAbsencePendingRooms(): string[] {
   const rooms: string[] = [];
-  for (const key of localStorageKeys()) {
+  for (const key of Object.keys(localStorage)) {
     if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
   }
   return rooms;

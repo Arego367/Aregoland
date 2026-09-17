@@ -19,7 +19,7 @@
 import type { P2PGroupEvent } from './p2p-manager';
 import { stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -127,7 +127,7 @@ function ensureMigrated(): void {
   if (migrated) return;
   migrated = true;
   try {
-    for (const storageKey of localStorageKeys()) {
+    for (const storageKey of Object.keys(localStorage)) {
       if (!storageKey.startsWith(LEGACY_PREFIX)) continue;
       const roomId = storageKey.slice(LEGACY_PREFIX.length);
       if (localStorage.getItem(PENDING_PREFIX + roomId) === null) {

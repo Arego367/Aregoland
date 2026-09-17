@@ -23,7 +23,7 @@ import {
   isRoomMember,
 } from '@/app/lib/room-tasks';
 import { loadIdentity } from '@/app/auth/identity';
-import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -104,7 +104,7 @@ export function removeRoomTaskPending(
 
 export function listRoomTaskPendingRooms(): string[] {
   const rooms: string[] = [];
-  for (const key of localStorageKeys()) {
+  for (const key of Object.keys(localStorage)) {
     if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
   }
   return rooms;
