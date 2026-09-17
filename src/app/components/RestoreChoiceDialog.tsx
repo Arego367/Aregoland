@@ -209,11 +209,14 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
             <NoticeBox tone="accent">
               {t("restore.foundDevices", { count: deviceCount })}
             </NoticeBox>
+          ) : latchReason ? (
+            // 1966z/1966ah: Bei bekannt ausgefallenem Empfang wird nichts gesucht
+            // und meldet sich kein Gerät, weil die Leitung nicht aufgeht — nicht,
+            // weil keines da wäre. Dann steht SOFORT der Grund des Hinweises da,
+            // auch vor dem Ablauf der Frist (A22: derselbe Text).
+            <NoticeBox tone="warning">{t(latchReason.desc)}</NoticeBox>
           ) : graceOver ? (
-            // 1966z: Bei bekannt ausgefallenem Empfang meldet sich kein Gerät,
-            // weil die Leitung nicht aufgeht — nicht, weil keines da wäre. Dann
-            // steht der Grund des Hinweises da (A22: derselbe Text).
-            <NoticeBox tone="warning">{t(latchReason?.desc ?? "restore.noDevices")}</NoticeBox>
+            <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
           ) : (
             <NoticeBox tone="info">{t("restore.searchingDevices")}</NoticeBox>
           )}

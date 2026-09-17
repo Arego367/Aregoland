@@ -284,12 +284,12 @@ export default function AccountLockedModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={emergency ? LOCK_EMERGENCY_TITLE_ID : "account-locked-title"}
-      // 1043a: `inset-visible` + eigene Rollfläche statt `fixed inset-0` mit
+      // 1043a: `inset-gate` (1966af: Sperre deckt auch den Hinweis) + eigene Rollfläche statt `fixed inset-0` mit
       // Zentrierung am Container. Das Feld hier steht beim Öffnen scharf
       // (`autoFocus`), die Tastatur ist also sofort oben — und sie verkleinert
       // die Layout-Fläche nicht. Zentriert wird in einer INNEREN Hülle mit
       // `min-h-full`, damit eine zu hohe Karte rollt statt oben abzureißen.
-      className={`inset-visible ${zClass} bg-background overflow-y-auto focus:outline-none`}
+      className={`inset-gate ${zClass} bg-background overflow-y-auto focus:outline-none`}
     >
       <div className="min-h-full flex items-center justify-center safe-area">
       {/* Der Inhalt wird getauscht, das Overlay bleibt stehen (0.27): gleiche

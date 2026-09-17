@@ -50,7 +50,7 @@ const ok = (bedingung, text) => {
   ok(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
   // 1966r: its own row ABOVE the screen area — among the screens' banners an open
   // chat scrolled it out of sight (tests/listen-latch-banner.spec.ts measures it).
-  ok(/<ListenLatchBanner \/>\s*<div className="flex-1 min-h-0 relative">/.test(app),
+  ok(/<ListenLatchBanner \/>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="flex-1 min-h-0 relative\b[^"]*">/.test(app),
     'App.tsx: ListenLatchBanner no longer stands directly above the screen area — inside it, an open chat hides it');
   for (const hook of ['use-p2p-handlers', 'use-inbox-listener', 'use-calendar-sync-outbox', 'use-mls-commit-receiver']) {
     ok(!new RegExp(`from "@/app/hooks/${hook}"`).test(app), `App.tsx imports ${hook} again — it belongs to the background piece`);
@@ -119,7 +119,13 @@ const ok = (bedingung, text) => {
   ok((mux.match(/new WebSocket\(/g) ?? []).length === 1, 'signaling-mux.ts: a second place builds a socket — it would bypass the latch');
 }
 
-// ── 3b. Nothing waits on a line that is known not to open (1966z) ────────────
+// ── 3b. Nothing waits on a line that is known not to open (1966z, 1966aj) ────
+// The reason comes from the place where a call is started AND waited on — not
+// from each caller. There are three such places, one per kind of call:
+//   1:1       ChatScreen `initiateCall` (tap) + `tryFlushPendingCall` (wait);
+//   group     App `startGroupCall` (tap, for group chat, group profile, Kreis)
+//             + `beginGroupCall` (also accepting) + the waiting effect;
+//   space     SpacesScreen `handleJoinSpaceCall` (tap) + the joining effect.
 {
   const before = (file, gate, act, label) => {
     const text = code(lies(file));
@@ -130,15 +136,64 @@ const ok = (bedingung, text) => {
       if (at < 0) break;
       n++;
       const window = text.slice(Math.max(0, at - 1500), at);
-      ok(gate.test(window), `${file}: ${label} #${n} starts without asking the latch first (listenLatch…) — it would wait and then blame the other side`);
+      ok(gate.test(window), `${file}: ${label} #${n} starts without asking the latch first — it would wait and then blame the other side`);
       from = at + act.length;
     }
     ok(n > 0, `${file}: ${label} not found — the check would test nothing`);
   };
-  before('src/app/components/ChatScreen.tsx', /listenLatchReasonKeys\(\)/, 'setOutgoingDialing(true)', 'the 1:1/group call');
-  before('src/app/components/KreisScreen.tsx', /listenLatchReasonKeys\(\)/, 'onStartGroupCall({ memberDeviceIds', 'the Kreis group call');
+  const body = (text, head) => {
+    const at = text.indexOf(head);
+    if (at < 0) return '';
+    const end = text.indexOf('\n  }, [', at);
+    return end < 0 ? '' : text.slice(at, end);
+  };
+
+  // 1:1 — at the tap, and at every step of the wait.
+  const chat = code(lies('src/app/components/ChatScreen.tsx'));
+  ok(/const listenDownReason = useCallback\(\(\): string \| null => \{\s*const keys = listenLatchReasonKeys\(\);/.test(chat),
+    'ChatScreen.tsx: listenDownReason() no longer asks listenLatchReasonKeys()');
+  before('src/app/components/ChatScreen.tsx', /listenDownReason\(\)/, 'setOutgoingDialing(true)', 'the 1:1 call');
+  const flush = body(chat, 'const tryFlushPendingCall = useCallback(');
+  ok(/listenDownReason\(\)[\s\S]*endOutgoingDialing\(true\)[\s\S]*startCall\(/.test(flush),
+    'ChatScreen.tsx: a pending call no longer ends with the notice\'s reason while it waits (1966ad)');
+  const unreachable = chat.split('\n').filter((z) => z.includes("t('chat.call.errUnreachable')"));
+  ok(unreachable.length >= 2, 'ChatScreen.tsx: the unreachable timeouts not found — the check would test nothing');
+  for (const z of unreachable) {
+    ok(/listenDownReason\(\) \?\? t\('chat\.call\.errUnreachable'\)/.test(z),
+      `ChatScreen.tsx: a timeout blames the other side without asking the latch: ${z.trim()}`);
+  }
+  const groupBranch = chat.indexOf('if (isGroup && onStartGroupCall)');
+  const ownGuard = chat.indexOf('const latchReason = listenDownReason();');
+  ok(groupBranch > 0 && ownGuard > groupBranch,
+    'ChatScreen.tsx: the group chat asks the latch itself again — its reason comes from the group call');
+
+  // Group — one start, one join; callers only show what comes back.
+  const app = code(lies('src/app/App.tsx'));
+  ok(/function groupCallRefusal\(\): string \| null \{[\s\S]*?listenLatchReasonKeys\(\)/.test(app),
+    'App.tsx: groupCallRefusal() no longer asks the latch');
+  before('src/app/App.tsx', /groupCallRefusal\(\)/, 'openDirectFanout("group-call"', 'the group call ring');
+  const begin = body(app, 'const beginGroupCall = useCallback(');
+  ok(/groupCallRefusal\(\)[\s\S]*mgr\.join\(/.test(begin), 'App.tsx: beginGroupCall() joins without asking groupCallRefusal() — accepting would bypass it');
+  ok(/const listenFailure = useListenLatchFailure\(\);\s*useEffect\(\(\) => \{[\s\S]*?groupCallLateReasonRef\.current[\s\S]*?groupCallManagerRef\.current\?\.leave\(\)/.test(app),
+    'App.tsx: a group call no longer ends with the reason when the latch fails while it waits (1966ae)');
+  ok(!/void startGroupCall\(/.test(app), 'App.tsx: a caller drops the reason startGroupCall() returns — it would bail silently (1966ae)');
+  ok((app.match(/return startGroupCall\(\{/g) ?? []).length === 2, 'App.tsx: group chat and group profile no longer pass on the reason of startGroupCall()');
+  ok(/onStartGroupCall=\{startGroupCall\}/.test(app), 'App.tsx: the Kreis no longer gets startGroupCall() itself');
+  ok(!/areChildCallsBlocked\(\)\) return i18n\.t\("groupCall\.callsDisabled"\);\s*(?:const meta|void startGroupCall|return startGroupCall)/.test(app),
+    'App.tsx: a group call caller checks a reason itself again — it belongs to startGroupCall()');
+  const kreis = code(lies('src/app/components/KreisScreen.tsx'));
+  ok(!/listenLatch/.test(kreis), 'KreisScreen.tsx asks the latch itself again — the reason comes from the group call');
+  ok(/const reason = onStartGroupCall\(/.test(kreis), 'KreisScreen.tsx: the reason of the group call is not shown at the group');
+  const profile = code(lies('src/app/components/GroupProfileScreen.tsx'));
+  ok((profile.match(/setCallError\(onStartCall\("(audio|video)", setCallError\)\)/g) ?? []).length === 2,
+    'GroupProfileScreen.tsx: a call button drops the reason (1966ae)');
+
+  // Space — at the tap, and while joining.
   before('src/app/components/SpacesScreen.tsx', /listenLatchReasonKeys\(\)/, 'mgr.join(', 'the space call join');
-  before('src/app/App.tsx', /listenLatchFailure\(\)/, 'openDirectFanout("group-call"', 'the group call ring');
+  const spaces = code(lies('src/app/components/SpacesScreen.tsx'));
+  ok(/if \(!listenFailure \|\| spaceCallState !== "joining"\) return;[\s\S]*?setSpaceCallError\([\s\S]*?spaceCallManagerRef\.current\?\.leave\(\)/.test(spaces),
+    'SpacesScreen.tsx: a joining space call no longer ends with the reason when the latch fails');
+
   before('src/app/lib/desktop-cloud-relay.ts', /listenLatchFailure\(\)/, 'return new Promise<string>((resolve, reject) => {', 'the desktop cloud offer');
 }
 

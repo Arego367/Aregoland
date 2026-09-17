@@ -94,8 +94,10 @@ interface ChatScreenProps {
    * Startet den Mesh-Gruppen-Anruf der App-Ebene. Rückgabe: `null` = läuft,
    * sonst der GRUND, warum nicht — der Chat zeigt ihn an seiner Stelle
    * (`0 App Modul.md` 0.1.56), statt dass die App-Ebene eine Einblendung wirft.
+   * `onLateReason` bekommt den Grund, wenn der Anruf erst WÄHREND des Wartens
+   * endet (1966ae: der Empfang stellt sich als ausgefallen heraus).
    */
-  onStartGroupCall?: (type: CallType) => string | null;
+  onStartGroupCall?: (type: CallType, onLateReason: (reason: string) => void) => string | null;
   chatId: string;
   chatName: string;
   chatAvatar: string;
@@ -1648,6 +1650,20 @@ export default function ChatScreen({
     }
   }, [clearPendingCall, isGroup, chatId, roomId]);
 
+  /**
+   * 1966z/1966ad: Der Grund, warum ein 1:1-Anruf nicht zustande kommen KANN —
+   * der Empfang ist bekannt ausgefallen (das Hintergrund-Stück kam nicht, seine
+   * Einrichtung warf, oder der Riegel ist nach der Frist noch zu), die gemeinsame
+   * Leitung geht also nie auf. `null` im gewöhnlichen ersten Augenblick nach dem
+   * Start: dort geht die Leitung gleich auf, und der Anruf wartet wie bisher.
+   * Gefragt wird beim Tippen und bei jedem Warte-Schritt; der Text ist der des
+   * Hinweises (A22), nicht „Gegenseite nicht erreicht".
+   */
+  const listenDownReason = useCallback((): string | null => {
+    const keys = listenLatchReasonKeys();
+    return keys ? t(keys.desc) : null;
+  }, [t]);
+
   // Nutzer löst einen Anruf aus (84a): Empfänger per Anruf-Push wecken (auch bei
   // geschlossener/gesperrter App), dann den P2P-Offer starten — bzw. vormerken,
   // bis die Verbindung steht. Der woken Empfänger reconnectet, der vorgemerkte
@@ -1655,20 +1671,6 @@ export default function ChatScreen({
   const initiateCall = useCallback((type: CallType) => {
     if (chatLockReason) {
       setCallError(t('chat.call.errLocked'));
-      return;
-    }
-    // 1966z: Ist der Empfang bekannt ausgefallen (das Hintergrund-Stück kam nicht,
-    // seine Einrichtung warf, oder der Riegel ist nach der Frist noch zu), kann
-    // kein Anruf zustande kommen — die gemeinsame Leitung geht nicht auf. Dann
-    // SOFORT mit dem Grund des Hinweises scheitern, statt 15–20 s „Sichere
-    // Verbindung wird erstellt …" zu zeigen und danach der Gegenseite die Schuld
-    // zu geben. Der Text ist derselbe wie im Hinweis (A22). Im gewöhnlichen
-    // ersten Augenblick nach dem Start gilt das nicht: dort geht die Leitung
-    // gleich auf, und der Anruf wartet wie bisher. Deckt auch den Gruppen-Chat
-    // und den Einstieg über 'aregoland-start-call' (Menschen, Kontakt-Details) ab.
-    const latchReason = listenLatchReasonKeys();
-    if (latchReason) {
-      setCallError(t(latchReason.desc));
       return;
     }
     // 786: Verwalter-Schalter „Anrufe" — aus heißt auch AUSGEHEND aus, ausnahmslos
@@ -1682,7 +1684,17 @@ export default function ChatScreen({
     // Gruppen-Chat: der Anruf ist ein Mesh-Gruppen-Call (11.12) — App-Ebene
     // übernimmt (Klingeln + Call-Raum), hier läuft kein 1:1-Orchestrator an.
     if (isGroup && onStartGroupCall) {
-      setCallError(onStartGroupCall(type));
+      setCallError(onStartGroupCall(type, setCallError));
+      return;
+    }
+    // 1966z/1966ad: Ist der Empfang bekannt ausgefallen, sofort mit dem Grund des
+    // Hinweises scheitern — beim Tippen hier, beim Warten in `tryFlushPendingCall`
+    // (dieselbe Frage, `listenDownReason`). Der Gruppen-Chat bekommt seinen Grund
+    // aus dem Gruppen-Anruf der App-Ebene, der Einstieg über
+    // 'aregoland-start-call' (Menschen, Kontakt-Details) läuft hier zusammen.
+    const latchReason = listenDownReason();
+    if (latchReason) {
+      setCallError(latchReason);
       return;
     }
     // Doppelklick-/Re-Entry-Schutz: läuft schon ein Wähl-Vorgang (outgoingDialing)
@@ -1785,13 +1797,13 @@ export default function ChatScreen({
     if (pendingCallTimerRef.current) clearTimeout(pendingCallTimerRef.current);
     pendingCallTimerRef.current = setTimeout(() => {
       if (pendingCallTypeRef.current) {
-        setCallError(t('chat.call.errUnreachable'));
+        setCallError(listenDownReason() ?? t('chat.call.errUnreachable'));
         // 435b: Wähl-Bildschirm schließen und die Wach-Benachrichtigung beim
         // nie-erreichten Empfänger wegräumen.
         endOutgoingDialing(true);
       }
     }, 20_000);
-  }, [chatLockReason, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, t]);
+  }, [chatLockReason, isGroup, chatId, startCall, endOutgoingDialing, connectCallRoom, pickReadyTargetRoom, listenDownReason, t]);
 
   useEffect(() => {
     const handler = (e: Event) => {
@@ -1853,7 +1865,7 @@ export default function ChatScreen({
           clearTimeout(pendingCallTimerRef.current);
           pendingCallTimerRef.current = setTimeout(() => {
             if (pendingCallTypeRef.current) {
-              setCallError(t('chat.call.errUnreachable'));
+              setCallError(listenDownReason() ?? t('chat.call.errUnreachable'));
               endOutgoingDialing(true);
             }
           }, 30_000);
@@ -1863,7 +1875,7 @@ export default function ChatScreen({
     };
     window.addEventListener('aregoland-call-accept-pending', onPeerAcceptPending);
     return () => window.removeEventListener('aregoland-call-accept-pending', onPeerAcceptPending);
-  }, [roomId, endOutgoingDialing, cm, t]);
+  }, [roomId, endOutgoingDialing, cm, listenDownReason, t]);
 
   // 538: Vorgemerkten Anruf starten, sobald Verbindung UND geprüfte Signal-Linie
   // stehen. Beide Bedingungen müssen erfüllt sein — sonst würde startCall sofort
@@ -1873,14 +1885,26 @@ export default function ChatScreen({
   // === 'signal' ist; der 20s-Timer in initiateCall fängt den Fall ab, dass die
   // Leitung nie zustande kommt.
   const tryFlushPendingCall = useCallback(() => {
+    if (!pendingCallTypeRef.current) return;
+    // 1966ad: Stellt sich der Empfang WÄHREND des Wartens als ausgefallen heraus,
+    // endet der Anruf in diesem Augenblick mit dem Grund des Hinweises — statt
+    // bis zum Ablauf der Frist „Sichere Verbindung wird erstellt …" zu zeigen und
+    // dann die Gegenseite zu beschuldigen. Die 300-ms-Abfrage der Warte-Phase
+    // ruft hier herein, darum kommt der Grund spätestens so viel später.
+    const latchReason = listenDownReason();
+    if (latchReason) {
+      setCallError(latchReason);
+      endOutgoingDialing(true);
+      return;
+    }
     // 635 (Schicht 3): Starten, sobald IRGENDEINE Ziel-Room verbunden + Signal ist
     // (pickReadyTargetRoom), nicht nur die eine eingefrorene Haupt-Room.
-    if (pendingCallTypeRef.current && pickReadyTargetRoom()) {
+    if (pickReadyTargetRoom()) {
       const type = pendingCallTypeRef.current;
       clearPendingCall();
       startCall(type);
     }
-  }, [startCall, clearPendingCall, pickReadyTargetRoom]);
+  }, [startCall, clearPendingCall, endOutgoingDialing, pickReadyTargetRoom, listenDownReason]);
   useEffect(() => { tryFlushPendingCallRef.current = tryFlushPendingCall; }, [tryFlushPendingCall]);
 
   // Erste Verbindung / p2pStatus-Wechsel.
@@ -3320,7 +3344,7 @@ export default function ChatScreen({
                Hell-Theme dunkel und auf Schwarz unsichtbar. Die schwebenden
                Knöpfe tragen dagegen ihre eigene Rollen-Fläche und sind so in
                beiden Themes lesbar. */
-            className="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center"
+            className="inset-visible z-50 bg-black flex flex-col items-center justify-center"
           >
             <button
               onClick={closeCamera}
@@ -3356,7 +3380,7 @@ export default function ChatScreen({
             exit={{ opacity: 0 }}
             /* Wie der Kamera-Sucher: der abdunkelnde Grund ist eine Medien-
                Fläche und bleibt fest schwarz; die Knöpfe darauf tragen Rollen. */
-            className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
+            className="inset-visible z-50 bg-black/90 flex items-center justify-center"
             onClick={() => setPreviewImage(null)}
           >
             <button

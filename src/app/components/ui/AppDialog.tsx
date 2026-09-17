@@ -115,12 +115,13 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * Quelltext und baut nur, was es dort buchstäblich findet — zusammengesetzt
  * entstünde die Regel nie.
  *
- *   `KB_BOTTOM`  — unten klebendes Blatt: Unterkante auf die Tastatur legen.
- *   `KB_TOP_SM`  — ab `sm:` zentriert (AdaptiveSheet): Mittelpunkt in die
- *                  sichtbare Fläche rücken, also um die halbe Tastatur hoch.
- *   `KB_TOP`     — dasselbe für die immer zentrierten Karten.
- *   `KB_MAX_H_*` — Höhen-Deckel. Ohne ihn bliebe das Blatt so hoch wie vorher
- *                  und ragte oben aus dem Bild, sobald es nach oben rückt.
+ *   `FIXED_SHEET_*` — unten klebendes Blatt: Unterkante auf die Tastatur legen.
+ *   `KB_TOP_SM`     — ab `sm:` zentriert (AdaptiveSheet): Mittelpunkt in die
+ *                     sichtbare Fläche rücken, also um die halbe Tastatur hoch.
+ *   `FIXED_CENTER`  — dasselbe für die immer zentrierten Karten.
+ *   `max-h-[…]`     — Höhen-Deckel in jedem der drei. Ohne ihn bliebe das Blatt
+ *                     so hoch wie vorher und ragte oben aus dem Bild, sobald es
+ *                     nach oben rückt.
  *
  * Der Deckel hat eine **Untergrenze von 6rem**, und die ist kein Zierrat: bliebe
  * vom Bild weniger übrig als die Tastatur hoch ist (querliegendes Handy, sehr
@@ -128,11 +129,25 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * `max-height` klemmt der Browser auf 0. Das Blatt wäre dann nicht eng, sondern
  * WEG. Mit der Grenze bleibt ein rollender Streifen über der Tastatur stehen.
  */
-const KB_BOTTOM = 'bottom-[var(--kb-inset,0px)]';
-const KB_TOP = 'top-[calc(50%_-_var(--kb-inset,0px)_*_0.5)]';
-const KB_TOP_SM = 'sm:top-[calc(50%_-_var(--kb-inset,0px)_*_0.5)]';
-const KB_MAX_H_90 = 'max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)))]';
-const KB_MAX_H_92 = 'max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)))]';
+/*
+ * 1966af: Oben endet die sichtbare Fläche am Hinweis „Nachrichten kommen gerade
+ * nicht an" (`--listen-notice-bottom`, `app/lib/listen-notice-inset.ts`), wie sie
+ * unten an der Tastatur endet — ohne Hinweis 0. Die Mitte der Karten liegt darum
+ * in der Mitte zwischen beiden, und der Deckel zieht beide ab. Die festen
+ * Positionen stehen als EIN Stück (`fixed` samt Kante und Deckel), damit
+ * `tests/listen-notice-cover.smoke.mjs` jede `fixed`-Fläche an ihrer Stelle
+ * ganz sieht.
+ */
+const KB_TOP_SM = 'sm:top-[calc(50%_+_(var(--listen-notice-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)]';
+/** Immer zentrierte Karte. */
+const FIXED_CENTER =
+  'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2 top-[calc(50%_+_(var(--listen-notice-bottom,0px)_-_var(--kb-inset,0px))_*_0.5)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--listen-notice-bottom,0px)))]';
+/** Unten klebendes Blatt, bis 92 % hoch. */
+const FIXED_SHEET_92 =
+  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)_-_var(--listen-notice-bottom,0px)))]';
+/** Unten klebendes Blatt, bis 90 % hoch (ab `sm:` zentriert). */
+const FIXED_SHEET_90 =
+  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--listen-notice-bottom,0px)))]';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
@@ -245,7 +260,7 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
     <DialogContext.Provider value={context}>
       <div
         data-state={state}
-        className={cn('fixed inset-0', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
+        className={cn('inset-visible', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
         onPointerDown={() => {
           if (outsideClosable) onClose();
         }}
@@ -323,12 +338,10 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
       layer={layer}
       ariaLabel={ariaLabel}
       contentClassName={cn(
-        'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
-        KB_TOP,
+        FIXED_CENTER,
         contentZ(layer),
         'w-[92vw]',
         SIZE_MAX_WIDTH[size],
-        KB_MAX_H_90,
         'overflow-y-auto',
         CARD_BASE,
         radiusCls,
@@ -395,10 +408,8 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
       layer={layer}
       ariaLabel={ariaLabel}
       contentClassName={cn(
-        'fixed inset-x-0',
-        KB_BOTTOM,
+        FIXED_SHEET_92,
         contentZ(layer),
-        KB_MAX_H_92,
         'flex flex-col overflow-y-auto',
         CARD_BASE,
         'rounded-t-2xl border-t',
@@ -476,10 +487,8 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
       layer={layer}
       ariaLabel={ariaLabel}
       contentClassName={cn(
-        'fixed inset-x-0',
-        KB_BOTTOM,
+        FIXED_SHEET_90,
         contentZ(layer),
-        KB_MAX_H_90,
         'overflow-y-auto',
         CARD_BASE,
         'rounded-t-2xl border-t',
@@ -680,12 +689,10 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
         layer={layer}
         ariaLabel={ariaLabel}
         contentClassName={cn(
-          'fixed start-1/2 -translate-x-1/2 rtl:translate-x-1/2 -translate-y-1/2',
-          KB_TOP,
+          FIXED_CENTER,
           contentZ(layer),
           'w-[92vw]',
           SIZE_MAX_WIDTH[size],
-          KB_MAX_H_90,
           'overflow-y-auto',
           CARD_BASE,
           // Kein `padding`-Prop hier — der Warn-Dialog hat immer die Rand-Stufe.

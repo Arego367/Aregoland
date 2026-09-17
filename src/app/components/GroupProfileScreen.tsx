@@ -40,7 +40,7 @@ interface GroupProfileScreenProps {
    * Startet den Gruppen-Anruf. Rückgabe: `null` = läuft, sonst der GRUND — er
    * steht dann unter der Knopf-Reihe (`0 App Modul.md` 0.1.56).
    */
-  onStartCall: (type: "audio" | "video") => string | null;
+  onStartCall: (type: "audio" | "video", onLateReason: (reason: string) => void) => string | null;
   /** Owner tappt auf ein Mitglied → 1:1-Chat dieses Mitglieds öffnen. */
   onOpenMember: (member: GroupMember) => void;
   /** Wird gerufen, nachdem die Gruppe verlassen wurde — App.tsx soll zurück zur Menschen-Liste. */
@@ -292,7 +292,7 @@ export default function GroupProfileScreen({
             </Button>
             <Button
               variant="secondary"
-              onClick={() => setCallError(onStartCall("audio"))}
+              onClick={() => setCallError(onStartCall("audio", setCallError))}
               disabled={hideCalls}
               aria-describedby={callError ? "gruppen-anruf-absage" : undefined}
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"
@@ -302,7 +302,7 @@ export default function GroupProfileScreen({
             </Button>
             <Button
               variant="secondary"
-              onClick={() => setCallError(onStartCall("video"))}
+              onClick={() => setCallError(onStartCall("video", setCallError))}
               disabled={hideCalls}
               aria-describedby={callError ? "gruppen-anruf-absage" : undefined}
               className="flex-col gap-1 p-3 rounded-2xl min-w-[72px] h-auto disabled:opacity-30 font-medium"

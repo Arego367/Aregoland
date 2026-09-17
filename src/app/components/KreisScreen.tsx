@@ -1,7 +1,6 @@
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
-import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import {
   Award,
   Baby,
@@ -350,8 +349,15 @@ interface KreisScreenProps {
    *  Verwalter-Verknüpfungs-Flow (Scan + Code). Für ein Kind der einzige
    *  Einstieg, seit 609cm die Settings-„Familie"-Zeile entfiel. */
   onLinkGuardian: () => void;
-  /** Gruppen-Anruf (11.12): Kreis-Karte ruft ihre Mitglieder an (Mesh bis 8). */
-  onStartGroupCall: (args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video" }) => void;
+  /**
+   * Gruppen-Anruf (11.12): Kreis-Karte ruft ihre Mitglieder an (Mesh bis 8).
+   * Rückgabe: `null` = läuft, sonst der GRUND, warum nicht; endet der Anruf erst
+   * während des Wartens, kommt der Grund über `onLateReason` (1966ae).
+   */
+  onStartGroupCall: (
+    args: { memberDeviceIds: string[]; contextName: string; mediaType: "audio" | "video" },
+    onLateReason: (reason: string) => void,
+  ) => string | null;
   /** „Gruppe entfernen" (11.26): `left`-Event an die Mitglieder + die eine
    *  Aufräum-Stelle. App.tsx hält beides, weil der Fanout dort lebt. */
   onRemoveGroup: (groupId: string) => void;
@@ -1025,24 +1031,18 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
-    // 1966z: Empfang bekannt ausgefallen — der Anruf scheitert sofort mit dem
-    // Grund des Hinweises, an DIESER Gruppe, statt ins Leere zu klingeln.
-    const latchReason = listenLatchReasonKeys();
-    if (latchReason) {
-      setGroupCallError({ chatId: chat.id, text: t(latchReason.desc) });
-      return;
-    }
     const members = loadGroupMembers(chat.id);
-    if (members.length > 8) {
-      // Die Absage gehört an DIESE Gruppe — darum ihre Kennung dazu; in einer
-      // Liste aus Gruppen wäre sonst nicht zu sehen, welche gemeint ist
-      // (`0 App Modul.md` 0.1.56).
-      setGroupCallError({ chatId: chat.id, text: t("groupCall.tooMany", { max: 8 }) });
-      return;
-    }
-    setGroupCallError(null);
-    onStartGroupCall({ memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType });
-  }, [onStartGroupCall, t]);
+    // Warum ein Anruf nicht geht, sagt der Gruppen-Anruf der App-Ebene selbst
+    // (1966ae) — hier steht nur, WO: an DIESER Gruppe, darum ihre Kennung dazu;
+    // in einer Liste aus Gruppen wäre sonst nicht zu sehen, welche gemeint ist
+    // (`0 App Modul.md` 0.1.56).
+    const showReason = (text: string) => setGroupCallError({ chatId: chat.id, text });
+    const reason = onStartGroupCall(
+      { memberDeviceIds: members.map((m) => m.deviceId), contextName: chat.name, mediaType },
+      showReason,
+    );
+    setGroupCallError(reason ? { chatId: chat.id, text: reason } : null);
+  }, [onStartGroupCall]);
 
   // Momente: Vollansicht + Compose-Sheet.
   const [momentView, setMomentView] = useState<Moment | null>(null);

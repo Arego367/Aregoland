@@ -42,7 +42,7 @@ import LockEmergencyPanel, {
  *
  * ── Ein Overlay, drei Inhalte ────────────────────────────────────────────────
  * Alle drei Ansichten (Ziffern-Pad, Wiederherstellung, Notfall-Hilfe)
- * teilen sich EIN `fixed inset-0`-Element; getauscht wird nur, was darin steht.
+ * teilen sich EIN Vollbild-Element (`inset-gate`); getauscht wird nur, was darin steht.
  * Das ist die Bedingung dafür, dass die Fokus-Falle trägt: sie merkt sich beim
  * Mounten IHREN Container, und der Hook läuft bei einem Ansichts-Wechsel nicht
  * neu. Drei eigene Container (früherer Stand) hätten den Trap auf einem längst
@@ -222,7 +222,7 @@ export default function LockScreen({ onUnlock }: Props) {
     <div
       ref={dialogRef}
       tabIndex={-1}
-      // 1043a: `inset-visible` + eigene Rollfläche statt `fixed inset-0` mit
+      // 1043a: `inset-gate` (1966af: Sperre deckt auch den Hinweis) + eigene Rollfläche statt `fixed inset-0` mit
       // Zentrierung am Container. Hier wird getippt (der Entsperr-Wert bei der
       // Wiederherstellung), und die Bildschirm-Tastatur verkleinert die
       // Layout-Fläche nicht — ohne das läge das Feld dahinter. Zentriert wird in
@@ -230,7 +230,7 @@ export default function LockScreen({ onUnlock }: Props) {
       // Streifen, steht sie mittig wie vorher; ist sie höher, wächst die Hülle
       // und die Fläche rollt. Zentrieren am Roll-Container selbst würde die
       // Karte stattdessen oben abschneiden, und dorthin käme man nicht mehr.
-      className="inset-visible z-[80] bg-background overflow-y-auto focus:outline-none"
+      className="inset-gate z-[80] bg-background overflow-y-auto focus:outline-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby={

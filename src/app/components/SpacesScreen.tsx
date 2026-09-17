@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
@@ -369,7 +370,6 @@ interface SpacesScreenProps {
   deepLink?: {
     spaceId: string;
     tab?: string;
-    autoCall?: 'audio' | 'video';
     /**
      * 1160b: Sprung in einen konkreten Channel mit optionaler Highlight-Message.
      * Wird gesetzt, wenn der Mini-Chat unter einer Multi-Member-Bubble auf
@@ -3011,6 +3011,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     mgr.join(selectedSpace.id, identity.deviceId, mediaType, buildCallE2EE(selectedSpace.id), buildCallAuthProvider());
   }, [selectedSpace, identity, callsAllowed, maxCallParticipants, t, buildCallE2EE, buildCallAuthProvider]);
 
+  // 1966ad/1966aj: Stellt sich der Empfang als ausgefallen heraus, während der
+  // Beitritt noch aufgebaut wird, endet er in diesem Augenblick mit dem Grund
+  // des Hinweises — dieselbe Frage wie beim Tippen oben. Ein Anruf, der schon
+  // steht, bleibt: seine Schlüssel können aus einer früheren Sitzung stammen,
+  // und dann trägt er auch ohne die gemeinsame Leitung.
+  const listenFailure = useListenLatchFailure();
+  useEffect(() => {
+    if (!listenFailure || spaceCallState !== "joining") return;
+    const keys = listenLatchReasonKeys(listenFailure);
+    if (!keys) return;
+    setSpaceCallError(t(keys.desc));
+    spaceCallManagerRef.current?.leave();
+  }, [listenFailure, spaceCallState, t]);
+
   const handleLeaveSpaceCall = useCallback(() => {
     spaceCallManagerRef.current?.leave();
   }, []);
@@ -3054,7 +3068,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [permanentBanError, setPermanentBanError] = useState<string | null>(null);
   const [inviteJoined, setInviteJoined] = useState(false);
 
-  // Deep-Link: direkt in einen Space + Tab navigieren (optional mit autoCall)
+  // Deep-Link: direkt in einen Space + Tab navigieren
   useEffect(() => {
     if (!deepLink) return;
     // Spaces neu laden (könnte gerade per join_response hinzugefügt worden sein)
@@ -3065,25 +3079,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setSelectedSpace(target);
       setView("detail");
       setActiveTab((deepLink.tab ?? "overview") as typeof activeTab);
-      // Auto-Call starten (z.B. bei Promote von 1:1 → Gruppen-Call)
-      // 1097: Auch der Auto-Anruf aus einem Deep-Link (z.B. 1:1 → Gruppen-Call)
-      // greift in einem toten Haus nicht mehr.
-      if (deepLink.autoCall && identity && !isSpaceDead(target.id)) {
-        const mediaType = deepLink.autoCall;
-        setTimeout(() => {
-          // 1966z: derselbe Riegel wie am Anruf-Knopf.
-          const latchReason = listenLatchReasonKeys();
-          if (latchReason) {
-            setSpaceCallError(t(latchReason.desc));
-            return;
-          }
-          const mgr = spaceCallManagerRef.current;
-          if (mgr && mgr.getState() === "idle") {
-            setSpaceCallMediaType(mediaType);
-            mgr.join(target.id, identity.deviceId, mediaType, buildCallE2EE(target.id), buildCallAuthProvider());
-          }
-        }, 300);
-      }
       // 1160b: Channel-Deep-Link aus dem Mini-Chat („Im Chat öffnen") oder
       // einer task_discussion_marker-Pille im Raum-Chat. chats-Tab aktivieren,
       // Channel-Open im Folge-Effekt anstoßen (wartet auf neuen Render mit

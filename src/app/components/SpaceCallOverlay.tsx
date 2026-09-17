@@ -491,7 +491,7 @@ export default function SpaceCallOverlay({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[100] bg-background flex flex-col items-center justify-center gap-6 safe-area"
+        className="inset-visible z-[100] bg-background flex flex-col items-center justify-center gap-6 safe-area"
       >
         <div className="w-20 h-20 rounded-full bg-accent-soft flex items-center justify-center">
           <Phone size={32} className="text-accent animate-pulse" aria-hidden="true" />
@@ -512,7 +512,7 @@ export default function SpaceCallOverlay({
         initial={{ opacity: 1 }}
         animate={{ opacity: 0 }}
         transition={{ duration: 0.5 }}
-        className="fixed inset-0 z-[100] bg-background flex items-center justify-center"
+        className="inset-visible z-[100] bg-background flex items-center justify-center"
       >
         <p className="text-fg-muted text-sm">{t('spaceCall.leaving')}</p>
       </motion.div>
@@ -526,7 +526,7 @@ export default function SpaceCallOverlay({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-background flex flex-col"
+      className="inset-visible z-[100] bg-background flex flex-col"
       onClick={resetHideTimer}
     >
       {/* Header */}

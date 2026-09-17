@@ -11,7 +11,8 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
 import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
-import { armListenLatch, listenLatchFailure } from "@/app/lib/listen-latch";
+import { armListenLatch, listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import CallAnnouncer from "@/app/components/CallAnnouncer";
 // ── Bildschirme werden nachgeladen (Deckblatt 1059) ────────────────────────
@@ -266,6 +267,18 @@ const NATIVE_ACCEPT_RETRY_MS = 10_000;
  * reguläre Mithörer, der dasselbe Ereignis gleich darauf noch einmal bekommt.
  * Beide müssen denselben Zustand bauen, sonst zuckt die Anzeige.
  */
+/**
+ * 1966ae: Warum ein Gruppen-Anruf gerade nicht beginnen kann — `null`, wenn er
+ * kann. Gefragt am Start (`startGroupCall`) und am gemeinsamen Beitritt
+ * (`beginGroupCall`, auch beim Annehmen). Der Text des Empfangs-Grunds ist der
+ * des Hinweises (A22).
+ */
+function groupCallRefusal(): string | null {
+  if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
+  const latch = listenLatchReasonKeys();
+  return latch ? i18n.t(latch.desc) : null;
+}
+
 function buildConnectingCall(room: string, callType: 'audio' | 'video'): IncomingCallInfo | null {
   const identity = loadIdentity();
   const callerId = identity ? getPeerIdFromRoomId(room, identity.deviceId) : null;
@@ -352,7 +365,6 @@ export default function App() {
   const [spaceDeepLink, setSpaceDeepLink] = useState<{
     spaceId: string;
     tab?: string;
-    autoCall?: 'audio' | 'video';
     channelId?: string;
     focusMessageId?: string;
   } | null>(null);
@@ -2178,6 +2190,12 @@ export default function App() {
   const groupCallJoinedRef = useRef<Set<string>>(new Set());
   /** Geräte, deren native Klingel-Benachrichtigung schon weggeräumt wurde. */
   const groupCallCancelledRef = useRef<Set<string>>(new Set());
+  /**
+   * 1966ae: Wohin der Grund geht, wenn der eigene Anruf erst WÄHREND des Wartens
+   * endet — an die Stelle, an der getippt wurde (Chat, Kreis-Karte,
+   * Gruppen-Profil). Lebt vom Start bis zum Ende des Anrufs.
+   */
+  const groupCallLateReasonRef = useRef<((reason: string) => void) | null>(null);
 
   useEffect(() => {
     const mgr = new SpaceCallManager({
@@ -2187,6 +2205,7 @@ export default function App() {
         if (st === "joining" || st === "idle") setGroupCallError(null);
         setGroupCallState(st);
         if (st !== "idle") return;
+        groupCallLateReasonRef.current = null;
         // Call zu Ende (aufgelegt, Fehler, gekickt): Klingeln bei Nie-
         // Beigetretenen beenden (nur der Initiator hat geklingelt) und die
         // flüchtigen Call-Schlüssel lokal wegräumen.
@@ -2324,15 +2343,16 @@ export default function App() {
   // Rückgabe: `null` = läuft, sonst der GRUND, warum nicht. Wer den Beitritt
   // ausgelöst hat, zeigt ihn an seiner Stelle — die Bibliothek blendet nichts
   // mehr selbst ein (`0 App Modul.md` 0.1.56).
-  const beginGroupCall = useCallback(async (args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): Promise<string | null> => {
+  const beginGroupCall = useCallback((args: { callSpaceId: string; memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }): string | null => {
     const me = identity ?? loadIdentity();
     const mgr = groupCallManagerRef.current;
     if (!me || !mgr || mgr.getState() !== "idle") return i18n.t("groupCall.busy");
-    // 786: Kind-Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab. Der Check in
-    // startGroupCall fängt nur den Initiator; das ANNEHMEN eines Gruppen-Anrufs
-    // (acceptIncomingCall) landet direkt hier und lief sonst am Schalter vorbei,
-    // obwohl Annehmen echten Mikro-/Kamera-Fluss startet.
-    if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
+    // 786: Kind-Gate am gemeinsamen Beitritt — deckt BEIDE Wege ab. Das ANNEHMEN
+    // eines Gruppen-Anrufs (acceptIncomingCall) landet direkt hier und liefe
+    // sonst am Schalter vorbei, obwohl Annehmen echten Mikro-/Kamera-Fluss
+    // startet. 1966ae: ebenso der bekannt ausgefallene Empfang.
+    const refusal = groupCallRefusal();
+    if (refusal) return refusal;
     groupCallSpaceIdRef.current = args.callSpaceId;
     groupCallJoinedRef.current = new Set([me.deviceId]);
     setGroupCallName(args.contextName);
@@ -2351,18 +2371,24 @@ export default function App() {
    * Gruppen-Anruf starten (Kreis-Karte, Gruppen-Chat, Gruppen-Profil):
    * Call-Raum aufmachen, dann alle Geräte der gerufenen Personen anklingeln —
    * live-only mit Weck-Ruf und kurzem Wiederholen, keine Outbox.
+   *
+   * 1966ae: die EINE Stelle, an der ein Gruppen-Anruf beginnt und wartet. Sie
+   * sagt den Grund, warum er nicht geht — Rückgabe `null` = läuft, sonst der
+   * Grund; die Aufrufstelle zeigt ihn nur an ihrem Ort (0.1.56) und prüft
+   * nichts selbst. Endet der Anruf erst während des Wartens (der Empfang stellt
+   * sich als ausgefallen heraus), geht der Grund an `onLateReason`.
    */
-  const startGroupCall = useCallback(async (args: { memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }) => {
+  const startGroupCall = useCallback((args: { memberDeviceIds: string[]; contextName: string; mediaType: CallMediaType }, onLateReason?: (reason: string) => void): string | null => {
     const me = identity ?? loadIdentity();
-    if (!me) return;
+    if (!me) return i18n.t("groupCall.busy");
+    if (args.memberDeviceIds.length > MAX_GROUP_CALL_MEMBERS) {
+      return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
+    }
     // Früh raus, bevor Ziele aufgelöst und ein Call-Raum erzeugt wird. Die harte
-    // Sperre sitzt in beginGroupCall (deckt auch das Annehmen ab). Gemeldet wird
-    // hier NICHT mehr: die Aufrufstelle prüft dasselbe vorab und zeigt den Grund
-    // an ihrer Stelle (0.1.56).
-    if (areChildCallsBlocked()) return;
-    // 1966z: ebenso bei bekannt ausgefallenem Empfang — Chat und Kreis sagen den
-    // Grund selbst, hier wird nur nicht mehr geklingelt.
-    if (listenLatchFailure()) return;
+    // Sperre sitzt in beginGroupCall (deckt auch das Annehmen ab) — dieselbe
+    // Frage, `groupCallRefusal`.
+    const refusal = groupCallRefusal();
+    if (refusal) return refusal;
     // Personen → ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
     //
     // 1561: über die Empfänger-Tür, nicht über den vollen Index. Das ist die
@@ -2394,11 +2420,12 @@ export default function App() {
     // werden sie dort — oder hier sofort, wenn gar nicht geklingelt wird.
     const klingelFanout = openDirectFanout("group-call", { fromDeviceId: me.deviceId, anchors: args.memberDeviceIds });
     const ziele = klingelFanout.targets;
-    if (ziele.length === 0) { klingelFanout.close(); return; }
+    if (ziele.length === 0) { klingelFanout.close(); return null; }
     const callSpaceId = generateGroupCallSpaceId();
     const allDeviceIds = [...ziele.map((t) => t.deviceId), me.deviceId];
-    const abgelehnt = await beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
-    if (abgelehnt) { klingelFanout.close(); return; }
+    const abgelehnt = beginGroupCall({ callSpaceId, memberDeviceIds: allDeviceIds, contextName: args.contextName, mediaType: args.mediaType });
+    if (abgelehnt) { klingelFanout.close(); return abgelehnt; }
+    groupCallLateReasonRef.current = onLateReason ?? null;
     groupCallFanoutRef.current?.close();
     groupCallFanoutRef.current = klingelFanout;
     groupCallRungRef.current = ziele;
@@ -2453,7 +2480,24 @@ export default function App() {
         void sendCallCancelPush(meNow.deviceId, keyNow, ziel.deviceId, ziel.roomId, meNow.publicKeyJwk);
       }
     }, 35_000);
+    return null;
   }, [identity, manager, beginGroupCall]);
+
+  // 1966ae: Stellt sich der Empfang als ausgefallen heraus, WÄHREND ein
+  // Gruppen-Anruf läuft, kann er nicht tragen — Klingeln und Anruf-Schlüssel
+  // reisen über die gemeinsame Leitung, und die war in dieser Sitzung nie offen
+  // (ein offener Riegel fällt nicht mehr aus). Der Anruf endet in diesem
+  // Augenblick, und sein Grund steht dort, wo getippt wurde.
+  const listenFailure = useListenLatchFailure();
+  useEffect(() => {
+    if (!listenFailure || groupCallState === "idle" || groupCallState === "leaving") return;
+    const keys = listenLatchReasonKeys(listenFailure);
+    if (!keys) return;
+    const late = groupCallLateReasonRef.current;
+    groupCallLateReasonRef.current = null;
+    late?.(i18n.t(keys.desc));
+    groupCallManagerRef.current?.leave();
+  }, [listenFailure, groupCallState]);
 
   // Kind-Verknüpfungs-Pflege beim Start + bei jeder Verknüpfungs-Änderung.
   // Kein Safe-Space-Raum mehr (609cu) — der Kind-Chat ist der normale 1:1-Chat.
@@ -2835,25 +2879,23 @@ export default function App() {
       const gc = incomingCall.groupCall;
       const anruf = incomingCall;
       setIncomingCallError(null);
-      void (async () => {
-        const grund = await beginGroupCall({
-          callSpaceId: gc.callSpaceId,
-          memberDeviceIds: gc.memberDeviceIds,
-          contextName: gc.contextName,
-          mediaType: anruf.callType,
-        });
-        if (grund) {
-          // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
-          // (`0 App Modul.md` 0.1.56). Vorher verschwand es sofort, und ein
-          // Toast trug die Absage davon — der Mensch sah nur, dass sein
-          // „Annehmen" nichts tat.
-          setIncomingCallError(grund);
-          return;
-        }
-        notifyCallHandledElsewhere(gc.initiatorDeviceId);
-        setIncomingCall(null);
-        suppressSystemIncomingCallUi();
-      })();
+      const grund = beginGroupCall({
+        callSpaceId: gc.callSpaceId,
+        memberDeviceIds: gc.memberDeviceIds,
+        contextName: gc.contextName,
+        mediaType: anruf.callType,
+      });
+      if (grund) {
+        // Das Banner bleibt STEHEN und trägt den Grund unter seinen Knöpfen
+        // (`0 App Modul.md` 0.1.56). Vorher verschwand es sofort, und ein
+        // Toast trug die Absage davon — der Mensch sah nur, dass sein
+        // „Annehmen" nichts tat.
+        setIncomingCallError(grund);
+        return;
+      }
+      notifyCallHandledElsewhere(gc.initiatorDeviceId);
+      setIncomingCall(null);
+      suppressSystemIncomingCallUi();
       return;
     }
     const { chatId, roomId, chatName, chatAvatar } = incomingCall;
@@ -3664,7 +3706,12 @@ export default function App() {
           Hinweisen darin: ein Chat füllt seinen Bereich und rollt zur neuesten
           Nachricht, und dort lag der Hinweis oberhalb des Sichtbaren (1966r). */}
       <ListenLatchBanner />
-      <div className="flex-1 min-h-0 relative">
+      {/* 1966af: `overflow-y-clip` — was ein Bildschirm nach oben über seinen
+          Bereich hinaus zeichnet, wird abgeschnitten, statt über dem Hinweis zu
+          liegen; rollen lässt sich der Bereich dadurch nicht (anders als mit
+          `hidden`). Was fest am Fenster hängt, hält `--listen-notice-bottom`
+          vom Hinweis fern (`app/lib/listen-notice-inset.ts`). */}
+      <div className="flex-1 min-h-0 relative overflow-y-clip">
       {profilePicker && (
         <AfterPaint><ProfilePickerModal
           profiles={profilePicker.profiles}
@@ -3775,21 +3822,15 @@ export default function App() {
             chatAvatar={activeChatData.avatarUrl}
             isGroup={activeChatData.isGroup}
             roomId={activeChatData.roomId}
-            onStartGroupCall={(type) => {
-              const gid = activeChatData.id;
-              const members = loadGroupMembers(gid);
+            onStartGroupCall={(type, onLateReason) => {
+              const members = loadGroupMembers(activeChatData.id);
               // Der Grund geht zurück an den Chat — dort steht er unter dem
               // Kopf, in dem der Anruf-Knopf sitzt (`0 App Modul.md` 0.1.56).
-              if (members.length > MAX_GROUP_CALL_MEMBERS) {
-                return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
-              }
-              if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
-              void startGroupCall({
+              return startGroupCall({
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: activeChatData.name,
                 mediaType: type,
-              });
-              return null;
+              }, onLateReason);
             }}
             onBack={() => setCurrentScreen("menschen")}
             onDeleteContact={(contactId) => {
@@ -3980,22 +4021,17 @@ export default function App() {
                 });
               }
             }}
-            onStartCall={(type) => {
+            onStartCall={(type, onLateReason) => {
               const gid = groupProfileData.groupId;
               const members = loadGroupMembers(gid);
+              const meta = loadGroupMeta(gid);
               // Der Grund geht zurück ans Gruppen-Profil und steht dort unter
               // der Knopf-Reihe (`0 App Modul.md` 0.1.56).
-              if (members.length > MAX_GROUP_CALL_MEMBERS) {
-                return i18n.t("groupCall.tooMany", { max: MAX_GROUP_CALL_MEMBERS });
-              }
-              if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
-              const meta = loadGroupMeta(gid);
-              void startGroupCall({
+              return startGroupCall({
                 memberDeviceIds: members.map((m) => m.deviceId),
                 contextName: meta?.name ?? i18n.t("groupCall.fallbackName"),
                 mediaType: type,
-              });
-              return null;
+              }, onLateReason);
             }}
             onOpenMember={(member) => {
               // 1:1-Chat dieses Mitglieds öffnen.
@@ -4176,7 +4212,7 @@ export default function App() {
           <KreisScreen
             initialOpenGroupId={kreisInitialOpenGroupId}
             onInitialOpenGroupConsumed={() => setKreisInitialOpenGroupId(null)}
-            onStartGroupCall={(args) => { void startGroupCall(args); }}
+            onStartGroupCall={startGroupCall}
             onRemoveGroup={(groupId) => {
               // Derselbe Weg wie „Gruppe verlassen" im Gruppen-Profil (4.15):
               // erst das `left`-Event an die verbleibenden Mitglieder (es baut

@@ -34,6 +34,7 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react";
+import { listenNoticeBottom } from "@/app/lib/listen-notice-inset";
 
 /** Marke jeder Portal-Ebene — daran findet der UI-Standard-Prüfer sie (0.1.8). */
 export const OVERLAY_HOST_ATTR = "data-app-overlay";
@@ -529,7 +530,9 @@ function visibleViewport(): VisibleBox {
   const root = document.documentElement;
   const style = getComputedStyle(insetProbe());
   return {
-    top: px(style.paddingTop),
+    // 1966af: Oben endet der Platz auch am Hinweis „Nachrichten kommen gerade
+    // nicht an" — eine nach oben klappende Fläche legt sich nicht darüber.
+    top: Math.max(px(style.paddingTop), listenNoticeBottom()),
     right: root.clientWidth - px(style.paddingRight),
     bottom: root.clientHeight - px(style.paddingBottom),
     left: px(style.paddingLeft),

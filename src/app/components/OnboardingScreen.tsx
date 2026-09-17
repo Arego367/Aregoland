@@ -1013,7 +1013,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
       {/* ── Rechtstext als Vollbild-Overlay (dunkel wie im Info-Bereich) ── */}
       {openDoc && (
         <div
-          className="fixed inset-0 z-[60] bg-background text-fg overflow-y-auto safe-edges"
+          className="inset-visible z-[60] bg-background text-fg overflow-y-auto safe-edges"
           role="dialog"
           aria-modal="true"
           aria-label={openDoc === "privacy" ? t("onboarding.policyTitle") : t("help.terms")}

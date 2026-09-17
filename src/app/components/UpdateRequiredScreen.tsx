@@ -42,7 +42,7 @@ export default function UpdateRequiredScreen() {
       aria-modal="true"
       aria-labelledby="update-required-title"
       aria-describedby="update-required-desc"
-      className="fixed inset-0 z-[80] bg-background flex items-center justify-center safe-area"
+      className="inset-gate z-[80] bg-background flex items-center justify-center safe-area"
     >
       <div className="bg-background border border-accent/30 rounded-2xl p-6 w-full max-w-md shadow-2xl">
         <div className="flex items-center gap-3 mb-4">

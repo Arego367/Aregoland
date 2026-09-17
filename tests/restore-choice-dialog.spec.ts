@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 /**
  * Die Neuverbinden-Abfrage (Aufgabe 869, `2 Mein Konto Modul.md` 2.7.13) an der
@@ -151,6 +152,30 @@ test.describe('Neuverbinden — was soll zurückkommen?', () => {
     await page.clock.fastForward(GRACE_MS / 2 + 100);
     await expect(page.getByText(NO_DEVICES)).toBeVisible();
     await expect(page.getByText(SEARCHING)).toHaveCount(0);
+  });
+
+  // 1966ah: Ist der Empfang schon bekannt ausgefallen, meldet sich in der Frist
+  // sicher niemand — dann steht SOFORT der Grund des Hinweises, nicht erst eine
+  // Sekunde „wird gesucht".
+  test('Geräte-Kasten: Empfang bekannt ausgefallen — sofort der Grund, kein „wird gesucht"', async ({ page }) => {
+    const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
+    // Das Hintergrund-Stück kommt nicht an: der Riegel bleibt zu, ohne von selbst zu scheitern.
+    await page.route('**/src/app/components/BackgroundPiece.tsx*', () => { /* nie beantwortet */ });
+    await page.clock.install();
+    await page.goto('/');
+    await page.evaluate(async () => {
+      const latch = await import('/src/app/lib/listen-latch.ts');
+      latch.reportListenSetupFailure(new Error('probe: setup threw'));
+      const m = await import('/tests/restore-choice-dialog.mount.ts');
+      await m.mountRestoreChoice({ language: 'de', withOffers: false });
+    });
+    await page.waitForSelector('[role="dialog"]');
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250));
+    await expect(page.getByText(de.listenLatch.desc, { exact: true })).toBeVisible();
+    await expect(page.getByText(SEARCHING)).toHaveCount(0);
+    await expect(page.getByText(NO_DEVICES)).toHaveCount(0);
+    // Die Wahl bleibt möglich.
+    await expect(page.getByRole('button', { name: 'Zurückholen', exact: true })).toBeEnabled();
   });
 
   test('Geräte-Kasten: Angebot in der Frist ohne Warnung dazwischen', async ({ page }) => {

@@ -53,6 +53,8 @@ body {
      `--kb-inset` selbst ein (`ui/AppDialog.tsx`). */
   height: calc(100% - var(--kb-inset, 0px));
   overflow: hidden;
+  /* 1966af: dieselbe Überlegung wie bei `#root` unten — abschneiden, nie rollen. */
+  overflow: clip;
   overscroll-behavior: none;
 }
 
@@ -60,4 +62,13 @@ body {
   /* Bezugshöhe für die `h-full`-Kette der Schale und Bildschirme. */
   height: 100%;
   overflow: hidden;
+  /* 1966af: `clip` statt nur `hidden`. Ein `hidden`-Element ist weiter ein
+     Roll-Behälter: `scrollIntoView` und `scrollTop` schieben ihn, nur der
+     Nutzer kann es nicht. Genau so rollte ein Haus-Kanal beim Sprung zur
+     neuesten Nachricht die ganze Schale nach oben, und der Hinweis
+     „Nachrichten kommen gerade nicht an" stand bei y = -116. `clip` schneidet
+     ab, ohne zu rollen — über dem Bildschirm-Bereich gibt es damit keinen
+     Vorfahren mehr, den irgendein Bildschirm verschieben könnte. Die Zeile
+     `hidden` davor bleibt für Engines ohne `clip`. */
+  overflow: clip;
 }

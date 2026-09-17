@@ -313,7 +313,7 @@ export function MenuSurface({
         Ebene wie die Fläche, steht aber davor im Baum — die Fläche gewinnt.
       */}
       <div
-        className="fixed inset-0 z-[71]"
+        className="inset-visible z-[71]"
         aria-hidden="true"
         onPointerDown={(event) => {
           event.preventDefault();

@@ -53,7 +53,7 @@ export default function NativeUpdateRequiredScreen() {
       aria-modal="true"
       aria-labelledby="native-update-required-title"
       aria-describedby="native-update-required-desc"
-      className="fixed inset-0 z-[81] bg-background flex items-center justify-center safe-area"
+      className="inset-gate z-[81] bg-background flex items-center justify-center safe-area"
     >
       <div className="bg-background border border-accent/30 rounded-2xl p-6 w-full max-w-md shadow-2xl text-center">
         {/* Text-first (Support #78): Titel + Erklärung ganz oben, damit sie ohne

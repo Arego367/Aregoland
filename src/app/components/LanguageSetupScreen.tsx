@@ -139,7 +139,7 @@ export default function LanguageSetupScreen({ onDone }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background text-fg font-sans overflow-y-auto">
+    <div className="inset-visible z-50 bg-background text-fg font-sans overflow-y-auto">
       <div className="min-h-full flex flex-col items-center justify-center p-4">
         <div className="w-full max-w-lg space-y-4">
           <div className="flex items-center gap-3">

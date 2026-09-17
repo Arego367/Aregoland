@@ -28,6 +28,17 @@ import { seedFreshDevice } from './seed-device';
  * the notice, no 15–20 s of „Sichere Verbindung wird erstellt …", no
  * „Gegenseite nicht erreicht". With the latch open and the other device
  * offline, today's unreachable text stays.
+ *
+ * WHILE IT WAITS (1966ad). A call tapped in the first moment after start waits
+ * for the line. Turns the latch out to be down while it waits, the call ends in
+ * that moment with the notice's reason and the dialing window closes. Opens the
+ * latch normally instead, the call keeps waiting as before — no reason from the
+ * latch, and against an offline device the unreachable text at the end.
+ *
+ * THE GROUP PROFILE (1966ae). Its call buttons get the reason from the group
+ * call itself (`startGroupCall` in App.tsx) — before, they did nothing at all.
+ *
+ * Every other view, and every surface over the app: `listen-notice-views.spec.ts`.
  */
 
 const BOOT_WAIT_MS = 30_000;
@@ -49,7 +60,7 @@ async function seedAdultWithChat(page: Page): Promise<string> {
     };
     return { me: await makeAccount('Latch Tester'), peer: await makeAccount('Berta Beispiel') };
   });
-  await seedFreshDevice(page, (s: { me: { deviceId: string }; peer: { deviceId: string; displayName: string; publicKeyJwk: unknown } }) => {
+  await seedFreshDevice(page, (s: { me: { deviceId: string; displayName: string }; peer: { deviceId: string; displayName: string; publicKeyJwk: unknown } }) => {
     localStorage.setItem('aregoland_identity', JSON.stringify(s.me));
     localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self' }));
     localStorage.setItem('aregoland_onboarding_done', '1');
@@ -61,6 +72,12 @@ async function seedAdultWithChat(page: Page): Promise<string> {
       id: s.peer.deviceId, name: s.peer.displayName, avatarUrl: '', isGroup: false, lastMessage: 'Hallo',
       roomId: [s.peer.deviceId, s.me.deviceId].sort().join(':'), time: '10:00', sortKey: Date.now(), unreadCount: 0,
     }]));
+    const now = new Date().toISOString();
+    localStorage.setItem('aregoland_group_meta', JSON.stringify({ 'latch-group': { id: 'latch-group', name: 'Riegel-Gruppe', createdAt: now } }));
+    localStorage.setItem('aregoland_group_members', JSON.stringify({ 'latch-group': [
+      { deviceId: s.me.deviceId, displayName: s.me.displayName, role: 'owner' },
+      { deviceId: s.peer.deviceId, displayName: s.peer.displayName, role: 'member' },
+    ] }));
   }, seed, 'latch-banner-chat');
   return seed.peer.displayName;
 }
@@ -162,4 +179,73 @@ test('1966z: the latch open and the other device offline — the unreachable tex
   await page.getByRole('button', { name: DE.chat.callAudio }).first().click();
   await expect(page.getByText(UNREACHABLE)).toBeVisible({ timeout: 40_000 });
   await expect(page.getByText(LATCH.title, { exact: true })).toHaveCount(0);
+});
+
+/** Hold the background piece until `release()` — the latch stays shut, but not failed. */
+async function holdPiece(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const released = new Promise<void>((r) => { release = r; });
+  await page.route(PIECE, async (route) => { await released; await route.continue(); });
+  return release;
+}
+
+test('1966ad: a call waiting in the first moment ends at once when the latch turns out to be down', async ({ page }) => {
+  test.setTimeout(90_000);
+  const name = await seedAdultWithChat(page);
+  await holdPiece(page);
+  await page.goto('/');
+  await openChat(page, name);
+  // The first moment: the latch is shut, but nothing is known to fail yet.
+  expect(await page.evaluate(async () => (await import('/src/app/lib/listen-latch.ts')).listenLatchFailure())).toBeNull();
+  await page.getByRole('button', { name: DE.chat.callAudio }).first().click();
+  await expect(page.getByText(/Sichere Verbindung wird erstellt/).first(), 'the call does not wait — the case is not reached')
+    .toBeVisible({ timeout: 5000 });
+  await page.waitForTimeout(1500);
+  const failedAt = Date.now();
+  await page.evaluate(async () => {
+    (await import('/src/app/lib/listen-latch.ts')).reportListenSetupFailure(new Error('probe: setup threw while a call waited'));
+  });
+  await expect(page.getByText(LATCH.desc, { exact: true })).toHaveCount(2, { timeout: 3000 });
+  expect(Date.now() - failedAt, 'the reason came late').toBeLessThan(3000);
+  await expect(page.getByText(/Sichere Verbindung wird erstellt/)).toHaveCount(0);
+  // Past the old 20-s window: nothing blames the other side afterwards.
+  await page.waitForTimeout(21_000);
+  await expect(page.getByText(UNREACHABLE)).toHaveCount(0);
+  await expectNoticeVisible(page, LATCH.title);
+});
+
+test('1966ad: a call waiting in the first moment keeps waiting when the latch opens normally', async ({ page }) => {
+  test.setTimeout(90_000);
+  const name = await seedAdultWithChat(page);
+  const release = await holdPiece(page);
+  await page.goto('/');
+  await openChat(page, name);
+  await page.getByRole('button', { name: DE.chat.callAudio }).first().click();
+  await expect(page.getByText(/Sichere Verbindung wird erstellt/).first()).toBeVisible({ timeout: 5000 });
+  release();
+  await page.waitForFunction(async () => (await import('/src/app/lib/listen-latch.ts')).isListening(), null, { timeout: BOOT_WAIT_MS });
+  // Still waiting on the line — the latch gave no reason.
+  await expect(page.getByText(/Sichere Verbindung wird erstellt/).first()).toBeVisible();
+  await expect(page.getByText(LATCH.desc, { exact: true })).toHaveCount(0);
+  // The other device is offline: today's text at the end, not the latch's.
+  await expect(page.getByText(UNREACHABLE)).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(LATCH.title, { exact: true })).toHaveCount(0);
+});
+
+test('1966ae: the group profile call buttons say why when the latch is down', async ({ page }) => {
+  await seedAdultWithChat(page);
+  await page.route(PIECE, (route) => route.abort());
+  await page.goto('/');
+  await expectNoticeVisible(page, LATCH.loadTitle);
+  await page.evaluate(() => {
+    localStorage.setItem('aregoland_last_spot', JSON.stringify({ screen: 'groupProfile', groupId: 'latch-group', at: Date.now() }));
+  });
+  await page.reload();
+  await expect(page.getByText('Riegel-Gruppe').first()).toBeVisible({ timeout: BOOT_WAIT_MS });
+  for (const label of [DE.groupProfile.call, DE.groupProfile.video]) {
+    await page.getByRole('button', { name: label, exact: true }).click();
+    await expect(page.getByText(LATCH.loadDesc, { exact: true }), `${label}: no reason`).toHaveCount(2, { timeout: 3000 });
+    await expect(page.locator('#gruppen-anruf-absage')).toHaveText(LATCH.loadDesc);
+  }
+  await expectNoticeVisible(page, LATCH.loadTitle);
 });

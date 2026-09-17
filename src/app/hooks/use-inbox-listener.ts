@@ -166,7 +166,6 @@ function spaceDecision(spaceId: string | undefined | null, cls: SpaceEventClass 
 interface SpaceDeepLink {
   spaceId: string;
   tab?: string;
-  autoCall?: 'audio' | 'video';
   channelId?: string;
   focusMessageId?: string;
 }

@@ -469,7 +469,7 @@ export default function CallOverlay({
       initial={{ opacity: instant ? 1 : 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] bg-background flex flex-col"
+      className="inset-visible z-[100] bg-background flex flex-col"
       onClick={handleScreenTap}
     >
       {/* Ansage-Bereich steht mit dem Fenster da (0.1.64): ob das Bild der Gegenseite

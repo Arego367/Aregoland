@@ -1995,7 +1995,20 @@ SMOKE_TESTS=(
   #        fruehe Hoerer in EARLY_EVENTS steht. Gegenproben je rot: Riegel-Pruefung
   #        in der Leitung entfernt, Riegel vor dem Abgleich geoeffnet, ein Typ aus
   #        der Liste gestrichen, ein Empfangs-Hook wieder in App.tsx importiert.
+  #        1966aj: der Grund eines Anrufs kommt aus den drei Stellen, an denen ein
+  #        Anruf beginnt UND wartet (1:1 im Chat, Gruppe in App.tsx, Haus im
+  #        Haus-Bildschirm) — keine Aufrufstelle prueft selbst, keine verwirft ihn.
   tests/background-piece.smoke.mjs
+  # HINWEIS BEI ZUGEM RIEGEL — nichts liegt darueber, nichts rollt ihn weg
+  #        (1966af/1966aj, Card 0.35). Aus der Quelle, nicht aus einer Liste:
+  #        jede am Fenster festgemachte Flaeche (`fixed`, `inset-visible`,
+  #        `inset-gate`, `position: "fixed"`) hat eine Form, die unter dem
+  #        Hinweis beginnt; `inset-gate` nur an den Sperren und Update-Zwaengen,
+  #        die ausserhalb von LockShield stehen; `#root`/`body` schneiden ab statt
+  #        zu rollen. Gegenproben je rot: ein Anruf-Fenster zurueck auf
+  #        `fixed inset-0`, `#root` zurueck auf nur `hidden`, `inset-gate` an
+  #        einem Dialog.
+  tests/listen-notice-cover.smoke.mjs
   # DEMO-SPRACHE — der Demo-Modus stellt den laufenden Wortschatz UM, statt ihn
   #        nur in den Speicher zu schreiben. Der alte Weg (`writeLocal
   #        ("aregoland_language","de")` als Erstes im Demo-Einstieg) kam im
@@ -9146,7 +9159,21 @@ PLAYWRIGHT_TESTS=(
   #        kein „nicht erreicht"); bei offenem Riegel bleibt der alte Text.
   #        ~70 s. Gegenproben: Hinweis zurueck zwischen die Bildschirm-Hinweise
   #        → beide Platz-Faelle rot; Riegel-Frage im Chat entfernt → Anruf rot.
+  #        1966ad: ein im ersten Augenblick getippter Anruf wartet — faellt der
+  #        Riegel dabei aus, endet er sofort mit dem Grund; geht er normal auf,
+  #        wartet er weiter wie bisher. 1966ae: die Anruf-Knoepfe im
+  #        Gruppen-Profil sagen den Grund, statt nichts zu tun.
   tests/listen-latch-banner.spec.ts
+  # CHAT/ALLE ANSICHTEN — der Hinweis bei zugem Riegel bleibt im Bild und oben
+  #        (1966af/1966aj): jeder Bildschirm aus SCREEN_CHUNKS plus Startseite,
+  #        dazu Chat und Haus-Kanal, ueber die gemerkte Stelle geoeffnet; je
+  #        Ansicht: im Bild, nichts darueber, jeder Vorfahr des Hinweises
+  #        gerollt + scrollIntoView + Fenster gerollt → keine Bewegung, keine
+  #        feste Flaeche schneidet ihn. Dazu jede feste Flaechen-Form aus der
+  #        Quelle im echten CSS mit 300vh Inhalt gerendert → beginnt unter dem
+  #        Hinweis. Gegenproben: `#root` nur `hidden` → Haus-Kanal rot;
+  #        `inset-visible` oben auf 0 → Formen rot.
+  tests/listen-notice-views.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,
   #        Kontakt-Teilen-Payload (Unicode-Roundtrip)

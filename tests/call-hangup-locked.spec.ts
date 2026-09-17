@@ -208,7 +208,7 @@ async function waitForState(page: Page, expected: string, ms: number): Promise<b
  * genommen wäre — und der Namens-Halt misst nie ein leeres Ziel.
  */
 function callWindow(page: Page) {
-  return page.locator('div.fixed.inset-0', { has: page.locator('button[aria-label="Auflegen"]') }).last();
+  return page.locator('div.inset-visible', { has: page.locator('button[aria-label="Auflegen"]') }).last();
 }
 
 test('Laufender Zweier-Anruf hinter der Sperre: beendbar, und ohne Namen', async ({ browser }) => {
