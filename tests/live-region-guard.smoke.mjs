@@ -98,11 +98,11 @@ const MARKER_LOOKBACK = 6;
 
 /**
  * Der Deckel: so viele bedingt eingehängte `NoticeBox`/`StatusCard` OHNE Ansage
- * darüber gibt es im Bestand (gemessen auf 05ab18f4). Nur bewusst ändern — siehe
+ * darüber gibt es im Bestand (gemessen auf 7804af5d). Nur bewusst ändern — siehe
  * „Was er NICHT prüft" im Kopf. Hoch: die neue Stelle ist ein Erklärkasten, der
  * beim Öffnen dasteht. Runter: die Zahl ist gefallen.
  */
-const DECKEL_OHNE_ROLLE = 88;
+const DECKEL_OHNE_ROLLE = 87;
 
 // ── Hilfen am Baum ───────────────────────────────────────────────────────────
 
