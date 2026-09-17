@@ -131,3 +131,30 @@ export const NO_IDENTITY_WHY =
  */
 export const REVOKE_NO_TARGET_WHY =
   "Hier liegt nichts, worauf dieser Rückzug zeigt — die Einladung kann noch in der Zustimmungs-Warteschlange stehen und erst beim Annehmen entstehen, oder der Absender ist noch nicht als Eigentümer belegt. Ein späterer Anlauf kann also anders ausgehen.";
+
+/** 1758l: a circle packet the handler could not place — a later run may. */
+export const CIRCLE_NOT_PLACED_WHY =
+  "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
+/** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
+export const CIRCLE_NOT_MEMBER_WHY =
+  "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";
+/** 1758l: a packet without the fields its branch needs never becomes placeable. */
+export const CIRCLE_MALFORMED_WHY =
+  "The circle packet lacks the fields its branch needs (id, circle, kind). Sending the same packet again cannot change that.";
+/** 1758m: timeline verdicts — each says why a second identical packet would or would not change anything. */
+export const TIMELINE_SENDER_NOT_LINE_WHY =
+  "The event names a sender other than the device on this line. The same packet on the same line is refused the same way every time.";
+export const TIMELINE_GROUP_REMOVED_WHY =
+  "This person removed the circle on this device; only an invitation brings it back. The same event would be refused again.";
+export const TIMELINE_NOT_ALLOWED_WHY =
+  "The sender is not (yet) allowed to change this circle in this device's mirror, or the founder proof did not hold. The mirror can still change — an invitation or the founder's list arrives — so no receipt: the event should come again.";
+export const TIMELINE_LEFT_FOR_OTHER_WHY =
+  "A `left` names someone other than its sender; nobody may leave for another. That does not change on a second try.";
+export const TIMELINE_OWNER_PROTECTED_WHY =
+  "The founder cannot be removed by anyone. That does not change on a second try.";
+/** 1758l: the consent gate's answer as a receipt verdict — the same mapping as the task branch. */
+export function shareGateVerdict(gate: 'held' | 'dropped'): ReceiptVerdict {
+  return gate === 'held'
+    ? FILED
+    : neverFiled('Geteiltes aus diesem Kreis ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.');
+}

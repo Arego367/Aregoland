@@ -17,6 +17,8 @@
  */
 
 import type { P2PGroupEvent } from './p2p-manager';
+import { stampReceipt } from "@/app/lib/circle-receipts";
+import type { AckId } from "@/app/lib/delivery-pipeline";
 import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
@@ -77,7 +79,7 @@ export interface PendingGroupEvent {
  * zusätzlich je betroffenem Mitglied. `left` betrifft immer den Sender selbst,
  * die Gruppe reicht als Schlüssel.
  */
-function groupEventKey(evt: P2PGroupEvent): string {
+export function groupEventKey(evt: P2PGroupEvent): string {
   switch (evt.action) {
     case 'group_announce': return `announce:${evt.groupId}`;
     case 'meta_updated': return `meta:${evt.groupId}`;
@@ -89,10 +91,11 @@ function groupEventKey(evt: P2PGroupEvent): string {
 
 /**
  * Ob ein bereits wartender Eintrag `q` durch das frischere Event `evt`
- * überholt ist und aus der Queue muss. Eine Stelle für beide Pfade: das Queuen
- * eines neuen Events ({@link addGroupEventPending}) und das Aufräumen nach
- * erfolgreicher Live-Zustellung ({@link clearSupersededGroupEventPending}) —
- * in beiden Fällen ist `evt` das frischere und verdrängt Älteres.
+ * überholt ist und aus der Queue muss — beim Queuen eines neuen Events
+ * ({@link addGroupEventPending}); `evt` ist das frischere und verdrängt Älteres.
+ * Seit 1758m merkt die Zustell-Tür JEDEN Empfänger vorab vor, das Räumen
+ * überholter Einträge geschieht darum für jedes Ziel genau hier (vorher
+ * zusätzlich nach erfolgreicher Live-Zustellung).
  *
  * - gleiche Event-Art (+ Mitglied) → reines Dedupe.
  * - `peerDeviceId` (nur beim Queuen bekannt) und `evt` entfernt genau diesen
@@ -164,37 +167,31 @@ export function loadGroupEventPending(roomId: string): PendingGroupEvent[] {
  * muss den Rückgabewert auswerten; die reine Best-effort-Zustellung darf ihn
  * weiter ignorieren.
  */
-export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent): boolean {
-  const queue = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
-  queue.push({ key: groupEventKey(evt), evt });
+export function addGroupEventPending(roomId: string, peerDeviceId: string, evt: P2PGroupEvent, ack: AckId = null): boolean {
+  const queue: PendingGroupEvent[] = loadGroupEventPending(roomId).filter((q) => !isSuperseded(q, evt, peerDeviceId));
+  // 1758m: `ack` is the receipt id the door minted for this member (`null` when
+  // the member does not acknowledge timeline events). The event itself is stored
+  // without it — the id travels in the packet, the marks stay here.
+  const { _ob: _dropOb, ...bare } = evt;
+  void _dropOb;
+  queue.push(stampReceipt({ key: groupEventKey(evt), evt: bare as P2PGroupEvent }, "group-timeline", ack));
   const stored = writeLocal(pendingKey(roomId), JSON.stringify(queue));
   if (stored) announcePending();
   return stored;
 }
 
 /**
- * Nach ERFOLGREICHER Live-Zustellung eines frischen Events: wartende Einträge
- * dieses Rooms entfernen, die das zugestellte Event überholt hat — gleicher
- * Key sowie bei Mitglieds-Events das Gegen-Event desselben Mitglieds
- * (added↔removed). Sonst spielt der nächste Flush einen veralteten Stand nach
- * (z.B. ein gequeutes `member_added:X` NACH live zugestelltem
- * `member_removed:X` → Empfänger führt X wieder als Mitglied). Ein
- * zugestelltes `group_announce` trägt den vollen aktuellen Gruppen-Stand
- * (Meta + Mitgliederliste) und verdrängt ALLE älteren wartenden Events dieser
- * Gruppe (z.B. ein `member_removed`, das den gerade wieder Hinzugefügten beim
- * nächsten Flush erneut rauswerfen würde). Nur für frische Live-Events
- * aufrufen — beim Flush selbst wäre ein späterer Queue-Eintrag neuer als der
- * gerade zugestellte.
+ * 1758m: write the whole queue of one line — the one writer the receipt
+ * operations (`circle-receipt-queues.ts`) need. Built THERE and not here: this
+ * module sits in an import cycle with the delivery door, and constructing the
+ * operations at load time would call into a module that is not evaluated yet.
  */
-export function clearSupersededGroupEventPending(roomId: string, evt: P2PGroupEvent): void {
-  const queue = loadGroupEventPending(roomId);
-  const remaining = queue.filter((q) => !isSuperseded(q, evt));
-  if (remaining.length === queue.length) return;
-  try {
-    if (remaining.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
-    else writeLocal(pendingKey(roomId), JSON.stringify(remaining));
-  } catch { /* quota */ }
+export function writeGroupEventPending(roomId: string, items: PendingGroupEvent[]): boolean {
+  let stored = true;
+  if (items.length === 0) localStorage.removeItem(PENDING_PREFIX + roomId);
+  else stored = writeLocal(pendingKey(roomId), JSON.stringify(items));
   announcePending();
+  return stored;
 }
 
 export function removeGroupEventPending(roomId: string, key: string): void {

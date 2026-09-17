@@ -164,7 +164,7 @@ import type { GroupCallRingMessage, GroupCallKeyMessage } from "@/app/lib/p2p-ma
 import { signData } from "@/app/auth/crypto";
 import { buildDeliveryIndex, deliveryFanOut } from "@/app/lib/delivery-targets";
 import { base64StringToBlob } from "@/app/lib/file-chunk-store";
-import { deliver, deliveryWakeChannels, deliveryWakeFor, openDirectFanout, type DeliveryTarget, type DirectFanout } from "@/app/lib/delivery-pipeline";
+import { deliver, deliveryWakeChannels, openDirectFanout, type DeliveryTarget, type DirectFanout } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 
 /**
@@ -241,8 +241,8 @@ import { buildGroupRecipients, resolveContactRequestName, getPeerIdFromRoomId, r
 import { onNotificationTarget, dropNotificationTap } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
-import { sendGroupEventToMembers as fanoutToMembers, settleGroupFanout, type GroupEventPartial } from "@/app/lib/group-fanout";
-import { addGroupEventPending } from "@/app/lib/group-event-pending";
+import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, type GroupEventPartial } from "@/app/lib/group-fanout";
+import { addGroupEventPending, groupEventKey, removeGroupEventPending } from "@/app/lib/group-event-pending";
 
 import { usePushRouting } from "@/app/hooks/use-push-routing";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -2035,71 +2035,46 @@ export default function App() {
   }, []);
 
   // 1188: Ein Gruppen-Event an die gegebenen Empfänger schicken. Hier steht nur
-  // noch die LEITUNG — Rooms verbinden, senden, wecken. Was danach mit jedem
-  // Empfänger passiert (zugestellt / geparkt / verloren) und was der
-  // Rückgabewert wert ist, steht bei `settleGroupFanout` (`group-fanout.ts`).
+  // noch die LEITUNG — Rooms verbinden, senden, wecken, vormerken. WAS mit
+  // jedem Empfänger passiert, sagt die Zeile `group-timeline`.
   const dispatchGroupEvent = useCallback(async (
     me: NonNullable<ReturnType<typeof loadIdentity>>,
     evt: import("@/app/lib/p2p-manager").P2PGroupEvent,
     recipients: Array<{ deviceId: string; roomId: string }>,
   ): Promise<boolean> => {
-    // 1661 (Schritt D): der Kreis-Lebenslauf geht mit ZWEI Spalten durch die
-    // Tür — Ziel-Menge (`anchor-only`, ein Paar-Raum je Mitglied) und
-    // Weck-Kanal (`message`) kommen aus der Zeile `group-timeline`.
+    // 1758m: DURCH DIE ZUSTELL-TÜR, alle Spalten. Bis hierher fächerte der
+    // Lebenslauf live auf (`openDirectFanout`) und rechnete daneben ab
+    // (`settleGroupFanout`) — die Haltbarkeits-Zeile beschrieb nur, was hier
+    // geschah, und ein Umbau der Abrechnung hätte sie still zur Lüge gemacht.
+    // Jetzt führt die Tür sie aus: vormerken vor dem ersten Senden (für jeden
+    // Empfänger; `addGroupEventPending` räumt dabei überholte Einträge desselben
+    // Raums), räumen je Ziel — die Empfangs-Quittung, wo das Mitglied
+    // quittiert, sonst der Sende-Erfolg —, wecken, wen die Leitung nicht nahm.
     //
-    // WAS BEWUSST NICHT DURCHGEHT, und warum: Haltbarkeit und Zusage bleiben bei
-    // `settleGroupFanout`. Es ist kein bloßes „park bei Fehlschlag", sondern ein
-    // eigener Abrechnungs-Schritt mit einer **P16**-Zusage aus 1414s (ist JEDER
-    // Empfänger versorgt — zugestellt oder verlässlich geparkt?), mit dem
-    // Räumen überholter Warteschlangen-Einträge, mit einer Reihenfolge, an der
-    // der Austritt aus 1484 hängt, und mit drei eigenen Prüfläufen samt
-    // Quelltext-Anker. Ihn in die Tür zu falten wäre kein Umhängen, sondern ein
-    // Umbau an genau der Wand, an der 1484 einen Austritt ganz verloren hat.
-    // Das ist ein eigener Schritt, kein Nebenzug hier.
-    // 1825y: Die Ausweise kommen aus dem Live-Fanout, nicht mehr aus der reinen
-    // Frage — er meldet sie der Karte und zieht sie am Ende wieder ein.
-    const fanout = openDirectFanout("group-timeline", {
+    // DIE 1484-REIHENFOLGE BLEIBT: dieser Mantel läuft HINTER dem ersten `await`
+    // des Versands (`refreshOwnFounderProof` in `deliverGroupEvent`), also hinter
+    // dem synchron durchlaufenden `removeGroupForMe` — das Vormerken im ersten
+    // Durchgang der Tür räumt `leaveGroup` darum nicht gleich wieder mit. Wer
+    // den Versand „sauberer" abwarten lässt, dreht genau das um; der Grund steht
+    // in `group-teardown.ts`.
+    const out = await deliver("group-timeline", {
       fromDeviceId: me.deviceId,
       anchors: recipients.map((r) => r.deviceId),
+    }, {
+      acknowledges: (t) => manager.peerSupportsGroupTimelineAck(t.roomId),
+      ensure: (t) => manager.connect(t.roomId),
+      park: (t, ack) => addGroupEventPending(t.roomId, t.deviceId, evt, ack),
+      unpark: (t) => removeGroupEventPending(t.roomId, groupEventKey(evt)),
+      send: async (t, ack) => {
+        const r = await manager.sendGroupEvent({
+          evt: ack ? { ...evt, _ob: ack } : evt,
+          perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }],
+        });
+        return r[0]?.delivered === true;
+      },
+      wake: (t, how) => sendDeliveryWake(waker(me), t, how),
     });
-    const targets = fanout.targets;
-    try {
-      // Sicherstellen, dass die Pair-Rooms verbunden sind.
-      for (const t of targets) manager.connect(t.roomId);
-      // 1758/1846: VORMERKEN, BEVOR DAS ERSTE MITGLIED ETWAS BEKOMMT — die
-      // Zeile `group-timeline` sagt seither `parkAt: "before-send"`.
-      //
-      // `sendGroupEvent` fächert über alle Mitglieder auf und liefert erst ganz
-      // am Ende seine Ergebnisse. Bricht die Sendung mitten darin ab (App zu,
-      // Android beendet sie), läuft `settleGroupFanout` nie — und damit wurde
-      // für NIEMANDEN etwas geparkt, auch nicht für die Mitglieder, die noch gar
-      // nichts bekommen hatten. Ein Austritt, ein Rauswurf, eine Einladung war
-      // dann für sie still verschwunden (**P16**). Jetzt liegt der Eintrag schon
-      // da, bevor gesendet wird; gelingt die Zustellung, räumt
-      // `settleGroupFanout` ihn über `clearSupersededGroupEventPending` wieder
-      // weg (gleicher Schlüssel = überholt), und für die nicht Erreichten legt
-      // es denselben Eintrag noch einmal an — beides ist idempotent, es
-      // entsteht kein Doppel.
-      //
-      // DIE 1484-REIHENFOLGE BLEIBT: Dieses Vormerken liegt weiterhin HINTER dem
-      // ersten `await` des Versands (`refreshOwnFounderProof` in
-      // `deliverGroupEvent`), also hinter dem synchron durchlaufenden
-      // `removeGroupForMe` — das `left` wird darum nicht von `leaveGroup` gleich
-      // wieder mitgeräumt. Wer den Versand „sauberer" abwarten lässt, dreht
-      // genau das um; der Grund steht in `group-teardown.ts`.
-      for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);
-      const results = await manager.sendGroupEvent({
-        evt,
-        perMemberRoomIds: targets.map((t) => ({ deviceId: t.deviceId, room: t.room })),
-      });
-      const how = deliveryWakeFor("group-timeline");
-      return settleGroupFanout(evt, targets, results, (deviceId) => {
-        const t = targets.find((x) => x.deviceId === deviceId);
-        if (t && how) sendDeliveryWake(waker(me), t, how);
-      });
-    } finally {
-      fanout.close();
-    }
+    return groupFanoutServed(recipients, out);
   }, [manager]);
 
   // 1188: Gruppen-Lifecycle-Events an alle aktuellen Mitglieder verschicken.

@@ -47,8 +47,9 @@
  *  1. **`door` — die Tür** (`delivery-pipeline.ts`), und dort an genau zwei
  *     Stellen, die beide der Karte melden: `deliver` (zieht am Ende der
  *     Zustellung wieder ein — ein aufgehobenes Ziel taugt danach nicht mehr
- *     für ein Nachsenden) und `openDirectFanout` für die zwei Sorten, die ohne
- *     die Tür fanout-en (Klingeln, Gruppen-Ereignis); es wirft für jede andere
+ *     für ein Nachsenden) und `openDirectFanout` für die eine Sorte, die ohne
+ *     die Tür fanout-t (Klingeln; das Gruppen-Ereignis geht seit 1758m durch
+ *     `deliver`); es wirft für jede andere
  *     und zieht bei `close()` ein. **Die reine Frage `deliveryTargetsFor`
  *     stellt nichts aus** — bis 1825y tat sie es, und ein Nachsende-Weg konnte
  *     sich dort im Moment des Nachsendens einen holen und ohne Meldung senden

@@ -111,7 +111,14 @@ async function verdrahte(g: Geraet, peerId: string, room: string): Promise<void>
     if (result.bundle) p2p.setSignalBundle(result.bundle);
     const w = window as any;
     w.__empfangen = [];
-    p2p.onGroupEvent((rid: string, evt: any) => { w.__empfangen.push({ rid, evt }); });
+    // Abgelegt — seit 1844 geht eine Quittung nur auf dieses Urteil hinaus (1758m).
+    p2p.onGroupEvent((rid: string, evt: any) => { w.__empfangen.push({ rid, evt }); return { filed: 'yes' }; });
+    // Die Zeile aus `use-p2p-handlers.ts` (`manager.onPacketAck`), die die
+    // Kreis-Warteschlangen raeumt — abgeschrieben, weil der Lauf ohne die App faehrt.
+    p2p.onPacketAck(async (rid: string, ids: string[]) => {
+      const { removeCirclePendingByAckIds } = await import('/src/app/lib/circle-receipt-queues.ts');
+      removeCirclePendingByAckIds(rid, ids);
+    });
     w.__p2p = p2p;
     w.__room = room;
     p2p.connect(room);
@@ -172,17 +179,19 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
   // hiesse ein spaeteres „nichts angekommen" gar nichts.
   await a.page.evaluate(async ({ gid, room, peer }) => {
     // Seit 1825p sendet der Gruppen-Weg nur mit Ausweis — hier von der Tür,
-    // wie in App.tsx (dispatchGroupEvent). Der Raum ist derselbe.
-    const { openDirectFanout } = await import('/src/app/lib/delivery-pipeline.ts');
+    // wie in App.tsx (dispatchGroupEvent, seit 1758m durch `deliver`).
+    const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
     const ich = JSON.parse(localStorage.getItem('aregoland_identity')!).deviceId;
-    const fanout = openDirectFanout('group-timeline', { fromDeviceId: ich, anchors: [peer] });
-    const ziel = fanout.targets[0];
-    if (!ziel || ziel.roomId !== room) throw new Error('Aufbau: die Tür liefert nicht den verdrahteten Raum');
-    await (window as any).__p2p.sendGroupEvent({
-      evt: { _t: 'group_event', groupId: gid, action: 'meta_updated', groupMeta: { name: 'Probe' },
-             senderDeviceId: JSON.parse(localStorage.getItem('aregoland_identity')!).deviceId,
-             senderName: 'Anna', ts: new Date().toISOString() },
-      perMemberRoomIds: [{ deviceId: peer, room: ziel.room }],
+    await deliver('group-timeline', { fromDeviceId: ich, anchors: [peer] }, {
+      send: async (t: any) => {
+        if (t.roomId !== room) throw new Error('Aufbau: die Tür liefert nicht den verdrahteten Raum');
+        const r = await (window as any).__p2p.sendGroupEvent({
+          evt: { _t: 'group_event', groupId: gid, action: 'meta_updated', groupMeta: { name: 'Probe' },
+                 senderDeviceId: ich, senderName: 'Anna', ts: new Date().toISOString() },
+          perMemberRoomIds: [{ deviceId: peer, room: t.room }],
+        });
+        return r[0]?.delivered === true;
+      },
     });
   }, { gid: GID, room, peer: b.deviceId });
   await expect.poll(() => b.page.evaluate(() => (window as any).__empfangen.map((e: any) => e.evt.action)),
@@ -191,29 +200,28 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
   // ── Der Austritt: genau die Verdrahtung aus App.tsx (onRemoveGroup) ────────
   const zustand = await a.page.evaluate(async ({ gid }) => {
     const { removeGroupForMe } = await import('/src/app/lib/group-teardown.ts');
-    const { sendGroupEventToMembers, settleGroupFanout } = await import('/src/app/lib/group-fanout.ts');
+    const { sendGroupEventToMembers, groupFanoutServed } = await import('/src/app/lib/group-fanout.ts');
     const { loadGroupMeta, loadGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
     const w = window as any;
     const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
     let lauf: Promise<void> | undefined;
-    // dispatchGroupEvent aus App.tsx, Zeile fuer Zeile — seit 1661 mit den
-    // Zielen der Tuer, seit 1825p mit ihrem Ausweis, seit 1825y aus dem
-    // meldenden Live-Fanout.
-    const { openDirectFanout } = await import('/src/app/lib/delivery-pipeline.ts');
+    // dispatchGroupEvent aus App.tsx, Zeile fuer Zeile — seit 1758m durch die
+    // Zustell-Tuer (vormerken vorab, raeumen je Ziel, wecken).
+    const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
+    const { addGroupEventPending, removeGroupEventPending, groupEventKey } = await import('/src/app/lib/group-event-pending.ts');
     const dispatch = async (evt: any, recipients: any[]) => {
-      const fanout = openDirectFanout('group-timeline', { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId) });
-      try {
-        const targets = fanout.targets;
-        for (const t of targets) w.__p2p.connect(t.roomId);
-        // 1758/1846: vorgemerkt, BEVOR aufgefaechert wird — bricht die Sendung
-        // mitten darin ab, laeuft `settleGroupFanout` nie. Diese Zeile steht
-        // auch in `App.tsx`; hier ist sie abgeschrieben, weil der Lauf den
-        // Versand im Browser nachstellt.
-        const { addGroupEventPending } = await import('/src/app/lib/group-event-pending.ts');
-        for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);
-        const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: targets.map((t: any) => ({ deviceId: t.deviceId, room: t.room })) });
-        return settleGroupFanout(evt, targets, results, () => { /* Weck-Ruf: hier ohne */ });
-      } finally { fanout.close(); }
+      const out = await deliver('group-timeline', { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId) }, {
+        acknowledges: (t: any) => w.__p2p.peerSupportsGroupTimelineAck(t.roomId),
+        ensure: (t: any) => w.__p2p.connect(t.roomId),
+        park: (t: any, ack: string | null) => addGroupEventPending(t.roomId, t.deviceId, evt, ack),
+        unpark: (t: any) => removeGroupEventPending(t.roomId, groupEventKey(evt)),
+        send: async (t: any, ack: string | null) => {
+          const r = await w.__p2p.sendGroupEvent({ evt: ack ? { ...evt, _ob: ack } : evt, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
+          return r[0]?.delivered === true;
+        },
+        wake: () => { /* Weck-Ruf: hier ohne */ },
+      });
+      return groupFanoutServed(recipients, out);
     };
     removeGroupForMe(gid, () => {
       lauf = sendGroupEventToMembers(
@@ -232,12 +240,12 @@ test('1484 Leitung: der Austritt geht ueber die echte, verschluesselte Leitung r
     (window as any).__empfangen.filter((e: any) => e.evt.action === 'left').map((e: any) => e.evt.memberDeviceId)),
     { timeout: 20_000 }).toContain(a.deviceId);
 
-  // Und weil er zugestellt wurde, wartet bei Anna nichts mehr in der Outbox.
-  const wartend = await a.page.evaluate(async (r) => {
+  // Und weil Ben ihn quittiert hat, wartet bei Anna nichts mehr in der Outbox
+  // (1758m: die Quittung raeumt, `pkt_ack` ueber die echte Leitung).
+  await expect.poll(() => a.page.evaluate(async (r) => {
     const { loadGroupEventPending } = await import('/src/app/lib/group-event-pending.ts');
     return loadGroupEventPending(r).map((q: any) => q.key);
-  }, room);
-  expect(wartend).not.toContain(`left:${GID}`);
+  }, room), { timeout: 15_000 }).not.toContain(`left:${GID}`);
 
   await a.ctx.close(); await b.ctx.close();
 });
@@ -275,26 +283,26 @@ test('GEGENPROBE Leitung: mit dem Stand vor 1484 kommt bei Ben nichts an', async
 
   await a.page.evaluate(async ({ gid }) => {
     const { removeGroupForMe } = await import('/src/app/lib/group-teardown.ts');
-    const { sendGroupEventToMembers, settleGroupFanout } = await import('/src/app/lib/group-fanout.ts');
+    const { sendGroupEventToMembers, groupFanoutServed } = await import('/src/app/lib/group-fanout.ts');
     const w = window as any;
     const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
     let lauf: any;
-    // Wie oben: die Ziele und ihr Ausweis kommen aus dem Live-Fanout (1825y).
-    const { openDirectFanout } = await import('/src/app/lib/delivery-pipeline.ts');
+    // Wie oben (1758m: durch die Zustell-Tuer).
+    const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
+    const { addGroupEventPending, removeGroupEventPending, groupEventKey } = await import('/src/app/lib/group-event-pending.ts');
     const dispatch = async (evt: any, recipients: any[]) => {
-      const fanout = openDirectFanout('group-timeline', { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId) });
-      try {
-        const targets = fanout.targets;
-        for (const t of targets) w.__p2p.connect(t.roomId);
-        // 1758/1846: vorgemerkt, BEVOR aufgefaechert wird — bricht die Sendung
-        // mitten darin ab, laeuft `settleGroupFanout` nie. Diese Zeile steht
-        // auch in `App.tsx`; hier ist sie abgeschrieben, weil der Lauf den
-        // Versand im Browser nachstellt.
-        const { addGroupEventPending } = await import('/src/app/lib/group-event-pending.ts');
-        for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);
-        const results = await w.__p2p.sendGroupEvent({ evt, perMemberRoomIds: targets.map((t: any) => ({ deviceId: t.deviceId, room: t.room })) });
-        return settleGroupFanout(evt, targets, results, () => {});
-      } finally { fanout.close(); }
+      const out = await deliver('group-timeline', { fromDeviceId: me.deviceId, anchors: recipients.map((r: any) => r.deviceId) }, {
+        acknowledges: (t: any) => w.__p2p.peerSupportsGroupTimelineAck(t.roomId),
+        ensure: (t: any) => w.__p2p.connect(t.roomId),
+        park: (t: any, ack: string | null) => addGroupEventPending(t.roomId, t.deviceId, evt, ack),
+        unpark: (t: any) => removeGroupEventPending(t.roomId, groupEventKey(evt)),
+        send: async (t: any, ack: string | null) => {
+          const r = await w.__p2p.sendGroupEvent({ evt: ack ? { ...evt, _ob: ack } : evt, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
+          return r[0]?.delivered === true;
+        },
+        wake: () => { /* Weck-Ruf: hier ohne */ },
+      });
+      return groupFanoutServed(recipients, out);
     };
     removeGroupForMe(gid, () => {
       lauf = sendGroupEventToMembers(

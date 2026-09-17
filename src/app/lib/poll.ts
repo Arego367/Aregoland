@@ -11,7 +11,7 @@
  * eigene Stimme; zwei gleichzeitige Stimmen verschiedener Wähler überleben
  * beide, dieselbe Person überschreibt ihre alte Stimme mit der neueren.
  */
-import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import { stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -335,7 +335,7 @@ export function loadPollPending(roomId: string): Poll[] {
   return readLocalList<Poll>(PENDING_PREFIX + roomId);
 }
 
-function writePollPending(roomId: string, items: Poll[]): boolean {
+export function writePollPending(roomId: string, items: Poll[]): boolean {
   return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
@@ -351,15 +351,6 @@ export function addPollPending(roomId: string, poll: Poll, ack: AckId = null): b
   return writePollPending(roomId, [...rest, stampReceipt(poll, "group-area", ack)]);
 }
 
-/**
- * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
- * target does not acknowledge circle areas — then the own send success clears
- * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
- */
-export const pollReceipts = receiptQueue<Poll>("group-area", {
-  load: (roomId) => loadPollPending(roomId) as WithReceipt<Poll>[],
-  write: writePollPending,
-});
 
 export function removePollPending(roomId: string, pollId: string): void {
   writePollPending(roomId, loadPollPending(roomId).filter((p) => p.id !== pollId));

@@ -30,8 +30,8 @@ import {
   type DeliveryKind,
 } from "@/app/lib/delivery-pipeline";
 
-/** The two rows whose queues carry these marks. */
-export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment">;
+/** The rows whose queues carry these marks (1758l: areas and moments, 1758m: the timeline). */
+export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline">;
 
 /** What an entry knows about its receipt. */
 export interface PendingReceipt {

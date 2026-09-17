@@ -82,8 +82,8 @@ const { isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof 
 const { decideNotif } = await import("../src/app/lib/notif-gate.ts");
 const { loadGuardianRelays } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { followGroupMove, mayAnnounceGroupMove } = await import("../src/app/lib/group-move.ts");
-const { settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
-const { openDirectFanout, deliveryWakeFor } = await import("../src/app/lib/delivery-pipeline.ts");
+const { groupFanoutServed } = await import("../src/app/lib/group-fanout.ts");
+const { deliver } = await import("../src/app/lib/delivery-pipeline.ts");
 const ausgang = await import("../src/app/lib/group-event-pending.ts");
 const stand = await import("../src/app/lib/group-invite-status.ts");
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import("../src/app/auth/crypto.ts");
@@ -138,8 +138,12 @@ const FSK = (level, verified = level > 0) =>
 // ── 1) Der Absender: anlegen und ankündigen ────────────────────────────────
 const gesendet = [];
 let erreichbar = new Set();
+// 1758m: whether the member's app acknowledges timeline events — read off the
+// line in the app. `false` is an app before 1758m (the door clears after sending).
+let quittiert = false;
 const manager = {
   connect() {},
+  peerSupportsGroupTimelineAck: () => quittiert,
   async sendGroupEvent({ evt, perMemberRoomIds }) {
     gesendet.push({ evt, an: perMemberRoomIds.map((p) => p.deviceId) });
     return perMemberRoomIds.map((p) => ({ deviceId: p.deviceId, delivered: erreichbar.has(p.deviceId) }));
@@ -147,8 +151,10 @@ const manager = {
 };
 const geweckt = [];
 const absenderTeile = {
-  manager, loadIdentity, openDirectFanout, deliveryWakeFor, settleGroupFanout,
+  manager, loadIdentity, deliver, groupFanoutServed,
   addGroupEventPending: ausgang.addGroupEventPending,
+  removeGroupEventPending: ausgang.removeGroupEventPending,
+  groupEventKey: ausgang.groupEventKey,
   noteGroupInviteResult: stand.noteGroupInviteResult,
   sendDeliveryWake: (_w, t) => geweckt.push(t.deviceId),
   waker: () => ({}),
@@ -164,7 +170,8 @@ const absenderTeile = {
 const dispatchGroupEvent = baue(qDispatch, absenderTeile);
 const announceNewGroup = baue(qAnnounce, { ...absenderTeile, dispatchGroupEvent });
 
-async function ladeEin({ online }) {
+async function ladeEin({ online, mitQuittung = false }) {
+  quittiert = mitQuittung;
   store.clear();
   store.set("aregoland_identity", JSON.stringify(ARAS));
   store.set("aregoland_account_key", JSON.stringify(ARAS_KONTO));
@@ -181,7 +188,10 @@ async function ladeEin({ online }) {
   });
   const zusage = await announceNewGroup(meta.id);
   const wartend = [...store.keys()].filter((k) => k.startsWith(ausgang.GROUP_EVENT_PENDING_PREFIX));
-  return { meta, zusage, wire: gesendet[0], geweckt: [...geweckt], wartend, speicher: new Map(store) };
+  // 1758m: the door sends per member — one packet per recipient, the same event.
+  const an = gesendet.flatMap((g) => g.an);
+  const wire = gesendet[0] ? { evt: gesendet[0].evt, an } : undefined;
+  return { meta, zusage, wire, pakete: gesendet.map((g) => g.evt), geweckt: [...geweckt], wartend, speicher: new Map(store) };
 }
 
 const online = await ladeEin({ online: [EMMA.deviceId, MIA.deviceId] });
@@ -191,7 +201,10 @@ ok(online.wire?.evt?.action === "group_announce" && online.wire.an.length === 2,
 ok(online.wire?.evt?.members?.length === 3 && !!online.wire?.evt?.groupMeta?.founderProof,
   "1c …mit voller Mitglieder-Liste und dem Gründer-Nachweis, also bootstrap-fähig");
 ok(online.zusage === true && online.wartend.length === 0,
-  "1d beide erreichbar: jeder versorgt, nichts wartet");
+  "1d beide erreichbar, Apps vor 1758m: jeder versorgt, die Tuer hat nach dem Senden ausgetragen — nichts wartet");
+const mitQ = await ladeEin({ online: [EMMA.deviceId, MIA.deviceId], mitQuittung: true });
+ok(mitQ.zusage === true && mitQ.wartend.length === 2 && mitQ.pakete.every((e) => typeof e._ob === "string"),
+  "1d2 1758m: beide erreichbar und quittierend — jeder versorgt, die Eintraege WARTEN auf die Quittung, jedes Paket traegt seine Kennung");
 
 const offline = await ladeEin({ online: [] });
 ok(offline.zusage === true, "1e niemand erreichbar: trotzdem jeder versorgt — die Outbox ist das Netz");
@@ -220,6 +233,8 @@ const empfange = baue(empfangsQuelle, {
   getPeerIdFromRoomId: helfer.getPeerIdFromRoomId,
   resolveGroupSenderName: helfer.resolveGroupSenderName,
   ownShareableName: helfer.ownShareableName,
+  // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
+  ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
   decideNotif, followGroupMove, mayAnnounceGroupMove,
   setToast: () => {}, setChatListVersion: () => {},

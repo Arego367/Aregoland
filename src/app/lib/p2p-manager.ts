@@ -182,6 +182,8 @@ export interface P2PIdentityInfo {
   groupAckCapable?: boolean;
   /** 1758l: circle areas and moments are acknowledged (`pkt_ack` on `_ob`). */
   groupAreaAckCapable?: boolean;
+  /** 1758m: circle timeline events are acknowledged (`pkt_ack` on `_ob`). */
+  groupTimelineAckCapable?: boolean;
   /** Card 0.70: die höchste Fassung des schlanken Umschlags am Datenkanal, die
    *  die Gegenseite liest (`wire-frame.ts`). Fehlt sie, bekommt sie das alte Format. */
   compactWire?: number;
@@ -279,6 +281,8 @@ export interface P2PIncomingGroupMessage extends P2PIncomingMessage {
  */
 export interface P2PGroupEvent {
   _t: 'group_event';
+  /** 1758m: the door's receipt id (`pkt_ack`), set when the row waits for a receipt from this peer. */
+  _ob?: string;
   groupId: string;
   action: 'member_added' | 'member_removed' | 'left' | 'meta_updated' | 'group_announce';
   /** Bei `meta_updated` und `group_announce` */
@@ -813,6 +817,10 @@ interface Conn {
    *  Kreis-Text und -Datei, echot bei den Bereichen aber nichts — sie hielte den
    *  Eintrag sonst bis zum Deckel. Gesetzt und vergessen an derselben Stelle. */
   peerGroupAreaAckCapable?: boolean;
+  /** 1758m: Die Gegenseite quittiert Kreis-Lebenslauf-Ereignisse
+   *  (`groupTimelineAckCapable`). Ein EIGENES Merkmal: eine Fassung mit
+   *  Bereichs-Quittung (1758l) echot beim Lebenslauf noch nichts. */
+  peerGroupTimelineAckCapable?: boolean;
   /** Card 0.70: Fassung des schlanken Umschlags, die die Gegenseite in ihrer
    *  Vorstellung angesagt hat (`compactWire`) — gesetzt an derselben Stelle wie
    *  {@link peerHaveCapable} und wie sie beim Abriss vergessen. Ohne Ansage geht
@@ -865,7 +873,7 @@ type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type ContactRemovedCb = (roomId: string, deviceId: string) => void;
 type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => ReceiptResult;
-type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => void;
+type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
 /** 380a: direkt P2P empfangenes MLS-Welcome (RFC 9420 §12.4). */
@@ -2273,6 +2281,8 @@ export class P2PManager {
   peerSupportsGroupAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAckCapable === true; }
   /** 1758l: quittiert die Gegenseite Kreis-Bereiche und Momente? */
   peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
+  /** 1758m: quittiert die Gegenseite Kreis-Lebenslauf-Ereignisse? */
+  peerSupportsGroupTimelineAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupTimelineAckCapable === true; }
   /** 1816 (Card 0.69): Versteht die Gegenseite die Nachfrage vor dem Nachsenden? */
   peerSupportsHaveAsk(roomId: string): boolean {
     const c = this.conns.get(roomId);
@@ -4743,6 +4753,7 @@ export class P2PManager {
       payload.haveCapable = true; // 1816 (Card 0.69): Nachfrage vor dem Nachsenden verstanden
       payload.groupAckCapable = true; // 1758: Kreis-Inhalte werden quittiert
       payload.groupAreaAckCapable = true; // 1758l: Kreis-Bereiche und Momente werden quittiert
+      payload.groupTimelineAckCapable = true; // 1758m: Kreis-Lebenslauf-Ereignisse werden quittiert
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
@@ -4832,6 +4843,7 @@ export class P2PManager {
           c.peerHaveCapable = info.haveCapable === true;
           c.peerGroupAckCapable = info.groupAckCapable === true; // 1758
           c.peerGroupAreaAckCapable = info.groupAreaAckCapable === true; // 1758l
+          c.peerGroupTimelineAckCapable = info.groupTimelineAckCapable === true; // 1758m
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
@@ -5551,7 +5563,11 @@ export class P2PManager {
         } else if (msg.t === 'group_event') {
           try {
             const evt = JSON.parse(text) as P2PGroupEvent;
-            if (evt._t === 'group_event' && evt.groupId) this.groupEventCb?.(c.roomId, evt);
+            if (evt._t === 'group_event' && evt.groupId) {
+              // 1758m: quittiert wird das Urteil des Handlers, nicht sein Aufruf (1844).
+              const filed = this.groupEventCb?.(c.roomId, evt);
+              if (evt._ob) this.ackWhenFiled(c.roomId, [evt._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'mls_welcome') {
           // 380a: direkt P2P zugestelltes MLS-Welcome — Empfänger tritt der
@@ -5813,6 +5829,7 @@ export class P2PManager {
     // vorab vor und ginge bei jedem Wiederverbinden komplett neu hinaus.
     c.peerGroupAckCapable = undefined;
     c.peerGroupAreaAckCapable = undefined; // 1758l
+    c.peerGroupTimelineAckCapable = undefined; // 1758m
     c.peerSpreadAckCapable = undefined; // 1818
     // Card 0.70: dasselbe für den schlanken Umschlag — ein Binär-Rahmen an eine
     // inzwischen ältere Fassung würde dort still verworfen.

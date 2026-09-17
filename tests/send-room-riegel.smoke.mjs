@@ -137,17 +137,20 @@ ok(!("room" in auskunft), "die reine Frage `deliveryTargetsFor` gibt keinen Ausw
 ok(admitSendRoom(auskunft.room, "probe", ["group-timeline"]) === null, "…und was sie liefert, oeffnet keinen Sende-Weg");
 
 // Der Live-Fanout: stellt aus, gilt bis `close()`.
-const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
+// 1758m: nur noch das Klingeln hat einen Live-Fanout; der Lebenslauf geht durch die Tuer.
+ok((() => { try { tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [PEER] }); return false; } catch { return true; } })(),
+   "der Lebenslauf bekommt keinen Live-Fanout mehr — er geht durch die Tuer");
+const fanout = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
 const ziel = fanout.targets[0];
 ok(!!ziel && ziel.roomId === RAUM, "der Live-Fanout liefert dasselbe Ziel — mit Ausweis");
-ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "sein Ausweis wird angenommen und nennt seinen Raum");
-ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "…und gilt weiter, solange der Fanout offen ist (das Klingeln wiederholt sich)");
+ok(admitSendRoom(ziel.room, "probe", ["group-call"]) === RAUM, "sein Ausweis wird angenommen und nennt seinen Raum");
+ok(admitSendRoom(ziel.room, "probe", ["group-call"]) === RAUM, "…und gilt weiter, solange der Fanout offen ist (das Klingeln wiederholt sich)");
 const zweiter = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [PEER] });
 const zielZwei = zweiter.targets[0];
 ok(!!zielZwei && admitSendRoom(zielZwei.room, "probe", ["group-call"]) === RAUM, "Vorbedingung: auch der zweite Fanout stellt einen gueltigen aus");
 zweiter.close();
 ok(admitSendRoom(zielZwei.room, "probe", ["group-call"]) === null, "nach `close()` ist er eingezogen");
-ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "…und der andere Fanout bleibt davon unberuehrt");
+ok(admitSendRoom(ziel.room, "probe", ["group-call"]) === RAUM, "…und der andere Fanout bleibt davon unberuehrt");
 // DIE SORTE GEHOERT ZUM AUSWEIS (1825ai): ein Klingel-Ausweis traegt keinen
 // Poll hinaus. Gemessen hat der Pruefer genau das: ein Nachsende-Weg machte
 // einen Live-Fanout der erlaubten Sorte `group-call` auf und benutzte dessen
@@ -213,7 +216,7 @@ ok(admitSendRoom(einmal, "probe", ["message"]) === null, "…und fuer kein zweit
 const fremderEinzug = claimSendRoomIssuer; // nur fuer die Lesbarkeit der Zeile darunter
 void fremderEinzug;
 vorDerTuer.revoke(ziel.room);
-ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "ein Aussteller kann keinen fremden Ausweis einziehen");
+ok(admitSendRoom(ziel.room, "probe", ["group-call"]) === RAUM, "ein Aussteller kann keinen fremden Ausweis einziehen");
 
 // Zurueckgeben macht die Herkunft wieder holbar, laesst Ausgestelltes aber gelten
 // (Entwicklungs-Server: ein neu geladenes Modul holt sie wieder).

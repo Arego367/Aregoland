@@ -6,8 +6,8 @@
  *
  *  * {@link sendGroupEventToMembers} hält **synchron** fest, wer das Ereignis
  *    bekommt, und übergibt erst danach an den asynchronen Rest.
- *  * {@link settleGroupFanout} entscheidet je Empfänger, was aus dem Versuch
- *    wird — zugestellt, in der Outbox geparkt oder verloren.
+ *  * {@link groupFanoutServed} liest am Ergebnis der Zustell-Tür ab, ob jeder
+ *    Empfänger versorgt ist — zugestellt oder verlässlich vorgemerkt (1758m).
  *
  * **Warum das hier liegt und nicht mehr in `App.tsx`** (1484): Ein Austritt
  * verließ das Gerät gar nicht. `removeGroupForMe` (`group-teardown.ts`) ruft den
@@ -33,10 +33,6 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
-import {
-  addGroupEventPending,
-  clearSupersededGroupEventPending,
-} from "@/app/lib/group-event-pending";
 import {
   groupWireMeta,
   loadGroupMembers,
@@ -163,55 +159,32 @@ async function deliverGroupEvent(
 }
 
 /**
- * Was nach dem Sende-Versuch mit jedem Empfänger passiert. Nicht erreichte
- * (offline ODER fail-closed auf der noch ungeprüften Leitung) bekommen das
- * Ereignis pro Ziel-Room in die Event-Outbox + einen inhaltsfreien Weck-Ruf —
- * der Reconnect-Flush reicht nach. Bei ERFOLGREICHER Zustellung werden
- * überholte Queue-Einträge desselben Rooms geräumt (das frische Event ist neuer
- * als alles Wartende), sonst spielte der nächste Flush einen veralteten Stand
- * nach.
+ * IST JEDER EMPFÄNGER VERSORGT? — die P16-Auskunft aus 1414s, abgelesen am
+ * Ergebnis der Zustell-Tür.
  *
- * **Seit 1758/1846 ist das hier nicht mehr das ERSTE Parken.** Der Aufrufer
- * merkt jeden Empfänger schon vor dem Auffächern vor (`dispatchGroupEvent`,
- * `App.tsx`) — sonst verlöre ein Abbruch mitten im Fanout alle Mitglieder, die
- * noch gar nicht an der Reihe waren, weil diese Abrechnung dann nie läuft. Beide
- * Zeilen unten bleiben trotzdem stehen und sind dadurch nicht überflüssig: sie
- * sind der Fall „gesendet, aber nicht angekommen", und `addGroupEventPending`
- * legt für dasselbe Ereignis kein Doppel an (gleicher Schlüssel = überholt).
- * Was sie zusätzlich leisten, ist die Zusage unten — ob das Parken WIRKLICH
- * geklappt hat, weiß nur der Rückgabewert.
+ * Versorgt heißt: zugestellt ODER verlässlich vorgemerkt. Offline zählt also als
+ * versorgt — die Warteschlange ist das Netz. Was NICHT zählt: ein Empfänger, für
+ * den die Tür gar kein Ziel hatte, und ein nicht erreichter, dessen Vormerken
+ * am vollen Speicher gescheitert ist (`park` sagte `false`). In beiden Fällen ist
+ * das Ereignis nirgends, und wer eine Zusage daran hängt, muss es wissen.
  *
- * **Das Parken läuft absichtlich NACH dem Austritts-Aufräumen.** `leaveGroup`
- * räumt die wartenden Ereignisse dieser Gruppe aus allen Outboxen — liefe der
- * Fanout davor zu Ende, nähme es das eigene `left` gleich mit. Weil
- * `removeGroupForMe` synchron durchläuft und hier alles hinter einem `await`
- * hängt, kommt diese Zeile immer danach. Wer den Austritt „sauberer" abwarten
- * lässt, dreht genau das um.
- *
- * Der Rückgabewert sagt, ob JEDER Empfänger versorgt ist (1414s): zugestellt
- * oder verlässlich geparkt. Offline zählt also als versorgt — die Outbox ist
- * das Netz. Was NICHT zählt: ein Parken, das am vollen Speicher gescheitert
- * ist, und ein Empfänger, für den gar kein Ergebnis kam. In beiden Fällen ist
- * das Ereignis nirgends, und wer eine Zusage daran hängt, muss es wissen
- * (**P16**). Der Best-effort-Versand darf den Wert weiter ignorieren.
+ * **Bis 1758m stand hier die Abrechnung selbst** (`settleGroupFanout`): Parken
+ * der Nicht-Erreichten, Räumen überholter Einträge, Wecken — neben der Tür, mit
+ * einer Haltbarkeits-Zeile, die nur beschrieb, was hier geschah. Seitdem fährt
+ * die Tür die Zeile `group-timeline` selbst (`dispatchGroupEvent`, `App.tsx`):
+ * sie merkt jeden Empfänger vorab vor (`addGroupEventPending` räumt dabei die
+ * überholten Einträge desselben Raums), räumt je Ziel über die Quittung oder den
+ * Sende-Erfolg und weckt die nicht Erreichten. Übrig bleibt die Auskunft.
  */
-export function settleGroupFanout(
-  evt: P2PGroupEvent,
+export function groupFanoutServed(
   recipients: readonly GroupFanoutTarget[],
-  results: ReadonlyArray<{ deviceId: string; delivered: boolean }>,
-  wake: (deviceId: string) => void,
+  outcome: {
+    targets: ReadonlyArray<{ deviceId: string }>;
+    pendingDeviceIds: readonly string[];
+    parkedDeviceIds: readonly string[];
+  },
 ): boolean {
-  let versorgt = 0;
-  for (const r of results) {
-    const target = recipients.find((x) => x.deviceId === r.deviceId);
-    if (!target) continue;
-    if (r.delivered) {
-      clearSupersededGroupEventPending(target.roomId, evt);
-      versorgt++;
-      continue;
-    }
-    if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;
-    wake(r.deviceId);
-  }
-  return versorgt === recipients.length;
+  return recipients.every((r) =>
+    outcome.targets.some((t) => t.deviceId === r.deviceId)
+    && (!outcome.pendingDeviceIds.includes(r.deviceId) || outcome.parkedDeviceIds.includes(r.deviceId)));
 }

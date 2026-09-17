@@ -67,44 +67,29 @@
  *
  * WAS HIER NOCH NICHT DURCHGEHT — benannt statt verschwiegen:
  *
- *  - **Drei Sorten gehen nur mit ZWEI Spalten durch: Anruf, Klingeln und der
- *    Kreis-Lebenslauf.** Beim Anruf und beim Klingeln sind Haltbarkeit, Spiegel
- *    und Offline in der Tabelle ohnehin `none`/`drop` — es bleiben
- *    Ziele und Weckruf, und genau die kommen seit dem Umhängen aus der Zeile
- *    ({@link deliveryTargetsFor}, {@link deliveryWakeChannels}). Der Transport
- *    selbst läuft weiter beim Feature, und das ist gemessen und nicht bequem:
- *    ein Anruf legt ALLE Ziel-Manager an, bevor der erste Offer hinausgeht, und
- *    fächert die Offers dann gleichzeitig auf; das Gruppen-Klingeln schickt
- *    seinen Weckruf VOR dem ersten Ring und wiederholt ihn in einem eigenen
- *    Fenster. Die Schleife von {@link deliver} sendet je Ziel nacheinander und
- *    weckt danach — sie durch sie hindurchzuzwingen wäre keine Umhängung,
- *    sondern eine Verhaltensänderung an einem klingelnden Telefon. Was daran
- *    fehlt, ist keine fünfte Spalte, sondern eine sechste Frage, die die Card
- *    nicht stellt: **wird je Ziel nacheinander gesendet oder alles auf einmal?**
- *    Sie ist hier benannt und nicht beantwortet.
- *  - **Der Kreis-Lebenslauf ist der dritte Fall, aus einem anderen Grund.**
- *    Seine Haltbarkeit ist kein bloßes „park bei Fehlschlag", sondern ein
- *    eigener Abrechnungs-Schritt (`settleGroupFanout`) mit einer **P16**-Zusage
- *    aus 1414s — ist JEDER Empfänger versorgt, zugestellt oder verlässlich
- *    geparkt? —, mit dem Räumen überholter Warteschlangen-Einträge, mit einer
- *    Reihenfolge, an der der Austritt aus 1484 hängt, und mit drei eigenen
- *    Prüfläufen samt Quelltext-Anker. Ihn hierher zu falten wäre kein Umhängen,
- *    sondern ein Umbau an genau der Wand, an der 1484 einen Austritt ganz
- *    verloren hat. Ziele und Weckruf kommen aus der Zeile, der Rest bleibt —
- *    als eigener Schritt, nicht als Nebenzug.
- *    **Seit 1758 gilt seine Haltbarkeits-Zeile trotzdem** (`before-send`): der
- *    Aufrufer merkt jeden Empfänger vor dem Auffächern vor, weil ein Abbruch
- *    mitten darin die Abrechnung nie erreicht und sonst für NIEMANDEN etwas
- *    gemerkt wäre (1846). Das ist schwächer als bei den anderen Zeilen, und der
- *    Unterschied gehört benannt: dort führt die Tür die Spalte aus, hier
- *    BESCHREIBT sie, was der Aufrufer tut. Wer die Abrechnung umbaut, kann die
- *    Zeile still zur Lüge machen — dagegen steht ein Halt am echten
- *    Versand-Mantel in `tests/group-move.smoke.mjs`, nicht der Übersetzer.
- *  - **Der Kreis-Lebenslauf hat keine Empfangs-Quittung** — er räumt seinen
- *    Eintrag auf den eigenen Sende-Erfolg hin, und der beweist nur, dass der
- *    Datenkanal die Bytes genommen hat. Seit 1758 verliert er beim Abbruch
- *    nichts mehr; der Halb-Erfolg gilt bei ihm weiter als Erfolg. Bereiche und
- *    Moment warten seit 1758l je Ziel auf die Quittung (`circle-receipts.ts`).
+ *  - **Zwei Sorten gehen nur mit ZWEI Spalten durch: Anruf und Klingeln.**
+ *    Haltbarkeit, Spiegel und Offline sind in ihrer Zeile ohnehin
+ *    `none`/`drop` — es bleiben Ziele und Weckruf, und genau die kommen seit dem
+ *    Umhängen aus der Zeile ({@link deliveryTargetsFor}, {@link deliveryWakeChannels}).
+ *    Der Transport selbst läuft weiter beim Feature, und das ist gemessen und
+ *    nicht bequem: ein Anruf legt ALLE Ziel-Manager an, bevor der erste Offer
+ *    hinausgeht, und fächert die Offers dann gleichzeitig auf; das
+ *    Gruppen-Klingeln schickt seinen Weckruf VOR dem ersten Ring und wiederholt
+ *    ihn in einem eigenen Fenster. Die Schleife von {@link deliver} sendet je
+ *    Ziel nacheinander und weckt danach — sie durch sie hindurchzuzwingen wäre
+ *    keine Umhängung, sondern eine Verhaltensänderung an einem klingelnden
+ *    Telefon. Was daran fehlt, ist keine fünfte Spalte, sondern eine sechste
+ *    Frage, die die Card nicht stellt: **wird je Ziel nacheinander gesendet
+ *    oder alles auf einmal?** Sie ist hier benannt und nicht beantwortet.
+ *  - **The circle timeline goes through the door since 1758m** — all columns,
+ *    not two. Until then it fanned out live and settled beside the door, and its
+ *    durability row was only DESCRIBED by what the caller did; a rebuild of the
+ *    settlement could have made the row lie without anything turning red. Now
+ *    the door parks, clears per target and wakes; what stays with the caller is
+ *    the 1484 order (`group-fanout.ts`: the recipients are read synchronously,
+ *    the dispatch runs after the first `await`, so `leaveGroup` cannot clear the
+ *    own `left`) and the P16 answer „is every recipient served" read off the
+ *    outcome (`groupFanoutServed`).
  *  - **Der eigene Spiegel bleibt beim Feature.** Für Text und Datei sagt die
  *    Zeile `pot chat_message`, und das stimmt — nur läuft er nicht im
  *    Sende-Weg, sondern eine Ebene tiefer beim ABLEGEN der Nachricht: seit
@@ -733,14 +718,14 @@ export type ExpiryRule =
 
 /**
  * Warum sieben Tage — derselbe Grund für jede Sorte, die zwischen Menschen
- * wartet, darum einmal (wie {@link GROUP_ASK_WHY}).
+ * wartet, darum einmal (wie {@link NO_RECEIPT_WHY}).
  */
 const SEVEN_DAYS_WHY =
   "Die Frist einer Sendung zwischen Menschen — sieben Tage, gegriffen von Aras (1801w). Sie ist für alle Empfänger gleich: dass die Gegenseite abwesend ist, sieht der Absender nicht, auch nicht am Verfall (**P9**). Wer länger weg ist, sagt es mit einer Abwesenheits-Antwort; solange sie gilt, wartet die Sendung. Was hier NICHT unter die Frist fällt, ist die Sperre: bei ihr weiß das Gerät, dass nichts ankommt, und hört sofort auf (**S2**).";
 
 /**
- * Warum die Kreis-Sorten ohne Quittungs-Weg keinen Deckel tragen — derselbe
- * Grund für alle drei.
+ * Warum die Sorten ohne Quittungs-Weg keinen Deckel tragen — derselbe Grund für
+ * jede von ihnen. (Seit 1758m steht darunter keine Kreis-Sorte mehr.)
  */
 const OWN_SEND_OK_QUIET_WHY =
   "Kein Deckel, weil es nichts zu deckeln gibt: Diese Zeile räumt ihren Eintrag auf den eigenen Sende-Erfolg hin (`own-send-ok`), ein unquittierter Durchlauf kann also gar nicht entstehen. Was heute nach EINEM Versuch verschwand, verschwindet nicht mehr — der Eintrag bleibt bis zum Sende-Erfolg oder bis zur Frist liegen. Einen Quittungs-Weg im Kreis zu erfinden ist eine eigene Entscheidung und keine Nebenwirkung dieser Spalte (siehe `ask`).";
@@ -753,7 +738,7 @@ const DEADLINE_WITH_CAP = {
   why: SEVEN_DAYS_WHY,
 } as const satisfies ExpiryRule;
 
-/** Die Frist-Zeile der Kreis-Sorten ohne Quittungs-Weg. */
+/** Die Frist-Zeile der Sorten ohne Quittungs-Weg. */
 const DEADLINE_WITHOUT_CAP = {
   ends: "deadline",
   afterMs: SEVEN_DAYS_MS,
@@ -831,7 +816,7 @@ export type SpreadRule =
 
 /**
  * Warum eine Sorte mit mehreren Menschen in der Ziel-Liste nie stoppt — derselbe
- * Grund für sieben Zeilen, darum einmal (wie {@link GROUP_ASK_WHY}).
+ * Grund für sieben Zeilen, darum einmal (wie {@link NO_RECEIPT_WHY}).
  */
 const MANY_PEOPLE_SPREAD_WHY =
   "In der Ziel-Liste dieser Sorte stehen MEHRERE MENSCHEN, keine Geschwister-Geräte eines Menschen (`anchor-only` bzw. `person-devices`). Ein Halt liesse hier keine Zweitgeräte aus, sondern Empfänger — und niemandes Abgleich holte das nach, weil der Abgleich nur zwischen den EIGENEN Geräten läuft.";
@@ -868,15 +853,6 @@ export interface DeliveryRule {
   expiry: ExpiryRule;
   spread: SpreadRule;
 }
-
-/**
- * Warum keine Kreis-Sorte fragt — derselbe Grund für alle fünf, darum einmal.
- *
- * Steht als Konstante statt fünfmal abgeschrieben: fünf Kopien desselben Satzes
- * laufen auseinander, sobald jemand eine davon anfasst.
- */
-const GROUP_ASK_WHY =
-  "Die Gegenseite quittiert diese Sorte nicht (`own-send-ok`), und die Antwort auf die Frage ist genau die Quittung, die ein Nachsenden auslösen würde. Wo es keine gibt, müsste die Frage einen Quittungs-Weg erst erfinden — dann erführe ein Mitglied über ein anderes, ob dessen Gerät etwas hat, und das erfährt es heute nicht (**P9**). Ein Quittungs-Weg im Kreis ist eine eigene Entscheidung, keine Nebenwirkung dieser Spalte — genau so ist er für Kreis-Nachricht und Kreis-Datei entstanden (1758), und genau darum fragen die beiden seither. Gekostet ist hier höchstens EIN Nachsenden je Ziel: der erste Sende-Erfolg räumt den Eintrag.";
 
 /**
  * Warum die zwölf Sorten aus 1874 dieselbe Ziel-Spalte tragen — einmal, statt
@@ -1598,23 +1574,25 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
       audience: "unreached",
       capPerSend: null,
     },
-    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt. Geräumt
-    // weiter vom eigenen Sende-Erfolg — der Kreis-Lebenslauf hat keine
-    // Empfangs-Quittung, und ihm eine zu geben ist eine eigene Sache (siehe die
-    // Restfläche in Card 0.57). Diese Zeile fährt die Tür NICHT selbst: der
-    // Lebenslauf fächert live auf (`openDirectFanout`) und rechnet in
-    // `settleGroupFanout` ab; dort steht dieselbe Reihenfolge, und
-    // `tests/group-leave-fanout.smoke.mjs` misst sie.
+    // 1758/1846: vorgemerkt, BEVOR das erste Mitglied etwas bekommt.
+    //
+    // 1758m: GERÄUMT VON DER EMPFANGS-QUITTUNG, je Ziel — und seitdem führt die
+    // Tür diese Zeile selbst aus (`dispatchGroupEvent`, `App.tsx`), statt dass
+    // ein Live-Fanout sie beschreibt. The member echoes the door's id (`_ob` →
+    // `pkt_ack`) once its handler filed the event. A member whose app does not
+    // announce `groupTimelineAckCapable` is cleared by the door after sending.
     durability: {
       parkAt: "before-send",
-      clearedBy: "own-send-ok",
+      clearedBy: "ack-if-acknowledged",
       sendHistory: false,
       resend: "flush",
+      why: "A member on an app version before 1758m does not acknowledge circle timeline events (`groupTimelineAckCapable` absent from its handshake). Towards that member the door clears the entry once the channel took the bytes; towards every member that acknowledges, only the receipt clears it — a `left` that never arrived stays queued instead of vanishing.",
     },
     mirror: { via: "pot", pots: ["group"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: GROUP_ASK_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    // 1758m: fragt, seit die Zeile eine Quittung hat — unter der Kennung der Tür.
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
@@ -1896,7 +1874,7 @@ export interface DeliveryTargetInfo {
  *
  * ES GIBT IHN NUR AUS ZWEI QUELLEN, und beide melden der Sonde: {@link deliver}
  * (und zieht ihn am Ende der Zustellung wieder ein) und {@link openDirectFanout}
- * für die zwei Live-Sorten, die die Tür nicht selbst fährt. Die reine Frage
+ * für die Live-Sorte, die die Tür nicht selbst fährt (das Klingeln). Die reine Frage
  * {@link deliveryTargetsFor} gibt keinen heraus: Ein frisch aufgelöstes Ziel war
  * bis 1825y der kürzeste Weg, an der Nachsende-Tür vorbei und ohne jede
  * Behauptung zu senden — ohne Meldung und ohne dass ein Prüflauf es sah (Befund
@@ -2251,8 +2229,8 @@ function ausweiseFuer(kind: DeliveryKind, infos: readonly DeliveryTargetInfo[]):
 }
 
 /** Die Sorten, die ohne die Tür fanout-en dürfen — und nur diese. */
-export type DirectFanoutKind = "group-call" | "group-timeline";
-const DIRECT_FANOUT_KINDS: ReadonlySet<string> = new Set<DirectFanoutKind>(["group-call", "group-timeline"]);
+export type DirectFanoutKind = "group-call";
+const DIRECT_FANOUT_KINDS: ReadonlySet<string> = new Set<DirectFanoutKind>(["group-call"]);
 
 /** Ein Live-Fanout mit Ausweisen, die gelten, bis jemand sie einzieht. */
 export interface DirectFanout {
@@ -2265,16 +2243,16 @@ export interface DirectFanout {
  * AUSWEISE FÜR EINEN FANOUT, DEN DIE TÜR NICHT SELBST FÄHRT — und eine Zeile in
  * der Karte dafür.
  *
- * ZWEI STELLEN gibt es: das Klingeln eines Gruppen-Anrufs (es wiederholt sich
+ * EINE STELLE gibt es: das Klingeln eines Gruppen-Anrufs (es wiederholt sich
  * bis zu zehnmal und bricht am Ende bei den Nie-Beigetretenen ab, beides mit den
- * Zielen aus der Klingel-Zeit) und das Gruppen-Ereignis, dessen Abrechnung
- * (`settleGroupFanout`) bewusst neben der Tür steht. Beide senden live, ohne
- * Warteschlange.
+ * Zielen aus der Klingel-Zeit). Es sendet live, ohne Warteschlange. Das
+ * Gruppen-Ereignis stand hier bis 1758m als zweite Stelle; es geht seitdem
+ * durch die Tür.
  *
  * WARUM ER DIE SORTE PRÜFT: Vor 1825y stellte schon die reine Frage
  * {@link deliveryTargetsFor} Ausweise aus — ein Nachsende-Weg konnte sich
  * damit im Moment des Nachsendens einen holen und ohne Meldung senden (Befund
- * des Prüfers, 1825y). Dieser Ausgang nimmt darum nur die zwei Live-Sorten an
+ * des Prüfers, 1825y). Dieser Ausgang nimmt darum nur die Live-Sorte an
  * und wirft für jede andere; und was er ausstellt, steht in der Karte. Ein
  * Nachsenden von Nachricht, Datei, Termin oder Aufgabe kommt hier gar nicht
  * durch (**S12**).

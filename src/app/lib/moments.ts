@@ -9,7 +9,7 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
-import { receiptOf, receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import { receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -2104,18 +2104,11 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
   return writeLocal(pendingKey(roomId), JSON.stringify(items));
 }
 
-/**
- * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
- * target does not acknowledge circle areas — then the own send success clears
- * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
- */
-export const momentReceipts = receiptQueue<PendingMomentItem>("group-moment", {
-  load: (roomId) => loadMomentPending(roomId) as WithReceipt<PendingMomentItem>[],
-  write: (roomId, items) => {
-    if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
-    return writeLocal(pendingKey(roomId), JSON.stringify(items));
-  },
-});
+/** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
+export function writeMomentPending(roomId: string, items: PendingMomentItem[]): boolean {
+  if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
+  return writeLocal(pendingKey(roomId), JSON.stringify(items));
+}
 
 export function removeMomentPending(roomId: string, item: PendingMomentItem): void {
   const slot = pendingSlot(item);

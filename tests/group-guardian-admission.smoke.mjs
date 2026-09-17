@@ -165,6 +165,8 @@ buehne(empfangsQuelle.length > 1000, "the event handler could be cut out of the 
 const bausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahme,
   parkGroupInvitation,
+  // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
+  ...(await import("../src/app/lib/receipt-verdict.ts")),
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif, followGroupMove, mayAnnounceGroupMove,
   setToast: () => {},

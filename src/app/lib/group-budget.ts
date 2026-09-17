@@ -25,7 +25,7 @@
  * an, wenn der Absender konto-gebunden zum `memberDeviceId` ist (niemand setzt oder
  * bebucht ein fremdes Budget) UND Mitglied der Gruppe ist.
  */
-import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import { stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -591,15 +591,10 @@ export function addBudgetPending(roomId: string, item: PendingBudgetItem, ack: A
   return writeLocalList(pendingKey(roomId), queue.slice(-PENDING_CAP_PER_ROOM));
 }
 
-/**
- * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
- * target does not acknowledge circle areas — then the own send success clears
- * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
- */
-export const budgetReceipts = receiptQueue<PendingBudgetItem>("group-area", {
-  load: (roomId) => loadBudgetPending(roomId) as WithReceipt<PendingBudgetItem>[],
-  write: (roomId, items) => writeLocalList(pendingKey(roomId), items),
-});
+/** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
+export function writeBudgetPending(roomId: string, items: PendingBudgetItem[]): boolean {
+  return writeLocalList(pendingKey(roomId), items);
+}
 
 export function removeBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));

@@ -55,11 +55,12 @@ globalThis.dispatchEvent = (ev) => { for (const fn of listeners.get(ev.type) ?? 
 import { readFileSync } from "node:fs";
 
 const { removeGroupForMe } = await import("../src/app/lib/group-teardown.ts");
-const { sendGroupEventToMembers, settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
+const { sendGroupEventToMembers, groupFanoutServed } = await import("../src/app/lib/group-fanout.ts");
+const { deliver } = await import("../src/app/lib/delivery-pipeline.ts");
 const {
   loadGroupMeta, loadGroupMembers, saveGroupMeta, saveGroupMembers, removeGroupMember, addGroupMember,
 } = await import("../src/app/lib/menschen-group-members.ts");
-const { addGroupEventPending, loadGroupEventPending } = await import("../src/app/lib/group-event-pending.ts");
+const { addGroupEventPending, loadGroupEventPending, removeGroupEventPending, groupEventKey } = await import("../src/app/lib/group-event-pending.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
 
 let pass = 0, fail = 0;
@@ -95,17 +96,29 @@ function wire(dispatch) {
   return { gesendet, send };
 }
 
-/** Eine Leitung, die niemanden erreicht — echtes Parken über `settleGroupFanout`. */
-const offlineDispatch = async (evt, recipients) => {
-  const results = recipients.map((r) => ({ deviceId: r.deviceId, delivered: false }));
-  return settleGroupFanout(evt, recipients, results, () => { /* Weck-Ruf, hier ohne Netz */ });
+/**
+ * 1758m: der Mantel aus `App.tsx` (`dispatchGroupEvent`) — durch die echte
+ * Zustell-Tuer, Zeile `group-timeline`, mit der echten Warteschlange. Gestellt
+ * ist allein die Leitung: `erreicht` sagt, ob sie die Bytes nimmt; die
+ * Gegenseite quittiert hier nicht (Fassung vor 1758m), die Tuer raeumt also
+ * nach gelungenem Senden selbst.
+ */
+const tuerDispatch = (erreicht) => async (evt, recipients) => {
+  const out = await deliver("group-timeline", { fromDeviceId: ME.deviceId, anchors: recipients.map((r) => r.deviceId) }, {
+    acknowledges: () => false,
+    park: (t, ack) => addGroupEventPending(t.roomId, t.deviceId, evt, ack),
+    unpark: (t) => removeGroupEventPending(t.roomId, groupEventKey(evt)),
+    send: async () => erreicht,
+    wake: () => { /* Weck-Ruf, hier ohne Netz */ },
+  });
+  return groupFanoutServed(recipients, out);
 };
 
+/** Eine Leitung, die niemanden erreicht — echtes Parken über die Tuer. */
+const offlineDispatch = tuerDispatch(false);
+
 /** Eine Leitung, die jeden erreicht. */
-const onlineDispatch = async (evt, recipients) => {
-  const results = recipients.map((r) => ({ deviceId: r.deviceId, delivered: true }));
-  return settleGroupFanout(evt, recipients, results, () => {});
-};
+const onlineDispatch = tuerDispatch(true);
 
 function seed(gid, mitglieder = [{ deviceId: ME.deviceId, displayName: "Ich", role: "owner" }, { deviceId: DU, displayName: "Du" }]) {
   saveGroupMeta({ id: gid, name: gid, createdAt: now });

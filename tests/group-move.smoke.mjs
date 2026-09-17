@@ -863,6 +863,8 @@ buehne(empfangsQuelle.length > 1000, "der Empfangs-Zweig ließ sich aus dem Hook
 const empfangsBausteine = {
   ...gruppenModul, ...chatModul, ...raumModul, ...ankerModul, ...entferntModul, ...aufnahmeModul,
   parkGroupInvitation,
+  // 1758m: the handler answers with a receipt verdict (1844) — its reasons live in `receipt-verdict.ts`.
+  ...(await import("../src/app/lib/receipt-verdict.ts")),
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
@@ -1428,7 +1430,9 @@ ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
 //
 // Darum wird der Versand jetzt AUSGEFÜHRT, in zwei Stücken:
 //
-//   (A) `settleGroupFanout` — die Auskunft selbst: wer gilt als versorgt?
+//   (A) `groupFanoutServed` — die Auskunft selbst: wer gilt als versorgt?
+//       (bis 1758m `settleGroupFanout`; seitdem faehrt die Tuer die Zeile, und
+//       die Auskunft wird an ihrem Ergebnis abgelesen)
 //   (B) `runGroupMoves` aus `App.tsx` — hängt der Haken wirklich an dieser
 //       Auskunft?
 //
@@ -1436,8 +1440,9 @@ ok(nachgereicht.karten.length === 1, "auch dann steht genau EINE Karte da");
 // allein bliebe grün, weil der Mutant den Rückgabewert erst hinterher
 // überschreibt. Wer diesen Abschnitt später kürzt, muss (B) behalten.
 
-const { settleGroupFanout } = await import("../src/app/lib/group-fanout.ts");
-const { openDirectFanout, deliveryWakeFor } = await import("../src/app/lib/delivery-pipeline.ts");
+const { groupFanoutServed } = await import("../src/app/lib/group-fanout.ts");
+const { deliver } = await import("../src/app/lib/delivery-pipeline.ts");
+const { groupEventKey } = await import("../src/app/lib/group-event-pending.ts");
 const { buildGroupRecipients } = await import("../src/app/lib/app-helpers.ts");
 
 // ── (A) Die Auskunft: wer gilt als versorgt? ────────────────────────────────
@@ -1454,29 +1459,24 @@ const vEvt = {
   _t: "group_event", groupId: V_ID, action: "meta_updated",
   senderDeviceId: ICH, senderName: "Ich", ts: "2026-01-02T03:04:06.000Z",
 };
-const vErgebnis = (zugestellt) => vEmpfaenger.map((r) => ({ deviceId: r.deviceId, delivered: zugestellt }));
+const vZiele = vEmpfaenger.map((r) => ({ deviceId: r.deviceId }));
+const vIds = vEmpfaenger.map((r) => r.deviceId);
+// Das Ergebnis der Tuer, wie `deliver` es liefert: wen sie hatte, wen die
+// Leitung nicht nahm, wen sie vorgemerkt hat.
+const vAus = (targets, pending, parked) => ({ targets, pendingDeviceIds: pending, parkedDeviceIds: parked });
 
-ok(settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(true), () => {}) === true,
+ok(groupFanoutServed(vEmpfaenger, vAus(vZiele, [], [])) === true,
   "beide erreicht → jeder ist versorgt");
-ok(settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(false), () => {}) === true,
+ok(groupFanoutServed(vEmpfaenger, vAus(vZiele, vIds, vIds)) === true,
   "beide offline, aber geparkt → auch versorgt (die Outbox IST das Netz)");
-ok(settleGroupFanout(vEvt, vEmpfaenger, [{ deviceId: BEN, delivered: true }], () => {}) === false,
-  "für einen kam gar kein Ergebnis → NICHT versorgt");
-
+ok(groupFanoutServed(vEmpfaenger, vAus([{ deviceId: BEN }], [], [])) === false,
+  "für einen hatte die Tuer gar kein Ziel → NICHT versorgt");
 // Und der Fall, für den die Auskunft überhaupt gebaut wurde: das Parken
 // scheitert am vollen Speicher. Dann liegt das Ereignis NIRGENDS.
-const vEchtesSetItem = globalThis.localStorage.setItem;
-globalThis.localStorage.setItem = () => {
-  const voll = new Error("quota"); voll.name = "QuotaExceededError"; voll.code = 22; throw voll;
-};
-let vVoll;
-try { vVoll = settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(false), () => {}); }
-finally { globalThis.localStorage.setItem = vEchtesSetItem; }
-ok(vVoll === false, "ein Parken, das der volle Speicher abgelehnt hat, zählt NICHT als versorgt");
-
-let vGeweckt = 0;
-settleGroupFanout(vEvt, vEmpfaenger, vErgebnis(false), () => { vGeweckt++; });
-ok(vGeweckt === 2, "und jeder nicht Erreichte bekommt seinen Weck-Ruf");
+ok(groupFanoutServed(vEmpfaenger, vAus(vZiele, vIds, [BEN])) === false,
+  "ein Parken, das der volle Speicher abgelehnt hat, zählt NICHT als versorgt");
+ok(groupFanoutServed(vEmpfaenger, vAus(vZiele, [], [BEN, CARO])) === true,
+  "1758m: zugestellt und weiter vorgemerkt (wartet auf die Quittung) → versorgt");
 
 // ── (B) Hängt der Haken an dieser Auskunft? ─────────────────────────────────
 //
@@ -1648,15 +1648,15 @@ buehne(mantelQuelle.includes("sendGroupEvent("),
 // — greift der Mantel zu einem anderen Namen, fiele der Lauf sonst mit einem
 // ReferenceError um, und der Suchende hielte den Prüflauf für kaputt statt den
 // Code (derselbe Grund wie bei der Zeile darüber).
-buehne(mantelQuelle.includes("openDirectFanout("),
-  "…und holt seine Ziele aus dem Live-Fanout (dort entstehen die Ausweise)");
+buehne(mantelQuelle.includes('deliver("group-timeline"'),
+  "…und faehrt die Zeile `group-timeline` durch die Zustell-Tuer (1758m)");
 
 let mProtokoll;
-function baueVersandMantel(ergebnisse) {
-  mProtokoll = { verbunden: [], gesendet: 0, geweckt: [] };
-  const bausteine = {
+function mantelBausteine(ergebnisse, quittiert = false) {
+  return {
     manager: {
       connect: (roomId) => { mProtokoll.verbunden.push(roomId); },
+      peerSupportsGroupTimelineAck: () => quittiert,
       sendGroupEvent: async ({ perMemberRoomIds }) => {
         mProtokoll.gesendet++;
         // Die Leitung antwortet nur über Empfänger, die sie auch bekommen hat.
@@ -1664,23 +1664,23 @@ function baueVersandMantel(ergebnisse) {
       },
     },
     getSigningKey: () => "signier-schluessel",
-    settleGroupFanout,                    // die ECHTE Auskunft
-    // 1758/1846: Der Mantel merkt jeden Empfaenger vor, BEVOR er auffaechert —
-    // bricht die Sendung mitten darin ab, laeuft `settleGroupFanout` nie, und
-    // ohne das Vormerken vorab waere fuer NIEMANDEN etwas gemerkt. Ebenfalls das
-    // ECHTE Stueck, aus demselben Grund wie `settleGroupFanout`.
+    // 1758m: Der Mantel faehrt die Zeile `group-timeline` durch die ECHTE
+    // Zustell-Tuer — vormerken vorab, raeumen je Ziel, wecken — mit der ECHTEN
+    // Warteschlange, und liest die Auskunft ECHT ab (`groupFanoutServed`).
+    // Gemessen werden soll, was wirklich herauskommt, nicht ein Nachbau. Der
+    // Weck-Ruf selbst bleibt gestellt (er ginge sonst ins Netz).
+    deliver,
+    groupFanoutServed,
     addGroupEventPending,
-    // 1661: Der Mantel fragt seit Schritt D die Zustell-Tuer nach ZWEI Spalten —
-    // Ziel-Menge und Weck-Kanal. Seit 1825y kommt die Ziel-Menge aus dem
-    // Live-Fanout (`openDirectFanout`): die reine Frage gibt keinen Sende-Ausweis
-    // mehr heraus, und der Fanout meldet, was er ausstellt. Beide ECHT, aus demselben Grund wie
-    // `settleGroupFanout`: gemessen werden soll, was wirklich herauskommt, nicht
-    // ein Nachbau. Der Weck-Ruf selbst bleibt gestellt (er ginge sonst ins Netz).
-    openDirectFanout,
-    deliveryWakeFor,
+    removeGroupEventPending,
+    groupEventKey,
     waker: () => ({ deviceId: ICH, publicKeyJwk: {}, signingKey: "signier-schluessel" }),
     sendDeliveryWake: (_wer, ziel) => { mProtokoll.geweckt.push(ziel.deviceId); },
   };
+}
+function baueVersandMantel(ergebnisse, quittiert = false) {
+  mProtokoll = { verbunden: [], gesendet: 0, geweckt: [] };
+  const bausteine = mantelBausteine(ergebnisse, quittiert);
   return new Function(
     ...Object.keys(bausteine),
     "return " + ts.transpileModule("(" + mantelQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
@@ -1709,14 +1709,17 @@ const mErgebnis = (zugestellt) => mEmpfaenger.map((r) => ({ deviceId: r.deviceId
 //    wirklich benutzt (verbinden, senden) statt die Antwort zu erfinden.
 ok(await baueVersandMantel(mErgebnis(true))(mIch, mEvt, mEmpfaenger) === true,
   "alles zugestellt → der Mantel meldet versorgt");
-ok(mProtokoll.verbunden.length === 2 && mProtokoll.gesendet === 1,
-  "und hat dafür beide Paar-Leitungen verbunden und einmal gesendet");
+ok(mProtokoll.verbunden.length === 2 && mProtokoll.gesendet === 2,
+  "und hat dafür beide Paar-Leitungen verbunden und je Mitglied einmal gesendet (1758m: die Tuer sendet je Ziel)");
 
-// 2. DIE ZEILE, DIE DIE NAHT HÄLT. Für einen Empfänger kommt gar kein Ergebnis
-//    zurück — dann ist er weder zugestellt noch geparkt. Der Mantel MUSS das
-//    weitergeben; toter Code vor der verankerten Zeile macht hier `true` daraus.
-ok(await baueVersandMantel([{ deviceId: BEN, delivered: true }])(mIch, mEvt, mEmpfaenger) === false,
-  "kam für einen Empfänger gar kein Ergebnis, meldet der Mantel NICHT versorgt");
+// 2. Für einen Empfänger kommt gar kein Ergebnis zurück. 1758m: das heißt „die
+//    Leitung hat nicht genommen" — und weil die Tuer VORAB vorgemerkt hat, ist
+//    er trotzdem versorgt und wird geweckt. Die Zeile, die die Naht gegen toten
+//    Code hält (`return true;` davor), ist jetzt der volle Speicher unten: nur
+//    dort MUSS der Mantel „nicht versorgt" weitergeben.
+ok(await baueVersandMantel([{ deviceId: BEN, delivered: true }])(mIch, mEvt, mEmpfaenger) === true
+   && mProtokoll.geweckt.length === 1 && mProtokoll.geweckt[0] === CARO,
+  "kam für einen Empfänger gar kein Ergebnis: vorab vorgemerkt → versorgt, und genau er wird geweckt");
 
 // 3. Offline, aber geparkt → versorgt, und jeder Nicht-Erreichte wird geweckt.
 //    Die zweite Zeile hält den Weck-Rückruf: er wird im Mantel gebaut, nicht in
@@ -1736,16 +1739,14 @@ mRaeume.forEach((raum) => { while (loadGroupEventPending(raum).length) removeGro
 ok(mRaeume.every((raum) => loadGroupEventPending(raum).length === 0), "Vorbedingung: die Warteschlangen sind leer");
 let mAbbruch = false;
 try {
+  mProtokoll = { verbunden: [], gesendet: 0, geweckt: [] };
+  const abbruch = mantelBausteine([]);
+  abbruch.manager.sendGroupEvent = async () => { throw new Error("app beendet"); };
   await new Function(
-    "manager", "getSigningKey", "settleGroupFanout", "openDirectFanout", "deliveryWakeFor",
-    "waker", "sendDeliveryWake", "addGroupEventPending",
+    ...Object.keys(abbruch),
     "return " + ts.transpileModule("(" + mantelQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
       .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
-  )(
-    { connect: () => {}, sendGroupEvent: async () => { throw new Error("app beendet"); } },
-    () => "signier-schluessel", settleGroupFanout, openDirectFanout, deliveryWakeFor,
-    () => ({ deviceId: ICH, publicKeyJwk: {}, signingKey: "s" }), () => {}, addGroupEventPending,
-  )(mIch, mEvt, mEmpfaenger);
+  )(...Object.values(abbruch))(mIch, mEvt, mEmpfaenger);
 } catch { mAbbruch = true; }
 ok(mAbbruch, "Vorbedingung: die Sendung bricht mitten im Auffaechern ab");
 ok(mRaeume.every((raum) => loadGroupEventPending(raum).some((x) => x.evt?.groupId === M_ID)),
@@ -1868,10 +1869,12 @@ ok(appSrc.split("markGroupMoveAnnounced(").length - 1 === 1,
 // gemessen wird weiter dieselbe Zeile, nur an ihrem neuen Ort. Dass `App.tsx`
 // sie wirklich benutzt, hält die Gegenprobe darunter.
 const fanoutSrc = readFileSync(new URL("../src/app/lib/group-fanout.ts", import.meta.url), "utf8");
-ok(/if \(addGroupEventPending\(target\.roomId, target\.deviceId, evt\)\) versorgt\+\+;/.test(fanoutSrc),
-  "der Versand liest, OB das Parken in der Outbox gelungen ist");
-ok(/return versorgt === recipients\.length;/.test(fanoutSrc),
-  "und meldet nur dann Erfolg, wenn JEDER Empfänger versorgt ist");
+// 1758m: das Parken macht die Tuer (`park` gibt zurück, ob es gelang), die
+// Auskunft liest am Ergebnis ab, ob JEDER nicht Erreichte wirklich vorgemerkt ist.
+ok(/outcome\.parkedDeviceIds\.includes\(r\.deviceId\)/.test(fanoutSrc) && /recipients\.every\(/.test(fanoutSrc),
+  "die Auskunft liest, OB das Parken gelungen ist, und verlangt es für JEDEN Empfänger");
+ok(/park: \(t, ack\) => addGroupEventPending\(t\.roomId, t\.deviceId, evt, ack\)/.test(appSrc),
+  "und der Mantel reicht der Tuer das Ergebnis des Parkens durch (kein stilles Ja)");
 // 1661 (Schritt D): der zweite Wert heißt hier seit dem Umhängen `targets` — die
 // Ziel-Menge kommt jetzt aus der Zeile `group-timeline` statt roh aus dem
 // Parameter. Gefragt wird darum nach der FORM (dieselbe Menge, an die gesendet
@@ -1879,7 +1882,7 @@ ok(/return versorgt === recipients\.length;/.test(fanoutSrc),
 // einer Umbenennung ausschlägt, wird beim nächsten fremden Umbau weggeklickt
 // statt gelesen (1575c). Die Zusage selbst ist unberührt — App.tsx gibt weiter
 // genau diese Auskunft zurück.
-ok(/return settleGroupFanout\(evt, \w+, results,/.test(appSrc),
+ok(/return groupFanoutServed\(recipients, out\);/.test(appSrc),
   "und `dispatchGroupEvent` in App.tsx gibt genau diese Auskunft zurück (sonst hinge der Anker in der Luft)");
 
 // DER BELEG WIRD BEIGELEGT (1414an). Der Empfangs-Weg wird oben ausgeführt, der

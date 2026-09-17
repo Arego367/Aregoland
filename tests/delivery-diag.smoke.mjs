@@ -993,10 +993,11 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const f = "fan-a-00000000000000000", g = "fan-b-00000000000000000";
   setProbeEnabled("delivery", true);
   clearProbe("delivery");
-  const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [f, g] });
+  // 1758m: der Lebenslauf geht durch die Tuer; der einzige Live-Fanout ist das Klingeln.
+  const fanout = tuer.openDirectFanout("group-call", { fromDeviceId: ICH, anchors: [f, g] });
   ok(fanout.targets.length === 2, `Vorbedingung: der Live-Fanout hat zwei Ziele (${fanout.targets.length})`);
   const zeilen = (await eintraege()).map(zeile);
-  ok(zeilen.some((l) => l.includes(T.fanout) && l.includes("group-timeline") && l.includes(`2 ${T.targets}`)),
+  ok(zeilen.some((l) => l.includes(T.fanout) && l.includes("group-call") && l.includes(`2 ${T.targets}`)),
      `der Live-Fanout steht in der Karte, mit Sorte und Zahl (${zeilen.length} Zeilen)`);
   ok(zeilen.every((l) => !l.includes(f) && !l.includes(g)), "…und ohne Geraete-Kennungen");
   fanout.close();

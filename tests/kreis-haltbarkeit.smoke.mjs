@@ -109,11 +109,17 @@
 //
 //   1758l — Bereiche und Moment auf der Quittung (Abschnitt 6):
 //   L1  der Pinnwand-Zweig echot die Kennung nicht mehr
-//                        -> hier 1 ROT („neun … Zweige echoen", nennt pinboard_post)
+//                        -> hier 1 ROT („zehn Zweige … echoen", nennt pinboard_post)
 //   L2  der Kreis-Lauf raeumt auch das quittierende Ziel auf den Sende-Erfolg
 //                        -> hier 6 ROT (Abschnitt 6, (2)–(4))
 //   L3  `pkt_ack` erreicht die Kreis-Warteschlangen nicht
 //                        -> hier 1 ROT (Abschnitt 6, (9))
+//
+//   1758m — der Lebenslauf durch die Tuer, auf der Quittung:
+//   T1  der `group_event`-Zweig echot die Kennung nicht mehr
+//                        -> hier 1 ROT („zehn Zweige … echoen", nennt group_event)
+//   T2  der Versand-Mantel in `App.tsx` merkt nicht mehr vor (`park: () => false`)
+//                        -> hier 1 ROT, group-move 4 ROT, group-invite-delivery 5 ROT
 //
 //   M6  REINE UMBENENNUNG: `markiereKreisWegVonMir` heisst ueberall anders
 //                        -> GRUEN GEBLIEBEN, wie es sein muss. Ein Lauf, der auf
@@ -280,8 +286,12 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
     ok(clearedByFor(k, true) === "ack" && clearedByFor(k, false) === "own-send-ok",
        `${k}: je Ziel — Quittung, wo das Mitglied quittiert, sonst der eigene Sende-Erfolg`);
   }
-  ok(DELIVERY_RULES["group-timeline"].durability.clearedBy === "own-send-ok",
-     "Gegenprobe: group-timeline raeumt weiter auf den eigenen Sende-Erfolg hin");
+  // 1758m: der Lebenslauf ist mitgekommen. Die Gegenprobe steht jetzt auf dem
+  // Familien-Punkt — die Tabelle sagt weiter nicht ueberall dasselbe.
+  ok(clearedByFor("group-timeline", true) === "ack" && clearedByFor("group-timeline", false) === "own-send-ok",
+     "group-timeline: je Ziel — Quittung, wo das Mitglied quittiert, sonst der eigene Sende-Erfolg");
+  ok(DELIVERY_RULES["family-reward"].durability.clearedBy === "own-send-ok",
+     "Gegenprobe: der Familien-Punkt raeumt weiter auf den eigenen Sende-Erfolg hin");
   ok(clearedByFor("group-message", true) === "ack",
      "…und der Kreis-Chat eben nicht — die Tabelle sagt nicht ueberall dasselbe");
 }
@@ -349,16 +359,39 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   ok(altHeil.spur.filter((s) => s.startsWith("send:")).length === 16 && wartenAuf("m-5") === 0,
      `alte Gegenseite, ohne Abbruch: 16 Sendungen, und die Warteschlange ist danach LEER — sonst ginge alles beim naechsten Verbinden noch einmal hinaus (${wartenAuf("m-5")} liegen)`);
 
-  // Und der Kreis-Lebenslauf faehrt nicht durch die Tuer — sein Vormerken vorab
-  // steht darum als Quelltext-Halt da. Geschnitten am naechsten Aufruf, nicht
-  // auf feste Zeichenzahl (M13-Lehre aus `termin-haltbarkeit.smoke.mjs`).
+  // 1758m: DER KREIS-LEBENSLAUF FAEHRT DURCH DIE TUER. Bis hierher stand hier
+  // ein Quelltext-Halt, weil er live auffaecherte und daneben abrechnete — seine
+  // Zeile war beschrieben, nicht ausgefuehrt. Jetzt wird dieselbe Abbruch-Probe
+  // an ihm GEFAHREN, mit der echten Warteschlange.
   const app = quelle("../src/app/App.tsx");
-  const fanout = app.slice(app.indexOf('openDirectFanout("group-timeline"'));
-  const bisSenden = fanout.slice(0, fanout.indexOf("manager.sendGroupEvent"));
-  ok(/addGroupEventPending\(/.test(bisSenden),
-     "Kreis-Lebenslauf: vorgemerkt, BEVOR `sendGroupEvent` auffaechert");
-  ok(!/addGroupEventPending\(/.test(app.slice(app.indexOf('openDirectFanout("group-call"'))),
-     "Gegenprobe: das Klingeln merkt nichts vor — das Muster passt nicht auf jeden Fanout");
+  const mantel = app.slice(app.indexOf("const dispatchGroupEvent = useCallback("), app.indexOf("const sendGroupEventToMembers = useCallback("));
+  ok(/deliver\("group-timeline"/.test(mantel) && !/openDirectFanout\("group-timeline"/.test(app),
+     "Kreis-Lebenslauf: der Versand-Mantel geht durch die Tuer, kein Live-Fanout mehr");
+  ok(/park: \(t, ack\) => addGroupEventPending\(/.test(mantel) && /unpark: \(t\) => removeGroupEventPending\(/.test(mantel)
+     && /acknowledges: \(t\) => manager\.peerSupportsGroupTimelineAck\(/.test(mantel),
+     "…mit allen drei Griffen: vormerken, austragen, und die Auskunft, wer quittiert");
+  {
+    const gep = await import("../src/app/lib/group-event-pending.ts");
+    frischerSpeicher();
+    const evt = { _t: "group_event", groupId: GRUPPE, action: "left", memberDeviceId: ICH, senderDeviceId: ICH, senderName: "Ich", ts: "x" };
+    let gesendet = 0;
+    let lebenslaufAbbruch = false;
+    try {
+      await deliver("group-timeline", { fromDeviceId: ICH, anchors: MITGLIEDER }, {
+        acknowledges: () => true,
+        park: (t, ack) => gep.addGroupEventPending(t.roomId, t.deviceId, evt, ack),
+        unpark: (t) => gep.removeGroupEventPending(t.roomId, gep.groupEventKey(evt)),
+        send: async () => { if (gesendet >= 3) throw new Error("app beendet"); gesendet++; return true; },
+        wake: () => {},
+      });
+    } catch { lebenslaufAbbruch = true; }
+    const liegen = MITGLIEDER.filter((m) => gep.loadGroupEventPending(deriveRoomId(ICH, m)).some((q) => q.evt.action === "left")).length;
+    ok(lebenslaufAbbruch && liegen === 16,
+       `Kreis-Lebenslauf, Abbruch nach dem 3. Mitglied: das \`left\` liegt fuer ALLE 16 — auch die 3 erreichten warten auf ihre Quittung (${liegen})`);
+    const mitKennung = gep.loadGroupEventPending(deriveRoomId(ICH, MITGLIEDER[0]))[0];
+    ok(typeof mitKennung?._receipt?.ackId === "string" && !("_ob" in (mitKennung?.evt ?? {})),
+       "…mit Kennung in den Marken — und das gespeicherte Ereignis selbst traegt keine");
+  }
 }
 
 // ── Abschnitt 3: die Warteschlange wird trotzdem wieder leer ────────────────
@@ -541,7 +574,7 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
 {
   frischerSpeicher();
   const cr = await import("../src/app/lib/circle-receipts.ts");
-  const pin = await import("../src/app/lib/pinboard.ts");
+  const pin = { ...(await import("../src/app/lib/pinboard.ts")), ...(await import("../src/app/lib/circle-receipt-queues.ts")) };
   const mom = await import("../src/app/lib/moments.ts");
   const R = deriveRoomId(ICH, MITGLIEDER[0]);
   const eintrag = (id, updatedAt = "2026-09-17T10:00:00.000Z") =>
@@ -640,9 +673,10 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   };
   const tuerEcho = (f, v) => new RegExp(`if \\(${v}\\._ob\\) this\\.ackWhenFiled\\(c\\.roomId, \\[${v}\\._ob\\], filed, 'door-ack'\\)`).test(f);
   const zweige = [["moment_revoke", "revoke"], ["moment_react", "react"], ["moment_comment", "comment"], ["pinboard_post", "pb"],
-    ["bring_list_post", "bl"], ["poll_post", "pl"], ["timetable_plan", "tp"], ["cost_item", "ci"], ["budget_item", "bi"]];
+    ["bring_list_post", "bl"], ["poll_post", "pl"], ["timetable_plan", "tp"], ["cost_item", "ci"], ["budget_item", "bi"],
+    ["group_event", "evt"]]; // 1758m: der Lebenslauf
   const ohneEcho = zweige.filter(([t, v]) => !tuerEcho(zweig(t), v)).map(([t]) => t);
-  ok(ohneEcho.length === 0, `neun Bereichs- und Momente-Zweige echoen die Kennung der Tuer, erst auf das Urteil des Handlers (ohne: ${ohneEcho.join(", ") || "keiner"})`);
+  ok(ohneEcho.length === 0, `zehn Zweige (Bereiche, Momente, Lebenslauf) echoen die Kennung der Tuer, erst auf das Urteil des Handlers (ohne: ${ohneEcho.join(", ") || "keiner"})`);
   const post2 = zweig("moment_start") + zweig("moment_chunk");
   ok(/if \(start\._ob\) this\.ackWhenFiled/.test(post2) && /if \(buf\.ob\) this\.ackWhenFiled/.test(post2),
      "…und der Moment-Post quittiert ohne Medien sofort, mit Medien erst nach dem letzten Stueck");
@@ -653,10 +687,11 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   const ackZweig = flushQ.slice(flushQ.indexOf("manager.onPacketAck("), flushQ.indexOf("manager.onDeliveryStateRequest("));
   ok(/removeCirclePendingByAckIds\(roomId, ackIds\)/.test(ackZweig), "`pkt_ack` raeumt die Kreis-Warteschlangen");
   const sammel = await import("../src/app/lib/circle-receipt-queues.ts");
-  ok(sammel.CIRCLE_RECEIPT_QUEUES.length === 7
+  ok(sammel.CIRCLE_RECEIPT_QUEUES.length === 8
      && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-area").length === 6
-     && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-moment").length === 1,
-     `…ueber eine Sammelstelle mit allen sieben (sechs Bereiche, ein Moment) (${sammel.CIRCLE_RECEIPT_QUEUES.length})`);
+     && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-moment").length === 1
+     && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-timeline").length === 1,
+     `…ueber eine Sammelstelle mit allen acht (sechs Bereiche, Moment, Lebenslauf) (${sammel.CIRCLE_RECEIPT_QUEUES.length})`);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

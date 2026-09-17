@@ -26,6 +26,10 @@
  *     on the door's id clears the entry; with the member's packet echo off it
  *     stays; towards a member before 1758l (handshake without
  *     `groupAreaAckCapable`, no echo) the door clears after sending.
+ *  7. The circle timeline (1758m): a `meta_updated` through the door as
+ *     `dispatchGroupEvent` sends it — `pkt_ack` clears; packet echo off: stays;
+ *     member before 1758m (handshake without `groupTimelineAckCapable`, no
+ *     echo): the door clears after sending.
  *
  * Not driven, copied: the send wiring from `App.tsx` (`sendP2PMessage` and
  * `sendP2PFile`, circle branches) and the two lines of `onDeliveryAck` from
@@ -101,7 +105,9 @@ type Gegenseite =
   /** Today's app with only the packet echo (`pkt_ack`) switched off — the 1758l counter-check. */
   | 'pkt-echo-aus'
   /** An app between 1758 and 1758l: acknowledges circle text and file, echoes nothing for areas and moments. */
-  | 'vor-1758l';
+  | 'vor-1758l'
+  /** An app between 1758l and 1758m: acknowledges areas and moments, echoes nothing for the timeline. */
+  | 'vor-1758m';
 
 async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
   const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -168,6 +174,21 @@ async function verdrahte(
       // before it — filing, the receipt memory — stays as it is.
       p2p.sendDeliveryAck = async () => { w.__echos++; };
     }
+    if (gegenseite === 'vor-1758m') {
+      // Echoes areas and moments, but not timeline events: the timeline handler
+      // gives no verdict a receipt could go out on, as in a version before 1758m.
+      const origCb = p2p.onGroupEvent.bind(p2p);
+      p2p.onGroupEvent = (cb: any) => origCb((rid: string, evt: any) => { cb(rid, evt); return { filed: 'not-yet', why: 'vor 1758m' }; });
+      const orig = p2p.encryptForRelay.bind(p2p);
+      p2p.encryptForRelay = (c: any, plaintext: string, appType?: string) => {
+        if (appType === 'id') {
+          const o = JSON.parse(plaintext);
+          delete o.groupTimelineAckCapable;
+          plaintext = JSON.stringify(o);
+        }
+        return orig(c, plaintext, appType);
+      };
+    }
     if (gegenseite === 'pkt-echo-aus' || gegenseite === 'vor-1758l') {
       p2p.sendPacketAck = async () => { w.__pktEchos++; };
     }
@@ -215,6 +236,8 @@ async function verdrahte(
     // 1758l: the area and moment handlers — stubbed as „filed" like the circle one.
     p2p.onPinboardPost((rid: string, msg: any) => { w.__empfangen.push({ rid, id: msg.entry?.id }); return { filed: 'yes' }; });
     p2p.onMomentPost((rid: string, m: any) => { w.__empfangen.push({ rid, id: m.id, medien: !!m.photo }); return { filed: 'yes' }; });
+    // 1758m: the timeline handler — stubbed as „filed" like the others.
+    p2p.onGroupEvent((rid: string, evt: any) => { w.__empfangen.push({ rid, id: `evt:${evt.groupMeta?.name ?? evt.action}` }); return { filed: 'yes' }; });
     // The line from `use-p2p-handlers.ts` (`manager.onPacketAck`) that clears the circle queues.
     p2p.onPacketAck(async (rid: string, ids: string[]) => {
       w.__pktAcks.push({ rid, ids });
@@ -583,5 +606,85 @@ test('1758l Gegenseite vor 1758l: Merkmal fehlt am Draht, die Tuer traegt nach d
   await expect.poll(() => angekommen(b, 'mom-alt'), { timeout: 15_000 }).toBe(1);
   // eslint-disable-next-line no-console
   console.log(`1758l | vor 1758l: Pinnwand angekommen=1 Moment angekommen=1 Warteschlange=0 pkt_ack=${await pktQuittungen(a)}`);
+  await schliesse(a, b);
+});
+
+// ── 7: the circle timeline (1758m) ──────────────────────────────────────────
+
+/** A timeline event, line for line from `App.tsx` `dispatchGroupEvent`. */
+async function sendeLebenslauf(page: Page, gid: string, member: string, name: string) {
+  return page.evaluate(async ({ gid, member, name }) => {
+    const w = window as any;
+    const { deliver } = await import('/src/app/lib/delivery-pipeline.ts');
+    const { addGroupEventPending, removeGroupEventPending, groupEventKey } = await import('/src/app/lib/group-event-pending.ts');
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const evt = { _t: 'group_event', groupId: gid, action: 'meta_updated', groupMeta: { name },
+                  senderDeviceId: me.deviceId, senderName: me.displayName, ts: new Date().toISOString() };
+    const out = await deliver('group-timeline', { fromDeviceId: me.deviceId, anchors: [member] }, {
+      acknowledges: (t: any) => w.__p2p.peerSupportsGroupTimelineAck(t.roomId),
+      ensure: (t: any) => w.__p2p.connect(t.roomId),
+      park: (t: any, ack: string | null) => addGroupEventPending(t.roomId, t.deviceId, evt as any, ack),
+      unpark: (t: any) => removeGroupEventPending(t.roomId, groupEventKey(evt as any)),
+      send: async (t: any, ack: string | null) => {
+        const r = await w.__p2p.sendGroupEvent({ evt: ack ? { ...evt, _ob: ack } : evt, perMemberRoomIds: [{ deviceId: t.deviceId, room: t.room }] });
+        return r[0]?.delivered === true;
+      },
+      wake: () => { /* Weck-Ruf: hier ohne Server */ },
+    });
+    return { delivered: out.delivered, parked: out.parkedDeviceIds.length };
+  }, { gid, member, name });
+}
+
+async function liegtLebenslauf(page: Page, raum: string, gid: string): Promise<boolean> {
+  return page.evaluate(async ({ raum, gid }) => {
+    const { loadGroupEventPending } = await import('/src/app/lib/group-event-pending.ts');
+    return loadGroupEventPending(raum).some((q: any) => q.evt.groupId === gid && q.evt.action === 'meta_updated');
+  }, { raum, gid });
+}
+
+const lebenslaufFaehigkeit = (g: Geraet) =>
+  g.page.evaluate(() => (window as any).__p2p.peerSupportsGroupTimelineAck((window as any).__raum));
+
+test('1758m Kreis-Lebenslauf: pkt_ack kommt ueber die Leitung zurueck und raeumt', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { a, b, raum, gid } = await baueAufbau(browser, 'lebenslauf');
+  expect(await lebenslaufFaehigkeit(a), 'groupTimelineAckCapable kam mit dem echten Handshake').toBe(true);
+  const out = await sendeLebenslauf(a.page, gid, b.deviceId, 'Neuer Name');
+  expect(out.delivered && out.parked === 1, 'genommen, vorgemerkt, nicht ausgetragen').toBe(true);
+  await expect.poll(() => angekommen(b, 'evt:Neuer Name'), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => liegtLebenslauf(a.page, raum, gid), { timeout: 15_000, message: 'die Quittung raeumt' }).toBe(false);
+  // eslint-disable-next-line no-console
+  console.log(`1758m | Lebenslauf: angekommen=1 pkt_ack=${await pktQuittungen(a)} Warteschlange=0`);
+  expect(await pktQuittungen(a)).toBeGreaterThanOrEqual(1);
+  await schliesse(a, b);
+});
+
+test('1758m GEGENPROBE: Paket-Echo aus — das Ereignis liegt weiter', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { a, b, raum, gid } = await baueAufbau(browser, 'lebenslauf-aus', { gegenseite: 'pkt-echo-aus' });
+  expect(await lebenslaufFaehigkeit(a)).toBe(true);
+  expect((await sendeLebenslauf(a.page, gid, b.deviceId, 'Aus')).parked).toBe(1);
+  await expect.poll(() => angekommen(b, 'evt:Aus'), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__pktEchos), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  await sleep(6_000);
+  const liegt = await liegtLebenslauf(a.page, raum, gid);
+  // eslint-disable-next-line no-console
+  console.log(`1758m | Echo aus: pkt_ack=${await pktQuittungen(a)} liegt=${liegt}`);
+  expect(await pktQuittungen(a)).toBe(0);
+  expect(liegt, 'ohne Echo verschwindet das Ereignis nicht').toBe(true);
+  await schliesse(a, b);
+});
+
+test('1758m Gegenseite vor 1758m: Merkmal fehlt am Draht, die Tuer traegt nach dem Senden aus', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { a, b, raum, gid } = await baueAufbau(browser, 'lebenslauf-alt', { gegenseite: 'vor-1758m' });
+  expect(await lebenslaufFaehigkeit(a), 'die Gegenseite sagt am Draht: keine Lebenslauf-Quittung').toBe(false);
+  expect(await bereichsFaehigkeit(a), 'Gegenprobe: die Bereichs-Quittung meldet sie weiter').toBe(true);
+  const out = await sendeLebenslauf(a.page, gid, b.deviceId, 'Alt');
+  expect(out.delivered && out.parked === 0, 'genommen und von der Tuer ausgetragen').toBe(true);
+  expect(await liegtLebenslauf(a.page, raum, gid)).toBe(false);
+  await expect.poll(() => angekommen(b, 'evt:Alt'), { timeout: 15_000 }).toBe(1);
+  // eslint-disable-next-line no-console
+  console.log(`1758m | vor 1758m: angekommen=1 Warteschlange=0 pkt_ack=${await pktQuittungen(a)}`);
   await schliesse(a, b);
 });

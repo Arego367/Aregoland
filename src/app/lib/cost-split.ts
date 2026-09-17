@@ -15,7 +15,7 @@
  * dieselbe Schuld-Übersicht. Die Schuld-Übersicht (`computeDebts`) rechnet aus
  * allen Ausgaben + bestätigten Ausgleichen die vereinfachten Paar-Schulden.
  */
-import { receiptQueue, stampReceipt, type WithReceipt } from "@/app/lib/circle-receipts";
+import { stampReceipt } from "@/app/lib/circle-receipts";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -484,7 +484,7 @@ export function loadCostPending(roomId: string): PendingCostItem[] {
   return readLocalList<PendingCostItem>(PENDING_PREFIX + roomId);
 }
 
-function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
+export function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
   return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
 }
 
@@ -500,15 +500,6 @@ export function addCostPending(roomId: string, kind: CostItemKind, item: Expense
   return writeCostPending(roomId, [...rest, stampReceipt({ kind, item }, "group-area", ack)]);
 }
 
-/**
- * 1758l: `ack` is the receipt id the door minted for THIS target, `null` when the
- * target does not acknowledge circle areas — then the own send success clears
- * the entry. Marks live in `_receipt` (`circle-receipts.ts`).
- */
-export const costReceipts = receiptQueue<PendingCostItem>("group-area", {
-  load: (roomId) => loadCostPending(roomId) as WithReceipt<PendingCostItem>[],
-  write: writeCostPending,
-});
 
 export function removeCostPending(roomId: string, itemId: string): void {
   writeCostPending(roomId, loadCostPending(roomId).filter((p) => p.item.id !== itemId));

@@ -140,7 +140,7 @@ import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
 import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
-import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, momentReceipts, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
+import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
@@ -150,13 +150,13 @@ import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
-import { applyReceivedPinboardEntry, isPinboardEntryCovered, loadPinboardEntries, loadPinboardPending, pinboardReceipts, removePinboardPending } from "@/app/lib/pinboard";
-import { applyReceivedBringList, isBringSenderMember, bringReceipts, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
+import { applyReceivedPinboardEntry, isPinboardEntryCovered, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
+import { applyReceivedBringList, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
 import { applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, loadShoppingPending, removeShoppingPending } from "@/app/lib/shopping-list";
-import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, pollReceipts, removePollPending } from "@/app/lib/poll";
-import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending, timetableReceipts } from "@/app/lib/group-timetable";
-import { applyReceivedCostItem, isCostItemCovered, isCostSenderMember, costReceipts, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
-import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetSenderMember, budgetCount, budgetReceipts, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
+import { applyReceivedPoll, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
+import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
+import { applyReceivedCostItem, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
+import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
@@ -167,31 +167,21 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
 import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
-import { removeCirclePendingByAckIds } from "@/app/lib/circle-receipt-queues";
+import {
+  budgetReceipts, bringReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
+  removeCirclePendingByAckIds, timetableReceipts,
+} from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
-/** 1758l: a circle packet the handler could not place — a later run may. */
-const CIRCLE_NOT_PLACED_WHY =
-  "The circle packet was not placed here: the sender is not bound to the author, the moment it refers to is not here yet, or storing failed. Any of these can change without the sender doing anything, so no receipt — the packet should come again.";
-/** 1758l: the sender is not (yet) a member of the circle in this device's mirror. */
-const CIRCLE_NOT_MEMBER_WHY =
-  "The sender is not a member of this circle in this device's member list. The list can still arrive (the invitation travels on its own line), so no receipt — the packet should come again.";
-/** 1758l: a packet without the fields its branch needs never becomes placeable. */
-const CIRCLE_MALFORMED_WHY =
-  "The circle packet lacks the fields its branch needs (id, circle, kind). Sending the same packet again cannot change that.";
-/** 1758l: the consent gate's answer as a receipt verdict — the same mapping as the task branch. */
-function shareGateVerdict(gate: 'held' | 'dropped'): ReceiptVerdict {
-  return gate === 'held'
-    ? FILED
-    : neverFiled('Geteiltes aus diesem Kreis ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.');
-}
 import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId } from "@/app/lib/delivery-queue";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
 import { clearedByFor, quietAfterFor, tryingEnded } from "@/app/lib/delivery-pipeline";
 import {
   FILED, neverFiled, notYetFiled, NO_IDENTITY_WHY, REVOKE_NO_TARGET_WHY, SENDER_UNPROVEN_WHY,
-  type ReceiptVerdict,
+  CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, CIRCLE_NOT_PLACED_WHY, shareGateVerdict,
+  TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
+  TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -937,19 +927,25 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId) return;
-      for (const item of loadGroupEventPending(roomId)) {
-        // Kreis-Lebenslauf: räumt über den eigenen Sende-Erfolg, zählt also
-        // nicht — ein Eintrag liegt hier nur, weil sein erstes Senden scheiterte.
-        const ok = await resendFromQueue(
-          { kind: 'group-timeline', roomId, receipt: null, unackedBefore: 0, via: 'queue' },
+      // 1758m: durch den gemeinsamen Kreis-Lauf — wer quittiert, dessen Eintrag
+      // räumt die Quittung (`pkt_ack`), sonst der Sende-Erfolg; Deckel und Frist
+      // je Eintrag. Die Reihenfolge der Warteschlange bleibt (add vor remove):
+      // bricht einer ab, stoppt der Lauf.
+      groupEventReceipts.ensureDeadlines(roomId);
+      await flushReceiptQueue({
+        roomId,
+        ops: groupEventReceipts,
+        peerAcknowledges: manager.peerSupportsGroupTimelineAck(roomId),
+        items: loadGroupEventPending(roomId),
+        send: (item, ob, marks) => resendFromQueue(
+          { kind: 'group-timeline', roomId, receipt: ob, unackedBefore: marks.attempts ?? 0, via: 'queue' },
           async (raum) => (await manager.sendGroupEvent({
-            evt: item.evt,
+            evt: ob ? { ...item.evt, _ob: ob } : item.evt,
             perMemberRoomIds: [{ deviceId: peerId, room: raum }],
           }))[0]?.delivered === true,
-        );
-        if (ok) removeGroupEventPending(roomId, item.key);
-        else break;
-      }
+        ),
+        clearOnSendOk: (item) => removeGroupEventPending(roomId, item.key),
+      });
     }
 
     // Task-Pakete: EINE Flush-Kette, geteilt mit dem Initial-Mount-Pass der
@@ -3166,12 +3162,16 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     //      Mitglied kann andere nicht entfernen oder die Gruppe umbenennen.
     //      Selbst-Austritt (`left`) bleibt jedem erlaubt, aber nur für sich selbst.
     manager.onGroupEvent(async (connRoomId, evt) => {
+      // 1758m: JEDER Ausgang sagt, was mit dem Ereignis geschah (1844) — daran
+      // hängt die Quittung, die beim Absender den Eintrag räumt. Im Zweifel
+      // `not-yet`: das Ereignis soll dann wiederkommen (**P16**). `never` nur,
+      // wo dasselbe Paket hier sicher wieder genauso ausginge.
       const me = loadIdentity();
-      if (!me) return;
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
 
       // (1) Absender an die Transport-Identität binden.
       const transportPeer = getPeerIdFromRoomId(connRoomId, me.deviceId);
-      if (!transportPeer || transportPeer !== evt.senderDeviceId) return;
+      if (!transportPeer || transportPeer !== evt.senderDeviceId) return neverFiled(TIMELINE_SENDER_NOT_LINE_WHY);
 
       // 1599: Habe ich diese Gruppe entfernt, kommt sie über den Draht nur mit
       // einer EINLADUNG zurück. Alles andere (`meta_updated`, `member_added`,
@@ -3180,7 +3180,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // die Gruppe von diesem Gerät aus auch noch an meine übrigen zurückfloss.
       // Aufgehoben wird die Notiz erst unten, NACH den Rechte- und
       // Stufen-Schranken der Einladung (**S17**).
-      if (groupRemovedByMe(evt.groupId) && evt.action !== 'group_announce') return;
+      if (groupRemovedByMe(evt.groupId) && evt.action !== 'group_announce') return neverFiled(TIMELINE_GROUP_REMOVED_WHY);
 
       // (2) Rolle des Absenders im eigenen Spiegel nachschlagen — KONTO-gebunden
       // (1039g): der Eintrag trägt die kanonische Kennung der Person, gehandelt
@@ -3220,7 +3220,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           && (m.deviceId === evt.senderDeviceId || isSenderProvenByActorProof(m.deviceId, evt.senderDeviceId)))) {
           dropHeldGroupInvitation(evt.groupId);
         }
-        return;
+        return FILED;
       }
 
       if (evt.action === 'group_announce') {
@@ -3240,7 +3240,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           proof: evt.groupMeta?.founderProof,
           localProofAt: loadGroupMeta(evt.groupId)?.founderProofAt ?? 0,
         });
-        if (verdict.kind === 'reject') return;
+        if (verdict.kind === 'reject') return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         // 1414 (Umzug): Die Einladung kann sagen, dass diese Gruppe VORHER eine
         // andere Kennung hatte. Dann ist sie kein neuer Kreis, sondern derselbe
         // unter neuem Namen — mein eigener Bestand (Verlauf, Momente, Pinnwand,
@@ -3323,7 +3323,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Spiegel ist die stärkere Rechte-Basis — er blockt einen längst
         // Entfernten trotz Owner-Selbst-Auskunft. Bei der neuen Sorte hat der
         // geprüfte Nachweis beides ersetzt: er trägt die Erlaubnis selbst.
-        if (verdict.kind !== 'accept' && !senderIsOwner && !(members.length > 0 && senderPrivileged)) return;
+        if (verdict.kind !== 'accept' && !senderIsOwner && !(members.length > 0 && senderPrivileged)) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         // 1730: AUFGENOMMEN wird ein Konto in jedem Alter — unter 12 mit
         // Verwalter erst nach dessen Ja (`mayJoinGroup`). Bei einer Gruppe
         // vermittelt kein Server (S2) — belastbar ist allein, was das eigene
@@ -3368,7 +3368,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             fromInvitation: true,
             heldAt: Date.now(),
           }, { me: me.deviceId, inviterName: evt.senderName ?? NO_NAME });
-          return;
+          return FILED; // die Einladung liegt hier — gehalten, bis ein Verwalter entscheidet
         }
         // 1599: Ab HIER ist die Einladung durch — Absender gebunden, Nachweis
         // bzw. Eigentümer-Rolle geprüft, Stufe geprüft. Erst jetzt fällt die
@@ -3479,7 +3479,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           });
         }
         setChatListVersion((v) => v + 1);
-        return;
+        return FILED;
       }
 
       if (evt.action === 'member_added' && evt.member) {
@@ -3487,7 +3487,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Spiegel) = Bootstrap-Fall, der über die Gruppen-Nachricht läuft; das
         // Self-Add-Ereignis an ein frisch hinzugefügtes Mitglied wird hier ohne
         // bekannten Owner verworfen und kommt mit dem nächsten Gruppen-Bootstrap.
-        if (!senderPrivileged) return;
+        if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         addGroupMember(evt.groupId, {
           deviceId: evt.member.deviceId,
           displayName: evt.member.displayName,
@@ -3501,7 +3501,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         });
       } else if (evt.action === 'left' && evt.memberDeviceId) {
         // Selbst-Austritt: man darf ausschließlich sich selbst austragen (exakt).
-        if (evt.memberDeviceId !== evt.senderDeviceId) return;
+        if (evt.memberDeviceId !== evt.senderDeviceId) return neverFiled(TIMELINE_LEFT_FOR_OTHER_WHY);
         // Ausgetragen wird der KANONISCHE Eintrag: wer von seinem Zweitgerät geht,
         // meldet dessen Kennung, in meiner Liste steht aber die der Person (1039g).
         // Ohne die Auflösung liefe der Austritt ins Leere und der Ausgetretene
@@ -3512,12 +3512,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         removeGroupMember(evt.groupId, leaving);
       } else if (evt.action === 'member_removed' && evt.memberDeviceId) {
         // Fremd-Entfernung nur durch Owner/Admin; der Owner ist geschützt.
-        if (!senderPrivileged) return;
+        if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         const targetRole = members.find((m) => m.deviceId === evt.memberDeviceId)?.role;
-        if (targetRole === 'owner') return;
+        if (targetRole === 'owner') return neverFiled(TIMELINE_OWNER_PROTECTED_WHY);
         removeGroupMember(evt.groupId, evt.memberDeviceId);
       } else if (evt.action === 'meta_updated' && evt.groupMeta) {
-        if (!senderPrivileged) return;
+        if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         const current = loadGroupMeta(evt.groupId);
         saveGroupMeta({
           id: evt.groupId,
@@ -3539,7 +3539,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           });
           setChatListVersion((v) => v + 1);
         }
+      } else {
+        return neverFiled(CIRCLE_MALFORMED_WHY);
       }
+      return FILED;
     });
 
     // 63a: Kontakt hat sein eigenes Profil geteilt. In den GETRENNTEN

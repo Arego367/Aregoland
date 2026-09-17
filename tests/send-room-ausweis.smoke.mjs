@@ -333,13 +333,20 @@ manager.encryptForConn = async (_c, klartext) => klartext;
 ok(manager.getCallChannelSecurity(RAUM) === "signal", "Vorbedingung: die Leitung gilt als gepruefte Signal-Linie");
 
 // ── 3. Ja: mit gueltigem Ausweis geht es hinaus ─────────────────────────────
-// Seit 1825y gibt die reine Frage keinen Ausweis mehr; der Live-Fanout schon.
-const fanout = tuer.openDirectFanout("group-timeline", { fromDeviceId: ICH, anchors: [PEER] });
-const ziel = fanout.targets[0];
-ok(!!ziel && ziel.roomId === RAUM, "Vorbedingung: der Live-Fanout liefert den Ausweis fuer die verdrahtete Leitung");
+// Seit 1825y gibt die reine Frage keinen Ausweis mehr. 1758m: der Lebenslauf hat
+// keinen Live-Fanout mehr (er geht durch die Tuer); sein Ausweis kommt hier aus
+// der Nachsende-Tuer, deren Rueckruf offen gehalten wird, bis der Abschnitt
+// ihn nicht mehr braucht — so gilt er, wie vorher der Fanout-Ausweis galt.
+let lebenslaufFreigeben;
+const lebenslaufRaum = await new Promise((bekommen) => {
+  void resendFromQueue({ kind: "group-timeline", roomId: RAUM, receipt: null, unackedBefore: 0, via: "queue" },
+    (raum) => { bekommen(raum); return new Promise((fertig) => { lebenslaufFreigeben = fertig; }); });
+});
+const ziel = { roomId: RAUM, room: lebenslaufRaum };
+ok(admitSendRoom(ziel.room, "probe", ["group-timeline"]) === RAUM, "Vorbedingung: die Nachsende-Tuer liefert einen Lebenslauf-Ausweis fuer die verdrahtete Leitung");
 let r0 = rahmen.length;
 // Der Text braucht einen Ausweis der Zeile `message` — der kommt aus der
-// Nachsende-Tuer; der Fanout-Ausweis oben gehoert zur Zeile `group-timeline`.
+// Nachsende-Tuer; der Ausweis oben gehoert zur Zeile `group-timeline`.
 const textOk = await resendFromQueue({ kind: "message", roomId: RAUM, receipt: null, unackedBefore: 0, via: "queue" },
   (raum) => manager.send(raum, "hallo"));
 ok(textOk === true && rahmen.length === r0 + 1, "ein Ausweis der Zeile `message`: der Text geht hinaus");
@@ -443,6 +450,7 @@ ok(fremdDurch.length === 0, `kein Weg nimmt einen Ausweis einer fremden Zeile${f
 ok(rahmen.length === rahmenVorFremd, `auch dabei kein Rahmen auf der Leitung (${rahmen.length - rahmenVorFremd} neu)`);
 ok(sendRoomRejections() - vorFremd === fremdVersuche, `jede fremde Sorte ist als Abweisung gezaehlt (${sendRoomRejections() - vorFremd} von ${fremdVersuche})`);
 klingelFanout.close();
+lebenslaufFreigeben?.(true);
 
 // Gegenprobe zum Nein: DERSELBE Aufbau sendet mit einem gueltigen Ausweis noch —
 // die Leitung ist also nicht zwischendurch kaputtgegangen.

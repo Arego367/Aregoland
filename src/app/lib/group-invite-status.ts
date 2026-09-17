@@ -27,8 +27,13 @@
  * (**P14**) — und genau der steht in `lost`.
  *
  * ABGELESEN, NICHT NACHGEHALTEN. „Unterwegs" kommt aus der Warteschlange selbst
- * (`hasPendingGroupEvent`) und wechselt darum von allein, sobald der Flush sie
- * leert — ohne dass irgendwer den Zustand nachführen müsste. Gespeichert wird
+ * (`hasPendingGroupEvent`) und wechselt darum von allein, sobald ihr Eintrag
+ * geräumt ist — ohne dass irgendwer den Zustand nachführen müsste. Seit 1758m
+ * räumt ihn die Empfangs-Quittung des Mitglieds (bei einer App ohne
+ * Lebenslauf-Quittung der Sende-Erfolg): „angekommen" heißt damit wirklich
+ * abgelegt, nicht nur „die Leitung hat die Bytes genommen". Die Quittung sagt
+ * auch dann nichts darüber, was der andere damit tut — ein für den Verwalter
+ * zurückgelegtes oder hier abgelehntes Ereignis quittiert genauso (1844). Gespeichert wird
  * nur das eine, was die Warteschlange nicht weiß: ob der letzte Versuch
  * überhaupt JEDEN versorgt hat.
  */
@@ -49,7 +54,7 @@ const RESULT_KEY = localKey("aregoland_group_invite_result", {
 export const GROUP_INVITE_STATUS_EVENT = "aregoland-group-invite-status-changed";
 
 interface InviteResult {
-  /** Jedes Mitglied versorgt — zugestellt ODER verlässlich geparkt (`settleGroupFanout`). */
+  /** Jedes Mitglied versorgt — zugestellt ODER verlässlich vorgemerkt (`groupFanoutServed`). */
   supplied: boolean;
   /** Wann der Versuch lief (ms). */
   at: number;

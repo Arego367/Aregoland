@@ -425,17 +425,12 @@ test('GEGENPROBE C: parkt der Versand nicht, ist nichts da (Messung haengt wirkl
   // vermeidet Zahlenraten. Hausmuster (1484).
   test.setTimeout(90_000);
   await bootApp(page);
-  // 1758/1846: GEPARKT WIRD AN ZWEI STELLEN, und diese Gegenprobe muss beide
-  // ausknipsen. Vorab im Versand-Mantel (`App.tsx`), damit ein Abbruch mitten im
-  // Auffaechern keinem Mitglied etwas wegnimmt; nachtraeglich in der Abrechnung
-  // (`group-fanout.ts`), fuer die nicht Erreichten. Bliebe eine stehen, laege
-  // der Eintrag trotzdem da — die Gegenprobe waere rot, ohne dass etwas kaputt
-  // ist, und zeigte auf die falsche Stelle.
+  // 1758m: GEPARKT WIRD AN EINER STELLE — die Tuer merkt jeden Empfaenger vorab
+  // vor, ueber den `park`-Griff des Versand-Mantels (`App.tsx`). Bis 1758m
+  // waren es zwei (vorab im Mantel, nachtraeglich in der Abrechnung), und diese
+  // Gegenprobe knipste beide aus; die Abrechnung gibt es nicht mehr.
   await mutiere(page, '/src/app/App.tsx', [
-    ['for (const t of targets) addGroupEventPending(t.roomId, t.deviceId, evt);', ';'],
-  ]);
-  await mutiere(page, '/src/app/lib/group-fanout.ts', [
-    ['if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;', 'versorgt++;'],
+    ['park: (t, ack) => addGroupEventPending(t.roomId, t.deviceId, evt, ack),', 'park: () => false,'],
   ]);
   const GID = 'group-mutant-c';
   const r1 = await kreisAustritt(page, GID, 'Mutant C Gruppe');
@@ -443,23 +438,9 @@ test('GEGENPROBE C: parkt der Versand nicht, ist nichts da (Messung haengt wirkl
   expect((await outbox(page, r1)).map((e) => e.key)).not.toContain(`left:${GID}`);
 });
 
-test('GEGENPROBE D: knipst man NUR die Abrechnung aus, traegt das Vormerken vorab allein', async ({ page }) => {
-  // Die andere Haelfte von C, und die eigentliche 1846-Zusage am echten
-  // Klickpfad: bricht die Sendung mitten im Auffaechern ab, laeuft
-  // `settleGroupFanout` nie — dann muss das Vormerken VOR dem Senden allein
-  // reichen. Nachgestellt wird nicht der Abbruch (der risse den Browser mit),
-  // sondern seine Folge: die Abrechnung parkt nichts mehr.
-  //
-  // OHNE DIESEN HALT waere C zweideutig. Dort werden zwei Stellen ausgeknipst
-  // und nichts liegt — das allein sagt nicht, dass BEIDE tragen; es waere auch
-  // wahr, wenn nur eine von ihnen je etwas getan haette.
-  test.setTimeout(90_000);
-  await bootApp(page);
-  await mutiere(page, '/src/app/lib/group-fanout.ts', [
-    ['if (addGroupEventPending(target.roomId, target.deviceId, evt)) versorgt++;', 'versorgt++;'],
-  ]);
-  const GID = 'group-mutant-d';
-  const r1 = await kreisAustritt(page, GID, 'Mutant D Gruppe');
-  await page.waitForTimeout(3000);
-  expect((await outbox(page, r1)).map((e) => e.key)).toContain(`left:${GID}`);
-});
+// GEGENPROBE D stand hier bis 1758m: „knipst man NUR die Abrechnung aus, traegt
+// das Vormerken vorab allein". Sie trennte zwei Park-Stellen voneinander; seit
+// der Lebenslauf durch die Tuer geht, gibt es nur noch eine (C knipst sie aus).
+// Dass die Tuer vorab fuer JEDEN Empfaenger vormerkt, auch bei einem Abbruch
+// mitten im Auffaechern, faehrt `kreis-haltbarkeit.smoke.mjs` (Abschnitt 2) an
+// genau dieser Zeile mit der echten Warteschlange.
