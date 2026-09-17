@@ -3064,8 +3064,11 @@ export default function CalendarScreen({
 
       {/* 1774: Fehlen dem Kind Haus-Termine, weil ein Verwalter sie nicht
           freigegeben hat, steht der Grund HIER — dort, wo sie fehlen (P14) —
-          und nicht erst vier Tipps weiter in den Einstellungen. */}
-      {isChild && <GuardianHiddenSpacesNotice className="mx-4 mt-3" />}
+          und nicht erst vier Tipps weiter in den Einstellungen. Der Baustein
+          steht immer da und entscheidet selbst (nur Kind-Konten, nur wirklich
+          fehlende Häuser) — so hält sein Ansage-Rahmen schon, wenn der Hinweis
+          kommt (0.1.64). */}
+      <GuardianHiddenSpacesNotice className="mx-4 mt-3" />
 
       {/* 1190 — Eltern-Banner: pending Kind-Vorschläge */}
       {!isChild && proposalInbox.filter((p) => !p.resolved).length > 0 && (
