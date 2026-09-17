@@ -2039,6 +2039,10 @@ SMOKE_TESTS=(
   #        liest rooms" ueberlebte, weil das Feld auch in der Form-Pruefung steht;
   #        gefragt wird jetzt die BEZIEHUNG (Mitgliedschaft), nicht das Vorkommen.
   #        Gruen gesehen auf v22.23.2 (Bau-Server), nicht nur auf AL.
+  #        Abschnitt 6 (1785): das GRUPPEN-Klingeln fragt dasselbe Gate wie der
+  #        1:1-Anruf und nicht mehr den Gruppen-Spiegel, den der Absender selbst
+  #        fuellt. Gegenproben: alte Zeile zurueck -> rot, Gate raus -> rot,
+  #        Gate hinter setIncomingCall -> rot.
   tests/call-stranger-gate.smoke.mjs
   # MELDUNG — eine angetippte Meldung fuehrt an ihr Ziel und meldet sich nur
   #        einmal. Zwei Regeln haengen dran, die man beide leicht wieder

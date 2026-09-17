@@ -235,5 +235,54 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   ok(gegated(bisKlick), 'auch der Klick auf die Anruf-Meldung fragt die Erlaubnis');
 }
 
+// ── 6. Das Gruppen-Klingeln: dasselbe Gate, nicht der Gruppen-Spiegel ───────
+// Der Gruppen-Klingel-Weg hatte sein EIGENES Gate und lief an 1650/1654 vorbei:
+// „Kontakt ODER Mit-Mitglied irgendeiner Gruppe". Den Gruppen-Spiegel füllt aber
+// die erste Gruppen-Nachricht des Absenders selbst — ein Fremder gründete eine
+// echte Gruppe, schrieb mich hinein und klingelte an der offenen App (Tester
+// 1781d, Deckblatt 1785). Seitdem fragt der Weg dasselbe Gate wie der 1:1-Anruf.
+{
+  welt();
+  const { upsertGroupMirror, isMemberOfAnyGroup } = await import('../src/app/lib/menschen-group-members.ts');
+  const { shouldDropIncomingFrom } = await import('../src/app/lib/menschen-unknown.ts');
+  // Der Fremde steht im Spiegel — so, wie ihn der Empfangs-Weg schreibt.
+  upsertGroupMirror({
+    groupId: 'group-' + 'ab'.repeat(12),
+    members: [{ deviceId: FREMD, displayName: 'Fremd', role: 'owner' }],
+    verdict: { kind: 'unbound' },
+    me: { deviceId: ME, displayName: 'Ich' },
+  });
+  // Positiv-Kontrolle auf die Vorbedingung: ohne sie hieße „klingelt nicht" nur,
+  // dass der Angriff gar nicht aufgebaut war.
+  ok(isMemberOfAnyGroup(FREMD) === true, 'Aufbau trägt: der Fremde steht im Gruppen-Spiegel');
+  ok(shouldDropIncomingFrom(FREMD) === true, 'Gruppen-Fremder wird vom Anruf-Gate abgewiesen');
+  ok(shouldDropIncomingFrom(FREUND) === false, 'der Kontakt kommt durch');
+  ok(callRoomAllowed(FREMDRAUM) === false, 'Gleichstand: auch das schlafende Gerät lässt den Gruppen-Fremden nicht durch');
+  store.set('aregoland_blocked', JSON.stringify([FREUND]));
+  ok(shouldDropIncomingFrom(FREUND) === true, 'ein blockierter Kontakt klingelt nicht');
+  store.delete('aregoland_blocked');
+  // Wer sich für Fremde geöffnet hat, bleibt erreichbar (**P16**).
+  store.set('aregoland_fsk', JSON.stringify({ level: 16, verified: true, method: 'eudi' }));
+  ok(shouldDropIncomingFrom(FREMD) === false, 'geöffnetes Konto: der Fremde kommt weiter durch');
+}
+{
+  const h = nurCode(read('src/app/hooks/use-p2p-handlers.ts'));
+  const von = h.indexOf('manager.onGroupCallRing(');
+  const ring = von < 0 ? '' : h.slice(von, h.indexOf('manager.onGroupCallCancel(', von));
+  ok(ring.length > 200 && /setIncomingCall\(/.test(ring), `Klingel-Handler geschnitten (${ring.length} Zeichen Code)`);
+  // Das Gate NICHT eintippen: es ist die Funktion, mit der der 1:1-Anruf-Dispatch
+  // den Peer prüft. Dann misst die Zeile die Eigenschaft „dasselbe Gate", und
+  // eine saubere Umbenennung lässt sie grün.
+  const pm = nurCode(read('src/app/lib/p2p-manager.ts'));
+  const dVon = pm.indexOf('private dispatchCallSignal(');
+  const dispatch = pm.slice(dVon, pm.indexOf("signal.action === 'offer'", dVon));
+  const gates = [...dispatch.matchAll(/(\w+)\(peerId\)/g)].map((m) => m[1]);
+  ok(gates.length > 0, `Gate des 1:1-Anrufs gefunden (${gates.join(', ') || '-'})`);
+  const iSet = ring.indexOf('setIncomingCall(');
+  const iGate = Math.max(-1, ...gates.map((g) => ring.search(new RegExp(`\\b${g}\\(`))));
+  ok(iGate > 0 && iGate < iSet, 'das Gruppen-Klingeln fragt dasselbe Gate, bevor es klingelt');
+  ok(!/\bisMemberOfAnyGroup\(/.test(ring), 'und nicht mehr den selbst gefüllten Gruppen-Spiegel');
+}
+
 console.log(failed === 0 ? '\nAlle Prüfungen bestanden.' : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

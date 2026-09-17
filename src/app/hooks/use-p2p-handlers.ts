@@ -144,7 +144,6 @@ import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, appl
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
-import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
@@ -161,7 +160,7 @@ import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/a
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
-import { loadUnknownPolicy } from "@/app/lib/menschen-unknown";
+import { loadUnknownPolicy, shouldDropIncomingFrom } from "@/app/lib/menschen-unknown";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 // 1825d: jedes Nachsenden einer Sorte mit Zeile geht durch die Nachsende-Tür —
 // nur dort gibt es den markierten Raum, und sie meldet an die Diagnose.
@@ -2308,17 +2307,33 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return applyMomentComment(msg, peerId) ? FILED : notYetFiled(CIRCLE_NOT_PLACED_WHY);
     });
 
-    // Gruppen-Anruf-Klingeln (11.12): live-only über die 1:1-Leitung. Der
-    // behauptete Rufende muss konto-gebunden zum Transport-Peer gehören, und
-    // klingeln darf nur, wer Kontakt oder Mit-Mitglied einer Gruppe ist.
+    // Group call ring (11.12): live-only over the 1:1 line. The claimed caller
+    // must be account-bound to the transport peer, and the ring passes the same
+    // gate as a 1:1 call (`shouldDropIncomingFrom`): a contact or a proven
+    // device of one, a stranger only where the account opened itself to them,
+    // a blocked one never.
+    //
+    // 1785: the gate used to read „contact OR co-member of any group"
+    // (`isMemberOfAnyGroup`). The intent was right, the source was not: the
+    // group mirror is built from the sender's own first group message. A
+    // stranger who knew only my Arego-ID founded a real, signed group, wrote me
+    // into it and rang the open app — measured by the Tester (1781d), from
+    // FSK 12 on past the guardian as well (**S13**, **S17**). The founder proof
+    // says „I founded it", never „you belong in it".
+    //
+    // WHAT IT COSTS (**P14**): an honest co-member who is not my contact no
+    // longer rings me. On the sleeping device that already held — the native
+    // shell and the service worker admit only the contact rooms
+    // (`allowedCallRooms`) —, only the open app was wider. The group exception
+    // goes with Aras' cut in 1781i anyway (contact or unknown, two switches),
+    // and the drop is silent like the 1:1 one (no existence leak, 454ar/550q).
     let groupRingDismissTimer: ReturnType<typeof setTimeout> | null = null;
     manager.onGroupCallRing((roomId, msg) => {
       const me = loadIdentity();
       if (!me) return;
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
       if (!peerId || !isSenderAccountProven(msg.senderDeviceId, peerId)) return;
-      const isContact = loadContacts().some((c) => c.deviceId === msg.senderDeviceId);
-      if (!isContact && !isMemberOfAnyGroup(msg.senderDeviceId)) return;
+      if (shouldDropIncomingFrom(peerId)) return;
       // Kind-Gate: Anrufe abgeschaltet → gar nicht erst klingeln.
       if (areChildCallsBlocked()) return;
       // Reconnect-Nachzügler verwerfen — ein Klingeln ist nur frisch etwas wert.
