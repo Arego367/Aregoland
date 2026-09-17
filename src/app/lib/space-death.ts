@@ -54,7 +54,7 @@
  * entstünde ein Import-Ring).
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -155,7 +155,7 @@ export async function verifySpaceDeath(
   if (d.space_id !== expected.spaceId) return false;
   if (d.founder_id !== expected.founderId) return false;
   if (typeof d.died_at !== "number" || !Number.isFinite(d.died_at)) return false;
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: d.founder_id,
     identityPublicKeyJwk: d.founder_identity_public_key_jwk,
     accountKeyJwk: d.founder_account_key_jwk,

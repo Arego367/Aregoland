@@ -47,7 +47,7 @@
  * Fragen; keines ersetzt das andere.
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
@@ -297,7 +297,7 @@ export async function verifySpaceDownloadSeal(
     if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now, CAP_ASSIGN_ROOM_RIGHTS)) return false;
   }
 
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: issuerId ?? s.founder_id,
     identityPublicKeyJwk: s.founder_identity_public_key_jwk,
     accountKeyJwk: s.founder_account_key_jwk,
@@ -488,7 +488,7 @@ export async function verifySpaceDownloadEntitlement(
     if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now, CAP_ASSIGN_ROOM_RIGHTS)) return false;
   }
 
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: issuerId ?? e.founder_id,
     identityPublicKeyJwk: e.founder_identity_public_key_jwk,
     accountKeyJwk: e.founder_account_key_jwk,

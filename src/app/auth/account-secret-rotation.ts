@@ -41,6 +41,18 @@
  * es kann also keine eigene „Rotation" unterschieben. Jeder Zweifel endet ohne
  * Übernahme (bewusst: lieber alter Schlüssel als fremder Schlüssel).
  *
+ * ── 1843: der Konto-SCHLÜSSEL wechselt mit ───────────────────────────────────
+ * Das Geheimnis ist symmetrisch; der Konto-Schlüssel ist ein Paar, und das
+ * entfernte Gerät hält auch dessen privaten Teil. Darum wechselt beim Entfernen
+ * auch er ({@link rotateAccountKeyForRemoval}, Card `4 Menschen Modul.md`
+ * 4.118). Der neue private Teil reist auf GENAU diesem Handschlag: im
+ * versiegelten `deliver`, neben dem Geheimnis. Er ist dort so gut belegt wie
+ * das Geheimnis selbst — der Umschlag geht nur auf, wenn das Innere das neue
+ * Geheimnis samt Unterschrift des (noch verknüpften) Ausstellers trägt, und
+ * beides hat das entfernte Gerät nicht. Übernommen wird er nur über
+ * {@link adoptAccountKeyFromIssuer}. Über den Geräte-Topf reist er erst NACH dem
+ * Neustart des Abgleichs, also nur mit dem neuen Geheimnis.
+ *
  * Zustellung ist beharrlich, nicht flüchtig: die offene Ziel-Liste liegt in
  * localStorage (`aregoland_account_secret_rotation_pending`); bei jedem frischen
  * Treffen mit einem eigenen Gerät (`onPeerReachable` in device-sync.ts) wird der
@@ -172,12 +184,53 @@ async function rosterPubkey(deviceId: string): Promise<JsonWebKey | null> {
   }
 }
 
-async function restartDeviceSync(): Promise<void> {
+async function restartDeviceSync(whileStopped?: () => Promise<void>): Promise<void> {
   try {
     const m = await import("@/app/lib/device-sync");
     m.stopDeviceSync();
+    if (whileStopped) { try { await whileStopped(); } catch { /* der Neustart kommt trotzdem */ } }
     await m.startDeviceSync();
   } catch { /* Sync startet spätestens beim nächsten App-Start mit neuem Material */ }
+}
+
+/** 1843: Fingerabdruck des aktuellen Konto-Schlüssels — leer ohne Schlüssel. */
+async function currentAccountKeyFingerprint(): Promise<string> {
+  try {
+    const [{ getAccountPublicKeyJwk }, { accountKeyFingerprint }] = await Promise.all([
+      import("@/app/lib/account-key"),
+      import("@/app/lib/account-key-lineage"),
+    ]);
+    return await accountKeyFingerprint(getAccountPublicKeyJwk());
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * 1843: Hat dieses Gerät den Konto-Schlüssel mit Fingerabdruck `fp` schon —
+ * oder einen, der ihn abgelöst hat? Dann muss der Handschlag ihn nicht mehr
+ * bringen. Ohne `fp` (Aussteller auf altem Stand) gibt es nichts zu holen.
+ */
+async function holdsAccountKeyAtLeast(fp: string): Promise<boolean> {
+  if (!fp) return true;
+  if ((await currentAccountKeyFingerprint()) === fp) return true;
+  try {
+    const { getAccountKeyLineage } = await import("@/app/lib/account-key");
+    const { accountKeyFingerprint } = await import("@/app/lib/account-key-lineage");
+    for (const r of getAccountKeyLineage()) {
+      if ((await accountKeyFingerprint(r.prev)) === fp) return true;
+    }
+  } catch { /* im Zweifel neu anfragen — harmlos */ }
+  return false;
+}
+
+/** 1843: Den mitgeschickten Konto-Schlüssel übernehmen — nur über die geprüfte Tür. */
+async function adoptDeliveredAccountKey(raw: unknown): Promise<void> {
+  if (!raw || typeof raw !== "object") return;
+  try {
+    const { adoptAccountKeyFromIssuer } = await import("@/app/lib/account-key");
+    await adoptAccountKeyFromIssuer(raw as Parameters<typeof adoptAccountKeyFromIssuer>[0]);
+  } catch { /* nächster Handschlag bringt ihn erneut */ }
 }
 
 /** Registry-Prüfung „gehört Gerät X noch zum Konto?" — gedrosselt gecacht.
@@ -222,7 +275,16 @@ export async function beginAccountSecretRotation(targetDeviceIds: string[]): Pro
   if (targets.length) savePending({ rotatedAt, targets });
   else finishRotation();
   clusterCache = null;
-  await restartDeviceSync();
+  // 1843: Der Konto-Schlüssel wechselt, WÄHREND der Abgleich steht. Vorher läuft
+  // er noch mit dem alten Geheimnis im Arbeitsspeicher — ein Zustands-Austausch
+  // in diesem Moment trüge den neuen privaten Teil unter dem Geheimnis hinaus,
+  // das das entfernte Gerät kennt. Danach setzt der Abgleich mit dem neuen auf.
+  // Auch ohne Ziele (Zwei-Geräte-Konto): der Schlüssel des entfernten Geräts soll
+  // nirgends mehr ausweisen.
+  await restartDeviceSync(async () => {
+    const { rotateAccountKeyForRemoval } = await import("@/app/lib/account-key");
+    await rotateAccountKeyForRemoval();
+  });
 }
 
 // Offer-Resends pro Ziel drosseln (onPeerReachable kann rasch mehrfach feuern).
@@ -248,12 +310,17 @@ export function nudgeRotationDelivery(peerId: string, send: RotationSend): void 
         getSigningKey(identity),
         offerData(peerId, identity.deviceId, pending.rotatedAt),
       );
+      // 1843: Welcher Konto-Schlüssel mitkommt. Nicht unterschrieben und nicht
+      // nötig: er entscheidet nur, ob das Ziel noch einmal ANFRAGT — übernommen
+      // wird ausschließlich, was im versiegelten `deliver` steckt.
+      const keyFp = await currentAccountKeyFingerprint();
       send(peerId, JSON.stringify({
         _dsrot: "offer",
         from: identity.deviceId,
         to: peerId,
         rotated_at: pending.rotatedAt,
         sig,
+        ...(keyFp ? { key_fp: keyFp } : {}),
       }));
     } catch { /* nächstes Treffen versucht es erneut */ }
   })();
@@ -285,9 +352,11 @@ export async function handleRotationFrame(
   // ZIEL-Seite: Angebot — Aussteller verifizieren, Einmal-Schlüssel zurück.
   if (kind === "offer") {
     const applied = getAccountSecretRotatedAt();
-    if (applied && applied >= rotatedAt) {
+    const offeredKeyFp = typeof parsed.key_fp === "string" ? parsed.key_fp : "";
+    if (applied && applied >= rotatedAt && await holdsAccountKeyAtLeast(offeredKeyFp)) {
       // Diese (oder eine neuere) Rotation ist schon übernommen — nur quittieren,
-      // damit der Entferner seine Pendenz schließt.
+      // damit der Entferner seine Pendenz schließt. 1843: aber nur, wenn auch der
+      // Konto-Schlüssel schon da ist; sonst wird er unten neu angefragt.
       send(fromPeer, JSON.stringify({ _dsrot: "ack", from: identity.deviceId, to: from, rotated_at: rotatedAt }));
       return;
     }
@@ -345,12 +414,20 @@ export async function handleRotationFrame(
         getSigningKey(identity),
         secretData(from, identity.deviceId, rotatedAt, secret),
       );
+      // 1843: Der aktuelle Konto-Schlüssel samt Kette reist im selben Umschlag.
+      let accountKey: unknown = null;
+      try {
+        const { getAccountKeyRecordForRotation } = await import("@/app/lib/account-key");
+        const rec = getAccountKeyRecordForRotation();
+        if (rec && (rec.lineage?.length ?? 0) > 0) accountKey = rec;
+      } catch { /* ohne Schlüssel — das Ziel fragt beim nächsten Angebot neu */ }
       const sealed = await encryptStringForRecipient(from, ephJwk, JSON.stringify({
         v: 1,
         secret,
         rotated_at: rotatedAt,
         issuer: identity.deviceId,
         sig: innerSig,
+        ...(accountKey ? { account_key: accountKey } : {}),
       }));
       send(fromPeer, JSON.stringify({
         _dsrot: "deliver",
@@ -384,6 +461,10 @@ export async function handleRotationFrame(
     ).catch(() => false);
     if (!sigOk) return;
     ephemeralKeys.delete(`${from}:${rotatedAt}`);
+    // 1843: Aussteller und Geheimnis sind geprüft — jetzt, und nur jetzt, darf
+    // der mitgeschickte Konto-Schlüssel herein. Vor dem Neustart des Abgleichs,
+    // damit der neue Schlüssel schon gilt, wenn er wieder Listen verschickt.
+    await adoptDeliveredAccountKey(inner.account_key);
     const applied = getAccountSecretRotatedAt();
     if (!applied || applied < rotatedAt) {
       applyRotatedAccountSecret(secret, rotatedAt);

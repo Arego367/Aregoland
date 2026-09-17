@@ -15,6 +15,7 @@ import { fskLevelsFromFloor, normalizeFskLevels, type FskLevel } from "@/app/aut
 import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 import type { RoomTaskAward } from "@/app/types";
+import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule";
@@ -317,6 +318,12 @@ export interface SpaceMemberDevices {
   accountKeyCert: string;
   /** Signatur des Konto-Schlüssels über die kanonische Form (space+member+devices+issuedAt). */
   sig: string;
+  /**
+   * 1843: Die Nachfolge-Kette des Konto-Schlüssels (`account-key-lineage.ts`),
+   * AUSSERHALB der kanonischen Form — jede Aussage belegt sich selbst. Mit ihr
+   * erfährt jedes Haus-Mitglied, welche Konto-Schlüssel abgelöst sind.
+   */
+  accountKeyLineage?: AccountKeySuccession[];
 }
 
 /**

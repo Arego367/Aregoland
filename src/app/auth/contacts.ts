@@ -17,6 +17,7 @@ import {
   isResurrection,
 } from "@/app/lib/device-sync-tombstones";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { isAccountKeyRetiredSync } from "@/app/lib/account-key-lineage";
 
 // Topf-Namen (zugleich Lösch-Notiz-Töpfe): Kontakte bzw. Blockliste.
 const POT_CONTACT = definePot<StoredContact>("contact");
@@ -269,7 +270,14 @@ function internalSaveContact(incoming: StoredContact): boolean {
     // existiert also gar nicht mehr. Zerrisse man das Paar (alter Schlüssel,
     // neue Beglaubigung), stünde ein Beleg über einem Schlüssel, den er nicht
     // beglaubigt — und der Personen-Index hielte das für einen Beweis.
-    const kept = all[idx].accountKeyJwk ? all[idx] : contact;
+    // 1843: …außer der gebundene ist ABGELÖST und der neue nicht. Genau das ist
+    // der Weg heraus aus einer mehrdeutigen Nachfolge: neu koppeln bindet an den
+    // Schlüssel, den das Gegenüber JETZT vorzeigt (der Anker aus dem Koppeln ist
+    // seit 1559 belegt). Ein Unterschieben ist das nicht — ein nicht abgelöster
+    // gebundener Anker bleibt unverändert stehen.
+    const oldRetired = !!all[idx].accountKeyJwk && isAccountKeyRetiredSync(all[idx].accountKeyJwk);
+    const newUsable = !!contact.accountKeyJwk && !isAccountKeyRetiredSync(contact.accountKeyJwk);
+    const kept = all[idx].accountKeyJwk && !(oldRetired && newUsable) ? all[idx] : contact;
     all[idx] = kept.accountKeyJwk
       ? { ...contact, accountKeyJwk: kept.accountKeyJwk, accountKeyCert: kept.accountKeyCert }
       : contact;

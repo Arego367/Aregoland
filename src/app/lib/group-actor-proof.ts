@@ -44,12 +44,15 @@
  * „welcher Mitglieds-Eintrag ist das?". WAS dieser Eintrag darf, liest der
  * Empfänger danach wie bisher in seinem eigenen Spiegel nach.
  *
+ * EIN ENTFERNTES GERÄT (1843). Hier stand, ein Gerät, das seine Schlüssel
+ * behalten hat, könne sich weiter als dieses Konto ausweisen, „das ist die
+ * Grenze des Konto-Schlüssel-Modells überall". Das beschrieb, es beschloss
+ * nichts — und es stimmt nicht mehr: beim Entfernen wechselt der
+ * Konto-Schlüssel, und ein abgelöster weist in keinem Glied dieser Kette mehr
+ * aus (`verifyAccountKeyCertificate`, Card `4 Menschen Modul.md` 4.118). Der
+ * Beleg trägt die Nachfolge-Kette mit, damit jeder Empfänger die Ablösung kennt.
+ *
  * RESTFLÄCHE (**P14**):
- *   - Ein Gerät, das einmal zum Konto gehörte und seine Schlüssel behalten hat,
- *     kann sich weiter als dieses Konto ausweisen. Das ist die Grenze des
- *     Konto-Schlüssel-Modells überall (steht so bei `verifyAccountKeyCertificate`),
- *     nicht eine, die hier entsteht: es kann sich jederzeit einen frischen Beleg
- *     ausstellen, ein alter bringt ihm nichts Zusätzliches.
  *   - Eine App-Fassung von vor 1477 hängt keinen Beleg an und liest keinen. Sie
  *     verhält sich exakt wie bisher — das Feld ist optional, es gibt keinen
  *     Stichtag und keinen Formatwechsel (**S15**). Für sie bleibt der Befund
@@ -82,11 +85,16 @@
 
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { loadIdentity } from "@/app/auth/identity";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import {
+  ACCOUNT_KEY_LINEAGE_CHANGED_EVENT,
+  absorbAccountKeySuccessions,
+  type AccountKeySuccession,
+} from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
-import { accountKeyAnchor, founderAnchorOf } from "@/app/lib/group-founder-binding";
+import { founderAnchorOf, founderKeyFitsAnchor, isOwnAnchor } from "@/app/lib/group-founder-binding";
 
 /**
  * Domänen-Trenner. Eine Konto-Unterschrift von hier darf mit keiner anderen
@@ -128,6 +136,8 @@ export interface GroupActorProof {
   actorAccountKeyCert: string;
   /** Konto-Unterschrift über die kanonische Form. */
   sig: string;
+  /** 1843: Nachfolge-Kette des Konto-Schlüssels, außerhalb der Unterschrift. */
+  lineage?: AccountKeySuccession[];
 }
 
 /**
@@ -262,9 +272,11 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
 
   const sig = await signWithAccountKey(actorCanonical(groupId, memberId, me.deviceId));
   if (!sig) return null;
+  const lineage = getAccountKeyLineage();
   const proof: GroupActorProof = {
     v: 1, groupId, memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
     actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
+    ...(lineage.length ? { lineage } : {}),
   };
   buildCache.set(cacheKey, proof);
   return proof;
@@ -335,6 +347,8 @@ export interface FounderActorProof {
   actorAccountKeyCert: string;
   /** Konto-Unterschrift über die kanonische Form. */
   sig: string;
+  /** 1843: Nachfolge-Kette des Konto-Schlüssels, außerhalb der Unterschrift. */
+  lineage?: AccountKeySuccession[];
 }
 
 function founderActorCanonical(groupId: string, actorDeviceId: string): string {
@@ -362,7 +376,7 @@ export async function buildFounderActorProof(groupId: string): Promise<FounderAc
   if (!me?.deviceId || !me.publicKeyJwk) return null;
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!accountKeyJwk) return null;
-  if (await accountKeyAnchor(accountKeyJwk) !== anchor) return null;
+  if (!(await isOwnAnchor(anchor))) return null;
   const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false });
   if (!actorAccountKeyCert) return null;
 
@@ -372,8 +386,10 @@ export async function buildFounderActorProof(groupId: string): Promise<FounderAc
 
   const sig = await signWithAccountKey(founderActorCanonical(groupId, me.deviceId));
   if (!sig) return null;
+  const lineage = getAccountKeyLineage();
   const proof: FounderActorProof = {
     v: 1, groupId, accountKeyJwk, actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
+    ...(lineage.length ? { lineage } : {}),
   };
   // Gegenprüfen, bevor es hinausgeht — dieselbe Prüfung wie beim Empfänger.
   if (!(await verifyFounderActorProof(proof))) return null;
@@ -408,7 +424,9 @@ export async function verifyFounderActorProof(proof: unknown): Promise<string | 
   try {
     const anchor = founderAnchorOf(proof.groupId);
     if (!anchor) return null;
-    if (await accountKeyAnchor(proof.accountKeyJwk) !== anchor) return null;
+    // 1843: derselbe Schlüssel wie im Anker (nicht abgelöst) oder sein einziger Nachfolger.
+    await absorbAccountKeySuccessions(proof.lineage);
+    if (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk))) return null;
     const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
     if (!actorDeviceId) return null;
     if (!(await verifyAccountKeyCertificate({
@@ -502,7 +520,7 @@ export type FounderActorReadiness =
 export async function primeOwnFounderActor(groupId: string): Promise<FounderActorReadiness> {
   const anchor = groupId ? founderAnchorOf(groupId) : null;
   if (!anchor) return "not-mine";
-  if (await accountKeyAnchor(getAccountPublicKeyJwk()) !== anchor) return "not-mine";
+  if (!(await isOwnAnchor(anchor))) return "not-mine";
   if (loadGroupMembers(groupId).length === 0) return "group-unknown";
   const me = loadIdentity();
   if (!me?.deviceId) return "unprovable";
@@ -579,6 +597,21 @@ export function provenKinshipPairs(): Array<[string, string]> {
 export function clearProvenKinship(): void {
   provenKinship.clear();
 }
+
+/**
+ * 1843: Wird eine Ablösung bekannt, gilt keine gemerkte Zugehörigkeit mehr — ein
+ * Beleg, den ein entferntes Gerät vorher mit dem alten Schlüssel eingeliefert
+ * hat, darf nicht bis zum nächsten Start weiter tragen. Beide Töpfe sind
+ * flüchtig und füllen sich mit dem nächsten Paket wieder, das den Beleg trägt.
+ */
+try {
+  window.addEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, () => {
+    provenKinship.clear();
+    provenFounderActors.clear();
+    founderBuildCache.clear();
+    buildCache.clear();
+  });
+} catch { /* SSR/Tests ohne window */ }
 
 // ── Empfänger-Seite ──────────────────────────────────────────────────────────
 
@@ -710,6 +743,8 @@ export async function absorbGroupActorProof(text: string): Promise<void> {
   if (!hasMember) return;
   const proof = parsed?.[GROUP_ACTOR_FIELD];
   if (!wellFormed(proof)) return;
+  // 1843: die mitgereiste Kette lernen, bevor geprüft wird.
+  await absorbAccountKeySuccessions(proof.lineage);
   // Der Beleg gilt für eine Gruppe, in der dieser Eintrag WIRKLICH steht — oder
   // für eine, die ich noch gar nicht kenne. Der zweite Fall ist die EINLADUNG:
   // dort ist mein Spiegel leer, und die Gründerin kündigt gerade erst an. Ohne

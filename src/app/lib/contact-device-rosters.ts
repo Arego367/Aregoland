@@ -32,6 +32,7 @@ import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
 import type { AccountDevice } from "@/app/lib/account-devices";
 import { writeLocal, localKey } from "@/app/lib/local-store";
+import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage";
 
 const STORE_KEY = localKey("aregoland_contact_device_rosters", {
   travels: "sender",
@@ -312,7 +313,12 @@ function upgradeAttestation(
   const next = attestedIds.filter((id) => known.has(id));
   if (!next.length) return false;
   const before = provenAttested.get(contactDeviceId) ?? [];
-  if (before.length === next.length && next.every((id) => before.includes(id))) return false;
+  // 1843: Derselbe Stempel, dieselben Geräte — aber ein ANDERER Konto-Schlüssel
+  // (der Kontakt hat gewechselt, seine Liste nicht). Der abgelegte Beleg lautet
+  // dann auf den abgelösten Schlüssel und trüge nach dem nächsten Start nichts
+  // mehr; der neue muss an seine Stelle.
+  const sameKey = JSON.stringify(existing.attestation?.accountKeyJwk ?? null) === JSON.stringify(attestation.accountKeyJwk);
+  if (sameKey && before.length === next.length && next.every((id) => before.includes(id))) return false;
   store[contactDeviceId] = { ...existing, attestation };
   saveStore(store);
   noteProven(contactDeviceId, next);
@@ -407,10 +413,29 @@ export async function verifyStoredAttestations(): Promise<{ geprueft: number; be
     } as DeviceRosterMessage);
     const known = new Set(entry.devices.map((d) => d.deviceId));
     const next = ids.filter((id) => known.has(id));
+    // 1843: Das Nachrechnen ist asynchron. Liegt inzwischen ein ANDERER Beleg
+    // unter dieser Kennung (eine neue Liste kam an, während hier gerechnet
+    // wurde), hat dessen Ablage ihren Schluss selbst gezogen — der hier geprüfte
+    // alte darf ihn nicht überschreiben.
+    if (loadStore()[contactDeviceId]?.attestation?.sig !== entry.attestation.sig) continue;
+    // 1843: Läuft das auch MITTEN in der Sitzung (eine Ablösung wurde bekannt),
+    // muss ein Beleg, der nicht mehr trägt, seinen Schluss auch verlieren — beim
+    // App-Start ist der Topf ohnehin leer, dort ändert die Zeile nichts.
     if (next.length) { belegt++; noteProven(contactDeviceId, next); }
+    else noteProven(contactDeviceId, []);
   }
   return { geprueft, belegt };
 }
+
+/**
+ * 1843: Wird eine Ablösung bekannt, gilt kein gemerkter Schluss mehr ungeprüft —
+ * jeder abgelegte Beleg wird noch einmal durchgerechnet. Sonst trüge eine Liste,
+ * die ein entferntes Gerät vor dem Bekanntwerden eingeliefert hat, bis zum
+ * nächsten App-Start weiter eine Berechtigung.
+ */
+try {
+  window.addEventListener(ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, () => { void verifyStoredAttestations(); });
+} catch { /* SSR/Tests ohne window */ }
 
 /** Bekannte Steckbriefe übernehmen, wo die neue Liste keinen neueren mitbringt. */
 function keepNewerProfiles(next: AccountDevice[], previous: AccountDevice[]): AccountDevice[] {

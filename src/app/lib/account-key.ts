@@ -32,6 +32,17 @@ import { generateIdentityKeyPair, exportKeyPairAsJWK, signData } from "@/app/aut
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import {
+  absorbAccountKeySuccessions,
+  accountKeyFingerprint,
+  carriedSuccessions,
+  createAccountKeySuccession,
+  isAccountKeyRetired,
+  primeAccountKeyLineage,
+  verifyAccountKeySuccession,
+  MAX_CARRIED_SUCCESSIONS,
+  type AccountKeySuccession,
+} from "@/app/lib/account-key-lineage";
 
 /**
  * Konto-Schlüssel (Aufgabe 635, Schicht 2) — der stabile, gerätübergreifende
@@ -43,9 +54,67 @@ export interface AccountKeyRecord {
   publicKeyJwk: JsonWebKey;
   privateKeyJwk: JsonWebKey;
   createdAt: string;
+  /**
+   * 1843: Die eigene Nachfolge-Kette — wie dieser Schlüssel aus seinen Vorgängern
+   * wurde, jüngste Aussage zuletzt ({@link account-key-lineage}). Sie reist an
+   * jeder Liste, jedem Beweis und jedem Beleg mit, damit jeder Prüfende die
+   * Vorgänger als abgelöst kennt. Fehlt sie, gab es noch keinen Wechsel.
+   */
+  lineage?: AccountKeySuccession[];
 }
 
 const ACCOUNT_KEY_STORE = localKey("aregoland_account_key", { travels: "pot", pot: "account_key" });
+
+/**
+ * 1843: Die privaten Teile ABGELÖSTER eigener Konto-Schlüssel — ausschließlich,
+ * um Download-Freigaben zu öffnen, die noch auf sie ausgestellt wurden
+ * (`space-download-entitlements.ts`). Unterschrieben wird damit nie: jede
+ * Unterschrift liest den aktuellen Datensatz ({@link signWithAccountKey}).
+ *
+ * Ohne sie verlöre, wer ein Gerät entfernt, jeden gekauften Download bis zur
+ * nächsten Ausstellung (**P15**, **S15**). Ein Geheimnis, das das entfernte
+ * Gerät nicht ohnehin hätte, liegt hier nicht: es hielt genau diese Schlüssel.
+ */
+const RETIRED_KEYS_STORE = localKey("aregoland_account_key_retired", {
+  stays: "secret",
+  why: "Private Teile abgelöster eigener Konto-Schlüssel — nur zum Öffnen alter Freigaben, nie zum Unterschreiben.",
+});
+const MAX_RETIRED_KEYS = 16;
+
+interface RetiredAccountKey { publicKeyJwk: JsonWebKey; privateKeyJwk: JsonWebKey }
+
+function keepRetiredPrivate(rec: AccountKeyRecord | null): void {
+  if (!rec?.privateKeyJwk || !rec.publicKeyJwk) return;
+  let all: RetiredAccountKey[] = [];
+  try {
+    const parsed = JSON.parse(readLocal(RETIRED_KEYS_STORE) ?? "[]");
+    if (Array.isArray(parsed)) all = parsed;
+  } catch { /* defekt → neu */ }
+  if (all.some((k) => accountPublicKeyMatches(k.publicKeyJwk, rec.publicKeyJwk))) return;
+  all.push({ publicKeyJwk: rec.publicKeyJwk, privateKeyJwk: rec.privateKeyJwk });
+  writeLocal(RETIRED_KEYS_STORE, JSON.stringify(all.slice(-MAX_RETIRED_KEYS)));
+}
+
+/**
+ * 1843: Ein EIGENER Konto-Schlüssel mit diesem Fingerabdruck — der aktuelle oder
+ * ein abgelöster. Null, wenn keiner passt. Nur für das Öffnen von Freigaben.
+ */
+export async function findOwnAccountKeyByFingerprint(fp: string): Promise<RetiredAccountKey | null> {
+  if (!fp) return null;
+  const current = loadStored();
+  if (current && (await accountKeyFingerprint(current.publicKeyJwk)) === fp) {
+    return { publicKeyJwk: current.publicKeyJwk, privateKeyJwk: current.privateKeyJwk };
+  }
+  let all: RetiredAccountKey[] = [];
+  try {
+    const parsed = JSON.parse(readLocal(RETIRED_KEYS_STORE) ?? "[]");
+    if (Array.isArray(parsed)) all = parsed;
+  } catch { return null; }
+  for (const k of all) {
+    if (k?.publicKeyJwk && k.privateKeyJwk && (await accountKeyFingerprint(k.publicKeyJwk)) === fp) return k;
+  }
+  return null;
+}
 /** Topf-Name am gemeinsamen Daten-Verteiler (Singleton mit fester ID). */
 const POT_ACCOUNT_KEY = definePot<AccountKeyRecord>("account_key");
 const ACCOUNT_KEY_ID = "v";
@@ -81,7 +150,8 @@ function loadStored(): AccountKeyRecord | null {
       parsed.privateKeyJwk &&
       typeof parsed.createdAt === "string"
     ) {
-      return parsed as AccountKeyRecord;
+      const rec = parsed as AccountKeyRecord;
+      return { ...rec, lineage: carriedSuccessions(rec.lineage) };
     }
   } catch {
     /* defekt → null */
@@ -249,12 +319,73 @@ function announceAccountKey(rec: AccountKeyRecord): void {
 }
 
 /**
- * Übernimmt einen über den Geräte-Sync empfangenen Konto-Schlüssel per Konvergenz
- * (ältester gewinnt — bewusst NICHT Last-Write-Wins). Wechselt der lokale
- * Schlüssel dadurch, werden die geteilten Geräte-Listen neu signiert/geteilt
- * (Event {@link ACCOUNT_DEVICES_UPDATED_EVENT}). True = übernommen.
+ * 1843: So lange nach seinem Entstehen darf ein Schlüssel noch in einen fremden,
+ * älteren zusammenlaufen. Das Zusammenlaufen hat genau einen Anlass: ein Gerät,
+ * das seinen Schlüssel verloren und einen neuen erzeugt hat, bevor es sein
+ * Geschwister wieder traf (1409m). Ein solcher Schlüssel ist jung.
+ *
+ * Ein ALTER Schlüssel, dem ein fremder, noch älterer angeboten wird, ist dagegen
+ * genau das, was ein entferntes Gerät versuchen würde: in der Übergangszeit nach
+ * dem Entfernen lesen die übrigen Geräte noch Umschläge mit dem alten
+ * Konto-Geheimnis (`account-secret-rotation.ts`), und das kennt es. Die Grenze
+ * ist darum dieselbe wie deren Lese-Gnadenfrist (`PREV_GRACE_MS`, 14 Tage).
  */
-function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): boolean {
+const CONVERGE_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Zwei Ketten vereinigen, Reihenfolge erhalten, Doppelte fallen weg, jüngste zuletzt. */
+function unionLineage(a: readonly AccountKeySuccession[] | undefined, b: readonly AccountKeySuccession[] | undefined): AccountKeySuccession[] {
+  const out: AccountKeySuccession[] = [];
+  const seen = new Set<string>();
+  for (const r of [...(a ?? []), ...(b ?? [])]) {
+    const k = `${r.prevSig}\u0000${r.nextSig}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+  }
+  return out.slice(-MAX_CARRIED_SUCCESSIONS);
+}
+
+/** Nur Aussagen, deren beide Unterschriften aufgehen. */
+async function verifiedLineage(chain: unknown): Promise<AccountKeySuccession[]> {
+  const out: AccountKeySuccession[] = [];
+  for (const r of carriedSuccessions(Array.isArray(chain) ? chain : [])) {
+    if (await verifyAccountKeySuccession(r)) out.push(r);
+  }
+  return out;
+}
+
+/** Nach jedem Wechsel des lokalen Schlüssels: Listen neu teilen, Nachweise neu bilden. */
+function afterLocalKeyChanged(): void {
+  // Geteilte Geräte-Listen mit dem (neuen) Konto-Schlüssel neu signieren + teilen.
+  try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
+  // 1559: Die alten Nachweise sind mit dem Wechsel wertlos — sie gelten für den
+  // Schlüssel, der eben abgelöst wurde ({@link getAccountKeyCertSig} und
+  // {@link getAccountDeviceBindingSig} melden sie darum als fehlend). Ohne neue
+  // reist der Koppel-Payload ab jetzt ohne Anker, und niemand sähe das.
+  ensureAccountAnchorProofsSoon();
+}
+
+/**
+ * Übernimmt einen über den Geräte-Sync empfangenen Konto-Schlüssel per Konvergenz
+ * (ältester gewinnt — bewusst NICHT Last-Write-Wins). True = übernommen.
+ *
+ * 1843 — WAS ÜBER DEN TOPF NICHT MEHR GEHT, und warum:
+ *  • **Ein abgelöster Schlüssel kommt nie zurück**, auch wenn er älter ist. Das
+ *    ist genau der Weg, auf dem ein entferntes Gerät seinen alten Schlüssel
+ *    wieder anbieten würde.
+ *  • **Ein Nachfolger wird hier nicht übernommen.** Er kommt allein über den
+ *    Rotations-Handschlag ({@link adoptAccountKeyFromIssuer}), dessen Aussteller
+ *    noch in der Geräte-Registry stehen muss. Über den Topf käme sonst auch der
+ *    Gegen-Wechsel eines entfernten Geräts herein, solange ein übriges Gerät noch
+ *    Umschläge mit dem alten Konto-Geheimnis liest.
+ *  • **Ein Gerät, das schon einmal gewechselt hat, läuft in keinen fremden
+ *    Schlüssel mehr zusammen** — und ein Schlüssel, der älter ist als
+ *    {@link CONVERGE_WINDOW_MS}, auch nicht.
+ * Läuft dieses Gerät doch zusammen, schreibt es darüber eine Nachfolge-Aussage
+ * (`merge`): ein Kontakt, der am unterlegenen Schlüssel hängt, folgt damit dem
+ * siegreichen.
+ */
+async function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
   if (
     !incoming ||
     !incoming.publicKeyJwk ||
@@ -263,33 +394,160 @@ function mergeAccountKey(incoming: AccountKeyRecord | null | undefined): boolean
   ) {
     return false;
   }
+  const incomingLineage = await verifiedLineage(incoming.lineage);
+  // Aus der Kette LERNEN ist immer harmlos — die Aussagen tragen ihren Beweis selbst.
+  await absorbAccountKeySuccessions(incomingLineage);
   const local = loadStored();
-  if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) return false; // gleich → nichts
-  if (!incomingWins(incoming, local)) {
-    // Unser Schlüssel ist der stabilere → das andere Gerät übernimmt UNSEREN beim
-    // nächsten Treffen. Hier nichts ändern, aber unseren Stand erneut ankündigen,
-    // damit die Konvergenz auch ohne weiteren Auslöser greift.
+  if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
+    // Derselbe Schlüssel — höchstens die Kette ist länger geworden.
+    const merged = unionLineage(local.lineage, incomingLineage);
+    if (merged.length !== (local.lineage?.length ?? 0)) saveStored({ ...local, lineage: merged });
+    return false;
+  }
+  if (await isAccountKeyRetired(incoming.publicKeyJwk)) {
     if (local) announceAccountKey(local);
     return false;
   }
+  if (local) {
+    if ((local.lineage?.length ?? 0) > 0) { announceAccountKey(local); return false; }
+    if (await isAccountKeyRetired(local.publicKeyJwk)) return false;
+    if (!incomingWins(incoming, local)) {
+      // Unser Schlüssel ist der stabilere → das andere Gerät übernimmt UNSEREN beim
+      // nächsten Treffen. Hier nichts ändern, aber unseren Stand erneut ankündigen,
+      // damit die Konvergenz auch ohne weiteren Auslöser greift.
+      announceAccountKey(local);
+      return false;
+    }
+    const age = Date.now() - Date.parse(local.createdAt);
+    if (!Number.isFinite(age) || age > CONVERGE_WINDOW_MS) return false;
+  }
+  const merge = local
+    ? await createAccountKeySuccession("merge", local, incoming)
+    : null;
   const rec: AccountKeyRecord = {
     publicKeyJwk: incoming.publicKeyJwk,
     privateKeyJwk: incoming.privateKeyJwk,
     createdAt: incoming.createdAt,
+    lineage: unionLineage(incomingLineage, merge ? [merge] : []),
   };
   // Nicht abgelegt heisst NICHT uebernommen: sonst signierte dieses Geraet seine
   // Geraete-Listen mit einem Schluessel, der nach dem naechsten Start weg ist.
   // `false` ist hier die harmlose Richtung — der Schluessel kommt beim naechsten
   // Abgleich wieder (1409m).
+  keepRetiredPrivate(local);
   if (!saveStored(rec)) return false;
-  // Geteilte Geräte-Listen mit dem (neuen) Konto-Schlüssel neu signieren + teilen.
-  try { window.dispatchEvent(new Event(ACCOUNT_DEVICES_UPDATED_EVENT)); } catch { /* SSR/Tests */ }
-  // 1559: Die alten Nachweise sind mit dem Wechsel wertlos — sie gelten für den
-  // Schlüssel, der eben verloren hat ({@link getAccountKeyCertSig} und
-  // {@link getAccountDeviceBindingSig} melden sie darum als fehlend). Ohne neue
-  // reist der Koppel-Payload ab jetzt ohne Anker, und niemand sähe das.
-  ensureAccountAnchorProofsSoon();
+  if (merge) await absorbAccountKeySuccessions([merge]);
+  afterLocalKeyChanged();
   return true;
+}
+
+/**
+ * 1843: Der Konto-Schlüssel, den das ENTFERNENDE Gerät beim Rotations-Handschlag
+ * mitschickt — übernommen nur hier, und nur, nachdem der Handschlag den
+ * Aussteller geprüft hat (Unterschrift gegen die Konto-Geräte-Liste UND noch in
+ * der Geräte-Registry, `account-secret-rotation.ts`). Das entfernte Gerät steht
+ * dort nicht mehr; es kann darum keinen eigenen Wechsel unterschieben.
+ *
+ * Der Datensatz muss seine Kette mitbringen, und sie muss auf genau diesen
+ * Schlüssel enden. Ein abgelöster Schlüssel wird nie übernommen.
+ *
+ * Haben zwei übrige Geräte GLEICHZEITIG je ein Gerät entfernt, gibt es zwei
+ * ehrliche Nachfolger. Beide Geräte kommen dann auf denselben: den mit dem
+ * kleineren Fingerabdruck. Der unterlegene läuft über eine `merge`-Aussage in
+ * ihn hinein — so hat der gemeinsame Vorgänger bei jedem Kontakt wieder genau
+ * EIN Ende und bleibt nicht mehrdeutig.
+ */
+export async function adoptAccountKeyFromIssuer(incoming: AccountKeyRecord | null | undefined): Promise<boolean> {
+  if (!incoming?.publicKeyJwk || !incoming.privateKeyJwk || typeof incoming.createdAt !== "string") return false;
+  const lineage = await verifiedLineage(incoming.lineage);
+  const last = lineage[lineage.length - 1];
+  if (!last || !accountPublicKeyMatches(last.next, incoming.publicKeyJwk)) return false;
+  await absorbAccountKeySuccessions(lineage);
+  const local = loadStored();
+  if (local && accountPublicKeyMatches(local.publicKeyJwk, incoming.publicKeyJwk)) {
+    const merged = unionLineage(local.lineage, lineage);
+    if (merged.length !== (local.lineage?.length ?? 0)) saveStored({ ...local, lineage: merged });
+    return true;
+  }
+  let winner: AccountKeyRecord = { ...incoming, lineage };
+  let loser: AccountKeyRecord | null = local;
+  if (local && (local.lineage?.length ?? 0) > 0 && !(await isAccountKeyRetired(local.publicKeyJwk))) {
+    // Zwei ehrliche Nachfolger — deterministisch EINEN wählen.
+    const fpLocal = await accountKeyFingerprint(local.publicKeyJwk);
+    const fpIncoming = await accountKeyFingerprint(incoming.publicKeyJwk);
+    if (fpLocal && fpLocal < fpIncoming) { winner = local; loser = { ...incoming, lineage }; }
+  }
+  if (await isAccountKeyRetired(winner.publicKeyJwk)) return false;
+  const merge = loser && !(await isAccountKeyRetired(loser.publicKeyJwk))
+    ? await createAccountKeySuccession("merge", loser, winner)
+    : null;
+  const rec: AccountKeyRecord = {
+    publicKeyJwk: winner.publicKeyJwk,
+    privateKeyJwk: winner.privateKeyJwk,
+    createdAt: winner.createdAt,
+    lineage: unionLineage(unionLineage(loser?.lineage, winner.lineage), merge ? [merge] : []),
+  };
+  const changed = !local || !accountPublicKeyMatches(local.publicKeyJwk, rec.publicKeyJwk);
+  if (changed) keepRetiredPrivate(local);
+  if (loser && !accountPublicKeyMatches(loser.publicKeyJwk, rec.publicKeyJwk)) keepRetiredPrivate(loser);
+  if (!saveStored(rec)) return false;
+  if (merge) await absorbAccountKeySuccessions([merge]);
+  if (changed || merge) afterLocalKeyChanged();
+  return true;
+}
+
+/**
+ * 1843: Den Konto-Schlüssel beim Entfernen eines Geräts WECHSELN.
+ *
+ * Ein neues Paar entsteht, beide Schlüssel unterschreiben „alt → neu", und der
+ * alte private Teil verlässt den Datensatz, mit dem unterschrieben wird — das
+ * entfernte Gerät hat ihn ja, er soll nichts mehr ausweisen. Nur zum Öffnen
+ * alter Download-Freigaben bleibt er auf DIESEM Gerät liegen
+ * ({@link findOwnAccountKeyByFingerprint}). Was vorher mit ihm unterschrieben wurde, bleibt
+ * nachrechenbar: dafür genügt der öffentliche Teil, und der steht in der Kette.
+ *
+ * ⚠️ REIHENFOLGE. Der neue private Teil darf nie mit dem ALTEN Konto-Geheimnis
+ * verschlüsselt hinausgehen — genau das liest das entfernte Gerät noch. Darum
+ * kündigt diese Funktion NICHTS an; der Aufrufer
+ * (`beginAccountSecretRotation`) ruft sie, während der Geräte-Abgleich steht
+ * und nachdem das neue Geheimnis gilt. Die übrigen Geräte bekommen den Schlüssel
+ * über den Handschlag und danach über den normalen Abgleich — beides schon mit
+ * dem neuen Geheimnis.
+ *
+ * Null, wenn kein Schlüssel da ist oder etwas scheitert — dann bleibt der alte.
+ */
+export async function rotateAccountKeyForRemoval(): Promise<AccountKeyRecord | null> {
+  const local = loadStored();
+  if (!local) return null;
+  try {
+    const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
+    const at = nowIso();
+    const succession = await createAccountKeySuccession("rotate", local, { publicKeyJwk, privateKeyJwk }, at);
+    if (!succession) return null;
+    const rec: AccountKeyRecord = {
+      publicKeyJwk,
+      privateKeyJwk,
+      createdAt: at,
+      lineage: unionLineage(local.lineage, [succession]),
+    };
+    keepRetiredPrivate(local);
+    if (!saveStored(rec)) return null;
+    await absorbAccountKeySuccessions([succession]);
+    afterLocalKeyChanged();
+    return rec;
+  } catch {
+    return null;
+  }
+}
+
+/** 1843: Die eigene Nachfolge-Kette zum Mitschicken (leer, solange nie gewechselt wurde). */
+export function getAccountKeyLineage(): AccountKeySuccession[] {
+  return loadStored()?.lineage ?? [];
+}
+
+/** 1843: Der eigene Datensatz für den Rotations-Handschlag — privat, nur für den versiegelten Umschlag. */
+export function getAccountKeyRecordForRotation(): AccountKeyRecord | null {
+  return loadStored();
 }
 
 /**
@@ -316,6 +574,7 @@ function ensureAccountAnchorProofsSoon(): void {
 /** Löscht den lokalen Konto-Schlüssel — beim vollständigen Account-Reset. */
 export function deleteAccountKey(): void {
   localStorage.removeItem(ACCOUNT_KEY_STORE);
+  localStorage.removeItem(RETIRED_KEYS_STORE);
 }
 
 // ── Registrierung am Verteiler (idempotent) ───────────────────────────────────
@@ -328,6 +587,9 @@ let accountKeyWired = false;
 export function initAccountKeySync(): void {
   if (accountKeyWired) return;
   accountKeyWired = true;
+  // 1843: die bekannten Ablösungen früh laden — zwei synchrone Leser (Kontakt-
+  // Ablage, Personen-Index) sehen sie erst danach.
+  primeAccountKeyLineage();
 
   registerSyncPot<AccountKeyRecord>({
     pot: POT_ACCOUNT_KEY,

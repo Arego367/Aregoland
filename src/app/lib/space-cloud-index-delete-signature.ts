@@ -32,7 +32,7 @@
  * (`isResurrection` vergleicht gegen genau diesen Stempel).
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import type { SpaceIndexKind } from "@/app/lib/space-cloud-index-sync";
@@ -165,7 +165,7 @@ export async function verifySpaceIndexDeleteProof(
   if (!Number.isFinite(at)) return false;
   const now = typeof expected.now === 'number' ? expected.now : Date.now();
   if (at > now + FUTURE_TOLERANCE_MS) return false;
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: p.signer_id,
     identityPublicKeyJwk: p.signer_identity_public_key_jwk,
     accountKeyJwk: p.signer_account_key_jwk,

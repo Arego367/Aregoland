@@ -69,7 +69,12 @@
 
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { deriveDeviceIdFromJwk, verifyData } from "@/app/auth/crypto";
-import { deriveFromAccountKey, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { deriveFromAccountKey, getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import {
+  absorbAccountKeySuccessions,
+  judgeAccountKeyAgainstPin,
+  type AccountKeySuccession,
+} from "@/app/lib/account-key-lineage";
 import { BOUND_GROUP_ROOM_PREFIX, boundGroupBody, isBoundGroupId } from "@/app/lib/room-id";
 
 /** Länge des Anker-Teils in der Kennung (24 Hex = 96 Bit, wie eine Arego-ID). */
@@ -111,6 +116,13 @@ export interface GroupFounderProof {
   issued_at: number;
   founder_account_key_jwk: JsonWebKey;
   account_signature: string;
+  /**
+   * 1843: Die Nachfolge-Kette des Gründer-Konto-Schlüssels, AUSSERHALB der
+   * Unterschrift. Hat die Gründerin ein Gerät entfernt, lautet ihr Schlüssel
+   * nicht mehr auf den Anker in der Kennung — die Kette zeigt, dass er dessen
+   * einziger Nachfolger ist ({@link founderKeyFitsAnchor}).
+   */
+  founder_account_key_lineage?: AccountKeySuccession[];
 }
 
 // ── Anker ────────────────────────────────────────────────────────────────────
@@ -215,7 +227,36 @@ export async function deriveBoundGroupIdFor(oldGroupId: string): Promise<string 
 export async function isMyBoundGroup(groupId: string): Promise<boolean> {
   const anchor = founderAnchorOf(groupId);
   if (!anchor) return false;
-  return anchor === await accountKeyAnchor(getAccountPublicKeyJwk());
+  return isOwnAnchor(anchor);
+}
+
+/**
+ * 1843: Ist dieser Anker der eigene Konto-Schlüssel — oder einer seiner
+ * Vorgänger? Gefragt wird die EIGENE Kette, nicht der Speicher der bekannten
+ * Ablösungen: dort kann ein Gegen-Wechsel des entfernten Geräts stehen, der den
+ * Anker mehrdeutig macht, und die eigene Gruppe bliebe trotzdem die eigene.
+ */
+export async function isOwnAnchor(anchor: string): Promise<boolean> {
+  if (!anchor) return false;
+  if (anchor === await accountKeyAnchor(getAccountPublicKeyJwk())) return true;
+  for (const r of getAccountKeyLineage()) {
+    if (anchor === await accountKeyAnchor(r.prev)) return true;
+  }
+  return false;
+}
+
+/**
+ * 1843: Darf dieser Konto-Schlüssel für den Anker einer gebundenen Gruppe
+ * stehen? Nur derselbe (und nicht abgelöst) oder sein EINZIGER Nachfolger.
+ * Ein anderer Schlüssel zählt hier nie — anders als bei der Kontakt-Bindung gibt
+ * es keinen Bestand, der ohne Nachfolge-Aussage gewechselt hätte: der Anker IST
+ * der Fingerabdruck. Hat der Anker zwei Nachfolger (Gegen-Wechsel eines
+ * entfernten Geräts), zählt keiner.
+ */
+export async function founderKeyFitsAnchor(anchor: string, accountKeyJwk: JsonWebKey | null | undefined): Promise<boolean> {
+  if (!anchor || !accountKeyJwk) return false;
+  const verdict = await judgeAccountKeyAgainstPin(anchor, accountKeyJwk);
+  return verdict === "same" || verdict === "successor";
 }
 
 // ── Fingerabdruck der Mitglieder-Liste ───────────────────────────────────────
@@ -276,7 +317,7 @@ export async function buildGroupFounderProof(args: {
   if (!anchor || !args.founderMemberId) return null;
   const publicKeyJwk = getAccountPublicKeyJwk();
   if (!publicKeyJwk) return null;
-  if (await accountKeyAnchor(publicKeyJwk) !== anchor) return null;
+  if (!(await isOwnAnchor(anchor))) return null;
   const core = {
     group_id: args.groupId,
     founder_member_id: args.founderMemberId,
@@ -285,11 +326,13 @@ export async function buildGroupFounderProof(args: {
   };
   const signature = await signWithAccountKey(groupFounderCanonical(core));
   if (!signature) return null;
+  const lineage = getAccountKeyLineage();
   return {
     v: 1,
     ...core,
     founder_account_key_jwk: publicKeyJwk,
     account_signature: signature,
+    ...(lineage.length ? { founder_account_key_lineage: lineage } : {}),
   };
 }
 
@@ -326,7 +369,12 @@ export async function verifyGroupFounderProof(
   const proof = raw;
   if (proof.group_id !== groupId) return null;
   if (proof.issued_at > Date.now() + FUTURE_TOLERANCE_MS) return null;
-  if (await accountKeyAnchor(proof.founder_account_key_jwk) !== anchor) return null;
+  // 1843: erst die mitgereiste Kette lernen, dann fragen, ob der Schlüssel für
+  // den Anker stehen darf (derselbe und nicht abgelöst, oder sein einziger
+  // Nachfolger). Vorher reichte „hasht auf den Anker" — und das bestand auch,
+  // wer den alten Gründer-Schlüssel behalten hat.
+  await absorbAccountKeySuccessions(proof.founder_account_key_lineage);
+  if (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk))) return null;
   const ok = await verifyData(
     proof.founder_account_key_jwk,
     proof.account_signature,

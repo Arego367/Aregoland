@@ -25,6 +25,52 @@
  */
 
 import { verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
+import {
+  absorbAccountKeySuccessions,
+  accountKeyFingerprint,
+  isAccountKeyContested,
+  judgeAccountKeyAgainstPin,
+  pinVerdictAccepts,
+} from "@/app/lib/account-key-lineage";
+
+/**
+ * Kontakt-Store-Schlüssel (Spiegel von `CONTACTS_KEY` in `auth/contacts.ts`) —
+ * direkt gelesen, aus demselben Grund wie im Personen-Index: dieses Modul soll
+ * den schweren Baum von `contacts.ts` nicht mitziehen (siehe Kopf).
+ */
+const CONTACTS_STORE_KEY = "aregoland_contacts";
+
+/** Der gebundene Konto-Schlüssel des Kontakts unter dieser Kennung — oder null. */
+function boundAccountKeyOf(contactDeviceId: string): JsonWebKey | null {
+  try {
+    const all = JSON.parse(localStorage.getItem(CONTACTS_STORE_KEY) ?? "[]");
+    if (!Array.isArray(all)) return null;
+    const c = all.find((x: { deviceId?: unknown }) => x?.deviceId === contactDeviceId);
+    return c?.accountKeyJwk && typeof c.accountKeyCert === "string" && c.accountKeyCert ? c.accountKeyJwk : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 1843: Darf der Konto-Schlüssel dieser Liste für diesen Kontakt stehen?
+ *
+ * Mit gebundenem Schlüssel: nur derselbe, sein eindeutiger Nachfolger oder —
+ * solange der gebundene nicht abgelöst ist — ein anderer, nicht abgelöster
+ * (`unrelated`, Bestand vor 1843). Ist der gebundene abgelöst und hat mehr als
+ * ein Ende, zählt KEINER: echter Wechsel und Gegen-Wechsel des entfernten Geräts
+ * sind hier nicht zu unterscheiden (Card `4 Menschen Modul.md` 4.118).
+ *
+ * Ohne gebundenen Schlüssel (noch nicht gebunden, Verwalter-Linie): wenigstens
+ * keiner, um den gestritten wird.
+ */
+async function accountKeyFitsContact(contactDeviceId: string, accountKeyJwk: JsonWebKey): Promise<boolean> {
+  const bound = boundAccountKeyOf(contactDeviceId);
+  if (!bound) return !(await isAccountKeyContested(accountKeyJwk));
+  const pin = await accountKeyFingerprint(bound);
+  if (!pin) return false;
+  return pinVerdictAccepts(await judgeAccountKeyAgainstPin(pin, accountKeyJwk));
+}
 import { type AccountDevice } from "@/app/lib/account-devices";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 
@@ -174,6 +220,9 @@ export async function verifyRosterAttestation(
   msg: DeviceRosterMessage,
 ): Promise<string[]> {
   if (!msg.rosterAttestation || !msg.accountKeyJwk || !contactDeviceId) return [];
+  // 1843: erst lernen, welche Konto-Schlüssel abgelöst sind — dann prüfen.
+  await absorbAccountKeySuccessions(msg.accountKeyLineage);
+  if (!(await accountKeyFitsContact(contactDeviceId, msg.accountKeyJwk))) return [];
   const attestable = attestableDevices(msg.devices);
   // Glied 1 braucht den Eintrag des Ausliefernden. Fehlt er, ist die Liste nicht
   // seine — dann bleibt sie eine Behauptung (und wird trotzdem gespeichert).

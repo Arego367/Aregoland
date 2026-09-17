@@ -53,7 +53,7 @@
  * importieren muss (Import-Ring, wie bei `space-death.ts`).
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import { verifyRoleGrant, type RoleGrant } from "@/app/lib/space-role-signature";
@@ -218,7 +218,7 @@ export async function verifySpaceRemoval(
   }
 
   // Krypto-Kette gegen den tatsächlichen Unterzeichner.
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: r.remover_id,
     identityPublicKeyJwk: r.remover_identity_public_key_jwk,
     accountKeyJwk: r.remover_account_key_jwk,

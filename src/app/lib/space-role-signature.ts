@@ -55,7 +55,7 @@
  * `space-room-rights-signature.ts`.
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import {
   verifyFounderTransferApproval,
   type FounderTransferApproval,
@@ -237,7 +237,7 @@ export async function verifyRoleDelegation(
   if (!Array.isArray(d.capabilities)) return false;
   if (typeof d.issued_at !== "number" || !Number.isFinite(d.issued_at)) return false;
   if (typeof d.expires_at !== "number" || !Number.isFinite(d.expires_at)) return false;
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: d.founder_id,
     identityPublicKeyJwk: d.founder_identity_public_key_jwk,
     accountKeyJwk: d.founder_account_key_jwk,
@@ -686,7 +686,7 @@ export async function verifyRoleGrant(
   }
 
   // (a) Krypto-Kette gegen den tatsächlichen Unterzeichner.
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: issuerId ?? grant.founder_id,
     identityPublicKeyJwk: grant.founder_identity_public_key_jwk,
     accountKeyJwk: grant.founder_account_key_jwk,
@@ -801,7 +801,7 @@ export async function verifyFounderTransfer(
   // Die Freigabe ZUERST: sie ist billig (eine Signatur gegen eine kurze Liste)
   // und sie ist die Bedingung, die der Abgebende nicht selbst herstellen kann.
   if (!(await verifyFounderTransferApproval(transfer.approval, transfer, approvalKeys))) return false;
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: transfer.old_founder_id,
     identityPublicKeyJwk: transfer.old_founder_identity_public_key_jwk,
     accountKeyJwk: transfer.old_founder_account_key_jwk,

@@ -3212,6 +3212,47 @@ SMOKE_TESTS=(
   #        (Bau-Server, Node v22.23.2), gemessen gegen origin/main 696cd32f.
   #        Echte WebCrypto, kein Browser, kein Netz, deterministisch.
   tests/space-sync-admission.smoke.mjs
+  # KONTO-SCHLUESSEL-NACHFOLGE (1843, Card 4.118): Ein entferntes Geraet behaelt
+  # den privaten Konto-Schluessel und bestand damit jede Kette „gehoert das zum
+  # Konto?" — jetzt datiert, beliebig oft. Der Wechsel beim Entfernen macht den
+  # alten Schluessel zum ABGELOESTEN, und ein abgeloester weist niemanden mehr
+  # aus. Leise Brueche: die Abloesungs-Frage faellt aus der Kette (alles gruen,
+  # und das entfernte Geraet ist wieder drin), „aeltester gewinnt" holt den
+  # alten Schluessel zurueck, oder eine Gabelung zaehlt doch. Echte WebCrypto,
+  # ohne Browser. Gegenproben vor dem Eintragen (jedes Mal rot, danach
+  # zurueckgedreht): Abloesungs-Frage aus Kette + Beglaubigung -> 3 rot;
+  # Abloesungs-Frage im Topf-Merge -> 1 rot; 14-Tage-Grenze des Zusammenlaufens
+  # -> 1 rot; Gabelungs-Regel auf „mind. ein Ende" -> 2 rot; nextSig nicht
+  # geprueft -> 1 rot; Wache „schon gewechselt" im Merge -> 1 rot.
+  tests/account-key-lineage.smoke.mjs
+  # …UND WO DIE NACHFOLGE GREIFEN MUSS (1843g–j). Vier Laeufe, je einer je Weg,
+  # auf dem ein entferntes Geraet mit dem alten Schluessel zurueckkam oder ein
+  # ehrlicher Kaeufer etwas verloeren haette. Jeder baut die Lage mit echten
+  # Schluesseln und getrenntem Speicher je Geraet nach.
+  # Handschlag (offer/request/deliver/ack traegt K2, R als Aussteller ohne
+  # Wirkung): mitgeschickten Schluessel nicht uebernehmen -> 5 rot; Schluessel-
+  # Frage beim Quittieren raus -> 2 rot; `deliver` ohne Schluessel -> 5 rot.
+  tests/account-key-rotation-handshake.smoke.mjs
+  # Kontakte (Weg 2 aus 1843b): Pruefung gegen den gebundenen Schluessel raus
+  # -> 3 rot; Aufnahme der Kette im Empfangs-Weg des p2p-manager raus -> 4 rot;
+  # Nachrechnen bei bekannt gewordener Abloesung raus -> 1 rot; der Riegel
+  # gegen das Ueberschreiben eines neueren Belegs raus -> 1 rot (3 von 3
+  # Laeufen); Neu-Koppeln bindet nicht um -> 3 rot. (Die Aufnahme DIREKT in
+  # `verifyRosterAttestation`/`handleIncomingDeviceRoster` blieb als Mutant
+  # gruen: sie ordnet nur, die tragende Aufnahme sitzt im p2p-manager.)
+  tests/account-key-contacts.smoke.mjs
+  # Haeuser und Gruppen (Weg 1 aus 1843b, Rennen ueber mehrere Knoten,
+  # Gruppen-Beleg, Gruender-Anker): Abloesungs-Frage vor dem Merker raus -> 8
+  # rot; Ketten-Aufnahme in `computeBestMemberDevices` raus -> 10 rot; sofortiges
+  # Herauswerfen bei bekannt gewordener Abloesung raus -> 2 rot; gemerkte
+  # Zugehoerigkeit bleibt stehen -> 1 rot; Gruender-Anker wieder nur
+  # Fingerabdruck -> 3 rot; Kette nicht an den alten Beweis geheftet -> 2 rot.
+  tests/account-key-spaces.smoke.mjs
+  # Download-Freigaben (P15): abgeloesten privaten Teil nicht aufheben -> 1 rot;
+  # auf abgeloesten Schluessel verpacken -> 3 rot; Merker folgt dem Nachfolger
+  # nicht -> 3 rot; umstrittener Schluessel zaehlt -> 2 rot; Mitglieds-Geraet
+  # holt den Merker nicht zurueck -> 1 rot.
+  tests/account-key-downloads.smoke.mjs
   # HAUS AUF ALLEN EIGENEN GERAETEN (1221): Ein Mitglied traegt eine
   # KONTO-SIGNIERTE Geraete-Liste; darueber faechern Haus-Sync, Sender-Keys und
   # Kanal-ACL auf alle Geraete derselben Person auf. Zwei Bruch-Arten, beide

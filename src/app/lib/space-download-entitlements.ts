@@ -41,7 +41,14 @@
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
-import { ensureAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { ensureAccountKey, findOwnAccountKeyByFingerprint, getAccountKeyLineage, getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import {
+  absorbAccountKeySuccessions,
+  isAccountKeyContested,
+  isAccountKeyRetired,
+  judgeAccountKeyAgainstPin,
+  type AccountKeySuccession,
+} from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { signWithAccountKey } from "@/app/lib/account-key";
 import {
@@ -274,19 +281,23 @@ export async function loadMyDownloadKey(spaceId: string, entryId: string): Promi
   if (!space?.founderId) return null;
   const account = await ensureAccountKey();
   if (!account?.privateKeyJwk) return null;
-  const myAccountId = await accountIdFromAccountKey(account.publicKeyJwk);
-  if (!myAccountId || ent.account_id !== myAccountId) return null;
+  // 1843: Die Freigabe kann noch auf einen ABGELÖSTEN eigenen Konto-Schlüssel
+  // lauten — gekauft vor dem Entfernen eines Geräts. Dann öffnet sie dessen
+  // privater Teil, der genau dafür auf diesem Gerät liegen geblieben ist.
+  // Unterschrieben wird damit nichts.
+  const own = await findOwnAccountKeyByFingerprint(ent.account_id);
+  if (!own) return null;
   const ok = await verifySpaceDownloadEntitlement(ent, {
     spaceId,
     founderId: space.founderId,
     entryId,
-    accountId: myAccountId,
+    accountId: ent.account_id,
     knownDelegations: (space as { roleDelegations?: never[] }).roleDelegations ?? [],
     grandfathered: true,
   });
   if (!ok) return null;
   try {
-    return await unwrapFolderKey(ent.wrapped_key, account.privateKeyJwk, myAccountId);
+    return await unwrapFolderKey(ent.wrapped_key, own.privateKeyJwk, ent.account_id);
   } catch {
     return null;
   }
@@ -322,6 +333,12 @@ export interface SpaceDownloadGrantRequestMessage {
   identity_public_key_jwk: JsonWebKey;
   account_signature: string;
   ts: string;
+  /**
+   * 1843: Die Nachfolge-Kette des Konto-Schlüssels, außerhalb der Unterschrift.
+   * Mit ihr erkennt der Aussteller, dass ein Konto, das er unter einer ALTEN
+   * Kennung berechtigt hat, jetzt unter dieser anfragt.
+   */
+  account_key_lineage?: AccountKeySuccession[];
 }
 
 export type SpaceDownloadGrantSyncMessage =
@@ -376,6 +393,11 @@ export async function distributeDownloadEntitlements(
     if (!grant.accountId) { out.pendingAccountUnknown.push(grant.memberDeviceId); continue; }
     const pub = loadKnownAccountKey(spaceId, grant.accountId);
     if (!pub) { out.pendingAccountUnknown.push(grant.memberDeviceId); continue; }
+    // 1843: Nie auf einen ABGELÖSTEN Konto-Schlüssel verpacken — den hält auch das
+    // entfernte Gerät — und nie auf einen, um den gestritten wird (dessen
+    // Gegen-Wechsel könnte er sein). Das Konto fragt unter seinem neuen
+    // Schlüssel selbst an.
+    if (await accountKeyUnusable(pub)) { out.pendingAccountUnknown.push(grant.memberDeviceId); continue; }
     const ent = await mintEntitlement({
       spaceId, entryId, founderId: space.founderId, key,
       accountId: grant.accountId, accountPublicKeyJwk: pub,
@@ -445,6 +467,17 @@ function loadKnownAccountKey(spaceId: string, accountId: string): JsonWebKey | n
     .find((k) => k.spaceId === spaceId && k.accountId === accountId)?.publicKeyJwk ?? null;
 }
 
+/** 1843: Abgelöst oder umstritten — darauf wird nichts mehr verpackt. */
+async function accountKeyUnusable(pub: JsonWebKey): Promise<boolean> {
+  return await isAccountKeyRetired(pub) || await isAccountKeyContested(pub);
+}
+
+/** 1843: Dasselbe über die Kennung — unbekannt heißt nein. */
+async function accountKeyIdUnusable(spaceId: string, accountId: string): Promise<boolean> {
+  const pub = loadKnownAccountKey(spaceId, accountId);
+  return !!pub && await accountKeyUnusable(pub);
+}
+
 function rememberAccountKey(entry: KnownAccountKey): void {
   const all = safeRead<KnownAccountKey>(ACCOUNT_KEYS_STORE);
   const idx = all.findIndex((k) => k.spaceId === entry.spaceId && k.accountId === entry.accountId);
@@ -485,6 +518,7 @@ export async function requestDownloadEntitlements(spaceId: string): Promise<void
     identity_public_key_jwk: identity.publicKeyJwk,
     account_signature,
     ts,
+    ...(getAccountKeyLineage().length ? { account_key_lineage: getAccountKeyLineage() } : {}),
   };
   // Die Aussteller: der Gründer und die Verwalter-Geräte. Mehr braucht es nicht
   // — nur sie halten Eintrags-Schlüssel und dürfen unterschreiben.
@@ -583,6 +617,9 @@ async function respondToEntitlementRequest(
   // Anfrage unterschrieben? Erst danach glauben wir „Gerät X = Konto K".
   if (typeof message.account_id !== 'string' || !message.account_id) return;
   if ((await accountIdFromAccountKey(message.account_public_key_jwk)) !== message.account_id) return;
+  // 1843: erst die Kette lernen — dann fällt eine Anfrage unter einem abgelösten
+  // Schlüssel in der Kette durch, und ein Nachfolger wird unten erkannt.
+  await absorbAccountKeySuccessions(message.account_key_lineage);
   const chainOk = await verifyAccountKeyChain({
     senderDeviceId: sender,
     identityPublicKeyJwk: message.identity_public_key_jwk,
@@ -600,8 +637,29 @@ async function respondToEntitlementRequest(
   // Alles, was diesem Konto (oder diesem Gerät) laut Merker zusteht. Der Merker
   // wird dabei auf die Konto-Kennung nachgeführt — ab dann greift er auch nach
   // einem Geräte-Wechsel.
-  const mine = safeRead<LedgerEntry>(LEDGER_STORE).filter((l) =>
-    l.spaceId === spaceId && (l.accountId === message.account_id || l.memberDeviceId === sender));
+  const mine: LedgerEntry[] = [];
+  for (const l of safeRead<LedgerEntry>(LEDGER_STORE)) {
+    if (l.spaceId !== spaceId) continue;
+    const bySelf = l.memberDeviceId === sender;
+    // 1843: berechtigt unter einer ALTEN Konto-Kennung, deren EINZIGER Nachfolger
+    // jetzt anfragt. Mehrdeutig (ein entferntes Gerät hat selbst gewechselt) →
+    // nichts: dann fragt das Mitglieds-Gerät selbst, und das trifft zu.
+    const successor = !!l.accountId && l.accountId !== message.account_id
+      && await judgeAccountKeyAgainstPin(l.accountId, message.account_public_key_jwk) === "successor";
+    if (l.accountId !== message.account_id && !bySelf && !successor) continue;
+    mine.push(l);
+    // Der Merker folgt dem Konto auf die neue Kennung: als eindeutiger Nachfolger —
+    // oder wenn das Mitglieds-Gerät SELBST fragt und die gemerkte Kennung
+    // abgelöst oder umstritten ist (dann gilt, was das Mitglied jetzt vorzeigt).
+    const stale = bySelf && !!l.accountId && l.accountId !== message.account_id
+      && await accountKeyIdUnusable(spaceId, l.accountId);
+    if (successor || stale) {
+      grantDownloadAccess({
+        spaceId, entryId: l.entryId, memberDeviceId: l.memberDeviceId,
+        accountId: message.account_id, expiresAt: l.expiresAt,
+      });
+    }
+  }
   if (!mine.length) return;
   for (const grant of mine) {
     if (!grant.accountId) {

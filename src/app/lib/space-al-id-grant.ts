@@ -49,7 +49,7 @@
  * Tausch nicht dauerhaft aussperrt.
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity, normalizeAlId } from "@/app/auth/identity";
 
@@ -185,7 +185,7 @@ export async function verifySpaceAlIdGrant(
   if (typeof g.issued_at !== "number" || !Number.isFinite(g.issued_at)) return false;
   const now = typeof expected.now === "number" ? expected.now : Date.now();
   if (g.issued_at > now + FUTURE_TOLERANCE_MS) return false;
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: g.founder_id,
     identityPublicKeyJwk: g.founder_identity_public_key_jwk,
     accountKeyJwk: g.founder_account_key_jwk,

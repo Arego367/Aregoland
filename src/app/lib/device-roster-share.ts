@@ -46,7 +46,8 @@ import { saveContactRoster, getAttestedContactDevices } from "@/app/lib/contact-
 import { attestableDevices, canonicalRosterAttestation } from "@/app/lib/roster-attestation";
 import { getAllPeerDeviceNames, dropPeerDeviceNameIfOlder } from "@/app/lib/peer-device-names";
 import { loadContacts, bindContactAccountKey } from "@/app/auth/contacts";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { absorbAccountKeySuccessions, isAccountKeyContested } from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
@@ -272,6 +273,9 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
     ...(accountKeyJwk && accountSignature ? { accountKeyJwk, accountSignature } : {}),
     ...(accountKeyJwk && accountSignature && accountKeyCert ? { accountKeyCert } : {}),
     ...(rosterAttestation ? { rosterAttestation } : {}),
+    // 1843: die eigene Nachfolge-Kette — damit jeder Empfänger die Vorgänger
+    // dieses Konto-Schlüssels als abgelöst kennt.
+    ...(accountKeyJwk && getAccountKeyLineage().length ? { accountKeyLineage: getAccountKeyLineage() } : {}),
     ...(profileSignature ? { profileSignature } : {}),
     ...(peerProfileSignature ? { peerProfiles, peerProfileSignature } : {}),
   };
@@ -478,7 +482,12 @@ async function learnAccountKeyFromRoster(
     payload: canonicalRoster(msg.devices, msg.updatedAt),
     accountSignature: msg.accountSignature,
   });
-  if (valid && cert) bindContactAccountKey(contactDeviceId, msg.accountKeyJwk, cert);
+  // 1843: Einen Schlüssel, um den gestritten wird (ein Vorgänger hat mehr als
+  // ein Ende), bindet niemand neu — das wäre genau der Gegen-Wechsel eines
+  // entfernten Geräts, zum Anker gemacht. Abgelöste fallen schon in der Kette.
+  if (valid && cert && !(await isAccountKeyContested(msg.accountKeyJwk))) {
+    bindContactAccountKey(contactDeviceId, msg.accountKeyJwk, cert);
+  }
 }
 
 /**
@@ -500,6 +509,11 @@ export async function handleIncomingDeviceRoster(
   // `senderDeviceId` aus der Nachricht — sonst könnte ein Absender die
   // Beobachtung einem beliebigen fremden Gerät zuschreiben.
   markDeviceSeen(contactDeviceId);
+
+  // 1843: Die Nachfolge-Kette zuerst — jede Prüfung unten soll schon wissen,
+  // welche Konto-Schlüssel abgelöst sind. (Der Empfangs-Weg nimmt sie ohnehin
+  // auf; hier wird darauf GEWARTET.)
+  await absorbAccountKeySuccessions(msg.accountKeyLineage);
 
   // 834o: Verwalter-Linie (Kind ← Verwalter) — die Geräte-Liste an die VERANKERTE
   // Verwalter-Identität binden (nicht mehr zirkulär gegen den mitgelieferten Schlüssel,

@@ -49,7 +49,8 @@
 
 import { loadIdentity } from "@/app/auth/identity";
 import { readOwnClusterDevices } from "@/app/auth/identity";
-import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
+import { absorbAccountKeySuccessions, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate, verifyAccountKeyChain } from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { narrowMemberDevices, type SpaceMember, type SpaceMemberDevice, type SpaceMemberDevices } from "@/app/lib/spaces-domain";
@@ -132,6 +133,12 @@ export async function verifyMemberDevices(
   const issued = typeof proof.issuedAt === "string" ? Date.parse(proof.issuedAt) : NaN;
   if (!issued || Number.isNaN(issued)) return false;
   if (issued > (typeof now === "number" ? now : Date.now()) + FUTURE_TOLERANCE_MS) return false;
+  // 1843: Die Ablösungs-Frage läuft ebenfalls VOR dem Merker. Ein gemerktes Ja
+  // gilt der Krypto über unveränderliche Werte — ob der Konto-Schlüssel noch
+  // gilt, ist aber KEIN unveränderlicher Wert: ein Beweis, den ein entferntes
+  // Gerät mit dem alten Schlüssel ausgestellt hat, war vor dem Bekanntwerden der
+  // Ablösung gültig und ist es danach nicht mehr.
+  if (!proof.accountKeyJwk || await isAccountKeyRetired(proof.accountKeyJwk)) return false;
   // Ergebnis-Merker: ein Haus-Sync prüft die Beweise ALLER Mitglieder, und die
   // meisten sind bei jedem Sync dieselben. Ohne den Merker liefe bei jedem
   // eingehenden Paket die volle Kette (drei Krypto-Schritte) je Mitglied neu —
@@ -245,6 +252,15 @@ export async function computeBestMemberDevices(
   now?: number,
 ): Promise<Map<string, SpaceMemberDevices>> {
   const best = new Map<string, SpaceMemberDevices>();
+  // 1843: Erst die mitgereisten Nachfolge-Ketten lernen — der lokale Stand und
+  // der eingehende können beide davon tragen. Danach fällt jeder Beweis, der auf
+  // einen abgelösten Konto-Schlüssel lautet, in `verifyMemberDevices` durch,
+  // auch wenn er neuer datiert ist als der ehrliche: ein entferntes Gerät
+  // gewinnt die LWW nicht mehr, nur weil es jetzt unterschreibt.
+  for (const m of [...(localMembers ?? []), ...(incomingMembers ?? [])]) {
+    const chain = m?.memberDevices?.accountKeyLineage;
+    if (Array.isArray(chain) && chain.length) await absorbAccountKeySuccessions(chain);
+  }
   const consider = async (memberId: string, proof: SpaceMemberDevices | undefined): Promise<void> => {
     if (!proof || !memberId) return;
     const cur = best.get(memberId);
@@ -363,6 +379,7 @@ export async function buildOwnMemberDevices(
   const issuedAt = new Date().toISOString();
   const sig = await signWithAccountKey(canonicalMemberDevices(spaceId, memberId, devices, issuedAt));
   if (!sig) return { status: "unknown" };
+  const lineage = getAccountKeyLineage();
   return {
     status: "proof",
     proof: {
@@ -372,6 +389,8 @@ export async function buildOwnMemberDevices(
       accountKeyJwk,
       accountKeyCert,
       sig,
+      // 1843: außerhalb der kanonischen Form — die Aussagen belegen sich selbst.
+      ...(lineage.length ? { accountKeyLineage: lineage } : {}),
     },
   };
 }

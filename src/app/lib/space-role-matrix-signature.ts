@@ -50,7 +50,7 @@
  * `SpacesScreen`), damit er weiter zu neuen/frischen Geräten propagiert.
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import {
@@ -339,7 +339,7 @@ export async function verifyRoleMatrixGrant(
     if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now, CAP_ASSIGN_ROLES)) return false;
   }
 
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: issuerId ?? g.founder_id,
     identityPublicKeyJwk: g.founder_identity_public_key_jwk,
     accountKeyJwk: g.founder_account_key_jwk,

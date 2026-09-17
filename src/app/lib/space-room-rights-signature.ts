@@ -37,7 +37,7 @@
  * zu brechen.
  */
 
-import { verifyAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { verifyStoredAccountKeyChain, ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { loadIdentity } from "@/app/auth/identity";
 import {
@@ -253,7 +253,7 @@ export async function verifyRoomRightsGrant(
     if (!expected.grandfathered && !delegationAllowsAt(pool, issuerId, now, CAP_ASSIGN_ROOM_RIGHTS)) return false;
   }
 
-  return verifyAccountKeyChain({
+  return verifyStoredAccountKeyChain({
     senderDeviceId: issuerId ?? g.founder_id,
     identityPublicKeyJwk: g.founder_identity_public_key_jwk,
     accountKeyJwk: g.founder_account_key_jwk,

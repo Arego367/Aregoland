@@ -68,6 +68,7 @@
 import { getAllContactRosters } from "@/app/lib/contact-device-rosters";
 import { provenKinshipPairs } from "@/app/lib/group-actor-proof";
 import { serverVerbundGroups } from "@/app/lib/signal/guardian-targets";
+import { accountKeyHeadCanonSync } from "@/app/lib/account-key-lineage";
 
 /**
  * Kontakt-Store-Schlüssel (Spiegel von `CONTACTS_KEY` in {@link contacts}). Direkt
@@ -412,7 +413,10 @@ export function buildPersonIndex(opts: PersonIndexOptions): PersonIndex {
   if (!provenOnly) {
     const byAccountKey = new Map<string, string[]>();
     for (const c of readContactAccountKeys()) {
-      const key = accountKeyGroupKey(c.accountKeyJwk);
+      // 1843: nicht der gebundene Schlüssel selbst, sondern das EINE Ende seiner
+      // Nachfolge — sonst stünde eine Person nach einem Schlüssel-Wechsel doppelt
+      // da (alter Kontakt am abgelösten, neu gekoppelter am neuen). Nur Anzeige.
+      const key = accountKeyGroupKey(c.accountKeyJwk) ? accountKeyHeadCanonSync(c.accountKeyJwk as JsonWebKey) : "";
       if (!key) continue;
       const arr = byAccountKey.get(key);
       if (arr) arr.push(c.deviceId); else byAccountKey.set(key, [c.deviceId]);

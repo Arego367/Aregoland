@@ -35,6 +35,8 @@ import { registerSyncPot, syncUpsert, syncRemove, definePot, deferIncomingEntry 
 import { initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
+import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
+import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 
 /**
  * Im Kreis gibt es GENAU EINE privilegierte Person: die Gründerin. Die frühere
@@ -702,6 +704,14 @@ let wired = false;
 export function initGroupSync(): void {
   if (wired) return;
   wired = true;
+  // 1843: Wechselt der Konto-Schlüssel, bekommt jede EIGENE gebundene Gruppe
+  // einen neuen Gründer-Nachweis (dasselbe Signal, an dem die Geräte-Listen neu
+  // geteilt werden). `refreshOwnFounderProof` tut bei fremden Gruppen nichts.
+  try {
+    window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, () => {
+      for (const id of Object.keys(readAllMeta())) void refreshOwnFounderProof(id).catch(() => {});
+    });
+  } catch { /* SSR/Tests */ }
   // 1730t: erst das Ja, dann die Gruppe — in einer Abgleich-Antwort liegt die
   // Zusage damit schon da, wenn die Gruppe ankommt, die sie freigibt.
   initGroupAdmissionSync();
@@ -743,7 +753,15 @@ export async function refreshOwnFounderProof(
   const meta = loadGroupMeta(groupId);
   if (!meta) return;
   const list = members ?? loadGroupMembers(groupId);
-  if (meta.founderProof && meta.founderProof.members_digest === await membersDigest(list)) return;
+  // 1843: Deckt der Nachweis die Liste, aber unter einem ANDEREN Konto-Schlüssel
+  // (die Gründerin hat ein Gerät entfernt, der alte ist abgelöst), muss er neu
+  // ausgestellt werden — sonst reist ein Nachweis weiter, den jeder Empfänger
+  // verwirft, der die Ablösung kennt.
+  const current = getAccountPublicKeyJwk();
+  const sameKey = !!current && !!meta.founderProof
+    && JSON.stringify({ x: meta.founderProof.founder_account_key_jwk?.x, y: meta.founderProof.founder_account_key_jwk?.y })
+      === JSON.stringify({ x: current.x, y: current.y });
+  if (meta.founderProof && sameKey && meta.founderProof.members_digest === await membersDigest(list)) return;
   const founderMemberId = meta.founderProof?.founder_member_id
     ?? list.find((m) => m.role === "owner")?.deviceId
     ?? "";

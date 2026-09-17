@@ -31,6 +31,7 @@ import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/ide
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { isAccountKeyContested, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -180,11 +181,42 @@ export async function verifyAccountKeyChain(params: {
   payload: string;
   accountSignature: string | null | undefined;
 }): Promise<boolean> {
+  if (!params.accountKeyJwk || await isAccountKeyRetired(params.accountKeyJwk)) return false;
+  return verifyStoredAccountKeyChain(params);
+}
+
+/**
+ * 1843: Dieselbe Kette OHNE die Frage, ob der Konto-Schlüssel inzwischen
+ * abgelöst ist — für Aussagen, die ein Haus AUFBEWAHRT und bei jedem Abgleich
+ * erneut prüft: Rollen-Nachweise und Vollmachten, Gründer-Übergabe,
+ * FSK-Freigaben, Raum-Rechte, AL-ID-Freigaben, Wolken-Index, Downloads,
+ * Entfernen und Auflösen, Rollen-Matrix.
+ *
+ * Solche Aussagen sind oft VOR einem Schlüssel-Wechsel entstanden und gelten
+ * weiter. Unterscheiden, ob eine davor oder danach entstand, lässt sich nicht:
+ * ihr Datum setzt, wer unterschreibt, und das entfernte Gerät hält den alten
+ * Schlüssel. Hier wird darum NICHT nach der Ablösung gefragt. Das ist eine
+ * benannte Restfläche (**P14**), keine Lücke aus Versehen: ein entferntes Gerät
+ * kann mit dem alten Schlüssel eine solche Aussage rückdatieren. Selbst
+ * einliefern kann es sie nicht mehr — die Haus-Geräte-Liste führt es nicht, und
+ * die hält der Wechsel fest ({@link space-member-devices}).
+ *
+ * Alles, was eine LEBENDE Zugehörigkeit belegt — Geräte-Liste, Haus-Geräte-Beweis,
+ * Gruppen-Beleg, Koppel-Anker —, nimmt {@link verifyAccountKeyChain}.
+ */
+export async function verifyStoredAccountKeyChain(params: {
+  senderDeviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+  payload: string;
+  accountSignature: string | null | undefined;
+}): Promise<boolean> {
   const { senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert, payload, accountSignature } = params;
   if (!accountSignature || !accountKeyJwk) return false;
   try {
     // 1.+2. Geräte-ID → Geräte-Schlüssel → Konto-Schlüssel.
-    if (!(await verifyAccountKeyCertificate({
+    if (!(await certificateHolds({
       deviceId: senderDeviceId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
     }))) return false;
     // 3. Der Konto-Schlüssel signiert die Nutzlast.
@@ -212,8 +244,26 @@ export async function verifyAccountKeyChain(params: {
  * Konto-Schlüssel"), und ein Wiedervorlegen ändert daran nichts. Dass ein
  * abgehängtes Gerät nicht mehr mitgeführt wird, entscheidet die Liste, die es
  * aufführt — nicht dieses Zertifikat.
+ *
+ * 1843: …und seit dem Schlüssel-Wechsel beim Entfernen auch die Frage, ob der
+ * Konto-Schlüssel noch gilt. Ein ABGELÖSTER Konto-Schlüssel
+ * ({@link account-key-lineage}) weist niemanden mehr aus — unabhängig davon, wie
+ * frisch die Aussage datiert ist. Genau das hielt vorher nicht: das entfernte
+ * Gerät behält den alten Schlüssel und kann jede Beglaubigung, die darauf
+ * lautet, neu verwenden.
  */
 export async function verifyAccountKeyCertificate(params: {
+  deviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+}): Promise<boolean> {
+  if (!params.accountKeyJwk || await isAccountKeyRetired(params.accountKeyJwk)) return false;
+  return certificateHolds(params);
+}
+
+/** Glied 1+2 ohne die Ablösungs-Frage — nur für {@link verifyStoredAccountKeyChain}. */
+async function certificateHolds(params: {
   deviceId: string;
   identityPublicKeyJwk: JsonWebKey | null | undefined;
   accountKeyJwk: JsonWebKey | null | undefined;
@@ -428,6 +478,13 @@ export async function provenAccountAnchor(share: {
   });
   if (!proven) {
     console.warn("[1559] Konto-Schlüssel im Koppel-Payload nicht belegt — Anker verworfen");
+    return {};
+  }
+  // 1843: Abgelöste Schlüssel fallen schon in der Kette. Einer, um den
+  // gestritten wird (ein Vorgänger hat mehr als ein Ende), wird ebenfalls nicht
+  // gebunden — das Koppeln selbst gelingt weiter, nur ohne Anker.
+  if (await isAccountKeyContested(share.accountKeyJwk)) {
+    console.warn("[1843] Konto-Schlüssel im Koppel-Payload steht in einer mehrdeutigen Nachfolge — Anker nicht gebunden");
     return {};
   }
   return { accountKeyJwk: share.accountKeyJwk, accountKeyCert: cert };

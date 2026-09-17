@@ -106,6 +106,7 @@ import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
+import { absorbAccountKeySuccessions, type AccountKeySuccession } from '@/app/lib/account-key-lineage';
 import type { MlsWelcomeInner } from '@/app/lib/mls/welcome';
 import { INTERNAL_CONTROL_TYPES, looksLikeInternalControlText } from '@/app/lib/internal-control-types';
 import {
@@ -1780,6 +1781,14 @@ export interface DeviceRosterMessage {
    */
   accountKeyCert?: string;
   /**
+   * 1843: Die Nachfolge-Kette des Konto-Schlüssels, jüngste Aussage zuletzt
+   * ({@link account-key-lineage}). Jede Aussage trägt ihre zwei Unterschriften
+   * selbst, darum steht die Kette AUSSERHALB jeder signierten Form, und darum
+   * nimmt der Empfänger sie auch von einem Absender auf, dessen Liste er sonst
+   * nicht annimmt. Ein Alt-Client überliest das Feld.
+   */
+  accountKeyLineage?: AccountKeySuccession[];
+  /**
    * 1500: DER HERKUNFTS- UND GERÄTE-BEWEIS der Liste — eine EIGENE Signatur des
    * Konto-Schlüssels über eine EIGENE kanonische Form, die zwei Dinge deckt, die
    * `signature`/`accountSignature` nicht decken:
@@ -2373,7 +2382,22 @@ export class P2PManager {
   onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = cb; }
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
-  onDeviceRoster(cb: DeviceRosterCb) { this.deviceRosterCb = cb; }
+  /**
+   * 1843: Die mitgereiste Nachfolge-Kette wird HIER aufgenommen, vor jedem
+   * Handler und für JEDEN Absender — auch für einen, der kein Listen-Partner ist
+   * (`isRosterPeer`). Genau der ist der Fall, um den es geht: ein Kontakt, der
+   * sich mit dem später entfernten Gerät gekoppelt hat, kennt die übrigen Geräte
+   * nicht als Kontakt. Ihre Kette muss trotzdem ankommen, sonst erfährt er nie,
+   * dass der alte Schlüssel abgelöst ist. Die Aussagen belegen sich selbst.
+   */
+  onDeviceRoster(cb: DeviceRosterCb) {
+    this.deviceRosterCb = (roomId, msg) => {
+      if (Array.isArray(msg?.accountKeyLineage) && msg.accountKeyLineage.length) {
+        void absorbAccountKeySuccessions(msg.accountKeyLineage).catch(() => {});
+      }
+      cb(roomId, msg);
+    };
+  }
   onHistoryRestoreRequest(cb: (roomId: string, msg: HistoryRestoreRequestMessage) => void) { this.historyRestoreRequestCb = cb; }
   onHistoryRestoreChunk(cb: (roomId: string, msg: HistoryRestoreChunkMessage) => void) { this.historyRestoreChunkCb = cb; }
   onCalendarResyncOffer(cb: (roomId: string, msg: CalendarResyncOfferMessage) => void) { this.calendarResyncOfferCb = cb; }
