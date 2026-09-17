@@ -7,7 +7,7 @@
 
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent } from "@/app/types";
-import { isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
+import { isChildAccount, isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
 const OUTBOX_KEY = localKey("aregoland_calendar_proposals_outbox", {
@@ -173,4 +173,25 @@ export function saveVisibleSpaceIds(ids: string[]): void {
       window.dispatchEvent(new Event("aregoland-child-settings-changed"));
     }
   } catch {}
+}
+
+/**
+ * Die Liste, die für DIESES Konto im Kalender wirkt: nur ein Kind-Konto wird
+ * eingeengt, jedes andere bekommt `null` (kein Filter).
+ */
+export function loadCalendarSpaceFilter(): string[] | null {
+  return isChildAccount() ? loadVisibleSpaceIds() : null;
+}
+
+/**
+ * Engt eine Haus-bezogene Liste (Ebenen, Haus-Termine) auf das ein, was der
+ * Verwalter freigegeben hat. Nur für die ANZEIGE: das Ergebnis darf nie
+ * zurück in den Speicher. Die Ebenen-Einträge des Kindes samt Sichtbarkeits-
+ * und Farbwahl bleiben liegen und stehen wieder da, sobald die Einschränkung
+ * wegfällt — ein Lese-Weg löscht nichts.
+ */
+export function filterBySpaceFilter<T extends { spaceId: string }>(items: T[], filter: string[] | null): T[] {
+  if (filter === null) return items;
+  const allow = new Set(filter);
+  return items.filter((item) => allow.has(item.spaceId));
 }

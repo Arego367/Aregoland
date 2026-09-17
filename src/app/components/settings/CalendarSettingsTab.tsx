@@ -18,7 +18,7 @@
  * Akkordeon-Pattern aus 1115: nur eine Sektion gleichzeitig offen.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence } from "@/app/components/ui/motion";
 import { ListOrdered, Upload, Download, ChevronsUpDown, Layers, Trash2, LayoutGrid, Award, Timer, Plus } from "lucide-react";
@@ -74,6 +74,7 @@ import {
   setLayerColorOverride,
 } from "@/app/lib/calendar-sync";
 import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-scheduler";
+import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { writeLocal } from "@/app/lib/local-store";
 import { CALENDAR_EVENTS_KEY as CAL_EVENTS_KEY } from "@/app/lib/calendar-events-store";
@@ -102,7 +103,11 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   const toggleSection = (key: Exclude<SectionKey, null>) =>
     setOpenSection(prev => (prev === key ? null : key));
 
-  const [layers, setLayers] = useState<CalendarLayer[]>(loadLayersLocal);
+  const [storedLayers, setLayers] = useState<CalendarLayer[]>(loadLayersLocal);
+  // Was der Verwalter ausblendet, fehlt nur in der Liste — der Speicher behält
+  // die Einträge samt Wahl des Kindes (calendar-proposals `filterBySpaceFilter`).
+  const [spaceFilter, setSpaceFilter] = useState<string[] | null>(loadCalendarSpaceFilter);
+  const layers = useMemo(() => filterBySpaceFilter(storedLayers, spaceFilter), [storedLayers, spaceFilter]);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(() => loadSubscriptions());
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
@@ -201,11 +206,14 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
       setLayers(loadLayersLocal());
       setSubscriptions(loadSubscriptions());
     };
+    const refreshFilter = () => setSpaceFilter(loadCalendarSpaceFilter());
     window.addEventListener("aregoland-calendar-layers-changed", refresh);
     window.addEventListener("aregoland:calendar-subscriptions-changed", refresh);
+    window.addEventListener("aregoland-child-settings-changed", refreshFilter);
     return () => {
       window.removeEventListener("aregoland-calendar-layers-changed", refresh);
       window.removeEventListener("aregoland:calendar-subscriptions-changed", refresh);
+      window.removeEventListener("aregoland-child-settings-changed", refreshFilter);
     };
   }, []);
 
@@ -390,8 +398,8 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
             <div className="p-3 space-y-3">
               <p className="text-xs text-fg-muted leading-relaxed">{t('calendarSettings.spaceLayersDesc')}</p>
               {/* 989: Hat der Verwalter eine Auswahl gesetzt (`visibleSpaceIds`),
-                  steht in dieser Liste ohnehin nur, was er freigegeben hat — der
-                  Alltag filtert die Layer-Liste beim Abgleich (CalendarScreen).
+                  steht in dieser Liste nur, was er freigegeben hat — gefiltert
+                  wird hier beim Anzeigen, der Speicher bleibt unberührt.
                   Bisher fehlte dem Kind jede Erklärung, warum ein Haus fehlt;
                   der Hinweis sagt es und nennt den Verwalter. */}
               <GuardianLockNotice kategorie="visible_spaces" />

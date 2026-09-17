@@ -70,7 +70,10 @@ export function CalendarPrioritiesList({ layers, subscriptions }: { layers: Cale
   }, []);
 
   const handleReorder = (from: number, to: number) => {
-    const moved = moveItem(rows, from, to).map((r) => r.key);
+    // Schlüssel ohne Zeile (ein vom Verwalter ausgeblendetes Haus) behalten
+    // ihren Platz im Speicher — die Liste zeigt nur, sie vergisst nichts.
+    const shown = new Set(rows.map((r) => r.key));
+    const moved = [...moveItem(rows, from, to).map((r) => r.key), ...order.filter((k) => !shown.has(k))];
     setOrder(moved);
     saveCalendarPriorities(moved);
   };

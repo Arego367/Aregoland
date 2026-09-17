@@ -145,7 +145,8 @@ import {
   addOutboxEntry as addProposalOutboxEntry,
   setOutboxStatus as setProposalOutboxStatus,
   removeInboxEntry as removeProposalInboxEntry,
-  loadVisibleSpaceIds,
+  loadCalendarSpaceFilter,
+  filterBySpaceFilter,
   type OutboxEntry as ProposalOutboxEntry,
   type InboxEntry as ProposalInboxEntry,
   type CalendarProposal,
@@ -1486,7 +1487,7 @@ export default function CalendarScreen({
   const [showProposalForm, setShowProposalForm] = useState(false);
   const [proposalFormDefaults, setProposalFormDefaults] = useState<{ date?: string; startTime?: string }>({});
   const [showProposalInbox, setShowProposalInbox] = useState(false);
-  const [visibleSpaceIds, setVisibleSpaceIdsState] = useState<string[] | null>(() => loadVisibleSpaceIds());
+  const [visibleSpaceIds, setVisibleSpaceIdsState] = useState<string[] | null>(() => loadCalendarSpaceFilter());
   // 1110: Tage-Tab Settings-Dropdown (Tagesanzahl + Wochentag-Auswahl) — wird
   // beim zweiten Klick auf den bereits aktiven Tage-Tab geöffnet.
   const [showDaysTabMenu, setShowDaysTabMenu] = useState(false);
@@ -1534,18 +1535,18 @@ export default function CalendarScreen({
   // Sync layers with current spaces (reactive: re-runs on save in other screens)
   // 1190 — Kind-Konten filtern Raum-Events/Layer durch die Verwalter-Whitelist (`visibleSpaceIds`).
   // `null` = keine Whitelist gesetzt = alle Räume sichtbar; `[]` = nichts.
-  const spaceEvents = useMemo(() => {
-    const all = loadSpaceEvents();
-    if (!isChild || visibleSpaceIds === null) return all;
-    const allow = new Set(visibleSpaceIds);
-    return all.filter((se) => allow.has(se.spaceId));
-  }, [events, isChild, visibleSpaceIds, spacesVersion]);
+  // Der Filter wirkt nur auf die ANZEIGE (`spaceEvents`, `shownLayers`). Der
+  // Abgleich unten schreibt die Ebenen gegen ALLE Häuser des Kindes — sonst
+  // löschte schon das Ansehen die Einträge der ausgeblendeten Häuser samt
+  // Sichtbarkeits- und Farbwahl.
+  const spaceEvents = useMemo(
+    () => filterBySpaceFilter(loadSpaceEvents(), visibleSpaceIds),
+    [events, visibleSpaceIds, spacesVersion],
+  );
+  const shownLayers = useMemo(() => filterBySpaceFilter(layers, visibleSpaceIds), [layers, visibleSpaceIds]);
   useEffect(() => {
     const sync = () => {
-      const allMeta = loadSpacesMeta();
-      const meta = (isChild && visibleSpaceIds !== null)
-        ? allMeta.filter((s) => visibleSpaceIds.includes(s.id))
-        : allMeta;
+      const meta = loadSpacesMeta();
       setLayers((prev) => {
         const existing = new Map(prev.map((l) => [l.spaceId, l]));
         const next: CalendarLayer[] = meta.map((s) => {
@@ -1578,7 +1579,7 @@ export default function CalendarScreen({
     const onSpacesChanged = () => { sync(); setSpacesVersion((v) => v + 1); };
     const unsubscribe = subscribeSpacesChanged(onSpacesChanged);
     return unsubscribe;
-  }, [isChild, visibleSpaceIds]);
+  }, []);
 
   // 1174: Layer-Picker-Panel (Stack-Icon im Header) ist mit dieser Aufgabe in
   // `CalendarSettingsTab` umgezogen (Sektion „Räume-Termine im Alltag"). Die
@@ -1624,7 +1625,7 @@ export default function CalendarScreen({
 
   // 1190 — visibleSpaceIds-Whitelist auf Kind-Seite reagiert auf Verwalter-Updates.
   useEffect(() => {
-    const refresh = () => setVisibleSpaceIdsState(loadVisibleSpaceIds());
+    const refresh = () => setVisibleSpaceIdsState(loadCalendarSpaceFilter());
     window.addEventListener('aregoland-child-settings-changed', refresh);
     return () => window.removeEventListener('aregoland-child-settings-changed', refresh);
   }, []);
@@ -1766,7 +1767,7 @@ export default function CalendarScreen({
     }
     // Merge visible space events (space-…) + subscribed community calendars
     // (sub-…, Aufgabe 1082) — shared with the slot-picker via buildSpaceSubEvents.
-    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, layers)) {
+    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, shownLayers)) {
       const list = m.get(calEv.date) ?? [];
       list.push(calEv);
       m.set(calEv.date, list);
@@ -1804,7 +1805,7 @@ export default function CalendarScreen({
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, expansionRange, layers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion]);
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion]);
 
   // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
   // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
@@ -1829,11 +1830,11 @@ export default function CalendarScreen({
       }
     }
     // Sichtbare Raum-/Abo-Events — auf die Kandidaten-Tage beschränkt.
-    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, layers)) {
+    for (const calEv of buildSpaceSubEvents(spaceEvents, subscriptions, subscribedEvents, shownLayers)) {
       if (candidateDates.has(calEv.date)) out.push(calEv);
     }
     return out;
-  }, [activeSlotPicker, events, spaceEvents, subscriptions, subscribedEvents, layers]);
+  }, [activeSlotPicker, events, spaceEvents, subscriptions, subscribedEvents, shownLayers]);
 
   // 172e/172g — Anfragen, die meine Aktion brauchen, auf beiden Seiten:
   // Inbox: offene (`pending`) plus offene Gegenvorschläge der Gegenseite.
@@ -4069,7 +4070,7 @@ export default function CalendarScreen({
       {/* 1080a — Kalender-Prioritäten */}
       {showCalendarPriorities && (
         <CalendarPrioritiesModal
-          layers={layers}
+          layers={shownLayers}
           subscriptions={subscriptions}
           onClose={() => setShowCalendarPriorities(false)}
         />

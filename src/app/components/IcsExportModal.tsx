@@ -28,6 +28,7 @@ import {
   type SpaceEventSnapshot,
 } from "@/app/lib/ics-export";
 import type { CalendarEvent, CalendarBirthday, CalendarLayer, TimeBlock } from "@/app/types";
+import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
 import type { CalendarSubscription, SubscribedEvent } from "@/app/lib/calendar-subscriptions";
 
 interface Props {
@@ -83,7 +84,11 @@ export default function IcsExportModal({ onClose }: Props) {
   const ownEvents = useMemo(() => loadJson<CalendarEvent[]>(OWN_EVENTS_KEY, []), []);
   const birthdays = useMemo(() => loadJson<CalendarBirthday[]>(BIRTHDAYS_KEY, []), []);
   const blocks = useMemo(() => loadJson<TimeBlock[]>(BLOCKS_KEY, []), []);
-  const layers = useMemo(() => loadJson<CalendarLayer[]>(LAYERS_KEY, []), []);
+  // Was der Verwalter ausblendet, geht auch nicht in die Ausfuhr.
+  const layers = useMemo(
+    () => filterBySpaceFilter(loadJson<CalendarLayer[]>(LAYERS_KEY, []), loadCalendarSpaceFilter()),
+    [],
+  );
   const spaceEvents = useMemo(() => loadSpaceEventsSnapshot(), []);
   const subscriptions = useMemo(() => loadJson<CalendarSubscription[]>(SUBSCRIPTIONS_KEY, []), []);
   const subscribedEventsBySpace = useMemo(
