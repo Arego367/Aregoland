@@ -5,24 +5,12 @@ import Button from "./Button";
 import StatusCard from "./StatusCard";
 import LiveRegion from "./LiveRegion";
 import {
-  isListening,
-  isListenLatchArmed,
-  listenLatchArmedAt,
-  listenSetupFailed,
-  listenSetupFailureKind,
+  listenLatchReasonKeys,
   reportListenSetupFailure,
-  LISTEN_LATCH_OPEN_EVENT,
-  LISTEN_SETUP_FAILED_EVENT,
   EARLY_EVENTS_OVERFLOW_EVENT,
 } from "@/app/lib/listen-latch";
+import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import { earlyEventsOverflowed } from "@/app/lib/early-events";
-
-/**
- * How long the latch may stay shut before the banner says so, without a
- * reported failure. The piece is precached, so it normally arrives within the
- * first second; this bound only catches a setup that hangs without throwing.
- */
-export const LISTEN_LATCH_WATCH_MS = 30_000;
 
 /** Marks an error as „the background piece could not be loaded" (see `App.tsx`). */
 export const PIECE_LOAD_ERROR = Symbol("aregoland.backgroundPieceLoad");
@@ -96,7 +84,7 @@ export function AfterPaint({ children }: { children: ReactNode }) {
  * A messenger that quietly does not connect is the worst failure: the user
  * reads it as „nobody wrote". So this stands app-wide as soon as the setup
  * reported a failure, or when the latch is still shut after
- * `LISTEN_LATCH_WATCH_MS`. It names what is going on and who resolves it —
+ * `LISTEN_LATCH_WATCH_MS` (`listen-latch.ts`). It names what is going on and who resolves it —
  * reloading, and if that does not help, us (P14). Calm (P13): no blinking, no
  * close button; it ends by itself when the latch opens. The live region stands
  * always, empty while there is nothing to say (0.1.64).
@@ -107,11 +95,11 @@ export function AfterPaint({ children }: { children: ReactNode }) {
  */
 export default function ListenLatchBanner() {
   const { t } = useTranslation();
-  const [show, setShow] = useState(() => shouldShow());
   // Kam das Stück gar nicht, fehlen nicht nur Nachrichten und Anrufe, sondern
   // auch jede Fläche darin (Kontakt-Details, Anruf-Fenster, Dialoge) — ein Tipp
-  // darauf tut dann nichts, und genau das muss hier stehen (P14).
-  const loadFailed = show && listenSetupFailureKind() === "load";
+  // darauf tut dann nichts, und genau das muss hier stehen (P14). Welcher Text
+  // gilt, sagt `listenLatchReasonKeys` — dieselbe Stelle, die ein Anruf fragt.
+  const reason = listenLatchReasonKeys(useListenLatchFailure());
   const [overflow, setOverflow] = useState(() => earlyEventsOverflowed());
 
   useEffect(() => {
@@ -120,30 +108,15 @@ export default function ListenLatchBanner() {
     return () => window.removeEventListener(EARLY_EVENTS_OVERFLOW_EVENT, onOverflow);
   }, []);
 
-  useEffect(() => {
-    if (!isListenLatchArmed() || isListening()) return;
-    const update = () => setShow(shouldShow());
-    window.addEventListener(LISTEN_LATCH_OPEN_EVENT, update);
-    window.addEventListener(LISTEN_SETUP_FAILED_EVENT, update);
-    const since = listenLatchArmedAt();
-    const rest = since === null ? LISTEN_LATCH_WATCH_MS : Math.max(0, LISTEN_LATCH_WATCH_MS - (performance.now() - since));
-    const timer = window.setTimeout(update, rest + 50);
-    return () => {
-      window.removeEventListener(LISTEN_LATCH_OPEN_EVENT, update);
-      window.removeEventListener(LISTEN_SETUP_FAILED_EVENT, update);
-      window.clearTimeout(timer);
-    };
-  }, []);
-
   return (
     <LiveRegion tone="polite" className="px-3 pt-3 shrink-0">
-      {show && (
+      {reason && (
         <div className="max-w-2xl mx-auto">
           <StatusCard
             tone="warning"
             icon={<WifiOff size={20} aria-hidden="true" />}
-            title={t(loadFailed ? "listenLatch.loadTitle" : "listenLatch.title")}
-            description={t(loadFailed ? "listenLatch.loadDesc" : "listenLatch.desc")}
+            title={t(reason.title)}
+            description={t(reason.desc)}
             action={
               <Button size="sm" variant="secondary" onClick={() => location.reload()}>
                 {t("listenLatch.reload")}
@@ -164,11 +137,4 @@ export default function ListenLatchBanner() {
       )}
     </LiveRegion>
   );
-}
-
-function shouldShow(): boolean {
-  if (!isListenLatchArmed() || isListening()) return false;
-  if (listenSetupFailed()) return true;
-  const since = listenLatchArmedAt();
-  return since !== null && performance.now() - since >= LISTEN_LATCH_WATCH_MS;
 }

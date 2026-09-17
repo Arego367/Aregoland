@@ -113,6 +113,48 @@ export function listenSetupFailureKind(): ListenSetupFailure | null {
   return listenSetupFailed() ? failureKind : null;
 }
 
+/**
+ * How long the latch may stay shut before it counts as failed, without a
+ * reported failure. The piece is precached, so it normally opens well within the
+ * first second; this bound only catches a setup that hangs without throwing.
+ */
+export const LISTEN_LATCH_WATCH_MS = 30_000;
+
+/** A shut latch that is KNOWN to fail — not the ordinary first moment after start. */
+export type ListenLatchFailure = ListenSetupFailure | "stuck";
+
+/**
+ * The one answer to „is receiving known to be down right now?" (1966z).
+ *
+ * `null` in the ordinary first moment after start, while the piece is still
+ * coming: then waiting is right, the line opens a moment later. A value only
+ * when the notice stands — the piece did not arrive (`"load"`), its setup threw
+ * (`"setup"`), or it is still shut after `LISTEN_LATCH_WATCH_MS` (`"stuck"`).
+ * Whatever would otherwise wait on the shared line and then blame the other
+ * side (a call, a device that „is not reachable") asks this first and gives the
+ * notice's reason instead.
+ */
+export function listenLatchFailure(): ListenLatchFailure | null {
+  if (!armed || open) return null;
+  if (setupFailed) return failureKind ?? "setup";
+  return armedAt !== null && typeof performance !== "undefined" && performance.now() - armedAt >= LISTEN_LATCH_WATCH_MS
+    ? "stuck"
+    : null;
+}
+
+/**
+ * The notice's own text for that state — one statement, used by the notice and
+ * by every place that has to give the reason (A22). `null` when nothing fails.
+ */
+export function listenLatchReasonKeys(
+  failure: ListenLatchFailure | null = listenLatchFailure(),
+): { title: string; desc: string } | null {
+  if (failure === null) return null;
+  return failure === "load"
+    ? { title: "listenLatch.loadTitle", desc: "listenLatch.loadDesc" }
+    : { title: "listenLatch.title", desc: "listenLatch.desc" };
+}
+
 /** `performance.now()` at the moment the latch opened, or `null` while shut. */
 export function listeningSince(): number | null {
   return openedAt;

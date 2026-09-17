@@ -119,6 +119,29 @@ const ok = (bedingung, text) => {
   ok((mux.match(/new WebSocket\(/g) ?? []).length === 1, 'signaling-mux.ts: a second place builds a socket — it would bypass the latch');
 }
 
+// ── 3b. Nothing waits on a line that is known not to open (1966z) ────────────
+{
+  const before = (file, gate, act, label) => {
+    const text = code(lies(file));
+    let from = 0;
+    let n = 0;
+    for (;;) {
+      const at = text.indexOf(act, from);
+      if (at < 0) break;
+      n++;
+      const window = text.slice(Math.max(0, at - 1500), at);
+      ok(gate.test(window), `${file}: ${label} #${n} starts without asking the latch first (listenLatch…) — it would wait and then blame the other side`);
+      from = at + act.length;
+    }
+    ok(n > 0, `${file}: ${label} not found — the check would test nothing`);
+  };
+  before('src/app/components/ChatScreen.tsx', /listenLatchReasonKeys\(\)/, 'setOutgoingDialing(true)', 'the 1:1/group call');
+  before('src/app/components/KreisScreen.tsx', /listenLatchReasonKeys\(\)/, 'onStartGroupCall({ memberDeviceIds', 'the Kreis group call');
+  before('src/app/components/SpacesScreen.tsx', /listenLatchReasonKeys\(\)/, 'mgr.join(', 'the space call join');
+  before('src/app/App.tsx', /listenLatchFailure\(\)/, 'openDirectFanout("group-call"', 'the group call ring');
+  before('src/app/lib/desktop-cloud-relay.ts', /listenLatchFailure\(\)/, 'return new Promise<string>((resolve, reject) => {', 'the desktop cloud offer');
+}
+
 // ── 4. Every early listener is recorded ──────────────────────────────────────
 {
   const { EARLY_EVENTS } = await import('../src/app/lib/early-events.ts');

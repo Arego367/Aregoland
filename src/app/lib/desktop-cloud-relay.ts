@@ -43,6 +43,7 @@ import {
   type CloudIndexProviderAccountRecord,
   type CloudIndexFolderRecord,
 } from '@/app/lib/cloud-index-sync';
+import { listenLatchFailure } from "@/app/lib/listen-latch";
 
 /** Der eine Anbieter, um den es hier geht. */
 const DESKTOP_PROVIDER = 'aregoland-desktop';
@@ -306,6 +307,11 @@ function askOwnDevices(
 ): Promise<string> {
   const devices = otherOwnDevices();
   if (!devices.length) return Promise.reject(new DesktopCloudOfflineError());
+  // 1966z: Ist der Empfang bekannt ausgefallen, erreicht die Anfrage kein
+  // eigenes Gerät — die Leitung geht nicht auf. Nicht acht Sekunden auf eine
+  // Zusage warten, die nicht kommen kann; der Aufrufer nennt den Grund des
+  // Hinweises statt „PC-Wolke offline".
+  if (listenLatchFailure()) return Promise.reject(new DesktopCloudOfflineError());
   return new Promise<string>((resolve, reject) => {
     let decided = false;
     const timer = setTimeout(() => {

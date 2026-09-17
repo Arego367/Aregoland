@@ -15,6 +15,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import i18nInstance from "@/i18n/i18n";
 import {
   CalendarDays,
@@ -99,6 +101,7 @@ function unnamedDeviceLabel(): string {
 
 export default function RestoreChoiceDialog(): JSX.Element | null {
   const { t, i18n } = useTranslation();
+  const latchReason = listenLatchReasonKeys(useListenLatchFailure());
   const [open, setOpen] = useState(() => isRestoreQuestionOpen());
   const [summaries, setSummaries] = useState<RestoreGroupSummary[]>(
     // 1187: Gerät ohne Namen bekommt „Gerät" — nie den Anfang seiner Kennung.
@@ -207,7 +210,10 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
               {t("restore.foundDevices", { count: deviceCount })}
             </NoticeBox>
           ) : graceOver ? (
-            <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
+            // 1966z: Bei bekannt ausgefallenem Empfang meldet sich kein Gerät,
+            // weil die Leitung nicht aufgeht — nicht, weil keines da wäre. Dann
+            // steht der Grund des Hinweises da (A22: derselbe Text).
+            <NoticeBox tone="warning">{t(latchReason?.desc ?? "restore.noDevices")}</NoticeBox>
           ) : (
             <NoticeBox tone="info">{t("restore.searchingDevices")}</NoticeBox>
           )}

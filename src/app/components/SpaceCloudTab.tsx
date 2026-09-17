@@ -112,6 +112,7 @@ import RoomCloudRightsSheet from '@/app/components/RoomCloudRightsSheet';
 import {
   type CloudFolderMode, resolveFolderMode, saveFolderModeOverride,
 } from '@/app/lib/cloud-folder-mode';
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 
 /**
  * Maximale Verschachtelungs-Tiefe der Haus-Wolke-Ordner (Top-Ebene = 1). Muss
@@ -871,7 +872,7 @@ export default function SpaceCloudTab({
       if (relayMsg) {
         setVersionsError(relayMsg);
       } else if (err instanceof DesktopCloudOfflineError) {
-        setVersionsError(t('cloud.desktopOffline'));
+        setVersionsError(t(listenLatchReasonKeys()?.desc ?? 'cloud.desktopOffline'));
       } else {
         setVersionsError(err instanceof Error ? err.message : 'version_upload_failed');
       }

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Su
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History, RotateCw, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { ShieldedContext } from "@/app/components/ui/overlay";
@@ -1654,6 +1655,20 @@ export default function ChatScreen({
   const initiateCall = useCallback((type: CallType) => {
     if (chatLockReason) {
       setCallError(t('chat.call.errLocked'));
+      return;
+    }
+    // 1966z: Ist der Empfang bekannt ausgefallen (das Hintergrund-Stück kam nicht,
+    // seine Einrichtung warf, oder der Riegel ist nach der Frist noch zu), kann
+    // kein Anruf zustande kommen — die gemeinsame Leitung geht nicht auf. Dann
+    // SOFORT mit dem Grund des Hinweises scheitern, statt 15–20 s „Sichere
+    // Verbindung wird erstellt …" zu zeigen und danach der Gegenseite die Schuld
+    // zu geben. Der Text ist derselbe wie im Hinweis (A22). Im gewöhnlichen
+    // ersten Augenblick nach dem Start gilt das nicht: dort geht die Leitung
+    // gleich auf, und der Anruf wartet wie bisher. Deckt auch den Gruppen-Chat
+    // und den Einstieg über 'aregoland-start-call' (Menschen, Kontakt-Details) ab.
+    const latchReason = listenLatchReasonKeys();
+    if (latchReason) {
+      setCallError(t(latchReason.desc));
       return;
     }
     // 786: Verwalter-Schalter „Anrufe" — aus heißt auch AUSGEHEND aus, ausnahmslos

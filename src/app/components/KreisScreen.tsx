@@ -1,6 +1,7 @@
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import {
   Award,
   Baby,
@@ -1024,6 +1025,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   /** Gruppen-Anruf: alle Mitglieder anklingeln (Mesh-Grenze 8 inkl. mir). */
   const startGroupCallForGroup = useCallback((chat: PersistedChat, mediaType: "audio" | "video") => {
+    // 1966z: Empfang bekannt ausgefallen — der Anruf scheitert sofort mit dem
+    // Grund des Hinweises, an DIESER Gruppe, statt ins Leere zu klingeln.
+    const latchReason = listenLatchReasonKeys();
+    if (latchReason) {
+      setGroupCallError({ chatId: chat.id, text: t(latchReason.desc) });
+      return;
+    }
     const members = loadGroupMembers(chat.id);
     if (members.length > 8) {
       // Die Absage gehört an DIESE Gruppe — darum ihre Kennung dazu; in einer

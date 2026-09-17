@@ -24,6 +24,8 @@
  */
 
 import { useTranslation } from "@/i18n/react";
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import LiveRegion from "@/app/components/LiveRegion";
 import { Image as ImageIcon, Download, Search, Loader2 } from "lucide-react";
 import { useMissingMedia, useMissingAttachment, type MissingMediaView } from "@/app/hooks/use-chat-media";
@@ -45,6 +47,9 @@ export function MissingMediaNotice({
   className?: string;
 }) {
   const { t } = useTranslation();
+  // 1966z: neu zeichnen, wenn der Empfang ausfällt oder wieder steht — der Satz
+  // hängt daran (`missingStateText`).
+  useListenLatchFailure();
   const view = useMissingMedia(msg, origin);
   const { phase, state, failed } = view;
 
@@ -98,6 +103,7 @@ export function MissingAttachmentNotice({
   className?: string;
 }) {
   const { t } = useTranslation();
+  useListenLatchFailure(); // 1966z: wie bei der Chat-Blase
   const view = useMissingAttachment({ attachmentId, groupId, scope });
   const { phase, state, failed } = view;
   let inner: ReactNode = null;
@@ -135,6 +141,18 @@ function missingStateText(t: TFunction, state: MissingMediaView["state"]): strin
   const label = (d: MediaHolderDevice): string =>
     d.name ? t("chat.mediaMissing.deviceNamed", { name: d.name }) : t("chat.mediaMissing.deviceUnnamed");
   const labels = (ds: MediaHolderDevice[]): string => ds.map(label).join(", ");
+  switch (state.kind) {
+    case "unreachable":
+    case "others-offline": {
+      // 1966z: „nicht erreichbar" ist bei bekannt ausgefallenem Empfang falsch —
+      // die eigenen Geräte laufen womöglich, erreicht werden sie über die
+      // gemeinsame Leitung, und die geht nicht auf. Dann steht der Grund des
+      // Hinweises da, nicht der Gegenseite ihrer (A22: derselbe Text).
+      const latch = listenLatchReasonKeys();
+      if (latch) return t(latch.desc);
+      break;
+    }
+  }
   switch (state.kind) {
     case "unreachable":
       return t(state.holders.length > 1 ? "chat.mediaMissing.unreachableMany" : "chat.mediaMissing.unreachableOne", {

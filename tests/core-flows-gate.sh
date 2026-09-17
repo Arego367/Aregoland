@@ -9141,8 +9141,11 @@ PLAYWRIGHT_TESTS=(
   #        Faelle bis in den Chat gefahren — das Stueck kommt nicht (Text nennt
   #        auch die fehlenden Fenster), und die Einrichtung meldet einen Fehler.
   #        Geprueft wird Sichtbarkeit im Bild UND dass nichts darueber liegt.
-  #        ~27 s. Gegenprobe: Hinweis zurueck zwischen die Bildschirm-Hinweise
-  #        → beide rot.
+  #        Dazu 1966z: bei bekannt ausgefallenem Empfang scheitert ein Sprach-
+  #        und Videoanruf sofort mit dem Grund des Hinweises (kein Wahl-Fenster,
+  #        kein „nicht erreicht"); bei offenem Riegel bleibt der alte Text.
+  #        ~70 s. Gegenproben: Hinweis zurueck zwischen die Bildschirm-Hinweise
+  #        → beide Platz-Faelle rot; Riegel-Frage im Chat entfernt → Anruf rot.
   tests/listen-latch-banner.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,

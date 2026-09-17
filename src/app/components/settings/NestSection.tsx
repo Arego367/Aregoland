@@ -68,6 +68,8 @@ import ActionRow from "../ActionRow";
 import SettingRow from "../SettingRow";
 import TextField from "../TextField";
 import ReadoutField from "../ReadoutField";
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -173,6 +175,10 @@ function NestStorageDeviceCard({
   onToggle: () => void; onRemove: () => void;
 }) {
   const transport = useMemo(() => getNestByteTransport(), []);
+  // 1966z: Bei bekannt ausgefallenem Empfang antwortet das Nest nicht, weil die
+  // Leitung nicht aufgeht — „Das Gerät antwortet gerade nicht" wäre falsch.
+  // Dann steht der Grund des Hinweises da (A22: derselbe Text).
+  const latchReason = listenLatchReasonKeys(useListenLatchFailure());
   const [settings, setSettings] = useState<NestSettings | null>(null);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -213,7 +219,7 @@ function NestStorageDeviceCard({
     ? endpoint.url
     : reachable
       ? t("settings.nestSettingsReachable")
-      : t("settings.nestSettingsUnreachable");
+      : t(latchReason?.title ?? "settings.nestSettingsUnreachable");
 
   const save = async () => {
     setSaving(true);
@@ -283,8 +289,8 @@ function NestStorageDeviceCard({
             <StatusCard
               tone={reachable ? "accent" : "warning"}
               icon={reachable ? <CircleCheck size={20} aria-hidden="true" /> : <TriangleAlert size={20} aria-hidden="true" />}
-              title={reachable ? t("settings.nestSettingsReachable") : t("settings.nestSettingsUnreachable")}
-              description={reachable ? usageLine : t("settings.nestSettingsUnreachableHint")}
+              title={reachable ? t("settings.nestSettingsReachable") : t(latchReason?.title ?? "settings.nestSettingsUnreachable")}
+              description={reachable ? usageLine : t(latchReason?.desc ?? "settings.nestSettingsUnreachableHint")}
             />
           )}
         </LiveRegion>

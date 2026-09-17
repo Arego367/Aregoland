@@ -11,7 +11,7 @@ import { showAppToast } from "@/app/lib/app-toast";
 import { SCREEN_CHUNKS, withChunkRecovery } from "@/app/screen-chunks";
 import { ScreenLoadBoundary } from "@/app/components/ScreenLoadBoundary";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
-import { armListenLatch } from "@/app/lib/listen-latch";
+import { armListenLatch, listenLatchFailure } from "@/app/lib/listen-latch";
 import IncomingCallBanner, { type IncomingCallInfo } from "@/app/components/IncomingCallBanner";
 import CallAnnouncer from "@/app/components/CallAnnouncer";
 // ── Bildschirme werden nachgeladen (Deckblatt 1059) ────────────────────────
@@ -2360,6 +2360,9 @@ export default function App() {
     // hier NICHT mehr: die Aufrufstelle prüft dasselbe vorab und zeigt den Grund
     // an ihrer Stelle (0.1.56).
     if (areChildCallsBlocked()) return;
+    // 1966z: ebenso bei bekannt ausgefallenem Empfang — Chat und Kreis sagen den
+    // Grund selbst, hier wird nur nicht mehr geklingelt.
+    if (listenLatchFailure()) return;
     // Personen → ihre Geräte (Multi-Device-Klingeln wie beim 1:1-Anruf).
     //
     // 1561: über die Empfänger-Tür, nicht über den vollen Index. Das ist die

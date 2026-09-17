@@ -16,6 +16,7 @@ import {
   Library, AlertCircle, CloudOff, Hourglass,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
+import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { loadIdentity, isChildAccount, loadAlId, type LinkedChild } from "@/app/auth/identity";
 import { loadFsk, normalizeFskLevels, fskLevelsFloor, fskLevelAllowed, FSK_LEVELS, type FskLevel } from "@/app/auth/fsk";
 import { LANGUAGES } from "@/app/lib/languages";
@@ -2974,6 +2975,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity || !callsAllowed) return;
     // 1097: In einem toten Haus wird nicht mehr telefoniert.
     if (isSpaceDead(selectedSpace.id)) return;
+    // 1966z: Empfang bekannt ausgefallen — sofort mit dem Grund des Hinweises
+    // scheitern, statt einen Beitritt aufzubauen, der nicht trägt.
+    const latchReason = listenLatchReasonKeys();
+    if (latchReason) {
+      setSpaceCallError(t(latchReason.desc));
+      return;
+    }
     const mgr = spaceCallManagerRef.current;
     if (!mgr || mgr.getState() !== "idle") return;
     // Kinderschutz-Gate: max-Teilnehmer client-seitig pruefen, damit der Join
@@ -3063,6 +3071,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (deepLink.autoCall && identity && !isSpaceDead(target.id)) {
         const mediaType = deepLink.autoCall;
         setTimeout(() => {
+          // 1966z: derselbe Riegel wie am Anruf-Knopf.
+          const latchReason = listenLatchReasonKeys();
+          if (latchReason) {
+            setSpaceCallError(t(latchReason.desc));
+            return;
+          }
           const mgr = spaceCallManagerRef.current;
           if (mgr && mgr.getState() === "idle") {
             setSpaceCallMediaType(mediaType);

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { seedFreshDevice } from './seed-device';
 
 /**
@@ -21,9 +22,19 @@ import { seedFreshDevice } from './seed-device';
  *
  * Checked is what the user sees: the title is in the viewport, and the point
  * at its centre belongs to the notice, not to a screen lying over it.
+ *
+ * AND A CALL (1966z). With the latch known to be down, a voice or video call
+ * from the chat fails AT ONCE with the notice's own text — no call window over
+ * the notice, no 15–20 s of „Sichere Verbindung wird erstellt …", no
+ * „Gegenseite nicht erreicht". With the latch open and the other device
+ * offline, today's unreachable text stays.
  */
 
 const BOOT_WAIT_MS = 30_000;
+
+const DE = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
+const LATCH = DE.listenLatch as Record<string, string>;
+const UNREACHABLE = DE.chat.call.errUnreachable as string;
 const PIECE = '**/src/app/components/BackgroundPiece.tsx*';
 
 async function seedAdultWithChat(page: Page): Promise<string> {
@@ -100,4 +111,55 @@ test('the setup fails while the piece is out: the notice stands, also inside the
   await expectNoticeVisible(page, title);
   await openChat(page, name);
   await expectNoticeVisible(page, title);
+});
+
+/** Tap a call button in the open chat and check it fails at once with `reason`. */
+async function expectCallFailsAtOnce(page: Page, button: string, reason: string, noticeTitle: string): Promise<void> {
+  const started = Date.now();
+  await page.getByRole('button', { name: button }).first().click();
+  // The notice already says it once — the call's own reason is the SECOND copy.
+  await expect(page.getByText(reason, { exact: true })).toHaveCount(2, { timeout: 3000 });
+  expect(Date.now() - started, `${button}: the reason came late`).toBeLessThan(3000);
+  // No call window, and nothing claims the other side was not reached.
+  await expect(page.getByText(UNREACHABLE)).toHaveCount(0);
+  await expect(page.getByText(/Sichere Verbindung wird erstellt/)).toHaveCount(0);
+  await expectNoticeVisible(page, noticeTitle);
+}
+
+test('1966z: the piece cannot be loaded — a voice and a video call fail at once with the notice\'s reason', async ({ page }) => {
+  const name = await seedAdultWithChat(page);
+  await page.route(PIECE, (route) => route.abort());
+  await page.goto('/');
+  await expectNoticeVisible(page, LATCH.loadTitle);
+  await openChat(page, name);
+  await expectCallFailsAtOnce(page, DE.chat.callAudio, LATCH.loadDesc, LATCH.loadTitle);
+  await expectCallFailsAtOnce(page, DE.chat.callVideo, LATCH.loadDesc, LATCH.loadTitle);
+});
+
+test('1966z: the setup fails — a voice call fails at once with the notice\'s reason', async ({ page }) => {
+  const name = await seedAdultWithChat(page);
+  await page.route(PIECE, () => { /* never answered */ });
+  await page.goto('/');
+  await expect(page.getByTestId('dashboard-tile-menschen')).toBeVisible({ timeout: BOOT_WAIT_MS });
+  await page.evaluate(async () => {
+    const latch = await import('/src/app/lib/listen-latch.ts');
+    latch.reportListenSetupFailure(new Error('probe: setup threw'));
+  });
+  await openChat(page, name);
+  await expectCallFailsAtOnce(page, DE.chat.callAudio, LATCH.desc, LATCH.title);
+});
+
+test('1966z: the latch open and the other device offline — the unreachable text stays', async ({ page }) => {
+  test.setTimeout(90_000);
+  const name = await seedAdultWithChat(page);
+  await page.goto('/');
+  await openChat(page, name);
+  // Wait until the latch has opened — only then is this the „open" case.
+  await page.waitForFunction(async () => {
+    const latch = await import('/src/app/lib/listen-latch.ts');
+    return latch.isListening();
+  }, null, { timeout: BOOT_WAIT_MS });
+  await page.getByRole('button', { name: DE.chat.callAudio }).first().click();
+  await expect(page.getByText(UNREACHABLE)).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(LATCH.title, { exact: true })).toHaveCount(0);
 });
