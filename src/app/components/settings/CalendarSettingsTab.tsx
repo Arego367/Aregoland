@@ -31,7 +31,7 @@ import ChoicePills from "../ChoicePills";
 import SettingRow from "../SettingRow";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
-import GuardianLockNotice from "../GuardianLockNotice";
+import GuardianHiddenSpacesNotice from "../GuardianHiddenSpacesNotice";
 import NumberField from "../NumberField";
 import ColorPicker from "../ColorPicker";
 import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
@@ -74,7 +74,7 @@ import {
   setLayerColorOverride,
 } from "@/app/lib/calendar-sync";
 import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-scheduler";
-import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
+import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
 import { writeLocal } from "@/app/lib/local-store";
@@ -109,6 +109,9 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
   // die Einträge samt Wahl des Kindes (calendar-proposals `filterBySpaceFilter`).
   const [spaceFilter, setSpaceFilter] = useState<string[] | null>(loadCalendarSpaceFilter);
   const layers = useMemo(() => filterBySpaceFilter(storedLayers, spaceFilter), [storedLayers, spaceFilter]);
+  // Wie viele Häuser der Filter gerade wirklich wegnimmt — hängt an denselben
+  // Ereignissen wie `spaceFilter`, darum an ihm neu gerechnet.
+  const hiddenSpaceCount = useMemo(() => loadHiddenGuardianSpaces().length, [spaceFilter]);
   const [subscriptions, setSubscriptions] = useState<CalendarSubscription[]>(() => loadSubscriptions());
   const [layerColorPickerId, setLayerColorPickerId] = useState<string | null>(null);
   const [dayCollapseDefault, setDayCollapseDefault] = useState<DayCollapseDefault>(() => loadDayCollapseDefault());
@@ -404,11 +407,13 @@ export default function CalendarSettingsTab({ onBack, onOpenProfile, onOpenQRCod
               {/* 989: Hat der Verwalter eine Auswahl gesetzt (`visibleSpaceIds`),
                   steht in dieser Liste nur, was er freigegeben hat — gefiltert
                   wird hier beim Anzeigen, der Speicher bleibt unberührt.
-                  Bisher fehlte dem Kind jede Erklärung, warum ein Haus fehlt;
-                  der Hinweis sagt es und nennt den Verwalter. */}
-              <GuardianLockNotice kategorie="visible_spaces" />
+                  1774: Der Hinweis nennt die Häuser, die wirklich fehlen, und
+                  wer sie wieder einblenden kann. Fehlt die Liste NUR wegen des
+                  Filters, steht er allein — „Keine Haus-Termine" wäre dann das
+                  Gegenteil der Wahrheit (P16). */}
+              <GuardianHiddenSpacesNotice />
               {layers.length === 0 && subscriptions.length === 0 ? (
-                <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
+                hiddenSpaceCount === 0 && <p className="text-xs text-fg-muted italic">{t('calendarSettings.spaceLayersEmpty')}</p>
               ) : (
                 <div className="space-y-3">
                   {layers.length > 0 && (

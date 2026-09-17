@@ -9,7 +9,7 @@ import type { ShareableName } from "@/app/lib/shareable-name";
 import type { CalendarEvent } from "@/app/types";
 import { isChildAccount, isChildSelfDetermined, CHILD_SETTINGS_KEY } from "@/app/lib/child-lock";
 import { writeLocal, localKey } from "@/app/lib/local-store";
-import { loadScopedGuardianSpaceFilter } from "@/app/lib/guardian-calendar-scope";
+import { loadScopedGuardianSpaceFilter, hiddenGuardianSpaces, loadScopeSpaces, guardianDeviceIds } from "@/app/lib/guardian-calendar-scope";
 
 const OUTBOX_KEY = localKey("aregoland_calendar_proposals_outbox", {
   stays: "unserved",
@@ -190,6 +190,15 @@ export function saveVisibleSpaceIds(ids: string[] | null): void {
  */
 export function loadCalendarSpaceFilter(): string[] | null {
   return isChildAccount() ? loadScopedGuardianSpaceFilter(loadVisibleSpaceIds()) : null;
+}
+
+/**
+ * Die Häuser, deren Termine diesem Kind gerade fehlen, weil ein Verwalter sie
+ * nicht freigegeben hat — leer für jedes andere Konto und ab 12.
+ */
+export function loadHiddenGuardianSpaces(): { id: string; name: string }[] {
+  if (!isChildAccount()) return [];
+  return hiddenGuardianSpaces(loadVisibleSpaceIds(), loadScopeSpaces(), guardianDeviceIds());
 }
 
 /**

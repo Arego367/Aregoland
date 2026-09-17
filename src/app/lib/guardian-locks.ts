@@ -38,7 +38,7 @@ import {
   CHILD_SPACE_SEARCH_KEY,
 } from "@/app/lib/child-lock";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
-import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
+import { loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
 import { loadFsk } from "@/app/auth/fsk";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -169,7 +169,8 @@ const STRUCTURAL: readonly GuardianLockCategory[] = ["allow_links", "room_likes"
  *    das Kind dürfe etwas nicht.
  *  - `visible_spaces`: nimmt der Verwalter seine Kalender-Auswahl zurück
  *    („alle"), kommt ein `null` an und das Kind hat keine Whitelist mehr — der
- *    Merker bleibt aber von der Übernahme stehen.
+ *    Merker bleibt aber von der Übernahme stehen. Und auch mit Liste gilt nur,
+ *    was wirklich fehlt (`loadHiddenGuardianSpaces`).
  * Bei allen anderen Kategorien ist jeder zugestellte Wert eine echte Vorgabe
  * (auch „an" oder „normal").
  */
@@ -190,7 +191,10 @@ function hasGuardianValue(kategorie: GuardianLockCategory): boolean {
         return q.enabled || q.windows.length > 0;
       }
       case "visible_spaces":
-        return loadVisibleSpaceIds() !== null;
+        // 1774: Nicht „es liegt eine Liste", sondern „es fehlt wirklich ein
+        // Haus". Eine Liste, die nur fremde Kennungen trägt oder jedes
+        // gemeinsame Haus freigibt, schränkt nichts ein.
+        return loadHiddenGuardianSpaces().length > 0;
       case "fsk":
         return loadFsk()?.method === "parent";
       case "world":

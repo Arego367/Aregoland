@@ -84,7 +84,9 @@ test('Einstellungen: ausgeblendete Häuser fehlen in der Liste, der Speicher nic
   await call(page, 'mountSettings', ['sp-1']);
   await page.getByRole('button', { name: /Haus-Termine im Alltag/ }).click();
   await expect(page.getByText('Schulklasse 4b').first()).toBeVisible();
-  await expect(page.getByText('Fussball Jugend')).toHaveCount(0);
+  // Die Zeile fehlt — der Name selbst darf stehen: seit 1774 nennt der Grund
+  // über der Liste genau das ausgeblendete Haus.
+  await expect(page.getByRole('switch', { name: /Fussball Jugend/ })).toHaveCount(0);
 
   // Aufgehoben: beide stehen wieder da, mit der Wahl des Kindes.
   await call(page, 'liftFilter');

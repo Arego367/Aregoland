@@ -109,8 +109,13 @@ console.log("\n── Merker bei echter Übernahme ──");
   ok(isGuardianLocked("notifications"), "Benachrichtigungen gesperrt");
   applyGuardianSetting("start_screen", "calendar", G1);
   ok(isGuardianLocked("start_screen"), "Start-Bildschirm gesperrt");
+  // 1774: gesperrt heißt „ein Haus fehlt wirklich" — ein gemeinsames Haus mit
+  // dem Verwalter, das nicht freigegeben ist. Ohne ein solches Haus ist die
+  // Liste keine Einschränkung.
   applyGuardianSetting("visible_spaces", JSON.stringify(["haus-1"]), G1);
-  ok(isGuardianLocked("visible_spaces"), "Sichtbare Kalender gesperrt");
+  ok(!isGuardianLocked("visible_spaces"), "Sichtbare Kalender: Liste ohne gemeinsames Haus → nichts ausgeblendet, kein Hinweis");
+  localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: "haus-2", name: "Familie", members: [{ deviceId: "kind-1" }, { deviceId: G1 }] }]));
+  ok(isGuardianLocked("visible_spaces"), "Sichtbare Kalender gesperrt, sobald ein gemeinsames Haus fehlt");
   applyGuardianSetting("quiet_hours", JSON.stringify({ enabled: true, windows: [{ id: "w1", label: "Schule", start: "08:00", end: "13:00", days: [1] }] }), G1);
   ok(isGuardianLocked("quiet_hours"), "Ruhezeiten gesperrt");
 }
@@ -181,7 +186,8 @@ console.log("\n── Alt-Gerät ohne Merker ──");
   localStorage.setItem("aregoland_child_settings", JSON.stringify({ calls_enabled: false, visibleSpaceIds: ["haus-1"] }));
   ok(isGuardianLocked("world"), "gespeicherter Welt-Wert zählt als gesetzt");
   ok(isGuardianLocked("calls"), "gespeicherter Anruf-Wert zählt als gesetzt");
-  ok(isGuardianLocked("visible_spaces"), "gespeicherte Kalender-Auswahl zählt als gesetzt");
+  localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: "haus-2", name: "Familie", members: [{ deviceId: "kind-1" }, { deviceId: G1 }] }]));
+  ok(isGuardianLocked("visible_spaces"), "gespeicherte Kalender-Auswahl, die ein gemeinsames Haus ausblendet, zählt als gesetzt");
   eq(guardianLockSetterId("world", [G1]), G1, "genau ein Verwalter → er war es");
   eq(guardianLockSetterId("world", [G1, G2]), null, "zwei Verwalter ohne Merker → wir raten nicht");
   eq(guardianLockSetterId("world", []), null, "kein Verwalter bekannt → kein Name");

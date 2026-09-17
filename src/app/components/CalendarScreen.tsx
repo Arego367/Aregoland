@@ -34,6 +34,7 @@ import {
   loadDurationPresets, formatDurationMinutes,
 } from "@/app/lib/duration-presets";
 import NoticeBox from "./NoticeBox";
+import GuardianHiddenSpacesNotice from "./GuardianHiddenSpacesNotice";
 import CrisisHelpCard from "./CrisisHelpCard";
 import { isCrisisQuery } from "@/app/lib/crisis-help";
 import SettingsCard from "./SettingsCard";
@@ -3060,6 +3061,11 @@ export default function CalendarScreen({
         fullBody={t('calendar.storageFullBody')}
         className="mx-4 mt-3"
       />
+
+      {/* 1774: Fehlen dem Kind Haus-Termine, weil ein Verwalter sie nicht
+          freigegeben hat, steht der Grund HIER — dort, wo sie fehlen (P14) —
+          und nicht erst vier Tipps weiter in den Einstellungen. */}
+      {isChild && <GuardianHiddenSpacesNotice className="mx-4 mt-3" />}
 
       {/* 1190 — Eltern-Banner: pending Kind-Vorschläge */}
       {!isChild && proposalInbox.filter((p) => !p.resolved).length > 0 && (

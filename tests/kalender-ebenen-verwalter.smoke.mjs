@@ -29,6 +29,11 @@
 //         (auch über ein Geschwister-Gerät des Kindes);
 //      d) seine Auswahl: nicht angebotene eigene Häuser fallen heraus und
 //         halten die Liste nicht fest.
+//   3. Der Grund beim Kind nennt nur, was wirklich fehlt (**P14**):
+//      a) rein: nur gemeinsame, nicht freigegebene Häuser, mit Namen;
+//      b) der Verwalter-Hinweis steht genau dann, wenn eins fehlt — nicht bei
+//         einer Liste, die nur fremde Kennungen trägt (Messung), nicht ohne
+//         Liste, nicht ab 12.
 //
 // Läuft als:  npx tsx tests/kalender-ebenen-verwalter.smoke.mjs
 
@@ -60,7 +65,8 @@ const {
 } = await import("../src/app/lib/guardian-mirror.ts");
 const { buildFullState, applySyncState } = await import("../src/app/lib/sync-engine.ts");
 const { scopeGuardianSpaceFilter, spacesSharedWithChild } = await import("../src/app/lib/guardian-calendar-scope.ts");
-const { loadCalendarSpaceFilter, filterBySpaceFilter } = await import("../src/app/lib/calendar-proposals.ts");
+const { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces } = await import("../src/app/lib/calendar-proposals.ts");
+const { hiddenGuardianSpaces } = await import("../src/app/lib/guardian-calendar-scope.ts");
 initGuardianMirrorSync();
 
 let failed = 0;
@@ -89,6 +95,8 @@ ok(eq(mergeVisibleSpacesSelection(own, own, ["sp-1", "b-haus"], ["sp-1", "sp-2"]
 useDevice("child");
 localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: CHILD, is_child: true, accountType: "child", guardians: [G1] }));
 localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 6, method: "parent" }));
+// Ein gemeinsames Haus, das die Liste nicht freigibt — sonst fehlte nichts.
+localStorage.setItem("aregoland_spaces", JSON.stringify([{ id: "sp-2", name: "Familie", members: [{ deviceId: CHILD }, { deviceId: G1 }] }]));
 let r = applyGuardianSetting("visible_spaces", JSON.stringify(["sp-1"]), G1);
 ok(r.applied && r.changed && eq(loadVisibleSpaceIds(), ["sp-1"]), "1b Liste kommt an");
 ok(isGuardianLocked("visible_spaces"), "1b mit Liste steht der Verwalter-Hinweis");
@@ -186,6 +194,30 @@ ok(mergeVisibleSpacesSelection(ownAll, offered, ["arbeit"], ["familie", "fussbal
   "2d alles Angebotene ausgewählt → null, auch wenn ein nicht angebotenes eigenes Haus in der alten Liste stand");
 ok(eq(mergeVisibleSpacesSelection(ownAll, offered, ["arbeit", "familie"], ["familie"]), ["familie"]),
   "2d nicht angebotene eigene Häuser fallen aus der Liste");
+
+// ── 3a) Was fehlt, rein ──────────────────────────────────────────────────────
+const familieNamed = { ...familie, name: "Familie Wilkat" };
+ok(eq(hiddenGuardianSpaces(["sp-1"], [kindHaus1, kindHaus2, familieNamed], guardians), [{ id: "familie", name: "Familie Wilkat" }]),
+  "3a fehlt nur das gemeinsame, nicht freigegebene Haus — mit Namen");
+ok(hiddenGuardianSpaces(null, [familieNamed], guardians).length === 0, "3a ohne Liste fehlt nichts");
+ok(hiddenGuardianSpaces(["familie"], [familieNamed], guardians).length === 0, "3a freigegeben fehlt nichts");
+
+// ── 3b) Verwalter-Hinweis am Kind-Gerät ──────────────────────────────────────
+useDevice("child");
+localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: CHILD, is_child: true, accountType: "child", guardians: [G1] }));
+localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 6, method: "parent" }));
+localStorage.setItem("aregoland_spaces", JSON.stringify([kindHaus1, kindHaus2]));
+applyGuardianSetting("visible_spaces", JSON.stringify(["sp-1"]), G1);
+ok(!isGuardianLocked("visible_spaces") && loadHiddenGuardianSpaces().length === 0,
+  "3b Messung: Liste nur mit fremden Kennungen → kein Hinweis, nichts fehlt");
+localStorage.setItem("aregoland_spaces", JSON.stringify([kindHaus1, kindHaus2, familieNamed]));
+ok(isGuardianLocked("visible_spaces") && eq(loadHiddenGuardianSpaces().map((s) => s.name), ["Familie Wilkat"]),
+  "3b ein gemeinsames Haus fehlt → Hinweis mit genau diesem Haus");
+applyGuardianSetting("visible_spaces", "null", G1);
+ok(!isGuardianLocked("visible_spaces") && loadHiddenGuardianSpaces().length === 0, "3b Liste zurückgenommen → kein Hinweis");
+applyGuardianSetting("visible_spaces", "[]", G1);
+localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 12, method: "self" }));
+ok(!isGuardianLocked("visible_spaces") && loadHiddenGuardianSpaces().length === 0, "3b ab 12 kein Hinweis und nichts fehlt");
 
 if (failed) { console.error(`\n${failed} Fehler`); process.exit(1); }
 console.log("\nalle Prüfungen bestanden");

@@ -15,6 +15,7 @@ import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import FamilyTab from '@/app/components/settings/FamilyTab';
 import CalendarScreen from '@/app/components/CalendarScreen';
+import CalendarSettingsTab from '@/app/components/settings/CalendarSettingsTab';
 import { NAV } from './ui-standard-audit.base';
 import i18n from '@/i18n/i18n';
 import { generateIdentityKeyPair, exportKeyPairAsJWK } from '@/app/auth/crypto';
@@ -130,9 +131,11 @@ export function readMirror(): string[] | null {
  * Mias Gerät in der Verfassung aus der Messung (1774e): zwei eigene Häuser,
  * in keinem ist die Verwalterin; angekommene Liste nur mit fremden Kennungen.
  * `guardianInSchool`: die Verwalterin ist doch in der Schulklasse — die
- * Gegenprobe, dass die Liste dort weiter wirkt.
+ * Gegenprobe, dass die Liste dort weiter wirkt. `guardianEverywhere`: sie ist
+ * in beiden Häusern, die Liste blendet also alles aus. `settings`: statt des
+ * Kalenders die Kalender-Einstellungen.
  */
-export async function mountChild(opts: { list: string[] | null; guardianInSchool?: boolean }): Promise<void> {
+export async function mountChild(opts: { list: string[] | null; guardianInSchool?: boolean; settings?: boolean; guardianEverywhere?: boolean }): Promise<void> {
   localStorage.clear();
   await i18n.changeLanguage('de');
   localStorage.setItem('aregoland_identity', JSON.stringify({
@@ -140,12 +143,15 @@ export async function mountChild(opts: { list: string[] | null; guardianInSchool
   }));
   localStorage.setItem('aregoland_contacts', JSON.stringify([{ deviceId: GUARDIAN_ID, displayName: 'Mama' }]));
   localStorage.setItem('aregoland_fsk', JSON.stringify({ level: 6, verified: true, verifiedAt: '2026-01-01T00:00:00.000Z', method: 'parent' }));
-  const schule = opts.guardianInSchool
+  const schule = opts.guardianInSchool || opts.guardianEverywhere
     ? [member(CHILD_ID, 'Mia'), member(GUARDIAN_ID, 'Mama')]
     : [member(CHILD_ID, 'Mia'), member('AL-TEST-LEHRERIN-0003', 'Frau Berg')];
+  const fussball = opts.guardianEverywhere
+    ? [member(CHILD_ID, 'Mia'), member(GUARDIAN_ID, 'Mama')]
+    : [member(CHILD_ID, 'Mia')];
   localStorage.setItem('aregoland_spaces', JSON.stringify([
     space('kind-haus-1', 'Schulklasse 4b', schule, TERMIN_SCHULE),
-    space('kind-haus-2', 'Fussball Jugend', [member(CHILD_ID, 'Mia')], TERMIN_FUSSBALL),
+    space('kind-haus-2', 'Fussball Jugend', fussball, TERMIN_FUSSBALL),
   ]));
   localStorage.setItem('aregoland_calendar_layers', JSON.stringify([
     { spaceId: 'kind-haus-1', spaceName: 'Schulklasse 4b', color: 'blue', visible: true, updatedAt: '2026-09-01T08:00:00.000Z' },
@@ -153,6 +159,8 @@ export async function mountChild(opts: { list: string[] | null; guardianInSchool
   ]));
   localStorage.setItem('aregoland_child_settings', JSON.stringify(opts.list === null ? {} : { visibleSpaceIds: opts.list }));
   root = createRoot(host());
-  root.render(React.createElement(CalendarScreen, NAV as never));
+  root.render(opts.settings
+    ? React.createElement(CalendarSettingsTab, { ...NAV, onOpenSearch: () => {} } as never)
+    : React.createElement(CalendarScreen, NAV as never));
   await new Promise((r) => setTimeout(r, 300));
 }

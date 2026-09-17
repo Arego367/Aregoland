@@ -33,6 +33,7 @@ export interface ScopeMember {
 }
 export interface ScopeSpace {
   id: string;
+  name?: string;
   members?: ScopeMember[];
 }
 
@@ -86,6 +87,24 @@ export function scopeGuardianSpaceFilter(
     if (space?.id && !spaceHasAnyDevice(space, guardianIds)) out.add(space.id);
   }
   return [...out];
+}
+
+/**
+ * Die Häuser, die beim Kind gerade WIRKLICH fehlen: ein Verwalter ist Mitglied,
+ * und das Haus steht nicht in der Liste. Genau das nennt der Hinweis beim Kind
+ * (**P14**) — ein Haus ohne Verwalter fehlt nie, eine Liste ohne Wirkung ist
+ * keine Einschränkung.
+ */
+export function hiddenGuardianSpaces(
+  list: readonly string[] | null,
+  spaces: readonly ScopeSpace[],
+  guardianIds: ReadonlySet<string>,
+): { id: string; name: string }[] {
+  if (list === null) return [];
+  const allowed = new Set(list);
+  return spaces
+    .filter((space) => space?.id && !allowed.has(space.id) && spaceHasAnyDevice(space, guardianIds))
+    .map((space) => ({ id: space.id, name: typeof space.name === "string" ? space.name : "" }));
 }
 
 /** Die Häuser dieses Geräts, roh gelesen. Unlesbar → keine. */

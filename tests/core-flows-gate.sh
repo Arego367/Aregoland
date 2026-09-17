@@ -7934,7 +7934,9 @@ SMOKE_TESTS=(
   #        Topf weist null ab -> 1d. Seit 1774h auch die Regel „nur gemeinsame
   #        Haeuser" (Teil 2): Haeuser ohne Verwalter nicht zugefuegt -> 2a+2b;
   #        Geschwister-Geraete ignoriert -> 2a+2c; Kind-Filter roh -> 2b;
-  #        Angebot als eigene Menge -> 2d.
+  #        Angebot als eigene Menge -> 2d. Teil 3 (1774f): der Hinweis steht nur,
+  #        wenn ein gemeinsames Haus wirklich fehlt — auch ungeteilte Haeuser als
+  #        fehlend gezaehlt -> 3a+3b.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~1 s.
   tests/kalender-ebenen-verwalter.smoke.mjs
 
@@ -9066,8 +9068,13 @@ PLAYWRIGHT_TESTS=(
   #       wird angeboten, alles gewaehlt heisst keine Liste (Spiegel), ohne
   #       gemeinsames Haus sagt der Reiter es; beim Kind stehen in der Verfassung
   #       der Messung beide Termine wieder, die Gegenprobe (Verwalterin in der
-  #       Schulklasse) blendet genau den einen aus. Gegenproben: Kind-Filter roh
-  #       -> 2 rot; Angebot aus allen Verwalter-Haeusern -> 1 rot. ~35 s.
+  #       Schulklasse) blendet genau den einen aus. Dazu der Grund beim Kind
+  #       (P14): im Kalender nennt ein Hinweis das ausgeblendete Haus und wer es
+  #       einblenden kann, und fehlt, wenn nichts fehlt; in den Einstellungen
+  #       steht er statt „Keine Haus-Termine", wenn nur der Filter die Liste
+  #       leert. Gegenproben: Kind-Filter roh -> 2 rot; Angebot aus allen
+  #       Verwalter-Haeusern -> 1 rot; Hinweis im Kalender entfernt -> 1 rot;
+  #       Leer-Text ohne Filter-Pruefung -> 1 rot. ~50 s.
   tests/kalender-verwalter-ausschnitt.spec.ts
   # EIN LESE-WEG LOESCHT NICHTS (1775) — der Kalender-Filter wirkt nur auf die
   #       Anzeige, die Ebenen-Eintraege des Kindes samt Wahl bleiben liegen. Seit

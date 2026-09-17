@@ -16,6 +16,10 @@ import { test, expect, type Page } from '@playwright/test';
  *  3. Der Kalender des Kindes in der Verfassung der Messung zeigt beide Termine
  *     wieder; die Gegenprobe mit der Verwalterin in der Schulklasse blendet
  *     genau diesen aus.
+ *  4. Der Grund steht dort, wo Termine fehlen (P14): im Kalender nennt der
+ *     Hinweis das ausgeblendete Haus und wer es wieder einblenden kann — und
+ *     fehlt, wenn nichts fehlt. In den Einstellungen behauptet eine leere Liste
+ *     nicht mehr „Keine Haus-Termine", wenn nur der Filter sie leert.
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
@@ -103,4 +107,41 @@ test('Kind, Gegenprobe: ist die Verwalterin in der Schulklasse, wirkt ihre Liste
   await openDays(page);
   await expect(page.getByText('Training').first()).toBeVisible();
   await expect(page.getByText('Wandertag')).toHaveCount(0);
+});
+
+const GRUND_SCHULE = 'Termine aus dem Haus „Schulklasse 4b“ sind für dich ausgeblendet. Wieder einblenden kann nur dein Verwalter. Eingestellt von Mama.';
+
+test('Kind: der Grund steht im Kalender, mit Haus und Verwalterin', async ({ page }) => {
+  await page.goto('/');
+  await call(page, 'mountChild', { list: ['sp-1'], guardianInSchool: true });
+  await expect(page.locator(HOST).getByRole('status').filter({ hasText: GRUND_SCHULE })).toBeVisible();
+});
+
+test('Kind, Gegenprobe: fehlt nichts, steht kein Grund im Kalender', async ({ page }) => {
+  await page.goto('/');
+  await call(page, 'mountChild', { list: ['sp-1'] });
+  await openDays(page);
+  await expect(page.getByText('Wandertag').first()).toBeVisible();
+  await expect(page.getByText('sind für dich ausgeblendet', { exact: false })).toHaveCount(0);
+});
+
+test('Kind, Einstellungen: alles ausgeblendet → Grund statt „Keine Haus-Termine“', async ({ page }) => {
+  await page.goto('/');
+  await call(page, 'mountChild', { list: [], guardianEverywhere: true, settings: true });
+  await page.locator(HOST).getByRole('button', { name: /Haus-Termine im Alltag/ }).click();
+  await expect(page.getByText('Termine aus den Häusern „Schulklasse 4b“, „Fussball Jugend“ sind für dich ausgeblendet.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Keine Haus-Termine', { exact: false })).toHaveCount(0);
+});
+
+test('Kind, Einstellungen, Gegenprobe: wirklich keine Häuser → „Keine Haus-Termine“ bleibt', async ({ page }) => {
+  await page.goto('/');
+  await call(page, 'mountChild', { list: null, settings: true });
+  await page.evaluate(() => {
+    localStorage.setItem('aregoland_spaces', '[]');
+    localStorage.setItem('aregoland_calendar_layers', '[]');
+    window.dispatchEvent(new Event('aregoland-calendar-layers-changed'));
+  });
+  await page.locator(HOST).getByRole('button', { name: /Haus-Termine im Alltag/ }).click();
+  await expect(page.getByText('Keine Haus-Termine', { exact: false })).toBeVisible();
+  await expect(page.getByText('sind für dich ausgeblendet', { exact: false })).toHaveCount(0);
 });

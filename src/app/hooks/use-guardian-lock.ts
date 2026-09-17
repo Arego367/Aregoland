@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from "react";
 import { useTranslation } from "@/i18n/react";
 import { getVerwalter } from "@/app/auth/identity";
 import { guardianName } from "@/app/lib/guardian-name";
+import { SPACES_CHANGED_EVENT } from "@/app/lib/spaces-events";
 import {
   GUARDIAN_LOCKS_EVENT,
   guardianLockSetterId,
@@ -32,6 +33,8 @@ export interface GuardianLockInfo {
   locked: boolean;
   /** Fertiger Hinweis-Text (was gilt + wer es gesetzt hat), sonst `null`. */
   hint: string | null;
+  /** Nur der Teil „wer es gesetzt hat" („Eingestellt von Mama."), sonst `null`. */
+  by: string | null;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -40,7 +43,10 @@ function subscribe(onChange: () => void): () => void {
   window.addEventListener("aregoland-child-settings-changed", onChange);
   window.addEventListener("aregoland-child-settings-update", onChange);
   window.addEventListener("aregoland-family-refresh", onChange);
+  // `visible_spaces` hängt an den Mitglieder-Listen der Häuser (1774).
+  window.addEventListener(SPACES_CHANGED_EVENT, onChange);
   return () => {
+    window.removeEventListener(SPACES_CHANGED_EVENT, onChange);
     window.removeEventListener(GUARDIAN_LOCKS_EVENT, onChange);
     window.removeEventListener("aregoland-fsk-updated", onChange);
     window.removeEventListener("aregoland-child-settings-changed", onChange);
@@ -54,12 +60,12 @@ export function useGuardianLock(kategorie: GuardianLockCategory): GuardianLockIn
   const getSnapshot = useCallback(() => isGuardianLocked(kategorie), [kategorie]);
   const locked = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
-  if (!locked) return { locked: false, hint: null };
+  if (!locked) return { locked: false, hint: null, by: null };
 
   const guardians = getVerwalter();
   const name = guardianName(guardianLockSetterId(kategorie, guardians), guardians);
   const by = name
     ? t("settings.guardianLock.byNamed", { name })
     : t("settings.guardianLock.by");
-  return { locked: true, hint: `${t(`settings.guardianLock.${kategorie}`)} ${by}` };
+  return { locked: true, hint: `${t(`settings.guardianLock.${kategorie}`)} ${by}`, by };
 }
