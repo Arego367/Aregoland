@@ -43,6 +43,17 @@
 //       ebenso schnell.
 //   C4. Der Topf hängt an der Beziehung, nicht an `kind`: ein Fremder mit
 //       `kind:'family'` bleibt über der Grenze still.
+//
+// D — DIE REIHENFOLGE. Getragen wird „keine Auskunft" nicht von einer Stoppuhr,
+//     sondern davon, dass die Antwort an einen fremden Absender geschrieben ist,
+//     BEVOR es irgendeine Frage an das Ziel gibt: `res.end` gibt die Bytes in
+//     Node 22 noch im Aufruf an den Socket (gemessen: 500 ms synchrone Arbeit
+//     direkt danach verzögern die Antwort beim Client nicht). Was danach kommt,
+//     kann an Text und Zeit nichts mehr ändern. Eine Frage, die davor rutscht,
+//     sähe A2 und C3 dagegen nicht — sie kostet Mikrosekunden. Darum steht die
+//     Reihenfolge hier als Text-Prüfung am Handler:
+//   D1. Im Block `POST /push/wakeup` steht die Antwort `{ ok: true }` vor der
+//       Sperr-Frage, der Token-Abfrage und der Verwalter-Frage.
 //   Die Grenze des Paar-Topfs (WAKEUP_BOND_AUDIBLE_PER_PAIR = 10 je 30 min)
 //   steht hier NICHT: der Absender-Topf lässt nur 5 je Minute durch, zehn
 //   Töne von einem Gerät bräuchten drei Minuten Lauf.
@@ -54,7 +65,7 @@
 
 import { spawn } from 'child_process';
 import { createServer } from 'http';
-import { unlinkSync, existsSync } from 'fs';
+import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import crypto, { webcrypto } from 'crypto';
@@ -358,6 +369,22 @@ try {
     for (let i = 0; i < 4; i++) await stranger(guardian.id, 'family');
     assertEq(await waitFor(() => to(guardian.id).length === before + 4), true, 'angekommen');
     assertEq(to(guardian.id).slice(before).filter((a) => a.payload.quiet !== true).length, 0, 'Fremder hörbar');
+  });
+  await check('D1 die Antwort an einen Fremden steht im Handler vor jeder Frage an das Ziel', async () => {
+    const src = readFileSync(resolve(__dirname, 'server.js'), 'utf8');
+    const start = src.indexOf("if (req.method === 'POST' && req.url === '/push/wakeup')");
+    const end = src.indexOf("if (req.method === 'POST' && req.url === '/push/sync-wakeup')", start);
+    if (start < 0 || end < 0) throw new Error('Handler nicht gefunden');
+    const block = src.slice(start, end);
+    const at = (needle) => {
+      const i = block.indexOf(needle);
+      if (i < 0) throw new Error(`nicht im Handler: ${needle}`);
+      return i;
+    };
+    const reply = at("if (!isSelf) {\n        res.writeHead(200, { 'Content-Type': 'application/json' });\n        res.end(JSON.stringify({ ok: true }));");
+    for (const q of ['isContactBanned(', 'FROM push_tokens', 'isWakeupGuardianBond(', 'takeRateSlot(wakeupAudibleByTarget']) {
+      if (at(q) < reply) throw new Error(`${q} steht vor der Antwort`);
+    }
   });
 } catch (err) {
   crashed = true;
