@@ -798,26 +798,46 @@ export function readRosterAckId(peer: string, id: string): { target: string; att
 }
 
 /**
- * Die Vorstell-Notiz eines Ziels wegnehmen — und mit ihr die wartenden Aufträge.
+ * Does this order belong to a circle? It does when it carries the circle it was
+ * sent in (`order.groupId` — written by `chats.ts` for circle text).
  *
- * Gerufen, wenn ein Mensch entfernt wird. Zwei Gründe, und der zweite wiegt
- * mehr: die Tatsache VERALTET (die Gegenseite vergisst unsere Liste, unsere
- * Notiz behauptete weiter, sie könne uns zuordnen — das Tor stünde auf einer
- * Tatsache offen, die es nicht mehr gibt), und ohne das Wegnehmen entstünde
- * eine Liste jeder Kennung, der wir uns je vorgestellt haben, ohne Frist, auf
- * allen eigenen Geräten (**R6**).
- *
- * Wer einen Menschen entfernt, schickt ihm nichts mehr — darum fallen die
- * Aufträge im selben Zug.
+ * Read from the order, not from {@link DeliveryOrder.kind}: an order from a
+ * newer version can carry a row this one does not know, and it still names
+ * its circle (**P18**).
  */
-export function forgetTarget(target: string): void {
+export function isCircleOrder(order: DeliveryOrder): boolean {
+  const groupId = (order.order as { groupId?: unknown } | undefined)?.groupId;
+  return typeof groupId === "string" && groupId !== "";
+}
+
+/**
+ * Take away a target's introduction note — and the orders waiting for it,
+ * except those the caller keeps.
+ *
+ * Called when a person is removed. Two reasons for the note, and the second
+ * weighs more: the fact GOES STALE (the far side forgets our list, our note
+ * would keep claiming it can place us — the gate would stand open on a fact
+ * that no longer exists), and without taking it away a list of every
+ * identifier we ever introduced ourselves to would grow, without a deadline,
+ * on all our own devices (**R6**).
+ *
+ * **WHICH ORDERS GO IS THE CALLER'S TO SAY** (1875), and the parameter is
+ * required on purpose. The pot holds orders for several relations at once — a
+ * 1:1 text and a circle text to the same device lie side by side — and it
+ * knows none of them. A queue ends with the relation it serves: removing a
+ * contact ends the 1:1 orders, and it does not end a shared circle, which keeps
+ * sending to its members. Emptying everything here would silently drop what
+ * the circle already accepted (**P16**). A caller that really means all of them
+ * says so (`() => false`).
+ */
+export function forgetTarget(target: string, keep: (order: DeliveryOrder) => boolean): void {
   if (!target) return;
   const all = readIntros();
   const rest = all.filter((i) => i.id !== target);
   if (rest.length !== all.length && writeLocal(INTRO_KEY, JSON.stringify(rest))) {
     syncRemove(POT_DELIVERY_INTRO, target);
   }
-  removeOrders(target, loadOrders(target).map((o) => o.receipt));
+  removeOrders(target, loadOrders(target).filter((o) => !keep(o)).map((o) => o.receipt));
 }
 
 /**

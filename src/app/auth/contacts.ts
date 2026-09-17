@@ -6,7 +6,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { deleteSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { removeContactRoster, deleteContactDeviceRosters } from "@/app/lib/contact-device-rosters";
-import { forgetTarget } from "@/app/lib/delivery-queue";
+import { forgetTarget, isCircleOrder } from "@/app/lib/delivery-queue";
 import { clearGuardianTarget, clearGuardianTargets, clearServerVerbuende } from "@/app/lib/signal/guardian-targets";
 import { deleteContactNote, deleteAllContactNotes } from "@/app/lib/contact-notes";
 import { registerContactBan, revokeContactBan } from "@/app/lib/contact-bans";
@@ -355,7 +355,11 @@ function internalRemoveContact(deviceId: string): boolean {
   // sind (`person-queues.ts`). Beides VOR dem Früh-Return: die weiteren Geräte
   // eines Menschen werden über ihre Kennung entfernt, sind aber nie eigene
   // Kontakt-Zeilen — was an sie wartet, bliebe sonst liegen.
-  forgetTarget(deviceId);
+  // 1875e: Die KREIS-Aufträge bleiben. Wer einen Kontakt entfernt, beendet die
+  // 1:1-Beziehung, nicht einen gemeinsamen Kreis — der schickt weiter an seine
+  // Mitglieder (`buildGroupRecipients` liest die Mitglieder-Liste, nicht die
+  // Kontakte). Eine Warteschlange endet mit der Beziehung, der sie dient.
+  forgetTarget(deviceId, isCircleOrder);
   forgetPersonQueues(deviceId);
   const all = loadContacts();
   const filtered = all.filter((c) => c.deviceId !== deviceId);

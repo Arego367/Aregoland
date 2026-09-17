@@ -11,7 +11,7 @@ import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState }
 import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
-  targetsWithOrders, updateOrder, type DeliveryOrder,
+  targetsWithOrders, updateOrder, isCircleOrder, type DeliveryOrder,
 } from "@/app/lib/delivery-queue";
 import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
 import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
@@ -951,11 +951,15 @@ export async function moveGroupPendingFilesLocal(from: string, to: string): Prom
   return moved;
 }
 
-/** Löscht die gesamte Pending-Queue eines Rooms */
+/**
+ * Clears the waiting 1:1 texts of a pair room — the circle texts to the same
+ * device stay (1875e): they belong to the circle, whose history lives under
+ * the circle id and is not touched by clearing a pair room.
+ */
 export function clearPendingMessages(roomId: string): void {
   const target = targetOfRoom(roomId);
   if (!target) return;
-  removeOrders(target, textOrders(target).map((o) => o.receipt));
+  removeOrders(target, textOrders(target).filter((o) => !isCircleOrder(o)).map((o) => o.receipt));
 }
 
 /**
@@ -1251,16 +1255,14 @@ export async function pendingFileHasBytes(f: Pick<PendingFile, 'fileData' | 'med
   return !!f.fileData;
 }
 
-/** Löscht die gesamte Datei-Wiederhol-Queue eines Rooms */
-export function clearPendingFiles(roomId: string): Promise<void> {
-  return withFileQueueLock(roomId, () => idbPutFiles(roomId, []));
-}
-
 /**
  * Only the DIRECT files of a pair room — the circle files to the same device
- * stay (1875, `person-queues.ts`): a removed contact can still share a circle,
- * and the circle keeps delivering to its members. Writes only when there was a
- * direct file to take away.
+ * stay (1875): a removed contact can still share a circle, and the circle keeps
+ * delivering to its members; clearing a pair room's history is no act on a
+ * circle either. Writes only when there was a direct file to take away.
+ *
+ * There is deliberately no „clear all files of a room" beside it any more —
+ * its one caller was {@link clearChatLocal}, and it took the circle files along.
  */
 export function clearDirectPendingFiles(roomId: string): Promise<void> {
   return withFileQueueLock(roomId, async () => {
@@ -1299,6 +1301,16 @@ export function clearPendingChatClear(roomId: string): void {
  * Wird sowohl beim eigenen „Nur lokal/Für beide löschen" als auch beim
  * Empfang eines `chat_clear`-Signals vom Peer aufgerufen.
  *
+ * 1875e: THE CIRCLE ENTRIES OF A PAIR ROOM STAY — circle text and circle
+ * files waiting for this device. None of the pair-room callers acts on a
+ * circle: removing a contact (`person-purge.ts`, `contact-tombstone-prune.ts`)
+ * ends the 1:1 relation, and deleting the 1:1 history (`ChatScreen.tsx`, or the
+ * peer's `chat_clear` in `use-p2p-handlers.ts`) deletes the 1:1 conversation —
+ * the circle post's history lives under the circle id. For the peer's
+ * `chat_clear` it is sharper still: the other person would decide over MY
+ * circle post (**P9**). A circle room passed in (`group-teardown.ts`) finds no
+ * pair-room entries at all.
+ *
  * Die Bytes der Bilder und Sprachnachrichten liegen NICHT im Verlauf, sondern
  * im Medien-Speicher (`chat-media.ts`) — den Verlauf zu löschen räumt sie also
  * nicht mit weg. Ohne diesen Griff bliebe von einem gelöschten Chat genau das
@@ -1314,7 +1326,7 @@ export function clearChatLocal(roomId: string): void {
   clearHistory(roomId);
   clearPendingMessages(roomId);
   clearEditPending(roomId);        // wartende Text-Korrekturen mit-räumen
-  void clearPendingFiles(roomId);  // 454br/454by — async (IndexedDB), Cleanup
+  void clearDirectPendingFiles(roomId);  // 454br/454by — async (IndexedDB); 1875e: circle files stay
   clearContactHistory(roomId);     // 802 (4.77): Sende-Historie mit-räumen
   void deleteChatMedia(mediaIds);
 }

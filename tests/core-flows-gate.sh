@@ -6795,6 +6795,16 @@ SMOKE_TESTS=(
   # entfernt -> 21 rot; Raeumen hinter den Frueh-Return -> 8 rot; Datei-Raeumen
   # nimmt die Kreis-Datei mit -> 2 rot; Kontakt-Outbox fuer alle Ziele geraeumt
   # -> 1 rot; Aufruf in App.tsx entfernt -> 1 rot.
+  # Und die andere Haelfte (1875e): eine Warteschlange endet mit der Beziehung,
+  # der sie dient. Ein entfernter Kontakt bleibt im Kreis, und der Kreis schickt
+  # weiter an ihn — Kreis-Text im Topf und Kreis-Datei im Paar-Raum bleiben auf
+  # jedem Weg liegen (lokal, Loesch-Notiz, zweites Geraet, Knopf-Weg
+  # `purgePersonLocally`, „Verlauf loeschen"), und der Nachsende-Lauf liest sie
+  # wirklich (Raum in der Wieder-Online-Runde, Tor offen, Mitgliedschaft statt
+  # Kontakt gefragt). Gegenproben: Kreis-Text geht beim Entfernen mit -> 6 rot;
+  # Kreis-Erkennung immer ja -> 6 rot (die 1:1-Richtung); immer nein -> 7 rot;
+  # clearChatLocal nimmt alle Dateien -> 6 rot; clearPendingMessages nimmt den
+  # Kreis-Text -> 2 rot.
   tests/person-queues-forget.smoke.mjs
   # HAUPTGERAET-WAHL (717, 1257a) — WELCHES Geraet Hauptgeraet ist, entscheidet
   # keine Nutzer-Wahl und kein Server-Zustand, sondern eine reine Funktion, die

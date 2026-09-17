@@ -20,12 +20,28 @@
 //   7. App.tsx reicht das Raeumen im Modul-Rumpf herein, und contacts.ts
 //      importiert die Warteschlangen nicht (das schloss einen Lade-Kreis).
 //
+// Und die andere Haelfte der Regel (1875e): eine Warteschlange endet mit der
+// Beziehung, der sie dient. Ein entfernter Kontakt kann weiter im Kreis sein,
+// und der Kreis schickt weiter an ihn — also bleiben Kreis-Text (Topf) und
+// Kreis-Datei (Paar-Raum) auf JEDEM Weg liegen (Abschnitte 1-5), dazu:
+//   8. der echte Knopf-Weg `purgePersonLocally` (samt `clearChatLocal`);
+//   9. „Verlauf loeschen" im 1:1-Chat raeumt das 1:1 und laesst den Kreis;
+//  10. was liegen bleibt, liest der Nachsende-Lauf wirklich: der Raum steht in
+//      der Wieder-Online-Runde, der Kreis-Eintrag steht in seiner Warteschlange,
+//      das Tor laesst den Ersteller zustellen, und der Lauf fragt die
+//      Mitgliedschaft, nicht den Kontakt (gelesen — der Hook laeuft nur in der App).
+//
 // Gegenproben vor dem Eintragen (je im Baum belegt, danach zurueckgedreht):
 //   Aufruf aus internalRemoveContact entfernt            -> rot (1, 4, 5)
 //   Raeumen wieder HINTER den Frueh-Return               -> rot (4)
 //   Datei-Raeumen nimmt auch die Kreis-Datei             -> rot (3, 5)
 //   Kontakt-Outbox fuer ALLE Ziele geraeumt              -> rot (2)
 //   Aufruf in App.tsx entfernt                           -> rot (7)
+//   Kontakt-Entfernen raeumt den Kreis-Text mit (keep weg) -> rot (3, 4, 5, 8, 10)
+//   Kreis-Erkennung sagt immer „Kreis" (1:1 bleibt)      -> rot (1, 4, 5, 8, 9, 10)
+//   Kreis-Erkennung sagt nie „Kreis"                     -> rot (3, 4, 5, 8, 9, 10)
+//   clearChatLocal nimmt wieder alle Dateien             -> rot (3, 4, 5, 8, 9, 10)
+//   clearPendingMessages nimmt wieder den Kreis-Text     -> rot (8, 9)
 //
 // Laeuft als:  npx tsx tests/person-queues-forget.smoke.mjs
 
@@ -91,7 +107,9 @@ const ANNA = "b1b1b1b1b1b1b1b1b1b1b1b1";        // Kontakt, wird entfernt
 const ANNA_TABLET = "b2b2b2b2b2b2b2b2b2b2b2b2"; // Annas zweites Geraet — keine Kontakt-Zeile
 const BEN = "c1c1c1c1c1c1c1c1c1c1c1c1";         // Kontakt, bleibt
 const LEER = "d1d1d1d1d1d1d1d1d1d1d1d1";        // Kontakt ohne jede Warteschlange
-const GRUPPE = "grp_kreis_1875";
+const GRUPPE = "group-kreis-1875";
+const CARL = "e1e1e1e1e1e1e1e1e1e1e1e1";         // Kontakt, ueber den Knopf-Weg entfernt
+const DORA = "f1f1f1f1f1f1f1f1f1f1f1f1";         // Kontakt, nur der 1:1-Verlauf wird geloescht
 
 const raum = (a, b) => [a, b].sort().join(":");
 
@@ -130,6 +148,7 @@ async function saeen(target) {
   outbox.addContactOutbox({ kind: "sym-pairing", targetDeviceId: target, queuedAt: Date.now() });
   outbox.addContactOutbox({ kind: "contact-share", targetDeviceId: target, queuedAt: Date.now() });
   chats.savePendingMessage(r, `t-${target}`, "Hallo");
+  chats.savePendingMessage(r, `k-${target}`, "an den Kreis", GRUPPE);
 }
 
 /** Was an ein Geraet wartet, je Warteschlange. */
@@ -145,7 +164,10 @@ async function stand(target) {
     terminRuecklauf: resync.loadCalendarResync(r) ? 1 : 0,
     fuerBeideLoeschen: chats.hasPendingChatClear(r) ? 1 : 0,
     kontaktOutbox: outbox.getContactOutboxForTarget(target).length,
-    topf: q.loadOrders(target).length,
+    // Gezaehlt an der Kennung, die `saeen` vergibt — NICHT mit `isCircleOrder`:
+    // sonst maesse der Lauf die Kreis-Erkennung mit sich selbst.
+    topf: q.loadOrders(target).filter((o) => o.receipt.startsWith("t-")).length,
+    kreisText: q.loadOrders(target).filter((o) => o.receipt.startsWith("k-")).length,
   };
 }
 const OHNE_KREIS = ["datei", "korrektur", "frage", "ja", "terminRuecklauf", "fuerBeideLoeschen", "topf"];
@@ -161,7 +183,7 @@ await saeen(BEN);
 // Ohne das maessen die Nullen unten nichts.
 for (const [wer, id] of [["Anna", ANNA], ["Annas Tablet", ANNA_TABLET], ["Ben", BEN]]) {
   const s = await stand(id);
-  ok(OHNE_KREIS.every((k) => s[k] >= 1) && s.kreisDatei === 1 && s.kontaktOutbox === 2,
+  ok(OHNE_KREIS.every((k) => s[k] >= 1) && s.kreisDatei === 1 && s.kreisText === 1 && s.kontaktOutbox === 2,
     `Vorbedingung ${wer}: jede Warteschlange traegt etwas (${JSON.stringify(s)})`);
 }
 
@@ -173,12 +195,13 @@ await new Promise((r) => setTimeout(r, 20));
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `1: Anna entfernt → ${k} ist leer`);
   // ── 3. Die Kreis-Datei bleibt ─────────────────────────────────────────────
   ok(s.kreisDatei === 1, "3: die Kreis-Datei an Anna bleibt — der Kreis endet nicht mit dem Kontakt");
+  ok(s.kreisText === 1, "3: und der Kreis-Text an Anna bleibt im Topf");
 }
 
 // ── 2. GEGENRICHTUNG: Ben behaelt alles ──────────────────────────────────────
 {
   const s = await stand(BEN);
-  ok(OHNE_KREIS.every((k) => s[k] >= 1) && s.kreisDatei === 1 && s.kontaktOutbox === 2,
+  ok(OHNE_KREIS.every((k) => s[k] >= 1) && s.kreisDatei === 1 && s.kreisText === 1 && s.kontaktOutbox === 2,
     `2: Ben ist unberuehrt (${JSON.stringify(s)})`);
 }
 
@@ -189,6 +212,7 @@ await new Promise((r) => setTimeout(r, 20));
   await new Promise((r) => setTimeout(r, 20));
   const s = await stand(ANNA_TABLET);
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `4: Annas Tablet entfernt → ${k} ist leer`);
+  ok(s.kreisText === 1 && s.kreisDatei === 1, "4: Kreis-Text und Kreis-Datei an das Tablet bleiben");
 }
 
 // ── 5. Ueber den Geraete-Abgleich: die Loesch-Notiz eines Schwestergeraets ───
@@ -204,6 +228,7 @@ await new Promise((r) => setTimeout(r, 20));
   const s = await stand(BEN);
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `5: ueber den Abgleich → ${k} ist leer`);
   ok(s.kreisDatei === 1, "5: und die Kreis-Datei bleibt auch hier");
+  ok(s.kreisText === 1, "5: und der Kreis-Text ebenso");
 }
 
 // ── 6. GEGENRICHTUNG: wo nichts wartet, entsteht nichts ──────────────────────
@@ -240,6 +265,68 @@ await new Promise((r) => setTimeout(r, 20));
   const kontakte = read("src/app/auth/contacts.ts");
   ok(!/from ["']@\/app\/lib\/(person-queues|chats|history-restore|calendar-resync|contact-outbox|edit-pending)["']/.test(kontakte),
     "7: contacts.ts importiert keine der Warteschlangen (kein Lade-Kreis)");
+}
+
+// ── 8. Der echte Knopf-Weg: purgePersonLocally (mit clearChatLocal) ──────────
+{
+  const { purgePersonLocally } = await import("../src/app/lib/person-purge.ts");
+  contacts.saveContact(kontakt(CARL, "Carl"));
+  await saeen(CARL);
+  const vorher = await stand(CARL);
+  ok(OHNE_KREIS.every((k) => vorher[k] >= 1) && vorher.kreisText === 1 && vorher.kreisDatei === 1,
+    `8: Vorbedingung — bei Carl liegt alles (${JSON.stringify(vorher)})`);
+  purgePersonLocally(CARL, { meDeviceId: ICH });
+  await new Promise((r) => setTimeout(r, 20));
+  const s = await stand(CARL);
+  ok(!contacts.loadContacts().some((c) => c.deviceId === CARL), "8: Carl ist entfernt");
+  for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `8: Knopf-Weg → ${k} ist leer`);
+  ok(s.kreisText === 1, "8: Knopf-Weg → der Kreis-Text an Carl bleibt");
+  ok(s.kreisDatei === 1, "8: Knopf-Weg → die Kreis-Datei an Carl bleibt");
+}
+
+// ── 9. „Verlauf loeschen" im 1:1-Chat — ein anderer Akt, dieselbe Grenze ─────
+{
+  contacts.saveContact(kontakt(DORA, "Dora"));
+  await saeen(DORA);
+  chats.clearChatLocal(raum(ICH, DORA));
+  await new Promise((r) => setTimeout(r, 20));
+  const s = await stand(DORA);
+  ok(contacts.loadContacts().some((c) => c.deviceId === DORA), "9: Vorbedingung — Dora bleibt Kontakt");
+  ok(s.datei === 0 && s.korrektur === 0 && s.topf === 0, `9: der 1:1-Verlauf ist geloescht samt 1:1-Warteschlangen (${JSON.stringify(s)})`);
+  ok(s.kreisText === 1 && s.kreisDatei === 1, "9: Kreis-Text und Kreis-Datei an Dora bleiben");
+}
+
+// ── 10. Was liegen bleibt, geht beim naechsten Kreis-Lauf wirklich hinaus ────
+{
+  const members = await import("../src/app/lib/menschen-group-members.ts");
+  members.saveGroupMembers(GRUPPE, [
+    { deviceId: ICH, displayName: "Ich", role: "owner" },
+    { deviceId: ANNA, displayName: "Anna", role: "member" },
+  ]);
+  const r = raum(ICH, ANNA);
+  ok(!contacts.loadContacts().some((c) => c.deviceId === ANNA), "10: Vorbedingung — Anna ist kein Kontakt mehr");
+  ok(members.loadGroupMembers(GRUPPE).some((m) => m.deviceId === ANNA), "10: Vorbedingung — Anna ist weiter im Kreis");
+  ok((await chats.getRoomsWithPending()).includes(r), "10: der Raum zu Anna steht in der Wieder-Online-Runde");
+  const text = chats.loadPendingMessages(r);
+  ok(text.length === 1 && text[0].msgId === `k-${ANNA}` && text[0].groupId === GRUPPE,
+    `10: der Nachsende-Lauf liest genau den Kreis-Text (${JSON.stringify(text.map((m) => m.msgId))})`);
+  const auftrag = q.loadOrders(ANNA).find((o) => o.receipt === `k-${ANNA}`);
+  ok(!!auftrag && q.mayIDeliver(auftrag, true) === true, "10: das Tor laesst dieses Geraet ihn zustellen");
+  const dateien = await chats.loadPendingFiles(r);
+  ok(dateien.length === 1 && dateien[0].groupId === GRUPPE, "10: und die Datei-Warteschlange liefert die Kreis-Datei");
+
+  // Der Lauf selbst (`flushPending` im Hook) fragt bei einem Kreis-Eintrag die
+  // MITGLIEDSCHAFT, nicht den Kontakt — sonst bliebe das Liegenlassen oben ohne
+  // Wirkung. Gelesen, eng abgegrenzt auf diesen einen Lauf.
+  const { readFileSync } = await import("node:fs");
+  const hook = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  const start = hook.indexOf("    async function flushPending(roomId: string) {");
+  const ende = hook.indexOf("\n    async function ", start + 10);
+  const lauf = start >= 0 && ende > start ? hook.slice(start, ende) : "";
+  ok(lauf.length > 2000, "10: flushPending ist gefunden und abgegrenzt");
+  ok(lauf.includes("loadGroupMembers(item.groupId)") && lauf.includes("loadGroupMembers(f.groupId)"),
+    "10: Kreis-Text und Kreis-Datei fragen die Mitgliedschaft");
+  ok(!/loadContacts\(|isRosterPeer\(/.test(lauf), "10: und der Lauf fragt nirgends nach dem Kontakt");
 }
 
 console.log(failed ? `\n${failed} Pruefung(en) rot.` : "\nAlle Pruefungen gruen.");

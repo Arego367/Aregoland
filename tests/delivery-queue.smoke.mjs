@@ -236,7 +236,7 @@ alsGeraet(HANDY);
 // ── 9) Die Vorstell-Notiz wird geraeumt (R6) ────────────────────────────────
 chats.savePendingMessage(raumHandy, "m-9", "wartet");
 ok(q.loadOrders(ZIEL).length === 1, "9a Vorbedingung: ein Auftrag wartet");
-q.forgetTarget(ZIEL);
+q.forgetTarget(ZIEL, () => false);
 ok(q.loadOrders(ZIEL).length === 0, "9b: wer einen Menschen entfernt, schickt ihm nichts mehr — der Auftrag ist weg");
 alsGeraet(TABLET);
 ok(q.mayIDeliver({ ...auftrag, createdBy: HANDY }) === false,
@@ -273,7 +273,7 @@ ok(q.loadOrders(ZIEL).length === 0,
 // GEGENPROBE: ein Auftrag, den es nie gab, kommt ueber denselben Weg sehr wohl an.
 q.deliveryOrderPot.applyUpsert({ ...spaeterVomTablet, id: q.orderId(ZIEL, "m-neu"), receipt: "m-neu" }, { live: true });
 ok(q.loadOrders(ZIEL).length === 1, "10d Gegenprobe: ein frischer Auftrag kommt ueber denselben Weg sehr wohl an");
-q.forgetTarget(ZIEL);
+q.forgetTarget(ZIEL, () => false);
 
 // ── 11) Keine fremde Uhr mehr im Topf (1817y) ───────────────────────
 chats.savePendingMessage(raumHandy, "m-11", "uhr");
@@ -288,7 +288,7 @@ const angekommen = q.loadOrders(ZIEL)[0];
 ok(angekommen.triedBy === undefined,
    "11a: ein fremder Zeitstempel wird gar nicht erst uebernommen — es gibt kein Feld mehr dafuer");
 ok(q.attemptsOf(angekommen) >= 1, "11b: der ZAEHLER kommt sehr wohl an (er ist die Spur, an der die Bremse haengt)");
-q.forgetTarget(ZIEL);
+q.forgetTarget(ZIEL, () => false);
 
 // ── 12) Der Umzug traegt den Zaehler (1817p, Fund 2) ────────────────────────
 localStorage.setItem("aregoland_pend_" + raumHandy, JSON.stringify([
@@ -353,7 +353,7 @@ ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zei
 // Jede andere Quittung wird ueber den RAUM zugeordnet, in dem sie ankam — hier
 // gefahren statt gelesen.
 alsGeraet(HANDY);
-q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
+q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
 const raumFremd = [HANDY, FREMD].sort().join(":");
 chats.savePendingMessage(raumHandy, "an-ben", "fuer Ben");
 chats.savePendingMessage(raumFremd, "an-mallory", "fuer Mallory");
@@ -369,7 +369,7 @@ ok(q.loadOrders(ZIEL).length === 1,
 ok(chats.removePendingMessages(raumHandy, ["an-ben"]).length === 1,
    "14d Gegenprobe: auf BENS Leitung raeumt dieselbe Kennung sehr wohl");
 ok(q.loadOrders(FREMD).length === 1, "14e: und Mallorys eigene Zustellung ist davon unberuehrt");
-q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
+q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
 
 // Dasselbe fuer die zweite Quittungs-Familie (`pkt_ack` → Aufgaben/Termine),
 // damit die Antwort nicht nur fuer den Text gilt: auch sie ist raum-gekeyt.
@@ -431,7 +431,7 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   alsGeraet(HANDY);
   ok(q.mayIDeliver(ohneZeile) === true,
      "14m Gegenprobe: ihr eigenes Geraet stellt sie unveraendert zu — also genau wie heute");
-  q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
+  q.forgetTarget(ZIEL, () => false); q.forgetTarget(FREMD, () => false);
 
   // ── 15) Eine unbekannte Zeile ist STUMM, nicht giftig (1817ao) ────────────
   //
@@ -456,7 +456,7 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
      "15c: … und der Text-Auftrag daneben bekommt seine Frist trotzdem");
   ok(q.loadOrders(ZIEL).find((o) => o.receipt === "z-1")?.triesUntil === undefined,
      "15d: der unbekannte selbst bekommt KEINE geratene Frist (A17)");
-  q.forgetTarget(ZIEL);
+  q.forgetTarget(ZIEL, () => false);
 
   // ── 16) Die Spalte `family` trennt wirklich (1817an) ──────────────────
   //
@@ -479,7 +479,7 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   chats.removePendingMessages(raumHandy, ["f-text"]);
   ok(tasks.loadTaskPending(raumHandy).length === 1 && kalender.loadCalendarPending(raumHandy).length === 1,
      "16f Gegenprobe: die Text-Quittung laesst Aufgabe und Termin stehen");
-  q.forgetTarget(ZIEL);
+  q.forgetTarget(ZIEL, () => false);
 
   // ── 17) REGEL 1: wer auf den eigenen Sende-Erfolg raeumt, reist nicht ─────
   //
@@ -519,7 +519,7 @@ q.forgetTarget(ZIEL); q.forgetTarget(FREMD);
   ok(q.mayIDeliver({ ...fremdesGeraet, kind: "call" }) === false,
      "17e: `call` wartet gar nicht (`parkAt: none`) — es gibt nichts zu uebernehmen");
   alsGeraet(HANDY);
-  q.forgetTarget(ZIEL);
+  q.forgetTarget(ZIEL, () => false);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
