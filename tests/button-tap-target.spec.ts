@@ -58,6 +58,10 @@ test.use({ viewport: { width: 390, height: 844 } });
 for (const dark of [false, true]) {
   test(`Knopf haelt sein Tap-Ziel — ${dark ? 'Dunkel' : 'Hell'}`, async ({ page }) => {
     await page.goto('/');
+    // Erst messen, wenn die App gerendert hat: ihre Stile kommen mit dem App-Modul,
+    // und das laedt erst nach dem Geraete-Tresor (Card 0.88). Direkt nach `goto`
+    // gemessen, lag das Ergebnis vor den Stilen — mit 30-40 ms mehr Startzeit rot.
+    await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 60_000 });
     const masse = await page.evaluate(async ({ modul, isDark }) => {
       const m = (await import(modul)) as MountModule;
       const out = await m.messen(isDark);

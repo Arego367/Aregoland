@@ -36,7 +36,7 @@
  * Eintrag, heißt die Antwort „fehlt", und es wird nachgesendet wie vorher.
  */
 
-import { writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
 import { longestDeadlineMs } from "@/app/lib/delivery-pipeline";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
@@ -476,7 +476,7 @@ function sweepIssued(now: number): void {
   if (now - lastIssuedSweep < ISSUED_ACK_SWEEP_MS) return;
   lastIssuedSweep = now;
   try {
-    for (const key of Object.keys(localStorage)) {
+    for (const key of localStorageKeys()) {
       if (!key.startsWith(ISSUED_ACK_PREFIX)) continue;
       const roomId = key.slice(ISSUED_ACK_PREFIX.length);
       const raw = localStorage.getItem(key);

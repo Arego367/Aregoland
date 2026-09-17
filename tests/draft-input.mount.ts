@@ -119,7 +119,7 @@ export function storedDraft(key: string): string | null {
 }
 
 export function clearStoredDrafts(): void {
-  for (const k of Object.keys(localStorage)) {
+  for (const k of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string) /* not Object.keys: behind the device vault (0.88) that lists sealed names */) {
     if (k.startsWith('aregoland_draft:')) localStorage.removeItem(k);
   }
 }

@@ -68,6 +68,10 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 async function messen(page: import('@playwright/test').Page, grund: Grund | null): Promise<Befund> {
   await page.goto('/');
+  // Erst messen, wenn die App gerendert hat: ihre Stile kommen mit dem App-Modul,
+  // und das laedt erst nach dem Geraete-Tresor (Card 0.88). Direkt nach `goto`
+  // gemessen, lag das Ergebnis vor den Stilen — mit 30-40 ms mehr Startzeit rot.
+  await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 60_000 });
   return page.evaluate(async ({ modul, g }) => {
     const m = (await import(modul)) as MountModule;
     const out = await m.messen(g);
@@ -123,6 +127,10 @@ test('Die fünf Gründe sagen fünf verschiedene Sachen', async ({ page }) => {
   // prüft eine BEZIEHUNG zwischen den Werten und hängt an keinem Wortlaut.
   // Wer Tabelle und `switch` gemeinsam verflacht, wird hier rot.
   await page.goto('/');
+  // Erst messen, wenn die App gerendert hat: ihre Stile kommen mit dem App-Modul,
+  // und das laedt erst nach dem Geraete-Tresor (Card 0.88). Direkt nach `goto`
+  // gemessen, lag das Ergebnis vor den Stilen — mit 30-40 ms mehr Startzeit rot.
+  await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 60_000 });
   const texte = await page.evaluate(async (modul) => {
     const m = (await import(modul)) as MountModule;
     return m.alleTexte();

@@ -122,7 +122,7 @@ test('Rückzugs-Handler wecken still (kind revoke) und puffern das Paket', async
     const ofFamily = (family: string): string[] =>
       orders.filter((o) => o.family === family).map((o) => String(o.order?.kind));
     const collect = (prefix: string): string[] =>
-      Object.keys(localStorage)
+      Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string) /* not Object.keys: behind the device vault (0.88) that lists sealed names */
         .filter((k) => k.startsWith(prefix))
         .flatMap((k) => (JSON.parse(localStorage.getItem(k) || '[]') as Array<{ kind: string }>).map((i) => i.kind));
     return {

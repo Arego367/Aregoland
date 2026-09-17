@@ -61,7 +61,7 @@ function speicherVollMachen(): number {
 
 function ballastWeg(): void {
   try {
-    for (const key of Object.keys(localStorage)) {
+    for (const key of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string) /* not Object.keys: behind the device vault (0.88) that lists sealed names */) {
       if (key.startsWith(BALLAST_PREFIX)) localStorage.removeItem(key);
     }
   } catch { /* gesperrt — dann liegt dort auch nichts */ }

@@ -6,12 +6,15 @@
  * App.tsx erzeugt ohne `aregoland_identity` still ein NEUES Konto. Wäre die
  * Rückholung später dran, wäre der alte Stand in dem Moment schon überbaut.
  *
- * Ablauf: Nur in der Tauri-Hülle, und nur wenn `aregoland_identity` im
- * localStorage FEHLT (leer/geräumt). Dann alle Spiegel-Dateien (`kv/…`, Datei-
- * name = base64url des Schlüssels) über die app_storage-Commands lesen und —
- * NUR wenn der Spiegel eine Identität enthält und ALLE Dateien lesbar waren —
- * komplett in den localStorage zurückspielen (ganz oder gar nicht; ein halber
- * Stand wäre schlimmer als ein leerer). Ein bewusst geleertes Konto holt nichts
+ * Ablauf: Nur in der Tauri-Hülle, und nur wenn im localStorage weder der
+ * Tresor-Kopf noch `aregoland_identity` liegt (leer/geräumt). Dann alle
+ * Spiegel-Dateien (`kv/…`, Dateiname = base64url des gespeicherten Namens) über
+ * die app_storage-Commands lesen und — NUR wenn der Spiegel einen Anker enthält
+ * (Tresor-Kopf, oder die Identität eines Spiegels von vor dem Tresor) und ALLE
+ * Dateien lesbar waren — komplett in den localStorage zurückspielen (ganz oder
+ * gar nicht; ein halber Stand wäre schlimmer als ein leerer). Zurückgespielt
+ * wird roh, so wie es im Browser-Speicher lag: versiegelt; geöffnet wird es
+ * danach vom Tresor (`0 App Modul.md` 0.88). Ein bewusst geleertes Konto holt nichts
  * zurück: wipeLocalAccount() räumt den Spiegel VOR dem Reload (storage-mirror.ts).
  *
  * Scheitert die Rückholung mit Fehler, wird `window.__aregolandRestoreFailed`
@@ -86,7 +89,10 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
   const w = window as unknown as Record<string, unknown>;
   if (!(w.__TAURI_INTERNALS__ ?? w.__TAURI__)) return; // Browser/PWA: nichts zu tun
   try {
-    if (localStorage.getItem(IDENTITY_KEY) !== null) return; // Bestand da → normaler Boot
+    // Läuft VOR dem Tresor (0.88): hier wird roh gelesen. Bestand da heißt
+    // Tresor-Kopf da — oder, bei einem Stand von vor dem Tresor, die Identität.
+    if (localStorage.getItem(VAULT_HEADER_KEY) !== null) return;
+    if (localStorage.getItem(IDENTITY_KEY) !== null) return;
   } catch {
     return; // localStorage gesperrt — hier ist nichts zu retten
   }
@@ -97,10 +103,11 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
     const real = files.filter((f) => !f.endsWith(".part"));
     if (real.length === 0) return; // kein Spiegel (Erstinstallation oder bewusst geräumt)
 
-    // Erst ALLES lesen und entschlüsseln der Namen — geschrieben wird unten in
-    // einem Rutsch, und nur wenn die Identität dabei ist.
+    // Erst ALLES lesen — geschrieben wird unten in einem Rutsch, und nur wenn
+    // der Anker dabei ist: der Tresor-Kopf (versiegelter Spiegel) oder die
+    // Identität (Klartext-Spiegel von vor dem Tresor).
     const entries: Array<[string, string]> = [];
-    let hasIdentity = false;
+    let hasAnchor = false;
     const decoder = new TextDecoder();
     for (const file of real) {
       const name = file.startsWith(`${MIRROR_PREFIX}/`) ? file.slice(MIRROR_PREFIX.length + 1) : null;
@@ -108,17 +115,20 @@ export async function restoreLocalStorageIfWiped(): Promise<void> {
       if (!key) continue; // kein Spiegel-Eintrag (unbekannte Datei) — ignorieren
       const buf = await readStoreFile(invoke, file);
       if (buf === null) continue; // zwischendurch weg
-      entries.push([key, decoder.decode(buf)]);
-      if (key === IDENTITY_KEY) hasIdentity = true;
+      // Ein versiegelter Eintrag liegt als Bytes in der Datei; im Browser-
+      // Speicher steht er in der 15-Bit-Schrift des Tresors.
+      entries.push([key, key.startsWith(VAULT_ENTRY_PREFIX) ? bytesToDense(buf) : decoder.decode(buf)]);
+      if (key === VAULT_HEADER_KEY || key === IDENTITY_KEY) hasAnchor = true;
     }
 
-    // Ohne Identität im Spiegel gibt es kein Konto zurückzuholen — dann lieber
-    // gar nichts anfassen (könnte ein angebrochener Erst-Spiegel sein).
-    if (!hasIdentity) return;
+    // Ohne Anker gibt es kein Konto zurückzuholen — dann lieber gar nichts
+    // anfassen (könnte ein angebrochener Erst-Spiegel sein).
+    if (!hasAnchor) return;
 
-    // Identität zuerst schreiben — sollte mitten im Zurückspielen doch etwas
+    // Anker zuerst schreiben — sollte mitten im Zurückspielen doch etwas
     // schiefgehen, ist der Konto-Anker schon da (alles andere heilt der Sync).
-    entries.sort(([a], [b]) => (a === IDENTITY_KEY ? -1 : b === IDENTITY_KEY ? 1 : 0));
+    const rank = (k: string) => (k === VAULT_HEADER_KEY ? 0 : k === IDENTITY_KEY ? 1 : 2);
+    entries.sort(([a], [b]) => rank(a) - rank(b));
     for (const [key, value] of entries) {
       // 1445: Der ehrliche Schreibweg wirft nicht mehr — ein abgelehnter
       // Eintrag muss die Rückholung darum SELBST als gescheitert melden. Sonst
@@ -153,6 +163,9 @@ import {
   type MirroredDbSpec,
 } from "./idb-mirror";
 import { writeLocal, movedLocalKey } from "@/app/lib/local-store";
+import { VAULT_HEADER_KEY } from "@/app/lib/vault/header";
+import { VAULT_ENTRY_PREFIX } from "@/app/lib/vault/local-vault";
+import { bytesToDense } from "@/app/lib/vault/dense";
 
 async function dbNeedsRestore(spec: MirroredDbSpec): Promise<boolean> {
   const db = await openExistingDb(spec.db);

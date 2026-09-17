@@ -52,6 +52,8 @@
  * sinnvoll benutzbar ist, ist einer.
  */
 
+import { localStoreCost } from "./vault/local-vault";
+
 // ── Ein Schlüssel trägt seine Reichweite (1685) ─────────────────────────────
 
 /**
@@ -365,11 +367,15 @@ const NICHT_ERMITTELT = -1;
 /** Der Schlüssel liegt noch gar nicht da. */
 const NICHT_VORHANDEN = -2;
 
-/** Wie viele Zeichen liegen gerade unter diesem Schlüssel? */
+/**
+ * Wie viele Zeichen belegt dieser Schlüssel gerade im Browser-Speicher? Gezählt
+ * in der abgelegten Form ({@link localStoreCost}, Geräte-Tresor 0.88) — daran
+ * misst der Browser sein Kontingent, nicht am Klartext.
+ */
 function currentLength(key: string): number {
   try {
     const prev = localStorage.getItem(key);
-    return prev === null ? NICHT_VORHANDEN : prev.length;
+    return prev === null ? NICHT_VORHANDEN : localStoreCost(key, prev);
   } catch {
     return NICHT_ERMITTELT;
   }
@@ -409,9 +415,9 @@ function currentLength(key: string): number {
  * einmal versucht statt gerechnet.
  */
 function provenFreeChars(key: string, value: string, vorherigeLaenge: number): number {
-  if (vorherigeLaenge === NICHT_VORHANDEN) return key.length + value.length;
+  if (vorherigeLaenge === NICHT_VORHANDEN) return localStoreCost(key, value);
   if (vorherigeLaenge === NICHT_ERMITTELT) return 0;
-  return Math.max(0, value.length - vorherigeLaenge);
+  return Math.max(0, localStoreCost(key, value) - vorherigeLaenge);
 }
 
 /**
@@ -459,7 +465,7 @@ export type LocalPlacement = "stored" | "shelved" | "nowhere";
  * Urteil (**P16**: im Zweifel bleibt der sichere Zustand).
  */
 export function placeLocal(key: LocalKey, value: string): LocalPlacement {
-  const chars = key.length + value.length;
+  const chars = localStoreCost(key, value);
   // Wie groß liegt der Schlüssel JETZT da? Nur nötig, wenn überhaupt ein Merker
   // steht — sonst kostete dieses Lesen bei jedem Schreibvorgang Zeit für nichts
   // (und bei den großen Töpfen wäre das eine Kopie pro Schreibvorgang).
@@ -609,6 +615,28 @@ export function placeLocalList(key: LocalKey, items: readonly unknown[]): LocalP
  * übersieht genau den Raum, dessen Einreihen am vollen Speicher scheiterte —
  * und stellt ihm nie wieder etwas zu.
  */
+/**
+ * Alle Namen im Schlüssel-Speicher, als Momentaufnahme — sicher auch dann, wenn
+ * der Aufrufer beim Durchlaufen Schlüssel entfernt.
+ *
+ * Über `key(i)` bis `length`, nie über `Object.keys(localStorage)`: das liest am
+ * Geräte-Tresor vorbei die versiegelten Rohnamen (`0 App Modul.md` 0.88), und
+ * der Linter lässt es darum nicht zu. Anders als {@link listLocalKeys} ohne das
+ * Nachhol-Brett — genau das, was vorher `Object.keys` lieferte.
+ */
+export function localStorageKeys(): string[] {
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key !== null) out.push(key);
+    }
+  } catch {
+    // Speicher gesperrt — dann liegt dort auch nichts.
+  }
+  return out;
+}
+
 export function listLocalKeys(prefix: string): string[] {
   const keys = new Set<string>();
   try {
@@ -833,7 +861,9 @@ export interface LocalStoreEntry {
  * Ein Ja der App muss wahr sein (**P16**), also wird hier abgezählt.
  *
  * **Die Einheit ist die, gegen die der Browser selbst misst.** Gezählt werden
- * UTF-16-Einheiten von Schlüssel und Wert. Der Deckel wurde in echtem Chromium
+ * UTF-16-Einheiten von Schlüssel und Wert — und zwar so, wie sie im Browser-
+ * Speicher LIEGEN: versiegelt durch den Geräte-Tresor ({@link localStoreCost},
+ * `0 App Modul.md` 0.88), nicht der Klartext, den die App sieht. Der Deckel wurde in echtem Chromium
  * zu 5.242.132 solcher Einheiten ausgemessen (1445b) bzw. 5.226.000 (1445n) —
  * also rund 5 MiB, gerechnet in genau dieser Einheit. Wer stattdessen die Bytes
  * einer UTF-8-Kodierung zählte, bekäme eine Zahl, die zu keinem Deckel passt.
@@ -852,7 +882,7 @@ export function measureLocalStore(): { chars: number; entries: LocalStoreEntry[]
       const key = localStorage.key(i);
       if (key === null) continue;
       const value = localStorage.getItem(key) ?? "";
-      const size = key.length + value.length;
+      const size = localStoreCost(key, value);
       chars += size;
       entries.push({ key, chars: size });
     }

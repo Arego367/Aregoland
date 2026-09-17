@@ -14,7 +14,7 @@
  */
 
 import type { BookingRelayMessage } from '@/app/types';
-import { writeLocal, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_booking_pending_';
 const pendingKey = localKeyFamily(PENDING_PREFIX, {
@@ -70,7 +70,7 @@ export function removeBookingPending(roomId: string, key: string): void {
 
 export function listBookingPendingRooms(): string[] {
   const rooms: string[] = [];
-  for (const key of Object.keys(localStorage)) {
+  for (const key of localStorageKeys()) {
     if (key.startsWith(PENDING_PREFIX)) rooms.push(key.slice(PENDING_PREFIX.length));
   }
   return rooms;

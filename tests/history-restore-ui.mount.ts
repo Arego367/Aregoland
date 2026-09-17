@@ -28,7 +28,7 @@ function seed(): void {
   // Reste eines vorigen Durchgangs weg — vor allem die Nein-Notiz: nach einem
   // „Nein" hält die Ruhezeit denselben Chat 24 h still (genau so gewollt), der
   // zweite Durchgang käme sonst gar nicht mehr zur Frage.
-  for (const key of Object.keys(localStorage)) {
+  for (const key of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string) /* not Object.keys: behind the device vault (0.88) that lists sealed names */) {
     if (key.startsWith('aregoland_history_restore')) localStorage.removeItem(key);
   }
   // BEWUSST keine Identität hinterlegen: Die Frage im Chat hängt an der

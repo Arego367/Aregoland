@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { seedFreshDevice } from './seed-device';
 
 /**
  * Call Edge Cases
@@ -226,8 +227,10 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
     });
 
     // Seed VOR dem naechsten Laden setzen — sonst legt der App-Bootstrap eine
-    // eigene Identitaet an, bevor er ihn sieht.
-    await page.addInitScript((s: any) => {
+    // eigene Identitaet an, bevor er ihn sieht. Einmal, wie auf einem frischen
+    // Geraet: der Geraete-Tresor glaubt nach dem ersten Start keinen Klartext
+    // mehr (tests/seed-device.ts, Card 0.88).
+    await seedFreshDevice(page, (s: any) => {
       localStorage.setItem('aregoland_identity', JSON.stringify(s.me));
       localStorage.setItem('aregoland_fsk', JSON.stringify({
         level: 18, verified: true, verifiedAt: new Date().toISOString(), method: 'self',
@@ -268,7 +271,7 @@ test.describe('Call-Button Zustand im ChatScreen', () => {
           unreadCount: 0,
         },
       ]));
-    }, seed);
+    }, seed, 'chat-contact');
 
     await page.goto('/');
 

@@ -51,6 +51,10 @@ async function arrow(page: Page, key: 'ArrowDown' | 'ArrowUp', times = 1): Promi
 
 async function mount(page: Page): Promise<void> {
   await page.goto('/');
+  // Erst messen, wenn die App gerendert hat: ihre Stile kommen mit dem App-Modul,
+  // und das laedt erst nach dem Geraete-Tresor (Card 0.88). Direkt nach `goto`
+  // gemessen, lag das Ergebnis vor den Stilen — mit 30-40 ms mehr Startzeit rot.
+  await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 60_000 });
   await page.evaluate(async () => {
     const m = await import('/tests/select-menu.mount.ts');
     await m.mountSelectMenu();

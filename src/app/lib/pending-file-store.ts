@@ -90,7 +90,13 @@ function ensureMigrated(): Promise<void> {
   if (!ready) {
     ready = (async () => {
       try {
-        const keys = Object.keys(localStorage).filter((k) => k.startsWith(LEGACY_PREFIX));
+        // Über `key(i)`, nicht `Object.keys(localStorage)`: das läse die rohen,
+        // versiegelten Namen des Geräte-Tresors (0.88) statt der echten.
+        const keys: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k !== null && k.startsWith(LEGACY_PREFIX)) keys.push(k);
+        }
         for (const key of keys) {
           const roomId = key.slice(LEGACY_PREFIX.length);
           let legacy: PendingFile[];

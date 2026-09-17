@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { seedFreshDevice } from './seed-device';
 
 /**
  * Kinderschutz „Anrufe" — der Verwalter-Hauptschalter, gegen die laufende App
@@ -112,8 +113,10 @@ async function seedChildWithChat(page: Page, { fsk = 6 }: { fsk?: number } = {})
   });
 
   // Seed VOR dem naechsten Laden setzen — sonst legt der App-Bootstrap eine
-  // eigene Identitaet an, bevor er ihn sieht.
-  await page.addInitScript((s: Seeded & { me: Record<string, unknown>; fsk: number }) => {
+  // eigene Identitaet an, bevor er ihn sieht. Einmal, wie auf einem frischen
+  // Geraet: der Geraete-Tresor glaubt nach dem ersten Start keinen Klartext
+  // mehr (tests/seed-device.ts, Card 0.88).
+  await seedFreshDevice(page, (s: Seeded & { me: Record<string, unknown>; fsk: number }) => {
     // `is_child` schreibt die App sonst ueber setKindStatus(); hier direkt auf den
     // Blob, weil der Verwalter-Anbindungs-Weg fuer diesen Test nichts beitraegt.
     localStorage.setItem('aregoland_identity', JSON.stringify({ ...s.me, is_child: true }));
@@ -144,7 +147,7 @@ async function seedChildWithChat(page: Page, { fsk = 6 }: { fsk?: number } = {})
       sortKey: Date.now(),
       unreadCount: 0,
     }]));
-  }, { ...seed, fsk });
+  }, { ...seed, fsk }, 'child-chat');
 
   await page.goto('/');
   const verstanden = page.getByRole('button', { name: 'Verstanden' }).first();

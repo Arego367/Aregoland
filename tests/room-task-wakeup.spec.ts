@@ -120,7 +120,7 @@ test('Räume-Aufgaben-Sender wecken den offline-Empfänger und puffern das Paket
   // Die Aufgabe/Löschung/der Kommentar selbst reist NICHT im Push (eiserne
   // Regel) — sie warten in der Räume-Aufgaben-Outbox auf die P2P-Zustellung.
   const pending = await page.evaluate(() =>
-    Object.keys(localStorage)
+    Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) as string) /* not Object.keys: behind the device vault (0.88) that lists sealed names */
       .filter((k) => k.startsWith('aregoland_room_tasks_pending_'))
       .flatMap((k) => (JSON.parse(localStorage.getItem(k) || '[]') as Array<{ kind: string }>).map((i) => i.kind)),
   );

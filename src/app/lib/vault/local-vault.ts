@@ -1,0 +1,873 @@
+/**
+ * The device vault for `localStorage` (`0 App Modul.md` 0.88).
+ *
+ * Opened once at boot, before any app module loads (`src/main.tsx`). From then
+ * on `Storage.prototype` answers `window.localStorage` from a decrypted view in
+ * memory, and every write is sealed synchronously and stored in the same call:
+ * a full quota still throws at the caller, and a value is on disk when
+ * `setItem` returns (0.48). What lies in the browser's store afterwards is the
+ * header, the short list of plain keys below, and sealed entries — no key
+ * names, no values.
+ *
+ * Deliberately free of app imports: everything here runs before the app code
+ * and must not read the store before it is open.
+ */
+
+import { chacha20Poly1305Open, chacha20Poly1305Seal, hmacSha256 } from './sync-crypto';
+import { bytesToDense, denseLength, denseToBytes } from './dense';
+import {
+  VAULT_HEADER_KEY, headerMacValid, parseHeader, serializeHeader, signHeader, vaultSubkey,
+  type VaultHeader,
+} from './header';
+import { vaultProviders, type VaultProvider } from './providers';
+
+/** Prefix of every sealed entry's stored name. */
+export const VAULT_ENTRY_PREFIX = 'av1.';
+
+/**
+ * Keys that stay in the clear, each with the reason. A key belongs here only if
+ * something must read it before the vault can open, and it is neither content
+ * nor a secret. `tests/vault-local.smoke.mjs` holds every reason to a sentence.
+ */
+export const VAULT_PLAIN_KEYS: Readonly<Record<string, string>> = {
+  aregoland_dark_mode:
+    'Read by public/boot-theme.js, a classic script that runs before any module, to paint the start screen in the chosen light or dark theme. A theme choice, no content.',
+};
+
+const FORMAT = 1;
+const FLAG_UTF16 = 1;
+const NONCE_BYTES = 12;
+const TAG_BYTES = 16;
+/** format + flags + nonce + tag + name length */
+const ENTRY_OVERHEAD = 2 + NONCE_BYTES + TAG_BYTES + 4;
+const STORED_NAME_LENGTH = VAULT_ENTRY_PREFIX.length + denseLength(16);
+const LOCK_NAME = 'aregoland-vault';
+
+export type VaultOpenFailure =
+  /** The header is there but not readable. */
+  | 'header_unreadable'
+  /** Sealed entries exist, but the header that opens them is gone. */
+  | 'header_missing'
+  /** No slot of this device opens the data key. */
+  | 'locked'
+  /** The header does not match its data key — it was changed from outside. */
+  | 'header_tampered'
+  /** The store is too full to hold even the header. */
+  | 'storage_full'
+  /** No secure random source. */
+  | 'no_crypto';
+
+export type VaultOpenResult =
+  | { state: 'open'; provider: string; hardware: boolean; migratedNow: number; notAccepted: number; unreadable: number }
+  /** The key store cannot be used at all (blocked); the app runs as it did without one. */
+  | { state: 'unavailable' }
+  | { state: 'failed'; reason: VaultOpenFailure };
+
+interface RawStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  remove(key: string): void;
+  keys(): string[];
+}
+
+interface OpenVault {
+  store: Storage;
+  raw: RawStorage;
+  header: VaultHeader;
+  dek: Uint8Array;
+  valueKey: Uint8Array;
+  nameKey: Uint8Array;
+  provider: string;
+  hardware: boolean;
+  view: Map<string, string>;
+  storedByName: Map<string, string>;
+  nameByStored: Map<string, string>;
+  keysCache: string[] | null;
+}
+
+let vault: OpenVault | null = null;
+const rawListeners = new Set<(rawKey: string) => void>();
+
+const utf8Encoder = new TextEncoder();
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
+// ── Encoding ────────────────────────────────────────────────────────────────
+
+function isPlainKey(name: string): boolean {
+  return Object.prototype.hasOwnProperty.call(VAULT_PLAIN_KEYS, name);
+}
+
+function isWellFormed(s: string): boolean {
+  const native = (s as unknown as { isWellFormed?: () => boolean }).isWellFormed;
+  if (typeof native === 'function') return native.call(s);
+  return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
+}
+
+function utf16Bytes(s: string): Uint8Array {
+  const out = new Uint8Array(s.length * 2);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    out[i * 2] = c;
+    out[i * 2 + 1] = c >>> 8;
+  }
+  return out;
+}
+
+/** Exact inverse of {@link utf16Bytes}, lone surrogates included (a decoder would replace them). */
+function fromUtf16Bytes(bytes: Uint8Array): string {
+  const units = new Array<number>(bytes.length / 2);
+  for (let i = 0; i < units.length; i++) units[i] = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
+  let out = '';
+  for (let i = 0; i < units.length; i += 0x2000) out += String.fromCharCode.apply(null, units.slice(i, i + 0x2000));
+  return out;
+}
+
+function utf8Length(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c < 0xdc00 && i + 1 < s.length) {
+      const d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d < 0xe000) { n += 4; i++; } else n += 3;
+    } else n += 3;
+  }
+  return n;
+}
+
+function storedKeyFor(v: OpenVault, name: string): string {
+  const known = v.storedByName.get(name);
+  if (known !== undefined) return known;
+  const digest = hmacSha256(v.nameKey, utf16Bytes(name)).subarray(0, 16);
+  const stored = VAULT_ENTRY_PREFIX + bytesToDense(digest);
+  v.storedByName.set(name, stored);
+  v.nameByStored.set(stored, name);
+  return stored;
+}
+
+function entryAad(flags: number, storedKey: string): Uint8Array {
+  const key = utf16Bytes(storedKey);
+  const aad = new Uint8Array(2 + key.length);
+  aad[0] = FORMAT;
+  aad[1] = flags;
+  aad.set(key, 2);
+  return aad;
+}
+
+function sealEntry(v: OpenVault, storedKey: string, name: string, value: string): string {
+  const flags = isWellFormed(value) ? 0 : FLAG_UTF16;
+  const nameBytes = utf16Bytes(name);
+  let plain: Uint8Array;
+  if (flags & FLAG_UTF16) {
+    const valueBytes = utf16Bytes(value);
+    plain = new Uint8Array(4 + nameBytes.length + valueBytes.length);
+    plain.set(valueBytes, 4 + nameBytes.length);
+  } else {
+    const buf = new Uint8Array(4 + nameBytes.length + value.length * 3);
+    const { written } = utf8Encoder.encodeInto(value, buf.subarray(4 + nameBytes.length));
+    plain = buf.subarray(0, 4 + nameBytes.length + (written ?? 0));
+  }
+  new DataView(plain.buffer, plain.byteOffset, 4).setUint32(0, nameBytes.length, true);
+  plain.set(nameBytes, 4);
+  const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
+  const sealed = chacha20Poly1305Seal(v.valueKey, nonce, plain, entryAad(flags, storedKey));
+  const out = new Uint8Array(2 + NONCE_BYTES + sealed.length);
+  out[0] = FORMAT;
+  out[1] = flags;
+  out.set(nonce, 2);
+  out.set(sealed, 2 + NONCE_BYTES);
+  return bytesToDense(out);
+}
+
+function openEntry(v: OpenVault, storedKey: string, storedValue: string): { name: string; value: string } | null {
+  const bytes = denseToBytes(storedValue);
+  if (!bytes || bytes.length < ENTRY_OVERHEAD || bytes[0] !== FORMAT) return null;
+  const flags = bytes[1];
+  if (flags & ~FLAG_UTF16) return null;
+  const plain = chacha20Poly1305Open(v.valueKey, bytes.subarray(2, 2 + NONCE_BYTES), bytes.subarray(2 + NONCE_BYTES), entryAad(flags, storedKey));
+  if (!plain || plain.length < 4) return null;
+  const nameLength = new DataView(plain.buffer, plain.byteOffset, 4).getUint32(0, true);
+  if (nameLength % 2 || 4 + nameLength > plain.length) return null;
+  const name = fromUtf16Bytes(plain.subarray(4, 4 + nameLength));
+  // The name inside must hash back to the name outside; otherwise the entry
+  // was sealed for another place.
+  if (storedKeyFor(v, name) !== storedKey) return null;
+  const valueBytes = plain.subarray(4 + nameLength);
+  let value: string;
+  if (flags & FLAG_UTF16) {
+    if (valueBytes.length % 2) return null;
+    value = fromUtf16Bytes(valueBytes);
+  } else {
+    try { value = utf8Decoder.decode(valueBytes); } catch { return null; }
+  }
+  return { name, value };
+}
+
+// ── Public reading of the state ──────────────────────────────────────────────
+
+/** Is the vault open in this page? */
+export function isVaultOpen(): boolean {
+  return vault !== null;
+}
+
+/**
+ * Where the data key's lock lives. `hardware: false` is the state the app has
+ * to name instead of claiming protection (S7). `null` before the vault opened.
+ */
+export function vaultProtection(): { provider: string; hardware: boolean } | null {
+  return vault ? { provider: vault.provider, hardware: vault.hardware } : null;
+}
+
+/**
+ * Characters a write of `value` under `name` occupies in the browser's store.
+ * The quota counts these, not the plaintext (0.48 reasons about freed room).
+ * Computed without encrypting.
+ */
+export function localStoreCost(name: string, value: string): number {
+  if (!vault || isPlainKey(name)) return name.length + value.length;
+  const valueBytes = isWellFormed(value) ? utf8Length(value) : value.length * 2;
+  return STORED_NAME_LENGTH + denseLength(ENTRY_OVERHEAD + name.length * 2 + valueBytes);
+}
+
+// ── Raw access for the native mirror ─────────────────────────────────────────
+
+/** Is `rawKey` something the vault owns in the browser's store? */
+export function isVaultRawKey(rawKey: string): boolean {
+  return rawKey === VAULT_HEADER_KEY || rawKey.startsWith(VAULT_ENTRY_PREFIX) || isPlainKey(rawKey);
+}
+
+/** Every stored name the vault owns right now. */
+export function vaultRawKeys(): string[] {
+  return vault ? vault.raw.keys().filter(isVaultRawKey) : [];
+}
+
+/** The stored (sealed) value under a stored name. */
+export function vaultRawGet(rawKey: string): string | null {
+  return vault ? vault.raw.get(rawKey) : null;
+}
+
+/** Called with the stored name after every change this page makes. */
+export function onVaultRawChange(fn: (rawKey: string) => void): () => void {
+  rawListeners.add(fn);
+  return () => rawListeners.delete(fn);
+}
+
+function notifyRaw(rawKey: string): void {
+  for (const fn of rawListeners) {
+    try { fn(rawKey); } catch { /* a listener never breaks a write */ }
+  }
+}
+
+// ── Transit: a sealed copy that holds a value while its plaintext is moved ───
+
+const TRANSIT_DB = 'aregoland-vault-transit';
+const TRANSIT_STORE = 'entries';
+
+function transitDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') { resolve(null); return; }
+    try {
+      const req = indexedDB.open(TRANSIT_DB, 1);
+      req.onupgradeneeded = () => { req.result.createObjectStore(TRANSIT_STORE); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function transitRun(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest | void): Promise<unknown> {
+  const db = await transitDb();
+  // No database means no copy: say so, so that nothing is removed on its strength.
+  if (!db) throw new Error('vault_transit_unavailable');
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(TRANSIT_STORE, mode);
+      const req = fn(tx.objectStore(TRANSIT_STORE));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** `true` only when the sealed copy is committed. */
+async function transitPut(rawKey: string, rawValue: string): Promise<boolean> {
+  try {
+    await transitRun('readwrite', (s) => s.put(rawValue, rawKey));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function transitDelete(rawKey: string): Promise<void> {
+  try { await transitRun('readwrite', (s) => s.delete(rawKey)); } catch { /* next boot clears it */ }
+}
+
+async function transitEntries(): Promise<Array<[string, string]>> {
+  try {
+    const db = await transitDb();
+    if (!db) return [];
+    try {
+      return await new Promise((resolve) => {
+        const tx = db.transaction(TRANSIT_STORE, 'readonly');
+        const store = tx.objectStore(TRANSIT_STORE);
+        const keysReq = store.getAllKeys();
+        const valuesReq = store.getAll();
+        tx.oncomplete = () => {
+          const keys = keysReq.result as string[];
+          const values = valuesReq.result as string[];
+          resolve(keys.map((k, i) => [k, values[i]]));
+        };
+        tx.onerror = () => resolve([]);
+      });
+    } finally {
+      db.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+// ── Opening ─────────────────────────────────────────────────────────────────
+
+function rawStorage(store: Storage): RawStorage {
+  const n = storageNatives();
+  const get = n.getItem, set = n.setItem, remove = n.removeItem, key = n.key;
+  const length = n.length.get!;
+  return {
+    get: (k) => get.call(store, k),
+    set: (k, v) => set.call(store, k, v),
+    remove: (k) => remove.call(store, k),
+    keys: () => {
+      const n = length.call(store) as number;
+      const out: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const k = key.call(store, i);
+        if (k !== null) out.push(k);
+      }
+      return out;
+    },
+  };
+}
+
+function isQuotaError(error: unknown): boolean {
+  if (!(error instanceof DOMException)) return false;
+  return error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014;
+}
+
+async function withVaultLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(LOCK_NAME, { mode: 'exclusive' }, fn) as Promise<T>;
+  }
+  return fn();
+}
+
+async function openWithProviders(header: VaultHeader, providers: VaultProvider[]): Promise<{ dek: Uint8Array; provider: string; hardware: boolean } | null> {
+  for (const provider of providers) {
+    for (const slot of header.slots) {
+      if (slot.kind !== provider.kind) continue;
+      let dek: Uint8Array | null = null;
+      try { dek = await provider.openSlot(slot); } catch { dek = null; }
+      if (dek) {
+        let hardware = false;
+        try { hardware = (await provider.probe()).hardware; } catch { hardware = false; }
+        return { dek, provider: provider.kind, hardware };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Open (or create) the vault and put `window.localStorage` behind it. Runs once,
+ * at boot, before the app code loads. On `failed` nothing has been changed or
+ * deleted, and the app must not start on this store.
+ */
+export async function openDeviceVault(): Promise<VaultOpenResult> {
+  if (vault) return { state: 'open', provider: vault.provider, hardware: vault.hardware, migratedNow: 0, notAccepted: 0, unreadable: 0 };
+  if (typeof window === 'undefined' || typeof Storage === 'undefined') return { state: 'unavailable' };
+  let store: Storage;
+  try {
+    store = window.localStorage;
+    // A blocked store throws on access; there is nothing to protect then.
+    Storage.prototype.getItem.call(store, VAULT_HEADER_KEY);
+  } catch {
+    return { state: 'unavailable' };
+  }
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    return { state: 'failed', reason: 'no_crypto' };
+  }
+  // From here until the vault is open, a write is held in memory: it would
+  // otherwise land in plaintext and then be dropped as not written by this app.
+  // Nothing the app loads can write here yet — what can is anything that runs
+  // in the page after its load event, which comes before the opening ends.
+  holdWrites(store);
+  const result = await withVaultLock(() => openLocked(store));
+  if (result.state === 'open') replayHeld();
+  else if (result.state === 'unavailable') releaseHeld(true);
+  // On `failed` the writes stay held: the store is not ours to write then, and
+  // the app does not start on it.
+  return result;
+}
+
+async function openLocked(store: Storage): Promise<VaultOpenResult> {
+  const raw = rawStorage(store);
+  const providers = vaultProviders();
+  const parsed = parseHeader(raw.get(VAULT_HEADER_KEY));
+  if (parsed === 'invalid') return { state: 'failed', reason: 'header_unreadable' };
+
+  let header: VaultHeader;
+  let dek: Uint8Array;
+  let provider: string;
+  let hardware: boolean;
+  let freshVault = false;
+
+  if (parsed === null) {
+    if (raw.keys().some((k) => k.startsWith(VAULT_ENTRY_PREFIX))) return { state: 'failed', reason: 'header_missing' };
+    dek = crypto.getRandomValues(new Uint8Array(32));
+    let chosen: VaultProvider | null = null;
+    hardware = false;
+    for (const p of providers) {
+      try {
+        const probe = await p.probe();
+        if (probe.usable) { chosen = p; hardware = probe.hardware; break; }
+      } catch { /* next provider */ }
+    }
+    if (!chosen) return { state: 'failed', reason: 'locked' };
+    const slot = await chosen.createSlot(dek);
+    provider = chosen.kind;
+    const id = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    header = signHeader(dek, { v: 1, id, created: Date.now(), slots: [slot], migrated: { local: false, idb: {} } });
+    freshVault = true;
+  } else {
+    const opened = await openWithProviders(parsed, providers);
+    if (!opened) return { state: 'failed', reason: 'locked' };
+    if (!headerMacValid(opened.dek, parsed)) return { state: 'failed', reason: 'header_tampered' };
+    header = parsed;
+    ({ dek, provider, hardware } = opened);
+  }
+
+  const v: OpenVault = {
+    store, raw, header, provider, hardware, dek,
+    valueKey: vaultSubkey(dek, 'local-value'),
+    nameKey: vaultSubkey(dek, 'local-name'),
+    view: new Map(), storedByName: new Map(), nameByStored: new Map(), keysCache: null,
+  };
+
+  if (freshVault && !(await writeFreshHeader(v))) return { state: 'failed', reason: 'storage_full' };
+
+  // Sealed copies left by an interrupted move come back first.
+  for (const [rawKey, rawValue] of await transitEntries()) {
+    if (raw.get(rawKey) === null && openEntry(v, rawKey, rawValue)) {
+      try { raw.set(rawKey, rawValue); } catch { continue; }
+    }
+    if (raw.get(rawKey) !== null) await transitDelete(rawKey);
+  }
+
+  const plaintext: string[] = [];
+  let unreadable = 0;
+  for (const k of raw.keys()) {
+    if (k === VAULT_HEADER_KEY) continue;
+    if (isPlainKey(k)) {
+      const value = raw.get(k);
+      if (value !== null) v.view.set(k, value);
+    } else if (k.startsWith(VAULT_ENTRY_PREFIX)) {
+      const value = raw.get(k);
+      const entry = value === null ? null : openEntry(v, k, value);
+      if (entry) v.view.set(entry.name, entry.value);
+      // Unreadable sealed entries are kept, never deleted: they may come from
+      // a newer format, and deleting is not ours to decide (P16).
+      else unreadable++;
+    } else {
+      plaintext.push(k);
+    }
+  }
+
+  let migratedNow = 0;
+  let notAccepted = 0;
+  if (!v.header.migrated.local) {
+    const failures = await migratePlaintext(v, plaintext);
+    migratedNow = plaintext.length - failures;
+    if (failures === 0) {
+      v.header = signHeader(v.dek, { ...v.header, migrated: { ...v.header.migrated, local: true } });
+      try { raw.set(VAULT_HEADER_KEY, serializeHeader(v.header)); } catch { /* stays pending; next boot retries */ }
+    }
+  } else {
+    // After the migration a plaintext entry was not written by this app: it is
+    // not believed, and it does not stay (S16).
+    for (const k of plaintext) {
+      try { raw.remove(k); notAccepted++; } catch { /* nothing to do */ }
+    }
+  }
+
+  install(v);
+  vault = v;
+  return { state: 'open', provider, hardware, migratedNow, notAccepted, unreadable };
+}
+
+function bytesToHex(bytes: Uint8Array): string {
+  let s = '';
+  for (const b of bytes) s += b.toString(16).padStart(2, '0');
+  return s;
+}
+
+/**
+ * Write the header of a new vault. If the store is too full for it, the largest
+ * plaintext entry is sealed first — its sealed form is smaller, so moving it
+ * makes the room. Its sealed copy is committed to the transit store before the
+ * plaintext is removed.
+ */
+async function writeFreshHeader(v: OpenVault): Promise<boolean> {
+  const text = serializeHeader(v.header);
+  try {
+    v.raw.set(VAULT_HEADER_KEY, text);
+    return true;
+  } catch (error) {
+    if (!isQuotaError(error)) return false;
+  }
+  const candidates = v.raw.keys()
+    .filter((k) => k !== VAULT_HEADER_KEY && !isPlainKey(k) && !k.startsWith(VAULT_ENTRY_PREFIX))
+    .map((k) => [k, v.raw.get(k) ?? ''] as const)
+    .sort((a, b) => b[1].length - a[1].length);
+  for (const [name, value] of candidates) {
+    const storedKey = storedKeyFor(v, name);
+    const sealed = sealEntry(v, storedKey, name, value);
+    if (!(await transitPut(storedKey, sealed))) return false;
+    v.raw.remove(name);
+    try {
+      v.raw.set(VAULT_HEADER_KEY, text);
+    } catch {
+      try { v.raw.set(name, value); } catch { /* the transit copy holds it */ }
+      continue;
+    }
+    // Written into the header's store the sealed value lies next to its twin in
+    // transit until it is placed; the next boot places it if this does not.
+    try {
+      v.raw.set(storedKey, sealed);
+      await transitDelete(storedKey);
+    } catch { /* transit keeps it */ }
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Bring plaintext entries into the vault, smallest first. Returns how many
+ * could not be brought over; those stay as they were and are retried at the
+ * next start. Nothing is dropped silently.
+ */
+async function migratePlaintext(v: OpenVault, names: string[]): Promise<number> {
+  const items = names
+    .map((k) => [k, v.raw.get(k)] as const)
+    .filter((e): e is readonly [string, string] => e[1] !== null)
+    .sort((a, b) => a[1].length - b[1].length);
+  let failures = 0;
+  for (const [name, value] of items) {
+    if (v.view.has(name)) {
+      // A sealed copy already exists (an earlier start was interrupted after
+      // writing it); the plaintext is the older state.
+      try { v.raw.remove(name); } catch { /* retried next start */ }
+      continue;
+    }
+    const storedKey = storedKeyFor(v, name);
+    const sealed = sealEntry(v, storedKey, name, value);
+    let placed = false;
+    try {
+      v.raw.set(storedKey, sealed);
+      placed = true;
+    } catch (error) {
+      if (isQuotaError(error) && (await transitPut(storedKey, sealed))) {
+        v.raw.remove(name);
+        try {
+          v.raw.set(storedKey, sealed);
+          placed = true;
+        } catch {
+          try { v.raw.set(name, value); } catch { /* the transit copy holds it */ }
+        }
+        if (placed) await transitDelete(storedKey);
+      }
+    }
+    if (placed) {
+      try { v.raw.remove(name); } catch { /* retried next start */ }
+      v.view.set(name, value);
+    } else {
+      failures++;
+      // It stays readable for this session exactly as before.
+      v.view.set(name, value);
+    }
+  }
+  return failures;
+}
+
+// ── The prototype ───────────────────────────────────────────────────────────
+
+class VaultReservedKeyError extends TypeError {
+  constructor(name: string) {
+    super(`vault_reserved_key: ${name}`);
+  }
+}
+
+interface StorageNatives {
+  getItem: Storage['getItem'];
+  setItem: Storage['setItem'];
+  removeItem: Storage['removeItem'];
+  clear: Storage['clear'];
+  key: Storage['key'];
+  length: PropertyDescriptor;
+}
+
+let natives: StorageNatives | null = null;
+let storageListener: ((event: StorageEvent) => void) | null = null;
+
+/** The browser's own methods, captured before anything replaces them. */
+function storageNatives(): StorageNatives {
+  if (!natives) {
+    const proto = Storage.prototype;
+    natives = {
+      getItem: proto.getItem, setItem: proto.setItem, removeItem: proto.removeItem,
+      clear: proto.clear, key: proto.key, length: Object.getOwnPropertyDescriptor(proto, 'length')!,
+    };
+  }
+  return natives;
+}
+
+type HeldWrite =
+  | { op: 'set'; name: string; value: string }
+  | { op: 'remove'; name: string }
+  | { op: 'clear' };
+
+let held: HeldWrite[] | null = null;
+
+/**
+ * Put a holding door on the store while the vault opens. Writes are kept in
+ * memory in their order and read back from there; everything else is the
+ * browser's own store as it lies. `key()` and `length` are left alone: they
+ * only count what already lies there.
+ */
+function holdWrites(target: Storage): void {
+  if (held) return;
+  const proto = Storage.prototype;
+  const n = storageNatives();
+  const queue: HeldWrite[] = [];
+  held = queue;
+  const reserved = (name: string) => name === VAULT_HEADER_KEY || name.startsWith(VAULT_ENTRY_PREFIX);
+
+  proto.getItem = function getItem(this: Storage, key: string): string | null {
+    if (this !== target) return n.getItem.call(this, key);
+    const name = String(key);
+    for (let i = queue.length - 1; i >= 0; i--) {
+      const w = queue[i];
+      if (w.op === 'clear') return reserved(name) ? n.getItem.call(target, name) : null;
+      if (w.name === name) return w.op === 'set' ? w.value : null;
+    }
+    return n.getItem.call(target, name);
+  };
+  proto.setItem = function setItem(this: Storage, key: string, value: string): void {
+    if (this !== target) return n.setItem.call(this, key, value);
+    const name = String(key);
+    if (reserved(name)) throw new VaultReservedKeyError(name);
+    queue.push({ op: 'set', name, value: String(value) });
+  };
+  proto.removeItem = function removeItem(this: Storage, key: string): void {
+    if (this !== target) return n.removeItem.call(this, key);
+    const name = String(key);
+    if (reserved(name)) return;
+    queue.push({ op: 'remove', name });
+  };
+  proto.clear = function clear(this: Storage): void {
+    if (this !== target) return n.clear.call(this);
+    queue.push({ op: 'clear' });
+  };
+}
+
+function applyHeld(writes: HeldWrite[], target: Storage): void {
+  const proto = Storage.prototype;
+  for (const w of writes) {
+    // A write that no longer fits is lost the way a full store loses it; the
+    // caller could not be told any more.
+    try {
+      if (w.op === 'set') proto.setItem.call(target, w.name, w.value);
+      else if (w.op === 'remove') proto.removeItem.call(target, w.name);
+      else proto.clear.call(target);
+    } catch { /* see above */ }
+  }
+}
+
+/** The vault is open and installed: the held writes go through it, in order. */
+function replayHeld(): void {
+  const writes = held;
+  held = null;
+  if (writes && vault) applyHeld(writes, vault.store);
+}
+
+/** Give the prototype its own methods back; with `apply`, the writes go to the plain store. */
+function releaseHeld(apply: boolean): void {
+  const writes = held;
+  held = null;
+  const n = storageNatives();
+  const proto = Storage.prototype;
+  proto.getItem = n.getItem;
+  proto.setItem = n.setItem;
+  proto.removeItem = n.removeItem;
+  proto.clear = n.clear;
+  if (apply && writes) applyHeld(writes, window.localStorage);
+}
+
+function install(v: OpenVault): void {
+  const proto = Storage.prototype;
+  const target = v.store;
+  const n = storageNatives();
+  const rawGet = n.getItem, rawSet = n.setItem, rawRemove = n.removeItem, rawClear = n.clear, rawKey = n.key;
+  const lengthDescriptor = n.length;
+  const rawLength = lengthDescriptor.get!;
+
+  const reserved = (name: string) => name === VAULT_HEADER_KEY || name.startsWith(VAULT_ENTRY_PREFIX);
+
+  proto.getItem = function getItem(this: Storage, key: string): string | null {
+    if (this !== target) return rawGet.call(this, key);
+    const value = v.view.get(String(key));
+    return value === undefined ? null : value;
+  };
+
+  proto.setItem = function setItem(this: Storage, key: string, value: string): void {
+    if (this !== target) return rawSet.call(this, key, value);
+    const name = String(key);
+    const text = String(value);
+    if (reserved(name)) throw new VaultReservedKeyError(name);
+    let rawName: string;
+    if (isPlainKey(name)) {
+      rawName = name;
+      rawSet.call(target, name, text);
+    } else {
+      rawName = storedKeyFor(v, name);
+      // Throws exactly like the plain store when the quota is full; the view
+      // is only changed after the sealed value is stored.
+      rawSet.call(target, rawName, sealEntry(v, rawName, name, text));
+    }
+    if (!v.view.has(name)) v.keysCache = null;
+    v.view.set(name, text);
+    notifyRaw(rawName);
+  };
+
+  proto.removeItem = function removeItem(this: Storage, key: string): void {
+    if (this !== target) return rawRemove.call(this, key);
+    const name = String(key);
+    if (reserved(name)) return;
+    const rawName = isPlainKey(name) ? name : storedKeyFor(v, name);
+    rawRemove.call(target, rawName);
+    if (v.view.delete(name)) v.keysCache = null;
+    notifyRaw(rawName);
+  };
+
+  proto.clear = function clear(this: Storage): void {
+    if (this !== target) return rawClear.call(this);
+    const before = v.raw.keys().filter(isVaultRawKey);
+    rawClear.call(target);
+    v.view.clear();
+    v.keysCache = null;
+    // The vault itself stays: the data key is the device's, not the account's.
+    try { rawSet.call(target, VAULT_HEADER_KEY, serializeHeader(v.header)); } catch { /* an empty store takes a header */ }
+    for (const k of before) notifyRaw(k);
+    notifyRaw(VAULT_HEADER_KEY);
+  };
+
+  proto.key = function key(this: Storage, index: number): string | null {
+    if (this !== target) return rawKey.call(this, index);
+    const keys = v.keysCache ?? (v.keysCache = [...v.view.keys()]);
+    const i = Math.trunc(Number(index));
+    return i >= 0 && i < keys.length ? keys[i] : null;
+  };
+
+  Object.defineProperty(proto, 'length', {
+    configurable: true,
+    enumerable: lengthDescriptor.enumerable,
+    get(this: Storage): number {
+      return this === target ? v.view.size : (rawLength.call(this) as number);
+    },
+  });
+
+  // Other tabs: their writes arrive with stored names and sealed values. This
+  // listener is registered before any app listener and hands the app the real
+  // name and values instead.
+  storageListener = (event: StorageEvent) => {
+    if (!event.isTrusted || event.storageArea !== target) return;
+    event.stopImmediatePropagation();
+    const forward = (name: string | null, oldValue: string | null, newValue: string | null) => {
+      window.dispatchEvent(new StorageEvent('storage', { key: name, oldValue, newValue, url: event.url, storageArea: target }));
+    };
+    if (event.key === null) {
+      v.view.clear();
+      v.keysCache = null;
+      for (const k of v.raw.keys()) {
+        if (isPlainKey(k)) {
+          const value = v.raw.get(k);
+          if (value !== null) v.view.set(k, value);
+        } else if (k.startsWith(VAULT_ENTRY_PREFIX)) {
+          const value = v.raw.get(k);
+          const entry = value === null ? null : openEntry(v, k, value);
+          if (entry) v.view.set(entry.name, entry.value);
+        }
+      }
+      forward(null, null, null);
+      return;
+    }
+    if (event.key === VAULT_HEADER_KEY) {
+      const next = parseHeader(event.newValue);
+      if (next && next !== 'invalid' && next.id === v.header.id && headerMacValid(v.dek, next)) v.header = next;
+      return;
+    }
+    if (isPlainKey(event.key)) {
+      if (event.newValue === null) v.view.delete(event.key);
+      else v.view.set(event.key, event.newValue);
+      v.keysCache = null;
+      forward(event.key, event.oldValue, event.newValue);
+      return;
+    }
+    if (!event.key.startsWith(VAULT_ENTRY_PREFIX)) return; // not written through a vault
+    let name = v.nameByStored.get(event.key);
+    let value: string | null = null;
+    if (event.newValue !== null) {
+      const entry = openEntry(v, event.key, event.newValue);
+      if (!entry) return;
+      name = entry.name;
+      value = entry.value;
+    }
+    if (name === undefined) return;
+    const old = v.view.get(name) ?? null;
+    if (value === null) v.view.delete(name);
+    else v.view.set(name, value);
+    v.keysCache = null;
+    forward(name, old, value);
+  };
+  window.addEventListener('storage', storageListener, { capture: true });
+}
+
+/**
+ * Close the vault in this page and give `Storage.prototype` its own methods
+ * back. Only the smoke tests call this, to open a second vault in the same
+ * process; the app never closes its vault.
+ */
+export function closeVaultForTests(): void {
+  held = null;
+  if (natives) {
+    const proto = Storage.prototype;
+    proto.getItem = natives.getItem;
+    proto.setItem = natives.setItem;
+    proto.removeItem = natives.removeItem;
+    proto.clear = natives.clear;
+    proto.key = natives.key;
+    Object.defineProperty(proto, 'length', natives.length);
+  }
+  if (storageListener) window.removeEventListener('storage', storageListener, { capture: true });
+  storageListener = null;
+  vault = null;
+  rawListeners.clear();
+}

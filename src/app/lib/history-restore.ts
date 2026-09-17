@@ -55,7 +55,7 @@ import { getVerwalter } from "@/app/auth/identity";
 import { loadContacts } from "@/app/auth/contacts";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { writeLocal, type LocalKey, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, type LocalKey, localKey, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
 
 // ── Deckel und Fenster ───────────────────────────────────────────────────────
 
@@ -294,7 +294,7 @@ export function clearRestoreAsk(transportRoomId: string): void {
  * {@link loadRestoreAsk}/{@link loadRestoreGrant} räumen selbst auf.
  */
 export function pruneRestoreOutbox(): void {
-  for (const key of Object.keys(localStorage)) {
+  for (const key of localStorageKeys()) {
     if (key.startsWith(ASK_PREFIX)) loadRestoreAsk(key.slice(ASK_PREFIX.length));
     else if (key.startsWith(GRANT_PREFIX)) loadRestoreGrant(key.slice(GRANT_PREFIX.length));
   }
@@ -307,7 +307,7 @@ export function pruneRestoreOutbox(): void {
  * einem anderen Gerät des Kontakts, dessen Transport-Room ein anderer ist.
  */
 export function isRestoreAskOpen(canonicalRoomId: string, requestId?: string): boolean {
-  for (const key of Object.keys(localStorage)) {
+  for (const key of localStorageKeys()) {
     if (!key.startsWith(ASK_PREFIX)) continue;
     // `loadRestoreAsk` liefert nur, was noch lebt (Fenster/Geduld) — die
     // Lebensdauer wird hier bewusst nicht ein zweites Mal gerechnet.
@@ -723,7 +723,7 @@ function applyBuffer(canonicalRoomId: string, buf: RestoreBuffer): number {
 
 /** Die eigene Anfrage ist beantwortet — Fenster zu, Outbox leer. */
 function finishRestore(canonicalRoomId: string): void {
-  for (const key of Object.keys(localStorage)) {
+  for (const key of localStorageKeys()) {
     if (!key.startsWith(ASK_PREFIX)) continue;
     const roomId = key.slice(ASK_PREFIX.length);
     if (loadRestoreAsk(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreAsk(roomId);
@@ -743,7 +743,7 @@ export function clearRestoreStateForRoom(canonicalRoomId: string): void {
     delete declined[canonicalRoomId];
     writeJson(DECLINED_KEY, declined);
   }
-  for (const key of Object.keys(localStorage)) {
+  for (const key of localStorageKeys()) {
     if (key.startsWith(ASK_PREFIX)) {
       const roomId = key.slice(ASK_PREFIX.length);
       if (loadRestoreAsk(roomId)?.canonicalRoomId === canonicalRoomId) clearRestoreAsk(roomId);

@@ -28,6 +28,9 @@ async function mount(
   page: Page, zustand: 'leer' | 'voll', wo: 'kuerzel' | 'wurzel' = 'kuerzel',
 ): Promise<void> {
   await page.goto('/');
+  // The app's styles arrive with the app module, after the device vault opened
+  // (card 0.88): a tap-target height measured before that is the unstyled one.
+  await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 90_000 });
   await page.evaluate(async ([z, w]) => {
     const m = await import('/tests/public-space-report.mount.ts');
     await m.mount(z as 'leer' | 'voll', w as 'kuerzel' | 'wurzel');
