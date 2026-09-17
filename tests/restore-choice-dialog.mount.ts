@@ -71,6 +71,16 @@ export async function mountRestoreChoice(opts: MountOptions): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, 80));
 }
 
+/** Ein Geschwister-Gerät meldet sich NACH dem Öffnen — wie über das Mesh. */
+export function deliverLateOffer(): void {
+  noteRestoreOffer({
+    deviceId: 'tablet-1',
+    deviceName: 'Tablet',
+    at: Date.now(),
+    pots: { contact: { n: 3, bytes: 600 } },
+  });
+}
+
 /** Was hat die Abfrage wirklich festgehalten? (Speicher, nicht Anzeige.) */
 export function readChoice(): { phase: string; groups: string[]; days: number | null; floor: string | null } {
   const choice = loadRestoreChoice();

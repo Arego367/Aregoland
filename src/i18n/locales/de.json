@@ -6772,6 +6772,7 @@
     "intro": "Dieses Gerät ist frisch verbunden. Bevor etwas geladen wird: Wähle, was zurück soll. Alles andere bleibt auf deinen anderen Geräten.",
     "foundDevices_one": "{{count}} anderes Gerät hat Daten für dich.",
     "foundDevices_other": "{{count}} andere Geräte haben Daten für dich.",
+    "searchingDevices": "Deine anderen Geräte werden gesucht. Du kannst schon jetzt wählen.",
     "noDevices": "Gerade meldet sich kein anderes Gerät von dir. Du kannst trotzdem wählen — geholt wird, sobald sich zwei deiner Geräte treffen.",
     "periodTitle": "Wie weit zurück?",
     "periodHint": "Nur Sachen aus diesem Zeitraum werden geholt. Neues kommt danach immer an.",

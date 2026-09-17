@@ -46,6 +46,11 @@ async function choice(page: Page): Promise<{ phase: string; groups: string[]; da
   });
 }
 
+/** Muss zu `SEARCH_GRACE_MS` in `RestoreChoiceDialog.tsx` passen. */
+const GRACE_MS = 2_000;
+const SEARCHING = /^Deine anderen Geräte werden gesucht/;
+const NO_DEVICES = /Gerade meldet sich kein anderes Gerät/;
+
 test.describe('Neuverbinden — was soll zurückkommen?', () => {
   test('zeigt Geräte, Datenarten und Mengen aus den Angeboten', async ({ page }) => {
     await mount(page, { language: 'de', withOffers: true });
@@ -112,7 +117,9 @@ test.describe('Neuverbinden — was soll zurückkommen?', () => {
   });
 
   test('ohne erreichbares Gerät bleibt die Wahl möglich', async ({ page }) => {
+    await page.clock.install();
     await mount(page, { language: 'de', withOffers: false });
+    await page.clock.fastForward(GRACE_MS);
 
     await expect(page.getByText(/Gerade meldet sich kein anderes Gerät/)).toBeVisible();
     // Alle Datenarten stehen trotzdem zur Wahl — sonst könnte man offline nichts entscheiden.
@@ -121,6 +128,80 @@ test.describe('Neuverbinden — was soll zurückkommen?', () => {
 
     await page.getByRole('button', { name: 'Zurückholen', exact: true }).click();
     expect((await choice(page)).phase).toBe('chosen');
+  });
+
+  // 1840: Die Angebote kommen einen Augenblick NACH dem Öffnen. Vorher stand
+  // die Warnung eine halbe Sekunde da und nahm sich selbst zurück (P13).
+  test('Geräte-Kasten: erst „wird gesucht", Warnung erst nach der Frist', async ({ page }) => {
+    await page.clock.install();
+    await mount(page, { language: 'de', withOffers: false });
+
+    // Ab hier läuft die Seiten-Uhr nur noch, wenn der Test sie vorstellt — sonst
+    // verstriche die Frist schon beim Klicken.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250));
+    await expect(page.getByText(SEARCHING)).toBeVisible();
+    await expect(page.getByText(NO_DEVICES)).toHaveCount(0);
+    // Die Frist hält nur die Warnung zurück, nie die Wahl.
+    await page.getByRole('switch', { name: 'Kalender' }).click();
+    await expect(page.getByRole('switch', { name: 'Kalender' })).toHaveAttribute('aria-checked', 'false');
+    await expect(page.getByRole('button', { name: 'Zurückholen', exact: true })).toBeEnabled();
+
+    await page.clock.fastForward(GRACE_MS / 2);
+    await expect(page.getByText(SEARCHING)).toBeVisible();
+    await page.clock.fastForward(GRACE_MS / 2 + 100);
+    await expect(page.getByText(NO_DEVICES)).toBeVisible();
+    await expect(page.getByText(SEARCHING)).toHaveCount(0);
+  });
+
+  test('Geräte-Kasten: Angebot in der Frist ohne Warnung dazwischen', async ({ page }) => {
+    await page.clock.install();
+    await mount(page, { language: 'de', withOffers: false });
+    await expect(page.getByText(SEARCHING)).toBeVisible();
+
+    // Jede Warnung mitschreiben, die je im Kasten stand — auch eine, die nur
+    // einen Frame lang da war und vor der nächsten Abfrage wieder weg ist.
+    await page.evaluate((pattern) => {
+      const w = window as unknown as { __warned: boolean };
+      w.__warned = false;
+      const re = new RegExp(pattern);
+      new MutationObserver(() => { if (re.test(document.body.textContent ?? '')) w.__warned = true; })
+        .observe(document.body, { subtree: true, childList: true, characterData: true });
+    }, NO_DEVICES.source);
+
+    await page.clock.fastForward(500);
+    await page.evaluate(async () => {
+      const m = await import('/tests/restore-choice-dialog.mount.ts');
+      m.deliverLateOffer();
+    });
+    await expect(page.getByText('1 anderes Gerät hat Daten für dich.')).toBeVisible();
+    await page.clock.fastForward(GRACE_MS * 2);
+    await expect(page.getByText('1 anderes Gerät hat Daten für dich.')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __warned: boolean }).__warned)).toBe(false);
+  });
+
+  test('Geräte-Kasten: nach der Warnung nie zurück auf „wird gesucht"', async ({ page }) => {
+    await page.clock.install();
+    await mount(page, { language: 'de', withOffers: false });
+    await page.clock.fastForward(GRACE_MS + 200);
+    await expect(page.getByText(NO_DEVICES)).toBeVisible();
+    // Uhr anhalten: eine Frist, die neu anläuft, darf nicht während des Wartens
+    // unten von selbst ablaufen und das Pumpen verdecken.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250));
+
+    await page.evaluate(async () => {
+      const m = await import('/tests/restore-choice-dialog.mount.ts');
+      m.deliverLateOffer();
+    });
+    await expect(page.getByText('1 anderes Gerät hat Daten für dich.')).toBeVisible();
+
+    // Das Angebot fällt wieder weg (die Frage beginnt neu) — dann steht die
+    // Warnung da, nicht wieder „wird gesucht".
+    await page.evaluate(() => {
+      localStorage.removeItem('aregoland_restore_offers');
+      window.dispatchEvent(new Event('aregoland-restore-choice-changed'));
+    });
+    await expect(page.getByText(NO_DEVICES)).toBeVisible();
+    await expect(page.getByText(SEARCHING)).toHaveCount(0);
   });
 
   test('kein Weg vorbei: Esc lässt die Frage stehen', async ({ page }) => {

@@ -18,138 +18,138 @@ export interface LocaleInfo {
 export const LOCALE_INFOS: LocaleInfo[] = [
   {
     "code": "ar",
-    "bytes": 493867,
-    "gzipBytes": 145913
+    "bytes": 493957,
+    "gzipBytes": 145945
   },
   {
     "code": "bg",
-    "bytes": 542562,
-    "gzipBytes": 151742
+    "bytes": 542652,
+    "gzipBytes": 151773
   },
   {
     "code": "cs",
-    "bytes": 430675,
-    "gzipBytes": 140082
+    "bytes": 430765,
+    "gzipBytes": 140114
   },
   {
     "code": "da",
-    "bytes": 419524,
-    "gzipBytes": 134289
+    "bytes": 419614,
+    "gzipBytes": 134320
   },
   {
     "code": "de",
-    "bytes": 433177,
-    "gzipBytes": 131679
+    "bytes": 433267,
+    "gzipBytes": 131704
   },
   {
     "code": "el",
-    "bytes": 571092,
-    "gzipBytes": 157957
+    "bytes": 571182,
+    "gzipBytes": 157988
   },
   {
     "code": "en",
-    "bytes": 413967,
-    "gzipBytes": 130789
+    "bytes": 414057,
+    "gzipBytes": 130820
   },
   {
     "code": "es",
-    "bytes": 434347,
-    "gzipBytes": 136661
+    "bytes": 434437,
+    "gzipBytes": 136692
   },
   {
     "code": "et",
-    "bytes": 421935,
-    "gzipBytes": 135889
+    "bytes": 422025,
+    "gzipBytes": 135921
   },
   {
     "code": "fi",
-    "bytes": 432170,
-    "gzipBytes": 137783
+    "bytes": 432260,
+    "gzipBytes": 137815
   },
   {
     "code": "fr",
-    "bytes": 442682,
-    "gzipBytes": 138690
+    "bytes": 442772,
+    "gzipBytes": 138721
   },
   {
     "code": "hr",
-    "bytes": 423401,
-    "gzipBytes": 137150
+    "bytes": 423491,
+    "gzipBytes": 137185
   },
   {
     "code": "hu",
-    "bytes": 446848,
-    "gzipBytes": 142154
+    "bytes": 446938,
+    "gzipBytes": 142185
   },
   {
     "code": "it",
-    "bytes": 435075,
-    "gzipBytes": 135677
+    "bytes": 435165,
+    "gzipBytes": 135708
   },
   {
     "code": "lt",
-    "bytes": 437122,
-    "gzipBytes": 139784
+    "bytes": 437212,
+    "gzipBytes": 139815
   },
   {
     "code": "lv",
-    "bytes": 433591,
-    "gzipBytes": 138079
+    "bytes": 433681,
+    "gzipBytes": 138110
   },
   {
     "code": "mt",
-    "bytes": 441596,
-    "gzipBytes": 139510
+    "bytes": 441686,
+    "gzipBytes": 139542
   },
   {
     "code": "nl",
-    "bytes": 427293,
-    "gzipBytes": 135409
+    "bytes": 427383,
+    "gzipBytes": 135439
   },
   {
     "code": "no",
-    "bytes": 419722,
-    "gzipBytes": 133992
+    "bytes": 419812,
+    "gzipBytes": 134026
   },
   {
     "code": "pl",
-    "bytes": 435686,
-    "gzipBytes": 140860
+    "bytes": 435776,
+    "gzipBytes": 140891
   },
   {
     "code": "pt",
-    "bytes": 434810,
-    "gzipBytes": 136423
+    "bytes": 434900,
+    "gzipBytes": 136455
   },
   {
     "code": "ro",
-    "bytes": 439041,
-    "gzipBytes": 137126
+    "bytes": 439131,
+    "gzipBytes": 137154
   },
   {
     "code": "ru",
-    "bytes": 550101,
-    "gzipBytes": 154316
+    "bytes": 550191,
+    "gzipBytes": 154347
   },
   {
     "code": "sk",
-    "bytes": 431624,
-    "gzipBytes": 140720
+    "bytes": 431714,
+    "gzipBytes": 140751
   },
   {
     "code": "sl",
-    "bytes": 420459,
-    "gzipBytes": 136727
+    "bytes": 420549,
+    "gzipBytes": 136759
   },
   {
     "code": "sv",
-    "bytes": 423511,
-    "gzipBytes": 134777
+    "bytes": 423601,
+    "gzipBytes": 134808
   },
   {
     "code": "uk",
-    "bytes": 542111,
-    "gzipBytes": 152855
+    "bytes": 542201,
+    "gzipBytes": 152885
   }
 ];
 

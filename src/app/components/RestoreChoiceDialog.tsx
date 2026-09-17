@@ -10,7 +10,7 @@
  *
  * Bausteine ausschließlich aus `0 App Modul.md` 0.1: CenteredDialog (0.1.8),
  * SettingRow (0.1.17), ChoicePills (0.1.15), NoticeBox (0.1.12), Button (0.1.7),
- * SectionTile (0.1.11).
+ * SectionTile (0.1.11), LiveRegion (0.1.64).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -32,6 +32,7 @@ import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import ChoicePills from "@/app/components/ChoicePills";
 import NoticeBox from "@/app/components/NoticeBox";
+import LiveRegion from "@/app/components/LiveRegion";
 import SectionTile from "@/app/components/SectionTile";
 import SettingRow from "@/app/components/SettingRow";
 import {
@@ -68,6 +69,15 @@ const GROUP_LOOK: Record<string, { icon: typeof Users; tone: "amber" | "green" |
   other: { icon: Package, tone: "teal", hint: true },
 };
 
+/**
+ * So lange nach dem Öffnen gilt „noch keine Antwort" als „wird gesucht", nicht
+ * als „niemand da". Die Angebote kommen über das Mesh einen Augenblick NACH dem
+ * Öffnen (gemessen 24–651 ms) — ohne diese Frist stand die Warnung eine halbe
+ * Sekunde da und nahm sich dann selbst zurück (**P13**). Sie hält nur die
+ * Warnung zurück, nie die Daten und nie die Wahl.
+ */
+const SEARCH_GRACE_MS = 2_000;
+
 /** Auswahl-Zeiträume in Tagen; `all` = alles. */
 const DAY_OPTIONS = ["7", "30", "90", "365", "all"] as const;
 type DayOption = (typeof DAY_OPTIONS)[number];
@@ -100,6 +110,15 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
   const [selected, setSelected] = useState<string[]>(() => selectableGroupIds());
   const [days, setDays] = useState<DayOption>("all");
   const [saving, setSaving] = useState(false);
+  // Einmal vorbei, bleibt vorbei: „wird gesucht" kommt nach der Warnung nie
+  // zurück — sonst pumpte der Kasten, und das wäre schlimmer als das Flackern.
+  const [graceOver, setGraceOver] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = setTimeout(() => setGraceOver(true), SEARCH_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     const refresh = () => {
@@ -179,13 +198,20 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
           title={t("restore.storageFullTitle")}
           fullBody={t("restore.storageFullBody")}
         />
-        {deviceCount === 0 ? (
-          <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
-        ) : (
-          <NoticeBox tone="accent">
-            {t("restore.foundDevices", { count: deviceCount })}
-          </NoticeBox>
-        )}
+        {/* Der Kasten springt um, während der Mensch schon vor der Frage sitzt
+            („wird gesucht" → gefunden oder Warnung) — das ist eine Ansage,
+            kein Erklärkasten (0.1.64). */}
+        <LiveRegion tone="polite">
+          {deviceCount > 0 ? (
+            <NoticeBox tone="accent">
+              {t("restore.foundDevices", { count: deviceCount })}
+            </NoticeBox>
+          ) : graceOver ? (
+            <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
+          ) : (
+            <NoticeBox tone="info">{t("restore.searchingDevices")}</NoticeBox>
+          )}
+        </LiveRegion>
 
         <div>
           <div className="text-sm font-medium text-fg">{t("restore.periodTitle")}</div>
