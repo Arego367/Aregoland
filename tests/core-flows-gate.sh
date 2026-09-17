@@ -9033,6 +9033,23 @@ PLAYWRIGHT_TESTS=(
   #       den lokalen Topf. Dazu ein achter Fall: die KIND-Sicht, ab Stufe 6
   #       statt erst ab 12, und ohne dass der Server dafuer gefragt wird.
   tests/child-audit-entries.spec.ts
+  # A VALUE THIS DEVICE DOES NOT KNOW (0.1.65) — the Family tab showed a
+  #       guardian built-in defaults where his device knew nothing: „Links
+  #       erlauben — Aus" while the child could open links, and the switch could
+  #       only send the opposite of what it showed, so „Aus" was not sendable at
+  #       all. Measured on the REAL FamilyTab (mount, child at level 0 with a real
+  #       key, network stubbed): (1) empty mirror -> each choice row says „Auf
+  #       diesem Geraet nicht bekannt" and no pill is checked; (2) from there BOTH
+  #       directions go out — checked by the value this device then holds and the
+  #       request to /child-settings/update, not by the label; (3) counter-check:
+  #       known values light exactly the right pill, an unknown row beside them
+  #       stays unknown, and tapping the lit pill sends nothing.
+  #       Counter-checks, each mutant applied and reverted: default read as known
+  #       (`v === true`) -> 2 red; „Aus" from unknown swallowed -> the dead-end
+  #       case red; pills never light (`value={null}`) -> 3 red; FamilyTab and
+  #       ChoicePills as before the fix (671091bd^) -> 4/4 red. Healthy: 3/3
+  #       green under CI=1, ~30 s. No signaling, no WebRTC.
+  tests/child-value-unknown.spec.ts
   # DER NAME IN DER VERWALTER-INBOX (1714bt, Fall C) — dieselbe Bruchart wie
   #       der Verlauf darueber, eine Zeile hoeher: die Karte nannte den
   #       Anklopfenden mit dem ROHEN Leitungs-Namen. Faellt der leer aus, setzt
