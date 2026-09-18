@@ -1,0 +1,259 @@
+// 1291 — the net under the bundle exchange on the house meta line.
+//
+// THE FINDING THIS RUN HOLDS DOWN. Two people who are only fellow house members
+// — never contacts, never connected 1:1 — had NO libsignal session and no way
+// to get one. `establishSession` reads the other side's pre-key bundle out of
+// the `peer-bundle-store`, and a bundle was learned at exactly two places: the
+// P2P id handshake and contact pairing. Without one, `encryptSpaceSync` returns
+// `null` and `sendSpaceSync` answers `no_session` BEFORE any `fetch` — not a
+// single `POST /space-sync` ever left the founder, which is exactly what the
+// tester measured (1197ad/1197ah). One cause, three symptoms: role change,
+// removal notice and house death all came into being correctly signed at the
+// sender and could never be posted.
+//
+// WHAT IS MEASURED HERE, step by step:
+//   1. The wall is there BEFORE: `establishSession` gives `null` for an unknown
+//      peer. Without that line the run could not tell whether anything after it
+//      changed a thing.
+//   2. The announcement is accepted, the bundle is in the store afterwards, and
+//      `establishSession` builds a REAL X3DH session out of it (libsignal
+//      `processPreKey` on real key material, not on dummies).
+//   3. The counter-probes: wrong sender name, foreign signature, foreign house,
+//      own echo — none of the four may learn anything. A green accept path is
+//      worth only as much as the red ones beside it.
+//   4. No answer ping-pong (an answer is never answered again) and no probe
+//      storm (the same bundle twice is learned once).
+//   5. The line really calls all of it. A faultless part nobody calls looks, in
+//      every module test, exactly like one that runs.
+//
+// Runs as:  npx tsx tests/space-bundle-exchange.smoke.mjs
+
+// ── Browser globals (set before the imports) ────────────────────────────────
+const ls = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (ls.has(k) ? ls.get(k) : null),
+  setItem: (k, v) => ls.set(k, String(v)),
+  removeItem: (k) => ls.delete(k),
+  clear: () => ls.clear(),
+  key: (i) => Array.from(ls.keys())[i] ?? null,
+  get length() { return ls.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+
+// IndexedDB stand-in. The key carries the DATABASE and the OBJECT STORE with it:
+// two databases run side by side here (`aregoland-signal-peer-bundles` and
+// `aregoland-signal`), and the second one holds a trust store keyed by the very
+// same device ids. A flat pot handed the learned bundle back as an identity
+// record — the run died on "Identity key changed" with nothing wrong about what
+// it was measuring.
+const idbRows = new Map();
+const SEP = String.fromCharCode(0);
+const idbKey = (db, store, key) => `${db}${SEP}${store}${SEP}${String(key)}`;
+globalThis.indexedDB = {
+  open: (dbName) => {
+    const req = {};
+    queueMicrotask(() => {
+      const makeStore = (storeName) => ({
+        put: (value, key) => { idbRows.set(idbKey(dbName, storeName, key), value); return {}; },
+        get: (key) => {
+          const r = {};
+          queueMicrotask(() => { r.result = idbRows.get(idbKey(dbName, storeName, key)); r.onsuccess?.(); });
+          return r;
+        },
+        delete: (key) => { idbRows.delete(idbKey(dbName, storeName, key)); return {}; },
+      });
+      req.result = {
+        objectStoreNames: { contains: () => false },
+        createObjectStore: (storeName) => makeStore(storeName),
+        transaction: (storeName) => {
+          const tx = { objectStore: () => makeStore(storeName) };
+          queueMicrotask(() => tx.oncomplete?.());
+          return tx;
+        },
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+const peerBundleStored = (deviceId) => idbRows.has(idbKey("aregoland-signal-peer-bundles", "bundles", deviceId));
+
+const { acceptSpaceBundleFrame, buildSpaceBundleFrame, isSpaceBundleFrame } =
+  await import("../src/app/lib/space-bundle-exchange.ts");
+const { canonicalBundleString } = await import("../src/app/lib/signal/key-manager.ts");
+const { getLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
+const { establishSession } = await import("../src/app/lib/signal/session-manager.ts");
+const { SignalStore } = await import("../src/app/lib/signal/signal-store.ts");
+const { deriveDeviceIdFromJwk, signData, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
+const { KeyHelper } = await import("@privacyresearch/libsignal-protocol-typescript");
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`✓ ${msg}`);
+  else { failed++; console.error(`✗ ${msg}`); }
+}
+
+const SPACE = "space-1291";
+
+function b64(buf) {
+  return Buffer.from(new Uint8Array(buf)).toString("base64");
+}
+
+/** A whole member: account key plus real libsignal material. */
+async function makeMember(signedPreKeyId = 1) {
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"],
+  );
+  const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
+  const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
+
+  const identityKeyPair = await KeyHelper.generateIdentityKeyPair();
+  const registrationId = KeyHelper.generateRegistrationId();
+  const signedPreKey = await KeyHelper.generateSignedPreKey(identityKeyPair, signedPreKeyId);
+
+  const unsigned = {
+    v: 1,
+    deviceId,
+    signalIdentityKey: b64(identityKeyPair.pubKey),
+    registrationId,
+    signedPreKeyId,
+    signedPreKey: b64(signedPreKey.keyPair.pubKey),
+    signedPreKeySignature: b64(signedPreKey.signature),
+  };
+  const accountSig = await signData({ privateKeyJwk }, canonicalBundleString(unsigned));
+  return {
+    deviceId,
+    identity: { deviceId, publicKeyJwk },
+    bundle: { ...unsigned, accountSig },
+    signOwn: (data) => signData({ privateKeyJwk }, data),
+  };
+}
+
+const founder = await makeMember();
+const member = await makeMember();
+
+// ONE device for before and after — two freshly set up stores would be two
+// different devices, and a comparison between them would say nothing.
+const myStore = new SignalStore();
+await myStore.init(await KeyHelper.generateIdentityKeyPair(), KeyHelper.generateRegistrationId());
+
+// ── 1. The wall BEFORE — without it the rest measures nothing ───────────────
+{
+  const session = await establishSession(myStore, member.deviceId, 1);
+  ok(session === null, "before: with no learned bundle establishSession gives null (the measured wall)");
+}
+
+// ── 2. Build the announcement and accept it ─────────────────────────────────
+const announce = buildSpaceBundleFrame(SPACE, member.identity, member.bundle, false);
+ok(!!announce, "the member builds an announcement out of its own bundle");
+ok(announce.responderId === member.deviceId, "the announcement names its sender in the field the server has checked since 1273");
+ok(isSpaceBundleFrame(announce), "the announcement is recognised as a bundle frame");
+
+{
+  const res = await acceptSpaceBundleFrame(announce, SPACE, founder.deviceId);
+  ok(res.peerId === member.deviceId, "the founder accepts the announcement and knows the sender");
+  ok(res.learned === true, "the bundle is new — which is why the founder says its version probe again");
+  ok(res.wantsReply === true, "an announcement (no `reply`) wants our own bundle back");
+  const stored = await getLearnedBundle(member.deviceId);
+  ok(!!stored && stored.accountSig === member.bundle.accountSig, "the bundle is in the peer bundle store afterwards");
+}
+
+// ── 3. And now the way really carries: a real X3DH session ──────────────────
+{
+  const session = await establishSession(myStore, member.deviceId, 1);
+  ok(!!session && session.isSignalSession === true,
+     "after: establishSession builds a real X3DH session out of the learned bundle");
+}
+
+// ── 4. The counter-probes — four ways on which nothing may be learned ───────
+{
+  // (a) The sender name does not match the enclosed key.
+  const wrongName = { ...announce, responderId: founder.deviceId };
+  const res = await acceptSpaceBundleFrame(wrongName, SPACE, "anybody");
+  ok(res.peerId === null, "wrong sender name: nothing learned (the id is derived from the key)");
+  ok(!peerBundleStored(founder.deviceId), "and nothing stored");
+}
+{
+  // (b) The bundle is signed with a FOREIGN account key.
+  const foreignSig = await founder.signOwn(canonicalBundleString(member.bundle));
+  const forged = buildSpaceBundleFrame(
+    SPACE, member.identity, { ...member.bundle, accountSig: foreignSig }, false,
+  );
+  const before = (await getLearnedBundle(member.deviceId))?.accountSig ?? null;
+  const res = await acceptSpaceBundleFrame(forged, SPACE, founder.deviceId);
+  ok(res.peerId === null, "foreign signature: nothing learned");
+  const after = (await getLearnedBundle(member.deviceId))?.accountSig ?? null;
+  ok(before === after, "and the genuine bundle was not overwritten");
+}
+{
+  // (c) The announcement belongs to another house.
+  const res = await acceptSpaceBundleFrame(announce, "space-foreign", founder.deviceId);
+  ok(res.peerId === null, "foreign house: nothing learned");
+}
+{
+  // (d) Our own echo — otherwise the device would talk to itself.
+  const res = await acceptSpaceBundleFrame(announce, SPACE, member.deviceId);
+  ok(res.peerId === null, "own echo: nothing learned, no answer");
+}
+
+// ── 5. No ping-pong, no probe storm ─────────────────────────────────────────
+{
+  const answer = buildSpaceBundleFrame(SPACE, founder.identity, founder.bundle, true);
+  ok(answer.reply === true, "an answer is marked as an answer");
+  const res = await acceptSpaceBundleFrame(answer, SPACE, member.deviceId);
+  ok(res.peerId === founder.deviceId, "the member learns the founder's bundle from the answer");
+  ok(res.wantsReply === false, "an answer is never answered again (no ping-pong)");
+}
+{
+  const res = await acceptSpaceBundleFrame(announce, SPACE, founder.deviceId);
+  ok(res.peerId === member.deviceId, "the same bundle again is still accepted");
+  ok(res.learned === false, "but not counted as new a second time (no probe storm)");
+}
+{
+  // A genuinely new bundle of the same person (rotation every 7 days) counts again.
+  const rotated = await makeMember(2);
+  const fresh = { ...rotated.bundle, deviceId: member.deviceId };
+  fresh.accountSig = await member.signOwn(canonicalBundleString(fresh));
+  const res = await acceptSpaceBundleFrame(
+    buildSpaceBundleFrame(SPACE, member.identity, fresh, false), SPACE, founder.deviceId,
+  );
+  ok(res.learned === true, "a rotated bundle of the same member counts as new again");
+}
+
+// ── 6. With no bundle of its own the line stays silent (fingerprint account) ─
+{
+  ok(buildSpaceBundleFrame(SPACE, member.identity, null, false) === null,
+     "no bundle of our own → no announcement (silent instead of half)");
+  ok(buildSpaceBundleFrame(SPACE, member.identity, { ...founder.bundle }, false) === null,
+     "a bundle that does not belong to this device is not announced in the first place");
+}
+
+// ── 7. And the line really calls it ─────────────────────────────────────────
+//
+// The lines below are exactly the ones without which the finding would stand
+// unchanged: announce, accept, answer, and after learning say the version probe
+// again. ONE file is read through `readFileSync`, not the tree — a NUL byte
+// makes a source file invisible to the search, a read file not (CC Contents,
+// trap 2).
+{
+  const { readFileSync } = await import("node:fs");
+  const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+  ok(/sendOwnBundle\(false\)/.test(screen) && screen.includes("buildSpaceBundleFrame("),
+     "the house meta line announces its own bundle on joining");
+  ok(screen.includes("acceptSpaceBundleFrame("), "and accepts the other side's announcement");
+  ok(/res\.wantsReply/.test(screen) && /sendOwnBundle\(true\)/.test(screen),
+     "it answers an announcement with its own bundle");
+  ok(/res\.learned/.test(screen) && /reprobeVersion\(\)/.test(screen),
+     "and re-runs the version negotiation after a NEWLY learned bundle");
+  ok(screen.includes("data.type === SPACE_BUNDLE_FRAME"),
+     "the frame is recognised through the constant, not through a typed string");
+}
+
+console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);
+process.exit(failed === 0 ? 0 : 1);

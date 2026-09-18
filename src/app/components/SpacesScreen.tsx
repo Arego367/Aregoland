@@ -297,6 +297,15 @@ import {
   applyFounderHandover,
   spaceFskLevels, memberHasDevice, isSameSpacePerson, memberDeviceIds } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
+// 1291: Without a libsignal session no house state leaves this device at all.
+// Two people who are only fellow house members had none and no way to one — the
+// bundle exchange on the meta line is that way.
+import {
+  SPACE_BUNDLE_FRAME,
+  acceptSpaceBundleFrame,
+  buildSpaceBundleFrame,
+} from "@/app/lib/space-bundle-exchange";
+import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
 import {
@@ -6327,6 +6336,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // eigenen Absender NENNEN (`space-version-probe`/-`sync-request`); der Server
     // lässt sie seit 1273 nur durch, wenn der genannte Name der nachgewiesenen
     // Sitzung gehört. Ohne Anmeldung käme also nicht einmal die Versions-Probe an.
+    // 1291: Say our own pre-key bundle into the meta room. `reply` answers
+    // somebody else's announcement — an answer is never answered again
+    // (`space-bundle-exchange.ts`). With no bundle of our own (fingerprint
+    // account without a gesture) this stays silent; the next app start has one.
+    const sendOwnBundle = (reply: boolean) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      const frame = buildSpaceBundleFrame(spaceId, identity, loadLocalSignalBundle(), reply);
+      if (!frame) return;
+      try { ws.send(JSON.stringify(frame)); } catch { /* line gone — the next join says it again */ }
+    };
+    // 1291: Say our own version probe again after NEWLY learning a member's
+    // bundle. Without it the negotiation would stay where it ran into the
+    // `no_session` wall at joining time: the first probe went out 200 ms after
+    // the join, so BEFORE any bundle was there, and the answer to it
+    // (`sendSpaceSyncTo`) was dropped before any `fetch`. Said again, the same
+    // negotiation runs a second time — this time with a session.
+    const reprobeVersion = () => {
+      if (ws.readyState !== WebSocket.OPEN || !identity) return;
+      const meta = SpaceVersionStore.get(spaceId);
+      try { ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId })); } catch { /* line gone */ }
+    };
+
     const metaAuth = attachSpaceSocketAuth(ws, identity, () => {
       ws.send(JSON.stringify({ type: "join", roomId }));
       // Version-Probe senden
@@ -6335,6 +6366,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId }));
+            // 1291: Our own bundle in the same breath — whoever already sits in
+            // the room learns it here and can seal to us from now on.
+            sendOwnBundle(false);
           }
         }, 200);
       }
@@ -6351,6 +6385,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         // der Toast oben am Chat-Pfad reicht für die Hauptkanal-Aktion.
         if (data.type === "soft_block_blocked") {
           void refreshMySoftBlocks();
+          return;
+        }
+
+        // ── 1291: a member's bundle announcement ──
+        //
+        // This is where the first-contact key comes into being that two plain
+        // house members get nowhere else. The bundle is checked against ITSELF
+        // (device id derived from the enclosed key, account signature against
+        // that key), not against the line it came in on — what a sender claims
+        // about itself does not count (**S17**).
+        if (data.type === SPACE_BUNDLE_FRAME && identity) {
+          void acceptSpaceBundleFrame(data, spaceId, identity.deviceId).then((res) => {
+            if (!res.peerId) return;
+            // The announcer is waiting for ours — without it they could not seal
+            // to us, and the way would be open in one direction only.
+            if (res.wantsReply) sendOwnBundle(true);
+            if (res.learned) reprobeVersion();
+          });
           return;
         }
 

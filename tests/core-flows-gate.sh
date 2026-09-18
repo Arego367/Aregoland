@@ -3190,6 +3190,33 @@ SMOKE_TESTS=(
   # Ohne Browser, deterministisch.
   tests/no-uncopyable-claims.smoke.mjs
   tests/space-access-notify.smoke.mjs
+  # HOUSE — HOW TWO MEMBERS GET A SESSION AT ALL (1291). Everything a house
+  # sends from one device to another runs through `sendSpaceSync` ->
+  # `encryptSpaceSync` -> `establishSession`, and that chain needs the other
+  # side's pre-key bundle. A bundle was learned at exactly two places: the P2P id
+  # handshake and contact pairing. Joining a house taught none — so two people
+  # who are only fellow house members had NO session and no way to one, and
+  # `sendSpaceSync` answered `no_session` BEFORE any `fetch`. Not a single
+  # `POST /space-sync` ever left the founder, which is what the tester measured
+  # (1197ad/1197ah). One cause, three symptoms: role change, removal notice and
+  # house death all came into being correctly signed at the sender and could
+  # never be posted. The bundle now rides on the house meta line, verified
+  # self-certifying (device id derived from the enclosed key, account signature
+  # against that key) — whoever carries it can substitute nothing, the server
+  # included, so this is a relay and not a server key stock (S2, 379e).
+  # Counter-probes before entering it (10 mutants, each reverted afterwards and
+  # the reset checked by `diff`): 1291 reverted, nothing learned on the meta line
+  # -> 8 red; bundle stored unverified -> 5 red; house check removed -> 1 red;
+  # own echo no longer recognised -> 1 red; an answer answered again (ping-pong)
+  # -> 1 red; every bundle counts as new (probe storm) -> 1 red; a foreign bundle
+  # may be announced -> 1 red; the line no longer announces its bundle -> 1 red;
+  # the line no longer answers an announcement -> 1 red; no re-probe after a
+  # newly learned bundle -> 1 red. Against the healthy state 5 runs, 0 times red
+  # (28 checks, ~3.6 s). The session in check 3 is a REAL X3DH session
+  # (libsignal `processPreKey` on generated key material), and check 1 measures
+  # the wall before it — without that line the rest would prove nothing.
+  # No browser, deterministic.
+  tests/space-bundle-exchange.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUSSTAND AN FREMDE (1274) — die zweite Haelfte davon. Der Test darueber
   #        deckt den ROSTER ab; alles daneben fuhr ungeprueft mit, weil es keinen
