@@ -86,7 +86,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapBackfill, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, mergeGapReport, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -181,7 +181,7 @@ import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
 import { targetForSpace } from "@/app/lib/notification-target";
 import { spaceEventAllowed, getRoomFloatingSettings } from "@/app/lib/menschen-rooms";
-import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels } from "@/app/lib/space-chat-unread";
+import { markChannelRead, seedChannelRead, channelHasUnseen, countUnseenChannels, noteChannelGap, channelHasGap } from "@/app/lib/space-chat-unread";
 import { redistributeFolderKeysToMember } from "@/app/lib/space-cloud-folder-key-sync";
 import { signData, isDeviceId } from "@/app/auth/crypto";
 import { resolveSenderDisplayName, resolveMemberName, ownDisplayName, ownKnownDisplayName, ownShareableName, resolveKnownShareableName, resolvePeerLabel, resolvePeerName } from "@/app/lib/app-helpers";
@@ -1161,6 +1161,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     ? selectedSpace.id
     : null;
   const [mlsLeafPending, setMlsLeafPending] = useState(false);
+  // 1646bg: Weiß dieses Gerät, dass ihm im offenen Kanal Beiträge fehlen?
+  //
+  // Gemessen war der Gegenteil-Fall (1641u): der Ungelesen-Punkt ging in genau
+  // dem Moment aus, in dem der Verlust endgültig wurde — 400 Beiträge weg, und
+  // die Oberfläche meldete Ruhe. Wie beim MLS-Wartehinweis darüber steht der
+  // Zustand am WIRKLICHEN Befund („ein Mitglied hat gesagt, es hat noch mehr
+  // für mich") und nicht am vermuteten Grund; er geht von selbst weg, sobald
+  // eine Runde ohne Rest durchläuft.
+  const [channelGapKnown, setChannelGapKnown] = useState(false);
   useEffect(() => {
     if (!mlsWaitingSpaceId) { setMlsLeafPending(false); return; }
     let cancelled = false;
@@ -5944,6 +5953,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // in `gossip.ts` und ist dort gefahren; hier haengt nur der Zeitgeber dran.
     const digestTrigger = new DigestTrigger();
     let lonelyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+    // 1646bg: Was die Mitglieder in DIESER Runde ueber „da ist noch mehr"
+    // gesagt haben. `null` = niemand hat etwas dazu gesagt — dann bleibt der
+    // Merker stehen, wie er steht (**S10**: keine Antwort ist keine Aussage).
+    // Ein `true` von irgendwem gewinnt: einer, der noch etwas hat, widerlegt
+    // jede Entwarnung daneben.
+    let roundGapKnown: boolean | null = null;
 
     const sendDigest = () => {
       if (!identity || ws.readyState !== WebSocket.OPEN) return;
@@ -5962,6 +5977,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         digest.lastMessageTimestamp = floor;
       }
       digestHeldCount = held.length;
+      roundGapKnown = null; // 1646bg: neue Runde, neue Auskunft
       ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
       // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
       // braucht auch niemand nachzufragen.
@@ -5984,6 +6000,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (followUpTimer) clearTimeout(followUpTimer);
       followUpTimer = setTimeout(() => {
         followUpTimer = null;
+        // 1646bg: Die Runde ist vorbei — erst festhalten, was sie ueber
+        // fehlende Beitraege ergeben hat, DANN ueber die naechste entscheiden.
+        // Steht das hinter den Abbruechen unten, faellt die Auskunft genau in
+        // den Faellen weg, in denen sie am meisten zaehlt: Leitung zu, oder
+        // nichts kam mehr durch.
+        if (roundGapKnown !== null) {
+          noteChannelGap(channel.id, roundGapKnown);
+          setChannelGapKnown(roundGapKnown);
+        }
         if (ws.readyState !== WebSocket.OPEN) return;
         if (heldForDigest().length <= digestHeldCount) return;
         digestRounds++;
@@ -6137,10 +6162,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // im Verlauf es sitzt. Fehlt sie (Anfragender auf altem Stand
                 // oder Liste unbrauchbar/ueberlang), gilt die alte Marke weiter;
                 // einen Stichtag gibt es nicht.
+                //
+                // 1646bg: Der Antwortende sagt dazu, ob er NOCH MEHR hat, das
+                // dem Anfragenden fehlt. Nur so kann dessen App ueberhaupt
+                // wissen, dass etwas fehlt — und nur dann darf sie aufhoeren,
+                // „nichts Neues" zu sagen (**P16**). Auf dem alten Weg (kein
+                // `have` im Digest) bleibt das Feld WEG statt `false` zu sein:
+                // dort ist es unbekannt, und eine Unbekannte als Entwarnung zu
+                // schicken waere genau die Luege, um die es geht (**S10**).
                 const haveSet = parseHaveSketch(data.have);
-                const missing = haveSet
-                  ? computeGapBackfill(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
-                  : computeBackfill(myMsgs, data.lastMessageTimestamp);
+                const answer = haveSet
+                  ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
+                  : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), more: null };
+                const missing = answer.send;
                 if (missing.length === 0) return;
                 // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
                 // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
@@ -6173,7 +6207,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   const w = await backfillWireFor(m);
                   if (!w) continue;
                   if (ws.readyState !== WebSocket.OPEN) return;
-                  ws.send(JSON.stringify({ type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId }));
+                  ws.send(JSON.stringify({
+                    type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId,
+                    ...(answer.more === null ? {} : { more: answer.more }),
+                  }));
                 }
               } finally {
                 // Slot IMMER freigeben — auch bei fruehem return (WS zu, nichts
@@ -6216,6 +6253,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
 
         if (data.type === "space-chat-backfill" && Array.isArray(data.messages) && identity && data.targetId === identity.deviceId) {
+          // 1646bg: Was der Antwortende ueber „da ist noch mehr" sagt, in den
+          // Runden-Stand einrechnen (die drei Faelle stehen bei `mergeGapReport`).
+          roundGapKnown = mergeGapReport(roundGapKnown, data.more);
           const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
           // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
           // O(1) ueber `.length` ohne Kopie — enc.ct bzw. mls.msg dominieren.
@@ -6776,6 +6816,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // (nicht „jetzt"): so bleibt eine Nachricht, die während des Lesens per
     // Nachzug hereinkommt, korrekt als neu erkennbar.
     markChannelRead(channel.id, opened[opened.length - 1]?.timestamp ?? channel.lastMessageTime);
+    // 1646bg: Die Lücke überlebt den Neustart, also auch der Hinweis — beim
+    // Öffnen steht er wieder da, bis eine Nachhol-Runde ihn widerlegt.
+    setChannelGapKnown(channelHasGap(channel.id));
     // Reset unread
     if (selectedSpace) {
       const updated = {
@@ -10667,6 +10710,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {mlsLeafPending && (
                         <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
                           <p>{t('spaces.mlsLeafPendingWarning')}</p>
+                        </NoticeBox>
+                      )}
+                      {/* 1646bg (**P14**, **P16**): Hier fehlen Beiträge, und ein
+                          Mitglied hat es gesagt. Vorher fiel das lautlos aus —
+                          der Verlauf hörte einfach früher auf, und der
+                          Ungelesen-Punkt ging in genau dem Moment aus, in dem er
+                          endgültig wurde. Jetzt steht der Grund dort, wo er gilt,
+                          und bleibt stehen, bis er weg ist. Kein Knopf: der
+                          Mensch kann hier nichts tun, und ein Knopf, der nichts
+                          bewirkt, wäre die nächste Unwahrheit — der Satz sagt
+                          darum, woran es hängt. */}
+                      {channelGapKnown && !mlsLeafPending && (
+                        <NoticeBox tone="warning" icon={<Clock size={14} aria-hidden="true" />}>
+                          <p>{t('spaces.chatHistoryGapNotice')}</p>
                         </NoticeBox>
                       )}
                     </LiveRegion>

@@ -45,7 +45,23 @@ import {
   computeGapBackfill,
   computeBackfill,
   buildDigest,
+  computeGapAnswer,
+  mergeGapReport,
 } from "../src/app/lib/gossip.ts";
+
+// `space-chat-unread.ts` liegt am localStorage — ein Minimal-Ersatz genuegt, das
+// Modul liest und schreibt nur JSON unter zwei Schluesseln.
+const backing = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (backing.has(k) ? backing.get(k) : null),
+  setItem: (k, v) => backing.set(k, String(v)),
+  removeItem: (k) => backing.delete(k),
+  clear: () => backing.clear(),
+  key: (i) => [...backing.keys()][i] ?? null,
+  get length() { return backing.size; },
+};
+const { channelHasUnseen, noteChannelGap, channelHasGap, markChannelRead, forgetChannelRead } =
+  await import("../src/app/lib/space-chat-unread.ts");
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -457,6 +473,88 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   expect("Sturm (naiv): und der Relay stellt P x P zu", fragenNaiv * P, 40_000);
 }
 
+// ── 15) „Da ist noch mehr" — die Auskunft, ohne die nichts wissen kann (1646bg)
+//
+// DER BEFUND (1641u): der Ungelesen-Punkt ging in genau dem Moment aus, in dem
+// der Verlust endgueltig wurde — 400 Beitraege dauerhaft weg, und die Oberflaeche
+// meldete Ruhe. Das ist **P16**. Damit die App aufhoeren kann, „nichts Neues" zu
+// sagen, muss sie ueberhaupt WISSEN, dass etwas fehlt — und das weiss nur die
+// Gegenseite.
+{
+  const alles = nachrichten(1, 200);
+  const leer = new Set();
+  const a = computeGapAnswer(alles, leer, null, BACKFILL_MAX);
+  expect("Mehr: es gibt mehr, also sagt er es", a.more, true);
+  expect("Mehr: und es sind trotzdem die JUENGSTEN 50", nummern(a.send), nummern(nachrichten(151, 200)));
+  expect("Mehr: aelteste zuerst im Rahmen", Number(a.send[0].id.slice(4)), 151);
+  // Der EINE zusaetzliche Kandidat darf die Auswahl nicht nach hinten schieben —
+  // das war beim Bauen die Falle: er faellt vorn weg, nicht hinten.
+  expect("Mehr: der Zusatz-Kandidat verschiebt nichts", a.send.length, BACKFILL_MAX);
+}
+{
+  // Genau 50 fehlen: ein voller Schub, und trotzdem ist NICHTS mehr da. Genau
+  // hier waere „der Schub war voll" eine Vermutung und `more` eine Luege.
+  const genau = computeGapAnswer(nachrichten(1, BACKFILL_MAX), new Set(), null, BACKFILL_MAX);
+  expect("Mehr: voller Schub, aber nichts mehr da", genau.more, false);
+  expect("Mehr: und alle gehen hinaus", genau.send.length, BACKFILL_MAX);
+  // 51 fehlen: derselbe volle Schub, aber jetzt stimmt „mehr".
+  const einsDrueber = computeGapAnswer(nachrichten(1, BACKFILL_MAX + 1), new Set(), null, BACKFILL_MAX);
+  expect("Mehr: einer drueber, also mehr", einsDrueber.more, true);
+  expect("Mehr: und der aelteste bleibt liegen", einsDrueber.send.some((m) => m.id === "msg-1"), false);
+}
+{
+  // Was unter der Untergrenze liegt, ist nicht „mehr" — es ist nicht gewuenscht.
+  const alles = nachrichten(1, 200);
+  const grenze = nachricht(151).timestamp;
+  const a = computeGapAnswer(alles, new Set(), grenze, BACKFILL_MAX);
+  expect("Mehr: unter der Grenze zaehlt nicht als mehr", a.more, false);
+  expect("Mehr: und geschickt wird nur, was gewuenscht ist", nummern(a.send), nummern(nachrichten(151, 200)));
+}
+
+// ── 16) Die Runden-Auskunft: ein `true` gewinnt, ein Schweigen aendert nichts ─
+{
+  expect("Runde: ohne Auskunft bleibt unbekannt", mergeGapReport(null, undefined), null);
+  expect("Runde: Unsinn ist keine Auskunft", mergeGapReport(null, "ja"), null);
+  expect("Runde: Unsinn kippt auch nichts um", mergeGapReport(true, 1), true);
+  expect("Runde: ein true setzt", mergeGapReport(null, true), true);
+  expect("Runde: ein false entwarnt", mergeGapReport(null, false), false);
+  expect("Runde: true gewinnt gegen ein spaeteres false", mergeGapReport(true, false), true);
+  expect("Runde: true gewinnt auch nach einem false", mergeGapReport(false, true), true);
+}
+
+// ── 17) Und was der Mensch davon merkt: der Punkt hoert auf zu luegen ────────
+//
+// Die gemessene Verfassung: das Geraet hat 1..200 und 601, die Kanal-Zeit steht
+// auf 601, die Lese-Marke ebenfalls — 400 Beitraege fehlen, und die App meldete
+// Ruhe.
+{
+  const kanal = { id: "ch-luecke", lastMessageTime: nachricht(601).timestamp };
+  markChannelRead(kanal.id, nachricht(601).timestamp);
+  // GEGENPROBE — so war es, und so sah es aus:
+  expect("Punkt (alt): meldet Ruhe, waehrend 400 fehlen", channelHasUnseen(kanal), false);
+  // Ein Mitglied hat gesagt, es hat noch mehr:
+  noteChannelGap(kanal.id, true);
+  expect("Punkt: die Luecke ist gemerkt", channelHasGap(kanal.id), true);
+  expect("Punkt: und der Kanal meldet nicht mehr Ruhe", channelHasUnseen(kanal), true);
+  // Der Merker ueberlebt, bis ihn jemand widerlegt — nicht bis jemand hinsieht.
+  markChannelRead(kanal.id, nachricht(601).timestamp);
+  expect("Punkt: Lesen allein raeumt ihn nicht weg", channelHasUnseen(kanal), true);
+  // Eine Runde ohne Rest raeumt ihn.
+  noteChannelGap(kanal.id, false);
+  expect("Punkt: eine Runde ohne Rest raeumt ihn", channelHasUnseen(kanal), false);
+}
+{
+  // Ein Kanal ohne Kanal-Zeit hat keinen Punkt — es sei denn, eine Luecke ist
+  // bekannt. (Vorher stieg die Funktion an der fehlenden Zeit sofort aus.)
+  const ohneZeit = { id: "ch-ohne-zeit" };
+  expect("Punkt: ohne Kanal-Zeit und ohne Luecke kein Punkt", channelHasUnseen(ohneZeit), false);
+  noteChannelGap(ohneZeit.id, true);
+  expect("Punkt: ohne Kanal-Zeit, aber mit Luecke schon", channelHasUnseen(ohneZeit), true);
+  // Und mit dem Kanal geht der Merker.
+  forgetChannelRead([ohneZeit.id]);
+  expect("Punkt: geloeschter Kanal nimmt den Merker mit", channelHasGap(ohneZeit.id), false);
+}
+
 // ── Was dieser Nachbau NICHT deckt ───────────────────────────────────────────
 //
 // * Die VERDRAHTUNG des Ausloesers. Gefahren ist die Entscheidung („fragen? und
@@ -469,6 +567,10 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
 // * Den Empfangsweg. Ob eine angelieferte Nachricht wirklich im Verlauf landet,
 //   entscheidet `processIncomingMsg` mit seinen Toren — hier zaehlt sie als
 //   angekommen, sobald sie geschickt wurde.
+// * Den Weg der Auskunft durch die Leitung. Dass `more` wirklich an den
+//   Nachhol-Rahmen kommt, dass die Runde am richtigen Punkt festgehalten wird
+//   und dass der Hinweis im Kanal steht, sitzt in `SpacesScreen.tsx` und ist
+//   hier NICHT gefahren — gefahren sind die Entscheidungen dahinter.
 // * Die Anwesenheitszahl selbst. Dass `joined.peers` / `peer_joined.peers` die
 //   Leitungen des Raums zaehlen (einschliesslich der eigenen), ist im Server
 //   GELESEN (`raumAnwesenheit`, `meldeAbgang`), nicht am Draht gemessen.

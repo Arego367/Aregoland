@@ -613,6 +613,57 @@ export function computeGapBackfill<T extends { id: string; timestamp: string }>(
   return picked.reverse();
 }
 
+/**
+ * Dieselbe Auswahl — und dazu die Antwort auf „ist da noch mehr?" (1646bg).
+ *
+ * WOZU. Der Ungelesen-Punkt ging in genau dem Moment aus, in dem der Verlust
+ * endgueltig wurde: die App sagte „nichts Neues", waehrend 400 Beitraege fehlten
+ * (**P16**). Damit sie das nicht mehr sagt, muss sie ueberhaupt WISSEN, dass
+ * etwas fehlt — und das weiss nur die Gegenseite. Hier entsteht die Auskunft.
+ *
+ * WARUM NICHT „der Schub war voll". Ein Schub von genau `max` kann heissen „es
+ * gibt mehr" oder „es waren zufaellig genau so viele". Gezaehlt wird darum
+ * EINER MEHR als geschickt wird: `more` ist wahr, wenn es wirklich mehr gibt,
+ * und sonst nicht. Ein Hinweis, der auf einer Vermutung steht, waere genau die
+ * Sorte Behauptung, gegen die dieses Deckblatt angeht.
+ *
+ * UND DIE JUENGSTEN BLEIBEN DIE JUENGSTEN. Der eine zusaetzliche Kandidat ist
+ * der AELTESTE der Auswahl (sie kommt juengste-zuerst zustande und wird in
+ * Zeitfolge zurueckgegeben) — er faellt darum vorn weg, nicht hinten.
+ */
+/**
+ * Die Auskunft „da ist noch mehr" eines Antwortenden in den Runden-Stand
+ * einrechnen (1646bg).
+ *
+ * Drei Faelle, und jeder hat seinen Grund:
+ *  * `true` GEWINNT und bleibt stehen — einer, der noch etwas fuer mich hat,
+ *    widerlegt jede Entwarnung daneben. Von P Antwortenden kann einer mehr
+ *    haben als alle anderen.
+ *  * `false` entwarnt nur, solange kein `true` kam.
+ *  * Alles andere (Feld fehlt, Absender auf altem Stand, Unsinn von draussen)
+ *    ist KEINE Auskunft und aendert nichts (**S10**). Eine Unbekannte als
+ *    Entwarnung zu zaehlen waere genau die Luege, gegen die der Merker steht.
+ *
+ * Als Wert und nicht als drei Zeilen im Bildschirm, damit es gefahren werden
+ * kann — dieselbe Ueberlegung wie beim `DigestTrigger`.
+ */
+export function mergeGapReport(current: boolean | null, reported: unknown): boolean | null {
+  if (reported === true) return true;
+  if (reported === false && current !== true) return false;
+  return current;
+}
+
+export function computeGapAnswer<T extends { id: string; timestamp: string }>(
+  mine: readonly T[],
+  have: ReadonlySet<string>,
+  wantFrom: string | null,
+  max: number,
+): { send: T[]; more: boolean } {
+  const picked = computeGapBackfill(mine, have, wantFrom, max + 1);
+  const more = picked.length > max;
+  return { send: more ? picked.slice(1) : picked, more };
+}
+
 // ── Backfill-Bremse ──
 //
 // Ein `space-chat-digest` eines Peers stoesst einen vollen Backfill-Bau an: bis

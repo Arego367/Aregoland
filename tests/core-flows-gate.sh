@@ -2247,7 +2247,22 @@ SMOKE_TESTS=(
   # Doppel-Vormerkungs-Mutant war beim ersten Anlauf GRUEN — der Check lief ueber
   # einen Zugang in einen besetzten Raum und fiel schon an der Uebergangs-Frage,
   # bevor er die Vormerkung erreichte; er laeuft jetzt ueber ein zweites
-  # Leeren-und-Fuellen. Ohne Browser, Millisekunden, deterministisch.
+  # Leeren-und-Fuellen.
+  #
+  # UND DER EHRLICHE UNGELESEN-PUNKT (1646bg), die dritte Haelfte: der Punkt ging
+  # in genau dem Moment aus, in dem der Verlust endgueltig wurde — 400 Beitraege
+  # weg, Oberflaeche meldet Ruhe (**P16**). Er beantwortete „ist etwas NEUER als
+  # meine Marke?", und darauf war die Antwort ehrlich nein; die Frage war die
+  # falsche. Gefahren sind die drei Entscheidungen dahinter: `computeGapAnswer`
+  # (zaehlt EINEN MEHR als es schickt — „der Schub war voll" waere eine Vermutung,
+  # und der zusaetzliche Kandidat faellt vorn weg, sonst verschiebt er die
+  # Auswahl), `mergeGapReport` (ein `true` gewinnt, ein Schweigen ist keine
+  # Entwarnung, **S10**) und `channelHasUnseen` mit dem Luecken-Merker, samt der
+  # Gegenprobe in der gemessenen Verfassung (1..200 und 601: alt meldet Ruhe).
+  # Gegenprobe vor dem Eintragen: „Schub war voll" statt einen mehr zaehlen -> 2
+  # rot; Zusatz-Kandidat hinten statt vorn weggenommen -> 3 rot; Schweigen als
+  # Entwarnung -> 4 rot; `false` gewinnt gegen `true` -> 1 rot; Luecke im Punkt
+  # ignoriert -> 3 rot. Ohne Browser, Millisekunden, deterministisch.
   tests/gap-backfill.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
   # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-
