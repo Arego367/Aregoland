@@ -7,15 +7,29 @@
  * (`void announceNewGroup(...)`). Damit sagte die App Ja, wo sie es nicht wusste
  * (**P16**).
  *
- * DREI ZUSTÄNDE, UND MEHR GIBT ES NICHT ZU SAGEN:
+ * VIER ZUSTÄNDE, UND MEHR GIBT ES NICHT ZU SAGEN:
  *
  *  - `arrived`     — die Einladung liegt bei jedem Mitglied auf dem Gerät.
  *  - `on-the-way`  — mindestens eine wartet noch in der Outbox. **Das ist kein
  *                    Fehler**, sondern der Normalfall, wenn jemand offline ist:
  *                    die Warteschlange ist das Netz, und der Weck-Ruf holt ihn.
+ *  - `stopped`     — mindestens eine wartet noch, wird aber nicht mehr versucht.
  *  - `lost`        — mindestens ein Mitglied ist weder versorgt noch gemerkt.
  *                    Das kann nur an DIESEM Gerät liegen: der Speicher hat den
  *                    Eintrag nicht angenommen.
+ *
+ * **WARUM `stopped` DAZUKAM** (Support #130, 2038). Eine wartende Sendung wartet
+ * nicht endlos: die Zeile `group-timeline` trägt eine Frist und einen Deckel
+ * (`delivery-pipeline.ts`), und ist einer von beiden erreicht, überspringt der
+ * Lauf den Eintrag von da an jedes Mal. Der Eintrag selbst bleibt liegen — das
+ * ist Absicht und steht so in `circle-receipts.ts`. Bis 2038 fragte diese
+ * Auskunft nur, OB etwas liegt, und sagte darum weiter „noch unterwegs, dein
+ * Gerät schickt sie weiter, bis sie da ist" über eine Sendung, die niemand mehr
+ * versuchte. Ein Ja, das nicht mehr stimmt, ist keins (**P16**) — und die
+ * Zustell-Tür sagt dasselbe an ihrer eigenen Stelle: die Frage „ist das
+ * Versuchen vorbei?" stellt sich vor jedem Versuch UND für die Anzeige beim
+ * Absender, und beide bekommen dieselbe Antwort aus demselben Feld
+ * (`tryingEnded`).
  *
  * **Die beiden Grenzen aus P9, und sie sind hart.** Der Absender erfährt nie,
  * was der andere mit der Einladung MACHT — angenommen, abgelehnt, für einen
@@ -27,7 +41,7 @@
  * (**P14**) — und genau der steht in `lost`.
  *
  * ABGELESEN, NICHT NACHGEHALTEN. „Unterwegs" kommt aus der Warteschlange selbst
- * (`hasPendingGroupEvent`) und wechselt darum von allein, sobald ihr Eintrag
+ * (`pendingGroupEventState`) und wechselt darum von allein, sobald ihr Eintrag
  * geräumt ist — ohne dass irgendwer den Zustand nachführen müsste. Seit 1758m
  * räumt ihn die Empfangs-Quittung des Mitglieds (bei einer App ohne
  * Lebenslauf-Quittung der Sende-Erfolg): „angekommen" heißt damit wirklich
@@ -38,10 +52,10 @@
  * überhaupt JEDEN versorgt hat.
  */
 
-import { hasPendingGroupEvent } from "@/app/lib/group-event-pending";
+import { pendingGroupEventState } from "@/app/lib/group-event-pending";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 
-export type GroupInviteStatus = "arrived" | "on-the-way" | "lost";
+export type GroupInviteStatus = "arrived" | "on-the-way" | "stopped" | "lost";
 
 const RESULT_KEY = localKey("aregoland_group_invite_result", {
   stays: "transport",
@@ -100,15 +114,20 @@ export function dropGroupInviteResult(groupId: string): void {
  * ging keine hinaus (ich bin selbst eingeladen worden, oder die Gruppe hat
  * außer mir niemanden).
  *
- * **`lost` schlägt `on-the-way`.** Wurde beim letzten Versuch auch nur EIN
- * Mitglied weder zugestellt noch gemerkt, ist die Einladung nicht vollständig
- * draußen — dass für die anderen noch etwas wartet, macht sie nicht besser. Im
- * Zweifel steht der unfreiere Zustand (**P16**). Ein späterer, geglückter
- * Versuch überschreibt das Ergebnis.
+ * **`lost` schlägt `stopped` schlägt `on-the-way`.** Wurde beim letzten Versuch
+ * auch nur EIN Mitglied weder zugestellt noch gemerkt, ist die Einladung nicht
+ * vollständig draußen — dass für die anderen noch etwas wartet, macht sie nicht
+ * besser. Und ist für auch nur eine Leitung das Versuchen vorbei, ist sie nicht
+ * mehr unterwegs. Im Zweifel steht der unfreiere Zustand (**P16**). Ein
+ * späterer, geglückter Versuch überschreibt das Ergebnis.
  */
 export function groupInviteStatus(groupId: string): GroupInviteStatus | null {
   const noted = loadResults()[groupId];
   if (!noted) return null;
   if (!noted.supplied) return "lost";
-  return hasPendingGroupEvent(groupId, "group_announce") ? "on-the-way" : "arrived";
+  switch (pendingGroupEventState(groupId, "group_announce")) {
+    case "stopped": return "stopped";
+    case "trying": return "on-the-way";
+    default: return "arrived";
+  }
 }

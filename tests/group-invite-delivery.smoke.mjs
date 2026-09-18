@@ -326,6 +326,33 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   const g = offline.meta.id;
   ok(stand.groupInviteStatus(g) === "on-the-way",
     "4b niemand erreicht, alles geparkt: „noch unterwegs“ — das ist kein Fehler");
+  // 2038 (Support #130): Die Frist der Zeile `group-timeline` läuft ab — oder
+  // ihr Deckel ist erreicht. Der Eintrag BLEIBT dann liegen (Absicht,
+  // `circle-receipts.ts`), und der Lauf überspringt ihn von da an jedes Mal.
+  // Bis 2038 las die Auskunft nur, OB etwas liegt: sie sagte weiter „noch
+  // unterwegs, dein Gerät schickt sie weiter, bis sie da ist“ über eine
+  // Sendung, die niemand mehr versuchte (**P16**).
+  const altern = (bis) => {
+    for (const key of offline.wartend) {
+      const q = JSON.parse(store.get(key) ?? "[]");
+      for (const e of q) if (e.evt?.groupId === g && e.evt?.action === "group_announce") {
+        e._receipt = { ...(e._receipt ?? {}), triesUntil: bis };
+      }
+      store.set(key, JSON.stringify(q));
+    }
+  };
+  const nochLaufend = offline.wartend.every((key) =>
+    JSON.parse(store.get(key) ?? "[]").every((e) => typeof e._receipt?.triesUntil === "number"));
+  buehne(nochLaufend, "Bühne: jeder geparkte Eintrag trägt seine Frist (`stampReceipt`)");
+  altern(Date.now() - 1);
+  ok(stand.groupInviteStatus(g) === "stopped",
+    "4b2 die Frist ist abgelaufen: „nicht angekommen, wird nicht mehr versucht“ — kein „unterwegs“ mehr (**P16**)");
+  ok(ausgang.pendingGroupEventState(g, "group_announce") === "stopped"
+    && offline.wartend.every((key) => JSON.parse(store.get(key) ?? "[]").length > 0),
+    "4b3 …und der Eintrag bleibt dabei liegen: es endet das Versuchen, nicht die Sendung");
+  altern(Date.now() + 60_000);
+  ok(stand.groupInviteStatus(g) === "on-the-way",
+    "4b4 …eine Frist, die noch läuft, sagt weiter „unterwegs“ — der Zustand hängt an der Frist, nicht am Datum des Laufs");
   for (const key of offline.wartend) {
     ausgang.removeGroupEventPending(key.slice(ausgang.GROUP_EVENT_PENDING_PREFIX.length), `announce:${g}`);
   }
@@ -363,11 +390,30 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   const zeile = vorne.lastIndexOf("groupInviteStatus(chat.id)");
   ok(zeile > 0 && vorne.lastIndexOf("<LiveRegion", zeile) > vorne.lastIndexOf("</LiveRegion>", zeile),
     "4h der Stand steht im stehenden Bereich ÜBER der Gruppen-Liste — sichtbar ohne Aufklappen");
-  ok(/kreis\.inviteLost/.test(vorne) && /kreis\.inviteOnTheWay/.test(vorne),
-    "4i …mit beiden offenen Zuständen, „unterwegs“ UND „nicht rausgegangen“");
+  ok(/kreis\.inviteLost/.test(vorne) && /kreis\.inviteOnTheWay/.test(vorne) && /kreis\.inviteStopped/.test(vorne),
+    "4i …mit allen drei offenen Zuständen, „unterwegs“, „nicht mehr versucht“ UND „nicht rausgegangen“");
   const rest = code.slice(liste);
-  ok(!/inviteStatus|groupInviteStatus|kreis\.inviteLost\b|kreis\.inviteOnTheWay\b/.test(rest),
+  ok(!/inviteStatus|groupInviteStatus|kreis\.inviteLost\b|kreis\.inviteOnTheWay\b|kreis\.inviteStopped\b/.test(rest),
     "4j …und nicht noch einmal in der Liste oder in der Karte (**A22**)");
+  // 2038: Jeder Zustand, den die Auskunft kennt, hat seinen Satz — sonst stünde
+  // für einen von ihnen die Zeile eines anderen da (**P14**).
+  const texte = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8")).kreis;
+  ok(typeof texte.inviteStopped === "string" && texte.inviteStopped.length > 0
+    && typeof texte.inviteStoppedToast === "string" && texte.inviteStoppedToast.length > 0,
+    "4k …und der neue Zustand hat seinen eigenen Satz, stehend wie im Toast");
+  ok(!/unterwegs|weiter, bis sie da ist/.test(texte.inviteStopped),
+    "4l …der nicht mehr „unterwegs“ sagt — genau das war die unwahre Aussage (**P16**)");
+  // 2038: Und der automatische Nachlauf greift ihn NICHT auf. Ein erneutes
+  // Ankündigen ersetzte den Eintrag samt frischer Frist — die Frist liefe nie
+  // ab, und dieser Zustand gäbe es nie wieder.
+  {
+    const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+    const ab = appSrc.indexOf("const retryLostGroupInvites");
+    const bis = appSrc.indexOf("const handleGroupCreated", ab);
+    buehne(ab > 0 && bis > ab, "Bühne: der Nachlauf der nicht rausgegangenen Einladungen steht in App.tsx");
+    ok(!/"stopped"/.test(appSrc.slice(ab, bis)),
+      "4m der Nachlauf beim Start holt nur `lost` — ein beendetes Versuchen wird nicht heimlich verlängert");
+  }
 }
 
 // ── 5) Der mitgereiste Text landet nicht auf dem Schirm eines Kindes ──────

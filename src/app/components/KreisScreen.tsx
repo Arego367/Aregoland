@@ -1427,16 +1427,24 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               `GROUP_EVENT_PENDING_EVENT`. Der Satz spricht nur über die eigene
               Sendung, nie über die Eingeladenen (**P9**). Kein Knopf: `lost`
               greift der nächste Start von selbst auf, und was der Mensch dafür
-              tun kann, sagt der Satz (**P14**). */}
+              tun kann, sagt der Satz (**P14**).
+              2038: `stopped` steht mit hier — es ist der Zustand, den es bis
+              dahin gar nicht gab, und ohne den die Zeile „dein Gerät schickt
+              sie weiter, bis sie da ist" über eine Sendung stand, die niemand
+              mehr versuchte (**P16**). Er verschwindet NICHT von selbst: der
+              Eintrag bleibt liegen, und das ist Absicht. */}
           <LiveRegion tone="polite" className="space-y-2">
             {allGroups.map((chat) => {
               const stand = groupInviteStatus(chat.id);
-              if (stand !== "on-the-way" && stand !== "lost") return null;
+              if (stand !== "on-the-way" && stand !== "stopped" && stand !== "lost") return null;
+              const ruhig = stand === "on-the-way";
               return (
                 <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
                   <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
-                  <p className={`text-xs mt-0.5 ${stand === "lost" ? "text-danger" : "text-fg-muted"}`}>
-                    {t(stand === "lost" ? "kreis.inviteLost" : "kreis.inviteOnTheWay")}
+                  <p className={`text-xs mt-0.5 ${ruhig ? "text-fg-muted" : "text-danger"}`}>
+                    {t(stand === "lost" ? "kreis.inviteLost"
+                      : stand === "stopped" ? "kreis.inviteStopped"
+                      : "kreis.inviteOnTheWay")}
                   </p>
                 </div>
               );

@@ -2103,6 +2103,13 @@ export default function App() {
   // 1950: Jede Gruppe, deren Einladung beim letzten Versuch nicht vollständig
   // hinausging, noch einmal ankündigen. Nur `lost` — was in der Outbox wartet,
   // holt der Flush.
+  //
+  // 2038: `stopped` gehört NICHT dazu. Dort ist das Versuchen vorbei — eine
+  // Sendung wartet nicht endlos (`delivery-pipeline.ts`), und ein erneutes
+  // Ankündigen stempelte dem Eintrag eine frische Frist auf (`addGroupEventPending`
+  // ersetzt ihn). Die Frist liefe damit nie ab, und die Zeile im Kreis, die den
+  // Zustand benennt, wäre wieder für nichts da (**P16**). Was der Mensch tun
+  // kann, sagt der Satz.
   const retryLostGroupInvites = useCallback(async () => {
     for (const chat of loadPersistedChats()) {
       if (!chat.isGroup) continue;
@@ -2126,8 +2133,9 @@ export default function App() {
       showAppToast({
         text: i18n.t(stand === "arrived" ? "kreis.inviteArrivedToast"
           : stand === "on-the-way" ? "kreis.inviteOnTheWayToast"
+          : stand === "stopped" ? "kreis.inviteStoppedToast"
           : "kreis.inviteLostToast"),
-        type: stand === "lost" ? "warning" : "info",
+        type: stand === "arrived" || stand === "on-the-way" ? "info" : "warning",
       });
     });
     const persisted = loadPersistedChats().find((c) => c.id === groupId);

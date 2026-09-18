@@ -17,8 +17,8 @@
  */
 
 import type { P2PGroupEvent } from './p2p-manager';
-import { stampReceipt } from "@/app/lib/circle-receipts";
-import type { AckId } from "@/app/lib/delivery-pipeline";
+import { receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
+import { tryingEnded, type AckId } from "@/app/lib/delivery-pipeline";
 import { writeLocal, localKeyFamily, localStorageKeys } from "@/app/lib/local-store";
 
 const PENDING_PREFIX = 'aregoland_group_event_pending_';
@@ -50,22 +50,52 @@ function announcePending(): void {
 }
 
 /**
- * Wartet in IRGENDEINER Leitung noch ein Ereignis dieser Art für diese Gruppe?
+ * Was in den Warteschlangen dieses Geräts noch für diese Gruppe liegt:
+ *
+ *  - `none`    — nichts dieser Art wartet mehr.
+ *  - `trying`  — es wartet, und es wird noch versucht.
+ *  - `stopped` — es wartet, aber das Versuchen ist vorbei (`triesUntil`).
  *
  * Die eine Frage, aus der beim Absender „noch unterwegs" wird. Sie liest die
  * Warteschlangen selbst und führt keinen zweiten Stand daneben — ein Zähler,
  * den jemand nachhalten müsste, wäre die nächste Stelle, die auseinanderläuft
  * (**A22**).
+ *
+ * **`stopped` SCHLÄGT `trying`, und das ist der ganze Zweck der Unterscheidung**
+ * (2038). Ein Eintrag, dessen Frist abgelaufen oder dessen Deckel erreicht ist,
+ * bleibt in der Warteschlange liegen — das ist Absicht (`flushReceiptQueue`
+ * überspringt ihn, `circle-receipts.ts`). Wer nur fragt, OB etwas liegt, hält
+ * genau diesen Eintrag für eine laufende Sendung und sagt „unterwegs" über
+ * etwas, das niemand mehr versucht (**P16**). Liegt für EINE Leitung nichts
+ * mehr an, ist die Sendung nicht mehr unterwegs — dass für andere noch versucht
+ * wird, macht sie nicht vollständig (dieselbe Richtung wie `lost` schlägt
+ * `on-the-way` in `group-invite-status.ts`).
+ *
+ * Die Frist steht am Eintrag und wird hier nur GELESEN. Gesetzt wird sie beim
+ * Vormerken (`stampReceipt`) und beendet vom Deckel der Zeile; welcher von
+ * beiden es war, lässt sich hinterher nicht ablesen und geht auch niemanden
+ * etwas an (**P9**).
  */
-export function hasPendingGroupEvent(groupId: string, action: P2PGroupEvent['action']): boolean {
+export type PendingGroupEventState = "none" | "trying" | "stopped";
+
+export function pendingGroupEventState(
+  groupId: string,
+  action: P2PGroupEvent['action'],
+  now: number = Date.now(),
+): PendingGroupEventState {
   ensureMigrated();
+  let state: PendingGroupEventState = "none";
   for (let i = 0; i < localStorage.length; i++) {
     const storageKey = localStorage.key(i);
     if (!storageKey?.startsWith(PENDING_PREFIX)) continue;
     const roomId = storageKey.slice(PENDING_PREFIX.length);
-    if (loadGroupEventPending(roomId).some((q) => q.evt.groupId === groupId && q.evt.action === action)) return true;
+    for (const q of loadGroupEventPending(roomId)) {
+      if (q.evt.groupId !== groupId || q.evt.action !== action) continue;
+      if (tryingEnded(receiptOf(q).triesUntil, now)) return "stopped";
+      state = "trying";
+    }
   }
-  return false;
+  return state;
 }
 
 export interface PendingGroupEvent {
