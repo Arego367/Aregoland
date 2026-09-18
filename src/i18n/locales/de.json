@@ -5309,7 +5309,7 @@
     "sendLineDownRecording": "Sprachnachricht nicht gesendet: dieses Gerät ist nicht mehr mit dem Kanal verbunden. Die Aufnahme ist nicht gespeichert. Schließ den Kanal und öffne ihn wieder, dann nimm sie neu auf.",
     "recordingNotKept": "Die Aufnahme ist nicht gespeichert — nimm sie neu auf.",
     "mlsLeafPendingWarning": "Dieses Gerät kann die Nachrichten hier noch nicht lesen. Der Gründer nimmt es dazu, sobald bei ihm angekommen ist, dass es zu dir gehört — das geht von selbst, sobald ihr beide online seid.",
-    "chatHistoryGapNotice": "Hier fehlen noch ältere Beiträge. Sie kommen nach, sobald ein Mitglied im Kanal ist, das sie hat.",
+    "chatHistoryGapNotice": "Hier fehlen noch ältere Beiträge. Sie kommen nach, sobald ein Mitglied im Kanal ist, das sie weitergeben kann.",
     "noMessagesYet": "Noch keine Nachrichten. Schreib die erste!",
     "chatInputPlaceholder": "Nachricht schreiben...",
     "chatSend": "Nachricht senden",

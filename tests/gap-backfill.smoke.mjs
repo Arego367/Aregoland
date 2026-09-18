@@ -47,6 +47,8 @@ import {
   buildDigest,
   computeGapAnswer,
   mergeGapReport,
+  heldIdSet,
+  somethingArrivedSince,
 } from "../src/app/lib/gossip.ts";
 
 // `space-chat-unread.ts` liegt am localStorage — ein Minimal-Ersatz genuegt, das
@@ -553,6 +555,111 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   // Und mit dem Kanal geht der Merker.
   forgetChannelRead([ohneZeit.id]);
   expect("Punkt: geloeschter Kanal nimmt den Merker mit", channelHasGap(ohneZeit.id), false);
+}
+
+// ── 18) Nachfassen am Verlaufs-Deckel (1646bm) ──────────────────────────────
+//
+// DER FEHLER WAR DERSELBE WIE DER DES GANZEN DECKBLATTS, eine Etage tiefer: die
+// Nachfass-Kette fragte „ist mein Bestand LAENGER geworden?". Am 500er-Deckel
+// kann er das nicht — `saveSpaceChatMessage` legt 50 ab und `slice(-500)` wirft
+// vorn dieselbe Zahl heraus. Die Kette brach ab, waehrend der Antwortende im
+// selben Rahmen `more: true` gesagt hatte.
+//
+// GEMESSEN vom Pruefer gegen `4813ee23`: Geraet am Deckel, 500 verpasst → 50 je
+// Kanal-Besuch, **10 Besuche**. Genau diese Zahlen stehen unten als Gegenprobe;
+// mein frueherer Rauchtest hat sie nicht gesehen, weil er den Deckel gar nicht
+// nachbaute. Er tut es jetzt.
+{
+  const KEEP = 500;
+  // Eine Runde: Abdruecke hin, Fehlendes zurueck, ablegen — mit dem Deckel des
+  // echten Speicherwegs (`push` ans Ende, dann `slice(-KEEP)`).
+  const besuch = (start, alles, fortschritt, keep = KEEP) => {
+    let habe = [...start];
+    let runden = 0;
+    let nochmalGeholt = 0;
+    while (runden < DIGEST_MAX_ROUNDS) {
+      const vorher = heldIdSet(habe);
+      const have = parseHaveSketch(buildHaveSketch(habe));
+      const { send } = computeGapAnswer(alles, have, gapWantFrom(habe, null, keep), BACKFILL_MAX);
+      runden++;
+      if (send.length === 0) break;
+      nochmalGeholt += send.filter((m) => vorher.has(m.id)).length;
+      habe = [...habe, ...send].slice(-keep);
+      if (!fortschritt(vorher, habe)) break;
+    }
+    return { habe, runden, nochmalGeholt };
+  };
+  const besuche = (start, alles, fortschritt, keep = KEEP) => {
+    let habe = [...start];
+    let anzahl = 0;
+    let nochmalGeholt = 0;
+    for (; anzahl < 40; anzahl++) {
+      const vorher = habe.map((m) => m.id).join("|");
+      const b = besuch(habe, alles, fortschritt, keep);
+      habe = b.habe;
+      nochmalGeholt += b.nochmalGeholt;
+      if (habe.map((m) => m.id).join("|") === vorher) break;
+    }
+    return { habe, besuche: anzahl, nochmalGeholt };
+  };
+  const ankunft = (vorher, habe) => somethingArrivedSince(vorher, habe);
+  const laenge = (vorher, habe) => habe.length > vorher.size;   // die alte Fassung
+
+  // Verfassung des Pruefers: Geraet am Deckel (haelt 1..500), 500 verpasst.
+  const alles = nachrichten(1, 1000);
+  const amDeckel = nachrichten(1, 500);
+
+  const neu = besuch(amDeckel, alles, ankunft);
+  // Harte Zahl statt „<= Deckel": 10 Runden bringen je 50, die 11. kommt leer
+  // zurueck und beendet die Kette. Ein `<=`-Vergleich waere innerhalb einer
+  // Schleife, die selbst auf DIGEST_MAX_ROUNDS laeuft, immer wahr — er misst
+  // nichts.
+  expect("Deckel: elf Runden in EINEM Besuch", neu.runden, 11);
+  expect("Deckel: und nicht am Runden-Deckel abgebrochen", neu.runden < DIGEST_MAX_ROUNDS, true);
+  expect("Deckel: und die 500 Verpassten sind da", nummern(neu.habe), nummern(nachrichten(501, 1000)));
+  expect("Deckel: nichts doppelt geholt", neu.nochmalGeholt, 0);
+
+  // GEGENPROBE — genau die gemessenen Zahlen: eine Runde je Besuch, 50 je Besuch,
+  // zehn Besuche.
+  const altEin = besuch(amDeckel, alles, laenge);
+  expect("Deckel (alt): eine einzige Runde", altEin.runden, 1);
+  expect("Deckel (alt): 50 je Besuch",
+    altEin.habe.filter((m) => Number(m.id.slice(4)) > 500).length, BACKFILL_MAX);
+  const altAlle = besuche(amDeckel, alles, laenge);
+  expect("Deckel (alt): zehn Besuche", altAlle.besuche, 10);
+  expect("Deckel (alt): am Ende doch vollstaendig", nummern(altAlle.habe), nummern(nachrichten(501, 1000)));
+
+  // Und die zweite gemessene Verfassung: 1..200 und 601.
+  const luecke = [...nachrichten(1, 200), nachricht(601)];
+  const l = besuch(luecke, nachrichten(1, 601), ankunft);
+  expect("Deckel: die Luecke schliesst in EINEM Besuch", l.runden, 9);
+  expect("Deckel: auch hier nicht am Runden-Deckel abgebrochen", l.runden < DIGEST_MAX_ROUNDS, true);
+  expect("Deckel: und sie ist wirklich zu",
+    nummern(l.habe), nummern(nachrichten(102, 601)));
+  const lAlt = besuche(luecke, nachrichten(1, 601), laenge);
+  expect("Deckel (alt): dieselbe Luecke brauchte zwei Besuche", lAlt.besuche, 2);
+
+  // Gegenprobe zur Gegenprobe: ein Geraet MIT Platz lief auch vorher schon in
+  // einem Besuch durch — der Deckel ist die Ursache, nicht das Rechnen.
+  const mitPlatz = besuch(nachrichten(1, 10), nachrichten(1, 510), laenge, 5000);
+  expect("Deckel: mit Platz lief auch die alte Fassung durch", mitPlatz.habe.length, 510);
+}
+
+// ── 19) „Angekommen" selbst ─────────────────────────────────────────────────
+{
+  const drei = nachrichten(1, 3);
+  const vorher = heldIdSet(drei);
+  expect("Ankunft: nichts Neues", somethingArrivedSince(vorher, drei), false);
+  expect("Ankunft: einer dazu", somethingArrivedSince(vorher, [...drei, nachricht(4)]), true);
+  // Der Fall, an dem die Zahl scheiterte: gleich viele, aber andere.
+  const getauscht = [...nachrichten(2, 3), nachricht(4)];
+  expect("Ankunft: gleich viele, aber ein anderer", somethingArrivedSince(vorher, getauscht), true);
+  expect("Ankunft (alt): die Zahl sieht da nichts", getauscht.length > vorher.size, false);
+  // Und Verdraengung allein gibt es nicht — aber falls doch, ist sie keine Ankunft.
+  expect("Ankunft: weniger geworden ist keine Ankunft",
+    somethingArrivedSince(vorher, nachrichten(1, 2)), false);
+  expect("Ankunft: leerer Bestand", somethingArrivedSince(vorher, []), false);
+  expect("Ankunft: leere Marke, irgendetwas da", somethingArrivedSince(new Set(), drei), true);
 }
 
 // ── Was dieser Nachbau NICHT deckt ───────────────────────────────────────────

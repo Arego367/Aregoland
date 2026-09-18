@@ -631,6 +631,49 @@ export function computeGapBackfill<T extends { id: string; timestamp: string }>(
  * der AELTESTE der Auswahl (sie kommt juengste-zuerst zustande und wird in
  * Zeitfolge zurueckgegeben) — er faellt darum vorn weg, nicht hinten.
  */
+// ── Ankunft statt Laenge (1646bm) ───────────────────────────────────────────
+//
+// DER FEHLER, UND ER IST DERSELBE WIE DER DES GANZEN DECKBLATTS, nur eine
+// Etage tiefer: die Nachfass-Kette fragte „ist mein Bestand LAENGER geworden?".
+// Eine Zahl kann das nicht beantworten, sobald der Bestand gedeckelt ist — der
+// Kanal-Verlauf haelt hoechstens `SPACE_CHAT_HISTORY_KEEP` (500), also legt
+// `saveSpaceChatMessage` 50 neue ab und `slice(-500)` wirft vorn dieselbe Zahl
+// wieder heraus. 500 <= 500, und die Kette brach ab, waehrend der Antwortende
+// im selben Rahmen gerade `more: true` gesagt hatte.
+//
+// GEMESSEN (Pruefer, 1646bm, gegen `4813ee23`): Geraet am Deckel, 500 verpasst →
+// 1 Runde je Kanal-Besuch, 50 Beitraege je Besuch, **10 Besuche**. Dasselbe
+// Geraet mit Platz laeuft in **einem** Besuch durch. Fuer genau das Geraet, fuer
+// das die Kette gebaut wurde — den Rueckkehrer in einem lebhaften Kanal, und der
+// steht am Deckel — blieb damit die Heilungs-Geschwindigkeit des Ausgangsstands
+// stehen (**P5**), und der Satz im Kanal wurde unwahr (**P14**).
+//
+// DIE ANTWORT IST DIESELBE WIE OBEN: nicht zaehlen, sondern die MENGE
+// vergleichen. Eine Kennung, die vorher nicht da war, ist angekommen —
+// gleichgueltig, wie viele dafuer hinten heruntergefallen sind.
+
+/** Der Bestand beim Fragen, als Menge von Kennungen. */
+export function heldIdSet(held: readonly { id: string }[]): Set<string> {
+  return new Set(held.map((m) => m.id));
+}
+
+/**
+ * Ist seit dem Fragen wirklich etwas angekommen?
+ *
+ * Bricht beim ersten Fund ab — der Bestand ist gedeckelt, der Vergleich kostet
+ * also hoechstens einen Durchgang ueber ein paar hundert Kennungen (**P10**).
+ *
+ * Eine Verdraengung allein kann das nicht ausloesen: verdraengt wird nur beim
+ * Ablegen, und was abgelegt wurde, ist genau die neue Kennung.
+ */
+export function somethingArrivedSince(
+  before: ReadonlySet<string>,
+  now: readonly { id: string }[],
+): boolean {
+  for (const m of now) if (!before.has(m.id)) return true;
+  return false;
+}
+
 /**
  * Die Auskunft „da ist noch mehr" eines Antwortenden in den Runden-Stand
  * einrechnen (1646bg).

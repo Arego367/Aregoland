@@ -86,7 +86,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, mergeGapReport, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -5994,7 +5994,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ...loadPendingDecrypt(channel.id),
     ];
     let digestRounds = 0;
-    let digestHeldCount = -1;
+    // 1646bm: Der Bestand beim letzten Fragen — als MENGE, nicht als Zahl. Eine
+    // Zahl kann am Verlaufs-Deckel nicht mehr wachsen (50 rein, 50 vorn raus),
+    // und die Kette brach genau dort ab, wo sie gebraucht wird (Begruendung bei
+    // `somethingArrivedSince`).
+    let digestHeldIds: ReadonlySet<string> = new Set<string>();
     let followUpTimer: ReturnType<typeof setTimeout> | null = null;
     // 1646bf: Der Ausloeser. Die Entscheidung „jetzt noch einmal fragen?" liegt
     // in `gossip.ts` und ist dort gefahren; hier haengt nur der Zeitgeber dran.
@@ -6023,7 +6027,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       if (floor && (!digest.lastMessageTimestamp || floor > digest.lastMessageTimestamp)) {
         digest.lastMessageTimestamp = floor;
       }
-      digestHeldCount = held.length;
+      digestHeldIds = heldIdSet(held);
       roundGapKnown = null; // 1646bg: neue Runde, neue Auskunft
       ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
       // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
@@ -6039,8 +6043,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
      * Luecke am Ende WIRKLICH schliessen (**P5**). Drei Riegel, damit daraus kein
      * Sturm wird: der Abstand liegt ueber der Sperrzeit jedes Antwortenden (sonst
      * verwerfen ihn alle), die Zahl der Runden ist gedeckelt, und gefragt wird nur
-     * weiter, wenn wirklich etwas dazugekommen ist — ein Gegenueber, das immer
-     * dasselbe schickt, beendet die Kette von selbst.
+     * weiter, wenn wirklich etwas ANGEKOMMEN ist — ein Gegenueber, das immer
+     * dasselbe schickt, beendet die Kette von selbst. „Angekommen" und nicht
+     * „mehr geworden": am Verlaufs-Deckel faellt fuer jede neue Nachricht eine
+     * alte heraus, eine Zahl bliebe also stehen (1646bm).
      */
     const scheduleFollowUpDigest = () => {
       if (digestRounds >= DIGEST_MAX_ROUNDS) return;
@@ -6057,7 +6063,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           setChannelGapKnown(roundGapKnown);
         }
         if (ws.readyState !== WebSocket.OPEN) return;
-        if (heldForDigest().length <= digestHeldCount) return;
+        // 1646bm: Angekommen, nicht laenger geworden.
+        if (!somethingArrivedSince(digestHeldIds, heldForDigest())) return;
         digestRounds++;
         sendDigest();
       }, DIGEST_FOLLOWUP_MS);

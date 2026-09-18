@@ -2262,7 +2262,21 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: „Schub war voll" statt einen mehr zaehlen -> 2
   # rot; Zusatz-Kandidat hinten statt vorn weggenommen -> 3 rot; Schweigen als
   # Entwarnung -> 4 rot; `false` gewinnt gegen `true` -> 1 rot; Luecke im Punkt
-  # ignoriert -> 3 rot. Ohne Browser, Millisekunden, deterministisch.
+  # ignoriert -> 3 rot.
+  #
+  # UND DER VERLAUFS-DECKEL (1646bm): die Nachfass-Kette fragte „ist mein Bestand
+  # LAENGER geworden?". Am 500er-Deckel kann er das nicht — 50 rein, 50 vorn
+  # raus —, also brach die Kette ab, waehrend der Antwortende im selben Rahmen
+  # `more: true` sagte. Derselbe Fehler wie der des ganzen Deckblatts, eine Etage
+  # tiefer: eine Zahl, wo eine Menge gebraucht wird. Gefragt wird jetzt nach
+  # ANKUNFT (`somethingArrivedSince`). Der Test baut dafuer den Deckel des echten
+  # Speicherwegs nach (`push` ans Ende, dann `slice(-500)`) — der Rauchtest tat
+  # das vorher NICHT und konnte den Befund darum gar nicht sehen. Die Gegenprobe
+  # faehrt die alte Fassung daneben und reproduziert die Zahlen des Pruefers:
+  # eine Runde je Besuch, 50 je Besuch, zehn Besuche, und zwei Besuche fuer
+  # „1..200 und 601". Mutanten: wieder nach der Laenge fragen -> 4 rot; immer
+  # Fortschritt behaupten -> 3 rot; Marke leer lassen -> 4 rot.
+  # Ohne Browser, Millisekunden, deterministisch.
   tests/gap-backfill.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
   # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-
