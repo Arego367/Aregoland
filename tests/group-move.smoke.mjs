@@ -868,6 +868,8 @@ const empfangsBausteine = {
   loadIdentity, getPeerIdFromRoomId, resolveGroupSenderName, ownShareableName, NO_NAME, isSenderAccountBound, isSenderAccountProven,
   isSenderProvenByActorProof, decideNotif,
   followGroupMove, mayAnnounceGroupMove,
+  // 1705: die Stelle, die eine nicht bestätigte Ankündigung merkt (Card 0.1.80).
+  ...(await import("../src/app/lib/group-move-refused.ts")),
   // Die einzigen Attrappen: zwei React-Setzer. Sie entscheiden nichts, sie
   // zeigen nur an — was sie bekämen, prüft dieser Abschnitt nicht.
   setToast: () => {},
@@ -2423,6 +2425,178 @@ ok(loadGroupMeta(K_ALT_1705) === null && loadGroupMeta(K_NEU_1705) !== null,
 ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_1705,
   "HEILUNG: samt Verlauf und Wegweiser — der geparkte Anlauf hält nichts auf");
 
+// ── 8o. DIE ABSAGE SAGT JETZT ETWAS (1705, Card 0.1.80) ────────────────────
+//
+// 8n misst, dass der Umzug bei einem Mitglied unter 12 AUSBLEIBEN kann, ohne
+// dass es einen Angriff braucht. Hier steht, was der Mensch davon erfährt — die
+// P14-Hälfte, die vorher fehlte.
+//
+// Die Zusage, die dieser Abschnitt hält, ist nicht „eine Zeile erscheint",
+// sondern die engere: **nichts, was auf dieser Zeile stehen kann, kommt vom
+// Draht.** Die Absage entsteht ja aus einem Paket, das dieses Gerät gerade NICHT
+// bestätigen konnte — ein Wort daraus auf dem Schirm wäre genau die Behauptung,
+// die eben durchgefallen ist (**S17**). Getragen wird sie an drei Stellen
+// zugleich, und jede ist hier einzeln gefahren:
+//
+//   1. Der Merker speichert ausschliesslich ZWEI KENNUNGEN. Kein Name, kein
+//      Absender, kein Grund — es gibt also gar nichts zu zeigen.
+//   2. Die drei Sätze haben KEINEN PLATZHALTER. Es gibt keinen Schlitz.
+//   3. Gemerkt wird nur, wo diese Gruppe WIRKLICH im eigenen Spiegel liegt —
+//      sonst hätte die Zeile keinen eigenen Namen und müsste einen vom Draht
+//      nehmen (der Unterschied zur abgelehnten Einladung in 0.1.68).
+//
+// Und die Zeile geht von selbst wieder weg: der Umzug kommt doch an, der Mensch
+// räumt die Einladung weg, oder die Gruppe geht. Eine Zeile über etwas Vorbeies
+// wäre Geschwätz (0.1.78).
+
+const {
+  noteRefusedGroupMove, refusedGroupMoveFor, refusedGroupMoveLine,
+  clearRefusedGroupMove, clearRefusedGroupMoveByAnnounced, allRefusedGroupMoves,
+} = empfangsBausteine;
+const { dismissGroupInvitation } = aufnahmeModul;
+const { removeGroupForMe } = await import("../src/app/lib/group-teardown.ts");
+
+const REFUSED_KEY = "aregoland_group_move_refused";
+
+// ── (A) Die Absage entsteht — und trägt nichts aus dem Paket ───────────────
+//
+// Dasselbe Paket wie in 8n (b): vom Zweitgerät, ohne Bewilligung. Nur der NAME
+// im Paket ist jetzt ein vom Angreifer gewählter — wäre er irgendwo zu sehen,
+// hätte der Absender eine frei wählbare Zeile auf einem fremden Schirm, und bei
+// einem Kind unter 12 ist genau das der Weg, den die Fremd-Schirmung sonst zum
+// Verwalter umlenkt (**R1**).
+const FREMDER_NAME = "KLICK-HIER-GEWINNSPIEL";
+const kBoesesPaket = { ...kPaket, senderDeviceId: kZweitgeraet,
+  groupMeta: { ...kPaket.groupMeta, name: FREMDER_NAME } };
+
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+buehne(refusedGroupMoveFor(K_ALT_1705) === "", "8o: vor dem Paket ist nichts abgesagt");
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+
+ok(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705,
+  `die Absage steht am eigenen Spiegel und zeigt auf die angekündigte Kennung (war "${refusedGroupMoveFor(K_ALT_1705)}")`);
+ok(loadGroupMeta(K_ALT_1705) !== null,
+  "und die eigene Gruppe steht unverändert da — die Absage ersetzt keinen Umzug, sie erklärt ihn");
+
+// DER MERKER TRÄGT NICHTS AUS DEM PAKET. Gemessen am rohen Speicher-Wert und
+// nicht an einem Feld-Namen: ein zweites Feld hiesse anders und käme sonst
+// durch.
+const rohMerker = store.get(REFUSED_KEY) ?? "";
+buehne(rohMerker.includes(K_ALT_1705) && rohMerker.includes(K_NEU_1705),
+  "8o: der Merker steht wirklich im Speicher — sonst prüfte das Folgende nichts");
+ok(!rohMerker.includes(FREMDER_NAME),
+  "der gemerkte Stand trägt den NAMEN aus dem Paket nicht");
+ok(!rohMerker.includes(kZweitgeraet),
+  "und auch die Absender-Kennung nicht — gemerkt werden zwei Kennungen, sonst nichts");
+
+// DIE KARTE BEHÄLT IHREN EIGENEN NAMEN. Die Zeile nimmt ihre Überschrift von
+// dort; stünde hier der Paket-Name, käme er über diesen Umweg doch noch auf den
+// Schirm.
+ok(loadGroupMeta(K_ALT_1705)?.name === "Unsere Runde"
+  && loadPersistedChats().find((c) => c.id === K_ALT_1705)?.name === "Unsere Runde",
+  "Meta und Karte der eigenen Gruppe tragen weiter den eigenen Namen");
+
+// ── (B) Die drei Sätze haben keinen Schlitz ────────────────────────────────
+const deTexte = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8")).kreis;
+const dieDrei = ["groupMoveUnverified", "groupMoveUnverifiedHeld", "groupMoveUnverifiedTwice"];
+for (const k of dieDrei) {
+  ok(typeof deTexte[k] === "string" && deTexte[k].length > 0, `der Satz ${k} steht auf Deutsch da`);
+  ok(!/\{\{/.test(deTexte[k] ?? ""),
+    `und er hat KEINEN Platzhalter (${k}) — es gibt keinen Schlitz, den ein Paket erreichen könnte`);
+}
+// A22: eine Aussage, drei Fortsetzungen. Zwei Fassungen desselben Satzes laufen
+// beim ersten Ändern auseinander.
+const gemeinsam = deTexte.groupMoveUnverified;
+ok(deTexte.groupMoveUnverifiedHeld.startsWith(gemeinsam)
+  && deTexte.groupMoveUnverifiedTwice.startsWith(gemeinsam),
+  "alle drei beginnen Zeichen für Zeichen gleich — ein Zustand, drei Fortsetzungen");
+
+// ── (C) Welcher Satz es wird, hängt an dem, was DIESES Gerät hält ──────────
+//
+// Die Wahl steht in einer eigenen Funktion und nicht am Bildschirm — aus
+// demselben Grund wie `heldInvitationLine` (2025g): sonst hinge der Satz, den
+// der Mensch LIEST, an einer Bedingung, die kein Prüflauf anfasst.
+ok(refusedGroupMoveLine({ invitationWaiting: true, announcedGroupHeld: false }) === "kreis.groupMoveUnverifiedHeld",
+  "wartet hier eine Einladung, sagt der Satz, was ein Ja bewirkt");
+ok(refusedGroupMoveLine({ invitationWaiting: false, announcedGroupHeld: true }) === "kreis.groupMoveUnverifiedTwice",
+  "steht die angekündigte Gruppe schon daneben, sagt er das");
+ok(refusedGroupMoveLine({ invitationWaiting: false, announcedGroupHeld: false }) === "kreis.groupMoveUnverified",
+  "und sonst nennt er den Zustand und hört auf — ein Ausweg wird nicht erfunden, wo keiner ist");
+// Und die Reihenfolge: eine wartende Einladung gewinnt. Sie ist das, worauf die
+// Zeile zeigt, und sie steht direkt darunter.
+ok(refusedGroupMoveLine({ invitationWaiting: true, announcedGroupHeld: true }) === "kreis.groupMoveUnverifiedHeld",
+  "hält das Gerät beides, gilt die wartende Einladung — auf sie zeigt der Satz");
+
+// Der gemessene Fall von eben trägt wirklich die erste Gestalt: die Einladung
+// liegt beim Verwalter, und genau darauf zeigt der Satz.
+ok(!!aufnahmeModul.heldGroupInvitation(K_NEU_1705),
+  "im gemessenen Fall wartet die Einladung wirklich — sonst zeigte der Satz ins Leere");
+
+// ── (D) Ohne eigenen Spiegel entsteht GAR KEINE Absage ─────────────────────
+//
+// Das ist Halt (3) der Zusage oben: eine Zeile über eine Gruppe, die dieses
+// Gerät nicht hat, hätte keinen eigenen Namen — sie müsste ihn vom Draht
+// nehmen. Also gibt es sie nicht.
+const K_FREMD_ALT = "group-1705ffff11112222bbbb";
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+buehne(loadGroupMeta(K_FREMD_ALT) === null, "8o: diese Kennung liegt hier wirklich nicht");
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`,
+  { ...kBoesesPaket, movedFrom: K_FREMD_ALT });
+ok(refusedGroupMoveFor(K_FREMD_ALT) === "",
+  "eine Ankündigung über eine Gruppe, die dieses Gerät NICHT hält, merkt sich nichts");
+ok(allRefusedGroupMoves().length === 0,
+  "und sie legt auch sonst keinen Eintrag an — kein Merker ohne eigenen Spiegel");
+
+// ── (E) Die Zeile geht von selbst wieder weg — auf allen drei Wegen ────────
+
+// (E1) Der Umzug kommt doch an: das Gründer-Gerät kündigt an (Grund 1).
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705, "8o: die Absage steht vor der Heilung");
+await empfangeGruppenEreignis(`${K_MIA}:GRUENDERIN-HANDY`, kPaket);
+ok(loadGroupMeta(K_NEU_1705) !== null && refusedGroupMoveFor(K_ALT_1705) === "",
+  "kommt der Umzug doch an, ist die Absage erledigt — kein Satz über etwas Vorbeies");
+
+// (E2) Der Mensch räumt die wartende Einladung weg: er hat entschieden.
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705 && !!aufnahmeModul.heldGroupInvitation(K_NEU_1705),
+  "8o: Absage und wartende Einladung stehen beide");
+ok(dismissGroupInvitation(K_NEU_1705) === true, "die wartende Einladung lässt sich wegräumen");
+ok(refusedGroupMoveFor(K_ALT_1705) === "",
+  "und die Zeile geht MIT — sie fällt nicht auf einen anderen Satz zurück (0.1.80)");
+
+// (E3) Die Gruppe selbst geht (11.26). Ein Merker ohne Gegenstand bliebe sonst
+// liegen (**R6**).
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705, "8o: die Absage steht vor dem Entfernen");
+removeGroupForMe(K_ALT_1705);
+ok(refusedGroupMoveFor(K_ALT_1705) === "",
+  "entfernt der Mensch die Gruppe, geht der Merker mit");
+
+// ── (F) Die Schreib-Stelle selbst ──────────────────────────────────────────
+store.clear();
+alsGeraet(KONTO, ICH);
+ok(refusedGroupMoveFor("group-aaa") === "" && allRefusedGroupMoves().length === 0,
+  "ein leeres Buch antwortet leer");
+noteRefusedGroupMove("group-aaa", "group-gbbb");
+ok(refusedGroupMoveFor("group-aaa") === "group-gbbb", "ein Eintrag lässt sich schreiben und lesen");
+noteRefusedGroupMove("group-aaa", "group-gccc");
+ok(refusedGroupMoveFor("group-aaa") === "group-gccc",
+  "die JÜNGSTE Absage gewinnt — beide Geräte der Gründerin kündigen an (1414ac)");
+noteRefusedGroupMove("group-aaa", "group-aaa");
+ok(refusedGroupMoveFor("group-aaa") === "group-gccc",
+  "eine Absage auf sich selbst wird nicht angenommen — sie zeigte auf nichts");
+clearRefusedGroupMoveByAnnounced("group-gccc");
+ok(refusedGroupMoveFor("group-aaa") === "", "das Räumen über die ANGEKÜNDIGTE Kennung trifft den Eintrag");
+noteRefusedGroupMove("group-aaa", "group-gbbb");
+clearRefusedGroupMove("group-aaa");
+ok(refusedGroupMoveFor("group-aaa") === "", "und das Räumen über die eigene Kennung ebenso");
+store.set(REFUSED_KEY, '{"group-aaa":{"announced":""},"group-bbb":"kaputt"}');
+ok(allRefusedGroupMoves().length === 0,
+  "Schrott zählt als kein Eintrag — ein Merker ins Leere brächte eine Zeile über nichts");
+
 // ── Ergebnis ────────────────────────────────────────────────────────────────
 //
 // DER BODEN (1414ci). Die Zahl der Prüfzeilen stand bis hierher als Angabe in
@@ -2454,7 +2628,7 @@ ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_17
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 300;
+const BODEN = 330;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;

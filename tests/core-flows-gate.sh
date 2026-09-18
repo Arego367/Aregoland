@@ -9043,6 +9043,25 @@ PLAYWRIGHT_TESTS=(
   #       zoege er doch, zeigte der Schirm auf eine Gruppe, die es nicht mehr
   #       gibt (die 1472-Falle), und der Lauf waere aus dem falschen Grund rot.
   tests/group-ownership-notice.spec.ts
+  # DIE ABSAGE EINER UMZUGS-ANKUENDIGUNG — IM SCHIRM (1705, Card 0.1.80).
+  #       Die zweite Haelfte zu Abschnitt 8o in `group-move.smoke.mjs`: der
+  #       misst, WAS gemerkt wird und welcher Satz folgt, dieser hier, dass der
+  #       Schirm ihn liest. Zwei Lagen, weil die zwei Fehler entgegengesetzt
+  #       aussehen — eine Zeile, die nie erscheint, ist dasselbe wortlose
+  #       „geht nicht" wie vorher (**P14**), eine, die immer steht, ist Laerm
+  #       (**P13**). Der zweite Lauf steht auf Stufe 6: nur dort WARTET eine
+  #       Einladung wirklich (ein erwachsenes Konto nimmt sie beim Start an),
+  #       und er belegt zugleich, dass ein Kind unter 12 denselben Satz liest.
+  #
+  #       Drei Mutanten, jeder vor dem Ablesen im Baum belegt: Zeile nie
+  #       gerendert (beide rot), Zeile immer gerendert (der Zahl-Halt rot),
+  #       Satz-Wahl festgenagelt (der Gestalt-Halt rot). Zahlen im Kopf der
+  #       Datei.
+  #
+  #       Der Satz wird NICHT eingetippt, sondern zur Laufzeit aus dem
+  #       Sprach-Schluessel gelesen: eine Umformulierung durch den Designer
+  #       macht niemandem etwas kaputt und darf nicht rot werden.
+  tests/group-move-refused-row.spec.ts
   # MODERATION AM ERSATZGERAET — IM SCHIRM (1673, Card 11.27).
   #       Die zweite Haelfte zu `moment-moderation-founder.smoke.mjs`: dass die
   #       Vollansicht des Moments die Antwort liest. Vier Lagen (Knopf am

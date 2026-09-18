@@ -80,6 +80,7 @@ import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/a
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { dismissGroupInvitation, groupAdmission, heldInvitationLine, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
+import { refusedGroupMoveFor, refusedGroupMoveLine, GROUP_MOVE_REFUSED_EVENT } from "@/app/lib/group-move-refused";
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
 import { guardianName } from "@/app/lib/guardian-name";
@@ -455,6 +456,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // und wäre damit irgendwann unwahr (**P16**).
     window.addEventListener(HELD_GROUP_INVITATIONS_EVENT, refresh);
     window.addEventListener(GROUP_INVITE_STATUS_EVENT, refresh);
+    window.addEventListener(GROUP_MOVE_REFUSED_EVENT, refresh);
     window.addEventListener(GROUP_EVENT_PENDING_EVENT, refresh);
     // Forgejo #98: Kommt eine Gruppen-Nachricht an, während der Kreis offen
     // ist, änderte sich hier bisher nichts — der Ungelesen-Zähler an der Karte
@@ -485,6 +487,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_INVITATIONS_EVENT, refresh);
       window.removeEventListener(GROUP_INVITE_STATUS_EVENT, refresh);
+      window.removeEventListener(GROUP_MOVE_REFUSED_EVENT, refresh);
       window.removeEventListener(GROUP_EVENT_PENDING_EVENT, refresh);
       window.removeEventListener(CHATS_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-calendar-proposals-inbox-changed", refresh);
@@ -1446,6 +1449,67 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       : stand === "stopped" ? "kreis.inviteStopped"
                       : "kreis.inviteOnTheWay")}
                   </p>
+                </div>
+              );
+            })}
+          </LiveRegion>
+
+          {/* 1705 (Card 0.1.80): Eine Ankündigung über eine Gruppe, die DIESES
+              Gerät schon hält — „sie ist auf eine andere Kennung umgezogen" —,
+              die es nicht bestätigen konnte. Es tut dann das einzig Sichere: es
+              lässt stehen, was es hält (**S17**, **P16**). Bis 1705 sagte an
+              dieser Stelle NICHTS etwas, und unter Stufe 12 ist das die härtere
+              Gestalt — die Ankündigung zählt dort als brandneue Gruppe, die
+              Einladung liegt beim Verwalter, als träte das Kind einer Gruppe
+              bei, in der es seit Monaten ist. Das Kind sah gar nichts: ein
+              „geht nicht" ohne jeden Grund (**P14**).
+
+              DER SATZ BERICHTET, WAS DIESES GERÄT GETAN HAT, nie was das Paket
+              behauptet. Es hat nicht gemessen, dass die Ankündigung falsch ist,
+              sondern dass es sie nicht bestätigen KONNTE (**A17**).
+
+              DER NAME KOMMT AUS DEM EIGENEN SPIEGEL und kann gar nicht vom
+              Draht kommen: er ist `chat.name` aus der eigenen Karte, und keiner
+              der drei Sätze hat einen Platzhalter — die ANGEKÜNDIGTE Gruppe
+              wird nie benannt, auch in der zweiten Gestalt nicht („eine zweite
+              Gruppe"). Es gibt also keinen Schlitz, den ein Paket erreichen
+              könnte (**S17**). Das ist der Unterschied zur abgelehnten
+              Einladung in 0.1.68, wo der Gruppen-Name bewusst NICHT dasteht.
+
+              DARUM LIEST EIN KIND UNTER 12 DENSELBEN SATZ wie alle anderen. Die
+              Fremd-Schirmung nebenan (`childLocked`) nimmt den MITGEREISTEN
+              Text aus einer Zeile (**R1**); hier ist keiner drin, den man
+              herausnehmen könnte.
+
+              WELCHER der drei Sätze es wird, entscheidet `refusedGroupMoveLine`
+              und nicht diese Stelle — aus dem, was dieses Gerät hält, nie aus
+              der Stufe des Kontos (0.1.80). Ausgelagert aus demselben Grund wie
+              bei `heldInvitationLine` (2025g): sonst hinge der Satz, den der
+              Mensch LIEST, an einer Bedingung, die kein Prüflauf anfasst.
+
+              `text-fg-muted`, nicht `text-danger`: die Gefahr-Zeilen darüber
+              sind die EIGENE Sendung des Menschen, die geendet ist. Das hier
+              entstand im Hintergrund, während er nichts gedrückt hat, es fehlt
+              nichts und keine Frist läuft (0.1.65, 0.1.78 — was den Unterschied
+              trägt, ist der Satz, nicht die Farbe). Die Region bleibt `polite`.
+
+              KEIN KNOPF: die erste Gestalt hat ihren eine Zeile tiefer
+              („Einladung entfernen"), die zweite den gewöhnlichen Weg, eine
+              Gruppe zu entfernen (11.26), die dritte nichts zu tun (**A22**).
+              Sie steht direkt ÜBER den wartenden Einladungen, damit das, worauf
+              sie zeigt, darunter steht. */}
+          <LiveRegion tone="polite" className="space-y-2">
+            {allGroups.map((chat) => {
+              const announced = refusedGroupMoveFor(chat.id);
+              if (!announced) return null;
+              const key = refusedGroupMoveLine({
+                invitationWaiting: snapshot.heldInvitations.some((i) => i.groupId === announced),
+                announcedGroupHeld: snapshot.groupChats.some((c) => c.id === announced),
+              });
+              return (
+                <div key={`move-${chat.id}`} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
+                  <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
+                  <p className="text-xs mt-0.5 text-fg-muted">{t(key)}</p>
                 </div>
               );
             })}

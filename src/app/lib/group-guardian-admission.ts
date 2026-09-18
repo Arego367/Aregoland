@@ -48,6 +48,7 @@
 import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
 import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { clearRefusedGroupMoveByAnnounced } from "@/app/lib/group-move-refused";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import type { WireMember } from "@/app/lib/group-founder-binding";
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -299,6 +300,14 @@ export function dismissGroupInvitation(groupId: string): boolean {
   const list = readLocalList<string>(DISMISSED_KEY).filter((id) => typeof id === "string");
   if (!list.includes(groupId) && !writeLocalList(DISMISSED_KEY, [...list, groupId])) return false;
   dropHeldGroupInvitation(groupId);
+  // 1705 (Card 0.1.80): Die Zeile über eine nicht bestätigte Ankündigung zeigt
+  // in ihrer ersten Gestalt auf GENAU DIESE wartende Einladung („die Einladung,
+  // die hier wartet"). Wer sie wegräumt, hat entschieden — dann geht die Zeile
+  // mit und fällt NICHT auf einen anderen Satz zurück. Das Räumen steht an der
+  // Funktion, die die Einladung wegnimmt, und nicht am Bildschirm: ein zweiter
+  // Weg, eine Einladung zu entfernen, ließe die Zeile sonst über nichts stehen
+  // (**S12**).
+  clearRefusedGroupMoveByAnnounced(groupId);
   return true;
 }
 

@@ -47,6 +47,7 @@ import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/con
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
 import { followGroupMove, mayAnnounceGroupMove } from "@/app/lib/group-move";
+import { noteRefusedGroupMove } from "@/app/lib/group-move-refused";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
 import { loadIdentity, getSigningKey, getVerwalter, isChildAccount } from "@/app/auth/identity";
 import { isProfileShareSenderAuthorized, acceptSharedAlId } from "@/app/lib/profile-share-guard";
@@ -3304,6 +3305,37 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           && isGroupRoomId(movedFrom)
           && !isBoundGroupId(movedFrom)
           && umzugsRecht;
+        // 1705 (Card 0.1.80): DIE ABSAGE SAGT JETZT ETWAS. Bis hierher war ein
+        // abgelehnter Umzug vollkommen stumm — und unter Stufe 12 ist das die
+        // härtere Gestalt: die Ankündigung zählt dann als brandneue Gruppe, die
+        // Aufnahme-Frage aus 11.45 wird gestellt, und die Einladung liegt beim
+        // Verwalter, als träte das Kind einer Gruppe bei, in der es seit Monaten
+        // ist. Das Kind sah gar nichts, seine Gruppe stand einfach da: ein „geht
+        // nicht" ohne jeden Grund (**P14**).
+        //
+        // GEMERKT WIRD NUR, WO BEIDES GILT, und beide Hälften tragen etwas:
+        //
+        //  * **Die Form-Schranken gehen auf und nur `mayAnnounceGroupMove` sagt
+        //    nein.** Ein `reject`-Urteil kommt gar nicht bis hierher (der Zweig
+        //    steigt vorher aus), und eine gebundene oder gleiche `movedFrom` ist
+        //    kein Umzug, über den etwas zu sagen wäre. Übrig bleibt genau der
+        //    gemessene Fall: das Zweitgerät der Gründerin ohne Bewilligung.
+        //  * **Diese Gruppe liegt WIRKLICH in meinem eigenen Spiegel.** Ohne das
+        //    hätte die Zeile keinen eigenen Namen zu tragen und müsste ihn vom
+        //    Draht nehmen (**S17**) — genau der Unterschied zur abgelehnten
+        //    Einladung in 0.1.68, wo der Gruppen-Name bewusst NICHT dasteht.
+        //
+        // Gemerkt werden ausschließlich zwei Kennungen, nichts aus dem Paket:
+        // kein Name, kein Absender, kein Grund. Was die Zeile sagt, entscheidet
+        // sich beim Hinsehen an dem, was dieses Gerät hält.
+        if (!isMove && !!movedFrom
+          && verdict.kind === 'accept'
+          && movedFrom !== evt.groupId
+          && isGroupRoomId(movedFrom)
+          && !isBoundGroupId(movedFrom)
+          && loadGroupMeta(movedFrom) !== null) {
+          noteRefusedGroupMove(movedFrom, evt.groupId);
+        }
         // 1477: konto-gebunden, nicht geräte-genau. Bei einer Gruppe der ALTEN
         // Sorte ist diese Zeile die einzige Rechte-Basis (es gibt keinen
         // Gründer-Nachweis), und mein Spiegel ist beim Bootstrap leer — rein

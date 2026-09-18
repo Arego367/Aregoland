@@ -25,6 +25,7 @@
  * nächsten Abgleich zurück.
  */
 import { dropGroupInviteResult } from "@/app/lib/group-invite-status";
+import { clearRefusedGroupMove } from "@/app/lib/group-move-refused";
 import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
 import { clearChatLocal, removePersistedChat, removeGroupPendingLocal } from "@/app/lib/chats";
 import { setChatMuted } from "@/app/lib/chat-mute";
@@ -148,6 +149,10 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
   leaveGroup(groupId);
   purgeGroupContentLocal(groupId);
   forgetGroupQueuesLocal(groupId);
+  // 1705: und die Absage über eine Ankündigung zu dieser Gruppe. Sie gehört der
+  // Gruppe, nicht dem Gerät — ist die Gruppe weg, hat der Merker keinen
+  // Gegenstand mehr (**R6**).
+  clearRefusedGroupMove(groupId);
 }
 
 /**
