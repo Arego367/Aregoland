@@ -58,6 +58,12 @@ const DIRECT_RETRY_INTERVAL_MS = 10_000;
 // der Live-Notweg (Server-Relay) zum SENDEN benutzt werden — vorher wartet die
 // Outbox. Verhindert, dass der Server vor einem echten P2P-Scheitern berührt wird.
 const RELAY_AFTER_ATTEMPTS = 2;
+// So lange darf ein Offer auf seine Antwort warten, bevor der Aufbau als hängend
+// gilt (1667 — die volle Begründung steht in `attemptDirect`). Zwei volle Takte:
+// die Gegenseite holt für ihre Antwort erst noch ICE-Server (bis zu 5 s Wartefrist,
+// `p2p-manager`), dazu zweimal den Weg über den Server. Wer hier kürzer misst,
+// verwirft gesunde Aufbauten und zahlt jedes Mal eine neue ICE-Sammlung.
+const HANDSHAKE_STALL_MS = 2 * DIRECT_RETRY_INTERVAL_MS;
 // Ein WebRTC-DataChannel hat ein Nachrichten-Größenlimit (SCTP, plattformabhängig
 // ~64–256 KB). Snapshots (Kalender/Wolke-Index/Chat-Backfill/Profil mit Avatar)
 // können größer werden — darum große Frames stückeln und beim Empfänger wieder
@@ -93,6 +99,17 @@ interface PeerLink {
   retryTimer?: ReturnType<typeof setTimeout>;
   /** Anzahl erfolgloser direkter Versuche seit dem letzten offenen Kanal. */
   attempts?: number;
+  /**
+   * Zählwerk der WebRTC-Anläufe (1667). Jeder `teardownPeer` zählt hoch; ein
+   * laufender `startWebRTC` merkt sich den Stand bei seinem Beginn und bricht ab,
+   * sobald er nicht mehr stimmt. Nötig, weil der Aufbau ASYNCHRON ist (Modul
+   * nachladen, ICE-Server holen, Offer bauen): fällt der Peer in dieser Zeit weg,
+   * räumt der Abbau eine PC weg, die es noch gar nicht gibt — der Anlauf legte sie
+   * danach an, und sie blieb als Waise stehen. Genau das war der Befund aus 1667.
+   */
+  gen?: number;
+  /** Beginn des laufenden Aufbaus (für {@link HANDSHAKE_STALL_MS}). */
+  handshakeAt?: number;
   /** Trickle-ICE-Puffer (vor setRemoteDescription eingetroffene Kandidaten). */
   pendingIce?: RTCIceCandidateInit[];
   /** Reassembly-Puffer für gestückelte Frames (Frame-ID → Teile). */
@@ -490,8 +507,19 @@ export class DeviceSyncMesh {
   }
 
 
+  /**
+   * Ist dieser Anlauf überholt? (1667) — der Link wurde seit seinem Beginn
+   * abgebaut (Peer weg, Leitung weg, ein neuerer Anlauf gestartet). Dann darf er
+   * nichts mehr anfassen: keine PC hinterlassen, kein Offer/Answer senden, und
+   * vor allem nichts abreißen, was inzwischen ein NEUERER Anlauf aufgebaut hat.
+   */
+  private staleAttempt(link: PeerLink, gen: number): boolean {
+    return link.destroyed || this.stopped || link.gen !== gen;
+  }
+
   private async startWebRTC(link: PeerLink, isInitiator: boolean, offerMsg?: any): Promise<void> {
-    this.teardownPeer(link);
+    this.teardownPeer(link); // zählt `gen` hoch — ältere Anläufe sind ab hier überholt
+    const gen = link.gen ?? 0;
     let pc: RTCPeerConnection;
     try {
       // p2p-manager NUR lazy laden (Laufzeit, im Browser) — ein statischer Import
@@ -499,21 +527,26 @@ export class DeviceSyncMesh {
       // Nicht-Vite-Umgebungen (tsx-Smoke-Tests) an `import.meta.env` scheitern.
       const { buildIceServers } = await import("@/app/lib/p2p-manager");
       const iceServers = await buildIceServers();
+      if (this.staleAttempt(link, gen)) return;
       pc = new RTCPeerConnection({ iceServers });
     } catch {
-      this.armRetry(link);
+      if (!this.staleAttempt(link, gen)) this.armRetry(link);
       return;
     }
+    // Zwischen der Prüfung oben und dieser Zuweisung liegt kein `await` — was hier
+    // eingetragen wird, findet jeder folgende Abbau auch wieder vor.
     link.pc = pc;
+    link.handshakeAt = Date.now();
 
     pc.onicecandidate = ({ candidate }) => {
+      if (link.pc !== pc) return; // Waise aus einem überholten Anlauf
       if (candidate?.type === "relay")
         logDiag("connection", "ICE relay (TURN-Notweg)", `peer=${diagShortId(link.peerId)}`); // 564b
       if (candidate) this.mux.sendToRoom(link.roomId, { type: "ice", candidate });
     };
 
     pc.onconnectionstatechange = () => {
-      if (link.destroyed) return;
+      if (link.destroyed || link.pc !== pc) return;
       const s = pc.connectionState;
       // `connected`: Den finalen Zustand setzt das DataChannel-onopen (erst dann
       // kann gesendet werden) — hier nichts tun.
@@ -533,23 +566,34 @@ export class DeviceSyncMesh {
       }
     };
 
-    pc.ondatachannel = ({ channel }) => this.bindChannel(link, channel);
+    pc.ondatachannel = ({ channel }) => {
+      if (link.pc !== pc) return; // Waise aus einem überholten Anlauf
+      this.bindChannel(link, channel);
+    };
 
     try {
       if (isInitiator) {
         const ch = pc.createDataChannel("dsync", { ordered: true });
         this.bindChannel(link, ch);
         const offer = await pc.createOffer();
+        if (this.staleAttempt(link, gen)) return;
         await pc.setLocalDescription(offer);
+        if (this.staleAttempt(link, gen)) return;
         this.mux.sendToRoom(link.roomId, { type: "offer", sdp: offer.sdp });
       } else if (offerMsg) {
         await pc.setRemoteDescription({ type: "offer", sdp: offerMsg.sdp });
+        if (this.staleAttempt(link, gen)) return;
         await this.flushPendingIce(link);
         const answer = await pc.createAnswer();
+        if (this.staleAttempt(link, gen)) return;
         await pc.setLocalDescription(answer);
+        if (this.staleAttempt(link, gen)) return;
         this.mux.sendToRoom(link.roomId, { type: "answer", sdp: answer.sdp });
       }
     } catch {
+      // Ein überholter Anlauf scheitert im Abbau (die PC ist schon zu) — dann ist
+      // hier nichts mehr zu tun; abreißen würde den NEUEN Anlauf treffen.
+      if (this.staleAttempt(link, gen)) return;
       this.teardownPeer(link);
       if (link.peerPresent) this.armRetry(link);
     }
@@ -558,7 +602,7 @@ export class DeviceSyncMesh {
   private bindChannel(link: PeerLink, channel: RTCDataChannel): void {
     link.channel = channel;
     channel.onopen = () => {
-      if (link.destroyed) return;
+      if (link.destroyed || link.channel !== channel) return;
       link.state = "connected";
       link.attempts = 0;
       this.clearRetry(link);
@@ -566,7 +610,7 @@ export class DeviceSyncMesh {
       this.cb.onPeerReachable(link.peerId);
     };
     channel.onmessage = (ev) => {
-      if (link.destroyed) return;
+      if (link.destroyed || link.channel !== channel) return;
       const raw = typeof ev.data === "string" ? ev.data : "";
       if (raw) this.receiveFrame(link, raw);
     };
@@ -631,12 +675,26 @@ export class DeviceSyncMesh {
   private attemptDirect(link: PeerLink): void {
     if (link.destroyed || this.stopped || !link.peerPresent) return;
     if (link.channel && link.channel.readyState === "open") return; // steht schon
-    // Läuft schon ein Handshake (PC im Aufbau)? Nicht neu aufbauen — sonst verwirft
-    // `teardownPeer` in startWebRTC eine in-flight-Aushandlung und die Runde
-    // verfällt (doppelter Offer). Den nächsten Takt einplanen und abwarten;
-    // hängt der Aufbau, eskaliert er ohnehin auf `failed` → Neuversuch.
+    // Läuft schon ein Handshake? Nicht neu aufbauen — sonst verwirft `teardownPeer`
+    // in startWebRTC eine in-flight-Aushandlung und die Runde verfällt (doppelter
+    // Offer). Den nächsten Takt einplanen und abwarten.
+    //
+    // 1667 trennt dabei die zwei Zustände, die vorher zusammen standen:
+    //
+    //  * `connecting` heißt, ICE prüft WIRKLICH. Das endet von selbst — entweder
+    //    auf `connected` oder, nach der ICE-Frist des Browsers, auf `failed`, und
+    //    `failed` räumt oben auf. Da wird ohne Frist abgewartet.
+    //  * `new` heißt, es hat noch gar nicht angefangen: wir haben offeriert und
+    //    warten auf die Antwort. Bleibt die aus — ein Offer, das niemanden erreicht
+    //    hat —, fängt ICE nie an zu prüfen, also kommt auch nie ein `failed`. Die PC
+    //    steht für immer in `new`, hier hieße es für immer „läuft schon einer", und
+    //    weil dieser Zweig VOR dem Hochzählen abbiegt, käme nicht einmal der Notweg.
+    //    Zwei eigene Geräte glichen sich nie wieder ab, und nichts zeigte es an
+    //    (**S6**, **P14**). Darum hier eine Frist — danach fällt der Versuch durch,
+    //    und der Abbau in `startWebRTC` räumt die hängende PC weg.
     const cs = link.pc?.connectionState;
-    if (cs === "new" || cs === "connecting") { this.armRetry(link); return; }
+    const wartetZuLang = Date.now() - (link.handshakeAt ?? 0) >= HANDSHAKE_STALL_MS;
+    if (cs === "connecting" || (cs === "new" && !wartetZuLang)) { this.armRetry(link); return; }
     link.attempts = (link.attempts ?? 0) + 1;
     if (this.amInitiator(link)) void this.startWebRTC(link, true);
     if (link.state !== "connected" && (link.attempts ?? 0) >= RELAY_AFTER_ATTEMPTS) {
@@ -676,6 +734,12 @@ export class DeviceSyncMesh {
 
   /** Nur die WebRTC-Peer-Verbindung abreißen, WS bleibt (wartet auf neuen Peer). */
   private teardownPeer(link: PeerLink): void {
+    // 1667: Hochzählen VOR dem Abräumen — ein `startWebRTC`, das gerade in seinen
+    // `await`s steht, hat hier noch nichts eingetragen, das wir schließen könnten.
+    // Der Zählerstand ist das Einzige, woran er hinterher merkt, dass er zu spät
+    // kommt; ohne ihn legte er seine PC danach an und niemand räumte sie je weg.
+    link.gen = (link.gen ?? 0) + 1;
+    link.handshakeAt = undefined;
     if (link.channel) { try { link.channel.close(); } catch {} link.channel = null; }
     if (link.pc) { try { link.pc.close(); } catch {} link.pc = null; }
     link.pendingIce = undefined;
