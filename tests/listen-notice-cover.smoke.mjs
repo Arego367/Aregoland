@@ -74,6 +74,20 @@ const ok = (bedingung, text) => {
     'BannerRow.tsx: the row itself is scrollable again — code could scroll a banner out of it (1966af)');
   ok(/data-banner-scroll=""/.test(bannerRow) && /"overflow-y-auto min-h-0"/.test(bannerRow),
     'BannerRow.tsx: the open state has no scroll area of its own — a text longer than the bound would be cut off (P14)');
+  // 1966bb: Die Rolle gehört zum Namen. `tabindex` + `aria-label` allein ergibt
+  // im Baum `role: generic` mit Namen — und den gibt keine Sprachausgabe weiter.
+  ok(/role=\{filled && cut \? "region" : undefined\}/.test(bannerRow),
+    'BannerRow.tsx: the scroll area is no named region — a screen reader learns nothing about it');
+  ok(/tabIndex=\{filled && cut \? 0 : undefined\}/.test(bannerRow) && /aria-label=\{filled && cut \? open\?\.title : undefined\}/.test(bannerRow),
+    'BannerRow.tsx: the scroll area lost its focus or its name');
+  // 1966az: Die Aufschrift der Aktion muss brechen können — an DIESER Stelle,
+  // nicht in `Button.tsx` (das träfe jeden Knopf der App).
+  const actions = bannerRow.match(/className="mt-3 flex[^"]*"/)?.[0] ?? '';
+  for (const token of ['[&>*]:whitespace-normal', '[&>*]:shrink', '[&>*]:max-w-full', '[&>*]:h-auto']) {
+    ok(actions.includes(token), `BannerRow.tsx: the action row lacks \`${token}\` — a long label would overflow instead of breaking (\`${actions}\`)`);
+  }
+  ok(!/whitespace-normal/.test(lies('src/app/components/Button.tsx')),
+    'Button.tsx carries the wrapping now — that reaches every button in the app (0.1.7); it belongs at the wrapped place');
   ok(/writeBannerRowBottom\(r\.height > 0 \? r\.bottom : 0\)/.test(bannerRow),
     'BannerRow.tsx: the row no longer writes its lower edge — overlays would lie over the banners');
 

@@ -169,8 +169,13 @@ export default function BoundDownloadViewer({ content, title, onClose }: BoundDo
               </div>
             )
             : (
+              // 1966bb: Rolle UND Name. `tabindex` + `aria-label` allein ergibt
+              // im Zugänglichkeits-Baum `role: generic` mit Namen, und den gibt
+              // keine Sprachausgabe weiter — der Rollbereich wäre für sie nicht
+              // da. Dieselbe Stelle war es an der Banner-Zeile (0.1.31, Rezept).
               <pre
                 className="text-xs text-fg bg-surface-2 rounded-xl p-3 overflow-auto max-h-[70vh] whitespace-pre-wrap break-words"
+                role="region"
                 tabIndex={0}
                 aria-label={t('spaceDownloads.viewerTextAria', { title })}
               >

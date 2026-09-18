@@ -156,7 +156,18 @@ export function BannerEntry({
       <div className="flex-1 min-w-0">
         <div className="text-sm font-semibold text-fg">{title}</div>
         {description && <div className="text-xs text-fg-muted mt-1 leading-relaxed">{description}</div>}
-        {actions && <div className="mt-3 flex items-center gap-2 [&>*]:flex-1">{actions}</div>}
+        {/* 1966az: Die Aufschrift muss hier brechen können. Unter dem Text
+            bleiben der Aktion 224 px, die längste im Haus gebaute Aufschrift
+            misst 233 px (gemessen bei 320 CSS-px) — in der Zeile ist heute
+            keine so lang, aber dann hielte der Wortlaut und nicht die Form.
+            Genommen wird dem Knopf sein `whitespace-nowrap`/`shrink-0` NUR an
+            dieser Stelle; `Button.tsx` bleibt unberührt, eine Änderung dort
+            träfe jeden Knopf der App (0.1.7, derselbe Griff wie in 0.1.13). */}
+        {actions && (
+          <div className="mt-3 flex items-start gap-2 [&>*]:flex-1 [&>*]:min-w-0 [&>*]:max-w-full [&>*]:shrink [&>*]:whitespace-normal [&>*]:h-auto [&>*]:py-1.5">
+            {actions}
+          </div>
+        )}
       </div>
       {dismiss && <div className="shrink-0">{dismiss}</div>}
     </div>
@@ -281,6 +292,17 @@ export default function BannerRow({ children }: { children: ReactNode }) {
               className={filled ? "overflow-y-auto min-h-0" : "contents"}
               // Nur wenn wirklich etwas übersteht: sonst stünde ein leerer
               // Rollbereich im Vorlese-Baum und im Tab-Weg.
+              //
+              // 1966bb: Die ROLLE gehört dazu, nicht nur der Name. Gemessen im
+              // Zugänglichkeits-Baum von Chromium trug dieselbe Stelle ohne sie
+              // `role: generic` mit Namen — und ein Name an `generic` wird nicht
+              // weitergegeben (ARIA verbietet das Benennen dieser Rolle). Der
+              // Mensch an der Sprachausgabe erfuhr also weder, dass hier ein
+              // Rollbereich ist, noch wie er heißt. `region` und nicht `group`
+              // wie am Diagnose-Kasten (0.1.10): den gibt es viermal
+              // nebeneinander, diese Zeile genau einmal und ganz oben — sie
+              // gehört in die Sprungliste, und wer sie sucht, sucht sie dort.
+              role={filled && cut ? "region" : undefined}
               tabIndex={filled && cut ? 0 : undefined}
               aria-label={filled && cut ? open?.title : undefined}
             >

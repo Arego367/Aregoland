@@ -9208,6 +9208,13 @@ PLAYWRIGHT_TESTS=(
   #        Fingerabdruck-Konto mit Zweitgeraet; ein letzter Fall faehrt die ECHTE
   #        App mit zwei echten Zustaenden. Gegenproben: angeheftete Zeile
   #        entfernt bzw. in die Rollflaeche gelegt -> rot.
+  #        1966bb: der gedeckelte Zustand ist im ZUGAENGLICHKEITS-BAUM ein
+  #        benannter Bereich (`region`), nicht nur ein Knoten mit Namen — den
+  #        gaebe keine Sprachausgabe weiter —, und die Tastatur rollt ihn bis an
+  #        sein Ende. 1966az: eine Aufschrift, die laenger ist als die Spalte,
+  #        bricht, statt ueberzustehen oder etwas zu verschieben; eine
+  #        gewoehnliche bleibt einzeilig bei 44 px. Gegenproben: Rolle entfernt
+  #        -> Baum-Fall rot; Umbruch-Griff entfernt -> 320-px-Fall rot.
   tests/banner-row-count.spec.ts
   # CHAT — Signal-Protokoll, Signal-QA (X3DH/Double-Ratchet/Forward-Secrecy/
   #        TOFU/Identitaets-Stabilitaet), Avatar-Transport,

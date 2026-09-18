@@ -56,7 +56,7 @@ const TITLES: string[] = (() => {
   return [...src.matchAll(/^\s{4}title: '([^']+)',$/gm)].map((m) => m[1]);
 })();
 
-async function mount(page: Page, count: number): Promise<void> {
+async function mount(page: Page, count: number, opts: { longLabel?: boolean } = {}): Promise<void> {
   // An empty page of the dev server, not the app: the row is measured on its
   // own, and the app's own boot cannot pull the ground away (its one reload
   // after a missing chunk would take the mounted row with it).
@@ -74,10 +74,10 @@ async function mount(page: Page, count: number): Promise<void> {
       </script></head><body></body></html>`,
     }));
   await page.goto('/e2e-blank');
-  await page.evaluate(async (c) => {
+  await page.evaluate(async (o) => {
     const m = await import('/tests/banner-row.mount.ts');
-    await m.mountBannerRow({ count: c, language: 'de' });
-  }, count);
+    await m.mountBannerRow({ count: o.count, language: 'de', longLabel: o.longLabel });
+  }, { count, longLabel: opts.longLabel === true });
   // Die leere Zeile ist 0 px hoch, also „hidden" für Playwright — darum auf ihr
   // Dasein warten, nicht auf ihre Sichtbarkeit.
   await page.waitForSelector(count > 0 ? '[data-banner-row] [data-banner-entry]' : '[data-banner-row]',
@@ -290,4 +290,82 @@ test('the real app: two real states — the second one is findable through the l
   const inDialog = page.getByRole('dialog').getByText(proofTitle, { exact: true });
   await expect(inDialog, 'the hidden state is not in the list behind the line').toHaveCount(1);
   await expect(inDialog).toBeInViewport();
+});
+
+test('400 % zoom: the cut open state is announced as a named region, and the keyboard scrolls it', async ({ page }) => {
+  // 1966bb: Vorher trug dieselbe Stelle nur `tabindex` und einen Namen. Im
+  // Zugänglichkeits-Baum war das `role: generic` mit Namen — und ein Name an
+  // `generic` wird nicht weitergegeben: die Sprachausgabe sagte weder, dass hier
+  // ein Rollbereich ist, noch wie er heißt. Gemessen wird darum der BAUM, nicht
+  // das Attribut im DOM.
+  await page.setViewportSize({ width: 320, height: 256 });
+  await mount(page, 1);
+
+  const snapshot = await page.locator('[data-banner-row]').ariaSnapshot();
+  expect(snapshot, `the scrollable strip is no named region — a screen reader learns nothing about it:\n${snapshot}`)
+    .toMatch(/region "Nachrichten kommen gerade nicht an"/);
+  // Der Text selbst bleibt EINMAL angesagt (die Ansage des Banners), nicht zweimal.
+  expect((snapshot.match(/status/g) ?? []).length, 'a second live region announces the same text').toBeLessThanOrEqual(2);
+
+  // Und die Tastatur-Hälfte, die vorher schon hielt, hält weiter: der Bereich ist
+  // das erste anfahrbare Element, und er rollt bis an sein Ende.
+  await page.keyboard.press('Tab');
+  const focusedIsRegion = await page.evaluate(() =>
+    document.activeElement === document.querySelector('[data-banner-scroll]'));
+  expect(focusedIsRegion, 'the strip is not the first focusable element any more').toBe(true);
+  const scrolled = await page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('[data-banner-scroll]')!;
+    return { start: area.scrollTop, max: area.scrollHeight - area.clientHeight };
+  });
+  expect(scrolled.start).toBe(0);
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(async () => page.evaluate(() => document.querySelector<HTMLElement>('[data-banner-scroll]')!.scrollTop),
+    { message: 'the arrow key does not scroll the strip' }).toBeGreaterThan(0);
+  await page.keyboard.press('End');
+  // Gerollt wird weich (`scroll-behavior`), also auf den Endstand warten statt
+  // ihn im selben Augenblick abzulesen — sonst misst der Lauf die Animation.
+  await expect.poll(async () => page.evaluate(() => document.querySelector<HTMLElement>('[data-banner-scroll]')!.scrollTop),
+    { message: 'the keyboard does not scroll the strip to its end' }).toBeGreaterThanOrEqual(scrolled.max - 1);
+});
+
+for (const size of [{ name: '320 CSS px', width: 320, height: 640 }, { name: '1280 × 720', width: 1280, height: 720 }]) {
+  test(`${size.name}: a label longer than the column breaks instead of overflowing`, async ({ page }) => {
+    // 1966az: Die Form darf nicht am Wortlaut hängen. Die Aufschrift hier ist
+    // länger als die Spalte breit ist — sie muss brechen, nicht überstehen und
+    // nichts verschieben.
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await mount(page, 1, { longLabel: true });
+
+    const measured = await page.evaluate(() => {
+      const entry = document.querySelector<HTMLElement>('[data-banner-entry]')!;
+      const button = entry.querySelector<HTMLButtonElement>('button')!;
+      const column = button.parentElement!.parentElement!;
+      const b = button.getBoundingClientRect();
+      const c = column.getBoundingClientRect();
+      return {
+        overflowsItself: button.scrollWidth > button.clientWidth + 1,
+        widerThanColumn: b.width > c.width + 1,
+        outsideColumn: b.right > c.right + 1 || b.left < c.left - 1,
+        height: b.height,
+        document: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(measured.overflowsItself, 'the label overflows its own button').toBe(false);
+    expect(measured.widerThanColumn, 'the button is wider than the text column').toBe(false);
+    expect(measured.outsideColumn, 'the button stands outside the text column').toBe(false);
+    expect(measured.document, 'the row pushes the document wider than the window').toBeLessThanOrEqual(0);
+    if (size.width === 320) {
+      // Bei 320 px ist die Aufschrift länger als die Spalte: sie MUSS gebrochen
+      // sein, sonst misst dieser Lauf nichts.
+      expect(measured.height, 'the label did not break — the case is not reached').toBeGreaterThan(44);
+    }
+  });
+}
+
+test('an ordinary label is untouched — one line, 44 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await mount(page, 1);
+  const height = await page.evaluate(() =>
+    document.querySelector<HTMLElement>('[data-banner-entry] button')!.getBoundingClientRect().height);
+  expect(Math.round(height), 'the ordinary label no longer looks as it did').toBe(44);
 });

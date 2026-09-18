@@ -65,7 +65,15 @@ const TEXTS: Record<BannerId, { title: string; body: string; action: string }> =
 
 let root: Root | null = null;
 
-function entry(id: BannerId) {
+/**
+ * Eine Aufschrift, die länger ist als die Spalte — der Fall aus 1966az: unter
+ * dem Text bleiben der Aktion 224 px, die längste im Haus gebaute Aufschrift
+ * misst 233. In der Zeile ist heute keine so lang; die Form muss trotzdem
+ * halten, sonst hält der Wortlaut und nicht die Form.
+ */
+export const LANGE_AUFSCHRIFT = 'Jetzt ausweisen und die Bestätigung wiederholen';
+
+function entry(id: BannerId, longLabel = false) {
   const text = TEXTS[id];
   return React.createElement(
     LiveRegion,
@@ -79,14 +87,14 @@ function entry(id: BannerId) {
       actions: React.createElement(
         Button,
         { size: 'sm' as const, variant: 'secondary' as const, onClick: () => {} },
-        text.action,
+        longLabel ? LANGE_AUFSCHRIFT : text.action,
       ),
     }),
   );
 }
 
 /** Mount the real row with `count` standing states, inside a shell like App's. */
-export async function mountBannerRow(opts: { count: number; language?: string }): Promise<void> {
+export async function mountBannerRow(opts: { count: number; language?: string; longLabel?: boolean }): Promise<void> {
   await i18n.changeLanguage(opts.language ?? 'de');
 
   // The real app out of the way, if this is its page — hidden, not removed.
@@ -107,7 +115,8 @@ export async function mountBannerRow(opts: { count: number; language?: string })
     React.createElement(
       React.Fragment,
       null,
-      React.createElement(BannerRow, null, BANNER_ORDER.slice(0, opts.count).map(entry)),
+      React.createElement(BannerRow, null,
+        BANNER_ORDER.slice(0, opts.count).map((id) => entry(id, opts.longLabel === true))),
       React.createElement(
         'div',
         { className: 'flex-1 min-h-0 relative overflow-y-clip', 'data-fake-screen': '' },
