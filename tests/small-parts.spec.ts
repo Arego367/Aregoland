@@ -668,6 +668,40 @@ test.describe('Ablesefeld (0.1.46)', () => {
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
   });
+
+  test('der Kasten selbst hält 44 px — auch einzeilig, leer und bei rows=1', async ({ page }) => {
+    // 2098aa: Der Kasten scrollt, ist darum per Tastatur anfahrbar (Zusicherung
+    // oben) — und alles Anfahrbare hält in dieser App 44 × 44 (**R5**). Bei EINER
+    // Zeile misst er ohne Boden 43: einen Pixel zu wenig, und der UI-Standard
+    // meldet ihn (`MIN_TAP` in `tests/ui-standard-audit.ts`). Die drei Lagen sind
+    // genau die, in denen der Inhalt den Kasten nicht von selbst hoch macht.
+    await mount(page);
+    for (const id of ['#readout-nocopy', '#readout-empty', '#readout-onerow']) {
+      const kasten = page.locator(`${id} pre`);
+      const box = await stableBoundingBox(kasten);
+      expect(box.height, `${id} steht unter dem Tap-Ziel`).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('bei rows=1 schlägt der Boden den Deckel', async ({ page }) => {
+    // Ohne diese Zeile misst die vorige nur „ist hoch genug" und ließe einen
+    // Deckel durchgehen, der den Boden überstimmt — dann stünde der Kasten in der
+    // App wieder auf 43, obwohl `min-h` daran steht. Gemessen wird beides
+    // nebeneinander: der Deckel rechnet WENIGER als 44, die Höhe ist trotzdem 44.
+    await mount(page);
+    const kasten = page.locator('#readout-onerow pre');
+    const gemessen = await kasten.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        deckel: parseFloat(style.maxHeight),
+        boden: parseFloat(style.minHeight),
+        hoehe: el.getBoundingClientRect().height,
+      };
+    });
+    expect(gemessen.deckel, 'bei rows=1 müsste der Deckel unter 44 liegen').toBeLessThan(44);
+    expect(gemessen.boden).toBe(44);
+    expect(gemessen.hoehe).toBeGreaterThanOrEqual(44);
+  });
 });
 
 test.describe('Code zum Weitergeben (0.1.70)', () => {

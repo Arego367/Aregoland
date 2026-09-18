@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useId } from "react";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, Copy, LifeBuoy, Info } from "lucide-react";
+import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -333,12 +333,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
   // einem Fremden sein, dann braucht der Mensch mit altem Koppler trotzdem den Hinweis.
   const [deviceLegacySeen, setDeviceLegacySeen] = useState(false);
   const [deviceCodedSeen, setDeviceCodedSeen] = useState(false);
-  // Support #133: Der Code dieses Geräts in die Zwischenablage — der Weg für ein
-  // Bestandsgerät ohne Kamera. Zwei Zustände statt einem: „kopiert" fällt nach
-  // zwei Sekunden zurück, „hat nicht geklappt" bleibt stehen, bis es klappt (P14).
-  const [deviceCodeCopied, setDeviceCodeCopied] = useState(false);
-  const [deviceCodeCopyFailed, setDeviceCodeCopyFailed] = useState(false);
-  const deviceCopiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deviceProcessed = useRef(false);
   // Die Anker SAMMELN statt den ersten zu nehmen: ein zuerst eingetroffener
   // fremder Anker verdrängt den echten sonst — genau das Rennen aus 1301y.
@@ -357,8 +351,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
     setDeviceCodeError(null);
     setDeviceLegacySeen(false);
     setDeviceCodedSeen(false);
-    setDeviceCodeCopied(false);
-    setDeviceCodeCopyFailed(false);
     // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
     // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
     let cancelled = false;
@@ -369,32 +361,6 @@ export default function OnboardingScreen({ onComplete }: Props) {
     });
     return () => { cancelled = true; };
   }, [mode, t]);
-
-  /**
-   * Support #133: Den eigenen Code in die Zwischenablage legen — der Griff für
-   * ein Bestandsgerät ohne Kamera („Code einfügen statt scannen" drüben).
-   *
-   * Scheitert die Zwischenablage (unsicherer Kontext, verweigerte Erlaubnis),
-   * bleibt das NICHT stumm: der Grund erscheint und der Code mit ihm (**P14**).
-   * Das Gegenstück in den Einstellungen darf den Fehlschlag verschlucken, weil
-   * dort „der QR bleibt ja der Weg" gilt — hier gilt er gerade nicht.
-   */
-  const copyDeviceCode = useCallback(async () => {
-    if (!deviceQr) return;
-    try {
-      await navigator.clipboard.writeText(deviceQr);
-    } catch {
-      setDeviceCodeCopied(false);
-      setDeviceCodeCopyFailed(true);
-      return;
-    }
-    setDeviceCodeCopyFailed(false);
-    setDeviceCodeCopied(true);
-    if (deviceCopiedTimer.current) clearTimeout(deviceCopiedTimer.current);
-    deviceCopiedTimer.current = setTimeout(() => setDeviceCodeCopied(false), 2000);
-  }, [deviceQr]);
-
-  useEffect(() => () => { if (deviceCopiedTimer.current) clearTimeout(deviceCopiedTimer.current); }, []);
 
   // Auf den verschlüsselten Account-Anker lauschen (vom Inbox-Listener gefeuert).
   useEffect(() => {
@@ -966,7 +932,7 @@ export default function OnboardingScreen({ onComplete }: Props) {
                     <p>{t("onboarding.deviceWaiting")}</p>
                   </NoticeBox>
 
-                  {/* Support #133 (**P5**): Derselbe Code, ohne Kamera.
+                  {/* Support #133 (**P5**): Derselbe Code, als Text.
                       Bis hierher gab es dieses Kennzeichen NUR als QR-Bild — wer
                       am Bestandsgerät keine Linse hat (ein PC ohne Webcam, ein
                       Nest), kam damit nirgendwo hin: nichts zu scannen, und für
@@ -978,51 +944,31 @@ export default function OnboardingScreen({ onComplete }: Props) {
                       ÖFFENTLICHE Identität dieses Geräts — der Anker reist
                       weiterhin allein durch den verschlüsselten Umschlag zurück.
 
-                      Ein Knopf und kein dauerhaft sichtbarer Kasten, aus zwei
-                      Gründen. Erstens steht es beim Gegenstück genauso
-                      (`ShowThisDeviceCodePanel`): dasselbe Kennzeichen, derselbe
-                      Griff — und dieselbe Sache zweimal verschieden anzubieten
-                      wäre die eigentliche Verwirrung. Zweitens trägt der
-                      Ablese-Kasten (0.1.46) bei einzeiligem Inhalt 43 px und ist
-                      per Tastatur anfahrbar; der UI-Standard verlangt für alles
-                      Anfahrbare 44 (`tests/ui-standard-audit`). Das ist eine
-                      Eigenschaft des Bausteins, keine dieser Stelle — die Frage
-                      liegt beim Designer, und bis sie beantwortet ist steht der
-                      Text dort, wo er unentbehrlich ist: wenn das Kopieren
-                      scheitert.
+                      Der Kasten steht SICHTBAR da, nicht erst wenn das Kopieren
+                      scheitert, und der Kopier-Knopf gehört dem Baustein (0.1.46,
+                      Entscheidung des Designers zu 2098s). Hier stand
+                      dazwischen ein selbstgebauter Knopf mit verstecktem Kasten;
+                      der brauchte eine eigene Fehlermeldung fürs gescheiterte
+                      Kopieren, und genau die ist der Beweis, dass die Bauform
+                      falsch war: der Baustein hat das Loch längst zu, weil der
+                      Text sichtbar dasteht und von Hand markiert werden kann.
+                      Ein Wert, der nur in der Zwischenablage lebt, ist außerdem
+                      eine Behauptung, die niemand prüfen kann — und dieses
+                      Deckblatt fing bei „diesen CODE gibts es nirgendwo" an.
 
-                      Der Kurzcode-Kasten (0.1.70) wäre hier falsch: er ist für
-                      etwas gemacht, das ein Mensch abliest und drüben eintippt.
-                      Gemessen sind es ~120 Zeichen und 426 px Wand. */}
+                      Keine Wand: `whitespace-pre` lässt die ~120 Zeichen EINE
+                      Zeile bleiben, die seitlich scrollt — 44 px hoch, `rows`
+                      hier ohne Wirkung. Genau das ist der Unterschied zum
+                      Kurzcode-Kasten (0.1.70), der dafür gemessene 426 px
+                      braucht und für etwas anderes gemacht ist: einen Code, den
+                      ein Mensch abliest und drüben eintippt. */}
                   {deviceQr && (
-                    <div className="space-y-2">
-                      <Button variant="secondary" block onClick={() => void copyDeviceCode()}>
-                        {deviceCodeCopied
-                          ? <><Check size={18} aria-hidden="true" /> {t("onboarding.deviceCodeCopied")}</>
-                          : <><Copy size={18} aria-hidden="true" /> {t("onboarding.deviceCodeCopy")}</>}
-                      </Button>
+                    <div className="space-y-1">
+                      <ReadoutField
+                        value={deviceQr}
+                        label={t("onboarding.deviceCodeTextLabel")}
+                      />
                       <p className="text-xs text-fg-muted leading-relaxed">{t("onboarding.deviceCodeTextHint")}</p>
-
-                      {/* **P14**: Das Gegenstück verschluckt einen gescheiterten
-                          Kopier-Versuch mit dem Grund „der QR bleibt ja der Weg".
-                          Hier trägt der nicht — wer hier steht, hat gerade keine
-                          Kamera. Also steht der Grund da, und der Code mit ihm,
-                          zum Markieren von Hand. */}
-                      {deviceCodeCopyFailed && (
-                        <div className="space-y-2">
-                          <LiveRegion tone="assertive">
-                            <NoticeBox tone="warning">
-                              <p>{t("onboarding.deviceCodeCopyFailed")}</p>
-                            </NoticeBox>
-                          </LiveRegion>
-                          <ReadoutField
-                            value={deviceQr}
-                            label={t("onboarding.deviceCodeTextLabel")}
-                            rows={2}
-                            copy={false}
-                          />
-                        </div>
-                      )}
                     </div>
                   )}
 

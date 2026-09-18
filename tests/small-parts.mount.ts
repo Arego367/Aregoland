@@ -445,6 +445,19 @@ function Harness() {
           copy: false,
         }),
       ),
+      // 2098aa: Der schaerfste Fall fuer den 44-px-Boden — EIN langer Wert bei
+      // `rows={1}`, wo der Deckel ~43 rechnet. Ein Geraete-Code, also genau die
+      // Gestalt, fuer die der Kasten in `OnboardingScreen` Weg 2 steht.
+      React.createElement(
+        'div',
+        { key: 'onerow-box', id: 'readout-onerow' },
+        React.createElement(ReadoutField, {
+          className: 'mt-3',
+          value: 'AG1d:2726a800e4b096bfaa635414:BJRKVQyYDP4AGW-J7eZBea_EGIpcAG6J59KSYZJuSXHu-HBqytSNtV2keycjMp6L9ps1Sc_f5qx0u4uANDldU7I',
+          label: 'Der Code dieses Geraets',
+          rows: 1,
+        }),
+      ),
     ),
 
     // ---- Code zum Weitergeben (0.1.70) ------------------------------------

@@ -53,7 +53,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Loader2, Copy, Check, X, ArrowRightLeft } from "lucide-react";
+import { Loader2, Copy, X, ArrowRightLeft } from "lucide-react";
 import {
   loadIdentity,
   getEudiHash,
@@ -75,6 +75,7 @@ import {
 } from "@/app/lib/device-pairing";
 import { markDeviceNeedsInitialSnapshot, clearSyncDecryptFailure, stopDeviceSync } from "@/app/lib/device-sync";
 import QrCodeTile from "../QrCodeTile";
+import ReadoutField from "../ReadoutField";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
 import LiveRegion from "../LiveRegion";
@@ -127,7 +128,6 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
   const [state, setState] = useState<RelinkState>("idle");
   const [qr, setQr] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const processed = useRef(false);
   const pendingSwitch = useRef<PendingSwitch | null>(null);
@@ -153,7 +153,6 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
     setQr(null);
     setState("idle");
     setError(null);
-    setCopied(false);
     setSwitchTarget(null);
   }, []);
 
@@ -167,7 +166,6 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
     setLegacySeen(false);
     setCodedSeen(false);
     setError(null);
-    setCopied(false);
     // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
     // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
     void buildDeviceAddQrPayload(id).then(setQr).catch(() => setQr(null));
@@ -409,15 +407,6 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
     })();
   }, [t]);
 
-  const copyCode = useCallback(async () => {
-    if (!qr) return;
-    try {
-      await navigator.clipboard.writeText(qr);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch { /* Clipboard nicht verfügbar — QR bleibt der Weg */ }
-  }, [qr]);
-
   if (!isOpen) return null;
 
   return (
@@ -526,16 +515,22 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
                 Grund, denselben Code zu zeigen, statt als eigene Karte, die
                 niemand aufklappt, der nur ein Gerät dazunehmen will (1349f). */}
             <p className="text-xs text-fg-muted leading-relaxed">{t("settings.deviceCodeRepairHint")}</p>
-            <div className="space-y-2">
-              <Button variant="secondary" block onClick={copyCode}>
-                {copied
-                  ? <><Check size={18} aria-hidden="true" /> {t("settings.deviceCodeCopied")}</>
-                  : <><Copy size={18} aria-hidden="true" /> {t("settings.deviceCodeCopy")}</>}
-              </Button>
-              <Button variant="secondary" block onClick={onClose}>
-                <X size={18} aria-hidden="true" /> {t("settings.deviceCodeHide")}
-              </Button>
-            </div>
+            {/* 2098aa: Derselbe Code als Text, im Baustein statt als
+                selbstgebauter Knopf. Hier stand ein eigener „Code kopieren" mit
+                eigenem `copied`-Zustand — genau das Muster, das 0.1.46 abschafft:
+                dieselbe Sache sah an jeder Stelle anders aus, und der Wert lebte
+                nur in der Zwischenablage, wo ihn niemand nachsehen konnte. Der
+                Einstieg (`OnboardingScreen`, Weg 2) zeigt denselben Code jetzt
+                genauso, und das ist derselbe Griff für dasselbe Kennzeichen.
+                Der Kopier-Knopf gehört dem Baustein; scheitert die
+                Zwischenablage, braucht es keine Meldung, weil der Text dasteht. */}
+            <ReadoutField
+              value={qr}
+              label={t("settings.deviceCodeTextLabel")}
+            />
+            <Button variant="secondary" block onClick={onClose}>
+              <X size={18} aria-hidden="true" /> {t("settings.deviceCodeHide")}
+            </Button>
           </div>
         ) : (
           // Der Code wird gerade gebaut (`buildDeviceAddQrPayload` ist async und

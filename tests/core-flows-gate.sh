@@ -12165,33 +12165,37 @@ PLAYWRIGHT_TESTS=(
   #
   # Gemessen wird der Einstieg von aussen (echte App, frisches Profil je Test):
   # der Grund nennt das FEHLENDE Feld, in beide Richtungen; der Knopf ist
-  # bedienbar und sagt ihn auch auf Tippen; und was der Kopier-Knopf in Weg 2
-  # weggibt, kommt durch GENAU die Pruefung des Einfuege-Wegs
+  # bedienbar und sagt ihn auch auf Tippen; und der Text im Ablesefeld unter dem
+  # QR kommt durch GENAU die Pruefung des Einfuege-Wegs
   # (`parseDeviceAddQrPayload`, ueber *.mount.ts) und zertifiziert sich auf DIESES
-  # Geraet. Dazu der Fall, in dem die Zwischenablage verweigert: dann steht der
-  # Grund da UND der Code zum Markieren — das Gegenstueck in den Einstellungen
-  # verschluckt ihn mit dem Grund „der QR bleibt ja der Weg", und genau der traegt
-  # hier nicht (P14). Ob der Anker am Ende wirklich ankommt und die Inhalte
-  # mitkommen, misst dieser Lauf bewusst nicht — dafuer braucht es zwei echte
-  # Geraete am Relay (Tester-Lauf 2098c).
+  # Geraet. Dazu, dass der Kasten OHNE jeden Klick dasteht (ein Wert, der nur in
+  # der Zwischenablage lebt, ist eine Behauptung, die niemand nachsehen kann) und
+  # dass er die 44 px haelt, obwohl es EINE Zeile ist — der Boden aus 0.1.46, ohne
+  # den ihn der UI-Standard genau hier meldet. Ob der Anker am Ende wirklich
+  # ankommt und die Inhalte mitkommen, misst dieser Lauf bewusst nicht — dafuer
+  # braucht es zwei echte Geraete am Relay (Tester-Lauf 2098c).
   #
-  # Kosten: 8 Tests, ~35 s lokal.
-  # Gegenproben vor dem Eintragen, gemessen (jeder Mutant einzeln im Baum,
-  # dazwischen gegen die heile Kopie zurueckdiffed):
-  #   • alter `disabled`-Knopf zurueck + stehender Grund ausgebaut -> 4 von 8 rot,
-  #     genau die vier der ersten Gruppe; die Gegenprobe und alle drei Code-Laeufe
-  #     blieben gruen.
-  #   • Grund nennt das Feld nicht mehr (immer „beide") -> 3 von 8 rot, genau die
-  #     drei, die auf das richtige Feld zeigen; „beide leer" blieb zu Recht gruen.
-  #   • Kopier-Weg in Weg 2 komplett ausgebaut -> 3 von 8 rot, genau die drei der
-  #     zweiten Gruppe.
-  #   • gescheitertes Kopieren wieder verschluckt (wie beim Gegenstueck) -> 1 von 8
-  #     rot, genau der P14-Lauf. Die beiden anderen blieben gruen, der Knopf tut
-  #     ja weiter was er soll — ohne diesen Mutanten haette niemand gemessen, dass
-  #     der Fehlschlag wirklich spricht.
-  # Gegen den heilen Stand: 8 von 8 gruen, dreimal hintereinander 24 von 24
-  # (`--repeat-each=3`), kein Flaky; mit `ui-standard-audit.willkommen` und den
-  # beiden Nachbar-Laeufen zusammen ebenfalls gruen.
+  # Die Bauform wurde in 2098aa ein zweites Mal gedreht (Entscheidung des
+  # Designers): erst selbstgebauter Knopf mit verstecktem Kasten, dann der
+  # sichtbare Kasten aus dem Baustein. Die Zahlen unten sind die des ZWEITEN
+  # Stands, neu gemessen.
+  #
+  # Kosten: 9 Tests, ~50 s lokal.
+  # Gegenproben, gemessen (jeder Mutant einzeln im Baum, dazwischen gegen die
+  # heile Kopie zurueckdiffed):
+  #   • alter `disabled`-Knopf zurueck + stehender Grund ausgebaut -> 4 rot,
+  #     genau die vier der ersten Gruppe.
+  #   • Grund nennt das Feld nicht mehr (immer „beide") -> 3 rot, genau die drei,
+  #     die auf das richtige Feld zeigen; „beide leer" blieb zu Recht gruen.
+  #   • Ablesefeld in Weg 2 ausgebaut -> 4 von 9 rot, genau die vier der zweiten
+  #     Gruppe.
+  #   • `min-h-[44px]` aus dem Baustein 0.1.46 genommen -> 5 rot ueber drei Dateien:
+  #     die zwei Boden-Laeufe in `small-parts.spec.ts`, beide `ui-standard-audit.
+  #     willkommen` (hell und dunkel) und der Tap-Ziel-Lauf hier. Das ist die
+  #     Gegenprobe dafuer, dass der Boden wirklich der Grund fuer das gruene Audit
+  #     ist und nicht etwas anderes am Schirm.
+  # Gegen den heilen Stand: 9 von 9 gruen; mit `ui-standard-audit.willkommen`,
+  # `onboarding-first-run` und `device-connect-both-ways` zusammen 25 von 25.
   tests/device-way-back.spec.ts
   # 1349g — DER SCAN-BEREICH STEHT, BEVOR DIE KAMERA IHN SUCHT.
   #

@@ -60,9 +60,20 @@ export type ReadoutFieldProps = ReadoutFieldBaseProps & ReadoutFieldLabelProps;
 // fester Schrittweite überall in der App gleich aussieht — plus den Rand, der
 // den Kasten als eigene Fläche abgrenzt. Alles aus den Rollen (0.1.2), keine
 // harten Farben und keine festen px.
+// `min-h-[44px]`: der Kasten scrollt, ist darum anfahrbar (siehe `tabIndex`
+// unten) — und alles Anfahrbare hält in dieser App 44 × 44 px (**R5**). Bei
+// einzeiligem Inhalt und bei `emptyText` misst er sonst 43 (12 px `text-xs` ×
+// 1,375 `leading-snug` + 2 × `p-3` + 2 px Rand = 42,5); einen Pixel zu wenig,
+// und `tests/ui-standard-audit.ts` meldet ihn. Der Boden kostet genau diesen
+// einen Pixel — mehrzeiliger Inhalt ist ohnehin weit höher.
+//
+// **Boden schlägt Deckel**, und das ist CSS' eigene Kaskade, nicht unsere
+// Erfindung: bei `rows={1}` steht der Kasten 44 px und nicht die ~43, die
+// `capFor` rechnet. Der Baustein-Test misst darum den Deckel ab `rows` ≥ 2 und
+// den Boden am einzeiligen Inhalt.
 const BOX =
   "bg-surface-2 border border-line text-fg font-mono text-xs leading-snug rounded-lg p-3 " +
-  "overflow-auto whitespace-pre select-text " +
+  "min-h-[44px] overflow-auto whitespace-pre select-text " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 // Die drei Werte MÜSSEN zu den Klassen oben passen — aus ihnen rechnet der

@@ -113,7 +113,11 @@ test('ein Klick genügt bis zum Code', async ({ page }) => {
   await showBtn(page).click();
   // Kein „Empfang starten" mehr dazwischen: der Code steht direkt da.
   await expect(qrTile(page)).toBeVisible({ timeout: 10_000 });
-  await expect(host(page).getByRole('button', { name: 'Code kopieren' })).toBeVisible();
+  // 2098aa: Der selbstgebaute „Code kopieren" ist weg — derselbe Code steht als
+  // Text im Ablesefeld (0.1.46), mit dem Kopier-Knopf DES BAUSTEINS. Geprüft wird
+  // der Kasten und nicht der Knopf: der Knopf gehört dem Baustein und wird dort
+  // gehalten (`small-parts.spec.ts`), der Kasten ist das, was diese Stelle zeigt.
+  await expect(host(page).getByRole('group', { name: 'Der Code dieses Geräts' })).toBeVisible();
 });
 
 test('Kind unter 12: Verwalter-Weg zuerst, QR-Weg bleibt erreichbar', async ({ page }) => {

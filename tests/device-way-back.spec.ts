@@ -22,9 +22,15 @@ import path from 'node:path';
  *    Kennzeichen ausschließlich als QR. Ein Bestandsgerät ohne Kamera — ein PC
  *    ohne Webcam, ein Nest — hatte damit nichts zu scannen, und für „Code
  *    einfügen statt scannen" nichts zum Einfügen. Der Weg war zu, ohne Ausgang
- *    und ohne ein Wort darüber. Gemessen wird nicht, dass ein Knopf dasteht,
- *    sondern dass das, was er weggibt, durch GENAU die Prüfung des Einfüge-Wegs
- *    kommt — und dass ein gescheitertes Kopieren nicht schweigt (**P14**).
+ *    und ohne ein Wort darüber. Gemessen wird nicht, dass ein Kasten dasteht,
+ *    sondern dass sein Inhalt durch GENAU die Prüfung des Einfüge-Wegs kommt.
+ *
+ *    2098aa hat die Bauform dabei ein zweites Mal gedreht: erst ein
+ *    selbstgebauter „Code kopieren" mit verstecktem Kasten, dann — Entscheidung
+ *    des Designers — der sichtbare Kasten aus Baustein 0.1.46 mit dessen eigenem
+ *    Kopier-Knopf, an BEIDEN Stellen (hier und `ShowThisDeviceCodePanel`). Was
+ *    dabei wegfiel, ist die Fehlermeldung fürs gescheiterte Kopieren: sie war
+ *    nur nötig, WEIL der Kasten versteckt war.
  *
  * Was dieser Lauf festhält und was er bewusst NICHT tut: er misst den Einstieg
  * von außen, so wie ein Mensch ihn fährt (echte App, frisches Profil je Test,
@@ -136,71 +142,68 @@ test.describe('Konto zurückholen: der Knopf sagt, was fehlt', () => {
   });
 });
 
-test.describe('Weg 2: der Code kommt auch ohne Kamera weg', () => {
-  const copyBtn = (page: Page) => page.getByRole('button', { name: DE.onboarding.deviceCodeCopy });
+test.describe('Weg 2: der Code steht als Text da', () => {
+  /** Der Ablese-Kasten (Baustein 0.1.46) trägt seine Beschriftung als Namen. */
+  const codeBox = (page: Page) =>
+    page.getByRole('group', { name: DE.onboarding.deviceCodeTextLabel });
 
-  test('der kopierte Code ist DIESES Gerät — und der Einfüge-Weg nimmt ihn an', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('der Text ist DIESES Gerät — und der Einfüge-Weg nimmt ihn an', async ({ page }) => {
     await toWayTwo(page);
-    await expect(copyBtn(page)).toBeVisible({ timeout: 20_000 });
-    await copyBtn(page).click();
+    await expect(codeBox(page)).toBeVisible({ timeout: 20_000 });
+    const text = (await codeBox(page).innerText()).trim();
+    expect(text.length, 'Der Kasten steht da, ist aber leer').toBeGreaterThan(0);
 
-    // Der Knopf sagt, dass es geklappt hat — sonst misst der Rest eine
-    // Zwischenablage, die noch von irgendwoher gefüllt war.
-    await expect(page.getByRole('button', { name: DE.onboarding.deviceCodeCopied })).toBeVisible();
-    const text = (await page.evaluate(() => navigator.clipboard.readText())).trim();
-    expect(text.length, 'Der Knopf meldet Erfolg, die Zwischenablage ist leer').toBeGreaterThan(0);
-
-    // DIE eigentliche Zusicherung: das Kopierte geht durch GENAU die Prüfung,
-    // die „Code einfügen statt scannen" fährt — und zertifiziert sich auf DIESES
-    // Gerät. Irgendein Text in der Zwischenablage wäre keine Hilfe, sondern eine
+    // DIE eigentliche Zusicherung: der abgelesene Text geht durch GENAU die
+    // Prüfung, die „Code einfügen statt scannen" fährt — und zertifiziert sich
+    // auf DIESES Gerät. Irgendein Text im Kasten wäre keine Hilfe, sondern eine
     // zweite Sackgasse.
     const erkannt = await parseInPage(page, text);
     const eigene = await page.evaluate(
       () => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId as string,
     );
     expect(eigene, 'Ohne eigene Geräte-ID misst der Vergleich unten nichts').toBeTruthy();
-    expect(erkannt, 'Der kopierte Code gehört nicht zu diesem Gerät').toBe(eigene);
+    expect(erkannt, 'Der Text im Kasten gehört nicht zu diesem Gerät').toBe(eigene);
   });
 
-  test('Gegenprobe: ein abgeschnittener Code wird abgelehnt', async ({ page, context }) => {
-    // Ohne sie wäre die Prüfung oben auch mit einem Parser grün, der zu allem ja
-    // sagt — dann hätte der Knopf nichts bewiesen.
+  test('der Kopier-Knopf des Bausteins gibt denselben Code weg', async ({ page, context }) => {
+    // Der Knopf gehört dem Baustein (0.1.46) und wird dort gehalten. Hier steht
+    // die eine Sache, die der Baustein-Lauf nicht wissen kann: dass in DIESEM
+    // Kasten der Geräte-Code liegt und nicht irgendein Text.
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await toWayTwo(page);
-    await expect(copyBtn(page)).toBeVisible({ timeout: 20_000 });
-    await copyBtn(page).click();
-    const text = (await page.evaluate(() => navigator.clipboard.readText())).trim();
+    await expect(codeBox(page)).toBeVisible({ timeout: 20_000 });
+    const sichtbar = (await codeBox(page).innerText()).trim();
+
+    await page.getByRole('button', { name: 'Kopieren' }).first().click();
+    const kopiert = (await page.evaluate(() => navigator.clipboard.readText())).trim();
+    expect(kopiert, 'Kopiertes und Sichtbares gehen auseinander').toBe(sichtbar);
+  });
+
+  test('Gegenprobe: ein abgeschnittener Code wird abgelehnt', async ({ page }) => {
+    // Ohne sie wäre die Prüfung oben auch mit einem Parser grün, der zu allem ja
+    // sagt — dann hätte der Kasten nichts bewiesen.
+    await toWayTwo(page);
+    await expect(codeBox(page)).toBeVisible({ timeout: 20_000 });
+    const text = (await codeBox(page).innerText()).trim();
 
     expect(await parseInPage(page, text.slice(0, Math.floor(text.length / 2)))).toBeNull();
     expect(await parseInPage(page, text.slice(0, -4))).toBeNull();
   });
 
-  test('scheitert die Zwischenablage, steht der Grund da — und der Code dazu', async ({ page }) => {
-    // **P14**: Das Gegenstück in den Einstellungen verschluckt den Fehlschlag mit
-    // dem Grund „der QR bleibt ja der Weg". Wer HIER steht, hat gerade keine
-    // Kamera — also muss er den Code trotzdem bekommen.
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: { writeText: () => Promise.reject(new Error('verweigert')) },
-      });
-    });
+  test('der Kasten steht da, ohne dass jemand etwas antippen muss', async ({ page }) => {
+    // 2098aa, der Grund für den Umbau: ein Wert, der nur in der Zwischenablage
+    // lebt, ist eine Behauptung, die niemand prüfen kann — und das Deckblatt fing
+    // bei „diesen CODE gibts es nirgendwo" an. Also: nichts geklickt, und der
+    // Code steht trotzdem lesbar auf dem Schirm.
     await toWayTwo(page);
-    await expect(copyBtn(page)).toBeVisible({ timeout: 20_000 });
-    await copyBtn(page).click();
+    const kasten = codeBox(page);
+    await expect(kasten).toBeVisible({ timeout: 20_000 });
+    expect((await kasten.innerText()).trim().startsWith('AG1d:')).toBe(true);
 
-    await expect(page.getByText(DE.onboarding.deviceCodeCopyFailed)).toBeVisible();
-    const kasten = page.getByRole('group', { name: DE.onboarding.deviceCodeTextLabel });
-    await expect(kasten).toBeVisible();
-    const erkannt = await parseInPage(page, (await kasten.innerText()).trim());
-    const eigene = await page.evaluate(
-      () => JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId as string,
-    );
-    expect(erkannt, 'Der Ersatz-Text gehört nicht zu diesem Gerät').toBe(eigene);
-
-    // Und kein falscher Erfolg daneben.
-    await expect(page.getByRole('button', { name: DE.onboarding.deviceCodeCopied })).toHaveCount(0);
+    // Und er hält das Tap-Ziel, obwohl es EINE Zeile ist (0.1.46, Boden 44 px) —
+    // ohne den Boden meldet ihn der UI-Standard genau hier.
+    const box = await kasten.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
   });
 });
 
