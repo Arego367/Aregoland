@@ -67,6 +67,14 @@ export type NotificationTarget =
 /** Event, über das ein empfangenes Ziel in die App läuft. */
 export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";
 
+/**
+ * 2037a/c: probe event — what HAPPENED to one native notification delivery.
+ * Content-free: the screen (not which chat), the running number of the tap and
+ * whether it had already been handled. Two listeners: the push probe writes its
+ * line from it, and the start acknowledges the tap to the native shell.
+ */
+export const NOTIFICATION_TAP_PROBE_EVENT = "aregoland-notification-tap";
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** `<evId>:<YYYY-MM-DD>:r<i>` — Serien-Termin, das Datum ist das Vorkommen. */
 const SERIES_REMINDER_RE = /^(.+):(\d{4}-\d{2}-\d{2}):r\d+$/;
@@ -457,12 +465,36 @@ export function initNotificationTargetInbox(): () => void {
   // (die Hülle sät sie aus der Uhrzeit), darum ist ein Vergleich über
   // App-Starts hinweg gefahrlos.
   const onNativeClick = (ev: Event) => {
-    const detail = (ev as CustomEvent<{ target?: unknown; tid?: unknown }>).detail;
-    if (typeof detail?.tid === "number") {
-      if (detail.tid === readLastNativeTid()) return;
-      writeLastNativeTid(detail.tid);
-    }
+    const detail = (ev as CustomEvent<{ target?: unknown; tid?: unknown; replayed?: unknown }>).detail;
     const target = decodeNotificationTarget(detail?.target);
+    let duplicate = false;
+    if (typeof detail?.tid === "number") {
+      duplicate = detail.tid === readLastNativeTid();
+      if (!duplicate) writeLastNativeTid(detail.tid);
+    }
+    // 2037a/c: what HAPPENED to this delivery, as an event of its own — for two
+    // listeners that both do not belong in here:
+    //  • the push probe writes its line from it. It used to write one per raw
+    //    window event and carried nothing but the target; in Support #129 it
+    //    therefore stood 38 times for two real taps, and nobody could tell from
+    //    the dump whether the app jumped 38 times or once.
+    //  • the start acknowledges the tap back to the native shell — otherwise it
+    //    hands the tap out again on every "ready" until its TTL expires.
+    // An event and not a direct call, because this module also runs inside the
+    // service worker (`sw.ts`): importing the native bridge or the diagnostics
+    // would pull both into that bundle and lay down a module cycle on top. Same
+    // pattern as `noteBridgeStep`.
+    try {
+      window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_PROBE_EVENT, {
+        detail: {
+          screen: target?.screen ?? null,
+          tid: typeof detail?.tid === "number" ? detail.tid : null,
+          duplicate,
+          replayed: typeof detail?.replayed === "boolean" ? detail.replayed : null,
+        },
+      }));
+    } catch { /* Diagnose ist Beiwerk */ }
+    if (duplicate) return;
     noteNotificationTap(target);
     deliverNotificationTarget(target);
   };

@@ -13,6 +13,7 @@ import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { loadNotifSettings } from '@/app/lib/notif-settings';
 import { effectiveChatPreviewLevel } from '@/app/lib/notif-content';
 import { isTauri } from '@/app/lib/tauri-bridge';
+import { createColdStartFlushGate } from '@/app/lib/native/cold-start-flush-gate';
 
 /** Event, das eine erneute Push-Registrierung anstößt, wenn der Nutzer die
  *  Benachrichtigungs-Einstellungen ändert (459f). */
@@ -633,20 +634,39 @@ export function suppressSystemIncomingCallUi(roomId?: string): void {
 }
 
 /**
- * Aufgabe 497s: Auf Tauri-Android werden eingehende Anruf-Ereignisse, die beim
- * Kaltstart über das Antippen der Anruf-Benachrichtigung entstehen
- * (callIncoming/callAccepted/callRejected), nativ gepuffert, bis das Frontend
- * seine window-Hörer registriert hat. Diese Funktion gibt der Hülle das
- * „bin bereit"-Signal und spült die gepufferten Ereignisse nach.
+ * Task 497s: on Tauri-Android, incoming call events that arise from a cold start
+ * through tapping the call notification (callIncoming/callAccepted/callRejected)
+ * are buffered natively until the frontend has registered its window listeners.
+ * This function gives the shell the "I am ready" signal and flushes the buffered
+ * events.
  *
- * Per setTimeout(0) verzögert, damit sie ERST läuft, nachdem alle Mount-Effekte
- * (use-p2p-handlers für call-incoming, App.tsx für call-accepted/-rejected) ihre
- * Hörer angehängt haben — sonst feuerten die nachgespülten window-Events ins
- * Leere. No-Op außerhalb von Tauri-Android.
+ * Deferred by setTimeout(0) so it runs ONLY after every mount effect
+ * (use-p2p-handlers for call-incoming, App.tsx for call-accepted/-rejected) has
+ * attached its listeners — otherwise the flushed window events fired into
+ * nothing. No-op outside Tauri-Android.
+ *
+ * 2037a — THE DOOR: every call makes the shell hand out its WHOLE buffer again
+ * (call events, the native trace, held-back wake-ups and the target of a tapped
+ * notification). That is wanted as long as it happens once per occasion — "the
+ * frontend is newly there". It must never hang on the render clock, though: with
+ * a flapping line an effect that re-ran on every render called in here every
+ * second, and the shell's 120-second buffer went out every time (Support #129:
+ * 123 calls in 13 minutes, 38 deliveries of the same tap). The lock therefore
+ * sits HERE and not at the caller: it holds no matter who calls, and a later
+ * caller cannot bypass it by accident. Rule and reasoning live in
+ * `cold-start-flush-gate.ts`.
  */
+const FLUSH_MIN_GAP_MS = 1500;
+const coldStartFlushGate = createColdStartFlushGate(
+  () => { void drainNativeColdStartCalls(); },
+  FLUSH_MIN_GAP_MS,
+);
+
 export function flushNativeColdStartCalls(): void {
   if (!hasTauriAndroidShell()) return;
-  setTimeout(() => { void drainNativeColdStartCalls(); }, 0);
+  // setTimeout(0) BEFORE the door: the very first occasion comes out of a mount
+  // effect, and the sibling effects' listeners only stand after it.
+  setTimeout(() => coldStartFlushGate.request(), 0);
 }
 
 /**
@@ -714,6 +734,28 @@ export function drainNativeColdStartCalls(
     // Nichts darf hier durchschlagen — am Aufrufer hängt der erste Render.
     .catch(() => {});
   return Promise.race([call, new Promise<void>((r) => setTimeout(r, timeoutMs))]);
+}
+
+/**
+ * 2037a: tell the shell that the target of a notification tap HAS arrived.
+ *
+ * Until then the shell hands it out again on every "frontend is ready" — it
+ * cannot know whether the WebView was still alive at the tap. Without this
+ * acknowledgement the replaying only ended with the shell's TTL (two minutes),
+ * and every fetch in that window delivered the same tap once more. The TTL
+ * stays — but as the last net for the case that no frontend reports in at all,
+ * not as the regular way out.
+ *
+ * `tid` is the running number of the tap; the shell only clears while it still
+ * holds the same one — a NEWER tap that arrived meanwhile stays standing.
+ *
+ * Silent when the shell does not know the command (older build): then the TTL
+ * applies as before, and the web side's de-dup catches the repeat exactly as it
+ * did. No-op outside Tauri-Android.
+ */
+export function nativeAckNotificationTarget(tid: number): void {
+  if (!hasTauriAndroidShell()) return;
+  void invokeNativePlugin<void>('ack_notification_target', { tid }).catch(() => {});
 }
 
 // ── Anruf-Ton-Routing (Aufgabe 504o) ─────────────────────────────────────────

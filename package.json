@@ -14,6 +14,7 @@
     "test:block-substitute": "tsx tests/block-substitute.smoke.mjs",
     "test:duration-presets": "tsx tests/duration-presets.smoke.mjs",
     "test:notification-target": "tsx tests/notification-target.smoke.mjs",
+    "test:cold-start-flush": "tsx tests/cold-start-flush-gate.smoke.mjs",
     "test:test-notification": "tsx tests/test-notification-kinds.smoke.mjs",
     "test:reminder-local": "tsx tests/reminder-local.smoke.mjs",
     "test:reminder-sync-storm": "tsx tests/reminder-sync-storm.smoke.mjs",

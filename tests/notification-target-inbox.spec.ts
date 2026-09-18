@@ -120,6 +120,53 @@ test('Nativer Tap: dasselbe Ziel springt nur einmal, ein neues aber sehr wohl', 
   ]);
 });
 
+test('Probe line: every delivery says whether it moved the app', async ({ page }) => {
+  // 2037c: the probe used to hang on the RAW `notification-clicked` and carried
+  // nothing but the screen. In Support #129 it therefore stood 38 times for two
+  // real taps, and the dump did not say whether the app jumped 38 times or
+  // twice. The line now comes out of the inbox's DECISION.
+  await page.goto('/');
+
+  const probes = await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    const seen: any[] = [];
+    const sprung: any[] = [];
+    const onProbe = (e: any) => seen.push(e.detail);
+    window.addEventListener(mod.NOTIFICATION_TAP_PROBE_EVENT, onProbe);
+    const off = mod.onNotificationTarget((t: any) => sprung.push(t));
+
+    const tap = (target: string, tid: number, replayed?: boolean) =>
+      window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+        detail: { target, tid, ...(replayed === undefined ? {} : { replayed }) },
+      }));
+
+    // The tap itself, then two replays out of the shell's buffer.
+    tap('{"screen":"chat","chatId":"anna"}', 3001, false);
+    tap('{"screen":"chat","chatId":"anna"}', 3001, true);
+    tap('{"screen":"chat","chatId":"anna"}', 3001, true);
+    // A genuine second tap.
+    tap('{"screen":"family"}', 3002, false);
+    await new Promise((r) => setTimeout(r, 80));
+    window.removeEventListener(mod.NOTIFICATION_TAP_PROBE_EVENT, onProbe);
+    off();
+    offInbox();
+    return { seen, sprung };
+  });
+
+  // Four deliveries — and the probe writes a line for EVERY one, the discarded
+  // ones included. Without them the dump would read like "something arrived
+  // twice", and the repetition would be invisible again.
+  expect(probes.seen).toEqual([
+    { screen: 'chat', tid: 3001, duplicate: false, replayed: false },
+    { screen: 'chat', tid: 3001, duplicate: true, replayed: true },
+    { screen: 'chat', tid: 3001, duplicate: true, replayed: true },
+    { screen: 'family', tid: 3002, duplicate: false, replayed: false },
+  ]);
+  // And the app jumped exactly twice — once per genuine tap.
+  expect(probes.sprung).toEqual([{ screen: 'chat', chatId: 'anna' }, { screen: 'family' }]);
+});
+
 test('Nativer Tap: der Dedup überlebt einen Neuladen der Seite', async ({ page }) => {
   // Der native Puffer hält das Ziel bis zu zwei Minuten und liefert erneut aus.
   // Verwirft Android in der Zeit die WebView, darf die frisch geladene Seite

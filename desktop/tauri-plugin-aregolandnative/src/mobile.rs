@@ -134,6 +134,16 @@ struct CallAudioModePayload {
     speaker: bool,
 }
 
+// 2037a: running number of the acknowledged notification tap. f64, because the
+// JS side sends a plain number — the shell seeds the counter from the clock, and
+// that fits into an f64 without rounding (milliseconds since 1970 are far below
+// 2^53).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AckNotificationTargetPayload {
+    tid: f64,
+}
+
 // 538q: Optionaler Anruf-Raum, den ein sichtbarer Client beansprucht.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -411,6 +421,12 @@ impl<R: Runtime> AregolandNative<R> {
     pub fn drain_pending_call_events(&self) -> crate::Result<()> {
         self.0
             .run_mobile_plugin::<serde_json::Value>("drainPendingCallEvents", ())?;
+        Ok(())
+    }
+
+    pub fn ack_notification_target(&self, tid: f64) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<serde_json::Value>("ackNotificationTarget", AckNotificationTargetPayload { tid })?;
         Ok(())
     }
 

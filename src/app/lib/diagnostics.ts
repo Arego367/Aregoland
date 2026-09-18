@@ -67,7 +67,7 @@ import { notifCapability, wakeChannelText } from "@/app/lib/notif-capability";
 import { appStateLabel } from "@/app/lib/app-state";
 import { getStoragePersistState } from "@/app/lib/storage-persist";
 import { nativeFreshnessLine } from "@/app/lib/version-sync";
-import { decodeNotificationTarget } from "@/app/lib/notification-target";
+import { NOTIFICATION_TAP_PROBE_EVENT } from "@/app/lib/notification-target";
 import {
   isCallDiagnosticsEnabled,
   setCallDiagnosticsEnabled,
@@ -1237,13 +1237,34 @@ export function initDiagnosticsProbes(): void {
     const d = (e as CustomEvent<{ token?: string }>).detail;
     logDiag("push", "fcm-token-changed", d?.token ? "Token erneuert" : "Token leer");
   });
-  window.addEventListener("aregolandnative:notification-clicked", (e) => {
-    // Nur der Screen wird protokolliert, nie die Kennung dahinter — der Screen
-    // sagt „ein Chat", nicht „welcher". `decodeNotificationTarget` deckt beide
-    // Transportformen ab: der native Weg trägt das Ziel als JSON-String
-    // (Intent-Extras sind flach), andere als Objekt.
-    const d = (e as CustomEvent<{ target?: unknown }>).detail;
-    logDiag("push", "notification-clicked", `ziel=${decodeNotificationTarget(d?.target)?.screen ?? "?"}`);
+  // 2037c: the line hangs on the inbox's DECISION, no longer on the raw
+  // `aregolandnative:notification-clicked`. It used to stand once per delivery
+  // and carried nothing but the target — in Support #129 that was 38 times for
+  // two real taps, and the dump did not say whether the app jumped 38 times or
+  // once. Now it carries which tap it was (`tid`, shortened) and whether that
+  // moved the app (`sprung`). `nachgereicht` says whether the delivery came out
+  // of the shell's buffer instead of from the tap itself — only a shell that
+  // knows the flag reports it, until then it is silently absent.
+  //
+  // Only the screen is written down, never the id behind it — the screen says
+  // "a chat", not "which". The `tid` is a running number of this device, cut to
+  // its last four digits: it tells two taps apart and carries nothing else.
+  // The text of the line stays German: it is what the user reads in the
+  // shareable diagnosis.
+  window.addEventListener(NOTIFICATION_TAP_PROBE_EVENT, (e) => {
+    const d = (e as CustomEvent<{
+      screen?: string | null;
+      tid?: number | null;
+      duplicate?: boolean;
+      replayed?: boolean | null;
+    }>).detail;
+    const tid = typeof d?.tid === "number" ? String(d.tid).slice(-4) : "?";
+    const replay = d?.replayed === true ? " nachgereicht=ja" : d?.replayed === false ? " nachgereicht=nein" : "";
+    logDiag(
+      "push",
+      "notification-clicked",
+      `ziel=${d?.screen ?? "?"} tid=${tid} sprung=${d?.duplicate ? "nein (schon behandelt)" : "ja"}${replay}`,
+    );
   });
   // Sende-Seite: geht ein Weck-Ruf überhaupt raus, und was antwortet der Server?
   // Ohne diese Zeile ließ sich „beim Empfänger kommt nichts an" nicht von „es wurde

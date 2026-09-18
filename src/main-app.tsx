@@ -10,11 +10,11 @@
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
-  import { initNativeBridge, drainNativeColdStartCalls } from "./app/lib/native/bridge";
+  import { initNativeBridge, drainNativeColdStartCalls, nativeAckNotificationTarget } from "./app/lib/native/bridge";
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
-  import { initNotificationTargetInbox, peekPendingNotificationTarget } from "./app/lib/notification-target";
+  import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_PROBE_EVENT } from "./app/lib/notification-target";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
@@ -90,6 +90,20 @@
     // erst nach Reacts erstem Effekt-Lauf, ist es bis dahin ersatzlos weg.
     // Die Inbox puffert es, bis die Empfangsseite in App.tsx sich meldet.
     initNotificationTargetInbox();
+
+    // 2037a: … and acknowledge an arrived notification tap back to the shell.
+    // Without that it hands the tap out again on EVERY "frontend is ready" until
+    // its two-minute TTL expires — in Support #129 that was 38 deliveries for
+    // two taps. The TTL stays as the last net for the case that no frontend
+    // reports in at all.
+    //
+    // The wiring stands HERE and not in the inbox: `notification-target` also
+    // runs inside the service worker, and importing the native bridge would pull
+    // it into that bundle. The start knows both sides anyway.
+    window.addEventListener(NOTIFICATION_TAP_PROBE_EVENT, (ev) => {
+      const tid = (ev as CustomEvent<{ tid?: number | null }>).detail?.tid;
+      if (typeof tid === "number") nativeAckNotificationTarget(tid);
+    });
 
     // Rückweg der Test-Benachrichtigung: Kommt sie an, während die App SICHTBAR
     // ist, zeigt weder Hülle noch Service Worker eine System-Meldung (richtig so

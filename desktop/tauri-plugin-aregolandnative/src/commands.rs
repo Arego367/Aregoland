@@ -353,6 +353,15 @@ pub(crate) fn drain_pending_call_events<R: Runtime>(app: AppHandle<R>) -> Result
     app.aregolandnative().drain_pending_call_events()
 }
 
+/// 2037a: the WebView confirms that the target of a notification tap has
+/// arrived — the shell clears its buffer and stops handing it out again on every
+/// "ready". `tid` is the running number of the tap; it is only cleared while
+/// that number is still the current one. Desktop -> no-op.
+#[tauri::command]
+pub(crate) fn ack_notification_target<R: Runtime>(app: AppHandle<R>, tid: f64) -> Result<()> {
+    app.aregolandnative().ack_notification_target(tid)
+}
+
 /// Setzt das Anruf-Ton-Routing über den nativen AudioManager (Aufgabe 504o):
 /// `active=true` → Telefonat-Modus + Route auf Ohr-Hörer (`speaker=false`) bzw.
 /// Lautsprecher (`speaker=true`); `active=false` → zurück auf Normal + Route frei.

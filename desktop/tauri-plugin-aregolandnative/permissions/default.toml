@@ -43,6 +43,7 @@ permissions = [
     "allow-notify-missed-call-caller",
     "allow-enrich-wakeup",
     "allow-drain-pending-call-events",
+    "allow-ack-notification-target",
     "allow-register-listener",
     "allow-remove-listener",
     "allow-set-call-audio-mode",

@@ -140,6 +140,17 @@ class CallAudioModeArgs {
     var speaker: Boolean? = null
 }
 
+/**
+ * 2037a: The WebView reports back that the target of a notification tap has
+ * arrived. `tid` is the running number of that tap — the buffer is only cleared
+ * when the shell still holds the same one, otherwise the acknowledgement of an
+ * old tap would tear away a newer target that arrived in the meantime.
+ */
+@InvokeArg
+class AckNotificationTargetArgs {
+    var tid: Long? = null
+}
+
 @InvokeArg
 class CallRoomArgs {
     var room: String? = null
@@ -1351,7 +1362,15 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
      */
     private fun consumeNotificationTargetIntent(intent: Intent?) {
         if (intent == null) return
-        val target = intent.getStringExtra(WakeupNotifier.EXTRA_TARGET) ?: return
+        val target = intent.getStringExtra(WakeupNotifier.EXTRA_TARGET)
+        // 2037b: the action is used up by this pass — exactly as the call path
+        // sets its own to null. It stayed on `activity.intent` otherwise, and
+        // every later `load()` (WebView rebuild) read it again: there was
+        // nothing left to do (the extra is gone), but the trace wrote a second
+        // line for the same tap. It does not go before `consumeCallIntent` —
+        // that runs one line earlier and has already logged.
+        if (intent.action == WakeupNotifier.ACTION_NOTIFICATION_TAP) intent.action = null
+        if (target == null) return
         intent.removeExtra(WakeupNotifier.EXTRA_TARGET)
         if (target.isBlank()) return
         val deliverLive: Boolean
@@ -1367,13 +1386,15 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         }
         // Zusätzlich live feuern, falls die WebView wirklich lebt — dann springt
         // die App sofort, ohne auf den nächsten Drain zu warten.
-        if (deliverLive) emitNotificationTarget(target, tid)
+        if (deliverLive) emitNotificationTarget(target, tid, replayed = false)
     }
 
     /**
-     * Das gepufferte Ziel (falls noch frisch) an die WebView geben. Leert den
-     * Puffer NICHT: Eine erneut ladende WebView soll dasselbe Ziel wiedersehen —
-     * die JS-Seite verwirft das Doppel über `tid`.
+     * Hand the buffered target (if still fresh) to the WebView. Does NOT clear
+     * the buffer itself: a WebView that loads again should see the same target.
+     * It is cleared once the WebView confirms receipt ([ackNotificationTarget])
+     * — the TTL is only the last net now, for the case that no frontend reports
+     * in at all.
      */
     private fun flushPendingNotificationTarget() {
         val target: String?
@@ -1387,12 +1408,45 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             target = pendingNotificationTarget
             tid = notificationTargetSeq
         }
-        if (target != null) emitNotificationTarget(target, tid)
+        if (target != null) emitNotificationTarget(target, tid, replayed = true)
     }
 
-    private fun emitNotificationTarget(target: String, tid: Long) {
+    /**
+     * 2037a: the WebView has the target — clear the buffer.
+     *
+     * Without this acknowledgement the target went out again on EVERY "frontend
+     * is ready" until the TTL expired; with a flapping line that meant dozens of
+     * deliveries of the same tap (Support #129: 38 for two taps). The web side's
+     * de-dup caught them, but the work ran anyway, and every replayed line drove
+     * the next render.
+     *
+     * Only clear when the number is still the current one: a NEWER tap that
+     * arrived in the meantime must not be torn away by the acknowledgement of
+     * the old one.
+     */
+    @Command
+    fun ackNotificationTarget(invoke: Invoke) {
+        val tid = invoke.parseArgs(AckNotificationTargetArgs::class.java).tid
+        if (tid != null) {
+            synchronized(callEventLock) {
+                if (tid == notificationTargetSeq) pendingNotificationTarget = null
+            }
+        }
+        invoke.resolve()
+    }
+
+    /**
+     * @param replayed false = this delivery belongs to the tap itself, true = it
+     *   comes out of the buffer because a frontend reported ready again. The
+     *   probe writes it down; without the distinction both looked the same in
+     *   the dump (2037c).
+     */
+    private fun emitNotificationTarget(target: String, tid: Long, replayed: Boolean) {
         activity.runOnUiThread {
-            trigger("notificationClicked", JSObject().put("target", target).put("tid", tid))
+            trigger(
+                "notificationClicked",
+                JSObject().put("target", target).put("tid", tid).put("replayed", replayed),
+            )
         }
     }
 
@@ -1426,15 +1480,30 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
     private fun consumeCallIntent(intent: Intent?) {
         if (intent == null) return
         val action = intent.action ?: return
-        val room = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM) ?: ""
-        val callType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE) ?: "audio"
+        val rawRoom = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_ROOM)
+        val rawType = intent.getStringExtra(IncomingCallNotifier.EXTRA_CALL_TYPE)
+        val room = rawRoom ?: ""
+        val callType = rawType ?: "audio"
 
         // 558m: native Diagnose — das Antippen der Anruf-Benachrichtigung ist
         // verarbeitet worden (überlebt eine tote WebView, anders als emitCall/TTL).
+        //
+        // 2037b: the line now says only what REALLY stood in the intent. It
+        // used to carry `type=…` ALWAYS, and because "audio" was substituted
+        // when the extra was missing, an ordinary launch from the app icon
+        // (`android.intent.action.MAIN`, with no call data at all) read like a
+        // call intent in the dump. Support #129 held nine such lines, and they
+        // looked as if the app kept reopening into a long-finished call — it was
+        // plainly the launch from the icon.
+        val hasCallExtras = rawRoom != null || rawType != null
         CallDiagStore.log(
             activity.applicationContext,
             "intent:$action",
-            "room=${CallDiagStore.shortId(room)} type=$callType locked=${isDeviceLocked()}",
+            if (hasCallExtras) {
+                "room=${CallDiagStore.shortId(room)} type=$callType locked=${isDeviceLocked()}"
+            } else {
+                "ohne Anruf-Daten locked=${isDeviceLocked()}"
+            },
         )
 
         when (action) {

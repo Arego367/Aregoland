@@ -3232,22 +3232,39 @@ export default function App() {
     };
     window.addEventListener('aregolandnative:call-accepted', onAccepted);
     window.addEventListener('aregolandnative:call-rejected', onRejected);
-    // 497s: Jetzt, da die Anruf-Hörer (hier + use-p2p-handlers für call-incoming)
-    // stehen, der Tauri-Hülle „bereit" melden — gepufferte Kaltstart-Anruf-Events
-    // (Antippen der Anruf-Benachrichtigung bei beendeter App) werden nachgespült.
-    flushNativeColdStartCalls();
-    // 956: Einmalig — und nur einmalig — fragen, ob die App vom Akku-Sparen
-    // ausgenommen werden darf. Legt Android sie schlafen, geht eine wartende
-    // Nachricht nicht raus; das ist die Wurzel von „Meldung da, Nachricht nicht".
-    // Der Dialog gehört dem Betriebssystem, wir stoßen ihn nur an. Details und
-    // die Begründung für „nur einmal" stehen in battery-exemption.ts.
-    const stopBatteryAsk = scheduleBatteryExemptionAsk();
     return () => {
       window.removeEventListener('aregolandnative:call-accepted', onAccepted);
       window.removeEventListener('aregolandnative:call-rejected', onRejected);
-      stopBatteryAsk();
     };
   }, [acceptIncomingCall, rejectIncomingCall, rejectIncomingCallWithMessage, manager]);
+
+  // 2037a: the "frontend is ready" signal and the battery question hang on the
+  // MOUNT, not on the render. Until now they stood in the effect above — and
+  // that one depends on `acceptIncomingCall`, which gets a new identity on every
+  // render (it closes over `openChat`, a plain function; ESLint has warned about
+  // it at that line all along). So the effect re-ran on EVERY render and took
+  // both with it:
+  //  • the "ready" made the shell hand out its whole buffer again — once a
+  //    second while the line flapped. That is where Support #129's 38 deliveries
+  //    of the same notification tap came from (the de-dup caught them, but the
+  //    work ran anyway, and every replayed wake-up drove the next render).
+  //  • the battery question was re-armed every 12 s and cleared again by the
+  //    next render — if the app renders more often than that, it NEVER came.
+  // The listeners above stay on the render: they MUST see the fresh functions.
+  // What belongs once per app life stands here from now on.
+  useEffect(() => {
+    // 497s: the call listeners (the effect above + use-p2p-handlers for
+    // call-incoming) stand after this mount pass — report "ready" to the shell,
+    // buffered cold-start call events are flushed.
+    flushNativeColdStartCalls();
+    // 956: ask once — and only once — whether the app may be exempted from
+    // battery saving. If Android puts it to sleep, a waiting message never goes
+    // out; that is the root of "notification there, message not". The dialog
+    // belongs to the operating system, we only trigger it. Details and the
+    // reasoning for "only once" live in battery-exemption.ts.
+    const stopBatteryAsk = scheduleBatteryExemptionAsk();
+    return stopBatteryAsk;
+  }, []);
 
   // 506: Hat ein anderes eigenes Gerät den eingehenden Anruf bereits
   // angenommen/abgelehnt, kommt darüber ein device-sync-Hinweis. Klingelt hier das

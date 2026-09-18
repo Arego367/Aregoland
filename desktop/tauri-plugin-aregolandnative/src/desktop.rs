@@ -218,6 +218,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn ack_notification_target(&self, _tid: f64) -> crate::Result<()> {
+        Ok(())
+    }
+
     /// Auf dem Desktop gibt es keine nativen Plugin-Ereignisse — die Anmeldung
     /// laeuft ins Leere statt zu scheitern.
     pub fn register_listener(&self, _event: String, _handler: tauri::ipc::Channel) -> crate::Result<()> {
