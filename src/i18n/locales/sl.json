@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "To ni veljavna koda za povezovanje. Kopiraj celotno vrstico iz terminala.",
     "deviceRelinkApplying": "Povezava se uveljavlja — App se bo kmalu znova zagnala …",
     "deviceRelinkSwitchIntro": "Ta naprava doslej pripada drugemu računu. Zdaj jo lahko preneseš v račun {{account}} — postala bo naprava tega računa.",
-    "deviceRelinkSwitchWarning": "Pri tem se dosedanji račun na tej napravi izbriše: profil, stiki in klepeti tega računa bodo tukaj izgubljeni.",
     "deviceRelinkSwitchConfirm": "Da, prenesi napravo",
     "deviceRelinkSwitchUnknownAccount": "druge naprave",
     "deviceRelinkSwitchError": "Zamenjava računa ni uspela. Znova zaženi App in poskusi znova — obe napravi morata biti online.",

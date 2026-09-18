@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "To nie jest prawidłowy kod parowania. Skopiuj całą linię z terminala.",
     "deviceRelinkApplying": "Parowanie jest wprowadzane — aplikacja zaraz się zrestartuje…",
     "deviceRelinkSwitchIntro": "To urządzenie należało dotychczas do innego konta. Możesz teraz przenieść je do konta {{account}} — stanie się wtedy urządzeniem tego konta.",
-    "deviceRelinkSwitchWarning": "Przy tym dotychczasowe konto na tym urządzeniu zostanie usunięte: profil, kontakty i czaty tego konta zostaną tutaj utracone.",
     "deviceRelinkSwitchConfirm": "Tak, przenieś urządzenie",
     "deviceRelinkSwitchUnknownAccount": "innego urządzenia",
     "deviceRelinkSwitchError": "Zmiana konta się nie powiodła. Zrestartuj aplikację i spróbuj ponownie — oba urządzenia muszą być online.",

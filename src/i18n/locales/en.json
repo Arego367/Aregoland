@@ -1725,7 +1725,6 @@
     "childDeviceReplaceErrGenericCode": "The account could not be prepared. Please try again later. (Reason from the server: {{code}} — this code helps us track it down, just pass it on to us.)",
     "deviceRelinkApplying": "Applying the pairing — the app will restart in a moment …",
     "deviceRelinkSwitchIntro": "This device currently belongs to a different account. You can now transfer it into the account {{account}} — it then becomes a device of that account.",
-    "deviceRelinkSwitchWarning": "This deletes the previous account on this device: its profile, contacts and chats are lost here.",
     "deviceRelinkSwitchConfirm": "Yes, transfer this device",
     "deviceRelinkSwitchUnknownAccount": "of the other device",
     "deviceRelinkSwitchError": "The account switch didn't work. Restart the app and try again — both devices need to be online.",

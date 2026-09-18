@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "Dette er ikke en gyldig koblingskode. Kopier hele linjen fra terminalen.",
     "deviceRelinkApplying": "Koblingen tas i bruk — appen starter snart på nytt …",
     "deviceRelinkSwitchIntro": "Denne enheten har til nå tilhørt en annen konto. Du kan nå overføre den til kontoen {{account}} — den blir da en enhet på denne kontoen.",
-    "deviceRelinkSwitchWarning": "Da slettes den tidligere kontoen på denne enheten: profil, kontakter og chatter for denne kontoen går tapt her.",
     "deviceRelinkSwitchConfirm": "Ja, overfør enhet",
     "deviceRelinkSwitchUnknownAccount": "til den andre enheten",
     "deviceRelinkSwitchError": "Konto-byttet gikk ikke. Start appen på nytt og prøv igjen — begge enhetene må være online.",

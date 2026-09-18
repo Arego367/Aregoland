@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Este no es un código de vinculación válido. Copia la línea completa del terminal.",
     "deviceRelinkApplying": "Aplicando la vinculación — la app se reiniciará enseguida …",
     "deviceRelinkSwitchIntro": "Hasta ahora este dispositivo pertenece a otra cuenta. Puedes trasladarlo ahora a la cuenta {{account}} — pasará entonces a ser un dispositivo de esta cuenta.",
-    "deviceRelinkSwitchWarning": "Al hacerlo, la cuenta anterior en este dispositivo se borra: el perfil, los contactos y los chats de esa cuenta se pierden aquí.",
     "deviceRelinkSwitchConfirm": "Sí, trasladar el dispositivo",
     "deviceRelinkSwitchUnknownAccount": "del otro dispositivo",
     "deviceRelinkSwitchError": "El cambio de cuenta no ha funcionado. Reinicia la app e inténtalo de nuevo — los dos dispositivos tienen que estar en línea.",

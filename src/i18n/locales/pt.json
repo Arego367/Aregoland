@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Este código de emparelhamento não é válido. Copia a linha completa do terminal.",
     "deviceRelinkApplying": "O emparelhamento está a ser aplicado — a app vai reiniciar já …",
     "deviceRelinkSwitchIntro": "Até agora este dispositivo pertence a outra conta. Podes agora transferi-lo para a conta {{account}} — passa então a ser um dispositivo desta conta.",
-    "deviceRelinkSwitchWarning": "Ao fazê-lo, a conta anterior neste dispositivo é eliminada: o perfil, os contactos e os chats dessa conta perdem-se aqui.",
     "deviceRelinkSwitchConfirm": "Sim, transferir dispositivo",
     "deviceRelinkSwitchUnknownAccount": "do outro dispositivo",
     "deviceRelinkSwitchError": "A mudança de conta não resultou. Reinicia a app e tenta novamente — ambos os dispositivos têm de estar online.",

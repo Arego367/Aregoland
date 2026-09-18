@@ -1664,7 +1664,6 @@
     "deviceAddPasteInvalid": "Tas nav derīgs savienošanas kods. Lūdzu, kopē visu rindu no termināļa.",
     "deviceRelinkApplying": "Savienojums tiek pārņemts — lietotne tūlīt restartēsies …",
     "deviceRelinkSwitchIntro": "Šī ierīce līdz šim pieder citam kontam. Tagad tu vari to pārcelt uz kontu {{account}} — tā tad kļūs par šī konta ierīci.",
-    "deviceRelinkSwitchWarning": "Tādējādi iepriekšējais konts šajā ierīcē tiks dzēsts: šī konta profils, kontakti un čati šeit tiks zaudēti.",
     "deviceRelinkSwitchConfirm": "Jā, pārcelt ierīci",
     "deviceRelinkSwitchUnknownAccount": "otras ierīces",
     "deviceRelinkSwitchError": "Konta maiņa neizdevās. Restartē lietotni un mēģini vēlreiz — abām ierīcēm jābūt tiešsaistē.",

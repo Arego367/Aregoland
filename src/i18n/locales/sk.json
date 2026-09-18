@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "Toto nie je platný párovací kód. Skopíruj, prosím, celý riadok z terminálu.",
     "deviceRelinkApplying": "Párovanie sa preberá — aplikácia sa hneď reštartuje …",
     "deviceRelinkSwitchIntro": "Toto zariadenie doteraz patrilo inému účtu. Teraz ho môžeš previesť do účtu {{account}} — stane sa zariadením tohto účtu.",
-    "deviceRelinkSwitchWarning": "Pritom sa doterajší účet na tomto zariadení vymaže: profil, kontakty a chaty tohto účtu sa tu stratia.",
     "deviceRelinkSwitchConfirm": "Áno, previesť zariadenie",
     "deviceRelinkSwitchUnknownAccount": "druhého zariadenia",
     "deviceRelinkSwitchError": "Zmena účtu sa nepodarila. Reštartuj aplikáciu a skús to znova — obe zariadenia musia byť online.",

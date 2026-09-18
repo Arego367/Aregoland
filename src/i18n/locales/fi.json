@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Tämä ei ole kelvollinen pariutuskoodi. Kopioi koko rivi terminaalista.",
     "deviceRelinkApplying": "Pariutus otetaan käyttöön — sovellus käynnistyy kohta uudelleen …",
     "deviceRelinkSwitchIntro": "Tämä laite kuuluu toistaiseksi toiseen tiliin. Voit nyt siirtää sen tiliin {{account}} — siitä tulee silloin tämän tilin laite.",
-    "deviceRelinkSwitchWarning": "Samalla tämän laitteen aiempi tili poistetaan: kyseisen tilin profiili, yhteystiedot ja keskustelut katoavat täältä.",
     "deviceRelinkSwitchConfirm": "Kyllä, siirrä laite",
     "deviceRelinkSwitchUnknownAccount": "toisen laitteen",
     "deviceRelinkSwitchError": "Tilin vaihto ei onnistunut. Käynnistä sovellus uudelleen ja yritä uudelleen — molempien laitteiden täytyy olla verkossa.",

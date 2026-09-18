@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "To nije valjan kod za uparivanje. Kopiraj cijeli redak iz terminala.",
     "deviceRelinkApplying": "Uparivanje se preuzima — App se odmah ponovno pokreće …",
     "deviceRelinkSwitchIntro": "Ovaj uređaj dosad pripada drugom računu. Sada ga možeš prebaciti u račun {{account}} — tada postaje uređaj tog računa.",
-    "deviceRelinkSwitchWarning": "Pritom se dosadašnji račun na ovom uređaju briše: profil, kontakti i razgovori tog računa ovdje se gube.",
     "deviceRelinkSwitchConfirm": "Da, prebaci uređaj",
     "deviceRelinkSwitchUnknownAccount": "drugog uređaja",
     "deviceRelinkSwitchError": "Promjena računa nije uspjela. Ponovno pokreni App i pokušaj opet — oba uređaja moraju biti online.",

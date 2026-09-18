@@ -1948,7 +1948,6 @@
     "childDeviceReplaceErrGenericCode": "Contul nu a putut fi pregătit. Te rugăm să încerci din nou mai târziu. (Motivul de la server: {{code}} — acest identificator ne ajută la căutare, spune-ni-l pur și simplu.)",
     "deviceRelinkApplying": "Asocierea este aplicată — aplicația repornește imediat…",
     "deviceRelinkSwitchIntro": "Acest dispozitiv aparține momentan altui cont. Îl poți transfera acum în contul {{account}} — va deveni astfel un dispozitiv al acestui cont.",
-    "deviceRelinkSwitchWarning": "În acest proces, contul anterior de pe acest dispozitiv este șters: profilul, contactele și conversațiile acestui cont se pierd aici.",
     "deviceRelinkSwitchConfirm": "Da, transferă dispozitivul",
     "deviceRelinkSwitchUnknownAccount": "al celuilalt dispozitiv",
     "deviceRelinkSwitchError": "Schimbarea contului nu a funcționat. Repornește aplicația și încearcă din nou — ambele dispozitive trebuie să fie online.",

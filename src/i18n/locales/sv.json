@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "Det är ingen giltig kopplingskod. Kopiera hela raden från terminalen.",
     "deviceRelinkApplying": "Kopplingen tillämpas — appen startar om strax …",
     "deviceRelinkSwitchIntro": "Den här enheten tillhör hittills ett annat konto. Du kan nu föra över den till kontot {{account}} — den blir då en enhet i det kontot.",
-    "deviceRelinkSwitchWarning": "Därmed raderas det tidigare kontot på den här enheten: profil, kontakter och chattar för det kontot går förlorade här.",
     "deviceRelinkSwitchConfirm": "Ja, för över enheten",
     "deviceRelinkSwitchUnknownAccount": "för den andra enheten",
     "deviceRelinkSwitchError": "Kontobytet gick inte. Starta om appen och försök igen — båda enheterna måste vara online.",

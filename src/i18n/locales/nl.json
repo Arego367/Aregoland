@@ -1661,7 +1661,6 @@
     "deviceAddPasteInvalid": "Dat is geen geldige koppelcode. Kopieer de volledige regel uit de terminal.",
     "deviceRelinkApplying": "Koppeling wordt toegepast — de app herstart zo meteen…",
     "deviceRelinkSwitchIntro": "Dit apparaat hoort nu bij een ander account. Je kunt het nu overbrengen naar het account {{account}} — het wordt dan een apparaat van dit account.",
-    "deviceRelinkSwitchWarning": "Daarbij wordt het huidige account op dit apparaat verwijderd: profiel, contacten en chats van dit account gaan hier verloren.",
     "deviceRelinkSwitchConfirm": "Ja, apparaat overbrengen",
     "deviceRelinkSwitchUnknownAccount": "van het andere apparaat",
     "deviceRelinkSwitchError": "De accountwissel is niet gelukt. Start de app opnieuw en probeer het nog eens — beide apparaten moeten online zijn.",

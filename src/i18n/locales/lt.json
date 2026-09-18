@@ -1664,7 +1664,6 @@
     "deviceAddPasteInvalid": "Tai netinkamas susiejimo kodas. Nukopijuokite visą eilutę iš terminalo.",
     "deviceRelinkApplying": "Susiejimas taikomas — programėlė tuoj pasileis iš naujo …",
     "deviceRelinkSwitchIntro": "Šis įrenginys iki šiol priklauso kitai paskyrai. Dabar galite jį perkelti į paskyrą {{account}} — jis taps šios paskyros įrenginiu.",
-    "deviceRelinkSwitchWarning": "Tuo metu ankstesnė paskyra šiame įrenginyje bus ištrinta: šios paskyros profilis, kontaktai ir pokalbiai čia bus prarasti.",
     "deviceRelinkSwitchConfirm": "Taip, perkelti įrenginį",
     "deviceRelinkSwitchUnknownAccount": "kito įrenginio",
     "deviceRelinkSwitchError": "Paskyros pakeitimas nepavyko. Paleiskite programėlę iš naujo ir bandykite dar kartą — abu įrenginiai turi būti prisijungę.",

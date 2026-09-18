@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Questo non è un codice di accoppiamento valido. Copia l'intera riga dal terminale.",
     "deviceRelinkApplying": "L'accoppiamento viene applicato — l'app si riavvia a breve …",
     "deviceRelinkSwitchIntro": "Questo dispositivo appartiene finora a un altro account. Puoi ora trasferirlo nell'account {{account}} — diventa allora un dispositivo di questo account.",
-    "deviceRelinkSwitchWarning": "In tal caso l'account precedente su questo dispositivo viene eliminato: il profilo, i contatti e le chat di questo account vanno persi qui.",
     "deviceRelinkSwitchConfirm": "Sì, trasferisci il dispositivo",
     "deviceRelinkSwitchUnknownAccount": "dell'altro dispositivo",
     "deviceRelinkSwitchError": "Il cambio di account non ha funzionato. Riavvia l'app e riprova — entrambi i dispositivi devono essere online.",

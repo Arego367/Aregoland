@@ -2521,7 +2521,7 @@
     "deviceCodeShowAgain": "Code erneut zeigen",
     "deviceRelinkApplying": "Kopplung wird übernommen — die App startet gleich neu …",
     "deviceRelinkSwitchIntro": "Dieses Gerät gehört bisher zu einem anderen Konto. Du kannst es jetzt in das Konto {{account}} überführen — es wird dann ein Gerät dieses Kontos.",
-    "deviceRelinkSwitchWarning": "Dabei wird das bisherige Konto auf diesem Gerät gelöscht: Profil, Kontakte und Chats dieses Kontos gehen hier verloren.",
+    "deviceRelinkSwitchWarning": "Dabei wird ALLES gelöscht, was auf diesem Gerät liegt — nicht nur das eine Konto: Profile, Kontakte, Chats, Bilder und Dateien von jedem Konto, das hier eingerichtet war. Zurückholen kann das niemand, auch wir nicht. Was auf deinen anderen Geräten liegt, bleibt und kommt nach dem Verbinden hierher zurück.",
     "deviceRelinkSwitchConfirm": "Ja, Gerät überführen",
     "deviceRelinkSwitchUnknownAccount": "des anderen Geräts",
     "deviceRelinkSwitchError": "Der Konto-Wechsel hat nicht geklappt. Starte die App neu und versuche es erneut — beide Geräte müssen online sein.",

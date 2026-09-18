@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Dan mhuwiex kodiċi ta’ konnessjoni validu. Jekk jogħġbok ikkopja r-ringiela sħiħa mit-terminal.",
     "deviceRelinkApplying": "Il-konnessjoni qed tiġi applikata — l-app se terġa’ tibda dalwaqt …",
     "deviceRelinkSwitchIntro": "Dan l-apparat sa issa jappartjeni għal kont ieħor. Issa tista’ tittrasferih fil-kont {{account}} — imbagħad isir apparat ta’ dak il-kont.",
-    "deviceRelinkSwitchWarning": "B’dan, il-kont preċedenti fuq dan l-apparat jitħassar: il-profil, il-kuntatti u ċ-chats ta’ dak il-kont jintilfu hawn.",
     "deviceRelinkSwitchConfirm": "Iva, ittrasferixxi l-apparat",
     "deviceRelinkSwitchUnknownAccount": "tal-apparat l-ieħor",
     "deviceRelinkSwitchError": "Il-bidla tal-kont ma rnexxietx. Erġa’ ibda l-app u pprova mill-ġdid — iż-żewġ apparati jridu jkunu onlajn.",

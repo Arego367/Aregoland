@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Ez nem érvényes párosítási kód. Másold ki a teljes sort a terminálból.",
     "deviceRelinkApplying": "A párosítás életbe lép — az alkalmazás mindjárt újraindul …",
     "deviceRelinkSwitchIntro": "Ez az eszköz eddig egy másik fiókhoz tartozott. Most átviheted ide: {{account}} — ezután ennek a fióknak az eszköze lesz.",
-    "deviceRelinkSwitchWarning": "Ezzel törlődik az eddigi fiók erről az eszközről: ennek a fióknak a profilja, névjegyei és csevegései itt elvesznek.",
     "deviceRelinkSwitchConfirm": "Igen, eszköz átvitele",
     "deviceRelinkSwitchUnknownAccount": "a másik eszköz fiókja",
     "deviceRelinkSwitchError": "A fiókváltás nem sikerült. Indítsd újra az alkalmazást, és próbáld meg újra — mindkét eszköznek online kell lennie.",

@@ -1666,7 +1666,6 @@
     "deviceAddPasteInvalid": "Ce n'est pas un code de couplage valide. Copie la ligne entière depuis le terminal.",
     "deviceRelinkApplying": "Le couplage est appliqué — l'application redémarre bientôt …",
     "deviceRelinkSwitchIntro": "Cet appareil appartenait jusqu'ici à un autre compte. Tu peux maintenant le faire passer dans le compte {{account}} — il devient alors un appareil de ce compte.",
-    "deviceRelinkSwitchWarning": "Ce faisant, le compte précédent est supprimé sur cet appareil : le profil, les contacts et les chats de ce compte sont perdus ici.",
     "deviceRelinkSwitchConfirm": "Oui, faire passer l'appareil",
     "deviceRelinkSwitchUnknownAccount": "de l'autre appareil",
     "deviceRelinkSwitchError": "Le changement de compte n'a pas marché. Redémarre l'application et réessaie — les deux appareils doivent être en ligne.",

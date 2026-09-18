@@ -1665,7 +1665,6 @@
     "deviceAddPasteInvalid": "See ei ole kehtiv sidumiskood. Palun kopeeri terminalist kogu rida.",
     "deviceRelinkApplying": "Sidumine rakendatakse — rakendus käivitub kohe uuesti …",
     "deviceRelinkSwitchIntro": "See seade kuulub praegu teisele kontole. Saad selle nüüd üle viia kontosse {{account}} — sellest saab siis selle konto seade.",
-    "deviceRelinkSwitchWarning": "Seejuures kustutatakse selle seadme senine konto: selle konto profiil, kontaktid ja vestlused lähevad siin kaduma.",
     "deviceRelinkSwitchConfirm": "Jah, vii seade üle",
     "deviceRelinkSwitchUnknownAccount": "teise seadme",
     "deviceRelinkSwitchError": "Konto vahetus ei õnnestunud. Käivita rakendus uuesti ja proovi uuesti — mõlemad seadmed peavad olema võrgus.",
