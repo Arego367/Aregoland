@@ -58,18 +58,39 @@ async function unterschriftTraegt(
   } catch { return false; }
 }
 
-async function abfangen(lauf: (auth: {
+/**
+ * Record what the measured call sends — and ONLY what it sends.
+ *
+ * The `pfad` argument is not convenience, it is the point: the page is a running
+ * app and fires requests of its own alongside the call under test. On boot
+ * `p2p-manager` prefetches the TURN credentials (`/turn-credentials`), which is
+ * a race against the very call we want to look at. Keeping the LAST request
+ * instead measures one or the other by chance: that is how Fehler #142
+ * (Deckblatt 2035) turned the gate red, with „Expected
+ * /space-protection-request, Received /turn-credentials" — while in runs where
+ * the prefetch landed first, the same test went green.
+ *
+ * What is filtered is what gets HANDED BACK, not what gets asserted: if no
+ * matching request comes out at all — because the app does not call the path, or
+ * calls a different one — `gesendet` stays null, `adresse` stays empty, and the
+ * run goes red exactly as before. Foreign requests are passed through to the
+ * real `fetch` rather than handed an answer that does not fit them. Which makes
+ * `public-space-report.mount.ts` a real model again — it has always done it this
+ * way.
+ */
+async function abfangen(pfad: string, lauf: (auth: {
   signingKey: { keyType: 'jwk'; privateKeyJwk: JsonWebKey }; publicKeyJwk: JsonWebKey;
 }) => Promise<unknown>): Promise<{ gesendet: Abgeschickt | null; publicKey: CryptoKey }> {
   const { privateKeyJwk, publicKeyJwk, publicKey } = await schluesselpaar();
-  let gesendet: Abgeschickt | null = null;
+  const passend: Abgeschickt[] = [];
   const echterFetch = window.fetch;
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof eingabe === 'string' ? eingabe
       : eingabe instanceof URL ? eingabe.toString() : eingabe.url;
+    if (!url.includes(pfad)) return echterFetch(eingabe as RequestInfo, init);
     let body: Record<string, unknown> = {};
     try { body = JSON.parse(String(init?.body ?? '{}')); } catch { /* Rohform reicht nicht */ }
-    gesendet = { url, body };
+    passend.push({ url, body });
     return new Response(JSON.stringify({ ok: true, request_id: 1 }), {
       status: 200, headers: { 'Content-Type': 'application/json' },
     });
@@ -79,7 +100,7 @@ async function abfangen(lauf: (auth: {
   } finally {
     window.fetch = echterFetch;
   }
-  return { gesendet, publicKey };
+  return { gesendet: passend[0] ?? null, publicKey };
 }
 
 export interface Befund {
@@ -121,7 +142,7 @@ async function pruefe(
 
 /** Der Adress-Antrag (`POST /space-url-request`, 1422). */
 export async function adressAntrag(): Promise<Befund> {
-  const { gesendet, publicKey } = await abfangen((auth) => submitSpaceUrlRequest({
+  const { gesendet, publicKey } = await abfangen('/space-url-request', (auth) => submitSpaceUrlRequest({
     space_id: 'haus-1', gruender_id: 'aabbccddeeff', slug_wish: 'tischlerei-vogt',
     impressum_name: 'Tischlerei Vogt', impressum_address: 'Am Mühlgraben 14\n53773 Hennef\nDeutschland',
     impressum_contact: 'info@example.de',
@@ -131,7 +152,7 @@ export async function adressAntrag(): Promise<Befund> {
 
 /** Der Schutz-Antrag (`POST /space-protection-request`, 1206) — derselbe Nachweis. */
 export async function schutzAntrag(): Promise<Befund> {
-  const { gesendet, publicKey } = await abfangen((auth) => submitSpaceProtectionRequest({
+  const { gesendet, publicKey } = await abfangen('/space-protection-request', (auth) => submitSpaceProtectionRequest({
     space_id: 'haus-1', gruender_id: 'aabbccddeeff', field: 'fsk', target_value: '6',
     institution: 'Tischlerei Vogt', email: 'info@example.de', justification: 'Werkstatt-Haus',
   }, auth));
@@ -146,7 +167,7 @@ export async function schutzAntrag(): Promise<Befund> {
  * eine eigene, mildere Prüfung wäre genau die Schieflage, aus der 1420 kam.
  */
 export async function fskStatusAbruf(): Promise<Befund> {
-  const { gesendet, publicKey } = await abfangen((auth) =>
+  const { gesendet, publicKey } = await abfangen('/fsk/status/', (auth) =>
     fetchFskStatus('haus-1', 'aabbccddeeff', auth));
   const url = new URL(gesendet?.url ?? '', 'https://localhost');
   let pubkey: unknown = null;
@@ -194,14 +215,21 @@ export async function auftrittEinschalten(): Promise<Befund & { adresseTraegtHau
     createdAt: new Date().toISOString(),
   }));
 
-  let gesendet: Abgeschickt | null = null;
+  // Only the measured path is recorded, for the same reason as in `abfangen`
+  // above: the running app fires requests of its own alongside it, and keeping
+  // the LAST one measures whichever happened to land second (Fehler #142).
+  // Filtered on `/site-activate` rather than on the full address: that the space
+  // id sits in the PATH is still checked by `adresseTraegtHaus` itself — if the
+  // call switched on a different space, the run would stay red.
+  const passend: Abgeschickt[] = [];
   const echterFetch = window.fetch;
   window.fetch = (async (eingabe: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof eingabe === 'string' ? eingabe
       : eingabe instanceof URL ? eingabe.toString() : eingabe.url;
+    if (!url.includes('/site-activate')) return echterFetch(eingabe as RequestInfo, init);
     let body: Record<string, unknown> = {};
     try { body = JSON.parse(String(init?.body ?? '{}')); } catch { /* Rohform reicht nicht */ }
-    gesendet = { url, body };
+    passend.push({ url, body });
     return new Response(JSON.stringify({ ok: true, slug: 'al-h-1001d' }), {
       status: 200, headers: { 'Content-Type': 'application/json' },
     });
@@ -212,11 +240,12 @@ export async function auftrittEinschalten(): Promise<Befund & { adresseTraegtHau
     window.fetch = echterFetch;
   }
 
-  const b = (gesendet as Abgeschickt | null)?.body ?? {};
+  const gesendet: Abgeschickt | null = passend[0] ?? null;
+  const b = gesendet?.body ?? {};
   const ts = b.timestamp;
   const zahl = Number(ts);
   const kanonisch = `site-activate|haus-1|${b.sender_id}|${ts}`;
-  const adresse = (gesendet as Abgeschickt | null)?.url ?? '';
+  const adresse = gesendet?.url ?? '';
   return {
     adresse,
     // Die Kennung muss im PFAD stehen — steht sie nur im Rumpf, schaltet der
