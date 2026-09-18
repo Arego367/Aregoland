@@ -447,6 +447,132 @@ export function gapWantFrom(
   return from;
 }
 
+// ── Der Ausloeser: fragen, wenn jemand da ist, der hoeren kann (1646bf) ─────
+//
+// Eine Marke, die eine Luecke ausdruecken kann, nuetzt nichts, solange sie
+// niemand hoert. GEMESSEN (1641u/1646ah): der Digest geht 300 ms nach der
+// Kanal-Anmeldung GENAU EINMAL hinaus. Wer den Kanal oeffnet, waehrend sonst
+// niemand drin ist, ruft in einen leeren Raum und fragt auf dieser Leitung nie
+// wieder — er heilt erst beim naechsten Oeffnen, und auch nur, wenn dann jemand
+// da ist. Wer als Zweiter kommt, ist versorgt. Kaputt ist nicht das Rechnen,
+// kaputt ist der Ausloeser.
+//
+// WARUM NICHT BEI JEDEM ZUGANG. Der naheliegende Griff — auf jedes
+// `peer_joined` nachfragen — ist genau der Sturm, vor dem der Auftrag warnt, und
+// er ist quadratisch: tritt EINER einem Raum mit P Mitgliedern bei, fragen alle
+// P nach, und der Relay faechert jede dieser Nachfragen wieder an alle P. Aus
+// einem einzigen Beitritt werden P² Zustellungen. In einem Haus mit 200
+// Mitgliedern sind das 40 000 Rahmen, weil jemand einen Kanal aufgemacht hat.
+//
+// DER AUSLOESER IST DARUM DIE STELLE, AN DER DER BEFUND SITZT: der Uebergang von
+// „ich bin allein" zu „jemand ist da". Nur eine Leitung, deren Ruf ins Leere
+// ging, ruft noch einmal. In einem belebten Raum ist niemand je allein, also
+// fragt auch niemand nach — das Quadrat kann gar nicht erst entstehen. Das ist
+// kein Deckel auf einem Sturm, es ist eine Bauform, in der er nicht vorkommt
+// (**S12**).
+//
+// UND DER STURM-FALL, DER UEBRIG BLEIBT, RECHNET SICH SELBST KLEIN: damit der
+// Uebergang wiederholt feuert, muss der Raum immer wieder LEER werden — es kann
+// also hoechstens der eine andere sein, der auf- und zuklappt. Meine Nachfrage
+// erreicht dann genau ihn. Sein Auf und Zu kostet mich schon zwei Rahmen je
+// Runde (`peer_joined`/`peer_left`), und er kann schneller klappen als der
+// Mindestabstand unten erlaubt. Was ich beitrage, ist damit strikt weniger als
+// das, was er ohnehin ausloest — ein harter Deckel obendrauf wuerde nur den
+// ehrlichen Fall treffen (ein Kanal, der den Tag ueber offen steht und dessen
+// Raum sich mehrfach leert und wieder fuellt) und dort still wieder Verlauf
+// verlieren. Genau das ist die Sorte Riegel, die dieses Deckblatt abschafft.
+//
+// Der Server liefert die Anwesenheit mit: `joined` traegt `peers` (die Antwort
+// auf den EIGENEN Beitritt — ein Grundstand, kein Zugang), `peer_joined` und
+// `peer_left` tragen die neue Zahl aus Sicht des Empfaengers. Gezaehlt sind
+// LEITUNGEN einschliesslich der eigenen; eine zweite eigene Leitung zaehlt also
+// mit — und das ist richtig herum: das eigene Zweitgeraet kann antworten, und
+// eine zu hohe Zahl laesst mich hoechstens SCHWEIGEN, wo ich haette fragen
+// koennen. Der umgekehrte Fehler waere der laute.
+
+/** Wie viele ANDERE `peers` meldet — oder `null`, wenn die Zahl nicht taugt. */
+function othersFromPeers(peers: unknown): number | null {
+  if (typeof peers !== "number" || !Number.isFinite(peers)) return null;
+  return Math.max(0, Math.trunc(peers) - 1);
+}
+
+/**
+ * Die Entscheidung „jetzt noch einmal fragen?" — als Zustand, nicht als
+ * Verdrahtung.
+ *
+ * Sie sitzt HIER und nicht im Bildschirm, damit sie gefahren werden kann. Der
+ * alte Befund (1646ah) wurde an einer von Hand nachgebauten Ausloeser-Logik
+ * gemessen, und der Nachbau las die Zeilen im ersten Anlauf falsch ab — er
+ * erzeugte gar kein `peer_joined`, und der Mutant, der das haette auffliegen
+ * lassen sollen, blieb gruen. Ein Nachbau misst sich selbst. Was der Bildschirm
+ * behaelt, sind Zeitgeber und WebSocket; die Entscheidung ist ein Wert.
+ */
+export class DigestTrigger {
+  private others = 0;
+  private lastAskAt: number | null = null;
+  private waiting = false;
+
+  /** Wie viele ANDERE gerade im Raum sind (Diagnose/Test). */
+  get othersPresent(): number { return this.others; }
+
+  /** Ob eine Nachfrage vorgemerkt ist (Diagnose/Test). */
+  get askPending(): boolean { return this.waiting; }
+
+  /**
+   * Der Grundstand aus `joined` — die Antwort auf den eigenen Beitritt. Sie
+   * setzt nur, wie viele sonst da sind, und loest NIE aus: der erste Digest
+   * steht ohnehin gleich an und erreicht jeden, der jetzt schon sitzt.
+   */
+  noteRoomBaseline(peers: unknown): void {
+    const others = othersFromPeers(peers);
+    if (others !== null) this.others = others;
+  }
+
+  /**
+   * Ein Zu- oder Abgang (`peer_joined`/`peer_left`). Liefert die Wartezeit in
+   * ms bis zur Nachfrage — oder `null`, wenn nicht nachgefragt wird.
+   *
+   * Gefragt wird nur beim Uebergang 0 → mehr als 0, und nur, wenn schon einmal
+   * gefragt WURDE: steht die erste Nachfrage noch aus, erreicht sie den Neuen
+   * von selbst.
+   *
+   * Der Mindestabstand ist `DIGEST_FOLLOWUP_MS` — dieselbe Begruendung wie beim
+   * Nachfassen: schneller wuerde ein Mitglied, das eben erst geantwortet hat,
+   * es an seiner Sperrzeit verwerfen. Der eben Beigetretene hat eine FRISCHE
+   * Sperrzeit und antwortet ohnehin; der Abstand kostet also nichts, was
+   * ankaeme.
+   */
+  notePeerChange(peers: unknown, now: number): number | null {
+    const others = othersFromPeers(peers);
+    if (others === null) return null;
+    const wasAlone = this.others === 0;
+    this.others = others;
+    if (!wasAlone || others === 0) return null;
+    if (this.lastAskAt === null) return null;
+    if (this.waiting) return null;
+    this.waiting = true;
+    return Math.max(0, DIGEST_FOLLOWUP_MS - (now - this.lastAskAt));
+  }
+
+  /**
+   * Der vorgemerkte Zeitpunkt ist da: darf wirklich gefragt werden?
+   *
+   * Nein, wenn der Raum inzwischen wieder leer ist — in einen leeren Raum zu
+   * rufen ist genau der Befund, den dieser Ausloeser abstellt. Die Vormerkung
+   * faellt dabei so oder so; kommt gleich darauf wieder jemand, ist das der
+   * naechste Uebergang und wird neu vorgemerkt.
+   */
+  mayAskNow(): boolean {
+    this.waiting = false;
+    return this.others > 0;
+  }
+
+  /** Eine Nachfrage ist WIRKLICH hinausgegangen. */
+  noteAsked(now: number): void {
+    this.lastAskAt = now;
+  }
+}
+
 /**
  * Was dem Anfragenden fehlt — JUENGSTE zuerst ausgewaehlt, aelteste zuerst
  * geschickt.

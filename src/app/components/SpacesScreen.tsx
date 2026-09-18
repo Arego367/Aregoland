@@ -86,7 +86,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapBackfill, parseHaveSketch, parseWantFrom, gapWantFrom, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapBackfill, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -5940,6 +5940,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     let digestRounds = 0;
     let digestHeldCount = -1;
     let followUpTimer: ReturnType<typeof setTimeout> | null = null;
+    // 1646bf: Der Ausloeser. Die Entscheidung „jetzt noch einmal fragen?" liegt
+    // in `gossip.ts` und ist dort gefahren; hier haengt nur der Zeitgeber dran.
+    const digestTrigger = new DigestTrigger();
+    let lonelyRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const sendDigest = () => {
       if (!identity || ws.readyState !== WebSocket.OPEN) return;
@@ -5959,6 +5963,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
       digestHeldCount = held.length;
       ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
+      // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
+      // braucht auch niemand nachzufragen.
+      digestTrigger.noteAsked(Date.now());
     };
 
     /**
@@ -5982,6 +5989,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         digestRounds++;
         sendDigest();
       }, DIGEST_FOLLOWUP_MS);
+    };
+
+    /**
+     * 1646bf: Jemand ist dazugekommen, waehrend ich allein war — jetzt fragen.
+     *
+     * Der Ruf ins Leere ist der gemessene Befund: wer den Kanal oeffnet, waehrend
+     * sonst niemand drin ist, bekommt nichts und fragt auf dieser Leitung nie
+     * wieder. `DigestTrigger` entscheidet OB und WANN (samt der Begruendung,
+     * warum nicht bei jedem Zugang gefragt wird — das waere quadratisch); hier
+     * haengt nur der Zeitgeber daran, und beim Feuern wird noch einmal gefragt,
+     * ob ueberhaupt jemand da ist.
+     */
+    const notePeerChange = (peers: unknown) => {
+      const wait = digestTrigger.notePeerChange(peers, Date.now());
+      if (wait === null) return;
+      if (lonelyRetryTimer) clearTimeout(lonelyRetryTimer);
+      lonelyRetryTimer = setTimeout(() => {
+        lonelyRetryTimer = null;
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (!digestTrigger.mayAskNow()) return;
+        sendDigest();
+      }, wait);
     };
 
     // 1273 Schritt A: Diese Leitung meldete sich NIE an — sie ging auf und trat
@@ -6021,9 +6050,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (data.type === "joined" && (data.room === undefined || data.room === roomId)) {
           channelJoinedRef.current = ws;
           setSendLineDown(false);
+          // 1646bf: `joined` ist die Antwort auf den EIGENEN Beitritt — ein
+          // Grundstand, kein Zugang. Sie loest darum nichts aus.
+          digestTrigger.noteRoomBaseline(data.peers);
           return;
         }
-        if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
+        // 1646bf: Hier wurde `peer_joined` bisher verworfen, bevor irgendetwas
+        // anderes geschah — und genau das war der Befund: kommt spaeter jemand
+        // dazu, der antworten koennte, loeste das nichts aus.
+        if (data.type === "peer_joined" || data.type === "peer_left") {
+          if (data.room === undefined || data.room === roomId) notePeerChange(data.peers);
+          return;
+        }
+        if (data.type === "joined") return;
 
         // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
         // im Kanal, mit Frist und dem Grund des Hauses, und sie bleibt stehen,
@@ -6201,6 +6240,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // 1646be: Die vorgemerkte Nachfrage gehoert dieser Leitung — mit ihr endet sie.
     ws.onclose = () => {
       if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
+      if (lonelyRetryTimer) { clearTimeout(lonelyRetryTimer); lonelyRetryTimer = null; }
     };
     wsRef.current = ws;
 

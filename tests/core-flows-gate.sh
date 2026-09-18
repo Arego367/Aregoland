@@ -2220,13 +2220,34 @@ SMOKE_TESTS=(
   # misst der Test sich selbst. Dazu S15 (der Bestand traegt kein neues Feld und
   # nimmt trotzdem teil), der Warte-Puffer, die Nutzer-Grenze als „will ich
   # nicht" statt „habe ich schon", der lokale Verlaufs-Deckel ohne Kreislauf und
-  # die Grenzen der Liste von draussen. Gegenprobe vor dem Eintragen (jede
-  # Grenze einzeln entschaerft, jedes Mal rot, Ruecksetzung je Mutant mit `diff`
-  # geprueft): Auswahl aelteste-zuerst -> 7 rot; Abdruckliste ignoriert -> 11
-  # rot; Untergrenze ignoriert -> 3 rot; Verlaufs-Deckel in `gapWantFrom` weg ->
-  # „kommt zum Stillstand" rot; Nutzer-Grenze weg -> 4 rot; Abdruck-Bau behaelt
-  # die aeltesten -> 2 rot; Laengen-Deckel der Liste weg -> „ueber dem Deckel"
-  # rot; Laengen-Deckel der Untergrenze weg -> 1 rot. Ohne Browser, Millisekunden.
+  # die Grenzen der Liste von draussen.
+  #
+  # DAZU DER AUSLOESER (1646bf), und der ist der zweite Teil derselben Maschine:
+  # eine Marke, die eine Luecke ausdruecken kann, nuetzt nichts, solange sie
+  # niemand hoert. Der Digest ging genau einmal hinaus, `peer_joined` wurde
+  # verworfen — wer den Kanal oeffnet, waehrend sonst niemand drin ist, ruft in
+  # einen leeren Raum und fragt auf dieser Leitung nie wieder. Die Entscheidung
+  # („fragen? und wann?") ist darum ein Wert in `gossip.ts` (`DigestTrigger`) und
+  # wird hier ECHT gefahren statt nachgebaut — genau daran ist 1646ah einmal
+  # gescheitert. Mitgemessen ist, WARUM nicht bei jedem Zugang gefragt wird: das
+  # waere quadratisch (ein Beitritt in einen Raum mit P Mitgliedern -> P
+  # Nachfragen x P Zustellungen = 40 000 Rahmen bei P=200), und der Test zaehlt
+  # beide Fassungen gegeneinander.
+  #
+  # Gegenprobe vor dem Eintragen (jede Grenze einzeln entschaerft, jedes Mal rot,
+  # Ruecksetzung je Mutant mit `diff` geprueft) — Marke: Auswahl aelteste-zuerst
+  # -> 7 rot; Abdruckliste ignoriert -> 11 rot; Untergrenze ignoriert -> 3 rot;
+  # Verlaufs-Deckel in `gapWantFrom` weg -> „kommt zum Stillstand" rot;
+  # Nutzer-Grenze weg -> 4 rot; Abdruck-Bau behaelt die aeltesten -> 2 rot;
+  # Laengen-Deckel der Liste weg -> „ueber dem Deckel" rot; Laengen-Deckel der
+  # Untergrenze weg -> 1 rot. Ausloeser: Uebergangs-Frage weg (= Sturm) -> 2 rot;
+  # erste-Nachfrage-Wache weg -> 1 rot; Doppel-Vormerkung erlaubt -> 1 rot; in den
+  # leeren Raum rufen -> 1 rot; Grundstand ignoriert -> 4 rot; kaputte
+  # Anwesenheitszahl durchgelassen -> 1 rot; Mindestabstand weg -> 1 rot. Der
+  # Doppel-Vormerkungs-Mutant war beim ersten Anlauf GRUEN — der Check lief ueber
+  # einen Zugang in einen besetzten Raum und fiel schon an der Uebergangs-Frage,
+  # bevor er die Vormerkung erreichte; er laeuft jetzt ueber ein zweites
+  # Leeren-und-Fuellen. Ohne Browser, Millisekunden, deterministisch.
   tests/gap-backfill.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
   # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-

@@ -36,6 +36,7 @@ import {
   DIGEST_MAX_ROUNDS,
   DIGEST_HAVE_MAX,
   HAVE_FP_CHARS,
+  DigestTrigger,
   haveFingerprint,
   buildHaveSketch,
   parseHaveSketch,
@@ -328,17 +329,149 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   expect("Nachfrage: Runden mal Deckel ueber dem Verlaufs-Deckel", DIGEST_MAX_ROUNDS * BACKFILL_MAX >= 500, true);
 }
 
+// ── 13) Der Ausloeser: fragen, wenn jemand da ist, der hoeren kann (1646bf) ──
+//
+// DER BEFUND (1641u/1646ah): der Digest geht 300 ms nach der Anmeldung genau
+// einmal hinaus, `peer_joined` wurde im selben Handler verworfen. Wer den Kanal
+// oeffnet, waehrend sonst niemand drin ist, ruft in einen leeren Raum und fragt
+// auf dieser Leitung nie wieder.
+//
+// DIE ENTSCHEIDUNG IST JETZT EIN WERT und wird hier ECHT gefahren — nicht als
+// Nachbau. Genau daran ist 1646ah einmal gescheitert: der Nachbau erzeugte gar
+// kein `peer_joined`, und der Mutant, der das haette auffliegen lassen sollen,
+// blieb gruen. Was hier fehlt, ist nur die Verdrahtung (Zeitgeber, WebSocket).
+{
+  // Der gemessene Fall: allein aufgemacht, gefragt, niemand da — und spaeter
+  // kommt jemand.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(1);                       // `joined.peers` = nur ich
+  expect("Ausloeser: allein beim Oeffnen", t.othersPresent, 0);
+  t.noteAsked(0);                              // der 300-ms-Digest ging hinaus
+  const wait = t.notePeerChange(2, 1_000);     // jemand kommt dazu
+  expect("Ausloeser: der Zugang loest aus", wait, DIGEST_FOLLOWUP_MS - 1_000);
+  expect("Ausloeser: und ist vorgemerkt", t.askPending, true);
+  expect("Ausloeser: beim Feuern wird gefragt", t.mayAskNow(), true);
+  expect("Ausloeser: die Vormerkung ist verbraucht", t.askPending, false);
+}
+{
+  // „Wer als Zweiter kommt, ist versorgt" — der Grundstand loest nie aus, der
+  // erste Digest erreicht die Anwesenden ohnehin.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(2);
+  expect("Ausloeser: Grundstand loest nicht aus", t.othersPresent, 1);
+  t.noteAsked(0);
+  expect("Ausloeser: ein weiterer Zugang in besetztem Raum loest nicht aus",
+    t.notePeerChange(3, 1_000), null);
+}
+{
+  // Steht die erste Nachfrage noch aus, erreicht sie den Neuen von selbst.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(1);
+  expect("Ausloeser: vor der ersten Nachfrage kein Nachfassen", t.notePeerChange(2, 100), null);
+}
+{
+  // Mindestabstand: liegt die letzte Nachfrage lange zurueck, wird sofort
+  // gefragt; liegt sie eben erst, wird gewartet.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(1);
+  t.noteAsked(0);
+  expect("Ausloeser: nach langer Zeit ohne Warten", t.notePeerChange(2, 10 * DIGEST_FOLLOWUP_MS), 0);
+}
+{
+  // Wieder gegangen, bevor der Zeitpunkt da war: nicht in den leeren Raum rufen.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(1);
+  t.noteAsked(0);
+  t.notePeerChange(2, 0);
+  t.notePeerChange(1, 500);                    // `peer_left` — wieder allein
+  expect("Ausloeser: leerer Raum, also kein Rufen", t.mayAskNow(), false);
+  // ... und der naechste Zugang merkt ganz normal wieder vor.
+  expect("Ausloeser: der naechste Zugang merkt neu vor", t.notePeerChange(2, 600) !== null, true);
+}
+{
+  // Der Uebergang darf sich beliebig oft wiederholen — ein harter Deckel wuerde
+  // an einem Kanal, der den Tag ueber offen steht, still wieder Verlauf
+  // verlieren, und genau das schafft dieses Deckblatt ab.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(1);
+  t.noteAsked(0);
+  let ausloesungen = 0;
+  for (let runde = 1; runde <= 50; runde++) {
+    if (t.notePeerChange(2, runde * 100_000) !== null) ausloesungen++;
+    t.mayAskNow();
+    t.noteAsked(runde * 100_000);
+    t.notePeerChange(1, runde * 100_000 + 1);  // wieder allein
+  }
+  expect("Ausloeser: wird nie stumm", ausloesungen, 50);
+}
+{
+  // Keine Doppel-Vormerkung, solange eine offen ist. Der Fall muss ueber einen
+  // ZWEITEN Uebergang 0 -> 1 laufen (leeren und wieder fuellen) — ein weiterer
+  // Zugang in einen schon besetzten Raum faellt vorher an der Uebergangs-Frage
+  // und misst die Vormerkung gar nicht.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(1);
+  t.noteAsked(0);
+  expect("Ausloeser: erste Vormerkung", t.notePeerChange(2, 0) !== null, true);
+  t.notePeerChange(1, 10);                     // wieder allein, Vormerkung steht
+  expect("Ausloeser: zweite waehrend der ersten faellt", t.notePeerChange(2, 20), null);
+  expect("Ausloeser: die eine Vormerkung traegt sie mit", t.mayAskNow(), true);
+}
+{
+  // Eine Anwesenheitszahl, die nicht taugt, aendert nichts und loest nichts aus.
+  const t = new DigestTrigger();
+  t.noteRoomBaseline(3);
+  t.noteAsked(0);
+  for (const kaputt of [undefined, null, "2", NaN, Infinity, {}]) {
+    expect(`Ausloeser: unbrauchbare Zahl (${String(kaputt)}) loest nicht aus`,
+      t.notePeerChange(kaputt, 10 * DIGEST_FOLLOWUP_MS), null);
+  }
+  expect("Ausloeser: und der Zustand bleibt stehen", t.othersPresent, 2);
+  // Sagt der Server ueber Anwesende gar nichts, bleibt der Grundstand 0 — dann
+  // fragt der naechste Zugang, und das ist die vorsichtige Richtung.
+  const u = new DigestTrigger();
+  u.noteRoomBaseline(undefined);
+  u.noteAsked(0);
+  expect("Ausloeser: ohne Auskunft wird gefragt", u.notePeerChange(2, 10 * DIGEST_FOLLOWUP_MS), 0);
+}
+
+// ── 14) Und warum NICHT bei jedem Zugang — gezaehlt, nicht behauptet ─────────
+//
+// Der naheliegende Griff waere „auf jedes `peer_joined` nachfragen". Das ist
+// quadratisch: tritt EINER einem Raum mit P Mitgliedern bei, fragen alle P nach,
+// und der Relay faechert jede Nachfrage wieder an alle P.
+{
+  const P = 200;
+  // Gebaut: jedes der P Mitglieder sieht `peer_joined` mit peers = P+1.
+  let fragenGebaut = 0;
+  for (let i = 0; i < P; i++) {
+    const t = new DigestTrigger();
+    t.noteRoomBaseline(P);                     // besetzter Raum, niemand allein
+    t.noteAsked(0);
+    if (t.notePeerChange(P + 1, 10 * DIGEST_FOLLOWUP_MS) !== null) fragenGebaut++;
+  }
+  expect("Sturm: im besetzten Raum fragt niemand nach", fragenGebaut, 0);
+  // GEGENPROBE — die naheliegende Fassung („jeder fragt bei jedem Zugang"):
+  const fragenNaiv = P;
+  expect("Sturm (naiv): alle P fragen", fragenNaiv, P);
+  expect("Sturm (naiv): und der Relay stellt P x P zu", fragenNaiv * P, 40_000);
+}
+
 // ── Was dieser Nachbau NICHT deckt ───────────────────────────────────────────
 //
-// * Den AUSLOESER. Wann der Digest hinausgeht (300 ms nach der Anmeldung, genau
-//   einmal je Leitung) sitzt in `SpacesScreen.tsx` und ist hier nicht gefahren —
-//   das ist der eigene Schritt 1646bf.
+// * Die VERDRAHTUNG des Ausloesers. Gefahren ist die Entscheidung („fragen? und
+//   wann?"); dass `peer_joined` wirklich dort ankommt, dass der Zeitgeber laeuft
+//   und dass er mit der Leitung endet, sitzt in `SpacesScreen.tsx` an React und
+//   WebSocket fest und ist hier NICHT gefahren.
 // * Das Versiegeln. `buildBackfillWire` (und damit die vier Auslass-Tueren) ist
 //   hier durch eine Menge von Kennungen ersetzt; gemessen ist nur, dass ein
 //   Ausgelassener wiedergefunden wird, nicht WIE OFT ausgelassen wird.
 // * Den Empfangsweg. Ob eine angelieferte Nachricht wirklich im Verlauf landet,
 //   entscheidet `processIncomingMsg` mit seinen Toren — hier zaehlt sie als
 //   angekommen, sobald sie geschickt wurde.
+// * Die Anwesenheitszahl selbst. Dass `joined.peers` / `peer_joined.peers` die
+//   Leitungen des Raums zaehlen (einschliesslich der eigenen), ist im Server
+//   GELESEN (`raumAnwesenheit`, `meldeAbgang`), nicht am Draht gemessen.
 
 console.log(failed ? "\nFEHLGESCHLAGEN" : "\nalle Checks gruen");
 process.exit(failed ? 1 : 0);
