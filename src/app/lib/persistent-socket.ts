@@ -31,9 +31,9 @@
  * ── WHY IT IS GENERIC AND NOT SEWN INTO ONE CALLER ─────────────────────────
  *
  * There are three lines with this shape (1671d): the MLS broadcast, the house
- * meta line, and the channel line (cover sheet 1684, not yet). Two versions of
- * the same rebuild are the next two things to drift apart — so the rebuild is
- * ONE piece of code that knows neither MLS nor house, only a socket.
+ * meta line, and the channel line (1684, the third caller since then). Two
+ * versions of the same rebuild are the next two things to drift apart — so the
+ * rebuild is ONE piece of code that knows neither MLS nor house, only a socket.
  *
  * ── WHAT THIS DOES NOT DO ──────────────────────────────────────────────────
  *

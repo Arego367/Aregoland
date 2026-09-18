@@ -339,6 +339,7 @@ import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
+import { erzeugeWiederverbindePlan } from "@/app/lib/reconnect-plan";
 import { getSessionToken } from "@/app/auth/session-token";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
@@ -776,6 +777,28 @@ function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
  */
 const JOIN_REQUEST_POLL_MS = 20_000;
 
+/**
+ * 1684: The rebuild cap FOR THE CHANNEL LINE — one minute instead of the five
+ * that `reconnect-plan.ts` carries as its default.
+ *
+ * The reason is not taste but a difference one can read off this line: it is the
+ * only one of the three that stands ONLY while a person has its channel open in
+ * front of them. All five teardown places run through `closeChannelLine()`, and
+ * one of them is the closing of the channel — whoever walks away takes the line
+ * with them. So the argument for the big cap does not carry here: the
+ * permanently refused device from 1535 does not hammer on for days, only for as
+ * long as somebody is looking at the channel. The other way round the waiting
+ * weighs heaviest here — it is the only one of the three lines whose failure the
+ * person LOOKS AT, and above it now stands „wird von selbst wieder aufgebaut".
+ * Five minutes of silence under that sentence would be the next untruth
+ * (**P16**).
+ *
+ * What the cap does NOT give up: the run-up stays the same (3 s, 6 s, 12 s … out
+ * of `reconnect-plan.ts`), and twenty attempts a minute still become sixty an
+ * hour instead of twelve hundred.
+ */
+const CHANNEL_RECONNECT_CAP_MS = 60_000;
+
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
   const identity = useMemo(() => loadIdentity(), []);
@@ -1094,6 +1117,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // dessen Sendung erst nach einem `await` scheiterte.
   const openChannelIdRef = useRef<string | null>(null);
   openChannelIdRef.current = openChannel?.id ?? null;
+  // 1684: The channel line rebuilds itself and therefore outlives the render it
+  // was built in. A handler that reads `selectedSpace` out of its closure
+  // answered from a state of an hour ago after the third rebuild — so the
+  // handlers of that line read the house state here instead.
+  const selectedSpaceRef = useRef<Space | null>(null);
+  selectedSpaceRef.current = selectedSpace;
+  // 1684: The rebuild of the channel line. `wsRef` stays the CURRENT line (every
+  // reader asks `readyState === OPEN` anyway); this ref holds the thing that
+  // rebuilds it — and only its `close()` really ends the rebuild.
+  const channelLineRef = useRef<PersistentSocket<WebSocket> | null>(null);
+  // 1684 (**P14**): The channel line is gone right now and is being rebuilt.
+  // Without this the person sees a quiet channel instead of a broken one —
+  // which is exactly what 1684c measured.
+  const [channelLineDown, setChannelLineDown] = useState(false);
   const metaWsRef = useRef<WebSocket | null>(null);
   // 1671: Der Wiederaufbau der Meta-Leitung. `metaWsRef` bleibt die JEWEILS
   // neueste Leitung (alle Leser fragen ohnehin `readyState === OPEN`), dieser
@@ -5579,20 +5616,35 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── WebSocket für Space-Chat (mit Gossip Protocol) ──
 
+  // 1684: Since this cover sheet the channel line rebuilds itself. Tearing it
+  // down therefore means: END THE REBUILD — a plain `wsRef.current.close()`
+  // would from here on be the opposite, it TRIGGERS the very rebuild it is
+  // meant to end. So there is only this one grip for tearing down, and all five
+  // places take it (**S12**).
+  const closeChannelLine = useCallback(() => {
+    channelLineRef.current?.close();
+    channelLineRef.current = null;
+    wsRef.current = null;
+    channelJoinedRef.current = null;
+    // 870: The chunk traffic belongs to the connection — running transfers end
+    // with it. What is already stored stays and is continued on the next run.
+    fileTransportRef.current?.dispose();
+    fileTransportRef.current = null;
+    setChannelLineDown(false);
+  }, []);
+
   const connectToChannel = useCallback((channel: SpaceChannel) => {
-    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    closeChannelLine();
     // 1097: In einem toten Haus wird nicht mehr geredet. Wir betreten den
     // Chat-Raum gar nicht erst — damit kann weder etwas hinaus (der Sende-Weg
     // braucht die offene Verbindung) noch etwas herein. Der Verlauf bleibt
     // lesbar, er liegt lokal.
     if (isSpaceDead(channel.spaceId)) return;
-    // 870: Der Stück-Verkehr gehört zur Verbindung — alte Übertragungen enden
-    // mit ihr. Was schon abgelegt ist, bleibt liegen und wird beim nächsten
-    // Anlauf fortgesetzt.
-    fileTransportRef.current?.dispose();
-    fileTransportRef.current = null;
 
-    // SeenSet initialisieren / hydrieren
+    // Set up / hydrate the SeenSet. It belongs to the CHANNEL and not to the
+    // single line: after a rebuild the new line asks for the history it missed,
+    // and without the old duplicate guard every already known message would
+    // stand in the channel a second time.
     if (!seenSetsRef.current[channel.id]) {
       seenSetsRef.current[channel.id] = new SeenSet();
     }
@@ -5600,791 +5652,822 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const existingMsgs = loadSpaceChatMessages(channel.id);
     seenSet.hydrate(existingMsgs.map(m => m.id));
 
-    // 831: Bremse gegen wiederholte Digest-Anfragen. Lebt an DIESER WS-Verbindung
-    // (frisch je connectToChannel) — ein Reconnect setzt sie bewusst zurueck.
-    const backfillThrottle = new BackfillThrottle();
-    // 861: Bremse fuer den EMPFANG von Backfill-Frames — serialisiert die
-    // Verarbeitung ueber alle Frames dieser Verbindung und deckelt die
-    // Warteschlange (Details in gossip.ts). Ebenfalls per Verbindung.
-    const backfillReceiveLimiter = new BackfillReceiveLimiter();
-    // 883: Bremse fuer die Gossip-WEITERLEITUNG — deckelt, wie oft dieser Client
-    // ueberhaupt als Verstaerker dient (Details in gossip.ts). Auch sie lebt an
-    // DIESER Verbindung; ein Reconnect setzt sie bewusst zurueck.
-    const gossipForwardGate = new GossipForwardGate();
+    // 1684: This line had no rebuild — it died on every network hiccup and came
+    // back only once the person closed the channel and opened it again; nothing
+    // told them (measured 1684c). The rebuild lives in `persistent-socket.ts` —
+    // the same piece of code that drives the MLS line and the house meta line,
+    // not a third version of it. It reads NO close code: why that would be the
+    // wrong grip stands in the head of `reconnect-plan.ts` and is not repeated
+    // here.
+    channelLineRef.current = keepSocketOpen<WebSocket>({
+      // Its own beat, in the cap alone: the reason stands at
+      // `CHANNEL_RECONNECT_CAP_MS`.
+      plan: erzeugeWiederverbindePlan({ deckelMs: CHANNEL_RECONNECT_CAP_MS }),
+      // Builds ONE line and wires it up. May throw — `signalingWsUrl()` reads
+      // `window.location`; the bracket around it is part of the build form.
+      open: () => {
+        // 870: The chunk traffic belongs to the connection — running transfers
+        // end with it, a mere rebuild included. What is already stored stays and
+        // is continued on the next run.
+        fileTransportRef.current?.dispose();
+        fileTransportRef.current = null;
+        // 831: Bremse gegen wiederholte Digest-Anfragen. Lebt an DIESER WS-Verbindung
+        // (frisch je connectToChannel) — ein Reconnect setzt sie bewusst zurueck.
+        const backfillThrottle = new BackfillThrottle();
+        // 861: Bremse fuer den EMPFANG von Backfill-Frames — serialisiert die
+        // Verarbeitung ueber alle Frames dieser Verbindung und deckelt die
+        // Warteschlange (Details in gossip.ts). Ebenfalls per Verbindung.
+        const backfillReceiveLimiter = new BackfillReceiveLimiter();
+        // 883: Bremse fuer die Gossip-WEITERLEITUNG — deckelt, wie oft dieser Client
+        // ueberhaupt als Verstaerker dient (Details in gossip.ts). Auch sie lebt an
+        // DIESER Verbindung; ein Reconnect setzt sie bewusst zurueck.
+        const gossipForwardGate = new GossipForwardGate();
 
-    const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
-    const ws = new WebSocket(signalingWsUrl());
-    // 1686: Diese Leitung trägt erst, wenn der Relay den Beitritt bestätigt hat.
-    channelJoinedRef.current = null;
+        const roomId = `space-chat:${channel.spaceId}:${channel.id}`;
+        const ws = new WebSocket(signalingWsUrl());
+        // 1686: Diese Leitung trägt erst, wenn der Relay den Beitritt bestätigt hat.
+        channelJoinedRef.current = null;
 
-    // 870: Der Weg für große Dateien. Die Nachricht trägt nur den Abdruck, die
-    // Bytes laufen gestückelt durch denselben WS-Raum — versiegelt wie jede
-    // Kanal-Nachricht, der Relay sieht Chiffrat. Keine Größen-Grenze: weder
-    // Absender noch Empfänger fassen die Datei je am Stück an.
-    const fileTransport = new SpaceFileTransport({
-      channelId: channel.id,
-      myDeviceId: identity?.deviceId ?? "",
-      send: (frame) => {
-        if (ws.readyState !== WebSocket.OPEN) return false;
-        ws.send(JSON.stringify(frame));
-        return true;
-      },
-      bufferedAmount: () => ws.bufferedAmount,
-      seal: {
-        channelId: channel.id,
-        mlsSpaceId: selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
-          ? selectedSpace.id
-          : undefined,
-      },
-      onProgress: (msgId, done, total) => {
-        setFileProgress(prev => ({ ...prev, [msgId]: { done, total } }));
-      },
-      onComplete: (msgId) => {
-        setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
-      },
-      onFailed: (msgId) => {
-        setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
-      },
-      // 870r: Passt gar nicht hierher. Kein Fehler im Ablauf — eine Tatsache,
-      // die die Blase sagt, statt einen Knopf anzubieten, der nie zum Ziel führt.
-      onTooBig: (msgId, blocker) => {
-        setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
-        setFileTooBig(prev => ({ ...prev, [msgId]: blocker }));
-      },
-    });
-    fileTransportRef.current = fileTransport;
+        // 870: Der Weg für große Dateien. Die Nachricht trägt nur den Abdruck, die
+        // Bytes laufen gestückelt durch denselben WS-Raum — versiegelt wie jede
+        // Kanal-Nachricht, der Relay sieht Chiffrat. Keine Größen-Grenze: weder
+        // Absender noch Empfänger fassen die Datei je am Stück an.
+        const fileTransport = new SpaceFileTransport({
+          channelId: channel.id,
+          myDeviceId: identity?.deviceId ?? "",
+          send: (frame) => {
+            if (ws.readyState !== WebSocket.OPEN) return false;
+            ws.send(JSON.stringify(frame));
+            return true;
+          },
+          bufferedAmount: () => ws.bufferedAmount,
+          seal: {
+            channelId: channel.id,
+            mlsSpaceId: selectedSpaceRef.current && getActiveEncryptionMode(selectedSpaceRef.current) === 'mls'
+              ? selectedSpaceRef.current.id
+              : undefined,
+          },
+          onProgress: (msgId, done, total) => {
+            setFileProgress(prev => ({ ...prev, [msgId]: { done, total } }));
+          },
+          onComplete: (msgId) => {
+            setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+          },
+          onFailed: (msgId) => {
+            setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+          },
+          // 870r: Passt gar nicht hierher. Kein Fehler im Ablauf — eine Tatsache,
+          // die die Blase sagt, statt einen Knopf anzubieten, der nie zum Ziel führt.
+          onTooBig: (msgId, blocker) => {
+            setFileProgress(prev => { const next = { ...prev }; delete next[msgId]; return next; });
+            setFileTooBig(prev => ({ ...prev, [msgId]: blocker }));
+          },
+        });
+        fileTransportRef.current = fileTransport;
 
-    // 664: `retry` = zweiter Anlauf aus dem Warte-Puffer, nachdem der
-    // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
-    // Erst-Empfang darf den Anlauf dann nicht abwuergen.
-    // 883: `onAdmitted` = die Gossip-Weiterleitung. Sie laeuft NUR aus diesem
-    // Trichter heraus und erst, wenn die Zugangs-Pruefung die Nachricht
-    // angenommen hat (Details am Aufruf unten). Backfill- und Retry-Pfad
-    // uebergeben nichts und leiten damit — wie bisher — gar nicht weiter.
-    const processIncomingMsg = async (
-      incoming: SpaceChatMessage,
-      opts?: { retry?: boolean; onAdmitted?: (admitted: SpaceChatMessage) => void },
-    ) => {
-      // Eingangstür zuerst — vor dem SeenSet, denn der greift schon auf `.id`
-      // zu: der Backfill reicht durch, was im `messages`-Array steht, und das
-      // muss nicht einmal ein Objekt sein. Hier ist der einzige Trichter, durch
-      // den alle vier Empfangswege gehen (direkt, Gossip, Backfill, Warte-
-      // Puffer-Retry) und hinter dem Warte-Puffer und Verlauf liegen.
-      // Begründung im Detail bei `acceptIncomingWire` (space-chats.ts).
-      //
-      // `channel.id` ist dabei die Kanal-Bindung: dieser Trichter hängt an DIESER
-      // WS-Verbindung, `channel` ist also der Kanal, aus dessen Raum der Frame
-      // kam — die einzige vertrauenswürdige Quelle dafür, wohin die Nachricht
-      // gehört. Was `msg.channelId` behauptet, ist Absender-Wort und wird nur
-      // noch dagegen geprüft, nie mehr als Ziel genommen. Bewusst NICHT das
-      // `channelId`-Feld eines Frames (z.B. `space-chat-backfill`): das ist
-      // derselbe ungeprüfte Absender-Wert, nur eine Ebene höher.
-      const msg = acceptIncomingWire(incoming, channel.id);
-      if (!msg) {
-        // Kein Wert von draußen ins Log — ein 5-MB-`channelId` wäre selbst die
-        // nächste Bombe; der Raum-Kanal genügt zum Wiederfinden.
-        console.warn("[space-chat] dropping message — malformed, oversized or from another channel", { channelId: channel.id });
-        return;
-      }
-      if (!opts?.retry && seenSet.has(msg.id)) return;
-      // 829: Zugangs-Pruefung VOR dem Entschluesseln UND vor dem Warte-Puffer.
-      // Sie braucht nur authorId + lokale Mitglieder-Liste + writeRoles des
-      // Kanals — nichts aus dem Ciphertext. Wer kein schreibberechtigtes
-      // Mitglied ist, parkt gar nicht erst: der Warte-Puffer (missing_key, unten)
-      // liegt HINTER diesem Gate, ein erfundener Absender oder Nur-Lese-Gast
-      // faellt raus, bevor irgendetwas in den Speicher geht. Die Key-Bindung
-      // (Public-Key hasht zur authorId) ist ebenfalls vorziehbar und wird
-      // mitgenommen; die VOLLE Signatur nicht (ihr contentHash deckt den noch
-      // verschluesselten Klartext) — dafuer sorgt das Byte-Budget des Puffers.
-      // authorId ist ueber das Entschluesseln invariant (kein Feld von
-      // `EncryptedPayload`), die Pruefung auf `msg` gilt also auch fuer `workMsg`.
-      {
-        const admitMember = selectedSpace?.members.find(m => memberHasDevice(m, msg.authorId));
-        const admitRoles = admitMember ? memberRoleList(admitMember) : [];
-        const admission = await admitToPendingDecrypt(msg, admitRoles, channel);
-        if (admission !== "admit") {
-          console.warn("[space-chat] rejecting message before buffering — not a member, no channel write access or key mismatch", {
-            msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId, admission,
-          });
-          // `key-mismatch` ist kryptografisch DAUERHAFT ungueltig (der Public-Key
-          // hasht nicht zur authorId) — als gesehen markieren, das spart die
-          // wiederholte Pruefung bei Gossip-Re-Floods. `not-writer` kann dagegen
-          // VORUEBERGEHEND sein: die Mitglieder-Liste dieser ws-Closure ist evtl.
-          // stale (sie stammt vom Kanal-Oeffnen; `connectToChannel` reconnectet
-          // nicht bei Mitglieder-Aenderung), ein gerade beigetretenes Schreib-
-          // Mitglied fehlt dann noch. Diese id NICHT als gesehen markieren, damit
-          // ein Re-Flood/Backfill nach dem naechsten Member-Sync (frische Closure
-          // beim Kanal-Reopen) sie erneut anliefern und dann akzeptieren kann.
-          // Geparkt wird sie so oder so nicht — das Deckblatt-Ziel (kein Fluten
-          // durch Nicht-Berechtigte) bleibt erfuellt; ein erfundener Absender
-          // kostet nur einen billigen Re-Check (kein Krypto, kein Speicher).
+        // 664: `retry` = zweiter Anlauf aus dem Warte-Puffer, nachdem der
+        // Sender-Key des Absenders eingetroffen ist — der SeenSet-Eintrag aus dem
+        // Erst-Empfang darf den Anlauf dann nicht abwuergen.
+        // 883: `onAdmitted` = die Gossip-Weiterleitung. Sie laeuft NUR aus diesem
+        // Trichter heraus und erst, wenn die Zugangs-Pruefung die Nachricht
+        // angenommen hat (Details am Aufruf unten). Backfill- und Retry-Pfad
+        // uebergeben nichts und leiten damit — wie bisher — gar nicht weiter.
+        const processIncomingMsg = async (
+          incoming: SpaceChatMessage,
+          opts?: { retry?: boolean; onAdmitted?: (admitted: SpaceChatMessage) => void },
+        ) => {
+          // Eingangstür zuerst — vor dem SeenSet, denn der greift schon auf `.id`
+          // zu: der Backfill reicht durch, was im `messages`-Array steht, und das
+          // muss nicht einmal ein Objekt sein. Hier ist der einzige Trichter, durch
+          // den alle vier Empfangswege gehen (direkt, Gossip, Backfill, Warte-
+          // Puffer-Retry) und hinter dem Warte-Puffer und Verlauf liegen.
+          // Begründung im Detail bei `acceptIncomingWire` (space-chats.ts).
           //
-          // 1262: `not-member` wird aus DEMSELBEN Grund nicht als gesehen
-          // vermerkt — nur ist der Grund hier das Gegenteil von stale. Die
-          // Mitglieds-Frage liest LIVE (`judgeChannelSender`), ihr Nein gilt also
-          // fuer JETZT; wird derselbe Mensch spaeter wieder aufgenommen, muss ein
-          // erneuter Anlauf durchkommen duerfen. Ein Merker haette dieses „nein
-          // von damals" fuer immer festgehalten.
-          if (admission === "key-mismatch") seenSet.add(msg.id);
-          return;
-        }
-      }
-      // 883: HIER — und keinen Schritt frueher — darf weitergeleitet werden. Der
-      // Forward stand vorher direkt im WS-Handler und lief SYNCHRON, waehrend
-      // `processIncomingMsg` noch fire-and-forget in der Warteschlange hing: die
-      // Weiterleitung geschah also, BEVOR die Zugangs-Pruefung den Absender
-      // ablehnen konnte. Ein Nur-Lese-Peer mit Relay-Zugang konnte damit jeden
-      // Schreiber-Client als Mesh-Verstaerker missbrauchen (der Relay faechert
-      // an alle Raum-Peers, jeder Peer wiederholt bis MAX_HOP_COUNT →
-      // O(Peers^Hops) aus EINEM Frame), obwohl gleich danach `not-writer`
-      // dagegen entschied. Jetzt traegt die Weiterleitung dieselbe Berechtigung
-      // wie das Verarbeiten. Was das Gate nicht abdeckt (ein Nur-Lese-Peer kann
-      // eine fremde, echt signierte Nachricht mit frischer `id` zurueckwerfen —
-      // die `id` ist nicht signatur-gedeckt), deckelt die Mengen-Bremse im
-      // `forwardGossip` selbst; fuer den VERLAUF steht der Replay-Riegel gleich
-      // darunter.
-      opts?.onAdmitted?.(msg);
-      // 936: Replay-Riegel. Genau der Fall, den das Gate oben durchlaesst: eine
-      // FREMDE, echt signierte Nachricht mit frischer `id`. Sie kommt bis hier
-      // sauber durch — der SeenSet ist blind (die id ist neu), der Autor IST
-      // schreibberechtigt (es ist ja seine Nachricht), und die Signatur bleibt
-      // gueltig, weil sie die `id` nicht deckt. Erst der Blick in den Verlauf
-      // sieht es, und zwar ueber die Signatur-Bytes — die einzige Kennung, die
-      // ein Weiterleiter kopieren, aber nicht neu erzeugen kann.
-      //
-      // HIER, vor dem Entschluesseln: `sig` ist ein Wire-Feld, der Riegel
-      // braucht keinen Klartext. So kostet ein Replay-Sturm nur einen
-      // Verlaufs-Vergleich statt AES-GCM + ECDSA je Frame. Und er faellt VOR
-      // allem, was unten am Speichern haengt: sonst setzte ein Replay die
-      // Kanal-Vorschau (`lastMessage`) neu und schoebe die Nachricht ueber den
-      // Sicherheitsnetz-Append noch einmal ins Fenster.
-      //
-      // Legitime Nachlieferung bleibt unberuehrt: der Riegel greift nur, wenn
-      // die Nachricht WIRKLICH schon im Verlauf steht. Ein Backfill, der sie
-      // erstmals bringt, laeuft normal durch.
-      if (isSpaceChatMessageStored(channel.id, msg)) {
-        console.warn("[space-chat] dropping replayed message — already in history", {
-          msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
-        });
-        // Als gesehen merken wie in den anderen End-Zweigen: dieselbe id kostet
-        // dann nicht noch einmal einen Verlaufs-Vergleich. Der Riegel selbst
-        // haengt NICHT daran — er liest den Verlauf, ueberlebt also den
-        // App-Neustart und die Verdraengung im gedeckelten SeenSet.
-        seenSet.add(msg.id);
-        // Liegt dieselbe id noch im Warte-Puffer (fruehes missing_key), raeumen:
-        // ein spaeterer Retry-Lauf liefe sonst wieder bis hierher.
-        removePendingDecrypt(channel.id, [msg.id]);
-        return;
-      }
-      // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
-      // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
-      // verifiziert hinterher gegen den Klartext-`contentHash`.
-      let workMsg = msg;
-      if (msg.mls && selectedSpace) {
-        try {
-          const registrationId = await getMlsRegistrationId();
-          const { msg: decoded, result } = await decryptSpaceChatMessageMls({ msg, spaceId: selectedSpace.id, registrationId });
-          if (result === 'decrypted') {
-            workMsg = decoded;
-          } else if (result === 'missing_state') {
-            // 1253: nicht mehr verwerfen — parken wie beim fehlenden Sender-Key
-            // (664). Dieses Gerät ist noch kein Leaf der Gruppe; sobald das
-            // Welcome da ist, läuft der Warte-Puffer an
-            // (`retryPendingDecrypt`, MLS_GROUPS_CHANGED_EVENT / Kanal-Öffnen)
-            // und die Nachricht wird ganz normal verarbeitet. Verworfen hieß
-            // hier: dauerhaft weg, und der Mensch erfuhr nichts davon — der
-            // Wartehinweis über der Liste sagt es jetzt (P14).
-            console.warn('[space-chat] buffering mls message — no local group state yet', { msgId: msg.id });
-            if (addPendingDecrypt(channel.id, msg)) {
-              seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt sie
+          // `channel.id` ist dabei die Kanal-Bindung: dieser Trichter hängt an DIESER
+          // WS-Verbindung, `channel` ist also der Kanal, aus dessen Raum der Frame
+          // kam — die einzige vertrauenswürdige Quelle dafür, wohin die Nachricht
+          // gehört. Was `msg.channelId` behauptet, ist Absender-Wort und wird nur
+          // noch dagegen geprüft, nie mehr als Ziel genommen. Bewusst NICHT das
+          // `channelId`-Feld eines Frames (z.B. `space-chat-backfill`): das ist
+          // derselbe ungeprüfte Absender-Wert, nur eine Ebene höher.
+          const msg = acceptIncomingWire(incoming, channel.id);
+          if (!msg) {
+            // Kein Wert von draußen ins Log — ein 5-MB-`channelId` wäre selbst die
+            // nächste Bombe; der Raum-Kanal genügt zum Wiederfinden.
+            console.warn("[space-chat] dropping message — malformed, oversized or from another channel", { channelId: channel.id });
+            return;
+          }
+          if (!opts?.retry && seenSet.has(msg.id)) return;
+          // 829: Zugangs-Pruefung VOR dem Entschluesseln UND vor dem Warte-Puffer.
+          // Sie braucht nur authorId + lokale Mitglieder-Liste + writeRoles des
+          // Kanals — nichts aus dem Ciphertext. Wer kein schreibberechtigtes
+          // Mitglied ist, parkt gar nicht erst: der Warte-Puffer (missing_key, unten)
+          // liegt HINTER diesem Gate, ein erfundener Absender oder Nur-Lese-Gast
+          // faellt raus, bevor irgendetwas in den Speicher geht. Die Key-Bindung
+          // (Public-Key hasht zur authorId) ist ebenfalls vorziehbar und wird
+          // mitgenommen; die VOLLE Signatur nicht (ihr contentHash deckt den noch
+          // verschluesselten Klartext) — dafuer sorgt das Byte-Budget des Puffers.
+          // authorId ist ueber das Entschluesseln invariant (kein Feld von
+          // `EncryptedPayload`), die Pruefung auf `msg` gilt also auch fuer `workMsg`.
+          {
+            const admitMember = selectedSpaceRef.current?.members.find(m => memberHasDevice(m, msg.authorId));
+            const admitRoles = admitMember ? memberRoleList(admitMember) : [];
+            const admission = await admitToPendingDecrypt(msg, admitRoles, channel);
+            if (admission !== "admit") {
+              console.warn("[space-chat] rejecting message before buffering — not a member, no channel write access or key mismatch", {
+                msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId, admission,
+              });
+              // `key-mismatch` ist kryptografisch DAUERHAFT ungueltig (der Public-Key
+              // hasht nicht zur authorId) — als gesehen markieren, das spart die
+              // wiederholte Pruefung bei Gossip-Re-Floods. `not-writer` kann dagegen
+              // VORUEBERGEHEND sein: die Mitglieder-Liste dieser ws-Closure ist evtl.
+              // stale (sie stammt vom Kanal-Oeffnen; `connectToChannel` reconnectet
+              // nicht bei Mitglieder-Aenderung), ein gerade beigetretenes Schreib-
+              // Mitglied fehlt dann noch. Diese id NICHT als gesehen markieren, damit
+              // ein Re-Flood/Backfill nach dem naechsten Member-Sync (frische Closure
+              // beim Kanal-Reopen) sie erneut anliefern und dann akzeptieren kann.
+              // Geparkt wird sie so oder so nicht — das Deckblatt-Ziel (kein Fluten
+              // durch Nicht-Berechtigte) bleibt erfuellt; ein erfundener Absender
+              // kostet nur einen billigen Re-Check (kein Krypto, kein Speicher).
+              //
+              // 1262: `not-member` wird aus DEMSELBEN Grund nicht als gesehen
+              // vermerkt — nur ist der Grund hier das Gegenteil von stale. Die
+              // Mitglieds-Frage liest LIVE (`judgeChannelSender`), ihr Nein gilt also
+              // fuer JETZT; wird derselbe Mensch spaeter wieder aufgenommen, muss ein
+              // erneuter Anlauf durchkommen duerfen. Ein Merker haette dieses „nein
+              // von damals" fuer immer festgehalten.
+              if (admission === "key-mismatch") seenSet.add(msg.id);
+              return;
             }
-            return;
-          } else if (result === 'failed') {
-            console.warn('[space-chat] dropping mls message — decrypt failed', { msgId: msg.id });
+          }
+          // 883: HIER — und keinen Schritt frueher — darf weitergeleitet werden. Der
+          // Forward stand vorher direkt im WS-Handler und lief SYNCHRON, waehrend
+          // `processIncomingMsg` noch fire-and-forget in der Warteschlange hing: die
+          // Weiterleitung geschah also, BEVOR die Zugangs-Pruefung den Absender
+          // ablehnen konnte. Ein Nur-Lese-Peer mit Relay-Zugang konnte damit jeden
+          // Schreiber-Client als Mesh-Verstaerker missbrauchen (der Relay faechert
+          // an alle Raum-Peers, jeder Peer wiederholt bis MAX_HOP_COUNT →
+          // O(Peers^Hops) aus EINEM Frame), obwohl gleich danach `not-writer`
+          // dagegen entschied. Jetzt traegt die Weiterleitung dieselbe Berechtigung
+          // wie das Verarbeiten. Was das Gate nicht abdeckt (ein Nur-Lese-Peer kann
+          // eine fremde, echt signierte Nachricht mit frischer `id` zurueckwerfen —
+          // die `id` ist nicht signatur-gedeckt), deckelt die Mengen-Bremse im
+          // `forwardGossip` selbst; fuer den VERLAUF steht der Replay-Riegel gleich
+          // darunter.
+          opts?.onAdmitted?.(msg);
+          // 936: Replay-Riegel. Genau der Fall, den das Gate oben durchlaesst: eine
+          // FREMDE, echt signierte Nachricht mit frischer `id`. Sie kommt bis hier
+          // sauber durch — der SeenSet ist blind (die id ist neu), der Autor IST
+          // schreibberechtigt (es ist ja seine Nachricht), und die Signatur bleibt
+          // gueltig, weil sie die `id` nicht deckt. Erst der Blick in den Verlauf
+          // sieht es, und zwar ueber die Signatur-Bytes — die einzige Kennung, die
+          // ein Weiterleiter kopieren, aber nicht neu erzeugen kann.
+          //
+          // HIER, vor dem Entschluesseln: `sig` ist ein Wire-Feld, der Riegel
+          // braucht keinen Klartext. So kostet ein Replay-Sturm nur einen
+          // Verlaufs-Vergleich statt AES-GCM + ECDSA je Frame. Und er faellt VOR
+          // allem, was unten am Speichern haengt: sonst setzte ein Replay die
+          // Kanal-Vorschau (`lastMessage`) neu und schoebe die Nachricht ueber den
+          // Sicherheitsnetz-Append noch einmal ins Fenster.
+          //
+          // Legitime Nachlieferung bleibt unberuehrt: der Riegel greift nur, wenn
+          // die Nachricht WIRKLICH schon im Verlauf steht. Ein Backfill, der sie
+          // erstmals bringt, laeuft normal durch.
+          if (isSpaceChatMessageStored(channel.id, msg)) {
+            console.warn("[space-chat] dropping replayed message — already in history", {
+              msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+            });
+            // Als gesehen merken wie in den anderen End-Zweigen: dieselbe id kostet
+            // dann nicht noch einmal einen Verlaufs-Vergleich. Der Riegel selbst
+            // haengt NICHT daran — er liest den Verlauf, ueberlebt also den
+            // App-Neustart und die Verdraengung im gedeckelten SeenSet.
             seenSet.add(msg.id);
+            // Liegt dieselbe id noch im Warte-Puffer (fruehes missing_key), raeumen:
+            // ein spaeterer Retry-Lauf liefe sonst wieder bis hierher.
+            removePendingDecrypt(channel.id, [msg.id]);
             return;
           }
-        } catch (err) {
-          console.warn('[space-chat] mls decrypt error', err);
-          seenSet.add(msg.id);
-          return;
-        }
-      } else if (msg.enc) {
-        const { msg: decoded, result } = await decryptSpaceChatMessage(msg);
-        if (result === "missing_key") {
-          // 664: nicht mehr endgueltig verwerfen — Wire-Form lokal puffern und
-          // erneut anlaufen, sobald der Key-Share des Absenders eintrifft
-          // (retryPendingDecrypt via subscribeSenderKeysChanged/Channel-Open).
-          console.warn("[space-chat] buffering encrypted message — no sender key yet", {
-            msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
-          });
-          // 827: nur als gesehen markieren, wenn der Puffer die Nachricht
-          // wirklich haelt. Haelt er sie NICHT (voller Speicher — den Toast
-          // zeigt addPendingDecrypt selbst), bleibt die id draussen: ein
-          // spaeterer Gossip-Re-Flood oder Backfill darf sie erneut anliefern,
-          // dann klappt das Puffern vielleicht wieder. Keine Flut-Gefahr — die
-          // Weiterleitung begrenzt der Hop-Count, nicht dieser Eintrag.
-          if (addPendingDecrypt(channel.id, msg)) {
-            seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt die Nachricht
-          }
-          return;
-        }
-        if (result === "failed") {
-          console.warn("[space-chat] dropping encrypted message — decrypt failed", {
-            msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
-          });
-          seenSet.add(msg.id);
-          return;
-        }
-        workMsg = decoded;
-      }
-      // Zweite Größen-Prüfung, jetzt am Klartext: die an der Eingangstür konnte
-      // nur die Hülle messen — was im Ciphertext steckt, sieht sie nicht. Ein
-      // 5-MB-`text` braucht zwar den Sender-Key des Autors (also ein echtes
-      // Mitglied mit Schreibrecht, keinen beliebigen Weiterleiter), landet aber
-      // genauso im Verlauf: `externalizeMedia` lagert nur `fileData` aus.
-      if (!fitsStoredBudget(workMsg)) {
-        console.warn("[space-chat] dropping oversized message content", {
-          msgId: workMsg.id, channelId: workMsg.channelId, authorId: workMsg.authorId,
-        });
-        seenSet.add(workMsg.id);
-        return;
-      }
-      // 1175a: Signatur prüfen — ungültige Nachrichten werden verworfen, nur
-      // Bestands- und WebAuthn-Nachrichten ohne `sig` kommen als `unsigned`
-      // durch (Backward-Compat).
-      const verdict = await verifySpaceChatMessage(workMsg);
-      if (verdict === "invalid") {
-        console.warn("[space-chat] dropping message with invalid signature", {
-          msgId: workMsg.id,
-          channelId: workMsg.channelId,
-          authorId: workMsg.authorId,
-        });
-        seenSet.add(workMsg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
-        return;
-      }
-      // 182c/187j: Schreibrecht beim Empfang erzwingen — die Signatur belegt nur
-      // WER geschrieben hat, nicht ob diese Rolle im `writeRoles` des Kanals
-      // steht. 829: diese Prüfung ist jetzt VORGEZOGEN (oben, vor dem Puffer) —
-      // `admitToPendingDecrypt` prüft dasselbe Schreibrecht (authorId ist über
-      // das Entschlüsseln invariant), damit ein Nicht-Schreibberechtigter nicht
-      // einmal parken kann. Hier ist darum nichts mehr zu tun.
-      seenSet.add(workMsg.id);
-      // 664: falls dieselbe Nachricht (frueher missing_key) noch im Warte-
-      // Puffer liegt, jetzt aber ueber den Normalpfad ankam (z.B. Backfill
-      // nach App-Neustart, seenSet frisch hydriert): Puffer-Eintrag raeumen,
-      // sonst schiebt der naechste Retry-Lauf sie ein zweites Mal in den
-      // Verlauf.
-      removePendingDecrypt(channel.id, [workMsg.id]);
-      // 827: quota-sicher — am vollen Speicher kuerzt save selbst und warnt
-      // den Nutzer per Toast; hier ist nichts weiter zu tun.
-      saveSpaceChatMessage(channel.id, workMsg);
-      // 870: Trägt die Nachricht eine gestückelt reisende Datei, sind ihre Bytes
-      // noch nicht hier — sie werden jetzt angefordert. Bis zu einer Größe, die
-      // ein Gerät ungefragt annehmen darf, geschieht das von selbst (eine Datei
-      // ist einfach da, wie bisher); darüber wartet sie auf „Datei laden".
-      // Das ist eine Frage des Wollens, keine Zustell-Grenze — angefordert wird
-      // sie in JEDER Größe.
-      if (shouldAutoRequest(channel.id, workMsg)) void fileTransport.request(workMsg);
-      // saveSpaceChatMessage feuert space-chats-changed → die Subscription laedt
-      // den Verlauf (inkl. dieser Nachricht) bereits in den State. Der Append
-      // hier ist nur das Sicherheitsnetz fuer den Fall, dass das Speichern
-      // scheiterte (Quota) — sonst stuende die Nachricht doppelt im Verlauf.
-      setChatMessages(prev => prev.some(m => m.id === workMsg.id) ? prev : [...prev, workMsg]);
-      if (selectedSpace) {
-        const updated = {
-          ...selectedSpace,
-          channels: selectedSpace.channels.map(ch =>
-            ch.id === channel.id ? { ...ch, lastMessage: workMsg.text, lastMessageTime: workMsg.timestamp } : ch
-          ),
-        };
-        updateSpace(updated);
-      }
-    };
-
-    // 664: Warte-Puffer erneut anlaufen — fuer jede gepufferte Nachricht,
-    // deren Sender-Key inzwischen da ist. Laeuft beim Channel-Oeffnen (Key kam
-    // an, waehrend der Channel zu war) und bei jedem Sender-Key-Eingang
-    // (retryPendingDecryptRef + senderKeysVersion-Effekt). Laeufe koennen sich
-    // ueberlappen (mehrere Key-Shares kurz nacheinander) — verarbeitet wird
-    // eine Nachricht nur, wenn DIESER Lauf sie aus dem Puffer entfernt hat
-    // (removePendingDecrypt liefert die Zahl entfernter Eintraege als
-    // Claim-Token), sonst landet sie doppelt im Verlauf.
-    // Der Key-Lookup hier nimmt `channel.id`, das Entschluesseln unten
-    // `msg.channelId` — dass beide denselben Kanal meinen, garantiert die
-    // Kanal-Bindung der Eingangstuer (nur passende Nachrichten parken
-    // ueberhaupt). Ein Bestands-Eintrag aus der Zeit davor, der einen fremden
-    // Kanal traegt, faellt beim erneuten Anlauf an der Tuer heraus — und ist mit
-    // dem `removePendingDecrypt` gleich darunter auch aus dem Puffer weg
-    // (in DIESEN Kanal war er nie zustellbar).
-    const retryPendingDecrypt = async () => {
-      // 1253: Im Puffer liegen jetzt zwei Sorten. Eine Sender-Key-Nachricht
-      // wartet auf den Key ihres AUTORS, eine MLS-Nachricht auf den eigenen
-      // Gruppen-Stand — der gilt für alle auf einmal. Darum wird er höchstens
-      // einmal je Lauf ermittelt (IndexedDB-Zugriff) und dann wiederverwendet.
-      let mlsReady: boolean | null = null;
-      const mlsGroupReady = async (): Promise<boolean> => {
-        if (mlsReady === null) {
-          try {
-            const mlsSpaceId = selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
-              ? selectedSpace.id
-              : null;
-            mlsReady = mlsSpaceId
-              ? await hasGroupForSpace(mlsSpaceId, await getMlsRegistrationId())
-              : false;
-          } catch {
-            mlsReady = false;
-          }
-        }
-        return mlsReady;
-      };
-      for (const buffered of loadPendingDecrypt(channel.id)) {
-        const ready = buffered.mls
-          ? await mlsGroupReady()
-          : !!loadReceivedSenderKey(buffered.authorId, channel.id) ||
-            // Eigene Nachrichten aus dem Backfill (Verlaufs-Wiederherstellung)
-            // sind mit dem EIGENEN Sender-Key versiegelt.
-            (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
-        if (!ready) continue;
-        if (removePendingDecrypt(channel.id, [buffered.id]) === 0) continue;
-        await processIncomingMsg(buffered, { retry: true });
-      }
-    };
-    retryPendingDecryptRef.current = retryPendingDecrypt;
-
-    // 883: Die Gossip-Weiterleitung an EINER Stelle. Zwei Bedingungen, die
-    // frueher beide fehlten: sie laeuft nur aus `onAdmitted` (also nach
-    // bestandener Zugangs-Pruefung), und der `GossipForwardGate` deckelt die
-    // MENGE unabhaengig von jedem angreifer-gesetzten Feld (gepruefter
-    // Hop-Wert, Gedaechtnis auf der Signatur statt der frei setzbaren `id`,
-    // Token-Eimer je Verbindung — Begruendung in gossip.ts). Faellt eine
-    // Weiterleitung aus, geht nichts verloren: den Original-Frame hat der Relay
-    // ohnehin an jeden Raum-Peer geliefert, Gossip ist reine Redundanz.
-    const forwardGossip = (msg: SpaceChatMessage, incomingHop: unknown, originPeerId?: string) => {
-      if (ws.readyState !== WebSocket.OPEN || !identity) return;
-      const hopCount = gossipForwardGate.nextForwardHop(msg, incomingHop, Date.now());
-      if (hopCount === null) return;
-      ws.send(JSON.stringify({
-        type: "space-chat-gossip",
-        msg,
-        hopCount,
-        ...(originPeerId ? { originPeerId } : {}),
-      }));
-    };
-
-    // 664: Backfill fail-closed verschluesseln — gespeicherte Nachrichten
-    // liegen lokal als Klartext, duerfen den Relay aber nur als Ciphertext
-    // passieren. Die Arbeit selbst steht in `space-chats.ts` (dort greift der
-    // Smoke-Test sie), hier wird nur zusammengetragen, was am Bildschirm haengt:
-    // eigene Geraete-Id und ob der Raum auf MLS gelockt ist.
-    const backfillWireFor = (m: SpaceChatMessage) => buildBackfillWire({
-      msg: m,
-      channelId: channel.id,
-      ownDeviceId: identity?.deviceId,
-      mlsSpaceId: selectedSpace && getActiveEncryptionMode(selectedSpace) === 'mls'
-        ? selectedSpace.id
-        : undefined,
-    });
-
-    // ── 1646be: Nachfragen nach Kennung statt nach Stand ────────────────────
-    //
-    // Der Digest sagt nicht mehr „mein juengstes ist X", sondern „das hier habe
-    // ich" — eine Liste von Abdruecken ueber die Nachrichten-Kennungen. Nur so
-    // laesst sich eine LUECKE ausdruecken; eine Marke ist eine Zahl, und eine Zahl
-    // kann es nicht (Begruendung und die drei Verlust-Wege in gossip.ts).
-    //
-    // Gezaehlt wird Verlauf UND Warte-Puffer: eine Nachricht, die angekommen ist,
-    // deren Sender-Schluessel aber fehlt, IST da — sonst wuerde sie bei jeder
-    // Runde erneut angefordert und belegte die Plaetze der wirklich fehlenden.
-    //
-    // FRISCH GELESEN, nicht `existingMsgs`: eine Nachfrage in Runde n muss das
-    // mitzaehlen, was Runde n-1 gebracht hat.
-    const heldForDigest = () => [
-      ...loadSpaceChatMessages(channel.id),
-      ...loadPendingDecrypt(channel.id),
-    ];
-    let digestRounds = 0;
-    // 1646bm: Der Bestand beim letzten Fragen — als MENGE, nicht als Zahl. Eine
-    // Zahl kann am Verlaufs-Deckel nicht mehr wachsen (50 rein, 50 vorn raus),
-    // und die Kette brach genau dort ab, wo sie gebraucht wird (Begruendung bei
-    // `somethingArrivedSince`).
-    let digestHeldIds: ReadonlySet<string> = new Set<string>();
-    let followUpTimer: ReturnType<typeof setTimeout> | null = null;
-    // 1646bf: Der Ausloeser. Die Entscheidung „jetzt noch einmal fragen?" liegt
-    // in `gossip.ts` und ist dort gefahren; hier haengt nur der Zeitgeber dran.
-    const digestTrigger = new DigestTrigger();
-    let lonelyRetryTimer: ReturnType<typeof setTimeout> | null = null;
-    // 1646bg: Was die Mitglieder in DIESER Runde ueber „da ist noch mehr"
-    // gesagt haben. `null` = niemand hat etwas dazu gesagt — dann bleibt der
-    // Merker stehen, wie er steht (**S10**: keine Antwort ist keine Aussage).
-    // Ein `true` von irgendwem gewinnt: einer, der noch etwas hat, widerlegt
-    // jede Entwarnung daneben.
-    let roundGapKnown: boolean | null = null;
-
-    const sendDigest = () => {
-      if (!identity || ws.readyState !== WebSocket.OPEN) return;
-      const held = heldForDigest();
-      // 869: Die vom Nutzer gewaehlte Verlaufs-Grenze. Sie ist jetzt `wantFrom` —
-      // eine Untergrenze dessen, was GEWUENSCHT ist. Frueher wurde sie in die
-      // Marke gefaltet und behauptete damit „habe ich schon"; gemessen fehlten so
-      // 300 Beitraege dauerhaft in der Mitte. Fuer Empfaenger auf altem Stand
-      // bleibt das Falten unten stehen — sie kennen `wantFrom` nicht.
-      const floor = restoreHistoryFloor();
-      const digest = buildDigest(channel.id, loadSpaceChatMessages(channel.id), identity.deviceId, {
-        held,
-        wantFrom: gapWantFrom(held, floor, SPACE_CHAT_HISTORY_KEEP),
-      });
-      if (floor && (!digest.lastMessageTimestamp || floor > digest.lastMessageTimestamp)) {
-        digest.lastMessageTimestamp = floor;
-      }
-      digestHeldIds = heldIdSet(held);
-      roundGapKnown = null; // 1646bg: neue Runde, neue Auskunft
-      ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
-      // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
-      // braucht auch niemand nachzufragen.
-      digestTrigger.noteAsked(Date.now());
-    };
-
-    /**
-     * Noch einmal fragen, nachdem ein Nachhol-Schub verarbeitet ist.
-     *
-     * Ohne das schliesst sich eine Luecke von 500 erst ueber zehn Kanal-Besuche —
-     * der 50er-Deckel je Antwort darf bleiben, aber wiederholtes Fragen muss die
-     * Luecke am Ende WIRKLICH schliessen (**P5**). Drei Riegel, damit daraus kein
-     * Sturm wird: der Abstand liegt ueber der Sperrzeit jedes Antwortenden (sonst
-     * verwerfen ihn alle), die Zahl der Runden ist gedeckelt, und gefragt wird nur
-     * weiter, wenn wirklich etwas ANGEKOMMEN ist — ein Gegenueber, das immer
-     * dasselbe schickt, beendet die Kette von selbst. „Angekommen" und nicht
-     * „mehr geworden": am Verlaufs-Deckel faellt fuer jede neue Nachricht eine
-     * alte heraus, eine Zahl bliebe also stehen (1646bm).
-     */
-    const scheduleFollowUpDigest = () => {
-      if (digestRounds >= DIGEST_MAX_ROUNDS) return;
-      if (followUpTimer) clearTimeout(followUpTimer);
-      followUpTimer = setTimeout(() => {
-        followUpTimer = null;
-        // 1646bg: Die Runde ist vorbei — erst festhalten, was sie ueber
-        // fehlende Beitraege ergeben hat, DANN ueber die naechste entscheiden.
-        // Steht das hinter den Abbruechen unten, faellt die Auskunft genau in
-        // den Faellen weg, in denen sie am meisten zaehlt: Leitung zu, oder
-        // nichts kam mehr durch.
-        if (roundGapKnown !== null) {
-          noteChannelGap(channel.id, roundGapKnown);
-          setChannelGapKnown(roundGapKnown);
-        }
-        if (ws.readyState !== WebSocket.OPEN) return;
-        // 1646bm: Angekommen, nicht laenger geworden.
-        if (!somethingArrivedSince(digestHeldIds, heldForDigest())) return;
-        digestRounds++;
-        sendDigest();
-      }, DIGEST_FOLLOWUP_MS);
-    };
-
-    /**
-     * 1646bf: Jemand ist dazugekommen, waehrend ich allein war — jetzt fragen.
-     *
-     * Der Ruf ins Leere ist der gemessene Befund: wer den Kanal oeffnet, waehrend
-     * sonst niemand drin ist, bekommt nichts und fragt auf dieser Leitung nie
-     * wieder. `DigestTrigger` entscheidet OB und WANN (samt der Begruendung,
-     * warum nicht bei jedem Zugang gefragt wird — das waere quadratisch); hier
-     * haengt nur der Zeitgeber daran, und beim Feuern wird noch einmal gefragt,
-     * ob ueberhaupt jemand da ist.
-     */
-    const notePeerChange = (peers: unknown) => {
-      const wait = digestTrigger.notePeerChange(peers, Date.now());
-      if (wait === null) return;
-      if (lonelyRetryTimer) clearTimeout(lonelyRetryTimer);
-      lonelyRetryTimer = setTimeout(() => {
-        lonelyRetryTimer = null;
-        if (ws.readyState !== WebSocket.OPEN) return;
-        if (!digestTrigger.mayAskNow()) return;
-        sendDigest();
-      }, wait);
-    };
-
-    // 1273 Schritt A: Diese Leitung meldete sich NIE an — sie ging auf und trat
-    // sofort dem Raum bei. Der Server hängt aber beide Riegel dieses Raums hinter
-    // die Sitzung (Haus-Bann 1208, Kanal-Erlaubnisliste 182k); ohne Sitzung lief
-    // die Verbindung an beiden vorbei, konnte live mitlesen und selbst senden.
-    // Jetzt dieselbe Bauart wie der Haus-Anruf (202g): erst `auth` mit
-    // Eigentums-Nachweis, dann `join` — und zwar erst nach `auth_ok`.
-    const channelAuth = attachSpaceSocketAuth(ws, identity, () => {
-      ws.send(JSON.stringify({ type: "join", roomId }));
-      void retryPendingDecrypt();
-      // Offline Catch-up: Digest senden
-      setTimeout(sendDigest, 300);
-      // 870: Angefangene große Dateien fortsetzen. Ohne das bliebe eine
-      // Übertragung, die beim Schließen der App lief, für immer stehen — die
-      // abgelegten Teile liegen ja noch da, es fragt nur niemand mehr nach.
-      // Der Transport arbeitet sie NACHEINANDER ab (die Gegenseite liefert
-      // ohnehin nur eine auf einmal aus).
-      // `shouldAutoRequest` deckt beide Gründe ab: klein genug für ungefragt —
-      // ODER der Nutzer hat sie schon einmal angetippt. Der zweite ist genau
-      // dieser Fall: eine große Datei, an der er dran war, läuft weiter, ohne
-      // dass er ein zweites Mal gefragt wird.
-      for (const m of loadSpaceChatMessages(channel.id)) {
-        if (shouldAutoRequest(channel.id, m)) void fileTransport.request(m);
-      }
-    });
-
-    ws.onmessage = (ev) => {
-      try {
-        const data = JSON.parse(ev.data);
-        // 1273 Schritt A: `auth_ok`/`auth_error` gehören der Anmeldung; sie löst
-        // den Beitritt aus bzw. legt die Leitung still.
-        if (channelAuth(data)) return;
-        // 1686: Ab der Beitritts-Bestätigung darf der Sende-Weg über diese
-        // Leitung schicken (`channelLineReady`) — und eine stehengebliebene
-        // Absage „nicht verbunden" hat ihren Grund verloren.
-        if (data.type === "joined" && (data.room === undefined || data.room === roomId)) {
-          channelJoinedRef.current = ws;
-          setSendLineDown(false);
-          // 1646bf: `joined` ist die Antwort auf den EIGENEN Beitritt — ein
-          // Grundstand, kein Zugang. Sie loest darum nichts aus.
-          digestTrigger.noteRoomBaseline(data.peers);
-          return;
-        }
-        // 1646bf: Hier wurde `peer_joined` bisher verworfen, bevor irgendetwas
-        // anderes geschah — und genau das war der Befund: kommt spaeter jemand
-        // dazu, der antworten koennte, loeste das nichts aus.
-        if (data.type === "peer_joined" || data.type === "peer_left") {
-          if (data.room === undefined || data.room === roomId) notePeerChange(data.peers);
-          return;
-        }
-        if (data.type === "joined") return;
-
-        // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
-        // im Kanal, mit Frist und dem Grund des Hauses, und sie bleibt stehen,
-        // solange sie läuft (P14). Diese Nachricht kommt darum nur noch im Rennen
-        // vor (gesperrt, während der Kanal offen ist); sie frischt den Hinweis
-        // auf, statt kurz aufzublitzen.
-        // Den Dauer-Bann sagt der Server seit 1197 gar nicht mehr an — wer
-        // dauerhaft ausgesperrt ist, sieht das Haus nicht mehr, statt es
-        // gesperrt zu sehen.
-        if (data.type === "soft_block_blocked") {
-          void refreshMySoftBlocks();
-          return;
-        }
-
-        // ── Direkte Nachricht ──
-        if (data.type === "space-chat-msg" && data.msg) {
-          // Schon hier durch die Eingangstür, nicht erst in processIncomingMsg:
-          // ein missgebildeter, übergroßer oder fremd-kanaliger Frame kostet so
-          // keine eingeplante Arbeit. Weitergereicht wird ohnehin nur die
-          // geprüfte Form — `processIncomingMsg` schickt sein eigenes `msg` in
-          // den Forward, nie das rohe `data.msg`.
-          const msg = acceptIncomingWire(data.msg, channel.id);
-          if (!msg) return;
-          // 883: Die Weiterleitung hängt jetzt an der Zugangs-Prüfung (Callback
-          // statt Aufruf direkt hier) — ein direkter Frame ist Hop 0, weiter
-          // geht er als Hop 1. `originPeerId` ist bei uns entstandene Info.
-          processIncomingMsg(msg, {
-            onAdmitted: (admitted) => forwardGossip(admitted, 0, identity?.deviceId),
-          });
-          return;
-        }
-
-        // ── Gossip-Nachricht ──
-        if (data.type === "space-chat-gossip" && data.msg) {
-          // Kanal-Bindung wie beim direkten Frame: ein Fremd-Kanal-Eintrag darf
-          // gar nicht erst in die Weiterleitung geraten — sonst faechert dieser
-          // Client ihn noch an alle Raum-Peers, die ihn ebenfalls verwerfen.
-          const msg = acceptIncomingWire(data.msg, channel.id);
-          if (!msg) return;
-          if (seenSet.has(msg.id)) return; // Bereits gesehen
-          // 883: den Hop-Wert und den durchgereichten `originPeerId` HIER aus
-          // dem Frame lösen — beide sind von draußen gesetzt: den Hop prüft der
-          // Gate (nur ganze Zahl >= 0 unter MAX_HOP_COUNT), den originPeerId
-          // kappt `sanitizeOriginPeerId` auf Geräte-ID-Länge, damit die
-          // Weiterleitung nicht beliebige fremde Daten an alle Raum-Peers
-          // spiegelt. Fehlt hopCount ganz (Alt-Client), gilt Hop 0 wie bisher.
-          const incomingHop = data.hopCount ?? 0;
-          const originPeerId = sanitizeOriginPeerId(data.originPeerId);
-          processIncomingMsg(msg, {
-            onAdmitted: (admitted) => forwardGossip(admitted, incomingHop, originPeerId),
-          });
-          return;
-        }
-
-        // ── Digest von anderem Peer → Backfill senden ──
-        // 831: Bremse gegen Wiederhol-Last. Der randomBackfillDelay unten streut
-        // nur gegen Server-Sync-Stuerme, nicht gegen den Burst EINES Peers; und
-        // `requesterId` ist ungeprueft (der Relay reicht Digest-Frames roh an
-        // alle Raum-Peers durch). `backfillThrottle` deckelt beides: Sperrzeit je
-        // requesterId + globaler In-Flight-Deckel (Details in gossip.ts).
-        if (data.type === "space-chat-digest" && data.requesterId && identity && data.requesterId !== identity.deviceId) {
-          const requesterId = String(data.requesterId);
-          if (!backfillThrottle.tryAcquire(requesterId, Date.now())) return;
-          const delay = randomBackfillDelay();
-          setTimeout(() => {
-            void (async () => {
-              try {
-                if (ws.readyState !== WebSocket.OPEN) return;
-                const myMsgs = loadSpaceChatMessages(channel.id);
-                // 1646be: Traegt der Digest eine Abdrucks-Liste, wird nach
-                // KENNUNG geantwortet — geschickt wird, was darin fehlt, egal wo
-                // im Verlauf es sitzt. Fehlt sie (Anfragender auf altem Stand
-                // oder Liste unbrauchbar/ueberlang), gilt die alte Marke weiter;
-                // einen Stichtag gibt es nicht.
-                //
-                // 1646bg: Der Antwortende sagt dazu, ob er NOCH MEHR hat, das
-                // dem Anfragenden fehlt. Nur so kann dessen App ueberhaupt
-                // wissen, dass etwas fehlt — und nur dann darf sie aufhoeren,
-                // „nichts Neues" zu sagen (**P16**). Auf dem alten Weg (kein
-                // `have` im Digest) bleibt das Feld WEG statt `false` zu sein:
-                // dort ist es unbekannt, und eine Unbekannte als Entwarnung zu
-                // schicken waere genau die Luege, um die es geht (**S10**).
-                const haveSet = parseHaveSketch(data.have);
-                const answer = haveSet
-                  ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
-                  : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), beyond: null };
-                const missing = answer.send;
-                if (missing.length === 0) return;
-                // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
-                // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
-                // ohne Key des Autors wird sie ausgelassen, nie Klartext).
-                //
-                // EIN FRAME PRO NACHRICHT, nicht alle in einem. Frueher gingen
-                // alle 50 (`BACKFILL_MAX`) zusammen raus — das war nur deshalb
-                // harmlos, weil der Backfill die Medien-Bytes verlor und ein
-                // Frame ~50 KB blieb. Jetzt reisen sie wieder mit: gemessen
-                // ~5,3 MiB fuer ein 3-MB-Foto, also sprengen schon ~19 Fotos die
-                // 100-MiB-Frame-Decke des Relays (ws-`maxPayload`, Default). Der
-                // Relay wirft dann den GANZEN Frame weg und schliesst die
-                // Verbindung — auch die Textnachrichten darin kaemen nicht an,
-                // und der Absender verlaere seine Chat-Verbindung. Einzeln bleibt
-                // jeder Frame unter der Decke, aus demselben Grund wie im
-                // Live-Sendepfad: eine EINZELNE Nachricht ist durch die
-                // 50-MB-Warnschwelle beim Anhaengen gedeckelt (~89 MB versiegelt).
-                // Nebenbei haelt der Sender nie mehr als eine versiegelte
-                // Nachricht im Speicher statt aller 50. Der Empfaenger merkt
-                // nichts: er verarbeitet `messages` je Frame, das Feld bleibt eine
-                // Liste (auch fuer Alt-Clients).
-                //
-                // 1646be: Ein Ausgelassener (kein Sender-Schluessel → `null`)
-                // kostet einen der 50 Plaetze, blockiert aber nichts mehr — es
-                // gibt keine Marke, die ueber ihn hinwegrueckt. Er steht in
-                // keinem Abdruck, die naechste Runde findet ihn also wieder, und
-                // geschlossen wird die Stelle, sobald ein Mitglied mit dem
-                // Schluessel antwortet (Begruendung bei `computeGapBackfill`).
-                //
-                // 1646bp: Die Nachrichten-Rahmen tragen KEIN Urteil mehr. Was
-                // der Anfragende wissen will („fehlt mir noch etwas?"), steht
-                // erst fest, wenn diese Schleife durch ist — vorher ist nur
-                // bekannt, was ausgewaehlt wurde, und genau diese Verwechslung
-                // hat gemessen eine Entwarnung verschickt, waehrend 20 Beitraege
-                // ausgelassen wurden (Begruendung bei `gapStillMissing`).
-                let skipped = 0;
-                for (const m of missing) {
-                  const w = await backfillWireFor(m);
-                  if (!w) { skipped++; continue; }
-                  if (ws.readyState !== WebSocket.OPEN) return;
-                  ws.send(JSON.stringify({
-                    type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId,
-                  }));
+          // 1175c: Falls die Nachricht E2E-verschluesselt ist, zuerst mit dem
+          // empfangenen Sender-Key des Absenders entschluesseln. Sub a (ECDSA)
+          // verifiziert hinterher gegen den Klartext-`contentHash`.
+          let workMsg = msg;
+          if (msg.mls && selectedSpaceRef.current) {
+            try {
+              const registrationId = await getMlsRegistrationId();
+              const { msg: decoded, result } = await decryptSpaceChatMessageMls({ msg, spaceId: selectedSpaceRef.current.id, registrationId });
+              if (result === 'decrypted') {
+                workMsg = decoded;
+              } else if (result === 'missing_state') {
+                // 1253: nicht mehr verwerfen — parken wie beim fehlenden Sender-Key
+                // (664). Dieses Gerät ist noch kein Leaf der Gruppe; sobald das
+                // Welcome da ist, läuft der Warte-Puffer an
+                // (`retryPendingDecrypt`, MLS_GROUPS_CHANGED_EVENT / Kanal-Öffnen)
+                // und die Nachricht wird ganz normal verarbeitet. Verworfen hieß
+                // hier: dauerhaft weg, und der Mensch erfuhr nichts davon — der
+                // Wartehinweis über der Liste sagt es jetzt (P14).
+                console.warn('[space-chat] buffering mls message — no local group state yet', { msgId: msg.id });
+                if (addPendingDecrypt(channel.id, msg)) {
+                  seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt sie
                 }
-                // Jetzt — und keinen Schritt frueher — ist die Auskunft wahr.
-                // Sie geht auch dann hinaus, wenn ueberhaupt kein Rahmen
-                // hinausging (alles ausgelassen): sonst bliebe eine falsche
-                // Entwarnung der Vorrunde unwidersprochen stehen. Auf dem alten
-                // Weg (kein `have` im Digest) bleibt sie WEG statt `false` zu
-                // sein — dort ist sie unbekannt (**S10**).
-                if (answer.beyond !== null && ws.readyState === WebSocket.OPEN) {
-                  ws.send(JSON.stringify({
-                    type: BACKFILL_END_TYPE, channelId: channel.id, targetId: requesterId,
-                    more: gapStillMissing(answer.beyond, skipped),
-                  }));
-                }
-              } finally {
-                // Slot IMMER freigeben — auch bei fruehem return (WS zu, nichts
-                // fehlend) oder Fehler im Bau. Sonst leckt der In-Flight-Deckel.
-                backfillThrottle.release();
+                return;
+              } else if (result === 'failed') {
+                console.warn('[space-chat] dropping mls message — decrypt failed', { msgId: msg.id });
+                seenSet.add(msg.id);
+                return;
               }
-            })();
-          }, delay);
-          return;
-        }
-
-        // ── Backfill empfangen ──
-        // 861: `data.messages` ist voll angreifer-kontrolliert und der Relay
-        // reicht den Frame roh an alle Raum-Peers durch (kein Rate-Limit, kein
-        // pruefbarer Absender im Frame). Drei Grenzen statt der frueheren rohen
-        // fire-and-forget-Schleife:
-        //   - Laengen-Grenze: auf BACKFILL_MAX kappen. Kein legitimer Sender
-        //     schickt je mehr (computeBackfill deckelt darauf, der Sendepfad
-        //     verschickt sogar EINE Nachricht pro Frame) — ein groesseres Array
-        //     ist Missbrauch.
-        //   - Serialisiert + Warteschlangen-Deckel via BackfillReceiveLimiter:
-        //     statt N nebenlaeufiger Decrypts (Main-Thread-Flut aus EINEM Frame)
-        //     genau EINE Nachricht nach der anderen ueber ALLE Frames dieser
-        //     Verbindung; ueber dem Deckel wird der Batch verworfen (kein
-        //     unbegrenzter Speicher-Puffer). Details in gossip.ts.
-        // ── 870: Stück-Verkehr für große Dateien ──
-        // Beide Frames gehen durch eine eigene Eingangstür (`acceptFileWant`/
-        // `acceptFileChunk`, space-chat-files.ts) — Kanal-Bindung, Feld-Prüfung
-        // und Größen-Decke wie bei `acceptIncomingWire`. Der Relay streut die
-        // Frames an alle im Raum; wen es nichts angeht, verwirft sie dort.
-        if (data.type === FILE_WANT_TYPE) {
-          const want = acceptFileWant(data, channel.id);
-          if (want) void fileTransport.handleWant(want);
-          return;
-        }
-        if (data.type === FILE_CHUNK_TYPE) {
-          const chunk = acceptFileChunk(data, channel.id, identity?.deviceId ?? "");
-          if (chunk) void fileTransport.handleChunk(chunk);
-          return;
-        }
-
-        // 1646bp: Das Urteil einer Nachhol-Antwort kommt in einem eigenen
-        // Rahmen, NACH den Nachrichten — vorher weiss der Antwortende es selbst
-        // noch nicht (Begruendung bei `gapStillMissing`).
-        if (data.type === BACKFILL_END_TYPE && identity && data.targetId === identity.deviceId) {
-          roundGapKnown = mergeGapReport(roundGapKnown, data.more);
-          // Auch von hier aus vormerken: laesst ein Antwortender ALLES aus, kommt
-          // kein einziger Nachrichten-Rahmen, und ohne das hier wuerde die
-          // Auskunft nie festgehalten — der Merker bliebe auf dem Stand der
-          // Vorrunde stehen. Der Zeitgeber wird dabei zurueckgesetzt, feuert also
-          // weiterhin erst nach dem zuletzt verarbeiteten Stueck; ob dann wirklich
-          // noch einmal gefragt wird, entscheidet der Fortschritts-Blick dort.
-          scheduleFollowUpDigest();
-          return;
-        }
-        if (data.type === "space-chat-backfill" && Array.isArray(data.messages) && identity && data.targetId === identity.deviceId) {
-          // 1646bg/1646bp: Ein `more` am NACHRICHTEN-Rahmen kommt nur noch von
-          // einem Absender auf altem Stand — wir selbst haengen es seit 1646bp
-          // an den Abschluss-Rahmen, weil es vorher nicht stimmt. Gelesen wird
-          // es trotzdem weiter: es ist seine Auskunft, und `mergeGapReport`
-          // behandelt sie wie jede andere (ein `true` gewinnt, Schweigen sagt
-          // nichts). Ein Alt-Absender kann damit hoechstens zu frueh entwarnen —
-          // genau der Befund, und gegen den hilft nur, dass ER umzieht.
-          roundGapKnown = mergeGapReport(roundGapKnown, data.more);
-          const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
-          // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
-          // O(1) ueber `.length` ohne Kopie — enc.ct bzw. mls.msg dominieren.
-          const enqueued = backfillReceiveLimiter.enqueue(
-            batch,
-            (m) => (m?.enc?.ct?.length ?? 0) + (m?.mls?.msg?.length ?? 0),
-            // 1646be: Nach jedem verarbeiteten Stueck die naechste Runde
-            // vormerken (der Timer wird dabei zurueckgesetzt, es feuert also eine
-            // Runde nach dem LETZTEN Stueck). Ob wirklich gefragt wird, entscheidet
-            // der Fortschritts-Blick dort.
-            async (m) => { await processIncomingMsg(m); scheduleFollowUpDigest(); },
-          );
-          if (!enqueued) {
-            console.warn("[space-chat] dropping backfill batch — receive queue saturated", { channelId: channel.id });
+            } catch (err) {
+              console.warn('[space-chat] mls decrypt error', err);
+              seenSet.add(msg.id);
+              return;
+            }
+          } else if (msg.enc) {
+            const { msg: decoded, result } = await decryptSpaceChatMessage(msg);
+            if (result === "missing_key") {
+              // 664: nicht mehr endgueltig verwerfen — Wire-Form lokal puffern und
+              // erneut anlaufen, sobald der Key-Share des Absenders eintrifft
+              // (retryPendingDecrypt via subscribeSenderKeysChanged/Channel-Open).
+              console.warn("[space-chat] buffering encrypted message — no sender key yet", {
+                msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+              });
+              // 827: nur als gesehen markieren, wenn der Puffer die Nachricht
+              // wirklich haelt. Haelt er sie NICHT (voller Speicher — den Toast
+              // zeigt addPendingDecrypt selbst), bleibt die id draussen: ein
+              // spaeterer Gossip-Re-Flood oder Backfill darf sie erneut anliefern,
+              // dann klappt das Puffern vielleicht wieder. Keine Flut-Gefahr — die
+              // Weiterleitung begrenzt der Hop-Count, nicht dieser Eintrag.
+              if (addPendingDecrypt(channel.id, msg)) {
+                seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt die Nachricht
+              }
+              return;
+            }
+            if (result === "failed") {
+              console.warn("[space-chat] dropping encrypted message — decrypt failed", {
+                msgId: msg.id, channelId: msg.channelId, authorId: msg.authorId,
+              });
+              seenSet.add(msg.id);
+              return;
+            }
+            workMsg = decoded;
           }
-          return;
-        }
-      } catch { /* ignore */ }
-    };
+          // Zweite Größen-Prüfung, jetzt am Klartext: die an der Eingangstür konnte
+          // nur die Hülle messen — was im Ciphertext steckt, sieht sie nicht. Ein
+          // 5-MB-`text` braucht zwar den Sender-Key des Autors (also ein echtes
+          // Mitglied mit Schreibrecht, keinen beliebigen Weiterleiter), landet aber
+          // genauso im Verlauf: `externalizeMedia` lagert nur `fileData` aus.
+          if (!fitsStoredBudget(workMsg)) {
+            console.warn("[space-chat] dropping oversized message content", {
+              msgId: workMsg.id, channelId: workMsg.channelId, authorId: workMsg.authorId,
+            });
+            seenSet.add(workMsg.id);
+            return;
+          }
+          // 1175a: Signatur prüfen — ungültige Nachrichten werden verworfen, nur
+          // Bestands- und WebAuthn-Nachrichten ohne `sig` kommen als `unsigned`
+          // durch (Backward-Compat).
+          const verdict = await verifySpaceChatMessage(workMsg);
+          if (verdict === "invalid") {
+            console.warn("[space-chat] dropping message with invalid signature", {
+              msgId: workMsg.id,
+              channelId: workMsg.channelId,
+              authorId: workMsg.authorId,
+            });
+            seenSet.add(workMsg.id); // verhindert wiederholtes Verifizieren bei Gossip-Re-Floods
+            return;
+          }
+          // 182c/187j: Schreibrecht beim Empfang erzwingen — die Signatur belegt nur
+          // WER geschrieben hat, nicht ob diese Rolle im `writeRoles` des Kanals
+          // steht. 829: diese Prüfung ist jetzt VORGEZOGEN (oben, vor dem Puffer) —
+          // `admitToPendingDecrypt` prüft dasselbe Schreibrecht (authorId ist über
+          // das Entschlüsseln invariant), damit ein Nicht-Schreibberechtigter nicht
+          // einmal parken kann. Hier ist darum nichts mehr zu tun.
+          seenSet.add(workMsg.id);
+          // 664: falls dieselbe Nachricht (frueher missing_key) noch im Warte-
+          // Puffer liegt, jetzt aber ueber den Normalpfad ankam (z.B. Backfill
+          // nach App-Neustart, seenSet frisch hydriert): Puffer-Eintrag raeumen,
+          // sonst schiebt der naechste Retry-Lauf sie ein zweites Mal in den
+          // Verlauf.
+          removePendingDecrypt(channel.id, [workMsg.id]);
+          // 827: quota-sicher — am vollen Speicher kuerzt save selbst und warnt
+          // den Nutzer per Toast; hier ist nichts weiter zu tun.
+          saveSpaceChatMessage(channel.id, workMsg);
+          // 870: Trägt die Nachricht eine gestückelt reisende Datei, sind ihre Bytes
+          // noch nicht hier — sie werden jetzt angefordert. Bis zu einer Größe, die
+          // ein Gerät ungefragt annehmen darf, geschieht das von selbst (eine Datei
+          // ist einfach da, wie bisher); darüber wartet sie auf „Datei laden".
+          // Das ist eine Frage des Wollens, keine Zustell-Grenze — angefordert wird
+          // sie in JEDER Größe.
+          if (shouldAutoRequest(channel.id, workMsg)) void fileTransport.request(workMsg);
+          // saveSpaceChatMessage feuert space-chats-changed → die Subscription laedt
+          // den Verlauf (inkl. dieser Nachricht) bereits in den State. Der Append
+          // hier ist nur das Sicherheitsnetz fuer den Fall, dass das Speichern
+          // scheiterte (Quota) — sonst stuende die Nachricht doppelt im Verlauf.
+          setChatMessages(prev => prev.some(m => m.id === workMsg.id) ? prev : [...prev, workMsg]);
+          const haus = selectedSpaceRef.current;
+          if (haus) {
+            const updated = {
+              ...haus,
+              channels: haus.channels.map(ch =>
+                ch.id === channel.id ? { ...ch, lastMessage: workMsg.text, lastMessageTime: workMsg.timestamp } : ch
+              ),
+            };
+            updateSpace(updated);
+          }
+        };
 
-    ws.onerror = () => ws.close();
-    // 1646be: Die vorgemerkte Nachfrage gehoert dieser Leitung — mit ihr endet sie.
-    ws.onclose = () => {
-      if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
-      if (lonelyRetryTimer) { clearTimeout(lonelyRetryTimer); lonelyRetryTimer = null; }
-    };
-    wsRef.current = ws;
+        // 664: Warte-Puffer erneut anlaufen — fuer jede gepufferte Nachricht,
+        // deren Sender-Key inzwischen da ist. Laeuft beim Channel-Oeffnen (Key kam
+        // an, waehrend der Channel zu war) und bei jedem Sender-Key-Eingang
+        // (retryPendingDecryptRef + senderKeysVersion-Effekt). Laeufe koennen sich
+        // ueberlappen (mehrere Key-Shares kurz nacheinander) — verarbeitet wird
+        // eine Nachricht nur, wenn DIESER Lauf sie aus dem Puffer entfernt hat
+        // (removePendingDecrypt liefert die Zahl entfernter Eintraege als
+        // Claim-Token), sonst landet sie doppelt im Verlauf.
+        // Der Key-Lookup hier nimmt `channel.id`, das Entschluesseln unten
+        // `msg.channelId` — dass beide denselben Kanal meinen, garantiert die
+        // Kanal-Bindung der Eingangstuer (nur passende Nachrichten parken
+        // ueberhaupt). Ein Bestands-Eintrag aus der Zeit davor, der einen fremden
+        // Kanal traegt, faellt beim erneuten Anlauf an der Tuer heraus — und ist mit
+        // dem `removePendingDecrypt` gleich darunter auch aus dem Puffer weg
+        // (in DIESEN Kanal war er nie zustellbar).
+        const retryPendingDecrypt = async () => {
+          // 1253: Im Puffer liegen jetzt zwei Sorten. Eine Sender-Key-Nachricht
+          // wartet auf den Key ihres AUTORS, eine MLS-Nachricht auf den eigenen
+          // Gruppen-Stand — der gilt für alle auf einmal. Darum wird er höchstens
+          // einmal je Lauf ermittelt (IndexedDB-Zugriff) und dann wiederverwendet.
+          let mlsReady: boolean | null = null;
+          const mlsGroupReady = async (): Promise<boolean> => {
+            if (mlsReady === null) {
+              try {
+                const mlsSpaceId = selectedSpaceRef.current && getActiveEncryptionMode(selectedSpaceRef.current) === 'mls'
+                  ? selectedSpaceRef.current.id
+                  : null;
+                mlsReady = mlsSpaceId
+                  ? await hasGroupForSpace(mlsSpaceId, await getMlsRegistrationId())
+                  : false;
+              } catch {
+                mlsReady = false;
+              }
+            }
+            return mlsReady;
+          };
+          for (const buffered of loadPendingDecrypt(channel.id)) {
+            const ready = buffered.mls
+              ? await mlsGroupReady()
+              : !!loadReceivedSenderKey(buffered.authorId, channel.id) ||
+                // Eigene Nachrichten aus dem Backfill (Verlaufs-Wiederherstellung)
+                // sind mit dem EIGENEN Sender-Key versiegelt.
+                (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
+            if (!ready) continue;
+            if (removePendingDecrypt(channel.id, [buffered.id]) === 0) continue;
+            await processIncomingMsg(buffered, { retry: true });
+          }
+        };
+        retryPendingDecryptRef.current = retryPendingDecrypt;
+
+        // 883: Die Gossip-Weiterleitung an EINER Stelle. Zwei Bedingungen, die
+        // frueher beide fehlten: sie laeuft nur aus `onAdmitted` (also nach
+        // bestandener Zugangs-Pruefung), und der `GossipForwardGate` deckelt die
+        // MENGE unabhaengig von jedem angreifer-gesetzten Feld (gepruefter
+        // Hop-Wert, Gedaechtnis auf der Signatur statt der frei setzbaren `id`,
+        // Token-Eimer je Verbindung — Begruendung in gossip.ts). Faellt eine
+        // Weiterleitung aus, geht nichts verloren: den Original-Frame hat der Relay
+        // ohnehin an jeden Raum-Peer geliefert, Gossip ist reine Redundanz.
+        const forwardGossip = (msg: SpaceChatMessage, incomingHop: unknown, originPeerId?: string) => {
+          if (ws.readyState !== WebSocket.OPEN || !identity) return;
+          const hopCount = gossipForwardGate.nextForwardHop(msg, incomingHop, Date.now());
+          if (hopCount === null) return;
+          ws.send(JSON.stringify({
+            type: "space-chat-gossip",
+            msg,
+            hopCount,
+            ...(originPeerId ? { originPeerId } : {}),
+          }));
+        };
+
+        // 664: Backfill fail-closed verschluesseln — gespeicherte Nachrichten
+        // liegen lokal als Klartext, duerfen den Relay aber nur als Ciphertext
+        // passieren. Die Arbeit selbst steht in `space-chats.ts` (dort greift der
+        // Smoke-Test sie), hier wird nur zusammengetragen, was am Bildschirm haengt:
+        // eigene Geraete-Id und ob der Raum auf MLS gelockt ist.
+        const backfillWireFor = (m: SpaceChatMessage) => buildBackfillWire({
+          msg: m,
+          channelId: channel.id,
+          ownDeviceId: identity?.deviceId,
+          mlsSpaceId: selectedSpaceRef.current && getActiveEncryptionMode(selectedSpaceRef.current) === 'mls'
+            ? selectedSpaceRef.current.id
+            : undefined,
+        });
+
+        // ── 1646be: Nachfragen nach Kennung statt nach Stand ────────────────────
+        //
+        // Der Digest sagt nicht mehr „mein juengstes ist X", sondern „das hier habe
+        // ich" — eine Liste von Abdruecken ueber die Nachrichten-Kennungen. Nur so
+        // laesst sich eine LUECKE ausdruecken; eine Marke ist eine Zahl, und eine Zahl
+        // kann es nicht (Begruendung und die drei Verlust-Wege in gossip.ts).
+        //
+        // Gezaehlt wird Verlauf UND Warte-Puffer: eine Nachricht, die angekommen ist,
+        // deren Sender-Schluessel aber fehlt, IST da — sonst wuerde sie bei jeder
+        // Runde erneut angefordert und belegte die Plaetze der wirklich fehlenden.
+        //
+        // FRISCH GELESEN, nicht `existingMsgs`: eine Nachfrage in Runde n muss das
+        // mitzaehlen, was Runde n-1 gebracht hat.
+        const heldForDigest = () => [
+          ...loadSpaceChatMessages(channel.id),
+          ...loadPendingDecrypt(channel.id),
+        ];
+        let digestRounds = 0;
+        // 1646bm: Der Bestand beim letzten Fragen — als MENGE, nicht als Zahl. Eine
+        // Zahl kann am Verlaufs-Deckel nicht mehr wachsen (50 rein, 50 vorn raus),
+        // und die Kette brach genau dort ab, wo sie gebraucht wird (Begruendung bei
+        // `somethingArrivedSince`).
+        let digestHeldIds: ReadonlySet<string> = new Set<string>();
+        let followUpTimer: ReturnType<typeof setTimeout> | null = null;
+        // 1646bf: Der Ausloeser. Die Entscheidung „jetzt noch einmal fragen?" liegt
+        // in `gossip.ts` und ist dort gefahren; hier haengt nur der Zeitgeber dran.
+        const digestTrigger = new DigestTrigger();
+        let lonelyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+        // 1646bg: Was die Mitglieder in DIESER Runde ueber „da ist noch mehr"
+        // gesagt haben. `null` = niemand hat etwas dazu gesagt — dann bleibt der
+        // Merker stehen, wie er steht (**S10**: keine Antwort ist keine Aussage).
+        // Ein `true` von irgendwem gewinnt: einer, der noch etwas hat, widerlegt
+        // jede Entwarnung daneben.
+        let roundGapKnown: boolean | null = null;
+
+        const sendDigest = () => {
+          if (!identity || ws.readyState !== WebSocket.OPEN) return;
+          const held = heldForDigest();
+          // 869: Die vom Nutzer gewaehlte Verlaufs-Grenze. Sie ist jetzt `wantFrom` —
+          // eine Untergrenze dessen, was GEWUENSCHT ist. Frueher wurde sie in die
+          // Marke gefaltet und behauptete damit „habe ich schon"; gemessen fehlten so
+          // 300 Beitraege dauerhaft in der Mitte. Fuer Empfaenger auf altem Stand
+          // bleibt das Falten unten stehen — sie kennen `wantFrom` nicht.
+          const floor = restoreHistoryFloor();
+          const digest = buildDigest(channel.id, loadSpaceChatMessages(channel.id), identity.deviceId, {
+            held,
+            wantFrom: gapWantFrom(held, floor, SPACE_CHAT_HISTORY_KEEP),
+          });
+          if (floor && (!digest.lastMessageTimestamp || floor > digest.lastMessageTimestamp)) {
+            digest.lastMessageTimestamp = floor;
+          }
+          digestHeldIds = heldIdSet(held);
+          roundGapKnown = null; // 1646bg: neue Runde, neue Auskunft
+          ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
+          // 1646bf: erst NACH dem wirklichen Senden — solange nichts hinausging,
+          // braucht auch niemand nachzufragen.
+          digestTrigger.noteAsked(Date.now());
+        };
+
+        /**
+         * Noch einmal fragen, nachdem ein Nachhol-Schub verarbeitet ist.
+         *
+         * Ohne das schliesst sich eine Luecke von 500 erst ueber zehn Kanal-Besuche —
+         * der 50er-Deckel je Antwort darf bleiben, aber wiederholtes Fragen muss die
+         * Luecke am Ende WIRKLICH schliessen (**P5**). Drei Riegel, damit daraus kein
+         * Sturm wird: der Abstand liegt ueber der Sperrzeit jedes Antwortenden (sonst
+         * verwerfen ihn alle), die Zahl der Runden ist gedeckelt, und gefragt wird nur
+         * weiter, wenn wirklich etwas ANGEKOMMEN ist — ein Gegenueber, das immer
+         * dasselbe schickt, beendet die Kette von selbst. „Angekommen" und nicht
+         * „mehr geworden": am Verlaufs-Deckel faellt fuer jede neue Nachricht eine
+         * alte heraus, eine Zahl bliebe also stehen (1646bm).
+         */
+        const scheduleFollowUpDigest = () => {
+          if (digestRounds >= DIGEST_MAX_ROUNDS) return;
+          if (followUpTimer) clearTimeout(followUpTimer);
+          followUpTimer = setTimeout(() => {
+            followUpTimer = null;
+            // 1646bg: Die Runde ist vorbei — erst festhalten, was sie ueber
+            // fehlende Beitraege ergeben hat, DANN ueber die naechste entscheiden.
+            // Steht das hinter den Abbruechen unten, faellt die Auskunft genau in
+            // den Faellen weg, in denen sie am meisten zaehlt: Leitung zu, oder
+            // nichts kam mehr durch.
+            if (roundGapKnown !== null) {
+              noteChannelGap(channel.id, roundGapKnown);
+              setChannelGapKnown(roundGapKnown);
+            }
+            if (ws.readyState !== WebSocket.OPEN) return;
+            // 1646bm: Angekommen, nicht laenger geworden.
+            if (!somethingArrivedSince(digestHeldIds, heldForDigest())) return;
+            digestRounds++;
+            sendDigest();
+          }, DIGEST_FOLLOWUP_MS);
+        };
+
+        /**
+         * 1646bf: Jemand ist dazugekommen, waehrend ich allein war — jetzt fragen.
+         *
+         * Der Ruf ins Leere ist der gemessene Befund: wer den Kanal oeffnet, waehrend
+         * sonst niemand drin ist, bekommt nichts und fragt auf dieser Leitung nie
+         * wieder. `DigestTrigger` entscheidet OB und WANN (samt der Begruendung,
+         * warum nicht bei jedem Zugang gefragt wird — das waere quadratisch); hier
+         * haengt nur der Zeitgeber daran, und beim Feuern wird noch einmal gefragt,
+         * ob ueberhaupt jemand da ist.
+         */
+        const notePeerChange = (peers: unknown) => {
+          const wait = digestTrigger.notePeerChange(peers, Date.now());
+          if (wait === null) return;
+          if (lonelyRetryTimer) clearTimeout(lonelyRetryTimer);
+          lonelyRetryTimer = setTimeout(() => {
+            lonelyRetryTimer = null;
+            if (ws.readyState !== WebSocket.OPEN) return;
+            if (!digestTrigger.mayAskNow()) return;
+            sendDigest();
+          }, wait);
+        };
+
+        // 1273 Schritt A: Diese Leitung meldete sich NIE an — sie ging auf und trat
+        // sofort dem Raum bei. Der Server hängt aber beide Riegel dieses Raums hinter
+        // die Sitzung (Haus-Bann 1208, Kanal-Erlaubnisliste 182k); ohne Sitzung lief
+        // die Verbindung an beiden vorbei, konnte live mitlesen und selbst senden.
+        // Jetzt dieselbe Bauart wie der Haus-Anruf (202g): erst `auth` mit
+        // Eigentums-Nachweis, dann `join` — und zwar erst nach `auth_ok`.
+        const channelAuth = attachSpaceSocketAuth(ws, identity, () => {
+          ws.send(JSON.stringify({ type: "join", roomId }));
+          void retryPendingDecrypt();
+          // Offline Catch-up: Digest senden
+          setTimeout(sendDigest, 300);
+          // 870: Angefangene große Dateien fortsetzen. Ohne das bliebe eine
+          // Übertragung, die beim Schließen der App lief, für immer stehen — die
+          // abgelegten Teile liegen ja noch da, es fragt nur niemand mehr nach.
+          // Der Transport arbeitet sie NACHEINANDER ab (die Gegenseite liefert
+          // ohnehin nur eine auf einmal aus).
+          // `shouldAutoRequest` deckt beide Gründe ab: klein genug für ungefragt —
+          // ODER der Nutzer hat sie schon einmal angetippt. Der zweite ist genau
+          // dieser Fall: eine große Datei, an der er dran war, läuft weiter, ohne
+          // dass er ein zweites Mal gefragt wird.
+          for (const m of loadSpaceChatMessages(channel.id)) {
+            if (shouldAutoRequest(channel.id, m)) void fileTransport.request(m);
+          }
+        });
+
+        ws.onmessage = (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            // 1273 Schritt A: `auth_ok`/`auth_error` gehören der Anmeldung; sie löst
+            // den Beitritt aus bzw. legt die Leitung still.
+            if (channelAuth(data)) return;
+            // 1686: Ab der Beitritts-Bestätigung darf der Sende-Weg über diese
+            // Leitung schicken (`channelLineReady`) — und eine stehengebliebene
+            // Absage „nicht verbunden" hat ihren Grund verloren.
+            if (data.type === "joined" && (data.room === undefined || data.room === roomId)) {
+              channelJoinedRef.current = ws;
+              setSendLineDown(false);
+              // 1646bf: `joined` ist die Antwort auf den EIGENEN Beitritt — ein
+              // Grundstand, kein Zugang. Sie loest darum nichts aus.
+              digestTrigger.noteRoomBaseline(data.peers);
+              return;
+            }
+            // 1646bf: Hier wurde `peer_joined` bisher verworfen, bevor irgendetwas
+            // anderes geschah — und genau das war der Befund: kommt spaeter jemand
+            // dazu, der antworten koennte, loeste das nichts aus.
+            if (data.type === "peer_joined" || data.type === "peer_left") {
+              if (data.room === undefined || data.room === roomId) notePeerChange(data.peers);
+              return;
+            }
+            if (data.type === "joined") return;
+
+            // 1197: Die Zeit-Sperre steht jetzt AN IHREM ORT — statt des Schreibfelds
+            // im Kanal, mit Frist und dem Grund des Hauses, und sie bleibt stehen,
+            // solange sie läuft (P14). Diese Nachricht kommt darum nur noch im Rennen
+            // vor (gesperrt, während der Kanal offen ist); sie frischt den Hinweis
+            // auf, statt kurz aufzublitzen.
+            // Den Dauer-Bann sagt der Server seit 1197 gar nicht mehr an — wer
+            // dauerhaft ausgesperrt ist, sieht das Haus nicht mehr, statt es
+            // gesperrt zu sehen.
+            if (data.type === "soft_block_blocked") {
+              void refreshMySoftBlocks();
+              return;
+            }
+
+            // ── Direkte Nachricht ──
+            if (data.type === "space-chat-msg" && data.msg) {
+              // Schon hier durch die Eingangstür, nicht erst in processIncomingMsg:
+              // ein missgebildeter, übergroßer oder fremd-kanaliger Frame kostet so
+              // keine eingeplante Arbeit. Weitergereicht wird ohnehin nur die
+              // geprüfte Form — `processIncomingMsg` schickt sein eigenes `msg` in
+              // den Forward, nie das rohe `data.msg`.
+              const msg = acceptIncomingWire(data.msg, channel.id);
+              if (!msg) return;
+              // 883: Die Weiterleitung hängt jetzt an der Zugangs-Prüfung (Callback
+              // statt Aufruf direkt hier) — ein direkter Frame ist Hop 0, weiter
+              // geht er als Hop 1. `originPeerId` ist bei uns entstandene Info.
+              processIncomingMsg(msg, {
+                onAdmitted: (admitted) => forwardGossip(admitted, 0, identity?.deviceId),
+              });
+              return;
+            }
+
+            // ── Gossip-Nachricht ──
+            if (data.type === "space-chat-gossip" && data.msg) {
+              // Kanal-Bindung wie beim direkten Frame: ein Fremd-Kanal-Eintrag darf
+              // gar nicht erst in die Weiterleitung geraten — sonst faechert dieser
+              // Client ihn noch an alle Raum-Peers, die ihn ebenfalls verwerfen.
+              const msg = acceptIncomingWire(data.msg, channel.id);
+              if (!msg) return;
+              if (seenSet.has(msg.id)) return; // Bereits gesehen
+              // 883: den Hop-Wert und den durchgereichten `originPeerId` HIER aus
+              // dem Frame lösen — beide sind von draußen gesetzt: den Hop prüft der
+              // Gate (nur ganze Zahl >= 0 unter MAX_HOP_COUNT), den originPeerId
+              // kappt `sanitizeOriginPeerId` auf Geräte-ID-Länge, damit die
+              // Weiterleitung nicht beliebige fremde Daten an alle Raum-Peers
+              // spiegelt. Fehlt hopCount ganz (Alt-Client), gilt Hop 0 wie bisher.
+              const incomingHop = data.hopCount ?? 0;
+              const originPeerId = sanitizeOriginPeerId(data.originPeerId);
+              processIncomingMsg(msg, {
+                onAdmitted: (admitted) => forwardGossip(admitted, incomingHop, originPeerId),
+              });
+              return;
+            }
+
+            // ── Digest von anderem Peer → Backfill senden ──
+            // 831: Bremse gegen Wiederhol-Last. Der randomBackfillDelay unten streut
+            // nur gegen Server-Sync-Stuerme, nicht gegen den Burst EINES Peers; und
+            // `requesterId` ist ungeprueft (der Relay reicht Digest-Frames roh an
+            // alle Raum-Peers durch). `backfillThrottle` deckelt beides: Sperrzeit je
+            // requesterId + globaler In-Flight-Deckel (Details in gossip.ts).
+            if (data.type === "space-chat-digest" && data.requesterId && identity && data.requesterId !== identity.deviceId) {
+              const requesterId = String(data.requesterId);
+              if (!backfillThrottle.tryAcquire(requesterId, Date.now())) return;
+              const delay = randomBackfillDelay();
+              setTimeout(() => {
+                void (async () => {
+                  try {
+                    if (ws.readyState !== WebSocket.OPEN) return;
+                    const myMsgs = loadSpaceChatMessages(channel.id);
+                    // 1646be: Traegt der Digest eine Abdrucks-Liste, wird nach
+                    // KENNUNG geantwortet — geschickt wird, was darin fehlt, egal wo
+                    // im Verlauf es sitzt. Fehlt sie (Anfragender auf altem Stand
+                    // oder Liste unbrauchbar/ueberlang), gilt die alte Marke weiter;
+                    // einen Stichtag gibt es nicht.
+                    //
+                    // 1646bg: Der Antwortende sagt dazu, ob er NOCH MEHR hat, das
+                    // dem Anfragenden fehlt. Nur so kann dessen App ueberhaupt
+                    // wissen, dass etwas fehlt — und nur dann darf sie aufhoeren,
+                    // „nichts Neues" zu sagen (**P16**). Auf dem alten Weg (kein
+                    // `have` im Digest) bleibt das Feld WEG statt `false` zu sein:
+                    // dort ist es unbekannt, und eine Unbekannte als Entwarnung zu
+                    // schicken waere genau die Luege, um die es geht (**S10**).
+                    const haveSet = parseHaveSketch(data.have);
+                    const answer = haveSet
+                      ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
+                      : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), beyond: null };
+                    const missing = answer.send;
+                    if (missing.length === 0) return;
+                    // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
+                    // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
+                    // ohne Key des Autors wird sie ausgelassen, nie Klartext).
+                    //
+                    // EIN FRAME PRO NACHRICHT, nicht alle in einem. Frueher gingen
+                    // alle 50 (`BACKFILL_MAX`) zusammen raus — das war nur deshalb
+                    // harmlos, weil der Backfill die Medien-Bytes verlor und ein
+                    // Frame ~50 KB blieb. Jetzt reisen sie wieder mit: gemessen
+                    // ~5,3 MiB fuer ein 3-MB-Foto, also sprengen schon ~19 Fotos die
+                    // 100-MiB-Frame-Decke des Relays (ws-`maxPayload`, Default). Der
+                    // Relay wirft dann den GANZEN Frame weg und schliesst die
+                    // Verbindung — auch die Textnachrichten darin kaemen nicht an,
+                    // und der Absender verlaere seine Chat-Verbindung. Einzeln bleibt
+                    // jeder Frame unter der Decke, aus demselben Grund wie im
+                    // Live-Sendepfad: eine EINZELNE Nachricht ist durch die
+                    // 50-MB-Warnschwelle beim Anhaengen gedeckelt (~89 MB versiegelt).
+                    // Nebenbei haelt der Sender nie mehr als eine versiegelte
+                    // Nachricht im Speicher statt aller 50. Der Empfaenger merkt
+                    // nichts: er verarbeitet `messages` je Frame, das Feld bleibt eine
+                    // Liste (auch fuer Alt-Clients).
+                    //
+                    // 1646be: Ein Ausgelassener (kein Sender-Schluessel → `null`)
+                    // kostet einen der 50 Plaetze, blockiert aber nichts mehr — es
+                    // gibt keine Marke, die ueber ihn hinwegrueckt. Er steht in
+                    // keinem Abdruck, die naechste Runde findet ihn also wieder, und
+                    // geschlossen wird die Stelle, sobald ein Mitglied mit dem
+                    // Schluessel antwortet (Begruendung bei `computeGapBackfill`).
+                    //
+                    // 1646bp: Die Nachrichten-Rahmen tragen KEIN Urteil mehr. Was
+                    // der Anfragende wissen will („fehlt mir noch etwas?"), steht
+                    // erst fest, wenn diese Schleife durch ist — vorher ist nur
+                    // bekannt, was ausgewaehlt wurde, und genau diese Verwechslung
+                    // hat gemessen eine Entwarnung verschickt, waehrend 20 Beitraege
+                    // ausgelassen wurden (Begruendung bei `gapStillMissing`).
+                    let skipped = 0;
+                    for (const m of missing) {
+                      const w = await backfillWireFor(m);
+                      if (!w) { skipped++; continue; }
+                      if (ws.readyState !== WebSocket.OPEN) return;
+                      ws.send(JSON.stringify({
+                        type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId,
+                      }));
+                    }
+                    // Jetzt — und keinen Schritt frueher — ist die Auskunft wahr.
+                    // Sie geht auch dann hinaus, wenn ueberhaupt kein Rahmen
+                    // hinausging (alles ausgelassen): sonst bliebe eine falsche
+                    // Entwarnung der Vorrunde unwidersprochen stehen. Auf dem alten
+                    // Weg (kein `have` im Digest) bleibt sie WEG statt `false` zu
+                    // sein — dort ist sie unbekannt (**S10**).
+                    if (answer.beyond !== null && ws.readyState === WebSocket.OPEN) {
+                      ws.send(JSON.stringify({
+                        type: BACKFILL_END_TYPE, channelId: channel.id, targetId: requesterId,
+                        more: gapStillMissing(answer.beyond, skipped),
+                      }));
+                    }
+                  } finally {
+                    // Slot IMMER freigeben — auch bei fruehem return (WS zu, nichts
+                    // fehlend) oder Fehler im Bau. Sonst leckt der In-Flight-Deckel.
+                    backfillThrottle.release();
+                  }
+                })();
+              }, delay);
+              return;
+            }
+
+            // ── Backfill empfangen ──
+            // 861: `data.messages` ist voll angreifer-kontrolliert und der Relay
+            // reicht den Frame roh an alle Raum-Peers durch (kein Rate-Limit, kein
+            // pruefbarer Absender im Frame). Drei Grenzen statt der frueheren rohen
+            // fire-and-forget-Schleife:
+            //   - Laengen-Grenze: auf BACKFILL_MAX kappen. Kein legitimer Sender
+            //     schickt je mehr (computeBackfill deckelt darauf, der Sendepfad
+            //     verschickt sogar EINE Nachricht pro Frame) — ein groesseres Array
+            //     ist Missbrauch.
+            //   - Serialisiert + Warteschlangen-Deckel via BackfillReceiveLimiter:
+            //     statt N nebenlaeufiger Decrypts (Main-Thread-Flut aus EINEM Frame)
+            //     genau EINE Nachricht nach der anderen ueber ALLE Frames dieser
+            //     Verbindung; ueber dem Deckel wird der Batch verworfen (kein
+            //     unbegrenzter Speicher-Puffer). Details in gossip.ts.
+            // ── 870: Stück-Verkehr für große Dateien ──
+            // Beide Frames gehen durch eine eigene Eingangstür (`acceptFileWant`/
+            // `acceptFileChunk`, space-chat-files.ts) — Kanal-Bindung, Feld-Prüfung
+            // und Größen-Decke wie bei `acceptIncomingWire`. Der Relay streut die
+            // Frames an alle im Raum; wen es nichts angeht, verwirft sie dort.
+            if (data.type === FILE_WANT_TYPE) {
+              const want = acceptFileWant(data, channel.id);
+              if (want) void fileTransport.handleWant(want);
+              return;
+            }
+            if (data.type === FILE_CHUNK_TYPE) {
+              const chunk = acceptFileChunk(data, channel.id, identity?.deviceId ?? "");
+              if (chunk) void fileTransport.handleChunk(chunk);
+              return;
+            }
+
+            // 1646bp: Das Urteil einer Nachhol-Antwort kommt in einem eigenen
+            // Rahmen, NACH den Nachrichten — vorher weiss der Antwortende es selbst
+            // noch nicht (Begruendung bei `gapStillMissing`).
+            if (data.type === BACKFILL_END_TYPE && identity && data.targetId === identity.deviceId) {
+              roundGapKnown = mergeGapReport(roundGapKnown, data.more);
+              // Auch von hier aus vormerken: laesst ein Antwortender ALLES aus, kommt
+              // kein einziger Nachrichten-Rahmen, und ohne das hier wuerde die
+              // Auskunft nie festgehalten — der Merker bliebe auf dem Stand der
+              // Vorrunde stehen. Der Zeitgeber wird dabei zurueckgesetzt, feuert also
+              // weiterhin erst nach dem zuletzt verarbeiteten Stueck; ob dann wirklich
+              // noch einmal gefragt wird, entscheidet der Fortschritts-Blick dort.
+              scheduleFollowUpDigest();
+              return;
+            }
+            if (data.type === "space-chat-backfill" && Array.isArray(data.messages) && identity && data.targetId === identity.deviceId) {
+              // 1646bg/1646bp: Ein `more` am NACHRICHTEN-Rahmen kommt nur noch von
+              // einem Absender auf altem Stand — wir selbst haengen es seit 1646bp
+              // an den Abschluss-Rahmen, weil es vorher nicht stimmt. Gelesen wird
+              // es trotzdem weiter: es ist seine Auskunft, und `mergeGapReport`
+              // behandelt sie wie jede andere (ein `true` gewinnt, Schweigen sagt
+              // nichts). Ein Alt-Absender kann damit hoechstens zu frueh entwarnen —
+              // genau der Befund, und gegen den hilft nur, dass ER umzieht.
+              roundGapKnown = mergeGapReport(roundGapKnown, data.more);
+              const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
+              // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
+              // O(1) ueber `.length` ohne Kopie — enc.ct bzw. mls.msg dominieren.
+              const enqueued = backfillReceiveLimiter.enqueue(
+                batch,
+                (m) => (m?.enc?.ct?.length ?? 0) + (m?.mls?.msg?.length ?? 0),
+                // 1646be: Nach jedem verarbeiteten Stueck die naechste Runde
+                // vormerken (der Timer wird dabei zurueckgesetzt, es feuert also eine
+                // Runde nach dem LETZTEN Stueck). Ob wirklich gefragt wird, entscheidet
+                // der Fortschritts-Blick dort.
+                async (m) => { await processIncomingMsg(m); scheduleFollowUpDigest(); },
+              );
+              if (!enqueued) {
+                console.warn("[space-chat] dropping backfill batch — receive queue saturated", { channelId: channel.id });
+              }
+              return;
+            }
+          } catch { /* ignore */ }
+        };
+
+        ws.onerror = () => ws.close();
+        // 1646be: Die vorgemerkte Nachfrage gehoert dieser Leitung — mit ihr endet sie.
+        ws.onclose = () => {
+          if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
+          if (lonelyRetryTimer) { clearTimeout(lonelyRetryTimer); lonelyRetryTimer = null; }
+          // 1684: Only the CURRENT line stands in the refs. When it falls they
+          // no longer point at a dead line — the readers do ask `readyState`
+          // anyway, but a ref pointing at rubbish is the next bug hunt.
+          if (wsRef.current === ws) wsRef.current = null;
+          if (channelJoinedRef.current === ws) channelJoinedRef.current = null;
+        };
+        wsRef.current = ws;
+        return ws;
+      },
+      socketOf: (line) => line,
+      // **P14**: For as long as it is gone, it stands above the history.
+      onStateChange: (state) => setChannelLineDown(state === "down"),
+    });
 
     // 1175c: Sender-Key reconcilen, sobald der Channel offen ist — eigenes
     // Hauptgerät erzeugt den Key falls noch keiner existiert, und verteilt ihn
@@ -6402,7 +6485,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         members: selectedSpace.members,
       }).catch(err => console.warn("[sender-keys] reconcile on channel open failed", err));
     }
-  }, [selectedSpace, identity]);
+  }, [selectedSpace, identity, closeChannelLine]);
 
   // 1175c: Wenn dieses Geraet auf Hauptgeraet gewechselt wird (oder neu als
   // Hauptgeraet markiert wird), rotieren wir die Sender-Keys aller offenen
@@ -6788,10 +6871,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Cleanup WebSocket on unmount
   useEffect(() => {
     return () => {
-      if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+      closeChannelLine();
       closeSpaceMeta();
     };
-  }, [closeSpaceMeta]);
+  }, [closeSpaceMeta, closeChannelLine]);
 
   // 1097: Die Todesnachricht kann eintreffen, WÄHREND das Haus offen ist und ein
   // Chat-Raum oder ein Anruf läuft. Die Sperren verhindern dann nur, dass etwas
@@ -6803,14 +6886,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const onDied = (ev: Event) => {
       const spaceId = (ev as CustomEvent<{ spaceId?: string }>).detail?.spaceId;
       if (!spaceId || selectedSpace?.id !== spaceId) return;
-      if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+      closeChannelLine();
       closeSpaceMeta();
       spaceCallManagerRef.current?.leave();
       setOpenChannel(null);
     };
     window.addEventListener(SPACE_DIED_EVENT, onDied);
     return () => window.removeEventListener(SPACE_DIED_EVENT, onDied);
-  }, [selectedSpace?.id, closeSpaceMeta]);
+  }, [selectedSpace?.id, closeSpaceMeta, closeChannelLine]);
 
   // 1291m: EIN HAUS, DAS DIESES GERÄT NICHT MEHR HAT, BLEIBT NICHT AUF DEM
   // SCHIRM STEHEN.
@@ -6836,7 +6919,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (view !== "detail" || !selectedSpace) return;
     if (spaces.some(s => s.id === selectedSpace.id)) return;
-    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    closeChannelLine();
     closeSpaceMeta();
     spaceCallManagerRef.current?.leave();
     setOpenChannel(null);
@@ -7009,11 +7092,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (openChannel) {
       markChannelRead(openChannel.id, chatMessages[chatMessages.length - 1]?.timestamp);
     }
-    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-    // 870: Laufende Stück-Übertragungen enden mit dem Kanal. Die abgelegten
-    // Teile bleiben liegen — beim nächsten Öffnen geht es dort weiter.
-    fileTransportRef.current?.dispose();
-    fileTransportRef.current = null;
+    // The grip ends the rebuild AND the chunk traffic (870: the stored parts
+    // stay lying, the next opening continues from there).
+    closeChannelLine();
     setFileProgress({});
     setFileTooBig({});
     retryPendingDecryptRef.current = null; // 664: Anlauf nur bei offenem Channel
@@ -10915,6 +10996,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die
                         Meldung beim Erscheinen stumm. */}
                     <LiveRegion tone="polite" className="px-4 pt-3 shrink-0">
+                      {/* 1684 (**P14**): The channel line is gone right now.
+                          Until 1684 NOTHING stood here, and the line did not come
+                          back by itself either — the person saw a quiet channel
+                          instead of a broken one (measured 1684c). Tone
+                          `warning`, because it is a STATE that holds right now
+                          and not a refusal of a button press (0.1.12); the
+                          refusal under the input field (1686) says something
+                          else — that one is about one particular send, this box
+                          about the channel. It stands RIGHT AT THE TOP:
+                          everything below it can be a state from an hour ago, and
+                          that is the consequence it announces (0.1.59). It does
+                          not displace the other two — each of them says something
+                          it does not say, and it explains neither. */}
+                      {channelLineDown && (
+                        <NoticeBox tone="warning" icon={<CloudOff size={14} aria-hidden="true" />}>
+                          <p>{t('spaces.channelLineDown')}</p>
+                        </NoticeBox>
+                      )}
                       {mlsLeafPending && (
                         <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
                           <p>{t('spaces.mlsLeafPendingWarning')}</p>

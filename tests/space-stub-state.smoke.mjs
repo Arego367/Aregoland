@@ -181,7 +181,12 @@ const F2 = "AC-FOUNDER-ZWEITGERAET";
      "and only once the house is really gone from this device's list");
   ok(/setSelectedSpace\(null\);/.test(body) && /setView\("list"\);/.test(body),
      "then the screen goes back to the list — the tiles were still buttons");
-  ok(/wsRef\.current\.close\(\)/.test(body) && /metaWsRef\.current\.close\(\)/.test(body),
+  // Since 1671 (meta) and 1684 (channel) both lines REBUILD themselves, and
+  // closing their socket by hand would start that rebuild instead of ending it.
+  // So what has to stand here is the two grips, not the two `close()` calls —
+  // and this check had to move with them, or it would go on measuring a
+  // spelling that no longer means „the line falls" (**S12**).
+  ok(/closeChannelLine\(\)/.test(body) && /closeSpaceMeta\(\)/.test(body),
      "and the open lines fall with it (chat and meta), not just the picture");
   ok(/spaceCallManagerRef\.current\?\.leave\(\);/.test(body) && /setOpenChannel\(null\);/.test(body),
      "a running call is left and an open channel closed");

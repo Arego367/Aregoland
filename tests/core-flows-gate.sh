@@ -7986,6 +7986,52 @@ SMOKE_TESTS=(
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
   tests/persistent-socket.smoke.mjs
+  # THE CHANNEL LINE THAT STAYS UP (1684, Card 6.130 — P14, P16, S12). The run
+  #        above measures the rebuild ITSELF; this one measures the WIRING of its
+  #        third caller, and nothing of the first is repeated. The gap it closes:
+  #        `connectToChannel` had no rebuild at all — the chat of a member who
+  #        lost the network for a moment stood still until they closed the channel
+  #        and opened it again, and NOTHING said so (measured 1684c: 0 hits on
+  #        `onclose` and on every `'close'` listener form, against 10 on
+  #        `metaWsRef` as the counter-probe).
+  #        WHY IT IS READ OFF THE SOURCE: `connectToChannel` is 800 lines inside a
+  #        15k-line screen, reachable from node through neither an import nor a
+  #        render. Same line as `space-stub-state.smoke.mjs` — what is real logic
+  #        is DRIVEN (the cap, H7), the wiring is held down by reading the one
+  #        file it lives in. And because that file is a `.tsx` full of German
+  #        comments and German UI strings, everything is counted over CODE with
+  #        comments and string literals stripped; the stripper is not assumed to
+  #        work but PROVEN on this very file (H0), on a call that stands once in
+  #        the prose and nowhere in the code.
+  #        THE ASSURANCES nobody else carries: the line is kept open by the
+  #        SHARED rebuild and only once (H1); no bare `wsRef.current.close()`
+  #        survives anywhere — with a rebuild behind it that call STARTS the line
+  #        instead of ending it, and all five teardown places take the one grip
+  #        (H2, **S12**); the state reaches the screen and the branch can be
+  #        switched off to prove it (H3, **P14**); no handler of the line reads
+  #        `selectedSpace` out of its closure, which after the third rebuild
+  #        answers from a state of an hour ago (H4); the three brakes, the socket
+  #        and the file transport are rebuilt WITH the line while the SeenSet is
+  #        NOT — a fresh one would put every backfilled message into the channel a
+  #        second time (H5/H6); and the channel's own cap is shorter than the
+  #        shared five minutes, because this is the only one of the three lines a
+  #        person LOOKS AT while it is gone (H7, driven against
+  #        `reconnect-plan.ts`: 60 attempts an hour instead of 1200, first wait
+  #        unchanged, and a line that really stood still starts over). H8 holds
+  #        down the sentence that BECAME untrue with this change — „Schließ den
+  #        Kanal und öffne ihn wieder" — in German and in all 26 others.
+  #        Measured: healthy 60 checks green. Eleven mutants, each reverted and
+  #        the reset checked with `diff`, each dying at its OWN check: no rebuild
+  #        -> H1; one teardown place keeps the bare close -> H2; state callback
+  #        dropped -> H3; `false &&` in front of the notice -> H3; one handler
+  #        back on the closure -> H4; a per-line brake hoisted out -> H5; SeenSet
+  #        moved in -> H6; cap set back to five minutes -> H7; cap declared but
+  #        not handed over -> H7; the untrue sentence back -> H8; and the
+  #        stripper made a no-op -> H0. One that MUST stay green: four inner
+  #        names renamed throughout the builder -> 60 of 60 green.
+  #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
+  #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
+  tests/kanal-leitung-wiederaufbau.smoke.mjs
   # DIE SONDE AN DER ZUSTELL-TUER (1825, Card 0.68 — P16, R10, S14). Die Tuer
   #        (`delivery-pipeline.ts`; ihre Antworten misst
   #        `delivery-pipeline.smoke.mjs`, ihre Benutzung

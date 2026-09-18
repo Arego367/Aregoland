@@ -70,11 +70,14 @@
  *
  * ── WOFÜR DAS HIER STEHT UND NICHT IM MLS-EMPFÄNGER ────────────────────────
  *
- * Die Haus-Meta-Leitung hat heute GAR KEINEN Wiederaufbau (`connectSpaceMeta` in
- * `SpacesScreen.tsx`) — sie stirbt bei jedem Netz-Aussetzer bis zum nächsten
- * Öffnen des Hauses. Das ist Deckblatt 1671, und dort soll nicht derselbe Sturm
- * ein zweites Mal gebaut werden. Darum kennt diese Datei kein MLS und kein Haus,
- * sondern nur Zeitabstände.
+ * Two more lines had NO rebuild at all: the house meta line (`connectSpaceMeta`,
+ * cover sheet 1671) and the channel line (`connectToChannel`, 1684), both in
+ * `SpacesScreen.tsx` — each died on every network hiccup until the person opened
+ * the house or the channel again. Both run this beat now, and the same storm was
+ * not to be built a second time for either. That is why this file knows no MLS
+ * and no house, only intervals. How the beat is HUNG onto a socket is one floor
+ * down, in `persistent-socket.ts`; the channel is the one caller that overrides
+ * the cap, and its reason stands with it.
  */
 
 /** Erster Abstand nach einem Abbruch. Bewusst unverändert gegenüber dem festen
