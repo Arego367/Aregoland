@@ -32,7 +32,7 @@
  */
 
 import { NOTIFICATION_TAP_PROBE_EVENT } from "@/app/lib/notification-target";
-import { showAppToast } from "@/app/lib/app-toast";
+import { showAppToast, isAppToastShowing } from "@/app/lib/app-toast";
 import { applyVersionUpdate, checkForNewerVersionNow } from "@/app/lib/version-sync";
 import i18n from "@/i18n/i18n";
 
@@ -42,13 +42,49 @@ import i18n from "@/i18n/i18n";
  * The shell repeats an unacknowledged target on every "frontend is ready"
  * until its deadline, so this listener fires more than once for the same tap.
  * That is wanted — it is what gives a person who was not looking a second
- * chance to see it — and it does not stack: the toast channel drops a notice
- * whose text and type already stand on screen.
+ * chance to see it once the first notice has faded.
+ *
+ * IT MUST NOT STACK, AND THE CHANNEL DOES NOT DO THAT FOR US (2037ad). The
+ * toast channel drops a repeat whose text and type already stand on screen —
+ * but it skips that check entirely for a notice carrying buttons, on purpose:
+ * a child's request needs each copy answered. Ours only happens to carry a
+ * button, so the exemption fits it badly. Measured before this guard: one
+ * unreadable tap, four deliveries, **three** notices on screen — `MAX_TOASTS`,
+ * not restraint. And because the overflow rule drops a button-LESS notice
+ * first, those three copies pushed unrelated notices out of the channel before
+ * they pushed out each other. One repeated tap could take the screen over.
+ *
+ * So this module keeps its own word instead of leaning on another module's
+ * rule: while either of its two sentences stands, it says nothing more. Once
+ * the notice has faded, a later repeat shows again — the same second chance
+ * the button-less branch always had.
  */
+/**
+ * A notice is being prepared or stands on screen. Module-level and not per
+ * listener: there is one screen, however often the inbox is hung up.
+ */
+let speaking = false;
+
 export function initOutdatedNotificationTargetNotice(): () => void {
   const onProbe = (ev: Event) => {
     const detail = (ev as CustomEvent<{ outcome?: string }>).detail;
     if (detail?.outcome !== "undecodable") return;
+
+    // Already said? Then there is nothing to add and nothing to look up — the
+    // version question is skipped with the sentence, because the shell repeats
+    // an unacknowledged tap until its deadline and every repeat would otherwise
+    // cost a fetch as well as a line.
+    //
+    // TWO guards, and the second is the one that actually holds under a burst:
+    // the sentence goes up only AFTER the version question comes back, so
+    // repeats arriving inside that gap would all find an empty screen and all
+    // queue a notice. `speaking` closes the gap; the on-screen check takes over
+    // once the notice really stands, and both fall away when it fades — which
+    // is what keeps the second chance for someone who was not looking.
+    const plain = i18n.t("version.tapTargetUnknown");
+    const ready = i18n.t("version.tapTargetUnknownReady");
+    if (speaking || isAppToastShowing(plain) || isAppToastShowing(ready)) return;
+    speaking = true;
 
     // Look first, then speak: what we say depends on what the looking found.
     // A failed look is not a reason to stay silent — the person still needs to
@@ -59,7 +95,7 @@ export function initOutdatedNotificationTargetNotice(): () => void {
       .then((newerStands) => {
         if (newerStands) {
           showAppToast({
-            text: i18n.t("version.tapTargetUnknownReady"),
+            text: ready,
             type: "warning",
             durationMs: 15_000,
             actionLabel: i18n.t("version.updateRequiredCta"),
@@ -68,11 +104,14 @@ export function initOutdatedNotificationTargetNotice(): () => void {
           return;
         }
         showAppToast({
-          text: i18n.t("version.tapTargetUnknown"),
+          text: plain,
           type: "warning",
           durationMs: 15_000,
         });
-      });
+      })
+      // Cleared as soon as the notice stands (or failed to): from here the
+      // on-screen check is the guard, and it lets go by itself when it fades.
+      .finally(() => { speaking = false; });
   };
 
   window.addEventListener(NOTIFICATION_TAP_PROBE_EVENT, onProbe);

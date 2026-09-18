@@ -333,6 +333,62 @@ test('Unlesbares Ziel: der Mensch erfährt davon, statt ins Leere zu tippen', as
   await expect(page.getByText(anfang, { exact: false })).toBeVisible({ timeout: 15_000 });
 });
 
+/** Vier Zustellungen EINES unlesbaren Taps — so wiederholt die Hülle bis zur Frist. */
+async function vierMalUnlesbar(page: any) {
+  await page.evaluate(() => {
+    for (let i = 0; i < 4; i++) {
+      window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+        // Derselbe Tap, vier Mal — `tid` bleibt gleich, wie bei der Hülle.
+        detail: { target: '{"screen":"etwas-aus-einer-neueren-huelle"}', tid: 8001, replayed: i > 0 },
+      }));
+    }
+  });
+  await page.waitForTimeout(3000);
+}
+
+/** Der gemeinsame erste Satz beider Zweige — zählt Hinweise, egal welcher greift. */
+function ersterSatz(): string {
+  const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf-8'));
+  return (de.version.tapTargetUnknown as string).split('.')[0];
+}
+
+test('Unlesbares Ziel: vier Zustellungen, EIN Hinweis — ohne neuere Fassung', async ({ page }) => {
+  // 2037ad, Zweig A. Hier hielt es schon, weil der Toast-Kanal einen
+  // text-gleichen Hinweis OHNE Knöpfe selbst verwirft.
+  await page.goto('/');
+  await page.waitForFunction(
+    () => (document.getElementById('root')?.childElementCount ?? 0) > 0, { timeout: 20_000 });
+  await vierMalUnlesbar(page);
+  await expect(page.getByText(ersterSatz(), { exact: false })).toHaveCount(1);
+});
+
+test('Unlesbares Ziel: vier Zustellungen, EIN Hinweis — auch mit neuerer Fassung', async ({ page }) => {
+  // 2037ad, Zweig B, der gemessene Fehler: Der Hinweis trägt hier einen Knopf,
+  // und der Dupe-Schutz des Kanals überspringt Aktions-Toasts ABSICHTLICH — eine
+  // Kind-Anfrage braucht jede ihre Antwort. Gemessen waren es drei Kopien
+  // (MAX_TOASTS), und weil der Überlauf knopflose Hinweise zuerst verdrängt,
+  // hätte ein einziger wiederholter Tap den Kanal übernommen.
+  //
+  // Zweig B wird über den ECHTEN Weg erzwungen: Der Server meldet einen anderen
+  // Bundle-Commit, das ist genau die Drift, an der `state !== 'ok'` hängt.
+  await page.route('**/version', (route: any) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ buildCommit: 'f'.repeat(40), channel: 'live', buildTime: null }),
+  }));
+
+  await page.goto('/');
+  await page.waitForFunction(
+    () => (document.getElementById('root')?.childElementCount ?? 0) > 0, { timeout: 20_000 });
+  await vierMalUnlesbar(page);
+
+  const satz = ersterSatz();
+  await expect(page.getByText(satz, { exact: false })).toHaveCount(1);
+  // Und es ist wirklich Zweig B — sonst misst der Test den Zweig, der ohnehin hielt.
+  const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf-8'));
+  await expect(page.getByText(de.version.tapTargetUnknownReady as string, { exact: false })).toHaveCount(1);
+});
+
 test('Web-Kaltstart: Ziel kommt aus dem Adress-Fragment und wird sofort gestrichen', async ({ page }) => {
   // So öffnet der Service Worker die App, wenn sie ganz zu war (sw.ts,
   // `notificationclick` → `openWindow`): das Ziel hängt am Fragment, weil

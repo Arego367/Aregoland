@@ -100,6 +100,21 @@ export function hideAppToast(id?: number): void {
   emit();
 }
 
+/**
+ * Steht gerade ein Toast mit genau diesem Text auf dem Schirm?
+ *
+ * Für Aufrufer, die ihren eigenen Hinweis nicht stapeln wollen. Der
+ * Dupe-Schutz oben greift bei Aktions-Toasts BEWUSST nicht — eine Kind-Anfrage
+ * mit Knöpfen braucht jede ihre Antwort. Ein Hinweis, der nur zufällig einen
+ * Knopf trägt, braucht das nicht, und ohne diese Frage stapelte er sich bis
+ * `MAX_TOASTS` (2037ad, gemessen: drei Kopien aus einem einzigen Anlass).
+ * Wer das nicht will, fragt hier und entscheidet selbst — die Regel des Kanals
+ * bleibt, wie sie ist.
+ */
+export function isAppToastShowing(text: string): boolean {
+  return toasts.some((t) => t.text === text);
+}
+
 /** Für den AppToastHost: auf Stapel-Änderungen hören. Liefert den Unsubscriber. */
 export function subscribeAppToast(listener: AppToastListener): () => void {
   listeners.add(listener);
