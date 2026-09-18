@@ -6624,6 +6624,24 @@ SMOKE_TESTS=(
   #        hold the way there and back; this one the target set. Counter-probe
   #        per half and the mutants stand in the file's head.
   tests/termin-mensch.smoke.mjs
+  # DER TERMIN ERREICHT, WEN DER NUTZER EINLAEDT (1389 — P16, P14, S15). Die
+  #        drei Eintraege darueber halten Hinweg, Rueckweg und Zielmenge; dieser
+  #        haelt, DASS ueberhaupt etwas losgeht. DER BEFUND: neue Termine tragen
+  #        „Privat" von Haus aus (484), und „Privat" ohne Freigabe-Liste hiess
+  #        „bleibt auf diesem Geraet" — ein Gruppen-Termin mit einem Kind darauf
+  #        erreichte niemanden, waehrend im Detail „Ausstehend" am Namen stand.
+  #        Genau die Bruchart, gegen die dieses Netz steht: still kaputt, und
+  #        die Anzeige sagte das Gegenteil. Der Schalter regelt seit 1389 den
+  #        INHALT; wer eingeladen ist, bekommt den Termin, und wer nicht
+  #        freigegeben ist, bekommt ihn als blosses Zeitfenster.
+  #        Prueft: die eine Entscheidungs-Stelle (`inviteTargets`), dass die
+  #        Maske den zurueckhaltenden Zustand nicht mehr bauen kann
+  #        (`shieldWhitelist`), dass der Bestand trotzdem liegen bleibt (S15)
+  #        und im Detail ehrlich dasteht (P14).
+  #        WIE VERLAESSLICH: heil gruen; 5 Mutanten (M1-M5 im Kopf der Datei)
+  #        je einzeln ROT an ihrer Zusicherung. Kuratiert: laedt App-Code,
+  #        braucht tsx.
+  tests/termin-einladung-geht-raus.smoke.mjs
   # UND DER KREIS HAELT JETZT SO LANGE WIE DAS 1:1 (1758, Schritte B bis D).
   #        Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`, beim Namen
   #        genannt, damit ein spaeter eingeschobener Eintrag diesen Verweis nicht

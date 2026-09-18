@@ -65,7 +65,7 @@ import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments
 import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
-import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { loadContactNotes } from "@/app/lib/contact-notes";
@@ -2358,20 +2358,16 @@ export default function CalendarScreen({
     setDuplicating(false);
 
     // Helper: dispatch invite events to new invitees.
-    // Privacy-Shield (1179):
-    //   shielded && shieldedRecipients === undefined → Lite: kein Dispatch.
-    //   shielded && shieldedRecipients defined        → Voll: Dispatch, App.tsx routet
-    //                                                   pro Empfänger Voll vs blocked-only.
-    //   !shielded                                     → Voll-Invite an alle.
+    // WER den Termin bekommt, steht in `inviteTargets` (1389) — hier und im
+    // Haupt-Pfad unten dieselbe Frage, darum dieselbe Stelle. „Privat"
+    // (`shielded`) hält die Zustellung nicht mehr zurück; die Whitelist
+    // entscheidet je Empfänger Voll-Invite vs blocked-only (App.tsx routet).
     const notifyInvitees = (forEvent: CalendarEvent) => {
       if (!myDeviceId) return;
-      if (forEvent.shielded && forEvent.shieldedRecipients === undefined) return;
       // 142b: an ALLE Eingeladenen senden (nicht nur neue), damit Datum/Uhrzeit-
       // Änderungen bereits Eingeladene erreichen. Der Empfänger upsertet seine
       // Einladung per eventId (addInvitation), RSVP-Status bleibt erhalten.
-      const ids = (forEvent.invitees ?? [])
-        .map((i) => i.deviceId)
-        .filter((id) => id !== myDeviceId);
+      const ids = inviteTargets(forEvent, myDeviceId);
       if (ids.length === 0) return;
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
         detail: { event: forEvent, inviteeDeviceIds: ids },
@@ -2465,13 +2461,11 @@ export default function CalendarScreen({
     // Empfänger upsertet seine Einladung per eventId, RSVP-Status bleibt erhalten).
     // Vorher gingen Updates nur an neu hinzugefügte Eingeladene, sodass
     // Verschiebungen bereits Eingeladene nie erreichten.
-    // Privacy-Shield Lite (shieldedRecipients === undefined): kein Dispatch.
-    // Privacy-Shield Voll: Dispatch, App.tsx routet pro Empfänger Voll vs blocked-only.
-    const shieldedLite = eventWithOrganizer.shielded && eventWithOrganizer.shieldedRecipients === undefined;
-    if (myDeviceId && !shieldedLite) {
-      const targets = (eventWithOrganizer.invitees ?? [])
-        .map((i) => i.deviceId)
-        .filter((id) => id !== myDeviceId);
+    // WER den Termin bekommt: `inviteTargets` (1389) — dieselbe Stelle wie im
+    // Helfer oben. „Privat" hält nichts mehr zurück, die Whitelist entscheidet
+    // je Empfänger Voll-Invite vs blocked-only (App.tsx routet).
+    if (myDeviceId) {
+      const targets = inviteTargets(eventWithOrganizer, myDeviceId);
       if (targets.length > 0) {
         window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite', {
           detail: { event: eventWithOrganizer, inviteeDeviceIds: targets },
@@ -5023,13 +5017,15 @@ export function EventFormModal({
     eventDraftKey ? `${eventDraftKey}-note` : null,
     initial?.note ?? "",
   );
-  // Neue Termine: „Privat" standardmäßig AN (App-Default, Aufgabe 484).
+  // Neue Termine: der Schalter standardmäßig AN (App-Default, Aufgabe 484).
   // Bearbeiten: gespeicherten Wert bewahren (Bestand ohne Flag = false).
+  // Er regelt seit 1389 den INHALT, nicht die Zustellung — wen der Nutzer
+  // einlädt, bekommt den Termin.
   const [shielded, setShielded] = useState<boolean>(initial ? (initial.shielded ?? false) : true);
-  // Privacy-Shield Voll (1179) — Whitelist berechtigter Empfänger.
-  // `undefined` (Bestand) = Lite-Verhalten (lokal, kein Versand).
-  // `[]`           = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
-  // `[id, ...]`    = Voll-Invite an Whitelist, blocked-only an Rest.
+  // Privacy-Shield Voll (1179) — Freigabe-Liste: wer den Inhalt sehen darf.
+  // `undefined` = noch keine eigene Auswahl → alle Eingeladenen (1389).
+  // `[]`        = blocked-only an alle Eingeladenen, keiner sieht Title/Ort.
+  // `[id, ...]` = Voll-Invite an die Ausgewählten, blocked-only an den Rest.
   const [shieldedRecipients, setShieldedRecipients] = useState<string[] | undefined>(initial?.shieldedRecipients);
   // Welle D / 1080b — priority. User darf 'fixed' / 'flexible' wählen;
   // 'proposal' kommt aus Sub a (slot_request) und ist im Form nicht selektierbar.
@@ -5085,6 +5081,10 @@ export function EventFormModal({
     initial?.invitees?.map((i) => i.deviceId) ?? defaultInviteeIds ?? []
   );
   const inviteePersons = onePerPerson(selectedInvitees, people.samePerson);
+  // Die Freigabe-Liste, wie sie gespeichert wird (1389): ohne eigene Auswahl
+  // sind alle Eingeladenen freigegeben. Der alte Lite-Zustand — abgeschirmt mit
+  // Eingeladenen und ohne Liste — ist von hier aus nicht mehr erreichbar.
+  const effectiveShieldedRecipients = shieldWhitelist(shielded, inviteePersons, shieldedRecipients);
   const [showInviteePicker, setShowInviteePicker] = useState(false);
   // „Ich bin selbst dabei" (5.66): beim Bearbeiten aus dem Bestand (Feld fehlt =
   // dabei wie bisher), beim Neu-Anlegen greift die Vorbelegung aus der Kreis-
@@ -5382,8 +5382,9 @@ export function EventFormModal({
       organizerAttending: invitees && !includeSelf ? false : undefined,
       shielded,
       // Privacy-Shield Voll (1179) — nur persistieren wenn shielded aktiv ist;
-      // sonst stale-Whitelists am ungeschützten Termin vermeiden.
-      shieldedRecipients: shielded ? shieldedRecipients : undefined,
+      // sonst stale-Whitelists am ungeschützten Termin vermeiden. Mit
+      // Eingeladenen steht hier immer eine Liste (1389).
+      shieldedRecipients: effectiveShieldedRecipients,
       priority: finalPriority,
     }, isSeriesInstance ? {
       scope: effectiveScope,
@@ -5962,7 +5963,9 @@ export function EventFormModal({
           );
         })()}
 
-        {/* Privat-Toggle (Privacy-Shield Lite) — Termin lebt nur lokal, kein Teilen an Räume oder Eingeladene.
+        {/* Der Abschirm-Schalter (Privacy-Shield) — andere sehen nur, dass die
+            Zeit belegt ist, nicht was da ist. Verschickt wird der Termin
+            trotzdem an alle Eingeladenen (1389).
             Die ganze Karte schaltet, darum `ToggleTrack` (0.1.4) statt `Toggle`:
             ein Knopf im Knopf wäre ungültiges HTML. Vorher hing hier eine
             selbst gebaute Spur mit zwei harten Farben im `style`-Attribut
@@ -5993,57 +5996,44 @@ export function EventFormModal({
           </div>
         </button>
 
-        {/* Privacy-Shield Voll (1179) — Whitelist berechtigter Empfänger.
-            Quelle ist die Eingeladenen-Liste (selectedInvitees). Auswahl undefined =
-            Lite-Verhalten (nichts versendet). Auswahl [] = alle bekommen
-            blocked-only („Geblockt"-Marker), niemand sieht Title/Ort. */}
-        {shielded && selectedInvitees.length > 0 && (
+        {/* Privacy-Shield Voll (1179) — die Freigabe-Liste: wer den INHALT sehen
+            darf. Quelle ist die Eingeladenen-Liste (selectedInvitees), alle
+            vorbelegt (1389). Wer hier abgewählt ist, bekommt den Termin
+            trotzdem — als „Geblockt"-Zeitfenster ohne Titel und Ort.
+            Der Ein/Aus-Knopf davor ist weg: er schaltete auf den Zustand
+            „niemand freigegeben, nichts verschickt", und den gibt es nicht
+            mehr. */}
+        {shielded && effectiveShieldedRecipients !== undefined && (
           <div className="mb-3 p-3 rounded-xl border border-accent/30 bg-accent-soft">
-            <div className="flex items-start justify-between gap-3 mb-2">
-              <div>
-                <p className="text-xs font-bold text-accent">{t('calendar.shieldedRecipientsTitle')}</p>
-                <p className="text-[11px] text-fg-muted mt-0.5">{t('calendar.shieldedRecipientsDesc')}</p>
-              </div>
-              {/* Ein/Aus als benannter Knopf (0.1.7): die Beschriftung sagt, was
-                  ein Druck bewirkt. Vorher ein Eigenbau-Pillchen mit `py-1`
-                  (22 px) in einem Palette-Ton. */}
-              <Button
-                variant={shieldedRecipients === undefined ? "secondary" : "soft"}
-                tone="accent"
-                size="sm"
-                onClick={() => setShieldedRecipients((cur) => (cur === undefined ? [] : undefined))}
-                className="text-[11px] font-bold shrink-0"
-              >
-                {shieldedRecipients === undefined ? t('calendar.shieldedRecipientsActivate') : t('calendar.shieldedRecipientsActive')}
-              </Button>
+            <div className="mb-2">
+              <p className="text-xs font-bold text-accent">{t('calendar.shieldedRecipientsTitle')}</p>
+              <p className="text-[11px] text-fg-muted mt-0.5">{t('calendar.shieldedRecipientsDesc')}</p>
             </div>
-            {shieldedRecipients !== undefined && (
-              <div className="space-y-1">
-                {inviteePersons.map((id) => {
-                  const c = contacts.find((ct) => ct.deviceId === id);
-                  const checked = shieldedRecipients.some((x) => people.samePerson(x, id));
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() =>
-                        setShieldedRecipients((prev) => togglePerson(prev ?? [], id, people.samePerson))
-                      }
-                      aria-pressed={checked}
-                      className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                        checked ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:bg-surface-2'
-                      }`}
-                    >
-                      <span className="truncate">{pickerLabel(id, c?.displayName)}</span>
-                      {checked && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
-                    </button>
-                  );
-                })}
-                {shieldedRecipients.length === 0 && (
-                  <p className="text-[11px] text-warning mt-1">{t('calendar.shieldedRecipientsAllBlocked')}</p>
-                )}
-              </div>
-            )}
+            <div className="space-y-1">
+              {inviteePersons.map((id) => {
+                const c = contacts.find((ct) => ct.deviceId === id);
+                const checked = effectiveShieldedRecipients.some((x) => people.samePerson(x, id));
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() =>
+                      setShieldedRecipients(togglePerson(effectiveShieldedRecipients, id, people.samePerson))
+                    }
+                    aria-pressed={checked}
+                    className={`w-full flex items-center justify-between p-2 min-h-[44px] rounded-lg text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      checked ? 'bg-accent-soft text-accent' : 'text-fg-muted hover:bg-surface-2'
+                    }`}
+                  >
+                    <span className="truncate">{pickerLabel(id, c?.displayName)}</span>
+                    {checked && <Check size={14} className="text-accent shrink-0" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+              {effectiveShieldedRecipients.length === 0 && (
+                <p className="text-[11px] text-warning mt-1">{t('calendar.shieldedRecipientsAllBlocked')}</p>
+              )}
+            </div>
           </div>
         )}
 
@@ -6136,6 +6126,10 @@ export function EventDetailModal({
     && displayDateStr >= span.startDate
     && displayDateStr <= span.endDate
     && !(event.exdates ?? []).includes(displayDateStr);
+  // Bestand, bei dem „Privat" die Einladung zurückhielt (1389): eine empfangene
+  // Einladung („invite-…") trägt dieselben Felder und ist trotzdem nicht
+  // gemeint — was bei MIR nie losging, kann nur mein eigener Termin sein.
+  const neverSent = !event.id.startsWith("invite-") && shieldWithheldDelivery(event);
 
   return (
     <motion.div
@@ -6271,7 +6265,13 @@ export function EventDetailModal({
                     inv.status === "maybe" ? "bg-warning" : "bg-surface-2"
                   }`} />
                   <span className="text-fg-muted">{pickerLabel(inv.deviceId, inv.displayName)}</span>
-                  <span className="text-xs text-fg-muted">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
+                  {/* „Ausstehend" heißt: die Einladung liegt beim Menschen und
+                      die Antwort fehlt. Beim Bestand, bei dem nie etwas
+                      losging (1389), wäre das eine falsche Aussage — dort steht
+                      der Satz EINMAL in der Zeile darüber und nicht am Namen. */}
+                  {!neverSent && (
+                    <span className="text-xs text-fg-muted">{t(`calendar.rsvp${inv.status.charAt(0).toUpperCase() + inv.status.slice(1)}`)}</span>
+                  )}
                 </div>
               ))}
             </div>

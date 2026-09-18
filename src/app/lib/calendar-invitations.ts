@@ -761,6 +761,62 @@ function shieldBlocks(ev: CalendarEvent, recipientDeviceId: string): boolean {
   return !ev.shieldedRecipients.some((id) => index.sameAccount(id, recipientDeviceId));
 }
 
+type ShieldFields = Pick<CalendarEvent, "shielded" | "shieldedRecipients">;
+
+/**
+ * An appointment from BEFORE 1389 whose invitation was never sent: shielded,
+ * but without a release list.
+ *
+ * Until 1389 „Privat" withheld the DELIVERY — an appointment in this state has
+ * invitees and never reached a single one of them, while the detail view said
+ * „Ausstehend" beside every name. The switch regulates the CONTENT now, so the
+ * form can no longer produce this state; what already stands in it stays put
+ * (**S15**): it was created in the belief that nothing goes out, so it does not
+ * fly off by itself. A fresh save is what sends it, and that is the sentence
+ * the detail view puts where „Ausstehend" stood (**P14**).
+ */
+export function shieldWithheldDelivery(ev: ShieldFields): boolean {
+  return ev.shielded === true && ev.shieldedRecipients === undefined;
+}
+
+/**
+ * Whom an appointment's invitation goes to when it is saved — the ONE place
+ * that decides it, for both save paths in `CalendarScreen`.
+ *
+ * Whoever is invited gets the appointment. The shield decides per recipient
+ * what travels WITH it (`buildCalendarInviteMessage`: full invitation or the
+ * bare time window), never whether it travels at all — the only exception is
+ * the stock case above, and it is asked here so that no save path can forget
+ * it. It stood twice in the screen before, and both copies read the Lite state
+ * as „send nothing"; that is how a group appointment with a child on it
+ * reached nobody (1389).
+ */
+export function inviteTargets(ev: ShieldFields & Pick<CalendarEvent, "invitees">, myDeviceId: string): string[] {
+  if (shieldWithheldDelivery(ev)) return [];
+  return (ev.invitees ?? [])
+    .map((i) => i.deviceId)
+    .filter((id) => !!id && id !== myDeviceId);
+}
+
+/**
+ * The release list a shielded appointment carries when it is saved.
+ *
+ * With invitees it is never `undefined` again: an appointment that names people
+ * and gives none of them a way to the content would be the old Lite state under
+ * a new name. Unset means „everybody invited sees the content" — the shield then
+ * still holds against houses, rooms and the export, which is exactly the
+ * protection the switch is named after. An explicit selection is kept as it is,
+ * the empty one included: nobody selected is a decision, not an absence.
+ */
+export function shieldWhitelist(
+  shielded: boolean,
+  inviteeIds: readonly string[],
+  current: readonly string[] | undefined,
+): string[] | undefined {
+  if (!shielded || inviteeIds.length === 0) return undefined;
+  return [...(current ?? inviteeIds)];
+}
+
 /**
  * The devices that get a cancel when an event's invitees change: every id of a
  * person who is no longer invited under ANY of their devices.
@@ -790,7 +846,8 @@ export function uninvitedPersons(before: readonly string[], after: readonly stri
  * Privacy-Shield Voll (1179): `shielded` + gesetzte `shieldedRecipients`
  * entscheiden je Empfänger über Voll-Invite oder blocked-only (kein Titel, kein
  * Ort, keine Notiz — nur das Zeitfenster). `shielded` OHNE `shieldedRecipients`
- * fällt schon im aufrufenden Pfad auf Lite zurück und wird gar nicht gesendet.
+ * ist seit 1389 nur noch Bestand (`shieldWithheldDelivery`) — der aufrufende
+ * Pfad hält den zurück, statt ihn ungefragt loszuschicken.
  */
 export function buildCalendarInviteMessage(
   ev: CalendarEvent,
@@ -934,9 +991,9 @@ export function registerCalendarContactRebuilders(manager: P2PManager): void {
     if (!me) return "failed";
     const ev = loadCalendarEvents().find((e) => e.id === domKey);
     if (!ev) return "gone";
-    // Privacy-Shield Lite: ein Termin, der nachträglich abgeschirmt wurde, geht
-    // nicht noch einmal hinaus.
-    if (ev.shielded && ev.shieldedRecipients === undefined) return "gone";
+    // Bestand aus der Zeit, in der „Privat" die Zustellung zurückhielt (1389):
+    // was nie hinausging, geht auch hier nicht von selbst hinaus (**S15**).
+    if (shieldWithheldDelivery(ev)) return "gone";
     if (!peerStillInvolved(ev.invitees, peerDeviceId)) return "gone";
     const key = packetKey(roomId, "calendar_invite", domKey);
     if (wasRecentlySent(key)) return "sent";

@@ -16,7 +16,7 @@ import Button from "./Button";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
 import { readAnswerState, readInvitationState, type InvitationState } from "@/app/lib/sending-read";
 import type { SendingState } from "@/app/lib/sending-state";
-import { loadInvitations } from "@/app/lib/calendar-invitations";
+import { loadInvitations, shieldWithheldDelivery } from "@/app/lib/calendar-invitations";
 import type { CalendarEvent } from "@/app/types";
 
 const ICON: Record<SendingState, typeof Clock> = {
@@ -64,11 +64,18 @@ const EMPTY_INVITATION: InvitationState = { state: null, endedInvitees: [], next
  */
 export function InvitationSendingLine({ event, myDeviceId }: { event: CalendarEvent; myDeviceId: string }) {
   const invitees = (event.invitees ?? []).map((i) => i.deviceId).join(",");
+  // Bestand aus der Zeit, in der „Privat" die Zustellung zurückhielt (1389):
+  // hier ist nie etwas losgegangen, also steht das auch da — samt dem, was es
+  // auflöst (**P14**). Es gibt keinen Sende-Zustand zum Falten, darum vor dem
+  // Lesen. Erneut senden gibt es nicht: das Paket wäre nie gebaut worden, und
+  // was es wirklich auflöst, ist ein neues Speichern.
+  const neverSent = shieldWithheldDelivery(event);
   const read = useSendingRead<InvitationState>(
     `${event.id}|${invitees}|${myDeviceId}`,
     (now) => readInvitationState(event, myDeviceId, now),
     EMPTY_INVITATION,
   );
+  if (neverSent) return <NeverSentLine />;
   if (!read.state) return null;
   const resend = read.endedInvitees.length === 0 ? null : () => {
     window.dispatchEvent(new CustomEvent("aregoland-send-calendar-invite", {
@@ -76,6 +83,18 @@ export function InvitationSendingLine({ event, myDeviceId }: { event: CalendarEv
     }));
   };
   return <Line state={read.state} word={INVITATION_WORD[read.state]} onResend={resend} />;
+}
+
+function NeverSentLine() {
+  const { t } = useTranslation();
+  return (
+    <div className="mb-1.5" data-sending-state="never-sent">
+      <p className="flex items-center gap-1.5 text-xs text-fg-muted">
+        <X size={13} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
+        <span>{t("calendar.invitationNeverSent")}</span>
+      </p>
+    </div>
+  );
 }
 
 const EMPTY_ANSWER = { state: null, nextChangeAt: null } as const;
