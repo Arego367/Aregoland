@@ -17,6 +17,7 @@ import { missingTriesUntil, triesUntilFor } from "@/app/lib/delivery-pipeline";
 import { chatSending, noteSendingParked } from "@/app/lib/sending-ledger";
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { loadIdentity } from "@/app/auth/identity";
+import { loadContacts } from "@/app/auth/contacts";
 
 // ── Chat-Liste ────────────────────────────────────────────────────────────────
 
@@ -90,10 +91,60 @@ export function savePersistedChat(chat: PersistedChat): void {
  * Zähler sind jetzt getrennte Belange — so kann kein Empfangspfad die Reihenfolge
  * falsch treffen. Analog zu {@link applyMirroredChatPreview}.
  */
+/**
+ * **2098y — die fehlende Zeile zu einem Kontakt, der schon hier steht.**
+ *
+ * Nach der Geräte-Kopplung liegt auf dem neuen Gerät der VERLAUF (er reist, und
+ * er wird sogar auf den eigenen Paar-Raum umgeschlüsselt) — die Zeile in
+ * `aregoland_chats` aber nicht: sie trägt Vorschau, Sortierung und den
+ * Ungelesen-Zähler, und die sind GERÄTE-Sache. Dann steht in Menschen ein „—",
+ * während die Nachricht im Chat darunter lesbar ist.
+ *
+ * Und es heilt nicht (gemessen): `updateChatLastMessage` wie
+ * {@link applyMirroredChatPreview} steigen bei fehlender Zeile beide sofort aus,
+ * eine spätere Nachricht ändert daran nichts. Die Zeile entsteht sonst nur beim
+ * VERKNÜPFEN eines Kontakts (`contact-link.ts`) — und das passiert auf dem
+ * gekoppelten Gerät nie, dort kommen die Kontakte über ihren eigenen Kanal.
+ *
+ * **Nur für einen Kontakt, der lokal schon steht.** Das hält genau den Grund
+ * ein, aus dem der Spiegel keine Chats anlegt: er soll keine KONTAKTE erfinden.
+ * Hier wird keiner erfunden — ein vorhandener bekommt seine Zeile. Ohne Kontakt
+ * passiert weiterhin nichts, ein fremder Absender läuft also unverändert über
+ * `menschen-unknown.ts`.
+ */
+function rowForKnownContact(id: string, roomId: string): PersistedChat | null {
+  const kontakt = loadContacts().find((c) => c.deviceId === id);
+  if (!kontakt) return null;
+  return {
+    id,
+    name: kontakt.displayName,
+    avatarUrl: "",
+    isGroup: false,
+    lastMessage: "",
+    time: "",
+    sortKey: 0,
+    unreadCount: 0,
+    roomId,
+  };
+}
+
+/** Der Paar-Raum dieses Geräts mit einem Gegenüber (dieselbe Ableitung wie überall). */
+function pairRoomWith(id: string): string | null {
+  const me = loadIdentity()?.deviceId;
+  return me ? [me, id].sort().join(":") : null;
+}
+
 export function updateChatLastMessage(id: string, text: string): void {
   const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.id === id);
-  if (idx < 0) return;
+  let idx = all.findIndex((c) => c.id === id);
+  if (idx < 0) {
+    // 2098y: fehlt die Zeile, aber der Kontakt steht hier — dann anlegen.
+    const raum = pairRoomWith(id);
+    const neu = raum ? rowForKnownContact(id, raum) : null;
+    if (!neu) return;
+    all.push(neu);
+    idx = all.length - 1;
+  }
   const now = new Date();
   const updated: PersistedChat = {
     ...all[idx],
@@ -118,8 +169,21 @@ export function updateChatLastMessage(id: string, text: string): void {
  */
 export function applyMirroredChatPreview(roomId: string, text: string): void {
   const all = loadPersistedChats();
-  const idx = all.findIndex((c) => c.roomId === roomId);
-  if (idx < 0) return;
+  let idx = all.findIndex((c) => c.roomId === roomId);
+  if (idx < 0) {
+    // 2098y: wie oben — und NUR für einen 1:1-Raum. Einen Gruppen-Raum aus dem
+    // Raum-Namen zu erschließen ginge nicht, und Gruppen-Zeilen entstehen ohnehin
+    // über ihre eigenen Wege (Einladung, Anlegen, Beitritt).
+    const me = loadIdentity()?.deviceId;
+    const teile = roomId.split(":");
+    const gegenueber = !isGroupRoomId(roomId) && me && teile.length === 2
+      ? teile.find((t) => t !== me)
+      : undefined;
+    const neu = gegenueber ? rowForKnownContact(gegenueber, roomId) : null;
+    if (!neu) return;
+    all.push(neu);
+    idx = all.length - 1;
+  }
   const now = new Date();
   const updated: PersistedChat = {
     ...all[idx],

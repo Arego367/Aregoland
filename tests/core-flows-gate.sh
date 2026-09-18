@@ -12260,6 +12260,33 @@ PLAYWRIGHT_TESTS=(
   # Gegen den heilen Stand: 4 von 4 gruen, mit `device-way-back` und
   # `onboarding-first-run` zusammen 25 von 25.
   tests/orphan-profile.spec.ts
+  # 2098y — DIE CHAT-ZEILE NACH DEM WEG ZURUECK (Befund des Testers).
+  #
+  # Anlass: Nach der Geraete-Kopplung liegt auf dem neuen Geraet der VERLAUF (er
+  # reist und wird sogar auf den eigenen Paar-Raum umgeschluesselt), die Zeile in
+  # `aregoland_chats` aber nicht — sie traegt Vorschau, Sortierung und
+  # Ungelesen-Zaehler, und die sind Geraete-Sache. In Menschen stand darum „—",
+  # waehrend die Nachricht im Chat darunter lesbar war.
+  #
+  # Und es heilte NICHT: gemessen vor dem Bau steigen `updateChatLastMessage`
+  # (Live-Empfang) und `applyMirroredChatPreview` (Spiegel) bei fehlender Zeile
+  # beide sofort aus — eine spaetere Nachricht aenderte nichts. Die Zeile entsteht
+  # sonst nur beim VERKNUEPFEN eines Kontakts, und das passiert auf dem
+  # gekoppelten Geraet nie (dort kommen die Kontakte ueber ihren eigenen Kanal).
+  #
+  # Warum ins Gate: der Umbau fasst den Empfangs-Weg an, und die GRENZE ist das
+  # Empfindliche daran — der Spiegel legt bewusst keine Chats an, damit er keine
+  # KONTAKTE erfindet. Genau diese Grenze haelt der Lauf mit.
+  #
+  # Kosten: 3 Tests, ~33 s lokal.
+  # Gegenproben, gemessen (Mutant einzeln im Baum, dazwischen zurueckdiffed):
+  #   • Kontakt-Wache raus (jede Kennung bekaeme eine Zeile) -> 2 rot, genau die
+  #     beiden Gegenproben; der Ja-Lauf blieb gruen. Das ist der Mutant, auf den
+  #     es ankommt: so gebaut erfaende der Spiegel Kontakte.
+  #   • Live-Weg legt wieder nichts an -> 1 rot, genau der Ja-Lauf.
+  # Gegen den heilen Stand: 3 von 3, mit `orphan-profile` und `device-way-back`
+  # zusammen 20 von 20.
+  tests/chat-row-after-pairing.spec.ts
   # 1349g — DER SCAN-BEREICH STEHT, BEVOR DIE KAMERA IHN SUCHT.
   #
   # Anlass: ein Fehler, den der Umbau in 1349g selbst gemacht hat. Beim
