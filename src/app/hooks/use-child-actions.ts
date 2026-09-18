@@ -18,6 +18,7 @@ import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
+import { logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -1574,8 +1575,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const outerChildId = typeof msg.child_id === 'string' ? msg.child_id : '';
     if (!outerChildId) return;
     void (async () => {
+      // 2025 (Sonde `guardian`): Bis hierher konnte auf dem Verwalter-Gerät
+      // niemand sehen, ob je eine Bitte ankam — genau die Frage aus Support #128.
+      // Die Sorte steht erst NACH dem Aufschließen fest; eine Zeile davor kann
+      // also nur „etwas kam an" sagen, und genau das sagt sie.
+      logGuardianIn('?', 'arrived', `${Array.isArray(msg.sealed) ? msg.sealed.length : 0} Umschläge`);
       const inner = await openGuardianRelay(msg.sealed);
-      if (!inner || inner.child_id !== outerChildId) return;
+      if (!inner) { logGuardianIn('?', 'not_for_me'); return; }
+      if (inner.child_id !== outerChildId) { logGuardianIn(relayKind(inner), 'dropped_child_mismatch'); return; }
+      logGuardianIn(relayKind(inner), 'unsealed');
       const payload = { ...inner, child_id: outerChildId };
       const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
       switch (inner.t) {
@@ -1589,8 +1597,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         case 'contact_scan_request': handleChildContactScanRequest(payload); break;
         case 'group_join_request': handleChildGroupJoinRequest(payload); break;
         case 'group_create_request': handleChildGroupCreateRequest(payload); break;
-        default: break;
+        default: logGuardianIn(relayKind(inner), 'unknown_kind'); break;
       }
+      // Der eine Grund, den diese Stelle SICHER kennt: die Zweige oben nehmen
+      // nur eigene Kinder. „Abgelegt" behauptet sie nicht — ein Zweig kann auch
+      // an einem fehlenden Pflichtfeld oder am vollen Speicher still verwerfen,
+      // und das steht hier nicht fest. Was wirklich lag, sagt die Quittungs-
+      // Zeile darunter, die dieselbe Bedingung prüft wie die Quittung selbst.
+      if (!isMyChild(outerChildId)) logGuardianIn(relayKind(inner), 'dropped_not_my_child');
       // 1824: Dem Kind quittieren, dass DIESES Gerät die Meldung hat — sonst gilt
       // sie dort nie als zugestellt und bleibt in seiner Warteschlange. Nur für
       // eigene Kinder (derselbe Anker wie in den Zweigen oben) und nur, wenn beim
@@ -1599,7 +1613,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // keine `relay_id` — sie wartet beim Kind nicht und braucht keine Quittung.
       const relayId = typeof inner.relay_id === 'string' ? inner.relay_id : '';
       if (identity && relayId && isMyChild(outerChildId) && localWriteRejections() === rejectionsAtStart) {
+        logGuardianIn(relayKind(inner), 'acked');
         void sendGuardianRelayAck(identity, outerChildId, relayId);
+      } else if (relayId) {
+        logGuardianIn(relayKind(inner), 'not_acked');
       }
     })();
   };

@@ -77,19 +77,30 @@ export function parkGroupInvitation(
   if (inv.fromInvitation) undismissGroupInvitation(inv.groupId);
   else if (isGroupInvitationDismissed(inv.groupId)) return;
   const asks = groupAdmission() === "guardian";
-  holdGroupInvitation({ ...inv, guardianAsked: asks });
-  if (!asks) return;
-  // Asked even when holding failed (full storage): the guardian's yes then
-  // lets the next invitation or group message through
+  // Asked BEFORE the holding, and asked even when holding fails (full storage):
+  // the guardian's yes then lets the next invitation or group message through
   // (`isGroupAdmittedByGuardian`). Not asking would leave the child outside
   // without anybody knowing.
-  requestGroupJoinApproval({
+  //
+  // **And `guardianAsked` now records the FACT, not the intention** (2025).
+  // It used to be written from `asks` — from the verdict that a guardian OUGHT
+  // to be asked — and the sending below could fail afterwards without anybody
+  // noticing: a queue the storage refused, an envelope the request did not fit
+  // into. The mark was set, so {@link drainHeldGroupInvitations} left the
+  // invitation alone from then on, and it waited for a question nobody had
+  // asked. That is exactly the shape of Support #128: the child says „waiting
+  // for the guardian", the guardian is never asked, and neither of them can see
+  // it (**P16**, **P14**). Written from the answer, an invitation that did not
+  // get out is picked up again at the next start — and until then the Kreis
+  // says so rather than claiming somebody is deciding.
+  const asked = asks && requestGroupJoinApproval({
     groupId: inv.groupId,
     groupName: inv.name,
     inviterId: inv.senderDeviceId,
     inviterName: opts.inviterName,
     members: inv.members.filter((m) => m.deviceId !== opts.me),
   });
+  holdGroupInvitation({ ...inv, guardianAsked: asked });
 }
 
 export interface AppliedGroupInvitation {

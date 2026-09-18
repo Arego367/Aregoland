@@ -27,7 +27,7 @@ import {
   holdGroupCreation,
   type HeldGroupCreation,
 } from "@/app/lib/group-guardian-admission";
-import { MAX_GROUP_CREATE_MEMBERS, requestGroupCreateApproval } from "@/app/lib/parent-inbox";
+import { MAX_GROUP_CREATE_MEMBERS, groupCreateWishFits, requestGroupCreateApproval } from "@/app/lib/parent-inbox";
 
 /**
  * Fired with `detail: { groupId }` when a group came into being on the
@@ -62,11 +62,16 @@ export async function createGroupWithCard(args: {
 
 /**
  * Why a wish did not go out:
- *  - `too_many`   — more members than a wish can carry whole
- *                   (`MAX_GROUP_CREATE_MEMBERS`); the guardian has to see
- *                   every one he says yes to.
- *  - `not_stored` — the device did not keep the wish (full or locked storage).
- *                   Then nothing is sent: a yes would have nothing to create.
+ *  - `too_many`   — more members than a wish can carry whole; the guardian has
+ *                   to see every one he says yes to, and a shortened list is
+ *                   not the list. Two bounds, both asked: the outer cap
+ *                   (`MAX_GROUP_CREATE_MEMBERS`) and the envelope itself
+ *                   (`groupCreateWishFits`, 2025 — the narrower of the two,
+ *                   and until then not asked at all).
+ *  - `not_stored` — the device did not keep the wish (full or locked storage),
+ *                   or the guardians could not be asked. Then nothing stands:
+ *                   a yes would have nothing to create, and a wish nobody was
+ *                   asked about would wait for ever (**P16**).
  */
 export type GroupCreationRequestResult =
   | { kind: "held"; creation: HeldGroupCreation }
@@ -85,12 +90,24 @@ export function requestGroupCreation(args: {
     members: args.members,
     requestedAt: Date.now(),
   };
-  if (!holdGroupCreation(creation)) return { kind: "not_stored" };
-  requestGroupCreateApproval({
+  const bitte = {
     requestId: creation.requestId,
     groupName: creation.name,
     members: creation.members,
-  });
+  };
+  // 2025: GEFRAGT, BEVOR DER WUNSCH ENTSTEHT. Ein Wunsch, der nicht in den
+  // Umschlag passt, stünde sonst auf dem Gerät und bäte um etwas, wovon der
+  // Verwalter nie erführe — und das Kind wartete auf eine Antwort, die niemand
+  // geben kann (**P16**). Die Zahl oben allein reichte dafür nicht: sie ließ
+  // dreißig Mitglieder durch, von denen schon neunzehn den Umschlag sprengen.
+  if (!groupCreateWishFits(bitte)) return { kind: "too_many" };
+  if (!holdGroupCreation(creation)) return { kind: "not_stored" };
+  if (!requestGroupCreateApproval(bitte)) {
+    // Die Bitte ging nicht raus — dann bleibt auch kein Wunsch stehen, der auf
+    // sie wartet. Zurückgenommen, statt ihn stumm warten zu lassen.
+    dropHeldGroupCreation(creation.requestId);
+    return { kind: "not_stored" };
+  }
   return { kind: "held", creation };
 }
 

@@ -5373,6 +5373,32 @@ SMOKE_TESTS=(
   # (1 rot), Verwalter nachtraeglich nicht gefragt (2 rot). Heiler Stand 23 ok.
   # Ohne Browser, ~8 s.
   tests/group-invite-delivery.smoke.mjs
+  # KREIS — DIE BITTE AN DEN VERWALTER, UEBER ZWEI GERAETE (2025, Support #128).
+  # Aras lud seine Kinder in eine Gruppe ein. Bei den Kindern stand die
+  # Einladung und sagte, der Verwalter muesse bestaetigen; bei ihm kam nie
+  # etwas an. Karte 11.45 hatte die Luecke selbst benannt: „kein Lauf deckt
+  # die Karte im Familien-Reiter und die Zustellung zwischen zwei echten
+  # Geraeten". Jeder bisherige Lauf endete an der Warteschlange des Kindes.
+  #
+  # Dieser traegt die Bitte den ganzen Weg, mit echten Schluesseln und echten
+  # Umschlaegen, in ZWEI Zusammenhaengen: parken → Outbox → verschliessen →
+  # Rahmen ueber die Leitung → aufschliessen → Handler → Verwalter-Inbox →
+  # was der Familien-Reiter rendert. Er BEGINNT im kaputten Zustand (dem
+  # Umschlag, der nicht passt), nicht nach dem Warten auf einen heilen.
+  #
+  # Drei Befunde: der Umschlag hat eine feste Groesse und weist durch WERFEN
+  # ab — der Wurf beendete nicht die eine Meldung, sondern den Lauf, und alles
+  # andere des Kindes blieb still liegen (gemessen: null Rahmen statt zwei);
+  # zwei Stellen massen gegen die falsche Grenze („8192" des Servers statt
+  # 2044 des Umschlags); und `guardianAsked` hielt die ABSICHT fest statt der
+  # Tatsache, so dass eine nie abgeschickte Bitte nie wieder gestellt wurde.
+  #
+  # Gemessen, fuenf Rueckbauten einzeln, Rest heil: Kapselung je Eintrag weg
+  # (1 rot), Tuer der Warteschlange weg (2 rot), Kuerzen auf die Umschlag-
+  # Groesse weg (6 rot), Marke wieder aus der Absicht (2 rot), Anlege-Wunsch
+  # nicht mehr am Umschlag gemessen (1 rot). Heiler Stand 34 ok.
+  # Ohne Browser, ~12 s.
+  tests/guardian-group-request.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
   # eigenen Gruppen: `isGroupOwner` verglich eine GERAETE-Kennung Zeichen fuer

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Wifi, Send, BellRing, Smartphone, CalendarDays, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
+import { Wifi, Send, BellRing, Smartphone, CalendarDays, Users, Info, MessageSquare, Cloud, Globe, Server, Camera, SlidersHorizontal } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
@@ -164,6 +164,20 @@ export default function DiagnosticsTab({
             tone="teal"
             isOpen={open === "day"}
             onToggle={() => toggle("day")}
+            syncSignal={syncTick}
+            onEnabledChange={bump}
+          />
+
+          {/* 2025 — Verwalter-Brücke: die Bitten eines Kindes an seine Verwalter,
+              auf beiden Geräten. Steht bei den Fehler-Sonden und nicht bei den
+              Transparenz-Sonden darunter: sie beantwortet ein „geht nicht"
+              (Support #128), nicht ein „zeig mir, was die App tut". */}
+          <ProbeSection
+            id="guardian"
+            icon={Users}
+            tone="teal"
+            isOpen={open === "guardian"}
+            onToggle={() => toggle("guardian")}
             syncSignal={syncTick}
             onEnabledChange={bump}
           />

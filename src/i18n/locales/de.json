@@ -548,6 +548,7 @@
     "inviteWaitingGuardian": "Wartet auf das Ja von {{name}}.",
     "inviteWaitingGuardianNoName": "Wartet auf das Ja von jemandem, der auf dich aufpasst.",
     "inviteNeedsGuardian": "Niemand kann hier gerade Ja sagen. Sobald wieder jemand auf dich aufpasst, wird er gefragt.",
+    "inviteNotAsked": "Die Frage konnte nicht abgeschickt werden — dieses Gerät hat keinen Platz mehr dafür. Schaffe Platz, dann wird beim nächsten Start gefragt.",
     "inviteDismiss": "Einladung entfernen",
     "inviteDismissAria": "Einladung in die Gruppe {{name}} entfernen",
     "inviteDismissAriaPlain": "Wartende Gruppen-Einladung entfernen",
@@ -1534,6 +1535,10 @@
       "day": {
         "title": "Alltag",
         "intro": "Wenn ein Termin, eine Aufgabe oder ein Geburtstag auf einem anderen Gerät fehlt oder eine Erinnerung nicht kommt, schreibt das Gerät mit, wie sich dein Alltag abgleicht: was an deine Geräte gesendet und empfangen wird, welcher Schnappschuss ein neues Gerät versorgt und welche Erinnerungen eingeplant werden. Aufgezeichnet wird nur die Art der Änderung und die Anzahl, nie Titel, Datum oder Inhalt eines Termins oder einer Aufgabe."
+      },
+      "guardian": {
+        "title": "Verwalter-Brücke",
+        "intro": "Wenn dein Kind sagt, du müsstest etwas bestätigen, bei dir aber nichts ankommt: Beide Geräte schreiben mit, was mit so einer Bitte passiert. Auf dem Kind-Gerät, ob sie eingereiht wurde, an wie viele deiner Geräte sie rausging und ob der Empfang bestätigt wurde; auf deinem Gerät, ob sie ankam, geöffnet und abgelegt werden konnte. Aufgezeichnet wird nur die Art der Bitte und was mit ihr geschah — nie ein Name, nie eine Gruppe, nie ein Inhalt."
       },
       "transparencyTitle": "Zeig mir, was die App tut",
       "transparencyIntro": "Die folgenden Einblicke sind nicht für Fehler da, sondern für dich: schalte einen Bereich ein und sieh roh mit, was die App in diesem Moment macht und an wen sie etwas sendet. So kannst du selbst überprüfen, dass dein Inhalt direkt zwischen den Geräten läuft und der Server nichts speichert. Aufgezeichnet werden nur technische Schritte, nie Gesprächsinhalte — du teilst den Mitschnitt selbst (z.B. an eine KI, die ihn dir erklärt).",

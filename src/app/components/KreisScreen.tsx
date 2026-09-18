@@ -1464,8 +1464,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 myDeviceId: identity?.deviceId ?? null,
               });
               const who = guardianName(null, snapshot.guardians);
+              // 2025: DIE ZEILE LIEST DIE BITTE, NICHT NUR DAS URTEIL. „Wartet
+              // auf das Ja von Papa" darf nur dastehen, wenn Papa wirklich
+              // gefragt ist — `guardianAsked` sagt das seit 2025 als Tatsache
+              // und nicht mehr als Absicht (`parkGroupInvitation`). Ging die
+              // Frage nicht raus, steht hier, WORAN es liegt und wer es lösen
+              // kann (**P14**), statt eine Entscheidung zu behaupten, um die
+              // niemand gebeten wurde (**P16**). Genau das war Support #128.
               const reason = snapshot.groupAdmission === "guardian"
-                ? (who ? t("kreis.inviteWaitingGuardian", { name: who }) : t("kreis.inviteWaitingGuardianNoName"))
+                ? (inv.guardianAsked === false
+                    ? t("kreis.inviteNotAsked")
+                    : who
+                      ? t("kreis.inviteWaitingGuardian", { name: who })
+                      : t("kreis.inviteWaitingGuardianNoName"))
                 : snapshot.groupAdmission === "none"
                   ? (snapshot.isChild ? t("kreis.inviteNeedsGuardian") : t("kreis.inviteNeedsLevel"))
                   : t("kreis.inviteArriving");

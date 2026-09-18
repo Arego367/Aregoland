@@ -35,7 +35,7 @@
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { loadIdentity } from "@/app/auth/identity";
-import { sealForGuardians } from "@/app/lib/guardian-relay-crypto";
+import { guardianRelayPayloadFits, sealForGuardians } from "@/app/lib/guardian-relay-crypto";
 import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -95,20 +95,30 @@ function cap(value: unknown, max: number): string {
  *    Fremder löst sie beim nächsten Versuch neu aus (natürlicher Wiederversuch, den
  *    die eigenen Meldungen nicht haben).
  */
-function sendGuardianRelay(payload: Record<string, unknown>): void {
+/**
+ * `true` = the message is really filed in the outbox (or really on its way, for
+ * the stranger request that does not wait). 2025: the answer used to be
+ * discarded, and a caller could therefore write down „the guardian was asked"
+ * for a message that never entered the queue — a full storage, an envelope that
+ * does not fit. Nobody sees this queue, so nothing ever noticed (**P16**).
+ */
+function sendGuardianRelay(payload: Record<string, unknown>): boolean {
   // 873s (FSK-Treppe): Ab FSK 16 geht an die Verwalter GAR NICHTS mehr raus — es
   // entsteht dann auch kein Signal. Die einzelnen Auslöse-Stellen prüfen die Stufe
   // schon (154k/590a); dies ist der zentrale Rückhalt, damit eine neue Stelle die
   // Regel nicht versehentlich umgeht. Die Fremd-Anfrage ist ausgenommen: sie
   // entsteht nur für Kinder unter FSK 12 (dort entscheidet der Verwalter) und ist
   // eine Freigabe-Anfrage, keine Info-Meldung.
-  if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return;
+  if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return false;
   if (payload.t === "stranger_request") {
     sendGuardianRelayImmediate(payload);
-    return;
+    // Fällt-und-vergisst (Weg B): ob sie wirklich rausging, weiß hier niemand —
+    // und sie wartet auch nicht, ein hartnäckiger Fremder löst sie neu aus.
+    return true;
   }
-  enqueueGuardianRelay(payload);
+  if (!enqueueGuardianRelay(payload)) return false;
   void flushGuardianRelayOutbox();
+  return true;
 }
 
 /**
@@ -730,9 +740,15 @@ const GROUP_JOIN_INBOX_KEY = localKey("aregoland_parent_group_join_inbox", {
 });
 
 /**
- * How many members travel by name. The envelope is refused silently above 8192
- * characters (`guardian_relay`), and sealing inflates; the count travels in
- * full, so the guardian still sees how big the group is.
+ * The most members that travel by name. The count travels in full either way,
+ * so the guardian always sees how big the group is — this only bounds the
+ * NAMES, and a list nobody can read to the end helps him decide nothing.
+ *
+ * 2025: THE REAL BOUND IS THE ENVELOPE, and it is asked, not guessed
+ * ({@link guardianRelayPayloadFits}). This number stood beside a sentence about
+ * „8192 characters" — the server's limit, not the envelope's 2044, four times
+ * too generous. Sixteen members with umlauts in their names blew the envelope,
+ * the seal threw, and the whole bridge of that child fell silent.
  */
 const MAX_GROUP_MEMBERS_SHOWN = 16;
 const MAX_MEMBER_NAME_LEN = 40;
@@ -834,19 +850,33 @@ export function requestGroupJoinApproval(req: {
   inviterId: string;
   inviterName: ShareableName;
   members: ReadonlyArray<{ deviceId: string; displayName?: ShareableName }>;
-}): void {
-  void sendGuardianRelay({
+}): boolean {
+  const members = req.members.slice(0, MAX_GROUP_MEMBERS_SHOWN).map((m) => ({
+    device_id: cap(m.deviceId, MAX_ID_LEN),
+    display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
+  }));
+  const bauen = (n: number) => ({
     t: "group_join_request",
     group_id: cap(req.groupId, MAX_ID_LEN),
     group_name: cap(req.groupName, MAX_NAME_LEN),
     inviter_id: cap(req.inviterId, MAX_ID_LEN),
     inviter_name: cap(req.inviterName, MAX_NAME_LEN),
+    // Immer die volle Zahl — sie ist das, was der Verwalter über die Größe der
+    // Gruppe wissen muss, und sie schrumpft nicht mit der Namensliste.
     member_count: req.members.length,
-    members: req.members.slice(0, MAX_GROUP_MEMBERS_SHOWN).map((m) => ({
-      device_id: cap(m.deviceId, MAX_ID_LEN),
-      display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
-    })),
+    members: members.slice(0, n),
   });
+  // 2025: SO VIELE NAMEN, WIE IN DEN UMSCHLAG PASSEN — und der Umschlag wird
+  // gefragt, nicht geschätzt. Namen sind hier das Nachgiebige: ohne sie
+  // entscheidet der Verwalter schlechter, ohne die BITTE entscheidet er gar
+  // nicht. Darum fallen Namen, bis es passt, statt dass die Bitte fällt.
+  for (let n = members.length; n >= 0; n--) {
+    const payload = bauen(n);
+    if (guardianRelayPayloadFits(payload)) return sendGuardianRelay(payload);
+  }
+  // Nicht einmal ohne einen einzigen Namen — dann steht etwas anderes im Weg
+  // (eine übergroße Gruppen-Kennung). Der Aufrufer sagt es (**P14**).
+  return false;
 }
 
 // ── 1730o: A child under 12 wants to CREATE a group ─────────────────────────
@@ -862,10 +892,14 @@ const GROUP_CREATE_INBOX_KEY = localKey("aregoland_parent_group_create_inbox", {
 });
 
 /**
- * How many members a wish to create may carry. ALL of them travel — the
- * guardian's yes is bound to exactly this list (`groupCreationDigest`), so he
- * has to see every one, not a shortened list. The relay refuses an envelope
- * above 8192 characters; 30 identifiers with names stay well below it.
+ * The outer cap on how many members a wish to create may carry. ALL of them
+ * travel — the guardian's yes is bound to exactly this list
+ * (`groupCreationDigest`), so he has to see every one, not a shortened list.
+ *
+ * 2025: THIS NUMBER IS NOT THE LIMIT, only a bound on the list a person builds.
+ * Whether a wish fits is asked of the envelope ({@link groupCreateWishFits}) —
+ * thirty members do NOT „stay well below" it, as the sentence here used to
+ * claim against the server's 8192: from nineteen on they burst it.
  */
 export const MAX_GROUP_CREATE_MEMBERS = 30;
 
@@ -945,8 +979,21 @@ export function requestGroupCreateApproval(req: {
   requestId: string;
   groupName: string;
   members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
-}): void {
-  void sendGuardianRelay({
+}): boolean {
+  // Hier wird NICHT gekürzt, anders als bei der Einladung nebenan: das Ja des
+  // Verwalters ist an genau diese Liste gebunden (`groupCreationDigest`), eine
+  // gekürzte wäre eine Entscheidung über Menschen, die er nie gesehen hat.
+  // Passt sie nicht in den Umschlag, sagt das der Aufrufer — {@link groupCreateWishFits}
+  // fragt dasselbe, bevor überhaupt ein Wunsch entsteht.
+  return sendGuardianRelay(buildGroupCreatePayload(req));
+}
+
+function buildGroupCreatePayload(req: {
+  requestId: string;
+  groupName: string;
+  members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
+}): Record<string, unknown> {
+  return {
     t: "group_create_request",
     request_id: cap(req.requestId, MAX_ID_LEN),
     group_name: cap(req.groupName, MAX_NAME_LEN),
@@ -954,5 +1001,22 @@ export function requestGroupCreateApproval(req: {
       device_id: cap(m.deviceId, MAX_ID_LEN),
       display_name: cap(m.displayName, MAX_MEMBER_NAME_LEN),
     })),
-  });
+  };
+}
+
+/**
+ * 2025 — Passt dieser Anlege-Wunsch in einen Umschlag? Gefragt, BEVOR der Wunsch
+ * entsteht: sonst stünde er auf dem Kind-Gerät und bäte um etwas, wovon der
+ * Verwalter nie erführe.
+ *
+ * {@link MAX_GROUP_CREATE_MEMBERS} allein reichte dafür nicht — die Zahl stand
+ * neben derselben falschen Grenze („8192") wie die Einladung und ließ dreißig
+ * Mitglieder durch, von denen schon neunzehn den Umschlag sprengen.
+ */
+export function groupCreateWishFits(req: {
+  requestId: string;
+  groupName: string;
+  members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
+}): boolean {
+  return guardianRelayPayloadFits(buildGroupCreatePayload(req));
 }

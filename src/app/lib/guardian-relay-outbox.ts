@@ -98,7 +98,8 @@ import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
-import { guardianRecipients, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
+import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
+import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import { loadSpaceJoinWishes } from "@/app/lib/space-join-guardian";
 import { loadFskLevel } from "@/app/lib/child-lock";
@@ -373,9 +374,21 @@ function rostersComplete(): boolean {
 export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean {
   const key = relayKey(payload);
   if (!key) return false;
+  // 2025 — WHAT CANNOT BE SEALED NEVER GETS IN. The envelope has a fixed size
+  // and refuses by throwing; an entry that does not fit would sit here and
+  // throw at every occasion, and — until the per-item guard below — took the
+  // whole queue with it. The door is here rather than at the send, because
+  // here somebody is still listening: the caller gets `false` and can say so
+  // (**P14**). Past the door there is nobody left to tell (**S12**).
+  if (!guardianRelayPayloadFits(payload)) {
+    logGuardianOut(relayKind(payload), "refused_too_big");
+    return false;
+  }
   const items = loadItems().filter((i) => i.key !== key);
   items.push({ key, payload, createdAt: Date.now(), relayId: newRelayId(), deliveredTo: [] });
-  return saveItems(items);
+  const stored = saveItems(items);
+  logGuardianOut(relayKind(payload), stored ? "queued" : "refused_not_stored");
+  return stored;
 }
 
 /**
@@ -464,17 +477,35 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
       // ein ablesbarer Zähler — „weniger Umschläge als Geräte ⇒ hier wurde etwas
       // nachgereicht, da lag also was". Die Zusatz-Umschläge kosten nichts: der
       // Empfänger fasst Doppel ohnehin zusammen.
-      const sealed = await sealForRecipients(recipients, {
-        ...item.payload,
-        child_id: identity.deviceId,
-        relay_id: item.relayId,
-      });
+      //
+      // 2025: JE EINTRAG GEKAPSELT. Das Verschließen kann werfen (zu großer
+      // Umschlag, unbrauchbarer Schlüssel), und vorher riss ein einziger solcher
+      // Eintrag den ganzen Lauf ab — alle weiteren Meldungen desselben Kindes
+      // blieben liegen, still und für immer (gemessen: null Rahmen statt zwei).
+      // Der Eintrag bleibt liegen und kommt beim nächsten Anlass erneut dran;
+      // die anderen laufen weiter.
+      let sealed: string[] = [];
+      try {
+        sealed = await sealForRecipients(recipients, {
+          ...item.payload,
+          child_id: identity.deviceId,
+          relay_id: item.relayId,
+        });
+      } catch {
+        sealed = [];
+      }
       // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron.
       const ws: WebSocket | null =
         (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
+      if (sealed.length !== recipients.length) {
+        // Entweder das Verschließen warf, oder ein Schlüssel war unbrauchbar.
+        // Beides hieß bis 2025 dasselbe: nichts geht raus, und niemand erfährt es.
+        logGuardianOut(relayKind(item.payload), "seal_failed", `${sealed.length}/${recipients.length}`);
+      }
       if (sealed.length === recipients.length && ws && ws.readyState === WebSocket.OPEN) {
         try {
           ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
+          logGuardianOut(relayKind(item.payload), "sent", `${reachable.length} von ${recipients.length} Geräten`);
           // 1824: Verschickt ist NICHT zugestellt. Die Geräte warten jetzt auf ihre
           // Quittung; `deliveredTo` schreibt erst {@link handleGuardianRelayAck}.
           awaitAck(item.relayId, reachable.map((r) => r.deviceId));
@@ -658,7 +689,11 @@ export async function handleGuardianRelayAck(msg: {
 function pruneGoneRelays(): void {
   const items = loadItems();
   const bleiben = items.filter((i) => !relayObjectGone(i.payload));
-  if (bleiben.length !== items.length) saveItems(bleiben);
+  if (bleiben.length === items.length) return;
+  for (const weg of items.filter((i) => !bleiben.includes(i))) {
+    logGuardianOut(relayKind(weg.payload), "dropped_object_gone");
+  }
+  saveItems(bleiben);
 }
 
 /**
@@ -670,7 +705,10 @@ function markDelivered(relayId: string, deviceId: string): boolean {
   const items = loadItems();
   const item = items.find((i) => i.relayId === relayId);
   if (!item) return false;
-  if (!item.deliveredTo.includes(deviceId)) item.deliveredTo = [...item.deliveredTo, deviceId];
+  if (!item.deliveredTo.includes(deviceId)) {
+    item.deliveredTo = [...item.deliveredTo, deviceId];
+    logGuardianOut(relayKind(item.payload), "acked", `${item.deliveredTo.length} Geräte`);
+  }
   return saveItems(items);
 }
 
@@ -680,6 +718,9 @@ function removeIfComplete(relayId: string, deviceIds: string[]): void {
   const item = items.find((i) => i.relayId === relayId);
   if (!item) return;
   if (!deviceIds.every((id) => item.deliveredTo.includes(id))) return;
+  // Fertig heißt hier: JEDES bekannte Verwalter-Gerät hat quittiert, und die
+  // Geräte-Listen sind vollständig. Das ist die einzige Zeile, die „durch" sagt.
+  logGuardianOut(relayKind(item.payload), "done", `${deviceIds.length} Geräte`);
   saveItems(items.filter((i) => i.relayId !== relayId));
   awaitingAck.delete(relayId);
 }

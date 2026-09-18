@@ -14,6 +14,14 @@
  *   • day        — Alltag-Modul (Kalender-Abgleich, Aufgaben-Sync, Erinnerungs-
  *                  Planung). Antwortet auf „Termin/Aufgabe fehlt auf dem anderen
  *                  Gerät" bzw. „meine Erinnerung kam nicht".
+ *   • guardian   — Verwalter-Brücke (2025, Card 11.45): die Bitten eines Kindes an
+ *                  seine Verwalter und ihr Weg. Antwortet auf „mein Kind sagt, ich
+ *                  müsse bestätigen, aber bei mir kommt nichts an" — Support #128
+ *                  war genau das, und es gab keine Sonde, die BEIDE Seiten zeigt:
+ *                  vom Verwalter-Gerät aus sah niemand, ob je eine Bitte ankam, vom
+ *                  Kind-Gerät aus niemand, ob je eine rausging. Läuft auf beiden
+ *                  Geräten und schreibt nur Sorte, Richtung und Ergebnis mit
+ *                  ({@link logGuardianBridge}).
  *   • delivery   — die Zustell-Tür (1825, Card 0.68): je Sendung an einen anderen
  *                  Menschen, was sie wirklich getan hat — Ziele, angenommen oder
  *                  nicht, Weckruf samt Antwort, direkt oder über den Notweg (aus
@@ -106,6 +114,7 @@ export type ProbeId =
   | "push"
   | "sync"
   | "day"
+  | "guardian"
   | "chat"
   | "cloud"
   | "discover"
@@ -126,6 +135,7 @@ export const DIAG_PROBES: readonly ProbeId[] = [
   "push",
   "sync",
   "day",
+  "guardian",
   "chat",
   "cloud",
   "discover",

@@ -63,6 +63,51 @@ import {
  */
 const PADDED_LEN = 2048;
 
+/**
+ * How many bytes of JSON an envelope can carry — the only true limit of this
+ * bridge, and the one every caller has to measure against BEFORE it queues
+ * anything (**A22**).
+ *
+ * It exists because the envelope is refused by THROWING ({@link padPlaintext}),
+ * and a throw here does not end one message: it ends the run that was sending
+ * the queue. Measured at 2025, with a group invitation that carried sixteen
+ * members: nothing at all went out from the child any more — not this request
+ * and not the level request queued behind it. The child said „waiting for the
+ * guardian", the guardian was never asked, and nobody could see it (**P16**).
+ *
+ * Two callers wrote their own guess instead of this number — „the server
+ * refuses above 8192 characters" — and measured a payload against a limit four
+ * times the real one. That is what a second place for the same statement costs.
+ */
+export const GUARDIAN_RELAY_PAYLOAD_LIMIT = PADDED_LEN - 4;
+
+/**
+ * Two fields the SENDER does not carry and the outbox adds on the way out
+ * (`child_id` from the identity, `relay_id` per state). Whoever measures a
+ * payload before queuing it has to leave room for them, otherwise the check
+ * passes and the send throws anyway.
+ *
+ * Worst case, not the case at hand: the identifier is capped at 64 characters
+ * (`MAX_ID_LEN` in `parent-inbox.ts`), the relay identifier is 24 hex digits.
+ */
+const OUTBOX_FIELDS_RESERVE = ',"child_id":"","relay_id":""'.length + 64 + 24;
+
+/**
+ * Does this payload fit into an envelope — including what the outbox still adds?
+ * The one place the question is answered; everything else asks here instead of
+ * counting for itself.
+ */
+export function guardianRelayPayloadFits(payload: unknown): boolean {
+  try {
+    const body = new TextEncoder().encode(JSON.stringify(payload)).length;
+    return body + OUTBOX_FIELDS_RESERVE <= GUARDIAN_RELAY_PAYLOAD_LIMIT;
+  } catch {
+    // Not serialisable at all — it will never fit, and saying so here keeps the
+    // throw out of the send path.
+    return false;
+  }
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const CHUNK = 8192;
@@ -85,7 +130,7 @@ function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
 /** JSON → fester Block: 4 Byte Länge (big endian), Nutzdaten, Rest Nullen. */
 function padPlaintext(json: string): Uint8Array {
   const body = new TextEncoder().encode(json);
-  if (body.length + 4 > PADDED_LEN) throw new Error("guardian_relay_payload_too_large");
+  if (body.length > GUARDIAN_RELAY_PAYLOAD_LIMIT) throw new Error("guardian_relay_payload_too_large");
   const out = new Uint8Array(PADDED_LEN);
   new DataView(out.buffer).setUint32(0, body.length, false);
   out.set(body, 4);
