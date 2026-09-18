@@ -66,7 +66,13 @@ export {
 } from './welcome-pending';
 
 export {
-  subscribeMlsBroadcast,
+  // 1671g: `subscribeMlsBroadcast` — die Fassung OHNE Wiederaufbau — stand hier
+  // ohne einen einzigen Aufrufer. Wer sie genommen hätte, bekäme ein Abonnement,
+  // das beim ersten `close` stirbt: still, ohne Meldung, bis jemand die App neu
+  // öffnet — genau der Fehler, gegen den 1535k/l und 1671 gebaut sind. Nach
+  // aussen liegt darum nur noch die Fassung, die den Plan mitbringt (**S12**:
+  // unmöglich machen statt abraten). Innerhalb von `commit-broadcast.ts` bleibt
+  // sie exportiert, der persistente Wrapper baut auf ihr auf.
   subscribeMlsBroadcastPersistent,
   publishMlsBroadcast,
   encodeBroadcastMessage,

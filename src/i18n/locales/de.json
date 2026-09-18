@@ -5282,6 +5282,7 @@
     "rsvp_maybe": "Vielleicht",
     "publicToggle": "Auch für Gäste sichtbar",
     "publicToggleHint": "Gäste sehen diesen Inhalt schon vor der Rollen-Zuweisung.",
+    "metaSyncDown": "Dieses Haus gleicht gerade nicht ab \u2014 die Verbindung dorthin ist abgerissen. Sie wird von selbst wieder aufgebaut, du musst nichts tun.",
     "guestBanner": "Du bist als Gast in diesem Haus — Inhalte werden freigeschaltet sobald dir eine Rolle zugewiesen wurde.",
     "pendingMembersSection": "Wartet auf Rollen-Zuweisung",
     "memberIdLabel": "Kennung",

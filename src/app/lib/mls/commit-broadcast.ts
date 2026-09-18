@@ -50,7 +50,8 @@ import { bytesToBase64 } from './group-store';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { loadIdentity } from '@/app/auth/identity';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
-import { erzeugeWiederverbindePlan, type WiederverbindePlan } from '@/app/lib/reconnect-plan';
+import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
+import { keepSocketOpen } from '@/app/lib/persistent-socket';
 
 
 // 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
@@ -171,6 +172,11 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
  *
  * Der Haken ruft jetzt nur noch hier herein; er hält keinen Zeitgeber mehr.
  *
+ * Seit 1671 liegt der Wiederaufbau noch eine Ebene tiefer: in
+ * `persistent-socket.ts`, weil die Haus-Meta-Leitung dieselben vier
+ * Entscheidungen braucht und die Kanal-Leitung (1684) die dritte ist. Hier
+ * steht davon nur noch die Übersetzung.
+ *
  * ── WAS „ES HAT GEKLAPPT" HEISST ──────────────────────────────────────────
  *
  * Nicht `onOpen`. Der feuert, sobald der `join` RAUS ist — bei einem
@@ -203,72 +209,30 @@ export interface MlsBroadcastPersistentSubscription {
 export function subscribeMlsBroadcastPersistent(
   opts: MlsBroadcastPersistentOptions,
 ): MlsBroadcastPersistentSubscription {
-  const plan = opts.plan ?? erzeugeWiederverbindePlan();
-  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
-  const jetzt = opts.jetzt ?? (() => Date.now());
-
-  let sub: MlsBroadcastSubscription | null = null;
-  let timer: unknown = null;
-  let beendet = false;
-  let versuch = 0;
-
-  const aufbauen = (wartezeitMs: number) => {
-    if (beendet) return;
-    versuch += 1;
-    opts.onVersuch?.(versuch, wartezeitMs);
-    // Der Rückruf darf abbauen — ein Prüflauf tut genau das, sobald er genug
-    // Abstände gesehen hat. Ohne diese zweite Frage bliebe danach eine Leitung
-    // stehen, die niemandem mehr gehört und die kein `close()` mehr erreicht.
-    if (beendet) return;
-    const seit = jetzt();
-    let s: MlsBroadcastSubscription;
-    try {
-      s = subscribeMlsBroadcast({
-        spaceId: opts.spaceId,
-        onMessage: opts.onMessage,
-        onError: opts.onError,
-        onOpen: opts.onOpen,
-      });
-    } catch (err) {
-      // Der AUFBAU selbst ist gescheitert — es gibt keine Leitung, also kommt
-      // auch kein `close`, an dem der Wiederaufbau sonst hängt. Ohne diese
-      // Klammer stürbe das Abonnement genau hier und für immer: still, offen
-      // für niemanden, und beim nächsten Versuch käme nichts mehr. Genau die
-      // Klasse, gegen die dieser ganze Umbau gebaut ist.
-      //
-      // Der Fall ist echt: `signalingWsUrl()` liest `window.location`, und ein
-      // `WebSocket`-Aufbau wirft bei einer unbrauchbaren Adresse sofort. Der
-      // Plan bekommt Lebensdauer 0 — ein Aufbau, der gar nicht zustande kam,
-      // hat nicht gearbeitet.
-      opts.onError?.(err);
-      const wartezeitNachFehler = plan.nachAbbruch(0);
-      timer = setTimer(() => { timer = null; aufbauen(wartezeitNachFehler); }, wartezeitNachFehler);
-      return;
-    }
-    sub = s;
-    // `close` kommt in JEDER Lage genau einmal: nach einem Fehler, nach dem
-    // Abweisen durch das Beitritts-Gate und beim gewöhnlichen Netz-Abbruch.
-    // Darum hängt der Wiederaufbau hier und nicht an `onError` — sonst zählte
-    // ein Fehler, der die Leitung mitnimmt, doppelt.
-    s.ws.addEventListener('close', () => {
-      if (beendet || sub !== s) return;
-      sub = null;
-      const wartezeit = plan.nachAbbruch(jetzt() - seit);
-      timer = setTimer(() => { timer = null; aufbauen(wartezeit); }, wartezeit);
-    });
-  };
-
-  aufbauen(0);
+  // Der Wiederaufbau selbst steht in `persistent-socket.ts` und gehört keiner
+  // Leitung allein: die Haus-Meta-Leitung hängt seit 1671 an demselben Stück
+  // Code, und die Kanal-Leitung (1684) ist die dritte. Was hier bleibt, ist die
+  // Übersetzung — welche Leitung gebaut wird und wo ihr `close` sitzt.
+  const leitung = keepSocketOpen<MlsBroadcastSubscription>({
+    open: () => subscribeMlsBroadcast({
+      spaceId: opts.spaceId,
+      onMessage: opts.onMessage,
+      onError: opts.onError,
+      onOpen: opts.onOpen,
+    }),
+    socketOf: (s) => s.ws,
+    closeLine: (s) => s.close(),
+    plan: opts.plan,
+    onAttempt: opts.onVersuch,
+    onOpenFailed: opts.onError,
+    setTimer: opts.setTimer,
+    clearTimer: opts.clearTimer,
+    now: opts.jetzt,
+  });
 
   return {
-    aktuelle: () => sub,
-    close: () => {
-      beendet = true;
-      if (timer !== null) { clearTimer(timer); timer = null; }
-      sub?.close();
-      sub = null;
-    },
+    aktuelle: () => leitung.current(),
+    close: () => leitung.close(),
   };
 }
 

@@ -7939,6 +7939,53 @@ SMOKE_TESTS=(
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
   tests/mls-wiederverbinden.smoke.mjs
+  # DIE LEITUNG, DIE STEHEN BLEIBT (1671, Card 6.116 — P14). Der Takt aus
+  #        1535l sagt, WIE LANG zwischen zwei Versuchen gewartet wird; wie er an
+  #        einen Socket gehaengt wird, stand nirgends — und genau darin liegen
+  #        die vier Entscheidungen, die man beim Nachbauen uebersieht. Die
+  #        Haus-Meta-Leitung hatte keine davon: gemessen (Tester, 1671c) ein
+  #        Versuch vor dem Abbruch und einer danach, tot bis der Mensch das Haus
+  #        neu oeffnete, und auf dem Schirm stand nichts. Seit 1671 steht das
+  #        Anhaengen EINMAL (`src/app/lib/persistent-socket.ts`); die MLS-Leitung
+  #        faehrt seitdem dasselbe Stueck Code, die Kanal-Leitung (1684) wird die
+  #        dritte.
+  #        DIE ZUSICHERUNGEN, die hier niemand sonst traegt: sie kommt von selbst
+  #        zurueck und erst nach der verlangten Wartezeit (H1); nach dreissig
+  #        Abweisungen kommt der einunddreissigste Versuch, unter dem Deckel (H2);
+  #        der Zustand wird gemeldet — `down`, sobald sie weg ist, `up` erst nach
+  #        einer Leitung, die wirklich gestanden hat, und eine abgewiesene (stirbt
+  #        in ~90 ms) macht KEIN `up`, sonst blinkte die Anzeige statt zu stehen
+  #        (H3, **P14**); `close()` beendet wirklich — der Riegel, an dem am Haus
+  #        alles haengt, weil „abbauen" dort sonst genau den Wiederaufbau
+  #        ausloeste, den es beenden soll (H4); ein geworfener AUFBAU toetet nicht
+  #        alles still (H5); eine ersetzte Leitung loest keinen zweiten Strang aus
+  #        (H6); und ohne Zustands-Rueckruf wird KEIN Stabil-Zeitgeber gestellt —
+  #        sonst zaehlte er in der virtuellen Uhr von `mls-wiederverbinden` als
+  #        verlangter Abstand mit und verfaelschte genau die Zahlen, an denen der
+  #        Takt gemessen wird (H7).
+  #        KEIN Server: der Pruefling kennt weder MLS noch Haus. Was am echten
+  #        Draht passiert, misst `mls-wiederverbinden.smoke.mjs` — hier stuende
+  #        es ein zweites Mal und beide koennten auseinanderlaufen. Die Uhr
+  #        stellt der Lauf selbst; nur so laesst sich „steht seit 12 Sekunden"
+  #        herstellen, ohne zwoelf Sekunden zu warten.
+  #        Gemessen (Node v22.22.1): heil 32 Pruefungen gruen. Acht Mutanten,
+  #        jeder vor dem Lauf im Baum nachgewiesen, und jeder stirbt an einem
+  #        ANDEREN Halt: Wiederaufbau weg -> H1 (Abbruch bei H2); kein
+  #        `down`-Zustand -> 5 rot (H3); `up` sofort statt auf der Schwelle -> 6
+  #        rot (H3); `close()` beendet nicht -> 2 rot (H4); Klammer um den
+  #        Aufbau weg -> Absturz (H5); Riegel gegen die ersetzte Leitung weg -> 2
+  #        rot (H6); Stabil-Zeitgeber immer gestellt -> H7; Aufgeben nach 5
+  #        Versuchen -> Abbruch bei H2. Und einer, der GRUEN bleiben MUSS: vier
+  #        innere Namen durchgaengig umbenannt -> 32 von 32 gruen. Nach jedem
+  #        Mutanten wurde der Rueckbau mit `diff` gegen die heile Fassung
+  #        geprueft, nicht angenommen.
+  #        DASS DER UMBAU DIE MLS-SEITE NICHT VERSTELLT HAT, steht nicht hier,
+  #        sondern im Lauf darueber: `mls-wiederverbinden.smoke.mjs` ist
+  #        UNVERAENDERT geblieben und faehrt nach dem Umbau 19 von 19 gruen
+  #        gegen einen echten Signaling-Server.
+  #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
+  #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
+  tests/persistent-socket.smoke.mjs
   # DIE SONDE AN DER ZUSTELL-TUER (1825, Card 0.68 — P16, R10, S14). Die Tuer
   #        (`delivery-pipeline.ts`; ihre Antworten misst
   #        `delivery-pipeline.smoke.mjs`, ihre Benutzung

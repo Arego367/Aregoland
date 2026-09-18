@@ -338,6 +338,7 @@ import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } fro
 import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
+import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
 import { getSessionToken } from "@/app/auth/session-token";
 import { broadcastSpaceRemoval } from "@/app/lib/space-removal-sync";
 import { purgeSpaceData, allowSpaceAgain } from "@/app/lib/space-purge";
@@ -1094,6 +1095,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const openChannelIdRef = useRef<string | null>(null);
   openChannelIdRef.current = openChannel?.id ?? null;
   const metaWsRef = useRef<WebSocket | null>(null);
+  // 1671: Der Wiederaufbau der Meta-Leitung. `metaWsRef` bleibt die JEWEILS
+  // neueste Leitung (alle Leser fragen ohnehin `readyState === OPEN`), dieser
+  // Ref hält das Ding, das sie nachbaut — und nur sein `close()` beendet den
+  // Wiederaufbau wirklich.
+  const metaLineRef = useRef<PersistentSocket<WebSocket> | null>(null);
+  // 1671 (**P14**): Die Leitung ist gerade weg und wird neu aufgebaut. Ohne
+  // diese Anzeige repariert der Wiederaufbau den Abgleich und lässt den
+  // Menschen weiter im Dunkeln — gemessen in 1671c: er sah NICHTS.
+  const [metaLineDown, setMetaLineDown] = useState(false);
   const seenSetsRef = useRef<Record<string, SeenSet>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -6572,178 +6582,216 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   // ── Space-Meta WebSocket (Version-Sync, unabhängig vom Chat-Channel) ──
 
+  // 1671: Die Meta-Leitung baut sich seit diesem Deckblatt selbst wieder auf.
+  // Abbauen heisst darum: den WIEDERAUFBAU beenden — ein blosses
+  // `metaWsRef.current.close()` wäre ab hier das Gegenteil, es löst genau den
+  // Wiederaufbau aus, den es beenden soll. Darum gibt es fürs Abbauen nur noch
+  // diesen einen Griff, und alle fünf Stellen nehmen ihn (**S12**).
+  const closeSpaceMeta = useCallback(() => {
+    metaLineRef.current?.close();
+    metaLineRef.current = null;
+    metaWsRef.current = null;
+    setMetaLineDown(false);
+  }, []);
+
   const connectSpaceMeta = useCallback((spaceId: string) => {
-    if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+    closeSpaceMeta();
     // 1097: Ein totes Haus gleicht sich mit niemandem mehr ab — weder Versionen
     // noch Stände. Der Meta-Raum wird gar nicht erst betreten.
     if (isSpaceDead(spaceId)) return;
 
     const roomId = `space-meta:${spaceId}`;
-    const ws = new WebSocket(signalingWsUrl());
+    // 1671: Diese Leitung hatte keinen Wiederaufbau — sie starb bei jedem
+    // Netz-Aussetzer und kam erst wieder, wenn der Mensch das Haus neu öffnete
+    // (gemessen 1671c: ein Versuch vorher, ein Versuch danach, und nichts sagte
+    // es ihm). Der Wiederaufbau steht jetzt in `persistent-socket.ts` — dasselbe
+    // Stück Code, das die MLS-Leitung fährt, und nicht eine zweite Fassung
+    // davon. Er liest KEINEN Close-Code: warum das der falsche Griff wäre,
+    // steht im Kopf von `reconnect-plan.ts` und wird hier nicht wiederholt.
+    metaLineRef.current = keepSocketOpen<WebSocket>({
+      // Baut EINE Leitung samt ihren Handlern. Darf werfen — `signalingWsUrl()`
+      // liest `window.location`; die Klammer darum steht in der Bauform.
+      open: () => {
+        const ws = new WebSocket(signalingWsUrl());
 
-    // 1273 Schritt A: gleiche Umstellung wie an der Kanal-Leitung — erst
-    // anmelden, dann beitreten. Diese Leitung trägt zusätzlich Rahmen, die ihren
-    // eigenen Absender NENNEN (`space-version-probe`/-`sync-request`); der Server
-    // lässt sie seit 1273 nur durch, wenn der genannte Name der nachgewiesenen
-    // Sitzung gehört. Ohne Anmeldung käme also nicht einmal die Versions-Probe an.
-    // 1291: Say our own pre-key bundle into the meta room. `reply` answers
-    // somebody else's announcement — an answer is never answered again
-    // (`space-bundle-exchange.ts`). With no bundle of our own (fingerprint
-    // account without a gesture) this stays silent; the next app start has one.
-    const sendOwnBundle = (reply: boolean) => {
-      if (ws.readyState !== WebSocket.OPEN) return;
-      const frame = buildSpaceBundleFrame(spaceId, identity, loadLocalSignalBundle(), reply);
-      if (!frame) return;
-      try { ws.send(JSON.stringify(frame)); } catch { /* line gone — the next join says it again */ }
-    };
-    // 1291: Say our own version probe again after NEWLY learning a member's
-    // bundle. Without it the negotiation would stay where it ran into the
-    // `no_session` wall at joining time: the first probe went out 200 ms after
-    // the join, so BEFORE any bundle was there, and the answer to it
-    // (`sendSpaceSyncTo`) was dropped before any `fetch`. Said again, the same
-    // negotiation runs a second time — this time with a session.
-    const reprobeVersion = () => {
-      if (ws.readyState !== WebSocket.OPEN || !identity) return;
-      const meta = SpaceVersionStore.get(spaceId);
-      try { ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId })); } catch { /* line gone */ }
-    };
+        // 1273 Schritt A: gleiche Umstellung wie an der Kanal-Leitung — erst
+        // anmelden, dann beitreten. Diese Leitung trägt zusätzlich Rahmen, die ihren
+        // eigenen Absender NENNEN (`space-version-probe`/-`sync-request`); der Server
+        // lässt sie seit 1273 nur durch, wenn der genannte Name der nachgewiesenen
+        // Sitzung gehört. Ohne Anmeldung käme also nicht einmal die Versions-Probe an.
+        // 1291: Say our own pre-key bundle into the meta room. `reply` answers
+        // somebody else's announcement — an answer is never answered again
+        // (`space-bundle-exchange.ts`). With no bundle of our own (fingerprint
+        // account without a gesture) this stays silent; the next app start has one.
+        const sendOwnBundle = (reply: boolean) => {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          const frame = buildSpaceBundleFrame(spaceId, identity, loadLocalSignalBundle(), reply);
+          if (!frame) return;
+          try { ws.send(JSON.stringify(frame)); } catch { /* line gone — the next join says it again */ }
+        };
+        // 1291: Say our own version probe again after NEWLY learning a member's
+        // bundle. Without it the negotiation would stay where it ran into the
+        // `no_session` wall at joining time: the first probe went out 200 ms after
+        // the join, so BEFORE any bundle was there, and the answer to it
+        // (`sendSpaceSyncTo`) was dropped before any `fetch`. Said again, the same
+        // negotiation runs a second time — this time with a session.
+        const reprobeVersion = () => {
+          if (ws.readyState !== WebSocket.OPEN || !identity) return;
+          const meta = SpaceVersionStore.get(spaceId);
+          try { ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId })); } catch { /* line gone */ }
+        };
 
-    const metaAuth = attachSpaceSocketAuth(ws, identity, () => {
-      ws.send(JSON.stringify({ type: "join", roomId }));
-      // Version-Probe senden
-      if (identity) {
-        const meta = SpaceVersionStore.get(spaceId);
-        setTimeout(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId }));
-            // 1291: Our own bundle in the same breath — whoever already sits in
-            // the room learns it here and can seal to us from now on.
-            sendOwnBundle(false);
+        const metaAuth = attachSpaceSocketAuth(ws, identity, () => {
+          ws.send(JSON.stringify({ type: "join", roomId }));
+          // Version-Probe senden
+          if (identity) {
+            const meta = SpaceVersionStore.get(spaceId);
+            setTimeout(() => {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...meta, responderId: identity.deviceId }));
+                // 1291: Our own bundle in the same breath — whoever already sits in
+                // the room learns it here and can seal to us from now on.
+                sendOwnBundle(false);
+              }
+            }, 200);
           }
-        }, 200);
-      }
+        });
+
+        ws.onmessage = (ev) => {
+          try {
+            const data = JSON.parse(ev.data);
+            if (metaAuth(data)) return;
+            if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
+
+            // 1176: Soft-Block — gilt auch für Meta-Sync. Stille Aktion auf Meta-
+            // Ebene (Update der Mitgliederliste) ist meist Nicht-Schreib-Aktion;
+            // der Toast oben am Chat-Pfad reicht für die Hauptkanal-Aktion.
+            if (data.type === "soft_block_blocked") {
+              void refreshMySoftBlocks();
+              return;
+            }
+
+            // ── 1291: a member's bundle announcement ──
+            //
+            // This is where the first-contact key comes into being that two plain
+            // house members get nowhere else. The bundle is checked against ITSELF
+            // (device id derived from the enclosed key, account signature against
+            // that key), not against the line it came in on — what a sender claims
+            // about itself does not count (**S17**).
+            if (data.type === SPACE_BUNDLE_FRAME && identity) {
+              void acceptSpaceBundleFrame(data, spaceId, identity.deviceId).then((res) => {
+                if (!res.peerId) return;
+                // The announcer is waiting for ours — without it they could not seal
+                // to us, and the way would be open in one direction only.
+                if (res.wantsReply) sendOwnBundle(true);
+                if (!res.learned) return;
+                // 1291 (step F): into the roster as well, so this device passes the
+                // bundle on. That is the bridge for a member who joined BEFORE the
+                // join path carried one — for them the meta line is the only place a
+                // bundle ever appears, and without this line it would stop here.
+                // Verified: `acceptSpaceBundleFrame` only reports a learned peer
+                // after the self-certifying check.
+                rememberMemberBundle(spaceId, res.peerId, {
+                  publicKeyJwk: data.publicKeyJwk, bundle: data.bundle,
+                });
+                reprobeVersion();
+              });
+              return;
+            }
+
+            // ── Version-Probe von anderem Peer ──
+            if (data.type === "space-version-probe" && data.spaceId === spaceId && identity && data.responderId !== identity.deviceId) {
+              const myMeta = SpaceVersionStore.get(spaceId);
+              const incomingMeta: SpaceVersionMeta = { version: data.version ?? 0, lastChangedBy: data.lastChangedBy ?? "", lastChangedRole: data.lastChangedRole ?? "guest", lastChangedAt: data.lastChangedAt ?? "" };
+              // Wenn ich eine neuere Version habe → meinen Probe als Antwort senden
+              if (myMeta.version > incomingMeta.version && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...myMeta, responderId: identity.deviceId }));
+              }
+              // Wenn der andere eine neuere Version hat → Sync anfordern
+              if (SpaceVersionStore.shouldAccept(spaceId, incomingMeta)) {
+                ws.send(JSON.stringify({ type: "space-version-sync-request", spaceId, requesterId: identity.deviceId, myVersion: myMeta.version }));
+              }
+              return;
+            }
+
+            // ── Sync-Request von anderem Peer → Daten versiegelt senden ──
+            // Die Antwort ging hier früher als Klartext-JSON über /ws-signal raus
+            // (kompletter Hausstand: Mitglieder-Klarnamen, Post-Texte, Struktur) —
+            // der Server und jeder im Meta-Raum konnten mitlesen. Jetzt läuft sie
+            // über den versiegelten Inbox-Pfad `sendSpaceSync` (pro Empfänger über
+            // die 1:1-libsignal-Session verschlüsselt, fail-closed ohne Session) —
+            // der Empfänger ist per requesterId bekannt, sein Inbox-Listener merged
+            // mit derselben Logik (use-inbox-listener, `space_sync_enc` → `space_sync`).
+            // buildSyncPayload setzt versionMeta selbst und filtert pro Empfänger.
+            //
+            // 1274 — DIESER KOMMENTAR HAT HIER JAHRELANG DAS GEGENTEIL BEGRÜNDET.
+            // Er sagte, `buildSyncPayload` filtere pro Empfänger, ein fremder
+            // `requesterId` bekomme deshalb nichts — und weil das dastand, hat
+            // niemand nachgesehen. Wahr war es nur für die Listen, die einen Filter
+            // hatten (Roster, Beiträge, Kanäle, Räume, Meldungen). Alles daneben fuhr
+            // ungefiltert mit: der Stundenplan samt Klarnamen der Lehrkraft, die
+            // Kind-Konfigs mit OGS-Zeiten und Bus-Ankunft, Ferien, die ganze
+            // Erbfolge, Rechte-Matrix und Zahlungslage. Wer die Haus-Kennung erriet
+            // oder noch kannte, bekam das hier zugestellt — versiegelt an ihn selbst,
+            // also lesbar.
+            //
+            // Was jetzt gilt: `buildSyncPayload` entscheidet an EINER Stelle, ob der
+            // Empfänger Mitglied ist (auch als Geschwister-Gerät), und dampft die
+            // Antwort sonst auf die Gast-Positivliste ein (`guestSyncPayload`). Der
+            // `requesterId` entscheidet hier also nur noch, WAS gebaut wird, nicht
+            // mehr, WIEVIEL hinausgeht. Wer ein Feld vermisst: es steht in der
+            // Positivliste in spaces-domain.ts, samt Begründung, was drin ist und
+            // was nicht.
+            //
+            // Seit 1273 reicht der Server einen Rahmen mit `requesterId` nur noch
+            // durch, wenn der Name der nachgewiesenen Sitzung gehört — der Anfrager
+            // ist hier also kein frei erfundener Name mehr. Das ersetzt den Filter
+            // NICHT und darf ihn auch nie ersetzen: nachgewiesen heißt, dass jemand
+            // wirklich der ist, der er zu sein behauptet, nicht dass er zum Haus
+            // gehört. Wer die beiden Fragen zusammenziehen will, baut genau den
+            // Denkfehler wieder ein, der oben steht.
+            if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
+              // 1671: aus dem Ref, nicht aus dem Render — die Leitung überlebt
+              // jetzt den Render, in dem sie gebaut wurde, und ein alter
+              // `spaces`-Stand hiesse: wir antworten mit einem Hausstand, den es
+              // so nicht mehr gibt.
+              const sp = spacesRef.current.find(s => s.id === spaceId);
+              if (sp) {
+                void sendSpaceSyncTo(data.requesterId, sp);
+              }
+              return;
+            }
+
+            // ── Sync-Daten: kein Klartext-Empfang mehr ──
+            // 681: Die Sync-Antwort kommt nicht mehr über diesen Meta-WS an,
+            // sondern versiegelt über den Inbox-Pfad (use-inbox-listener,
+            // `space_sync_enc` → `space_sync`, dort auch Merge/LWW). Ein noch
+            // eingehendes Klartext-`space-version-sync` (Alt-Client) wird ignoriert.
+          } catch { /* ignore */ }
+        };
+
+        ws.onerror = () => ws.close();
+        // Nur die JEWEILS neueste Leitung steht hier. Fällt sie, zeigt der Ref
+        // nicht mehr auf eine tote Leitung — die Leser fragen zwar ohnehin
+        // `readyState`, aber ein Ref, der auf Müll zeigt, ist die nächste
+        // Fehlersuche.
+        ws.addEventListener("close", () => { if (metaWsRef.current === ws) metaWsRef.current = null; });
+        metaWsRef.current = ws;
+        return ws;
+      },
+      socketOf: (leitung) => leitung,
+      // **P14**: Solange sie weg ist, steht es im Haus (siehe Kasten im Detail).
+      onStateChange: (zustand) => setMetaLineDown(zustand === "down"),
     });
-
-    ws.onmessage = (ev) => {
-      try {
-        const data = JSON.parse(ev.data);
-        if (metaAuth(data)) return;
-        if (data.type === "joined" || data.type === "peer_joined" || data.type === "peer_left") return;
-
-        // 1176: Soft-Block — gilt auch für Meta-Sync. Stille Aktion auf Meta-
-        // Ebene (Update der Mitgliederliste) ist meist Nicht-Schreib-Aktion;
-        // der Toast oben am Chat-Pfad reicht für die Hauptkanal-Aktion.
-        if (data.type === "soft_block_blocked") {
-          void refreshMySoftBlocks();
-          return;
-        }
-
-        // ── 1291: a member's bundle announcement ──
-        //
-        // This is where the first-contact key comes into being that two plain
-        // house members get nowhere else. The bundle is checked against ITSELF
-        // (device id derived from the enclosed key, account signature against
-        // that key), not against the line it came in on — what a sender claims
-        // about itself does not count (**S17**).
-        if (data.type === SPACE_BUNDLE_FRAME && identity) {
-          void acceptSpaceBundleFrame(data, spaceId, identity.deviceId).then((res) => {
-            if (!res.peerId) return;
-            // The announcer is waiting for ours — without it they could not seal
-            // to us, and the way would be open in one direction only.
-            if (res.wantsReply) sendOwnBundle(true);
-            if (!res.learned) return;
-            // 1291 (step F): into the roster as well, so this device passes the
-            // bundle on. That is the bridge for a member who joined BEFORE the
-            // join path carried one — for them the meta line is the only place a
-            // bundle ever appears, and without this line it would stop here.
-            // Verified: `acceptSpaceBundleFrame` only reports a learned peer
-            // after the self-certifying check.
-            rememberMemberBundle(spaceId, res.peerId, {
-              publicKeyJwk: data.publicKeyJwk, bundle: data.bundle,
-            });
-            reprobeVersion();
-          });
-          return;
-        }
-
-        // ── Version-Probe von anderem Peer ──
-        if (data.type === "space-version-probe" && data.spaceId === spaceId && identity && data.responderId !== identity.deviceId) {
-          const myMeta = SpaceVersionStore.get(spaceId);
-          const incomingMeta: SpaceVersionMeta = { version: data.version ?? 0, lastChangedBy: data.lastChangedBy ?? "", lastChangedRole: data.lastChangedRole ?? "guest", lastChangedAt: data.lastChangedAt ?? "" };
-          // Wenn ich eine neuere Version habe → meinen Probe als Antwort senden
-          if (myMeta.version > incomingMeta.version && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "space-version-probe", spaceId, ...myMeta, responderId: identity.deviceId }));
-          }
-          // Wenn der andere eine neuere Version hat → Sync anfordern
-          if (SpaceVersionStore.shouldAccept(spaceId, incomingMeta)) {
-            ws.send(JSON.stringify({ type: "space-version-sync-request", spaceId, requesterId: identity.deviceId, myVersion: myMeta.version }));
-          }
-          return;
-        }
-
-        // ── Sync-Request von anderem Peer → Daten versiegelt senden ──
-        // Die Antwort ging hier früher als Klartext-JSON über /ws-signal raus
-        // (kompletter Hausstand: Mitglieder-Klarnamen, Post-Texte, Struktur) —
-        // der Server und jeder im Meta-Raum konnten mitlesen. Jetzt läuft sie
-        // über den versiegelten Inbox-Pfad `sendSpaceSync` (pro Empfänger über
-        // die 1:1-libsignal-Session verschlüsselt, fail-closed ohne Session) —
-        // der Empfänger ist per requesterId bekannt, sein Inbox-Listener merged
-        // mit derselben Logik (use-inbox-listener, `space_sync_enc` → `space_sync`).
-        // buildSyncPayload setzt versionMeta selbst und filtert pro Empfänger.
-        //
-        // 1274 — DIESER KOMMENTAR HAT HIER JAHRELANG DAS GEGENTEIL BEGRÜNDET.
-        // Er sagte, `buildSyncPayload` filtere pro Empfänger, ein fremder
-        // `requesterId` bekomme deshalb nichts — und weil das dastand, hat
-        // niemand nachgesehen. Wahr war es nur für die Listen, die einen Filter
-        // hatten (Roster, Beiträge, Kanäle, Räume, Meldungen). Alles daneben fuhr
-        // ungefiltert mit: der Stundenplan samt Klarnamen der Lehrkraft, die
-        // Kind-Konfigs mit OGS-Zeiten und Bus-Ankunft, Ferien, die ganze
-        // Erbfolge, Rechte-Matrix und Zahlungslage. Wer die Haus-Kennung erriet
-        // oder noch kannte, bekam das hier zugestellt — versiegelt an ihn selbst,
-        // also lesbar.
-        //
-        // Was jetzt gilt: `buildSyncPayload` entscheidet an EINER Stelle, ob der
-        // Empfänger Mitglied ist (auch als Geschwister-Gerät), und dampft die
-        // Antwort sonst auf die Gast-Positivliste ein (`guestSyncPayload`). Der
-        // `requesterId` entscheidet hier also nur noch, WAS gebaut wird, nicht
-        // mehr, WIEVIEL hinausgeht. Wer ein Feld vermisst: es steht in der
-        // Positivliste in spaces-domain.ts, samt Begründung, was drin ist und
-        // was nicht.
-        //
-        // Seit 1273 reicht der Server einen Rahmen mit `requesterId` nur noch
-        // durch, wenn der Name der nachgewiesenen Sitzung gehört — der Anfrager
-        // ist hier also kein frei erfundener Name mehr. Das ersetzt den Filter
-        // NICHT und darf ihn auch nie ersetzen: nachgewiesen heißt, dass jemand
-        // wirklich der ist, der er zu sein behauptet, nicht dass er zum Haus
-        // gehört. Wer die beiden Fragen zusammenziehen will, baut genau den
-        // Denkfehler wieder ein, der oben steht.
-        if (data.type === "space-version-sync-request" && data.spaceId === spaceId && identity && typeof data.requesterId === "string" && data.requesterId !== identity.deviceId) {
-          const sp = spaces.find(s => s.id === spaceId);
-          if (sp) {
-            void sendSpaceSyncTo(data.requesterId, sp);
-          }
-          return;
-        }
-
-        // ── Sync-Daten: kein Klartext-Empfang mehr ──
-        // 681: Die Sync-Antwort kommt nicht mehr über diesen Meta-WS an,
-        // sondern versiegelt über den Inbox-Pfad (use-inbox-listener,
-        // `space_sync_enc` → `space_sync`, dort auch Merge/LWW). Ein noch
-        // eingehendes Klartext-`space-version-sync` (Alt-Client) wird ignoriert.
-      } catch { /* ignore */ }
-    };
-
-    ws.onerror = () => ws.close();
-    metaWsRef.current = ws;
-  }, [spaces, identity]);
+  }, [identity, closeSpaceMeta]);
 
   // Cleanup WebSocket on unmount
   useEffect(() => {
     return () => {
       if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-      if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+      closeSpaceMeta();
     };
-  }, []);
+  }, [closeSpaceMeta]);
 
   // 1097: Die Todesnachricht kann eintreffen, WÄHREND das Haus offen ist und ein
   // Chat-Raum oder ein Anruf läuft. Die Sperren verhindern dann nur, dass etwas
@@ -6756,13 +6804,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const spaceId = (ev as CustomEvent<{ spaceId?: string }>).detail?.spaceId;
       if (!spaceId || selectedSpace?.id !== spaceId) return;
       if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-      if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+      closeSpaceMeta();
       spaceCallManagerRef.current?.leave();
       setOpenChannel(null);
     };
     window.addEventListener(SPACE_DIED_EVENT, onDied);
     return () => window.removeEventListener(SPACE_DIED_EVENT, onDied);
-  }, [selectedSpace?.id]);
+  }, [selectedSpace?.id, closeSpaceMeta]);
 
   // 1291m: EIN HAUS, DAS DIESES GERÄT NICHT MEHR HAT, BLEIBT NICHT AUF DEM
   // SCHIRM STEHEN.
@@ -6789,7 +6837,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (view !== "detail" || !selectedSpace) return;
     if (spaces.some(s => s.id === selectedSpace.id)) return;
     if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
-    if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+    closeSpaceMeta();
     spaceCallManagerRef.current?.leave();
     setOpenChannel(null);
     setSelectedSpace(null);
@@ -6802,7 +6850,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       connectSpaceMeta(selectedSpace.id);
     }
     return () => {
-      if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+      closeSpaceMeta();
     };
   }, [view, selectedSpace?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -9811,6 +9859,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               breiten Fenster über die volle Fensterbreite, während die
               Nachbarseite bei 512 px endete. */}
           <div className="space-y-4 max-w-lg mx-auto">
+            {/* 1671 (**P14**): Die Meta-Leitung ist gerade weg — das Haus gleicht
+                nicht ab. Bis 1671 stand hier NICHTS, und die Leitung kam auch
+                nicht von selbst zurück (gemessen 1671c: ein Versuch, dann
+                Stille). Ton `warning`, weil es ein ZUSTAND ist, der gerade gilt,
+                und keine Absage auf einen Knopfdruck (0.1.12). Der Ansage-Bereich
+                steht vorher schon da (0.1.64), sonst käme der Kasten stumm
+                herein. Und er steht GANZ OBEN: alles darunter kann ein Stand von
+                vorhin sein, und das ist die Folge, die er ansagt (0.1.59). */}
+            <LiveRegion tone="polite">
+              {metaLineDown && (
+                <NoticeBox tone="warning" icon={<CloudOff size={16} aria-hidden="true" />}>
+                  {t('spaces.metaSyncDown')}
+                </NoticeBox>
+              )}
+            </LiveRegion>
+
 
             {/* 1291k: Das Haus steht erst als Stumpf da — sagen, was fehlt,
                 wer es auflöst und dass der Mensch selbst nichts tun muss
