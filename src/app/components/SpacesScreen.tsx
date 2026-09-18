@@ -9948,8 +9948,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 steht vorher schon da (0.1.64), sonst käme der Kasten stumm
                 herein. Und er steht GANZ OBEN: alles darunter kann ein Stand von
                 vorhin sein, und das ist die Folge, die er ansagt (0.1.59). */}
+            {/* 1684f (**P13**): …aber NICHT, solange der Kanal-Kasten steht.
+                Gemessen: dieser Ansage-Bereich ist ein Geschwister JEDES
+                `activeTab`-Blocks, steht also auch auf dem Kanal-Schirm — und
+                dort über dem Verlauf. Fällt das Netz, fallen beide Leitungen des
+                Hauses zugleich, und dann stünden zwei Kästen übereinander, die
+                dasselbe Netz meinen und dasselbe versprechen („wird von selbst
+                wieder aufgebaut, du musst nichts tun"), nur in anderen Worten.
+                Einer reicht, und es ist der vom Schirm, auf dem der Mensch
+                gerade steht: im Kanal sagt der Kanal-Kasten, was ihn trifft
+                (nichts kommt an, Senden geht nicht), der Haus-Satz sagt dasselbe
+                Netz eine Ebene abstrakter. Verloren geht dabei nichts — beim
+                Schliessen des Kanals setzt `closeChannelLine()` den Kanal-Zustand
+                zurück, und steht die Meta-Leitung dann immer noch nicht, ist
+                dieser Kasten im selben Augenblick wieder da.
+                DER FALL, DEN DAS NICHT VERSTECKT: Kanal-Leitung gesund,
+                Meta-Leitung weg (eigene Deckel, eigene Tore — das kommt vor).
+                Dann steht hier der Haus-Kasten, auch im offenen Kanal, denn dann
+                ist er der einzige und sagt etwas, das sonst niemand sagt. */}
             <LiveRegion tone="polite">
-              {metaLineDown && (
+              {metaLineDown && !channelLineDown && (
                 <NoticeBox tone="warning" icon={<CloudOff size={16} aria-hidden="true" />}>
                   {t('spaces.metaSyncDown')}
                 </NoticeBox>
@@ -11008,7 +11026,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           everything below it can be a state from an hour ago, and
                           that is the consequence it announces (0.1.59). It does
                           not displace the other two — each of them says something
-                          it does not say, and it explains neither. */}
+                          it does not say, and it explains neither. It DOES
+                          displace the house box (`spaces.metaSyncDown`) while it
+                          stands: both mean the same network and promise the same
+                          thing, so one is enough and it is the one belonging to
+                          the screen the person is on (1684f). The rule itself
+                          sits at the house box, not repeated here. */}
                       {channelLineDown && (
                         <NoticeBox tone="warning" icon={<CloudOff size={14} aria-hidden="true" />}>
                           <p>{t('spaces.channelLineDown')}</p>

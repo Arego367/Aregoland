@@ -16,6 +16,11 @@
 //   H4  THE HANDLERS OUTLIVE THE RENDER THEY WERE BUILT IN. A handler reading
 //       `selectedSpace` out of its closure answers from a state of an hour ago
 //       after the third rebuild.
+//   H9  TWO LINES OF ONE HOUSE FALL TOGETHER. The house box and the channel box
+//       stand on the SAME screen — the house announcement area is a sibling of
+//       every tab block. A network break takes both lines, so without a
+//       precedence rule the person reads the same promise twice in different
+//       words (**P13**).
 //   H5/H6  WHAT BELONGS TO ONE LINE AND WHAT BELONGS TO THE CHANNEL. The three
 //       brakes, the socket and the file transport belong to the single line and
 //       are rebuilt with it; the SeenSet belongs to the channel and must NOT be
@@ -103,8 +108,13 @@ const code = codeOnly(raw);
   // A name that is nowhere returns 0 on both sides and would prove nothing —
   // so the counter is shown separating in the OTHER direction too: an
   // identifier that lives only in code survives the stripping untouched.
-  ok(count(raw, "closeChannelLine") === count(code, "closeChannelLine") + 1,
-     "control: `closeChannelLine` stands once in prose and the rest in code");
+  // Counted as a RELATION, not as a fixed number: how often the grip is named in
+  // a comment is nobody's invariant, and a control that breaks when somebody
+  // writes one more sentence trains people to edit the control. The two ways it
+  // can be wrong are what is asked: a stripper that does nothing gives
+  // raw === code, one that strips too much gives code === 0.
+  ok(count(raw, "closeChannelLine") > count(code, "closeChannelLine"),
+     "control: `closeChannelLine` stands in prose too, and the stripper takes those away");
   ok(count(code, "closeChannelLine") > 0, "control: and its code occurrences survive");
 }
 
@@ -183,6 +193,32 @@ const outer = code.slice(cbStart, code.indexOf(KSO));
   ok(typeof text === "string" && text.length > 40, "H3: the sentence exists in the language file");
   ok(/von selbst/.test(text ?? ""), "H3: and it says the line comes back by itself");
   ok(/nichts tun/.test(text ?? ""), "H3: and that the person does not have to do anything (**P14**)");
+}
+
+// ── H9. One house, one announcement (1684f, **P13**) ───────────────────────
+{
+  // Measured, not assumed: the house box sits in a `LiveRegion` that is a
+  // SIBLING of every `activeTab` block, so it renders on the channel screen too
+  // — above the chat. A network break takes both lines of the same house, so
+  // without a precedence rule two boxes would stand there meaning the same
+  // network and promising the same thing in different words.
+  const tabs = (raw.match(/^ {12}\{activeTab === /gm) ?? []).length;
+  ok(tabs >= 10, `control: the tab blocks sit at one level (${tabs} of them)`);
+  ok(/^ {12}<LiveRegion tone="polite">$/m.test(raw),
+     "control: …and the house announcement area sits at that very level, so it stands on the channel screen too");
+
+  ok(count(code, "{metaLineDown && !channelLineDown && (") === 1,
+     "H9: the house box yields while the channel box stands — one screen, one announcement");
+  ok(count(code, "{metaLineDown && (") === 0,
+     "H9: …and there is no second, unguarded house box left over");
+  // The counter-case must NOT be swallowed: channel healthy, meta gone. Then the
+  // house box is the only one and says something nobody else says — which is
+  // exactly what `!channelLineDown` (rather than `!openChannel`) preserves.
+  ok(!/\{metaLineDown && !openChannel/.test(code),
+     "H9: …and it is the channel's STATE that yields it, not merely an open channel");
+  // Both boxes still exist — this is a precedence rule, not a deletion.
+  ok(count(raw, "t('spaces.metaSyncDown')") === 1 && count(raw, "t('spaces.channelLineDown')") === 1,
+     "H9: both sentences are still there — one at a time, not one of them gone");
 }
 
 // ── H4. The handlers survive the render they were built in ─────────────────
