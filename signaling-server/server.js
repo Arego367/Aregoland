@@ -8789,6 +8789,70 @@ function findDesktopSession(deviceId) {
   return null;
 }
 
+/**
+ * Takes THIS connection out of every table that is keyed by the identity it
+ * carries so far: presence (`onlineUsers`, `hiddenPresenceUsers`), the live
+ * identity key (`onlineIdentityKeys`), the session entries (`wsSessions`,
+ * `sessionsByDeviceId`) and the desktop registry (`desktopSessions`).
+ *
+ * The ONE place that does it, called from both ends — the close handler at the
+ * end of the line, and the `auth` branch before a second `auth` writes a new
+ * identity over the old one. A second copy of these steps beside this one is
+ * exactly what the finding below WAS: the end of the line knew all of them, the
+ * `auth` branch knew none.
+ *
+ * 1820: the `auth` branch moved `presenceId` to the new id and left the old
+ * entry standing. The cleanup at the end of the line then only found the NEW
+ * id, so the closed connection stayed in `onlineUsers[<old id>]` for good — the
+ * set never ran empty, the old id counted as online for ever, and its live
+ * identity key was handed to every asker with a reason. Measured on a started
+ * server: control („only sign in and close") loses the key, a line with a
+ * second `auth` keeps it — and keeps it even after a LATER, clean session of
+ * the old id has closed, because the leftover socket holds the set full and
+ * with it `sessionsByDeviceId` and `onlineIdentityKeys`.
+ *
+ * What it did NOT cost, measured in the same run before the repair: a message.
+ * `deliverLiveOnly` skips a socket whose `readyState` is not 1, counts nothing
+ * as delivered and answers `delivered: false`, so the sender keeps its outbox
+ * and repeats (P16). What the leftover entry cost is the presence answer and
+ * the key that goes with it (374: it travels only while the human is online).
+ *
+ * `deviceId` is the identity the connection carried so far — the closure's
+ * `presenceId`. On a first `auth` both it and the session are empty and this
+ * call does nothing, so the `auth` branch needs no case of its own.
+ */
+function releaseConnectionIdentity(ws, deviceId) {
+  const session = wsSessions.get(ws);
+  // 1227c: the desktop registry hangs on the id of the `auth` that wrote it.
+  if (session?.client_type === 'aregoland-desktop' && session.device_id) {
+    unregisterDesktopSession(session.device_id, ws);
+  }
+  if (deviceId) {
+    const wasHidden = hiddenPresenceUsers.has(deviceId);
+    const sockets = onlineUsers.get(deviceId);
+    if (sockets) {
+      sockets.delete(ws);
+      // Report offline only when no other tab/device is connected any more.
+      if (sockets.size === 0) onlineUsers.delete(deviceId);
+    }
+    // Clear the hidden set when no socket of this id is left.
+    if (wasHidden && (!sockets || sockets.size === 0)) {
+      hiddenPresenceUsers.delete(deviceId);
+    }
+  }
+  if (session) {
+    // Drop the session entry only when no other socket of the device is left.
+    const otherSockets = onlineUsers.get(session.device_id);
+    if (!otherSockets || otherSockets.size === 0) {
+      sessionsByDeviceId.delete(session.device_id);
+      // 374: the live identity key hangs on the open connection — it falls with
+      // the last socket of the device (no store).
+      onlineIdentityKeys.delete(session.device_id);
+    }
+    wsSessions.delete(ws);
+  }
+}
+
 // ── Hilfsfunktionen ───────────────────────────────────────────────────────────
 function generateCode() {
   const bytes = new Uint8Array(6);
@@ -32156,6 +32220,23 @@ wss.on('connection', (ws, req) => {
         }
       }
 
+      // 1820: a SECOND `auth` on the same line — from here on everything below
+      // writes the new identity, so the old one is let go first, with exactly
+      // the steps the end of the line takes. Without it the line stayed in
+      // `onlineUsers[<old id>]` and the cleanup at the end only found the new
+      // id: the old one counted as online for ever, its live identity key with
+      // it. Reasoning and measurement at `releaseConnectionIdentity`.
+      //
+      // Unconditional, not only for a proven second `auth`: an UNPROVEN one
+      // leaves the line just as much without the old identity, and gating it
+      // would leave the same leftover behind over the easier door. On the first
+      // `auth` there is nothing to let go and the call does nothing.
+      //
+      // Here, not earlier: the `await` of the ownership check sits above, so
+      // this release and the new registration below are one uninterrupted
+      // stretch — no moment in which the line is in neither table.
+      releaseConnectionIdentity(ws, presenceId);
+
       // 374: Kein Server-Schlüssel-Vorrat mehr. Mit nur noch 96-Bit-IDs IST die ID
       // der Fingerabdruck des Schlüssels — ein fremder Schlüssel kann die ID nicht
       // beanspruchen (deviceIdSelfCertifies oben schlägt fehl → authOwner=false).
@@ -33656,14 +33737,6 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
-    // 1227c: Desktop-Session-Registry säubern + laufende Relays abreißen.
-    // Wenn diese WS zur Tauri-PC-Wolke gehörte, sind alle gerade laufenden
-    // HTTP-Pipes (Upload-Empfänger / Download-Sender) tot.
-    const closingSession = wsSessions.get(ws);
-    if (closingSession?.client_type === 'aregoland-desktop' && closingSession.device_id) {
-      unregisterDesktopSession(closingSession.device_id, ws);
-    }
-
     // ── Room Cleanup ─────────────────────────────────────────────────────────
     // 740 (Multiplex): Eine WS kann MEHRERE Rooms tragen — ALLE abräumen. Pro Room:
     //  - peer_left NUR bei echter Mitgliedschaft (`room.delete(ws)` wahr) — ein nie
@@ -33737,36 +33810,12 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    // ── Presence Cleanup ─────────────────────────────────────────────────────
-    if (presenceId) {
-      const wasHidden = hiddenPresenceUsers.has(presenceId);
-      const sockets = onlineUsers.get(presenceId);
-      if (sockets) {
-        sockets.delete(ws);
-        // Nur offline melden wenn KEIN anderer Tab/Gerät mehr verbunden ist
-        if (sockets.size === 0) {
-          onlineUsers.delete(presenceId);
-        }
-      }
-      // Hidden-Set aufräumen wenn kein Socket mehr verbunden
-      if (wasHidden && (!sockets || sockets.size === 0)) {
-        hiddenPresenceUsers.delete(presenceId);
-      }
-    }
-
-    // Session aufräumen
-    const session = wsSessions.get(ws);
-    if (session) {
-      // Nur aus sessionsByDeviceId entfernen wenn kein anderer Socket mehr existiert
-      const otherSockets = onlineUsers.get(session.device_id);
-      if (!otherSockets || otherSockets.size === 0) {
-        sessionsByDeviceId.delete(session.device_id);
-        // 374: Der live gehaltene Identitäts-Schlüssel ist an die offene Verbindung
-        // gebunden — mit dem letzten Socket des Geräts fällt er weg (kein Vorrat).
-        onlineIdentityKeys.delete(session.device_id);
-      }
-      wsSessions.delete(ws);
-    }
+    // ── Presence, session, desktop registry ─────────────────────────────────
+    // One call, the same one a second `auth` makes before it writes a new
+    // identity over the old one (`releaseConnectionIdentity`, 1820). It runs
+    // HERE and not at the head of the handler because the space-call cleanup
+    // above still reads this connection's session.
+    releaseConnectionIdentity(ws, presenceId);
 
     // Knoten-Session aufräumen (Aufgabe 1217 Sub b/d)
     const nodeSession = wsNodeSessions.get(ws);
