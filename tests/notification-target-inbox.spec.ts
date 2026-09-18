@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 // Die Empfangsseite des Benachrichtigungs-Ziels im ECHTEN Browser.
@@ -298,6 +299,38 @@ test('Unlesbares Ziel wird nicht quittiert — kein Ja für etwas, das wir wegwe
 
   expect(result.settled).toEqual([]);
   expect(result.probes).toEqual([{ screen: null, tid: 5001, outcome: 'undecodable', replayed: null }]);
+});
+
+test('Unlesbares Ziel: der Mensch erfährt davon, statt ins Leere zu tippen', async ({ page }) => {
+  // 2037s, die zweite Hälfte von P18: Nicht zu quittieren ist ehrlich, lässt
+  // den Menschen aber mit einem Tipp zurück, der nirgendwohin führte, und ohne
+  // ein Wort dazu (P14). Hier läuft die ECHTE App — `main-app.tsx` hängt den
+  // Hinweis an, die Inbox feuert das Sonden-Ereignis, der Toast-Kanal zeigt es.
+  //
+  // Der Text kommt aus der Sprachdatei, nicht aus einem Schritt: ein zitierter
+  // Oberflächen-Text ist selten der echte (`Work/CC Contents.md`).
+  const erwartet = JSON.parse(
+    readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf-8'),
+  ).version.tapTargetUnknown as string;
+  // Nur der Anfang: die Fassung mit bereitliegender Aktualisierung sagt danach
+  // etwas anderes, und welche von beiden greift, hängt am Server.
+  const anfang = erwartet.split('.')[0];
+
+  await page.goto('/');
+  await page.waitForFunction(
+    () => (document.getElementById('root')?.childElementCount ?? 0) > 0,
+    { timeout: 20_000 },
+  );
+
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      // Ein `screen`, den dieses Bündel nicht kennt — genau das erzeugt eine
+      // neuere Hülle neben einer älteren Web-Fassung.
+      detail: { target: '{"screen":"etwas-aus-einer-neueren-huelle"}', tid: 7001 },
+    }));
+  });
+
+  await expect(page.getByText(anfang, { exact: false })).toBeVisible({ timeout: 15_000 });
 });
 
 test('Web-Kaltstart: Ziel kommt aus dem Adress-Fragment und wird sofort gestrichen', async ({ page }) => {

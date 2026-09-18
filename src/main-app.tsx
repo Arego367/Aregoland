@@ -15,6 +15,7 @@
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
   import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
+  import { initOutdatedNotificationTargetNotice } from "./app/lib/notification-outdated-notice";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
@@ -110,6 +111,13 @@
       const tid = (ev as CustomEvent<{ tid?: number | null }>).detail?.tid;
       if (typeof tid === "number") nativeAckNotificationTarget(tid);
     });
+
+    // 2037s: … and the other half of not acknowledging. A target this bundle
+    // cannot read stays lying with the shell — that is honest, but on its own
+    // it leaves the person with a tap that led nowhere and no word about why
+    // (P14). This looks for a newer bundle and says the sentence. Its own
+    // module, because `notification-target` also runs in the service worker.
+    initOutdatedNotificationTargetNotice();
 
     // Rückweg der Test-Benachrichtigung: Kommt sie an, während die App SICHTBAR
     // ist, zeigt weder Hülle noch Service Worker eine System-Meldung (richtig so

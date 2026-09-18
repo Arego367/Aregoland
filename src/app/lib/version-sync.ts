@@ -397,6 +397,24 @@ function refreshVersionStore(): Promise<VersionInfo> {
   return inFlight;
 }
 
+/**
+ * Ask the server NOW whether a newer web bundle stands, instead of waiting for
+ * the next poll (2037s).
+ *
+ * This adds no mechanism. The store already polls every five minutes and on
+ * every return to the foreground, and {@link startSilentAutoUpdate} already
+ * reacts to drift. This only brings that question forward for a caller who has
+ * just run into something it cannot read and for whom "unknown" most likely
+ * means "the two versions differ" (**P18**) — looking is then the right move,
+ * and discarding is not.
+ *
+ * Parallel calls hang on the running request, so calling it on every one of a
+ * shell's repeated deliveries costs one fetch, not one per delivery.
+ */
+export function checkForNewerVersionNow(): Promise<VersionInfo> {
+  return refreshVersionStore();
+}
+
 function ensureVersionStorePolling(): void {
   if (storePollingStarted) return;
   storePollingStarted = true;

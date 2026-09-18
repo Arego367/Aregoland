@@ -6708,6 +6708,8 @@
     "updateRequiredTitle": "Aktualisieren erforderlich",
     "updateRequiredDesc": "Diese Version ist zu alt. Bitte jetzt aktualisieren, um Aregoland weiter zu nutzen.",
     "updateRequiredCta": "Jetzt aktualisieren",
+    "tapTargetUnknown": "Diese Meldung kann deine App-Fassung noch nicht öffnen. Wir suchen nach einer neueren — sie kommt von selbst, dann führt ein Tippen wieder ans Ziel.",
+    "tapTargetUnknownReady": "Diese Meldung kann deine App-Fassung noch nicht öffnen. Eine neuere liegt bereit.",
     "updateRequiredServerInfo": "Aktuelle Server-Version: {{channel}} · {{buildTime}}",
     "nativeUpdateAvailableTitle": "Neue App-Version im Play Store",
     "nativeUpdateAvailableDesc": "Bitte die Aregoland-App im Play Store aktualisieren.",
