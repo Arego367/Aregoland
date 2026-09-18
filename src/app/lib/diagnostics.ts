@@ -1255,16 +1255,20 @@ export function initDiagnosticsProbes(): void {
     const d = (e as CustomEvent<{
       screen?: string | null;
       tid?: number | null;
-      duplicate?: boolean;
+      outcome?: string;
       replayed?: boolean | null;
     }>).detail;
     const tid = typeof d?.tid === "number" ? String(d.tid).slice(-4) : "?";
     const replay = d?.replayed === true ? " nachgereicht=ja" : d?.replayed === false ? " nachgereicht=nein" : "";
-    logDiag(
-      "push",
-      "notification-clicked",
-      `ziel=${d?.screen ?? "?"} tid=${tid} sprung=${d?.duplicate ? "nein (schon behandelt)" : "ja"}${replay}`,
-    );
+    // 2037p: four outcomes, because „it arrived" and „the app jumped" are not
+    // the same thing and the difference is where a tap used to get lost.
+    const outcome =
+      d?.outcome === "delivered" ? "ja"
+      : d?.outcome === "buffered" ? "noch nicht (App startet)"
+      : d?.outcome === "duplicate" ? "nein (schon behandelt)"
+      : d?.outcome === "undecodable" ? "nein (Ziel unlesbar — App zu alt?)"
+      : "?";
+    logDiag("push", "notification-clicked", `ziel=${d?.screen ?? "?"} tid=${tid} sprung=${outcome}${replay}`);
   });
   // Sende-Seite: geht ein Weck-Ruf überhaupt raus, und was antwortet der Server?
   // Ohne diese Zeile ließ sich „beim Empfänger kommt nichts an" nicht von „es wurde

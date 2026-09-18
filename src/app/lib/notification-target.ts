@@ -70,10 +70,32 @@ export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";
 /**
  * 2037a/c: probe event — what HAPPENED to one native notification delivery.
  * Content-free: the screen (not which chat), the running number of the tap and
- * whether it had already been handled. Two listeners: the push probe writes its
- * line from it, and the start acknowledges the tap to the native shell.
+ * the outcome. Only the push probe listens.
  */
 export const NOTIFICATION_TAP_PROBE_EVENT = "aregoland-notification-tap";
+
+/**
+ * 2037p: the tap has REALLY reached the app — only now may the shell drop its
+ * copy. Carries nothing but the running number.
+ *
+ * A separate event from the probe on purpose, because the two answer different
+ * questions and fire at different moments. The probe says "a delivery came in
+ * and this is what we did with it"; this one says "it arrived, you can let go".
+ * They used to be the same event, and that is exactly what made the shell let
+ * go of a tap that was still sitting in a buffer.
+ */
+export const NOTIFICATION_TAP_SETTLED_EVENT = "aregoland-notification-tap-settled";
+
+/** What became of one delivery. The probe writes its line from this. */
+export type NotificationTapOutcome =
+  /** handed to a live receiver — the app jumped. */
+  | "delivered"
+  /** taken, but the receiver is not up yet; waiting in the buffer. */
+  | "buffered"
+  /** this tap was already settled earlier — dropped. */
+  | "duplicate"
+  /** this bundle cannot read the target (older web beside a newer shell). */
+  | "undecodable";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** `<evId>:<YYYY-MM-DD>:r<i>` — Serien-Termin, das Datum ist das Vorkommen. */
@@ -262,6 +284,13 @@ export function encodeNotificationTarget(target: NotificationTarget): string {
 
 let pendingTarget: NotificationTarget | null = null;
 let inboxReady = false;
+/**
+ * 2037p: the running number of the tap that `pendingTarget` belongs to, if it
+ * came from the native shell. It travels WITH the buffered target and is
+ * settled only when that target really reaches a receiver — see
+ * [[settleNativeTap]].
+ */
+let pendingNativeTid: number | null = null;
 
 /**
  * Das gepufferte Ziel ANSEHEN, ohne es zu verbrauchen.
@@ -342,19 +371,56 @@ export function dropNotificationTap(): void {
 }
 
 /**
- * Übergibt ein empfangenes Ziel an die App. Vor der Bereitschaft wird es
- * gepuffert (nur das jüngste — wer zweimal tippt, meint das zweite Ziel).
+ * Hand a received target to the app. Before the receiver is up it is buffered
+ * (only the newest — whoever taps twice means the second target).
+ *
+ * @param nativeTid running number of the native tap this target belongs to, or
+ *   null for the in-app ways (a tapped toast). It is settled — written down as
+ *   handled and acknowledged to the shell — only in the branch that really
+ *   dispatches. **That is the whole point (2037p):** settling on RECEIPT told
+ *   the shell to drop its copy while the target was still sitting in
+ *   `pendingTarget`, a plain module variable. Tear the WebView down in that
+ *   window and the tap was gone from both sides at once — and the shell's
+ *   buffer, which exists for exactly that case, had already been given away.
+ * @returns what became of it, so the caller can report it truthfully.
  */
-export function deliverNotificationTarget(target: NotificationTarget | null): void {
-  if (!target) return;
+export function deliverNotificationTarget(
+  target: NotificationTarget | null,
+  nativeTid: number | null = null,
+): NotificationTapOutcome | "none" {
+  if (!target) return "none";
   if (!inboxReady) {
     pendingTarget = target;
-    return;
+    pendingNativeTid = nativeTid;
+    return "buffered";
   }
   try {
     window.dispatchEvent(new CustomEvent<NotificationTarget>(NOTIFICATION_TARGET_EVENT, { detail: target }));
   } catch {
-    /* kein window (SSR/Worker) */
+    /* kein window (SSR/Worker) — nichts angekommen, also auch nichts quittieren */
+    return "buffered";
+  }
+  // The listeners ran synchronously inside dispatchEvent, so by here the app
+  // really has it. Only now.
+  settleNativeTap(nativeTid);
+  return "delivered";
+}
+
+/**
+ * 2037p: write the tap down as handled and tell the shell it may let go.
+ *
+ * Both halves belong to the same moment and neither may run earlier: the
+ * written number suppresses every later replay of this tap, so writing it
+ * before the target arrived closed the shell's net from the inside even on a
+ * shell that never heard of the acknowledgement.
+ */
+function settleNativeTap(tid: number | null): void {
+  if (tid === null) return;
+  writeLastNativeTid(tid);
+  try {
+    window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_SETTLED_EVENT, { detail: { tid } }));
+  } catch {
+    /* no window — the shell keeps its copy until the TTL, which is the net */
   }
 }
 
@@ -371,12 +437,14 @@ export function onNotificationTarget(handler: (target: NotificationTarget) => vo
   inboxReady = true;
   if (pendingTarget) {
     const queued = pendingTarget;
+    const queuedTid = pendingNativeTid;
     pendingTarget = null;
+    pendingNativeTid = null;
     // Erst nach dem Mount ausliefern — der Handler navigiert, und React mag
     // kein setState mitten im Effekt-Aufbau. Bewusst über `deliver…` statt
     // direkt an den Handler: meldet der sich bis dahin wieder ab, fällt das
     // Ziel zurück in den Puffer, statt an einen toten Handler zu laufen.
-    setTimeout(() => deliverNotificationTarget(queued), 0);
+    setTimeout(() => deliverNotificationTarget(queued, queuedTid), 0);
   }
   return () => {
     window.removeEventListener(NOTIFICATION_TARGET_EVENT, listener);
@@ -467,19 +535,35 @@ export function initNotificationTargetInbox(): () => void {
   const onNativeClick = (ev: Event) => {
     const detail = (ev as CustomEvent<{ target?: unknown; tid?: unknown; replayed?: unknown }>).detail;
     const target = decodeNotificationTarget(detail?.target);
-    let duplicate = false;
-    if (typeof detail?.tid === "number") {
-      duplicate = detail.tid === readLastNativeTid();
-      if (!duplicate) writeLastNativeTid(detail.tid);
+    const tid = typeof detail?.tid === "number" ? detail.tid : null;
+    // Settled = this tap has already reached the app once. Nothing else counts
+    // as a duplicate: a repeat that arrives while the first one is still
+    // waiting in the buffer is the shell's net doing its job, and dropping it
+    // would be the very hole this closes (2037p).
+    const settled = tid !== null && tid === readLastNativeTid();
+
+    let outcome: NotificationTapOutcome;
+    if (settled) {
+      outcome = "duplicate";
+    } else if (!target) {
+      // This bundle cannot read the target — an older web bundle beside a newer
+      // shell (P18). We take nothing, so we say nothing: no written number, no
+      // acknowledgement. The shell keeps its copy until its TTL, which is the
+      // only honest answer for something we threw away (P16).
+      outcome = "undecodable";
+    } else {
+      noteNotificationTap(target);
+      const result = deliverNotificationTarget(target, tid);
+      outcome = result === "none" ? "undecodable" : result;
     }
-    // 2037a/c: what HAPPENED to this delivery, as an event of its own — for two
-    // listeners that both do not belong in here:
-    //  • the push probe writes its line from it. It used to write one per raw
-    //    window event and carried nothing but the target; in Support #129 it
-    //    therefore stood 38 times for two real taps, and nobody could tell from
-    //    the dump whether the app jumped 38 times or once.
-    //  • the start acknowledges the tap back to the native shell — otherwise it
-    //    hands the tap out again on every "ready" until its TTL expires.
+
+    // 2037a/c: what HAPPENED to this delivery, as an event of its own. The push
+    // probe writes its line from it: it used to write one per raw window event
+    // and carried nothing but the target, so in Support #129 it stood 38 times
+    // for two real taps and nobody could tell from the dump whether the app
+    // jumped 38 times or once. Fired AFTER the attempt, so it reports what
+    // really became of it and not what we hoped.
+    //
     // An event and not a direct call, because this module also runs inside the
     // service worker (`sw.ts`): importing the native bridge or the diagnostics
     // would pull both into that bundle and lay down a module cycle on top. Same
@@ -488,15 +572,12 @@ export function initNotificationTargetInbox(): () => void {
       window.dispatchEvent(new CustomEvent(NOTIFICATION_TAP_PROBE_EVENT, {
         detail: {
           screen: target?.screen ?? null,
-          tid: typeof detail?.tid === "number" ? detail.tid : null,
-          duplicate,
+          tid,
+          outcome,
           replayed: typeof detail?.replayed === "boolean" ? detail.replayed : null,
         },
       }));
     } catch { /* Diagnose ist Beiwerk */ }
-    if (duplicate) return;
-    noteNotificationTap(target);
-    deliverNotificationTarget(target);
   };
   window.addEventListener("aregolandnative:notification-clicked", onNativeClick);
 

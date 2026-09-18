@@ -14,7 +14,7 @@
   import { initBootCallInbox, peekBootAcceptedCall } from "./app/lib/boot-call";
   import { initCallDiagnostics } from "./app/lib/call-diagnostics";
   import { initDiagnosticsProbes } from "./app/lib/diagnostics";
-  import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_PROBE_EVENT } from "./app/lib/notification-target";
+  import { initNotificationTargetInbox, peekPendingNotificationTarget, NOTIFICATION_TAP_SETTLED_EVENT } from "./app/lib/notification-target";
   import { initTestNotificationInbox } from "./app/lib/test-notification";
   import { initTurnPrefetch } from "./app/lib/p2p-manager";
   import { initStoragePersist } from "./app/lib/storage-persist";
@@ -97,10 +97,16 @@
     // two taps. The TTL stays as the last net for the case that no frontend
     // reports in at all.
     //
+    // 2037p: this hangs on the SETTLED event, not on the probe. The probe fires
+    // for every delivery, including one that only landed in the buffer because
+    // the receiver was not up yet — acknowledging there told the shell to drop
+    // its copy while the tap was still in flight inside us, and a WebView
+    // teardown in that window lost it from both sides at once.
+    //
     // The wiring stands HERE and not in the inbox: `notification-target` also
     // runs inside the service worker, and importing the native bridge would pull
     // it into that bundle. The start knows both sides anyway.
-    window.addEventListener(NOTIFICATION_TAP_PROBE_EVENT, (ev) => {
+    window.addEventListener(NOTIFICATION_TAP_SETTLED_EVENT, (ev) => {
       const tid = (ev as CustomEvent<{ tid?: number | null }>).detail?.tid;
       if (typeof tid === "number") nativeAckNotificationTarget(tid);
     });

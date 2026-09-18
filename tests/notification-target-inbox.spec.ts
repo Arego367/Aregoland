@@ -158,10 +158,10 @@ test('Probe line: every delivery says whether it moved the app', async ({ page }
   // ones included. Without them the dump would read like "something arrived
   // twice", and the repetition would be invisible again.
   expect(probes.seen).toEqual([
-    { screen: 'chat', tid: 3001, duplicate: false, replayed: false },
-    { screen: 'chat', tid: 3001, duplicate: true, replayed: true },
-    { screen: 'chat', tid: 3001, duplicate: true, replayed: true },
-    { screen: 'family', tid: 3002, duplicate: false, replayed: false },
+    { screen: 'chat', tid: 3001, outcome: 'delivered', replayed: false },
+    { screen: 'chat', tid: 3001, outcome: 'duplicate', replayed: true },
+    { screen: 'chat', tid: 3001, outcome: 'duplicate', replayed: true },
+    { screen: 'family', tid: 3002, outcome: 'delivered', replayed: false },
   ]);
   // And the app jumped exactly twice — once per genuine tap.
   expect(probes.sprung).toEqual([{ screen: 'chat', chatId: 'anna' }, { screen: 'family' }]);
@@ -170,15 +170,21 @@ test('Probe line: every delivery says whether it moved the app', async ({ page }
 test('Nativer Tap: der Dedup überlebt einen Neuladen der Seite', async ({ page }) => {
   // Der native Puffer hält das Ziel bis zu zwei Minuten und liefert erneut aus.
   // Verwirft Android in der Zeit die WebView, darf die frisch geladene Seite
-  // NICHT ein zweites Mal springen.
+  // NICHT ein zweites Mal springen — WENN der Tap vorher wirklich angekommen
+  // ist. Genau dafür hängt hier ein Empfänger: Ohne ihn maß dieser Test den
+  // Fall, in dem der Tap noch im Puffer stand, und verlangte trotzdem, dass er
+  // verworfen wird — er hielt den Fehler aus 2037p fest, statt ihn zu finden.
+  // Der Fall ohne Empfänger steht jetzt als eigener Test darunter.
   await page.goto('/');
   await page.evaluate(async () => {
     const mod: any = await import('/src/app/lib/notification-target.ts');
     const offInbox = mod.initNotificationTargetInbox();
+    const off = mod.onNotificationTarget(() => {});
     window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
       detail: { target: '{"screen":"chat","chatId":"anna"}', tid: 2001 },
     }));
     await new Promise((r) => setTimeout(r, 50));
+    off();
     offInbox();
   });
 
@@ -205,6 +211,93 @@ test('Nativer Tap: der Dedup überlebt einen Neuladen der Seite', async ({ page 
   });
 
   expect(afterReload).toEqual([{ screen: 'family' }]);
+});
+
+test('Nativer Tap: stirbt die WebView vor dem Empfänger, geht der Tap NICHT verloren', async ({ page }) => {
+  // 2037p, gemessen vom Tester: Der Tap kommt vor dem ersten Render an, landet
+  // im Puffer der Inbox (einer gewöhnlichen Modul-Variable) — und WENN dort
+  // schon quittiert würde, hätte die Hülle ihre Kopie weggeworfen und die
+  // dauerhaft gemerkte Nummer jede Wiederholung verworfen. Reißt Android die
+  // WebView in diesem Fenster ab, wäre der Tap auf beiden Seiten weg.
+  //
+  // Dieser Test startet in genau diesem Zustand: kein Empfänger, Abriss mitten
+  // im Fenster.
+  await page.goto('/');
+  const phase1 = await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    const settled: any[] = [];
+    const onSettled = (e: any) => settled.push(e.detail);
+    window.addEventListener(mod.NOTIFICATION_TAP_SETTLED_EVENT, onSettled);
+    // KEIN onNotificationTarget — die App ist noch nicht so weit.
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"chat","chatId":"anna"}', tid: 4001 },
+    }));
+    await new Promise((r) => setTimeout(r, 80));
+    window.removeEventListener(mod.NOTIFICATION_TAP_SETTLED_EVENT, onSettled);
+    offInbox();
+    return settled;
+  });
+
+  // Nichts ist angekommen, also darf nichts quittiert worden sein — die Hülle
+  // MUSS ihre Kopie behalten haben.
+  expect(phase1).toEqual([]);
+
+  await page.reload(); // Android verwirft die WebView.
+
+  const afterReload = await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    const seen: any[] = [];
+    const settled: any[] = [];
+    const onSettled = (e: any) => settled.push(e.detail);
+    window.addEventListener(mod.NOTIFICATION_TAP_SETTLED_EVENT, onSettled);
+    const off = mod.onNotificationTarget((t: any) => seen.push(t));
+    // Die Hülle reicht denselben Tap nach — er MUSS jetzt ankommen.
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"chat","chatId":"anna"}', tid: 4001, replayed: true },
+    }));
+    await new Promise((r) => setTimeout(r, 80));
+    window.removeEventListener(mod.NOTIFICATION_TAP_SETTLED_EVENT, onSettled);
+    off();
+    offInbox();
+    return { seen, settled };
+  });
+
+  expect(afterReload.seen).toEqual([{ screen: 'chat', chatId: 'anna' }]);
+  // Und JETZT darf quittiert werden — genau einmal, für genau diesen Tap.
+  expect(afterReload.settled).toEqual([{ tid: 4001 }]);
+});
+
+test('Unlesbares Ziel wird nicht quittiert — kein Ja für etwas, das wir wegwerfen', async ({ page }) => {
+  // 2037p, zweiter Fall derselben Linie: Ein Ziel, dessen `screen` dieses
+  // Bündel nicht kennt (ältere Web-Fassung neben neuerer Hülle, P18), wurde
+  // trotzdem quittiert — die Hülle warf ihre Kopie weg, obwohl nie etwas
+  // genommen wurde (P16).
+  await page.goto('/');
+  const result = await page.evaluate(async () => {
+    const mod: any = await import('/src/app/lib/notification-target.ts');
+    const offInbox = mod.initNotificationTargetInbox();
+    const settled: any[] = [];
+    const probes: any[] = [];
+    const onSettled = (e: any) => settled.push(e.detail);
+    const onProbe = (e: any) => probes.push(e.detail);
+    window.addEventListener(mod.NOTIFICATION_TAP_SETTLED_EVENT, onSettled);
+    window.addEventListener(mod.NOTIFICATION_TAP_PROBE_EVENT, onProbe);
+    const off = mod.onNotificationTarget(() => {});
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"etwas-das-es-hier-noch-nicht-gibt"}', tid: 5001 },
+    }));
+    await new Promise((r) => setTimeout(r, 80));
+    window.removeEventListener(mod.NOTIFICATION_TAP_SETTLED_EVENT, onSettled);
+    window.removeEventListener(mod.NOTIFICATION_TAP_PROBE_EVENT, onProbe);
+    off();
+    offInbox();
+    return { settled, probes };
+  });
+
+  expect(result.settled).toEqual([]);
+  expect(result.probes).toEqual([{ screen: null, tid: 5001, outcome: 'undecodable', replayed: null }]);
 });
 
 test('Web-Kaltstart: Ziel kommt aus dem Adress-Fragment und wird sofort gestrichen', async ({ page }) => {
