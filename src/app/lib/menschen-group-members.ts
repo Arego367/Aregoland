@@ -743,6 +743,29 @@ export function initGroupSync(): void {
  * Mitgliedsstand bringen. Tut nichts, wenn die Gruppe nicht gebunden ist, mir
  * nicht gehört oder der vorhandene Nachweis die Liste schon deckt — sonst
  * würfelte jeder Spiegel-Anfasser eine neue Unterschrift.
+ *
+ * DRITTER GRUND, NEU ZU UNTERSCHREIBEN: EIN STEMPEL IN MEINER EIGENEN ZUKUNFT
+ * (2038, Support #130). Der Empfänger verwirft einen Nachweis, dessen
+ * `issued_at` mehr als `FUTURE_TOLERANCE_MS` vor seiner Uhr liegt
+ * (`verifyGroupFounderProof`) — fail-closed und richtig so. Ging die Uhr dieses
+ * Geräts beim ANLEGEN der Gruppe vor, trug der Nachweis diesen Stempel
+ * dauerhaft: er wurde ja nur bei einer Listen- oder Schlüssel-Änderung neu
+ * ausgestellt. Gemessen (2038i): zehn Minuten Vorlauf, und die Gruppe kam bei
+ * keinem Mitglied je an — auch nicht beim zweiten Anlauf, auch nicht, nachdem
+ * die Uhr wieder stimmte. Auf keiner der beiden Seiten stand ein Wort davon.
+ *
+ * Ein Stempel, den dieses Gerät selbst noch nicht erreicht hat, ist an der
+ * eigenen Uhr als falsch ABLESBAR, ohne irgendetwas über die Gegenseite zu
+ * wissen — also wird er ersetzt, sobald die Uhr stimmt, und die Gruppe heilt
+ * von allein (**P16**).
+ *
+ * **Kein Dauerlauf, wenn die Uhr noch falsch geht.** Der neue Stempel ist dann
+ * `Date.now()` derselben vorgehenden Uhr, und der liegt beim nächsten Aufruf
+ * nicht mehr in der Zukunft — die Zeit geht nur vorwärts. Es wird also genau
+ * einmal neu unterschrieben, nicht bei jedem Ankündigen. Was diese Zeile NICHT
+ * kann: eine Uhr, die JETZT falsch geht, richtig stellen. Der Absender kann
+ * seine eigene Uhr nicht prüfen (**A17**); mehr als „einen nachweislich
+ * überholten Stempel nicht festhalten" ist hier nicht zu holen.
  */
 export async function refreshOwnFounderProof(
   groupId: string,
@@ -761,7 +784,11 @@ export async function refreshOwnFounderProof(
   const sameKey = !!current && !!meta.founderProof
     && JSON.stringify({ x: meta.founderProof.founder_account_key_jwk?.x, y: meta.founderProof.founder_account_key_jwk?.y })
       === JSON.stringify({ x: current.x, y: current.y });
-  if (meta.founderProof && sameKey && meta.founderProof.members_digest === await membersDigest(list)) return;
+  // 2038: Ein Stempel, den diese Uhr selbst noch nicht erreicht hat, gilt nicht
+  // als „deckt schon" — er ist beim Empfänger tot (Begründung oben).
+  const stempelInZukunft = !!meta.founderProof && meta.founderProof.issued_at > Date.now();
+  if (meta.founderProof && sameKey && !stempelInZukunft
+    && meta.founderProof.members_digest === await membersDigest(list)) return;
   const founderMemberId = meta.founderProof?.founder_member_id
     ?? list.find((m) => m.role === "owner")?.deviceId
     ?? "";
