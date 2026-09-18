@@ -13,7 +13,7 @@ import {
   Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Copy, Phone,
   ClipboardList, Filter, ListChecks, Rss, Euro,
   Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat,
-  Library, AlertCircle, CloudOff, Hourglass,
+  Library, AlertCircle, CloudOff, CloudDownload, Hourglass,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
@@ -296,7 +296,7 @@ import {
   addRemovedMember,
   clearRemovedMember,
   applyFounderHandover,
-  spaceFskLevels, memberHasDevice, isSameSpacePerson, memberDeviceIds } from "@/app/lib/spaces-domain";
+  spaceFskLevels, memberHasDevice, isSameSpacePerson, memberDeviceIds, spaceAwaitsFounder } from "@/app/lib/spaces-domain";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 // 1291: Without a libsignal session no house state leaves this device at all.
 // Two people who are only fellow house members had none and no way to one — the
@@ -766,6 +766,14 @@ function roleBadgeTone(roleId: string, customRoles?: CustomRole[]): BadgeTone {
   const cr = customRoles?.find(c => c.name === roleId);
   return cr ? toPaletteTone(cr.color) : "neutral";
 }
+
+/**
+ * 1291l: Takt, in dem der offene Mitglieder-Tab die Anfrage-Liste nachliest.
+ * Kurz genug, dass „noch nicht abgeholt" nicht minutenlang falsch dasteht
+ * (gemessen waren es fast drei Minuten), lang genug, dass ein offener Tab keine
+ * Last ist — und er läuft nur dort und nur bei sichtbarem Schirm.
+ */
+const JOIN_REQUEST_POLL_MS = 20_000;
 
 export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, deepLink, onDeepLinkConsumed, onOpenTaskDiscussion, initialInvite, onInviteConsumed }: SpacesScreenProps) {
   const { t } = useTranslation();
@@ -2632,6 +2640,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Beitrittsanfragen
   const [pendingRequests, setPendingRequests] = useState<PendingJoinRequest[]>(() => loadPendingRequests());
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
+  // 1291l: Wie oft der offene Mitglieder-Tab die Anfrage-Liste nachliest. Kurz
+  // genug, dass „noch nicht abgeholt" nicht minutenlang falsch dasteht, lang
+  // genug, dass ein offener Tab keine Last ist — und er läuft nur dort.
   const [joinRequestSent, setJoinRequestSent] = useState<Set<string>>(new Set());
   // Aufgabe 415: Beitritts-Bestätigung. Der Anfragende sieht zuerst, welche
   // Angabe das Haus verlangt (none/displayName/fullName), und willigt durch den
@@ -3204,14 +3215,50 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }, [selectedSpace?.id, selectedSpace?.fsk]);
 
   // Beitrittsanfragen für Gründer laden wenn Mitglieder-Tab geöffnet
+  //
+  // 1291l: UND SOLANGE ER OFFEN STEHT WEITER NACHLESEN. Vorher lief das hier
+  // genau einmal beim Öffnen des Tabs. Der Tester hat gemessen, was das heisst:
+  // der Aufgenommene hatte das ganze Haus, und beim Gründer stand fast DREI
+  // MINUTEN lang „Zugestimmt · noch nicht abgeholt" — unter einer Überschrift,
+  // die schon „BEITRITTSANFRAGEN (0)" sagte, weil die Zahl live gerechnet wird
+  // und die Karte darunter nicht. Zwei Angaben, die einander auf einem Schirm
+  // widersprechen, und keine davon als die alte gekennzeichnet.
+  //
+  // Das ist genau die Stelle, an der der Gründer nachsieht, ob seine
+  // Entscheidung angekommen ist — die Frage, um die dieses Deckblatt geht. Ein
+  // falsches „nein" dort ist der teure Ausgang (**P16**): er macht es noch
+  // einmal oder schreibt jemanden an, weil die App es ihm so gesagt hat.
+  //
+  // Ob die Antwort abgeholt ist, sieht dieses Gerät nur, indem es fragt (die
+  // Quittung geht vom Aufgenommenen an den Server, nicht an uns) — also ein
+  // Takt, kein Ereignis. Er läuft NUR, solange dieser Tab im eigenen Haus offen
+  // ist und der Schirm wirklich sichtbar ist; im Hintergrund funkt nichts.
   useEffect(() => {
     if (!selectedSpace || !identity) return;
     if (activeTab !== "members") return;
     if (selectedSpace.founderId !== identity.deviceId) return;
+    let cancelled = false;
     // 366u: privateKeyJwk mitgeben, damit fetchJoinRequests die verschlüsselten
     // Anfrager-Namen (`enc:pw1:`) entsiegelt — der Gründer ist der Empfänger.
-    fetchJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, identity.privateKeyJwk).then(setJoinRequests);
-  }, [activeTab, selectedSpace?.id]);
+    const lesen = () => {
+      fetchJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk, identity.privateKeyJwk)
+        .then(list => { if (!cancelled) setJoinRequests(list); });
+    };
+    lesen();
+    const takt = window.setInterval(() => {
+      // Ein unsichtbarer Tab fragt nicht: was dort steht, sieht ohnehin niemand,
+      // und beim Zurückkommen liest der Sichtbarkeits-Horcher sofort nach.
+      if (document.visibilityState === "hidden") return;
+      lesen();
+    }, JOIN_REQUEST_POLL_MS);
+    const beiSichtbar = () => { if (document.visibilityState === "visible") lesen(); };
+    document.addEventListener("visibilitychange", beiSichtbar);
+    return () => {
+      cancelled = true;
+      clearInterval(takt);
+      document.removeEventListener("visibilitychange", beiSichtbar);
+    };
+  }, [activeTab, selectedSpace?.id, selectedSpace?.founderId, identity?.deviceId]);
 
   const loadDiscoverSpaces = useCallback(async () => {
     setDiscoverLoading(true);
@@ -6672,6 +6719,38 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => window.removeEventListener(SPACE_DIED_EVENT, onDied);
   }, [selectedSpace?.id]);
 
+  // 1291m: EIN HAUS, DAS DIESES GERÄT NICHT MEHR HAT, BLEIBT NICHT AUF DEM
+  // SCHIRM STEHEN.
+  //
+  // DER BEFUND (Tester, 18.09.2026). Der Rauswurf kommt an und räumt das Gerät
+  // richtig — auf der HAUS-LISTE war die Kachel in 3 Sekunden weg. Wer aber
+  // gerade IM Haus stand, sah es 90 Sekunden später unverändert: Name, 2
+  // Mitglieder, 1 Kanäle, Chats, Aufgaben, Termine, „Einstellungen · Verwalten".
+  // Nicht eingefroren — die Neuigkeiten-Kachel zählte daneben ihre Minuten hoch.
+  // Es war ein Schirm, gemalt aus einem Stand, den es nicht mehr gibt, und seine
+  // Kacheln waren weiter Knöpfe. Szenario 13 verlangt das Gegenteil: bei dem
+  // Betroffenen ist das Haus weg — „nicht ausgegraut, nicht ‚gesperrt'".
+  //
+  // WARUM HIER UND NICHT AM RAUSWURF. `purgeSpaceData` räumt den Haus-Stand und
+  // meldet die Änderung; `spaces` zieht nach, `selectedSpace` ist ein eigener
+  // Zustand und blieb liegen. Der Riegel gehört darum an die STELLE, an der aus
+  // „ist nicht mehr da" ein Schirm wird — dann trägt er jeden Weg, auf dem ein
+  // Haus verschwindet (Rauswurf, Räumen nach dem Tod, Löschen auf dem
+  // Zweitgerät), und nicht nur den einen, der gemessen wurde (**S12**).
+  //
+  // `spaces` wird synchron aus dem Speicher gefüllt (kein leerer Zwischenstand),
+  // ein Fehl-Rückwurf beim Start ist also nicht möglich.
+  useEffect(() => {
+    if (view !== "detail" || !selectedSpace) return;
+    if (spaces.some(s => s.id === selectedSpace.id)) return;
+    if (wsRef.current) { wsRef.current.close(); wsRef.current = null; }
+    if (metaWsRef.current) { metaWsRef.current.close(); metaWsRef.current = null; }
+    spaceCallManagerRef.current?.leave();
+    setOpenChannel(null);
+    setSelectedSpace(null);
+    setView("list");
+  }, [view, spaces, selectedSpace?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Space-Meta WebSocket verbinden wenn ein Space geöffnet wird
   useEffect(() => {
     if (view === "detail" && selectedSpace) {
@@ -7832,6 +7911,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // learns it in time (finding 1617n). No date on the tile: in a list that
     // is noise (**P13**); inside, the day stands.
     if (founderGoneStates[space.id]) return "founderGone";
+    // 1291k: The house arrived as a stub — the founder accepted and closed the
+    // app before any house state went out. Measured by the tester: name, one
+    // member, no channels, and nothing on the screen saying so. Above the
+    // anchor states on purpose: those are founder-only, and whoever waits here
+    // is by definition NOT the founder. `spaceAwaitsFounder` reads it off the
+    // roster (the founder is missing from it), so the state clears itself with
+    // the first sync — no marker that could be set and forgotten.
+    if (spaceAwaitsFounder(space, identity?.deviceId)) return "awaitingFounder";
     // The anchor did not go through. Before the subscription: who owns the
     // house on the server is the more basic question, and without an anchor
     // there is nothing to pay for. Without it a taken house would look intact
@@ -9679,6 +9766,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               breiten Fenster über die volle Fensterbreite, während die
               Nachbarseite bei 512 px endete. */}
           <div className="space-y-4 max-w-lg mx-auto">
+
+            {/* 1291k: Das Haus steht erst als Stumpf da — sagen, was fehlt,
+                wer es auflöst und dass der Mensch selbst nichts tun muss
+                (**P14**). Steht ÜBER dem Gast-Banner: „du bist Gast" erklärt
+                die leeren Kanäle sonst mit der Rolle, obwohl sie noch gar nicht
+                angekommen sind. Verschwindet mit dem ersten Hausstand. */}
+            {spaceAwaitsFounder(selectedSpace, identity?.deviceId) && (
+              <div className="bg-surface border border-line rounded-xl px-3 py-2 flex items-start gap-2.5">
+                <CloudDownload size={14} className="text-fg-muted shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="text-[11px] text-fg-muted leading-snug">{t('spaces.awaitingFounderBanner')}</p>
+              </div>
+            )}
 
             {/* 1171a: Vorraum-Banner für Gäste */}
             {(() => {

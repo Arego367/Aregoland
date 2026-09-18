@@ -3307,6 +3307,50 @@ SMOKE_TESTS=(
   # The wire itself is measured by `signaling-server/join-bundle.smoke.mjs`
   # (phase 1b glob, 6 checks, 6 further mutants, all red).
   tests/space-join-bundle.smoke.mjs
+  # HOUSE — THE THREE THINGS BEHIND THE CASE THAT NOW WORKS (1291 k/l/m). All
+  # three are the same failure in three places: the screen says something other
+  # than what is true, and nothing marks it as the stale or the half one.
+  #   k  A house that arrives while nobody else is online stood there as a stub
+  #      called „Space" — a hard-coded English word on a German screen, outside
+  #      the language files, so not even translatable in the other 26. And a name
+  #      that is not the house's name is worse than none: the joiner HAS the real
+  #      one in its own pending mark. Now: sealed answer -> own mark -> a
+  #      translated placeholder, plus a state on the tile and a banner inside
+  #      that say what is missing, who resolves it, and that the person
+  #      themselves does not have to (P14). `spaceAwaitsFounder` is the ONE rule
+  #      both read (A22) and it is read off the roster, not off a stored marker,
+  #      so it clears itself with the first house state — no marker that can be
+  #      set and forgotten, no cut-off date for existing houses (S15).
+  #   l  The founder was told „noch nicht abgeholt" about a member who had
+  #      collected the house minutes ago — measured at almost THREE minutes, with
+  #      the heading beside it already saying (0). That is the one place the
+  #      founder looks to answer „did my decision arrive?", the question this
+  #      whole cover sheet is about, and a false no there is the expensive
+  #      direction of P16. The members tab now reads again on a tick while it is
+  #      open AND visible, and at once when the screen comes back.
+  #   m  A removal cleared the device but not the screen: whoever had the house
+  #      OPEN kept seeing it — name, members, channels, „Einstellungen ·
+  #      Verwalten" — for the 90 s the tester watched, with the tiles still
+  #      buttons. The bolt sits where „is not there any more" becomes a screen
+  #      and watches the house list itself, so it carries EVERY way a house
+  #      disappears (removal, purge after a death, deletion on a second device),
+  #      not just the one that was measured (S12).
+  # Counter-probes before entering it (17 mutants, each reverted and the reset
+  # checked by `diff`): roster not consulted -> 2 red; founder told to wait for
+  # themself -> 2; claims without an identity -> 1; the English word back -> 2;
+  # own mark skipped -> 1; chip turned into a quiet line -> 1; tile state gone
+  # -> 1; banner gone -> 1; „closed" no longer wins -> 1; list read once again
+  # -> 1; tick asks while nobody looks -> 1; no read on coming back -> 1; tick
+  # far too slow -> 1; open house no longer closed -> 1; screen goes back but the
+  # lines stay open -> 2; bolt no longer watches the list -> 1; banner stops
+  # saying who resolves it -> 1. An 18th mutant stayed GREEN and was the finding:
+  # an `isSameSpacePerson` call in `spaceAwaitsFounder` could never change the
+  # verdict — dead line, removed instead of covered.
+  # Against the healthy state 43 checks, 0 red. No browser, deterministic.
+  # The new tile state is measured for contrast by the UI standard audit, which
+  # walks every kind in `SPACE_TILE_STATES` on every tone by itself
+  # (`tests/ui-standard-audit.haus.spec.ts`, green light and dark).
+  tests/space-stub-state.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUSSTAND AN FREMDE (1274) — die zweite Haelfte davon. Der Test darueber
   #        deckt den ROSTER ab; alles daneben fuhr ungeprueft mit, weil es keinen

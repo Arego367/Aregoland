@@ -17,7 +17,7 @@
  * The table below is complete by type: a new state without a form, a symbol
  * or a text does not compile.
  */
-import { CloudOff, Euro, Hourglass, Lock, type LucideIcon } from "lucide-react";
+import { CloudDownload, CloudOff, Euro, Hourglass, Lock, type LucideIcon } from "lucide-react";
 
 import { useTranslation } from "@/i18n/react";
 import type { TFunction } from "@/i18n/lookup";
@@ -27,6 +27,7 @@ import { MediaLabel } from "./MediaOverlay";
 export type SpaceTileStateKind =
   | "dead"
   | "founderGone"
+  | "awaitingFounder"
   | "anchorForeign"
   | "anchorPending"
   | "suspended"
@@ -42,6 +43,11 @@ interface SpaceTileStateView {
 export const SPACE_TILE_STATES: Record<SpaceTileStateKind, SpaceTileStateView> = {
   dead: { form: "line", icon: Lock, text: t => t("spaces.deadListLabel") },
   founderGone: { form: "line", icon: Hourglass, text: t => t("spaces.founderGoneListLabel") },
+  // 1291k: the house arrived as a stub and is waiting for its founder. CHIP,
+  // not line: what stands there is broken NOW and needs somebody — the tile
+  // otherwise shows a house with one member and no channels and says nothing
+  // about why (**P14**). It clears itself with the first house state.
+  awaitingFounder: { form: "chip", icon: CloudDownload, text: t => t("spaces.awaitingFounderListLabel") },
   anchorForeign: { form: "chip", icon: CloudOff, text: t => t("spaces.anchorListForeign") },
   anchorPending: { form: "line", icon: CloudOff, text: t => t("spaces.anchorListPending") },
   suspended: { form: "chip", icon: Lock, text: t => t("spaces.roomSubListSuspended") },

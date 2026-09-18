@@ -2143,7 +2143,22 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (!rGruenderName && typeof msg.gruender_id === 'string' && msg.gruender_id) {
             rGruenderName = (await lookupDirectoryName(msg.gruender_id)) || '';
           }
-          const spaceName = rSpaceName || 'Space';
+          // 1291k: Der Name des Hauses — und NIE mehr das Wort „Space".
+          //
+          // DER BEFUND (Tester, 18.09.2026): kam die Zusage an, während der
+          // Gründer schon zu war, stand hier ein hart verdrahtetes englisches
+          // Wort auf einem deutschen Schirm — ein Oberflächen-Text ausserhalb
+          // der Sprachdateien, also in den übrigen 26 Sprachen nicht einmal
+          // übersetzbar (`CC Contents.md`).
+          //
+          // Und schlimmer als kein Name ist ein Name, der nicht der des Hauses
+          // ist. Der Beitretende HAT ihn: er hat die Anfrage gestellt und ihn
+          // dabei gesehen, und seine eigene Marke trägt ihn seitdem
+          // (`savePendingRequest({ space_name })`). Also erst der versiegelte
+          // Blob, dann die eigene Marke, und erst wenn beides fehlt der
+          // übersetzte Platzhalter.
+          const ownMarkForName = loadPendingRequests().find(r => r.space_id === msg.space_id);
+          const spaceName = rSpaceName || ownMarkForName?.space_name || i18n.t('spaces.unnamedHouse');
           // 1097: Eine Zusage für ein Haus, das inzwischen geschlossen ist, legt
           // es hier nicht wieder an — sonst käme ein totes Haus über die
           // Beitritts-Antwort frisch aufs Gerät zurück.

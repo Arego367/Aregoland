@@ -421,6 +421,53 @@ export function isSpaceMemberDevice(
 }
 
 /**
+ * 1291k: Steht hier erst der Stumpf eines Hauses — das, was die Beitritts-Antwort
+ * anlegt, bevor der erste Hausstand vom Gründer kommt?
+ *
+ * DER BEFUND (Tester, 18.09.2026). Nimmt der Gründer an und schliesst danach die
+ * App, kommt beim Beitretenden ein Haus an, das aus einem Namen und einem
+ * einzigen Mitglied besteht — ihm selbst. Keine Kanäle, keine Mitglieder, und
+ * NICHTS auf dem Schirm sagte, dass das die halbe Sache ist. Es heilt von selbst,
+ * sobald der Gründer die App auch nur öffnet; bis dahin sah es aus wie ein
+ * kaputtes Haus statt wie eines, das noch unterwegs ist (**P14**).
+ *
+ * DER MASSSTAB ist der Roster selbst, kein gespeicherter Merker: ein Haus, dessen
+ * GRÜNDER dieses Gerät kennt, der aber in der Mitgliederliste fehlt, hat nie
+ * einen Hausstand gesehen — in seinem eigenen Roster steht der Gründer immer.
+ * Damit räumt sich der Zustand mit dem ersten Sync von selbst ab: kein Merker,
+ * der gesetzt und vergessen werden kann, kein Stichtag für Bestands-Häuser (S15).
+ *
+ * Für das eigene Haus gilt es nie — wer selbst Gründer ist, wartet auf niemanden.
+ */
+export function spaceAwaitsFounder(
+  space: { founderId?: string; members?: readonly MemberDeviceRef[] } | null | undefined,
+  myDeviceId: string | null | undefined,
+): boolean {
+  const founderId = space?.founderId;
+  if (!founderId) return false;
+  // Ohne eigene Kennung lässt sich die Ausnahme „mein eigenes Haus" gar nicht
+  // anwenden — dann wird nichts behauptet. Ein Zustand, den niemand auflösen
+  // kann, ist schlechter als keiner (**P14**).
+  if (!myDeviceId) return false;
+  // Mein eigenes Haus. Hier steht bewusst NUR der direkte Vergleich: ein
+  // `isSameSpacePerson`-Griff daneben wäre tote Zeile, und die Gegenprobe hat
+  // das gezeigt (Mutante „Geschwister-Zeile raus" blieb grün). Er kann das
+  // Urteil nie ändern — findet er den Gründer im Roster, ist die Zeile darunter
+  // ohnehin `false`; findet er ihn nicht, findet ihn auch `isSameSpacePerson`
+  // nicht. Was der direkte Vergleich abfängt, ist der eine Fall, den es wirklich
+  // gibt: der Gründer mit einem Roster, in dem er selbst (noch) fehlt.
+  //
+  // BENANNTE RESTFLÄCHE: ein ZWEITGERÄT des Gründers, dessen Roster den Gründer
+  // verloren hat, sieht den Hinweis. Das ist nicht falsch — diesem Gerät fehlt
+  // der Hausstand wirklich —, nur zeigt der Text dann auf den Menschen selbst.
+  // Um es zu unterscheiden, müsste hier die eigene Geräte-Menge des Kontos
+  // gelesen werden; das ist mehr Maschinerie, als der Fall wert ist (**P14**:
+  // benannt statt verschwiegen).
+  if (founderId === myDeviceId) return false;
+  return !isSpaceMemberDevice(space?.members, founderId);
+}
+
+/**
  * 1221: Sind zwei Geräte-IDs in diesem Haus DIESELBE Person? Für „meiner"- und
  * „ich bin das"-Prüfungen (eigener Beitrag, eigene Nachricht, ich als Gründer),
  * die sonst am Zweitgerät scheitern. Zwei unbekannte IDs sind nur dann dieselbe
