@@ -538,12 +538,19 @@ export const EXPORT_TABELLEN = {
     // 1220j: Die Antwort bleibt jetzt liegen, bis du sie abholst. Die
     // Entscheidung und ihr Zeitpunkt sind der Ausgang DEINER eigenen Anfrage —
     // sie gehören genauso in die Auskunft wie die Anfrage selbst.
+    // 1291f: Im Beitritts-Weg reist beidseitig ein Schlüssel-Bündel mit, damit
+    // Gründer und Anfragender ohne Gleichzeitigkeit eine Sitzung bekommen.
+    // `user_bundle` ist DEIN eigenes (die Zeilen hier sind über `user_id`
+    // ohnehin nur deine eigenen Anfragen) — öffentliches Schlüssel-Material
+    // deines Geräts, genau wie `public_key` bei den Haus-Knoten, also drin.
+    // `response_bundle` ist das des Gründers und fällt nach Maßstab 2 weg.
     spalten: ['id', 'user_id', 'user_name', 'space_id', 'status', 'erstellt_am',
-      'response_action', 'beantwortet_am'],
+      'response_action', 'beantwortet_am', 'user_bundle'],
     weggelassen: {
       gruender_id: 'Kennung eines anderen Menschen (der Gründer des Hauses). Welches Haus du angefragt hast, steht dabei.',
       sealed: 'Verschlüsselte Hülle — der Server kann sie nicht lesen.',
       response_sealed: 'Verschlüsselte Hülle mit der Antwort — der Server kann sie nicht lesen. Darin stehen Name und Beschreibung des Hauses und der Name des Gründers; das ist deren Datum, und die Entscheidung selbst steht daneben.',
+      response_bundle: 'Das öffentliche Schlüssel-Bündel des Gründers — es rechnet sich auf die Kennung SEINES Geräts, ist also die Kennung eines anderen Menschen. Dass deine Anfrage beantwortet wurde und wie, steht als eigenes Feld dabei.',
     },
   },
   space_channel_acl: {
