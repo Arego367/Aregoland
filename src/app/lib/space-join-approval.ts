@@ -44,6 +44,15 @@ export async function approveSpaceJoinForChild(args: {
    * bleibt der Name weg (das Kind zeigt die Haus-ID) — niemals als Klartext.
    */
   childPublicKeyJwk?: JsonWebKey | null;
+  /**
+   * 1291: Das Pre-Key-Bündel des Kindes, unverändert durchgereicht. Es hängt
+   * bewusst NICHT in der Signatur: es beweist sich selbst gegen die
+   * Kind-Kennung, ein ausgetauschtes fällt beim Gründer durch, und ein
+   * weggelassenes lässt das Kind auf dem Weg von vor 1291 stehen. Die Signatur
+   * schützt, was der Server sonst unbemerkt ändern könnte — hier gibt es das
+   * nicht.
+   */
+  childBundle?: unknown;
 }): Promise<boolean> {
   const { identity, childId, spaceId, spaceName, gruenderId, childPublicKeyJwk } = args;
   const sealed = args.sealed ?? "";
@@ -74,6 +83,7 @@ export async function approveSpaceJoinForChild(args: {
       // parent_id), falls das Kind den Verwalter nicht als Kontakt kennt — sonst
       // scheiterte die Signaturprüfung still und die Zusage käme nie an.
       parent_public_key_jwk: identity.publicKeyJwk,
+      ...(args.childBundle ? { child_bundle: args.childBundle } : {}),
       signature: sig,
       timestamp: ts,
     };

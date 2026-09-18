@@ -59,6 +59,15 @@ const MAX_PROVIDER_LEN = 32;
  * Grenze greift nie, sie verhindert nur eine stumme Zustellung ins Nichts.
  */
 const MAX_SEALED_LEN = 4096;
+/**
+ * 1291: Budget für den KLARTEXT einer Verwalter-Bitte, die einen versiegelten
+ * Blob UND ein Pre-Key-Bündel trägt. Der Server deckelt den fertigen Umschlag
+ * bei 8192 Zeichen und verwirft ihn sonst still; das Versiegeln bläht den
+ * Klartext um grob ein Drittel auf und legt einen Kopf dazu. 5000 lässt damit
+ * über tausend Zeichen Luft — und was nicht hineinpasst, ist das Bündel, nie
+ * die Bitte.
+ */
+const MAX_RELAY_PLAIN_LEN = 5000;
 
 function cap(value: unknown, max: number): string {
   return String(value ?? "").slice(0, max);
@@ -548,6 +557,15 @@ export interface PendingChildSpaceJoinRequest {
    * der Gründer, und die Verwalter-Signatur deckt ihn mit ab (811e).
    */
   sealed: string;
+  /**
+   * 1291: Das Pre-Key-Bündel des KINDES, für den Gründer. Es reist unverschlossen
+   * (öffentliches, selbst-beweisendes Material) und steht bewusst AUSSERHALB der
+   * Verwalter-Signatur: wer es austauscht, erreicht nichts — der Gründer prüft es
+   * gegen die Kind-Kennung und verwirft alles andere. Wer es WEGLÄSST, drückt das
+   * Kind auf den alten Weg zurück (Erstkontakt erst über die Meta-Leitung), und
+   * genau das konnte er vorher auch.
+   */
+  bundle?: unknown;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   requestedAt: number;
 }
@@ -584,6 +602,7 @@ export function addPendingChildSpaceJoinRequest(
     spaceName: req.spaceName,
     gruenderId: req.gruenderId,
     sealed: req.sealed,
+    ...(req.bundle ? { bundle: req.bundle } : {}),
   };
   filtered.push(entry);
   saveSpaceJoinInbox(filtered);
@@ -615,18 +634,40 @@ export function requestSpaceJoinApproval(req: {
   spaceName: string;
   gruenderId: string;
   sealed?: string;
+  /** 1291: Das eigene Pre-Key-Bündel — der Verwalter reicht es nur durch. */
+  bundle?: unknown;
 }): void {
   // Der Blob wird NICHT gekürzt, sondern weggelassen, wenn er zu lang ist: ein
   // abgeschnittener Ciphertext ist für den Gründer unlesbarer Müll, und er
   // bemerkte es nicht. Ohne Blob holt er den Namen über `/directory/name` — der
   // gebaute Rückfall (374).
   const sealed = req.sealed && req.sealed.length <= MAX_SEALED_LEN ? req.sealed : "";
+  // 1291: Das Bündel reist nur mit, solange der ganze Umschlag sicher unter den
+  // Deckel des Verwalter-Relays passt (8192 Zeichen je versiegelter Umschlag,
+  // `guardian_relay` im Server). Der Klartext wird beim Versiegeln länger — grob
+  // vier Drittel plus Kopf —, also ist der Deckel hier bewusst deutlich kleiner
+  // als 8192. Reisst er trotzdem, fällt nicht das Bündel weg, sondern die ganze
+  // BITTE, still: der Server verwirft einen zu langen Umschlag ohne ein Wort.
+  //
+  // Das Bündel ist Beiwerk — es macht die Zustellung möglich, es ist keine
+  // Bedingung für den Beitritt. Es fällt darum zuerst, und dann geht die Bitte
+  // ohne es hinaus; das Kind steht dann auf dem Weg von vor 1291 (Erstkontakt
+  // über die Meta-Leitung), nicht auf gar keinem. Dieselbe Reihenfolge wie am
+  // Server (`joinBundleText`).
+  let bundle: unknown;
+  if (req.bundle) {
+    try {
+      const text = JSON.stringify(req.bundle);
+      if (text && sealed.length + text.length <= MAX_RELAY_PLAIN_LEN) bundle = req.bundle;
+    } catch { /* nicht darstellbar → ohne Bündel */ }
+  }
   void sendGuardianRelay({
     t: "space_join_request",
     space_id: cap(req.spaceId, MAX_ID_LEN),
     space_name: cap(req.spaceName, MAX_NAME_LEN),
     gruender_id: cap(req.gruenderId, MAX_ID_LEN),
     sealed,
+    ...(bundle ? { bundle } : {}),
   });
 }
 

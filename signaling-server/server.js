@@ -1694,6 +1694,21 @@ async function initDb() {
   try { db.run(`ALTER TABLE join_requests ADD COLUMN response_action TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE join_requests ADD COLUMN response_sealed TEXT DEFAULT NULL`); } catch {}
   try { db.run(`ALTER TABLE join_requests ADD COLUMN beantwortet_am TEXT DEFAULT NULL`); } catch {}
+  // 1291: Das Pre-Key-Bündel der beiden Seiten. Ohne es haben zwei Menschen,
+  // die nur Haus-Mitglieder sind, keine libsignal-Sitzung und keinen Weg zu
+  // einer — `sendSpaceSync` bricht dann vor jedem `fetch` ab und es geht
+  // buchstäblich nichts hinaus (Deckblatt 1291).
+  //
+  // Der Server VERSTEHT das nicht und prüft es nicht: es ist ein opaker String,
+  // der genau zwischen zwei benannten Seiten liegt und mit der Quittung
+  // verschwindet. Das ist eine wartende Nachricht, kein Vorrat — ausfragen kann
+  // man diese Zeile nicht, man muss schon eine offene Beitritts-Anfrage mit dem
+  // anderen haben und sie nachweisen (185e/1157). Geprüft wird das Bündel beim
+  // EMPFÄNGER gegen die Kennung aus seiner eigenen Zeile, nie gegen etwas, das
+  // danebenliegt (**S17**); es beweist sich selbst, also kann auch der Server
+  // nichts unterschieben.
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN user_bundle TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE join_requests ADD COLUMN response_bundle TEXT DEFAULT NULL`); } catch {}
   // 374: Das Verzeichnis hält nur noch Name + ID (freigegebene öffentliche Felder,
   // 367) — KEINEN Krypto-Schlüssel mehr. Der frühere `public_key_jwk` ist entfernt;
   // der Server hält überhaupt keinen Schlüssel-Vorrat mehr. Für Neu-Installationen
@@ -11142,6 +11157,19 @@ const SITE_BLOCKS = new Map([
 // liegt bewusst über dieser Grenze, damit ein zu großer Rumpf Node erreicht
 // und hier eine JSON-Antwort bekommt statt einer stummen nginx-HTML-Seite.
 // Wer diese Zahl über 1 MiB hebt, braucht dort einen eigenen Wall.
+/**
+ * 1291: Der Rumpf der beiden Beitritts-Aufrufe. Der Standard-Deckel (8192) war
+ * schon vorher knapp — allein `sealed` darf 8192 gross sein, dazu kommen
+ * Schluessel, Signatur und die Kennungen. Mit dem Pre-Key-Buendel (bis 4096)
+ * reisst er, und dann faellt nicht das Buendel weg, sondern der BEITRITT: der
+ * Aufruf endet als `400`, bevor irgendetwas gelesen ist.
+ *
+ * Genau das darf nie passieren. Ein Buendel ist Beiwerk — es macht die
+ * Zustellung moeglich, es ist keine Bedingung fuer den Beitritt. Der Deckel
+ * liegt darum so, dass alles zusammen hineinpasst; was ZU GROSS ist, faellt
+ * einzeln weg (`joinBundleText`), und der Beitritt geht durch.
+ */
+const JOIN_MAX_BODY_BYTES = 16_384;
 const SITE_BLOCK_MAX_BODY_BYTES = 262_144;
 
 // ── Aufgabe 1421: Melde-Weg der öffentlichen Haus-Seite (DSA Art. 16) ──────
@@ -13321,7 +13349,28 @@ function spaceJoinGuardianDenial(deviceId) {
  * für den Gründer; ein Alt-/Fremd-Client kann den Klartext-Pfad nicht mehr
  * befüllen. Die Spalte bleibt nur fürs Schema (Alt-Deployments).
  */
-function recordJoinRequest({ userId, spaceId, gruenderId, sealed }) {
+/**
+ * 1291: Ein mitgereistes Pre-Key-Bündel auf Form und Grösse bringen.
+ *
+ * Mehr tut der Server damit nicht. Er kann es gar nicht prüfen — die
+ * Selbst-Zertifizierung hängt am Konto-Schlüssel des Absenders, und ein Urteil
+ * des Servers zählte beim Empfänger ohnehin nicht (**S17**). Der Deckel ist
+ * gegen Müll in der Zeile, nicht gegen Betrug.
+ */
+const JOIN_BUNDLE_MAX_BYTES = 4096;
+function joinBundleText(value) {
+  if (!value || typeof value !== 'object') return null;
+  let text;
+  try { text = JSON.stringify(value); } catch { return null; }
+  if (!text || text.length > JOIN_BUNDLE_MAX_BYTES) return null;
+  return text;
+}
+function joinBundleValue(text) {
+  if (typeof text !== 'string' || !text) return null;
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+function recordJoinRequest({ userId, spaceId, gruenderId, sealed, userBundle }) {
   const now = new Date().toISOString();
   // 1220: Seit die Antwort liegen bleibt, kann hier eine BEANTWORTETE Zeile im
   // Weg stehen — und `UNIQUE(user_id, space_id)` + `INSERT OR IGNORE` hätten
@@ -13341,9 +13390,9 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed }) {
     [userId, spaceId],
   );
   db.run(`
-    INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed)
-    VALUES (?, '', ?, ?, 'pending', ?, ?)
-  `, [userId, spaceId, gruenderId, now, sealed ?? null]);
+    INSERT OR IGNORE INTO join_requests (user_id, user_name, space_id, gruender_id, status, erstellt_am, sealed, user_bundle)
+    VALUES (?, '', ?, ?, 'pending', ?, ?, ?)
+  `, [userId, spaceId, gruenderId, now, sealed ?? null, userBundle ?? null]);
 
   // Wenn Gründer online → sofort per WebSocket benachrichtigen
   const founderSockets = onlineUsers.get(gruenderId);
@@ -13351,6 +13400,9 @@ function recordJoinRequest({ userId, spaceId, gruenderId, sealed }) {
   const notify = JSON.stringify({
     type: 'join_request', user_id: userId, user_name: '', space_id: spaceId,
     ...(sealed ? { sealed } : {}),
+    // 1291: Damit der Gründer dem Anfragenden nach der Zusage überhaupt etwas
+    // schicken kann. Liegt in der Zeile ebenso — dieser Weg ist nur der schnelle.
+    ...(userBundle ? { user_bundle: joinBundleValue(userBundle) } : {}),
   });
   for (const ws of founderSockets) {
     if (ws.readyState === 1) ws.send(notify);
@@ -17420,8 +17472,10 @@ const server = createServer(async (req, res) => {
   // ── POST /join-request — Beitrittsanfrage stellen ──────────────────────────
   if (req.method === 'POST' && req.url === '/join-request') {
     try {
-      const body = await readBody(req);
-      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk } = JSON.parse(body);
+      const body = await readBody(req, JOIN_MAX_BODY_BYTES);
+      const { user_id, space_id, gruender_id, sealed, signature, timestamp, user_public_key_jwk, user_bundle } = JSON.parse(body);
+      // 1291: das Pre-Key-Bündel des Anfragenden — opak, gedeckelt, ungeprüft.
+      const joinBundle = joinBundleText(user_bundle);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) — der Server
       // sieht nur Ciphertext und reicht ihn opak weiter (WS-Notify + Persistenz).
       const joinSealed = typeof sealed === 'string' && sealed.length <= 8192 ? sealed : null;
@@ -17527,7 +17581,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'space_banned', space_id }));
         return;
       }
-      recordJoinRequest({ userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed });
+      recordJoinRequest({ userId: user_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundle });
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true }));
@@ -17608,7 +17662,7 @@ const server = createServer(async (req, res) => {
       // der Gründer, der sie getroffen hat, und der für IHN verschlüsselte
       // Blob. Klartext-Namen hat der Server hier nie gesehen (**S1**/366u).
       const answered = db.exec(
-        `SELECT space_id, response_action, gruender_id, response_sealed
+        `SELECT space_id, response_action, gruender_id, response_sealed, response_bundle
            FROM join_requests
           WHERE user_id = ? AND status = 'answered' AND response_action IS NOT NULL`,
         [userId],
@@ -17617,6 +17671,10 @@ const server = createServer(async (req, res) => {
         ? answered[0].values.map((r) => ({
             space_id: r[0], action: r[1], gruender_id: r[2],
             ...(r[3] ? { sealed: r[3] } : {}),
+            // 1291: Das Bündel des Gründers gehört zur wartenden Antwort. Ohne
+            // es käme der Beitritt an und die erste Roster-Änderung danach
+            // wieder nicht — der abgeholte Weg muss dasselbe tragen wie der live.
+            ...(joinBundleValue(r[4]) ? { gruender_bundle: joinBundleValue(r[4]) } : {}),
           }))
         : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -17737,6 +17795,16 @@ const server = createServer(async (req, res) => {
       const requests = [];
       while (stmt.step()) requests.push(stmt.getAsObject());
       stmt.free();
+      // 1291: Das Bündel liegt als Text in der Spalte, reist aber überall sonst
+      // als Objekt — hier zurückverwandeln, damit es auf der Leitung EINE Form
+      // hat (die WS-Ansage schickt es schon so). Unlesbar → Feld weg; der
+      // Gründer verhält sich dann wie vor 1291.
+      for (const r of requests) {
+        if ('user_bundle' in r) {
+          const parsed = joinBundleValue(r.user_bundle);
+          if (parsed) r.user_bundle = parsed; else delete r.user_bundle;
+        }
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ requests }));
     } catch {
@@ -17778,8 +17846,11 @@ const server = createServer(async (req, res) => {
   // also weiterhin beantworten.
   if (req.method === 'POST' && req.url === '/join-request/respond') {
     try {
-      const body = await readBody(req);
-      const { user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, signature, timestamp, gruender_public_key_jwk, sealed } = JSON.parse(body);
+      const body = await readBody(req, JOIN_MAX_BODY_BYTES);
+      const { user_id, space_id, gruender_id, action, space_name, space_template, space_description, gruender_name, signature, timestamp, gruender_public_key_jwk, sealed, gruender_bundle } = JSON.parse(body);
+      // 1291: das Pre-Key-Bündel des Antwortenden — die Gegenrichtung zum Bündel
+      // in der Anfrage. Erst mit beiden kann zwischen den zweien etwas reisen.
+      const respondBundle = joinBundleText(gruender_bundle);
       // 366u: optionaler verschlüsselter Namens-Blob (`enc:pw1:`) für den
       // Anfragenden — Haus-/Gründer-Name reisen verschlüsselt, der Server reicht
       // ihn opak weiter (WS-Notify oder 24h-Inbox-Puffer).
@@ -17852,9 +17923,9 @@ const server = createServer(async (req, res) => {
       db.run(
         `UPDATE join_requests
             SET status = 'answered', response_action = ?, response_sealed = ?,
-                beantwortet_am = ?
+                response_bundle = ?, beantwortet_am = ?
           WHERE user_id = ? AND space_id = ? AND gruender_id = ? AND status = 'pending'`,
-        [action, respondSealed, new Date().toISOString(), user_id, space_id, gruender_id],
+        [action, respondSealed, respondBundle, new Date().toISOString(), user_id, space_id, gruender_id],
       );
 
       // 1670: Mit der Zusage steht der Aufgenommene sofort in der Mitglieder-
@@ -17870,6 +17941,11 @@ const server = createServer(async (req, res) => {
         space_description: space_description ?? '',
         gruender_id, gruender_name: gruender_name ?? '',
         ...(respondSealed ? { sealed: respondSealed } : {}),
+        // 1291: Das Bündel des Antwortenden reist mit der Antwort — und liegt in
+        // der Zeile, bis der Antragsteller quittiert (1220). Genau daran hängt,
+        // dass der Beitritt OHNE Gleichzeitigkeit trägt: war der Antragsteller
+        // beim Zusagen zu, holt er beides später zusammen ab.
+        ...(respondBundle ? { gruender_bundle: joinBundleValue(respondBundle) } : {}),
       });
       const userSockets = onlineUsers.get(user_id);
       let delivered = false;
@@ -26057,7 +26133,7 @@ const server = createServer(async (req, res) => {
       // den Verwalter-Schlüssel und dessen Unterschrift. Mit dem Standard-Deckel
       // fiele der Aufruf am Rand still auf `400` — und niemand sähe, warum.
       const body = await readBody(req, 32768);
-      const { parent_id, child_id, space_id, gruender_id, sealed, space_name_encrypted, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, space_id, gruender_id, sealed, space_name_encrypted, parent_public_key_jwk, signature, timestamp, child_bundle } = JSON.parse(body);
       if (!parent_id || !child_id || !space_id || !gruender_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, space_id, gruender_id, signature, timestamp erforderlich' }));
@@ -26170,7 +26246,10 @@ const server = createServer(async (req, res) => {
       // blieb schon immer beim Verwalter (368g, Weg A).
       // Die eigentliche Beitrittsanfrage — identisch zu der, die ein Konto ab
       // FSK 12 selbst erzeugt.
-      recordJoinRequest({ userId: child_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed });
+      // 1291: Das Pre-Key-Bündel des Kindes reist mit — sonst hätte ausgerechnet
+      // das Kind unter 12, das sich am wenigsten selbst helfen kann, nach dem
+      // Beitritt keinen Erstkontakt zum Gründer.
+      recordJoinRequest({ userId: child_id, spaceId: space_id, gruenderId: gruender_id, sealed: joinSealed, userBundle: joinBundleText(child_bundle) });
       // Zustellung ans Kind: nur Live-WS (kein Server-Puffer, 483h). Die
       // Verwalter-Signatur wird durchgereicht; das Kind prüft sie gegen den
       // Public-Key seines Verwalters, bevor es seinen Bildschirm umstellt — der

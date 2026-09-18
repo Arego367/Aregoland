@@ -16,6 +16,9 @@ import type { FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 import type { RoomTaskAward } from "@/app/types";
 import type { AccountKeySuccession } from "@/app/lib/account-key-lineage";
+import type { SpaceMemberBundle } from "@/app/lib/space-member-bundles";
+import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
+import { ownBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { loadRoomTasks } from "@/app/lib/room-tasks";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidaysBySpace, getConfigsBySpace } from "@/app/lib/school-schedule";
@@ -293,6 +296,23 @@ export interface SpaceMember {
    * kein Stichtag (S15). Alt-Geräte überlesen es.
    */
   memberDevices?: SpaceMemberDevices;
+  /**
+   * 1291: Das Pre-Key-Bündel dieses Mitglieds — der Erstkontakt-Schlüssel, ohne
+   * den kein Haus-Zustand zu ihm reisen kann (`space-member-bundles.ts`, dort
+   * auch die Regel, welches von zweien gilt).
+   *
+   * Es beweist sich selbst (die Geräte-ID ist der Fingerabdruck des beiliegenden
+   * Schlüssels), reist im Roster mit und wird beim Empfang wie der Geräte-Beweis
+   * behandelt: im Merge IMMER abgeschnitten, danach geprüft wieder eingesetzt.
+   *
+   * Der EIGENE Eintrag trägt es NICHT — dort setzt `buildSyncPayload` beim
+   * Senden den frischen Stand aus dem Spiegel ein, sonst ginge nach jeder
+   * Rotation (7 Tage) eine alte Abschrift hinaus.
+   *
+   * Bestand ohne das Feld ist ein Mitglied, zu dem dieses Gerät (noch) nicht
+   * versiegeln kann — kein Formatwechsel, kein Stichtag (S15).
+   */
+  signalBundle?: SpaceMemberBundle;
 }
 
 /**
@@ -1848,6 +1868,33 @@ export function syncPayloadForRecipient(
 }
 
 /**
+ * 1291: Das Pre-Key-Bündel, das für DIESEN Roster-Eintrag hinausgeht.
+ *
+ * Zwei Quellen, und die Unterscheidung ist der ganze Witz:
+ *  • der EIGENE Eintrag bekommt den frischen Stand aus dem Spiegel (454k). Er
+ *    liegt bewusst nicht im gespeicherten Roster — sonst ginge nach jeder
+ *    Rotation (7 Tage) eine alte Abschrift hinaus, und jede Rotation müsste in
+ *    jedes Haus geschrieben werden.
+ *  • jeder ANDERE Eintrag bekommt, was dieses Gerät geprüft übernommen hat
+ *    (`space-member-bundles.ts`). Weitergereicht wird also nur Geprüftes; ein
+ *    eingehendes Bündel wird im Merge abgeschnitten und kommt gar nicht erst
+ *    ungeprüft in den Roster, aus dem hier gelesen wird.
+ *
+ * Fehlt beides, bleibt das Feld weg — ein Empfänger ohne Bündel wartet wie
+ * bisher auf die Meta-Leitung.
+ */
+export function memberBundleField(
+  m: Pick<SpaceMember, "deviceId" | "signalBundle">,
+): { signalBundle?: SpaceMemberBundle } {
+  const me = loadIdentity();
+  if (me && m.deviceId === me.deviceId) {
+    const own = ownBundleOffer(me, loadLocalSignalBundle());
+    return own ? { signalBundle: own } : {};
+  }
+  return m.signalBundle ? { signalBundle: m.signalBundle } : {};
+}
+
+/**
  * Baut den Hausstand für einen Empfänger — und entscheidet am Ende über
  * {@link syncPayloadForRecipient}, wie viel davon hinausgeht.
  *
@@ -1912,7 +1959,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     // `alId`/`alIdAt` (öffentliche Kennung je Mitglied) reisen ebenso mit. Der
     // Roster ist der EINZIGE Weg, auf dem sie ankommen darf: den Server danach
     // zu fragen verriete ihm, wer sich für wen interessiert (S2).
-    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}) })),
+    members: filterMembersForRecipient(space.members, recipientId).map(m => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: memberRoleList(m), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(m.rewardAwards?.length ? { rewardAwards: m.rewardAwards } : {}), ...(m.roleGrant ? { roleGrant: m.roleGrant } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
     // Entfernungs-Tombstones — IMMER als Array (auch leer): die Feld-Anwesenheit
     // sagt dem Empfänger „dieser Sender spricht Tombstones", erst dann darf er
     // vom Ersetzen auf den Union-Merge umschalten (`mergeSpaceRoster`). Wie der
@@ -2286,6 +2333,9 @@ export function mergeSpaceMembers(
       // Stand trägt ihn nie (abgeschnitten in `sanitizeIncomingMember`), also
       // den lokalen durchreichen wie die Bestandsfelder.
       ...(local.memberDevices ? { memberDevices: local.memberDevices } : {}),
+      // 1291: Das Pre-Key-Bündel ebenso — `computeBestMemberBundles` setzt den
+      // geprüften Stand nach dem Merge wieder ein.
+      ...(local.signalBundle ? { signalBundle: local.signalBundle } : {}),
     };
   });
 }
@@ -2436,7 +2486,11 @@ function sanitizeIncomingMember<M extends SpaceMember>(m: M, nowMs: number): M {
   // `applyMemberDevices` (space-member-devices.ts), aus geprüfter Quelle.
   // Ohne diesen Schnitt könnte jeder Sync-Partner mit einer erfundenen Liste
   // fremde Geräte in ein Haus schreiben (S17).
-  const stripped = (m.memberDevices !== undefined ? { ...m, memberDevices: undefined } : m) as M;
+  // 1291: Das Pre-Key-Bündel aus demselben Grund und mit derselben Folge —
+  // `computeBestMemberBundles` setzt es geprüft wieder ein (space-member-bundles.ts).
+  const stripped = (m.memberDevices !== undefined || m.signalBundle !== undefined
+    ? { ...m, memberDevices: undefined, signalBundle: undefined }
+    : m) as M;
   const clamped = clampMemberStamps(stripped, nowMs);
   if (clamped.alId === undefined && clamped.alIdAt === undefined) return clamped;
   const picked = pickMemberAlId(undefined, clamped);
@@ -2659,6 +2713,8 @@ export function mergeSpaceRoster(
         lastTaskDoneDay: localM.lastTaskDoneDay,
         // 1221: wie im Alt-Pfad — geprüfter Geräte-Beweis bleibt lokal stehen.
         ...(localM.memberDevices ? { memberDevices: localM.memberDevices } : {}),
+        // 1291: dito für das Pre-Key-Bündel.
+        ...(localM.signalBundle ? { signalBundle: localM.signalBundle } : {}),
       });
     } else {
       byId.set(inc.deviceId, { ...localM, ...(joinedAt ? { joinedAt } : {}), ...(lastSeen ? { lastSeen } : {}), ...wake, ...alId, ...(rewardAwards ? { rewardAwards } : {}) });

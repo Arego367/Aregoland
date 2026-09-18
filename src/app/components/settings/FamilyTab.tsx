@@ -792,6 +792,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         spaceName: req.spaceName,
         gruenderId: req.gruenderId,
         sealed: req.sealed,
+        // 1291: Das Pre-Key-Bündel des Kindes durchreichen — ohne es hätte das
+        // Kind nach dem Beitritt keinen Weg, vom Gründer etwas zu empfangen.
+        childBundle: req.bundle,
         // 374: wie beim Kontakt-Annehmen — ohne Kind-Schlüssel bliebe der
         // Haus-Name unverschlüsselt und käme beim Kind nie an.
         childPublicKeyJwk: getChildPublicKey(req.childId),

@@ -93,7 +93,7 @@ import { getEntriesBySpace as getTimetableEntriesBySpace, replaceTimetableForSpa
 import { getHolidaysBySpace, getConfigsBySpace, replaceHolidaysForSpace, replaceConfigsForSpace } from "@/app/lib/school-schedule";
 import { notifyCancellation } from "@/app/lib/reminder-scheduler";
 import { resolveFamilyVerbuende } from "@/app/lib/signal/guardian-targets";
-import { syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { memberBundleField, syncPayloadForRecipient, mergeSpacePosts, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, clearRemovedMember, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberHasRole, memberRoleList, filterMembersForRecipient, filterPostsForRecipient, filterReportsForRecipient, filterChannelsForRecipient, filterRoomsForRecipient, mergeSpaceChannels, mergeSpaceRooms, sanitizeAppearance, findSpaceMember, isSpaceMemberDevice, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { replaceCustomEmojis, sanitizeCustomEmojis } from "@/app/lib/space-custom-emojis";
@@ -104,6 +104,8 @@ import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
 import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations } from "@/app/lib/space-role-signature";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
+import { computeBestMemberBundles, applyMemberBundles } from "@/app/lib/space-member-bundles";
+import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
@@ -503,6 +505,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                   action: r.action,
                   gruender_id: r.gruender_id,
                   ...(r.sealed ? { sealed: r.sealed } : {}),
+                  // 1291: Der abgeholte Weg muss dasselbe tragen wie der live —
+                  // sonst käme genau der Fall ohne Bündel an, für den der
+                  // liegenbleibende Weg überhaupt gebaut wurde (1220).
+                  ...(r.gruender_bundle ? { gruender_bundle: r.gruender_bundle } : {}),
                 }),
               }));
             }
@@ -1984,6 +1990,14 @@ export function useInboxListener(args: InboxListenerArgs) {
                   space_name: sp?.name ?? '', space_template: sp?.template ?? 'community',
                   space_description: sp?.description ?? '', gruender_name: identity.displayName,
                 }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+                // 1291: Das Pre-Key-Bündel des Anfragenden prüfen und lernen —
+                // VOR dem Sync unten, der sonst vor jedem `fetch` an
+                // `no_session` abbräche. Erwartet wird die Kennung, die hier
+                // gerade ins Haus aufgenommen wird, nie etwas aus dem Bündel
+                // daneben (**S17**).
+                const joinBundleOk = (await learnPeerBundleOffer(
+                  reqUserId, (msg as { user_bundle?: unknown }).user_bundle,
+                )).ok;
                 if (sp) {
                   // `updatedAt` = LWW-Anker des Roster-Merges; ein evtl. alter
                   // Entfernungs-Tombstone wird abgeräumt (Re-Join überstimmt).
@@ -1993,7 +2007,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // im Namens-Feld reisten sonst per Sync an alle Mitglieder.
                   // Die Kennung hat ihr eigenes Feld und kommt aus dem
                   // verschlüsselten Blob der Anfrage.
-                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}) }];
+                  // 1291: Das geprüfte Bündel gehört in den Roster-Eintrag —
+                  // von dort reist es an die übrigen Mitglieder weiter.
+                  sp.members = [...(sp.members ?? []), { deviceId: reqUserId, displayName: reqUserName, role: 'guest', joinedAt: joinStamp, updatedAt: joinStamp, ...(reqAlId ? { alId: reqAlId, alIdAt: joinStamp } : {}), ...(joinBundleOk ? { signalBundle: (msg as { user_bundle?: unknown }).user_bundle } : {}) }];
                   sp.removedMembers = clearRemovedMember(sp.removedMembers, reqUserId);
                   writeLocal(SPACES_KEY, JSON.stringify(spaces));
                   // Versions-Bump wie der Annehmen-Pfad im Mitglieder-Tab
@@ -2073,6 +2089,26 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Quittieren ist folgenlos: die Zeile bleibt bis zur Frist liegen und
           // die Antwort kommt noch einmal — das Anlegen des Hauses prüft ohnehin,
           // ob es schon da ist.
+          // 1291: Das Pre-Key-Bündel des Antwortenden lernen — die Gegenrichtung
+          // zu dem, das mit der Anfrage hinausging. Erst mit beiden kann
+          // zwischen den zweien überhaupt etwas reisen, und weil BEIDE Zeilen
+          // beim Server liegen bleiben, bis sie abgeholt sind (1220), braucht es
+          // dafür keinen Moment, in dem beide gleichzeitig offen sind.
+          //
+          // ERWARTET WIRD DIE KENNUNG AUS DER EIGENEN MARKE, nicht die aus der
+          // Nachricht: `gruender_id` im Rahmen sucht sich der Absender aus
+          // (**S17**). Beide auseinander fallen können sie nach einer
+          // Gründer-Übergabe — dann lernt dieses Gerät das Bündel des Erben hier
+          // NICHT. Verloren ist nichts: der Erbe hat die Anfrage-Zeile samt
+          // unserem Bündel geerbt, kann also versiegeln, und sein eigenes Bündel
+          // reist im ersten Hausstand mit (`memberBundleField`).
+          {
+            const ownMark = loadPendingRequests().find(r => r.space_id === msg.space_id);
+            const offer = (msg as { gruender_bundle?: unknown }).gruender_bundle;
+            if (ownMark?.gruender_id && offer) {
+              void learnPeerBundleOffer(ownMark.gruender_id, offer);
+            }
+          }
           const ackThisResponse = () => {
             if (!identity) return;
             void ackJoinResponse(identity.deviceId, msg.space_id as string, {
@@ -2262,7 +2298,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // 1221: `memberDevices` (konto-signierte Geräte-Liste) ebenso —
                 // sonst käme ausgerechnet über den Nachlade-Weg ein Haus an, das
                 // die eigenen Geschwister-Geräte nicht mehr erreicht.
-                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}) })),
+                members: filterMembersForRecipient((space.members ?? []) as any[], msg.requester_id).map((m: any) => ({ deviceId: m.deviceId, displayName: m.displayName, role: m.role, roles: (Array.isArray(m.roles) && m.roles.length > 0) ? m.roles : (m.role ? [m.role] : []), joinedAt: m.joinedAt, ...(m.updatedAt ? { updatedAt: m.updatedAt } : {}), ...(m.lastSeen ? { lastSeen: m.lastSeen } : {}), ...(m.wake && m.wakeAt ? { wake: m.wake, wakeAt: m.wakeAt } : {}), ...(m.alId && m.alIdAt ? { alId: m.alId, alIdAt: m.alIdAt } : {}), ...(Array.isArray(m.rewardAwards) && m.rewardAwards.length > 0 ? { rewardAwards: m.rewardAwards } : {}), ...(m.memberDevices ? { memberDevices: m.memberDevices } : {}), ...memberBundleField(m) })),
                 // Entfernungs-Tombstones wie buildSyncPayload: immer als Array
                 // (Feld-Anwesenheit = „Sender spricht Tombstones"), Inhalt nur
                 // an Mitglieder.
@@ -2658,6 +2694,17 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 1843s: die Nachfolge-Ketten zählen unter dem BEGLAUBIGTEN Absender.
               auth?.senderDeviceId ?? '',
             );
+            // 1291: Die Pre-Key-Bündel der Mitglieder im selben Zug — und hier
+            // wird nicht nur GEPRÜFT, sondern GELERNT: nach diesem Aufruf kann
+            // `sendSpaceSync` an jedes dieser Mitglieder versiegeln. Genau das
+            // fehlte, und deshalb ging von einer Roster-Änderung kein einziges
+            // `POST /space-sync` hinaus. Erwartet wird je Eintrag die
+            // Mitglieds-Kennung des Rosters, nie etwas aus dem Bündel daneben
+            // (**S17**). Der Merge schneidet jedes eingehende Bündel ab; hier
+            // kommt das geprüfte zurück.
+            const bestBundles1291 = await computeBestMemberBundles(
+              snap863?.members, msg.members as any[],
+            );
             // 925: Rechte-Matrix (`customRoles` samt Häkchen) — bis hierher wurde
             // sie ROH aus dem Paket übernommen, wer eine echte eigene Rolle trug,
             // konnte ihr also per manipuliertem Sync beliebige Rechte anhängen.
@@ -2759,11 +2806,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const bypassFounderId863 = localSpace.founderId;
                 const bypassGrants863 = resolvedFounderId863 === bypassFounderId863 ? bestGrants863 : new Map();
                 const bypassLocalById863 = new Map<string, any>((localSpace.members ?? []).map((m: any) => [m.deviceId, m]));
-                const authedMembers863 = applyMemberDevices(
+                const authedMembers863 = applyMemberBundles(applyMemberDevices(
                   applyRosterRoles(roster.members, { founderId: bypassFounderId863, bestGrants: bypassGrants863, localById: bypassLocalById863 }),
                   bestDevices1221,
                   new Set(roster.removedMembers.map(t => t.deviceId)),
-                );
+                ), bestBundles1291);
                 // Substanz-Signatur: entscheidet, ob der Bypass speichert. Erfasst
                 // alle rettens-werten Änderungen — Mitglieder-Menge, Rollen, Name,
                 // `joinedAt` (Re-Join-Anker), Reward-IDs, Tombstone-Menge UND deren
@@ -2779,7 +2826,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 // der Beweis entsteht ohne Versions-Bump (kein Sync-Churn), ohne
                 // den Bypass käme ein neu verknüpftes Gerät nie an.
                 const rosterSig = (members: any[], removed: any[]) => JSON.stringify([
-                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|'), [...(m.memberDevices?.devices ?? [])].map((d: any) => d?.deviceId ?? '').sort().join('|')]).sort(),
+                  members.map((m: any) => [m.deviceId, m.role, memberRoleList(m).join('|'), m.displayName ?? '', m.joinedAt ?? '', (m.rewardAwards ?? []).map((a: any) => a.id).sort().join('|'), [...(m.memberDevices?.devices ?? [])].map((d: any) => d?.deviceId ?? '').sort().join('|'), m.signalBundle?.bundle?.accountSig ?? '']).sort(),
                   removed.map((t: any) => [t.deviceId, t.removedAt]).sort(),
                 ]);
                 // 863f: Die Vollmachten laufen aus demselben Grund am Versions-Gate
@@ -2907,7 +2954,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const founderIdToStore863 = founderRes863.changed
               ? resolvedFounderId863
               : (existing[idx]?.founderId ?? resolvedFounderId863);
-            const mergedMembers = applyMemberDevices(
+            const mergedMembers = applyMemberBundles(applyMemberDevices(
               applyRosterRoles(roster.members, {
                 founderId: founderIdToStore863,
                 oldFounderId: oldFounderId863,
@@ -2919,7 +2966,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Gerät kommt dabei nicht als Geschwister zurück.
               bestDevices1221,
               new Set(roster.removedMembers.map(t => t.deviceId)),
-            );
+              // 1291: und die geprüften Bündel — der Erstkontakt-Schlüssel, mit
+              // dem dieses Gerät den anderen Mitgliedern überhaupt antworten kann.
+            ), bestBundles1291);
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,

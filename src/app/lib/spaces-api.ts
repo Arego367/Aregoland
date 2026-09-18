@@ -18,6 +18,10 @@ import { logDiag } from '@/app/lib/diagnostics';
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
 // selbst importiert nichts von hier, darum entsteht kein Import-Ring.
 import { isSpaceDead } from '@/app/lib/space-death';
+// 1291: Das eigene Pre-Key-Bündel reist mit der Beitritts-Anfrage und mit der
+// Antwort darauf — ohne es haben zwei reine Haus-Mitglieder keinen Erstkontakt.
+import { ownBundleOffer } from '@/app/lib/space-bundle-exchange';
+import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -498,6 +502,10 @@ export interface JoinRequest {
   // verschlüsselten Blob, NICHT im Server-Klartext; `fetchJoinRequests` füllt sie.
   name_kind?: 'displayName' | 'fullName';
   name_verification?: 'self' | 'eudi';
+  // 1291: Das Pre-Key-Bündel des Anfragenden, so wie es der Server opak
+  // weitergereicht hat. UNGEPRÜFT — geprüft wird es gegen `user_id` DIESER Zeile
+  // (`learnPeerBundleOffer`), erst dann darf es etwas bewirken (**S17**).
+  user_bundle?: unknown;
   // 1101a: Öffentliche AL-ID des Anfragenden — die einzige Kennung, die der
   // Gründer zu sehen bekommt (die Geräte-ID steht nirgends mehr in der
   // Oberfläche). Sie steckt im verschlüsselten `sealed`-Blob, NICHT im
@@ -627,9 +635,19 @@ export async function sendJoinRequest(data: {
     const timestamp = Date.now();
     const canonical = `join-request|${data.user_id}|${data.space_id}|${data.gruender_id}|${timestamp}`;
     const signature = await signData(auth.signingKey, canonical);
+    // 1291: Das eigene Bündel beilegen. Es ist öffentliches Schlüssel-Material
+    // und beweist sich selbst — der Gründer prüft es gegen die `user_id` SEINER
+    // Zeile, nicht gegen etwas, das hier danebensteht (**S17**). Fehlt es
+    // (Fingerabdruck-Konto ohne Geste), bleibt das Feld weg und der Erstkontakt
+    // läuft wie bisher über die Meta-Leitung.
+    const ownBundle = ownBundleOffer(
+      { deviceId: data.user_id, publicKeyJwk: auth.publicKeyJwk },
+      loadLocalSignalBundle(),
+    );
     const body = JSON.stringify({
       ...stripJoinMeta(data), user_name: '', ...(sealed ? { sealed } : {}),
       signature, timestamp, user_public_key_jwk: auth.publicKeyJwk,
+      ...(ownBundle ? { user_bundle: ownBundle } : {}),
     });
     // 1057c: Der Server weist eine Beitrittsanfrage ab, wenn die Stufe des
     // Anfragenden die des Hauses nicht erreicht. Er prüft die `user_id` aus dem
@@ -766,7 +784,17 @@ export async function respondJoinRequest(data: {
     // Anfrage gestellt) und schlägt den Gründer-Namen über `/directory/name` nach.
     // Beim ABLEHNEN gibt es keine Namen zu schützen (nur action), darum nur beim
     // Annehmen sealen.
-    let payload: Record<string, unknown> = { ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk };
+    // 1291: Die Gegenrichtung. Sie reist AUCH bei einer Absage mit — das kostet
+    // nichts und verrät nichts (öffentliches, selbst-beweisendes Material), und
+    // wer abgelehnt wurde, fragt oft noch einmal an.
+    const ownBundle = ownBundleOffer(
+      { deviceId: data.gruender_id, publicKeyJwk: auth.publicKeyJwk },
+      loadLocalSignalBundle(),
+    );
+    let payload: Record<string, unknown> = {
+      ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk,
+      ...(ownBundle ? { gruender_bundle: ownBundle } : {}),
+    };
     if (data.action === 'approve') {
       // Namenlose Basis — kein Klartext-Name über den Server.
       payload = { ...payload, space_name: '', space_description: '', gruender_name: '' };
@@ -961,6 +989,8 @@ export interface WaitingJoinResponse {
   action: 'approve' | 'reject';
   gruender_id: string;
   sealed?: string;
+  // 1291: Das Pre-Key-Bündel des Antwortenden — ungeprüft, wie alles hier.
+  gruender_bundle?: unknown;
 }
 
 /**
@@ -1005,6 +1035,10 @@ export async function fetchOwnJoinRequests(
             && (o.action === 'approve' || o.action === 'reject')
             && typeof o.gruender_id === 'string'
             && (o.sealed === undefined || typeof o.sealed === 'string');
+            // `gruender_bundle` wird BEWUSST nicht mitgefiltert: ob es taugt,
+            // entscheidet allein `learnPeerBundleOffer` gegen die erwartete
+            // Kennung. Eine Form-Prüfung hier wäre eine zweite Stelle, die
+            // dasselbe beurteilt (**A22**) — und die schwächere von beiden.
         })
       : [];
     return { openIds, responses };

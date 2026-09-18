@@ -304,7 +304,10 @@ import {
   SPACE_BUNDLE_FRAME,
   acceptSpaceBundleFrame,
   buildSpaceBundleFrame,
+  learnPeerBundleOffer,
+  ownBundleOffer,
 } from "@/app/lib/space-bundle-exchange";
+import { rememberMemberBundle } from "@/app/lib/space-member-bundles";
 import { loadLocalSignalBundle } from "@/app/lib/signal/local-bundle-mirror";
 // Aufgabe 863: Rollen-/Gründer-Signatur — der Gründer signiert Rollen-Grants +
 // die manuelle Übergabe, damit Empfänger sie als berechtigt anerkennen.
@@ -3415,7 +3418,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const sealed = await buildJoinSealed({
         user_name, gruender_id: founderId, name_kind, name_verification: 'self',
       });
-      requestSpaceJoinApproval({ spaceId, spaceName, gruenderId: founderId, sealed });
+      // 1291: Das eigene Bündel legt das KIND bei — nur hier liegt es. Der
+      // Verwalter reicht es durch, geprüft wird es beim Gründer.
+      requestSpaceJoinApproval({
+        spaceId, spaceName, gruenderId: founderId, sealed,
+        bundle: ownBundleOffer(identity, loadLocalSignalBundle()) ?? undefined,
+      });
       addSpaceJoinWish(spaceId);
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt ab jetzt „Warte auf
       // Verwalter" (`joinWishes`, das Speichern feuert sein Ereignis selbst) —
@@ -6401,7 +6409,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             // The announcer is waiting for ours — without it they could not seal
             // to us, and the way would be open in one direction only.
             if (res.wantsReply) sendOwnBundle(true);
-            if (res.learned) reprobeVersion();
+            if (!res.learned) return;
+            // 1291 (step F): into the roster as well, so this device passes the
+            // bundle on. That is the bridge for a member who joined BEFORE the
+            // join path carried one — for them the meta line is the only place a
+            // bundle ever appears, and without this line it would stop here.
+            // Verified: `acceptSpaceBundleFrame` only reports a learned peer
+            // after the self-certifying check.
+            rememberMemberBundle(spaceId, res.peerId, {
+              publicKeyJwk: data.publicKeyJwk, bundle: data.bundle,
+            });
+            reprobeVersion();
           });
           return;
         }
@@ -11879,6 +11897,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     gruender_name: identity.displayName,
                                   }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                                   if (ok) {
+                                    // 1291: Das Pre-Key-Bündel aus der Anfrage
+                                    // prüfen und lernen — VOR dem ersten Sync, denn
+                                    // ohne Sitzung bräche `sendSpaceSync` unten vor
+                                    // jedem `fetch` ab und der Aufgenommene bekäme
+                                    // nie einen Hausstand. Erwartet wird die
+                                    // `user_id` DIESER Zeile, nie etwas aus dem
+                                    // Bündel daneben (**S17**).
+                                    const reqBundleOk = (await learnPeerBundleOffer(req.user_id, req.user_bundle)).ok;
                                     // Mitglied hinzufügen. `updatedAt` = LWW-Anker
                                     // des Roster-Merges; ein evtl. alter Entfernungs-
                                     // Tombstone wird abgeräumt (Re-Join überstimmt).
@@ -11906,6 +11932,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       // (`publishSpaceAlId`); das hier spart die
                                       // Lücke bis dahin.
                                       ...(req.al_id ? { alId: req.al_id, alIdAt: joinStamp } : {}),
+                                      // 1291: Und in den Roster, damit es von hier
+                                      // an die ÜBRIGEN Mitglieder weiterreist — das
+                                      // ist die Hälfte, die Mitglied↔Mitglied ohne
+                                      // Gleichzeitigkeit löst.
+                                      ...(reqBundleOk ? { signalBundle: req.user_bundle as never } : {}),
                                     };
                                     const updatedSpace = {
                                       ...selectedSpace,

@@ -3217,6 +3217,39 @@ SMOKE_TESTS=(
   # the wall before it — without that line the rest would prove nothing.
   # No browser, deterministic.
   tests/space-bundle-exchange.smoke.mjs
+  # HOUSE — THE BUNDLE THAT TRAVELS WITHOUT ANYBODY BEING ONLINE (1291 step F).
+  # The run above closes the finding for two members who have the house OPEN at
+  # the same time; the meta line exists only while the detail view stands. This
+  # one takes the simultaneity out. The requester's bundle rides in the join
+  # request, the founder's in the answer, and BOTH lie in the row until they are
+  # collected (1220) — so the third case of the cover sheet (the founder accepts
+  # while the member is closed) no longer waits on a coincidence the member
+  # cannot see (P14). From there the founder holds a bundle of every member and
+  # can seal to each, so it hands them on in the roster it already signs, and
+  # member-to-member needs no coincidence either.
+  # The expected device id ALWAYS comes from the caller's own record — the
+  # founder's join-request row, the joiner's own pending mark, the roster entry —
+  # never out of the offer beside it (S17); `learnPeerBundleOffer` is the one
+  # gate. The incoming roster is stripped in the merge exactly like the device
+  # proof (1221) and written back only verified.
+  # Also measured, because it was asked instead of assumed: a CONSUMED PRE-KEY.
+  # A bundle learned at join time lies in IndexedDB for good while the signed
+  # pre-key rotates every 7 days — the run encrypts with the OLD bundle, decrypts
+  # on the other side, and shows the same message failing once the old signed
+  # pre-key is pruned (nothing in the app prunes one; `removeSignedPreKey` has no
+  # caller).
+  # Counter-probes before entering it (10 mutants on this run, each reverted and
+  # the reset checked by `diff`): expected id taken out of the bundle -> 5 red;
+  # roster bundle stored unverified -> 2 red; verified bundle not written back
+  # -> 1 red; `rememberMemberBundle` writes onto the first entry it finds
+  # -> 1 red; merge no longer strips -> 2 red; own entry sends the stored copy
+  # instead of the live mirror -> 2 red; payload carries no bundle -> 4 red; join
+  # request no longer carries it -> 1 red; the joiner takes the founder id out of
+  # the FRAME -> 1 red; the child sends none to its guardian -> 1 red. Against the
+  # healthy state 46 checks, 0 red. No browser, deterministic.
+  # The wire itself is measured by `signaling-server/join-bundle.smoke.mjs`
+  # (phase 1b glob, 6 checks, 6 further mutants, all red).
+  tests/space-join-bundle.smoke.mjs
   tests/space-sync-roster.smoke.mjs
   # HAUSSTAND AN FREMDE (1274) — die zweite Haelfte davon. Der Test darueber
   #        deckt den ROSTER ab; alles daneben fuhr ungeprueft mit, weil es keinen

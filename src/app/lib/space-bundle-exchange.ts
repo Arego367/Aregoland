@@ -49,6 +49,107 @@
 
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 
+/**
+ * THE ONE SHAPE A BUNDLE TRAVELS IN, wherever it travels (1291, step F).
+ *
+ * The two halves belong together and are useless apart: the bundle carries the
+ * libsignal material, `publicKeyJwk` is the account key it is signed with — and
+ * since the device id is the fingerprint of exactly that key, the pair anchors
+ * itself. That is why both ride together on the meta line, in the join request
+ * and in the join answer, and why {@link learnPeerBundleOffer} is the single
+ * place that decides whether one is genuine (**A22**).
+ */
+export interface PeerBundleOffer {
+  /** Hashes to the sender's device id — this is what makes the bundle self-certifying. */
+  publicKeyJwk: JsonWebKey;
+  bundle: LocalSignalBundle;
+}
+
+/** True when an arbitrary value is shaped like an offer (says nothing about genuineness). */
+export function isPeerBundleOffer(value: unknown): value is PeerBundleOffer {
+  const o = value as PeerBundleOffer | null;
+  return !!o
+    && typeof o === "object"
+    && !!o.publicKeyJwk && typeof o.publicKeyJwk === "object"
+    && !!o.bundle && typeof o.bundle === "object";
+}
+
+/**
+ * This device's own offer, or `null` when there is nothing to offer. `null` is
+ * the normal case on a fingerprint account whose bundle signature needs a user
+ * gesture (`initializeKeyManager` returns `bundle: null` there) — then the
+ * caller stays silent and the next app start has one.
+ *
+ * Synchronous and libsignal-free by design: the caller reads the local mirror
+ * (454k), so neither opening a house nor asking to join pulls a crypto chunk.
+ */
+export function ownBundleOffer(
+  identity: { deviceId: string; publicKeyJwk: JsonWebKey } | null | undefined,
+  bundle: LocalSignalBundle | null | undefined,
+): PeerBundleOffer | null {
+  if (!identity?.deviceId || !identity.publicKeyJwk) return null;
+  if (!bundle || bundle.v !== 1) return null;
+  // A bundle that does not belong to this device would be rejected by every
+  // receiver anyway (the device id is derived from the key) — catching it here
+  // keeps a stale mirror from looking like a network problem.
+  if (bundle.deviceId !== identity.deviceId) return null;
+  return { publicKeyJwk: identity.publicKeyJwk, bundle };
+}
+
+/** What {@link learnPeerBundleOffer} found. */
+export interface PeerBundleLearned {
+  /** `false` = nothing was accepted and nothing stored. */
+  ok: boolean;
+  /**
+   * `true` only when this device did not have exactly this bundle before —
+   * the one thing worth acting on (a re-probe, a roster write).
+   */
+  learned: boolean;
+}
+
+const NOT_LEARNED: PeerBundleLearned = { ok: false, learned: false };
+
+/**
+ * THE ONE GATE. Verifies an offer against an expected device id and stores it.
+ *
+ * `expectedDeviceId` must come from the CALLER'S OWN record — the roster entry,
+ * the join-request row, the pending request this device wrote when it asked. It
+ * must never be read out of the offer beside it: a bundle that brings its own
+ * expectation proves nothing (**S17**). The verification derives the device id
+ * from `publicKeyJwk` and compares, then checks the bundle's account signature
+ * against exactly that key, so whoever carries the offer can substitute nothing
+ * — the server included.
+ *
+ * Loads the signal module lazily, like `space-sync-crypto`: the check needs
+ * `canonicalBundleString`, and pulling that chunk for every house that is opened
+ * would pay for a case that mostly does not occur (**P10**).
+ */
+export async function learnPeerBundleOffer(
+  expectedDeviceId: string,
+  offer: unknown,
+): Promise<PeerBundleLearned> {
+  if (!expectedDeviceId || !isPeerBundleOffer(offer)) return NOT_LEARNED;
+  try {
+    const store = await import("@/app/lib/signal/peer-bundle-store");
+    const { canonicalBundleString } = await import("@/app/lib/signal/key-manager");
+    const known = await store.getLearnedBundle(expectedDeviceId);
+    const verified = await store.verifyAndStoreLearnedBundle(
+      expectedDeviceId, offer.publicKeyJwk, offer.bundle,
+    );
+    if (!verified) return NOT_LEARNED;
+    // Compared over the SIGNED form, not over the whole record: it is exactly
+    // the part the account signature covers, so two offers that compare equal
+    // here cannot build different sessions.
+    const isNew = !known
+      || canonicalBundleString(known) !== canonicalBundleString(verified)
+      || known.accountSig !== verified.accountSig;
+    return { ok: true, learned: isNew };
+  } catch (err) {
+    console.warn("[space-bundle] incoming bundle not usable", err);
+    return NOT_LEARNED;
+  }
+}
+
 /** Frame type on the `space-meta:<spaceId>` line. */
 export const SPACE_BUNDLE_FRAME = "space-bundle";
 
@@ -102,18 +203,14 @@ export function buildSpaceBundleFrame(
   bundle: LocalSignalBundle | null,
   reply = false,
 ): SpaceBundleFrame | null {
-  if (!spaceId || !identity?.deviceId || !identity.publicKeyJwk) return null;
-  if (!bundle || bundle.v !== 1) return null;
-  // A bundle that does not belong to this device would be rejected by every
-  // receiver anyway (the device id is derived from the key) — catching it here
-  // keeps a stale mirror from looking like a network problem.
-  if (bundle.deviceId !== identity.deviceId) return null;
+  if (!spaceId) return null;
+  const offer = ownBundleOffer(identity, bundle);
+  if (!offer || !identity) return null;
   return {
     type: SPACE_BUNDLE_FRAME,
     spaceId,
     responderId: identity.deviceId,
-    publicKeyJwk: identity.publicKeyJwk,
-    bundle,
+    ...offer,
     ...(reply ? { reply: true } : {}),
   };
 }
@@ -152,23 +249,11 @@ export async function acceptSpaceBundleFrame(
   // Our own frame echoed back: nothing to learn, and answering it would make
   // this device talk to itself.
   if (!myDeviceId || data.responderId === myDeviceId) return NOTHING;
-  try {
-    const store = await import("@/app/lib/signal/peer-bundle-store");
-    const { canonicalBundleString } = await import("@/app/lib/signal/key-manager");
-    const known = await store.getLearnedBundle(data.responderId);
-    const verified = await store.verifyAndStoreLearnedBundle(
-      data.responderId, data.publicKeyJwk, data.bundle,
-    );
-    if (!verified) return NOTHING;
-    // Compared over the SIGNED form, not over the whole record: it is exactly
-    // the part the account signature covers, so two frames that compare equal
-    // here cannot build different sessions.
-    const isNew = !known
-      || canonicalBundleString(known) !== canonicalBundleString(verified)
-      || known.accountSig !== verified.accountSig;
-    return { peerId: data.responderId, learned: isNew, wantsReply: data.reply !== true };
-  } catch (err) {
-    console.warn("[space-bundle] incoming bundle not usable", err);
-    return NOTHING;
-  }
+  // The expected id is the name the SERVER checked against the proven session
+  // (1273), never something out of the bundle — the gate below does the rest.
+  const res = await learnPeerBundleOffer(data.responderId, {
+    publicKeyJwk: data.publicKeyJwk, bundle: data.bundle,
+  });
+  if (!res.ok) return NOTHING;
+  return { peerId: data.responderId, learned: res.learned, wantsReply: data.reply !== true };
 }

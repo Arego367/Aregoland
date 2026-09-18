@@ -1471,7 +1471,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (!childId || !spaceId || !gruenderId || !isMyChild(childId)) return;
     const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
     const sealed = typeof msg.sealed === 'string' ? msg.sealed : '';
-    addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed });
+    // 1291: Das Pre-Key-Bündel des Kindes nur durchreichen — beurteilt wird es
+    // beim Gründer gegen die Kind-Kennung, nicht hier (**S17**).
+    const bundle = msg.bundle && typeof msg.bundle === 'object' ? msg.bundle : undefined;
+    addPendingChildSpaceJoinRequest({ childId, spaceId, spaceName, gruenderId, sealed, bundle });
     showFlashToast(
       `${getChildDisplayName(childId)} möchte einem Haus beitreten — zum Prüfen antippen.`,
       'orange',
