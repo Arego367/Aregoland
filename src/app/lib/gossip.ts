@@ -701,10 +701,59 @@ export function computeGapAnswer<T extends { id: string; timestamp: string }>(
   have: ReadonlySet<string>,
   wantFrom: string | null,
   max: number,
-): { send: T[]; more: boolean } {
+): { send: T[]; beyond: boolean } {
   const picked = computeGapBackfill(mine, have, wantFrom, max + 1);
-  const more = picked.length > max;
-  return { send: more ? picked.slice(1) : picked, more };
+  const beyond = picked.length > max;
+  return { send: beyond ? picked.slice(1) : picked, beyond };
+}
+
+// ── Was die Auskunft BEDEUTET (1646bp) ──────────────────────────────────────
+//
+// DAS FELD HIESS `more` UND BEANTWORTETE DIE FALSCHE FRAGE. `computeGapAnswer`
+// rechnet ueber die AUSWAHL — es sagt „habe ich noch etwas, das ich auswaehlen
+// koennte". Der Aufrufer liest daraus „fehlt dir noch etwas". Dazwischen liegt
+// der Sendeweg, und der laesst aus, was er nicht versiegeln kann.
+//
+// GEMESSEN (Pruefer, 1646bp, gegen `409c623e`, echtes Versiegeln): Verlauf 60
+// Beitraege, 20 davon von einem Autor, dessen Sender-Schluessel dem Antwortenden
+// fehlt. In Runde 2 waehlt er 27 aus, schickt 7, laesst 20 aus — und meldet
+// `more: false`. Der Anfragende loescht daraufhin seinen Luecken-Merker, und die
+// App meldet Ruhe, waehrend 20 Beitraege fehlen. Das ist derselbe **P16**-Bruch,
+// den 1646bg geschlossen hat, nur durch die andere Tuer.
+//
+// DER GRIFF IST DARUM NICHT AM PUNKT, SONDERN AN DER AUSKUNFT (**A20** — der
+// Punkt waere die dritte Reparatur am selben Ort). Drei Aenderungen, und sie
+// haengen zusammen:
+//
+//  (1) Das Feld heisst hier jetzt `beyond` — „ueber diese Auswahl hinaus gibt es
+//      noch mehr". Das ist, was die Funktion WEISS, und der Name sagt es. Etwas
+//      namens `more` gibt es an dieser Stelle nicht mehr, also kann es auch
+//      niemand mehr versehentlich hinausschicken (**S12**).
+//  (2) Die ehrliche Auskunft entsteht erst, wenn beides bekannt ist — was
+//      darueber hinaus liegt UND was der Sendeweg ausgelassen hat. Das ist
+//      `gapStillMissing`, und frueher als am Ende der Schleife geht es nicht.
+//  (3) Sie reist darum NICHT mehr an den Nachrichten-Rahmen mit (die gehen
+//      waehrend der Schleife hinaus, da ist sie noch nicht bekannt), sondern in
+//      einem eigenen kleinen Rahmen danach: `BACKFILL_END_TYPE`. Nebenbei loest
+//      das den zweiten Teil des Befunds — geht KEIN Nachrichten-Rahmen hinaus
+//      (alles ausgelassen), ging bisher auch gar keine Auskunft hinaus, und die
+//      falsche Entwarnung der Vorrunde blieb unwidersprochen stehen.
+
+/** Der Rahmen, der eine Nachhol-Antwort abschliesst und ihr Urteil traegt. */
+export const BACKFILL_END_TYPE = "space-chat-backfill-end";
+
+/**
+ * Fehlt dem Anfragenden nach diesem Schub noch etwas, das dieser Antwortende
+ * kennt?
+ *
+ * `beyond` ist die Auswahl-Seite (es lag mehr an, als in einen Schub passt),
+ * `skipped` die Sendeweg-Seite (ausgewaehlt, aber nicht versiegelbar — kein
+ * Sender-Schluessel, kanal-fremd, Medien-Bytes weg, oder der bedingungslose
+ * `catch`). Beides fehlt dem Anfragenden gleichermassen; nur zusammen ergeben
+ * sie die Frage, die der Empfaenger wirklich stellt.
+ */
+export function gapStillMissing(beyond: boolean, skipped: number): boolean {
+  return beyond || skipped > 0;
 }
 
 // ── Backfill-Bremse ──

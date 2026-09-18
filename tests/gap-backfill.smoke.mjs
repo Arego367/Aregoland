@@ -49,6 +49,7 @@ import {
   mergeGapReport,
   heldIdSet,
   somethingArrivedSince,
+  gapStillMissing,
 } from "../src/app/lib/gossip.ts";
 
 // `space-chat-unread.ts` liegt am localStorage — ein Minimal-Ersatz genuegt, das
@@ -475,18 +476,23 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   expect("Sturm (naiv): und der Relay stellt P x P zu", fragenNaiv * P, 40_000);
 }
 
-// ── 15) „Da ist noch mehr" — die Auskunft, ohne die nichts wissen kann (1646bg)
+// ── 15) „Da liegt noch mehr an" — die AUSWAHL-Seite (1646bg, 1646bp) ────────
 //
 // DER BEFUND (1641u): der Ungelesen-Punkt ging in genau dem Moment aus, in dem
 // der Verlust endgueltig wurde — 400 Beitraege dauerhaft weg, und die Oberflaeche
 // meldete Ruhe. Das ist **P16**. Damit die App aufhoeren kann, „nichts Neues" zu
 // sagen, muss sie ueberhaupt WISSEN, dass etwas fehlt — und das weiss nur die
 // Gegenseite.
+//
+// 1646bp: Was `computeGapAnswer` liefert, ist nur die HALBE Antwort und heisst
+// darum `beyond` — „ueber diese Auswahl hinaus liegt noch mehr an". Was der
+// Sendeweg danach auslaesst, weiss sie nicht; die ganze Auskunft entsteht erst
+// in Abschnitt 20.
 {
   const alles = nachrichten(1, 200);
   const leer = new Set();
   const a = computeGapAnswer(alles, leer, null, BACKFILL_MAX);
-  expect("Mehr: es gibt mehr, also sagt er es", a.more, true);
+  expect("Auswahl: es liegt mehr an, also sagt sie es", a.beyond, true);
   expect("Mehr: und es sind trotzdem die JUENGSTEN 50", nummern(a.send), nummern(nachrichten(151, 200)));
   expect("Mehr: aelteste zuerst im Rahmen", Number(a.send[0].id.slice(4)), 151);
   // Der EINE zusaetzliche Kandidat darf die Auswahl nicht nach hinten schieben —
@@ -497,11 +503,11 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   // Genau 50 fehlen: ein voller Schub, und trotzdem ist NICHTS mehr da. Genau
   // hier waere „der Schub war voll" eine Vermutung und `more` eine Luege.
   const genau = computeGapAnswer(nachrichten(1, BACKFILL_MAX), new Set(), null, BACKFILL_MAX);
-  expect("Mehr: voller Schub, aber nichts mehr da", genau.more, false);
+  expect("Auswahl: voller Schub, aber nichts mehr angelegen", genau.beyond, false);
   expect("Mehr: und alle gehen hinaus", genau.send.length, BACKFILL_MAX);
   // 51 fehlen: derselbe volle Schub, aber jetzt stimmt „mehr".
   const einsDrueber = computeGapAnswer(nachrichten(1, BACKFILL_MAX + 1), new Set(), null, BACKFILL_MAX);
-  expect("Mehr: einer drueber, also mehr", einsDrueber.more, true);
+  expect("Auswahl: einer drueber, also mehr", einsDrueber.beyond, true);
   expect("Mehr: und der aelteste bleibt liegen", einsDrueber.send.some((m) => m.id === "msg-1"), false);
 }
 {
@@ -509,7 +515,7 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   const alles = nachrichten(1, 200);
   const grenze = nachricht(151).timestamp;
   const a = computeGapAnswer(alles, new Set(), grenze, BACKFILL_MAX);
-  expect("Mehr: unter der Grenze zaehlt nicht als mehr", a.more, false);
+  expect("Auswahl: unter der Grenze zaehlt nicht als mehr", a.beyond, false);
   expect("Mehr: und geschickt wird nur, was gewuenscht ist", nummern(a.send), nummern(nachrichten(151, 200)));
 }
 
@@ -662,6 +668,114 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
   expect("Ankunft: leere Marke, irgendetwas da", somethingArrivedSince(new Set(), drei), true);
 }
 
+// ── 20) Was die Auskunft BEDEUTET (1646bp) ──────────────────────────────────
+//
+// DER BEFUND (Pruefer, gegen `409c623e`, mit echtem Versiegeln): `more` entstand
+// VOR dem Versiegeln. `computeGapAnswer` rechnet ueber die AUSWAHL — „habe ich
+// noch etwas, das ich auswaehlen koennte" —, der Aufrufer liest daraus „fehlt
+// dir noch etwas", und dazwischen laesst der Sendeweg aus, was er nicht
+// versiegeln kann. Gemessen sagte der Antwortende in Runde 2 „nichts fehlt
+// mehr", waehrend er 20 Beitraege auslies; der Anfragende loeschte daraufhin
+// seinen Luecken-Merker, und die App meldete Ruhe. Derselbe **P16**-Bruch wie
+// 1641u, nur durch die andere Tuer.
+//
+// Gefahren ist hier die ENTSCHEIDUNG, nicht das Versiegeln: statt echter
+// Schluessel steht ein `kannVersiegeln`-Praedikat. Was das nicht deckt, steht am
+// Ende der Datei.
+{
+  // 60 Beitraege; die juengsten 20 sind von einem Autor, dessen Sender-Schluessel
+  // diesem Antwortenden fehlt.
+  const alles = nachrichten(1, 60);
+  const ohneSchluessel = new Set(nummern(nachrichten(41, 60)).map((n) => `msg-${n}`));
+  const kannVersiegeln = (m) => !ohneSchluessel.has(m.id);
+
+  const runde = (habe, versiegelt) => {
+    const have = parseHaveSketch(buildHaveSketch(habe));
+    const { send, beyond } = computeGapAnswer(alles, have, gapWantFrom(habe, null, 500), BACKFILL_MAX);
+    if (send.length === 0) return { raus: [], skipped: 0, urteil: null, altUrteil: null };
+    const raus = send.filter(versiegelt);
+    const skipped = send.length - raus.length;
+    return {
+      ausgewaehlt: send.length,
+      raus,
+      skipped,
+      // Neu: die Auskunft entsteht NACH der Schleife und traegt beide Haelften.
+      urteil: gapStillMissing(beyond, skipped),
+      // Alt: `more` war `beyond` und reiste an den Nachrichten-Rahmen mit —
+      // gingen gar keine hinaus, ging auch keine Auskunft hinaus.
+      altUrteil: raus.length === 0 ? null : beyond,
+    };
+  };
+
+  let habe = [];
+  const r1 = runde(habe, kannVersiegeln);
+  expect("Bedeutung R1: ausgewaehlt 50", r1.ausgewaehlt, BACKFILL_MAX);
+  expect("Bedeutung R1: 20 ausgelassen", r1.skipped, 20);
+  expect("Bedeutung R1: Urteil wahr", r1.urteil, true);
+  habe = [...habe, ...r1.raus];
+
+  const r2 = runde(habe, kannVersiegeln);
+  expect("Bedeutung R2: nichts liegt mehr darueber hinaus", r2.ausgewaehlt, 30);
+  expect("Bedeutung R2: 20 ausgelassen, 10 raus", [r2.skipped, r2.raus.length], [20, 10]);
+  expect("Bedeutung R2: Urteil wahr — es fehlt WIRKLICH noch etwas", r2.urteil, true);
+  // GEGENPROBE — genau der gemessene Befund.
+  expect("Bedeutung R2 (alt): Entwarnung, waehrend 20 fehlen", r2.altUrteil, false);
+  habe = [...habe, ...r2.raus];
+
+  const r3 = runde(habe, kannVersiegeln);
+  expect("Bedeutung R3: alles ausgelassen, kein Rahmen raus", [r3.skipped, r3.raus.length], [20, 0]);
+  expect("Bedeutung R3: Urteil geht trotzdem hinaus und ist wahr", r3.urteil, true);
+  // GEGENPROBE — zweiter Teil des Befunds: gar keine Auskunft, also blieb die
+  // falsche Entwarnung aus R2 unwidersprochen stehen.
+  expect("Bedeutung R3 (alt): gar keine Auskunft", r3.altUrteil, null);
+
+  // Und was beim MENSCHEN ankommt — derselbe Weg wie in Abschnitt 17.
+  const kanal = { id: "ch-bedeutung", lastMessageTime: nachricht(60).timestamp };
+  markChannelRead(kanal.id, nachricht(60).timestamp);
+  noteChannelGap(kanal.id, mergeGapReport(null, r2.urteil));
+  expect("Bedeutung: der Punkt bleibt an", channelHasUnseen(kanal), true);
+  // GEGENPROBE: mit der alten Auskunft geht er aus, waehrend 20 fehlen — das
+  // Paar ist der Riegel, „Punkt aus" allein waere ohne Auslassung ja richtig.
+  noteChannelGap(kanal.id, mergeGapReport(null, r2.altUrteil));
+  expect("Bedeutung (alt): Punkt aus UND 20 fehlen",
+    [channelHasUnseen(kanal), r2.skipped], [false, 20]);
+
+  // Ein zweites Mitglied MIT Schluessel liefert nach — und dann entwarnt die
+  // neue Auskunft auch wirklich. Sonst staende der Hinweis fuer immer.
+  const alleSchluessel = () => true;
+  let habe2 = [...habe];
+  let letztes = null;
+  for (let i = 0; i < 5; i++) {
+    const r = runde(habe2, alleSchluessel);
+    if (r.raus.length === 0 && r.urteil === null) break;
+    habe2 = [...habe2, ...r.raus];
+    letztes = r.urteil;
+  }
+  expect("Bedeutung: zweites Mitglied liefert alles nach", nummern(habe2), nummern(alles));
+  expect("Bedeutung: und die letzte Auskunft entwarnt", letztes, false);
+  noteChannelGap(kanal.id, mergeGapReport(null, letztes));
+  expect("Bedeutung: der Punkt geht dann aus", channelHasUnseen(kanal), false);
+}
+
+// Und die andere Haelfte einzeln: ein Antwortender, der alles versiegeln kann,
+// aber mehr hat, als in einen Schub passt — ohne diese Zeile waere die
+// Auswahl-Seite nur an der Einheiten-Pruefung unten festgemacht.
+{
+  const viele = nachrichten(1, 60);
+  const have = parseHaveSketch(buildHaveSketch([]));
+  const { send, beyond } = computeGapAnswer(viele, have, null, BACKFILL_MAX);
+  expect("Bedeutung: nichts ausgelassen, aber mehr angelegen",
+    [send.length, beyond, gapStillMissing(beyond, 0)], [BACKFILL_MAX, true, true]);
+}
+
+// ── 21) Die Auskunft selbst ─────────────────────────────────────────────────
+{
+  expect("Auskunft: nichts darueber, nichts ausgelassen", gapStillMissing(false, 0), false);
+  expect("Auskunft: etwas darueber hinaus", gapStillMissing(true, 0), true);
+  expect("Auskunft: etwas ausgelassen", gapStillMissing(false, 1), true);
+  expect("Auskunft: beides", gapStillMissing(true, 3), true);
+}
+
 // ── Was dieser Nachbau NICHT deckt ───────────────────────────────────────────
 //
 // * Die VERDRAHTUNG des Ausloesers. Gefahren ist die Entscheidung („fragen? und
@@ -674,10 +788,13 @@ const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
 // * Den Empfangsweg. Ob eine angelieferte Nachricht wirklich im Verlauf landet,
 //   entscheidet `processIncomingMsg` mit seinen Toren — hier zaehlt sie als
 //   angekommen, sobald sie geschickt wurde.
-// * Den Weg der Auskunft durch die Leitung. Dass `more` wirklich an den
-//   Nachhol-Rahmen kommt, dass die Runde am richtigen Punkt festgehalten wird
-//   und dass der Hinweis im Kanal steht, sitzt in `SpacesScreen.tsx` und ist
-//   hier NICHT gefahren — gefahren sind die Entscheidungen dahinter.
+// * Den Weg der Auskunft durch die Leitung. Dass der Abschluss-Rahmen
+//   (`BACKFILL_END_TYPE`) wirklich nach der Schleife hinausgeht, dass die Runde
+//   am richtigen Punkt festgehalten wird und dass der Hinweis im Kanal steht,
+//   sitzt in `SpacesScreen.tsx` und ist hier NICHT gefahren — gefahren sind die
+//   Entscheidungen dahinter. Das Versiegeln selbst ist hier ein Praedikat; ob
+//   `buildBackfillWire` in denselben Faellen `null` gibt, ist im Code gelesen
+//   (vier Auslass-Tueren) und vom Pruefer echt gefahren (1646bp/1646bq).
 // * Die Anwesenheitszahl selbst. Dass `joined.peers` / `peer_joined.peers` die
 //   Leitungen des Raums zaehlen (einschliesslich der eigenen), ist im Server
 //   GELESEN (`raumAnwesenheit`, `meldeAbgang`), nicht am Draht gemessen.

@@ -2276,6 +2276,22 @@ SMOKE_TESTS=(
   # eine Runde je Besuch, 50 je Besuch, zehn Besuche, und zwei Besuche fuer
   # „1..200 und 601". Mutanten: wieder nach der Laenge fragen -> 4 rot; immer
   # Fortschritt behaupten -> 3 rot; Marke leer lassen -> 4 rot.
+  #
+  # UND WAS DIE AUSKUNFT BEDEUTET (1646bp): `more` entstand VOR dem Versiegeln.
+  # `computeGapAnswer` rechnet ueber die AUSWAHL — „habe ich noch etwas, das ich
+  # auswaehlen koennte" —, der Aufrufer liest „fehlt dir noch etwas", und
+  # dazwischen laesst der Sendeweg aus, was er nicht versiegeln kann. Gemessen
+  # (Pruefer, echtes Versiegeln): Runde 2 meldet „nichts fehlt mehr", waehrend 20
+  # Beitraege ausgelassen werden — der Anfragende loescht seinen Luecken-Merker,
+  # die App meldet Ruhe. Derselbe P16-Bruch wie 1641u, durch die andere Tuer.
+  # Repariert ist die BEDEUTUNG, nicht der Punkt (**A20** — der waere die dritte
+  # Reparatur am selben Ort): das Feld heisst `beyond` und sagt nur noch, was es
+  # weiss; die ehrliche Auskunft entsteht nach der Schleife (`gapStillMissing`,
+  # beide Haelften) und reist in einem eigenen Abschluss-Rahmen. Der Test faehrt
+  # die drei Runden des Befunds mit einem Versiegel-Praedikat und haelt beide
+  # Gegenproben: R2 alt entwarnt bei 20 Fehlenden, R3 alt schickt gar keine
+  # Auskunft. Mutanten: das Ausgelassene wieder vergessen -> 4 rot; die
+  # Auswahl-Seite vergessen -> 2 rot; immer „es fehlt etwas" -> 3 rot.
   # Ohne Browser, Millisekunden, deterministisch.
   tests/gap-backfill.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein

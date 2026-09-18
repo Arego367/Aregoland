@@ -86,7 +86,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -6227,7 +6227,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 const haveSet = parseHaveSketch(data.have);
                 const answer = haveSet
                   ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
-                  : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), more: null };
+                  : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), beyond: null };
                 const missing = answer.send;
                 if (missing.length === 0) return;
                 // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
@@ -6257,13 +6257,32 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // keinem Abdruck, die naechste Runde findet ihn also wieder, und
                 // geschlossen wird die Stelle, sobald ein Mitglied mit dem
                 // Schluessel antwortet (Begruendung bei `computeGapBackfill`).
+                //
+                // 1646bp: Die Nachrichten-Rahmen tragen KEIN Urteil mehr. Was
+                // der Anfragende wissen will („fehlt mir noch etwas?"), steht
+                // erst fest, wenn diese Schleife durch ist — vorher ist nur
+                // bekannt, was ausgewaehlt wurde, und genau diese Verwechslung
+                // hat gemessen eine Entwarnung verschickt, waehrend 20 Beitraege
+                // ausgelassen wurden (Begruendung bei `gapStillMissing`).
+                let skipped = 0;
                 for (const m of missing) {
                   const w = await backfillWireFor(m);
-                  if (!w) continue;
+                  if (!w) { skipped++; continue; }
                   if (ws.readyState !== WebSocket.OPEN) return;
                   ws.send(JSON.stringify({
                     type: "space-chat-backfill", channelId: channel.id, messages: [w], targetId: requesterId,
-                    ...(answer.more === null ? {} : { more: answer.more }),
+                  }));
+                }
+                // Jetzt — und keinen Schritt frueher — ist die Auskunft wahr.
+                // Sie geht auch dann hinaus, wenn ueberhaupt kein Rahmen
+                // hinausging (alles ausgelassen): sonst bliebe eine falsche
+                // Entwarnung der Vorrunde unwidersprochen stehen. Auf dem alten
+                // Weg (kein `have` im Digest) bleibt sie WEG statt `false` zu
+                // sein — dort ist sie unbekannt (**S10**).
+                if (answer.beyond !== null && ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({
+                    type: BACKFILL_END_TYPE, channelId: channel.id, targetId: requesterId,
+                    more: gapStillMissing(answer.beyond, skipped),
                   }));
                 }
               } finally {
@@ -6306,9 +6325,28 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           return;
         }
 
+        // 1646bp: Das Urteil einer Nachhol-Antwort kommt in einem eigenen
+        // Rahmen, NACH den Nachrichten — vorher weiss der Antwortende es selbst
+        // noch nicht (Begruendung bei `gapStillMissing`).
+        if (data.type === BACKFILL_END_TYPE && identity && data.targetId === identity.deviceId) {
+          roundGapKnown = mergeGapReport(roundGapKnown, data.more);
+          // Auch von hier aus vormerken: laesst ein Antwortender ALLES aus, kommt
+          // kein einziger Nachrichten-Rahmen, und ohne das hier wuerde die
+          // Auskunft nie festgehalten — der Merker bliebe auf dem Stand der
+          // Vorrunde stehen. Der Zeitgeber wird dabei zurueckgesetzt, feuert also
+          // weiterhin erst nach dem zuletzt verarbeiteten Stueck; ob dann wirklich
+          // noch einmal gefragt wird, entscheidet der Fortschritts-Blick dort.
+          scheduleFollowUpDigest();
+          return;
+        }
         if (data.type === "space-chat-backfill" && Array.isArray(data.messages) && identity && data.targetId === identity.deviceId) {
-          // 1646bg: Was der Antwortende ueber „da ist noch mehr" sagt, in den
-          // Runden-Stand einrechnen (die drei Faelle stehen bei `mergeGapReport`).
+          // 1646bg/1646bp: Ein `more` am NACHRICHTEN-Rahmen kommt nur noch von
+          // einem Absender auf altem Stand — wir selbst haengen es seit 1646bp
+          // an den Abschluss-Rahmen, weil es vorher nicht stimmt. Gelesen wird
+          // es trotzdem weiter: es ist seine Auskunft, und `mergeGapReport`
+          // behandelt sie wie jede andere (ein `true` gewinnt, Schweigen sagt
+          // nichts). Ein Alt-Absender kann damit hoechstens zu frueh entwarnen —
+          // genau der Befund, und gegen den hilft nur, dass ER umzieht.
           roundGapKnown = mergeGapReport(roundGapKnown, data.more);
           const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
           // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
