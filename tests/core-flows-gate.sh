@@ -5396,9 +5396,53 @@ SMOKE_TESTS=(
   # Gemessen, fuenf Rueckbauten einzeln, Rest heil: Kapselung je Eintrag weg
   # (1 rot), Tuer der Warteschlange weg (2 rot), Kuerzen auf die Umschlag-
   # Groesse weg (6 rot), Marke wieder aus der Absicht (2 rot), Anlege-Wunsch
-  # nicht mehr am Umschlag gemessen (1 rot). Heiler Stand 34 ok.
+  # nicht mehr am Umschlag gemessen (1 rot).
+  #
+  # 2025g — ABSCHNITT 10, DER SATZ, DEN DAS KIND LIEST. Alles darueber misst die
+  # DATEN-Haelfte. Die Haelfte, die ein Mensch liest, hielt bis dahin nichts: der
+  # Tester baute die Kreis-Zeile auf ihre Form VOR der Reparatur zurueck (der
+  # `guardianAsked`-Zweig geloescht, also steht wieder immer da, jemand
+  # entscheide) und dieser Lauf blieb GRUEN — dieselbe Gestalt wie der Fehler
+  # aus Support #128, eine Schicht weiter aussen. Die Wahl steckt seither in
+  # `heldInvitationLine` (`group-guardian-admission.ts`) und wird an den beiden
+  # Einladungen gemessen, die dieser Lauf wirklich erzeugt: die, deren
+  # Einreihen scheiterte, und eine, die wirklich rausging. Schluessel UND
+  # deutscher Satz, denn ein richtiger Schluessel vor einem falschen Satz ist
+  # immer noch eine falsche Aussage — und der Aufruf im Schirm rechnet seinen
+  # Schluessel jetzt, was `i18n-missing-keys.smoke.mjs` still ueberspringt
+  # (bewusste Luecke dort), also schlaegt Abschnitt 10 selber nach.
+  #
+  # Gemessen, drei Rueckbauten einzeln, Rest heil, jeder an SEINEM Halt rot:
+  # `guardianAsked`-Zweig geloescht (3 rot: 10a/10b/10c), Zweig auf den
+  # Warte-Satz umgebogen (2 rot: 10a/10b), `=== false` zu `!== true` gelockert
+  # (1 rot: 10f). Heiler Stand 44 ok.
   # Ohne Browser, ~12 s.
   tests/guardian-group-request.smoke.mjs
+  # KREIS — DIE SONDE „VERWALTER-BRUECKE" (2025, Support #128, Card 11.45).
+  # Aras' Diagnose hatte Kategorien fuer Anrufe, Zustellung, Push, Geraete-
+  # Abgleich und Alltag — und ueber die Bruecke, um die es ging, keine einzige
+  # Zeile. Die Sonde, die das schloss, hielt danach selbst nichts: keine Datei
+  # unter `tests/` nannte `logGuardianOut`, `logGuardianIn` oder die Kategorie
+  # ueberhaupt (gegengemessen 2025g). Eine Sonde ist genau das, was man NICHT
+  # verstummen sieht — gelesen wird sie erst, wenn schon etwas kaputt ist, und
+  # dann ist es zu spaet, ihr Schweigen zu entdecken.
+  #
+  # Gefahren wird der echte Weg ueber zwei Zusammenhaenge: Kind schreibt
+  # queued → sent → acked → done, Verwalter arrived → unsealed → acked, die
+  # Sorte steht auf beiden Seiten. Und NICHTS sonst: Gruppen-Name und
+  # Anzeigename reisen durch den ECHTEN Umschlag und werden im Text gesucht —
+  # ein ausgedachtes Wort fehlte von selbst und belegte nichts.
+  #
+  # Drei Gegenproben, ohne die ein gruener Sonden-Lauf nichts wert ist:
+  # ausgeschaltet bleibt die Kategorie still (die guten Zeilen massen also die
+  # Sonde und keinen Standardwert), die ABWEISUNG wird auch geschrieben, und
+  # eine GEFAELSCHTE Quittung schreibt kein `acked`.
+  #
+  # Gemessen, vier Rueckbauten einzeln, Rest heil: `unsealed` beim Verwalter
+  # weg (1 rot: 3c), `refused_too_big` weg (1 rot: 6b), `done` weg (1 rot: 7c),
+  # Gruppen-Name in die Sorte gelegt (2 rot: beide Zusagen). Heiler Stand 24 ok.
+  # Ohne Browser, ~10 s.
+  tests/guardian-bridge-diag.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
   # eigenen Gruppen: `isGroupOwner` verglich eine GERAETE-Kennung Zeichen fuer

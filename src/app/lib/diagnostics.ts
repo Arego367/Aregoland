@@ -20,8 +20,9 @@
  *                  war genau das, und es gab keine Sonde, die BEIDE Seiten zeigt:
  *                  vom Verwalter-Gerät aus sah niemand, ob je eine Bitte ankam, vom
  *                  Kind-Gerät aus niemand, ob je eine rausging. Läuft auf beiden
- *                  Geräten und schreibt nur Sorte, Richtung und Ergebnis mit
- *                  ({@link logGuardianBridge}).
+ *                  Geräten und schreibt nur Sorte, Richtung und Ergebnis mit —
+ *                  je Seite eine Sonde (`logGuardianOut` beim Kind,
+ *                  `logGuardianIn` beim Verwalter, `guardian-bridge-diag.ts`).
  *   • delivery   — die Zustell-Tür (1825, Card 0.68): je Sendung an einen anderen
  *                  Menschen, was sie wirklich getan hat — Ziele, angenommen oder
  *                  nicht, Weckruf samt Antwort, direkt oder über den Notweg (aus

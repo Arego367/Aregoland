@@ -320,6 +320,61 @@ export function dropHeldGroupInvitation(groupId: string): void {
   if (writeLocalList(HELD_KEY, rest)) announceHeld();
 }
 
+/**
+ * WHICH SENTENCE STANDS UNDER A HELD INVITATION — the half of Support #128 a
+ * person actually READS.
+ *
+ * The data half of that report is held down by `guardianAsked` being the FACT
+ * and no longer the intention (see above). This is the other half: whoever
+ * reads the mark has to turn it into the right sentence, and until 2025 the
+ * Kreis said „waiting for the yes of Papa" over a question nobody had asked.
+ * The decision lives here, as a value, so a run can measure it without a
+ * browser — the sentence itself stays in the screen, where the texts are.
+ *
+ * WHAT THE FOUR CASES SAY, and why each is its own (**P14**):
+ *  - the guardian decides and was really asked → he is named, and it is true;
+ *  - the guardian decides, was asked, but nobody is named → the same statement
+ *    without a name, because a guardian without a display name is still one;
+ *  - the guardian decides and the question never went out → what is in the way
+ *    and who can clear it, NOT a decision nobody was asked for (**P16**);
+ *  - nobody can decide → the child learns a guardian is missing, a grown
+ *    account learns it is the level.
+ *
+ * A MISSING MARK IS NOT A FAILED ONE, and the difference is the whole point of
+ * the third case. Entries from before 1950 carry no mark at all; the queue reads
+ * that as „not asked" and simply asks again on the next start. The SENTENCE may
+ * not: `inviteNotAsked` names a full device as the cause, and saying that about
+ * an entry that merely predates the mark would be the same kind of untrue
+ * statement this line was fixed to stop making (**P16**). Only a mark standing
+ * explicitly on `false` — written from a send that really failed — says it.
+ */
+export interface HeldInvitationLine {
+  /** Translation key for the sentence under the invitation. */
+  key: string;
+  /** What the sentence interpolates, when it names somebody. */
+  params?: { name: string };
+}
+
+export function heldInvitationLine(opts: {
+  admission: GroupAdmission;
+  /** The mark on the held invitation. Only an explicit `false` is a failure. */
+  guardianAsked?: boolean;
+  /** The guardian's display name, or nothing if none is known. */
+  guardianName?: string | null;
+  isChild: boolean;
+}): HeldInvitationLine {
+  if (opts.admission === "guardian") {
+    if (opts.guardianAsked === false) return { key: "kreis.inviteNotAsked" };
+    return opts.guardianName
+      ? { key: "kreis.inviteWaitingGuardian", params: { name: opts.guardianName } }
+      : { key: "kreis.inviteWaitingGuardianNoName" };
+  }
+  if (opts.admission === "none") {
+    return { key: opts.isChild ? "kreis.inviteNeedsGuardian" : "kreis.inviteNeedsLevel" };
+  }
+  return { key: "kreis.inviteArriving" };
+}
+
 // ── Groups a child wants to create, waiting for the guardian ────────────────
 
 /**

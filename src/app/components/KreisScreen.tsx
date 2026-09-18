@@ -78,7 +78,7 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
-import { dismissGroupInvitation, groupAdmission, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
+import { dismissGroupInvitation, groupAdmission, heldInvitationLine, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
@@ -1471,15 +1471,19 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               // Frage nicht raus, steht hier, WORAN es liegt und wer es lösen
               // kann (**P14**), statt eine Entscheidung zu behaupten, um die
               // niemand gebeten wurde (**P16**). Genau das war Support #128.
-              const reason = snapshot.groupAdmission === "guardian"
-                ? (inv.guardianAsked === false
-                    ? t("kreis.inviteNotAsked")
-                    : who
-                      ? t("kreis.inviteWaitingGuardian", { name: who })
-                      : t("kreis.inviteWaitingGuardianNoName"))
-                : snapshot.groupAdmission === "none"
-                  ? (snapshot.isChild ? t("kreis.inviteNeedsGuardian") : t("kreis.inviteNeedsLevel"))
-                  : t("kreis.inviteArriving");
+              // 2025g: WELCHE der Zeilen es wird, entscheidet `heldInvitationLine`
+              // und nicht mehr diese Stelle — ein Lauf kann die Wahl damit ohne
+              // Browser messen (`tests/guardian-group-request.smoke.mjs`, 10a–10f).
+              // Vorher hing der Satz, den der Mensch LIEST, an einer Bedingung,
+              // die kein Lauf anfasste: der Tester nahm den `guardianAsked`-Zweig
+              // heraus und alles blieb gruen (2025g).
+              const linie = heldInvitationLine({
+                admission: snapshot.groupAdmission,
+                guardianAsked: inv.guardianAsked,
+                guardianName: who,
+                isChild: snapshot.isChild,
+              });
+              const reason = t(linie.key, linie.params);
               // DER MITGEREISTE TEXT STEHT NICHT AUF DEM SCHIRM EINES
               // KIND-KONTOS AUF 0/6 (**R1**). Gruppen-Name und Absender-Name
               // kommen ungeprüft von der Leitung, und der Einladungs-Weg fragt

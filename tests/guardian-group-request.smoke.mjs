@@ -36,6 +36,8 @@
 //
 // Runs as:  npx tsx tests/guardian-group-request.smoke.mjs
 
+import { readFileSync } from "node:fs";
+
 const store = new Map();
 let refuse = null; // key substring the storage refuses, to drive a full device
 globalThis.localStorage = {
@@ -370,6 +372,90 @@ ok(outbox.loadGuardianRelays().some((i) => i.key.startsWith("group_join_request:
   const offen = await beiVerwalter(PAPA, rahmen[0]);
   ok(offen.inbox.length === 0 && toastStapel.length === 1,
     "9c what went out is the fresh message, and the guardian gets it");
+}
+
+// ── 10) THE SENTENCE THE CHILD READS ───────────────────────────────────────
+//
+// Everything above measures the DATA half: `guardianAsked` is the fact, the
+// request really goes out, the guardian really gets it. The half a person
+// actually reads was held by nothing until 2025g — the tester put the Kreis
+// line back to its pre-fix shape (the `guardianAsked === false` branch simply
+// deleted, so it always says somebody is deciding) and every run here stayed
+// green. That is the same defect as the one above, one layer further out.
+//
+// The decision now lives in `heldInvitationLine` and is measured on the two
+// invitations this run really produced: the one whose queueing failed (§7) and
+// one that really went out. The KEY and the German SENTENCE both, because a
+// right key in front of a wrong sentence is still a wrong statement.
+{
+  const de = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8"));
+  const satz = (key) => key.split(".").reduce((n, teil) => (n == null ? null : n[teil]), de);
+
+  // Die Gegenprobe zuerst: der Satz von VOR der Reparatur steht wirklich in
+  // de.json und ist wirklich auffindbar. Ohne sie wäre „sagt nicht, dass
+  // jemand entscheidet" auch dann grün, wenn hier gar nichts nachgeschlagen
+  // würde (die Pfad-Falle: ein Pfad, den es nicht gibt, antwortet mit genau
+  // dem Wert, den man befürchtet).
+  buehne(typeof satz("kreis.inviteWaitingGuardian") === "string", "the German sentences are findable at all");
+  buehne(satz("kreis.inviteWaitingGuardian").includes("Wartet auf das Ja"),
+    "and the pre-fix sentence really reads „Wartet auf das Ja“ — so the check below can fail");
+
+  // (a) Die Bitte ging NICHT raus — das ist Support #128 beim Kind.
+  alsMia();
+  refuse = RELAY_STORE;
+  const gescheitert = einladung({ von: EVA, mitglieder: [{ deviceId: EVA.deviceId, displayName: "Eva" }] });
+  parkGroupInvitation(gescheitert, { me: MIA.deviceId, inviterName: "Eva" });
+  refuse = null;
+  const markeAus = aufnahme.heldGroupInvitation(gescheitert.groupId)?.guardianAsked;
+  buehne(markeAus === false, "the stage stands: the mark really says the request did not go out");
+  const zeileAus = aufnahme.heldInvitationLine({
+    admission: aufnahme.groupAdmission(), guardianAsked: markeAus, guardianName: "Papa", isChild: true,
+  });
+  ok(zeileAus.key === "kreis.inviteNotAsked",
+    "10a a request that never went out does NOT say a guardian is deciding");
+  ok(!satz(zeileAus.key).includes("Wartet auf das Ja"),
+    "10b and the sentence the child reads really says something else — the key alone is not the statement");
+  ok(!zeileAus.params, "10c and it names nobody, because nobody was asked");
+
+  // (b) Die Bitte ging raus — dann darf der Satz den Verwalter nennen.
+  alsMia();
+  const raus = einladung({ von: EVA, mitglieder: [{ deviceId: EVA.deviceId, displayName: "Eva" }] });
+  parkGroupInvitation(raus, { me: MIA.deviceId, inviterName: "Eva" });
+  const markeAn = aufnahme.heldGroupInvitation(raus.groupId)?.guardianAsked;
+  buehne(markeAn === true, "the stage stands: this one really went out");
+  const zeileAn = aufnahme.heldInvitationLine({
+    admission: aufnahme.groupAdmission(), guardianAsked: markeAn, guardianName: "Papa", isChild: true,
+  });
+  ok(zeileAn.key === "kreis.inviteWaitingGuardian" && zeileAn.params?.name === "Papa",
+    "10d a request that really went out names the guardian who is deciding");
+  ok(satz(zeileAn.key).includes("Wartet auf das Ja"), "10e and that sentence really is the waiting one");
+
+  // (c) EIN FEHLENDER Vermerk ist kein GESCHEITERTER. Einträge von vor 1950
+  // tragen gar keine Marke; die Warteschlange fragt dann beim nächsten Start
+  // einfach neu. Der Satz darf trotzdem nicht behaupten, das Gerät sei voll —
+  // das wäre dieselbe unwahre Zusage in die andere Richtung (**P16**).
+  ok(aufnahme.heldInvitationLine({ admission: "guardian", guardianAsked: undefined, guardianName: "Papa", isChild: true }).key
+      === "kreis.inviteWaitingGuardian",
+    "10f a MISSING mark is not a failed one — no cause is claimed that was never measured");
+
+  // (d) Die übrigen Fälle, und dass jeder Schlüssel wirklich einen Satz trifft.
+  // Der Aufruf steht seit 2025g mit einem GERECHNETEN Schlüssel im Schirm —
+  // `i18n-missing-keys.smoke.mjs` überspringt solche Aufrufe still (bewusste
+  // Lücke dort). Also wird hier nachgeschlagen, sonst prüft es niemand.
+  const alle = [
+    aufnahme.heldInvitationLine({ admission: "guardian", guardianAsked: true, guardianName: null, isChild: true }),
+    aufnahme.heldInvitationLine({ admission: "none", guardianAsked: true, guardianName: null, isChild: true }),
+    aufnahme.heldInvitationLine({ admission: "none", guardianAsked: true, guardianName: null, isChild: false }),
+    aufnahme.heldInvitationLine({ admission: "self", guardianAsked: true, guardianName: "Papa", isChild: false }),
+    zeileAus, zeileAn,
+  ];
+  ok(alle[0].key === "kreis.inviteWaitingGuardianNoName", "10g a guardian without a name is still one");
+  ok(alle[1].key === "kreis.inviteNeedsGuardian" && alle[2].key === "kreis.inviteNeedsLevel",
+    "10h and where nobody can decide, the child hears about a guardian and a grown account about its level");
+  ok(alle[3].key === "kreis.inviteArriving", "10i while whoever decides for themselves only waits for it to arrive");
+  const ohneSatz = alle.filter((z) => typeof satz(z.key) !== "string");
+  ok(ohneSatz.length === 0,
+    `10j every one of these keys really hits a sentence in de.json — ${ohneSatz.map((z) => z.key).join(", ") || "all six"}`);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
