@@ -5,6 +5,7 @@ import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, 
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
+  getEudiHash,
   recoverByEudiHash,
   addThisDeviceToEudi,
   defaultDeviceName,
@@ -256,6 +257,32 @@ function AregolandLogo() {
 }
 
 export default function OnboardingScreen({ onComplete }: Props) {
+  /**
+   * Support #133 (2098ak): Liegt auf diesem Gerät schon ein KONTO?
+   *
+   * Die Wurzel dieses ganzen Deckblatts. Verschwindet der Merker
+   * `aregoland_onboarding_done`, steht dieser Einstieg wieder da — auf einem
+   * Gerät, das das Konto die ganze Zeit trägt. Wer den Einstieg sieht,
+   * schließt daraus, sein Konto sei weg: Aras hat danach den EUDI-Hash
+   * gesucht, die Windows-App geholt und stand einen Tipp vor dem Löschen
+   * eines Geräts, auf dem alles noch lag. Gemessen (2098aj): Identität, Anker
+   * und Konto-Geheimnis lagen unangetastet da, und `createOwnAccount()` hätte
+   * jedes davon wiederverwendet — verloren war NICHTS.
+   *
+   * Der Anker ist der ehrliche Unterschied, und zwar der einzige, der hier
+   * trägt: `loadIdentity()` taugt NICHT, weil `App.tsx` beim Start still eine
+   * Identität anlegt, wenn keine da ist (`createIdentity("")`) — an dieser
+   * Stelle ist also IMMER eine da, auch auf einem fabrikneuen Gerät. Der
+   * Konto-Anker dagegen entsteht ausschließlich dort, wo ein Konto entsteht
+   * oder ankommt: `registerEudiHash` (Weg 1, Einstellungen, Kind-Anker) und
+   * `applyRecoverState` (Kopplung, Rückholung). Kein Boot-Pfad schreibt ihn.
+   *
+   * EINMAL beim Betreten gelesen und nicht wieder: die Tür-Auswahl ist eine
+   * Entscheidung über den Zustand, in dem der Mensch ANKOMMT. Legt Weg 1 einen
+   * Anker an, ist der Mensch längst eine Stufe weiter — eine Karte, die
+   * darunter nachwächst, wäre nur verwirrend.
+   */
+  const [accountAlreadyHere] = useState(() => !!getEudiHash());
   const { t } = useTranslation();
   const [mode, setMode] = useState<Mode>("choice");
 
@@ -775,6 +802,53 @@ export default function OnboardingScreen({ onComplete }: Props) {
             <div className="space-y-3" data-testid="onboarding-ways">
               {/* 1951b: Wartet dieses Gerät auf einen Verwalter, steht das auch nach einem Neustart hier. */}
               <DeviceHoldWaitingNotice t={t} />
+
+              {/* ── Support #133 (2098ak): Das Konto ist schon hier ──
+                  Steht OBEN, weil es für dieses Gerät der richtige Weg ist und
+                  die beiden darunter es nicht sind: „Neues Konto anlegen" liest
+                  sich wie ein Neuanfang (es ist zwar keiner — `createOwnAccount`
+                  verwendet Anker und Geheimnis wieder —, aber das sieht man dem
+                  Titel nicht an), und „Vorhandenes Konto hinzufügen" schickt
+                  jemanden ein Bestandsgerät suchen, das er nicht braucht.
+
+                  KEIN stilles Überspringen (**P14**). Der Einstieg könnte sich
+                  hier selbst wegräumen — der Merker ließe sich setzen und
+                  niemand sähe je etwas. Genau das nicht: wenn der Merker weg
+                  ist, ist etwas passiert, und wer das nie erfährt, fragt sich
+                  später, ob das Konto wirklich seines ist. Also ein Weg, den der
+                  Mensch tippt, mit einem Satz, der sagt, woran er ist.
+
+                  Und KEIN Umgehungsweg: die Karte hängt am Konto-Anker, nicht an
+                  der Identität (siehe `accountAlreadyHere`). Ein Gerät ohne
+                  Konto sieht sie nie. Sie legt auch nichts an und hebt nichts —
+                  sie setzt den Merker und lässt den Menschen herein, mit genau
+                  der Stufe, die auf dem Gerät steht. Nach oben kann sie damit
+                  nichts öffnen: eine Stufe setzt in dieser App nur der Server
+                  (**S17**), und der ist hier gar nicht gefragt. */}
+              {accountAlreadyHere && (
+                <button
+                  type="button"
+                  onClick={onComplete}
+                  className="w-full text-start flex items-center gap-4 p-4 rounded-2xl bg-surface border border-line hover:brightness-105 transition min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <span className="shrink-0 w-12 h-12 rounded-xl bg-icon-green-solid text-white flex items-center justify-center">
+                    <Check size={24} aria-hidden="true" />
+                  </span>
+                  {/* Die beiden anderen Karten tragen nur ihren Titel (1056x,
+                      Aras: „tonnen weiß Text ... brauchen wir nicht"). Diese
+                      eine trägt eine Zeile, weil die Zeile IHR Inhalt ist: die
+                      Auskunft, dass nichts verloren ist, ist der ganze Zweck
+                      des Wegs. Ohne sie wäre es ein Knopf ohne Aussage. */}
+                  <span className="flex-1">
+                    <span className="block font-semibold text-fg">{t("onboarding.doorExistingTitle")}</span>
+                    <span className="block text-sm text-fg-muted leading-relaxed mt-0.5">
+                      {t("onboarding.doorExistingHint")}
+                    </span>
+                  </span>
+                  <ChevronRight size={20} className="shrink-0 text-fg-muted rtl-mirror" aria-hidden="true" />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={createAccount}

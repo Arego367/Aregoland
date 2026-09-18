@@ -12194,7 +12194,17 @@ PLAYWRIGHT_TESTS=(
   # sichtbare Kasten aus dem Baustein. Die Zahlen unten sind die des ZWEITEN
   # Stands, neu gemessen.
   #
-  # Kosten: 9 Tests, ~50 s lokal.
+  # 2098ak kam als DRITTES dazu und ist die Wurzel des ganzen Deckblatts: faellt
+  # der Merker `aregoland_onboarding_done` weg, steht der Einstieg wieder da — auf
+  # einem Geraet, das das Konto die ganze Zeit traegt. Aras hat daraus geschlossen,
+  # sein Konto sei weg, und stand danach einen Tipp vor dem Loeschen eines Geraets,
+  # auf dem alles noch lag. Der dritte Weg an der Tuer sagt, dass nichts verloren
+  # ist. Gemessen wird dabei vor allem, dass er KEIN Umgehungsweg ist: er haengt am
+  # Konto-Anker und nicht an der Identitaet (die legt `App.tsx` beim Start still
+  # selbst an, es gaebe sie also auch auf einem fabrikneuen Geraet), und er hebt
+  # keine Stufe.
+  #
+  # Kosten: 13 Tests, ~70 s lokal.
   # Gegenproben, gemessen (jeder Mutant einzeln im Baum, dazwischen gegen die
   # heile Kopie zurueckdiffed):
   #   • alter `disabled`-Knopf zurueck + stehender Grund ausgebaut -> 4 rot,
@@ -12203,13 +12213,23 @@ PLAYWRIGHT_TESTS=(
   #     die auf das richtige Feld zeigen; „beide leer" blieb zu Recht gruen.
   #   • Ablesefeld in Weg 2 ausgebaut -> 4 von 9 rot, genau die vier der zweiten
   #     Gruppe.
+  #   • die Karte „Weiter mit deinem Konto" an `loadIdentity()` gehaengt statt an
+  #     den Konto-Anker -> 2 rot in ZWEI Dateien: die Gegenprobe hier und „genau
+  #     zwei Wege" in `onboarding-first-run`. Das ist der Mutant, auf den es
+  #     ankommt — so gebaut stuende die Karte auf einem fabrikneuen Geraet und
+  #     waere ein Weg an der Tuer vorbei.
+  #   • dritter Weg ganz ausgebaut -> 3 von 13 rot, genau seine drei Ja-Laeufe;
+  #     die Gegenprobe blieb gruen (auf einem Geraet ohne Konto soll er ja fehlen).
+  #   • der Weg setzt zusaetzlich `fsk.verified` -> 1 rot, genau „er hebt keine
+  #     Stufe". Die beiden anderen blieben gruen, die Karte tut ja weiter was sie
+  #     soll — ohne diesen Mutanten haette niemand gemessen, dass sie NICHTS setzt.
   #   • `min-h-[44px]` aus dem Baustein 0.1.46 genommen -> 5 rot ueber drei Dateien:
   #     die zwei Boden-Laeufe in `small-parts.spec.ts`, beide `ui-standard-audit.
   #     willkommen` (hell und dunkel) und der Tap-Ziel-Lauf hier. Das ist die
   #     Gegenprobe dafuer, dass der Boden wirklich der Grund fuer das gruene Audit
   #     ist und nicht etwas anderes am Schirm.
-  # Gegen den heilen Stand: 9 von 9 gruen; mit `ui-standard-audit.willkommen`,
-  # `onboarding-first-run` und `device-connect-both-ways` zusammen 25 von 25.
+  # Gegen den heilen Stand: 13 von 13 gruen; mit `ui-standard-audit.willkommen`
+  # und `onboarding-first-run` zusammen 23 von 23.
   tests/device-way-back.spec.ts
   # 1349g — DER SCAN-BEREICH STEHT, BEVOR DIE KAMERA IHN SUCHT.
   #

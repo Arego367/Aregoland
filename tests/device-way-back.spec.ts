@@ -142,6 +142,98 @@ test.describe('Konto zurückholen: der Knopf sagt, was fehlt', () => {
   });
 });
 
+test.describe('Das Konto ist schon hier — der Einstieg sagt es', () => {
+  /**
+   * 2098ak, die WURZEL dieses Deckblatts. Verschwindet der Merker
+   * `aregoland_onboarding_done`, steht der Einstieg wieder da — auf einem Gerät,
+   * das das Konto die ganze Zeit trägt. Aras hat daraus geschlossen, sein Konto
+   * sei weg, und stand danach einen Tipp vor dem Löschen eines Geräts, auf dem
+   * alles noch lag. Gemessen (2098aj): verloren war NICHTS.
+   */
+
+  /** Ein Gerät, das ein Konto hat — und bei dem der Merker abhanden kam. */
+  async function kontoDaAberTuerSteht(page: Page) {
+    await throughConsentGate(page);
+    await page.getByText('Neues Konto anlegen').first().click();
+    await expect(page.getByRole('heading', { name: 'Was willst du ausprobieren?' })).toBeVisible();
+    // Das Konto steht jetzt (Anker + Geheimnis liegen). Der Merker faellt weg —
+    // genau der Zustand, in dem Aras war.
+    const anker = await page.evaluate(() => {
+      localStorage.removeItem('aregoland_onboarding_done');
+      const f = JSON.parse(localStorage.getItem('aregoland_fsk') || '{}');
+      f.verified = false;
+      localStorage.setItem('aregoland_fsk', JSON.stringify(f));
+      return localStorage.getItem('aregoland_eudi_hash');
+    });
+    expect(anker, 'ohne Konto-Anker misst der Rest nichts').toBeTruthy();
+    await page.reload();
+    await expect(page.getByTestId('onboarding-ways')).toBeVisible({ timeout: 20_000 });
+    return anker;
+  }
+
+  test('der Weg steht da, ganz oben, und sagt dass nichts verloren ist', async ({ page }) => {
+    await kontoDaAberTuerSteht(page);
+    const wege = page.getByTestId('onboarding-ways');
+    await expect(wege.getByText(DE.onboarding.doorExistingTitle)).toBeVisible();
+    await expect(wege.getByText(DE.onboarding.doorExistingHint)).toBeVisible();
+
+    // OBEN: er ist der richtige Weg fuer dieses Geraet, die beiden anderen sind
+    // es nicht. Gemessen an der Reihenfolge im Baum, nicht am Augenschein.
+    const knoepfe = await wege.getByRole('button').allInnerTexts();
+    expect(knoepfe.length, 'jetzt sind es drei Wege').toBe(3);
+    expect(knoepfe[0]).toContain(DE.onboarding.doorExistingTitle);
+  });
+
+  test('ein Tipp, und der Mensch ist mit DEMSELBEN Konto drin', async ({ page }) => {
+    const ankerVorher = await kontoDaAberTuerSteht(page);
+    await page.getByText(DE.onboarding.doorExistingTitle).click();
+
+    // Drin heisst: die App steht. (Nicht nur „Willkommen ist weg" — direkt nach
+    // einem Wechsel ist das trivial erfuellt.)
+    await expect(page.getByTestId('dashboard-tile-menschen')).toBeVisible({ timeout: 25_000 });
+
+    // Und es ist DASSELBE Konto: nichts angelegt, nichts ueberschrieben.
+    const nachher = await page.evaluate(() => ({
+      anker: localStorage.getItem('aregoland_eudi_hash'),
+      merker: localStorage.getItem('aregoland_onboarding_done'),
+    }));
+    expect(nachher.anker, 'der Weg hat den Konto-Anker angefasst').toBe(ankerVorher);
+    expect(nachher.merker, 'ohne Merker steht die Tuer beim naechsten Start wieder da').toBe('1');
+  });
+
+  test('er hebt keine Stufe — der sichere Stand bleibt stehen', async ({ page }) => {
+    // Kein Umgehungsweg (**S17**, **P16**): die Karte setzt nichts, sie laesst
+    // herein. Was auf dem Geraet steht, steht danach immer noch da.
+    await kontoDaAberTuerSteht(page);
+    const vorher = await page.evaluate(() => localStorage.getItem('aregoland_fsk'));
+    await page.getByText(DE.onboarding.doorExistingTitle).click();
+    await expect(page.getByTestId('dashboard-tile-menschen')).toBeVisible({ timeout: 25_000 });
+    const nachher = await page.evaluate(() => JSON.parse(localStorage.getItem('aregoland_fsk') || '{}'));
+    expect(JSON.parse(vorher || '{}').level).toBe(nachher.level);
+    expect(nachher.verified, 'der Weg hat das Konto bestaetigt — das darf er nicht').not.toBe(true);
+  });
+
+  test('Gegenprobe: ohne Konto auf dem Geraet gibt es den Weg NICHT', async ({ page }) => {
+    // Die wichtigste Zeile der Gruppe. Haenge die Karte an der Identitaet statt
+    // am Anker, steht sie auch hier — und dann ist sie ein Weg an der Tuer
+    // vorbei, denn `App.tsx` legt beim Start still eine Identitaet an.
+    await throughConsentGate(page);
+    const wege = page.getByTestId('onboarding-ways');
+    await expect(wege).toBeVisible();
+    await expect(wege.getByText(DE.onboarding.doorExistingTitle)).toHaveCount(0);
+    await expect(wege.getByRole('button')).toHaveCount(2);
+
+    // Und die Identitaet IST da — sonst pruefte die Zeile darueber nur, dass
+    // das Geraet noch gar nichts hat.
+    const stand = await page.evaluate(() => ({
+      identitaet: JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId ?? null,
+      anker: localStorage.getItem('aregoland_eudi_hash'),
+    }));
+    expect(stand.identitaet, 'ohne Identitaet misst die Gegenprobe nichts').toBeTruthy();
+    expect(stand.anker, 'dieses Geraet soll noch KEIN Konto haben').toBeNull();
+  });
+});
+
 test.describe('Weg 2: der Code steht als Text da', () => {
   /** Der Ablese-Kasten (Baustein 0.1.46) trägt seine Beschriftung als Namen. */
   const codeBox = (page: Page) =>

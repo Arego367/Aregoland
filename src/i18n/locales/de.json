@@ -152,6 +152,8 @@
     "consentCheckbox": "Ich habe die Datenschutzerklärung gelesen und stimme der Verarbeitung meiner Daten wie dort beschrieben zu.",
     "consentContinue": "Weiter",
     "policyTitle": "Datenschutzerklärung",
+    "doorExistingTitle": "Weiter mit deinem Konto",
+    "doorExistingHint": "Auf diesem Gerät liegt dein Konto schon — mit allem, was darin ist. Es ist nichts verloren gegangen, und wiederherstellen musst du auch nichts.",
     "doorEudiTitle": "Neues Konto anlegen",
     "doorGuardianTitle": "Dieses Gerät gehört einem Kind",
     "backToChoice": "Zurück zur Auswahl",
