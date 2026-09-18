@@ -2252,6 +2252,177 @@ ok(loadGroupMembers(imFenster.to).some((m) => m.deviceId === "SPAET-DAZU"),
 ok(imFenster.name === "Kegelclub Süd",
   `der gemeldete Umzug trägt den Namen der lebenden Gruppe (war "${imFenster.name}")`);
 
+// ── 8n. DIE GANZE KETTE, Sender bis Empfänger (1705) ───────────────────────
+//
+// Beide Enden sind einzeln gefahren — der Versand in 8m, der Empfang in 8j/8k.
+// Dazwischen lag eine NAHT, die niemand gefahren ist: das Paket, das
+// `announceNewGroup` aus `App.tsx` WIRKLICH baut, ist nie in den echten
+// Empfangs-Weg gelaufen. Die Empfangs-Abschnitte bauen ihre Ankündigung von
+// Hand, und was von Hand gebaut ist, trägt genau die Felder, an die der
+// Schreibende gedacht hat.
+//
+// Aras hat gemeldet: „bei ihr ist die Gruppe noch nicht umgezogen" (1705,
+// aufgefallen bei 1587). Gemessen an dieser Naht, und das ist der Fund:
+//
+//   **Unter Stufe 12 ist der Ausgang einer abgelehnten Umzugs-Ankündigung ein
+//   ANDERER als der, den die Card als Restfläche 2 nennt.** Dort steht „zwei
+//   gleich heißende Gruppen" — das ist der Ausgang beim Erwachsenen. Beim
+//   Mitglied unter 12 gibt es die zweite Gruppe gar nicht: `groupKnown` fällt
+//   mit `isMove`, die Aufnahme-Frage aus 11.45 wird gestellt, und die Einladung
+//   wird als VERWALTER-FRAGE geparkt — für eine Gruppe, in der das Kind längst
+//   drin ist. Es sieht nichts, seine Gruppe bleibt die alte, und der Verwalter
+//   bekommt etwas vorgelegt, das wie ein Beitritt aussieht.
+//
+// Erreichbar ist das ohne jeden Angriff: Kündigt ein ZWEITGERÄT der Gründerin
+// an und fehlt die Bewilligung (das Gründer-Gerät hat keine Beglaubigung in der
+// Konto-Liste dieses Zweitgeräts — 8k hält genau diesen Fall fest), greift
+// keiner der drei Gründe aus `mayAnnounceGroupMove`. Ankündigen darf seit
+// 1414ac aber jedes Gerät der Gründerin, dieser Fall ist also der Normalbetrieb
+// einer Gründerin mit zwei Geräten und kein Randfall.
+//
+// GEHEILT wird es, sobald das GRÜNDER-Gerät ankündigt (Grund 1) — auch nach
+// einem geparkten Anlauf. Das steht als eigene Zeile hier, denn ohne sie hieße
+// der Fund „dauerhaft kaputt", und das wäre falsch.
+
+const { noteGroupInviteResult } = await import("../src/app/lib/group-invite-status.ts");
+const { groupWireMeta: kWireMeta, refreshOwnFounderProof: kRefreshProof } =
+  await import("../src/app/lib/menschen-group-members.ts");
+const { heldGroupInvitation: kGehalten } = aufnahmeModul;
+
+/** `announceNewGroup` im Wortlaut aus `App.tsx` — dieselbe Bauform wie 8j/8m. */
+function schneideAnkuendigung() {
+  const quelle = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
+  const marke = "const announceNewGroup = useCallback(";
+  const start = quelle.indexOf(marke);
+  if (start < 0) return "";
+  let tiefe = 0;
+  for (let i = start + marke.length - 1; i < quelle.length; i++) {
+    const c = quelle[i];
+    if (c === "(") tiefe++;
+    else if (c === ")" && --tiefe === 0) return quelle.slice(start + marke.length, i).replace(/,\s*\[[^\]]*\]\s*$/, "");
+  }
+  return "";
+}
+const kAnkuendigungsQuelle = schneideAnkuendigung();
+buehne(kAnkuendigungsQuelle.includes("buildGroupMoveProof(") && kAnkuendigungsQuelle.includes("movedFromProof"),
+  "8n: `announceNewGroup` ließ sich aus App.tsx schneiden");
+
+let kDraht = [];
+const kAnkuendigen = new Function(
+  "identity", "loadIdentity", "refreshOwnFounderProof", "loadGroupMembers", "buildGroupRecipients",
+  "buildGroupMoveProof", "groupWireMeta", "ownShareableName", "noteGroupInviteResult", "dispatchGroupEvent",
+  "return " + ts.transpileModule("(" + kAnkuendigungsQuelle + ")", { compilerOptions: { target: ts.ScriptTarget.ES2020 } })
+    .outputText.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "") + ";",
+)(null, loadIdentity, kRefreshProof, loadGroupMembers, buildGroupRecipients,
+  buildGroupMoveProof, kWireMeta, ownShareableName, noteGroupInviteResult,
+  async (_me, evt, empf) => { kDraht.push({ evt, empf }); return true; });
+buehne(typeof kAnkuendigen === "function", "8n: und ließ sich übersetzen und bauen");
+
+const K_KONTO = await neuesKonto();
+const K_MIA = "MIA-HANDY";
+const K_ALT_1705 = "group-1705000011112222aaaa";
+
+/** Die Gründerin: eine Bestandsgruppe mit EINEM Mitglied. */
+function alsGruenderin(geraet, konto) {
+  store.clear();
+  alsGeraet(konto, geraet, "Gründerin");
+  initGroupSync();
+  saveGroupMeta({ id: K_ALT_1705, name: "Unsere Runde", createdAt: "2026-01-02T03:04:05.000Z" });
+  saveGroupMembers(K_ALT_1705, [
+    { deviceId: geraet, displayName: "Gründerin", role: "owner" },
+    { deviceId: K_MIA, displayName: "Mia", role: "member" },
+  ]);
+  savePersistedChat({ id: K_ALT_1705, name: "Unsere Runde", isGroup: true, lastMessage: "x",
+    time: "10:00", sortKey: 42, unreadCount: 0, roomId: K_ALT_1705 });
+  saveHistory(K_ALT_1705, [
+    { id: "k1", text: "Hallo", sender: "me", timestamp: "10:00", status: "sent", type: "text" },
+  ]);
+}
+
+/** Das MITGLIED unter Stufe 12 — dieselbe Gruppe, `owner` ist die Gründerin. */
+function alsMitgliedUnter12(gruenderEintrag, stufe = 6) {
+  store.clear();
+  alsGeraet(K_KONTO, K_MIA, "Mia");
+  saveFsk({ level: stufe, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+  store.set("aregoland_identity", JSON.stringify({ deviceId: K_MIA, displayName: "Mia", is_child: stufe < 12 }));
+  initGroupSync();
+  initGroupMoveFollow();
+  saveGroupMeta({ id: K_ALT_1705, name: "Unsere Runde", createdAt: "2026-01-02T03:04:05.000Z" });
+  saveGroupMembers(K_ALT_1705, [
+    { deviceId: gruenderEintrag, displayName: "Gründerin", role: "owner" },
+    { deviceId: K_MIA, displayName: "Mia", role: "member" },
+  ]);
+  savePersistedChat({ id: K_ALT_1705, name: "Unsere Runde", isGroup: true, lastMessage: "x",
+    time: "10:00", sortKey: 42, unreadCount: 0, roomId: K_ALT_1705 });
+  saveHistory(K_ALT_1705, [
+    { id: "k1", text: "Hallo", sender: "me", timestamp: "10:00", status: "sent", type: "text" },
+  ]);
+}
+
+// ── (a) Die Naht selbst: das ECHTE Paket, in den ECHTEN Empfangs-Weg ────────
+alsGruenderin("GRUENDERIN-HANDY", K_KONTO);
+const kUmzug = await migrateGroupsToBoundIds("GRUENDERIN-HANDY");
+buehne(kUmzug.length === 1 && isBoundGroupId(kUmzug[0].to), "8n: die Gründerin zieht ihre Bestandsgruppe um");
+const K_NEU_1705 = kUmzug[0].to;
+
+kDraht = [];
+ok(await kAnkuendigen(K_NEU_1705, K_ALT_1705) === true,
+  "die Ankündigung des Umzugs meldet sich als versorgt");
+ok(kDraht.length === 1 && kDraht[0].evt.action === "group_announce",
+  "genau EIN Paket geht an den Draht");
+const kPaket = kDraht[0]?.evt;
+ok(!!kPaket?.groupMeta?.founderProof && kPaket?.movedFrom === K_ALT_1705,
+  "und es trägt Gründer-Nachweis UND die alte Kennung — ohne beides ist es kein Umzug");
+ok((kDraht[0]?.empf ?? []).some((r) => r.deviceId === K_MIA),
+  "das Mitglied steht unter den Empfängern");
+
+// Und jetzt in den echten Empfangs-Weg, beim Kind unter 12.
+alsMitgliedUnter12("GRUENDERIN-HANDY");
+await empfangeGruppenEreignis(`${K_MIA}:GRUENDERIN-HANDY`, kPaket);
+ok(loadGroupMeta(K_ALT_1705) === null && loadGroupMeta(K_NEU_1705) !== null,
+  "das echte Paket zieht das Kind unter 12 mit — die alte Kennung ist weg, die neue steht");
+ok(loadHistory(K_NEU_1705).length === 1, "sein Verlauf ist mitgekommen");
+ok(!kGehalten(K_NEU_1705),
+  "und NICHTS wurde als Verwalter-Frage geparkt — ein Umzug ist kein Beitritt (11.36)");
+
+// ── (b) DER FUND: dieselbe Kette, angekündigt vom ZWEITGERÄT ohne Bewilligung ─
+//
+// Erwachsen ist der Ausgang die bekannte Restfläche 2 (zwei gleich heißende
+// Karten). Unter 12 ist er ein anderer, und er steht nirgends: gar keine neue
+// Gruppe, dafür eine Verwalter-Frage für eine Gruppe, in der das Kind drin ist.
+const kZweitgeraet = "GRUENDERIN-PC";
+const kVomZweitgeraet = { ...kPaket, senderDeviceId: kZweitgeraet };
+buehne(kVomZweitgeraet.movedFromProof === undefined,
+  "8n: das Paket trägt keine Bewilligung — sonst prüfte (b) gar nicht den gemeldeten Fall");
+
+alsMitgliedUnter12("GRUENDERIN-HANDY", 18);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kVomZweitgeraet);
+ok(loadGroupMeta(K_ALT_1705) !== null && loadGroupMeta(K_NEU_1705) !== null,
+  "ERWACHSEN: zwei gleich heißende Gruppen — die Restfläche 2, wie die Card sie nennt");
+
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kVomZweitgeraet);
+ok(loadGroupMeta(K_ALT_1705) !== null,
+  "UNTER 12: die alte Gruppe steht unverändert da — der Umzug bleibt aus");
+ok(loadGroupMeta(K_NEU_1705) === null
+  && !loadPersistedChats().some((c) => c.id === K_NEU_1705),
+  "UNTER 12: und es gibt AUCH KEINE zweite Karte — der Ausgang ist ein anderer als der erwachsene");
+ok(!!kGehalten(K_NEU_1705),
+  "UNTER 12: die Einladung liegt als VERWALTER-FRAGE — für eine Gruppe, in der das Kind längst drin ist");
+ok(groupMovedTo(K_ALT_1705) === "",
+  "UNTER 12: im Umzugs-Buch steht nichts — nichts holt das später von selbst nach");
+
+// ── (c) Es heilt, sobald das GRÜNDER-Gerät ankündigt ────────────────────────
+//
+// Ohne diese Zeile läse sich (b) als „dauerhaft kaputt", und das ist es nicht:
+// angekündigt wird von JEDEM Gerät der Gründerin (1414ac), und das Gründer-Gerät
+// trägt über Grund (1) ohne jede Bewilligung.
+await empfangeGruppenEreignis(`${K_MIA}:GRUENDERIN-HANDY`, kPaket);
+ok(loadGroupMeta(K_ALT_1705) === null && loadGroupMeta(K_NEU_1705) !== null,
+  "HEILUNG: kündigt danach das Gründer-Gerät an, zieht das Kind doch noch mit");
+ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_1705,
+  "HEILUNG: samt Verlauf und Wegweiser — der geparkte Anlauf hält nichts auf");
+
 // ── Ergebnis ────────────────────────────────────────────────────────────────
 //
 // DER BODEN (1414ci). Die Zahl der Prüfzeilen stand bis hierher als Angabe in
@@ -2283,7 +2454,7 @@ ok(imFenster.name === "Kegelclub Süd",
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 283;
+const BODEN = 300;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;
