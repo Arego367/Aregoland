@@ -12067,6 +12067,52 @@ PLAYWRIGHT_TESTS=(
   # rot; Verwalter-Hinweis ausgebaut -> 1 rot; alter EUDI-Text zurueck -> 1 rot.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 36 von 36 gruen, kein Flaky.
   tests/device-connect-both-ways.spec.ts
+  # 2098 — DER WEG ZURUECK AUFS GERAET (Support #133).
+  #
+  # Anlass: Aras kam nicht mehr in sein eigenes Konto. Das Handy war in ein
+  # frisches, leeres Konto gefallen, die Windows-App hielt das echte — und
+  # zwischen beiden gab es keinen Weg. Zwei Stellen hielten ihn auf, beide stumm:
+  # der Knopf „Konto zurueckholen" blieb grau, solange eines der ZWEI Felder leer
+  # war, und sagte nicht welches („Ich tipe EUDI Hash da rein und ich kann es
+  # nicht bestaetigen") — und das neue Geraet zeigte sein Kennzeichen nur als
+  # QR-Bild, womit ein Bestandsgeraet ohne Kamera weder scannen noch einfuegen
+  # konnte.
+  #
+  # Warum ins Gate: Beides baut, lintet und typprueft sauber, und kein
+  # vorhandener Lauf fasst es an — onboarding-first-run misst die Wahl der Wege,
+  # device-connect-both-ways die Karte auf der GEGENSEITE. Ein Mensch, der nicht
+  # mehr in sein Konto kommt, ist der teuerste Fehler, den wir haben.
+  #
+  # Gemessen wird der Einstieg von aussen (echte App, frisches Profil je Test):
+  # der Grund nennt das FEHLENDE Feld, in beide Richtungen; der Knopf ist
+  # bedienbar und sagt ihn auch auf Tippen; und was der Kopier-Knopf in Weg 2
+  # weggibt, kommt durch GENAU die Pruefung des Einfuege-Wegs
+  # (`parseDeviceAddQrPayload`, ueber *.mount.ts) und zertifiziert sich auf DIESES
+  # Geraet. Dazu der Fall, in dem die Zwischenablage verweigert: dann steht der
+  # Grund da UND der Code zum Markieren — das Gegenstueck in den Einstellungen
+  # verschluckt ihn mit dem Grund „der QR bleibt ja der Weg", und genau der traegt
+  # hier nicht (P14). Ob der Anker am Ende wirklich ankommt und die Inhalte
+  # mitkommen, misst dieser Lauf bewusst nicht — dafuer braucht es zwei echte
+  # Geraete am Relay (Tester-Lauf 2098c).
+  #
+  # Kosten: 8 Tests, ~35 s lokal.
+  # Gegenproben vor dem Eintragen, gemessen (jeder Mutant einzeln im Baum,
+  # dazwischen gegen die heile Kopie zurueckdiffed):
+  #   • alter `disabled`-Knopf zurueck + stehender Grund ausgebaut -> 4 von 8 rot,
+  #     genau die vier der ersten Gruppe; die Gegenprobe und alle drei Code-Laeufe
+  #     blieben gruen.
+  #   • Grund nennt das Feld nicht mehr (immer „beide") -> 3 von 8 rot, genau die
+  #     drei, die auf das richtige Feld zeigen; „beide leer" blieb zu Recht gruen.
+  #   • Kopier-Weg in Weg 2 komplett ausgebaut -> 3 von 8 rot, genau die drei der
+  #     zweiten Gruppe.
+  #   • gescheitertes Kopieren wieder verschluckt (wie beim Gegenstueck) -> 1 von 8
+  #     rot, genau der P14-Lauf. Die beiden anderen blieben gruen, der Knopf tut
+  #     ja weiter was er soll — ohne diesen Mutanten haette niemand gemessen, dass
+  #     der Fehlschlag wirklich spricht.
+  # Gegen den heilen Stand: 8 von 8 gruen, dreimal hintereinander 24 von 24
+  # (`--repeat-each=3`), kein Flaky; mit `ui-standard-audit.willkommen` und den
+  # beiden Nachbar-Laeufen zusammen ebenfalls gruen.
+  tests/device-way-back.spec.ts
   # 1349g — DER SCAN-BEREICH STEHT, BEVOR DIE KAMERA IHN SUCHT.
   #
   # Anlass: ein Fehler, den der Umbau in 1349g selbst gemacht hat. Beim

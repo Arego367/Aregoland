@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useId } from "react";
 import DeviceHoldWaitingNotice from "./DeviceHoldWaitingNotice";
 import { useTranslation } from "@/i18n/react";
-import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, LifeBuoy, Info } from "lucide-react";
+import { ArrowLeft, Plus, ChevronRight, Smartphone, Loader2, ScrollText, Check, Copy, LifeBuoy, Info } from "lucide-react";
 import QrCodeTile from "./QrCodeTile";
 import {
   loadIdentity,
@@ -30,6 +30,7 @@ import { recoverAccountFromNest, recordRecoveredDeposit } from "@/app/lib/nest/n
 import { getNestByteTransport, normalizeNestEndpointUrl } from "@/app/lib/nest/nest-byte-transport";
 import Button from "./Button";
 import TextField from "./TextField";
+import ReadoutField from "./ReadoutField";
 import NoticeBox from "./NoticeBox";
 import LiveRegion from "./LiveRegion";
 import { AnchorInbox, PAIR_CODE_LENGTH, PAIR_CODE_CHARSET_RE, type ReceivedAnchor } from "@/app/lib/pairing-code-gate";
@@ -127,6 +128,31 @@ interface Props {
  * „choice".
  */
 type Mode = "choice" | "device" | "recover" | "level";
+
+/**
+ * WELCHE der beiden Angaben der Rückholung noch fehlt — als Sprachschlüssel,
+ * `null` wenn beide stehen (Support #133, **P14**).
+ *
+ * Der Knopf „Konto zurückholen" war `disabled`, solange eines der beiden Felder
+ * leer war, und sagte nicht, welches. Aras stand genau davor: „Ich tipe EUDI
+ * Hash da rein und ich kann es nicht bestätigen." Er hatte den Nachweis, die
+ * Nest-Adresse hatte er nicht — und der Schirm schwieg dazu. Ein „geht nicht"
+ * ohne Grund ist keine Antwort.
+ *
+ * Die Antwort steht an EINER Stelle und wird zweimal gelesen: der Grund, der
+ * unter dem Knopf stehenbleibt, solange er ungelöst ist, und die Absage beim
+ * Tippen auf den Knopf. Der Knopf bleibt darum bedienbar (nur „läuft" sperrt
+ * ihn): ein gesperrter Knopf nimmt weder Tastatur-Fokus noch Tipp an, also
+ * hätte die Sprachausgabe ihn übersprungen und nie erfahren, warum.
+ */
+function recoverMissingKey(proof: string, url: string): string | null {
+  const noProof = !proof.trim();
+  const noUrl = !url.trim();
+  if (noProof && noUrl) return "onboarding.recoverMissingBoth";
+  if (noProof) return "onboarding.recoverMissingProof";
+  if (noUrl) return "onboarding.recoverMissingUrl";
+  return null;
+}
 
 /**
  * Das Aregoland-Atom, frei auf der Flaeche (0.1.66 Logo und Marke, 1702h).
@@ -307,6 +333,12 @@ export default function OnboardingScreen({ onComplete }: Props) {
   // einem Fremden sein, dann braucht der Mensch mit altem Koppler trotzdem den Hinweis.
   const [deviceLegacySeen, setDeviceLegacySeen] = useState(false);
   const [deviceCodedSeen, setDeviceCodedSeen] = useState(false);
+  // Support #133: Der Code dieses Geräts in die Zwischenablage — der Weg für ein
+  // Bestandsgerät ohne Kamera. Zwei Zustände statt einem: „kopiert" fällt nach
+  // zwei Sekunden zurück, „hat nicht geklappt" bleibt stehen, bis es klappt (P14).
+  const [deviceCodeCopied, setDeviceCodeCopied] = useState(false);
+  const [deviceCodeCopyFailed, setDeviceCodeCopyFailed] = useState(false);
+  const deviceCopiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deviceProcessed = useRef(false);
   // Die Anker SAMMELN statt den ersten zu nehmen: ein zuerst eingetroffener
   // fremder Anker verdrängt den echten sonst — genau das Rennen aus 1301y.
@@ -325,6 +357,8 @@ export default function OnboardingScreen({ onComplete }: Props) {
     setDeviceCodeError(null);
     setDeviceLegacySeen(false);
     setDeviceCodedSeen(false);
+    setDeviceCodeCopied(false);
+    setDeviceCodeCopyFailed(false);
     // 876y: async, weil ein Gerät mit Hardware-Identität dabei seinen
     // Siegel-Schlüssel anlegt (einmalig) und ihn in den Code aufnimmt.
     let cancelled = false;
@@ -335,6 +369,32 @@ export default function OnboardingScreen({ onComplete }: Props) {
     });
     return () => { cancelled = true; };
   }, [mode, t]);
+
+  /**
+   * Support #133: Den eigenen Code in die Zwischenablage legen — der Griff für
+   * ein Bestandsgerät ohne Kamera („Code einfügen statt scannen" drüben).
+   *
+   * Scheitert die Zwischenablage (unsicherer Kontext, verweigerte Erlaubnis),
+   * bleibt das NICHT stumm: der Grund erscheint und der Code mit ihm (**P14**).
+   * Das Gegenstück in den Einstellungen darf den Fehlschlag verschlucken, weil
+   * dort „der QR bleibt ja der Weg" gilt — hier gilt er gerade nicht.
+   */
+  const copyDeviceCode = useCallback(async () => {
+    if (!deviceQr) return;
+    try {
+      await navigator.clipboard.writeText(deviceQr);
+    } catch {
+      setDeviceCodeCopied(false);
+      setDeviceCodeCopyFailed(true);
+      return;
+    }
+    setDeviceCodeCopyFailed(false);
+    setDeviceCodeCopied(true);
+    if (deviceCopiedTimer.current) clearTimeout(deviceCopiedTimer.current);
+    deviceCopiedTimer.current = setTimeout(() => setDeviceCodeCopied(false), 2000);
+  }, [deviceQr]);
+
+  useEffect(() => () => { if (deviceCopiedTimer.current) clearTimeout(deviceCopiedTimer.current); }, []);
 
   // Auf den verschlüsselten Account-Anker lauschen (vom Inbox-Listener gefeuert).
   useEffect(() => {
@@ -472,15 +532,26 @@ export default function OnboardingScreen({ onComplete }: Props) {
   const [recoverProof, setRecoverProof] = useState("");
   const [recoverState, setRecoverState] = useState<"form" | "busy">("form");
   const [recoverError, setRecoverError] = useState<string | null>(null);
+  /** Support #133: welche der beiden Angaben noch fehlt — siehe `recoverMissingKey`. */
+  const recoverMissing = recoverMissingKey(recoverProof, recoverUrl);
 
   const runRecover = useCallback(async () => {
     if (recoverState === "busy") return;
     const url = recoverUrl.trim();
+    // Support #133 (**P14**): Fehlt eine der beiden Angaben, sagt die Absage
+    // WELCHE — vorher war der Knopf nur grau und schwieg. Getrennt von der
+    // Form-Prüfung darunter, denn „nichts eingetippt" und „falsch eingetippt"
+    // sind zwei verschiedene Auskünfte: der eine Satz erklärte den anderen nicht.
+    const missing = recoverMissingKey(recoverProof, url);
+    if (missing) {
+      setRecoverError(t(missing));
+      return;
+    }
     const proofValue = normalizeEudiProofValue(recoverProof, "self");
     // Erst die Form prüfen, dann rechnen: ein Vertipper („---") würde sonst
     // 200.000 PBKDF2-Runden kosten und am Ende gar nichts sagen — der Knopf sähe
     // aus, als täte er nichts.
-    if (!url || !isSelfEudiProofValue(proofValue)) {
+    if (!isSelfEudiProofValue(proofValue)) {
       setRecoverError(t("onboarding.recoverErrProofForm"));
       return;
     }
@@ -895,6 +966,66 @@ export default function OnboardingScreen({ onComplete }: Props) {
                     <p>{t("onboarding.deviceWaiting")}</p>
                   </NoticeBox>
 
+                  {/* Support #133 (**P5**): Derselbe Code, ohne Kamera.
+                      Bis hierher gab es dieses Kennzeichen NUR als QR-Bild — wer
+                      am Bestandsgerät keine Linse hat (ein PC ohne Webcam, ein
+                      Nest), kam damit nirgendwo hin: nichts zu scannen, und für
+                      „Code einfügen statt scannen" drüben gab es nichts zum
+                      Einfügen. Der Weg war zu, ohne dass irgendwo stand, warum.
+
+                      Kein zweiter Kanal und kein zweites Geheimnis: es ist
+                      derselbe `deviceQr`, und der trägt ausschließlich die
+                      ÖFFENTLICHE Identität dieses Geräts — der Anker reist
+                      weiterhin allein durch den verschlüsselten Umschlag zurück.
+
+                      Ein Knopf und kein dauerhaft sichtbarer Kasten, aus zwei
+                      Gründen. Erstens steht es beim Gegenstück genauso
+                      (`ShowThisDeviceCodePanel`): dasselbe Kennzeichen, derselbe
+                      Griff — und dieselbe Sache zweimal verschieden anzubieten
+                      wäre die eigentliche Verwirrung. Zweitens trägt der
+                      Ablese-Kasten (0.1.46) bei einzeiligem Inhalt 43 px und ist
+                      per Tastatur anfahrbar; der UI-Standard verlangt für alles
+                      Anfahrbare 44 (`tests/ui-standard-audit`). Das ist eine
+                      Eigenschaft des Bausteins, keine dieser Stelle — die Frage
+                      liegt beim Designer, und bis sie beantwortet ist steht der
+                      Text dort, wo er unentbehrlich ist: wenn das Kopieren
+                      scheitert.
+
+                      Der Kurzcode-Kasten (0.1.70) wäre hier falsch: er ist für
+                      etwas gemacht, das ein Mensch abliest und drüben eintippt.
+                      Gemessen sind es ~120 Zeichen und 426 px Wand. */}
+                  {deviceQr && (
+                    <div className="space-y-2">
+                      <Button variant="secondary" block onClick={() => void copyDeviceCode()}>
+                        {deviceCodeCopied
+                          ? <><Check size={18} aria-hidden="true" /> {t("onboarding.deviceCodeCopied")}</>
+                          : <><Copy size={18} aria-hidden="true" /> {t("onboarding.deviceCodeCopy")}</>}
+                      </Button>
+                      <p className="text-xs text-fg-muted leading-relaxed">{t("onboarding.deviceCodeTextHint")}</p>
+
+                      {/* **P14**: Das Gegenstück verschluckt einen gescheiterten
+                          Kopier-Versuch mit dem Grund „der QR bleibt ja der Weg".
+                          Hier trägt der nicht — wer hier steht, hat gerade keine
+                          Kamera. Also steht der Grund da, und der Code mit ihm,
+                          zum Markieren von Hand. */}
+                      {deviceCodeCopyFailed && (
+                        <div className="space-y-2">
+                          <LiveRegion tone="assertive">
+                            <NoticeBox tone="warning">
+                              <p>{t("onboarding.deviceCodeCopyFailed")}</p>
+                            </NoticeBox>
+                          </LiveRegion>
+                          <ReadoutField
+                            value={deviceQr}
+                            label={t("onboarding.deviceCodeTextLabel")}
+                            rows={2}
+                            copy={false}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Notausgang (1348a): Wer hier steht, WILL ein vorhandenes
                       Konto auf dieses Gerät holen — hat aber vielleicht kein
                       Bestandsgerät mehr, das den Code scannen könnte. Genau dafür
@@ -996,13 +1127,22 @@ export default function OnboardingScreen({ onComplete }: Props) {
                 <Button
                   block
                   onClick={() => void runRecover()}
-                  disabled={recoverState === "busy" || !recoverUrl.trim() || !recoverProof.trim()}
+                  disabled={recoverState === "busy"}
                 >
                   {recoverState === "busy"
                     ? <Loader2 size={18} className="animate-spin" aria-hidden="true" />
                     : <LifeBuoy size={18} aria-hidden="true" />}
                   {recoverState === "busy" ? t("onboarding.recoverBusy") : t("onboarding.recoverStart")}
                 </Button>
+
+                {/* Support #133 (**P14**): Der Grund steht DA, wo es nicht
+                    weitergeht, und bleibt stehen, bis er behoben ist — nicht erst
+                    nach einem Tipp. Er weicht der Absage darüber, sobald eine da
+                    ist: sonst stünde derselbe Satz zweimal auf dem Schirm.
+                    Derselbe Sprachschlüssel wie in `runRecover` (A22). */}
+                {!recoverError && recoverState === "form" && recoverMissing && (
+                  <p className="text-xs text-fg-muted leading-relaxed">{t(recoverMissing)}</p>
+                )}
               </div>
             </div>
           )}

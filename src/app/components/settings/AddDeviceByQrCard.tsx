@@ -58,15 +58,23 @@ export interface AddDeviceByQrCardProps {
   /** Liefert den Kurzcode zurück, den der Mensch am neuen Gerät eintippt (1301ab). */
   deliver?: (target: DeviceAddQr) => Promise<string>;
   /**
-   * 1348a: Zeigt „Stattdessen Code einfügen" an. Standard `true` — hier wird ein
-   * Nest-Speicher-Gerät gekoppelt, das keine Kamera und keinen Bildschirm für
-   * einen QR hat und seinen Koppel-Code stattdessen als Zeile auf die Konsole
-   * druckt (`daemon/nest/nest-config.js`, Print-Code-Only). Für den Weg dagegen,
-   * auf dem ein zweites HANDY dazukommt, gibt es diesen Code nirgends: das neue
-   * Handy zeigt im Einstieg einen QR, sonst nichts. Aras stand genau davor —
-   * „diesen CODE gibts es nirgendwo und wir brauchen es nicht". Darum dort
-   * `false`; gelöscht wird der Weg NICHT, sonst wäre ein Nest ohne Kamera gar
-   * nicht mehr koppelbar (P5).
+   * 1348a: Zeigt „Code einfügen statt scannen" an. Standard `true` — das ist der
+   * Weg für JEDES Gerätepaar, bei dem auf DIESER Seite keine Kamera steht: ein
+   * PC ohne Webcam, ein Nest-Speicher-Gerät auf einem Server (das druckt seinen
+   * Koppel-Code als Zeile auf die Konsole, `daemon/nest/nest-config.js`,
+   * Print-Code-Only).
+   *
+   * 1348a stand hier, der Weg tauge nur fürs Nest — „das neue Handy zeigt im
+   * Einstieg einen QR, sonst nichts", Aras: „diesen CODE gibts es nirgendwo".
+   * Das stimmte, war aber die Beschreibung einer Lücke, nicht ihrer Begründung:
+   * es machte den Einfüge-Weg zur Attrappe und ein kameraloses Bestandsgerät
+   * konnte ein Konto überhaupt nicht weitergeben (Support #133, **P5**). Seit
+   * 2098 gibt der Einstieg denselben Code auch ohne Kamera her — Knopf „Code
+   * kopieren" unter dem QR (`OnboardingScreen`, Weg 2), genau wie das Gegenstück
+   * {@link ShowThisDeviceCodePanel} es längst tut. Der Einfüge-Weg hat damit
+   * überall etwas zum Einfügen, und die Texte am Knopf sagen beide Fälle.
+   *
+   * `false` steht nur im Verwalter-Weg ({@link ReplaceChildDeviceCard}).
    */
   allowPasteCode?: boolean;
   /**
@@ -353,12 +361,15 @@ export default function AddDeviceByQrCard({
               <Button variant="secondary" block onClick={() => { setPasteActive(true); setError(null); setState('idle'); }}>
                 <Terminal size={18} aria-hidden="true" /> {t('settings.deviceAddPasteBtn')}
               </Button>
-              {/* Der Knopf sagt jetzt, wofür er da ist — vorher hieß er
-                  „Stattdessen Code einfügen" und meinte einen Text-Code, den ein
-                  Handy nirgends zeigt. Aras stand genau davor: „diesen CODE gibts
-                  es nirgendwo." Gedacht ist er für ein Gerät ohne Bildschirm (ein
-                  Nest-Speicher auf einem Server druckt seinen Code als Zeile,
-                  `daemon/nest/nest-config.js`), und genau das steht jetzt dran. */}
+              {/* Der Knopf sagt, wofür er da ist. Er hieß „Stattdessen Code
+                  einfügen" und meinte einen Text-Code, den ein Handy nirgends
+                  zeigte (Aras: „diesen CODE gibts es nirgendwo"); danach hieß er
+                  „Gerät ohne Bildschirm verbinden" und benannte damit nur den
+                  Nest-Fall. Beides ging am Kern vorbei: es ist der Weg für ein
+                  Gerät ohne KAMERA auf DIESER Seite — genau der Fall, in dem
+                  Support #133 steckenblieb (ein PC ohne Webcam). Seit der
+                  Einstieg denselben Code auch ohne Kamera hergibt, trägt der
+                  Text unter dem Knopf beide Fälle. */}
               <p className="text-xs text-fg-muted leading-relaxed">{t('settings.deviceAddPasteWhy')}</p>
             </div>
           )}
