@@ -265,27 +265,32 @@ const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
 const lastMessageWakeupByTarget = new Map<string, number>();
 
 /**
- * 880: HAUS-KONTINGENT — ein Haus-Fan-Out darf die 1:1-Nachricht desselben
- * Nutzers nie verdrängen.
+ * 880: HOUSE QUOTA — a house fan-out must never displace the same user's
+ * 1:1 message.
  *
- * Der Server erlaubt 5 Weck-Rufe pro Minute und ABSENDER (ARE-345) über ALLE
- * Typen hinweg. Wer in einem Haus schreibt, fächert an mehrere Mitglieder — ohne
- * Bremse wäre das Minuten-Budget verbraucht, und die nächste Direktnachricht
- * desselben Nutzers liefe still in den 429. Genau dieser Fehler wiegt schwerer
- * als eine nicht angekommene Haus-Meldung: die Direktnachricht ist an EINEN
- * Menschen gerichtet, der auf sie wartet.
+ * The server allows 5 wake-up calls per minute and SENDER (ARE-345), across ALL
+ * kinds. Whoever writes in a house fans out to several members — without a brake
+ * the minute budget would be spent, and the same user's next direct message
+ * would run silently into the 429. That failure weighs heavier than a house
+ * notice that did not arrive: the direct message is addressed to ONE person who
+ * is waiting for it.
  *
- * Darum belegen `space`-Weck-Rufe höchstens {@link SPACE_WAKE_BUDGET} der fünf
- * Plätze pro Minute; die restlichen bleiben der Direktzustellung sicher. Die
- * Zählung ist lokal und damit nur eine Näherung des Server-Fensters (andere
- * Geräte desselben Kontos zählen dort mit) — bewusst konservativ: sie kann den
- * Haus-Ruf zu früh bremsen, aber nie zu spät.
+ * So `space` wake-up calls take at most {@link SPACE_WAKE_BUDGET} of the five
+ * slots per minute; the rest stay safe for direct delivery. The count is local
+ * and therefore only an approximation of the server window — deliberately
+ * conservative: it can brake the house call too early, never too late.
+ *
+ * 1296: this number is now also the only cap on a house event. A wake-up call
+ * reaches the PERSON, so one member can cost several sends (their devices), and
+ * a second cap counted in members would have been a number measured against
+ * nothing — what it protects against is the send limit, and that is this budget.
+ * {@link freeSpaceWakeSlots} is what the selection in `space-wake.ts` reads.
  */
-const SPACE_WAKE_BUDGET = 2;
+export const SPACE_WAKE_BUDGET = 2;
 const SPACE_WAKE_WINDOW_MS = 60_000;
 const spaceWakeSends: number[] = [];
 
-/** Wie viele Haus-Weck-Rufe stecken noch im laufenden Minuten-Fenster? */
+/** How many house wake-up calls are still sitting in the running minute window? */
 function spaceWakesInWindow(now: number): number {
   while (spaceWakeSends.length > 0 && now - spaceWakeSends[0] >= SPACE_WAKE_WINDOW_MS) {
     spaceWakeSends.shift();
@@ -293,7 +298,19 @@ function spaceWakesInWindow(now: number): number {
   return spaceWakeSends.length;
 }
 
-/** Nur für Tests: das Haus-Kontingent zurücksetzen. */
+/**
+ * How many house wake-up calls the running minute window still carries.
+ *
+ * Read BEFORE the selection instead of letting the refused ones fall out at the
+ * door: a call turned away by the quota used to still move the roaming pointer,
+ * so the members behind it were skipped without anyone being woken. Whoever
+ * plans only what fits also advances the pointer by what really went out.
+ */
+export function freeSpaceWakeSlots(now: number = Date.now()): number {
+  return Math.max(0, SPACE_WAKE_BUDGET - spaceWakesInWindow(now));
+}
+
+/** Tests only: reset the house quota. */
 export function resetSpaceWakeBudgetForTests(): void {
   spaceWakeSends.length = 0;
 }

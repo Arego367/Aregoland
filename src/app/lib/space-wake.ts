@@ -1,44 +1,66 @@
 /**
- * Weck-Rufe aus einem Haus — wer wird bei GESCHLOSSENER App geweckt (Deckblatt 880).
+ * Wake-up calls out of a house — who is woken with the app CLOSED (cover 880).
  *
- * DAS PROBLEM. Der Haus-Modus („Alle / Nur Erwähnungen / Stumm", Card 2.4.24)
- * konnte bis hierher nur die Meldungen der LAUFENDEN App gaten. Am gesperrten
- * Handy zeigt die Meldung die native Hülle, während die Web-Schicht gar nicht
- * läuft — dort ist nichts mehr zu filtern. Und filtern ließe sich auch nichts:
- * der Weck-Ruf ist inhaltsfrei, er trägt kein `spaceId` (der Server darf das
- * Haus nie erfahren, S2). Folge: „Alle" weckte nie bei normalem Chat (der
- * Schalter war insoweit tot), und „Stumm" hielt am gesperrten Handy nicht — eine
- * @Erwähnung aus einem stummen Haus weckte trotzdem.
+ * THE PROBLEM. The house mode („Alle / Nur Erwähnungen / Stumm", Card 2.4.24)
+ * could until here only gate the notices of the RUNNING app. On a locked phone
+ * the native shell builds the notice while the web layer does not run at all —
+ * there is nothing left to filter there. And there would be nothing to filter
+ * on either: the wake-up call is content-free, it carries no `spaceId` (the
+ * server must never learn the house, S2). Consequence: „Alle" never woke on
+ * normal chat (the switch was dead that far), and „Stumm" did not hold on the
+ * locked phone — an @mention out of a muted house woke it anyway.
  *
- * DIE LÖSUNG. Wenn der EMPFÄNGER nicht mehr filtern kann, muss der ABSENDER
- * schon gar nicht erst wecken. Dafür veröffentlicht jedes Mitglied seinen
- * Weck-Wunsch für dieses eine Haus im Roster (`SpaceMember.wake`, siehe dort für
- * das Vertrauensmodell), und der Absender liest ihn, bevor er weckt. Kein
- * zusätzliches Server-Wissen: der Wunsch reist E2E im Haus-Sync, der Weck-Ruf
- * selbst bleibt inhaltsfrei wie bisher.
+ * THE SOLUTION. If the RECIPIENT can no longer filter, the SENDER must not wake
+ * in the first place. For that every member publishes their wake-up preference
+ * for this one house in the roster (`SpaceMember.wake`, see there for the trust
+ * model), and the sender reads it before waking. No extra server knowledge: the
+ * preference travels E2E in the house sync, the wake-up call itself stays
+ * content-free as before.
  *
- * DREI REGELN, die hier zusammenlaufen:
+ * FOUR RULES that run together here:
  *
- *  1. **Klasse schlägt Wunsch.** `important` (@Erwähnung, News/Ankündigung,
- *     Moderator-Ereignisse) weckt jeden außer „Stumm"; `chat` (die normale
- *     Nachricht) weckt nur, wer ausdrücklich „Alle" gewählt hat. Standard bleibt
- *     „Nur Erwähnungen" (Aras 873o) — wer nichts gewählt hat, wird von Chat
- *     nicht geweckt.
- *  2. **Wichtiges zuerst.** Reicht der Deckel nicht für alle, gehen die
- *     `important`-Empfänger zuerst raus. Eine @Erwähnung ist persönlich, eine
- *     Chat-Nachricht ist es nicht.
- *  3. **Der Deckel wandert.** Bei mehr Empfängern als Plätzen rückt der
- *     Startpunkt jedes Mal weiter (Zeiger je Haus). Sonst hielte „Alle" für die
- *     immer gleichen drei Mitglieder am Listen-Anfang und für alle anderen nie.
+ *  1. **Class beats preference.** `important` (@mention, news/announcement,
+ *     moderator events) wakes everybody except „Stumm"; `chat` (the ordinary
+ *     message) only wakes whoever expressly chose „Alle". The default stays
+ *     „Nur Erwähnungen" (Aras 873o) — whoever chose nothing is not woken by chat.
+ *  2. **Important first.** If the cap does not reach everybody, the `important`
+ *     recipients go out first. An @mention is personal, a chat message is not.
+ *  3. **The cap roams.** With more recipients than slots the starting point
+ *     moves on every time (pointer per house). Otherwise „Alle" would hold for
+ *     the same members at the head of the list and never for anyone else.
+ *  4. **1296: the call reaches the PERSON, not a device.** Since 1221b a house
+ *     lies on all of a member's own devices; the wake-up call went on going to
+ *     the device ID in the roster. Lay the phone next to a switched-off PC and
+ *     with the app closed nothing rang at all. Now a selected member is fanned
+ *     out over their proven device list (`memberDeviceIds`) — the same set the
+ *     house sync, the sender keys and the channel ACL already address.
  *
- * Die Mengen-Grenzen selbst stehen woanders und bleiben: der Deckel hier
- * ({@link SPACE_WAKEUP_CAP}) und das Server-Limit von 5 Weck-Rufen/Minute pro
- * Absender, gegen das `push-wakeup.ts` das Haus-Kontingent deckelt, damit ein
- * Haus-Fan-Out nie die 1:1-Nachricht desselben Nutzers verdrängt.
+ * WHAT THE FAN-OUT COSTS, and where the cap therefore sits now. The server
+ * allows 5 wake-up calls per minute and sender across all kinds; `push-wakeup.ts`
+ * keeps {@link SPACE_WAKE_BUDGET} = 2 of them for the house so a house fan-out
+ * never displaces the same user's 1:1 message. That budget counts SENDS, and
+ * with several devices per person a member is no longer one send. A second cap
+ * counted in members would therefore promise what the budget does not carry —
+ * so the budget IS the cap of an event (1296), read fresh before the selection.
+ * Within it the devices are handed out BREADTH-FIRST across the people: first
+ * one device each, only then their second one. Depth-first, a person with three
+ * devices would eat the whole event and nobody else in the house would be woken.
+ *
+ * The honest limit (S7): with two sends a minute a person is reached on ONE of
+ * their devices per event, not on all of them. Which one is decided by the same
+ * roaming pointer that already decides who comes next — over several events
+ * every device of theirs takes the first slot once.
+ *
+ * NO NEW SERVER KNOWLEDGE (S2/S11). The server receives the same independent,
+ * content-free calls as before, one per device, without a grouping mark. It
+ * already sees exactly this for a 1:1 message: `DELIVERY_RULES.message` resolves
+ * ONE person into their sibling devices (`anchor-fanout`) and, when the line
+ * does not stand, wakes every one of them uncapped (`capPerSend: null`). What a
+ * house call reveals is therefore no more than that — measured, not assumed.
  */
 
 import { getSigningKey, loadIdentity } from '@/app/auth/identity';
-import { sendWakeup } from '@/app/lib/signal/push-wakeup';
+import { SPACE_WAKE_BUDGET, freeSpaceWakeSlots, sendWakeup } from '@/app/lib/signal/push-wakeup';
 import { sendSpaceSync } from '@/app/lib/spaces-api';
 import {
   DEFAULT_SPACE_WAKE_PREF,
@@ -49,26 +71,20 @@ import {
   type Space,
   type SpaceMember,
   type SpaceWakeClass,
-  type SpaceWakePref, memberHasDevice } from '@/app/lib/spaces-domain';
+  type SpaceWakePref, memberDeviceIds, memberHasDevice, narrowMemberDevices } from '@/app/lib/spaces-domain';
 import { notifySpacesChanged } from '@/app/lib/spaces-events';
 import { isSpaceDead } from '@/app/lib/space-death';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
-/**
- * Wie viele Mitglieder ein einzelnes Haus-Ereignis höchstens weckt.
- *
- * Das Server-Limit ist 5 Weck-Rufe/Minute pro ABSENDER — geteilt mit allen
- * anderen Weck-Rufen desselben Geräts (1:1-Nachricht, Kontakt, Termin …). Darum
- * liegt der Deckel bei 3 und nicht bei 5: sonst verbraucht ein einziger
- * Haus-Beitrag das ganze Minuten-Budget. Den harten Vorrang der 1:1-Nachricht
- * setzt zusätzlich `push-wakeup.ts` durch; dieser Deckel hält den Fan-Out schon
- * an der Quelle klein.
- *
- * Wer nicht mehr in den Deckel passt, erfährt es beim nächsten Öffnen des
- * Hauses — bekannte Grenze, bewusst nicht „gelöst". Durch den wandernden
- * Startpunkt trifft sie aber nicht immer dieselben.
- */
-export const SPACE_WAKEUP_CAP = 3;
+// There used to be a second cap here, `SPACE_WAKEUP_CAP` = 3 recipients per
+// event (1296 removed it). It counted the thing, not what the cap protects
+// against: the server limit of 5 wake-up calls per minute and sender, of which
+// `SPACE_WAKE_BUDGET` = 2 are the house's. Three planned against two carried
+// meant the third was turned away at the door as `Haus-Kontingent` while the
+// pointer had already moved past that member — so every round skipped somebody
+// silently. And counted in members it would have broken outright as soon as one
+// member costs several sends (their devices). The one number is the budget now;
+// the cap of an event is what it still carries (**A22**).
 
 // Die Regel selbst (`mayWake`) und der Standard bei fehlender Angabe
 // (`memberWakePref`) stehen im Datenmodell, `spaces-domain.ts` — dieselbe Regel
@@ -104,10 +120,14 @@ function writeCursor(spaceId: string, value: number): void {
 }
 
 /**
- * Dreht die Liste so, dass sie beim gespeicherten Zeiger beginnt. Die Reihenfolge
- * muss dafür STABIL sein (nach Geräte-ID sortiert) — die Roster-Reihenfolge
- * ändert sich mit jedem Merge, dann zeigte der Zeiger jedes Mal woandershin und
- * das Wandern wäre Zufall statt Reihum.
+ * Turns the list so that it starts at the stored pointer. For that the order
+ * must be STABLE (sorted by device ID) — the roster order changes with every
+ * merge, and then the pointer would point somewhere else each time and the
+ * roaming would be chance instead of taking turns.
+ *
+ * Used twice and on purpose with the same pointer: over the PEOPLE (who comes
+ * next) and within one person over their DEVICES (which of them gets the one
+ * slot this event). Both are the same fairness question one floor apart.
  */
 function rotate(ids: readonly string[], cursor: number): string[] {
   if (ids.length <= 1) return [...ids];
@@ -118,10 +138,18 @@ function rotate(ids: readonly string[], cursor: number): string[] {
 
 // ── Wecken ───────────────────────────────────────────────────────────────────
 
-/** Minimal-Sicht auf das Haus — mehr braucht die Auswahl nicht. */
+/**
+ * Minimal view of the house — the selection needs no more.
+ *
+ * `memberDevices` and `removedMembers` are what makes a member a person: the
+ * account-signed device proof (1221b) says under which IDs they are reachable,
+ * and a removal note takes a device out of it again (`narrowMemberDevices` —
+ * the one rule, called here, not written out a second time).
+ */
 export interface WakeSpaceView {
   id: string;
-  members?: readonly Pick<SpaceMember, 'deviceId' | 'wake'>[];
+  members?: readonly Pick<SpaceMember, 'deviceId' | 'wake' | 'memberDevices'>[];
+  removedMembers?: readonly { deviceId: string }[];
 }
 
 /** Die Empfänger eines Haus-Ereignisses, nach Klasse getrennt. */
@@ -130,64 +158,141 @@ export interface SpaceWakeTargets {
   chat?: readonly (string | undefined | null)[];
 }
 
+/** What one house event wakes — the devices it calls, and how many PEOPLE that is. */
+export interface SpaceWakeSelection {
+  /** The devices the wake-up call goes to, in the order it goes. */
+  devices: string[];
+  /**
+   * How many people are reached with it — by that much the pointer moves on.
+   *
+   * Counted in people and not in sends, because the pointer walks the MEMBERS:
+   * it decides who comes next event, and a person who cost two sends must not
+   * push two positions forward.
+   */
+  people: number;
+}
+
 /**
- * WEN weckt dieses Ereignis? Die ganze Auswahl-Regel, ohne zu senden — reine
- * Funktion, damit sie sich ohne Netz und Schlüssel prüfen lässt.
+ * WHOM does this event wake? The whole selection rule, without sending — a pure
+ * function, so it can be checked without network and without keys.
  *
- * Reihenfolge und Deckel:
- *  1. Nach Weck-Wunsch filtern (`mayWake`), sich selbst und Doppelte raus.
- *  2. `important` vor `chat` — reicht der Deckel nicht, geht das Persönliche
- *     zuerst raus.
- *  3. Innerhalb einer Klasse beim gespeicherten Zeiger beginnen, damit über
- *     mehrere Ereignisse hinweg jeder mal drankommt.
- *  4. Auf {@link SPACE_WAKEUP_CAP} kürzen.
+ * Order and cap:
+ *  1. Resolve every named ID to its MEMBER (`memberHasDevice` — a caller may
+ *     well name a sibling device, e.g. an @mention of someone writing from
+ *     their PC). An ID that belongs to no member stays a member of its own with
+ *     the default preference; that is the founder a joiner wakes, who is not in
+ *     any roster we hold.
+ *  2. Filter by wake-up preference (`mayWake`), drop my own PERSON (not just
+ *     the device in my hand) and duplicates.
+ *  3. `important` before `chat` — if the cap does not reach, the personal one
+ *     goes out first.
+ *  4. Within a class start at the stored pointer, so that over several events
+ *     everybody has their turn.
+ *  5. Hand the slots out BREADTH-FIRST over the people: one device each first,
+ *     only then the second one. Depth-first, a person with three devices would
+ *     eat the whole event.
+ *  6. Cut at `cap` — by default the whole {@link SPACE_WAKE_BUDGET}; the sender
+ *     passes what the running minute still carries.
  */
 export function selectSpaceWakeTargets(
   space: WakeSpaceView,
   selfDeviceId: string,
   targets: SpaceWakeTargets,
   cursor: number,
-): string[] {
-  const prefById = new Map<string, SpaceWakePref>();
-  for (const m of space.members ?? []) {
-    if (m?.deviceId) prefById.set(m.deviceId, memberWakePref(m));
+  cap: number = SPACE_WAKE_BUDGET,
+): SpaceWakeSelection {
+  if (cap <= 0) return { devices: [], people: 0 };
+  // A removed device stays out — including as the sibling of a member whose
+  // proof still names it. The roster narrows it at the merge already; measured
+  // here a second time because a wake-up call is the one place where a stale
+  // proof would ring on a device that is out of the house (fail-closed).
+  const removed = new Set(
+    (space.removedMembers ?? []).map(r => r?.deviceId).filter((id): id is string => !!id),
+  );
+  const members = (space.members ?? [])
+    .filter(m => !!m?.deviceId)
+    .map(m => narrowMemberDevices(m, removed));
+  // Device → member, built once. A 300-member house has every member as a chat
+  // target, and a lookup that walks the roster per name would be that number
+  // squared on a telephone. The precedence is the one from `findSpaceMember`:
+  // the member ID always beats a sibling claim of somebody else.
+  const byDevice = new Map<string, (typeof members)[number]>();
+  for (const m of members) byDevice.set(m.deviceId, m);
+  for (const m of members) {
+    for (const id of memberDeviceIds(m)) if (!byDevice.has(id)) byDevice.set(id, m);
   }
-  const allowed = (ids: readonly (string | undefined | null)[] | undefined, cls: SpaceWakeClass): string[] => {
-    const out = new Set<string>();
+  const memberFor = (id: string) => byDevice.get(id);
+  const me = memberFor(selfDeviceId);
+
+  /** One recipient: their member ID and every device they are reachable under. */
+  interface WakePerson { anchor: string; devices: string[] }
+
+  const allowed = (
+    ids: readonly (string | undefined | null)[] | undefined,
+    cls: SpaceWakeClass,
+  ): WakePerson[] => {
+    const out = new Map<string, WakePerson>();
     for (const id of ids ?? []) {
-      if (!id || id === selfDeviceId) continue;
-      if (!mayWake(prefById.get(id) ?? DEFAULT_SPACE_WAKE_PREF, cls)) continue;
-      out.add(id);
+      if (!id || removed.has(id)) continue;
+      const member = memberFor(id);
+      // Nobody wakes themselves — and that is the person, not one device of
+      // theirs: writing from the PC must not ring my own phone out of the house.
+      if (member ? member.deviceId === me?.deviceId : id === selfDeviceId) continue;
+      if (!mayWake(member ? memberWakePref(member) : DEFAULT_SPACE_WAKE_PREF, cls)) continue;
+      const anchor = member?.deviceId ?? id;
+      if (out.has(anchor)) continue;
+      out.set(anchor, { anchor, devices: member ? memberDeviceIds(member) : [id] });
     }
-    return [...out];
+    return [...out.values()];
   };
-  const ordered = [
-    ...rotate(allowed(targets.important, 'important'), cursor),
-    ...rotate(allowed(targets.chat, 'chat'), cursor),
-  ];
-  const picked: string[] = [];
-  const seen = new Set<string>();
-  for (const target of ordered) {
-    if (seen.has(target)) continue;
-    seen.add(target);
-    picked.push(target);
-    if (picked.length >= SPACE_WAKEUP_CAP) break;
+
+  /** Start the class at the stored pointer — stable order, see {@link rotate}. */
+  const roam = (people: WakePerson[]): WakePerson[] => {
+    const byAnchor = new Map(people.map(p => [p.anchor, p] as const));
+    return rotate([...byAnchor.keys()], cursor).map(a => byAnchor.get(a)!);
+  };
+  const order: WakePerson[] = [];
+  const queued = new Set<string>();
+  for (const person of [
+    ...roam(allowed(targets.important, 'important')),
+    ...roam(allowed(targets.chat, 'chat')),
+  ]) {
+    if (queued.has(person.anchor)) continue;
+    queued.add(person.anchor);
+    order.push(person);
   }
-  return picked;
+
+  // Breadth-first: round 0 gives every person one device, round 1 their second.
+  // Which device that is rotates with the same pointer — otherwise the call
+  // would always land on the member ID, and a switched-off PC would go on
+  // swallowing every event (the 1296 finding).
+  const devices: string[] = [];
+  const sent = new Set<string>();
+  const reached = new Set<string>();
+  const rounds = order.reduce((max, p) => Math.max(max, p.devices.length), 0);
+  for (let round = 0; round < rounds && devices.length < cap; round++) {
+    for (const person of order) {
+      if (devices.length >= cap) break;
+      const id = rotate(person.devices, cursor)[round];
+      if (!id || sent.has(id)) continue;
+      sent.add(id);
+      devices.push(id);
+      reached.add(person.anchor);
+    }
+  }
+  return { devices, people: reached.size };
 }
 
 /**
- * Die Empfänger EINES Haus-Ereignisses wecken — inhaltsfrei (`kind: 'space'` →
- * „Neues aus dem Haus"), gefiltert nach ihrem Weck-Wunsch, gedeckelt und mit
- * wanderndem Startpunkt.
+ * Wake the recipients of ONE house event — content-free (`kind: 'space'` →
+ * „Neues aus dem Haus"), filtered by their wake-up preference, capped and with
+ * a roaming starting point.
  *
- * Beide Klassen gehören in EINEN Aufruf: zwei Aufrufe hätten jeder ihren eigenen
- * Deckel und würden zusammen doppelt so viele Weck-Rufe erzeugen, wie das
- * Minuten-Budget verträgt.
+ * Both classes belong in ONE call: two calls would each have their own cap and
+ * together produce twice as many wake-up calls as the minute budget bears.
  *
- * Best-effort — Fehler werden geschluckt, die Sache selbst reist ohnehin ihren
- * eigenen Weg (Haus-Sync/Gossip); der Weck-Ruf sorgt nur dafür, dass jemand
- * hinschaut.
+ * Best-effort — errors are swallowed, the thing itself travels its own way
+ * anyway (house sync/gossip); the wake-up call only makes somebody look.
  */
 export function wakeSpaceMembers(
   identity: { deviceId: string; publicKeyJwk: JsonWebKey } | null,
@@ -206,13 +311,20 @@ export function wakeSpaceMembers(
     return; // ohne Signier-Schlüssel kein Weck-Ruf (best-effort)
   }
   const cursor = readCursors()[space.id] ?? 0;
-  const picked = selectSpaceWakeTargets(space, identity.deviceId, targets, cursor);
-  for (const target of picked) {
+  // Plan only what the running minute still carries. The quota in
+  // `push-wakeup.ts` keeps the hard word — it counts what really went out and
+  // sees the other houses of this device too — but whoever plans past it moves
+  // the pointer over people nobody woke (1296).
+  const picked = selectSpaceWakeTargets(
+    space, identity.deviceId, targets, cursor, freeSpaceWakeSlots(),
+  );
+  for (const target of picked.devices) {
     void sendWakeup(identity.deviceId, key, target, identity.publicKeyJwk, 'space');
   }
-  // Um so viele Plätze weiterrücken, wie diesmal vergeben wurden — beim nächsten
-  // Ereignis kommen die Nächsten dran.
-  if (picked.length > 0) writeCursor(space.id, cursor + picked.length);
+  // Move on by as many PEOPLE as were served this time — the next event brings
+  // the next ones. Devices are not counted: a person with two of them must not
+  // push the queue two positions forward.
+  if (picked.people > 0) writeCursor(space.id, cursor + picked.people);
 }
 
 // ── Den eigenen Wunsch veröffentlichen ───────────────────────────────────────

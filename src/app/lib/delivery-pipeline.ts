@@ -1414,16 +1414,21 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * 1646. Die Zeile ist der gemessene Ist-Zustand, damit der Vergleich
    * vollständig ist; sie ist keine Zusage, dass die Tür ihn heute trüge.
    *
-   * Was ihr dafür fehlt: der Weck-Deckel wird beim Haus NACH einer
-   * Vorlieben-Auswahl angewandt (wer will überhaupt geweckt werden), die diese
-   * Tür nicht kennt. `capPerSend` allein bildet das nicht ab.
+   * Was ihr dafür fehlt, in zwei Stücken, und `capPerSend` bildet beide nicht
+   * ab — darum steht die Spalte hier auf `null` und nicht auf einer Zahl:
+   *  • Der Weck-Deckel wird beim Haus NACH einer Vorlieben-Auswahl angewandt
+   *    (wer will überhaupt geweckt werden), die diese Tür nicht kennt.
+   *  • Und er IST keine feste Zahl je Sendung mehr (1296): gedeckelt wird an
+   *    dem, was das laufende Minuten-Fenster noch trägt (`SPACE_WAKE_BUDGET`,
+   *    frisch gelesen), weil ein Empfänger seit 1221b mehrere Geräte kostet.
+   *    Beides sitzt in `space-wake.ts`, nicht hier.
    */
   space: {
     targets: {
       how: "server-relay",
       why: "Ein Haus-Beitrag geht EINMAL in den Relay-Raum, der Server fächert auf. Bei drei Eingeladenen wäre ein Geräte-Fan-out richtig, bei einer Million ist er am Telefon des Absenders unmöglich — zwei Transporte sind hier die Lösung, nicht der Mangel. Ob der Relay die Fan-out-Stelle bleiben darf, liegt bei Aras (1641v).",
     },
-    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: 3 },
+    wake: { via: "wakeup", kind: "space", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "none",
       why: "Der Server puffert nicht (**S2**). Verpasstes holt der Knoten von den MITGLIEDERN, nicht vom Server. Und beim Absender wird nichts vorgemerkt: steht seine Kanal-Leitung nicht, nimmt der Sende-Weg die Nachricht gar nicht erst an — sie steht weder im Verlauf noch weckt sie jemanden, der Text bleibt im Eingabefeld und der Grund darunter (1686).",
