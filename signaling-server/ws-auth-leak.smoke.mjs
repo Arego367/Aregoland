@@ -13,10 +13,12 @@
 // Erwartung nach Fix:
 //   1. Verbindung MIT gültiger Signatur (`<id>auth<ts>`) → auth_ok enthält
 //      is_child, guardians, linked_children (inkl. Kind C), family_contacts.
-//   2. Verbindung OHNE Signatur → auth_ok enthält die sensiblen Felder NICHT,
-//      aber weiterhin die unsensiblen (fsk_stufe, nickname_self_edit). Seit 1377
-//      fehlt dort auch `statuses`/`keys` — eine Auskunft über ANDERE gibt es ohne
-//      Nachweis nicht (presence-answer-gate.smoke.mjs).
+//   2. Verbindung OHNE Signatur → auth_ok enthält die sensiblen Felder NICHT.
+//      Seit 1377 fehlt dort auch `statuses`/`keys` — eine Auskunft über ANDERE
+//      gibt es ohne Nachweis nicht (presence-answer-gate.smoke.mjs) —, und seit
+//      1314 auch `fsk_stufe`/`nickname_self_edit`: die beiden galten hier als
+//      „unsensibel", und die Stufe sagt genau das eine, was ein Fremder nicht
+//      erfahren darf — ob hinter dieser Kennung ein KIND steht (**R4**).
 //   3. Verbindung mit fremdem Public-Key / falscher Signatur → ebenfalls keine
 //      sensiblen Felder (Signatur passt nicht zur ID).
 //   4. Kind C (selbst-zertifizierend) weist sich über den eigenen Key aus.
@@ -137,7 +139,12 @@ try {
   assertEq(leak.guardians, undefined, 'unsigniert: KEINE guardians');
   assertEq(leak.linked_children, undefined, 'unsigniert: KEINE linked_children (287)');
   assertEq(leak.family_contacts, undefined, 'unsigniert: KEINE family_contacts');
-  assertTrue(typeof leak.fsk_stufe === 'number', 'unsigniert: fsk_stufe bleibt (unsensibel)');
+  // 1314: Hier stand „fsk_stufe bleibt (unsensibel)". Sie ist es nicht: eine
+  // unsignierte Anmeldung auf eine fremde Kind-Kennung antwortete `12`, dieselbe
+  // auf ein Erwachsenen-Konto `18` — wer eine Aregoland-ID kennt, erfuhr damit,
+  // ob ein Kind dahinter steht, bei einem Konto, das nie im Verzeichnis auftaucht.
+  assertEq(leak.fsk_stufe, undefined, 'unsigniert: KEINE fsk_stufe (1314, R4)');
+  assertEq(leak.nickname_self_edit, undefined, 'unsigniert: KEIN nickname_self_edit (1314)');
 
   // 3. Signatur mit FREMDEM Schlüssel, OHNE publicKeyJwk → wird gegen B's
   //    Verzeichnis-Schlüssel geprüft, passt nicht → kein Nachweis. (Ohne Key
@@ -155,11 +162,32 @@ try {
   //    über den mitgelieferten Public-Key aus (deriveDeviceIdFromJwk-Pfad) und
   //    sieht seinen eigenen is_child=true.
   console.log('--- Kind C verbindet MIT eigenem Schlüssel ---');
+  // 1314: Die Stufe kommt seit 1056b ausschliesslich aus der Datenbank — der
+  // Login liest sie, er meldet sie nicht. Also wird sie hier dort gesetzt, damit
+  // die Gegenprobe unten einen Wert hat, der sich vom Fehlen unterscheidet.
+  {
+    const s1 = new Database(TEST_DB);
+    s1.prepare(`UPDATE user_auth SET fsk_stufe = 12 WHERE device_id = ?`).run(C);
+    s1.close();
+  }
   const childAuth = await wsAuth(C, { fsk: 6, publicKeyJwk: childIdent.jwk, ...(await signWsAuth(childIdent)) });
   assertTrue(childAuth, 'auth_ok empfangen (Kind)');
   assertEq(childAuth.is_child, true, 'Kind signiert: is_child=true (Selbst-Zertifizierung)');
   assertTrue(Array.isArray(childAuth.guardians) && childAuth.guardians.includes(B.id),
     'Kind signiert: B in guardians');
+  assertEq(childAuth.fsk_stufe, 12, 'Kind signiert: es sieht seine EIGENE Stufe (1314)');
+
+  // 4b. 1314: Und derselbe Griff nach der Stufe des KINDES, von einer Sitzung,
+  //     die dessen Kennung nur behauptet — der gemessene Fall aus 1314e. Ein Kind
+  //     steht nie im Verzeichnis (**R4**); wer bloß seine Kennung kannte, erfuhr
+  //     hier, dass ein Kind dahinter steht, und in welcher Stufe. Die Gegenprobe
+  //     steht direkt darüber: derselbe Handshake mit Nachweis liefert die 6.
+  console.log('--- Angreifer verbindet auf die KIND-Kennung, ohne Nachweis ---');
+  const childLeak = await wsAuth(C, { fsk: 6 });
+  assertTrue(childLeak, '4b auth_ok empfangen (unsigniert auf die Kind-Kennung)');
+  assertEq(childLeak.fsk_stufe, undefined,
+    '4b KEINE Stufe — die 12 von eben bleibt zu, und damit, dass ein Kind dahinter steht (R4)');
+  assertEq(childLeak.is_child, undefined, '4b und wie gehabt kein is_child');
 
   // ── 374: SCHREIB-Seite — der Server hält KEINEN Schlüssel-Vorrat mehr ───────
   // Früher (283/288) setzte ein signierter Connect den persistenten Anker-

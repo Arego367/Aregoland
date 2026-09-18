@@ -229,7 +229,10 @@ try {
   const ohneNachweis = await authOnce(a, { proof: false });
   assertTrue(ohneNachweis !== null, '4 unsigniertes WS-auth wird trotzdem bestätigt (auth_ok kommt)');
   assertTrue(!ohneNachweis.al_id, '4 auth_ok ohne Nachweis trägt KEINE al_id');
-  assertEq(typeof ohneNachweis.fsk_stufe, 'number', '4 auth_ok liefert weiterhin die Stufe');
+  // 1314: Die Stufe kommt hier NICHT mehr mit — sie sagt, ob ein Kind hinter der
+  // Kennung steht (R4), und stand bis dahin neben der gerade geschlossenen AL-ID
+  // offen. Die Gegenprobe steht in ws-auth-leak.smoke.mjs.
+  assertEq(ohneNachweis.fsk_stufe, undefined, '4 auth_ok ohne Nachweis trägt auch KEINE Stufe');
 
   const mitNachweis = await authOnce(a);
   assertEq(mitNachweis?.al_id, alIdA, '5 auth_ok mit Nachweis trägt dieselbe al_id');

@@ -32328,7 +32328,12 @@ wss.on('connection', (ws, req) => {
       // SCHREIBT: eine bloß behauptete ID darf den Verwalter-Stand eines fremden
       // Kontos nicht anfassen.
       if (authOwner) healAccountGuardians(deviceId);
-      const authRows = db.exec(`SELECT nickname_self_edit FROM user_auth WHERE device_id = ?`, [deviceId]);
+      // 1314: read it only for the proven owner. The value goes out only in the
+      // proven branch of `auth_ok` below, so for a claimed id there is nothing to
+      // read it for — and a row that is never read cannot leak (**S12**).
+      const authRows = authOwner
+        ? db.exec(`SELECT nickname_self_edit FROM user_auth WHERE device_id = ?`, [deviceId])
+        : [];
       const nickSelfEdit = authRows.length && authRows[0].values.length ? !!authRows[0].values[0][0] : false;
       const { guardians } = getAccountGuardians(deviceId);
       const istKind = guardians.length > 0;
@@ -32428,11 +32433,33 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // Session erweitern. is_child/guardians bleiben IMMER auf der Session —
-      // das ist server-interner Routing-State (Kinderschutz-Pushes), nicht das,
-      // was zum Client geht.
-      session.is_child = istKind;
-      session.guardians = guardians;
+      // Session erweitern.
+      //
+      // 1314: These two carry the SEND side, and they hang on the proof.
+      //
+      // They used to be set for every connection, and the reason given was that
+      // they are server-internal routing state rather than something that goes to
+      // the client. That is true of what they ARE and it was the wrong conclusion:
+      // the three handlers that act in a person's name (`child_action_request`,
+      // `guardian_relay`, `child_profile_self_edit`) ask nothing but these two
+      // fields. A merely CLAIMED child id therefore got a session that counted as
+      // that child and knew its real guardians — and could send them an invented
+      // change in the child's name (measured, 1314e). Reading along is bad, acting
+      // in a child's name is worse (**R1**, **R2**).
+      //
+      // The lock sits HERE and not only at the three handlers, for the same reason
+      // as the one in front of `onlineUsers` (1247): these two fields ARE the send
+      // authority. A lock per handler would have to sit at every one of them, and
+      // the next new one would forget it. The handlers say it a second time all the
+      // same — `sendToProvenSessions` is the model: whoever loosens the lock here
+      // still has them, and the caller reads at the line that it is bound to a
+      // proof instead of having to derive it from this branch.
+      //
+      // An unproven connection therefore sends nothing in a person's name — and it
+      // does not do so silently: `auth_ok.proven` carries the state, the app shows
+      // it standing (`ProofMissingBanner`) and offers the way back (**P14**, 1247).
+      session.is_child = authOwner && istKind;
+      session.guardians = authOwner ? guardians : [];
 
       // Aufgabe 287: Sensible Felder (is_child, guardians, linked_children inkl.
       // Kind-Klarnamen/Spitznamen, family_contacts) gibt der WS-auth-Handshake —
@@ -32472,8 +32499,6 @@ wss.on('connection', (ws, req) => {
         type: 'auth_ok',
         device_id: deviceId,
         al_id,
-        fsk_stufe: fskStufe,
-        nickname_self_edit: nickSelfEdit,
         // 1377: Das Feld fehlt ohne Nachweis, statt leer dazustehen — dieselbe
         // Form wie `session_token`. Der Client liest es nur zusammen mit `keys`.
         ...(presenceSnapshot ? { statuses: presenceSnapshot.statuses } : {}),
@@ -32498,6 +32523,22 @@ wss.on('connection', (ws, req) => {
         // seinen gespeicherten Token darum nur, wenn hier wirklich einer steht.
         ...(sessionToken ? { session_token: sessionToken } : {}),
         ...(authOwner ? {
+          // 1314: `fsk_stufe` and `nickname_self_edit` stood outside this block
+          // and were read from the database for the CLAIMED id. Measured: an
+          // unsigned `auth` on a stranger's child id answered `fsk_stufe: 12`, the
+          // same on an adult account `18`. Whoever knew an Aregoland id learnt
+          // from it whether a CHILD is behind it — for an account that never
+          // appears in the directory. That is exactly the line **R4** draws.
+          //
+          // The fields are absent without proof, they do not stand there empty —
+          // same shape as `session_token` and `statuses`. Nothing shipped reads
+          // them from `auth_ok`: 1301b took the level out of this frame on purpose
+          // (a relayed frame can claim to be an `auth_ok`, **S17**), the app asks
+          // `/whoami` with an owner proof instead, and `nickname_self_edit` is read
+          // there too (ProfileScreen). The house helper gets neither and needs
+          // neither — it drops auth answers (`space-helper.ts`).
+          fsk_stufe: fskStufe,
+          nickname_self_edit: nickSelfEdit,
           is_child: istKind,
           guardians,
           // 1346: Trägt die Verwalterschaft? Ein unbestätigter Verwalter bleibt
@@ -32779,7 +32820,12 @@ wss.on('connection', (ws, req) => {
     // ── Kind-Aktion: Kind will etwas tun → Server leitet an Verwalter ──────
     if (msg.type === 'child_action_request') {
       const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
+      // 1314: only a PROVEN session. `is_child`/`guardians` already hang on the
+      // proof (auth branch) — said a second time here, on purpose, so this line
+      // does not depend on a decision made far away. Silently dropped (**S10**);
+      // the sender sees the standing proof notice (**P14**).
+      if (!session?.auth_owner) return;
+      if (!session.is_child || !session.guardians?.length) return;
 
       const requestId = `cr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const notify = JSON.stringify({
@@ -32834,7 +32880,12 @@ wss.on('connection', (ws, req) => {
     // approve-contact-Pfad (4.9/297) kommt nie ein Kontakt beim Kind durch.
     if (msg.type === 'guardian_relay') {
       const session = wsSessions.get(ws);
-      if (!session?.is_child || !session.guardians?.length) return;
+      // 1314: only a PROVEN session — same line as at `child_action_request`. The
+      // envelope stays sealed either way (812), but `child_id` and the fact that
+      // this child is reporting something lie open, and a claimed session must not
+      // put them in front of a stranger's guardians.
+      if (!session?.auth_owner) return;
+      if (!session.is_child || !session.guardians?.length) return;
       // Ein Umschlag pro Verwalter-Gerät. Deckel gegen Aufblähen: mehr Geräte als
       // hier kann eine Verwalter-Person real nicht haben.
       const sealed = Array.isArray(msg.sealed)
@@ -32854,9 +32905,25 @@ wss.on('connection', (ws, req) => {
 
     // ── Verwalter antwortet auf Kind-Aktion ──────────────────────────────────
     if (msg.type === 'child_action_response') {
+      const session = wsSessions.get(ws);
       const childId = String(msg.child_id ?? '');
       const approved = msg.approved === true;
       if (!childId) return;
+      // 1314: This frame asked for NOTHING — not a proof, and not whether the
+      // sender is a guardian of this child at all. Whoever knew a child's id sent
+      // it an invented approval of its guardian, and the child's app acted on it:
+      // that turns the child-protection mechanism itself into a tool against the
+      // child (**R1**, **R2**). It is no longer a disclosure, it is a remote
+      // control.
+      //
+      // Two questions, both of them: does the sender own the id it is speaking
+      // from, and is that id a guardian of this child? Read account-wide
+      // (`getAccountGuardians`) like every other guardian gate — a guardian's
+      // second device carries the relationship just as much (1046). Same shape as
+      // at `child_profile_sync` right below, and deliberately the same wording.
+      if (!session?.auth_owner) return;
+      const { v1: respV1, v2: respV2 } = getAccountGuardians(childId);
+      if (!isGuardianMatch(session.device_id, respV1, respV2)) return;
 
       const notify = JSON.stringify({
         type: 'child_action_response',

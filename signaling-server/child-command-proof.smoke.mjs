@@ -1,0 +1,192 @@
+// Smoke-Test Deckblatt 1314 Schritt H — im Namen eines Menschen handelt nur, wer
+// dessen Kennung nachgewiesen hat.
+//
+// BEFUND (Tester, 1314e, an einem laufenden Server nachgestellt). 1247 hat die
+// ZUSTELLUNG an den Nachweis gebunden; die Gegenrichtung blieb davon unberührt,
+// und sie ist die schärfere: mitlesen ist schlimm, im Namen eines Kindes handeln
+// ist schlimmer.
+//
+// Der Handshake setzte `session.is_child` und `session.guardians` aus der
+// Datenbank — ausdrücklich unabhängig vom Nachweis, mit der Begründung, das sei
+// server-interner Routing-State und nicht das, was zum Client geht. Das stimmt
+// für das, was die Felder SIND, und es war der falsche Schluss: die drei
+// Kind-Befehle fragen nichts als diese beiden Felder. Wer eine Kind-Kennung
+// behauptete, bekam also eine Sitzung, die als dieses Kind galt und dessen echte
+// Verwalter kannte — und schickte ihnen eine erfundene Meldung in seinem Namen.
+//
+// Der schärfste Einzelfall stand daneben: `child_action_response` fragte GAR
+// NICHT, ob der Absender Verwalter dieses Kindes ist. Wer eine Kind-Kennung
+// kannte, schickte ihm eine erfundene Zustimmung seines Verwalters — damit wird
+// die Kinderschutz-Mechanik selbst zum Werkzeug gegen das Kind (**R1**, **R2**).
+// Das ist keine Preisgabe mehr, sondern eine Fernsteuerung.
+//
+// WAS HIER FESTGENAGELT WIRD. Jeder Halt trägt seine Gegenprobe im selben Lauf:
+// neben der Abwesenheit steht immer, dass derselbe Rahmen vom echten Absender
+// ankommt. Und die Empfänger sind durchweg NACHGEWIESEN — was hier nicht ankommt,
+// hält also dieser Riegel auf und nicht der aus 1247.
+//   H1 `child_action_request` von einer behaupteten Kind-Sitzung
+//   H2 `guardian_relay` von einer behaupteten Kind-Sitzung
+//   H3 `child_profile_self_edit` von einer behaupteten Kind-Sitzung (1859)
+//   H4 `child_action_response` von einer behaupteten Verwalter-Sitzung
+//   H5 `child_action_response` von einem NACHGEWIESENEN Fremden — der Nachweis
+//      allein genügt nicht, die Verwalterschaft wird eigens gefragt
+//   H6 Gegenprobe: der echte, nachgewiesene Verwalter kommt durch
+//
+// Lauf: node signaling-server/child-command-proof.smoke.mjs
+
+import { spawn } from 'child_process';
+import { unlinkSync, existsSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+import { WebSocket } from './websocket-client.js';
+import { makeIdentity, makeChildIdentity, signChildLink, signWsAuth } from './test-child-identity.mjs';
+import { smokePort } from './test-port.mjs';
+import { smokeDbPath } from './test-db.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const TEST_DB = smokeDbPath('child-command-proof-smoke.db');
+const TEST_PORT = await smokePort();
+const BASE = `http://127.0.0.1:${TEST_PORT}`;
+const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
+
+for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+  try { if (existsSync(p)) unlinkSync(p); } catch {}
+}
+
+const server = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
+  env: { ...process.env, DB_PATH: TEST_DB, PORT: TEST_PORT, NODE_ENV: 'test', S3_BUCKET: '' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const serverOutput = [];
+server.stdout.on('data', (b) => serverOutput.push(b.toString()));
+server.stderr.on('data', (b) => serverOutput.push(b.toString()));
+let serverExit = null;
+server.on('exit', (code, signal) => { serverExit = { code, signal }; });
+
+async function waitForReady(timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (serverExit) throw new Error(`Server beim Start beendet (code=${serverExit.code}, signal=${serverExit.signal})`);
+    try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('server not ready');
+}
+function assertEq(a, e, label) {
+  if (a !== e) throw new Error(`FAIL ${label}: expected ${JSON.stringify(e)}, got ${JSON.stringify(a)}`);
+  console.log(`  ok: ${label} = ${JSON.stringify(a)}`);
+}
+async function post(path, body) {
+  const r = await fetch(`${BASE}${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  return { status: r.status, json: await r.json().catch(() => null) };
+}
+
+/** `identity = null` = der Angreifer: er BEHAUPTET die Kennung nur. */
+class Leitung {
+  constructor(id, identity = null) { this.id = id; this.identity = identity; this.events = []; this.ws = null; }
+  async connect() {
+    this.ws = new WebSocket(WS_URL);
+    await new Promise((r, j) => { this.ws.once('open', r); this.ws.once('error', j); });
+    this.ws.on('message', (raw) => { try { this.events.push(JSON.parse(raw.toString())); } catch {} });
+    const proof = this.identity ? { publicKeyJwk: this.identity.jwk, ...(await signWsAuth(this.identity)) } : {};
+    this.ws.send(JSON.stringify({ type: 'auth', deviceId: this.id, hideOnlineStatus: true, ...proof }));
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  send(obj) { this.ws.send(JSON.stringify(obj)); }
+  zahl(type) { return this.events.filter((e) => e.type === type).length; }
+  close() { try { this.ws?.close(); } catch {} }
+}
+const settle = () => new Promise((r) => setTimeout(r, 400));
+
+let failed = false;
+try {
+  await waitForReady();
+  console.log('server ready');
+
+  const verwalter = await makeIdentity();
+  const kind = await makeChildIdentity();
+  const fremder = await makeIdentity();
+  assertEq((await post('/child-link', await signChildLink(kind, verwalter))).status, 200,
+    'Aufbau: Kind ist verknüpft');
+
+  // BEIDE Empfänger sind nachgewiesen — was hier nicht ankommt, hält der
+  // Sende-Riegel auf und nicht der Zustell-Riegel aus 1247.
+  const empfVerwalter = new Leitung(verwalter.id, verwalter); await empfVerwalter.connect();
+  const empfKind = new Leitung(kind.id, kind); await empfKind.connect();
+
+  const falschesKind = new Leitung(kind.id); await falschesKind.connect();
+  const falscherVerwalter = new Leitung(verwalter.id); await falscherVerwalter.connect();
+  const echterFremder = new Leitung(fremder.id, fremder); await echterFremder.connect();
+
+  // Vorprobe: die behauptete Anmeldung wird bestätigt — sie wird nicht abgewiesen,
+  // sie darf nur nichts. Sonst maße dieser Lauf eine zugefallene Leitung.
+  assertEq(falschesKind.events.find((e) => e.type === 'auth_ok')?.proven, false,
+    'Vorprobe: die behauptete Sitzung steht, und sie weiß, dass sie unbewiesen ist (P14)');
+  assertEq(echterFremder.events.find((e) => e.type === 'auth_ok')?.proven, true,
+    'Vorprobe: der Fremde ist wirklich nachgewiesen (sein Halt unten misst die Verwalterschaft)');
+
+  // ── H1 `child_action_request` ──────────────────────────────────────────────
+  falschesKind.send({ type: 'child_action_request', action: 'kontakt', details: 'erfunden' });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_action_request'), 0,
+    'H1 die behauptete Kind-Sitzung erreicht die echten Verwalter NICHT');
+  assertEq(falschesKind.zahl('child_action_pending'), 0,
+    'H1 und sie bekommt auch keine Quittung (S10: still abgewiesen)');
+  empfKind.send({ type: 'child_action_request', action: 'kontakt', details: 'echt' });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_action_request'), 1,
+    'H1 Gegenprobe: das echte Kind erreicht sie');
+
+  // ── H2 `guardian_relay` ────────────────────────────────────────────────────
+  falschesKind.send({ type: 'guardian_relay', sealed: ['umschlag-erfunden'] });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_guardian_relay'), 0,
+    'H2 die behauptete Kind-Sitzung bekommt keine Brücke zu den Verwaltern');
+  empfKind.send({ type: 'guardian_relay', sealed: ['umschlag-echt'] });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_guardian_relay'), 1,
+    'H2 Gegenprobe: das echte Kind bekommt sie');
+
+  // ── H3 `child_profile_self_edit` ───────────────────────────────────────────
+  falschesKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Erfunden' } });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_profile_self_edit'), 0,
+    'H3 die behauptete Kind-Sitzung ändert nichts im Namen des Kindes');
+  empfKind.send({ type: 'child_profile_self_edit', profile: { nickname: 'Echt' } });
+  await settle();
+  assertEq(empfVerwalter.zahl('child_profile_self_edit'), 1,
+    'H3 Gegenprobe: das echte Kind kommt durch');
+
+  // ── H4/H5 `child_action_response` ──────────────────────────────────────────
+  falscherVerwalter.send({ type: 'child_action_response', child_id: kind.id, approved: true, action: 'kontakt' });
+  await settle();
+  assertEq(empfKind.zahl('child_action_response'), 0,
+    'H4 die behauptete Verwalter-Sitzung schickt dem Kind KEINE erfundene Zustimmung');
+
+  echterFremder.send({ type: 'child_action_response', child_id: kind.id, approved: true, action: 'kontakt' });
+  await settle();
+  assertEq(empfKind.zahl('child_action_response'), 0,
+    'H5 auch ein NACHGEWIESENER Fremder nicht — der Nachweis allein ist nicht die Verwalterschaft');
+
+  // ── H6 Gegenprobe ─────────────────────────────────────────────────────────
+  empfVerwalter.send({ type: 'child_action_response', child_id: kind.id, approved: true, action: 'kontakt' });
+  await settle();
+  assertEq(empfKind.zahl('child_action_response'), 1,
+    'H6 Gegenprobe: der echte, nachgewiesene Verwalter kommt durch');
+
+  for (const l of [empfVerwalter, empfKind, falschesKind, falscherVerwalter, echterFremder]) l.close();
+  console.log('\nOK — im Namen eines Menschen handelt nur, wer dessen Kennung nachgewiesen hat.');
+} catch (e) {
+  failed = true;
+  console.error('\n' + (e?.stack || e));
+  if (serverOutput.length) console.error('--- Server-Ausgabe ---\n' + serverOutput.join(''));
+} finally {
+  server.kill();
+  await new Promise((r) => setTimeout(r, 200));
+  for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
+    try { if (existsSync(p)) unlinkSync(p); } catch {}
+  }
+  process.exit(failed ? 1 : 0);
+}
