@@ -195,6 +195,17 @@ function readAll(): Record<string, SpaceChatMessage[]> {
   }
 }
 
+/**
+ * So viele Nachrichten behaelt ein Kanal lokal hoechstens — die juengsten.
+ *
+ * 1646be: Die Zahl stand nur als Literal in `saveSpaceChatMessage`. Sie wird
+ * jetzt auch am Nachhol-Weg gebraucht: ein Geraet an diesem Deckel darf nichts
+ * unterhalb seiner aeltesten Nachricht mehr anfordern, sonst holt es bei jeder
+ * Runde 50 und verliert dabei 50 andere (`gapWantFrom`, gossip.ts). Zwei
+ * Literale waeren zwei Zahlen, die auseinanderlaufen (**A22**).
+ */
+export const SPACE_CHAT_HISTORY_KEEP = 500;
+
 export function loadSpaceChatMessages(channelId: string): SpaceChatMessage[] {
   return readAll()[channelId] ?? [];
 }
@@ -353,7 +364,7 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
   // parallel laufender Empfang die Nachricht inzwischen abgelegt haben.
   if (containsMessage(msgs, stored)) return true;
   msgs.push(stored);
-  const capped = msgs.slice(-500);
+  const capped = msgs.slice(-SPACE_CHAT_HISTORY_KEEP);
   all[channelId] = capped;
   if (writeLocal(SPACE_CHATS_KEY, JSON.stringify(all))) {
     dispatchSpaceChatsChanged(channelId);

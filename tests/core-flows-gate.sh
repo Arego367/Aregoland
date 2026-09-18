@@ -2207,6 +2207,27 @@ SMOKE_TESTS=(
   # zweiter Anlauf am letzten abgelegten Teil aufsetzt statt bei 0. Ohne den
   # Test faellt eine gerissene Wiederaufnahme erst bei einer 100-GB-Datei auf.
   tests/space-chat-large-file.smoke.mjs
+  # HAUS-CHAT — luecken-faehiges Nachholen (gossip.ts, 1646be). Das Nachholen
+  # hing an EINER Hochwasser-Marke: der Digest sagte „mein juengstes ist X", die
+  # Mitglieder antworteten mit `filter(t > X).slice(0, 50)`. Gemessen (1641u):
+  # bei 500 Verpassten kamen die AELTESTEN 50; es heilte ueber wiederholtes
+  # Oeffnen, bis EINE Live-Nachricht dazwischenkam — dann stand es fuer immer
+  # (1..200 und 601, eine Zahl kann keine Luecke ausdruecken), waehrend der
+  # Ungelesen-Punkt ausging (**P16**). Gefragt wird jetzt nach KENNUNG
+  # (Abdruecke ueber die `id`) statt nach Stand. Der Test faehrt die ECHTEN
+  # Funktionen ueber die drei gemessenen Verfassungen, und jede davon ZWEIMAL:
+  # einmal neu, einmal mit der alten Marke — die alte MUSS scheitern, sonst
+  # misst der Test sich selbst. Dazu S15 (der Bestand traegt kein neues Feld und
+  # nimmt trotzdem teil), der Warte-Puffer, die Nutzer-Grenze als „will ich
+  # nicht" statt „habe ich schon", der lokale Verlaufs-Deckel ohne Kreislauf und
+  # die Grenzen der Liste von draussen. Gegenprobe vor dem Eintragen (jede
+  # Grenze einzeln entschaerft, jedes Mal rot, Ruecksetzung je Mutant mit `diff`
+  # geprueft): Auswahl aelteste-zuerst -> 7 rot; Abdruckliste ignoriert -> 11
+  # rot; Untergrenze ignoriert -> 3 rot; Verlaufs-Deckel in `gapWantFrom` weg ->
+  # „kommt zum Stillstand" rot; Nutzer-Grenze weg -> 4 rot; Abdruck-Bau behaelt
+  # die aeltesten -> 2 rot; Laengen-Deckel der Liste weg -> „ueber dem Deckel"
+  # rot; Laengen-Deckel der Untergrenze weg -> 1 rot. Ohne Browser, Millisekunden.
+  tests/gap-backfill.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
   # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-
   # Lesevorgaenge + AES-GCM je Medien-Nachricht, seit die Bytes wieder mitreisen).

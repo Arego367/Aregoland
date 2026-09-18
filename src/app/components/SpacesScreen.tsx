@@ -86,7 +86,7 @@ import { listSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type Spa
 import { toDateStr, parseDate } from "@/app/lib/calendar-grid";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { loadSubscriptions, subscribeToSpaceCalendar, unsubscribeFromSpaceCalendar, broadcastSpaceCalendar, subscribeSubscriptionsChanged, isChildCalendarSubscribeRequiresApproval, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapBackfill, parseHaveSketch, parseWantFrom, gapWantFrom, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
 import CodeReadout from "./CodeReadout";
@@ -150,6 +150,7 @@ import {
   removePendingDecrypt,
   admitToPendingDecrypt,
   isSpaceChatMessageStored,
+  SPACE_CHAT_HISTORY_KEEP,
 } from "@/app/lib/space-chats";
 import { hasMedia, deleteChatMedia } from "@/app/lib/chat-media";
 import {
@@ -5919,6 +5920,70 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         : undefined,
     });
 
+    // ── 1646be: Nachfragen nach Kennung statt nach Stand ────────────────────
+    //
+    // Der Digest sagt nicht mehr „mein juengstes ist X", sondern „das hier habe
+    // ich" — eine Liste von Abdruecken ueber die Nachrichten-Kennungen. Nur so
+    // laesst sich eine LUECKE ausdruecken; eine Marke ist eine Zahl, und eine Zahl
+    // kann es nicht (Begruendung und die drei Verlust-Wege in gossip.ts).
+    //
+    // Gezaehlt wird Verlauf UND Warte-Puffer: eine Nachricht, die angekommen ist,
+    // deren Sender-Schluessel aber fehlt, IST da — sonst wuerde sie bei jeder
+    // Runde erneut angefordert und belegte die Plaetze der wirklich fehlenden.
+    //
+    // FRISCH GELESEN, nicht `existingMsgs`: eine Nachfrage in Runde n muss das
+    // mitzaehlen, was Runde n-1 gebracht hat.
+    const heldForDigest = () => [
+      ...loadSpaceChatMessages(channel.id),
+      ...loadPendingDecrypt(channel.id),
+    ];
+    let digestRounds = 0;
+    let digestHeldCount = -1;
+    let followUpTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const sendDigest = () => {
+      if (!identity || ws.readyState !== WebSocket.OPEN) return;
+      const held = heldForDigest();
+      // 869: Die vom Nutzer gewaehlte Verlaufs-Grenze. Sie ist jetzt `wantFrom` —
+      // eine Untergrenze dessen, was GEWUENSCHT ist. Frueher wurde sie in die
+      // Marke gefaltet und behauptete damit „habe ich schon"; gemessen fehlten so
+      // 300 Beitraege dauerhaft in der Mitte. Fuer Empfaenger auf altem Stand
+      // bleibt das Falten unten stehen — sie kennen `wantFrom` nicht.
+      const floor = restoreHistoryFloor();
+      const digest = buildDigest(channel.id, loadSpaceChatMessages(channel.id), identity.deviceId, {
+        held,
+        wantFrom: gapWantFrom(held, floor, SPACE_CHAT_HISTORY_KEEP),
+      });
+      if (floor && (!digest.lastMessageTimestamp || floor > digest.lastMessageTimestamp)) {
+        digest.lastMessageTimestamp = floor;
+      }
+      digestHeldCount = held.length;
+      ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
+    };
+
+    /**
+     * Noch einmal fragen, nachdem ein Nachhol-Schub verarbeitet ist.
+     *
+     * Ohne das schliesst sich eine Luecke von 500 erst ueber zehn Kanal-Besuche —
+     * der 50er-Deckel je Antwort darf bleiben, aber wiederholtes Fragen muss die
+     * Luecke am Ende WIRKLICH schliessen (**P5**). Drei Riegel, damit daraus kein
+     * Sturm wird: der Abstand liegt ueber der Sperrzeit jedes Antwortenden (sonst
+     * verwerfen ihn alle), die Zahl der Runden ist gedeckelt, und gefragt wird nur
+     * weiter, wenn wirklich etwas dazugekommen ist — ein Gegenueber, das immer
+     * dasselbe schickt, beendet die Kette von selbst.
+     */
+    const scheduleFollowUpDigest = () => {
+      if (digestRounds >= DIGEST_MAX_ROUNDS) return;
+      if (followUpTimer) clearTimeout(followUpTimer);
+      followUpTimer = setTimeout(() => {
+        followUpTimer = null;
+        if (ws.readyState !== WebSocket.OPEN) return;
+        if (heldForDigest().length <= digestHeldCount) return;
+        digestRounds++;
+        sendDigest();
+      }, DIGEST_FOLLOWUP_MS);
+    };
+
     // 1273 Schritt A: Diese Leitung meldete sich NIE an — sie ging auf und trat
     // sofort dem Raum bei. Der Server hängt aber beide Riegel dieses Raums hinter
     // die Sitzung (Haus-Bann 1208, Kanal-Erlaubnisliste 182k); ohne Sitzung lief
@@ -5929,25 +5994,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       ws.send(JSON.stringify({ type: "join", roomId }));
       void retryPendingDecrypt();
       // Offline Catch-up: Digest senden
-      if (identity) {
-        const digest = buildDigest(channel.id, existingMsgs, identity.deviceId);
-        // 869: Beim Neuverbinden hat der Nutzer gewählt, wie weit zurück Verlauf
-        // zurückkommen soll. Der Kanal-Verlauf kommt NICHT über den Geräte-
-        // Abgleich, sondern per Digest von den Mitgliedern — die Grenze muss
-        // hier also selbst gezogen werden: der Digest behauptet frühestens den
-        // gewählten Zeitpunkt als „habe ich schon", und die Gegenseite schickt
-        // nur Jüngeres. Der spätere der beiden Zeitpunkte gewinnt, damit die
-        // Grenze niemals Verlauf verdeckt, den dieses Gerät ohnehin schon hat.
-        const floor = restoreHistoryFloor();
-        if (floor && (!digest.lastMessageTimestamp || floor > digest.lastMessageTimestamp)) {
-          digest.lastMessageTimestamp = floor;
-        }
-        setTimeout(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "space-chat-digest", ...digest }));
-          }
-        }, 300);
-      }
+      setTimeout(sendDigest, 300);
       // 870: Angefangene große Dateien fortsetzen. Ohne das bliebe eine
       // Übertragung, die beim Schließen der App lief, für immer stehen — die
       // abgelegten Teile liegen ja noch da, es fragt nur niemand mehr nach.
@@ -6046,7 +6093,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               try {
                 if (ws.readyState !== WebSocket.OPEN) return;
                 const myMsgs = loadSpaceChatMessages(channel.id);
-                const missing = computeBackfill(myMsgs, data.lastMessageTimestamp);
+                // 1646be: Traegt der Digest eine Abdrucks-Liste, wird nach
+                // KENNUNG geantwortet — geschickt wird, was darin fehlt, egal wo
+                // im Verlauf es sitzt. Fehlt sie (Anfragender auf altem Stand
+                // oder Liste unbrauchbar/ueberlang), gilt die alte Marke weiter;
+                // einen Stichtag gibt es nicht.
+                const haveSet = parseHaveSketch(data.have);
+                const missing = haveSet
+                  ? computeGapBackfill(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
+                  : computeBackfill(myMsgs, data.lastMessageTimestamp);
                 if (missing.length === 0) return;
                 // 664: Der lokale Verlauf liegt als Klartext — vor dem Versand
                 // ueber den Relay jede Nachricht neu versiegeln (fail-closed:
@@ -6068,6 +6123,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // Nachricht im Speicher statt aller 50. Der Empfaenger merkt
                 // nichts: er verarbeitet `messages` je Frame, das Feld bleibt eine
                 // Liste (auch fuer Alt-Clients).
+                //
+                // 1646be: Ein Ausgelassener (kein Sender-Schluessel → `null`)
+                // kostet einen der 50 Plaetze, blockiert aber nichts mehr — es
+                // gibt keine Marke, die ueber ihn hinwegrueckt. Er steht in
+                // keinem Abdruck, die naechste Runde findet ihn also wieder, und
+                // geschlossen wird die Stelle, sobald ein Mitglied mit dem
+                // Schluessel antwortet (Begruendung bei `computeGapBackfill`).
                 for (const m of missing) {
                   const w = await backfillWireFor(m);
                   if (!w) continue;
@@ -6121,7 +6183,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const enqueued = backfillReceiveLimiter.enqueue(
             batch,
             (m) => (m?.enc?.ct?.length ?? 0) + (m?.mls?.msg?.length ?? 0),
-            (m) => processIncomingMsg(m),
+            // 1646be: Nach jedem verarbeiteten Stueck die naechste Runde
+            // vormerken (der Timer wird dabei zurueckgesetzt, es feuert also eine
+            // Runde nach dem LETZTEN Stueck). Ob wirklich gefragt wird, entscheidet
+            // der Fortschritts-Blick dort.
+            async (m) => { await processIncomingMsg(m); scheduleFollowUpDigest(); },
           );
           if (!enqueued) {
             console.warn("[space-chat] dropping backfill batch — receive queue saturated", { channelId: channel.id });
@@ -6132,6 +6198,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
 
     ws.onerror = () => ws.close();
+    // 1646be: Die vorgemerkte Nachfrage gehoert dieser Leitung — mit ihr endet sie.
+    ws.onclose = () => {
+      if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
+    };
     wsRef.current = ws;
 
     // 1175c: Sender-Key reconcilen, sobald der Channel offen ist — eigenes

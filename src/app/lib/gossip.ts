@@ -226,21 +226,36 @@ export interface ChatDigest {
   lastMessageTimestamp: string | null;
   messageCount: number;
   requesterId: string;
+  /** 1646be: Abdruecke ueber die Kennungen dessen, was dieses Geraet hat. */
+  have?: string;
+  /** 1646be: Untergrenze dessen, was gewuenscht ist (nicht: was vorhanden ist). */
+  wantFrom?: string | null;
 }
 
 export function buildDigest(
   channelId: string,
   messages: { id: string; timestamp: string }[],
   requesterId: string,
+  /**
+   * 1646be: Die Luecken-faehige Haelfte. Fehlt sie, entsteht der Digest von
+   * frueher — die alten Felder stehen unveraendert daneben, damit ein
+   * Empfaenger auf altem Stand weiter antworten kann.
+   */
+  gap?: { held: readonly { id: string; timestamp: string }[]; wantFrom: string | null },
 ): ChatDigest {
   const last = messages.length > 0 ? messages[messages.length - 1] : null;
-  return {
+  const digest: ChatDigest = {
     channelId,
     lastMessageId: last?.id ?? null,
     lastMessageTimestamp: last?.timestamp ?? null,
     messageCount: messages.length,
     requesterId,
   };
+  if (gap) {
+    digest.have = buildHaveSketch(gap.held);
+    digest.wantFrom = gap.wantFrom;
+  }
+  return digest;
 }
 
 export function computeBackfill<T extends { id: string; timestamp: string }>(
@@ -257,6 +272,219 @@ export function computeBackfill<T extends { id: string; timestamp: string }>(
 
 export function randomBackfillDelay(): number {
   return BACKFILL_DELAY_MIN + Math.random() * (BACKFILL_DELAY_MAX - BACKFILL_DELAY_MIN);
+}
+
+// ── Nachfragen nach Kennung statt nach Stand (1646be) ───────────────────────
+//
+// Die Hochwasser-Marke oben (`computeBackfill`) beantwortet „was ist juenger als
+// X?". Eine Marke ist eine ZAHL, und eine Zahl kann keine Luecke ausdruecken: hat
+// ein Geraet 1..200 und 601, sagt seine Marke „601" und alles dazwischen ist fuer
+// immer weg. Gemessen (1641u): 500 Verpasste → die AELTESTEN 50 kommen, die
+// neuesten 450 fehlen; es heilt ueber wiederholtes Oeffnen, bis EINE Live-
+// Nachricht dazwischenkommt — dann steht es. Und der Ungelesen-Punkt geht in
+// genau dem Moment aus, in dem der Verlust endgueltig wird (**P16**).
+//
+// Der Umbau tauscht die Frage aus, nicht die Zahl: der Anfragende sagt nicht
+// mehr, WIE WEIT er ist, sondern WAS er hat — eine Liste von Abdruecken ueber die
+// Nachrichten-Kennungen. Der Antwortende schickt, was in dieser Liste FEHLT.
+// Abwesenheit ist damit die Frage, und Abwesenheit kann eine Luecke ausdruecken,
+// egal wo sie liegt und was seither live ankam.
+//
+// DREI SACHEN FALLEN DAMIT ZUSAMMEN WEG, alle drei am selben Ort gemessen:
+//  (1) Die Luecke in der Mitte — sie steht schlicht nicht in der Liste.
+//  (2) Der ausgelassene Beitrag (fehlender Sender-Schluessel beim Antwortenden,
+//      `buildBackfillWire` → null): es gibt keine Marke mehr, die darueber
+//      hinwegruecken koennte. Er bleibt fehlend, bis ein Mitglied mit dem
+//      Schluessel antwortet.
+//  (3) Die vom Nutzer gewaehlte Verlaufs-Grenze behauptete „habe ich schon" und
+//      verdeckte damit 300 Beitraege dauerhaft. Sie ist jetzt `wantFrom` — eine
+//      Untergrenze dessen, was GEWUENSCHT ist, und keine Behauptung mehr darueber,
+//      was vorhanden ist.
+//
+// **S15 ohne Umzug.** Die Abdruecke rechnen ueber die `id`, die JEDE gespeicherte
+// Nachricht schon traegt. Kein neues Feld am Beitrag, keine Wanderung, kein
+// Schnitt: was heute auf einem Geraet liegt, nimmt ab dem ersten Start teil.
+//
+// **Alt und neu nebeneinander.** Der Digest traegt die alten Felder unveraendert
+// weiter; ein Empfaenger auf altem Stand antwortet wie bisher (seine Antwort ist
+// hoechstens ueberfluessig, der Empfangsweg entdoppelt ueber die `id`). Ein
+// Empfaenger auf neuem Stand nimmt `have`, wenn es da ist, und faellt sonst auf
+// die Marke zurueck. Kein Stichtag.
+
+/** Hex-Zeichen je Abdruck — 12 = 48 Bit. */
+export const HAVE_FP_CHARS = 12;
+
+/**
+ * Obergrenze fuer die Zahl der Abdruecke in einem Digest.
+ *
+ * Bewusst ueber dem, was ein Geraet je halten kann: der Kanal-Verlauf ist lokal
+ * auf `SPACE_CHAT_HISTORY_KEEP` (500) gedeckelt, dazu der Warte-Puffer. Der
+ * Deckel hier ist also ein Ventil gegen einen Rahmen von draussen, keine Grenze,
+ * die im Betrieb beisst — 1000 Abdruecke sind 12 000 Zeichen.
+ */
+export const DIGEST_HAVE_MAX = 1000;
+
+// Der Abstand zwischen zwei Nachfragen (`DIGEST_FOLLOWUP_MS`) haengt an der
+// Sperrzeit der Backfill-Bremse und steht darum bei ihr (weiter unten).
+
+/**
+ * Wie oft eine Leitung hoechstens nachfragt.
+ *
+ * `DIGEST_MAX_ROUNDS * BACKFILL_MAX` liegt ueber dem lokalen Verlaufs-Deckel —
+ * mehr als das kann ein Geraet ohnehin nicht halten. Der Deckel ist der Riegel
+ * gegen eine Endlos-Schleife an einem Gegenueber, das immer dasselbe schickt;
+ * dass ueberhaupt nachgefragt wird, haengt zusaetzlich am Fortschritt (der
+ * Aufrufer fragt nur weiter, wenn wirklich etwas dazugekommen ist).
+ */
+export const DIGEST_MAX_ROUNDS = 12;
+
+/** FNV-1a, 32 Bit, mit waehlbarem Startwert. */
+function fnv1a32(input: string, basis: number): number {
+  let h = basis >>> 0;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * Der Abdruck einer Nachrichten-Kennung — 48 Bit als 12 Hex-Zeichen.
+ *
+ * Zwei FNV-1a-Laeufe mit verschiedenem Startwert, davon 32 + 16 Bit. Kein
+ * Krypto-Hash und keiner noetig: der Abdruck schuetzt nichts, er spart Bytes.
+ * Was er koennen muss, ist NICHT zufaellig „du hast das schon" zu sagen — die
+ * Zahl dazu ist die Wahrscheinlichkeit, dass eine bestimmte FEHLENDE Nachricht
+ * auf einen der hoechstens 1000 gemeldeten Abdruecke faellt: 1000 / 2^48, also
+ * rund 4 * 10^-12. Die Geburtstags-Schranke ist hier die falsche Zahl — eine
+ * Kollision ZWEIER gehaltener Nachrichten kostet nichts, sie meldet nur denselben
+ * Abdruck doppelt.
+ *
+ * Synchron und ohne `crypto.subtle`: das hier laeuft ueber den ganzen Verlauf bei
+ * jedem Kanal-Oeffnen (**P10**), und `crypto.subtle.digest` ist asynchron.
+ */
+export function haveFingerprint(id: string): string {
+  const a = fnv1a32(id, 0x811c9dc5);
+  const b = fnv1a32(id, 0x9e3779b9);
+  return a.toString(16).padStart(8, "0") + (b & 0xffff).toString(16).padStart(4, "0");
+}
+
+/**
+ * Die Abdrucks-Liste ueber das, was dieses Geraet HAT — Verlauf UND Warte-Puffer.
+ *
+ * Der Warte-Puffer gehoert dazu: eine Nachricht, die angekommen ist, deren
+ * Sender-Schluessel aber noch fehlt, IST da. Ohne sie wuerde sie bei jeder
+ * Nachfrage erneut angefordert und blockierte die 50 Plaetze fuer immer.
+ *
+ * Ueber dem Deckel bleiben die JUENGSTEN — das ist die Haelfte, die ein
+ * Zurueckkehrender sucht, und die einzige, die sein Speicher auch halten kann.
+ */
+export function buildHaveSketch(held: readonly { id: string; timestamp: string }[]): string {
+  const newestFirst = [...held].sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
+  const seen = new Set<string>();
+  for (const m of newestFirst) {
+    if (seen.size >= DIGEST_HAVE_MAX) break;
+    seen.add(haveFingerprint(m.id));
+  }
+  return [...seen].join("");
+}
+
+/**
+ * Die Abdrucks-Liste eines fremden Digests lesen — oder `null`, wenn sie fehlt
+ * oder nicht passt (dann faellt der Aufrufer auf die alte Marke zurueck).
+ *
+ * `data.have` kommt ungeprueft von draussen: der Relay reicht Digest-Frames roh
+ * an alle Raum-Peers durch. Die Laengen-Pruefung steht VOR dem Zerlegen — ein
+ * Rahmen darf bis an die Relay-Decke (~100 MiB) reichen, und daraus eine Menge
+ * zu bauen waere genau die Rechen-Bombe, gegen die die Empfangs-Bremse daneben
+ * steht. `.length` kostet nichts.
+ */
+export function parseHaveSketch(raw: unknown): Set<string> | null {
+  // Die LEERE Liste ist eine Aussage und kein Fehlen: „ich habe nichts". Sie
+  // muss von „kein Digest-Teil dabei" (Anfragender auf altem Stand → `null`,
+  // alte Marke) unterscheidbar bleiben, sonst bekaeme ein frisches Geraet die
+  // Antwort der alten Bauform statt der neuen.
+  if (typeof raw !== "string") return null;
+  if (raw.length > DIGEST_HAVE_MAX * HAVE_FP_CHARS) return null;
+  if (raw.length % HAVE_FP_CHARS !== 0) return null;
+  if (!/^[0-9a-f]*$/.test(raw)) return null;
+  const out = new Set<string>();
+  for (let i = 0; i < raw.length; i += HAVE_FP_CHARS) out.add(raw.slice(i, i + HAVE_FP_CHARS));
+  return out;
+}
+
+/** Die `wantFrom`-Untergrenze eines fremden Digests lesen. */
+export function parseWantFrom(raw: unknown): string | null {
+  // Ein ISO-Zeitstempel ist keine 40 Zeichen lang; alles darueber ist kein
+  // Zeitpunkt, sondern eine Zeichenkette, die je Nachricht verglichen wuerde.
+  return typeof raw === "string" && raw.length > 0 && raw.length <= 40 ? raw : null;
+}
+
+/**
+ * Die Untergrenze dessen, was dieses Geraet ueberhaupt WILL.
+ *
+ * Zwei Gruende, und beide sind keine Behauptung ueber Vorhandenes:
+ *  * Der Nutzer hat eine Verlaufs-Grenze gewaehlt (`floor`) — darunter soll
+ *    nichts kommen. Frueher wurde sie in die Marke gefaltet und behauptete damit
+ *    „habe ich schon"; das war der dritte Verlust-Weg.
+ *  * Das Geraet ist am lokalen Verlaufs-Deckel. Was unter seiner aeltesten
+ *    gehaltenen Nachricht liegt, kann es gar nicht behalten — es anzufordern
+ *    hiesse, bei jeder Runde 50 zu holen und 50 andere zu verlieren.
+ *
+ * Unter dem Deckel steht KEINE Untergrenze aus dem Bestand: ein Geraet, das
+ * wenig hat, soll ueber wiederholtes Fragen ruecklaeufig auffuellen duerfen.
+ */
+export function gapWantFrom(
+  held: readonly { timestamp: string }[],
+  floor: string | null,
+  keepLimit: number,
+): string | null {
+  let from: string | null = null;
+  if (held.length >= keepLimit) {
+    for (const m of held) if (from === null || m.timestamp < from) from = m.timestamp;
+  }
+  if (floor && (from === null || floor > from)) from = floor;
+  return from;
+}
+
+/**
+ * Was dem Anfragenden fehlt — JUENGSTE zuerst ausgewaehlt, aelteste zuerst
+ * geschickt.
+ *
+ * Die Auswahl laeuft von hinten: ein Zurueckkehrender will das Neueste zuerst,
+ * und genau das war der gemessene Fehler der Marke (bei 500 Verpassten kamen die
+ * AELTESTEN 50, was aussah wie „danach hat halt keiner mehr geschrieben").
+ * Geschickt wird die Auswahl dann in Zeitfolge, damit der Verlauf beim
+ * Empfaenger in Ordnung waechst.
+ *
+ * WAS MIT UNVERSIEGELBAREN IST. Der Sendeweg laesst aus, was er nicht versiegeln
+ * kann (fehlender Sender-Schluessel → `buildBackfillWire` gibt `null`); die
+ * Auswahl hier weiss davon nichts. Ein solcher Beitrag kostet also einen der 50
+ * Plaetze — aber er BLOCKIERT nichts: es gibt keine Marke mehr, die ueber ihn
+ * hinwegrueckt, er bleibt fehlend und wird bei jeder Runde wieder gefunden. Die
+ * naechste Runde bringt die uebrigen; geschlossen wird die Stelle, sobald ein
+ * Mitglied mit dem Schluessel antwortet. Ein Vorrat ueber dem Deckel waere die
+ * naheliegende Abkuerzung und ist bewusst NICHT gebaut: er muesste entweder
+ * aelter-zuerst verschickt werden (dann bekommt ein Zurueckkehrender wieder das
+ * Falsche zuerst) oder 50 versiegelte Nachrichten im Speicher halten (der
+ * Sendeweg haelt mit Absicht nur eine).
+ */
+export function computeGapBackfill<T extends { id: string; timestamp: string }>(
+  mine: readonly T[],
+  have: ReadonlySet<string>,
+  wantFrom: string | null,
+  max: number,
+): T[] {
+  const sorted = [...mine].sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
+  const picked: T[] = [];
+  for (let i = sorted.length - 1; i >= 0 && picked.length < max; i--) {
+    const m = sorted[i];
+    // Sortiert: ab hier ist alles aelter als die Untergrenze.
+    if (wantFrom !== null && m.timestamp < wantFrom) break;
+    if (have.has(haveFingerprint(m.id))) continue;
+    picked.push(m);
+  }
+  return picked.reverse();
 }
 
 // ── Backfill-Bremse ──
@@ -278,6 +506,15 @@ export function randomBackfillDelay(): number {
 // Die Sperrzeit-Map ist auf BACKFILL_PEER_LIMIT gedeckelt (Verdraengung in
 // Einfuege-Reihenfolge), damit gefaelschte IDs sie nicht unbegrenzt fuellen.
 export const BACKFILL_COOLDOWN_MS = 5000;
+/**
+ * 1646be: Abstand zwischen zwei Nachfragen derselben Leitung.
+ *
+ * Steht HIER und nicht beim Digest, weil er von der Sperrzeit abhaengt und
+ * ueber ihr liegen MUSS: jeder Antwortende verwirft einen zweiten Digest
+ * desselben Anfragenden innerhalb seiner Sperrzeit — eine schnellere Nachfrage
+ * wuerde von allen verworfen und waere damit keine.
+ */
+export const DIGEST_FOLLOWUP_MS = BACKFILL_COOLDOWN_MS + 1000;
 export const BACKFILL_MAX_IN_FLIGHT = 8;
 export const BACKFILL_PEER_LIMIT = 512;
 

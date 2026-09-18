@@ -1,0 +1,344 @@
+// Aufgabe 1646be — Smoke-Test fuer das luecken-faehige Nachholen (gossip.ts).
+//
+// ANLASS (gemessen in 1641u, gegen `2b1bcb76`). Das Nachholen im Haus-Kanal hing
+// an EINER Hochwasser-Marke: der Digest sagte „mein juengstes ist X", die
+// Mitglieder antworteten mit `filter(t > X).slice(0, 50)`. Drei Befunde:
+//   * Bei 500 Verpassten kamen die AELTESTEN 50 — die neuesten 450 fehlten, und
+//     das sah aus wie „danach hat halt keiner mehr geschrieben".
+//   * Es heilte ueber wiederholtes Oeffnen, bis EINE Live-Nachricht dazwischenkam.
+//     Dann stand es fuer immer: das Geraet hatte 1..200 und 601, und eine Marke
+//     ist eine Zahl — eine Zahl kann keine Luecke ausdruecken.
+//   * Die vom Nutzer gewaehlte Verlaufs-Grenze wurde in die Marke gefaltet und
+//     behauptete damit „habe ich schon".
+//
+// WAS DIESER TEST HAELT. Nicht die Reparatur einer Zeile, sondern die Bauform:
+// gefragt wird nach KENNUNG (Abdruecke ueber die `id`) statt nach Stand.
+// Abwesenheit ist die Frage, und Abwesenheit kann eine Luecke ausdruecken —
+// gleichgueltig, wo sie liegt und was seither live ankam.
+//
+// DIE GEGENPROBE STEHT IM TEST SELBST. Jede der drei Verfassungen wird ZWEIMAL
+// gefahren: einmal mit der neuen `computeGapBackfill`, einmal mit der alten
+// `computeBackfill`. Die alte muss dabei WIRKLICH scheitern. Ein Test, der nur
+// gruen ist, misst sich sonst selbst — genau die Falle, die dem Nachbau in
+// 1646ah passiert ist.
+//
+// Die Funktionen sind die ECHTEN aus `gossip.ts`, kein Nachbau. Die Rollen
+// (Anfragender / Antwortender) und der 50er-Deckel des Sendewegs sind von Hand
+// nachgebaut — sie sitzen in `SpacesScreen.tsx` an React und WebSocket fest und
+// laufen nicht einzeln. Was der Nachbau NICHT deckt, steht am Ende der Datei.
+//
+// Lauf:  npx tsx tests/gap-backfill.smoke.mjs
+
+import {
+  BACKFILL_MAX,
+  BACKFILL_COOLDOWN_MS,
+  DIGEST_FOLLOWUP_MS,
+  DIGEST_MAX_ROUNDS,
+  DIGEST_HAVE_MAX,
+  HAVE_FP_CHARS,
+  haveFingerprint,
+  buildHaveSketch,
+  parseHaveSketch,
+  parseWantFrom,
+  gapWantFrom,
+  computeGapBackfill,
+  computeBackfill,
+  buildDigest,
+} from "../src/app/lib/gossip.ts";
+
+let failed = false;
+const expect = (label, actual, expected) => {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) {
+    console.error(`X ${label}\n  erwartet: ${e}\n  bekommen: ${a}`);
+    failed = true;
+  } else {
+    console.log(`OK ${label}`);
+  }
+};
+
+// ── Nachbau: Nachrichten, Anfragender, Antwortender ───────────────────────────
+//
+// Eine Nachricht traegt NUR `id` und `timestamp` — beides hat jede gespeicherte
+// Nachricht heute schon. Das ist die S15-Aussage dieses Tests: der Umbau
+// braucht kein neues Feld am Beitrag, der Bestand nimmt ab dem ersten Start teil.
+const nachricht = (n) => ({ id: `msg-${n}`, timestamp: new Date(Date.UTC(2026, 0, 1) + n * 60_000).toISOString() });
+const nachrichten = (von, bis) => { const a = []; for (let n = von; n <= bis; n++) a.push(nachricht(n)); return a; };
+const nummern = (liste) => liste.map((m) => Number(m.id.slice(4))).sort((x, y) => x - y);
+
+/** Eine Nachhol-Runde nach dem NEUEN Verfahren: Abdruecke hin, Fehlendes zurueck. */
+const rundeNeu = (bestand, alles, floor = null, keepLimit = 500) => {
+  const digest = buildDigest("ch", bestand, "peerA", {
+    held: bestand,
+    wantFrom: gapWantFrom(bestand, floor, keepLimit),
+  });
+  const have = parseHaveSketch(digest.have);
+  const wantFrom = parseWantFrom(digest.wantFrom);
+  return computeGapBackfill(alles, have, wantFrom, BACKFILL_MAX);
+};
+
+/** Dieselbe Runde nach dem ALTEN Verfahren (Hochwasser-Marke) — die Gegenprobe. */
+const rundeAlt = (bestand, alles, floor = null) => {
+  const digest = buildDigest("ch", bestand, "peerA");
+  let marke = digest.lastMessageTimestamp;
+  if (floor && (!marke || floor > marke)) marke = floor;
+  return computeBackfill(alles, marke);
+};
+
+/** So lange fragen, bis nichts mehr dazukommt. Liefert Bestand + Rundenzahl. */
+const bisZumStillstand = (bestand, alles, runde, hoechstens = 40) => {
+  let habe = [...bestand];
+  let runden = 0;
+  for (; runden < hoechstens; runden++) {
+    const neu = runde(habe, alles);
+    const ids = new Set(habe.map((m) => m.id));
+    const dazu = neu.filter((m) => !ids.has(m.id));
+    if (dazu.length === 0) break;
+    habe = [...habe, ...dazu];
+  }
+  return { habe, runden };
+};
+
+// ── 1) Verfassung „500 Verpasste": die JUENGSTEN kommen, nicht die aeltesten ──
+//
+// Das Geraet war weg und hat Verlauf: es haelt 1..10 und hat 11..510 verpasst.
+// (Ein Geraet mit LEEREM Verlauf ist nicht diese Verfassung — dafuer schickte
+// schon die alte Bauform die juengsten 50, `computeBackfill` mit `null`.)
+{
+  const alles = nachrichten(1, 510);
+  const bestand = nachrichten(1, 10);
+  const neu = rundeNeu(bestand, alles);
+  expect("500 verpasst: 50 kommen", neu.length, BACKFILL_MAX);
+  expect("500 verpasst: es sind die JUENGSTEN", nummern(neu), nummern(nachrichten(461, 510)));
+  // In Zeitfolge geschickt, damit der Verlauf beim Empfaenger in Ordnung waechst
+  // (die Anzeige sortiert nicht nach, sie zeigt die Ablage-Reihenfolge).
+  expect("500 verpasst: aelteste zuerst im Rahmen", Number(neu[0].id.slice(4)), 461);
+
+  // GEGENPROBE — genau der gemessene Befund: die AELTESTEN 50 der Verpassten.
+  const alt = rundeAlt(bestand, alles);
+  expect("500 verpasst (alt): die AELTESTEN 50", nummern(alt), nummern(nachrichten(11, 60)));
+
+  // Und ueber wiederholtes Fragen kommen wirklich alle 500 an.
+  const { habe, runden } = bisZumStillstand(bestand, alles, rundeNeu);
+  expect("500 verpasst: wiederholtes Fragen holt alle", habe.length, 510);
+  expect("500 verpasst: in 10 Runden", runden, 10);
+}
+
+// ── 2) Verfassung „1..200 und 601": die Luecke in der Mitte ───────────────────
+//
+// Der Befund: eine Live-Nachricht kam dazwischen, die Marke sprang auf 601 —
+// 201..600 waren dauerhaft weg.
+{
+  const alles = nachrichten(1, 601);
+  const bestand = [...nachrichten(1, 200), nachricht(601)];
+
+  const neu = rundeNeu(bestand, alles);
+  expect("Luecke: die erste Antwort ist juengstes Fehlendes", nummern(neu), nummern(nachrichten(551, 600)));
+  expect("Luecke: 601 wird nicht noch einmal geschickt", neu.some((m) => m.id === "msg-601"), false);
+
+  const { habe, runden } = bisZumStillstand(bestand, alles, rundeNeu);
+  expect("Luecke: schliesst sich ganz", nummern(habe), nummern(alles));
+  expect("Luecke: in 8 Runden", runden, 8);
+
+  // GEGENPROBE — die Marke steht bei 601, der Antwortende findet nichts
+  // Juengeres, und wiederholtes Fragen aendert daran nichts. 400 dauerhaft weg.
+  const alt = rundeAlt(bestand, alles);
+  expect("Luecke (alt): erste Antwort leer", alt.length, 0);
+  const altStillstand = bisZumStillstand(bestand, alles, rundeAlt);
+  expect("Luecke (alt): steht fuer immer still", altStillstand.habe.length, bestand.length);
+  expect("Luecke (alt): 400 bleiben weg", 601 - altStillstand.habe.length, 400);
+}
+
+// ── 3) S15: der Bestand traegt keine Position und nimmt trotzdem teil ─────────
+{
+  // Eine „alte" Nachricht — nichts als id und timestamp, wie sie heute auf den
+  // Geraeten liegt. Kein Feld, das ein Umbau erst anbringen muesste.
+  const alt = { id: "msg-7", timestamp: nachricht(7).timestamp };
+  const sketch = buildHaveSketch([alt]);
+  const have = parseHaveSketch(sketch);
+  expect("S15: Bestands-Nachricht wird erkannt", have.has(haveFingerprint("msg-7")), true);
+  expect("S15: sie wird nicht noch einmal geschickt",
+    computeGapBackfill(nachrichten(1, 10), have, null, 50).some((m) => m.id === "msg-7"), false);
+  expect("S15: die uebrigen neun kommen",
+    computeGapBackfill(nachrichten(1, 10), have, null, 50).length, 9);
+}
+
+// ── 4) Der Warte-Puffer zaehlt mit ───────────────────────────────────────────
+//
+// Eine Nachricht, die angekommen ist, deren Sender-Schluessel aber fehlt, IST
+// da. Ohne sie im Abdruck wuerde sie bei JEDER Runde erneut angefordert und
+// belegte die Plaetze der wirklich fehlenden.
+{
+  const verlauf = nachrichten(1, 10);
+  const wartepuffer = [nachricht(11)];
+  const have = parseHaveSketch(buildHaveSketch([...verlauf, ...wartepuffer]));
+  expect("Warte-Puffer: geparkte Nachricht wird nicht erneut angefordert",
+    computeGapBackfill(nachrichten(1, 12), have, null, 50).map((m) => m.id), ["msg-12"]);
+}
+
+// ── 5) Die Verlaufs-Grenze sagt „will ich nicht", nicht „habe ich schon" ─────
+{
+  const alles = nachrichten(1, 600);
+  const bestand = nachrichten(1, 100);
+  const grenze = nachricht(400).timestamp;
+
+  // Unter der Grenze kommt nichts — das ist die Wahl des Nutzers.
+  const mitGrenze = bisZumStillstand(bestand, alles, (b, a) => rundeNeu(b, a, grenze));
+  expect("Grenze: nichts unterhalb", mitGrenze.habe.filter((m) => m.timestamp < grenze && Number(m.id.slice(4)) > 100).length, 0);
+  expect("Grenze: alles oberhalb kommt", nummern(mitGrenze.habe), nummern([...nachrichten(1, 100), ...nachrichten(400, 600)]));
+
+  // Und der Unterschied, auf den es ankommt: senkt der Nutzer die Grenze
+  // spaeter, kommt die Mitte wirklich nach. Unter der Marke ging das nie — sie
+  // stand laengst auf dem juengsten Beitrag und behauptete alles darunter.
+  const gesenkt = bisZumStillstand(mitGrenze.habe, alles, (b, a) => rundeNeu(b, a, null));
+  expect("Grenze gesenkt: die Mitte kommt nach", nummern(gesenkt.habe), nummern(alles));
+
+  // GEGENPROBE — mit der Marke bleibt die Mitte weg, auch nach dem Senken.
+  const altMitGrenze = bisZumStillstand(bestand, alles, (b, a) => rundeAlt(b, a, grenze));
+  const altGesenkt = bisZumStillstand(altMitGrenze.habe, alles, (b, a) => rundeAlt(b, a, null));
+  expect("Grenze (alt): 299 bleiben weg in der Mitte",
+    altGesenkt.habe.filter((m) => Number(m.id.slice(4)) > 100 && Number(m.id.slice(4)) < 400).length, 0);
+}
+
+// ── 6) Am lokalen Deckel entsteht kein Kreislauf ─────────────────────────────
+//
+// Der Kanal-Verlauf ist lokal auf SPACE_CHAT_HISTORY_KEEP gedeckelt. Ohne
+// Untergrenze holte ein Geraet an diesem Deckel bei jeder Runde 50 und verloere
+// dabei 50 andere — ewig. `gapWantFrom` zieht die Grenze an der aeltesten
+// gehaltenen Nachricht, sobald der Deckel erreicht ist.
+{
+  const keep = 20; // dasselbe Verhalten, nur klein genug zum Hinsehen
+  const alles = nachrichten(1, 60);
+  // 20 gehalten, davon eine Luecke in der Mitte (31..35 fehlen).
+  let habe = [...nachrichten(21, 30), ...nachrichten(36, 45)];
+  let runden = 0;
+  for (; runden < 30; runden++) {
+    const neu = rundeNeu(habe, alles, null, keep);
+    const ids = new Set(habe.map((m) => m.id));
+    const dazu = neu.filter((m) => !ids.has(m.id));
+    if (dazu.length === 0) break;
+    // Der lokale Deckel: die juengsten `keep` bleiben.
+    habe = [...habe, ...dazu].sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1)).slice(-keep);
+  }
+  expect("Deckel: kommt zum Stillstand", runden < 30, true);
+  expect("Deckel: der Bestand bleibt gedeckelt", habe.length, keep);
+  expect("Deckel: und ist am Ende lueckenlos", nummern(habe), nummern(nachrichten(41, 60)));
+}
+
+// ── 7) Der Ausgelassene blockiert nicht ─────────────────────────────────────
+//
+// Der Sendeweg laesst aus, was er nicht versiegeln kann (fehlender
+// Sender-Schluessel → `buildBackfillWire` gibt `null`). Unter der Marke war das
+// endgueltig: die Marke rueckte darueber hinweg, der Beitrag kam nie nach
+// (gemessen an vier selbst markierten, 1641u). Ohne Marke kostet er nur einen
+// Platz — er steht in keinem Abdruck, also findet ihn jede weitere Runde.
+{
+  const alles = nachrichten(1, 200);
+  const ohneSchluessel = new Set(["msg-196", "msg-198", "msg-200"]);
+  // Runde 1: die juengsten 50 werden ausgewaehlt, drei davon fallen beim
+  // Versiegeln aus — 47 gehen hinaus.
+  const runde1 = computeGapBackfill(alles, new Set(), null, BACKFILL_MAX);
+  const verschickt1 = runde1.filter((m) => !ohneSchluessel.has(m.id));
+  expect("Ausgelassener: 47 statt 50 gehen hinaus", verschickt1.length, BACKFILL_MAX - 3);
+  // Runde 2: die drei stehen wieder oben in der Auswahl — nichts ist an ihnen
+  // vorbeigerueckt.
+  const runde2 = computeGapBackfill(alles, parseHaveSketch(buildHaveSketch(verschickt1)), null, BACKFILL_MAX);
+  expect("Ausgelassener: wird wieder gefunden",
+    [...ohneSchluessel].every((id) => runde2.some((m) => m.id === id)), true);
+  // GEGENPROBE — unter der Marke war er nach Runde 1 unerreichbar: die Marke
+  // steht auf 199 (dem juengsten Angekommenen), 196/198 liegen darunter.
+  const marke = verschickt1[verschickt1.length - 1].timestamp;
+  expect("Ausgelassener (alt): unter der Marke unerreichbar",
+    computeBackfill(alles, marke).some((m) => ohneSchluessel.has(m.id) && m.id !== "msg-200"), false);
+}
+
+// ── 8) Der Abdruck selbst ────────────────────────────────────────────────────
+{
+  expect("Abdruck: Laenge", haveFingerprint("msg-1").length, HAVE_FP_CHARS);
+  expect("Abdruck: nur Hex", /^[0-9a-f]+$/.test(haveFingerprint("msg-1")), true);
+  expect("Abdruck: gleich bleibt gleich", haveFingerprint("msg-1"), haveFingerprint("msg-1"));
+  expect("Abdruck: verschieden bleibt verschieden", haveFingerprint("msg-1") === haveFingerprint("msg-2"), false);
+  // Keine Kollision ueber weit mehr Kennungen, als ein Kanal je haelt.
+  const gesehen = new Set();
+  for (let n = 0; n < 50_000; n++) gesehen.add(haveFingerprint(`msg-${Date.now().toString(36)}-${n}`));
+  expect("Abdruck: 50 000 Kennungen kollisionsfrei", gesehen.size, 50_000);
+}
+
+// ── 9) Die Liste von draussen ist gedeckelt und gepruefte Hex ────────────────
+//
+// `data.have` kommt ungeprueft von draussen — der Relay reicht Digest-Rahmen roh
+// an alle Raum-Peers durch. Was nicht passt, gibt `null`; der Aufrufer faellt
+// dann auf die alte Marke zurueck statt zu rechnen.
+{
+  expect("Liste: fehlt", parseHaveSketch(undefined), null);
+  expect("Liste: keine Zeichenkette", parseHaveSketch(1234), null);
+  expect("Liste: leer heisst „ich habe nichts", parseHaveSketch("")?.size, 0);
+  expect("Liste: krumme Laenge", parseHaveSketch("abc"), null);
+  expect("Liste: kein Hex", parseHaveSketch("zzzzzzzzzzzz"), null);
+  expect("Liste: ueber dem Deckel", parseHaveSketch("a".repeat((DIGEST_HAVE_MAX + 1) * HAVE_FP_CHARS)), null);
+  expect("Liste: genau am Deckel geht durch",
+    parseHaveSketch("a".repeat(DIGEST_HAVE_MAX * HAVE_FP_CHARS)).size, 1);
+  expect("Untergrenze: ueberlange Zeichenkette faellt", parseWantFrom("x".repeat(41)), null);
+  expect("Untergrenze: ISO geht durch", parseWantFrom("2026-01-01T00:00:00.000Z"), "2026-01-01T00:00:00.000Z");
+
+  // Der Abdruck-Bau deckelt selbst — und behaelt die JUENGSTEN.
+  const viele = nachrichten(1, DIGEST_HAVE_MAX + 100);
+  const sketch = buildHaveSketch(viele);
+  expect("Abdruck-Bau: gedeckelt", sketch.length, DIGEST_HAVE_MAX * HAVE_FP_CHARS);
+  const have = parseHaveSketch(sketch);
+  expect("Abdruck-Bau: das juengste ist drin", have.has(haveFingerprint(`msg-${DIGEST_HAVE_MAX + 100}`)), true);
+  expect("Abdruck-Bau: das aelteste faellt", have.has(haveFingerprint("msg-1")), false);
+}
+
+// ── 10) Die Untergrenze selbst ───────────────────────────────────────────────
+{
+  const zehn = nachrichten(1, 10);
+  expect("Untergrenze: unter dem Deckel ohne Grenze = keine", gapWantFrom(zehn, null, 500), null);
+  expect("Untergrenze: unter dem Deckel gilt die Wahl des Nutzers",
+    gapWantFrom(zehn, nachricht(5).timestamp, 500), nachricht(5).timestamp);
+  expect("Untergrenze: am Deckel gilt die aelteste gehaltene",
+    gapWantFrom(zehn, null, 10), nachricht(1).timestamp);
+  expect("Untergrenze: die spaetere von beiden gewinnt",
+    gapWantFrom(zehn, nachricht(5).timestamp, 10), nachricht(5).timestamp);
+}
+
+// ── 11) Der Digest bleibt fuer Alt-Empfaenger lesbar ────────────────────────
+{
+  const bestand = nachrichten(1, 10);
+  const ohne = buildDigest("ch", bestand, "peerA");
+  expect("Alt: ohne Luecken-Teil keine neuen Felder", [ohne.have, ohne.wantFrom], [undefined, undefined]);
+  const mit = buildDigest("ch", bestand, "peerA", { held: bestand, wantFrom: null });
+  expect("Alt: die alten Felder stehen unveraendert daneben",
+    [mit.lastMessageId, mit.lastMessageTimestamp, mit.messageCount, mit.requesterId],
+    [ohne.lastMessageId, ohne.lastMessageTimestamp, ohne.messageCount, ohne.requesterId]);
+  expect("Alt: ein Alt-Empfaenger rechnet weiter mit der Marke",
+    computeBackfill(nachrichten(1, 12), mit.lastMessageTimestamp).map((m) => m.id), ["msg-11", "msg-12"]);
+}
+
+// ── 12) Die Nachfrage muss ueber der Sperrzeit liegen ───────────────────────
+//
+// Jeder Antwortende verwirft einen zweiten Digest desselben Anfragenden
+// innerhalb von BACKFILL_COOLDOWN_MS (die 831-Bremse). Eine schnellere
+// Nachfrage wuerde von ALLEN verworfen und waere damit keine.
+{
+  expect("Nachfrage: Abstand ueber der Sperrzeit", DIGEST_FOLLOWUP_MS > BACKFILL_COOLDOWN_MS, true);
+  // Und der Runden-Deckel muss ueber dem hergeben, was ein Geraet halten kann —
+  // sonst hoerte die Kette auf, bevor der Verlauf voll ist.
+  expect("Nachfrage: Runden mal Deckel ueber dem Verlaufs-Deckel", DIGEST_MAX_ROUNDS * BACKFILL_MAX >= 500, true);
+}
+
+// ── Was dieser Nachbau NICHT deckt ───────────────────────────────────────────
+//
+// * Den AUSLOESER. Wann der Digest hinausgeht (300 ms nach der Anmeldung, genau
+//   einmal je Leitung) sitzt in `SpacesScreen.tsx` und ist hier nicht gefahren —
+//   das ist der eigene Schritt 1646bf.
+// * Das Versiegeln. `buildBackfillWire` (und damit die vier Auslass-Tueren) ist
+//   hier durch eine Menge von Kennungen ersetzt; gemessen ist nur, dass ein
+//   Ausgelassener wiedergefunden wird, nicht WIE OFT ausgelassen wird.
+// * Den Empfangsweg. Ob eine angelieferte Nachricht wirklich im Verlauf landet,
+//   entscheidet `processIncomingMsg` mit seinen Toren — hier zaehlt sie als
+//   angekommen, sobald sie geschickt wurde.
+
+console.log(failed ? "\nFEHLGESCHLAGEN" : "\nalle Checks gruen");
+process.exit(failed ? 1 : 0);
