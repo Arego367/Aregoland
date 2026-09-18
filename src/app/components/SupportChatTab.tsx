@@ -26,6 +26,7 @@ import {
   markSupportTicketRead,
   notifySupportUnreadChanged,
   noteSupportTicketChecked,
+  noteSupportTicketMiss,
   stripSupportFinalMarker,
   supportTicketDetached,
   SUPPORT_DRAFT_KEY,
@@ -814,13 +815,60 @@ export default function SupportChatTab({
     const ticket = supportTicket;
     if (!ticket || !ticket.token) return;
     let cancelled = false;
+    // 2043: Der Takt muss sich selbst abstellen können. Ein verschollenes Anliegen
+    // erkennt der Poll erst WÄHREND er läuft (der dritte Fehlgriff fällt mitten im
+    // Takt), und `misses` steht nicht in den Abhängigkeiten dieses Effekts — der
+    // Effekt wird also nicht neu aufgesetzt. Darum hält er den Taktgeber selbst in
+    // der Hand statt ihn nur am Ende zurückzugeben.
+    //
+    // NICHT OFFENSICHTLICH — warum `stopped` und nicht bloß `clearInterval`: Der
+    // erste `poll()` läuft los, BEVOR der Taktgeber gesetzt ist, und sein Riegel
+    // greift noch synchron (er liest nur den Speicher). Ohne diese Merkung setzte
+    // die Zeile darunter den 25-s-Takt trotzdem noch auf, nachdem er schon
+    // abbestellt war.
+    let iv: ReturnType<typeof setInterval> | null = null;
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      if (iv) { clearInterval(iv); iv = null; }
+    };
     const poll = async () => {
       if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      // 2043: Verschollen = der Server kennt den Antwort-Schlüssel nicht mehr. Dann
+      // ist dieser Abruf eine Frage, auf die nie wieder eine andere Antwort kommt —
+      // also gar nicht erst stellen. Frisch aus dem Speicher gelesen, weil der
+      // Hintergrund-Abruf den Zähler ebenfalls hochzählt.
+      const stored = getSupportTicket(ticket.issueNumber);
+      if (stored && supportTicketDetached(stored)) { stop(); return; }
       try {
         const res = await fetch(
           `/support/replies?issue_number=${ticket.issueNumber}&token=${encodeURIComponent(ticket.token)}`,
         );
-        if (!res.ok || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          // 2043: Bis hierher fiel ein Fehlschlag stumm unter den Tisch — der Chat
+          // zählte weder den Versuch noch den Fehlgriff. Ein Anliegen ohne
+          // Schlüssel lief damit alle 25 s in denselben 404, ohne je „Ruht" zu
+          // erreichen. 404/403 („kennt der Server nicht") zählt als Fehlgriff, alles
+          // andere (Bremse 429, Server-Fehler) nur als Versuch — wie im geteilten
+          // Abruf (`refreshSupportTicket`).
+          if (res.status === 404 || res.status === 403) {
+            const next = noteSupportTicketMiss(ticket.issueNumber);
+            if (next) {
+              if (supportTicketDetached(next)) stop();
+              // In die Ansicht spiegeln, damit der Hinweis „Ruht" ohne Umweg über
+              // einen Neuaufbau erscheint (der Zähler steht sonst nur im Speicher).
+              setSupportTicket((prev) =>
+                prev && prev.issueNumber === next.issueNumber
+                  ? { ...prev, checkedAt: next.checkedAt, misses: next.misses }
+                  : prev,
+              );
+            }
+          } else {
+            noteSupportTicketChecked(ticket.issueNumber);
+          }
+          return;
+        }
         const data = await res.json();
         if (cancelled || !data?.ok) return;
         noteSupportTicketChecked(ticket.issueNumber);
@@ -869,7 +917,10 @@ export default function SupportChatTab({
           return merged;
         });
       } catch {
-        /* Netz-Aussetzer ignorieren, nächster Poll versucht es erneut */
+        // Netz-Aussetzer: nächster Poll versucht es erneut. Den VERSUCH aber
+        // vermerken (2043) — sonst hielte der Hintergrund-Abruf dasselbe Anliegen
+        // sofort wieder für fällig und fragte gleich noch einmal nach.
+        noteSupportTicketChecked(ticket.issueNumber);
       }
     };
     poll();
@@ -878,10 +929,10 @@ export default function SupportChatTab({
     // Abruf, damit die Sperre sofort stimmt (ob es endgültig zu ist, weiß nur der
     // Server) und eine Wiedereröffnung auffällt. Vorher wurde ein geschlossenes
     // Anliegen gar nicht abgefragt. Den Rest macht der sparsame Hintergrund-Abruf.
-    const iv = ticket.state === "closed" ? null : setInterval(poll, 25000);
+    if (ticket.state !== "closed" && !stopped) iv = setInterval(poll, 25000);
     return () => {
       cancelled = true;
-      if (iv) clearInterval(iv);
+      stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supportTicket?.issueNumber, supportTicket?.token, supportTicket?.state]);

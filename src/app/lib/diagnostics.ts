@@ -62,6 +62,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import { rewriteForBackend } from "@/app/lib/server-base";
 import { notifCapability, wakeChannelText } from "@/app/lib/notif-capability";
 import { appStateLabel } from "@/app/lib/app-state";
 import { getStoragePersistState } from "@/app/lib/storage-persist";
@@ -1138,7 +1139,16 @@ function installNetworkProbe(): void {
           : input instanceof URL
             ? input.toString()
             : (input as Request).url;
-      const u = new URL(raw, window.location.href);
+      // 2043: Den Ort protokollieren, an den die Anfrage WIRKLICH geht. Diese Sonde
+      // liegt als äußerste Schicht über dem Bundle-Wrapper (Reihenfolge oben) — sie
+      // sieht den Pfad also VOR dem Backend-Rewrite. In der eingebetteten Hülle stand
+      // damit bei JEDEM Server-Aufruf `host=tauri.localhost`, obwohl er über den
+      // nativen Weg an `app.aregoland.eu` ging: die Sonde zeigte auf das lokale
+      // Bundle und der Status auf den echten Server, und eine Ferndiagnose las daraus
+      // einen Fehler im lokalen Bundle (2043, aufgefallen bei Support #129). Der
+      // Rewrite ist reine Adress-Rechnung ohne Nebenwirkung, die Anfrage selbst
+      // bleibt unberührt — hier wird nur die Anzeige geradegerückt.
+      const u = new URL(rewriteForBackend(raw), window.location.href);
       host = u.host; // KEIN u.search — Query trägt Token/Signatur/device_id
       path = u.pathname;
       method = (

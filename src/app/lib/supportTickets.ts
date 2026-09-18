@@ -348,6 +348,31 @@ export const noteSupportTicketChecked = (issueNumber: number): void => {
 };
 
 /**
+ * 2043 — Einen Fehlgriff vermerken: Der Server kennt dieses Anliegen nicht (404)
+ * oder der Schlüssel passt nicht mehr (403). Zählt {@link SupportTicket.misses}
+ * hoch und vermerkt den Versuch; ab {@link SUPPORT_CHECK_MISS_LIMIT} gilt das
+ * Anliegen als verschollen ({@link supportTicketDetached}) und wird nur noch
+ * einmal am Tag gefragt.
+ *
+ * NICHT OFFENSICHTLICH, warum das neben {@link refreshSupportTicket} steht, das
+ * dasselbe schon tut: Der Support-Chat pollt sein offenes Anliegen SELBST (er
+ * setzt dabei `lastTeamId` hoch — offen = gelesen —, was der geteilte Abruf
+ * ausdrücklich nicht darf). Ohne diesen Vermerk zählte der Chat den Fehlgriff
+ * nicht mit: er fragte alle 25 s weiter gegen einen 404, der nie ein anderer
+ * wird, und der Hinweis „Ruht" erschien im Chat nie aus eigener Kraft.
+ *
+ * Gibt das geänderte Anliegen zurück, oder null, wenn es inzwischen lokal weg ist.
+ */
+export const noteSupportTicketMiss = (issueNumber: number): SupportTicket | null => {
+  const current = getSupportTicket(issueNumber);
+  if (!current) return null;
+  return patchSupportTicket(issueNumber, {
+    checkedAt: Date.now(),
+    misses: (current.misses ?? 0) + 1,
+  });
+};
+
+/**
  * 625j — Ein Anliegen gegen den schmalen Server-Check `/support/replies` abgleichen
  * und neue Team-Antworten in die gemeinsame Liste übernehmen. `lastTeamId` bleibt
  * UNANGETASTET (kein Gelesen-Setzen — das macht nur der Chat beim Öffnen), damit der

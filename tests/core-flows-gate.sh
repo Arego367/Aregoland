@@ -11617,6 +11617,21 @@ PLAYWRIGHT_TESTS=(
   # Gegenprobe vor dem Eintragen: zurueck auf Promise.all ueber alle Anliegen →
   # rot mit „Abrufe beim Start: 90"; zurueckgedreht → gruen.
   tests/support-poll-storm.spec.ts
+  # SUPPORT — hoert ein verschollenes Anliegen auf zu fragen (2043)? Der Chat
+  #       pollt sein Anliegen SELBST, und sein Fehlschlag-Zweig war ein blankes
+  #       `if (!res.ok) return` — weder Versuch noch Fehlgriff wurden vermerkt.
+  #       Ein Anliegen, dessen Antwort-Schluessel abgelaufen ist (30-Tage-Frist,
+  #       1018d), lief damit alle 25 s in denselben 404, der nie ein anderer
+  #       wird, und der Hinweis „Ruht" erschien im offenen Chat nie aus eigener
+  #       Kraft. Genau so ein Dauer-404 stand in der Ferndiagnose zu Support #129
+  #       (15x in zwoelf Minuten, kein einziger 200 dazwischen) und sah dort aus
+  #       wie ein kaputter Antwort-Weg. Beide Faelle beginnen im KAPUTTEN Zustand
+  #       (bereits verschollen / einen Fehlgriff davor), nicht im geheilten.
+  #       Ohne WebRTC -> ~23 s. Gegenproben vor dem Eintragen, jede einzeln
+  #       gemessen: Riegel vor dem Abruf entfernt -> Fall 1 rot; Fehlschlag-Zweig
+  #       zurueck auf `if (!res.ok || cancelled) return;` -> Fall 2 rot; beides
+  #       zurueckgebaut -> beide rot; zurueckgedreht -> gruen.
+  tests/support-detached-stops.spec.ts
   # SUPPORT — „Meine Einstellungen beilegen" (959). Die Zusage an den Nutzer ist
   # „du siehst vorher im Klartext, was mitgeht". Die traegt nur, wenn die Liste
   # unter dem Schalter WORTGLEICH ist mit dem gesendeten Block, wenn ohne den
