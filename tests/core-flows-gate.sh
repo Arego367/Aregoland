@@ -12231,6 +12231,35 @@ PLAYWRIGHT_TESTS=(
   # Gegen den heilen Stand: 13 von 13 gruen; mit `ui-standard-audit.willkommen`
   # und `onboarding-first-run` zusammen 23 von 23.
   tests/device-way-back.spec.ts
+  # 2098l — EIN WEGGELEGTES PROFIL BLEIBT ERREICHBAR (**S15**).
+  #
+  # Anlass: ein Profil-Wechsel legt das aktive Namespace unter `__p_<id>__` weg.
+  # Verschwindet danach die Profil-Liste aus dem Speicher, traegt
+  # `ensureProfilesInitialized` einen frischen Eintrag fuer die AKTUELLE Identitaet
+  # nach — und der Schnappschuss ist ueber die Oberflaeche nicht mehr erreichbar:
+  # `switchProfile` warf `unknown_profile`. Vor dem Bau gemessen: 40 Schluessel
+  # lagen vollstaendig da, der Weg dorthin war zu. Dass ein Schluessel einfach
+  # verschwindet, ist in diesem Deckblatt gemessen und nicht erfunden — auf Aras'
+  # Handy war es `aregoland_onboarding_done` (Support #133).
+  #
+  # Warum ins Gate: Es baut, lintet und typprueft sauber, kein vorhandener Lauf
+  # fasst die Profil-Wege an, und der Schaden ist der teuerste, den wir haben —
+  # Daten, die auf dem Geraet liegen und nicht mehr erreichbar sind.
+  #
+  # Gemessen wird der Weg, nicht der Inhalt: dass der Verwaiste GEFUNDEN wird,
+  # dass er sich ueber denselben `switchProfile` annehmen laesst, und vor allem,
+  # dass dabei KEIN Tor aufgeht.
+  #
+  # Kosten: 4 Tests, ~39 s lokal.
+  # Gegenproben, gemessen (jeder Mutant einzeln im Baum, dazwischen gegen die
+  # heile Kopie zurueckdiffed):
+  #   • jedes unbekannte Ziel wird angenommen (Tor auf) -> 2 rot, genau die beiden
+  #     Waechter: „Ziel ohne Schnappschuss fliegt raus" und „Reste ohne Identitaet".
+  #     Die zwei Ja-Laeufe blieben gruen — der Umbau taete ja weiter, was er soll.
+  #   • Annahme-Zweig ganz ausgebaut -> 2 rot, genau die beiden Ja-Laeufe.
+  # Gegen den heilen Stand: 4 von 4 gruen, mit `device-way-back` und
+  # `onboarding-first-run` zusammen 25 von 25.
+  tests/orphan-profile.spec.ts
   # 1349g — DER SCAN-BEREICH STEHT, BEVOR DIE KAMERA IHN SUCHT.
   #
   # Anlass: ein Fehler, den der Umbau in 1349g selbst gemacht hat. Beim

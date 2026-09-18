@@ -204,7 +204,7 @@ import {
 } from "@/app/lib/tauri-bridge";
 import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
 import {
-  ensureProfilesInitialized, getActiveProfileId,
+  ensureProfilesInitialized, getActiveProfileId, listOrphanProfileSnapshots,
   switchProfile, type ProfileMeta,
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
@@ -1108,8 +1108,14 @@ export default function App() {
       setIdentity(existing);
       // Multi-Profile (1070 Sub c): Legacy-Konto als „Persönlich"-Profil registrieren wenn noch keine Profil-Meta da ist.
       const profiles = ensureProfilesInitialized(existing.deviceId);
-      if (profiles.length > 1) {
-        setProfilePicker({ profiles, activeId: getActiveProfileId() });
+      // 2098l: Weggelegte Profile, auf die kein Eintrag mehr zeigt, gehören in
+      // dieselbe Wahl — sonst liegen sie vollständig auf dem Gerät und sind über
+      // die Oberfläche nicht mehr erreichbar (**S15**). Sie stehen HINTEN: die
+      // gelisteten sind der Normalfall, das gefundene ist der Ausnahmefall.
+      const verwaiste = listOrphanProfileSnapshots();
+      const zurWahl = [...profiles, ...verwaiste];
+      if (zurWahl.length > 1) {
+        setProfilePicker({ profiles: zurWahl, activeId: getActiveProfileId() });
       }
       // FSK-Status laden — Legacy-Accounts ohne FSK erhalten initFsk
       let fsk = loadFsk();

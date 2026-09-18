@@ -169,14 +169,90 @@ function restoreFromSnapshot(profileId: string): void {
   }
 }
 
+// ── Verwaiste Schnappschüsse (2098l) ─────────────────────────────────────────
+
+/**
+ * Alle Profil-Ids, zu denen auf diesem Gerät ein Schnappschuss liegt — egal, ob
+ * die Liste sie noch kennt. Gelesen wird der Präfix, nicht die Liste.
+ */
+function snapshotIds(): string[] {
+  const ids = new Set<string>();
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith(PROFILE_PREFIX)) continue;
+    const rest = k.slice(PROFILE_PREFIX.length);
+    // Der Rumpf ist `<id>__<originalKey>`; die Id ist Hex, der Originalschlüssel
+    // beginnt mit `aregoland_` — das erste `__` trennt also sauber.
+    const schnitt = rest.indexOf("__");
+    if (schnitt > 0) ids.add(rest.slice(0, schnitt));
+  }
+  return [...ids];
+}
+
+/**
+ * Der Eintrag, den ein weggelegtes Profil hätte — aus dem Schnappschuss selbst
+ * gelesen. `null`, wenn dort keine Identität liegt: dann sind es Reste und kein
+ * Profil, und etwas anzubieten, das keines ist, wäre schlimmer als nichts.
+ */
+function orphanMetaFor(id: string): ProfileMeta | null {
+  const raw = localStorage.getItem(`${profileSnapshotPrefix(id)}aregoland_identity`);
+  if (!raw) return null;
+  let name = "";
+  try { name = (JSON.parse(raw) as { displayName?: string }).displayName ?? ""; } catch { /* kaputter Schnappschuss */ }
+  return {
+    id,
+    // Wie das Legacy-Profil weiter oben: deutscher Name direkt im Code, denn
+    // diese Oberfläche (ProfilePickerModal) ist durchgehend so gebaut.
+    name: name.trim() || "Gefundenes Profil",
+    deviceId: id,
+    isSeparated: false,
+    isHidden: false,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * **Weggelegte Profile, auf die kein Eintrag mehr zeigt** (2098l, **S15**).
+ *
+ * Ein Profil-Wechsel legt das aktive Namespace unter `__p_<id>__` weg und holt
+ * das Ziel hervor. Verschwindet danach die Profil-Liste aus dem Speicher — und
+ * dass ein Schlüssel das tut, ist in genau diesem Deckblatt gemessen worden
+ * (Aras' `aregoland_onboarding_done`, Support #133) —, dann trägt
+ * `ensureProfilesInitialized` einen frischen Eintrag für die AKTUELLE Identität
+ * nach, und der Schnappschuss ist über die Oberfläche nicht mehr erreichbar:
+ * `switchProfile` warf `unknown_profile`. Gemessen: 40 Schlüssel lagen
+ * vollständig da, der Weg dorthin war zu.
+ *
+ * Das ist **S15** von vorn — was einmal auf einem Gerät liegt, bleibt lesbar.
+ * Kein neues Tor davor: die Daten sind nicht geheimer als die eines gelisteten
+ * Profils (gleiches Gerät, gleicher Speicher), und das Tor ist die
+ * Geräte-Sperre (**S16**). Es wird auch nichts entschlüsselt, was hier nicht
+ * ohnehin offen läge — es gibt also gar nichts, wogegen ein Nachweis prüfen
+ * könnte.
+ */
+export function listOrphanProfileSnapshots(): ProfileMeta[] {
+  const bekannt = new Set(listProfiles().map((p) => p.id));
+  return snapshotIds()
+    .filter((id) => !bekannt.has(id))
+    .map(orphanMetaFor)
+    .filter((m): m is ProfileMeta => m !== null);
+}
+
 // ── Operationen ──────────────────────────────────────────────────────────────
 
 /** Wechselt zum Ziel-Profil — friert das aktive Namespace ein und stellt das Ziel her. Reload danach im Caller. */
 export function switchProfile(targetId: string): void {
   const activeId = getActiveProfileId();
-  const profiles = listProfiles();
+  let profiles = listProfiles();
   if (!profiles.some(p => p.id === targetId)) {
-    throw new Error("unknown_profile");
+    // 2098l: Liegt zu dem Ziel ein Schnappschuss auf diesem Gerät, ist es kein
+    // unbekanntes Profil, sondern ein weggelegtes — Eintrag nachtragen statt
+    // abweisen. Das Tor bleibt GENAU dasselbe, das hier immer stand: ein Ziel,
+    // zu dem auf diesem Gerät nichts liegt, fliegt weiter raus.
+    const verwaist = orphanMetaFor(targetId);
+    if (!verwaist) throw new Error("unknown_profile");
+    profiles = [...profiles, verwaist];
+    setProfilesMeta(profiles);
   }
   if (activeId && activeId !== targetId) {
     snapshotActive(activeId);
