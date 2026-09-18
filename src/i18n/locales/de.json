@@ -6847,9 +6847,9 @@
     "unknownHere": "Damit kann Aregoland nichts anfangen."
   },
   "bannerRow": {
-    "more_one": "Noch 1 Hinweis",
+    "more_one": "Noch {{count}} Hinweis",
     "more_other": "Noch {{count}} Hinweise",
-    "moreLabel_one": "Noch 1 Hinweis: {{titles}}",
+    "moreLabel_one": "Noch {{count}} Hinweis: {{titles}}",
     "moreLabel_other": "Noch {{count}} Hinweise: {{titles}}",
     "allTitle": "Hinweise"
   }
