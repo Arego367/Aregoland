@@ -268,6 +268,25 @@ export async function sendCallAcceptPush(
  * Verwalter-Gerät ungeweckt, das die Meldung nachweislich nicht hat.
  */
 export const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
+
+/**
+ * Wie lange ein Weck-Ruf auf Antwort wartet, bevor er als nicht geschehen gilt
+ * (1897e).
+ *
+ * Ohne diese Frist kann eine `fetch` im WebView unbegrenzt offen stehen, wenn
+ * die Gegenstelle die Verbindung ANNIMMT und nie antwortet — das Versprechen
+ * löst sich dann nie auf, und wer auf das Ergebnis wartet, wartet für immer.
+ * Gemessen am echten Client-Code gegen einen solchen Socket: der Rück-Weckruf
+ * ging einmal raus und blieb dann still liegen, über die ganze App-Sitzung.
+ *
+ * 15 s ist dieselbe Zahl und derselbe Grund wie bei den Nest-Abrufen
+ * (`RETRIEVE_FETCH_TIMEOUT_MS`, 843): großzügig für einen kleinen POST auf einer
+ * zähen Mobilfunk-Strecke, kurz genug, dass niemand darauf sitzen bleibt. Der
+ * Rück-Weckruf wiederholt danach ohnehin (`delivery-wake.ts`), für alle anderen
+ * Weck-Rufe ist eine abgelaufene Frist dasselbe wie ein Netzfehler: der
+ * Drossel-Platz wird freigegeben, der nächste Anlass weckt sofort wieder.
+ */
+export const WAKEUP_FETCH_TIMEOUT_MS = 15_000;
 const lastMessageWakeupByTarget = new Map<string, number>();
 
 /**
@@ -474,6 +493,9 @@ export async function sendWakeup(
         // Dauer-403 (`wakeup typ=family ergebnis=403`).
         public_key_jwk: publicKeyJwk,
       }),
+      // 1897e: ohne Frist steht diese Anfrage unbegrenzt offen, wenn die
+      // Gegenstelle annimmt und nie antwortet — siehe WAKEUP_FETCH_TIMEOUT_MS.
+      signal: AbortSignal.timeout(WAKEUP_FETCH_TIMEOUT_MS),
     });
     if (!resp.ok) {
       // 876v: Ein fehlgeschlagener Weck-Ruf darf den Drossel-Platz nicht

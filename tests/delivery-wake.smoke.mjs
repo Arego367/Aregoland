@@ -44,6 +44,7 @@ const settle = () => new Promise((r) => setTimeout(r, 60));
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 // Wartet auf einen Zustand statt auf eine Frist — ein Test, der erst misst,
 // wenn das Ziel schon erreicht ist, misst den Fehler aus sich heraus.
+const body_ziel = (init) => JSON.parse(init?.body ?? '{}').target_device_id;
 const waitFor = async (cond, ms) => {
   const bis = Date.now() + ms;
   while (Date.now() < bis) { if (cond()) return true; await pause(5); }
@@ -120,6 +121,7 @@ const {
   resetDeliveryWakeStateForTests,
   setWakeBackPaceForTests,
 } = await import('../src/app/lib/delivery-wake.ts');
+
 
 // ── 1. Der Weckruf sagt, WER uns erreichen will ───────────────────────────────
 {
@@ -409,7 +411,120 @@ const {
   ok(ziele === [PEER, SECOND].sort().join(','), 'jeder der beiden wird genau einmal wiederholt');
 }
 
-// ── 15. Empfangs-Handler: die Verdrahtung stimmt ────────────────────────────
+// ── 15. Eine Anfrage ohne Antwort friert den Gegenüber NICHT ein (1897e) ────
+// Gemessen vom Tester am echten Client-Code gegen einen Socket, der ANNIMMT und
+// nie antwortet: der Rück-Weckruf ging einmal raus (0,9 s) — und dann nichts
+// mehr, bei 65,9 s und 130,9 s kein Ruf und keine Zeile, obwohl die 60-s-Sperre
+// längst abgelaufen war. Alles, was einen Eintrag wieder aus der Schlange holt,
+// hing an der Antwort auf genau diesen einen Aufruf.
+{
+  resetDeliveryWakeStateForTests();
+  // Antwort-Frist kurz, Takt kurz — gemessen wird, DASS die Schlange ohne
+  // Antwort weitergeht, nicht wie lange sie wartet.
+  setWakeBackPaceForTests(5, 5, 10, 40);
+  clearMessageWakeupThrottle(PEER);
+  sent.length = 0;
+  // Nie erfüllt, und der AbortSignal wird bewusst ignoriert: hier steht die
+  // Schlange für sich allein: sie darf sich nicht darauf verlassen, dass die
+  // Frist aus `push-wakeup.ts` greift.
+  globalThis.fetch = (url, init) => {
+    sent.push({ url: String(url), body: JSON.parse(init?.body ?? '{}'), at: Date.now() });
+    // Die 20-s-Drossel je Ziel aus `push-wakeup.ts` freigeben, sonst käme der
+    // nächste Versuch gar nicht bis zur Anfrage und der Abschnitt misst die
+    // fremde Drossel statt die Schlange.
+    clearMessageWakeupThrottle(body_ziel(init));
+    return new Promise(() => {});
+  };
+
+  requestDeliveryFrom(ROOM);
+  ok(await waitFor(() => sent.length >= 2, 2000),
+    `eine Anfrage ohne Antwort hält die Schlange nicht auf (kamen ${sent.length})`);
+
+  // Und das Versuchen endet trotzdem — der Deckel greift auch hier.
+  await waitFor(() => sent.length >= 6, 3000);
+  await pause(300);
+  ok(sent.length === 6, `auch ohne Antwort ist nach 6 Versuchen Schluss (waren ${sent.length})`);
+
+  // Aufgegeben heißt nicht gesperrt: der Gegenüber ist wieder erreichbar.
+  setzeAntworten(() => 200);
+  clearMessageWakeupThrottle(PEER);
+  requestDeliveryFrom(ROOM);
+  ok(await waitFor(() => sent.length >= 7, 1000),
+    'nach dem Aufgeben friert der Gegenüber nicht für die App-Sitzung ein');
+}
+
+// ── 16. Eine späte Antwort gilt nicht für den laufenden Versuch ─────────────
+// Sobald die Schlange ohne Antwort weitergeht, kann die alte Antwort noch
+// kommen. Sie darf den Versuch, der gerade läuft, nicht beenden — sonst stünde
+// ein „200" von einem Aufruf, den niemand mehr zählt, für einen anderen.
+{
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(5, 5, 10, 40);
+  clearMessageWakeupThrottle(PEER);
+  sent.length = 0;
+  let ersteAntwort = null;
+  globalThis.fetch = (url, init) => {
+    sent.push({ url: String(url), body: JSON.parse(init?.body ?? '{}'), at: Date.now() });
+    clearMessageWakeupThrottle(body_ziel(init));
+    if (!ersteAntwort) {
+      return new Promise((r) => { ersteAntwort = () => r({ ok: true, status: 200, json: async () => ({ ok: true }) }); });
+    }
+    return new Promise(() => {});
+  };
+
+  requestDeliveryFrom(ROOM);
+  await waitFor(() => sent.length >= 2, 2000);   // Versuch 1 abgelaufen, Versuch 2 läuft
+  ersteAntwort();                                 // jetzt erst antwortet Versuch 1
+  await pause(200);
+  ok(sent.length > 2, `die späte 200 beendet den laufenden Versuch nicht (waren ${sent.length})`);
+}
+
+// ── 17. Der Weck-Ruf selbst bekommt eine Frist mit ──────────────────────────
+// Die Schlange oben trägt sich selbst — aber die Wurzel sitzt eine Schicht
+// tiefer: `sendWakeup` gab seiner `fetch` gar keine Frist mit, also konnte das
+// Versprechen sich nie auflösen. Beides gehört zusammen, keines ersetzt das
+// andere: die Frist beendet den AUFRUF, die Schlange beendet das VERSUCHEN.
+{
+  resetDeliveryWakeStateForTests();
+  clearMessageWakeupThrottle(SECOND);
+  sent.length = 0;
+  let gesehen = null;
+  globalThis.fetch = async (url, init) => {
+    gesehen = init?.signal ?? null;
+    sent.push({ url: String(url), body: JSON.parse(init?.body ?? '{}'), at: Date.now() });
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  requestDeliveryFrom(SECOND_ROOM);
+  await waitFor(() => sent.length >= 1, 1000);
+  ok(gesehen instanceof AbortSignal, 'die Weckruf-Anfrage trägt eine Abbruch-Frist');
+  ok(gesehen?.aborted === false, 'und sie läuft noch, ist also eine Frist und kein toter Schalter');
+}
+
+// ── 18. Eine abgelaufene Frist zählt wie ein Netzfehler ────────────────────
+// Die Folge der Frist, an der Stelle gemessen, die sie liest: der Aufruf gilt
+// als nicht geschehen und wird wiederholt (P16), statt verschluckt zu werden.
+{
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(5, 5, 10, 40);
+  clearMessageWakeupThrottle(PEER);
+  sent.length = 0;
+  let erste = true;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url: String(url), body: JSON.parse(init?.body ?? '{}'), at: Date.now() });
+    if (erste) {
+      erste = false;
+      // Genau das, was der Browser bei abgelaufener Frist wirft.
+      throw new DOMException('The operation was aborted due to timeout.', 'TimeoutError');
+    }
+    clearMessageWakeupThrottle(body_ziel(init));
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  requestDeliveryFrom(ROOM);
+  ok(await waitFor(() => sent.length >= 2, 2000),
+    `eine abgelaufene Frist wird wiederholt statt verschluckt (kamen ${sent.length})`);
+}
+
+// ── 19. Empfangs-Handler: die Verdrahtung stimmt ────────────────────────────
 {
   const handler = read('src/app/hooks/use-p2p-handlers.ts');
   ok(/if \(!shouldWakeBack\(routing\)\) return;/.test(handler),
@@ -427,7 +542,7 @@ const {
     'der Rück-Weckruf hat einen eigenen, kurzen Takt statt eines Freifahrtscheins');
 }
 
-// ── 16. Vermittler: Kennung + stiller Typ ───────────────────────────────────
+// ── 20. Vermittler: Kennung + stiller Typ ───────────────────────────────────
 {
   const server = read('signaling-server/server.js');
   ok(/const pairRoom = device_id === target_device_id[\s\S]{0,200}\[device_id, target_device_id\]\.sort\(\)\.join\(':'\)/.test(server),
@@ -443,7 +558,7 @@ const {
     'Selbst-Test bekommt keine Paar-Raum-Kennung');
 }
 
-// ── 17. Stille: der Rück-Weckruf zeigt NIRGENDS eine falsche Meldung ────────
+// ── 21. Stille: der Rück-Weckruf zeigt NIRGENDS eine falsche Meldung ────────
 {
   const sw = read('src/sw.ts');
   ok(/data\.kind === "deliver"/.test(sw), 'Service Worker behandelt den Rück-Weckruf eigens');
@@ -463,7 +578,7 @@ const {
     'native Hülle zeigt für den Rück-Weckruf keine Meldung');
 }
 
-// ── 18. Native Hülle: aufgehobene Weckrufe gehen nicht verloren ─────────────
+// ── 22. Native Hülle: aufgehobene Weckrufe gehen nicht verloren ─────────────
 {
   const fcm = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt');
   // Das Aufheben muss VOR dem Meldungs-Block stehen: wirft der (fehlende

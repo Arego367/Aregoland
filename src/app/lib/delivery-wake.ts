@@ -271,16 +271,45 @@ const WAKE_BACK_PEER_RETRY_MS = MESSAGE_WAKEUP_THROTTLE_MS + 500;
 const MAX_WAKE_BACK_ATTEMPTS = 6;
 const WAKE_BACK_DEADLINE_MS = 15 * 60_000;
 
+/**
+ * How long an attempt may stay outstanding before the queue goes on without it
+ * (1897e).
+ *
+ * Everything that takes an entry out of the queue again — the repetition, the
+ * cap, the deadline, the give-up line — used to hang off the answer to one
+ * single call, and that call had no deadline. A `fetch` that is ACCEPTED and
+ * never answered therefore froze its counterpart in the queue for the rest of
+ * the app's life, and `requestDeliveryFrom` refused every later wake-back for
+ * him with not one word in the diagnostics — measured against a never-answering
+ * socket: one call at 0,9 s, then nothing at 65,9 s and 130,9 s, although the
+ * 60 s block had long expired.
+ *
+ * Two things hold against that now, and they are deliberately not one thing:
+ * `WAKEUP_FETCH_TIMEOUT_MS` (`push-wakeup.ts`, 15 s) makes the CALL end, and
+ * this span makes the QUEUE end it even if the call does not. The second is what carries
+ * the promise of the card — the trying ends and says so — without borrowing it
+ * from a foreign module. It sits above the fetch deadline, so in the normal
+ * case the answer wins and this span is never reached.
+ */
+const WAKE_BACK_ANSWER_GRACE_MS = 30_000;
+
 /** A wake-back that has not arrived yet — it is repeated from here. */
 interface PendingWakeBack {
   roomId: string;
-  /** Sends already made (the first attempt counts). */
+  /** Sends already made (the first attempt counts). It is the attempt number. */
   attempts: number;
+  /**
+   * The highest attempt whose answer has been read. Below {@link attempts} it
+   * means: the call before this one never answered — that is worth a line, and
+   * it is what tells a late answer apart from the one being waited for.
+   */
+  answered: number;
   /** When the first attempt went out — the deadline runs from there. */
   firstAt: number;
   /**
-   * Not before this moment. `Infinity` means: in flight right now (grace period
-   * running, or the server's answer still outstanding) — the queue skips it.
+   * Not before this moment. While an attempt is in flight it stands at
+   * {@link WAKE_BACK_ANSWER_GRACE_MS} ahead, so an answer that never comes does
+   * not park the entry here for good.
    */
   earliestAt: number;
   alreadyReached?: () => boolean;
@@ -294,6 +323,11 @@ let lastWakeBackSentAt = 0;
 let retrySpacingMs = WAKE_BACK_RETRY_SPACING_MS;
 let peerRetryMs = WAKE_BACK_PEER_RETRY_MS;
 let throttleMs = DELIVERY_WAKE_THROTTLE_MS;
+let answerGraceMs = WAKE_BACK_ANSWER_GRACE_MS;
+// When the timer that is running is due. A later one must give way to an
+// earlier one, otherwise an answer that arrives while everything is in flight
+// would wait out the whole answer grace before its repetition goes out.
+let wakeBackDrainAt = 0;
 
 /** Did the call really reach the server? Only then did it happen at all. */
 function wakeBackArrived(result: string): boolean {
@@ -314,17 +348,34 @@ function wakeBackWorthRetrying(result: string): boolean {
   return status === 429 || status >= 500;
 }
 
+/**
+ * Is this counterpart out of tries? Asked at TWO places on purpose, and they
+ * are not the same moment: {@link noteWakeBackResult} ends it the instant a
+ * refusal comes in, so the give-up line stands where the refusal stands —
+ * {@link sendWakeBack} asks again before every send, because an attempt that
+ * never answers never reaches the first place at all (1897e). One predicate for
+ * both, so the two can never drift into two different caps.
+ */
+function wakeBackExhausted(entry: PendingWakeBack, now: number): boolean {
+  return entry.attempts >= MAX_WAKE_BACK_ATTEMPTS
+    || now - entry.firstAt >= WAKE_BACK_DEADLINE_MS;
+}
+
 /** Put the next due repetition on the clock — at most one timer at a time. */
 function scheduleWakeBackDrain(): void {
-  if (wakeBackDrainTimer) return;
   let earliest = Number.POSITIVE_INFINITY;
   for (const entry of pendingWakeBacks.values()) {
     if (entry.earliestAt < earliest) earliest = entry.earliestAt;
   }
-  // Everything in the queue is in flight (or the queue is empty) — the answer
-  // that comes back will put the clock on again.
+  // The queue is empty — the next wake-back puts the clock on again.
   if (!Number.isFinite(earliest)) return;
   const at = Math.max(earliest, lastWakeBackSentAt + retrySpacingMs);
+  if (wakeBackDrainTimer) {
+    // A timer that is already due earlier covers this; one due later does not.
+    if (at >= wakeBackDrainAt) return;
+    clearTimeout(wakeBackDrainTimer);
+  }
+  wakeBackDrainAt = at;
   wakeBackDrainTimer = setTimeout(drainWakeBacks, Math.max(0, at - Date.now()));
 }
 
@@ -348,7 +399,9 @@ function drainWakeBacks(): void {
 function sendWakeBack(peerId: string, entry: PendingWakeBack): void {
   // A stale timer from before a reset must not fire.
   if (pendingWakeBacks.get(peerId) !== entry) return;
-  entry.earliestAt = Number.POSITIVE_INFINITY;
+  // In flight — but only for as long as an answer may reasonably take. Whoever
+  // parks it here without an end hands the whole queue to one hanging call.
+  entry.earliestAt = Date.now() + answerGraceMs;
   const me = loadIdentity();
   if (!me?.deviceId) {
     dropWakeBack(peerId, entry, 'keine Kennung');
@@ -364,27 +417,52 @@ function sendWakeBack(peerId: string, entry: PendingWakeBack): void {
     scheduleWakeBackDrain();
     return;
   }
+  const before = Date.now();
+  if (entry.attempts > 0 && wakeBackExhausted(entry, before)) {
+    // Reached only where no refusal ever came in — an answer would have ended
+    // it one layer up. So the reason is the silence itself, or the deadline.
+    dropWakeBack(peerId, entry, entry.attempts > entry.answered ? 'ohne Antwort' : 'Frist');
+    return;
+  }
+  if (entry.attempts > entry.answered) {
+    // The call before this one never answered. Say so, rather than let it look
+    // like an ordinary repetition — this is the state that used to be silent.
+    logDiag('push', 'Rück-Weckruf ohne Antwort',
+      `room=${shortId(entry.roomId)} versuch=${entry.attempts}`);
+    entry.answered = entry.attempts;
+  }
   entry.attempts += 1;
+  const attempt = entry.attempts;
   const now = Date.now();
-  if (entry.attempts === 1) entry.firstAt = now;
+  if (attempt === 1) entry.firstAt = now;
   lastWakeBackSentAt = now;
-  logDiag('push', 'Rück-Weckruf (ich bin wach)', `room=${shortId(entry.roomId)} versuch=${entry.attempts}`);
+  logDiag('push', 'Rück-Weckruf (ich bin wach)', `room=${shortId(entry.roomId)} versuch=${attempt}`);
   let call: Promise<string>;
   try {
     call = sendWakeup(me.deviceId, getSigningKey(me), peerId, me.publicKeyJwk, 'deliver');
   } catch {
     // Signing failed — same case as a network error: it did not happen.
-    noteWakeBackResult(peerId, entry, 'Netzfehler');
+    noteWakeBackResult(peerId, entry, 'Netzfehler', attempt);
     return;
   }
   void call
-    .then((result) => noteWakeBackResult(peerId, entry, result))
-    .catch(() => noteWakeBackResult(peerId, entry, 'Netzfehler'));
+    .then((result) => noteWakeBackResult(peerId, entry, result, attempt))
+    .catch(() => noteWakeBackResult(peerId, entry, 'Netzfehler', attempt));
+  // The clock has to run from HERE, not only from the answer — that was the
+  // whole of 1897e: an answer that never comes scheduled nothing, so nothing
+  // ever looked at this entry again.
+  scheduleWakeBackDrain();
 }
 
 /** The answer of the server decides whether this counts as sent (1897). */
-function noteWakeBackResult(peerId: string, entry: PendingWakeBack, result: string): void {
+function noteWakeBackResult(
+  peerId: string, entry: PendingWakeBack, result: string, attempt: number,
+): void {
   if (pendingWakeBacks.get(peerId) !== entry) return;
+  // An answer to an attempt the queue has already given up on says nothing
+  // about the one that is running now.
+  if (attempt !== entry.attempts) return;
+  entry.answered = attempt;
   const now = Date.now();
   if (wakeBackArrived(result)) {
     pendingWakeBacks.delete(peerId);
@@ -396,11 +474,7 @@ function noteWakeBackResult(peerId: string, entry: PendingWakeBack, result: stri
   // Nothing went out. What keeps a second wake-back away until this one is
   // settled is the QUEUE ENTRY, not the block — so the block is left to the two
   // exits below, which are the only moments at which it can still say anything.
-  if (
-    !wakeBackWorthRetrying(result)
-    || entry.attempts >= MAX_WAKE_BACK_ATTEMPTS
-    || now - entry.firstAt >= WAKE_BACK_DEADLINE_MS
-  ) {
+  if (!wakeBackWorthRetrying(result) || wakeBackExhausted(entry, now)) {
     dropWakeBack(peerId, entry, result);
     return;
   }
@@ -466,10 +540,11 @@ export function requestDeliveryFrom(
   const entry: PendingWakeBack = {
     roomId,
     attempts: 0,
+    answered: 0,
     firstAt: now,
-    // In flight from here on — the queue picks it up only once an answer has
-    // refused it.
-    earliestAt: Number.POSITIVE_INFINITY,
+    // The grace period before the first send counts against the answer grace as
+    // well — sendWakeBack sets it properly the moment the call really goes out.
+    earliestAt: now + (opts?.delayMs ?? 0) + answerGraceMs,
     alreadyReached: opts?.alreadyReached,
   };
   pendingWakeBacks.set(peerId, entry);
@@ -490,20 +565,26 @@ export function resetDeliveryWakeStateForTests(): void {
   retrySpacingMs = WAKE_BACK_RETRY_SPACING_MS;
   peerRetryMs = WAKE_BACK_PEER_RETRY_MS;
   throttleMs = DELIVERY_WAKE_THROTTLE_MS;
+  answerGraceMs = WAKE_BACK_ANSWER_GRACE_MS;
+  wakeBackDrainAt = 0;
 }
 
 /**
  * Tests only: shorten the pace of the repetition.
  *
  * Without this a smoke test would have to sit out 12,5 s per repetition, 20,5 s
- * per counterpart and 60 s per block — a test that long is a test nobody runs,
- * and then the repetition would be unmeasured. The production values stand in
- * {@link WAKE_BACK_RETRY_SPACING_MS}, {@link WAKE_BACK_PEER_RETRY_MS} and
- * {@link DELIVERY_WAKE_THROTTLE_MS}; {@link resetDeliveryWakeStateForTests}
- * puts all three back.
+ * per counterpart, 60 s per block and 30 s per unanswered call — a test that
+ * long is a test nobody runs, and then the repetition would be unmeasured. The
+ * production values stand in {@link WAKE_BACK_RETRY_SPACING_MS},
+ * {@link WAKE_BACK_PEER_RETRY_MS}, {@link DELIVERY_WAKE_THROTTLE_MS} and
+ * {@link WAKE_BACK_ANSWER_GRACE_MS}; {@link resetDeliveryWakeStateForTests}
+ * puts all four back.
  */
-export function setWakeBackPaceForTests(spacing: number, perPeer: number, block?: number): void {
+export function setWakeBackPaceForTests(
+  spacing: number, perPeer: number, block?: number, answerGrace?: number,
+): void {
   retrySpacingMs = spacing;
   peerRetryMs = perPeer;
   if (block !== undefined) throttleMs = block;
+  if (answerGrace !== undefined) answerGraceMs = answerGrace;
 }
