@@ -28,7 +28,7 @@
 
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
-  dropHeldGroupInvitation,
+  retireHeldGroupInvitation,
   groupAdmission,
   holdGroupInvitation,
   isGroupInvitationDismissed,
@@ -190,8 +190,11 @@ export async function drainHeldGroupInvitations(
     }
     const result = await applyHeldGroupInvitation(inv, me);
     // Dropped either way: applied, or its proof no longer holds — the same
-    // bytes would fail the same way next time.
-    dropHeldGroupInvitation(inv.groupId);
+    // bytes would fail the same way next time. Through the funnel (1705s), and
+    // the difference between the two cases is exactly what it reads off
+    // `result`: a proof that no longer holds produces no group, so the row
+    // about the announcement has nothing left to point at.
+    retireHeldGroupInvitation(inv.groupId, result);
     // Und der Weggeräumt-Vermerk mit: die Einladung ist durch, es gibt nichts
     // mehr fernzuhalten. Stünde er weiter da, hielte er nur noch Platz.
     undismissGroupInvitation(inv.groupId);

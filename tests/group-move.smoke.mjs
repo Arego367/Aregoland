@@ -2489,6 +2489,13 @@ ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_17
 //   M-G  das Tor wird gelockert (`groupKnown` nimmt ein
 //        `movedFrom` an, das eine gehaltene Gruppe nennt) → 5 rot, darunter
 //        FALL A in 8j — das ist 1414ay, und es MUSS rot bleiben (**G1**)
+//   M-T1 der TRICHTER räumt nicht                         → 6 rot, und zwar
+//        auf JEDEM Weg: Wegräumen, Trichter selbst, Evas Tür (2), Nachhol-Lauf,
+//        Ja des Verwalters. Das ist die Frage, die dieser Umbau stellt.
+//   M-T2 statt des Trichters ein dritter BOLZEN (nur Evas
+//        Tür geflickt)                                    → 4 rot, Evas Tür
+//        GRÜN. Der Gegen-Mutant zu M-T1: ohne ihn wäre nicht zu unterscheiden,
+//        ob hier ein Trichter steht oder wieder nur ein Riegel (**A20**).
 // M-R ist der ERSATZ für den Mutanten M-H der ersten Runde („`followGroupMove`
 // räumt nicht"). Der ist mit 1705j stumpf geworden: der Aufruf dort ist
 // entfallen, weil die Räum-Stelle ihn ohnehin erreicht — ein Mutant, der eine
@@ -2761,6 +2768,170 @@ for (const k of dieFuenf) {
     `kein Satz trägt einen fremden Text oder einen Schlitz dafür (${k})`);
 }
 
+// ── (H) DER TRICHTER FÜR EINE AUSGEMUSTERTE EINLADUNG (1705s) ─────────────
+//
+// Befund des Testers (1705q), und er ist der DRITTE derselben Sorte: an der
+// Absage hing dreimal ein Räumen, das an einer Aufruf-Stelle stand und dort
+// vergessen wurde. 1705g baute es, 1705j fand die zweite Richtung, und hier
+// ist eine dritte Tür — ein MITGLIED der alten Gruppe (es kennt ihre Kennung,
+// 11.35) kündigt seine eigene gebundene Gruppe darauf an, die Einladung wird
+// zur Verwalter-Frage, und danach nimmt dasselbe Mitglied den Eingeladenen mit
+// einem gewöhnlichen `member_removed` wieder heraus. Die Zeile fiel still auf
+// den schlichten Satz zurück und stand dann für immer.
+//
+// Beim dritten Mal wird die BAUFORM geändert (**A20**): es gibt jetzt eine
+// Stelle, durch die jede Ausmusterung läuft, und die reine Schreib-Bewegung
+// ist nicht mehr exportiert. Dieser Abschnitt misst beides — dass es KEINEN
+// zweiten Weg gibt, und dass der eine sich richtig entscheidet.
+
+const { retireHeldGroupInvitation, loadHeldGroupInvitations } = aufnahmeModul;
+const { applyHeldGroupInvitation, drainHeldGroupInvitations } =
+  await import("../src/app/lib/group-invitation-apply.ts");
+
+// ── (H1) ES GIBT KEINEN ZWEITEN WEG ───────────────────────────────────────
+//
+// Der stärkste Halt des Abschnitts, und der einzige, der auch für Aufruf-
+// Stellen gilt, die dieser Lauf nicht fährt: die Schreib-Bewegung ist privat.
+// Wer künftig eine Einladung ausmustert, KANN den Trichter nicht umgehen
+// (**S12**) — er findet gar nichts anderes.
+ok(aufnahmeModul.dropHeldGroupInvitation === undefined,
+  "die reine Schreib-Bewegung ist nicht mehr exportiert — das war das Schlupfloch");
+ok(typeof retireHeldGroupInvitation === "function",
+  "und der Trichter steht an ihrer Stelle");
+{
+  const quellen = ["../src/app/lib/group-invitation-apply.ts", "../src/app/hooks/use-child-actions.ts",
+    "../src/app/hooks/use-p2p-handlers.ts", "../src/app/components/KreisScreen.tsx"];
+  const nennt = quellen.filter((f) =>
+    readFileSync(new URL(f, import.meta.url), "utf8").includes("dropHeldGroupInvitation"));
+  ok(nennt.length === 0,
+    `keine Stelle ausserhalb des Moduls nennt die alte Tür noch (${JSON.stringify(nennt)})`);
+}
+
+// ── (H2) DER TRICHTER ENTSCHEIDET AM AUSGANG, NICHT AN EINER ABSICHT ──────
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+noteRefusedGroupMove("group-h1", "group-gh1");
+retireHeldGroupInvitation("group-gh1", null);
+ok(refusedGroupMoveFor("group-h1") === "",
+  "ist KEINE Gruppe daraus geworden, fällt die Absage mit");
+noteRefusedGroupMove("group-h2", "group-gh2");
+retireHeldGroupInvitation("group-gh2", { name: "Evas Kreis" });
+ok(refusedGroupMoveFor("group-h2") === "group-gh2",
+  "ist eine Gruppe daraus geworden, BLEIBT sie — die Zeile sagt dann „daneben steht jetzt eine zweite\"");
+
+// ── (H3) DIE TÜR DES TESTERS, gefahren ────────────────────────────────────
+//
+// Eva ist Mitglied in Bens Runde und kennt darum deren Kennung. Sie kündigt
+// ihre EIGENE gebundene Gruppe darauf an — abgelehnt, Absage gemerkt, Einladung
+// als Verwalter-Frage geparkt. Dann zieht sie zurück.
+const HQ_ALT = "group-1705aaaa3333444455bb";
+const evasZweite = await gebundeneKennungVon(EVA_KONTO);
+
+function alsKindInBensRunde() {
+  store.clear();
+  alsGeraet(KONTO, K_MIA, "Mia");
+  saveFsk({ level: 6, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "parent" });
+  store.set("aregoland_identity", JSON.stringify({ deviceId: K_MIA, displayName: "Mia", is_child: true }));
+  initGroupSync();
+  initGroupMoveFollow();
+  saveGroupMeta({ id: HQ_ALT, name: "Bens Runde", createdAt: "2026-01-02T03:04:05.000Z" });
+  saveGroupMembers(HQ_ALT, [
+    { deviceId: BEN, displayName: "Ben", role: "owner" },
+    { deviceId: EVA, displayName: "Eva", role: "member" },
+    { deviceId: K_MIA, displayName: "Mia", role: "member" },
+  ]);
+  savePersistedChat({ id: HQ_ALT, name: "Bens Runde", isGroup: true, lastMessage: "x",
+    time: "10:00", sortKey: 42, unreadCount: 0, roomId: HQ_ALT });
+}
+
+const evasMitglieder = [
+  { deviceId: EVA, displayName: "Eva", role: "owner" },
+  { deviceId: K_MIA, displayName: "Mia", role: "member" },
+];
+const evasAnkuendigung = await baueAnkuendigung({
+  konto: EVA_KONTO, absender: EVA, name: "Evas Kreis", gruppe: evasZweite,
+  movedFrom: HQ_ALT, mitglieder: evasMitglieder,
+});
+
+alsKindInBensRunde();
+await empfangeGruppenEreignis(`${K_MIA}:${EVA}`, evasAnkuendigung);
+buehne(refusedGroupMoveFor(HQ_ALT) === evasZweite && !!aufnahmeModul.heldGroupInvitation(evasZweite),
+  "8o: die Bühne des Testers steht — Absage gemerkt, Einladung wartet");
+ok(gestalt(HQ_ALT) === "kreis.groupMoveUnverifiedHeld",
+  `die Zeile zeigt auf die wartende Einladung (war ${gestalt(HQ_ALT)})`);
+ok(loadGroupMeta(HQ_ALT) !== null,
+  "und Bens Runde steht unverändert da — an ihr ist gar nichts");
+
+// Und jetzt zieht Eva zurück: ein gewöhnliches `member_removed`, von ihrer
+// eigenen Leitung, auf ihre eigene Gruppe.
+await empfangeGruppenEreignis(`${K_MIA}:${EVA}`, {
+  _t: "group_event", groupId: evasZweite, action: "member_removed",
+  memberDeviceId: K_MIA, senderDeviceId: EVA, senderName: "Eva", ts: new Date().toISOString(),
+});
+ok(!aufnahmeModul.heldGroupInvitation(evasZweite),
+  "die wartende Einladung ist weg — so weit war es immer richtig");
+ok(refusedGroupMoveFor(HQ_ALT) === "",
+  "UND DIE ZEILE GEHT MIT — kein stiller Rückfall auf einen anderen Satz (0.1.80)");
+ok(gestalt(HQ_ALT) === "",
+  "an Bens Runde steht danach gar keine Zeile mehr");
+
+// ── (H4) DER NACHWEIS HÄLT NICHT MEHR (`drainHeldGroupInvitations`) ───────
+//
+// Der erste der beiden Wege, die der Tester benannt und ausdrücklich NICHT
+// gefahren hat. Er erreicht denselben Rückfall: die Einladung fällt weg, ohne
+// dass eine Gruppe daraus wird.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+initGroupMoveFollow();
+saveGroupMeta({ id: HQ_ALT, name: "Bens Runde", createdAt: "2026-01-02T03:04:05.000Z" });
+saveGroupMembers(HQ_ALT, [{ deviceId: BEN, displayName: "Ben", role: "owner" },
+  { deviceId: ICH, displayName: "Ich", role: "member" }]);
+noteRefusedGroupMove(HQ_ALT, evasZweite);
+// Eine gehaltene Einladung OHNE gültigen Nachweis auf eine gebundene Kennung:
+// `evaluateGroupFounderBinding` weist sie ab, es entsteht keine Gruppe.
+parkGroupInvitation({
+  groupId: evasZweite, name: "Evas Kreis", members: evasMitglieder,
+  senderDeviceId: EVA, fromInvitation: true, heldAt: Date.now(),
+}, { me: ICH, inviterName: "Eva" });
+buehne(!!aufnahmeModul.heldGroupInvitation(evasZweite) && refusedGroupMoveFor(HQ_ALT) === evasZweite,
+  "8o: Einladung ohne Nachweis und Absage stehen");
+const ohneNachweis = await applyHeldGroupInvitation(
+  aufnahmeModul.heldGroupInvitation(evasZweite), { deviceId: ICH, displayName: "Ich" });
+buehne(ohneNachweis === null, "8o: der Nachweis hält wirklich nicht — sonst misst (H4) etwas anderes");
+await drainHeldGroupInvitations({ deviceId: ICH, displayName: "Ich" });
+ok(!aufnahmeModul.heldGroupInvitation(evasZweite),
+  "der Nachhol-Lauf mustert die Einladung aus");
+ok(loadGroupMeta(evasZweite) === null,
+  "und es entsteht keine Gruppe — das ist der Fall, um den es geht");
+ok(refusedGroupMoveFor(HQ_ALT) === "",
+  "also fällt die Absage mit — derselbe Rückfall, dieselbe Antwort");
+
+// ── (H5) DAS JA DES VERWALTERS ────────────────────────────────────────────
+//
+// Der zweite benannte Weg (`use-child-actions.ts`). Er liegt tief in einem
+// React-Hook hinter Unterschriften-Prüfung und Verwalter-Schlüsseln; gefahren
+// wird darum, woraus er sich zusammensetzt — dieselbe Antwort von
+// `applyHeldGroupInvitation`, in denselben Trichter. Dass er den Trichter
+// wirklich nimmt, hält (H1): einen anderen Weg gibt es nicht mehr.
+//
+// BEIDE Ausgänge, denn hier ist der Unterschied entscheidend: sagt der
+// Verwalter ja und es entsteht eine Gruppe, muss die Zeile BLEIBEN — sie sagt
+// dann, was die vorige Gestalt für genau diesen Fall angekündigt hat.
+store.clear();
+alsGeraet(KONTO, ICH);
+initGroupSync();
+saveGroupMeta({ id: HQ_ALT, name: "Bens Runde", createdAt: "2026-01-02T03:04:05.000Z" });
+noteRefusedGroupMove(HQ_ALT, evasZweite);
+retireHeldGroupInvitation(evasZweite, { name: "Evas Kreis" });
+ok(refusedGroupMoveFor(HQ_ALT) === evasZweite,
+  "Ja des Verwalters MIT Gruppe → die Zeile bleibt und wird zur zweiten Gestalt");
+noteRefusedGroupMove(HQ_ALT, evasZweite);
+retireHeldGroupInvitation(evasZweite, null);
+ok(refusedGroupMoveFor(HQ_ALT) === "",
+  "Ja des Verwalters OHNE Gruppe (Nachweis hält nicht mehr) → die Zeile geht");
+
 // ── (F) Die Schreib-Stelle selbst ──────────────────────────────────────────
 store.clear();
 alsGeraet(KONTO, ICH);
@@ -2814,7 +2985,7 @@ ok(allRefusedGroupMoves().length === 0,
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 359;
+const BODEN = 374;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;

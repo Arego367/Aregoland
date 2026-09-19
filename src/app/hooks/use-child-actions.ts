@@ -54,7 +54,7 @@ import {
   clearGuardianDeliveriesForChild,
 } from "@/app/lib/guardian-delivery-outbox";
 import { contactApprovalSignedData, calendarApprovalSignedData, spaceJoinApprovalSignedData, groupJoinApprovalSignedData, groupCreateApprovalSignedData } from "@/app/lib/guardian-grant-signing";
-import { dropHeldGroupCreation, dropHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
+import { dropHeldGroupCreation, retireHeldGroupInvitation, groupCreationDigest, heldGroupCreation, heldGroupInvitation, holdGroupCreation, markGroupAdmittedByGuardian } from "@/app/lib/group-guardian-admission";
 import { createGroupWithCard, GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { applyHeldGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { admitGuardianGrant, contactGrantSubject, calendarGrantSubject, spaceJoinGrantSubject, groupJoinGrantSubject, groupCreateGrantSubject } from "@/app/lib/guardian-grant-ledger";
@@ -1900,7 +1900,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const held = heldGroupInvitation(groupId);
     if (held) {
       const applied = await applyHeldGroupInvitation(held, { deviceId: identity.deviceId, displayName: ownShareableName() });
-      dropHeldGroupInvitation(groupId);
+      // Through the funnel (1705s): a yes that produced a group leaves the row
+      // about the announcement standing (it now reads „a second group stands
+      // beside it" — what the previous shape promised a yes would do); a yes
+      // whose invitation no longer applies takes it with it.
+      retireHeldGroupInvitation(groupId, applied);
       if (applied) {
         setChatListVersion((v) => v + 1);
         showFlashToast(`${guardianDid(parentId)} zugestimmt — du bist jetzt in der Gruppe „${applied.name}".`, 'green', { durationMs: 5000 });

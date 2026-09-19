@@ -40,7 +40,7 @@ import {
   loadGroupMembers, loadGroupMeta, saveGroupMeta, addGroupMember, removeGroupMember,
   groupWireMeta, upsertGroupMirror, healGroupMirror, isGroupId,
 } from "@/app/lib/menschen-group-members";
-import { dropHeldGroupInvitation, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { retireHeldGroupInvitation, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
 import { drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/connect-stagger";
@@ -3241,7 +3241,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const held = heldGroupInvitation(evt.groupId);
         if (held?.members.some((m) => m.role === 'owner'
           && (m.deviceId === evt.senderDeviceId || isSenderProvenByActorProof(m.deviceId, evt.senderDeviceId)))) {
-          dropHeldGroupInvitation(evt.groupId);
+          // 1705s: über den Trichter. Hier entsteht keine Gruppe — die
+          // Einladung wird zurückgezogen —, also fällt die Absage über die
+          // Ankündigung mit. Genau diese Tür hat der Tester gefunden (1705q):
+          // wer ankündigen durfte, kann danach mit einem gewöhnlichen
+          // `member_removed` wieder herausnehmen, und die Zeile fiel still auf
+          // einen Satz zurück, der auf etwas zeigt, das es nicht mehr gibt.
+          retireHeldGroupInvitation(evt.groupId, null);
         }
         return FILED;
       }

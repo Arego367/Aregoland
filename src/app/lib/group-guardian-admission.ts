@@ -299,15 +299,10 @@ export function dismissGroupInvitation(groupId: string): boolean {
   if (!groupId) return false;
   const list = readLocalList<string>(DISMISSED_KEY).filter((id) => typeof id === "string");
   if (!list.includes(groupId) && !writeLocalList(DISMISSED_KEY, [...list, groupId])) return false;
-  dropHeldGroupInvitation(groupId);
-  // 1705 (Card 0.1.80): Die Zeile über eine nicht bestätigte Ankündigung zeigt
-  // in ihrer ersten Gestalt auf GENAU DIESE wartende Einladung („die Einladung,
-  // die hier wartet"). Wer sie wegräumt, hat entschieden — dann geht die Zeile
-  // mit und fällt NICHT auf einen anderen Satz zurück. Das Räumen steht an der
-  // Funktion, die die Einladung wegnimmt, und nicht am Bildschirm: ein zweiter
-  // Weg, eine Einladung zu entfernen, ließe die Zeile sonst über nichts stehen
-  // (**S12**).
-  clearRefusedGroupMoveByAnnounced(groupId);
+  // Über den Trichter, wie jede Stelle, die eine gehaltene Einladung
+  // ausmustert (1705s). Hier ist angewandt worden NICHTS — der Mensch räumt
+  // weg, es entsteht keine Gruppe —, also fällt auch die Absage.
+  retireHeldGroupInvitation(groupId, null);
   return true;
 }
 
@@ -322,7 +317,59 @@ export function undismissGroupInvitation(groupId: string): void {
   writeLocalList(DISMISSED_KEY, list.filter((id) => id !== groupId));
 }
 
-export function dropHeldGroupInvitation(groupId: string): void {
+/**
+ * EINE GEHALTENE EINLADUNG AUSMUSTERN — der eine Weg, den jede Stelle nimmt.
+ *
+ * WARUM ES IHN GIBT, und warum er nicht der dritte Riegel ist (**A20**). An der
+ * Absage über eine nicht bestätigte Umzugs-Ankündigung (Card 0.1.80) hing
+ * dreimal hintereinander derselbe Fehler, und jedes Mal wurde er an einer
+ * AUFRUF-STELLE repariert: 1705g baute das Räumen, 1705j fand die zweite
+ * Richtung, und 1705q fand eine dritte Tür (Befund des Testers) — ein Mitglied
+ * der alten Gruppe kündigt an, die Einladung wird zur Verwalter-Frage, und
+ * wenn dasselbe Mitglied den Eingeladenen danach mit einem gewöhnlichen
+ * `member_removed` wieder herausnimmt, fiel die Zeile still auf einen Satz
+ * zurück, der einen Menschen nennt, der von alldem nichts weiß. Beim dritten
+ * Mal wird die Bauform geändert und nicht noch ein Bolzen gesetzt.
+ *
+ * DIE BAUFORM IST DIE VON `purgeGroupContentLocal` (`group-teardown.ts`): dort
+ * münden alle Wege, an denen eine GRUPPEN-Kennung ausgemustert wird, und das
+ * Räumen steht einmal darauf. Für eine ausgemusterte EINLADUNG gab es keine
+ * solche Stelle. Jetzt gibt es sie — und das Schlupfloch daneben ist zu, weil
+ * {@link dropHeld} nicht mehr exportiert wird: von außen führt kein zweiter Weg
+ * an dieser Funktion vorbei (**S12** — unmöglich machen, nicht verbieten).
+ *
+ * `applied` IST DER AUSGANG, KEINE ABSICHT. Jede Aufruf-Stelle hat den Wert
+ * ohnehin zur Hand: `applyHeldGroupInvitation` gibt ihn zurück, und wo gar
+ * nichts angewandt wurde, ist er `null`. Daran hängt das Einzige, was der
+ * Trichter zu entscheiden hat:
+ *
+ *  * **Es ist eine Gruppe daraus geworden** → die Absage BLEIBT stehen. Die
+ *    Zeile heißt ab jetzt „daneben steht jetzt eine zweite Gruppe" und sagt
+ *    damit genau das, was die vorige Gestalt für den Fall eines Ja angekündigt
+ *    hat. Sie hier zu räumen hieße, den Menschen mit zwei Karten und ohne ein
+ *    Wort dazu stehen zu lassen.
+ *  * **Es ist keine geworden** — weggeräumt, zurückgezogen, Nachweis hält nicht
+ *    mehr — → die Absage FÄLLT. Worauf die Zeile zeigte, gibt es nicht mehr;
+ *    ein stiller Rückfall auf einen anderen Satz ist genau das, was 0.1.80
+ *    verbietet.
+ *
+ * Kein Signal verlässt dabei das Gerät (**P9**).
+ */
+export function retireHeldGroupInvitation(
+  groupId: string,
+  applied: { name: string } | null,
+): void {
+  if (!groupId) return;
+  dropHeld(groupId);
+  if (!applied) clearRefusedGroupMoveByAnnounced(groupId);
+}
+
+/**
+ * Die reine Schreib-Bewegung. BEWUSST NICHT EXPORTIERT: sie ist das Schlupfloch,
+ * an dem die drei Reparaturen oben vorbeigelaufen sind. Wer von außen eine
+ * gehaltene Einladung ausmustert, nimmt {@link retireHeldGroupInvitation}.
+ */
+function dropHeld(groupId: string): void {
   const list = loadHeldGroupInvitations();
   const rest = list.filter((i) => i.groupId !== groupId);
   if (rest.length === list.length) return;
