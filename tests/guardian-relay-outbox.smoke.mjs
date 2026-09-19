@@ -41,9 +41,20 @@
 
 // ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
 const store = new Map();
+// 1885k: eine ECHTE Obergrenze, abschaltbar. Ohne sie kann kein Lauf messen, was
+// bei vollem Speicher passiert — und genau das ist der Fall, um den es geht.
+let quota = Infinity;
+const belegung = () => [...store].reduce((n, [k, v]) => n + k.length + v.length, 0);
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
+  setItem: (k, v) => {
+    v = String(v);
+    const alt = store.has(k) ? k.length + store.get(k).length : 0;
+    if (belegung() - alt + k.length + v.length > quota) {
+      const e = new Error("QuotaExceededError"); e.name = "QuotaExceededError"; throw e;
+    }
+    store.set(k, v);
+  },
   removeItem: (k) => store.delete(k),
   clear: () => store.clear(),
   key: (i) => Array.from(store.keys())[i] ?? null,
@@ -68,6 +79,7 @@ globalThis.fetch = async (url, init) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const { dropLocal, placeLocal, LOCAL_SHELF_MAX_CHARS } = await import("../src/app/lib/local-store.ts");
 const {
   enqueueGuardianRelay,
   flushGuardianRelayOutbox,
@@ -656,6 +668,107 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 2,
      "11: … und wird nachgeholt, sobald die Drossel ihn durchlässt (vorher: fiel ganz aus)");
   setGuardianRelayAckWaitForTests(60_000);
+}
+
+
+// ── 12) 1885k: der volle Speicher — ein Nein muss so wahr sein wie ein Ja ───
+// Gestartet wird im KAPUTTEN Zustand, den der Befund nennt: der Schlüssel-
+// Speicher lehnt ab. Bis 1885k meldete das Einreihen dann `false`, obwohl das
+// Nachhol-Brett den Stand aufgefangen hatte und die Meldung sehr wohl wartete.
+{
+  beDevice(child, [guardianPhone.deviceId]);
+  knowGuardianPhone();
+  knowRoster([guardianPhone]);
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  resetGuardianRelayOnlineState();
+  attachWs(false);
+  quota = belegung() + 200;   // ab jetzt geht praktisch nichts mehr hinein
+  const angenommen = enqueueGuardianRelay({ ...PAYLOAD, from_device_id: "cafe00cafe00cafe00cafe00" });
+  const wartet = loadGuardianRelays().some((i) => i.payload.from_device_id === "cafe00cafe00cafe00cafe00");
+  quota = Infinity;
+  ok(wartet, "Voller Speicher: die eigene Meldung wartet trotzdem (das Nachhol-Brett fängt sie)");
+  // Und die Antwort an den Aufrufer bleibt STRENG — bewusst. Zwei Aufrufer
+  // schreiben daraus eine dauerhafte Marke (`guardianAsked`, 2025) und
+  // entscheiden am nächsten Start, ob noch einmal gefragt wird; für die zählt
+  // nur, was den Neustart sicher übersteht. Die Sonde bekommt den vollen
+  // Zustand (`queued_on_shelf`), der Aufrufer die enge Antwort (1889x).
+  ok(!angenommen, "…und die ANTWORT an den Aufrufer bleibt streng: nur der Schlüssel-Speicher zählt als abgelegt");
+}
+
+// …und die Gegenprobe, die dem Ja seinen Wert gibt: passt es NIRGENDS, bleibt
+// das Nein. Gemessen am selben Weg, nur mit einem Stand über dem Brett-Deckel.
+{
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  quota = belegung() + 200;
+  const zuGross = "y".repeat(LOCAL_SHELF_MAX_CHARS + 1000);
+  const wo = placeLocal("aregoland_pending_guardian_relays", zuGross);
+  quota = Infinity;
+  ok(wo === "nowhere",
+     "Gegenprobe: über dem Brett-Deckel fängt auch das Brett nicht mehr — dann heißt das Nein wirklich nein");
+  dropLocal("aregoland_pending_guardian_relays");
+}
+
+// ── 13) 1885k: der Vorbehalt — der Fremde weicht, das Kind kommt durch ──────
+// Ausgangslage ist wieder der Zustand des Befunds: die Warteschlange steht
+// dicht unter dem Brett-Deckel, weil viele Fremde angeklopft haben.
+{
+  beDevice(child, [guardianPhone.deviceId]);
+  knowGuardianPhone();
+  knowRoster([guardianPhone]);
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  resetGuardianRelayOnlineState();
+  attachWs(false);
+
+  // ÜBER die Aufnahme-Grenze für Fremde, aber UNTER dem Brett-Deckel. Genau
+  // dazwischen liegt der Vorbehalt, und nur dort misst dieser Fall etwas: läge
+  // die Füllung darunter, käme die eigene Meldung auch ohne den Vorbehalt durch
+  // und der Halt weiter unten wäre grün, ohne irgendetwas zu halten (gemessen
+  // beim Bauen — Mutant „der Vorbehalt gilt auch für das Kind" blieb grün).
+  const RESERVE = 32 * 1024;
+  const ZIEL = LOCAL_SHELF_MAX_CHARS - RESERVE + 2000;
+  const fuellung = [];
+  for (let i = 0; i < 400; i++) {
+    fuellung.push({
+      key: `stranger_request:${i.toString(16).padStart(24, "0")}`,
+      payload: { t: "stranger_request", from_device_id: i.toString(16).padStart(24, "0"), kind: "message", at: 1 },
+      createdAt: 1, relayId: `r${i}`, deliveredTo: [],
+      sealed: ["x".repeat(2900)], sealedFor: [guardianPhone.deviceId],
+    });
+    if (JSON.stringify(fuellung).length > ZIEL) break;
+  }
+  ok(JSON.stringify(fuellung).length > LOCAL_SHELF_MAX_CHARS - RESERVE
+     && JSON.stringify(fuellung).length < LOCAL_SHELF_MAX_CHARS,
+     `Anker: die Füllung liegt zwischen Aufnahme-Grenze und Brett-Deckel (${JSON.stringify(fuellung).length})`);
+  localStorage.setItem("aregoland_pending_guardian_relays", JSON.stringify(fuellung));
+  const vorher = loadGuardianRelays().length;
+  ok(vorher > 100, `Ausgangslage: die Warteschlange steht dicht unter dem Deckel (${vorher} Fremd-Einträge)`);
+
+  forwardStrangerRequestToGuardians({
+    fromDeviceId: "0d0d0d0d0d0d0d0d0d0d0d0d", fromDisplayName: "Noch einer", kind: "message", preview: "x",
+  });
+  await sleep(120);
+  const nachFremd = loadGuardianRelays();
+  ok(nachFremd.length === vorher, "Eine weitere FREMD-Anfrage wird abgewiesen, statt den Platz zu nehmen");
+  ok(!nachFremd.some((i) => i.payload.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"),
+     "…sie steht wirklich nicht drin (nicht bloß gezählt)");
+  ok(nachFremd.length === vorher, "…und NICHTS Wartendes wurde dafür weggeworfen oder gekappt");
+
+  notifyGuardiansOfChildDecision({ decision: "blocked", fromDeviceId: "0e0e0e0e0e0e0e0e0e0e0e0e", fromDisplayName: "X" });
+  ok(loadGuardianRelays().some((i) => i.payload.t === "child_request_decision"),
+     "Die EIGENE Meldung des Kindes kommt an derselben Stelle durch — der Weg bleibt offen");
+
+  // Gegenprobe: mit Platz wird genau dieselbe Fremd-Anfrage aufgenommen.
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  forwardStrangerRequestToGuardians({
+    fromDeviceId: "0d0d0d0d0d0d0d0d0d0d0d0d", fromDisplayName: "Noch einer", kind: "message", preview: "x",
+  });
+  await sleep(120);
+  ok(loadGuardianRelays().some((i) => i.payload.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"),
+     "Gegenprobe: mit Platz geht dieselbe Fremd-Anfrage durch — die Grenze trennt, sie weist nicht alles ab");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

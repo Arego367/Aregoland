@@ -273,7 +273,17 @@ const failing = new Map<string, { reason: LocalWriteFailure; chars: number }>();
  * zweiten Versuch, und {@link placeLocal} sagt dann `nowhere` statt `shelved`.
  */
 const shelf = new Map<string, string>();
-const SHELF_MAX_CHARS = 512 * 1024;
+/**
+ * 1885k — THE CEILING OF THE SHELF PER KEY, and it is exported because a
+ * caller has to be able to STAY UNDER IT. A queue that keeps one key for many
+ * entries grows past this number at some size, and past it the shelf catches
+ * nothing any more ({@link placeLocal} answers `nowhere`, and the new entry is
+ * really lost). Whoever has to reserve room for something inside such a key
+ * asks here instead of writing 512 down again — two places for one number is
+ * how `guardian-relay-crypto.ts` got its envelope limit wrong twice (**A22**).
+ */
+export const LOCAL_SHELF_MAX_CHARS = 512 * 1024;
+const SHELF_MAX_CHARS = LOCAL_SHELF_MAX_CHARS;
 const SHELF_TOTAL_CHARS = 2 * 1024 * 1024;
 
 /**

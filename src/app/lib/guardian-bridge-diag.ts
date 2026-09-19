@@ -42,8 +42,14 @@ export function relayKind(payload: unknown): string {
 
 /**
  * Kind-Seite. `ergebnis` ist ein kurzes, technisches Wort — `queued`,
- * `refused_too_big`, `refused_not_stored`, `sent`, `seal_failed`, `acked`,
- * `dropped_object_gone`, `done`.
+ * `queued_stub`, `refused_too_big`, `refused_not_stored`, `refused_reserve`,
+ * `sent`, `seal_failed`, `acked`, `dropped_object_gone`, `done`.
+ *
+ * Die drei mit `refused_` sagen VERSCHIEDENE Dinge, und das ist der Punkt:
+ * `refused_too_big` passt nicht in den Umschlag, `refused_reserve` weicht der
+ * eigenen Meldung des Kindes (1885k — nur Sorten von draußen), und
+ * `refused_not_stored` heißt seit 1885k wirklich „liegt nirgends" statt bloß
+ * „nicht im Schlüssel-Speicher" (das Nachhol-Brett zählt jetzt als abgelegt).
  */
 export function logGuardianOut(kind: string, ergebnis: string, detail?: string): void {
   logDiag("guardian", `child→guardian ${kind}`, detail ? `${ergebnis} · ${detail}` : ergebnis);

@@ -143,7 +143,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { readLocalList, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
@@ -298,12 +298,48 @@ function loadItems(): GuardianRelayItem[] {
 }
 
 /**
- * 1445: `false` = die Warteschlange liegt nicht dauerhaft so da. Der abgelehnte
- * Stand bleibt diese Sitzung über in Reichweite (Nachhol-Brett in
- * `local-store.ts`), damit ein Einreihen nicht spurlos verschwindet.
+ * WO die Warteschlange nach dem Schreibvorgang LIEGT — der Zustand, nicht das
+ * Urteil (1885k).
+ *
+ * Bis dahin stand hier `writeLocalList`, und das wirft zwei verschiedene Fälle
+ * in ein `false`: der Schlüssel-Speicher hat abgelehnt und das Nachhol-Brett
+ * hat AUFGEFANGEN, oder es liegt wirklich nirgends. Der Unterschied ist für
+ * diese Warteschlange groß: sie liest über `readLocalList` → `readLocal`, und
+ * das liest das Brett ZUERST — ein aufgefangener Stand IST also die
+ * Warteschlange, `runFlush` versiegelt und sendet ihn.
+ *
+ * GEMESSEN (1885k): bei vollem Speicher meldeten 11 von 20 eingereihten
+ * Fremd-Anfragen `refused_not_stored`, während alle 20 in der Warteschlange
+ * standen und zustellbar waren. Die Sonde sagte also das Gegenteil dessen, was
+ * galt — und eine Sonde, die das tut, ist schlimmer als keine (**P14**).
+ *
+ * **WARUM TROTZDEM NICHT EIN EINZIGES `true` DARAUS WIRD.** Ob „auf dem Brett"
+ * als abgelegt gilt, hängt daran, wofür die Antwort gebraucht wird — das ist
+ * die Regel von 1889x, und sie steht dort, nicht hier: die Wurzel sagt den
+ * Zustand, das Urteil fällt der Aufrufer. Die beiden Aufrufer, die unsere
+ * Antwort wirklich lesen, schreiben daraus eine DAUERHAFTE Marke
+ * (`guardianAsked` an der gehaltenen Einladung, 2025) und entscheiden am
+ * nächsten Start, ob noch einmal gefragt wird. Für die zählt nur `stored`: das
+ * Brett ist über den Neustart mit IndexedDB abgesichert (1445t), aber ohne
+ * IndexedDB — privates Fenster, abgewiesene Schreibvorgänge — eben nicht, und
+ * eine Einladung, die sich fälschlich für gefragt hält, fragt nie wieder
+ * (Support #128, genau der Befund, den 2025 geschlossen hat).
+ *
+ * Darum: die SONDE bekommt den vollen Zustand, die ANTWORT an den Aufrufer
+ * bleibt die strenge. Beides ist wahr, und keines behauptet das andere.
  */
-function saveItems(items: GuardianRelayItem[]): boolean {
-  return writeLocalList(STORE_KEY, items);
+function saveItems(items: GuardianRelayItem[]): LocalPlacement {
+  return placeLocalList(STORE_KEY, items);
+}
+
+/**
+ * Das Wort für die Sonde, aus dem Zustand abgeleitet — an EINER Stelle, damit
+ * `queued` und `on_shelf` nicht an zwei Orten auseinanderlaufen (**A22**).
+ */
+function placementWord(wo: LocalPlacement, sealed: boolean): string {
+  if (wo === "nowhere") return "refused_not_stored";
+  if (wo === "shelved") return sealed ? "queued_on_shelf" : "queued_stub_on_shelf";
+  return sealed ? "queued" : "queued_stub";
 }
 
 /** Der Dedupe-Schlüssel einer Meldung — hält die Warteschlange strukturell klein. */
@@ -461,6 +497,73 @@ function rostersComplete(): boolean {
 }
 
 /**
+ * 1885k — WHICH KINDS COME FROM OUTSIDE, and therefore yield to the child's own
+ * ones when the store gets tight ({@link strangerFitsBesideOwn}).
+ *
+ * Same shape as {@link relayKey} and {@link relayObjectGone}, and for the same
+ * reason (**A13**): a kind nobody classifies falls into the default — and the
+ * default here is „this is the child's own", which is the side that is never
+ * refused. A new kind therefore starts out protected rather than throttled.
+ */
+function fromOutside(payload: Record<string, unknown>): boolean {
+  return String(payload.t ?? "") === "stranger_request";
+}
+
+/**
+ * 1885k — THE RESERVE THAT KEEPS THE CHILD'S OWN WAY OPEN.
+ *
+ * THE MEASUREMENT BEHIND IT. This queue is ONE key holding ONE array, so a
+ * stranger entry and the child's own report share a bound in the strictest
+ * sense: they are written together, in the same value. Driven at 1885k against
+ * the real modules — with the key store full, a stranger flood pushed the
+ * child's own level request out of the key store; the shelf caught it, so
+ * nothing was lost. But the shelf has a ceiling PER KEY
+ * ({@link LOCAL_SHELF_MAX_CHARS}), and above it `placeLocal` answers `nowhere`
+ * — measured, with the counter-check that a small value at the same full store
+ * still answers `shelved`. One sealed stranger entry measured ~3,162 characters
+ * at ONE guardian device, so a few hundred distinct senders reach that ceiling
+ * (fewer with a second guardian device, since every device gets its own
+ * envelope). Past it the child's next own report is really gone, and nobody
+ * sees it: eight of the ten senders in `parent-inbox.ts` discard the answer.
+ *
+ * WHAT IS BUILT AND WHAT IS NOT. Not a cap: nothing that already waits is ever
+ * thrown away, no entry is truncated, and nothing is dropped to make room. The
+ * refusal falls on the NEWEST entry from outside, and only on that one — the
+ * child's own report is never refused by this rule, at any size. The reserve is
+ * the room the rule keeps free below the shelf's ceiling.
+ *
+ * WHY THE RESERVE IS THIS BIG. An own report travels as one envelope per
+ * guardian device, and the envelope has a fixed size (2048 bytes plaintext,
+ * base64 plus the entry's own fields ≈ 3 kB per device). {@link RESERVE_CHARS}
+ * is room for several such reports at several devices — generous on purpose:
+ * one stranger entry too few costs a report the guardian gets later anyway
+ * (the stranger's technology retries nothing, but the child's own way is what
+ * a child is waiting on), one too many costs a child-protection report nobody
+ * ever sees (**R1**).
+ *
+ * WHAT IT DOES NOT DO, named rather than implied: it bounds this ONE key. The
+ * key store as a whole is shared with the rest of the app, so a store that is
+ * full for other reasons is not helped by this — there the shelf carries it,
+ * exactly as it did in the measurement.
+ */
+const RESERVE_CHARS = 32 * 1024;
+const OUTSIDE_ADMIT_LIMIT = LOCAL_SHELF_MAX_CHARS - RESERVE_CHARS;
+
+/**
+ * Does this list still leave the child's own way open? Asked ONLY before
+ * admitting an entry from outside; an own report never passes through here.
+ */
+function strangerFitsBesideOwn(items: readonly GuardianRelayItem[]): boolean {
+  try {
+    return STORE_KEY.length + JSON.stringify(items).length <= OUTSIDE_ADMIT_LIMIT;
+  } catch {
+    // Not serialisable at all — then it will not be stored either, and saying
+    // no here keeps the refusal at the door where somebody is still listening.
+    return false;
+  }
+}
+
+/**
  * 1885 — WHICH DEVICES THIS ENTRY IS MEASURED AGAINST. The one place that
  * answers it (**A22**); everything that asks „who is still missing" and „is it
  * done" asks here instead of choosing a set for itself.
@@ -546,12 +649,14 @@ export async function enqueueSealedGuardianRelay(
   };
   const items = loadItems().filter((i) => i.key !== key);
   items.push(item);
-  const stored = saveItems(items);
-  logGuardianOut(
-    relayKind(stub),
-    stored ? (sealed.length ? "queued" : "queued_stub") : "refused_not_stored",
-  );
-  return stored;
+  // 1885k: the child's own way stays open — see {@link strangerFitsBesideOwn}.
+  if (fromOutside(stub) && !strangerFitsBesideOwn(items)) {
+    logGuardianOut(relayKind(stub), "refused_reserve");
+    return false;
+  }
+  const wo = saveItems(items);
+  logGuardianOut(relayKind(stub), placementWord(wo, sealed.length > 0));
+  return wo === "stored";
 }
 
 /**
@@ -574,9 +679,17 @@ export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean 
   }
   const items = loadItems().filter((i) => i.key !== key);
   items.push({ key, payload, createdAt: Date.now(), relayId: newRelayId(), deliveredTo: [] });
-  const stored = saveItems(items);
-  logGuardianOut(relayKind(payload), stored ? "queued" : "refused_not_stored");
-  return stored;
+  // 1885k: an entry from outside yields to the child's own ones. It cannot
+  // reach this function today (the stranger request goes through
+  // {@link enqueueSealedGuardianRelay}), and the rule stands here all the same:
+  // it hangs on the KIND, not on which door the caller took.
+  if (fromOutside(payload) && !strangerFitsBesideOwn(items)) {
+    logGuardianOut(relayKind(payload), "refused_reserve");
+    return false;
+  }
+  const wo = saveItems(items);
+  logGuardianOut(relayKind(payload), placementWord(wo, true));
+  return wo === "stored";
 }
 
 /**
@@ -978,7 +1091,14 @@ function markDelivered(relayId: string, deviceId: string): boolean {
     item.deliveredTo = [...item.deliveredTo, deviceId];
     logGuardianOut(relayKind(item.payload), "acked", `${item.deliveredTo.length} Geräte`);
   }
-  return saveItems(items);
+  // 1885k: HIER zählt „auf dem Brett" als geschrieben, anders als beim Einreihen
+  // — und das ist dieselbe Regel, nur andersherum gelesen (1889x: das Urteil
+  // fällt der Aufrufer). Die Quittung ist keine dauerhafte Zusage an einen
+  // Menschen, sondern Buchhaltung DIESER Liste, und die Liste liest über das
+  // Brett mit. Liegt der Stand nirgends, bleibt der Eintrag als nicht
+  // zugestellt stehen: das Gerät wird beim nächsten Anlass erneut bedient und
+  // quittiert erneut — der sichere Zustand.
+  return saveItems(items) !== "nowhere";
 }
 
 /** Eintrag streichen, sobald ihn jedes bekannte Verwalter-Gerät quittiert hat. */

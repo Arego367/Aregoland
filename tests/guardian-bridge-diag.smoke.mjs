@@ -37,9 +37,18 @@
 // Runs as:  npx tsx tests/guardian-bridge-diag.smoke.mjs
 
 const store = new Map();
+// 1885k: ein Schluessel, den der Speicher ABLEHNT — ohne ihn kann kein Lauf
+// messen, was die Sonde bei vollem Geraet schreibt, und genau dort log sie.
+let verweigert = null;
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
-  setItem: (k, v) => store.set(k, String(v)),
+  setItem: (k, v) => {
+    if (verweigert && String(k).includes(verweigert)) {
+      const e = new Error("QuotaExceededError"); e.name = "QuotaExceededError"; throw e;
+    }
+    store.set(k, String(v));
+  },
+  _set: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
   clear: () => store.clear(),
   key: (i) => Array.from(store.keys())[i] ?? null,
@@ -194,6 +203,26 @@ diag.clearProbe("guardian");
 const zuGross = outbox.enqueueGuardianRelay({ t: "fsk_request", level: 12, fuell: "x".repeat(4000) });
 ok(zuGross === false, "6a an oversized entry is refused at the door");
 ok(/refused_too_big/.test(text()), "6b and the refusal stands in the probe — the person can see WHY (**P14**)");
+
+// ── 6c) 1885k: DER VOLLE SPEICHER — die Sonde sagte hier das Gegenteil ─────
+//
+// Bis 1885k schrieb sie `refused_not_stored`, sobald der SCHLUESSEL-SPEICHER
+// ablehnte — auch dann, wenn das Nachhol-Brett den Stand aufgefangen hatte und
+// die Meldung sehr wohl wartete und zustellbar war. Gemessen: 11 von 20
+// eingereihten Fremd-Anfragen wurden so als abgewiesen gemeldet, waehrend alle
+// 20 in der Warteschlange standen. Eine Sonde, die das Gegenteil sagt, ist
+// schlimmer als keine (**P14**).
+alsMia();
+diag.clearProbe("guardian");
+verweigert = "aregoland_pending_guardian_relays";
+outbox.enqueueGuardianRelay({ t: "fsk_request", level: 12 });
+verweigert = null;
+const aufBrett = outbox.loadGuardianRelays().some((i) => i.payload?.t === "fsk_request");
+ok(aufBrett, "6c Anker: der Speicher lehnte ab, das Brett fing auf — die Meldung WARTET wirklich");
+ok(/queued_on_shelf/.test(text()),
+   "6d und die Sonde sagt genau das: aufgenommen, aber auf dem Brett");
+ok(!/refused_not_stored/.test(text()),
+   "6e und NICHT mehr „nicht abgelegt“ — das war die Aussage, die dem Gegenteil entsprach");
 
 // ── 7) The acknowledgement comes back and the CHILD side records it ────────
 //
