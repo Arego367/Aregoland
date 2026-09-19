@@ -215,7 +215,7 @@ res = handleTaskApprovalReport(
 ok(res === false, "E1 fälscht Meldung für A1 → abgewiesen");
 
 seedAsOwner();
-res = applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: OLD }, { reportedAt: OLD });
+res = applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: OLD }, { reportedAt: OLD }, A1);
 ok(res === false, "LWW: veraltete Meldung (Stempel nicht jünger) → verworfen");
 
 localStorage.setItem(TASKS_KEY, JSON.stringify([{
@@ -226,7 +226,7 @@ localStorage.setItem(TASKS_KEY, JSON.stringify([{
     { deviceId: A1, name: "Anna", status: "open", updatedAt: OLD },
   ],
 }]));
-res = applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
+res = applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, A1);
 ok(res === false, "Aufgabe ohne Freigabe-Schalter: keine Schwebe erzeugbar");
 
 // ── 4. HÄRTUNG: direktes done wird verworfen ────────────────────────────────
@@ -393,10 +393,10 @@ function seedRecurringOwner() {
   }]));
 }
 seedRecurringOwner();
-applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-15");
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, A1, "2026-06-15");
 ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-15"], "wiederkehrend: Meldung → pendingApprovals[Vorkommen]");
 ok(!member("T3", A1)?.pendingApproval, "wiederkehrend: Einzel-Slot pendingApproval bleibt leer");
-applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, "2026-06-16");
+applyRemoteApprovalReport("T3", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, A1, "2026-06-16");
 ok(!!member("T3", A1)?.pendingApprovals?.["2026-06-15"] && !!member("T3", A1)?.pendingApprovals?.["2026-06-16"], "zwei Vorkommen schweben gleichzeitig (kein Wholesale-Verlust)");
 decideLocalApproval("T3", A1, "approved", "2026-06-15");
 ok(!!member("T3", A1)?.approvedDates?.["2026-06-15"], "Bestätigung stempelt approvedDates[Montag]");
@@ -408,7 +408,7 @@ ok(!member("T3", A1)?.pendingApprovals?.["2026-06-16"] && !member("T3", A1)?.app
 ok(!!member("T3", A1)?.approvedDates?.["2026-06-15"], "Montag bleibt bestätigt");
 // Einmalige Aufgabe ist unberührt (kein occDate → Einzel-Slot)
 seedAsOwner();
-applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() });
+applyRemoteApprovalReport("T2", { deviceId: A1, name: "Anna", updatedAt: fresh() }, { reportedAt: fresh() }, A1);
 ok(!!member("T2", A1)?.pendingApproval && !member("T2", A1)?.pendingApprovals, "einmalig: weiterhin Einzel-Slot, keine Vorkommens-Map");
 
 // ── Sub-Merge + Urheber-Guard der Vorkommens-Maps (Sicherheit) ───────────────

@@ -83,6 +83,11 @@ import {
 } from "@/app/lib/reminder-scheduler";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { writeLocal } from "@/app/lib/local-store";
+// The proof that two ids are one person. `task-invitations.ts` imports from
+// here in turn — the cycle is not new (this file already reaches it over
+// `calendar-events-store.ts`) and it carries: nothing below runs at load time,
+// only inside functions.
+import { isSenderAccountProven } from "@/app/lib/task-invitations";
 
 export const TASKS_KEY = SYNCED_TASKS_KEY;
 export const TASK_LISTS_KEY = SYNCED_TASK_LISTS_KEY;
@@ -1310,27 +1315,77 @@ export function setLocalMemberStatus(
 }
 
 /**
+ * Which member entries an incoming answer belongs to — the answering PERSON's
+ * entries, not only the one carrying that device's literal id (1967a).
+ *
+ * The task means the person, the same way the appointment does (1645j). Once a
+ * shared task reaches a person's proven devices, any of them can answer — and
+ * device-exact that answer matched nothing: the leave was dropped in silence,
+ * the status report pushed the SAME person in a second time under a second id.
+ *
+ * WHO ANSWERED is read from the LINE (`transportPeerId`), never from what the
+ * packet claims about its sender (**S17**) — the form `applyReceivedRsvp` uses
+ * for the appointment (**A13**). The callers in `task-invitations.ts` bind the
+ * claimed id to the line before they get here; this is the same question asked
+ * of the entries that are already standing.
+ *
+ * ONLY PROVEN SIBLINGS COUNT (**S13**). A merely claimed device list matches
+ * nothing, so an unproven second contact of the same human stays its own entry.
+ * One entry too many is the right price; a stranger landing on somebody else's
+ * entry would be the wrong one.
+ *
+ * EVERY entry of that person is returned, not the first. A task made before the
+ * picker folded (1967b) can carry one person twice, and an answer that reaches
+ * only one of the two leaves her half-answered for good.
+ */
+function answererEntries(
+  members: TaskInvitedMember[],
+  answeringDeviceId: string,
+  transportPeerId: string | null,
+): number[] {
+  const hits: number[] = [];
+  members.forEach((m, i) => {
+    if (!m.deviceId) return;
+    if (m.deviceId === answeringDeviceId || isSenderAccountProven(m.deviceId, transportPeerId)) {
+      hits.push(i);
+    }
+  });
+  return hits;
+}
+
+/**
  * Merged einen via P2P empfangenen Status-Update eines Mitglieds in den lokalen
  * Task. LWW gegen den bestehenden `updatedAt`-Stempel im Mitglieder-Eintrag.
+ *
+ * The entry is found per PERSON ({@link answererEntries}, 1967a) and keeps the
+ * id it was invited under: the answer says WHAT the person reports, not which
+ * of her devices she is today. Without that, a sibling's report rewrote the
+ * entry's id under the delivery anchors and pushed her in twice.
  *
  * Liefert true, wenn ein Update angewendet wurde.
  */
 export function applyRemoteMemberStatus(
   taskId: string,
   member: TaskInvitedMember,
+  transportPeerId: string | null,
 ): boolean {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return false;
   const master = all[idx];
   const members = (master.invitedMembers ?? []).slice();
-  const memberIdx = members.findIndex((m) => m.deviceId === member.deviceId);
-  if (memberIdx >= 0) {
-    const existing = members[memberIdx];
-    if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) return false;
-    members[memberIdx] = member;
-  } else {
+  const hits = answererEntries(members, member.deviceId, transportPeerId);
+  if (hits.length === 0) {
     members.push(member);
+  } else {
+    let changed = false;
+    for (const i of hits) {
+      const existing = members[i];
+      if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) continue;
+      members[i] = { ...member, deviceId: existing.deviceId };
+      changed = true;
+    }
+    if (!changed) return false;
   }
   const next: Task = { ...master, invitedMembers: members };
   // Bei eingehenden Updates den eigenen Master-Stempel NICHT verändern —
@@ -1442,11 +1497,18 @@ export function reportLocalApproval(
  * Paket empfangen hat, und bliebe auf dem gerade genutzten Gerät unsichtbar
  * (die Freigabe ist eine Bringschuld des Urhebers). Als reines Mitglied kein
  * Broadcast (fremde Meldung, analog `applyRemoteMemberStatus`).
+ *
+ * The reporting member is found per PERSON ({@link answererEntries}, 1967a).
+ * This is the third place with the same shape as the two the finding named —
+ * and it is reached by the same door: once a shared task lands on a person's
+ * proven devices, the report can come from any of them, and device-exact it
+ * would have pushed her in a second time under a second id.
  */
 export function applyRemoteApprovalReport(
   taskId: string,
   member: { deviceId: string; name: ShareableName; updatedAt: string },
   report: TaskApprovalReport,
+  transportPeerId: string | null,
   occDate?: string,
 ): boolean {
   const all = loadTasks();
@@ -1455,22 +1517,35 @@ export function applyRemoteApprovalReport(
   const master = all[idx];
   if (!master.requiresApproval) return false;
   const members = (master.invitedMembers ?? []).slice();
-  const memberIdx = members.findIndex((m) => m.deviceId === member.deviceId);
+  const hits = answererEntries(members, member.deviceId, transportPeerId);
   if (master.recurrence) {
     // Wiederkehrend (11.24): PER-SCHLÜSSEL-Merge in pendingApprovals[occDate] —
     // neuere Meldung (reportedAt) gewinnt, andere Vorkommen bleiben unangetastet.
     if (!occDate || !/^\d{4}-\d{2}-\d{2}$/.test(occDate)) return false;
-    const prev: TaskInvitedMember | undefined = memberIdx >= 0 ? members[memberIdx] : undefined;
-    const existingReport = prev?.pendingApprovals?.[occDate];
-    if (existingReport && Date.parse(existingReport.reportedAt) >= Date.parse(report.reportedAt)) return false;
-    const base: TaskInvitedMember = prev ?? { deviceId: member.deviceId, name: member.name, status: 'open', updatedAt: member.updatedAt };
-    const entry: TaskInvitedMember = {
-      ...base,
-      name: member.name,
-      pendingApprovals: { ...(base.pendingApprovals ?? {}), [occDate]: report },
-    };
-    if (memberIdx >= 0) members[memberIdx] = entry;
-    else members.push(entry);
+    let changed = false;
+    if (hits.length === 0) {
+      members.push({
+        deviceId: member.deviceId,
+        name: member.name,
+        status: 'open',
+        updatedAt: member.updatedAt,
+        pendingApprovals: { [occDate]: report },
+      });
+      changed = true;
+    } else {
+      for (const i of hits) {
+        const prev = members[i];
+        const existingReport = prev.pendingApprovals?.[occDate];
+        if (existingReport && Date.parse(existingReport.reportedAt) >= Date.parse(report.reportedAt)) continue;
+        members[i] = {
+          ...prev,
+          name: member.name,
+          pendingApprovals: { ...(prev.pendingApprovals ?? {}), [occDate]: report },
+        };
+        changed = true;
+      }
+    }
+    if (!changed) return false;
     const iAmOwnerRec = !!master.invitedBy && ownDeviceIds().has(master.invitedBy);
     const nextRec: Task = iAmOwnerRec
       ? { ...master, invitedMembers: members, updatedAt: nowIso() }
@@ -1487,12 +1562,18 @@ export function applyRemoteApprovalReport(
     updatedAt: member.updatedAt,
     pendingApproval: report,
   };
-  if (memberIdx >= 0) {
-    const existing = members[memberIdx];
-    if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) return false;
-    members[memberIdx] = incoming;
-  } else {
+  if (hits.length === 0) {
     members.push(incoming);
+  } else {
+    let changed = false;
+    for (const i of hits) {
+      const existing = members[i];
+      if (Date.parse(existing.updatedAt) >= Date.parse(member.updatedAt)) continue;
+      // Keeps the id the member was invited under — see {@link applyRemoteMemberStatus}.
+      members[i] = { ...incoming, deviceId: existing.deviceId };
+      changed = true;
+    }
+    if (!changed) return false;
   }
   const iAmOwner = !!master.invitedBy && ownDeviceIds().has(master.invitedBy);
   const next: Task = iAmOwner
@@ -1986,21 +2067,33 @@ export function deleteRevokedTask(taskId: string): void {
  * alten Mitglieder-Stand und würden das ausgetretene Mitglied beim nächsten
  * dortigen Edit wieder einladen. Der Austrag IST eine Inhalts-Änderung (anders
  * als die reine Status-Kosmetik in `applyRemoteMemberStatus`).
+ *
+ * WHO LEFT is the person, not the device ({@link answererEntries}, 1967a) — so
+ * a leave sent from a sibling device is not dropped in silence any more, and it
+ * takes EVERY entry of that person out. Leaving one behind would re-invite her
+ * at the next edit, which is exactly what the function exists to prevent.
+ *
+ * LWW with more than one entry: the FRESHEST of them decides. A late leave must
+ * not overtake a fresher re-invite, and where the two cannot be told apart the
+ * person stays in the task — that is the state that loses nothing (**P16**).
  */
 export function applyRemoteInviteDecline(
   taskId: string,
   deviceId: string,
   updatedAt: string,
+  transportPeerId: string | null,
 ): boolean {
   const all = loadTasks();
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return false;
   const master = all[idx];
   const members = master.invitedMembers ?? [];
-  const entry = members.find((m) => m.deviceId === deviceId);
-  if (!entry) return false;
-  if (Date.parse(entry.updatedAt) >= Date.parse(updatedAt)) return false;
-  const remaining = members.filter((m) => m.deviceId !== deviceId);
+  const hits = answererEntries(members, deviceId, transportPeerId);
+  if (hits.length === 0) return false;
+  const newest = Math.max(...hits.map((i) => Date.parse(members[i].updatedAt)));
+  if (newest >= Date.parse(updatedAt)) return false;
+  const leaving = new Set(hits.map((i) => members[i]));
+  const remaining = members.filter((m) => !leaving.has(m));
   // Bleibt nur noch mein eigenes Konto übrig (alle eigenen Geräte-IDs zählen
   // dazu) → Aufgabe ist nicht mehr geteilt.
   const myIds = new Set<string>([

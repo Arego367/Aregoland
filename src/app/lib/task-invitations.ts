@@ -922,7 +922,7 @@ export function handleTaskStatusUpdate(
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
-  });
+  }, transportPeerId);
   return true;
 }
 
@@ -944,6 +944,7 @@ export function handleTaskApprovalReport(
       attachmentId: msg.attachmentId,
       attachmentMime: msg.attachmentMime,
     },
+    transportPeerId,
     msg.date,
   );
 }
@@ -1039,7 +1040,7 @@ export function handleTaskInviteDecline(
   transportPeerId: string | null,
 ): boolean {
   if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return false;
-  return applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt);
+  return applyRemoteInviteDecline(msg.taskId, msg.deviceId, msg.updatedAt, transportPeerId);
 }
 
 export function handleTaskListItemStatus(
@@ -1055,6 +1056,6 @@ export function handleTaskListItemStatus(
     name: msg.name,
     status: msg.status,
     updatedAt: msg.updatedAt,
-  });
+  }, transportPeerId);
   return true;
 }
