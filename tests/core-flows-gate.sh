@@ -9558,9 +9558,15 @@ PLAYWRIGHT_TESTS=(
   #        Gegenseite zufaellig schrieb. Zweiter Fall: der Store kommt erst nach
   #        der Wartezeit — dann baut der Store die Leitung neu auf, und beide
   #        stellen sich neu vor. Echte Zwei-Kontext-Leitung, ~36 s fuer beide.
+  #        Dritter Fall: abgeschickt wird VOR der Konvergenz, wie ein Mensch es
+  #        nach dem Neuladen tut — die Tuer merkt vor, und nach dem Neuaufbau geht
+  #        es von selbst hinaus. Dazu der Satz darunter: eine `connected`-Meldung
+  #        meint eine Leitung, die Bytes nimmt (offener Kanal) — eine zu fruehe
+  #        Meldung kostet das Nachsenden und verdraengt die richtige.
   #        Gegenproben: ohne Reparatur rot (Linie UND Faehigkeiten fehlen), ohne
   #        das Warten der Signal-Rahmen rot (Faehigkeiten fehlen), ohne den
-  #        Neuaufbau nach der Wartezeit rot (Faehigkeiten fehlen).
+  #        Neuaufbau nach der Wartezeit rot (Faehigkeiten fehlen), mit der fruehen
+  #        `connected`-Meldung rot (die wartende Nachricht kommt nie an).
   tests/signal-store-late-wire.spec.ts
   # CHAT — der Hoer-Riegel (1966, Card 0.35): gespannt und zu, baut die gemeinsame
   #        Leitung keinen Socket — weder fuer Beitritte noch fuer das Anruf-Wecken —,

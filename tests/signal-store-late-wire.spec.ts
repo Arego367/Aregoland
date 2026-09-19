@@ -125,9 +125,58 @@ async function verdrahte(g: Geraet, peerId: string, room: string, storeDelay = 0
       chats.removePendingMessages(r, ids);
       return chats.removePendingFiles(r, ids);
     });
+    // Der Nachsende-Anstoß hängt am Status `connected` — dieselbe Stelle wie im
+    // Hook (`onStatusChange` → `flushAllPendingTypes` → Text-Flush). Hier nur der
+    // Text-Zweig: was in der Outbox liegt, geht über den Nachsende-Weg hinaus.
+    w.__flushLaeufe = 0;
+    // Und die Sperre daneben, ebenfalls wie im Hook: läuft schon einer, kommt der
+    // zweite Anstoß nicht durch. Sie ist der Grund, warum ein Anstoß im falschen
+    // Moment nicht bloß nutzlos ist, sondern den richtigen verdrängt.
+    const laeuft = new Set<string>();
+    // Jede `connected`-Meldung mitschreiben: trägt die Leitung in dem Moment
+    // wirklich Bytes? Ein `connected` mit geschlossenem Kanal ist die Meldung, an
+    // der der Nachsende-Lauf scheitert.
+    w.__meldungen = [] as Array<{ kanal: string; sec: string | null }>;
+    p2p.onStatusChange(async (r: string, status: string) => {
+      if (status !== 'connected' || r !== room) return;
+      w.__meldungen.push({
+        kanal: (p2p as any).conns.get(r)?.channel?.readyState ?? 'keiner',
+        sec: p2p.getCallChannelSecurity(r),
+      });
+      if (laeuft.has(r)) return;
+      laeuft.add(r);
+      try {
+        w.__flushLaeufe++;
+        const { askBeforeResend } = await import('/src/app/lib/delivery-ask.ts');
+        const { resendFromQueue } = await import('/src/app/lib/delivery-resend.ts');
+        await askBeforeResend(p2p as any, r);
+        for (const item of chats.loadPendingMessages(r)) {
+          await resendFromQueue(
+            { kind: 'message', roomId: r, receipt: item.msgId, unackedBefore: null, via: 'queue' } as any,
+            (raum: any) => p2p.send(raum, item.text, item.msgId),
+          );
+        }
+        // Nach dem Text läuft der Lauf der App weiter (alle übrigen Sorten,
+        // gekettet) — er hält die Sperre also über den Moment hinaus, in dem der
+        // Kanal aufgeht. Gemessen: beim Öffnen des Kanals lief er noch. Dafür
+        // steht hier eine feste Spanne.
+        await new Promise((r) => setTimeout(r, 300));
+      } finally {
+        laeuft.delete(r);
+      }
+    });
     w.__nachrichten = [] as string[];
     // 1844: der Empfangs-Handler sagt, ob abgelegt ist — sonst keine Quittung.
     p2p.onMessage((_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); return { filed: 'yes' }; });
+    // Die ECHTE Tür: sie merkt VOR dem Senden vor (Outbox-first). Genau das tut
+    // ein Mensch, der nach dem Neuladen tippt und abschickt, während die Leitung
+    // noch ungeprüft ist.
+    w.__tuer = async (text: string, msgId: string) => {
+      const { fanOutText } = await import('/src/app/lib/message-fanout.ts');
+      const waker = { deviceId: identity.deviceId, publicKeyJwk: identity.publicKeyJwk, signingKey: getSigningKey(identity) };
+      const out = await fanOutText(p2p, identity.deviceId, peerId, text, msgId, waker as any);
+      return out.delivered;
+    };
     w.__p2p = p2p;
     w.__room = room;
     p2p.connect(room);
@@ -233,6 +282,63 @@ test('1852: der Store kommt erst nach der Wartezeit — A baut die Leitung neu a
     .toMatchObject({ sec: 'signal', status: 'connected', delivery: true, store: true });
   expect(await sende(a.page, 'zwei', 'm-2'), 'nach dem Neuaufbau: die Leitung nimmt die Nachricht').toBe(true);
   await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-2');
+
+  await a.ctx.close(); await b.ctx.close();
+});
+
+const outbox = (page: Page) => page.evaluate(async () => {
+  const chats = await import('/src/app/lib/chats.ts');
+  return chats.loadPendingMessages((window as any).__room).map((m: any) => m.msgId);
+});
+
+test('1852: was VOR der Konvergenz abgeschickt wurde, geht nach dem Neuaufbau von selbst hinaus', async ({ browser }) => {
+  // 2×30 s `warteSignal` + 15 s Poll auf m-1 + 8 s Poll auf den Verlust + 30 s
+  // Poll auf die Konvergenz + 30 s Poll auf die Ankunft = 143 s.
+  test.setTimeout(160_000);
+  const a = await createGeraet(browser, 'Anna');
+  const b = await createGeraet(browser, 'Ben');
+  const room = await a.page.evaluate(async ({ x, y }) => {
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    return deriveRoomId(x, y);
+  }, { x: a.deviceId, y: b.deviceId });
+  await verdrahte(a, b.deviceId, room);
+  await verdrahte(b, a.deviceId, room);
+  expect(await warteSignal(a.page, 30_000), 'Anna: geprüfte Leitung steht').toBe(true);
+  expect(await warteSignal(b.page, 30_000), 'Ben: geprüfte Leitung steht').toBe(true);
+  expect(await sende(a.page, 'eins', 'm-1')).toBe(true);
+  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-1');
+
+  await a.page.reload();
+  await verdrahte(a, b.deviceId, room, 8_000, 1_500);
+
+  // Anna tippt und schickt ab, WÄHREND die Leitung noch ungeprüft ist — das ist
+  // der Fall, den ein Mensch nach dem Neuladen auslöst. Die Tür merkt vor dem
+  // Senden vor, die Leitung nimmt die Bytes nicht (fail-closed, richtig so).
+  await expect.poll(async () => {
+    const st = await stand(a.page);
+    return st.status === 'connected' && st.sec !== 'signal' && !st.store;
+  }, { message: 'Leitung steht ungeprüft, Store fehlt', timeout: 8_000, intervals: [50] }).toBe(true);
+  expect(await a.page.evaluate(() => (window as any).__tuer('zwei', 'm-2')),
+    'die ungeprüfte Leitung nimmt nichts an').toBe(false);
+  expect(await outbox(a.page), 'die Nachricht liegt in der Warteschlange').toContain('m-2');
+
+  // Und jetzt passiert NICHTS weiter: kein zweites Abschicken, keine Handlung.
+  await expect.poll(() => a.page.evaluate(() => {
+    const w = window as any;
+    return w.__p2p.conns.get(w.__room)?.signalFrameLostBeforeStore === true && !w.__p2p.signalStore;
+  }), { message: 'ein Rahmen ging vor dem Store verloren', timeout: 8_000, intervals: [100] }).toBe(true);
+  await expect.poll(() => stand(a.page), { timeout: 30_000, intervals: [100] })
+    .toMatchObject({ sec: 'signal', status: 'connected', delivery: true, store: true });
+  // Der ganze Zustand, nicht nur die Ankunft: Linie, Fähigkeit — und die
+  // Nachricht in Bens eigenem Verlauf.
+  await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 30_000 }).toContain('m-2');
+  await expect.poll(() => outbox(a.page), { message: 'Bens Quittung räumt die Warteschlange', timeout: 15_000 }).not.toContain('m-2');
+  // Und die Wurzel selbst: JEDE `connected`-Meldung meinte eine Leitung, die
+  // Bytes nimmt. Eine Meldung mit geschlossenem Kanal ist ein „Ja", das nicht
+  // stimmt — der Nachsende-Lauf darin scheitert und verdrängt den richtigen.
+  const meldungen = await a.page.evaluate(() => (window as any).__meldungen as Array<{ kanal: string }>);
+  expect(meldungen.length, 'es gab überhaupt Meldungen').toBeGreaterThan(0);
+  expect(meldungen.filter((m) => m.kanal !== 'open'), 'keine Meldung mit geschlossenem Kanal').toEqual([]);
 
   await a.ctx.close(); await b.ctx.close();
 });

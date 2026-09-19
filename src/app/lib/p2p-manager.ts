@@ -4784,7 +4784,15 @@ export class P2PManager {
       if (s === 'connected') {
         if (c.handshakeAt) console.debug(`[P2P] connected — ICE/Handshake ${Math.round(performance.now() - c.handshakeAt)}ms (${c.roomId})`);
         this.cancelRenegotiate(c, true); // 680: Schicht steht wieder
-        this.setStatus(c, 'connected');
+        // 1852: `connected` heißt „die Leitung nimmt Bytes" — und das kann sie erst
+        // mit offenem Datenkanal (`isEncryptionReady`). Die ICE-Schicht steht ein
+        // paar Millisekunden früher; wurde hier schon `connected` gemeldet, lief der
+        // Nachsende-Lauf des Empfängers dieser Meldung in genau dieses Fenster und
+        // bekam für jede wartende Sendung ein `false`. Beim Öffnen des Kanals meldet
+        // `ch.onopen` — wer bis dahin auf die Meldung hört, hat nichts verpasst.
+        // Ein Kanal, der schon offen ist (ICE-Neustart auf stehender Leitung),
+        // meldet hier weiter sofort.
+        if (c.channel?.readyState === 'open') this.setStatus(c, 'connected');
       }
       if (s === 'disconnected' || s === 'failed') {
         this.teardownPeer(c);
