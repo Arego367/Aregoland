@@ -22,19 +22,28 @@
  * etwas kaputt und darf diesen Lauf nicht rot machen (dieselbe Regel wie beim
  * Mutanten M-F in 11.36).
  *
- * MUTANTEN — 3 gesetzt, jeder vor dem Ablesen im Baum belegt, jeder stirbt an
- * einem ANDEREN Halt (19.09.2026, gegen 8d808235):
- *   R1  Zeile nie gerendert (`announced` fest leer)    → BEIDE Läufe rot
+ * SEIT 1705m misst er eine zweite Zusage mit, und die ist der eigentliche Grund
+ * für Lauf 3 und 4: **eine Namens-Behauptung darf nur dastehen, wo dieses Gerät
+ * verglichen hat.** Die Zeile sagte „mit demselben Namen", ohne je hingesehen zu
+ * haben — sie bestand die einzige Prüfung der ersten Runde (kein Platzhalter im
+ * Satz) und war trotzdem falsch, während die Karte darunter
+ * „KLICK-HIER-GEWINNSPIEL" hieß (Befund des Testers, 1705k).
+ *
+ * MUTANTEN — 4 gesetzt, jeder vor dem Ablesen im Baum belegt, jeder stirbt an
+ * einem ANDEREN Halt (19.09.2026, gegen 8303e6e9):
+ *   R1  Zeile nie gerendert (`announced` fest leer)    → alle Läufe rot
  *   R2  Zeile immer gerendert (`if (!announced)` weg) → nur Lauf 1 rot, und
- *       zwar an der ZAHL — der zweite bleibt grün, weil seine Zeile ja steht
- *   R3  Satz-Wahl fest auf `groupMoveUnverified`      → nur Lauf 2 rot
- * Heiler Baum: 2 bestanden (~28 s).
+ *       zwar an der ZAHL — die übrigen bleiben grün, weil ihre Zeile ja steht
+ *   R3  Satz-Wahl fest auf `groupMoveUnverified`      → Lauf 2 und 4 rot
+ *   R4  der Namens-Vergleich fällt weg (`sameName` fest `true`) → Lauf 3 rot
+ * Heiler Baum: 4 bestanden.
  * R1 und R2 sind ausdrücklich ein PAAR und decken einander ab: fällt R1 weg,
  * bliebe eine Zeile unbemerkt, die nie erscheint; fällt R2 weg, eine, die immer
  * steht. R3 belegt, dass der Schirm die Wahl wirklich aus `refusedGroupMoveLine`
- * nimmt und nicht bloß irgendeinen der drei Sätze zeigt — dass R2 ihn NICHT
- * tötet, ist dabei kein Mangel, sondern der Beleg, dass die drei Halte
- * verschiedene Fragen stellen.
+ * nimmt und nicht bloß irgendeinen der Sätze zeigt. **Lauf 3 und 4 sind ebenso
+ * ein Paar:** allein gemessen hieße „keine Namens-Behauptung" bloß, dass es die
+ * Behauptung gar nicht mehr gibt — erst die Gegenrichtung zeigt, dass sie
+ * dasteht, wo sie wahr ist.
  *
  * Läuft als:  npx playwright test tests/group-move-refused-row.spec.ts
  */
@@ -150,9 +159,67 @@ test('Wartet eine Einladung, sagt der Satz, was ein Ja bewirkt — auch unter 12
 
   await oeffneKreis(page);
 
-  const gehalten = await satz(page, 'kreis.groupMoveUnverifiedHeld');
+  // Die Einladung heisst wie die eigene Gruppe — also darf die Behauptung
+  // dastehen, und der Schirm muss die MIT-NAMEN-Fassung waehlen.
+  const gehalten = await satz(page, 'kreis.groupMoveUnverifiedHeldSameName');
   const schlicht = await satz(page, 'kreis.groupMoveUnverified');
   expect(gehalten).not.toBe(schlicht);   // Gegenprobe: die zwei Sätze sind wirklich zwei
+  expect(gehalten).toContain('demselben Namen');
 
   await expect(page.locator('div').filter({ hasText: gehalten }).last()).toBeVisible();
+});
+
+test('Heisst die angekuendigte Gruppe anders, behauptet die Zeile KEINEN Namen', async ({ page }) => {
+  // DER BEFUND DES TESTERS (1705k), im Schirm. Die Zeile sagte „mit demselben
+  // Namen", waehrend die Karte darunter etwas ganz anderes hiess — sie bestand
+  // die einzige Pruefung der ersten Runde (kein Platzhalter) und war trotzdem
+  // falsch. Beide Namen liegen auf diesem Geraet; gefragt wurde nur nie.
+  await buehne(page, 6);
+  await page.evaluate(async (announced) => {
+    const { parkGroupInvitation } = await import('/src/app/lib/group-invitation-apply.ts');
+    parkGroupInvitation({
+      groupId: announced, name: 'KLICK-HIER-GEWINNSPIEL', members: [],
+      senderDeviceId: 'FREMD-1', fromInvitation: true, heldAt: Date.now(),
+    } as never, { me: 'ICH', inviterName: 'Mitglied' } as never);
+  }, ANGEKUENDIGT);
+
+  await oeffneKreis(page);
+
+  const ohneNamen = await satz(page, 'kreis.groupMoveUnverifiedHeld');
+  const mitNamen = await satz(page, 'kreis.groupMoveUnverifiedHeldSameName');
+  expect(ohneNamen).not.toContain('demselben Namen');   // Gegenprobe zum Halt darunter
+
+  const zeile = page.locator('div').filter({ hasText: ohneNamen }).last();
+  await expect(zeile).toBeVisible();
+  await expect(zeile).toContainText('Unsere Runde');    // die Ueberschrift: der EIGENE Name
+
+  // (1) Die Behauptung steht NICHT da.
+  await expect(page.getByText(mitNamen)).toHaveCount(0);
+  // (2) Und der Name aus dem Paket steht nirgends auf der Zeile. Er wird
+  // VERGLICHEN, nicht gezeigt (**S17**, **R1**) — bei einem Kind unter 12 waere
+  // er sonst eine frei gewaehlte Zeile eines Fremden auf dessen Schirm.
+  await expect(zeile).not.toContainText('KLICK-HIER-GEWINNSPIEL');
+});
+
+test('Steht die zweite Gruppe daneben und heisst gleich, darf die Zeile es sagen', async ({ page }) => {
+  // Die Gegenrichtung zu Lauf 3, und ohne sie hiesse „keine Namens-Behauptung"
+  // bloss, dass es die Behauptung gar nicht mehr gibt. Erwachsen, denn die
+  // Gestalt „zweite Gruppe" entsteht nur dort.
+  await buehne(page, 18);
+  await page.evaluate(async (announced) => {
+    const { saveGroupMeta, saveGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
+    const { savePersistedChat } = await import('/src/app/lib/chats.ts');
+    saveGroupMeta({ id: announced, name: 'Unsere Runde', createdAt: new Date().toISOString() });
+    saveGroupMembers(announced, [{ deviceId: 'FREMD-1', displayName: 'Mitglied', role: 'owner' }]);
+    savePersistedChat({
+      id: announced, name: 'Unsere Runde', avatarUrl: '', isGroup: true, lastMessage: '',
+      roomId: announced, time: '10:00', sortKey: Date.now(), unreadCount: 0,
+    });
+  }, ANGEKUENDIGT);
+
+  await oeffneKreis(page);
+
+  const mitNamen = await satz(page, 'kreis.groupMoveUnverifiedTwiceSameName');
+  expect(mitNamen).toContain('demselben Namen');
+  await expect(page.locator('div').filter({ hasText: mitNamen }).last()).toBeVisible();
 });

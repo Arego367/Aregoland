@@ -2445,6 +2445,21 @@ ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_17
 //      sonst hätte die Zeile keinen eigenen Namen und müsste einen vom Draht
 //      nehmen (der Unterschied zur abgelehnten Einladung in 0.1.68).
 //
+// UND DER NAME WIRD VERGLICHEN, BEVOR ER BEHAUPTET WIRD (1705m, zweiter Befund
+// des Testers). Die Zeile sagte „mit demselben Namen", ohne je hingesehen zu
+// haben — sie bestand die einzige Prüfung, die sich die erste Runde gestellt
+// hatte (kein Platzhalter im Satz), und war trotzdem falsch, während die Karte
+// darunter „KLICK-HIER-GEWINNSPIEL" hieß. Beide Namen lagen längst auf dem
+// Gerät; gefragt wurde nur nie. Der namenlose Satz ist seitdem der GRUND-Fall
+// und die Behauptung ein eigener Zweig, erreichbar nur über einen Vergleich,
+// der aufging — verglichen wird in `refusedGroupMoveLine` selbst, damit kein
+// Aufrufer ein nacktes `true` hineinreichen kann (**S12**).
+//
+// Verglichen, NICHT gezeigt: der Name einer angekündigten Gruppe kam vom Draht,
+// auf dem Schirm wäre er eine frei gewählte Zeile eines Fremden (**S17**,
+// **R1**). Heraus kommt ein Bit, das zwischen zwei Sätzen wählt, die WIR
+// geschrieben haben.
+//
 // Und die Zeile geht von selbst wieder weg. VIER Wege, und der vierte hat
 // gefehlt (Befund des Testers, 1705j): der Umzug kommt doch an, der Mensch
 // räumt die wartende Einladung weg, seine EIGENE Gruppe geht — oder die ZWEITE
@@ -2467,6 +2482,13 @@ ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_17
 //   M-Z  das Räumen über die ANGEKÜNDIGTE Kennung fehlt  → 2 rot (E4, E5) —
 //        das ist der gemeldete Stand von 1705j, Zeichen für Zeichen
 //   M-R  die Räum-Stelle räumt gar nichts                → 4 rot (E1, E3–E5)
+//   M-V  der Namens-Vergleich fällt weg (`sameName`
+//        fest `true`)                                    → 11 rot (C und G) —
+//        der gemeldete Stand von 1705k: die Zeile behauptet „mit demselben
+//        Namen", ohne je hingesehen zu haben
+//   M-G  das Tor wird gelockert (`groupKnown` nimmt ein
+//        `movedFrom` an, das eine gehaltene Gruppe nennt) → 5 rot, darunter
+//        FALL A in 8j — das ist 1414ay, und es MUSS rot bleiben (**G1**)
 // M-R ist der ERSATZ für den Mutanten M-H der ersten Runde („`followGroupMove`
 // räumt nicht"). Der ist mit 1705j stumpf geworden: der Aufruf dort ist
 // entfallen, weil die Räum-Stelle ihn ohnehin erreicht — ein Mutant, der eine
@@ -2482,16 +2504,18 @@ const { dismissGroupInvitation } = aufnahmeModul;
 const { removeGroupForMe, purgeGroupContentLocal } = await import("../src/app/lib/group-teardown.ts");
 
 /**
- * Die Gestalt, wie der Schirm sie bildet: die zwei Tatsachen aus dem, was
- * DIESES Gerät hält, in die Satz-Wahl gegeben. Hier zusammengefasst, damit der
- * Lauf dieselbe Frage stellt wie `KreisScreen` und nicht eine bequemere.
+ * Die Gestalt, wie der Schirm sie bildet: die drei Werte aus dem, was DIESES
+ * Gerät hält, in die Satz-Wahl gegeben — die eigene Karte, die wartende
+ * Einladung, die aufgenommene Gruppe. Hier zusammengefasst, damit der Lauf
+ * dieselbe Frage stellt wie `KreisScreen` und nicht eine bequemere.
  */
 function gestalt(gehalten) {
   const announced = refusedGroupMoveFor(gehalten);
   if (!announced) return "";
   return refusedGroupMoveLine({
-    invitationWaiting: !!aufnahmeModul.heldGroupInvitation(announced),
-    announcedGroupHeld: loadGroupMeta(announced) !== null,
+    ownName: loadPersistedChats().find((c) => c.id === gehalten)?.name,
+    waitingInvitation: aufnahmeModul.heldGroupInvitation(announced),
+    announcedGroup: loadPersistedChats().find((c) => c.id === announced) ?? null,
   });
 }
 
@@ -2537,34 +2561,66 @@ ok(loadGroupMeta(K_ALT_1705)?.name === "Unsere Runde"
 
 // ── (B) Die drei Sätze haben keinen Schlitz ────────────────────────────────
 const deTexte = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8")).kreis;
-const dieDrei = ["groupMoveUnverified", "groupMoveUnverifiedHeld", "groupMoveUnverifiedTwice"];
-for (const k of dieDrei) {
+const dieFuenf = ["groupMoveUnverified", "groupMoveUnverifiedHeld", "groupMoveUnverifiedHeldSameName",
+  "groupMoveUnverifiedTwice", "groupMoveUnverifiedTwiceSameName"];
+for (const k of dieFuenf) {
   ok(typeof deTexte[k] === "string" && deTexte[k].length > 0, `der Satz ${k} steht auf Deutsch da`);
   ok(!/\{\{/.test(deTexte[k] ?? ""),
     `und er hat KEINEN Platzhalter (${k}) — es gibt keinen Schlitz, den ein Paket erreichen könnte`);
 }
 // A22: eine Aussage, drei Fortsetzungen. Zwei Fassungen desselben Satzes laufen
 // beim ersten Ändern auseinander.
-const gemeinsam = deTexte.groupMoveUnverified;
-ok(deTexte.groupMoveUnverifiedHeld.startsWith(gemeinsam)
-  && deTexte.groupMoveUnverifiedTwice.startsWith(gemeinsam),
-  "alle drei beginnen Zeichen für Zeichen gleich — ein Zustand, drei Fortsetzungen");
+const gemeinsam = deTexte.groupMoveUnverified.split(" Auflösen kann")[0];
+ok(gemeinsam.length > 40 && dieFuenf.every((k) => deTexte[k].startsWith(gemeinsam)),
+  "alle fünf beginnen Zeichen für Zeichen gleich — ein Zustand, fünf Fortsetzungen");
+// Und die NAMENS-Behauptung steht NUR in den beiden `SameName`-Sätzen. Ohne
+// diesen Halt könnte sie in einen der nameslosen zurückrutschen, und genau der
+// ist das Ziel jeder Lage, in der nicht verglichen wurde.
+for (const k of dieFuenf) {
+  const behauptet = deTexte[k].includes("demselben Namen");
+  ok(behauptet === k.endsWith("SameName"),
+    `die Namens-Behauptung steht genau in den SameName-Sätzen (${k}: ${behauptet})`);
+}
 
 // ── (C) Welcher Satz es wird, hängt an dem, was DIESES Gerät hält ──────────
 //
 // Die Wahl steht in einer eigenen Funktion und nicht am Bildschirm — aus
 // demselben Grund wie `heldInvitationLine` (2025g): sonst hinge der Satz, den
 // der Mensch LIEST, an einer Bedingung, die kein Prüflauf anfasst.
-ok(refusedGroupMoveLine({ invitationWaiting: true, announcedGroupHeld: false }) === "kreis.groupMoveUnverifiedHeld",
+const wahl = (a) => refusedGroupMoveLine(a);
+ok(wahl({ ownName: "Runde", waitingInvitation: { name: "Anders" } }) === "kreis.groupMoveUnverifiedHeld",
   "wartet hier eine Einladung, sagt der Satz, was ein Ja bewirkt");
-ok(refusedGroupMoveLine({ invitationWaiting: false, announcedGroupHeld: true }) === "kreis.groupMoveUnverifiedTwice",
+ok(wahl({ ownName: "Runde", announcedGroup: { name: "Anders" } }) === "kreis.groupMoveUnverifiedTwice",
   "steht die angekündigte Gruppe schon daneben, sagt er das");
-ok(refusedGroupMoveLine({ invitationWaiting: false, announcedGroupHeld: false }) === "kreis.groupMoveUnverified",
-  "und sonst nennt er den Zustand und hört auf — ein Ausweg wird nicht erfunden, wo keiner ist");
-// Und die Reihenfolge: eine wartende Einladung gewinnt. Sie ist das, worauf die
+ok(wahl({ ownName: "Runde" }) === "kreis.groupMoveUnverified",
+  "und sonst nennt er den Zustand und den Menschen, der es auflösen kann");
+// Die Reihenfolge: eine wartende Einladung gewinnt. Sie ist das, worauf die
 // Zeile zeigt, und sie steht direkt darunter.
-ok(refusedGroupMoveLine({ invitationWaiting: true, announcedGroupHeld: true }) === "kreis.groupMoveUnverifiedHeld",
+ok(wahl({ ownName: "Runde", waitingInvitation: { name: "X" }, announcedGroup: { name: "Y" } })
+  === "kreis.groupMoveUnverifiedHeld",
   "hält das Gerät beides, gilt die wartende Einladung — auf sie zeigt der Satz");
+
+// DER NAMENS-ZWEIG (1705m). Die Behauptung „mit demselben Namen" darf nur da
+// stehen, wo dieses Gerät VERGLICHEN hat und der Vergleich aufging. Alles
+// andere — fehlender Name, leerer Name, kein Vergleich — landet auf dem
+// namenlosen Satz: eine Gleichheit, die niemand verglichen hat, ist keine
+// bekannte Gleichheit, sondern eine unbekannte (0.1.65).
+ok(wahl({ ownName: "Runde", waitingInvitation: { name: "Runde" } }) === "kreis.groupMoveUnverifiedHeldSameName",
+  "gleicher Name bei der wartenden Einladung → und NUR dann steht die Behauptung da");
+ok(wahl({ ownName: "Runde", announcedGroup: { name: "Runde" } }) === "kreis.groupMoveUnverifiedTwiceSameName",
+  "gleicher Name bei der zweiten Gruppe → ebenso");
+for (const [lage, args] of [
+  ["der angekündigte Name fehlt", { ownName: "Runde", announcedGroup: {} }],
+  ["der angekündigte Name ist leer", { ownName: "Runde", announcedGroup: { name: "" } }],
+  ["der eigene Name fehlt", { announcedGroup: { name: "Runde" } }],
+  ["der eigene Name ist leer", { ownName: "", announcedGroup: { name: "" } }],
+]) {
+  ok(wahl(args) === "kreis.groupMoveUnverifiedTwice",
+    `ohne belastbaren Vergleich KEINE Namens-Behauptung (${lage})`);
+}
+// Und dasselbe in der Einladungs-Gestalt — sonst hinge die Zusage an einem Zweig.
+ok(wahl({ ownName: "Runde", waitingInvitation: {} }) === "kreis.groupMoveUnverifiedHeld",
+  "ohne belastbaren Vergleich KEINE Namens-Behauptung (Einladung ohne Namen)");
 
 // Der gemessene Fall von eben trägt wirklich die erste Gestalt: die Einladung
 // liegt beim Verwalter, und genau darauf zeigt der Satz.
@@ -2651,6 +2707,60 @@ purgeGroupContentLocal(K_NEU_1705);
 ok(refusedGroupMoveFor(K_ALT_1705) === "",
   "die Lösch-Notiz eines anderen eigenen Geräts räumt die Zeile ebenso");
 
+// ── (G) DER VERGLICHENE NAME, gefahren statt gestellt (1705m) ─────────────
+//
+// (C) misst die Satz-Wahl mit gestellten Werten. Hier laufen dieselben vier
+// Lagen durch den ECHTEN Empfangs-Weg, denn nur so steht fest, dass der Schirm
+// überhaupt zwei vergleichbare Namen zur Hand bekommt — die Werte in (C)
+// könnten sonst eine Bühne beschreiben, die es nie gibt.
+//
+// Befund des Testers (1705k): die Zeile sagte „mit demselben Namen", während
+// die Karte darunter „KLICK-HIER-GEWINNSPIEL" hieß. Beide Richtungen stehen
+// hier, und die Gegenprobe ist die wichtigere von beiden: ohne sie hieße „keine
+// Namens-Behauptung" bloß „die Behauptung gibt es gar nicht mehr".
+
+// (G1) ZWEITE GRUPPE, anderer Name — der gemeldete Fall.
+alsMitgliedUnter12("GRUENDERIN-HANDY", 18);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(loadPersistedChats().find((c) => c.id === K_NEU_1705)?.name === FREMDER_NAME,
+  "8o: die zweite Karte heißt wirklich anders — sonst prüft (G1) den Fall gar nicht");
+ok(gestalt(K_ALT_1705) === "kreis.groupMoveUnverifiedTwice",
+  `anderer Name → KEINE Namens-Behauptung (war ${gestalt(K_ALT_1705)})`);
+
+// (G2) ZWEITE GRUPPE, gleicher Name — der harmlose Normalfall (die Gründerin
+// kündigt von ihrem Zweitgerät an, die Gruppe heißt wie sie heißt).
+alsMitgliedUnter12("GRUENDERIN-HANDY", 18);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kVomZweitgeraet);
+buehne(loadPersistedChats().find((c) => c.id === K_NEU_1705)?.name === "Unsere Runde",
+  "8o: die zweite Karte heißt wirklich gleich — sonst prüft (G2) den Fall gar nicht");
+ok(gestalt(K_ALT_1705) === "kreis.groupMoveUnverifiedTwiceSameName",
+  `gleicher Name → die Behauptung darf stehen (war ${gestalt(K_ALT_1705)})`);
+
+// (G3) WARTENDE EINLADUNG, anderer Name — dieselbe Frage in der anderen
+// Gestalt. Unter 12, denn nur dort wartet sie wirklich.
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(aufnahmeModul.heldGroupInvitation(K_NEU_1705)?.name === FREMDER_NAME,
+  "8o: die wartende Einladung trägt wirklich den fremden Namen");
+ok(gestalt(K_ALT_1705) === "kreis.groupMoveUnverifiedHeld",
+  `anderer Name in der Einladung → KEINE Namens-Behauptung (war ${gestalt(K_ALT_1705)})`);
+
+// (G4) WARTENDE EINLADUNG, gleicher Name.
+alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kVomZweitgeraet);
+buehne(aufnahmeModul.heldGroupInvitation(K_NEU_1705)?.name === "Unsere Runde",
+  "8o: die wartende Einladung trägt wirklich denselben Namen");
+ok(gestalt(K_ALT_1705) === "kreis.groupMoveUnverifiedHeldSameName",
+  `gleicher Name in der Einladung → die Behauptung darf stehen (war ${gestalt(K_ALT_1705)})`);
+
+// UND DER NAME AUS DEM PAKET STEHT WEITER NIRGENDS. Die beiden Werte werden
+// VERGLICHEN, nicht gezeigt — was herauskommt, ist ein Schlüssel, den wir
+// geschrieben haben, und kein Text vom Draht (**S17**, **R1**).
+for (const k of dieFuenf) {
+  ok(!deTexte[k].includes(FREMDER_NAME) && !/\{\{/.test(deTexte[k]),
+    `kein Satz trägt einen fremden Text oder einen Schlitz dafür (${k})`);
+}
+
 // ── (F) Die Schreib-Stelle selbst ──────────────────────────────────────────
 store.clear();
 alsGeraet(KONTO, ICH);
@@ -2704,7 +2814,7 @@ ok(allRefusedGroupMoves().length === 0,
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 334;
+const BODEN = 359;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;

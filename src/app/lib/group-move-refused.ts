@@ -187,29 +187,62 @@ export function allRefusedGroupMoves(): Array<{ held: string; announced: string 
 }
 
 /**
- * WHICH of the three sentences it is — the choice itself, so a check run can
+ * WHICH of the five sentences it is — the choice itself, so a check run can
  * measure it without a browser.
  *
  * It lives here and not at the screen for the reason 2025g wrote down for
  * `heldInvitationLine`: the sentence a person READS hung on a condition no run
  * ever touched, and the Tester took a branch out with everything staying green.
  *
- * The two facts are PASSED IN, not read: this module must not import the
- * invitation store (`group-guardian-admission.ts` imports this one, and a ring
- * does not show up as an error but as an empty value at load time). Passing
- * them in is also what makes the choice measurable — a run can state both.
- *
  * READ OFF WHAT THIS DEVICE HOLDS, never off the account's level and never off
  * the absence of the other branches (card 0.1.80). The state is always the
  * same; only what the announcement left behind here differs.
+ *
+ * THE NAMELESS SENTENCE IS THE BASE, THE NAME CLAIM IS AN EXTRA BRANCH — and
+ * the whole reason this function does the comparing ITSELF (1705m, finding of
+ * the Tester). The row used to say „mit demselben Namen" without ever having
+ * looked: it passed the only test the first round set itself (no placeholder in
+ * the sentence) and was false anyway, with the card underneath reading
+ * „KLICK-HIER-GEWINNSPIEL". A caller cannot hand a naked `true` in here; it
+ * hands the two NAMES, and a `SameName` key is reachable only where both are
+ * present and equal. A missing name, an empty one, a comparison that never ran
+ * — all of them land on the nameless sentence, because an equality nobody
+ * compared is not a known equality but an unknown one (0.1.65).
+ *
+ * BOTH NAMES COME FROM THIS DEVICE'S OWN STORAGE, and both are COMPARED, never
+ * shown. That distinction is what makes it safe at all: the name of an
+ * announced group did originally arrive over the wire, so putting it on screen
+ * would hand a stranger a freely chosen line (**S17**, **R1**). What leaves
+ * this function is one bit choosing between two sentences we wrote ourselves.
+ * Whoever sets the announced name equal to ours only makes a sentence true that
+ * the person can read off their own two cards.
+ *
+ * The values are PASSED IN, not read: this module must not import the
+ * invitation store or the group stores (`group-guardian-admission.ts` and
+ * `group-teardown.ts` import this one, and a ring does not show up as an error
+ * but as an empty value at load time). Passing them in is also what makes the
+ * choice measurable — a run can state every case.
  */
 export function refusedGroupMoveLine(args: {
-  /** Is an invitation for the ANNOUNCED group waiting on this device? */
-  invitationWaiting: boolean;
-  /** Was the ANNOUNCED group taken in here (it stands beside the old one)? */
-  announcedGroupHeld: boolean;
+  /** The heading's name — this device's own card for the group it HOLDS. */
+  ownName?: string;
+  /** The invitation for the ANNOUNCED group, if one waits here. */
+  waitingInvitation?: { name?: string } | null;
+  /** The ANNOUNCED group's own entry, if this device took it in. */
+  announcedGroup?: { name?: string } | null;
 }): string {
-  if (args.invitationWaiting) return "kreis.groupMoveUnverifiedHeld";
-  if (args.announcedGroupHeld) return "kreis.groupMoveUnverifiedTwice";
+  const { ownName, waitingInvitation, announcedGroup } = args;
+  const sameName = (other?: string): boolean =>
+    !!ownName && !!other && ownName === other;
+  if (waitingInvitation) {
+    return sameName(waitingInvitation.name)
+      ? "kreis.groupMoveUnverifiedHeldSameName"
+      : "kreis.groupMoveUnverifiedHeld";
+  }
+  if (announcedGroup) {
+    return sameName(announcedGroup.name)
+      ? "kreis.groupMoveUnverifiedTwiceSameName"
+      : "kreis.groupMoveUnverifiedTwice";
+  }
   return "kreis.groupMoveUnverified";
 }

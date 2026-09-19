@@ -1470,22 +1470,39 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
               DER NAME KOMMT AUS DEM EIGENEN SPIEGEL und kann gar nicht vom
               Draht kommen: er ist `chat.name` aus der eigenen Karte, und keiner
-              der drei Sätze hat einen Platzhalter — die ANGEKÜNDIGTE Gruppe
-              wird nie benannt, auch in der zweiten Gestalt nicht („eine zweite
-              Gruppe"). Es gibt also keinen Schlitz, den ein Paket erreichen
-              könnte (**S17**). Das ist der Unterschied zur abgelehnten
-              Einladung in 0.1.68, wo der Gruppen-Name bewusst NICHT dasteht.
+              der fünf Sätze hat einen Platzhalter — die ANGEKÜNDIGTE Gruppe
+              wird nie benannt („eine zweite Gruppe"). Es gibt also keinen
+              Schlitz, den ein Paket erreichen könnte (**S17**). Das ist der
+              Unterschied zur abgelehnten Einladung in 0.1.68, wo der
+              Gruppen-Name bewusst NICHT dasteht.
 
               DARUM LIEST EIN KIND UNTER 12 DENSELBEN SATZ wie alle anderen. Die
               Fremd-Schirmung nebenan (`childLocked`) nimmt den MITGEREISTEN
               Text aus einer Zeile (**R1**); hier ist keiner drin, den man
               herausnehmen könnte.
 
-              WELCHER der drei Sätze es wird, entscheidet `refusedGroupMoveLine`
+              WELCHER der fünf Sätze es wird, entscheidet `refusedGroupMoveLine`
               und nicht diese Stelle — aus dem, was dieses Gerät hält, nie aus
               der Stufe des Kontos (0.1.80). Ausgelagert aus demselben Grund wie
               bei `heldInvitationLine` (2025g): sonst hinge der Satz, den der
               Mensch LIEST, an einer Bedingung, die kein Prüflauf anfasst.
+
+              UND DER NAME WIRD VERGLICHEN, BEVOR ER BEHAUPTET WIRD (1705m,
+              Befund des Testers). Die Zeile sagte „mit demselben Namen", ohne je
+              hingesehen zu haben — sie bestand die einzige Prüfung, die sich die
+              erste Runde gestellt hatte (kein Platzhalter im Satz), und war
+              trotzdem falsch, während die Karte darunter
+              „KLICK-HIER-GEWINNSPIEL" hieß. Die beiden Namen liegen hier längst
+              (`chat.name` aus der eigenen Karte, und der Name der wartenden
+              Einladung bzw. der aufgenommenen Gruppe); gefragt wurde nur nie.
+              Verglichen wird in der Satz-Wahl selbst, damit diese Stelle kein
+              nacktes `true` hineinreichen kann (**S12**).
+
+              VERGLICHEN, NICHT GEZEIGT — darauf steht die ganze Sicherheit. Der
+              Name einer angekündigten Gruppe kam ursprünglich vom Draht; auf dem
+              Schirm wäre er eine frei gewählte Zeile eines Fremden (**S17**,
+              **R1**). Was hier herauskommt, ist ein Bit, das zwischen zwei
+              Sätzen wählt, die WIR geschrieben haben.
 
               `text-fg-muted`, nicht `text-danger`: die Gefahr-Zeilen darüber
               sind die EIGENE Sendung des Menschen, die geendet ist. Das hier
@@ -1493,9 +1510,11 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               nichts und keine Frist läuft (0.1.65, 0.1.78 — was den Unterschied
               trägt, ist der Satz, nicht die Farbe). Die Region bleibt `polite`.
 
-              KEIN KNOPF: die erste Gestalt hat ihren eine Zeile tiefer
-              („Einladung entfernen"), die zweite den gewöhnlichen Weg, eine
-              Gruppe zu entfernen (11.26), die dritte nichts zu tun (**A22**).
+              KEIN KNOPF: die Gestalt mit der wartenden Einladung hat ihren
+              eine Zeile tiefer („Einladung entfernen"), die mit der zweiten
+              Gruppe den gewöhnlichen Weg, eine zu entfernen (11.26), und die
+              schlichte nichts zu tun — dort nennt der Satz den Menschen, der es
+              auflösen kann, nach seiner ROLLE (**P14**, **A22**).
               Sie steht direkt ÜBER den wartenden Einladungen, damit das, worauf
               sie zeigt, darunter steht. */}
           <LiveRegion tone="polite" className="space-y-2">
@@ -1503,8 +1522,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               const announced = refusedGroupMoveFor(chat.id);
               if (!announced) return null;
               const key = refusedGroupMoveLine({
-                invitationWaiting: snapshot.heldInvitations.some((i) => i.groupId === announced),
-                announcedGroupHeld: snapshot.groupChats.some((c) => c.id === announced),
+                ownName: chat.name,
+                waitingInvitation: snapshot.heldInvitations.find((i) => i.groupId === announced) ?? null,
+                announcedGroup: snapshot.groupChats.find((c) => c.id === announced) ?? null,
               });
               return (
                 <div key={`move-${chat.id}`} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
