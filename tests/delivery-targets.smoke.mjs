@@ -975,8 +975,8 @@ const ERLAUBT = [
   // jemand einen echten Zugang als Sperre tarnen. Gehalten wird die Absicht
   // stattdessen dort, wo sie wirkt: `tests/proven-index-writes.smoke.mjs`
   // Abschnitt 6 faehrt `applyCategory` mit einem untergeschobenen Paket.
-  { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "Verwalter-Empfaenger (guardianRecipients)", n: 2, art: "offen",
-    warum: "der einzige Bezieher der Empfaenger-Liste; OB sie verengt wird, entscheidet 1583 — hier ist sie nur nicht mehr unsichtbar. Die ZWEITE Stelle (1824) ist `handleGuardianRelayAck`: dort wird nichts versiegelt und nichts gesendet, die Liste liefert nur den verankerten Schluessel, gegen den die Quittung eines Verwalter-Geraets geprueft wird, und die Geraete, die fuer das Raeumen quittiert haben muessen. Eine verengte Liste traefe beide Stellen gleich" },
+  { datei: "src/app/lib/guardian-relay-outbox.ts", tuer: "Verwalter-Empfaenger (guardianRecipients)", n: 3, art: "offen",
+    warum: "der einzige Bezieher der Empfaenger-Liste; OB sie verengt wird, entscheidet 1583 — hier ist sie nur nicht mehr unsichtbar. Die ZWEITE Stelle (1824) ist `handleGuardianRelayAck`: dort wird nichts versiegelt und nichts gesendet, die Liste liefert nur den verankerten Schluessel, gegen den die Quittung eines Verwalter-Geraets geprueft wird, und die Geraete, die fuer das Raeumen quittiert haben muessen. DIE DRITTE KAM MIT 1885 DAZU: `enqueueSealedGuardianRelay` versiegelt die Fremd-Anfrage schon beim EINREIHEN, weil auf dem Kind-Geraet kein lesbarer Fremd-Klartext warten darf (302) — es ist derselbe Griff und dieselbe Klasse wie im Sende-Lauf, nur frueher, und die versiegelte Empfaenger-Menge friert damit ein (`sealedFor`). Eine verengte Liste traefe alle drei Stellen gleich, und diese dritte zusaetzlich rueckwirkend: was einmal versiegelt ist, wird nicht neu versiegelt. Der Riegel zaehlt hier RICHTIG mit — eine vierte Stelle in dieser Datei wird wieder rot" },
   { datei: "src/app/lib/cloud-backup-engine.ts", tuer: "roher Roster-Speicher", n: 1, art: "sperre",
     warum: "RESTORE_NEVER_KEYS: der Schluessel wird beim Wiederherstellen NICHT geschrieben — Nennung als Sperre, kein Zugang (1606)" },
   // Die drei Bezieher der getilgten Kennungen (1589). Gemeinsam ist ihnen, dass
@@ -1467,6 +1467,12 @@ const GRENZE = [
     warum: "gibt `void` zurueck — der Aufrufer bekommt nichts in die Hand; FUER WEN die Outbox versiegelt und sendet, entscheidet 1583" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "noteGuardianReturned", art: "endet-hier",
     warum: "gibt `void` zurueck und stoesst nur denselben Lauf an wie `flushGuardianRelayOutbox` — der Aufrufer bekommt nichts in die Hand, und die Empfaenger-Menge ist dieselbe (1824)" },
+  // 1885: der zweite Griff zur Empfaenger-Liste in dieser Datei, und der
+  // frueheste — er versiegelt beim Einreihen statt beim Senden. Nach aussen
+  // aendert das nichts: die Umschlaege bleiben im Eintrag liegen, der Aufrufer
+  // erfaehrt nur, OB eingereiht wurde.
+  { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "enqueueSealedGuardianRelay", art: "endet-hier",
+    warum: "gibt `Promise<boolean>` zurueck — eingereiht oder nicht, keine Kennung. Die Empfaenger-Liste liest sie, um die Nutzlast SOFORT zu versiegeln (1885, 302: auf dem Kind-Geraet darf kein lesbarer Fremd-Klartext warten); die fertigen Umschlaege bleiben im Warteschlangen-Eintrag liegen und gehen erst im Sende-Lauf hinaus. Aus dem `boolean` ist keine Auffaecherung baubar, und FUER WEN versiegelt wird, entscheidet 1583 — dieselbe Antwort wie bei `sealForGuardians` und `flushGuardianRelayOutbox`" },
   { datei: "src/app/lib/guardian-relay-outbox.ts", exp: "handleGuardianRelayAck", art: "endet-hier",
     warum: "gibt `boolean` zurueck, keine Kennung. Die Empfaenger-Liste liest sie nur, um das quittierende Geraet zu FINDEN und seine Unterschrift mit dem dort verankerten Schluessel zu pruefen (1824) — es geht nichts hinaus, und eine Kennung, die nicht in der Liste steht, macht nichts zugestellt" },
   { datei: "src/app/lib/presence-watch-list.ts", exp: "presenceWatchList", art: "nachschlag",
