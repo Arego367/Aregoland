@@ -2445,16 +2445,55 @@ ok(loadHistory(K_NEU_1705).length === 1 && groupMovedTo(K_ALT_1705) === K_NEU_17
 //      sonst hätte die Zeile keinen eigenen Namen und müsste einen vom Draht
 //      nehmen (der Unterschied zur abgelehnten Einladung in 0.1.68).
 //
-// Und die Zeile geht von selbst wieder weg: der Umzug kommt doch an, der Mensch
-// räumt die Einladung weg, oder die Gruppe geht. Eine Zeile über etwas Vorbeies
-// wäre Geschwätz (0.1.78).
+// Und die Zeile geht von selbst wieder weg. VIER Wege, und der vierte hat
+// gefehlt (Befund des Testers, 1705j): der Umzug kommt doch an, der Mensch
+// räumt die wartende Einladung weg, seine EIGENE Gruppe geht — oder die ZWEITE
+// geht. Der letzte ist genau der Ausweg, auf den der Satz der zweiten Gestalt
+// selbst zeigt („welche du benutzt, entscheidest du"), und die Zeile überlebte
+// ihn: sie fiel still auf den dritten Satz zurück, der gar keinen Ausweg nennt.
+// Eine Zeile über etwas Vorbeies wäre Geschwätz (0.1.78).
+//
+// SEIT 1705j SITZT DAS RÄUMEN AN EINER STELLE, nicht an den Aufrufern: in
+// `purgeGroupContentLocal`, wo alle vier Wege münden, an denen eine
+// Gruppen-Kennung ausgemustert wird (**S12**). Vorher stand es an zwei
+// Aufrufern und dachte dort nur an die eine der beiden Kennungen.
+//
+// MUTANTEN zu diesem Abschnitt — einzeln gesetzt und gemessen (19.09.2026,
+// gegen 8303e6e9, Node v22.22.1):
+//   M-P  der Paket-Name wandert in den Merker            → 1 rot
+//   M-S  die Spiegel-Bedingung fällt weg                 → 2 rot
+//   M-T  ein Platzhalter in einem der drei Sätze         → 2 rot
+//   M-D  `dismissGroupInvitation` räumt nicht            → 1 rot
+//   M-Z  das Räumen über die ANGEKÜNDIGTE Kennung fehlt  → 2 rot (E4, E5) —
+//        das ist der gemeldete Stand von 1705j, Zeichen für Zeichen
+//   M-R  die Räum-Stelle räumt gar nichts                → 4 rot (E1, E3–E5)
+// M-R ist der ERSATZ für den Mutanten M-H der ersten Runde („`followGroupMove`
+// räumt nicht"). Der ist mit 1705j stumpf geworden: der Aufruf dort ist
+// entfallen, weil die Räum-Stelle ihn ohnehin erreicht — ein Mutant, der eine
+// Zeile entfernt, die es nicht mehr gibt, misst nichts. M-R stellt dieselbe
+// Frage an ihrem neuen Ort und belegt dabei, dass der HEILUNGS-Halt weiterhin
+// beißt (er ist eines der vier Roten).
 
 const {
   noteRefusedGroupMove, refusedGroupMoveFor, refusedGroupMoveLine,
   clearRefusedGroupMove, clearRefusedGroupMoveByAnnounced, allRefusedGroupMoves,
 } = empfangsBausteine;
 const { dismissGroupInvitation } = aufnahmeModul;
-const { removeGroupForMe } = await import("../src/app/lib/group-teardown.ts");
+const { removeGroupForMe, purgeGroupContentLocal } = await import("../src/app/lib/group-teardown.ts");
+
+/**
+ * Die Gestalt, wie der Schirm sie bildet: die zwei Tatsachen aus dem, was
+ * DIESES Gerät hält, in die Satz-Wahl gegeben. Hier zusammengefasst, damit der
+ * Lauf dieselbe Frage stellt wie `KreisScreen` und nicht eine bequemere.
+ */
+function gestalt(gehalten) {
+  const announced = refusedGroupMoveFor(gehalten);
+  if (!announced) return "";
+  return refusedGroupMoveLine({
+    invitationWaiting: !!aufnahmeModul.heldGroupInvitation(announced),
+    announcedGroupHeld: loadGroupMeta(announced) !== null,
+  });
+}
 
 const REFUSED_KEY = "aregoland_group_move_refused";
 
@@ -2566,14 +2605,51 @@ ok(dismissGroupInvitation(K_NEU_1705) === true, "die wartende Einladung lässt s
 ok(refusedGroupMoveFor(K_ALT_1705) === "",
   "und die Zeile geht MIT — sie fällt nicht auf einen anderen Satz zurück (0.1.80)");
 
-// (E3) Die Gruppe selbst geht (11.26). Ein Merker ohne Gegenstand bliebe sonst
+// (E3) Die EIGENE Gruppe geht (11.26). Ein Merker ohne Gegenstand bliebe sonst
 // liegen (**R6**).
 alsMitgliedUnter12("GRUENDERIN-HANDY", 6);
 await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
 buehne(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705, "8o: die Absage steht vor dem Entfernen");
 removeGroupForMe(K_ALT_1705);
 ok(refusedGroupMoveFor(K_ALT_1705) === "",
-  "entfernt der Mensch die Gruppe, geht der Merker mit");
+  "entfernt der Mensch die eigene Gruppe, geht der Merker mit");
+
+// (E4) DIE ZWEITE GRUPPE GEHT — der Ausweg, auf den die Zeile selbst zeigt.
+//
+// BEFUND DES TESTERS (1705j), und er hat eine eigene Pointe: In der Gestalt
+// „daneben steht jetzt eine zweite Gruppe … welche du benutzt, entscheidest du"
+// sagt der Satz dem Menschen, was zu tun ist — und der Weg dahin ist, die
+// zweite zu entfernen (11.26). Tat er genau das, blieb die Zeile stehen und
+// fiel still auf den dritten Satz zurück, der gar keinen Ausweg nennt. Die
+// Zeile überlebte also ausgerechnet den Ausweg, auf den sie zeigt. 0.1.80
+// verbietet diesen Rückfall ausdrücklich („wer sie wegräumt, hat entschieden —
+// dann geht die Zeile MIT und fällt NICHT auf einen anderen Satz zurück").
+//
+// Erwachsen, weil die Gestalt `Twice` nur dort entsteht: unter 12 wird die
+// Einladung zur Verwalter-Frage und die zweite Gruppe gibt es gar nicht.
+alsMitgliedUnter12("GRUENDERIN-HANDY", 18);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705 && loadGroupMeta(K_NEU_1705) !== null,
+  "8o: Absage und ZWEITE Gruppe stehen beide — sonst ist es nicht die gemessene Gestalt");
+ok(gestalt(K_ALT_1705) === "kreis.groupMoveUnverifiedTwice",
+  `die Zeile steht in der Gestalt „zweite Gruppe" (war ${gestalt(K_ALT_1705)})`);
+removeGroupForMe(K_NEU_1705);
+ok(refusedGroupMoveFor(K_ALT_1705) === "",
+  "entfernt der Mensch die ZWEITE Gruppe, geht die Zeile MIT — der Ausweg räumt sie ab");
+ok(loadGroupMeta(K_ALT_1705) !== null,
+  "und seine eigene Gruppe steht unangetastet da — geräumt wurde die zweite, nicht seine");
+
+// (E5) DIESELBE LÜCKE ÜBER DAS ZWEITGERÄT. „Gruppe entfernen" nimmt sie auf
+// ALLEN meinen Geräten weg (11.26); dort kommt nur die Lösch-Notiz an, und die
+// läuft nicht durch `removeGroupForMe`, sondern durch dieselbe Räum-Stelle.
+// Stünde die Räumung an den Aufrufern statt an ihr, bliebe die Zeile am
+// Zweitgerät stehen — derselbe Fehler, nur eine Tür weiter (**S12**).
+alsMitgliedUnter12("GRUENDERIN-HANDY", 18);
+await empfangeGruppenEreignis(`${K_MIA}:${kZweitgeraet}`, kBoesesPaket);
+buehne(refusedGroupMoveFor(K_ALT_1705) === K_NEU_1705, "8o: die Absage steht vor der Lösch-Notiz");
+purgeGroupContentLocal(K_NEU_1705);
+ok(refusedGroupMoveFor(K_ALT_1705) === "",
+  "die Lösch-Notiz eines anderen eigenen Geräts räumt die Zeile ebenso");
 
 // ── (F) Die Schreib-Stelle selbst ──────────────────────────────────────────
 store.clear();
@@ -2628,7 +2704,7 @@ ok(allRefusedGroupMoves().length === 0,
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 330;
+const BODEN = 334;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;

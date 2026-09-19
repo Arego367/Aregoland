@@ -94,7 +94,6 @@ import {
   groupMovedTo,
 } from "@/app/lib/group-move-log";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
-import { clearRefusedGroupMove } from "@/app/lib/group-move-refused";
 import { loadOwnLinkedDeviceIds } from "@/app/lib/device-sync";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
@@ -292,13 +291,12 @@ export function followGroupMove(from: string, to: string): void {
   // geführt, damit der Riegel gegen die Wiederkehr der alten Kennung steht.
   beginGroupMove(from, to);
   // 1705: Eine Absage über GENAU DIESE Gruppe ist damit erledigt — der Umzug ist
-  // ja angekommen. Das ist der Normalfall der Heilung: das Gründer-Gerät kündigt
-  // an, Grund (1) trägt ohne jede Bewilligung, und was das Zweitgerät vorher
-  // nicht belegen konnte, ist gegenstandslos. Eine Zeile über etwas Vorbeies
-  // wäre Geschwätz (0.1.78). Sie steht HIER und nicht an den Aufruf-Stellen:
-  // beide Wege ins Folgen (Einladung, Geräte-Abgleich) müssten sonst je für sich
-  // daran denken (**S12**).
-  clearRefusedGroupMove(from);
+  // ja angekommen (die Heilung: das Gründer-Gerät kündigt an, Grund (1) trägt
+  // ohne jede Bewilligung, und was das Zweitgerät nicht belegen konnte, ist
+  // gegenstandslos). GERÄUMT WIRD SIE WEITER UNTEN, von
+  // `purgeGroupContentLocal` — dort münden alle vier Wege, an denen eine
+  // Gruppen-Kennung ausgemustert wird, und eine Aussage hat einen Ort
+  // (**A22**, **S12**). Hier stand bis 1705j ein zweiter Aufruf dafür.
   // DIE GRUPPE MUSS AM ZIEL EIN ZUHAUSE HABEN, BEVOR HIER ETWAS ABGERÄUMT WIRD.
   //
   // Darunter stehen vier Zeilen, die die alte Kennung ABBAUEN — Stammdaten,

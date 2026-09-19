@@ -25,11 +25,13 @@
  * here. An entry is therefore never a claim about the world; it is a note that
  * this device refused something, and only this device wrote it.
  *
- * Deliberately WITHOUT imports beyond the storage door — `group-guardian-
- * admission.ts` clears an entry when its invitation is removed, and
- * `group-move.ts` clears it when the move comes through after all. An import in
- * the other direction would be a ring, and that does not show up as an error
- * but as an empty value at load time (same build as `group-move-log.ts`).
+ * Deliberately WITHOUT imports beyond the storage door — the two clearers live
+ * at the functions that make an entry pointless: `group-guardian-admission.ts`
+ * when the waiting invitation is removed, and `group-teardown.ts` when a group
+ * identifier is retired at all (that is where all four removal paths meet). An
+ * import in the other direction would be a ring, and that does not show up as
+ * an error but as an empty value at load time (same build as
+ * `group-move-log.ts`).
  */
 
 import { writeLocal, localKey } from "@/app/lib/local-store";
@@ -126,11 +128,13 @@ export function refusedGroupMoveFor(heldGroupId: string): string {
 }
 
 /**
- * Clear the note for a group I hold — the state is through.
+ * Clear the note for a group I HOLD — the state is through.
  *
- * Called where the move arrives after all (`followGroupMove`: the founder
- * device announced, reason (1) carries without any permission) and where the
- * group goes away. A row about something that is over is chatter (0.1.78).
+ * Called from `purgeGroupContentLocal`, which every path runs through that
+ * retires a group identifier: the move arriving after all (the founder device
+ * announced, reason (1) carries without any permission), the person removing
+ * the group, and the deletion note of another of my own devices. A row about
+ * something that is over is chatter (0.1.78).
  */
 export function clearRefusedGroupMove(heldGroupId: string): void {
   if (!heldGroupId || !rawBook()) return;
@@ -145,11 +149,22 @@ export function clearRefusedGroupMove(heldGroupId: string): void {
  * Clear every note that speaks about this ANNOUNCED group — the person has
  * decided about the waiting invitation.
  *
- * The row in the `Held` shape points at that invitation („die Einladung, die
- * hier wartet"). Whoever removes it has decided; the row goes with it and does
- * NOT fall back to a different sentence (card 0.1.80). That is why the clearing
- * sits at the removing function and not at the screen (**S12**): a second way
- * to remove an invitation would otherwise leave the row standing over nothing.
+ * Whoever removes the thing the row points at has decided; the row goes with it
+ * and does NOT fall back to a different sentence (card 0.1.80). There are two
+ * such things, and each shape has its own: the WAITING INVITATION
+ * (`dismissGroupInvitation`) and the SECOND GROUP that was taken in
+ * (`purgeGroupContentLocal`, reached from „Gruppe entfernen" and from a sister
+ * device's deletion note).
+ *
+ * The second one was missing until 1705j, and the gap had a point of its own
+ * (finding of the Tester): the `Twice` sentence tells the person to decide which
+ * group they use — and doing exactly that left the row standing, silently fallen
+ * back to the shape that names no way out at all. The row survived the very way
+ * out it pointed at.
+ *
+ * Both clearings sit at the removing function and not at the screen (**S12**):
+ * a second way to remove either thing would otherwise leave the row standing
+ * over nothing.
  */
 export function clearRefusedGroupMoveByAnnounced(announcedGroupId: string): void {
   if (!announcedGroupId || !rawBook()) return;

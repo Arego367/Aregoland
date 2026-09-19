@@ -25,7 +25,7 @@
  * nächsten Abgleich zurück.
  */
 import { dropGroupInviteResult } from "@/app/lib/group-invite-status";
-import { clearRefusedGroupMove } from "@/app/lib/group-move-refused";
+import { clearRefusedGroupMove, clearRefusedGroupMoveByAnnounced } from "@/app/lib/group-move-refused";
 import { leaveGroup, setGroupTeardownHook } from "@/app/lib/menschen-group-members";
 import { clearChatLocal, removePersistedChat, removeGroupPendingLocal } from "@/app/lib/chats";
 import { setChatMuted } from "@/app/lib/chat-mute";
@@ -93,6 +93,32 @@ export function purgeGroupContentLocal(groupId: string): void {
   // (**R6**).
   dropGroupInviteResult(groupId);
 
+  // 1705j: Und die Absage über eine nicht bestätigte Umzugs-Ankündigung — in
+  // BEIDEN Richtungen, denn sie hängt an zwei Kennungen.
+  //
+  //  * `clearRefusedGroupMove` — die Gruppe, die dieses Gerät HÄLT, geht weg.
+  //  * `clearRefusedGroupMoveByAnnounced` — die ANGEKÜNDIGTE Gruppe geht weg.
+  //
+  // Die zweite fehlte, und das war ein Fehler mit einer eigenen Pointe (Befund
+  // des Testers): In der Gestalt „daneben steht jetzt eine zweite Gruppe" sagt
+  // der Satz dem Menschen, er solle entscheiden, welche er benutzt — der Weg
+  // dahin ist, die zweite zu entfernen (11.26). Tat er genau das, blieb die
+  // Zeile stehen und fiel still auf den dritten Satz zurück, der gar keinen
+  // Ausweg nennt. Die Zeile überlebte also ausgerechnet den Ausweg, auf den
+  // sie selbst zeigt. 0.1.80 verbietet diesen Rückfall ausdrücklich: wer
+  // wegräumt, hat entschieden — dann geht die Zeile MIT.
+  //
+  // WARUM BEIDE HIER STEHEN UND NICHT AN DEN AUFRUFERN (**S12**). Vier Wege
+  // münden in diese Funktion, und an jedem wird eine Gruppen-Kennung
+  // ausgemustert: „Gruppe entfernen", die Lösch-Notiz eines anderen eigenen
+  // Geräts, der eigene Umzug und das Folgen. Jeder einzelne müsste sonst daran
+  // denken — und genau daran ist es gescheitert, denn der eine, der es tat,
+  // dachte nur an die eine Richtung. Die beiden Keyings können einander dabei
+  // nicht in die Quere kommen: eine GEHALTENE Kennung ist immer eine alte, eine
+  // ANGEKÜNDIGTE immer eine gebundene (der Empfangs-Weg merkt nichts anderes).
+  clearRefusedGroupMove(groupId);
+  clearRefusedGroupMoveByAnnounced(groupId);
+
   // Angefangene, nie abgeschickte Texte an dieser Gruppe (Kladde, rein lokal).
   clearDraft(`chat:${groupId}`);
   clearDraft(`chat-editing:${groupId}`);
@@ -149,10 +175,6 @@ export function removeGroupForMe(groupId: string, announceLeft?: () => void): vo
   leaveGroup(groupId);
   purgeGroupContentLocal(groupId);
   forgetGroupQueuesLocal(groupId);
-  // 1705: und die Absage über eine Ankündigung zu dieser Gruppe. Sie gehört der
-  // Gruppe, nicht dem Gerät — ist die Gruppe weg, hat der Merker keinen
-  // Gegenstand mehr (**R6**).
-  clearRefusedGroupMove(groupId);
 }
 
 /**
