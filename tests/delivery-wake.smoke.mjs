@@ -41,6 +41,31 @@ const ok = (c, m) => { if (c) { pass++; } else { fail++; console.error('FAIL:', 
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const settle = () => new Promise((r) => setTimeout(r, 60));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+// Wartet auf einen Zustand statt auf eine Frist — ein Test, der erst misst,
+// wenn das Ziel schon erreicht ist, misst den Fehler aus sich heraus.
+const waitFor = async (cond, ms) => {
+  const bis = Date.now() + ms;
+  while (Date.now() < bis) { if (cond()) return true; await pause(5); }
+  return cond();
+};
+
+// Antwort-Reihe des Vermittlers für einen Abschnitt setzen. `ergebnisse` ist
+// eine Funktion (Ziel-Gerät) → HTTP-Status; jede Anfrage wird mitgeschrieben.
+//
+// Bei 429 behält `push-wakeup.ts` seinen 20-s-Platz je Ziel BEWUSST stehen
+// (876v) — in echt wartet die Wiederholung die 20,5 s ab. Hier wird der Platz
+// an genau dieser Stelle freigegeben, statt den Test 20 s stillstehen zu lassen;
+// gemessen wird die Wiederholung, nicht die Uhr der fremden Drossel.
+const setzeAntworten = (ergebnisse) => {
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init?.body ?? '{}');
+    sent.push({ url: String(url), body, at: Date.now() });
+    const status = ergebnisse(body.target_device_id);
+    if (status === 429) clearMessageWakeupThrottle(body.target_device_id);
+    return { ok: status < 400, status, json: async () => (status < 400 ? { ok: true } : { error: 'nope' }) };
+  };
+};
 
 const ME = 'aaaa1111';
 const PEER = 'bbbb2222';
@@ -93,6 +118,7 @@ const {
   shouldWakeBack,
   wakeBackGraceMs,
   resetDeliveryWakeStateForTests,
+  setWakeBackPaceForTests,
 } = await import('../src/app/lib/delivery-wake.ts');
 
 // ── 1. Der Weckruf sagt, WER uns erreichen will ───────────────────────────────
@@ -253,7 +279,137 @@ const {
   }
 }
 
-// ── 11. Empfangs-Handler: die Verdrahtung stimmt ────────────────────────────
+// ── 11. Ein abgewiesener Rück-Weckruf gilt als nicht geschehen (1897) ───────
+// Der Rück-Weckruf fällt unter dieselbe Server-Grenze wie jeder andere Weckruf:
+// 5 je Minute und Absender-Adresse. Am echten Server gemessen (1890d): ein
+// geweckte s Gerät wollte 40 Gegenüber zurückwecken — 5 angenommen, 35 mit 429
+// abgewiesen, und die 35 wurden verschluckt. Jetzt wird die Antwort gelesen.
+{
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(20, 5);
+  clearMessageWakeupThrottle(PEER);
+  sent.length = 0;
+  let erste = true;
+  setzeAntworten(() => { const s = erste ? 429 : 200; erste = false; return s; });
+
+  requestDeliveryFrom(ROOM);
+  ok(await waitFor(() => sent.length >= 2, 2000),
+    `der abgewiesene Rück-Weckruf wird wiederholt (kamen ${sent.length})`);
+  ok(sent[1]?.body.target_device_id === PEER, 'die Wiederholung geht an denselben Gegenüber');
+  ok(sent[1]?.body.kind === 'deliver', 'und ist wieder der stille Rück-Weckruf');
+
+  // Angekommen heißt fertig: kein Dauerlauf hinter dem 200 her.
+  await pause(200);
+  ok(sent.length === 2, `nach dem angenommenen Ruf ist Schluss (waren ${sent.length})`);
+
+  // Und die Sperre steht jetzt, wo sie etwas sperrt: ein echter Ruf ging raus.
+  clearMessageWakeupThrottle(PEER);
+  requestDeliveryFrom(ROOM);
+  await settle();
+  ok(sent.length === 2, 'nach dem angekommenen Ruf hält die 60-s-Sperre wieder');
+}
+
+// ── 12. Ein angenommener Ruf wird NICHT wiederholt ──────────────────────────
+// Die Gegenprobe nach unten: die neue Wiederholung darf aus einem geglückten
+// Rück-Weckruf keine zwei machen.
+{
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(20, 5);
+  clearMessageWakeupThrottle(SECOND);
+  sent.length = 0;
+  setzeAntworten(() => 200);
+
+  requestDeliveryFrom(SECOND_ROOM);
+  await pause(300);
+  ok(sent.length === 1, `genau ein Ruf, keine Wiederholung (waren ${sent.length})`);
+
+  // Und solange einer in der Schlange liegt, plant ein WEITERER Weckruf desselben
+  // Gegenübers keinen zweiten Rück-Ruf daneben. Die 60-s-Sperre reicht dafür
+  // nicht: die Schlange läuft bei 40 Gegenüber über acht Minuten, die Sperre ist
+  // nach einer Minute abgelaufen — ein zweiter Ruf fräße genau das Minuten-
+  // Budget, das die Wiederholung braucht.
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(400, 5, 10);
+  clearMessageWakeupThrottle(PEER);
+  sent.length = 0;
+  setzeAntworten(() => 429);
+
+  requestDeliveryFrom(ROOM);
+  await waitFor(() => sent.length >= 1, 500);
+  await pause(60);              // Sperre (10 ms) ist längst abgelaufen …
+  requestDeliveryFrom(ROOM);    // … der Ruf liegt aber noch in der Schlange
+  await pause(60);              // und der Takt (400 ms) ist noch nicht dran
+  ok(sent.length === 1, `neben der Schlange geht kein zweiter Rück-Ruf raus (waren ${sent.length})`);
+}
+
+// ── 13. Dauerhaft abgewiesen: das Versuchen endet, nichts verschwindet ──────
+// P16 — was nicht wirklich abgeschickt wurde, bleibt liegen, bis es ankommt
+// oder das Versuchen endet. Aus der Wiederholung darf kein Dauerlauf werden.
+{
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(5, 2);
+  clearMessageWakeupThrottle(PEER);
+  sent.length = 0;
+  setzeAntworten(() => 429);
+
+  requestDeliveryFrom(ROOM);
+  await waitFor(() => sent.length >= 6, 3000);
+  await pause(200);
+  ok(sent.length === 6, `nach 6 Versuchen hört die Wiederholung auf (waren ${sent.length})`);
+
+  // Aufgegeben heißt nicht gesperrt: die Sperre darf nicht dort stehen bleiben,
+  // wo nie ein Ruf rausging — ein späterer echter Bedarf muss wieder durch.
+  clearMessageWakeupThrottle(PEER);
+  setzeAntworten(() => 200);
+  requestDeliveryFrom(ROOM);
+  await waitFor(() => sent.length >= 7, 1000);
+  ok(sent.length === 7, 'nach dem Aufgeben sperrt kein nie gesendeter Ruf mehr');
+
+  // Und die Sendung selbst? Sie liegt beim ABSENDER und wurde hier nie angefasst
+  // — diese Datei kennt keine Warteschlange, es gibt hier nichts zu verlieren.
+  const src = read('src/app/lib/delivery-wake.ts');
+  ok(!/flushAllPending|pendingMessages|outbox|clearPending/i.test(src),
+    'der Rück-Weckruf fasst die wartende Sendung nirgends an');
+}
+
+// ── 14. Ein 403 wird nicht wiederholt, der Takt wird eingehalten ────────────
+{
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(20, 5);
+  clearMessageWakeupThrottle(SECOND);
+  sent.length = 0;
+  setzeAntworten(() => 403);
+
+  requestDeliveryFrom(SECOND_ROOM);
+  await pause(300);
+  ok(sent.length === 1, `ein 403 wird nicht wiederholt — dieselben Bytes würden gleich abgewiesen (waren ${sent.length})`);
+
+  // Takt: zwei Gegenüber, beide einmal abgewiesen. Beide kommen durch, und die
+  // Wiederholungen gehen NACHEINANDER raus statt im Schwall — sonst erzeugte die
+  // Wiederholung nur die nächsten 429.
+  resetDeliveryWakeStateForTests();
+  setWakeBackPaceForTests(150, 5);
+  clearMessageWakeupThrottle(PEER);
+  clearMessageWakeupThrottle(SECOND);
+  sent.length = 0;
+  const schonAbgewiesen = new Set();
+  setzeAntworten((ziel) => {
+    if (schonAbgewiesen.has(ziel)) return 200;
+    schonAbgewiesen.add(ziel);
+    return 429;
+  });
+
+  requestDeliveryFrom(ROOM);
+  requestDeliveryFrom(SECOND_ROOM);
+  ok(await waitFor(() => sent.length >= 4, 3000),
+    `beide Gegenüber kommen durch, keiner wird verschluckt (kamen ${sent.length})`);
+  const abstand = (sent[3]?.at ?? 0) - (sent[2]?.at ?? 0);
+  ok(abstand >= 100, `die Wiederholungen halten den Takt ein statt im Schwall zu gehen (${abstand} ms)`);
+  const ziele = sent.slice(2, 4).map((r) => r.body.target_device_id).sort().join(',');
+  ok(ziele === [PEER, SECOND].sort().join(','), 'jeder der beiden wird genau einmal wiederholt');
+}
+
+// ── 15. Empfangs-Handler: die Verdrahtung stimmt ────────────────────────────
 {
   const handler = read('src/app/hooks/use-p2p-handlers.ts');
   ok(/if \(!shouldWakeBack\(routing\)\) return;/.test(handler),
@@ -271,7 +427,7 @@ const {
     'der Rück-Weckruf hat einen eigenen, kurzen Takt statt eines Freifahrtscheins');
 }
 
-// ── 12. Vermittler: Kennung + stiller Typ ───────────────────────────────────
+// ── 16. Vermittler: Kennung + stiller Typ ───────────────────────────────────
 {
   const server = read('signaling-server/server.js');
   ok(/const pairRoom = device_id === target_device_id[\s\S]{0,200}\[device_id, target_device_id\]\.sort\(\)\.join\(':'\)/.test(server),
@@ -287,7 +443,7 @@ const {
     'Selbst-Test bekommt keine Paar-Raum-Kennung');
 }
 
-// ── 13. Stille: der Rück-Weckruf zeigt NIRGENDS eine falsche Meldung ────────
+// ── 17. Stille: der Rück-Weckruf zeigt NIRGENDS eine falsche Meldung ────────
 {
   const sw = read('src/sw.ts');
   ok(/data\.kind === "deliver"/.test(sw), 'Service Worker behandelt den Rück-Weckruf eigens');
@@ -307,7 +463,7 @@ const {
     'native Hülle zeigt für den Rück-Weckruf keine Meldung');
 }
 
-// ── 14. Native Hülle: aufgehobene Weckrufe gehen nicht verloren ─────────────
+// ── 18. Native Hülle: aufgehobene Weckrufe gehen nicht verloren ─────────────
 {
   const fcm = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt');
   // Das Aufheben muss VOR dem Meldungs-Block stehen: wirft der (fehlende
