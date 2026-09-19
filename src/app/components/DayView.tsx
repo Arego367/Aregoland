@@ -108,7 +108,7 @@ import {
 } from "@/app/lib/week-plan";
 import WeekPlanDialog, { WeekPlanImpulse } from "./WeekPlanDialog";
 import { loadIdentity } from "@/app/auth/identity";
-import { loadContacts } from "@/app/auth/contacts";
+import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveMemberName, resolvePeerName, resolvePeerLabel, ownShareableName } from "@/app/lib/app-helpers";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
@@ -376,17 +376,23 @@ export default function DayView({
   // schreibt — die geht per Sync an alle Mitglieder, dort darf mein rein lokaler
   // Spitzname nicht hinein (`contact-notes.ts`). `label` ist die reine Anzeige im
   // Picker, dort gewinnt der Spitzname.
-  const contactPicker: ContactPickerEntry[] = useMemo(() => {
+  // Eine Zeile je MENSCH, nicht je Gerät (1967b) — dieselbe Faltung wie in der
+  // Neu-Anlage (`CalendarScreen`); `samePerson` gehört dazu, weil eine ältere
+  // Mitglieder-Auswahl noch eine Geschwister-Kennung tragen kann.
+  const contactPeople = useMemo(() => {
     void contactsVersion;
+    return contactPersonRows();
+  }, [contactsVersion]);
+  const contactPicker: ContactPickerEntry[] = useMemo(() => {
     // 1187: beide Namen laufen durch die Auflösung — der gespeicherte
     // Kontakt-Name kann leer sein (Konto ohne Namen auf der Gegenseite) und trug
     // früher die rohe Kennung. Ende der Kaskade: AL-ID, sonst Platzhalter.
-    return loadContacts().map((c) => ({
+    return contactPeople.rows.map((c) => ({
       deviceId: c.deviceId,
       displayName: resolvePeerName(c.deviceId, c.displayName),
       label: resolvePeerLabel(c.deviceId, c.displayName),
     }));
-  }, [contactsVersion]);
+  }, [contactPeople]);
 
   // Editor-State (1108b) — Bearbeiten via Tap im DayView; Neu-Anlegen öffnet
   // der CalendarScreen als direkte Erstellungs-Maske (Forgejo #53).
@@ -1435,6 +1441,7 @@ export default function DayView({
             timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
             contacts={contactPicker}
+            samePerson={contactPeople.samePerson}
             allTasks={tasks}
             calendarEvents={events}
             onCreateBlockerTask={handleCreateBlockerTask}
@@ -1458,6 +1465,7 @@ export default function DayView({
             initial={editingList}
             myDeviceId={myDeviceId}
             contacts={contactPicker}
+            samePerson={contactPeople.samePerson}
             readOnly={!!editingList.invitedBy && editingList.invitedBy !== myDeviceId}
             onSave={(patch) => handleUpdateList(editingList.id, patch)}
             onDelete={() => handleDeleteListFromEditor(editingList.id)}

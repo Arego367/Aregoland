@@ -6755,6 +6755,32 @@ SMOKE_TESTS=(
   #        hold the way there and back; this one the target set. Counter-probe
   #        per half and the mutants stand in the file's head.
   tests/termin-mensch.smoke.mjs
+  # THE TASK MEANS THE PERSON, ON THE WAY BACK (1967a — P16, S13, S17). The
+  #        entry below holds the width; this one the reply way it had to wait
+  #        for. THE FINDING: all three receive helpers matched the literal
+  #        device id. A leave sent from a sibling device was dropped in silence
+  #        (`applyRemoteInviteDecline` returned false); a status and an approval
+  #        report PUSHED the same person in a second time under a second id —
+  #        visible damage, not a silent loss. Checks: the answer finds the
+  #        PERSON's entry and every entry of hers; the entry keeps the id it was
+  #        invited under; LWW unchanged; an unproven second device of a contact
+  #        stays its own entry (S13); and — measured, not taken over — that the
+  #        channel binding of all three handlers was already standing.
+  #        HOW RELIABLE: healed green; 4 mutants (M1-M4 in the file's head) each
+  #        RED at its own half, one per handler. Curated: loads app code, needs tsx.
+  tests/aufgabe-mensch-rueckweg.smoke.mjs
+  # THE TASK MEANS THE PERSON (1967b — P16, S13, P14). What 1645k did for the
+  #        appointment, for the task: the member pickers show one row per proven
+  #        person, and `task`/`task-list` plus their two withdrawals reach that
+  #        person's proven devices. Before, a task assigned to a human whose
+  #        baked-in id was dead reached NOBODY, silently and for good. Checks:
+  #        the three feed sites and the two modals; the four rows; and the case
+  #        decision for the five task REPLIES, which stay at the anchors because
+  #        they do not send through the door at all — with the remainder that
+  #        leaves open measured beside it (P14), not asserted.
+  #        HOW RELIABLE: healed green; 4 mutants (M1-M4 in the file's head) each
+  #        RED at its own half. Curated: loads app code, needs tsx.
+  tests/aufgabe-mensch.smoke.mjs
   # DER TERMIN ERREICHT, WEN DER NUTZER EINLAEDT (1389 — P16, P14, S15). Die
   #        drei Eintraege darueber halten Hinweg, Rueckweg und Zielmenge; dieser
   #        haelt, DASS ueberhaupt etwas losgeht. DER BEFUND: neue Termine tragen

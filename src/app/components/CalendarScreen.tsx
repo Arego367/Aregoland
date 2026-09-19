@@ -3801,10 +3801,14 @@ export default function CalendarScreen({
         const myDeviceId = identity?.deviceId ?? "";
         const lists = loadTaskLists();
         const allTasks = loadTasks();
-        const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
+        // Eine Zeile je MENSCH, nicht je Gerät (1967b) — die Aufgabe meint den
+        // Menschen, so wie der Termin seit 1645k. `samePerson` reist mit, weil
+        // eine ältere Auswahl noch eine Geschwister-Kennung tragen kann.
+        const people = contactPersonRows();
+        const contacts: ContactPickerEntry[] = people.rows.map((c) => ({
           deviceId: c.deviceId,
           // `displayName` wird als Mitglieds-Name gespeichert/verschickt (ohne
-          // Spitzname), `label` ist die reine Anzeige (mit Spitzname, 732).
+          // Spitznamen), `label` ist die reine Anzeige (mit Spitzname, 732).
           displayName: pickerName(c.deviceId, c.displayName),
           label: pickerLabel(c.deviceId, c.displayName),
         }));
@@ -3820,6 +3824,7 @@ export default function CalendarScreen({
             timeBlocks={timeBlocks}
             myDeviceId={myDeviceId}
             contacts={contacts}
+            samePerson={people.samePerson}
             allTasks={allTasks}
             calendarEvents={events}
             onCreateBlockerTask={handleCreateBlockerTask}
@@ -3835,10 +3840,14 @@ export default function CalendarScreen({
       {showNewList && (() => {
         const identity = loadIdentity();
         const myDeviceId = identity?.deviceId ?? "";
-        const contacts: ContactPickerEntry[] = loadContacts().map((c) => ({
+        // Eine Zeile je MENSCH, nicht je Gerät (1967b) — die Aufgabe meint den
+        // Menschen, so wie der Termin seit 1645k. `samePerson` reist mit, weil
+        // eine ältere Auswahl noch eine Geschwister-Kennung tragen kann.
+        const people = contactPersonRows();
+        const contacts: ContactPickerEntry[] = people.rows.map((c) => ({
           deviceId: c.deviceId,
           // `displayName` wird als Mitglieds-Name gespeichert/verschickt (ohne
-          // Spitzname), `label` ist die reine Anzeige (mit Spitzname, 732).
+          // Spitznamen), `label` ist die reine Anzeige (mit Spitzname, 732).
           displayName: pickerName(c.deviceId, c.displayName),
           label: pickerLabel(c.deviceId, c.displayName),
         }));
@@ -3849,6 +3858,7 @@ export default function CalendarScreen({
             defaultIncludeSelf={formDefaultIncludeSelf}
             myDeviceId={myDeviceId}
             contacts={contacts}
+            samePerson={people.samePerson}
             onSave={(patch) => { handleCreateList(patch); setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
             onClose={() => { setShowNewList(false); setListDefaultMembers(undefined); setFormDefaultIncludeSelf(undefined); }}
           />

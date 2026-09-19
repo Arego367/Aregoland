@@ -71,6 +71,7 @@ import ChoicePills from "./ChoicePills";
 import { toPaletteTone } from "@/app/lib/palette-color";
 import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
+import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
 
 export interface TaskEditorPatch {
   title: string;
@@ -134,8 +135,18 @@ interface Props {
   /** Eigene deviceId — wird beim Speichern in `invitedMembers` aufgenommen,
    *  damit der Sender selbst eigene Stati pflegen kann (1108d). */
   myDeviceId?: string;
-  /** Verfügbare Kontakte für den Mitglieder-Picker (1108d). */
+  /** Verfügbare Kontakte für den Mitglieder-Picker (1108d) — EINE ZEILE JE
+   *  MENSCH, nicht je Gerät (`contactPersonRows`, 1967b). Die Aufgabe meint den
+   *  Menschen, so wie der Termin seit 1645k. */
   contacts?: ContactPickerEntry[];
+  /**
+   * Whether two device ids are provably the same person — comes with the rows
+   * (`contactPersonRows().samePerson`, 1967b) and is NOT optional: a caller who
+   * forgot it would silently lose the fold, and the picker would be back to one
+   * row per device. A stored selection can still carry a sibling id from before
+   * the fold, so the choice is compared through this, never with `===`.
+   */
+  samePerson: (a: string, b: string) => boolean;
   /** Alle Tasks (für Blocker-Picker + Sub-Aufgaben-Liste, 1155b). */
   allTasks?: Task[];
   /** Termine als Blocker-Quellen (805) — „Wartet auf Termin X". Ohne Prop
@@ -306,6 +317,7 @@ export default function TaskEditorModal({
   timeBlocks,
   myDeviceId,
   contacts,
+  samePerson,
   allTasks,
   calendarEvents,
   onCreateBlockerTask,
@@ -402,6 +414,12 @@ export default function TaskEditorModal({
     for (const m of initial?.invitedMembers ?? []) map.set(m.deviceId, m);
     return map;
   }, [initial]);
+  // The badge is drawn for a person, the entry stands under the id she was
+  // invited under — those are the same id in the normal case and not after a
+  // fold, so the fallback asks per person (1967b).
+  const memberStatusOf = (id: string): TaskInvitedMember | undefined =>
+    memberStatus.get(id)
+    ?? (initial?.invitedMembers ?? []).find((m) => samePerson(m.deviceId, id));
   const availableContacts = contacts ?? [];
   // Geteilte Aufgabe (817g): beim Löschen ehrlich sagen, dass die Mitglieder nur
   // gefragt werden — die Aufgabe verschwindet nicht bei ihnen.
@@ -487,10 +505,10 @@ export default function TaskEditorModal({
       .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
   }, [showSubtaskSection, allTasks, initial]);
 
+  // Picking a row picks the PERSON: unpicking drops every id of hers, including
+  // one a selection from before the fold still carries (1967b).
   const toggleMember = (deviceId: string) => {
-    setMemberIds((prev) => prev.includes(deviceId)
-      ? prev.filter((id) => id !== deviceId)
-      : [...prev, deviceId]);
+    setMemberIds((prev) => togglePerson(prev, deviceId, samePerson));
   };
 
   const handleSave = () => {
@@ -1159,9 +1177,11 @@ export default function TaskEditorModal({
             </span>
             {memberIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
-                {memberIds.map((id) => {
-                  const c = availableContacts.find((ct) => ct.deviceId === id);
-                  const status = memberStatus.get(id)?.status;
+                {/* One badge per PERSON (1967b): a selection from before the fold
+                    can hold two ids of the same human, and she is one member. */}
+                {onePerPerson(memberIds, samePerson).map((id) => {
+                  const c = availableContacts.find((ct) => samePerson(ct.deviceId, id));
+                  const status = memberStatusOf(id)?.status;
                   const dot = status === 'done' ? '✓ ' : status === 'snoozed' ? '⏸ ' : '';
                   return (
                     <span
@@ -1207,7 +1227,7 @@ export default function TaskEditorModal({
               >
                 <div className="max-h-40 overflow-y-auto space-y-1 bg-surface rounded-xl p-2">
                   {availableContacts.map((c) => {
-                    const selected = memberIds.includes(c.deviceId);
+                    const selected = memberIds.some((id) => samePerson(id, c.deviceId));
                     return (
                       <button
                         key={c.deviceId}
@@ -1409,6 +1429,7 @@ export default function TaskEditorModal({
             layer="stacked"
             myDeviceId={myDeviceId}
             contacts={contacts}
+            samePerson={samePerson}
             onSave={(patch) => {
               const created = onCreateTaskList(patch);
               if (created) setListId(created.id);

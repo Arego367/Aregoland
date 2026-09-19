@@ -25,6 +25,7 @@ import { ToggleTrack } from "./Toggle";
 import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
+import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
 
 export interface TaskListEditorPatch {
   title: string;
@@ -62,7 +63,15 @@ interface Props {
    */
   defaultIncludeSelf?: boolean;
   myDeviceId?: string;
+  /** Verfügbare Kontakte für den Mitglieder-Picker — EINE ZEILE JE MENSCH, nicht
+   *  je Gerät (`contactPersonRows`, 1967b). */
   contacts?: ContactPickerEntry[];
+  /**
+   * Whether two device ids are provably the same person — comes with the rows
+   * (`contactPersonRows().samePerson`, 1967b), required for the same reason as
+   * in `TaskEditorModal`: a caller who forgot it would lose the fold silently.
+   */
+  samePerson: (a: string, b: string) => boolean;
   /** True, wenn die Liste von jemand anderem eingeladen wurde — Mitglieder-
    *  Anzeige read-only. */
   readOnly?: boolean;
@@ -82,6 +91,7 @@ const TaskListEditorModal: FC<Props> = ({
   defaultIncludeSelf,
   myDeviceId,
   contacts,
+  samePerson,
   readOnly,
   layer,
   onSave,
@@ -120,10 +130,22 @@ const TaskListEditorModal: FC<Props> = ({
   const sharedMemberCount = (initial?.invitedMembers ?? [])
     .filter((m) => m.deviceId !== myDeviceId).length;
 
+  // Picking a row picks the PERSON — see `TaskEditorModal` (1967b).
   const toggleMember = (deviceId: string) => {
-    setMemberIds((prev) => prev.includes(deviceId)
-      ? prev.filter((id) => id !== deviceId)
-      : [...prev, deviceId]);
+    setMemberIds((prev) => togglePerson(prev, deviceId, samePerson));
+  };
+
+  // The rows decide for everyone who IS a contact; an id that no row represents
+  // (a member who is no longer a contact) is kept untouched, so the picker never
+  // silently drops somebody it cannot show.
+  const pickerValue = availableContacts
+    .filter((c) => memberIds.some((id) => samePerson(id, c.deviceId)))
+    .map((c) => c.deviceId);
+  const setFromPicker = (next: string[]) => {
+    const unrepresented = memberIds.filter(
+      (id) => !availableContacts.some((c) => samePerson(c.deviceId, id)),
+    );
+    setMemberIds([...unrepresented, ...next]);
   };
 
   const handleSave = () => {
@@ -187,12 +209,17 @@ const TaskListEditorModal: FC<Props> = ({
             <p className="text-xs text-fg-muted mb-2">{t("day.editorListMembersHint")}</p>
             {memberIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
-                {memberIds.map((id) => {
-                  const c = availableContacts.find((ct) => ct.deviceId === id);
+                {/* One badge per PERSON (1967b). */}
+                {onePerPerson(memberIds, samePerson).map((id) => {
+                  const c = availableContacts.find((ct) => samePerson(ct.deviceId, id));
                   // 1187: `||` statt `??` (leerer Name eines Kontakts ohne
                   // gesetzten Namen) und am Ende die Auflösung statt des
                   // Geräte-Kennungs-Anfangs.
-                  const name = c?.label || memberMap.get(id)?.name || c?.displayName || resolvePeerLabel(id);
+                  const name = c?.label
+                    || memberMap.get(id)?.name
+                    || (initial?.invitedMembers ?? []).find((m) => samePerson(m.deviceId, id))?.name
+                    || c?.displayName
+                    || resolvePeerLabel(id);
                   // Schildchen (0.1.39): der Baustein macht das Schildchen mit
                   // Entfernen-Kreuz 44 px hoch — von Hand war das Kreuz 12 px
                   // und trug als Namen nur „Schließen", ohne zu sagen WEN es
@@ -260,16 +287,15 @@ const TaskListEditorModal: FC<Props> = ({
                         value: c.deviceId,
                         label: c.label ?? c.displayName,
                       }))}
-                      value={memberIds}
-                      onChange={setMemberIds}
+                      value={pickerValue}
+                      onChange={setFromPicker}
                       ariaLabel={t("day.editorListMembers")}
                       // Gezählt wird die Schnittmenge mit den Kontakten: in
                       // `memberIds` kann ein früher eingeladenes Mitglied
                       // stehen, das heute kein Kontakt mehr ist — „5 von 3"
                       // wäre kein Stand, sondern ein Fehler.
                       summary={t("day.editorListMembersChosen", {
-                        count: memberIds.filter((id) =>
-                          availableContacts.some((c) => c.deviceId === id)).length,
+                        count: pickerValue.length,
                         total: availableContacts.length,
                       }) as string}
                     />

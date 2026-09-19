@@ -859,7 +859,38 @@ export interface DeliveryRule {
  * zwölfmal abgeschrieben.
  */
 const PAIR_ANCHOR_WHY =
-  "Genau die Kennungen, an die der Mensch sich gerichtet hat: der Organisator des Termins, der Verwalter, das Kind, die eingeladenen Mitglieder. Der Aufrufer baut je Kennung einen Paar-Raum (`deriveRoomId`) und löst keine Geschwister-Geräte auf — wer auf einem zweiten Gerät sitzt, bekommt es über den eigenen Abgleich oder gar nicht. Dieselbe Lücke wie bei der Aufgabe; hier NICHT geschlossen, das wäre eine Verhaltensänderung und keine Frist.";
+  "Genau die Kennungen, an die der Mensch sich gerichtet hat: der Organisator des Termins, der Verwalter, das Kind, die eingeladenen Mitglieder. Der Aufrufer baut je Kennung einen Paar-Raum (`deriveRoomId`) und löst keine Geschwister-Geräte auf — wer auf einem zweiten Gerät sitzt, bekommt es über den eigenen Abgleich oder gar nicht. Diese Zeile TREIBT ihr Senden nicht (sie ist eine der zwölf, deren Transport beim Feature bleibt); sie zu drehen änderte kein Verhalten, sondern machte die Zeile unwahr. Geschlossen ist die Lücke dort, wo die Tür sendet: bei der Termin-Einladung (1645k) und bei der Aufgabe (1967b).";
+
+/**
+ * Warum die fünf Aufgaben-Antworten bei den Ankern bleiben, obwohl Einladung
+ * und Rückzug der Aufgabe seit 1967b auf die belegten Geräte des Menschen
+ * gehen — die Frage, die 1967b ausdrücklich am Fall entscheiden ließ.
+ *
+ * GEMESSEN, NICHT ABGELEITET. Die fünf gehen nicht durch diese Tür: ihr
+ * Sende-Haken in `use-calendar-sync-outbox.ts` läuft `for (const peerId of
+ * detail.recipientDeviceIds)` und baut je Kennung selbst einen Paar-Raum
+ * (`onSendTaskStatusUpdate`, `onSendTaskInviteDecline`, die beiden
+ * Freigabe-Haken, `task_list_item_status`). Ihre Spalte BESCHREIBT also, sie
+ * entscheidet nicht. `person-devices` hier hinzuschreiben fächerte niemanden
+ * auf, es machte nur die Zeile unwahr — und die Tabelle ist als vollständiger,
+ * wahrer Datensatz gebaut, nicht als Wunschliste.
+ *
+ * WAS DER MENSCH DAVON HAT, UND WAS NICHT. Die Antwort trifft beim Empfänger
+ * seit 1967a den Eintrag des MENSCHEN statt einer wörtlichen Kennung
+ * (`answererEntries`, `tasks.ts`) — sie landet also richtig, wenn sie ankommt.
+ * Offen bleibt der Weg dahin: ist die eingebackene Kennung des Zuweisers tot,
+ * erreicht die Antwort niemanden. Bei `task-decline` und den beiden
+ * Freigabe-Sorten trägt der Empfang die Antwort danach selbst auf die eigenen
+ * Geräte weiter (`broadcastTaskUpsert` mit Stempel-Bump bzw. beim eigenen
+ * Eintrag); beim Status NICHT — `applyRemoteMemberStatus` bumpt bewusst nicht,
+ * und der Topf merged wholesale per LWW auf `task.updatedAt` mit `>=`
+ * (`internalSaveTask`, `tasks-sync.ts`), also bleibt ein fremder Status auf dem
+ * Gerät liegen, das ihn empfangen hat. Das ist der Rest, den diese Entscheidung
+ * offen lässt, und er steht hier, statt verschwiegen zu werden (**P14**).
+ */
+const TASK_REPLY_ANCHOR_WHY =
+  PAIR_ANCHOR_WHY
+  + " Für die Aufgaben-Antworten heißt das (1967b, am Fall entschieden): der Sende-Haken sendet je eingebackener Kennung selbst, die Zeile beschreibt das nur. Beim Empfänger trifft die Antwort seit 1967a den Eintrag des MENSCHEN, nicht die wörtliche Kennung.";
 
 /**
  * Warum acht der zwölf keinen Quittungs-Weg haben — einmal für alle acht.
@@ -1036,14 +1067,28 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   /**
    * Aufgabe. Vorgemerkt vor dem Senden, mit Quittungs-Kennung, in der
    * Sende-Historie, mit Nachlieferer auf beiden Wegen (Warteschlange und
-   * Delta-Rebuilder). The target set is still the narrow one the appointment
-   * had until 1645k: the task picker offers devices, not people.
+   * Delta-Rebuilder).
+   *
+   * THE TASK MEANS A PERSON, NOT A DEVICE (1967b): `person-devices`, the same
+   * turn the appointment took in 1645k and for the same reason. The picker
+   * offers one row per person (`person-picker.ts` in `TaskEditorModal`), so the
+   * delivery has to reach that person's proven devices — a fold the delivery
+   * does not keep would be a promise the app does not keep (**P16**). Before,
+   * the row was `anchor-only`: the baked-in `invitedMembers[].deviceId` and
+   * nothing else, so a task assigned to a human whose baked-in id is dead
+   * reached NOBODY, silently and for good, with no second way. The fan-out goes
+   * through the recipient door in proof mode; what is merely claimed does not
+   * become a target (**S13**).
+   *
+   * THE REPLY WAY CARRIES THE TURN SINCE 1967a — and it had to come first. A
+   * sibling device that can hold the task can answer, and all three receive
+   * helpers were device-exact: the leave fell away in silence, the status and
+   * the approval report pushed the same person in a second time under a second
+   * id (`answererEntries`, `tasks.ts`). Turning this column without that one
+   * would have traded a loss for a double entry.
    */
   task: {
-    targets: {
-      how: "anchor-only",
-      why: "Die eingebackenen `invitedMembers[].deviceId` plus `invitedBy`. Zeigt eine davon auf ein totes Gerät, erreicht die Aufgabe niemanden, und einen zweiten Weg gibt es nicht. Der Termin hat diese Lücke mit 1645k geschlossen (Auswahl je Mensch, Zustellung an dessen belegte Geräte); die Aufgabe nicht.",
-    },
+    targets: { how: "person-devices" },
     wake: { via: "wakeup", kind: "task", onRevoke: "revoke", audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
@@ -1060,10 +1105,9 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * entscheiden und die andere still verlieren.
    */
   "task-list": {
-    targets: {
-      how: "anchor-only",
-      why: "Wie die Aufgabe: die eingebackenen `invitedMembers[].deviceId` der Liste plus `invitedBy`.",
-    },
+    // Wie die Aufgabe: `person-devices` (1967b). Der Listen-Picker
+    // (`TaskListEditorModal`) faltet auf dieselbe Weise je Mensch.
+    targets: { how: "person-devices" },
     wake: { via: "wakeup", kind: "list", onRevoke: "revoke", audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
@@ -1090,10 +1134,11 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * den dieses Deckblatt einsammelt.
    */
   "task-revoke": {
-    targets: {
-      how: "anchor-only",
-      why: "Die übrigen Mitglieder-Kennungen der Aufgabe, so wie sie beim Löschen dastanden (`dispatchInviteRemovalMessages`). Dieselbe Lücke wie bei der Einladung: zeigt eine auf ein totes Gerät, erreicht der Rückzug niemanden — und dort bleibt die gelöschte Aufgabe stehen.",
-    },
+    // Dieselbe Ziel-Menge wie die Einladung (`person-devices`, 1967b) — der
+    // Grund ist der der Termin-Absage, Wort für Wort: was die Einladung
+    // erreicht hat, muss der Rückzug erreichen. Enger stünde beim
+    // Geschwister-Gerät eine Aufgabe, die nicht mehr gilt.
+    targets: { how: "person-devices" },
     wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "before-send",
@@ -1136,10 +1181,12 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * die Einladung, die sie noch hätte nachliefern können, weg.
    */
   "task-list-revoke": {
-    targets: {
-      how: "anchor-only",
-      why: "Die betroffenen Mitglieder-Kennungen der Liste (`dispatchListRevokeMessages`: bei `deleted` alle außer den eigenen Geräten, bei `removed` die Rausgeworfenen). Wie bei der Einladung ohne Auflösung der Geschwister-Geräte.",
-    },
+    // Wie der Aufgaben-Rückzug (`person-devices`, 1967b): was die Listen-
+    // Einladung erreicht hat, erreicht auch ihr Rückzug. Welche Menschen
+    // betroffen sind, entscheidet `dispatchListRevokeMessages` weiterhin (bei
+    // `deleted` alle außer den eigenen Geräten, bei `removed` die
+    // Rausgeworfenen) — diese Spalte löst nur deren Geschwister-Geräte auf.
+    targets: { how: "person-devices" },
     wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: {
       parkAt: "before-send",
@@ -1179,7 +1226,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * trägt sie auch den Deckel, und nicht die Kreis-Zeile ohne ihn.
    */
   "task-status": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
@@ -1191,7 +1238,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
 
   /** Status eines Listen-Eintrags. Wie der Aufgaben-Status, eigene Weck-Sorte. */
   "task-list-item-status": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "list", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: "upfront", resend: "flush+delta" },
     mirror: { via: "pot", pots: ["task_list"], timing: "live", payload: "full" },
@@ -1208,7 +1255,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
    * jemand gerade austritt, wäre falsch.
    */
   "task-decline": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "revoke", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "ack", sendHistory: false, resend: "flush" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
@@ -1220,7 +1267,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
 
   /** Erledigungs-Meldung einer Freigabe-Aufgabe (5.60) an Urheber + Mitglieder. */
   "task-approval-report": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
@@ -1232,7 +1279,7 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
 
   /** Entscheidung des Urhebers über eine gemeldete Freigabe-Aufgabe (5.60). */
   "task-approval-decision": {
-    targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
+    targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
     durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },

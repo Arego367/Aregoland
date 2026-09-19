@@ -435,11 +435,19 @@ ok(await handleIncomingDeviceRoster(beaHandy.deviceId, bea.msg),
      `anchor-fanout holt Beas belegtes Zweitgeraet dazu (${nachricht.length})`);
   ok(nachricht.includes(beaPc.deviceId), "Gegenprobe: Beas PC IST erreichbar");
 
-  // Seit 1645k ist die Aufgabe die `anchor-only`-Sorte dieses Halts; der
-  // Termin traegt `person-devices` (gemessen in `termin-mensch.smoke.mjs`).
+  // DAS BEISPIEL FUER `anchor-only` IST SEIT 1967b EIN ANDERES. Bis dahin stand
+  // hier die Aufgabe; seit 1967b traegt sie `person-devices` wie der Termin
+  // (1645k), und der Halt braucht eine Sorte, die WIRKLICH bei der Kennung
+  // bleibt. Das ist der Aufgaben-STATUS: eine der zwoelf, die nicht durch diese
+  // Tuer senden — ihre Spalte beschreibt, sie entscheidet nicht (1967b).
+  const status = ids("task-status", [beaHandy.deviceId]);
+  ok(status.length === 1 && status[0] === beaHandy.deviceId,
+     `anchor-only bleibt bei der eingebackenen Kennung (${status.length}) — dieselbe Person, dieselbe Sekunde`);
+  // Und die Aufgabe selbst faechert jetzt auf — dieselbe Person, dieselbe
+  // Sekunde, andere Spalte (gemessen in `aufgabe-mensch.smoke.mjs`).
   const aufgabe = ids("task", [beaHandy.deviceId]);
-  ok(aufgabe.length === 1 && aufgabe[0] === beaHandy.deviceId,
-     `anchor-only bleibt bei der eingebackenen Kennung (${aufgabe.length}) — dieselbe Person, dieselbe Sekunde`);
+  ok(aufgabe.length === 2 && aufgabe.includes(beaPc.deviceId),
+     `die Aufgabe holt Beas belegtes Zweitgeraet dazu (${aufgabe.length}, 1967b)`);
 
   const bereich = ids("group-area", [beaHandy.deviceId]);
   ok(bereich.length === 2, `person-devices holt jedes belegte Geraet (${bereich.length})`);
@@ -697,7 +705,10 @@ const haltbarkeitDiff = (a, b) => {
 // Weckruf, andere Toepfe).
 //
 // Geprueft wird die BEZIEHUNG zwischen zwei Zeilen, nicht das Vorkommen
-// einzelner Werte: „genau drei von fuenf Spalten verschieden, und diese drei" (bis 1645k zwei).
+// einzelner Werte: „genau zwei von fuenf Spalten verschieden, und diese zwei"
+// (bis 1645k zwei, mit 1645k drei, seit 1967b wieder zwei — die Ziel-Menge ist
+// aus der Liste heraus, weil die Aufgabe den Menschen jetzt genauso meint wie
+// der Termin).
 // Eine Vorkommens-Pruefung koennte eine Vertauschung nicht sehen — beide Zeilen
 // truegen dann immer noch dieselben Werte, nur im falschen Amt (1575f).
 {
@@ -711,10 +722,12 @@ const haltbarkeitDiff = (a, b) => {
   // beiden `anchor-only`, nur die Saetze daneben unterscheiden sich. So gemessen
   // haengt die Zusage ausserdem nicht mehr am Wortlaut — wer eine Begruendung
   // umformuliert, macht diesen Lauf nicht rot (1575c).
-  // Seit 1645k NICHT mehr dieselbe Ziel-Menge: der Termin laedt den Menschen
-  // ein (`person-devices`), die Aufgabe noch das Geraet (`anchor-only`).
-  ok(t.targets.how === "person-devices" && a.targets.how === "anchor-only",
-     `Termin und Aufgabe: verschiedene Ziel-Menge seit 1645k (${t.targets.how} / ${a.targets.how})`);
+  // Seit 1967b wieder DIESELBE Ziel-Menge: 1645k hat den Termin auf den
+  // Menschen gestellt, 1967b die Aufgabe hinterher. Zwischen den beiden stand
+  // hier das Gegenteil, und das ist kein Wackeln, sondern der Weg — die Zusage
+  // ist die FORM (beide meinen den Menschen), nicht die Uebereinstimmung.
+  ok(t.targets.how === "person-devices" && a.targets.how === "person-devices",
+     `Termin und Aufgabe: dieselbe Ziel-Menge seit 1967b (${t.targets.how} / ${a.targets.how})`);
   ok(gleich(t.offline, a.offline), "dieselbe Antwort auf Offline");
   ok(!gleich(t.wake.kind, a.wake.kind), "verschiedene Weck-Sorte");
   ok(gleich(t.durability, a.durability), "DIESELBE Haltbarkeit (1645a)");
@@ -722,10 +735,12 @@ const haltbarkeitDiff = (a, b) => {
 
   const spalten = SPALTEN;
   const verschieden = spaltenDiff(t, a);
-  ok(verschieden.length === 3 && verschieden.includes("targets"),
-     `drei von fuenf Spalten verschieden — Ziel-Menge, Weckruf, Toepfe (${verschieden.join(", ")})`);
+  ok(verschieden.length === 2 && !verschieden.includes("targets"),
+     `zwei von fuenf Spalten verschieden — Weckruf und Toepfe (${verschieden.join(", ")})`);
   ok(!verschieden.includes("durability"),
-     "und die Haltbarkeit ist NICHT mehr darunter");
+     "und die Haltbarkeit ist NICHT darunter (1645a)");
+  ok(!verschieden.includes("targets"),
+     "und die Ziel-Menge seit 1967b auch nicht mehr");
 
   // Und die Gegenprobe, dass dieser Vergleich ueberhaupt Unterschiede SEHEN
   // kann: eine Zeile gegen sich selbst ist in null Spalten verschieden, gegen
