@@ -1285,11 +1285,25 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         contactDisplayName: ownShareableName(),
         contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
-      }).catch(() => {});
+      })
+        .then(() => {
+          // 1885 — QUITTIERT WIRD HIER, UND ERST JETZT. Seit die Fremd-Anfrage
+          // in der Warteschlange des Kindes wartet, trägt sie eine `relay_id`,
+          // und ohne Quittung bliebe sie dort für immer liegen und käme bei
+          // jedem Anlass erneut. Die Quittung hängt aber am ERFOLG: `then` läuft
+          // nur, wenn der Server die Freigabe angenommen hat und sie in der
+          // Verwalter→Kind-Warteschlange liegt (`approveContactForChild` wirft
+          // sonst). Schlägt sie fehl, bleibt die Bitte beim Kind liegen und wird
+          // beim nächsten Anlass erneut vorgelegt — vor 1885 war sie in diesem
+          // Fall spurlos weg.
+          const relayId = typeof msg.relay_id === 'string' ? msg.relay_id : '';
+          if (identity && relayId) void sendGuardianRelayAck(identity, childId, relayId);
+        })
+        .catch(() => { /* nicht quittiert — die Bitte bleibt beim Kind liegen */ });
       // 1824i: Hier liegt NICHTS in der Inbox — der Kontakt wird freigegeben
       // statt vorgelegt. „Abgelegt" ist darum `false`, auch wenn der Fall sauber
-      // behandelt ist. Folgenlos für die Quittung: die Fremd-Anfrage wartet beim
-      // Kind gar nicht und trägt keine `relay_id` (Weg B).
+      // behandelt ist; die Quittung dieses Falls steht oben im `then` und hängt
+      // an der Freigabe, nicht am Ablegen.
       return false;
     }
 
@@ -1647,9 +1661,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // sie dort nie als zugestellt und bleibt in seiner Warteschlange. Seit
       // 1824i hängt das Ja am ABLEGEN, nicht am Ankommen: `abgelegt` oben, dazu
       // die eigene Kind-Liste (derselbe Anker wie in den Zweigen) und ein
-      // Schreibvorgang, den der Speicher nicht abgewiesen hat (1445). Die
-      // Fremd-Anfrage trägt keine `relay_id` — sie wartet beim Kind nicht und
-      // braucht keine Quittung.
+      // Schreibvorgang, den der Speicher nicht abgewiesen hat (1445).
+      //
+      // 1885: Die Fremd-Anfrage trägt jetzt AUCH eine `relay_id` — sie wartet
+      // beim Kind wie jede andere Meldung. Ihr einer Sonderfall (der „Fremde"
+      // ist ein eigenes Verwalter-Gerät) quittiert an seiner eigenen Stelle,
+      // weil dort nichts abgelegt, sondern freigegeben wird.
       const relayId = typeof inner.relay_id === 'string' ? inner.relay_id : '';
       if (identity && relayId && abgelegt && isMyChild(outerChildId) && localWriteRejections() === rejectionsAtStart) {
         logGuardianIn(relayKind(inner), 'acked');

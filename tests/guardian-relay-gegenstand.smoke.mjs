@@ -80,11 +80,14 @@ const wuensche = await import("../src/app/lib/space-join-guardian.ts");
   const kopfAb = quelle.lastIndexOf("/**", ab);
   const bis = quelle.indexOf("\n}", ab);
   const block = quelle.slice(kopfAb, bis);
-  const fehlen = [...sorten].filter((t) => t !== "stranger_request" && !block.includes(t)).sort();
+  // 1885: KEINE AUSNAHME MEHR. Bis dahin stand `stranger_request` hier aussen
+  // vor, weil sie gar nicht durch diese Warteschlange lief. Sie laeuft jetzt
+  // durch sie wie jede andere Meldung, also wird sie wie jede andere beantwortet.
+  const fehlen = [...sorten].filter((t) => !block.includes(t)).sort();
   ok(fehlen.length === 0,
      `jede Sorte ist beantwortet — als Fall oder mit Grund${fehlen.length ? " — OFFEN: " + fehlen.join(", ") : ""}`);
-  ok(block.includes("stranger_request"),
-     "…und die eine, die gar nicht durch diese Warteschlange laeuft, steht auch dabei");
+  ok(sorten.has("stranger_request"),
+     "Anker: die Fremd-Anfrage ist unter den abgeleiteten Sorten — sonst misst die Zeile darueber sie nicht");
   // Gegenprobe auf die Ableitung: eine erfundene Sorte wuerde auffallen.
   ok(!block.includes("gibtesnicht"), "Gegenprobe: die Suche findet nicht einfach alles");
 }

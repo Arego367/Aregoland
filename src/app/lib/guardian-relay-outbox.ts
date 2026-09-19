@@ -1,107 +1,140 @@
 /**
- * Aregoland — Kind→Verwalter-Bridge: lokale Warteschlange (Aufgabe 812)
+ * Aregoland — child→guardian bridge: the local queue (task 812)
  *
- * Gegenstück zu `guardian-delivery-outbox.ts` (Verwalter→Kind, 483h) für die
- * Gegenrichtung. Seit die Bridge verschlossen läuft (`guardian-relay-crypto.ts`),
- * braucht das Kind den Schlüssel jedes Verwalter-Geräts, um überhaupt senden zu
- * können — und der ist nicht immer sofort da (frisch verknüpft, oder ein
- * Zweitgerät des Verwalters, das das Kind noch nie getroffen hat). Vorher verfiel
- * die Meldung in dem Fall still.
+ * Counterpart to `guardian-delivery-outbox.ts` (guardian→child, 483h) for the
+ * other direction. Since the bridge runs sealed (`guardian-relay-crypto.ts`),
+ * the child needs the key of every guardian device to send at all — and that key
+ * is not always there right away (freshly linked, or a second device of the
+ * guardian the child has never met). Before this queue the message decayed
+ * silently in that case.
  *
- * **Nur EIGENE Meldungen des Kindes (Weg B, 812h):** Entscheidung, Kalender-Abo und
- * -Wunsch, Cloud-Dienst. Das sind einmalige Ereignisse ohne natürlichen
- * Wiederversuch — ginge die Meldung verloren, erführe der Verwalter es nie. Die
- * Fremd-Anfrage (`stranger_request`) läuft NICHT durch diese Warteschlange: 302 hält
- * Fremd-Klartext vom Kind-Gerät fern, und ein hartnäckiger Fremder löst sie ohnehin
- * neu aus (sie geht direkt-oder-verfällt, siehe `parent-inbox.ts`).
+ * **EVERY child→guardian message waits here, and since 1885 the stranger request
+ * does too.** Until then it was the one exception (way B, 812h): it went
+ * straight-or-decayed, and the second half of that decision — „no loss: a
+ * persistent stranger triggers it again on his next attempt" — was an assumption
+ * about behaviour, not a mechanism. The stranger gets his receipt, so his
+ * technology has no occasion for a second attempt, and a one-off request never
+ * had one. **P16** asks for the opposite: it stays lying until it arrives or the
+ * trying ends. The FIRST half of 812h stands unchanged, and that is what the
+ * sealed shape below is for.
  *
- * DIE MELDUNG WARTET LOKAL auf dem Kind-Gerät und geht raus, sobald Schlüssel
- * und Verbindung da sind. Kein Server-Puffer.
+ * **WHAT A STRANGER REQUEST LEAVES LYING IN THE CLEAR IS ONLY ITS STUB.** 302
+ * holds at full height: no readable stranger plaintext rests on the child
+ * device. The entry therefore carries two parts (see {@link GuardianRelayItem}):
  *
- * HIER STAND „egal ob 48 Stunden oder 48 Jahre". Das war der Wortlaut von **S2**,
- * und der gilt seit 1831 nicht mehr: Warten hat eine Frist, und ein Nein kommt
- * sofort. Die Fristen stehen als Spalte `expiry` in `DELIVERY_RULES`
- * (`delivery-pipeline.ts`), je Sorte und mit Grund.
+ *  - in the clear, what the queue needs to manage itself — the kind
+ *    (`stranger_request`), the sender's IDENTIFIER and the moment. An identifier
+ *    is neither a name nor a text (cover sheet 1885).
+ *  - sealed, the rest — the stranger's display name, the preview, his key. It is
+ *    sealed ONCE, at arrival, for the guardian devices known at that moment
+ *    ({@link enqueueSealedGuardianRelay}), and the envelopes go out verbatim.
  *
- * **Diese Warteschlange trägt KEINE UHR, und seit 1874 ist das entschieden**
- * ({@link GUARDIAN_RELAY_EXPIRY}) — vorher war es bloß ungemessen. Sie wartet
- * weiter unbegrenzt, aber nicht mehr grundlos, und der Grund steht im selben
- * Typ wie jede Frist der Tabelle.
+ * That freezes the recipient set of such an entry, and that is deliberate: it is
+ * EXACTLY the set the old straight-send would have served in the same moment.
+ * Nothing is lost against today — a guardian device that only becomes known
+ * later simply does not get this one, and the entry is done when its frozen set
+ * has acknowledged ({@link recipientsOf}). Every own message of the child keeps
+ * the open set and is sealed at send time.
  *
- * **Was sie stattdessen bekommen hat, ist ein Ende am GEGENSTAND**
- * ({@link relayObjectGone}): Fällt weg, worum eine wartende Meldung bittet,
- * geht die Meldung mit. Das ist das Ende, das zu dieser Warteschlange passt —
- * ihre Einträge veralten nicht nach Tagen, sondern wenn ihre Sache erledigt
- * oder zurückgezogen ist.
+ * Is there NO guardian key at all at that moment, sealing is impossible and
+ * nothing of the stranger may rest here. Then only the stub waits, it is sealed
+ * at send time like any own message, and name and preview are gone for good.
+ * That case is measured, not assumed (1885d): the server delivers no guardian
+ * key at all (374) — the child learns it live from the presence signal, so only
+ * while the guardian is online. A child device that has never been online at the
+ * same time as a guardian device therefore holds no key, and nothing on the path
+ * of an incoming stranger request depends on one.
  *
- * **Ereignisgesteuert, kein Nachbohren.** Es gibt bewusst KEINEN Wiederhol-Timer
- * (anders als der Backoff-Treiber in `App.tsx`, der die Verwalter→Kind-Outbox
- * treibt): Ein regelmäßiges Nachfassen wäre für den Server ein ablesbares Muster
- * — „bei dem Kind wartet etwas". Stattdessen hängt der Versand an Ereignissen, die
- * ohnehin passieren:
- *  - **`auth_ok` bei jedem (Re)Connect** — der verlässliche Auslöser. Das Kind ist
- *    ein dauerhaft „versteckter" Client (`hideOnline`), darum trägt der Server es
- *    NICHT in seine Watcher-Liste ein und schickt ihm keine laufenden
- *    `presence_update`-Pushes (`server.js`, `if (!hideOnline)`). Es erfährt den
- *    Anwesenheits-Stand seiner Verwalter also beim Verbindungsaufbau (die `keys`/
- *    `statuses` im `auth_ok`), nicht dazwischen. Praktisch reicht das: Kommt das
- *    Kind online, während ein Verwalter erreichbar ist, geht die Meldung sofort;
- *    ist der Verwalter noch offline, wartet sie bis zum nächsten Reconnect, bei dem
- *    er es ist. „Kommt an, sobald beide mal zusammen online sind" — mehr verspricht
- *    die Regel nicht.
- *  - **Empfang einer Geräte-Liste** — macht bisher unbekannte Verwalter-Zweitgeräte
- *    erreichbar; danach neu bewerten.
- *  - **Ein Verwalter-Gerät meldet sich an** (`guardian_pull_child_state`, das jedes
- *    Verwalter-Gerät beim Verbinden an seine Kinder schickt) — der einzige Anlass,
- *    der dem versteckten Kind sagt, dass ein Verwalter ZURÜCK ist, ohne dass es
- *    selbst neu verbinden muss ({@link noteGuardianReturned}).
- * Der `presence_update`-Pfad ist zusätzlich verdrahtet (Gürtel und Hosenträger),
- * läuft für den versteckten Client aber real meist ins Leere.
+ * THE MESSAGE WAITS LOCALLY on the child device and goes out as soon as key and
+ * connection are there. No server buffer.
  *
- * **ZUGESTELLT HEISST: DAS GERÄT HAT QUITTIERT (1824).** Der Server puffert nichts
- * (372) — ein an ein offline Verwalter-Gerät geschicktes Paket ist einfach weg.
- * Bis 1824 galt ein Eintrag für ein Gerät als erledigt, wenn er verschickt wurde,
- * während das Gerät bei der LETZTEN Momentaufnahme online war. Das Kind ist aber
- * versteckt angemeldet und bekommt zwischen zwei Momentaufnahmen nichts — ging das
- * Gerät dazwischen offline, lief die Meldung ins Leere, stand als zugestellt da
- * und fiel aus der Liste (gemessen 1824b, bei einem Verwalter mit einem Gerät ganz
- * weg). Ob ein Gerät eine Meldung hat, weiß wirklich nur das Gerät selbst. Darum
- * trägt jede Meldung eine zufällige `relay_id` im Umschlag, und das Verwalter-Gerät
- * schickt nach dem Ablegen eine unterschriebene Quittung zurück
- * ({@link sendGuardianRelayAck} / {@link handleGuardianRelayAck}). Erst sie trägt
- * das Gerät in `deliveredTo` ein.
+ * HERE STOOD „no matter whether 48 hours or 48 years". That was the wording of
+ * **S2**, and it has not held since 1831: waiting has a deadline, and a no comes
+ * at once. The deadlines stand as the column `expiry` in `DELIVERY_RULES`
+ * (`delivery-pipeline.ts`), per kind and with a reason.
  *
- * Die Momentaufnahme bleibt als ANLASS: an ein Gerät, das sie als online zeigt,
- * wird gesendet — ein mitgelieferter Anwesenheits-Schlüssel heißt „dieses Gerät
- * ist JETZT online" (unter 469 ist der sichtbare Status immer `null`). Ein Beleg
- * für die Zustellung ist sie nicht mehr.
+ * **THIS QUEUE CARRIES NO CLOCK, and since 1874 that is decided**
+ * ({@link GUARDIAN_RELAY_EXPIRY}) — before that it was merely unmeasured. It
+ * still waits without limit, but no longer without a reason, and the reason
+ * stands in the same type as every deadline of the table.
  *
- * **Kein Trommeln, und das ist gemessen (1824i).** Ein Gerät, an das gerade
- * gesendet wurde, bekommt dieselbe Meldung von DERSELBEN Art Anlass erst wieder,
- * wenn seine Quittung {@link ACK_WAIT_MS} lang ausblieb — dann wird es (bis FSK 6)
- * geweckt, und der nächste Anlass sendet erneut. Ein Wiederhol-Timer, der von
- * sich aus sendet, entsteht dadurch nicht.
+ * **What it got instead is an end at the OBJECT** ({@link relayObjectGone}): if
+ * what a waiting message asks for falls away, the message goes with it. That is
+ * the end that fits this queue — its entries do not age after days, but when
+ * their matter is settled or withdrawn.
  *
- * Zwei Anlässe zählen ausdrücklich NICHT als „derselbe": eine ANMELDUNG eines
- * Verwalter-Geräts ({@link noteGuardianReturned}) und eine NEUE LEITUNG des
- * Kindes ({@link noteGuardianPresence} mit `reconnected`). Beide bedeuten, dass
- * der vorige Versand das Gerät nicht erreicht haben kann; beide bedienen es
- * darum erneut, auch während seine Quittung noch aussteht. Gegen das Trommeln
- * steht dort nicht eine Frist, sondern die Kennung je Anmeldung
- * ({@link seenPullIds}) — sonst zählte jede der bis zu vier Wiederholungen eines
- * Anmelde-Rahmens als eigener Anlass (gemessen 1824h: dreimal dieselbe Meldung
- * in 14 s).
+ * **Event-driven, no drilling.** There is deliberately NO retry timer (unlike
+ * the backoff driver in `App.tsx` that drives the guardian→child outbox): a
+ * regular follow-up would be a readable pattern for the server — „something is
+ * waiting at that child". Instead the send hangs on events that happen anyway:
+ *  - **`auth_ok` on every (re)connect** — the reliable trigger. The child is a
+ *    permanently „hidden" client (`hideOnline`), so the server does NOT enter it
+ *    into its watcher list and sends it no running `presence_update` pushes
+ *    (`server.js`, `if (!hideOnline)`). It learns the presence state of its
+ *    guardians at connection time (the `keys`/`statuses` in `auth_ok`), not in
+ *    between. In practice that is enough: if the child comes online while a
+ *    guardian is reachable, the message goes at once; if the guardian is still
+ *    offline, it waits until the next reconnect at which he is not. „Arrives as
+ *    soon as both are online together once" — the rule promises no more.
+ *  - **Receiving a device list** — makes previously unknown guardian second
+ *    devices reachable; re-evaluate afterwards.
+ *  - **A guardian device signs on** (`guardian_pull_child_state`, which every
+ *    guardian device sends to its children on connecting) — the only occasion
+ *    that tells the hidden child a guardian is BACK without it having to
+ *    reconnect itself ({@link noteGuardianReturned}).
+ * The `presence_update` path is wired up as well (belt and braces), but for the
+ * hidden client it mostly runs into nothing.
  *
- * Die Quittung dient allein dieser Warteschlange: sie wird nirgends angezeigt
- * (**P9**, **P16**), und sie geht genau einmal raus.
+ * **DELIVERED MEANS: THE DEVICE HAS ACKNOWLEDGED (1824).** The server buffers
+ * nothing (372) — a packet sent to an offline guardian device is simply gone.
+ * Until 1824 an entry counted as done for a device if it was dispatched while
+ * that device was online at the LAST snapshot. But the child is signed on hidden
+ * and gets nothing between two snapshots — if the device went offline in
+ * between, the message ran into nothing, stood there as delivered and fell out
+ * of the list (measured 1824b, with a one-device guardian gone entirely).
+ * Whether a device has a message is really known only to the device itself. So
+ * every message carries a random `relay_id` in its envelope, and the guardian
+ * device sends back a signed receipt after filing it
+ * ({@link sendGuardianRelayAck} / {@link handleGuardianRelayAck}). Only that
+ * enters the device into `deliveredTo`.
  *
- * **Keine Obergrenze — die Menge ist strukturell begrenzt.** Wie bei 483h gibt es
- * weder Anzahl- noch Alters-Deckel; die Wachstums-Bremse ist der Dedupe-Schlüssel
- * ({@link relayKey}): pro entschiedener Person ein Hinweis, pro Raum ein
- * Kalender-Eintrag, pro Anbieter ein Cloud-Hinweis. Ein neuer Stand derselben Sache
- * ersetzt den alten. Da nur eigene Kind-Meldungen hier landen (nicht die
- * Fremd-Anfrage, Weg B), kann ein Fremder die Menge nicht von außen aufblähen. Ein
- * Deckel wäre ein Rückschritt: eine gekappte eigene Meldung erreicht den Verwalter nie.
+ * The snapshot remains as the OCCASION: a device it shows as online is sent to —
+ * a presence key delivered with it means „this device is online NOW" (below 469
+ * the visible status is always `null`). A proof of delivery it is no longer.
+ *
+ * **No drumming, and that is measured (1824i).** A device that was just sent to
+ * gets the same message from the SAME kind of occasion only again once its
+ * receipt has been missing for {@link ACK_WAIT_MS} — then it is woken (up to FSK
+ * 6), and the next occasion sends again. A retry timer that sends by itself does
+ * not arise from this.
+ *
+ * Two occasions expressly do NOT count as „the same": a SIGN-ON of a guardian
+ * device ({@link noteGuardianReturned}) and a NEW LINE of the child
+ * ({@link noteGuardianPresence} with `reconnected`). Both mean the previous send
+ * cannot have reached the device; both serve it again, even while its receipt is
+ * still outstanding. What stands against drumming there is not a deadline but
+ * the identifier per sign-on ({@link seenPullIds}) — otherwise each of the up to
+ * four repetitions of a sign-on frame would count as its own occasion (measured
+ * 1824h: the same message three times in 14 s).
+ *
+ * The receipt serves this queue alone: it is displayed nowhere (**P9**,
+ * **P16**), and it goes out exactly once.
+ *
+ * **No upper bound — the amount is structurally limited.** As with 483h there is
+ * neither a count nor an age cap; the growth brake is the dedupe key
+ * ({@link relayKey}): one hint per decided person, one calendar entry per room,
+ * one cloud hint per provider — and, since 1885, one stranger request per
+ * stranger. A cap would be a step backwards: a truncated own message never
+ * reaches the guardian, and a truncated stranger request is a child-protection
+ * report that nobody ever sees (**R1**).
+ *
+ * **Since 1885 a stranger can add entries here, and that is named rather than
+ * hidden.** One per sender identifier (the dedupe key), and each of them costs a
+ * connection the stranger has to build to the child first. What limits the whole
+ * is the storage: a full store refuses the NEW entry and says so
+ * (`refused_not_stored`) — what already waits stays, so no flood can push the
+ * child's own messages out. That is the safe direction of failure, and it is the
+ * only bound there is.
  */
 
 import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
@@ -143,9 +176,17 @@ const STORE_KEY = localKey("aregoland_pending_guardian_relays", {
 });
 
 /**
- * Eine wartende Bridge-Meldung. `payload` ist der Klartext-Inhalt — er liegt auf
- * dem EIGENEN Gerät des Kindes, das ist kein Server-Wissen; verschlossen wird erst
- * beim Versand (pro Empfänger-Gerät, mit dem dann gültigen Schlüssel).
+ * A waiting bridge message. It comes in TWO shapes, and which one it is, is read
+ * off {@link GuardianRelayItem.sealed} — not off its kind.
+ *
+ *  - **Open (every own message of the child).** `payload` is the plaintext
+ *    content. It rests on the child's OWN device, which is no server knowledge;
+ *    it is sealed at SEND time, per recipient device, with the key valid then.
+ *    So a guardian device that only becomes known later still gets it.
+ *  - **Sealed (the stranger request, 1885).** The envelopes are already built
+ *    and stand in `sealed`; `payload` then carries only the stub the queue needs
+ *    to manage itself, and nothing readable of the stranger (302). The recipient
+ *    set is frozen in `sealedFor`.
  */
 export interface GuardianRelayItem {
   /** Dedupe-Schlüssel — ein neuer Stand derselben Sache ersetzt den älteren. */
@@ -161,6 +202,20 @@ export interface GuardianRelayItem {
   relayId: string;
   /** Geräte-IDs, die DIESEN Stand quittiert haben (1824 — nicht: „war online"). */
   deliveredTo: string[];
+  /**
+   * 1885 — THE FINISHED ENVELOPES, for an entry that must not rest in the clear.
+   * They already carry `child_id` and `relay_id` and go out VERBATIM; nothing is
+   * sealed again at send time, because the plaintext to seal is not here any
+   * more. Absent on every open entry.
+   */
+  sealed?: string[];
+  /**
+   * 1885 — THE FROZEN RECIPIENT SET of a sealed entry: the guardian devices the
+   * envelopes above were built for, in the same order. It is what `deliveredTo`
+   * is measured against ({@link recipientsOf}) — the live set would never
+   * complete, because for a device that appeared later no envelope exists.
+   */
+  sealedFor?: string[];
 }
 
 /**
@@ -255,7 +310,13 @@ function saveItems(items: GuardianRelayItem[]): boolean {
 export function relayKey(payload: Record<string, unknown>): string {
   const t = String(payload.t ?? "");
   switch (t) {
-    // stranger_request läuft NICHT durch die Outbox (Weg B, 812h) — bewusst nicht behandelt.
+    // 1885: ONE WAITING REQUEST PER STRANGER. The key is the stranger, so a
+    // second attempt by the same person replaces the first instead of stacking,
+    // while two different strangers both reach the guardian. This is also the
+    // only growth brake against an entry somebody from OUTSIDE causes (see the
+    // head of this file) — and it holds although the request waits sealed: the
+    // identifier stays in the clear on purpose, a name or a text does not.
+    case "stranger_request":
     case "child_request_decision":
       return `${t}:${String(payload.from_device_id ?? "")}`;
     // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
@@ -372,7 +433,14 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
     //  - `contact_scan_request`: dasselbe. Der gescannte Mensch liegt zwar auf
     //    dem Gerät, aber ob er noch „gemeint" ist, steht nirgends — und ein
     //    falsches Ja nähme dem Kind genau die Bitte, die es vor Ort gestellt hat.
-    //  - `stranger_request` läuft gar nicht durch diese Warteschlange (Weg B).
+    //  - `stranger_request` (1885): a REQUEST, and its object does fall away —
+    //    when the guardian has decided about this stranger. Only that decision
+    //    is not readable here: it is made on the GUARDIAN device, and what comes
+    //    back to the child is at most an approval, never a refusal (**S10**).
+    //    Reading the approval alone would answer only half the question and drop
+    //    a child-protection report on the other half (**R1**). So it is kept —
+    //    the direction this function defaults to, and here for a named reason
+    //    rather than by silence (**P14**).
     default:
       return false;
   }
@@ -390,6 +458,100 @@ function rostersComplete(): boolean {
   const guardians = getVerwalter();
   if (!guardians.length) return false;
   return guardians.every((g) => getContactDevices(g).length > 0);
+}
+
+/**
+ * 1885 — WHICH DEVICES THIS ENTRY IS MEASURED AGAINST. The one place that
+ * answers it (**A22**); everything that asks „who is still missing" and „is it
+ * done" asks here instead of choosing a set for itself.
+ *
+ * For a SEALED entry that is its frozen set: for a device that only became
+ * known afterwards no envelope exists, so asking the live set would keep the
+ * entry waiting for a receipt that can never come. For an OPEN entry it is the
+ * live set, exactly as before — it is sealed at send time and can serve a
+ * device that turns up later.
+ *
+ * `complete` says whether the set may be considered FINAL. For the frozen set
+ * it always may; for the live one only once we know the device list of every
+ * guardian ({@link rostersComplete}), otherwise a second device could still
+ * appear that has never seen the message.
+ */
+function recipientsOf(
+  item: GuardianRelayItem,
+  live: readonly { deviceId: string }[],
+): { deviceIds: string[]; complete: boolean } {
+  if (item.sealed) return { deviceIds: item.sealedFor ?? [], complete: true };
+  return { deviceIds: live.map((r) => r.deviceId), complete: rostersComplete() };
+}
+
+/**
+ * 1885 — QUEUE A MESSAGE THAT MUST NOT REST IN THE CLEAR (the stranger request).
+ *
+ * `stub` is what stays readable on the child device and what the queue manages
+ * itself with (kind, sender identifier, moment). `full` is what really travels —
+ * it is sealed HERE, once, for the guardian devices known now, and only the
+ * envelopes are stored.
+ *
+ * Is there no guardian key, or does the sealing not produce one envelope per
+ * device, then only the `stub` is queued: it then behaves like any own message
+ * of the child and is sealed at send time. Name and preview are gone in that
+ * case — deliberately, because 302 does not allow them to wait here in the
+ * clear. Half-sealed is treated like not-sealed on purpose: `runFlush` sends
+ * nothing at all when the envelope count does not match the devices, so stored
+ * envelopes of that kind would be an entry that waits for ever.
+ *
+ * Returns what {@link enqueueGuardianRelay} returns: `true` only if the entry
+ * really lies in the queue.
+ */
+export async function enqueueSealedGuardianRelay(
+  stub: Record<string, unknown>,
+  full: Record<string, unknown>,
+): Promise<boolean> {
+  const key = relayKey(stub);
+  if (!key) return false;
+  // The door of {@link enqueueGuardianRelay}, measured against what TRAVELS —
+  // the full payload, not the stub. Sealing throws above the limit, and past
+  // the door there is nobody left to tell (**S12**).
+  if (!guardianRelayPayloadFits(full)) {
+    logGuardianOut(relayKind(stub), "refused_too_big");
+    return false;
+  }
+  const identity = loadIdentity();
+  if (!identity?.deviceId) return false;
+  const relayId = newRelayId();
+  const recipients = guardianRecipients();
+  let sealed: string[] = [];
+  if (recipients.length) {
+    try {
+      sealed = await sealForRecipients(recipients, {
+        ...full,
+        child_id: identity.deviceId,
+        relay_id: relayId,
+      });
+    } catch {
+      sealed = [];
+    }
+    if (sealed.length !== recipients.length) {
+      logGuardianOut(relayKind(stub), "seal_failed", `${sealed.length}/${recipients.length}`);
+      sealed = [];
+    }
+  }
+  const item: GuardianRelayItem = {
+    key,
+    payload: stub,
+    createdAt: Date.now(),
+    relayId,
+    deliveredTo: [],
+    ...(sealed.length ? { sealed, sealedFor: recipients.map((r) => r.deviceId) } : {}),
+  };
+  const items = loadItems().filter((i) => i.key !== key);
+  items.push(item);
+  const stored = saveItems(items);
+  logGuardianOut(
+    relayKind(stub),
+    stored ? (sealed.length ? "queued" : "queued_stub") : "refused_not_stored",
+  );
+  return stored;
 }
 
 /**
@@ -505,24 +667,31 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
   if (!identity?.deviceId) return;
 
   const recipients = guardianRecipients();
-  if (!recipients.length) return;
-  const complete = rostersComplete();
+  // 1885: NOT AN EARLY EXIT FOR THE WHOLE RUN ANY MORE. Without a guardian key
+  // an OPEN entry cannot be sealed, so for it this is still the end of the
+  // line — but a SEALED entry carries its envelopes with it and needs no key at
+  // all to go out. Stopping here would have left exactly the message lying that
+  // was built for this very case.
+  if (!recipients.length && !loadItems().some((i) => i.sealed)) return;
 
   for (const item of loadItems()) {
+    // Which devices count for THIS entry — the frozen set of a sealed one, the
+    // live set of an open one (1885, {@link recipientsOf}).
+    const { deviceIds, complete } = recipientsOf(item, recipients);
     // Wer hat den Stand noch nicht quittiert — und von denen: an wen lohnt ein
     // Versand jetzt? Nicht an ein Gerät, dessen Quittung gerade unterwegs sein kann.
     const inFlight = awaitingAck.get(item.relayId) ?? new Map<string, number>();
-    const missing = recipients.filter((r) => !item.deliveredTo.includes(r.deviceId));
+    const missing = deviceIds.filter((id) => !item.deliveredTo.includes(id));
     // Bei einer ANMELDUNG zählt die ausstehende Quittung nicht: Wer sich gerade
     // angemeldet hat, war beim letzten Versand nicht verbunden und hat ihn
     // sicher nicht bekommen — und WELCHES Gerät sich meldet, sagt der Rahmen
     // nicht. Bedient wird darum jedes Gerät, das noch nicht quittiert hat; die
     // Wiederholungen derselben Anmeldung fängt {@link noteGuardianReturned} ab,
     // nicht eine Frist hier (1824i, vorher `RETURN_RESEND_AFTER_MS`).
-    const reachable = missing.filter((r) =>
+    const reachable = missing.filter((id) =>
       anyGuardianBack
         ? true
-        : !inFlight.has(r.deviceId) && onlineNow.has(r.deviceId),
+        : !inFlight.has(id) && onlineNow.has(id),
     );
 
     if (reachable.length) {
@@ -539,31 +708,43 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
       // blieben liegen, still und für immer (gemessen: null Rahmen statt zwei).
       // Der Eintrag bleibt liegen und kommt beim nächsten Anlass erneut dran;
       // die anderen laufen weiter.
-      let sealed: string[] = [];
-      try {
-        sealed = await sealForRecipients(recipients, {
-          ...item.payload,
-          child_id: identity.deviceId,
-          relay_id: item.relayId,
-        });
-      } catch {
-        sealed = [];
+      //
+      // 1885: A SEALED ENTRY IS NOT SEALED AGAIN. Its envelopes were built at
+      // arrival and go out verbatim — the plaintext to build them from is
+      // deliberately not here any more (302). It therefore also needs no
+      // guardian key at this moment.
+      let sealed: string[];
+      if (item.sealed) {
+        sealed = item.sealed;
+      } else {
+        try {
+          sealed = await sealForRecipients(recipients, {
+            ...item.payload,
+            child_id: identity.deviceId,
+            relay_id: item.relayId,
+          });
+        } catch {
+          sealed = [];
+        }
       }
       // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron.
       const ws: WebSocket | null =
         (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-      if (sealed.length !== recipients.length) {
+      // Measured against the entry's OWN set: for a sealed entry that is the
+      // number of envelopes it was built with, for an open one the live devices.
+      const erwartet = item.sealed ? sealed.length : recipients.length;
+      if (sealed.length !== erwartet) {
         // Entweder das Verschließen warf, oder ein Schlüssel war unbrauchbar.
         // Beides hieß bis 2025 dasselbe: nichts geht raus, und niemand erfährt es.
-        logGuardianOut(relayKind(item.payload), "seal_failed", `${sealed.length}/${recipients.length}`);
+        logGuardianOut(relayKind(item.payload), "seal_failed", `${sealed.length}/${erwartet}`);
       }
-      if (sealed.length === recipients.length && ws && ws.readyState === WebSocket.OPEN) {
+      if (sealed.length === erwartet && sealed.length > 0 && ws && ws.readyState === WebSocket.OPEN) {
         try {
           ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
-          logGuardianOut(relayKind(item.payload), "sent", `${reachable.length} von ${recipients.length} Geräten`);
+          logGuardianOut(relayKind(item.payload), "sent", `${reachable.length} von ${deviceIds.length} Geräten`);
           // 1824: Verschickt ist NICHT zugestellt. Die Geräte warten jetzt auf ihre
           // Quittung; `deliveredTo` schreibt erst {@link handleGuardianRelayAck}.
-          awaitAck(item.relayId, reachable.map((r) => r.deviceId));
+          awaitAck(item.relayId, reachable);
         } catch {
           /* Versand fehlgeschlagen — Eintrag bleibt liegen */
         }
@@ -590,12 +771,10 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     const nowWaiting = awaitingAck.get(item.relayId) ?? new Map<string, number>();
     wakeGuardianDevices(
       identity,
-      missing
-        .filter((r) => !nowWaiting.has(r.deviceId) && !onlineNow.has(r.deviceId))
-        .map((r) => r.deviceId),
+      missing.filter((id) => !nowWaiting.has(id) && !onlineNow.has(id)),
     );
 
-    if (complete) removeIfComplete(item.relayId, recipients.map((r) => r.deviceId));
+    if (complete) removeIfComplete(item.relayId, deviceIds);
   }
 }
 
@@ -761,7 +940,14 @@ export async function handleGuardianRelayAck(msg: {
   if (!valid) return false;
   if (!markDelivered(relayId, deviceId)) return false;
   awaitingAck.get(relayId)?.delete(deviceId);
-  if (rostersComplete()) removeIfComplete(relayId, recipients.map((r) => r.deviceId));
+  // 1885: against the entry's OWN set, not against a set chosen here — a sealed
+  // entry completes on its frozen devices, an open one on the live ones once the
+  // device lists are known ({@link recipientsOf}).
+  const item = loadItems().find((i) => i.relayId === relayId);
+  if (item) {
+    const { deviceIds, complete } = recipientsOf(item, recipients);
+    if (complete) removeIfComplete(relayId, deviceIds);
+  }
   return true;
 }
 

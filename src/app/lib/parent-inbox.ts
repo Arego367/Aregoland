@@ -34,9 +34,9 @@
 
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
-import { loadIdentity } from "@/app/auth/identity";
-import { guardianRelayPayloadFits, sealForGuardians } from "@/app/lib/guardian-relay-crypto";
-import { enqueueGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
+
+import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
+import { enqueueGuardianRelay, enqueueSealedGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
@@ -87,22 +87,19 @@ function cap(value: unknown, max: number): string {
  * auszugeben — gegen den Server trägt es nicht (Begründung bei
  * `handleGuardianRelay` in `use-child-actions.ts`).
  *
- * Fail-closed: Es geht NIE Klartext raus. Zwei Zustell-Arten (Weg B, 812h):
+ * Fail-closed: Es geht NIE Klartext raus.
  *
- *  - **Eigene Meldungen des Kindes** (Entscheidung, Kalender-Abo/-Wunsch,
- *    Haus-Beitritts-Bitte, Cloud-Dienst) verfallen nicht, wenn sie gerade nicht
- *    raus können — sie WARTEN
- *    lokal in `guardian-relay-outbox.ts` und gehen raus, sobald Schlüssel und
- *    Verbindung da sind (eiserne Regel wörtlich: lokal halten, bei Gelegenheit
- *    senden, dann löschen). Diese Ereignisse passieren genau einmal; ginge die
- *    Meldung verloren, erführe der Verwalter es nie.
+ * 1885 — ONE DELIVERY, NO SECOND WAY. Everything that goes from here to the
+ * guardians WAITS in `guardian-relay-outbox.ts` and goes out as soon as key and
+ * connection are there (the iron rule verbatim: hold locally, send at the next
+ * opportunity, then delete). These events happen exactly once; were the message
+ * lost, the guardian would never learn of it (**P16**).
  *
- *  - **Die Fremd-Anfrage** (`stranger_request`) wartet bewusst NICHT lokal. 302:
- *    Der Fremde soll das gelockte Kind gerade nicht erreichen — dann darf sein Name
- *    und Text auch nicht auf dem Kind-Gerät liegen und auf Zustellung warten. Sie
- *    geht direkt, wenn möglich; sonst verfällt sie. Kein Verlust: ein hartnäckiger
- *    Fremder löst sie beim nächsten Versuch neu aus (natürlicher Wiederversuch, den
- *    die eigenen Meldungen nicht haben).
+ * Until 1885 the stranger request was the one exception (way B, 812h): straight
+ * or decayed. Its reason — no stranger plaintext may rest on the child device
+ * (302) — stands unchanged; what did not hold was the second half, „a persistent
+ * stranger triggers it again". It waits SEALED instead
+ * ({@link forwardStrangerRequestToGuardians}), so both hold at once.
  */
 /**
  * `true` = the message is really filed in the outbox (or really on its way, for
@@ -119,39 +116,9 @@ function sendGuardianRelay(payload: Record<string, unknown>): boolean {
   // entsteht nur für Kinder unter FSK 12 (dort entscheidet der Verwalter) und ist
   // eine Freigabe-Anfrage, keine Info-Meldung.
   if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return false;
-  if (payload.t === "stranger_request") {
-    sendGuardianRelayImmediate(payload);
-    // Fällt-und-vergisst (Weg B): ob sie wirklich rausging, weiß hier niemand —
-    // und sie wartet auch nicht, ein hartnäckiger Fremder löst sie neu aus.
-    return true;
-  }
   if (!enqueueGuardianRelay(payload)) return false;
   void flushGuardianRelayOutbox();
   return true;
-}
-
-/**
- * Direkt-Zustellung ohne lokales Warten (Weg B, 812h): für jedes bekannte
- * Verwalter-Gerät verschließen und einmal senden. Klappt es nicht (kein Schlüssel,
- * WS zu), verfällt die Meldung — kein Nachreichen, kein Fremd-Klartext, der lokal
- * wartet. Fällt-und-vergisst: das Verschließen ist asynchron, die Auslöse-Stelle
- * wartet bewusst nicht darauf.
- */
-function sendGuardianRelayImmediate(payload: Record<string, unknown>): void {
-  void (async () => {
-    try {
-      const identity = loadIdentity();
-      if (!identity?.deviceId) return;
-      const sealed = await sealForGuardians({ ...payload, child_id: identity.deviceId });
-      if (!sealed.length) return;
-      // WS erst NACH dem Verschließen holen — der Krypto-Schritt ist asynchron.
-      const ws: WebSocket | null = (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({ type: "guardian_relay", sealed }));
-    } catch {
-      /* Verschließen/Versand fehlgeschlagen — Meldung verfällt; fail-closed bleibt gewahrt */
-    }
-  })();
 }
 
 export interface PendingChildRequest {
@@ -272,12 +239,29 @@ export function rejectPendingChildRequest(id: string): PendingChildRequest | nul
  * verschlossen (siehe {@link sendGuardianRelay}) — der Server reicht nur einen
  * Umschlag durch.
  *
- * 812h (Weg B): Die Fremd-Anfrage wartet bewusst NICHT lokal, wenn sie gerade nicht
- * raus kann — sie verfällt (`sendGuardianRelayImmediate`). 302 gilt damit
- * unverändert weiter: das Kind-Gerät sammelt keinen Fremd-Klartext, der auf
- * Zustellung wartet. Kein Verlust — ein hartnäckiger Fremder löst die Weiterleitung
- * beim nächsten Versuch neu aus. (Nur die EIGENEN Meldungen des Kindes warten lokal,
- * siehe `guardian-relay-outbox.ts`.)
+ * 1885 — IT WAITS, SEALED. Until then it decayed when it could not go out right
+ * now (way B, 812h): no key of a guardian, or the line just closed, and nobody
+ * learned anything — not the child, not the guardian. The stranger got his
+ * receipt all the same and cleared his queue, so there was no second attempt
+ * either. Silent and permanent (**P16**), on the child-protection path (**R1**).
+ *
+ * The reason for the decay stands unchanged, and the new way keeps it: 302 says
+ * no stranger plaintext may rest on the child device. So the request is sealed
+ * for the guardian devices HERE, at arrival, and only the envelopes wait
+ * ({@link enqueueSealedGuardianRelay}) — plus the stub the queue needs to manage
+ * itself: kind, the sender's identifier, the moment. An identifier is neither a
+ * name nor a text.
+ *
+ * Is there no guardian key at all right now, sealing is impossible, and then
+ * only that stub waits — name and preview are gone. That case is measured
+ * (1885d): the server hands out no guardian key (374), the child learns it live
+ * from the presence signal, so only while the guardian is online — and nothing
+ * on the way of an incoming stranger request depends on it.
+ *
+ * NOTHING CHANGES FOR THE SENDER. He gets his receipt unchanged and at once, in
+ * both cases; were it withheld, exactly that would be the answer „a screened
+ * account sits here" (**P9**, the oracle of 1816). This function therefore says
+ * nothing about the outcome, and deliberately so.
  */
 export function forwardStrangerRequestToGuardians(req: {
   fromDeviceId: string;
@@ -286,13 +270,26 @@ export function forwardStrangerRequestToGuardians(req: {
   kind: "message" | "call" | "connect";
   preview?: string;
 }): void {
-  void sendGuardianRelay({
+  // 873s: the stranger request is exempt from the tier — it only arises below
+  // FSK 16 (that is what `isChildStrangerScreened` gates), and it is a request
+  // for clearance, not an item of information.
+  const fromDeviceId = cap(req.fromDeviceId, MAX_ID_LEN);
+  // THE STUB — what stays readable on the child device. The moment travels with
+  // it: without it the guardian sees a request from the stranger but not when he
+  // knocked, and for the case without a key that is all there ever is.
+  const stub = {
     t: "stranger_request",
-    from_device_id: cap(req.fromDeviceId, MAX_ID_LEN),
+    from_device_id: fromDeviceId,
+    kind: req.kind,
+    at: Date.now(),
+  };
+  void enqueueSealedGuardianRelay(stub, {
+    ...stub,
     from_display_name: cap(req.fromDisplayName, MAX_NAME_LEN),
     from_public_key_jwk: req.fromPublicKeyJwk ?? null,
-    kind: req.kind,
     preview: req.kind === "message" ? cap(req.preview, MAX_NAME_LEN) : undefined,
+  }).then((queued) => {
+    if (queued) void flushGuardianRelayOutbox();
   });
 }
 

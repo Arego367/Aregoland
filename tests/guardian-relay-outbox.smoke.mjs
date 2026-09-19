@@ -34,6 +34,8 @@
 //   7) Zweitgerät des Verwalters taucht später auf → bekommt die Meldung nach
 //   8) Teilweise unbrauchbarer Schlüssel → nichts wird fälschlich als zugestellt markiert
 //   9) Dedupe: derselbe Fremde 500× → genau EIN wartender Eintrag
+//  10) 1885: Die Fremd-Anfrage WARTET, verschlossen — mit Verwalter-Schlüssel
+//      ganz (Name + Vorschau), ohne Schlüssel nur als Rumpf (Kennung, Art, Zeit)
 //
 // Lauf:  npx tsx tests/guardian-relay-outbox.smoke.mjs
 
@@ -470,30 +472,143 @@ ok(queued[0].payload.from_display_name === "Name 499", "Der neueste Stand ersetz
 enqueueGuardianRelay({ ...PAYLOAD, from_device_id: "999888777666555444333222" });
 ok(loadGuardianRelays().length === 2, "Eine ANDERE Person ist ein eigener Eintrag");
 
-// ── 10) Weg B (812h): Die Fremd-Anfrage wartet NICHT lokal, die eigene schon ──
+// ── 10) 1885: Die Fremd-Anfrage WARTET — verschlossen, nicht im Klartext ─────
 // Über die echten Sender in parent-inbox.ts geprüft, nicht über enqueue direkt —
-// nur so greift die Verzweigung in sendGuardianRelay.
-beDevice(child, [guardianPhone.deviceId]);
-knowGuardianPhone();
-knowRoster([guardianPhone]);
+// nur so greift der Weg, den ein Fremder wirklich auslöst.
+//
+// Gestartet wird im KAPUTTEN Zustand, den der Befund nennt (1885): Verwalter-
+// Schlüssel da, WS zu. Bis 1885 verfiel die Anfrage genau hier, und niemand
+// erfuhr es — weder das Kind noch der Verwalter.
+const STRANGER = "beef00beef00beef00beef00";
+const hatKlartext = (text) =>
+  loadGuardianRelays().some((i) => JSON.stringify(i.payload).includes(text));
+
+{
+  beDevice(child, [guardianPhone.deviceId]);
+  knowGuardianPhone();
+  knowRoster([guardianPhone]);
+  clearQueue();
+  resetGuardianRelayOnlineState();
+  attachWs(false); // WS ZU: nichts kann sofort raus
+  forwardStrangerRequestToGuardians({
+    fromDeviceId: STRANGER,
+    fromDisplayName: "Ein Fremder",
+    kind: "message",
+    preview: "Text des Fremden",
+  });
+  await sleep(80); // das Verschließen ist asynchron
+  const warten = loadGuardianRelays();
+  ok(warten.length === 1, "WS zu → die Fremd-Anfrage WARTET (vorher: verfiel spurlos)");
+  ok(!hatKlartext("Ein Fremder") && !hatKlartext("Text des Fremden"),
+     "… und weder Name noch Vorschau liegen dabei im Klartext (302)");
+  ok(warten[0]?.payload?.t === "stranger_request" && warten[0]?.payload?.from_device_id === STRANGER,
+     "… im Klartext steht nur der Rumpf: Sorte und Absender-Kennung");
+  ok(typeof warten[0]?.payload?.at === "number" && warten[0].payload.at > 0,
+     "… und der Zeitpunkt, an dem angeklopft wurde");
+  ok(Array.isArray(warten[0]?.sealed) && warten[0].sealed.length === 1
+     && warten[0].sealedFor?.[0] === guardianPhone.deviceId,
+     "… der Rest wartet als fertiger Umschlag für das bekannte Verwalter-Gerät");
+
+  // Gegenprobe auf die Messung selbst: die Klartext-Suche FINDET etwas, wenn
+  // welches da ist — eine eigene Meldung des Kindes trägt ihren Namen offen.
+  notifyGuardiansOfChildDecision({
+    decision: "blocked", fromDeviceId: STRANGER, fromDisplayName: "Ein Fremder",
+  });
+  ok(hatKlartext("Ein Fremder"),
+     "Gegenprobe: bei einer EIGENEN Meldung findet dieselbe Suche den Klartext sehr wohl");
+  loadGuardianRelays(); // (die eigene Meldung darf für den Rest liegen bleiben)
+}
+
+// Leitung und Verwalter kommen zurück → die Anfrage geht raus und lässt sich öffnen.
+{
+  attachWs();
+  noteGuardianPresence([guardianPhone.deviceId]);
+  await flushGuardianRelayOutbox();
+  const rahmen = sent.filter((f) => f.type === "guardian_relay");
+  ok(rahmen.length >= 1, "Verwalter wieder erreichbar → die gewartete Anfrage geht raus");
+  let geoeffnet = null;
+  for (const f of rahmen) {
+    beDevice(guardianPhone);
+    const auf = await openGuardianRelay(f.sealed);
+    if (auf?.t === "stranger_request") { geoeffnet = auf; break; }
+  }
+  beDevice(child, [guardianPhone.deviceId]);
+  ok(geoeffnet?.from_display_name === "Ein Fremder" && geoeffnet?.preview === "Text des Fremden",
+     "Beim Verwalter kommen Name UND Vorschau an — wie heute im guten Fall");
+  ok(typeof geoeffnet?.relay_id === "string" && geoeffnet.relay_id.length > 0,
+     "… und sie trägt eine relay_id, quittiert wird also wie bei jeder anderen Meldung");
+
+  // Erst die Quittung räumt sie weg — nicht der eigene Sende-Erfolg.
+  ok(loadGuardianRelays().some((i) => i.payload.t === "stranger_request"),
+     "Verschickt ist nicht zugestellt: sie wartet weiter auf die Quittung");
+  const quittung = await ackFrom(guardianPhone, geoeffnet);
+  ok(await handleGuardianRelayAck(quittung), "Die Quittung des Verwalter-Geräts wird angenommen");
+  ok(!loadGuardianRelays().some((i) => i.payload.t === "stranger_request"),
+     "… und erst sie räumt die Fremd-Anfrage weg");
+}
+
+// ── 10b) Gar kein Verwalter-Schlüssel → nur der Rumpf wartet ────────────────
+// Der gemessene Fall (1885d): der Server liefert KEINEN Verwalter-Schlüssel
+// (374), das Kind lernt ihn live aus dem Anwesenheits-Signal — ein Kind-Gerät,
+// das noch nie zeitgleich mit einem Verwalter online war, hat also keinen.
+// Verschließen ist dann unmöglich, und Klartext darf nicht liegen bleiben.
+{
+  beDevice(child, [guardianPhone.deviceId]);
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify([]));
+  localStorage.setItem(ROSTER_KEY, JSON.stringify({}));
+  clearQueue();
+  resetGuardianRelayOnlineState();
+  attachWs();
+  forwardStrangerRequestToGuardians({
+    fromDeviceId: STRANGER,
+    fromDisplayName: "Ein Fremder",
+    kind: "call",
+  });
+  await sleep(80);
+  const rumpf = loadGuardianRelays();
+  ok(rumpf.length === 1, "Kein Verwalter-Schlüssel → der Rumpf wartet (statt zu verfallen)");
+  ok(!rumpf[0].sealed, "… ohne Umschlag, denn verschließen war unmöglich");
+  ok(!hatKlartext("Ein Fremder"), "… und der Name ist weg, nicht etwa im Klartext gelandet");
+  ok(rumpf[0].payload.from_device_id === STRANGER && rumpf[0].payload.kind === "call",
+     "… Kennung und Art bleiben — ohne sie kann der Verwalter nichts zuordnen");
+
+  // Der Schlüssel kommt nach → der Rumpf geht raus wie jede eigene Meldung.
+  knowGuardianPhone();
+  knowRoster([guardianPhone]);
+  noteGuardianPresence([guardianPhone.deviceId]);
+  await flushGuardianRelayOutbox();
+  const rahmen = sent.filter((f) => f.type === "guardian_relay");
+  ok(rahmen.length >= 1, "Schlüssel da → der Rumpf geht raus");
+  beDevice(guardianPhone);
+  let auf = null;
+  for (const f of rahmen) { const a = await openGuardianRelay(f.sealed); if (a?.t === "stranger_request") { auf = a; break; } }
+  beDevice(child, [guardianPhone.deviceId]);
+  ok(auf?.from_device_id === STRANGER && auf?.kind === "call",
+     "Beim Verwalter kommt an, DASS und WANN angeklopft wurde — mit der Kennung");
+  ok(auf?.from_display_name === undefined,
+     "… und ohne den Namen: im schlechten Fall weniger, aber nicht mehr nichts");
+}
+
+// ── 10c) Dedupe über den echten Weg: derselbe Fremde stapelt nicht ──────────
+{
+  clearQueue();
+  resetGuardianRelayOnlineState();
+  attachWs(false);
+  for (let i = 0; i < 5; i++) {
+    forwardStrangerRequestToGuardians({ fromDeviceId: STRANGER, fromDisplayName: `Fremder ${i}`, kind: "message", preview: "x" });
+  }
+  await sleep(120);
+  ok(loadGuardianRelays().length === 1, "Fünf Anläufe desselben Fremden → EIN wartender Eintrag");
+  forwardStrangerRequestToGuardians({ fromDeviceId: "999888777666555444333222", fromDisplayName: "Zweiter", kind: "message", preview: "y" });
+  await sleep(80);
+  ok(loadGuardianRelays().length === 2, "Ein ANDERER Fremder ist ein eigener Eintrag");
+}
+
+// Eigene Meldung des Kindes — MUSS weiter warten (unverändert).
 clearQueue();
-resetGuardianRelayOnlineState();
-attachWs(false); // WS ZU: nichts kann sofort raus
-// Fremd-Anfrage — darf NICHT in der Outbox landen (302: kein Fremd-Klartext, der wartet):
-forwardStrangerRequestToGuardians({
-  fromDeviceId: "beef00beef00beef00beef00",
-  fromDisplayName: "Ein Fremder",
-  kind: "message",
-  preview: "Text des Fremden",
-});
-await new Promise((r) => setTimeout(r, 50)); // das fire-and-forget-Sealing durchlassen
-const afterStranger = loadGuardianRelays();
-ok(!afterStranger.some((i) => JSON.stringify(i.payload).includes("Ein Fremder")),
-   "Fremd-Anfrage wartet NICHT lokal (Weg B: kein Fremd-Klartext in der Outbox)");
-// Eigene Meldung des Kindes — MUSS warten (einmaliges Ereignis, kein Retry):
 notifyGuardiansOfChildDecision({
   decision: "blocked",
-  fromDeviceId: "beef00beef00beef00beef00",
+  fromDeviceId: STRANGER,
   fromDisplayName: "Ein Fremder",
 });
 const afterDecision = loadGuardianRelays();
