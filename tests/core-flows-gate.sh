@@ -8327,14 +8327,32 @@ SMOKE_TESTS=(
   #        Anmelde-Rahmen des Verwalter-Geraets, auch waehrend seine Quittung
   #        noch aussteht. Falsche Quittungen (Fremd-Geraet, fremde Unterschrift,
   #        anderer Stand, anderes Kind) machen nichts zugestellt.
+  #        UND DIE QUITTUNG HAENGT AM ABLEGEN (1824i, aus der Gegenmessung
+  #        1824h): `handleGuardianRelay` quittierte nach dem `switch`, auch wenn
+  #        der Unter-Handler vorher ausgestiegen war — eine unbekannte Sorte und
+  #        eine unzulaessige Stufen-Bitte wurden quittiert, es lag nichts, und
+  #        die Warteschlange des Kindes war leer. Jetzt antwortet jeder der zehn
+  #        Zweige selbst, ob er abgelegt hat; wer nicht antwortet, faellt in den
+  #        `default` und der sagt NEIN (der Uebersetzer haelt das, nicht die
+  #        Aufmerksamkeit). Dazu drei Wege, auf denen eine wartende Meldung ein
+  #        zurueckgekommenes Geraet verlaesslich erreicht: eine neue Leitung
+  #        raeumt, was als „Quittung unterwegs" galt (1824h/15a); die Anmeldung
+  #        des Verwalter-Geraets kommt einmal je LEITUNG statt einmal je Minute
+  #        (vorher `PULL_GAP_MS`, und wer binnen 60 s zurueckkam, meldete sich
+  #        gar nicht); und ein von der 20-s-Drossel geschluckter Weck-Ruf wird
+  #        einmal nachgeholt, statt ganz auszufallen.
   #        `guardian-relay-outbox.smoke.mjs` misst das Modul allein, auch
   #        1584c F2 (Zeile „Verwalter offline" wartet jetzt den Lauf ab);
-  #        `guardian-relay-zustellung.smoke.mjs` faehrt die Faelle 1, 4, 6, 8
-  #        samt Gegenproben und Kontrolle 3 gegen den ECHTEN Server (echtes
-  #        /child-link, echtes Zweitgeraet, echte Sender, Bitte UND Info-Meldung).
-  #        WAS SIE NICHT DECKEN: die Verdrahtung im React-Hook
-  #        (`handleGuardianRelay` quittiert nach dem Ablegen) — die steht im
-  #        Code, nicht in diesem Lauf.
+  #        `guardian-relay-quittung.smoke.mjs` faehrt die ECHTE Empfangs-
+  #        Verdrahtung des Verwalter-Geraets (`createChildActionHandlers(...)
+  #        .handleGuardianRelay` ohne React) — genau die Haelfte, die bis 1824i
+  #        kein Test fuhr; `guardian-relay-zustellung.smoke.mjs` faehrt die
+  #        Faelle 1, 4, 6, 8, 13 samt Gegenproben und Kontrolle 3 gegen den
+  #        ECHTEN Server (echtes /child-link, echtes Zweitgeraet, echte Sender,
+  #        Bitte UND Info-Meldung).
+  #        WAS SIE NICHT DECKEN: echte Browser und React-Montage; wie oft die
+  #        Geraete-Liste eines Verwalters beim Kind veraltet ist (das ist
+  #        Deckblatt 1989, ein eigener Weg).
   #        GRUEN GESEHEN, WO DAS GATE LAEUFT: Bau-Server (AregolandForgejo, Node
   #        v22.23.2), eigene Buehne unter /root (Stand b4d3f768 plus Umbau), je
   #        3 von 3 gruen (50 bzw. 42 Halte); dort der Mutant „verschickt =
@@ -8345,9 +8363,18 @@ SMOKE_TESTS=(
   #        wirkungslos; kein Weck-Ruf nach ausbleibender Quittung; Alt-Eintrag
   #        behaelt seine Liste; zurueckgekehrtes Geraet mit ausstehender
   #        Quittung nie erneut bedient.
-  #        Dauer ~2 s bzw. ~30 s (echter Server, echte Wartezeit auf Quittungen).
+  #        Fuer 1824i hier (Node v22.22.1) je 3/3 gruen, dazu Mutanten je rot an
+  #        IHREM Halt: quittieren ohne Ablage (der Befund) -> 4 Halte im
+  #        Quittungs-Lauf; Quittung wieder vierfach -> 1; Anmelde-Kennung
+  #        ignoriert -> 3 bzw. Fall 13 (4 Umschlaege statt 1); neue Leitung
+  #        raeumt nichts -> 5g und Fall 8'; Weck-Nachschlag ausgebaut -> 11;
+  #        Anmeldung bedient kein wartendes Geraet -> 4 Halte.
+  #        Dauer ~27 s (davon 20 s echtes Warten auf die Weck-Drossel), ~3 s und
+  #        ~33 s (echter Server, echte Wartezeit auf Quittungen). Die Wartezeiten
+  #        sind echt: eine gestellte Uhr wuerde ueber die echte nichts sagen.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   tests/guardian-relay-outbox.smoke.mjs
+  tests/guardian-relay-quittung.smoke.mjs
   tests/guardian-relay-zustellung.smoke.mjs
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt

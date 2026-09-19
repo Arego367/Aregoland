@@ -261,7 +261,13 @@ export async function sendCallAcceptPush(
 // Weckversuche, solange das Ziel offline bleibt. Folge-Wecksignale fallen über
 // den FCM-notification-Tag `aregoland-message` (459f) bzw. den Web-Push-Tag zu
 // EINER Benachrichtigung zusammen — also kein Ton-/Vibrations-Spam.
-const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
+/**
+ * 1824i: exportiert, weil ein Aufrufer wissen muss, WANN ein `'gedrosselt'`
+ * wieder einen Versuch wert ist. `guardian-relay-outbox.ts` holt damit den einen
+ * Weck-Ruf nach, den diese Drossel geschluckt hat — sonst bliebe ein
+ * Verwalter-Gerät ungeweckt, das die Meldung nachweislich nicht hat.
+ */
+export const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
 const lastMessageWakeupByTarget = new Map<string, number>();
 
 /**

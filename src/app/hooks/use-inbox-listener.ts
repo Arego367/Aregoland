@@ -1024,7 +1024,11 @@ export function useInboxListener(args: InboxListenerArgs) {
               // Warteschlange. Der Server puffert nichts (372), darum zählt der
               // Online-Beleg: eine wartende Meldung gilt für ein Verwalter-Gerät
               // erst dann als raus, wenn sie gesendet wurde, WÄHREND es online war.
-              noteGuardianPresence([...onlineIds]);
+              // 1824i: `reconnected` — das hier ist eine NEUE Leitung. Was über
+              // die alte als „Quittung unterwegs" galt, kann nicht mehr kommen
+              // (der Server puffert nichts); sonst gilt ein Gerät weiter als
+              // bedient, das die Meldung nie bekam.
+              noteGuardianPresence([...onlineIds], { reconnected: true });
               // 417d: Nach dem Lernen einen zweiten Familien-Kontakt-Lauf — ein
               // Verwalter, dessen Schlüssel erst in diesem auth_ok kam, erscheint
               // jetzt sofort statt erst beim nächsten Reconnect.
@@ -1069,7 +1073,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 1707: Jedes eigene Kind fragen, was seine Verwalter gesetzt haben —
             // auch der andere Verwalter. Nach dem frischen Cache, weil gefragt
             // wird, wer JETZT in der server-gelieferten Kind-Liste steht.
-            pullChildGuardianStates();
+            // 1824i: einmal je LEITUNG — die Leitung selbst ist der Schlüssel.
+            pullChildGuardianStates(ws);
             // … und aus den Spiegeln nehmen, was zu keinem dieser Kinder mehr
             // gehört — der Rest eines Verwalters, der entfernt wurde, während
             // dieses Gerät den Push nicht bekam.

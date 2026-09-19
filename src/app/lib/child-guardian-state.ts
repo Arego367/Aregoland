@@ -408,22 +408,47 @@ export function handleGuardianPullChildState(msg: { child_id?: unknown }): void 
 
 // ── Verwalter-Seite: nachfragen ──────────────────────────────────────────────
 
-let lastPullAt = 0;
-const PULL_GAP_MS = 60_000;
+const pulledConnections = new WeakSet<object>();
 
 /**
  * Verwalter-Seite, beim Verbinden: jedes Gerät jedes eigenen Kindes fragt nach
  * seinem Stand. Deckt, was ein Verwalter verpasst hat, während er nicht
  * erreichbar war — und den frisch hinzugekommenen Verwalter, der noch gar
  * nichts hat.
+ *
+ * 1824i — EINMAL JE LEITUNG, NICHT EINMAL JE MINUTE. Hier stand `PULL_GAP_MS =
+ * 60_000`, eine Uhr auf der Wanduhr: Wer innerhalb einer Minute zurückkam,
+ * fragte nicht nach — und meldete sich damit auch beim Kind nicht an. Gemessen
+ * (1824h): genau dann blieb eine wartende Kinderschutz-Meldung liegen, bis das
+ * Kind zufällig neu verband, bei stehender Leitung also womöglich stundenlang.
+ * Die Frage gehört an die LEITUNG, denn genau die ist der Anlass: eine neue
+ * Verbindung heißt „ich war weg". Doppelte `auth_ok` auf derselben Leitung
+ * fragen nur einmal; wie oft eine neue Leitung entstehen kann, begrenzt die
+ * Wiederverbindungs-Treppe (1, 2, 5, 15, 60 s), nicht eine Zahl hier.
+ *
+ * `connection` ist irgendein Gegenstand, der für diese eine Leitung steht (die
+ * WebSocket selbst). Der Vorrat ist schwach: geht die Leitung, geht der Eintrag.
+ *
+ * Die `pull_id` würfelt je Anmeldung EINE Kennung. Der Rahmen reist über
+ * `relayToInbox` und kommt bis zu viermal an; das Kind erkennt daran die
+ * Wiederholung und läuft nur einmal los (`noteGuardianReturned`).
  */
-export function pullChildGuardianStates(): void {
-  const now = Date.now();
-  if (now - lastPullAt < PULL_GAP_MS) return;
+export function pullChildGuardianStates(connection: object): void {
+  if (pulledConnections.has(connection)) return;
   const ids = [...new Set(loadLinkedChildren().map((c) => c.childId).filter(Boolean))];
   if (!ids.length) return;
-  lastPullAt = now;
-  for (const childId of ids) relayToInbox(childId, { type: GUARDIAN_PULL_CHILD_STATE_TYPE, child_id: childId });
+  pulledConnections.add(connection);
+  const pullId = neuePullKennung();
+  for (const childId of ids) {
+    relayToInbox(childId, { type: GUARDIAN_PULL_CHILD_STATE_TYPE, child_id: childId, pull_id: pullId });
+  }
+}
+
+/** Eine Kennung je Anmeldung — nur zum Auseinanderhalten, kein Geheimnis. */
+function neuePullKennung(): string {
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ── Verwalter-Seite: annehmen ────────────────────────────────────────────────

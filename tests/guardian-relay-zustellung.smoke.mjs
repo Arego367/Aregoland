@@ -35,6 +35,7 @@
 //   Ktr. 3  frische Momentaufnahme vor dem Einreihen, B offline → nichts an B,
 //           Weck-Ruf, kommt beim nächsten auth_ok
 //   Ktr. 3b dasselbe, B kommt zurück, das Kind bleibt verbunden → Anmelde-Rahmen
+//   Fall 13 kein Trommeln: eine Anmeldung bringt EINEN Umschlag, nicht vier
 //
 // Gegenproben (Mutanten in guardian-relay-outbox.ts, je gefahren):
 //   „verschickt = zugestellt" (der Befund)        → Fälle 8, 8', 9, 1, 4, 6 rot
@@ -210,7 +211,10 @@ class GuardianDevice {
   async comeBack(childId) {
     this.envelopes = [];                              // nur zählen, was NACH der Rückkehr kommt
     await this.up();
-    await relayToInbox(childId, { type: "guardian_pull_child_state", child_id: childId });
+    // Wie `pullChildGuardianStates` seit 1824i: eine Kennung je ANMELDUNG, die
+    // die Wiederholungen von `relayToInbox` mittragen.
+    const pullId = `pull-${Math.random().toString(36).slice(2, 10)}`;
+    await relayToInbox(childId, { type: "guardian_pull_child_state", child_id: childId, pull_id: pullId });
   }
   /** Den jüngsten Umschlag öffnen — mit DIESER Identität (der App-Code liest sie synchron). */
   async openLatest() {
@@ -274,7 +278,9 @@ class Child {
     const keys = authOk?.keys && typeof authOk.keys === "object" ? authOk.keys : {};
     const ids = new Set(Object.keys(keys));
     for (const [id, on] of Object.entries(authOk?.statuses ?? {})) if (on === true) ids.add(id);
-    relay.noteGuardianPresence([...ids]);
+    // 1824i: eine neue Leitung — was über die alte als „Quittung unterwegs" galt,
+    // kann nicht mehr kommen (so ruft `use-inbox-listener.ts` es im `auth_ok`).
+    relay.noteGuardianPresence([...ids], { reconnected: true });
     await relay.flushGuardianRelayOutbox();
     return [...ids];
   }
@@ -347,6 +353,13 @@ try {
   }
 
   // ── Fall 8': derselbe Verlust-Fall, aufgelöst durch Neuverbindung des Kindes ──
+  // Mit der ECHTEN Quittungs-Frist: das Kind verbindet neu, WÄHREND die Quittung
+  // des Geräts noch als unterwegs gilt. Genau diese Lage stand in 1824h (15a) —
+  // nach einem Server-Neustart verbanden beide Seiten neu, und es ging trotzdem
+  // nichts raus, weil das Gerät weiter als bedient galt. Mit der kurzen Frist
+  // liefe die Marke vorher von selbst ab, und der Fall bliebe auch ohne
+  // Reparatur grün (gemessen).
+  relay.setGuardianRelayAckWaitForTests(relay.ACK_WAIT_MS);
   {
     const [k] = await makeGuardian("L", 1);
     const child = new Child(await makeKeys());
@@ -357,17 +370,21 @@ try {
     await k.down();
     requestSpaceJoinApproval(JOIN);
     await relay.flushGuardianRelayOutbox();
-    await sleep(ACK_WAIT + 300);                      // Quittung bleibt aus
+    await sleep(500);                                 // Quittung bleibt aus
     ok(child.queue().length === 1, "Fall 8': ohne Quittung bleibt die Bitte liegen");
     await k.up();                                     // Gerät zurück, OHNE Anmelde-Rahmen
     await child.disconnect();
-    relay.resetGuardianRelayOnlineState();            // App-Neustart: nichts ist mehr unterwegs
+    // 1824i: KEIN künstlicher App-Neustart mehr. Vorher stand hier
+    // `resetGuardianRelayOnlineState()`, und damit maß der Fall die Lage aus
+    // 1824h (15a) nicht: das Gerät galt nach dem Neuverbinden weiter als „wartet
+    // auf Quittung", und es ging nichts raus. Jetzt räumt das Neuverbinden selbst.
     await child.connect([k.keys.id]);                 // Kind verbindet neu → frischer Stand
     ok(await until(() => k.envelopes.length > 0), "Fall 8': nach Neuverbindung des Kindes geht die Bitte an das Gerät");
     await k.openAndAck();
     ok(await until(() => child.queue().length === 0), "Fall 8': mit der Quittung ist sie erledigt");
     await closeAll();
   }
+  relay.setGuardianRelayAckWaitForTests(ACK_WAIT);
 
   // ── Fall 9: Gegenprobe — das Gerät bleibt online ─────────────────────────────
   {
@@ -469,6 +486,35 @@ try {
     ok(await until(() => child.queue().length === 0), "Fall 6: mit B's Quittung erledigt");
     await closeAll();
   }
+
+  // ── Fall 13: kein Trommeln — eine Anmeldung, ein Umschlag ───────────────────
+  // Gemessen in 1824h: der Anmelde-Rahmen kommt über `relayToInbox` bis zu 4× in
+  // 9 s an, und jede Wiederholung löste einen eigenen Lauf aus — ein Gerät, das
+  // nicht quittiert, bekam dieselbe Meldung dreimal in 14 s.
+  relay.setGuardianRelayAckWaitForTests(relay.ACK_WAIT_MS);
+  {
+    const [k] = await makeGuardian("U", 1);
+    const child = new Child(await makeKeys());
+    await k.up();
+    await linkChild(child.keys, k.keys);
+    child.becomeThisDevice([k.keys.id], [k], { [k.keys.id]: [k] });
+    await child.connect([k.keys.id]);
+    await k.down();
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    await sleep(300);
+    // Das Gerät ist zurück, quittiert aber NICHT (taub bei offener Leitung).
+    k.envelopes = [];
+    await k.up();
+    const pullId = `pull-${Math.random().toString(36).slice(2, 10)}`;
+    await relayToInbox(child.keys.id, { type: "guardian_pull_child_state", child_id: child.keys.id, pull_id: pullId });
+    ok(await until(() => k.envelopes.length >= 1, 6000), "Fall 13: die Anmeldung bringt die Meldung");
+    await sleep(12_000);                              // alle vier Wiederholungen durch
+    ok(k.envelopes.length === 1,
+       `Fall 13: EIN Umschlag je Anmeldung, nicht einer je Wiederholung (gezählt: ${k.envelopes.length})`);
+    await closeAll();
+  }
+  relay.setGuardianRelayAckWaitForTests(ACK_WAIT);
 
   // ── Kontrolle 3: frischer Stand VOR dem Einreihen, B offline ─────────────────
   relay.setGuardianRelayAckWaitForTests(ACK_WAIT);

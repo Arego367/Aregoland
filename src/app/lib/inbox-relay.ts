@@ -28,13 +28,19 @@ export function relayToInbox(
   targetId: string,
   message: Record<string, unknown>,
   onFirstSend?: () => void,
+  opts: { once?: boolean } = {},
 ): void {
   if (!targetId) return;
   if (typeof WebSocket === "undefined" || typeof location === "undefined") return;
   try {
     const ws = new WebSocket(signalingWsUrl());
     const text = JSON.stringify(message);
-    const delays = [0, 1500, 4000, 9000];
+    // 1824i: `once` schickt GENAU EINMAL. Die Wiederholungen unten sind für
+    // Nachrichten gebaut, die keinen zweiten Anlauf haben; wo der Absender die
+    // Sache ohnehin erneut versucht (Quittung der Kind→Verwalter-Bridge), wären
+    // sie ein zweiter Wiederversuch neben dem gebauten und damit genau das
+    // Muster, das dort keiner sehen soll.
+    const delays = opts.once ? [0] : [0, 1500, 4000, 9000];
     const timers: ReturnType<typeof setTimeout>[] = [];
     let firstSent = false;
     const send = () => {

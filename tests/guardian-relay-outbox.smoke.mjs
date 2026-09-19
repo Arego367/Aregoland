@@ -26,6 +26,10 @@
 //  5c) Späte Quittung eines ersetzten Stands trifft den neuen nicht
 //  5d) Ein Verwalter-Gerät meldet sich an → wartende Meldung geht raus
 //  5e) Alt-Einträge ohne relay_id: alte Zustell-Liste gilt nicht
+//  5f) 1824i: Wiederholungen DERSELBEN Anmeldung trommeln nicht, eine NEUE
+//      Anmeldung bedient wieder — auch ein Gerät, dessen Quittung noch aussteht
+//  5g) 1824i: Eine neue Leitung räumt, was als „Quittung unterwegs" galt
+//  11) 1824i: Ein von der 20-s-Drossel geschluckter Weck-Ruf wird nachgeholt
 //   6) Konstante Umschlag-Zahl: Nachreichung sieht auf der Leitung aus wie frisch
 //   7) Zweitgerät des Verwalters taucht später auf → bekommt die Meldung nach
 //   8) Teilweise unbrauchbarer Schlüssel → nichts wird fälschlich als zugestellt markiert
@@ -269,16 +273,24 @@ ok(sent.length === 1, "Erreichbar → einmal senden");
 await flushGuardianRelayOutbox();
 noteGuardianPresence([guardianPhone.deviceId]);
 await flushGuardianRelayOutbox();
-noteGuardianReturned({ child_id: child.deviceId });
+ok(sent.length === 1, "Solange die Quittung unterwegs sein kann, senden dieselben Anlässe NICHT nochmal");
+// 1824i: Eine ANMELDUNG ist kein „derselbe Anlass" — wer sich gerade angemeldet
+// hat, war beim Versand nicht verbunden und hat ihn sicher nicht bekommen. Sie
+// bedient darum auch ein Gerät, dessen Quittung noch aussteht (Punkt 2 aus
+// 1824i); gegen das Trommeln steht die Kennung je Anmeldung, siehe 5f.
+noteGuardianReturned({ child_id: child.deviceId, pull_id: "anmeldung-5" });
 await flushGuardianRelayOutbox();
-ok(sent.length === 1, "Solange die Quittung unterwegs sein kann, senden weitere Anlässe NICHT nochmal");
+ok(sent.length === 2, "Eine Anmeldung bedient das noch nicht quittierende Gerät erneut");
 beDevice(guardianPhone);
 const ack5 = await ackFrom(guardianPhone, await openGuardianRelay(sent[0].sealed));
 beDevice(child, [guardianPhone.deviceId]);
 await handleGuardianRelayAck(ack5);
 noteGuardianPresence([guardianPhone.deviceId]);
 await flushGuardianRelayOutbox();
-ok(sent.length === 1 && loadGuardianRelays().length === 0, "Nach der Quittung löst nichts mehr Verkehr aus");
+noteGuardianReturned({ child_id: child.deviceId, pull_id: "anmeldung-6" });
+await flushGuardianRelayOutbox();
+ok(sent.length === 2 && loadGuardianRelays().length === 0,
+   "Nach der Quittung löst nichts mehr Verkehr aus — auch keine Anmeldung");
 
 // ── 5b) Falsche Quittungen machen nichts zugestellt ──────────────────────────
 const stranger = await makeDevice();
@@ -323,6 +335,48 @@ ok(sent.length === 0, "Ein Anmelde-Rahmen für ein ANDERES Kind löst nichts aus
 noteGuardianReturned({ child_id: child.deviceId });
 await flushGuardianRelayOutbox();
 ok(sent.length === 1, "Ein Verwalter-Gerät meldet sich an → die wartende Meldung geht raus");
+
+// ── 5f) Kein Trommeln: eine Anmeldung, ein Umschlag ──────────────────────────
+// Gemessen (1824h, Fall 13): `relayToInbox` schickt den Anmelde-Rahmen bis zu 4×
+// in 9 s, und jede Wiederholung löste einen eigenen Lauf aus — ein Gerät, das
+// nicht quittiert, bekam dieselbe Meldung dreimal in 14 s.
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+noteGuardianPresence([]);
+enqueueGuardianRelay(PAYLOAD);
+await flushGuardianRelayOutbox();
+ok(sent.length === 0, "5f: Ausgangslage — niemand erreichbar, nichts geht raus");
+for (const wiederholung of [1, 2, 3, 4]) {
+  noteGuardianReturned({ child_id: child.deviceId, pull_id: "anmeldung-1" });
+  await flushGuardianRelayOutbox();
+  void wiederholung;
+}
+ok(sent.length === 1, "5f: vier Rahmen DERSELBEN Anmeldung → genau EIN Umschlag");
+noteGuardianReturned({ child_id: child.deviceId, pull_id: "anmeldung-2" });
+await flushGuardianRelayOutbox();
+ok(sent.length === 2, "5f: eine NEUE Anmeldung bedient wieder — auch ohne Quittung auf die erste");
+noteGuardianReturned({ child_id: child.deviceId });
+await flushGuardianRelayOutbox();
+ok(sent.length === 3, "5f: ein Rahmen OHNE Kennung (ältere App) wird bedient, statt ausgelassen");
+
+// ── 5g) Eine neue Leitung räumt, was als „Quittung unterwegs" galt ───────────
+// Gemessen (1824h, 15a): nach einem Server-Neustart verbanden beide Seiten neu,
+// die Meldung kam trotzdem nicht — das Gerät galt noch als „wartet auf Quittung",
+// und der Ablauf der Frist sendet selbst nichts.
+clearQueue();
+resetGuardianRelayOnlineState();
+attachWs();
+noteGuardianPresence([guardianPhone.deviceId]);
+enqueueGuardianRelay(PAYLOAD);
+await flushGuardianRelayOutbox();
+ok(sent.length === 1, "5g: der Versand geht an das (vermeintlich) erreichbare Gerät");
+noteGuardianPresence([guardianPhone.deviceId]);           // Antwort auf dieselbe Leitung
+await flushGuardianRelayOutbox();
+ok(sent.length === 1, "5g: auf derselben Leitung bleibt die Quittung unterwegs — kein zweiter Umschlag");
+noteGuardianPresence([guardianPhone.deviceId], { reconnected: true }); // NEUE Leitung
+await flushGuardianRelayOutbox();
+ok(sent.length === 2, "5g: nach dem Neuverbinden geht die Meldung sofort erneut raus");
 
 // ── 5e) Einträge von vor 1824: alte Zustell-Liste gilt nicht als Quittung ────
 localStorage.setItem("aregoland_pending_guardian_relays", JSON.stringify([
@@ -445,6 +499,49 @@ notifyGuardiansOfChildDecision({
 const afterDecision = loadGuardianRelays();
 ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
    "Eigene Meldung des Kindes wartet lokal, bis sie zustellbar ist");
+
+// ── 11) 1824i: Ein von der Drossel geschluckter Weck-Ruf wird nachgeholt ─────
+// `sendWakeup` lässt je ZIEL nur einen Ruf in 20 s durch. Für diese
+// Warteschlange war das ein stiller Ausfall: Wurde ein Gerät kurz zuvor schon
+// gerufen, fiel der Ruf nach Ablauf der Quittungs-Frist ganz aus — gemessen
+// (1824i), und ein zweiter Versuch kam von allein nie. Der Ruf gilt einem Gerät,
+// von dem wir WISSEN, dass es die Meldung nicht hat.
+//
+// Dieser Fall wartet die ECHTEN 20 s ab. Eine gestellte Uhr würde hier nichts
+// beweisen: gemessen werden soll ja genau, dass der Nachschlag die echte Drossel
+// überdauert.
+{
+  const { MESSAGE_WAKEUP_THROTTLE_MS } = await import("../src/app/lib/signal/push-wakeup.ts");
+  const spaetGeraet = await makeDevice();      // eigenes Ziel: keine fremde Drossel
+  beDevice(child, [spaetGeraet.deviceId]);
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify([
+    { deviceId: spaetGeraet.deviceId, displayName: "Papa", publicKeyJwk: spaetGeraet.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  localStorage.setItem(ROSTER_KEY, JSON.stringify({
+    [spaetGeraet.deviceId]: { devices: [{ deviceId: spaetGeraet.deviceId, publicKeyJwk: spaetGeraet.publicKeyJwk, isMain: true, updatedAt: "2026-01-01T00:00:00.000Z" }], updatedAt: "2026-01-01T00:00:00.000Z" },
+  }));
+  clearQueue();
+  resetGuardianRelayOnlineState();
+  attachWs();
+  wakes.length = 0;
+  setGuardianRelayAckWaitForTests(300);
+
+  noteGuardianPresence([]);                    // Stand: offline → Weck-Ruf sofort
+  enqueueGuardianRelay(PAYLOAD);
+  await flushGuardianRelayOutbox();
+  await sleep(80);                              // der Ruf selbst ist best-effort und asynchron
+  ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 1, "11: der erste Weck-Ruf geht raus");
+
+  noteGuardianPresence([spaetGeraet.deviceId]); // Stand sagt jetzt online (in Wahrheit weg)
+  await flushGuardianRelayOutbox();
+  await sleep(1500);                            // Quittungs-Frist läuft ab → Ruf wird gedrosselt
+  ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 1,
+     "11: der zweite Ruf fällt der 20-s-Drossel zum Opfer — noch kein neuer");
+  await sleep(MESSAGE_WAKEUP_THROTTLE_MS + 1500);
+  ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 2,
+     "11: … und wird nachgeholt, sobald die Drossel ihn durchlässt (vorher: fiel ganz aus)");
+  setGuardianRelayAckWaitForTests(60_000);
+}
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

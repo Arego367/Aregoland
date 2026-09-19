@@ -197,22 +197,33 @@ export interface ChildActionHandlers {
   handleGuardianAuditNote: (msg: any) => Promise<void>;
   handleGuardianAuditRebind: (msg: any) => Promise<void>;
   handleGuardianRelay: (msg: any) => void;
-  handleStrangerRequest: (msg: any) => void;
-  handleChildRequestDecision: (msg: any) => void;
-  handleChildCalendarSubscription: (msg: any) => void;
-  handleChildCloudService: (msg: any) => void;
-  handleChildCalendarSubscriptionRequest: (msg: any) => void;
+  /**
+   * 1824i — DIE ZEHN BRIDGE-ZWEIGE SAGEN, OB SIE ABGELEGT HABEN.
+   *
+   * `true` heißt: der Eintrag liegt auf diesem Gerät. `false` heißt: dieser
+   * Zweig hat nichts abgelegt (Pflichtfeld fehlt, Sorte unzulässig, fremdes
+   * Kind, voller Speicher). Daran hängt die Quittung an das Kind — ein „Ja"
+   * ohne Ablage nähme dem Kind die Meldung aus der Warteschlange, obwohl sie
+   * nirgends liegt (**P16**). Der Rückgabewert ist darum keine Höflichkeit,
+   * sondern die Bedingung; wer einen Zweig dazuschreibt, muss sie beantworten,
+   * sonst übersetzt `handleGuardianRelay` nicht.
+   */
+  handleStrangerRequest: (msg: any) => boolean;
+  handleChildRequestDecision: (msg: any) => boolean;
+  handleChildCalendarSubscription: (msg: any) => boolean;
+  handleChildCloudService: (msg: any) => boolean;
+  handleChildCalendarSubscriptionRequest: (msg: any) => boolean;
   handleChildCalendarSubApproved: (msg: any) => Promise<void>;
-  handleChildSpaceJoinRequest: (msg: any) => void;
+  handleChildSpaceJoinRequest: (msg: any) => boolean;
   /** 1714w: Ein betreutes Kind bittet um eine höhere Stufe. */
-  handleChildFskRequest: (msg: any) => void;
+  handleChildFskRequest: (msg: any) => boolean;
   handleChildSpaceJoinApproved: (msg: any) => Promise<void>;
-  handleChildContactScanRequest: (msg: any) => void;
+  handleChildContactScanRequest: (msg: any) => boolean;
   /** 1730: a child under 12 was invited into a group — the guardian decides. */
-  handleChildGroupJoinRequest: (msg: any) => void;
+  handleChildGroupJoinRequest: (msg: any) => boolean;
   handleChildGroupJoinApproved: (msg: any) => Promise<void>;
   /** 1730o: a child under 12 wants to create a group — the guardian decides. */
-  handleChildGroupCreateRequest: (msg: any) => void;
+  handleChildGroupCreateRequest: (msg: any) => boolean;
   handleChildGroupCreateApproved: (msg: any) => Promise<void>;
 }
 
@@ -1241,7 +1252,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleStrangerRequest: ChildActionHandlers['handleStrangerRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
-    if (!childId || !fromId || !isMyChild(childId)) return;
+    if (!childId || !fromId || !isMyChild(childId)) return false;
     const kind = msg.kind === 'call' ? 'call' : 'message';
 
     // 506: Der „Fremde" ist in Wahrheit ein EIGENES Gerät des Verwalters (z.B. der
@@ -1275,7 +1286,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
       }).catch(() => {});
-      return;
+      // 1824i: Hier liegt NICHTS in der Inbox — der Kontakt wird freigegeben
+      // statt vorgelegt. „Abgelegt" ist darum `false`, auch wenn der Fall sauber
+      // behandelt ist. Folgenlos für die Quittung: die Fremd-Anfrage wartet beim
+      // Kind gar nicht und trägt keine `relay_id` (Weg B).
+      return false;
     }
 
     addPendingChildRequest({
@@ -1292,6 +1307,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   // Verwalter: Das eigene Kind (unter 12) hat den Kontakt-Code eines anderen VOR
@@ -1310,7 +1326,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildContactScanRequest: ChildActionHandlers['handleChildContactScanRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
-    if (!childId || !fromId || !isMyChild(childId)) return;
+    if (!childId || !fromId || !isMyChild(childId)) return false;
     addPendingChildRequest({
       childId,
       fromDeviceId: fromId,
@@ -1328,6 +1344,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   // Verwalter: FSK-12-Kind hat eine eingehende Kontakt-Anfrage selbst entschieden
@@ -1342,10 +1359,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildRequestDecision: ChildActionHandlers['handleChildRequestDecision'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
-    if (!childId || !fromId || !isMyChild(childId)) return;
+    if (!childId || !fromId || !isMyChild(childId)) return false;
     const decision: ChildDecisionNotice['decision'] | null =
       ['accepted', 'rejected', 'blocked'].includes(msg.decision) ? msg.decision : null;
-    if (!decision) return;
+    if (!decision) return false;
     const fromName = typeof msg.from_display_name === 'string' && msg.from_display_name
       ? msg.from_display_name : fromId;
     addChildDecisionNotice({ childId, fromDeviceId: fromId, fromDisplayName: fromName, decision });
@@ -1363,6 +1380,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         tag: `aregoland-child-decision-${childId}-${fromId}`,
       }, { screen: 'family' });
     }
+    return true;
   };
 
   // Verwalter: FSK-12-Kind hat einen Raum-Kalender abonniert oder das Abo beendet
@@ -1375,10 +1393,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // einen ausblendbaren Log-Eintrag und löst keinerlei Änderung aus.
   const handleChildCalendarSubscription: ChildActionHandlers['handleChildCalendarSubscription'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    if (!childId || !isMyChild(childId)) return;
+    if (!childId || !isMyChild(childId)) return false;
     const action: 'subscribed' | 'unsubscribed' | null =
       ['subscribed', 'unsubscribed'].includes(msg.action) ? msg.action : null;
-    if (!action) return;
+    if (!action) return false;
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
     const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
     addChildCalendarNotice({ childId, spaceId, spaceName, action });
@@ -1397,6 +1415,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         tag: `aregoland-child-calendar-${childId}-${spaceId}`,
       }, { screen: 'family' });
     }
+    return true;
   };
 
   // Verwalter: Kind (FSK 0/6/12) hat eine eigene externe Cloud angebunden (590b).
@@ -1411,9 +1430,9 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // einen ausblendbaren Log-Eintrag und löst keinerlei Änderung aus.
   const handleChildCloudService: ChildActionHandlers['handleChildCloudService'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
-    if (!childId || !isMyChild(childId)) return;
+    if (!childId || !isMyChild(childId)) return false;
     const provider = typeof msg.provider === 'string' ? msg.provider : '';
-    if (!provider) return;
+    if (!provider) return false;
     const label = typeof msg.label === 'string' && msg.label ? msg.label : '';
     addChildCloudNotice({ childId, provider, label });
 
@@ -1429,6 +1448,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         tag: `aregoland-child-cloud-${childId}-${provider}`,
       }, { screen: 'family' });
     }
+    return true;
   };
 
   // Verwalter: FSK-<12-Kind bittet um Freigabe eines Kalender-Abos (154q —
@@ -1443,7 +1463,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildCalendarSubscriptionRequest: ChildActionHandlers['handleChildCalendarSubscriptionRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
-    if (!childId || !spaceId || !isMyChild(childId)) return;
+    if (!childId || !spaceId || !isMyChild(childId)) return false;
     const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
     addPendingChildCalendarRequest({ childId, spaceId, spaceName });
     showFlashToast(
@@ -1451,6 +1471,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   // Verwalter: FSK-<12-Kind bittet darum, einem Haus beizutreten (1129a —
@@ -1468,7 +1489,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
     const gruenderId = typeof msg.gruender_id === 'string' ? msg.gruender_id : '';
-    if (!childId || !spaceId || !gruenderId || !isMyChild(childId)) return;
+    if (!childId || !spaceId || !gruenderId || !isMyChild(childId)) return false;
     const spaceName = typeof msg.space_name === 'string' && msg.space_name ? msg.space_name : '';
     const sealed = typeof msg.sealed === 'string' ? msg.sealed : '';
     // 1291: Das Pre-Key-Bündel des Kindes nur durchreichen — beurteilt wird es
@@ -1480,6 +1501,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   /**
@@ -1493,17 +1515,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   const handleChildFskRequest: ChildActionHandlers['handleChildFskRequest'] = (msg) => {
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const level = Number(msg.level);
-    if (!childId || !isMyChild(childId)) return;
+    if (!childId || !isMyChild(childId)) return false;
     // Welche Stufen überhaupt zulässig sind, entscheidet die Ablage selbst
     // (`addPendingChildFskRequest`) — hier stünde die Regel ein zweites Mal, und
     // zwei Fassungen laufen auseinander. `null` heißt: die Bitte war keine, die
     // dieser Weg trägt; dann entsteht auch kein Toast.
-    if (!addPendingChildFskRequest({ childId, level })) return;
+    if (!addPendingChildFskRequest({ childId, level })) return false;
     showFlashToast(
       `${getChildDisplayName(childId)} möchte auf Stufe ${level} — zum Prüfen antippen.`,
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   /**
@@ -1519,7 +1542,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const groupId = typeof msg.group_id === 'string' ? msg.group_id : '';
     const inviterId = typeof msg.inviter_id === 'string' ? msg.inviter_id : '';
-    if (!childId || !groupId || !inviterId || !isMyChild(childId)) return;
+    if (!childId || !groupId || !inviterId || !isMyChild(childId)) return false;
     addPendingChildGroupJoinRequest({
       childId,
       groupId,
@@ -1534,6 +1557,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   /**
@@ -1546,13 +1570,14 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const requestId = typeof msg.request_id === 'string' ? msg.request_id : '';
     const groupName = typeof msg.group_name === 'string' ? msg.group_name.trim() : '';
-    if (!childId || !requestId || !groupName || !isMyChild(childId)) return;
-    if (!addPendingChildGroupCreateRequest({ childId, requestId, groupName, members: msg.members })) return;
+    if (!childId || !requestId || !groupName || !isMyChild(childId)) return false;
+    if (!addPendingChildGroupCreateRequest({ childId, requestId, groupName, members: msg.members })) return false;
     showFlashToast(
       `${getChildDisplayName(childId)} möchte eine Gruppe anlegen — zum Prüfen antippen.`,
       'orange',
       { durationMs: 5000, onClick: openFamily },
     );
+    return true;
   };
 
   // Verwalter: verschlossene Kind→Verwalter-Bridge öffnen (812). Bis 812 kamen die
@@ -1589,37 +1614,51 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianIn(relayKind(inner), 'unsealed');
       const payload = { ...inner, child_id: outerChildId };
       const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
-      switch (inner.t) {
-        case 'stranger_request': handleStrangerRequest(payload); break;
-        case 'child_request_decision': handleChildRequestDecision(payload); break;
-        case 'child_calendar_subscription': handleChildCalendarSubscription(payload); break;
-        case 'child_cloud_service_added': handleChildCloudService(payload); break;
-        case 'calendar_subscription_request': handleChildCalendarSubscriptionRequest(payload); break;
-        case 'space_join_request': handleChildSpaceJoinRequest(payload); break;
-        case 'fsk_request': handleChildFskRequest(payload); break;
-        case 'contact_scan_request': handleChildContactScanRequest(payload); break;
-        case 'group_join_request': handleChildGroupJoinRequest(payload); break;
-        case 'group_create_request': handleChildGroupCreateRequest(payload); break;
-        default: logGuardianIn(relayKind(inner), 'unknown_kind'); break;
-      }
-      // Der eine Grund, den diese Stelle SICHER kennt: die Zweige oben nehmen
-      // nur eigene Kinder. „Abgelegt" behauptet sie nicht — ein Zweig kann auch
-      // an einem fehlenden Pflichtfeld oder am vollen Speicher still verwerfen,
-      // und das steht hier nicht fest. Was wirklich lag, sagt die Quittungs-
-      // Zeile darunter, die dieselbe Bedingung prüft wie die Quittung selbst.
+      // 1824i — WAS HIER HERAUSKOMMT, IST DIE BEDINGUNG DER QUITTUNG: hat dieser
+      // Zweig die Meldung wirklich abgelegt? Jeder Zweig antwortet selbst; eine
+      // Sorte, die dieses Gerät nicht kennt, fällt in den `default` und antwortet
+      // NEIN. Vorher stand hier ein `switch` ohne Rückgabe, und quittiert wurde
+      // danach in jedem Fall — gemessen (1824h, 12a/12b): eine unbekannte Sorte
+      // und eine unzulässige Stufen-Bitte wurden quittiert, ohne dass irgendwo
+      // etwas lag, und die Warteschlange des Kindes war danach leer (**P16**).
+      //
+      // Der Riegel ist der Übersetzer, nicht die Aufmerksamkeit: Der Ausdruck
+      // MUSS `boolean` liefern, also muss jeder neue Zweig eine Antwort
+      // zurückgeben. Wer es vergisst, bekommt entweder einen Übersetzungs-Fehler
+      // oder fällt in den `default` — und der sagt NEIN, die Meldung bleibt beim
+      // Kind liegen. Beide Wege sind der sichere Zustand.
+      const abgelegt: boolean = ((): boolean => {
+        switch (inner.t) {
+          case 'stranger_request': return handleStrangerRequest(payload);
+          case 'child_request_decision': return handleChildRequestDecision(payload);
+          case 'child_calendar_subscription': return handleChildCalendarSubscription(payload);
+          case 'child_cloud_service_added': return handleChildCloudService(payload);
+          case 'calendar_subscription_request': return handleChildCalendarSubscriptionRequest(payload);
+          case 'space_join_request': return handleChildSpaceJoinRequest(payload);
+          case 'fsk_request': return handleChildFskRequest(payload);
+          case 'contact_scan_request': return handleChildContactScanRequest(payload);
+          case 'group_join_request': return handleChildGroupJoinRequest(payload);
+          case 'group_create_request': return handleChildGroupCreateRequest(payload);
+          default: logGuardianIn(relayKind(inner), 'unknown_kind'); return false;
+        }
+      })();
       if (!isMyChild(outerChildId)) logGuardianIn(relayKind(inner), 'dropped_not_my_child');
       // 1824: Dem Kind quittieren, dass DIESES Gerät die Meldung hat — sonst gilt
-      // sie dort nie als zugestellt und bleibt in seiner Warteschlange. Nur für
-      // eigene Kinder (derselbe Anker wie in den Zweigen oben) und nur, wenn beim
-      // Ablegen kein Schreibvorgang abgewiesen wurde: eine Quittung für etwas, das
-      // hier nicht liegt, wäre genau das falsche Ja (P16). Die Fremd-Anfrage trägt
-      // keine `relay_id` — sie wartet beim Kind nicht und braucht keine Quittung.
+      // sie dort nie als zugestellt und bleibt in seiner Warteschlange. Seit
+      // 1824i hängt das Ja am ABLEGEN, nicht am Ankommen: `abgelegt` oben, dazu
+      // die eigene Kind-Liste (derselbe Anker wie in den Zweigen) und ein
+      // Schreibvorgang, den der Speicher nicht abgewiesen hat (1445). Die
+      // Fremd-Anfrage trägt keine `relay_id` — sie wartet beim Kind nicht und
+      // braucht keine Quittung.
       const relayId = typeof inner.relay_id === 'string' ? inner.relay_id : '';
-      if (identity && relayId && isMyChild(outerChildId) && localWriteRejections() === rejectionsAtStart) {
+      if (identity && relayId && abgelegt && isMyChild(outerChildId) && localWriteRejections() === rejectionsAtStart) {
         logGuardianIn(relayKind(inner), 'acked');
         void sendGuardianRelayAck(identity, outerChildId, relayId);
       } else if (relayId) {
-        logGuardianIn(relayKind(inner), 'not_acked');
+        // Warum nicht quittiert wird, steht im Protokoll dieses Geräts — dem Kind
+        // geht nichts zurück (**S10**). Es merkt es daran, dass seine Meldung
+        // liegen bleibt und beim nächsten Anlass erneut kommt.
+        logGuardianIn(relayKind(inner), abgelegt ? 'not_acked' : 'not_stored');
       }
     })();
   };

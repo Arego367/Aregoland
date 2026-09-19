@@ -76,11 +76,24 @@
  * ist JETZT online" (unter 469 ist der sichtbare Status immer `null`). Ein Beleg
  * für die Zustellung ist sie nicht mehr.
  *
- * **Kein Trommeln.** Ein Gerät, an das gerade gesendet wurde, bekommt dieselbe
- * Meldung erst wieder, wenn seine Quittung {@link ACK_WAIT_MS} lang ausblieb — dann
- * wird es (bis FSK 6) geweckt, und der NÄCHSTE Anlass sendet erneut. Ein
- * Wiederhol-Timer, der von sich aus sendet, entsteht dadurch nicht. Die Quittung
- * dient allein dieser Warteschlange: sie wird nirgends angezeigt (**P9**, **P16**).
+ * **Kein Trommeln, und das ist gemessen (1824i).** Ein Gerät, an das gerade
+ * gesendet wurde, bekommt dieselbe Meldung von DERSELBEN Art Anlass erst wieder,
+ * wenn seine Quittung {@link ACK_WAIT_MS} lang ausblieb — dann wird es (bis FSK 6)
+ * geweckt, und der nächste Anlass sendet erneut. Ein Wiederhol-Timer, der von
+ * sich aus sendet, entsteht dadurch nicht.
+ *
+ * Zwei Anlässe zählen ausdrücklich NICHT als „derselbe": eine ANMELDUNG eines
+ * Verwalter-Geräts ({@link noteGuardianReturned}) und eine NEUE LEITUNG des
+ * Kindes ({@link noteGuardianPresence} mit `reconnected`). Beide bedeuten, dass
+ * der vorige Versand das Gerät nicht erreicht haben kann; beide bedienen es
+ * darum erneut, auch während seine Quittung noch aussteht. Gegen das Trommeln
+ * steht dort nicht eine Frist, sondern die Kennung je Anmeldung
+ * ({@link seenPullIds}) — sonst zählte jede der bis zu vier Wiederholungen eines
+ * Anmelde-Rahmens als eigener Anlass (gemessen 1824h: dreimal dieselbe Meldung
+ * in 14 s).
+ *
+ * Die Quittung dient allein dieser Warteschlange: sie wird nirgends angezeigt
+ * (**P9**, **P16**), und sie geht genau einmal raus.
  *
  * **Keine Obergrenze — die Menge ist strukturell begrenzt.** Wie bei 483h gibt es
  * weder Anzahl- noch Alters-Deckel; die Wachstums-Bremse ist der Dedupe-Schlüssel
@@ -94,7 +107,7 @@
 import { loadIdentity, getVerwalter, getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { sendWakeup } from "@/app/lib/signal/push-wakeup";
+import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
@@ -180,13 +193,26 @@ let ackWaitMs = ACK_WAIT_MS;
 const awaitingAck = new Map<string, Map<string, number>>();
 
 /**
- * 1824: Meldet sich ein Verwalter-Gerät an, NACHDEM an es gesendet wurde, hat es
- * diesen Versand sicher nicht bekommen — es war ja nicht verbunden. Welches Gerät
- * sich meldet, sagt der Rahmen nicht; darum darf ein Anmelde-Rahmen an ein Gerät,
- * dessen Quittung noch aussteht, erneut senden, sobald der Versand so alt ist.
- * Kürzer wäre ein Doppel an ein Gerät, das nur langsam quittiert.
+ * 1824i — WELCHE ANMELDUNGEN SCHON BEDIENT SIND. Der Anmelde-Rahmen eines
+ * Verwalter-Geräts reist über `relayToInbox` und kommt darum bis zu VIERMAL an
+ * (0, 1,5, 4 und 9 s). Bis 1824i löste jede Wiederholung einen eigenen Lauf aus,
+ * und ein Gerät, das nicht quittierte, bekam dieselbe Meldung dreimal in 14 s
+ * (gemessen 1824h, Fall 13) — genau das Trommeln, das der Kopf dieser Datei
+ * ausschließt.
+ *
+ * Unterschieden wird an der Kennung, die das Verwalter-Gerät je ANMELDUNG einmal
+ * würfelt (`pull_id`, {@link noteGuardianReturned}): dieselbe Kennung ist eine
+ * Wiederholung und wird übergangen, eine neue ist eine neue Anmeldung und wird
+ * bedient. Eine Zeit-Schwelle könnte das nicht leisten — sie würde entweder die
+ * Wiederholungen durchlassen oder ein ZWEITES Gerät verschlucken, das kurz nach
+ * dem ersten zurückkommt.
+ *
+ * Der Vorrat ist klein und rollt: ein Rahmen, der älter ist als diese Liste, wird
+ * noch einmal bedient. Das kostet ein Doppel beim Verwalter, nie eine verlorene
+ * Meldung.
  */
-const RETURN_RESEND_AFTER_MS = 2_000;
+const seenPullIds: string[] = [];
+const PULL_ID_MEMORY = 20;
 
 function newRelayId(): string {
   const bytes = new Uint8Array(12);
@@ -396,8 +422,21 @@ export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean 
  * Anwesenheits-Pfad (`auth_ok` / `presence_update`) mit ALLEN gerade online
  * belegten Zielen — wer nicht dabei ist, gilt ab jetzt als offline.
  */
-export function noteGuardianPresence(onlineDeviceIds: string[]): void {
+export function noteGuardianPresence(
+  onlineDeviceIds: string[],
+  opts: { reconnected?: boolean } = {},
+): void {
   onlineNow = new Set(onlineDeviceIds.filter(Boolean));
+  // 1824i — EINE FRISCHE LEITUNG RÄUMT, WAS ANGEBLICH UNTERWEGS WAR. Auf eine
+  // Quittung zu warten heißt: sie kann noch kommen. Über die ALTE Leitung kann
+  // sie das nicht — war das Kind weg, hat der Server sie ins Leere gereicht
+  // (**S2**, er puffert nichts). Stehen zu lassen, was vor dem Abriss unterwegs
+  // war, hielt das Gerät weiter für bedient: gemessen (1824h, 15a) kam die
+  // Meldung nach einem Server-Neustart und beidseitigem Neuverbinden in 15 s
+  // nicht an, obwohl beide Seiten wieder da waren. `auth_ok` ist der einzige
+  // Anlass, der eine neue Leitung bedeutet; die Antwort auf ein eigenes
+  // `update_presence` läuft über dieselbe Leitung und räumt darum nichts.
+  if (opts.reconnected) awaitingAck.clear();
   void flushGuardianRelayOutbox();
 }
 
@@ -413,9 +452,20 @@ export function noteGuardianPresence(onlineDeviceIds: string[]): void {
  * verankerten Verwalter-Geräte — dieselbe Wirkung, die er an
  * `handleGuardianPullChildState` schon hat.
  */
-export function noteGuardianReturned(msg: { child_id?: unknown }): void {
+export function noteGuardianReturned(msg: { child_id?: unknown; pull_id?: unknown }): void {
   const identity = loadIdentity();
   if (!identity?.deviceId || msg?.child_id !== identity.deviceId) return;
+  // Wiederholungen derselben Anmeldung übergehen ({@link seenPullIds}). Ein
+  // Rahmen OHNE Kennung kommt von einer älteren App-Fassung; er wird bedient,
+  // sonst erreichte ein solches Gerät seine wartende Meldung nie (**P18**) —
+  // dann bleibt es beim alten Bild: bis zu vier Läufe, aber keine verlorene
+  // Meldung.
+  const pullId = typeof msg?.pull_id === "string" ? msg.pull_id : "";
+  if (pullId) {
+    if (seenPullIds.includes(pullId)) return;
+    seenPullIds.push(pullId);
+    while (seenPullIds.length > PULL_ID_MEMORY) seenPullIds.shift();
+  }
   void flushGuardianRelayOutbox({ anyGuardianBack: true });
 }
 
@@ -462,13 +512,18 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     // Wer hat den Stand noch nicht quittiert — und von denen: an wen lohnt ein
     // Versand jetzt? Nicht an ein Gerät, dessen Quittung gerade unterwegs sein kann.
     const inFlight = awaitingAck.get(item.relayId) ?? new Map<string, number>();
-    const now = Date.now();
     const missing = recipients.filter((r) => !item.deliveredTo.includes(r.deviceId));
-    const reachable = missing.filter((r) => {
-      const sentAt = inFlight.get(r.deviceId);
-      if (anyGuardianBack) return sentAt === undefined || now - sentAt >= RETURN_RESEND_AFTER_MS;
-      return sentAt === undefined && onlineNow.has(r.deviceId);
-    });
+    // Bei einer ANMELDUNG zählt die ausstehende Quittung nicht: Wer sich gerade
+    // angemeldet hat, war beim letzten Versand nicht verbunden und hat ihn
+    // sicher nicht bekommen — und WELCHES Gerät sich meldet, sagt der Rahmen
+    // nicht. Bedient wird darum jedes Gerät, das noch nicht quittiert hat; die
+    // Wiederholungen derselben Anmeldung fängt {@link noteGuardianReturned} ab,
+    // nicht eine Frist hier (1824i, vorher `RETURN_RESEND_AFTER_MS`).
+    const reachable = missing.filter((r) =>
+      anyGuardianBack
+        ? true
+        : !inFlight.has(r.deviceId) && onlineNow.has(r.deviceId),
+    );
 
     if (reachable.length) {
       // Verschlossen wird für ALLE bekannten Verwalter-Geräte, nicht nur für die
@@ -544,16 +599,38 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
   }
 }
 
-/** Inhaltsfreier Weck-Ruf an Verwalter-Geräte — nur bis FSK 6 (873s), best-effort. */
+/**
+ * Inhaltsfreier Weck-Ruf an Verwalter-Geräte — nur bis FSK 6 (873s), best-effort.
+ *
+ * 1824i — EIN GESCHLUCKTER WECK-RUF WIRD NACHGEHOLT. `sendWakeup` drosselt je
+ * ZIEL auf einen Ruf in {@link MESSAGE_WAKEUP_THROTTLE_MS} und antwortet sonst
+ * mit `'gedrosselt'`. Für diese Warteschlange war das ein stiller Ausfall:
+ * gemessen (1824i) fiel der Ruf nach Ablauf der Quittungs-Frist ganz aus, wenn
+ * dasselbe Gerät kurz zuvor schon einmal gerufen worden war — und ein zweiter
+ * Versuch kam von allein nie. Der Ruf hier gilt einem Gerät, von dem wir WISSEN,
+ * dass es die Meldung nicht hat; er wird darum genau einmal nachgeholt, sobald
+ * die Drossel ihn sicher wieder durchlässt. Ein zweiter Nachschlag entsteht
+ * nicht: `nachholen` schaltet ihn ab.
+ */
 function wakeGuardianDevices(
   identity: NonNullable<ReturnType<typeof loadIdentity>>,
   deviceIds: string[],
+  nachholen = true,
 ): void {
   if (!deviceIds.length || guardianNotifyTier() !== "wake") return;
   try {
     const key = getSigningKey(identity);
     for (const id of deviceIds) {
-      void sendWakeup(identity.deviceId, key, id, identity.publicKeyJwk, "family");
+      void sendWakeup(identity.deviceId, key, id, identity.publicKeyJwk, "family").then((ergebnis) => {
+        if (ergebnis !== "gedrosselt" || !nachholen) return;
+        setTimeout(() => {
+          // Nur, wenn das Gerät die Meldung immer noch nicht quittiert hat.
+          const offen = loadItems().some(
+            (i) => !i.deliveredTo.includes(id),
+          );
+          if (offen) wakeGuardianDevices(identity, [id], false);
+        }, MESSAGE_WAKEUP_THROTTLE_MS);
+      }).catch(() => { /* Wecken ist best-effort */ });
     }
   } catch {
     /* Wecken ist best-effort — nie den Flush der Warteschlange gefährden. */
@@ -611,7 +688,13 @@ export async function sendGuardianRelayAck(
   relayId: string,
 ): Promise<void> {
   const message = await buildGuardianRelayAck(identity, childId, relayId);
-  if (message) relayToInbox(childId, message);
+  // 1824i: EINMAL. `relayToInbox` wiederholt sonst bis 9 s (vier Rahmen je
+  // Quittung, gemessen 1824h) — nötig ist das nur, wo es keinen zweiten Anlauf
+  // gibt. Hier gibt es ihn: Geht die Quittung verloren, bleibt die Meldung beim
+  // Kind liegen und kommt beim nächsten Anlass erneut, und dieses Gerät
+  // quittiert erneut. Der Wiederholer wäre also ein zweiter Wiederversuch neben
+  // dem gebauten.
+  if (message) relayToInbox(childId, message, undefined, { once: true });
 }
 
 /** Der Rahmen der Quittung — getrennt vom Versand, damit er ohne Browser messbar ist. */
