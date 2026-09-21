@@ -20,12 +20,14 @@ import {
   loadGuardianDeliveries,
   sendGuardianDeliveryAck,
   handleGuardianDeliveryAck,
+  flushGuardianDeliveries,
   settingDeliveryKey,
   calendarDeliveryKey,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
   groupCreateDeliveryKey,
 } from '@/app/lib/guardian-delivery-outbox';
+import { auditNoteDeliveryKey } from '@/app/lib/guardian-audit-notify';
 
 export type Variant = 'real' | 'handmade' | 'legacy-ac';
 
@@ -65,6 +67,28 @@ function websocketStub(): { frames: Record<string, unknown>[]; restore: () => vo
 }
 
 /**
+ * Waits until the stub has caught a frame of this type — up to `maxMs`.
+ *
+ * NOT a wait for a healthy state: what is waited for is that the ack LEFT at
+ * all, which is the precondition of the measurement, never its result. A fixed
+ * 50 ms was too short for the FIRST relay of a fresh page (measured: `frameSeen`
+ * false on the first call, true on every one after it in the same page) — that
+ * is warm-up, and a rig that trips over it measures its own start, not the app.
+ */
+async function warteAufRahmen(
+  frames: Record<string, unknown>[],
+  typ: string,
+  maxMs = 3000,
+): Promise<Record<string, unknown> | undefined> {
+  const bis = Date.now() + maxMs;
+  for (;;) {
+    const treffer = frames.find((m) => m.type === typ);
+    if (treffer || Date.now() > bis) return treffer;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/**
  * An identity whose id does not fall CHARACTER-FOR-CHARACTER out of its key.
  *
  *  - `legacy-ac`: the stock format from before task 376 — the same 12 hash bytes,
@@ -99,7 +123,13 @@ const KINDS: Record<string, string> = {
   spacejoin: spaceJoinDeliveryKey('haus-1'),
   groupjoin: groupJoinDeliveryKey('gruppe-1'),
   groupcreate: groupCreateDeliveryKey('wunsch-1'),
+  // 1949: the five kinds WITHOUT a second clearing path (measured in 1949c).
+  // The signed child report (1707ac) carries only profile, settings and
+  // contacts — for these the ack is the only routine way out.
+  auditnote: auditNoteDeliveryKey('verknuepft', '2026-01-01T00:00:00.000Z'),
 };
+
+export const KIND_NAMES = Object.keys(KINDS);
 
 /**
  * Drives one kind through: the guardian holds a delivery, the child acks with the
@@ -123,10 +153,9 @@ export async function measure(variant: Variant, kind: keyof typeof KINDS = 'sett
 
     const { frames, restore } = websocketStub();
     await sendGuardianDeliveryAck(identity, guardianId, key);
-    await new Promise((r) => setTimeout(r, 50));
+    const ack = await warteAufRahmen(frames, 'guardian_delivery_ack');
     restore();
 
-    const ack = frames.find((m) => m.type === 'guardian_delivery_ack');
     if (ack) await handleGuardianDeliveryAck(ack);
 
     const derived = await deriveDeviceIdFromJwk(identity.publicKeyJwk as JsonWebKey);
@@ -139,6 +168,96 @@ export async function measure(variant: Variant, kind: keyof typeof KINDS = 'sett
       after: loadGuardianDeliveries().length,
       warnings,
       frameSeen: !!ack,
+    };
+  } finally {
+    console.warn = realWarn;
+  }
+}
+
+/**
+ * The BACKLOG question (cover sheet 1949, step D point 2): an entry that has been
+ * held all along BECAUSE its ack was discarded — does it drain by itself after
+ * the repair, or does it stay stuck forever because no new ack ever comes for it?
+ *
+ * The run starts IN THE BROKEN STATE, it does not converge into a healthy one
+ * first: the entry is enqueued and then acked three times through the arithmetic
+ * of the finding (`derived !== childId`, replicated here byte for byte), which
+ * leaves it standing every time. Only then does the repaired handler get the very
+ * next ack — nothing else is done in between, no extra nudge, no re-enqueue.
+ *
+ * Measured in between: whether a NEW ack occasion recurs at all
+ * (`flushGuardianDeliveries` relays the held entry again → the child acks again).
+ * If it did not, the entry would hang even with a correct check.
+ *
+ * Asserted at the end is the WHOLE state, not just that something arrived: the
+ * entry under test is gone, and the second child's entry, which nobody acked, is
+ * untouched — a repair that clears too much would look like a success otherwise.
+ */
+export interface BacklogMeasurement {
+  /** The old arithmetic really does discard this pair (the finding itself). */
+  oldCheckDiscards: boolean;
+  /** After three discarded acks: still held. */
+  heldAfterOldChecks: number;
+  /** Does a new ack occasion recur? The flush relays the held entry again. */
+  reRelayed: boolean;
+  /** After the repaired handler saw the next ack. */
+  heldAfterRepairedAck: number;
+  /** The keys still held at the end — the whole end state. */
+  remainingKeys: string[];
+  warnings: string[];
+}
+
+export async function measureBacklog(kind: keyof typeof KINDS = 'calendar'): Promise<BacklogMeasurement> {
+  localStorage.clear();
+  const warnings: string[] = [];
+  const realWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(' ')); };
+
+  const guardianId = 'a'.repeat(24);
+  const key = KINDS[kind];
+  try {
+    const identity = await handmadeIdentity(true);
+    const otherChild = await handmadeIdentity(true);
+
+    enqueueGuardianDelivery(identity.deviceId, key, { type: 'child_settings_update', from: guardianId });
+    enqueueGuardianDelivery(otherChild.deviceId, KINDS.groupjoin, { type: 'child_settings_update', from: guardianId });
+
+    // ── The broken state: three acks, each thrown away by the old arithmetic ──
+    const derived = await deriveDeviceIdFromJwk(identity.publicKeyJwk as JsonWebKey);
+    const oldCheckDiscards = derived !== identity.deviceId;
+    for (let i = 0; i < 3; i++) {
+      const { frames, restore } = websocketStub();
+      await sendGuardianDeliveryAck(identity, guardianId, key);
+      const ack = await warteAufRahmen(frames, 'guardian_delivery_ack');
+      restore();
+      // The check of the finding, replicated: the ack is seen and dropped.
+      if (ack && (await deriveDeviceIdFromJwk(ack.child_public_key_jwk as JsonWebKey)) !== ack.child_id) continue;
+      await handleGuardianDeliveryAck(ack as Record<string, unknown>);
+    }
+    const heldAfterOldChecks = loadGuardianDeliveries().length;
+
+    // ── Does a new ack occasion recur at all? ────────────────────────────────
+    const flushStub = websocketStub();
+    await flushGuardianDeliveries(identity.deviceId);
+    const erneut = await warteAufRahmen(flushStub.frames, 'child_settings_update');
+    flushStub.restore();
+    const reRelayed = !!erneut;
+
+    // ── The repaired handler, on the very next ack ───────────────────────────
+    const { frames, restore } = websocketStub();
+    await sendGuardianDeliveryAck(identity, guardianId, key);
+    const ack = await warteAufRahmen(frames, 'guardian_delivery_ack');
+    restore();
+    if (ack) await handleGuardianDeliveryAck(ack);
+
+    const rest = loadGuardianDeliveries();
+    return {
+      oldCheckDiscards,
+      heldAfterOldChecks,
+      reRelayed,
+      heldAfterRepairedAck: rest.filter((i) => i.childId === identity.deviceId).length,
+      remainingKeys: rest.map((i) => `${i.childId}|${i.key}`),
+      warnings,
     };
   } finally {
     console.warn = realWarn;

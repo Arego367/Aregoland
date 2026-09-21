@@ -17,7 +17,8 @@
 
 import type { LocalSignalBundle } from './key-manager';
 import { canonicalBundleString } from './key-manager';
-import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from '@/app/auth/crypto';
+import { verifyAnyIdentitySignature } from '@/app/auth/crypto';
+import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 
 const DB_NAME = 'aregoland-signal-peer-bundles';
 const DB_VERSION = 1;
@@ -73,12 +74,9 @@ export async function verifyPeerBundle(
   if (!bundle || bundle.v !== 1) return false;
   if (bundle.deviceId !== expectedDeviceId) return false;
   if (!publicKeyJwk) return false;
-  try {
-    const derived = await deriveDeviceIdFromJwk(publicKeyJwk);
-    if (derived !== expectedDeviceId) return false;
-  } catch {
-    return false;
-  }
+  // 1949: the canonical answer to „does this key belong to this id" — a raw
+  // comparison of the derived string reads a format difference as a foreign key.
+  if (!(await isKeySelfCertifying(expectedDeviceId, publicKeyJwk))) return false;
   const { accountSig, ...unsigned } = bundle;
   if (typeof accountSig !== 'string') return false;
   try {

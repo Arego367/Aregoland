@@ -46,6 +46,7 @@
 import { type UserIdentity, loadIdentity, getEudiHash, ensureEudiHashRegistered } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
 import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { newAckNonce, rememberAckNonce, ackProof, judgeAck, DEVICE_ADD_ACK_DOMAIN } from "@/app/lib/pairing-ack-proof";
@@ -104,17 +105,16 @@ export function deviceIdHex(id: string): string | null {
 }
 
 /**
- * Prüft, ob `claimedId` der volle 96-Bit-Fingerabdruck von `derivedFullId` ist
- * (24 Hex, exakte Gleichheit) — spiegelt `deviceIdSelfCertifies` des Servers.
- * Damit kann kein fremder Schlüssel zu einer behaupteten ID untergeschoben werden.
+ * Checks whether `claimedId` is the full 96-bit fingerprint of `derivedFullId`
+ * (24 hex, both sides normalised) — mirrors `deviceIdSelfCertifies` of the
+ * server. With it no foreign key can be slipped under a claimed id.
+ *
+ * 1949: the arithmetic no longer stands here but in `learned-identity-keys.ts`,
+ * beside `isKeySelfCertifying` — one question, one answer. Re-exported under the
+ * old name so the callers that already derived the id for another reason (the
+ * curve check in `deriveDeviceIdFromJwk`) stay untouched.
  */
-export function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolean {
-  const derived = deviceIdHex(derivedFullId);
-  const claimed = deviceIdHex(claimedId);
-  if (!derived || !claimed) return false;
-  if (claimed.length !== 24) return false;
-  return derived === claimed;
-}
+export { deviceIdSelfCertifies };
 
 /** base64url (ohne Padding) ↔ rohe Bytes — kein `+`/`/`/`=`, damit der Code als
  *  eine Zeile sauber in QR (Byte-Modus) UND in das Einfüge-Feld passt. */

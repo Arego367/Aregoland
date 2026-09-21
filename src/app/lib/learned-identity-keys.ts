@@ -96,31 +96,48 @@ export function deviceIdHex(id: string): string {
 }
 
 /**
- * 454r: Prüft self-zertifizierend, ob `jwk` zur behaupteten Arego-ID `deviceId`
- * gehört — der Fingerabdruck des Schlüssels MUSS die ID ergeben
- * (`deriveDeviceIdFromJwk`), normalisiert über `deviceIdHex`, und nur volle
- * 96-Bit-IDs (24 Hex) gelten als selbst-zertifizierend (spiegelt server.js
- * `deviceIdSelfCertifies`). Rein lokale Rechnung — kein Netz, die Gegenseite
- * muss nicht online sein. Liefert false bei Abweichung, zu kurzer/legacy-ID
- * (48-Bit / `AC-`) oder nicht-importierbarem Schlüssel.
+ * The arithmetic behind „does this key belong to this id", on two already
+ * derived/claimed strings: both sides normalised through {@link deviceIdHex},
+ * and only full 96-bit ids (24 hex) count as self-certifying — mirrors
+ * `deviceIdSelfCertifies` in server.js. The earlier 48-bit ids are switched off
+ * with the server anchor (374).
  *
- * Die EINE Stelle, die „passt dieser Schlüssel zu dieser ID?" beantwortet —
- * genutzt vom Live-Lernen (`learnIdentityKeyFromPresence`) UND vom Anlegen eines
- * Kontakts aus einer Kontakt-Karte (QR / Kurzcode / Sym-Pairing / Anfrage / Link
- * / contact_reverse, 454r). Da die Arego-ID der Fingerabdruck des Schlüssels ist,
- * kann ein bösartiger Server so keinen fremden Schlüssel unter fremder ID
- * unterschieben (Erstkontakt-/ECDH-Fenster aus 454e/g/p, hier schon beim Anlegen).
+ * 1949: this lives HERE, beside {@link isKeySelfCertifying}, so the app holds
+ * ONE arithmetic for the question and not two. `device-pairing.ts` re-exports it
+ * for the callers that already derived the id for another reason (curve check on
+ * import) — same answer, other door. A raw `derived !== claimedId` is none of
+ * those doors: it reads a FORMAT difference as a key mismatch, which is exactly
+ * what discarded the guardian's acks (1949, finding from 1707ai).
+ */
+export function deviceIdSelfCertifies(derivedFullId: string, claimedId: string): boolean {
+  const derived = deviceIdHex(derivedFullId);
+  const claimed = deviceIdHex(claimedId);
+  return !!derived && claimed.length === 24 && derived === claimed;
+}
+
+/**
+ * 454r: Checks self-certifying whether `jwk` belongs to the claimed Arego id
+ * `deviceId` — the key's fingerprint MUST yield the id
+ * (`deriveDeviceIdFromJwk`), judged by {@link deviceIdSelfCertifies}. Purely
+ * local arithmetic — no network, the other side need not be online. Returns
+ * false on a mismatch, on too short an id (48-bit) or on a key that cannot be
+ * imported.
+ *
+ * THE one place that answers „does this key fit this id?" — used by live
+ * learning (`learnIdentityKeyFromPresence`), by creating a contact from a
+ * contact card (QR / short code / sym pairing / request / link / contact_reverse,
+ * 454r), and since 1949 by every ownership check that has a jwk in hand: the
+ * guardian delivery ack, the contact-revoke ack, the device roster, the contact
+ * device roster, the peer bundle store, the space chat author and the founder
+ * actor proof. Since the Arego id is the key's fingerprint, a malicious server
+ * can put no foreign key under a foreign id (first-contact/ECDH window from
+ * 454e/g/p, here already at creation).
  */
 export async function isKeySelfCertifying(deviceId: string, jwk: JsonWebKey): Promise<boolean> {
   if (!deviceId || !jwk || typeof jwk !== 'object') return false;
   try {
     const { deriveDeviceIdFromJwk } = await import('@/app/auth/crypto');
-    const derived = deviceIdHex(await deriveDeviceIdFromJwk(jwk));
-    const claimed = deviceIdHex(deviceId);
-    // 374: Nur noch volle 96-Bit-IDs (24 Hex) gelten als selbst-zertifizierend —
-    // exakte Gleichheit (spiegelt server.js deviceIdSelfCertifies). Die früheren
-    // 48-Bit-IDs sind mit dem Wegfall des Server-Ankers abgeschaltet.
-    return !!derived && claimed.length === 24 && derived === claimed;
+    return deviceIdSelfCertifies(await deriveDeviceIdFromJwk(jwk), deviceId);
   } catch {
     return false;
   }

@@ -84,6 +84,7 @@
  */
 
 import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature } from "@/app/auth/crypto";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountKeyLineage, getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import {
@@ -528,9 +529,10 @@ export async function primeOwnFounderActor(groupId: string): Promise<FounderActo
   const me = loadIdentity();
   if (!me?.deviceId) return "unprovable";
   // Vor der Beglaubigungs-Frage: einem alten Gerät hülfe die Geste nicht.
-  let selfCertifying = false;
-  try { selfCertifying = !!me.publicKeyJwk && await deriveDeviceIdFromJwk(me.publicKeyJwk) === me.deviceId; }
-  catch { selfCertifying = false; }
+  // 1949: the canonical answer. The raw comparison that stood here called a
+  // stock device „old" merely because its id carries the same 96 bits in `AC-`
+  // groups — that is a format, not an old 48-bit id.
+  const selfCertifying = !!me.publicKeyJwk && await isKeySelfCertifying(me.deviceId, me.publicKeyJwk);
   if (!selfCertifying) return "old-device-id";
   const proof = await buildFounderActorProof(groupId);
   if (proof) await absorbFounderActorProof(proof);
@@ -676,9 +678,11 @@ export async function verifyGroupActorProof(proof: unknown): Promise<string | nu
     // niemandem, sie wird gerechnet.
     const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
     if (!actorDeviceId) return null;
-    // Ein Beleg über sich selbst sagt nichts — dort greift der geräte-genaue
-    // Vergleich ohnehin, und so bleibt der Beleg auf seinen einen Zweck begrenzt.
-    if (proof.memberId === actorDeviceId) return null;
+    // A proof about itself says nothing — there the device-exact comparison
+    // bites anyway, and so the proof stays bounded to its one purpose. 1949:
+    // asked through the canonical answer, so a `memberId` in the `AC-` format
+    // cannot slip past this bar by its spelling alone.
+    if (await isKeySelfCertifying(proof.memberId, proof.actorIdentityPublicKeyJwk)) return null;
     // Glied 1: die Mitglieds-Kennung hasht zu ihrem Geräte-Schlüssel, und genau
     // der hat diesen Konto-Schlüssel beglaubigt.
     if (!(await verifyAccountKeyCertificate({

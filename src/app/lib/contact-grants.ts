@@ -31,10 +31,10 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import {
   signData,
-  deriveDeviceIdFromJwk,
   verifyAnyIdentitySignature,
   type SigningKey,
 } from "@/app/auth/crypto";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
@@ -366,12 +366,11 @@ export async function handleContactRevokedAck(msg: {
     (p) => p.childId === childId && p.contactId === contactId,
   );
   if (!held) return;
-  // ID↔Schlüssel-Bindung: der gelieferte Schlüssel MUSS das Kind ergeben.
-  let derived: string;
-  try { derived = await deriveDeviceIdFromJwk(childJwk); }
-  catch { return; }
-  if (derived !== childId) {
-    console.warn("[454dc] child_contact_revoked_ack: Schlüssel passt nicht zum Kind — verworfen");
+  // Id↔key binding: the delivered key MUST yield the child. 1949: through the
+  // canonical answer — the raw comparison that stood here judged the FORMAT of
+  // the id, so a stock `AC-` child could never clear its own revoke.
+  if (!(await isKeySelfCertifying(childId, childJwk))) {
+    console.warn("[454dc] child_contact_revoked_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
     return;
   }
   const valid = await verifyAnyIdentitySignature(

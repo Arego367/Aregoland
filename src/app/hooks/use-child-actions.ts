@@ -9,7 +9,7 @@ import {
   acceptGuardianAuditRebind,
 } from "@/app/lib/child-guardian-audit";
 import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear } from "@/app/lib/guardian-audit-notify";
-import { deriveDeviceIdFromJwk, verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
+import { verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -39,7 +39,7 @@ import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
 import { clearChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
-import { deviceIdHex, getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
+import { getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import {
   sendGuardianDeliveryAck,
@@ -391,15 +391,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // selbst-zertifizierend) — rein lokale Rechnung, Gegenseite muss nicht online
     // sein. Fehlt der Schlüssel ganz, bleibt es beim bisherigen Lazy-Lernen (§4.18).
     if (publicKeyJwk) {
-      try {
-        const derived = deviceIdHex(await deriveDeviceIdFromJwk(publicKeyJwk));
-        const claimed = deviceIdHex(contactId);
-        if (!derived || claimed.length !== 24 || derived !== claimed) {
-          console.warn('[454af] child_contact_approved: Kontakt-Schlüssel passt nicht zur Arego-ID — Freigabe verworfen');
-          return false;
-        }
-      } catch {
-        console.warn('[454af] child_contact_approved: Kontakt-Schlüssel nicht prüfbar — Freigabe verworfen');
+      // 1949: the same arithmetic stood here by hand. It was correct — and
+      // exactly the copy that drifts. Now through the one door.
+      if (!(await isKeySelfCertifying(contactId, publicKeyJwk))) {
+        console.warn('[454af] child_contact_approved: Kontakt-Schlüssel passt nicht zur Arego-ID — Freigabe verworfen');
         return false;
       }
       // 478: Schlüssel↔ID ist hier self-zertifizierend bestätigt → als gelernten

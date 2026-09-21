@@ -25,7 +25,7 @@
 
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { loadIdentity, readOwnClusterDevices, setOwnDeviceName } from "@/app/auth/identity";
-import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { getAccountKeyCertSig } from "@/app/lib/account-key-cert";
 import {
   detectOwnDeviceFacts,
@@ -371,9 +371,11 @@ function stampOf(iso: string | undefined): number {
  */
 async function mergeDevice(device: AccountDevice): Promise<boolean> {
   if (!device || !device.deviceId || !device.publicKeyJwk || !device.updatedAt) return false;
-  let fingerprint: string;
-  try { fingerprint = await deriveDeviceIdFromJwk(device.publicKeyJwk); } catch { return false; }
-  if (fingerprint !== device.deviceId) return false; // gefälschter/ungültiger Eintrag
+  // 1949: through the canonical answer (`isKeySelfCertifying`). The raw
+  // comparison that stood here judged the FORMAT of the id, so a stock device
+  // whose id carries the same hash bytes in `AC-` groups could never enter its
+  // own account roster.
+  if (!(await isKeySelfCertifying(device.deviceId, device.publicKeyJwk))) return false; // forged/invalid entry
 
   const map = loadRoster();
   const existing = map[device.deviceId];

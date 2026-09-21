@@ -39,8 +39,8 @@
 // `id` (`spaceChatMessageKey` / `isSpaceChatMessageStored`).
 
 import { NO_NAME, wireName, type ShareableName } from "@/app/lib/shareable-name";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import {
-  deriveDeviceIdFromJwk,
   signData,
   verifyData,
   encryptWithSenderKey,
@@ -563,8 +563,9 @@ export type SpaceChatVerifyResult = "valid" | "invalid" | "unsigned";
 export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<SpaceChatVerifyResult> {
   if (!msg.sig || !msg.senderPublicKeyJwk) return "unsigned";
   try {
-    const derivedId = await deriveDeviceIdFromJwk(msg.senderPublicKeyJwk);
-    if (derivedId !== msg.authorId) return "invalid";
+    // 1949: the canonical answer — a raw comparison of the derived string would
+    // read a mere format difference in the author id as a forged signature.
+    if (!(await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk))) return "invalid";
     const contentHash = await sha256Hex(canonicalContent(msg));
     const payload = signaturePayload({
       senderDeviceId: msg.authorId,
@@ -1131,12 +1132,8 @@ export async function admitToPendingDecrypt(
     authorRoles.some(r => writeRoles.includes(r));
   if (!mayWrite) return "not-writer";
   if (msg.sig && msg.senderPublicKeyJwk) {
-    try {
-      const derived = await deriveDeviceIdFromJwk(msg.senderPublicKeyJwk);
-      if (derived !== msg.authorId) return "key-mismatch";
-    } catch {
-      return "key-mismatch";
-    }
+    // 1949: the canonical answer, see `verifySpaceChatMessage`.
+    if (!(await isKeySelfCertifying(msg.authorId, msg.senderPublicKeyJwk))) return "key-mismatch";
   }
   return "admit";
 }

@@ -7256,6 +7256,34 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen: `prev.alId`-Ausschluss raus -> 2 rot.
   tests/linked-child-al-id-refresh.smoke.mjs
   tests/guardian-delivery-selfprune.smoke.mjs
+  # EINE ANTWORT AUF „GEHOERT DIESER SCHLUESSEL ZU DIESER KENNUNG?" (1949) —
+  #        beim Verwalter standen 17 wortgleiche Zeilen „Schluessel passt nicht
+  #        zum Kind - verworfen": die Quittung des Kindes kam an und wurde beim
+  #        Eigentums-Nachweis weggeworfen. Die Ursache war kein fremder
+  #        Schluessel, sondern eine SCHREIBWEISE — die Pruefung verglich
+  #        `deriveDeviceIdFromJwk(jwk) !== childId` Zeichen fuer Zeichen, waehrend
+  #        eine Bestands-Kennung dieselben 12 Hash-Bytes in `AC-`-Gruppen traegt.
+  #        Fuer Kalender-Abos, Haus- und Gruppen-Beitritte und die Verlaufs-
+  #        Notizen ist diese Quittung der EINZIGE Raeum-Weg (1949c); dort waere es
+  #        still und dauerhaft haengen geblieben. Dritte Runde an derselben
+  #        Mechanik, darum Bauform statt Bolzen (**A20**): die kanonische Antwort
+  #        (`isKeySelfCertifying`) ist jetzt der einzige Weg, die Frage zu
+  #        stellen, und dieser Lauf haelt das fest. Unmoeglich MACHEN geht hier
+  #        nicht ehrlich - `deriveDeviceIdFromJwk` rechnet auch aus, was niemand
+  #        behauptet hat (Konto-Anker, Fingerabdruck-Memo); der Grund steht im
+  #        Kopf der Datei. Rein rechnerisch, kein Browser, kein Netz.
+  #        Gemessen vor dem Eintragen: 10 Laeufe gegen den heilen Stand -> 10x
+  #        gruen, 0x falsch-rot, langsamster Lauf 6,3 s. Gegenprobe - 5 Mutanten,
+  #        jeder einzeln zurueckgedreht und byte-gleich wiederhergestellt: roher
+  #        Vergleich ueber eine Zwischen-Variable (die gemessene Bauform,
+  #        guardian-delivery-outbox) -> 1 rot; roher Vergleich direkt im Ausdruck
+  #        (contact-device-rosters) -> 1; die 24-Hex-Arithmetik ein zweites Mal,
+  #        richtig abgeschrieben (account-devices) -> 1; die Heimat zieht um
+  #        (`isKeySelfCertifying` umbenannt) -> 1; Zwischen-Variable ueber zwei
+  #        Zeilen (space-chats) -> 1. Der Block-Zuschnitt in Punkt 2 ist selbst
+  #        gemessen: ohne ihn meldete der Lauf 8 Fehlalarme (u.a.
+  #        `d.deviceId === self` in identity.ts, eine EIGENSCHAFT ohne Bezug).
+  tests/id-key-binding-one-door.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
   # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender
   # nicht: der Server kann eine ECHT signierte, aber längst WIDERRUFENE Freigabe
@@ -8892,6 +8920,33 @@ echo "Phase 1c gruen (${DAEMON_RUN} Daemon-Smokes)."
 # genau die Schicht, in der Szenario 1 real brach und die ein reiner Logik-Test
 # umgeht. Retries (CI) fangen Rest-Flaky; ein echter Bruch faellt 3x durch → rot.
 PLAYWRIGHT_TESTS=(
+  # DIE QUITTUNG DES KINDES KOMMT AN UND WIRD ANGENOMMEN (1949) — die
+  # Browser-Haelfte zum Waechter oben. Gemessen wird der ECHTE Rahmen: das Kind
+  # sendet ueber `sendGuardianDeliveryAck` durch `relayToInbox`, die WebSocket ist
+  # ein Stub, und was der Stub faengt, geht unveraendert in
+  # `handleGuardianDeliveryAck`. Nichts nachgebaut.
+  #
+  # Beide Richtungen stehen darin, und das ist der Punkt: die Bestands-Kennung im
+  # `AC-`-Format raeumt (der Befund), der ECHT fremde Schluessel (`AC-TEST-…`,
+  # wie `tests/accounts/factory.ts` ihn legt) wird weiter abgewiesen. Dazu die
+  # fuenf Sorten OHNE zweiten Raeum-Weg einzeln (calendar, spacejoin, groupjoin,
+  # groupcreate, Verlaufs-Notiz) und der NACHLAUF: ein Eintrag, der die ganze Zeit
+  # lag, WEIL seine Quittung verworfen wurde, faellt bei der naechsten von allein.
+  # Der Lauf startet dazu im kaputten Zustand (drei Quittungen durch die
+  # Arithmetik des Befunds weggeworfen) statt sich erst in einen heilen zu
+  # drehen, misst dazwischen, dass ein neuer Quittungs-Anlass ueberhaupt
+  # wiederkehrt (der Flush stellt erneut zu), und prueft am Ende den GANZEN
+  # Zustand - der Eintrag des zweiten Kindes, das niemand quittiert hat, liegt
+  # unangetastet da.
+  #
+  # Gemessen vor dem Eintragen: 3 Laeufe gegen den heilen Stand -> 3x gruen
+  # (15 Tests), langsamster 1,1 min mit einem Worker. Gegenprobe - 2 Mutanten,
+  # jeder byte-gleich zurueckgedreht: der rohe Vergleich wieder drin (der
+  # ungeflickte Baum) -> 7 rot (alle fuenf AC-Sorten, die AC-Grundmessung und der
+  # Nachlauf; `real` und `handmade` bleiben gruen, wie sie sollen); die
+  # Eigentums-Pruefung ganz raus -> 1 rot (die hand-gelegte Kennung kommt durch).
+  # Ohne den zweiten waere das gruene Abweisen nichts wert.
+  tests/ack-ownership.spec.ts
   # ANRUF — Smoke (ein Kontext) + Edge-Cases + UI + Signal-Konvergenz
   tests/call-e2e.spec.ts
   tests/call-manager.spec.ts

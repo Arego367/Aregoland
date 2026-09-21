@@ -26,7 +26,7 @@
  * Berechtigung.
  */
 
-import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { verifyRosterAttestation } from "@/app/lib/roster-attestation";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { sanitizeDeviceProfile } from "@/app/lib/device-profile";
@@ -200,7 +200,8 @@ async function keepSelfCertified(devices: AccountDevice[], withProfiles: boolean
   for (const d of devices) {
     if (!d || !d.deviceId || !d.publicKeyJwk) continue;
     try {
-      if (await deriveDeviceIdFromJwk(d.publicKeyJwk) === d.deviceId) {
+      // 1949: the canonical answer, not a raw comparison of the derived string.
+      if (await isKeySelfCertifying(d.deviceId, d.publicKeyJwk)) {
         out.push({
           deviceId: d.deviceId,
           publicKeyJwk: d.publicKeyJwk,

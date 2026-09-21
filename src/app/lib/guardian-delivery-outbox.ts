@@ -35,7 +35,6 @@
 
 import {
   signData,
-  deriveDeviceIdFromJwk,
   verifyAnyIdentitySignature,
   type SigningKey,
 } from "@/app/auth/crypto";
@@ -557,14 +556,14 @@ export async function handleGuardianDeliveryAck(msg: {
     (i) => i.childId === childId && i.key === key,
   );
   if (!held) return;
-  let derived: string;
-  try {
-    derived = await deriveDeviceIdFromJwk(childJwk);
-  } catch {
-    return;
-  }
-  if (derived !== childId) {
-    console.warn("[483h] guardian_delivery_ack: Schlüssel passt nicht zum Kind — verworfen");
+  // 1949: THE one door for „does this key belong to this id" — the raw
+  // `derived !== childId` that stood here read a pure FORMAT difference (an
+  // `AC-` stock id carries the same 12 hash bytes in upper-case groups) as a
+  // foreign key and threw away the child's own receipt. For `calendar:`,
+  // `spacejoin:`, `groupjoin:`, `groupcreate:` and the audit notes this ack is
+  // the ONLY routine clearing path — there it would have hung silently forever.
+  if (!(await isKeySelfCertifying(childId, childJwk))) {
+    console.warn("[483h] guardian_delivery_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
     return;
   }
   const valid = await verifyAnyIdentitySignature(
