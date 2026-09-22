@@ -138,9 +138,16 @@ console.log("\n── Leere Ruhezeiten-Vorgabe ──");
 console.log("\n── Ungültiger Auftrag ──");
 {
   asChild(6);
-  eq(applyGuardianSetting("world", "quatsch", G1), { applied: false, changed: false }, "ungültiger Welt-Modus wird nicht übernommen");
+  // 1979f: Der Rückgabewert trägt seit dem neueren Format ein Feld mehr —
+  // `unknown: true` sagt „nicht übernommen, WEIL diese Fassung es nicht
+  // versteht" und unterscheidet den Fall von einem schlichten Scheitern
+  // (Speicher voll, fremder Umschlag). Darum wird hier auf die drei Felder
+  // geprüft, die diese Karte angehen, statt das ganze Objekt zu vergleichen:
+  // ein Gleichheits-Vergleich auf den GANZEN Rückgabewert wird bei jeder
+  // Erweiterung rot, ohne dass sich das Verhalten geändert hätte.
+  eq(applyGuardianSetting("world", "quatsch", G1), { applied: false, changed: false, unknown: true }, "ungültiger Welt-Modus wird nicht übernommen — und als „nicht verstanden“ erkannt");
   ok(!isGuardianLocked("world"), "…und erzeugt keine Sperre");
-  eq(applyGuardianSetting("language", "xx", G1), { applied: false, changed: false }, "unbekannte Sprache wird nicht übernommen");
+  eq(applyGuardianSetting("language", "xx", G1), { applied: false, changed: false, unknown: true }, "unbekannte Sprache wird nicht übernommen — und als „nicht verstanden“ erkannt");
   ok(!isGuardianLocked("language"), "…und erzeugt keine Sperre");
 }
 

@@ -181,7 +181,8 @@ console.log("\n── applyGuardianSetting('fsk') ──");
     store.clear();
     initFsk();
     const bad = applyGuardianSetting("fsk", JSON.stringify({ level: zuHoch, ts: T1 }));
-    eq(bad, { applied: false, changed: false }, `unerlaubte Stufe ${zuHoch} über Verwalter-Weg → nicht angewendet`);
+    // 1979f: siehe die Notiz beim Welt-Hebel — `unknown: true` gehört zur Aussage.
+    eq(bad, { applied: false, changed: false, unknown: true }, `unerlaubte Stufe ${zuHoch} über Verwalter-Weg → nicht angewendet, als „nicht verstanden“ erkannt`);
     eq(loadFsk().level, 0, `Stufe ${zuHoch} lässt das Kind auf 0`);
   }
 }
@@ -224,7 +225,13 @@ console.log("\n── Welt-Hebel (694) ──");
   eq(sameAgain, { applied: true, changed: false }, "gleicher Welt-Modus erneut: applied, kein Toast");
 
   const badMode = applyGuardianSetting("world", "wild");
-  eq(badMode, { applied: false, changed: false }, "ungültiger Welt-Modus → nicht angewendet");
+  // 1979f: `unknown: true` gehört mit in die Erwartung — es sagt „nicht
+  // übernommen, WEIL diese Fassung es nicht versteht", und genau das
+  // unterscheidet den Fall von einem schlichten Scheitern (voller Speicher,
+  // fremder Umschlag). Ein Paket mit diesem Vermerk wird beim Kind aufgehoben
+  // und nach einem Update übernommen; eines ohne nicht. Hier stehen zu lassen,
+  // was das Verhalten wirklich meint, statt das Feld wegzuprüfen.
+  eq(badMode, { applied: false, changed: false, unknown: true }, "ungültiger Welt-Modus → nicht angewendet, als „nicht verstanden“ erkannt");
 
   // Ab FSK 12 verschwindet der Hebel: gespeicherter "off"/"limited" wird ignoriert.
   saveFsk(eudiAt(12, T2));
