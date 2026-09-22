@@ -1607,10 +1607,10 @@ export function decideLocalApproval(
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return undefined;
   const master = all[idx];
-  // Defense-in-depth (5.60): nur das Urheber-Konto entscheidet. Die belastbare
-  // Fern-Prüfung sitzt in `applyRemoteApprovalDecision` (senderDeviceId ===
-  // invitedBy); dieser lokale Guard hält den Schreibpfad auch für künftige
-  // Aufrufer sauber, statt sich allein auf die UI-Gate zu verlassen.
+  // Defense-in-depth (5.60): only the creator's account decides. The check that
+  // carries on the receiving side is in `applyRemoteApprovalDecision` (the line
+  // against the creator's account, 1967f); this local guard keeps the write path
+  // clean for future callers too, instead of leaning on the UI gate alone.
   if (!master.invitedBy || !ownDeviceIds().has(master.invitedBy)) return undefined;
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
@@ -1657,11 +1657,19 @@ export function decideLocalApproval(
 /**
  * Empfangs-Seite der Urheber-Entscheidung (`task_approval_decision`).
  *
- * Die Absender-Prüfung ist zweistufig (Muster Revoke): der Handler bindet die
- * behauptete `senderDeviceId` an den Transport-Kanal, HIER wird zusätzlich
- * `senderDeviceId === task.invitedBy` erzwungen — nur das Urheber-Konto darf
- * fremde Erledigungen finalisieren. Genau die Lücke der Haus-Variante
- * (Rechte-Prüfung nur in der UI) wird damit NICHT kopiert.
+ * WHO MAY DECIDE is the creator's ACCOUNT, checked in two legs: the handler
+ * binds the claimed `senderDeviceId` to the line, and HERE the line has to
+ * belong provably to the account of the locally stored creator —
+ * `isSenderAccountProven(task.invitedBy, transportPeerId)` (1967f, the shape of
+ * `approvalGuardAllowsDone` and of the list revoke). Genau die Lücke der
+ * Haus-Variante (Rechte-Prüfung nur in der UI) wird damit NICHT kopiert.
+ *
+ * Until 1967f this line compared `senderDeviceId === task.invitedBy` and
+ * claimed that only the creator's account could finalize. The comparison did
+ * not hold that: the id is a packet field, so the creator's second device got
+ * through by writing the creator's id, and was refused when it wrote its own
+ * (measured, 1967g). What keeps another account out is the account check
+ * against the line — then and now.
  *
  * LWW gegen den Mitglieder-`updatedAt`. Betrifft die Entscheidung den EIGENEN
  * Eintrag (konto-weit), wird der Master-Status gespiegelt (`done` inkl.
@@ -1671,7 +1679,7 @@ export function decideLocalApproval(
  */
 export function applyRemoteApprovalDecision(
   taskId: string,
-  senderDeviceId: string,
+  transportPeerId: string | null,
   memberDeviceId: string,
   decision: 'approved' | 'rejected',
   updatedAt: string,
@@ -1682,8 +1690,8 @@ export function applyRemoteApprovalDecision(
   if (idx < 0) return false;
   const master = all[idx];
   if (!master.requiresApproval) return false;
-  // HÄRTUNG (unverändert): nur das Urheber-Konto finalisiert. Gilt auch pro Vorkommen.
-  if (!master.invitedBy || master.invitedBy !== senderDeviceId) return false;
+  // Only the creator's ACCOUNT finalizes — read from the line (see above). Also per occurrence.
+  if (!master.invitedBy || !isSenderAccountProven(master.invitedBy, transportPeerId)) return false;
   const members = (master.invitedMembers ?? []).slice();
   const memberIdx = members.findIndex((m) => m.deviceId === memberDeviceId);
   if (memberIdx < 0) return false;
@@ -1995,18 +2003,32 @@ export function establishedTaskOwner(
  * Ersteller hat sie gelöscht (`origin: 'deleted'`) oder mich entfernt
  * (`origin: 'removed'`). Statt still zu löschen (früheres Verhalten) wird die
  * Aufgabe als entscheidungs-offen markiert (`Task.revoked`) — die UI zeigt den
- * Behalten/Löschen-Banner, identisch zu Listen (817b). Nur der Ersteller selbst
- * (`task.invitedBy === senderDeviceId`; bei geteilten Aufgaben ist `invitedBy`
- * das stabile Ersteller-Gerät und reist auf alle Ersteller-Geräte mit) darf
- * zurückziehen — fremde Revokes werden ignoriert. Ohne lokalen Treffer passiert
- * bewusst NICHTS: die `invitedBy`-Prüfung ist dann unmöglich, und ein beliebiges
- * Mitglied könnte sonst mit einem vorauseilenden Revoke eine noch unterwegs
- * befindliche Einladung vorab blockieren. Idempotent (zweiter Rückzug = No-Op).
- * Der Banner-Zustand reist über den Geräte-Sync auf die eigenen Geräte.
+ * Behalten/Löschen-Banner, identisch zu Listen (817b). Idempotent (zweiter
+ * Rückzug = No-Op). Der Banner-Zustand reist über den Geräte-Sync auf die
+ * eigenen Geräte.
+ *
+ * WHO MAY WITHDRAW is the creator's ACCOUNT, and what carries that is one
+ * check: the line the packet came in on belongs provably to the account of the
+ * locally stored creator, `isSenderAccountProven(task.invitedBy,
+ * transportPeerId)` (1967f) — the shape `handleTaskListInviteRevoke` has had
+ * since 1477. The handler binds the claimed `senderDeviceId` to the same line
+ * beforehand; that is the second leg, and neither replaces the other.
+ *
+ * Until 1967f the check here was `invitedBy === senderDeviceId`, and it held no
+ * barrier: `senderDeviceId` is a field of the packet, so any line of the
+ * creator's account got through by writing the creator's id into it — and the
+ * creator's own second device, which wrote its OWN id, was turned away.
+ * Measured (1967g): lying applied, the truth was refused. A line of another
+ * account is refused both then and now; what stops it is the account check
+ * against the line, not the id comparison.
+ *
+ * Ohne lokalen Treffer passiert bewusst NICHTS: der Ersteller ist dann
+ * unbekannt, und ein beliebiges Mitglied könnte sonst mit einem vorauseilenden
+ * Revoke eine noch unterwegs befindliche Einladung vorab blockieren.
  */
 export function applyRemoteInviteRevoke(
   taskId: string,
-  senderDeviceId: string,
+  transportPeerId: string | null,
   origin: RevokeOrigin,
   deletedAtMs: number,
 ): boolean {
@@ -2014,7 +2036,8 @@ export function applyRemoteInviteRevoke(
   const idx = all.findIndex((t) => t.id === taskId);
   if (idx < 0) return false;
   const target = all[idx];
-  if (target.invitedBy !== senderDeviceId) return false; // fremder Rückzug
+  // Not the creator's account on this line → not a withdrawal (see above).
+  if (!target.invitedBy || !isSenderAccountProven(target.invitedBy, transportPeerId)) return false;
   if (target.revoked && target.revoked.origin === origin) return true; // idempotent
   const next: Task = { ...target, revoked: { origin, at: deletedAtMs }, updatedAt: nowIso() };
   all[idx] = next;

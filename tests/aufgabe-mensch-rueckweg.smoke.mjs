@@ -16,6 +16,16 @@
 //     exactly the shape of S, reached through the same door — measured here so
 //     the door of 1967b does not open onto it.
 //
+//  V. THE WITHDRAWAL (`applyRemoteInviteRevoke`) and
+//  E. THE APPROVAL DECISION (`applyRemoteApprovalDecision`) — the CREATOR side
+//     (1967f). Both compared the packet's claimed `senderDeviceId` with the
+//     stored `invitedBy`. Measured in 1967g on the shipped code: the creator's
+//     second device got through by writing the creator's id, and was refused
+//     when it wrote its own; another account was refused either way, by the
+//     outer line. Now both check the line against the creator's ACCOUNT
+//     (`isSenderAccountProven(invitedBy, line)`), beside the handler's binding
+//     of the claimed id — the shape of `handleTaskListInviteRevoke`.
+//
 // WHO ANSWERED IS READ FROM THE LINE, never from what the packet says about
 // itself (**S17**) — `applyReceivedRsvp` is the form (**A13**).
 //
@@ -43,6 +53,19 @@
 //   M3 report: exact `findIndex` again         D 0 · S 0 · R 4 · C 0   RED
 //   M4 `answererEntries` device-exact          D 3 · S 3 · R 4 · C 0   RED
 //   healed                                     D 0 · S 0 · R 0 · C 0   green
+//
+// The creator side, one line per mutant — M5/M6 restore exactly the shipped
+// form (handler passes the claimed id, apply compares it with `invitedBy`),
+// M7/M8 drop the inner leg to show it is what keeps another account out:
+//
+//   M5 revoke as shipped                       V 2 · E 0   RED
+//   M6 decision as shipped                     V 0 · E 1   RED
+//   M7 revoke without the account check        V 1 · E 0   RED
+//   M8 decision without the account check      V 0 · E 1   RED
+//   healed                                     V 0 · E 0   green
+//
+// M5's second failure is the idempotence check, which needs a first withdrawal
+// from the PC to stand on; it is a consequence, not a second finding.
 //
 // The channel half C stays green under all four — it is not what they touch,
 // and that is the point: the binding was already standing before this build.
@@ -75,7 +98,7 @@ const { clearProvenKinship } = await import("../src/app/lib/group-actor-proof.ts
 const tasks = await import("../src/app/lib/tasks.ts");
 const inv = await import("../src/app/lib/task-invitations.ts");
 
-const fails = { D: 0, S: 0, R: 0, C: 0, setup: 0 };
+const fails = { D: 0, S: 0, R: 0, C: 0, V: 0, E: 0, setup: 0 };
 let half = "setup";
 function ok(cond, msg) {
   if (!cond) { console.error(`FAIL [${half}]:`, msg); fails[half]++; } else console.log(`ok [${half}]:`, msg);
@@ -292,8 +315,81 @@ half = "C";
     "without a line the packet is refused");
 }
 
-const total = fails.D + fails.S + fails.R + fails.C + fails.setup;
-console.log(`\nD ${fails.D} · S ${fails.S} · R ${fails.R} · C ${fails.C} · setup ${fails.setup}`);
+// ── V and E. The creator side (1967f) ─────────────────────────────────────────
+//
+// Here Bea is the CREATOR (`invitedBy` = her phone) and I am a member; Cem is a
+// member of another account. Before 1967f both lines compared the claimed
+// `senderDeviceId` with `invitedBy` — measured in 1967g: the creator's PC got
+// through by writing her phone's id, and was refused when it wrote its own.
+const NAME_ICH = { kind: "plain", value: "Ich" };
+const NAME_CEM2 = { kind: "plain", value: "Cem" };
+function putBeaTask(id, extra = {}, meExtra = {}) {
+  const task = {
+    id, title: id, status: "open", createdAt: T0, updatedAt: T0,
+    invitedBy: beaHandy.deviceId,
+    invitedMembers: [
+      { ...member(beaHandy, NAME_BEA) },
+      { ...member(ich, NAME_ICH), ...meExtra },
+      { ...member(cem1, NAME_CEM2) },
+    ],
+    ...extra,
+  };
+  tasks.saveTasks([...tasks.loadTasks().filter((t) => t.id !== id), task]);
+}
+const revoke = (id, claimed, line) => inv.handleTaskInviteRevoke(
+  { taskId: id, senderDeviceId: claimed.deviceId, origin: "deleted", deletedAt: T1 }, line.deviceId);
+const decide = (id, claimed, line, updatedAt = T1) => inv.handleTaskApprovalDecision(
+  { taskId: id, senderDeviceId: claimed.deviceId, memberDeviceId: ich.deviceId, decision: "approved", updatedAt },
+  line.deviceId);
+
+half = "V";
+{
+  putBeaTask("v1");
+  ok(revoke("v1", beaPc, beaPc) === true && !!readTask("v1").revoked,
+    "the creator's second device, telling the truth, withdraws the task");
+  putBeaTask("v2");
+  ok(revoke("v2", beaHandy, beaHandy) === true && !!readTask("v2").revoked,
+    "the creating device itself still withdraws");
+  putBeaTask("v3");
+  ok(revoke("v3", cem1, cem1) === false && !readTask("v3").revoked,
+    "a member of ANOTHER account does not withdraw it");
+  putBeaTask("v4");
+  ok(revoke("v4", beaHandy, cem1) === false && !readTask("v4").revoked,
+    "not even by claiming the creator's id — the account check against the line holds");
+  const vorher = tasks.loadTasks().length;
+  ok(revoke("v-unknown", beaPc, beaPc) === false && tasks.loadTasks().length === vorher,
+    "no local task, nothing happens (a pre-emptive revoke cannot block an invitation in flight)");
+  putBeaTask("v5");
+  revoke("v5", beaPc, beaPc);
+  const erst = JSON.stringify(readTask("v5"));
+  ok(revoke("v5", beaPc, beaPc) === true && JSON.stringify(readTask("v5")) === erst,
+    "idempotent: the second withdrawal changes nothing");
+}
+
+half = "E";
+{
+  const pending = { pendingApproval: { reportedAt: T0 } };
+  putBeaTask("e1", { requiresApproval: true }, pending);
+  ok(decide("e1", beaPc, beaPc) === true && readTask("e1").invitedMembers[1].status === "done",
+    "the creator's second device, telling the truth, decides the approval");
+  putBeaTask("e2", { requiresApproval: true }, pending);
+  ok(decide("e2", beaHandy, beaHandy) === true, "the creating device itself still decides");
+  putBeaTask("e3", { requiresApproval: true }, pending);
+  ok(decide("e3", cem1, cem1) === false && readTask("e3").invitedMembers[1].status === "open",
+    "a member of ANOTHER account does not decide");
+  putBeaTask("e4", { requiresApproval: true }, pending);
+  ok(decide("e4", beaHandy, cem1) === false && readTask("e4").invitedMembers[1].status === "open",
+    "not even by claiming the creator's id");
+  putBeaTask("e5", {}, pending);
+  ok(decide("e5", beaPc, beaPc) === false,
+    "a task without the approval switch takes no decision (`requiresApproval` unchanged)");
+  putBeaTask("e6", { requiresApproval: true }, { ...pending, updatedAt: T2 });
+  ok(decide("e6", beaPc, beaPc, T1) === false && readTask("e6").invitedMembers[1].status === "open",
+    "an older decision does not overwrite a fresher entry (LWW unchanged)");
+}
+
+const total = fails.D + fails.S + fails.R + fails.C + fails.V + fails.E + fails.setup;
+console.log(`\nD ${fails.D} · S ${fails.S} · R ${fails.R} · C ${fails.C} · V ${fails.V} · E ${fails.E} · setup ${fails.setup}`);
 if (total > 0) {
   console.error(`RED — ${total} failure(s)`);
   process.exit(1);

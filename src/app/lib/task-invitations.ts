@@ -973,7 +973,7 @@ export function handleTaskApprovalDecision(
   if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   return applyRemoteApprovalDecision(
     msg.taskId,
-    msg.senderDeviceId,
+    transportPeerId,
     msg.memberDeviceId,
     msg.decision,
     msg.updatedAt,
@@ -1028,10 +1028,12 @@ export function handleTaskListInviteRevoke(
 }
 
 /**
- * Zusätzlich zur `task.invitedBy`-Prüfung in {@link applyRemoteInviteRevoke}
- * wird der behauptete Absender an den Kanal gebunden — sonst könnte ein
- * beliebiges Mitglied mit `senderDeviceId = invitedBy` die Aufgabe bei allen
- * anderen löschen.
+ * Two legs, neither replacing the other (1967f, the shape of
+ * {@link handleTaskListInviteRevoke}): here the claimed `senderDeviceId` is
+ * bound to the line, and {@link applyRemoteInviteRevoke} checks that the same
+ * line belongs to the account of the locally stored creator. The second leg is
+ * what keeps a member of another account out — a claimed `invitedBy` alone
+ * never carried that (measured, 1967g).
  */
 export function handleTaskInviteRevoke(
   msg: TaskInviteRevokeMessage,
@@ -1040,7 +1042,7 @@ export function handleTaskInviteRevoke(
   if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   return applyRemoteInviteRevoke(
     msg.taskId,
-    msg.senderDeviceId,
+    transportPeerId,
     msg.origin ?? 'deleted',
     Date.parse(msg.deletedAt) || Date.now(),
   );

@@ -6793,8 +6793,12 @@ SMOKE_TESTS=(
   #        invited under; LWW unchanged; an unproven second device of a contact
   #        stays its own entry (S13); and — measured, not taken over — that the
   #        channel binding of all three handlers was already standing.
-  #        HOW RELIABLE: healed green; 4 mutants (M1-M4 in the file's head) each
-  #        RED at its own half, one per handler. Curated: loads app code, needs tsx.
+  #        Since 1967f also the CREATOR side: withdrawal and approval decision
+  #        check the line against the creator's account, so the creator's second
+  #        device is heard when it tells the truth, and another account is kept
+  #        out even when it claims the creator's id.
+  #        HOW RELIABLE: healed green; 8 mutants (M1-M8 in the file's head) each
+  #        RED at its own half. Curated: loads app code, needs tsx.
   tests/aufgabe-mensch-rueckweg.smoke.mjs
   # THE TASK MEANS THE PERSON (1967b — P16, S13, P14). What 1645k did for the
   #        appointment, for the task: the member pickers show one row per proven
