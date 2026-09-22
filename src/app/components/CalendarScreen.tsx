@@ -2801,7 +2801,15 @@ export default function CalendarScreen({
       day.setDate(day.getDate() + dir);
       setAlltagDay(toDateStr(day));
     } else if (view === "month") {
-      d.setMonth(d.getMonth() + dir);
+      const currentDay = d.getDate();
+      const currentMonth = d.getMonth();
+      const currentYear = d.getFullYear();
+      const targetMonth = currentMonth + dir;
+      const targetYear = currentYear + Math.floor(targetMonth / 12);
+      const normalizedMonth = ((targetMonth % 12) + 12) % 12;
+      const daysInTarget = new Date(targetYear, normalizedMonth + 1, 0).getDate();
+      const newDay = currentDay > daysInTarget ? daysInTarget : currentDay;
+      d.setFullYear(targetYear, normalizedMonth, newDay);
       setSelectedDate(d);
     } else {
       // days view (including count=1)
