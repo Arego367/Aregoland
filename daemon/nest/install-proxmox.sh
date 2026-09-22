@@ -30,12 +30,18 @@ RAM="${RAM:-1024}"
 read -rp "Hostname [aregoland-nest]: " CTNAME
 CTNAME="${CTNAME:-aregoland-nest}"
 
-# Aktuelles Debian-Template sicherstellen.
-TEMPLATE="$(pveam available --section system | awk '/debian-12-standard/{print $2}' | sort | tail -1)"
+# Aktuelles Debian-Template sicherstellen — das NEUESTE, nicht eine feste
+# Fassung. 2098bb: hier stand `debian-12-standard` fest verdrahtet. Aras' Host
+# fährt inzwischen Debian 13; eine festgenagelte Fassung verschwindet
+# irgendwann aus `pveam available`, und dann bricht das Skript an einer Stelle
+# ab, die mit dem Nest nichts zu tun hat.
+TEMPLATE="$(pveam available --section system | awk '/debian-[0-9]+-standard/{print $2}' | sort -V | tail -1)"
 if [[ -z "$TEMPLATE" ]]; then
-  echo "Kein Debian-12-Template gefunden. Bitte 'pveam update' ausführen." >&2
+  echo "Kein Debian-Standard-Template gefunden. Bitte 'pveam update' ausführen." >&2
   exit 1
 fi
+echo "Verwende Vorlage $TEMPLATE."
+
 if ! grep -q "$TEMPLATE" <<<"$(pveam list local)"; then
   echo "Lade Template $TEMPLATE …"
   pveam download local "$TEMPLATE"

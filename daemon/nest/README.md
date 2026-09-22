@@ -19,23 +19,30 @@ Auf einem frischen Linux-Server, als root:
 curl -fsSL https://aregoland.eu/nest/install | sudo bash
 ```
 
-**Falls `curl: command not found`** (sehr schlankes System ohne curl) — entweder
-`wget` nehmen …
+**Falls `curl: command not found`** (sehr schlankes System ohne curl): curl
+einmalig nachinstallieren und den Befehl oben erneut laufen lassen.
 
 ```bash
-wget -qO- https://aregoland.eu/nest/install | sudo bash
+apt update && apt install -y curl        # Debian/Ubuntu
+dnf install -y curl                      # Fedora/RHEL
+pacman -Sy --noconfirm curl              # Arch
 ```
 
-… oder curl einmalig nachinstallieren und den Befehl oben erneut laufen lassen
-(Debian/Ubuntu: `apt update && apt install -y curl`, Fedora/RHEL:
-`dnf install -y curl`, Arch: `pacman -Sy --noconfirm curl`). Den Download-Schritt
-kann das Install-Skript nicht selbst übernehmen — es muss erst geladen sein.
+Steht `wget` schon da, tut es das auch: `wget -qO- https://aregoland.eu/nest/install | sudo bash`.
+Auf einer frischen Container-Vorlage ist das aber meist KEIN Ausweg — gemessen an
+der Debian-13-Standardvorlage von Proxmox (2098bb): dort fehlen curl **und** wget.
+Den Download-Schritt kann das Install-Skript nicht selbst übernehmen — es muss
+erst geladen sein.
+
+> Über `install-proxmox.sh` stellt sich die Frage nicht: das Skript installiert
+> curl im Container, bevor es den Installer startet.
 
 Der Installer
 
 - bringt Node mit (falls nötig) und lädt das **fertige Nest-Programm** als
   öffentliches Bundle (kein Quellcode-Klonen, kein Forgejo-Login),
-- holt die zwei Laufzeit-Bibliotheken (`ws`, `better-sqlite3`),
+- holt die eine Laufzeit-Bibliothek (`better-sqlite3`) — WebSocket bringt Node
+  seit Fassung 22 selbst mit (991c),
 - richtet den `systemd`-Dienst ein,
 - **koppelt interaktiv mit gegenseitigem Beweis** (siehe unten) und startet den Dienst.
 

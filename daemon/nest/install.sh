@@ -8,8 +8,9 @@
 #   curl -fsSL https://aregoland.eu/nest/install | sudo bash
 #
 # Fehlt curl auf einem sehr schlanken System ("curl: command not found"), dann
-# wget nehmen — wget -qO- https://aregoland.eu/nest/install | sudo bash — oder curl
-# einmalig nachinstallieren (apt install -y curl) und den Befehl erneut starten.
+# curl einmalig nachinstallieren (apt install -y curl) und den Befehl erneut
+# starten. wget tut es auch, WENN es da ist — auf einer frischen Container-
+# Vorlage meist nicht: in der Debian-13-Vorlage von Proxmox fehlen beide (2098bb).
 # Den Download des Skripts selbst kann es nicht abnehmen (es muss erst geladen sein);
 # ab da installiert es fehlende Werkzeuge (curl, tar, Node) selbst nach.
 #

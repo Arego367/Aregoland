@@ -48,14 +48,58 @@ cp "$REPO/daemon/websocket-client.js" "$BUNDLE_ROOT/websocket-client.js"
 # S3-Weg auf dem Nest tot (der fs-Standardweg läuft weiter).
 cp "$REPO/daemon/s3-client.js" "$BUNDLE_ROOT/s3-client.js"
 
-# Nest-Laufzeit-Dateien (Installer/README/Tests bleiben draußen — die gehören
-# nicht ins ausgelieferte Programm).
-for f in \
-  account-crypto.js account-pairing.js account-store.js byte-server.js \
-  fs-storage.js index.js nest-byte-crypto.js nest-config.js nest-storage.js \
-  s3-storage.js storage-quota.js aregoland-nest.service; do
-  cp "$NEST/$f" "$BUNDLE_ROOT/nest/$f"
+# Nest-Laufzeit-Dateien: ALLE .js aus daemon/nest/ plus die Dienst-Datei.
+# Installer, README und Proxmox-Skript sind keine .js und bleiben damit von
+# selbst draußen — die gehören nicht ins ausgelieferte Programm.
+#
+# 2098bb: Hier stand eine von Hand gepflegte Liste der elf Dateien. `sync-store.js`
+# kam am 07.07.2026 dazu (717h) und wurde nie eingetragen — seitdem ging das
+# Bundle halb aus, ohne ein Wort. Gemerkt hat es der erste Mensch, der damit
+# einen Server aufsetzte: Aras, am 22.09.2026. Der Dienst startete im
+# Sekundentakt neu:
+# `ERR_MODULE_NOT_FOUND: Cannot find module .../nest/sync-store.js`. Eine
+# Abschrift eines Verzeichnisses stimmt nur bis zur ersten neuen Datei — also
+# wird sie nicht mehr geführt, sondern gelesen.
+shopt -s nullglob
+NEST_JS=("$NEST"/*.js)
+shopt -u nullglob
+[[ ${#NEST_JS[@]} -gt 0 ]] || { echo "FEHLER: keine .js in $NEST gefunden." >&2; exit 1; }
+for f in "${NEST_JS[@]}"; do
+  cp "$f" "$BUNDLE_ROOT/nest/$(basename "$f")"
 done
+cp "$NEST/aregoland-nest.service" "$BUNDLE_ROOT/nest/aregoland-nest.service"
+
+# ── Vollständigkeits-Prüfung: jeder relative Import muss im Bundle liegen ────
+#
+# Die Regel oben nimmt daemon/nest/ als Ganzes, die drei Dateien aus daemon/
+# darüber aber weiter einzeln (identity.js, websocket-client.js, s3-client.js) —
+# das ist Absicht, daemon/ enthält auch den Haus-Knoten. Genau dort kann also
+# dieselbe Lücke wieder aufreißen, sobald jemand ein neues `../etwas.js` zieht.
+#
+# Darum wird nicht der LISTE geglaubt, sondern dem Ergebnis: jeder relative
+# Import jeder Datei im fertigen Bundle muss auf eine Datei zeigen, die auch
+# drin liegt. Statisch (`from './x.js'`) wie nachgeladen (`import('./x.js')`) —
+# der nachgeladene Weg ist der heimtückischere, er fällt erst beim Benutzen um.
+# Fehlt etwas, bricht das Bereitstellen ab: lieber kein neues Bundle als eines,
+# das auf einem fremden Server nicht startet.
+FEHLEND=""
+while IFS= read -r -d '' datei; do
+  verzeichnis="$(dirname "$datei")"
+  while IFS= read -r ziel; do
+    [[ -n "$ziel" ]] || continue
+    if [[ ! -f "$verzeichnis/$ziel" ]]; then
+      FEHLEND+="  $(realpath --relative-to="$BUNDLE_ROOT" "$datei") → $ziel"$'\n'
+    fi
+  done < <(grep -oE "(from|import\() *'(\.[^']*)'" "$datei" | grep -oE "'\.[^']*'" | tr -d "'")
+done < <(find "$BUNDLE_ROOT" -name '*.js' -print0)
+
+if [[ -n "$FEHLEND" ]]; then
+  echo "FEHLER: das Bundle ist unvollständig — diese Importe zeigen ins Leere:" >&2
+  printf '%s' "$FEHLEND" >&2
+  echo "Nichts bereitgestellt. Die fehlende Datei gehört ins Bundle (siehe oben)." >&2
+  exit 1
+fi
+echo "✓ Bundle vollständig: jeder relative Import ist enthalten."
 
 # Schlanke Bundle-Manifest-Datei — die EINE Laufzeit-Bibliothek des Nests
 # (WebSocket bringt Node seit Fassung 22 selbst mit, 991c).
