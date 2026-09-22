@@ -45,8 +45,9 @@ import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { sendChildProfileDelivery } from "@/app/lib/guardian-delivery-outbox";
-import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY } from "@/app/lib/guardian-mirror";
+import { sendChildProfileDelivery, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
+import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 
 /** Vorgemerkte Kind-Gruppen (Geräte-ID des ältesten Kind-Geräts). */
 /** Exportiert fuer `storage-watch-keys.ts`: die Absage bei vollem Speicher
@@ -74,7 +75,13 @@ function readList(): string[] {
  * `hasChildSettingsResend()` nicht „nichts offen" meldet.
  */
 function writeList(ids: string[]): boolean {
-  return writeLocalList(PENDING_KEY, ids);
+  const ok = writeLocalList(PENDING_KEY, ids);
+  // 1979c: the family tab counts marked devices as waiting — it has to re-read
+  // when a marker comes or goes, exactly as when a held package does.
+  if (typeof window !== "undefined") {
+    try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
+  }
+  return ok;
 }
 
 function markEntry(entry: string): boolean {
@@ -108,14 +115,49 @@ export function hasChildSettingsResend(): boolean {
 }
 
 /**
+ * 1979c: Which of these child devices still wait for a re-delivery — their own
+ * `dev:` marker, or the group marker of their child. The waiting notice in the
+ * family tab adds these to the devices with a held package; before, a device
+ * without a key was counted nowhere, and the notice disappeared while it still
+ * had nothing (1979b section 3).
+ */
+export function devicesAwaitingResend(childDeviceIds: readonly string[]): Set<string> {
+  const pending = new Set(readList());
+  const out = new Set<string>();
+  if (!pending.size) return out;
+  for (const id of childDeviceIds) {
+    if (pending.has(DEVICE_PREFIX + id) || pending.has(groupIdOfDevice(id))) out.add(id);
+  }
+  return out;
+}
+
+/**
+ * 1979c: The devices the guardian's „not arrived yet" counts for settings —
+ * a held `setting:` package past its grace, or a re-delivery marker. The one
+ * place that number is made; the family tab only renders it.
+ */
+export function settingDevicesWaiting(childDeviceIds: readonly string[], now: number = Date.now()): Set<string> {
+  return new Set([
+    ...waitingGuardianDeliveries(childDeviceIds, "setting:", now).devices,
+    ...devicesAwaitingResend(childDeviceIds),
+  ]);
+}
+
+/**
  * Baut aus dem verwalter-seitig gehaltenen Zustand die Liste der zuzustellenden
  * Einstellungen. Die Payload-Form muss zu `applyGuardianSetting` (Kind-Seite)
  * passen: Klartext-String bei Sprache/Startseite/Welt, `"true"`/`"false"` bei den
  * Schaltern, JSON bei Benachrichtigungen/Ruhezeiten/Kalender-Layern.
+ *
+ * 1979d: `incomplete` says that the held entry carries a value this builder
+ * could not turn into a payload. A marker is only removed once everything it
+ * stood for has gone out — so an incomplete build never clears one. Before,
+ * such a value simply produced nothing, and „nothing built" read as „nothing
+ * held": the „no list" of the calendar layers (`null`, 1774d) was lost that way.
  */
 function buildSettingPayloads(
   childGroupId: string,
-): Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }> {
+): { payloads: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }>; incomplete: boolean } {
   const out: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }> = [];
   let held: Record<string, unknown> = {};
   try {
@@ -130,17 +172,23 @@ function buildSettingPayloads(
     if (entry && typeof entry === "object") held = entry as Record<string, unknown>;
   } catch { /* kaputter Speicher → nichts nachzuliefern */ }
 
-  if (typeof held.language === "string" && held.language) out.push({ kategorie: "language", payload: held.language });
-  if (typeof held.start_screen === "string" && held.start_screen) out.push({ kategorie: "start_screen", payload: held.start_screen });
-  if (held.notifications && typeof held.notifications === "object") out.push({ kategorie: "notifications", payload: JSON.stringify(held.notifications) });
-  if (held.quiet_hours && typeof held.quiet_hours === "object") out.push({ kategorie: "quiet_hours", payload: JSON.stringify(held.quiet_hours) });
-  if (typeof held.room_likes === "boolean") out.push({ kategorie: "room_likes", payload: String(held.room_likes) });
-  if (typeof held.world === "string" && held.world) out.push({ kategorie: "world", payload: held.world });
-  if (typeof held.allow_links === "boolean") out.push({ kategorie: "allow_links", payload: String(held.allow_links) });
+  const built = new Set<string>();
+  const push = (kategorie: string, payload: string, extra?: Record<string, unknown>) => {
+    out.push(extra ? { kategorie, payload, extra } : { kategorie, payload });
+    built.add(kategorie);
+  };
+
+  if (typeof held.language === "string" && held.language) push("language", held.language);
+  if (typeof held.start_screen === "string" && held.start_screen) push("start_screen", held.start_screen);
+  if (held.notifications && typeof held.notifications === "object") push("notifications", JSON.stringify(held.notifications));
+  if (held.quiet_hours && typeof held.quiet_hours === "object") push("quiet_hours", JSON.stringify(held.quiet_hours));
+  if (typeof held.room_likes === "boolean") push("room_likes", String(held.room_likes));
+  if (typeof held.world === "string" && held.world) push("world", held.world);
+  if (typeof held.allow_links === "boolean") push("allow_links", String(held.allow_links));
   // 1707: „Häuser finden" fehlte hier — nach einem Geräte-Ersatz stand der
   // Schalter beim Kind wieder auf seiner Vorgabe, obwohl ein Verwalter ihn
   // gesetzt hatte, und niemand erfuhr es.
-  if (typeof held.space_search === "boolean") out.push({ kategorie: "space_search", payload: String(held.space_search) });
+  if (typeof held.space_search === "boolean") push("space_search", String(held.space_search));
   // 1601: Die Altersfreigabe fehlte hier — sie war die einzige Verwalter-Vorgabe,
   // die gar nicht nachgeliefert wurde. Sie reist anders als die übrigen: der Wert
   // verschlossen als `{level, ts}` (den Zeitstempel braucht der Stale-Schutz beim
@@ -153,18 +201,37 @@ function buildSettingPayloads(
     const level = (fskHeld as { level?: unknown }).level;
     const fskTs = (fskHeld as { ts?: unknown }).ts;
     if ((level === 0 || level === 6) && typeof fskTs === "string" && fskTs) {
-      out.push({ kategorie: "fsk", payload: JSON.stringify({ level, ts: fskTs }), extra: { fsk_level: level } });
+      push("fsk", JSON.stringify({ level, ts: fskTs }), { fsk_level: level });
     }
   }
 
+  // 1979d: every category the entry holds must have produced its payload.
+  // `null`/`undefined` is „not held" — the mirror never stores a `null` value
+  // for these keys (`writeGuardianSettingsMirror` skips `undefined`).
+  let incomplete = false;
+  for (const key of MIRROR_SETTING_KEYS) {
+    const value = held[key];
+    if (value !== undefined && value !== null && !built.has(key)) incomplete = true;
+  }
+
   // Sichtbare Kalender-Layer liegen in einem eigenen Topf (2.5.18).
+  // 1979d: … und „keine Liste" ist ein Wert. `putSpaces` löscht die Liste unter
+  // jeder Kennung des Kindes und lässt den Stempel `_at.visible_spaces` im
+  // Einstellungs-Eintrag stehen — Stempel ohne Liste heißt also „keine Liste",
+  // und die reist als `"null"`, genau wie auf dem Live-Weg. Ohne Stempel und ohne
+  // Liste hat nie jemand etwas gesetzt.
   try {
     const map = JSON.parse(localStorage.getItem(CHILD_VISIBLE_SPACES_KEY) ?? "{}");
-    const ids = map && typeof map === "object" ? map[childGroupId] : null;
-    if (Array.isArray(ids)) out.push({ kategorie: "visible_spaces", payload: JSON.stringify(ids) });
-  } catch { /* kaputter Speicher → Layer-Whitelist bleibt aus */ }
+    const ids = pickByChildAlias<unknown>(map && typeof map === "object" ? map : null, childGroupId);
+    const stamps = held._at && typeof held._at === "object" ? held._at as Record<string, unknown> : {};
+    if (Array.isArray(ids)) push("visible_spaces", JSON.stringify(ids));
+    else if (ids !== undefined) incomplete = true; // etwas liegt da, aber keine Liste
+    else if (typeof stamps.visible_spaces === "string" && stamps.visible_spaces) push("visible_spaces", "null");
+  } catch {
+    incomplete = true; // kaputter Speicher: ob eine Liste gehalten war, ist unbekannt
+  }
 
-  return out;
+  return { payloads: out, incomplete };
 }
 
 /** Alle Geräte-IDs eines Kindes aus dem Verwalter-Cache (Gruppe = ältestes Gerät). */
@@ -209,14 +276,19 @@ async function resendChildProfile(guardianId: string, childGroupId: string, devi
 }
 
 /**
- * Arbeitet die Vormerkungen ab. Ein Merker wird erst ausgetragen, wenn mindestens
- * ein Ziel-Gerät erreicht wurde — solange kein Schlüssel vorliegt, bleibt er
- * stehen und der Backoff-Treiber versucht es erneut. Ein Kind/Gerät, das gar
- * nicht mehr in der Verwalter-Liste steht (Verknüpfung gelöst), fällt heraus.
+ * Arbeitet die Vormerkungen ab. Solange kein Schlüssel vorliegt, bleibt ein
+ * Merker stehen und der Backoff-Treiber versucht es erneut. Ein Kind/Gerät, das
+ * gar nicht mehr in der Verwalter-Liste steht (Verknüpfung gelöst), fällt heraus.
  *
  * 1601: Ein Merker mit `dev:`-Vorsatz meint genau EIN Gerät (siehe Kopf). Er
  * liefert denselben gehaltenen Zustand nach, nur eben nicht an die ganze Gruppe —
  * sonst weckte jeder Takt auch die Geräte, die längst alles haben.
+ *
+ * 1979d: A marker goes only once everything it stood for has gone out. Every
+ * device that did not get EVERY payload (no key, a failed send) keeps its own
+ * `dev:` marker; an incomplete build (a held value that cannot be represented)
+ * keeps the marker as it is. Before, one delivered category was enough to clear
+ * it, and an empty build — the „no list" — cleared it as „nothing held".
  */
 export async function flushChildSettingsResend(): Promise<void> {
   const pending = readList();
@@ -224,6 +296,7 @@ export async function flushChildSettingsResend(): Promise<void> {
   const identity = loadIdentity();
   if (!identity) return;
   const remaining: string[] = [];
+  const keep = (entry: string) => { if (!remaining.includes(entry)) remaining.push(entry); };
   for (const eintrag of pending) {
     const nurGeraet = eintrag.startsWith(DEVICE_PREFIX) ? eintrag.slice(DEVICE_PREFIX.length) : null;
     const childGroupId = nurGeraet ? groupIdOfDevice(nurGeraet) : eintrag;
@@ -232,30 +305,26 @@ export async function flushChildSettingsResend(): Promise<void> {
       : deviceIdsOf(eintrag);
     if (!deviceIds.length) continue; // Kind/Gerät nicht mehr verknüpft → Merker fällt weg
     if (!deviceIds.some((id) => getChildPublicKey(id))) {
-      remaining.push(eintrag); // Schlüssel noch nicht gelernt → später erneut
+      keep(eintrag); // Schlüssel noch nicht gelernt → später erneut
       continue;
     }
-    let anyDelivered = false;
-    for (const { kategorie, payload, extra } of buildSettingPayloads(childGroupId)) {
-      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra);
-      if (res.delivered > 0) anyDelivered = true;
+    const { payloads, incomplete } = buildSettingPayloads(childGroupId);
+    // Geräte, die nicht ALLES bekommen haben. Ein Gerät ohne Schlüssel steht
+    // hier über `undeliveredDevices` jeder Kategorie — und auch dann, wenn gar
+    // nichts gehalten ist, damit das Profil unten es nicht still verliert.
+    const missed = new Set<string>(deviceIds.filter((id) => !getChildPublicKey(id)));
+    for (const { kategorie, payload, extra } of payloads) {
+      // `hold: false`: die Liste wird unten GESCHRIEBEN, ein Merker mittendrin
+      // wäre gleich wieder überschrieben — die Buchführung steht hier.
+      const res = await sendGuardianSettingToChildDevices(identity, deviceIds, kategorie, "update", payload, extra, undefined, { hold: false });
+      for (const id of res.undeliveredDevices) missed.add(id);
     }
     await resendChildProfile(identity.deviceId, childGroupId, deviceIds);
-    // 1601: Ein Gerät der Gruppe, dessen Schlüssel WEITERHIN fehlt, bekommt seinen
-    // eigenen Merker. Ohne ihn fiel es hier durch: der Gruppen-Merker wurde
-    // ausgetragen, sobald IRGENDEIN Gerät beliefert war — das stumme fiel damit
-    // aus jeder Wiederholung heraus, und niemand merkte es.
-    // Achtung: über `remaining` und nicht über `markEntry` — die Liste wird unten
-    // GESCHRIEBEN, ein Eintrag mittendrin wäre gleich wieder überschrieben.
-    for (const id of deviceIds) {
-      if (getChildPublicKey(id)) continue;
-      const merker = DEVICE_PREFIX + id;
-      if (!remaining.includes(merker)) remaining.push(merker);
-    }
-    // Nichts gehalten (Verwalter hat nie etwas gesetzt) → nichts nachzuliefern,
-    // der Merker ist erledigt. Sonst erst austragen, wenn wirklich etwas ankam.
-    if (anyDelivered || buildSettingPayloads(childGroupId).length === 0) continue;
-    if (!remaining.includes(eintrag)) remaining.push(eintrag);
+    if (incomplete) { keep(eintrag); continue; }
+    // Nichts gehalten und kein Gerät ohne Schlüssel → erledigt. Sonst bekommt
+    // jedes Gerät, das nicht alles hat, seinen eigenen Merker; ein `dev:`-Merker
+    // ist damit genau dann erledigt, wenn sein Gerät alles bekommen hat.
+    for (const id of missed) keep(DEVICE_PREFIX + id);
   }
   writeList(remaining);
 }

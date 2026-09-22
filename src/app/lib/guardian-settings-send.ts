@@ -27,6 +27,22 @@ import { guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/gu
 import { getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
+import { markChildDeviceForResend } from "@/app/lib/child-settings-resend";
+
+/**
+ * 1979c: The server refusals that cannot heal by trying again — the delivery
+ * ends there and is not held. Every other failure (no key, network, `5xx`,
+ * `429`, `timestamp_expired`, `client_outdated`, `device_not_verified`,
+ * `guardian_not_confirmed`, an error code this app does not know) is held for
+ * the device: in doubt it waits instead of disappearing (**P16**).
+ */
+const FINAL_REFUSALS: ReadonlySet<string> = new Set([
+  "child_not_found",
+  "not_guardian",
+  "child_self_verified",
+  "fsk_level_invalid",
+  "invalid_signature",
+]);
 
 export interface GuardianSettingSendResult {
   /** Anzahl Kind-Geräte, an die die Einstellung tatsächlich rausging. */
@@ -52,6 +68,27 @@ export interface GuardianSettingSendResult {
    * (die Einstellung ist NICHT angekommen) bzw. versucht es später erneut.
    */
   missingKey: boolean;
+  /**
+   * 1979c: Every device that did NOT get the package and can still get it
+   * later — `keylessDevices` plus network and healable server failures. Unless
+   * the caller passed `hold: false`, each of them is already marked for
+   * re-delivery (`markChildDeviceForResend`) when this returns.
+   */
+  undeliveredDevices: string[];
+  /** 1979c: Devices the server refused for good ({@link FINAL_REFUSALS}) — not held. */
+  refusedDevices: string[];
+  /** 1979c: The server's code of the first final refusal, so the caller can name the reason (**P14**). */
+  refusalCode: string | null;
+}
+
+export interface GuardianSettingSendOptions {
+  /**
+   * 1979c: `false` only for the re-delivery flush, which rewrites the whole
+   * marker list at its end and would overwrite a marker written in between.
+   * Everybody else leaves it on: the marking lives HERE so that no caller can
+   * forget it — the calendar list did (1979b section 3).
+   */
+  hold?: boolean;
 }
 
 /**
@@ -81,10 +118,14 @@ export async function sendGuardianSettingToChildDevices(
    * unterschrieben bekommt und später zurückmeldet.
    */
   at?: string,
+  options: GuardianSettingSendOptions = {},
 ): Promise<GuardianSettingSendResult> {
   let delivered = 0;
   let anyKey = false;
   const keylessDevices: string[] = [];
+  const failedDevices: string[] = [];
+  const refusedDevices: string[] = [];
+  let refusalCode: string | null = null;
   // 1375h: EIN Zeitpunkt für den ganzen Vorgang, nicht einer je Gerät. Er geht
   // in den signierten String und damit in die Verlaufs-Kennung, die das Kind
   // daraus rechnet — mit einem eigenen Zeitpunkt je Gerät stünde dieselbe
@@ -126,6 +167,9 @@ export async function sendGuardianSettingToChildDevices(
       if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
         console.error('child-settings/update Fehler:', err);
+        const code = err && typeof (err as { error?: unknown }).error === 'string' ? (err as { error: string }).error : '';
+        if (FINAL_REFUSALS.has(code)) { refusedDevices.push(childId); refusalCode ??= code; }
+        else failedDevices.push(childId);
         continue;
       }
       delivered++;
@@ -152,12 +196,25 @@ export async function sendGuardianSettingToChildDevices(
       });
     } catch (err) {
       console.error('child-settings/update Netzwerkfehler:', err);
+      failedDevices.push(childId);
     }
+  }
+  const undeliveredDevices = [...keylessDevices, ...failedDevices];
+  if (options.hold !== false) {
+    for (const id of undeliveredDevices) markChildDeviceForResend(id);
   }
   // 1375h/i: Einmal je Vorgang, nicht je Gerät — der Verwalter hat EINE
   // Einstellung gesetzt. Beim Kind entsteht der Eintrag aus dem Paket oben.
   if (delivered > 0) {
     noteGuardianAction(identity, childDeviceIds[0] ?? '', kategorie, aktion, { signedTimestamp: ts });
   }
-  return { delivered, targets: childDeviceIds.length, keylessDevices, missingKey: !!payload && !anyKey };
+  return {
+    delivered,
+    targets: childDeviceIds.length,
+    keylessDevices,
+    missingKey: !!payload && !anyKey,
+    undeliveredDevices,
+    refusedDevices,
+    refusalCode,
+  };
 }

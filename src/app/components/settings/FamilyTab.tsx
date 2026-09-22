@@ -108,7 +108,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
-import { markChildDeviceForResend, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
+import { markChildDeviceForResend, settingDevicesWaiting, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
 import { writeGuardianSettingsMirror, writeVisibleSpacesMirror, mergeVisibleSpacesSelection, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { spacesSharedWithChild, type ScopeMember } from "@/app/lib/guardian-calendar-scope";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
@@ -292,6 +292,22 @@ function removeDeviceErrorMessage(t: TranslateFn, code: string): string {
     case "last_device": return t("settings.childDeviceRemoveErrorLast");
     case "child_self_verified": return t("settings.childDeviceRemoveErrorSelfVerified");
     default: return unlinkErrorMessage(t, code);
+  }
+}
+
+/**
+ * 1979c: A setting the server refused for good is not held for re-delivery —
+ * so its reason has to stand in the section, with who resolves it (**P14**).
+ * Where the unlink path already has the sentence for the same code, it is
+ * that sentence (**A22**).
+ */
+function refusalText(code: string): string {
+  switch (code) {
+    case "child_self_verified": return "settings.childSettingRefusedSelf";
+    case "not_guardian": return "settings.childUnlinkErrorNotGuardian";
+    case "child_not_found": return "settings.childUnlinkErrorNotFound";
+    case "invalid_signature": return "settings.childUnlinkErrorSignature";
+    default: return "settings.childSettingRefused";
   }
 }
 
@@ -897,9 +913,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         identity, zielIds, 'fsk', 'update', JSON.stringify({ level: req.level, ts }),
         { fsk_level: req.level },
       );
-      // Geräte ohne bekannten Schlüssel warten, statt verloren zu gehen — wie
-      // überall auf diesem Weg (1601).
-      for (const offen of res.keylessDevices) markChildDeviceForResend(offen);
+      // Geräte ohne bekannten Schlüssel warten, statt verloren zu gehen — der
+      // Sende-Weg merkt sie selbst vor (1979c).
       if (res.delivered === 0) {
         setInboxError({ id: req.id, text: t('settings.fskRequestFailed') });
         return;
@@ -1320,7 +1335,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         ? t('settings.childChangeHeldAll')
         : t('settings.childChangeHeldSome', { offen, alle: kindGeraeteIds.length });
     const profilWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'childprofile:').devices.size);
-    const einstellungWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'setting:').devices.size);
+    // 1979c: Ein Gerät wartet auch, solange es zum Nachliefern vorgemerkt ist —
+    // ohne Schlüssel liegt für es gar kein Paket, und es fiel aus der Zahl.
+    const einstellungWartet = wartetText(settingDevicesWaiting(kindGeraeteIds).size);
     const freigabeWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'contact:').devices.size);
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
     // kommt der Rest des Profils dazu.
@@ -1471,7 +1488,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       // Der Versand lief los, kam aber nicht bis zum Kind — das ist kein
       // Knopf-Ergebnis mehr, sondern ein Zustand: die Meldung bleibt im
       // Abschnitt stehen, statt als Toast vorbeizuziehen.
-      setSettingDeliveryError(res.missingKey ? t('settings.childSettingNoKey') : null);
+      // 1979c: Was nicht rausging, hat der Sende-Weg selbst vorgemerkt — das
+      // zeigt der Warte-Hinweis. Eine Absage, die nicht heilen kann, wird nicht
+      // gehalten; die steht hier, statt dass nichts gesagt wird (**P14**).
+      setSettingDeliveryError(res.missingKey
+        ? t('settings.childSettingNoKey')
+        : res.refusalCode ? t(refusalText(res.refusalCode)) : null);
       setChildSettingSaving(false);
     };
 
@@ -1550,9 +1572,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           identity, zielIds, 'fsk', 'update', JSON.stringify({ level, ts }), { fsk_level: level }, ts,
         );
         // Geräte ohne bekannten Schlüssel warten jetzt, statt verloren zu gehen:
-        // sie bekommen die Stufe, sobald Verwalter und Gerät einmal gleichzeitig
-        // online waren (Backoff-Treiber in App.tsx).
-        for (const offen of res.keylessDevices) markChildDeviceForResend(offen);
+        // der Sende-Weg merkt sie selbst vor (1979c), sie bekommen die Stufe,
+        // sobald ihr Schlüssel da ist (Backoff-Treiber in App.tsx).
         if (res.delivered > 0) {
           // Kein Erfolgs-Toast: die gewählte Stufe steht sichtbar in der Auswahl.
           // Ist sie nur bei EINEM von mehreren Geräten angekommen, steht das hier

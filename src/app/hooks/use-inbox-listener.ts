@@ -51,6 +51,7 @@ import {
 } from "@/app/lib/child-link-consent";
 import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
+import { flushChildSettingsResend } from "@/app/lib/child-settings-resend";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
   clearChildSubscriptions,
@@ -1767,6 +1768,10 @@ export function useInboxListener(args: InboxListenerArgs) {
           // filtert hart auf die Ziel-Kennung und fasst sie sonst nie an.
           syncAuditRebindFromState();
           void flushGuardianDeliveries(msg.child_id);
+          // 1979c: The child is online right now — the moment its key is most
+          // likely known. A setting held for want of that key goes out now,
+          // not only at the next backoff tick (up to 17 minutes later).
+          void flushChildSettingsResend();
           return;
         }
 

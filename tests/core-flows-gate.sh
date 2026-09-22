@@ -6000,6 +6000,18 @@ SMOKE_TESTS=(
   # Gemessen gegen 516b98dd, auf dem Bau-Server (Node 22.23.2), wo dieses Gate
   # laeuft — nicht auf AL.
   tests/guardian-change-reaches-child.smoke.mjs
+  # EINE VERWALTER-EINSTELLUNG BLEIBT GEHALTEN, BIS SIE RAUS IST (1979c/d, P16).
+  # Gemessen 1979b: ohne bekannten Schluessel wurde die Kalender-Liste weder
+  # gesendet noch vorgemerkt — nach dem Lernen des Schluessels ging 0 raus, der
+  # Verwalter sah sie als gesetzt. Und ein `dev:`-Merker mit „keine Liste"
+  # (`null`) sendete 0 und raeumte den Merker. Jetzt merkt der Sende-Weg selbst
+  # vor, der Warte-Hinweis zaehlt die vorgemerkten Geraete mit, und ein Merker
+  # geht erst, wenn alles raus ist. Beide Richtungen (aufheben/enger stellen)
+  # und der Zwei-Geraete-Fall; jeder Abschnitt beginnt im kaputten Zustand.
+  # Rot gegen f9c95019 (22 Halte). 5 Mutanten je an IHREM Halt gefangen:
+  # Warte-Zahl ohne Merker / „null" nicht gebaut / unvollstaendiger Bau raeumt
+  # den Merker / Sende-Weg merkt nicht vor / gescheiterter POST nicht gehalten.
+  tests/guardian-setting-held-until-sent.smoke.mjs
   # WAS EIN VERWALTER SETZT, SIEHT JEDER VERWALTER — UEBER DAS KIND (1707,
   # S1/S13/S17/P16/R6). Zwei bestaetigte Verwalter konnten am Server alles gleich,
   # aber keiner sah, was der andere gesetzt hatte: Name, Einstellungen,

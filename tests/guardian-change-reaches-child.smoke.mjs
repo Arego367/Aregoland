@@ -168,9 +168,11 @@ localStorage.setItem("aregoland_child_guardian_settings", JSON.stringify({
 localStorage.setItem("aregoland_child_profiles", JSON.stringify({
   [geraetA.deviceId]: { firstName: "Mia", lastName: "M", updatedAt: setzZeit },
 }));
-ok(!hasChildSettingsResend(), "vorher ist nichts vorgemerkt");
-for (const offen of res.keylessDevices) markChildDeviceForResend(offen);
-ok(hasChildSettingsResend(), "das stumme Gerät ist vorgemerkt");
+// 1979c: Der Sende-Weg merkt selbst vor — kein Aufrufer kann es vergessen
+// (die Kalender-Liste hatte es vergessen, 1979b Abschnitt 3).
+ok(merkerListe().includes(`dev:${geraetB.deviceId}`),
+   "das stumme Gerät hat der Sende-Weg SELBST vorgemerkt, ohne Zutun des Aufrufers");
+ok(!merkerListe().includes(`dev:${geraetA.deviceId}`), "das belieferte Gerät nicht");
 posted.length = 0;
 await flushChildSettingsResend();
 ok(posted.length === 0, "solange sein Schlüssel fehlt, geht nichts raus (kein Klartext-Notweg)");

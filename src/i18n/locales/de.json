@@ -2812,6 +2812,8 @@
     "childChangeHeldAll": "Gespeichert, aber noch nicht bei deinem Kind. Dafür müssen dein Gerät und seins einmal gleichzeitig online sein — wir versuchen es weiter und stellen es dann von selbst zu.",
     "childChangeHeldSome": "Gespeichert. Bei {{offen}} von {{alle}} Geräten deines Kindes fehlt es noch — wir stellen es zu, sobald sie online sind.",
     "childSwitchFailed": "Schalter konnte nicht gesetzt werden.",
+    "childSettingRefusedSelf": "Nicht gesetzt: Dein Kind ist inzwischen mindestens 12 und bestimmt seine Einstellungen selbst.",
+    "childSettingRefused": "Nicht gesetzt: Der Dienst hat die Einstellung abgelehnt. Das liegt nicht an dir.",
     "childSwitchNetworkError": "Keine Verbindung — der Schalter ist nicht rausgegangen. Versuch es noch einmal, sobald du wieder online bist.",
     "childNotifApplied": "Benachrichtigungen ans Kind übernommen",
     "childQuietHoursApplied": "Ruhezeiten ans Kind übernommen",
