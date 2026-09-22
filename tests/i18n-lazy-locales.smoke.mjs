@@ -124,9 +124,11 @@ for (const info of LOCALE_INFOS) {
   const gzip = gzipSync(text).byteLength;
   const gzipAbweichung = Math.abs(info.gzipBytes - gzip) / gzip;
   if (info.bytes !== text.byteLength || gzipAbweichung > GZIP_SIZE_TOLERANCE) {
-    groessenAbweichungen++;
-    console.error(`     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzip}`
-      + ` (gzip ${(gzipAbweichung * 100).toFixed(2)} % ab, erlaubt ${(GZIP_SIZE_TOLERANCE * 100).toFixed(0)} %)`);
+  groessenAbweichungen++;
+  const zusatz = gzipAbweichung > GZIP_SIZE_TOLERANCE
+    ? ` (gzip ${(gzipAbweichung * 100).toFixed(2)} % ab, erlaubt ${(GZIP_SIZE_TOLERANCE * 100).toFixed(0)} %)`
+    : " (nur die bytes weichen ab — die Bau-Liste ist veraltet: `npx vite build`)";
+  console.error(`     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzip}` + zusatz);
   }
 }
 if (groessenAbweichungen > 0) {
