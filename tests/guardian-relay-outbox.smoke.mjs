@@ -36,6 +36,14 @@
 //   9) Dedupe: derselbe Fremde 500× → genau EIN wartender Eintrag
 //  10) 1885: Die Fremd-Anfrage WARTET, verschlossen — mit Verwalter-Schlüssel
 //      ganz (Name + Vorschau), ohne Schlüssel nur als Rumpf (Kennung, Art, Zeit)
+//  12) 1989: „nicht leer" ist nicht „vollständig" — das Verwalter-Gerät sagt in
+//      seiner Quittung, wie viele Geräte sein Konto führt; kennt das Kind
+//      weniger, bleibt die Meldung liegen. Die Zahl hat einen EIGENEN
+//      unterschriebenen Abschnitt, die Haupt-Unterschrift deckt weiter genau die
+//      alte Form (sonst räumte ein Kind-Gerät mit älterer App gar nichts mehr).
+//      Vier Verfälschungen des Abschnitts, alle verworfen; die Zahl wird ERSETZT
+//      statt hochgehalten (der Verwalter verliert ein Gerät → fertig); und die
+//      Gegenprobe: kennt das Kind beide Geräte, räumt dieselbe Zahl
 //
 // Lauf:  npx tsx tests/guardian-relay-outbox.smoke.mjs
 
@@ -92,6 +100,7 @@ const {
   handleGuardianRelayAck,
 } = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
+const { verifyAnyIdentitySignature } = await import("../src/app/auth/crypto.ts");
 const { forwardStrangerRequestToGuardians, notifyGuardiansOfChildDecision } =
   await import("../src/app/lib/parent-inbox.ts");
 
@@ -164,12 +173,31 @@ function knowRoster(devices) {
   }));
 }
 // Die Quittung, wie `handleGuardianRelay` sie auf dem Verwalter-Gerät baut.
-async function ackFrom(device, opened) {
-  return buildGuardianRelayAck(
-    { deviceId: device.deviceId, publicKeyJwk: device.publicKeyJwk, privateKeyJwk: device.privateKeyJwk },
-    String(opened?.child_id ?? child.deviceId),
-    String(opened?.relay_id ?? ""),
-  );
+//
+// 1989: `kontoGeraete` ist die Konto-Geräte-Liste, die DIESES Gerät führt — in
+// der App sein eigener Speicher, hier nur um den Bau herum gesetzt und danach
+// zurückgelegt. Ohne Angabe steht keine da, und die Quittung geht ohne Zahl
+// raus, wie die eines Geräts mit älterer App.
+const ACCOUNT_DEVICES_KEY = "aregoland_account_devices";
+async function ackFrom(device, opened, kontoGeraete = 0) {
+  const vorher = localStorage.getItem(ACCOUNT_DEVICES_KEY);
+  if (kontoGeraete > 0) {
+    const liste = {};
+    for (let i = 0; i < kontoGeraete; i++) {
+      liste[`konto-geraet-${i}`] = { deviceId: `konto-geraet-${i}`, publicKeyJwk: device.publicKeyJwk, isMain: i === 0 };
+    }
+    localStorage.setItem(ACCOUNT_DEVICES_KEY, JSON.stringify(liste));
+  }
+  try {
+    return await buildGuardianRelayAck(
+      { deviceId: device.deviceId, publicKeyJwk: device.publicKeyJwk, privateKeyJwk: device.privateKeyJwk },
+      String(opened?.child_id ?? child.deviceId),
+      String(opened?.relay_id ?? ""),
+    );
+  } finally {
+    if (vorher === null) localStorage.removeItem(ACCOUNT_DEVICES_KEY);
+    else localStorage.setItem(ACCOUNT_DEVICES_KEY, vorher);
+  }
 }
 function clearQueue() {
   localStorage.removeItem("aregoland_pending_guardian_relays");
@@ -769,6 +797,98 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   await sleep(120);
   ok(loadGuardianRelays().some((i) => i.payload.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"),
      "Gegenprobe: mit Platz geht dieselbe Fremd-Anfrage durch — die Grenze trennt, sie weist nicht alles ab");
+}
+
+// ── 12) 1989: „nicht leer" ist nicht „vollständig" ───────────────────────────
+// Der Verwalter sagt in seiner UNTERSCHRIEBENEN Quittung, wie viele Geräte sein
+// Konto führt. Kennt das Kind weniger, bleibt die Meldung liegen — auch wenn
+// jedes ihm bekannte Gerät quittiert hat. Hier steht das Modul allein; gegen den
+// echten Server samt Server-Auffächerung an das unbekannte Gerät steht es als
+// Fall 11 in `guardian-relay-zustellung.smoke.mjs`.
+{
+  quota = Infinity;
+  beDevice(child, [guardianPhone.deviceId]);
+  knowGuardianPhone();
+  knowRoster([guardianPhone]);                 // die Liste kennt NUR das Telefon
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  resetGuardianRelayOnlineState();
+  attachWs();
+
+  enqueueGuardianRelay(PAYLOAD);
+  noteGuardianPresence([guardianPhone.deviceId]);
+  await flushGuardianRelayOutbox();
+  beDevice(guardianPhone);
+  const geoeffnet = await openGuardianRelay(sent[sent.length - 1].sealed);
+  const zwei = await ackFrom(guardianPhone, geoeffnet, 2);     // „mein Konto hat 2 Geräte"
+  const eins = await ackFrom(guardianPhone, geoeffnet, 1);     // dasselbe Gerät, später
+  beDevice(child, [guardianPhone.deviceId]);
+
+  ok(zwei?.devices === 2 && typeof zwei?.devices_signature === "string",
+     "12: die Quittung trägt die Konto-Größe in einem EIGENEN, unterschriebenen Abschnitt");
+  // Die alte Form bleibt, wie sie war: ein Kind-Gerät mit ÄLTERER App prüft nur
+  // `signature`, und zwar über Gerät + Wire-Typ + Kind + Stand, sonst nichts.
+  // Genau so wird hier geprüft — der String steht ausgeschrieben da und nicht
+  // aus dem Modul geholt, sonst prüfte der Lauf das Modul gegen sich selbst.
+  // Hinge die Zahl an dieser Unterschrift, ginge sie bei einem alten Gerät nicht
+  // mehr auf: es räumte gar nichts mehr, und dieselbe Meldung ginge bei jedem
+  // Anlass erneut raus, bis dieses Gerät aktualisiert wird (**S15**, **P18**).
+  ok(await verifyAnyIdentitySignature(
+    guardianPhone.publicKeyJwk,
+    zwei.signature,
+    guardianPhone.deviceId + "guardian_relay_ack" + child.deviceId + String(geoeffnet.relay_id),
+  ), "12: die Haupt-Unterschrift deckt genau die alte Form — kein Stichtag für ältere Geräte (S15, P18)");
+
+  // An dem eigenen Abschnitt lässt sich nicht drehen: Zahl größer, Zahl kleiner,
+  // Zahl weg (Unterschrift bleibt), Unterschrift weg (Zahl bleibt).
+  ok(!(await handleGuardianRelayAck({ ...zwei, devices: 1 })),
+     "12: eine kleiner gemachte Zahl macht die Quittung ungültig");
+  ok(!(await handleGuardianRelayAck({ ...zwei, devices: 9 })),
+     "12: eine größer gemachte Zahl ebenso");
+  const ohneZahl = { ...zwei };
+  delete ohneZahl.devices;
+  ok(!(await handleGuardianRelayAck(ohneZahl)),
+     "12: eine herausgenommene Zahl bei stehender Unterschrift auch");
+  const ohneUnterschrift = { ...zwei };
+  delete ohneUnterschrift.devices_signature;
+  ok(!(await handleGuardianRelayAck(ohneUnterschrift)),
+     "12: und eine herausgenommene Unterschrift bei stehender Zahl — nichts davon gilt als zugestellt");
+  ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.length === 0,
+     "12: nach allen vier Verfälschungen wartet die Meldung unverändert");
+
+  ok(await handleGuardianRelayAck(zwei), "12: die echte Quittung geht auf");
+  ok(loadGuardianRelays().length === 1
+     && loadGuardianRelays()[0].deliveredTo.includes(guardianPhone.deviceId),
+     "12: quittiert — und die Meldung bleibt liegen, weil das Kind erst 1 von 2 Geräten kennt");
+
+  // Verliert der Verwalter das zweite Gerät, sagt seine nächste Quittung eine
+  // KLEINERE Zahl, und die wartende Meldung wird fertig. Die Zahl wird ersetzt,
+  // nicht über die Zeit hochgehalten — sonst läge der Eintrag für immer.
+  ok(await handleGuardianRelayAck(eins), "12: die nächste Quittung desselben Geräts sagt 1");
+  ok(loadGuardianRelays().length === 0,
+     "12: … und damit ist die Meldung fertig — die Zahl wird ersetzt, nicht hochgehalten");
+
+  // Gegenprobe: dieselbe Lage, aber das Kind kennt BEIDE Geräte → die Quittung
+  // mit der Zahl 2 räumt sofort. Ohne sie träfe die Regel jede Meldung.
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  resetGuardianRelayOnlineState();
+  attachWs();
+  knowRoster([guardianPhone, guardianPc]);
+  enqueueGuardianRelay(PAYLOAD);
+  noteGuardianPresence([guardianPhone.deviceId, guardianPc.deviceId]);
+  await flushGuardianRelayOutbox();
+  beDevice(guardianPhone);
+  const geoeffnet2 = await openGuardianRelay(sent[sent.length - 1].sealed);
+  const zweiA = await ackFrom(guardianPhone, geoeffnet2, 2);
+  beDevice(guardianPc);
+  const zweiB = await ackFrom(guardianPc, geoeffnet2, 2);
+  beDevice(child, [guardianPhone.deviceId]);
+  await handleGuardianRelayAck(zweiA);
+  ok(loadGuardianRelays().length === 1, "12 (Gegenprobe): nach dem ersten der zwei Geräte liegt sie noch");
+  await handleGuardianRelayAck(zweiB);
+  ok(loadGuardianRelays().length === 0,
+     "12 (Gegenprobe): kennt das Kind beide Geräte, räumt dieselbe Zahl den Eintrag");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

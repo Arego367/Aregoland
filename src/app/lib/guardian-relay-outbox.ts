@@ -143,7 +143,8 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
-import { readLocalList, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
+import { getAccountRoster } from "@/app/lib/account-devices";
+import { readLocal, writeLocal, readLocalList, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
@@ -483,17 +484,116 @@ export function relayObjectGone(payload: Record<string, unknown>): boolean {
 }
 
 /**
- * Kennen wir die volle Geräte-Liste JEDES Verwalters? Nur dann darf ein fertig
- * zugestellter Eintrag weg — sonst könnte noch ein Zweitgerät auftauchen, das die
- * Meldung nie gesehen hat. Die Liste teilt jedes Verwalter-Gerät beim ersten
- * direkten P2P-Kontakt (`device-roster-share.ts`), und jedes Konto kündigt sich
- * darin selbst an (`announceSelfDevice`) — auch ein Verwalter mit nur einem Gerät
- * liefert also irgendwann eine Liste. Bis dahin wartet der Eintrag.
+ * 1989 — HOW BIG A GUARDIAN'S ACCOUNT IS, ON HIS OWN SIGNED WORD.
+ *
+ * One number per guardian DEVICE: how many devices that device carries in its
+ * account roster ({@link buildGuardianRelayAck}). It comes again with every
+ * receipt and replaces the previous one — hence `cache`: if it is lost, the next
+ * receipt brings it back, and until then the rule from before holds.
+ *
+ * IT IS AN OCCASION, NOT A PERMISSION. No recipient, no key and no envelope
+ * comes out of it — it answers one question only, „is somebody still missing
+ * here". Who COUNTS as a guardian device stays at the attested anchor (**S17**,
+ * 4.78/4.79); a number cannot move that.
+ */
+const ACCOUNT_SIZE_KEY = localKey("aregoland_guardian_account_sizes", {
+  stays: "cache",
+  why: "Wie viele Geräte ein Verwalter-Gerät laut seiner unterschriebenen Quittung führt — die nächste Quittung bringt die Zahl erneut.",
+});
+
+/** This session's state — it carries even when the key store is full. */
+const announcedSizes = new Map<string, number>();
+
+function loadStoredSizes(): Record<string, number> {
+  try {
+    const parsed = JSON.parse(readLocal(ACCOUNT_SIZE_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** What this guardian device last said about the size of its account. */
+function announcedSize(deviceId: string): number {
+  const live = announcedSizes.get(deviceId);
+  if (live !== undefined) return live;
+  const stored = loadStoredSizes()[deviceId];
+  return typeof stored === "number" && stored > 0 ? stored : 0;
+}
+
+/**
+ * Book a signed number. REPLACES the previous one, never a maximum over time: if
+ * the guardian loses a device, his next receipt says a smaller number, and an
+ * entry that was waiting for the vanished device is done at the next occasion. A
+ * maximum would leave it lying for ever.
+ *
+ * Tidied at write time: what belongs to a guardian device of TODAY is kept.
+ * Otherwise the list would keep growing across every change of guardian, and
+ * nobody would see it.
+ */
+function noteAccountSize(deviceId: string, size: number): void {
+  if (!deviceId || !Number.isInteger(size) || size <= 0) return;
+  announcedSizes.set(deviceId, size);
+  const stored = loadStoredSizes();
+  if (stored[deviceId] === size) return;
+  const today = new Set<string>();
+  for (const g of getVerwalter()) {
+    if (!g) continue;
+    today.add(g);
+    for (const d of getContactDevices(g)) if (d?.deviceId) today.add(d.deviceId);
+  }
+  today.add(deviceId);
+  const next: Record<string, number> = { [deviceId]: size };
+  for (const [id, n] of Object.entries(stored)) if (today.has(id) && id !== deviceId) next[id] = n;
+  writeLocal(ACCOUNT_SIZE_KEY, JSON.stringify(next));
+}
+
+/**
+ * Do we know the full device list of EVERY guardian? Only then may a fully
+ * delivered entry go — otherwise a second device could still turn up that has
+ * never seen the message. Every guardian device shares the list at the first
+ * direct P2P contact (`device-roster-share.ts`), and every account announces
+ * itself in it (`announceSelfDevice`) — so even a guardian with one device
+ * delivers a list eventually. Until then the entry waits.
+ *
+ * 1989 — „NOT EMPTY" WAS NOT „COMPLETE", and the difference cost messages.
+ * Measured against the real server (case 11 in
+ * `tests/guardian-relay-zustellung.smoke.mjs`): the guardian links a second
+ * device. Through the server the child learns nothing of it — the device list
+ * travels over the P2P line alone, and the hidden child often has none. The
+ * server fans the envelope out to the new device all the same; it cannot open it
+ * (it is not sealed for it), does not acknowledge and files nothing. The FIRST
+ * device acknowledges, the list counted as complete because it was not empty —
+ * and the entry was gone. If the child learns the second device later, there is
+ * nothing left. The window hangs on nothing that passes by itself: it lasts
+ * until the next direct P2P contact.
+ *
+ * THE SECOND QUESTION IS ANSWERED BY THE GUARDIAN HIMSELF. Complete now means:
+ * every device we know of this guardian, AND at least as many as one of his
+ * devices has claimed under its signature ({@link announcedSize}). The number
+ * comes out of the same list the shared device list is built from, and it
+ * arrives on the same way as the receipt — that is, in exactly the moment in
+ * which the entry would otherwise disappear. No server is asked for it: its
+ * answer would be a claim about a third party (**S17**), and it would come at
+ * the wrong moment.
+ *
+ * WHAT THE NUMBER CANNOT DO: name a device. It says „somebody is still missing
+ * here", not „that is him" — which devices exist is still said by the attested
+ * device list alone. A guardian device with an older app sends no number; then
+ * the rule from before holds (**P18**), and that is more honest than a guessed
+ * one.
  */
 function rostersComplete(): boolean {
   const guardians = getVerwalter();
   if (!guardians.length) return false;
-  return guardians.every((g) => getContactDevices(g).length > 0);
+  return guardians.every((g) => {
+    const known = getContactDevices(g);
+    if (!known.length) return false;
+    const ids = new Set([g, ...known.map((d) => d.deviceId)].filter(Boolean));
+    let claimed = 0;
+    for (const id of ids) claimed = Math.max(claimed, announcedSize(id));
+    return ids.size >= claimed;
+  });
 }
 
 /**
@@ -962,9 +1062,46 @@ export const GUARDIAN_RELAY_ACK_TYPE = "guardian_relay_ack";
 /**
  * Was die Quittung unterschreibt — eine Stelle für beide Seiten. Das Gerät, das
  * quittiert, das Kind, an das sie geht, und der Stand, den es abgelegt hat.
+ *
+ * 1989 — DIESE FORM BLEIBT BYTE FÜR BYTE, WIE SIE WAR, und das ist keine
+ * Bequemlichkeit. Die Konto-Größe hätte man hier anhängen können; dann prüfte
+ * ein Kind-Gerät mit älterer App einen anderen String, seine Prüfung ginge nicht
+ * auf, und es räumte KEINEN Eintrag mehr — dieselbe Meldung ginge bei jedem
+ * Anlass erneut raus, bis dieses Gerät aktualisiert wird. Ein Stichtag, an dem
+ * alle Geräte gleichzeitig umsteigen müssten, ist genau das, was **S15** und
+ * **P18** hier nicht wollen. Die Zahl bekommt darum einen EIGENEN Abschnitt mit
+ * eigener Unterschrift ({@link guardianRelayAccountSizeSignedData}) — dieselbe
+ * Bauform, mit der die Geräte-Liste ihre Steckbriefe trägt (941) und ihren
+ * Herkunfts-Beweis (1500).
  */
 export function guardianRelayAckSignedData(guardianDeviceId: string, childId: string, relayId: string): string {
   return guardianDeviceId + GUARDIAN_RELAY_ACK_TYPE + childId + relayId;
+}
+
+/**
+ * 1989 — der EIGENE Abschnitt der Quittung: wie groß das Konto des
+ * quittierenden Geräts ist. Eigener Trenner, damit er mit keiner anderen
+ * Unterschrift zu verwechseln ist, und die Zahl steht darin.
+ *
+ * WARUM SIE ÜBERHAUPT UNTERSCHRIEBEN SEIN MUSS: Sie entscheidet, ob eine
+ * wartende Kinderschutz-Meldung liegen bleibt. Stünde sie unbeglaubigt daneben,
+ * setzte sie der vermittelnde Server — eine 1 ließe die Meldung verschwinden,
+ * eine erfundene große Zahl ließe sie ewig liegen.
+ *
+ * WAS EIN SERVER TROTZDEM KANN, benannt statt verschwiegen: beide Felder ganz
+ * WEGLASSEN. Dann sagt die Quittung nichts über die Konto-Größe, und es trägt
+ * wieder allein die Geräte-Liste — also genau der Stand vor 1989, kein neuer
+ * Schaden (**S9**: gegen einen übernommenen Server schützt anderes). Wird an
+ * einem der beiden Felder GEDREHT, ist das kein altes Gerät, sondern ein
+ * Eingriff: dann zählt die ganze Quittung nicht, und der Eintrag bleibt liegen.
+ */
+export function guardianRelayAccountSizeSignedData(
+  guardianDeviceId: string,
+  childId: string,
+  relayId: string,
+  accountSize: number,
+): string {
+  return `${guardianDeviceId}${GUARDIAN_RELAY_ACK_TYPE}:devices${childId}${relayId}:${accountSize}`;
 }
 
 /**
@@ -997,15 +1134,29 @@ export async function buildGuardianRelayAck(
 ): Promise<Record<string, unknown> | null> {
   if (!identity?.deviceId || !childId || !relayId) return null;
   try {
+    // 1989: how many devices this account carries — the same list the shared
+    // device list is built from (`buildMyDeviceRosterMessage`), and therefore
+    // commensurable with what arrives at the child. Is it not there yet (freshly
+    // linked, first sync), the receipt goes out without a number instead of with
+    // a guessed one (**A17**).
+    const accountSize = getAccountRoster().length;
     const signature = await signData(
       getSigningKey(identity),
       guardianRelayAckSignedData(identity.deviceId, childId, relayId),
     );
+    // Eigener Abschnitt, eigene Unterschrift — die Form oben bleibt unangetastet.
+    const devicesSignature = accountSize > 0
+      ? await signData(
+        getSigningKey(identity),
+        guardianRelayAccountSizeSignedData(identity.deviceId, childId, relayId, accountSize),
+      )
+      : "";
     return {
       type: GUARDIAN_RELAY_ACK_TYPE,
       child_id: childId,
       device_id: identity.deviceId,
       relay_id: relayId,
+      ...(devicesSignature ? { devices: accountSize, devices_signature: devicesSignature } : {}),
       signature,
     };
   } catch {
@@ -1014,20 +1165,24 @@ export async function buildGuardianRelayAck(
 }
 
 /**
- * Kind-Seite: eine Quittung annehmen. Geglaubt wird ihr nur, wenn
- *  - sie an DIESES Kind geht,
- *  - das quittierende Gerät eines der eigenen, lokal verankerten Verwalter-Geräte
- *    ist ({@link guardianRecipients}) — geprüft wird mit DEM Schlüssel, für den die
- *    Meldung verschlossen wurde, nicht mit einem aus dem Rahmen (**S17**),
- *  - die Unterschrift über Gerät, Kind und `relay_id` aufgeht,
- *  - und genau dieser Stand noch wartet.
- * Sonst still verwerfen (**S10**). Eine gefälschte Quittung würde eine Meldung als
- * zugestellt ausgeben — darum die volle Kette.
+ * Child side: accepting a receipt. It is believed only if
+ *  - it goes to THIS child,
+ *  - the acknowledging device is one of the own, locally anchored guardian
+ *    devices ({@link guardianRecipients}) — checked with THE key the message was
+ *    sealed for, not with one out of the frame (**S17**),
+ *  - the signature over device, child, `relay_id` — and, since 1989, over the
+ *    account size that travels with it ({@link guardianRelayAckSignedData}) —
+ *    goes through,
+ *  - and exactly this state is still waiting.
+ * Otherwise discard silently (**S10**). A forged receipt would report a message
+ * as delivered — hence the full chain.
  */
 export async function handleGuardianRelayAck(msg: {
   child_id?: unknown;
   device_id?: unknown;
   relay_id?: unknown;
+  devices?: unknown;
+  devices_signature?: unknown;
   signature?: unknown;
 }): Promise<boolean> {
   const identity = loadIdentity();
@@ -1035,6 +1190,16 @@ export async function handleGuardianRelayAck(msg: {
   const deviceId = typeof msg?.device_id === "string" ? msg.device_id : "";
   const relayId = typeof msg?.relay_id === "string" ? msg.relay_id : "";
   const signature = typeof msg?.signature === "string" ? msg.signature : "";
+  // 1989: Die Konto-Größe und ihre eigene Unterschrift, beide noch ungeprüft.
+  // FEHLEN BEIDE, ist das kein Eingriff, sondern ein Verwalter-Gerät mit älterer
+  // App: die Quittung gilt wie immer, und es trägt wieder allein die Geräte-Liste
+  // ({@link rostersComplete}). Steht nur EINES von beiden da, hat jemand daran
+  // gedreht — das entscheidet die Prüfung unten, nicht diese Zeile.
+  const claimed = typeof msg?.devices === "number" && Number.isInteger(msg.devices) && msg.devices > 0
+    ? msg.devices
+    : 0;
+  const claimSignature = typeof msg?.devices_signature === "string" ? msg.devices_signature : "";
+  const claimPresent = msg?.devices !== undefined || claimSignature !== "";
   if (!identity?.deviceId || childId !== identity.deviceId || !deviceId || !relayId || !signature) return false;
   const recipients = guardianRecipients();
   const recipient = recipients.find((r) => r.deviceId === deviceId);
@@ -1051,6 +1216,28 @@ export async function handleGuardianRelayAck(msg: {
     valid = false;
   }
   if (!valid) return false;
+  // 1989: Der eigene Abschnitt. Halb dastehen kann er nicht — eine Zahl ohne
+  // ihre Unterschrift oder eine Unterschrift ohne ihre Zahl ist ein Eingriff,
+  // kein alter Stand, und dann zählt die ganze Quittung nicht: der Eintrag
+  // bleibt liegen, die sichere Richtung.
+  if (claimPresent) {
+    if (!claimed || !claimSignature) return false;
+    let claimValid = false;
+    try {
+      claimValid = await verifyAnyIdentitySignature(
+        recipient.jwk,
+        claimSignature,
+        guardianRelayAccountSizeSignedData(deviceId, childId, relayId, claimed),
+      );
+    } catch {
+      claimValid = false;
+    }
+    if (!claimValid) return false;
+  }
+  // 1989: BOOK IT FIRST, decide about the entry afterwards. This very receipt is
+  // the moment in which the entry would otherwise disappear — arriving even one
+  // line later, the number would be too late.
+  if (claimed) noteAccountSize(deviceId, claimed);
   if (!markDelivered(relayId, deviceId)) return false;
   awaitingAck.get(relayId)?.delete(deviceId);
   // 1885: against the entry's OWN set, not against a set chosen here — a sealed

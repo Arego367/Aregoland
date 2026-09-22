@@ -8478,9 +8478,36 @@ SMOKE_TESTS=(
   #        Faelle 1, 4, 6, 8, 13 samt Gegenproben und Kontrolle 3 gegen den
   #        ECHTEN Server (echtes /child-link, echtes Zweitgeraet, echte Sender,
   #        Bitte UND Info-Meldung).
-  #        WAS SIE NICHT DECKEN: echte Browser und React-Montage; wie oft die
-  #        Geraete-Liste eines Verwalters beim Kind veraltet ist (das ist
-  #        Deckblatt 1989, ein eigener Weg).
+  #        1989 KAM DAZU: „nicht leer" war nicht „vollstaendig". Der Verwalter
+  #        koppelt ein zweites Geraet; ueber den Server erfaehrt das Kind davon
+  #        nichts (die Geraete-Liste reist nur ueber die P2P-Linie, und das
+  #        versteckte Kind hat oft keine). Der Server faechert den Umschlag
+  #        trotzdem an das neue Geraet auf, es kann ihn nicht oeffnen und
+  #        quittiert nicht — das erste Geraet quittierte, und die
+  #        Kinderschutz-Meldung war weg, still und ohne Frist, die sie heilt.
+  #        Jetzt sagt das Verwalter-Geraet in seiner Quittung, wie viele Geraete
+  #        sein Konto fuehrt; kennt das Kind weniger, bleibt die Meldung liegen,
+  #        bis es das fehlende kennt. Die Zahl hat einen EIGENEN unterschriebenen
+  #        Abschnitt — an ihr drehen kann der vermittelnde Server also nicht, und
+  #        die Haupt-Unterschrift bleibt genau die alte Form, sonst raeumte ein
+  #        Kind-Geraet mit aelterer App gar nichts mehr und dieselbe Meldung
+  #        ginge bei jedem Anlass erneut raus (**S15**, **P18**, dieselbe
+  #        Bauform wie 941/1500 an der Geraete-Liste). Die Zahl wird ersetzt
+  #        statt hochgehalten (verliert der Verwalter ein Geraet, wird die
+  #        Meldung fertig). Benannt statt verschwiegen: beide Felder ganz
+  #        WEGLASSEN kann ein uebernommener Server — dann gilt die Regel von
+  #        vorher, also kein neuer Schaden (**S9**). Gemessen als Fall 11 gegen
+  #        den echten Server, als Abschnitt 12 am Modul allein. Rot gegen
+  #        13b8abe8: Fall 11 mit 5 Halten. 6 Mutanten je an IHREM Halt gefangen:
+  #        „nicht leer" gilt wieder als vollstaendig (Fall 11 + Abschnitt 12);
+  #        der eigene Abschnitt wird nicht geprueft (4 Verfaelschungs-Halte);
+  #        die Zahl haengt doch an der Haupt-Unterschrift (der Alt-Geraete-Halt);
+  #        Maximum ueber die Zeit statt Ersetzen (der Heil-Halt); Zahl eine
+  #        Zeile zu spaet verbucht (Fall 11); Verwalter-Geraet schickt keine
+  #        Zahl (Fall 11).
+  #        WAS SIE NICHT DECKEN: echte Browser und React-Montage; ob und wie oft
+  #        die P2P-Linie zwischen Kind und Verwalter im Alltag zustande kommt —
+  #        davon haengt ab, wie LANGE eine so gehaltene Meldung liegt.
   #        GRUEN GESEHEN, WO DAS GATE LAEUFT: Bau-Server (AregolandForgejo, Node
   #        v22.23.2), eigene Buehne unter /root (Stand b4d3f768 plus Umbau), je
   #        3 von 3 gruen (50 bzw. 42 Halte); dort der Mutant „verschickt =

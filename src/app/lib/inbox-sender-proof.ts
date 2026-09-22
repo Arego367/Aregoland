@@ -392,7 +392,7 @@ export const INBOX_SENDER_PROOF = {
   },
   guardian_relay_ack: {
     kind: 'branch-verifies',
-    why: 'Macht eine Kind-Meldung fuer ein Verwalter-Geraet zugestellt und raeumt sie damit womoeglich aus der Warteschlange. Geglaubt wird nur einem eigenen, lokal verankerten Verwalter-Geraet: die Unterschrift ueber Geraet, Kind und relay_id wird mit DEM Schluessel geprueft, fuer den die Meldung verschlossen wurde, nicht mit einem aus dem Rahmen, und nur fuer einen Stand, der noch wartet.',
+    why: 'Macht eine Kind-Meldung fuer ein Verwalter-Geraet zugestellt und raeumt sie damit womoeglich aus der Warteschlange. Geglaubt wird nur einem eigenen, lokal verankerten Verwalter-Geraet: die Unterschrift ueber Geraet, Kind und relay_id wird mit DEM Schluessel geprueft, fuer den die Meldung verschlossen wurde, nicht mit einem aus dem Rahmen, und nur fuer einen Stand, der noch wartet. Seit 1989 kann die Quittung einen ZWEITEN, eigens unterschriebenen Abschnitt tragen — wie gross das Konto des quittierenden Geraets ist; er entscheidet, ob die Meldung liegen bleibt, und geht seine eigene Unterschrift nicht auf, zaehlt die ganze Quittung nicht.',
     where: 'handleGuardianRelayAck (guardian-relay-outbox.ts)',
   },
   guardian_audit_note: {
