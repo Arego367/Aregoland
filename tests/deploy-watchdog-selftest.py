@@ -202,15 +202,26 @@ echtes_request = melden.request
 def lauf_mit_offenem_ticket(nur_neu):
     gerufen = []
 
+    # Seit 2213 legt ein offenes Ticket nur still, wenn es DIESELBE rote
+    # Pruefung nennt und juenger als 24 h ist. Das gestellte Ticket traegt
+    # darum beides — sonst misst dieser Fall gar nicht mehr den Schalter,
+    # sondern die neue Kennung, und die hat ihren eigenen Test
+    # (report-failure-outdated.smoke.mjs).
+    titel = "[Deploy-Failure] Stand von main ist nicht ausgeliefert"
+    marke = melden.kennung_marke(melden.fehler_kennung(titel, "x"))
+    frisch = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(hours=2)).isoformat().replace("+00:00", "Z")
+
     def falsches_request(methode, url, token, payload=None):
         gerufen.append((methode, url))
         if methode == "GET":
-            return 200, '[{"number": 7, "title": "[Deploy-Failure] Stand von main ist nicht ausgeliefert"}]'
+            return 200, json.dumps([{"number": 7, "title": titel,
+                                     "body": marke, "created_at": frisch}])
         return 201, '{"number": 8}'
 
     pfad = messung("")  # nur ein Dateiname, gleich ueberschrieben
     with open(pfad, "w", encoding="utf-8") as f:
-        f.write('{"title": "[Deploy-Failure] Stand von main ist nicht ausgeliefert", "body": "x"}')
+        f.write(json.dumps({"title": titel, "body": "x"}))
     melden.request = falsches_request
     os.environ["REPO_API"] = "https://example.invalid/api/v1/repos/a/b/issues"
     os.environ["FORGEJO_TOKEN"] = "test"

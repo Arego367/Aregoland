@@ -42,7 +42,11 @@ const SPITZE   = '0fdefc3e0fdefc3e0fdefc3e0fdefc3e0fdefc3e';  // main steht scho
 
 const arbeit = mkdtempSync(join(tmpdir(), 'report-failure-'));
 const payload = join(arbeit, 'issue.json');
-writeFileSync(payload, JSON.stringify({ title: TITEL, body: 'Testlauf' }));
+/** Den Umschlag schreiben, den das Skript gleich liest. */
+function schreibePayload(inhalt = {}) {
+  writeFileSync(payload, JSON.stringify({ title: TITEL, body: 'Testlauf', ...inhalt }));
+}
+schreibePayload();
 
 // ── Gestellter Forgejo-Server ───────────────────────────────────────────────
 // `fall` beschreibt pro Prüfung, was die API antwortet; `mitschrift` sammelt,
@@ -110,7 +114,8 @@ const REPO_API = `http://127.0.0.1:${port}/api/v1/repos/o/r/issues`;
  * der gestellte Server im selben Prozess käme nie dazu, dem Skript zu antworten
  * — beide warteten dann bis zum Ende der Welt aufeinander.
  */
-async function melden(beschreibung, konfig, env = {}) {
+async function melden(beschreibung, konfig, env = {}, umschlag = null) {
+  schreibePayload(umschlag ?? {});
   fall = konfig;
   mitschrift = { issues: [], kommentare: [], pfade: [] };
   // Ein Proxy aus der Umgebung würde 127.0.0.1 umleiten — hier stört er nur.
@@ -252,13 +257,100 @@ const LAUF_DER_SPITZE = [{ id: 2679, commit_sha: SPITZE, workflow_id: 'deploy.ym
   ok(r.issues.length === 0, 'bei 403 auf dem Lese-Endpunkt wird ohne Token nachgefasst');
 }
 
-// ── 5. Die Doppel-Sperre steht unverändert ──────────────────────────────────
+// ── Zwei rote Läufe, wie das Gate sie wirklich schreibt ─────────────────────
+// Wörtlich aus den Läufen 13906 und 13911 (22.09.2026) gekürzt — der Anlass
+// dieses Abschnitts. Beide tragen DENSELBEN Titel; der Unterschied steckt
+// allein in der roten Prüfung, und genau den musste die Melde-Stelle vier Tage
+// lang nicht sehen können.
+const LOG_PHASE1_A = [
+  '>>> tests/child-guardian-state.smoke.mjs',
+  '>>> tests/guardian-fsk-stale.smoke.mjs',
+  '✗ unerlaubte Stufe 16 über Verwalter-Weg → nicht angewendet',
+  '❌ 3 Test(s) rot',
+].join('\n');
+const LOG_PHASE1_B = [
+  '>>> tests/guardian-locks.smoke.mjs',
+  '✗ ein fremder Verwalter kommt nicht an die Sperre',
+  '❌ 1 Test(s) rot',
+].join('\n');
+const LOG_PHASE2 = [
+  '  10 failed',
+  '    tests/app-lock-settings.spec.ts:183:3 › PIN-Karte spricht Englisch',
+  '[urteil] app-lock-settings.spec.ts:183 › PIN-Karte spricht Englisch — '
+    + 'Mindestlänge interpoliert reisst eine echte Zusicherung — kein zweiter Anlauf.',
+].join('\n');
+const LOG_PHASE0 = [
+  ' Phase 0 ROT — 2 Eintrag/Eintraege, alle gesammelt:',
+  '   • Ausgang 1 — pnpm lint --quiet',
+  '   • Ausgang 2 — npx tsc --noEmit',
+].join('\n');
+
+/** Ein Zeitpunkt vor N Stunden, im Format, das Forgejo liefert. */
+function vorStunden(n) {
+  return new Date(Date.now() - n * 3600_000).toISOString().replace(/\.\d+Z$/, 'Z');
+}
+
+/**
+ * Die Marke, die das Skript SELBST für diesen Lauf ins Ticket schreibt.
+ *
+ * Bewusst so herum: der Test rechnet die Kennung NICHT nach. Täte er es, wäre
+ * er eine zweite Fassung derselben Ableitung und ginge mit ihr zusammen falsch
+ * (A22). Er lässt das Skript ein Ticket anlegen und liest ab, was drinsteht —
+ * damit prüft dieselbe Zeile auch gleich, dass die Kennung überhaupt
+ * maschinenlesbar im Ticket landet.
+ */
+async function markeVon(beschreibung, log) {
+  const r = await melden(beschreibung, { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET, { body: log });
+  const treffer = (r.issues[0]?.body ?? '').match(/<!--\s*ci-fehler:\s*[0-9a-f]{16}\s*-->/);
+  ok(r.issues.length === 1 && treffer !== null,
+    `das angelegte Ticket trägt die Kennung maschinenlesbar im Body (${beschreibung})`);
+  return treffer ? treffer[0] : '<!-- ci-fehler: 0000000000000000 -->';
+}
+
+/** Wie markeVon(), aber mit einem ganzen Umschlag statt nur einem Lauf-Text. */
+async function markeVonUmschlag(beschreibung, umschlag) {
+  const r = await melden(beschreibung, { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET, umschlag);
+  const treffer = (r.issues[0]?.body ?? '').match(/<!--\s*ci-fehler:\s*[0-9a-f]{16}\s*-->/);
+  ok(r.issues.length === 1 && treffer !== null,
+    `das angelegte Ticket trägt die Kennung maschinenlesbar im Body (${beschreibung})`);
+  return treffer ? treffer[0] : '<!-- ci-fehler: 1111111111111111 -->';
+}
+
+/** Die Frage-Form `--kennung <datei>`: eine Zeile, sonst nichts. */
+async function kennungAusProtokoll(log) {
+  const datei = join(arbeit, 'lauf.log');
+  writeFileSync(datei, log);
+  const sauber = { ...process.env };
+  for (const k of Object.keys(sauber)) if (/^(https?|no)_proxy$/i.test(k)) delete sauber[k];
+  const kind = spawn('python3', [SKRIPT, '--kennung', datei], { env: sauber });
+  let ausgabe = '';
+  kind.stdout.on('data', (b) => { ausgabe += b; });
+  await new Promise((r) => kind.on('close', r));
+  return ausgabe.trim();
+}
+
+const MARKE_P1A = await markeVon('Phase-1-Lauf A', LOG_PHASE1_A);
+const MARKE_P1B = await markeVon('Phase-1-Lauf B', LOG_PHASE1_B);
+const MARKE_P2 = await markeVon('Phase-2-Lauf', LOG_PHASE2);
+const MARKE_P0 = await markeVon('Phase-0-Lauf', LOG_PHASE0);
+const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
+  { body: LOG_PHASE2, kennung: 'etwas-ganz-eigenes' });
 {
-  const a = await melden('offenes Ticket, nicht überholt', {
-    spitze: GEPRUEFT, offeneIssues: [{ number: 76, title: TITEL }],
-  }, ANGEMELDET);
+  const verschieden = new Set([MARKE_P1A, MARKE_P1B, MARKE_P2, MARKE_P0]);
+  ok(verschieden.size === 4,
+    'vier verschiedene rote Prüfungen ergeben vier verschiedene Kennungen');
+}
+
+// ── 5. Die Doppel-Sperre: gleicher Titel UND gleiche rote Prüfung ───────────
+{
+  // Ein offenes Ticket legt nur still, wenn es DENSELBEN Fehler nennt. Der
+  // Beleg dafür ist seine Marke im Body — die schreibt das Skript selbst.
+  const a = await melden('offenes Ticket, gleiche Prüfung, frisch', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 76, title: TITEL, body: MARKE_P1A, created_at: vorStunden(2) }],
+  }, ANGEMELDET, { body: LOG_PHASE1_A });
   ok(a.issues.length === 0 && a.kommentare.length === 1,
-    'offenes Ticket gleichen Titels bekommt weiterhin nur einen Kommentar');
+    'dieselbe rote Prüfung bekommt weiterhin nur einen Kommentar');
 
   const b = await melden('geschlossenes Ticket zählt nicht', { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET);
   ok(b.issues.length === 1, 'ein Rückfall macht weiterhin ein neues Ticket auf');
@@ -303,6 +395,138 @@ const LAUF_DER_SPITZE = [{ id: 2679, commit_sha: SPITZE, workflow_id: 'deploy.ym
 
   const ohneApi = await fragen('Frage: ohne REPO_API', { spitze: SPITZE }, ANGEMELDET, false);
   ok(ohneApi.urteil === 'ueberholt=nein', 'ohne REPO_API lautet das Urteil nein');
+}
+
+// ── 7. Der Fall vom 22.09.2026: ein fremdes Ticket legte alles still ────────
+// Deckblatt 2213. Seit dem 18.09. stand #146 offen — ein Gate-Bruch in einer
+// ANDEREN Datei, längst geheilt, von niemandem geschlossen. Am 22.09. fielen
+// drei Läufe über einen NEUEN Bruch, und alle drei endeten mit „Issue #146 ist
+// schon offen — Wiederholung als Kommentar angehaengt". Die Auslieferung stand
+// drei Stunden, und nichts sagte es: ein Kommentar erreicht niemanden.
+{
+  const fremd = await melden('anderer Fehler, gleicher Titel', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1B, created_at: vorStunden(2) }],
+  }, ANGEMELDET, { body: LOG_PHASE1_A });
+  ok(fremd.issues.length === 1 && fremd.kommentare.length === 0,
+    'ein Ticket über eine ANDERE rote Prüfung legt nichts still — neues Ticket');
+
+  // Und dasselbe über die Phasen-Grenze: Phase 1 rot und Phase 2 rot sind
+  // zwei Zustände, nicht einer.
+  const phasen = await melden('Phase 2 rot bei offenem Phase-1-Ticket', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1A, created_at: vorStunden(1) }],
+  }, ANGEMELDET, { body: LOG_PHASE2 });
+  ok(phasen.issues.length === 1, 'ein anderer Phasen-Bruch bekommt sein eigenes Ticket');
+
+  // Das Ticket von vor 2213 hat gar keine Marke — #146 war genau so eins.
+  const ohneMarke = await melden('altes Ticket ohne Kennung', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: 'nur Fließtext', created_at: vorStunden(1) }],
+  }, ANGEMELDET, { body: LOG_PHASE1_A });
+  ok(ohneMarke.issues.length === 1 && ohneMarke.kommentare.length === 0,
+    'ein Ticket ohne Kennung legt nichts still');
+}
+
+// ── 8. Die Stilllegung läuft ab ─────────────────────────────────────────────
+// Ohne Ablauf schaltet ein unbearbeitetes Ticket genau den Melder ab, der die
+// Bearbeitung verlangt — und zwar umso länger, je weniger jemand hinsieht.
+{
+  const frisch = await melden('gleicher Fehler, 23 h altes Ticket', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1A, created_at: vorStunden(23) }],
+  }, ANGEMELDET, { body: LOG_PHASE1_A });
+  ok(frisch.issues.length === 0 && frisch.kommentare.length === 1,
+    'innerhalb von 24 h bleibt die Wiederholung ein Kommentar');
+
+  const alt = await melden('gleicher Fehler, 25 h altes Ticket', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1A, created_at: vorStunden(25) }],
+  }, ANGEMELDET, { body: LOG_PHASE1_A });
+  ok(alt.issues.length === 1,
+    'ein Ticket über 24 h legt nichts mehr still — der Zustand wird neu gesagt');
+
+  // Der Pfad, der genau die Zahl liefert, die man fürchtet: kein Datum, und
+  // „nicht messbar" läse sich wie „ganz frisch".
+  for (const [name, datum] of [['ohne created_at', undefined], ['mit unlesbarem Datum', 'neulich']]) {
+    const r = await melden(name, {
+      spitze: GEPRUEFT,
+      offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1A, created_at: datum }],
+    }, ANGEMELDET, { body: LOG_PHASE1_A });
+    ok(r.issues.length === 1, `ein Ticket ${name} legt nichts still — im Zweifel melden`);
+  }
+}
+
+// ── 9. Die Lärm-Grenze hält in die andere Richtung ──────────────────────────
+// Sie muss so hart halten wie die Meldung selbst: derselbe Bruch auf acht
+// Commits hintereinander (die Strecke vom 19.09.) bleibt EIN Ticket.
+{
+  let neueTickets = 0;
+  let kommentare = 0;
+  for (let lauf = 0; lauf < 8; lauf++) {
+    const r = await melden(`Wiederholung ${lauf + 1}`, {
+      spitze: GEPRUEFT,
+      offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1A, created_at: vorStunden(3) }],
+    }, ANGEMELDET, { body: LOG_PHASE1_A });
+    neueTickets += r.issues.length;
+    kommentare += r.kommentare.length;
+  }
+  ok(neueTickets === 0 && kommentare === 8,
+    'acht Läufe über DENSELBEN Bruch ergeben 0 neue Tickets und 8 Kommentare');
+
+  // Und der Melder, der im Takt läuft (Deploy-Wächter), schweigt ganz.
+  const takt = await melden('REPORT_ONLY_NEW bei gleicher Prüfung', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1A, created_at: vorStunden(3) }],
+  }, { ...ANGEMELDET, REPORT_ONLY_NEW: '1' }, { body: LOG_PHASE1_A });
+  ok(takt.issues.length === 0 && takt.kommentare.length === 0,
+    'REPORT_ONLY_NEW schweigt bei derselben Prüfung ganz');
+
+  // Aber auch er meldet, wenn der Fehler ein anderer ist.
+  const taktNeu = await melden('REPORT_ONLY_NEW bei anderer Prüfung', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P1B, created_at: vorStunden(3) }],
+  }, { ...ANGEMELDET, REPORT_ONLY_NEW: '1' }, { body: LOG_PHASE1_A });
+  ok(taktNeu.issues.length === 1, 'REPORT_ONLY_NEW meldet einen ANDEREN Fehler trotzdem');
+}
+
+// ── 10. Wer die Kennung selbst mitgibt, sticht die Ableitung ────────────────
+{
+  const a = await melden('eigene Kennung, gleiche wie das Ticket', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_EIGEN, created_at: vorStunden(1) }],
+  }, ANGEMELDET, { body: LOG_PHASE2, kennung: 'etwas-ganz-eigenes' });
+  ok(a.issues.length === 0 && a.kommentare.length === 1,
+    'eine mitgegebene Kennung entscheidet, nicht der Lauf-Text');
+
+  // Gegenprobe: derselbe Lauf-Text, andere mitgegebene Kennung → neues Ticket.
+  const b = await melden('eigene Kennung, andere als das Ticket', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_EIGEN, created_at: vorStunden(1) }],
+  }, ANGEMELDET, { body: LOG_PHASE2, kennung: 'etwas-anderes' });
+  ok(b.issues.length === 1, 'eine andere mitgegebene Kennung meldet neu');
+
+  // Und der Weg, den deploy.yml wirklich geht: die Kennung kommt aus der
+  // Umgebung, weil /tmp/issue.json genau das bleiben muss, was der Not-Weg
+  // (`curl -d @/tmp/issue.json`) an Forgejo schicken darf.
+  const c = await melden('Kennung aus der Umgebung', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_EIGEN, created_at: vorStunden(1) }],
+  }, { ...ANGEMELDET, REPORT_KENNUNG: 'etwas-ganz-eigenes' }, { body: LOG_PHASE1_A });
+  ok(c.issues.length === 0 && c.kommentare.length === 1,
+    'die Umgebung sticht den Lauf-Text — und trifft dieselbe Kennung');
+
+  // Die Ableitung aus dem GANZEN Protokoll ist dieselbe Funktion — sonst
+  // liefen zwei Fassungen auseinander. Hier gemessen statt behauptet.
+  const ausProtokoll = await kennungAusProtokoll(LOG_PHASE2);
+  ok(/app-lock-settings\.spec\.ts:183/.test(ausProtokoll),
+    `--kennung nennt die rote Prüfung: ${ausProtokoll.slice(0, 60)}`);
+  const d = await melden('Kennung aus --kennung durchgereicht', {
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: MARKE_P2, created_at: vorStunden(1) }],
+  }, { ...ANGEMELDET, REPORT_KENNUNG: ausProtokoll }, { body: 'nur ein Rest' });
+  ok(d.issues.length === 0 && d.kommentare.length === 1,
+    'was --kennung ausgibt, trifft dieselbe Marke wie die Ableitung aus dem Body');
 }
 
 server.close();

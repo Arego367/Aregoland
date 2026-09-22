@@ -324,6 +324,17 @@ jobs:
           fi
           TEST_LOG=$(tail -c 6000 /tmp/core-flows-gate.log 2>/dev/null || echo "(kein Log)")
           export TEST_LOG
+          # WELCHE Pruefung rot ist — aus dem GANZEN Protokoll, nicht aus den
+          # 6000 Zeichen oben. Daran haengt seit 2213, ob ein offenes Ticket
+          # diese Meldung stilllegen darf; ein Ticket ueber einen anderen
+          # Bruch darf es nicht mehr. Kommt keine Zeile zurueck (Protokoll
+          # weg), bleibt die Umgebung leer und die Melde-Stelle liest den
+          # Ausschnitt wie jeder andere Workflow. Umgebung und nicht Umschlag,
+          # damit /tmp/issue.json genau das bleibt, was der Not-Weg darunter
+          # (`curl -d @/tmp/issue.json`) an Forgejo schicken darf.
+          REPORT_KENNUNG=$(python3 .forgejo/scripts/report-failure.py --kennung /tmp/core-flows-gate.log 2>/dev/null | tail -n 1)
+          export REPORT_KENNUNG
+          echo "→ Rote Prüfung: ${REPORT_KENNUNG:-(nicht aus dem Protokoll ablesbar)}"
           # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer.
           # Der Titel bleibt STABIL (keine Lauf-Nummer, kein Commit) — nur so
           # erkennt die Melde-Stelle die Wiederholung desselben Fehlers.
