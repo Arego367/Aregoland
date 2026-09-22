@@ -117,7 +117,7 @@ const HAUS_B = "space-1051-b";
 const ORDNER_A = "ordner-a";
 const ORDNER_B = "ordner-b";
 
-const T0 = Date.parse("2026-08-01T10:00:00.000Z");
+const T0 = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
 const T_ALT = iso(T0 - 86_400_000);
 const T_NEU = iso(T0 + 86_400_000);
