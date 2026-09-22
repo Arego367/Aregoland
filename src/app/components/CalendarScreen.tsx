@@ -2575,72 +2575,13 @@ export default function CalendarScreen({
     removeProposalInboxEntry(entry.proposalId);
   }, []);
 
-  // 1190 — Kind empfängt Antwort des Verwalters. Bei `approved=true` legt
-  // das Kind seinen eigenen `CalendarEvent` (mit Verwalter als invitee
-  // `accepted`) an und markiert die Outbox als approved. Bei Ablehnung
-  // nur Outbox-Status setzen.
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{
-        proposalId: string;
-        parentDeviceId: string;
-        parentName: string;
-        approved: boolean;
-        declineNote?: string;
-      }>).detail;
-      if (!detail) return;
-      const outbox = loadProposalOutbox();
-      const entry = outbox.find((o) => o.proposalId === detail.proposalId);
-      // 154b: Idempotenz — eine bereits aufgelöste Annahme/Ablehnung darf
-      // keinen zweiten Termin erzeugen. Dieselbe Antwort kann doppelt
-      // zugestellt werden (P2P-Resend bei Reconnect, zwei Flush-Pfade über
-      // dasselbe pending-Storage: use-calendar-sync-outbox.ts und
-      // use-p2p-handlers.ts flushPendingCalendar). Nur 'pending' verarbeiten.
-      if (!entry || entry.status !== 'pending') return;
-      if (detail.approved) {
-        // 154i — Variante A: ein Vorschlag = ein Termin. Hat schon ein anderer
-        // Verwalter aus demselben Absenden (gleiche proposalGroupId) angenommen,
-        // erzeugt diese zweite Annahme KEINEN zweiten Termin — der Vorschlag
-        // gilt als erledigt, der zweite Verwalter sieht nur den bestehenden
-        // Termin. (Alt-Einträge ohne groupId: kein Bündeln, Verhalten wie bisher.)
-        const siblingApproved = entry.proposalGroupId
-          ? outbox.some((o) =>
-              o.proposalGroupId === entry.proposalGroupId &&
-              o.proposalId !== entry.proposalId &&
-              o.status === 'approved')
-          : false;
-        const me = loadIdentity();
-        if (me && !siblingApproved) {
-          const newEvent = stampUpdatedAt<CalendarEvent>({
-            id: generateId(),
-            title: entry.title,
-            date: entry.date,
-            startTime: entry.startTime,
-            duration: entry.duration,
-            customDurationMinutes: entry.customDurationMinutes,
-            reminder: "none",
-            reminders: [],
-            color: "pink",
-            note: entry.note,
-            organizerDeviceId: detail.parentDeviceId,
-            invitees: [{
-              deviceId: detail.parentDeviceId,
-              displayName: wireName(detail.parentName),
-              status: 'accepted',
-            }],
-          });
-          setEvents((prev) => [...prev, newEvent]);
-          scheduleSWReminder(newEvent);
-          broadcastEventUpsert(newEvent, 'add');
-        }
-        setProposalOutboxStatus(detail.proposalId, 'approved');
-      } else {
-        setProposalOutboxStatus(detail.proposalId, 'declined', detail.declineNote);
-      }
-    };
-    window.addEventListener('aregoland-receive-calendar-proposal-response', handler);
-    return () => window.removeEventListener('aregoland-receive-calendar-proposal-response', handler);
-  }, []);
+  // 1190 — Kind empfängt Antwort des Verwalters. DIE ARBEIT STEHT SEIT 1975 IM
+  // SPEICHER (`applyReceivedProposalResponse`), nicht mehr hier: stand das Kind
+  // gerade woanders in der App, hörte auf das Fenster-Ereignis niemand zu, und
+  // die Antwort war weg — der Absender hatte seinen Eintrag da schon geräumt
+  // (**P16**). Dieser Bildschirm zieht jetzt wie bei jedem anderen Empfang über
+  // `aregoland-calendar-events-changed` und
+  // `aregoland-calendar-proposals-outbox-changed` nach (oben verdrahtet).
 
   /**
    * Einen einzelnen Tag einer Spanne (5.4.4) ausfallen lassen oder ihn wieder

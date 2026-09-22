@@ -262,13 +262,21 @@ const histVon = (roomId) => {
   // keine Empfangs-Quittung, benannte Restflaeche in Card 0.57). Der
   // Unterschied ist damit eine Spalte weiter gerueckt — und das ist der
   // Fortschritt, nicht der Verlust der Gegenprobe.
-  // 1758l: der Kreis-Bereich quittiert inzwischen auch; die Gegenprobe steht
-  // jetzt auf dem Familien-Punkt, der weiter dem eigenen Sende-Erfolg glaubt.
-  const bereich = DELIVERY_RULES["family-reward"].durability;
-  ok(bereich.clearedBy === "own-send-ok",
-     "Gegenprobe: der Familien-Punkt glaubt weiter dem eigenen Sende-Erfolg");
-  ok(JSON.stringify(bereich) !== JSON.stringify(termin),
-     "…und unterscheidet sich damit wirklich vom Termin");
+  // 1758l: der Kreis-Bereich quittiert inzwischen auch; danach stand die
+  // Gegenprobe auf dem Familien-Punkt. 1975: auch er wartet auf eine Quittung —
+  // KEINE Zeile raeumt mehr ganz auf den eigenen Sende-Erfolg hin. Die
+  // Gegenprobe wandert darum eine Spalte weiter, und sie misst weiter eine
+  // BEZIEHUNG: der Familien-Punkt raeumt gegenueber einer quittierenden
+  // Gegenseite wie der Termin, gegenueber einer alten aber NICHT — der Termin
+  // dagegen wartet auf jede. Das ist der Unterschied, der heute besteht, und
+  // ohne ihn hiesse das „gleich" oben bloss, dass alle Zeilen dasselbe sagen.
+  const punkt = DELIVERY_RULES["family-reward"].durability;
+  ok(clearedByFor("family-reward", true) === "ack" && clearedByFor("family-reward", false) === "own-send-ok",
+     "der Familien-Punkt entscheidet je Ziel (1975)");
+  ok(clearedByFor("calendar", true) === "ack" && clearedByFor("calendar", false) === "ack",
+     "Gegenprobe: der Termin wartet auf JEDE Gegenseite — die Tabelle sagt nicht ueberall dasselbe");
+  ok(JSON.stringify(punkt) !== JSON.stringify(termin),
+     "…und die beiden Haltbarkeits-Spalten sind wirklich verschieden");
 
   // UND DIE ANDERE RICHTUNG, seit 1758: der Kreis-Chat ist mitgekommen. Ohne
   // diesen Halt bliebe unbemerkt, wenn jemand ihn zurueckdreht — die Gegenprobe
@@ -383,6 +391,9 @@ const histVon = (roomId) => {
   // Ein Manager, der immer erfolgreich sendet und NIE quittiert.
   let versuche = 0;
   const stummerManager = {
+    // 1975: quittungs-faehig, aber sie quittiert nie — genau der Fall, gegen
+    // den der Deckel steht.
+    peerSupportsPlanAck: () => true,
     sendCalendarInvite: async () => { versuche++; return true; },
     sendCalendarInviteCancel: async () => true,
     sendCalendarRsvp: async () => true,
@@ -453,6 +464,7 @@ const histVon = (roomId) => {
   const raum = raumVon(ICH, CEM);
   const geschickt = [];
   const manager = {
+    peerSupportsPlanAck: () => true,
     sendSlotRequest: async () => { geschickt.push("slot_request"); return true; },
     sendSlotResponse: async () => { geschickt.push("slot_response"); return true; },
     sendCalendarInvite: async () => { geschickt.push("invite"); return true; },
@@ -595,10 +607,16 @@ const histVon = (roomId) => {
   for (const sorte of ["calendar_invite", "calendar_invite_cancel", "calendar_rsvp", "task_list_invite_revoke"]) {
     ok(echot(sorte) === true, `der Empfangs-Zweig von '${sorte}' echot seine Quittung zurueck`);
   }
-  // Die Gegenprobe, dass dieses Muster nicht auf ALLES passt: eine Sorte ohne
-  // Quittung darf hier nicht anschlagen — sonst hiesse das Gruen oben nur, dass
+  // 1975: der Termin-Wunsch echot jetzt auch — er stand hier als Gegenprobe,
+  // solange er keine Quittung hatte. Die Gegenprobe, dass dieses Muster nicht
+  // auf ALLES passt, steht jetzt auf einer Sorte, die wirklich keine Quittung
+  // kennt: der Taschengeld-Buchung. Ohne sie hiesse das Gruen oben nur, dass
   // die Suche immer etwas findet.
-  ok(echot("calendar_proposal") === false,
+  for (const sorte of ["calendar_proposal", "calendar_proposal_response", "slot_request", "slot_response",
+                       "event_alternative_proposal", "family_reward", "task_approval_report", "task_approval_decision"]) {
+    ok(echot(sorte) === true, `1975: der Empfangs-Zweig von '${sorte}' echot seine Quittung zurueck`);
+  }
+  ok(echot("pocket_money_entry") === false,
      "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an (das Muster passt nicht auf alles)");
   ok(echot("gibt_es_nicht") === null, "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
 }

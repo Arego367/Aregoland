@@ -501,6 +501,28 @@ export function clearedByFor(kind: DeliveryKind, acknowledges: boolean): ClearRu
 }
 
 /**
+ * THE RECEIPT ID A PARKED ENTRY MAY GO OUT WITH TOWARDS THIS PEER — or `null`
+ * when the own send success clears it (1975).
+ *
+ * The door answers this question once per delivery ({@link deliverToTargets});
+ * a queue that resends later has to answer it AGAIN, and that is why it stands
+ * here instead of in each flush. Two things change between parking and the
+ * resend: an entry parked while the line was down knows no capability at all,
+ * and a peer can be replaced by a newer or older build of its app between two
+ * runs. Reading the column at the moment of sending is the only reading that
+ * matches what really goes out.
+ *
+ * `null` therefore means exactly one thing to every caller: clear this entry
+ * when the channel took the bytes. An entry without an `ackId` (parked before
+ * this row waited at all, **S15**) answers the same way — it has no id a
+ * receipt could name.
+ */
+export function receiptIdToward(kind: DeliveryKind, ackId: string | null | undefined, acknowledges: boolean): AckId {
+  if (typeof ackId !== "string" || !ackId) return null;
+  return clearedByFor(kind, acknowledges) === "ack" ? ackId : null;
+}
+
+/**
  * Can an entry of this kind be cleared by a receipt for ANY target? The
  * question of everything that is decided per kind rather than per target: does
  * the kind ask before resending, does it carry the cap of unacknowledged runs.
@@ -718,17 +740,20 @@ export type ExpiryRule =
 
 /**
  * Warum sieben Tage — derselbe Grund für jede Sorte, die zwischen Menschen
- * wartet, darum einmal (wie {@link NO_RECEIPT_WHY}).
+ * wartet, darum einmal (wie {@link PLAN_ACK_WHY}).
  */
 const SEVEN_DAYS_WHY =
   "Die Frist einer Sendung zwischen Menschen — sieben Tage, gegriffen von Aras (1801w). Sie ist für alle Empfänger gleich: dass die Gegenseite abwesend ist, sieht der Absender nicht, auch nicht am Verfall (**P9**). Wer länger weg ist, sagt es mit einer Abwesenheits-Antwort; solange sie gilt, wartet die Sendung. Was hier NICHT unter die Frist fällt, ist die Sperre: bei ihr weiß das Gerät, dass nichts ankommt, und hört sofort auf (**S2**).";
 
 /**
- * Warum die Sorten ohne Quittungs-Weg keinen Deckel tragen — derselbe Grund für
- * jede von ihnen. (Seit 1758m steht darunter keine Kreis-Sorte mehr.)
+ * THE CAP-LESS DEADLINE ROW IS GONE (1975), and so is the sentence that
+ * explained it. It said „no cap, because there is nothing to cap": a row that
+ * clears on its own send success never has an unacknowledged run. Since 1975 no
+ * row is on `own-send-ok` any more — every one of them waits for a receipt from
+ * a peer that gives one — so every row with a deadline carries the cap. Leaving
+ * the value standing beside them would be the next row's silent way back out
+ * (**S12**).
  */
-const OWN_SEND_OK_QUIET_WHY =
-  "Kein Deckel, weil es nichts zu deckeln gibt: Diese Zeile räumt ihren Eintrag auf den eigenen Sende-Erfolg hin (`own-send-ok`), ein unquittierter Durchlauf kann also gar nicht entstehen. Was heute nach EINEM Versuch verschwand, verschwindet nicht mehr — der Eintrag bleibt bis zum Sende-Erfolg oder bis zur Frist liegen. Einen Quittungs-Weg im Kreis zu erfinden ist eine eigene Entscheidung und keine Nebenwirkung dieser Spalte (siehe `ask`).";
 
 /** Die Frist-Zeile jeder Sorte, die auf eine Quittung wartet. */
 const DEADLINE_WITH_CAP = {
@@ -736,14 +761,6 @@ const DEADLINE_WITH_CAP = {
   afterMs: SEVEN_DAYS_MS,
   quietAfter: UNACKED_SEND_CAP,
   why: SEVEN_DAYS_WHY,
-} as const satisfies ExpiryRule;
-
-/** Die Frist-Zeile der Sorten ohne Quittungs-Weg. */
-const DEADLINE_WITHOUT_CAP = {
-  ends: "deadline",
-  afterMs: SEVEN_DAYS_MS,
-  quietAfter: null,
-  why: `${SEVEN_DAYS_WHY} ${OWN_SEND_OK_QUIET_WHY}`,
 } as const satisfies ExpiryRule;
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -816,7 +833,7 @@ export type SpreadRule =
 
 /**
  * Warum eine Sorte mit mehreren Menschen in der Ziel-Liste nie stoppt — derselbe
- * Grund für sieben Zeilen, darum einmal (wie {@link NO_RECEIPT_WHY}).
+ * Grund für sieben Zeilen, darum einmal (wie {@link PLAN_ACK_WHY}).
  */
 const MANY_PEOPLE_SPREAD_WHY =
   "In der Ziel-Liste dieser Sorte stehen MEHRERE MENSCHEN, keine Geschwister-Geräte eines Menschen (`anchor-only` bzw. `person-devices`). Ein Halt liesse hier keine Zweitgeräte aus, sondern Empfänger — und niemandes Abgleich holte das nach, weil der Abgleich nur zwischen den EIGENEN Geräten läuft.";
@@ -893,13 +910,29 @@ const TASK_REPLY_ANCHOR_WHY =
   + " Für die Aufgaben-Antworten heißt das (1967b, am Fall entschieden): der Sende-Haken sendet je eingebackener Kennung selbst, die Zeile beschreibt das nur. Beim Empfänger trifft die Antwort seit 1967a den Eintrag des MENSCHEN, nicht die wörtliche Kennung.";
 
 /**
- * Warum acht der zwölf keinen Quittungs-Weg haben — einmal für alle acht.
+ * WHY A PEER WITHOUT RECEIPTS EXISTS FOR THESE EIGHT ROWS, AND WHAT IT COSTS —
+ * one sentence for all eight (1975).
  *
- * Steht neben {@link OWN_SEND_OK_QUIET_WHY} und sagt etwas anderes: der dortige
- * Satz begründet den FEHLENDEN DECKEL, dieser die fehlende Quittung selbst.
+ * Until 1975 these eight said the opposite: they carried no receipt id at all,
+ * their entry was cleared by the own send success, and the column said so as a
+ * reason. `send()` returns `true` as soon as the data channel took the bytes,
+ * not when the peer has them — so a child's appointment wish, its guardian's
+ * answer, a personal slot request and its yes or no, a counter-proposal, a
+ * family point and the two approval ways all disappeared from the queue while
+ * nobody on the other side had filed them, and no resend looked for them again
+ * (**P16**, the finding of 1758 in eight more places).
+ *
+ * Now they carry the built form: parked for every target before sending, and
+ * WHAT clears the entry is decided per target (`ack-if-acknowledged`, 1758h).
+ * Towards a peer that acknowledges these eight (`planAckCapable`) only its
+ * receipt clears; towards one that does not — an app from before 1975 — the
+ * door clears the entry once the channel took the bytes, exactly as before.
+ * That is not a forgotten case but the one that keeps an old peer whole: it
+ * loses nothing it did not lose yesterday, and it gets no queue that never
+ * empties.
  */
-const NO_RECEIPT_WHY =
-  "Diese Sorte trägt keine Quittungs-Kennung (`_ob`): der Empfänger antwortet auf sie nicht, und es gibt nichts, worauf eine Antwort passen könnte. Geräumt wird der Eintrag darum vom eigenen Sende-Erfolg — der beweist nur, dass der Datenkanal die Bytes genommen hat. Ihr eine Quittung zu geben ist eine eigene Entscheidung und keine Nebenwirkung dieser Spalte.";
+const PLAN_ACK_WHY =
+  "Eine Gegenseite von vor 1975 quittiert diese Sorte nicht (sie echot `_ob` in keinem `pkt_ack` zurück). Ihr Eintrag wird darum von der Tür geräumt, sobald der Kanal die Bytes genommen hat — auf ihre Quittung zu warten hieße, ihn bis zum Deckel zu halten und die Sendung achtmal umsonst zu wiederholen. Vorgemerkt wird für beide gleich, vor dem Senden; verschieden ist allein, was den Eintrag räumt. Welche von beiden ein Ziel ist, sagt der Aufrufer über `acknowledges`; ohne Antwort gilt „quittiert nicht\".";
 
 /**
  * Warum der eigene Spiegel bei den Termin-Nebensorten fehlt — einmal für vier
@@ -1269,11 +1302,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "task-approval-report": {
     targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
@@ -1281,11 +1320,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "task-approval-decision": {
     targets: { how: "anchor-only", why: TASK_REPLY_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "task", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "pot", pots: ["task"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
@@ -1297,11 +1342,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "family-reward": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "family", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "pot", pots: ["family_reward"], timing: "live", payload: "full" },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: MANY_PEOPLE_SPREAD_WHY },
   },
 
@@ -1330,11 +1381,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "calendar-proposal": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
@@ -1342,11 +1399,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "calendar-proposal-response": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
@@ -1354,11 +1417,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "slot-request": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
@@ -1366,11 +1435,17 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "slot-response": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: { via: "none", why: UNSERVED_MIRROR_WHY },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 
@@ -1381,14 +1456,20 @@ export const DELIVERY_RULES: Record<DeliveryKind, DeliveryRule> = {
   "calendar-counter": {
     targets: { how: "anchor-only", why: PAIR_ANCHOR_WHY },
     wake: { via: "wakeup", kind: "calendar", onRevoke: null, audience: "unreached", capPerSend: null },
-    durability: { parkAt: "before-send", clearedBy: "own-send-ok", sendHistory: false, resend: "flush" },
+    durability: {
+      parkAt: "before-send",
+      clearedBy: "ack-if-acknowledged",
+      sendHistory: false,
+      resend: "flush",
+      why: PLAN_ACK_WHY,
+    },
     mirror: {
       via: "none",
       why: "Der Absender legt von seinem Gegenvorschlag NICHTS lokal ab — der Konflikt wird weggeklickt, das Paket geht hinaus, und damit gibt es auf dem eigenen Gerät nichts, was ein Spiegel tragen könnte. Auf einem zweiten eigenen Gerät steht der Konflikt darum weiter offen.",
     },
     offline: { then: "queue-and-wake" },
-    ask: { asks: "never", why: NO_RECEIPT_WHY },
-    expiry: DEADLINE_WITHOUT_CAP,
+    ask: { asks: "before-resend", by: "door-ack" },
+    expiry: DEADLINE_WITH_CAP,
     spread: { stops: "never", why: `${MANY_PEOPLE_SPREAD_WHY} ${NO_MIRROR_SPREAD_WHY}` },
   },
 

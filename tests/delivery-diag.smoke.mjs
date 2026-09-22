@@ -587,15 +587,18 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
 
   // Eine Sorte ohne Quittung legt keine Erwartung an. BIS 1758 STAND HIER DIE
   // KREIS-NACHRICHT — sie hat seither eine (`msg_ack` auch im `group_msg`-Zweig).
-  // An ihre Stelle trat der Kreis-BEREICH, bis auch er eine bekam (1758l);
-  // jetzt steht hier der Familien-Punkt — seine Zeile sagt `own-send-ok`.
+  // An ihre Stelle trat der Kreis-BEREICH, bis auch er eine bekam (1758l), dann
+  // der Familien-Punkt, bis auch er eine bekam (1975). Uebrig ist die Sorte, die
+  // gar keinen Eintrag anlegt: der Anruf (`parkAt: "none"`). Fuer sie gibt es
+  // nichts, worauf eine Quittung zeigen koennte.
   const g = "qu-g-00000000000000000";
   const gAcks = new Map();
-  const [zg] = deliveryTargetsFor("family-reward", { fromDeviceId: ICH, anchors: [g] });
+  const [zg] = deliveryTargetsFor("call", { fromDeviceId: ICH, anchors: [g] });
+  leitungen.set(zg.roomId, leitung({ gewaehlt: "direkt" }));
   clearProbe("delivery");
-  await deliver("family-reward", { fromDeviceId: ICH, anchors: [g] }, draht({ erreicht: new Set([g]), acks: gAcks }));
+  await deliver("call", { fromDeviceId: ICH, anchors: [g] }, draht({ erreicht: new Set([g]), acks: gAcks, weck: "still" }));
   noteDeliveryReceipts(zg.roomId, ["irgendwas", String(gAcks.get(g))]);
-  ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Familien-Punkt: keine Quittung behauptet");
+  ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Anruf: keine Quittung behauptet");
 
   // Eine Datei an eine Gegenseite, die Dateien nicht quittiert.
   const f = "qu-f-00000000000000000";
@@ -735,7 +738,9 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const r1 = await resendFromQueue({ kind: "message", roomId: zx.roomId, receipt: "m-ns1", unackedBefore: 2, via: "queue" }, async () => true);
   const r2 = await resendFromQueue({ kind: "message", roomId: zy.roomId, receipt: "m-ns2", unackedBefore: 0, via: "queue" }, async () => false);
   const r3 = await resendFromQueue({ kind: "calendar", roomId: zy.roomId, receipt: null, unackedBefore: null, via: "delta" }, async () => true);
-  const r4 = await resendFromQueue({ kind: "family-reward", roomId: zy.roomId, receipt: null, unackedBefore: 0, via: "queue" }, async () => true);
+  // 1975: der Familien-Punkt quittiert jetzt; „diese Sorte quittiert nicht"
+  // gilt nur noch fuer eine Zeile, die gar nichts vormerkt — den Anruf.
+  const r4 = await resendFromQueue({ kind: "call", roomId: zy.roomId, receipt: null, unackedBefore: 0, via: "queue" }, async () => true);
   ok(r1 === true && r2 === false && r3 === true && r4 === true, "mit Sonde: jedes Ergebnis kommt unveraendert zurueck");
   const z = (await eintraege()).filter((e) => art(e) === "nachsenden");
   ok(z.length === 4, `je Nachsenden genau eine Zeile (${z.length})`);
@@ -752,7 +757,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   ok(l1.includes(T.receiptExpected) && l2.includes(T.receiptExpected), "Text: Quittung erwartet (aus der Zeile)");
   ok(l3.includes(T.viaDelta) && !l3.includes(`${T.resendAttempt} `) && l3.includes(T.receiptNone),
      "Delta: als Nachlieferung benannt, ohne Versuchs-Zahl, ohne Quittungs-Kennung");
-  ok(l4.includes("(family-reward)") && l4.includes(T.receiptSortNo), "Familien-Punkt: diese Sorte quittiert nicht (aus der Zeile)");
+  ok(l4.includes("(call)") && l4.includes(T.receiptSortNo), "Anruf: diese Sorte quittiert nicht (aus der Zeile)");
   ok(!z.map(zeile).join("\n").includes("203.0.113.7"), "keine Adresse im Nachsende-Mitschnitt");
 
   // Wirft der Rueckruf, wirft auch die Nachsende-Tuer — und die Zeile sagt „nicht angenommen".
@@ -932,6 +937,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const abgewiesenVorher = sendRoomRejections();
   const manager = {
     peerSupportsHaveAsk: () => false,
+    peerSupportsPlanAck: () => true,
     sendTaskInvite: mitAusweis("sendTaskInvite"), sendTaskStatusUpdate: ja,
     sendTaskListInvite: mitAusweis("sendTaskListInvite"), sendTaskListItemStatus: ja,
     sendTaskInviteRevoke: mitAusweis("sendTaskInviteRevoke"), sendTaskListInviteRevoke: mitAusweis("sendTaskListInviteRevoke"),

@@ -769,11 +769,14 @@ const haltbarkeitDiff = (a, b) => {
   // weiterhin nicht ueberall dasselbe, und der Unterschied sitzt jetzt in der
   // Spalte, in der er hingehoert.
   // 1758l: und der Kreis-Bereich hat inzwischen auch eine Quittung; an seine
-  // Stelle tritt der Familien-Punkt, der weiter dem eigenen Sende-Erfolg glaubt.
-  const bereich = DELIVERY_RULES["family-reward"];
-  ok(bereich.durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Familien-Punkt glaubt weiter dem eigenen Sende-Erfolg — die Tabelle sagt nicht ueberall dasselbe");
-  ok(!gleich(t.durability, bereich.durability),
+  // Stelle trat der Familien-Punkt. 1975: auch er wartet jetzt — aber JE ZIEL
+  // (`ack-if-acknowledged`), und darin unterscheidet er sich vom Termin, der
+  // auf jede Gegenseite wartet. Die Gegenprobe ist damit eine Spalte weiter
+  // gerueckt, statt zu verschwinden.
+  const punkt = DELIVERY_RULES["family-reward"];
+  ok(punkt.durability.clearedBy === "ack-if-acknowledged",
+     "Gegenprobe: der Familien-Punkt entscheidet je Ziel — die Tabelle sagt nicht ueberall dasselbe (1975)");
+  ok(!gleich(t.durability, punkt.durability),
      "und der Termin unterscheidet sich von ihm");
 }
 
@@ -877,8 +880,11 @@ const haltbarkeitDiff = (a, b) => {
     ok(r.durability.parkAt === "before-send" && r.durability.clearedBy === "ack",
        `${paar.name}-Rueckzug: vorgemerkt vor dem Senden, geraeumt von der Empfangs-Quittung`);
   }
-  ok(DELIVERY_RULES["family-reward"].durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Familien-Punkt glaubt weiter dem eigenen Sende-Erfolg — die Zusage oben ist keine Tautologie");
+  // 1975: der Familien-Punkt wartet jetzt auch — aber je Ziel, nicht auf jede
+  // Gegenseite. Genau darin liegt die Gegenprobe: die Zusage oben („geraeumt von
+  // der Empfangs-Quittung") gilt fuer ihn NICHT unbedingt.
+  ok(DELIVERY_RULES["family-reward"].durability.clearedBy === "ack-if-acknowledged",
+     "Gegenprobe: der Familien-Punkt entscheidet je Ziel — die Zusage oben ist keine Tautologie");
 
   // (7) KEIN ZWEITER ORT FUER DIESELBE AUSKUNFT. `onRevoke` der Einladung sagt,
   //     WOMIT ein Rueckzug dieser Sorte weckt; die eigene Zeile sagt es noch

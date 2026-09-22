@@ -187,18 +187,33 @@ const TAG = 24 * 60 * 60 * 1000;
   ok(pipeline.triesUntilFor("call") === null,
      "Gegenprobe: eine Sorte, die nicht wartet, bekommt gar keine Frist");
 
-  // Der Deckel haengt an der Sorte, nicht mehr an `clearedBy` — und genau die
-  // drei Zeilen ohne Quittungs-Weg tragen keinen. Ohne diese Gegenprobe hiesse
-  // „acht" nur, dass irgendwo eine Acht steht.
+  // DER DECKEL HAENGT AN DER SORTE, NICHT AN `clearedBy` — und seit 1975 traegt
+  // ihn JEDE Zeile mit Frist, weil keine mehr ohne Quittungs-Weg dasteht. Die
+  // Beziehung ist damit die Gegenrichtung derselben Frage: die Menge ohne Deckel
+  // ist genau die Menge ohne Frist, und beide sind genau die, die nicht warten.
+  // Bis 1975 hiess derselbe Halt „acht Zeilen tragen keinen Deckel, und es sind
+  // genau die acht auf `own-send-ok`" — der Umbau hat die eine Seite geleert,
+  // nicht die Frage.
   const ohneDeckel = zeilen
-    .filter(([, r]) => r.expiry.ends === "deadline" && r.expiry.quietAfter === null)
+    .filter(([, r]) => r.expiry.quietAfter === null || r.expiry.quietAfter === undefined)
     .map(([k]) => k).sort();
-  const ohneQuittung = zeilen
-    .filter(([, r]) => r.durability.parkAt !== "none" && r.durability.clearedBy === "own-send-ok")
-    .map(([k]) => k).sort();
-  ok(ohneDeckel.length > 0, `Vorbedingung: es gibt Zeilen ohne Deckel (${ohneDeckel.join(", ")})`);
-  ok(ohneDeckel.join(",") === ohneQuittung.join(","),
-     "ohne Quittungs-Weg kein Deckel — und mit Quittungs-Weg einer");
+  ok(ohneDeckel.join(",") === wartetNicht.slice().sort().join(","),
+     `ohne Deckel steht genau, wer gar nicht wartet (${ohneDeckel.join(", ") || "keine"})`);
+  // Und die Gegenprobe, dass dieser Vergleich Unterschiede ueberhaupt sieht:
+  // die Zeilen MIT Frist tragen alle einen Deckel, und es sind mehr als null.
+  const mitDeckel = zeilen.filter(([, r]) => r.expiry.ends === "deadline" && r.expiry.quietAfter === 8).map(([k]) => k);
+  ok(mitDeckel.length === zeilen.length - ohneDeckel.length && mitDeckel.length > 0,
+     `jede Zeile mit Frist traegt den Deckel 8 (${mitDeckel.length} von ${zeilen.length})`);
+  // 1975: KEINE Zeile raeumt mehr auf den eigenen Sende-Erfolg hin — weder ganz
+  // (`own-send-ok`) noch gegenueber einer quittierenden Gegenseite. Was uebrig
+  // bleibt, ist „gegenueber einer Gegenseite OHNE Quittung", und das ist eine
+  // Aussage ueber das ZIEL, nicht ueber die Zeile.
+  const nochOwnSendOk = zeilen.filter(([, r]) => r.durability.parkAt !== "none" && r.durability.clearedBy === "own-send-ok").map(([k]) => k);
+  ok(nochOwnSendOk.length === 0,
+     `keine Zeile glaubt mehr dem eigenen Sende-Erfolg (${nochOwnSendOk.join(", ") || "keine"})`);
+  const jeZiel = zeilen.filter(([k]) => pipeline.clearedByFor(k, false) === "own-send-ok").map(([k]) => k);
+  ok(jeZiel.length > 0,
+     `Gegenprobe: gegenueber einer Gegenseite OHNE Quittung raeumt weiter der Sende-Erfolg (${jeZiel.length} Zeilen)`);
   ok(pipeline.quietAfterFor("message") === 8, "die Nachricht traegt den Deckel 8");
   ok(pipeline.longestDeadlineMs() === 7 * TAG, "die laengste Frist der Tabelle sind die sieben Tage");
 }
@@ -250,6 +265,9 @@ const TAG = 24 * 60 * 60 * 1000;
   // eine Antwort, die in diesem Lauf niemand gibt.
   const manager = {
     peerSupportsHaveAsk: () => false,
+    // 1975: die Gegenseite quittiert diese Sorten — sonst raeumte der
+    // Sende-Erfolg den Eintrag, und der Deckel haette nichts zu zaehlen.
+    peerSupportsPlanAck: () => true,
     sendTaskInvite: async () => { versuche++; return true; },
   };
 

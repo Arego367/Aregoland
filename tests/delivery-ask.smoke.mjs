@@ -206,7 +206,11 @@ const SORTEN = Object.keys(DELIVERY_RULES);
   tasks.addTaskPending(ROOM, { kind: "task_invite", taskId: "t1", msg: { _t: "task_invite", taskId: "t1" }, ackId: "ob-t1" });
   tasks.addTaskPending(ROOM, { kind: "task_status_update", taskId: "t2", msg: { _t: "task_status_update", taskId: "t2" }, ackId: "ob-t2" });
   tasks.addTaskPending(ROOM, { kind: "task_list_invite_revoke", listId: "l1", msg: { _t: "task_list_invite_revoke", listId: "l1" }, ackId: "ob-l1" });
-  tasks.addTaskPending(ROOM, { kind: "family_reward", msg: { _t: "family_reward", award: { id: "aw1" } } });
+  // 1975: der Familien-Punkt fragt jetzt auch — MIT Kennung eingereiht, wie die
+  // sieben Sorten neben ihm. Ein Eintrag OHNE Kennung bleibt trotzdem stumm,
+  // und genau das misst der Halt weiter unten (Bestand vor 1975, **S15**).
+  tasks.addTaskPending(ROOM, { kind: "family_reward", msg: { _t: "family_reward", award: { id: "aw1" } }, ackId: "ob-fr1" });
+  tasks.addTaskPending(ROOM, { kind: "task_approval_report", taskId: "t9", msg: { _t: "task_approval_report", taskId: "t9" } });
   // Termine: Einladung (Zeile `calendar`), Absage (Zeile `calendar-revoke`),
   // Antwort (Zeile `calendar-rsvp`, seit 1740 quittiert) und Termin-Wunsch
   // (Zeile `calendar-proposal` — die `asks: "never"` sagt).
@@ -237,25 +241,32 @@ const SORTEN = Object.keys(DELIVERY_RULES);
     "Kreis-Nachricht und Kreis-Datei werden gefragt, unter `msg`");
   // Und die Gegenprobe, dass diese Quelle ein Nein ueberhaupt zeigen koennte.
   // 1758l: der Kreis-Bereich hat seither eine Quittung und wird unter `pkt`
-  // gefragt; das Nein zeigt jetzt der Familien-Punkt. Die Quelle gilt nur fuer
+  // gefragt; das Nein zeigte danach der Familien-Punkt. 1975: auch er fragt —
+  // uebrig sind die drei Zeilen, die GAR NICHT warten (`parkAt: "none"`), und
+  // die sind das Nein, das diese Spalte noch kennt. Die Quelle gilt nur fuer
   // diesen Raum, damit sie die Zaehlungen weiter unten nicht mitzaehlt.
-  ask.registerAskSource("test-bereich", (r) => r === ROOM ? [{ kind: "group-area", id: "a-kreis" }, { kind: "family-reward", id: "fr-kreis" }] : []);
+  ask.registerAskSource("test-bereich", (r) => r === ROOM ? [{ kind: "group-area", id: "a-kreis" }, { kind: "call", id: "ruf-kreis" }] : []);
   const nochmal = new Map((await ask.collectAskItems(ROOM)).map((i) => [i.id, i.k]));
   ok(nochmal.get("a-kreis") === "pkt", "Kreis-Bereich wird gefragt, unter `pkt` (1758l)");
-  ok(!nochmal.has("fr-kreis"),
-    "Gegenprobe: der Familien-Punkt wird NICHT gefragt — seine Zeile sagt nein");
-  // 1874: ALLE HABEN JETZT EINE ZEILE, und sie fallen auseinander — genau
-  // daran misst sich, dass die SPALTE entscheidet und nicht die Kennung. Der
-  // Aufgaben-Status und seit 1740 die Termin-Antwort raeumen ihren Eintrag ueber
-  // die Quittung, also fragen sie; der Termin-Wunsch raeumt ihn auf den eigenen
-  // Sende-Erfolg und fragt nicht, obwohl er hier eine Quittungs-Kennung
-  // mitbekommen hat.
+  ok(!nochmal.has("ruf-kreis"),
+    "Gegenprobe: der Anruf wird NICHT gefragt — seine Zeile sagt nein");
+  // 1874: ALLE HABEN EINE ZEILE. 1975: alle acht ohne Quittungs-Weg haben jetzt
+  // einen, also fragen sie mit — der Termin-Wunsch und der Familien-Punkt sind
+  // die zwei, die hier eingereiht sind.
   ok(got.get("ob-t2") === "pkt",
     "der Aufgaben-Status wird gefragt — seine Zeile raeumt ueber die Quittung");
   ok(got.get("ob-e3") === "pkt",
     "die Termin-Antwort wird gefragt — ihre Zeile raeumt seit 1740 ueber die Quittung");
-  ok(!got.has("ob-p4"),
-    "der Termin-Wunsch nicht — eine Quittungs-Kennung allein loest keine Frage aus, die Zeile entscheidet");
+  ok(got.get("ob-p4") === "pkt",
+    "der Termin-Wunsch wird gefragt — seit 1975 raeumt auch ihn die Quittung");
+  ok(got.get("ob-fr1") === "pkt",
+    "der Familien-Punkt wird gefragt — seit 1975 raeumt auch ihn die Quittung");
+  // UND DIE GEGENRICHTUNG, damit „fragt" nicht bloss heisst, dass die Quelle
+  // alles meldet: ein Eintrag OHNE Quittungs-Kennung wird nicht gefragt. Das
+  // ist der Bestand von vor 1975 (**S15**) — er geht weiter hinaus und wird vom
+  // Sende-Erfolg geraeumt, aber gefragt werden kann nach ihm nicht.
+  ok(![...got.keys()].some((id) => id.startsWith("t9")) && got.size === items.length,
+    "Gegenprobe: ein Eintrag ohne Quittungs-Kennung wird nicht gefragt (Bestand vor 1975)");
   ok(items.length === got.size, "jede Kennung steht nur einmal in der Frage");
 
   // Gegenprobe zur Laufzeit: die Zeile umdrehen. Wird der Kreis-Eintrag dann
@@ -391,6 +402,7 @@ function makePort({ versteht = true } = {}) {
     fragen,
     sends,
     peerSupportsHaveAsk: () => versteht,
+    peerSupportsPlanAck: () => true,
     sendDeliveryHaveRequest: async (roomId, pid, items) => { fragen.push({ roomId, pid, items }); return true; },
     sendTaskInvite: send("sendTaskInvite"),
     sendTaskStatusUpdate: send("sendTaskStatusUpdate"),

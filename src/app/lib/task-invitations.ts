@@ -61,7 +61,7 @@ import {
   setOrderDeadlines, targetOfRoom,
 } from "@/app/lib/delivery-queue";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import { quietAfterFor, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -672,7 +672,17 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
       void _exhaustive;
     }
     if (ok) {
-      if (item.ackId) {
+      // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
+      // GELESEN (`ack-if-acknowledged`). Vorher entschied allein, OB der Eintrag
+      // eine Kennung trägt — und die bekam er beim Vormerken, als die Leitung
+      // womöglich gar nicht stand. Gegen eine Gegenseite von vor 1975 räumt der
+      // eigene Sende-Erfolg wie bisher; nur so bekommt sie keine Warteschlange,
+      // die nie leer wird.
+      const zeile = deliveryKindOfPendingTask(item.kind);
+      const wartet = zeile
+        ? receiptIdToward(zeile, item.ackId, manager.peerSupportsPlanAck(roomId))
+        : null;
+      if (wartet) {
         // 802 (4.77): Outbox-first — NICHT der Sende-Erfolg räumt den Eintrag,
         // sondern die Empfangs-Quittung (pkt_ack → removeTaskPendingByAckIds). Hier
         // nur den erfolglosen-Quittungs-Zähler hochsetzen und beim Deckel rauswerfen
@@ -689,7 +699,8 @@ export async function flushTaskPendingQueue(manager: P2PManager, roomId: string)
           forgetContactSend(roomId, item.kind, key);
         }
       } else {
-        // Legacy-Pakete ohne Quittungs-Deckung (family_reward, Rückzüge, Freigabe):
+        // Ohne Quittungs-Deckung: ein Bestands-Eintrag ohne Kennung (**S15**)
+        // oder eine Gegenseite, die diese Sorte nicht quittiert. Beide gelten
         // wie bisher „gesendet = raus".
         removeTaskPending(roomId, item.kind, key);
       }

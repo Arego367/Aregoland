@@ -32,9 +32,19 @@ import {
   wasRecentlySent,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
-import type { P2PManager, CalendarInviteMessage, CalendarInviteCancelMessage, CalendarRsvpMessage } from "@/app/lib/p2p-manager";
+import type {
+  P2PManager,
+  CalendarInviteMessage,
+  CalendarInviteCancelMessage,
+  CalendarRsvpMessage,
+  CalendarProposalMessage,
+  CalendarProposalResponseMessage,
+  SlotRequestMessage,
+  SlotResponseMessage,
+  EventAlternativeProposalMessage,
+} from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
-import { quietAfterFor, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { answerSending, invitationSending, noteSendingParked } from "@/app/lib/sending-ledger";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
@@ -331,80 +341,42 @@ export interface PendingRsvp {
   rsvp: CalendarRsvpMessage;
 }
 
+/**
+ * 1975: DIE WIRE-FORM SELBST — wie bei Einladung, Absage und Antwort, und aus
+ * demselben Grund (1645a). Hier stand bis 1975 eine zweite Feld-Liste; sobald
+ * das Paket die Quittungs-Kennung `_ob` dazubekam, hätte sie sie still
+ * verloren, und der Eintrag in der Warteschlange passte nicht mehr zu der
+ * Quittung, die zurückkommt. Dasselbe gilt für die vier Sorten darunter.
+ */
 export interface PendingProposal {
   kind: "proposal";
   proposalId: string;
-  proposal: {
-    _t: "calendar_proposal";
-    proposalId: string;
-    childDeviceId: string;
-    childName: ShareableName;
-    title: string;
-    date: string;
-    startTime: string;
-    duration: CalendarEvent["duration"];
-    customDurationMinutes?: number;
-    note?: string;
-  };
+  proposal: CalendarProposalMessage;
 }
 
 export interface PendingProposalResponse {
   kind: "proposal_response";
   proposalId: string;
-  response: {
-    _t: "calendar_proposal_response";
-    proposalId: string;
-    parentDeviceId: string;
-    parentName: ShareableName;
-    approved: boolean;
-    declineNote?: string;
-  };
+  response: CalendarProposalResponseMessage;
 }
 
 export interface PendingSlotRequest {
   kind: "slot_request";
   requestId: string;
-  request: {
-    _t: "slot_request";
-    requestId: string;
-    requesterDeviceId: string;
-    requesterName: ShareableName;
-    candidates: { date: string; start: string; end: string }[];
-    note?: string;
-  };
+  request: SlotRequestMessage;
 }
 
 export interface PendingSlotResponse {
   kind: "slot_response";
   requestId: string;
-  response: {
-    _t: "slot_response";
-    requestId: string;
-    responderDeviceId: string;
-    responderName: ShareableName;
-    kind: "accept" | "decline" | "counter";
-    chosenSlot?: { date: string; start: string; end: string };
-    counterSlot?: { date: string; start: string; end: string };
-    note?: string;
-  };
+  response: SlotResponseMessage;
 }
 
 // Welle D / 1080b — Konflikt-Gegenvorschlag
 export interface PendingEventAlternativeProposal {
   kind: "event_alternative_proposal";
   proposalId: string;
-  message: {
-    _t: "event_alternative_proposal";
-    eventId: string;
-    proposalId: string;
-    fromDeviceId: string;
-    fromName: ShareableName;
-    kind: "counter" | "decline";
-    counterDate?: string;
-    counterStartTime?: string;
-    counterDurationMinutes?: number;
-    note?: string;
-  };
+  message: EventAlternativeProposalMessage;
 }
 
 /**
@@ -944,7 +916,18 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
       void _exhaustive;
     }
     if (!ok) break;
-    if (item.ackId) {
+    // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
+    // GELESEN (`ack-if-acknowledged`). Vorher entschied das allein, OB der
+    // Eintrag eine Kennung trägt — und die bekam er beim Vormerken, als die
+    // Leitung womöglich gar nicht stand und niemand sagen konnte, ob die
+    // Gegenseite quittiert. Jetzt trägt jeder Eintrag seine Kennung, und ob
+    // auf eine Quittung gewartet wird, entscheidet sich hier: gegen eine
+    // Gegenseite von vor 1975 räumt der eigene Sende-Erfolg wie bisher.
+    const zeile = deliveryKindOfPendingCalendar(item.kind);
+    const wartet = zeile
+      ? receiptIdToward(zeile, item.ackId, manager.peerSupportsPlanAck(roomId))
+      : null;
+    if (wartet) {
       // Outbox-first (1645a): NICHT der Sende-Erfolg räumt den Eintrag, sondern
       // die Empfangs-Quittung (`pkt_ack` → removeCalendarPendingByAckIds). Hier
       // nur den Zähler der unquittierten Durchläufe hochsetzen.
@@ -962,9 +945,10 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
         if (hist) forgetContactSend(roomId, hist, key);
       }
     } else {
-      // Ohne Quittungs-Deckung (Vorschlag, Slot-Anfrage, RSVP von vor 1740 …): wie bisher
-      // „gesendet = raus". Das ist der Rückfall, nicht die Absicht — welche
-      // Sorten ihn noch tragen, steht in 1645e.
+      // Ohne Quittungs-Deckung: ein Bestands-Eintrag ohne Kennung (**S15**) oder
+      // eine Gegenseite, die diese Sorte nicht quittiert. Beide gelten wie
+      // bisher „gesendet = raus" — das ist der Rückfall, der eine alte
+      // Gegenseite ganz lässt, keine vergessene Stelle.
       removeCalendarPending(roomId, item.kind, key);
     }
   }

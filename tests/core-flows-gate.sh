@@ -6864,6 +6864,25 @@ SMOKE_TESTS=(
   #        eine Zahl von hier sagt nichts darueber, wie er dort ausfaellt
   #        (Card 0.54).
   tests/kreis-haltbarkeit.smoke.mjs
+  # DIE ACHT ZEILEN OHNE QUITTUNG HABEN JETZT EINE (1975 — P16, P14, S15). Der
+  #        Eintrag UEBER DIESEM haelt den Kreis; dieser die acht, die nach 1758
+  #        ausserhalb des Kreises stehen blieben: Termin-Wunsch und Antwort,
+  #        Terminanfrage und Antwort, Gegenvorschlag, Familien-Punkt und die
+  #        zwei Freigabe-Wege. DER BEFUND: ihr Eintrag verschwand, sobald der
+  #        Datenkanal die Bytes genommen hatte — nicht, wenn jemand sie hatte.
+  #        Prueft JE ZEILE (nicht an einer Stichprobe): die Spalte, dass der
+  #        Eintrag nach gelungenem Senden liegen bleibt, dass eine Gegenseite
+  #        von vor 1975 weiter auf den Sende-Erfolg geraeumt wird (weder Verlust
+  #        noch ewige Warteschlange), dass ein ausbleibendes Echo den Eintrag
+  #        liegen laesst, und Frist samt Deckel — auch fuer Bestands-Eintraege
+  #        ohne Frist (**S15**). Dazu der Quelltext-Halt auf die acht
+  #        Empfangs-Zweige und die acht Sende-Haken, und gefahren das Urteil der
+  #        Verwalter-Antwort, die bis 1975 an einem Bildschirm hing.
+  #        WIE VERLAESSLICH: heil 3/3 gruen; 9 Mutanten (M1-M8, M10 im Kopf der
+  #        Datei) je einzeln 3/3 ROT an ihrer Zusicherung; M9 (reine Umbenennung
+  #        des Helfers) 3/3 GRUEN GEBLIEBEN — beide Namen liest der Lauf aus
+  #        ihrer Deklaration (1575c). Kuratiert: laedt App-Code, braucht tsx.
+  tests/acht-ohne-quittung.smoke.mjs
   # DIE REISENDE ZUSTELL-WARTESCHLANGE (1817, Card 0.79). Eine haengende
   #        Zustellung liegt nicht mehr nur auf dem Geraet, das sie angelegt hat:
   #        sie steht im Topf `delivery_order` und reist auf die eigenen anderen

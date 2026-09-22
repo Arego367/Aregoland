@@ -88,7 +88,7 @@ import {
 } from "@/app/lib/calendar-invitations";
 import { chatSending, noteSendingReached } from "@/app/lib/sending-ledger";
 import { SENDING_RESEND_EVENT, type SendingResendDetail } from "@/app/lib/sending-resend";
-import { applyReceivedRsvp } from "@/app/lib/calendar-events-store";
+import { applyReceivedProposalResponse, applyReceivedRsvp } from "@/app/lib/calendar-events-store";
 import {
   loadRestoreAsk,
   markRestoreAskSent,
@@ -152,7 +152,7 @@ import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/tas
 import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
-import { applyReceivedFamilyReward } from "@/app/lib/family-rewards";
+import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { applyReceivedPinboardEntry, isPinboardEntryCovered, loadPinboardEntries, loadPinboardPending, removePinboardPending } from "@/app/lib/pinboard";
 import { applyReceivedBringList, isBringSenderMember, loadBringLists, loadBringPending, removeBringPending } from "@/app/lib/bring-list";
@@ -186,6 +186,7 @@ import {
   CIRCLE_MALFORMED_WHY, CIRCLE_NOT_MEMBER_WHY, CIRCLE_NOT_PLACED_WHY, shareGateVerdict,
   TIMELINE_GROUP_REMOVED_WHY, TIMELINE_LEFT_FOR_OTHER_WHY, TIMELINE_NOT_ALLOWED_WHY,
   TIMELINE_OWNER_PROTECTED_WHY, TIMELINE_SENDER_NOT_LINE_WHY,
+  SLOT_NO_ENTRY_WHY, REWARD_MALFORMED_WHY, REWARD_NOT_GUARDIAN_WHY, APPROVAL_NOT_APPLIED_WHY,
 } from "@/app/lib/receipt-verdict";
 import { getSignalingMux } from "@/app/lib/signaling-mux";
 import type { P2PManager, P2PStatus, CallSignal } from "@/app/lib/p2p-manager";
@@ -2134,14 +2135,18 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId, me.deviceId));
     });
 
-    // Aufgabe 1083: Kind-Termin-Vorschlag (an Verwalter) empfangen → Inbox
+    // Aufgabe 1083: Kind-Termin-Vorschlag (an Verwalter) empfangen → Inbox.
+    // 1975: quittiert wird, was in der Inbox LIEGT — ohne eigene Identität kann
+    // dieses Gerät den Eintrag nicht auf sich ausstellen, also `not-yet`: der
+    // Wunsch soll wiederkommen, statt mit leerem Verwalter dazustehen.
     manager.onCalendarProposal((_roomId, proposal) => {
       const me = loadIdentity();
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
       addProposalInboxEntry({
         proposalId: proposal.proposalId,
         childDeviceId: proposal.childDeviceId,
         childName: proposal.childName,
-        parentDeviceId: me?.deviceId ?? '',
+        parentDeviceId: me.deviceId,
         title: proposal.title,
         date: proposal.date,
         startTime: proposal.startTime,
@@ -2150,20 +2155,20 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         note: proposal.note,
         createdAt: new Date().toISOString(),
       });
+      return FILED;
     });
 
-    manager.onCalendarProposalResponse((_roomId, response) => {
-      window.dispatchEvent(new CustomEvent('aregoland-receive-calendar-proposal-response', {
-        detail: {
-          proposalId: response.proposalId,
-          parentDeviceId: response.parentDeviceId,
-          parentName: response.parentName,
-          approved: response.approved,
-          declineNote: response.declineNote,
-        },
-      }));
-    });
+    // 1975: die Antwort wird im SPEICHER abgelegt, nicht an einen Bildschirm
+    // gereicht (`applyReceivedProposalResponse`) — und quittiert wird ihr Urteil.
+    manager.onCalendarProposalResponse((_roomId, response) => applyReceivedProposalResponse({
+      proposalId: response.proposalId,
+      parentDeviceId: response.parentDeviceId,
+      parentName: response.parentName,
+      approved: response.approved,
+      declineNote: response.declineNote,
+    }));
 
+    // 1975: die Anfrage liegt danach in der Inbox — das ist das Urteil.
     manager.onSlotRequest((_roomId, request) => {
       addSlotRequest({
         requestId: request.requestId,
@@ -2173,6 +2178,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         note: request.note,
         allowCounter: request.allowCounter,
       });
+      return FILED;
     });
 
     manager.onSlotResponse((_roomId, response) => {
@@ -2187,7 +2193,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // führt, wird aktualisiert. Outbox zuerst (deckt withdrawn-Guard ab).
       const counterFromMe = response.kind === 'counter' ? false : undefined;
       const inOutbox = updateSlotOutboxStatus(response.requestId, status, slot, response.note, counterFromMe);
-      if (!inOutbox) updateSlotRequestStatus(response.requestId, status, slot, counterFromMe);
+      // 1975: quittiert wird, was WIRKLICH getroffen wurde. Liegt zu dieser
+      // Antwort hier weder ein gestellter noch ein bekommener Eintrag, kommt
+      // sie nie an: beide Listen reisen nicht (`stays: "unserved"`), und
+      // geantwortet wird an genau das Gerät, das gefragt hat. Also `never` und
+      // trotzdem quittiert — das Schweigen wäre sonst die Auskunft „hier hat
+      // jemand seine Anfrage gelöscht" (**P9**).
+      const inInbox = inOutbox || updateSlotRequestStatus(response.requestId, status, slot, counterFromMe);
       window.dispatchEvent(new CustomEvent('aregoland-receive-slot-response', {
         detail: {
           requestId: response.requestId,
@@ -2199,8 +2211,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           note: response.note,
         },
       }));
+      return inInbox ? FILED : neverFiled(SLOT_NO_ENTRY_WHY);
     });
 
+    // 1975: der Gegenvorschlag liegt danach in der Konflikt-Liste — das Urteil.
     manager.onEventAlternativeProposal((_roomId, alt) => {
       addEventAlternativeProposal({
         proposalId: alt.proposalId,
@@ -2217,6 +2231,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.dispatchEvent(new CustomEvent('aregoland-receive-event-alternative-proposal', {
         detail: alt,
       }));
+      return FILED;
     });
 
     manager.onTaskInvite((roomId, msg) => {
@@ -2434,11 +2449,23 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // ausweisen (konto-gebunden), damit niemand einen fremden Präger vortäuscht.
     // So kann ein Kind sich keine Punkte selbst prägen (Aras' Vertrauens-Sorge).
     manager.onFamilyReward((roomId, msg) => {
-      if (!msg?.award) return;
+      if (!msg?.award) return neverFiled(REWARD_MALFORMED_WHY);
       const role = pocketMoneySenderRole(roomId, msg.senderDeviceId, msg.award.childDeviceId);
-      if (role !== 'guardian') return;
-      if (!isSenderAccountProven(msg.award.awardedBy, msg.senderDeviceId)) return;
+      // 1975: `not-yet`, nicht `never` — wer hier Verwalter dieses Kindes ist,
+      // liest dieses Gerät aus seinen eigenen Daten, und die können noch
+      // ankommen (die belegte Geräte-Liste, die Verknüpfung des Kindes). Im
+      // Zweifel bleibt die Sendung beim Absender liegen (**P16**).
+      if (role !== 'guardian') return notYetFiled(REWARD_NOT_GUARDIAN_WHY);
+      if (!isSenderAccountProven(msg.award.awardedBy, msg.senderDeviceId)) {
+        return notYetFiled(SENDER_UNPROVEN_WHY);
+      }
+      // `false` heisst hier: schon da und nicht neuer (der Punkt LIEGT, also
+      // quittiert) oder unbrauchbar geformt. Das Ledger ist append-only per
+      // `id`, ein Doppel ist damit dasselbe wie ein Treffer.
       applyReceivedFamilyReward(msg.award);
+      return loadFamilyAwards().some((a) => a.id === msg.award.id)
+        ? FILED
+        : neverFiled(REWARD_MALFORMED_WHY);
     });
 
     // Bereichs-Einschalt-Stand (11.17): geteilte Gruppen-Eigenschaft (LWW).
@@ -2702,32 +2729,44 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // Push (handleTaskApprovalReport liefert dann false).
     manager.onTaskApprovalReport((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      if (!handleTaskApprovalReport(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
-      if (me.deviceId === msg.deviceId) return;
-      const task = loadTasks().find((t) => t.id === msg.taskId);
-      firePushTrigger('task_member_reported', {
-        title: task?.title ?? 'Aufgabe',
-        body: `${msg.name} meldet erledigt`,
-        tag: `aregoland-task-reported-${msg.taskId}-${msg.deviceId}`,
-      });
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      // 1975: erst ablegen, dann melden — und quittiert wird das Ablegen. Der
+      // eigene Absender-Zweig darunter unterdrückt nur den PUSH; er ist keine
+      // Aussage darüber, ob die Meldung liegt.
+      if (!handleTaskApprovalReport(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+        return notYetFiled(APPROVAL_NOT_APPLIED_WHY);
+      }
+      if (me.deviceId !== msg.deviceId) {
+        const task = loadTasks().find((t) => t.id === msg.taskId);
+        firePushTrigger('task_member_reported', {
+          title: task?.title ?? 'Aufgabe',
+          body: `${msg.name} meldet erledigt`,
+          tag: `aregoland-task-reported-${msg.taskId}-${msg.deviceId}`,
+        });
+      }
+      return FILED;
     });
 
     // Urheber-Entscheidung über eine gemeldete Erledigung (5.60) — Hinweis nur
     // für das gemeldete Mitglied selbst (bestätigt/abgelehnt).
     manager.onTaskApprovalDecision((roomId, msg) => {
       const me = loadIdentity();
-      if (!me) return;
-      if (!handleTaskApprovalDecision(msg, getPeerIdFromRoomId(roomId, me.deviceId))) return;
-      if (me.deviceId !== msg.memberDeviceId) return;
-      const task = loadTasks().find((t) => t.id === msg.taskId);
-      firePushTrigger('task_approval_decided', {
-        title: task?.title ?? 'Aufgabe',
-        body: msg.decision === 'approved'
-          ? 'Deine Erledigung wurde bestätigt'
-          : 'Deine Erledigung wurde abgelehnt — Aufgabe wieder offen',
-        tag: `aregoland-task-decided-${msg.taskId}-${msg.memberDeviceId}`,
-      });
+      if (!me) return notYetFiled(NO_IDENTITY_WHY);
+      if (!handleTaskApprovalDecision(msg, getPeerIdFromRoomId(roomId, me.deviceId))) {
+        return notYetFiled(APPROVAL_NOT_APPLIED_WHY);
+      }
+      // Wie oben: der Zweig darunter entscheidet nur, wer den Push bekommt.
+      if (me.deviceId === msg.memberDeviceId) {
+        const task = loadTasks().find((t) => t.id === msg.taskId);
+        firePushTrigger('task_approval_decided', {
+          title: task?.title ?? 'Aufgabe',
+          body: msg.decision === 'approved'
+            ? 'Deine Erledigung wurde bestätigt'
+            : 'Deine Erledigung wurde abgelehnt — Aufgabe wieder offen',
+          tag: `aregoland-task-decided-${msg.taskId}-${msg.memberDeviceId}`,
+        });
+      }
+      return FILED;
     });
 
     manager.onTaskListInvite((roomId, msg) => {

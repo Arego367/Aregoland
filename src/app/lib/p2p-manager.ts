@@ -188,6 +188,13 @@ export interface P2PIdentityInfo {
   /** Card 0.70: die höchste Fassung des schlanken Umschlags am Datenkanal, die
    *  die Gegenseite liest (`wire-frame.ts`). Fehlt sie, bekommt sie das alte Format. */
   compactWire?: number;
+  /** 1975: Die Gegenseite quittiert die acht Termin-, Freigabe- und Familien-Sorten
+   *  (`pkt_ack` auf `_ob`) — Termin-Wunsch und Antwort, Terminanfrage und Antwort,
+   *  Gegenvorschlag, Familien-Punkt, Erledigungs-Meldung und Urheber-Entscheidung.
+   *  Ein EIGENES Merkmal und nicht {@link groupAreaAckCapable}: eine Fassung mit
+   *  den Kreis-Quittungen (1758l/m) echot bei diesen acht noch nichts — ihr Eintrag
+   *  läge sonst bis zum Deckel. */
+  planAckCapable?: boolean;
   /** 1818 (Card 0.81): Die Gegenseite liest eine Empfangs-Quittung, die NEBEN den
    *  Kennungen eine Aussage trägt („und von hier geht es an meine eigenen
    *  Geräte weiter"). Wer sie nicht ansagt, bekommt die Quittung unverändert als
@@ -839,6 +846,12 @@ interface Conn {
    *  alles im alten Text-Format hinaus: ein älteres Gerät läse einen Binär-Rahmen
    *  nicht und verwürfe ihn still. */
   peerCompactWire?: number;
+  /** 1975: Die Gegenseite quittiert die acht Termin-, Freigabe- und Familien-Sorten
+   *  (`planAckCapable`) — gesetzt und vergessen an derselben Stelle wie
+   *  {@link peerGroupAreaAckCapable}. Wer sie NICHT meldet, bekommt diese acht wie
+   *  bisher „gesendet = raus": auf ihre Quittung zu warten hiesse, jede von ihnen
+   *  achtmal umsonst zu wiederholen und den Eintrag bis zum Deckel zu halten. */
+  peerPlanAckCapable?: boolean;
   /** 1818 (Card 0.81): Die Gegenseite liest eine Quittung MIT Weitergabe-Aussage
    *  (`spreadAckCapable`) — gesetzt und vergessen an derselben Stelle wie
    *  {@link peerHaveCapable}. Ohne Ansage geht die blanke Kennungs-Liste hinaus,
@@ -934,7 +947,7 @@ export interface CalendarInviteCancelMessage extends AckablePacket {
 
 // ── Calendar Proposal Messages (Kinder-Modus, Aufgabe 1083) ──────────────────
 
-export interface CalendarProposalMessage {
+export interface CalendarProposalMessage extends AckablePacket {
   _t: 'calendar_proposal';
   proposalId: string;
   childDeviceId: string;
@@ -947,7 +960,7 @@ export interface CalendarProposalMessage {
   note?: string;
 }
 
-export interface CalendarProposalResponseMessage {
+export interface CalendarProposalResponseMessage extends AckablePacket {
   _t: 'calendar_proposal_response';
   proposalId: string;
   parentDeviceId: string;
@@ -964,7 +977,7 @@ export interface SlotCandidate {
   end: string;        // HH:mm
 }
 
-export interface SlotRequestMessage {
+export interface SlotRequestMessage extends AckablePacket {
   _t: 'slot_request';
   requestId: string;
   requesterDeviceId: string;
@@ -978,7 +991,7 @@ export interface SlotRequestMessage {
   allowCounter?: boolean;
 }
 
-export interface SlotResponseMessage {
+export interface SlotResponseMessage extends AckablePacket {
   _t: 'slot_response';
   requestId: string;
   responderDeviceId: string;
@@ -993,7 +1006,7 @@ export interface SlotResponseMessage {
 // Gegenvorschlag bei Termin-Konflikt: Empfänger schlägt eine alternative Zeit
 // vor (kind='counter') oder lehnt mit Grund ab (kind='decline').
 
-export interface EventAlternativeProposalMessage {
+export interface EventAlternativeProposalMessage extends AckablePacket {
   _t: 'event_alternative_proposal';
   eventId: string;             // Bezug auf bestehenden Termin (Original-Event-ID)
   proposalId: string;          // Eigene ID des Gegenvorschlags
@@ -1125,7 +1138,7 @@ export interface TaskInviteDeclineMessage extends AckablePacket {
  * reist getrennt über den chunked Anhang-Transport (`attachment_start`/`_chunk`
  * mit `scope: 'task'`); hier hängt nur der Verweis.
  */
-export interface TaskApprovalReportMessage {
+export interface TaskApprovalReportMessage extends AckablePacket {
   _t: 'task_approval_report';
   taskId: string;
   /** Das meldende Mitglied (Konto-Vertreter-Eintrag in `invitedMembers`). */
@@ -1148,7 +1161,7 @@ export interface TaskApprovalReportMessage {
  * Ablehnungs-Text reist NICHT hier, sondern als normale 1:1-Chat-Nachricht
  * mit Aufgaben-Verweis (`task_discussion`-Mechanik, 5.51).
  */
-export interface TaskApprovalDecisionMessage {
+export interface TaskApprovalDecisionMessage extends AckablePacket {
   _t: 'task_approval_decision';
   taskId: string;
   /** Muss der Urheber (`task.invitedBy`) sein — sonst wird ignoriert. */
@@ -1329,7 +1342,7 @@ export interface PocketMoneyEntryMessage {
 
 /** Familien-Belohnung (11.24): ein vom Verwalter geprägter Punkt für eine
  *  bestätigte, dem Kind zugewiesene Aufgabe. Append-only, Union-Merge per id. */
-export interface FamilyRewardMessage {
+export interface FamilyRewardMessage extends AckablePacket {
   _t: 'family_reward';
   senderDeviceId: string;
   award: {
@@ -2014,11 +2027,11 @@ export class P2PManager {
   private calendarInviteCb: ((roomId: string, invite: CalendarInviteMessage) => ReceiptResult) | null = null;
   private calendarInviteCancelCb: ((roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) | null = null;
   private calendarRsvpCb: ((roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) | null = null;
-  private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => void) | null = null;
-  private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => void) | null = null;
-  private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => void) | null = null;
-  private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => void) | null = null;
-  private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => void) | null = null;
+  private calendarProposalCb: ((roomId: string, proposal: CalendarProposalMessage) => ReceiptResult) | null = null;
+  private calendarProposalResponseCb: ((roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) | null = null;
+  private slotRequestCb: ((roomId: string, request: SlotRequestMessage) => ReceiptResult) | null = null;
+  private slotResponseCb: ((roomId: string, response: SlotResponseMessage) => ReceiptResult) | null = null;
+  private eventAlternativeProposalCb: ((roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) | null = null;
   private bookingRelayCb: ((roomId: string, msg: BookingRelayP2PMessage) => void) | null = null;
   private absenceRelayCb: ((roomId: string, msg: AbsenceRelayP2PMessage) => void) | null = null;
   private taskInviteCb: ((roomId: string, msg: TaskInviteMessage) => ReceiptResult) | null = null;
@@ -2028,8 +2041,8 @@ export class P2PManager {
   private taskListInviteRevokeCb: ((roomId: string, msg: TaskListInviteRevokeMessage) => ReceiptResult) | null = null;
   private taskInviteRevokeCb: ((roomId: string, msg: TaskInviteRevokeMessage) => ReceiptResult) | null = null;
   private taskInviteDeclineCb: ((roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) | null = null;
-  private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => void) | null = null;
-  private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => void) | null = null;
+  private taskApprovalReportCb: ((roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) | null = null;
+  private taskApprovalDecisionCb: ((roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) | null = null;
   private momentPostCb: ((roomId: string, moment: MomentWire & { photo?: string; video?: string }) => ReceiptResult) | null = null;
   private momentRevokeCb: ((roomId: string, msg: MomentRevokeMessage) => ReceiptResult) | null = null;
   private momentReactCb: ((roomId: string, msg: MomentReactMessage) => ReceiptResult) | null = null;
@@ -2047,7 +2060,7 @@ export class P2PManager {
   private budgetItemCb: ((roomId: string, msg: BudgetItemMessage) => ReceiptResult) | null = null;
   private pocketMoneyEntryCb: ((roomId: string, msg: PocketMoneyEntryMessage) => void) | null = null;
   private pocketMoneyRequestCb: ((roomId: string, msg: PocketMoneyRequestMessage) => void) | null = null;
-  private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => void) | null = null;
+  private familyRewardCb: ((roomId: string, msg: FamilyRewardMessage) => ReceiptResult) | null = null;
   private familyRoundCb: ((roomId: string, msg: FamilyRoundMessage) => void) | null = null;
   private momentCommentCb: ((roomId: string, msg: MomentCommentMessage) => ReceiptResult) | null = null;
   /** Reassembly-Puffer für Moment-Medien (Key `roomId|momentId`), analog fileBuffers. */
@@ -2308,6 +2321,15 @@ export class P2PManager {
   peerSupportsGroupAreaAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupAreaAckCapable === true; }
   /** 1758m: quittiert die Gegenseite Kreis-Lebenslauf-Ereignisse? */
   peerSupportsGroupTimelineAck(roomId: string): boolean { return this.conns.get(roomId)?.peerGroupTimelineAckCapable === true; }
+  /**
+   * 1975: Quittiert die Gegenseite die acht Termin-, Freigabe- und Familien-Sorten?
+   *
+   * Gelesen wird sie NICHT nur beim Vormerken, sondern bei JEDEM Sende-Versuch
+   * ({@link receiptIdToward} in den beiden Nachsende-Schleifen): ein Eintrag,
+   * der vorgemerkt wurde, während die Leitung stand, kennt sie gar nicht, und
+   * zwischen zwei Durchläufen kann dort eine andere Fassung sitzen.
+   */
+  peerSupportsPlanAck(roomId: string): boolean { return this.conns.get(roomId)?.peerPlanAckCapable === true; }
   /** 1816 (Card 0.69): Versteht die Gegenseite die Nachfrage vor dem Nachsenden? */
   peerSupportsHaveAsk(roomId: string): boolean {
     const c = this.conns.get(roomId);
@@ -2347,11 +2369,11 @@ export class P2PManager {
   onCalendarInvite(cb: (roomId: string, invite: CalendarInviteMessage) => ReceiptResult) { this.calendarInviteCb = cb; }
   onCalendarInviteCancel(cb: (roomId: string, msg: CalendarInviteCancelMessage) => ReceiptResult) { this.calendarInviteCancelCb = cb; }
   onCalendarRsvp(cb: (roomId: string, rsvp: CalendarRsvpMessage) => ReceiptResult) { this.calendarRsvpCb = cb; }
-  onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => void) { this.calendarProposalCb = cb; }
-  onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => void) { this.calendarProposalResponseCb = cb; }
-  onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => void) { this.slotRequestCb = cb; }
-  onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => void) { this.slotResponseCb = cb; }
-  onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => void) { this.eventAlternativeProposalCb = cb; }
+  onCalendarProposal(cb: (roomId: string, proposal: CalendarProposalMessage) => ReceiptResult) { this.calendarProposalCb = cb; }
+  onCalendarProposalResponse(cb: (roomId: string, response: CalendarProposalResponseMessage) => ReceiptResult) { this.calendarProposalResponseCb = cb; }
+  onSlotRequest(cb: (roomId: string, request: SlotRequestMessage) => ReceiptResult) { this.slotRequestCb = cb; }
+  onSlotResponse(cb: (roomId: string, response: SlotResponseMessage) => ReceiptResult) { this.slotResponseCb = cb; }
+  onEventAlternativeProposal(cb: (roomId: string, msg: EventAlternativeProposalMessage) => ReceiptResult) { this.eventAlternativeProposalCb = cb; }
   onBookingRelay(cb: (roomId: string, msg: BookingRelayP2PMessage) => void) { this.bookingRelayCb = cb; }
   onAbsenceRelay(cb: (roomId: string, msg: AbsenceRelayP2PMessage) => void) { this.absenceRelayCb = cb; }
   onTaskInvite(cb: (roomId: string, msg: TaskInviteMessage) => ReceiptResult) { this.taskInviteCb = cb; }
@@ -2361,8 +2383,8 @@ export class P2PManager {
   onTaskListInviteRevoke(cb: (roomId: string, msg: TaskListInviteRevokeMessage) => ReceiptResult) { this.taskListInviteRevokeCb = cb; }
   onTaskInviteRevoke(cb: (roomId: string, msg: TaskInviteRevokeMessage) => ReceiptResult) { this.taskInviteRevokeCb = cb; }
   onTaskInviteDecline(cb: (roomId: string, msg: TaskInviteDeclineMessage) => ReceiptResult) { this.taskInviteDeclineCb = cb; }
-  onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => void) { this.taskApprovalReportCb = cb; }
-  onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => void) { this.taskApprovalDecisionCb = cb; }
+  onTaskApprovalReport(cb: (roomId: string, msg: TaskApprovalReportMessage) => ReceiptResult) { this.taskApprovalReportCb = cb; }
+  onTaskApprovalDecision(cb: (roomId: string, msg: TaskApprovalDecisionMessage) => ReceiptResult) { this.taskApprovalDecisionCb = cb; }
   onMomentPost(cb: (roomId: string, moment: MomentWire & { photo?: string; video?: string }) => ReceiptResult) { this.momentPostCb = cb; }
   onMomentRevoke(cb: (roomId: string, msg: MomentRevokeMessage) => ReceiptResult) { this.momentRevokeCb = cb; }
   onMomentReact(cb: (roomId: string, msg: MomentReactMessage) => ReceiptResult) { this.momentReactCb = cb; }
@@ -2381,7 +2403,7 @@ export class P2PManager {
   onAttachment(cb: (roomId: string, info: { senderDeviceId: string; attachmentId: string; mime: string; groupId: string; scope?: 'group' | 'task'; dataUrl: string }) => void) { this.attachmentCb = cb; }
   onPocketMoneyEntry(cb: (roomId: string, msg: PocketMoneyEntryMessage) => void) { this.pocketMoneyEntryCb = cb; }
   onPocketMoneyRequest(cb: (roomId: string, msg: PocketMoneyRequestMessage) => void) { this.pocketMoneyRequestCb = cb; }
-  onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => void) { this.familyRewardCb = cb; }
+  onFamilyReward(cb: (roomId: string, msg: FamilyRewardMessage) => ReceiptResult) { this.familyRewardCb = cb; }
   onFamilyRound(cb: (roomId: string, msg: FamilyRoundMessage) => void) { this.familyRoundCb = cb; }
   onMomentComment(cb: (roomId: string, msg: MomentCommentMessage) => ReceiptResult) { this.momentCommentCb = cb; }
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
@@ -4896,6 +4918,7 @@ export class P2PManager {
       payload.groupAreaAckCapable = true; // 1758l: Kreis-Bereiche und Momente werden quittiert
       payload.groupTimelineAckCapable = true; // 1758m: Kreis-Lebenslauf-Ereignisse werden quittiert
       payload.compactWire = COMPACT_WIRE_VERSION; // Card 0.70: schlanker Umschlag am Datenkanal gelesen
+      payload.planAckCapable = true; // 1975: Termin-, Freigabe- und Familien-Sorten werden quittiert
       payload.spreadAckCapable = true; // 1818 (Card 0.81): Quittung mit Weitergabe-Aussage gelesen
       if (this.localSignalBundle) payload.signalBundle = this.localSignalBundle;
       // 379e/381: eigenen MLS-KeyPackage-Pool mitschicken, falls schon
@@ -4985,6 +5008,7 @@ export class P2PManager {
           c.peerGroupAckCapable = info.groupAckCapable === true; // 1758
           c.peerGroupAreaAckCapable = info.groupAreaAckCapable === true; // 1758l
           c.peerGroupTimelineAckCapable = info.groupTimelineAckCapable === true; // 1758m
+          c.peerPlanAckCapable = info.planAckCapable === true; // 1975
           c.peerSpreadAckCapable = info.spreadAckCapable === true; // 1818
           // Card 0.70: welche Fassung des schlanken Umschlags sie liest — nur
           // eine ganze Zahl zählt, alles andere heißt „keine".
@@ -5373,27 +5397,47 @@ export class P2PManager {
         } else if (msg.t === 'calendar_proposal') {
           try {
             const proposal = JSON.parse(text) as CalendarProposalMessage;
-            if (proposal._t === 'calendar_proposal') this.calendarProposalCb?.(c.roomId, proposal);
+            if (proposal._t === 'calendar_proposal') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.calendarProposalCb?.(c.roomId, proposal);
+              if (proposal._ob) this.ackWhenFiled(c.roomId, [proposal._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'calendar_proposal_response') {
           try {
             const response = JSON.parse(text) as CalendarProposalResponseMessage;
-            if (response._t === 'calendar_proposal_response') this.calendarProposalResponseCb?.(c.roomId, response);
+            if (response._t === 'calendar_proposal_response') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.calendarProposalResponseCb?.(c.roomId, response);
+              if (response._ob) this.ackWhenFiled(c.roomId, [response._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'slot_request') {
           try {
             const request = JSON.parse(text) as SlotRequestMessage;
-            if (request._t === 'slot_request') this.slotRequestCb?.(c.roomId, request);
+            if (request._t === 'slot_request') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.slotRequestCb?.(c.roomId, request);
+              if (request._ob) this.ackWhenFiled(c.roomId, [request._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'slot_response') {
           try {
             const response = JSON.parse(text) as SlotResponseMessage;
-            if (response._t === 'slot_response') this.slotResponseCb?.(c.roomId, response);
+            if (response._t === 'slot_response') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.slotResponseCb?.(c.roomId, response);
+              if (response._ob) this.ackWhenFiled(c.roomId, [response._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'event_alternative_proposal') {
           try {
             const altMsg = JSON.parse(text) as EventAlternativeProposalMessage;
-            if (altMsg._t === 'event_alternative_proposal') this.eventAlternativeProposalCb?.(c.roomId, altMsg);
+            if (altMsg._t === 'event_alternative_proposal') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.eventAlternativeProposalCb?.(c.roomId, altMsg);
+              if (altMsg._ob) this.ackWhenFiled(c.roomId, [altMsg._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'booking_relay') {
           try {
@@ -5602,7 +5646,11 @@ export class P2PManager {
         } else if (msg.t === 'family_reward') {
           try {
             const fr = JSON.parse(text) as FamilyRewardMessage;
-            if (fr._t === 'family_reward') this.familyRewardCb?.(c.roomId, fr);
+            if (fr._t === 'family_reward') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.familyRewardCb?.(c.roomId, fr);
+              if (fr._ob) this.ackWhenFiled(c.roomId, [fr._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'family_round') {
           try {
@@ -5679,12 +5727,20 @@ export class P2PManager {
         } else if (msg.t === 'task_approval_report') {
           try {
             const report = JSON.parse(text) as TaskApprovalReportMessage;
-            if (report._t === 'task_approval_report') this.taskApprovalReportCb?.(c.roomId, report);
+            if (report._t === 'task_approval_report') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskApprovalReportCb?.(c.roomId, report);
+              if (report._ob) this.ackWhenFiled(c.roomId, [report._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'task_approval_decision') {
           try {
             const decision = JSON.parse(text) as TaskApprovalDecisionMessage;
-            if (decision._t === 'task_approval_decision') this.taskApprovalDecisionCb?.(c.roomId, decision);
+            if (decision._t === 'task_approval_decision') {
+              // 1975: quittiert wird das Urteil des Handlers, nicht sein Aufruf.
+              const filed = this.taskApprovalDecisionCb?.(c.roomId, decision);
+              if (decision._ob) this.ackWhenFiled(c.roomId, [decision._ob], filed, 'door-ack');
+            }
           } catch { /* ignorieren */ }
         } else if (msg.t === 'room_task_upsert') {
           try {

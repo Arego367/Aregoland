@@ -1,0 +1,541 @@
+// Die acht Zeilen ohne Quittung haben jetzt eine (Deckblatt 1975).
+//
+// DER BEFUND, DEN DIESER LAUF FESTNAGELT. Nach 1758 blieben in der Zustell-Tuer
+// genau acht Zeilen stehen, die ihren Warteschlangen-Eintrag auf den EIGENEN
+// SENDE-ERFOLG hin raeumten (`clearedBy: "own-send-ok"`, alle acht ausserhalb
+// des Kreises):
+//
+//   task-approval-report · task-approval-decision · family-reward ·
+//   calendar-proposal · calendar-proposal-response · slot-request ·
+//   slot-response · calendar-counter
+//
+// Dahinter stehen der Termin-Wunsch eines Kindes an seinen Verwalter, dessen
+// Antwort, die persoenliche Terminanfrage und ihre Zu- oder Absage, der
+// Gegenvorschlag, der Familien-Punkt und die zwei Freigabe-Wege. `send()` gibt
+// `true` zurueck, sobald der Datenkanal die Bytes genommen hat — nicht, wenn die
+// Gegenseite sie hat. Der Eintrag verschwand also, waehrend drueben niemand
+// etwas abgelegt hatte, und kein Nachlieferer suchte danach (**P16**).
+//
+// WAS DIESER LAUF PRUEFT, in sechs Haelften — und JE ZEILE, nicht an einer
+// Stichprobe:
+//
+//  A) DIE ACHT ZEILEN (Abschnitt 1). Behoben ist der Befund als GEAENDERTE
+//     TABELLE, nicht als Riegel an acht Sende-Stellen (**A20**). Gemessen wird
+//     die BEZIEHUNG (1575f): alle acht tragen jetzt dieselbe Form wie die
+//     1:1-Datei (`ack-if-acknowledged`, je Ziel entschieden), und KEINE Zeile
+//     der Tabelle raeumt mehr ganz auf den eigenen Sende-Erfolg hin. Mit zwei
+//     Gegenproben, damit das nicht bloss heisst, dass inzwischen alle Zeilen
+//     dasselbe sagen: der 1:1-Text wartet auf JEDE Gegenseite (`ack`), und der
+//     Anruf wartet auf gar keine (`parkAt: "none"`).
+//
+//  B) DASS DER EINTRAG NACH GELUNGENEM SENDEN LIEGEN BLEIBT (Abschnitt 2), je
+//     Zeile, gegen eine Gegenseite, die quittiert. Das ist der Kern: bis 1975
+//     war er nach `ok === true` weg.
+//
+//  C) DASS EINE ALTE GEGENSEITE NICHTS VERLIERT UND KEINE EWIGE WARTESCHLANGE
+//     BEKOMMT (Abschnitt 3), je Zeile. Die andere Richtung derselben Frage und
+//     der Grund, warum „einfach auf `ack` stellen" falsch waere: eine Fassung
+//     von vor 1975 echot `_ob` nirgends zurueck. Gegen sie raeumt der eigene
+//     Sende-Erfolg weiter — und zwar bei JEDEM Durchlauf neu gelesen, nicht
+//     einmal beim Vormerken: ein Eintrag, der vorgemerkt wurde, waehrend die
+//     Leitung stand, kennt das Merkmal der Gegenseite gar nicht.
+//
+//  D) GEGENPROBE JE ZEILE: ECHO AUS, DER EINTRAG LIEGT WEITER (Abschnitt 4).
+//     Ohne sie hiesse das Gruen in B nur, dass die Warteschlange nie etwas
+//     wegnimmt.
+//
+//  E) FRIST UND DECKEL WIE BEI DEN SIEBEN BEREICHS-WARTESCHLANGEN (Abschnitt 5),
+//     je Zeile — auch fuer Eintraege, die es VOR diesem Bau schon gab (**S15**).
+//     Gemessen mit beiden Enden: beim siebten Durchlauf liegt der Eintrag noch
+//     und wird weiter versucht, beim achten ist das Versuchen vorbei und er
+//     liegt TROTZDEM noch (**P16**: am Deckel fliegt nichts mehr raus).
+//
+//  F) DASS DIE VERDRAHTUNG DARUNTER WIRKLICH STEHT (Abschnitt 6). Eine richtige
+//     Zeile ohne Empfangs-Zweig, der etwas zurueckechot, waere eine
+//     Warteschlange, die nie leer wird. Quelltext-Halt fuer die acht
+//     Empfangs-Zweige und die acht Sende-Haken, mit Gegenproben in beide
+//     Richtungen (eine Sorte ohne Quittung schlaegt nicht an, eine erfundene
+//     wird gar nicht erst gefunden).
+//
+// UND DAS URTEIL SELBST (Abschnitt 7). Der Termin-Wunsch und seine Antwort sind
+// die zwei, bei denen das Ablegen vorher gar nicht im Speicher stand: die
+// Antwort wurde an ein Fenster-Ereignis gereicht, und wer darauf hoerte, war
+// `CalendarScreen`. Stand das Kind woanders in der App, hoerte niemand zu.
+// Gefahren wird darum `applyReceivedProposalResponse` mit allen drei Ausgaengen.
+//
+// WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
+//
+//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene. Dass wirklich etwas
+//    beim zweiten Geraet ankommt, ist nicht gefahren; dass der Empfaenger die
+//    Quittung zurueckechot, steht als Quelltext-Halt in Abschnitt 6.
+//  * ER SAGT NICHTS UEBER DIE ZIEL-MENGE. Die acht gehen weiter an die
+//    eingebackenen Geraete-Kennungen (`anchor-only`); zeigt eine auf ein totes
+//    Geraet, erreicht die Sendung niemanden. Das ist eine eigene Frage.
+//  * ER MISST DAS URTEIL DER SECHS UEBRIGEN EMPFANGS-ZWEIGE NICHT GEFAHREN.
+//    Sie liegen in einem React-Hook; dass jeder von ihnen UEBERHAUPT eines
+//    liefert, erzwingt der Uebersetzer (der Rueckgabetyp ist `ReceiptResult`,
+//    nicht `void | ReceiptResult`) — und dass er an `ackWhenFiled` geht statt
+//    neben ihm her, misst Abschnitt 6 am Quelltext.
+//
+// WIE VERLAESSLICH — gemessen, nicht geschaetzt. Gemessen gegen `f336ffd5`
+// (origin/main) plus diesen Umbau, hier auf Node v22.22.1.
+//
+//   heil: 3 von 3 GRUEN
+//
+// DIE MUTANTEN, je 3 Laeufe, und WO jeder stirbt. Jeder dreht GENAU EIN Stueck
+// des Umbaus zurueck; es steht dabei, an welchem Halt er faellt — zwei Mutanten
+// am selben Halt liessen den Rest unbelegt.
+//
+//   M1  `family-reward.clearedBy` zurueck auf `own-send-ok`
+//                          -> ROT 3/3, Abschnitt 1 „geraeumt je Ziel" + „dieselbe
+//                             Raeum-Form wie die 1:1-Datei"
+//   M2  `slot-request.expiry` zurueck auf die Frist OHNE Deckel
+//                          -> ROT 3/3, Abschnitt 1 „Frist und Deckel" +
+//                             Abschnitt 5 „beim 8. ist das Versuchen vorbei"
+//   M3  beide Nachsende-Schleifen lesen wieder nur `item.ackId`, statt die
+//       Spalte je Ziel zu fragen
+//                          -> ROT 3/3, Abschnitt 3 „alte Gegenseite: der Eintrag
+//                             ist nach gelungenem Senden weg" (alle acht)
+//   M4  der Empfangs-Zweig des Familien-Punktes echot nicht mehr
+//                          -> ROT 3/3, Abschnitt 6 „echot seine Quittung zurueck"
+//   M5  `applyReceivedProposalResponse` quittiert eine Antwort, zu der gar kein
+//       Wunsch liegt, mit `yes` statt `never`
+//                          -> ROT 3/3, Abschnitt 7 „`never` mit Grund"
+//   M6  ein Sende-Haken raeumt wieder blind nach gelungenem Senden
+//                          -> ROT 3/3, Abschnitt 6 „keine der acht raeumt mehr
+//                             blind" + „genau acht fragen die Spalte"
+//   M7  `receiptIdToward` gibt die Kennung IMMER zurueck (ignoriert `acknowledges`)
+//                          -> ROT 3/3, Abschnitt 3 (alle acht)
+//   M8  `calendar-counter.ask` zurueck auf `never`
+//                          -> ROT 3/3, Abschnitt 1 „fragt jetzt vor dem Nachsenden"
+//   M10 die Idempotenz-Sperre in `applyReceivedProposalResponse` faellt weg
+//                          -> ROT 3/3, Abschnitt 7 „macht KEINEN zweiten Termin"
+//
+//   M9  REINE UMBENENNUNG: der Helfer im Sende-Hook heisst anders
+//                          -> GRUEN 3/3, wie es sein muss. Dieser eine wird
+//                             gesetzt, um zu sehen, dass er NICHT rot wird: ein
+//                             Lauf, der auf einen NAMEN zeigt statt auf eine
+//                             Zusicherung, haelt jeden fremden Umbau auf, ohne
+//                             dass etwas kaputt ist (1575c). Abschnitt 6 liest
+//                             beide Namen — den Quittungs-Weg und den Helfer —
+//                             darum aus ihrer Deklaration.
+//
+// UND EINER, DER ZUERST UEBERLEBTE, weil er nichts aendert: den Helfer im Hook
+// auf `manager.peerSupportsPlanAck(roomId)` zu verkuerzen ist heute dasselbe
+// Ergebnis — jeder der acht Haken mintet seine Kennung selbst, also gibt es den
+// Fall „Eintrag ohne Kennung" dort gar nicht. Er steht hier, weil er die Grenze
+// des Quelltext-Halts benennt: Abschnitt 6 misst, DASS die Spalte gefragt wird
+// und dass das Raeumen daran haengt — nicht, dass niemand sie je aequivalent
+// umschreiben kann.
+//
+// Laeuft als:  npx tsx tests/acht-ohne-quittung.smoke.mjs
+
+// ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear(),
+  key: (i) => Array.from(store.keys())[i] ?? null,
+  get length() { return store.size; },
+};
+globalThis.window = globalThis;
+globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
+globalThis.document = { addEventListener() {}, removeEventListener() {}, createElement() { return { style: {} }; }, documentElement: { style: {} }, body: {} };
+try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* schon gesetzt */ }
+globalThis.addEventListener = () => {};
+globalThis.removeEventListener = () => {};
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+if (typeof globalThis.CustomEvent !== "function") {
+  globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+}
+if (typeof globalThis.Event !== "function") {
+  globalThis.Event = class Event { constructor(type) { this.type = type; } };
+}
+globalThis.dispatchEvent = () => true;
+
+import { readFileSync } from "node:fs";
+
+const { DELIVERY_RULES, clearedByFor, quietAfterFor, receiptIdToward, tryingEnded, waitsForReceipt } =
+  await import("../src/app/lib/delivery-pipeline.ts");
+const {
+  addCalendarPending, loadCalendarPending, removeCalendarPendingByAckIds, flushCalendarPendingQueue,
+} = await import("../src/app/lib/calendar-invitations.ts");
+const {
+  addTaskPending, loadTaskPending, removeTaskPendingByAckIds, flushTaskPendingQueue,
+} = await import("../src/app/lib/task-invitations.ts");
+const { applyReceivedProposalResponse, loadCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
+const proposals = await import("../src/app/lib/calendar-proposals.ts");
+const { deriveRoomId } = await import("../src/app/auth/share.ts");
+
+let failed = 0;
+function ok(cond, msg) {
+  if (cond) console.log(`ok: ${msg}`);
+  else { failed++; console.log(`FAIL: ${msg}`); }
+}
+
+const ICH = "aaaaaaaaaaaaaaaaaaaaaaaa";
+const BEA = "bbbbbbbbbbbbbbbbbbbbbbbb";
+const RAUM = deriveRoomId(ICH, BEA);
+
+function frischerSpeicher() {
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk" }));
+}
+frischerSpeicher();
+
+/** Die acht Zeilen, die dieses Deckblatt eingesammelt hat — in EINER Liste. */
+const ACHT = [
+  "task-approval-report", "task-approval-decision", "family-reward",
+  "calendar-proposal", "calendar-proposal-response",
+  "slot-request", "slot-response", "calendar-counter",
+];
+
+/**
+ * Je Zeile: wie ihr Warteschlangen-Eintrag aussieht, in welchem Topf er liegt
+ * und unter welchem Schluessel er wiedergefunden wird. EINE Liste — die
+ * Abschnitte 2 bis 5 fahren alle acht daraus, statt je Abschnitt eine eigene
+ * Stichprobe zu waehlen.
+ */
+const EINTRAEGE = {
+  "task-approval-report": {
+    topf: "task", schluessel: "T1",
+    bauen: (ack) => ({ kind: "task_approval_report", taskId: "T1", ackId: ack, msg: { _t: "task_approval_report", taskId: "T1", _ob: ack } }),
+  },
+  "task-approval-decision": {
+    topf: "task", schluessel: "T1:MEM",
+    bauen: (ack) => ({ kind: "task_approval_decision", taskId: "T1", memberDeviceId: "MEM", ackId: ack, msg: { _t: "task_approval_decision", taskId: "T1", memberDeviceId: "MEM", _ob: ack } }),
+  },
+  "family-reward": {
+    topf: "task", schluessel: "AW1",
+    bauen: (ack) => ({ kind: "family_reward", ackId: ack, msg: { _t: "family_reward", award: { id: "AW1" }, _ob: ack } }),
+  },
+  "calendar-proposal": {
+    topf: "calendar", schluessel: "P1",
+    bauen: (ack) => ({ kind: "proposal", proposalId: "P1", ackId: ack, proposal: { _t: "calendar_proposal", proposalId: "P1", _ob: ack } }),
+  },
+  "calendar-proposal-response": {
+    topf: "calendar", schluessel: "P1",
+    bauen: (ack) => ({ kind: "proposal_response", proposalId: "P1", ackId: ack, response: { _t: "calendar_proposal_response", proposalId: "P1", _ob: ack } }),
+  },
+  "slot-request": {
+    topf: "calendar", schluessel: "SR1",
+    bauen: (ack) => ({ kind: "slot_request", requestId: "SR1", ackId: ack, request: { _t: "slot_request", requestId: "SR1", _ob: ack } }),
+  },
+  "slot-response": {
+    topf: "calendar", schluessel: "SR1",
+    bauen: (ack) => ({ kind: "slot_response", requestId: "SR1", ackId: ack, response: { _t: "slot_response", requestId: "SR1", _ob: ack } }),
+  },
+  "calendar-counter": {
+    topf: "calendar", schluessel: "GV1",
+    bauen: (ack) => ({ kind: "event_alternative_proposal", proposalId: "GV1", ackId: ack, message: { _t: "event_alternative_proposal", proposalId: "GV1", _ob: ack } }),
+  },
+};
+
+/** Ein Stub-Manager, der IMMER erfolgreich sendet und NIE quittiert. */
+function manager(quittiert) {
+  let versuche = 0;
+  return {
+    get versuche() { return versuche; },
+    peerSupportsHaveAsk: () => false,
+    peerSupportsPlanAck: () => quittiert,
+    sendTaskApprovalReport: async () => { versuche++; return true; },
+    sendTaskApprovalDecision: async () => { versuche++; return true; },
+    sendFamilyReward: async () => { versuche++; return true; },
+    sendCalendarProposal: async () => { versuche++; return true; },
+    sendCalendarProposalResponse: async () => { versuche++; return true; },
+    sendSlotRequest: async () => { versuche++; return true; },
+    sendSlotResponse: async () => { versuche++; return true; },
+    sendEventAlternativeProposal: async () => { versuche++; return true; },
+    // Die uebrigen Sorten desselben Topfes — der Flush kennt sie alle.
+    sendTaskInvite: async () => true, sendTaskStatusUpdate: async () => true,
+    sendTaskListInvite: async () => true, sendTaskListItemStatus: async () => true,
+    sendTaskListInviteRevoke: async () => true, sendTaskInviteRevoke: async () => true,
+    sendTaskInviteDecline: async () => true,
+    sendCalendarInvite: async () => true, sendCalendarInviteCancel: async () => true,
+    sendCalendarRsvp: async () => true,
+  };
+}
+
+const liegt = (topf) => (topf === "task" ? loadTaskPending(RAUM) : loadCalendarPending(RAUM));
+const einreihen = (topf, item) => (topf === "task" ? addTaskPending(RAUM, item) : addCalendarPending(RAUM, item));
+const flush = (topf, m) => (topf === "task" ? flushTaskPendingQueue(m, RAUM) : flushCalendarPendingQueue(m, RAUM));
+const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(RAUM, acks) : removeCalendarPendingByAckIds(RAUM, acks));
+
+// ── Abschnitt 1: die acht Zeilen ────────────────────────────────────────────
+{
+  const zeilen = Object.entries(DELIVERY_RULES);
+  ok(zeilen.length >= 16, `Vorbedingung: die Tabelle hat ihre Zeilen (${zeilen.length})`);
+  ok(ACHT.every((k) => DELIVERY_RULES[k]), "Vorbedingung: alle acht Sorten gibt es (kein Tippfehler im Namen)");
+
+  for (const k of ACHT) {
+    const r = DELIVERY_RULES[k];
+    ok(r.durability.parkAt === "before-send" && r.durability.clearedBy === "ack-if-acknowledged",
+       `${k}: vorgemerkt vor dem Senden, geraeumt je Ziel`);
+    ok(clearedByFor(k, true) === "ack" && clearedByFor(k, false) === "own-send-ok",
+       `${k}: Quittung, wo die Gegenseite quittiert — sonst der eigene Sende-Erfolg`);
+    ok(typeof r.durability.why === "string" && r.durability.why.trim().length >= 40,
+       `${k}: und der Grund fuer die alte Gegenseite steht in der SPALTE (**P14**)`);
+    ok(r.ask.asks === "before-resend" && r.ask.by === "door-ack",
+       `${k}: fragt jetzt vor dem Nachsenden, unter der Kennung der Tuer`);
+    ok(r.expiry.ends === "deadline" && r.expiry.quietAfter === 8,
+       `${k}: Frist und Deckel wie bei den sieben Bereichs-Warteschlangen`);
+    ok(waitsForReceipt(k) === true, `${k}: die Sorte wartet ueberhaupt auf eine Quittung`);
+  }
+
+  // DIE FORM IST DIE DER 1:1-DATEI, nicht eine neue daneben (**A13**).
+  for (const k of ACHT) {
+    ok(DELIVERY_RULES[k].durability.clearedBy === DELIVERY_RULES.file.durability.clearedBy,
+       `${k}: dieselbe Raeum-Form wie die 1:1-Datei (1758h)`);
+  }
+
+  // KEINE ZEILE MEHR AUF `own-send-ok` — das ist die Aussage des Deckblatts als
+  // abgeleitete MENGE, nicht als Vorkommen eines Wertes.
+  const nochOwnSendOk = zeilen
+    .filter(([, r]) => r.durability.parkAt !== "none" && r.durability.clearedBy === "own-send-ok")
+    .map(([k]) => k);
+  ok(nochOwnSendOk.length === 0,
+     `keine Zeile raeumt mehr ganz auf den eigenen Sende-Erfolg hin (${nochOwnSendOk.join(", ") || "keine"})`);
+
+  // UND ZWEI GEGENPROBEN, damit das nicht heisst, dass alle Zeilen dasselbe
+  // sagen: eine wartet auf JEDE Gegenseite, eine auf gar keine.
+  ok(clearedByFor("message", true) === "ack" && clearedByFor("message", false) === "ack",
+     "Gegenprobe: der 1:1-Text wartet auf JEDE Gegenseite");
+  ok(clearedByFor("call", true) === null && DELIVERY_RULES.call.durability.parkAt === "none",
+     "Gegenprobe: der Anruf wartet auf gar keine — er merkt nichts vor");
+  ok(quietAfterFor("call") === null,
+     "…und traegt darum auch keinen Deckel: ohne Eintrag gibt es keine Durchlaeufe zu zaehlen");
+}
+
+// ── Abschnitt 2: gelungenes Senden raeumt NICHTS mehr ───────────────────────
+//
+// Je Zeile, gegen eine Gegenseite, die quittiert. Der Kern des Befunds.
+{
+  for (const k of ACHT) {
+    frischerSpeicher();
+    const e = EINTRAEGE[k];
+    einreihen(e.topf, e.bauen(`ob-${k}`));
+    ok(liegt(e.topf).length === 1, `${k}: Vorbedingung — der Eintrag liegt vorgemerkt da`);
+    const m = manager(true);
+    await flush(e.topf, m);
+    ok(m.versuche === 1, `${k}: die Leitung hat die Bytes genommen (send = true)`);
+    const danach = liegt(e.topf);
+    ok(danach.length === 1 && danach[0].ackId === `ob-${k}`,
+       `${k}: der Eintrag liegt TROTZDEM noch, mit derselben Kennung`);
+  }
+}
+
+// ── Abschnitt 3: eine alte Gegenseite verliert nichts und staut nichts ──────
+//
+// Dieselben acht Eintraege, dieselbe Kennung — aber die Gegenseite meldet das
+// Merkmal nicht. Dann raeumt der eigene Sende-Erfolg wie vor 1975.
+{
+  for (const k of ACHT) {
+    frischerSpeicher();
+    const e = EINTRAEGE[k];
+    einreihen(e.topf, e.bauen(`ob-${k}`));
+    const m = manager(false);
+    await flush(e.topf, m);
+    ok(m.versuche === 1, `${k} (alte Gegenseite): gesendet wird wie bisher`);
+    ok(liegt(e.topf).length === 0,
+       `${k} (alte Gegenseite): der Eintrag ist nach gelungenem Senden weg — keine Warteschlange, die nie leer wird`);
+  }
+
+  // UND DASS DIE ENTSCHEIDUNG BEI JEDEM DURCHLAUF NEU FAELLT, nicht beim
+  // Vormerken: derselbe Eintrag, erst gegen eine alte Gegenseite gefragt (dann
+  // waere er weg), hier gegen eine neue. Ohne diesen Halt koennte die Antwort
+  // aus dem Moment des Vormerkens stammen — und der kennt sie gar nicht, weil
+  // die Leitung da womoeglich nicht stand.
+  ok(receiptIdToward("family-reward", "ob-x", true) === "ob-x",
+     "die Kennung geht mit, wo die Gegenseite quittiert");
+  ok(receiptIdToward("family-reward", "ob-x", false) === null,
+     "…und nicht, wo sie es nicht tut — dieselbe Kennung, andere Antwort");
+  ok(receiptIdToward("family-reward", undefined, true) === null,
+     "Gegenprobe: ein Eintrag OHNE Kennung (Bestand vor 1975) raeumt auf den Sende-Erfolg (**S15**)");
+  ok(receiptIdToward("message", "ob-x", false) === "ob-x",
+     "Gegenprobe: eine Zeile, die auf JEDE Gegenseite wartet, laesst sich davon nicht umstimmen");
+}
+
+// ── Abschnitt 4: Echo aus — der Eintrag liegt weiter ────────────────────────
+//
+// Je Zeile, in beide Richtungen: die richtige Kennung raeumt, eine fremde nicht.
+{
+  for (const k of ACHT) {
+    frischerSpeicher();
+    const e = EINTRAEGE[k];
+    einreihen(e.topf, e.bauen(`ob-${k}`));
+    quittieren(e.topf, ["eine-fremde-kennung"]);
+    ok(liegt(e.topf).length === 1, `${k}: eine fremde Quittung raeumt nichts`);
+    quittieren(e.topf, [`ob-${k}`]);
+    ok(liegt(e.topf).length === 0, `${k}: die eigene Quittung raeumt den Eintrag`);
+  }
+}
+
+// ── Abschnitt 5: Frist und Deckel, auch fuer Bestands-Eintraege ─────────────
+//
+// Je Zeile, mit beiden Enden. Und der Eintrag geht OHNE `triesUntil` hinein —
+// so sieht ein Eintrag aus, den es vor diesem Bau schon gab (**S15**).
+{
+  const DECKEL = quietAfterFor("family-reward");
+  ok(DECKEL === 8, `Vorbedingung: der Deckel der Zeile ist die dokumentierte 8 (${DECKEL})`);
+
+  for (const k of ACHT) {
+    frischerSpeicher();
+    const e = EINTRAEGE[k];
+    einreihen(e.topf, e.bauen(`ob-${k}`));
+    const vorher = liegt(e.topf)[0];
+    ok(typeof vorher.triesUntil === "number" && vorher.triesUntil > Date.now(),
+       `${k}: der Eintrag bekommt seine Frist aus der Zeile`);
+
+    const m = manager(true);
+    for (let i = 0; i < DECKEL - 1; i++) await flush(e.topf, m);
+    const beiSieben = liegt(e.topf)[0];
+    ok(beiSieben && !tryingEnded(beiSieben.triesUntil),
+       `${k}: bei ${DECKEL - 1} unquittierten Durchlaeufen wird weiter versucht`);
+    ok(m.versuche === DECKEL - 1, `${k}: …und es waren wirklich ${DECKEL - 1} (${m.versuche})`);
+
+    await flush(e.topf, m);
+    const beiAcht = liegt(e.topf)[0];
+    ok(beiAcht && tryingEnded(beiAcht.triesUntil),
+       `${k}: beim ${DECKEL}. ist das Versuchen vorbei`);
+    ok(beiAcht !== undefined,
+       `${k}: …und der Eintrag liegt TROTZDEM noch — am Deckel fliegt nichts raus (**P16**)`);
+
+    // Und er wird auch nicht mehr gesendet.
+    const vorherZahl = m.versuche;
+    await flush(e.topf, m);
+    ok(m.versuche === vorherZahl, `${k}: nach dem Deckel geht nichts mehr hinaus`);
+  }
+}
+
+// ── Abschnitt 6: die Verdrahtung darunter ───────────────────────────────────
+{
+  const p2p = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
+  const hook = readFileSync(new URL("../src/app/hooks/use-calendar-sync-outbox.ts", import.meta.url), "utf8");
+
+  // Der Name des Weges kommt aus seiner DEKLARATION, nicht aus diesem Lauf: ein
+  // Halt, der auf einen Namen zeigt statt auf eine Zusicherung, hielte jede
+  // Umbenennung auf, ohne dass etwas kaputt ist (1575c).
+  const wegName = (p2p.match(/private\s+(\w+)\s*\(\s*\n?\s*roomId: string,\s*\n?\s*ids: string\[\]/) ?? [])[1];
+  ok(typeof wegName === "string" && wegName.length > 0,
+     `Vorbedingung: der Quittungs-Weg ist gefunden (${wegName ?? "nicht gefunden"})`);
+
+  /**
+   * Echot der Empfangs-Zweig dieser Sorte sein `_ob` zurueck? `null` heisst
+   * „diese Sorte gibt es hier gar nicht" und ist ausdruecklich etwas anderes
+   * als `false` — sonst waere ein Tippfehler im Sorten-Namen von einem
+   * fehlenden Echo nicht zu unterscheiden.
+   *
+   * NUR BIS ZUM NAECHSTEN ZWEIG gelesen: ein festes Fenster reichte in den
+   * Nachbar-Zweig hinein, und dessen Echo machte den Halt gruen (gemessen bei
+   * 1645a, M13).
+   */
+  const echot = (sorte) => {
+    const i = p2p.indexOf(`msg.t === '${sorte}'`);
+    if (i < 0) return null;
+    const rest = p2p.slice(i + 10);
+    const naechster = rest.indexOf("msg.t === '");
+    const block = naechster < 0 ? rest : rest.slice(0, naechster);
+    return /\._ob\b/.test(block) && block.includes(`${wegName}(`) && block.includes("'door-ack'");
+  };
+
+  const ZWEIGE = {
+    "task-approval-report": "task_approval_report",
+    "task-approval-decision": "task_approval_decision",
+    "family-reward": "family_reward",
+    "calendar-proposal": "calendar_proposal",
+    "calendar-proposal-response": "calendar_proposal_response",
+    "slot-request": "slot_request",
+    "slot-response": "slot_response",
+    "calendar-counter": "event_alternative_proposal",
+  };
+  for (const k of ACHT) {
+    ok(echot(ZWEIGE[k]) === true, `${k}: der Empfangs-Zweig echot seine Quittung zurueck`);
+  }
+  // Gegenproben in beide Richtungen: das Muster passt nicht auf alles, und eine
+  // erfundene Sorte wird gar nicht erst gefunden.
+  ok(echot("pocket_money_entry") === false,
+     "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an");
+  ok(echot("gibt_es_nicht") === null,
+     "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
+
+  // DER SENDE-HAKEN: acht Stellen minten eine Kennung und geben sie BEIDEN —
+  // dem Paket (`_ob`) und dem Warteschlangen-Eintrag (`ackId`). Passten die
+  // beiden nicht zusammen, faende die zurueckkommende Quittung nichts.
+  const minten = (hook.match(/makeAckId\(\)/g) ?? []).length;
+  ok(minten >= 9, `die Sende-Haken minten ihre Kennungen selbst (${minten} Stellen: die acht plus die Termin-Antwort von 1740)`);
+  // Auch dieser Name kommt aus seiner DEKLARATION — ein Halt, der auf einen
+  // erfundenen Namen zeigt, haelt jede Umbenennung auf, ohne dass etwas kaputt
+  // ist (1575c). Die Deklaration erkennt man daran, dass sie die Spalte liest
+  // (`receiptIdToward`), nicht daran, wie sie heisst.
+  const helfer = (hook.match(/const\s+(\w+)\s*=\s*\([^)]*\):\s*boolean\s*=>\s*\n?\s*receiptIdToward\(/) ?? [])[1];
+  ok(typeof helfer === "string" && helfer.length > 0,
+     `Vorbedingung: der Helfer, der die Spalte je Ziel liest, ist gefunden (${helfer ?? "nicht gefunden"})`);
+  const fragt = (hook.match(new RegExp(`${helfer}\\(`, "g")) ?? []).length;
+  ok(fragt === ACHT.length,
+     `und genau acht Stellen fragen vor dem Raeumen die Spalte je Ziel (${fragt})`);
+  for (const k of ACHT) {
+    ok(hook.includes(`${helfer}('${k}'`),
+       `${k}: der Sende-Haken fragt die Spalte unter SEINEM Sorten-Namen`);
+  }
+  // UND DASS WIRKLICH DARAN HAENGT, OB GERAEUMT WIRD. Ohne diesen Halt waeren
+  // acht Aufrufe gruen, deren Ergebnis niemand liest: jede der acht Stellen
+  // raeumt ihren Eintrag NUR, wenn der Helfer nein sagt.
+  const raeumtOhneFrage = (hook.match(/if \(sent\) remove(Task|Calendar)Pending\(/g) ?? []).length;
+  ok(raeumtOhneFrage === 0,
+     `keine der acht raeumt mehr blind nach gelungenem Senden (${raeumtOhneFrage} Stellen)`);
+  const raeumtNachFrage = (hook.match(new RegExp(`if \\(sent && !${helfer}\\(`, "g")) ?? []).length;
+  ok(raeumtNachFrage === ACHT.length,
+     `sondern genau acht raeumen ihn, wenn die Gegenseite NICHT quittiert (${raeumtNachFrage})`);
+  // Gegenprobe: die Spalte wird gefragt, nicht das Merkmal der Leitung direkt —
+  // wer die Zeile aendert, aendert damit die Stelle mit (**A20**).
+  ok(!new RegExp(`peerSupportsPlanAck`).test(hook.replace(new RegExp(`const ${helfer}[\\s\\S]*?\\n\\n`), "")),
+     "Gegenprobe: kein Sende-Haken fragt das Merkmal der Leitung an der Zeile vorbei");
+}
+
+// ── Abschnitt 7: das Urteil des Empfaengers, gefahren ───────────────────────
+//
+// Die Antwort des Verwalters lag bis 1975 gar nicht im Speicher — sie wurde an
+// ein Fenster-Ereignis gereicht. Alle drei Ausgaenge.
+{
+  frischerSpeicher();
+  // (1) NICHTS DA — `never`, und trotzdem quittiert: das Schweigen waere sonst
+  //     die Auskunft „hier hat jemand seinen Wunsch geloescht" (**P9**).
+  const leer = applyReceivedProposalResponse({ proposalId: "P-weg", parentDeviceId: BEA, parentName: "Bea", approved: true });
+  ok(leer.filed === "never" && typeof leer.why === "string" && leer.why.length > 40,
+     "zu einer Antwort ohne Wunsch: `never` mit Grund — quittiert, aber nichts angelegt");
+  ok(loadCalendarEvents().length === 0, "…und kein Termin aus dem Nichts");
+
+  // (2) ABGELEHNT — abgelegt, kein Termin.
+  proposals.addOutboxEntry({
+    proposalId: "P-nein", childDeviceId: ICH, parentDeviceId: BEA,
+    title: "Kino", date: "2026-10-01", startTime: "16:00", duration: "2h",
+    createdAt: new Date().toISOString(),
+  });
+  const nein = applyReceivedProposalResponse({ proposalId: "P-nein", parentDeviceId: BEA, parentName: "Bea", approved: false, declineNote: "Zu spaet" });
+  ok(nein.filed === "yes", "eine Absage ist abgelegt");
+  ok(proposals.loadOutbox().find((o) => o.proposalId === "P-nein")?.status === "declined",
+     "…und steht am Wunsch des Kindes");
+  ok(loadCalendarEvents().length === 0, "…ohne Termin");
+
+  // (3) ANGENOMMEN — abgelegt, EIN Termin, und eine Wiederholung macht keinen zweiten.
+  proposals.addOutboxEntry({
+    proposalId: "P-ja", childDeviceId: ICH, parentDeviceId: BEA,
+    title: "Zahnarzt", date: "2026-10-02", startTime: "09:00", duration: "1h",
+    createdAt: new Date().toISOString(),
+  });
+  const ja = applyReceivedProposalResponse({ proposalId: "P-ja", parentDeviceId: BEA, parentName: "Bea", approved: true });
+  ok(ja.filed === "yes", "eine Annahme ist abgelegt");
+  ok(proposals.loadOutbox().find((o) => o.proposalId === "P-ja")?.status === "approved",
+     "…und steht am Wunsch des Kindes");
+  const termine = loadCalendarEvents();
+  ok(termine.length === 1 && termine[0].title === "Zahnarzt" && termine[0].organizerDeviceId === BEA,
+     "…und der Termin liegt im Speicher, ohne dass ein Bildschirm zugehoert haette");
+  const nochmal = applyReceivedProposalResponse({ proposalId: "P-ja", parentDeviceId: BEA, parentName: "Bea", approved: true });
+  ok(nochmal.filed === "yes" && loadCalendarEvents().length === 1,
+     "eine wiederholte Zustellung ist abgelegt und macht KEINEN zweiten Termin");
+}
+
+console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
+process.exit(failed ? 1 : 0);

@@ -10,7 +10,7 @@ import { addFamilyRoundPending, type FamilyRound } from '@/app/lib/family-round'
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
-import { deliver, makeAckId, type AckId, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
+import { deliver, makeAckId, receiptIdToward, type AckId, type DeliveryKind, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 
@@ -165,6 +165,20 @@ export function useCalendarSyncOutbox(opts: {
       signingKey,
     };
 
+    /**
+     * 1975: BLEIBT DIESER EINTRAG NACH GELUNGENEM SENDEN LIEGEN?
+     *
+     * Die acht Sorten dieses Hooks gehen nicht durch die Zustell-Tür — ihr
+     * Transport bleibt beim Feature (die Zeile BESCHREIBT ihn, `PAIR_ANCHOR_WHY`).
+     * Also beantwortet diese Stelle, was die Tür sonst je Ziel beantwortet: bei
+     * einer Gegenseite, die quittiert, räumt nur ihre Quittung; bei einer von
+     * vor 1975 räumt der eigene Sende-Erfolg, hier und beim Nachsenden gleich.
+     * Gefragt wird die Spalte, nicht ein Merkmal direkt — wer die Zeile ändert,
+     * ändert damit diese Stelle mit (**A20**).
+     */
+    const wartetAufQuittung = (kind: DeliveryKind, roomId: string, ackId: string): boolean =>
+      receiptIdToward(kind, ackId, manager.peerSupportsPlanAck(roomId)) !== null;
+
     const onSendInvite = async (e: Event) => {
       const detail = (e as CustomEvent<{ event: CalendarEvent; inviteeDeviceIds: string[] }>).detail;
       if (!detail?.event || !detail?.inviteeDeviceIds) return;
@@ -296,6 +310,10 @@ export function useCalendarSyncOutbox(opts: {
       if (!p) return;
       if (p.parentDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, p.parentDeviceId);
+      // 1975: mit Quittungs-Kennung — wie die Termin-Antwort (1740). Geräumt
+      // wird der Eintrag erst, wenn der Verwalter den Wunsch wirklich abgelegt
+      // hat; gegen eine Gegenseite von vor 1975 räumt der Sende-Erfolg.
+      const ackId = makeAckId();
       const proposalMsg = {
         _t: 'calendar_proposal' as const,
         proposalId: p.proposalId,
@@ -307,12 +325,15 @@ export function useCalendarSyncOutbox(opts: {
         duration: p.duration,
         customDurationMinutes: p.customDurationMinutes,
         note: p.note,
+        _ob: ackId,
       };
-      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
-      addCalendarPending(roomId, { kind: 'proposal', proposalId: p.proposalId, proposal: proposalMsg });
+      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+      addCalendarPending(roomId, { kind: 'proposal', proposalId: p.proposalId, proposal: proposalMsg, ackId });
       const sent = await manager.sendCalendarProposal(roomId, proposalMsg);
-      if (sent) removeCalendarPending(roomId, 'proposal', p.proposalId);
-      else wakePeer(p.parentDeviceId, 'calendar');
+      if (sent && !wartetAufQuittung('calendar-proposal', roomId, ackId)) {
+        removeCalendarPending(roomId, 'proposal', p.proposalId);
+      }
+      if (!sent) wakePeer(p.parentDeviceId, 'calendar');
     };
 
     // Aufgabe 1083: Verwalter-Antwort senden (Verwalter → Kind)
@@ -321,6 +342,8 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.proposalId || !detail?.childDeviceId) return;
       if (detail.childDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.childDeviceId);
+      // 1975: mit Quittungs-Kennung (wie der Wunsch darüber).
+      const ackId = makeAckId();
       const responseMsg = {
         _t: 'calendar_proposal_response' as const,
         proposalId: detail.proposalId,
@@ -328,12 +351,15 @@ export function useCalendarSyncOutbox(opts: {
         parentName: myName,
         approved: detail.approved,
         declineNote: detail.declineNote,
+        _ob: ackId,
       };
-      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
-      addCalendarPending(roomId, { kind: 'proposal_response', proposalId: detail.proposalId, response: responseMsg });
+      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+      addCalendarPending(roomId, { kind: 'proposal_response', proposalId: detail.proposalId, response: responseMsg, ackId });
       const sent = await manager.sendCalendarProposalResponse(roomId, responseMsg);
-      if (sent) removeCalendarPending(roomId, 'proposal_response', detail.proposalId);
-      else wakePeer(detail.childDeviceId, 'calendar');
+      if (sent && !wartetAufQuittung('calendar-proposal-response', roomId, ackId)) {
+        removeCalendarPending(roomId, 'proposal_response', detail.proposalId);
+      }
+      if (!sent) wakePeer(detail.childDeviceId, 'calendar');
     };
 
     // Aufgabe 1080a: Persönliche Terminanfrage senden
@@ -342,11 +368,17 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.request || !detail?.recipientDeviceId) return;
       if (detail.recipientDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
-      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
-      addCalendarPending(roomId, { kind: 'slot_request', requestId: detail.request.requestId, request: detail.request });
-      const sent = await manager.sendSlotRequest(roomId, detail.request);
-      if (sent) removeCalendarPending(roomId, 'slot_request', detail.request.requestId);
-      else wakePeer(detail.recipientDeviceId, 'calendar');
+      // 1975: mit Quittungs-Kennung — eine Terminanfrage, die drüben auf nichts
+      // passte, war bis hierher still weg.
+      const ackId = makeAckId();
+      const request = { ...detail.request, _ob: ackId };
+      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+      addCalendarPending(roomId, { kind: 'slot_request', requestId: request.requestId, request, ackId });
+      const sent = await manager.sendSlotRequest(roomId, request);
+      if (sent && !wartetAufQuittung('slot-request', roomId, ackId)) {
+        removeCalendarPending(roomId, 'slot_request', request.requestId);
+      }
+      if (!sent) wakePeer(detail.recipientDeviceId, 'calendar');
     };
 
     // Aufgabe 1080a: Antwort auf Terminanfrage senden
@@ -355,11 +387,16 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.response || !detail?.recipientDeviceId) return;
       if (detail.recipientDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.recipientDeviceId);
-      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
-      addCalendarPending(roomId, { kind: 'slot_response', requestId: detail.response.requestId, response: detail.response });
-      const sent = await manager.sendSlotResponse(roomId, detail.response);
-      if (sent) removeCalendarPending(roomId, 'slot_response', detail.response.requestId);
-      else wakePeer(detail.recipientDeviceId, 'calendar');
+      // 1975: mit Quittungs-Kennung (wie die Anfrage darüber).
+      const ackId = makeAckId();
+      const response = { ...detail.response, _ob: ackId };
+      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+      addCalendarPending(roomId, { kind: 'slot_response', requestId: response.requestId, response, ackId });
+      const sent = await manager.sendSlotResponse(roomId, response);
+      if (sent && !wartetAufQuittung('slot-response', roomId, ackId)) {
+        removeCalendarPending(roomId, 'slot_response', response.requestId);
+      }
+      if (!sent) wakePeer(detail.recipientDeviceId, 'calendar');
     };
 
     // Welle D / 1080b: Konflikt-Gegenvorschlag senden
@@ -377,6 +414,10 @@ export function useCalendarSyncOutbox(opts: {
       if (!detail?.targetDeviceId || !detail?.eventId || !detail?.proposalId) return;
       if (detail.targetDeviceId === myDeviceId) return;
       const roomId = deriveRoomId(myDeviceId, detail.targetDeviceId);
+      // 1975: mit Quittungs-Kennung. Der Absender legt von seinem Gegenvorschlag
+      // nichts lokal ab — umso mehr hängt daran, dass der Eintrag liegen bleibt,
+      // bis die Gegenseite ihn wirklich hat.
+      const ackId = makeAckId();
       const altMsg = {
         _t: 'event_alternative_proposal' as const,
         eventId: detail.eventId,
@@ -388,12 +429,15 @@ export function useCalendarSyncOutbox(opts: {
         counterStartTime: detail.counterStartTime,
         counterDurationMinutes: detail.counterDurationMinutes,
         note: detail.note,
+        _ob: ackId,
       };
-      // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie oben).
-      addCalendarPending(roomId, { kind: 'event_alternative_proposal', proposalId: detail.proposalId, message: altMsg });
+      // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+      addCalendarPending(roomId, { kind: 'event_alternative_proposal', proposalId: detail.proposalId, message: altMsg, ackId });
       const sent = await manager.sendEventAlternativeProposal(roomId, altMsg);
-      if (sent) removeCalendarPending(roomId, 'event_alternative_proposal', detail.proposalId);
-      else wakePeer(detail.targetDeviceId, 'calendar');
+      if (sent && !wartetAufQuittung('calendar-counter', roomId, ackId)) {
+        removeCalendarPending(roomId, 'event_alternative_proposal', detail.proposalId);
+      }
+      if (!sent) wakePeer(detail.targetDeviceId, 'calendar');
     };
 
     // Aufgaben-Einladung senden (1108d)
@@ -628,11 +672,16 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim Termin-Wunsch).
-        addTaskPending(roomId, { kind: 'task_approval_report', taskId: detail.msg.taskId, msg: detail.msg });
-        const sent = await manager.sendTaskApprovalReport(roomId, detail.msg);
-        if (sent) removeTaskPending(roomId, 'task_approval_report', detail.msg.taskId);
-        else wakePeer(peerId, 'task');
+        // 1975: mit Quittungs-Kennung — wie der Aufgaben-Austritt daneben.
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+        addTaskPending(roomId, { kind: 'task_approval_report', taskId: msg.taskId, msg, ackId });
+        const sent = await manager.sendTaskApprovalReport(roomId, msg);
+        if (sent && !wartetAufQuittung('task-approval-report', roomId, ackId)) {
+          removeTaskPending(roomId, 'task_approval_report', msg.taskId);
+        }
+        if (!sent) wakePeer(peerId, 'task');
       }
     };
 
@@ -645,17 +694,23 @@ export function useCalendarSyncOutbox(opts: {
       for (const peerId of detail.recipientDeviceIds) {
         if (peerId === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, peerId);
-        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim Termin-Wunsch).
+        // 1975: mit Quittungs-Kennung (wie die Meldung, die sie entscheidet).
+        const ackId = makeAckId();
+        const msg = { ...detail.msg, _ob: ackId };
+        // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
         addTaskPending(roomId, {
           kind: 'task_approval_decision',
-          taskId: detail.msg.taskId,
-          memberDeviceId: detail.msg.memberDeviceId,
-          msg: detail.msg,
+          taskId: msg.taskId,
+          memberDeviceId: msg.memberDeviceId,
+          msg,
+          ackId,
         });
-        const sent = await manager.sendTaskApprovalDecision(roomId, detail.msg);
+        const sent = await manager.sendTaskApprovalDecision(roomId, msg);
         // Der Schlüssel dieser Sorte ist Aufgabe + Mitglied, nicht die Aufgabe allein.
-        if (sent) removeTaskPending(roomId, 'task_approval_decision', `${detail.msg.taskId}:${detail.msg.memberDeviceId}`);
-        else wakePeer(peerId, 'task');
+        if (sent && !wartetAufQuittung('task-approval-decision', roomId, ackId)) {
+          removeTaskPending(roomId, 'task_approval_decision', `${msg.taskId}:${msg.memberDeviceId}`);
+        }
+        if (!sent) wakePeer(peerId, 'task');
       }
     };
 
@@ -965,16 +1020,22 @@ export function useCalendarSyncOutbox(opts: {
     const onSendFamilyReward = async (e: Event) => {
       const detail = (e as CustomEvent<{ award: FamilyRewardMessage['award']; targetDeviceIds: string[] }>).detail;
       if (!detail?.award || !Array.isArray(detail.targetDeviceIds)) return;
-      const msg: FamilyRewardMessage = { _t: 'family_reward', senderDeviceId: myDeviceId, award: detail.award };
       for (const target of detail.targetDeviceIds) {
         if (!target || target === myDeviceId) continue;
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
-        // 1874: vorgemerkt vor dem Senden, geräumt vom Sende-Erfolg (wie beim Termin-Wunsch).
-        addTaskPending(roomId, { kind: 'family_reward', msg });
+        // 1975: mit Quittungs-Kennung, und JE ZIEL einer eigenen — der Punkt geht
+        // an das Kind und an jeden Mit-Verwalter, und eine Quittung räumt immer
+        // nur den Eintrag der Leitung, auf der sie ankam.
+        const ackId = makeAckId();
+        const msg: FamilyRewardMessage = { _t: 'family_reward', senderDeviceId: myDeviceId, award: detail.award, _ob: ackId };
+        // 1874: vorgemerkt vor dem Senden. 1975: geräumt von der Quittung.
+        addTaskPending(roomId, { kind: 'family_reward', msg, ackId });
         const sent = await manager.sendFamilyReward(roomId, msg);
-        if (sent) removeTaskPending(roomId, 'family_reward', msg.award.id);
-        else wakePeer(target, 'family');
+        if (sent && !wartetAufQuittung('family-reward', roomId, ackId)) {
+          removeTaskPending(roomId, 'family_reward', msg.award.id);
+        }
+        if (!sent) wakePeer(target, 'family');
       }
     };
 

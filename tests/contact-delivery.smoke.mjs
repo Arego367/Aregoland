@@ -136,7 +136,11 @@ ok(localStorage.getItem("aregoland_contact_hist_" + r9) === null, "Historie-Schl
 // ohne diese Gegenprobe hiesse die 8 nur „irgendwo steht eine 8".
 ok(quietAfterFor("message") === 8, "Deckel der Nachricht-Zeile = 8");
 // 1758l: bis hierher stand der Kreis-Moment hier — er hat seither eine Quittung.
-ok(quietAfterFor("family-reward") === null, "Gegenprobe: eine Zeile ohne Quittungs-Weg hat keinen Deckel");
+// 1975: der Familien-Punkt auch. Ohne Deckel steht jetzt nur noch, wer gar nicht
+// wartet (`parkAt: "none"`) — ein Anruf hat keinen Eintrag, dessen Durchlaeufe
+// man zaehlen koennte.
+ok(quietAfterFor("call") === null, "Gegenprobe: eine Zeile, die gar nicht wartet, hat keinen Deckel");
+ok(quietAfterFor("family-reward") === 8, "…und der Familien-Punkt traegt ihn seit 1975");
 
 // 1831: Der Delta-Nachlieferer haelt einen Eintrag nur so lange, wie die
 // laengste Frist der Tabelle laeuft — er liest aus der Historie, nicht aus den

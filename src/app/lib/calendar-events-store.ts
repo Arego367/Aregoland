@@ -5,7 +5,7 @@
  */
 
 import type { CalendarEvent, InviteStatus } from "@/app/types";
-import { broadcastEventUpsert } from "@/app/lib/calendar-sync";
+import { broadcastEventUpsert, stampUpdatedAt } from "@/app/lib/calendar-sync";
 // Der Schlüssel kommt aus `calendar-keys.ts`, NICHT aus `calendar-sync.ts`: die
 // Zeile darunter liest ihn zur Lade-Zeit, und mit `calendar-sync` liegt diese
 // Datei in einem Import-Kreis (über `calendar-invitations.ts`). Der Grund steht
@@ -14,7 +14,10 @@ import { CAL_EVENTS_KEY } from "@/app/lib/calendar-keys";
 import { writeLocal } from "@/app/lib/local-store";
 import type { CalendarRsvpMessage } from "@/app/lib/p2p-manager";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { FILED, notYetFiled, SENDER_UNPROVEN_WHY, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
+import { FILED, neverFiled, notYetFiled, SENDER_UNPROVEN_WHY, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
+import { loadOutbox, setOutboxStatus } from "@/app/lib/calendar-proposals";
+import { NO_NAME, wireName } from "@/app/lib/shareable-name";
+import { scheduleReminder } from "@/app/lib/reminder-scheduler";
 
 export const CALENDAR_EVENTS_KEY = CAL_EVENTS_KEY;
 
@@ -107,3 +110,84 @@ const RSVP_NO_EVENT_WHY =
 
 const RSVP_NO_INVITEE_WHY =
   "Der Termin liegt hier, aber der Antwortende ist an dieser Leitung keinem Eingeladenen zuzuordnen: nicht (mehr) eingeladen, oder sein Gerät ist noch nicht als Gerät dieses Menschen belegt. Das Zweite kann sich ohne sein Zutun ändern.";
+
+
+/**
+ * Die Antwort des Verwalters auf einen Kind-Termin-Wunsch ablegen (1083) —
+ * IM SPEICHER, nicht am Bildschirm (1975).
+ *
+ * BIS 1975 LAG SIE AM BILDSCHIRM. Der Empfangs-Zweig schickte ein
+ * Fenster-Ereignis, und wer darauf hörte, war `CalendarScreen`: stand das Kind
+ * gerade woanders in der App, hörte niemand zu, und die Antwort war weg. Der
+ * Absender hatte seinen Warteschlangen-Eintrag da schon geräumt (der Kanal
+ * hatte die Bytes genommen) — also kam sie auch nie wieder. Der Verwalter sah
+ * „beantwortet", das Kind sah weiter „wartet" (**P16**).
+ *
+ * Jetzt macht diese Stelle die Arbeit, und der Bildschirm zieht über
+ * `aregoland-calendar-events-changed` / `…-proposals-outbox-changed` nach —
+ * dieselbe Bewegung, die {@link applyReceivedRsvp} 1740 gemacht hat (**A13**).
+ *
+ * WAS SIE ANTWORTET. `yes`, sobald der Wunsch in der Outbox dieses Geräts
+ * steht und seinen Stand bekommen hat — auch bei einer Wiederholung, die
+ * denselben Stand noch einmal bringt. `never`, wenn hier gar kein solcher
+ * Wunsch liegt: die Outbox reist nicht (`stays: "unserved"`), und geantwortet
+ * wird an genau das Gerät, das gefragt hat — ein zweiter Anlauf träfe also
+ * dieselbe leere Stelle. Quittiert wird trotzdem, sonst wäre das Schweigen die
+ * Auskunft „hier hat jemand seinen Wunsch gelöscht" (**P9**).
+ *
+ * 154i (Variante A) BLEIBT: ein Wunsch = ein Termin. Hat ein anderer Verwalter
+ * aus demselben Absenden schon angenommen, entsteht kein zweiter Termin.
+ */
+export function applyReceivedProposalResponse(res: {
+  proposalId: string;
+  parentDeviceId: string;
+  parentName?: unknown;
+  approved: boolean;
+  declineNote?: string;
+}): ReceiptVerdict {
+  const outbox = loadOutbox();
+  const entry = outbox.find((o) => o.proposalId === res.proposalId);
+  if (!entry) return neverFiled(PROPOSAL_NO_OUTBOX_WHY);
+  if (!res.approved) {
+    setOutboxStatus(res.proposalId, "declined", res.declineNote);
+    return FILED;
+  }
+  // Schon angenommen — die Wiederholung bringt nichts Neues und darf vor allem
+  // keinen zweiten Termin bauen.
+  if (entry.status === "approved") return FILED;
+  const geschwisterAngenommen = entry.proposalGroupId
+    ? outbox.some((o) =>
+        o.proposalGroupId === entry.proposalGroupId &&
+        o.proposalId !== entry.proposalId &&
+        o.status === "approved")
+    : false;
+  if (!geschwisterAngenommen) {
+    const neu = stampUpdatedAt<CalendarEvent>({
+      id: `cal-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+      title: entry.title,
+      date: entry.date,
+      startTime: entry.startTime,
+      duration: entry.duration,
+      customDurationMinutes: entry.customDurationMinutes,
+      reminder: "none",
+      reminders: [],
+      color: "pink",
+      note: entry.note,
+      organizerDeviceId: res.parentDeviceId,
+      invitees: [{
+        deviceId: res.parentDeviceId,
+        displayName: res.parentName === undefined ? NO_NAME : wireName(res.parentName),
+        status: "accepted",
+      }],
+    });
+    saveCalendarEvents([...loadCalendarEvents(), neu]);
+    notifyChange();
+    void scheduleReminder(neu).catch(() => undefined);
+    broadcastEventUpsert(neu, "add");
+  }
+  setOutboxStatus(res.proposalId, "approved");
+  return FILED;
+}
+
+const PROPOSAL_NO_OUTBOX_WHY =
+  "Zu dieser Antwort liegt auf diesem Gerät kein Wunsch: Die Outbox der Kind-Vorschläge reist nicht (`stays: \"unserved\"`), und geantwortet wird an genau das Gerät, das gefragt hat — ein zweiter Anlauf fände dieselbe leere Stelle. Der Wunsch ist hier gelöscht worden, und das ist eine Entscheidung dieses Geräts.";

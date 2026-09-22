@@ -951,6 +951,26 @@ export function mayIDeliver(
   "task-status",
   "task-list-item-status",
   "task-decline",
+  // 1975: die acht Termin-, Freigabe- und Familien-Sorten. Genau derselbe Fall
+  // wie die drei darueber, eine Runde spaeter: sie haben mit 1975 eine Quittung
+  // bekommen, damit ihr Eintrag nicht mehr auf den eigenen Sende-Erfolg hin
+  // verschwindet — und weil ihre Zeile seither ueber die Quittung raeumt,
+  // erlaubte sie ihnen auch das Reisen. Das waere eine Verhaltensaenderung, die
+  // 1975 nicht gemessen hat: ihr Transport liegt bei den Sende-Haken
+  // (`use-calendar-sync-outbox.ts`) und nicht an der Tuer, und ob ein
+  // Schwestergeraet sie wirklich zustellen kann, ist fuer keine von ihnen
+  // gefahren worden.
+  // AUFGELOEST DURCH: eine Messung in `tests/delivery-queue.smoke.mjs`, die ein
+  // Schwestergeraet eine dieser Sorten wirklich zustellen laesst — so wie dort
+  // die Einladung gefahren wird. Faellt sie gruen aus, kommt der Eintrag weg.
+  "task-approval-report",
+  "task-approval-decision",
+  "family-reward",
+  "calendar-proposal",
+  "calendar-proposal-response",
+  "slot-request",
+  "slot-response",
+  "calendar-counter",
 ]);
 
 // ── Registration at the sync engine ──────────────────────────────────────────

@@ -290,8 +290,15 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   // Familien-Punkt — die Tabelle sagt weiter nicht ueberall dasselbe.
   ok(clearedByFor("group-timeline", true) === "ack" && clearedByFor("group-timeline", false) === "own-send-ok",
      "group-timeline: je Ziel — Quittung, wo das Mitglied quittiert, sonst der eigene Sende-Erfolg");
-  ok(DELIVERY_RULES["family-reward"].durability.clearedBy === "own-send-ok",
-     "Gegenprobe: der Familien-Punkt raeumt weiter auf den eigenen Sende-Erfolg hin");
+  // 1975: der Familien-Punkt ist mitgekommen — er entscheidet jetzt je Ziel wie
+  // die Kreis-Zeilen daneben. Die Gegenprobe steht damit auf dem 1:1-Text: er
+  // wartet auf JEDE Gegenseite (`clearedBy: "ack"`), quittierend oder nicht.
+  // Ohne sie hiesse das Gruen oben nur, dass inzwischen alle Zeilen dasselbe
+  // sagen.
+  ok(clearedByFor("family-reward", true) === "ack" && clearedByFor("family-reward", false) === "own-send-ok",
+     "family-reward: seit 1975 ebenfalls je Ziel");
+  ok(clearedByFor("message", true) === "ack" && clearedByFor("message", false) === "ack",
+     "Gegenprobe: der 1:1-Text wartet auf JEDE Gegenseite — die Tabelle sagt nicht ueberall dasselbe");
   ok(clearedByFor("group-message", true) === "ack",
      "…und der Kreis-Chat eben nicht — die Tabelle sagt nicht ueberall dasselbe");
 }

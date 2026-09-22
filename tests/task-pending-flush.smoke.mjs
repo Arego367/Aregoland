@@ -74,6 +74,9 @@ function makeManager(failOn = () => false) {
   };
   return {
     calls,
+    // 1975: die Gegenseite quittiert die drei Sorten dieses Hooks; ohne die
+    // Antwort raeumte der Sende-Erfolg ihren Eintrag.
+    peerSupportsPlanAck: () => true,
     sendTaskInvite: send("sendTaskInvite"),
     sendTaskStatusUpdate: send("sendTaskStatusUpdate"),
     sendTaskListInvite: send("sendTaskListInvite"),
