@@ -6,7 +6,8 @@
   // öffentlichen Seiten). Verhindert das Ziehen/Overscrollen hinter Kamera und
   // System-Navigationsleiste auf Android.
   import "./styles/app-lock.css";
-  import { i18nReady, hasChosenLanguage, takePendingLanguage, setLanguage } from "./i18n/i18n";
+  import { i18nReady, hasChosenLanguage, takePendingLanguage, setLanguage, ensureChosenLanguage } from "./i18n/i18n";
+  import { sayLanguageUnavailable } from "./app/lib/language-start-notice";
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
@@ -47,7 +48,11 @@
   // erneut abgelegt. So früh wie möglich, denn ab hier fragen Warteschlangen
   // synchron ab, ob noch etwas offen ist. Fire-and-forget: der Boot wartet
   // nicht darauf, und gibt es kein IndexedDB, bleibt alles wie vorher.
-  void restoreShelf();
+  // 2079: the returned promise is needed — the language choice can itself be
+  // lying on the shelf, and whoever reads it before the shelf has been read
+  // back does not read it at all. Still NOT awaited here, only further down
+  // before the language decision; by then it is long since through.
+  const shelfRestored = restoreShelf();
 
   // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
   // hängen (Render käme dann nie), den Boot-Splash trotzdem lösen, statt den
@@ -173,6 +178,25 @@
     const pendingLanguage = takePendingLanguage();
     if (pendingLanguage) await setLanguage(pendingLanguage).catch(() => {});
 
+    // 2079: and now hold what the start bound against what was chosen.
+    //
+    // The start read the language in the body of `i18n.ts`, so right at the
+    // beginning. If the choice is lying on the catch-up shelf (full key store,
+    // 1445t) it cannot be seen there yet — and the app then ran on the
+    // first-start vocabulary for the whole session while the setting named its
+    // language (Support #129 and #135, two devices). So: wait for the shelf
+    // first, then fetch what is missing. `ensureChosenLanguage` does exactly
+    // what both reporters found by hand — pick the same language again.
+    //
+    // With the same deadline as the language above: a hanging IndexedDB must
+    // not hold the start. If the choice is still not there by then, the
+    // language chooser comes — that is the honest state, not a half screen.
+    await Promise.race([
+      shelfRestored,
+      new Promise((resolve) => setTimeout(resolve, 8000)),
+    ]).catch(() => {});
+    const languageStand = await ensureChosenLanguage();
+
     // 1059: Den Bildschirm, auf dem der Nutzer gleich landet, JETZT schon holen.
     // Die Bildschirme liegen seit dem Aufteilen in eigenen Stücken; ohne das
     // hier begänne sein Laden erst, wenn React ihn zum ersten Mal malen will —
@@ -208,6 +232,12 @@
       const { default: LanguageSetupScreen } = await import("./app/components/LanguageSetupScreen");
       root.render(<LanguageSetupScreen onDone={() => root.render(<App />)} />);
     }
+
+    // 2079 (**P14**): the chosen language was not to be had — the app stands on
+    // the fallback. That gets said, instead of leaving the person in front of a
+    // half-readable screen. AFTER the render, so the notice has an interface
+    // that can show it.
+    if (languageStand.state === "unavailable") sayLanguageUnavailable(languageStand.code);
 
     // Support #54: den statischen Boot-Splash (index.html) erst NACH dem ersten
     // echten Paint der App ausblenden — kein weißer Screen zwischen Reload/

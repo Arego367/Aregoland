@@ -10380,6 +10380,32 @@ PLAYWRIGHT_TESTS=(
   #       entfernt, Ruecksprung auf die alte Sprache in `setLanguage` entfernt,
   #       Groesse weggelassen → jeweils rot.
   tests/language-settings.spec.ts
+  # LANGUAGE ARRIVES ON A COLD START (2079, Support #129 and #135) — the start
+  #       bound the language EXACTLY ONCE, in the body of `i18n.ts`, with a raw
+  #       `localStorage.getItem`. That is the one read which does not see the
+  #       catch-up shelf: what the full key store refused lies there (1445t) and
+  #       only comes back with `restoreShelf()` — that is, AFTER that body.
+  #       Inside that window the read came back empty, and the app ran on the
+  #       first-start vocabulary for the whole session while the setting said
+  #       "de" and the settings screen showed Deutsch as selected. The screen
+  #       was half German, half the humanised key name — `common.retry` came out
+  #       as "Retry" instead of "Erneut versuchen", and that very word stands in
+  #       both reports. Nothing said so; both people found the cure themselves
+  #       by picking the same language again, and it survived no restart.
+  #       THE RUN STARTS IN THE BROKEN STATE: the choice lies on the shelf and
+  #       NOT in the store before the first app module. A run that sets the
+  #       language first would have written the bug out of itself.
+  #       Checked: the app runs on `de` afterwards, the language chooser does
+  #       NOT come (the start otherwise takes the device for a fresh one), the
+  #       texts come out of the language file and not out of the first-start
+  #       vocabulary, and the whole first screen carries no humanised key name.
+  #       Plus the diagnostics (`diagnostics.ts`): they reported the CHOICE only
+  #       and thereby hid this very state — now what the app really runs on
+  #       stands beside it, and only when the two drift apart.
+  #       Counter-check: `ensureChosenLanguage()` in the start replaced by a
+  #       fixed "ok" -> red with exactly the reported symptom (running on
+  #       `boot` with `de` chosen). Without WebRTC, ~22 s.
+  tests/language-cold-start.spec.ts
   # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
   #       (0 App Module.md 0.1.50). Gemessen wird die gezeichnete Kante
   #       (`padding-inline` aus getComputedStyle), nicht der Klassenname: `p-4`

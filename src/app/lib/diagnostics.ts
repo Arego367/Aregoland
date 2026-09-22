@@ -103,7 +103,8 @@ import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
 import { loadTheme } from "@/app/lib/theme";
 import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
 import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
-import { writeLocal, localKey, type LocalKey, localKeyFamily } from "@/app/lib/local-store";
+import i18n, { UNCHOSEN_LANGUAGE } from "@/i18n/i18n";
+import { writeLocal, readLocal, localKey, type LocalKey, localKeyFamily } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -1004,10 +1005,26 @@ export function getSettingsInfo(): SettingsInfoRow[] {
   add("storage", "Wolke-Anbieter-Art", providers.length ? providers.join(", ") : "keiner eingerichtet");
 
   // ── Darstellung ─────────────────────────────────────────────────────────────
-  // Ohne eigene Wahl läuft die App auf Deutsch (resolveInitialLanguage in
-  // i18n.ts wertet nur diesen Schlüssel aus, keine Gerätesprache).
-  const storedLang = readStoredValue(LANGUAGE_KEY);
+  // Without a choice of their own the language chooser comes at the start
+  // (hasChosenLanguage in i18n.ts reads this key only, no device language).
+  const storedLang = readLocal(LANGUAGE_KEY);
   add("display", "Sprache", languageLabel(storedLang && LANGUAGE_CODES.has(storedLang) ? storedLang : "de"));
+  // 2079: … and beside it, WHAT the app is really running on. The two can drift
+  // apart, and exactly then the person sees a half-translated screen. In
+  // Support #135 this line read „Sprache: de — Deutsch" while the app was
+  // running on the first-start vocabulary — the report hid the very state it
+  // was about. The line only stands there when there is something to say: if
+  // the app runs on the chosen language it would be a duplicate.
+  const runningLang = i18n.language;
+  if (runningLang !== storedLang) {
+    add(
+      "display",
+      "Sprache läuft auf",
+      runningLang === UNCHOSEN_LANGUAGE
+        ? "Erst-Start-Wortschatz (Wahl nicht angewendet)"
+        : languageLabel(runningLang),
+    );
+  }
   const theme = loadTheme();
   add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell");
   add("display", "Schriftgröße", labelFrom(FONT_SIZE_LABELS, theme.fontSize) ?? FONT_SIZE_LABELS.normal);

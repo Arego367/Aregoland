@@ -2,8 +2,9 @@ import { useState, useEffect, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import { RefreshCw, Download, Info, Globe, PanelBottom, WifiOff } from "lucide-react";
 import { LANGUAGES } from "@/app/lib/languages";
-import { setLanguage, localeSize, rememberPendingLanguage } from "@/i18n/i18n";
+import { setLanguage, localeSize, rememberPendingLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
 import { reloadWithTransition } from "@/app/lib/boot-splash";
+import { readLocal } from "@/app/lib/local-store";
 import { formatBytes } from "@/app/lib/storage-limit";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
@@ -286,8 +287,12 @@ export default function AppSettingsTab({ onBack, onOpenProfile, onOpenQRCode, on
   const toggleSection = (key: Exclude<SectionKey, null>) =>
     setOpenSection(prev => (prev === key ? null : key));
 
+  // 2079: read through the storage door, not off the raw store — otherwise this
+  // screen shows „Deutsch" while a choice that the full key store put on the
+  // catch-up shelf (1445t) is not seen at all. This very display stood there
+  // correctly in Support #129 and #135 while the app ran in another language.
   const [selectedLang, setSelectedLang] = useState(
-    () => LANGUAGES.find(l => l.code === localStorage.getItem('aregoland_language'))?.code
+    () => LANGUAGES.find(l => l.code === readLocal(LANGUAGE_KEY))?.code
       ?? LANGUAGES.find(l => l.code === 'de')!.code
   );
 

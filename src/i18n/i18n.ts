@@ -37,7 +37,7 @@ import {
   pruneOtherLocales,
   type LocaleTree,
 } from './locale-loader';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 export { LOCALE_CODES, knowsLanguage, isLanguageOnDevice, localeSize } from './locale-loader';
 
@@ -66,15 +66,34 @@ const BOOT_TEXT_LANGUAGE = 'en';
  */
 const DEVICE_LANGUAGE_ALIASES: Record<string, string> = { nb: 'no', nn: 'no' };
 
+/**
+ * The choice that was made — read through the storage door, not off the raw
+ * store.
+ *
+ * 2079: this used to be `localStorage.getItem`. That is the one read which
+ * does NOT see the catch-up shelf: what the full key store refused lands there
+ * (`local-store.ts`, 1445t) and only comes back into the store with
+ * `restoreShelf()` — that is, after this module's body has run. The start
+ * bound the language inside exactly that window, and the app then stood on the
+ * first-start vocabulary for the whole session while the setting said „de".
+ *
+ * `readLocal` sees both: the shelf first, then the store. On its own it is not
+ * enough — during the module body the shelf itself has not been read back yet
+ * — but it takes away a blind spot the start has no reason to have. Whatever
+ * is still wrong after that is caught by {@link ensureChosenLanguage}.
+ */
+function storedLanguage(): string | null {
+  try {
+    const stored = readLocal(LANGUAGE_KEY);
+    return stored && knowsLanguage(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Steht schon eine Wahl fest? Sonst kommt beim Start die Sprachwahl. */
 export function hasChosenLanguage(): boolean {
-  try {
-    if (typeof localStorage === 'undefined') return false;
-    const stored = localStorage.getItem(LANGUAGE_KEY);
-    return !!stored && knowsLanguage(stored);
-  } catch {
-    return false;
-  }
+  return storedLanguage() !== null;
 }
 
 /**
@@ -143,14 +162,7 @@ export function preferredLanguage(): string {
 }
 
 function resolveInitialLanguage(): string {
-  try {
-    if (typeof localStorage === 'undefined') return UNCHOSEN_LANGUAGE;
-    const stored = localStorage.getItem(LANGUAGE_KEY);
-    if (stored && knowsLanguage(stored)) return stored;
-  } catch {
-    // localStorage kann in Privacy-Modi/SSR fehlen
-  }
-  return UNCHOSEN_LANGUAGE;
+  return storedLanguage() ?? UNCHOSEN_LANGUAGE;
 }
 
 /** Sprachen, deren Datei nicht zu holen war (kein Netz, nie geladen). */
@@ -322,6 +334,47 @@ export async function setLanguage(code: string): Promise<void> {
   }
   writeLocal(LANGUAGE_KEY, code);
   void pruneOtherLocales(code);
+}
+
+/**
+ * Hold what the start left behind against what was actually chosen.
+ *
+ * THE CASE (Support #129 and #135, two devices, cover sheet 2079). The start
+ * binds the language EXACTLY ONCE — in this module's body, out of whatever the
+ * store gives up in that millisecond. If that one read comes back empty, the
+ * app runs on the first-start vocabulary for the rest of the session, while
+ * the setting names its language and the settings screen shows it as selected.
+ * The screen is then half German, half the humanised key name (`common.retry`
+ * → „Retry" instead of „Erneut versuchen", measured) — and NOTHING says so.
+ * Both reports found the cure by themselves: pick the same language again. It
+ * works because `changeLanguage` fetches whatever the store does not hold, and
+ * it survives no restart, because the start repeats the same read.
+ *
+ * THIS IS THAT TAP, done by the start itself. Deliberately not written as the
+ * repair of ONE cause: the window can open on more than one path, and what
+ * counts is the state at the end — is the app running in the chosen language
+ * or not. The outcome is measured, not the path.
+ *
+ * If it cannot be done, that is a result and not silence: the caller says the
+ * reason where it happened (**P14**, `language-start-notice.ts`).
+ */
+export type LanguageStartResult =
+  | { state: "ok" }
+  /** No choice made yet — the start shows the language chooser. */
+  | { state: "unchosen" }
+  /** Chosen, but not to be had; the app stands on the fallback. */
+  | { state: "unavailable"; code: string };
+
+export async function ensureChosenLanguage(): Promise<LanguageStartResult> {
+  const chosen = storedLanguage();
+  if (!chosen) return { state: "unchosen" };
+  if (i18n.language === chosen && !failedLanguages.has(chosen)) return { state: "ok" };
+  try {
+    await setLanguage(chosen);
+    return { state: "ok" };
+  } catch {
+    return { state: "unavailable", code: chosen };
+  }
 }
 
 export default i18n;
