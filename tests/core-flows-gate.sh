@@ -10486,6 +10486,30 @@ PLAYWRIGHT_TESTS=(
   #       defect: on the real tree before it, the same starting position shows
   #       the chooser, not "halb DE halb EN". Without WebRTC, ~30 s.
   tests/language-cold-start.spec.ts
+  # Sprache spaet — der erste Bildschirm haengt an keinem Speicher, der nicht
+  #       antwortet (2079p). Die Reparatur von 2079a hielt den Start auf, bis
+  #       das Nachhol-Brett eingelesen war. Gemessen (2079o, Buehnen-Kopie mit
+  #       nie aufloesendem Brett-Versprechen): das Warten dauerte 8000,2 ms,
+  #       der erste Bildschirm kam bei 10,0 s und 13,1 s statt ~1,8 s, und in
+  #       einem dritten Lauf nahm der Totmann den Splash bei 9,1 s weg, WAEHREND
+  #       gar nichts gerendert war — ein Mensch vor einer leeren Seite. Gesund
+  #       kosteten dieselben Zeilen 0-0,1 ms; kaputt ist nur der seltene Weg,
+  #       und genau darauf steht, wer den Sprach-Fehler ueberhaupt trifft.
+  #       Also wartet der Start nicht mehr, und die Antwort des Bretts wird
+  #       SPAETER angewandt (`language-late-choice.ts`). Drei Haelften dieser
+  #       Entscheidung: (1) Brett antwortet nie -> der erste Bildschirm kommt
+  #       trotzdem, vor dem Totmann, in der gewaehlten Sprache; (2) Brett
+  #       antwortet spaet -> die Sprache folgt ihr noch, und die Sprachwahl
+  #       weicht der App, statt jemanden ein zweites Mal waehlen zu lassen;
+  #       (3) der Start wird gar nicht fertig -> der Startbildschirm sagt den
+  #       Grund mit dem Weg hinaus, statt das leere `#root` freizulegen (P14).
+  #       Die Zahlen darin sind Trenner, keine Ziele: getrennt werden 1,8 s
+  #       gegen 10-13 s, und der Halt zertifiziert sich selbst — hat die App das
+  #       Brett nie geoeffnet oder ist es durchgerutscht, faellt der Lauf und
+  #       sagt welches von beidem. Nur die BRETT-Datenbank wird abgefangen, der
+  #       Tresor behaelt sein echtes IndexedDB: gemessen wird ein Speicher, der
+  #       nicht antwortet, nicht ein Geraet ohne IndexedDB. Ohne WebRTC, ~30 s.
+  tests/language-late-choice.spec.ts
   # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
   #       (0 App Module.md 0.1.50). Gemessen wird die gezeichnete Kante
   #       (`padding-inline` aus getComputedStyle), nicht der Klassenname: `p-4`

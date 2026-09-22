@@ -8,6 +8,8 @@
   import "./styles/app-lock.css";
   import { i18nReady, hasChosenLanguage, takePendingLanguage, setLanguage, ensureChosenLanguage } from "./i18n/i18n";
   import { sayLanguageUnavailable } from "./app/lib/language-start-notice";
+  import { followLateLanguageChoice } from "./app/lib/language-late-choice";
+  import { sayBootStuck } from "./app/lib/boot-stuck-notice";
   import { installBundleIntegrityHeader } from "./app/lib/bundle-integrity";
   import { startSilentAutoUpdate } from "./app/lib/version-sync";
   import { hideBootSplash } from "./app/lib/boot-splash";
@@ -55,10 +57,21 @@
   const shelfRestored = restoreShelf();
 
   // Support #54: Sicherheitsnetz — sollte der native Bridge-Init unerwartet
-  // hängen (Render käme dann nie), den Boot-Splash trotzdem lösen, statt den
-  // Nutzer ewig auf dem Ladezustand sitzen zu lassen. Im Normalfall ist der
-  // Splash längst weg, bevor dieser Timer feuert (No-Op).
-  setTimeout(() => hideBootSplash(), 8000);
+  // hängen (Render käme dann nie), den Nutzer nicht ewig auf dem Ladezustand
+  // sitzen lassen. Im Normalfall ist der Splash längst weg, bevor dieser Timer
+  // feuert (No-Op).
+  //
+  // 2079 (**P14**): bis hierher nahm der Totmann den Splash einfach weg. Kam
+  // der Render nie, lag darunter das leere `#root` — in einem von drei Läufen
+  // mit nie antwortendem Schlüssel-Speicher stand der Mensch bei 9,1 s vor
+  // GAR NICHTS (gemessen, 2079o). Also: ist gerendert, ist hier nichts mehr zu
+  // tun (der Splash ist nach dem ersten Paint schon weg); ist nicht gerendert,
+  // sagt der Startbildschirm den Grund, statt eine leere Seite freizulegen.
+  let appRendered = false;
+  setTimeout(() => {
+    if (appRendered) { hideBootSplash(); return; }
+    sayBootStuck();
+  }, 8000);
 
   // Aufgabe 497n: im Tauri-Android-Webview die native ShellInfo über das Tauri-
   // Plugin holen und cachen, BEVOR gerendert wird — so liefert das synchrone
@@ -184,17 +197,16 @@
     // beginning. If the choice is lying on the catch-up shelf (full key store,
     // 1445t) it cannot be seen there yet — and the app then ran on the
     // first-start vocabulary for the whole session while the setting named its
-    // language (Support #129 and #135, two devices). So: wait for the shelf
-    // first, then fetch what is missing. `ensureChosenLanguage` does exactly
-    // what both reporters found by hand — pick the same language again.
+    // language (Support #129 and #135, two devices). `ensureChosenLanguage`
+    // does here what both reporters found by hand: pick the same language
+    // again.
     //
-    // With the same deadline as the language above: a hanging IndexedDB must
-    // not hold the start. If the choice is still not there by then, the
-    // language chooser comes — that is the honest state, not a half screen.
-    await Promise.race([
-      shelfRestored,
-      new Promise((resolve) => setTimeout(resolve, 8000)),
-    ]).catch(() => {});
+    // 2079p: and it does it WITHOUT waiting for the shelf. It used to wait, up
+    // to 8 s — which a store that never answers really spent, and the first
+    // screen came at 10,0 s instead of 1,8 s (2079o). What the shelf turns out
+    // to hold is applied afterwards, whenever it arrives; see
+    // `language-late-choice.ts` for that trade and why a shorter deadline would
+    // only have moved it.
     const languageStand = await ensureChosenLanguage();
 
     // 1059: Den Bildschirm, auf dem der Nutzer gleich landet, JETZT schon holen.
@@ -223,7 +235,8 @@
     // das Stück ohnehin sofort. Mit derselben Frist wie die Sprache oben: hängt
     // das Netz, malt die App, und `App.tsx` holt das Stück normal nach.
     const willkommenStueck = isOnboardingDone() ? null : import("./app/components/BackgroundPiece").catch(() => {});
-    if (hasChosenLanguage()) {
+    const chooserShowing = !hasChosenLanguage();
+    if (!chooserShowing) {
       if (willkommenStueck) {
         await Promise.race([willkommenStueck, new Promise((resolve) => setTimeout(resolve, 8000))]);
       }
@@ -232,12 +245,21 @@
       const { default: LanguageSetupScreen } = await import("./app/components/LanguageSetupScreen");
       root.render(<LanguageSetupScreen onDone={() => root.render(<App />)} />);
     }
+    // Ab hier steht ein Bildschirm — der Totmann oben braucht nicht mehr
+    // einzuspringen (2079).
+    appRendered = true;
 
     // 2079 (**P14**): the chosen language was not to be had — the app stands on
     // the fallback. That gets said, instead of leaving the person in front of a
     // half-readable screen. AFTER the render, so the notice has an interface
     // that can show it.
     if (languageStand.state === "unavailable") sayLanguageUnavailable(languageStand.code);
+
+    // 2079p: und JETZT erst dem Nachhol-Brett hinterherhören. Liegt die Wahl
+    // dort, kommt sie hier an — nach dem ersten Bildschirm statt vor ihm, und
+    // die Sprache folgt ihr. Antwortet der Speicher nie, läuft hier nie etwas:
+    // genau darum hält er den Start nicht mehr auf.
+    followLateLanguageChoice(shelfRestored, chooserShowing, () => root.render(<App />));
 
     // Support #54: den statischen Boot-Splash (index.html) erst NACH dem ersten
     // echten Paint der App ausblenden — kein weißer Screen zwischen Reload/

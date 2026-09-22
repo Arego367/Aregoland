@@ -8,6 +8,7 @@
  * new interface text (the maintenance loop translates).
  */
 
+import { showBootReason } from '@/app/lib/boot-splash';
 import type { VaultOpenFailure } from './local-vault';
 
 const RESET_HINT =
@@ -44,41 +45,19 @@ export const VAULT_FAILURE_TEXT: Readonly<Record<VaultOpenFailure, { title: stri
 export const VAULT_RETRY_LABEL = 'Erneut versuchen';
 
 /**
- * Put the start screen into its failure state. The reason goes into the
- * standing alert region `#boot-alert`, the retry into `#boot-act` beside it —
- * never into the region, whose text focusing the button would read again.
- * The focus does not move: the alert reads itself.
+ * Put the start screen into its failure state. The shape — alert region, way
+ * out beside it, spinner gone — is {@link showBootReason}; here stand only the
+ * words and the one case that has no way out.
  */
 export function showVaultFailure(reason: VaultOpenFailure): void {
-  if (typeof document === 'undefined') return;
-  const splash = document.getElementById('boot-splash');
-  const alert = document.getElementById('boot-alert');
-  const act = document.getElementById('boot-act');
-  if (!splash || !alert || !act) return;
   const text = VAULT_FAILURE_TEXT[reason];
-  // The text takes the spinner's slot; the wordmark above it does not move.
-  splash.querySelector('.boot-spinner')?.remove();
-  const title = document.createElement('p');
-  title.className = 'boot-title';
-  title.textContent = text.title;
-  const body = document.createElement('p');
-  body.className = 'boot-body';
-  body.id = 'boot-reason';
-  body.textContent = text.body;
-  alert.replaceChildren(title, body);
-  if (reason === 'no_crypto') {
-    act.replaceChildren();
-    return;
-  }
-  const retry = document.createElement('button');
-  retry.type = 'button';
-  retry.className = 'boot-btn boot-btn-quiet';
-  retry.textContent = VAULT_RETRY_LABEL;
-  retry.setAttribute('aria-describedby', body.id);
-  retry.addEventListener('click', () => {
-    retry.disabled = true;
-    retry.setAttribute('aria-busy', 'true');
-    window.location.reload();
+  showBootReason({
+    title: text.title,
+    body: text.body,
+    // `no_crypto` gets no retry: the same browser fails the same way again.
+    action:
+      reason === 'no_crypto'
+        ? undefined
+        : { label: VAULT_RETRY_LABEL, onAction: () => window.location.reload() },
   });
-  act.replaceChildren(retry);
 }

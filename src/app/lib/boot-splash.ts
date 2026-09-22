@@ -98,3 +98,57 @@ export function reloadWithTransition(): void {
     window.location.reload();
   }
 }
+
+/**
+ * What the start screen says when it cannot go on, and the way out beside it.
+ *
+ * ONE PLACE FOR THE SHAPE (**A22**). Two things say a reason on this screen —
+ * the device vault that does not open (`vault/boot-failure.ts`, `0 App Module.md`
+ * 0.88) and the start that did not finish (`boot-stuck-notice.ts`, cover sheet
+ * 2079). They differ in their words, not in their shape, and the shape carries
+ * the accessibility: the reason goes into the standing alert region
+ * `#boot-alert`, the way out into `#boot-act` BESIDE it — never into the
+ * region, whose text focusing the button would read out a second time. The
+ * focus does not move: the alert reads itself.
+ *
+ * The spinner goes: it promised that something is still coming, and at this
+ * point nothing is.
+ */
+export interface BootReason {
+  title: string;
+  body: string;
+  /** The way out. Left out where there is none — the same attempt fails again. */
+  action?: { label: string; onAction: () => void };
+}
+
+export function showBootReason({ title, body, action }: BootReason): void {
+  if (typeof document === "undefined") return;
+  const splash = document.getElementById(SPLASH_ID);
+  const alert = document.getElementById("boot-alert");
+  const act = document.getElementById("boot-act");
+  if (!splash || !alert || !act) return;
+  splash.querySelector(".boot-spinner")?.remove();
+  const titleEl = document.createElement("p");
+  titleEl.className = "boot-title";
+  titleEl.textContent = title;
+  const bodyEl = document.createElement("p");
+  bodyEl.className = "boot-body";
+  bodyEl.id = "boot-reason";
+  bodyEl.textContent = body;
+  alert.replaceChildren(titleEl, bodyEl);
+  if (!action) {
+    act.replaceChildren();
+    return;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "boot-btn boot-btn-quiet";
+  button.textContent = action.label;
+  button.setAttribute("aria-describedby", bodyEl.id);
+  button.addEventListener("click", () => {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    action.onAction();
+  });
+  act.replaceChildren(button);
+}
