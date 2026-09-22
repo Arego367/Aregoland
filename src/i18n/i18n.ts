@@ -299,8 +299,10 @@ const i18n = new Lookup();
  * Steht, sobald die Start-Sprache im Speicher ist. VOR dem ersten Render
  * abwarten — sonst malt React einen Rahmen ohne Wortschatz.
  */
+const START_LANGUAGE = resolveInitialLanguage();
+
 export const i18nReady: Promise<unknown> = i18n.init({
-  lng: resolveInitialLanguage(),
+  lng: START_LANGUAGE,
   load: loadLanguage,
   parseMissingKey: humanizeMissingKey,
 });
@@ -369,6 +371,18 @@ export async function ensureChosenLanguage(): Promise<LanguageStartResult> {
   const chosen = storedLanguage();
   if (!chosen) return { state: "unchosen" };
   if (i18n.language === chosen && !failedLanguages.has(chosen)) return { state: "ok" };
+  // 2213: only what the START bound is corrected here — never a language that
+  // somebody has set since. The two are the same in the case this repair is
+  // for (nothing else runs between the module body and this call). They come
+  // apart wherever the language is set WHILE the start is still on its way:
+  // then this call would arrive last and put the start's stale read back on
+  // the screen, undoing a deliberate change. Measured at 2213: that is what
+  // stopped the delivery for three hours — the app-lock-settings mount asks
+  // for `en`, this landed behind it under load and the page stood in German.
+  // Nothing is lost by it: every complete way of setting the language writes
+  // the store too (`setLanguage`), so whoever moved it also moved `chosen`,
+  // and the line above has already answered.
+  if (i18n.language !== START_LANGUAGE) return { state: "ok" };
   try {
     await setLanguage(chosen);
     return { state: "ok" };
