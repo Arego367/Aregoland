@@ -15,7 +15,7 @@ Du erreichst „Mein Konto" über den **Avatar (deine AL-Initialen) oben rechts*
 * **Einstellungen anpassen** — Sprache, Erscheinungsbild, Benachrichtigungen, Startseite, App-Sperre (Daten löschen und Backup & Wiederherstellung liegen bei der Wolke)
 * **Familie & Kinderschutz** — Kind-Konten verwalten, Eltern-Schalter pflegen, oder selbst einen Verwalter verknüpfen (jetzt in der **Kreis**-Kachel, Kinder-Bereich)
 * **Backup machen / Konto wiederherstellen**
-* **Konto zurücksetzen, Cache leeren oder Profildaten löschen**
+* **Konto löschen, Cache leeren oder Profildaten löschen**
 * **Hilfe holen** — Support-Chat, Bedienung, Sicherheit, Notfall-Anlaufstellen
 
 ## Wie funktioniert's?
@@ -460,13 +460,13 @@ Privates und Arbeit getrennt halten? Aregoland kennt „Profile". Jedes Profil h
 
 **Benachrichtigungen bekommt immer nur das Profil, in dem du gerade bist.** Für die anderen Profile klingelt nichts, solange du nicht hineinwechselst — dort wartende Nachrichten siehst du erst beim Wechseln. Grund: Der Weck-Ruf vom Server ist bewusst inhaltsleer (er verrät nicht, wer dir schreibt) — damit lässt sich auch nicht sagen, für welches Profil er gedacht war.
 
-### Daten löschen (Konto zurücksetzen / lokal löschen / Profildaten)
+### Daten löschen (Konto löschen / lokal löschen / Profildaten)
 
 In Einstellungen → MODULE → **Wolke** gibt es den Abschnitt **„Daten löschen"** mit drei Zeilen. Sie sehen ähnlich aus, machen aber sehr Unterschiedliches — bitte ruhig lesen, bevor du tippst.
 
 **Lokal löschen — App-Cache leeren, Konto bleibt.** Räumt nur die App-Daten auf **diesem** Gerät weg (Chats, Kontakte, Kalender, Profil-Texte). AL-ID und EUDI-Hash bleiben auf dem Server. Nach dem Bestätigen lädt die App neu und holt deine Daten nach und nach wieder rein. Sprache und Dark-Mode bleiben erhalten. Gut bei „App fühlt sich verklemmt an" oder „Gerät kurz aus der Hand geben".
 
-**Konto zurücksetzen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online und auf einem vertrauten (EUDI-bestätigten) Gerät** erforderlich — sonst ist der Knopf grau. Willst du Daten behalten, exportiere sie **vorher** (Einstellungen → MODULE → Wolke → „Meine Daten exportieren"). Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
+**Konto löschen — endgültig.** Dein Konto ist danach **weg** — auf allen Geräten und auf dem Server, nicht wiederherstellbar. Alle Geräte-IDs unter deinem EUDI-Hash werden gelöscht, das Push-Token entfernt, Räume in denen du Gründer warst aufgelöst. Zweistufige Bestätigung; **online und auf einem vertrauten (EUDI-bestätigten) Gerät** erforderlich — sonst ist der Knopf grau. Willst du Daten behalten, exportiere sie **vorher** (Einstellungen → MODULE → Wolke → „Meine Daten exportieren"). Deine Geräte-IDs sind danach 30 Tage gesperrt, dann „vergessen".
 
 **Profildaten löschen.** Löscht nur dein lokales Profil-Objekt (Foto, Name, Adressen, Links). AL-ID und Konto bleiben. Eine reine Datenschutz-Aktion.
 
@@ -509,7 +509,7 @@ Avatar oben rechts → „Hilfe". Das Hilfe-Menü hat sechs Knöpfe: **Support-C
 * **EUDI-Hash ist Einweg:** aus dem Hash kann niemand deinen Klarnamen herleiten — auch Aregoland nicht. Der Server speichert nur den Hash und die Altersstufe, nie deinen Namen.
 * **Briefkasten-Prinzip:** missbraucht jemand Aregoland für eine Straftat, gibt Aregoland auf rechtlich gültige Anfrage nur den EUDI-Hash heraus; die reale Identität löst allein die staatliche EUDI-Authority auf (auf richterliche Anordnung). Aregoland ist „Briefkasten", nicht „Ermittler".
 * **Kind-Konten sind immer nicht auffindbar** — vom Server erzwungen, egal was der Schalter sagt.
-* **Lokal löschen ≠ Konto zurücksetzen:** Lokal löschen ist harmlos (Konto bleibt), Konto zurücksetzen ist endgültig.
+* **Lokal löschen ≠ Konto löschen:** Lokal löschen lässt dein Konto stehen, löscht aber alles auf diesem Gerät — zurück kommt nur, was deine anderen Geräte noch haben. Hast du nur dieses eine Gerät, ist es weg. Konto löschen ist endgültig, auf allen Geräten.
 * **Support-Chat ist privat, aber nicht anonym:** nur für das Aregoland-Team sichtbar (nicht öffentlich); deine AL-ID liegt als unsichtbarer Marker im Anliegen, damit es dem richtigen Konto zugeordnet werden kann. Keine Passwörter reinschreiben; für besonders Sensibles `support@aregoland.de`.
 * **Notfall-Anlaufstelle nicht von Eltern kontrollierbar** — bewusst, weil Missbrauch überwiegend aus dem nahen Umfeld kommt.
 
@@ -534,9 +534,9 @@ Weil die App zu dem Zeitpunkt noch keine Sprache geladen hat — sie fragt dich 
 Nein. Texte, die noch nicht übersetzt sind, zeigt Aregoland auf Deutsch statt leer zu lassen. Sie werden nach und nach übersetzt.
 
 **Wie lösche ich mein gesamtes Konto?**
-Einstellungen → MODULE → Wolke → „Daten löschen" → „Konto zurücksetzen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
+Einstellungen → MODULE → Wolke → „Daten löschen" → „Konto löschen" (zweistufige Bestätigung). Ohne App-Zugang: per E-Mail an `support@aregoland.de`.
 
-**Ich habe „Konto zurücksetzen" gedrückt und sehe eine Fehlermeldung — sind meine Daten weg?**
+**Ich habe „Konto löschen" gedrückt und sehe eine Fehlermeldung — sind meine Daten weg?**
 Nein. Bei Server-Fehler bleibt der Dialog im Fehler-Zustand und lokal wird **nichts** angefasst. Erst wenn der Server-Cleanup durchging, werden lokale Daten gelöscht.
 
 **Kann Aregoland mein Backup entschlüsseln?**
