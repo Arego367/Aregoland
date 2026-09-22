@@ -58,6 +58,7 @@ import {
   saveHistory,
   listHistoryRoomIds,
   applyMirroredChatPreview,
+  applyBackfilledChatPreview,
   isPersistableRoom,
   setHistoryMirror,
   type StoredMessage,
@@ -249,9 +250,16 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = {
     // und Speichern, überschrieben sich zwei gleichzeitige Spiegel-Einträge
     // gegenseitig.
     if (!mergeMirrored(localRoomId, message)) return false;
-    // Backfill (Voll-/Delta-Stand) ändert NICHT die Vorschau/Sortierung —
-    // alte Unterhaltungen springen sonst „nach oben". Nur live bumpen.
+    // Backfill (Voll-/Delta-Stand) bumpt eine BESTEHENDE Zeile nicht — alte
+    // Unterhaltungen springen sonst „nach oben". Nur live bumpen.
+    //
+    // 2098au: Eine FEHLENDE Zeile ist davon nicht gemeint — sie kann nicht
+    // springen. Genau die fehlt nach dem Weg zurück, und in Menschen steht dann
+    // „—", obwohl die Nachricht darunter lesbar ist. Der Backfill legt sie
+    // darum an, mit der Zeit der Nachricht selbst statt mit `Date.now()`; eine
+    // bestehende Zeile lässt `applyBackfilledChatPreview` in Ruhe.
     if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(message));
+    else applyBackfilledChatPreview(localRoomId, previewFor(message), Date.parse(message.timestamp) || 0);
     window.dispatchEvent(
       new CustomEvent("aregoland-chat-history-changed", {
         detail: { roomId: localRoomId },

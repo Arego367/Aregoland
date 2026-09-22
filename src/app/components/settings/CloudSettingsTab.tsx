@@ -296,9 +296,9 @@ export default function CloudSettingsTab({ onBack, onOpenProfile, onOpenQRCode, 
             </div>
           </CollapsibleSection>
 
-          {/* 576a: „Daten löschen" aus dem aufgelösten Eintrag „Datenschutz &
-              Sicherheit" — Profildaten löschen / Konto zurücksetzen / lokal
-              löschen, hier in der Wolke (alles rund um Daten). */}
+          {/* 576a: "Daten löschen", out of the dissolved entry "Datenschutz &
+              Sicherheit" — delete profile data / delete account / delete
+              locally, here in the Wolke (everything about data). */}
           <DataDeletionSection
             t={t}
             isOpen={openSection === "deleteData"}

@@ -159,6 +159,75 @@ export function updateChatLastMessage(id: string, text: string): void {
 }
 
 /**
+ * Der Gegenüber eines gespiegelten Raums — die Zeile dazu, falls er als Kontakt
+ * hier steht. NUR für einen 1:1-Raum: einen Gruppen-Raum aus dem Raum-Namen zu
+ * erschließen ginge nicht, und Gruppen-Zeilen entstehen ohnehin über ihre eigenen
+ * Wege (Einladung, Anlegen, Beitritt).
+ *
+ * Steht einmal hier, weil beide Spiegel-Wege ({@link applyMirroredChatPreview},
+ * {@link applyBackfilledChatPreview}) dieselbe Grenze ziehen müssen — zwei
+ * Abschriften derselben Ableitung liefen auseinander, und dann gälte keine.
+ */
+function rowForMirroredRoom(roomId: string): PersistedChat | null {
+  const me = loadIdentity()?.deviceId;
+  const teile = roomId.split(":");
+  const gegenueber = !isGroupRoomId(roomId) && me && teile.length === 2
+    ? teile.find((t) => t !== me)
+    : undefined;
+  return gegenueber ? rowForKnownContact(gegenueber, roomId) : null;
+}
+
+/** Uhrzeit-Etikett einer Zeile. Ohne brauchbare Zeit lieber leer als 01:00. */
+function timeLabel(at: number): string {
+  return at > 0 ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+/**
+ * **2098au — die Zeile entsteht auch beim NACHLADEN, nicht erst bei der nächsten
+ * Nachricht.**
+ *
+ * Der Spiegel lief bis hierher nur LIVE in die Vorschau
+ * ({@link applyMirroredChatPreview}); der nachgeladene Voll-/Delta-Stand ging
+ * ausdrücklich daran vorbei, „alte Unterhaltungen springen sonst nach oben".
+ *
+ * Dieser Grund stimmt für eine Zeile, die es GIBT — und erreicht genau den Fall
+ * nicht, um den es hier geht: **eine Zeile, die fehlt, kann nicht springen.**
+ * Gemessen (Tester, 2098au) genau nach dem Weg zurück: Kontakt da, Nachricht da,
+ * auf den eigenen Paar-Raum umgeschlüsselt — und in Menschen steht „—", bis
+ * dieser Mensch zufällig wieder schreibt. Das ist der erste Bildschirm nach dem
+ * Weg zurück.
+ *
+ * Warum dabei trotzdem nichts springt, und zwar nicht aus Vorsicht, sondern
+ * gerechnet: die Zeit kommt aus der NACHRICHT, nicht aus `Date.now()`. Eine neu
+ * entstandene Zeile landet damit dort, wo sie chronologisch hingehört. Und eine
+ * BESTEHENDE Zeile wird nur angefasst, wenn die nachgeladene Nachricht wirklich
+ * jünger ist als ihr Stand — was beim Nachladen praktisch nie zutrifft, weil der
+ * Stand einer bestehenden Zeile die Ankunftszeit trägt. Der alte Grund bleibt
+ * also in Kraft, er gilt nur nicht mehr für das Nichts.
+ *
+ * Der Ungelesen-Zähler bleibt unberührt (wie beim Live-Spiegel): nachgeladene
+ * Geschichte ist nichts Neues, was jemand noch lesen müsste.
+ */
+export function applyBackfilledChatPreview(roomId: string, text: string, at: number): void {
+  const all = loadPersistedChats();
+  const idx = all.findIndex((c) => c.roomId === roomId);
+  if (idx < 0) {
+    const neu = rowForMirroredRoom(roomId);
+    if (!neu) return;
+    all.push({ ...neu, lastMessage: text, time: timeLabel(at), sortKey: at });
+  } else {
+    // Nur eine wirklich jüngere Nachricht darf eine bestehende Zeile bewegen.
+    if (!(at > all[idx].sortKey)) return;
+    all[idx] = { ...all[idx], lastMessage: text, time: timeLabel(at), sortKey: at };
+  }
+  // Die Reihenfolge im Array bleibt, wie sie war — sortiert wird an der Anzeige
+  // über `sortKey` (`menschen.ts`, `KreisScreen`). Ein `unshift` wie im
+  // Live-Weg würde hier eine Reihenfolge behaupten, die nicht gemeint ist.
+  writeLocal(CHATS_KEY, JSON.stringify(all));
+  notifyChatsChanged();
+}
+
+/**
  * Multi-Device (506, Phase 4c): aktualisiert Vorschau-Text + Sortierung eines
  * Chats aus einem GESPIEGELTEN Eintrag eines eigenen Geräts. Anders als
  * {@link updateChatLastMessage} (Sender-Sicht) wird der Ungelesen-Zähler NICHT
@@ -171,15 +240,7 @@ export function applyMirroredChatPreview(roomId: string, text: string): void {
   const all = loadPersistedChats();
   let idx = all.findIndex((c) => c.roomId === roomId);
   if (idx < 0) {
-    // 2098y: wie oben — und NUR für einen 1:1-Raum. Einen Gruppen-Raum aus dem
-    // Raum-Namen zu erschließen ginge nicht, und Gruppen-Zeilen entstehen ohnehin
-    // über ihre eigenen Wege (Einladung, Anlegen, Beitritt).
-    const me = loadIdentity()?.deviceId;
-    const teile = roomId.split(":");
-    const gegenueber = !isGroupRoomId(roomId) && me && teile.length === 2
-      ? teile.find((t) => t !== me)
-      : undefined;
-    const neu = gegenueber ? rowForKnownContact(gegenueber, roomId) : null;
+    const neu = rowForMirroredRoom(roomId);
     if (!neu) return;
     all.push(neu);
     idx = all.length - 1;

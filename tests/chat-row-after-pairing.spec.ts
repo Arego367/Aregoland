@@ -109,3 +109,106 @@ test('Gegenprobe: ein Gruppen-Raum erzeugt ueber den Spiegel keine Zeile', async
   });
   expect(r.chats).toBe(0);
 });
+
+/**
+ * **2098au — die Zeile beim NACHLADEN, nicht erst bei der nächsten Nachricht.**
+ *
+ * Der Tester hat den Bau oben über den echten Relay gefahren und die eine Hälfte
+ * bestätigt: eine LIVE ankommende Nachricht legt die Zeile an. Die andere Hälfte
+ * stand noch offen — und sie ist der Fall, um den dieses Deckblatt überhaupt
+ * geht. Gemessen direkt nach „Zurückholen", vor jedem Klick:
+ *
+ *   NEU: chats=[]  kontakte=[dddd…]  raeume=[{ …:dddd…, 1 Nachricht }]
+ *   Menschen: Zeugin 2098ar / —
+ *
+ * Kontakt da, Nachricht da, auf den eigenen Paar-Raum umgeschlüsselt — und keine
+ * Zeile, bis dieser Mensch zufällig wieder schreibt.
+ *
+ * Diese Läufe fahren darum die ECHTE Empfangsseite (`chatMirrorPot.applyUpsert`)
+ * mit `live: false`, nicht die neue Funktion allein — und sie starten in dem
+ * kaputten Zustand, den der Befund nennt (keine Zeile), statt auf einen guten zu
+ * warten. Dazu die Gegenprobe, die den alten Grund festhält: eine BESTEHENDE
+ * Zeile darf der Backfill nicht nach oben ziehen.
+ */
+async function backfill(page: Page, roomId: string, text: string, timestamp: string, id: string) {
+  return page.evaluate(async (a) => {
+    const m = await import('/src/app/lib/chat-mirror-sync.ts');
+    const c = await import('/src/app/lib/chats.ts');
+    await m.chatMirrorPot.applyUpsert(
+      { roomId: a.roomId, message: { id: a.id, text: a.text, sender: 'them', timestamp: a.timestamp, status: 'delivered', type: 'text' } } as never,
+      { live: false } as never,
+    );
+    return c.loadPersistedChats().map((x) => ({ id: x.id, name: x.name, raum: x.roomId, vorschau: x.lastMessage, sortKey: x.sortKey, ungelesen: x.unreadCount }));
+  }, { roomId, text, timestamp, id });
+}
+
+test('nachgeladene Geschichte legt die fehlende Zeile an — mit der Zeit der Nachricht', async ({ page }) => {
+  await app(page);
+  const { me, peer, raum, vorher } = await page.evaluate(async () => {
+    const c = await import('/src/app/lib/chats.ts');
+    const k = await import('/src/app/auth/contacts.ts');
+    const id = await import('/src/app/auth/identity.ts');
+    const me = id.loadIdentity()?.deviceId as string;
+    const peer = 'cccc2098au111111111111111';
+    k.saveContact({ deviceId: peer, displayName: 'Zeugin 2098au', publicKeyJwk: {}, addedAt: new Date().toISOString() } as never);
+    return { me, peer, raum: [me, peer].sort().join(':'), vorher: c.loadPersistedChats().length };
+  });
+  // Der kaputte Zustand, in dem der Befund gemessen wurde: KEINE Zeile.
+  expect(vorher, 'ohne leere Ausgangslage misst der Rest nichts').toBe(0);
+
+  const alt = '2026-09-01T10:00:00.000Z';
+  const neu = '2026-09-02T10:00:00.000Z';
+
+  const nachErst = await backfill(page, raum, 'Aeltere Nachricht 2098au', alt, 'msg-alt');
+  expect(nachErst.length, 'die Zeile ist beim Nachladen nicht entstanden').toBe(1);
+  expect(nachErst[0].id).toBe(peer);
+  expect(nachErst[0].name, 'ohne Namen steht in Menschen wieder nichts Brauchbares').toBe('Zeugin 2098au');
+  expect(nachErst[0].raum, 'der Raum muss der Paar-Raum DIESES Geraets sein').toBe(raum);
+  expect(nachErst[0].vorschau).toBe('Aeltere Nachricht 2098au');
+  // Die Zeit kommt aus der NACHRICHT — daran haengt, dass nichts nach oben springt.
+  expect(nachErst[0].sortKey, 'die Zeile traegt nicht die Zeit ihrer Nachricht').toBe(Date.parse(alt));
+  expect(nachErst[0].ungelesen, 'nachgeladene Geschichte ist nichts Ungelesenes').toBe(0);
+
+  // Eine juengere nachgeladene Nachricht loest die Vorschau ab — sonst zeigte die
+  // Zeile, was beim Nachladen zufaellig zuerst ankam.
+  const nachZweit = await backfill(page, raum, 'Juengere Nachricht 2098au', neu, 'msg-neu');
+  expect(nachZweit.length).toBe(1);
+  expect(nachZweit[0].vorschau).toBe('Juengere Nachricht 2098au');
+  expect(nachZweit[0].sortKey).toBe(Date.parse(neu));
+
+  // Und eine AELTERE danach bewegt nichts mehr.
+  const nachDritt = await backfill(page, raum, 'Noch aeltere 2098au', '2026-08-01T10:00:00.000Z', 'msg-uralt');
+  expect(nachDritt[0].vorschau, 'eine aeltere Nachricht hat die Vorschau ueberschrieben').toBe('Juengere Nachricht 2098au');
+  expect(nachDritt[0].sortKey).toBe(Date.parse(neu));
+  expect(me).toBeTruthy();
+});
+
+test('Gegenprobe: eine BESTEHENDE Zeile zieht der Backfill nicht nach oben', async ({ page }) => {
+  // Der Grund, aus dem der Backfill die Vorschau nie anfasste, gilt unveraendert:
+  // alte Unterhaltungen duerfen nicht springen. Er gilt nur nicht fuer das Nichts.
+  await app(page);
+  const raum = await page.evaluate(async () => {
+    const c = await import('/src/app/lib/chats.ts');
+    const k = await import('/src/app/auth/contacts.ts');
+    const id = await import('/src/app/auth/identity.ts');
+    const me = id.loadIdentity()?.deviceId as string;
+    const peer = 'dddd2098au111111111111111';
+    k.saveContact({ deviceId: peer, displayName: 'Zeugin 2098au b', publicKeyJwk: {}, addedAt: new Date().toISOString() } as never);
+    c.updateChatLastMessage(peer, 'Live-Nachricht von jetzt');
+    return [me, peer].sort().join(':');
+  });
+  const vorher = await page.evaluate(async () => (await import('/src/app/lib/chats.ts')).loadPersistedChats()[0].sortKey);
+
+  const nach = await backfill(page, raum, 'Uralte nachgeladene Nachricht', '2020-01-01T10:00:00.000Z', 'msg-2020');
+  expect(nach.length).toBe(1);
+  expect(nach[0].vorschau, 'der Backfill hat eine bestehende Vorschau ueberschrieben').toBe('Live-Nachricht von jetzt');
+  expect(nach[0].sortKey, 'der Backfill hat eine bestehende Zeile bewegt').toBe(vorher);
+});
+
+test('Gegenprobe: ohne Kontakt legt auch das Nachladen keine Zeile an', async ({ page }) => {
+  await app(page);
+  const me = await page.evaluate(async () => (await import('/src/app/auth/identity.ts')).loadIdentity()?.deviceId as string);
+  const fremd = 'eeee2098au111111111111111';
+  const nach = await backfill(page, [me, fremd].sort().join(':'), 'Fremde Nachricht', '2026-09-01T10:00:00.000Z', 'msg-fremd');
+  expect(nach.length, 'ein Fremder hat ueber das Nachladen eine Zeile bekommen').toBe(0);
+});

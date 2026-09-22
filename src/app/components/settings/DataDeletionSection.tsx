@@ -1,28 +1,36 @@
 /**
- * DataDeletionSection — Struktur-A-Karte „Daten löschen".
+ * DataDeletionSection — Struktur-A card "Daten löschen".
  *
- * 1347b: Die drei Zeilen tun sehr Verschiedenes, sagten es aber nicht. Aras
- * wollte auf dem Gerät seines Kindes ein NEUES Konto anlegen, griff zu
- * „Profildaten löschen" und „Lokal löschen" — und wunderte sich, dass die alte
- * AL-ID danach wieder dastand („ging nicht", 1336b). Sie steht zu Recht: beide
- * Zeilen lassen die Identität ausdrücklich stehen, und der Server füllt die
- * AL-ID beim nächsten `/whoami` von selbst nach. Der Weg zum frischen Gerät ist
- * allein „Konto zurücksetzen". Jede Zeile trägt jetzt in ihrer Unterzeile, was
- * sie mit Konto und AL-ID macht, und die Karten-Beschreibung nennt den einen
- * Weg zum neuen Konto (**P14** — der Grund steht dort, wo es nicht ging).
- * „Konto zurücksetzen" ist auf einem noch nicht bestätigten oder offline
- * stehenden Gerät gesperrt; warum, steht seit 1347b sichtbar in der Zeile
- * ({@link ActionRow}) statt nur im Mauszeiger-Hinweis.
+ * 2098ax: The account row is called "Konto löschen" now. It used to say
+ * "Konto zurücksetzen", and that title lied about what the row does: it calls
+ * {@link deleteAccountOnServer} and then wipes everything locally — the account
+ * and the AL-ID are gone. Aras read the old title as a harmless reset and asked
+ * for the row to be taken out of the app altogether; his confusion is the
+ * measurement. The row stays — deleting one's own account is a legal duty
+ * (DSGVO Art. 17), **R12** puts leaving one's account beyond any age limit, and
+ * **S11** means we can never do it for anybody. So the NAME changed, not the
+ * row. The hint underneath ("Konto und AL-ID werden gelöscht.") was true all
+ * along and is untouched.
  *
- * 576a: aus dem aufgelösten Eintrag „Datenschutz & Sicherheit" (PrivacyTab)
- * in die Wolke gezogen — dort liegt künftig alles rund um Daten. Inhalt
- * unverändert: Profildaten löschen, Konto zurücksetzen (zweistufig,
- * server-seitig), App-Cache lokal leeren. Bestätigungen laufen über den
- * zentralen AppToast-Baustein; der Akkordeon-Zustand wird vom
- * Eltern-Tab (Struktur A, eine Karte offen) über `isOpen`/`onToggle`
- * gesteuert.
+ * 1347b: The three rows do very different things but did not say so. Aras
+ * wanted to create a NEW account on his child's device, reached for
+ * "Profildaten löschen" and "Lokal löschen" — and wondered why the old AL-ID
+ * was standing there afterwards ("ging nicht", 1336b). Rightly so: both rows
+ * expressly leave the identity in place, and the server refills the AL-ID by
+ * itself at the next `/whoami`. The way to a fresh device is "Konto löschen"
+ * alone. Every row now carries in its subtitle what it does to account and
+ * AL-ID, and the card description names the one way to a new account (**P14** —
+ * the reason stands where it did not work). "Konto löschen" is disabled on a
+ * device that is not confirmed yet or offline; why, has stood visibly in the
+ * row since 1347b ({@link ActionRow}) instead of only in the mouse-over hint.
+ *
+ * 576a: pulled out of the dissolved entry "Datenschutz & Sicherheit"
+ * (PrivacyTab) into the Wolke — everything about data lives there from now on.
+ * Content unchanged: delete profile data, delete the account (two-step,
+ * server-side), clear the local app cache. Confirmations run over the central
+ * AppToast building block; the accordion state is driven by the parent tab
+ * (Struktur A, one card open) over `isOpen`/`onToggle`.
  */
-
 import { useState, useEffect, useMemo } from "react";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
@@ -106,10 +114,10 @@ export default function DataDeletionSection({ t, isOpen, onToggle, onResetAccoun
   );
 }
 
-// Konto-Reset: zweistufige Bestätigung, server-seitige Löschung. Den lokalen
-// Wipe übernimmt `onResetAccount` (App.tsx) — es meldet davor den Kontakten die
-// Konto-Löschung über den profile_share-Kanal (braucht die noch vorhandenen
-// Kontakte/Verbindungen), kein separater wipeLocalAccount() hier.
+// Account deletion: two-step confirmation, server-side deletion. The local wipe
+// is done by `onResetAccount` (App.tsx) — it announces the account deletion to
+// the contacts over the profile_share channel first (which needs the contacts
+// and connections that are still there), so no separate wipeLocalAccount() here.
 function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => void; t: (key: string, opts?: Record<string, unknown>) => string }) {
 
   // 1617 Schritt AF Punkt 4 (**P14**): Wer Gründer eines Hauses ist, erfährt
