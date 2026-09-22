@@ -103,8 +103,8 @@ import { loadStorageLimit, formatBytes } from "@/app/lib/storage-limit";
 import { loadTheme } from "@/app/lib/theme";
 import { loadDashboardTilePrefs } from "@/app/lib/dashboard-tiles";
 import { LANGUAGE_CODES, LANGUAGES } from "@/app/lib/languages";
-import i18n, { UNCHOSEN_LANGUAGE } from "@/i18n/i18n";
-import { writeLocal, readLocal, localKey, type LocalKey, localKeyFamily } from "@/app/lib/local-store";
+import i18n, { UNCHOSEN_LANGUAGE, languageLoadFailed } from "@/i18n/i18n";
+import { writeLocal, readLocal, localKey, localWriteRefusals, type LocalKey, localKeyFamily } from "@/app/lib/local-store";
 
 // Von vite.config.ts via `define` injiziert (siehe call-diagnostics / SettingsScreen).
 declare const __BUILD_DATE__: string;
@@ -1004,6 +1004,34 @@ export function getSettingsInfo(): SettingsInfoRow[] {
   const providers = cloudProviderKinds();
   add("storage", "Wolke-Anbieter-Art", providers.length ? providers.join(", ") : "keiner eingerichtet");
 
+  // 2079l: did the key store refuse anything? The storage line above comes from
+  // `navigator.storage.estimate()`, which counts the key store NOT AT ALL — so
+  // the dump attached to #135 could neither confirm nor refute the premise our
+  // own explanation rests on. Here stands the bare fact: whether a write was
+  // refused, whether a stand is still waiting, and who can resolve it. No key
+  // names and no values (**R10**).
+  //
+  // The line stands ALWAYS. „nichts abgelehnt" answers the same question as a
+  // refusal does, and only a line that is always there makes the silence
+  // readable — a row that appears solely in the bad case is one a reader cannot
+  // tell from a row that was never built.
+  const refusals = localWriteRefusals();
+  add(
+    "storage",
+    "Schlüssel-Speicher",
+    refusals.session === 0 && refusals.shelved === 0
+      ? "nichts abgelehnt"
+      : [
+          `${refusals.session} Ablehnung${refusals.session === 1 ? "" : "en"} seit dem Start`,
+          `${refusals.shelved} auf dem Nachhol-Brett`,
+          refusals.reason === "full"
+            ? "gerade voll"
+            : refusals.reason === "blocked"
+              ? "Browser lässt uns nicht schreiben"
+              : "gerade wieder schreibbar",
+        ].join(" · "),
+  );
+
   // ── Darstellung ─────────────────────────────────────────────────────────────
   // Without a choice of their own the language chooser comes at the start
   // (hasChosenLanguage in i18n.ts reads this key only, no device language).
@@ -1013,18 +1041,36 @@ export function getSettingsInfo(): SettingsInfoRow[] {
   // apart, and exactly then the person sees a half-translated screen. In
   // Support #135 this line read „Sprache: de — Deutsch" while the app was
   // running on the first-start vocabulary — the report hid the very state it
-  // was about. The line only stands there when there is something to say: if
-  // the app runs on the chosen language it would be a duplicate.
+  // was about.
+  //
+  // 2079i: AND THE LANGUAGE CODE ALONE DOES NOT SEPARATE THE TWO STATES. There
+  // is a second, reachable one in which the choice IS in the store, the start
+  // binds it, and the language file then fails to load: `i18n.language` stands
+  // on „de" while every text comes out of the first-start vocabulary. Measured
+  // (every locale request aborted, cold start): `i18n.language=de`,
+  // `common.retry`=„Retry", and the drift line silent, because both sides read
+  // „de". The next such report would have hidden the state exactly as #135 did.
+  // What separates them is not the code but whether the running language really
+  // carries its language file — `languageLoadFailed()` knows it.
+  //
+  // Three outcomes, and they are three different states with three different
+  // people who can resolve them: nothing to say · the start never applied the
+  // choice (ours) · the choice was applied but its file is not there (needs
+  // internet once, and the notice at the start says so).
   const runningLang = i18n.language;
-  if (runningLang !== storedLang) {
+  const fileMissing = languageLoadFailed(runningLang);
+  if (runningLang !== storedLang || fileMissing) {
     add(
       "display",
       "Sprache läuft auf",
-      runningLang === UNCHOSEN_LANGUAGE
-        ? "Erst-Start-Wortschatz (Wahl nicht angewendet)"
-        : languageLabel(runningLang),
+      fileMissing
+        ? "Erst-Start-Wortschatz (Sprachdatei nicht geladen)"
+        : runningLang === UNCHOSEN_LANGUAGE
+          ? "Erst-Start-Wortschatz (Wahl nicht angewendet)"
+          : languageLabel(runningLang),
     );
   }
+
   const theme = loadTheme();
   add("display", "Erscheinungsbild", theme.dark ? "dunkel" : "hell");
   add("display", "Schriftgröße", labelFrom(FONT_SIZE_LABELS, theme.fontSize) ?? FONT_SIZE_LABELS.normal);

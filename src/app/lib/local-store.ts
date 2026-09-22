@@ -904,6 +904,45 @@ export function measureLocalStore(): { chars: number; entries: LocalStoreEntry[]
   return { chars, entries };
 }
 
+/**
+ * THE FACT OF A REFUSAL — nothing else (cover sheet 2079l).
+ *
+ * WHAT WAS MISSING. The whole shelf explanation of 2079 rests on the key store
+ * having refused writes. Nothing reported that. The settings dump carries
+ * „Speicher: … 329 MB von 10569 MB belegt", which comes from
+ * `navigator.storage.estimate()` — and that counts the key store **not at all**
+ * ({@link measureLocalStore}). So the dump attached to Support #135 neither
+ * confirmed nor refuted the premise of our own explanation; the cause was found
+ * in a rig, not from the report.
+ *
+ * WHAT IS IN HERE, AND WHY EXACTLY THIS. Three numbers, no key names and no
+ * values (**R10**): the fact that a write was refused, whether a stand is still
+ * waiting, and who can resolve it.
+ *  • `session` counts refusals since this start — it is empty again after a
+ *    restart, so on its own it would say „no refusal" on a device that has been
+ *    refusing for weeks.
+ *  • `shelved` is therefore the one that carries: what the store refused lies
+ *    on the shelf, and the shelf is written to disk (1445t). It survives the
+ *    restart the count does not.
+ *  • `reason` is what makes the sentence actionable (**P14**): „full" is
+ *    something the person can resolve by making room, „blocked" is not.
+ *
+ * Deliberately NOT a storage monitor. What is asked for is the one fact that
+ * was missing when we read #135.
+ */
+export interface LocalWriteRefusals {
+  /** How often the store refused a write since this start. */
+  session: number;
+  /** How many stands are lying on the catch-up shelf right now (survives a restart). */
+  shelved: number;
+  /** Why it is refusing right now — `null` if nothing is refusing at this moment. */
+  reason: LocalWriteFailure | null;
+}
+
+export function localWriteRefusals(): LocalWriteRefusals {
+  return { session: rejections, shelved: shelf.size, reason: localWriteFailure() };
+}
+
 /** Nur für Prüfläufe: den Merker zurücksetzen. */
 export function resetLocalWriteState(): void {
   const had = failing.size > 0;

@@ -10384,27 +10384,50 @@ PLAYWRIGHT_TESTS=(
   #       bound the language EXACTLY ONCE, in the body of `i18n.ts`, with a raw
   #       `localStorage.getItem`. That is the one read which does not see the
   #       catch-up shelf: what the full key store refused lies there (1445t) and
-  #       only comes back with `restoreShelf()` — that is, AFTER that body.
-  #       Inside that window the read came back empty, and the app ran on the
-  #       first-start vocabulary for the whole session while the setting said
-  #       "de" and the settings screen showed Deutsch as selected. The screen
+  #       only comes back with `restoreShelf()` — that is, AFTER that body. So
+  #       the start read empty and bound the first-start vocabulary, while
+  #       `hasChosenLanguage()`, read later at render time, found the choice and
+  #       let the app through. Two raw reads of one key, disagreeing. The screen
   #       was half German, half the humanised key name — `common.retry` came out
   #       as "Retry" instead of "Erneut versuchen", and that very word stands in
   #       both reports. Nothing said so; both people found the cure themselves
   #       by picking the same language again, and it survived no restart.
   #       THE RUN STARTS IN THE BROKEN STATE: the choice lies on the shelf and
-  #       NOT in the store before the first app module. A run that sets the
-  #       language first would have written the bug out of itself.
+  #       NOT in the store before the first app module.
+  #       IT ALSO HOLDS THE WINDOW OPEN, AND THAT IS THE POINT. Whether the
+  #       reported screen appears at all depends on where the shelf restore
+  #       lands between the two reads. In a browser the boot is instant and it
+  #       lands after both -> the language chooser comes, not the mixed screen.
+  #       On the Android shell the boot waits in between at
+  #       `drainNativeColdStartCalls(...)`, and there the restore lands between
+  #       them. That is why both reports come from Android. Measured: in a
+  #       browser nothing on the product side can be held in that gap, so the
+  #       run INSERTS one line into `main-app.tsx` at the place the shell waits
+  #       — declared as what it is, and with NO clock: it ends on the event of
+  #       the restore writing the choice back (the cap beside it is a dead-man,
+  #       not a duration). The injection certifies itself: anchor not found, or
+  #       wait never reached -> the run fails and says which, instead of passing
+  #       while measuring the state the bug cannot live in.
   #       Checked: the app runs on `de` afterwards, the language chooser does
-  #       NOT come (the start otherwise takes the device for a fresh one), the
-  #       texts come out of the language file and not out of the first-start
-  #       vocabulary, and the whole first screen carries no humanised key name.
-  #       Plus the diagnostics (`diagnostics.ts`): they reported the CHOICE only
-  #       and thereby hid this very state — now what the app really runs on
-  #       stands beside it, and only when the two drift apart.
-  #       Counter-check: `ensureChosenLanguage()` in the start replaced by a
-  #       fixed "ok" -> red with exactly the reported symptom (running on
-  #       `boot` with `de` chosen). Without WebRTC, ~22 s.
+  #       NOT come, the texts come out of the language file and not out of the
+  #       first-start vocabulary, and the whole first screen carries no
+  #       humanised key name. Plus two rows of the settings dump, which is what
+  #       a person sends us from this state: "Sprache laeuft auf" in BOTH its
+  #       states (choice never applied, and — 2079i — choice applied but its
+  #       file missing, where the language codes agree and the row used to stay
+  #       silent), and "Schluessel-Speicher" in both directions (2079l — whether
+  #       the key store refused anything; `navigator.storage.estimate()` does
+  #       not count that store at all, so the dump in #135 could neither confirm
+  #       nor refute our own explanation).
+  #       Counter-check on the TRUE pre-fix tree (`590b33ad^`, whole tree as a
+  #       stage copy under /var/tmp, not a mutant of the repair's own line):
+  #       red with the reported picture — `i18n.language=boot` with `de` stored,
+  #       `common.retry`="Retry", first screen "Welcome title / Dev phase
+  #       welcome hint / Consent read link ... Menschen / Calendar / Kreis /
+  #       World". Green on `main`. The earlier counter-check (repair's check
+  #       replaced by a fixed "ok") measured a mutant of the repair, not the
+  #       defect: on the real tree before it, the same starting position shows
+  #       the chooser, not "halb DE halb EN". Without WebRTC, ~30 s.
   tests/language-cold-start.spec.ts
   # Seitenrand — Kopf, Leiste und Inhalt auf DERSELBEN senkrechten Linie
   #       (0 App Module.md 0.1.50). Gemessen wird die gezeichnete Kante
