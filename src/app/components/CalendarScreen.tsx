@@ -4312,7 +4312,7 @@ function MonthView({
       </div>
       {/* Days */}
       {grid.map((row, ri) => (
-        <div key={ri} ref={ri === 0 ? rowRef : undefined} className="grid grid-cols-7 gap-px flex-1">
+        <div key={ri} ref={ri === 0 ? rowRef : undefined} className="grid grid-cols-7 gap-px flex-1 min-w-[44px]">
           {row.map((cell, ci) => {
             if (!cell) return <div key={ci} />;
             const ds = toDateStr(cell);
