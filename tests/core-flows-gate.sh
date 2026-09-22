@@ -7825,6 +7825,45 @@ SMOKE_TESTS=(
   # (genau der Fehler, den 1257ad in der ersten Fassung hatte).
   tests/space-cloud-direct-transfer.smoke.mjs
   tests/nest-fs-storage.smoke.mjs
+  # CORS AM NEST (2098br) — die Klasse „neben dem Browser sieht alles gesund aus".
+  # Die Oberflaeche ist ein Browser; vor jedem `fetch` mit eigenen Kopfzeilen
+  # (hier alle, schon wegen `Authorization`) schickt er eine Vorabfrage
+  # (`OPTIONS`) OHNE Anmeldung. Der Nest-Server liess sie durch die Bearer-
+  # Pruefung laufen und antwortete 401 — die eigentliche Anfrage ging nie los.
+  # Dazu trug keine Antwort eine `Access-Control-*`-Zeile. In der App stand
+  # „Nicht erreichbar", waehrend `curl` und PowerShell (die keine Vorabfrage
+  # schicken und keiner CORS-Regel unterliegen) sauber antworteten: JEDER Weg
+  # neben dem Browser meldete „gesund", nur der Weg der App war zu. Genau dafuer
+  # faehrt der Test die Vorabfrage ausdruecklich, mit dem Kopfzeilen-Satz, den
+  # `uploadToNestDevice` wirklich schickt.
+  # Gegenproben vor dem Eintragen (acht Stueck, jede einzeln gebrochen und
+  # danach zurueckgedreht, Reset per `diff` geprueft): OPTIONS wieder durch die
+  # Auth -> rot; Allow-Origin-Zeile weg -> rot; jeder Origin erlaubt (das
+  # bequeme `*`) -> rot; `x-nest-hash` faellt aus Allow-Headers -> rot;
+  # Allow-Methods weg -> rot; `Vary: Origin` weg -> rot; Max-Age weg -> rot;
+  # abgelehnter Origin ohne Grund im Log (P14) -> rot.
+  # WISSENSWERT: der Test macht Server UND Store im `finally` zu. Ohne das wird
+  # aus einer roten Zeile ein HAENGER — der Server horcht weiter, der Prozess
+  # endet nie, und der Ausfall sieht aus wie „laeuft noch" statt wie „kaputt".
+  tests/nest-cors.smoke.mjs
+  # CODE A AUS EINER DATEI (2098bq) — ein zweiter EINGABE-Weg fuer den
+  # gegenseitigen Kopplungs-Beweis. In einem Container gibt es kein Terminal, und
+  # ein Argument hilft nicht: die App zeigt Code A erst, NACHDEM Code S
+  # eingeloest ist. Eine Datei schon. Weil der Weg an einem Sicherheits-Beweis
+  # haengt, wird er gefahren statt behauptet — besonders die Gegenrichtung.
+  # Gegenproben vor dem Eintragen (fuenf Stueck, jede einzeln gebrochen und
+  # danach zurueckgedreht, Reset per `diff` geprueft): jeder Code wird
+  # angenommen -> rot; Vergleich nicht mehr normalisiert -> rot; der Einmal-Code
+  # bleibt liegen -> rot; die Frist wird ignoriert -> rot; die fuenf Fehlversuche
+  # werden nicht gedeckelt -> rot.
+  # WISSENSWERT: die letzten beiden Gegenproben waren zuerst ein HAENGER bzw.
+  # GRUEN — der Test sagte blind `await`, und ohne Deckel lief der Versuch
+  # einfach bis zur Frist und kam trotzdem mit „nein" heraus. Die Frist steht
+  # darum jetzt weit und wird MITGEMESSEN (`finished(...)`), nicht nur das
+  # Ergebnis. NICHT geprueft, mit Absicht: der Weg OHNE Datei-Pfad — der greift
+  # auf `/dev/tty` und wartet, wo ein Terminal da ist, auf eine Eingabe, die nie
+  # kommt.
+  tests/nest-pair-code-a-file.smoke.mjs
   tests/nest-recovery.smoke.mjs
   tests/nest-settings.smoke.mjs
   tests/nest-storage-quota.smoke.mjs

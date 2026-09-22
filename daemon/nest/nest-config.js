@@ -66,10 +66,18 @@ export function loadNestConfig() {
   const byteHost = String(process.env.NEST_BYTE_HOST ?? '0.0.0.0');
   // Höchstgröße eines einzelnen Upload-Objekts (Schutz vor Speicher-Erschöpfung).
   const byteMaxBytes = Math.max(1, Number(process.env.NEST_BYTE_MAX_BYTES ?? 2 * 1024 * 1024 * 1024));
+  // Zusätzlich erlaubte Browser-Ursprünge (2098br, kommagetrennt). Die Adressen
+  // der Aregoland-App kennt der Byte-Server selbst; das hier ist für den, der die
+  // Oberfläche unter einem EIGENEN Namen ausliefert. Leer = nur die festen.
+  const allowedOrigins = String(process.env.NEST_ALLOWED_ORIGINS ?? '');
+  // Code A aus einer DATEI statt vom Terminal (2098bq). Leer = Terminal, wie
+  // bisher. Nur für den Fall ohne Terminal (Container): die Kopplung läuft
+  // abgesetzt weiter und bekommt den Code später über diesen Pfad hinein.
+  const pairCodeAFile = String(process.env.NEST_PAIR_CODE_A_FILE ?? '').trim() || null;
 
   return {
     serverUrl, wsUrl, dataDir, deviceName, pairingPollMs, pairOnly, printCodeOnly, pairInteractive,
     backend, s3, storageLimitRaw, storageLimitBytes,
-    bytePort, byteHost, byteMaxBytes,
+    bytePort, byteHost, byteMaxBytes, allowedOrigins, pairCodeAFile,
   };
 }

@@ -56,6 +56,28 @@
 //     200 { ok, hasVault, recoveryId, storedAt } — damit die App ihre Anzeige am
 //     echten Stand prüfen kann statt am eigenen Merker.
 
+// CORS (2098br): die Oberfläche ist ein BROWSER (WebView der Hülle bzw. echter
+// Browser). Sie schickt vor jedem `fetch` mit eigenen Kopfzeilen — und das sind
+// hier alle, schon wegen `Authorization` — eine Vorabfrage (`OPTIONS`), und zwar
+// laut Spezifikation OHNE Anmeldung. Die darf deshalb NICHT durch die
+// Bearer-Prüfung laufen; tut sie es, kommt die eigentliche Anfrage nie los. Und
+// jede Antwort braucht die `Access-Control-Allow-Origin`-Zeile, sonst wirft der
+// Browser sie weg, nachdem sie angekommen ist. Beides sieht von außen wie
+// „Gerät nicht erreichbar" aus, obwohl das Gerät sauber antwortet — `curl` und
+// PowerShell schicken keine Vorabfrage und halten sich an keine CORS-Regel, also
+// meldet jeder Weg NEBEN dem Browser „gesund".
+//
+//   OPTIONS <jeder Pfad>  (Vorabfrage, ohne Anmeldung)
+//     → 204 + Allow-Origin/-Methods/-Headers  | 403, wenn der Origin fremd ist
+//
+// Welcher Origin erlaubt ist, steht in `APP_ORIGINS` + `isAllowedOrigin` — eine
+// LISTE, kein `*`. Ein Gerät, das im eigenen Netz ohne TLS lauscht, mit `*` zu
+// öffnen hieße: jede Seite, die der Besitzer irgendwo im Browser offen hat, darf
+// dieses Nest anreden. Dass hier hinter allem ein Bearer-Token steht, das eine
+// fremde Seite nicht kennt, macht den Unterschied klein — aber „klein" ist kein
+// Grund, die Tür aufzulassen. Eigene Adressen trägt der Besitzer über
+// `NEST_ALLOWED_ORIGINS` nach.
+
 import { createServer } from 'http';
 import { createHash } from 'crypto';
 import { deriveNestByteMaterial, tokenMatches, decryptUploadBody, encryptResponseBody } from './nest-byte-crypto.js';
@@ -68,6 +90,68 @@ const SETTINGS_MAX_BYTES = 64 * 1024;
 const SYNC_PUSH_MAX_BYTES = 32 * 1024 * 1024;
 /** Höchstgröße des Konto-Rettungs-Tresors (867 — Marke + kleiner Umschlag). */
 const RECOVERY_MAX_BYTES = 16 * 1024;
+
+/**
+ * Die Ursprünge, die die Aregoland-Oberfläche wirklich hat. Entweder liegt sie
+ * lokal in der Hülle (Tauri: eigenes Schema bzw. `tauri.localhost`) oder sie
+ * kommt von einer der Backend-Adressen (Web/PWA). Mehr gibt es nicht — alles
+ * andere ist eine fremde Seite im selben Browser.
+ */
+const APP_ORIGINS = new Set([
+  'tauri://localhost',
+  'http://tauri.localhost',
+  'https://tauri.localhost',
+  'https://app.aregoland.eu',
+  'https://app.aregoland.de',
+  'https://app.aregoland.com',
+  'https://dev.aregoland.eu',
+]);
+
+/** Methoden, die dieser Server wirklich bedient (Vorabfrage-Antwort). */
+const CORS_METHODS = 'GET, PUT, POST, DELETE, OPTIONS';
+
+/**
+ * Kopfzeilen, die die App mitschickt. `authorization` + `content-type` auf allen
+ * Pfaden, die vier `x-nest-*` beim Upload (`PUT /nest/object`). Fehlt eine davon
+ * hier, lehnt der BROWSER die Anfrage ab — dieser Server sähe sie nie und hätte
+ * nichts zu melden. Wer dem Upload eine Kopfzeile hinzufügt, trägt sie hier ein;
+ * `tests/nest-cors.smoke.mjs` fährt genau den Satz, den der Upload schickt.
+ */
+const CORS_HEADERS = 'authorization, content-type, x-nest-area, x-nest-hash, x-nest-name, x-nest-mime';
+
+/** Wie lange der Browser eine Vorabfrage aufheben darf. Ohne das käme vor JEDEM
+ *  hochgeladenen Objekt eine zweite Anfrage über die Leitung. */
+const CORS_MAX_AGE = '600';
+
+/** Zusätzliche Ursprünge aus der Umgebung (`NEST_ALLOWED_ORIGINS`, kommagetrennt). */
+function parseExtraOrigins(raw) {
+  return new Set(
+    String(raw ?? '')
+      .split(',')
+      .map((o) => o.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+  );
+}
+
+/**
+ * Darf diese Seite dieses Nest anreden? Die feste Liste, die Nachträge des
+ * Besitzers — und `localhost`/`127.0.0.1` auf JEDEM Port: das ist der
+ * Entwicklungs-Server und die App, die jemand selbst auf seinem Rechner
+ * ausliefert. Alles andere: nein.
+ */
+function isAllowedOrigin(origin, extra) {
+  if (!origin) return false;
+  if (APP_ORIGINS.has(origin)) return true;
+  if (extra.has(origin)) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+}
+
+/** Für das Log: ein fremder Origin ist Text von außen — Steuerzeichen raus,
+ *  Länge deckeln, damit er keine Log-Zeile fälschen kann. */
+function safeOrigin(origin) {
+  // eslint-disable-next-line no-control-regex
+  return String(origin).replace(/[\u0000-\u001f\u007f]/g, '?').slice(0, 120);
+}
 
 function readBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
@@ -137,7 +221,47 @@ export function startByteServer({ cfg, nestStorage, accountSecret, store, accoun
     };
   }
 
+  const extraOrigins = parseExtraOrigins(cfg.allowedOrigins);
+  /** Schon gemeldete fremde Ursprünge — einer pro Zeile, nicht pro Anfrage. */
+  const loggedOrigins = new Set();
+
   const server = createServer(async (req, res) => {
+    // ── CORS (2098br) ────────────────────────────────────────────────────────
+    // Die Antwort hängt vom Origin ab — darum IMMER `Vary`, auch wenn keiner
+    // mitkam (sonst legt ein Zwischenspeicher die Antwort ohne Allow-Zeile über
+    // die mit).
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    const originOk = isAllowedOrigin(origin, extraOrigins);
+    res.setHeader('Vary', 'Origin');
+    if (originOk) res.setHeader('Access-Control-Allow-Origin', origin);
+    // KEIN `Access-Control-Allow-Credentials`: hier gibt es keine Cookies, die
+    // Anmeldung ist der Bearer aus dem Konto-Geheimnis, den die App selbst setzt.
+
+    // Die Vorabfrage kommt ohne Anmeldung — sie MUSS vor der Bearer-Prüfung
+    // beantwortet werden. Sie steht auch vor dem try/catch-Rumpf: sie berührt
+    // weder Speicher noch Store.
+    if (req.method === 'OPTIONS') {
+      if (origin && !originOk) {
+        // P14: ein „geht nicht" ohne Grund ist keine Antwort. Der Browser zeigt
+        // dem Menschen nur einen Netzwerk-Fehler — hier steht, woran es lag.
+        const shown = safeOrigin(origin);
+        if (!loggedOrigins.has(shown)) {
+          if (loggedOrigins.size < 50) loggedOrigins.add(shown);
+          log(`[nest-byte] CORS-Vorabfrage abgelehnt — fremder Origin: ${shown}. Eigene Adresse? Dann in NEST_ALLOWED_ORIGINS eintragen.`);
+        }
+        sendJson(res, 403, { ok: false, error: 'origin_not_allowed' });
+        return;
+      }
+      res.writeHead(204, {
+        'Access-Control-Allow-Methods': CORS_METHODS,
+        'Access-Control-Allow-Headers': CORS_HEADERS,
+        'Access-Control-Max-Age': CORS_MAX_AGE,
+        'Content-Length': '0',
+      });
+      res.end();
+      return;
+    }
+
     try {
       if (req.method === 'GET' && req.url === '/nest/health') {
         sendJson(res, 200, { ok: true });

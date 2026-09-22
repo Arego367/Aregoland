@@ -126,6 +126,32 @@ export function normalizeNestEndpointUrl(raw: string): string | null {
   }
 }
 
+/**
+ * Blockiert der BROWSER diese Nest-Adresse, noch bevor irgendetwas losgeht
+ * (2098br)? Eine `http://`-Adresse aus einer über `https` geladenen Seite ist
+ * „gemischter Inhalt" — Chromium & Co. lassen die Anfrage gar nicht erst raus.
+ * Der `fetch` wirft dann genau dasselbe wie bei einem toten Gerät, und die Karte
+ * sagt „Nicht erreichbar", obwohl das Nest tadellos läuft. Genau die Sorte
+ * Fehler, bei der man lange am Netzwerk sucht.
+ *
+ * Das lässt sich VORHER feststellen, ohne Probe-Anfrage — Schema gegen Schema.
+ * Die Karte nennt dann den Grund, statt zu raten (**P14**).
+ *
+ * Die eingebettete Hülle (Tauri: `tauri://localhost`, `http://tauri.localhost`)
+ * ist NICHT betroffen: eine Seite, die nicht über `https` geladen wurde,
+ * beschränkt gemischte Inhalte nicht. Dort war der Grund die fehlende
+ * CORS-Vorabfrage am Nest — und die ist am Gerät repariert.
+ */
+export function nestUrlBlockedByPage(url: string): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.location.protocol !== "https:") return false;
+  try {
+    return new URL(url).protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 /** Konfiguriertes immer-an Nest-Speicher-Gerät (Daemon-Adresse). */
 export interface NestDeviceEndpoint {
   /** Geräte-ID des Nest-Speicher-Geräts (Konto-Roster), falls bekannt. */

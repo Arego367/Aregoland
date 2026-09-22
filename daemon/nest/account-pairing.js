@@ -32,7 +32,7 @@
 // kommt später (~2027). Die Verknüpfung selbst ist schon der EUDI-Anker-Pfad.
 
 import { createInterface } from 'readline';
-import { openSync, createReadStream } from 'fs';
+import { openSync, createReadStream, readFileSync, unlinkSync } from 'fs';
 import { hostname, type as osType, release as osRelease } from 'os';
 import { WebSocket } from '../websocket-client.js';
 import { importPrivateKey, signWithKey } from '../identity.js';
@@ -46,6 +46,12 @@ import {
   NEST_PAIR_ACK_TYPE,
   nestAckProof,
 } from './account-crypto.js';
+
+/** Code A aus der Datei (2098bq): so lange wird auf ihn gewartet. Großzügig —
+ *  dazwischen liegt ein Mensch, der Code S eintippt und in der App annimmt. */
+const CODE_A_FILE_TIMEOUT_MS = 15 * 60 * 1000;
+/** Und so oft wird nachgesehen, ob die Datei schon da ist. */
+const CODE_A_FILE_POLL_MS = 1000;
 
 /** Sammelt den öffentlichen Info-Block für den Annehmen-Dialog (wer/was/wo/wann).
  *  Alles öffentlich, kein Geheimnis. `ts` = wann der Code erzeugt wurde. */
@@ -212,15 +218,86 @@ function openTtyInput(log) {
   }
 }
 
-/** Fragt Code A am Terminal ab und prüft ihn gegen den erwarteten Wert. Erlaubt
- *  ein paar Fehlversuche (Vertipper) und bricht sonst sauber ab. Vergleich
- *  unabhängig von Groß-/Kleinschreibung und Leerzeichen. */
-async function confirmCodeA({ expected, scannerName, log }) {
+/** Vergleich der beiden Codes: unabhängig von Groß-/Kleinschreibung und Leerzeichen. */
+const normCode = (s) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '');
+
+/**
+ * Code A aus einer DATEI holen statt vom Terminal (2098bq, `NEST_PAIR_CODE_A_FILE`).
+ *
+ * Warum es das gibt: die Kopplung braucht sonst ein echtes Terminal, und in einem
+ * Container hat man keins — `pct exec` bringt keins mit und nimmt eine abgesetzte
+ * Sitzung beim Beenden mit. Ein Argument oder `stdin` hilft dabei nicht: Code A
+ * zeigt die App erst, NACHDEM Code S eingelöst ist, also lange nach dem Start.
+ * Eine Datei schon: die Kopplung läuft abgesetzt weiter, und der Code kommt
+ * später von irgendwo her hinein (`echo ABC123 > /run/aregoland-nest-code-a`).
+ *
+ * Am gegenseitigen Beweis ändert das nichts — Code A zeigt weiterhin NUR die App
+ * des Besitzers, und wer ihn hier hineinschreiben kann, hat auf diesem Gerät
+ * ohnehin schon das Sagen. Nur der Weg der Eingabe ist ein anderer, nicht die
+ * Hürde. Gelesen wird die erste nicht-leere Zeile; danach wird die Datei
+ * gelöscht (ein Einmal-Code hat nichts liegen zu bleiben).
+ *
+ * KEIN stiller Ersatz für das Terminal: der Weg greift nur, wenn der Besitzer
+ * die Variable ausdrücklich gesetzt hat. Sonst bliebe bei `curl … | bash` die
+ * Pipe die Eingabe — genau der Grund, warum sonst `/dev/tty` genommen wird.
+ */
+async function confirmCodeAFromFile({ expected, path, scannerName, log, timeoutMs, pollMs }) {
+  log('');
+  log('═══════════════════════════════════════════════════════════════════════');
+  log('  Nest-Knoten koppeln — Schritt 2 von 2 (ohne Terminal)');
+  if (scannerName) log(`  Anfrage von: ${scannerName}`);
+  log('  Die App zeigt jetzt einen Bestätigungs-Code (Code A).');
+  log(`  Schreib ihn in diese Datei:  echo <Code A> > ${path}`);
+  log('═══════════════════════════════════════════════════════════════════════');
+
+  const deadline = Date.now() + timeoutMs;
+  let attempts = 0;
+  while (Date.now() < deadline) {
+    let typed = null;
+    try {
+      const raw = readFileSync(path, 'utf8');
+      typed = raw.split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? null;
+    } catch {
+      typed = null; // noch nicht da — weiter warten
+    }
+    if (typed != null) {
+      try { unlinkSync(path); } catch { /* egal — gelesen ist gelesen */ }
+      if (normCode(typed) === normCode(expected)) return true;
+      attempts += 1;
+      log(`  Code stimmt nicht. Bitte erneut in die Datei schreiben (Versuch ${attempts}/5).`);
+      if (attempts >= 5) break;
+    }
+    await new Promise((r) => setTimeout(r, pollMs));
+  }
+  log(`[nest-pairing] Kein gültiger Code A aus ${path} — Kopplung abgebrochen.`);
+  return false;
+}
+
+/** Fragt Code A ab und prüft ihn gegen den erwarteten Wert. Erlaubt ein paar
+ *  Fehlversuche (Vertipper) und bricht sonst sauber ab. Vergleich unabhängig von
+ *  Groß-/Kleinschreibung und Leerzeichen. Ohne `codeAFile` am Terminal, mit ihm
+ *  aus der Datei (2098bq).
+ *
+ *  Ausgeführt (`confirmCodeAForTest`) für `tests/nest-pair-code-a-file.smoke.mjs`
+ *  — dieselbe Absicht wie `encryptNestPairAnchorForTest` in `account-crypto.js`:
+ *  der Datei-Weg ist ein Eingabe-Weg für den gegenseitigen Beweis und wird
+ *  gefahren, nicht nur behauptet. Die Wartezeiten sind dafür überschreibbar; der
+ *  echte Aufruf lässt sie weg und bekommt die Vorgaben. */
+async function confirmCodeA({
+  expected, scannerName, log, codeAFile = null,
+  fileTimeoutMs = CODE_A_FILE_TIMEOUT_MS, filePollMs = CODE_A_FILE_POLL_MS,
+}) {
+  if (codeAFile) {
+    return confirmCodeAFromFile({
+      expected, path: codeAFile, scannerName, log,
+      timeoutMs: fileTimeoutMs, pollMs: filePollMs,
+    });
+  }
   const tty = openTtyInput(log);
   if (!tty) return false;
   const rl = createInterface({ input: tty.input, output: process.stdout, terminal: false });
   const ask = (q) => new Promise((res) => rl.question(q, res));
-  const norm = (s) => String(s ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  const norm = normCode;
 
   log('');
   log('═══════════════════════════════════════════════════════════════════════');
@@ -355,7 +432,7 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   });
 
   // Gegenseitiger Beweis: Code A am Terminal verlangen, BEVOR verknüpft wird.
-  const confirmed = await confirmCodeA({ expected: codeA, scannerName, log });
+  const confirmed = await confirmCodeA({ expected: codeA, scannerName, log, codeAFile: cfg.pairCodeAFile });
   if (!confirmed) return null;
 
   await linkAsStorageDevice({
@@ -390,3 +467,6 @@ export async function runNestPairing({ cfg, identity, store, log }) {
   }
   return account;
 }
+
+/** Test-Einstieg auf {@link confirmCodeA} (siehe dort, warum es ihn gibt). */
+export const confirmCodeAForTest = confirmCodeA;

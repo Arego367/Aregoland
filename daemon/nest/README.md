@@ -94,6 +94,23 @@ lehnt ab, falls das Konto noch kein primäres Personen-Gerät hat (611d).
 - **Kinder:** kein FSK-/Verwalter-Gate am Gerät — der Verwalter koppelt es; der
   Server propagiert Verwalter + FSK automatisch beim Verknüpfen.
 
+### Ohne echtes Terminal koppeln (Container)
+
+`aregoland-nest-pair` fragt Code A am Terminal ab (`/dev/tty`) — in einem
+Proxmox-Container gibt es keins: `pct exec` bringt keins mit und nimmt eine
+abgesetzte Sitzung beim Beenden mit. Ein Argument hilft nicht, weil die App Code A
+erst zeigt, NACHDEM Code S eingelöst ist. Eine **Datei** hilft:
+
+```bash
+sudo aregoland-nest-pair --code-a-file /run/aregoland-nest-code-a
+# … Code S ablesen, in der App eingeben, annehmen, Code A ablesen. Dann, von wo auch immer:
+echo ABC123 > /run/aregoland-nest-code-a
+```
+
+Es wird bis zu 15 Minuten gewartet, die erste nicht-leere Zeile gelesen und die
+Datei danach gelöscht. Am gegenseitigen Beweis ändert das nichts — Code A zeigt
+weiterhin nur die App.
+
 ## Proxmox-Container
 
 Auf dem Proxmox-Host (legt einen schlanken Debian-LXC an und führt darin den
@@ -112,10 +129,16 @@ Vom Installer fest geschrieben — normalerweise nichts von Hand zu ändern:
 | `AREGOLAND_SERVER_URL` | Server-Adresse (Kopplung + Verknüpfen) | `https://app.aregoland.eu` |
 | `AREGOLAND_WS_URL` | Signaling-/Inbox-Adresse | `wss://app.aregoland.eu/ws-signal` |
 | `NEST_DATA_DIR` | Daten-Verzeichnis auf der eigenen Platte | `/var/lib/aregoland-nest` |
+| `NEST_ALLOWED_ORIGINS` | Zusätzlich erlaubte Browser-Adressen (kommagetrennt) | leer |
 
 Speicher-Limit und Geräte-Name stehen **bewusst nicht** in der Env — sie kommen
 aus der App (über den gekoppelten Kanal). Default ohne gesetzten Wert: kein Limit
 (freie Platte), Name „Nest (\<hostname\>)".
+
+> `NEST_ALLOWED_ORIGINS` braucht nur, wer die Aregoland-Oberfläche unter einem
+> EIGENEN Namen ausliefert. Die Adressen der Aregoland-App kennt das Gerät selbst,
+> `localhost` ebenso. Eine fremde Seite darf hier nicht mitreden — darum eine
+> Liste und kein `*`.
 
 ## Betrieb
 
@@ -124,10 +147,27 @@ systemctl status aregoland-nest        # Status
 journalctl -u aregoland-nest -f        # Logs (Kopplung, Auslastung, Warnungen)
 ```
 
+**Port 8765 ist vor der Kopplung ZU — das ist kein Fehler.** Der Byte-Empfang
+braucht das Konto-Geheimnis aus dem Kopplungs-Anker als Anmeldung; solange nicht
+gekoppelt ist, läuft der Dienst, sagt „Noch nicht gekoppelt" und horcht nicht.
+`ss -ltn | grep 8765` liefert also erst NACH dem Koppeln eine Zeile. Erst dann
+trägt man die Adresse `http://SERVER:8765` in der App ein.
+
+**„Nicht erreichbar" in der App, obwohl `curl` antwortet?** Zwei Ursachen, beide
+nicht am Netzwerk:
+* Die App ist ein Browser und schickt vor jeder Anfrage eine CORS-Vorabfrage;
+  `curl` tut das nicht. Ein Nest von vor 2098br beantwortet sie mit `401` — dann
+  hilft nur das aktuelle Bundle.
+* Eine Seite, die über `https` geladen wurde, darf mit einer `http://`-Adresse
+  gar nicht erst sprechen. Die App sagt das inzwischen selbst („Von hier aus
+  nicht erreichbar"). Im Browser bräuchte das Gerät eine https-Adresse; die
+  PC-App ist davon nicht betroffen.
+
 ## Tests
 
 ```bash
 node tests/nest-account-crypto.smoke.mjs   # ID-Ableitung + Anker-Round-Trip
 node tests/nest-storage-quota.smoke.mjs    # Limit-Mathematik
 node tests/nest-fs-storage.smoke.mjs       # Ablegen/Holen/Dopplung/Limit
+node tests/nest-cors.smoke.mjs            # Vorabfrage + erlaubte Ursprünge
 ```

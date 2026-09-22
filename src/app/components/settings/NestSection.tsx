@@ -47,7 +47,7 @@ import {
 } from "@/app/lib/nest/nest-placement-sync";
 import { placementFor, holderDeviceIds } from "@/app/lib/nest/nest-distribution";
 import {
-  getNestByteTransport, normalizeNestEndpointUrl,
+  getNestByteTransport, normalizeNestEndpointUrl, nestUrlBlockedByPage,
   type NestDeviceEndpoint, type NestSettings, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
@@ -208,12 +208,19 @@ function NestStorageDeviceCard({
   }, [isOpen, transport, endpoint.url]);
 
   const reachable = !!settings;
+  // 2098br: „nicht erreichbar" ist ein Befund, kein Grund. Eine `http://`-Adresse
+  // aus einer `https://`-Seite lässt der Browser gar nicht erst raus — das Gerät
+  // kann völlig in Ordnung sein. Das steht VORHER fest (Schema gegen Schema), und
+  // ohne diese Unterscheidung sucht der Mensch am Netzwerk statt an der Adresse.
+  const blocked = !reachable && nestUrlBlockedByPage(endpoint.url);
   const title = settings?.deviceName?.trim() || endpoint.url;
   const subtitle = !loaded
     ? endpoint.url
     : reachable
       ? t("settings.nestSettingsReachable")
-      : t("settings.nestSettingsUnreachable");
+      : blocked
+        ? t("settings.nestSettingsBlocked")
+        : t("settings.nestSettingsUnreachable");
 
   const save = async () => {
     setSaving(true);
@@ -227,7 +234,11 @@ function NestStorageDeviceCard({
     });
     if (!res) {
       setSaving(false);
-      setError(t("settings.nestSettingsSaveFailed"));
+      // Derselbe Grund wie oben in der Ansage: eine blockierte Adresse ist kein
+      // „ist es erreichbar?", sondern eine Frage an die Adresse (2098br).
+      setError(nestUrlBlockedByPage(endpoint.url)
+        ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
+        : t("settings.nestSettingsSaveFailed"));
       return;
     }
     setSettings(res);
@@ -283,8 +294,14 @@ function NestStorageDeviceCard({
             <StatusCard
               tone={reachable ? "accent" : "warning"}
               icon={reachable ? <CircleCheck size={20} aria-hidden="true" /> : <TriangleAlert size={20} aria-hidden="true" />}
-              title={reachable ? t("settings.nestSettingsReachable") : t("settings.nestSettingsUnreachable")}
-              description={reachable ? usageLine : t("settings.nestSettingsUnreachableHint")}
+              title={reachable
+                ? t("settings.nestSettingsReachable")
+                : blocked ? t("settings.nestSettingsBlocked") : t("settings.nestSettingsUnreachable")}
+              description={reachable
+                ? usageLine
+                : blocked
+                  ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
+                  : t("settings.nestSettingsUnreachableHint")}
             />
           )}
         </LiveRegion>

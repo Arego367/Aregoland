@@ -2630,6 +2630,8 @@
     "nestSettingsReachable": "Erreichbar",
     "nestSettingsUnreachable": "Nicht erreichbar",
     "nestSettingsUnreachableHint": "Das Gerät antwortet gerade nicht. Du kannst Name und Limit trotzdem eintragen — sie werden gesetzt, sobald das Gerät wieder erreichbar ist.",
+    "nestSettingsBlocked": "Von hier aus nicht erreichbar",
+    "nestSettingsBlockedHint": "Diese Ansicht läuft über eine gesicherte Verbindung. Dein Browser lässt sie deshalb nicht mit der ungesicherten Adresse {{url}} sprechen — das Gerät selbst kann völlig in Ordnung sein. In der Aregoland-App auf dem PC klappt es; im Browser bräuchte das Gerät eine Adresse mit https.",
     "nestSettingsChecking": "Prüfe das Gerät …",
     "nestSettingsUsageLimit": "{{used}} belegt von {{limit}}",
     "nestSettingsUsageFree": "{{used}} belegt · {{free}} frei auf der Platte",

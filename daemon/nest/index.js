@@ -132,6 +132,11 @@ async function main() {
     // Terminal (Code A). Nicht crashen (sonst Restart-Schleife): Hinweis loggen und
     // im Leerlauf bleiben, bis im Terminal gekoppelt wurde.
     log('[nest] Noch nicht gekoppelt. Im Terminal koppeln:  aregoland-nest-pair');
+    // 2098bo: der Byte-Empfang (Port 8765) geht erst NACH der Kopplung auf — er
+    // braucht das Konto-Geheimnis aus dem Kopplungs-Anker als Anmeldung. Wer
+    // vorher nachsieht, findet einen laufenden Dienst und einen geschlossenen
+    // Port und hat ohne diese Zeile keinen Grund dafür (P14).
+    log(`[nest] Bis dahin ist Port ${cfg.bytePort || '(aus)'} zu — der Byte-Empfang braucht das Konto-Geheimnis aus der Kopplung. Das ist kein Fehler.`);
     const idle = setInterval(() => {}, 60 * 1000);
     const stopIdle = (signal) => { log(`[nest] ${signal} — Shutdown`); clearInterval(idle); store.close(); setTimeout(() => process.exit(0), 100); };
     process.on('SIGINT', () => stopIdle('SIGINT'));

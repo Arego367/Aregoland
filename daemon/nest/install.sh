@@ -28,7 +28,8 @@
 # Danach läuft der Knoten als Dauer-Dienst (systemd) von selbst weiter.
 #
 # Geht das Terminal verloren oder bricht die Kopplung ab: später erneut koppeln mit
-#   sudo aregoland-nest-pair
+#   sudo aregoland-nest-pair                                  (Terminal)
+#   sudo aregoland-nest-pair --code-a-file /run/nest-code-a   (ohne Terminal)
 #
 # Eigenbau: reine Shell + systemd + Node — kein Fremd-Installer. Node ist die
 # Laufzeit-Plattform (keine Wahl-Abhängigkeit); die zwei Laufzeit-Bibliotheken
@@ -177,6 +178,13 @@ cat > /usr/local/bin/aregoland-nest-pair <<PAIR
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ \$EUID -ne 0 ]]; then echo "Bitte als root:  sudo aregoland-nest-pair" >&2; exit 1; fi
+# 2098bq: ohne echtes Terminal (Container) kommt Code A aus einer DATEI —
+#   sudo aregoland-nest-pair --code-a-file /run/aregoland-nest-code-a
+# Dann läuft die Kopplung abgesetzt weiter und der Code wird später hineingelegt:
+#   echo <Code A> > /run/aregoland-nest-code-a
+if [[ "\${1:-}" == "--code-a-file" ]]; then
+  export NEST_PAIR_CODE_A_FILE="\${2:?Pfad fehlt: --code-a-file /run/aregoland-nest-code-a}"
+fi
 systemctl stop "$SERVICE_NAME" 2>/dev/null || true
 set -a; . "$ENV_FILE"; set +a
 NEST_PAIR_INTERACTIVE=1 node "$APPDIR/nest/index.js"
