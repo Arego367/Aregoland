@@ -5634,6 +5634,33 @@ SMOKE_TESTS=(
   # Gruppen-Name in die Sorte gelegt (2 rot: beide Zusagen). Heiler Stand 24 ok.
   # Ohne Browser, ~10 s.
   tests/guardian-bridge-diag.smoke.mjs
+  # KREIS — THE SAME PROBE, THE ANSWER DIRECTION (2170, noticed at 1705, Card 11.45).
+  # The run above closed the REQUEST half of the bridge. Aras then reported the
+  # other half: „I confirm the two group invitations on the Windows app and
+  # nothing happens." Measured at the code, `handleChildGroupJoinApproved` had
+  # ELEVEN ways out and every one was a `console.warn` or nothing at all — and
+  # the production build DROPS `console.*` from the app source (esbuild.drop on
+  # `command === 'build'`). So on the device a person holds, a guardian's yes
+  # that stopped left no trace anywhere, and the sentence could not be answered
+  # from either device.
+  #
+  # Driven is the real way on both sides. Guardian: held (and honestly WHERE —
+  # the 1885k lesson, `queued_on_shelf` is not `refused_not_stored`), handed
+  # over, resent, acknowledged, the four ways a receipt is refused, dropped as
+  # outdated, given up. Child: each of the eleven exits with its own word, then
+  # `no_held_invitation`, `apply_null`, `applied`, `acked`, `not_acked`. The
+  # count of devices stands beside it — „did my yes reach the device my child
+  # uses" is the question a guardian cannot otherwise ask.
+  #
+  # And NOTHING else: group name and display name travel through the REAL
+  # package and are then searched for in the text — a made-up word would be
+  # absent by itself and prove nothing.
+  #
+  # Counter-measured with a mutant PER EXIT (43 of them), each seen red on its
+  # own — `--mutants`, ~4 min, not in the gate. A mutant that takes the stage
+  # down instead of silencing the exit is counted as a failure, not a pass.
+  # Healthy state 81 ok. No browser, ~5 s.
+  tests/guardian-answer-diag.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
   # eigenen Gruppen: `isGroupOwner` verglich eine GERAETE-Kennung Zeichen fuer

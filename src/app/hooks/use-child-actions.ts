@@ -18,7 +18,7 @@ import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
-import { logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
+import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { sendGuardianRelayAck } from "@/app/lib/guardian-relay-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { applyApprovedCalendarSubscription } from "@/app/lib/calendar-subscriptions";
@@ -272,12 +272,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // + display_name_encrypted).
   // Gibt true zurück, wenn der Kontakt akzeptiert wurde, sonst false.
   const applyApprovedContact: ChildActionHandlers['applyApprovedContact'] = async (payload) => {
+    // 2170: every exit below writes its name. Until then they were all
+    // `console.warn`, and the production build drops `console.*` — so on the
+    // device a person holds, a refused approval left no trace at all.
+    const SORTE = 'child_contact_approved';
     const rejectionsAtStart = localWriteRejections();
     // 467: Diese drei Frühausstiege gaben bisher KEINE Diagnose aus — bei einer
     // verworfenen Freigabe sah man auf dem Kind-Gerät weder einen Kontakt noch
     // eine Warnung (genau der Befund 467d: HTTP 200 + delivered:true, aber kein
     // Kontakt und keine Console-Meldung). Jetzt loggen sie, welcher Riegel greift.
-    if (!identity) { console.warn('[467] applyApprovedContact: keine Identität geladen — verworfen'); return false; }
+    if (!identity) { console.warn('[467] applyApprovedContact: keine Identität geladen — verworfen'); logGuardianAnswerIn(SORTE, 'no_identity'); return false; }
     // 987 (Aras' Regel aus 4.26): Ab FSK 12 entscheidet das Kind selbst über seine
     // Kontakte — eine Verwalter-Freigabe wird NICHT mehr übernommen, auch wenn sie
     // echt signiert ist und ankommt. Der Server weist sie schon ab
@@ -287,11 +291,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // (ausgeblendete Karte) — eine versteckte Regel ist keine Regel (Lehre aus 863).
     if (isChildSelfDetermined()) {
       console.warn('[987] child_contact_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kontakte');
+      logGuardianAnswerIn(SORTE, 'self_determined');
       return false;
     }
     const contactId = typeof payload.contact_device_id === 'string' ? payload.contact_device_id : null;
     if (!contactId || contactId === identity.deviceId) {
       console.warn('[467] applyApprovedContact: contact_device_id fehlt oder ist das eigene Gerät — verworfen', { contactId, self: identity.deviceId });
+      logGuardianAnswerIn(SORTE, 'no_subject');
       return false;
     }
 
@@ -302,15 +308,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // child_id muss — wenn mitgeliefert — dieses Konto sein.
     if (typeof payload.child_id === 'string' && payload.child_id !== identity.deviceId) {
       console.warn('[467] applyApprovedContact: child_id der Freigabe passt nicht zur eigenen Geräte-ID — verworfen', { payloadChildId: payload.child_id, self: identity.deviceId });
+      logGuardianAnswerIn(SORTE, 'not_for_me');
       return false;
     }
     if (!parentId || !signature || !timestamp) {
       console.warn('[297] child_contact_approved ohne Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'unsigned');
       return false;
     }
     // parent_id muss ein Verwalter dieses Kindes sein.
     if (!getVerwalter().includes(parentId)) {
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
+      logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return false;
     }
     // 467: Verwalter-Public-Key auch aus der mitgelieferten `parent_public_key_jwk`
@@ -320,6 +329,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const guardianKey = await resolveGuardianPublicKey(parentId, guardianFallback);
     if (!guardianKey) {
       console.warn('[297] Verwalter-Public-Key nicht auflösbar — Freigabe verworfen');
+      logGuardianAnswerIn(SORTE, 'no_guardian_key');
       return false;
     }
     // Der verschlüsselte Anzeigename hängt mit in der Signatur — er muss also VOR
@@ -334,6 +344,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[297] child_contact_approved mit ungültiger Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'bad_signature');
       return false;
     }
 
@@ -347,6 +358,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // zugelassen (idempotente Wiederholung → Quittung). Siehe guardian-grant-ledger.ts.
     if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
       console.warn('[835] child_contact_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      logGuardianAnswerIn(SORTE, 'replay');
       return false;
     }
     // 1375h: Ab hier ist die Freigabe echt — die Unterschrift des Verwalters ist
@@ -395,6 +407,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // exactly the copy that drifts. Now through the one door.
       if (!(await isKeySelfCertifying(contactId, publicKeyJwk))) {
         console.warn('[454af] child_contact_approved: Kontakt-Schlüssel passt nicht zur Arego-ID — Freigabe verworfen');
+        logGuardianAnswerIn(SORTE, 'contact_key_mismatch');
         return false;
       }
       // 478: Schlüssel↔ID ist hier self-zertifizierend bestätigt → als gelernten
@@ -450,8 +463,15 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // ist. Mit der Quittung löscht der Verwalter die gehaltene Zustellung —
     // nach einem abgelehnten Schreibvorgang wäre sie damit für immer weg
     // (**P16**, und hier hängt Kinderschutz dran).
+    logGuardianAnswerIn(SORTE, 'applied');
     if (localWriteRejections() === rejectionsAtStart) {
+      logGuardianAnswerIn(SORTE, 'acked');
       void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId));
+    } else {
+      // The store refused a write in between: the yes is taken but not proven
+      // to lie anywhere, so it is NOT acknowledged and the guardian's outbox
+      // keeps delivering (**P16**). That is the state the two lines apart.
+      logGuardianAnswerIn(SORTE, 'not_acked');
     }
     // 1707: Die Freigabe steht jetzt — jeder Verwalter soll sie sehen und
     // zurücknehmen können, nicht nur der, der sie erteilt hat.
@@ -1126,7 +1146,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const sigVerw = typeof msg.signature === 'string' ? msg.signature : '';
     const tsVerw = typeof msg.timestamp === 'string' ? msg.timestamp : '';
     void (async () => {
-      if (!identity) return;
+      // 2170: the settings kind travels through the same outbox, and its exits
+      // sit behind ONE funnel that already names its reason (`no-signature`,
+      // `not-a-guardian`, `no-key`, `bad-signature`, `replay`) — a closed set of
+      // words, none of them an identifier. So one line carries all of them.
+      const SORTE = 'child_settings_update';
+      if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
       const urteil = await admitGuardianSetting({
         childDeviceId: identity.deviceId,
         kategorie,
@@ -1142,6 +1167,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       }, resolveGuardianPublicKey);
       if (!urteil.ok) {
         console.warn('[1301i] child_settings_update nicht übernommen —', urteil.reason);
+        logGuardianAnswerIn(SORTE, 'refused', urteil.reason);
         return;
       }
       // 1375h: Der Verlaufs-Eintrag hing schon immer an genau dieser Prüfung —
@@ -1166,7 +1192,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // (signiert) → er löscht die gehaltene Zustellung. Kein Server-Puffer mehr.
           // Quittung feuert auch bei gleichem Wert (result.applied), damit die
           // gehaltene Zustellung sicher gelöscht wird und nicht endlos nachkommt.
+          // 2170: the kind spelled out, not `SORTE` — that one lives in the async
+          // block above, and this runs in a function declaration beside it.
+          logGuardianAnswerIn('child_settings_update', result.applied ? 'applied' : 'apply_null');
           if (result.applied && identity && guardianId) {
+            logGuardianAnswerIn('child_settings_update', 'acked');
             void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
           }
           // 1707: Was wirklich übernommen wurde, bekommt jeder Verwalter zu
@@ -1685,28 +1715,32 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // (child_id + 'approve_calendar_sub' + space_id + timestamp
   // + space_name_encrypted).
   const handleChildCalendarSubApproved: ChildActionHandlers['handleChildCalendarSubApproved'] = async (msg) => {
-    if (!identity) return;
+    const SORTE = 'child_calendar_sub_approved'; // 2170: siehe applyApprovedContact
+    if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
     // 987: Ab FSK 12 entscheidet das Kind selbst, wessen Kalender es abonniert —
     // eine Verwalter-Freigabe wird nicht mehr übernommen, auch echt signiert nicht.
     // Gleiche Bauform wie bei der Kontakt-Freigabe oben (derselbe Zustellweg, also
     // derselbe Riegel).
     if (isChildSelfDetermined()) {
       console.warn('[987] child_calendar_sub_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Kalender');
+      logGuardianAnswerIn(SORTE, 'self_determined');
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
-    if (!spaceId) return;
+    if (!spaceId) { logGuardianAnswerIn(SORTE, 'no_subject'); return; }
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
     const signature = typeof msg.signature === 'string' ? msg.signature : null;
     const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
-    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
     if (!parentId || !signature || !timestamp) {
       console.warn('[154q] child_calendar_sub_approved ohne Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
     if (!getVerwalter().includes(parentId)) {
       console.warn('[154q] child_calendar_sub_approved von Nicht-Verwalter verworfen');
+      logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return;
     }
     const calFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
@@ -1714,6 +1748,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const guardianKey = await resolveGuardianPublicKey(parentId, calFallback);
     if (!guardianKey) {
       console.warn('[154q] Verwalter-Public-Key nicht auflösbar — Kalender-Freigabe verworfen');
+      logGuardianAnswerIn(SORTE, 'no_guardian_key');
       return;
     }
     // Der verschlüsselte Raum-Name hängt mit in der Signatur — er muss also VOR der
@@ -1724,6 +1759,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[154q] child_calendar_sub_approved mit ungültiger Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'bad_signature');
       return;
     }
 
@@ -1737,6 +1773,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // dazu, greift dieser Schutz sofort mit — derselbe Mechanismus wie beim Kontakt.
     if (!admitGuardianGrant(calendarGrantSubject(spaceId), timestamp)) {
       console.warn('[835] child_calendar_sub_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      logGuardianAnswerIn(SORTE, 'replay');
       return;
     }
     // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
@@ -1753,11 +1790,22 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     const sub = await applyApprovedCalendarSubscription({ id: spaceId, name: spaceName, color: 'purple' });
     // 1445: siehe applyApprovedContact — ohne echten Schreibvorgang keine Quittung.
-    if (sub && localWriteRejections() === rejectionsAtStart) {
+    // 2170: `apply_null` and `not_acked` are two different silences — the
+    // subscription was not created at all, or it was and the store refused a
+    // write in between, so nothing is acknowledged and the outbox keeps
+    // delivering (**P16**). Neither said anything before.
+    if (!sub) {
+      logGuardianAnswerIn(SORTE, 'apply_null');
+    } else if (localWriteRejections() === rejectionsAtStart) {
+      logGuardianAnswerIn(SORTE, 'applied');
+      logGuardianAnswerIn(SORTE, 'acked');
       // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
       // fällt weg. Kein Server-Puffer mehr.
       void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
       showFlashToast(`${guardianDid(parentId)} den Kalender freigegeben.`, 'green', { durationMs: 5000 });
+    } else {
+      logGuardianAnswerIn(SORTE, 'applied');
+      logGuardianAnswerIn(SORTE, 'not_acked');
     }
   };
 
@@ -1773,27 +1821,31 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
   // sie trotzdem (der offene Inbox-Relay authentifiziert den Absender nicht) —
   // eine falsche Anzeige ist auch eine Lüge gegenüber dem Kind.
   const handleChildSpaceJoinApproved: ChildActionHandlers['handleChildSpaceJoinApproved'] = async (msg) => {
-    if (!identity) return;
+    const SORTE = 'child_space_join_approved'; // 2170: siehe applyApprovedContact
+    if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
     // 987: Ab FSK 12 entscheidet das Kind selbst, welchem Haus es beitritt —
     // eine Verwalter-Zusage wird nicht mehr übernommen, auch echt signiert nicht.
     if (isChildSelfDetermined()) {
       console.warn('[987] child_space_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Häuser');
+      logGuardianAnswerIn(SORTE, 'self_determined');
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const spaceId = typeof msg.space_id === 'string' ? msg.space_id : null;
     const gruenderId = typeof msg.gruender_id === 'string' ? msg.gruender_id : null;
-    if (!spaceId || !gruenderId) return;
+    if (!spaceId || !gruenderId) { logGuardianAnswerIn(SORTE, 'no_subject'); return; }
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
     const signature = typeof msg.signature === 'string' ? msg.signature : null;
     const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
-    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
     if (!parentId || !signature || !timestamp) {
       console.warn('[1129a] child_space_join_approved ohne Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
     if (!getVerwalter().includes(parentId)) {
       console.warn('[1129a] child_space_join_approved von Nicht-Verwalter verworfen');
+      logGuardianAnswerIn(SORTE, 'not_my_guardian');
       return;
     }
     const joinFallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
@@ -1801,6 +1853,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const guardianKey = await resolveGuardianPublicKey(parentId, joinFallback);
     if (!guardianKey) {
       console.warn('[1129a] Verwalter-Public-Key nicht auflösbar — Haus-Zusage verworfen');
+      logGuardianAnswerIn(SORTE, 'no_guardian_key');
       return;
     }
     // Haus, Gründer, der durchgereichte Namens-Blob und der verschlüsselte
@@ -1811,6 +1864,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const dataToVerify = spaceJoinApprovalSignedData(identity.deviceId, spaceId, gruenderId, timestamp, sealed, encName);
     if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
       console.warn('[1129a] child_space_join_approved mit ungültiger Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'bad_signature');
       return;
     }
     // 835: Replay-Schutz — derselbe High-Water-Merker wie bei Kontakt- und
@@ -1819,6 +1873,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Hold-und-Pull-Wiederholung erneut quittiert werden kann.
     if (!admitGuardianGrant(spaceJoinGrantSubject(spaceId), timestamp)) {
       console.warn('[835] child_space_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      logGuardianAnswerIn(SORTE, 'replay');
       return;
     }
     // 1375h: hinter der geprüften Unterschrift — siehe Kontakt-Freigabe.
@@ -1846,8 +1901,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
     // fällt weg. Kein Server-Puffer mehr.
     // 1445: siehe applyApprovedContact — ohne echten Schreibvorgang keine Quittung.
+    logGuardianAnswerIn(SORTE, 'applied');
     if (localWriteRejections() === rejectionsAtStart) {
+      logGuardianAnswerIn(SORTE, 'acked');
       void sendGuardianDeliveryAck(identity, parentId, spaceJoinDeliveryKey(spaceId));
+    } else {
+      logGuardianAnswerIn(SORTE, 'not_acked');
     }
     showFlashToast(`${guardianDid(parentId)} zugestimmt — deine Anfrage ist beim Haus.`, 'green', { durationMs: 5000 });
   };
@@ -1864,26 +1923,40 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
    * comes into being. Not a server bolt, and never described as one (**S7**).
    */
   const handleChildGroupJoinApproved: ChildActionHandlers['handleChildGroupJoinApproved'] = async (msg) => {
-    if (!identity) return;
+    // 2170 — THIS is the handler the report is about: „I confirm the two group
+    // invitations on the Windows app and nothing happens" (noticed at 1705).
+    // Eleven ways out of here and every one of them was silent, so the sentence
+    // could not be answered from either device. Now each names itself
+    // (`guardian-bridge-diag.ts`). What is written is the SORT and the RESULT —
+    // never the group, never a person (**R2**, **S2**).
+    const SORTE = 'child_group_join_approved';
+    if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
     // 987: from 12 the child decides itself — a guardian yes is not taken, even
     // when genuinely signed. Same bolt as the three other approvals.
     if (isChildSelfDetermined()) {
       console.warn('[987] child_group_join_approved verworfen — ab FSK 12 entscheidet das Kind selbst über seine Gruppen');
+      logGuardianAnswerIn(SORTE, 'self_determined');
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const groupId = typeof msg.group_id === 'string' ? msg.group_id : null;
-    if (!groupId) return;
+    if (!groupId) { logGuardianAnswerIn(SORTE, 'no_subject'); return; }
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
     const signature = typeof msg.signature === 'string' ? msg.signature : null;
     const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
-    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
     if (!parentId || !signature || !timestamp) {
       console.warn('[1730] child_group_join_approved ohne Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
     if (!getVerwalter().includes(parentId) || !isVerwalterConfirmedByServer()) {
       console.warn('[1730] child_group_join_approved von Nicht-Verwalter verworfen');
+      // Two reasons in one bolt, and a person needs them apart: a yes from
+      // somebody who is not a guardian of this child at all, or a yes from a
+      // guardian whose bind the server has not confirmed (1346). The second is
+      // the one that looks like „nothing happens" while everything else is right.
+      logGuardianAnswerIn(SORTE, getVerwalter().includes(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
       return;
     }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
@@ -1891,11 +1964,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
     if (!guardianKey) {
       console.warn('[1730] Verwalter-Public-Key nicht auflösbar — Gruppen-Zusage verworfen');
+      logGuardianAnswerIn(SORTE, 'no_guardian_key');
       return;
     }
     const dataToVerify = groupJoinApprovalSignedData(identity.deviceId, groupId, timestamp);
     if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
       console.warn('[1730] child_group_join_approved mit ungültiger Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'bad_signature');
       return;
     }
     // 835: replay stamp AFTER the signature check (an unsigned fake would
@@ -1903,12 +1978,13 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // repeat can be acknowledged again.
     if (!admitGuardianGrant(groupJoinGrantSubject(groupId), timestamp)) {
       console.warn('[835] child_group_join_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      logGuardianAnswerIn(SORTE, 'replay');
       return;
     }
     recordVerifiedGuardianAction(parentId, 'group_join_approval', 'approve_group_join', timestamp);
     // Without the stored yes nothing is acknowledged: the outbox keeps
     // delivering until it holds (**P16**).
-    if (!markGroupAdmittedByGuardian(groupId)) return;
+    if (!markGroupAdmittedByGuardian(groupId)) { logGuardianAnswerIn(SORTE, 'not_stored'); return; }
     const held = heldGroupInvitation(groupId);
     if (held) {
       const applied = await applyHeldGroupInvitation(held, { deviceId: identity.deviceId, displayName: ownShareableName() });
@@ -1918,16 +1994,27 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // whose invitation no longer applies takes it with it.
       retireHeldGroupInvitation(groupId, applied);
       if (applied) {
+        logGuardianAnswerIn(SORTE, 'applied');
         setChatListVersion((v) => v + 1);
         showFlashToast(`${guardianDid(parentId)} zugestimmt — du bist jetzt in der Gruppe „${applied.name}".`, 'green', { durationMs: 5000 });
+      } else {
+        // The invitation was held but produced no group. Nothing at all is
+        // shown for this, by decision — and a person who reports „nothing
+        // happens" is very likely standing exactly here.
+        logGuardianAnswerIn(SORTE, 'apply_null');
       }
+    } else {
+      logGuardianAnswerIn(SORTE, 'no_held_invitation');
     }
     // No held invitation (storage did not take it, or this device never held
     // it): the stored yes lets the next invitation or group message create the
     // group. Nothing to show until then — a toast would promise a group that is
     // not there yet.
     if (localWriteRejections() === rejectionsAtStart) {
+      logGuardianAnswerIn(SORTE, 'acked');
       void sendGuardianDeliveryAck(identity, parentId, groupJoinDeliveryKey(groupId));
+    } else {
+      logGuardianAnswerIn(SORTE, 'not_acked');
     }
   };
 
@@ -1941,25 +2028,29 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
    * group comes into being and is announced.
    */
   const handleChildGroupCreateApproved: ChildActionHandlers['handleChildGroupCreateApproved'] = async (msg) => {
-    if (!identity) return;
+    const SORTE = 'child_group_create_approved'; // 2170: siehe applyApprovedContact
+    if (!identity) { logGuardianAnswerIn(SORTE, 'no_identity'); return; }
     if (isChildSelfDetermined()) {
       console.warn('[987] child_group_create_approved verworfen — ab FSK 12 legt das Kind seine Gruppen selbst an');
+      logGuardianAnswerIn(SORTE, 'self_determined');
       return;
     }
     const rejectionsAtStart = localWriteRejections(); // 1445: siehe applyApprovedContact
     const requestId = typeof msg.request_id === 'string' ? msg.request_id : null;
     const digest = typeof msg.content_digest === 'string' ? msg.content_digest : null;
-    if (!requestId || !digest) return;
+    if (!requestId || !digest) { logGuardianAnswerIn(SORTE, 'no_subject'); return; }
     const parentId = typeof msg.parent_id === 'string' ? msg.parent_id : null;
     const signature = typeof msg.signature === 'string' ? msg.signature : null;
     const timestamp = typeof msg.timestamp === 'string' ? msg.timestamp : null;
-    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) return;
+    if (typeof msg.child_id === 'string' && msg.child_id !== identity.deviceId) { logGuardianAnswerIn(SORTE, 'not_for_me'); return; }
     if (!parentId || !signature || !timestamp) {
       console.warn('[1730o] child_group_create_approved ohne Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'unsigned');
       return;
     }
     if (!getVerwalter().includes(parentId) || !isVerwalterConfirmedByServer()) {
       console.warn('[1730o] child_group_create_approved von Nicht-Verwalter verworfen');
+      logGuardianAnswerIn(SORTE, getVerwalter().includes(parentId) ? 'guardian_not_confirmed' : 'not_my_guardian');
       return;
     }
     const fallback = (msg?.parent_public_key_jwk && typeof msg.parent_public_key_jwk === 'object')
@@ -1967,15 +2058,18 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const guardianKey = await resolveGuardianPublicKey(parentId, fallback);
     if (!guardianKey) {
       console.warn('[1730o] Verwalter-Public-Key nicht auflösbar — Anlege-Zusage verworfen');
+      logGuardianAnswerIn(SORTE, 'no_guardian_key');
       return;
     }
     const dataToVerify = groupCreateApprovalSignedData(identity.deviceId, requestId, digest, timestamp);
     if (!(await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify))) {
       console.warn('[1730o] child_group_create_approved mit ungültiger Signatur verworfen');
+      logGuardianAnswerIn(SORTE, 'bad_signature');
       return;
     }
     if (!admitGuardianGrant(groupCreateGrantSubject(requestId), timestamp)) {
       console.warn('[835] child_group_create_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
+      logGuardianAnswerIn(SORTE, 'replay');
       return;
     }
     const held = heldGroupCreation(requestId);
@@ -1986,6 +2080,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       const own = await groupCreationDigest(held.name, held.members.map((m) => m.deviceId));
       if (own !== digest) {
         console.warn('[1730o] child_group_create_approved für eine andere Liste — nichts angelegt');
+        logGuardianAnswerIn(SORTE, 'other_list');
         return;
       }
       recordVerifiedGuardianAction(parentId, 'group_create_approval', 'approve_group_create', timestamp);
@@ -1993,7 +2088,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // must find nothing, or it would create the group a second time. If the
       // store does not take the removal, nothing is created now — the yes
       // comes again (**P16**).
-      if (!dropHeldGroupCreation(requestId)) return;
+      if (!dropHeldGroupCreation(requestId)) { logGuardianAnswerIn(SORTE, 'not_stored'); return; }
       let meta;
       try {
         meta = await createGroupWithCard({
@@ -2005,6 +2100,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // Not created: the wish goes back where it stood, and without an
         // acknowledgement the yes comes again.
         console.error('[1730o] Gruppe nach Zusage nicht angelegt:', err);
+        logGuardianAnswerIn(SORTE, 'apply_null');
         holdGroupCreation(held);
         return;
       }
@@ -2015,13 +2111,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       markGroupAdmittedByGuardian(meta.id);
       window.dispatchEvent(new CustomEvent(GROUP_CREATED_BY_APPROVAL_EVENT, { detail: { groupId: meta.id } }));
       setChatListVersion((v) => v + 1);
+      logGuardianAnswerIn(SORTE, 'applied');
       showFlashToast(`${guardianDid(parentId)} zugestimmt — die Gruppe „${meta.name}" ist angelegt.`, 'green', { durationMs: 5000 });
+    } else {
+      logGuardianAnswerIn(SORTE, 'no_held_invitation');
     }
     // No held wish: the child took it back, or this yes already created the
     // group. Either way there is nothing to create — acknowledged, so the
     // guardian's outbox stops.
     if (localWriteRejections() === rejectionsAtStart) {
+      logGuardianAnswerIn(SORTE, 'acked');
       void sendGuardianDeliveryAck(identity, parentId, groupCreateDeliveryKey(requestId));
+    } else {
+      logGuardianAnswerIn(SORTE, 'not_acked');
     }
   };
 

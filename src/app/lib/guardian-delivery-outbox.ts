@@ -39,7 +39,8 @@ import {
   type SigningKey,
 } from "@/app/auth/crypto";
 import { loadIdentity, getSigningKey, type UserIdentity } from "@/app/auth/identity";
-import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { readLocalList, placeLocalList, localKey, type LocalPlacement } from "@/app/lib/local-store";
+import { deliveryKind, logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import type { ExpiryRule } from "@/app/lib/delivery-pipeline";
 import {
@@ -124,12 +125,32 @@ export function loadGuardianDeliveries(): GuardianDeliveryItem[] {
  * findet der Backoff-Treiber sie diese Sitzung über weiter, und
  * `hasGuardianDeliveries()` meldet nicht fälschlich „nichts offen".
  */
-function save(list: GuardianDeliveryItem[]): boolean {
-  const ok = writeLocalList(KEY, list);
+function save(list: GuardianDeliveryItem[]): LocalPlacement {
+  const platz = placeLocalList(KEY, list);
   if (typeof window !== "undefined") {
     try { window.dispatchEvent(new Event(GUARDIAN_DELIVERIES_CHANGED_EVENT)); } catch { /* noop */ }
   }
-  return ok;
+  return platz;
+}
+
+/**
+ * 2170: For how many of this child's OTHER devices the same thing is held right
+ * now — the one number the probe carries ({@link logGuardianAnswerOut}).
+ *
+ * The delivery key is per SUBJECT and not per device (`groupjoin:<groupId>`),
+ * so counting the entries under it counts devices. It is the answer to the
+ * question a guardian cannot otherwise ask: he confirms on his screen, and his
+ * child holds two devices — did the yes go to the one being used? Since the
+ * request carries the device it came FROM (`req.childId` in `FamilyTab.tsx`),
+ * the answer today is „one", and this line is what makes that readable instead
+ * of guessable (**A17**).
+ *
+ * A count, never an identifier (**R2**): whose devices they are is not in it.
+ */
+function heldDeviceCount(key: string): number {
+  const devices = new Set<string>();
+  for (const item of loadGuardianDeliveries()) if (item.key === key) devices.add(item.childId);
+  return devices.size;
 }
 
 /** 1707: Feuert, wenn sich die gehaltenen Zustellungen geändert haben. */
@@ -191,7 +212,18 @@ export function enqueueGuardianDelivery(
     (i) => !(i.childId === childId && i.key === key),
   );
   list.push({ childId, key, message, createdAt: Date.now() });
-  return save(list);
+  const platz = save(list);
+  // 1885k's lesson, on this side of the bridge: `false` from the key store is
+  // not „lies nowhere". Did the catch-up shelf take it, the yes IS waiting and
+  // the backoff driver finds it — the probe has to say that and not the
+  // opposite (**P14**). The RETURN value stays the narrow question it always
+  // was (`stored`), because the guardian's screen hangs on it.
+  logGuardianAnswerOut(
+    deliveryKind(message),
+    platz === "stored" ? "queued" : platz === "shelved" ? "queued_on_shelf" : "refused_not_stored",
+    heldDeviceCount(key),
+  );
+  return platz === "stored";
 }
 
 /** Entfernt eine gehaltene Zustellung (auf Quittung des Kindes). */
@@ -234,13 +266,16 @@ export function dropSupersededGuardianDelivery(childId: string, key: string, atI
   const at = Date.parse(atIso);
   if (!childId || !key || !Number.isFinite(at)) return false;
   const list = loadGuardianDeliveries();
+  const raeumte: string[] = [];
   const next = list.filter((i) => {
     if (i.childId !== childId || i.key !== key) return true;
     const held = Date.parse(typeof i.message.timestamp === "string" ? i.message.timestamp : "");
-    return !(Number.isFinite(held) && held <= at);
+    if (Number.isFinite(held) && held <= at) { raeumte.push(deliveryKind(i.message)); return false; }
+    return true;
   });
   if (next.length === list.length) return false;
-  return save(next);
+  for (const kind of raeumte) logGuardianAnswerOut(kind, "superseded");
+  return save(next) === "stored";
 }
 
 /**
@@ -252,7 +287,15 @@ export function clearGuardianDeliveriesForChild(childId: string): void {
   if (!childId) return;
   const list = loadGuardianDeliveries();
   const next = list.filter((i) => i.childId !== childId);
-  if (next.length !== list.length) save(next);
+  if (next.length === list.length) return;
+  // The link was dissolved: everything still waiting for this child is given
+  // up, and never arrives. Without this line that is the quietest loss on the
+  // bridge — the yes simply stops existing (**P16**).
+  for (const item of list) {
+    if (item.childId !== childId) continue;
+    logGuardianAnswerOut(deliveryKind(item.message), "given_up");
+  }
+  save(next);
 }
 
 /** Stellt eine gehaltene Zustellung ans Kind (best-effort). */
@@ -275,11 +318,18 @@ function relayDelivery(item: GuardianDeliveryItem): void {
  * guardian's signature themselves.
  */
 function deliverToChild(childId: string, message: Record<string, unknown>): void {
+  // 2170: what the probe may honestly write differs BETWEEN the two ways, and
+  // saying „sent" for both would be the diagnostic line that names its own
+  // layer instead of the wire. Over this device's own proven connection we know
+  // whether the frame really went out; the relay is best-effort and opens its
+  // own socket, so all this layer can say is that the package was handed over.
   if (message.type === "child_profile_sync") {
-    sendChildProfileSyncViaServer(childId, message);
+    const raus = sendChildProfileSyncViaServer(childId, message);
+    logGuardianAnswerOut(deliveryKind(message), raus ? "sent_over_own_link" : "not_sent_no_link");
     return;
   }
   relayToInbox(childId, message);
+  logGuardianAnswerOut(deliveryKind(message), "handed_to_relay");
 }
 
 export function sendChildProfileSyncViaServer(childId: string, message: Record<string, unknown>): boolean {
@@ -480,10 +530,17 @@ export async function flushGuardianDeliveries(forChildId?: string): Promise<void
       if (item.message.type === "child_settings_update") {
         const { markChildDeviceForResend } = await import("@/app/lib/child-settings-resend");
         if (!markChildDeviceForResend(item.childId)) continue;
+        logGuardianAnswerOut(deliveryKind(item.message), "stale_resend_marked");
       }
+      // Dropped because its own signature no longer verifies — for everything
+      // but a setting that is the end of this yes, and nothing else says so.
+      logGuardianAnswerOut(deliveryKind(item.message), "stale_dropped");
       removeGuardianDeliveryIfUnchanged(item.childId, item.key, item.createdAt);
       continue;
     }
+    // `resent` before the handing over, so the two lines read as what they are:
+    // this is the backoff driver coming round again, and THAT is what it did.
+    logGuardianAnswerOut(deliveryKind(item.message), "resent", heldDeviceCount(item.key));
     relayDelivery(item);
   }
 }
@@ -548,14 +605,26 @@ export async function handleGuardianDeliveryAck(msg: {
   const signature = typeof msg?.signature === "string" ? msg.signature : null;
   const timestamp = typeof msg?.timestamp === "string" ? msg.timestamp : null;
   if (!childId || !key) return;
-  if (!childJwk || !signature || !timestamp) {
-    console.warn("[483h] guardian_delivery_ack ohne Signatur verworfen");
-    return;
-  }
+  // 2170: WHICH kind an acknowledgement belongs to is only known from the held
+  // delivery — the receipt itself carries the key, and the key never travels
+  // into the probe. So the kind is read where it stands, and where nothing
+  // stands there is nothing to name.
   const held = loadGuardianDeliveries().find(
     (i) => i.childId === childId && i.key === key,
   );
-  if (!held) return;
+  const kind = held ? deliveryKind(held.message) : "?";
+  if (!childJwk || !signature || !timestamp) {
+    console.warn("[483h] guardian_delivery_ack ohne Signatur verworfen");
+    logGuardianAnswerOut(kind, "ack_unsigned");
+    return;
+  }
+  if (!held) {
+    // Nothing is held under this key any more: an acknowledgement that came
+    // twice, or one for something already cleared. Harmless, and the only line
+    // that distinguishes it from „the receipt never came".
+    logGuardianAnswerOut(kind, "ack_unknown");
+    return;
+  }
   // 1949: THE one door for „does this key belong to this id" — the raw
   // `derived !== childId` that stood here read a pure FORMAT difference (an
   // `AC-` stock id carries the same 12 hash bytes in upper-case groups) as a
@@ -564,6 +633,7 @@ export async function handleGuardianDeliveryAck(msg: {
   // the ONLY routine clearing path — there it would have hung silently forever.
   if (!(await isKeySelfCertifying(childId, childJwk))) {
     console.warn("[483h] guardian_delivery_ack: fremder Schlüssel unter der Kind-Kennung — Quittung verworfen");
+    logGuardianAnswerOut(kind, "ack_foreign_key");
     return;
   }
   const valid = await verifyAnyIdentitySignature(
@@ -573,13 +643,18 @@ export async function handleGuardianDeliveryAck(msg: {
   );
   if (!valid) {
     console.warn("[483h] guardian_delivery_ack mit ungültiger Signatur verworfen");
+    logGuardianAnswerOut(kind, "ack_bad_signature");
     return;
   }
   const ackTime = Date.parse(timestamp);
   if (Number.isFinite(ackTime) && ackTime < held.createdAt) {
     console.warn("[483h] guardian_delivery_ack: Zeitstempel vor aktueller Zustellung — Replay verworfen");
+    logGuardianAnswerOut(kind, "ack_replay");
     return;
   }
+  // The one proof that the yes ARRIVED — counted BEFORE the removal, so the
+  // number says how many devices were still waiting when this one answered.
+  logGuardianAnswerOut(kind, "acked", heldDeviceCount(key));
   removeGuardianDelivery(childId, key);
 }
 
