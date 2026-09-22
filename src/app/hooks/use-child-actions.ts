@@ -13,7 +13,8 @@ import { verifyAnyIdentitySignature, signData } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
-import { applyGuardianSettingEncrypted, childSettingToastText } from "@/app/lib/guardian-settings";
+import { applyGuardianSettingEncrypted, applyGuardianSafeState, childSettingToastText } from "@/app/lib/guardian-settings";
+import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting } from "@/app/lib/guardian-setting-unreadable";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
@@ -1164,15 +1165,30 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         fskLevel: msg.fsk_level,
         guardianKeyFallback: (msg.guardian_public_key_jwk && typeof msg.guardian_public_key_jwk === 'object')
           ? msg.guardian_public_key_jwk as JsonWebKey : null,
+        // 1979f: the format and the frozen head — so a package from a newer app
+        // reads as „too old here", not as „forged".
+        format: msg.format,
+        headSignature: msg.head_signature,
+        headDevices: msg.head_devices,
       }, resolveGuardianPublicKey);
+      if (urteil.reason === 'newer-format') {
+        // Genuine, but this app cannot check or read its value. Kept for the
+        // updated app, the safe state meanwhile, no acknowledgement — the
+        // guardian keeps seeing „not arrived yet", and learns nothing more.
+        logGuardianAnswerIn(SORTE, 'kept', urteil.reason);
+        keepUnreadableGuardianSetting(kategorie, guardianId, tsVerw, msg);
+        applyGuardianSafeState(kategorie, guardianId);
+        return;
+      }
       if (!urteil.ok) {
         console.warn('[1301i] child_settings_update nicht übernommen —', urteil.reason);
         logGuardianAnswerIn(SORTE, 'refused', urteil.reason);
         return;
       }
-      // 1375h: Der Verlaufs-Eintrag hing schon immer an genau dieser Prüfung —
-      // jetzt hängt die Übernahme daran mit, und beides steht an einer Stelle.
-      recordVerifiedGuardianAction(guardianId, kategorie, 'update', tsVerw);
+      // 1979f: Der Verlaufs-Eintrag steht erst NACH der Übernahme, und nur wenn
+      // sie wirklich geschah (`uebernimmEinstellung`). Vorher stand er hier, vor
+      // der Übernahme — ein Paket mit einem unbekannten Wert kam durch die
+      // Prüfung, wurde nicht übernommen und stand trotzdem im Verlauf (1979b).
       uebernimmEinstellung();
       // Erst jetzt die Oberfläche anstoßen: `detail` ist der rohe Rahmen, und
       // solange der nicht belegt ist, darf er auch keine Anzeige bewegen.
@@ -1194,7 +1210,23 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // gehaltene Zustellung sicher gelöscht wird und nicht endlos nachkommt.
           // 2170: the kind spelled out, not `SORTE` — that one lives in the async
           // block above, and this runs in a function declaration beside it.
+          // 1979f: verified, but this app does not know the category or the
+          // value — kept for the updated app, safe state meanwhile, and neither
+          // an acknowledgement nor a history entry: neither would be true.
+          if (result.unknown) {
+            logGuardianAnswerIn('child_settings_update', 'kept', 'unknown');
+            keepUnreadableGuardianSetting(kategorie, guardianId, tsVerw, msg);
+            applyGuardianSafeState(kategorie, guardianId);
+            return;
+          }
           logGuardianAnswerIn('child_settings_update', result.applied ? 'applied' : 'apply_null');
+          if (result.applied && !result.ignored) {
+            // 1375h: der Verlaufs-Eintrag des Kindes — jetzt erst, wo die
+            // Einstellung wirklich gilt (1979f). Und was hier für diese Kategorie
+            // noch unlesbar lag, ist damit überholt.
+            recordVerifiedGuardianAction(guardianId, kategorie, 'update', tsVerw);
+            dropUnreadableGuardianSetting(kategorie);
+          }
           if (result.applied && identity && guardianId) {
             logGuardianAnswerIn('child_settings_update', 'acked');
             void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));

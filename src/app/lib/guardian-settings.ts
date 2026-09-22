@@ -103,9 +103,39 @@ export interface GuardianApplyResult {
   applied: boolean;
   changed: boolean;
   ignored?: boolean;
+  /**
+   * 1979f: NOT applied because this app does not understand it — a category it
+   * does not know, a value outside the set it knows, a value that does not
+   * parse. Usually a newer app sent it (**P18**). Separate from a plain
+   * `applied: false` (storage refused, envelope not ours), which is retried as
+   * it is: this one is kept, answered with the safe state, and its person is
+   * told that an update resolves it.
+   */
+  unknown?: boolean;
 }
 
 const NOT_APPLIED: GuardianApplyResult = { applied: false, changed: false };
+/** 1979f: not applied because not understood (see `unknown`). */
+const NOT_UNDERSTOOD: GuardianApplyResult = { applied: false, changed: false, unknown: true };
+
+/**
+ * 1979f: What stands while a guardian setting of this category is waiting that
+ * this app cannot read. Leaving it out must not leave the child freer than the
+ * guardian can have meant (**P18**, last section) — so each category with a
+ * stricter end gets that end, in the payload form `applyGuardianSetting` takes.
+ * Missing on purpose: `language`, `start_screen`, `notifications` and
+ * `quiet_hours` have no stricter end; `calls` has its truth on the server
+ * (`calls_enabled`, re-read at every start) and reaches the device on that
+ * path whatever the format.
+ */
+export const GUARDIAN_SAFE_STATE: Readonly<Record<string, string>> = {
+  allow_links: "false",
+  room_likes: "false",
+  space_search: "false",
+  world: "off",
+  visible_spaces: "[]",
+  fsk: "0",
+};
 /** Quittiert, aber bewusst nicht übernommen (siehe `ignored`). */
 const ACKED_ONLY: GuardianApplyResult = { applied: true, changed: false, ignored: true };
 
@@ -145,6 +175,19 @@ export function applyGuardianSetting(
   return result;
 }
 
+/**
+ * 1979f: Puts the category into its safe state ({@link GUARDIAN_SAFE_STATE})
+ * while a setting of it waits that this app cannot read. Goes through the
+ * ordinary apply, so it counts as the guardian's (lock hint included) and
+ * nothing applies from 12 on. `null` = the category has no stricter end, or
+ * this app does not know it at all.
+ */
+export function applyGuardianSafeState(kategorie: string, guardianId?: string): GuardianApplyResult | null {
+  const safe = Object.prototype.hasOwnProperty.call(GUARDIAN_SAFE_STATE, kategorie) ? GUARDIAN_SAFE_STATE[kategorie] : undefined;
+  if (safe === undefined) return null;
+  return applyGuardianSetting(kategorie, safe, guardianId);
+}
+
 /** Reine Übernahme ohne Merker-Pflege — der Kern von {@link applyGuardianSetting}. */
 function applyGuardianSettingValue(kategorie: string, payload: string): GuardianApplyResult {
   try {
@@ -166,7 +209,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
     switch (kategorie) {
       case "language": {
         const code = (payload ?? "").trim();
-        if (!LANGUAGE_CODES.has(code)) return NOT_APPLIED;
+        if (!LANGUAGE_CODES.has(code)) return NOT_UNDERSTOOD;
         const changed = localStorage.getItem("aregoland_language") !== code;
         writeLocal(LANGUAGE_KEY, code);
         // Card 0.30: lädt die Sprache nach (einmal, dann bleibt sie auf dem
@@ -179,7 +222,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       }
       case "start_screen": {
         const screen = (payload ?? "").trim();
-        if (!(START_SCREENS as readonly string[]).includes(screen)) return NOT_APPLIED;
+        if (!(START_SCREENS as readonly string[]).includes(screen)) return NOT_UNDERSTOOD;
         const changed = localStorage.getItem("aregoland_start_screen") !== screen;
         writeLocal(START_SCREEN_KEY, screen);
         window.dispatchEvent(new Event("aregoland-start-screen-changed"));
@@ -187,7 +230,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       }
       case "notifications": {
         const parsed = JSON.parse(payload);
-        if (!parsed || typeof parsed !== "object") return NOT_APPLIED;
+        if (!parsed || typeof parsed !== "object") return NOT_UNDERSTOOD;
         const next: ChildNotifSettings = {
           push: !!parsed.push,
           messages: !!parsed.messages,
@@ -219,7 +262,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // schreibt in den separaten Verwalter-Schlüssel und stößt die Hintergrund-
         // Synchronisation (Android-Hülle / Service-Worker) an.
         const parsed = JSON.parse(payload);
-        if (!parsed || typeof parsed !== "object") return NOT_APPLIED;
+        if (!parsed || typeof parsed !== "object") return NOT_UNDERSTOOD;
         const settings: QuietHoursSettings = {
           enabled: !!parsed.enabled,
           windows: Array.isArray(parsed.windows) ? parsed.windows : [],
@@ -234,7 +277,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // Kind hat danach keine Whitelist mehr. Ohne diesen Weg bliebe nach dem
         // ersten Anfassen für immer eine Liste stehen.
         const parsed = JSON.parse(payload);
-        if (parsed !== null && !Array.isArray(parsed)) return NOT_APPLIED;
+        if (parsed !== null && !Array.isArray(parsed)) return NOT_UNDERSTOOD;
         const nextIds = parsed === null ? null : parsed.filter((x: unknown): x is string => typeof x === "string");
         const prevIds = loadVisibleSpaceIds();
         const changed = prevIds === null || nextIds === null
@@ -255,7 +298,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // (JSON {level, ts}); ältere/in-flight-Aufträge kommen noch als blanke
         // Stufe ("0"/"6") ohne Zeitstempel.
         const order = parseGuardianFskPayload(payload);
-        if (!order) return NOT_APPLIED;
+        if (!order) return NOT_UNDERSTOOD;
         const nextLevel = order.level;
         // 694 (Aras-Grundsatz): Ab FSK 12 greift KEIN Verwalter-FSK-Auftrag mehr —
         // weder alt noch frisch. Das (später EUDI-verbürgte) Alter des Kindes
@@ -300,7 +343,11 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // Kind-Konten per Default aus; der Verwalter schaltet sie hier bewusst
         // frei ("true") oder wieder zu. Gelesen von areChildRoomLikesBlocked()
         // (child-lock); das Event hält den Haus-Feed live (SpacesScreen).
-        const enabled = (payload ?? "").trim() === "true";
+        // 1979f: only the two values it knows — a third one from a newer app is
+        // not quietly read as „off" and acknowledged as if it had arrived.
+        const raw = (payload ?? "").trim();
+        if (raw !== "true" && raw !== "false") return NOT_UNDERSTOOD;
+        const enabled = raw === "true";
         const changed = (localStorage.getItem("aregoland_child_room_likes") === "true") !== enabled;
         writeLocal(CHILD_ROOM_LIKES_KEY, enabled ? "true" : "false");
         window.dispatchEvent(new Event("aregoland-room-likes-changed"));
@@ -313,7 +360,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // Event hält Sicherheit-Seite + Link-Renderer live. Reine Anzeige-Regel,
         // kein Server — das Kind kann den Schalter nicht selbst umlegen.
         const raw = (payload ?? "").trim();
-        if (raw !== "true" && raw !== "false") return NOT_APPLIED;
+        if (raw !== "true" && raw !== "false") return NOT_UNDERSTOOD;
         const enabled = raw === "true";
         const changed = (localStorage.getItem(CHILD_ALLOW_LINKS_KEY) === "true") !== enabled;
         writeLocal(CHILD_ALLOW_LINKS_KEY, enabled ? "true" : "false");
@@ -328,7 +375,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // aus). Ab FSK 12 verschwindet der Hebel (loadChildWorldMode() liefert
         // dann "on") — das echte Alter bestimmt, kein Verwalter-Eingriff mehr.
         const mode = (payload ?? "").trim();
-        if (mode !== "on" && mode !== "limited" && mode !== "off") return NOT_APPLIED;
+        if (mode !== "on" && mode !== "limited" && mode !== "off") return NOT_UNDERSTOOD;
         const prev = localStorage.getItem("aregoland_child_world_mode") ?? "on";
         const changed = prev !== mode;
         writeLocal(CHILD_WORLD_MODE_KEY, mode);
@@ -348,7 +395,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // läuft und den der Server gar nicht sieht. Den Grundstand (auch nach
         // Neuinstallation) holt der Boot-`/whoami` in App.tsx.
         const raw = (payload ?? "").trim();
-        if (raw !== "true" && raw !== "false") return NOT_APPLIED;
+        if (raw !== "true" && raw !== "false") return NOT_UNDERSTOOD;
         const enabled = raw === "true";
         // Nie zugestellt → galt bisher als erlaubt (Server-Default 1).
         const changed = (loadChildCallsEnabled() ?? true) !== enabled;
@@ -371,7 +418,7 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
         // Reine Anzeige-Regel, kein Schutzversprechen (S7): der Schutz sitzt im
         // Stufenfilter und in der Beitritts-Zustimmung.
         const raw = (payload ?? "").trim();
-        if (raw !== "true" && raw !== "false") return NOT_APPLIED;
+        if (raw !== "true" && raw !== "false") return NOT_UNDERSTOOD;
         const enabled = raw === "true";
         const changed = (localStorage.getItem(CHILD_SPACE_SEARCH_KEY) !== "false") !== enabled;
         writeLocal(CHILD_SPACE_SEARCH_KEY, enabled ? "true" : "false");
@@ -381,10 +428,10 @@ function applyGuardianSettingValue(kategorie: string, payload: string): Guardian
       // 569a: case "call_diagnostics"/"diagnostics" entfernt — das Kind schaltet
       // die Diagnose auf seinem eigenen Gerät selbst (kein Verwalter-Zwang).
       default:
-        return NOT_APPLIED;
+        return NOT_UNDERSTOOD;
     }
   } catch {
-    return NOT_APPLIED;
+    return NOT_UNDERSTOOD;
   }
 }
 

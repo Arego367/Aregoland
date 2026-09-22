@@ -6012,6 +6012,18 @@ SMOKE_TESTS=(
   # Warte-Zahl ohne Merker / „null" nicht gebaut / unvollstaendiger Bau raeumt
   # den Merker / Sende-Weg merkt nicht vor / gescheiterter POST nicht gehalten.
   tests/guardian-setting-held-until-sent.smoke.mjs
+  # EIN PAKET, DAS DIESE FASSUNG NICHT ANWENDEN KANN, IST KEINE FAELSCHUNG
+  # (1979f, P18, S13). Gemessen 1979b: jede Kind-App vor 1855a lehnte jede
+  # Einstellung als `bad-signature` ab — nur in der Konsole, kein Wort beim Kind;
+  # und ein Paket mit unbekanntem Wert stand im Verlauf, obwohl es nicht galt.
+  # Jetzt: Format-Nummer + eingefrorener Kopf; neueres Format mit echtem Kopf und
+  # unbekannter Wert/Kategorie werden gehalten (sicherer Zustand, keine Quittung,
+  # kein Verlaufs-Eintrag), gefaelschter Kopf bleibt abgelehnt. Echte Pakete aus
+  # der Outbox des Verwalters, echter `handleChildSettingsUpdate`.
+  # Rot gegen f9c95019 (11 Halte). 5 Mutanten je an IHREM Halt gefangen:
+  # Geraete-Liste des Kopfs ungeprueft / kein sicherer Zustand / Verlauf vor der
+  # Uebernahme / Unbekanntes nicht gehalten / neueres Format als Absage.
+  tests/guardian-setting-newer-format.smoke.mjs
   # WAS EIN VERWALTER SETZT, SIEHT JEDER VERWALTER — UEBER DAS KIND (1707,
   # S1/S13/S17/P16/R6). Zwei bestaetigte Verwalter konnten am Server alles gleich,
   # aber keiner sah, was der andere gesetzt hatte: Name, Einstellungen,

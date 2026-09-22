@@ -52,6 +52,7 @@ import {
 import { markPendingChildLinkDeclined, clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { flushGuardianDeliveries, handleGuardianDeliveryAck } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend } from "@/app/lib/child-settings-resend";
+import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import {
   loadSubscriptions as loadCalendarSubscriptions,
   clearChildSubscriptions,
@@ -433,6 +434,10 @@ export function useInboxListener(args: InboxListenerArgs) {
         // haben — ein Verwalter, der die letzte Meldung verpasst hat, weil er
         // nicht erreichbar war, bekommt sie so, sobald beide da sind.
         scheduleChildGuardianStateSend('connect');
+        // 1979f: Was ein Verwalter geschickt hat und diese Fassung nicht lesen
+        // konnte, läuft noch einmal durch dieselbe Tür — nach einem Update wird
+        // es so übernommen, auch wenn der Verwalter gerade nicht online ist.
+        replayUnreadableGuardianSettings((frame) => child.handleChildSettingsUpdate(frame));
       }
 
       // Aufgabe 1082 / 155j (Option B): Community-Kalender-Abos werden NICHT mehr

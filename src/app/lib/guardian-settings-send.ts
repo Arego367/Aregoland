@@ -23,7 +23,12 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/guardian-grant-signing";
+import {
+  guardianSettingSignedData,
+  guardianSettingFskField,
+  guardianSettingHeadSignedData,
+  GUARDIAN_SETTING_FORMAT,
+} from "@/app/lib/guardian-grant-signing";
 import { getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
@@ -132,6 +137,16 @@ export async function sendGuardianSettingToChildDevices(
   // Einstellung nach dem Geräte-Abgleich mehrfach in seinem Verlauf. Die
   // Unterschrift bleibt je Gerät eigen (die Kind-Kennung steckt mit drin).
   const ts = at && Number.isFinite(Date.parse(at)) ? at : new Date().toISOString();
+  // 1979f: the frozen head, signed once for all target devices and only when a
+  // package really goes out (see `guardianSettingHeadSignedData`).
+  let headSignature: string | null = null;
+  const headFor = async (): Promise<string> => {
+    headSignature ??= await signData(
+      getSigningKey(identity),
+      guardianSettingHeadSignedData(childDeviceIds, GUARDIAN_SETTING_FORMAT, kategorie, ts),
+    );
+    return headSignature;
+  };
   for (const childId of childDeviceIds) {
     try {
       let payloadEncrypted = '';
@@ -193,6 +208,11 @@ export async function sendGuardianSettingToChildDevices(
         signature: sig,
         timestamp: ts,
         ...(fskLevel ? { fsk_level: extra?.fsk_level } : {}),
+        // 1979f: which format this package is in, and the head an app too old
+        // for it can still check — so it can tell „too old" from „forged".
+        format: GUARDIAN_SETTING_FORMAT,
+        head_signature: await headFor(),
+        head_devices: [...childDeviceIds],
       });
     } catch (err) {
       console.error('child-settings/update Netzwerkfehler:', err);

@@ -210,6 +210,37 @@ export function guardianSettingSignedData(
 }
 
 /**
+ * 1979f: Which signed string and which value shapes a guardian setting package
+ * uses. Whoever changes {@link guardianSettingSignedData} or the shape of a
+ * value raises this number — an older child app then recognises „I am too
+ * old" instead of „forged" (**P18**). A package without it is format 1.
+ */
+export const GUARDIAN_SETTING_FORMAT = 1;
+
+/**
+ * 1979f: The HEAD of a guardian setting — FROZEN, it may never change. It is the
+ * one thing an app older than the package can still verify: that this guardian
+ * really set this category at this time, in a format the app does not know.
+ * It says nothing about the value, so nothing is ever applied from it; it only
+ * separates a newer package from a forged one. The format is inside, so a
+ * forger cannot lift a genuine format-1 head into „newer".
+ *
+ * ONE head per sending, over all target devices (sorted, comma-joined — device
+ * ids never carry a comma), not one per device: on a passkey or keystore
+ * account every signature is a fingerprint prompt, and a second one per device
+ * would double them (**P13**). The receiving device checks that its own id is
+ * in the list, so a head cannot be carried to another child.
+ */
+export function guardianSettingHeadSignedData(
+  childDeviceIds: readonly string[],
+  format: number,
+  kategorie: string,
+  timestamp: string,
+): string {
+  return "guardian_setting_head|" + format + "|" + kategorie + "|" + timestamp + "|" + [...childDeviceIds].sort().join(",");
+}
+
+/**
  * Die Stufe, wie sie in {@link guardianSettingSignedData} steht: fehlt sie
  * (`undefined`/`null`), zählt sie als leer, sonst als Text — `6` und `"6"` sind
  * derselbe Wert. Sender, Kind und Server rechnen sie auf dieselbe Weise, egal

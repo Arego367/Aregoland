@@ -66,7 +66,12 @@
 
 import { getVerwalter } from "@/app/auth/identity";
 import { verifyAnyIdentitySignature } from "@/app/auth/crypto";
-import { guardianSettingSignedData, guardianSettingFskField } from "@/app/lib/guardian-grant-signing";
+import {
+  guardianSettingSignedData,
+  guardianSettingFskField,
+  guardianSettingHeadSignedData,
+  GUARDIAN_SETTING_FORMAT,
+} from "@/app/lib/guardian-grant-signing";
 import { admitGuardianGrant, settingGrantSubject } from "@/app/lib/guardian-grant-ledger";
 
 /** Warum eine Einstellung übernommen bzw. verworfen wurde — für Prüfläufe und Diagnose. */
@@ -82,7 +87,16 @@ export type GuardianSettingAdmissionReason =
   /** Die Unterschrift geht nicht auf. */
   | "bad-signature"
   /** Älter als der zuletzt verarbeitete Stand dieser Kategorie. */
-  | "replay";
+  | "replay"
+  /**
+   * 1979f: A genuine package in a format newer than this app knows. Only its
+   * frozen head was checked (guardian, category, time, this device) — its value
+   * cannot be, so it is never applied. Not `ok`, but not forged either: the
+   * caller keeps it and tells its person that an update resolves it (**P18**).
+   */
+  | "newer-format"
+  /** 1979f: The format field is not a whole number ≥ 1 — nothing to check against. */
+  | "bad-format";
 
 export interface GuardianSettingAdmission {
   ok: boolean;
@@ -103,6 +117,11 @@ export interface GuardianSettingAdmissionInput {
   fskLevel: unknown;
   /** Der im Rahmen mitgeschickte Verwalter-Schlüssel — nur brauchbar, wenn er sich selbst zertifiziert. */
   guardianKeyFallback: JsonWebKey | null;
+  /** 1979f: `format` from the frame; missing = format 1 (everything sent before 1979f). */
+  format?: unknown;
+  /** 1979f: the frozen head signature and the devices it covers. */
+  headSignature?: unknown;
+  headDevices?: unknown;
 }
 
 /**
@@ -127,8 +146,35 @@ export async function admitGuardianSetting(
   // und nicht aus dem Rahmen kommt.
   if (!getVerwalter().includes(guardianId)) return { ok: false, reason: "not-a-guardian" };
 
+  // 1979f: which format? Missing is 1; anything that is not a whole number ≥ 1
+  // cannot be checked against anything.
+  const format = input.format === undefined || input.format === null ? 1 : input.format;
+  if (typeof format !== "number" || !Number.isInteger(format) || format < 1) {
+    return { ok: false, reason: "bad-format" };
+  }
+
   const key = await resolveGuardianKey(guardianId, input.guardianKeyFallback);
   if (!key) return { ok: false, reason: "no-key" };
+
+  if (format > GUARDIAN_SETTING_FORMAT) {
+    // Newer than this app: only the frozen head can be checked. It has to name
+    // THIS device, or it was carried here from another child's package.
+    const devices = Array.isArray(input.headDevices)
+      ? input.headDevices.filter((x): x is string => typeof x === "string")
+      : [];
+    const headSig = typeof input.headSignature === "string" ? input.headSignature : "";
+    if (!headSig || !devices.includes(childDeviceId)) return { ok: false, reason: "bad-signature" };
+    const kopfEcht = await verifyAnyIdentitySignature(
+      key, headSig, guardianSettingHeadSignedData(devices, format, kategorie, timestamp),
+    ).catch(() => false);
+    if (!kopfEcht) return { ok: false, reason: "bad-signature" };
+    // The same replay ledger: a newer setting of this category wins over an
+    // older one, whichever of them this app can read.
+    if (!admitGuardianGrant(settingGrantSubject(kategorie), timestamp)) {
+      return { ok: false, reason: "replay" };
+    }
+    return { ok: false, reason: "newer-format" };
+  }
 
   const echt = await verifyAnyIdentitySignature(
     key, signature, guardianSettingSignedData(
