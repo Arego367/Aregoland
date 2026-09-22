@@ -6024,6 +6024,24 @@ SMOKE_TESTS=(
   # Geraete-Liste des Kopfs ungeprueft / kein sicherer Zustand / Verlauf vor der
   # Uebernahme / Unbekanntes nicht gehalten / neueres Format als Absage.
   tests/guardian-setting-newer-format.smoke.mjs
+  # WO DER ZUSTAND EINER SENDUNG STEHT (1979e/1979f, P16/P18, Cards 0.1.88 und
+  # 0.1.89). Gemessen 1979b/1979n: der Verwalter hob eine Sperre auf, beim Kind
+  # kam sie nicht an, und an der Stelle, an der er getippt hatte, aenderte sich
+  # NICHTS — ein anderer Kasten sagte „wartet", nannte einen Grund, der in
+  # jedem Lauf falsch war, und zaehlte das Geraet MIT Schluessel statt das ohne.
+  # Eine beantwortete Bitte flog im Moment des Tippens aus dem Postfach.
+  # Jetzt: die Marke haengt an der ZEILE (je Kategorie, nie je Geraet), „kein
+  # Schluessel" und „nicht quittiert" sind EIN Zustand, die beantwortete Bitte
+  # bleibt bis zur Quittung stehen, und der Satz beim Kind hat genau EINEN
+  # Platz — am Kasten oder in der Banner-Zeile, gelesen an der Kategorie.
+  # Die Liste der Kategorien mit Kasten wird gegen die echten Mounts in den
+  # .tsx-Dateien gemessen, in beide Richtungen.
+  # 90 Halte. 4 Mutanten je an IHREM Halt gefangen: Spanne aus der Marke
+  # gestrichen / Merker aus der Kategorie-Antwort gestrichen / Raeumer liest MIT
+  # Spanne (dann fliegt die frisch beantwortete Bitte im selben Atemzug weg) /
+  # Leer-Listen-Riegel aus dem Raeumer gestrichen (dann raeumt der erste
+  # Rendervorgang der Familien-Sicht jede beantwortete Karte weg).
+  tests/guardian-delivery-marks.smoke.mjs
   # WAS EIN VERWALTER SETZT, SIEHT JEDER VERWALTER — UEBER DAS KIND (1707,
   # S1/S13/S17/P16/R6). Zwei bestaetigte Verwalter konnten am Server alles gleich,
   # aber keiner sah, was der andere gesetzt hatte: Name, Einstellungen,

@@ -69,6 +69,40 @@ export type GuardianLockCategory =
   | "allow_links"
   | "space_search";
 
+/**
+ * 1979f: The categories at whose screen a lock-hint box stands — the nine of
+ * {@link GuardianLockCategory} that mount `GuardianLockNotice`, plus
+ * `visible_spaces`, whose box is `GuardianHiddenSpacesNotice`.
+ *
+ * That is the ONE question 0.1.89 asks of a guardian package this app cannot
+ * apply: is there a screen at which this state changes something? Stands here
+ * and not beside the mounts, because the BANNER needs the complement — a
+ * category with no box has no near place, so its sentence goes app-wide. Read
+ * off the category, never off the reason for the refusal.
+ *
+ * `space_search` is deliberately absent: it has no box today, so today it takes
+ * the banner. Add a box, add it here — `tests/guardian-lock-notice-mounts.smoke.mjs`
+ * measures this list against the mounts in the source and goes red on either
+ * half alone.
+ */
+export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = [
+  "language",
+  "start_screen",
+  "notifications",
+  "quiet_hours",
+  "visible_spaces",
+  "fsk",
+  "room_likes",
+  "world",
+  "calls",
+  "allow_links",
+];
+
+/** Does a lock-hint box stand at this category's screen? (See the list above.) */
+export function hasGuardianLockNotice(kategorie: string): boolean {
+  return (GUARDIAN_LOCK_NOTICE_CATEGORIES as readonly string[]).includes(kategorie);
+}
+
 interface GuardianLockRecord {
   /** Geräte-ID des Verwalters, der zuletzt gesetzt hat. Bleibt auf dem Gerät. */
   guardianId: string;

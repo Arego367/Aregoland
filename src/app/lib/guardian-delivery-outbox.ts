@@ -194,6 +194,52 @@ export function waitingGuardianDeliveries(
   return { devices, nextChangeInMs };
 }
 
+/**
+ * 1979e: WHICH held deliveries of these child devices are on their way — the
+ * dedupe keys, not a device count (0.1.88). One held delivery carries
+ * `setting:<kategorie>` / `calendar:<spaceId>` / … , one per subject, newest
+ * replacing older — so the key IS the Sendung, and the place it was made is
+ * the row that carries it.
+ *
+ * Several child devices are several recipients of ONE Sendung, which is why
+ * this collapses them: 0.1.68 settles it in one sentence — no „3 von 5", no
+ * names, no list on tap.
+ */
+export function waitingDeliveryKeys(
+  childDeviceIds: readonly string[],
+  keyPrefix: string,
+  now: number = Date.now(),
+): Set<string> {
+  const ids = new Set(childDeviceIds);
+  const keys = new Set<string>();
+  for (const item of loadGuardianDeliveries()) {
+    if (!ids.has(item.childId) || !item.key.startsWith(keyPrefix)) continue;
+    const age = now - (Number.isFinite(item.createdAt) ? item.createdAt : 0);
+    if (age >= GUARDIAN_DELIVERY_WAIT_GRACE_MS) keys.add(item.key);
+  }
+  return keys;
+}
+
+/**
+ * 1979e: Dieselbe Frage OHNE die Unterwegs-Spanne — welche Sendungen liegen
+ * hier überhaupt noch?
+ *
+ * Die Spanne gibt es, damit nach jedem Speichern nicht kurz eine Marke
+ * aufblitzt, die gleich wieder verschwindet (**P13**). An einer beantworteten
+ * BITTE gibt es nichts zu blitzen: die Karte wechselt einmal ihre Form und geht
+ * dann — und ob sie noch dasteht, hängt daran, ob das Ja noch hier liegt. Mit
+ * Spanne gelesen wäre eine frisch beantwortete Bitte 15 Sekunden lang
+ * „nicht mehr gehalten" und flöge sofort weg.
+ */
+export function heldDeliveryKeys(childDeviceIds: readonly string[], keyPrefix = ""): Set<string> {
+  const ids = new Set(childDeviceIds);
+  const keys = new Set<string>();
+  for (const item of loadGuardianDeliveries()) {
+    if (ids.has(item.childId) && item.key.startsWith(keyPrefix)) keys.add(item.key);
+  }
+  return keys;
+}
+
 export function hasGuardianDeliveries(): boolean {
   return loadGuardianDeliveries().length > 0;
 }

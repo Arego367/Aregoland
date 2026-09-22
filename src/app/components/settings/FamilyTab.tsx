@@ -1,7 +1,7 @@
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, AlertCircle, Hourglass, Users, UserCog } from "lucide-react";
+import { Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, AlertTriangle, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, Calendar, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Hourglass, Users, UserCog } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { isChildSelfDetermined, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
@@ -40,24 +40,29 @@ import {
   type PendingChildRequest,
   loadPendingChildCalendarRequests,
   removePendingChildCalendarRequest,
+  markPendingChildCalendarRequestAnswered,
   type PendingChildCalendarRequest,
   loadPendingChildSpaceJoinRequests,
   removePendingChildSpaceJoinRequest,
+  markPendingChildSpaceJoinRequestAnswered,
   type PendingChildSpaceJoinRequest,
   loadPendingChildFskRequests,
   removePendingChildFskRequest,
   type PendingChildFskRequest,
   loadPendingChildGroupJoinRequests,
   removePendingChildGroupJoinRequest,
+  markPendingChildGroupJoinRequestAnswered,
   type PendingChildGroupJoinRequest,
   loadPendingChildGroupCreateRequests,
   removePendingChildGroupCreateRequest,
+  markPendingChildGroupCreateRequestAnswered,
+  dropAnsweredChildRequests,
   type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
 import { approveCalendarSubscriptionForChild } from "@/app/lib/calendar-subscriptions";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
-import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, clearGuardianDeliveriesForChild, waitingGuardianDeliveries, waitingDeliveryKeys, contactDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import {
   loadChildDecisionLog,
   removeChildDecisionNotice,
@@ -92,6 +97,17 @@ import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
+import DeliveryMark from "./DeliveryMark";
+
+/**
+ * 1979e (0.1.88): Wie viele Bitten noch eine ANTWORT wollen — eine
+ * beantwortete will keine. Das Abzeichen zählt genau das; die Karte der
+ * beantworteten Bitte bleibt trotzdem stehen und trägt „Antwort in
+ * Zustellung", bis die Quittung des Kindes kommt.
+ */
+function offeneBitten<T extends { answeredAt?: number }>(list: T[]): number {
+  return list.filter((r) => !r.answeredAt).length;
+}
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
@@ -108,7 +124,7 @@ import { ACCOUNT_DEVICES_UPDATED_EVENT } from "@/app/lib/account-devices";
 import { deviceKindIcon, formatDeviceLastSeen } from "./device-list-parts";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
-import { markChildDeviceForResend, settingDevicesWaiting, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
+import { markChildDeviceForResend, settingCategoriesWaiting, profileWaiting, CHILD_GUARDIAN_SETTINGS_KEY } from "@/app/lib/child-settings-resend";
 import { writeGuardianSettingsMirror, writeVisibleSpacesMirror, mergeVisibleSpacesSelection, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
 import { spacesSharedWithChild, type ScopeMember } from "@/app/lib/guardian-calendar-scope";
 import { postChildSwitches } from "@/app/lib/child-switches-send";
@@ -441,7 +457,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   const [fskError, setFskError] = useState<string | null>(null);
   // 1601: „Gespeichert, aber noch nicht beim Kind" — steht unter dem Speichern-
   // Knopf des Profils, dort wo gespeichert wurde (**P14**).
-  const [profileHeldNotice, setProfileHeldNotice] = useState<string | null>(null);
   // Absagen an den beiden Kind-Schaltern (Spitzname selbst ändern, Anrufe). Der
   // Schalter springt bei einem Fehlschlag zurück — warum, steht seit dem Umbau
   // darunter und bleibt dort (0.1.56).
@@ -770,19 +785,31 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Signierter Push ans Kind (approveCalendarSubscriptionForChild); erst dann
   // legt das Kind-Gerät das Abo an. Inbox-Eintrag wird lokal sofort entfernt.
   const handleAcceptCalendarRequest = async (req: PendingChildCalendarRequest) => {
-    removePendingChildCalendarRequest(req.id);
     if (!identity) return;
-    try {
-      await approveCalendarSubscriptionForChild({
-        identity,
-        childId: req.childId,
-        spaceId: req.spaceId,
-        spaceName: req.spaceName,
-        // 374: wie beim Kontakt-Annehmen — ohne Kind-Schlüssel bliebe der
-        // Raum-Name unverschlüsselt und käme beim Kind nie an.
-        childPublicKeyJwk: getChildPublicKey(req.childId),
-      });
-    } catch { /* Server-Sync läuft asynchron; Inbox-Status ist bereits lokal aktuell. */ }
+    setInboxError(null);
+    // 1979e (0.1.88): Die Bitte fliegt NICHT mehr vor dem Aufruf raus. Sie
+    // bleibt stehen und trägt „Antwort in Zustellung", bis das Kind quittiert
+    // — genau der Fall, von dem sonst nie jemand erfährt (0.1.68).
+    //
+    // Und der Rückgabewert wird endlich gelesen: `approveCalendarSubscription-
+    // ForChild` meldet seit je, ob es geklappt hat, und reiht das Ja nur dann
+    // ein. Verworfen war er hier — die Karte verschwand auch bei einer Absage
+    // des Servers, und der Verwalter stand ohne Bitte und ohne Erklärung da
+    // (**P14**, dieselbe Falle wie bei der Haus-Bitte).
+    const ok = await approveCalendarSubscriptionForChild({
+      identity,
+      childId: req.childId,
+      spaceId: req.spaceId,
+      spaceName: req.spaceName,
+      // 374: wie beim Kontakt-Annehmen — ohne Kind-Schlüssel bliebe der
+      // Raum-Name unverschlüsselt und käme beim Kind nie an.
+      childPublicKeyJwk: getChildPublicKey(req.childId),
+    }).catch(() => false);
+    if (!ok) {
+      setInboxError({ id: req.id, text: t('settings.calendarRequestFailed') });
+      return;
+    }
+    markPendingChildCalendarRequestAnswered(req.id);
   };
   const handleRejectCalendarRequest = (req: PendingChildCalendarRequest) => {
     removePendingChildCalendarRequest(req.id);
@@ -823,7 +850,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         setInboxError({ id: req.id, text: t('settings.spaceJoinRequestFailed') });
         return;
       }
-      removePendingChildSpaceJoinRequest(req.id);
+      markPendingChildSpaceJoinRequestAnswered(req.id);
     } catch {
       setInboxError({ id: req.id, text: t('settings.spaceJoinRequestNetworkError') });
     }
@@ -850,7 +877,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setInboxError({ id: req.id, text: t('settings.groupJoinRequestFailed') });
       return;
     }
-    removePendingChildGroupJoinRequest(req.id);
+    markPendingChildGroupJoinRequestAnswered(req.id);
   };
   // Ablehnen: die Einladung fliegt hier raus, sonst passiert nichts. Das Kind
   // bleibt draußen, und niemand erfährt einen Grund (P9).
@@ -876,7 +903,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       setInboxError({ id: req.id, text: t('settings.groupJoinRequestFailed') });
       return;
     }
-    removePendingChildGroupCreateRequest(req.id);
+    markPendingChildGroupCreateRequestAnswered(req.id);
   };
   // Ablehnen: der Wunsch fliegt hier raus, sonst passiert nichts (P9). Beim Kind
   // bleibt er stehen, bis es ihn zurückzieht — gesagt wird es ihm am Küchentisch.
@@ -1172,7 +1199,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // 1601: Ein Kind-Wechsel nimmt die Absage des vorigen Kindes mit. Sie hängt an
   // DIESEM Kind ("noch nicht bei seinen Geräten") — stehen geblieben, stünde sie
   // beim nächsten über einem Profil, für das sie nie galt.
-  useEffect(() => { setProfileHeldNotice(null); }, [selectedChild]);
 
   // 1707: Was dieses Gerät dem Kind noch nicht zustellen konnte, steht als
   // Zustand an der Stelle, an der es gesetzt wurde — abgeleitet aus der
@@ -1181,10 +1207,23 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // wenn eine frische die Unterwegs-Spanne überschreitet.
   const [deliveriesVersion, setDeliveriesVersion] = useState(0);
   useEffect(() => {
-    const onChange = () => setDeliveriesVersion(v => v + 1);
+    // 1979e: AUCH beim Betreten, nicht nur auf das Ereignis. Die Quittung kommt
+    // meist, während der Verwalter ganz woanders in der App ist — dieser
+    // Zuhörer hängt aber am Familien-Reiter. Ohne den Lauf beim Betreten stünde
+    // eine längst angekommene Antwort hier weiter als „in Zustellung", bis
+    // zufällig die nächste Zustellung etwas bewegt. Das wäre ein Ja, das nicht
+    // stimmt, mit umgekehrtem Vorzeichen (**P16**).
+    dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
+    const onChange = () => {
+      // 1979e (0.1.88): Die Quittung des Kindes räumt jede beantwortete Bitte
+      // weg, deren Ja nicht mehr hier liegt. „Zugestellt" wird nicht angesagt —
+      // die Ankunft sagt das Verschwinden der Karte (0.1.68).
+      dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
+      setDeliveriesVersion(v => v + 1);
+    };
     window.addEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
-  }, []);
+  }, [linkedChildren]);
   useEffect(() => {
     const child = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : undefined;
     if (!child) return;
@@ -1320,25 +1359,44 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // setzen kann, kann sein Kind trotzdem enger stellen — die zehn übrigen
     // Vorgaben bleiben offen, und die Verknüpfung lösen kann er jederzeit.
     const mayVerwaltenFsk = (loadFsk()?.level ?? 0) >= 18;
-    // Fehlt der Schlüssel des Kindes, kommt keine Einstellung an — fail-closed
-    // (154f). Der Zustand wird sichtbar angezeigt, statt erst beim Tippen zu
-    // melden; die Regler bleiben bedienbar, sie melden nur nichts mehr ins Leere.
-    const kindSchluesselFehlt = !groupDevices.some(d => getChildPublicKey(d.child_id));
-    // 1707: Gespeichert, aber beim Kind noch nicht quittiert — je Sorte die Zahl
-    // der Kind-Geräte, bei denen es noch fehlt. Derselbe Satz wie beim fehlenden
-    // Schlüssel: dort wartet es auf den Schlüssel, hier auf das Gerät.
+    // 1979e: „Kein Gerät des Kindes hat einen Schlüssel" wird hier nicht mehr
+    // ausgerechnet — die Frage hing an einem Kasten, den es nicht mehr gibt.
+    // Aus Sicht des Verwalters ist das derselbe Zustand wie „noch nicht
+    // quittiert": gehalten, geht von selbst raus (0.1.88 §4). Fail-closed
+    // bleibt es, wo es hingehört — im Sende-Weg, der keinen Klartext schickt.
+    // 1979e (0.1.88): Was der Verwalter setzt, ist eine SENDUNG MIT QUITTUNG —
+    // sie wartet in seiner Outbox, bis das Kind-Gerät sie signiert annimmt. Ihr
+    // Zustand steht an der ZEILE, an der er sie gemacht hat: eine gehaltene
+    // Zustellung trägt einen Schlüssel je Sache, und die Zeile ist der Platz
+    // genau dieser einen Sendung (Stufe 1 in 0.1.68).
+    //
+    // Der Warn-Kasten über den Reglern ist damit WEG, und mit ihm seine zwei
+    // Sätze: „Dafür müssen dein Gerät und seins einmal gleichzeitig online
+    // sein" war ein GRUND, und zwar einer, der in jedem gemessenen Lauf falsch
+    // war (1979b, 1979n) — **P16** und **P18** sind ausdrücklich: der Absender
+    // erfährt OB seine Sache ankam, nie warum nicht. „Konnte Einstellung nicht
+    // sicher senden" war ein NEIN, das nicht stimmt: seit 1979c wird sie
+    // gehalten und geht von selbst raus.
+    //
+    // Und KEINE ZAHL mehr: mehrere Kind-Geräte sind mehrere Empfänger EINER
+    // Sendung (0.1.68). Damit fällt auch die falsche Zahl weg, die 1979b
+    // gemessen hat — sie zählte das Gerät MIT Schlüssel, nicht das ohne.
     void deliveriesVersion;
     const kindGeraeteIds = groupDevices.map(d => d.child_id);
-    const wartetText = (offen: number): string | null => offen === 0
-      ? null
-      : offen >= kindGeraeteIds.length
-        ? t('settings.childChangeHeldAll')
-        : t('settings.childChangeHeldSome', { offen, alle: kindGeraeteIds.length });
-    const profilWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'childprofile:').devices.size);
-    // 1979c: Ein Gerät wartet auch, solange es zum Nachliefern vorgemerkt ist —
-    // ohne Schlüssel liegt für es gar kein Paket, und es fiel aus der Zahl.
-    const einstellungWartet = wartetText(settingDevicesWaiting(kindGeraeteIds).size);
-    const freigabeWartet = wartetText(waitingGuardianDeliveries(kindGeraeteIds, 'contact:').devices.size);
+    const einstellungenUnterwegs = settingCategoriesWaiting(groupId, kindGeraeteIds);
+    const wartetAufZustellung = (kategorie: string) => einstellungenUnterwegs.has(kategorie);
+    const antwortenUnterwegs = waitingDeliveryKeys(kindGeraeteIds, '');
+    const profilWartet = profileWaiting(groupId, kindGeraeteIds);
+    // Eine Freigabe hängt an IHRER Zeile — `contact:<kontakt>`, eine je Zeile.
+    const freigabeWartet = (contactId: string) => antwortenUnterwegs.has(contactDeliveryKey(contactId));
+    // 0.1.88: EINE Erklär-Zeile an der Karte, solange mindestens eine Zeile
+    // unterwegs ist — der Zustand steht an jeder Zeile, die Erklärung einmal
+    // (die Form von 0.1.65, wörtlich). Sie nennt keinen Grund, den sie nicht
+    // kennt; auch nicht den einen, den **P14** erlauben würde (sein eigenes
+    // Gerät offline) — den sagt die App app-weit (0.1.79), und eine Kopie hier
+    // wäre die zweite Stelle (**A22**).
+    const einstellungenWartenIrgendwo = einstellungenUnterwegs.size > 0;
+
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
     // kommt der Rest des Profils dazu.
     const nickLocked = isFsk16Plus || isSelfDetermined;
@@ -1485,15 +1543,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       const res = await sendGuardianSettingToChildDevices(
         identity, groupDevices.map(d => d.child_id), kategorie, aktion, payload, undefined, at,
       );
-      // Der Versand lief los, kam aber nicht bis zum Kind — das ist kein
-      // Knopf-Ergebnis mehr, sondern ein Zustand: die Meldung bleibt im
-      // Abschnitt stehen, statt als Toast vorbeizuziehen.
-      // 1979c: Was nicht rausging, hat der Sende-Weg selbst vorgemerkt — das
-      // zeigt der Warte-Hinweis. Eine Absage, die nicht heilen kann, wird nicht
-      // gehalten; die steht hier, statt dass nichts gesagt wird (**P14**).
-      setSettingDeliveryError(res.missingKey
-        ? t('settings.childSettingNoKey')
-        : res.refusalCode ? t(refusalText(res.refusalCode)) : null);
+      // 1979e: NUR NOCH die Absage, die nicht heilen kann — „Du bist nicht als
+      // Verwalter dieses Kindes hinterlegt.", „Dein Kind ist inzwischen
+      // mindestens 12". Die hängen am Druck und stehen, wo 0.1.56 sie hinstellt
+      // (0.1.88 „Eine Absage ist unberührt").
+      //
+      // Der fehlende Schlüssel steht hier NICHT mehr: er ist kein Ergebnis
+      // dieses Drucks, sondern derselbe Zustand wie „noch nicht quittiert" —
+      // gehalten und geht von selbst raus. Er trägt die Uhr an der Zeile.
+      setSettingDeliveryError(res.refusalCode ? t(refusalText(res.refusalCode)) : null);
       setChildSettingSaving(false);
     };
 
@@ -1505,14 +1563,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       patch: ChildGuardianSettings,
       confirmMsg: string,
     ) => {
-      // Aufgabe 154f: ohne Kind-Schlüssel kann nicht E2E verschlüsselt werden —
-      // fail-closed (kein optimistisches Übernehmen, keine Erfolgsmeldung).
-      // 417e: gelernter/Kontakt-Schlüssel zählt (Server liefert seit 374 keinen).
-      // 503d: mindestens EIN Gerät des Kindes muss einen Schlüssel haben.
-      if (kindSchluesselFehlt) {
-        // Der Grund steht bereits über den Reglern und bleibt dort stehen.
-        return;
-      }
+      // 1979e: HIER STAND EIN `return` OHNE KIND-SCHLÜSSEL — und das war die
+      // Bedingung, unter der „kein Schlüssel" und „noch nicht quittiert" zwei
+      // verschiedene Zustände blieben. Ohne Schlüssel wurde weder gespiegelt
+      // noch vorgemerkt: der Tipp tat gar nichts, und daneben stand ein Nein.
+      //
+      // Der Riegel ist nicht gefallen, er ist gewandert — und zwar dorthin, wo
+      // er sowieso schon steht: `sendGuardianSettingToChildDevices` verschickt
+      // nach wie vor keinen Klartext (fail-closed, 154f/374/503d) und merkt
+      // seit 1979c jedes Gerät ohne Schlüssel selbst zum Nachliefern vor. Der
+      // Wert wird gespiegelt, damit das Nachliefern ihn später findet, und die
+      // Zeile trägt die Uhr — aus Sicht des Verwalters EIN Zustand (0.1.88 §4).
       const next = { ...childGuardianSettings, ...patch };
       setChildGuardianSettings(next);
       // 1707: gestempelt und an die eigenen Geräte verteilt — mit dem Zeitpunkt,
@@ -1575,19 +1636,21 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // der Sende-Weg merkt sie selbst vor (1979c), sie bekommen die Stufe,
         // sobald ihr Schlüssel da ist (Backoff-Treiber in App.tsx).
         if (res.delivered > 0) {
-          // Kein Erfolgs-Toast: die gewählte Stufe steht sichtbar in der Auswahl.
-          // Ist sie nur bei EINEM von mehreren Geräten angekommen, steht das hier
-          // — ein Teil-Erfolg sah bisher aus wie ein ganzer (**P16**).
-          setFskError(res.delivered < res.targets
-            ? t('settings.childChangeHeldSome', { offen: res.targets - res.delivered, alle: res.targets })
-            : null);
+          // 1979e: Der Teil-Erfolgs-Satz mit seiner Zahl ist weg — mehrere
+          // Kind-Geräte sind mehrere Empfänger EINER Sendung (0.1.68), und was
+          // noch unterwegs ist, steht als Uhr unter dieser Auswahl.
+          setFskError(null);
           setLinkedChildren(prev => prev.map(c =>
             (c.group_id ?? c.child_id) === groupId ? { ...c, fsk_stufe: level } : c
           ));
         } else if (res.missingKey) {
-          // Kein einziger Schlüssel: die Stufe wartet vollständig. Sie ist NICHT
-          // gesetzt — die Auswahl bleibt darum stehen, wo sie stand.
-          setFskError(t('settings.childChangeHeldAll'));
+          // Kein einziger Schlüssel: gehalten, geht von selbst raus — derselbe
+          // Zustand wie „noch nicht quittiert" (0.1.88 §4), also dieselbe Uhr
+          // und kein eigener Satz. Die AUSWAHL bleibt aber stehen, wo sie
+          // stand: die Stufe gilt noch nirgends, weder beim Kind noch am
+          // server-autoritativen Anker. Sie umspringen zu lassen wäre ein Ja,
+          // das nicht stimmt (**P16**) — die Uhr darunter sagt, dass sie kommt.
+          setFskError(null);
         } else {
           setFskError(t('settings.childFskSetFailed'));
         }
@@ -1676,6 +1739,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       value: boolean | null;
       stateOn: string;
       stateOff: string;
+      kategorie: string;
       onChange: (next: boolean) => void;
     }) => (
       <div>
@@ -1691,9 +1755,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             { value: 'off', label: t('settings.childChoiceOff') },
           ]}
         />
+        {/* 0.1.88: Der Wert weicht der Marke NIE — die feste Zustands-Zeile aus
+            0.1.65 bleibt, die Uhr kommt darunter. Zwei Zeilen: eine über den
+            Wert, eine über die Sendung. */}
         <p className="text-xs text-fg-muted mt-2">
           {row.value === null ? t('settings.childValueUnknown') : row.value ? row.stateOn : row.stateOff}
         </p>
+        {wartetAufZustellung(row.kategorie) && <DeliveryMark className="mt-1" />}
       </div>
     );
 
@@ -1708,7 +1776,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     const handleSaveChildProfile = () => {
       if (!identity) return;
       setChildNameSaving(true);
-      setProfileHeldNotice(null);
       // 1707: EIN Setz-Zeitpunkt für den eigenen Speicher und für das Kind. Er
       // reist im Profil mit, das Kind hält ihn fest und meldet ihn jedem
       // Verwalter zurück — geändert haben zwei Verwalter kurz nacheinander,
@@ -1764,15 +1831,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // gehalten, und der Verwalter sah trotzdem den neuen Namen in seiner
         // Liste. Genau Aras' „Namen geändert, kam nicht an" (Support #126).
         // Jetzt: die Geräte warten vorgemerkt, und es steht am Knopf (**P16**).
+        // 1979e: Der eigene Satz dafür ist weg — die Marke unter dem Knopf liest
+        // diesen Zustand jetzt selbst aus der Vormerkung (`profileWaiting`), und
+        // sie trägt keine Zahl (0.1.68: mehrere Geräte, EINE Sendung). Was hier
+        // bleibt, ist das Vormerken.
         const keineZiele = kindZiele.filter((id) => !encrypted[id]);
         for (const offen of keineZiele) markChildDeviceForResend(offen);
-        if (kindZiele.length && keineZiele.length) {
-          setProfileHeldNotice(keineZiele.length === kindZiele.length
-            ? t('settings.childChangeHeldAll')
-            : t('settings.childChangeHeldSome', { offen: keineZiele.length, alle: kindZiele.length }));
-        } else {
-          setProfileHeldNotice(null);
-        }
         if (Object.keys(encrypted).length === 0) return;
         const sendSync = (syncMsg: string, attempt: number) => {
           const wsRaw = (window as any).__aregolandWs;
@@ -2361,14 +2425,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               {/* 1601: Der Name ist gespeichert, aber (noch) nicht beim Kind. Das
                   gehört DORTHIN, wo gespeichert wurde — direkt unter den Knopf
                   (**P14**). Vorher endete dieser Fall in einem stillen `return`,
-                  und die Liste zeigte den neuen Namen, als wäre er angekommen. */}
+                  und die Liste zeigte den neuen Namen, als wäre er angekommen.
+                  1979e (0.1.88): Aus dem Warn-Kasten mit seinen zwei Sätzen ist
+                  dieselbe Marke geworden, die jede andere Sendung trägt — ein
+                  Profil ist `childprofile:<kind>`, eine Sendung, und ihr Platz
+                  ist der Knopf, an dem sie gemacht wurde. */}
               {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt nach dem Speichern — sonst stumm. */}
               <LiveRegion tone="polite">
-                {!isSelfDetermined && (profileHeldNotice || profilWartet) && (
-                  <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                    <p>{profileHeldNotice || profilWartet}</p>
-                  </NoticeBox>
-                )}
+                {!isSelfDetermined && profilWartet && <DeliveryMark />}
               </LiveRegion>
 
               {!isSelfDetermined && (
@@ -2444,6 +2508,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           entstanden ist, und bleibt bis zum nächsten Versuch. */}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                       <InlineError>{fskError}</InlineError>
+                      {/* 0.1.88: Die Stufe ist eine Sendung wie jede andere, und
+                          ihre Zeile ist diese Auswahl. Die Auswahl selbst bleibt
+                          stehen, wo sie steht — der Wert weicht der Marke nie. */}
+                      {wartetAufZustellung('fsk') && <DeliveryMark />}
                       </>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
@@ -2464,6 +2532,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         />
                         {/* 1764: no pill lit is „unknown" — the sentence tells it apart from a real choice (0.1.65). */}
                         {childWorldMode === null && <p className="text-xs text-fg-muted mt-2">{t('settings.childValueUnknown')}</p>}
+                        {wartetAufZustellung('world') && <DeliveryMark className="mt-2" />}
                       </div>
                     </>
                 </div>
@@ -2480,77 +2549,79 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     {t('settings.childGuardianSettingsDesc')}
                     {/* 1764: why a row can be unknown — once per card, only while one is (0.1.65). */}
                     {settingsAnyUnknown && <> {t('settings.childSettingsUnknownHint')}</>}
+                    {/* 1979e (0.1.88): … und warum eine Zeile eine Uhr trägt —
+                        ebenfalls einmal je Karte, nur solange eine sie trägt.
+                        Dieselbe Form wie darüber: der Zustand an jeder Zeile,
+                        die Erklärung einmal. */}
+                    {einstellungenWartenIrgendwo && <> {t('settings.childSettingsHeldHint')}</>}
                   </p>
-                  {/* Ohne Schlüssel des Kindes kann hier NICHTS verschlüsselt
-                      zugestellt werden — das ist ein Zustand, kein Ergebnis eines
-                      Knopfdrucks. Er steht darum sichtbar über den Reglern und
-                      bleibt, solange er gilt (`0 App Module.md` 0.1.56, Abgrenzung
-                      „Zustand statt Handlung"); vorher erfuhr man ihn erst NACH
-                      einem Tipp, und der Toast war nach vier Sekunden weg. */}
-                  {/* Ansage-Bereich steht vorher schon da (0.1.64): der Zustand kann umspringen,
-                      während die Karte offen ist — dann bliebe er beim Erscheinen stumm. */}
-                  <LiveRegion tone="polite">
-                    {kindSchluesselFehlt && (
-                      <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                        <p>{t('settings.childSettingNoKey')}</p>
-                      </NoticeBox>
-                    )}
-                  </LiveRegion>
+                  {/* 1979e (0.1.88): Die zwei Warn-Kästen, die hier standen, sind
+                      WEG — der über dem fehlenden Schlüssel und der über dem
+                      Warten. Beide sagten ÜBER den Zeilen etwas, das jetzt AN
+                      der Zeile steht, und beide sagten es falsch: der eine nannte
+                      einen Grund, der in jedem gemessenen Lauf nicht zutraf
+                      (**P16**, **P18**), der andere ein Nein, das seit 1979c nicht
+                      mehr stimmt (gehalten, geht von selbst raus). Eine Kiste,
+                      die den Zustand der Zeilen wiederholt, wäre die zweite
+                      Stelle für eine Aussage (**A22**, 0.1.59). */}
                   {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                   <InlineError>{settingDeliveryError}</InlineError>
-                  {/* 1707: gesetzt, aber beim Kind noch nicht angekommen — bleibt stehen, bis es quittiert. */}
-                  {/* Ansage-Bereich steht vorher schon da (0.1.64): „wartet" kommt nach dem Setzen — sonst stumm. */}
-                  <LiveRegion tone="polite">
-                    {!kindSchluesselFehlt && einstellungWartet && (
-                      <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                        <p>{einstellungWartet}</p>
-                      </NoticeBox>
-                    )}
-                  </LiveRegion>
                   <SettingsCard padding="none" className="divide-y divide-line">
-                    <ActionRow
-                      icon={<Bell size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={t('settings.childNotifRowTitle')}
-                      subtitle={!notifKnown ? t('settings.childValueUnknown') : [
-                        currentNotif.push && t('settings.childNotifPartPush'),
-                        currentNotif.messages && t('settings.childNotifPartMessages'),
-                        currentNotif.calls && t('settings.childNotifPartCalls'),
-                        currentNotif.sounds && t('settings.childNotifPartSounds'),
-                      ].filter(Boolean).join(', ') || t('settings.childNotifAllOff')}
-                      actionLabel={t('common.change')}
-                      actionAriaLabel={t('settings.childNotifChangeAria', { name: childDisplayName })}
-                      onAction={() => setSettingDialog('notifications')}
-                    />
-                    <ActionRow
-                      icon={<Moon size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={t('settings.childQuietHoursRowTitle')}
-                      subtitle={!quietHoursKnown ? t('settings.childValueUnknown') : currentQuietHours.enabled && currentQuietHours.windows.length > 0
-                        ? t('settings.childQuietHoursActive', { count: currentQuietHours.windows.length })
-                        : t('settings.childQuietHoursOff')}
-                      actionLabel={t('common.change')}
-                      actionAriaLabel={t('settings.childQuietHoursChangeAria', { name: childDisplayName })}
-                      onAction={() => setSettingDialog('quiet_hours')}
-                    />
-                    <ActionRow
-                      icon={<Globe size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={t('settings.childLanguageRowTitle')}
-                      subtitle={childGuardianSettings.language ? languageName(childGuardianSettings.language) : t('settings.childValueUnknown')}
-                      actionLabel={t('common.change')}
-                      actionAriaLabel={t('settings.childLanguageChangeAria', { name: childDisplayName })}
-                      onAction={() => { setLangQuery(''); setSettingDialog('language'); }}
-                    />
-                    <ActionRow
-                      icon={<LayoutGrid size={16} aria-hidden="true" />}
-                      iconTone="accent"
-                      title={t('settings.childStartScreenRowTitle')}
-                      subtitle={childGuardianSettings.start_screen ? startScreenLabel(t, childGuardianSettings.start_screen) : t('settings.childValueUnknown')}
-                      actionLabel={t('common.change')}
-                      actionAriaLabel={t('settings.childStartScreenChangeAria', { name: childDisplayName })}
-                      onAction={() => setSettingDialog('start_screen')}
-                    />
+                    <div>
+                      <ActionRow
+                        icon={<Bell size={16} aria-hidden="true" />}
+                        iconTone="accent"
+                        title={t('settings.childNotifRowTitle')}
+                        subtitle={!notifKnown ? t('settings.childValueUnknown') : [
+                          currentNotif.push && t('settings.childNotifPartPush'),
+                          currentNotif.messages && t('settings.childNotifPartMessages'),
+                          currentNotif.calls && t('settings.childNotifPartCalls'),
+                          currentNotif.sounds && t('settings.childNotifPartSounds'),
+                        ].filter(Boolean).join(', ') || t('settings.childNotifAllOff')}
+                        actionLabel={t('common.change')}
+                        actionAriaLabel={t('settings.childNotifChangeAria', { name: childDisplayName })}
+                        onAction={() => setSettingDialog('notifications')}
+                      />
+                      {wartetAufZustellung('notifications') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                    </div>
+                    <div>
+                      <ActionRow
+                        icon={<Moon size={16} aria-hidden="true" />}
+                        iconTone="accent"
+                        title={t('settings.childQuietHoursRowTitle')}
+                        subtitle={!quietHoursKnown ? t('settings.childValueUnknown') : currentQuietHours.enabled && currentQuietHours.windows.length > 0
+                          ? t('settings.childQuietHoursActive', { count: currentQuietHours.windows.length })
+                          : t('settings.childQuietHoursOff')}
+                        actionLabel={t('common.change')}
+                        actionAriaLabel={t('settings.childQuietHoursChangeAria', { name: childDisplayName })}
+                        onAction={() => setSettingDialog('quiet_hours')}
+                      />
+                      {wartetAufZustellung('quiet_hours') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                    </div>
+                    <div>
+                      <ActionRow
+                        icon={<Globe size={16} aria-hidden="true" />}
+                        iconTone="accent"
+                        title={t('settings.childLanguageRowTitle')}
+                        subtitle={childGuardianSettings.language ? languageName(childGuardianSettings.language) : t('settings.childValueUnknown')}
+                        actionLabel={t('common.change')}
+                        actionAriaLabel={t('settings.childLanguageChangeAria', { name: childDisplayName })}
+                        onAction={() => { setLangQuery(''); setSettingDialog('language'); }}
+                      />
+                      {wartetAufZustellung('language') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                    </div>
+                    <div>
+                      <ActionRow
+                        icon={<LayoutGrid size={16} aria-hidden="true" />}
+                        iconTone="accent"
+                        title={t('settings.childStartScreenRowTitle')}
+                        subtitle={childGuardianSettings.start_screen ? startScreenLabel(t, childGuardianSettings.start_screen) : t('settings.childValueUnknown')}
+                        actionLabel={t('common.change')}
+                        actionAriaLabel={t('settings.childStartScreenChangeAria', { name: childDisplayName })}
+                        onAction={() => setSettingDialog('start_screen')}
+                      />
+                      {wartetAufZustellung('start_screen') && <DeliveryMark className="px-4 pb-3 -mt-2" />}
+                    </div>
                   </SettingsCard>
                   {/* 1764: An/Aus as a choice, not a switch. A switch only knows the
                       opposite of what it shows — from an unknown value that is a
@@ -2558,6 +2629,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       both directions are one tap away (0.1.65). */}
                   {renderOnOffChoice({
                     title: t('settings.childCallsRowTitle'),
+                    kategorie: 'calls',
                     desc: t('settings.childCallsChoiceDesc'),
                     value: childCallsEnabled,
                     stateOn: t('settings.childCallsOn'),
@@ -2571,6 +2643,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       bewusst frei. */}
                   {renderOnOffChoice({
                     title: t('settings.childRoomLikesRowTitle'),
+                    kategorie: 'room_likes',
                     desc: t('settings.childRoomLikesChoiceDesc'),
                     value: childRoomLikes,
                     stateOn: t('settings.childRoomLikesDescOn'),
@@ -2583,6 +2656,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       ohnehin weg (987b). */}
                   {renderOnOffChoice({
                     title: t('settings.childAllowLinksRowTitle'),
+                    kategorie: 'allow_links',
                     desc: t('settings.childAllowLinksChoiceDesc'),
                     value: childAllowLinks,
                     stateOn: t('settings.childAllowLinksDescOn'),
@@ -2594,6 +2668,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       der Stufenfilter am Server. */}
                   {renderOnOffChoice({
                     title: t('settings.childSpaceSearchRowTitle'),
+                    kategorie: 'space_search',
                     desc: t('settings.childSpaceSearchChoiceDesc'),
                     value: childSpaceSearch,
                     stateOn: t('settings.childSpaceSearchDescOn'),
@@ -2634,13 +2709,13 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     {/* 1707: „ist jetzt freigegeben" wäre ein falsches Ja, solange es beim Kind noch nicht angekommen ist. */}
                     {/* Ansage-Bereiche stehen vorher schon da (0.1.64): „wartet", „freigegeben"
                         und „ging nicht" kommen nach dem Tippen bzw. mit der Quittung des Kindes. */}
+                    {/* 1979e (0.1.88): Der Warte-Kasten über der Liste ist weg —
+                        eine Freigabe ist `contact:<kontakt>`, also eine Sendung je
+                        ZEILE, und dort steht sie jetzt. „Ist jetzt freigegeben"
+                        bleibt, wo es war: das ist keine Zustell-Marke, sondern
+                        die Quittung, dass es beim Kind angekommen IST. */}
                     <LiveRegion tone="polite">
-                      {freigabeWartet && (
-                        <NoticeBox tone="warning" icon={<AlertCircle size={14} aria-hidden="true" />}>
-                          <p>{freigabeWartet}</p>
-                        </NoticeBox>
-                      )}
-                      {releaseDone && !freigabeWartet && (
+                      {releaseDone && (
                         <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
                           {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
                         </NoticeBox>
@@ -2669,7 +2744,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                             className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                             <div className="flex items-center gap-3 min-w-0">
                               <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
-                              <div className="min-w-0"><p className="text-sm font-medium truncate">{nm}</p>{already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}</div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium truncate">{nm}</p>
+                                {already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}
+                                {/* 0.1.88: unter allem, was die Zeile über den Wert sagt. */}
+                                {freigabeWartet(deviceId) && <DeliveryMark className="mt-0.5" />}
+                              </div>
                             </div>
                             {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
                           </button>
@@ -2721,6 +2801,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           total: sharedSpaces.length,
                         })}
                       />
+                      {/* 0.1.88: „N von M Kalendern" bleibt stehen — die Uhr
+                          kommt darunter, nicht an ihre Stelle. */}
+                      {wartetAufZustellung('visible_spaces') && <DeliveryMark className="mt-2" />}
                     </SettingsCard>
                   )}
                 </div>
@@ -3557,13 +3640,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Layers size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.calendarRequestTitle')}
-                                <Badge
-                  form="count"
-                  tone="accent"
-                  count={pendingCalendarRequests.length}
-                  ariaLabel={`${t('settings.calendarRequestTitle')}: ${pendingCalendarRequests.length}`}
-                  className="ms-1"
-                />
+                                {offeneBitten(pendingCalendarRequests) > 0 && (
+                                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={offeneBitten(pendingCalendarRequests)}
+                    ariaLabel={`${t('settings.calendarRequestTitle')}: ${offeneBitten(pendingCalendarRequests)}`}
+                    className="ms-1"
+                  />
+                                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingCalendarRequests.map((req) => {
@@ -3583,14 +3668,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       {/* Gleiches Paar wie im Eltern-Postfach (0.1.7): Annehmen voll,
                           Ablehnen als Gegenwahl daneben. */}
-                      <div className="flex gap-2">
-                        <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptCalendarRequest(req)}>
-                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                        </Button>
-                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarRequest(req)}>
-                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                        </Button>
-                      </div>
+                      {/* 1979e (0.1.88): Beantwortet — die zwei Knöpfe weichen der
+                          Zustands-Zeile, denn es gibt nichts mehr zu drücken. Die Karte
+                          selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
+                          geht erst, wenn die Quittung kommt. */}
+                      {req.answeredAt
+                        ? <DeliveryMark variant="answer" />
+                        : <div className="flex gap-2">
+                          <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptCalendarRequest(req)}>
+                            <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                          </Button>
+                          <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarRequest(req)}>
+                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                          </Button>
+                        </div>}
                     </div>
                   );
                 })}
@@ -3607,13 +3698,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Layers size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.spaceJoinRequestTitle')}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={pendingSpaceJoinRequests.length}
-                  ariaLabel={`${t('settings.spaceJoinRequestTitle')}: ${pendingSpaceJoinRequests.length}`}
-                  className="ms-1"
-                />
+                {offeneBitten(pendingSpaceJoinRequests) > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={offeneBitten(pendingSpaceJoinRequests)}
+                    ariaLabel={`${t('settings.spaceJoinRequestTitle')}: ${offeneBitten(pendingSpaceJoinRequests)}`}
+                    className="ms-1"
+                  />
+                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingSpaceJoinRequests.map((req) => {
@@ -3631,20 +3724,26 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => void handleAcceptSpaceJoinRequest(req)}
-                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
-                        >
-                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                        </Button>
-                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectSpaceJoinRequest(req)}>
-                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                        </Button>
-                      </div>
+                      {/* 1979e (0.1.88): Beantwortet — die zwei Knöpfe weichen der
+                          Zustands-Zeile, denn es gibt nichts mehr zu drücken. Die Karte
+                          selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
+                          geht erst, wenn die Quittung kommt. */}
+                      {req.answeredAt
+                        ? <DeliveryMark variant="answer" />
+                        : <div className="flex gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => void handleAcceptSpaceJoinRequest(req)}
+                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                          >
+                            <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                          </Button>
+                          <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectSpaceJoinRequest(req)}>
+                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                          </Button>
+                        </div>}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
@@ -3664,13 +3763,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Users size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.groupJoinRequestTitle')}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={pendingGroupJoinRequests.length}
-                  ariaLabel={`${t('settings.groupJoinRequestTitle')}: ${pendingGroupJoinRequests.length}`}
-                  className="ms-1"
-                />
+                {offeneBitten(pendingGroupJoinRequests) > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={offeneBitten(pendingGroupJoinRequests)}
+                    ariaLabel={`${t('settings.groupJoinRequestTitle')}: ${offeneBitten(pendingGroupJoinRequests)}`}
+                    className="ms-1"
+                  />
+                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingGroupJoinRequests.map((req) => {
@@ -3701,20 +3802,26 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => void handleAcceptGroupJoinRequest(req)}
-                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
-                        >
-                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                        </Button>
-                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectGroupJoinRequest(req)}>
-                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                        </Button>
-                      </div>
+                      {/* 1979e (0.1.88): Beantwortet — die zwei Knöpfe weichen der
+                          Zustands-Zeile, denn es gibt nichts mehr zu drücken. Die Karte
+                          selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
+                          geht erst, wenn die Quittung kommt. */}
+                      {req.answeredAt
+                        ? <DeliveryMark variant="answer" />
+                        : <div className="flex gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => void handleAcceptGroupJoinRequest(req)}
+                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                          >
+                            <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                          </Button>
+                          <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectGroupJoinRequest(req)}>
+                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                          </Button>
+                        </div>}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
@@ -3738,13 +3845,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider px-2 flex items-center gap-2">
                 <Users size={14} className="text-icon-pink" aria-hidden="true" />
                 {t('settings.groupCreateRequestTitle')}
-                <Badge
-                  form="count"
-                  tone="accent"
-                  count={pendingGroupCreateRequests.length}
-                  ariaLabel={`${t('settings.groupCreateRequestTitle')}: ${pendingGroupCreateRequests.length}`}
-                  className="ms-1"
-                />
+                {offeneBitten(pendingGroupCreateRequests) > 0 && (
+                  <Badge
+                    form="count"
+                    tone="accent"
+                    count={offeneBitten(pendingGroupCreateRequests)}
+                    ariaLabel={`${t('settings.groupCreateRequestTitle')}: ${offeneBitten(pendingGroupCreateRequests)}`}
+                    className="ms-1"
+                  />
+                )}
               </h3>
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingGroupCreateRequests.map((req) => {
@@ -3769,20 +3878,26 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.requestedAt) })}</div>
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => void handleAcceptGroupCreateRequest(req)}
-                          aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
-                        >
-                          <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
-                        </Button>
-                        <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectGroupCreateRequest(req)}>
-                          <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
-                        </Button>
-                      </div>
+                      {/* 1979e (0.1.88): Beantwortet — die zwei Knöpfe weichen der
+                          Zustands-Zeile, denn es gibt nichts mehr zu drücken. Die Karte
+                          selbst bleibt mit Titel, Datum und Namen des Kindes stehen und
+                          geht erst, wenn die Quittung kommt. */}
+                      {req.answeredAt
+                        ? <DeliveryMark variant="answer" />
+                        : <div className="flex gap-2">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => void handleAcceptGroupCreateRequest(req)}
+                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                          >
+                            <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
+                          </Button>
+                          <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectGroupCreateRequest(req)}>
+                            <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
+                          </Button>
+                        </div>}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>

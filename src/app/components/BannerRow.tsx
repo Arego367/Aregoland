@@ -49,7 +49,9 @@ import { writeBannerRowBottom } from "@/app/lib/banner-row-inset";
  * Anruf-Streifen, die Meldungen) — sonst läge sie über den Bannern.
  *
  * Gemessen in `tests/banner-row-count.spec.ts` (jeder stehende Zustand ist
- * auffindbar, bei einem, zwei und allen sechs, an drei Fenstergrößen),
+ * auffindbar, bei einem, zwei und ALLEN — die Zahl liest der Test aus
+ * {@link BANNER_ORDER}, seit dort ein siebter dazukam und eine feste 6 einen
+ * ausgelassen hätte, ohne rot zu werden —, an drei Fenstergrößen),
  * `tests/banner-row-reflow.spec.ts` und `tests/listen-notice-views.spec.ts`.
  */
 
@@ -68,6 +70,11 @@ export const BANNER_ORDER = [
   // Band 2 — dieses Gerät oder dieses Konto stimmt nicht.
   "device-unlisted",
   "guardian-cert",
+  // 1979f: Zuletzt im Band — die zwei darüber heißen, dass von diesem Konto
+  // hier gar nichts geht, dieser, dass EINE Verwalter-Einstellung hängt
+  // (0.1.89). Kein Kreuz: Band 3 ist das einzige mit einem, und dieser Zustand
+  // ist nicht vorbei (**P16**).
+  "guardian-setting-too-old",
   // Band 3 — es gibt etwas Besseres.
   "update-native",
   "update-desktop",

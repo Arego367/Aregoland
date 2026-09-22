@@ -73,6 +73,7 @@ import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import GuardianCertBanner from "@/app/components/GuardianCertBanner";
+import GuardianSettingTooOldBanner from "@/app/components/GuardianSettingTooOldBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
 import AccountLockedModal, { isSelfLocked } from "@/app/components/AccountLockedModal";
 import LockScreen from "@/app/components/LockScreen";
@@ -3797,6 +3798,22 @@ export default function App() {
             live-region-ok: bewusster Sperr-Riegel (S16) — der Banner kommt mit dem
             Entsperren, also mit dem Wechsel des ganzen Bildschirms (1745d). */}
         {!lockOverlayCoversScreen && <GuardianCertBanner />}
+        {/* 1979 (P18/P14): Ein Verwalter hat etwas eingestellt, das diese
+            Fassung nicht anzeigen kann, und zwar fuer eine Kategorie, fuer die
+            es hier gar keinen Bildschirm gibt — dann steht es app-weit, weil
+            es sonst nirgends stehen koennte (0.1.89). Hat die Kategorie einen
+            Bildschirm, steht der Satz DORT im Sperr-Kasten und dieser Eintrag
+            bleibt leer; nie an beiden Stellen zugleich.
+
+            HINTER DER SPERRE BLEIBT ER WEG (S16) — dieselbe Zeile wie beim
+            Nachbarn darueber: „Dein Verwalter hat etwas eingestellt" verraet,
+            dass dieser Mensch einen Verwalter hat, und ein Live-Bereich wird
+            im Vorlese-Baum auch dann angesagt, wenn er optisch verdeckt ist
+            (gemessen 1562ae). Er kostet eine Zeile.
+
+            live-region-ok: bewusster Sperr-Riegel (S16) — der Eintrag kommt mit
+            dem Entsperren, also mit dem Wechsel des ganzen Bildschirms (1745d). */}
+        {!lockOverlayCoversScreen && <GuardianSettingTooOldBanner />}
       </BannerRow>
       {/* 1966af: `overflow-y-clip` — was ein Bildschirm nach oben über seinen
           Bereich hinaus zeichnet, wird abgeschnitten, statt über der Zeile zu

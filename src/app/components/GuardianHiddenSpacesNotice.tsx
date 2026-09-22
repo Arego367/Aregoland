@@ -34,7 +34,7 @@ function subscribe(onChange: () => void): () => void {
 
 export default function GuardianHiddenSpacesNotice({ className }: Props) {
   const { t } = useTranslation();
-  const { locked, by } = useGuardianLock("visible_spaces");
+  const { locked, by, waitingHint } = useGuardianLock("visible_spaces");
   // Als Zeichenkette, damit der Schnappschuss gleich bleibt, solange sich nichts
   // ändert (`useSyncExternalStore` vergleicht per Identität).
   const getSnapshot = useCallback(
@@ -45,11 +45,21 @@ export default function GuardianHiddenSpacesNotice({ className }: Props) {
   const show = locked && names.length > 0;
   const spaces = names.map((name) => t("settings.guardianLock.spaceName", { name })).join(", ");
 
+  // 1979f/0.1.89: Dieser Kasten IST der Kasten dieser Kategorie — für
+  // `visible_spaces` steht er hier statt als `GuardianLockNotice`. Liegt ein
+  // Paket, das diese Fassung nicht lesen kann, kommt sein Satz darum hierhin
+  // und nicht in die Banner-Zeile. Er steht auch dann, wenn gerade kein Haus
+  // ausgeblendet ist: der sichere Zustand kann hier das leere Feld sein, und
+  // dann hat der Kasten für sich genommen nichts zu sagen — das Kind aber
+  // sehr wohl etwas zu erfahren.
   return (
     <LiveRegion tone="polite" className={className}>
-      {show && (
+      {(show || waitingHint) && (
         <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
-          {`${t("settings.guardianLock.visibleSpacesHidden", { count: names.length, spaces })} ${t("settings.guardianLock.visibleSpacesLift")} ${by ?? ""}`.trim()}
+          {show && (
+            <p>{`${t("settings.guardianLock.visibleSpacesHidden", { count: names.length, spaces })} ${t("settings.guardianLock.visibleSpacesLift")} ${by ?? ""}`.trim()}</p>
+          )}
+          {waitingHint && <p className={show ? "mt-1" : undefined}>{waitingHint}</p>}
         </NoticeBox>
       )}
     </LiveRegion>

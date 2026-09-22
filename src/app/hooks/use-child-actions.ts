@@ -16,6 +16,7 @@ import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, applyGuardianSafeState, childSettingToastText } from "@/app/lib/guardian-settings";
 import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting } from "@/app/lib/guardian-setting-unreadable";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
+import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { addPendingChildRequest, addPendingChildCalendarRequest, addPendingChildSpaceJoinRequest, addPendingChildFskRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
@@ -782,6 +783,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // kann — die Sperr-Merker weg, sonst nennt ein Hinweis später einen
         // Namen, der nichts mehr zu sagen hat.
         clearGuardianLocks();
+        // 1979f: … und dasselbe für ein aufgehobenes Paket, das diese Fassung
+        // nicht lesen konnte. Es käme nie wieder (die Outbox, die es hielt, ist
+        // mit der Verknüpfung weg), sein Satz stünde aber bis zu 30 Tage weiter
+        // da und verspräche eine Übernahme, die nicht mehr kommt (**R6**).
+        clearUnreadableGuardianSettings();
       }
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
       showFlashToast(`${wer} die Verknüpfung gelöst.`, 'blue');
@@ -1062,6 +1068,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         }
         // 989: eigenständig → keine Verwalter-Sperren mehr, auch keine Merker.
         clearGuardianLocks();
+        // 1979f: … und kein aufgehobenes Paket mehr. Ab 12 wirkt keine
+        // Verwalter-Vorgabe (987), ein Update übernähme es also nie — der Satz
+        // dazu wäre ein Versprechen, das wir nicht halten können.
+        clearUnreadableGuardianSettings();
         // 1707: … und niemanden mehr, dem gemeldet wird, was Verwalter gesetzt hatten.
         clearChildGuardianState();
         window.dispatchEvent(new Event('aregoland-profile-updated'));

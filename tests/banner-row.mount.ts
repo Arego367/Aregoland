@@ -51,6 +51,11 @@ const TEXTS: Record<BannerId, { title: string; body: string; action: string }> =
     body: 'Bestätige jedes deiner Geräte einmal — auch die anderen, nicht nur dieses. Dann erkennt dein Kind sie sicher und Nachrichten von dort kommen an.',
     action: 'Gerät bestätigen',
   },
+  'guardian-setting-too-old': {
+    title: 'Etwas von deinem Verwalter wartet',
+    body: 'Dein Verwalter hat etwas eingestellt, das diese Fassung noch nicht anzeigen kann. Sobald du die App aktualisierst, wird es übernommen.',
+    action: 'Im Play Store öffnen',
+  },
   'update-native': {
     title: 'Neue App-Version im Play Store',
     body: 'Bitte die Aregoland-App im Play Store aktualisieren.',

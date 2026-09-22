@@ -2181,7 +2181,6 @@
     "childUnlinkNetworkError": "Asocierea nu a putut fi desfăcută — nicio conexiune la server.",
     "childDeviceRemoveNetworkError": "Dispozitivul nu a putut fi eliminat — nicio conexiune la server.",
     "childDeviceRenameEmpty": "Te rugăm să introduci un nume.",
-    "childSettingNoKey": "Setarea nu a putut fi trimisă în siguranță — lipsește cheia copilului.",
     "childFskNoKey": "FSK nu a putut fi trimis în siguranță — lipsește cheia copilului.",
     "childFskSet": "FSK {{level}} setat pentru copil",
     "childFskSetFailed": "FSK nu a putut fi setat.",

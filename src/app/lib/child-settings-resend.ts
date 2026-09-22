@@ -45,7 +45,7 @@ import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
 import { loadLinkedChildren, loadChildProfiles, getChildPublicKey } from "@/app/lib/guardian-children";
 import { sendGuardianSettingToChildDevices } from "@/app/lib/guardian-settings-send";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { sendChildProfileDelivery, waitingGuardianDeliveries, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
+import { sendChildProfileDelivery, waitingGuardianDeliveries, waitingDeliveryKeys, childProfileDeliveryKey, GUARDIAN_DELIVERIES_CHANGED_EVENT } from "@/app/lib/guardian-delivery-outbox";
 import { CHILD_GUARDIAN_SETTINGS_KEY, CHILD_VISIBLE_SPACES_KEY, MIRROR_SETTING_KEYS } from "@/app/lib/guardian-mirror";
 import { pickByChildAlias } from "@/app/lib/child-device-aliases";
 
@@ -144,6 +144,55 @@ export function settingDevicesWaiting(childDeviceIds: readonly string[], now: nu
 }
 
 /**
+ * 1979e: WHICH settings are on their way — the categories, not a device count
+ * (0.1.88). The one place the guardian's row mark is decided; the family tab
+ * only renders it.
+ *
+ * Two sources, and they are one state from the guardian's side (0.1.88 §4):
+ * a held `setting:<kategorie>` package past its grace („sent, not acknowledged
+ * yet"), and every category the mirror holds for a device that is marked for
+ * re-delivery („no key yet, nothing sent at all"). He cannot tell the two
+ * apart, he does not need to, and the difference is a fact about his child's
+ * device (**P18**) — so both carry the same mark and neither carries a reason.
+ *
+ * `childGroupId` is the child PERSON, under whose identifier the mirror lies;
+ * `childDeviceIds` are its devices, which is where a held package hangs.
+ */
+export function settingCategoriesWaiting(
+  childGroupId: string,
+  childDeviceIds: readonly string[],
+  now: number = Date.now(),
+): Set<string> {
+  const out = new Set<string>();
+  for (const key of waitingDeliveryKeys(childDeviceIds, "setting:", now)) {
+    out.add(key.slice("setting:".length));
+  }
+  if (devicesAwaitingResend(childDeviceIds).size) {
+    for (const kategorie of heldSettingCategories(childGroupId)) out.add(kategorie);
+  }
+  return out;
+}
+
+/**
+ * 1979e: Ist das Kind-Profil (Name, Bild, Adressen) noch unterwegs? Dieselben
+ * zwei Quellen wie {@link settingCategoriesWaiting}, und aus derselben Sicht
+ * EIN Zustand: eine gehaltene `childprofile:`-Zustellung, oder ein Gerät, das
+ * vorgemerkt ist, während hier ein Profil liegt — ohne Schlüssel wurde für es
+ * nie eines eingereiht.
+ */
+export function profileWaiting(
+  childGroupId: string,
+  childDeviceIds: readonly string[],
+  now: number = Date.now(),
+): boolean {
+  const held = waitingDeliveryKeys(childDeviceIds, "childprofile:", now);
+  if (childDeviceIds.some((id) => held.has(childProfileDeliveryKey(id)))) return true;
+  if (!devicesAwaitingResend(childDeviceIds).size) return false;
+  const profiles = loadChildProfiles();
+  return !!(profiles[childGroupId] ?? childDeviceIds.map((id) => profiles[id]).find(Boolean));
+}
+
+/**
  * Baut aus dem verwalter-seitig gehaltenen Zustand die Liste der zuzustellenden
  * Einstellungen. Die Payload-Form muss zu `applyGuardianSetting` (Kind-Seite)
  * passen: Klartext-String bei Sprache/Startseite/Welt, `"true"`/`"false"` bei den
@@ -157,7 +206,12 @@ export function settingDevicesWaiting(childDeviceIds: readonly string[], now: nu
  */
 function buildSettingPayloads(
   childGroupId: string,
-): { payloads: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }>; incomplete: boolean } {
+): {
+  payloads: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }>;
+  incomplete: boolean;
+  /** 1979e: held categories that produced no payload — still on their way. */
+  unbuilt: string[];
+} {
   const out: Array<{ kategorie: string; payload: string; extra?: Record<string, unknown> }> = [];
   let held: Record<string, unknown> = {};
   try {
@@ -209,9 +263,10 @@ function buildSettingPayloads(
   // `null`/`undefined` is „not held" — the mirror never stores a `null` value
   // for these keys (`writeGuardianSettingsMirror` skips `undefined`).
   let incomplete = false;
+  const unbuilt: string[] = [];
   for (const key of MIRROR_SETTING_KEYS) {
     const value = held[key];
-    if (value !== undefined && value !== null && !built.has(key)) incomplete = true;
+    if (value !== undefined && value !== null && !built.has(key)) { incomplete = true; unbuilt.push(key); }
   }
 
   // Sichtbare Kalender-Layer liegen in einem eigenen Topf (2.5.18).
@@ -225,13 +280,27 @@ function buildSettingPayloads(
     const ids = pickByChildAlias<unknown>(map && typeof map === "object" ? map : null, childGroupId);
     const stamps = held._at && typeof held._at === "object" ? held._at as Record<string, unknown> : {};
     if (Array.isArray(ids)) push("visible_spaces", JSON.stringify(ids));
-    else if (ids !== undefined) incomplete = true; // etwas liegt da, aber keine Liste
+    else if (ids !== undefined) { incomplete = true; unbuilt.push("visible_spaces"); } // etwas liegt da, aber keine Liste
     else if (typeof stamps.visible_spaces === "string" && stamps.visible_spaces) push("visible_spaces", "null");
   } catch {
     incomplete = true; // kaputter Speicher: ob eine Liste gehalten war, ist unbekannt
   }
 
-  return { payloads: out, incomplete };
+  return { payloads: out, incomplete, unbuilt };
+}
+
+/**
+ * 1979e: The categories a marked device still has to receive — everything the
+ * guardian holds for this child, built or not.
+ *
+ * A `dev:` marker means „this device got NOTHING yet", not „this one setting":
+ * it is set where no key was known, so every held category is still on its way
+ * to it. That is why the guardian's row mark is read off the held mirror and
+ * not off the marker.
+ */
+export function heldSettingCategories(childGroupId: string): string[] {
+  const { payloads, unbuilt } = buildSettingPayloads(childGroupId);
+  return [...new Set([...payloads.map((p) => p.kategorie), ...unbuilt])];
 }
 
 /** Alle Geräte-IDs eines Kindes aus dem Verwalter-Cache (Gruppe = ältestes Gerät). */

@@ -3,6 +3,20 @@ import { readFileSync } from 'node:fs';
 import { BOOT_WAIT_MS, LOAD_TITLE, PIECE, seed } from './banner-row-helpers';
 
 /**
+ * 1979f: Wie viele Zustände es gibt, steht an EINER Stelle — der Reihenfolge
+ * selbst. Aus der Quelle gelesen statt importiert, weil diese Datei in Node
+ * läuft und `BannerRow.tsx` React mitbrächte.
+ */
+const BANNER_ORDER: string[] = (() => {
+  const src = readFileSync(new URL('../src/app/components/BannerRow.tsx', import.meta.url), 'utf8');
+  const block = src.match(/export const BANNER_ORDER = \[([\s\S]*?)\] as const;/);
+  if (!block) throw new Error('BannerRow.tsx: no BANNER_ORDER — this run measures nothing');
+  const ids = [...block[1].matchAll(/^\s*"([a-z-]+)",$/gm)].map((m) => m[1]);
+  if (ids.length < 2) throw new Error(`BANNER_ORDER read as ${ids.length} ids — the shape moved`);
+  return ids;
+})();
+
+/**
  * Every standing state in the banner row is findable — at any count and at any
  * window size (Deckblatt 1966, finding 1966au, card 0.1.79).
  *
@@ -188,7 +202,10 @@ for (const size of SIZES) {
     expect(await line(page), 'a line stands although only one state is standing').toBeNull();
   });
 
-  for (const count of [2, 6]) {
+  // 1979f: die Zahl kommt aus `BANNER_ORDER`, nicht aus der Hand. Als feste 6
+  // deckte sie „alle" ab, bis ein siebter Zustand dazukam — danach hätte sie
+  // stillschweigend einen ausgelassen und wäre dabei grün geblieben.
+  for (const count of [2, BANNER_ORDER.length]) {
     test(`${size.name}: ${count} states — each one is findable`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       await mount(page, count);

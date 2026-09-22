@@ -24,15 +24,25 @@ interface Props {
 }
 
 export default function GuardianLockNotice({ kategorie, className }: Props) {
-  const { hint } = useGuardianLock(kategorie);
+  const { hint, waitingHint } = useGuardianLock(kategorie);
   // Der Rahmen steht immer (1745): `useGuardianLock` hört auf Ereignisse, die
   // Sperre kann also kommen, während das Kind schon auf der Seite ist — mit
   // `return null` davor käme der Hinweis samt Rolle herein und bliebe stumm.
+  //
+  // 1979f/0.1.89: EIN Kasten, zwei Sätze — erst was gilt, dann was unterwegs
+  // ist. Kein zweiter Kasten daneben, in keinem Ton: zwei Kästen an einer
+  // Einstellung sind drei Zustände übereinander, und die tragen zusammen
+  // weniger als jeder für sich (0.1.59). Steht keine Sperre, trägt derselbe
+  // Kasten den Warte-Satz allein; Symbol und Ton bleiben, wie sie sind — ein
+  // zweites Symbol neben einem, das schon hilft, hilft nicht (0.1.69). Ruhig
+  // und keine Absage auf einen Druck: der Zustand entstand im Hintergrund,
+  // also `polite` wie die Nachbarn, kein Toast, kein `role="alert"`.
   return (
     <LiveRegion tone="polite" className={className}>
-      {hint && (
+      {(hint || waitingHint) && (
         <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
-          {hint}
+          {hint && <p>{hint}</p>}
+          {waitingHint && <p className={hint ? "mt-1" : undefined}>{waitingHint}</p>}
         </NoticeBox>
       )}
     </LiveRegion>

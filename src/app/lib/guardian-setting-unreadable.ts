@@ -25,6 +25,7 @@
  */
 
 import { readLocalList, writeLocalList, localKey } from "@/app/lib/local-store";
+import { isChildSelfDetermined } from "@/app/lib/child-lock";
 
 /** Kept for 30 days after it last arrived — see the head of this file. */
 export const UNREADABLE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
@@ -70,6 +71,18 @@ export function loadUnreadableGuardianSettings(now: number = Date.now()): Unread
   return alive;
 }
 
+/**
+ * Wipes the lot. For the moment the guardianship ends — the link is released,
+ * or the child becomes self-determined. From then on there is nobody whose
+ * setting could still be on its way, and the sentence at the child's screen
+ * („Dein Verwalter hat etwas eingestellt …") would name a role that has
+ * nothing left to say. Same reason and same moment as `clearGuardianLocks`.
+ */
+export function clearUnreadableGuardianSettings(): void {
+  if (!readLocalList<unknown>(GUARDIAN_SETTING_UNREADABLE_KEY).length) return;
+  save([]);
+}
+
 /** Keeps (or renews) the package for this category and guardian. */
 export function keepUnreadableGuardianSetting(
   kategorie: string,
@@ -79,6 +92,13 @@ export function keepUnreadableGuardianSetting(
   now: number = Date.now(),
 ): void {
   if (!kategorie || !guardianId) return;
+  // 987/P17: From 12 on NO guardian setting has any effect — so there is
+  // nothing to keep for an update to apply later, and „Sobald du die App
+  // aktualisierst, wird es übernommen." would be a promise we cannot keep. The
+  // ordinary apply already refuses from 12 (`ACKED_ONLY`); a newer-format
+  // package never reaches that refusal, because its value cannot be read at
+  // all — so the bar stands here too, at the one place that keeps.
+  if (isChildSelfDetermined()) return;
   const list = loadUnreadableGuardianSettings(now);
   const prev = list.find((e) => e.kategorie === kategorie && e.guardianId === guardianId);
   // An older package never replaces a newer one that is already kept.
@@ -109,4 +129,22 @@ export function replayUnreadableGuardianSettings(handle: (frame: Record<string, 
   const list = loadUnreadableGuardianSettings();
   for (const entry of list) handle(entry.frame);
   return list.length;
+}
+
+/**
+ * 1979f: Which categories currently have a kept package (0.1.89). The child's
+ * screens read this — the sentence stands at the setting where one waits, and
+ * in the banner row where this app has no screen for it.
+ *
+ * As a sorted string, not a Set: `useSyncExternalStore` compares by identity,
+ * and a fresh Set on every read would re-render for ever.
+ */
+export function unreadableCategoryKey(now: number = Date.now()): string {
+  return loadUnreadableGuardianSettings(now).map((e) => e.kategorie).sort().join("\u0000");
+}
+
+/** The categories of {@link unreadableCategoryKey}, as a list. */
+export function unreadableCategories(now: number = Date.now()): string[] {
+  const key = unreadableCategoryKey(now);
+  return key ? key.split("\u0000") : [];
 }

@@ -40,6 +40,13 @@ import { enqueueGuardianRelay, enqueueSealedGuardianRelay, flushGuardianRelayOut
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
+import {
+  heldDeliveryKeys,
+  calendarDeliveryKey,
+  spaceJoinDeliveryKey,
+  groupJoinDeliveryKey,
+  groupCreateDeliveryKey,
+} from "@/app/lib/guardian-delivery-outbox";
 
 const INBOX_KEY = localKey("aregoland_parent_inbox", {
   travels: "sender",
@@ -451,6 +458,19 @@ export interface PendingChildCalendarRequest {
   spaceName: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   requestedAt: number;
+  /**
+   * 1979e (0.1.88): Wann der Verwalter diese Bitte beantwortet hat — sein Ja
+   * liegt seitdem in der Zustell-Warteschlange und wartet auf die Quittung des
+   * Kindes.
+   *
+   * Die Bitte fliegt beim Tippen NICHT mehr aus dem Postfach: 0.1.68 —
+   * „verschwindet die Einladung im Moment des Tippens, ist das genau der Fall,
+   * von dem nie jemand erfährt." Sie bleibt stehen, wo sie stand, die zwei
+   * Knöpfe weichen der Zustands-Zeile, und sie geht, wenn die Quittung kommt.
+   * Als OFFEN zählt sie dann nicht mehr — das Abzeichen zählt, was noch eine
+   * Antwort will, und eine beantwortete Bitte will keine.
+   */
+  answeredAt?: number;
 }
 
 export function loadPendingChildCalendarRequests(): PendingChildCalendarRequest[] {
@@ -489,6 +509,18 @@ export function addPendingChildCalendarRequest(
   filtered.push(entry);
   saveCalendarInbox(filtered);
   return entry;
+}
+
+/**
+ * 1979e (0.1.88): Der Verwalter hat diese Bitte (Kalender-Abo) beantwortet — sein Ja
+ * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
+ * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
+ * ({@link dropAnsweredChildRequests}).
+ */
+export function markPendingChildCalendarRequestAnswered(id: string, now: number = Date.now()): void {
+  const list = loadPendingChildCalendarRequests();
+  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
+  saveCalendarInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
 }
 
 export function removePendingChildCalendarRequest(id: string): void {
@@ -565,6 +597,19 @@ export interface PendingChildSpaceJoinRequest {
   bundle?: unknown;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   requestedAt: number;
+  /**
+   * 1979e (0.1.88): Wann der Verwalter diese Bitte beantwortet hat — sein Ja
+   * liegt seitdem in der Zustell-Warteschlange und wartet auf die Quittung des
+   * Kindes.
+   *
+   * Die Bitte fliegt beim Tippen NICHT mehr aus dem Postfach: 0.1.68 —
+   * „verschwindet die Einladung im Moment des Tippens, ist das genau der Fall,
+   * von dem nie jemand erfährt." Sie bleibt stehen, wo sie stand, die zwei
+   * Knöpfe weichen der Zustands-Zeile, und sie geht, wenn die Quittung kommt.
+   * Als OFFEN zählt sie dann nicht mehr — das Abzeichen zählt, was noch eine
+   * Antwort will, und eine beantwortete Bitte will keine.
+   */
+  answeredAt?: number;
 }
 
 export function loadPendingChildSpaceJoinRequests(): PendingChildSpaceJoinRequest[] {
@@ -604,6 +649,18 @@ export function addPendingChildSpaceJoinRequest(
   filtered.push(entry);
   saveSpaceJoinInbox(filtered);
   return entry;
+}
+
+/**
+ * 1979e (0.1.88): Der Verwalter hat diese Bitte (Haus-Beitritt) beantwortet — sein Ja
+ * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
+ * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
+ * ({@link dropAnsweredChildRequests}).
+ */
+export function markPendingChildSpaceJoinRequestAnswered(id: string, now: number = Date.now()): void {
+  const list = loadPendingChildSpaceJoinRequests();
+  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
+  saveSpaceJoinInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
 }
 
 export function removePendingChildSpaceJoinRequest(id: string): void {
@@ -815,6 +872,19 @@ export interface PendingChildGroupJoinRequest {
   memberCount: number;
   /** Arrival time (Unix ms). */
   requestedAt: number;
+  /**
+   * 1979e (0.1.88): Wann der Verwalter diese Bitte beantwortet hat — sein Ja
+   * liegt seitdem in der Zustell-Warteschlange und wartet auf die Quittung des
+   * Kindes.
+   *
+   * Die Bitte fliegt beim Tippen NICHT mehr aus dem Postfach: 0.1.68 —
+   * „verschwindet die Einladung im Moment des Tippens, ist das genau der Fall,
+   * von dem nie jemand erfährt." Sie bleibt stehen, wo sie stand, die zwei
+   * Knöpfe weichen der Zustands-Zeile, und sie geht, wenn die Quittung kommt.
+   * Als OFFEN zählt sie dann nicht mehr — das Abzeichen zählt, was noch eine
+   * Antwort will, und eine beantwortete Bitte will keine.
+   */
+  answeredAt?: number;
 }
 
 function capMembers(raw: unknown): PendingChildGroupJoinMember[] {
@@ -866,6 +936,18 @@ export function addPendingChildGroupJoinRequest(
   filtered.push(entry);
   saveGroupJoinInbox(filtered);
   return entry;
+}
+
+/**
+ * 1979e (0.1.88): Der Verwalter hat diese Bitte (Gruppen-Beitritt) beantwortet — sein Ja
+ * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
+ * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
+ * ({@link dropAnsweredChildRequests}).
+ */
+export function markPendingChildGroupJoinRequestAnswered(id: string, now: number = Date.now()): void {
+  const list = loadPendingChildGroupJoinRequests();
+  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
+  saveGroupJoinInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
 }
 
 export function removePendingChildGroupJoinRequest(id: string): void {
@@ -952,6 +1034,19 @@ export interface PendingChildGroupCreateRequest {
   /** Every member the child chose, the child itself not included. */
   members: PendingChildGroupJoinMember[];
   requestedAt: number;
+  /**
+   * 1979e (0.1.88): Wann der Verwalter diese Bitte beantwortet hat — sein Ja
+   * liegt seitdem in der Zustell-Warteschlange und wartet auf die Quittung des
+   * Kindes.
+   *
+   * Die Bitte fliegt beim Tippen NICHT mehr aus dem Postfach: 0.1.68 —
+   * „verschwindet die Einladung im Moment des Tippens, ist das genau der Fall,
+   * von dem nie jemand erfährt." Sie bleibt stehen, wo sie stand, die zwei
+   * Knöpfe weichen der Zustands-Zeile, und sie geht, wenn die Quittung kommt.
+   * Als OFFEN zählt sie dann nicht mehr — das Abzeichen zählt, was noch eine
+   * Antwort will, und eine beantwortete Bitte will keine.
+   */
+  answeredAt?: number;
 }
 
 export function loadPendingChildGroupCreateRequests(): PendingChildGroupCreateRequest[] {
@@ -1002,6 +1097,18 @@ export function addPendingChildGroupCreateRequest(req: {
   list.push(entry);
   saveGroupCreateInbox(list);
   return entry;
+}
+
+/**
+ * 1979e (0.1.88): Der Verwalter hat diese Bitte (Gruppe anlegen) beantwortet — sein Ja
+ * liegt in der Zustell-Warteschlange. Die Karte bleibt stehen und trägt statt
+ * der zwei Knöpfe die Zustands-Zeile; weg ist sie erst mit der Quittung
+ * ({@link dropAnsweredChildRequests}).
+ */
+export function markPendingChildGroupCreateRequestAnswered(id: string, now: number = Date.now()): void {
+  const list = loadPendingChildGroupCreateRequests();
+  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
+  saveGroupCreateInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
 }
 
 export function removePendingChildGroupCreateRequest(id: string): void {
@@ -1057,4 +1164,49 @@ export function groupCreateWishFits(req: {
   members: ReadonlyArray<{ deviceId: string; displayName: ShareableName }>;
 }): boolean {
   return guardianRelayPayloadFits(buildGroupCreatePayload(req));
+}
+
+/**
+ * 1979e (0.1.88): Räumt jede beantwortete Bitte weg, deren Ja nicht mehr in der
+ * Zustell-Warteschlange liegt — also angekommen und quittiert ist. „Zugestellt"
+ * wird nicht angesagt: die Ankunft sagt das Verschwinden der Karte (0.1.68,
+ * „Änderung ohne Bewegung").
+ *
+ * Gerufen wird das von der Familien-Sicht, sobald sich die Warteschlange ändert.
+ * Es liest die gehaltenen Schlüssel OHNE Unterwegs-Spanne: eine gerade erst
+ * beantwortete Bitte muss als „liegt hier" gelten, sonst flöge sie im selben
+ * Atemzug weg, in dem sie beantwortet wurde.
+ *
+ * Kam das Ja gar nicht erst in die Warteschlange (der Server hat abgelehnt),
+ * steht die Bitte NICHT auf `answeredAt` — die vier Annehmen-Griffe setzen den
+ * Merker nur, wenn die Zustellung wirklich zustande kam, und die Karte behält
+ * ihre Knöpfe samt Grund (**P14**).
+ *
+ * @returns wie viele Karten weggeräumt wurden.
+ */
+export function dropAnsweredChildRequests(childDeviceIds: readonly string[]): number {
+  // Ohne Geräte lässt sich gar nicht lesen, ob ein Ja noch hier liegt — und
+  // „nicht gelesen" darf nie wie „nicht mehr da" aussehen. Genau das wäre der
+  // erste Rendervorgang der Familien-Sicht, bevor die Kind-Liste geladen ist:
+  // eine leere Liste ergäbe eine leere Schlüssel-Menge und räumte JEDE
+  // beantwortete Karte weg. Im Zweifel bleibt der sichere Zustand stehen
+  // (**P16**).
+  if (!childDeviceIds.length) return 0;
+  const held = heldDeliveryKeys(childDeviceIds);
+  let weg = 0;
+  const sweep = <T extends { id: string; childId: string; answeredAt?: number }>(
+    list: T[],
+    key: (r: T) => string,
+    save: (rest: T[]) => void,
+  ) => {
+    const rest = list.filter((r) => !(r.answeredAt && !held.has(key(r))));
+    if (rest.length === list.length) return;
+    weg += list.length - rest.length;
+    save(rest);
+  };
+  sweep(loadPendingChildCalendarRequests(), (r) => calendarDeliveryKey(r.spaceId), saveCalendarInbox);
+  sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
+  sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);
+  sweep(loadPendingChildGroupCreateRequests(), (r) => groupCreateDeliveryKey(r.requestId), saveGroupCreateInbox);
+  return weg;
 }
