@@ -117,10 +117,22 @@ const HAUS_B = "space-1051-b";
 const ORDNER_A = "ordner-a";
 const ORDNER_B = "ordner-b";
 
-const T0 = Date.now();
+// Zeit-Anker der ganzen Pruefung — BEWUSST relativ zur echten Uhr, NIE ein festes
+// Datum (1471a): ein festes Datum laeuft mit jedem Tag weiter von der Uhr weg.
+// Zwei Tage zurueck, damit auch der JUENGSTE Stempel hier (T0 + 24 h) noch
+// Vergangenheit ist. Ein Schreib-Nachweis mit einem `updatedAt` aus der Zukunft
+// wird verworfen (FUTURE_TOLERANCE_MS = 5 min in
+// `space-cloud-index-write-signature.ts`) — und dann fallen genau die Faelle,
+// die durchkommen SOLLEN, waehrend jede Abweisung weiter gruen meldet.
+const T0 = Date.now() - 2 * 86_400_000;
 const iso = (ms) => new Date(ms).toISOString();
 const T_ALT = iso(T0 - 86_400_000);
 const T_NEU = iso(T0 + 86_400_000);
+
+// Der Anker selbst wird geprueft: beide Richtungen, damit weder ein festes Datum
+// noch ein zu nah an „jetzt" gelegtes T0 die Pruefung still aushebelt.
+ok(Date.now() - T0 < 28 * 86_400_000 && Date.parse(T_NEU) < Date.now(),
+  "Zeit-Anker: relativ zur Uhr, und auch der juengste Stempel liegt in der Vergangenheit");
 
 /** Beide Häuser + der Bestand darin. Kein Raum hat einen Wolke-Ordner (kein Raum-Gate). */
 function reset() {

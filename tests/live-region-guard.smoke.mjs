@@ -101,8 +101,14 @@ const MARKER_LOOKBACK = 6;
  * darüber gibt es im Bestand (gemessen auf 2daaa5d2 plus Rückhol-Frage). Nur bewusst ändern — siehe
  * „Was er NICHT prüft" im Kopf. Hoch: die neue Stelle ist ein Erklärkasten, der
  * beim Öffnen dasteht. Runter: die Zahl ist gefallen.
+ *
+ * 85 -> 86 (1979ag, `FamilyTab.tsx` Stufen-Bitte): der Kasten sagt dem Verwalter
+ * VOR seiner Antwort, was „Erlauben" weggibt und was bleibt. Er kommt nicht nach
+ * einer Handlung dazu, sondern steht mit seiner Karte schon da und weicht nach
+ * der Antwort der Quittung — also ein Erklärkasten, keine Ansage. Dieselbe
+ * Bauform steht in derselben Karte schon einmal (`parentInboxSelfDetermined`).
  */
-const DECKEL_OHNE_ROLLE = 85;
+const DECKEL_OHNE_ROLLE = 86;
 
 // ── Hilfen am Baum ───────────────────────────────────────────────────────────
 
