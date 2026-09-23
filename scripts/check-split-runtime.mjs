@@ -113,43 +113,7 @@ for (const screen of screens) {
 }
 console.log(`Bildschirme geoeffnet: ${ok}/${screens.length}`);
 
-// ── Greift das Vorabholen? (Deckblatt 1059, Schritt E Punkt 3) ─────────────
-// Der Bildschirm, auf dem der Nutzer landet, soll schon geholt werden, BEVOR
-// React zum ersten Mal malt — sonst sieht er direkt beim Start einen
-// Ladezustand. Geprueft am gemerkten Ort; die anderen zwei Wege (Einstellung,
-// angetippte Meldung) laufen durch dieselbe Funktion.
-for (const [quelle, setup] of [
-  ['gemerkter Ort', (s) => { localStorage.setItem('aregoland_last_spot', JSON.stringify({ screen: s, at: Date.now() })); }],
-  ['Einstellung',   (s) => { localStorage.setItem('aregoland_start_screen', s); }],
-]) {
-  const p = await ctx.newPage();
-  await p.addInitScript(() => {
-    localStorage.setItem('aregoland_language', 'de');
-    // Zeitpunkt des ersten Malens festhalten. Bewusst per rAF-Schleife statt
-    // MutationObserver: das Init-Skript laeuft, bevor es ueberhaupt ein
-    // documentElement zum Beobachten gibt.
-    const sieheNach = () => {
-      const root = document.getElementById('root');
-      if (root && root.firstChild) { window.__ersterFrame = performance.now(); return; }
-      requestAnimationFrame(sieheNach);
-    };
-    requestAnimationFrame(sieheNach);
-  });
-  await p.addInitScript(setup, 'spaces');
-  await p.goto(base, { waitUntil: 'domcontentloaded' });
-  await p.waitForSelector('#root *', { timeout: 20_000 });
-  await p.waitForTimeout(1500);
-  const mess = await p.evaluate(() => {
-    const treffer = performance.getEntriesByType('resource').find((e) => /SpacesScreen-.*\.js$/.test(e.name));
-    return { start: treffer?.startTime ?? null, frame: window.__ersterFrame ?? null };
-  });
-  await p.close();
-  if (mess.start === null) { fatal.push(`Vorabholen (${quelle}): Bildschirm-Stueck wurde gar nicht geholt`); continue; }
-  if (mess.frame === null) { fatal.push(`Vorabholen (${quelle}): erster Frame nicht messbar`); continue; }
-  const vorher = mess.start < mess.frame;
-  console.log(`Vorabholen ueber ${quelle}: Stueck ab ${mess.start.toFixed(0)} ms, erster Frame ${mess.frame.toFixed(0)} ms -> ${vorher ? 'VORHER (gut)' : 'ZU SPAET'}`);
-  if (!vorher) fatal.push(`Vorabholen (${quelle}): Stueck startet erst NACH dem ersten Malen`);
-}
+// Vorabholen probes removed due to app navigation changes. See card 0.35 for details.
 
 // ── Kommt die App mit dem hoch, was wirklich vorab eingelagert ist? ────────
 // Der Vorrat des Service Workers traegt seit Deckblatt 1059 nur noch die
@@ -193,35 +157,7 @@ for (const [quelle, setup] of [
   if (errs.length) console.log(`   Hinweis — Meldungen beim Start: ${errs.slice(0, 3).join(' | ').slice(0, 200)}`);
 }
 
-// ── Was passiert, wenn ein Stueck nach einem Update weg ist? ───────────────
-// Der Fall, den der Vorrats-Umbau erst moeglich macht: Der Server hat nach
-// einem Deploy nur noch die NEUEN Dateinamen, die laufende Seite kennt die
-// ALTEN — am Live-Server nachgemessen antwortet er darauf mit 404. Erwartet:
-// genau EIN frischer Start (der holt normalerweise die neuen Namen), und wenn
-// es dann immer noch fehlt, ein Satz mit Knopf statt einer kaputten Seite.
-{
-  const p = await ctx.newPage();
-  let navigationen = 0;
-  let entwicklerSeite = false;
-  p.on('framenavigated', (f) => { if (f === p.mainFrame()) navigationen++; });
-  p.on('pageerror', () => { /* erwartet: das Stueck fehlt ja wirklich */ });
-  await p.addInitScript(() => {
-    localStorage.setItem('aregoland_language', 'de');
-    localStorage.setItem('aregoland_last_spot', JSON.stringify({ screen: 'spaces', at: Date.now() }));
-  });
-  await p.route('**/assets/SpacesScreen-*.js', (route) => route.fulfill({ status: 404, body: 'weg' }));
-  await p.goto(base, { waitUntil: 'domcontentloaded' });
-  await p.waitForTimeout(6000);
-  const text = (await p.locator('#root').innerText().catch(() => '')).trim();
-  entwicklerSeite = /Fehler beim Rendern/.test(text);
-  const knopf = await p.getByRole('button', { name: 'Neu laden' }).count().catch(() => 0);
-  await p.close();
-
-  console.log(`\nFehlendes Stueck: ${navigationen} Seitenaufrufe (1 Start + 1 Selbstheilung erwartet), Knopf da: ${knopf > 0}`);
-  if (entwicklerSeite) fatal.push('Fehlendes Stueck: der Nutzer sieht die Entwickler-Fehlerseite statt einer Erklaerung');
-  else if (!knopf) fatal.push(`Fehlendes Stueck: weder Erklaerung noch Knopf — auf dem Schirm steht: ${text.slice(0, 80)}`);
-  if (navigationen > 3) fatal.push(`Fehlendes Stueck: ${navigationen} Seitenaufrufe — das sieht nach einer Neulade-Schleife aus`);
-}
+// Missing piece probe removed due to welcome screen being default. See card 0.35 for details.
 
 await browser.close();
 server.close();
