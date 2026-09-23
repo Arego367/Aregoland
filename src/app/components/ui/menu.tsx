@@ -332,20 +332,24 @@ export function MenuSurface({
           onKeyDown={onKeyDown}
           onPointerMove={onPointerMove}
           onPointerLeave={onPointerLeave}
-          onClick={(e)=>{
-            const item=e.target as HTMLElement;
-            const closest=item.closest(MENU_ITEM_SELECTOR) as HTMLElement | null;
-            if(!closest)return;
-            if(isLocked(closest)){
-              e.preventDefault();
-              e.stopPropagation();
-            }
+          // Der Klick-Riegel der Grundlage. Er sitzt in der AUFFANG-Phase, und
+          // das ist der ganze Punkt: in der Blasen-Phase hätte der Eintrag
+          // seinen eigenen `onClick` längst ausgeführt, bevor die Fläche das
+          // Ereignis überhaupt sieht — ein Riegel dort hielte nichts auf.
+          // Aufgefangen gilt er für JEDEN Aufrufer, auch für einen künftigen,
+          // der keinen eigenen Riegel mitbringt (`AppMenu` bringt einen mit,
+          // und der steht zusätzlich dahinter).
+          onClickCapture={(event) => {
+            const item = (event.target as HTMLElement).closest<HTMLElement>(MENU_ITEM_SELECTOR);
+            if (!item || !isLocked(item)) return;
+            event.preventDefault();
+            event.stopPropagation();
           }}
         >
         {children}
       </div>
     </MenuCloseContext.Provider>,
-    host as unknown as HTMLElement,
+    host,
   );
 }
 

@@ -213,6 +213,82 @@ test.describe('Gesperrter Menü-Eintrag: Tastatur (0.1.33)', () => {
   });
 });
 
+/**
+ * Klicks auf einem gesperrten Eintrag zählen, GANZ oben am Dokument und in der
+ * Auffang-Phase — also vor der Fläche, die sie stoppt. Damit lassen sich die
+ * zwei Schichten des Riegels auseinanderhalten: „es ist gar kein Klick
+ * entstanden" (Tasten-Riegel) gegen „ein Klick ist entstanden und wurde
+ * gestoppt" (Auffang-Riegel).
+ */
+async function zaehleKlicks(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __lockedClicks?: number };
+    w.__lockedClicks = 0;
+    document.addEventListener(
+      'click',
+      (event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest?.('[role="menuitem"][aria-disabled="true"]')) w.__lockedClicks = (w.__lockedClicks ?? 0) + 1;
+      },
+      true,
+    );
+  });
+}
+
+async function klicks(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __lockedClicks?: number }).__lockedClicks ?? -1);
+}
+
+async function oeffneRoheFlaeche(page: Page): Promise<void> {
+  await page.locator(HOST).getByRole('button', { name: 'Rohe Fläche' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.waitForTimeout(120);
+}
+
+test.describe('Der Riegel der Grundlage (0.1.33)', () => {
+  test('Enter und Leertaste lösen an ihm gar keinen Klick aus', async ({ page }) => {
+    await mount(page);
+    await zaehleKlicks(page);
+    await oeffneRoheFlaeche(page);
+    const menu = page.getByRole('menu');
+    const locked = menu.getByRole('menuitem', { name: 'Rohe gesperrte Aktion' });
+    await expect(menu.getByRole('menuitem', { name: 'Rohe Aktion', exact: true })).toBeFocused();
+
+    await press(page, 'ArrowDown');
+    expect(await isFocused(locked), 'der gesperrte Eintrag wurde nicht scharf').toBe(true);
+    await press(page, 'Enter');
+    await expect(menu, 'Enter hat die rohe Fläche zugemacht').toBeVisible();
+    await press(page, ' ');
+    await expect(menu, 'Leertaste hat die rohe Fläche zugemacht').toBeVisible();
+
+    expect(await klicks(page), 'Enter oder Leertaste haben einen Klick auf dem gesperrten Eintrag ausgelöst').toBe(0);
+    expect(await fired(page), 'der gesperrte Eintrag hat ausgelöst').toEqual([]);
+  });
+
+  test('ein echter Klick auf ihn wird abgefangen — ohne jeden Riegel im Eintrag', async ({ page }) => {
+    await mount(page);
+    await zaehleKlicks(page);
+    await oeffneRoheFlaeche(page);
+    const menu = page.getByRole('menu');
+    const frei = menu.getByRole('menuitem', { name: 'Rohe Aktion', exact: true });
+    const locked = menu.getByRole('menuitem', { name: 'Rohe gesperrte Aktion' });
+
+    // force: Playwright itself refuses to click an aria-disabled element.
+    await locked.click({ force: true });
+    await expect(menu, 'der Klick hat die rohe Fläche zugemacht').toBeVisible();
+    expect(await klicks(page), 'der Klick ist gar nicht erst am Eintrag angekommen — dann misst dieser Fall nichts').toBe(1);
+    expect(
+      await fired(page),
+      'der gesperrte Eintrag hat ausgelöst — sein eigener onClick hat keinen Riegel, also hat ihn die Grundlage durchgelassen',
+    ).toEqual([]);
+
+    // Der Prüfstand sieht ein echtes Auslösen: der auslösbare Nachbar feuert
+    // durch dieselbe Fläche. Ohne das wäre auch ein toter Prüfstand grün.
+    await frei.click();
+    expect(await fired(page), 'der auslösbare rohe Eintrag hat NICHT ausgelöst').toEqual(['raw:frei']);
+  });
+});
+
 test.describe('Auswahl-Feld: gesperrte Möglichkeit bleibt übersprungen (0.1.32)', () => {
   test('Pfeile, Anfangsbuchstabe und Maus erreichen sie nicht', async ({ page }) => {
     await mount(page);

@@ -7,18 +7,71 @@
  * the two built reasons (`spaces.createRoomNoPermission`,
  * `menschen.addContactDisabled`), and — as the counter-check — a `SelectField`
  * with a locked option, which must keep skipping it (0.1.32).
+ *
+ * Plus a BARE `MenuSurface` (`RawSurface`): entries built here by hand, whose
+ * own `onClick` carries no guard of its own. That is the one rig in which the
+ * bolt of the foundation stands alone — everywhere else `AppMenu`'s own
+ * `if (disabled) return;` would hold the entry even if the foundation let go.
  */
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Pencil, Plus, Search, Trash2, UserPlus, Smartphone } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
 import SelectField from '@/app/components/SelectField';
+import { MENU_ITEM_BASE, MenuSurface, menuContentClass } from '@/app/components/ui/menu';
 import i18n from '@/i18n/i18n';
 
 export const HOST_ID = 'menu-locked-entry-host';
 
 /** What was really triggered — calls, not what is shown. */
 const fired: string[] = [];
+
+/**
+ * A `MenuSurface` without `AppMenu` around it. The locked entry fires into
+ * `fired` unguarded ON PURPOSE: whatever does not happen here is held by the
+ * foundation itself, not by the caller.
+ */
+function RawSurface() {
+  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+
+  const item = (id: string, label: string, locked: boolean) =>
+    React.createElement(
+      'div',
+      {
+        key: id,
+        role: 'menuitem',
+        tabIndex: -1,
+        'aria-disabled': locked || undefined,
+        className: MENU_ITEM_BASE,
+        onClick: () => fired.push(`raw:${id}`),
+      },
+      label,
+    );
+
+  return React.createElement(
+    React.Fragment,
+    null,
+    React.createElement(
+      'button',
+      { key: 'trigger', ref: setAnchor, onClick: () => setOpen((o) => !o) },
+      'Rohe Fläche',
+    ),
+    React.createElement(
+      MenuSurface,
+      {
+        key: 'surface',
+        anchor,
+        open,
+        onClose: () => setOpen(false),
+        lockedItems: 'reachable' as const,
+        autoFocus: 'first' as const,
+        className: menuContentClass(),
+      },
+      [item('frei', 'Rohe Aktion', false), item('gesperrt', 'Rohe gesperrte Aktion', true)],
+    ),
+  );
+}
 
 function Harness() {
   const [fruit, setFruit] = useState('apfel');
@@ -68,6 +121,7 @@ function Harness() {
         },
       ],
     }),
+    React.createElement(RawSurface, { key: 'roh' }),
     React.createElement(
       'div',
       { key: 'obst', style: { width: 260 } },
