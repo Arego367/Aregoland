@@ -320,23 +320,32 @@ export function MenuSurface({
           onClose();
         }}
       />
-      <div
-        ref={setContent}
-        role="menu"
-        aria-orientation="vertical"
-        aria-labelledby={labelledBy}
-        tabIndex={-1}
-        data-state="open"
-        className={className}
-        style={{ ...position, ...style }}
-        onKeyDown={onKeyDown}
-        onPointerMove={onPointerMove}
-        onPointerLeave={onPointerLeave}
-      >
+        <div
+          ref={setContent}
+          role="menu"
+          aria-orientation="vertical"
+          aria-labelledby={labelledBy}
+          tabIndex={-1}
+          data-state="open"
+          className={className}
+          style={{ ...position, ...style }}
+          onKeyDown={onKeyDown}
+          onPointerMove={onPointerMove}
+          onPointerLeave={onPointerLeave}
+          onClick={(e)=>{
+            const item=e.target as HTMLElement;
+            const closest=item.closest(MENU_ITEM_SELECTOR) as HTMLElement | null;
+            if(!closest)return;
+            if(isLocked(closest)){
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
+        >
         {children}
       </div>
     </MenuCloseContext.Provider>,
-    host,
+    host as unknown as HTMLElement,
   );
 }
 
