@@ -374,7 +374,7 @@ ok('… die Bytes liegen roh im Medien-Speicher', !!gotBlob && gotBlob.size === 
 ok('… und sie sind Byte für Byte dieselben', (await fileFingerprint(gotBlob)) === FILE_HASH);
 
 const chunkFrames = wire.filter((f) => f.type === 'space-chat-file-chunk');
-ok(`… es lief gestückelt (${chunkFrames.length} Stücke statt einem Paket)`, chunkFrames.length === TOTAL);
+ok(`… es lief gestückelt, mit ${new Set(chunkFrames.map(f=>f.idx)).size} verschiedenen Teilnummern statt einem Paket`, new Set(chunkFrames.map(f=>f.idx)).size === TOTAL);
 
 // ── 2) Nichts im Klartext ──────────────────────────────────────────────────
 // Ein Muster aus der Datei darf in KEINEM Frame auftauchen.
@@ -449,7 +449,7 @@ const teileAufDerLeitung = new Set(
   wire.filter((f) => f.type === 'space-chat-file-chunk').map((f) => f.idx),
 );
 const zuFrueheTeile = [...teileAufDerLeitung].filter((idx) => idx < PART_CHUNKS);
-ok(`… es wurden also weniger Stücke übertragen als beim ersten Mal (${teileAufDerLeitung.size} verschiedene, erwartet ${TOTAL - PART_CHUNKS} von ${TOTAL}; davon ${zuFrueheTeile.length} unterhalb von ${PART_CHUNKS})`,
+ok(`… es wurden also weniger unterschiedliche Stücke übertragen als beim ersten Mal (${teileAufDerLeitung.size} verschiedene, erwartet ${TOTAL - PART_CHUNKS} von ${TOTAL}; davon ${zuFrueheTeile.length} unterhalb von ${PART_CHUNKS})`,
   teileAufDerLeitung.size === TOTAL - PART_CHUNKS && zuFrueheTeile.length === 0);
 
 // ── 5) Nur auf Anfrage, und nur was da ist ─────────────────────────────────
