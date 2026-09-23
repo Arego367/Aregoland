@@ -346,6 +346,12 @@ test('Unlesbares Ziel: der Mensch erfährt davon, statt ins Leere zu tippen', as
  * Gemessen: 700 ms Abstand → 1 (grün), 0 ms Abstand → 1 (grün), alle vier in
  * EINEM Aufruf → 3 (rot). „Ich mache den Test schneller" hilft hier also nicht;
  * nur der gemeinsame JS-Task tut es.
+ *
+ * Wer das hier trotzdem aufräumt, fällt nicht ins Leere: „Zweiter Tap WÄHREND
+ * der Fassungs-Frage“ weiter unten misst denselben Riegel ohne jede Annahme
+ * über die Form und wird dabei rot. Diese Form hier bleibt trotzdem stehen —
+ * sie ist die ECHTE der Hülle (vier Zustellungen, gleiche `tid`), und nur an ihr
+ * sind die drei Kopien gemessen worden, um die es ging.
  */
 async function vierMalUnlesbar(page: any) {
   await page.evaluate(() => {
@@ -398,6 +404,63 @@ test('Unlesbares Ziel: vier Zustellungen, EIN Hinweis — auch mit neuerer Fassu
   const satz = ersterSatz();
   await expect(page.getByText(satz, { exact: false })).toHaveCount(1);
   // Und es ist wirklich Zweig B — sonst misst der Test den Zweig, der ohnehin hielt.
+  const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf-8'));
+  await expect(page.getByText(de.version.tapTargetUnknownReady as string, { exact: false })).toHaveCount(1);
+});
+
+/**
+ * Derselbe Riegel, ohne jede Annahme über die Form des Ansturms.
+ *
+ * Der Test darüber braucht den gemeinsamen JS-Task, weil das Fenster zwischen
+ * Fassungs-Frage und Hinweis von Natur aus schmal ist. Hier wird das Fenster
+ * stattdessen AUFGEHALTEN: Der Test beantwortet `/version` erst, wenn er es
+ * selbst will. Damit landen zwei Zustellungen in GETRENNTEN
+ * `page.evaluate`-Aufrufen sicher darin — genau die Form, in die ein Aufräumen
+ * den Ansturm oben verwandeln würde (2037al). Was dort ein Kommentar schützt,
+ * hält hier die Mechanik.
+ *
+ * Aufgehalten wird die Frage vom START an, nicht erst ab dem ersten Tap. Das ist
+ * kein Geschmack: Wird erst danach gehalten, hängt sich der erste Tap per
+ * `inFlight` (version-sync.ts) an die noch laufende Start-Frage, es entsteht gar
+ * keine zweite Anfrage, und der Test misst nichts. Einmal so gemessen.
+ *
+ * Und es ist kein künstlicher Zustand: ein langsamer Server ist genau der Fall,
+ * in dem der Riegel gebraucht wird.
+ */
+test('Unlesbares Ziel: zweiter Tap WÄHREND der Fassungs-Frage — EIN Hinweis', async ({ page }) => {
+  const antwort = JSON.stringify({ buildCommit: 'f'.repeat(40), channel: 'live', buildTime: null });
+  const gehaltene: Array<() => void> = [];
+
+  // Jede Fassungs-Frage bleibt offen, bis dieser Test sie freigibt — ab der
+  // allerersten, die der Start selbst stellt.
+  await page.route('**/version', async (route: any) => {
+    await new Promise<void>((auf) => { gehaltene.push(auf); });
+    await route.fulfill({ status: 200, contentType: 'application/json', body: antwort });
+  });
+
+  await page.goto('/');
+  await page.waitForFunction(
+    () => (document.getElementById('root')?.childElementCount ?? 0) > 0, { timeout: 20_000 });
+  // Die App steht, OHNE dass die Fassungs-Frage beantwortet ist — sie läuft
+  // nebenher. Zweiter Wert neben der Zählung: die Oberfläche ist wirklich da.
+  expect(gehaltene.length, 'die Fassungs-Frage läuft und wird aufgehalten').toBe(1);
+
+  const tippen = (tid: number) => page.evaluate((t: number) => {
+    window.dispatchEvent(new CustomEvent('aregolandnative:notification-clicked', {
+      detail: { target: '{"screen":"etwas-aus-einer-neueren-huelle"}', tid: t, replayed: false },
+    }));
+  }, tid);
+
+  // Beide Taps liegen beweisbar im offenen Fenster: getrennte Aufrufe, beliebig
+  // viel Wanduhr-Zeit dazwischen — das ist hier gleichgültig, und darum geht es.
+  await tippen(8101);
+  await tippen(8101);
+
+  gehaltene.forEach((auf) => auf());
+  await page.waitForTimeout(3000);
+
+  const satz = ersterSatz();
+  await expect(page.getByText(satz, { exact: false })).toHaveCount(1);
   const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf-8'));
   await expect(page.getByText(de.version.tapTargetUnknownReady as string, { exact: false })).toHaveCount(1);
 });
