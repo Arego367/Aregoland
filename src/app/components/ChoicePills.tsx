@@ -64,15 +64,15 @@ export default function ChoicePills<V extends string>({
             aria-checked={active}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`flex-1 inline-flex items-center justify-center min-h-[44px] min-w-[44px] px-3 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`flex-1 inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg border text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent${
               disabled ? "cursor-not-allowed" : ""
             } ${
               active
-                ? "bg-accent-soft text-accent ring-1 ring-accent"
+                ? "bg-accent-soft text-accent border-accent ring-1 ring-accent"
                 : // `hover:brightness-110` nur, wenn die Reihe bedienbar ist —
                   // die Hover-Regel greift im Browser auch an einem gesperrten
                   // Knopf und liesse ihn ansprechbar aussehen.
-                  `bg-surface-2 text-fg-muted${disabled ? "" : " hover:brightness-110"}`
+                  `bg-surface-2 text-fg-muted border-line-strong hover:border-fg-muted active:border-fg disabled:hover:border-line-strong`
             }`}
           >
             {opt.label}

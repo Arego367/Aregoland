@@ -203,7 +203,7 @@ export default function MultiSelect<V extends string | number>({
                   // Pillen würde sonst schreien (0.1.38).
                   active
                     ? "bg-accent-soft text-accent ring-1 ring-accent"
-                    : "bg-surface-2 text-fg-muted hover:brightness-110",
+                    : "bg-surface-2 text-fg-muted border-line-strong hover:border-fg-muted active:border-fg disabled:hover:border-line-strong",
                   disabled && !locked && "opacity-50 cursor-not-allowed",
                   locked && "cursor-not-allowed",
                 )}
