@@ -333,7 +333,20 @@ test('Unlesbares Ziel: der Mensch erfährt davon, statt ins Leere zu tippen', as
   await expect(page.getByText(anfang, { exact: false })).toBeVisible({ timeout: 15_000 });
 });
 
-/** Vier Zustellungen EINES unlesbaren Taps — so wiederholt die Hülle bis zur Frist. */
+/**
+ * Vier Zustellungen EINES unlesbaren Taps — so wiederholt die Hülle bis zur Frist.
+ *
+ * ALLE VIER MÜSSEN IN EINEM `page.evaluate` LIEGEN, und die Schleife muss darin
+ * synchron laufen. Nicht Bequemlichkeit — sonst misst der Test den falschen
+ * Zustand (2037ah, vom Tester an seinem eigenen Gerüst gemessen): Zwischen zwei
+ * `page.evaluate`-Aufrufen liegt Playwrights IPC, und die ist BREITER als das
+ * Fenster zwischen Fassungs-Frage und Hinweis, das der `speaking`-Riegel
+ * schließt. Vier Einzel-Aufrufe erreichen dieses Fenster nie — auch nicht mit
+ * Abstand 0 — und der Test wird grün, obwohl nur der halbe Riegel steht.
+ * Gemessen: 700 ms Abstand → 1 (grün), 0 ms Abstand → 1 (grün), alle vier in
+ * EINEM Aufruf → 3 (rot). „Ich mache den Test schneller" hilft hier also nicht;
+ * nur der gemeinsame JS-Task tut es.
+ */
 async function vierMalUnlesbar(page: any) {
   await page.evaluate(() => {
     for (let i = 0; i < 4; i++) {
