@@ -63,13 +63,28 @@ export function relayKind(payload: unknown): string {
 /**
  * Kind-Seite. `ergebnis` ist ein kurzes, technisches Wort — `queued`,
  * `queued_stub`, `refused_too_big`, `refused_not_stored`, `refused_reserve`,
- * `sent`, `seal_failed`, `acked`, `dropped_object_gone`, `done`.
+ * `sent`, `seal_failed`, `acked`, `ack_without_size`, `held_no_account_size`,
+ * `held_devices_missing`, `dropped_object_gone`, `done`.
  *
  * Die drei mit `refused_` sagen VERSCHIEDENE Dinge, und das ist der Punkt:
  * `refused_too_big` passt nicht in den Umschlag, `refused_reserve` weicht der
  * eigenen Meldung des Kindes (1885k — nur Sorten von draußen), und
  * `refused_not_stored` heißt seit 1885k wirklich „liegt nirgends" statt bloß
  * „nicht im Schlüssel-Speicher" (das Nachhol-Brett zählt jetzt als abgelegt).
+ *
+ * DIE DREI AUS 1989f sind die einzige Stelle, an der ein Mensch den sonst
+ * unsichtbaren Zustand sehen kann: eine Meldung, die JEDES bekannte
+ * Verwalter-Gerät quittiert hat und die trotzdem liegen bleibt, weil noch ein
+ * Gerät des Verwalters fehlt. Sie schickt nichts und weckt niemanden, sie steht
+ * in keiner Oberfläche (**P9**: die Warteschlange sagt einem Menschen etwas über
+ * einen ANDEREN), also gäbe es ohne diese Zeilen nur Stille neben einer Liste,
+ * die wächst (**P14**). `held_no_account_size` heißt: kein Verwalter-Gerät hat
+ * unterschrieben gesagt, wie groß sein Konto ist — das kann nur der Verwalter
+ * an seinem Gerät auflösen. `held_devices_missing` heißt: wir kennen weniger
+ * Geräte, als er genannt hat — das löst sich, sobald seine Geräte-Liste hier
+ * ankommt. `ack_without_size` heißt: ein Gerät, das die Zahl schon einmal
+ * genannt hat, hat eine Quittung ohne sie geschickt; unterwegs ist etwas
+ * herausgeschnitten worden, und die Quittung zählt nicht.
  */
 export function logGuardianOut(kind: string, ergebnis: string, detail?: string): void {
   logDiag("guardian", `child→guardian ${kind}`, detail ? `${ergebnis} · ${detail}` : ergebnis);

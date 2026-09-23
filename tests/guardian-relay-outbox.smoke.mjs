@@ -44,6 +44,14 @@
 //      Vier Verfälschungen des Abschnitts, alle verworfen; die Zahl wird ERSETZT
 //      statt hochgehalten (der Verwalter verliert ein Gerät → fertig); und die
 //      Gegenprobe: kennt das Kind beide Geräte, räumt dieselbe Zahl
+//  13) 1989f: KEINE Zahl heißt nicht „räumen" — der Rückfall „keine Zahl =
+//      ältere App" ist weg (er war die Tür des vermittelnden Servers: die
+//      Quittung reist als offenes JSON, zwei Felder zu streichen kostet ihn
+//      nichts). Ohne Grund nennt die Quittung keine Zahl, gilt aber als
+//      Quittung; wer die Zahl schon einmal genannt hat, verstummt nicht von
+//      selbst; die Zahl kommt aus der eigenen Liste UND der Server-Antwort über
+//      den eigenen Cluster (die eigene Liste allein ist direkt nach dem Koppeln
+//      selbst veraltet); ein Speicher-Gerät zählt nicht mit.
 //
 // Lauf:  npx tsx tests/guardian-relay-outbox.smoke.mjs
 
@@ -78,10 +86,25 @@ globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 // Weck-Rufe mitzählen: `sendWakeup` ruft `fetch(…/push/wakeup)`.
+//
+// 1989f: Dazu die Antwort des Servers auf `/identity/list` — die Frage eines
+// Geräts nach seinem EIGENEN Cluster. Die Quittung stellt sie jetzt, statt der
+// eigenen, womöglich noch nicht abgeglichenen Konto-Liste zu glauben. `cluster`
+// ist, was der Server gerade antwortet; leer heißt „keine brauchbare Antwort",
+// und genau das ist einer der gemessenen Fälle.
 const wakes = [];
+let cluster = [];
 globalThis.fetch = async (url, init) => {
   if (String(url).includes("/push/wakeup")) {
     try { wakes.push(JSON.parse(init.body).target_device_id); } catch { /* egal */ }
+  }
+  if (String(url).includes("/identity/list")) {
+    return {
+      ok: true, status: 200,
+      json: async () => ({ linked_identities: cluster.map((d) => ({
+        device_id: d.deviceId, is_separated: 0, is_storage_device: d.storage ? 1 : 0,
+      })) }),
+    };
   }
   return { ok: true, status: 200, json: async () => ({}) };
 };
@@ -179,15 +202,24 @@ function knowRoster(devices) {
 // zurückgelegt. Ohne Angabe steht keine da, und die Quittung geht ohne Zahl
 // raus, wie die eines Geräts mit älterer App.
 const ACCOUNT_DEVICES_KEY = "aregoland_account_devices";
-async function ackFrom(device, opened, kontoGeraete = 0) {
-  const vorher = localStorage.getItem(ACCOUNT_DEVICES_KEY);
-  if (kontoGeraete > 0) {
-    const liste = {};
-    for (let i = 0; i < kontoGeraete; i++) {
-      liste[`konto-geraet-${i}`] = { deviceId: `konto-geraet-${i}`, publicKeyJwk: device.publicKeyJwk, isMain: i === 0 };
-    }
-    localStorage.setItem(ACCOUNT_DEVICES_KEY, JSON.stringify(liste));
-  }
+const EUDI_KEY = "aregoland_eudi_hash";
+async function ackFrom(device, opened, eigene = [device], serverSagt = eigene) {
+  // Die Quittung entsteht auf DIESEM Gerät: mit seiner Identität, seiner
+  // Konto-Liste und seinem Konto-Anker. Die Identität gehört seit 1989f dazu —
+  // die Quittung fragt den Server nach dem eigenen Cluster, und wer „ich" ist,
+  // liest sie aus dem Speicher (`readOwnClusterDevices`), nicht aus einem
+  // Argument.
+  const vorher = {
+    identity: localStorage.getItem(IDENTITY_KEY),
+    roster: localStorage.getItem(ACCOUNT_DEVICES_KEY),
+    eudi: localStorage.getItem(EUDI_KEY),
+  };
+  beDevice(device);
+  localStorage.setItem(ACCOUNT_DEVICES_KEY, JSON.stringify(Object.fromEntries(
+    eigene.map((d, i) => [d.deviceId, { deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: i === 0 }]),
+  )));
+  localStorage.setItem(EUDI_KEY, "eudi-1989");
+  cluster = serverSagt;
   try {
     return await buildGuardianRelayAck(
       { deviceId: device.deviceId, publicKeyJwk: device.publicKeyJwk, privateKeyJwk: device.privateKeyJwk },
@@ -195,8 +227,11 @@ async function ackFrom(device, opened, kontoGeraete = 0) {
       String(opened?.relay_id ?? ""),
     );
   } finally {
-    if (vorher === null) localStorage.removeItem(ACCOUNT_DEVICES_KEY);
-    else localStorage.setItem(ACCOUNT_DEVICES_KEY, vorher);
+    cluster = [];
+    for (const [key, wert] of [[IDENTITY_KEY, vorher.identity], [ACCOUNT_DEVICES_KEY, vorher.roster], [EUDI_KEY, vorher.eudi]]) {
+      if (wert === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, wert);
+    }
   }
 }
 function clearQueue() {
@@ -820,8 +855,8 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   await flushGuardianRelayOutbox();
   beDevice(guardianPhone);
   const geoeffnet = await openGuardianRelay(sent[sent.length - 1].sealed);
-  const zwei = await ackFrom(guardianPhone, geoeffnet, 2);     // „mein Konto hat 2 Geräte"
-  const eins = await ackFrom(guardianPhone, geoeffnet, 1);     // dasselbe Gerät, später
+  const zwei = await ackFrom(guardianPhone, geoeffnet, [guardianPhone, guardianPc]);   // „mein Konto hat 2 Geräte"
+  const eins = await ackFrom(guardianPhone, geoeffnet, [guardianPhone]);              // dasselbe Gerät, später
   beDevice(child, [guardianPhone.deviceId]);
 
   ok(zwei?.devices === 2 && typeof zwei?.devices_signature === "string",
@@ -880,15 +915,104 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   await flushGuardianRelayOutbox();
   beDevice(guardianPhone);
   const geoeffnet2 = await openGuardianRelay(sent[sent.length - 1].sealed);
-  const zweiA = await ackFrom(guardianPhone, geoeffnet2, 2);
+  const zweiA = await ackFrom(guardianPhone, geoeffnet2, [guardianPhone, guardianPc]);
   beDevice(guardianPc);
-  const zweiB = await ackFrom(guardianPc, geoeffnet2, 2);
+  const zweiB = await ackFrom(guardianPc, geoeffnet2, [guardianPc, guardianPhone]);
   beDevice(child, [guardianPhone.deviceId]);
   await handleGuardianRelayAck(zweiA);
   ok(loadGuardianRelays().length === 1, "12 (Gegenprobe): nach dem ersten der zwei Geräte liegt sie noch");
   await handleGuardianRelayAck(zweiB);
   ok(loadGuardianRelays().length === 0,
      "12 (Gegenprobe): kennt das Kind beide Geräte, räumt dieselbe Zahl den Eintrag");
+}
+
+// ── 13) 1989f: keine Zahl heißt nicht „räumen" ───────────────────────────────
+// Der Rückfall „keine Zahl = ältere App, also wie vor 1989" war die Tür des
+// vermittelnden Servers: die Quittung reist als offenes JSON, zwei Felder zu
+// streichen kostet ihn nichts. Er ist weg. Und die Zahl selbst kommt nicht mehr
+// aus der eigenen Konto-Liste allein — die kennt ein frisch gekoppeltes
+// Geschwister-Gerät noch nicht.
+{
+  quota = Infinity;
+  const gNeu = await makeDevice();
+  const gAlt = await makeDevice();
+  function kenneGuardian(g, rosterGeraete = [g]) {
+    localStorage.setItem(CONTACTS_KEY, JSON.stringify([
+      { deviceId: g.deviceId, displayName: "Mama", publicKeyJwk: g.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
+    ]));
+    localStorage.setItem(ROSTER_KEY, JSON.stringify({
+      [g.deviceId]: {
+        devices: rosterGeraete.map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: false, updatedAt: "2026-01-01T00:00:00.000Z" })),
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    }));
+    beDevice(child, [g.deviceId]);
+  }
+  async function neueMeldung(g) {
+    clearQueue();
+    dropLocal("aregoland_pending_guardian_relays");
+    resetGuardianRelayOnlineState();
+    attachWs();
+    enqueueGuardianRelay(PAYLOAD);
+    noteGuardianPresence([g.deviceId]);
+    await flushGuardianRelayOutbox();
+    beDevice(g);
+    const auf = await openGuardianRelay(sent[sent.length - 1].sealed);
+    beDevice(child, [g.deviceId]);
+    return auf;
+  }
+
+  // 13a) Der Server antwortet nicht auf „welche Geräte hat mein Konto?" — dann
+  // nennt die Quittung keine Zahl. Sie gilt trotzdem als Quittung (das Gerät HAT
+  // die Meldung), nur geräumt wird nicht.
+  kenneGuardian(gNeu);
+  const auf13a = await neueMeldung(gNeu);
+  const ohneZahl13 = await ackFrom(gNeu, auf13a, [gNeu], []);   // [] = keine brauchbare Antwort
+  ok(ohneZahl13.devices === undefined && ohneZahl13.devices_signature === undefined,
+     "13a: ohne Grund nennt die Quittung keine Konto-Größe (statt einer geratenen)");
+  ok(await handleGuardianRelayAck(ohneZahl13), "13a: sie gilt trotzdem als Quittung");
+  ok(loadGuardianRelays()[0]?.deliveredTo.includes(gNeu.deviceId),
+     "13a: das Gerät gilt als beliefert — zurückgehalten wird nur das Räumen (P18)");
+  ok(loadGuardianRelays().length === 1,
+     "13a: und geräumt wird NICHT (vorher: eine Quittung ohne Zahl räumte wie vor 1989)");
+
+  // 13b) Gegenprobe: derselbe Aufbau, aber der Server antwortet → Zahl da → weg.
+  const auf13b = await neueMeldung(gNeu);
+  const mitZahl13 = await ackFrom(gNeu, auf13b, [gNeu], [gNeu]);
+  ok(mitZahl13.devices === 1, "13b (Gegenprobe): mit Antwort nennt die Quittung die Zahl");
+  ok(await handleGuardianRelayAck(mitZahl13), "13b: sie geht auf");
+  ok(loadGuardianRelays().length === 0, "13b: … und räumt — die Regel trennt, sie hält nicht alles");
+
+  // 13c) Wer die Zahl schon genannt hat, verstummt nicht von selbst: jetzt ist
+  // eine Quittung ohne Abschnitt ein Eingriff auf dem Weg, kein altes Gerät.
+  const auf13c = await neueMeldung(gNeu);
+  const stumm = await ackFrom(gNeu, auf13c, [gNeu], []);
+  ok(!(await handleGuardianRelayAck(stumm)),
+     "13c: von einem Gerät, das die Zahl schon genannt hat, zählt eine Quittung ohne sie nicht");
+  ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.length === 0,
+     "13c: die Meldung wartet unverändert — ein herausgeschnittener Abschnitt gewinnt nichts");
+
+  // 13d) Der offene Rest aus 1989d: die eigene Konto-Liste des quittierenden
+  // Geräts ist selbst veraltet. Sie sagt „1", der Server sagt „2" — und die
+  // Quittung nennt 2, sonst wäre die Meldung an dieser Stelle wieder weg.
+  kenneGuardian(gAlt);
+  const auf13d = await neueMeldung(gAlt);
+  const veraltet = await ackFrom(gAlt, auf13d, [gAlt], [gAlt, gNeu]);
+  ok(veraltet.devices === 2,
+     `13d: die Quittung nennt 2, obwohl die eigene Liste des Geräts 1 sagt (genannt: ${veraltet.devices})`);
+  ok(await handleGuardianRelayAck(veraltet), "13d: sie geht auf");
+  ok(loadGuardianRelays().length === 1,
+     "13d: und die Meldung bleibt liegen — das Kind kennt erst 1 von 2 Geräten");
+
+  // 13e) Ein Speicher-Gerät (Nest) im Server-Cluster zählt NICHT mit. Es nimmt
+  // keine Umschläge an — der Server fächert gar nicht dorthin auf —, und in der
+  // Zahl wäre es ein Gerät, auf das niemand je warten könnte.
+  const auf13e = await neueMeldung(gAlt);
+  const mitNest = await ackFrom(gAlt, auf13e, [gAlt], [gAlt, { ...gNeu, storage: true }]);
+  ok(mitNest.devices === 1,
+     `13e: das Speicher-Gerät im Cluster zählt nicht mit (genannt: ${mitNest.devices})`);
+  ok(await handleGuardianRelayAck(mitNest) && loadGuardianRelays().length === 0,
+     "13e: … und die Meldung ist damit fertig, statt auf ein Gerät zu warten, das nie quittiert");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

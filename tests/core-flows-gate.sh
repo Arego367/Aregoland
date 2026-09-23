@@ -8563,20 +8563,45 @@ SMOKE_TESTS=(
   #        ginge bei jedem Anlass erneut raus (**S15**, **P18**, dieselbe
   #        Bauform wie 941/1500 an der Geraete-Liste). Die Zahl wird ersetzt
   #        statt hochgehalten (verliert der Verwalter ein Geraet, wird die
-  #        Meldung fertig). Benannt statt verschwiegen: beide Felder ganz
-  #        WEGLASSEN kann ein uebernommener Server — dann gilt die Regel von
-  #        vorher, also kein neuer Schaden (**S9**). Gemessen als Fall 11 gegen
-  #        den echten Server, als Abschnitt 12 am Modul allein. Rot gegen
-  #        13b8abe8: Fall 11 mit 5 Halten. 6 Mutanten je an IHREM Halt gefangen:
-  #        „nicht leer" gilt wieder als vollstaendig (Fall 11 + Abschnitt 12);
-  #        der eigene Abschnitt wird nicht geprueft (4 Verfaelschungs-Halte);
-  #        die Zahl haengt doch an der Haupt-Unterschrift (der Alt-Geraete-Halt);
-  #        Maximum ueber die Zeit statt Ersetzen (der Heil-Halt); Zahl eine
-  #        Zeile zu spaet verbucht (Fall 11); Verwalter-Geraet schickt keine
-  #        Zahl (Fall 11).
+  #        Meldung fertig).
+  #        1989f SCHLOSS ZWEI RESTE, beide vom Tester gemessen (1989d/1989e).
+  #        (1) Die Zahl kam aus der eigenen Konto-Liste des quittierenden
+  #        Geraets — und die ist direkt nach dem Koppeln selbst veraltet: A
+  #        sagte wahrheitsgemaess „1", die Rechnung beim Kind ging auf, und die
+  #        Meldung war weg, die B nie hatte. Sie kommt jetzt aus der eigenen
+  #        Liste UND der Server-Antwort ueber den EIGENEN Cluster
+  #        (`/identity/list`, ausgewiesen, vom Server auf den eigenen Cluster
+  #        zugeschnitten); wer keinen Grund hat, seine Konto-Groesse zu kennen,
+  #        nennt keine. Speicher-Geraete zaehlen nicht mit — dorthin faechert der
+  #        Server gar nicht auf.
+  #        (2) Der Rueckfall „keine Zahl = aeltere App, also raeumen wie vor
+  #        1989" ist WEG. Er war keine S9-Lage, sondern die Tuer des ganz
+  #        gewoehnlichen Vermittlers: die Quittung reist als offenes JSON ueber
+  #        die Signaling-Leitung, zwei Felder zu streichen kostet weder Schluessel
+  #        noch Unterschrift. Ohne Zahl wird nicht geraeumt; die Quittung gilt
+  #        trotzdem als zugestellt (**P18**), und von einem Geraet, das die Zahl
+  #        schon einmal genannt hat, zaehlt eine Quittung ohne sie gar nicht.
+  #        Was das Warten kostet, ist gemessen (1989e): null Umschlaege, null
+  #        Weck-Rufe, ~272 Zeichen je Eintrag (**G1**, **P16**).
+  #        Gemessen als Faelle 11 und 11b gegen den echten Server, als Abschnitte
+  #        12 und 13 am Modul allein. Rot gegen 13b8abe8: Fall 11 mit 5 Halten;
+  #        rot gegen a1fd38f0 (der Rest): Fall 11b mit 4 Halten. 11 Mutanten je
+  #        an IHREM Halt gefangen: „nicht leer" gilt wieder als vollstaendig
+  #        (Fall 11 + 11b, 8 Halte); der eigene Abschnitt wird nicht geprueft
+  #        (10 Halte); die Zahl haengt doch an der Haupt-Unterschrift (der
+  #        Alt-Geraete-Halt); Maximum ueber die Zeit statt Ersetzen (2 Halte);
+  #        Zahl eine Zeile zu spaet verbucht (6 Halte am Modul); Verwalter-Geraet
+  #        nennt nie eine Zahl (17 bzw. 12 Halte); Zahl wieder aus der eigenen
+  #        Liste allein (Fall 11b + 13d); Rueckfall zurueck (13a); Entscheidung
+  #        „wer schon gesprochen hat, verstummt nicht" raus (13c); eine Antwort,
+  #        die nicht von uns handelt, zaehlt trotzdem (13a + 13c);
+  #        Speicher-Geraete mitgezaehlt (13e).
   #        WAS SIE NICHT DECKEN: echte Browser und React-Montage; ob und wie oft
   #        die P2P-Linie zwischen Kind und Verwalter im Alltag zustande kommt —
-  #        davon haengt ab, wie LANGE eine so gehaltene Meldung liegt.
+  #        davon haengt ab, wie LANGE eine so gehaltene Meldung liegt; und was
+  #        ein Mensch davon SIEHT: die drei Sonden-Woerter aus 1989f
+  #        (`held_no_account_size`, `held_devices_missing`, `ack_without_size`)
+  #        stehen im Code und im Kartentext, gefahren ist ihr Text nicht.
   #        GRUEN GESEHEN, WO DAS GATE LAEUFT: Bau-Server (AregolandForgejo, Node
   #        v22.23.2), eigene Buehne unter /root (Stand b4d3f768 plus Umbau), je
   #        3 von 3 gruen (50 bzw. 42 Halte); dort der Mutant „verschickt =

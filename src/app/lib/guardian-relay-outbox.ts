@@ -143,7 +143,7 @@ import { relayToInbox } from "@/app/lib/inbox-relay";
 import { sendWakeup, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
 import { getContactDevices } from "@/app/lib/contact-device-rosters";
-import { getAccountRoster } from "@/app/lib/account-devices";
+import { ownAccountDeviceCount } from "@/app/lib/account-devices";
 import { readLocal, writeLocal, readLocalList, placeLocalList, localKey, LOCAL_SHELF_MAX_CHARS, type LocalPlacement } from "@/app/lib/local-store";
 import { guardianRecipients, guardianRelayPayloadFits, sealForRecipients } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianOut, relayKind } from "@/app/lib/guardian-bridge-diag";
@@ -523,9 +523,19 @@ function announcedSize(deviceId: string): number {
 
 /**
  * Book a signed number. REPLACES the previous one, never a maximum over time: if
- * the guardian loses a device, his next receipt says a smaller number, and an
- * entry that was waiting for the vanished device is done at the next occasion. A
- * maximum would leave it lying for ever.
+ * the guardian loses a device, his next receipt says a smaller number and the
+ * entries waiting for the vanished device can be done. A maximum would leave
+ * them lying for ever.
+ *
+ * WHEN THAT RELEASE ACTUALLY HAPPENS — measured, not assumed (1989d). Not „at
+ * the next occasion": once a device has acknowledged an entry, that entry has
+ * nothing left to send to it, so no occasion brings a fresh number FOR IT.
+ * The smaller number arrives with the receipt of some LATER report, and the
+ * flush after that one clears the older entries too — `rostersComplete` reads
+ * the number per DEVICE, not per entry. Is there never a later report, the
+ * entry lies there quietly (measured at 1989e: zero envelopes and zero wake-ups
+ * over three sign-ons, three presence rounds, three flushes and a full
+ * reconnect).
  *
  * Tidied at write time: what belongs to a guardian device of TODAY is kept.
  * Otherwise the list would keep growing across every change of guardian, and
@@ -592,6 +602,16 @@ function rostersComplete(): boolean {
     const ids = new Set([g, ...known.map((d) => d.deviceId)].filter(Boolean));
     let claimed = 0;
     for (const id of ids) claimed = Math.max(claimed, announcedSize(id));
+    // 1989f: KEINE ZAHL HEISST NICHT „RÄUMEN". Hier stand der Rückfall „keine
+    // Zahl = ältere App, also wie vor 1989" — und genau der war die Tür des
+    // vermittelnden Servers: die Quittung reist als offenes JSON über die
+    // Signaling-Leitung, zwei Felder weglassen kostet keinen Schlüssel und keine
+    // Unterschrift, und die Meldung war wieder still weg. Kein Server-Einbruch
+    // nötig, also auch nicht **S9**. Was das Warten kostet, ist gemessen (1989e):
+    // null Umschläge, null Weck-Rufe, rund 272 Zeichen je Eintrag; und das Gerät,
+    // das quittiert hat, HAT die Meldung. Dagegen steht eine endgültig gelöschte
+    // Kinderschutz-Meldung (**G1**, **P16**).
+    if (!claimed) return false;
     return ids.size >= claimed;
   });
 }
@@ -988,6 +1008,7 @@ async function runFlush(anyGuardianBack: boolean): Promise<void> {
     );
 
     if (complete) removeIfComplete(item.relayId, deviceIds);
+    else logHeldEntry(item, deviceIds);
   }
 }
 
@@ -1088,12 +1109,15 @@ export function guardianRelayAckSignedData(guardianDeviceId: string, childId: st
  * setzte sie der vermittelnde Server — eine 1 ließe die Meldung verschwinden,
  * eine erfundene große Zahl ließe sie ewig liegen.
  *
- * WAS EIN SERVER TROTZDEM KANN, benannt statt verschwiegen: beide Felder ganz
- * WEGLASSEN. Dann sagt die Quittung nichts über die Konto-Größe, und es trägt
- * wieder allein die Geräte-Liste — also genau der Stand vor 1989, kein neuer
- * Schaden (**S9**: gegen einen übernommenen Server schützt anderes). Wird an
- * einem der beiden Felder GEDREHT, ist das kein altes Gerät, sondern ein
- * Eingriff: dann zählt die ganze Quittung nicht, und der Eintrag bleibt liegen.
+ * WEGLASSEN IST KEIN AUSWEG MEHR (1989f). Die Quittung reist als offenes JSON
+ * über die Signaling-Leitung (`inbox-relay.ts`) — der vermittelnde Server sieht
+ * den ganzen Rahmen, und zwei Felder zu streichen kostet ihn weder einen
+ * Schlüssel noch eine Unterschrift. Hier stand einmal, das sei durch **S9**
+ * gedeckt; das war falsch: S9 handelt von einem ÜBERNOMMENEN Server, und hierfür
+ * braucht es keine Übernahme. Eine Quittung ohne Zahl räumt darum nichts mehr,
+ * und von einem Gerät, das schon einmal eine genannt hat, zählt sie gar nicht
+ * ({@link handleGuardianRelayAck}). Wird an einem der beiden Felder GEDREHT,
+ * zählt die ganze Quittung ebenso wenig, und der Eintrag bleibt liegen.
  */
 export function guardianRelayAccountSizeSignedData(
   guardianDeviceId: string,
@@ -1134,12 +1158,14 @@ export async function buildGuardianRelayAck(
 ): Promise<Record<string, unknown> | null> {
   if (!identity?.deviceId || !childId || !relayId) return null;
   try {
-    // 1989: how many devices this account carries — the same list the shared
-    // device list is built from (`buildMyDeviceRosterMessage`), and therefore
-    // commensurable with what arrives at the child. Is it not there yet (freshly
-    // linked, first sync), the receipt goes out without a number instead of with
-    // a guessed one (**A17**).
-    const accountSize = getAccountRoster().length;
+    // 1989f: how many devices this account carries — and `null` where this device
+    // has no REASON to know ({@link ownAccountDeviceCount}). The count out of the
+    // own list alone was not enough: right after a second device is linked, this
+    // one truthfully says „1" and the child drops a report the second device
+    // never had (measured 1989d). Without a reason no number goes out, and the
+    // child then keeps the entry — the safe side, rather than a guessed one
+    // (**A17**).
+    const accountSize = (await ownAccountDeviceCount()) ?? 0;
     const signature = await signData(
       getSigningKey(identity),
       guardianRelayAckSignedData(identity.deviceId, childId, relayId),
@@ -1191,10 +1217,12 @@ export async function handleGuardianRelayAck(msg: {
   const relayId = typeof msg?.relay_id === "string" ? msg.relay_id : "";
   const signature = typeof msg?.signature === "string" ? msg.signature : "";
   // 1989: Die Konto-Größe und ihre eigene Unterschrift, beide noch ungeprüft.
-  // FEHLEN BEIDE, ist das kein Eingriff, sondern ein Verwalter-Gerät mit älterer
-  // App: die Quittung gilt wie immer, und es trägt wieder allein die Geräte-Liste
-  // ({@link rostersComplete}). Steht nur EINES von beiden da, hat jemand daran
-  // gedreht — das entscheidet die Prüfung unten, nicht diese Zeile.
+  // Fehlen beide, kann das ein Verwalter-Gerät sein, das gerade keinen Grund
+  // hat, seine Konto-Größe zu kennen — oder ein Server, der die zwei Felder
+  // herausgeschnitten hat. Auseinanderhalten lässt sich das nur an einem Punkt,
+  // und den prüft die Zeile weiter unten: hat DIESES Gerät die Sprache schon
+  // einmal gesprochen? Steht nur EINES der beiden Felder da, hat jemand daran
+  // gedreht — auch das entscheidet die Prüfung unten, nicht diese Zeile.
   const claimed = typeof msg?.devices === "number" && Number.isInteger(msg.devices) && msg.devices > 0
     ? msg.devices
     : 0;
@@ -1233,6 +1261,23 @@ export async function handleGuardianRelayAck(msg: {
       claimValid = false;
     }
     if (!claimValid) return false;
+  } else if (announcedSize(deviceId) > 0) {
+    // 1989f — WER DIE SPRACHE SCHON GESPROCHEN HAT, VERSTUMMT NICHT VON SELBST.
+    // Eine Quittung ganz ohne Abschnitt kann von einem Gerät kommen, das seine
+    // Konto-Größe gerade nicht kennt. Von einem Gerät, das sie uns schon einmal
+    // unterschrieben genannt hat, kann sie das nicht: dort ist das Fehlen ein
+    // Eingriff auf dem Weg, und das ist genau die billige Tür (zwei Felder aus
+    // einem offenen JSON streichen). Der gebuchte Stand IST der Beleg, dass
+    // dieses Gerät die Sprache spricht — ein zweiter Speicher wäre dafür nicht
+    // nötig. Die Quittung zählt dann nicht, der Eintrag bleibt liegen.
+    //
+    // WAS DAS KOSTET, benannt statt verschwiegen: das Gerät bleibt für diesen
+    // Eintrag „nicht zugestellt", bekommt ihn beim nächsten Anlass erneut und
+    // quittiert erneut — geht seine Zahl dauerhaft nicht, wiederholt sich das.
+    // Laut, nicht still, und ohne Verlust; die andere Richtung wäre eine
+    // endgültig gelöschte Kinderschutz-Meldung (**G1**).
+    logGuardianOut(relayKind(loadItems().find((i) => i.relayId === relayId)?.payload ?? {}), "ack_without_size");
+    return false;
   }
   // 1989: BOOK IT FIRST, decide about the entry afterwards. This very receipt is
   // the moment in which the entry would otherwise disappear — arriving even one
@@ -1247,6 +1292,7 @@ export async function handleGuardianRelayAck(msg: {
   if (item) {
     const { deviceIds, complete } = recipientsOf(item, recipients);
     if (complete) removeIfComplete(relayId, deviceIds);
+    else logHeldEntry(item, deviceIds);
   }
   return true;
 }
@@ -1286,6 +1332,41 @@ function markDelivered(relayId: string, deviceId: string): boolean {
   // zugestellt stehen: das Gerät wird beim nächsten Anlass erneut bedient und
   // quittiert erneut — der sichere Zustand.
   return saveItems(items) !== "nowhere";
+}
+
+/**
+ * 1989f — DIE SONDE FÜR DEN EINEN ZUSTAND, DEN SONST NIEMAND SIEHT.
+ *
+ * Ein Eintrag, den JEDES bekannte Verwalter-Gerät quittiert hat und der
+ * trotzdem liegen bleibt, sieht von außen aus wie nichts: er schickt keinen
+ * Umschlag, weckt niemanden und steht in keiner Oberfläche (**P9** — die
+ * Warteschlange ist nichts, was einem Menschen über einen anderen Auskunft
+ * geben soll). Ohne eine Zeile hier wäre er Stille neben einer Liste, die
+ * wächst (**P14**). Die Sonde ist die Stelle, an der ein Mensch nachsehen kann:
+ * geräte-lokal, standardmäßig aus, und sie trägt nur Sorte und Grund.
+ *
+ * Zwei Gründe, und sie sind verschieden zu beheben:
+ *  - `held_no_account_size` — kein Verwalter-Gerät hat uns unterschrieben
+ *    gesagt, wie groß sein Konto ist. Auflösen kann das nur der Verwalter, auf
+ *    seinem Gerät (App aktualisieren bzw. es einmal verbinden).
+ *  - `held_devices_missing` — wir kennen weniger Geräte, als der Verwalter
+ *    genannt hat. Das löst sich von selbst, sobald seine Geräte-Liste hier
+ *    ankommt (direkter Kontakt mit einem seiner Geräte).
+ */
+function logHeldEntry(item: GuardianRelayItem, deviceIds: readonly string[]): void {
+  if (!deviceIds.length) return;
+  if (!deviceIds.every((id) => item.deliveredTo.includes(id))) return;   // wartet noch auf ein Gerät — der Normalfall
+  let claimed = 0;
+  for (const g of getVerwalter()) {
+    if (!g) continue;
+    claimed = Math.max(claimed, announcedSize(g));
+    for (const d of getContactDevices(g)) claimed = Math.max(claimed, announcedSize(d.deviceId));
+  }
+  logGuardianOut(
+    relayKind(item.payload),
+    claimed ? "held_devices_missing" : "held_no_account_size",
+    `${deviceIds.length} bekannt`,
+  );
 }
 
 /** Eintrag streichen, sobald ihn jedes bekannte Verwalter-Gerät quittiert hat. */

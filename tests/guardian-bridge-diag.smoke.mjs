@@ -40,6 +40,19 @@ const store = new Map();
 // 1885k: ein Schluessel, den der Speicher ABLEHNT — ohne ihn kann kein Lauf
 // messen, was die Sonde bei vollem Geraet schreibt, und genau dort log sie.
 let verweigert = null;
+// 1989f: Was der Server auf `/identity/list` antwortet — die Frage eines Geräts
+// nach seinem EIGENEN Cluster, die die Quittung seitdem stellt.
+let eigenerCluster = [];
+const echterFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (String(url).includes("/identity/list")) {
+    return {
+      ok: true, status: 200,
+      json: async () => ({ linked_identities: eigenerCluster.map((id) => ({ device_id: id, is_separated: 0 })) }),
+    };
+  }
+  return echterFetch ? echterFetch(url, init) : { ok: true, status: 200, json: async () => ({}) };
+};
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => {
@@ -122,6 +135,16 @@ function alsVerwalter(geraet) {
   store.set("aregoland_identity", JSON.stringify({ ...geraet }));
   store.set("aregoland_linked_children", JSON.stringify([{ childId: MIA.deviceId, displayName: "Mia", fskLevel: 6 }]));
   saveFsk({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "eudi" });
+  // 1989f: Seine eigene Konto-Geräte-Liste und sein Konto-Anker. Die Quittung
+  // nennt seit 1989f die Größe seines Kontos, und sie nennt sie nur, wenn sie
+  // einen Grund hat: die eigene Liste UND die Antwort des Servers über den
+  // eigenen Cluster. Ohne beides quittiert er ohne Zahl, und dann schreibt die
+  // Kind-Seite mit Absicht kein `done` — das misst Fall 7c hier nicht.
+  store.set("aregoland_account_devices", JSON.stringify({
+    [geraet.deviceId]: { deviceId: geraet.deviceId, publicKeyJwk: geraet.publicKeyJwk, isMain: true },
+  }));
+  store.set("aregoland_eudi_hash", "eudi-diag");
+  eigenerCluster = [geraet.deviceId];
   diag.setProbeEnabled("guardian", true);
 }
 

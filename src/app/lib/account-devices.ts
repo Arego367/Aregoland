@@ -132,6 +132,59 @@ export function getAccountRoster(): AccountDevice[] {
 }
 
 /**
+ * 1989f — HOW MANY DEVICES THIS ACCOUNT HAS, or `null` for „I have no reason to
+ * know".
+ *
+ * WHY THE LIST ABOVE IS NOT THE ANSWER. It is filled over the device-sync mesh
+ * between the account's own devices — a freshly linked device announces itself
+ * there, and until it has met this one, this one does not know it exists.
+ * Measured (1989d): right after a second device is linked, the first one
+ * truthfully says „1", and a child that believes it drops a child-protection
+ * report the second device never had. A list that cannot know is not a lie, but
+ * it is not an answer either (**A17**).
+ *
+ * THE SECOND SOURCE IS THE ONE PLACE WITH A REASON: the server's answer about
+ * THIS CALLER'S OWN cluster ({@link readOwnClusterDevices} → `/identity/list`,
+ * proven, and cut to the own profile cluster by the server). That is not a claim
+ * about a third party — it is the account asking about itself, the same question
+ * `pruneUnlinked` already asks a few lines below. `unanswered` and `missing` are
+ * NOT „no devices": they mean the answer is not about us, and then we say `null`
+ * instead of a number (1131a, **S10**).
+ *
+ * THE NUMBER IS THE UNION of both, and the union is what the recipient will see:
+ * a contact counts the devices out of the SHARED list, and the shared list is
+ * the list above — so a device the server names and the mesh has not delivered
+ * yet is counted here and reaches the contact later. Storage devices (Nest) out
+ * of the server answer are left out: they are not interactive, no fan-out
+ * reaches them (`getLinkedDeviceIds` in `server.js` excludes them), and one of
+ * them in the number would be a device nobody could ever wait for.
+ *
+ * WHAT IT COSTS, named rather than noticed later: one round trip to the server
+ * per call. The path is not a hot one — a receipt exists only where a child
+ * really filed a report — and it is the same call the app already makes at
+ * start, so its side effect (the main-device election in `listLinkedDevices`)
+ * is that call's and not a new one: a pure recomputation over the same list.
+ *
+ * WHAT IT IS FOR, and its only caller today: the signed receipt of the
+ * child→guardian bridge ({@link guardian-relay-outbox} `buildGuardianRelayAck`,
+ * Card 4.38). It is an OCCASION — „somebody is still missing here" — never a
+ * permission: no recipient, no key and no envelope comes out of it (**S17**).
+ */
+export async function ownAccountDeviceCount(): Promise<number | null> {
+  const mine = getAccountRoster().map((d) => d.deviceId).filter(Boolean);
+  if (!mine.length) return null;          // die eigene Liste steht noch nicht — kein Grund
+  let snapshot;
+  try { snapshot = await readOwnClusterDevices(); } catch { return null; }
+  if (snapshot.self !== "listed") return null;
+  const alle = new Set(mine);
+  for (const d of snapshot.devices) {
+    if (d.isStorageDevice || !d.deviceId) continue;
+    alle.add(d.deviceId);
+  }
+  return alle.size;
+}
+
+/**
  * Versions-Zeitstempel der eigenen Liste — Grundlage für die LWW-Auflösung beim
  * Teilen an Kontakte (Phase 2) und fürs Zwischenspeichern der Signatur. Wird bei
  * jeder echten Listen-Änderung über {@link bumpShareUpdatedAt} angehoben. Fehlt er,

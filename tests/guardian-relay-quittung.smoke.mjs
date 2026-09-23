@@ -54,7 +54,19 @@ globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
+// 1989f: Der Server beantwortet die Frage eines Geräts nach seinem EIGENEN
+// Cluster (`/identity/list`) — die stellt die Quittung seitdem, statt der
+// eigenen, womöglich noch nicht abgeglichenen Konto-Liste zu glauben.
+let eigenerCluster = [];
+globalThis.fetch = async (url) => {
+  if (String(url).includes("/identity/list")) {
+    return {
+      ok: true, status: 200,
+      json: async () => ({ linked_identities: eigenerCluster.map((id) => ({ device_id: id, is_separated: 0 })) }),
+    };
+  }
+  return { ok: true, status: 200, json: async () => ({}) };
+};
 
 // WS-Attrappe: `relayToInbox` baut eine frische Leitung auf. Wir schreiben mit,
 // was hineingeht — der `join` und die Quittung.
@@ -108,6 +120,13 @@ function beGuardian({ withChild = true } = {}) {
   localStorage.setItem("aregoland_linked_children", JSON.stringify(
     withChild ? [{ childId: child.deviceId, displayName: "Kind", fsk_stufe: 6 }] : [],
   ));
+  // 1989f: seine eigene Konto-Geräte-Liste und sein Konto-Anker — ohne beides
+  // hat seine Quittung keinen Grund, eine Konto-Größe zu nennen.
+  localStorage.setItem("aregoland_account_devices", JSON.stringify({
+    [guardian.deviceId]: { deviceId: guardian.deviceId, publicKeyJwk: guardian.publicKeyJwk, isMain: true },
+  }));
+  localStorage.setItem("aregoland_eudi_hash", "eudi-1824i");
+  eigenerCluster = [guardian.deviceId];
 }
 
 /** Das Kind sein — mit diesem Verwalter-Gerät als verankertem Empfänger. */
@@ -168,11 +187,17 @@ beGuardian();
   beChild();
   relay.enqueueGuardianRelay({ ...JOIN });
   const wartend = relay.loadGuardianRelays()[0];
-  // Unterschrift über den echten wartenden Stand — wie das Verwalter-Gerät sie baut.
+  const kindStand = new Map(store);
+  // Unterschrift über den echten wartenden Stand — wie das Verwalter-Gerät sie
+  // baut, also AUF SEINEM Stand: seit 1989f liest die Quittung seine eigene
+  // Konto-Liste und fragt den Server nach seinem eigenen Cluster.
+  beGuardian();
   const gebaut = await relay.buildGuardianRelayAck(
     { ...guardian, displayName: "Mama", createdAt: "2026-01-01T00:00:00.000Z", keyType: "jwk" },
     child.deviceId, wartend.relayId,
   );
+  store.clear();
+  for (const [k, v] of kindStand) store.set(k, v);
   ok(await relay.handleGuardianRelayAck(gebaut), "1: das Kind nimmt die Quittung dieses Geräts an");
   ok(relay.loadGuardianRelays().length === 0, "1: damit ist die Bitte erledigt");
 }

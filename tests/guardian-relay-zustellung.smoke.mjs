@@ -40,19 +40,33 @@
 //           nicht → der Server fächert an das neue Gerät auf, es kann den
 //           Umschlag nicht öffnen und quittiert nicht; die Meldung bleibt
 //           trotzdem liegen, bis das Kind es kennt
+//   Fall 11b (1989f) eine Liste weiter: auch das QUITTIERENDE Gerät kennt sein
+//           Geschwister noch nicht (der Geräte-Abgleich hat sie nicht
+//           zusammengebracht). Es quittiert trotzdem mit 2, weil die Quittung
+//           den Server nach dem EIGENEN Cluster fragt — sonst wäre die Meldung
+//           genau hier wieder weg (gemessener Rest von 1989, Deckblatt 1989d)
 //
-// Gegenproben (Mutanten in guardian-relay-outbox.ts, je gefahren):
+// Jedes Verwalter-Gerät hat darum einen echten Konto-Anker und quittiert mit
+// SEINER Identität, SEINEM Konto-Anker und SEINEM Sitzungs-Token; der
+// Sitzungs-Token hat einen Modul-Zwischenspeicher und muss über den Setzer
+// zurück, sonst trüge das Kind den des Verwalter-Geräts weiter.
+//
+// Gegenproben (Mutanten, je gefahren und je zurückgenommen):
 //   „verschickt = zugestellt" (der Befund)        → Fälle 8, 8', 9, 1, 4, 6 rot
 //   Anmelde-Rahmen löst nur einen normalen Lauf aus → Fälle 1, 4, 6, Ktr. 3b rot
 //   zurückgekehrtes Gerät mit ausstehender Quittung
 //   wird nie erneut bedient                        → Fälle 1, 4, 6 rot
-//   1989: „nicht leer" gilt wieder als „vollständig" → Fall 11 rot (5 Halte)
-//   1989: die Konto-Größe wird eine Zeile zu spät
-//   verbucht (nach dem Räumen)                     → Fall 11 rot (5 Halte)
-//   1989: das Verwalter-Gerät schickt keine Zahl    → Fall 11 rot (5 Halte)
-// Die drei Gegenproben am Abschnitt selbst (ungeprüfte Unterschrift, Zahl an der
-// HAUPT-Unterschrift, Maximum statt Ersetzen) fährt der Modul-Lauf,
-// `guardian-relay-outbox.smoke.mjs` Abschnitt 12 — sie brauchen keinen Server.
+//   1989: „nicht leer" gilt wieder als „vollständig" → Fall 11 + 11b rot (8 Halte)
+//   1989f: die Konto-Größe kommt wieder aus der
+//   eigenen Liste allein (`ownAccountDeviceCount`) → Fall 11b rot (4 Halte)
+//   1989: das Verwalter-Gerät nennt nie eine Zahl   → 12 Halte rot
+// Die Gegenproben am Abschnitt selbst (ungeprüfte Unterschrift, Zahl an der
+// HAUPT-Unterschrift, Maximum statt Ersetzen, Rückfall zurück, Entscheidung (a)
+// raus, Speicher-Geräte mitgezählt) fährt der Modul-Lauf,
+// `guardian-relay-outbox.smoke.mjs` Abschnitte 12 und 13 — sie brauchen keinen
+// Server. Die Reihenfolge des Verbuchens („eine Zeile zu spät") fängt seit
+// 1989f nur noch der Modul-Lauf: ohne Zahl räumt das Kind gar nichts mehr,
+// also fällt dieser Mutant hier gar nicht mehr auf.
 //
 // Lauf:  npx tsx tests/guardian-relay-zustellung.smoke.mjs
 
@@ -106,6 +120,7 @@ const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto.ts");
 const { requestSpaceJoinApproval, notifyGuardiansOfChildDecision } = await import("../src/app/lib/parent-inbox.ts");
 const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
+const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
 
 // Kurze Wartezeit auf die Quittung, wo der Lauf den Weck-Ruf abwartet. In den
 // Fällen 1, 4 und 6 gilt die ECHTE (`ACK_WAIT_MS`): sie ist länger als die
@@ -203,9 +218,16 @@ class GuardianDevice {
   // App die Konto-Geräte-Liste (`aregoland_account_devices`). Der Lauf legt sie
   // nur um den Quittungs-Bau herum in den gemeinsamen Speicher, so wie er dafür
   // auch die Identität umlegt; alles andere in diesem Prozess gehört dem Kind.
-  constructor(keys, name) { this.keys = keys; this.name = name; this.envelopes = []; this.ws = null; this.account = [this]; }
+  // `eudi` ist sein Konto-Anker, `token` der Sitzungs-Token aus SEINEM `auth_ok`
+  // — beides braucht die Quittung seit 1989f: sie fragt den Server nach dem
+  // EIGENEN Cluster dieses Geräts (`/identity/list`), statt der eigenen,
+  // womöglich noch nicht abgeglichenen Liste zu glauben.
+  constructor(keys, name) {
+    this.keys = keys; this.name = name; this.envelopes = []; this.ws = null;
+    this.account = [this]; this.eudi = null; this.token = null;
+  }
   async up() {
-    this.ws = await online(TEST_PORT, this.keys, { fsk: 18 });
+    this.ws = await online(TEST_PORT, this.keys, { fsk: 18, onAuthOk: (m) => { this.token = m.session_token ?? this.token; } });
     openSockets.add(this.ws);
     this.ws.on("message", (m) => {
       try {
@@ -250,22 +272,48 @@ class GuardianDevice {
     // Die Quittung entsteht auf DIESEM Gerät: mit seiner Identität und mit
     // SEINER Konto-Geräte-Liste — beides liegt in der App in seinem eigenen
     // Speicher, hier im gemeinsamen. Danach steht wieder der Stand des Kindes da.
-    const childIdentity = localStorage.getItem("aregoland_identity");
-    const childRoster = localStorage.getItem("aregoland_account_devices");
+    const ack = await this.buildAck(String(inner.child_id), String(inner.relay_id));
+    this.lastAck = ack;                               // für die Messung: was die Quittung trug
+    await relayToInbox(String(inner.child_id), ack);
+    return inner;
+  }
+  /**
+   * Die Quittung entsteht auf DIESEM Gerät: mit seiner Identität, seiner
+   * Konto-Geräte-Liste, seinem Konto-Anker und seinem Sitzungs-Token — in der App
+   * alles sein eigener Speicher, hier im gemeinsamen. Danach steht wieder der
+   * Stand des Kindes da.
+   */
+  async buildAck(childId, relayId) {
+    const vorher = {
+      identity: localStorage.getItem("aregoland_identity"),
+      roster: localStorage.getItem("aregoland_account_devices"),
+      eudi: localStorage.getItem("aregoland_eudi_hash"),
+      token: localStorage.getItem("aregoland_session_token"),
+    };
     localStorage.setItem("aregoland_identity", JSON.stringify(this.keys.identity));
     localStorage.setItem("aregoland_account_devices", JSON.stringify(Object.fromEntries(
       this.account.map((d) => [d.keys.id, { deviceId: d.keys.id, publicKeyJwk: d.keys.jwk, isMain: d === this.account[0] }]),
     )));
-    let ack = null;
+    if (this.eudi) localStorage.setItem("aregoland_eudi_hash", this.eudi);
+    else localStorage.removeItem("aregoland_eudi_hash");
+    if (this.token) setSessionToken(this.token);
+    else clearSessionToken();
     try {
-      ack = await relay.buildGuardianRelayAck(this.keys.identity, String(inner.child_id), String(inner.relay_id));
+      return await relay.buildGuardianRelayAck(this.keys.identity, childId, relayId);
     } finally {
-      localStorage.setItem("aregoland_identity", childIdentity);
-      if (childRoster === null) localStorage.removeItem("aregoland_account_devices");
-      else localStorage.setItem("aregoland_account_devices", childRoster);
+      for (const [key, wert] of [
+        ["aregoland_identity", vorher.identity],
+        ["aregoland_account_devices", vorher.roster],
+        ["aregoland_eudi_hash", vorher.eudi],
+      ]) {
+        if (wert === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, wert);
+      }
+      // Der Token hat einen Modul-Zwischenspeicher — er muss über den Setzer
+      // zurück, sonst trüge das Kind den des Verwalter-Geräts weiter.
+      if (vorher.token) setSessionToken(vorher.token);
+      else clearSessionToken();
     }
-    await relayToInbox(String(inner.child_id), ack);
-    return inner;
   }
 }
 
@@ -333,15 +381,17 @@ async function makeGuardian(name, deviceCount) {
   const devices = [];
   for (let i = 0; i < deviceCount; i++) devices.push(new GuardianDevice(await makeKeys(), `${name}${i + 1}`));
   for (const d of devices) d.account = devices;      // jedes Gerät kennt sein Konto
-  if (deviceCount > 1) {
-    const hash = `eudi-hash-1824-${++eudiCounter}`;
-    const reg = await post("/eudi/register", await signEudiRegister(devices[0].keys, hash));
-    if (reg.status !== 200) throw new Error(`/eudi/register ${reg.status} ${JSON.stringify(reg.json)}`);
-    for (const d of devices.slice(1)) {
-      const link = await post("/identity/link", await signIdentityLink(d.keys, hash));
-      if (link.status !== 200) throw new Error(`/identity/link ${link.status} ${JSON.stringify(link.json)}`);
-    }
+  // 1989f: JEDER Verwalter bekommt einen Konto-Anker, auch der mit EINEM Gerät —
+  // in der App hat jedes Konto einen, und ohne ihn beantwortet `/identity/list`
+  // die Frage des Geräts nach seinem eigenen Cluster gar nicht.
+  const hash = `eudi-hash-1824-${++eudiCounter}`;
+  const reg = await post("/eudi/register", await signEudiRegister(devices[0].keys, hash));
+  if (reg.status !== 200) throw new Error(`/eudi/register ${reg.status} ${JSON.stringify(reg.json)}`);
+  for (const d of devices.slice(1)) {
+    const link = await post("/identity/link", await signIdentityLink(d.keys, hash));
+    if (link.status !== 200) throw new Error(`/identity/link ${link.status} ${JSON.stringify(link.json)}`);
   }
+  for (const d of devices) d.eudi = hash;
   return devices;
 }
 async function linkChild(childKeys, guardianKeys, consentFrom = null) {
@@ -611,6 +661,8 @@ try {
     const reg = await post("/eudi/register", await signEudiRegister(a.keys, hash));
     ok(reg.status === 200, "Fall 11: der Verwalter hat einen Konto-Anker");
     a.account = [a];
+    a.eudi = hash;
+    b.eudi = hash;
     const child = new Child(await makeKeys());
     await a.up();
     await linkChild(child.keys, a.keys);
@@ -656,6 +708,59 @@ try {
        "Fall 11: und jetzt geht der Umschlag bei B auf");
     await b.openAndAck();
     ok(await until(() => child.queue().length === 0), "Fall 11: erst mit B's Quittung ist sie erledigt");
+    await closeAll();
+  }
+
+  // ── Fall 11b (1989d/1989f): auch das QUITTIERENDE Gerät kennt B noch nicht ──
+  // Der Unterschied zu Fall 11 ist eine Liste weiter: dort war die Geräte-Liste
+  // beim KIND veraltet, hier ist es zusätzlich die Konto-Liste auf dem Gerät, das
+  // quittiert. Sie kommt über den Geräte-Abgleich zwischen den eigenen Geräten,
+  // und direkt nach dem Koppeln hat A B noch nicht getroffen. Sagte A dann seine
+  // eigene Zahl („1"), ginge die Rechnung beim Kind auf und die Meldung wäre weg —
+  // gemessen als offener Rest von 1989 (1989d). Die Quittung fragt darum den
+  // Server nach dem EIGENEN Cluster dieses Geräts.
+  {
+    const a = new GuardianDevice(await makeKeys(), "X1");
+    const b = new GuardianDevice(await makeKeys(), "X2");
+    const hash = `eudi-hash-1989-${++eudiCounter}`;
+    ok((await post("/eudi/register", await signEudiRegister(a.keys, hash))).status === 200,
+       "Fall 11b: der Verwalter hat einen Konto-Anker");
+    a.account = [a];                                  // A kennt nur sich selbst …
+    b.account = [a, b];
+    a.eudi = hash;
+    b.eudi = hash;
+    const child = new Child(await makeKeys());
+    await a.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+    await child.connect([a.keys.id]);
+
+    ok((await post("/identity/link", await signIdentityLink(b.keys, hash))).status === 200,
+       "Fall 11b: das zweite Gerät hängt am selben Konto");
+    await b.up();
+    await sleep(300);
+    // … und kennt es immer noch nicht: der Geräte-Abgleich zwischen A und B hat
+    // nicht stattgefunden. Genau das ist die Lage, die der Befund beschreibt.
+    ok(a.account.length === 1, "Fall 11b: die Konto-Liste auf A kennt B noch nicht");
+
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length >= 1), "Fall 11b: A bekommt die Bitte");
+    await a.openAndAck();
+    ok(a.lastAck?.devices === 2,
+       `Fall 11b: A quittiert mit 2, obwohl seine eigene Liste 1 sagt (genannt: ${a.lastAck?.devices})`);
+    ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Fall 11b: A hat quittiert");
+    await sleep(500);
+    ok(child.queue().length === 1,
+       "Fall 11b: die Bitte bleibt liegen (der Rest-Befund: A sagte 1 und sie war weg)");
+
+    // Jetzt holt der Geräte-Abgleich auf, und A teilt seine Liste mit dem Kind.
+    a.account = [a, b];
+    child.setRosters({ [a.keys.id]: [a, b] });
+    await b.comeBack(child.keys.id);
+    ok(await until(() => b.envelopes.length > 0), "Fall 11b: B bekommt sie, sobald das Kind es kennt");
+    await b.openAndAck();
+    ok(await until(() => child.queue().length === 0), "Fall 11b: erst mit B's Quittung ist sie erledigt");
     await closeAll();
   }
 } catch (err) {
