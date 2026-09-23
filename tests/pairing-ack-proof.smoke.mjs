@@ -25,6 +25,12 @@
 //     gescheitert.
 //  3. Die ECHTEN Warter (`waitForAccountAnchorAck`, `waitForNestPairAck`):
 //     nur ein echter Beweis meldet Erfolg.
+//  4. (1989m) Die BESTAETIGTE Kopplung schreibt das neue Geraet in die EIGENE
+//     Konto-Liste, aus dem selbst gescannten Schluessel — und nur sie: ohne
+//     gueltigen Beweis wird nichts eingetragen, und eine Kennung, die nicht der
+//     Fingerabdruck ihres Schluessels ist, kommt gar nicht erst hinein. Daran
+//     haengt, ob ein Vermittler die Zahl in der Kind→Verwalter-Quittung
+//     kleinrechnen kann (Deckblatt 1989, Card 4.38).
 //
 // MUTANTEN (1301aq, je einer, jeder an SEINEM Halt):
 //   fehlender Beweis → annehmen                  -> 1a 3c 3f rot
@@ -35,6 +41,10 @@
 //   HMAC-Schluessel ohne die Zahl                -> 1d rot
 //   Koppler nicht mitgebunden                    -> 1e rot
 //   Umbenennung des Urteils samt Aufrufern       -> gruen
+//   (1989m) kein Koppel-Eintrag                   -> 3g rot
+//   (1989m) Eintrag VOR dem Urteil                -> 3h rot
+//   (1989m) Eintrag an der Selbst-Zertifizierung
+//           vorbei                                -> 3i rot
 //
 // WAS ER NICHT DECKT: dass die Gegenseite den Beweis wirklich MITSCHICKT
 // (OnboardingScreen, ShowThisDeviceCodePanel, der Nest-Daemon). Das misst der
@@ -117,6 +127,61 @@ async function warte(fn, ev, kind, domain, proofArt) {
 halt('3a Geraet: falscher Beweis meldet keinen Erfolg', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'falsch')) === false, 'der Warter meldete Erfolg auf einen gefaelschten Beweis');
 halt('3b Geraet: echter Beweis meldet Erfolg', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'echt')) === true, 'eine echte Bestaetigung wurde nicht angenommen');
 halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'ohne')) === false, 'der Warter meldete Erfolg ohne Beweis');
+// ── Abschnitt 3g/3h (1989m): die bestaetigte Kopplung schreibt das neue Geraet
+// in die EIGENE Konto-Liste. Das ist der Grund, aus dem ein Vermittler die Zahl
+// in der Kind→Verwalter-Quittung nicht mehr kleinrechnen kann (Deckblatt 1989):
+// die eigene Liste wird nie subtrahiert, und sie entsteht hier aus dem selbst
+// gescannten, per Fingerabdruck geprueften Schluessel — nicht aus einer Antwort.
+{
+  const { deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
+  const { getAccountRoster } = await import('../src/app/lib/account-devices.ts');
+  const paar = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await crypto.subtle.exportKey('jwk', paar.publicKey);
+  const neuId = await deriveDeviceIdFromJwk(jwk);
+  const gegenstand = { deviceId: neuId, publicKeyJwk: jwk };
+
+  async function koppeln(proofArt) {
+    speicher['aregoland_account_devices'] = JSON.stringify({});
+    const n = P.newAckNonce(); P.rememberAckNonce('device', neuId, n);
+    const p = waitForAccountAnchorAck(gegenstand, 400);
+    let proof = null;
+    if (proofArt === 'echt') proof = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, n, KOPPLER, neuId);
+    if (proofArt === 'falsch') proof = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, P.newAckNonce(), KOPPLER, neuId);
+    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail: { from: neuId, proof } }));
+    const ergebnis = await p;
+    await new Promise((r) => setTimeout(r, 120));   // der Eintrag entsteht asynchron
+    return { ergebnis, imRoster: getAccountRoster().some((d) => d.deviceId === neuId) };
+  }
+
+  const mitBeweis = await koppeln('echt');
+  halt('3g bestaetigte Kopplung: das neue Geraet steht in der eigenen Konto-Liste',
+       mitBeweis.ergebnis === true && mitBeweis.imRoster,
+       'die Liste blieb leer — dann haengt die Zahl in der Quittung wieder allein an der Server-Antwort (1989)');
+  const ohneBeweis = await koppeln('falsch');
+  halt('3h ohne gueltigen Beweis: NICHTS wird eingetragen',
+       ohneBeweis.ergebnis === false && !ohneBeweis.imRoster,
+       'ein Geraet, dessen Kopplung nie bestaetigt wurde, stuende in der eigenen Liste');
+  // 3i: und der Eintrag selbst glaubt nichts. Die Kennung MUSS der Fingerabdruck
+  // des Schluessels sein — sonst koennte hier ein fremdes Geraet in die eigene
+  // Konto-Liste, und die Liste ist genau das, was der Server nicht anfassen kann.
+  // Der QR-Weg prueft das schon beim Scannen; gemessen wird es trotzdem HIER,
+  // sonst haette die Funktion eine Zusage, die sie nicht selbst haelt.
+  {
+    const { recordPairedAccountDevice, getAccountRoster: liste } = await import('../src/app/lib/account-devices.ts');
+    speicher['aregoland_account_devices'] = JSON.stringify({});
+    const fremd = 'ffffffffffffffffffffffff';
+    const angenommen = await recordPairedAccountDevice(fremd, gegenstand.publicKeyJwk);
+    halt('3i eine Kennung, die nicht zum Schluessel gehoert: NICHT eintragen',
+         angenommen === false && !liste().some((d) => d.deviceId === fremd),
+         'ein fremdes Geraet kam in die eigene Konto-Liste');
+    const echtId = await recordPairedAccountDevice(gegenstand.deviceId, gegenstand.publicKeyJwk);
+    halt('3i Gegenprobe: das selbst-zertifizierende Paar kommt hinein',
+         echtId === true && liste().some((d) => d.deviceId === gegenstand.deviceId),
+         'die Pruefung weist auch das echte Paar ab');
+  }
+  speicher['aregoland_account_devices'] = JSON.stringify({});
+}
+
 halt('3d Nest: falscher Beweis meldet keinen Erfolg', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'falsch')) === false, 'der Nest-Warter meldete Erfolg auf einen gefaelschten Beweis');
 halt('3e Nest: echter Beweis meldet Erfolg', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'echt')) === true, 'eine echte Nest-Bestaetigung wurde nicht angenommen');
 halt('3f Nest: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'ohne')) === false, 'der Nest-Warter meldete Erfolg ohne Beweis');

@@ -581,17 +581,24 @@ function noteAccountSize(deviceId: string, size: number): void {
  * THE SECOND QUESTION IS ANSWERED BY THE GUARDIAN HIMSELF. Complete now means:
  * every device we know of this guardian, AND at least as many as one of his
  * devices has claimed under its signature ({@link announcedSize}). The number
- * comes out of the same list the shared device list is built from, and it
  * arrives on the same way as the receipt — that is, in exactly the moment in
- * which the entry would otherwise disappear. No server is asked for it: its
- * answer would be a claim about a third party (**S17**), and it would come at
- * the wrong moment.
+ * which the entry would otherwise disappear.
+ *
+ * WHERE THAT NUMBER COMES FROM is answered in ONE place and not here
+ * ({@link ownAccountDeviceCount} in `account-devices.ts`, **A22**). Two
+ * sentences that used to stand here described the build before 1989f and were
+ * left standing when it changed — they are named rather than quietly deleted,
+ * because a reader who relied on them would draw exactly the wrong conclusion
+ * (the tester did, 1989k). „No server is asked for it": one IS asked, about the
+ * acknowledging device's OWN cluster — which is why it is allowed, and the
+ * reasoning for that stands at the function named above. „A device with an
+ * older app sends no number, then the rule from before holds": that fallback is
+ * gone since 1989f (the line `if (!claimed) return false` fourteen lines below,
+ * with its own reason) — no number, no clearing.
  *
  * WHAT THE NUMBER CANNOT DO: name a device. It says „somebody is still missing
  * here", not „that is him" — which devices exist is still said by the attested
- * device list alone. A guardian device with an older app sends no number; then
- * the rule from before holds (**P18**), and that is more honest than a guessed
- * one.
+ * device list alone (**S17**).
  */
 function rostersComplete(): boolean {
   const guardians = getVerwalter();

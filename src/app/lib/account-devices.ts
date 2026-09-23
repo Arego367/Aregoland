@@ -550,6 +550,38 @@ export function forgetAccountDevice(deviceId: string): boolean {
   return true;
 }
 
+/**
+ * 1989m — A DEVICE THIS ONE PAIRED ITSELF, WRITTEN DOWN AT THE MOMENT IT DID.
+ *
+ * WHY IT HAS TO BE HERE AND NOT WAIT FOR THE MESH. The list above is filled
+ * between the account's own devices over the device-sync mesh, and right after a
+ * pairing the two have not met on it yet. In that window the only thing that
+ * knows about the new device is the SERVER — and a server answer is exactly what
+ * must not decide whether a child's report may be deleted (cover sheet 1989,
+ * measured from the wire: a relay that leaves the fresh device out of
+ * `/identity/list`, or flags it as storage, subtracts it from
+ * {@link ownAccountDeviceCount} and the report is gone). Recording it here takes
+ * the server out of that answer: the device is in the own list from the first
+ * moment, and the union can only ever add to it.
+ *
+ * WHAT MAKES IT BELIEVABLE, and it is not the relay. The pairing device SCANNED
+ * this identity off the new device's screen and checked it by fingerprint
+ * (`deviceIdSelfCertifies` in `device-pairing.ts`); {@link mergeDevice} checks
+ * the same thing again here, so nothing enters that does not hold the key it
+ * claims. And it is written only against the PROVEN acknowledgement of the new
+ * device (`pairing-ack-proof.ts`) — the pairing really happened, it did not just
+ * go out.
+ *
+ * IT ALSO SHORTENS THE WAY TO THE OTHER SIDE: the entry bumps the share stamp,
+ * so the pairing device offers its contacts the new list at the next contact.
+ * For a guardian that is exactly what lets his child learn the second device at
+ * all (Card 4.38).
+ */
+export async function recordPairedAccountDevice(deviceId: string, publicKeyJwk: JsonWebKey): Promise<boolean> {
+  if (!deviceId || !publicKeyJwk) return false;
+  return mergeDevice({ deviceId, publicKeyJwk, isMain: false, updatedAt: nowIso() });
+}
+
 /** Kündigt den eigenen Geräte-Eintrag an alle verknüpften Geräte an. */
 export function announceSelfDevice(): void {
   const self = ensureSelf();

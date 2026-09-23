@@ -144,7 +144,7 @@ export default function AddDeviceByQrCard({
       // beides: dort geht der Anker eines FREMDEN (Kind-)Kontos raus, den der
       // Aufrufer schon beim Server geholt hat.
       if (!deliver) await ensureChildAccountAnchor();
-      const ackPromise = waitForAccountAnchorAck(target.deviceId, PAIR_ACK_TIMEOUT_MS);
+      const ackPromise = waitForAccountAnchorAck(target, PAIR_ACK_TIMEOUT_MS);
       const code = deliver ? await deliver(target) : await sendAccountAnchorToNewDevice(target);
       setShownCode(code);
       setState('code');

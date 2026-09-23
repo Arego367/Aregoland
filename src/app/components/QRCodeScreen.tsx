@@ -410,7 +410,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // ohne diese Bestätigung würde „gekoppelt" auch erscheinen, wenn das neue
       // Gerät offline war. Listener VOR dem Senden registrieren (kein Race).
       // 1301ab: Das Warten umfasst jetzt einen Menschen, der den Code abtippt.
-      const ackPromise = waitForAccountAnchorAck(scanResult.target.deviceId, PAIR_ACK_TIMEOUT_MS);
+      const ackPromise = waitForAccountAnchorAck(scanResult.target, PAIR_ACK_TIMEOUT_MS);
       setDeviceShownCode(await sendAccountAnchorToNewDevice(scanResult.target));
       const confirmed = await ackPromise;
       setDeviceCoupleState(confirmed ? "sent" : "unconfirmed");

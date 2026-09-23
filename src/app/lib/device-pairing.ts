@@ -454,10 +454,17 @@ export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, on
  * war vermutlich offline — der Live-Relay puffert nicht, also kam nichts an).
  */
 export function waitForAccountAnchorAck(
-  targetDeviceId: string,
+  target: DeviceAddQr | string,
   timeoutMs = 20000,
 ): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
+  // 1989m: Der ganze Scan-Gegenstand statt nur seiner Kennung — die Bestaetigung
+  // ist der Moment, in dem dieses Geraet das neue in die EIGENE Konto-Liste
+  // schreiben darf, und dafuer braucht es dessen Schluessel. Eine blosse Kennung
+  // wird weiter angenommen (Aufrufer ohne Gegenstand); dann faellt nur dieser
+  // Eintrag weg, alles andere bleibt, wie es war.
+  const targetDeviceId = typeof target === "string" ? target : target.deviceId;
+  const scanned = typeof target === "string" ? null : target;
   const expected = deviceIdHex(targetDeviceId);
   return new Promise((resolve) => {
     let settled = false;
@@ -482,6 +489,17 @@ export function waitForAccountAnchorAck(
             // neu. Dieses Gerät lernt es sofort, statt erst im Heiltakt — sonst
             // wartet der Paar-Raum bis zu einer Minute auf seine zweite Seite.
             void import("@/app/lib/device-sync").then((m) => m.refreshOwnDeviceList()).catch(() => {});
+            // 1989m: UND in die eigene Konto-Liste, aus dem selbst gescannten
+            // Schlüssel. Die Zeile darüber fragt den SERVER, wer zum Konto
+            // gehört; diese hier fragt niemanden — sie schreibt auf, was dieses
+            // Gerät gerade selbst getan und per Fingerabdruck geprüft hat. Der
+            // Unterschied entscheidet, ob ein Vermittler die Zahl in der
+            // Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989).
+            if (scanned) {
+              void import("@/app/lib/account-devices")
+                .then((m) => m.recordPairedAccountDevice(scanned.deviceId, scanned.publicKeyJwk))
+                .catch(() => {});
+            }
             finish(true);
           } else console.warn("[1301aq] Kopplungs-Bestätigung ohne gültigen Beweis verworfen");
         });

@@ -110,6 +110,7 @@ import {
 } from "@/app/lib/contact-requests";
 import { isChildAccount, loadFskLevel, areChildCallsBlocked, saveChildCallsEnabled, loadChildCallsEnabled } from "@/app/lib/child-lock";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
+import { ensureEudiHashRegistered } from "@/app/auth/identity";
 import { notifyGuardiansOfChildDecision, type ChildRequestDecision } from "@/app/lib/parent-inbox";
 import {
   getContactShare, removeContactShare, type IncomingContactShare,
@@ -1029,6 +1030,17 @@ export default function App() {
   useEffect(() => {
     if (!identity?.deviceId) return;
     void ensureChildAccountAnchor();
+    // 1989m (Support #88, eine Tuer weiter): DASSELBE fuer JEDES Konto, nicht
+    // nur fuer Kinder. `registerEudiHash` meldet den Anker genau einmal
+    // best-effort; schlug das fehl, blieb er rein lokal, und nichts holte es je
+    // nach — die Zeile darueber tut es nur fuer Kind-Konten, und der
+    // Koppel-Weg nur, wenn wirklich gekoppelt wird. Gemessen (1989l, Q9): ein
+    // erwachsener Verwalter in diesem Zustand bekommt von `/identity/list`
+    // nie eine Antwort, seine Quittung nennt darum nie eine Konto-Groesse, und
+    // die Warteschlange seines Kindes wird nie wieder leer. Idempotent und
+    // offline ein No-op; fuer ein Kind-Konto mit Anker ist es dieselbe Pruefung,
+    // die eine Zeile hoeher schon laeuft.
+    void ensureEudiHashRegistered();
   }, [identity?.deviceId]);
 
 

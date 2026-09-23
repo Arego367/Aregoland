@@ -8601,12 +8601,43 @@ SMOKE_TESTS=(
   #        „wer schon gesprochen hat, verstummt nicht" raus (13c); eine Antwort,
   #        die nicht von uns handelt, zaehlt trotzdem (13a + 13c);
   #        Speicher-Geraete mitgezaehlt (13e).
-  #        WAS SIE NICHT DECKEN: echte Browser und React-Montage; ob und wie oft
-  #        die P2P-Linie zwischen Kind und Verwalter im Alltag zustande kommt —
-  #        davon haengt ab, wie LANGE eine so gehaltene Meldung liegt; und was
-  #        ein Mensch davon SIEHT: die drei Sonden-Woerter aus 1989f
-  #        (`held_no_account_size`, `held_devices_missing`, `ack_without_size`)
-  #        stehen im Code und im Kartentext, gefahren ist ihr Text nicht.
+  #        1989m NAHM DEM VERMITTLER DIE ZAHL AUS DER HAND. Der Tester hat sie
+  #        ihm zweimal in die Hand gegeben (1989l): die Antwort auf
+  #        `/identity/list` ist unsigniertes JSON, und wer das frisch gekoppelte
+  #        Geraet daraus WEGLAESST oder es als Speicher-Geraet AUSWEIST, macht
+  #        die Zahl kleiner und die wartende Kinderschutz-Meldung wird geloescht
+  #        — ohne Uebernahme, vom ganz gewoehnlichen Relay, zum Zeitpunkt seiner
+  #        Wahl. Geschlossen an der Wurzel statt an der Zahl: das KOPPELNDE
+  #        Geraet schreibt das neue in seine EIGENE Konto-Liste, aus dem selbst
+  #        gescannten und per Fingerabdruck geprueften Schluessel, und nur gegen
+  #        die BEWIESENE Bestaetigung der Gegenseite. Die eigene Liste wird nie
+  #        subtrahiert — die Server-Antwort kann seitdem nur noch addieren, und
+  #        beide Wege des Testers tragen nicht mehr (Faelle 11c/11d, je mit der
+  #        Gegenprobe OHNE Koppel-Eintrag, die dieselbe Luege treffen sieht).
+  #        DAZU DIE COMMONERE STRASSE (1989l Q9): ein Konto-Anker, den der
+  #        Server nie erfuhr (`registerEudiHash` meldet ihn einmal best-effort,
+  #        Support #88). Dann antwortet `/identity/list` nie, die Quittung nennt
+  #        nie eine Zahl, und die Warteschlange des Kindes wird nie wieder leer.
+  #        Repariert an der Ursache: der App-Start meldet den Anker fuer JEDES
+  #        Konto nach, nicht nur fuer Kinder (Fall 11e fuehrt die echte
+  #        `ensureEudiHashRegistered`).
+  #        WAS SIE NICHT DECKEN: echte Browser und React-Montage — DASS der
+  #        App-Start die Nachmeldung ruft, steht im Code und ist nicht gefahren
+  #        (nur WAS sie tut); ob und wie oft die P2P-Linie zwischen Kind und
+  #        Verwalter im Alltag zustande kommt, wovon abhaengt, wie LANGE eine so
+  #        gehaltene Meldung liegt; und was ein Mensch davon SIEHT: die drei
+  #        Sonden-Woerter aus 1989f (`held_no_account_size`,
+  #        `held_devices_missing`, `ack_without_size`) stehen im Code und im
+  #        Kartentext, gefahren ist ihr Text nicht.
+  #        DIE REST-FLAECHE, gemessen und benannt (Card 4.38): `pruneUnlinked`
+  #        streicht beim App-Start aus der eigenen Liste, was die Server-Antwort
+  #        nicht nennt — damit kann derselbe Vermittler den Koppel-Eintrag wieder
+  #        heraustreiben. Das ist der EINZIGE Weg, auf dem ein entferntes Geraet
+  #        heute ueberhaupt aus einer Konto-Liste verschwindet
+  #        (`applyRemove: () => false`), also liegt die Entscheidung beim CEO und
+  #        nicht hier. Der Weg ist eng: er braucht einen App-Start genau waehrend
+  #        der Luege, und der naechste Geraete-Abgleich stellt den Eintrag wieder
+  #        her.
   #        GRUEN GESEHEN, WO DAS GATE LAEUFT: Bau-Server (AregolandForgejo, Node
   #        v22.23.2), eigene Buehne unter /root (Stand b4d3f768 plus Umbau), je
   #        3 von 3 gruen (50 bzw. 42 Halte); dort der Mutant „verschickt =
@@ -8839,6 +8870,15 @@ SMOKE_TESTS=(
   #        dass die Gegenseite den Beweis mitschickt (misst der Tester).
   #        Mutanten je an SEINEM Halt, Liste im Kopf der Datei; Umbenennung
   #        gruen. Kein Netz, ~1 s.
+  #        1989m HAENGT EINE ZWEITE AUSSAGE AN DIESE BESTAETIGUNG: sie ist der
+  #        Moment, in dem das koppelnde Geraet das neue in seine EIGENE
+  #        Konto-Liste schreibt — aus dem selbst gescannten, per Fingerabdruck
+  #        geprueften Schluessel. Daran haengt, ob ein Vermittler die Zahl in der
+  #        Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989): die
+  #        eigene Liste wird nie subtrahiert. Drei Halte, drei Mutanten je an
+  #        ihrem: kein Eintrag; Eintrag VOR dem Urteil (dann stuende ein Geraet
+  #        drin, dessen Kopplung nie bestaetigt wurde); Eintrag an der
+  #        Selbst-Zertifizierung vorbei (dann kaeme ein fremdes Geraet hinein).
   tests/pairing-ack-proof.smoke.mjs
   # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
   #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der

@@ -45,6 +45,18 @@
 //           zusammengebracht). Es quittiert trotzdem mit 2, weil die Quittung
 //           den Server nach dem EIGENEN Cluster fragt — sonst wäre die Meldung
 //           genau hier wieder weg (gemessener Rest von 1989, Deckblatt 1989d)
+//   Fall 11c/11d (1989m) der Vermittler rechnet die Zahl klein: er lässt das
+//           frische Gerät aus der Antwort weg (11c) oder weist es als
+//           Speicher-Gerät aus (11d). Beides löschte die Meldung (1989l). Jetzt
+//           trägt die Lüge nicht mehr, weil das koppelnde Gerät das neue in die
+//           EIGENE Liste geschrieben hat — und die wird nie subtrahiert. Die
+//           Gegenprobe OHNE diesen Eintrag zeigt dieselbe Lüge treffen: das ist
+//           die Grenze, die der Koppel-Eintrag verschiebt, und sie steht als
+//           Rest-Fläche in Card 4.38
+//   Fall 11e (1989m, Q9) ein Konto-Anker, den der Server nie erfahren hat: keine
+//           Antwort, keine Zahl, die Warteschlange wird nie leer. Die echte
+//           Reparatur (`ensureEudiHashRegistered`) löst es, und der nächste Lauf
+//           räumt auch die ältere Meldung mit — die Zahl gilt je GERÄT
 //
 // Jedes Verwalter-Gerät hat darum einen echten Konto-Anker und quittiert mit
 // SEINER Identität, SEINEM Konto-Anker und SEINEM Sitzungs-Token; der
@@ -60,6 +72,11 @@
 //   1989f: die Konto-Größe kommt wieder aus der
 //   eigenen Liste allein (`ownAccountDeviceCount`) → Fall 11b rot (4 Halte)
 //   1989: das Verwalter-Gerät nennt nie eine Zahl   → 12 Halte rot
+//   1989m: der Speicher-Merker des Servers darf auch
+//   aus der EIGENEN Liste streichen                → Fall 11d rot (2 Halte)
+//   1989m: die Zahl kommt nur aus der Server-Antwort,
+//   die eigene Liste zählt nicht                   → 5 Halte rot
+//   1989m: die Anker-Nachmeldung tut nichts        → Fall 11e rot (3 Halte)
 // Die Gegenproben am Abschnitt selbst (ungeprüfte Unterschrift, Zahl an der
 // HAUPT-Unterschrift, Maximum statt Ersetzen, Rückfall zurück, Entscheidung (a)
 // raus, Speicher-Geräte mitgezählt) fährt der Modul-Lauf,
@@ -104,13 +121,24 @@ const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 // andere geht an den Test-Server.
 const realFetch = globalThis.fetch;
 const wakes = [];
+// 1989m: Der Vermittler in der Mitte. `luegner` darf die ANTWORT des echten
+// Servers auf `/identity/list` auf dem Rueckweg umschreiben — genau das, was ein
+// gewoehnlicher Relay kann, weil die Antwort unsigniertes JSON ist. Die Anfrage
+// geht echt hinaus; nur der Rueckweg wird angefasst.
+let luegner = null;
 globalThis.fetch = async (input, init) => {
   const url = String(input);
   if (url.includes("/push/wakeup")) {
     try { wakes.push(JSON.parse(init.body).target_device_id); } catch { /* egal */ }
     return { ok: true, status: 200, json: async () => ({}) };
   }
-  return realFetch(url.startsWith("/") ? BASE + url : input, init);
+  const antwort = await realFetch(url.startsWith("/") ? BASE + url : input, init);
+  if (luegner && url.includes("/identity/list") && antwort.ok) {
+    const echt = await antwort.json().catch(() => null);
+    const verdreht = luegner(echt);
+    return { ok: true, status: 200, json: async () => verdreht };
+  }
+  return antwort;
 };
 
 const { WebSocket: WsClient } = await import("../signaling-server/websocket-client.js");
@@ -121,6 +149,7 @@ const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto
 const { requestSpaceJoinApproval, notifyGuardiansOfChildDecision } = await import("../src/app/lib/parent-inbox.ts");
 const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
 const { setSessionToken, clearSessionToken } = await import("../src/app/auth/session-token.ts");
+const { ensureEudiHashRegistered } = await import("../src/app/auth/identity.ts");
 
 // Kurze Wartezeit auf die Quittung, wo der Lauf den Weck-Ruf abwartet. In den
 // Fällen 1, 4 und 6 gilt die ECHTE (`ACK_WAIT_MS`): sie ist länger als die
@@ -283,7 +312,20 @@ class GuardianDevice {
    * alles sein eigener Speicher, hier im gemeinsamen. Danach steht wieder der
    * Stand des Kindes da.
    */
+  /** Den eigenen Konto-Anker beim Server nachmelden — auf DIESEM Geräte-Stand. */
+  async ankerNachmelden() {
+    return this.aufDiesemGeraet(() => ensureEudiHashRegistered());
+  }
   async buildAck(childId, relayId) {
+    return this.aufDiesemGeraet(() => relay.buildGuardianRelayAck(this.keys.identity, childId, relayId));
+  }
+  /**
+   * Etwas AUF DIESEM Geräte-Stand laufen lassen: seine Identität, seine
+   * Konto-Geraete-Liste, sein Konto-Anker, sein Sitzungs-Token — in der App
+   * alles sein eigener Speicher, hier im gemeinsamen. Danach steht wieder der
+   * Stand des Kindes da.
+   */
+  async aufDiesemGeraet(fn) {
     const vorher = {
       identity: localStorage.getItem("aregoland_identity"),
       roster: localStorage.getItem("aregoland_account_devices"),
@@ -299,7 +341,7 @@ class GuardianDevice {
     if (this.token) setSessionToken(this.token);
     else clearSessionToken();
     try {
-      return await relay.buildGuardianRelayAck(this.keys.identity, childId, relayId);
+      return await fn();
     } finally {
       for (const [key, wert] of [
         ["aregoland_identity", vorher.identity],
@@ -761,6 +803,110 @@ try {
     ok(await until(() => b.envelopes.length > 0), "Fall 11b: B bekommt sie, sobald das Kind es kennt");
     await b.openAndAck();
     ok(await until(() => child.queue().length === 0), "Fall 11b: erst mit B's Quittung ist sie erledigt");
+    await closeAll();
+  }
+
+  // ── Fall 11c/11d (1989m): der Vermittler rechnet die Zahl klein ─────────────
+  // Die Zahl entstand aus der eigenen Liste UND der Server-Antwort. Solange die
+  // eigene Liste das frisch gekoppelte Gerät noch nicht kennt, IST die Antwort
+  // die Zahl — und sie ist unsigniertes JSON. Der Tester hat zwei Wege gefahren
+  // (1989l): das Gerät weglassen, oder es als Speicher-Gerät ausweisen. Beide
+  // löschten die Meldung.
+  //
+  // Seit 1989m schreibt das koppelnde Gerät das neue in die EIGENE Liste, aus
+  // dem selbst gescannten Schlüssel. Dann trägt die Lüge nicht mehr: die eigene
+  // Liste wird nie subtrahiert, die Server-Antwort kann nur addieren.
+  for (const [nr, name, verdrehen] of [
+    ["11c", "der Vermittler lässt das neue Gerät aus", (echt, weg) => ({
+      linked_identities: (echt?.linked_identities ?? []).filter((z) => z.device_id !== weg),
+    })],
+    ["11d", "der Vermittler weist es als Speicher-Gerät aus", (echt, weg) => ({
+      linked_identities: (echt?.linked_identities ?? []).map((z) =>
+        z.device_id === weg ? { ...z, is_storage_device: 1 } : z),
+    })],
+  ]) {
+    // Gegenprobe zuerst: OHNE Koppel-Eintrag trifft die Lüge — das ist der
+    // Befund des Testers, und er zeigt, dass der Fall diese Stelle misst.
+    for (const mitKoppelEintrag of [false, true]) {
+      const a = new GuardianDevice(await makeKeys(), `${nr}A`);
+      const b = new GuardianDevice(await makeKeys(), `${nr}B`);
+      const hash = `eudi-hash-1989-${++eudiCounter}`;
+      await post("/eudi/register", await signEudiRegister(a.keys, hash));
+      a.eudi = hash; b.eudi = hash;
+      // Die eigene Liste von A: mit Koppel-Eintrag kennt sie B, ohne ihn nicht.
+      a.account = mitKoppelEintrag ? [a, b] : [a];
+      const child = new Child(await makeKeys());
+      await a.up();
+      await linkChild(child.keys, a.keys);
+      child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+      await child.connect([a.keys.id]);
+      await post("/identity/link", await signIdentityLink(b.keys, hash));
+      await b.up();
+
+      luegner = (echt) => verdrehen(echt, b.keys.id);
+      requestSpaceJoinApproval(JOIN);
+      await relay.flushGuardianRelayOutbox();
+      ok(await until(() => a.envelopes.length >= 1), `Fall ${nr}: A bekommt die Bitte`);
+      await a.openAndAck();
+      await sleep(600);
+      luegner = null;
+      if (mitKoppelEintrag) {
+        ok(a.lastAck?.devices === 2,
+           `Fall ${nr}: ${name} — die Quittung nennt trotzdem 2 (genannt: ${a.lastAck?.devices})`);
+        ok(child.queue().length === 1,
+           `Fall ${nr}: … und die Meldung bleibt liegen`);
+      } else {
+        ok(a.lastAck?.devices === 1,
+           `Fall ${nr} (Gegenprobe ohne Koppel-Eintrag): die Lüge trägt, die Quittung nennt 1 (genannt: ${a.lastAck?.devices})`);
+        ok(child.queue().length === 0,
+           `Fall ${nr} (Gegenprobe): … und die Meldung ist weg — das ist die Stelle, die der Koppel-Eintrag schließt`);
+      }
+      await closeAll();
+    }
+  }
+
+  // ── Fall 11e (1989m, Q9): der Konto-Anker, den der Server nie erfahren hat ──
+  // `registerEudiHash` meldet ihn genau einmal best-effort. Schlug das fehl,
+  // antwortet `/identity/list` nie, die Quittung nennt nie eine Zahl, und die
+  // Warteschlange des Kindes wird nie wieder leer (gemessen 1989l, Q9).
+  {
+    const a = new GuardianDevice(await makeKeys(), "Q9");
+    const hash = `eudi-hash-1989-${++eudiCounter}`;          // NICHT registriert
+    a.eudi = hash;
+    a.account = [a];
+    const child = new Child(await makeKeys());
+    await a.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+    await child.connect([a.keys.id]);
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length >= 1), "Fall 11e: A bekommt die Bitte");
+    await a.openAndAck();
+    await sleep(500);
+    ok(a.lastAck?.devices === undefined,
+       "Fall 11e: ohne server-bekannten Anker nennt die Quittung keine Zahl");
+    ok(child.queue().length === 1 && child.queue()[0].deliveredTo.includes(a.keys.id),
+       "Fall 11e: zugestellt, aber nicht geräumt — die Warteschlange wird nie leer");
+
+    // Die Reparatur an der Ursache, mit der ECHTEN Funktion: `ensureEudiHashRegistered`
+    // prüft den lokalen Anker gegen den Server und meldet ihn nach. Der App-Start
+    // ruft sie seit 1989m für JEDES Konto; DASS er sie ruft, steht im Code und
+    // ist hier nicht gefahren (React-Montage) — gefahren ist, was sie tut.
+    await a.ankerNachmelden();
+    requestSpaceJoinApproval({ ...JOIN, spaceId: "haus-1989-q9" });
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length >= 2), "Fall 11e: die nächste Bitte geht raus");
+    await a.openAndAck();
+    ok(a.lastAck?.devices === 1,
+       `Fall 11e: jetzt nennt die Quittung die Zahl (genannt: ${a.lastAck?.devices})`);
+    ok(await until(() => child.queue().length === 1), "Fall 11e: die neue Meldung ist mit ihrer Quittung erledigt");
+    // Die ÄLTERE liegt noch: zu ihr wird nichts mehr geschickt, also kommt für
+    // sie auch keine Quittung mehr — die Zahl gilt aber je GERÄT, und der
+    // nächste Lauf liest sie. Genau das steht am `noteAccountSize`-Kommentar.
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => child.queue().length === 0),
+       "Fall 11e: … und der nächste Lauf räumt auch die ältere — die Zahl gilt je Gerät, nicht je Eintrag");
     await closeAll();
   }
 } catch (err) {
