@@ -9455,6 +9455,27 @@ PLAYWRIGHT_TESTS=(
   #       Gegenprobe bleibt richtig gruen. Das groessere Budget deckt einen
   #       Rueckfall also nicht zu.
   tests/group-leave-fanout-wire.spec.ts
+  # THE GROUP INVITATION OVER THE REAL WIRE (1970, 11.46). Two full apps as
+  #       two devices, real signaling server, real WebRTC; the owner creates
+  #       the group through the Kreis sheet, the guest's own `onGroupEvent`
+  #       files it. The smokes feed that handler directly — this is the piece
+  #       between the sender's `dispatchGroupEvent` and it: the line, the
+  #       outbox, the flush. (1) Guest online: the group stands on the guest
+  #       (meta, owner role, chat, card), the owner reads `arrived`.
+  #       (2) Guest away: the invitation parks, the owner reads `on-the-way`
+  #       and the Kreis row says so; after the guest's app restarts the owner's
+  #       app hands it on by itself, the guest holds the group, the owner's
+  #       state turns to `arrived` and the row goes.
+  #       Why in the gate: a group invitation that does not arrive is a
+  #       message between people that does not arrive — and ~41 s is the cost
+  #       of its siblings here, not a nightly's. Port ALLOCATED.
+  #       Budget 480 s over 400 s declared (sum in the test block).
+  #       MEASURED against 829db335 plus the run: healthy 4 of 4 green
+  #       (40-45 s). Two mutants, each red at exactly one stop: guard in
+  #       `flushGroupEvents` flipped -> red at case 2's arrival, case 1 green;
+  #       live send in `dispatchGroupEvent` skipped while reporting success ->
+  #       red at case 1's arrival.
+  tests/group-invite-wire.spec.ts
   # FRAGEN STATT NEU SENDEN UEBER DIE ECHTE LEITUNG (1816, Card 0.69). Zwei
   #       echte Geraete, echter Signaling-Server, echtes WebRTC auf der
   #       geprueften Signal-Linie. Was nur zwischen zwei Geraeten zu sehen ist:
