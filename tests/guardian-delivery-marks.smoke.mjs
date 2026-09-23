@@ -28,6 +28,10 @@
 //   4b) A kept package never outlives the guardianship: the link released
 //      clears it, and from 12 on nothing is kept at all — with a counter-check
 //      in the same run, so „kept nothing" cannot be the rig failing.
+//   4c) „The app itself wrote the strict end" is RECORDED by the caller, never
+//      inferred from „kept + has a strict end" — that would also be true when
+//      the write was refused, and the child would read a false sentence about a
+//      protective setting. It dies with the kept package.
 //   5) The child's sentence has exactly ONE place, read off the CATEGORY and
 //      never off the reason: a category with a box takes the box, one without
 //      takes the banner, and the two lists are complements.
@@ -257,6 +261,38 @@ function world(devices) {
   localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 6, method: "parent", setAt: "2026-09-01T00:00:00.000Z" }));
   unread.keepUnreadableGuardianSetting("world", "G1", "2026-09-22T11:00:00.000Z", frame);
   ok(unread.unreadableCategories().includes("world"), "counter-check: back under 12 the very same call keeps again");
+  localStorage.removeItem("aregoland_guardian_setting_unreadable");
+  localStorage.removeItem("aregoland_identity");
+  localStorage.removeItem("aregoland_fsk");
+}
+
+// ── 4c) „The app chose this" is RECORDED, never inferred (1979ar) ──────────
+{
+  const unread = await import("../src/app/lib/guardian-setting-unreadable.ts");
+  const frame = { type: "child_settings_update", kategorie: "world" };
+  const katen = () => (unread.safeStateCategoryKey() ? unread.safeStateCategoryKey().split("\u0000") : []);
+
+  localStorage.removeItem("aregoland_guardian_setting_unreadable");
+  localStorage.setItem("aregoland_identity", JSON.stringify({ is_child: true, guardians: ["G1"] }));
+  localStorage.setItem("aregoland_fsk", JSON.stringify({ level: 6, method: "parent", setAt: "2026-09-01T00:00:00.000Z" }));
+
+  unread.keepUnreadableGuardianSetting("world", "G1", "2026-09-23T10:00:00.000Z", frame);
+  ok(unread.unreadableCategories().includes("world"), "kept — the waiting sentence stands");
+  ok(!katen().includes("world"),
+    "kept ALONE does not say the app wrote the strict end — that would be inferred, and wrong when the write was refused (P16)");
+
+  unread.markSafeStateApplied("world");
+  ok(katen().includes("world"), "only the caller's note says it: now the box may say the app chose this");
+
+  // It must not outlive the thing it describes (R6).
+  unread.dropUnreadableGuardianSetting("world");
+  ok(!katen().includes("world"), "the note dies with the kept package");
+  ok(unread.unreadableCategories().length === 0, "… and so does the waiting sentence");
+
+  // Counter-check in the same run, so „says nothing" cannot be the rig failing.
+  unread.keepUnreadableGuardianSetting("world", "G1", "2026-09-23T11:00:00.000Z", frame);
+  unread.markSafeStateApplied("world");
+  ok(katen().includes("world"), "counter-check: the very same calls set it again");
   localStorage.removeItem("aregoland_guardian_setting_unreadable");
   localStorage.removeItem("aregoland_identity");
   localStorage.removeItem("aregoland_fsk");
