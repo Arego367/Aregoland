@@ -244,6 +244,7 @@
     "momentRemovedDismiss": "Wegräumen",
     "momentRemovedDismissAria": "Diesen Hinweis wegräumen",
     "momentPhotoFailed": "Das Foto konnte nicht verarbeitet werden.",
+    "momentVideoFailed": "Das Video ließ sich nicht lesen. Wähle es bitte noch einmal aus.",
     "composeTitle": "Moment an {{circle}} teilen",
     "composePlaceholder": "Was möchtest du teilen?",
     "composePhotoAlt": "Gewähltes Foto",

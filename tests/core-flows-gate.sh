@@ -1269,6 +1269,11 @@ SMOKE_TESTS=(
   #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
   #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
   tests/duration-presets.smoke.mjs
+  # VIDEO PICKEN (2067): Gruppen-Chat und Momente. Der Chat bot kein video/*
+  #        an, und ein Video mit leerem MIME (Android-Picker) fiel in den Foto-
+  #        Zweig. Kein Browser -> unter 1 s. Gegenprobe: video/* aus accept
+  #        entfernt -> rot; Endungs-Rueckfall abgeschaltet -> rot.
+  tests/picked-file-type.smoke.mjs
   # UEBERTRAGUNGS-SCHLEUSE (894, 0 App Module.md 0.21): die EINE Stelle, die
   #        entscheidet, welche laufende Uebertragung als Naechstes ein Stueck
   #        senden darf und wie schnell. Bricht der Vorrang, kommt das Chat-Foto

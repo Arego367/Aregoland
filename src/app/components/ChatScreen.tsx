@@ -55,6 +55,7 @@ import Button from "./Button";
 import TextField from "./TextField";
 import AppHeader from "./AppHeader";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, RING_ACCEPT_MAX_TOTAL_MS } from '@/app/lib/call-manager';
@@ -2163,8 +2164,12 @@ export default function ChatScreen({
   }, [showEmojiPicker]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    // 2067: an empty MIME from the Android picker is resolved from the
+    // extension — otherwise a video travels as a bare file and the recipient
+    // gets no player.
+    const file = withPickedFileMime(picked);
     e.target.value = ''; // reset für erneute Auswahl
 
     // 879: KEINE Größen-Grenze — auch nicht mehr die unausgesprochene.
@@ -3057,7 +3062,7 @@ export default function ChatScreen({
         </AnimatePresence>
 
         <div className="p-3 flex items-end gap-2">
-          <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" />
+          <input ref={fileInputRef} type="file" className="hidden" onChange={handleFileSelect} accept="image/*,video/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.zip" />
 
           {isRecording ? (
             /* ── Aufnahme-UI ──────────────────────────────────────────────── */

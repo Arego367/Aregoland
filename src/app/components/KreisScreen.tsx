@@ -219,6 +219,7 @@ import {
   setOwnMomentHeart,
   type Moment,
 } from "@/app/lib/moments";
+import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -4982,9 +4983,14 @@ function MomentComposeSheet({
   const [busy, setBusy] = useState(false);
   const canShare = !busy && (text.trim().length > 0 || !!photo || !!video);
 
-  const pickMedia = async (file: File | undefined) => {
-    if (!file) return;
+  const pickMedia = async (picked: File | undefined) => {
+    if (!picked) return;
     setMediaError(null);
+    // 2067: the Android picker can hand a video over with an empty MIME. Read
+    // by `file.type` alone it fell into the photo branch and failed there as
+    // „Foto" — the MIME is resolved from the extension first, and the data URL
+    // then says `data:video/…`, which is what `mediaKind` is read from.
+    const file = withPickedFileMime(picked);
     if (file.type.startsWith("video/")) {
       // Browser können Videos nicht nachkomprimieren — harte Größen-Grenze.
       if (file.size > 3 * 1024 * 1024) {
@@ -5002,7 +5008,7 @@ function MomentComposeSheet({
         setVideo(dataUrl);
         setPhoto(undefined);
       } catch {
-        setMediaError(t("kreis.momentPhotoFailed"));
+        setMediaError(t("kreis.momentVideoFailed"));
       } finally {
         setBusy(false);
       }
