@@ -50,6 +50,44 @@
  * Ohne Grund hinter dem Doppelpunkt zählt der Marker nicht. Eine stille Lücke
  * soll es nicht geben — wer die Ausnahme braucht, schreibt hin, wofür.
  *
+ * DIE AUSNAHME HAT EINE BEDINGUNG, UND DIE WACHE VERLANGT SIE (1639).
+ *
+ * Ein Ausbleiben ist nur gegen einen HERGESTELLTEN Zustand etwas wert. „X steht
+ * nicht da" an einer Seite, die noch gar nichts zeigt, ist trivial wahr — und
+ * die Schadensrichtung ist die stille: zu früh gemessen heißt BESTANDEN, und
+ * einen bestandenen Lauf sehen `retries` und `--last-failed` nie wieder an.
+ * Gemessen in 1562at an `cert-hint-locked.spec.ts` (erste Fassung: je
+ * `page.reload()` + 2000 ms + Ablesen), mit einem Riegel, der ganz ausgebaut
+ * war und darum rot werden MUSSTE: 16 von 30 Läufen grün, bei jedem Fehlgriff
+ * war die Seite leer. Mit einem Anker je Halt: 18 von 18 rot. Eine korrekte
+ * Vorbedingung weiter oben half dabei nicht — jeder Halt lud neu.
+ *
+ * Darum: eine Zeile mit `feste-wartezeit-ok:` braucht ZWISCHEN dem letzten
+ * `page.goto`/`page.reload` (bzw. dem Anfang ihres Abschnitts — Funktion oder
+ * `test(`) und der Wartezeit einen Zustands-Anker. Fehlt er, ist die Wache rot.
+ * Als Anker zählt, was den INHALT der Seite abliest: `waitForSelector`,
+ * `waitForFunction`, `expect.poll`, die auto-wartenden `toBe…`/`toHave…` —
+ * oder ein Helfer, der selbst so wartet und nicht selbst lädt
+ * (`waitForApp`). NICHT als Anker zählen `waitForLoadState` und `waitForURL`:
+ * die sagen, dass geladen ist, nicht dass etwas dasteht — genau die leere Seite
+ * aus 1562at hatte ihren Ladezustand längst erreicht.
+ *
+ * Grenze, benannt: Die Wache sieht die Reihenfolge im Text, nicht was die Seite
+ * zwischen Anker und Wartezeit tut. Ein Klick, der neu navigiert, fällt durch.
+ * Und der Anker belegt, dass die Seite STEHT — dass er den Zustand trifft,
+ * gegen den das Ausbleiben gemessen wird, bleibt Sorgfalt des Autors. Am
+ * besten stellt er den abgelesenen Wert selbst positiv fest, bevor er belegt,
+ * dass er sich nicht bewegt (`expect.poll(() => …).toBe(12)`).
+ *
+ * Nachgemessen beim Bauen (23.09.2026, gegen b16e2c32): die vier bestehenden
+ * Marker in `fsk-login-adoption.spec.ts` -> grün (jede hat `waitForApp` davor).
+ * Mutanten je einzeln, danach zurückgedreht und per `diff` geprüft:
+ * `waitForApp` vor dem Marker gestrichen -> rot; `waitForApp` samt
+ * `expect.poll` gestrichen -> rot; durch `waitForLoadState` ersetzt -> rot;
+ * durch `waitForURL` ersetzt -> rot; Anker VOR statt nach dem `page.goto` ->
+ * rot; Marker in einem `test(` ohne jedes Laden -> rot. Grün, das grün bleiben
+ * MUSS: nur `expect.poll` gestrichen, `waitForApp` bleibt -> grün.
+ *
  * WIE WEIT DIE WACHE REICHT
  *
  * Sie liest Text, sie führt nichts aus. Erkannt wird der Schreibvorgang am
@@ -156,6 +194,18 @@ const STATE_WAIT = new RegExp([
   'toBeVisible\\s*\\(', 'toBeHidden\\s*\\(', 'toHaveCount\\s*\\(', 'toHaveText\\s*\\(',
   'toHaveAttribute\\s*\\(', 'toBeChecked\\s*\\(', 'toHaveValue\\s*\\(',
 ].join('|'));
+/**
+ * Anker für die Ausnahme: ein Zustand, der den INHALT der Seite abliest.
+ * `waitForLoadState` und `waitForURL` fehlen hier absichtlich — eine geladene
+ * Seite kann noch leer sein, und gegen eine leere Seite ist jedes Ausbleiben
+ * wahr (1639).
+ */
+const CONTENT_ANCHOR = new RegExp(STATE_WAIT.source
+  .split('|')
+  .filter((p) => !/^waitFor(?:LoadState|URL)\b/.test(p))
+  .join('|'));
+/** Beginn eines Playwright-Testrumpfs — dort steht die Seite neu. */
+const TEST_START = /^\s*test(?:\.(?:only|skip|fixme|fail|beforeEach|afterEach))?\s*\(/;
 /** Freigabe-Marker für die benannte Ausnahme — Grund ist Pflicht. */
 const ALLOW_MARKER = /\/\/\s*feste-wartezeit-ok\s*:\s*\S/;
 
@@ -205,6 +255,7 @@ function definitionsIn(file) {
   const defined = new Set();
   const writers = new Set();
   const staters = new Set();
+  const anchors = new Set();
   for (const fn of functionBodies(lines)) {
     defined.add(fn.name);
     const body = lines.slice(fn.from, fn.to + 1).join('\n');
@@ -214,8 +265,9 @@ function definitionsIn(file) {
     if (PAGE_LOAD.test(body)) continue;
     if (accountWrite.test(body)) writers.add(fn.name);
     else if (STATE_WAIT.test(body)) staters.add(fn.name);
+    if (!accountWrite.test(body) && CONTENT_ANCHOR.test(body)) anchors.add(fn.name);
   }
-  return { defined, writers, staters };
+  return { defined, writers, staters, anchors };
 }
 
 /** Statischer Import auf eine Nachbardatei: `from './seed-account'`. */
@@ -249,6 +301,8 @@ const known = new Set(defs.keys());
 const asCall = (names) => (names.size ? new RegExp(`\\b(?:${[...names].join('|')})\\s*\\(`) : null);
 
 const findings = [];
+/** Marker ohne Zustands-Anker seit dem letzten Laden (1639). */
+const unanchored = [];
 
 for (const file of files.filter((f) => f.endsWith('.spec.ts'))) {
   const rel = path.relative(path.join(TESTS_DIR, '..'), file);
@@ -262,27 +316,33 @@ for (const file of files.filter((f) => f.endsWith('.spec.ts'))) {
   const own = defs.get(path.basename(file));
   const writers = new Set(KNOWN_ACCOUNT_WRITERS);
   const staters = new Set();
+  const anchors = new Set();
   for (const ref of referencedFiles(source, known)) {
     const d = defs.get(ref);
     for (const n of d.writers) if (!own.defined.has(n)) writers.add(n);
     for (const n of d.staters) if (!own.defined.has(n)) staters.add(n);
+    for (const n of d.anchors) if (!own.defined.has(n)) anchors.add(n);
   }
   for (const n of own.writers) writers.add(n);
   for (const n of own.staters) staters.add(n);
+  for (const n of own.anchors) anchors.add(n);
   const writerCall = asCall(writers);
   const staterCall = asCall(staters);
+  const anchorCall = asCall(anchors);
 
   let sinceLoad = false;      // Steht seit dem letzten Laden der Seite etwas an?
   let pendingFixed = 0;       // Zeile der letzten festen Wartezeit (1-basiert), 0 = keine
+  let anchored = false;       // Seit dem letzten Laden / Abschnittsanfang den Seiteninhalt abgelesen?
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (isNoise(line)) continue;
 
     // Ein neuer Funktionsrumpf beginnt einen neuen Abschnitt.
-    if (/^\s*(?:export\s+)?(?:async\s+)?function\s/.test(line)) { sinceLoad = false; pendingFixed = 0; }
+    if (/^\s*(?:export\s+)?(?:async\s+)?function\s/.test(line)) { sinceLoad = false; pendingFixed = 0; anchored = false; }
+    if (TEST_START.test(line)) anchored = false;
 
-    if (PAGE_LOAD.test(line)) { sinceLoad = true; pendingFixed = 0; }
+    if (PAGE_LOAD.test(line)) { sinceLoad = true; pendingFixed = 0; anchored = false; }
 
     const isWrite = accountWrite.test(line)
       || (writerCall && writerCall.test(line) && !/^\s*(?:export\s+)?(?:async\s+)?function\s/.test(line));
@@ -296,9 +356,14 @@ for (const file of files.filter((f) => f.endsWith('.spec.ts'))) {
     if (STATE_WAIT.test(line) || (staterCall && staterCall.test(line))) pendingFixed = 0;
     if (writerCall && writerCall.test(line)) pendingFixed = 0;  // setFskVerified liest selbst nach
 
+    // Der Anker zählt erst NACH dem Laden auf derselben Zeile: `page.goto`
+    // räumt oben ab, ein Ablesen danach setzt hier.
+    if (CONTENT_ANCHOR.test(line) || (anchorCall && anchorCall.test(line))) anchored = true;
+
     if (FIXED_WAIT.test(line)) {
       const marked = ALLOW_MARKER.test(line) || (i > 0 && ALLOW_MARKER.test(lines[i - 1]));
       pendingFixed = marked ? 0 : i + 1;
+      if (marked && !anchored) unanchored.push({ rel, waitLine: i + 1 });
     }
   }
 }
@@ -317,7 +382,21 @@ if (findings.length) {
   console.error('     const ownerId = await waitForOwnAccount(page);');
   console.error('   Feste Wartezeit wirklich richtig (Beweis, dass etwas NICHT passiert)?');
   console.error('   Dann mit Grund freigeben:  // feste-wartezeit-ok: <warum>');
-  process.exit(1);
 }
+
+if (unanchored.length) {
+  if (findings.length) console.error('');
+  console.error('Phase 0 ROT — Abwesenheits-Beleg ohne Anker (feste-wartezeit-ok ohne abgelesenen Zustand davor):');
+  for (const f of unanchored) console.error(`   ${f.rel}:${f.waitLine}`);
+  console.error('');
+  console.error('   „X passiert nicht" an einer Seite, die noch nichts zeigt, ist trivial wahr —');
+  console.error('   und zu früh gemessen heißt BESTANDEN, nicht rot. Zwischen dem letzten');
+  console.error('   page.goto/page.reload und der Wartezeit muss der Seiteninhalt abgelesen');
+  console.error('   werden (waitForSelector, expect.poll, toBeVisible, … oder ein Helfer wie');
+  console.error('   waitForApp). waitForLoadState/waitForURL reichen nicht: geladen ist nicht da.');
+  console.error('   Am besten den Wert selbst positiv feststellen, bevor belegt wird, dass er bleibt.');
+}
+
+if (findings.length || unanchored.length) process.exit(1);
 
 console.log(`Wache „feste Wartezeit vor Konto-Daten": sauber (${files.filter((f) => f.endsWith('.spec.ts')).length} Specs geprueft).`);
