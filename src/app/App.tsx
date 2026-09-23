@@ -2137,6 +2137,37 @@ export default function App() {
     }
   }, [announceNewGroup]);
 
+  // 2038 (Support #130): DERSELBE WEG, ABER WEIL EIN MENSCH DRÜCKT.
+  //
+  // Der Knopf „Erneut senden" an der Zeile im Kreis (Card 0.1.68, „The way out,
+  // and where its button stands"). Er schickt DIESELBE Gruppe noch einmal
+  // vollständig an (`group_announce`) — nicht `member_added`: das wird beim
+  // Empfänger, der die Gruppe nicht kennt, abgewiesen (gemessen, 2038n). Nichts
+  // entsteht neu, der Chat und alles an der Gruppe bleiben.
+  //
+  // DIE FRISCHE FRIST IST HIER RICHTIG und im automatischen Nachlauf falsch —
+  // der ganze Unterschied ist, dass jemand gedrückt hat. `addGroupEventPending`
+  // ersetzt den wartenden Eintrag samt Stempel; liefe das von allein, könnte die
+  // Frist nie ablaufen und `stopped` gäbe es nicht mehr (**P16**). Darum bleibt
+  // `retryLostGroupInvites` oben bei `lost` und rührt `stopped` nicht an.
+  //
+  // WAS DER RÜCKGABEWERT SAGT: ob wirklich gesendet wurde. `announceNewGroup`
+  // liefert, ob jeder versorgt ist; steht der Zustand danach NICHT mehr auf
+  // `stopped`, ist die Sendung durch die Tür. Beides zusammen deckt auch die
+  // beiden stillen Ausgänge ab — ohne Identität geht gar nichts hinaus, und eine
+  // Gruppe ohne andere Mitglieder hat niemanden, dem etwas fehlen könnte. `false`
+  // heißt: es ist NICHTS passiert, und die Zeile sagt das (**P14**). Ein
+  // Speicher, der das Vormerken abgelehnt hat, steht danach auf `lost` und
+  // erklärt sich dort selbst — darum zählt der hier nicht als Fehlschlag.
+  const retryGroupInvite = useCallback(async (groupId: string): Promise<boolean> => {
+    try {
+      const versorgt = await announceNewGroup(groupId);
+      return versorgt || groupInviteStatus(groupId) !== "stopped";
+    } catch {
+      return false;
+    }
+  }, [announceNewGroup]);
+
   // Gemeinsamer Nach-dem-Anlegen-Pfad für beide Gruppen-Einstiege (Menschen +
   // Kreis): Mitglieder P2P einladen, dann direkt in den Gruppen-Chat.
   const handleGroupCreated = (groupId: string) => {
@@ -4331,6 +4362,7 @@ export default function App() {
               }
             }}
             onGroupCreated={handleGroupCreated}
+            onRetryInvite={retryGroupInvite}
             onOpenGroupProfile={(groupId) => handleOpenGroupProfile(groupId, "kreis")}
             onOpenCalendar={(target) => {
               // Eine Zeile der Gruppen-Karte verspricht „Termin … öffnen". Ohne

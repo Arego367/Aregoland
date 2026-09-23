@@ -186,6 +186,11 @@ const empfange = baue(empfangsQuelle, {
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
   decideNotif, followGroupMove, mayAnnounceGroupMove,
+  // 2038: der Ablehnungs-Zweig fragt nach der Uhr, nach einer vorhandenen Zeile
+  // und merkt sich das Ergebnis — alle drei gehoeren in den Geltungsbereich.
+  hasLocalRowFor: helfer.hasLocalRowFor,
+  ...(await import("../src/app/lib/group-invite-uncheckable.ts")),
+  ...(await import("../src/app/lib/diagnostics.ts")),
   setToast: () => {}, setChatListVersion: () => {},
 });
 
@@ -232,9 +237,9 @@ const { writeFileSync, mkdtempSync } = await import("node:fs");
 const { join } = await import("node:path");
 const scratch = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "kz2038-"));
 const WURZEL = new URL("..", import.meta.url).pathname;
-function emmaImEigenenProzess(paket, gruppenId, was) {
+function emmaImEigenenProzess(paket, gruppenId, was, extra = {}) {
   const datei = join(scratch, was.replace(/\W+/g, "-") + ".json");
-  writeFileSync(datei, JSON.stringify({ paket, gruppenId, emma: EMMA, absenderId: ARAS.deviceId }));
+  writeFileSync(datei, JSON.stringify({ paket, gruppenId, emma: EMMA, absenderId: ARAS.deviceId, ...extra }));
   try {
     const roh = execFileSync("npx", ["tsx", "tests/group-invite-refusal-receiver.mjs", datei], {
       cwd: WURZEL, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
@@ -375,6 +380,207 @@ console.log("\n== B) Ausgang 2: verdict !== accept && !senderIsOwner ==");
   const r = await alsEmma(ohne.paket, ohne.meta.id, { kontakt: false });
   console.log(`   B2  Emma hat ihn NICHT als Kontakt -> Gruppe: ${r.gruppe}, Quittung: ${r.urteil?.filed}`);
   ok(r.gruppe, "B2 ein fehlender Kontakt haelt die Einladung NICHT auf — die Liste am Paket traegt sie");
+}
+
+
+// ════ C) 2038s — WAS DIE EINGELADENE DAVON ERFAEHRT ════
+//
+// Der Uhren-Fall ist der eine ehrlich erreichbare (A2/A4 oben). Bis 2038s endete
+// er auf ihrer Seite spurlos. Jetzt steht ein Grund da — unter zwei harten
+// Bedingungen, und beide werden hier gefahren.
+//
+// IM EIGENEN PROZESS, aus demselben Grund wie A3: die Abloese oben hat in DIESEM
+// Prozess ARAS' alten Konto-Schluessel als abgeloest gelernt (modul-weite Karten
+// in `account-key-lineage.ts`). `founderProofOnlyStampAhead` prueft die
+// Unterschrift mit — und wuerde hier an der Abloese scheitern statt an der Uhr.
+// Gemessen: `uhr-allein=false` bei gesetzter Zeile, also aus dem falschen Grund
+// still. Der Kindprozess hat nie eine Abloese gesehen.
+console.log("\n== C) Der Grund auf ihrem Schirm ==");
+const unpruef = await import("../src/app/lib/group-invite-uncheckable.ts");
+
+// Das Paket mit vorgehender Uhr, EINMAL gebaut und dann wiederverwendet.
+let schiefesPaket, schiefeGruppe;
+{
+  const echt = Date.now;
+  Date.now = () => echt() + 10 * 60000;
+  let v;
+  try { v = await alsAras(); } finally { Date.now = echt; }
+  schiefesPaket = v.paket;
+  schiefeGruppe = v.meta.id;
+  buehne(!!schiefesPaket?.groupMeta?.founderProof, "Buehne: das schiefe Paket traegt einen vollstaendigen Nachweis");
+}
+
+{
+  const r = emmaImEigenenProzess(schiefesPaket, schiefeGruppe, "uhr mit zeile", { kontakt: true });
+  console.log(`   C1  mit Zeile -> lief: ${r.ranDurch}, Eintraege: ${r.unpruefbar?.length}, Quittung: ${r.filed}`);
+  ok(r.ranDurch && r.unpruefbar?.length === 1 && r.unpruefbar[0].senderDeviceId === ARAS.deviceId,
+    "C1 mit einer Zeile zu ihm: der Grund wird vermerkt, unter SEINER Kennung");
+  ok(r.filed === "not-yet" && r.gruppe === false,
+    "C1b …und das Urteil bleibt unveraendert — es entsteht keine Gruppe und keine Quittung");
+  const roh = JSON.stringify(r.unpruefbar);
+  ok(!/Familie/.test(roh) && !/Aras/.test(roh),
+    "C1c KEIN TEXT VON DER LEITUNG im Gemerkten — kein Gruppen-Name, kein Absender-Name (**S17**)");
+}
+{
+  const r = emmaImEigenenProzess(schiefesPaket, schiefeGruppe, "uhr ohne zeile", { kontakt: false });
+  console.log(`   C2  ohne Zeile -> lief: ${r.ranDurch}, Eintraege: ${r.unpruefbar?.length}`);
+  ok(r.ranDurch && r.unpruefbar?.length === 0,
+    "C2 OHNE Zeile zu ihm: nichts auf ihrem Schirm — ein Fremder setzt hier keine Zeile (**S13**)");
+}
+{
+  // NICHT die Uhr: derselbe Weg, aber die Unterschrift deckt nicht. Dann steht
+  // dort auch kein Satz ueber eine Uhr, die niemand gemessen hat (**A17**).
+  const kaputt = JSON.parse(JSON.stringify(schiefesPaket));
+  kaputt.groupMeta.founderProof.account_signature =
+    kaputt.groupMeta.founderProof.account_signature.split("").reverse().join("");
+  const r = emmaImEigenenProzess(kaputt, schiefeGruppe, "uhr aber unterschrift kaputt", { kontakt: true });
+  console.log(`   C3  Uhr voraus, aber Unterschrift kaputt -> lief: ${r.ranDurch}, Eintraege: ${r.unpruefbar?.length}`);
+  ok(r.ranDurch && r.unpruefbar?.length === 0,
+    "C3 GEGENPROBE: liegt es nicht NUR an der Uhr, steht kein Uhren-Satz da");
+}
+{
+  // Und ein gesundes Paket erzeugt ueberhaupt nichts — sonst maesse C1 nur,
+  // dass der Zweig ueberhaupt laeuft.
+  const r = emmaImEigenenProzess(gesund.paket, gesund.meta.id, "gesund ohne vermerk", { kontakt: true });
+  console.log(`   C4  gesundes Paket -> lief: ${r.ranDurch}, Gruppe: ${r.gruppe}, Eintraege: ${r.unpruefbar?.length}`);
+  ok(r.ranDurch && r.gruppe && r.unpruefbar?.length === 0,
+    "C4 GEGENPROBE: eine Einladung, die aufgeht, vermerkt nichts");
+}
+{
+  // HEILUNG: erst der Uhren-Fall, dann kommt von demselben Menschen etwas durch.
+  // Beides in EINEM Kindprozess, sonst faengt der zweite bei leerem Speicher an.
+  const paketDanach = (await alsAras()).paket;
+  const r = emmaImEigenenProzess(schiefesPaket, schiefeGruppe, "heilung", { kontakt: true, danach: paketDanach });
+  console.log(`   C5  vorher: ${r.unpruefbar?.length}, nach einer Einladung, die durchkommt: ${r.unpruefbarDanach?.length}`);
+  ok(r.ranDurch && r.unpruefbar?.length === 1 && r.unpruefbarDanach?.length === 0,
+    "C5 kommt von ihm etwas durch, verschwindet die Zeile von allein (**P16**)");
+}
+{
+  // Der Deckel. Je Absender EIN Eintrag ist die erste Grenze; der Deckel ist die zweite.
+  store.clear();
+  for (let i = 0; i < unpruef.MAX_UNCHECKABLE + 5; i++) unpruef.noteUncheckableInvitation(`geraet-${i}`, 1000 + i);
+  const liste = unpruef.loadUncheckableInvitations();
+  console.log(`   C6  ${unpruef.MAX_UNCHECKABLE + 5} Absender -> ${liste.length} Eintraege, aeltester: ${liste[0]?.senderDeviceId}`);
+  ok(liste.length === unpruef.MAX_UNCHECKABLE, "C6 der Deckel haelt");
+  ok(!liste.some((e) => e.senderDeviceId === "geraet-0") && liste.some((e) => e.senderDeviceId === `geraet-${unpruef.MAX_UNCHECKABLE + 4}`),
+    "C6b …und am Deckel geht der AELTESTE, nicht die frischeste Auskunft");
+  store.clear();
+  unpruef.noteUncheckableInvitation("derselbe", 1);
+  unpruef.noteUncheckableInvitation("derselbe", 2);
+  ok(unpruef.loadUncheckableInvitations().length === 1,
+    "C6c je Absender EIN Eintrag — eine zweite abgelehnte Einladung stapelt nicht");
+}
+
+// ════ D) 2038s — der Knopf, aus der Quelle ════
+//
+// Der Kreis laeuft ohne Browser nicht; was hier gemessen wird, ist die Stelle
+// und die Bedingung, nicht das Bild.
+console.log("\n== D) Erneut senden ==");
+{
+  const kreis = readFileSync(new URL("../src/app/components/KreisScreen.tsx", import.meta.url), "utf8");
+  const code = kreis.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const ab = code.indexOf("groupInviteStatus(chat.id)");
+  const bis = code.indexOf("allGroups.length > 0 ?", ab);
+  buehne(ab > 0 && bis > ab, "Buehne: die Stand-Zeile steht vor der Gruppen-Liste");
+  const zeile = code.slice(ab, bis);
+  ok(/stand === "stopped" &&[\s\S]{0,1200}kreis\.inviteRetry"\)\}/.test(zeile),
+    "D1 der Knopf haengt an `stopped` — und nur daran");
+  ok(!/stand === "lost"[\s\S]{0,200}kreis\.inviteRetry"/.test(zeile),
+    "D2 …nicht an `lost`, das der naechste Start von selbst aufgreift");
+  const knopfPos = zeile.indexOf('kreis.inviteRetry"');
+  const satzPos = zeile.indexOf('kreis.inviteStopped');
+  ok(satzPos > 0 && knopfPos > satzPos,
+    "D3 der Knopf steht UNTER dem Satz, nicht daneben — die Zeile traegt einen Grund (0.1.68)");
+  ok(/InlineError id=\{`invite-retry-/.test(zeile) && /kreis\.inviteRetryFailed/.test(zeile),
+    "D4 …mit der Absage darunter, immer gerendert (0.1.56)");
+  ok(/aria-label=\{t\("kreis\.inviteRetryAria"/.test(zeile),
+    "D5 …und einem aria-label, das die Gruppe benennt");
+  // Ihre Zeile: KEIN Gruppen-Name, und der Name kommt aus der Kaskade.
+  const ihr = code.slice(code.indexOf("snapshot.uncheckableInvites.map("));
+  const ihrEnde = ihr.indexOf("</LiveRegion>");
+  const ihreZeile = ihr.slice(0, ihrEnde > 0 ? ihrEnde : 2000);
+  ok(/resolveGroupSenderName\(/.test(ihreZeile),
+    "D6 ihr Name kommt aus der Kaskade (0.1.60), nicht vom Draht");
+  ok(!/inviteUnnamedGroup|\.name\b/.test(ihreZeile),
+    "D7 …und der Gruppen-Name steht dort gar nicht (**S17**)");
+}
+{
+  const texte = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8")).kreis;
+  ok(!/Lege die Gruppe neu an/.test(texte.inviteStopped),
+    "D8 der alte Rat „lege die Gruppe neu an“ steht nicht mehr da — der Knopf hat ihn ersetzt");
+  for (const k of ["inviteRetry", "inviteRetryAria", "inviteRetryFailed", "inviteUncheckable"]) {
+    ok(typeof texte[k] === "string" && texte[k].length > 0, `D9 ${k} hat seinen Satz`);
+  }
+  ok(!/sein Gerät|seine Uhr|dein Gerät geht/.test(texte.inviteUncheckable)
+    && /einem der beiden/.test(texte.inviteUncheckable),
+    "D10 ihr Satz zeigt auf KEIN Geraet — der Versatz ist symmetrisch (**P9**, **A17**)");
+}
+
+// ════ E) 2038s — was der Knopf WIRKLICH tut ════
+//
+// D misst die Stelle, E den Weg: aus App.tsx geschnitten wie die beiden
+// Absender-Stuecke oben, mit der echten Outbox und der echten Frist.
+console.log("\n== E) Der Knopf, gefahren ==");
+{
+  const qRetry = schneideCallback("retryGroupInvite");
+  buehne(qRetry.length > 50, "Buehne: `retryGroupInvite` aus App.tsx geschnitten");
+  const retryGroupInvite = baue(qRetry, {
+    announceNewGroup,
+    groupInviteStatus: stand.groupInviteStatus,
+    useCallback: (f) => f,
+  });
+
+  // Eine Gruppe in den Zustand `stopped` bringen: niemand erreichbar, dann die
+  // Frist der geparkten Eintraege ablaufen lassen.
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify(ARAS));
+  store.set("aregoland_account_key", JSON.stringify(ARAS_KONTO));
+  FSK(18);
+  gesendet.length = 0;
+  erreichbar = new Set();
+  const meta = await createGroupWithCard({
+    name: "Familie",
+    owner: { deviceId: ARAS.deviceId, displayName: "Aras", role: "owner" },
+    members: [{ deviceId: EMMA.deviceId, displayName: "Emma", role: "member" }],
+  });
+  await announceNewGroup(meta.id);
+  const schluessel = [...store.keys()].filter((k) => k.startsWith(ausgang.GROUP_EVENT_PENDING_PREFIX));
+  buehne(schluessel.length > 0, "Buehne: die Einladung wartet in der Outbox");
+  const altern = (bis) => {
+    for (const k of schluessel) {
+      const q = JSON.parse(store.get(k) ?? "[]");
+      for (const e of q) if (e.evt?.groupId === meta.id) e._receipt = { ...(e._receipt ?? {}), triesUntil: bis };
+      store.set(k, JSON.stringify(q));
+    }
+  };
+  altern(Date.now() - 1);
+  buehne(stand.groupInviteStatus(meta.id) === "stopped", "Buehne: der Zustand ist `stopped`");
+  const fristVorher = JSON.parse(store.get(schluessel[0]) ?? "[]")[0]?._receipt?.triesUntil;
+
+  gesendet.length = 0;
+  const ok1 = await retryGroupInvite(meta.id);
+  const danach = stand.groupInviteStatus(meta.id);
+  const paket = gesendet[0]?.evt;
+  const fristNachher = JSON.parse(store.get(schluessel[0]) ?? "[]")[0]?._receipt?.triesUntil;
+  console.log(`   E1  Antwort: ${ok1}, Zustand danach: ${danach}, Paket: ${paket?.action}, Frist ${fristVorher} -> ${fristNachher}`);
+  ok(ok1 === true, "E1 der Knopf meldet, dass etwas hinausgegangen ist");
+  ok(paket?.action === "group_announce",
+    "E1b …und zwar die VOLLE Einladung, nicht `member_added` (das wuerde drueben abgewiesen)");
+  ok(danach === "on-the-way",
+    "E1c …der Zustand wandert von `stopped` nach `unterwegs` — die Zeile sagt es von allein");
+  ok(typeof fristNachher === "number" && fristNachher > Date.now(),
+    "E1d …und die Frist ist frisch: weil ein MENSCH gedrueckt hat, darf sie das (0.1.68)");
+
+  // GEGENPROBE: ohne Identitaet geht nichts hinaus — und der Knopf sagt es,
+  // statt einen Erfolg zu behaupten (**P16**).
+  altern(Date.now() - 1);
+  buehne(stand.groupInviteStatus(meta.id) === "stopped", "Buehne: wieder `stopped`");
+  store.delete("aregoland_identity");
+  gesendet.length = 0;
+  const ok2 = await retryGroupInvite(meta.id);
+  console.log(`   E2  ohne Identitaet -> Antwort: ${ok2}, gesendet: ${gesendet.length}`);
+  ok(ok2 === false && gesendet.length === 0,
+    "E2 GEGENPROBE: ging nichts hinaus, meldet der Knopf `false` — daran haengt die Absage an der Zeile");
 }
 
 console.log(`\nERGEBNIS: ${pass} ok, ${fail} fail`);

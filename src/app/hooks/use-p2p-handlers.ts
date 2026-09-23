@@ -45,7 +45,8 @@ import { drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
-import { evaluateGroupFounderBinding } from "@/app/lib/group-founder-binding";
+import { evaluateGroupFounderBinding, founderProofOnlyStampAhead } from "@/app/lib/group-founder-binding";
+import { dropUncheckableInvitation, noteUncheckableInvitation } from "@/app/lib/group-invite-uncheckable";
 import { followGroupMove, mayAnnounceGroupMove } from "@/app/lib/group-move";
 import { noteRefusedGroupMove } from "@/app/lib/group-move-refused";
 import { isBoundGroupId, isGroupRoomId } from "@/app/lib/room-id";
@@ -205,6 +206,7 @@ import {
   resolveShareableSenderName,
   resolveGroupSenderName,
   ownShareableName,
+  hasLocalRowFor,
 } from "@/app/lib/app-helpers";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { nativeSetIncomingCallerName, nativeNotifyMissedCallCaller, suppressSystemIncomingCallUi, nativeEnrichWakeup } from "@/app/lib/native/bridge";
@@ -3324,7 +3326,29 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           proof: evt.groupMeta?.founderProof,
           localProofAt: loadGroupMeta(evt.groupId)?.founderProofAt ?? 0,
         });
-        if (verdict.kind === 'reject') return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
+        if (verdict.kind === 'reject') {
+          // 2038 (Support #130): Bis hierher endete die Einladung GENAU HIER und
+          // ohne jede Spur — sie sah nichts, er sah „unterwegs". Das Urteil
+          // bleibt unverändert (nichts entsteht, keine Quittung); was dazukommt,
+          // ist der GRUND auf ihrem eigenen Schirm (**P14**).
+          //
+          // NUR DER UHREN-FALL, und er wird eigens gefragt: `reject` heißt
+          // „irgendein Glied hält nicht", und daraus einen Satz über eine Uhr zu
+          // machen wäre geraten (**A17**). `founderProofOnlyStampAhead` antwortet
+          // genau dann ja, wenn jedes andere Glied hält.
+          //
+          // NUR VON JEMANDEM MIT EINER ZEILE (**S13**, Card 0.1.68). Ein
+          // Fremder bekommt hier keinen Platz auf ihrem Schirm; für ihn geht
+          // der Grund allein in ihre eigene Diagnose. Der Absender ist an
+          // dieser Stelle längst an seine Leitung gebunden (Schritt 1 oben) —
+          // die Kennung, die gemerkt wird, ist also die des Geräts, das wirklich
+          // gesendet hat, und nicht die aus dem Paket.
+          if (await founderProofOnlyStampAhead(evt.groupMeta?.founderProof, evt.groupId)) {
+            if (hasLocalRowFor(evt.senderDeviceId)) noteUncheckableInvitation(evt.senderDeviceId);
+            else logDiag('delivery', 'Kreis-Einladung nicht pruefbar', `uhr · von=${shortId(evt.senderDeviceId)}`);
+          }
+          return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
+        }
         // 1414 (Umzug): Die Einladung kann sagen, dass diese Gruppe VORHER eine
         // andere Kennung hatte. Dann ist sie kein neuer Kreis, sondern derselbe
         // unter neuem Namen — mein eigener Bestand (Verlauf, Momente, Pinnwand,
@@ -3491,6 +3515,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // bloße Behauptung vom Draht auf, und der nächste Streuner legte die
         // Gruppe wieder an. Für eine Gruppe, die ich nie entfernt habe, ist der
         // Aufruf folgenlos.
+        // 2038: Kam von diesem Absender etwas durch, ist sein „nicht prüfbar"
+        // hinfällig — die Zeile verschwindet von allein, statt stehenzubleiben,
+        // bis jemand sie wegräumt (**P16**).
+        dropUncheckableInvitation(evt.senderDeviceId);
         readmitGroup(evt.groupId);
         if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {
           saveGroupMeta({

@@ -80,6 +80,7 @@ import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/a
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { dismissGroupInvitation, groupAdmission, heldInvitationLine, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
+import { dropUncheckableInvitation, loadUncheckableInvitations, UNCHECKABLE_INVITES_EVENT } from "@/app/lib/group-invite-uncheckable";
 import { refusedGroupMoveFor, refusedGroupMoveLine, GROUP_MOVE_REFUSED_EVENT } from "@/app/lib/group-move-refused";
 import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
@@ -315,6 +316,12 @@ interface KreisScreenProps {
   /** Nach dem Anlegen: P2P-Einladung + Chat öffnen (gleicher Pfad wie in Menschen). */
   onGroupCreated: (groupId: string) => void;
   /**
+   * 2038: „Erneut senden" an der Zeile im Zustand `stopped` — DIESELBE Gruppe
+   * noch einmal vollständig ankündigen. `false` = es ist nichts hinausgegangen,
+   * dann sagt die Zeile es (**P14**).
+   */
+  onRetryInvite: (groupId: string) => Promise<boolean>;
+  /**
    * Öffnet das Gruppen-Profil (Mitglieder aufnehmen/entfernen, umbenennen).
    *
    * 1597: Die Gruppe entsteht hier und lebt hier — die Mitglieder-Verwaltung lag
@@ -383,7 +390,7 @@ function loadKreisGroupChats(): PersistedChat[] {
   return groupChats;
 }
 
-export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
+export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
   const [kinderOpen, setKinderOpen] = useState(false);
 
@@ -412,6 +419,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Auch sie sind KEINE Gruppen. Vorher standen sie nirgends — beim Urteil
     // `guardian` wusste nur der Verwalter davon, beim Urteil `none` niemand.
     heldInvitations: loadHeldGroupInvitations(),
+    // 2038: Einladungen, die dieses Gerät nicht PRÜFEN konnte (Uhren-Versatz).
+    // Auch sie sind keine Gruppen; bis 2038 stand hier gar nichts und die
+    // Eingeladene erfuhr nie, dass jemand sie eingeladen hatte.
+    uncheckableInvites: loadUncheckableInvitations(),
     events: loadCalendarEvents(),
     invitations: loadInvitations(),
     tasks: loadTasks(),
@@ -459,6 +470,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(GROUP_INVITE_STATUS_EVENT, refresh);
     window.addEventListener(GROUP_MOVE_REFUSED_EVENT, refresh);
     window.addEventListener(GROUP_EVENT_PENDING_EVENT, refresh);
+    window.addEventListener(UNCHECKABLE_INVITES_EVENT, refresh);
     // Forgejo #98: Kommt eine Gruppen-Nachricht an, während der Kreis offen
     // ist, änderte sich hier bisher nichts — der Ungelesen-Zähler an der Karte
     // stand erst nach einem Neuaufbau des Bildschirms da. Die Chat-Liste meldet
@@ -487,6 +499,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener(FSK_UPDATED_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_INVITATIONS_EVENT, refresh);
+      window.removeEventListener(UNCHECKABLE_INVITES_EVENT, refresh);
       window.removeEventListener(GROUP_INVITE_STATUS_EVENT, refresh);
       window.removeEventListener(GROUP_MOVE_REFUSED_EVENT, refresh);
       window.removeEventListener(GROUP_EVENT_PENDING_EVENT, refresh);
@@ -659,6 +672,12 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // Speicher). Dann steht ALLES noch — und es steht auch da, statt dass die
   // Zeile verschwindet und beim nächsten Paket wiederkommt (**P16**).
   const [inviteDismissError, setInviteDismissError] = useState<string | null>(null);
+  // 2038: Die Gruppe, deren „Erneut senden" nichts bewirkt hat, und die, an der
+  // es gerade läuft. Beides je EINE Kennung — mehr als eine Zeile kann niemand
+  // gleichzeitig drücken.
+  const [inviteRetryError, setInviteRetryError] = useState<string | null>(null);
+  const [inviteRetrying, setInviteRetrying] = useState<string | null>(null);
+  const [uncheckableDismissError, setUncheckableDismissError] = useState<string | null>(null);
 
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
@@ -1443,13 +1462,48 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               if (stand !== "on-the-way" && stand !== "stopped" && stand !== "lost") return null;
               const ruhig = stand === "on-the-way";
               return (
-                <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3">
-                  <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
-                  <p className={`text-xs mt-0.5 ${ruhig ? "text-fg-muted" : "text-danger"}`}>
-                    {t(stand === "lost" ? "kreis.inviteLost"
-                      : stand === "stopped" ? "kreis.inviteStopped"
-                      : "kreis.inviteOnTheWay")}
-                  </p>
+                <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
+                  <div>
+                    <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
+                    <p className={`text-xs mt-0.5 ${ruhig ? "text-fg-muted" : "text-danger"}`}>
+                      {t(stand === "lost" ? "kreis.inviteLost"
+                        : stand === "stopped" ? "kreis.inviteStopped"
+                        : "kreis.inviteOnTheWay")}
+                    </p>
+                  </div>
+                  {/* 2038 (Card 0.1.68): NUR bei `stopped`. Bei `on-the-way`
+                      läuft etwas, bei `lost` greift der nächste Start es von
+                      selbst auf — ein Knopf verspräche dort einen zweiten,
+                      schnelleren Weg, den es nicht gibt (**P16**).
+                      UNTER dem Text und nicht daneben: die Zeile trägt einen
+                      GRUND, und daneben bliebe ihm auf einem 340-px-Schirm eine
+                      Spalte von rund 150 px. Den Grund für den Knopf zu quetschen
+                      hieße, den Ausweg auf Kosten dessen zu geben, wovon er ein
+                      Ausweg ist (**P14**). Die Regel, die zwischen beiden
+                      Plätzen entscheidet, steht in 0.1.68. */}
+                  {stand === "stopped" && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={inviteRetrying === chat.id}
+                      aria-label={t("kreis.inviteRetryAria", { name: chat.name })}
+                      aria-describedby={inviteRetryError === chat.id ? `invite-retry-${chat.id}` : undefined}
+                      onClick={() => {
+                        setInviteRetryError(null);
+                        setInviteRetrying(chat.id);
+                        void onRetryInvite(chat.id)
+                          .then((ok) => setInviteRetryError(ok ? null : chat.id))
+                          .catch(() => setInviteRetryError(chat.id))
+                          .finally(() => setInviteRetrying(null));
+                      }}
+                    >
+                      {t("kreis.inviteRetry")}
+                    </Button>
+                  )}
+                  {/* Immer gerendert, nur der Satz ist bedingt (0.1.56, 0.1.64). */}
+                  <InlineError id={`invite-retry-${chat.id}`}>
+                    {inviteRetryError === chat.id ? t("kreis.inviteRetryFailed") : null}
+                  </InlineError>
                 </div>
               );
             })}
@@ -1626,6 +1680,57 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   {/* Immer gerendert, nur der Satz ist bedingt (0.1.64, 1745i). */}
                   <InlineError id={`invite-dismiss-${inv.groupId}`}>
                     {inviteDismissError === inv.groupId ? t("kreis.inviteDismissFailed") : null}
+                  </InlineError>
+                </div>
+              );
+            })}
+          </LiveRegion>
+
+          {/* 2038 (Support #130, Card 0.1.68): Eine Einladung, die dieses Gerät
+              nicht PRÜFEN konnte. Gemessen ist dafür genau ein ehrlicher Weg
+              erreichbar (2038i): die Uhren der beiden Geräte gehen um mehr
+              auseinander, als der Nachweis zulässt. Bis 2038 endete das hier
+              spurlos — sie sah nichts, er sah „unterwegs" (**P16**).
+
+              WAS HIER NICHT STEHT, und jedes Stück davon ist ein Riegel:
+              · Der GRUPPEN-NAME nicht. Er käme von der Leitung, und der
+                Nachweis, der für ihn eingestanden hätte, ist genau der, der
+                nicht aufging (**S17**). Er wird darum gar nicht erst abgelegt.
+              · Der Name des Absenders kommt aus der KASKADE (0.1.60), nie vom
+                Draht — und die Zeile entsteht ohnehin nur, wo dieses Gerät
+                schon eine Zeile zu ihm hat (`hasLocalRowFor`, **S13**).
+              · WESSEN Uhr falsch geht, steht nicht da. Der Versatz ist
+                symmetrisch; auf sein Gerät zu zeigen wäre geraten (**A17**) und
+                eine Aussage über ihn (**P9**).
+              Weil kein fremder Text darauf steht, braucht die Zeile auch keine
+              eigene Fassung für ein Kind unter 12: es gibt nichts, was die
+              Fremd-Schirmung wegnehmen müsste.
+
+              Sie verspricht NICHT, dass die Einladung von allein kommt — es
+              muss jemand erneut senden, und genau das sagt der Satz. */}
+          <LiveRegion tone="polite" className="space-y-2">
+            {snapshot.uncheckableInvites.map((u) => {
+              const from = resolveGroupSenderName({
+                groupId: "",
+                senderDeviceId: u.senderDeviceId,
+                myDeviceId: identity?.deviceId ?? null,
+              });
+              return (
+                <div key={u.senderDeviceId} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
+                  <p className="text-xs text-fg-muted">{t("kreis.inviteUncheckable", { name: from })}</p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    aria-label={t("kreis.inviteDismissAriaPlain")}
+                    aria-describedby={uncheckableDismissError === u.senderDeviceId ? `invite-uncheckable-${u.senderDeviceId}` : undefined}
+                    onClick={() => {
+                      setUncheckableDismissError(dropUncheckableInvitation(u.senderDeviceId) ? null : u.senderDeviceId);
+                    }}
+                  >
+                    {t("kreis.inviteDismiss")}
+                  </Button>
+                  <InlineError id={`invite-uncheckable-${u.senderDeviceId}`}>
+                    {uncheckableDismissError === u.senderDeviceId ? t("kreis.inviteDismissFailed") : null}
                   </InlineError>
                 </div>
               );

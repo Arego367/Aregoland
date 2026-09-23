@@ -393,6 +393,50 @@ export async function verifyGroupFounderProof(
   return proof;
 }
 
+/**
+ * 2038 — GEHT AN DIESEM NACHWEIS NUR DIE UHR NICHT AUF?
+ *
+ * `verifyGroupFounderProof` sagt nur ja oder nein; für den Empfänger, der dem
+ * Menschen einen GRUND hinstellen soll, ist das zu wenig. Diese Frage ist die
+ * einzige, die er dabei stellen darf: **jedes andere Glied hält, und allein der
+ * Stempel liegt jenseits der Toleranz in seiner Zukunft.**
+ *
+ * WARUM SO ENG. Aus dem Uhren-Fall wird ein Satz auf einem fremden Schirm
+ * („auf einem der beiden Geräte stimmt die Uhrzeit nicht"). Sagte diese Frage
+ * schon ja, wenn bloß der Stempel voraus liegt, käme derselbe Satz auch über
+ * einen Nachweis heraus, dessen Unterschrift gar nicht deckt — eine Aussage
+ * über eine Uhr, die niemand gemessen hat (**A17**). Die Unterschrift wird
+ * darum hier NOCH EINMAL geprüft, obwohl `verifyGroupFounderProof` gerade
+ * abgelehnt hat: dort steht der Stempel-Riegel VOR der Unterschrift und steigt
+ * aus, ehe sie geprüft ist.
+ *
+ * Sie beantwortet NICHT, WESSEN Uhr falsch geht — das kann sie nicht und darf
+ * sie nicht (**P9**): der Versatz ist symmetrisch, und auf das andere Gerät zu
+ * zeigen wäre geraten.
+ *
+ * Absichtlich OHNE `absorbAccountKeySuccessions`: hier wird nichts gelernt,
+ * nur gefragt. Was ein abgelehntes Paket mitbringt, legt dieses Gerät nicht ab.
+ */
+export async function founderProofOnlyStampAhead(
+  raw: unknown,
+  groupId: string,
+  now: number = Date.now(),
+): Promise<boolean> {
+  const anchor = founderAnchorOf(groupId);
+  if (!anchor) return false;
+  if (!looksLikeProof(raw)) return false;
+  const proof = raw;
+  if (proof.group_id !== groupId) return false;
+  // Nicht die Uhr → nicht diese Antwort. Fail-closed in die stille Richtung.
+  if (!(proof.issued_at > now + FUTURE_TOLERANCE_MS)) return false;
+  if (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk, proof.founder_account_key_lineage))) return false;
+  return verifyData(
+    proof.founder_account_key_jwk,
+    proof.account_signature,
+    groupFounderCanonical(proof),
+  );
+}
+
 // ── Der eine Urteilsspruch für jeden Spiegel-Schreiber ────────────────────────
 
 /**

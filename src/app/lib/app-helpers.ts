@@ -224,6 +224,29 @@ export function resolveKnownMemberName(deviceId: string, myDeviceId: string): st
  * `resolveKnownSenderName` gibt sie schon zurück, wenn sonst nichts bekannt ist
  * — ein echter Name aus der Gruppe ist aber besser als eine Kennung.
  */
+/**
+ * 2038 — HAT DIESES GERÄT SCHON EINE ZEILE ZU DIESEM MENSCHEN?
+ *
+ * Die Frage, an der Card 0.1.68 entscheidet, ob ein Grund aus einem
+ * ABGELEHNTEN Paket überhaupt auf den Schirm darf: von jemandem, mit dem hier
+ * schon eine Zeile steht, ja — von einem Fremden nichts, sonst wäre das ein Weg,
+ * über ein kaputtes Paket zwei frei gewählte Zeilen bei einem anderen Menschen
+ * zu setzen (**S13**).
+ *
+ * „Eine Zeile" ist genau das, was {@link resolveKnownSenderName} kennt und was
+ * KEINE Notlösung ist: verknüpftes Kind, Kontakt, geteiltes Profil, Chat-Eintrag
+ * — nicht die AL-ID, die dieselbe Kaskade auch für wildfremde Absender liefert.
+ * Die Bedingung steht hier und nicht an den zwei Verwendern, damit sie nicht
+ * auseinanderläuft (**A22**); es ist dieselbe Unterscheidung, die
+ * {@link resolveGroupSenderName} eine Zeile tiefer für den Namen trifft.
+ */
+export function hasLocalRowFor(deviceId: string): boolean {
+  if (!deviceId) return false;
+  const local = resolveKnownSenderName(deviceId);
+  if (!local) return false;
+  return local !== resolveContactAlId(deviceId);
+}
+
 export function resolveGroupSenderName(args: {
   groupId: string;
   senderDeviceId: string;

@@ -237,6 +237,11 @@ const empfange = baue(empfangsQuelle, {
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
   decideNotif, followGroupMove, mayAnnounceGroupMove,
+  // 2038: der Ablehnungs-Zweig fragt nach der Uhr, nach einer vorhandenen Zeile
+  // und merkt sich das Ergebnis — alle drei gehoeren in den Geltungsbereich.
+  hasLocalRowFor: helfer.hasLocalRowFor,
+  ...(await import("../src/app/lib/group-invite-uncheckable.ts")),
+  ...(await import("../src/app/lib/diagnostics.ts")),
   setToast: () => {}, setChatListVersion: () => {},
 });
 buehne(typeof empfange === "function", "…und gebaut werden");
@@ -409,10 +414,17 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   {
     const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
     const ab = appSrc.indexOf("const retryLostGroupInvites");
-    const bis = appSrc.indexOf("const handleGroupCreated", ab);
+    // 2038s: NUR der automatische Nachlauf, nicht alles bis zum naechsten
+    // Baustein — seit der Knopf daneben steht, laege der in demselben Fenster
+    // und das Fenster maesse den Falschen.
+    const bis = appSrc.indexOf("}, [announceNewGroup]);", ab);
     buehne(ab > 0 && bis > ab, "Bühne: der Nachlauf der nicht rausgegangenen Einladungen steht in App.tsx");
     ok(!/"stopped"/.test(appSrc.slice(ab, bis)),
       "4m der Nachlauf beim Start holt nur `lost` — ein beendetes Versuchen wird nicht heimlich verlängert");
+    // 2038s: …und der Knopf ist ein ANDERER Weg, nicht derselbe mit einem Schalter.
+    const knopf = appSrc.indexOf("const retryGroupInvite");
+    ok(knopf > 0 && knopf > bis,
+      "4n der Knopf-Weg steht daneben und nicht im Nachlauf — automatisch und von Hand lernen sich keine Gewohnheiten ab");
   }
 }
 

@@ -73,13 +73,33 @@ const empfange = baue(schneideEmpfangsWeg(), {
   ...(await import("../src/app/lib/receipt-verdict.ts")),
   NO_NAME, isSenderAccountBound, isSenderAccountProven, isSenderProvenByActorProof,
   decideNotif, followGroupMove, mayAnnounceGroupMove,
+  // 2038: der Ablehnungs-Zweig fragt nach der Uhr, nach einer vorhandenen Zeile
+  // und merkt sich das Ergebnis — alle drei gehoeren in den Geltungsbereich.
+  hasLocalRowFor: helfer.hasLocalRowFor,
+  ...(await import("../src/app/lib/group-invite-uncheckable.ts")),
+  ...(await import("../src/app/lib/diagnostics.ts")),
   setToast: () => {}, setChatListVersion: () => {},
 });
 
+const unpruef = await import("../src/app/lib/group-invite-uncheckable.ts");
+
 store.set("aregoland_identity", JSON.stringify(eingabe.emma));
 saveFsk({ level: 18, verified: true, verifiedAt: "2026-01-01T00:00:00.000Z", method: "self" });
+// 2038s: Hat sie schon eine Zeile zu ihm? Das entscheidet, ob ein Grund auf
+// ihren Schirm darf (**S13**) — der Aufrufer sagt es, damit beide Faelle
+// gefahren werden koennen.
+if (eingabe.kontakt) {
+  store.set("aregoland_contacts", JSON.stringify([{ deviceId: eingabe.absenderId, displayName: "Aras" }]));
+}
+// Ein zweites Paket hinterher, fuer die Heilung: kommt von demselben Menschen
+// etwas durch, muss seine Zeile von allein verschwinden.
 const urteil = await empfange(`${eingabe.emma.deviceId}:${eingabe.absenderId}`, eingabe.paket);
 await new Promise((r) => setTimeout(r, 30));
+const zeilenNachErstem = unpruef.loadUncheckableInvitations();
+if (eingabe.danach) {
+  await empfange(`${eingabe.emma.deviceId}:${eingabe.absenderId}`, eingabe.danach);
+  await new Promise((r) => setTimeout(r, 30));
+}
 console.log(JSON.stringify({
   ranDurch: true,
   filed: urteil?.filed ?? null,
@@ -87,4 +107,6 @@ console.log(JSON.stringify({
     || gruppen.loadGroupMembers(eingabe.gruppenId).length > 0
     || chats.loadPersistedChats().some((c) => c.id === eingabe.gruppenId),
   gehalten: !!aufnahme.heldGroupInvitation(eingabe.gruppenId),
+  unpruefbar: zeilenNachErstem,
+  unpruefbarDanach: unpruef.loadUncheckableInvitations(),
 }));
