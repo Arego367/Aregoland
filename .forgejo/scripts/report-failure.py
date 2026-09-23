@@ -20,6 +20,10 @@ Regeln:
   * Eine Wiederholung DERSELBEN Pruefung innerhalb des Fensters bleibt ein
     Kommentar. Beides zusammen ist die Laerm-Grenze: hoechstens EIN neues
     Ticket je roter Pruefung und 24 Stunden — nie eins je Lauf.
+  * „Derselbe Fehler" sagt der Kommentar nur, wenn die Kennung eine rote
+    Pruefung NENNT. Faellt sie auf Titel oder blosse Phase zurueck, bleibt es
+    ein Kommentar (keine Flut), aber er sagt, dass die Gleichheit nicht belegt
+    ist — siehe kennung_belegt() (Aufgabe 1644).
   * GESCHLOSSENE Issues zaehlen NICHT. Faellt ein als behoben geltender Fehler
     wieder um, MUSS ein neues Issue aufgehen — sonst verschwindet ein Rueckfall
     still im Verlauf eines erledigten Tickets. Genau das darf das Sicherheitsnetz
@@ -113,6 +117,17 @@ URTEIL_RE = re.compile(
 PHASE0_RE = re.compile(r"^\s*\u2022 (Ausgang \d+ \u2014 .+)$", re.M)
 SMOKE_DATEI_RE = re.compile(r"^>>> (\S+)$", re.M)
 SMOKE_HALT_RE = re.compile(r"^\u2717 (.+)$", re.M)
+# Phase 1b/1c laufen ALLE Smokes durch und sammeln die roten am Ende — dort ist
+# das letzte `>>>` nicht die rote Datei, sondern nur die zuletzt gelaufene.
+SAMMEL_ROT_RE = re.compile(
+    r"^(Phase 1[a-z]) ROT \u2014 [^\n]*:\n((?:[ \t]+\u2717 \S+[ \t]*(?:\n|$))+)", re.M)
+SAMMEL_DATEI_RE = re.compile(r"\u2717 (\S+)")
+# Die Kopfzeile jeder Gate-Phase. Das Gate bricht in der Phase ab, die rot
+# wird — die LETZTE Kopfzeile ist also die rote Phase.
+PHASE_KOPF_RE = re.compile(r"^\u2500\u2500 (Phase \d+[a-z]?)[:, ]", re.M)
+# Angehaengt an eine Kennung, die nur die Phase kennt, nicht die Pruefung.
+# main() liest daran ab, ob „derselbe Fehler" belegt ist (Aufgabe 1644).
+NUR_PHASE = " \u2014 welche Pr\u00fcfung rot ist, war nicht ablesbar"
 
 # Laufzustaende, aus denen keine Meldung mehr kommen KANN. Ein so beendeter Lauf
 # der Spitze zaehlt darum nicht als "die Spitze wird selbst geprueft".
@@ -207,6 +222,15 @@ def fehler_kennung(titel, text):
       3. Phase 1 — die Smoke-Phase bricht beim ersten roten Test ab; `>>>`
          nennt die Datei, `\u2717` den gerissenen Halt. Beide zusammen, weil
          eine Datei mehrere Haltepunkte hat.
+      3b. Phase 1b/1c — sie laufen alle Smokes durch und nennen die roten am
+         Ende gesammelt (`Phase 1c ROT \u2014 \u2026:` und darunter `   \u2717 <datei>`).
+         Das kommt VOR 3., weil in diesen Phasen das letzte `>>>` die zuletzt
+         gelaufene Datei ist, nicht die rote (Aufgabe 1644, Lauf 4107).
+      3c. Keine Pruefung, aber eine Phase — die letzte Kopfzeile
+         `\u2500\u2500 Phase N`. Das trennt wenigstens die Phasen voneinander,
+         belegt aber NICHT, dass zwei Laeufe derselben Phase dieselbe Ursache
+         haben. Die Kennung traegt darum NUR_PHASE, und der Kommentar sagt
+         dann nicht „derselbe Fehler" (siehe kennung_belegt()).
       4. Nichts davon gefunden \u2192 der TITEL. Das ist das Verhalten von vor
          2213, und fuer die Melder ohne Phasen-Vokabular (Desktop-Bau,
          Release-Abläufe, Deploy-Waechter) ist es auch das richtige: sie haben
@@ -236,16 +260,40 @@ def fehler_kennung(titel, text):
         if eintraege:
             roh = " + ".join(eintraege)
     if roh is None:
+        sammel = SAMMEL_ROT_RE.findall(text or "")
+        if sammel:
+            phase, block = sammel[-1]
+            roh = "%s: %s" % (phase, " + ".join(SAMMEL_DATEI_RE.findall(block)))
+    if roh is None:
         halte = SMOKE_HALT_RE.findall(text or "")
         if halte:
             dateien = SMOKE_DATEI_RE.findall(text or "")
             datei = dateien[-1] if dateien else "(Datei nicht im Ausschnitt)"
             roh = "%s :: %s" % (datei, halte[-1])
     if roh is None:
+        koepfe = PHASE_KOPF_RE.findall(text or "")
+        if koepfe:
+            roh = koepfe[-1] + NUR_PHASE
+    if roh is None:
         roh = titel  # leer, wenn --kennung gerufen wurde: dann gibt es nichts aus
     # Zusammenfalten, damit derselbe Fehler nicht an einem Zeilenumbruch oder
     # einem doppelten Leerzeichen zu zwei Kennungen wird.
     return re.sub(r"\s+", " ", roh).strip()[:300]
+
+
+def kennung_belegt(titel, kennung):
+    """True, wenn die Kennung eine ROTE PRUEFUNG nennt — nicht nur Titel/Phase.
+
+    Daran haengt der Wortlaut des Wiederholungs-Kommentars (Aufgabe 1644).
+    „Derselbe Fehler" darf nur stehen, wo zwei Laeufe nachweislich dieselbe
+    rote Pruefung haben. Faellt die Kennung auf den Titel oder die blosse Phase
+    zurueck, fallen zwei Laeufe zwar weiter in ein Ticket (sonst gaebe es bei
+    einem Dauerfehler ohne ablesbare Pruefung ein Ticket je Lauf) — aber der
+    Kommentar sagt dann, dass die Gleichheit NICHT belegt ist (S7). Am 03.09.
+    (#108) und 09.09. (#121) stand fuenfmal „derselbe Fehler" unter
+    verschiedenen Ursachen.
+    """
+    return bool(kennung) and kennung != titel and not kennung.endswith(NUR_PHASE)
 
 
 def kennung_marke(kennung):
@@ -554,7 +602,9 @@ def main():
                or (payload.get("kennung") or "").strip()
                or fehler_kennung(titel, text))
     marke = kennung_marke(kennung)
-    print("[melden] Rote Pruefung: %s" % kennung)
+    belegt = kennung_belegt(titel, kennung)
+    print("[melden] Rote Pruefung: %s%s"
+          % (kennung, "" if belegt else " (nicht belegt)"))
 
     # Vor allem anderen: hat dieser Lauf ueberhaupt noch etwas ueber den
     # aktuellen Stand zu sagen? Ein ueberholter Lauf schweigt ganz — auch kein
@@ -583,10 +633,19 @@ def main():
         return
 
     if nummer is not None:
+        if belegt:
+            kopf = ("**Schon wieder** — dieselbe rote Prüfung (`%s`) ist in "
+                    "einem weiteren Lauf aufgetreten." % kennung)
+        else:
+            # Kein „derselbe Fehler": das waere eine Behauptung ohne Beleg
+            # (Aufgabe 1644). Gleich ist nur, was hier steht.
+            kopf = ("**Wieder rot** unter demselben Titel (`%s`). Welche "
+                    "Prüfung rot ist, ließ sich aus diesem Lauf nicht ablesen — "
+                    "dass es dieselbe Ursache ist wie oben, ist darum NICHT "
+                    "belegt. Die Ausgabe steht unten." % kennung)
         kommentar = (
-            "**Schon wieder** — derselbe Fehler ist in einem weiteren Lauf "
-            "aufgetreten. Dieser Lauf hat deshalb KEIN neues Ticket aufgemacht, "
-            "sondern hängt sich hier an.\n\n" + text
+            kopf + " Dieser Lauf hat KEIN neues Ticket aufgemacht, sondern "
+            "hängt sich hier an.\n\n" + text
         )
         status, _ = request("POST", "%s/%s/comments" % (api, nummer), token,
                             {"body": kommentar})
@@ -599,7 +658,11 @@ def main():
 
     # Die Kennung reist MIT dem Ticket — ohne sie hat der naechste Lauf nichts
     # zu vergleichen, und die Stilllegung faellt auf den Titel zurueck.
-    leib_text = "%s\n\n**Rote Prüfung:** `%s`\n%s\n" % (text, kennung, marke)
+    if belegt:
+        zeile = "**Rote Prüfung:** `%s`" % kennung
+    else:
+        zeile = "**Rote Prüfung:** nicht ablesbar — Schlüssel `%s`" % kennung
+    leib_text = "%s\n\n%s\n%s\n" % (text, zeile, marke)
     status, leib = request("POST", api, token, {"title": titel, "body": leib_text})
     if status and 200 <= status < 300:
         try:

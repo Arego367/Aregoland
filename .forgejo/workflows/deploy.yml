@@ -346,7 +346,8 @@ jobs:
               f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Geprüfter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner gemeldet)'}`\n"
-              f"**Branch:** `{os.environ['REF']}`\n\n"
+              f"**Branch:** `{os.environ['REF']}`\n"
+              "**Job:** `core-flows-gate`\n\n"
               "Das Kern-Ablauf-Gate (Anruf / Chat / Geräte-Abgleich / Anmelden) ist rot. "
               "Dieser Lauf hat nichts ausgeliefert: der geprüfte Stand geht nicht auf den "
               "Server. Dort liegt weiter der zuletzt ausgelieferte Stand — über diesen "
@@ -390,6 +391,7 @@ jobs:
       # noch einmal verlangt, bevor der Wert in einem Befehl steht. Fehlt er,
       # ist nichts nachweislich geprueft, und dann wird nicht ausgeliefert.
       - name: Geprüften Stand übernehmen
+        id: uebernehmen
         env:
           STAND: ${{ needs.core-flows-gate.outputs.stand }}
         run: |
@@ -403,6 +405,7 @@ jobs:
           fi
 
       - name: Setup SSH
+        id: ssh
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
@@ -552,6 +555,7 @@ jobs:
       # bekommt seine eigene Schranke, weil auch tar auf einer vollen Platte
       # unbegrenzt haengen kann — und es laeuft noch unter dem Lock.
       - name: Beide Oberflächen auf dem Bau-Server bauen
+        id: bauen
         if: steps.stand.outputs.bauen == 'true'
         run: |
           ~/.ssh/dssh \
@@ -597,6 +601,7 @@ jobs:
       # ein halbes Verzeichnis ausliefern (404, Beschwerde 1283). Eingeschwenkt
       # wird erst im naechsten Schritt, mit zwei Umbenennungen in <50 ms.
       - name: Bündel zum App-Server übertragen
+        id: uebertragen
         if: steps.stand.outputs.bauen == 'true'
         run: |
           set -o pipefail
@@ -644,6 +649,7 @@ jobs:
       # echte Haenger treffen. Das Skript fasst hier systemd und nginx an — genau
       # die koennen im Fehlerfall blockieren, statt zurueckzukommen.
       - name: Auf dem App-Server ausliefern
+        id: ausliefern
         if: steps.stand.outputs.bauen == 'true'
         run: |
           ~/.ssh/dssh \
@@ -681,6 +687,7 @@ jobs:
       # Belegter Fall: Commit 810ee4fc lag auf main, der Container lief
       # stundenlang weiter auf dem Stand davor — ohne dass es auffiel.
       - name: Signaling-Stand abgleichen (Neustart nur bei Abweichung)
+        id: signaling
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -693,6 +700,7 @@ jobs:
       # jedem Lauf, also muss /nest/ jedes Mal neu platziert werden. Macht
       # https://aregoland.eu/nest/install + /nest/nest-bundle.tar.gz aktuell.
       - name: Publish Nest one-command installer (aregoland.eu/nest)
+        id: nest
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -701,6 +709,7 @@ jobs:
             '
 
       - name: Reload nginx
+        id: nginx
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -710,6 +719,7 @@ jobs:
             '
 
       - name: Health check dev. + app.
+        id: health
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -866,6 +876,25 @@ jobs:
           REF: ${{ github.ref_name }}
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          # 1644: WELCHER Schritt dieses Jobs rot ist — ohne Umweg ueber das
+          # Lauf-Log, das die API nicht herausgibt (#120: vier Kommentare, kein
+          # Wort zur Stelle). Aus dem eigenen `steps`-Kontext, also ohne
+          # Netz und ohne Token. Nur Schritt-Namen und Zustaende: keine Ausgabe,
+          # keine Kennung eines Menschen (R10). Ein leerer Zustand heisst „nicht
+          # gelaufen", weil ein frueherer Schritt schon rot war.
+          # Wer hier einen Schritt ergaenzt, gibt ihm eine `id` und traegt ihn
+          # in der Reihenfolge des Jobs ein.
+          SCHRITTE: |
+            Geprüften Stand übernehmen=${{ steps.uebernehmen.outcome }}
+            Setup SSH=${{ steps.ssh.outcome }}
+            Ausgelieferten Stand messen und main holen=${{ steps.stand.outcome }}
+            Beide Oberflächen auf dem Bau-Server bauen=${{ steps.bauen.outcome }}
+            Bündel zum App-Server übertragen=${{ steps.uebertragen.outcome }}
+            Auf dem App-Server ausliefern=${{ steps.ausliefern.outcome }}
+            Signaling-Stand abgleichen=${{ steps.signaling.outcome }}
+            Nest-Installer veröffentlichen=${{ steps.nest.outcome }}
+            Reload nginx=${{ steps.nginx.outcome }}
+            Health check dev. + app.=${{ steps.health.outcome }}
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
             echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
@@ -874,8 +903,26 @@ jobs:
           # Titel STABIL halten: die Lauf-Nummer stand frueher hier drin, damit
           # sah jeder Lauf wie ein neuer Fehler aus und bekam ein eigenes Ticket.
           # Sie steht jetzt im Body (Forgejo-Run), der Titel bleibt vergleichbar.
+          # Der rote Schritt steht dafuer in der Kennung (REPORT_KENNUNG): ein
+          # anderer roter Schritt ist ein anderer Fehler und kein „Schon wieder".
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
+          schritte = []
+          for zeile in (os.environ.get('SCHRITTE') or '').splitlines():
+              name, _, zustand = zeile.strip().rpartition('=')
+              if name:
+                  schritte.append((name, zustand.strip()))
+          rot = next((n for n, z in schritte if z == 'failure'), None)
+          ausgeliefert = dict(schritte).get('Auf dem App-Server ausliefern', '')
+          if ausgeliefert == 'success':
+              lage = ("„Auf dem App-Server ausliefern“ war grün — dieser Stand IST "
+                      "ausgeliefert, rot wurde erst ein Schritt danach.")
+          elif ausgeliefert == 'skipped':
+              lage = ("Dieser Lauf hat nichts neu gebaut (der Stand war schon ausgeliefert).")
+          else:
+              lage = ("Dieser Lauf hat nichts ausgeliefert — auf dem Server liegt weiter "
+                      "der zuletzt ausgelieferte Stand.")
+          tabelle = "\n".join(f"- {n}: {z or 'nicht gelaufen'}" for n, z in schritte)
           payload = {
             "title": "[Deploy-Failure] Aregoland-Deploy fehlgeschlagen",
             "body": (
@@ -883,15 +930,25 @@ jobs:
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Ausgelieferter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner übergeben)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
-              f"**Trigger:** push (auto-deploy)\n\n"
-              f"Der Deploy ist gescheitert. Welcher Step rot geworden ist und die Fehlermeldung "
-              f"stehen im Forgejo-Run-Log (Setup SSH / Stand messen / Bauen + Übertragen + "
-              f"Ausliefern / Restart signaling / "
-              f"Reload nginx / Health check).\n"
+              f"**Trigger:** push (auto-deploy)\n"
+              f"**Job:** `deploy` (das Kern-Ablauf-Gate davor war grün)\n"
+              f"**Roter Schritt:** {rot or '(aus dem Lauf nicht ablesbar)'}\n\n"
+              f"Der Deploy ist gescheitert. {lage}\n\n"
+              f"Der rote Schritt sagt, WO es brach, nicht WARUM. Die Fehlermeldung steht im "
+              f"Forgejo-Run-Log; ist der Lauf nicht zu öffnen, führt der Weg über den "
+              f"Server (Card 0.64).\n\n"
+              f"**Schritte:**\n{tabelle}\n"
             ),
           }
           print(json.dumps(payload))
+          # Die Kennung auf einer eigenen Datei — /tmp/issue.json bleibt genau
+          # das, was der Not-Weg darunter an Forgejo schicken darf.
+          with open('/tmp/issue-kennung.txt', 'w', encoding='utf-8') as f:
+              f.write(f"deploy: {rot}" if rot else "")
           PYEOF
+          REPORT_KENNUNG=$(cat /tmp/issue-kennung.txt 2>/dev/null || true)
+          export REPORT_KENNUNG
+          echo "→ Roter Schritt: ${REPORT_KENNUNG:-(nicht ablesbar)}"
           # Wiederholung desselben Fehlers → Kommentar statt zweitem Ticket.
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
             || curl -sk -X POST "$REPO_API" \

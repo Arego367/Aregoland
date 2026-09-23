@@ -529,6 +529,75 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
     'was --kennung ausgibt, trifft dieselbe Marke wie die Ableitung aus dem Body');
 }
 
+// ── 11. Phase 1b/1c: die rote Datei, nicht die zuletzt gelaufene ──────────
+// Deckblatt 1644, Lauf 4107 (03.09.2026). 1b/1c laufen ALLE Smokes durch und
+// nennen die roten gesammelt am Ende. Das letzte `>>>` ist dort die zuletzt
+// GELAUFENE Datei — die Kennung muss an der roten hängen, sonst wären zwei
+// verschiedene rote Dateien mit demselben Schluss-Smoke ein Fehler.
+{
+  const sammel = (rot) => [
+    '── Phase 1c: Daemon-Smokes (alle, per Glob) ──────',
+    '>>> daemon/a.smoke.mjs', '✗ irgendein Halt', '>>> daemon/b.smoke.mjs',
+    '>>> daemon/smoke.mjs', '✗ irgendein Halt', '>>> daemon/z.smoke.mjs', '',
+    'Phase 1c ROT — diese Daemon-Smokes sind fehlgeschlagen:',
+    ...rot.map((f) => `   ✗ ${f}`),
+  ].join('\n');
+  const a = await kennungAusProtokoll(sammel(['daemon/a.smoke.mjs']));
+  const b = await kennungAusProtokoll(sammel(['daemon/smoke.mjs']));
+  ok(a.includes('daemon/a.smoke.mjs') && !a.includes('z.smoke'),
+    `1c: die Kennung nennt die ROTE Datei, nicht die zuletzt gelaufene (${a})`);
+  ok(a !== b, 'zwei verschiedene rote Daemon-Smokes ergeben zwei Kennungen');
+}
+
+// ── 12. „Derselbe Fehler" nur, wo er belegt ist ─────────────────────────────
+// Deckblatt 1644: an #108 (03.09.) und #121 (09.09.) stand fünfmal „derselbe
+// Fehler" unter verschiedenen Ursachen. Geprüft wird die BEZIEHUNG, nicht ein
+// Wortlaut: ein Kommentar, dessen Kennung nur Titel oder Phase ist, darf nicht
+// dieselbe Behauptung tragen wie einer mit belegter roter Prüfung — und jeder
+// Kommentar nennt die Kennung SEINES Laufs, damit zwei Ursachen nie gleich
+// aussehen.
+{
+  /** Der Kopf eines Kommentars ohne das, was darin zitiert wird. */
+  const kopf = (c) => (c ?? '').split('\n')[0].replace(/`[^`]*`/g, '``');
+  const offen = (marke) => ({
+    spitze: GEPRUEFT,
+    offeneIssues: [{ number: 146, title: TITEL, body: marke, created_at: vorStunden(1) }],
+  });
+
+  // Belegt: dieselbe rote Prüfung wie das Ticket.
+  const belegt = await melden('belegte Wiederholung', offen(MARKE_P1A), ANGEMELDET, { body: LOG_PHASE1_A });
+  ok(belegt.kommentare.length === 1, 'belegte Wiederholung → Kommentar');
+
+  // Nicht belegt: zwei Phase-2-Läufe ohne `[urteil]`, mit VERSCHIEDENEM Text.
+  const ohneUrteil = (x) => `── Phase 2: Browser-E2E (Playwright) ────\n${x}\n   Auch im zweiten Anlauf rot. Gate bleibt rot.`;
+  const MARKE_NUR_P2 = await markeVon('Phase 2 ohne Urteil', ohneUrteil('Fehler A'));
+  const nurPhase = await melden('Phase-2-Wiederholung ohne Urteil', offen(MARKE_NUR_P2), ANGEMELDET,
+    { body: ohneUrteil('ein ganz anderer Fehler B') });
+  ok(nurPhase.kommentare.length === 1 && nurPhase.issues.length === 0,
+    'ohne ablesbare Prüfung fällt die Wiederholung weiter in EIN Ticket (keine Flut)');
+  ok(kopf(nurPhase.kommentare[0]?.body) !== kopf(belegt.kommentare[0]?.body),
+    'ein unbelegter Kommentar trägt NICHT die Behauptung eines belegten');
+
+  // Nur der Titel (Melder ohne Phasen-Vokabular): dieselbe Beziehung.
+  const MARKE_TITEL = await markeVon('nur Titel', 'irgendein Text ohne Vokabular');
+  const nurTitel = await melden('Titel-Wiederholung', offen(MARKE_TITEL), ANGEMELDET, { body: 'anderer Text' });
+  ok(kopf(nurTitel.kommentare[0]?.body) !== kopf(belegt.kommentare[0]?.body),
+    'ein Kommentar, dessen Kennung nur der Titel ist, behauptet keine gleiche Ursache');
+
+  // Gegenprobe über die Mitgabe: eine Kennung aus --kennung, die nur die Phase
+  // kennt, ist genauso unbelegt wie eine aus dem Body abgeleitete.
+  const nurPhaseAusProtokoll = await kennungAusProtokoll(ohneUrteil('Fehler A'));
+  const mitgegeben = await melden('Phase-Kennung aus der Umgebung', offen(MARKE_NUR_P2),
+    { ...ANGEMELDET, REPORT_KENNUNG: nurPhaseAusProtokoll }, { body: 'Rest' });
+  ok(kopf(mitgegeben.kommentare[0]?.body) === kopf(nurPhase.kommentare[0]?.body),
+    'eine mitgegebene Phasen-Kennung bleibt unbelegt');
+
+  // Jeder Kommentar nennt die Kennung seines Laufs.
+  const eigene = await kennungAusProtokoll(LOG_PHASE1_A);
+  ok(eigene !== '' && (belegt.kommentare[0]?.body ?? '').split('\n')[0].includes(eigene),
+    'der Kommentar nennt die rote Prüfung seines Laufs');
+}
+
 server.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
 process.exit(failed ? 1 : 0);
