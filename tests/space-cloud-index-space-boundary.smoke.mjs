@@ -131,6 +131,19 @@ const T_NEU = iso(T0 + 86_400_000);
 
 // Der Anker selbst wird geprueft: beide Richtungen, damit weder ein festes Datum
 // noch ein zu nah an „jetzt" gelegtes T0 die Pruefung still aushebelt.
+//
+// DIE ZWEITE HAELFTE GREIFT SOFORT, DIE ERSTE MIT VERZUG — und das ist gewollt,
+// aber es soll niemand die kuerzere Zusage weitergeben. `T_NEU` in der Zukunft
+// faellt in derselben Sekunde auf, in der es hingeschrieben wird. Ein FESTES
+// Datum dagegen faellt erst auf, wenn es 28 Tage alt ist: am Tag, an dem es
+// jemand hinschreibt, ist es weder alt noch in der Zukunft und kommt durch
+// (gemessen, 2231 — ein festes Datum von vor drei Tagen meldet gruen).
+//
+// Warum 28 und nicht weniger: der Bestand, an dem ein zu altes T0 wirklich
+// bricht, ist die Aufbewahrung der Lösch-Notizen — `RETENTION_MS = 180 * 24 *
+// 60 * 60 * 1000` in `src/app/lib/device-sync-tombstones.ts:37`. Der Anker
+// schlaegt also 152 Tage an, bevor der Bruch kommt. Die 28 sind der
+// gewaehlte Vorlauf, keine Zahl aus der Luft (Tester, 2201cf).
 ok(Date.now() - T0 < 28 * 86_400_000 && Date.parse(T_NEU) < Date.now(),
   "Zeit-Anker: relativ zur Uhr, und auch der juengste Stempel liegt in der Vergangenheit");
 
