@@ -53,7 +53,7 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-const NEW = Date.now();
+const NEW = "2026-06-01T00:00:00.000Z";
 
 /** Bobs Geraet: eine empfangene Einladung von Organizer A1. */
 function seedInvite() {

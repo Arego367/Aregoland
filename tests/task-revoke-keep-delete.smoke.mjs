@@ -56,10 +56,8 @@ function ok(cond, msg) {
 
 // ── Feste Welt ───────────────────────────────────────────────────────────────
 // Alices (A1) geteilte Aufgabe T, Mitglieder Bob (B1) + Carol (C1).
-const NOW = Date.now();
-const OLD_MS = NOW - 3 * 24 * 60 * 60 * 1000;
-const OLD = new Date(OLD_MS).toISOString();;
-const NEW = Date.now();
+const OLD = "2026-01-01T00:00:00.000Z";
+const NEW = "2026-06-01T00:00:00.000Z";
 const members = [
   { deviceId: "A1", name: "Alice", status: "open", updatedAt: OLD },
   { deviceId: "B1", name: "Bob", status: "open", updatedAt: OLD },
