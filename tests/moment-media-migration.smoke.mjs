@@ -123,8 +123,10 @@ try { localStorage.setItem("aregoland_probe", "x".repeat(200_000)); } catch { ne
 ok(!neuerSchluesselGing,
    "Vorbedingung: ein neuer Schlüssel wird abgewiesen — genau die Lage, in der ein Mensch nichts mehr ablegen kann");
 
-const { migrateInlineMomentMedia, sweepOrphanedMomentMedia, loadMoments, loadMomentPending, MOMENTS_KEY } =
-  await import("../src/app/lib/moments.ts");
+const {
+  migrateInlineMomentMedia, sweepOrphanedMomentMedia, loadMoments, loadMomentPending, MOMENTS_KEY,
+  removeMomentLocal, removeGroupMomentsLocal,
+} = await import("../src/app/lib/moments.ts");
 
 // ── 1) + 2) Der Umzug auf dem randvollen Gerät (S15) ────────────────────────
 console.log("── 1) Umzug auf einem randvollen Gerät ──");
@@ -250,6 +252,120 @@ merker().set("media-swept-at", new Date(jetzt).toISOString());
 merker().set("media-orphans", { "mm-feed": jetzt - GRACE - 1000 });
 await sweepOrphanedMomentMedia();
 ok(medien().has("mm-feed"), "innerhalb von 24 Stunden läuft der Scan nicht noch einmal");
+
+// ── 5) The SHORT VIDEO moves the same way ───────────────────────────────────
+//
+// Moments know two media kinds, the chat knows one — so this is the half of the
+// template there was nothing to carry over from. Until 1408t every case in this
+// file ran with `foto()`, and the video branch of `storeMomentMedia`
+// (`moment.video ? "video" : "photo"`) was covered by nothing in the whole tree.
+// A fault there costs exactly what this file exists for: the video stays behind
+// as 3 MB of base64 in key storage, the tile puts an `<img>` in front of a
+// video, and the marker never falls — so the full scan runs at EVERY start, on
+// the device that is already at the wall.
+console.log("── 5) Das Kurzvideo ──");
+idb.reset();
+store.clear();
+
+// Kept small on purpose: what is measured here is the BRANCH, not the size. A
+// real 3 MB film would be over the limit four times over (feed plus three
+// lines) — a state no real browser ever reaches, and the move would then fail
+// on the precondition instead of on the video. What a large medium costs is
+// measured by sections 1 to 3, with photos.
+const VIDEO_ZEICHEN = 300_000;
+const video = "data:video/mp4;base64," + "V".repeat(VIDEO_ZEICHEN - 22);
+const filmMoment = {
+  id: "m-film", authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "Der Film",
+  video, createdAt: t(1), updatedAt: t(1), recipients: [{ deviceId: "MIA", name: "Mia" }],
+};
+const ohneMedium = {
+  id: "m-nackt", authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: "Nur Text",
+  createdAt: t(2), updatedAt: t(2), recipients: [],
+};
+store.set("aregoland_moments", JSON.stringify([filmMoment, ohneMedium]));
+// The same post waits in THREE lines — that is how it really lay before the move.
+for (const raum of ["room-a", "room-b", "room-c"]) {
+  store.set(`aregoland_moments_pending_${raum}`,
+    JSON.stringify([{ kind: "post", momentId: "m-film", moment: filmMoment }]));
+}
+store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", displayName: "Ich" }));
+
+await migrateInlineMomentMedia();
+
+const umgezogen = loadMoments().find((m) => m.id === "m-film");
+ok(!umgezogen.video && !!umgezogen.mediaId, "the video leaves the entry");
+ok(umgezogen.mediaKind === "video",
+   "… and is stored as a VIDEO, not a photo — otherwise the tile puts an <img> in front of a video");
+ok(bytesVon(umgezogen.mediaId) === video, "… the bytes lie in the media store character for character");
+ok(!store.get(MOMENTS_KEY).includes("video/mp4"),
+   "… and NO longer in key storage — the whole point of the move");
+ok(!!merker().get("media-migrated"),
+   "the marker falls for a video too — otherwise the full scan runs again at every start");
+
+const nackt = loadMoments().find((m) => m.id === "m-nackt");
+ok(!nackt.mediaId && !nackt.mediaKind, "a moment without a medium is left untouched");
+
+// ── 6) The move stores the bytes ONCE, not per line ─────────────────────────
+//
+// Measured in 1408u: without this guarantee every copy of the same moment — the
+// feed plus each waiting line — got its own id through `externalizeMomentMedia`
+// and therefore its own copy of the bytes. With one short video and six offline
+// lines that was 7 rows and 21 million characters for a 3 MB video. Nothing was
+// lost, but it happened on exactly the device the move exists for. The everyday
+// path has long shared ONE id (the delivery door parks the storage form); the
+// move now produces the same state.
+const inLeitungen = ["room-a", "room-b", "room-c"]
+  .map((raum) => loadMomentPending(raum).find((x) => x.kind === "post").moment);
+ok(inLeitungen.every((m) => !m.video && !!m.mediaId),
+   "in the lines too the post now carries only the id");
+ok(inLeitungen.every((m) => m.mediaId === umgezogen.mediaId),
+   "… and the SAME one as in the feed — not a copy of its own per line (1408u)");
+ok(medien().size === 1,
+   `… so exactly ONE row in the media store for four copies of the same moment (found: ${medien().size})`);
+
+// ── 7) Removing clears BOTH sides (R6) ──────────────────────────────────────
+//
+// Since the bytes no longer sit IN the moment, that is two moves instead of one.
+// Until 1408t only the COLD one of the four removal paths was covered
+// (`moment-archive.smoke.mjs`): each of the three warm ones could lose its
+// `dropMomentMedia` without a single run going red. The cost is bounded and
+// quiet — the picture of a removed moment stays and goes on travelling into the
+// user's own cloud until the orphan sweep takes it after 30 days. The third path
+// (moderation, `markMomentRemoved`) sits in `moment-moderation.smoke.mjs`, where
+// the mirror for the verdict already stands.
+console.log("── 6) Entfernen nimmt die Bytes mit ──");
+
+/** `dropMomentMedia` fires and does not wait — without this tick the test would
+ *  measure the moment BEFORE the delete and be green for any breakage. */
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+const mitBild = (id, groupId) => ({
+  id, authorDeviceId: "MEIN-HANDY", authorName: "Ich", text: id,
+  mediaId: `mm-${id}`, mediaKind: "photo",
+  createdAt: t(1), updatedAt: t(1), groupId, recipients: [],
+});
+const lege = (momente) => {
+  store.clear();
+  store.set("aregoland_identity", JSON.stringify({ deviceId: "MEIN-HANDY", displayName: "Ich" }));
+  store.set("aregoland_moments", JSON.stringify(momente));
+  idb.reset();
+  for (const m of momente) {
+    medien().set(m.mediaId, { id: m.mediaId, kind: "photo", dataUrl: foto(1), storedAt: t(1) });
+  }
+};
+
+lege([mitBild("m-weg", "group-1")]);
+ok(removeMomentLocal("m-weg") === true, "withdrawal: the moment falls");
+await tick();
+ok(!medien().has("mm-m-weg"), "… and its picture falls with it (removeMomentLocal)");
+
+lege([mitBild("m-g1", "group-1"), mitBild("m-g2", "group-1"), mitBild("m-bleibt", "group-2")]);
+ok(removeGroupMomentsLocal("group-1") === 2, "leaving a group: both moments of the group fall");
+await tick();
+ok(!medien().has("mm-m-g1") && !medien().has("mm-m-g2"),
+   "… and both pictures fall with them (removeGroupMomentsLocal)");
+ok(medien().has("mm-m-bleibt"),
+   "… the picture of ANOTHER group stays — cleared away, not cleared out");
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"} — ${pass} gruen, ${fail} rot`);
 process.exit(fail === 0 ? 0 : 1);

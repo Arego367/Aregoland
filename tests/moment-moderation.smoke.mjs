@@ -630,6 +630,30 @@ ok(markiert.text === "" && !markiert.photo && !markiert.video, "… Inhalt und M
 ok(!("reason" in (markiert.removedBy ?? {})), "… und NIE warum (den Grund erklärt der Gründer selbst, P11)");
 ok(markiert.updatedAt > momentVon("MEIN-HANDY").updatedAt,
    "… der Stempel ist angehoben, sonst überschriebe ein Schwestergerät die Zeile mit seinem Voll-Stand");
+
+// And the bytes fall with it (R6). The third of the three WARM removal paths —
+// the other two (`removeMomentLocal`, `removeGroupMomentsLocal`) sit in
+// `moment-media-migration.smoke.mjs`, the cold one in `moment-archive.smoke.mjs`.
+// Until 1408t only the cold one was covered: here `dropMomentMedia` could fall
+// away entirely without a single run going red. The entry would still be marked
+// correctly — only the picture of a removed post would stay and go on
+// travelling into the user's own cloud until the orphan sweep takes it a month
+// later. Quiet, bounded, and there for thirty days. `markMomentRemoved` clears
+// the CONTENT, not the moment: that makes this the one path where a forgotten
+// picture hangs off an entry that is still visible.
+store.clear(); alsIch(); spiegel(GRUPPE);
+idb.rows("media").set("mm-markiert", { id: "mm-markiert", kind: "photo", dataUrl: "data:image/jpeg;base64,WEG", storedAt: t(0) });
+store.set("aregoland_moments", JSON.stringify([
+  momentVon("MEIN-HANDY", { authorName: "Ich", photo: undefined, mediaId: "mm-markiert", mediaKind: "photo" }),
+]));
+ok(applyRemoteMomentRevoke(paket({ authorDeviceId: "MEIN-HANDY" }), "GRUENDER") === true,
+   "moderation on a moment WITH a medium: accepted");
+// `dropMomentMedia` fires and does not wait — without this tick the line would
+// measure the moment BEFORE the delete and be green for any breakage.
+await new Promise((r) => setTimeout(r, 0));
+ok(loadMoments()[0].mediaId === undefined, "… the reference falls out of the entry");
+ok(mediaBytes("mm-markiert") === null,
+   "… and the bytes fall with it — otherwise the picture of a removed post stays and goes on travelling into the cloud (R6)");
 ok(applyRemoteMomentRevoke(paket({ authorDeviceId: "MEIN-HANDY" }), "GRUENDER") === false, "ein zweites Paket erneuert die Zeile nicht");
 
 // Ein Zweitgerät des Verfassers bekommt dasselbe Paket direkt — gleiche Wirkung.

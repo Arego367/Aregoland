@@ -2233,14 +2233,39 @@ export async function migrateInlineMomentMedia(): Promise<void> {
   if (await readMomentMediaFlag<string>(MEDIA_MIGRATION_FLAG)) return;
   let complete = true;
 
+  /**
+   * Moment id → the fresh media id this run gave it.
+   *
+   * THE SAME MOMENT LIES HERE MORE THAN ONCE: in the feed, and again in every
+   * line outbox it waits in. Without this map each of those copies went through
+   * {@link externalizeMomentMedia} and got an id — and a byte copy — of its own.
+   * Measured with one short video and six offline lines (1408u): 7 rows,
+   * 21 million characters for a single 3 MB video. Nothing was lost and the
+   * orphans fell away by themselves after 30 days, but it happened on exactly
+   * the device the move exists for — the one already at the wall.
+   *
+   * The everyday path has always done it this way: the delivery door parks the
+   * STORAGE form, so one `mediaId` serves every line
+   * (`use-calendar-sync-outbox.ts`, `park:`). The move now produces the same
+   * state as a fresh post instead of a shape of its own.
+   */
+  const assigned = new Map<string, string>();
+
   const moveAll = async (list: Moment[]): Promise<{ next: Moment[]; changed: boolean }> => {
     const next: Moment[] = [];
     let changed = false;
     for (const m of list) {
       if (!m || (!m.photo && !m.video)) { next.push(m); continue; }
-      const moved = await externalizeMomentMedia(m);
+      // Already assigned means: these very bytes already lie under that id. The
+      // store call repeats (idempotent, same key) — what does NOT happen is a
+      // second row.
+      const known = assigned.get(m.id);
+      const moved = known ? await storeMomentMedia(m, known) : await externalizeMomentMedia(m);
       if (moved.photo || moved.video) complete = false; // Ablegen scheiterte
-      else changed = true;
+      else {
+        changed = true;
+        if (moved.mediaId) assigned.set(m.id, moved.mediaId);
+      }
       next.push(moved);
     }
     return { next, changed };
