@@ -12,6 +12,7 @@ import {
 import {
   GUARDIAN_SETTING_UNREADABLE_EVENT,
   unreadableCategoryKey,
+  safeStateCategoryKey,
 } from "@/app/lib/guardian-setting-unreadable";
 
 /**
@@ -48,6 +49,17 @@ export interface GuardianLockInfo {
   waiting: boolean;
   /** Der Warte-Satz, sonst `null`. Wortlaut aus 0.1.89. */
   waitingHint: string | null;
+  /**
+   * 1979ar: An DIESER Kategorie hat die App selbst den strengsten Wert
+   * geschrieben, weil sie ein Paket nicht lesen konnte. Dann darf der Kasten
+   * nicht mehr sagen, der Verwalter habe das entschieden, und erst recht nicht,
+   * WER — gemessen war beides falsch (1979am): „Eingestellt von Mama." an einem
+   * Kalender, den Mama gerade sichtbar gemacht hatte, und Stufe 0, wo Mama 6
+   * gesetzt hatte. Stattdessen sagt der Kasten, dass die App gewählt hat.
+   */
+  atSafeState: boolean;
+  /** Der Satz dazu, sonst `null`. Wortlaut aus 0.1.89. */
+  safeStateHint: string | null;
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -81,22 +93,35 @@ function useWaitingForUpdate(kategorie: string): boolean {
   return key.split("\u0000").includes(kategorie);
 }
 
+/** 1979ar: Hat die App an dieser Kategorie selbst den strengsten Wert gesetzt? */
+function useAtSafeState(kategorie: string): boolean {
+  const getSnapshot = useCallback(() => safeStateCategoryKey(), []);
+  const key = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return key.split("\u0000").includes(kategorie);
+}
+
 export function useGuardianLock(kategorie: GuardianLockCategory): GuardianLockInfo {
   const { t } = useTranslation();
   const getSnapshot = useCallback(() => isGuardianLocked(kategorie), [kategorie]);
   const locked = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const waiting = useWaitingForUpdate(kategorie);
+  const atSafeState = useAtSafeState(kategorie);
+  const safeStateHint = atSafeState ? t("settings.guardianLock.ownSafeState") : null;
   // 0.1.89: derselbe Satz für alle drei Gründe (neuere Fassung, unbekannte
   // Kategorie, unlesbarer Wert) — welcher es war, steht nirgends. Er nennt die
   // Einstellung nicht, und er nennt den Verwalter nur als Rolle.
   const waitingHint = waiting ? t("settings.guardianLock.waitingForUpdate") : null;
 
-  if (!locked) return { locked: false, hint: null, by: null, waiting, waitingHint };
+  if (!locked) return { locked: false, hint: null, by: null, waiting, waitingHint, atSafeState, safeStateHint };
 
   const guardians = getVerwalter();
   const name = guardianName(guardianLockSetterId(kategorie, guardians), guardians);
   const by = name
     ? t("settings.guardianLock.byNamed", { name })
     : t("settings.guardianLock.by");
-  return { locked: true, hint: `${t(`settings.guardianLock.${kategorie}`)} ${by}`, by, waiting, waitingHint };
+  // 1979ar: Am selbstgesetzten strengsten Wert fallen BEIDE weg — der Satz, der
+  // dem Verwalter die Entscheidung zuschreibt, und der Name darunter. An seine
+  // Stelle tritt `safeStateHint`; der Kasten setzt sie zusammen.
+  if (atSafeState) return { locked: true, hint: null, by: null, waiting, waitingHint, atSafeState, safeStateHint };
+  return { locked: true, hint: `${t(`settings.guardianLock.${kategorie}`)} ${by}`, by, waiting, waitingHint, atSafeState, safeStateHint };
 }

@@ -34,7 +34,7 @@ function subscribe(onChange: () => void): () => void {
 
 export default function GuardianHiddenSpacesNotice({ className }: Props) {
   const { t } = useTranslation();
-  const { locked, by, waitingHint } = useGuardianLock("visible_spaces");
+  const { locked, by, waitingHint, safeStateHint } = useGuardianLock("visible_spaces");
   // Als Zeichenkette, damit der Schnappschuss gleich bleibt, solange sich nichts
   // ändert (`useSyncExternalStore` vergleicht per Identität).
   const getSnapshot = useCallback(
@@ -52,14 +52,25 @@ export default function GuardianHiddenSpacesNotice({ className }: Props) {
   // ausgeblendet ist: der sichere Zustand kann hier das leere Feld sein, und
   // dann hat der Kasten für sich genommen nichts zu sagen — das Kind aber
   // sehr wohl etwas zu erfahren.
+  // 1979ar: Hat die App hier selbst den strengsten Wert geschrieben (die leere
+  // Liste, weil sie ein Verwalter-Paket nicht lesen konnte), dann sind ZWEI
+  // Sätze dieses Kastens falsch: „Wieder einblenden kann nur dein Verwalter."
+  // und der Name darunter. Falsch ist der erste auf die schlimmste Weise — die
+  // App des Verwalters ist die neuere, alles was er schickt kommt unlesbar an,
+  // und auflösen kann es allein das Update. **P18** verlangt den, der es
+  // auflösen kann, und das ist hier das Kind. An ihre Stelle treten die zwei
+  // Sätze aus 0.1.89, und der Kasten nennt niemanden.
+  const eigenerStand = !!safeStateHint;
   return (
     <LiveRegion tone="polite" className={className}>
       {(show || waitingHint) && (
         <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
-          {show && (
-            <p>{`${t("settings.guardianLock.visibleSpacesHidden", { count: names.length, spaces })} ${t("settings.guardianLock.visibleSpacesLift")} ${by ?? ""}`.trim()}</p>
-          )}
-          {waitingHint && <p className={show ? "mt-1" : undefined}>{waitingHint}</p>}
+          {eigenerStand
+            ? <p>{safeStateHint}</p>
+            : show && (
+              <p>{`${t("settings.guardianLock.visibleSpacesHidden", { count: names.length, spaces })} ${t("settings.guardianLock.visibleSpacesLift")} ${by ?? ""}`.trim()}</p>
+            )}
+          {waitingHint && <p className={(eigenerStand || show) ? "mt-1" : undefined}>{waitingHint}</p>}
         </NoticeBox>
       )}
     </LiveRegion>

@@ -6042,6 +6042,18 @@ SMOKE_TESTS=(
   # Leer-Listen-Riegel aus dem Raeumer gestrichen (dann raeumt der erste
   # Rendervorgang der Familien-Sicht jede beantwortete Karte weg).
   tests/guardian-delivery-marks.smoke.mjs
+  # `format` ENTSCHEIDET, WELCHE PRUEFUNG LAEUFT — UND IST DAS EINE FELD, DAS
+  # KEINE UNTERSCHRIFT DECKT (1979ai, S17). Gemessen: dasselbe Paket dreimal,
+  # nur `format` im Rahmen verschieden (Wert-Unterschrift, versiegelter Wert und
+  # Kopf byteweise gleich) — als `2` wird nichts uebernommen, als `1` und ohne
+  # das Feld wird der Wert uebernommen UND quittiert. Heute unerreichbar
+  # (GUARDIAN_SETTING_FORMAT ist 1, keine App sendet 2), und die Wert-
+  # Unterschrift JETZT zu aendern hiesse jede unterwegs gehaltene Zustellung
+  # ungueltig machen — der Bruch von 1855a. Darum steht die Regel an der
+  # Konstante und dieser Halt wird rot, sobald jemand die Zahl anhebt, ohne sie
+  # mitzunehmen. Mit Eichung: eine Ersatz-Funktion, die das Format ignoriert,
+  # wird gefangen. Gegenprobe gefahren (Format auf 2 gesetzt -> rot).
+  tests/guardian-setting-format-downgrade.smoke.mjs
   # WAS EIN VERWALTER SETZT, SIEHT JEDER VERWALTER — UEBER DAS KIND (1707,
   # S1/S13/S17/P16/R6). Zwei bestaetigte Verwalter konnten am Server alles gleich,
   # aber keiner sah, was der andere gesetzt hatte: Name, Einstellungen,

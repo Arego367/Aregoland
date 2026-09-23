@@ -81,9 +81,10 @@ export type GuardianLockCategory =
  * off the category, never off the reason for the refusal.
  *
  * `space_search` is deliberately absent: it has no box today, so today it takes
- * the banner. Add a box, add it here — `tests/guardian-lock-notice-mounts.smoke.mjs`
- * measures this list against the mounts in the source and goes red on either
- * half alone.
+ * the banner. Add a box, add it here — section 6 of
+ * `tests/guardian-delivery-marks.smoke.mjs` („The list matches the mounts in the
+ * source") measures this list against the real `.tsx` files and goes red on
+ * either half alone.
  */
 export const GUARDIAN_LOCK_NOTICE_CATEGORIES: readonly GuardianLockCategory[] = [
   "language",

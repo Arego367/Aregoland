@@ -14,7 +14,7 @@ import { savePersistedChat, loadPersistedChats, removePersistedChat, type Contac
 import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, applyGuardianSafeState, childSettingToastText } from "@/app/lib/guardian-settings";
-import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting } from "@/app/lib/guardian-setting-unreadable";
+import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeStateApplied } from "@/app/lib/guardian-setting-unreadable";
 import { clearGuardianLocks } from "@/app/lib/guardian-locks";
 import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -1182,12 +1182,42 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         headDevices: msg.head_devices,
       }, resolveGuardianPublicKey);
       if (urteil.reason === 'newer-format') {
+        // 1979aj: AB 12 QUITTIEREN, obwohl nichts übernommen wird — sonst endet
+        // diese Sendung nie. Ab 12 wirkt keine Verwalter-Vorgabe (987), also
+        // wird auch nichts aufgehoben (`keepUnreadableGuardianSetting` weist von
+        // 12 an ab) und der sichere Zustand greift nicht. Ohne Quittung blieb
+        // das Paket damit für immer in der Outbox des Verwalters, seine Zeile
+        // sagte für immer „In Zustellung", und das Kind wurde bei jedem
+        // Verbinden dafür geweckt — genau das eine, was 0.1.88 dem Bau verbietet.
+        //
+        // Der gewöhnliche Weg macht es seit je andersherum und aus demselben
+        // Grund: `applyGuardianSettingValue` gibt ab 12 `ACKED_ONLY` zurück,
+        // „sonst hielte das Verwalter-Gerät ihn in seiner Outbox und stellte ihn
+        // bis in alle Ewigkeit neu zu". Hier fehlte dieselbe Überlegung.
+        //
+        // Sicher ist es, weil der eingefrorene KOPF geprüft ist: das Paket kommt
+        // nachweislich von einem Verwalter aus der eigenen Liste und lautet auf
+        // dieses Kind, diese Kategorie, diesen Zeitpunkt. Angewendet wird nichts
+        // — die Quittung ist der Empfangsbeleg, kein Ja zum Wert. Und sie verrät
+        // nichts (**P18**): dieselbe Quittung schickt der gewöhnliche Weg ab 12
+        // auch, sie trägt keinen Grund.
+        if (isChildSelfDetermined()) {
+          logGuardianAnswerIn(SORTE, 'ignored', 'self-determined');
+          if (identity && guardianId) {
+            logGuardianAnswerIn(SORTE, 'acked');
+            void sendGuardianDeliveryAck(identity, guardianId, settingDeliveryKey(kategorie));
+          }
+          return;
+        }
         // Genuine, but this app cannot check or read its value. Kept for the
         // updated app, the safe state meanwhile, no acknowledgement — the
         // guardian keeps seeing „not arrived yet", and learns nothing more.
         logGuardianAnswerIn(SORTE, 'kept', urteil.reason);
         keepUnreadableGuardianSetting(kategorie, guardianId, tsVerw, msg);
-        applyGuardianSafeState(kategorie, guardianId);
+        // 1979ar: nur festhalten, was WIRKLICH geschrieben wurde — sonst läse
+        // das Kind „hier steht die sicherste Einstellung", während der alte
+        // Wert steht (abgelehnter Speicher).
+        if (applyGuardianSafeState(kategorie, guardianId)?.applied) markSafeStateApplied(kategorie);
         return;
       }
       if (!urteil.ok) {
@@ -1226,7 +1256,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           if (result.unknown) {
             logGuardianAnswerIn('child_settings_update', 'kept', 'unknown');
             keepUnreadableGuardianSetting(kategorie, guardianId, tsVerw, msg);
-            applyGuardianSafeState(kategorie, guardianId);
+            // 1979ar: siehe oben — festgehalten wird nur ein gelungener Schreibvorgang.
+            if (applyGuardianSafeState(kategorie, guardianId)?.applied) markSafeStateApplied(kategorie);
             return;
           }
           logGuardianAnswerIn('child_settings_update', result.applied ? 'applied' : 'apply_null');

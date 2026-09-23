@@ -214,6 +214,39 @@ export function guardianSettingSignedData(
  * uses. Whoever changes {@link guardianSettingSignedData} or the shape of a
  * value raises this number — an older child app then recognises „I am too
  * old" instead of „forged" (**P18**). A package without it is format 1.
+ *
+ * ── WER DIESE ZAHL ANHEBT, NIMMT SIE IN DIE WERT-UNTERSCHRIFT MIT (1979ai) ──
+ *
+ * `format` entscheidet, WELCHE Prüfung läuft — und ist heute das einzige Feld,
+ * das keine Unterschrift deckt. {@link guardianSettingHeadSignedData} deckt es,
+ * aber `admitGuardianSetting` sieht den Kopf nur an, wenn `format` GRÖSSER ist
+ * als diese Zahl. Ein Rahmen, der das bekannte Format BEHAUPTET, wird also nie
+ * gegen seinen eigenen Kopf gemessen — **S17**: was ein Aufrufer über sich
+ * selbst behauptet, darf nicht entscheiden, was geprüft wird.
+ *
+ * Gemessen (1979ai): dasselbe Paket dreimal, nur `format` im Rahmen verschieden
+ * (Wert-Unterschrift, versiegelter Wert und Kopf byteweise gleich) — als `2`
+ * wird nichts übernommen und der sichere Zustand geschrieben, als `1` und ohne
+ * das Feld wird der Wert übernommen UND quittiert. Das Paket reist als offenes
+ * JSON durch den Relay (`relayToInbox`), nur der Wert ist versiegelt: wer es
+ * weiterreicht, kann die Zahl zurückdrehen.
+ *
+ * **Heute unerreichbar, und nur darum steht hier eine Regel statt einer
+ * Änderung:** diese Zahl ist 1, keine App sendet 2, also gibt es nichts
+ * herunterzudrehen. Die Wert-Unterschrift JETZT zu ändern, hieße jede
+ * unterwegs gehaltene Zustellung ungültig zu machen — genau der Bruch von
+ * 1855a, gegen den 1979f gebaut wurde.
+ *
+ * **Also, am Tag der Anhebung:** `format` gehört in
+ * {@link guardianSettingSignedData}. Dann scheitert ein zurückgedrehtes
+ * Format-2-Paket an der Wert-Unterschrift, statt unter alten Regeln zu gelten.
+ * `tests/guardian-setting-format-downgrade.smoke.mjs` wird an dem Tag rot, wenn
+ * es vergessen wird — die Regel ist damit nicht verboten, sondern unmöglich zu
+ * übersehen (**S12**).
+ *
+ * (Der Kopf IMMER zu prüfen wäre der andere Weg und ist heute falsch: Pakete
+ * von vor 1979f tragen gar keinen, sie würden dauerhaft abgewiesen und kämen
+ * nie an. Sobald keine solchen mehr unterwegs sind, wird er möglich.)
  */
 export const GUARDIAN_SETTING_FORMAT = 1;
 

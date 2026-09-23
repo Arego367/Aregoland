@@ -76,6 +76,7 @@
     "test:guardian-setting-held": "tsx tests/guardian-setting-held-until-sent.smoke.mjs",
     "test:guardian-setting-newer-format": "tsx tests/guardian-setting-newer-format.smoke.mjs",
     "test:guardian-delivery-marks": "tsx tests/guardian-delivery-marks.smoke.mjs",
+    "test:guardian-setting-format-downgrade": "tsx tests/guardian-setting-format-downgrade.smoke.mjs",
     "test:guardian-audit-categories": "tsx tests/guardian-audit-categories.smoke.mjs",
     "test:child-audit-entries": "playwright test tests/child-audit-entries.spec.ts",
     "test:poll": "tsx tests/poll.smoke.mjs",

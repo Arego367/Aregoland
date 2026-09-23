@@ -24,7 +24,11 @@ interface Props {
 }
 
 export default function GuardianLockNotice({ kategorie, className }: Props) {
-  const { hint, waitingHint } = useGuardianLock(kategorie);
+  const { hint, waitingHint, safeStateHint } = useGuardianLock(kategorie);
+  // 1979ar: Wo die App selbst den strengsten Wert geschrieben hat, steht IHR
+  // Satz statt des Verwalter-Satzes — und kein Name. `hint` ist dort `null`
+  // (der Hook entscheidet das an einer Stelle), hier wird nur gesetzt.
+  const erster = safeStateHint ?? hint;
   // Der Rahmen steht immer (1745): `useGuardianLock` hört auf Ereignisse, die
   // Sperre kann also kommen, während das Kind schon auf der Seite ist — mit
   // `return null` davor käme der Hinweis samt Rolle herein und bliebe stumm.
@@ -39,10 +43,10 @@ export default function GuardianLockNotice({ kategorie, className }: Props) {
   // also `polite` wie die Nachbarn, kein Toast, kein `role="alert"`.
   return (
     <LiveRegion tone="polite" className={className}>
-      {(hint || waitingHint) && (
+      {(erster || waitingHint) && (
         <NoticeBox tone="warning" icon={<Lock size={16} aria-hidden="true" />}>
-          {hint && <p>{hint}</p>}
-          {waitingHint && <p className={hint ? "mt-1" : undefined}>{waitingHint}</p>}
+          {erster && <p>{erster}</p>}
+          {waitingHint && <p className={erster ? "mt-1" : undefined}>{waitingHint}</p>}
         </NoticeBox>
       )}
     </LiveRegion>

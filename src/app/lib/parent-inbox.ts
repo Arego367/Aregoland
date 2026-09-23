@@ -42,6 +42,7 @@ import { writeLocal, localKey } from "@/app/lib/local-store";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 import {
   heldDeliveryKeys,
+  settingDeliveryKey,
   calendarDeliveryKey,
   spaceJoinDeliveryKey,
   groupJoinDeliveryKey,
@@ -750,6 +751,14 @@ export interface PendingChildFskRequest {
   level: number;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   requestedAt: number;
+  /**
+   * 1979an (0.1.88, „Die fünfte Zustimmung"): Wann der Verwalter diese Bitte
+   * beantwortet hat. Die Karte bleibt danach stehen und trägt „Antwort in
+   * Zustellung", statt im Moment des Tippens zu verschwinden — und die
+   * Stufen-AUSWAHL trägt solange KEINE Marke: beide hängen an derselben
+   * Sendung (`setting:fsk`), und eine Sendung hat genau einen Platz.
+   */
+  answeredAt?: number;
 }
 
 export function loadPendingChildFskRequests(): PendingChildFskRequest[] {
@@ -798,6 +807,19 @@ export function addPendingChildFskRequest(
   filtered.push(entry);
   saveFskInbox(filtered);
   return entry;
+}
+
+/**
+ * 1979an: Der Verwalter hat die Stufen-Bitte beantwortet — sein Ja liegt in der
+ * Zustell-Warteschlange unter `setting:fsk`. Weg ist die Karte erst mit der
+ * Quittung, oder wenn er an der Zeile daneben eine andere Stufe setzt: dann
+ * ersetzt der neuere Stand den älteren unter demselben Schlüssel, die Antwort,
+ * für die diese Karte stand, gibt es nicht mehr ({@link dropAnsweredChildRequests}).
+ */
+export function markPendingChildFskRequestAnswered(id: string, now: number = Date.now()): void {
+  const list = loadPendingChildFskRequests();
+  if (!list.some((r) => r.id === id && !r.answeredAt)) return;
+  saveFskInbox(list.map((r) => (r.id === id ? { ...r, answeredAt: now } : r)));
 }
 
 export function removePendingChildFskRequest(id: string): void {
@@ -1184,7 +1206,23 @@ export function groupCreateWishFits(req: {
  *
  * @returns wie viele Karten weggeräumt wurden.
  */
-export function dropAnsweredChildRequests(childDeviceIds: readonly string[]): number {
+export function dropAnsweredChildRequests(
+  childDeviceIds: readonly string[],
+  /**
+   * 1979an: Wann der Verwalter zuletzt an der Stufen-ZEILE eine Stufe gesetzt
+   * hat (der Stempel aus seinem Spiegel, Unix-ms) — oder `null`. Liegt er nach
+   * der Antwort, hat der neuere Stand die Sendung unter `setting:fsk` ersetzt:
+   * die Antwort, für die die Bitte-Karte stand, gibt es nicht mehr, also geht
+   * die Karte und die Marke steht an der Zeile, wo die Sendung jetzt gemacht
+   * wurde. Das ist die Dedupe-Regel dieser Karte vorwärts gelesen.
+   *
+   * Warum nicht einfach „der gehaltene Eintrag ist jünger als die Antwort": das
+   * Nachliefern reiht dasselbe Paket neu ein und setzt dabei `createdAt` neu
+   * (`flushChildSettingsResend`). Daran gemessen flöge die Karte bei jedem
+   * Nachliefer-Takt weg, ohne dass irgendwer etwas ersetzt hätte.
+   */
+  fskGesetztAm: number | null = null,
+): number {
   // Ohne Geräte lässt sich gar nicht lesen, ob ein Ja noch hier liegt — und
   // „nicht gelesen" darf nie wie „nicht mehr da" aussehen. Genau das wäre der
   // erste Rendervorgang der Familien-Sicht, bevor die Kind-Liste geladen ist:
@@ -1208,5 +1246,17 @@ export function dropAnsweredChildRequests(childDeviceIds: readonly string[]): nu
   sweep(loadPendingChildSpaceJoinRequests(), (r) => spaceJoinDeliveryKey(r.spaceId), saveSpaceJoinInbox);
   sweep(loadPendingChildGroupJoinRequests(), (r) => groupJoinDeliveryKey(r.groupId), saveGroupJoinInbox);
   sweep(loadPendingChildGroupCreateRequests(), (r) => groupCreateDeliveryKey(r.requestId), saveGroupCreateInbox);
+  // 1979an: Die Stufen-Bitte, mit ihrem zweiten Ende — ersetzt statt quittiert.
+  {
+    const list = loadPendingChildFskRequests();
+    const rest = list.filter((r) => !(
+      r.answeredAt
+      && (!held.has(settingDeliveryKey("fsk")) || (fskGesetztAm !== null && fskGesetztAm > r.answeredAt))
+    ));
+    if (rest.length !== list.length) {
+      weg += list.length - rest.length;
+      saveFskInbox(rest);
+    }
+  }
   return weg;
 }

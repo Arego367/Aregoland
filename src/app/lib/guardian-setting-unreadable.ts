@@ -47,6 +47,17 @@ export interface UnreadableGuardianSetting {
   receivedAt: number;
   /** The frame exactly as it arrived. */
   frame: Record<string, unknown>;
+  /**
+   * 1979ar: THIS APP wrote the strict end for this category, because it could
+   * not read the package (`applyGuardianSafeState` really applied). Recorded,
+   * not inferred: „kept + the category has a strict end" would also be true
+   * when the write was refused (full storage) — and then the child would read
+   * that the safest setting stands here while the old one does. A sentence
+   * about a protective setting has to be true (**P16**).
+   *
+   * It dies with the entry, so it cannot outlive what it describes (**R6**).
+   */
+  safeStateApplied?: boolean;
 }
 
 function isEntry(x: unknown): x is UnreadableGuardianSetting {
@@ -106,6 +117,37 @@ export function keepUnreadableGuardianSetting(
   const next = list.filter((e) => !(e.kategorie === kategorie && e.guardianId === guardianId));
   next.push({ kategorie, guardianId, timestamp, receivedAt: now, frame });
   save(next);
+}
+
+/**
+ * 1979ar: Notes that this app itself pushed the category to its strict end
+ * because of the kept package. Only the caller knows whether the write really
+ * went through, so only the caller may set it.
+ */
+export function markSafeStateApplied(kategorie: string, now: number = Date.now()): void {
+  const list = loadUnreadableGuardianSettings(now);
+  let geaendert = false;
+  const next = list.map((e) => {
+    if (e.kategorie !== kategorie || e.safeStateApplied) return e;
+    geaendert = true;
+    return { ...e, safeStateApplied: true };
+  });
+  if (geaendert) save(next);
+}
+
+/**
+ * 1979ar: The categories at whose place THIS APP wrote the strict end. The
+ * child's box reads this to know whether it may still say „dein Verwalter hat
+ * entschieden" — at these places he did not; the app did.
+ *
+ * As a sorted string for the same reason as {@link unreadableCategoryKey}.
+ */
+export function safeStateCategoryKey(now: number = Date.now()): string {
+  return loadUnreadableGuardianSettings(now)
+    .filter((e) => e.safeStateApplied)
+    .map((e) => e.kategorie)
+    .sort()
+    .join("\u0000");
 }
 
 /**

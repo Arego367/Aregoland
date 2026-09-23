@@ -48,6 +48,7 @@ import {
   type PendingChildSpaceJoinRequest,
   loadPendingChildFskRequests,
   removePendingChildFskRequest,
+  markPendingChildFskRequestAnswered,
   type PendingChildFskRequest,
   loadPendingChildGroupJoinRequests,
   removePendingChildGroupJoinRequest,
@@ -107,6 +108,29 @@ import DeliveryMark from "./DeliveryMark";
  */
 function offeneBitten<T extends { answeredAt?: number }>(list: T[]): number {
   return list.filter((r) => !r.answeredAt).length;
+}
+
+/**
+ * 1979an: Wann zuletzt an der Stufen-ZEILE eine Stufe gesetzt wurde — der
+ * Stempel aus dem Spiegel des Verwalters, über alle Kinder der Liste, in
+ * Unix-ms. Nur `pushFskLevel` schreibt ihn; das Nachliefern rührt ihn nicht an.
+ * Genau darum taugt er als Zeichen dafür, dass ein neuerer Stand die Sendung
+ * unter `setting:fsk` ersetzt hat — und ein Nachliefer-Takt eben nicht.
+ */
+function fskZuletztGesetzt(): number | null {
+  try {
+    const map = JSON.parse(localStorage.getItem(CHILD_GUARDIAN_SETTINGS_KEY) ?? '{}');
+    if (!map || typeof map !== 'object') return null;
+    let neuester: number | null = null;
+    for (const eintrag of Object.values(map as Record<string, unknown>)) {
+      const fsk = (eintrag as { fsk?: { ts?: unknown } } | null)?.fsk;
+      const ts = typeof fsk?.ts === 'string' ? Date.parse(fsk.ts) : NaN;
+      if (Number.isFinite(ts) && (neuester === null || ts > neuester)) neuester = ts;
+    }
+    return neuester;
+  } catch {
+    return null;
+  }
 }
 import ReplaceChildDeviceCard from "./ReplaceChildDeviceCard";
 import ChoicePills from "../ChoicePills";
@@ -940,13 +964,17 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         identity, zielIds, 'fsk', 'update', JSON.stringify({ level: req.level, ts }),
         { fsk_level: req.level },
       );
-      // Geräte ohne bekannten Schlüssel warten, statt verloren zu gehen — der
-      // Sende-Weg merkt sie selbst vor (1979c).
-      if (res.delivered === 0) {
-        setInboxError({ id: req.id, text: t('settings.fskRequestFailed') });
-        return;
-      }
-      removePendingChildFskRequest(req.id);
+      // 1979an: `settings.fskRequestFailed` ist ERSATZLOS gestrichen — aus
+      // denselben drei Gründen wie `childSettingNoKey` an 0.1.88 §4. Es war ein
+      // Nein, das nicht stimmt (seit 1979c wird die Stufe gehalten und geht von
+      // selbst raus), es nannte einen Grund, der bei den Geräten des Kindes
+      // liegt (**P18**), und „versuch es später noch einmal" ist das, was 0.1.68
+      // ausdrücklich ausschließt. `delivered === 0` nimmt darum denselben Zweig
+      // wie `delivered > 0`: die Bitte ist beantwortet und trägt die Marke.
+      //
+      // Geräte ohne bekannten Schlüssel warten vorgemerkt, statt verloren zu
+      // gehen — der Sende-Weg merkt sie selbst vor (1979c).
+      markPendingChildFskRequestAnswered(req.id);
     } catch {
       setInboxError({ id: req.id, text: t('settings.fskRequestNetworkError') });
     }
@@ -1213,12 +1241,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // eine längst angekommene Antwort hier weiter als „in Zustellung", bis
     // zufällig die nächste Zustellung etwas bewegt. Das wäre ein Ja, das nicht
     // stimmt, mit umgekehrtem Vorzeichen (**P16**).
-    dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
+    dropAnsweredChildRequests(linkedChildren.map(c => c.child_id), fskZuletztGesetzt());
     const onChange = () => {
       // 1979e (0.1.88): Die Quittung des Kindes räumt jede beantwortete Bitte
       // weg, deren Ja nicht mehr hier liegt. „Zugestellt" wird nicht angesagt —
       // die Ankunft sagt das Verschwinden der Karte (0.1.68).
-      dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
+      dropAnsweredChildRequests(linkedChildren.map(c => c.child_id), fskZuletztGesetzt());
       setDeliveriesVersion(v => v + 1);
     };
     window.addEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
@@ -1395,7 +1423,28 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // kennt; auch nicht den einen, den **P14** erlauben würde (sein eigenes
     // Gerät offline) — den sagt die App app-weit (0.1.79), und eine Kopie hier
     // wäre die zweite Stelle (**A22**).
-    const einstellungenWartenIrgendwo = einstellungenUnterwegs.size > 0;
+    // 1979ah (0.1.88 §5, 0.1.65): Die Erklär-Zeile gehört an DIE Karte, deren
+    // Zeilen die Uhr tragen — „der Zustand an jeder Zeile, die Erklärung
+    // einmal". Vorher stand sie einmal in „Verwalter-Einstellungen" und wurde
+    // von JEDER wartenden Kategorie gespeist. Drei der markierten Zeilen liegen
+    // aber in anderen Karten (`fsk` und `world` in der Stufen-Karte,
+    // `visible_spaces` in der Kalender-Karte), und es ist immer nur EINE Karte
+    // offen: gemessen (1979ah) zeigte die Kalender-Karte die Uhr ohne Erklärung
+    // und „Verwalter-Einstellungen" die Erklärung ohne eine einzige markierte
+    // Zeile. Jede Karte fragt jetzt nach dem, was sie selbst rendert.
+    // 1979an (0.1.88, „Die fünfte Zustimmung"): EINE Sendung, EIN Platz. Die
+    // Stufen-Bitte und die Stufen-Auswahl hängen beide an `setting:fsk`. Steht
+    // die beantwortete Bitte-Karte, ist SIE der Platz — dort hat der Verwalter
+    // getippt —, und die Auswahl trägt keine Marke. Verborgen wird dabei
+    // nichts: die Pillen zeigen weiter die Stufe, die wirklich gilt
+    // (`handleAcceptFskRequest` schreibt keinen Spiegel), es steht dort also
+    // nichts, was angekommen aussehen könnte.
+    const stufenBitteBeantwortet = pendingFskRequests.some(
+      (r) => !!r.answeredAt && kindGeraeteIds.includes(r.childId),
+    );
+    const wartetAmRegler = (kategorie: string) =>
+      wartetAufZustellung(kategorie) && !(kategorie === 'fsk' && stufenBitteBeantwortet);
+    const wartenIn = (...kategorien: string[]) => kategorien.some(wartetAmRegler);
 
     // Spitzname/Social/Kontaktdaten waren schon ab 16 schreibgeschützt; ab 12
     // kommt der Rest des Profils dazu.
@@ -1651,8 +1700,22 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           // server-autoritativen Anker. Sie umspringen zu lassen wäre ein Ja,
           // das nicht stimmt (**P16**) — die Uhr darunter sagt, dass sie kommt.
           setFskError(null);
+        } else if (res.refusalCode) {
+          // 1979an (Zeiger des Designers, hier nachgemessen): NUR eine
+          // endgültige Absage ist eine Absage — „Du bist nicht als Verwalter
+          // dieses Kindes hinterlegt.", „Dein Kind ist inzwischen mindestens
+          // 12". Die hängt am Druck und nennt ihren Grund, wo er entstand
+          // (0.1.56, **P14**).
+          setFskError(t(refusalText(res.refusalCode)));
         } else {
-          setFskError(t('settings.childFskSetFailed'));
+          // 1979an: Hier stand `settings.childFskSetFailed` für ALLES, was nicht
+          // ankam — und traf damit auch den Fall, in dem der Versand bloß
+          // fehlschlug. Der ist seit 1979c GEHALTEN (`undeliveredDevices` sind
+          // vorgemerkt) und geht von selbst raus, „konnte nicht gesetzt werden"
+          // ist dafür ein Nein, das nicht stimmt (**P16**) — dieselbe Sorte
+          // Satz, die 0.1.88 §4 gestrichen hat. Also kein Satz, sondern die
+          // Uhr an der Auswahl, wie überall sonst.
+          setFskError(null);
         }
       } catch (err) {
         console.error('child-settings/update FSK Netzwerkfehler:', err);
@@ -2432,7 +2495,15 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                   ist der Knopf, an dem sie gemacht wurde. */}
               {/* Ansage-Bereich steht vorher schon da (0.1.64): der Hinweis kommt nach dem Speichern — sonst stumm. */}
               <LiveRegion tone="polite">
-                {!isSelfDetermined && profilWartet && <DeliveryMark />}
+                {!isSelfDetermined && profilWartet && (
+                  <>
+                    <DeliveryMark />
+                    {/* 1979ah: … und an der letzten Stelle, an der eine Uhr stehen
+                        kann. Eine Uhr, die niemand lesen kann, ist derselbe Fehler,
+                        den 1979ah an den drei Karten gemessen hat. */}
+                    <p className="text-xs text-fg-muted mt-1">{t('settings.childSettingsHeldHint')}</p>
+                  </>
+                )}
               </LiveRegion>
 
               {!isSelfDetermined && (
@@ -2511,7 +2582,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {/* 0.1.88: Die Stufe ist eine Sendung wie jede andere, und
                           ihre Zeile ist diese Auswahl. Die Auswahl selbst bleibt
                           stehen, wo sie steht — der Wert weicht der Marke nie. */}
-                      {wartetAufZustellung('fsk') && <DeliveryMark />}
+                      {wartetAmRegler('fsk') && <DeliveryMark />}
                       </>}
                       {/* 694: Verwalter-Welt-Hebel — begrenzen oder ganz abschalten. */}
                       <div className="pt-1">
@@ -2534,6 +2605,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         {childWorldMode === null && <p className="text-xs text-fg-muted mt-2">{t('settings.childValueUnknown')}</p>}
                         {wartetAufZustellung('world') && <DeliveryMark className="mt-2" />}
                       </div>
+                      {/* 1979ah: Diese Karte erklärt ihre EIGENEN Zeilen (0.1.88 §5). */}
+                      {wartenIn('fsk', 'world') && (
+                        <p className="text-xs text-fg-muted pt-1">{t('settings.childSettingsHeldHint')}</p>
+                      )}
                     </>
                 </div>
               </CollapsibleSection>
@@ -2553,7 +2628,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         ebenfalls einmal je Karte, nur solange eine sie trägt.
                         Dieselbe Form wie darüber: der Zustand an jeder Zeile,
                         die Erklärung einmal. */}
-                    {einstellungenWartenIrgendwo && <> {t('settings.childSettingsHeldHint')}</>}
+                    {wartenIn('notifications', 'quiet_hours', 'language', 'start_screen',
+                      'calls', 'room_likes', 'allow_links', 'space_search')
+                      && <> {t('settings.childSettingsHeldHint')}</>}
                   </p>
                   {/* 1979e (0.1.88): Die zwei Warn-Kästen, die hier standen, sind
                       WEG — der über dem fehlenden Schlüssel und der über dem
@@ -2757,6 +2834,12 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       })}
                       </SettingsCard>
                     )}
+                    {/* 1979ah: Auch hier trägt eine ZEILE die Uhr — eine Freigabe ist
+                        `contact:<kontakt>`, eine Sendung je Zeile. Dann gehört die
+                        Erklärung an diese Karte, wie an die drei anderen (0.1.88 §5). */}
+                    {releaseRows.some(r => freigabeWartet(r.deviceId)) && (
+                      <p className="text-xs text-fg-muted">{t('settings.childSettingsHeldHint')}</p>
+                    )}
                   </>
                 </div>
               </CollapsibleSection>
@@ -2805,6 +2888,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           kommt darunter, nicht an ihre Stelle. */}
                       {wartetAufZustellung('visible_spaces') && <DeliveryMark className="mt-2" />}
                     </SettingsCard>
+                  )}
+                  {/* 1979ah: … und diese ihre eine (0.1.88 §5). */}
+                  {wartenIn('visible_spaces') && (
+                    <p className="text-xs text-fg-muted">{t('settings.childSettingsHeldHint')}</p>
                   )}
                 </div>
               </CollapsibleSection>
@@ -3675,13 +3762,27 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       {req.answeredAt
                         ? <DeliveryMark variant="answer" />
                         : <div className="flex gap-2">
-                          <Button variant="primary" size="sm" className="flex-1" onClick={() => handleAcceptCalendarRequest(req)}>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => void handleAcceptCalendarRequest(req)}
+                            aria-describedby={inboxError?.id === req.id ? `inbox-absage-${req.id}` : undefined}
+                          >
                             <Check size={14} aria-hidden="true" /> {t('settings.parentInboxAccept')}
                           </Button>
                           <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectCalendarRequest(req)}>
                             <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                           </Button>
                         </div>}
+                      {/* 1979ag: Der Grund stand gesetzt und wurde nie gezeigt — der
+                          Griff oben setzt `inboxError`, gerendert hat es hier nichts.
+                          Der Verwalter tippte, und es geschah gar nichts (**P14**: ein
+                          „geht nicht" ohne Grund ist keine Antwort). Dieselben zwei
+                          Zeilen, die die drei Geschwister-Karten längst tragen.
+                          Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die
+                          Absage beim Erscheinen stumm. */}
+                      <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
                   );
                 })}
@@ -3920,8 +4021,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 <Badge
                   form="count"
                   tone="accent"
-                  count={pendingFskRequests.length}
-                  ariaLabel={`${t('settings.fskRequestTitle')}: ${pendingFskRequests.length}`}
+                  count={offeneBitten(pendingFskRequests)}
+                  ariaLabel={`${t('settings.fskRequestTitle')}: ${offeneBitten(pendingFskRequests)}`}
                   className="ms-1"
                 />
               </h3>
@@ -3946,8 +4047,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           Entscheidung im Blindflug. Dieselbe Bauform steht in
                           derselben Karte schon einmal
                           (`settings.parentInboxSelfDetermined`). */}
-                      <NoticeBox tone="info">{t('settings.fskRequestWhatChanges', { level: req.level })}</NoticeBox>
-                      <div className="flex gap-2">
+                      {!req.answeredAt && (
+                        <NoticeBox tone="info">{t('settings.fskRequestWhatChanges', { level: req.level })}</NoticeBox>
+                      )}
+                      {/* 1979an (0.1.88, „Die fünfte Zustimmung"): Beantwortet — die
+                          zwei Knöpfe weichen der Zustands-Zeile, Titel, Datum und Name
+                          bleiben. Was „Erlauben" weggibt, steht nur VOR der Antwort:
+                          danach ist nichts mehr zu entscheiden. Die Karte geht mit der
+                          Quittung — oder wenn der Verwalter an der Zeile daneben eine
+                          andere Stufe setzt (dann steht die Marke dort). */}
+                      {req.answeredAt
+                        ? <DeliveryMark variant="answer" />
+                        : <div className="flex gap-2">
                         <Button
                           variant="primary"
                           size="sm"
@@ -3960,7 +4071,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <Button variant="secondary" size="sm" className="flex-1" onClick={() => handleRejectFskRequest(req)}>
                           <X size={14} aria-hidden="true" /> {t('settings.parentInboxReject')}
                         </Button>
-                      </div>
+                      </div>}
                       {/* Immer da, nur der Satz ist bedingt (0.1.64): sonst bliebe die Absage beim Erscheinen stumm. */}
                       <InlineError id={`inbox-absage-${req.id}`}>{inboxError?.id === req.id ? inboxError.text : null}</InlineError>
                     </div>
