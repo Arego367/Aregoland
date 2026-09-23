@@ -36,6 +36,7 @@ const {
   buildContactDelta, DELIVERY_BATCH_MAX,
   shouldRequestDeliveryState, shouldAnswerDeliveryState,
   markPacketSent, wasRecentlySent, packetKey,
+  resendSpacingMs, RESEND_SPACING_MAX_MS,
 } = await import("../src/app/lib/contact-delivery.ts");
 // 1831: Der Deckel steht nicht mehr hier, sondern als Spalten-Wert in der
 // Zustell-Tabelle — eine Zeile sagt selbst, ob er fuer sie gilt.
@@ -123,6 +124,26 @@ markPacketSent(pk);
 ok(wasRecentlySent(pk) === true, "direkt nach markPacketSent kürzlich gesendet");
 now += 16_000;
 ok(wasRecentlySent(pk) === false, "nach 15s nicht mehr kürzlich gesendet");
+
+// 8b. 2042: the spacing lets up with every run the line took without a
+// receipt — 15 s at 0, doubling, capped at five minutes.
+ok(resendSpacingMs(0) === 15_000 && resendSpacingMs() === 15_000, "2042: ohne unquittierten Lauf bleibt es 15 s");
+ok(resendSpacingMs(1) === 30_000 && resendSpacingMs(3) === 120_000, "2042: je unquittiertem Lauf doppelt so lang");
+ok(resendSpacingMs(7) === RESEND_SPACING_MAX_MS && resendSpacingMs(1e9) === RESEND_SPACING_MAX_MS,
+   "2042: gedeckelt bei fünf Minuten, auch bei absurdem Zähler");
+ok(resendSpacingMs(-3) === 15_000 && resendSpacingMs(Number.NaN) === 15_000, "2042: kaputter Zähler heißt 0, nicht 0 ms");
+// The eight runs of the cap now spread over roughly twenty minutes, not ten.
+let spread = 0;
+for (let n = 0; n < 7; n++) spread += resendSpacingMs(n);
+ok(spread >= 15 * 60_000 && spread <= 30 * 60_000, `2042: die acht Läufe des Deckels verteilen sich auf ${Math.round(spread / 60_000)} min`);
+// The mark answers per caller's counter: an entry refused three times is still
+// held after 60 s, where a fresh one is already free.
+const pk2 = packetKey("m:n", "msg", "z2");
+markPacketSent(pk2);
+now += 60_000;
+ok(wasRecentlySent(pk2, 3) === true, "2042: nach drei unquittierten Läufen nach 60 s noch gedrosselt");
+now += 61_000;
+ok(wasRecentlySent(pk2, 3) === false, "2042: nach 120 s wieder frei");
 
 // 9. clearContactHistory räumt alles.
 const r9 = "o:p";

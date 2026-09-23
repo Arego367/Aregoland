@@ -37,7 +37,7 @@ import type {
 } from '@/app/types';
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
-import { noteDeliveryReceipts, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
+import { noteDeliveryReceipts, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
 import {
   answerHaveItems,
   applyHaveAnswer,
@@ -2870,7 +2870,13 @@ export class P2PManager {
   ): void {
     if (ids.length === 0) return;
     void settleReceipt(verdict)
-      .then((v) => (receiptIsDue(v) ? this.issueReceipt(roomId, ids, via) : undefined))
+      .then((v) => {
+        if (receiptIsDue(v)) return this.issueReceipt(roomId, ids, via);
+        // 2042: the reason stands where it did not work — on this device's
+        // probe, never on the wire (**P14**, **P9**).
+        if (v.filed === 'not-yet') noteReceiptWithheld(roomId, ids, v.why);
+        return undefined;
+      })
       // Die Quittung war immer best-effort; daran ändert die Tür nichts. Was
       // hier wirft (voller Speicher beim Gedächtnis), fällt auf denselben Fall
       // zurück wie eine verlorene Quittung: der Absender fragt beim nächsten

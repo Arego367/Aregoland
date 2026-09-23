@@ -115,6 +115,9 @@ export const PROBE_TEXT = {
   askMissing: "fehlt dort",
   askNoAnswer: "keine Antwort",
   receiptFromAsk: "aus der Nachfrage: dort schon quittiert",
+  // Der Empfänger hält seine Quittung zurück (2042).
+  receiptWithheld: "Quittung zurückgehalten",
+  receiptWithheldNote: "nicht abgelegt, ein späterer Anlauf kann anders ausgehen — keine Quittung an den Absender, er sendet weiter",
   // Nachsenden aus einer Warteschlange (1825d).
   resend: "Nachsenden",
   resendAttempt: "Versuch",
@@ -560,6 +563,46 @@ export function noteHaveAsk(peerDeviceId: string | null, outcome: AskOutcome): v
       ? `${who} · ${outcome.asked} ${T.askAsked} · ${T.askNoAnswer} nach ${fmtMs(outcome.ms)} — alles geht raus wie ohne Frage`
       : `${who} · ${outcome.asked} ${T.askAsked} · die Frage ging nicht hinaus — alles geht raus wie ohne Frage`;
   logDiag(PROBE, T.ask, text);
+}
+
+/**
+ * 2042: the same line of withheld receipts once per room and reason within
+ * this span. The sender's resends arrive every few seconds at worst; one line
+ * per burst says everything, nine identical ones bury the rest of the probe.
+ */
+const WITHHELD_REPEAT_MS = 60_000;
+const withheldAt = new Map<string, number>();
+
+/**
+ * 2042: THIS device received a packet, did not file it, and therefore sends
+ * no receipt (`not-yet`, `receipt-verdict.ts`) — one line on the RECEIVER,
+ * with the handler's sentence saying why.
+ *
+ * Until here that sentence was built by every handler and then dropped: the
+ * sender saw „Quittung fehlt" run after run, the receiver's own probe said
+ * nothing, and from a dump on either side it could not be read whether a
+ * receipt had never been sent or had been lost on its way (Support #129).
+ * The sentence stays on this device like the rest of the probe (**P9**: the
+ * sender learns whether it arrived, never why not); it carries no identifier —
+ * every `why` is a fixed text, and the peer stands as `device=` like
+ * everywhere in this probe.
+ */
+export function noteReceiptWithheld(roomId: string, ids: readonly string[], why: string): void {
+  if (!isProbeEnabled(PROBE)) return;
+  const now = Date.now();
+  const key = `${roomId}\n${why}`;
+  const last = withheldAt.get(key);
+  if (last !== undefined && now - last < WITHHELD_REPEAT_MS) return;
+  withheldAt.set(key, now);
+  if (withheldAt.size > MAX_AWAITING) {
+    const oldest = withheldAt.keys().next().value;
+    if (oldest !== undefined) withheldAt.delete(oldest);
+  }
+  logDiag(
+    PROBE,
+    T.receiptWithheld,
+    `device=${shortId(peerOfRoom(roomId))} · ${ids.length} ${ids.length === 1 ? "Sendung" : "Sendungen"} · ${T.receiptWithheldNote} · Grund: ${why}`,
+  );
 }
 
 function expectReceipt(key: string, entry: Awaiting): void {

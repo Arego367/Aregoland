@@ -93,3 +93,27 @@ export function isGroupMessageSenderAuthorized(args: {
   const brought = Array.isArray(args.broughtMembers) ? args.broughtMembers : [];
   return brought.some((m) => matches(m.deviceId, sender));
 }
+
+/*
+ * 2042: why a circle packet the guard refused gets no receipt — one sentence
+ * per cause. The receiver writes it into its own delivery probe
+ * (`noteReceiptWithheld`), never onto the wire (**P9**). All four are
+ * `not-yet`: each can change without the same bytes changing, so the packet is
+ * meant to come back.
+ */
+
+/** Riegel (1): the claimed sender is not the device at the other end of this line. */
+export const GROUP_SENDER_NOT_LINE_WHY =
+  "Der im Paket behauptete Absender ist nicht das Gerät am anderen Ende dieser Leitung (Riegel 1 der Absender-Prüfung). Keine Quittung: das Paket soll wiederkommen.";
+
+/** Unknown circle, and this account may not enter one without its guardian's yes. */
+export const GROUP_WAITS_FOR_GUARDIAN_WHY =
+  "Dieser Kreis ist hier noch unbekannt, und dieses Konto kommt erst mit dem Ja seines Verwalters hinein (`mayJoinGroup`). Die Frage liegt beim Verwalter; bis er zustimmt, keine Quittung — das Paket soll danach wiederkommen.";
+
+/** Known circle, but the sender is not (yet) provably one of its members. */
+export const GROUP_SENDER_NOT_MEMBER_WHY =
+  "Der Kreis ist hier bekannt, aber der Absender steht nicht in seiner Mitglieder-Liste — oder sein Gerät ist hier (noch) keinem Mitglieds-Konto zuzuordnen (`isSenderAccountProven`). Beides kann sich ändern (Mitglieder-Ereignis, beglaubigte Geräte-Liste), darum keine Quittung: das Paket soll wiederkommen.";
+
+/** Unknown circle, and the member list the packet brought does not contain its sender. */
+export const GROUP_SENDER_NOT_BROUGHT_WHY =
+  "Der Kreis ist hier noch unbekannt, und in der mitgebrachten Mitglieder-Liste ist der Absender nicht zuzuordnen (`isSenderAccountProven`). Keine Quittung: das Paket soll wiederkommen.";

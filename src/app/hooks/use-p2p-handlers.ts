@@ -149,7 +149,13 @@ import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, appl
 import { getEffectiveDndForSender } from "@/app/lib/block-dnd";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { isSenderAccountProven, isSenderProvenByActorProof } from "@/app/lib/task-invitations";
-import { isGroupMessageSenderAuthorized } from "@/app/lib/group-message-guard";
+import {
+  GROUP_SENDER_NOT_BROUGHT_WHY,
+  GROUP_SENDER_NOT_LINE_WHY,
+  GROUP_SENDER_NOT_MEMBER_WHY,
+  GROUP_WAITS_FOR_GUARDIAN_WHY,
+  isGroupMessageSenderAuthorized,
+} from "@/app/lib/group-message-guard";
 import { applyIncomingGroupCallKey } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer, loadPocketMoneyPending, removePocketMoneyPending } from "@/app/lib/pocket-money";
 import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
@@ -1427,7 +1433,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // anlaufende Nachsende-Wege, Deckel gegen eine still blockierende
               // Gegenseite, und geräumt wird von der Quittung (onDeliveryAck).
               const gkey = packetKey(roomId, 'msg', item.msgId);
-              if (wasRecentlySent(gkey)) continue;
+              // 2042: the spacing lets up with every run the line took unacknowledged.
+              if (wasRecentlySent(gkey, item.attempts ?? 0)) continue;
               markPacketSent(gkey);
               const groupClearedBy = clearedByFor('group-message', kreisQuittiert);
               const groupOk = await resendFromQueue(
@@ -1466,7 +1473,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // beweist keine Zustellung). Resend-Drossel: ein Paket mit noch
             // ausstehender Quittung nicht doppelt senden.
             const pkey = packetKey(roomId, 'msg', item.msgId);
-            if (wasRecentlySent(pkey)) continue;
+            if (wasRecentlySent(pkey, item.attempts ?? 0)) continue; // 2042
             // 1816: die Marke VOR dem Senden. Dieser Flush und die Delta-Antwort
             // warten auf dieselbe Nachfrage und laufen danach im selben Takt los;
             // setzte jeder die Marke erst nach seinem `await`, kämen beide an
@@ -1571,7 +1578,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // beim Text: ohne sie überträgt ein zweiter Nachsende-Weg dasselbe
               // Foto ein zweites Mal komplett.
               const gfkey = packetKey(roomId, 'file', f.msgId);
-              if (wasRecentlySent(gfkey)) continue;
+              if (wasRecentlySent(gfkey, f.attempts ?? 0)) continue; // 2042
               markPacketSent(gfkey);
               const gfClearedBy = clearedByFor('group-file', manager.peerSupportsGroupAck(roomId));
               const groupOk = await resendFromQueue(
@@ -1610,7 +1617,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // nie → altes Verhalten (gesendet = raus), sonst würde die Datei bei jedem
             // Wiederverbinden komplett neu übertragen.
             const fkey = packetKey(roomId, 'file', f.msgId);
-            if (wasRecentlySent(fkey)) continue;
+            if (wasRecentlySent(fkey, f.attempts ?? 0)) continue; // 2042
             // 802 (4.77): Drossel VOR dem (langen) Transfer setzen — sonst könnte eine
             // parallele Delta-Nachlieferung dieselbe Datei ein zweites Mal komplett
             // übertragen (der flushingRooms-Guard deckt nur Flush-vs-Flush). Die Outbox
@@ -2951,8 +2958,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             }, { me: me.deviceId, inviterName: msg.senderName ?? NO_NAME });
           }
         }
+        // 2042: one sentence per cause. It stands in this device's probe (the
+        // sender learns nothing of it, **P9**), and a single sentence for all
+        // of them left a dump unable to say which one it was.
+        if (!senderCheck.senderDeviceId || senderCheck.transportPeer !== senderCheck.senderDeviceId) {
+          return notYetFiled(GROUP_SENDER_NOT_LINE_WHY);
+        }
+        if (senderCheck.priorMembers.length === 0 && !mayBootstrap) {
+          return notYetFiled(GROUP_WAITS_FOR_GUARDIAN_WHY);
+        }
         return notYetFiled(
-          'Der Absender ist an dieser Leitung (noch) kein belegtes Mitglied dieses Kreises — die Mitglieder-Liste kann später ankommen, und ein Kind unter 12 kommt erst mit dem Ja seines Verwalters hinein. Keine Quittung: das Paket soll wiederkommen.',
+          senderCheck.priorMembers.length > 0 ? GROUP_SENDER_NOT_MEMBER_WHY : GROUP_SENDER_NOT_BROUGHT_WHY,
         );
       }
 
@@ -4014,7 +4030,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const m = loadHistory(canonical).find((x) => x.id === domKey && x.sender === 'me');
       if (!m) return 'gone';
       const pkey = packetKey(roomId, 'msg', domKey);
-      if (wasRecentlySent(pkey)) return 'sent';
+      // 2042: the same spacing as the flush, read off the same counter. With the
+      // flat 15 s here, this path would clear the flush's longer mark and knock
+      // at the old cadence after all.
+      const unacked = loadPendingMessages(roomId).find((p) => p.msgId === domKey)?.attempts ?? 0;
+      if (wasRecentlySent(pkey, unacked)) return 'sent';
       // 1816: die Marke VOR dem Senden — derselbe Grund wie im Flush (beide
       // laufen nach der Nachfrage im selben Takt los).
       markPacketSent(pkey);
@@ -4037,7 +4057,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const f = pending.find((p) => p.msgId === domKey);
       if (!f) return 'gone';
       const pkey = packetKey(roomId, 'file', domKey);
-      if (wasRecentlySent(pkey)) return 'sent';
+      if (wasRecentlySent(pkey, f.attempts ?? 0)) return 'sent'; // 2042
       // 802 (4.77): VOR dem Transfer markieren (verhindert Flush-vs-Delta-Doppel-
       // Übertragung derselben großen Datei); die Outbox trägt sie bis zur Quittung.
       markPacketSent(pkey);

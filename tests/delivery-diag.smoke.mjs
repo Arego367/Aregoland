@@ -1027,5 +1027,49 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   setProbeEnabled("delivery", false);
 }
 
+// ── 15 (2042): der EMPFAENGER haelt seine Quittung zurueck — und sagt warum ──
+//
+// Ein `not-yet` des Empfangs-Handlers schickt keine Quittung (1844). Bis 2042
+// stand sein Satz nirgends: der Absender sah „Quittung fehlt", die Sonde des
+// Empfaengers schwieg, und aus keinem Mitschnitt war zu lesen, ob eine Quittung
+// nie ging oder unterwegs verloren wurde. Gefahren wird die ECHTE
+// `ackWhenFiled` des Managers — nicht ein Nachbau der Weiche.
+{
+  const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
+  const { notYetFiled, FILED, neverFiled } = await import("../src/app/lib/receipt-verdict.ts");
+  const { GROUP_WAITS_FOR_GUARDIAN_WHY } = await import("../src/app/lib/group-message-guard.ts");
+  const m = Object.create(P2PManager.prototype);
+  const ausgestellt = [];
+  m.issueReceipt = async (roomId, ids) => { ausgestellt.push([roomId, ...ids]); };
+  const raum = `${ICH}:kreis-peer-0000000000`;
+  const zurueck = (liste) => liste.filter((e) => e.ev === T.receiptWithheld).map(zeile);
+
+  setProbeEnabled("delivery", true);
+  clearProbe("delivery");
+  m.ackWhenFiled(raum, ["k-1"], Promise.resolve(notYetFiled(GROUP_WAITS_FOR_GUARDIAN_WHY)), "message-ack");
+  // Dieselbe Ursache gleich darauf noch einmal: EINE Zeile, nicht neun.
+  m.ackWhenFiled(raum, ["k-1"], Promise.resolve(notYetFiled(GROUP_WAITS_FOR_GUARDIAN_WHY)), "message-ack");
+  let z = zurueck(await eintraege());
+  ok(z.length === 1 && z[0].includes(GROUP_WAITS_FOR_GUARDIAN_WHY),
+     `2042: not-yet steht beim Empfaenger mit seinem Grund (${z[0] ?? "keine Zeile"})`);
+  ok(z.length === 1 && z[0].includes("device=") && !z[0].includes(raum) && !z[0].includes("k-1"),
+     "2042: die Zeile nennt das Gegen-Geraet nur als device=, keinen Raum, keine Sendungs-Kennung");
+  ok(ausgestellt.length === 0, "2042: und es ging keine Quittung hinaus");
+
+  // Gegenprobe: yes und never quittieren und schreiben KEINE solche Zeile.
+  clearProbe("delivery");
+  m.ackWhenFiled(raum, ["k-2"], Promise.resolve(FILED), "message-ack");
+  m.ackWhenFiled(raum, ["k-3"], Promise.resolve(neverFiled("egal")), "message-ack");
+  z = zurueck(await eintraege());
+  ok(z.length === 0 && ausgestellt.length === 2,
+     `2042: Gegenprobe — abgelegt und nie: quittiert, ohne Rueckhalte-Zeile (${ausgestellt.length} Quittungen, ${z.length} Zeilen)`);
+
+  // Aus heisst aus.
+  setProbeEnabled("delivery", false);
+  clearProbe("delivery");
+  m.ackWhenFiled(`${ICH}:anderer-peer-00000000`, ["k-4"], Promise.resolve(notYetFiled("anderer Grund")), "message-ack");
+  ok(zurueck(await eintraege()).length === 0, "2042: bei ausgeschalteter Sonde keine Zeile");
+}
+
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");
 process.exit(failed ? 1 : 0);
