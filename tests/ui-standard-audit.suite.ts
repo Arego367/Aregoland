@@ -57,7 +57,8 @@ const MOUNT_HOST = 'ui-standard-audit-host';
 const AUDIT_MODUL = '/tests/ui-standard-audit.ts';
 
 /** Handy-Breite. Auf schmaleren Fenstern misst `diary-narrow.spec.ts` gesondert. */
-const VIEWPORT = { width: 390, height: 844 };
+// viewport widths to test
+const VIEWPORT: number[] = [320, 360, 390];
 
 /**
  * Frist je Durchgang (Hell bzw. Dunkel) EINES Bereichs.
@@ -350,7 +351,10 @@ export function pruefeBereich(opts: {
   const modul = `/tests/ui-standard-audit.${bereich}.mount.ts`;
 
   test.describe(`UI-Standard — ${bereich}`, () => {
-    test.use({ viewport: VIEWPORT });
+    const widthConfigs = [320, 360, 390];
+for (const w of widthConfigs) {
+  test.describe(`Viewport ${w}px`, () => { const HEIGHT = 844;
+...
     test.describe.configure({ timeout: DURCHGANG_FRIST });
 
     for (const dark of [false, true]) {
