@@ -70,7 +70,7 @@ const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
 // Bedienungs-Hilfe: „Dass dein Gerät eine Weile still war, kostet dich keine
 // Daten" war der einzige Treffer einer breiteren Fassung — und er handelt gar
 // nicht von Geld.
-const GRATIS = /(kostenlos|kostenfrei|gratis|umsonst|kostet (?:dich |euch |dir |sie )?(?:nichts|keinen cent)|kosten (?:dich |euch )?(?:nichts|keinen cent)|ohne (?:einen )?cent|zahlst du nichts|zahlt ihr nichts)/i;
+const GRATIS = /(kostenlos|kostenfrei|gratis|umsonst|\b(?:kostet|kosten)\b(?:\s+\S+)*\s+(?:nichts|keinen cent)|ohne (?:einen )?cent|zahlst du nichts|zahlt ihr nichts)/i;
 
 // Regel 1 — Dauer-Wörter. „bleibt", „immer", „nie" neben einer Gratis-Aussage
 // ist die Zusage in die Zukunft. „wird" und „werden" stehen bewusst NICHT hier:
@@ -143,6 +143,15 @@ for (const [satz, soll] of [
   // Ein Zeitwort ist keine Phase — es überdauert sie.
   ["Zurzeit ist alles kostenlos.", "R2"],
   ["Derzeit ist alles kostenlos.", "R2"],
+  // NEW GROWTH CASES
+  ["Aregoland kostet immer nichts.", "R1+R2"],
+  ["Aregoland kostet dauerhaft keinen Cent.", "R1+R2"],
+   ["Die Nutzung kostet immer nichts.", "R1"],
+   ["Die Nutzung kostet dich immer nichts.", "R1"],
+
+   ["Die Nutzung ist immer kostenlos.", "R1"],
+
+  ["Dass dein Gerät eine Weile still war, kostet dich keine Daten.", ""],
 ]) {
   ok(regeln(satz) === soll, `„${satz}" fällt an ${soll || "keiner Regel"} — ist: ${regeln(satz) || "keiner Regel"}`);
 }
