@@ -191,6 +191,19 @@
 //   Durch die geaenderten Stellen noch einmal: R10, R12, R13, W1, F1 je 3/3 rot
 //   (R10 jetzt am Halt „…vier, nicht der fremde Raum").
 //
+//   — 2076, je 1 Lauf: was die Leitung ueber die Gegenseite weiss —
+//
+//   P1  Anwesenheit beim Anstoss statt am Ende      rot  „…je Raum, was die Leitung am Ende weiss"
+//   P2  auch Raeume mit Nachsenden gefragt          rot  „…je Raum, was die Leitung am Ende weiss"
+//   P3  `peerPresence` ohne `gegenseite`            rot  „nur eine eigene", „unbekannt, nicht da", „wer, sagt niemand"
+//   P4  Leitung faellt, nichts zurueckgesetzt       rot  „die Leitung faellt: unbekannt, auch nach da"
+//   P5  Tuer-Zeile ohne Blick auf die Leitung       rot  „ohne Leitung: Quittung unbekannt, keine aeltere Fassung"
+//   P6  Nachsende-Zeile ohne Blick auf die Leitung  rot  „ohne Leitung: Versuch 2, Quittung unbekannt"
+//   P7  „keine Leitung" auch bei stehender          rot  „Datei an eine aeltere Fassung", „Delta: …", „mit Leitung bleibt es"
+//   P1 starb im ersten Anlauf an einem Wurf im Test statt am Halt; mit
+//   gefangenem Wurf stirbt er am Halt. P4 blieb gruen, solange der Fall aus
+//   „unbekannt" startete — er startet jetzt aus „da".
+//
 // R13 WAR IM ERSTEN ANLAUF GRUEN, und das war ein Befund am LAUF: Abschnitt 13
 // verkuerzte ALLE Fristen ab 15 s — auch die harte Grenze von 120 s. Die leere
 // Welle schloss dann ueber die Grenze statt ueber ihre eigene Frist, und der
@@ -601,11 +614,23 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
   ok(!(await eintraege()).some((e) => art(e) === "quittung"), "Anruf: keine Quittung behauptet");
 
   // Eine Datei an eine Gegenseite, die Dateien nicht quittiert.
+  // Dass sie es nicht tut, weiss man nur ueber eine stehende Leitung (2076).
   const f = "qu-f-00000000000000000";
+  const [zf] = deliveryTargetsFor("file", { fromDeviceId: ICH, anchors: [f] });
+  leitungen.set(zf.roomId, leitung({ gewaehlt: "direkt" }));
   const fDraht = { ...draht({ erreicht: new Set([f]) }), acknowledges: () => false };
   clearProbe("delivery");
   await deliver("file", { fromDeviceId: ICH, anchors: [f], receiptId: "m-f" }, fDraht);
   ok((await eintraege()).some((e) => zeile(e).includes(T.receiptPeerNo)), "Datei an eine aeltere Fassung: das steht so da");
+  // 2076: Ohne Leitung weiss niemand, welche Fassung drueben laeuft — das
+  // „Nein" der Faehigkeit ist dann ein Vorgabewert, kein Befund. Es steht als
+  // unbekannt da, nie als „aeltere Fassung" (die Falle aus 2037l).
+  const fo = "qu-fo-0000000000000000";
+  clearProbe("delivery");
+  await deliver("file", { fromDeviceId: ICH, anchors: [fo], receiptId: "m-fo" }, { ...draht({ erreicht: new Set() }), acknowledges: () => false });
+  const zo2 = (await eintraege()).map(zeile).find((l) => l.includes("device=") && l.includes(T.notReached)) ?? "";
+  ok(zo2.includes(T.receiptPeerUnknown) && !zo2.includes(T.receiptPeerNo),
+     `ohne Leitung: Quittung unbekannt, keine „aeltere Fassung" (${zo2})`);
 }
 
 // ── Abschnitt 6: „noch keine Quittung" — nur fuer live Angenommenes ─────────
@@ -913,9 +938,114 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     const endeSpaet = text(finde(zw, "welle-ende"));
     ok(spaet.length === 2 && spaet.every((l) => l.includes(`${T.wave} #`)), "das spaete Nachsenden des verbindenden Raums traegt noch die Wellen-Nummer");
     ok(endeSpaet.includes(`2 ${T.waveSent}`) && endeSpaet.includes(`${T.waveRelay} 1`), "…und zaehlt in ihrer Schluss-Zeile mit (2, davon 1 ueber den Notweg)");
+
+    // 2076: Die Raeume, die nichts nachsenden, sagen am Ende, was die Leitung
+    // ueber ihre Gegenseite weiss. Der Lauf beginnt im kaputten Zustand des
+    // Tickets — Raeume, die nie etwas nachsenden —, nicht nach einer Beruhigung.
+    // Gefragt wird am ENDE (ein Beitritt braucht Zeit): die Antwort wechselt
+    // hier nach dem Anstoss, und nur die spaete darf in der Zeile stehen.
+    const pa = "we-pa-00000000000000000", pp = "we-pp-00000000000000000", po = "we-po-00000000000000000",
+      pu = "we-pu-00000000000000000", px = "we-px-00000000000000000", pn = "we-pn-00000000000000000";
+    const pz = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [pa, pp, po, pu, px, pn] });
+    const [zpa, zpp, zpo, zpu, zpx, zpn] = pz;
+    leitungen.set(zpn.roomId, leitung({ gewaehlt: "direkt" }));
+    const anwesend = new Map([[zpa.roomId, "present"], [zpp.roomId, "present"], [zpo.roomId, "present"], [zpu.roomId, "present"]]);
+    const frage = (r) => {
+      if (r === zpx.roomId) throw new Error("kaputt");
+      if (r === zpn.roomId) throw new Error("gesendete Raeume werden nicht gefragt");
+      return anwesend.get(r);
+    };
+    clearProbe("delivery");
+    // `lineUp: true`, weil die Welle auf einen verbindenden Raum echte 60 s
+    // wartet (die Frist misst die Uhr, nicht den Timer) — die Anwesenheit
+    // haengt daran nicht.
+    openResendWave("start", pz.map((t) => ({ roomId: t.roomId, lineUp: true })), frage);
+    anwesend.set(zpa.roomId, "absent"); anwesend.set(zpo.roomId, "own-only"); anwesend.set(zpu.roomId, "unknown");
+    await resendFromQueue({ kind: "message", roomId: zpn.roomId, receipt: "w-pn", unackedBefore: 0, via: "queue" }, async () => true);
+    await sleep(400);
+    const endeP = text(finde(await eintraege(), "welle-ende"));
+    ok(endeP.includes("5 davon ohne Nachsenden"), `fuenf Raeume ohne Nachsenden (${endeP})`);
+    ok(endeP.includes("davon Gegenseite nicht auf der Leitung 1, Gegenseite da, keine Verbindung 1, nur eine eigene Leitung im Raum 1, unbekannt 2"),
+       "…je Raum, was die Leitung am Ende weiss — ein Fehler beim Fragen zaehlt als unbekannt, der Raum mit Nachsenden wird nicht gefragt");
+    // ABWESENHEIT des Werts: ohne Frage steht keine Anwesenheit da — keine
+    // erfundene „nicht auf der Leitung" (die Falle aus 2037l).
+    clearProbe("delivery");
+    openResendWave("start", [{ roomId: zpa.roomId, lineUp: true }]);
+    await sleep(400);
+    const endeOhne = text(finde(await eintraege(), "welle-ende"));
+    ok(endeOhne.includes("1 davon ohne Nachsenden") && !endeOhne.includes("Gegenseite") && !endeOhne.includes("unbekannt 1"),
+       `ohne Frage keine Anwesenheit in der Zeile (${endeOhne})`);
+    // Und eine Antwort, die es nicht gibt, steht als unbekannt — nie als Wert.
+    clearProbe("delivery");
+    openResendWave("start", [{ roomId: zpa.roomId, lineUp: true }], () => undefined);
+    await sleep(400);
+    const endeLeer = text(finde(await eintraege(), "welle-ende"));
+    ok(endeLeer.includes("davon unbekannt 1"), `eine fehlende Antwort steht als unbekannt (${endeLeer})`);
   } finally {
     globalThis.setTimeout = echt;
   }
+}
+
+// ── Abschnitt 13a (2076): das Nachsenden ohne Leitung ───────────────────────
+//
+// Die Form der vier Eintraege aus Support #129: ein Termin-Rueckzug, den seit
+// dem Vormerken keine Leitung genommen hat (Zaehler 0, darum „Versuch 2"). Die Warteschlange
+// reicht ihn ohne Quittungs-Kennung weiter, weil sie die Faehigkeit der
+// Gegenseite ohne Leitung als „nein" liest — die Zeile darf daraus keinen
+// Befund machen. Gegenprobe: dieselbe Form MIT Leitung sagt, was sie sagte.
+{
+  const ohne = `${ICH}:rl-ohne-00000000000000`, mit = `${ICH}:rl-mit-000000000000000`;
+  leitungen.set(mit, leitung({ gewaehlt: "direkt" }));
+  clearProbe("delivery");
+  await resendFromQueue({ kind: "calendar-revoke", roomId: ohne, receipt: null, unackedBefore: 0, via: "queue" }, async () => false);
+  await resendFromQueue({ kind: "calendar-revoke", roomId: mit, receipt: null, unackedBefore: 0, via: "queue" }, async () => true);
+  await sleep(50);
+  const z = (await eintraege()).filter((e) => art(e) === "nachsenden").map(zeile);
+  const zOhne = z.find((l) => l.includes("rl-ohne")) ?? "", zMit = z.find((l) => l.includes("rl-mit")) ?? "";
+  ok(zOhne.includes(`${T.resendAttempt} 2`) && zOhne.includes(T.receiptPeerUnknown) && !zOhne.includes(T.receiptNone),
+     `ohne Leitung: Versuch 2, Quittung unbekannt — nicht „hier kommt keine" (${zOhne})`);
+  ok(zMit.includes(T.receiptNone) && !zMit.includes(T.receiptPeerUnknown), `mit Leitung bleibt es bei „ohne Quittungs-Kennung" (${zMit})`);
+  leitungen.delete(mit);
+}
+
+// ── Abschnitt 13b (2076): was der Manager ueber die Gegenseite weiss ────────
+//
+// Die Welle fragt `peerPresence`. Hier der echte Manager, seine echten
+// Raum-Griffe, gefahren wie vom Server: jede Antwort, die er geben kann, und vor
+// allem die, bei der niemand etwas gesagt hat — die muss „unbekannt" heissen,
+// nie „nicht da" (ein Default, der eine Abwesenheit als Wert ausgibt, hat an
+// diesem Ticket schon einmal gelogen, 2037l).
+{
+  const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
+  const m = new P2PManager();
+  // Der Aufbau selbst ist nicht Gegenstand — er liefe hier ins Leere.
+  m.startWebRTC = async () => {};
+  const raum = `${ICH}:pp-peer-0000000000000`;
+  const c = { roomId: raum, status: "waiting", destroyed: false };
+  m.conns.set(raum, c);
+  const h = m.roomHandlers(c);
+  ok(m.peerPresence("pp-kein-raum") === "unknown", "ohne Verbindung: unbekannt");
+  ok(m.peerPresence(raum) === "unknown", "vor dem ersten Beitritt: unbekannt");
+  h.onJoined(1, undefined);
+  ok(m.peerPresence(raum) === "absent", "Beitritt, Raum sonst leer: nicht auf der Leitung");
+  h.onPeerJoined(2, true);
+  ok(m.peerPresence(raum) === "present", "die andere Kennung kommt: da");
+  h.onPeerLeft(1);
+  ok(m.peerPresence(raum) === "absent", "sie geht, der Raum ist leer: nicht auf der Leitung");
+  h.onJoined(2, false);
+  ok(m.peerPresence(raum) === "own-only", "zwei Leitungen, keine davon die andere: nur eine eigene");
+  h.onJoined(2, undefined);
+  ok(m.peerPresence(raum) === "unknown", "zwei Leitungen, der Server nennt die Gegenseite nicht: unbekannt, nicht da");
+  h.onPeerLeft(3);
+  ok(m.peerPresence(raum) === "unknown", "jemand geht, jemand bleibt — wer, sagt niemand: unbekannt");
+  h.onPeerJoined(2, true);
+  ok(m.peerPresence(raum) === "present", "…und wieder da");
+  h.onLineDown();
+  ok(m.peerPresence(raum) === "unknown", "die Leitung faellt: unbekannt, auch nach „da\"");
+  h.onJoined(1, undefined);
+  await m.handleSignal(c, { type: "ice", candidate: null }).catch(() => {});
+  ok(m.peerPresence(raum) === "present", "ein Signal aus dem Raum beweist die Gegenseite");
+  m.conns.delete(raum);
 }
 
 // ── Abschnitt 14: die echten Warteschlangen melden ──────────────────────────

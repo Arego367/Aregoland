@@ -98,6 +98,10 @@ export const PROBE_TEXT = {
   receiptExpected: "Quittung erwartet",
   receiptSortNo: "diese Sorte quittiert nicht",
   receiptPeerNo: "diese Gegenseite quittiert Dateien nicht (ältere Fassung)",
+  // 2076: whether the other side acknowledges is read off its line — with no
+  // line there is no answer, and „ältere Fassung" / „hier kommt keine Quittung"
+  // printed a default as if it were one.
+  receiptPeerUnknown: "Quittung: unbekannt — ob die Gegenseite quittiert, weiß erst die Leitung, und hier stand keine",
   redelivered: "aus der Warteschlange nachgeliefert",
   late: "(spät)",
   wake: "Weckruf:",
@@ -320,6 +324,11 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
 /** Uhren dieser Sonde halten einen Node-Lauf nicht am Leben. */
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
   (timer as unknown as { unref?: () => void }).unref?.();
+}
+
+/** 2076: measured, and there was no connection to this device at all. */
+function noLine(route: DeliveryRoute): boolean {
+  return route.measurable && !route.line;
 }
 
 /** Den Weg zu einem Paar-Raum nachsehen. Wirft nie. */
@@ -804,7 +813,8 @@ export function openDeliveryProbe(
         logDiag(
           PROBE,
           prefix(target),
-          [head, who, T.attempt, parkText(ok, parked), receiptText(exp), ok ? routeText(route) : routeTextNotSent(route),
+          [head, who, T.attempt, parkText(ok, parked), noLine(route) && exp === "peer-no" ? T.receiptPeerUnknown : receiptText(exp),
+            ok ? routeText(route) : routeTextNotSent(route),
             ...(ticketUnused ? [T.ticketUnused] : [])].join(" · "),
         );
       });
@@ -1016,7 +1026,8 @@ export function openResendNote(req: ResendNoteRequest): ResendNote | null {
           attemptText,
         ];
         if (gehoertZu) parts.push(`${T.belongsTo} ${gehoertZu}`);
-        parts.push(receiptText, ok ? routeText(route) : routeTextNotSent(route));
+        const peerUnknown = noLine(route) && (req.expectation === "peer-no" || req.expectation === "none");
+        parts.push(peerUnknown ? T.receiptPeerUnknown : receiptText, ok ? routeText(route) : routeTextNotSent(route));
         // Die Netzart einmal, nicht zweimal: steht „Leitung über …" schon da und
         // schweigt der Browser, sagt der Satz über das Gerät nichts Neues (1825k).
         if (!(net && networkTypeLabel() === NETWORK_UNKNOWN)) parts.push(deviceNetText(new Set()));
@@ -1045,6 +1056,27 @@ const WAVE_IDLE_MS = 30_000;
 const WAVE_WAIT_LINE_MS = 60_000;
 /** Spätestens nach dieser Zeit schließt sie, auch wenn noch nachgesendet wird. */
 const WAVE_MAX_MS = 120_000;
+
+/**
+ * 2076: Is the other device of a pair room on the signaling line? Answered by
+ * `P2PManager.peerPresence`. `own-only` = the room holds only an own second
+ * line (tab, zombie); `unknown` = nobody said.
+ */
+export type PeerPresence = "present" | "absent" | "own-only" | "unknown";
+
+/**
+ * 2076: For the rooms a wave could not reach, the end line says why as far as
+ * the line knows it. Without it, „6 davon ohne Nachsenden" was the same line
+ * whether the six other devices were not there at all or were there and the
+ * connection failed — two causes with two different owners.
+ */
+const PRESENCE_TEXT: Record<PeerPresence, string> = {
+  absent: "Gegenseite nicht auf der Leitung",
+  present: "Gegenseite da, keine Verbindung",
+  "own-only": "nur eine eigene Leitung im Raum",
+  unknown: "unbekannt",
+};
+const PRESENCE_ORDER: PeerPresence[] = ["absent", "present", "own-only", "unknown"];
 
 /** Wodurch eine Welle angestoßen wurde — in Worten, für die Zeile. */
 export type WaveReason = "online" | "visible" | "unlocked" | "start" | "wake" | "other";
@@ -1080,6 +1112,8 @@ interface Wave {
   routeUnknown: number;
   byKind: Map<string, number>;
   lineNets: Set<string>;
+  /** 2076: asked at the END, for the rooms that sent nothing — joins take time. */
+  presenceOf: ((roomId: string) => PeerPresence) | null;
   timer: ReturnType<typeof setTimeout> | null;
   maxTimer: ReturnType<typeof setTimeout> | null;
   closed: boolean;
@@ -1154,9 +1188,24 @@ function closeWave(w: Wave): void {
   // Leitung kam in der Frist nicht zustande — beides steht so nicht fest, also
   // wird nur gezählt, nicht gedeutet.
   parts.push(`${w.rooms.size} Räume mit Wartendem · ${silent} davon ohne Nachsenden`);
+  if (silent > 0 && w.presenceOf) parts.push(presenceText(w, w.presenceOf));
   parts.push(deviceNetText(w.lineNets));
   parts.push(`Dauer ${fmtMs(Date.now() - w.t0)}`);
   logDiag(PROBE, `${T.wave} #${w.no} ${T.waveEnd}`, parts.join(" · "));
+}
+
+/** 2076: the silent rooms, counted by what the line knows about their other side. */
+function presenceText(w: Wave, presenceOf: (roomId: string) => PeerPresence): string {
+  const counts = new Map<PeerPresence, number>();
+  for (const r of w.rooms) {
+    if (w.seenRooms.has(r)) continue;
+    let p: PeerPresence;
+    try { p = presenceOf(r); } catch { p = "unknown"; }
+    if (!PRESENCE_TEXT[p]) p = "unknown";
+    counts.set(p, (counts.get(p) ?? 0) + 1);
+  }
+  const named = PRESENCE_ORDER.filter((p) => counts.has(p)).map((p) => `${PRESENCE_TEXT[p]} ${counts.get(p)}`);
+  return `davon ${named.join(", ")}`;
 }
 
 /**
@@ -1171,7 +1220,11 @@ function closeWave(w: Wave): void {
  * es fünfzehn Sekunden still, steht ihre Schluss-Zeile da: wie viele Einträge
  * nachgesendet wurden und wie viele davon über den Notweg liefen.
  */
-export function openResendWave(reason: WaveReason, rooms: ReadonlyArray<{ roomId: string; lineUp: boolean }>): void {
+export function openResendWave(
+  reason: WaveReason,
+  rooms: ReadonlyArray<{ roomId: string; lineUp: boolean }>,
+  presenceOf?: (roomId: string) => PeerPresence,
+): void {
   if (!isProbeEnabled(PROBE)) return;
   // Lag beim Anstoß nichts, gibt es keine Welle und keine Zeile (1825k). Sonst
   // schriebe jeder App-Wechsel zwei leere Zeilen — auf Android kommt die App bei
@@ -1200,6 +1253,7 @@ export function openResendWave(reason: WaveReason, rooms: ReadonlyArray<{ roomId
       routeUnknown: 0,
       byKind: new Map(),
       lineNets: new Set(),
+      presenceOf: null,
       timer: null,
       maxTimer: null,
       closed: false,
@@ -1210,6 +1264,7 @@ export function openResendWave(reason: WaveReason, rooms: ReadonlyArray<{ roomId
     unrefTimer(wave.maxTimer);
   }
   w.reasons.add(WAVE_REASON_TEXT[reason]);
+  if (presenceOf) w.presenceOf = presenceOf;
   let addUp = 0;
   let addNeed = 0;
   for (const r of rooms) {

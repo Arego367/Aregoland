@@ -1793,7 +1793,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // zusammen (wie viele Einträge, wie viele über den Notweg). Vor dem
       // Nachsenden, damit sie das erste schon sieht. Bei ausgeschalteter Sonde
       // kostet das die kleine Raum-Liste und eine Abfrage des Schalters.
-      openResendWave(reason, roomsWithPending.map((roomId) => ({ roomId, lineUp: manager.isConnected(roomId) })));
+      openResendWave(
+        reason,
+        roomsWithPending.map((roomId) => ({ roomId, lineUp: manager.isConnected(roomId) })),
+        // 2076: for the rooms the wave cannot reach, whether the other device was
+        // on the line at all — read at the wave's end, not now.
+        (roomId) => manager.peerPresence(roomId),
+      );
       const needLine: string[] = [];
       for (const roomId of roomsWithPending) {
         if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);

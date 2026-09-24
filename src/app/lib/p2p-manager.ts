@@ -38,6 +38,7 @@ import type {
 import { isBlocked } from '@/app/auth/contacts';
 import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { noteDeliveryReceipts, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
+import type { PeerPresence } from '@/app/lib/delivery-diag';
 import {
   answerHaveItems,
   applyHaveAnswer,
@@ -783,6 +784,15 @@ interface Conn {
    *  erlaubt (fail-open, damit die Forgejo-#49-Heilung nie an einem
    *  Wissens-Loch scheitert). */
   peersInRoom?: number;
+  /**
+   * 2076: Is the OTHER identity among the lines in this pair room? Set from the
+   * server's `gegenseite` on joined/peer_joined — `peersInRoom` alone cannot say
+   * it, because an own second line (tab, zombie) counts there too. A signal
+   * frame from the room proves it; a peer_left that empties the room disproves
+   * it. `undefined` = nobody said (before the first join, after the line fell,
+   * a server without the field) — read as unknown, never as absent.
+   */
+  otherSideOnLine?: boolean;
   /** Mess-Stempel (performance.now): WebRTC-Handshake-Start. */
   handshakeAt?: number;
   /** Ephemeres ECDH-Schluesselpaar — transient, lebt nur bis answer eintrifft. */
@@ -4510,6 +4520,22 @@ export class P2PManager {
     return this.conns.get(roomId)?.status === 'connected';
   }
 
+  /**
+   * 2076: Is the other device of this pair room on the signaling line right now?
+   * Read by the delivery probe for the rooms a resend wave could not reach —
+   * the one thing that separates „the other device is not there" from „it is
+   * there and the line fails". `unknown` wherever nobody said: no connection
+   * object, the line is down, or the server did not name the other side.
+   */
+  peerPresence(roomId: string): PeerPresence {
+    const c = this.conns.get(roomId);
+    if (!c || c.peersInRoom === undefined) return 'unknown';
+    if (c.peersInRoom === 0) return 'absent';
+    if (c.otherSideOnLine === true) return 'present';
+    if (c.otherSideOnLine === false) return 'own-only';
+    return 'unknown';
+  }
+
   /** Gibt alle aktiven Room-IDs zurück */
   getRoomIds(): string[] {
     return [...this.conns.keys()];
@@ -4546,6 +4572,7 @@ export class P2PManager {
       onLineDown: () => {
         if (c.destroyed) return;
         c.peersInRoom = undefined; // 740: wir sind raus — Rejoin setzt frisch
+        c.otherSideOnLine = undefined;
         this.cancelRenegotiate(c, false); // 680: Rejoin → peer_joined übernimmt
         this.teardownPeer(c);
         this.setStatus(c, 'disconnected');
@@ -4559,6 +4586,7 @@ export class P2PManager {
       onJoined: (peers, gegenseite) => {
         if (c.destroyed) return;
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : undefined;
+        c.otherSideOnLine = c.peersInRoom === 0 ? false : gegenseite;
         if (c.status === 'connecting' || c.status === 'disconnected') this.setStatus(c, 'waiting');
         // 1831: Ein Beitritt OHNE das Nein hebt es auf — eine aufgehobene
         // Sperre meldet sich nicht, sie hört nur auf, sich zu melden. Steht
@@ -4589,6 +4617,7 @@ export class P2PManager {
         // 740: absoluter Abgleich; ±1 nur als fail-open-Fallback (Server ohne
         // peers-Feld) — nie fälschlich auf „leer" fallen (Forgejo-#49-Heilung).
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : (c.peersInRoom ?? 0) + 1;
+        c.otherSideOnLine = gegenseite;
         this.cancelRenegotiate(c, false); // 680: frischer Peer → normaler Aufbau
         // 896: Die Gegenseite ist frisch im Room — falls wir in der langsamen
         // Dauerschleife hingen, wieder auf die schnelle Treppe.
@@ -4598,6 +4627,9 @@ export class P2PManager {
       onPeerLeft: (peers) => {
         if (c.destroyed) return;
         c.peersInRoom = typeof peers === 'number' ? Math.max(0, peers - 1) : Math.max(0, (c.peersInRoom ?? 1) - 1);
+        // 2076: an empty room says the other side is gone; a room that still
+        // holds someone does not say who.
+        c.otherSideOnLine = c.peersInRoom === 0 ? false : undefined;
         this.teardownPeer(c);
         this.setStatus(c, 'waiting');
         // 680: kein Wiederaufbau ins Leere; der nächste Join der Gegenseite löst
@@ -4631,6 +4663,7 @@ export class P2PManager {
 
     if (msg.type === 'offer') {
       if (!c.peersInRoom) c.peersInRoom = 1;
+      c.otherSideOnLine = true;
       this.cancelRenegotiate(c, false); // 680: Gegenseite baut schon auf
       await this.startWebRTC(c, false, msg);
       return;
@@ -4642,6 +4675,7 @@ export class P2PManager {
     // zertreten (begrenzt zugleich reoffer-Spam).
     if (msg.type === 'reoffer') {
       if (!c.peersInRoom) c.peersInRoom = 1;
+      c.otherSideOnLine = true;
       if (!this.isPairInitiator(c.roomId)) return;
       if (this.renegotiateBuildFresh(c)) return;
       this.cancelRenegotiate(c, false);
@@ -4652,6 +4686,7 @@ export class P2PManager {
 
     if (msg.type === 'answer' && c.pc) {
       if (!c.peersInRoom) c.peersInRoom = 1;
+      c.otherSideOnLine = true;
       try {
         const peerPub = await importECDHPublicKey(msg.ek);
         c.sessionKey = await deriveSessionKey(c._ephKP!.privateKey, peerPub);
@@ -4667,6 +4702,7 @@ export class P2PManager {
 
     if (msg.type === 'ice') {
       if (!c.peersInRoom) c.peersInRoom = 1;
+      c.otherSideOnLine = true;
       // 538: c.pc kann noch fehlen / ohne Remote-Description sein → puffern statt
       // verwerfen (sonst gehen cross-Netz die TURN-Relay-Kandidaten verloren).
       await this.addOrQueueIce(c, msg.candidate);
