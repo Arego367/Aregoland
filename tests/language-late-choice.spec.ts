@@ -22,10 +22,20 @@ import { test, expect, type Page } from '@playwright/test';
  * WHY THE BOUNDS HERE ARE SEPARATORS, NOT TARGETS. Two numbers stand in this
  * file and neither is a speed anybody tuned. `DEADMAN_MS` is the app's own
  * dead-man (`main-app.tsx`), and the point of the first test is exactly that
- * the start no longer sits in front of it; the measured pair it separates is
- * 1,8 s against 10-13 s, so nothing here rests on a fine margin. The second is
- * a Playwright timeout, which only decides whether a broken run fails on its
- * assertion or hangs the gate.
+ * the start no longer sits in front of it. The second is a Playwright timeout,
+ * which only decides whether a broken run fails on its assertion or hangs the
+ * gate.
+ *
+ * AND THE FIRST TEST MEASURES A DIFFERENCE, NOT A CLOCK (2079z). Against an
+ * absolute 8 s it went red whenever a neighbour spec shared the dev server:
+ * a cold start alone cost 8,0-8,4 s there, without any wait on the shelf, so
+ * the bound measured the machine instead of the app. What the test asserts is
+ * that the held shelf costs the start NOTHING, so it times an unheld start of
+ * the same app in the same moment beside it and bounds the gap. A start that
+ * waits on the shelf again pays the dead-man on top of the reference —
+ * measured with that wait put back in front of `ensureChosenLanguage`: a gap
+ * of 6,9 s (10,1 s against 3,3 s), where the start in `main` shows none.
+ * Half the dead-man separates the two.
  */
 
 /** The app's own dead-man before the first screen — not a target, a separator. */
@@ -115,16 +125,34 @@ async function languageState(page: Page) {
   });
 }
 
-test('A shelf that never answers does not hold the first screen', async ({ page }) => {
+test('A shelf that never answers does not hold the first screen', async ({ page, context }) => {
+  // Three starts in one test, each of which may be slow under a loaded gate.
+  test.setTimeout(DEADMAN_MS * 12);
   // The normal returning device: the choice IS in the raw store. Nothing on
   // the shelf is needed — and before 2079p the start waited for it all the
   // same, because it could not know that.
   await page.addInitScript((key: string) => localStorage.setItem(key, 'de'), LANGUAGE_KEY);
   await holdTheShelf(page, 'forever');
 
+  // The reference: the same start with nothing held, in the same context and
+  // the same moment, so it carries whatever the dev server costs right now.
+  // Run twice and the second one taken — the first only warms the dev
+  // server's transform cache, which the held run below then shares as well.
+  const reference = async (): Promise<number> => {
+    const free = await context.newPage();
+    const began = Date.now();
+    await free.goto('/');
+    await free.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 2 });
+    const took = Date.now() - began;
+    await free.close();
+    return took;
+  };
+  await reference();
+  const unheldStart = await reference();
+
   const started = Date.now();
   await page.goto('/');
-  await page.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 2 });
+  await page.waitForSelector('button', { state: 'visible', timeout: DEADMAN_MS * 3 });
   const untilFirstScreen = Date.now() - started;
 
   // The hold really took hold — otherwise this run measures an ordinary start.
@@ -139,10 +167,11 @@ test('A shelf that never answers does not hold the first screen', async ({ page 
     'the shelf was let through — this run is not the case it is named after',
   ).toBe('undefined');
 
+  const heldCost = untilFirstScreen - unheldStart;
   expect(
-    untilFirstScreen,
-    `the first screen came after ${untilFirstScreen} ms — the start is sitting in front of the dead-man again`,
-  ).toBeLessThan(DEADMAN_MS);
+    heldCost,
+    `the held shelf cost the start ${heldCost} ms (${untilFirstScreen} ms against ${unheldStart} ms unheld) — the start is sitting in front of the dead-man again`,
+  ).toBeLessThan(DEADMAN_MS / 2);
 
   // And it is the app, in the chosen language: not the chooser, and not the
   // first-start vocabulary.
