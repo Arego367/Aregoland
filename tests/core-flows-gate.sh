@@ -1767,34 +1767,30 @@ SMOKE_TESTS=(
   #        ("Menschen und Geld kosten nichts", "Ein Monat kostet 1 EUR",
   #        "1 Punkt pro Aufgabe") — beide 0 von 5 rot.
   tests/no-price-claims.smoke.mjs
-  # LIVE-REGION (1745d, Card 0.1.13 / 0.1.64, **R5**) — eine Ansage, die beim
-  #        Erscheinen stumm bliebe, kommt nicht durch. Eine Live-Region wird nur
-  #        vorgelesen, wenn sie VOR ihrem Text im Baum steht. Am Syntaxbaum
-  #        (TypeScript-Compiler, nicht grep) werden die im Browser gefahrenen
-  #        stummen Bauformen gesucht: A bedingt eingehaengt (auch der saubere
-  #        Baustein per `&&` an der Aufrufstelle), C Zweige mit verschiedener
-  #        Wurzel, E Rolle am Ausdruck, F `return null` neben der Ansage.
-  #        Ansage-Bausteine findet der Lauf SELBST (Wurzel = LiveRegion oder
-  #        feste Live-Rolle) — ein neuer ist ohne Listen-Pflege mit drin.
-  #        Ausnahmen stehen an der Stelle: `live-region-ok: <Grund>`.
-  #        EICHUNG, bevor er ueber den Bestand spricht: 16 nachgebaute Faelle
-  #        (B/D gruen, A/C/E/F rot, Dialog/Bildschirm nicht rot, Ausnahme ohne
-  #        Grund rot) — sonst bricht er ab. Dazu einmalig an echten Staenden:
-  #        GuardianCertBanner vor 1657g → C; SpaceAnchorFailureNotice
-  #        (Handbau) → gruen; ganzer Stand f5a317a6 (vor dem Umbau) → 175 rot,
-  #        darunter jeder gefahrene Bruch aus 1745f (drei Banner F,
-  #        GuardianCertBanner C, FskLevelChoice A).
-  #        ERSTE FUNDE im umgestellten Bestand, in keiner Liste gewesen:
-  #        MissingMediaNotice (A) und SentDeviceHoldsList (F) — umgestellt.
-  #        WAS ER NICHT PRUEFT: Kaesten GANZ ohne Rolle (NoticeBox/StatusCard
-  #        nach einem Fehler) — am Quelltext nicht vom Erklaerkasten zu trennen,
-  #        und im Browser nur mit einer Abdeckung, die an der Fahrt haengt
-  #        (entschieden 1745bg). Stattdessen DECKEL auf ihre Zahl
-  #        (`DECKEL_OHNE_ROLLE`, 88 auf 05ab18f4): steigt sie → rot, hinsehen
-  #        (Ansage → LiveRegion, Erklaerkasten → Deckel hoch); faellt sie → rot,
-  #        Deckel senken. Geeicht: neuer Kasten → rot mit Stelle; ein Kasten
-  #        weniger → rot „senken"; Zaehler blind → Eichung rot. Grenze: ein
-  #        Tausch (einer raus, einer rein) bleibt gruen.
+  # LIVE-REGION (1745d, Card 0.1.13 / 0.1.64, **R5**) — an announcement that
+  #        would stay silent when it appears does not get through. A live
+  #        region is only read out if it stands in the tree BEFORE its text.
+  #        On the syntax tree (TypeScript compiler, not grep) the silent forms
+  #        driven in the browser are sought: A mounted conditionally (also the
+  #        clean building block via `&&` at the call site), C branches with a
+  #        different root, E role on an expression, F `return null` beside the
+  #        announcement. Announcement building blocks are found by the run
+  #        ITSELF (root = LiveRegion or a fixed live role) — a new one is in
+  #        without list upkeep. Exceptions stand at the place:
+  #        `live-region-ok: <reason>`.
+  #        CALIBRATION before it speaks about the stock: 16 rebuilt cases
+  #        (B/D green, A/C/E/F red, dialog/screen not red, exception without
+  #        reason red), 4 counting cases, and the ledger key must not hang on
+  #        the line — otherwise it aborts. Measured once on real states:
+  #        GuardianCertBanner before 1657g → C; SpaceAnchorFailureNotice
+  #        (hand-built) → green; whole state f5a317a6 (before the rebuild) →
+  #        175 red, among them every break driven in 1745f.
+  #        WHAT IS NOT IN HERE (2238): the roleless boxes (NoticeBox/StatusCard
+  #        mounted conditionally without an announcement above). Their count
+  #        measures no defect, and as a cap here it stopped delivery for a
+  #        ledger entry — once because the number FELL. They stand in
+  #        tests/live-region-roleless.ledger.json and are checked with
+  #        `--ledger` in the maintenance loop; this run only prints the count.
   tests/live-region-guard.smoke.mjs
   # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
   #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).

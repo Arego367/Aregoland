@@ -35,35 +35,42 @@
 //   E  `role`/`aria-live` einer Ansage hängt an einem Ausdruck — die Rolle
 //      wird am stehenden Knoten umgeschaltet.
 //
-// ── Was er NICHT prüft — die Grenze, und der Deckel daneben ─────────────────
+// ── What it does NOT check — the boundary, and the ledger beside it ───────
 //
-// **Er prüft das Markup, nicht Text ohne Rolle.** Ein `NoticeBox`, eine
-// `StatusCard` oder ein selbstgebauter Kasten, der nach einem Fehler dazukommt,
-// trägt kein Merkmal: am Quelltext ist er nicht von einem Erklärkasten zu
-// unterscheiden, der beim Öffnen schon dasteht. Die Wirkungsfrage („kommt Text
-// dazu, den niemand angesagt bekommt?") wäre nur im Browser zu messen — und dort
-// mit einer Abdeckung, die an der Fahrt hängt: ein grüner Lauf sähe genauso aus,
-// wenn er die halbe App nie besucht hätte. Darum ist sie bewusst nicht im Gate
-// (entschieden in 1745bg).
+// **It checks markup, not text without a role.** A `NoticeBox`, a `StatusCard`
+// or a hand-built box that appears after an error carries no mark: in source it
+// cannot be told apart from an explain-box that is already there on opening.
+// The effect question („does text appear that nobody gets announced?") could
+// only be measured in the browser, with a coverage that hangs on the drive —
+// a green run would look the same had it never visited half the app. So it is
+// deliberately not in the gate (decided in 1745bg).
 //
-// **Stattdessen steht ein DECKEL auf der Zahl** dieser Kästen
-// (`DECKEL_OHNE_ROLLE` unten: bedingt eingehängte `NoticeBox`/`StatusCard`
-// ohne Ansage darüber). Der Bestand ist gemessen und benannt; ungedeckt wäre
-// die Zukunft. Steigt die Zahl, wird der Lauf rot — nicht als Urteil, sondern
-// damit jeder neue Kasten ohne Rolle eine bewusste Entscheidung wird: ist die
-// neue Stelle eine Ansage (kommt sie nach einer Handlung oder im Hintergrund
-// dazu), gehört ein `LiveRegion` darum; ist sie ein Erklärkasten, der beim
-// Öffnen dasteht, geht der Deckel um eins hoch. Fällt die Zahl, wird der Lauf
-// ebenfalls rot und verlangt, den Deckel zu senken — sonst wüchse stillschweigend
-// Luft hinein, in die der nächste Kasten ungesehen passt.
+// **Instead every such place stands in a LEDGER** —
+// `tests/live-region-roleless.ledger.json`: one entry per conditionally mounted
+// `NoticeBox`/`StatusCard` without an announcement above it, each with the
+// decision and its reason in prose (`why`). The ledger forces a human look at
+// every new box: is it an announcement (it appears after an action or in the
+// background while the person is already on the page) → a `LiveRegion` around
+// it; is it an explain-box that stands there on opening → an entry with its
+// reason.
 //
-// **Die Grenze des Deckels:** er zählt, er vergleicht nicht. Wer im selben Zug
-// einen Kasten entfernt und einen neuen einfügt, bleibt bei derselben Zahl und
-// grün. Und zwei Plätze, die gleichzeitig je einen Kasten hinzufügen, heben den
-// Deckel beide auf dieselbe Zahl — nach dem Zusammenführen wird der Lauf rot und
-// verlangt einen Schritt mehr. Beides ist hingenommen; eine Liste jeder
-// einzelnen Stelle wäre genauer und würde bei jeder Umformulierung rot.
-// Die handgebauten Kästen bewacht außerdem 1765c von der anderen Seite.
+// **The ledger is checked in the maintenance loop, NOT in the gate** (2238).
+// It measures no accessibility defect — it is a bookkeeping device whose
+// resolution needs a human judgement, and as a cap in the gate it stopped
+// everybody's delivery for a ledger entry, once because the number FELL. So:
+// the gate run (no switch) judges the exact forms only and prints the count as
+// information; `--ledger` compares the tree against the ledger and exits 1 on
+// any move, in both directions, naming the places that are NEW or GONE — not
+// all of them. Where that runs and who reads it: `Work/Maintenance-Loop.md`.
+//
+// **An entry is keyed by its file and its own source, never by its line**
+// (2238d): a commit that inserts lines above a box shifts every line number
+// below, and a `file:line` ledger then reported 8 candidates where 1 was new.
+// The key is a hash of the box's source with whitespace collapsed — so a box
+// that is only moved stays the same entry, and a box that is reworded shows up
+// as one gone and one new, which is exactly the look it needs.
+//
+// The hand-built boxes are additionally guarded by 1765c from the other side.
 //
 // ── Ausnahmen stehen an der Stelle, nicht hier ──────────────────────────────
 //
@@ -87,6 +94,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -96,24 +104,9 @@ const MARKER = 'live-region-ok:';
 const MARKER_REASON_MIN = 20;
 const MARKER_LOOKBACK = 6;
 
-/**
- * Der Deckel: so viele bedingt eingehängte `NoticeBox`/`StatusCard` OHNE Ansage
- * darüber gibt es im Bestand (gemessen auf 2daaa5d2 plus Rückhol-Frage). Nur bewusst ändern — siehe
- * „Was er NICHT prüft" im Kopf. Hoch: die neue Stelle ist ein Erklärkasten, der
- * beim Öffnen dasteht. Runter: die Zahl ist gefallen.
- *
- * 85 -> 86 (1979ag, `FamilyTab.tsx` Stufen-Bitte): der Kasten sagt dem Verwalter
- * VOR seiner Antwort, was „Erlauben" weggibt und was bleibt. Er kommt nicht nach
- * einer Handlung dazu, sondern steht mit seiner Karte schon da und weicht nach
- * der Antwort der Quittung — also ein Erklärkasten, keine Ansage. Dieselbe
- * Bauform steht in derselben Karte schon einmal (`parentInboxSelfDetermined`).
- *
- * 86 -> 87 (2099b, `RescueBeforeWipeDialog.tsx` Cloud-Sicherung): ob eine
- * Cloud-Sicherung besteht, wird einmal beim Öffnen gelesen und ändert sich im
- * stehenden Dialog nicht — ein Erklärkasten. Die Bestätigung nach dem Sichern
- * im selben Dialog ist eine Ansage und steht im `LiveRegion` (2304).
- */
-const DECKEL_OHNE_ROLLE = 87;
+/** The ledger of roleless boxes — see „What it does NOT check" in the head. */
+const LEDGER = path.join(ROOT, 'tests', 'live-region-roleless.ledger.json');
+const WHY_MIN = 20;
 
 // ── Hilfen am Baum ───────────────────────────────────────────────────────────
 
@@ -351,7 +344,16 @@ function analyse(text, fileName, frames) {
 function breite(text, fileName, frames) {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const stellen = [];
-  const merke = (node) => stellen.push(`${fileName}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`);
+  // Position-independent key (2238d): the box's own source, whitespace collapsed.
+  const merke = (node) => {
+    const source = node.getText(sf).replace(/\s+/g, ' ').trim();
+    stellen.push({
+      file: fileName,
+      line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+      key: createHash('sha1').update(source).digest('hex').slice(0, 12),
+      snippet: source.length > 140 ? source.slice(0, 139) + '…' : source,
+    });
+  };
   const insideFrame = (node) => {
     for (let p = node.parent; p; p = p.parent) {
       const o = openingOf(p);
@@ -461,10 +463,10 @@ const FIXTURES = [
 ];
 
 /**
- * Eichung des Zählers unter dem Deckel — in beide Richtungen: was zählen muss,
- * zählt; was nicht zählen darf (steht im Rahmen, steht unbedingt, ist eine
- * Ansage mit Rolle), zählt nicht. Ohne das wäre ein Deckel auf einem Zähler, der
- * nie zählt, immer grün.
+ * Calibration of the counter under the ledger — both directions: what must
+ * count, counts; what must not (inside a frame, mounted unconditionally, an
+ * announcement with a role) does not. Without it a ledger over a counter that
+ * never counts would always be green.
  */
 const ZAEHL_FIXTURES = [
   { name: 'bedingte NoticeBox ohne Rahmen', expect: 1, code: `
@@ -483,6 +485,17 @@ function eichen() {
     const frames = new Set(['LiveRegion']);
     const got = breite(f.code, 'fixture.tsx', frames).length;
     if (got !== f.expect) fehler.push(`Zähler — ${f.name}: erwartet ${f.expect}, gezählt ${got}`);
+  }
+  // The key must not hang on the line (2238d): the same box with lines inserted
+  // above keeps its key, and a second box beside it gets a key of its own.
+  {
+    const box = ZAEHL_FIXTURES[0].code;
+    const k = (code) => breite(code, 'fixture.tsx', new Set(['LiveRegion'])).map((x) => x.key);
+    const [before] = k(box);
+    const [after] = k('// inserted\n// above\n\n' + box);
+    if (!before || before !== after) fehler.push(`Ledger key — shifted lines: ${before} became ${after}, the key hangs on the position`);
+    const two = k(box + '\n' + box.replace('danger', 'info'));
+    if (two.length !== 2 || two[0] === two[1]) fehler.push(`Ledger key — two different boxes must give two keys, got [${two.join(', ')}]`);
   }
   for (const f of FIXTURES) {
     const frames = new Set(['LiveRegion']);
@@ -519,7 +532,10 @@ console.log(`✓ Eichung: ${FIXTURES.length} nachgebaute Fälle und ${ZAEHL_FIXT
 // `--wurzel <ordner>`: einen ANDEREN Baum prüfen (z. B. einen alten Stand aus
 // `git archive`) — für die Eichung an echten Dateien, nicht fürs Gate.
 const wurzelArg = process.argv.indexOf('--wurzel');
-const files = tsxFiles(wurzelArg > 0 ? path.resolve(process.argv[wurzelArg + 1]) : SRC);
+const srcRoot = wurzelArg > 0 ? path.resolve(process.argv[wurzelArg + 1]) : SRC;
+// Paths relative to the tree's own root (`src/…`), so two trees compare line by line.
+const treeRoot = path.dirname(srcRoot);
+const files = tsxFiles(srcRoot);
 const texts = new Map(files.map((f) => [f, fs.readFileSync(f, 'utf8')]));
 const frames = new Set(['LiveRegion']);
 for (const [f, t] of texts) discoverFrames(ts.createSourceFile(f, t, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), frames);
@@ -536,7 +552,7 @@ console.log(`✓ Anker: ${frames.size} Ansage-Bausteine erkannt (${[...frames].s
 let alle = [];
 let ausnahmen = [];
 for (const [f, t] of texts) {
-  const rel = path.relative(ROOT, f);
+  const rel = path.relative(treeRoot, f);
   const { findings, exempted } = analyse(t, rel, frames);
   alle.push(...findings);
   ausnahmen.push(...exempted);
@@ -544,46 +560,12 @@ for (const [f, t] of texts) {
 console.log(`  ${texts.size} Dateien geprüft, ${ausnahmen.length} begründete Ausnahmen an der Stelle`);
 
 const ohneRolle = [];
-for (const [f, t] of texts) ohneRolle.push(...breite(t, path.relative(ROOT, f), frames));
-console.log(`  ${ohneRolle.length} bedingt eingehängte NoticeBox/StatusCard ohne Ansage darüber (Deckel ${DECKEL_OHNE_ROLLE})`);
-if (process.argv.includes('--breite')) for (const st of ohneRolle) console.log(`  (ohne Rolle) ${st}`);
+for (const [f, t] of texts) ohneRolle.push(...breite(t, path.relative(treeRoot, f), frames));
+console.log(`  ${ohneRolle.length} conditionally mounted NoticeBox/StatusCard without an announcement above — not judged here; the ledger is checked in maintenance (--ledger)`);
+if (process.argv.includes('--breite')) for (const st of ohneRolle) console.log(`  (ohne Rolle) ${st.file}:${st.line} [${st.key}] ${st.snippet}`);
 if (process.argv.includes('--ausnahmen')) for (const a of ausnahmen) console.log(`  (ok) ${a.file}:${a.line} ${a.form} — ${a.what}`);
 
 let rot = false;
-
-/** Die Stellen in Dateien, die gegenüber dem Stamm geändert sind — wo die neue Stelle am ehesten liegt. */
-function geaenderteStellen(stellen) {
-  try {
-    const basis = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    const namen = new Set([
-      ...execFileSync('git', ['diff', '--name-only', basis], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n'),
-      ...execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n'),
-    ].filter(Boolean));
-    const treffer = stellen.filter((st) => namen.has(st.slice(0, st.lastIndexOf(':'))));
-    return treffer.length ? treffer : null;
-  } catch {
-    return null;
-  }
-}
-
-if (wurzelArg < 0 && ohneRolle.length > DECKEL_OHNE_ROLLE) {
-  rot = true;
-  console.error(`✗ Deckel überschritten: ${ohneRolle.length} bedingt eingehängte NoticeBox/StatusCard ohne Ansage darüber, Deckel ${DECKEL_OHNE_ROLLE}.`);
-  console.error('  Eine neue Stelle ist dazugekommen. Sieh sie an:');
-  console.error('   • Kommt der Kasten nach einer Handlung oder im Hintergrund dazu, während der Mensch schon');
-  console.error('     auf der Seite steht? Dann ist er eine Ansage → `LiveRegion` darum (0.1.64), der Deckel bleibt.');
-  console.error('   • Steht er beim Öffnen der Ansicht schon da (ein Erklärkasten)? Dann DECKEL_OHNE_ROLLE');
-  console.error(`     in tests/live-region-guard.smoke.mjs auf ${ohneRolle.length} setzen.`);
-  const kandidaten = geaenderteStellen(ohneRolle);
-  console.error(kandidaten ? '  Stellen in geänderten Dateien:' : '  Alle Stellen (geänderte Dateien nicht ermittelbar):');
-  for (const st of kandidaten ?? ohneRolle) console.error(`    ${st}`);
-}
-if (wurzelArg < 0 && ohneRolle.length < DECKEL_OHNE_ROLLE) {
-  rot = true;
-  console.error(`✗ Deckel zu hoch: nur noch ${ohneRolle.length} bedingt eingehängte NoticeBox/StatusCard ohne Ansage darüber, Deckel ${DECKEL_OHNE_ROLLE}.`);
-  console.error(`  DECKEL_OHNE_ROLLE in tests/live-region-guard.smoke.mjs auf ${ohneRolle.length} senken — sonst passt der nächste`);
-  console.error('  Kasten ungesehen in die Luft, die hier frei geworden ist.');
-}
 
 if (alle.length) {
   console.error(`✗ ${alle.length} Ansage(n), die beim Erscheinen stumm bleiben (Card 0.1.13 / 0.1.64):`);
@@ -595,5 +577,77 @@ if (alle.length) {
 } else {
   console.log('✓ keine Ansage, die beim Erscheinen stumm bleibt');
 }
+
+// ── Ledger (maintenance only — never in the gate, 2238) ─────────────────────
+
+/** Which state of the code was measured — the shared checkout can be days old. */
+function treeState(dir) {
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    const head = git('rev-parse', '--short=8', 'HEAD');
+    const date = git('log', '-1', '--format=%cI', 'HEAD');
+    const dirty = git('status', '--porcelain', '--', 'src').length > 0;
+    return `${head} (${date})${dirty ? ' plus uncommitted changes under src/' : ''}`;
+  } catch {
+    return 'not a git tree — commit unknown';
+  }
+}
+
+function checkLedger() {
+  let ledger;
+  try {
+    ledger = JSON.parse(fs.readFileSync(LEDGER, 'utf8'));
+  } catch (e) {
+    console.error(`✗ Ledger unreadable: ${path.relative(ROOT, LEDGER)} — ${e.message}`);
+    return false;
+  }
+  const entries = Array.isArray(ledger.entries) ? ledger.entries : [];
+  console.log(`  Compared: tree ${wurzelArg > 0 ? srcRoot : treeState(ROOT)}`);
+  console.log(`       against ledger ${path.relative(ROOT, LEDGER)} (${entries.length} entries, last written against ${ledger.measuredAt ?? 'unknown'})`);
+
+  const bad = entries.filter((e) => typeof e.why !== 'string' || e.why.trim().length < WHY_MIN);
+  // Multiset by file + key: the same box twice in one file needs two entries.
+  const pool = new Map();
+  for (const e of entries) {
+    const id = `${e.file}\u0000${e.key}`;
+    pool.set(id, [...(pool.get(id) ?? []), e]);
+  }
+  const added = [];
+  for (const st of ohneRolle) {
+    const id = `${st.file}\u0000${st.key}`;
+    const left = pool.get(id);
+    if (left?.length) { left.shift(); continue; }
+    added.push(st);
+  }
+  const gone = [...pool.values()].flat();
+
+  if (!added.length && !gone.length && !bad.length) {
+    console.log(`✓ Ledger holds: ${ohneRolle.length} places, every one recorded with its reason`);
+    return true;
+  }
+  if (bad.length) {
+    console.error(`✗ ${bad.length} ledger entr${bad.length === 1 ? 'y has' : 'ies have'} no reason of at least ${WHY_MIN} characters (\`why\`):`);
+    for (const e of bad) console.error(`    ${e.file} [${e.key}] ${e.snippet ?? ''}`);
+  }
+  if (added.length) {
+    console.error(`✗ ${added.length} NEW conditionally mounted NoticeBox/StatusCard without an announcement above:`);
+    for (const st of added) console.error(`    ${st.file}:${st.line} [${st.key}] ${st.snippet}`);
+    console.error('  Look at each one:');
+    console.error('   • Does the box appear after an action or in the background, while the person is already on');
+    console.error('     the page? Then it is an announcement → a `LiveRegion` around it (0.1.64); no ledger entry.');
+    console.error('   • Does it stand there when the view opens (an explain-box)? Then add its entry to');
+    console.error(`     ${path.relative(ROOT, LEDGER)} → "entries", with the reason in prose:`);
+    for (const st of added) console.error(`       ${JSON.stringify({ file: st.file, key: st.key, snippet: st.snippet, why: '<why this is an explain-box, not an announcement>' })}`);
+  }
+  if (gone.length) {
+    console.error(`✗ ${gone.length} ledger entr${gone.length === 1 ? 'y no longer matches' : 'ies no longer match'} a place in the code — removed, framed, or reworded:`);
+    for (const e of gone) console.error(`    ${e.file} [${e.key}] ${e.snippet ?? ''}`);
+    console.error(`  Remove these entries from ${path.relative(ROOT, LEDGER)}. If one of them was only reworded, it`);
+    console.error('  also appears above as NEW — carry its `why` over to the new key instead of deciding afresh.');
+  }
+  console.error(`  Afterwards set "measuredAt" in the ledger to the commit you measured. The count now: ${ohneRolle.length}, the ledger: ${entries.length}.`);
+  return false;
+}
+
 if (rot) process.exit(1);
-if (wurzelArg < 0) console.log(`✓ Deckel hält: ${ohneRolle.length} von ${DECKEL_OHNE_ROLLE}`);
+if (process.argv.includes('--ledger') && !checkLedger()) process.exit(1);
