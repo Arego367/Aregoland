@@ -1,0 +1,164 @@
+name: Nachbau-Wächter — ergibt derselbe Commit dieselben Bytes?
+
+# Deckblatt 1398 (S8). Was wir ausliefern, muss nachbaubar sein — Byte fuer Byte.
+# Deckblatt 985 hat die Systemuhr aus dem Buendel genommen; nichts hielt sie
+# draussen. Ein `new Date()`, ein absoluter Pfad oder eine Zeitzone, die wieder
+# ins Buendel rutscht, fiele niemandem auf, bis ein Dritter nachbaut und es nicht
+# hinbekommt.
+#
+# Dieser Waechter baut darum einmal am Tag den Commit, der WIRKLICH ausgeliefert
+# ist, frisch nach (scripts/nachbau.sh --variieren: frischer Klon, andere Uhr,
+# andere Zeitzone, andere Sprache, anderer Pfad) und haelt den Fingerabdruck
+# gegen den ausgelieferten — fuer beide Ziele. Weicht er ab, wird es rot und ein
+# Ticket geht auf. Stimmt er, schweigt er.
+#
+# Warum hier und nicht im Deploy-Gate: dort kostete es jeden Push einen dritten
+# Bau unter dem geteilten Build-Lock, und ein Rueckfall ist kein Grund, eine
+# Auslieferung anzuhalten — das ausgelieferte Buendel ist ja richtig, es ist nur
+# nicht nachbaubar. Neben dem Weg, einmal am Tag, faellt es spaetestens nach
+# 24 h auf. Warum nicht als Cron auf den Maschinen: dieselbe Begruendung wie beim
+# Deploy-Waechter — hier laeuft alles mit den Mitteln, die die anderen Workflows
+# schon benutzen (P2), und steht vollstaendig im Repo.
+#
+# Kein Build-Lock: gebaut wird in einer eigenen Stufe (/root/nachbau/stufe), nicht
+# in /root/Aregoland, und der Runner nimmt nur EINEN Job gleichzeitig — ein Gate
+# oder Deploy laeuft also nicht daneben.
+
+on:
+  # 03:53 UTC — nachts, weg von :09/:39 (Deploy-Waechter) und :17 (SSH-Flut-Waechter).
+  schedule:
+    - cron: '53 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: nachbau-waechter
+  cancel-in-progress: false
+
+jobs:
+  waechter:
+    runs-on: ubuntu-latest
+    # Zwei Nachbauten (dev und app auf verschiedenen Commits) je ~90 s plus
+    # Wiederholungen gegen den SSH-Flood. Harte Schranke, weil der Job den
+    # einzigen Runner-Platz belegt.
+    timeout-minutes: 40
+    steps:
+      # Pflicht: die Skripte SIND der Job.
+      - name: Skripte holen
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .forgejo/scripts/
+            scripts/nachbau.sh
+            tests/nachbau-waechter-selftest.py
+
+      # Das Urteil muss seinen eigenen Test bestehen, bevor es urteilen darf —
+      # sonst koennte ein kaputtes Urteil still „gleich" sagen.
+      - name: Urteil selbst prüfen
+        run: python3 -B tests/nachbau-waechter-selftest.py
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          for host in "${{ secrets.SERVER_HOST }}" "${{ secrets.BUILD_HOST }}"; do
+            keyscan_ok=""
+            for i in 1 2 3 4 5; do
+              ssh-keyscan -p 1612 "$host" > /tmp/keyscan.out 2>/dev/null || true
+              if [ -s /tmp/keyscan.out ]; then cat /tmp/keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
+              echo "[setup-ssh] ssh-keyscan $host Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            done
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key von $host nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+          done
+          # SSH mit Wiederholung NUR vor der Anmeldung (Einbruchs-Flood auf 1612,
+          # Begruendung und Messwerte im Schritt „Setup SSH" von deploy.yml).
+          cat > ~/.ssh/nssh <<'NSSH'
+          #!/bin/bash
+          log=$(mktemp); attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 -o BatchMode=yes "$@"
+            rc=$?
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge 5 ] && break
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[nssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/5) — neuer Versuch in ${w}s…" >&2
+            sleep "$w"; attempt=$((attempt + 1))
+          done
+          cat "$log" >&2; rm -f "$log"; exit "$rc"
+          NSSH
+          chmod +x ~/.ssh/nssh
+
+      # Nur lesen auf dem App-Server: ausgelieferter Commit und Fingerabdruck je Ziel.
+      - name: Ausgeliefertes messen
+        run: |
+          set -o pipefail
+          ~/.ssh/nssh "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" 'bash -s' \
+            < .forgejo/scripts/nachbau-measure.sh > /tmp/nachbau-messung.txt
+          grep '^ausgeliefert ' /tmp/nachbau-messung.txt
+          python3 .forgejo/scripts/nachbau-waechter.py --commits /tmp/nachbau-messung.txt > /tmp/nachbau-commits.txt
+          echo "[nachbau] nachzubauen: $(tr '\n' ' ' < /tmp/nachbau-commits.txt)"
+
+      # Je ausgeliefertem Commit ein frischer, variierter Nachbau auf dem Bau-Server.
+      # Das Skript wird erst vollstaendig hinuebergelegt und dann mit </dev/null
+      # gestartet — per `bash -s` koennte ein Kindprozess (git, pnpm) den Rest des
+      # Skripts vom selben stdin wegessen.
+      - name: Auf dem Bau-Server nachbauen
+        run: |
+          set -o pipefail
+          n=0
+          while read -r commit; do
+            n=$((n + 1))
+            ~/.ssh/nssh "${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }}" "
+              set -e
+              mkdir -p /root/nachbau
+              cat > /root/nachbau/nachbau.sh
+              timeout -k 60s 900s bash /root/nachbau/nachbau.sh $commit /root/nachbau/stufe --variieren </dev/null
+              sed 's/^/datei /' /root/nachbau/stufe/dateien.sha256
+              # Das Buendel bleibt fuer die Diagnose liegen, die Pakete (~500 MB) nicht.
+              rm -rf /root/nachbau/stufe/src/node_modules
+            " < scripts/nachbau.sh | tee "/tmp/nachbau-$n.txt" | grep -v '^datei '
+            [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
+          done < /tmp/nachbau-commits.txt
+
+      - name: Urteilen und nur bei Befund melden
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          # Ein stehender Befund soll nicht jeden Tag einen Kommentar anhaengen —
+          # die KZ macht aus jedem Kommentar einen neuen Developer-Schritt.
+          REPORT_ONLY_NEW: '1'
+        run: |
+          set +e
+          python3 .forgejo/scripts/nachbau-waechter.py /tmp/nachbau-messung.txt /tmp/nachbau-[0-9]*.txt
+          urteil=$?
+          case "$urteil" in
+            0) echo "[nachbau] Ausgeliefertes Bündel ist nachbaubar — keine Meldung."; exit 0 ;;
+            1) echo "[nachbau] Befund — Meldung wird angelegt."
+               python3 .forgejo/scripts/report-failure.py /tmp/issue.json
+               # Rot, damit der Lauf auch in der Liste als Abweichung steht.
+               exit 1 ;;
+            *) echo "[nachbau] Messung unbrauchbar — der Fehler-Zweig meldet das."; exit 1 ;;
+          esac
+
+      # Ein blinder Waechter meldet sich selbst — aber nicht doppelt: hat das
+      # Urteil schon gemeldet, liegt /tmp/issue.json mit dem Befund-Titel da.
+      - name: Wächter selbst gescheitert
+        if: failure()
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_ONLY_NEW: '1'
+        run: |
+          if grep -q '\[Nachbau-Failure\] Ausgeliefertes' /tmp/issue.json 2>/dev/null; then
+            echo "[nachbau] Befund ist schon gemeldet."; exit 0
+          fi
+          cat > /tmp/issue.json <<JSON
+          {"title": "[Nachbau-Failure] Der Nachbau-Wächter läuft nicht",
+           "body": "Der tägliche Nachbau-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob das ausgelieferte Bündel Byte für Byte nachbaubar ist (S8).\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Besteht das Urteil seinen Selbsttest? (\`tests/nachbau-waechter-selftest.py\`)\n* Kamen App- und Bau-Server ans Telefon? (SSH auf Port 1612)\n* Ist der Nachbau selbst gescheitert — Klon, \`pnpm install\`, \`vite build\`? Das Log steht im Schritt „Auf dem Bau-Server nachbauen“.\n\nHintergrund: \`0 App Module.md\` Card 0.24, \`REPRODUCE.md\` im Repo."}
+          JSON
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json || true
