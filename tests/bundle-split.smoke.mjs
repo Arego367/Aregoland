@@ -127,6 +127,9 @@ const statischeImporte = (inhalt) =>
     "OnboardingScreen",       // Erst-Einrichtung
     "UpdateRequiredScreen",   // Update-Zwang, immer gemountet
     "NativeUpdateRequiredScreen",
+    "AccountEndedScreen",     // Konto beendet (2099d): ersetzt beim Start die App und traegt
+                              // die Notfallhilfe (R3) samt Rettung (S15) — beides muss ohne
+                              // Netz stehen, ein fehlendes Stueck darf es nicht verschlucken
   ]);
   const statischeScreens = statischeImporte(app)
     .map((s) => s.split("/").pop())
