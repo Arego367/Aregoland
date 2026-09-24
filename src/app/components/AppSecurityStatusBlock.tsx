@@ -1,19 +1,22 @@
 /**
- * Sicherheits- und Versions-Statusblock fuer den Ueber-Screen (Aufgabe 1261d).
+ * Security and version status block for the About screen (task 1261d).
  *
- * Ersetzt die alte "App-Version"-Box im Aregoland-Official-Raum / Tab "Ueber".
- * Zeigt transparent — ohne Marketing-Sprache — den aktuellen Zustand der
- * Versions- und Sicherheits-Mechanik:
- *   * Channel (Live / Beta)
- *   * Bundle-Hash + Build-Datum
- *   * Bundle-Integritaet (geprueft / nicht erkannt) — aus bundle-integrity
- *   * letzte Version-Sync-Zeit
- *   * Bei Native zusaetzlich: Play-Integrity, Cert-Pinning, Root-Status,
- *     Hardware-Schluessel
+ * Replaces the old "App version" box in the Aregoland Official space, tab
+ * "About". Shows plainly — without marketing language — the current state of
+ * the version and security mechanics:
+ *   * channel (Live / Beta)
+ *   * app state (commit) + build date
+ *   * build ID (known / not recognized) — from bundle-integrity. It says only
+ *     that this build's commit is on the server's list of our builds, not that
+ *     the delivered files are unchanged; hence no "integrity" wording (1396e, S7).
+ *     Whether the content matches is checked from outside (card 2.9.4).
+ *   * last version sync time
+ *   * on native additionally: Play Integrity, cert pinning, root status,
+ *     hardware key
  *
- * Kein Auto-Refresh — der Block wird gerendert sobald der Tab geoeffnet
- * wird; der Version-Sync-Hook laeuft schon im Hintergrund via App.tsx und
- * triggert ein Re-Render wenn neue Daten kommen.
+ * No auto-refresh — the block renders as soon as the tab opens; the version
+ * sync hook already runs in the background via App.tsx and triggers a
+ * re-render when new data arrives.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -121,10 +124,10 @@ export function AppSecurityStatusBlock() {
               <ShieldAlert size={12} className="text-warning" aria-hidden="true" />
             )
           }
-          label={t("spaces.officialStatusBundle")}
+          label={t("spaces.officialStatusBuildId")}
           value={
             bundleStatus === "verified"
-              ? t("spaces.officialStatusBundleVerified")
+              ? t("spaces.officialStatusBuildIdKnown")
               : bundleStatus === "pending"
                 ? t("spaces.officialStatusBundlePending")
                 : t("spaces.officialStatusBundleUnknown")
@@ -152,7 +155,7 @@ export function AppSecurityStatusBlock() {
                   `serverHost()` nennt den Ort, von dem diese App wirklich kommt:
                   im Browser den eigenen Ursprung, in der eingebetteten Hülle
                   weiterhin `app.aregoland.eu`. */}
-              {t("spaces.officialStatusUnsigned", { domain: serverHost() })}
+              {t("spaces.officialStatusBuildUnknownHint", { domain: serverHost() })}
             </div>
           )}
         </LiveRegion>

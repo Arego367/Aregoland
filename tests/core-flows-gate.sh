@@ -601,6 +601,11 @@ node tests/smoke-fixed-wait-guard.mjs || phase0_rot $? $LINENO
 # ganze Regel richtig bleibt und trotzdem niemand sie ruft.
 python3 -B tests/deploy-watchdog-selftest.py || phase0_rot $? $LINENO
 
+# Urteil ueber den Arbeitsordner des App-Servers (1396d). Reine Rechnung mit
+# erfundener API-Antwort. Gemessen (25.09.2026): 13 Pruefpunkte gruen; zwei
+# Mutationen (HEAD-Pruefung weg, main-gleiche Datei als fremd) je rot.
+python3 -B tests/worktree-foreign-selftest.py || phase0_rot $? $LINENO
+
 # Selbsttest der Deploy-SSH-Hilfe (Aufgabe 1360). Dieselbe Klasse wie die zwei
 # darueber: reine Rechen-Pruefung mit einer ssh-Attrappe, kein Netz, kein Server,
 # kein Browser.

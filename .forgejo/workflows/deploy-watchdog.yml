@@ -152,6 +152,11 @@ jobs:
           }
           : > /tmp/ssh-diagnose.txt
           rm -f /tmp/waechter-diagnose.txt
+          # Eine Verbindung, zwei Messungen: der ausgelieferte Stand und (1396d)
+          # der Arbeitsordner. Beide Skripte kommen aus DIESEM Checkout, nicht
+          # vom App-Server.
+          cat .forgejo/scripts/deploy-watchdog-measure.sh \
+              .forgejo/scripts/worktree-measure.sh > /tmp/messung.sh
 
           while :; do
             rest=$(( ENDE - $(date +%s) ))
@@ -177,7 +182,7 @@ jobs:
                  -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
                  -o ConnectTimeout=20 -o BatchMode=yes \
                  ${{ secrets.SERVER_USER }}@"$ZIEL_HOST" 'bash -s' \
-                 < .forgejo/scripts/deploy-watchdog-measure.sh > /tmp/geliefert.txt \
+                 < /tmp/messung.sh > /tmp/geliefert.txt \
                && grep -Eq '^frontend (app|dev) [0-9a-f]{40}$' /tmp/geliefert.txt; then
               ok=1; break
             else
@@ -267,6 +272,15 @@ jobs:
           REPORT_ONLY_NEW: '1'
           WATCHDOG_HOURS: '2'
         run: |
+          # 1396d: der Arbeitsordner des App-Servers — eine verfolgte Datei, die
+          # von main abweicht, raeumt der naechste Deploy sonst spurlos weg.
+          # ZUERST und fuer sich gemeldet: der Waechter darunter endet bei einer
+          # blinden Messung mit 1, und dieses Urteil soll davon nicht abhaengen.
+          python3 -B .forgejo/scripts/worktree-foreign.py /tmp/geliefert.txt \
+            /tmp/issue-arbeitsordner.json --ort waechter
+          if [ -f /tmp/issue-arbeitsordner.json ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
+          fi
           python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json \
             /tmp/issue-gate.json /tmp/issue-rueck.json
           # Drei getrennte Meldungen mit eigenem Titel: der Rueckstand, ein

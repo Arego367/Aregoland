@@ -54,6 +54,10 @@ export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root
 # still als Erfolg durch — eine Herabstufung, die niemand sieht (S6).
 readonly AUSGANG_OTA_UNSIGNIERT=90
 OTA_UNSIGNIERT=0
+# 1396b: dasselbe Ausgangs-Verhalten fuer die Pruefsummen-Liste. Ohne ihre
+# Unterschrift kann niemand von aussen belegen, dass das Ausgelieferte von uns
+# gebaut ist — auch das endet rot statt still.
+PRUEFSUMMEN_UNSIGNIERT=()
 
 MODE="full"
 ARGS=()
@@ -119,6 +123,53 @@ sign_shell_bundle() {
     tr -d '\n' < "$sig_path"   # .sig-Inhalt ist bereits base64 → direkt ins Feld
     rm -f "$sig_path"
   )
+}
+
+# 1396b: signierte Pruefsummen-Liste der Auslieferung. `SHA256SUMS` traegt die
+# SHA-256 JEDER Datei in dist-<ziel>/ im Format von `sha256sum` (Pfad relativ
+# zur Wurzel = Pfad in der URL), `SHA256SUMS.minisig` die minisign-Signatur
+# darueber — derselbe Schluessel und dasselbe Werkzeug wie beim Huellen-Bundle,
+# der oeffentliche Gegenpart steht in desktop/src-tauri/tauri.conf.json.
+# Den Commit bindet `build-commit.txt`, das selbst in der Liste steht.
+#
+# Beide Dateien werden MIT ausgeliefert: wer auf dem App-Server Wurzelrechte
+# hat, kann jede Datei und jeden Hash umschreiben, aber keine gueltige Signatur
+# erzeugen — der private Schluessel liegt nur auf dem Bau-Server. Pruefen kann
+# darum jeder: `minisign -Vm SHA256SUMS -p <pubkey>` und `sha256sum -c SHA256SUMS`.
+#
+# Ganz am Ende des Baus, nach version.json und den OTA-Archiven — damit steht
+# alles, was dieser Bau erzeugt, in der Liste. NICHT darin steht, was erst
+# danach dazukommt: `build-run.txt` (Lauf-Nummer, deploy.yml) und `nest/`
+# (auf dem App-Server platziert, scripts/publish-nest-installer.sh).
+write_signed_checksums() {
+  local suffix="$1" out_dir="$2"
+  local sums="$out_dir/SHA256SUMS"
+  local tmp_sums
+  rm -f "$sums" "$sums.minisig"
+  # Ausserhalb von out_dir schreiben — sonst stuende die halbe Liste in sich selbst.
+  tmp_sums="$(mktemp)"
+  (
+    cd "$out_dir"
+    find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum \
+      | sed -E 's#^(\\?[0-9a-f]{64})  \./#\1  #'
+  ) > "$tmp_sums"
+  mv "$tmp_sums" "$sums"
+  chmod 644 "$sums"
+  echo "  ✓ SHA256SUMS: $(wc -l < "$sums") Dateien"
+
+  local sig=""
+  if [[ -f "$SCRIPT_DIR/secrets/tauri-signing.env" ]] \
+     && sig="$(sign_shell_bundle "$SCRIPT_DIR/secrets/tauri-signing.env" "$sums")" \
+     && [[ -n "$sig" ]] \
+     && printf '%s' "$sig" | base64 -d > "$sums.minisig" 2>/dev/null \
+     && [[ -s "$sums.minisig" ]]; then
+    chmod 644 "$sums.minisig"
+    echo "  ✓ SHA256SUMS signiert"
+  else
+    rm -f "$sums.minisig"
+    PRUEFSUMMEN_UNSIGNIERT+=("$suffix")
+    echo "  ⚠ SHA256SUMS NICHT signiert (kein Schlüssel/Fehler)"
+  fi
 }
 
 # Baut einmal nach dist/, verschiebt dann nach dist-$suffix/. Vite hat keinen
@@ -242,6 +293,8 @@ JSON
 JSON
   fi
 
+  write_signed_checksums "$suffix" "$out_dir"
+
   echo "  ✓ Build $suffix abgeschlossen"
 }
 
@@ -331,7 +384,18 @@ run_target() {
 # ENDE — nach dem Ausliefern, nie davor — mit eigenem Ausgang enden, damit der
 # Aufrufer daraus eine Meldung machen kann.
 ota_abschluss() {
-  [[ "$OTA_UNSIGNIERT" -eq 1 ]] || return 0
+  [[ "$OTA_UNSIGNIERT" -eq 1 || ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]] || return 0
+  if [[ ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]]; then
+    {
+      echo ""
+      echo "✗ SHA256SUMS ist UNSIGNIERT geblieben (dist-${PRUEFSUMMEN_UNSIGNIERT[*]})."
+      echo "  Ohne die Unterschrift kann niemand von außen belegen, dass das Ausgelieferte"
+      echo "  von uns gebaut ist — der Abgleich von außen meldet diesen Stand als unbelegt."
+      echo "  Ursache: secrets/tauri-signing.env fehlt auf dieser Maschine, oder das Signieren"
+      echo "  selbst ist gescheitert (cargo tauri signer)."
+    } >&2
+  fi
+  [[ "$OTA_UNSIGNIERT" -eq 1 ]] || exit "$AUSGANG_OTA_UNSIGNIERT"
   {
     echo ""
     echo "✗ OTA-Hüllen-Bundle ist UNSIGNIERT geblieben ($TARGET)."

@@ -500,6 +500,30 @@ jobs:
           DSSH
           chmod +x ~/.ssh/dssh
 
+      # 1396d: Den Arbeitsordner des App-Servers festhalten, BEVOR der Reset
+      # darunter ihn wegraeumt. Eine verfolgte Datei, die dort jemand geaendert
+      # hat, ist nach `git reset --hard` spurlos weg — genau so verschwand
+      # `openFamily1`. Die Messung kommt aus DIESEM Checkout, das Urteil faellt
+      # hier gegen main aus der Forgejo-API; ein Fund wird ein Ticket samt Diff.
+      # Haelt den Deploy nie an: der Reset ist richtig, er soll nur nicht der
+      # Einzige sein, der es weiss. Ohne Lock — ein anderer Deploy, der
+      # dazwischen resettet, hat dieselbe Messung selbst gemacht.
+      - name: Arbeitsordner vor dem Reset festhalten
+        continue-on-error: true
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
+          ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
+            < .forgejo/scripts/worktree-measure.sh > /tmp/arbeitsordner.txt \
+            || echo "arbeitsordner-blind ssh-fehlgeschlagen" >> /tmp/arbeitsordner.txt
+          python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
+            /tmp/issue-arbeitsordner.json --ort deploy
+          if [ -f /tmp/issue-arbeitsordner.json ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
+          fi
+
       # ── Braucht die Oberflaeche einen Bau? Entschieden am AUSGELIEFERTEN Stand ──
       #
       # Aufgabe 1476. Vorher entschied das der Datei-Diff EINES Commits
@@ -1043,6 +1067,30 @@ jobs:
           DSSH
           chmod +x ~/.ssh/dssh
 
+      # 1396d: Den Arbeitsordner des App-Servers festhalten, BEVOR der Reset
+      # darunter ihn wegraeumt. Eine verfolgte Datei, die dort jemand geaendert
+      # hat, ist nach `git reset --hard` spurlos weg — genau so verschwand
+      # `openFamily1`. Die Messung kommt aus DIESEM Checkout, das Urteil faellt
+      # hier gegen main aus der Forgejo-API; ein Fund wird ein Ticket samt Diff.
+      # Haelt den Deploy nie an: der Reset ist richtig, er soll nur nicht der
+      # Einzige sein, der es weiss. Ohne Lock — ein anderer Deploy, der
+      # dazwischen resettet, hat dieselbe Messung selbst gemacht.
+      - name: Arbeitsordner vor dem Reset festhalten
+        continue-on-error: true
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
+          ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
+            < .forgejo/scripts/worktree-measure.sh > /tmp/arbeitsordner.txt \
+            || echo "arbeitsordner-blind ssh-fehlgeschlagen" >> /tmp/arbeitsordner.txt
+          python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
+            /tmp/issue-arbeitsordner.json --ort deploy
+          if [ -f /tmp/issue-arbeitsordner.json ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
+          fi
+
       # Der Not-/Hand-Weg: baut UND liefert auf einer Maschine aus. 900 s fuer den
       # Frontend-Teil gegen 48 s p95 / 106 s max (506 Laeufe des frueheren
       # Kombi-Schritts auf dieser Maschine). 1200 s fuers Signaling, weil dort ein
@@ -1133,6 +1181,9 @@ jobs:
               f"letzten unterschriebenen Stand stehen und holt nichts Neues mehr, bis wieder "
               f"auf dem Bau-Server gebaut wird. Auf den Geräten sieht man das nicht — es kommt "
               f"einfach nichts mehr an.\n\n"
+              f"**Ebenso unsigniert:** `SHA256SUMS` in `dist-app/` und `dist-dev/` (1396b). "
+              f"Ohne die Unterschrift belegt nichts von außen, dass das Ausgelieferte von uns "
+              f"gebaut ist — der Abgleich meldet diesen Stand als unbelegt.\n\n"
               f"**Ursache:** Auf dem App-Server liegt kein Signier-Schlüssel "
               f"(`secrets/tauri-signing.env`) — seit Aufgabe 1239 mit Absicht, er liegt nur "
               f"noch auf dem Bau-Server. Oder das Signieren selbst ist gescheitert; das steht "
