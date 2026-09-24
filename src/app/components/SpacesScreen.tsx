@@ -1,5 +1,5 @@
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
-import { useState, useMemo, useRef, useCallback, useEffect } from "react";
+import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect } from "react";
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -1134,6 +1134,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // dessen Sendung erst nach einem `await` scheiterte.
   const openChannelIdRef = useRef<string | null>(null);
   openChannelIdRef.current = openChannel?.id ?? null;
+  // 2134: The house the open channel belongs to — its room is
+  // `space-chat:<spaceId>:<channelId>`, so this is where a send really goes.
+  const openChannelSpaceIdRef = useRef<string | null>(null);
+  openChannelSpaceIdRef.current = openChannel?.spaceId ?? null;
   // 1684: The channel line rebuilds itself and therefore outlives the render it
   // was built in. A handler that reads `selectedSpace` out of its closure
   // answered from a state of an hour ago after the third rebuild — so the
@@ -7175,6 +7179,42 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setRecordingLost(false);
   };
 
+  // 2134: A CHANNEL STANDS ONLY WHILE ITS OWN HOUSE IS ON THE SCREEN.
+  //
+  // A house change arrives as a prop on the standing screen (a tapped
+  // notification sets the deep link; the screen is already `spaces`), and
+  // nothing cleared `openChannel` on it: the chats tab of house B rendered the
+  // channel of house A with a write field, its `canWrite` judged by B's roles,
+  // and what was typed there went to A's room. The line of A lived on and kept
+  // rebuilding in a house nobody was looking at (1684K). The same holds when
+  // the house content is blocked while a channel is open — the chats block
+  // leaves the screen, the channel and its line stayed.
+  //
+  // So the rule is not attached to each way of leaving, but to the state:
+  // whenever the open channel is not the one the screen can show, it is closed
+  // through the one grip (**S12**). A layout effect, so it runs before any
+  // passive effect of the same commit — a deep link that opens a channel of the
+  // NEW house (`pendingChannelOpenId`) therefore always comes after it and is
+  // never torn down by it.
+  // The house content is off the screen for this person: members of a
+  // suspended house (1168c) and everyone in a dead one (1097). The detail view
+  // reads its `spaceContentBlocked` from here, so the two cannot drift apart.
+  function spaceContentBlockedFor(space: Space): boolean {
+    const payStatus = effectiveSpacePayStatus(ensureSpacePayState(space));
+    const myRole = space.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
+    const payMemberBlocked = myRole !== "founder"
+      && (payStatus === "suspended" || payStatus === "deleted_pending");
+    return payMemberBlocked || isSpaceDead(space.id);
+  }
+  const channelOnScreen = !!openChannel
+    && view === "detail"
+    && !!selectedSpace
+    && openChannel.spaceId === selectedSpace.id
+    && !spaceContentBlockedFor(selectedSpace);
+  useLayoutEffect(() => {
+    if (openChannel && !channelOnScreen) handleCloseChannel();
+  }, [openChannel?.id, channelOnScreen]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /**
    * 1686: Steht die Kanal-Leitung so, dass eine Sendung wirklich hinausgeht?
    * Offen UND vom Relay in den Raum aufgenommen. Die Frage gehört an den
@@ -7183,7 +7223,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
    */
   const channelLineReady = () => {
     const ws = wsRef.current;
-    return !!ws && ws.readyState === WebSocket.OPEN && channelJoinedRef.current === ws;
+    return !!ws && ws.readyState === WebSocket.OPEN && channelJoinedRef.current === ws
+      // 2134: and the channel belongs to the house on the screen — the second
+      // bolt beside the teardown above, for the one render in between.
+      && openChannelSpaceIdRef.current === (selectedSpaceRef.current?.id ?? null);
   };
 
   /**
@@ -9547,17 +9590,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   if (view === "detail" && selectedSpace) {
     // 1168 Sub c: Mitglieder-Sperre — bei suspended/deleted_pending nicht-Gründer
     // sehen statt des Tab-Inhalts nur das Sperr-Overlay.
-    const spacePayState = ensureSpacePayState(selectedSpace);
-    const spacePayStatusEff = effectiveSpacePayStatus(spacePayState);
     const myDetailRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role ?? "guest";
-    const spacePayMemberBlocked = myDetailRole !== "founder"
-      && (spacePayStatusEff === "suspended" || spacePayStatusEff === "deleted_pending");
     // 1097: Der Gründer hat dieses Haus geschlossen — es ist tot. Kein Tab-Inhalt
     // mehr, für NIEMANDEN (auch nicht für einen Erben oder Admin): kein Chat,
     // kein Anruf, keine Beiträge, keine Mitglieder-Verwaltung. Stehen bleibt nur
     // die Todes-Anzeige mit dem Knopf, das Haus aus der eigenen Liste zu nehmen.
     const spaceDead = isSpaceDead(selectedSpace.id);
-    const spaceContentBlocked = spacePayMemberBlocked || spaceDead;
+    const spaceContentBlocked = spaceContentBlockedFor(selectedSpace);
     return (
       <>
       {/* 187k (Weg 2): „Mitglieder dieser Rolle" — öffnet zu einer Rolle die
@@ -11017,7 +11056,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               const channels = (selectedSpace.channels ?? []).filter(ch => canSeeChannel(myRoles, ch));
 
               // ── Open Channel View (Gruppen-Chat) ──
-              if (openChannel) {
+              // 2134: only a channel of THIS house — `canWrite` below is judged
+              // by this house's roles.
+              if (openChannel && channelOnScreen) {
                 // 187j: Schreibrecht aus JEDER Rolle (multi-role) — spiegelt canWriteChannel.
                 const canWrite = canWriteChannel(myRoles, openChannel);
                 // 1175c/819: Sender-Keys-Status fuer den Schluessel-Hinweis

@@ -9270,6 +9270,16 @@ PLAYWRIGHT_TESTS=(
   # Eigentums-Pruefung ganz raus -> 1 rot (die hand-gelegte Kennung kommt durch).
   # Ohne den zweiten waere das gruene Abweisen nichts wert.
   tests/ack-ownership.spec.ts
+  # A HOUSE CHANGE CLOSES THE OPEN CHANNEL (2134). Channel open in house A, a
+  # deep link to house B on the standing screen: house A's channel must not
+  # render in house B (it showed with a write field judged by B's roles and
+  # sent into A's room), and A's channel line must end instead of rebuilding in
+  # a house nobody looks at (1684K). Each test starts in the broken state.
+  # Measured before entering: 4 green. Counter-probe — the unfixed screen -> 3
+  # red (line, role half, blocked content), the send counter-probe stays green;
+  # only the teardown effect disabled -> 2 red (both line checks), the role half
+  # stays green because the render guard holds it on its own.
+  tests/t2134-house-change.spec.ts
   # ANRUF — Smoke (ein Kontext) + Edge-Cases + UI + Signal-Konvergenz
   tests/call-e2e.spec.ts
   tests/call-manager.spec.ts
