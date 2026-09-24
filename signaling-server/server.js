@@ -107,7 +107,7 @@
 import { totalmem } from 'node:os';
 import { createServer } from 'http';
 import { request as httpsRequest } from 'https';
-import { WebSocketServer, PreparedFrame, FanOutBudget } from './websocket-server.js';
+import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe, ladeFreigabeSchluessel } from './transfer-approval.js';
@@ -31186,10 +31186,30 @@ const RELAY_PEER_MAX = Number(process.env.RELAY_PEER_MAX) || 4 * WS_FRAME_MAX;
 const relayFanOut = new FanOutBudget({
   inFlightMax: RELAY_IN_FLIGHT_MAX, heldMax: RELAY_HELD_MAX, peerMax: RELAY_PEER_MAX,
 });
-console.log(`[relay] container ${Math.round(RELAY_CONTAINER_BYTES / 1048576)} MB → in flight ≤ ${Math.round(RELAY_IN_FLIGHT_MAX / 1048576)} MB, waiting ≤ ${Math.round(RELAY_HELD_MAX / 1048576)} MB, frame ≤ ${(WS_FRAME_MAX / 1048576).toFixed(1)} MB`);
+// 2320: what may be held of frames still ARRIVING, summed over every line —
+// `ReceiveBudget` in `websocket-server.js`. It comes out of the quarter left as
+// heap slack above: half of it, never less than two largest frames. A line
+// that would go past it is closed with 1013 and the reason. The last
+// `WS_FRAME_MAX` of it stays for small frames (≤ 64 KiB), so lines holding
+// large unfinished frames cannot cut everybody who sends a few bytes. At 2 GiB
+// (prod) 226 MiB — fifteen largest frames arriving at the same time.
+// MEASURED (2320, `server.js` in its own process under the prod cap, 2 GiB /
+// 2 cores, raw lines each announcing a 14 MiB frame and sending 13 MiB of it,
+// never finished, no login): 195 lines → server alive, 165 refused with 1013
+// and the reason, 15 held at a time (the heartbeat cuts a held line that
+// cannot answer its ping, and the next gets its place), peak 260 MB; then a
+// largest frame (14.47 MiB) on a fresh line arrives and is answered, peak
+// 303 MB. Bound taken out (env 10^15): OOM-killed after 154 lines.
+const RELAY_RECEIVING_MAX = Number(process.env.RELAY_RECEIVING_MAX)
+  || Math.max(2 * WS_FRAME_MAX, Math.floor(relayHeadroom / 8));
+const relayReceiving = new ReceiveBudget({
+  max: RELAY_RECEIVING_MAX,
+  reserve: Math.max(0, Math.min(WS_FRAME_MAX, RELAY_RECEIVING_MAX - WS_FRAME_MAX)),
+});
+console.log(`[relay] container ${Math.round(RELAY_CONTAINER_BYTES / 1048576)} MB → in flight ≤ ${Math.round(RELAY_IN_FLIGHT_MAX / 1048576)} MB, waiting ≤ ${Math.round(RELAY_HELD_MAX / 1048576)} MB, arriving ≤ ${Math.round(RELAY_RECEIVING_MAX / 1048576)} MB, frame ≤ ${(WS_FRAME_MAX / 1048576).toFixed(1)} MB`);
 
 // ── WebSocket Signaling + Presence ──────────────────────────────────────────
-const wss = new WebSocketServer({ server, maxPayload: WS_FRAME_MAX });
+const wss = new WebSocketServer({ server, maxPayload: WS_FRAME_MAX, receiveBudget: relayReceiving });
 
 // ── Aufgabe 1263c: WS-Heartbeat (30 s Ping/Pong + Stale-Cleanup) ────────────
 // Halb-offene TCP-Sockets (Mobile-Background, Netz-Abriss ohne RST, NAT-Timeout
@@ -34101,7 +34121,11 @@ wss.on('connection', (ws, req) => {
     }
   });
 
-  ws.on('error', () => ws.terminate());
+  // 2320: listening is enough — every error path closes the line by itself
+  // (`_fail` with its code and reason, a socket error at once). Terminating
+  // here destroyed the socket right behind the close frame and swallowed it:
+  // a refused line saw a bare reset instead of 1009/1013 and its reason.
+  ws.on('error', () => { /* the line closes itself */ });
 });
 
 // ── Server starten ───────────────────────────────────────────────────────────

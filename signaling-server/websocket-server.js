@@ -219,6 +219,55 @@ export class FanOutBudget {
   }
 }
 
+/**
+ * 2320: what the server may hold of frames still ARRIVING, summed over every
+ * line.
+ *
+ * THE FINDING. A line keeps what arrived of an unfinished frame until the rest
+ * comes (`_chunks`), up to `maxPayload` per line — and nothing bounded the sum.
+ * No login is needed for it: a frame is buffered before any `auth`. Measured
+ * (2320) under the prod cap of 2 GiB: 195 raw lines, each a frame header
+ * claiming 14 MiB and 13 MiB of it, never finished → the server OOM-killed,
+ * and with it every line of every person.
+ *
+ * THE BOUND. A line reserves the frame it is receiving the moment its header
+ * says how large it is — before the bytes are there, so what is refused never
+ * costs memory. It holds the reservation, plus the parts of a message split
+ * over several frames, until the message is whole or the line is gone. A
+ * frame that arrives within one read never reserves at all.
+ *
+ * WHAT IS REFUSED is the line whose reservation would take the sum above
+ * `max`: it is closed with 1013 and the reason (P14); its device reconnects
+ * and sends again. Lines holding more than `smallMax` may only use `max -
+ * reserve` — the last `reserve` bytes stay for small frames, so lines holding
+ * the budget with large frames do not cut every line that sends a few bytes.
+ */
+export class ReceiveBudget {
+  constructor({ max, reserve = 0, smallMax = 64 * 1024 }) {
+    this.max = max;
+    this.reserve = Math.min(reserve, max);
+    this.smallMax = smallMax;
+    /** Bytes reserved by all lines together. */
+    this.held = 0;
+  }
+
+  /**
+   * A line moves its reservation from `from` to `to` bytes.
+   * @returns `false` when it would take the sum above the bound — then
+   *          nothing changed.
+   */
+  move(from, to) {
+    const delta = to - from;
+    if (delta > 0) {
+      const limit = to > this.smallMax ? this.max - this.reserve : this.max;
+      if (this.held + delta > limit) return false;
+    }
+    this.held += delta;
+    if (this.held < 0) this.held = 0;
+    return true;
+  }
+}
+
 /** Die feste Kennung aus RFC 6455 §1.3 — sie macht den Handschlag fälschungssicher. */
 const HANDSHAKE_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -297,11 +346,14 @@ function frameNeed(buf) {
  * (`isAlive`, `_rooms`, …) direkt daranhängen kann.
  */
 export class WebSocketConnection extends EventEmitter {
-  constructor(socket, maxPayload) {
+  constructor(socket, maxPayload, receiveBudget = null) {
     super();
     this.socket = socket;
     this.readyState = OPEN;
     this.maxPayload = maxPayload;
+    // 2320: what this line holds of a message still arriving (`ReceiveBudget`).
+    this._receiveBudget = receiveBudget;
+    this._receiving = 0;
 
     this._pending = Buffer.alloc(0);
     // 2298: what arrived of the frame at the head, joined only once it is whole.
@@ -336,7 +388,7 @@ export class WebSocketConnection extends EventEmitter {
     socket.on('close', () => this._destroy());
     socket.on('end', () => this._destroy());
     socket.on('error', (err) => {
-      this.emit('error', err);
+      this._emitError(err);
       this._destroy();
     });
   }
@@ -492,11 +544,16 @@ export class WebSocketConnection extends EventEmitter {
     this._closeTimer.unref?.();
   }
 
+  /** 2320: an `error` nobody listens to is thrown — and takes every line down. */
+  _emitError(err) {
+    if (this.listenerCount('error') > 0) this.emit('error', err);
+  }
+
   _write(frame) {
     try {
       this.socket.write(frame);
     } catch (err) {
-      this.emit('error', err);
+      this._emitError(err);
       this._destroy();
     }
   }
@@ -518,7 +575,7 @@ export class WebSocketConnection extends EventEmitter {
     if (this.readyState === CLOSED) return;
     this._closeCode = code;
     this._closeReason = reason;
-    this.emit('error', new Error(`WebSocket-Protokollfehler ${code}: ${reason}`));
+    this._emitError(new Error(`WebSocket-Protokollfehler ${code}: ${reason}`));
     if (this.readyState === OPEN) {
       this.readyState = CLOSING;
       this._sendClose(code, reason);
@@ -538,6 +595,7 @@ export class WebSocketConnection extends EventEmitter {
     this.readyState = CLOSED;
     if (this._closeTimer) { clearTimeout(this._closeTimer); this._closeTimer = null; }
     try { this.socket.destroy(); } catch { /* schon weg */ }
+    this._releaseReceiving();
     if (schonZu) return;
     this._releaseAllCounted();
     this._fanOutBudget?.forget(this);
@@ -547,6 +605,7 @@ export class WebSocketConnection extends EventEmitter {
   /* ------------------------------------------------------------ Rahmen lesen */
 
   _onData(chunk) {
+    if (this._refused) return;
     // 2298: the pieces of a frame are joined ONCE, when it is whole. Joining
     // at every TCP chunk copied everything received so far each time —
     // quadratic: a 1 MB frame in 64 KB chunks left 8.5 MB behind, a frame of
@@ -572,6 +631,39 @@ export class WebSocketConnection extends EventEmitter {
       this._chunkBytes = this._pending.length;
     }
     this._pending = Buffer.alloc(0);
+    // 2320: what stays across reads — the frame at the head as its header
+    // announces it, and the parts of a split message — is reserved now.
+    const keep = (this._chunkBytes > 0 ? this._needBytes : 0) + this._fragmentLength;
+    if (!this._reserveReceiving(keep)) this._refuseReceiving();
+  }
+
+  /** 2320: move this line's reservation to `bytes`; `false` when refused. */
+  _reserveReceiving(bytes) {
+    if (!this._receiveBudget || bytes === this._receiving) return true;
+    if (!this._receiveBudget.move(this._receiving, bytes)) return false;
+    this._receiving = bytes;
+    return true;
+  }
+
+  _releaseReceiving() {
+    this._reserveReceiving(0);
+  }
+
+  /**
+   * 2320: the receive budget is full. What arrived is dropped, nothing more is
+   * read, and the line is closed with the reason — its device reconnects and
+   * sends again.
+   */
+  _refuseReceiving() {
+    this._refused = true;
+    this._chunks = [];
+    this._chunkBytes = 0;
+    this._fragments = [];
+    this._fragmentLength = 0;
+    this._fragmentOpcode = 0;
+    this._releaseReceiving();
+    try { this.socket.pause(); } catch { /* schon weg */ }
+    this._fail(1013, 'Server gerade voll, gleich erneut senden');
   }
 
   /** @returns wie viele Bytes verbraucht wurden, 0 wenn der Rahmen noch unvollständig ist. */
@@ -707,11 +799,12 @@ export class WebSocketConnection extends EventEmitter {
  * Upgrade-Anfragen WebSocket-Leitungen.
  */
 export class WebSocketServer extends EventEmitter {
-  constructor({ server, maxPayload = DEFAULT_MAX_PAYLOAD } = {}) {
+  constructor({ server, maxPayload = DEFAULT_MAX_PAYLOAD, receiveBudget = null } = {}) {
     super();
     if (!server) throw new Error('WebSocketServer braucht einen HTTP-Server');
     this.clients = new Set();
     this.maxPayload = maxPayload;
+    this.receiveBudget = receiveBudget;
     this._server = server;
     this._onUpgrade = (req, socket, head) => this._handleUpgrade(req, socket, head);
     server.on('upgrade', this._onUpgrade);
@@ -753,16 +846,21 @@ export class WebSocketServer extends EventEmitter {
     socket.setNoDelay(true);
     socket.setTimeout(0);
 
-    const ws = new WebSocketConnection(socket, this.maxPayload);
+    const ws = new WebSocketConnection(socket, this.maxPayload, this.receiveBudget);
     this.clients.add(ws);
     ws.on('close', () => this.clients.delete(ws));
+
+    this.emit('connection', ws, req);
 
     // Bytes, die schon mit der Upgrade-Anfrage hereinkamen, gehören bereits
     // zum WebSocket-Strom. Ohne diese Zeile ginge der erste Rahmen verloren,
     // wenn ein Client ihn direkt hinter den Handschlag hängt.
+    // 2320: read only AFTER `connection`, once the caller's listeners stand.
+    // Read before it, a protocol error in the first packet was an `error`
+    // event nobody listened to — thrown, and the whole server was gone (the
+    // 2320 rig: one raw line whose frame came with the handshake). A message
+    // in it was emitted before its `message` listener and lost.
     if (head && head.length > 0) ws._onData(head);
-
-    this.emit('connection', ws, req);
   }
 
   /** Alles zumachen — löst `close` aus (daran hängt der Heartbeat-Takt). */

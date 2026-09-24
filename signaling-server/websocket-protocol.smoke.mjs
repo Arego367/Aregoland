@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { connect as tcpConnect } from 'node:net';
 import { randomBytes, createHash } from 'node:crypto';
 
-import { WebSocketServer } from './websocket-server.js';
+import { WebSocketServer, ReceiveBudget } from './websocket-server.js';
 
 let pass = 0, fail = 0;
 const ok = (bedingung, name) => { bedingung ? pass++ : (fail++, console.error(`  FAIL: ${name}`)); };
@@ -407,6 +407,108 @@ for (const [name, bau, erwarteterCode] of [
   ok(await warteAuf(() => wss.clients.size === 0, 3000), 'nach dem Auflegen ist die eigene Buchführung leer');
   ok(await warteAuf(() => http._connections === vorher, 3000),
     `nach dem Auflegen ist auch der Socket wirklich weg (offen: ${http._connections}, erwartet ${vorher})`);
+}
+
+/* ===== 15. Was gerade ankommt, ist als Summe begrenzt (2320) ============= */
+{
+  // Der Fund: jede Leitung darf einen unfertigen Rahmen bis `maxPayload`
+  // halten, und nichts begrenzte die Summe — 195 Leitungen ohne Anmeldung
+  // brachten den Server unter 2 GiB zum OOM-Kill. Hier ein eigener Server mit
+  // kleinem Topf: 1,25 MiB, davon 440 KiB nur für kleine Rahmen — zwei große
+  // Rahmen passen, ein dritter nicht, und ein kleiner passt nur dank der Reserve.
+  const topf = new ReceiveBudget({ max: 1280 * 1024, reserve: 440 * 1024 });
+  const http2 = createServer((_req, res) => { res.writeHead(200); res.end('ok'); });
+  const wss2 = new WebSocketServer({ server: http2, maxPayload: 512 * 1024, receiveBudget: topf });
+  const angekommen = [];
+  wss2.on('connection', (ws) => {
+    ws.on('message', (raw) => { angekommen.push(raw.length); ws.send(`echo:${raw.length}`); });
+    ws.on('error', () => { /* 1013 ist hier erwartet */ });
+  });
+  await new Promise((res) => http2.listen(0, '127.0.0.1', res));
+  const P2 = http2.address().port;
+  const GROSS = 400 * 1024;
+  const RAHMEN = GROSS + 14; // Kopf mit 8-Byte-Länge und Maske
+  const halb = (f, n) => f.subarray(0, n);
+
+  const a = await openRaw(P2);
+  const fa = frame({ payload: Buffer.alloc(GROSS, 0x61) });
+  a.send(halb(fa, 100 * 1024));
+  ok(await warteAuf(() => topf.held === RAHMEN), `Topf: der angekündigte Rahmen ist reserviert, bevor er da ist (${topf.held})`);
+
+  const b = await openRaw(P2);
+  b.send(halb(frame({ payload: Buffer.alloc(GROSS, 0x62) }), 20));
+  ok(await warteAuf(() => topf.held === 2 * RAHMEN), 'Topf: zweite Leitung passt noch');
+
+  const c = await openRaw(P2);
+  c.send(halb(frame({ payload: Buffer.alloc(GROSS, 0x63) }), 20));
+  ok(await warteAuf(() => c.closeCode !== null), 'Topf: die dritte große Leitung wird geschlossen');
+  gleich(c.closeCode, 1013, 'Topf: mit 1013 „später erneut"');
+  const grund = c.frames.find((f) => f.opcode === 0x8)?.payload.subarray(2).toString('utf8');
+  ok(Boolean(grund) && grund.includes('voll'), `Topf: mit Grund (P14): ${JSON.stringify(grund)}`);
+  gleich(topf.held, 2 * RAHMEN, 'Topf: die Abgewiesene hält nichts');
+  ok(await warteAuf(() => c.geschlossen, 3000), 'Topf: die Abgewiesene wird gekappt');
+
+  // Voll für Große — ein kleiner Rahmen über zwei Pakete kommt trotzdem an.
+  const d = await openRaw(P2);
+  const fd = frame({ payload: Buffer.alloc(60 * 1024, 0x64) });
+  d.send(halb(fd, 5000));
+  ok(await warteAuf(() => topf.held === 2 * RAHMEN + fd.length), 'Topf: ein kleiner Rahmen nimmt die Reserve (für Große wäre kein Platz)');
+  d.send(fd.subarray(5000));
+  ok(await warteAuf(() => d.frames.some((f) => f.payload.toString() === `echo:${60 * 1024}`)), 'Topf: der kleine Rahmen kommt an, obwohl der Topf für Große voll ist');
+  gleich(d.closeCode, null, 'Topf: die kleine Leitung bleibt offen');
+
+  // Die erste Leitung macht fertig — ihre Reservierung ist frei.
+  a.send(fa.subarray(100 * 1024));
+  ok(await warteAuf(() => a.frames.some((f) => f.payload.toString() === `echo:${GROSS}`)), 'Topf: der gehaltene große Rahmen kommt ganz an');
+  ok(await warteAuf(() => topf.held === RAHMEN), `Topf: danach ist seine Reservierung frei (${topf.held})`);
+
+  // Eine zerteilte Nachricht hält ihre Teile, bis sie ganz ist.
+  const e = await openRaw(P2);
+  e.send(frame({ fin: false, payload: Buffer.alloc(200 * 1024, 0x65) }));
+  ok(await warteAuf(() => topf.held === RAHMEN + 200 * 1024), `Topf: Teile einer zerteilten Nachricht zählen mit (${topf.held})`);
+  e.send(frame({ opcode: 0x0, payload: Buffer.alloc(1000, 0x65) }));
+  ok(await warteAuf(() => e.frames.some((f) => f.payload.toString() === `echo:${200 * 1024 + 1000}`)), 'Topf: die zerteilte Nachricht kommt an');
+  ok(await warteAuf(() => topf.held === RAHMEN), 'Topf: danach ist auch ihr Anteil frei');
+
+  // Wer auflegt, gibt alles zurück.
+  await b.ende();
+  ok(await warteAuf(() => topf.held === 0), `Topf: nach dem Auflegen ist der Topf leer (${topf.held})`);
+  for (const l of [a, d, e]) await l.ende();
+
+  wss2.close();
+  http2.closeAllConnections?.();
+  http2.close();
+}
+
+/* ===== 16. Rahmen im selben Paket wie der Handschlag (2320) =============== */
+{
+  // Der Fund beim Bauen von 2320: Bytes hinter der Upgrade-Anfrage wurden
+  // gelesen, BEVOR `connection` kam — ein Protokollfehler darin war ein
+  // `error`-Ereignis ohne Zuhörer, also geworfen, und der ganze Server war
+  // weg. Und eine Nachricht darin ging vor ihrem `message`-Zuhörer verloren.
+  // Dieser Server hängt absichtlich KEINEN `error`-Zuhörer an.
+  const http3 = createServer();
+  const wss3 = new WebSocketServer({ server: http3, maxPayload: 512 * 1024 });
+  const bei3 = [];
+  wss3.on('connection', (ws) => { ws.on('message', (raw) => bei3.push(raw.toString('utf8'))); });
+  await new Promise((res) => http3.listen(0, '127.0.0.1', res));
+  const P3 = http3.address().port;
+  const handschlag = () => Buffer.from('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+    + `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+
+  const g = await openRaw(P3, { kopfzeilen: Buffer.concat([handschlag(), frame({ payload: 'mit-dem-handschlag' })]) });
+  ok(await warteAuf(() => bei3.includes('mit-dem-handschlag')), 'Handschlag-Paket: die Nachricht darin kommt an');
+
+  const f = await openRaw(P3, { kopfzeilen: Buffer.concat([handschlag(), frame({ payload: 'x', mask: false })]) });
+  ok(await warteAuf(() => f.closeCode !== null), 'Handschlag-Paket: ein Protokollfehler darin schließt die Leitung');
+  gleich(f.closeCode, 1002, 'Handschlag-Paket: mit 1002');
+  const h = await openRaw(P3);
+  h.send(frame({ payload: 'danach' }));
+  ok(await warteAuf(() => bei3.includes('danach')), 'Handschlag-Paket: der Server lebt danach weiter');
+  for (const l of [g, f, h]) await l.ende();
+  wss3.close();
+  http3.closeAllConnections?.();
+  http3.close();
 }
 
 wss.close();
