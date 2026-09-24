@@ -19,18 +19,24 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   block?: boolean;
 }
 
-// Aufgabe 434c: Farb-Rollen statt harter Tailwind-Paare. „primary"/„warn"/
-// „danger" malen vollflächig in der jeweiligen Funktions-Rolle (Akzent/Warnung/
-// Gefahr) mit der passenden -fg-Schrift; der Auto-Kontrast aus dem Fundament
-// hält die Schrift lesbar. Hover/Aktiv über `brightness` (eine Stufe heller/
-// dunkler) — funktioniert über beide Themes, weil die Rolle ihre Helligkeit
-// schon gegen den Grund klemmt. „secondary" sitzt auf der neutralen Fläche,
-// „ghost" tönt nur den Vordergrund an.
+// Task 434c: colour roles instead of hard Tailwind pairs. "primary"/"warn"/
+// "danger" paint the whole surface in their role (accent/warning/danger) with
+// the matching -fg text; the auto-contrast of the foundation keeps the text
+// readable. Hover/active via `brightness` (one step lighter/darker) — works in
+// both themes because the role already clamps its lightness against the ground.
+// "ghost" only tints the foreground.
+//
+// "secondary" sits on the neutral surface-2, whose fill is no boundary on any
+// ground (0.1.7) — its edge is the `border-line-strong` border. The width comes
+// from the base string, so every variant keeps the same box. No `brightness`
+// here: the filter would hit the border, the tightest value on the button, and
+// in the light theme lighten it toward its ground. The edge itself is the
+// feedback and only ever gets stronger (hover fg-muted, pressed fg).
 const VARIANT: Record<ButtonVariant, string> = {
   primary:
     "bg-accent text-accent-fg hover:brightness-110 active:brightness-95 focus-visible:ring-accent",
   secondary:
-    "bg-surface-2 text-fg hover:brightness-110 active:brightness-90 focus-visible:ring-fg-muted",
+    "bg-surface-2 text-fg border-line-strong hover:border-fg-muted active:border-fg disabled:hover:border-line-strong focus-visible:ring-fg-muted",
   danger:
     "bg-danger text-danger-fg hover:brightness-110 active:brightness-95 focus-visible:ring-danger",
   ghost:
@@ -131,6 +137,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   const classes = cn(
     "inline-flex items-center justify-center shrink-0",
     "font-semibold whitespace-nowrap",
+    "border border-transparent",
     "transition-colors",
     "focus-visible:outline-none focus-visible:ring-2",
     "disabled:cursor-not-allowed disabled:opacity-50",

@@ -105,6 +105,8 @@ test.describe('Rand-Kontrast der Bedienelemente', () => {
           const ground = box.dataset.ground!;
           const grundRgb = bgOf(box);
           for (const el of box.querySelectorAll<HTMLElement>('*')) {
+            // The button has a test of its own below (rest and hover).
+            if (el.closest('[data-knopf]')) continue;
             const cs = getComputedStyle(el);
             // Nur die BEGRENZUNG eines Elements zählt — ein Rand auf allen vier
             // Seiten in derselben Farbe. Ein einseitiger Strich ist ein
@@ -152,6 +154,59 @@ test.describe('Rand-Kontrast der Bedienelemente', () => {
           .map((m) => `  ${m.ratio}:1 auf ${m.ground} — rand(${m.rand}) grund(${m.grund}) — ${m.feld}`)
           .join('\n')}`,
       ).toEqual([]);
+    });
+  }
+
+  // 0.1.7: the `secondary` button's fill is no boundary on any ground
+  // (surface-2 on surface-2 is 1:1), so its edge is the `border-line-strong`
+  // border — and that edge has to hold 3:1 at rest AND on hover. Hover is
+  // measured because a `brightness` filter there would lighten the border
+  // toward its ground in the light theme; the edge itself is the feedback.
+  for (const dark of [false, true]) {
+    test(`Secondary button edge holds 3:1 at rest and on hover (${dark ? 'dark' : 'light'})`, async ({ page }) => {
+      // The test host stacks all three grounds and the app page does not
+      // scroll — tall enough that the pointer can reach every button.
+      await page.setViewportSize({ width: 800, height: 2400 });
+      await page.goto('/');
+      await page.waitForSelector('button', { state: 'visible' });
+      await page.evaluate(async (d) => {
+        const m = await import('/tests/field-border-contrast.mount.ts');
+        return await m.mountFieldsForTest(d);
+      }, dark);
+
+      type M = Awaited<ReturnType<typeof import('./field-border-contrast.mount').measureSecondaryButtons>>;
+      const rest: M = await page.evaluate(async () => {
+        const m = await import('/tests/field-border-contrast.mount.ts');
+        return await m.measureSecondaryButtons();
+      });
+
+      const hover: M = [];
+      for (const ground of ['background', 'surface', 'surface-2']) {
+        await page.hover(`#field-border-test-host [data-ground="${ground}"] [data-knopf="secondary"]`);
+        hover.push(
+          ...(await page.evaluate(async (g) => {
+            const m = await import('/tests/field-border-contrast.mount.ts');
+            return await m.measureSecondaryButtons(g);
+          }, ground)),
+        );
+      }
+      await page.mouse.move(0, 0);
+
+      const all = [
+        ...rest.map((m) => ({ ...m, state: 'rest' })),
+        ...hover.map((m) => ({ ...m, state: 'hover' })),
+      ];
+      const report = all
+        .map((m) => `  ${m.state} on ${m.ground}: ${m.ratio}:1 — edge(${m.edge}) ground(${m.groundRgb}) border ${m.borderWidth} filter ${m.filter}`)
+        .join('\n');
+      console.log(`secondary button (${dark ? 'dark' : 'light'}):\n${report}`);
+
+      // Floor: three grounds × two states, or "all hold" is trivially true.
+      expect(rest.length, 'a secondary button on every ground (rest)').toBe(3);
+      expect(hover.length, 'a secondary button on every ground (hover)').toBe(3);
+
+      const tooWeak = all.filter((m) => m.ratio < NOETIG);
+      expect(tooWeak, `secondary button edge under ${NOETIG}:1 (WCAG 1.4.11):\n${report}`).toEqual([]);
     });
   }
 });

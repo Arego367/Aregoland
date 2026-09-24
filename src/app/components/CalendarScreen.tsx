@@ -3095,7 +3095,7 @@ export default function CalendarScreen({
           tone="accent"
           block
           onClick={() => setShowProposalInbox(true)}
-          className="justify-between rounded-none border-b border-accent/30 font-medium"
+          className="justify-between rounded-none border-0 border-b border-accent/30 font-medium"
         >
           <span className="flex items-center gap-2 text-sm font-medium min-w-0 truncate">
             <Inbox size={16} className="shrink-0" aria-hidden="true" />
