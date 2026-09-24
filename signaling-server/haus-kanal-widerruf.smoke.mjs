@@ -98,7 +98,8 @@ const { openDb } = await import('./db.js');
 }
 
 const db = openDb(TEST_DB);
-const raumName = (r) => r.slice(0, 128);
+// 2113: der Server kürzt keinen Raumnamen mehr — der volle Name gilt.
+const raumName = (r) => r;
 const schluessel = (wer) => ({ privateKey: wer.priv, publicKeyJwk: wer.jwk });
 
 const KANAL_HAUS = gebundeneHausKennung(gruender.id, '1698-kanal');     // privat

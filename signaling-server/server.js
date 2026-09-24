@@ -8149,6 +8149,38 @@ function nodeSocketMayReceiveWsRoom(ws, roomId) {
 // da ist. Darum trägt die ZUSAGE selbst ihn ein (`zusageInListeEintragen`, an
 // `POST /join-request/respond`): wer aufnimmt, ist in diesem Moment online, der
 // Gründer muss es nicht sein.
+// ── 2113: eine Raum-Kennung wird abgewiesen, nie gekürzt ─────────────────────
+//
+// Hier stand an `join` und `leave` ein stilles `.slice(0, 128)`. Die Kennungen
+// werden aber aus Kennungen zusammengesetzt, und der Willkommens-Kanal trägt die
+// Haus-Kennung zweimal: `space-chat:<Haus>:ch-global-<Haus>` = 11 + 63 + 1 + 73
+// = 148 Zeichen. Der Server trat dem gekürzten Raum bei und bestätigte ihn —
+// unter einem Namen, den das Gerät nie geschickt hatte. Der Client vergleicht
+// `joined.room` wörtlich (1686), hielt seine Kanal-Leitung darum nie für
+// beigetreten, und in keinem Global-Kanal ging eine Nachricht raus (gemessen,
+// 2113: 148 Zeichen raus, 128 zurück; 86 und 94 Zeichen gleich).
+//
+// Kürzen ist darüber hinaus an einem Haus-Raum unsicher: die Kanal-Kennung wird
+// aus dem Raumnamen gelesen (`hausRaumEmpfaengerPruefer`), und ein gekürzter Name
+// nennt einen Kanal, den es nicht gibt — ohne Leser-Liste, also offen. Darum
+// wird jetzt abgewiesen, mit Grund (P14), und nie ein anderer Name benutzt als
+// der geschickte.
+//
+// Die Obergrenze bleibt: der Wert kommt aus einem fremden Rahmen und wird
+// Schlüssel einer Map, die jede Leitung füllen kann. 256 lässt dem längsten
+// heutigen Namen (148) Luft; wer einen längeren zusammensetzt, bekommt am
+// Beitritt `room_id_too_long` statt eines stillen anderen Raums — und
+// `raum-kennung-laenge.smoke.mjs` rechnet den Willkommens-Kanal gegen diese Zahl.
+const RAUM_KENNUNG_MAX = 256;
+const RAUM_KENNUNG_ZU_LANG = Symbol('raum-kennung-zu-lang');
+
+/** Raum-Kennung eines `join`/`leave`-Rahmens; `RAUM_KENNUNG_ZU_LANG` über der Grenze. */
+function raumKennungAusRahmen(msg) {
+  const roh = String(msg.roomId ?? msg.room ?? '');
+  if (roh.length > RAUM_KENNUNG_MAX) return RAUM_KENNUNG_ZU_LANG;
+  return roh.replace(/[^a-zA-Z0-9\-:_]/g, '');
+}
+
 const MITGLIEDS_GEGATETE_RAUM_PRAEFIXE = ['space-meta:', 'space-mls:', 'space-chat:'];
 
 // Haus-Kennung eines mitglieds-gegateten Raums — oder null, wenn dieser Raum
@@ -31140,9 +31172,7 @@ wss.on('connection', (ws, req) => {
     // sofort ein `peer_left` sieht (statt erst beim WS-Close). Gleiche Buchführung
     // wie der close-Room-Cleanup, nur für genau diesen einen Room.
     if (msg.type === 'leave') {
-      const leaveRoom = String(msg.roomId ?? msg.room ?? '')
-        .slice(0, 128)
-        .replace(/[^a-zA-Z0-9\-:_]/g, '');
+      const leaveRoom = raumKennungAusRahmen(msg);
       if (leaveRoom && ws._rooms.has(leaveRoom)) {
         const room = rooms.get(leaveRoom);
         if (room) {
@@ -31194,9 +31224,20 @@ wss.on('connection', (ws, req) => {
       //
       // Der Inbox-Zweig weiter unten wartet aus derselben Ueberlegung bewusst
       // nicht (Kommentar dort); er darf es jetzt, muss aber nicht.
-      const joinRoomId = String(msg.roomId ?? msg.room ?? '')
-        .slice(0, 128)
-        .replace(/[^a-zA-Z0-9\-:_]/g, '');
+      const joinRoomId = raumKennungAusRahmen(msg);
+      if (joinRoomId === RAUM_KENNUNG_ZU_LANG) {
+        // 2113: abgewiesen mit Grund, nicht gekürzt (Begründung bei
+        // `RAUM_KENNUNG_MAX`). Die Leitung bleibt stehen — sie kann andere Räume
+        // tragen. Die Antwort nennt den Raum so, wie er kam: nur daran ordnet
+        // ein Mux-Client das Nein seinem Raum zu (`signaling-mux.ts`), und es
+        // geht an genau die Leitung zurück, die ihn geschickt hat.
+        try {
+          ws.send(JSON.stringify({
+            type: 'join_rejected', room: String(msg.roomId ?? msg.room ?? ''), reason: 'room_id_too_long',
+          }));
+        } catch {}
+        return;
+      }
       if (!joinRoomId) return;
 
       const isInbox = joinRoomId.startsWith('inbox:');

@@ -114,11 +114,9 @@ const db = openDb(TEST_DB);
 const HAUS    = gebundeneHausKennung(gruender.id, '1670-haus');
 const PHANTOM = gebundeneHausKennung(gruender.id, '1670-phantom');
 const NEU     = gebundeneHausKennung(gruender.id, '1670-neu');
-// Der Server kürzt jeden Raumnamen auf 128 Zeichen; mit der gebundenen
-// Haus-Kennung (63 Zeichen) ist der Name des Willkommens-Kanals länger. Gerechnet
-// wird darum mit dem Namen, unter dem die Leitung WIRKLICH sitzt — die
-// Haus-Kennung vorn bleibt davon unberührt.
-const raumName = (r) => r.slice(0, 128);
+// 2113: der Server kürzt keinen Raumnamen mehr — gerechnet wird mit dem vollen
+// Namen des Willkommens-Kanals (148 Zeichen), genau wie das Gerät ihn schickt.
+const raumName = (r) => r;
 const GLOBAL  = raumName(`space-chat:${HAUS}:ch-global-${HAUS}`);
 const GAESTE  = `space-chat:${HAUS}:ch-gaeste`;       // vom Gründer offen gestellt
 const VORSTAND = `space-chat:${HAUS}:ch-vorstand`;    // beschränkt
