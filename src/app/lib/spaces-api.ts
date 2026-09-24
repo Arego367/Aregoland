@@ -192,10 +192,21 @@ export async function unregisterPublicSpace(spaceId: string, gruenderId: string,
  *
  * Eigene kanonische Zeichenkette (`space-purge|…`), damit eine Unterschrift für
  * „nimm mich aus der Suche" nicht als „bau das Haus ab" zurückgespielt werden
- * kann. `false` heißt nur „nicht angekommen" — der Aufrufer hat sein Haus lokal
- * ohnehin schon geschlossen.
+ * kann.
+ *
+ * 2096: The answer is no longer a yes/no that gets discarded. The teardown is
+ * held until it has arrived (`purgePending` in the death book, retried by
+ * `flushSpacePurges`), so the caller has to tell three outcomes apart:
+ *  - `done`: torn down now, or the server does not know the space (404). Both
+ *    are the state we wanted.
+ *  - `refused`: 403, the server holds somebody else as the founder. Asking again
+ *    changes nothing, so the trying ends here.
+ *  - `retry`: everything else (no network, clock skew, a server error). The
+ *    teardown stays owed.
  */
-export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<boolean> {
+export type SpacePurgeOutcome = 'done' | 'refused' | 'retry';
+
+export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, auth: SpaceOwnerAuth): Promise<SpacePurgeOutcome> {
   try {
     const timestamp = Date.now();
     const canonical = `space-purge|${spaceId}|${gruenderId}|${timestamp}`;
@@ -205,9 +216,11 @@ export async function purgeSpaceOnServer(spaceId: string, gruenderId: string, au
       headers: JSON_HEADERS,
       body: JSON.stringify({ gruender_id: gruenderId, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
     });
-    return res.ok;
+    if (res.ok || res.status === 404) return 'done';
+    if (res.status === 403) return 'refused';
+    return 'retry';
   } catch {
-    return false;
+    return 'retry';
   }
 }
 

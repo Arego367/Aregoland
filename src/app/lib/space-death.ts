@@ -197,6 +197,22 @@ interface DeathRecord {
    * eine Frist, nach der ein geschlossenes Haus bei jemandem weiterlebt.
    */
   pending?: string[];
+  /**
+   * 2096 — THE SERVER TEARDOWN IS HELD TOO. Only on the founder's device: set
+   * when it closes, cleared once the server has confirmed the teardown or does
+   * not know the space (any more).
+   *
+   * Why it matters for the member who never gets the death: the teardown
+   * removes the founder anchor and the published member list, and with them
+   * `space-meta:`, `space-chat:` and the call line shut for everybody (1535). A
+   * member the death cannot reach still ends up in the SAFE state: the space
+   * stands still at their end. `purgeSpaceOnServer` was sent only once,
+   * though, and its answer was discarded. A founder who closed while offline
+   * left the server holding a live space, and the members who never heard went
+   * on chatting in it. That is the freer state, and the death was meant to
+   * prevent exactly that.
+   */
+  purgePending?: true;
 }
 
 /**
@@ -244,6 +260,9 @@ function loadRecords(): Record<string, DeathRecord> {
           death: rec.death,
           ...(typeof rec.forwardedAt === "string" ? { forwardedAt: rec.forwardedAt } : {}),
           ...(pending.length ? { pending } : {}),
+          // 2096: the same trap as the outbox above: whatever this rebuild
+          // leaves out is gone at the next start.
+          ...(rec.purgePending === true ? { purgePending: true as const } : {}),
         };
       }
     }
@@ -394,4 +413,35 @@ export function hasPendingSpaceDeaths(): boolean {
     if (rec.pending?.length) return true;
   }
   return false;
+}
+
+// ── The held server teardown (2096) ───────────────────────────────────────────
+
+/** Marks the teardown of a space this device closed as still owed to the server. */
+export function setPurgePending(spaceId: string): void {
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec || rec.purgePending) return;
+  saveRecords({ ...records, [spaceId]: { ...rec, purgePending: true } });
+}
+
+/** The server confirmed, or the trying ended: nothing more is owed. */
+export function clearPurgePending(spaceId: string): void {
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec?.purgePending) return;
+  const { purgePending: _drop, ...rest } = rec;
+  saveRecords({ ...records, [spaceId]: rest });
+}
+
+/** Spaces whose teardown the server has not confirmed yet: the tick's work list. */
+export function pendingSpacePurges(): string[] {
+  return Object.entries(loadRecords())
+    .filter(([, rec]) => rec.purgePending === true)
+    .map(([spaceId]) => spaceId);
+}
+
+/** Is anything owed to the server? One look into the cached book, no traffic. */
+export function hasPendingSpacePurges(): boolean {
+  return Object.values(loadRecords()).some((rec) => rec.purgePending === true);
 }

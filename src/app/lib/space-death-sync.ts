@@ -56,11 +56,19 @@
  * ({@link ANSWER_THROTTLE_MS}).
  */
 
-import { sendSpaceSync, type SpaceSyncResult } from "@/app/lib/spaces-api";
+import {
+  purgeSpaceOnServer,
+  sendSpaceSync,
+  type SpacePurgeOutcome,
+  type SpaceSyncResult,
+} from "@/app/lib/spaces-api";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { getSigningKey, loadIdentity, requiresTouchToSign } from "@/app/auth/identity";
 import {
   clearDeathPending,
+  clearPurgePending,
   getSpaceDeath,
+  pendingSpacePurges,
   isSpaceDead,
   markDeathForwarded,
   needsDeathForward,
@@ -290,6 +298,56 @@ export async function flushSpaceDeaths(onlySpaceId?: string): Promise<void> {
   for (const entry of open) {
     await sendSpaceDeathTo(entry.pending, entry.death);
   }
+}
+
+// ── The server teardown, held until it arrived (2096) ────────────────────────
+
+/**
+ * Asks the server to tear down every space this device closed and whose
+ * teardown has not been confirmed yet. Called once at the close itself
+ * (`interactive`, the person has just confirmed and a touch fits there) and
+ * after that by the backoff tick in `App.tsx`.
+ *
+ * THE TICK SIGNS ONLY WHERE SIGNING IS SILENT. On an account where every
+ * signature is a fingerprint dialog (`requiresTouchToSign`), a dialog out of
+ * nowhere in a background tick is exactly what people are rightly warned
+ * about. The same rule holds for the audit rebind (1375r) and the contact
+ * outbox (371b). The marker stays standing there (**P16**), and nothing
+ * retries it until an interactive place exists for it.
+ *
+ * Only the founder's own closes are held. A member who learned the death has
+ * nothing to tear down, and the server would refuse it anyway.
+ *
+ * Returns the outcome per space, so the close can fall back to the directory
+ * exit when the teardown did not arrive.
+ */
+export async function flushSpacePurges(
+  opts: { onlySpaceId?: string; interactive?: boolean } = {},
+): Promise<Map<string, SpacePurgeOutcome>> {
+  const out = new Map<string, SpacePurgeOutcome>();
+  const identity = loadIdentity();
+  if (!identity) return out;
+  if (!opts.interactive && requiresTouchToSign(identity)) return out;
+  for (const spaceId of pendingSpacePurges()) {
+    if (opts.onlySpaceId && spaceId !== opts.onlySpaceId) continue;
+    const death = getSpaceDeath(spaceId);
+    if (!death || death.founder_id !== identity.deviceId) {
+      clearPurgePending(spaceId);
+      continue;
+    }
+    let outcome: SpacePurgeOutcome;
+    try {
+      outcome = await purgeSpaceOnServer(spaceId, identity.deviceId, {
+        signingKey: getSigningKey(identity),
+        publicKeyJwk: identity.publicKeyJwk,
+      });
+    } catch {
+      outcome = "retry";
+    }
+    if (outcome !== "retry") clearPurgePending(spaceId);
+    out.set(spaceId, outcome);
+  }
+  return out;
 }
 
 // ── Antwort an Sender, die es noch nicht wissen ──────────────────────────────

@@ -58,11 +58,12 @@ const {
   isSpaceDead, getSpaceDeath, recordSpaceDeath, deadSpaceIds,
   needsDeathForward, markDeathForwarded, SPACE_DEATHS_KEY,
   getDeathPending, hasPendingSpaceDeaths, pendingDeathDeliveries,
+  setPurgePending, hasPendingSpacePurges, pendingSpacePurges,
 } = await import("../src/app/lib/space-death.ts");
 const {
   isSpaceDeathMessage, applyIncomingSpaceDeath,
   isSpaceDeathAckMessage, applyIncomingSpaceDeathAck,
-  broadcastSpaceDeath, flushSpaceDeaths, ackSpaceDeath,
+  broadcastSpaceDeath, flushSpaceDeaths, ackSpaceDeath, flushSpacePurges,
 } = await import("../src/app/lib/space-death-sync.ts");
 const { sendSpaceSync } = await import("../src/app/lib/spaces-api.ts");
 
@@ -405,6 +406,94 @@ ok(!isSpaceDeathAckMessage({ kind: "space-death-ack" }), "ohne Haus-ID keine Qui
     "und setzt die eigene Outbox nicht zurück (sonst begänne jede Runde von vorn)");
 }
 
+// ── 6c) The server teardown is held too (2096) ──────────────────────────────
+//
+// The teardown shuts `space-meta:`, `space-chat:` and the call line for
+// everybody (1535). That makes it the safe state for a member the death cannot
+// reach, and it was sent exactly once, with its answer discarded. A founder
+// who closed offline left a live space at the server.
+console.log("\n── Held server teardown ──");
+{
+  const purgeCalls = [];
+  let answer = { throws: true };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes("/purge")) {
+      purgeCalls.push(JSON.parse(init.body));
+      if (answer.throws) throw new TypeError("offline");
+      return { ok: answer.status === 200, status: answer.status, json: async () => ({}) };
+    }
+    throw new TypeError("offline");
+  };
+  try {
+    store.delete(SPACE_DEATHS_KEY);
+    await signAs(founder);
+    recordSpaceDeath(death);
+    setPurgePending(SPACE);
+    ok(hasPendingSpacePurges() && pendingSpacePurges().join() === SPACE, "the close marks the teardown as owed");
+
+    let res = await flushSpacePurges({ onlySpaceId: SPACE, interactive: true });
+    ok(purgeCalls.length === 1 && res.get(SPACE) === "retry", "offline at the close: one attempt, outcome `retry`");
+    ok(hasPendingSpacePurges(), "and the teardown stays owed instead of being forgotten");
+    ok(purgeCalls[0].gruender_id === founder.deviceId && !!purgeCalls[0].signature,
+      "the attempt is signed by the founder");
+
+    {
+      const raw = store.get(SPACE_DEATHS_KEY);
+      store.set(SPACE_DEATHS_KEY, "{}");
+      hasPendingSpacePurges();
+      store.set(SPACE_DEATHS_KEY, raw);
+      ok(hasPendingSpacePurges(), "the marker survives the app start (the cleanup pass carries it)");
+    }
+
+    for (const [status, word, cleared] of [[500, "retry", false], [401, "retry", false], [403, "refused", true]]) {
+      store.delete(SPACE_DEATHS_KEY);
+      recordSpaceDeath(death);
+      setPurgePending(SPACE);
+      answer = { status };
+      res = await flushSpacePurges();
+      ok(res.get(SPACE) === word && hasPendingSpacePurges() === !cleared,
+        `answer ${status} → ${word}, ${cleared ? "the trying ends" : "still owed"}`);
+    }
+    for (const status of [200, 404]) {
+      store.delete(SPACE_DEATHS_KEY);
+      recordSpaceDeath(death);
+      setPurgePending(SPACE);
+      answer = { status };
+      res = await flushSpacePurges();
+      ok(res.get(SPACE) === "done" && !hasPendingSpacePurges(),
+        `answer ${status} → done, nothing owed any more`);
+    }
+    const before = purgeCalls.length;
+    await flushSpacePurges();
+    ok(purgeCalls.length === before, "nothing owed: the tick sends nothing");
+
+    // A touch account: the background tick must not raise a fingerprint dialog.
+    store.delete(SPACE_DEATHS_KEY);
+    recordSpaceDeath(death);
+    setPurgePending(SPACE);
+    const idRaw = store.get("aregoland_identity");
+    store.set("aregoland_identity", JSON.stringify({ ...JSON.parse(idRaw), keyType: "webauthn", credentialId: "c" }));
+    const n = purgeCalls.length;
+    await flushSpacePurges();
+    ok(purgeCalls.length === n && hasPendingSpacePurges(),
+      "touch account: the tick signs nothing, and the marker stays standing");
+    store.set("aregoland_identity", idRaw);
+
+    // Only a founder's own close is held.
+    store.delete(SPACE_DEATHS_KEY);
+    recordSpaceDeath(death);
+    setPurgePending(SPACE);
+    await signAs(member);
+    const m = purgeCalls.length;
+    await flushSpacePurges();
+    ok(purgeCalls.length === m && !hasPendingSpacePurges(), "a device that is not the founder tears nothing down, and drops the marker");
+  } finally {
+    globalThis.fetch = realFetch;
+    store.delete(SPACE_DEATHS_KEY);
+  }
+}
+
 // ── 7) Die Sperren an den Wegen ohne `sendSpaceSync` ─────────────────────────
 // Chat-Raum, Meta-Raum, Anruf, Weck-Ruf, Schreib-Weg, Empfangs-Trichter und die
 // Beitritts-Wege laufen NICHT über den einen Chokepoint. Fällt eine dieser
@@ -431,6 +520,10 @@ console.log("\n── Sperren an den Wegen ──");
     "Löschen unterschreibt — und bricht ab, wenn die Unterschrift scheitert");
   ok(/broadcastSpaceDeath\(/.test(after("const handleDeleteSpace = ", 1400)),
     "Löschen verteilt den Tod an die Mitglieder");
+  ok(/setPurgePending\(id\)[\s\S]{0,80}flushSpacePurges\(/.test(after("const handleDeleteSpace = ", 3000)),
+    "closing marks the server teardown as owed BEFORE the first attempt (2096)");
+  ok(!screen.includes("purgeSpaceOnServer("),
+    "the screen no longer sends the teardown past the held path");
   ok(screen.includes("SPACE_DIED_EVENT"),
     "eine eintreffende Todesnachricht reißt offene Verbindungen ab");
   ok(/isSpaceDead\(payload\.spaceId\)/.test(screen) && /isSpaceDead\(data\.spaceId\)/.test(screen),
@@ -462,6 +555,8 @@ console.log("\n── Sperren an den Wegen ──");
     const app = src("src/app/App.tsx");
     ok(/hasPendingSpaceDeaths\(\)/.test(app) && /flushSpaceDeaths\(\)/.test(app),
       "der Backoff-Takt arbeitet die offenen Todes-Zustellungen ab (ohne ihn liegt die Outbox nur herum)");
+    ok(/hasPendingSpacePurges\(\)/.test(app) && /flushSpacePurges\(\)/.test(app),
+      "the backoff tick retries the owed server teardown (2096)");
   }
   ok(!src("src/app/lib/space-purge.ts").includes("aregoland_space_deaths"),
     "das lokale Aufräumen rührt das Toten-Buch nicht an — der Gründer räumt gleich nach dem Schließen auf und verlöre sonst genau die Outbox, die er eben gefüllt hat");

@@ -70,7 +70,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, purgeSpaceOnServer, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -334,8 +334,8 @@ import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from 
 import { setSpaceFskLevels } from "@/app/lib/spaces-api";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
-import { createSpaceDeath, recordSpaceDeath, isSpaceDead, SPACE_DIED_EVENT } from "@/app/lib/space-death";
-import { broadcastSpaceDeath } from "@/app/lib/space-death-sync";
+import { createSpaceDeath, recordSpaceDeath, isSpaceDead, setPurgePending, SPACE_DIED_EVENT } from "@/app/lib/space-death";
+import { broadcastSpaceDeath, flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
 import { keepSocketOpen, type PersistentSocket } from "@/app/lib/persistent-socket";
@@ -5585,9 +5585,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // Server) — dann geht wenigstens der öffentliche Eintrag. Beides
     // fire-and-forget: lokal ist das Haus ohnehin gleich zu, und der Gründer soll
     // nicht auf das Netz warten.
+    //
+    // 2096: The teardown is HELD until the server confirms it (`purgePending`
+    // in the death book, retried by the backoff tick in `App.tsx`). Sent once
+    // and forgotten, a close made offline left the space alive at the server,
+    // and a member the death could not reach went on using it there.
     const ownerAuth = { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk };
-    void purgeSpaceOnServer(id, identity.deviceId, ownerAuth).then((ok) => {
-      if (!ok && space.visibility === "public") {
+    setPurgePending(id);
+    void flushSpacePurges({ onlySpaceId: id, interactive: true }).then((outcomes) => {
+      if (outcomes.get(id) !== "done" && space.visibility === "public") {
         unregisterPublicSpace(id, identity.deviceId, ownerAuth).catch(() => {});
       }
     }).catch(() => {});

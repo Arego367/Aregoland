@@ -215,8 +215,8 @@ import { flushPendingContactRevokes, hasPendingContactRevokes } from "@/app/lib/
 import { flushGuardianDeliveries, hasGuardianDeliveries } from "@/app/lib/guardian-delivery-outbox";
 import { flushChildSettingsResend, hasChildSettingsResend } from "@/app/lib/child-settings-resend";
 import { flushAuditRebind, hasAuditRebindPending } from "@/app/lib/guardian-audit-notify";
-import { flushSpaceDeaths } from "@/app/lib/space-death-sync";
-import { hasPendingSpaceDeaths } from "@/app/lib/space-death";
+import { flushSpaceDeaths, flushSpacePurges } from "@/app/lib/space-death-sync";
+import { hasPendingSpaceDeaths, hasPendingSpacePurges } from "@/app/lib/space-death";
 import { P2PManager, type P2PStatus, type CallSignal } from "@/app/lib/p2p-manager";
 import { sendWakeup, sendCallRejectPush, sendCallAcceptPush, sendCallPush, sendCallCancelPush } from "@/app/lib/signal/push-wakeup";
 import { defaultRejectTemplate } from "@/app/lib/reject-templates";
@@ -970,7 +970,7 @@ export default function App() {
     const MAX_DELAY = 17 * 60_000;
     const tick = () => {
       if (cancelled) return;
-      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries() || hasChildSettingsResend() || hasPendingSpaceDeaths() || hasAuditRebindPending();
+      const hasWork = hasPendingContactRevokes() || hasGuardianDeliveries() || hasChildSettingsResend() || hasPendingSpaceDeaths() || hasPendingSpacePurges() || hasAuditRebindPending();
       if (!hasWork) { delay = 30_000; }
       else {
         void flushPendingContactRevokes();
@@ -985,6 +985,11 @@ export default function App() {
         // verbunden war, erfuhr es nie (der Server puffert nichts, 379a). Jetzt
         // hält der Sender sie, bis der Empfänger quittiert.
         void flushSpaceDeaths();
+        // 2096: And the server teardown of a space this device closed. Sent
+        // only once, a close made offline left the space alive at the server
+        // for every member the death never reached. Silent signing only: see
+        // `flushSpacePurges`.
+        void flushSpacePurges();
         // 1375r: Verlaufs-Notizen an ein neu gekoppeltes Kind-Gerät neu binden.
         //
         // NUR wenn das Unterschreiben still geht (`keyType: 'jwk'`): Bei einem

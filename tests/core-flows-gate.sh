@@ -3925,7 +3925,22 @@ SMOKE_TESTS=(
   #        von der Quittung genommen -> 1 rot; Quittung verlangt einen bekannten
   #        Haus-Stand (den der Gruender nach dem Aufraeumen nicht mehr hat)
   #        -> 1 rot.
+  #        2096: the held server teardown (purge sent once and forgotten left a
+  #        live space at the server for every member the death never reached).
+  #        Counter-probe: cleanup pass drops `purgePending` -> 1 red.
   tests/space-death.smoke.mjs
+  # 2096 — THE DELIVERY ITSELF, on the wire. The test above stood green for 27
+  # deploys over a death that never left a founder's device: it ran with no
+  # libsignal session at all, and its `no_session` was not even the wall but an
+  # `indexedDB is not defined` crash inside the encrypt. This one runs every
+  # device as a process of its own (own account key, own libsignal store, a
+  # session only if the app code builds one) and routes the real `enc` of each
+  # POST /space-sync: the wall with no bundle (0 posts, outbox never gives up),
+  # bundles learned while alive (death posted, opened, acknowledged, outbox
+  # empty), one side only (the member's packet builds the founder's session,
+  # the answer is the death), member to member. Counter-probe: the founder's
+  # learned bundle taken away in case 2 -> 6 red. ~35 s, no browser.
+  tests/space-death-delivery.smoke.mjs
   # ZURUECKGEHALTENE BEITRITTS-ZUSAGEN (Card 6.7) — die Kehrseite des
   # Empfangs-Riegels. Der Riegel nimmt eine `join_response` nur an, wenn die
   # Marke einer eigenen Anfrage vorliegt; beim Kind unter FSK 12 entsteht die
