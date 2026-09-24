@@ -1,61 +1,54 @@
-// Deckblatt 1658 — der dritte Haus-Raum fasst so viele wie die beiden anderen.
+// Cover sheets 1658 and 2107 — how many a house room holds.
 //
-// DER BEFUND. Die Beitritts-Grenze im `join`-Zweig lautete:
+// 1658 found `space-mls:` in the rest branch of the `join` limit, holding TWO
+// lines while `space-chat:`/`space-meta:` of the same house held 500 (Tester
+// 1665: device 1 and 2 got in, 3, 4 and 5 got `close 1008 Room full`). The
+// repair put it into the 500 branch, and this run measured "the same as
+// `space-meta:`".
 //
-//     const limit = isInbox || isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta) ? 500 : 2;
+// 2107 found the 500 itself wrong for this room. The three house rooms do not
+// fill from the same pot: `space-mls:` holds one PERMANENT line per member
+// device (`use-mls-commit-receiver.ts`), the other two hold whoever is looking.
+// And MLS engages at `DEFAULT_MLS_THRESHOLD_MEMBERS` = 1000 members — so the
+// first house that ever used MLS stood at a room of 500 with at least 1000
+// devices. Device 501 got `1008` (driven, 2107a), and that line never came in.
+// The number is derived now, at the `join` branch in `server.js`
+// (`HAUS_RAUM_GERAETE_MAX`, reasoning there, not here).
 //
-// `isSpaceMls` kam darin nicht vor. Der dritte Haus-Raum — `space-mls:<Haus>`,
-// über den die MLS-Gruppen-Commits laufen (1521 Schritt D) — fiel damit in den
-// Rest-Zweig und fasste ZWEI Leitungen, während `space-chat:` und `space-meta:`
-// desselben Hauses 500 durften.
+// ── WHAT THIS RUN MEASURES ───────────────────────────────────────────────
 //
-// Gelesen hat es 1658 am Quelltext, gemessen hat es 1665 (Tester, bei der
-// Gegenprobe zu 1535), ohne dass die beiden voneinander wussten: Gerät 1 und 2
-// kamen in `space-mls:` hinein, Gerät 3, 4 und 5 bekamen `close 1008 Room full`;
-// an `space-meta:` kamen dieselben fünf alle hinein. Alle fünf waren
-// nachgewiesene Zugehörige desselben Hauses.
+//  Half 1  The smallest MLS house gets in WHOLE. As many proven member devices
+//          as the MLS threshold, plus the founder, all join `space-mls:` of one
+//          house, and every line is still standing afterwards. The count is READ
+//          from `src/app/lib/mls/threshold.ts`, not typed here: whoever raises
+//          the threshold raises this run with it, and a capacity below it is a
+//          built-in barrier against the very houses MLS exists for.
+//  Half 2  The line stays whole. Without `mux` (like the real client) a full
+//          room cuts the whole line with `1008` rather than refusing the join —
+//          that is the damage, so it is measured, not only "joined".
+//  Half 3  `space-mls:` carries no presence (2107, P9 — nobody reads it). The
+//          join was O(room) because of it. `joined` without `peers`, and no
+//          `peer_joined` at the members already in; `space-meta:` beside it is
+//          the anchor that presence as such still works, so a silent server
+//          cannot pass for a quiet room.
+//  Half 4  The control from 1658: five devices, same outcome at `space-meta:`.
+//  Half 5  A `resync-tree` goes to the device it names, not to the house — the
+//          one large frame of this room (2107, fan-out).
 //
-// WARUM DAS MEHR IST ALS EINE SCHIEFE ZAHL: `src/app/lib/mls/commit-broadcast.ts`
-// meldet sich OHNE `mux: true` an (beide `join`-Rahmen, im `onReady` von
-// `attachSpaceSocketAuth`). Für eine Nicht-Mux-Leitung kappt ein voller Raum
-// nicht den Beitritt, sondern die GANZE Leitung mit `1008` — und diese Leitungen
-// verbinden sich nicht von selbst neu. In einem Haus mit mehr als zwei
-// MLS-Geräten kam das dritte also gar nicht erst in die Schlüssel-Verteilung.
-// Darum misst dieser Lauf nicht nur „ist drin", sondern auch „die Leitung steht
-// noch": eine Fassung, die den Beitritt höflich ablehnt und die Leitung stehen
-// lässt, wäre ein anderer Zustand als der, den 1665 gemessen hat.
+// ── WHAT IT DOES NOT MEASURE, and that belongs written down ──────────────
 //
-// ── WIE DIESER LAUF MISST: gegen `space-meta:`, nicht gegen eine Wunschzahl ──
+// It drives the smallest MLS house, not the largest house. The derived
+// capacity is 5001 devices; a mutant at 1001…5000 stays green here. The full
+// 5001 was driven once under the production cap (numbers below) — 3+ minutes,
+// too long for the gate every seat waits on. What guards the upper part is that
+// the limit and the membership list cap are ONE constant (`HAUS_LISTE_MAX`).
 //
-// Die Zusicherung lautet „so viele wie an den beiden anderen Haus-Räumen". Eine
-// fest eingetippte Zahl würde das NICHT messen — sie würde messen, was der
-// Schreiber dieses Laufs für richtig hielt, und beim nächsten Umbau an
-// `space-meta:` still auseinanderlaufen. Gemessen wird darum der VERGLEICH:
-// jedes Gerät versucht beide Räume, und für jedes muss dasselbe herauskommen.
-// Fasst jemand `space-meta:` an und lässt `space-mls:` stehen, wird dieser Lauf
-// rot. (Derselbe Griff wie in `mls-raum-riegel.smoke.mjs`, dort für den Riegel
-// statt für die Fassung.)
+// WHERE IT RUNS: in the deploy gate, by itself — `tests/core-flows-gate.sh`
+// collects every `signaling-server/*.smoke.mjs` in phase 1b.
 //
-// Die Liste steht trotzdem daneben, denn ein reiner Vergleich wäre auch dann
-// grün, wenn BEIDE Räume nur zwei fassten — genau der Zustand, den 1665 gemessen
-// hat, nur einen Raum weiter.
-//
-// ── WAS DIESER LAUF NICHT MISST, und das gehört hingeschrieben ──────────────
-//
-// Er misst „mehr als zwei" und „dieselbe Zahl wie `space-meta:` bis GERAETE".
-// Er misst NICHT, dass es genau 500 sind und nicht 50: dafür bräuchte es 51
-// gleichzeitige Leitungen im Gate, und ein Fehlgriff in den 50er-Zweig
-// (`isInbox || isDeviceSync`) bliebe hier grün. Der Mutant dazu steht unten in
-// den Zahlen ausdrücklich mit „0 rot" — wer ihn für gefangen hält, irrt.
-//
-// WO DIESER LAUF LÄUFT: im Deploy-Gate, ohne Zutun — `tests/core-flows-gate.sh`
-// sammelt Phase 1b per Glob ALLE `signaling-server/*.smoke.mjs`. In die
-// kuratierte Liste von Phase 1 gehört er NICHT: er lädt keinen App-Code und
-// braucht darum kein `tsx`.
-//
-// Lauf:  node signaling-server/mls-raum-fassung.smoke.mjs
+// Run:  node signaling-server/mls-raum-fassung.smoke.mjs
 
-import { unlinkSync, existsSync } from 'fs';
+import { unlinkSync, existsSync, readFileSync } from 'fs';
 import { webcrypto } from 'crypto';
 import { WebSocket } from './websocket-client.js';
 import { makeIdentity, online } from './test-child-identity.mjs';
@@ -75,30 +68,33 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const WS_URL = `ws://127.0.0.1:${TEST_PORT}/ws-signal`;
 const JSON_H = { 'Content-Type': 'application/json' };
 
-// Fünf, weil 1665 mit fünf gemessen hat — drei würden den Befund auch fangen,
-// aber dann beschriebe dieser Lauf eine andere Messung als die, auf die er sich
-// beruft. Die alte Grenze war 2; alles darüber ist der Nachweis.
-const GERAETE = 5;
-
 let ok = 0, fail = 0;
 function expect(cond, label) {
   if (cond) { ok++; console.log(`✓ ${label}`); }
   else { fail++; console.error(`✗ ${label}`); }
 }
 
-// Vor dem Server-Import: die Hand-Freischaltung der FSK-Stufe wird beim Start
-// EINMAL gelesen, und ohne Stufe weist der Anker-Weg das Haus-Anlegen ab.
+// The MLS threshold, read where the app reads it. Loud if the line moved: a
+// silent fallback number would measure the writer's guess again.
+const THRESHOLD = (() => {
+  const src = readFileSync(new URL('../src/app/lib/mls/threshold.ts', import.meta.url), 'utf8');
+  const m = /export const DEFAULT_MLS_THRESHOLD_MEMBERS\s*=\s*(\d+)\s*;/.exec(src);
+  if (!m) { console.error('DEFAULT_MLS_THRESHOLD_MEMBERS not found in threshold.ts — run aborted.'); process.exit(1); }
+  return Number(m[1]);
+})();
+const CONTROL = 5; // 1658 measured with five
+
+// Before the server import: the manual FSK clearance is read ONCE at start,
+// and without a level the anchor path refuses to create the house.
 const gruender = await makeIdentity();
 const geraete = [];
-for (let i = 0; i < GERAETE; i++) geraete.push(await makeIdentity());
+for (let i = 0; i < THRESHOLD; i++) geraete.push(await makeIdentity());
 
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = String(TEST_PORT);
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
-process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify(
-  Object.fromEntries([gruender, ...geraete].map((w) => [w.id, 18])),
-);
+process.env.AREGOLAND_ACCOUNT_FSK = JSON.stringify({ [gruender.id]: 18 });
 
 await import('./server.js');
 
@@ -109,12 +105,11 @@ await import('./server.js');
     try { const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) }); if (r.ok) { ready = true; break; } } catch {}
     await new Promise((r) => setTimeout(r, 100));
   }
-  if (!ready) { console.error('Server horcht nicht — Smoke abgebrochen.'); process.exit(1); }
+  if (!ready) { console.error('Server not listening — run aborted.'); process.exit(1); }
 }
 
-const HAUS = gebundeneHausKennung(gruender.id, '1658-haus');
+const HAUS = gebundeneHausKennung(gruender.id, '2107-haus');
 const CALL_ACL_CHANNEL = '__call__';
-const offen = [];
 
 const sign = async (priv, text) => Buffer.from(await subtle.sign(
   { name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(text),
@@ -129,174 +124,170 @@ async function aclsHashHex(acls) {
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// Anker + Anwesenheits-Liste über ihre echten, signierten Endpunkte. Alle fünf
-// Geräte stehen darin — seit 1535 fragt der Beitritt nach der ZUGEHÖRIGKEIT,
-// ein Nicht-Zugehöriger käme also aus einem ganz anderen Grund nicht hinein und
-// dieser Lauf mäße dann die Fassung gar nicht mehr.
-async function hausAnlegen(spaceId, g, leser) {
+// Anchor + member list through their real, signed endpoints. Every device
+// stands in the list — since 1535 the join asks for MEMBERSHIP, so a
+// non-member would stay out for a different reason and this run would not
+// measure the capacity at all. The list is larger than 8 KiB, so it goes with
+// the founder's session token (`CHANNEL_ACL_MAX_BODY_BYTES`), like the app.
+let sessionToken = null;
+const gruenderWs = await online(TEST_PORT, gruender, { onAuthOk: (m) => { sessionToken = m.session_token; } });
+{
   const ts = Date.now();
-  const r1 = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/subscription`, {
+  const r1 = await fetch(`${BASE}/spaces/${encodeURIComponent(HAUS)}/subscription`, {
     method: 'POST', headers: JSON_H,
     body: JSON.stringify({
-      gruender_id: g.id, timestamp: ts,
-      signature: await sign(g.priv, `space-sub-init|${spaceId}|${g.id}|${ts}`),
-      gruender_public_key_jwk: g.jwk,
+      gruender_id: gruender.id, timestamp: ts,
+      signature: await sign(gruender.priv, `space-sub-init|${HAUS}|${gruender.id}|${ts}`),
+      gruender_public_key_jwk: gruender.jwk,
     }),
   });
-  if (r1.status !== 200) { console.error(`Anker (${spaceId}): ${r1.status}`); process.exit(1); }
-  const acls = [{ channel_id: CALL_ACL_CHANNEL, reader_ids: leser.map(x => x.id) }];
+  if (r1.status !== 200) { console.error(`anchor: ${r1.status}`); process.exit(1); }
+  const acls = [{ channel_id: CALL_ACL_CHANNEL, reader_ids: geraete.map(x => x.id) }];
   const version = Date.now();
   const ts2 = Date.now();
   const r2 = await fetch(`${BASE}/space-channel-acl`, {
-    method: 'POST', headers: JSON_H,
+    method: 'POST', headers: { ...JSON_H, 'x-session-token': sessionToken ?? '' },
     body: JSON.stringify({
-      space_id: spaceId, gruender_id: g.id, version, timestamp: ts2, acls,
-      signature: await sign(g.priv,
-        `space-channel-acl|${spaceId}|${g.id}|${version}|${await aclsHashHex(acls)}|${ts2}`),
-      gruender_public_key_jwk: g.jwk,
+      space_id: HAUS, gruender_id: gruender.id, version, timestamp: ts2, acls,
+      signature: await sign(gruender.priv,
+        `space-channel-acl|${HAUS}|${gruender.id}|${version}|${await aclsHashHex(acls)}|${ts2}`),
+      gruender_public_key_jwk: gruender.jwk,
     }),
   });
-  if (r2.status !== 200) { console.error(`Anwesenheits-Liste (${spaceId}): ${r2.status}`); process.exit(1); }
+  if (r2.status !== 200) { console.error(`member list: ${r2.status}`); process.exit(1); }
 }
 
-async function userAuthFrame(who) {
+// One join on a fresh line that stays OPEN afterwards — otherwise the room
+// would be empty again after every attempt and the capacity never reached.
+// Without `mux`, like the real client. `auth` before `join`, `join` only after
+// `auth_ok`. The signature is made BEFORE the socket exists: made after, a
+// fast `open` fires during the await and the frame is never sent.
+async function beitreten(roomId, who) {
   const ts = Date.now().toString();
-  return {
+  const authFrame = {
     type: 'auth', deviceId: who.id, publicKeyJwk: who.jwk,
     signature: await sign(who.priv, who.id + 'auth' + ts), timestamp: ts,
   };
-}
-
-// Ein Beitritt auf frischer Leitung, die danach OFFEN BLEIBT — sonst wäre der
-// Raum nach jedem Versuch wieder leer und die Fassung nie erreicht.
-//
-// Ohne `mux`, wie der echte Client: nur so kappt eine Ablehnung die ganze
-// Leitung, und genau das ist der Schaden, um den es hier geht. `auth` vor
-// `join`, `join` erst nach `auth_ok` — der Server prüft den Nachweis asynchron,
-// ein sofort hinterhergeschicktes `join` könnte die Sitzung überholen.
-function beitreten(roomId, authFrame) {
   return new Promise((fertig) => {
     const ws = new WebSocket(WS_URL);
-    const erg = { ws, joined: false, peers: null, closeCode: null, rejected: null };
+    const erg = { ws, joined: false, hasPeers: false, closeCode: null, rejected: null, rahmen: [] };
     let raus = false;
     const schluss = () => { if (raus) return; raus = true; clearTimeout(frist); fertig(erg); };
-    const frist = setTimeout(schluss, 3000);
+    const frist = setTimeout(schluss, 5000);
     ws.on('open', () => { try { ws.send(JSON.stringify(authFrame)); } catch {} });
     ws.on('message', (roh) => {
       let m; try { m = JSON.parse(roh.toString()); } catch { return; }
+      erg.rahmen.push(m.type ?? m.kind);
       if (m.type === 'auth_ok') { try { ws.send(JSON.stringify({ type: 'join', roomId })); } catch {} return; }
-      if (m.type === 'joined') { erg.joined = true; erg.peers = m.peers; schluss(); return; }
-      if (m.type === 'join_rejected') { erg.rejected = m.reason ?? 'unbekannt'; schluss(); return; }
+      if (m.type === 'joined') { erg.joined = true; erg.hasPeers = 'peers' in m; schluss(); return; }
+      if (m.type === 'join_rejected') { erg.rejected = m.reason ?? 'unknown'; schluss(); return; }
     });
     ws.on('close', (code) => { erg.closeCode = code; schluss(); });
     ws.on('error', () => { schluss(); });
   });
 }
 
-// ── Aufbau ────────────────────────────────────────────────────────────────
-for (const who of [gruender, ...geraete]) {
-  offen.push(await online(TEST_PORT, who));   // Schlüssel live beweisen (374)
-}
-await hausAnlegen(HAUS, gruender, [gruender, ...geraete]);
-
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 const MLS  = `space-mls:${HAUS}`;
 const META = `space-meta:${HAUS}`;
 
-// Nacheinander, damit die Anwesenheitszahl `peers` deterministisch 1..GERAETE
-// durchzählt: gleichzeitige Beitritte kämen in beliebiger Reihenfolge an.
-async function raumFuellen(roomId) {
-  const zeilen = [];
-  for (const g of geraete) zeilen.push(await beitreten(roomId, await userAuthFrame(g)));
-  return zeilen;
+// ── Half 1 + 2: the smallest MLS house gets in whole ─────────────────────
+const t0 = Date.now();
+const mls = [];
+for (const g of geraete) mls.push(await beitreten(MLS, g));
+mls.push(await beitreten(MLS, gruender));
+const draussen = mls.filter(z => !z.joined);
+const gekappt = mls.filter(z => z.closeCode !== null || z.ws.readyState !== 1);
+expect(draussen.length === 0,
+  `Half 1: all ${THRESHOLD} member devices + founder are in space-mls: `
+  + `(out: ${draussen.length}${draussen.length ? `, first at device ${mls.indexOf(draussen[0]) + 1}` : ''})`);
+expect(gekappt.length === 0,
+  `Half 2: every MLS line is still standing (cut: ${gekappt.length}`
+  + `${gekappt.length ? `, close ${[...new Set(gekappt.map(z => z.closeCode))].join('/')}` : ''})`);
+console.log(`  (${mls.length} joins in ${Date.now() - t0} ms)`);
+
+// ── Half 3: no presence at space-mls:, presence at space-meta: ───────────
+await warte(300);
+expect(mls.every(z => !z.joined || z.hasPeers === false),
+  'Half 3: `joined` at space-mls: carries no `peers`');
+const mlsPeerFrames = mls.reduce((a, z) => a + z.rahmen.filter(t => t === 'peer_joined' || t === 'peer_left').length, 0);
+expect(mlsPeerFrames === 0, `Half 3: no peer_joined/peer_left at space-mls: (measured ${mlsPeerFrames})`);
+
+// ── Half 4: the 1658 control at space-meta: ──────────────────────────────
+const meta = [];
+for (let i = 0; i < CONTROL; i++) meta.push(await beitreten(META, geraete[i]));
+await warte(300);
+for (let i = 0; i < CONTROL; i++) {
+  expect(meta[i].joined === true && mls[i].joined === true,
+    `Half 4: device ${i + 1} in at both house rooms (mls=${mls[i].joined ? 'in' : 'out'}, meta=${meta[i].joined ? 'in' : 'out'})`);
 }
+expect(meta[0].hasPeers === true && meta[0].rahmen.includes('peer_joined'),
+  'Half 3 ANCHOR: presence as such still works — space-meta: counts and reports arrivals');
 
-const mls  = await raumFuellen(MLS);
-const meta = await raumFuellen(META);
-
-// ── Hälfte 1: `space-mls:` fasst so viel wie `space-meta:` ────────────────
-for (let i = 0; i < GERAETE; i++) {
-  expect(mls[i].joined === meta[i].joined,
-    `Gerät ${i + 1}: gleicher Ausgang an beiden Haus-Räumen `
-    + `(mls=${mls[i].joined ? 'drin' : 'draußen'}, meta=${meta[i].joined ? 'drin' : 'draußen'})`);
-}
-
-// ── Hälfte 2: und die Zahl ist die richtige ──────────────────────────────
+// ── Half 5: a `resync-tree` reaches its target, not the house ───────────
 //
-// Ein reiner Vergleich wäre auch grün, wenn BEIDE Räume nur zwei fassten.
-for (let i = 0; i < GERAETE; i++) {
-  expect(mls[i].joined === true && mls[i].peers === i + 1,
-    `Gerät ${i + 1} ist im MLS-Raum drin (peers=${mls[i].peers ?? '—'}`
-    + `${mls[i].closeCode ? `, close ${mls[i].closeCode}` : ''}${mls[i].rejected ? `, abgelehnt: ${mls[i].rejected}` : ''})`);
-}
-for (let i = 0; i < GERAETE; i++) {
-  expect(meta[i].joined === true && meta[i].peers === i + 1,
-    `Kontrolle — Gerät ${i + 1} ist im Meta-Raum drin (peers=${meta[i].peers ?? '—'})`);
+// The one large frame of this room. Anchor beside it: a `commit` from the
+// same line reaches every other device — otherwise "nobody got the tree"
+// could just be a silent room.
+{
+  const zaehle = (kind) => mls.map(z => z.rahmen.filter(t => t === kind).length);
+  const frame = (kind, extra = {}) => JSON.stringify({
+    algo: 'mls-rfc9420-v1', kind, msg: 'AAAA', epoch: 7,
+    senderRegistrationId: 1, senderDeviceId: geraete[0].id, ...extra,
+  });
+  mls[0].ws.send(frame('commit'));
+  mls[0].ws.send(frame('resync-tree', { targetDeviceId: geraete[1].id }));
+  await warte(1500);
+  const commits = zaehle('commit');
+  const trees = zaehle('resync-tree');
+  const commitAn = commits.filter((n, i) => i !== 0 && n === 1).length;
+  expect(commitAn === mls.length - 1,
+    `Half 5 ANCHOR: the commit reached every other device (${commitAn} of ${mls.length - 1})`);
+  expect(trees[1] === 1, `Half 5: the resync-tree reached its target (measured ${trees[1]})`);
+  const fremd = trees.reduce((a, n, i) => a + (i === 1 ? 0 : n), 0);
+  expect(fremd === 0, `Half 5: the resync-tree reached nobody else (measured ${fremd})`);
 }
 
-// ── Hälfte 3: die Leitung steht noch ─────────────────────────────────────
-//
-// Der eigentliche Schaden. Ohne `mux` beantwortet der Server einen vollen Raum
-// mit `close 1008` auf die ganze Leitung, nicht mit einer Absage für den einen
-// Raum. Eine Fassung, die nur den Beitritt verweigerte, wäre ein anderer und
-// deutlich milderer Zustand — dieser Halt hält beide auseinander.
-for (let i = 0; i < GERAETE; i++) {
-  expect(mls[i].ws.readyState === 1 && mls[i].closeCode === null,
-    `Gerät ${i + 1}: MLS-Leitung ist ganz geblieben`
-    + `${mls[i].closeCode ? ` — kam aber close ${mls[i].closeCode}` : ''}`);
-}
-
-// ── Schluss ──────────────────────────────────────────────────────────────
+// ── End ──────────────────────────────────────────────────────────────────
 for (const z of [...mls, ...meta]) { try { z.ws.close(); } catch {} }
-for (const ws of offen) { try { ws.close(); } catch {} }
-await new Promise((r) => setTimeout(r, 200));
+try { gruenderWs.close(); } catch {}
+await warte(200);
 
-console.log(`\n${ok} ok, ${fail} fehlgeschlagen`);
+console.log(`\n${ok} ok, ${fail} failed`);
 
-// ── VERLÄSSLICHKEIT — gemessen, nicht geschätzt ──────────────────────────
+// ── RELIABILITY — measured, not estimated ────────────────────────────────
 //
-// Gemessen gegen `a5f8a233` + der Änderung dieses Deckblatts. Der Stand steht
-// dabei, weil eine Zahl für den Baum gilt, in dem sie erhoben wurde: landet
-// zwischen dieser Messung und der Auslieferung ein fremder Commit auf
-// `server.js`, beschreiben diese Zeilen einen Baum, den danach niemand mehr hat.
+// Measured against `902de515` + the change of cover sheet 2107, on the
+// workstation (Node v22.22.1), ~13 s per run:
 //
-//   * Gegen den HEILEN Stand, auf der Laufzeit, auf der DAS GATE LÄUFT
-//     (Bau-Server, Node v22.23.2 — nicht der Arbeitsplatz): 5 von 5 Läufen
-//     grün, je 20 Prüfungen, 0 falsch rot. Am Arbeitsplatz (v22.22.1) dieselbe
-//     Zahl, 5 von 5.
-//   * Phase 1b im Ganzen (der Umbau sitzt im `join`-Zweig und kann jeden
-//     Server-Smoke treffen): 139 von 139 grün, dieser eingeschlossen.
-//   * Gegen den KAPUTTEN Stand: 4 Mutanten, jeder vor dem Lauf im Baum
-//     nachgewiesen (ein Mutant, der gar nicht greift, meldet sonst „alles
-//     grün"), je 3 Läufe, jedes Mal dieselbe Zahl von 20 Prüfungen:
-//       - `isSpaceMls` raus aus dem 500er-Zweig (der Befund)      → 9 rot
-//       - `isSpaceMeta` raus aus dem 500er-Zweig (die Symmetrie)  → 6 rot
-//       - `isSpaceMls` in den 50er-Zweig                          → 0 rot  ⚠
-//       - reine Umbenennung `isSpaceMls` → anderer Name (7 Stellen) → 0 rot ✓
+//   * Against the WHOLE state: 3 of 3 runs green, 13 checks each. Phase 1b as
+//     a whole (the change sits in `db.js`, the frame path and the `join`
+//     branch, so it can hit any server smoke): 161 of 161 green.
+//   * Against the BROKEN state — every mutant proven in the tree before the
+//     run and the reset checked with `diff`, 3 runs each, 13 checks:
+//       - house-room limit back to 500 (the finding)          → 3 red
+//       - `space-mls:` out of the house bracket               → 6 red
+//       - the `space-mls:` line out of `raumAnwesenheit`      → 2 red
+//       - `resync-tree` fanned out to the room again          → 1 red
+//       - `HAUS_LISTE_MAX` without the +1                     → 0 red  ⚠
+//       - relay framing per recipient again (no `PreparedFrame`) → 0 red ⚠
+//     The first ⚠ is the upper part of the capacity (see head). The second
+//     is a memory property: it only shows as an OOM kill under the
+//     production cap with a large fan-out, which this run neither has nor
+//     should have — measured in the rig below instead.
 //
-// AN WELCHEM HALT SIE STERBEN — sonst wäre unbelegt, was hinter dem ersten
-// roten liegt:
-//       - Mutant 1 stirbt an ALLEN DREI Hälften, je an Gerät 3, 4 und 5:
-//         Vergleich (`mls=draußen, meta=drin`), MLS-Liste (`close 1008`) und
-//         „Leitung ist ganz geblieben". Der Wortlaut ist die Messung aus 1665.
-//       - Mutant 2 stirbt an Hälfte 1 und an der Meta-Kontrolle, je an Gerät
-//         3, 4 und 5 — Hälfte 3 fasst nur die MLS-Leitungen und bleibt grün.
-//     Zwei Mutanten auf drei bzw. zwei verschiedenen Halten; kein Halt dieses
-//     Laufs ist ungemessen geblieben.
-//
-// DER DRITTE MUTANT IST GRÜN, UND DAS IST KEINE PANNE, SONDERN DIE GRENZE
-// dieses Laufs — sie steht oben im Kopf schon: er fährt GERAETE Leitungen, also
-// fünf. Ein Fehlgriff in den 50er-Zweig bliebe darunter und käme hier nie zum
-// Vorschein. Wer ihn fangen will, braucht 51 gleichzeitige Leitungen im Gate;
-// das ist der Preis, und er ist bewusst nicht bezahlt. Eine stehen gebliebene
-// Zahl an dieser Stelle hätte dem nächsten Leser gesagt, dieser Lauf hüte die
-// 500 — und das tut er nicht.
-//
-// DER VIERTE MUSS GRÜN BLEIBEN, darum steht er dabei. Er ist der einzige, der
-// gesetzt wird, um ihn NICHT rot zu sehen: eine durchgängige Umbenennung ändert
-// nichts an der Zusicherung. Wäre dieser Lauf davon rot geworden, hinge er an
-// Namen statt am Verhalten und gehörte umgeschrieben, bevor er ins Gate darf.
-//
-//   * Kein Timer nach außen, kein Netz: eigener Server auf einem vergebenen
-//     Port, Wegwerf-Datenbank, jede Leitung frisch. Der Beitritt läuft
-//     nacheinander, damit `peers` deterministisch 1..GERAETE durchzählt.
+// THE FULL CAPACITY, driven once (rig outside the gate, cover sheet 2107a),
+// server in its own process under the production cap — `systemd-run --scope
+// -p MemoryMax=128M -p MemorySwapMax=0 -p CPUQuota=50%`:
+//   * 5000 listed member devices + founder: 5001 of 5001 in, no line cut; a
+//     second line of a device already present got in as well.
+//   * Join cost flat: 11–13 ms server CPU per join from the first to the
+//     5000th (before 2107: 30 ms at 100, 111 ms at 500, growing with the
+//     room — 20 of 30 s profile time in the presence recount).
+//   * RSS +32 MB for 5001 lines, heap 3.9 KB per line after GC.
+//   * Commit to 5000 devices: 1 KB and 64 KB delivered 5000 of 5000, ~0.8 s
+//     server CPU, ~1.6 s until the last arrived. 128 KB: the server was
+//     OOM-killed — frame size × recipients no longer fits, however it is
+//     framed. Before `PreparedFrame` 64 KB already killed it.
+//   * `resync-tree` to its target: 256 KB and 2 MB delivered, 1.2 s for 2 MB.
 process.exit(fail === 0 ? 0 : 1);

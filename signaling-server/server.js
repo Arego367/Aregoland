@@ -106,7 +106,7 @@
 
 import { createServer } from 'http';
 import { request as httpsRequest } from 'https';
-import { WebSocketServer } from './websocket-server.js';
+import { WebSocketServer, PreparedFrame } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe, ladeFreigabeSchluessel } from './transfer-approval.js';
@@ -6410,6 +6410,15 @@ function canonicalAclsHash(acls) {
 // bit-identisch zur Client-Konstante `CALL_ACL_CHANNEL` (spaces-domain.ts) sein.
 const CALL_ACL_CHANNEL = '__call__';
 
+// 2107: how many entries one reader list may hold — and with it how many
+// member DEVICES a house can have at all. Since 1221 the founder publishes
+// every device of every member explicitly under `__call__`
+// (`spaceMemberDeviceIds`), so this is a device count, not a person count.
+// It stood as a bare `5000` at the two places that write the list; the
+// capacity of the house rooms (`HAUS_RAUM_GERAETE_MAX`, `join` branch) is
+// derived from it, so it has exactly one place now (A22).
+const HAUS_LISTE_MAX = 5000;
+
 // Lese-Allowlist eines Kanals als Set — oder null, wenn der Kanal nicht gegated
 // ist (keine Zeile = global/öffentlich oder noch nicht publiziert = fail-open).
 function loadChannelReaderSet(spaceId, channelId) {
@@ -6648,7 +6657,7 @@ function zusageInListeEintragen(spaceId, antragstellerId, zusagerId) {
       // Dieselbe Obergrenze wie beim Publizieren — eine Liste, die über die
       // Zusage wächst, darf nicht größer werden, als der Gründer sie schreiben
       // dürfte.
-      if (leser.length >= 5000) return false;
+      if (leser.length >= HAUS_LISTE_MAX) return false;
       leser.push(String(antragstellerId));
       db.run(
         `UPDATE space_channel_acl SET reader_ids = ?, updated_at = ? WHERE space_id = ? AND channel_id = ?`,
@@ -8373,6 +8382,17 @@ function sperreGeaendert() {
  */
 function raumAnwesenheit(room, roomId) {
   if (typeof roomId === 'string' && roomId.startsWith('inbox:')) return null;
+  // 2107: `space-mls:` says nothing about who is present either — same reason
+  // as the inbox above: nobody reads it. `commit-broadcast.ts` and
+  // `use-mls-commit-receiver.ts` take no `peers`, no `peer_joined`, no
+  // `peer_left`; a way without a reader falls away (P9). And here it was not
+  // free: this room holds EVERY member device of the house permanently, so
+  // the presence count ran the membership and ban check over the whole room
+  // at every join and every leave — O(room) per join, O(room²) for a house
+  // coming back after a server restart. Measured (2107a): 111 ms server CPU
+  // per join at 500 lines, growing linearly; 20 of 30 s profile time sat
+  // here. `joined` stays, without `peers`, as the receipt.
+  if (typeof roomId === 'string' && roomId.startsWith('space-mls:')) return null;
   const basis = sichtbareRaumAnwesende(room, roomId) ?? [...room];
   const getrennt = paarRaumGesperrt(roomId);
   const gleicheSeite = (x, y) => {
@@ -19855,7 +19875,7 @@ const server = createServer(async (req, res) => {
         const channelId = String(entry?.channel_id ?? '').slice(0, 128);
         if (!channelId) continue;
         const readerIds = Array.isArray(entry?.reader_ids)
-          ? entry.reader_ids.filter(x => typeof x === 'string').slice(0, 5000)
+          ? entry.reader_ids.filter(x => typeof x === 'string').slice(0, HAUS_LISTE_MAX)
           : [];
         db.run(
           `INSERT INTO space_channel_acl (space_id, channel_id, reader_ids, version, updated_at) VALUES (?, ?, ?, ?, ?)`,
@@ -31927,27 +31947,68 @@ wss.on('connection', (ws, req) => {
         }
       }
 
-      // 1658: `space-mls:` gehoert in dieselbe Klammer wie die beiden anderen
-      // Haus-Raeume. Er stand hier nicht drin und fiel in den Rest-Zweig — der
-      // dritte Haus-Raum fasste damit ZWEI Leitungen, waehrend `space-chat:` und
-      // `space-meta:` desselben Hauses 500 durften. Gemessen (Tester, 1665, bei
-      // der Gegenprobe zu 1535): Geraet 1 und 2 kamen hinein, Geraet 3, 4 und 5
-      // bekamen `close 1008 Room full`; an `space-meta:` kamen dieselben fuenf
-      // alle hinein. Alle fuenf waren nachgewiesene Zugehoerige desselben Hauses.
+      // ── 2107: HOW MANY A HOUSE ROOM HOLDS — derived, not inherited ─────────
       //
-      // Die Zahl ist nicht frei gewaehlt: sie misst, wieviele Geraete ein Haus
-      // haben kann, und diese Frage ist an `space-chat:` schon beantwortet. Jedes
-      // Mitglieds-Geraet haengt in allen drei Raeumen — eine kleinere Zahl hier
-      // waere eine zweite, stillere Antwort auf dieselbe Frage.
+      // The three house rooms share one number, but they do NOT fill from the
+      // same pot, and whoever touches this line must not assume they do:
       //
-      // WARUM DAS MEHR IST ALS EINE SCHIEFE ZAHL: `commit-broadcast.ts` meldet
-      // sich OHNE `mux: true` an (beide `join`-Rahmen, im `onReady` von
-      // `attachSpaceSocketAuth`). Fuer eine Nicht-Mux-Leitung kappt ein voller
-      // Raum unten nicht den Beitritt, sondern die ganze Leitung mit `1008`. In
-      // einem Haus mit mehr als zwei MLS-Geraeten kam das dritte damit gar nicht
-      // in die Schluessel-Verteilung — und diese Leitungen verbinden sich nicht
-      // von selbst neu.
-      const limit   = isDeviceSync ? 50 : (isSpaceChat || isSpaceMeta || isSpaceMls) ? 500 : 2;
+      //  * `space-mls:<house>` — `use-mls-commit-receiver.ts` (mounted in
+      //    `BackgroundPiece`, across every module) holds ONE permanent line per
+      //    locally held MLS group state. The room holds EVERY member device of
+      //    the house that is online at all, whether anybody looks or not.
+      //  * `space-meta:<house>` — `connectSpaceMeta` holds one line, for the
+      //    house currently OPEN. The room holds whoever is looking right now.
+      //  * `space-chat:<house>:<channel>` — one line per OPEN channel view.
+      //
+      // The number is therefore not a guess at how many look at once; it is the
+      // one case all three share: every member device of the house at the same
+      // time. That is what `space-mls:` has as its normal state, and what the
+      // other two reach on a day everybody opens the house. So the room holds
+      // as many devices as a house can have members — `HAUS_LISTE_MAX` (the
+      // reader list lists every member device since 1221) plus the founder's own
+      // device, which is recognised through the anchor, not through the list. A
+      // smaller number here would be a second, quieter answer to "how big may a
+      // house be", and the wrong one: MLS engages at 1000 members
+      // (`DEFAULT_MLS_THRESHOLD_MEMBERS`), so the first house ever to use it
+      // stands at a room that held 500 (the value up to 2107, inherited from
+      // `space-chat:` in 1658) with at least twice as many devices.
+      //
+      // It counts DEVICES, not lines (`hausRaumVoll` below): a second instance
+      // of a device already in the room — a second tab, a line after a network
+      // change without `selfId` — is never refused. Otherwise a full house would
+      // turn away its own members' second window.
+      //
+      // WHAT THE MACHINE CARRIES — measured 2107a under the production cap
+      // (128 MB, 0.5 core, `Operations/Server.md`), numbers at the foot of
+      // `signaling-server/mls-raum-fassung.smoke.mjs`: all 5001 devices in, join
+      // cost flat, commits up to 64 KB to every device. The number only holds
+      // together with four changes of the same cover sheet — `space-mls:`
+      // carries no presence (`raumAnwesenheit`; the join was O(room)), `db.js`
+      // keeps its prepared statements, the relay frames once per text
+      // (`PreparedFrame`), and a `resync-tree` goes to its target only. Whoever
+      // takes one of them out has lowered this capacity without touching it.
+      //
+      // WHY IT MATTERS MORE THAN A NUMBER: `commit-broadcast.ts` joins WITHOUT
+      // `mux: true`; for such a line a full room below does not refuse the join
+      // but cuts the whole line with `1008`, and the device misses every commit.
+      const HAUS_RAUM_GERAETE_MAX = HAUS_LISTE_MAX + 1;
+      const hausRaum = isSpaceChat || isSpaceMeta || isSpaceMls;
+      const limit   = isDeviceSync ? 50 : hausRaum ? HAUS_RAUM_GERAETE_MAX : 2;
+      // Only asked once the room has as many LINES as the limit — the fast path
+      // costs nothing. Full means: as many distinct proven devices as the limit,
+      // and this line's device is not one of them.
+      const hausRaumVoll = () => {
+        const mein = leitungsKennung(ws);
+        const geraete = new Set();
+        for (const peer of room) {
+          if (peer === ws) continue;
+          const k = leitungsKennung(peer);
+          if (k === null) continue;
+          if (k === mein) return false;
+          geraete.add(k);
+        }
+        return geraete.size >= limit;
+      };
       if (!schonImRaum && room.size >= limit) {
         // 654: Zweite Linie für Alt-Clients ohne selfId — bereits geschlossene/
         // absterbende Sockets (readyState !== OPEN) aus dem Raum fegen, bevor wir
@@ -31956,7 +32017,7 @@ wss.on('connection', (ws, req) => {
         for (const peer of room) {
           if (peer.readyState !== 1) room.delete(peer);
         }
-        if (room.size >= limit) {
+        if (room.size >= limit && (!hausRaum || hausRaumVoll())) {
           // 740 (Multiplex): Auf einer gemeinsamen Leitung (mehrere Rooms pro WS)
           // darf ein einzelner voller Room NICHT die ganze WS schließen — das
           // risse alle übrigen Rooms mit ab. Der Mux-Client bekommt eine Room-
@@ -33668,6 +33729,8 @@ wss.on('connection', (ws, req) => {
     // Legacy) ohne parse/stringify-Overhead; injiziert wird nur im Übergangsfall.
     const hasRoomTag = typeof msg.room === 'string' && msg.room;
     let taggedText = null; // lazy: erst beim ersten Mux-Empfänger ohne Tag bauen
+    let taggedFrame = null; // 2107: its frame, built once as well
+    let textFrame = null;
     let delivered = 0;
     // 1273 Schritt R: Ein beigetretener KNOTEN sitzt in derselben Raum-Menge wie
     // ein Mensch — diese Schleife fragte aber keine Erlaubnisliste, und genau
@@ -33726,17 +33789,34 @@ wss.on('connection', (ws, req) => {
     // Anwesenheits-Auskunft, die `raumAnwesenheit` gerade verschweigt.
     const paarGetrennt = paarRaumGesperrt(relayRoom);
     const absenderKennung = paarGetrennt ? leitungsKennung(ws) : null;
+    // 2107: a `resync-tree` at `space-mls:` is the answer to ONE device's
+    // `resync-request` and names it (`targetDeviceId`, cleartext in the frame
+    // like `senderDeviceId`); every other device drops it unread
+    // (`use-mls-commit-receiver.ts`). It is also the one large frame of this
+    // room — GroupInfo plus the whole public ratchet tree, growing with the
+    // house. Fanned out to every member device it was what the machine could
+    // not carry: measured (2107a) under the production cap, 256 KB to 5000
+    // devices got the server OOM-killed, for everybody. So it goes to the
+    // target's lines only. Nothing changes for any client; a malformed target
+    // reaches nobody, which is what the clients did with it anyway.
+    const mlsZiel = relayRoom.startsWith('space-mls:') && msg.kind === 'resync-tree'
+      ? (typeof msg.targetDeviceId === 'string' ? deviceIdHex(msg.targetDeviceId) : null)
+      : undefined;
     for (const peer of room) {
       if (peer !== ws && peer.readyState === 1) {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
         if (empfaengerDarf && !empfaengerDarf(peer)) continue;
         if (inboxZiel !== null && !socketProvesDeviceId(peer, inboxZiel)) continue;
         if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer) !== absenderKennung)) continue;
+        if (mlsZiel !== undefined && (mlsZiel === null || leitungsKennung(peer) !== mlsZiel)) continue;
+        // 2107: framed once per text, not once per recipient (`PreparedFrame`).
         if (!hasRoomTag && peer._isMux) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
-          peer.send(taggedText);
+          if (taggedFrame === null) taggedFrame = new PreparedFrame(taggedText);
+          peer.send(taggedFrame);
         } else {
-          peer.send(text);
+          if (textFrame === null) textFrame = new PreparedFrame(text);
+          peer.send(textFrame);
         }
         delivered++;
       }

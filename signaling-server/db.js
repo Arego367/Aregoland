@@ -105,6 +105,8 @@ class CompatStatement {
   }
 }
 
+const STATEMENT_CACHE_MAX = 512;
+
 class CompatDb {
   constructor(filePath) {
     this._raw = new Database(filePath);
@@ -115,6 +117,26 @@ class CompatDb {
     // Default-Wartezeit auf Locks (5 s) — verhindert sofortige BUSY-Fehler bei Schreib-Kollisionen.
     this._raw.pragma('busy_timeout = 5000');
     this._raw.pragma('foreign_keys = ON');
+    // 2107: prepared statements are kept per SQL text. `exec` and `run` used to
+    // prepare on EVERY call, and at a house room that is paid per recipient:
+    // the membership and ban check behind every frame asks four to five
+    // queries per member device. Measured (2107a, 400 member devices at
+    // `space-mls:`): 14 of 30 s server CPU sat in `prepare` alone.
+    // Bounded, because 28 call sites build their SQL with a variable
+    // `IN (…)` list — every length is its own text. Full means: start over,
+    // not evict one by one; a cold statement costs one `prepare`, exactly what
+    // every call cost before.
+    this._stmts = new Map();
+  }
+
+  _stmt(sql) {
+    let stmt = this._stmts.get(sql);
+    if (!stmt) {
+      stmt = this._raw.prepare(sql);
+      if (this._stmts.size >= STATEMENT_CACHE_MAX) this._stmts.clear();
+      this._stmts.set(sql, stmt);
+    }
+    return stmt;
   }
 
   // sql.js: db.run(sql, params?) — DDL oder DML; Rückgabe wird vom Aufrufer nicht ausgewertet.
@@ -128,13 +150,13 @@ class CompatDb {
     // 1139: auch beim Schreiben merken. Ein Anker, den der Client gerade erst
     // geschickt hat, ist sonst bis zum ersten Lesen ungeschützt.
     harvestFromParams(sql, arr);
-    this._raw.prepare(sql).run(arr);
+    this._stmt(sql).run(arr);
   }
 
   // sql.js: db.exec(sql, params?) — für SELECT [{columns, values}], sonst [].
   // Achtung: die sql.js-Version unterstützt nur EIN Statement; das hier ebenso.
   exec(sql, params) {
-    const stmt = this._raw.prepare(sql);
+    const stmt = this._stmt(sql);
     if (stmt.reader) {
       const rawStmt = stmt.raw();
       const arr = params === undefined || params === null

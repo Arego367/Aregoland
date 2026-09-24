@@ -30,6 +30,26 @@ import { EventEmitter } from 'node:events';
 // 1139: EUDI-Riegel für den WS-Ausgang — siehe `send()` weiter unten.
 import { scrubOutbound } from './eudi-guard.js';
 
+/**
+ * 2107: one message for many lines. `send()` scrubs, copies and frames its
+ * payload on every call, and a house room fans one frame out to every member
+ * device: measured (2107a) under the production cap of 128 MB, a 64 KB frame
+ * to 5000 devices of one house got the whole server OOM-killed — every line
+ * of every person, not just the house. Built once here, the same Buffer is
+ * handed to every socket; Node keeps a reference until it is flushed and
+ * copies nothing. The EUDI scrub (1139) runs HERE, exactly once, over the same
+ * text `send()` would have scrubbed — it depends on the text alone, not on the
+ * line.
+ */
+export class PreparedFrame {
+  constructor(data) {
+    const safe = scrubOutbound(data, 'websocket');
+    const isText = typeof safe === 'string';
+    const payload = isText ? Buffer.from(safe, 'utf8') : Buffer.from(safe);
+    this.frame = buildFrame(isText ? OPCODE.TEXT : OPCODE.BINARY, payload);
+  }
+}
+
 /** Die feste Kennung aus RFC 6455 §1.3 — sie macht den Handschlag fälschungssicher. */
 const HANDSHAKE_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
@@ -128,6 +148,12 @@ export class WebSocketConnection extends EventEmitter {
 
   send(data) {
     if (this.readyState !== OPEN) return;
+    // 2107: a frame built once for many recipients (`PreparedFrame`) goes out
+    // as it is — the scrub below already ran over it, in its constructor.
+    if (data instanceof PreparedFrame) {
+      this._write(data.frame);
+      return;
+    }
     // 1139: EUDI-Riegel. Jeder WS-Rahmen geht durch diese eine Methode — der
     // Anker kann die Leitung also nicht verlassen, egal welcher Aufrufer ihn
     // in seine Nutzlast gebaut hat (S12/S13). Ohne Treffer kostet das nur den
