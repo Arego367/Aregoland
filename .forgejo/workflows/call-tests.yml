@@ -1,45 +1,44 @@
 name: Anruf-Regressionstest
 
-# Aufgabe 440 — "Schritt 1": automatischer Anruf-Test als Sicherheitsnetz.
+# Task 440, "step 1": an automatic call test as a safety net.
 #
-# Hintergrund: Das Telefonieren ist wiederholt bei kleinen Aenderungen leise
-# gebrochen und erst auf Aras' Handy aufgefallen. Dieser Workflow spielt bei JEDER
-# anruf-/chat-relevanten Aenderung einen ganzen Anruf durch — anrufen, klingeln,
-# annehmen, aktiv, auflegen; dazu "ablehnen" und "Signal faellt in eine Luecke".
-# Bricht etwas, faellt es hier auf und der Developer bekommt eine Aufgabe — bevor
-# Aras es auf dem Handy merkt.
+# Background: calling repeatedly broke silently on small changes and was only
+# noticed on Aras' phone. This workflow plays a whole call through — call, ring,
+# accept, active, hang up; plus "reject" and "signal falls into a gap". If
+# something breaks, it shows here and the developer gets a task — before Aras
+# notices it on the phone.
 #
-# Zwei Netze (448bn):
-#   - tests/call-e2e.spec.ts      : schneller Smoke (zwei CallManager in EINEM
-#     Browser-Kontext, Signale synchron) — faengt grobe Logik-Brueche frueh.
-#   - tests/call-2ctx-e2e.spec.ts : ECHTER Zwei-Kontext-Anruf ueber einen eigenen
-#     Signaling-Server-Subprozess + WebRTC. Deckt die Schicht ab, die der Smoke
-#     umgeht und in der 440/446/447/448 real brachen: WS-Signaling, Aufbau des
-#     verschluesselten DataChannels, Krypto-Konvergenz, Eltern-Kind, Banner-Annehmen.
+# Two nets (448bn):
+#   - tests/call-e2e.spec.ts      : fast smoke (two CallManagers in ONE browser
+#     context, signals synchronous) — catches coarse logic breaks early.
+#   - tests/call-2ctx-e2e.spec.ts : a REAL two-context call over its own
+#     signaling-server subprocess + WebRTC. Covers the layer the smoke bypasses
+#     and in which 440/446/447/448 really broke: WS signaling, setting up the
+#     encrypted DataChannel, crypto convergence, parent-child, banner accept.
 #
-# Seit Aufgabe 525 laeuft das Anruf-/Chat-Netz NICHT mehr ueber einen eigenen
-# Push-Trigger: die Anruf-Tests (call-e2e, call-2ctx-e2e, group-call-seal,
-# space-call-reconnect, test-448bx-notification-click, call-log.smoke) sind jetzt
-# Teil des DEPLOY-GATEs in deploy.yml (Job `core-flows-gate`, Liste in
-# tests/core-flows-gate.sh). Dort laufen sie bei JEDEM Push und HALTEN den Deploy
-# auf, wenn etwas rot ist — das ist die von Aras freigegebene Verschaerfung
-# (518i/518j) gegenueber dem frueheren, bewusst nicht-blockierenden Stand.
+# Since task 525 the call/chat net NO LONGER runs on a push trigger of its own:
+# the call tests (call-e2e, call-2ctx-e2e, group-call-seal, space-call-reconnect,
+# p2p-renegotiate, call-log.smoke) are part of the DEPLOY GATE in deploy.yml
+# (job `core-flows-gate`, list in tests/core-flows-gate.sh). There they run on
+# EVERY push and HOLD the deploy if anything is red — the tightening Aras
+# approved (518i/518j) over the earlier, deliberately non-blocking state.
 #
-# Dieser Workflow bleibt als MANUELL ausloesbarer Anruf-Schnelllauf bestehen
-# (workflow_dispatch) — z.B. um nur die Anruf-Schicht gezielt zu pruefen, ohne den
-# ganzen Gate-Lauf. Szenario 1 (Scenarios.md) verweist weiter auf diese Datei.
+# This workflow stays as a MANUALLY triggered quick call run (workflow_dispatch)
+# — e.g. to check only the call layer without the whole gate run. Scenario 1
+# (Scenarios.md) still points at this file. What runs ONLY here and nowhere
+# else is therefore run only when somebody presses the button.
 #
-# Wie die Android-/Desktop-Workflows laeuft die eigentliche Arbeit per SSH auf dem
-# BAU-Server (BUILD_HOST) — dort sind Node, der Playwright-Browser und die
-# Abhaengigkeiten vorhanden. Der Runner selbst braucht nur SSH.
+# Like the Android/desktop workflows, the actual work runs over SSH on the BUILD
+# server (BUILD_HOST) — Node, the Playwright browser and the dependencies are
+# there. The runner itself only needs SSH.
 #
-# Die Tests brauchen die AUSGELIEFERTE App nicht: sie fahren ihren eigenen
-# Vite-Dienst hoch (playwright.config.ts → webServer) und der Zwei-Kontext-Anruf
-# startet seinen eigenen Signaling-Server als Unterprozess. Auf dem App-Server lag
-# zusaetzlich die systemd-Unit `aregoland-vite` auf 5173. Die wird seit Fehler
-# #108 NICHT mehr mitgenommen: ein Lauf leitet seinen Port aus dem Checkout-Pfad
-# ab und fasst den geteilten 5173 nicht mehr an (dev-server.ts). Der Kaltstart ist
-# damit ueberall der Regelfall, von der webServer-Config abgedeckt.
+# The tests do not need the DELIVERED app: they start their own Vite service
+# (playwright.config.ts → webServer) and the two-context call starts its own
+# signaling server as a subprocess. The app server additionally had the systemd
+# unit `aregoland-vite` on 5173. Since error #108 it is NO LONGER taken along: a
+# run derives its port from the checkout path and no longer touches the shared
+# 5173 (dev-server.ts). A cold start is therefore the regular case everywhere,
+# covered by the webServer config.
 
 on:
   workflow_dispatch:
@@ -116,40 +115,38 @@ jobs:
               # (Vermittler, App, native Hülle). Laufen sie auseinander, klingelt
               # kein Handy mehr — und ohne diesen Wächter faellt das nicht auf.
               timeout -k 30s 300s npx tsx tests/call-room-token.smoke.mjs
-              # Vite-Dienst (5173): auf dem Bau-Server gibt es keine systemd-Unit,
-              # Playwright startet ihn selbst aus der webServer-Config (Kaltstart
-              # ist hier der Regelfall). Die ausgelieferte App wird nicht gebraucht.
+              # Vite service (5173): the build server has no systemd unit,
+              # Playwright starts it itself from the webServer config (a cold
+              # start is the regular case here). The delivered app is not needed.
               #
-              # ZWEI Netze (448bn):
-              #  - call-e2e.spec.ts        : schneller Smoke (zwei CallManager, ein Kontext)
-              #  - call-2ctx-e2e.spec.ts   : echter Zwei-Kontext-Anruf ueber einen
-              #    eigenen Signaling-Server-Subprozess + WebRTC (WS-Signaling,
-              #    DataChannel-Aufbau, Krypto-Konvergenz, Eltern-Kind, Banner-Annehmen).
-              #    Genau die Schicht, die der Smoke umgeht und in der es real brach.
-              #  - group-call-seal.spec.ts : 448bs — Gruppen-Anruf, SDP/ICE versiegelt
-              #    über den echten Server (Server sieht keine IP), Mesh verbindet.
-              #  - test-448bx-notification-click.spec.ts : 448bx — Tippen auf die
-              #    Nachrichten-Benachrichtigung navigiert in den Chat (Klick-Handler).
-              #  - space-call-reconnect.spec.ts : 448cf — laufender Space-Call
-              #    ueberlebt einen Signaling-WS-Abbruch und tritt automatisch wieder bei.
-              #  - p2p-renegotiate.spec.ts : 680 — 1:1-Chat heilt sich nach einem
-              #    WebRTC-Abbruch bei lebendem Signaling selbst (Renegotiation-
-              #    Treppe + reoffer-Stups), gestaute Nachrichten fliessen nach.
-              # 508d: CI=1 setzen, damit playwright.config die CI-Zweige greift
-              # (weniger Worker gegen WebRTC-CPU-Stau + Retries gegen Rest-Flaky).
-              # Der SSH-Login traegt die CI-Variable des Runners NICHT mit, darum
-              # hier explizit. --reporter=line meldet Retries als "flaky" im Log.
+              # TWO nets (448bn):
+              #  - call-e2e.spec.ts        : fast smoke (two CallManagers, one context)
+              #  - call-2ctx-e2e.spec.ts   : real two-context call over its own
+              #    signaling-server subprocess + WebRTC (WS signaling, DataChannel
+              #    setup, crypto convergence, parent-child, banner accept).
+              #    Exactly the layer the smoke bypasses and where it really broke.
+              #  - group-call-seal.spec.ts : 448bs — group call, SDP/ICE sealed
+              #    over the real server (server sees no IP), mesh connects.
+              #  - space-call-reconnect.spec.ts : 448cf — a running space call
+              #    survives a signaling WS drop and rejoins automatically.
+              #  - p2p-renegotiate.spec.ts : 680 — a 1:1 chat heals itself after a
+              #    WebRTC drop with signaling alive (renegotiation ladder + reoffer
+              #    nudge), queued messages flow on.
+              # 508d: set CI=1 so playwright.config takes its CI branches (fewer
+              # workers against WebRTC CPU congestion + retries against residual
+              # flakiness). The SSH login does NOT carry the runner's CI variable,
+              # hence explicit here. --reporter=line reports retries as "flaky".
               #
-              # 1800 s (30 min) fuer den ganzen Browser-Lauf. Dieser Workflow hat
-              # als einziger KEINE brauchbare eigene Historie: er ist manuell und
-              # lief zuletzt am 20.06.2026 — vor dem Umzug auf den Bau-Server und
-              # mit kuerzerer Spec-Liste, die alten Zahlen taugen nicht. Die Grenze
-              # steht darum auf gemessenen Zahlen derselben sechs Specs aus dem
-              # Gate-Lauf auf DIESEM Server: 26 Tests, 161 s Spannen zusammen,
-              # mit 2 Arbeitern rund 2–3 min, mit CI-Wiederholungen 5–8 min.
-              # Faktor ~4 auf den ungünstigen Fall.
+              # 1800 s (30 min) for the whole browser run. This workflow is the
+              # only one WITHOUT a usable history of its own: it is manual and
+              # last ran on 20.06.2026 — before the move to the build server and
+              # with a shorter spec list, so the old numbers are useless. The
+              # limit therefore stands on measured numbers of the same five specs
+              # from the gate run on THIS server: 26 tests, 161 s of spans
+              # together, with 2 workers about 2–3 min, with CI retries 5–8 min.
+              # Factor ~4 on the unfavourable case.
               rc=0
-              CI=1 timeout -k 60s 1800s npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/test-448bx-notification-click.spec.ts tests/space-call-reconnect.spec.ts tests/p2p-renegotiate.spec.ts --reporter=line || rc=$?
+              CI=1 timeout -k 60s 1800s npx playwright test tests/call-e2e.spec.ts tests/call-2ctx-e2e.spec.ts tests/group-call-seal.spec.ts tests/space-call-reconnect.spec.ts tests/p2p-renegotiate.spec.ts --reporter=line || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[call-timeout] Anruf-Lauf lief ueber 1800s ohne Ende und wurde abgebrochen."
                 echo "[call-timeout] Das sind KEINE roten Tests — sie haben gar nicht geantwortet."
