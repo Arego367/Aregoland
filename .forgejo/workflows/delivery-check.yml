@@ -1,0 +1,99 @@
+name: Abgleich von außen — wird ausgeliefert, was wir gebaut haben?
+
+# Aufgabe 1396c. Bis hierher merkte niemand, wenn jemand auf dem App-Server den
+# ausgelieferten Code aendert: der Ueber-Bildschirm prueft nur eine Commit-
+# Kennung, der Deploy-Waechter nur `build-commit.txt` — beide stehen neben 139
+# Dateien, die sich beliebig aendern lassen, ohne sie zu beruehren. Und ein
+# nginx-Einschub aendert gar keine Datei.
+#
+# Dieser Abgleich laedt per HTTPS, was app.aregoland.eu und aregoland.eu
+# (dist-dev/) WIRKLICH ausliefern, und haelt es gegen `SHA256SUMS`, das der
+# Bau-Server unterschreibt (restart-frontend.sh, 1396b). Das Urteil steht in
+# .forgejo/scripts/delivery-check.py, die zwei Stufen dort im Kopf.
+#
+# Warum HIER und nicht auf dem App-Server (S9): wer dort Wurzelrechte hat,
+# schaltet jeden Waechter ab, der dort laeuft. Und nicht per SSH wie der
+# Deploy-Waechter: einer SSH-Messung kann der Besitzer der Maschine antworten,
+# was er will — und die Auslieferungs-Schicht saehe sie nicht.
+#
+# Kein neues Geheimnis noetig: gelesen wird oeffentlich, gemeldet mit dem
+# SUPPORT_BOT_TOKEN wie ueberall. Optional DEV_BASIC_AUTH ("nutzer:passwort"):
+# ist es gesetzt, wird auch dev.aregoland.eu selbst geprueft (dessen nginx-
+# Block); ohne bleibt es bei dist-dev/ ueber aregoland.eu.
+
+on:
+  # Alle 20 Minuten Stufe 1; der Lauf um :02 nach jeder dritten vollen Stunde
+  # und jeder Lauf in der ersten Stunde nach einem Bau ist Stufe 2.
+  schedule:
+    - cron: '2,22,42 * * * *'
+  workflow_dispatch:
+    inputs:
+      stufe:
+        description: 'Stufe (1, 2 oder auto)'
+        required: false
+        default: 'auto'
+
+# Der Runner hat einen einzigen Platz — keine Schlange aus Abgleichen.
+concurrency:
+  group: delivery-check
+  cancel-in-progress: true
+
+jobs:
+  abgleich:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Die Skripte SIND der Job, und der oeffentliche Schluessel steht in der
+      # Einstellung der Huelle (eine Stelle, A22). Faellt der Checkout aus,
+      # scheitert der Lauf und der Fehler-Zweig unten meldet es.
+      - name: Skripte und Schlüssel holen
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .forgejo/scripts
+            desktop/src-tauri/tauri.conf.json
+
+      - name: Abgleichen und melden
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          DEV_BASIC_AUTH: ${{ secrets.DEV_BASIC_AUTH }}
+          # Derselbe Zustand bleibt ein Ticket; ein anderer Befund ist eine
+          # andere Kennung und macht ein neues auf (report-failure.py).
+          REPORT_ONLY_NEW: '1'
+        run: |
+          rm -f /tmp/issue-auslieferung.json
+          python3 -B .forgejo/scripts/delivery-check.py /tmp/issue-auslieferung.json \
+            --stufe "${{ github.event.inputs.stufe || 'auto' }}"
+          if [ -f /tmp/issue-auslieferung.json ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue-auslieferung.json
+          fi
+
+      # Ein Abgleich, der nicht laeuft, ist genauso still wie die Manipulation,
+      # die er finden soll.
+      - name: Abgleich-Ausfall melden
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_ONLY_NEW: '1'
+        run: |
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          print(json.dumps({
+            "title": "[Auslieferung-Failure] Abgleich von außen läuft nicht",
+            "body": (
+              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n\n"
+              "Der Abgleich aus Aufgabe 1396c konnte nicht prüfen, ob ausgeliefert wird, "
+              "was wir gebaut haben (Checkout oder das Skript selbst — der rote Step im "
+              "Lauf sagt, woran es lag). Solange das so ist, merkt niemand, wenn jemand "
+              "am ausgelieferten Code etwas ändert.\n\n"
+              "_Solange dieses Ticket offen ist, meldet der Abgleich nicht erneut._"
+            ),
+          }))
+          PYEOF
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || echo "[abgleich] Melde-Skript nicht verfügbar — keine Meldung."

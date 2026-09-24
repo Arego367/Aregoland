@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Prueft den Abgleich von aussen (1396c, .forgejo/scripts/delivery-check.py).
+
+Kein Netz nach draussen: ein kleiner HTTP-Server auf 127.0.0.1 spielt die
+Auslieferung, samt nginx' Rueckfall auf index.html fuer fehlende Dateien. Die
+Liste wird mit einem Wegwerf-Schluessel unterschrieben — das Unterschreiben
+steht nur hier im Test, der Abgleich selbst kann es nicht.
+
+Warum: der Abgleich ist die einzige Stelle, die merkt, dass ausgeliefert wird,
+was wir nicht gebaut haben. Im Normalfall tut er nichts; ob er im Ernstfall
+anschlaegt, sieht man ihm im Betrieb nicht an.
+
+Von Hand:  python3 tests/delivery-check-selftest.py
+"""
+
+import base64
+import hashlib
+import http.server
+import importlib.util
+import os
+import shutil
+import sys
+import tempfile
+import threading
+
+WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_spec = importlib.util.spec_from_file_location(
+    "delivery_check", os.path.join(WURZEL, ".forgejo", "scripts", "delivery-check.py"))
+w = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(w)
+
+FEHLER = []
+
+
+def pruefe(beschreibung, bedingung):
+    print("  %s  %s" % ("ok " if bedingung else "ROT", beschreibung))
+    if not bedingung:
+        FEHLER.append(beschreibung)
+
+
+# ── Ed25519: RFC 8032, Test 1 und 2 ──────────────────────────────────────────
+PK1 = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+SIG1 = bytes.fromhex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+                     "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")
+PK2 = bytes.fromhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
+SIG2 = bytes.fromhex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+                     "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")
+pruefe("RFC 8032 Test 1 gilt", w.ed25519_pruefen(PK1, b"", SIG1))
+pruefe("RFC 8032 Test 2 gilt", w.ed25519_pruefen(PK2, b"\x72", SIG2))
+pruefe("falsche Nachricht gilt NICHT", not w.ed25519_pruefen(PK2, b"\x73", SIG2))
+pruefe("fremder Schluessel gilt NICHT", not w.ed25519_pruefen(PK1, b"\x72", SIG2))
+pruefe("verbogene Signatur gilt NICHT",
+       not w.ed25519_pruefen(PK1, b"", SIG1[:40] + bytes([SIG1[40] ^ 1]) + SIG1[41:]))
+
+
+# ── Unterschreiben (nur im Test) ─────────────────────────────────────────────
+def _kodieren(pt):
+    zinv = pow(pt[2], w._P - 2, w._P)
+    x, y = pt[0] * zinv % w._P, pt[1] * zinv % w._P
+    return (y | ((x & 1) << 255)).to_bytes(32, "little")
+
+
+def schluessel_aus(geheim):
+    h = hashlib.sha512(geheim).digest()
+    a = int.from_bytes(h[:32], "little")
+    a &= (1 << 254) - 8
+    a |= 1 << 254
+    return a, h[32:], _kodieren(w._mul(a, w._G))
+
+
+def signieren(geheim, nachricht):
+    a, praefix, pk = schluessel_aus(geheim)
+    r = int.from_bytes(hashlib.sha512(praefix + nachricht).digest(), "little") % w._Q
+    rb = _kodieren(w._mul(r, w._G))
+    k = int.from_bytes(hashlib.sha512(rb + pk + nachricht).digest(), "little") % w._Q
+    return rb + ((r + k * a) % w._Q).to_bytes(32, "little")
+
+
+pruefe("Test-Signierer und Pruefer passen zusammen",
+       w.ed25519_pruefen(schluessel_aus(b"\x01" * 32)[2], b"x", signieren(b"\x01" * 32, b"x")))
+
+GEHEIM = b"\x07" * 32
+KID = b"\x24\x89\x20\xa6\xe7\xa8\x3f\x4f"
+SCHLUESSEL = (KID, schluessel_aus(GEHEIM)[2])
+
+
+def minisig(daten, geheim=GEHEIM, kid=KID):
+    sig = signieren(geheim, hashlib.blake2b(daten, digest_size=64).digest())
+    tc = b"timestamp:1\tfile:SHA256SUMS"
+    return ("untrusted comment: signature from tauri secret key\n"
+            + base64.b64encode(b"ED" + kid + sig).decode() + "\n"
+            + "trusted comment: " + tc.decode() + "\n"
+            + base64.b64encode(signieren(geheim, sig + tc)).decode() + "\n").encode()
+
+
+pruefe("der echte oeffentliche Schluessel aus tauri.conf.json ist lesbar",
+       len(w.schluessel_lesen()[1]) == 32)
+
+
+# ── Eine gespielte Auslieferung ──────────────────────────────────────────────
+DIST = tempfile.mkdtemp()
+
+
+class Nginx(http.server.SimpleHTTPRequestHandler):
+    """Wie `try_files $uri $uri/ /index.html`: Fehlendes wird zur App-Seite."""
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=DIST, **k)
+
+    def translate_path(self, path):
+        echt = super().translate_path(path)
+        return echt if os.path.isfile(echt) else os.path.join(DIST, "index.html")
+
+    def log_message(self, *a):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Nginx)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+ZIEL = {"name": "app", "basis": "http://127.0.0.1:%d" % server.server_port,
+        "auslassen": set(), "auth": None}
+COMMIT = "a" * 40
+
+
+def schreiben(pfad, inhalt):
+    voll = os.path.join(DIST, pfad)
+    os.makedirs(os.path.dirname(voll), exist_ok=True)
+    with open(voll, "wb") as f:
+        f.write(inhalt)
+
+
+def bauen(signier_geheim=GEHEIM):
+    shutil.rmtree(DIST)
+    os.makedirs(DIST)
+    schreiben("index.html", b"<!doctype html><script src=/assets/main-a.js></script>")
+    schreiben("assets/main-a.js", b"console.log(1)")
+    schreiben("bedienung/0 Übersicht Bedienung.md", b"# Hallo")
+    schreiben("build-commit.txt", COMMIT.encode() + b"\n")
+    zeilen = []
+    for wurzel, _, dateien in os.walk(DIST):
+        for d in dateien:
+            p = os.path.relpath(os.path.join(wurzel, d), DIST)
+            zeilen.append("%s  %s" % (hashlib.sha256(open(os.path.join(DIST, p), "rb").read())
+                                      .hexdigest(), p))
+    liste = ("\n".join(sorted(zeilen, key=lambda z: z.split("  ", 1)[1])) + "\n").encode()
+    alt = 1_700_000_000
+    for wurzel, _, dateien in os.walk(DIST):
+        for d in dateien:
+            os.utime(os.path.join(wurzel, d), (alt, alt))
+    schreiben("SHA256SUMS", liste)
+    schreiben("SHA256SUMS.minisig", minisig(liste, signier_geheim))
+    os.utime(os.path.join(DIST, "SHA256SUMS"), (alt + 10, alt + 10))
+
+
+def lauf(stufe):
+    erg = w.ziel_pruefen(ZIEL, stufe, SCHLUESSEL, lambda sha: True)
+    return erg, [k for k, _ in erg["befunde"]]
+
+
+bauen()
+erg, b = lauf(1)
+pruefe("heile Auslieferung, Stufe 1 → nichts", b == [])
+erg, b = lauf(2)
+pruefe("heile Auslieferung, Stufe 2 → nichts (auch Pfad mit Leerzeichen/Umlaut)", b == [])
+
+bauen()
+schreiben("assets/main-a.js", b"console.log(2)")  # neue mtime
+erg, b = lauf(1)
+pruefe("geaenderte Datei mit neuer Zeit → Stufe 1 merkt es", "app:assets/main-a.js" in b)
+os.utime(os.path.join(DIST, "assets/main-a.js"), (1_700_000_000, 1_700_000_000))
+erg, b = lauf(1)
+pruefe("mit zurueckgestellter Zeit sieht Stufe 1 es NICHT (benannte Grenze)", b == [])
+erg, b = lauf(2)
+pruefe("… Stufe 2 aber doch (der Beweis)", "app:assets/main-a.js" in b)
+
+bauen()
+schreiben("index.html", b"<!doctype html><script src=/evil.js></script><script src=/assets/main-a.js></script>")
+os.utime(os.path.join(DIST, "index.html"), (1_700_000_000, 1_700_000_000))
+erg, b = lauf(1)
+pruefe("Einschub in index.html → schon Stufe 1 (HTML wird immer voll geladen)",
+       "app:index.html" in b)
+
+bauen()
+os.remove(os.path.join(DIST, "assets/main-a.js"))
+erg, b = lauf(1)
+pruefe("fehlende Datei (nginx liefert die App-Seite) → gemeldet", "app:assets/main-a.js" in b)
+
+bauen()
+os.remove(os.path.join(DIST, "SHA256SUMS"))
+erg, b = lauf(1)
+pruefe("fehlende Liste → gemeldet, nicht still", b == ["app:liste-fehlt"] and erg["fehlt_liste"])
+
+bauen()
+schreiben("assets/main-a.js", b"console.log(3)")
+liste = open(os.path.join(DIST, "SHA256SUMS"), "rb").read().replace(
+    hashlib.sha256(b"console.log(1)").hexdigest().encode(),
+    hashlib.sha256(b"console.log(3)").hexdigest().encode())
+schreiben("SHA256SUMS", liste)
+erg, b = lauf(2)
+pruefe("Liste umgeschrieben, damit sie passt → Unterschrift ungueltig", b == ["app:unterschrift"])
+
+bauen(signier_geheim=b"\x09" * 32)
+erg, b = lauf(1)
+pruefe("mit fremdem Schluessel unterschrieben → gemeldet", b == ["app:unterschrift"])
+
+bauen()
+schreiben("build-commit.txt", b"b" * 40 + b"\n")
+os.utime(os.path.join(DIST, "build-commit.txt"), (1_700_000_000, 1_700_000_000))
+erg, b = lauf(1)
+pruefe("fremde build-commit.txt → gemeldet", "app:build-commit.txt" in b)
+
+ZIEL["auslassen"] = {"index.html"}
+bauen()
+schreiben("index.html", b"umgebogen")
+erg, b = lauf(2)
+pruefe("ausgelassene Pfade (nginx biegt sie mit Absicht um) → nicht gemeldet", b == [])
+ZIEL["auslassen"] = set()
+
+pruefe("Stufe: 03:05 UTC → 2, 04:05 UTC → 1",
+       w.stufe_waehlen("auto", w.datetime.datetime(2026, 9, 25, 3, 5)) == 2
+       and w.stufe_waehlen("auto", w.datetime.datetime(2026, 9, 25, 4, 5)) == 1)
+
+server.shutdown()
+shutil.rmtree(DIST, ignore_errors=True)
+if FEHLER:
+    print("\nAbgleich-Selbsttest ROT — %d Fall/Faelle." % len(FEHLER))
+    sys.exit(1)
+print("\nAbgleich-Selbsttest gruen.")

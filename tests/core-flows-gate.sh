@@ -606,6 +606,12 @@ python3 -B tests/deploy-watchdog-selftest.py || phase0_rot $? $LINENO
 # Mutationen (HEAD-Pruefung weg, main-gleiche Datei als fremd) je rot.
 python3 -B tests/worktree-foreign-selftest.py || phase0_rot $? $LINENO
 
+# Abgleich von aussen (1396c): Ed25519 gegen RFC 8032, minisign-Liste gegen
+# eine gespielte Auslieferung auf 127.0.0.1. Gemessen (25.09.2026): 20
+# Pruefpunkte gruen in unter 1 s; zwei Mutationen (Unterschrift nicht
+# geprueft, HTML nicht voll geladen) je rot.
+python3 -B tests/delivery-check-selftest.py || phase0_rot $? $LINENO
+
 # Selbsttest der Deploy-SSH-Hilfe (Aufgabe 1360). Dieselbe Klasse wie die zwei
 # darueber: reine Rechen-Pruefung mit einer ssh-Attrappe, kein Netz, kein Server,
 # kein Browser.
