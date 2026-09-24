@@ -8621,6 +8621,16 @@ SMOKE_TESTS=(
   #        Repariert an der Ursache: der App-Start meldet den Anker fuer JEDES
   #        Konto nach, nicht nur fuer Kinder (Fall 11e fuehrt die echte
   #        `ensureEudiHashRegistered`).
+  #        1989s: UND DIE NACHMELDUNG STIEG NICHT MEHR UEBER SICH SELBST. Sie
+  #        entschied an `recoverByEudiHash(...).found`, und dessen `catch`
+  #        antwortet aus rein LOKALEN Daten — absichtlich, fuer den Offline-Weg.
+  #        Ein Geraet ONLINE hinter einer Fehlerseite (200 ohne JSON, Portal,
+  #        Proxy) faellt in genau denselben Zweig, und die Reparatur uebersprang
+  #        sich still in dem Zustand, fuer den es sie gibt. Repariert an der
+  #        Stelle, wo die zwei Bedeutungen zusammenfielen: die Antwort sagt
+  #        jetzt, WER geantwortet hat (`RecoverSource`), und nachgemeldet wird,
+  #        solange der SERVER es nicht selbst bestaetigt hat. Fall 11f faehrt es
+  #        gegen den echten Server mit genau dieser Antwort.
   #        WAS SIE NICHT DECKEN: echte Browser und React-Montage — DASS der
   #        App-Start die Nachmeldung ruft, steht im Code und ist nicht gefahren
   #        (nur WAS sie tut); ob und wie oft die P2P-Linie zwischen Kind und
@@ -8629,6 +8639,13 @@ SMOKE_TESTS=(
   #        Sonden-Woerter aus 1989f (`held_no_account_size`,
   #        `held_devices_missing`, `ack_without_size`) stehen im Code und im
   #        Kartentext, gefahren ist ihr Text nicht.
+  #        WAS MIT EINEM SCHON GESCHRIEBENEN PHANTOM PASSIERT, gemessen statt
+  #        angenommen (Abschnitt 14 im Modul-Lauf, plus die Messung des Testers
+  #        am App-Start): es verlaesst die eigene Liste beim naechsten Start, die
+  #        KUERZERE geteilte Liste ersetzt beim Kind die laengere, die Meldung
+  #        raeumt zwischendurch nie faelschlich — sie wartet danach auf das
+  #        ECHTE zweite Geraet — und geht mit dessen Quittung. Keine Wanderung
+  #        noetig, keine Spur.
   #        DIE REST-FLAECHE, gemessen und benannt (Card 4.38): `pruneUnlinked`
   #        streicht beim App-Start aus der eigenen Liste, was die Server-Antwort
   #        nicht nennt — damit kann derselbe Vermittler den Koppel-Eintrag wieder
@@ -8872,13 +8889,26 @@ SMOKE_TESTS=(
   #        gruen. Kein Netz, ~1 s.
   #        1989m HAENGT EINE ZWEITE AUSSAGE AN DIESE BESTAETIGUNG: sie ist der
   #        Moment, in dem das koppelnde Geraet das neue in seine EIGENE
-  #        Konto-Liste schreibt — aus dem selbst gescannten, per Fingerabdruck
-  #        geprueften Schluessel. Daran haengt, ob ein Vermittler die Zahl in der
+  #        Konto-Liste schreibt. Daran haengt, ob ein Vermittler die Zahl in der
   #        Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989): die
-  #        eigene Liste wird nie subtrahiert. Drei Halte, drei Mutanten je an
-  #        ihrem: kein Eintrag; Eintrag VOR dem Urteil (dann stuende ein Geraet
-  #        drin, dessen Kopplung nie bestaetigt wurde); Eintrag an der
-  #        Selbst-Zertifizierung vorbei (dann kaeme ein fremdes Geraet hinein).
+  #        eigene Liste wird nie subtrahiert.
+  #        1989s BRACHTE DEN TAUSCH ANS LICHT, den keine Buehne modellierte: das
+  #        beitretende Geraet WIRFT die Kennung aus dem QR weg
+  #        (`addThisDeviceToEudi` legt ihm eine neue an). Aufgeschrieben wurde
+  #        aber die gescannte — also ein Geraet, das es unter dem Konto nie gibt:
+  #        Zahl 3 bei zwei Geraeten, ein Umschlag des Kindes fuer ein Phantom,
+  #        und EIN ehrlicher App-Start raeumte den Eintrag wieder weg, womit die
+  #        Reparatur von 1989m dahin war. Jetzt nennt die Bestaetigung die
+  #        BEIGETRETENE Kennung, mit eigenem Beweis ueber dieselbe Zahl aus dem
+  #        Anker (der Haupt-Beweis deckt sie nicht, ein Vermittler koennte sie
+  #        sonst tauschen); der Schluessel braucht keinen eigenen Schutz, weil
+  #        die Kennung sein Fingerabdruck ist. Die Buehne gibt dem neuen Geraet
+  #        darum ZWEI echte Identitaeten und faehrt BEIDE Haelften — den echten
+  #        Sender ueber eine WebSocket-Attrappe und den echten Warter.
+  #        Sechs Halte, vier Mutanten je an ihrem: kein Eintrag; Eintrag an der
+  #        Selbst-Zertifizierung vorbei; die GESCANNTE Kennung eintragen (der
+  #        Stand von 1989m — 5 Halte rot); der Sender schickt die beigetretene
+  #        Kennung nicht mit; ihr Beweis wird nicht geprueft.
   tests/pairing-ack-proof.smoke.mjs
   # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
   #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der

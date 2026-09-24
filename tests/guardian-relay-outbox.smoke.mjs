@@ -52,6 +52,10 @@
 //      selbst; die Zahl kommt aus der eigenen Liste UND der Server-Antwort über
 //      den eigenen Cluster (die eigene Liste allein ist direkt nach dem Koppeln
 //      selbst veraltet); ein Speicher-Gerät zählt nicht mit.
+//  14) 1989s: was ein schon geschriebenes Phantom beim KIND anrichtet und ob es
+//      von selbst weggeht — Umschlag auch für das Phantom, Meldung bleibt
+//      liegen, die kürzere Liste ersetzt die längere, danach wartet sie auf das
+//      ECHTE zweite Gerät und geht mit dessen Quittung. Keine Spur bleibt.
 //
 // Lauf:  npx tsx tests/guardian-relay-outbox.smoke.mjs
 
@@ -1013,6 +1017,81 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
      `13e: das Speicher-Gerät im Cluster zählt nicht mit (genannt: ${mitNest.devices})`);
   ok(await handleGuardianRelayAck(mitNest) && loadGuardianRelays().length === 0,
      "13e: … und die Meldung ist damit fertig, statt auf ein Gerät zu warten, das nie quittiert");
+}
+
+// ── 14) 1989s: was mit einem schon geschriebenen Phantom passiert ───────────
+// Zwischen 1989m und 1989s hat ein koppelndes Gerät die GESCANNTE Kennung in
+// seine Konto-Liste geschrieben — ein Gerät, das es unter dem Konto nie gibt.
+// Wer seitdem gekoppelt hat, hat so eines stehen (**G4**: das sind echte Leute).
+// Der Tester hat gemessen, dass EIN App-Start es aus der eigenen Liste räumt
+// (der Server nennt die alte Kennung nie). Hier steht die andere Hälfte: was es
+// beim KIND anrichtet, solange es steht, und ob das von selbst weggeht.
+{
+  quota = Infinity;
+  const phantom = await makeDevice();
+  const echtZweit = await makeDevice();
+  localStorage.setItem(CONTACTS_KEY, JSON.stringify([
+    { deviceId: guardianPhone.deviceId, displayName: "Mama", publicKeyJwk: guardianPhone.publicKeyJwk, addedAt: "2026-01-01T00:00:00.000Z" },
+  ]));
+  const teilen = async (geraete, stempel) => {
+    const { saveContactRoster } = await import("../src/app/lib/contact-device-rosters.ts");
+    return saveContactRoster(guardianPhone.deviceId, {
+      _t: "device_roster",
+      senderDeviceId: guardianPhone.deviceId,
+      devices: geraete.map((d) => ({ deviceId: d.deviceId, publicKeyJwk: d.publicKeyJwk, isMain: false, updatedAt: stempel })),
+      updatedAt: stempel,
+    });
+  };
+  const { getContactDevices } = await import("../src/app/lib/contact-device-rosters.ts");
+
+  // Der Stand von vorher: der Verwalter teilt eine Liste MIT dem Phantom.
+  localStorage.setItem(ROSTER_KEY, JSON.stringify({}));
+  beDevice(child, [guardianPhone.deviceId]);
+  await teilen([guardianPhone, phantom], "2026-02-01T00:00:00.000Z");
+  ok(getContactDevices(guardianPhone.deviceId).length === 2,
+     "14: Ausgangslage — das Kind kennt Telefon UND Phantom");
+  clearQueue();
+  dropLocal("aregoland_pending_guardian_relays");
+  resetGuardianRelayOnlineState();
+  attachWs();
+  enqueueGuardianRelay(PAYLOAD);
+  noteGuardianPresence([guardianPhone.deviceId, phantom.deviceId]);
+  await flushGuardianRelayOutbox();
+  ok(sent[sent.length - 1]?.sealed?.length === 2,
+     `14: das Kind verschließt einen Umschlag auch für das Phantom (${sent[sent.length - 1]?.sealed?.length})`);
+  beDevice(guardianPhone);
+  const auf14 = await openGuardianRelay(sent[sent.length - 1].sealed);
+  const q14 = await ackFrom(guardianPhone, auf14, [guardianPhone, phantom], [guardianPhone, echtZweit]);
+  beDevice(child, [guardianPhone.deviceId]);
+  await handleGuardianRelayAck(q14);
+  ok(loadGuardianRelays().length === 1,
+     "14: die Meldung bleibt liegen — das Phantom quittiert nie, und quittieren kann es nicht");
+
+  // Der App-Start des Verwalters räumt das Phantom, er teilt die kleinere Liste.
+  // Eine KÜRZERE Liste muss die längere ersetzen können, sonst bliebe das
+  // Phantom beim Kind stehen, auch wenn es beim Verwalter längst weg ist.
+  await teilen([guardianPhone], "2026-02-02T00:00:00.000Z");
+  ok(getContactDevices(guardianPhone.deviceId).length === 1
+     && !getContactDevices(guardianPhone.deviceId).some((d) => d.deviceId === phantom.deviceId),
+     "14: die kürzere Liste ersetzt die längere — das Phantom ist beim Kind weg");
+  await flushGuardianRelayOutbox();
+  ok(loadGuardianRelays().length === 1,
+     "14: die Meldung liegt weiter — jetzt wartet sie auf das ECHTE zweite Gerät, nicht mehr auf das Phantom");
+
+  // Und sie geht, sobald das echte zweite Gerät bekannt ist und quittiert.
+  await teilen([guardianPhone, echtZweit], "2026-02-03T00:00:00.000Z");
+  noteGuardianPresence([guardianPhone.deviceId, echtZweit.deviceId]);
+  await flushGuardianRelayOutbox();
+  beDevice(guardianPhone);
+  const auf14b = await openGuardianRelay(sent[sent.length - 1].sealed);
+  beDevice(child, [guardianPhone.deviceId]);
+  const qA = await ackFrom(guardianPhone, auf14b, [guardianPhone, echtZweit], [guardianPhone, echtZweit]);
+  const qB = await ackFrom(echtZweit, auf14b, [echtZweit, guardianPhone], [echtZweit, guardianPhone]);
+  beDevice(child, [guardianPhone.deviceId]);
+  await handleGuardianRelayAck(qA);
+  await handleGuardianRelayAck(qB);
+  ok(loadGuardianRelays().length === 0,
+     "14: … und mit den Quittungen der beiden ECHTEN Geräte ist sie erledigt — das Phantom hinterlässt keine Spur");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

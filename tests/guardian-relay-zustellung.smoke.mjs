@@ -57,6 +57,11 @@
 //           Antwort, keine Zahl, die Warteschlange wird nie leer. Die echte
 //           Reparatur (`ensureEudiHashRegistered`) löst es, und der nächste Lauf
 //           räumt auch die ältere Meldung mit — die Zahl gilt je GERÄT
+//   Fall 11f (1989s) dieselbe Reparatur, aber das Gerät ist ONLINE hinter einer
+//           Fehlerseite: `/eudi/recover` antwortet 200 ohne JSON. Der
+//           Offline-Rückfall meldete dann den eigenen Hash als „gefunden", und
+//           die Nachmeldung übersprang sich selbst. Jetzt zählt nur eine Antwort,
+//           die vom SERVER kommt
 //
 // Jedes Verwalter-Gerät hat darum einen echten Konto-Anker und quittiert mit
 // SEINER Identität, SEINEM Konto-Anker und SEINEM Sitzungs-Token; der
@@ -77,6 +82,8 @@
 //   1989m: die Zahl kommt nur aus der Server-Antwort,
 //   die eigene Liste zählt nicht                   → 5 Halte rot
 //   1989m: die Anker-Nachmeldung tut nichts        → Fall 11e rot (3 Halte)
+//   1989s: die Nachmeldung glaubt dem Offline-
+//   Rückfall wieder („found" statt „vom Server") → Fall 11f rot (2 Halte)
 // Die Gegenproben am Abschnitt selbst (ungeprüfte Unterschrift, Zahl an der
 // HAUPT-Unterschrift, Maximum statt Ersetzen, Rückfall zurück, Entscheidung (a)
 // raus, Speicher-Geräte mitgezählt) fährt der Modul-Lauf,
@@ -126,6 +133,11 @@ const wakes = [];
 // gewoehnlicher Relay kann, weil die Antwort unsigniertes JSON ist. Die Anfrage
 // geht echt hinaus; nur der Rueckweg wird angefasst.
 let luegner = null;
+// 1989s: Und die zweite Sorte Luege, die keine Luege ueber den INHALT ist: eine
+// Antwort, die gar kein JSON traegt. Genau das liefert eine Fehlerseite, ein
+// Portal oder ein Proxy, der die API verschluckt — das Geraet ist ONLINE, und
+// die Antwort ist trotzdem keine.
+let ohneJson = null;
 globalThis.fetch = async (input, init) => {
   const url = String(input);
   if (url.includes("/push/wakeup")) {
@@ -133,6 +145,9 @@ globalThis.fetch = async (input, init) => {
     return { ok: true, status: 200, json: async () => ({}) };
   }
   const antwort = await realFetch(url.startsWith("/") ? BASE + url : input, init);
+  if (ohneJson && url.includes(ohneJson)) {
+    return { ok: true, status: 200, json: async () => { throw new SyntaxError("Unexpected token '<'"); } };
+  }
   if (luegner && url.includes("/identity/list") && antwort.ok) {
     const echt = await antwort.json().catch(() => null);
     const verdreht = luegner(echt);
@@ -907,6 +922,40 @@ try {
     await relay.flushGuardianRelayOutbox();
     ok(await until(() => child.queue().length === 0),
        "Fall 11e: … und der nächste Lauf räumt auch die ältere — die Zahl gilt je Gerät, nicht je Eintrag");
+    await closeAll();
+  }
+  // ── Fall 11f (1989s): die Nachmeldung darf nicht ueber sich selbst steigen ──
+  // Der Anker ist nur lokal, das Geraet ist ONLINE — aber hinter einer
+  // Fehlerseite: `/eudi/recover` antwortet 200 ohne JSON. Der Offline-Rueckfall
+  // von `recoverByEudiHash` meldet dann den EIGENEN Hash als gefunden, und die
+  // Nachmeldung las das als „der Server kennt ihn" und tat nichts (gemessen
+  // 1989s im echten Browser). Seit 1989s zaehlt nur eine Antwort, die vom
+  // SERVER kommt.
+  {
+    const a = new GuardianDevice(await makeKeys(), "F1");
+    const hash = `eudi-hash-1989-${++eudiCounter}`;          // NICHT registriert
+    a.eudi = hash;
+    a.account = [a];
+    const child = new Child(await makeKeys());
+    await a.up();
+    await linkChild(child.keys, a.keys);
+    child.becomeThisDevice([a.keys.id], [a], { [a.keys.id]: [a] });
+    await child.connect([a.keys.id]);
+
+    // Hinter der Fehlerseite: die Nachmeldung laeuft, und sie muss trotzdem
+    // registrieren — sonst bleibt das Geraet in genau dem Zustand, den sie
+    // beheben soll.
+    ohneJson = "/eudi/recover";
+    await a.ankerNachmelden();
+    ohneJson = null;
+
+    requestSpaceJoinApproval(JOIN);
+    await relay.flushGuardianRelayOutbox();
+    ok(await until(() => a.envelopes.length >= 1), "Fall 11f: A bekommt die Bitte");
+    await a.openAndAck();
+    ok(a.lastAck?.devices === 1,
+       `Fall 11f: der Anker wurde trotz der Fehlerseite nachgemeldet, die Quittung nennt die Zahl (genannt: ${a.lastAck?.devices})`);
+    ok(await until(() => child.queue().length === 0), "Fall 11f: … und die Meldung ist erledigt");
     await closeAll();
   }
 } catch (err) {

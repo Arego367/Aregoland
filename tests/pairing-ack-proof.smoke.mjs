@@ -25,12 +25,17 @@
 //     gescheitert.
 //  3. Die ECHTEN Warter (`waitForAccountAnchorAck`, `waitForNestPairAck`):
 //     nur ein echter Beweis meldet Erfolg.
-//  4. (1989m) Die BESTAETIGTE Kopplung schreibt das neue Geraet in die EIGENE
-//     Konto-Liste, aus dem selbst gescannten Schluessel — und nur sie: ohne
-//     gueltigen Beweis wird nichts eingetragen, und eine Kennung, die nicht der
-//     Fingerabdruck ihres Schluessels ist, kommt gar nicht erst hinein. Daran
-//     haengt, ob ein Vermittler die Zahl in der Kind→Verwalter-Quittung
-//     kleinrechnen kann (Deckblatt 1989, Card 4.38).
+//  4. (1989m/1989s) Die BESTAETIGTE Kopplung schreibt das neue Geraet in die
+//     EIGENE Konto-Liste — und zwar unter der Kennung, mit der es dem Konto
+//     WIRKLICH beitritt, nicht unter der aus dem QR. Die Buehne modelliert
+//     darum den Tausch, den `addThisDeviceToEudi` vornimmt: das neue Geraet hat
+//     ZWEI echte Identitaeten, die auf seinem Schirm und die, mit der es
+//     beitritt. Ohne das ist ein Fehler, der genau in diesem Unterschied lebt,
+//     unsichtbar — er war es (1989s). Gefahren werden BEIDE Haelften: der echte
+//     Sender (`sendAccountAnchorAck` ueber eine WebSocket-Attrappe) baut den
+//     Rahmen, der echte Warter nimmt ihn an. Daran haengt, ob ein Vermittler die
+//     Zahl in der Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989,
+//     Card 4.38).
 //
 // MUTANTEN (1301aq, je einer, jeder an SEINEM Halt):
 //   fehlender Beweis → annehmen                  -> 1a 3c 3f rot
@@ -42,9 +47,13 @@
 //   Koppler nicht mitgebunden                    -> 1e rot
 //   Umbenennung des Urteils samt Aufrufern       -> gruen
 //   (1989m) kein Koppel-Eintrag                   -> 3g rot
-//   (1989m) Eintrag VOR dem Urteil                -> 3h rot
 //   (1989m) Eintrag an der Selbst-Zertifizierung
 //           vorbei                                -> 3i rot
+//   (1989s) die GESCANNTE Kennung eintragen
+//           (der Stand von 1989m, Befund 1989s)   -> 5 Halte rot
+//   (1989s) der Sender schickt die beigetretene
+//           Kennung nicht mit                     -> 3g rot
+//   (1989s) ihr Beweis wird nicht geprueft        -> 3j rot
 //
 // WAS ER NICHT DECKT: dass die Gegenseite den Beweis wirklich MITSCHICKT
 // (OnboardingScreen, ShowThisDeviceCodePanel, der Nest-Daemon). Das misst der
@@ -59,6 +68,19 @@ globalThis.window = fenster;
 globalThis.addEventListener = fenster.addEventListener.bind(fenster);
 globalThis.removeEventListener = fenster.removeEventListener.bind(fenster);
 globalThis.dispatchEvent = fenster.dispatchEvent.bind(fenster);
+
+// 1989s: Die Attrappen, die den ECHTEN Sender fahrbar machen. `relayToInbox`
+// oeffnet eine WebSocket; hier faengt sie die Rahmen ab, statt sie zu schicken.
+globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
+fenster.location = globalThis.location;   // `wsUrl` liest sie am window
+const gesendeteRahmen = [];
+class AttrappenSocket {
+  static OPEN = 1;
+  constructor() { this.readyState = 1; setTimeout(() => { try { this.onopen?.(); } catch {} }, 0); }
+  send(text) { try { gesendeteRahmen.push(JSON.parse(text)); } catch {} }
+  close() { this.readyState = 3; }
+}
+globalThis.WebSocket = AttrappenSocket;
 
 const P = await import('../src/app/lib/pairing-ack-proof.ts');
 const D = await import('../daemon/nest/account-crypto.js');
@@ -127,59 +149,125 @@ async function warte(fn, ev, kind, domain, proofArt) {
 halt('3a Geraet: falscher Beweis meldet keinen Erfolg', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'falsch')) === false, 'der Warter meldete Erfolg auf einen gefaelschten Beweis');
 halt('3b Geraet: echter Beweis meldet Erfolg', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'echt')) === true, 'eine echte Bestaetigung wurde nicht angenommen');
 halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitForAccountAnchorAck, DEVICE_ADD_ACK_EVENT, 'device', P.DEVICE_ADD_ACK_DOMAIN, 'ohne')) === false, 'der Warter meldete Erfolg ohne Beweis');
-// ── Abschnitt 3g/3h (1989m): die bestaetigte Kopplung schreibt das neue Geraet
-// in die EIGENE Konto-Liste. Das ist der Grund, aus dem ein Vermittler die Zahl
-// in der Kind→Verwalter-Quittung nicht mehr kleinrechnen kann (Deckblatt 1989):
-// die eigene Liste wird nie subtrahiert, und sie entsteht hier aus dem selbst
-// gescannten, per Fingerabdruck geprueften Schluessel — nicht aus einer Antwort.
+// ── Abschnitt 3g–3k (1989m/1989s): die bestaetigte Kopplung schreibt das
+// beigetretene Geraet in die EIGENE Konto-Liste. Daran haengt, ob ein Vermittler
+// die Zahl in der Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989).
+//
+// DIE BUEHNE MODELLIERT DEN TAUSCH, den beide Suiten vorher nicht hatten: das
+// neue Geraet hat ZWEI echte Identitaeten. Die eine zeigt es im QR (Onboarding),
+// die andere legt ihm `addThisDeviceToEudi` beim Beitreten an — und nur die
+// steht danach unter dem Anker. Wer die gescannte aufschreibt, schreibt ein
+// Geraet auf, das es unter diesem Konto nie gibt (1989s).
 {
   const { deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
   const { getAccountRoster } = await import('../src/app/lib/account-devices.ts');
-  const paar = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-  const jwk = await crypto.subtle.exportKey('jwk', paar.publicKey);
-  const neuId = await deriveDeviceIdFromJwk(jwk);
-  const gegenstand = { deviceId: neuId, publicKeyJwk: jwk };
+  const { sendAccountAnchorAck } = await import('../src/app/lib/device-pairing.ts');
+  const identitaet = async () => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+    const privateKeyJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+    return { deviceId: await deriveDeviceIdFromJwk(jwk), publicKeyJwk: jwk, privateKeyJwk };
+  };
+  const QR = await identitaet();        // was im QR stand
+  const BEI = await identitaet();       // womit das Geraet wirklich beitritt
+  const FREMD = await identitaet();     // ein dritter, echter Schluessel
+  const gegenstand = { deviceId: QR.deviceId, publicKeyJwk: QR.publicKeyJwk };
 
-  async function koppeln(proofArt) {
-    speicher['aregoland_account_devices'] = JSON.stringify({});
-    const n = P.newAckNonce(); P.rememberAckNonce('device', neuId, n);
-    const p = waitForAccountAnchorAck(gegenstand, 400);
-    let proof = null;
-    if (proofArt === 'echt') proof = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, n, KOPPLER, neuId);
-    if (proofArt === 'falsch') proof = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, P.newAckNonce(), KOPPLER, neuId);
-    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail: { from: neuId, proof } }));
-    const ergebnis = await p;
-    await new Promise((r) => setTimeout(r, 120));   // der Eintrag entsteht asynchron
-    return { ergebnis, imRoster: getAccountRoster().some((d) => d.deviceId === neuId) };
+  /** Die Bestaetigung so bauen, wie das BEIGETRETENE Geraet sie wirklich schickt. */
+  async function echteBestaetigung(nonce) {
+    speicher['aregoland_identity'] = JSON.stringify(BEI);   // es ist jetzt BEI
+    gesendeteRahmen.length = 0;
+    sendAccountAnchorAck(KOPPLER, QR.deviceId, undefined, nonce);
+    for (let i = 0; i < 40 && !gesendeteRahmen.some((r) => r.type === 'device_add_anchor_ack'); i++) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    speicher['aregoland_identity'] = JSON.stringify({ deviceId: KOPPLER, displayName: 'K' });
+    return gesendeteRahmen.find((r) => r.type === 'device_add_anchor_ack') ?? null;
   }
 
-  const mitBeweis = await koppeln('echt');
-  halt('3g bestaetigte Kopplung: das neue Geraet steht in der eigenen Konto-Liste',
-       mitBeweis.ergebnis === true && mitBeweis.imRoster,
-       'die Liste blieb leer — dann haengt die Zahl in der Quittung wieder allein an der Server-Antwort (1989)');
-  const ohneBeweis = await koppeln('falsch');
-  halt('3h ohne gueltigen Beweis: NICHTS wird eingetragen',
-       ohneBeweis.ergebnis === false && !ohneBeweis.imRoster,
-       'ein Geraet, dessen Kopplung nie bestaetigt wurde, stuende in der eigenen Liste');
-  // 3i: und der Eintrag selbst glaubt nichts. Die Kennung MUSS der Fingerabdruck
-  // des Schluessels sein — sonst koennte hier ein fremdes Geraet in die eigene
-  // Konto-Liste, und die Liste ist genau das, was der Server nicht anfassen kann.
-  // Der QR-Weg prueft das schon beim Scannen; gemessen wird es trotzdem HIER,
-  // sonst haette die Funktion eine Zusage, die sie nicht selbst haelt.
-  {
-    const { recordPairedAccountDevice, getAccountRoster: liste } = await import('../src/app/lib/account-devices.ts');
+  async function koppeln(bauen) {
     speicher['aregoland_account_devices'] = JSON.stringify({});
-    const fremd = 'ffffffffffffffffffffffff';
-    const angenommen = await recordPairedAccountDevice(fremd, gegenstand.publicKeyJwk);
+    const n = P.newAckNonce(); P.rememberAckNonce('device', QR.deviceId, n);
+    const rahmen = await bauen(n);
+    const p = waitForAccountAnchorAck(gegenstand, 400);
+    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail: rahmen }));
+    const ergebnis = await p;
+    await new Promise((r) => setTimeout(r, 150));   // der Eintrag entsteht asynchron
+    const liste = getAccountRoster().map((d) => d.deviceId);
+    return { ergebnis, liste };
+  }
+
+  // 3g: der echte Weg, beide Haelften — der Sender baut, der Warter nimmt an.
+  const echt = await koppeln((n) => echteBestaetigung(n));
+  halt('3g die Bestaetigung traegt die BEIGETRETENE Kennung mit eigenem Beweis',
+       echt.ergebnis === true && !!echt.liste.length,
+       'die Bestaetigung kam nicht durch oder trug nichts');
+  halt('3g die eigene Konto-Liste haelt die BEIGETRETENE Kennung',
+       echt.liste.includes(BEI.deviceId),
+       `in der Liste steht ${JSON.stringify(echt.liste)} — erwartet war ${BEI.deviceId}`);
+  halt('3g … und NICHT die gescannte (die gibt es unter diesem Konto nie)',
+       !echt.liste.includes(QR.deviceId),
+       'die Onboarding-Kennung steht in der Konto-Liste — ein Phantom, das kein App-Start ueberlebt und fuer das das Kind Umschlaege verschliesst (1989s)');
+
+  // 3h: ohne gueltigen HAUPT-Beweis wird gar nichts eingetragen.
+  const ohneHaupt = await koppeln(async (n) => {
+    const r = await echteBestaetigung(n);
+    return { ...r, proof: await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, P.newAckNonce(), KOPPLER, QR.deviceId) };
+  });
+  halt('3h ohne gueltigen Beweis: NICHTS wird eingetragen',
+       ohneHaupt.ergebnis === false && ohneHaupt.liste.length === 0,
+       'ein Geraet, dessen Kopplung nie bestaetigt wurde, stuende in der eigenen Liste');
+
+  // 3j: die beigetretene Kennung hat einen EIGENEN Beweis. Wird sie getauscht —
+  // genau das, was der Vermittler kann, denn der Haupt-Beweis deckt sie nicht —
+  // wird nichts eingetragen. Die Kopplung selbst gilt trotzdem.
+  const getauscht = await koppeln(async (n) => {
+    const r = await echteBestaetigung(n);
+    return { ...r, joined: { ...r.joined, device_id: FREMD.deviceId, public_key_jwk: FREMD.publicKeyJwk } };
+  });
+  halt('3j getauschte beigetretene Kennung: die Kopplung gilt, eingetragen wird NICHTS',
+       getauscht.ergebnis === true && getauscht.liste.length === 0,
+       'eine vom Vermittler gesetzte Kennung kam in die eigene Konto-Liste');
+
+  // 3k: und ein getauschter SCHLUESSEL zur beglaubigten Kennung faellt an der
+  // Selbst-Zertifizierung — der Schluessel braucht darum keinen eigenen Beweis.
+  const falscherKey = await koppeln(async (n) => {
+    const r = await echteBestaetigung(n);
+    return { ...r, joined: { ...r.joined, public_key_jwk: FREMD.publicKeyJwk } };
+  });
+  halt('3k getauschter Schluessel zur beglaubigten Kennung: NICHTS wird eingetragen',
+       falscherKey.ergebnis === true && falscherKey.liste.length === 0,
+       'ein fremder Schluessel kam unter der beglaubigten Kennung hinein');
+
+  // 3l: ein Geraet mit aelterer App schickt gar keine beigetretene Kennung —
+  // dann wird nichts eingetragen und alles bleibt, wie es vor 1989m war.
+  const alt = await koppeln(async (n) => {
+    const r = await echteBestaetigung(n);
+    const ohne = { ...r }; delete ohne.joined;
+    return ohne;
+  });
+  halt('3l Geraet mit aelterer App: Kopplung gilt, eingetragen wird nichts (S15, P18)',
+       alt.ergebnis === true && alt.liste.length === 0,
+       'eine Bestaetigung ohne beigetretene Kennung hat etwas eingetragen');
+
+  // 3i: und der Eintrag selbst glaubt nichts — die Kennung MUSS der
+  // Fingerabdruck des Schluessels sein. Der Weg oben prueft das schon; gemessen
+  // wird es trotzdem HIER, sonst haette die Funktion eine Zusage, die sie nicht
+  // selbst haelt.
+  {
+    const { recordPairedAccountDevice } = await import('../src/app/lib/account-devices.ts');
+    speicher['aregoland_account_devices'] = JSON.stringify({});
+    const angenommen = await recordPairedAccountDevice('ffffffffffffffffffffffff', BEI.publicKeyJwk);
     halt('3i eine Kennung, die nicht zum Schluessel gehoert: NICHT eintragen',
-         angenommen === false && !liste().some((d) => d.deviceId === fremd),
+         angenommen === false && getAccountRoster().length === 0,
          'ein fremdes Geraet kam in die eigene Konto-Liste');
-    const echtId = await recordPairedAccountDevice(gegenstand.deviceId, gegenstand.publicKeyJwk);
+    const echtId = await recordPairedAccountDevice(BEI.deviceId, BEI.publicKeyJwk);
     halt('3i Gegenprobe: das selbst-zertifizierende Paar kommt hinein',
-         echtId === true && liste().some((d) => d.deviceId === gegenstand.deviceId),
+         echtId === true && getAccountRoster().some((d) => d.deviceId === BEI.deviceId),
          'die Pruefung weist auch das echte Paar ab');
   }
   speicher['aregoland_account_devices'] = JSON.stringify({});
+  speicher['aregoland_identity'] = JSON.stringify({ deviceId: KOPPLER, displayName: 'K' });
 }
 
 halt('3d Nest: falscher Beweis meldet keinen Erfolg', (await warte(waitForNestPairAck, NEST_PAIR_ACK_EVENT, 'nest', P.NEST_PAIR_ACK_DOMAIN, 'falsch')) === false, 'der Nest-Warter meldete Erfolg auf einen gefaelschten Beweis');

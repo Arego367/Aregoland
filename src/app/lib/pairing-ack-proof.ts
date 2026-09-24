@@ -49,6 +49,24 @@
 
 export const DEVICE_ADD_ACK_DOMAIN = 'aregoland/device-add-ack/v1';
 export const NEST_PAIR_ACK_DOMAIN = 'aregoland/nest-pair-ack/v1';
+/**
+ * 1989s — die zweite Aussage derselben Bestätigung: unter WELCHER Kennung das
+ * neue Gerät dem Konto wirklich beigetreten ist.
+ *
+ * Warum sie eine eigene Domäne und einen eigenen Beweis braucht: Der Beweis oben
+ * bindet die Kennung aus dem QR — die ONBOARDING-Identität, die das Gerät beim
+ * Beitreten wegwirft (`addThisDeviceToEudi` legt eine neue an). Die neue Kennung
+ * stünde also unbeglaubigt im Rahmen, und der Vermittler könnte sie tauschen:
+ * das koppelnde Gerät schriebe ein Gerät in seine Konto-Liste, das es nie gibt,
+ * und die Kind→Verwalter-Warteschlange würde nie wieder leer (Deckblatt 1989).
+ * Mit derselben Zahl aus dem Anker gerechnet, die nur das echte Ziel lesen
+ * konnte — also kein neues Geheimnis und kein neuer Weg.
+ *
+ * Der SCHLÜSSEL braucht keinen eigenen Schutz: die Kennung ist sein
+ * Fingerabdruck, und `mergeDevice` rechnet das nach. Ein getauschter Schlüssel
+ * passt nicht mehr zur beglaubigten Kennung und fällt dort durch.
+ */
+export const DEVICE_ADD_JOINED_DOMAIN = 'aregoland/device-add-joined/v1';
 
 export type PairingKind = 'device' | 'nest';
 
@@ -118,6 +136,35 @@ export async function judgeAck(
   for (const nonce of zahlen) {
     let erwartet: string;
     try { erwartet = await ackProof(domain, nonce, scannerId, targetId); } catch { continue; }
+    if (erwartet.length !== proof.length) continue;
+    let diff = 0;
+    for (let i = 0; i < erwartet.length; i++) diff |= erwartet.charCodeAt(i) ^ proof.charCodeAt(i);
+    if (diff === 0) return 'accept';
+  }
+  return 'reject';
+}
+
+/**
+ * 1989s — Urteil über die BEIGETRETENE Kennung in derselben Bestätigung.
+ *
+ * Geprüft wird gegen die Zahlen, die für das QR-Ziel gemerkt sind (eine andere
+ * gibt es nicht), aber über die eigene Domäne und über die NEUE Kennung. Fehlt
+ * der Beweis, ist das kein Eingriff, sondern ein Gerät mit älterer App: der
+ * Aufrufer schreibt dann nichts auf, und alles bleibt, wie es vorher war
+ * (**S15**, **P18**).
+ */
+export async function judgeJoinedId(
+  scannerId: string,
+  qrTargetId: string,
+  joinedId: string,
+  proof: unknown,
+): Promise<AckVerdict> {
+  if (typeof proof !== 'string' || !proof || !scannerId || !joinedId) return 'reject';
+  const zahlen = offen.get(schluessel('device', qrTargetId)) ?? [];
+  if (zahlen.length === 0) return 'reject';
+  for (const nonce of zahlen) {
+    let erwartet: string;
+    try { erwartet = await ackProof(DEVICE_ADD_JOINED_DOMAIN, nonce, scannerId, joinedId); } catch { continue; }
     if (erwartet.length !== proof.length) continue;
     let diff = 0;
     for (let i = 0; i < erwartet.length; i++) diff |= erwartet.charCodeAt(i) ^ proof.charCodeAt(i);

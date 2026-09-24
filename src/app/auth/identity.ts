@@ -1402,16 +1402,26 @@ export function getEudiHash(): string | null {
  * Anker rein lokales Wissen und wurde nirgends nachgemeldet (den im alten
  * Kommentar erwähnten Heartbeat-Nachmelde-Pfad gibt es nicht). Folge: die
  * Gegenseite einer Geräte-Kopplung findet das Konto via /eudi/recover nicht
- * und die Kopplung bricht ab. Hier wird der lokale Hash gegen /eudi/recover
- * geprüft und bei Unbekanntheit nachregistriert. Offline ist das ein No-op:
- * der Erreichbarkeits-Fallback von recoverByEudiHash meldet den eigenen
- * lokalen Hash als gefunden — nichts wird blind erneut gesendet.
+ * und die Kopplung bricht ab.
+ *
+ * 1989s — NACHGEMELDET WIRD, SOLANGE DER SERVER ES NICHT SELBST BESTÄTIGT HAT.
+ * Hier stand „bei Unbekanntheit nachregistriert, offline ein No-op, weil der
+ * Erreichbarkeits-Rückfall den eigenen Hash als gefunden meldet". Genau dieser
+ * Rückfall war das Loch: er antwortet auch dann `found`, wenn die Anfrage zwar
+ * hinausging, aber keine JSON-Antwort zurückkam — eine Fehlerseite, ein Portal,
+ * ein Proxy, der die API verschluckt. Ein Gerät in genau dem Zustand, den diese
+ * Funktion beheben soll, übersprang die Reparatur still (gemessen 1989s, zwei
+ * Boots der echten App: bei `{"found": false}` gehen beide Aufrufe hinaus, bei
+ * einer 200 mit `text/html` nur der erste). Jetzt zählt nur eine Antwort, die
+ * vom SERVER kommt ({@link RecoverSource}); alles andere versucht die
+ * Nachmeldung. Offline kostet das einen Aufruf, der ohnehin scheitert — billiger
+ * als ein Konto, das der Server nie erfährt.
  */
 export async function ensureEudiHashRegistered(): Promise<void> {
   const local = getEudiHash();
   if (!local) return;
   const known = await recoverByEudiHash(local);
-  if (!known.found) await registerEudiHash(local);
+  if (!(known.found && known.source === 'server')) await registerEudiHash(local);
 }
 
 // ── Multi-Device-Mapping (Aufgabe 1070, Sub b) ──────────────────────────────
@@ -1509,7 +1519,28 @@ export interface RecoverFoundResult {
   maxCallParticipants: number;
 }
 
-export type RecoverResult = { found: false } | { found: true; existing: RecoverFoundResult };
+/**
+ * 1989s — WER GEANTWORTET HAT. Ohne dieses Feld hieß `found: true` zwei
+ * verschiedene Dinge, und ein Aufrufer, der das falsche meinte, lief still ins
+ * Leere: „der Server kennt dieses Konto" UND „wir konnten nicht fragen, und
+ * lokal sieht es nach unserem aus" (der Offline-Rückfall unten — absichtlich
+ * und richtig für den Wiederherstellungs-Weg).
+ *
+ * Gemessen (1989s, echte App im Browser): ein Gerät ONLINE hinter einer
+ * Fehlerseite — Antwort 200, aber `text/html`, also kein JSON — fällt in genau
+ * denselben `catch` wie ein Gerät ohne Netz. {@link ensureEudiHashRegistered}
+ * las das als „der Server kennt den Anker" und meldete ihn nicht nach; das
+ * Gerät blieb in dem Zustand, den die Nachmeldung beheben soll.
+ *
+ * `device` heißt: diese Antwort stammt von uns selbst. Wer eine Aussage ÜBER
+ * DEN SERVER braucht, muss auf `server` bestehen — und der Typ zwingt jetzt
+ * jeden Aufrufer, sich das zu überlegen, statt es aus `found` zu schließen.
+ */
+export type RecoverSource = 'server' | 'device';
+
+export type RecoverResult =
+  | { found: false; source: RecoverSource }
+  | { found: true; source: RecoverSource; existing: RecoverFoundResult };
 
 /**
  * Fragt den Server, ob ein EUDI-Hash bereits existiert.
@@ -1537,7 +1568,7 @@ export type RecoverResult = { found: false } | { found: true; existing: RecoverF
  */
 export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
   const normalized = hash.trim();
-  if (!normalized) return { found: false };
+  if (!normalized) return { found: false, source: 'device' };
   try {
     const resp = await fetch('/eudi/recover', {
       method: 'POST',
@@ -1545,9 +1576,10 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       body: JSON.stringify({ eudi_hash: normalized }),
     });
     const data = await resp.json();
-    if (!data.found || !data.device_id) return { found: false };
+    if (!data.found || !data.device_id) return { found: false, source: 'server' };
     return {
       found: true,
+      source: 'server',
       existing: {
         deviceId: data.device_id,
         alId: typeof data.al_id === 'string' && data.al_id ? data.al_id : null,
@@ -1567,6 +1599,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
       const fsk = loadFsk();
       return {
         found: true,
+        source: 'device',
         existing: {
           deviceId: identity.deviceId,
           // Offline-Fallback: die eigene AL-ID liegt lokal, kein Server nötig.
@@ -1580,7 +1613,7 @@ export async function recoverByEudiHash(hash: string): Promise<RecoverResult> {
         },
       };
     }
-    return { found: false };
+    return { found: false, source: 'device' };
   }
 }
 

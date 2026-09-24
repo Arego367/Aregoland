@@ -49,7 +49,7 @@ import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { newAckNonce, rememberAckNonce, ackProof, judgeAck, DEVICE_ADD_ACK_DOMAIN } from "@/app/lib/pairing-ack-proof";
+import { newAckNonce, rememberAckNonce, ackProof, judgeAck, judgeJoinedId, DEVICE_ADD_ACK_DOMAIN, DEVICE_ADD_JOINED_DOMAIN } from "@/app/lib/pairing-ack-proof";
 import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pairing-code-gate";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
@@ -429,6 +429,13 @@ export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, on
   const self = loadIdentity();
   const from = ackDeviceId || self?.deviceId;
   if (!from || !scannerId) return;
+  // 1989s: UND unter welcher Kennung dieses Gerät dem Konto wirklich beigetreten
+  // ist. `from` ist die Kennung aus dem QR — die Onboarding-Identität, die
+  // `addThisDeviceToEudi` gerade durch eine neue ersetzt hat. Das koppelnde
+  // Gerät schrieb bis hierher jene alte Kennung in seine Konto-Liste, also ein
+  // Gerät, das es unter diesem Konto nie gibt (gemessen 1989s). Die neue reist
+  // mit eigenem Beweis über dieselbe Zahl; ohne Zahl geht sie gar nicht mit,
+  // dann schreibt der Koppler nichts auf.
   // 1301u: Mit Zahl aus dem Anker geht der Beweis mit. Ohne (ein Anker eines
   // älteren Kopplers) bestätigt das Gerät wie bisher — der Koppler nimmt das in
   // der Übergangszeit an. Scheitert das Rechnen, geht die Bestätigung trotzdem
@@ -438,12 +445,54 @@ export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, on
     if (ackNonce) {
       try { proof = await ackProof(DEVICE_ADD_ACK_DOMAIN, ackNonce, scannerId, from); } catch { proof = null; }
     }
+    let joined: { device_id: string; public_key_jwk: JsonWebKey; proof: string } | null = null;
+    const jetzt = loadIdentity();
+    if (ackNonce && jetzt?.deviceId && jetzt.publicKeyJwk && jetzt.deviceId !== from) {
+      try {
+        joined = {
+          device_id: jetzt.deviceId,
+          public_key_jwk: jetzt.publicKeyJwk,
+          proof: await ackProof(DEVICE_ADD_JOINED_DOMAIN, ackNonce, scannerId, jetzt.deviceId),
+        };
+      } catch { joined = null; }
+    }
     relayToInbox(scannerId, {
       type: DEVICE_ADD_ACK_TYPE,
       from,
       ...(proof ? { proof } : {}),
+      ...(joined ? { joined } : {}),
     }, onSent);
   })();
+}
+
+/**
+ * 1989s — Das beigetretene Gerät in die EIGENE Konto-Liste schreiben, wenn die
+ * Bestätigung es beglaubigt nennt.
+ *
+ * Drei Bedingungen, und jede hält etwas anderes: der Beweis über die eigene
+ * Domäne ({@link judgeJoinedId}) bindet die Kennung an die Zahl, die nur das
+ * echte Ziel lesen konnte — ein Vermittler kann sie also nicht tauschen; die
+ * Selbst-Zertifizierung in `recordPairedAccountDevice` bindet den Schlüssel an
+ * die Kennung; und ohne `joined` wird NICHTS geschrieben — das ist ein Gerät
+ * mit älterer App, und dann gilt, was vor 1989m galt (**S15**, **P18**).
+ */
+async function beitretendesGeraetMerken(
+  scannerId: string,
+  qrTargetId: string,
+  detail: { joined?: unknown } | null | undefined,
+): Promise<void> {
+  const joined = detail?.joined as { device_id?: unknown; public_key_jwk?: unknown; proof?: unknown } | undefined;
+  const id = typeof joined?.device_id === "string" ? joined.device_id : "";
+  const key = joined?.public_key_jwk;
+  if (!id || !key || typeof key !== "object") return;
+  if ((await judgeJoinedId(scannerId, qrTargetId, id, joined?.proof)) !== "accept") {
+    console.warn("[1989s] Beigetretene Kennung ohne gültigen Beweis — nichts eingetragen");
+    return;
+  }
+  try {
+    const m = await import("@/app/lib/account-devices");
+    await m.recordPairedAccountDevice(id, key as JsonWebKey);
+  } catch { /* Liste nicht schreibbar — der Geräte-Abgleich holt es nach */ }
 }
 
 /**
@@ -458,13 +507,10 @@ export function waitForAccountAnchorAck(
   timeoutMs = 20000,
 ): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
-  // 1989m: Der ganze Scan-Gegenstand statt nur seiner Kennung — die Bestaetigung
-  // ist der Moment, in dem dieses Geraet das neue in die EIGENE Konto-Liste
-  // schreiben darf, und dafuer braucht es dessen Schluessel. Eine blosse Kennung
-  // wird weiter angenommen (Aufrufer ohne Gegenstand); dann faellt nur dieser
-  // Eintrag weg, alles andere bleibt, wie es war.
+  // Der ganze Scan-Gegenstand oder nur seine Kennung — beides geht. Der
+  // Koppel-Eintrag hängt seit 1989s NICHT mehr am Gescannten: er entsteht aus
+  // dem, was die Bestätigung beglaubigt mitbringt.
   const targetDeviceId = typeof target === "string" ? target : target.deviceId;
-  const scanned = typeof target === "string" ? null : target;
   const expected = deviceIdHex(targetDeviceId);
   return new Promise((resolve) => {
     let settled = false;
@@ -489,17 +535,22 @@ export function waitForAccountAnchorAck(
             // neu. Dieses Gerät lernt es sofort, statt erst im Heiltakt — sonst
             // wartet der Paar-Raum bis zu einer Minute auf seine zweite Seite.
             void import("@/app/lib/device-sync").then((m) => m.refreshOwnDeviceList()).catch(() => {});
-            // 1989m: UND in die eigene Konto-Liste, aus dem selbst gescannten
-            // Schlüssel. Die Zeile darüber fragt den SERVER, wer zum Konto
-            // gehört; diese hier fragt niemanden — sie schreibt auf, was dieses
-            // Gerät gerade selbst getan und per Fingerabdruck geprüft hat. Der
-            // Unterschied entscheidet, ob ein Vermittler die Zahl in der
-            // Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989).
-            if (scanned) {
-              void import("@/app/lib/account-devices")
-                .then((m) => m.recordPairedAccountDevice(scanned.deviceId, scanned.publicKeyJwk))
-                .catch(() => {});
-            }
+            // 1989m/1989s: UND in die eigene Konto-Liste — aber die Kennung, mit
+            // der das Gerät dem Konto WIRKLICH beigetreten ist, nicht die aus
+            // dem QR. Die Zeile darüber fragt den SERVER, wer zum Konto gehört;
+            // diese hier fragt niemanden. Der Unterschied entscheidet, ob ein
+            // Vermittler die Zahl in der Kind→Verwalter-Quittung kleinrechnen
+            // kann (Deckblatt 1989).
+            //
+            // 1989s — HIER STAND DIE GESCANNTE KENNUNG, und das war ein Gerät,
+            // das es nie gibt: `addThisDeviceToEudi` legt dem Beitretenden eine
+            // NEUE Identität an, und nur die steht danach unter dem Anker.
+            // Gemessen: die eigene Liste trug ein Phantom, die Zahl sagte 3 bei
+            // zwei Geräten, das Kind verschloss einen Umschlag für ein Gerät,
+            // das nicht existiert — und EIN ehrlicher App-Start räumte den
+            // Eintrag wieder weg (der Server nennt die alte Kennung nie), womit
+            // die ganze Reparatur von 1989m dahin war.
+            void beitretendesGeraetMerken(scannerId, targetDeviceId, detail);
             finish(true);
           } else console.warn("[1301aq] Kopplungs-Bestätigung ohne gültigen Beweis verworfen");
         });
