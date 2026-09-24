@@ -177,6 +177,21 @@ const STORE_KEY = localKey("aregoland_pending_guardian_relays", {
 });
 
 /**
+ * 2158 — exported for ONE reader: the storage card on the child's side of the
+ * family tab (`storage-watch-keys.ts`). A refused write of this queue is what a
+ * child's report to its guardians runs into, and that card is where the child
+ * sees it while it lasts (**P14**).
+ */
+export const GUARDIAN_RELAY_STORE_KEY = STORE_KEY;
+
+/**
+ * 2158 — WHERE an own report of the child lies after queueing: the state, not
+ * the verdict (1885k, 1889x). `refused` = it was never admitted — an envelope it
+ * does not fit into, or an entry from outside that yields to the child's own.
+ */
+export type GuardianRelayQueued = LocalPlacement | "refused";
+
+/**
  * A waiting bridge message. It comes in TWO shapes, and which one it is, is read
  * off {@link GuardianRelayItem.sealed} — not off its kind.
  *
@@ -651,7 +666,8 @@ function fromOutside(payload: Record<string, unknown>): boolean {
  * at ONE guardian device, so a few hundred distinct senders reach that ceiling
  * (fewer with a second guardian device, since every device gets its own
  * envelope). Past it the child's next own report is really gone, and nobody
- * sees it: eight of the ten senders in `parent-inbox.ts` discard the answer.
+ * saw it: until 2158 seven of the nine senders in `parent-inbox.ts` discarded
+ * the answer. Since 2158 each passes its own verdict ({@link queueGuardianRelay}).
  *
  * WHAT IS BUILT AND WHAT IS NOT. Not a cap: nothing that already waits is ever
  * thrown away, no entry is truncated, and nothing is dropped to make room. The
@@ -792,8 +808,22 @@ export async function enqueueSealedGuardianRelay(
  * Inhalt ist ein anderer und muss erneut raus.
  */
 export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean {
+  return queueGuardianRelay(payload) === "stored";
+}
+
+/**
+ * 2158 — the same door as {@link enqueueGuardianRelay}, answering WHERE the
+ * entry lies instead of the strict yes. Until 2158 the strict yes was all any
+ * caller could get, and seven of the nine senders in `parent-inbox.ts` threw it
+ * away — so a report that lay nowhere looked exactly like one that waited, and
+ * the child was told „your guardians were asked" either way (**P16**). Which
+ * state counts as asked is the caller's verdict, and it differs: a durable mark
+ * needs `stored`, a screen that only must not let the child wait in vain can
+ * live with `shelved` (the rule stands at {@link saveItems}).
+ */
+export function queueGuardianRelay(payload: Record<string, unknown>): GuardianRelayQueued {
   const key = relayKey(payload);
-  if (!key) return false;
+  if (!key) return "refused";
   // 2025 — WHAT CANNOT BE SEALED NEVER GETS IN. The envelope has a fixed size
   // and refuses by throwing; an entry that does not fit would sit here and
   // throw at every occasion, and — until the per-item guard below — took the
@@ -802,7 +832,7 @@ export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean 
   // (**P14**). Past the door there is nobody left to tell (**S12**).
   if (!guardianRelayPayloadFits(payload)) {
     logGuardianOut(relayKind(payload), "refused_too_big");
-    return false;
+    return "refused";
   }
   const items = loadItems().filter((i) => i.key !== key);
   items.push({ key, payload, createdAt: Date.now(), relayId: newRelayId(), deliveredTo: [] });
@@ -812,11 +842,11 @@ export function enqueueGuardianRelay(payload: Record<string, unknown>): boolean 
   // it hangs on the KIND, not on which door the caller took.
   if (fromOutside(payload) && !strangerFitsBesideOwn(items)) {
     logGuardianOut(relayKind(payload), "refused_reserve");
-    return false;
+    return "refused";
   }
   const wo = saveItems(items);
   logGuardianOut(relayKind(payload), placementWord(wo, true));
-  return wo === "stored";
+  return wo;
 }
 
 /**

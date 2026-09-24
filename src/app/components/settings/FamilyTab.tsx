@@ -137,7 +137,7 @@ import ChoicePills from "../ChoicePills";
 import DeviceConfirmBanner from "./DeviceConfirmBanner";
 import ChildDeviceHoldsSection from "./ChildDeviceHoldsSection";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
-import { CHILD_APPLIED_STORAGE_KEYS, FAMILY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
+import { CHILD_APPLIED_STORAGE_KEYS, CHILD_REPORT_STORAGE_KEYS, FAMILY_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDeviceTrust } from "@/app/auth/device-trust";
 import { CenteredDialog, DialogTitle, DialogDescription } from "../ui/AppDialog";
 import { LANGUAGES, languageName } from "@/app/lib/languages";
@@ -3461,6 +3461,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               ? t('settings.childStorageFullBody')
               : t('settings.familyStorageFullBody')}
           />
+          {/* 2158: Die andere Richtung — was das Kind den Verwaltern meldet.
+              Die Karte darüber spricht vom Übernehmen, diese vom Aufbewahren
+              bis zum Abholen; die Liste sagt, warum es zwei sind. */}
+          {isChildAccount && (
+            <StorageFailureNotice
+              keys={CHILD_REPORT_STORAGE_KEYS}
+              title={t('settings.childReportStorageFullTitle')}
+              fullBody={t('settings.childReportStorageFullBody')}
+            />
+          )}
 
           {/* Die Familien-Erklaerung („so laeuft das Verknuepfen, so kommt das
               Kind zu seiner FSK-Stufe") stand hier als dauerhafte Box. Sie steht

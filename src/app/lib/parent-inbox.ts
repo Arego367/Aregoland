@@ -36,9 +36,15 @@ import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { markVerwalterApproved, isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 
 import { guardianRelayPayloadFits } from "@/app/lib/guardian-relay-crypto";
-import { enqueueGuardianRelay, enqueueSealedGuardianRelay, flushGuardianRelayOutbox } from "@/app/lib/guardian-relay-outbox";
+import {
+  queueGuardianRelay,
+  enqueueSealedGuardianRelay,
+  flushGuardianRelayOutbox,
+  GUARDIAN_RELAY_STORE_KEY,
+  type GuardianRelayQueued,
+} from "@/app/lib/guardian-relay-outbox";
 import { guardianNotifyTier } from "@/app/lib/guardian-notify-tier";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, localKey, localWriteFailure } from "@/app/lib/local-store";
 import { GUARDIAN_FSK_LEVELS } from "@/app/auth/fsk";
 import {
   heldDeliveryKeys,
@@ -110,23 +116,68 @@ function cap(value: unknown, max: number): string {
  * ({@link forwardStrangerRequestToGuardians}), so both hold at once.
  */
 /**
- * `true` = the message is really filed in the outbox (or really on its way, for
- * the stranger request that does not wait). 2025: the answer used to be
- * discarded, and a caller could therefore write down „the guardian was asked"
- * for a message that never entered the queue — a full storage, an envelope that
- * does not fit. Nobody sees this queue, so nothing ever noticed (**P16**).
+ * WHERE the message lies after sending — the state, not the verdict (2158).
+ *
+ * 2025: the answer used to be discarded, and a caller could therefore write
+ * down „the guardian was asked" for a message that never entered the queue — a
+ * full storage, an envelope that does not fit. Nobody sees this queue, so
+ * nothing ever noticed (**P16**). 2025 closed that for the two group callers;
+ * 2158 for the other seven, which until then still wrote `void`.
+ *
+ * `silent` = nothing was meant to go (FSK 16+, see the first line of the body) —
+ * not a failure, and nobody is told anything.
  */
-function sendGuardianRelay(payload: Record<string, unknown>): boolean {
+export type GuardianRelaySent = GuardianRelayQueued | "silent";
+
+/**
+ * Does the message WAIT for the guardians? The verdict for a caller that only
+ * has to keep the child from waiting in vain: `shelved` counts, because the
+ * queue is read through the shelf and `runFlush` sends what lies there (1885k).
+ *
+ * NOT the verdict for a caller that writes a durable mark from the answer —
+ * those take `stored` alone, see {@link requestGroupJoinApproval} and the
+ * reason at `saveItems` in `guardian-relay-outbox.ts`.
+ */
+export function guardianRelayWaits(sent: GuardianRelaySent): boolean {
+  return sent === "stored" || sent === "shelved";
+}
+
+/**
+ * 2158 — THE REASON the child reads where its request did not go out, or `null`
+ * when it waits (or when nothing was meant to go). One place for every screen
+ * (**A22**), because the reason is the same wherever the child pressed.
+ *
+ * WHO CAN RESOLVE IT (**P14**), read off the store, not guessed: `nowhere` means
+ * the key store refused AND the shelf could not take the queue either. Two
+ * things make room: space on the device (only when the store is `full` — a
+ * `blocked` browser keeps nothing whatever is cleared away), and the guardians
+ * collecting what already waits here, which shrinks the queue. Neither
+ * re-sends THIS request — nothing holds it — so the text asks for it again.
+ * `refused` is an envelope the request does not fit into: nobody on the device
+ * can resolve that, and the text says so instead of sending the child to clear
+ * away space for nothing.
+ */
+export function guardianAskReasonKey(sent: GuardianRelaySent): string | null {
+  if (sent === "stored" || sent === "shelved" || sent === "silent") return null;
+  if (sent === "refused") return "childLock.askRefused";
+  return localWriteFailure(GUARDIAN_RELAY_STORE_KEY) === "blocked"
+    ? "childLock.askNotStoredBlocked"
+    : "childLock.askNotStoredFull";
+}
+
+function sendGuardianRelay(payload: Record<string, unknown>): GuardianRelaySent {
   // 873s (FSK-Treppe): Ab FSK 16 geht an die Verwalter GAR NICHTS mehr raus — es
   // entsteht dann auch kein Signal. Die einzelnen Auslöse-Stellen prüfen die Stufe
   // schon (154k/590a); dies ist der zentrale Rückhalt, damit eine neue Stelle die
   // Regel nicht versehentlich umgeht. Die Fremd-Anfrage ist ausgenommen: sie
   // entsteht nur für Kinder unter FSK 12 (dort entscheidet der Verwalter) und ist
   // eine Freigabe-Anfrage, keine Info-Meldung.
-  if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return false;
-  if (!enqueueGuardianRelay(payload)) return false;
-  void flushGuardianRelayOutbox();
-  return true;
+  if (payload.t !== "stranger_request" && guardianNotifyTier() === "none") return "silent";
+  const sent = queueGuardianRelay(payload);
+  // What lies on the shelf is sent from there exactly like what lies in the
+  // key store (`readLocalList` reads the shelf first).
+  if (sent === "stored" || sent === "shelved") void flushGuardianRelayOutbox();
+  return sent;
 }
 
 export interface PendingChildRequest {
@@ -323,12 +374,18 @@ export function forwardStrangerRequestToGuardians(req: {
  * Verwalter-Seite prüft es wie bei jeder Fremd-Anfrage (834R: der Umschlag ist
  * verschlossen, aber nicht signiert; entschieden wird per Hand).
  */
+/**
+ * 2158 — the answer goes to the scan screen, and `shelved` is enough there: the
+ * screen writes nothing durable from it (its „asked" is screen state), it only
+ * must not tell the child „your request is out" for a request that lies
+ * nowhere. That is what it did until 2158.
+ */
 export function requestContactApproval(req: {
   fromDeviceId: string;
   fromDisplayName: ShareableName;
   fromPublicKeyJwk?: JsonWebKey;
-}): void {
-  void sendGuardianRelay({
+}): GuardianRelaySent {
+  return sendGuardianRelay({
     t: "contact_scan_request",
     from_device_id: cap(req.fromDeviceId, MAX_ID_LEN),
     from_display_name: cap(req.fromDisplayName, MAX_NAME_LEN),
@@ -352,12 +409,19 @@ export type ChildRequestDecision = "accepted" | "rejected" | "blocked";
  * die Verwalter-Geräte verschlossen. Best-effort — ist die WS gerade zu, verfällt
  * der Hinweis (die Entscheidung selbst steht lokal beim Kind bereits).
  */
+/**
+ * 2158 — returned, and nothing on the child's side turns on it: the decision
+ * stands locally either way, and the person who asked must see the same thing
+ * whatever the store holds (**P9**). Whether the guardians still learn of it is
+ * what the child reads on its side of the family tab, for as long as this queue
+ * is refused (`CHILD_REPORT_STORAGE_KEYS`).
+ */
 export function notifyGuardiansOfChildDecision(d: {
   decision: ChildRequestDecision;
   fromDeviceId: string;
   fromDisplayName: ShareableName;
-}): void {
-  void sendGuardianRelay({
+}): GuardianRelaySent {
+  return sendGuardianRelay({
     t: "child_request_decision",
     decision: d.decision,
     from_device_id: cap(d.fromDeviceId, MAX_ID_LEN),
@@ -383,12 +447,13 @@ export type ChildCalendarSubscriptionAction = "subscribed" | "unsubscribed";
  * Verwalter-Geräte verschlossen. Best-effort — ist die WS gerade zu, verfällt
  * der Hinweis (das Abo selbst steht lokal beim Kind bereits).
  */
+/** 2158: same verdict as {@link notifyGuardiansOfChildDecision} — the subscription stands either way. */
 export function notifyGuardiansOfChildCalendarSubscription(d: {
   action: ChildCalendarSubscriptionAction;
   spaceId: string;
   spaceName: string;
-}): void {
-  void sendGuardianRelay({
+}): GuardianRelaySent {
+  return sendGuardianRelay({
     t: "child_calendar_subscription",
     action: d.action,
     space_id: cap(d.spaceId, MAX_ID_LEN),
@@ -411,8 +476,8 @@ export function notifyGuardiansOfChildCalendarSubscription(d: {
  * Best-effort — ist die WS gerade zu, verfällt der Hinweis (der Dienst steht
  * lokal beim Kind bereits).
  */
-function notifyGuardiansOfChildCloudService(d: { provider: string; label: string }): void {
-  void sendGuardianRelay({
+function notifyGuardiansOfChildCloudService(d: { provider: string; label: string }): GuardianRelaySent {
+  return sendGuardianRelay({
     t: "child_cloud_service_added",
     provider: cap(d.provider, MAX_PROVIDER_LEN),
     label: cap(d.label, MAX_NAME_LEN),
@@ -426,10 +491,12 @@ function notifyGuardiansOfChildCloudService(d: { provider: string; label: string
  * FSK-16/18-Kinder lösen bewusst KEINEN Hinweis aus (Aras 590a). Reine
  * Sichtbarkeit, kein Gate — der Dienst wird in jedem Fall angebunden.
  */
-export function notifyGuardiansIfChildCloudService(provider: string, label: string): void {
+/** 2158: same verdict as {@link notifyGuardiansOfChildDecision} — the service is connected either way. */
+export function notifyGuardiansIfChildCloudService(provider: string, label: string): GuardianRelaySent {
   if (isChildAccount() && loadFskLevel() < 16) {
-    notifyGuardiansOfChildCloudService({ provider, label });
+    return notifyGuardiansOfChildCloudService({ provider, label });
   }
+  return "silent";
 }
 
 // ── Kalender-Abo-Anfragen eines FSK-<12-Kindes (Aufgabe 154q) ────────────────
@@ -544,11 +611,16 @@ export function removePendingChildCalendarRequest(id: string): void {
  * Best-effort — ist die WS gerade zu, verfällt die Anfrage (kein Abo entsteht;
  * fail-closed).
  */
+/**
+ * 2158 — the answer goes to the tile, and `shelved` is enough there: „asked"
+ * is screen state that ends with the screen, nothing durable is written from
+ * it.
+ */
 export function requestCalendarSubscriptionApproval(req: {
   spaceId: string;
   spaceName: string;
-}): void {
-  void sendGuardianRelay({
+}): GuardianRelaySent {
+  return sendGuardianRelay({
     t: "calendar_subscription_request",
     space_id: cap(req.spaceId, MAX_ID_LEN),
     space_name: cap(req.spaceName, MAX_NAME_LEN),
@@ -683,6 +755,15 @@ export function removePendingChildSpaceJoinRequest(id: string): void {
  * EIGENE Meldung des Kindes, kein Fremd-Klartext — er darf also nicht still
  * verfallen, sonst drückt das Kind ohne Netz auf „Beitreten" und nie erfährt es
  * jemand.
+ *
+ * 2158 — the answer decides whether the house row says „waiting for your
+ * guardians" (`addSpaceJoinWish`), and `shelved` is enough for it although that
+ * mark is durable. The difference to the group callers, which need `stored`:
+ * this mark does not wait for ever. Should the shelf be lost over a restart
+ * without IndexedDB, the wish runs into its own reason at the row after
+ * `SPACE_JOIN_WISH_UNANSWERED_MS` and the child can ask again (1515) — a late
+ * reason, not a permanent false one. Refusing `shelved` instead would tell the
+ * child „not sent" for a request that lies in the queue and goes out.
  */
 export function requestSpaceJoinApproval(req: {
   spaceId: string;
@@ -691,7 +772,7 @@ export function requestSpaceJoinApproval(req: {
   sealed?: string;
   /** 1291: Das eigene Pre-Key-Bündel — der Verwalter reicht es nur durch. */
   bundle?: unknown;
-}): void {
+}): GuardianRelaySent {
   // Der Blob wird NICHT gekürzt, sondern weggelassen, wenn er zu lang ist: ein
   // abgeschnittener Ciphertext ist für den Gründer unlesbarer Müll, und er
   // bemerkte es nicht. Ohne Blob holt er den Namen über `/directory/name` — der
@@ -716,7 +797,7 @@ export function requestSpaceJoinApproval(req: {
       if (text && sealed.length + text.length <= MAX_RELAY_PLAIN_LEN) bundle = req.bundle;
     } catch { /* nicht darstellbar → ohne Bündel */ }
   }
-  void sendGuardianRelay({
+  return sendGuardianRelay({
     t: "space_join_request",
     space_id: cap(req.spaceId, MAX_ID_LEN),
     space_name: cap(req.spaceName, MAX_NAME_LEN),
@@ -838,9 +919,13 @@ export function removePendingChildFskRequest(id: string): void {
  *
  * Die Stufe reist als Zahl, nicht als Text: es gibt genau fünf, und was der
  * Verwalter damit darf, prüft der Server beim Setzen noch einmal (**S17**).
+ *
+ * 2158 — the answer goes to the level choice, and `shelved` is enough there:
+ * its „your guardians were asked" is screen state, nothing durable is written
+ * from it. Until 2158 that sentence stood also for a request that lay nowhere.
  */
-export function requestFskApproval(level: number): void {
-  void sendGuardianRelay({ t: "fsk_request", level });
+export function requestFskApproval(level: number): GuardianRelaySent {
+  return sendGuardianRelay({ t: "fsk_request", level });
 }
 
 // ── 1730: A child under 12 is invited into a group ──────────────────────────
@@ -1014,7 +1099,8 @@ export function requestGroupJoinApproval(req: {
   // nicht. Darum fallen Namen, bis es passt, statt dass die Bitte fällt.
   for (let n = members.length; n >= 0; n--) {
     const payload = bauen(n);
-    if (guardianRelayPayloadFits(payload)) return sendGuardianRelay(payload);
+    // Strict: `guardianAsked` is written from this, and it is DURABLE (2025).
+    if (guardianRelayPayloadFits(payload)) return sendGuardianRelay(payload) === "stored";
   }
   // Nicht einmal ohne einen einzigen Namen — dann steht etwas anderes im Weg
   // (eine übergroße Gruppen-Kennung). Der Aufrufer sagt es (**P14**).
@@ -1152,7 +1238,8 @@ export function requestGroupCreateApproval(req: {
   // gekürzte wäre eine Entscheidung über Menschen, die er nie gesehen hat.
   // Passt sie nicht in den Umschlag, sagt das der Aufrufer — {@link groupCreateWishFits}
   // fragt dasselbe, bevor überhaupt ein Wunsch entsteht.
-  return sendGuardianRelay(buildGroupCreatePayload(req));
+  // Strict for the same reason as the invitation: the held wish is durable.
+  return sendGuardianRelay(buildGroupCreatePayload(req)) === "stored";
 }
 
 function buildGroupCreatePayload(req: {

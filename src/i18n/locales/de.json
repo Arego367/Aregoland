@@ -3080,6 +3080,8 @@
     "startScreenStorageFullBody": "Der Speicher dieses Geräts ist voll. Kacheln, Spalten, der gewählte Start-Bildschirm und deine Wetter-Auswahl sind nach dem Schließen der App wieder wie vorher. Schaffe Platz, dann bleibt es.",
     "childStorageFullTitle": "Was deine Eltern einstellen, kommt hier gerade nicht an",
     "childStorageFullBody": "Der Speicher dieses Geräts ist voll. Wenn deine Eltern hier etwas ändern oder dir etwas freigeben, kann dein Gerät es gerade nicht übernehmen — du siehst dann noch das Alte. Es geht nichts verloren: es wird noch einmal geschickt, sobald wieder Platz ist. Schaffe Platz, dann geht es weiter.",
+    "childReportStorageFullTitle": "Meldungen an deine Verwalter kommen vielleicht nicht an",
+    "childReportStorageFullBody": "Der Speicher dieses Geräts ist voll. Was dein Gerät deinen Verwaltern meldet, bewahrt es auf, bis eines ihrer Geräte es abholt — wird der Platz dafür zu knapp, kommt Neues bei ihnen nicht an. Platz entsteht, wenn du Speicher freigibst oder wenn deine Verwalter abholen, was hier schon wartet.",
     "familyStorageFullTitle": "Einstellungen und Freigaben kommen gerade nicht beim Kind an",
     "familyStorageFullBody": "Der Speicher dieses Geräts ist voll. Was du hier einstellst oder freigibst, wird auf diesem Gerät aufbewahrt, bis das Kind es bekommen hat — das geht gerade nicht. Auch ein zurückgenommener Kontakt bleibt beim Kind so lange bestehen. Schaffe Platz, solange die App offen ist — dann wird es nachgeholt.",
     "addChildNewCode": "Neuen Code erstellen",
@@ -6471,7 +6473,10 @@
     "contactAskQuestion": "Möchtest du deinen Verwalter fragen, ob diese Person zu deinen Kontakten darf?",
     "contactAskButton": "Verwalter fragen",
     "contactAskedTitle": "Bitte ist raus",
-    "contactAskedDesc": "Dein Verwalter sieht sie auf seinem Gerät. Sagt er ja, steht die Person danach in deinen Kontakten."
+    "contactAskedDesc": "Dein Verwalter sieht sie auf seinem Gerät. Sagt er ja, steht die Person danach in deinen Kontakten.",
+    "askNotStoredFull": "Deine Bitte ist nicht rausgegangen. Der Speicher dieses Geräts ist voll, darum kann es sie nicht aufbewahren, bis deine Verwalter sie abholen. Platz entsteht, wenn du Speicher freigibst oder wenn deine Verwalter abholen, was hier schon auf sie wartet. Frag dann noch einmal.",
+    "askNotStoredBlocked": "Deine Bitte ist nicht rausgegangen. Dieser Browser lässt uns nichts dauerhaft speichern, darum kann dein Gerät nur wenig für deine Verwalter aufbewahren — und das ist gerade voll. Platz entsteht, wenn deine Verwalter abholen, was hier schon auf sie wartet. Frag dann noch einmal.",
+    "askRefused": "Deine Bitte ist nicht rausgegangen: Sie passt nicht in die Nachricht an deine Verwalter. Das liegt an Aregoland, nicht an dir — du kannst daran nichts ändern."
   },
   "verifyWall": {
     "socialBlocked": "Dafür müssen wir einmal dein Alter prüfen — du zeigst uns deinen Nachweis, abgeben musst du nichts.",

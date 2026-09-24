@@ -11,7 +11,7 @@
 import { signData } from "@/app/auth/crypto";
 import { getSigningKey, type UserIdentity } from "@/app/auth/identity";
 import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
-import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction } from "@/app/lib/parent-inbox";
+import { notifyGuardiansOfChildCalendarSubscription, requestCalendarSubscriptionApproval, type ChildCalendarSubscriptionAction, type GuardianRelaySent } from "@/app/lib/parent-inbox";
 import { joinCalSubRoom } from "@/app/lib/calendar-subscription-socket";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
@@ -57,8 +57,8 @@ export function isChildCalendarSubscribeRequiresApproval(): boolean {
  * Verwalter (kein Abo wird angelegt). Der Verwalter genehmigt in FamilyTab; erst
  * dann landet das Abo via `applyApprovedCalendarSubscription` auf dem Kind-Gerät.
  */
-export function requestChildCalendarSubscription(space: { id: string; name: string }): void {
-  requestCalendarSubscriptionApproval({ spaceId: space.id, spaceName: space.name });
+export function requestChildCalendarSubscription(space: { id: string; name: string }): GuardianRelaySent {
+  return requestCalendarSubscriptionApproval({ spaceId: space.id, spaceName: space.name });
 }
 
 /**

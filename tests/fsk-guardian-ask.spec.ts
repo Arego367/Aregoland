@@ -153,3 +153,65 @@ test('ohne Verwalter gibt es die Bitte gar nicht', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Fragen' })).toHaveCount(0);
   console.log('✓ ohne Verwalter: alle fünf Stufen, kein Bitten-Zweig');
 });
+
+/**
+ * 2158 — Der volle Speicher, der Zustand des Befunds, und zwar VOR dem Tippen
+ * (Falle 10: wer erst auf den heilen Zustand wartet, hat den Fehler
+ * herausgeschrieben). Die Warteschlange steht mit früheren eigenen Bitten schon
+ * über dem Deckel des Nachhol-Bretts, und der Schlüssel-Speicher nimmt nichts
+ * mehr an. Bis 2158 stand dann trotzdem „Deine Verwalter wurden gefragt … du
+ * musst nichts weiter tun" da — für eine Bitte, die nirgends lag.
+ *
+ * Die Gegenprobe am SELBEN vollen Speicher mit kleiner Warteschlange: dort fängt
+ * das Brett die Bitte, sie wartet, und die Bestätigung ist wahr. Ohne sie wäre
+ * der erste Fall auch für einen Schirm grün, der nie mehr bestätigt.
+ */
+async function vollerSpeicher(page: Page, ueberDemDeckel: boolean): Promise<void> {
+  await page.evaluate((gross) => {
+    const eintraege: unknown[] = [];
+    // Deckel des Bretts: `LOCAL_SHELF_MAX_CHARS` = 512 KiB je Schlüssel.
+    const ziel = gross ? 512 * 1024 + 4000 : 0;
+    for (let i = 0; JSON.stringify(eintraege).length <= ziel; i++) {
+      eintraege.push({
+        key: `calendar_subscription_request:haus-${i}`,
+        payload: { t: 'calendar_subscription_request', space_id: `haus-${i}`, space_name: 'x'.repeat(2900) },
+        createdAt: 1, relayId: `r${i}`, deliveredTo: [],
+      });
+      if (!gross) break;
+    }
+    localStorage.setItem('aregoland_pending_guardian_relays', JSON.stringify(eintraege));
+    // Ab hier nimmt der Schlüssel-Speicher nichts mehr an.
+    Storage.prototype.setItem = function () {
+      throw new DOMException('voll', 'QuotaExceededError');
+    };
+  }, ueberDemDeckel);
+}
+
+test('2158: voller Speicher über dem Deckel — der Grund statt „gefragt"', async ({ page }) => {
+  test.setTimeout(90_000);
+  await oeffneStufe(page, true);
+  await vollerSpeicher(page, true);
+  const gruppe = page.getByRole('radiogroup', { name: 'Alters-Sicht wählen' });
+  await gruppe.getByRole('radio', { name: /Ab 12/ }).click();
+  await page.getByRole('button', { name: 'Fragen' }).click();
+  // Der Grund steht dort, wo es nicht ging, und sagt, wer es lösen kann.
+  await expect(page.getByText(/Deine Bitte ist nicht rausgegangen\. Der Speicher dieses Geräts ist voll/)).toBeVisible();
+  await expect(page.getByText(/wenn deine Verwalter abholen/)).toBeVisible();
+  // Und KEIN Ja, das nicht stimmt (**P16**).
+  await expect(page.getByText('Deine Verwalter wurden gefragt')).toHaveCount(0);
+  const wartend = await page.evaluate(() => localStorage.getItem('aregoland_pending_guardian_relays') ?? '');
+  expect(wartend, 'die Bitte liegt wirklich nicht in der Warteschlange').not.toContain('fsk_request');
+  console.log('✓ voller Speicher über dem Deckel: Grund an der Wahl, keine Bestätigung');
+});
+
+test('2158: derselbe volle Speicher, kleine Warteschlange — die Bitte wartet', async ({ page }) => {
+  test.setTimeout(90_000);
+  await oeffneStufe(page, true);
+  await vollerSpeicher(page, false);
+  const gruppe = page.getByRole('radiogroup', { name: 'Alters-Sicht wählen' });
+  await gruppe.getByRole('radio', { name: /Ab 12/ }).click();
+  await page.getByRole('button', { name: 'Fragen' }).click();
+  await expect(page.getByText('Deine Verwalter wurden gefragt')).toBeVisible();
+  await expect(page.getByText(/Deine Bitte ist nicht rausgegangen/)).toHaveCount(0);
+  console.log('✓ Gegenprobe: auf dem Brett wartet sie, die Bestätigung ist wahr');
+});

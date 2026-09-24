@@ -32,7 +32,7 @@ import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { provenAccountAnchor } from "@/app/lib/account-key-cert";
 import { requestGuardianLink } from "@/app/lib/fsk-actions";
-import { requestContactApproval } from "@/app/lib/parent-inbox";
+import { requestContactApproval, guardianAskReasonKey } from "@/app/lib/parent-inbox";
 import { useLinksAllowed } from "@/app/hooks/use-links-allowed";
 import { linkBlockedHintKey } from "@/app/lib/allow-links";
 import { useLinkSafetyCheck } from "@/app/hooks/use-link-safety";
@@ -351,12 +351,21 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
         setScanError(t('verifyWall.socialBlockedHint'));
         return;
       }
-      markNonceUsed(p.n);
-      requestContactApproval({
+      // 2158: „Bitte ist raus" nur, wenn sie wirklich wartet. Liegt sie
+      // nirgends, steht der Grund dort, wo sonst die Absage des Scans steht —
+      // und der Code bleibt UNverbraucht: der Satz bittet das Kind, noch einmal
+      // zu fragen, und mit einem verbrauchten Code endete das an „Code schon
+      // benutzt". Verbraucht hat ihn ja auch nichts.
+      const askReason = guardianAskReasonKey(requestContactApproval({
         fromDeviceId: p.deviceId,
         fromDisplayName: wireName(p.displayName),
         fromPublicKeyJwk: p.publicKeyJwk,
-      });
+      }));
+      if (askReason) {
+        setScanError(t(askReason));
+        return;
+      }
+      markNonceUsed(p.n);
       setGuardianAsked(true);
       return;
     }

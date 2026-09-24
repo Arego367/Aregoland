@@ -40,7 +40,7 @@ import {
   SPACE_JOIN_WISH_EVENT,
   type SpaceJoinWish,
 } from "@/app/lib/space-join-guardian";
-import { requestSpaceJoinApproval } from "@/app/lib/parent-inbox";
+import { requestSpaceJoinApproval, guardianAskReasonKey } from "@/app/lib/parent-inbox";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { reportAbsence, withdrawAbsence, requestAbsenceSyncFrom, subscribeAbsenceChanged } from "@/app/lib/absence-sync";
 import { getEntriesBySpace, addTimetableEntry, updateTimetableEntry, deleteTimetableEntry } from "@/app/lib/timetable";
@@ -3554,10 +3554,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       });
       // 1291: Das eigene Bündel legt das KIND bei — nur hier liegt es. Der
       // Verwalter reicht es durch, geprüft wird es beim Gründer.
-      requestSpaceJoinApproval({
+      const asked = requestSpaceJoinApproval({
         spaceId, spaceName, gruenderId: founderId, sealed,
         bundle: ownBundleOffer(identity, loadLocalSignalBundle()) ?? undefined,
       });
+      // 2158: Liegt die Bitte nirgends, steht KEIN „Warte auf Verwalter" an der
+      // Zeile — der Grund bleibt im offenen Dialog stehen (0.1.56), wie bei der
+      // Absage oben. Bis 2158 stand dort drei Tage lang ein Warten auf eine
+      // Bitte, die nie rausging, und danach der falsche Grund („nichts
+      // zurückgekommen").
+      const askReason = guardianAskReasonKey(asked);
+      if (askReason) {
+        setJoinError(t(askReason));
+        return;
+      }
       addSpaceJoinWish(spaceId);
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt ab jetzt „Warte auf
       // Verwalter" (`joinWishes`, das Speichern feuert sein Ereignis selbst) —
@@ -8988,7 +8998,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             size="sm"
                             disabled={calendarRequested.has(ps.space_id)}
                             onClick={() => {
-                              requestChildCalendarSubscription({ id: ps.space_id, name: ps.name });
+                              setDiscoverError(null);
+                              // 2158: „Anfrage geschickt" nur, wenn sie wirklich
+                              // wartet — sonst steht der Grund an der Kachel.
+                              const askReason = guardianAskReasonKey(requestChildCalendarSubscription({ id: ps.space_id, name: ps.name }));
+                              if (askReason) { setDiscoverError({ spaceId: ps.space_id, text: t(askReason) }); return; }
                               setCalendarRequested(prev => new Set([...prev, ps.space_id]));
                             }}
                             className="text-[10px] font-bold"

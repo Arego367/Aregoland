@@ -5677,6 +5677,18 @@ SMOKE_TESTS=(
   # Gruppen-Name in die Sorte gelegt (2 rot: beide Zusagen). Heiler Stand 24 ok.
   # Ohne Browser, ~10 s.
   tests/guardian-bridge-diag.smoke.mjs
+  # KREIS — WHAT THE CHILD SEES WHEN ITS REPORT LIES NOWHERE (2158, noticed at
+  # 1885). The relay queue is one key; with the key store full the shelf catches
+  # it up to 512 KiB, and past that the child's next own report is really gone.
+  # Seven of the nine senders threw the answer away, so the level choice said
+  # „your guardians were asked" for a request that lay nowhere. The run STARTS
+  # in that state (full store, queue past the ceiling) and drives all seven
+  # senders: `nowhere`, the reason key, the report really absent, nothing that
+  # waited dropped; the counter-check at the same full store (`shelved` waits,
+  # no reason); blocked, too big, FSK 16; the family-tab card coming and going.
+  # Measured, nine mutants one by one, rest healthy, each red at its own halt
+  # (see the head of the run). Healthy 83 ok. Without a browser, ~5 s.
+  tests/guardian-ask-overflow.smoke.mjs
   # KREIS — THE SAME PROBE, THE ANSWER DIRECTION (2170, noticed at 1705, Card 11.45).
   # The run above closed the REQUEST half of the bridge. Aras then reported the
   # other half: „I confirm the two group invitations on the Windows app and

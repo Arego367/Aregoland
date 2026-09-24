@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Info, Check } from "lucide-react";
 import { FSK_LEVELS, GUARDIAN_FSK_LEVELS, loadFsk, type FskLevel } from "@/app/auth/fsk";
-import { requestFskApproval } from "@/app/lib/parent-inbox";
+import { requestFskApproval, guardianAskReasonKey } from "@/app/lib/parent-inbox";
 
 /** Ab dieser Stufe entscheidet das Kind selbst (`isChildSelfDetermined`, 12). */
 const SELF_DETERMINATION_LEVEL = 12;
@@ -35,8 +35,13 @@ import RadioCardGroup, { type RadioCardOption } from "./RadioCardGroup";
  * die schlimmere Hälfte: der Mensch hielte seine Wahl für angekommen.
  */
 
-/** Der Grund, den die Oberfläche hinschreibt — je Server-Antwort einer. */
+/**
+ * Der Grund, den die Oberfläche hinschreibt — je Server-Antwort einer. 2158:
+ * und die Absage der Bitte an die Verwalter, deren Satz schon fertig kommt
+ * (`guardianAskReasonKey`) — erkennbar am Punkt, den kein Server-Code trägt.
+ */
 function reasonKey(code: string): string {
+  if (code.includes(".")) return code;
   if (code === "guardian_sets_fsk") return "settings.fskChoiceErrGuardian";
   if (code === "self_set_disabled") return "settings.fskChoiceErrPhase";
   if (code === "offline") return "settings.fskChoiceErrOffline";
@@ -125,7 +130,11 @@ export default function FskLevelChoice({ t, onDone, continueLabel, withHeading =
       // wiese das Setzen ohnehin ab (`guardian_sets_fsk`) — die App fragt hier
       // also nicht anders, sie fragt jemand anderen.
       if (wirdBitte) {
-        requestFskApproval(level);
+        // 2158: „Deine Verwalter wurden gefragt … du musst nichts weiter tun"
+        // nur, wenn die Bitte wirklich wartet. Liegt sie nirgends, steht der
+        // Grund an derselben Stelle wie jede andere Absage dieser Wahl.
+        const askReason = guardianAskReasonKey(requestFskApproval(level));
+        if (askReason) { setErrorCode(askReason); return; }
         setAsked(level);
         return;
       }

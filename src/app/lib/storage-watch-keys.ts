@@ -26,6 +26,7 @@ import { CHILD_PROFILES_KEY, LINKED_CHILDREN_KEY } from "@/app/lib/guardian-chil
 import { CHILD_ALLOW_LINKS_KEY, CHILD_SPACE_SEARCH_KEY } from "@/app/lib/child-lock";
 import { FSK_STORAGE_KEY } from "@/app/auth/fsk";
 import { GUARDIAN_DELIVERY_KEY } from "@/app/lib/guardian-delivery-outbox";
+import { GUARDIAN_RELAY_STORE_KEY } from "@/app/lib/guardian-relay-outbox";
 import { PENDING_SHARES_KEY } from "@/app/lib/share-consent";
 import { TASKS_KEY, TASK_LISTS_KEY } from "@/app/lib/tasks";
 import { RECIPES_KEY } from "@/app/lib/recipes";
@@ -222,3 +223,21 @@ export const CHILD_APPLIED_STORAGE_KEYS = [
   "aregoland_language",
   "aregoland_start_screen",
 ];
+
+/**
+ * Die Seite des KINDES, die andere Richtung (2158): was das Kind-Gerät den
+ * Verwaltern MELDET — Bitten, Entscheidungen, Kalender-Abos, Cloud-Dienste.
+ *
+ * **Warum eine eigene Liste neben {@link CHILD_APPLIED_STORAGE_KEYS}.** Dort
+ * geht es ums Übernehmen dessen, was der Verwalter geschickt hat; hier ums
+ * Aufbewahren dessen, was zu ihm soll, bis eines seiner Geräte es abholt. Ein
+ * Satz für beides sagte in einer der beiden Richtungen etwas Falsches.
+ *
+ * Eine Bitte, die nirgends liegt, sagt ihren Grund schon dort, wo das Kind
+ * gebeten hat. Die reinen Hinweise (die Entscheidung über eine Anfrage, ein
+ * Kalender-Abo, ein Cloud-Dienst) haben keine solche Stelle — sie gelten beim
+ * Kind in jedem Fall, und wer sie auslöste, darf nichts anderes sehen als
+ * sonst (**P9**). Für sie ist diese Karte der Ort: sie steht, solange die
+ * Warteschlange abgewiesen wird, und geht, wenn sie wieder angenommen wird.
+ */
+export const CHILD_REPORT_STORAGE_KEYS = [GUARDIAN_RELAY_STORE_KEY];
