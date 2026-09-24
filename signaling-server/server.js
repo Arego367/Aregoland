@@ -32023,11 +32023,38 @@ wss.on('connection', (ws, req) => {
           // risse alle übrigen Rooms mit ab. Der Mux-Client bekommt eine Room-
           // spezifische Ablehnung und lässt die Leitung stehen. Legacy (ein Room
           // pro WS) schließt weiter mit 1008 wie bisher.
-          if (msg.mux) {
-            try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: 'full' })); } catch {}
-          } else {
-            ws.close(1008, 'Room full');
+          //
+          // 2107b: AT A HOUSE ROOM THE REFUSAL CARRIES ITS REASON, also on a
+          // legacy line. Before, the MLS line (`commit-broadcast.ts`, no `mux`)
+          // got the bare `1008`, retried for ever, missed every commit and could
+          // no longer decrypt after the next add/remove — and nothing told the
+          // person (P14, P16). Now the frame goes out first, then the close the
+          // rebuild hangs on (1535: a silent `return` would leave the line open
+          // and dead).
+          //
+          // WHY THIS IS NO EXISTENCE DETECTOR. 1535 demands that a house that
+          // does not exist and a house one is no member of look the same — the
+          // same `4001` for both, because the membership in both is the same:
+          // none. This line is only reached AFTER that gate (and after the ban,
+          // which `socketDarfInHausRaum` asks itself): whoever reads „full"
+          // here is a proven member of this house and knew long since that it
+          // exists. A stranger probing gets the `4001` above, full room or not.
+          // At `space-chat:` the member must also be allowed to read THIS
+          // channel — otherwise „full" would say more about the channel than
+          // the `channel_access_denied` below does, so that answer comes first
+          // (same frame, same function as there).
+          if (hausRaum && isSpaceChat && wsSessions.get(ws)) {
+            const vollTeile = joinRoomId.slice('space-chat:'.length).split(':');
+            if (vollTeile[0] && vollTeile[1]
+                && !memberMayReadChannel(vollTeile[0], vollTeile[1], wsSessions.get(ws).device_id)) {
+              try { ws.send(JSON.stringify({ type: 'channel_access_denied', space_id: vollTeile[0], channel_id: vollTeile[1] })); } catch {}
+              return;
+            }
           }
+          if (msg.mux || hausRaum) {
+            try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: 'full' })); } catch {}
+          }
+          if (!msg.mux) ws.close(1008, 'Room full');
           return;
         }
       }

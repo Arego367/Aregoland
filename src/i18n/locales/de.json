@@ -5359,6 +5359,7 @@
     "sendLineDownRecording": "Sprachnachricht nicht gesendet: dieses Gerät ist gerade nicht mit dem Kanal verbunden. Die Aufnahme ist nicht gespeichert. Die Verbindung wird von selbst wieder aufgebaut — nimm sie danach neu auf.",
     "recordingNotKept": "Die Aufnahme ist nicht gespeichert — nimm sie neu auf.",
     "mlsLeafPendingWarning": "Dieses Gerät kann die Nachrichten hier noch nicht lesen. Der Gründer nimmt es dazu, sobald bei ihm angekommen ist, dass es zu dir gehört — das geht von selbst, sobald ihr beide online seid.",
+    "mlsLineFull": "Dieses Gerät bekommt gerade keine neuen Schlüssel für dieses Haus — die Verbindung dafür ist voll. Neue Nachrichten hier kann es darum womöglich nicht lesen. Das liegt bei uns, nicht bei dir; das Gerät versucht es von selbst weiter.",
     "chatHistoryGapNotice": "Hier fehlen noch ältere Beiträge. Sie kommen nach, sobald ein Mitglied im Kanal ist, das sie weitergeben kann.",
     "noMessagesYet": "Noch keine Nachrichten. Schreib die erste!",
     "chatInputPlaceholder": "Nachricht schreiben...",

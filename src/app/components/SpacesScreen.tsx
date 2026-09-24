@@ -1,5 +1,6 @@
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
-import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect } from "react";
+import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
@@ -1237,6 +1238,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     ? selectedSpace.id
     : null;
   const [mlsLeafPending, setMlsLeafPending] = useState(false);
+  // 2107b (**P14**, **P16**): the house room refused this device's MLS line
+  // because it is full — it gets no commits, and may no longer be able to read
+  // what comes next. Kept in `line-refusal.ts` until the server takes a line.
+  const mlsLineFull = useSyncExternalStore(
+    subscribeMlsLineFull,
+    () => isMlsLineFull(selectedSpace?.id),
+    () => false,
+  );
   // 1646bg: Weiß dieses Gerät, dass ihm im offenen Kanal Beiträge fehlen?
   //
   // Gemessen war der Gegenteil-Fall (1641u): der Ungelesen-Punkt ging in genau
@@ -10131,6 +10140,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {t('spaces.metaSyncDown')}
                 </NoticeBox>
               )}
+              {/* 2107b: in an open channel the channel box says it — one box
+                  per screen, the rule at the meta box above. */}
+              {mlsLineFull && !openChannel && (
+                <NoticeBox tone="warning" icon={<Unlock size={16} aria-hidden="true" />}>
+                  {t('spaces.mlsLineFull')}
+                </NoticeBox>
+              )}
             </LiveRegion>
 
 
@@ -11196,6 +11212,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       {channelLineDown && (
                         <NoticeBox tone="warning" icon={<CloudOff size={14} aria-hidden="true" />}>
                           <p>{t('spaces.channelLineDown')}</p>
+                        </NoticeBox>
+                      )}
+                      {mlsLineFull && (
+                        <NoticeBox tone="warning" icon={<Unlock size={14} aria-hidden="true" />}>
+                          <p>{t('spaces.mlsLineFull')}</p>
                         </NoticeBox>
                       )}
                       {mlsLeafPending && (

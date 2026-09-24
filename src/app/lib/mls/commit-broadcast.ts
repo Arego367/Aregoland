@@ -52,6 +52,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { attachSpaceSocketAuth } from '@/app/lib/space-socket-auth';
 import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
+import { markMlsLineFull, clearMlsLineFull } from './line-refusal';
 
 
 // 596b: Neben Commit/Application zwei Epoch-Reconciliation-Marker. Fällt ein
@@ -112,6 +113,11 @@ export interface MlsBroadcastSubscribeOptions {
   onMessage(msg: MlsBroadcastMessage): void;
   onError?(err: unknown): void;
   onOpen?(): void;
+  /** 2107b: the server refused the join because the house room is full. It
+   *  says so only to a proven member of the house; the close follows. */
+  onRoomFull?(): void;
+  /** 2107b: the server confirmed the join (`joined`) — the room took us. */
+  onJoined?(): void;
 }
 
 export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBroadcastSubscription {
@@ -135,6 +141,16 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
       // Erst der Anmelde-Prüfer: `auth_ok`/`auth_error` gehören ihm, und er
       // entscheidet daran, ob überhaupt beigetreten wird.
       if (authPruefer(data)) return;
+      if (data?.type === 'join_rejected' && data.reason === 'full'
+          && (data.room === undefined || data.room === roomId(opts.spaceId))) {
+        opts.onRoomFull?.();
+        return;
+      }
+      if (data?.type === 'joined'
+          && (data.room === undefined || data.room === roomId(opts.spaceId))) {
+        opts.onJoined?.();
+        return;
+      }
       if (data?.algo === 'mls-rfc9420-v1' && typeof data.kind === 'string' && BROADCAST_KINDS.has(data.kind)) {
         opts.onMessage(data as MlsBroadcastMessage);
       }
@@ -219,6 +235,19 @@ export function subscribeMlsBroadcastPersistent(
       onMessage: opts.onMessage,
       onError: opts.onError,
       onOpen: opts.onOpen,
+      // 2107b: kept HERE, not in the caller — this is the one place that knows
+      // both the house and the line, and a caller that forgot to pass it on
+      // would be the silent refusal again (`line-refusal.ts`).
+      onRoomFull: () => {
+        markMlsLineFull(opts.spaceId);
+        opts.onRoomFull?.();
+      },
+      // The refusal ends where the server takes the line: `joined` for this
+      // room. Not the socket opening — a refused line opens too.
+      onJoined: () => {
+        clearMlsLineFull(opts.spaceId);
+        opts.onJoined?.();
+      },
     }),
     socketOf: (s) => s.ws,
     closeLine: (s) => s.close(),
@@ -232,8 +261,20 @@ export function subscribeMlsBroadcastPersistent(
 
   return {
     aktuelle: () => leitung.current(),
-    close: () => leitung.close(),
+    close: () => {
+      leitung.close();
+      // Torn down for good (house left, MLS state gone): nothing is refused.
+      clearMlsLineFull(opts.spaceId);
+    },
   };
+}
+
+/** 2107b: the house room refused the line because it is full. */
+export class MlsRoomFullError extends Error {
+  constructor(readonly spaceId: string) {
+    super('mls-broadcast: house room full');
+    this.name = 'MlsRoomFullError';
+  }
 }
 
 /** Schickt einen Commit oder eine Application-Message an alle Raum-Mitglieder.
@@ -268,7 +309,16 @@ export async function publishMlsBroadcast(args: {
       }
     });
     ws.onmessage = (event) => {
-      try { authPruefer(JSON.parse(String(event.data))); } catch { /* nicht jede Nachricht ist JSON */ }
+      try {
+        const data = JSON.parse(String(event.data));
+        if (authPruefer(data)) return;
+        // 2107b: the room is full — this commit did not go out, and a promise
+        // that resolved after 50 ms would say it had (P16).
+        if (data?.type === 'join_rejected' && data.reason === 'full') {
+          markMlsLineFull(args.spaceId);
+          beenden(new MlsRoomFullError(args.spaceId));
+        }
+      } catch { /* nicht jede Nachricht ist JSON */ }
     };
     ws.onerror = (err) => beenden(err);
     // Schließt der Nachweis-Weg die Leitung, ist das hier der einzige Ort, an

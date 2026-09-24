@@ -364,6 +364,90 @@ try {
       + `(${lauf.versuche} Versuche, Ende: ${lauf.grund})`,
       lauf.grund === 'steht');
   }
+  // ══ H7 — a full house room says so, and the house keeps saying it ════════
+  //
+  // 2107b. Up to 2107 a full `space-mls:` answered with a bare `1008`, the line
+  // retried for ever, missed every commit — and the person learned nothing.
+  // The server now sends `join_rejected` with `reason: 'full'` first (only to a
+  // proven member, after the membership gate). Filling the real server's room
+  // takes 5001 distinct proven devices, 3+ minutes — driven once for 2107 in a
+  // rig, not here. So this half talks to a stand-in built on the server's own
+  // `WebSocketServer`, speaking the real frames in the real order: `auth_ok`
+  // with `proven`, then `join_rejected` + `close 1008` for the first two
+  // joins, then `joined`. What is measured is the app code, not the stand-in.
+  {
+    const { createServer } = await import('node:http');
+    const { WebSocketServer } = await import('../signaling-server/websocket-server.js');
+    const { isMlsLineFull, subscribeMlsLineFull } = await import('../src/app/lib/mls/line-refusal.ts');
+    const { publishMlsBroadcast, MlsRoomFullError } = await import('../src/app/lib/mls/commit-broadcast.ts');
+    const VOLL_HAUS = 'space-2107b-haus';
+    let abweisen = 2, joins = 0;
+    const http = createServer();
+    const wss = new WebSocketServer({ server: http });
+    wss.on('connection', (ws) => {
+      ws.on('message', (roh) => {
+        let m; try { m = JSON.parse(roh.toString()); } catch { return; }
+        if (m.type === 'auth') { ws.send(JSON.stringify({ type: 'auth_ok', proven: true })); return; }
+        if (m.type === 'join') {
+          joins++;
+          if (abweisen > 0) {
+            abweisen--;
+            ws.send(JSON.stringify({ type: 'join_rejected', room: m.roomId, reason: 'full' }));
+            ws.close(1008, 'Room full');
+          } else {
+            ws.send(JSON.stringify({ type: 'joined', room: m.roomId }));
+          }
+        }
+      });
+    });
+    const vollPort = await smokePort();
+    await new Promise((r) => http.listen(vollPort, '127.0.0.1', r));
+    const echteLocation = globalThis.location;
+    globalThis.location = { ...echteLocation, host: `127.0.0.1:${vollPort}`, origin: `http://127.0.0.1:${vollPort}`, href: `http://127.0.0.1:${vollPort}/` };
+    try {
+      const stand = [];
+      const aus = subscribeMlsLineFull(() => stand.push(isMlsLineFull(VOLL_HAUS)));
+      aufbau('H7: before anything the house is not marked', isMlsLineFull(VOLL_HAUS) === false);
+      const versuche = [];
+      const sub = subscribeMlsBroadcastPersistent({
+        spaceId: VOLL_HAUS,
+        onMessage: () => {},
+        plan: { nachAbbruch: () => 150 },
+        onVersuch: (nr) => versuche.push({ nr, voll: isMlsLineFull(VOLL_HAUS) }),
+      });
+      await warte(120);
+      check('H7 the refusal reaches the house: after the first „full" it is marked',
+        isMlsLineFull(VOLL_HAUS) === true);
+      await warte(900);
+      aufbau(`H7: the stand-in refused twice and then took the line (joins ${joins})`, joins >= 3 && abweisen === 0);
+      check('H7 it stays standing across the next attempt — the second attempt started with the house still marked',
+        versuche.some((v) => v.nr === 2 && v.voll === true));
+      check('H7 and it ends where the room takes the line: after `joined` the house is no longer marked',
+        isMlsLineFull(VOLL_HAUS) === false);
+      check(`H7 no flicker: marked once, cleared once (changes ${JSON.stringify(stand)})`,
+        stand.length === 2 && stand[0] === true && stand[1] === false);
+      sub.close();
+      aus();
+
+      // P16: a commit into a full room is not „sent". Anchor: into an open room it is.
+      abweisen = 1;
+      let fehler = null;
+      try {
+        await publishMlsBroadcast({ spaceId: VOLL_HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'AAAA', epoch: 2, senderRegistrationId: 1, senderDeviceId: pruefling.deviceId } });
+      } catch (err) { fehler = err; }
+      check(`H7 a commit into a full room rejects with the reason (got ${fehler?.name ?? 'resolve'})`,
+        fehler instanceof MlsRoomFullError);
+      check('H7 and the sending device shows it too', isMlsLineFull(VOLL_HAUS) === true);
+      let offenFehler = 'none';
+      try {
+        await publishMlsBroadcast({ spaceId: VOLL_HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'AAAA', epoch: 3, senderRegistrationId: 1, senderDeviceId: pruefling.deviceId } });
+      } catch (err) { offenFehler = err?.name ?? String(err); }
+      check(`H7 ANCHOR: into a room with space the same commit goes out (error: ${offenFehler})`, offenFehler === 'none');
+    } finally {
+      globalThis.location = echteLocation;
+      http.close();
+    }
+  }
 } catch (err) {
   // Ein Abbruch soll als ROT mit Grund enden, nicht als nackter Stapel ohne
   // Zusammenfassung: sonst liest sich ein wirklich gefundener Fehler wie ein
@@ -419,4 +503,23 @@ console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
 //     Jede Zeile, die eine ABWESENHEIT behauptet, hat einen ANKER daneben: H5
 //     prüft erst, ob die Aufnahme überhaupt stattgefunden hat, bevor sie
 //     daraus etwas schließt.
+//
+// ── H7 (2107b) — measured 24.09.2026 against `46a8f306` + step 2107b ─────────
+//
+//   * Whole: 3 of 3 runs green, 28 checks (H1–H6 unchanged, 9 new in H7).
+//   * Mutants in `commit-broadcast.ts`, each proven in the tree, reset checked
+//     with `diff`, 3 runs each, the same count every time:
+//       - the `join_rejected: full` branch swallowed (the finding)   → 3 red
+//       - reason read, but the house not marked                      → 3 red
+//       - marking cleared when the socket OPENS instead of `joined`  → 1 red
+//         (the „no flicker" line — a refused line opens too)
+//       - never cleared                                               → 2 red
+//       - `publishMlsBroadcast` ignoring the refusal                  → 2 red
+//   * NOT measured here: that the server sends the frame, and only after the
+//     membership gate. That is the server's half; it needs a full room of
+//     5001 distinct proven devices and was driven in a rig for 2107b against
+//     the real join path, capacity lowered to 10 in a copy only — numbers in
+//     `Doku/6 Spaces Module.md` 6.119. And not the notice on the screen: the
+//     two `NoticeBox` lines in `SpacesScreen.tsx` read `isMlsLineFull` and
+//     nothing else.
 process.exit(bad === 0 ? 0 : 1);
