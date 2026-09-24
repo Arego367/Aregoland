@@ -48,20 +48,22 @@ jobs:
   #
   # Anlass, gemessen am 15.09.2026: um 17:47 UTC lagen ZEHN deploy.yml-Laeufe in
   # der Schlange, der aelteste seit 15:57, waehrend Lauf 5218 gerade sein Gate
-  # fuhr. Die Schlange wuchs, weil ein gruener Lauf ~28 min braucht (12,8 min
-  # waren es 2026-08-05) und Commits schneller kommen. Der Runner hat
+  # fuhr. Die Schlange wuchs, weil ein gruener Lauf lange braucht und Commits
+  # schneller kommen. Die Dauer waechst weiter: 12,8 min am 05.08.2026, ~28 min
+  # am 15.09.2026, Median 32:50 und laengster 37:27 am 25.09.2026 (28 gruene
+  # Laeufe, Fenster 21.–24.09.). Der Runner hat
   # `capacity: 1`, alles laeuft also nacheinander; die Spitze von main waere
   # damit erst Stunden spaeter drangewesen. Genau das ist „Deploy-Stillstand",
   # nur ohne einen einzigen roten Lauf.
   #
   # Der Aufwand war dabei fast vollstaendig umsonst: ein Lauf, dessen Commit
   # schon ueberholt ist, prueft und liefert nichts, was der Lauf der Spitze nicht
-  # ohnehin prueft und liefert. Neun von zehn Laeufen haetten 28 min lang
+  # ohnehin prueft und liefert. Neun von zehn Laeufen haetten eine halbe Stunde
   # dieselbe Arbeit getan wie der zehnte.
   #
   # KEIN `cancel-in-progress: true` als Abhilfe: ein abgebrochener Runner-Job
   # raeumt den SSH-Gegenpart auf dem Bau-Server NICHT ab (Fehler #66) — der
-  # Waisen-Prozess haelt dann bis zu 2700 s den gemeinsamen Build-Lock, und der
+  # Waisen-Prozess haelt dann bis zu 3600 s den gemeinsamen Build-Lock, und der
   # nachfolgende Lauf wartet genau darauf. Hier wird darum nichts abgebrochen,
   # was schon laeuft; nur was noch WARTET, faellt in Sekunden durch.
   #
@@ -234,11 +236,23 @@ jobs:
           # Eine tote SSH-Verbindung raeumt den Remote-Prozess NICHT ab — die
           # Obergrenze muss deshalb hier drueben stehen, nicht beim Aufrufer.
           #
-          # 2700 s (45 min) gegen 12,8 min gemessene Gate-Dauer auf dem Bau-Server
-          # (langsamster von fuenf Laeufen nach dem Ausbau auf 8 Kerne / 15 GB am
-          # 05.08.2026; auf der Vorgaenger-Maschine mit 2 Kernen / 3 GB waren es
-          # 19–26 min). Faktor ~3,5 — auch ein Lauf, in dem reichlich
-          # Playwright-Tests wiederholt werden, reisst die Grenze nicht.
+          # 3600 s (60 min) gegen 37:27 gemessene laengste Gate-Dauer. Gemessen
+          # 25.09.2026 ueber /actions/tasks, Job `core-flows-gate`, Fenster
+          # 21.09. 21:46 – 24.09. 22:23 UTC: 28 gruene Laeufe, kuerzester 31:27,
+          # Median 32:50, laengster 37:27 — keiner ueber 40 min. Faktor 1,6.
+          #
+          # Warum nicht mehr 2700 s (45 min): die Grenze stammt vom 05.08.2026,
+          # als ein gruener Lauf 12,8 min brauchte — damals Faktor 3,5. Das Gate
+          # ist seither auf das Zweieinhalbfache gewachsen, und 2700 s lagen nur
+          # noch 1,20-mal ueber dem laengsten gesunden Lauf. Ein gesunder Lauf,
+          # der den zweiten Playwright-Anlauf fuehrt (60 s Warten plus die roten
+          # Tests noch einmal, siehe tests/core-flows-gate.sh), waere damit in
+          # die Bremse gelaufen und haette als Haenger gemeldet — ein falsches
+          # Rot, das die Auslieferung fuer alle anhaelt.
+          #
+          # WER DIESE GRENZE ANFASST, MISST VORHER. Die Zahl ist keine runde
+          # Reserve, sondern ein Abstand zu einer Messung; waechst das Gate
+          # weiter, schrumpft er wieder.
           #
           # Bewusst UNTER den 5400 s Lock-Wartezeit, und dieser Abstand ist der
           # eigentliche Zweck: der Lock wird wieder frei, BEVOR der naechste
@@ -266,9 +280,9 @@ jobs:
               echo "[gate-stand] $STAND"
               timeout 300 git reset --hard "$STAND"
               rc=0
-              timeout -k 60s 2700s bash tests/core-flows-gate.sh || rc=$?
+              timeout -k 60s 3600s bash tests/core-flows-gate.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[gate-timeout] Gate lief ueber 2700s ohne Ende und wurde abgebrochen."
+                echo "[gate-timeout] Gate lief ueber 3600s ohne Ende und wurde abgebrochen."
                 echo "[gate-timeout] Das ist KEIN roter Test — es hat sich etwas aufgehaengt."
                 echo "[gate-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
               fi

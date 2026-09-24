@@ -1044,6 +1044,121 @@ rc, meldung = deckung_lauf("", {}, [])
 pruefe("main(): keine Nummer, kein Lauf bekannt → keine Meldung (Uebergang)",
        rc == 0 and meldung is None)
 
+# ── Zeuge: geht der ausgelieferte Stand nur vorwaerts? (1284k) ─────────────
+# Karte 0.19 sichert zu, dass ein spaeterer Lauf nie einen aelteren Stand
+# ausliefert. Der Zeuge misst das; gemessen wird hier, dass er in BEIDE
+# Richtungen richtig urteilt — und vor allem, dass er schweigt, wo er nichts
+# weiss. Eine falsche Rueckwaerts-Meldung waere schlimmer als keine: sie
+# behauptet einen Bruch der Zusicherung.
+print()
+print("Richtung des ausgelieferten Standes:")
+
+# Commit-Liste wie von der API: juengster zuerst.
+R_NEU, R_MITTE, R_ALT = "1" * 40, "2" * 40, "3" * 40
+r_liste = [commit(R_NEU, 10, ["src/app/App.tsx"]),
+           commit(R_MITTE, 60, ["src/app/App.tsx"]),
+           commit(R_ALT, 120, ["src/app/App.tsx"])]
+
+pruefe("vorwaerts (neuer Stand juenger als der davor) → kein Befund",
+       w.rueckwaerts_pruefen(r_liste, {"app": R_NEU, "dev": R_NEU},
+                             {"app": R_MITTE, "dev": R_MITTE}) == [])
+befunde = w.rueckwaerts_pruefen(r_liste, {"app": R_ALT, "dev": R_ALT},
+                                {"app": R_NEU, "dev": R_NEU})
+pruefe("RUECKWAERTS (aelterer Stand ausgeliefert) → ein Befund, app und dev gebuendelt",
+       len(befunde) == 1 and befunde[0][0] == ["app", "dev"] and befunde[0][3] == 2)
+pruefe("erste Auslieferung (kein voriger Stand) → KEIN Befund",
+       w.rueckwaerts_pruefen(r_liste, {"app": R_NEU}, {"app": None}) == []
+       and w.rueckwaerts_pruefen(r_liste, {"app": R_NEU}, {}) == [])
+pruefe("derselbe Stand noch einmal ausgeliefert → kein Befund",
+       w.rueckwaerts_pruefen(r_liste, {"app": R_NEU}, {"app": R_NEU}) == [])
+pruefe("voriger Stand nicht im Fenster von main → kein Urteil",
+       w.rueckwaerts_pruefen(r_liste, {"app": R_ALT}, {"app": "9" * 40}) == [])
+pruefe("ausgelieferter Stand nicht im Fenster → kein Urteil",
+       w.rueckwaerts_pruefen(r_liste, {"app": "9" * 40}, {"app": R_NEU}) == [])
+pruefe("Kanal nicht lesbar → kein Urteil",
+       w.rueckwaerts_pruefen(r_liste, {"app": None}, {"app": R_NEU}) == [])
+befunde = w.rueckwaerts_pruefen(r_liste, {"app": R_ALT, "dev": R_NEU},
+                                {"app": R_NEU, "dev": R_MITTE})
+pruefe("nur ein Kanal zurueck → nur dieser eine Befund",
+       len(befunde) == 1 and befunde[0][0] == ["app"])
+
+text = w.rueckwaerts_text(befunde, r_liste)
+pruefe("die Meldung nennt beide Staende und den Abstand",
+       R_ALT[:12] in text and R_NEU[:12] in text and "2 Commits" in text)
+pruefe("die Meldung rollt nichts zurueck, sie misst",
+       "nichts** automatisch zurückgerollt" in text)
+
+pruefe("frontend-vorher-Zeilen werden gelesen, 'unbekannt' wird None",
+       w.vorherige_lesen(messung("frontend-vorher app %s\nfrontend-vorher dev unbekannt\n"
+                                 % R_NEU)) == {"app": R_NEU, "dev": None})
+pruefe("Messung ohne frontend-vorher-Zeilen bleibt lesbar (aelterer App-Server)",
+       w.vorherige_lesen(messung("frontend app %s\n" % R_NEU)) == {})
+
+# Der vorige Stand kommt aus dem Log, das restart-frontend.sh fortschreibt.
+# Benennt jemand dort Ordner oder Datei um, misst der Zeuge still nichts mehr.
+with open(os.path.join(WURZEL, "restart-frontend.sh"), encoding="utf-8") as f:
+    rf = f.read()
+pruefe("das Known-Commits-Log heisst in restart-frontend.sh so, wie die Messung es sucht",
+       'signaling_data="$SCRIPT_DIR/signaling-server/data"' in rf
+       and 'known-commits-$signaling_id.log' in rf
+       and 'app) signaling_id="prod"' in rf)
+pruefe("die Messung liest genau dieses Log und gibt frontend-vorher aus",
+       "known-commits-prod.log" in mess_sh and "frontend-vorher $ziel" in mess_sh)
+
+
+def richtungs_lauf(mess_extra, tip=None):
+    """main() mit einer Messung, die einen vorigen Stand nennt."""
+    tip = tip or GELIEFERT_ROT
+
+    def falsches_request(methode, url, token, payload=None):
+        if methode == "POST":
+            return 201, "{}"
+        if "/branches/" in url:
+            return 200, '{"commit": {"id": "%s"}}' % TIP_ROT
+        if "/commits?" in url:
+            return 200, json.dumps([
+                {"sha": TIP_ROT, "created": w.jetzt().isoformat(),
+                 "files": [{"filename": "src/app/App.tsx"}]},
+                {"sha": GELIEFERT_ROT, "created": (
+                    w.jetzt() - datetime.timedelta(hours=1)).isoformat(),
+                 "files": [{"filename": "src/app/App.tsx"}]}])
+        if "/contents/signaling-server" in url:
+            return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
+        if "/actions/runs" in url or "/actions/tasks" in url:
+            return 200, '{"workflow_runs": []}'
+        return 200, "[]"
+
+    pfad = messung("frontend app %s\nfrontend dev %s\n%s"
+                   "signaling aregoland-signaling server.js %s\n"
+                   % (tip, tip, mess_extra, BLOB))
+    ziel, gate_ziel, rueck_ziel = messung(""), messung(""), messung("")
+    for d in (ziel, gate_ziel, rueck_ziel):
+        os.remove(d)
+    melden.request = falsches_request
+    alte_argv = sys.argv
+    try:
+        sys.argv = ["deploy-watchdog.py", pfad, ziel, gate_ziel, rueck_ziel]
+        rc = w.main()
+    finally:
+        melden.request = echtes_request
+        sys.argv = alte_argv
+    inhalt = None
+    if os.path.exists(rueck_ziel):
+        with open(rueck_ziel, encoding="utf-8") as f:
+            inhalt = json.load(f)
+    return rc, inhalt
+
+
+rc, meldung = richtungs_lauf("frontend-vorher app %s\nfrontend-vorher dev %s\n"
+                             % (TIP_ROT, TIP_ROT), tip=GELIEFERT_ROT)
+pruefe("main(): ausgeliefert ist der aeltere von beiden → Meldung mit eigenem Titel",
+       rc == 0 and meldung is not None and meldung["title"] == w.TITEL_RUECKWAERTS)
+rc, meldung = richtungs_lauf("frontend-vorher app %s\nfrontend-vorher dev %s\n"
+                             % (GELIEFERT_ROT, GELIEFERT_ROT), tip=TIP_ROT)
+pruefe("main(): vorwaerts → keine Meldung", rc == 0 and meldung is None)
+rc, meldung = richtungs_lauf("")
+pruefe("main(): Messung ohne vorigen Stand → keine Meldung", rc == 0 and meldung is None)
+
 print()
 if FEHLER:
     print("Deploy-Waechter-Selbsttest ROT — %d Regel(n) verletzt:" % len(FEHLER))

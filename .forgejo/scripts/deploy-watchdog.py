@@ -26,15 +26,27 @@ wirklich liegt:
                restart-signaling.sh wegdriften.
 
 Gemeldet wird nur, wenn ein NICHT ausgelieferter Commit aelter als die Schwelle
-ist (WATCHDOG_HOURS, Standard 2 h). Begruendung der Schwelle: deploy.yml laeuft
-serialisiert, ~12,6 Minuten je Lauf; am staerksten gemessenen Push-Tag
-(13.08.2026, ~20 Pushes in 6 h) war der aelteste nicht ausgelieferte Commit nie
-aelter als ~36 Minuten, weil jeder Bau ALLE bis dahin gelandeten Commits auf
-einmal ausliefert. Seit 1909 ist das der Stand, den das Gate des Laufs bei
-seinem Beginn aufgeloest hat — unter Rueckstau also hoechstens einen Lauf hinter
-der Spitze, nicht mehr die Spitze selbst. 2 h sind das
-Dreifache davon und decken auch eine Wartezeit hinter einem Android-/Desktop-Bau
-ab. Wer laenger als 2 h nicht ausliefert, hat ein Problem — kein volles Postfach.
+ist (WATCHDOG_HOURS, Standard 2 h). deploy.yml laeuft serialisiert, und jeder Bau
+liefert ALLE bis dahin gelandeten Commits auf einmal aus — seit 1909 den Stand,
+den das Gate des Laufs bei seinem Beginn aufgeloest hat, unter Rueckstau also
+hoechstens einen Lauf hinter der Spitze.
+
+BEGRUENDUNG DER SCHWELLE, gemessen am 25.09.2026 (alle deploy.yml-Laeufe vom
+23.–24.09., je Push von seiner Lauf-Anlage bis zum Ende des naechsten wirklich
+liefernden Laufs):
+
+  ohne roten Lauf dazwischen   n=40, Median 48 min, laengster 76 min — KEIN
+                               einziger ueber 2 h. Das ist der Normalfall.
+  mit rotem Lauf dazwischen    n=49, Median 305 min, laengster 458 min. Das ist
+                               der gewollte Zustand: ohne gruenes Gate wird
+                               nicht ausgeliefert, und die Meldung haengt am
+                               Ticket des roten Laufs (an_ursache_haengen).
+
+2 h liegen damit 1,6-mal ueber dem laengsten gemessenen Normalfall. Der Abstand
+war einmal groesser (13.08.2026: nie aelter als ~36 min bei ~12,6 min Gate-Dauer,
+Faktor 3) und schrumpft mit jeder Minute, die das Gate laenger braucht — heute
+Median 32:50. WER DIE SCHWELLE ODER DIE GATE-DAUER ANFASST, MISST BEIDES NEU:
+sinkt sie unter den Normalfall, meldet der Waechter die Schlange als Stillstand.
 
 Aufruf:
   python3 .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json \
@@ -43,6 +55,7 @@ Aufruf:
   /tmp/geliefert.txt  Messung vom App-Server, Zeilen (siehe deploy-watchdog.yml):
                         frontend <app|dev> <commit|unbekannt>
                         frontend-lauf <app|dev> <run|unbekannt>
+                        frontend-vorher <app|dev> <commit|unbekannt>
                         signaling <unit> <datei> <blob|unbekannt>
                         signaling-blind <unit> <grund>
                         fehler <grund>
@@ -53,6 +66,8 @@ Aufruf:
   /tmp/issue-gate.json  wird NUR geschrieben, wenn auf dem Server ein Buendel
                       liegt, fuer das kein gruenes Gate belegt ist (1284c,
                       deckung_pruefen).
+  /tmp/issue-rueck.json wird NUR geschrieben, wenn der ausgelieferte Stand
+                      RUECKWAERTS gegangen ist (1284k, rueckwaerts_pruefen).
                       Das Posten (samt Doppel-Meldungs-Sperre) macht danach
                       report-failure.py — eine Melde-Stelle fuer alle Workflows.
 
@@ -239,6 +254,21 @@ def laeufe_lesen(pfad):
         if len(teile) == 3 and teile[0] == "frontend-lauf":
             laeufe[teile[1]] = int(teile[2]) if teile[2].isdigit() else None
     return laeufe
+
+
+def vorherige_lesen(pfad):
+    """{"app": <Commit davor|None>, …} aus den frontend-vorher-Zeilen (1284k)."""
+    vorher = {}
+    try:
+        with open(pfad, "r", encoding="utf-8", errors="replace") as f:
+            zeilen = f.read().splitlines()
+    except OSError:
+        return vorher
+    for zeile in zeilen:
+        teile = zeile.split()
+        if len(teile) == 3 and teile[0] == "frontend-vorher":
+            vorher[teile[1]] = teile[2] if SHA.match(teile[2]) else None
+    return vorher
 
 
 # ── Stand von main holen ─────────────────────────────────────────────────────
@@ -1063,6 +1093,111 @@ def deckung_text(befunde, schwelle_h):
     return "\n".join(zeilen)
 
 
+# ── Zeuge: geht der ausgelieferte Stand nur vorwaerts? (1284k) ──────────────
+#
+# Karte 0.19 behauptet: „Die Laeufe sind serialisiert und `main` geht nur
+# vorwaerts, ein spaeterer Lauf liefert also nie einen aelteren Stand aus als
+# ein frueherer." Das ist eine Zusicherung mit Begruendung — und nichts misst
+# sie. Waere sie je falsch, gingen die beiden Haelften des Deploys STILL
+# auseinander: `frontend-build-needed.sh` antwortet fuer einen Rueckwaerts-
+# Schritt „dazwischen liegt kein Commit, der Dateien anfasst" und laesst das
+# Buendel stehen, waehrend `restart-signaling.sh --if-changed` den Container auf
+# den aelteren Code neu startet. Nichts wird rot, niemand meldet.
+#
+# Hier steht darum ein ZEUGE, keine Reparatur: kein Rueckrollen, kein Anhalten
+# des Deploys. Eine Zusicherung, die haelt, braucht keine Mechanik — sie braucht
+# jemanden, der es merkt, wenn sie einmal nicht haelt; was dann zu tun ist,
+# entscheidet ein Mensch.
+#
+# Der vorige Stand kommt ohne eigenen Zustand aus: restart-frontend.sh fuehrt
+# beim Ausliefern das Known-Commits-Log (juengstes zuerst, ohne Doppel), Zeile 2
+# ist der Stand davor. Kein neuer Zustand, den jemand pflegen muesste, und kein
+# Schreiben auf dem App-Server.
+#
+# Kein Urteil (A17) heisst es in drei Lagen: das Log kennt noch keinen zweiten
+# Eintrag (erste Auslieferung — ausdruecklich KEIN Befund), einer der beiden
+# Staende liegt nicht im geholten Fenster von main, oder beide sind gleich.
+
+TITEL_RUECKWAERTS = "[Deploy-Failure] Ausgelieferter Stand ist zurückgesprungen"
+
+
+def rueckwaerts_pruefen(commits, frontend, vorherige):
+    """Befunde [(Kanaele, jetzt, vorher, Abstand in Commits)] — nur belegte
+    Rueckwaerts-Schritte. Gebuendelt wie oberflaeche_pruefen."""
+    platz = {}
+    for i, commit in enumerate(commits):
+        platz.setdefault(sha_von(commit), i)  # 0 = Spitze
+
+    gruppen = {}
+    for kanal in sorted(frontend):
+        jetzt_sha = frontend[kanal]
+        if jetzt_sha is None:
+            continue
+        gruppen.setdefault((jetzt_sha, vorherige.get(kanal)), []).append(kanal)
+
+    befunde = []
+    for (jetzt_sha, vorher), kanaele in sorted(gruppen.items(), key=lambda p: p[1]):
+        name = " + ".join(kanaele)
+        if vorher is None:
+            print("[waechter] Richtung %s: kein voriger Stand bekannt — kein Urteil." % name)
+            continue
+        if vorher == jetzt_sha:
+            # Derselbe Stand noch einmal ausgeliefert. Der Platz-Vergleich unten
+            # urteilt genauso (gleicher Platz ist kein Rueckwaerts) — diese Zeile
+            # spart ihn, sie faengt nichts auf, was er durchliesse.
+            continue
+        hier, davor = platz.get(jetzt_sha), platz.get(vorher)
+        if hier is None or davor is None:
+            print("[waechter] Richtung %s: %s oder %s liegt nicht im Fenster von main "
+                  "— kein Urteil." % (name, jetzt_sha[:8], vorher[:8]))
+            continue
+        if hier <= davor:
+            continue  # kleinerer Platz = juenger: vorwaerts, wie zugesichert
+        print("[waechter] Richtung %s: RUECKWAERTS — %s liegt %d Commits hinter %s."
+              % (name, jetzt_sha[:8], hier - davor, vorher[:8]))
+        befunde.append((kanaele, jetzt_sha, vorher, hier - davor))
+    return befunde
+
+
+def rueckwaerts_text(befunde, commits):
+    titel = {sha_von(c): titel_von(c) for c in commits}
+    zeilen = [
+        "**Der ausgelieferte Stand ist zurückgegangen.** Auf dem App-Server liegt "
+        "ein Bündel, dessen Commit **älter** ist als der, der vorher dort lag.",
+        "",
+        "Gemessen: `dist-<kanal>/build-commit.txt` gegen die zweite Zeile des "
+        "Known-Commits-Logs (`signaling-server/data/known-commits-<id>.log`), das "
+        "`restart-frontend.sh` bei jedem Ausliefern fortschreibt; die Reihenfolge "
+        "kommt aus der Commit-Liste von `main`.",
+        "",
+    ]
+    for kanaele, jetzt_sha, vorher, abstand in befunde:
+        zeilen.append("* `%s`: jetzt `%s` (%s) — davor `%s` (%s), das sind **%d Commits "
+                      "zurück**." % (" + ".join(kanaele), jetzt_sha[:12],
+                                     titel.get(jetzt_sha, "?")[:60], vorher[:12],
+                                     titel.get(vorher, "?")[:60], abstand))
+    zeilen += [
+        "",
+        "**Warum das keine Kleinigkeit ist.** Die beiden Hälften des Deploys gehen "
+        "hier still auseinander: der Oberflächen-Bau entscheidet am ausgelieferten "
+        "Stand und sieht zwischen altem und neuem Stand keinen Commit, der Dateien "
+        "anfasst — das Bündel bleibt also stehen. Der Signaling-Neustart vergleicht "
+        "dagegen die Dateien selbst und startet den Container auf den älteren Code "
+        "neu. Kein Lauf wird davon rot.",
+        "",
+        "### Was zu tun ist",
+        "",
+        "1. Nachsehen, welcher Lauf den älteren Stand ausgeliefert hat "
+        "(`dist-<kanal>/build-run.txt`) und woher dessen geprüfter Stand kam.",
+        "2. Entscheiden, was gilt — hier wird **nichts** automatisch zurückgerollt.",
+        "3. Erst schließen, wenn der ausgelieferte Stand wieder vorwärts zeigt.",
+        "",
+        "_Der Wächter misst hier nur. Solange dieses Ticket offen ist, meldet er "
+        "nicht erneut._",
+    ]
+    return "\n".join(zeilen)
+
+
 # ── Entwarnung (Deckblatt 1546) ──────────────────────────────────────────────
 
 
@@ -1177,6 +1312,7 @@ def main():
     mess_pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/geliefert.txt"
     ziel_pfad = sys.argv[2] if len(sys.argv) > 2 else "/tmp/issue.json"
     gate_pfad = sys.argv[3] if len(sys.argv) > 3 else "/tmp/issue-gate.json"
+    rueck_pfad = sys.argv[4] if len(sys.argv) > 4 else "/tmp/issue-rueck.json"
     api = (os.environ.get("REPO_API") or "").rstrip("/")
     token = os.environ.get("FORGEJO_TOKEN") or ""
     branch = (os.environ.get("WATCHDOG_BRANCH") or "main").strip() or "main"
@@ -1226,6 +1362,20 @@ def main():
             json.dump({"title": TITEL_UNGEPRUEFT,
                        "body": deckung_text(ungedeckt, schwelle_h)}, f, ensure_ascii=False)
         print("[waechter] MELDUNG (ohne grünes Gate) geschrieben nach %s" % gate_pfad)
+
+    # Zeuge fuer „main geht nur vorwaerts" (1284k). Unabhaengig von Rueckstand
+    # und Deckung, und ohne Schwelle: ein Rueckwaerts-Schritt ist kein Zustand,
+    # der sich von selbst aufloest.
+    try:
+        rueckwaerts = rueckwaerts_pruefen(commits, frontend, vorherige_lesen(mess_pfad))
+    except Exception as e:
+        print("[waechter] Richtungs-Pruefung gestolpert (%s) — kein Urteil." % e)
+        rueckwaerts = []
+    if rueckwaerts:
+        with open(rueck_pfad, "w", encoding="utf-8") as f:
+            json.dump({"title": TITEL_RUECKWAERTS,
+                       "body": rueckwaerts_text(rueckwaerts, commits)}, f, ensure_ascii=False)
+        print("[waechter] MELDUNG (Stand zurückgesprungen) geschrieben nach %s" % rueck_pfad)
 
     befunde = oberflaeche_pruefen(commits, frontend)
     befunde += signaling_pruefen(commits, signaling, spitzen_dateien)

@@ -7,6 +7,7 @@
 # Gibt Zeilen aus, die deploy-watchdog.py liest:
 #   frontend <app|dev> <commit|unbekannt>       Commit des ausgelieferten Buendels
 #   frontend-lauf <app|dev> <run|unbekannt>     Lauf, der es gebaut hat (1284c)
+#   frontend-vorher <app|dev> <commit|unbekannt> Das Buendel davor (1284k)
 #   signaling <unit> <datei> <blob|unbekannt>   Git-Kennung jeder Datei im Container
 #   signaling-blind <unit> <grund>              Container nicht befragbar
 #   fehler <grund>                              gar nicht messbar
@@ -27,6 +28,16 @@ for ziel in app dev; do
   # Buendel nicht ueber den Workflow gebaut — oder aelter als 1284c.
   lauf="$(tr -dc '0-9' < "dist-$ziel/build-run.txt" 2>/dev/null || true)"
   echo "frontend-lauf $ziel ${lauf:-unbekannt}"
+  # Das Buendel DAVOR. restart-frontend.sh fuehrt beim Ausliefern ein Log der
+  # ausgelieferten Commits, juengstes zuerst, ohne Doppel (1261d) — Zeile 2 ist
+  # damit der vorige Stand. Eigener Zustand ist dafuer nicht noetig, und diese
+  # Messung bleibt wie die ganze Datei rein lesend.
+  case "$ziel" in
+    app) log="signaling-server/data/known-commits-prod.log" ;;
+    *)   log="signaling-server/data/known-commits-$ziel.log" ;;
+  esac
+  vorher="$(grep -E '^[0-9a-f]{40}$' "$log" 2>/dev/null | sed -n 2p || true)"
+  echo "frontend-vorher $ziel ${vorher:-unbekannt}"
 done
 
 # ── Signaling: welche Bytes traegt der laufende Container wirklich? ──────────

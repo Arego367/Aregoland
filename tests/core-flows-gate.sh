@@ -14285,7 +14285,7 @@ rm -f "$GATE_PLATZ_DATEI"
 bash tests/gate-space-sampler.sh /tmp "$GATE_PLATZ_DATEI" 5 "$$" &
 ABTASTER_PID=$!
 # Der trap fuer den Normalfall; der Abtaster kennt zusaetzlich die PID dieses
-# Laufs und eine Frist, weil `timeout -k 60s 2700s` aus deploy.yml am Ende mit
+# Laufs und eine Frist, weil `timeout -k 60s 3600s` aus deploy.yml am Ende mit
 # SIGKILL schiesst und dann kein trap mehr laeuft.
 trap 'kill "$ABTASTER_PID" 2>/dev/null || true' EXIT
 
@@ -14371,11 +14371,12 @@ if [ "$pw_rc" -ne 0 ]; then
   fi
   # 60 s: die Stoerung, die 10861 rot machte, dauerte 7 s; die laengste
   # beobachtete (10845, blieb gruen) rund 3 min mit Luecken. 60 s liegen klar
-  # jenseits der ersten und kosten gegen ~12 min Gate-Dauer nichts — und auch
-  # nur dann, wenn das Gate ohnehin schon rot ist.
+  # jenseits der ersten und kosten gegen eine halbe Stunde Gate-Dauer nichts —
+  # und auch nur dann, wenn das Gate ohnehin schon rot ist.
   # Und sie passen unter die Haenger-Bremse: deploy.yml gibt dem ganzen Skript
-  # `timeout -k 60s 2700s`, gemessene Gate-Dauer ~12,3 min. Eine Minute Warten
-  # plus ein Wiederholungslauf einzelner Tests ruehrt an diesen Abstand nicht.
+  # `timeout -k 60s 3600s`, laengste gemessene Gate-Dauer 37:27 (25.09.2026).
+  # Eine Minute Warten plus ein Wiederholungslauf einzelner Tests passt in
+  # diesen Abstand — bei den 2700 s davor tat es das nicht mehr.
   echo
   echo "   → Kein einziger roter Test kam an sein Modul heran. Das ist eine"
   echo "     Stoerung des Dev-Servers, kein Befund ueber die App."
