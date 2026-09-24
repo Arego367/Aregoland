@@ -26,14 +26,31 @@
 # Eintrag erst gruen sehen, WO DAS GATE LAEUFT (Block darunter), dann hier
 # eintragen.
 #
-# WO "GRUEN GESEHEN" GILT: auf der Laufzeit, auf der das Gate LAEUFT — nicht auf
-# deiner. Dieses Skript laeuft nicht auf dem Arbeitsplatz, sondern auf dem
-# Bau-Server; der Runner-Container schiebt es nur an und ssht dafuer nach
-# /root/Aregoland (deploy.yml, Job core-flows-gate). Ein Eintrag, der auf dem
-# Arbeitsplatz gruen ist, kann dort rot sein, und dann steht der Deploy fuer ALLE
-# (Fehler #105/#106: fuenf Gate-Laeufe rot, fuenf Commits liegengeblieben,
-# 2 h 23 min). NACHGESCHLAGEN, NICHT ERINNERT — welche Maschine das ist, steht in
-# der Doku (Operations/Server.md -> Forgejo-Server); sie kann morgen eine andere sein.
+# WHERE "SEEN GREEN" COUNTS: on the runtime the gate RUNS on — not on yours.
+# This script does not run on the workstation but on the build server; the
+# runner container only kicks it off and sshes into /root/Aregoland for it
+# (deploy.yml, job core-flows-gate). An entry that is green on the workstation
+# can be red there, and then the deploy stands still for EVERYONE. LOOKED UP, NOT
+# REMEMBERED — which machine that is stands in the docs (Operations/Server.md ->
+# Forgejo server); tomorrow it may be a different one.
+#
+# THE COUNT (A20) — every time a commit landed on main, this gate went red
+# AFTERWARDS and delivery stranded for everyone. This header is the only place
+# the count is kept. If you are about to add the THIRD entry: do not set another
+# bolt. The gate runs after the push by design, and that building form is what
+# the third time is meant to change (pre-merge gate, auto-revert of a red main —
+# both with real costs, weighed at 2258c). Until then the last whole state holds.
+#   1. Fehler #105/#106 — five gate runs red, five commits stranded, delivery
+#      stood 2 h 23 min. Cause: an entry seen green on the workstation was red
+#      on the build server (Node minor versions, undici; see below and 1577).
+#   2. 23.09.2026, cover sheet 2258 — delivery stood about 3 h (last green
+#      deploy de756964 at 08:37Z, first stranded commit 30e54f8c at 08:54Z,
+#      repaired build 535e0398 at 11:57Z), four commits stranded behind red
+#      gate runs 14018, 14025, 14029, 14035 (five went out with the repair).
+#      Cause: a Junior round rewrote tests/menu-locked-entry.spec.ts into a stub
+#      that did not parse, and its green criterion (`tsc --noEmit`) never looked
+#      at the test file; Playwright counts one parse error as a global error.
+#      The cause went to cover sheet 2263 (Junior publishing boundary).
 #
 # DIE HAUPTFASSUNG IST SEIT 1577 DIESELBE WIE IN PRODUKTION, und das ist keine
 # Zusage, die hier im Kommentar verrottet: `tests/node-major-guard.sh` haelt in
