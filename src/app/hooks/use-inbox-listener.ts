@@ -33,6 +33,7 @@ import { decodePayload, deriveRoomId, type ContactSharePayload } from "@/app/aut
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, isBlocked, updateContactDisplayName } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats, getContactStatus, type ContactStatus } from "@/app/lib/chats";
 import { handleIncomingSenderKeyShare } from "@/app/lib/sender-key-distribution";
+import { isSenderKeyAskMessage, answerSenderKeyAsk } from "@/app/lib/sender-key-ask";
 import { saveLinkedChildrenFromServer } from "@/app/lib/guardian-children";
 import { dropMirrorsOfUnlinkedChildren } from "@/app/lib/guardian-mirror";
 import { handleChildGuardianState, handleGuardianPullChildState, pullChildGuardianStates, scheduleChildGuardianStateSend } from "@/app/lib/child-guardian-state";
@@ -2535,6 +2536,20 @@ export function useInboxListener(args: InboxListenerArgs) {
             // und taugt nicht als Grund, jemanden abzuweisen).
             if (encSender && currentSpaceRemoval(encSpaceId, encSender)) {
               answerWithSpaceRemoval(encSender, encSpaceId);
+              return;
+            }
+            // 2114d: A member asks this device for its own chat sender key of
+            // a channel. Who asks is `encSender` (the envelope's authenticated
+            // sender) and the house is the envelope's — never fields of the
+            // ask (S17). Whether the asker may read the channel is decided in
+            // the module against the local roster; the answer is the normal
+            // key push to that one device. Nothing goes back on a refusal.
+            if (isSenderKeyAskMessage(payload)) {
+              if (encSender) {
+                answerSenderKeyAsk(payload, {
+                  envelopeSpaceId: encSpaceId, askerDeviceId: encSender, myDeviceId: myId,
+                }).catch(() => {});
+              }
               return;
             }
             // 418f: Über denselben Envelope reist auch der gewrappte Ordner-

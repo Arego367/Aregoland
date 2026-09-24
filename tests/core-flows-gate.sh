@@ -2794,6 +2794,20 @@ SMOKE_TESTS=(
   # wrappt auch fuer Ungelernte -> 2 rot; Generations-Sortierung umgedreht ->
   # 1 rot.
   tests/space-cloud-folder-key-sync.smoke.mjs
+  # SENDER KEY ASK (2114d) — a member missing an author's chat sender key asks
+  # the author's device, and the author answers with the ordinary push. Before,
+  # nothing the reader did fetched the key (2114b: 0 of 3 across five reopens and
+  # an app restart). Measured here on the REAL module: who gets an answer (only a
+  # current member that may read the channel, room visibility included — S17),
+  # what is dropped at the entry (S13), the bounds against an amplifier, and that
+  # the asker writes only to members and paces its asks.
+  # Counter-mutants before entering, one run each against the healthy state
+  # (green) and the mutant: reader rule out -> 3 red; stranger mapped to a member
+  # -> 2 red; extra-field check out -> 2 red; room visibility out -> 2 red;
+  # per-pair answer gap out -> 1 red; global answer cap out -> 1 red; envelope
+  # house check out -> 2 red; asker member filter out -> 3 red; no-own-key check
+  # out -> 2 red; pacer gap out -> 3 red.
+  tests/sender-key-ask.smoke.mjs
   # HAUS-WOLKE DELEGATION (418v) — der Gruender stellt einen selbst-tragenden
   # Grant aus ("Geraet G darf in Haus S verwalten, gueltig bis T"). Geprueft wird
   # der Sign-String (`grantCanonical` — jedes Feld muss ihn veraendern, sonst

@@ -204,6 +204,7 @@ import {
   distributeOwnSenderKey,
   rotateAndDistributeOwnSenderKey,
 } from "@/app/lib/sender-key-distribution";
+import { askForMissingSenderKeys, forgetSenderKeyAsk } from "@/app/lib/sender-key-ask";
 import {
   runMlsBootstrapForSpace,
   reconcileMlsMembershipForSpace,
@@ -5923,6 +5924,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // Weiterleitung begrenzt der Hop-Count, nicht dieser Eintrag.
               if (addPendingDecrypt(channel.id, msg)) {
                 seenSet.add(msg.id); // verhindert Gossip-Re-Flood; der Puffer haelt die Nachricht
+                // 2114d: and ask its author for the key instead of waiting for it.
+                scheduleKeyAsk(0);
               }
               return;
             }
@@ -6044,11 +6047,48 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 // sind mit dem EIGENEN Sender-Key versiegelt.
                 (buffered.authorId === identity?.deviceId && !!loadOwnSenderKey(channel.id));
             if (!ready) continue;
+            if (!buffered.mls) forgetSenderKeyAsk(channel.id, buffered.authorId);
             if (removePendingDecrypt(channel.id, [buffered.id]) === 0) continue;
             await processIncomingMsg(buffered, { retry: true });
           }
+          // 2114d: whatever is still waiting for an author's key is asked for.
+          scheduleKeyAsk(0);
         };
         retryPendingDecryptRef.current = retryPendingDecrypt;
+
+        // 2114d: Ask the authors whose sender key this device is missing. Before
+        // this, the only way such a key arrived was the author redistributing on
+        // its own — in practice, the author reopening the channel — and the
+        // reader could do nothing (measured at 2114b: 0 of 3 across five reopens
+        // and an app restart). Now the line asks the author's device itself, over
+        // the sealed house sync, and the author answers with the ordinary push.
+        // An offline author gives no answer; the pacer in `sender-key-ask.ts`
+        // asks again (15 s doubling to 2 min) for as long as this line stands
+        // and a key is missing. MLS messages wait for the group state, not for a
+        // sender key, and are not asked for.
+        let keyAskTimer: ReturnType<typeof setTimeout> | null = null;
+        const askForMissingKeys = async () => {
+          keyAskTimer = null;
+          if (ws.readyState !== WebSocket.OPEN || !identity) return;
+          const space = selectedSpaceRef.current;
+          if (!space || space.id !== channel.spaceId) return;
+          const missing = new Set<string>();
+          for (const buffered of loadPendingDecrypt(channel.id)) {
+            if (buffered.mls || buffered.authorId === identity.deviceId) continue;
+            if (loadReceivedSenderKey(buffered.authorId, channel.id)) continue;
+            missing.add(buffered.authorId);
+          }
+          if (missing.size === 0) return;
+          const next = await askForMissingSenderKeys({
+            space, channelId: channel.id, authorDeviceIds: [...missing], myDeviceId: identity.deviceId,
+          });
+          if (next !== null) scheduleKeyAsk(Math.max(0, next - Date.now()));
+        };
+        // Coalesces: a backfill of 20 messages from one author is one ask.
+        const scheduleKeyAsk = (delayMs: number) => {
+          if (keyAskTimer) clearTimeout(keyAskTimer);
+          keyAskTimer = setTimeout(() => { void askForMissingKeys(); }, Math.max(300, delayMs));
+        };
 
         // 883: Die Gossip-Weiterleitung an EINER Stelle. Zwei Bedingungen, die
         // frueher beide fehlten: sie laeuft nur aus `onAdmitted` (also nach
@@ -6481,6 +6521,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         ws.onclose = () => {
           if (followUpTimer) { clearTimeout(followUpTimer); followUpTimer = null; }
           if (lonelyRetryTimer) { clearTimeout(lonelyRetryTimer); lonelyRetryTimer = null; }
+          if (keyAskTimer) { clearTimeout(keyAskTimer); keyAskTimer = null; }
           // 1684: Only the CURRENT line stands in the refs. When it falls they
           // no longer point at a dead line — the readers do ask `readyState`
           // anyway, but a ref pointing at rubbish is the next bug hunt.

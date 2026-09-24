@@ -4,7 +4,15 @@
 // Sender-Key erzeugt und an alle anderen Raum-Mitglieder einzeln zugestellt.
 // Transport: jedes Mitglied bekommt den Sender-Key in einem X3DH-/Double-
 // Ratchet-Envelope (libsignal). Der Server (`POST /space-sender-key-share`)
-// ist Relay — Online-Push per WS, Offline-Buffer im Inbox-Channel.
+// ist Relay — Online-Push per WS, sonst nichts.
+//
+// 2114: What happens to a share whose recipient is offline: it is GONE. The
+// relay pushes to online sockets and buffers nothing (379a removed the inbox
+// buffer; S2), and the sender does not remember the miss. The reader gets the
+// key again either when the author redistributes (opens the channel, a removal,
+// a narrowed reader set, a main-device change) or — since 2114d — by ASKING the
+// author's device for it (`sender-key-ask.ts`), which answers through
+// `distributeOwnSenderKey` below.
 //
 // Empfänger-Seite: jeder Client (egal Hauptgerät oder Client-Gerät) empfängt
 // `space_sender_key_share` über die normale WS-Verbindung, entschlüsselt mit
@@ -291,8 +299,10 @@ export interface SenderKeyMember {
  *  (`SpacesScreen` Kanal-Filter): erst der explizite Member-Ausschluss eines
  *  Raum-Kanals, dann die strikte Rollen-Regel `canSeeChannel`. Single Source of
  *  Truth fuer die Sicht-Permission, damit Schluessel-Verteilung und Anzeige
- *  nicht auseinanderlaufen. */
-function memberCanReadChannel(
+ *  nicht auseinanderlaufen.
+ *  2114d: exported for the answer to a key ask (`sender-key-ask.ts`) — the push
+ *  and the answer read the same rule. */
+export function memberCanReadChannel(
   member: SenderKeyMember,
   channel: SenderKeyChannel,
 ): boolean {
@@ -438,10 +448,10 @@ export async function rotateSenderKeysForRevokedReaders(args: {
 }
 
 /**
- * Verarbeitet eine vom Server gepushte `space_sender_key_share`-WS-Nachricht.
- * Entschlüsselt das libsignal-Envelope und persistiert den empfangenen
- * Sender-Key. Tolerant gegenüber Duplikaten — Duplikat-Shares aus dem Inbox-
- * Buffer werden wie ein normaler Save behandelt (idempotent).
+ * Handles a `space_sender_key_share` frame pushed by the relay. Opens the
+ * libsignal envelope and stores the received sender key. Tolerant of
+ * duplicates — a second share of the same key (a push on channel open and the
+ * answer to an ask crossing each other) is an ordinary, idempotent save.
  */
 export async function handleIncomingSenderKeyShare(
   envelope: WireShareEnvelope,
