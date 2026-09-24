@@ -72,6 +72,42 @@ jobs:
           done
           [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
 
+          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
+          # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
+          # `deploy`, dort die volle Begruendung und die Messwerte);
+          # tests/deploy-ssh-retry-selftest.sh haelt alle Kopien gleich.
+          # Wiederholt wird NUR vor der Anmeldung — ein Abbruch mitten in der
+          # Sitzung bleibt rot, drueben koennte ein Bau unter dem Lock laufen.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
       # Unter dem gemeinsamen Build-Lock (flock): dieser Auto-Build läuft im
       # selben Checkout /root/Aregoland wie deploy + android-release und
       # teilt sich desktop/src-tauri/target. android-next-release.sh bumpt bei
@@ -85,7 +121,7 @@ jobs:
       # unbegrenzt und legt damit auch Deploy und Android still.
       - name: Bei neuer Version automatisch bauen + Release anlegen (unter Build-Lock)
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"

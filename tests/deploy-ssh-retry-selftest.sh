@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Selbsttest der Deploy-SSH-Hilfe `~/.ssh/dssh` aus .forgejo/workflows/deploy.yml
-# (Aufgabe 1360).
+# (Aufgabe 1360) — und aus jedem anderen Workflow, der den Bau- oder App-Server
+# per SSH anspricht (Aufgabe 1363). Alle Kopien muessen wortgleich sein.
 #
 # WARUM ES DIESEN PRUEFLAUF GIBT
 # Port 1612 steht unter dauerndem, verteiltem Einbruchs-Flood. sshd wirft dabei
@@ -31,7 +32,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-WORKFLOW=".forgejo/workflows/deploy.yml"
+# Jeder Workflow, der per SSH auf Port 1612 arbeitet. deploy-watchdog.yml fehlt
+# bewusst: der wiederholt aus eigenem Anlass selbst (drei Versuche).
+WORKFLOWS=(
+  .forgejo/workflows/deploy.yml
+  .forgejo/workflows/android-release.yml
+  .forgejo/workflows/call-tests.yml
+  .forgejo/workflows/desktop-autobuild.yml
+  .forgejo/workflows/desktop-release.yml
+)
 ARBEIT="$(mktemp -d)"
 trap 'rm -rf "$ARBEIT"' EXIT
 
@@ -45,7 +54,7 @@ echo "── Deploy-SSH-Hilfe (dssh) ──────────────�
 # Der Workflow schreibt sie per Heredoc; wir ziehen genau diesen Block heraus.
 # YAML entfernt die Blockeinrueckung bereits, python liefert also den Text, den
 # die Shell auf dem Runner zu sehen bekommt.
-python3 -B - "$WORKFLOW" "$ARBEIT/dssh" <<'PY'
+python3 -B - "$ARBEIT/dssh" "${WORKFLOWS[@]}" <<'PY'
 import sys
 
 try:
@@ -61,32 +70,37 @@ except ModuleNotFoundError:
         "   (auf dem Bau-Server war 6.0.1 vorhanden, Stand 2026-08-25)."
     )
 
-workflow, ziel = sys.argv[1], sys.argv[2]
-d = yaml.safe_load(open(workflow))
+ziel, workflows = sys.argv[1], sys.argv[2:]
 
 bloecke = []
-for job in d["jobs"].values():
-    for schritt in job.get("steps", []):
-        run = schritt.get("run") or ""
-        if "cat > ~/.ssh/dssh <<'DSSH'" in run:
-            anfang = run.index("cat > ~/.ssh/dssh <<'DSSH'")
-            rumpf = run[anfang:].split("<<'DSSH'\n", 1)[1].split("\nDSSH", 1)[0]
-            bloecke.append(rumpf)
-
-if not bloecke:
-    sys.exit("KEINE dssh-Hilfe im Workflow gefunden — Heredoc umbenannt oder entfernt?")
+for workflow in workflows:
+    d = yaml.safe_load(open(workflow))
+    eigene = 0
+    for name, job in d["jobs"].items():
+        for schritt in job.get("steps", []):
+            run = schritt.get("run") or ""
+            if "cat > ~/.ssh/dssh <<'DSSH'" in run:
+                anfang = run.index("cat > ~/.ssh/dssh <<'DSSH'")
+                rumpf = run[anfang:].split("<<'DSSH'\n", 1)[1].split("\nDSSH", 1)[0]
+                bloecke.append((f"{workflow} / {name}", rumpf))
+                eigene += 1
+    if not eigene:
+        sys.exit(f"KEINE dssh-Hilfe in {workflow} gefunden — Heredoc umbenannt oder entfernt?")
 
 # Jeder Job, der per SSH arbeitet, braucht seine eigene Kopie (getrennte Runner).
 # Laufen sie auseinander, gilt in einem Job ein anderes Wiederhol-Urteil als im
-# naechsten — darum hier festgenagelt.
-if len(set(bloecke)) != 1:
-    sys.exit(f"Die {len(bloecke)} dssh-Kopien im Workflow sind NICHT gleich.")
+# naechsten — darum hier festgenagelt, ueber alle Workflows hinweg.
+vorlage = bloecke[0][1]
+abweichend = [ort for ort, rumpf in bloecke if rumpf != vorlage]
+if abweichend:
+    sys.exit(f"dssh-Kopien NICHT gleich — weichen von {bloecke[0][0]} ab: " + ", ".join(abweichend))
+bloecke = [rumpf for _, rumpf in bloecke]
 
 if not bloecke[0].startswith("#!/bin/bash"):
     sys.exit("dssh beginnt nicht mit #!/bin/bash — Einrueckung des Heredocs kaputt?")
 
 open(ziel, "w").write(bloecke[0])
-print(f"   ✓ {len(bloecke)} gleichlautende Kopien im Workflow, Einrueckung sauber")
+print(f"   ✓ {len(bloecke)} gleichlautende Kopien in {len(workflows)} Workflows, Einrueckung sauber")
 PY
 
 chmod +x "$ARBEIT/dssh"
@@ -188,15 +202,18 @@ FEHLVERSUCHE=3 SSH_MELDUNG="$VOR_ANMELDUNG" FERN_AUSGANG=0 DSSH_TRIES=1 \
   && ok "DSSH_TRIES=1 wiederholt nicht (Transfer-Pipe steuert selbst)" \
   || nein "DSSH_TRIES=1 wirkungslos: rc=$rc nach $(versuche) Versuchen"
 
-# ── 7. Der Workflow benutzt die Hilfe auch wirklich ueberall ────────────────
-# Ein direkter `ssh -i ~/.ssh/deploy_key` waere ein Rueckfall auf den Stand, an
+# ── 7. Die Workflows benutzen die Hilfe auch wirklich ueberall ──────────────
+# Ein direkter `ssh` mit dem Schluessel waere ein Rueckfall auf den Stand, an
 # dem Lauf 3179 gestorben ist — und faellt sonst niemandem auf, weil er im
-# Normalbetrieb funktioniert.
-if grep -q 'ssh -i ~/.ssh/deploy_key' "$WORKFLOW"; then
-  nein "Der Workflow ruft ssh direkt statt ueber dssh:"
-  grep -n 'ssh -i ~/.ssh/deploy_key' "$WORKFLOW" >&2
+# Normalbetrieb funktioniert. Gesucht wird nach dem Schluessel als ssh-Option,
+# nicht nach einem Wortlaut: `ssh $SSH_OPTS` stand frueher genauso da. Die
+# einzige erlaubte Stelle ist die Hilfe selbst (`-i "$HOME/.ssh/deploy_key"`).
+direkt=$(grep -nE '(^|[^d])ssh .*(-i ~/\.ssh/deploy_key|\$SSH_OPTS)|SSH_OPTS=' "${WORKFLOWS[@]}" || true)
+if [ -n "$direkt" ]; then
+  nein "Ein Workflow ruft ssh direkt statt ueber dssh:"
+  echo "$direkt" >&2
 else
-  ok "keine direkte ssh-Aufrufstelle mehr im Workflow"
+  ok "keine direkte ssh-Aufrufstelle mehr in ${#WORKFLOWS[@]} Workflows"
 fi
 
 if [ "$fehler" -eq 0 ]; then

@@ -76,6 +76,42 @@ jobs:
             [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
           done
 
+          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
+          # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
+          # `deploy`, dort die volle Begruendung und die Messwerte);
+          # tests/deploy-ssh-retry-selftest.sh haelt alle Kopien gleich.
+          # Wiederholt wird NUR vor der Anmeldung — ein Abbruch mitten in der
+          # Sitzung bleibt rot, drueben koennte ein Bau unter dem Lock laufen.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
       # Code-Pull UND Build in EINER SSH-Sitzung unter dem gemeinsamen
       # Build-Lock (flock). Alle vier server-seitigen Build-Workflows
       # (deploy, desktop-autobuild, desktop-release, android-release)
@@ -109,7 +145,7 @@ jobs:
       # wirkungslos.
       - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload (unter Build-Lock)
         run: |
-          ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+          ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
@@ -155,14 +191,20 @@ jobs:
       - name: Advertised-latest auf den App-Server übertragen
         run: |
           set -o pipefail
-          SSH_OPTS="-i $HOME/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes"
-
           # Übergabe-Manifest abholen (base64, damit der Inhalt sauber durch die
           # SSH-Kommandozeile passt). android-release.sh legt es NUR nach
           # bestätigter Play-Veröffentlichung an und räumt es zu Beginn jedes
           # Laufs weg — nichts da heißt also wirklich "nichts veröffentlicht".
-          PAYLOAD_B64="$(ssh $SSH_OPTS ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
-            'base64 -w0 /tmp/aregoland-native-version.json 2>/dev/null' || true)"
+          # Aber nur, wenn die Verbindung stand: 255 ist SSHs eigener Fehler und
+          # hiesse sonst ebenfalls "nichts da" — der Lauf waere gruen und der
+          # Update-Hinweis bliebe stumm aus. Darum wird 255 rot.
+          rc=0
+          PAYLOAD_B64="$(~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+            'base64 -w0 /tmp/aregoland-native-version.json 2>/dev/null')" || rc=$?
+          if [ "$rc" -eq 255 ]; then
+            echo "[advertised-latest] Keine Verbindung zum Bau-Server — ob etwas veröffentlicht wurde, ist unbekannt. Abbruch statt stillem Grün."
+            exit 255
+          fi
           if [ -z "$PAYLOAD_B64" ]; then
             echo "[advertised-latest] Kein Übergabe-Manifest — dieser Lauf hat nichts in den Play-Track veröffentlicht (kein AAB / Upload übersprungen). Nichts zu übertragen."
             exit 0
@@ -175,10 +217,24 @@ jobs:
           # neuen Stand ist — der Deploy dieses Commits kann noch laufen.
           # Das Skript schreibt beide Channels und liest danach /version gegen;
           # meldet der Endpunkt nicht den frischen Wert, wird dieser Job rot.
-          ssh $SSH_OPTS ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
-            'cat /root/Aregoland/deploy/publish-native-version.sh' \
-          | ssh $SSH_OPTS ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
-            "NATIVE_VERSION_B64='$PAYLOAD_B64' bash -s"
+          #
+          # Wie der Transfer in deploy.yml wird hier die GANZE Pipe wiederholt:
+          # faellt eine Seite weg, ist der Strom verloren. Beide Seiten laufen
+          # darum mit DSSH_TRIES=1. Gefahrlos, weil der Sender nur liest und das
+          # Setz-Skript denselben Wert atomar (mv) nochmal schreibt.
+          for attempt in 1 2 3 4 5; do
+            rc=0
+            DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+              'cat /root/Aregoland/deploy/publish-native-version.sh' \
+            | DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} \
+              "NATIVE_VERSION_B64='$PAYLOAD_B64' bash -s" || rc=$?
+            [ "$rc" -eq 0 ] && break
+            # Alles ausser 255 ist ein echter Fehler drueben — nicht schoenwarten.
+            [ "$rc" -ne 255 ] && { echo "[advertised-latest] Fehler $rc auf der Gegenseite — keine Wiederholung."; exit "$rc"; }
+            [ "$attempt" -eq 5 ] && { echo "[advertised-latest] nach 5 Versuchen keine Verbindung — Abbruch."; exit "$rc"; }
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[advertised-latest] Verbindung abgewiesen — neuer Versuch in ${w}s…"; sleep "$w"
+          done
 
       # Wie desktop-release.yml: bei Fehler ein Forgejo-Issue anlegen, das der
       # KZ-Poller zur Developer-Aufgabe macht — kein stilles Scheitern.
