@@ -42,6 +42,7 @@ function makeLocalStorage() {
       };
       if (k === "removeItem") return (key) => { delete t[key]; };
       if (k === "length") return Object.keys(t).length;
+      if (k === "key") return (i) => Object.keys(t)[i] ?? null;
       return t[k];
     },
   });

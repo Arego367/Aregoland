@@ -149,9 +149,15 @@ schnell("harte Umbrüche am Limit frieren nicht ein", "a  \n".repeat(Math.floor(
     parseText(src);
     return Number(process.hrtime.bigint() - t0) / 1e6;
   };
+  // The fastest of several samples, not a single one: a single sample on a
+  // loaded machine (the build server, beside a running gate) caught a GC pause
+  // or a descheduled slice and read 36x — red 2 of 3 runs at 1322a, green here.
+  // Noise only ever adds time, so the minimum is the closest reading of the
+  // parser itself; a quadratic parser stays ~16x on minimums too.
+  const kuerzeste = (n) => Math.min(...Array.from({ length: 7 }, () => dauer(n)));
   dauer(20000); // aufwärmen
-  const klein = Math.max(dauer(25000), 0.5);
-  const gross = dauer(100000);
+  const klein = Math.max(kuerzeste(25000), 0.5);
+  const gross = kuerzeste(100000);
   // Bei linearem Verhalten wäre der Faktor ~4; quadratisch wären es ~16.
   ok(gross / klein < 9, `Zerlegung bleibt linear (4x Eingabe -> ${(gross / klein).toFixed(1)}x Zeit, nicht ~16x)`);
 }

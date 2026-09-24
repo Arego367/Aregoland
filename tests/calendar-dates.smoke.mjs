@@ -7,12 +7,12 @@
 //   • RRULE-Expansion über Zeitumstellungs-Grenzen (expandRecurrence)
 //   • Mehrtägige Termine: Spanne, Mitternachts-Überlauf, durchgehend (1062)
 //
-// DST wird nur dann *echt* geprüft, wenn die Test-Zeitzone Sommer-/Winterzeit
-// kennt. Darum starten:  TZ=Europe/Berlin npx tsx tests/calendar-dates.smoke.mjs
-// Unter anderer TZ laufen die Konsistenz-Checks trotzdem, der DST-Block meldet
-// nur, dass die Grenze nicht real überquert wurde.
+// DST is only measured for real under a zone with summer time. Without TZ the
+// run restarts itself under Europe/Berlin (block before `activeTz`); an
+// explicitly set other TZ is honoured, and then the DST block only reports that
+// the boundary was not really crossed.
 //
-// Läuft als:  TZ=Europe/Berlin npx tsx tests/calendar-dates.smoke.mjs
+// Runs as:  npx tsx tests/calendar-dates.smoke.mjs
 
 import {
   toDateStr,
@@ -52,6 +52,19 @@ function ok(cond, msg) {
 }
 function eq(a, b, msg) {
   ok(JSON.stringify(a) === JSON.stringify(b), `${msg}  (erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)})`);
+}
+
+// The DST block only measures under a zone that has summer time, and the gate
+// runs on a UTC machine — without this the run was green there while the DST
+// half checked nothing (1322a). An explicitly set TZ is honoured, so a run under
+// another zone can still be asked for by hand.
+if (!process.env.TZ) {
+  const { spawnSync } = await import("node:child_process");
+  const again = spawnSync(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+    stdio: "inherit",
+    env: { ...process.env, TZ: "Europe/Berlin" },
+  });
+  process.exit(again.status ?? 1);
 }
 
 const activeTz = Intl.DateTimeFormat().resolvedOptions().timeZone;

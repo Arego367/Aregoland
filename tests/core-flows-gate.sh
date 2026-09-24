@@ -9835,6 +9835,319 @@ SMOKE_TESTS=(
   # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
   #   (1352h).
   tests/device-hold-sender.smoke.mjs
+  # ── 1322a: THE ORPHANS, BROUGHT IN ──────────────────────────────────────
+  # Until 1322a these 53 lay in tests/ and ran nowhere — in no list here, under
+  # no glob, in no workflow. Each was run on the build server (Node v22.23.2,
+  # own stage off 91e36cd2) three times, green 3 of 3, and the whole Phase-1
+  # list once more with them in it. Four needed a repair in the TEST first —
+  # named at their entry, with what was stale. Together about 72 s there,
+  # 19 s of it group-invite-refusal. Where a line says what the
+  # file holds, it is the file's own header in one sentence — the header is
+  # where the detail stands.
+  #
+  # Profile birthday: parts the user deselected never leave the device, and
+  # the old fixed levels map onto the free switches without sharing more.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/birthday.smoke.mjs
+  # "Who brings what": claim per item, per-item LWW on receipt, outbox holds one
+  # version per list.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/bring-list.smoke.mjs
+  # Calendar date logic: month grid, rolling dates and RRULE across DST, year
+  # picker bounds, multi-day events. Restarts itself under Europe/Berlin when
+  # TZ is unset (1322a) — the build server is UTC, and before that the DST
+  # half measured nothing there while the run was green.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/calendar-dates.smoke.mjs
+  # The call wake-up over Google push carries no plain room id (the room id IS
+  # the relationship): server, app and native shell derive the same token.
+  # Proof (1322a, measured 2026-09-25): red when lib/signal/call-room-token.ts
+  #   `callRoomTag` cuts one byte less — relay and app compute different tags.
+  tests/call-room-token.smoke.mjs
+  # A full localStorage does not break the chat history: shorten, keep
+  # writing, warn; mirrored media land under the same id; deleting the
+  # history takes the bytes along.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/chat-history-quota.smoke.mjs
+  # Moving inline media out of the messages loses nothing, and the backup
+  # scope moves from categories to tiles without silently switching anything.
+  # Was red 4 of 4 until 1322a: the stand-in localStorage lacked `key(i)`,
+  # which `localStorageKeys()` walks — the test, not the app, was stale.
+  # Proof (1322a, measured 2026-09-25): red when lib/chat-media.ts
+  #   `migrateInlineChatMedia` skips every `aregoland_msg_` history.
+  tests/chat-media-migration.smoke.mjs
+  # The orphan sweep never deletes a picture a message still points to (that
+  # would be final — the backup follows within minutes). Red 9 until 1322a,
+  # same stale stand-in as chat-media-migration.
+  # Proof (1322a, measured 2026-09-25): red when lib/chat-media.ts
+  #   `sweepOrphanedChatMedia` no longer skips ids a message still points to.
+  tests/chat-media-orphans.smoke.mjs
+  # Replacing a child's phone: the guardian hands over the child's anchor
+  # without ever holding the child's account secret, and the guardian ids
+  # travel along so child protection holds on the new phone.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/child-device-replace-anchor.smoke.mjs
+  # After a child's phone was replaced, the held guardian settings are sent
+  # again — only once the new device's key is known, in the form the child
+  # side expects.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/child-settings-resend.smoke.mjs
+  # Cloud upload without duplicates: an object that already lies there is
+  # not uploaded again (exists, 412 on whole PUT and on multipart complete).
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/cloud-dedup-upload.smoke.mjs
+  # Resumable cloud transfer: resume sends only the missing parts, abort keeps
+  # the progress, changed source re-sends the changed parts, integrity hash.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/cloud-transfer-engine.smoke.mjs
+  # The door in front of the shell's "frontend ready" call: a flapping
+  # effect cannot drain the tap buffer again and again (Support #129).
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/cold-start-flush-gate.smoke.mjs
+  # Family/friends circle per contact: LWW on receipt, no ping-pong between
+  # two unstamped states, broken entries dropped.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/contact-categories.smoke.mjs
+  # Redeeming a short code or QR also creates the chat, so the redeemer joins
+  # the pair room and is reachable; backfill heals old contacts without one.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/contact-link.smoke.mjs
+  # Cookbook and meal plan: recipe and meal CRUD, name lookup, display name
+  # falls back to the snapshot when the recipe is gone.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/cookbook.smoke.mjs
+  # Cost splitting: deterministic cent distribution, debts net out only on
+  # confirmed settlements, receipt is union/LWW.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/cost-split.smoke.mjs
+  # The "today" home-screen widget shows exactly what the day view shows —
+  # no roll-over of never-ticked old series occurrences (Forgejo #63).
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/day-widget.smoke.mjs
+  # One switch per device ("keep" / "preview only"): the default does not
+  # flip on update, and the choice does not overrule itself over rounds.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/device-keep-mode.smoke.mjs
+  # The security notice follows the device key itself, never the shell the
+  # app runs in — no false "chip" sentence (S7).
+  # Proof (1322a, measured 2026-09-25): red when auth/device-key-protection.ts no
+  #   longer answers `keystore-unconfirmed` below strongbox/tee — a software
+  #   key is called "chip".
+  tests/device-key-protection.smoke.mjs
+  # "Search in your cloud" in the diary: a miss leaves the wish standing, a hit
+  # lands under the same id, nothing present is overwritten.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/diary-cloud-search.smoke.mjs
+  # Diary media in the cloud backup: listed without loading the bytes, full
+  # round trip to an empty device, deleted media leave the backup too.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/diary-media-backup.smoke.mjs
+  # Done tasks appear in the calendar on the day they were done, series once
+  # per completion, sub-tasks not at all.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/done-tasks-bridge.smoke.mjs
+  # The family round: only the child's own device speaks for its guardian
+  # list, a guardian sends nothing; LWW, broken forms dropped.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/family-round.smoke.mjs
+  # The display building block renders real headings, lists and tables, links
+  # underlined, scroll areas reachable by keyboard (R5); colours only from
+  # theme roles.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/formatted-text.smoke.mjs
+  # Group attachment transport, the node-testable half: ids, outbox per line,
+  # the fan-out event carries the full detail.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/group-attachments.smoke.mjs
+  # Group budget: credits with fixed ids never book twice, members compute the
+  # owner's state, nobody books into someone else's budget.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/group-budget.smoke.mjs
+  # Group call keys: rotation on leave hands a NEW key to those who stay
+  # (forward secrecy), foreign channels are not taken over, cleanup is whole.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/group-call.smoke.mjs
+  # When the invitee's device refuses a group invitation, and whether two
+  # honest people can run into it at all (Support #130). ~19 s on the build
+  # server, the slowest entry of this block.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/group-invite-refusal.smoke.mjs
+  # A closed group chat shows its unread dot: updating the preview no longer
+  # zeroes the counter it just raised.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/group-unread-counter.smoke.mjs
+  # Locked settings at the child: a category counts as locked only when a
+  # guardian's order was really applied, names who set it, and nothing is
+  # locked from level 12 on (987).
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/guardian-locks.smoke.mjs
+  # Child -> guardian relay: the server carries a sealed envelope and cannot
+  # read name, text or room (S1); only guardian devices open it.
+  # Proof (1322a, measured 2026-09-25): red when lib/guardian-relay-crypto.ts
+  #   `sealForRecipients` pushes the padded plaintext instead of the sealed
+  #   blob — the guardian can no longer open the envelope.
+  tests/guardian-relay-crypto.smoke.mjs
+  # Link safety lists: exact host match (no roll-up to the parent domain),
+  # no false hits from the hashed field.
+  # Proof (1322a, measured 2026-09-25): red when lib/link-safety-lists.ts `normalizeHost`
+  #   no longer strips `www.` — www and bare host stop matching.
+  tests/link-safety-lists.smoke.mjs
+  # Mirror-image classification: which files get a preview at all.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/media-preview.smoke.mjs
+  # The People list folds a guardian's two devices into ONE person row
+  # (Support #64, the real fold path).
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/menschen-family-fold.smoke.mjs
+  # Where a notification tap leads: reminder ids with overlapping schemes, and
+  # foreign payloads decoded without trusting any field.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/notification-target.smoke.mjs
+  # Stored free colours map onto the eight palette tones without yesterday's
+  # green calendar silently turning pink.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/palette-color.smoke.mjs
+  # The pending-room collector covers every room-keyed pending prefix, so the
+  # reconnect flush reaches rooms never active by chat.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/pending-rooms.smoke.mjs
+  # Person index: two contacts with the same account key merge only with the
+  # key's proof (1559), not on an unchecked anchor.
+  # Proof (1322a, measured 2026-09-25): red when lib/person-identity.ts
+  #   `readContactAccountKeys` drops the `accountKeyCert` condition — the same
+  #   key WITHOUT its certificate merges.
+  tests/person-identity-account-key.smoke.mjs
+  # Person index: the server's family bundle merges a guardian's two devices
+  # into one person.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/person-identity-family-verbund.smoke.mjs
+  # Person index veto: a contact cannot pull a foreign device into its own
+  # person by copying its public key into its list — foreign messages would
+  # land in the real person's chat.
+  # Proof (1322a, measured 2026-09-25): red when lib/person-identity.ts builds no
+  #   `listedBy` (veto switched off) — the copied foreign device merges.
+  tests/person-identity-mutual.smoke.mjs
+  # Person grouping across the three layers: index, People entries, call
+  # targets reach all devices of one person.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/person-identity.smoke.mjs
+  # Pinboard: per-group entries, delete marks, broken input refused, outbox
+  # holds the newest version.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/pinboard.smoke.mjs
+  # Polls: single and multiple choice, deadline closes, a voter known only
+  # locally survives the union (1655n).
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/poll.smoke.mjs
+  # Reconnect question "what do you want back": nothing flows while it is open,
+  # and the choice holds against a sibling on an old version.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/restore-choice.smoke.mjs
+  # Consent on sharing: new shared things from a contact are held until
+  # accepted, a refusal sticks, a forged own-device id on a foreign channel
+  # does not pass.
+  # Proof (1322a, measured 2026-09-25): red when lib/share-consent.ts `gateIncomingShare`
+  #   also trusts a claimed `fromDeviceId === myId` — the forged own id over a
+  #   foreign peer is applied instead of held.
+  tests/share-consent.smoke.mjs
+  # Shopping list: two independent ticks both survive the merge, pantry,
+  # projection from the meal plan.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/shopping-list.smoke.mjs
+  # A full localStorage does not silently kill the house chat history: shorten,
+  # keep writing, warn — like the 1:1 chat.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/space-chat-quota.smoke.mjs
+  # The house member list shows the AL-ID, never the device id; it travels P2P
+  # with its own stamp, never asked of the server (S2).
+  # Proof (1322a, measured 2026-09-25): red when lib/space-member-al-id.ts `applyAlId`
+  #   no longer refuses an older stamp.
+  tests/space-member-al-id.smoke.mjs
+  # Storage limit: byte formatting, pressure thresholds, when a copy is skipped.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/storage-limit.smoke.mjs
+  # Task blockers: all must be met, past events count as met, deleted sources
+  # do not block.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/task-blockers.smoke.mjs
+  # Task priority rises per missed occurrence up to the cap and resets on done.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/task-priority.smoke.mjs
+  # Text parser: link allowlist is the only guard before React's href (a
+  # hostile link would be clickable), no freezing on hostile input. The
+  # linearity ratio took ONE timing sample and was red 2 of 3 on the build
+  # server; since 1322a it takes the fastest of seven, 20 of 20 green there.
+  # Proof (1322a, measured 2026-09-25): red when lib/text-format.ts no longer checks
+  #   `ALLOWED_SCHEME` — `javascript:` links pass.
+  tests/text-format.smoke.mjs
+  # Week plan: Monday anchor, handled marker, copying last week's meals.
+  # Proof: not measured — brought in from the orphans at 1322a, green 3 of
+  #   3 on the build server; no mutation run.
+  tests/week-plan.smoke.mjs
+)
+
+# ── OUTSIDE LIST: files under tests/ that deliberately do NOT run here (1322) ──
+# Every test file is either in a gate list above/below or stands here with the
+# reason it stays out. Nothing lies undecided: a file that is in neither place
+# is forgotten, not curated — and a forgotten check rots (header of this file).
+#
+# One entry per file, `path|reason`: the path exactly as it lies in the repo,
+# then ONE sentence why it stays out — stale-red from an old refactor (name
+# it), flaky (with the measured numbers), covered elsewhere (name where), or a
+# deliberate hand run (name WHO calls it WHEN; otherwise "deliberate" is only
+# another word for forgotten). The two fields are separate so a check can
+# compare the paths against tests/ mechanically.
+#
+# Nothing is read from this list while the gate runs; it is the answer to
+# "why does this file not run", kept beside the lists it completes. Every
+# orphaned smoke of 1322a measured green on the build server and went in above;
+# the three here were taken out by 1352d, and the full sentence stands where
+# they stood in the list.
+GATE_OUTSIDE=(
+  "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
+  "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
+  "tests/space-cloud-crypto.smoke.mjs|Rebuilds the SCv1 layout on raw ts-mls instead of loading src/app/lib/space-cloud-crypto.ts; comes back once it runs the real module (2359a)."
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────

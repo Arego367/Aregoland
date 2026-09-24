@@ -17,8 +17,8 @@ const ok = (label, cond) => {
 };
 
 // ── Browser-Ersatz ──────────────────────────────────────────────────────────
-// Echter localStorage hält die Schlüssel als eigene Properties — `Object.keys()`
-// muss sie sehen (genau darauf stützt sich der Umzug beim Finden der Raum-Verläufe).
+// The migration finds the room histories through `localStorageKeys()`, which
+// walks `localStorage.key(i)` up to `length` — the stand-in has to offer both.
 function makeLocalStorage() {
   return new Proxy({}, {
     get(t, k) {
@@ -26,6 +26,7 @@ function makeLocalStorage() {
       if (k === "setItem") return (key, v) => { t[key] = String(v); };
       if (k === "removeItem") return (key) => { delete t[key]; };
       if (k === "length") return Object.keys(t).length;
+      if (k === "key") return (i) => Object.keys(t)[i] ?? null;
       return t[k];
     },
   });
