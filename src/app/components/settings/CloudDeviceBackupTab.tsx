@@ -71,6 +71,7 @@ import { renameAccountDevice, forgetAccountDevice } from "@/app/lib/account-devi
 import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
 import { deviceKindIcon, formatDeviceLastSeen } from "@/app/components/settings/device-list-parts";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
 import { loadSyncDecryptFailure, DEVICE_SYNC_BROKEN_EVENT } from "@/app/lib/device-sync";
 import { isDeviceUnlisted, DEVICE_UNLISTED_EVENT } from "@/app/lib/device-unlisted";
 import {
@@ -191,6 +192,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   // EUDI-Anker. Steht hier ein Wert, ist die Rückfrage beantwortet und die
   // Eingabe offen.
   const [selfRemoveConfirm, setSelfRemoveConfirm] = useState(false);
+  /** 2099b: the rescue step in front of `removeOwnDevice`, which wipes this device. */
+  const [selfRemoveRescue, setSelfRemoveRescue] = useState(false);
   const [selfRemoveInput, setSelfRemoveInput] = useState("");
   const [selfRemoveError, setSelfRemoveError] = useState<string | null>(null);
   // 510q: Akkordeon — genau eine Karte gleichzeitig offen (Geräte-Karten je
@@ -488,8 +491,13 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       setSelfRemoveError(t('settings.unlockMismatch'));
       return;
     }
+    // 2099b: the unlock value proved the intent; the rescue is the last moment
+    // at which anything can still be kept. It stands BETWEEN the two, not before
+    // the check — the check is what keeps a stray press out, and offering the
+    // archive to a stray press would be noise (P13).
     setSelfRemoveConfirm(false);
-    await removeOwnDevice();
+    setSelfRemoveInput("");
+    setSelfRemoveRescue(true);
   };
 
   /**
@@ -1296,6 +1304,15 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
           </AlertDialogCancel>
         </div>
       </CenteredAlertDialog>
+
+      {/* 2099b: the one rescue step (A22). Cancelling destroys nothing — the
+          device is still in the account at this moment, `unlinkDevice` has not
+          run yet. */}
+      <RescueBeforeWipeDialog
+        open={selfRemoveRescue}
+        onProceed={() => { setSelfRemoveRescue(false); void removeOwnDevice(); }}
+        onCancel={() => setSelfRemoveRescue(false)}
+      />
     </div>
   );
 }

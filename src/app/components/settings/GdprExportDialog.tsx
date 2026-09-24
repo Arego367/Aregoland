@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Loader2, AlertTriangle, Fingerprint } from "lucide-react";
-import { CenteredDialog, DialogTitle } from "../ui/AppDialog";
+import { CenteredDialog, DialogTitle, type Layer } from "../ui/AppDialog";
 import Button from "../Button";
 import SettingRow from "../SettingRow";
 import NoticeBox from "../NoticeBox";
@@ -24,6 +24,15 @@ interface Props {
   open: boolean;
   onClose: () => void;
   identity: UserIdentity | null;
+  /**
+   * 2099b: the archive was built and the download was started. Separate from
+   * `onClose`, which also fires when the person backs out — and the rescue step
+   * in front of a wipe has to tell the two apart: after a cancelled export its
+   * destructive button still has to read "without a backup".
+   */
+  onExported?: () => void;
+  /** 2099b: `"stacked"` when a dialog opens this one (0.1.8). */
+  layer?: Layer;
 }
 
 type Phase = "analyzing" | "ready" | "building" | "error";
@@ -35,7 +44,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-export default function GdprExportDialog({ open, onClose, identity }: Props) {
+export default function GdprExportDialog({ open, onClose, identity, onExported, layer }: Props) {
   const { t } = useTranslation();
   const [phase, setPhase] = useState<Phase>("analyzing");
   const [analysis, setAnalysis] = useState<GdprMediaAnalysis | null>(null);
@@ -63,6 +72,7 @@ export default function GdprExportDialog({ open, onClose, identity }: Props) {
     setPhase("building");
     try {
       await downloadGdprArchive(identity, { photos, voice }, analysis);
+      onExported?.();
       onClose();
     } catch {
       setPhase("error");
@@ -88,7 +98,7 @@ export default function GdprExportDialog({ open, onClose, identity }: Props) {
   const asksTwice = identity?.keyType === "webauthn";
 
   return (
-    <CenteredDialog open={open} onClose={onClose} dismissable={!building} size="md">
+    <CenteredDialog open={open} onClose={onClose} dismissable={!building} size="md" layer={layer}>
       <DialogTitle className="text-lg font-bold text-fg mb-1">
         {t("settings.gdprExportDialogTitle")}
       </DialogTitle>

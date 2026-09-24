@@ -59,8 +59,19 @@ export async function deleteAccountOnServer(): Promise<DeleteAccountResult> {
 
 // Vollständiger lokaler Wipe: alle aregoland_*-localStorage-Keys (inkl.
 // Multi-Profil-Namespaces), sessionStorage, IndexedDB-Datenbanken und
-// Service-Worker-Caches. Identisch mit dem heutigen onResetAccount-Handler
-// in App.tsx, jetzt zentralisiert für Wiederverwendung im Auto-Reset.
+// Service-Worker-Caches.
+//
+// 2099b: DIE EINE STELLE, an der ein Konto lokal verschwindet — und seit jetzt
+// ruft JEDER Wipe-Pfad sie auf. Hier stand „Identisch mit dem heutigen
+// onResetAccount-Handler in App.tsx, jetzt zentralisiert für Wiederverwendung":
+// das war bei 1137a wahr und wurde danach falsch, weil der Handler nie
+// umgestellt wurde und die Abschrift stehenblieb, während diese Funktion
+// weiterging (**A22** — eine Kopie stimmt nur bis zur ersten Änderung, und wer
+// nur die Kopie liest, merkt davon nichts). Ihm fehlten die beiden
+// Spiegel-Räumungen unten, und damit kam das gelöschte Konto auf den nativen
+// Hüllen beim nächsten Start zurück. Der Satz ist jetzt keine Behauptung über
+// eine zweite Stelle mehr, sondern eine über diese: wer einen neuen Wipe-Pfad
+// baut, ruft hier auf, statt abzuschreiben.
 export async function wipeLocalAccount(): Promise<void> {
   // Speicher-Umbau: ZUERST die nativen Spiegel räumen (awaited, verstummt sie
   // auch) — sonst spielte die Boot-Rückholung das bewusst gelöschte Konto beim

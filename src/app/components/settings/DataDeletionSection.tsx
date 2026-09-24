@@ -47,6 +47,7 @@ import {
   AlertDialogCancel,
 } from "@/app/components/ui/AppDialog";
 import Button from "../Button";
+import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
 import SettingsCard from "../SettingsCard";
 import CollapsibleSection from "../CollapsibleSection";
 import SectionTile from "../SectionTile";
@@ -144,7 +145,12 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
     }
   }, []);
 
-  const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'deleting' | 'failed'>('idle');
+  // 2099b: `rescue` sits between the last confirmation and the deletion — the
+  // person has decided, and this is the last moment at which anything can still
+  // be kept. It has to stand BEFORE `deleteAccountOnServer`, not after: the
+  // archive fetches a server part of its own (`/account/export`), and once the
+  // account is gone there is nothing left to fetch.
+  const [step, setStep] = useState<'idle' | 'confirm1' | 'confirm2' | 'rescue' | 'deleting' | 'failed'>('idle');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [online, setOnline] = useState<boolean>(() => typeof navigator !== 'undefined' ? navigator.onLine : true);
   // 593a: Konto löschen ist eine kritische Aktion — nur auf EUDI-bestätigtem Gerät.
@@ -159,7 +165,9 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
     };
   }, []);
 
-  const open = step !== 'idle';
+  // `rescue` is a dialog of its own, so the confirmation dialog steps aside for
+  // it instead of standing open and empty behind it.
+  const open = step !== 'idle' && step !== 'rescue';
   const setOpen = (next: boolean) => { if (!next) { setStep('idle'); setErrorMsg(''); } };
 
   const handleFinalConfirm = async () => {
@@ -229,7 +237,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
               {t('settings.resetConfirmFinalDesc')}
             </AlertDialogDescription>
             <div className="flex flex-col gap-2">
-              <Button variant="danger" onClick={handleFinalConfirm} block>
+              <Button variant="danger" onClick={() => setStep('rescue')} block>
                 {t('settings.resetConfirmFinalBtn')}
               </Button>
               <AlertDialogCancel asChild>
@@ -274,6 +282,15 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => v
           </>
         )}
       </CenteredAlertDialog>
+
+      {/* 2099b: the one rescue step, offered from one place (A22). Cancelling
+          here destroys nothing and takes the person all the way back out — the
+          account on the server is still untouched at this moment. */}
+      <RescueBeforeWipeDialog
+        open={step === 'rescue'}
+        onProceed={() => { void handleFinalConfirm(); }}
+        onCancel={() => setStep('idle')}
+      />
     </>
   );
 }

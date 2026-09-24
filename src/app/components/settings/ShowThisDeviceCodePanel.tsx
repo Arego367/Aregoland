@@ -67,6 +67,7 @@ import {
 import { setAccountSecret } from "@/app/auth/account-secret";
 import { addGuardianAnchor } from "@/app/lib/guardian-anchors";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import RescueBeforeWipeDialog from "./RescueBeforeWipeDialog";
 import {
   buildDeviceAddQrPayload,
   decodeReceivedAccountAnchor,
@@ -100,7 +101,10 @@ interface Props {
 }
 
 // 1301ab: „code" — ein Anker ist da, genommen wird er erst mit dem Kurzcode.
-type RelinkState = "idle" | "waiting" | "code" | "confirm" | "applying" | "error";
+// 2099b: `rescue` stands between the confirmed takeover and `confirmSwitch`,
+// which wipes this device. The warning above it says honestly what goes; until
+// now it gave no way to keep any of it (G4, third condition).
+type RelinkState = "idle" | "waiting" | "code" | "confirm" | "rescue" | "applying" | "error";
 
 /** Anstehende Konto-Übernahme — zwischen Anker-Empfang und Nutzer-Bestätigung
  *  festgehalten (Anker-Inhalt + geladener Ziel-Konto-Stand + Anzeige-Infos). */
@@ -435,7 +439,7 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
             übernehmen?" kommt mit einem fremden Anker, während der Mensch wartet.
             Die Knöpfe stehen unten im Zweig, nicht im Bereich — angesagt werden Frage und Warnung. */}
         <LiveRegion tone="assertive">
-          {canReceive && state === "confirm" && (
+          {canReceive && (state === "confirm" || state === "rescue") && (
             <div className="space-y-3">
               <div className="flex items-start gap-2">
                 <ArrowRightLeft size={18} className="text-accent shrink-0 mt-0.5" aria-hidden="true" />
@@ -461,15 +465,22 @@ export default function ShowThisDeviceCodePanel({ t, isOpen, onClose }: Props) {
               <X size={18} aria-hidden="true" /> {t("common.cancel")}
             </Button>
           </div>
-        ) : state === "applying" ? null : state === "confirm" ? (
+        ) : state === "applying" ? null : (state === "confirm" || state === "rescue") ? (
           // Frage und Warnung stehen oben im Ansage-Bereich; hier nur die Knöpfe.
           <div className="space-y-2">
-            <Button variant="danger" block onClick={confirmSwitch}>
+            <Button variant="danger" block onClick={() => setState("rescue")}>
               {t("settings.deviceRelinkSwitchConfirm")}
             </Button>
             <Button variant="secondary" block onClick={stopReceiving}>
               <X size={18} aria-hidden="true" /> {t("common.cancel")}
             </Button>
+            {/* 2099b: the one rescue step (A22). Cancelling it goes back to the
+                question, not out of the panel — nothing has been destroyed yet. */}
+            <RescueBeforeWipeDialog
+              open={state === "rescue"}
+              onProceed={confirmSwitch}
+              onCancel={() => setState("confirm")}
+            />
           </div>
         ) : (state === "waiting" || state === "code") && qr ? (
           <div className="space-y-3">

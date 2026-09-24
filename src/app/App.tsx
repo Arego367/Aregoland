@@ -150,7 +150,6 @@ import { resolveAllKnownRooms } from "@/app/lib/call-targets";
 import { addEditPending, removeEditPending } from "@/app/lib/edit-pending";
 import { forgetContactSend } from "@/app/lib/contact-delivery";
 import { markMissedCallsSeen, buildCallChatMessage, appendCallToHistory, saveCallLogEntry } from "@/app/lib/calls";
-import { wipeCloudMasterKey } from "@/app/lib/cloud-crypto";
 import { purgeSafeSpaceGroups } from "@/app/lib/safe-space";
 import { removeGroupForMe } from "@/app/lib/group-teardown";
 import { groupInviteStatus, noteGroupInviteResult } from "@/app/lib/group-invite-status";
@@ -4040,19 +4039,22 @@ export default function App() {
               // Kanäle das sind, steht an EINER Stelle (`account-farewell.ts`);
               // hier wird nur ausgelöst. Danach ist alles lokal weg, es gäbe
               // nichts mehr, wovon man sich verabschieden könnte.
+              //
+              // 2099b: DER WIPE SELBST IST `wipeLocalAccount()` — hier stand bis
+              // jetzt eine ABSCHRIFT davon. Sie war 1137a als „identisch" angelegt
+              // (account-deletion.ts), dieser Aufrufer wurde aber nie umgestellt,
+              // und dann trat genau ein, wovor eine Abschrift immer steht: sie
+              // blieb stehen, während das Original weiterging (**A22**). Es fehlten
+              // `clearStorageMirror()` und `clearIdbMirror()`, und die stehen im
+              // Original AWAITED VOR allem anderen, weil die Boot-Rückholung das
+              // bewusst gelöschte Konto sonst aus dem nativen Spiegel zurückspielt
+              // (storage-mirror.ts). Gemessen 2099c: in der Tauri-/Android-Hülle
+              // stand das gelöschte Konto beim nächsten Start wieder da. Online
+              // heilt es sich über die eigene 410-Antwort in der zweiten Runde —
+              // OHNE Netz blieb es liegen (**R6**).
               if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
               manager.disconnectAll();
-              localStorage.clear();
-              sessionStorage.clear();
-              // Cloud-Master-Key explizit + awaited vernichten — der databases()-
-              // Sweep darunter ist nicht awaited und läuft gegen den reload().
-              try { await wipeCloudMasterKey(); } catch { /* best-effort */ }
-              if (indexedDB.databases) {
-                indexedDB.databases().then(dbs => { for (const db of dbs) { if (db.name) indexedDB.deleteDatabase(db.name); } });
-              }
-              if (caches) {
-                caches.keys().then(names => { for (const name of names) caches.delete(name); });
-              }
+              await wipeLocalAccount();
               window.location.reload();
             }}
           />
