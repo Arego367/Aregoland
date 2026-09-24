@@ -89,9 +89,17 @@ globalThis.dispatchEvent = fenster.dispatchEvent.bind(fenster);
 globalThis.location = { protocol: 'https:', host: 'localhost', hostname: 'localhost', href: 'https://localhost/', origin: 'https://localhost' };
 fenster.location = globalThis.location;   // `wsUrl` liest sie am window
 const gesendeteRahmen = [];
+// 2333: `relayToInbox` resends every frame at +1.5 s, +4 s and +9 s over the
+// same socket. A socket left open let a resend from an EARLIER case land after
+// `echteBestaetigung` cleared the list, and `find` took that stale frame — its
+// nonce long evicted by the cap, so the genuine device was rejected (3n
+// Gegenprobe, red about 2 in 15 runs, Fehler #154). Every socket is kept here
+// so a new attempt can close the ones before it, the way the old attempt is
+// over in the app.
+const offeneSockets = [];
 class AttrappenSocket {
   static OPEN = 1;
-  constructor() { this.readyState = 1; setTimeout(() => { try { this.onopen?.(); } catch {} }, 0); }
+  constructor() { this.readyState = 1; offeneSockets.push(this); setTimeout(() => { try { this.onopen?.(); } catch {} }, 0); }
   send(text) { try { gesendeteRahmen.push(JSON.parse(text)); } catch {} }
   close() { this.readyState = 3; }
 }
@@ -115,7 +123,9 @@ halt('0a ein Beweis entsteht', typeof echt === 'string' && echt.length >= 40, `b
 P.rememberAckNonce('device', ZIEL, nonce);
 halt('1a ohne Beweis: VERWERFEN (festgenagelt, 1301aq)', (await P.judgeAck('device', KOPPLER, ZIEL, null)) === 'reject', 'eine Bestaetigung ohne Beweis kam durch — die Uebergangsregel steht noch');
 halt('1b richtiger Beweis: annehmen', (await P.judgeAck('device', KOPPLER, ZIEL, echt)) === 'accept', 'der echte Beweis wurde verworfen');
-halt('1c falscher Beweis: VERWERFEN', (await P.judgeAck('device', KOPPLER, ZIEL, echt.slice(0, -2) + 'AA')) === 'reject', 'ein gefaelschter Beweis kam durch');
+// 2333: the forgery changes the FIRST character. `slice(0, -2) + 'AA'` was the
+// genuine proof whenever that already ended in AA (about 1 in 1024 runs).
+halt('1c falscher Beweis: VERWERFEN', (await P.judgeAck('device', KOPPLER, ZIEL, (echt[0] === 'A' ? 'B' : 'A') + echt.slice(1))) === 'reject', 'ein gefaelschter Beweis kam durch');
 const fremdNonce = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, P.newAckNonce(), KOPPLER, ZIEL);
 halt('1d Beweis mit fremder Zahl: VERWERFEN', (await P.judgeAck('device', KOPPLER, ZIEL, fremdNonce)) === 'reject', 'ein Beweis ohne die Zahl aus dem Anker kam durch — genau das, was ein Fremder bauen kann');
 const andererKoppler = await P.ackProof(P.DEVICE_ADD_ACK_DOMAIN, nonce, 'ffffffffffffffffffffffff', ZIEL);
@@ -191,6 +201,7 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
   /** Die Bestaetigung so bauen, wie das BEIGETRETENE Geraet sie wirklich schickt. */
   async function echteBestaetigung(nonce) {
     speicher['aregoland_identity'] = JSON.stringify(BEI);   // es ist jetzt BEI
+    for (const s of offeneSockets.splice(0)) s.close();     // 2333: no resend of an earlier case
     gesendeteRahmen.length = 0;
     sendAccountAnchorAck(KOPPLER, QR.deviceId, undefined, nonce);
     for (let i = 0; i < 40 && !gesendeteRahmen.some((r) => r.type === 'device_add_anchor_ack'); i++) {
