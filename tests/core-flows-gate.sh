@@ -13351,6 +13351,14 @@ PLAYWRIGHT_TESTS=(
   #       Frage stehen am echt gerenderten Baustein da.
   tests/device-confirm-banner-child.spec.ts
   tests/device-hold-ui.spec.ts
+  # 2096 — a space its founder closed keeps its row until the close is over
+  #       there (0 App Module 0.1.90): lock + „Haus geschlossen", Uhr +
+  #       „Schließung in Zustellung", no count of members anywhere (P9); on a
+  #       touch account with the teardown owed only „Abräumen", never the
+  #       remove that would hide the only place to tap. Counter-probes: remove
+  #       offered on the touch account too -> 1 red; a count on the state line
+  #       -> 2 red. ~30 s.
+  tests/closing-space-row.spec.ts
 )
 
 echo

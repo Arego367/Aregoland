@@ -334,7 +334,8 @@ import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from 
 import { setSpaceFskLevels } from "@/app/lib/spaces-api";
 // 1097: Haus-Tod — der Gründer unterschreibt das Ende, jedes Mitglieds-Gerät
 // schaltet daraufhin alles ab (Card 6.87).
-import { createSpaceDeath, recordSpaceDeath, isSpaceDead, setPurgePending, SPACE_DIED_EVENT } from "@/app/lib/space-death";
+import { createSpaceDeath, recordSpaceDeath, isSpaceDead, setPurgePending, SPACE_DIED_EVENT, SPACE_DEATHS_CHANGED_EVENT, rememberClosedSpace, hideClosingSpace, closingSpaces, type ClosingSpace } from "@/app/lib/space-death";
+import { ClosingSpaceRow } from "./ClosingSpaceRow";
 import { broadcastSpaceDeath, flushSpacePurges } from "@/app/lib/space-death-sync";
 import { createSpaceRemoval } from "@/app/lib/space-removal";
 import { attachSpaceSocketAuth } from "@/app/lib/space-socket-auth";
@@ -830,6 +831,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     };
   }, []);
   const [spaces, setSpaces] = useState<Space[]>(() => applyOrder(loadSpaces()));
+  // 2096 (card 0.1.90): the spaces this founder closed whose close is not over
+  // there yet. They keep a row until every member acknowledged and the server
+  // teardown went through; the death book announces every change.
+  const [closing, setClosing] = useState<ClosingSpace[]>(() => closingSpaces(identity?.deviceId));
+  useEffect(() => {
+    const refresh = () => setClosing(closingSpaces(identity?.deviceId));
+    refresh();
+    window.addEventListener(SPACE_DEATHS_CHANGED_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(SPACE_DEATHS_CHANGED_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, [identity?.deviceId]);
   // 681: Die Antwort auf einen Versions-Sync kommt versiegelt über den
   // Inbox-Pfad an (use-inbox-listener `space_sync`), der nur localStorage
   // schreibt + `notifySpacesChanged` feuert — nicht mehr über den früheren
@@ -5573,6 +5588,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const death = await createSpaceDeath({ spaceId: id, allowTouch: true });
     if (!death) { setDeleteError(t('spaces.deleteSignFailed')); return; }
     recordSpaceDeath(death);
+    // 2096 (card 0.1.90): the row stays in the founder's list, at its spot,
+    // until the close is over there. The clearing below takes the space
+    // record, so the name and the position are kept beside the proof.
+    rememberClosedSpace(id, space.name, spaces.findIndex(s => s.id === id));
     void broadcastSpaceDeath({ death, members: space.members, myDeviceId: identity.deviceId });
     // 1153: Der Server soll das geschlossene Haus wirklich abbauen — Anker-Zeile,
     // AL-H-ID und alles übrige Haus-Gebundene. Bis dahin ging von hier nur der
@@ -8210,6 +8229,36 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     );
   };
 
+  // 2096 (card 0.1.90): the founder's rows for a close that is not over there
+  // yet, merged into the list. In the founder's own order (activity, no
+  // search) the row stands at the spot the tile had; in every other order it
+  // comes last. It carries no tags, so a tag filter leaves it out; a search
+  // matches its name.
+  type ListEntry = { kind: "space"; space: Space } | { kind: "closing"; closing: ClosingSpace };
+  const listEntries: ListEntry[] = (() => {
+    const out: ListEntry[] = filteredSpaces.map((space) => ({ kind: "space" as const, space }));
+    if (filterTag) return out;
+    const q = searchQuery.trim().toLowerCase();
+    const shown = q ? closing.filter((c) => (c.name ?? "").toLowerCase().includes(q)) : closing;
+    const atSpot = sortMode === "activity" && !q;
+    const ordered = [...shown].sort(
+      (a, b) => (a.listIndex ?? Number.MAX_SAFE_INTEGER) - (b.listIndex ?? Number.MAX_SAFE_INTEGER),
+    );
+    for (const c of ordered) {
+      const idx = atSpot && c.listIndex !== null ? Math.min(c.listIndex, out.length) : out.length;
+      out.splice(idx, 0, { kind: "closing", closing: c });
+    }
+    return out;
+  })();
+  const renderClosingRow = (c: ClosingSpace) => (
+    <ClosingSpaceRow
+      space={c}
+      touchTeardown={c.teardownOwed && requiresTouchToSign(identity)}
+      onTeardown={async () => { await flushSpacePurges({ onlySpaceId: c.spaceId, interactive: true }); }}
+      onHide={() => hideClosingSpace(c.spaceId)}
+    />
+  );
+
   // ── LIST VIEW ──
   if (view === "list") {
     return (
@@ -8406,7 +8455,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               Haus. Ein leerer Bestand braucht darum eine eigene Antwort:
               „Kein Haus gefunden" ist die Antwort auf eine Suche und stünde
               sonst auch vor einem Nutzer, der noch gar nicht gesucht hat. */}
-          {!isCrisisQuery(searchQuery) && filteredSpaces.length === 0 && (
+          {!isCrisisQuery(searchQuery) && listEntries.length === 0 && (
             spaces.length === 0 && !searchQuery.trim() && !filterTag ? (
               <div className="text-center py-12">
                 <div className="w-14 h-14 rounded-full bg-surface flex items-center justify-center mx-auto mb-3">
@@ -8426,7 +8475,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           {/* 196b: Ziehen nur wenn canReorder — sonst statische Liste, damit eine
               gefilterte/sortierte/durchsuchte Ansicht keine verdrehte Reihenfolge speichert.
               values ist immer an die gezeigte Liste (filteredSpaces) gebunden. */}
-          {!isCrisisQuery(searchQuery) && filteredSpaces.length > 0 && canReorder && (
+          {/* 2096: a closing row is not a tile to drag — it stands between
+              them and keeps its place while the tiles move around it. */}
+          {!isCrisisQuery(searchQuery) && listEntries.length > 0 && canReorder && (
             <SortableList
               items={filteredSpaces.map((space) => space.id)}
               activation={tileActivation}
@@ -8434,19 +8485,27 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               onReorder={(from, to) => handleReorder(moveItem(filteredSpaces, from, to))}
             >
               <div className="space-y-3">
-                {filteredSpaces.map((space) => (
-                  <SortableTile key={space.id} id={space.id} label={space.name}>
-                    {renderSpaceCard(space)}
+                {listEntries.map((entry) => entry.kind === "space" ? (
+                  <SortableTile key={entry.space.id} id={entry.space.id} label={entry.space.name}>
+                    {renderSpaceCard(entry.space)}
                   </SortableTile>
+                ) : (
+                  <div key={`closing-${entry.closing.spaceId}`} className="list-none">
+                    {renderClosingRow(entry.closing)}
+                  </div>
                 ))}
               </div>
             </SortableList>
           )}
-          {!isCrisisQuery(searchQuery) && filteredSpaces.length > 0 && !canReorder && (
+          {!isCrisisQuery(searchQuery) && listEntries.length > 0 && !canReorder && (
             <div className="space-y-3">
-              {filteredSpaces.map((space) => (
-                <div key={space.id} className="list-none">
-                  {renderSpaceCard(space)}
+              {listEntries.map((entry) => entry.kind === "space" ? (
+                <div key={entry.space.id} className="list-none">
+                  {renderSpaceCard(entry.space)}
+                </div>
+              ) : (
+                <div key={`closing-${entry.closing.spaceId}`} className="list-none">
+                  {renderClosingRow(entry.closing)}
                 </div>
               ))}
             </div>

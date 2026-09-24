@@ -99,6 +99,7 @@ const {
   needsDeathForward, markDeathForwarded, SPACE_DEATHS_KEY,
   getDeathPending, hasPendingSpaceDeaths, pendingDeathDeliveries,
   setPurgePending, hasPendingSpacePurges, pendingSpacePurges,
+  rememberClosedSpace, hideClosingSpace, closingSpaces, clearPurgePending, clearDeathPending, setDeathPending,
 } = await import("../src/app/lib/space-death.ts");
 const {
   isSpaceDeathMessage, applyIncomingSpaceDeath,
@@ -534,6 +535,44 @@ console.log("\n── Held server teardown ──");
   }
 }
 
+// ── 6d) The founder's row for a close that is not over yet (2096, 0.1.90) ───
+console.log("\n── Closing row ──");
+{
+  store.delete(SPACE_DEATHS_KEY);
+  recordSpaceDeath(death);
+  setDeathPending(SPACE, [member.deviceId, delegate.deviceId]);
+  setPurgePending(SPACE);
+  rememberClosedSpace(SPACE, "  Familie Berg  ", 2);
+  let rows = closingSpaces(founder.deviceId);
+  ok(rows.length === 1 && rows[0].name === "Familie Berg" && rows[0].listIndex === 2,
+    "the founder's list has the row, with the kept name and its spot");
+  ok(rows[0].delivering && rows[0].teardownOwed, "both halves are open");
+  ok(!Object.values(rows[0]).some((v) => Array.isArray(v)) && !("pending" in rows[0]),
+    "the row carries no member list and no count (P9: nothing about other people)");
+  ok(closingSpaces(member.deviceId).length === 0, "on anybody else's device there is no row: it is the founder's Sendung");
+  {
+    const raw = store.get(SPACE_DEATHS_KEY);
+    store.set(SPACE_DEATHS_KEY, "{}");
+    closingSpaces(founder.deviceId);
+    store.set(SPACE_DEATHS_KEY, raw);
+    ok(closingSpaces(founder.deviceId)[0]?.name === "Familie Berg", "name and spot survive the app start");
+  }
+  clearDeathPending(SPACE, [member.deviceId, delegate.deviceId]);
+  rows = closingSpaces(founder.deviceId);
+  ok(rows.length === 1 && !rows[0].delivering && rows[0].teardownOwed,
+    "all members acknowledged but the teardown is owed: the row stays");
+  clearPurgePending(SPACE);
+  ok(closingSpaces(founder.deviceId).length === 0, "outbox empty AND teardown done: the row goes by itself");
+
+  store.delete(SPACE_DEATHS_KEY);
+  recordSpaceDeath(death);
+  setDeathPending(SPACE, [member.deviceId]);
+  hideClosingSpace(SPACE);
+  ok(closingSpaces(founder.deviceId).length === 0, "„Aus meiner Liste entfernen“ hides the row");
+  ok(getDeathPending(SPACE).join() === member.deviceId, "and stops nothing: the member is still in the outbox");
+  store.delete(SPACE_DEATHS_KEY);
+}
+
 // ── 7) Die Sperren an den Wegen ohne `sendSpaceSync` ─────────────────────────
 // Chat-Raum, Meta-Raum, Anruf, Weck-Ruf, Schreib-Weg, Empfangs-Trichter und die
 // Beitritts-Wege laufen NICHT über den einen Chokepoint. Fällt eine dieser
@@ -564,6 +603,10 @@ console.log("\n── Sperren an den Wegen ──");
     "closing marks the server teardown as owed BEFORE the first attempt (2096)");
   ok(!screen.includes("purgeSpaceOnServer("),
     "the screen no longer sends the teardown past the held path");
+  ok(/rememberClosedSpace\(id, space\.name/.test(after("const handleDeleteSpace = ", 2000)),
+    "closing keeps name and spot for the founder's row (0.1.90), before the local clearing takes the record");
+  ok(/renderClosingRow\(entry\.closing\)/.test(screen) && screen.includes("SPACE_DEATHS_CHANGED_EVENT"),
+    "the list renders the closing rows and follows the death book");
   ok(screen.includes("SPACE_DIED_EVENT"),
     "eine eintreffende Todesnachricht reißt offene Verbindungen ab");
   ok(/isSpaceDead\(payload\.spaceId\)/.test(screen) && /isSpaceDead\(data\.spaceId\)/.test(screen),

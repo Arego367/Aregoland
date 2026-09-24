@@ -69,6 +69,13 @@ export const SPACE_DEATHS_KEY = localKey("aregoland_space_deaths", {
 export const SPACE_DIED_EVENT = "aregoland-space-died";
 
 /**
+ * 2096 (card 0.1.90): the death book changed: an acknowledgement came in, the
+ * teardown went through, a row was hidden. The founder's list keeps a row for a
+ * close that is not over yet, and that row has to go the moment it is.
+ */
+export const SPACE_DEATHS_CHANGED_EVENT = "aregoland-space-deaths-changed";
+
+/**
  * Vom GRÜNDER unterschriebene Todesnachricht eines Hauses. Selbst-tragend: jeder
  * Empfänger prüft sie eigenständig gegen den ihm lokal bekannten `founderId`.
  *
@@ -213,6 +220,18 @@ interface DeathRecord {
    * prevent exactly that.
    */
   purgePending?: true;
+  /**
+   * 2096 (card 0.1.90): what the founder's list needs to keep the row of a
+   * close that is not over there yet. The local clearing takes the space
+   * record, so the name is kept here, and only the name. The picture is the
+   * initials circle out of it. `listIndex` is where the tile stood in the
+   * founder's own order, so the row stays at its spot. Set only on the
+   * founder's device, at the close.
+   */
+  closedName?: string;
+  listIndex?: number;
+  /** „Aus meiner Liste entfernen": hides the row. Outbox and teardown keep running. */
+  hidden?: true;
 }
 
 /**
@@ -263,6 +282,11 @@ function loadRecords(): Record<string, DeathRecord> {
           // 2096: the same trap as the outbox above: whatever this rebuild
           // leaves out is gone at the next start.
           ...(rec.purgePending === true ? { purgePending: true as const } : {}),
+          ...(typeof rec.closedName === "string" && rec.closedName.trim()
+            ? { closedName: rec.closedName.trim().slice(0, 200) } : {}),
+          ...(Number.isInteger(rec.listIndex) && (rec.listIndex as number) >= 0
+            ? { listIndex: rec.listIndex } : {}),
+          ...(rec.hidden === true ? { hidden: true as const } : {}),
         };
       }
     }
@@ -277,6 +301,9 @@ function saveRecords(records: Record<string, DeathRecord>): void {
   writeLocal(SPACE_DEATHS_KEY, raw);
   cacheRaw = raw;
   cacheMap = records;
+  try {
+    window.dispatchEvent(new CustomEvent(SPACE_DEATHS_CHANGED_EVENT));
+  } catch { /* no window (test/worker) */ }
 }
 
 /**
@@ -444,4 +471,59 @@ export function pendingSpacePurges(): string[] {
 /** Is anything owed to the server? One look into the cached book, no traffic. */
 export function hasPendingSpacePurges(): boolean {
   return Object.values(loadRecords()).some((rec) => rec.purgePending === true);
+}
+
+// ── The founder's row for a close that is not over yet (2096, card 0.1.90) ────
+
+/** Keeps name and list position of a space this device just closed. */
+export function rememberClosedSpace(spaceId: string, name: string, listIndex: number): void {
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec) return;
+  const next: DeathRecord = { ...rec };
+  if (name.trim()) next.closedName = name.trim().slice(0, 200);
+  if (Number.isInteger(listIndex) && listIndex >= 0) next.listIndex = listIndex;
+  saveRecords({ ...records, [spaceId]: next });
+}
+
+/** Hides the row. Stops nothing: the outbox and the owed teardown go on. */
+export function hideClosingSpace(spaceId: string): void {
+  const records = loadRecords();
+  const rec = records[spaceId];
+  if (!rec || rec.hidden) return;
+  saveRecords({ ...records, [spaceId]: { ...rec, hidden: true } });
+}
+
+export interface ClosingSpace {
+  spaceId: string;
+  /** `null` for a close made before the name was kept. */
+  name: string | null;
+  listIndex: number | null;
+  /** Some member has not acknowledged yet. The count is deliberately not here (0.1.90, P9). */
+  delivering: boolean;
+  teardownOwed: boolean;
+}
+
+/**
+ * The spaces THIS device closed whose close is not over there yet: a member is
+ * still in the outbox, or the server teardown is still owed. A row goes by
+ * itself once both are done. Hidden rows are left out.
+ */
+export function closingSpaces(myDeviceId: string | undefined | null): ClosingSpace[] {
+  if (!myDeviceId) return [];
+  const out: ClosingSpace[] = [];
+  for (const [spaceId, rec] of Object.entries(loadRecords())) {
+    if (rec.death.founder_id !== myDeviceId || rec.hidden) continue;
+    const delivering = !!rec.pending?.length;
+    const teardownOwed = rec.purgePending === true;
+    if (!delivering && !teardownOwed) continue;
+    out.push({
+      spaceId,
+      name: rec.closedName ?? null,
+      listIndex: rec.listIndex ?? null,
+      delivering,
+      teardownOwed,
+    });
+  }
+  return out;
 }
