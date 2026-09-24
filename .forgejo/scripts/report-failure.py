@@ -42,6 +42,11 @@ Aufruf:
   python3 .forgejo/scripts/report-failure.py /tmp/issue.json
   python3 .forgejo/scripts/report-failure.py --ueberholt
   python3 .forgejo/scripts/report-failure.py --kennung /tmp/core-flows-gate.log
+  python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log
+
+  Die vierte Form MELDET NICHTS. Sie gibt den Befund des GANZEN Protokolls —
+  welche Pruefungen rot sind, mit Zusicherung und Zaehl-Schluessel — als eine
+  JSON-Zeile aus, fuer REPORT_BEFUND. Begruendung bei rote_pruefungen().
 
   Die dritte Form MELDET ebenfalls NICHTS. Sie gibt die rote Pruefung des
   GANZEN Protokolls als eine Zeile aus — fuer den Aufrufer, der sie dem
@@ -70,6 +75,10 @@ Aufruf:
                             (--kennung liefert die Zeile). Ein Feld `kennung`
                             im Umschlag tut dasselbe; die Umgebung sticht.
                             Ohne beides leitet fehler_kennung() ab.
+
+             REPORT_BEFUND  optional: die Zeile aus --befund. Daraus kommt das
+                            Feld „Rote Pruefung" oben im Ticket; ohne sie liest
+                            rote_pruefungen() den Body.
 
              REPORT_ONLY_NEW=1  optional: bei einem schon offenen Ticket
                             gleichen Titels GAR NICHTS tun — auch keinen
@@ -109,22 +118,14 @@ DEDUP_FENSTER_S = 24 * 60 * 60
 KENNUNG_MARKE = "<!-- ci-fehler: %s -->"
 KENNUNG_MARKE_RE = re.compile(r"<!--\s*ci-fehler:\s*([0-9a-f]{16})\s*-->")
 
-# Woran eine rote Pruefung im Lauf-Text zu erkennen ist. Die Reihenfolge ist
-# die Aussagekraft, nicht der Zufall — begruendet in fehler_kennung().
-URTEIL_RE = re.compile(
-    r"^\[urteil\] (.+?) (?:reisst eine echte Zusicherung|ist ohne Transport-Aussetzer rot)",
-    re.M)
+# Woran eine rote Pruefung im Lauf-Text zu erkennen ist — gelesen von
+# rote_pruefungen(), weiter unten mit dem Rest seines Vokabulars.
 PHASE0_RE = re.compile(r"^\s*\u2022 (Ausgang \d+ \u2014 .+)$", re.M)
-SMOKE_DATEI_RE = re.compile(r"^>>> (\S+)$", re.M)
-SMOKE_HALT_RE = re.compile(r"^\u2717 (.+)$", re.M)
 # Phase 1b/1c laufen ALLE Smokes durch und sammeln die roten am Ende — dort ist
 # das letzte `>>>` nicht die rote Datei, sondern nur die zuletzt gelaufene.
 SAMMEL_ROT_RE = re.compile(
     r"^(Phase 1[a-z]) ROT \u2014 [^\n]*:\n((?:[ \t]+\u2717 \S+[ \t]*(?:\n|$))+)", re.M)
 SAMMEL_DATEI_RE = re.compile(r"\u2717 (\S+)")
-# Die Kopfzeile jeder Gate-Phase. Das Gate bricht in der Phase ab, die rot
-# wird — die LETZTE Kopfzeile ist also die rote Phase.
-PHASE_KOPF_RE = re.compile(r"^\u2500\u2500 (Phase \d+[a-z]?)[:, ]", re.M)
 # Angehaengt an eine Kennung, die nur die Phase kennt, nicht die Pruefung.
 # main() liest daran ab, ob „derselbe Fehler" belegt ist (Aufgabe 1644).
 NUR_PHASE = " \u2014 welche Pr\u00fcfung rot ist, war nicht ablesbar"
@@ -132,6 +133,383 @@ NUR_PHASE = " \u2014 welche Pr\u00fcfung rot ist, war nicht ablesbar"
 # Laufzustaende, aus denen keine Meldung mehr kommen KANN. Ein so beendeter Lauf
 # der Spitze zaehlt darum nicht als "die Spitze wird selbst geprueft".
 DEAD_RUN_STATES = ("cancelled", "skipped")
+
+
+# ── Der Befund: WELCHE Pruefung rot ist, als eigenes Feld (Aufgabe 2329) ────
+#
+# ANLASS (24.09.2026). Von 59 Deploy-Failure-Meldungen seit dem 28.08. trugen
+# 34 keine einzige Fehler-Zeile: der Body sagte „Welche Pruefung rot ist, steht
+# unten" und haengte das ENDE der Test-Ausgabe an — und das war in mehr als der
+# Haelfte der Faelle an der roten Stelle schon vorbeigerollt. Eine Meldung ohne
+# Grund ist keine Antwort (P14). Darum steht die rote Pruefung jetzt in einem
+# Feld GANZ OBEN, aus dem GANZEN Protokoll gelesen, und dazu maschinenlesbar
+# (befund_marke()), damit die Zentrale sie zaehlen kann.
+#
+# GELESEN WIRD DIE PHASE, IN DER DAS GATE STEHEN BLIEB. Zwischen den Phasen
+# bricht das Gate beim ersten Rot ab (tests/core-flows-gate.sh), die letzte
+# Kopfzeile `── Phase N` ist also die rote. Jede Phase hat ihr eigenes Vokabular:
+#
+#   Phase 0   sammelt (1748) und nennt am Ende jeden roten Eintrag mit seiner
+#             Aufrufzeile (`• Ausgang 1 — pnpm lint --quiet`). Aeltere Laeufe
+#             hielten beim ersten Rot an; dort nennt die letzte pnpm-Kopfzeile
+#             (`> aregoland@… typecheck`) den Eintrag.
+#   Phase 1   haelt beim ersten roten Smoke an: das letzte `>>> datei` ist die
+#             rote Datei — es sei denn, `Phase 1 gruen.` steht danach, dann war
+#             es etwas zwischen den Phasen.
+#   Phase 1b/c laufen alle Smokes durch und nennen die roten gesammelt
+#             (`Phase 1c ROT — …:` und darunter `   ✗ <datei>`).
+#   Phase 2   Playwright: seine eigene Zusammenfassung `  N failed` mit den
+#             roten Tests darunter; ein globaler Fehler steht als `Error:` mit
+#             einer Orts-Zeile `   at <datei>:<zeile>`; `[urteil] … reisst …`
+#             aus gate-transport-verdict.mjs nennt den Test ebenfalls.
+#
+# Die Zusicherung (was genau riss) kommt aus den Zeilen, mit denen die Laeufer
+# ein Rot anzeigen — `✗`, `FAIL`, `not ok` (TAP, node --test), `RED`, `Error:`,
+# `error TS…`. Findet sich keine, bleibt die Pruefung trotzdem genannt und die
+# Zusicherung leer: eine rote Datei ohne Satz ist mehr als gar nichts.
+#
+# NICHT ABLESBAR ist ein eigener Zustand, kein leeres Feld: das Feld sagt dann,
+# DASS es nichts fand und in welcher Phase (S10 — keine Antwort ist ein Nein,
+# kein stilles Ja).
+
+ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+PHASE_KOPF_ZEILE_RE = re.compile(r"^── (Phase \d+[a-z]?)\b")
+SMOKE_START_RE = re.compile(r"^>>> (\S+)\s*$")
+PNPM_KOPF_RE = re.compile(r"^> \S+@\S+ (\S+)")
+# Zeilen, mit denen ein Laeufer ein Rot anzeigt. Die erste Gruppe ist der Satz.
+ROT_ZEILE_RES = [
+    re.compile(r"^\s*[✗✘✖×]\s+(?!\d+ problems?\b)(.+)$"),  # ✗ ✘ ✖ ×
+    re.compile(r"^\s*FAIL\b:?\s*(.+)$"),
+    re.compile(r"^\s*not ok\s+\d+\s*-?\s*(.+)$"),                       # TAP
+    re.compile(r"^\s*RED\s+(.+)$"),
+    re.compile(r"^\s*ROT\s+(?:\u2014\s*)?(?!\d+ bestanden)(.+)$"),
+    # Das Banner einer roten Wache: GROSSBUCHSTABEN — was fehlt.
+    re.compile(r"^\s*((?![A-Z\u00c4\u00d6\u00dc -]*GR(?:UE|\u00dc)N)"
+               r"[A-Z\u00c4\u00d6\u00dc][A-Z\u00c4\u00d6\u00dc\u00df-]{3,}"
+               r"(?: [A-Z\u00c4\u00d6\u00dc\u00df-]{2,})+ \u2014 .+)$"),
+    re.compile(r"^\s*(?:Error: )?(\S+\(\d+,\d+\): error TS\d+: .+)$"),    # tsc
+    re.compile(r"^\s*\d+:\d+\s+error\s+(.+)$"),                          # eslint
+    re.compile(r"^\s*((?:Assertion|Type|Reference|Syntax)?Error(?: \[\w+\])?: \S.*)$"),
+]
+# Keine Zusicherung, auch wenn sie so aussehen: Schlusszeilen und Verweise.
+ROT_ZEILE_NICHT_RE = re.compile(
+    r"^\s*(Error Context:|ELIFECYCLE|✖ \d+ problems?|✗ \d+ Test\(s\) rot)")
+PW_FAILED_RE = re.compile(r"^\s+\d+ failed\s*$")
+PW_TEST_RE = re.compile(r"^\s{3,}(?:\[[^\]]+\] › )?(\S+\.spec\.tsx?):(\d+):\d+ › (.+?)\s*─*\s*$")
+PW_ORT_RE = re.compile(r"^\s+at (\S+?\.(?:spec\.)?[mc]?[jt]sx?):(\d+)\s*$")
+PW_URTEIL_RE = re.compile(
+    r"^\[urteil\] (\S+?\.spec\.tsx?):(\d+) › (.+?) "
+    r"(?:reisst eine echte Zusicherung|ist ohne Transport-Aussetzer rot)")
+ROT_BLOCK_RE = re.compile(r"^\s*(Phase \d+[a-z]?) ROT — (.+?):?\s*$")
+GRUND_ZEILE_RES = [
+    re.compile(r"^\*\*Woran es lag:\*\* (.+)$"),
+    re.compile(r"^\*\*Grund: (.+?)\*\*"),
+]
+BEFUND_MARKE = "<!-- ci-befund: %s -->"
+HOECHSTENS_PRUEFUNGEN = 8
+
+
+def _satz(zeile):
+    return re.sub(r"\s+", " ", zeile).strip()[:240]
+
+
+def _rot_satz(zeile):
+    """Der Satz einer Rot-Zeile, oder None, wenn die Zeile keine ist."""
+    if ROT_ZEILE_NICHT_RE.match(zeile):
+        return None
+    for muster in ROT_ZEILE_RES:
+        m = muster.match(zeile)
+        if m:
+            return _satz(m.group(1))
+    return None
+
+
+def _rot_saetze(zeilen):
+    """Alle Rot-Saetze eines Abschnitts, in Reihenfolge, ohne Doppelte."""
+    gesehen, aus = set(), []
+    for z in zeilen:
+        s = _rot_satz(z)
+        if s and s not in gesehen:
+            gesehen.add(s)
+            aus.append(s)
+    return aus
+
+
+def _abschnitt_von(zeilen, datei):
+    """Die Zeilen des LETZTEN `>>> datei`-Abschnitts (bis zum naechsten `>>>`)."""
+    start = None
+    for i, z in enumerate(zeilen):
+        m = SMOKE_START_RE.match(z)
+        if m and m.group(1) == datei:
+            start = i
+    if start is None:
+        return []
+    aus = []
+    for z in zeilen[start + 1:]:
+        if SMOKE_START_RE.match(z) or PHASE_KOPF_ZEILE_RE.match(z) or ROT_BLOCK_RE.match(z):
+            break
+        aus.append(z)
+    return aus
+
+
+def _test_datei(datei):
+    """Playwright nennt Orte relativ zu tests/ — die Pruefung traegt den Pfad."""
+    return datei if "/" in datei else "tests/" + datei
+
+
+def _je_satz(pruefung, saetze):
+    if not saetze:
+        return [{"pruefung": pruefung, "zusicherung": None}]
+    return [{"pruefung": pruefung, "zusicherung": s} for s in saetze]
+
+
+def _phase2(zeilen):
+    """Playwright: Zusammenfassung, globaler Fehler, Urteil — in dieser Folge."""
+    rote = []
+    for i, z in enumerate(zeilen):
+        if PW_FAILED_RE.match(z):
+            rote = []
+            for folge in zeilen[i + 1:]:
+                m = PW_TEST_RE.match(folge)
+                if not m:
+                    break
+                rote.append(m.groups())
+    if rote:
+        aus = []
+        for datei, zeile, titel in rote:
+            # Der Satz steht unter dem nummerierten Block dieses Tests; bei
+            # Wiederholungen gilt der letzte.
+            satz, im_block = None, False
+            for z in zeilen:
+                if re.match(r"^\s+\d+\) (?:\[[^\]]+\] › )?%s:%s:" % (
+                        re.escape(datei), zeile), z):
+                    im_block, satz = True, None
+                    continue
+                if im_block and satz is None:
+                    s = _rot_satz(z)
+                    if s:
+                        satz = s
+                        im_block = False
+            aus.append({"pruefung": "%s:%s" % (datei, zeile),
+                        "zusicherung": _satz(titel + (" — " + satz if satz else ""))})
+        return aus
+    urteile = [PW_URTEIL_RE.match(z) for z in zeilen]
+    urteile = [m for m in urteile if m]
+    if urteile:
+        m = urteile[-1]
+        return [{"pruefung": "%s:%s" % (_test_datei(m.group(1)), m.group(2)),
+                 "zusicherung": _satz(m.group(3))}]
+    # Globaler Fehler: `…Error: <satz>` bzw. `Error:` mit dem Satz darunter,
+    # und eine Orts-Zeile `   at <datei>:<zeile>` danach.
+    for i, z in enumerate(zeilen):
+        m = PW_ORT_RE.match(z)
+        if not m:
+            continue
+        satz = None
+        for k in range(i - 1, max(-1, i - 41), -1):
+            if re.match(r"^\s*\w*Error:", zeilen[k]):
+                kopf = re.sub(r"^\s*(\w*Error):\s*", r"\1: ", zeilen[k]).strip()
+                if kopf.endswith(":"):
+                    folgend = [x for x in zeilen[k + 1:i] if x.strip()]
+                    kopf += " " + (folgend[0].strip() if folgend else "")
+                satz = _satz(re.sub(r"/\S*/(\S+?\.\w+): ", r"\1: ", kopf))
+                break
+        return [{"pruefung": "%s:%s" % (_test_datei(m.group(1)), m.group(2)),
+                 "zusicherung": satz or "globaler Fehler"}]
+    return []
+
+
+def rote_pruefungen(text, titel=""):
+    """WELCHE Pruefungen rot sind — der Befund fuer das Feld und die Zaehlung.
+
+    Rueckgabe: {"lesbar": bool, "phase": str|None, "pruefungen": [
+                  {"pruefung": str, "zusicherung": str|None}, …],
+                "grund": str|None}
+    `lesbar` heisst: mindestens eine Pruefung ist beim Namen genannt.
+    """
+    zeilen = ANSI_RE.sub("", (text or "").replace("\r", "")).split("\n")
+    koepfe = [(i, m.group(1)) for i, m in enumerate(map(PHASE_KOPF_ZEILE_RE.match, zeilen)) if m]
+    phase = koepfe[-1][1] if koepfe else None
+    # Ab dem ERSTEN Kopf der roten Phase: Phase 2 hat einen zweiten
+    # (`── Phase 2 rot — …`), und der globale Fehler steht davor.
+    kopf_i = next((i for i, p in koepfe if p == phase), 0)
+    rest = zeilen[kopf_i:]
+
+    def fertig(pruefungen, grund=None):
+        mehr = len(pruefungen) - HOECHSTENS_PRUEFUNGEN
+        pruefungen = pruefungen[:HOECHSTENS_PRUEFUNGEN]
+        return {"lesbar": bool(pruefungen), "phase": phase,
+                "pruefungen": pruefungen, "weitere": max(0, mehr),
+                "grund": None if pruefungen else grund}
+
+    # Abbrueche, die keine rote Pruefung sind, sondern ein Stehenbleiben.
+    for z in zeilen:
+        if z.startswith("[gate-timeout] Gate lief"):
+            laufend = [m.group(1) for m in map(SMOKE_START_RE.match, rest) if m]
+            return fertig([{"pruefung": "Gate-Zeitdeckel",
+                            "zusicherung": _satz(z[len("[gate-timeout] "):]
+                                                 + (" (zuletzt gestartet: %s)" % laufend[-1]
+                                                    if laufend else ""))}])
+        if z.startswith("[build-lock] Lock nach"):
+            return fertig([{"pruefung": "Build-Lock", "zusicherung": _satz(z[len("[build-lock] "):])}])
+    for z in rest:
+        m = re.match(r"^\s*⏱ HAENGER: '(.+?)' (.+)$", z)
+        if m:
+            return fertig([{"pruefung": m.group(1), "zusicherung": _satz("Haenger: " + m.group(2))}])
+
+    # Ohne Phasen-Kopf (ein Ausschnitt, ein Melder ohne Phasen) wird JEDES
+    # Vokabular versucht; mit Kopf nur das der roten Phase.
+    if phase in ("Phase 2", None):
+        pw = _phase2(rest)
+        if pw or phase:
+            return fertig(pw, "Phase 2: weder Playwrights Zusammenfassung noch ein "
+                              "globaler Fehler nennt einen Test")
+
+    # Gesammelte Rot-Bloecke: Phase 0 (`• Ausgang`), Phase 1b/1c (`✗ <datei>`).
+    eintraege = PHASE0_RE.findall("\n".join(rest))
+    if eintraege:
+        aus = []
+        for eintrag in eintraege:
+            aufruf = re.sub(r"^Ausgang \d+ — ", "", eintrag).strip()
+            # Die Ausgabe dieses Eintrags endet an seiner `↳ Phase 0: '…' rot`-Zeile.
+            ende = next((i for i, z in enumerate(rest)
+                         if z.strip().startswith("↳") and ("'%s'" % aufruf) in z), None)
+            beginn = 0
+            if ende is not None:
+                beginn = max((i + 1 for i, z in enumerate(rest[:ende])
+                              if z.strip().startswith("↳")), default=0)
+            saetze = _rot_saetze(rest[beginn:ende]) if ende is not None else []
+            aus += _je_satz(aufruf, saetze[:3])
+        return fertig(aus)
+    sammel = SAMMEL_ROT_RE.findall("\n".join(rest))
+    if sammel:
+        _, block = sammel[-1]
+        aus = []
+        for datei in SAMMEL_DATEI_RE.findall(block):
+            aus += _je_satz(datei, _rot_saetze(_abschnitt_von(zeilen, datei))[:3])
+        return fertig(aus)
+    for z in rest:
+        m = ROT_BLOCK_RE.match(z)
+        if m:
+            nach = rest[rest.index(z) + 1:]
+            erste = next((x.strip() for x in nach if x.strip()), None)
+            return fertig([{"pruefung": "%s-Wache: %s" % (m.group(1), _satz(m.group(2))),
+                            "zusicherung": _satz(erste) if erste else None}])
+
+    if phase in ("Phase 1", None):
+        dateien = [(i, m.group(1)) for i, m in enumerate(map(SMOKE_START_RE.match, rest)) if m]
+        if dateien:
+            i, datei = dateien[-1]
+            danach = rest[i + 1:]
+            if not any(z.startswith("Phase 1 gruen") for z in danach):
+                return fertig(_je_satz(datei, _rot_saetze(danach)))
+
+    if phase in (None, "Phase 0"):
+        # Aeltere Phase 0 hielt beim ersten Rot an: die letzte pnpm-Kopfzeile
+        # nennt den Eintrag, ihre Fehlerzeilen die Zusicherung.
+        # Nur, wenn pnpm selbst sagt, dass das Skript rot war — sonst gehoert
+        # eine Rot-Zeile danach zu etwas anderem, das nach ihm lief.
+        skripte = [(i, m.group(1)) for i, m in enumerate(map(PNPM_KOPF_RE.match, rest)) if m]
+        if skripte:
+            i, skript = skripte[-1]
+            ende = next((k for k in range(i + 1, len(rest))
+                         if "ELIFECYCLE" in rest[k] and "Command failed" in rest[k]), None)
+            if ende is not None:
+                return fertig(_je_satz("pnpm " + skript, _rot_saetze(rest[i + 1:ende])[:3]))
+
+    # Kein Vokabular der Phase — aber vielleicht eine Rot-Zeile, die sich selbst
+    # nennt (`RED  tests/x.sh: …`) oder ein Melder, der seinen Grund in den
+    # Body schreibt (Deploy-Job, Waechter).
+    art = re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
+    for z in zeilen:
+        m = re.match(r"^\*\*Roter Schritt:\*\* (.+)$", z.strip())
+        if m and not m.group(1).startswith("("):
+            return fertig([{"pruefung": "deploy: " + _satz(m.group(1)), "zusicherung": None}])
+        for muster in GRUND_ZEILE_RES:
+            m = muster.match(z.strip())
+            if m and art:
+                return fertig([{"pruefung": art, "zusicherung": _satz(m.group(1).strip("* "))}])
+    # Zuletzt: eine Rot-Zeile ohne Pruefung, zu der sie gehoert. Die Pruefung
+    # heisst dann ehrlich „ohne Namen" — die Zusicherung ist trotzdem ein Grund.
+    saetze = _rot_saetze(rest)
+    if saetze:
+        return fertig(_je_satz("%s, Pr\u00fcfung ohne Namen" % (phase or "Ausgabe"), saetze[:3]))
+
+    if phase:
+        grund = "%s: keine Zeile der Ausgabe nennt eine rote Prüfung" % phase
+    elif art:
+        grund = "der Melder nennt keinen roten Schritt"
+    else:
+        grund = "die Ausgabe trägt keine Phase und keine rote Prüfung"
+    return fertig([], grund)
+
+
+def schluessel(pruefung, zusicherung):
+    """Der ZAEHL-Schluessel einer roten Pruefung — ohne Zahlen, ohne Zeilen.
+
+    „Deckel ueberschritten: 86 … Deckel 85" und „88 … Deckel 86" sind derselbe
+    Bruch; eine Testzeile, die durch eine Aenderung weiter oben wandert, auch.
+    Die Zentrale zaehlt an diesem Schluessel, wie oft dieselbe Sache rot war
+    (Aufgabe 2329). Er steht HIER und nirgends sonst (A22).
+    """
+    p = re.sub(r"^(?:/\S*?)?/Aregoland/", "", (pruefung or "").strip())
+    p = re.sub(r"(\.[mc]?[jt]sx?)(?::\d+)+", r"\1", p)
+    z = re.sub(r"\d+", "#", zusicherung or "")
+    z = re.sub(r"\s+", " ", z).strip().rstrip(":.").strip()[:200]
+    p = re.sub(r"\s*\([^()]*\)$", "", p)
+    return "%s :: %s" % (p, z) if z else p
+
+
+def befund_mit_schluesseln(befund, titel=""):
+    """Der Befund mit dem Zaehl-Schluessel an jeder Pruefung.
+
+    Nennt er keine, zaehlt er unter „nicht ablesbar" und der Phase — ohne
+    Phase unter der Art der Meldung (der Titel ohne Marke), so wie die
+    Zentrale eine Meldung ganz ohne Befund einordnet.
+    """
+    aus = dict(befund)
+    aus["pruefungen"] = [dict(p, schluessel=schluessel(p["pruefung"], p.get("zusicherung")))
+                         for p in befund.get("pruefungen") or []]
+    if not aus["pruefungen"]:
+        art = re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
+        aus["schluessel_nicht_ablesbar"] = "nicht ablesbar :: %s" % (
+            befund.get("phase") or art or "ohne Phase")
+    return aus
+
+
+def befund_feld(befund):
+    """Das Feld fuer den KOPF des Tickets — lesbar ohne Forgejo zu oeffnen."""
+    def code(s):
+        return "`%s`" % s.replace("`", "'")
+    prue = befund.get("pruefungen") or []
+    if not prue:
+        return ("**Rote Prüfung:** nicht ablesbar — %s. Die Ausgabe "
+                "steht unten; das Lauf-Log steht im Forgejo-Run."
+                % (befund.get("grund") or "kein Grund bekannt"))
+    zeilen = []
+    for p in prue:
+        z = code(p["pruefung"])
+        if p.get("zusicherung"):
+            z += " — " + code(p["zusicherung"])
+        else:
+            z += " — welche Zusicherung riss, sagt die Ausgabe nicht"
+        zeilen.append(z)
+    if befund.get("weitere"):
+        zeilen.append("und %d weitere" % befund["weitere"])
+    if len(zeilen) == 1:
+        return "**Rote Prüfung:** " + zeilen[0]
+    return "**Rote Prüfungen:**\n" + "\n".join("- " + z for z in zeilen)
+
+
+def befund_marke(befund, titel=""):
+    """Der Befund maschinenlesbar im Body — fuer die Zaehlung in der Zentrale.
+
+    JSON in einem HTML-Kommentar. `<`, `>` und `&` sind als \\u-Folgen
+    geschrieben, damit kein `-->` aus einem Testnamen den Kommentar schliesst.
+    """
+    roh = json.dumps(befund_mit_schluesseln(befund, titel), ensure_ascii=False, sort_keys=True)
+    roh = roh.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return BEFUND_MARKE % roh
 
 
 def _open(req):
@@ -211,30 +589,13 @@ def fehler_kennung(titel, text):
     still. Die Auslieferung stand drei Stunden, und nichts sagte es. Ein Titel
     unterscheidet keine zwei Fehler; die rote Pruefung tut es.
 
-    GELESEN WIRD, WAS UNSER EIGENES GATE SCHREIBT, in dieser Reihenfolge:
-      1. Phase 2 — `gate-transport-verdict.mjs` nennt den roten Test beim
-         Namen (`[urteil] <spec>:<zeile> > <name> reisst eine echte
-         Zusicherung`). Das ist die genaueste Kennung, die es gibt.
-      2. Phase 0 — der Sammel-Block am Ende nennt JEDEN roten Eintrag mit
-         seiner Aufrufzeile (`\u2022 Ausgang 1 \u2014 pnpm lint --quiet`). Alle
-         zusammen sind die Kennung: zwei rote Eintraege sind ein anderer
-         Zustand als einer.
-      3. Phase 1 — die Smoke-Phase bricht beim ersten roten Test ab; `>>>`
-         nennt die Datei, `\u2717` den gerissenen Halt. Beide zusammen, weil
-         eine Datei mehrere Haltepunkte hat.
-      3b. Phase 1b/1c — sie laufen alle Smokes durch und nennen die roten am
-         Ende gesammelt (`Phase 1c ROT \u2014 \u2026:` und darunter `   \u2717 <datei>`).
-         Das kommt VOR 3., weil in diesen Phasen das letzte `>>>` die zuletzt
-         gelaufene Datei ist, nicht die rote (Aufgabe 1644, Lauf 4107).
-      3c. Keine Pruefung, aber eine Phase — die letzte Kopfzeile
-         `\u2500\u2500 Phase N`. Das trennt wenigstens die Phasen voneinander,
-         belegt aber NICHT, dass zwei Laeufe derselben Phase dieselbe Ursache
-         haben. Die Kennung traegt darum NUR_PHASE, und der Kommentar sagt
-         dann nicht „derselbe Fehler" (siehe kennung_belegt()).
-      4. Nichts davon gefunden \u2192 der TITEL. Das ist das Verhalten von vor
-         2213, und fuer die Melder ohne Phasen-Vokabular (Desktop-Bau,
-         Release-Abläufe, Deploy-Waechter) ist es auch das richtige: sie haben
-         je Titel genau einen Fehler-Zustand.
+    GELESEN WIRD, WAS UNSER EIGENES GATE SCHREIBT — seit 2329 von
+    rote_pruefungen(), demselben Leser, der das Feld oben im Ticket fuellt.
+    Die Kennung ist jede rote Pruefung mit ihrer Zusicherung. Nennt der Lauf
+    keine, aber eine Phase, traegt sie NUR_PHASE, und der Kommentar sagt dann
+    nicht „derselbe Fehler" (siehe kennung_belegt()). Ohne beides: der TITEL —
+    fuer die Melder ohne Phasen-Vokabular (Desktop-Bau, Release-Ablaeufe) ist
+    das auch das richtige: sie haben je Titel genau einen Fehler-Zustand.
 
     WARUM AUS DEM TEXT UND NICHT AUS DEM AUFRUFER: die Melde-Stelle bekommt
     von jedem Workflow denselben Umschlag (Titel + Body). Ein zusaetzliches
@@ -244,37 +605,22 @@ def fehler_kennung(titel, text):
 
     Wer ein Feld `kennung` mitgibt, sticht das alles — dafuer ist es da.
     """
-    # IMMER der LETZTE Treffer, nie der erste. Der Body traegt nur die letzten
-    # 6000 Zeichen des Laufs (deploy.yml); wo genau dieses Fenster anfaengt,
-    # haengt an Zeilen, die mit dem Fehler nichts zu tun haben. Der erste
-    # Treffer kann darum zwischen zwei Laeufen DESSELBEN Fehlers ein anderer
-    # sein — und schon waere es zweimal derselbe Bruch mit zwei Kennungen.
-    # Gemessen an Lauf 13906: von drei roten Halten lagen nur zwei im Fenster.
-    # Das Ende des Laufs liegt dagegen immer drin.
-    roh = None
-    urteile = URTEIL_RE.findall(text or "")
-    if urteile:
-        roh = urteile[-1]
-    if roh is None:
-        eintraege = PHASE0_RE.findall(text or "")
-        if eintraege:
-            roh = " + ".join(eintraege)
-    if roh is None:
-        sammel = SAMMEL_ROT_RE.findall(text or "")
-        if sammel:
-            phase, block = sammel[-1]
-            roh = "%s: %s" % (phase, " + ".join(SAMMEL_DATEI_RE.findall(block)))
-    if roh is None:
-        halte = SMOKE_HALT_RE.findall(text or "")
-        if halte:
-            dateien = SMOKE_DATEI_RE.findall(text or "")
-            datei = dateien[-1] if dateien else "(Datei nicht im Ausschnitt)"
-            roh = "%s :: %s" % (datei, halte[-1])
-    if roh is None:
-        koepfe = PHASE_KOPF_RE.findall(text or "")
-        if koepfe:
-            roh = koepfe[-1] + NUR_PHASE
-    if roh is None:
+    # Seit 2329 liest rote_pruefungen() — EIN Leser fuer das Feld im Ticket,
+    # die Zaehlung in der Zentrale und diese Kennung (A22). Sie nennt JEDE
+    # rote Zusicherung, nicht nur die letzte: zwei Laeufe, in denen dieselbe
+    # Datei an verschiedenen Stellen reisst, sind zwei Zustaende.
+    return kennung_aus_befund(rote_pruefungen(text, titel), titel)
+
+
+def kennung_aus_befund(befund, titel):
+    """Die Kennung fuer die Doppel-Sperre, aus einem Befund von rote_pruefungen()."""
+    if befund.get("pruefungen"):
+        roh = " + ".join(
+            p["pruefung"] + (" :: " + p["zusicherung"] if p.get("zusicherung") else "")
+            for p in befund["pruefungen"])
+    elif befund.get("phase"):
+        roh = befund["phase"] + NUR_PHASE
+    else:
         roh = titel  # leer, wenn --kennung gerufen wurde: dann gibt es nichts aus
     # Zusammenfalten, damit derselbe Fehler nicht an einem Zeilenumbruch oder
     # einem doppelten Leerzeichen zu zwei Kennungen wird.
@@ -569,6 +915,39 @@ def kennung_ausgeben(pfad):
         print(kennung)
 
 
+def befund_ausgeben(pfad):
+    """Der Befund eines GANZEN Lauf-Protokolls als EINE JSON-Zeile (2329).
+
+    Fuer den Workflow, der das Protokoll hat: er gibt die Zeile als
+    REPORT_BEFUND mit, und das Feld oben im Ticket steht auf dem ganzen Lauf
+    statt auf dem Ausschnitt im Body. Faellt das Lesen aus, kommt KEINE Zeile —
+    dann liest main() den Body wie jeder andere Melder.
+    """
+    try:
+        with open(pfad, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError as e:
+        print("[melden] Lauf-Protokoll %s nicht lesbar (%s) — kein Befund."
+              % (pfad, e), file=sys.stderr)
+        return
+    print(json.dumps(befund_mit_schluesseln(rote_pruefungen(text)), ensure_ascii=False))
+
+
+def befund_lesen(titel, text, payload):
+    """Der Befund: mitgegeben (REPORT_BEFUND / Feld `befund`) oder aus dem Text."""
+    for roh in ((os.environ.get("REPORT_BEFUND") or "").strip(), payload.get("befund")):
+        if not roh:
+            continue
+        try:
+            befund = json.loads(roh) if isinstance(roh, str) else roh
+            if isinstance(befund, dict) and isinstance(befund.get("pruefungen"), list):
+                return befund
+        except ValueError:
+            pass
+        print("[melden] mitgegebener Befund unlesbar — lese den Text.")
+    return rote_pruefungen(text, titel)
+
+
 def main():
     if "--ueberholt" in sys.argv[1:]:
         ueberholt_ausgeben()
@@ -576,6 +955,10 @@ def main():
     if "--kennung" in sys.argv[1:]:
         rest = [a for a in sys.argv[1:] if a != "--kennung"]
         kennung_ausgeben(rest[0] if rest else "/tmp/core-flows-gate.log")
+        return
+    if "--befund" in sys.argv[1:]:
+        rest = [a for a in sys.argv[1:] if a != "--befund"]
+        befund_ausgeben(rest[0] if rest else "/tmp/core-flows-gate.log")
         return
     pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/issue.json"
     api = (os.environ.get("REPO_API") or "").rstrip("/")
@@ -598,9 +981,11 @@ def main():
 
     # WELCHE Pruefung rot ist — daran haengt ab, ob ein offenes Ticket diese
     # Meldung stilllegen darf (Aufgabe 2213).
+    befund = befund_lesen(titel, text, payload)
+    feld = befund_feld(befund)
     kennung = ((os.environ.get("REPORT_KENNUNG") or "").strip()
                or (payload.get("kennung") or "").strip()
-               or fehler_kennung(titel, text))
+               or kennung_aus_befund(befund, titel))
     marke = kennung_marke(kennung)
     belegt = kennung_belegt(titel, kennung)
     print("[melden] Rote Pruefung: %s%s"
@@ -645,7 +1030,7 @@ def main():
                     "belegt. Die Ausgabe steht unten." % kennung)
         kommentar = (
             kopf + " Dieser Lauf hat KEIN neues Ticket aufgemacht, sondern "
-            "hängt sich hier an.\n\n" + text
+            "hängt sich hier an.\n\n" + feld + "\n\n" + text
         )
         status, _ = request("POST", "%s/%s/comments" % (api, nummer), token,
                             {"body": kommentar})
@@ -656,13 +1041,11 @@ def main():
         print("[melden] Kommentar an #%s fehlgeschlagen — lege ein eigenes "
               "Issue an, damit die Meldung nicht verloren geht." % nummer)
 
-    # Die Kennung reist MIT dem Ticket — ohne sie hat der naechste Lauf nichts
-    # zu vergleichen, und die Stilllegung faellt auf den Titel zurueck.
-    if belegt:
-        zeile = "**Rote Prüfung:** `%s`" % kennung
-    else:
-        zeile = "**Rote Prüfung:** nicht ablesbar — Schlüssel `%s`" % kennung
-    leib_text = "%s\n\n%s\n%s\n" % (text, zeile, marke)
+    # Das Feld steht OBEN (2329): wer das Ticket oeffnet, liest zuerst, was rot
+    # ist — nicht erst nach der Test-Ausgabe, die an der Stelle vorbeigerollt
+    # sein kann. Die Kennung reist unsichtbar MIT (ohne sie hat der naechste
+    # Lauf nichts zu vergleichen), der Befund ebenso (die Zentrale zaehlt ihn).
+    leib_text = "%s\n\n%s\n\n%s\n%s\n" % (feld, text, marke, befund_marke(befund, titel))
     status, leib = request("POST", api, token, {"title": titel, "body": leib_text})
     if status and 200 <= status < 300:
         try:

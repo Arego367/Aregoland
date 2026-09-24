@@ -598,6 +598,40 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
     'der Kommentar nennt die rote Prüfung seines Laufs');
 }
 
+// ── 13. Das Feld steht OBEN, der Befund reist maschinenlesbar mit (2329) ───
+// Von 59 Deploy-Failure-Meldungen trugen 34 keine Fehler-Zeile: die rote
+// Prüfung stand, wenn überhaupt, unter einer Test-Ausgabe, die an ihr
+// vorbeigerollt war. Was rot ist, gehört an den Kopf — und die Zentrale zählt
+// es an der Marke, nicht am Text.
+{
+  const r = await melden('Feld im Kopf', { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET,
+    { body: LOG_PHASE1_A });
+  const leib = r.issues[0]?.body ?? '';
+  ok(leib.startsWith('**Rote Prüfung:** `tests/guardian-fsk-stale.smoke.mjs`'),
+    `das Ticket beginnt mit der roten Prüfung (${leib.split('\n')[0].slice(0, 70)})`);
+  ok(leib.indexOf('**Rote Prüfung') < leib.indexOf('>>> tests/child-guardian-state'),
+    'das Feld steht VOR der Test-Ausgabe');
+  const befund = (leib.match(/<!-- ci-befund: (\{.*\}) -->/) ?? [])[1];
+  let gelesen = null;
+  try { gelesen = JSON.parse(befund); } catch { /* bleibt null */ }
+  ok(gelesen?.pruefungen?.[0]?.schluessel?.startsWith('tests/guardian-fsk-stale.smoke.mjs'),
+    'der Befund steht als JSON-Marke im Body, mit Zählschlüssel');
+
+  // Mitgegeben aus dem GANZEN Protokoll sticht er den Ausschnitt im Body.
+  const ganz = JSON.stringify({ lesbar: true, phase: 'Phase 1', grund: null,
+    pruefungen: [{ pruefung: 'tests/aus-dem-ganzen-lauf.smoke.mjs', zusicherung: 'riss oben' }] });
+  const m = await melden('Befund aus der Umgebung', { spitze: GEPRUEFT, offeneIssues: [] },
+    { ...ANGEMELDET, REPORT_BEFUND: ganz }, { body: LOG_PHASE1_A });
+  ok((m.issues[0]?.body ?? '').startsWith('**Rote Prüfung:** `tests/aus-dem-ganzen-lauf.smoke.mjs`'),
+    'REPORT_BEFUND füllt das Feld, nicht der Ausschnitt');
+
+  // Nichts ablesbar: das Feld sagt es, statt zu fehlen.
+  const n = await melden('nichts ablesbar', { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET,
+    { body: 'irgendein Text ohne Vokabular' });
+  ok((n.issues[0]?.body ?? '').startsWith('**Rote Prüfung:** nicht ablesbar'),
+    'ohne ablesbare Prüfung steht „nicht ablesbar" oben — nie ein leeres Feld');
+}
+
 server.close();
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');
 process.exit(failed ? 1 : 0);

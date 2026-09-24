@@ -8002,6 +8002,14 @@ SMOKE_TESTS=(
   #       Kein fester Horch-Port: der gestellte Server nimmt Port 0, das
   #       Betriebssystem sucht einen freien — kollidieren kann er also nie.
   tests/report-failure-outdated.smoke.mjs
+  # ROTE PRUEFUNG IM KOPF (2329): Die Deploy-Failure-Meldung nennt die rote
+  #       Pruefung in einem eigenen Feld, gelesen aus dem GANZEN Protokoll —
+  #       fuer Smoke (✗/FAIL), node --test (TAP), Playwright (Zusammenfassung
+  #       und globaler Fehler) und Phase 0 — und sagt „nicht ablesbar", wo sie
+  #       nichts findet. Anlass: 34 von 59 Meldungen trugen keine Fehler-Zeile.
+  #       Mutanten (2329): TAP-Muster entfernt → rot; Phase-2-Abschnitt ab dem
+  #       LETZTEN statt dem ersten Kopf (globaler Fehler steht davor) → rot.
+  tests/report-failure-befund.smoke.mjs
   # VOLLER GERAETESPEICHER (1445): Was bei vollem localStorage NICHT passieren
   #       darf. Gemessen wurde (1445b), dass ein volles Handy einem GESUNDEN
   #       Tablet Daten wegnimmt: der Verteiler las "steht in der Historie, fehlt

@@ -334,6 +334,11 @@ jobs:
           # (`curl -d @/tmp/issue.json`) an Forgejo schicken darf.
           REPORT_KENNUNG=$(python3 .forgejo/scripts/report-failure.py --kennung /tmp/core-flows-gate.log 2>/dev/null | tail -n 1)
           export REPORT_KENNUNG
+          # Dasselbe als Befund (2329): JEDE rote Pruefung mit Zusicherung, fuer
+          # das Feld ganz oben im Ticket und die Zaehlung in der Zentrale.
+          # Ohne Zeile liest die Melde-Stelle den Ausschnitt.
+          REPORT_BEFUND=$(python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log 2>/dev/null | tail -n 1)
+          export REPORT_BEFUND
           echo "→ Rote Prüfung: ${REPORT_KENNUNG:-(nicht aus dem Protokoll ablesbar)}"
           # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer.
           # Der Titel bleibt STABIL (keine Lauf-Nummer, kein Commit) — nur so
@@ -352,7 +357,7 @@ jobs:
               "Dieser Lauf hat nichts ausgeliefert: der geprüfte Stand geht nicht auf den "
               "Server. Dort liegt weiter der zuletzt ausgelieferte Stand — über diesen "
               "Workflow kommt nur, was ein grünes Gate geprüft hat; den Hand-Weg "
-              "`deploy-manual` prüft kein Gate. Welche Prüfung rot ist, steht unten. "
+              "`deploy-manual` prüft kein Gate. Welche Prüfung rot ist, steht ganz oben. "
               "Bitte beheben und neu pushen; danach deployt der Push automatisch.\n\n"
               "**Test-Ausgabe (Ende):**\n\n"
               "```\n" + os.environ.get('TEST_LOG', '(kein Log)') + "\n```\n"
