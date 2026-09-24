@@ -9,6 +9,9 @@
 //      from the SOURCE, not from a list here: a literal that is a row of the
 //      table, or one of the two named forwarding parameters. A new tag literal
 //      without a row goes red here too (tsx does not type-check).
+//   1c inside the manager, every data-channel send sends the primitive's
+//      result — the half the lint bolt (2148j) cannot see, because it allows
+//      the whole file.
 //   2  the table and the union are the same set: every tag of `WireTag` has a
 //      row, every row is a tag or an alias, and every row is used by a call
 //      site — a stale row would be an answer for a send that does not exist.
@@ -148,6 +151,34 @@ const used = new Set();
   }
   ok(used.has("untagged:message") && used.has("untagged:group-message") && used.has("file:group") && used.has("file:resume"),
      "anchor: the four aliases are found at their call sites");
+}
+
+// ── 1c: inside the manager, every channel send sends a sealed frame ────────
+//
+// The lint bolt (2148j) keeps `….channel.send(` out of every other module;
+// inside `p2p-manager.ts` it cannot tell a sealed frame from a raw one. Here:
+// the argument of every data-channel send is the primitive's result — inline,
+// or a variable assigned from it a few lines above. A raw send would go past
+// the wire-tag table without a row.
+{
+  const lines = manager.split("\n");
+  const sendRe = /\b(?:[A-Za-z_$][\w$]*\.channel|ch!)\.send\(/g;
+  let seen = 0;
+  const raw = [];
+  lines.forEach((line, i) => {
+    for (let m; (m = sendRe.exec(line)); ) {
+      seen++;
+      const open = lines.slice(0, i).join("\n").length + (i > 0 ? 1 : 0) + m.index + m[0].length - 1;
+      const arg = argsAt(manager, open)[0] ?? "";
+      if (/await this\.encryptFor(Conn|Relay)\(/.test(arg)) continue;
+      const id = /^[A-Za-z_$][\w$]*$/.test(arg) ? arg : null;
+      const assigned = id && lines.slice(Math.max(0, i - 40), i + 1)
+        .some((l) => new RegExp(`\\b${id}\\s*=\\s*await this\\.encryptFor(Conn|Relay)\\(`).test(l));
+      if (!assigned) raw.push(`line ${i + 1}: ${line.trim().slice(0, 90)}`);
+    }
+  });
+  ok(seen >= 70, `anchor: the manager's data-channel sends are found (${seen})`);
+  ok(raw.length === 0, `every data-channel send in the manager sends a frame sealed by the primitive (${raw.join(" | ") || "no raw send"})`);
 }
 
 // ── 2: table, union and call sites are the same set ────────────────────────

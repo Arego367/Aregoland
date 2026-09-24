@@ -41,6 +41,117 @@ const gitignored = fs
     return negated ? `!${pattern}` : pattern;
   });
 
+/**
+ * THE SEND BOLTS (2148j, slice S2 of the door form 2148h).
+ *
+ * Every way out of this app has to answer „what if the other side is
+ * offline?" and „when does the trying end?" (2148). The wire-tag table
+ * (`src/app/lib/outbound-p2p.ts`) holds that for every p2p send — but only for
+ * a send that goes through the primitive of the `P2PManager`. These three
+ * rules hold that nothing starts sending BESIDE the known modules: a module
+ * that is not listed below cannot open a data channel, cannot open a socket,
+ * and cannot call our server. Whoever needs one lands in the list with a
+ * reason. By module, not by call site (2148j).
+ *
+ * Three rules and not one `no-restricted-syntax`: a flat-config block that
+ * lists exceptions REPLACES a rule's options, so one shared rule would let an
+ * exception for one bolt switch off the other two — and the storage bolt with
+ * them.
+ */
+const GLOBAL_OBJECTS = new Set(["window", "globalThis", "self"]);
+
+/** `window.x`, `globalThis.x`, `self.x`, also with `["x"]`. */
+function isGlobalMember(node, name) {
+  if (node?.type !== "MemberExpression") return false;
+  const prop = node.computed
+    ? node.property.type === "Literal" && node.property.value === name
+    : node.property.type === "Identifier" && node.property.name === name;
+  return prop && node.object.type === "Identifier" && GLOBAL_OBJECTS.has(node.object.name);
+}
+
+/**
+ * Reports every reference to a global that no local declaration shadows. Both
+ * places count: a configured global (`globals.browser`) is a variable of the
+ * global scope, an unconfigured one stays in `through`.
+ */
+function globalReferences(context, name, report) {
+  return {
+    "Program:exit"(program) {
+      const scope = context.sourceCode.getScope(program);
+      for (const ref of scope.set.get(name)?.references ?? []) report(ref.identifier);
+      for (const ref of scope.through) {
+        if (ref.identifier.name === name) report(ref.identifier);
+      }
+    },
+  };
+}
+
+const sendBolts = {
+  rules: {
+    "no-own-fetch": {
+      meta: { type: "problem", schema: [], messages: { m: "No request to a server from this module: `fetch` is allowed only in the modules listed in `eslint.config.js` (2148j), each with its reason. A module that starts sending on its own lands there with one line saying what it sends." } },
+      create(context) {
+        const report = (node) => context.report({ node, messageId: "m" });
+        return {
+          ...globalReferences(context, "fetch", report),
+          MemberExpression(node) { if (isGlobalMember(node, "fetch")) report(node); },
+        };
+      },
+    },
+    "no-own-websocket": {
+      meta: { type: "problem", schema: [], messages: { m: "No socket from this module: `new WebSocket` is allowed only in the modules listed in `eslint.config.js` (2148j), each with its reason." } },
+      create(context) {
+        return {
+          NewExpression(node) {
+            const c = node.callee;
+            if ((c.type === "Identifier" && c.name === "WebSocket") || isGlobalMember(c, "WebSocket")) {
+              context.report({ node, messageId: "m" });
+            }
+          },
+        };
+      },
+    },
+    "no-disable": {
+      meta: { type: "problem", schema: [], messages: { m: "A send bolt is not switched off at the call site: an exception belongs in the list in `eslint.config.js` with its reason (2148j). This covers a directive naming a `send/` rule, a blanket `eslint-disable`, and inline config for a `send/` rule." } },
+      create(context) {
+        return {
+          Program() {
+            for (const c of context.sourceCode.getAllComments()) {
+              const t = c.value.trim();
+              const d = /^eslint-disable(?:-next-line|-line)?(?:\s+([^]*))?$/.exec(t);
+              const rules = d ? (d[1] ?? "").split(/\s--\s/)[0].trim() : null;
+              const blanket = d && rules === "";
+              const namesBolt = (d && /(^|[\s,])send\//.test(rules)) || (/^eslint\s/.test(t) && /(^|[\s,])send\//.test(t));
+              if (blanket || namesBolt) context.report({ loc: c.loc, messageId: "m" });
+            }
+          },
+        };
+      },
+    },
+    "no-own-data-channel": {
+      meta: { type: "problem", schema: [], messages: { m: "No peer line from this module: `new RTCPeerConnection`, `createDataChannel`, `ondatachannel` and `….channel.send(` are allowed only in the modules listed in `eslint.config.js` (2148j). A p2p send goes through the `P2PManager` and its wire-tag table." } },
+      create(context) {
+        const report = (node) => context.report({ node, messageId: "m" });
+        const unwrap = (n) => (n?.type === "TSNonNullExpression" ? n.expression : n);
+        const named = (n, name) => n && !n.computed && n.property?.type === "Identifier" && n.property.name === name;
+        return {
+          NewExpression(node) {
+            const c = node.callee;
+            if ((c.type === "Identifier" && c.name === "RTCPeerConnection") || isGlobalMember(c, "RTCPeerConnection")) report(node);
+          },
+          CallExpression(node) {
+            const c = unwrap(node.callee);
+            if (c?.type !== "MemberExpression") return;
+            if (named(c, "createDataChannel")) report(node);
+            if (named(c, "send") && named(unwrap(c.object), "channel")) report(node);
+          },
+          MemberExpression(node) { if (named(node, "ondatachannel")) report(node); },
+        };
+      },
+    },
+  },
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -251,5 +362,142 @@ export default tseslint.config(
     rules: {
       "no-restricted-properties": "off",
     },
+  },
+  {
+    // ── The send bolts (2148j) — see `sendBolts` above ─────────────────────
+    files: ["src/**/*.{ts,tsx}"],
+    plugins: { send: sendBolts },
+    rules: {
+      "send/no-own-fetch": "error",
+      "send/no-own-websocket": "error",
+      "send/no-own-data-channel": "error",
+      "send/no-disable": "error",
+    },
+  },
+  {
+    // ── Allowed: the data channel (2148j) ───────────────────────────────────
+    // A p2p send to a person goes through the `P2PManager` primitive and its
+    // wire-tag table (`outbound-p2p.ts`); `tests/wire-tags.smoke.mjs` holds
+    // that every channel send inside the manager sends a sealed frame.
+    files: [
+      // The pair line: builds the channel, and every send way seals through the primitive.
+      "src/app/lib/p2p-manager.ts",
+      // The line between my own devices (device sync), not to another person.
+      "src/app/lib/device-sync-mesh.ts",
+      // A 1:1 call's media connection; it opens no data channel.
+      "src/app/lib/call-manager.ts",
+      // A house call's media connection; it opens no data channel.
+      "src/app/lib/space-call-manager.ts",
+    ],
+    rules: { "send/no-own-data-channel": "off" },
+  },
+  {
+    // ── Allowed: a socket of its own (2148j) ────────────────────────────────
+    files: [
+      // The one shared signaling line (rooms, relay, presence).
+      "src/app/lib/signaling-mux.ts",
+      // The main inbox line of this device.
+      "src/app/hooks/use-inbox-listener.ts",
+      // One short line per message to another device's inbox (`relayToInbox`).
+      "src/app/lib/inbox-relay.ts",
+      // The house line (space chat, version probe, join) and the house admin line.
+      "src/app/components/SpacesScreen.tsx",
+      // The line into a house room for MLS commits.
+      "src/app/lib/mls/commit-broadcast.ts",
+      // The house call's signaling line.
+      "src/app/lib/space-call-manager.ts",
+      // The house helper's subscribe line.
+      "src/app/lib/space-helper.ts",
+      // The unauthenticated line of a public calendar subscription.
+      "src/app/lib/calendar-subscription-socket.ts",
+    ],
+    rules: { "send/no-own-websocket": "off" },
+  },
+  {
+    // ── Allowed: requests to a server (2148j) ───────────────────────────────
+    // By module, not by call site. Most of these are requests from the person
+    // in front (P20/P14 answer there); a module that starts sending on its own
+    // lands here with one line saying what it sends.
+    files: [
+      // Wrappers around `fetch` itself: they pass requests on, they send nothing of their own.
+      "src/app/auth/device-lock.ts", // holds requests while the device is locked
+      "src/app/lib/bundle-integrity.ts", // checks the bundle's own files
+      "src/app/lib/diagnostics.ts", // the network probe counts requests
+      "src/sw.ts", // the service worker passes the page's requests on
+      // Identity and device of this account.
+      "src/app/App.tsx", // `/whoami` at start
+      "src/app/auth/account-deletion.ts", // `/account/delete`
+      "src/app/auth/crypto.ts", // `/attestation/challenge`
+      "src/app/auth/device-revocation.ts", // `/identity/revoke`, `/identity/revocation-check`
+      "src/app/auth/device-suspension.ts", // `/identity/suspend`, `…-check`, `…-clear`
+      "src/app/auth/device-trust.ts", // `/identity/confirm-device`
+      "src/app/auth/identity.ts", // `/identity/*`, `/eudi/*`
+      "src/app/auth/security-lock.ts", // `/version`
+      "src/app/auth/share.ts", // `/code` (pairing code)
+      "src/app/components/ProfileScreen.tsx", // `/whoami`
+      "src/app/components/QRCodeScreen.tsx", // `/whoami`
+      "src/app/components/settings/ShowThisDeviceCodePanel.tsx", // `/identity/unlink`
+      "src/app/lib/account-existence.ts", // `/whoami/<id>`
+      "src/app/lib/account-truth.ts", // `/whoami/<id>`
+      "src/app/lib/device-hold.ts", // `/identity/device-hold`, `/child-settings/device-holds`, `/whoami`
+      "src/app/lib/gdpr-export.ts", // `/account/export`
+      "src/app/lib/nest-pairing.ts", // `/code/<code>`
+      "src/app/lib/profiles.ts", // `/identity/separate`, `/identity/unlink`
+      "src/app/lib/version-sync.ts", // `/version`
+      "src/public-root.ts", // `/public-root`, `/public-space`
+      // Contacts, directory, blocks.
+      "src/app/components/AddContactScreen.tsx", // directory search
+      "src/app/lib/contact-bans.ts", // `/contact-ban`
+      "src/app/lib/contact-pairing.ts", // the contact order (`postWithRetry`)
+      "src/app/lib/contact-request-policy.ts", // `/contact-request-policy`
+      "src/app/lib/directory.ts", // `/directory`
+      "src/app/lib/soft-blocks.ts", // `/soft-block`
+      // Guardian and child settings.
+      "src/app/components/settings/FamilyTab.tsx", // `/child-settings/*`, `/child-unlink`, `/child-remove-*`
+      "src/app/lib/child-account-anchor.ts", // `/child-settings/account-anchor`
+      "src/app/lib/child-link-requests.ts", // `/child-link`
+      "src/app/lib/child-switches-send.ts", // `/child-settings`
+      "src/app/lib/contact-grants.ts", // `/child-settings/approve-contact`
+      "src/app/lib/fsk-actions.ts", // `/fsk/self-set`
+      "src/app/lib/guardian-settings-send.ts", // `/child-settings/update`
+      "src/app/lib/space-join-approval.ts", // `/child-settings/approve-space-join`
+      // Houses.
+      "src/app/components/PublicSpace.tsx", // `/public-space/<slug>` and its report
+      "src/app/components/SpacesScreen.tsx", // `/invite`, `/space-call/<id>/info`, `/public-space`
+      "src/app/lib/calendar-subscriptions.ts", // `/spaces/<id>/subscribe`, `…/calendar-broadcast`
+      "src/app/lib/sender-key-distribution.ts", // `/space-sender-key-share`
+      "src/app/lib/space-bans.ts", // `/space-ban`
+      "src/app/lib/space-download-publish.ts", // `/spaces/<id>/downloads-broadcast`
+      "src/app/lib/space-nodes.ts", // `/space-node`
+      "src/app/lib/space-site-publish.ts", // `/spaces/<id>/site-*`
+      "src/app/lib/space-truth.ts", // `/spaces/<id>/subscription`
+      "src/app/lib/spaces-api.ts", // the house API, `/space-sync` among it (its answer: 2149)
+      // Cloud, attachments, backup.
+      "src/app/components/BoundDownloadViewer.tsx", // a bound download
+      "src/app/lib/cloud-api.ts", // `/user-cloud-file/*`
+      "src/app/lib/cloud-backup-transfer.ts", // backup bytes to the configured bucket
+      "src/app/lib/cloud-oauth-pkce.ts", // the cloud provider's token endpoint
+      "src/app/lib/cloud-storage-adapter.ts", // the configured cloud provider
+      "src/app/lib/nest/nest-byte-transport.ts", // the own nest (`/nest/object`, `/nest/recovery`)
+      "src/app/lib/nest/nest-recovery.ts", // the own nest (`/nest/recovery`)
+      "src/app/lib/nest/nest-sync-bridge.ts", // the own nest (`/nest/sync`)
+      "src/app/lib/room-task-attachments.ts", // `/room-task-attachments/*` and the presigned bytes
+      "src/app/lib/space-cloud-api.ts", // `/space-cloud-file/*`
+      "src/app/lib/space-image-transfer.ts", // presigned house image bytes
+      // Push and wake.
+      "src/app/lib/reminder-sync.ts", // `/push/reminders`
+      "src/app/lib/signal/guardian-targets.ts", // `/call/guardian-targets`
+      "src/app/lib/signal/push-wakeup.ts", // `/push/*` (wake, call, accept, reject, cancel)
+      "src/app/lib/web-push.ts", // `/push/register`, `/push/vapid-public-key`
+      "src/app/lib/p2p-manager.ts", // `/turn-credentials`
+      // Support.
+      "src/app/components/ChatScreen.tsx", // `/support`
+      "src/app/components/SupportChatTab.tsx", // `/support/*`
+      "src/app/lib/supportTickets.ts", // `/support/replies`
+      // Outside our server, read only.
+      "src/app/lib/link-safety-lists.ts", // public phishing and malware domain lists
+      "src/app/lib/weather.ts", // Open-Meteo weather, air quality, marine, climate
+    ],
+    rules: { "send/no-own-fetch": "off" },
   },
 );
