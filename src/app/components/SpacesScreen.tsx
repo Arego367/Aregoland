@@ -350,6 +350,7 @@ import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/App
 import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
 import { writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
+import { withPickedFileMime } from "@/app/lib/picked-file-type";
 
 // 1171b: Long-Press-Handler für Chat-Nachrichten. `onContextMenu` deckt sowohl
 // den Desktop-Rechtsklick als auch das Long-Press-Gesto auf iOS/Android
@@ -7381,9 +7382,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const picked = e.target.files?.[0];
+    if (!picked) return;
     e.target.value = "";
+    // 2067j: an empty MIME from the Android picker is resolved from the
+    // extension — otherwise a video goes out with `fileMime: ""` and the
+    // recipient gets a plain file row instead of the video bubble. Resolved
+    // here, so the large-file confirmation carries the resolved file too.
+    const file = withPickedFileMime(picked);
     // 870: Das ist eine RÜCKFRAGE, keine Grenze — jede Größe geht durch. Sie
     // bleibt, weil eine mehrere Gigabyte große Datei den Kanal eine Weile
     // beschäftigt und man das versehentlich anstößt; „Trotzdem senden" schickt

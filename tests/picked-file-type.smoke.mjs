@@ -55,4 +55,11 @@ const kreis = readFileSync(new URL("../src/app/components/KreisScreen.tsx", impo
 const pick = kreis.slice(kreis.indexOf("const pickMedia"), kreis.indexOf("const pickMedia") + 800);
 assert.match(pick, /withPickedFileMime\(/, "moment pickMedia does not resolve the MIME");
 
+// Haus room chat (2067j): the same pick, the same resolve — before the
+// image/file decision, so the large-file confirmation gets the resolved file too.
+const spaces = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
+const spacesSelect = spaces.slice(spaces.indexOf("const handleFileSelect"), spaces.indexOf("const confirmLargeFile"));
+assert.match(spacesSelect, /const file = withPickedFileMime\(/, "Haus chat file select does not resolve the MIME");
+assert.ok(spacesSelect.indexOf("withPickedFileMime(") < spacesSelect.indexOf("setShowLargeFileWarning(file)"), "Haus chat resolves the MIME after the large-file branch");
+
 console.log("picked-file-type: ok");
