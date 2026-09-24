@@ -16,10 +16,11 @@ name: Abgleich von außen — wird ausgeliefert, was wir gebaut haben?
 # Deploy-Waechter: einer SSH-Messung kann der Besitzer der Maschine antworten,
 # was er will — und die Auslieferungs-Schicht saehe sie nicht.
 #
-# Kein neues Geheimnis noetig: gelesen wird oeffentlich, gemeldet mit dem
-# SUPPORT_BOT_TOKEN wie ueberall. Optional DEV_BASIC_AUTH ("nutzer:passwort"):
-# ist es gesetzt, wird auch dev.aregoland.eu selbst geprueft (dessen nginx-
-# Block); ohne bleibt es bei dist-dev/ ueber aregoland.eu.
+# Kein neues Repo-Geheimnis: gemeldet wird mit dem SUPPORT_BOT_TOKEN wie
+# ueberall. Den Zugang fuer dev.aregoland.eu (Basic-Auth) holt der Lauf vom
+# BAU-Server (`secrets/dev-basic-auth`, mit dem Deploy-Schluessel) — nie vom
+# App-Server, den er prueft (S9). Fehlt er, meldet der Abgleich dev. als
+# ungeprueft, statt still auf aregoland.eu auszuweichen (1396s).
 
 on:
   # Alle 20 Minuten Stufe 1; der Lauf um :02 nach jeder dritten vollen Stunde
@@ -55,11 +56,37 @@ jobs:
             .forgejo/scripts
             desktop/src-tauri/tauri.conf.json
 
+      # Kein dssh: der Abgleich wiederholt hier selbst (drei Versuche), und
+      # scheitert es ganz, wird daraus kein roter Lauf, sondern der Befund
+      # „dev. ungeprueft" im Skript.
+      - name: Zugang für dev. vom Bau-Server holen
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          for i in 1 2 3; do
+            ssh-keyscan -T 10 -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/keyscan.out 2>/dev/null || true
+            [ -s /tmp/keyscan.out ] && cat /tmp/keyscan.out >> ~/.ssh/known_hosts
+            zugang="$(timeout 60 ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+                       -o ConnectTimeout=20 -o BatchMode=yes \
+                       ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
+                       'cat /root/Aregoland/secrets/dev-basic-auth' 2>/dev/null || true)"
+            [ -n "$zugang" ] && break
+            sleep 10
+          done
+          rm -f ~/.ssh/deploy_key
+          if [ -n "$zugang" ]; then
+            echo "::add-mask::$zugang"
+            echo "DEV_BASIC_AUTH=$zugang" >> "$GITHUB_ENV"
+            echo "[abgleich] Zugang für dev. geholt."
+          else
+            echo "[abgleich] Zugang für dev. NICHT erhalten — dev. wird als ungeprüft gemeldet."
+          fi
+
       - name: Abgleichen und melden
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
-          DEV_BASIC_AUTH: ${{ secrets.DEV_BASIC_AUTH }}
           # Derselbe Zustand bleibt ein Ticket; ein anderer Befund ist eine
           # andere Kennung und macht ein neues auf (report-failure.py).
           REPORT_ONLY_NEW: '1'

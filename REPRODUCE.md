@@ -15,6 +15,20 @@ curl -s https://app.aregoland.eu/version.json
 * `bundleUrl` — that very archive, for download. Its SHA-256 is `hash`, and you can unpack
   it to compare file by file.
 
+Every build also ships `SHA256SUMS` — one SHA-256 per delivered file, in `sha256sum` format —
+and `SHA256SUMS.minisig`, a minisign signature made on our build server. The public key is
+`plugins.updater.pubkey` in `desktop/src-tauri/tauri.conf.json` (base64 of the key file):
+
+```
+curl -sO https://app.aregoland.eu/SHA256SUMS -O https://app.aregoland.eu/SHA256SUMS.minisig
+minisign -Vm SHA256SUMS -p aregoland.pub
+```
+
+The list is not part of `hash`, and a rebuild has no signing key, so your rebuild writes an
+unsigned `SHA256SUMS` of its own. Compared line by line, it differs from ours only at
+`version.json` (it carries the build time) and under `bundles/` (app only). Unlike `hash`,
+the per-file values do not depend on file modes or on which gzip you have.
+
 ## Tools
 
 | Tool | Version | Where it is pinned |

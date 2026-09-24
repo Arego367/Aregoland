@@ -27,7 +27,9 @@ ZWEI STUFEN, weil sie verschiedene Angriffe fangen:
 
 Aufruf:  delivery-check.py <issue.json> [--stufe 1|2|auto]
 Umgebung: REPO_API, FORGEJO_TOKEN (nur Lesen, fuer „laeuft gerade ein Deploy?"),
-          DEV_BASIC_AUTH (optional, "nutzer:passwort" fuer dev.aregoland.eu).
+          DEV_BASIC_AUTH ("nutzer:passwort" fuer dev.aregoland.eu; der Workflow
+          holt es vom Bau-Server, secrets/dev-basic-auth). Fehlt es, ist das ein
+          Befund — dev. gilt dann sichtbar als UNGEPRUEFT, nie still als geprueft.
 Rueckgabe 0; ob gemeldet wird, steht allein daran, ob <issue.json> geschrieben ist.
 """
 
@@ -59,15 +61,21 @@ FRISCH_S = 3600          # so lange nach dem Bau laeuft jeder Lauf als Stufe 2
 DEPLOY_FENSTER_S = 3 * 3600
 ZEIT_SPIEL_S = 2          # Sekunden-Aufloesung von Last-Modified
 
-# Wohin geschaut wird. `aregoland.eu` liefert dist-dev/ OHNE Anmeldung aus —
-# derselbe Ordner wie dev.aregoland.eu. Zwei Pfade biegt nginx dort mit
-# Absicht um (deploy/nginx/aregoland.conf): /index.html ist ein 301 in die App,
-# /sw.js ein Abmelde-Service-Worker. Die stehen in `auslassen`, sonst meldete
-# jeder Lauf zwei Abweichungen, die keine sind.
+# Wohin geschaut wird — jede Adresse, ueber die ein Bau-Ordner ausgeliefert
+# wird, mit ihrem EIGENEN nginx-Block (1396s): der Abgleich laeuft ja gerade
+# deshalb ueber HTTPS, damit die Auslieferungs-Schicht mitgeprueft ist.
+#   app    app.aregoland.eu  → dist-app/
+#   dev    dev.aregoland.eu  → dist-dev/, hinter Basic-Auth (`auth` = True:
+#          ohne Zugang kein Urteil, sondern ein Befund)
+#   haupt  aregoland.eu      → ebenfalls dist-dev/, oeffentlich. Zwei Pfade biegt
+#          nginx dort mit Absicht um (deploy/nginx/aregoland.conf): /index.html
+#          ist ein 301 in die App, /sw.js ein Abmelde-Service-Worker.
 ZIELE = [
     {"name": "app", "basis": "https://app.aregoland.eu", "auslassen": set(), "auth": None,
      "version": True},
-    {"name": "dev", "basis": "https://aregoland.eu", "auslassen": {"index.html", "sw.js"},
+    {"name": "dev", "basis": "https://dev.aregoland.eu", "auslassen": set(), "auth": True,
+     "version": True},
+    {"name": "haupt", "basis": "https://aregoland.eu", "auslassen": {"index.html", "sw.js"},
      "auth": None, "version": False},
 ]
 
@@ -284,8 +292,18 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
         erg["befunde"].append(("%s:%s" % (n, schluessel_), "**%s** (`%s`): %s" % (
             n, ziel["basis"], text)))
 
+    if ziel.get("auth") is True:
+        befund("ungeprueft", "**nicht geprüft** — der Zugang für die Basic-Auth fehlt "
+               "(`secrets/dev-basic-auth` auf dem Bau-Server nicht lesbar). Diese Adresse "
+               "gilt damit als ungeprüft, nicht als in Ordnung.")
+        return erg
     st, kopf, liste = holen(ziel, "SHA256SUMS")
     st_sig, _, sig = holen(ziel, "SHA256SUMS.minisig")
+    if st == 401:
+        befund("ungeprueft", "**nicht geprüft** — die Basic-Auth weist den Zugang ab (HTTP 401). "
+               "Stimmt `secrets/dev-basic-auth` auf dem Bau-Server noch mit "
+               "`/etc/nginx/.htpasswd-dev` überein?")
+        return erg
     if st is None:
         befund("unerreichbar", "gar keine Antwort — nicht prüfbar. Keine Antwort ist ein Nein.")
         return erg
@@ -451,14 +469,8 @@ def main():
     token = os.environ.get("FORGEJO_TOKEN") or ""
     root = melden.repo_root(api)
 
-    ziele = list(ZIELE)
     dev_auth = (os.environ.get("DEV_BASIC_AUTH") or "").strip()
-    if dev_auth:
-        ziele.append({"name": "dev.", "basis": "https://dev.aregoland.eu", "auslassen": set(),
-                      "auth": dev_auth, "version": True})
-    else:
-        print("[abgleich] DEV_BASIC_AUTH nicht gesetzt — dev.aregoland.eu selbst bleibt "
-              "ungeprüft; dist-dev/ wird über aregoland.eu geprüft.")
+    ziele = [dict(z, auth=(dev_auth or True)) if z.get("auth") is True else z for z in ZIELE]
 
     try:
         schluessel = schluessel_lesen()

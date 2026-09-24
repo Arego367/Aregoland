@@ -101,10 +101,44 @@ pruefe("der echte oeffentliche Schluessel aus tauri.conf.json ist lesbar",
 DIST = tempfile.mkdtemp()
 
 
+# Der gespielte dev.-Block: Basic-Auth wie `.htpasswd-dev`, und auf Wunsch ein
+# Einschub in text/html wie ein `sub_filter` — keine Datei wird dabei geaendert.
+DEV = {"zugang": None, "einschub": None}
+
+
 class Nginx(http.server.SimpleHTTPRequestHandler):
     """Wie `try_files $uri $uri/ /index.html`: Fehlendes wird zur App-Seite."""
     def __init__(self, *a, **k):
         super().__init__(*a, directory=DIST, **k)
+
+    def _auth_ok(self):
+        if DEV["zugang"] is None:
+            return True
+        soll = "Basic " + base64.b64encode(DEV["zugang"].encode()).decode()
+        if self.headers.get("Authorization") == soll:
+            return True
+        self.send_response(401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
+    def do_HEAD(self):
+        if self._auth_ok():
+            super().do_HEAD()
+
+    def do_GET(self):
+        if not self._auth_ok():
+            return
+        if DEV["einschub"] and self.path.split("?")[0] in ("/", "/index.html"):
+            leib = open(os.path.join(DIST, "index.html"), "rb").read().replace(
+                b"</script>", b"</script>" + DEV["einschub"], 1)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(leib)))
+            self.end_headers()
+            self.wfile.write(leib)
+            return
+        super().do_GET()
 
     def translate_path(self, path):
         echt = super().translate_path(path)
@@ -218,6 +252,28 @@ ZIEL["auslassen"] = set()
 pruefe("Stufe: 03:05 UTC → 2, 04:05 UTC → 1",
        w.stufe_waehlen("auto", w.datetime.datetime(2026, 9, 25, 3, 5)) == 2
        and w.stufe_waehlen("auto", w.datetime.datetime(2026, 9, 25, 4, 5)) == 1)
+
+# ── dev.: hinter Basic-Auth, eigener nginx-Block (1396s) ─────────────────────
+bauen()
+DEV["zugang"] = "dev:geheim"
+ZIEL["auth"] = True
+erg, b = lauf(1)
+pruefe("dev. ohne Zugang → sichtbar ungeprueft, nicht still in Ordnung", b == ["app:ungeprueft"])
+ZIEL["auth"] = "dev:falsch"
+erg, b = lauf(1)
+pruefe("dev. mit abgewiesenem Zugang (401) → ungeprueft gemeldet", b == ["app:ungeprueft"])
+ZIEL["auth"] = "dev:geheim"
+erg, b = lauf(2)
+pruefe("dev. mit Zugang, heile Auslieferung → nichts", b == [])
+DEV["einschub"] = b"<script src=//fremd.example/x.js></script>"
+erg, b = lauf(1)
+pruefe("Mutant im nginx-Block von dev. (Einschub, keine Datei geaendert) → gemeldet",
+       b == ["app:index.html"])
+DEV.update(zugang=None, einschub=None)
+ZIEL["auth"] = None
+
+pruefe("die echten Ziele: dev.aregoland.eu steht darin und braucht Zugang",
+       any(z["basis"] == "https://dev.aregoland.eu" and z["auth"] is True for z in w.ZIELE))
 
 server.shutdown()
 shutil.rmtree(DIST, ignore_errors=True)
