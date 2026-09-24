@@ -22,8 +22,21 @@
 // that a pattern search over source goes silently wrong at the next rebuild —
 // does not bite here: it bites against a check that REPLACES the schema
 // reading. This one does not, and it may not: it must run where
-// `better-sqlite3` is not installed (measured 18.09.2026: none of the ten
-// folders under /root/Aregoland-work has it) and without booting a server.
+// `better-sqlite3` is not installed, and without booting a server.
+//
+// WHERE THAT PACKAGE IS, because the first version of this sentence counted in
+// the wrong place and got it exactly backwards. It is NOT a root dependency and
+// never lies in the root `node_modules`: it is declared in
+// `signaling-server/package.json` and lives in `signaling-server/node_modules`.
+// A work folder is made without installing it there, so most folders lack it
+// and the few that have it were fitted out by hand — measured 24.09.2026, 66 of
+// the 70 folders under /root/Aregoland-work. That share moves with every folder
+// created or installed; what does not move is the reason under it. Booting the
+// real guard costs ~1.8 s (measured in /root/Aregoland, which does have the
+// package) and needs nothing else — so running it per folder would mean one
+// `pnpm install` in `signaling-server/` per folder, for a mistake that happens
+// monthly. That is the trade the CEO ruled on in 2100a, and the correction to
+// the number does not touch the ruling.
 //
 // WHY A STATIC READ IS ENOUGH FOR A SIGNAL — and where its errors go. This run
 // replays the DDL of `initDb()` in source order (CREATE / ADD COLUMN / DROP /
