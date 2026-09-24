@@ -103,11 +103,13 @@ export default function AccountEndedScreen() {
     window.location.reload();
   };
 
+  // `inset-visible`, not `inset-gate`: covering the banner row is for the S16
+  // locks alone, and this screen is not one — a listening notice stays seen.
   return (
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="inset-gate z-[55] bg-background overflow-y-auto focus:outline-none"
+      className="inset-visible z-[55] bg-background overflow-y-auto focus:outline-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby={emergency ? LOCK_EMERGENCY_TITLE_ID : "account-ended-title"}
