@@ -3938,8 +3938,13 @@ SMOKE_TESTS=(
   # POST /space-sync: the wall with no bundle (0 posts, outbox never gives up),
   # bundles learned while alive (death posted, opened, acknowledged, outbox
   # empty), one side only (the member's packet builds the founder's session,
-  # the answer is the death), member to member. Counter-probe: the founder's
-  # learned bundle taken away in case 2 -> 6 red. ~35 s, no browser.
+  # the answer is the death), member to member. Counter-probes, the mutant
+  # being the MISSING LEARNED BUNDLE and nothing else: founder's bundle of the
+  # member gone (case 2) -> 6 red; member's bundle of the founder gone (case 3)
+  # -> 5 red; member A's bundle of member B gone (case 4) -> 3 red. Control:
+  # the member's bundle of the founder gone in case 2 stays GREEN, correctly,
+  # because the founder's PreKey message builds the member's session. Only the
+  # sender needs the bundle. ~35 s, no browser.
   tests/space-death-delivery.smoke.mjs
   # ZURUECKGEHALTENE BEITRITTS-ZUSAGEN (Card 6.7) — die Kehrseite des
   # Empfangs-Riegels. Der Riegel nimmt eine `join_response` nur an, wenn die

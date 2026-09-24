@@ -44,6 +44,46 @@ globalThis.removeEventListener = () => {};
 globalThis.dispatchEvent = () => true;
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
+// 2096: IndexedDB stand-in. Without it every `sendSpaceSync` below ended in
+// `no_session` for the wrong reason: `indexedDB is not defined` inside the
+// encrypt, caught and turned into `null`. The checks read `no_session` as "got
+// past the lock, up to the encryption", and that stays true, but they never
+// stood on the wall they name. With a store the chain reaches
+// `establishSession` and stops there because no bundle was learned, which is the
+// real wall. Whether the death then ARRIVES once a bundle IS learned is not
+// measured here: that is `space-death-delivery.smoke.mjs`, device per process.
+const idbRows = new Map();
+const SEP = String.fromCharCode(0);
+const idbKey = (db, st, key) => `${db}${SEP}${st}${SEP}${String(key)}`;
+globalThis.indexedDB = {
+  open: (dbName) => {
+    const req = {};
+    queueMicrotask(() => {
+      const makeStore = (st) => ({
+        put: (value, key) => { idbRows.set(idbKey(dbName, st, key), value); return {}; },
+        get: (key) => {
+          const r = {};
+          queueMicrotask(() => { r.result = idbRows.get(idbKey(dbName, st, key)); r.onsuccess?.(); });
+          return r;
+        },
+        delete: (key) => { idbRows.delete(idbKey(dbName, st, key)); return {}; },
+      });
+      req.result = {
+        objectStoreNames: { contains: () => false },
+        createObjectStore: (st) => makeStore(st),
+        transaction: (st) => {
+          const tx = { objectStore: () => makeStore(st) };
+          queueMicrotask(() => tx.oncomplete?.());
+          return tx;
+        },
+      };
+      req.onupgradeneeded?.();
+      req.onsuccess?.();
+    });
+    return req;
+  },
+};
+
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
