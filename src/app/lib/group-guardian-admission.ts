@@ -47,8 +47,9 @@
 
 import { isAccountUnverified, isChildLocked } from "@/app/lib/child-lock";
 import { getVerwalter, isVerwalterConfirmedByServer } from "@/app/auth/identity";
-import { localKey, readLocalList, writeLocalList } from "@/app/lib/local-store";
+import { localKey, readLocal, readLocalList, writeLocalList } from "@/app/lib/local-store";
 import { clearRefusedGroupMoveByAnnounced } from "@/app/lib/group-move-refused";
+import { groupRemovedByMe } from "@/app/lib/group-removal";
 import { definePot, registerSyncPot, syncUpsert } from "@/app/lib/sync-engine";
 import type { WireMember } from "@/app/lib/group-founder-binding";
 import type { ShareableName } from "@/app/lib/shareable-name";
@@ -245,6 +246,9 @@ export function heldGroupInvitation(groupId: string): HeldGroupInvitation | null
 export function holdGroupInvitation(inv: HeldGroupInvitation): boolean {
   const rest = loadHeldGroupInvitations().filter((i) => i.groupId !== inv.groupId);
   const stored = writeLocalList(HELD_KEY, [...rest, inv]);
+  // 2170 (card 0.1.87): a fresh invitation to the same group is waiting again,
+  // so the row about the one that went through gives way to the waiting row.
+  if (stored) clearDoneGroupInvitation(inv.groupId);
   if (stored) announceHeld();
   return stored;
 }
@@ -302,7 +306,9 @@ export function dismissGroupInvitation(groupId: string): boolean {
   // Über den Trichter, wie jede Stelle, die eine gehaltene Einladung
   // ausmustert (1705s). Hier ist angewandt worden NICHTS — der Mensch räumt
   // weg, es entsteht keine Gruppe —, also fällt auch die Absage.
-  retireHeldGroupInvitation(groupId, null);
+  // 2170: and `attempted: false` — the person has just cleared the invitation
+  // away themselves, so no row about it comes back (card 0.1.87).
+  retireHeldGroupInvitation(groupId, null, { attempted: false });
   return true;
 }
 
@@ -354,14 +360,146 @@ export function undismissGroupInvitation(groupId: string): void {
  *    verbietet.
  *
  * Kein Signal verlässt dabei das Gerät (**P9**).
+ *
+ * `attempted` IS THE SECOND THING THE FUNNEL DECIDES (2170, card 0.1.87):
+ * whether `applyHeldGroupInvitation` really ran for this invitation. Three of
+ * the callers arrive with `applied === null`, and only the ones that TRIED want
+ * a row — an invitation that was applied and produced no group is over, and the
+ * waiting row turns into the row that says so ({@link noteDoneGroupInvitation}).
+ * One the person cleared away themselves (`dismissGroupInvitation`), or one the
+ * sender withdrew (`member_removed`), was never tried: a row there would hand
+ * the person a refusal of their own doing, or a failure where nothing failed.
+ * Left out, it is `false`: a caller that does not say it tried gets no row —
+ * the direction in which nobody is told something untrue.
+ *
+ * `false` = the row could not be stored. Then the held invitation STAYS, and so
+ * does the waiting row: dropping it anyway is exactly the silent disappearance
+ * this was built against (**P16**). The next attempt — the guardian's outbox
+ * delivering again, or the next drain — runs into the same answer and writes
+ * the row then.
  */
 export function retireHeldGroupInvitation(
   groupId: string,
   applied: { name: string } | null,
-): void {
-  if (!groupId) return;
+  opts: { attempted: boolean } = { attempted: false },
+): boolean {
+  if (!groupId) return false;
+  if (!applied && opts.attempted && !noteDoneGroupInvitation(groupId)) return false;
+  if (applied) clearDoneGroupInvitation(groupId);
   dropHeld(groupId);
   if (!applied) clearRefusedGroupMoveByAnnounced(groupId);
+  return true;
+}
+
+// ── Invitations that went through and produced no group (2170) ──────────────
+
+/**
+ * An invitation that was applied and produced no group — card 0.1.87.
+ *
+ * WHY THIS EXISTS. `applyHeldGroupInvitation` answers `null` in two cases: the
+ * founder proof no longer holds, or I removed this group myself and what was
+ * held is only a group message (1599). The funnel then drops the held
+ * invitation, and until 2170 everything the person could see about it went in
+ * the same move: the guardian really said yes, and the Kreis showed nothing
+ * at all. Very likely the state behind „ich bestätige die zwei
+ * Gruppen-Einladungen am Windows-Rechner und es passiert nichts" (1705) — a
+ * „does not work" without a reason, which **P14** forbids.
+ *
+ * ONE IDENTIFIER AND NOTHING ELSE — the shape of `RefusedGroupMove` (**A13**,
+ * **R6**). Not the held invitation: keeping it alive to carry a row would leave
+ * a stranger's group name, sender and member list lying on a child's device.
+ * So the row can name no group, ever, and that is structural — not read off
+ * `childLocked`.
+ *
+ * WHICH SENTENCE is not stored here either: {@link doneInvitationLine} reads it
+ * off what this device holds at the time of looking (0.1.80).
+ *
+ * WHEN IT GOES is keyed to the thing, and each clearing sits at the function
+ * that makes it true (**S12**): the group comes into being after all
+ * (`saveGroupMeta`, and the funnel with `applied`), a fresh invitation to the
+ * same group is held again ({@link holdGroupInvitation}), or the person clears
+ * the row ({@link dismissDoneGroupInvitation}). Otherwise it stands.
+ */
+export interface DoneGroupInvitation {
+  groupId: string;
+  /** When it went through (ms) — only for reading in the error case. */
+  at: number;
+}
+
+const DONE_KEY = localKey("aregoland_group_invitations_done", {
+  stays: "device",
+  why: "Was DIESES Gerät mit einer gehaltenen Einladung versucht hat und woraus keine Gruppe wurde — die Einladung kam nur an dieses Gerät, der Versuch lief nur hier.",
+});
+
+export function loadDoneGroupInvitations(): DoneGroupInvitation[] {
+  if (!readLocal(DONE_KEY)) return [];
+  return readLocalList<DoneGroupInvitation>(DONE_KEY)
+    .filter((d) => !!d && typeof d.groupId === "string" && !!d.groupId)
+    .map((d) => ({ groupId: d.groupId, at: typeof d.at === "number" && Number.isFinite(d.at) ? d.at : 0 }));
+}
+
+/** Only through the funnel — the one place that knows an invitation was tried. */
+function noteDoneGroupInvitation(groupId: string): boolean {
+  const list = loadDoneGroupInvitations();
+  if (list.some((d) => d.groupId === groupId)) return true;
+  if (!writeLocalList(DONE_KEY, [...list, { groupId, at: Date.now() }])) return false;
+  announceHeld();
+  return true;
+}
+
+/**
+ * The row goes because the thing it is about is over. Called from
+ * `saveGroupMeta` (the group came into being after all) and from the holding
+ * of a fresh invitation. The cheap exit matters: `saveGroupMeta` runs on every
+ * group write, and for almost everybody nothing is lying here.
+ */
+export function clearDoneGroupInvitation(groupId: string): void {
+  if (!groupId || !readLocal(DONE_KEY)) return;
+  const list = loadDoneGroupInvitations();
+  const rest = list.filter((d) => d.groupId !== groupId);
+  if (rest.length === list.length) return;
+  if (writeLocalList(DONE_KEY, rest)) announceHeld();
+}
+
+/**
+ * „Eintrag entfernen" — takes ONLY the row. The stored yes stays, so a proper
+ * invitation later applies without anybody being asked again; no signal leaves
+ * the device and the inviter learns nothing (**P9**). `false` = the store did
+ * not take it, and then the row stays standing and the screen says so.
+ */
+export function dismissDoneGroupInvitation(groupId: string): boolean {
+  if (!groupId) return false;
+  const list = loadDoneGroupInvitations();
+  const rest = list.filter((d) => d.groupId !== groupId);
+  if (rest.length === list.length) return true;
+  if (!writeLocalList(DONE_KEY, rest)) return false;
+  announceHeld();
+  return true;
+}
+
+/**
+ * WHICH of the four sentences stands under a row that went through — card
+ * 0.1.87. Decided here and not in the screen for the reason 2025g gave for
+ * {@link heldInvitationLine}: otherwise the sentence a person READS hangs on a
+ * condition no check run touches.
+ *
+ * BOTH AXES ARE READ OFF WHAT THIS DEVICE HOLDS AT THE TIME OF LOOKING, never
+ * off a stored cause, the trigger or the level (0.1.80). And they are read
+ * HERE, from the group identifier, so no caller can hand a naked `true` in:
+ *  - the opener off {@link isGroupAdmittedByGuardian} — written only behind a
+ *    checked guardian signature, or by the account's own sealed devices;
+ *  - the branch off the deletion note (`groupRemovedByMe`) — written only by
+ *    one's own removal. If it stands, „only a new invitation brings you back"
+ *    is true whichever `null` exit it was (`readmitGroup` needs a
+ *    `group_announce`).
+ * A shape nobody can stand in simply never fires; nothing was built for it.
+ */
+export function doneInvitationLine(groupId: string): string {
+  const removed = groupRemovedByMe(groupId);
+  if (isGroupAdmittedByGuardian(groupId)) {
+    return removed ? "kreis.guardianYesNoGroupRemoved" : "kreis.guardianYesNoGroupUnconfirmed";
+  }
+  return removed ? "kreis.inviteDoneNoGroupRemoved" : "kreis.inviteDoneNoGroupUnconfirmed";
 }
 
 /**

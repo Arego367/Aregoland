@@ -78,7 +78,7 @@ import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
-import { dismissGroupInvitation, groupAdmission, heldInvitationLine, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
+import { dismissDoneGroupInvitation, dismissGroupInvitation, doneInvitationLine, groupAdmission, heldInvitationLine, loadDoneGroupInvitations, loadHeldGroupCreations, loadHeldGroupInvitations, HELD_GROUP_CREATIONS_EVENT, HELD_GROUP_INVITATIONS_EVENT } from "@/app/lib/group-guardian-admission";
 import { groupInviteStatus, GROUP_INVITE_STATUS_EVENT } from "@/app/lib/group-invite-status";
 import { dropUncheckableInvitation, loadUncheckableInvitations, UNCHECKABLE_INVITES_EVENT } from "@/app/lib/group-invite-uncheckable";
 import { refusedGroupMoveFor, refusedGroupMoveLine, GROUP_MOVE_REFUSED_EVENT } from "@/app/lib/group-move-refused";
@@ -419,6 +419,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // Auch sie sind KEINE Gruppen. Vorher standen sie nirgends — beim Urteil
     // `guardian` wusste nur der Verwalter davon, beim Urteil `none` niemand.
     heldInvitations: loadHeldGroupInvitations(),
+    // 2170 (card 0.1.87): invitations that were applied and produced no group.
+    // One identifier each and nothing else — no name to show, ever.
+    doneInvitations: loadDoneGroupInvitations(),
     // 2038: Einladungen, die dieses Gerät nicht PRÜFEN konnte (Uhren-Versatz).
     // Auch sie sind keine Gruppen; bis 2038 stand hier gar nichts und die
     // Eingeladene erfuhr nie, dass jemand sie eingeladen hatte.
@@ -1684,6 +1687,42 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 </div>
               );
             })}
+            {/* 2170 (card 0.1.87): the same row, once the invitation went
+                through and no group came of it. It does not vanish — it
+                changes its sentence, below the live invitations, because what
+                still needs a decision stands above what is only explained.
+                Which of the four sentences is decided by `doneInvitationLine`
+                off what this device holds, never here and never off the level.
+                NO GROUP NAME, for everyone: the entry keeps nothing but the
+                identifier, so there is nothing to show — structural, not
+                `childLocked`. And a control, unlike 0.1.78/0.1.80: this row
+                hangs on no group one could remove, so without it it would
+                stand for ever (**P5**). It takes only the row (**P9**). */}
+            {snapshot.doneInvitations.map((done) => (
+              <div key={`done-${done.groupId}`} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
+                <div className="flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-fg">{t("kreis.inviteDonePlain")}</p>
+                    <p className="text-xs text-fg-muted mt-1">{t(doneInvitationLine(done.groupId))}</p>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0"
+                    aria-label={t("kreis.inviteDoneDismissAria")}
+                    aria-describedby={inviteDismissError === `done-${done.groupId}` ? `invite-done-dismiss-${done.groupId}` : undefined}
+                    onClick={() => {
+                      setInviteDismissError(dismissDoneGroupInvitation(done.groupId) ? null : `done-${done.groupId}`);
+                    }}
+                  >
+                    {t("kreis.inviteDoneDismiss")}
+                  </Button>
+                </div>
+                <InlineError id={`invite-done-dismiss-${done.groupId}`}>
+                  {inviteDismissError === `done-${done.groupId}` ? t("kreis.inviteDoneDismissFailed") : null}
+                </InlineError>
+              </div>
+            ))}
           </LiveRegion>
 
           {/* 2038 (Support #130, Card 0.1.68): Eine Einladung, die dieses Gerät

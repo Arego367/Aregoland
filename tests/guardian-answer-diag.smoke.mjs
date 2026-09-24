@@ -99,6 +99,7 @@ const freigabe = await import("../src/app/lib/group-join-approval.ts");
 const zulassung = await import("../src/app/lib/group-guardian-admission.ts");
 const grabsteine = await import("../src/app/lib/device-sync-tombstones.ts");
 const entfernung = await import("../src/app/lib/group-removal.ts");
+const gruppenSpeicher = await import("../src/app/lib/menschen-group-members.ts");
 const { resetLocalWriteState } = await import("../src/app/lib/local-store.ts");
 const { createChildActionHandlers } = await import("../src/app/hooks/use-child-actions.ts");
 
@@ -374,6 +375,75 @@ buehne(entfernung.groupRemovedByMe(GRUPPE), "the child really removed this group
 diag.clearProbe("guardian");
 await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
 ok(/\bapply_null\b/.test(text()), "2·apply_null the yes went through and NOTHING came of it — the likeliest shape of the report");
+
+// ── 2170d: the row that says so (card 0.1.87) ─────────────────────────────
+//
+// Started in the state the finding names — held invitation, genuine signed
+// yes, apply `null` — and the WHOLE end state asserted: the waiting row gone,
+// the row that went through standing, its sentence read off the holdings, no
+// name in it, the ack still out, nothing held.
+{
+  const erledigt = zulassung.loadDoneGroupInvitations();
+  ok(erledigt.length === 1 && erledigt[0].groupId === GRUPPE, "2d·a the invitation that went through leaves ONE row behind");
+  ok(zulassung.loadHeldGroupInvitations().length === 0, "2d·b and the waiting row is gone — the row changed its sentence, it did not double");
+  ok(JSON.stringify(erledigt).split(",").length <= 2 && !JSON.stringify(erledigt).includes(GEHEIM_GRUPPE)
+     && !JSON.stringify(erledigt).includes(GEHEIM_NAME) && !JSON.stringify(erledigt).includes(EVA.deviceId),
+     "2d·c the entry keeps the identifier and nothing else — no group name, no sender (R6)");
+  ok(zulassung.doneInvitationLine(GRUPPE) === "kreis.guardianYesNoGroupRemoved",
+     "2d·d a held yes plus a deletion note reads „Das Ja ist gekommen … Diese Gruppe hast du entfernt“");
+  ok(/\backed\b/.test(text()) && !/\bnot_acked\b/.test(text()), "2d·e and the yes is still acknowledged on this path");
+  const t2d = text();
+  ok(!t2d.includes(GEHEIM_GRUPPE) && !t2d.includes(GEHEIM_NAME) && !t2d.includes(GRUPPE) && !t2d.includes(EVA.deviceId),
+     "2d·f the diagnosis carries no name, no group name, no identifier (R2, S2)");
+  // The branch is read off the holding at the time of looking: the note falls
+  // (another device of my own readmitted it), the sentence follows.
+  entfernung.readmitGroup(GRUPPE);
+  ok(zulassung.doneInvitationLine(GRUPPE) === "kreis.guardianYesNoGroupUnconfirmed",
+     "2d·g without the deletion note the sentence is the unconfirmed one — read off the device, not stored");
+  // Without a guardian's yes on this device the opener is the other one.
+  ok(zulassung.doneInvitationLine("group-" + "e".repeat(50)) === "kreis.inviteDoneNoGroupUnconfirmed",
+     "2d·h no yes held → „Auf diese Einladung musste niemand mehr antworten“");
+  // Goes when the thing goes: a fresh invitation to the same group.
+  einladungHalten();
+  ok(zulassung.loadDoneGroupInvitations().length === 0, "2d·i a fresh invitation to the same group takes the row away");
+  ok(zulassung.loadHeldGroupInvitations().length === 1, "2d·j and the waiting row stands in its place");
+}
+
+// ── 2170d: the row goes when the group comes into being after all ─────────
+alsMia();
+einladungHalten({ fromInvitation: false });
+grabsteine.markTombstone(entfernung.GROUP_POT, GRUPPE, Date.now());
+await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
+buehne(zulassung.loadDoneGroupInvitations().length === 1, "the row stands before the group comes");
+entfernung.readmitGroup(GRUPPE);
+gruppenSpeicher.saveGroupMeta({ id: GRUPPE, name: "x", avatar: "", createdAt: new Date().toISOString() });
+ok(zulassung.loadDoneGroupInvitations().length === 0, "2d·k the group came into being after all → the row goes");
+
+// ── 2170d: „Eintrag entfernen“ takes only the row ─────────────────────────
+alsMia();
+einladungHalten({ fromInvitation: false });
+grabsteine.markTombstone(entfernung.GROUP_POT, GRUPPE, Date.now());
+await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
+ok(zulassung.dismissDoneGroupInvitation(GRUPPE) === true, "2d·l the row can be cleared");
+ok(zulassung.loadDoneGroupInvitations().length === 0, "2d·m and it is gone");
+ok(zulassung.isGroupAdmittedByGuardian(GRUPPE), "2d·n and the stored yes stays");
+
+// ── 2170d: clearing a WAITING invitation away produces no row ─────────────
+alsMia();
+einladungHalten();
+ok(zulassung.dismissGroupInvitation(GRUPPE) === true, "2d·o anchor: the waiting invitation is cleared away");
+ok(zulassung.loadDoneGroupInvitations().length === 0, "2d·p and no row comes back for what the person removed themselves");
+
+// ── 2170d: the row cannot be stored → the waiting invitation STAYS (P16) ──
+alsMia();
+einladungHalten({ fromInvitation: false });
+grabsteine.markTombstone(entfernung.GROUP_POT, GRUPPE, Date.now());
+diag.clearProbe("guardian");
+verweigert = "aregoland_group_invitations_done";
+await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
+verweigert = null;
+ok(zulassung.loadHeldGroupInvitations().length === 1, "2d·q a row that does not hold does not drop the waiting invitation");
+ok(/\bnot_acked\b/.test(text()), "2d·r and the yes is not acknowledged, so the guardian's outbox delivers again");
 
 // ── applied + acked: the whole way through ─────────────────────────────────
 alsMia();

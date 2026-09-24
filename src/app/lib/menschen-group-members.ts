@@ -32,7 +32,7 @@ import {
 import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { registerSyncPot, syncUpsert, syncRemove, definePot, deferIncomingEntry } from "@/app/lib/sync-engine";
-import { initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { clearDoneGroupInvitation, initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
@@ -409,6 +409,10 @@ export function saveGroupMeta(meta: GroupMeta): void {
     updatedAt: new Date().toISOString(),
   };
   writeAllMeta(all);
+  // 2170 (card 0.1.87): the group came into being after all, on whichever of
+  // the five ways — so a row saying an invitation to it produced none is over.
+  // Here at the write and not at the callers, for the reason above (**S12**).
+  clearDoneGroupInvitation(meta.id);
   dispatchChanged(meta.id);
   broadcastGroup(meta.id);
 }

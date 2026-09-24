@@ -194,7 +194,10 @@ export async function drainHeldGroupInvitations(
     // the difference between the two cases is exactly what it reads off
     // `result`: a proof that no longer holds produces no group, so the row
     // about the announcement has nothing left to point at.
-    retireHeldGroupInvitation(inv.groupId, result);
+    // 2170/2198 (card 0.1.87): TRIED, so a `null` leaves the row that says
+    // it went through and no group came of it. The opener is read off whether
+    // a guardian's yes is held here, never off this road.
+    if (!retireHeldGroupInvitation(inv.groupId, result, { attempted: true })) continue;
     // Und der Weggeräumt-Vermerk mit: die Einladung ist durch, es gibt nichts
     // mehr fernzuhalten. Stünde er weiter da, hielte er nur noch Platz.
     undismissGroupInvitation(inv.groupId);

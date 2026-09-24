@@ -2065,15 +2065,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // about the announcement standing (it now reads „a second group stands
       // beside it" — what the previous shape promised a yes would do); a yes
       // whose invitation no longer applies takes it with it.
-      retireHeldGroupInvitation(groupId, applied);
+      // 2170 (card 0.1.87): and it was TRIED — so a `null` here turns the
+      // waiting row into the row that says the yes came and no group did.
+      retireHeldGroupInvitation(groupId, applied, { attempted: true });
       if (applied) {
         logGuardianAnswerIn(SORTE, 'applied');
         setChatListVersion((v) => v + 1);
         showFlashToast(`${guardianDid(parentId)} zugestimmt — du bist jetzt in der Gruppe „${applied.name}".`, 'green', { durationMs: 5000 });
       } else {
-        // The invitation was held but produced no group. Nothing at all is
-        // shown for this, by decision — and a person who reports „nothing
-        // happens" is very likely standing exactly here.
+        // The invitation was held but produced no group. Until 2170 nothing at
+        // all was shown for it — and a person who reports „nothing happens" is
+        // very likely standing exactly here. Now the Kreis row says so and who
+        // can resolve it (card 0.1.87, `doneInvitationLine`); no toast, it is
+        // no refusal on a press.
         logGuardianAnswerIn(SORTE, 'apply_null');
       }
     } else {
