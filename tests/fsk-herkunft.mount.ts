@@ -46,7 +46,12 @@ export async function mountFskHerkunft(satz: FskSatz): Promise<void> {
     eudiHash: satz.eudiHash ?? null,
   }));
 
-  document.getElementById('root')?.remove();
+  // Hidden, not removed — a removed `#root` races the boot's `createRoot` and
+  // wakes the start dead-man over this rig (2307a, `fsk-guardian-ask.mount.ts`).
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
   const host = document.createElement('div');
   host.id = 'fsk-herkunft-host';
   host.style.position = 'fixed';

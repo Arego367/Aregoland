@@ -50,12 +50,18 @@ export async function mountFskSeite(mitVerwalter: boolean): Promise<void> {
     method: mitVerwalter ? 'parent' : 'self',
   }));
 
-  // Die App selbst ist unter `#root` schon hochgefahren (der Test ruft `/` auf,
-  // damit Vite die Module ausliefert). Bliebe sie stehen, läge dieser Prüfstand
-  // UNTER ihr — Playwright fand die Karte, konnte sie aber nicht anklicken:
-  // „element is outside of the viewport", und zwar dauerhaft, weil der Rumpf
-  // nicht scrollt. Sie kommt darum weg, bevor hier etwas gemountet wird.
-  document.getElementById('root')?.remove();
+  // The app itself is booting under `#root` (the test calls `/` so that Vite
+  // serves the modules). Left visible, this rig would lie UNDER it — Playwright
+  // found the card but could not click it („element is outside of the
+  // viewport"). So it is hidden, NOT removed, like every other mount helper:
+  // `page.goto` returns before the boot has rendered, and a removed `#root`
+  // made its `createRoot` throw — the 8 s dead-man in `main-app.tsx` then put
+  // „Der Start ist nicht fertig geworden" over this rig and the first click
+  // timed out (2307a, one run in three). Hidden, the boot finishes unseen.
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
 
   const host = document.createElement('div');
   host.id = 'fsk-seite-host';
