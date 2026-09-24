@@ -371,21 +371,25 @@ export async function commitRemoveMembers(args: {
   };
 }
 
-/** Verarbeitet einen empfangenen Commit (eigene Echos werden vor Aufruf
- *  ausgefiltert — wir tracken sie über `senderRegistrationId !== eigenes`).
+/** Processes a received commit (own echoes are filtered out before the call —
+ *  tracked via `senderRegistrationId !== own`).
  *
- *  596c — Self-Removal-Erkennung: Wird DIESES Gerät per Remove-Commit aus der
- *  Gruppe geworfen (586be Forward-Secrecy-Pfad), kann es die neue Epoch nicht
- *  ableiten — ts-mls würfe im Tree-Update („No overlap between provided private
- *  keys and update path"). Blind in diesen Throw zu laufen wäre falsch: der
- *  Empfänger-Hook deutete ihn als Epoch-Lücke und liefe in eine endlose
- *  596b-Resync-Schleife (die das eigene Leaf via External-Commit sogar wieder
- *  einfügen würde). Darum prüfen wir die ENTschlüsselten Proposals über den
- *  processPrivateMessage-Callback — er feuert NACH dem Decrypt, aber VOR dem
- *  werfenden Tree-Update. Trifft ein Remove-Proposal genau das eigene Leaf
- *  (`state.privatePath.leafIndex`), brechen wir über „reject" sauber ab (kein
- *  Throw, die tote Epoch wird ohnehin nicht angewandt) und melden
- *  `{ selfRemoved: true }`. Removes ANDERER Mitglieder laufen normal durch. */
+ *  596c — self-removal detection: if THIS device is thrown out by a Remove
+ *  commit (the 586be forward-secrecy path), it cannot derive the new epoch.
+ *  Whatever ts-mls does with that commit must not reach the receiver hook as an
+ *  error: the hook would read a throw as an epoch gap and run into an endless
+ *  596b resync loop (which would even re-insert the own leaf via External
+ *  Commit). So the DECRYPTED proposals are checked in the processPrivateMessage
+ *  callback — it fires after the decrypt, before the tree update. If a Remove
+ *  proposal hits exactly the own leaf (`state.privatePath.leafIndex`), we abort
+ *  cleanly via "reject" (no throw, the dead epoch is not applied) and report
+ *  `{ selfRemoved: true }`. Removes of OTHER members pass normally.
+ *
+ *  Measured with ts-mls 1.6.2 (1321b): without the callback the commit does not
+ *  throw but is applied and yields `groupActiveState.kind === 'removedFromGroup'`
+ *  — which the check further down catches. The two bolts carry the same
+ *  property independently; tests/mls.self-removal-teardown.smoke.mjs goes red
+ *  only when both are gone. */
 export async function applyIncomingCommit(args: {
   spaceId: string;
   registrationId: number;
@@ -473,37 +477,37 @@ export async function createResyncGroupInfo(args: {
   return { groupInfo: bytesToBase64(bytes), epoch: Number(loaded.state.groupContext.epoch) };
 }
 
-/** 596b — Anfrager-Seite des Epoch-Resyncs: schließt mit einem fremden
- *  GroupInfo (öffentlicher RatchetTree + external_pub) wieder auf, nachdem ein
- *  Commit verpasst wurde. Über `joinGroupExternal(resync: true)` (RFC 9420
- *  §12.4.3.2): die Lib findet das EIGENE alte Leaf am stabilen
- *  signaturePublicKey, entfernt es und fügt ein frisches per External-Init-
- *  Commit hinzu. Das eigene Leaf wandert dabei auf einen neuen Schlüssel-Pfad —
- *  der gelieferte Commit muss an die Raum-Mitglieder broadcastet werden, damit
- *  alle die neue Epoch übernehmen.
+/** 596b — requesting side of the epoch resync: catches up with a foreign
+ *  GroupInfo (public RatchetTree + external_pub) after a commit was missed. Via
+ *  `joinGroupExternal(resync: true)` (RFC 9420 §12.4.3.2): the library finds the
+ *  OWN old leaf at the stable signaturePublicKey, removes it and adds a fresh
+ *  one by External-Init commit. The own leaf moves to a new key path — the
+ *  returned commit must be broadcast to the room members so that all of them
+ *  take over the new epoch.
  *
- *  Der signaturePrivateKey kommt aus dem geladenen State (er rotiert nie — es ist
- *  die dauerhafte MLS-Geräte-Identität, identisch zu dem im alten Leaf
- *  hinterlegten Public). Die init/hpke-Privathälften des ursprünglichen
- *  KeyPackage sind beim Bootstrap/Join längst verbraucht (takePrivatePackage),
- *  werden für den External-Commit aber auch nicht gebraucht: joinGroupExternal
- *  würfelt den neuen Pfad-Schlüssel selbst und nutzt vom übergebenen Private nur
- *  den signaturePrivateKey zum Signieren.
+ *  The signaturePrivateKey comes from the loaded state (it never rotates — it is
+ *  the permanent MLS device identity, identical to the public one in the old
+ *  leaf). The init/hpke private halves of the original KeyPackage were consumed
+ *  long ago at bootstrap/join (takePrivatePackage), and the External Commit does
+ *  not need them: joinGroupExternal rolls the new path key itself and uses only
+ *  the signaturePrivateKey from the private keys passed in.
  *
- *  596d — Self-Removal im Resync-Pfad: Wurde DIESES Gerät während einer
- *  Epoch-Lücke per Remove-Commit entfernt (offline über den eigenen Remove
- *  hinaus, sodass die Lücke statt in den 596c-Live-Pfad in diesen Resync läuft),
- *  fehlt sein Leaf im angebotenen RatchetTree. joinGroupExternal(resync) erkennt
- *  das NICHT — es findet kein altes Leaf am signaturePublicKey (formerLeafIndex
- *  unbekannt) und fügt per External-Init ein FRISCHES Leaf ein: das entfernte
- *  Gerät träte unbemerkt wieder bei und broadcastete diesen Commit — das bräche
- *  die Forward Secrecy aus 586be (das Remove soll endgültig sein). Darum prüfen
- *  wir VOR dem Rejoin, ob das eigene Leaf noch im Tree steht. Fehlt es → man
- *  wurde entfernt → `{ selfRemoved: true }` statt Rejoin (der Hook räumt dann
- *  Record + Subscriber ab, genau wie im Live-Pfad 596c).
+ *  596d — self-removal in the resync path: if THIS device was removed by a
+ *  Remove commit during an epoch gap (offline beyond its own remove, so the gap
+ *  runs into this resync instead of the 596c live path), its leaf is missing from
+ *  the offered RatchetTree. joinGroupExternal(resync) does NOT handle that: it
+ *  finds no old leaf at the signaturePublicKey and carries on with leaf index -1.
+ *  Measured with ts-mls 1.6.2 (1321a): treemath.directPath then loops without
+ *  end — the call never returns and its memory grows. Another version could
+ *  instead insert a FRESH leaf, and the removed device would rejoin unnoticed and
+ *  broadcast that commit, breaking the forward secrecy from 586be (the remove is
+ *  meant to be final). Either way the answer must come from here, so we check
+ *  BEFORE the rejoin whether the own leaf is still in the tree. Missing → this
+ *  device was removed → `{ selfRemoved: true }` instead of a rejoin (the hook
+ *  then tears down record + subscriber, exactly as in the 596c live path).
  *
- *  Liefert `null`, wenn kein lokaler State existiert, das GroupInfo nicht weiter
- *  ist als der eigene Stand (nichts nachzuholen), oder die Wire-Form nicht passt. */
+ *  Returns `null` if there is no local state, the GroupInfo is not ahead of the
+ *  own state (nothing to catch up), or the wire form does not fit. */
 export async function resyncFromGroupInfo(args: {
   spaceId: string;
   registrationId: number;

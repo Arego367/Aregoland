@@ -1,204 +1,95 @@
-// Aufgabe 596c — Smoke-Test fuer den MLS-Self-Removal-Teardown.
+// 596c — MLS self-removal teardown, driven through the real group-manager.ts
+// (1321).
 //
-// Verifiziert die Erkennungs-Logik hinter applyIncomingCommit (group-manager.ts):
-// Wird DIESES Geraet per Remove-Commit aus der Gruppe geworfen, kann es die neue
-// Epoch nicht ableiten — ts-mls wuerfe erst im Tree-Update ("No overlap between
-// provided private keys and update path"). Statt blind in diesen Throw zu laufen
-// (und ihn als Epoch-Luecke zu deuten → 596b-Resync-Schleife) prueft
-// applyIncomingCommit die ENTschluesselten Proposals ueber den
-// processPrivateMessage-Callback und bricht bei einem Remove des eigenen Leafs
-// sauber ab ("reject", kein Throw) → meldet selfRemoved.
+// The promise: when THIS device is thrown out by a Remove commit it receives
+// live, applyIncomingCommit reports `{ selfRemoved: true }` — it neither throws
+// (the receiver hook would read a throw as an epoch gap and loop in the 596b
+// resync) nor persists the dead state (the old 596c bug kept the subscriber open
+// forever). A Remove of ANOTHER member is applied normally.
 //
-//   1) Founder (Alice) startet die Gruppe, addet Bob und Clara (3 Leaves).
-//   2) Alice entfernt Bob per Remove-Proposal-Commit.
-//   3) Bob verarbeitet den Remove-Commit OHNE Callback → ts-mls wendet ihn an
-//      und liefert einen `groupActiveState: 'removedFromGroup'`-State zurueck
-//      (das alte Verhalten persistierte genau diesen TOTEN State und hielt den
-//      Subscriber endlos offen — der 596c-Bug).
-//   4) Bob verarbeitet denselben Commit MIT dem Self-Removal-Callback → der
-//      Callback erkennt das Remove seines eigenen Leafs (privatePath.leafIndex),
-//      gibt "reject" zurueck, processPrivateMessage kehrt OHNE Throw zurueck,
-//      selfRemoved === true.
-//   5) Clara (verbleibendes Mitglied) verarbeitet denselben Commit MIT
-//      demselben Callback → das Remove trifft NICHT ihr Leaf, der Callback gibt
-//      "accept", der Commit wird normal angewandt (Epoch steigt), selfRemoved
-//      bleibt false. → Sauber abgegrenzt: nur das wirklich entfernte Geraet
-//      raeumt ab, Removes ANDERER lassen das Mitglied unangetastet.
+// 1321: this test used to REBUILD the processPrivateMessage callback on the
+// library — defusing the detection in applyIncomingCommit left it green. Every
+// step now runs through the exported module functions and the real persistence
+// path (IndexedDB stand-in from tests/mls-group-manager-harness.mjs):
 //
-// Laeuft als:  node tests/mls.self-removal-teardown.smoke.mjs
-// Node hat kein IndexedDB / localStorage — der Test prueft direkt die
-// ts-mls-API-Calls + die Callback-Logik (die Persistenz-Schicht und der
-// Hook-Teardown sind trivial und separat abgedeckt).
+//   1) Alice bootstraps, adds Bob, adds Clara; Bob applies the Clara add via
+//      applyIncomingCommit (so he is in sync — the live path, not the resync).
+//   2) Alice removes Bob via commitRemoveMembers.
+//   3) Bob applies it: no throw, `{ selfRemoved: true }`, his stored state is
+//      untouched (the dead epoch is not persisted).
+//   4) Clara applies the same commit: `{ epoch }` = Alice's new epoch, stored.
+//
+// Two bolts carry 3) in applyIncomingCommit, and the counter-checks show it:
+//   (a) the processPrivateMessage callback (`selfRemoved = true; return 'reject'`)
+//   (b) the belt-and-suspenders check on `groupActiveState.kind ===
+//       'removedFromGroup'` after the commit is applied.
+// With ts-mls 1.6.2 a removed member's commit is APPLIED (no throw) and yields
+// `removedFromGroup`, so each bolt alone still makes 3) hold — the property is
+// carried twice, and only taking both out removes it.
+//
+// Counter-checks run (1321b, 24.09.2026) against src/app/lib/mls/group-manager.ts:
+//   * (a) only: the callback's `selfRemoved = true; return 'reject';` replaced by
+//     nothing (`accept` for everything) → green; (b) catches it.
+//   * (b) only: the `removedFromGroup` check removed → green; (a) catches it.
+//   * (a) + (b): → 3) red: Bob gets `{ epoch }` back and his dead state is
+//     persisted. exit 1.
+//   * the callback's leaf comparison pointed at the wrong leaf (`=== myLeafIndex`
+//     → `!== myLeafIndex`) → 4) red: Clara is reported as removed. exit 1.
+//   Restored → green.
+//
+// Run:  npx tsx tests/mls.self-removal-teardown.smoke.mjs
 
 import {
-  createCommit,
-  createGroup,
-  joinGroup,
-  processPrivateMessage,
-  getCiphersuiteImpl,
-  getCiphersuiteFromName,
-  defaultCapabilities,
-  defaultLifetime,
-  emptyPskIndex,
-  generateKeyPackage,
-  encodeMlsMessage,
-  decodeMlsMessage,
-} from 'ts-mls';
+  gm, makeDevice, bootstrap, addAndJoin, bytesToBase64, loadMlsGroupRecord, makeExpect,
+} from './mls-group-manager-harness.mjs';
 
-let failed = false;
-const expect = (label, actual, expected) => {
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
-  if (a !== e) {
-    console.error(`X ${label}\n  erwartet: ${e}\n  bekommen: ${a}`);
-    failed = true;
-  } else {
-    console.log(`OK ${label}`);
-  }
-};
+const t = makeExpect();
+const { expect } = t;
+const SPACE = 'room-596c-test';
 
-const impl = await getCiphersuiteImpl(
-  getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
-);
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+const alice = await makeDevice('alice@aregoland', 3001);
+const bob = await makeDevice('bob@aregoland', 3002);
+const clara = await makeDevice('clara@aregoland', 3003);
 
-const mkKp = async (id) =>
-  generateKeyPackage(
-    { credentialType: 'basic', identity: enc.encode(id) },
-    defaultCapabilities(),
-    defaultLifetime,
-    [],
-    impl,
-  );
+// ── 1) Bootstrap + adds, Bob stays in sync ───────────────────────────────────
+await bootstrap(alice, SPACE);
+await addAndJoin(alice, bob, SPACE);
+const addClara = await addAndJoin(alice, clara, SPACE);
+const bobSync = await gm.applyIncomingCommit({
+  spaceId: SPACE, registrationId: bob.registrationId, encodedMessage: addClara.commit,
+});
+expect('setup: Bob applies the Clara add and is in sync', bobSync, { epoch: addClara.newEpoch });
 
-const addCommit = async (state, kpPublic) => {
-  const wire = encodeMlsMessage({ keyPackage: kpPublic, wireformat: 'mls_key_package', version: 'mls10' });
-  const decoded = decodeMlsMessage(wire, 0)[0];
-  return createCommit(
-    { state, cipherSuite: impl },
-    { extraProposals: [{ proposalType: 'add', add: { keyPackage: decoded.keyPackage } }], ratchetTreeExtension: true },
-  );
-};
+// ── 2) Alice removes Bob ─────────────────────────────────────────────────────
+const removed = await gm.commitRemoveMembers({
+  spaceId: SPACE, registrationId: alice.registrationId, removeDeviceIds: ['bob@aregoland'],
+});
+expect('commitRemoveMembers removed exactly one leaf', removed?.removedCount, 1);
+const removeMsg = bytesToBase64(removed.commitBytes);
 
-const joinViaWelcome = async (welcome, kp) => {
-  const wire = encodeMlsMessage({ welcome, wireformat: 'mls_welcome', version: 'mls10' });
-  const decoded = decodeMlsMessage(wire, 0)[0];
-  return joinGroup(decoded.welcome, kp.publicPackage, kp.privatePackage, emptyPskIndex, impl);
-};
-
-// Spiegelt die deviceId→leafIndex-Logik aus group-manager.commitRemoveMembers.
-const leafIndexForIdentity = (state, identity) => {
-  const tree = state.ratchetTree;
-  for (let i = 0; i < tree.length; i++) {
-    const node = tree[i];
-    if (!node || typeof node !== 'object' || !('leaf' in node)) continue;
-    const cred = node.leaf?.credential;
-    if (cred?.credentialType !== 'basic' || !cred.identity) continue;
-    if (dec.decode(cred.identity) === identity) return i >> 1;
-  }
-  return -1;
-};
-
-// Exakt die Callback-Logik aus group-manager.applyIncomingCommit (596c):
-// `selfRemoved` wird gesetzt, sobald ein Remove-Proposal genau das eigene Leaf
-// (state.privatePath.leafIndex) trifft → "reject" bricht VOR dem werfenden
-// Tree-Update ab.
-const makeSelfRemovalCallback = (state, flag) => {
-  const myLeafIndex = Number(state.privatePath.leafIndex);
-  return (incoming) => {
-    if (incoming.kind === 'commit' && Number.isFinite(myLeafIndex)) {
-      for (const { proposal } of incoming.proposals) {
-        if (proposal.proposalType === 'remove' && Number(proposal.remove.removed) === myLeafIndex) {
-          flag.selfRemoved = true;
-          return 'reject';
-        }
-      }
-    }
-    return 'accept';
-  };
-};
-
-// ── 1) Bootstrap + Add Bob + Add Clara ────────────────────────────────────────
-const aliceKp = await mkKp('alice@aregoland');
-const bobKp = await mkKp('bob@aregoland');
-const claraKp = await mkKp('clara@aregoland');
-
-const groupId = enc.encode('aregoland-space:room-596c-test');
-let aliceGroup = await createGroup(groupId, aliceKp.publicPackage, aliceKp.privatePackage, [], impl);
-
-const addBob = await addCommit(aliceGroup, bobKp.publicPackage);
-aliceGroup = addBob.newState;
-let bobGroup = await joinViaWelcome(addBob.welcome, bobKp);
-
-const addClara = await addCommit(aliceGroup, claraKp.publicPackage);
-aliceGroup = addClara.newState;
-let claraGroup = await joinViaWelcome(addClara.welcome, claraKp);
-// Bob verarbeitet den Add(Clara)-Commit, damit er mit Alice in Sync bleibt.
-{
-  const wire = encodeMlsMessage(addClara.commit);
-  const decoded = decodeMlsMessage(wire, 0)[0];
-  bobGroup = (await processPrivateMessage(bobGroup, decoded.privateMessage, emptyPskIndex, impl)).newState;
-}
-expect('Setup: Alice & Bob & Clara in derselben Epoch',
-  [String(bobGroup.groupContext.epoch), String(claraGroup.groupContext.epoch)],
-  [String(aliceGroup.groupContext.epoch), String(aliceGroup.groupContext.epoch)]);
-
-// ── 2) Alice entfernt Bob per Remove-Commit ───────────────────────────────────
-const bobLeaf = leafIndexForIdentity(aliceGroup, 'bob@aregoland');
-expect('Bob-Leaf gefunden (Index > 0)', bobLeaf > 0, true);
-
-const removeBob = await createCommit(
-  { state: aliceGroup, cipherSuite: impl },
-  { extraProposals: [{ proposalType: 'remove', remove: { removed: bobLeaf } }], ratchetTreeExtension: true },
-);
-aliceGroup = removeBob.newState;
-
-const removeWire = encodeMlsMessage(removeBob.commit);
-const removeDecoded = decodeMlsMessage(removeWire, 0)[0];
-
-// ── 3) Bob OHNE Callback → toter removedFromGroup-State (altes Verhalten) ──────
-const bobNoCallback = await processPrivateMessage(bobGroup, removeDecoded.privateMessage, emptyPskIndex, impl);
-expect('Bob OHNE Callback: ts-mls liefert removedFromGroup-State',
-  bobNoCallback.newState.groupActiveState?.kind, 'removedFromGroup');
-
-// ── 4) Bob MIT Callback → sauberer Abbruch, selfRemoved erkannt ───────────────
-const bobFlag = { selfRemoved: false };
-let bobThrewWithCallback = false;
+// ── 3) Bob receives his own removal live ─────────────────────────────────────
+const bobBefore = await loadMlsGroupRecord(SPACE, bob.registrationId);
+let bobResult;
+let bobThrew = null;
 try {
-  await processPrivateMessage(
-    bobGroup,
-    removeDecoded.privateMessage,
-    emptyPskIndex,
-    impl,
-    makeSelfRemovalCallback(bobGroup, bobFlag),
-  );
-} catch {
-  bobThrewWithCallback = true; // soll NICHT passieren — "reject" bricht vor dem Throw ab
+  bobResult = await gm.applyIncomingCommit({ spaceId: SPACE, registrationId: bob.registrationId, encodedMessage: removeMsg });
+} catch (err) {
+  bobThrew = err?.message ?? String(err);
 }
-expect('Bob MIT Callback: kein Throw (sauberer reject-Abbruch)', bobThrewWithCallback, false);
-expect('Bob MIT Callback: Self-Removal erkannt', bobFlag.selfRemoved, true);
+expect('596c: Bob\'s applyIncomingCommit does not throw', bobThrew, null);
+expect('596c: Bob gets { selfRemoved: true }', bobResult, { selfRemoved: true });
+const bobAfter = await loadMlsGroupRecord(SPACE, bob.registrationId);
+expect('596c: Bob\'s dead state is not persisted (record untouched)',
+  bobAfter?.encodedState === bobBefore?.encodedState && bobAfter?.epoch === bobBefore?.epoch, true);
 
-// ── 5) Clara MIT Callback → kein Self-Removal, Commit wird normal angewandt ────
-const claraFlag = { selfRemoved: false };
-const claraEpochBefore = Number(claraGroup.groupContext.epoch);
-const claraResult = await processPrivateMessage(
-  claraGroup,
-  removeDecoded.privateMessage,
-  emptyPskIndex,
-  impl,
-  makeSelfRemovalCallback(claraGroup, claraFlag),
-);
-claraGroup = claraResult.newState;
-expect('Clara MIT Callback: NICHT als self-removed markiert', claraFlag.selfRemoved, false);
-expect('Clara MIT Callback: Remove-Commit normal angewandt (Epoch steigt)',
-  Number(claraGroup.groupContext.epoch) > claraEpochBefore, true);
-expect('Clara nach Remove in Alices neuer Epoch',
-  String(claraGroup.groupContext.epoch), String(aliceGroup.groupContext.epoch));
+// ── 4) Clara: a remove of someone else is applied normally ───────────────────
+const claraResult = await gm.applyIncomingCommit({ spaceId: SPACE, registrationId: clara.registrationId, encodedMessage: removeMsg });
+expect('Clara applies Bob\'s removal: { epoch } = Alice\'s new epoch', claraResult, { epoch: removed.newEpoch });
+expect('Clara\'s stored epoch follows', (await loadMlsGroupRecord(SPACE, clara.registrationId))?.epoch, removed.newEpoch);
 
-if (failed) {
-  console.log('\n— MLS-Self-Removal-Teardown-Smoke-Test (596c) FEHLGESCHLAGEN —');
+if (t.failed) {
+  console.log('\n— MLS self-removal teardown smoke (596c) FAILED —');
   process.exit(1);
-} else {
-  console.log('\n— MLS-Self-Removal-Teardown-Smoke-Test (596c) OK —');
 }
+console.log('\n— MLS self-removal teardown smoke (596c) OK —');
+process.exit(0);

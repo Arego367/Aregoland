@@ -1,191 +1,135 @@
-// Aufgabe 596b — Smoke-Test fuer die MLS-Epoch-Reconciliation (Tree-Resync bei
-// verpasstem Commit).
+// 596b — MLS epoch reconciliation (tree resync after a missed commit), driven
+// through the real group-manager.ts (1321).
 //
-// Verifiziert die Mechanik hinter createResyncGroupInfo + resyncFromGroupInfo:
-//   1) Founder (Alice) startet die Gruppe und addet Bob (2 Leaves, Epoch 1).
-//   2) Alice addet Clara (Epoch 2) — Bob VERPASST diesen Commit (faellt aus dem
-//      Epoch-Takt, wie bei WS-Down ueber den Reconnect hinaus). Clara joint.
-//   3) Bob haengt jetzt auf Epoch 1, Alice/Clara auf Epoch 2 → Luecke.
-//   4) Alice liefert ihr aktuelles GroupInfo (oeffentlicher RatchetTree +
-//      external_pub) wie createResyncGroupInfo.
-//   5) Bob schliesst per External-Commit auf — wie resyncFromGroupInfo:
-//      joinGroupExternal(resync:true) findet Bobs altes Leaf am stabilen
-//      signaturePublicKey, ersetzt es; init/hpke-Private LEER (nur
-//      signaturePrivateKey aus dem State noetig). Bob landet auf Epoch 3.
-//   6) Alice & Clara verarbeiten Bobs External-Commit (processPublicMessage) und
-//      ziehen auf Epoch 3 nach.
-//   7) Alice schickt eine Application-Message in der neuen Epoch — Bob (frisch
-//      aufgeschlossen) kann sie wieder entschluesseln, und Bobs Tree enthaelt
-//      jetzt Claras Leaf (die verpasste Mitgliedschaft ist nachgeholt).
+// The promise: a device that missed a commit catches up by External Commit and
+// picks up the membership it missed — as the SAME member: its old leaf is found
+// at the stable signaturePublicKey and replaced, never left standing beside a
+// new one. Our share is in resyncFromGroupInfo: the original KeyPackage from the
+// record, signaturePrivateKey from the state, init/hpke private halves empty,
+// `joinGroupExternal(…, resync: true, …)`; and in createResyncGroupInfo: public
+// tree + external_pub, no private state.
 //
-// Laeuft als:  node tests/mls.resync-epoch.smoke.mjs
-// Node hat kein IndexedDB / localStorage — der Test prueft direkt die
-// ts-mls-API-Calls (Persistenz-Schicht ist trivial und separat abgedeckt).
+// This is the case where the own leaf IS still in the tree. The case where it is
+// missing (removed during the gap) is 596d's, tests/mls.self-removal-resync —
+// the same function, split on that one question, so neither test can pass by
+// the other's answer.
+//
+// Every step runs through the exported module functions and the real
+// persistence path (IndexedDB stand-in from tests/mls-group-manager-harness.mjs):
+//
+//   1) Alice bootstraps and adds Bob.
+//   2) Alice adds Clara — Bob MISSES that commit. He cannot read the new epoch.
+//   3) Alice produces the resync GroupInfo (createResyncGroupInfo): it carries
+//      external_pub + ratchet_tree and no private state.
+//   4) A GroupInfo that is not ahead of Bob is ignored (null, nothing done).
+//   5) Bob resyncs (resyncFromGroupInfo): commit bytes, one epoch past the
+//      GroupInfo; his tree now knows Clara and holds Bob exactly ONCE.
+//   6) Alice and Clara apply Bob's external commit and reach his epoch; Alice's
+//      tree holds Bob exactly once too.
+//   7) Alice sends in the new epoch — Bob reads it.
+//
+// Counter-checks run (1321d, 24.09.2026) against src/app/lib/mls/group-manager.ts:
+//   * leaf re-finding off (`joinGroupExternal(…, true, impl)` → `false`): the old
+//     leaf is not found and stays → 5) red: Bob twice in his own tree; 6) red:
+//     Bob twice in Alice's tree. exit 1.
+//   * a fresh KeyPackage in place of the recorded one (so the old leaf cannot be
+//     matched) → 5) red: resync reports `{ selfRemoved: true }` (596d gate) and
+//     Bob does not catch up. exit 1.
+//   * 596d gate made to fire always → 5) red, the same. exit 1.
+//   Restored → green.
+//
+// Run:  npx tsx tests/mls.resync-epoch.smoke.mjs
 
 import {
-  createApplicationMessage,
-  createCommit,
-  createGroup,
-  joinGroup,
-  joinGroupExternal,
-  createGroupInfoWithExternalPubAndRatchetTree,
-  processPrivateMessage,
-  processPublicMessage,
-  getCiphersuiteImpl,
-  getCiphersuiteFromName,
-  defaultCapabilities,
-  defaultLifetime,
-  emptyPskIndex,
-  generateKeyPackage,
-  encodeMlsMessage,
-  decodeMlsMessage,
-} from 'ts-mls';
+  gm, mls, makeDevice, bootstrap, addAndJoin, bytesToBase64, base64ToBytes, persistedState,
+  treeIdentities, makeExpect,
+} from './mls-group-manager-harness.mjs';
 
-let failed = false;
-const expect = (label, actual, expected) => {
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
-  if (a !== e) {
-    console.error(`X ${label}\n  erwartet: ${e}\n  bekommen: ${a}`);
-    failed = true;
-  } else {
-    console.log(`OK ${label}`);
-  }
-};
+const t = makeExpect();
+const { expect } = t;
+const SPACE = 'room-596b-test';
 
-const impl = await getCiphersuiteImpl(
-  getCiphersuiteFromName('MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519'),
-);
-const enc = new TextEncoder();
-const dec = new TextDecoder();
+const alice = await makeDevice('alice@aregoland', 5001);
+const bob = await makeDevice('bob@aregoland', 5002);
+const clara = await makeDevice('clara@aregoland', 5003);
 
-const mkKp = async (id) =>
-  generateKeyPackage(
-    { credentialType: 'basic', identity: enc.encode(id) },
-    defaultCapabilities(),
-    defaultLifetime,
-    [],
-    impl,
-  );
+const count = (ids, id) => ids.filter((x) => x === id).length;
+const epochOf = async (dev) => Number((await persistedState(dev, SPACE)).groupContext.epoch);
 
-const addCommit = async (state, kpPublic) => {
-  const wire = encodeMlsMessage({ keyPackage: kpPublic, wireformat: 'mls_key_package', version: 'mls10' });
-  const decoded = decodeMlsMessage(wire, 0)[0];
-  return createCommit(
-    { state, cipherSuite: impl },
-    { extraProposals: [{ proposalType: 'add', add: { keyPackage: decoded.keyPackage } }], ratchetTreeExtension: true },
-  );
-};
+// ── 1) Alice + Bob ───────────────────────────────────────────────────────────
+await bootstrap(alice, SPACE);
+const addBob = await addAndJoin(alice, bob, SPACE);
+expect('setup: Alice & Bob in the same epoch', await epochOf(bob), addBob.newEpoch);
 
-const joinViaWelcome = async (welcome, kp) => {
-  const wire = encodeMlsMessage({ welcome, wireformat: 'mls_welcome', version: 'mls10' });
-  const decoded = decodeMlsMessage(wire, 0)[0];
-  return joinGroup(decoded.welcome, kp.publicPackage, kp.privatePackage, emptyPskIndex, impl);
-};
-
-const identitiesInTree = (state) => {
-  const ids = [];
-  for (const node of state.ratchetTree) {
-    if (!node || typeof node !== 'object' || !('leaf' in node)) continue;
-    const cred = node.leaf?.credential;
-    if (cred?.credentialType === 'basic' && cred.identity) ids.push(dec.decode(cred.identity));
-  }
-  return ids.sort();
-};
-
-// ── 1) Bootstrap + Add Bob ────────────────────────────────────────────────────
-const aliceKp = await mkKp('alice@aregoland');
-const bobKp = await mkKp('bob@aregoland');
-const claraKp = await mkKp('clara@aregoland');
-
-const groupId = enc.encode('aregoland-space:room-596b-test');
-let aliceGroup = await createGroup(groupId, aliceKp.publicPackage, aliceKp.privatePackage, [], impl);
-
-const addBob = await addCommit(aliceGroup, bobKp.publicPackage);
-aliceGroup = addBob.newState;
-let bobGroup = await joinViaWelcome(addBob.welcome, bobKp);
-expect('Setup: Alice & Bob in derselben Epoch',
-  String(bobGroup.groupContext.epoch), String(aliceGroup.groupContext.epoch));
-
-const bobEpochBeforeGap = Number(bobGroup.groupContext.epoch);
-
-// ── 2) Alice addet Clara — Bob VERPASST diesen Commit ─────────────────────────
-const addClara = await addCommit(aliceGroup, claraKp.publicPackage);
-aliceGroup = addClara.newState;
-let claraGroup = await joinViaWelcome(addClara.welcome, claraKp);
-// Bob verarbeitet den Add(Clara)-Commit ABSICHTLICH NICHT → er faellt zurueck.
-
-expect('Bob haengt eine Epoch zurueck (Luecke)',
-  Number(aliceGroup.groupContext.epoch) === bobEpochBeforeGap + 1
-    && Number(bobGroup.groupContext.epoch) === bobEpochBeforeGap,
-  true);
-expect('Bobs Tree kennt Clara noch NICHT',
-  identitiesInTree(bobGroup).includes('clara@aregoland'), false);
-
-// Beleg fuer die Out-of-Order-Sperre: Bob kann eine Nachricht der neuen Epoch
-// (noch) nicht lesen.
+// ── 2) Alice adds Clara — Bob misses it ──────────────────────────────────────
+const addClara = await addAndJoin(alice, clara, SPACE);
+expect('Bob is one epoch behind', [await epochOf(bob), await epochOf(alice)], [addBob.newEpoch, addBob.newEpoch + 1]);
+expect('Bob\'s tree does not know Clara yet',
+  treeIdentities((await persistedState(bob, SPACE)).ratchetTree).includes('clara@aregoland'), false);
 {
-  const pre = await createApplicationMessage(aliceGroup, enc.encode('vor-resync'), impl);
-  aliceGroup = pre.newState;
-  const w = encodeMlsMessage({ privateMessage: pre.privateMessage, wireformat: 'mls_private_message', version: 'mls10' });
-  const d = decodeMlsMessage(w, 0)[0];
-  // Clara (in Sync) liest, Bob (zurueck) nicht.
-  claraGroup = (await processPrivateMessage(claraGroup, d.privateMessage, emptyPskIndex, impl)).newState;
-  let bobCouldRead = false;
+  const pre = await gm.encryptApplicationMessage({ spaceId: SPACE, registrationId: alice.registrationId, plaintext: 'before-resync' });
+  const preMsg = bytesToBase64(pre.messageBytes);
+  const claraPre = await gm.decryptApplicationMessage({ spaceId: SPACE, registrationId: clara.registrationId, encodedMessage: preMsg });
+  expect('Clara (in sync) reads the new epoch', claraPre?.plaintext, 'before-resync');
+  let bobPre = null;
   try {
-    const t = await processPrivateMessage(bobGroup, d.privateMessage, emptyPskIndex, impl);
-    if (t && t.message && dec.decode(t.message) === 'vor-resync') bobCouldRead = true;
-  } catch { bobCouldRead = false; }
-  expect('Bob kann VOR dem Resync die neue Epoch NICHT lesen', bobCouldRead, false);
+    bobPre = (await gm.decryptApplicationMessage({ spaceId: SPACE, registrationId: bob.registrationId, encodedMessage: preMsg }))?.plaintext ?? null;
+  } catch { bobPre = null; }
+  expect('Bob (behind) cannot read the new epoch before the resync', bobPre, null);
 }
 
-const epochAtResync = Number(aliceGroup.groupContext.epoch);
+// ── 3) Resync GroupInfo from Alice ───────────────────────────────────────────
+const gi = await gm.createResyncGroupInfo({ spaceId: SPACE, registrationId: alice.registrationId });
+expect('createResyncGroupInfo at Alice\'s epoch', gi?.epoch, addClara.newEpoch);
+{
+  const [msg] = mls.decodeMlsMessage(base64ToBytes(gi.groupInfo), 0);
+  const groupInfo = msg.groupInfo;
+  const extTypes = groupInfo.extensions.map((e) => e.extensionType);
+  expect('GroupInfo carries external_pub + ratchet_tree',
+    extTypes.includes('external_pub') && extTypes.includes('ratchet_tree'), true);
+  expect('GroupInfo leaks no private state',
+    ['signaturePrivateKey', 'keySchedule', 'secretTree', 'privatePath'].some((k) => k in groupInfo), false);
+}
 
-// ── 3) Alice liefert GroupInfo (createResyncGroupInfo) ────────────────────────
-const groupInfo = await createGroupInfoWithExternalPubAndRatchetTree(aliceGroup, [], impl);
-const extTypes = groupInfo.extensions.map((e) => e.extensionType).sort();
-expect('GroupInfo traegt external_pub + ratchet_tree',
-  extTypes.includes('external_pub') && extTypes.includes('ratchet_tree'), true);
-expect('GroupInfo leakt keinen privaten State',
-  'signaturePrivateKey' in groupInfo || 'keySchedule' in groupInfo || 'secretTree' in groupInfo, false);
+// ── 4) A GroupInfo that is not ahead is ignored ──────────────────────────────
+{
+  const bobOwn = await gm.createResyncGroupInfo({ spaceId: SPACE, registrationId: bob.registrationId });
+  expect('resync with a GroupInfo not ahead of Bob: null',
+    await gm.resyncFromGroupInfo({ spaceId: SPACE, registrationId: bob.registrationId, groupInfo: bobOwn.groupInfo }), null);
+}
 
-// ── 4) Bob schliesst per External-Commit auf (resyncFromGroupInfo) ────────────
-// Spiegelt resyncFromGroupInfo: Bobs urspruengliches oeffentliches KeyPackage
-// (Leaf-Match ueber signaturePublicKey) + signaturePrivateKey aus dem State,
-// init/hpke LEER (im resync-Pfad ungenutzt).
-const bobPrivateForResync = {
-  signaturePrivateKey: bobGroup.signaturePrivateKey,
-  initPrivateKey: new Uint8Array(0),
-  hpkePrivateKey: new Uint8Array(0),
-};
-const resync = await joinGroupExternal(groupInfo, bobKp.publicPackage, bobPrivateForResync, true, impl);
-bobGroup = resync.newState;
-expect('Bob nach Resync auf Epoch (Resync-Epoch + 1)',
-  Number(bobGroup.groupContext.epoch), epochAtResync + 1);
-expect('Bobs Tree kennt jetzt Clara (verpasste Mitgliedschaft nachgeholt)',
-  identitiesInTree(bobGroup).includes('clara@aregoland'), true);
+// ── 5) Bob catches up ────────────────────────────────────────────────────────
+const res = await gm.resyncFromGroupInfo({ spaceId: SPACE, registrationId: bob.registrationId, groupInfo: gi.groupInfo });
+expect('Bob\'s resync produces a commit to broadcast', !!res && 'commitBytes' in res, true);
+expect('Bob lands one epoch past the GroupInfo', res && 'newEpoch' in res ? res.newEpoch : res, gi.epoch + 1);
+const bobIds = treeIdentities((await persistedState(bob, SPACE)).ratchetTree);
+expect('Bob\'s tree now knows Clara (missed membership caught up)', bobIds.includes('clara@aregoland'), true);
+expect('Bob\'s tree holds Bob exactly once (old leaf replaced, not duplicated)', count(bobIds, 'bob@aregoland'), 1);
 
-// ── 5) Alice & Clara verarbeiten Bobs External-Commit ─────────────────────────
-const extWire = encodeMlsMessage({ publicMessage: resync.publicMessage, wireformat: 'mls_public_message', version: 'mls10' });
-const extDecoded = decodeMlsMessage(extWire, 0)[0];
-aliceGroup = (await processPublicMessage(aliceGroup, extDecoded.publicMessage, emptyPskIndex, impl)).newState;
-claraGroup = (await processPublicMessage(claraGroup, extDecoded.publicMessage, emptyPskIndex, impl)).newState;
-expect('Alice & Clara nach External-Commit in Bobs neuer Epoch',
-  [String(aliceGroup.groupContext.epoch), String(claraGroup.groupContext.epoch)],
-  [String(bobGroup.groupContext.epoch), String(bobGroup.groupContext.epoch)]);
+// ── 6) Alice & Clara apply Bob's external commit ─────────────────────────────
+if (res && 'commitBytes' in res) {
+  const ext = bytesToBase64(res.commitBytes);
+  expect('Alice applies Bob\'s external commit', await gm.applyIncomingCommit({
+    spaceId: SPACE, registrationId: alice.registrationId, encodedMessage: ext,
+  }), { epoch: res.newEpoch });
+  expect('Clara applies Bob\'s external commit', await gm.applyIncomingCommit({
+    spaceId: SPACE, registrationId: clara.registrationId, encodedMessage: ext,
+  }), { epoch: res.newEpoch });
+  const aliceIds = treeIdentities((await persistedState(alice, SPACE)).ratchetTree);
+  expect('Alice\'s tree holds Bob exactly once', count(aliceIds, 'bob@aregoland'), 1);
 
-// ── 6) Application-Message in neuer Epoch — Bob liest wieder mit ──────────────
-const geheim = 'Nach dem Resync — Bob ist wieder im Takt (596b)';
-const app = await createApplicationMessage(aliceGroup, enc.encode(geheim), impl);
-aliceGroup = app.newState;
-const appWire = encodeMlsMessage({ privateMessage: app.privateMessage, wireformat: 'mls_private_message', version: 'mls10' });
-const appDecoded = decodeMlsMessage(appWire, 0)[0];
-const bobReads = await processPrivateMessage(bobGroup, appDecoded.privateMessage, emptyPskIndex, impl);
-expect('Bob entschluesselt die Nachricht der neuen Epoch NACH dem Resync', dec.decode(bobReads.message), geheim);
+  // ── 7) Bob reads again ─────────────────────────────────────────────────────
+  const secret = 'After the resync — Bob is back in step (596b)';
+  const sent = await gm.encryptApplicationMessage({ spaceId: SPACE, registrationId: alice.registrationId, plaintext: secret });
+  const got = await gm.decryptApplicationMessage({
+    spaceId: SPACE, registrationId: bob.registrationId, encodedMessage: bytesToBase64(sent.messageBytes),
+  });
+  expect('Bob decrypts the new epoch after the resync', got?.plaintext, secret);
+}
 
-if (failed) {
-  console.log('\n— MLS-Resync-Epoch-Smoke-Test (596b) FEHLGESCHLAGEN —');
+if (t.failed) {
+  console.log('\n— MLS resync epoch smoke (596b) FAILED —');
   process.exit(1);
-} else {
-  console.log('\n— MLS-Resync-Epoch-Smoke-Test (596b) OK —');
 }
+console.log('\n— MLS resync epoch smoke (596b) OK —');
+process.exit(0);

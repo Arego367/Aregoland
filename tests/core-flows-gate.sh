@@ -2184,7 +2184,26 @@ SMOKE_TESTS=(
   # CHAT — Ende-zu-Ende-Verschluesselung der Nachrichten (Signal/MLS-Fundament)
   tests/mls.smoke.mjs
   tests/mls.fullimpl.smoke.mjs
+  # CHAT — the MLS glue itself (1321). The two above test ts-mls; these five run
+  #        the REAL src/app/lib/mls/group-manager.ts (harness:
+  #        tests/mls-group-manager-harness.mjs, in-memory IndexedDB, watchdog).
+  #        Before 1321 they rebuilt our code on the library, so taking a bolt
+  #        out of group-manager.ts left them green. Each now goes red on its
+  #        counter-check, recorded in its file head:
+  #        clientconfig-reload — loadState re-attaches clientConfig (381g);
+  #        self-removal-resync — a device removed during a gap does not come
+  #          back via resync (596d; without the gate ts-mls spins, the watchdog
+  #          makes that a red after 20 s);
+  #        self-removal-teardown — a live self-removal is torn down, not
+  #          persisted, not thrown (596c);
+  #        remove-forward-secrecy — commitRemoveMembers removes the RIGHT leaf,
+  #          the removed device no longer reads (586be);
+  #        resync-epoch — a device behind catches up as the same leaf (596b).
   tests/mls.clientconfig-reload.smoke.mjs
+  tests/mls.self-removal-resync.smoke.mjs
+  tests/mls.self-removal-teardown.smoke.mjs
+  tests/mls.remove-forward-secrecy.smoke.mjs
+  tests/mls.resync-epoch.smoke.mjs
   # CHAT — fail-closed-Riegel auf ALLEN Inhalts-Sends (886): Nutzer-Inhalt geht nie
   # ueber die ungepruefte (reine ECDH-) Leitung raus. Der Waechter darin ordnet JEDE
   # send*-Methode des P2PManagers ein (Inhalt = Riegel Pflicht, Steuer-Signal = kein
