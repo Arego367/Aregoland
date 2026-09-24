@@ -35,10 +35,20 @@
 # Usage:
 #   ./desktop/android-next-release.sh            # nächsten Release ausrollen
 #   ./desktop/android-next-release.sh --dry-run  # nur anzeigen, nichts ändern
+#   ./desktop/android-next-release.sh --expect <sha>
+#       nur bauen, wenn main nach dem Holen GENAU auf <sha> steht. So ruft CC
+#       das Skript (Deckblatt 2085): CC hat gesehen, dass der Deploy genau
+#       dieses Commits grün ist — steht main inzwischen woanders, wäre das ein
+#       Release auf einem Stand, dessen Deploy niemand gesehen hat. Dann bricht
+#       es ab, bevor irgendetwas gebumpt ist, und CC versucht es beim nächsten
+#       grünen Stand.
 #
-# Läuft auf dem BAU-SERVER (= Forgejo-Server): dort liegt der Checkout
-# /root/Aregoland, mit dem ALLE Bau-Abläufe arbeiten — samt Push-Rechten auf
-# Forgejo-main und jq.
+# Läuft in einem SAUBEREN Checkout mit Push-Rechten auf Forgejo-main und jq:
+# von Hand auf dem BAU-SERVER (= Forgejo-Server, /root/Aregoland), von selbst
+# in CCs eigenem Klon auf der Agenten-Maschine (Deckblatt 2085,
+# server/nativeBuildTrigger.ts in der KZ). Gebaut wird in beiden Fällen nicht
+# hier: der Tag-Push startet android-release.yml, und der holt seinen Stand
+# frisch von Forgejo.
 #
 # Nicht auf dem App-Server anstoßen. Nicht, weil es dort technisch nicht ginge
 # (auch dort liegt ein /root/Aregoland, auch mit hinterlegten Push-Daten),
@@ -60,7 +70,16 @@ LEGACY_TAG_PREFIX="android-tauri-v"
 BRANCH="main"
 
 DRY_RUN=false
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=true
+EXPECT=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run) DRY_RUN=true; shift ;;
+    --expect)
+      [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || { printf "[android-next] FEHLER: --expect braucht eine volle Commit-SHA\n" >&2; exit 1; }
+      EXPECT="$2"; shift 2 ;;
+    *) printf "[android-next] FEHLER: unbekanntes Argument '%s'\n" "$1" >&2; exit 1 ;;
+  esac
+done
 
 log()  { printf "[android-next] %s\n" "$*"; }
 fail() { printf "[android-next] FEHLER: %s\n" "$*" >&2; exit 1; }
@@ -79,6 +98,13 @@ git diff --quiet && git diff --cached --quiet \
 log "git fetch origin --tags --prune --prune-tags …"
 git fetch origin --tags --prune --prune-tags
 git pull --ff-only origin "${BRANCH}"
+
+# 2b) Steht main dort, wo der Aufrufer den grünen Deploy gesehen hat?
+if [[ -n "${EXPECT}" ]]; then
+  HEAD_NOW="$(git rev-parse HEAD)"
+  [[ "${HEAD_NOW}" == "${EXPECT}" ]] \
+    || fail "main steht auf ${HEAD_NOW}, erwartet war ${EXPECT} — main ist weitergezogen, kein Release auf einem ungesehenen Stand."
+fi
 
 # 3) Sichtbare Android-Version aus der committeten versions.json, +1 an der
 #    letzten Stelle. Kein Springen, kein Überspringen (Aras' Regel).
@@ -131,12 +157,14 @@ log "versions.json → .android = ${NEW_VERSION} (windows/linux unberührt)"
 
 git add "${VERSIONS_FILE}" "${ANDROID_CONF}"
 git commit -m "chore(android): Release ${NEW_TAG} (versionCode ${NEW_CODE})"
-log "Bump-Commit erstellt — push nach origin/${BRANCH} …"
-git push origin "${BRANCH}"
 
-# 6) Tag auf den Bump-Commit setzen + pushen → triggert den Build-Workflow.
+# 6) Tag auf den Bump-Commit setzen, dann Commit UND Tag in EINEM atomaren
+#    Push. Vorher gingen sie nacheinander: scheiterte der Tag-Push, stand der
+#    Bump auf main ohne Tag, und der nächste Lauf hätte die Nummer übersprungen
+#    (P7). Atomar heißt: beides kommt an oder keins — ein abgewiesener Push
+#    (main ist dazwischen weitergezogen) lässt Forgejo unverändert.
 git tag -a "${NEW_TAG}" -m "Aregoland Android ${NEW_VERSION}"
-log "Push Tag ${NEW_TAG} → Build-Workflow startet …"
-git push origin "${NEW_TAG}"
+log "Bump-Commit + Tag ${NEW_TAG} → origin (atomar) — der Tag startet den Build-Workflow …"
+git push --atomic origin "${BRANCH}" "${NEW_TAG}"
 
 log "Fertig: ${NEW_TAG} (versionCode ${NEW_CODE}) gepusht. Build läuft auf Forgejo (android-release.yml)."
