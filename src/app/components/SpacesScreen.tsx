@@ -94,7 +94,7 @@ import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import ProfileAvatar from "./ProfileAvatar";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
-import { ROOM_QUEUE_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
+import { ROOM_QUEUE_STORAGE_KEYS, SPACES_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Button from "./Button";
 import AddEntryButton from "./AddEntryButton";
 import ChoicePills from "./ChoicePills";
@@ -8462,6 +8462,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             keys={ROOM_QUEUE_STORAGE_KEYS}
             title={t('spaces.storageFullTitle')}
             fullBody={t('spaces.storageFullBody')}
+            className="mb-3"
+          />
+          {/* 2117: the houses themselves. An approved join waits at the server
+              while this pot does not take it — and this is where that shows. */}
+          <StorageFailureNotice
+            keys={SPACES_STORAGE_KEYS}
+            title={t('spaces.housesStorageFullTitle')}
+            fullBody={t('spaces.housesStorageFullBody')}
             className="mb-3"
           />
 

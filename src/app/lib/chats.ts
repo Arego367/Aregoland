@@ -60,17 +60,23 @@ export function loadPersistedChats(): PersistedChat[] {
   }
 }
 
-export function savePersistedChat(chat: PersistedChat): void {
+/**
+ * Returns `false` only when the list did not land in the key store (2117) — a
+ * caller that removes something on the strength of this call has to know. A
+ * chat that is deliberately turned away (moved or removed group) counts as
+ * done: there is nothing to keep for it.
+ */
+export function savePersistedChat(chat: PersistedChat): boolean {
   // 1414: Eine umgezogene Gruppen-Kennung bekommt keine Karte mehr. Dritter und
   // letzter Weg zurück (nach Meta und Mitgliedern): ein spätes Paket legte sonst
   // eine sichtbare Zeile in der Liste an, die zu einer Gruppe gehört, die es
   // hier nicht mehr gibt — ein Chat, in dem nichts geht und der nichts erklärt.
-  if (isMovedAwayGroupId(chat.id)) return;
+  if (isMovedAwayGroupId(chat.id)) return true;
   // 1599: Und dasselbe für die ENTFERNTE Gruppe, aus demselben Grund. Meta und
   // Mitglieder weisen sie schon ab; ohne diese Zeile bliebe die Karte übrig —
   // im Kreis steht die Gruppe damit weiter in der Liste (`loadKreisGroupChats`
   // filtert nur System-Gruppen), und genau das war zu sehen.
-  if (groupRemovedByMe(chat.id)) return;
+  if (groupRemovedByMe(chat.id)) return true;
   const all = loadPersistedChats();
   const idx = all.findIndex((c) => c.id === chat.id);
   if (idx >= 0) {
@@ -78,7 +84,7 @@ export function savePersistedChat(chat: PersistedChat): void {
   } else {
     all.unshift(chat);
   }
-  writeLocal(CHATS_KEY, JSON.stringify(all));
+  return writeLocal(CHATS_KEY, JSON.stringify(all));
 }
 
 /**

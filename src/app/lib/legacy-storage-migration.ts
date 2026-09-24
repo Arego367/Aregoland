@@ -12,10 +12,11 @@ import { IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
   try {
     const renameKey = (oldKey: string, newKey: string) => {
       const v = localStorage.getItem(oldKey);
-      if (v !== null && localStorage.getItem(newKey) === null) {
-        writeLocal(movedLocalKey(newKey), v);
-      }
-      if (v !== null) localStorage.removeItem(oldKey);
+      if (v === null) return;
+      // 2117: the old key goes only once the value REALLY lies under the new
+      // one — otherwise it stays, and the next start tries again.
+      if (localStorage.getItem(newKey) === null && !writeLocal(movedLocalKey(newKey), v)) return;
+      localStorage.removeItem(oldKey);
     };
     renameKey('aregoland_kind_in_raum', 'aregoland_child_in_space');
     renameKey('aregoland_verwalter_approved', 'aregoland_guardian_approved');

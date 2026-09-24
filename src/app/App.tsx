@@ -208,7 +208,7 @@ import {
 import { runStartupShellUpdateCheck } from "@/app/lib/desktop-updater";
 import {
   ensureProfilesInitialized, getActiveProfileId, listOrphanProfileSnapshots,
-  switchProfile, type ProfileMeta,
+  switchProfile, PROFILE_STORAGE_FULL, type ProfileMeta,
 } from "@/app/lib/profiles";
 import { lookupIsChild } from "@/app/lib/spaces-api";
 import { migratePendingRequestsOnce } from "@/app/lib/menschen-unknown";
@@ -355,7 +355,7 @@ export default function App() {
   // verifizierte Konten und nicht für schon gekoppelte Kind-Konten.
   const [showOnboarding, setShowOnboarding] = useState(false);
   // Multi-Profile (1070 Sub c): Profil-Picker beim App-Start wenn mehrere Profile existieren.
-  const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null } | null>(null);
+  const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null; error?: string } | null>(null);
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
   const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
   // 2099d: the server no longer carries this account. Read from the marker so
@@ -3924,9 +3924,19 @@ export default function App() {
         <AfterPaint><ProfilePickerModal
           profiles={profilePicker.profiles}
           activeId={profilePicker.activeId}
+          error={profilePicker.error}
           onPick={(id) => {
             if (id !== profilePicker.activeId) {
-              try { switchProfile(id); window.location.reload(); return; } catch {}
+              try { switchProfile(id); window.location.reload(); return; } catch (e) {
+                // 2117: the switch did not happen. The picker stays and says why
+                // (P14) — closing it would leave the person in the previous
+                // profile while they believe they chose another one.
+                setProfilePicker({
+                  ...profilePicker,
+                  error: i18n.t((e as Error)?.message === PROFILE_STORAGE_FULL ? 'settings.profilesErrStorageFull' : 'settings.profilesErrSwitch'),
+                });
+                return;
+              }
             }
             setProfilePicker(null);
           }}

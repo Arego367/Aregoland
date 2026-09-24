@@ -1,11 +1,15 @@
 import { Users, EyeOff, CheckCircle2 } from "lucide-react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
 import { getProfileAlId, type ProfileMeta } from "@/app/lib/profiles";
+import NoticeBox from "@/app/components/NoticeBox";
+import LiveRegion from "@/app/components/LiveRegion";
 
 interface ProfilePickerModalProps {
   profiles: ProfileMeta[];
   activeId: string | null;
   onPick: (profileId: string) => void;
+  /** Why the last pick did not switch (2117, P14) — stays until the next pick. */
+  error?: string;
 }
 
 /**
@@ -18,7 +22,7 @@ interface ProfilePickerModalProps {
  * Tokens (`bg-black/70 backdrop-blur-sm`, `bg-background`, `rounded-2xl`).
  * Dismiss deaktiviert: Profil-Wahl ist Pflicht-Schritt.
  */
-export default function ProfilePickerModal({ profiles, activeId, onPick }: ProfilePickerModalProps) {
+export default function ProfilePickerModal({ profiles, activeId, onPick, error }: ProfilePickerModalProps) {
   const visibleProfiles = profiles.filter(p => !p.isHidden || p.id === activeId);
   return (
     <CenteredDialog open onClose={() => {}} dismissable={false} size="md">
@@ -31,6 +35,11 @@ export default function ProfilePickerModal({ profiles, activeId, onPick }: Profi
       <p className="text-sm text-fg-muted mb-4">
         Du hast mehrere Profile auf diesem Gerät. Welches möchtest du diese Sitzung nutzen?
       </p>
+      {/* The announcement region stands before its content (0.1.64), the same
+          way as in „Mein Konto → Profile“. */}
+      <LiveRegion tone="assertive">
+        {error && <NoticeBox tone="danger" className="mb-4">{error}</NoticeBox>}
+      </LiveRegion>
       <div className="space-y-2">
         {visibleProfiles.map(p => {
           const isActive = p.id === activeId;

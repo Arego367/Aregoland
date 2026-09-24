@@ -20,7 +20,7 @@
 
 import { generateIdentityKeyPair, deriveDeviceId, exportKeyPairAsJWK } from "@/app/auth/crypto";
 import { signIdentityUnlink, signIdentitySeparate, type UserIdentity, EUDI_HASH_KEY, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
-import { writeLocal, localKey, localKeyFamily, movedLocalKey } from "@/app/lib/local-store";
+import { writeLocal, placeLocal, dropLocal, localKey, localKeyFamily, movedLocalKey, type LocalKey } from "@/app/lib/local-store";
 
 const PROFILES_KEY = localKey("aregoland_profiles", {
   stays: "device",
@@ -99,13 +99,21 @@ export function getProfileAlId(profileId: string): string | null {
   return v && v.trim() ? v : null;
 }
 
-function setProfilesMeta(profiles: ProfileMeta[]): void {
-  writeLocal(PROFILES_KEY, JSON.stringify(profiles));
+function setProfilesMeta(profiles: ProfileMeta[]): boolean {
+  return writeLocal(PROFILES_KEY, JSON.stringify(profiles));
 }
 
-function setActiveProfileId(id: string): void {
-  writeLocal(ACTIVE_PROFILE_KEY, id);
+function setActiveProfileId(id: string): boolean {
+  return writeLocal(ACTIVE_PROFILE_KEY, id);
 }
+
+/**
+ * Thrown when a switch or a new profile cannot be completed because the device
+ * storage did not take a write (2117). By then everything has been put back:
+ * the previous profile is active and whole. The caller shows the reason at the
+ * place where it happened (P14).
+ */
+export const PROFILE_STORAGE_FULL = "profile_storage_full";
 
 /** Profile-Liste + aktive ID. Falls keine Meta da ist, gilt das aktuelle aregoland_*-Setup als Default-Profil. */
 export function ensureProfilesInitialized(currentIdentityDeviceId: string | null): ProfileMeta[] {
@@ -138,35 +146,85 @@ function profileSnapshotPrefix(id: string): string {
   return `${PROFILE_PREFIX}${id}__`;
 }
 
-function snapshotActive(profileId: string): void {
-  const keys: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k && isProfileScopedKey(k)) keys.push(k);
+/** A key moves from `from` to `to`. */
+type Move = readonly [from: string, to: LocalKey];
+
+/** What {@link moveAll} got through, and whether it got through ALL of it. */
+interface MoveResult { done: Move[]; ok: boolean }
+
+/**
+ * Move keys one by one — and take the source away only once the copy REALLY
+ * lies in the key store (2117).
+ *
+ * Until 2117 the copy was written, its answer ignored, and the source removed
+ * anyway. Measured on a full device: a value above the shelf's ceiling
+ * (`LOCAL_SHELF_MAX_CHARS`) was then nowhere — the chat history or the spaces
+ * of the profile being left, or of the one being entered. Nothing told the
+ * person.
+ *
+ * `stored` and nothing less: the shelf is no place for a move. Whoever reads a
+ * snapshot back ({@link restoreMoves}, {@link listOrphanProfileSnapshots})
+ * reads the key store itself, and a stand that only the shelf holds would come
+ * back later as a second truth beside the one the profile has moved on to. So
+ * a copy that did not land is discarded again, and the move stops with its
+ * source untouched.
+ *
+ * One key at a time rather than all copies first: the source of each key frees
+ * the room the next one needs, so a nearly full device can still switch — it
+ * only needs room for the largest single value, not for a second profile.
+ */
+function moveAll(moves: Move[]): MoveResult {
+  const done: Move[] = [];
+  for (const [from, to] of moves) {
+    const v = localStorage.getItem(from);
+    if (v == null) continue;
+    if (placeLocal(to, v) !== "stored") {
+      dropLocal(to);
+      return { done, ok: false };
+    }
+    localStorage.removeItem(from);
+    done.push([from, to]);
   }
-  for (const k of keys) {
-    const v = localStorage.getItem(k);
-    if (v != null) writeLocal(profileSnapshotKey(profileSnapshotPrefix(profileId).slice(PROFILE_PREFIX.length) + k), v);
-    localStorage.removeItem(k);
+  return { done, ok: true };
+}
+
+/**
+ * Undo what {@link moveAll} got through, last first. The way back frees exactly
+ * the room it needs (the value leaves under a longer name than it comes back
+ * under), so it goes through. Should it not, the value stays where it was moved
+ * to — lying under the other name, but not gone.
+ */
+function moveBack(done: Move[]): void {
+  for (const [from, to] of [...done].reverse()) {
+    const v = localStorage.getItem(to);
+    if (v == null) continue;
+    if (placeLocal(movedLocalKey(from), v) === "stored") localStorage.removeItem(to);
+    else dropLocal(from);
   }
 }
 
-function restoreFromSnapshot(profileId: string): void {
-  const prefix = profileSnapshotPrefix(profileId);
-  const restoreOps: Array<[string, string]> = [];
+/** Put the active namespace away under the profile's prefix. */
+function snapshotMoves(profileId: string): Move[] {
+  const moves: Move[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.startsWith(prefix)) {
-      const original = k.slice(prefix.length);
-      const v = localStorage.getItem(k);
-      if (v != null) restoreOps.push([original, v]);
+    if (k && isProfileScopedKey(k)) {
+      moves.push([k, profileSnapshotKey(profileSnapshotPrefix(profileId).slice(PROFILE_PREFIX.length) + k)]);
     }
   }
-  for (const [orig, val] of restoreOps) {
-    // Ein Umzug: der Schlüssel war vor dem Weglegen genau so da (1685).
-    writeLocal(movedLocalKey(orig), val);
-    localStorage.removeItem(prefix + orig);
+  return moves;
+}
+
+/** Bring a profile's snapshot back into the active namespace. */
+function restoreMoves(profileId: string): Move[] {
+  const prefix = profileSnapshotPrefix(profileId);
+  const moves: Move[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    // A move: the key was there exactly like this before it was put away (1685).
+    if (k && k.startsWith(prefix)) moves.push([k, movedLocalKey(k.slice(prefix.length))]);
   }
+  return moves;
 }
 
 // ── Verwaiste Schnappschüsse (2098l) ─────────────────────────────────────────
@@ -252,13 +310,28 @@ export function switchProfile(targetId: string): void {
     const verwaist = orphanMetaFor(targetId);
     if (!verwaist) throw new Error("unknown_profile");
     profiles = [...profiles, verwaist];
-    setProfilesMeta(profiles);
+    // 2117: nothing has moved yet, so a refusal here needs no way back.
+    if (!setProfilesMeta(profiles)) throw new Error(PROFILE_STORAGE_FULL);
   }
+  // 2117: Every step has to land, or everything goes back — the previous
+  // profile stays active and whole (P16), and the caller says why (P14).
   if (activeId && activeId !== targetId) {
-    snapshotActive(activeId);
-    restoreFromSnapshot(targetId);
+    const out = moveAll(snapshotMoves(activeId));
+    if (!out.ok) {
+      moveBack(out.done);
+      throw new Error(PROFILE_STORAGE_FULL);
+    }
+    const into = moveAll(restoreMoves(targetId));
+    // The marker too: a namespace holding B while the marker still says A would
+    // be put away under A's name on the next switch — over A's snapshot.
+    if (!into.ok || !setActiveProfileId(targetId)) {
+      moveBack(into.done);
+      moveBack(out.done);
+      throw new Error(PROFILE_STORAGE_FULL);
+    }
+    return;
   }
-  setActiveProfileId(targetId);
+  if (!setActiveProfileId(targetId)) throw new Error(PROFILE_STORAGE_FULL);
 }
 
 /**
@@ -305,9 +378,21 @@ export async function createSeparatedProfile(
   });
   if (!resp.ok) throw new Error("server_separate_failed");
 
-  // Aktives Profil einfrieren
+  // Aktives Profil einfrieren — ganz oder gar nicht (2117).
   const activeId = getActiveProfileId();
-  if (activeId) snapshotActive(activeId);
+  const out = activeId ? moveAll(snapshotMoves(activeId)) : { done: [], ok: true };
+  // Everything this function put down is taken away again, and the previous
+  // profile comes back whole. `dropLocal` also clears the shelf: a new identity
+  // that only the shelf took would otherwise land later in the old namespace.
+  const undo = () => {
+    dropLocal(IDENTITY_STORAGE_KEY);
+    dropLocal(EUDI_HASH_KEY);
+    moveBack(out.done);
+  };
+  if (!out.ok) {
+    moveBack(out.done);
+    throw new Error(PROFILE_STORAGE_FULL);
+  }
 
   // Neuen Namespace bestücken
   const identity = {
@@ -324,7 +409,8 @@ export async function createSeparatedProfile(
   // `ProfilesTab` fängt den Fehler und zeigt „konnte nicht angelegt werden".
   if (!writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(identity))
       || !writeLocal(EUDI_HASH_KEY, eudiHash)) {
-    throw new Error("profile_storage_full");
+    undo();
+    throw new Error(PROFILE_STORAGE_FULL);
   }
   // FSK + Subscription bleiben fürs erste leer; werden vom App-Init beim
   // Re-Init via /whoami / EUDI-Verifikation neu hergestellt.
@@ -342,10 +428,18 @@ export async function createSeparatedProfile(
     isHidden: false,
     createdAt: new Date().toISOString(),
   };
-  const profiles = listProfiles();
-  profiles.push(meta);
-  setProfilesMeta(profiles);
-  setActiveProfileId(newDeviceId);
+  const previous = listProfiles();
+  if (!setProfilesMeta([...previous, meta])) {
+    undo();
+    throw new Error(PROFILE_STORAGE_FULL);
+  }
+  // 2117: the marker has to say whose data lies in the namespace — otherwise the
+  // next switch puts the new profile away under the old one's name.
+  if (!setActiveProfileId(newDeviceId)) {
+    setProfilesMeta(previous);
+    undo();
+    throw new Error(PROFILE_STORAGE_FULL);
+  }
 
   return meta;
 }

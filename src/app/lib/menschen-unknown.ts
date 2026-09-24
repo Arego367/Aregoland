@@ -181,6 +181,10 @@ export function migratePendingRequestsOnce(): void {
     if (localStorage.getItem(MIGRATION_MARKER_KEY)) return;
 
     let migratedCount = 0;
+    // 2117: the old keys go only once every request REALLY lies in the chat
+    // list. Otherwise they stay, no marker is set, and the next start tries
+    // again (a chat already there is skipped).
+    let allStored = true;
     try {
       const raw = localStorage.getItem(LEGACY_PENDING_REQUESTS_KEY);
       if (raw) {
@@ -190,7 +194,7 @@ export function migratePendingRequestsOnce(): void {
           for (const req of arr) {
             if (!req?.id || existingIds.has(req.id)) continue;
             const ts: number = typeof req.timestamp === "number" ? req.timestamp : Date.now();
-            savePersistedChat({
+            if (!savePersistedChat({
               id: req.id,
               name: typeof req.name === "string" && req.name ? req.name : req.id,
               avatarUrl: typeof req.avatar === "string" ? req.avatar : "",
@@ -200,13 +204,14 @@ export function migratePendingRequestsOnce(): void {
               sortKey: ts,
               unreadCount: req.kind === "message" ? 1 : 0,
               roomId: "",
-            });
+            })) { allStored = false; continue; }
             existingIds.add(req.id);
             migratedCount++;
           }
         }
       }
     } catch { /* einzelne Migrationen sind best effort */ }
+    if (!allStored) return;
 
     localStorage.removeItem(LEGACY_PENDING_REQUESTS_KEY);
     localStorage.removeItem(LEGACY_REQUEST_MODE_KEY);

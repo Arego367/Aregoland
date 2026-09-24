@@ -52,6 +52,7 @@ import {
   STORAGE_VIEW_PREFIX,
 } from "@/app/lib/weather";
 import { POLL_PENDING_PREFIX } from "@/app/lib/poll";
+import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { SHOPPING_PENDING_PREFIX } from "@/app/lib/shopping-list";
 
 /**
@@ -143,6 +144,14 @@ export const ROOM_QUEUE_STORAGE_KEYS = [
   // zugestellt noch gemerkt, und der Einladende erfährt es sonst nirgends.
   GROUP_EVENT_PENDING_PREFIX,
 ];
+
+/**
+ * Houses: the pot the houses themselves lie in (2117). An approved join is
+ * settled only once the house lies there (`storeApprovedSpace`) — on a full
+ * device the answer waits at the server, and this is where the person learns
+ * why nothing arrives.
+ */
+export const SPACES_STORAGE_KEYS = [SPACES_KEY];
 
 /**
  * Momente: der Feed selbst und die Leitungs-Warteschlangen. Für den Menschen

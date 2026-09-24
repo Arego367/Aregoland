@@ -160,9 +160,10 @@ function ensureMigrated(): void {
     for (const storageKey of localStorageKeys()) {
       if (!storageKey.startsWith(LEGACY_PREFIX)) continue;
       const roomId = storageKey.slice(LEGACY_PREFIX.length);
-      if (localStorage.getItem(PENDING_PREFIX + roomId) === null) {
-        writeLocal(pendingKey(roomId), localStorage.getItem(storageKey) ?? '[]');
-      }
+      // 2117: the old key goes only once the queue REALLY lies under the new
+      // one. Otherwise it stays, and the next start tries again.
+      if (localStorage.getItem(PENDING_PREFIX + roomId) === null
+          && !writeLocal(pendingKey(roomId), localStorage.getItem(storageKey) ?? '[]')) continue;
       localStorage.removeItem(storageKey);
     }
   } catch { /* storage nicht verfügbar */ }

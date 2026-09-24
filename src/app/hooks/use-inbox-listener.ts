@@ -64,7 +64,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -2190,9 +2190,14 @@ export function useInboxListener(args: InboxListenerArgs) {
             // dem Rauswurf gesetzt hat, muss darum hier fallen: sonst bliebe das
             // Haus für ihn für immer unsichtbar, obwohl er drin ist.
             allowSpaceAgain(msg.space_id);
+            // 2117: the house has to lie here before anything is settled — see
+            // `storeApprovedSpace`. If it lies nowhere, the mark stays, the
+            // answer is not acknowledged (the server keeps it and it comes
+            // again), and no „angenommen“ is shown.
+            let held = true;
             try {
-              const existing: unknown[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
-              if (!existing.some((s: any) => s.id === msg.space_id) && identity) {
+              held = storeApprovedSpace(msg.space_id, () => {
+                if (!identity) return null;
                 const members: any[] = [];
                 if (msg.gruender_id && rGruenderName) {
                   members.push({
@@ -2227,11 +2232,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                   // neues Feature nicht still aus der Reihe fällt.
                   features: { ...ALL_FEATURES_ON },
                 };
-                existing.push(newSpace);
-                writeLocal(SPACES_KEY, JSON.stringify(existing));
-                notifySpacesChanged();
-              }
+                return newSpace;
+              });
+              if (held) notifySpacesChanged();
             } catch { /* ignore */ }
+            if (!held) return;
             removePendingRequest(msg.space_id);
             ackThisResponse();
             const approvedSpaceId = msg.space_id;

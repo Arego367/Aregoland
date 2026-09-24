@@ -137,9 +137,9 @@ const sanitizeTicket = (raw: unknown): SupportTicket | null => {
   };
 };
 
-export const saveSupportTickets = (list: SupportTicket[]): void => {
+/** `true` = the list really lies in the key store (2117). */
+export const saveSupportTickets = (list: SupportTicket[]): boolean =>
   writeLocal(SUPPORT_TICKETS_KEY, JSON.stringify(list));
-};
 
 export const loadSupportTickets = (): SupportTicket[] => {
   let list: SupportTicket[] = [];
@@ -162,8 +162,9 @@ export const loadSupportTickets = (): SupportTicket[] => {
       if (legacy && !list.some((x) => x.issueNumber === legacy.issueNumber)) {
         list.push(legacy);
       }
-      localStorage.removeItem(LEGACY_TICKET_KEY);
-      saveSupportTickets(list);
+      // 2117: first the list, then the old key — and the old key only once the
+      // list with the ticket in it REALLY lies there.
+      if (saveSupportTickets(list)) localStorage.removeItem(LEGACY_TICKET_KEY);
     }
   } catch {
     /* defektes Alt-Ticket ignorieren */

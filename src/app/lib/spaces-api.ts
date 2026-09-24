@@ -24,7 +24,7 @@ import { ownBundleOffer } from '@/app/lib/space-bundle-exchange';
 import { loadLocalSignalBundle } from '@/app/lib/signal/local-bundle-mirror';
 import { noteForcedSpaceAlIdNotice } from '@/app/lib/al-id-forced-notice';
 import { noteSpaceAnchorFailure, clearSpaceAnchorFailure, type SpaceAnchorFailureReason } from '@/app/lib/space-anchor-failure';
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, placeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 
 const BASE = (import.meta as any).env?.VITE_SIGNALING_HTTP_URL ?? '';
@@ -987,6 +987,34 @@ export function savePendingRequest(req: PendingJoinRequest) {
 export function removePendingRequest(spaceId: string) {
   const list = loadPendingRequests().filter(r => r.space_id !== spaceId);
   writeLocal(PENDING_REQUESTS_KEY, JSON.stringify(list));
+}
+
+/**
+ * 2117 — The house of an approved join goes onto this device FIRST. The caller
+ * removes the request mark, acknowledges the answer (after which the server
+ * drops its copy) and tells the person only when this returns `true`.
+ *
+ * Until 2117 the house was written, the answer ignored, and all three followed
+ * anyway: on a full device the spaces pot (one of the largest keys) did not
+ * take the new house, the server's copy was acknowledged away, and the person
+ * read „angenommen“ for a house that was nowhere (**P16**).
+ *
+ * `false` = the house lies nowhere. Nothing may be settled then: the answer
+ * stays with the server and comes again on the next fetch, and the full device
+ * is shown where the houses are (`SPACES_STORAGE_KEYS`, **P14**). `shelved`
+ * counts as held — the pot is read through {@link readLocal}, so the next
+ * delivery finds the house there as well, and the shelf survives a restart.
+ *
+ * `build` is only called when the house is not here yet. A house that is
+ * already here is held.
+ */
+export function storeApprovedSpace(spaceId: string, build: () => object | null): boolean {
+  const existing: unknown[] = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
+  if (existing.some((s) => (s as { id?: unknown })?.id === spaceId)) return true;
+  const space = build();
+  if (!space) return true;
+  existing.push(space);
+  return placeLocal(SPACES_KEY, JSON.stringify(existing)) !== "nowhere";
 }
 
 /**

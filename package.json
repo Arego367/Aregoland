@@ -40,6 +40,7 @@
     "test:vault-profile": "playwright test tests/vault-profile-files.spec.ts",
     "test:storage-limit": "tsx tests/storage-limit.smoke.mjs",
     "test:voller-speicher": "tsx tests/voller-speicher.smoke.mjs",
+    "test:write-before-remove": "tsx tests/write-before-remove.smoke.mjs",
     "test:device-keep-mode": "tsx tests/device-keep-mode.smoke.mjs",
     "test:device-lock": "tsx tests/device-lock.smoke.mjs",
     "test:device-suspension": "tsx tests/device-suspension.smoke.mjs",

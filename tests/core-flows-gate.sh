@@ -8046,6 +8046,22 @@ SMOKE_TESTS=(
   #       ist WELCHER der beiden Riegel greift — darum steht im Lauf ein Topf,
   #       der absichtlich luegt; der hat nur den zweiten.
   tests/voller-speicher.smoke.mjs
+  # 2117: A refused write is never followed by removing what it was meant to
+  #       preserve. Measured before the repair in a real browser: on a full
+  #       device a profile switch removed each original after an ignored copy,
+  #       and a value above the shelf's ceiling was then nowhere — both the
+  #       profile left and the profile entered. Same shape at an approved house
+  #       join (acknowledged away, „angenommen" shown) and four migrations.
+  #       Measured before entering it here: 30 runs against the healthy state
+  #       -> 30x green, 0x false red, slowest run 3558 ms (no browser, no
+  #       network — a localStorage stand-in with a real quota).
+  #       Against broken states, each red in its own block: move removes the
+  #       source regardless; move counts `shelved` as moved; a failed entry
+  #       does not put the left profile back; `storeApprovedSpace` answers true
+  #       regardless; the hook settles without asking `held`; legacy rename,
+  #       group-event queue, support ticket and old requests each remove their
+  #       source regardless.
+  tests/write-before-remove.smoke.mjs
   # 1409w: Der Riegel fuer die LESE-Seite. Schadensklasse in einem Satz: eine
   #        Datei registriert einen Topf am Daten-Verteiler UND liest einen ihrer
   #        eigenen `writeLocal`-Schluessel roh am `localStorage`. Dann laufen

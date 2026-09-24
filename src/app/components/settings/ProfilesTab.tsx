@@ -32,6 +32,7 @@ import {
   deleteProfile,
   setProfileHidden,
   getProfileAlId,
+  PROFILE_STORAGE_FULL,
   type ProfileMeta,
 } from "@/app/lib/profiles";
 import { loadIdentity, getEudiHash } from "@/app/auth/identity";
@@ -122,8 +123,9 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
       // Re-Init via Page-Reload — der Aregoland-App-State ist groß genug,
       // dass ein sauberer Reload weniger Bug-Fläche bietet als ein In-App-Re-Init.
       window.location.reload();
-    } catch {
-      setError(t('settings.profilesErrSwitch'));
+    } catch (e) {
+      // 2117: a full device is a reason the person can resolve — say it (P14).
+      setError(t((e as Error)?.message === PROFILE_STORAGE_FULL ? 'settings.profilesErrStorageFull' : 'settings.profilesErrSwitch'));
     }
   };
 
@@ -138,8 +140,8 @@ export default function ProfilesTab({ onBack, onNavigateFsk, onOpenProfile, onOp
     try {
       await createSeparatedProfile(newName, eudi, ownIdentity);
       window.location.reload();
-    } catch {
-      setError(t('settings.profilesErrCreate'));
+    } catch (e) {
+      setError(t((e as Error)?.message === PROFILE_STORAGE_FULL ? 'settings.profilesErrStorageFull' : 'settings.profilesErrCreate'));
       setBusy(false);
     }
   };
