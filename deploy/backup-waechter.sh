@@ -15,7 +15,15 @@
 #     etwas an?) — das ist der Fall dieses Deckblatts;
 #   * die eigenen lokalen `.cms` (veralten sie, weil `sichern` hier scheitert,
 #     läuft auch das Aufräumen nicht mehr und Abgelaufenes liegt über der
-#     Frist — der R6-Teil).
+#     Frist — der R6-Teil);
+#   * ob die installierte Annahme-Stelle noch die Fassung aus dem Checkout ist.
+#     Sie ist eine KOPIE (der Benutzer `aregoland-backup` darf den Checkout
+#     nicht lesen, sein erzwungener SSH-Befehl zeigt auf eine eigene Datei) und
+#     zieht darum mit keinem Deploy nach. In ihr sitzt die R6-Frist des
+#     Eingangs — eine alte Fassung hielte still eine andere Frist, als Repo und
+#     Doku zusagen. Diese Abweichung meldet der Wächter unter einem EIGENEN
+#     Titel: sie ist kein Ausfall der Sicherung, und die Meldung soll sagen, was
+#     zu tun ist (`nachziehen`), statt „es wird nicht gesichert" zu behaupten.
 #
 # WAS ES NICHT TUT: entschlüsseln. Hier liegt nur das Zertifikat; der private
 # Schlüssel bleibt allein auf der KZ. Geprüft werden Vorhandensein, Alter, Form
@@ -42,6 +50,8 @@
 # BEFEHLE
 #   backup-waechter.sh wachen     Prüfen und bei Problem melden (das macht der Cron)
 #   backup-waechter.sh probe      Wie `wachen`, meldet aber NICHT — zeigt nur den Befund
+#   backup-waechter.sh kopie      Nur den Vergleich Kopie ↔ Checkout, Exit 1 bei Abweichung
+#   backup-waechter.sh nachziehen Kopie aus dem Checkout installieren, danach neu vergleichen
 #   backup-waechter.sh melde-test Legt eine Test-Meldung an (Nachweis, dass der Weg trägt)
 #   backup-waechter.sh einrichten Täglichen Cron-Eintrag setzen
 #
@@ -52,12 +62,15 @@ set -uo pipefail
 CHECKOUT="${AREGOLAND_CHECKOUT:-/root/Aregoland}"
 BACKUP_USER="${AREGOLAND_BACKUP_USER:-aregoland-backup}"
 ANNAHME="${AREGOLAND_ANNAHME:-/home/$BACKUP_USER/backup-annehmen.sh}"
+# Die Fassung, die dort liegen SOLL — der Checkout, den jeder Deploy nachzieht.
+ANNAHME_QUELLE="${AREGOLAND_ANNAHME_QUELLE:-$CHECKOUT/deploy/backup-annehmen.sh}"
 SICHERN="${AREGOLAND_SICHERN:-$CHECKOUT/deploy/backup-secrets.sh}"
 MELDER="${AREGOLAND_MELDER:-$CHECKOUT/.forgejo/scripts/report-failure.py}"
 GEHEIMNISSE="${AREGOLAND_FORGEJO_ENV:-$CHECKOUT/secrets/forgejo.env}"
 
 # Fest, ohne Datum — nur so erkennt die Melde-Stelle die Wiederholung.
 TITEL="[Sicherung-Failure] Datensicherung ist nicht in Ordnung"
+TITEL_KOPIE="[Sicherung-Failure] Annahme-Stelle weicht vom Repo ab"
 
 log() { echo "[$(date '+%F %T')] [wächter] $*"; }
 
@@ -93,9 +106,73 @@ pruefe_beide() {
   return "$schlecht"
 }
 
+# ── Die installierte Kopie gegen den Checkout ────────────────────────────────
+# Sammelt in $KOPIE_BEFUND und liefert 1 bei jeder Abweichung: Inhalt (Hash),
+# Besitzer oder Rechte. Der Besitzer zählt mit, weil eine Kopie, die root
+# gehört, zwar läuft, aber beim nächsten Nachziehen per Hand leicht mit
+# falschen Rechten liegen bleibt — `nachziehen` stellt alle drei zugleich her.
+KOPIE_BEFUND=""
+KOPIE_DIFF=""
+pruefe_kopie() {
+  KOPIE_BEFUND=""
+  KOPIE_DIFF=""
+  local soll ist besitzer rechte
+  if [ ! -f "$ANNAHME_QUELLE" ]; then
+    KOPIE_BEFUND="Im Checkout fehlt \`$ANNAHME_QUELLE\` — womit verglichen werden soll, ist nicht da. Der Checkout ist nicht auf \`main\`, oder die Datei wurde im Repo verschoben (dann gehört dieser Pfad hier mit geändert)."
+    return 1
+  fi
+  if [ ! -f "$ANNAHME" ]; then
+    KOPIE_BEFUND="Die Annahme-Stelle \`$ANNAHME\` fehlt ganz."
+    return 1
+  fi
+  soll=$(sha256sum < "$ANNAHME_QUELLE" | cut -d' ' -f1)
+  ist=$(sha256sum < "$ANNAHME" | cut -d' ' -f1)
+  besitzer=$(stat -c '%U' "$ANNAHME")
+  rechte=$(stat -c '%a' "$ANNAHME")
+  if [ "$soll" != "$ist" ]; then
+    KOPIE_BEFUND="Inhalt weicht ab.\n- installiert: \`$ANNAHME\` sha256 \`$ist\`\n- Checkout: \`$ANNAHME_QUELLE\` sha256 \`$soll\`"
+    KOPIE_DIFF=$(diff -u "$ANNAHME" "$ANNAHME_QUELLE" | head -80)
+    return 1
+  fi
+  if [ "$besitzer" != "$BACKUP_USER" ] || [ "$rechte" != "700" ]; then
+    KOPIE_BEFUND="Inhalt gleich, aber Besitzer/Rechte sind \`$besitzer $rechte\` statt \`$BACKUP_USER 700\`."
+    return 1
+  fi
+  return 0
+}
+
+# Der Diff ist Quelltext mit eigenen Backslashes — er geht roh hinaus (%s), nur
+# der Befund-Text selbst wird mit %b gelesen.
+kopie_befund_zeigen() {
+  printf '%b\n' "$KOPIE_BEFUND"
+  [ -z "$KOPIE_DIFF" ] || printf '\n```diff\n%s\n```\n' "$KOPIE_DIFF"
+}
+
+kopie_koerper_bauen() {
+  printf '%s\n\n' "Die installierte Annahme-Stelle auf dem Bau-Server ist nicht die Fassung aus dem Repo. **Gesichert wird trotzdem** — aber nach einer Fassung, die niemand mehr liest: in dieser Datei sitzt die R6-Frist des Eingangs."
+  kopie_befund_zeigen
+  echo
+  cat <<'ENDE'
+---
+
+**Was zu tun ist:**
+
+1. Den Diff oben lesen. Meist ist die Kopie die **ältere** — die Datei wurde im Repo geändert und nie hinübergezogen (kein Deploy tut das). Dann nachziehen:
+   ```
+   ssh forgejo 'sudo -n /root/Aregoland/deploy/backup-waechter.sh nachziehen'
+   ```
+   Das legt die Datei aus dem Checkout mit Besitzer `aregoland-backup` und `rwx------` hin und vergleicht danach neu.
+2. Ist die Kopie die **neuere** (jemand hat direkt auf dem Server geändert), gehört die Änderung ins Repo — nicht zurückdrehen. Erst auf `main` bringen, dann nachziehen.
+
+Erledigt ist das, wenn `backup-waechter.sh kopie` „gleich" sagt. Bis dahin meldet der Wächter jeden Morgen wieder.
+
+Technik und Hintergrund: `6 Spaces Module.md`, Abschnitt Datensicherung.
+ENDE
+}
+
 # ── Melden ───────────────────────────────────────────────────────────────────
 melde() {
-  local koerper="$1"
+  local koerper="$1" titel="${2:-$TITEL}"
   [ -f "$MELDER" ] || { log "FEHLER: Melde-Stelle fehlt ($MELDER) — kann nicht melden"; return 1; }
   [ -f "$GEHEIMNISSE" ] || { log "FEHLER: $GEHEIMNISSE fehlt — kein Forgejo-Zugang"; return 1; }
 
@@ -108,7 +185,7 @@ melde() {
   export FORGEJO_TOKEN
 
   local datei; datei=$(mktemp /tmp/sicherung-meldung-XXXXXX.json)
-  TITEL="$TITEL" KOERPER="$koerper" python3 - > "$datei" <<'PYEOF'
+  TITEL="$titel" KOERPER="$koerper" python3 - > "$datei" <<'PYEOF'
 import json, os
 print(json.dumps({"title": os.environ["TITEL"], "body": os.environ["KOERPER"]}))
 PYEOF
@@ -147,19 +224,48 @@ ENDE
 
 case "${1:-wachen}" in
   wachen)
+    # Zwei Befunde, zwei Titel: jeder für sich gemeldet. Exit 1 nur, wenn eine
+    # Meldung nicht hinausging — ein gemeldeter Befund ist ein erledigter Lauf.
+    rc=0
     if pruefe_beide; then
-      log "in Ordnung — nichts zu melden"
-      exit 0
+      log "Sicherung in Ordnung"
+    else
+      log "Befund: Sicherungslage nicht in Ordnung — melde"
+      melde "$(koerper_bauen)" || rc=1
     fi
-    log "Befund: Sicherungslage nicht in Ordnung — melde"
-    melde "$(koerper_bauen)"
+    if pruefe_kopie; then
+      log "Annahme-Stelle gleich dem Checkout"
+    else
+      log "Befund: Annahme-Stelle weicht vom Checkout ab — melde"
+      melde "$(kopie_koerper_bauen)" "$TITEL_KOPIE" || rc=1
+    fi
+    exit "$rc"
     ;;
   probe)
     if pruefe_beide; then
-      echo "in Ordnung — es gäbe nichts zu melden"
+      echo "Sicherung in Ordnung — es gäbe nichts zu melden"
     else
       echo "WÜRDE MELDEN. Befund:"; printf '%b\n' "$BEFUND"
     fi
+    if pruefe_kopie; then
+      echo "Annahme-Stelle gleich dem Checkout"
+    else
+      echo "WÜRDE MELDEN ($TITEL_KOPIE):"; kopie_befund_zeigen
+    fi
+    ;;
+  kopie)
+    if pruefe_kopie; then echo "gleich: $ANNAHME = $ANNAHME_QUELLE"; exit 0; fi
+    kopie_befund_zeigen; exit 1
+    ;;
+  nachziehen)
+    # Erst daneben ablegen, dann umbenennen: eine Lieferung, die genau jetzt
+    # ankommt, sieht die alte oder die neue Datei, nie eine halbe.
+    [ -f "$ANNAHME_QUELLE" ] || { log "FEHLER: $ANNAHME_QUELLE fehlt"; exit 1; }
+    gruppe=$(id -gn "$BACKUP_USER") || { log "FEHLER: Benutzer $BACKUP_USER fehlt"; exit 1; }
+    install -o "$BACKUP_USER" -g "$gruppe" -m 700 "$ANNAHME_QUELLE" "$ANNAHME.neu" \
+      && mv -f "$ANNAHME.neu" "$ANNAHME" || { log "FEHLER: Nachziehen gescheitert"; exit 1; }
+    if pruefe_kopie; then log "nachgezogen — gleich dem Checkout"; exit 0; fi
+    kopie_befund_zeigen; exit 1
     ;;
   melde-test)
     # Nachweis, dass der Melde-Weg wirklich trägt (S7). Eigener, ebenfalls
@@ -183,5 +289,5 @@ Diese Aufgabe kann geschlossen werden, sobald sie angekommen ist."
     crontab -l | grep backup-waechter
     ;;
   *)
-    echo "Befehle: wachen | probe | melde-test | einrichten"; exit 1 ;;
+    echo "Befehle: wachen | probe | kopie | nachziehen | melde-test | einrichten"; exit 1 ;;
 esac

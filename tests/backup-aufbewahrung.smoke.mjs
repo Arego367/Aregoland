@@ -40,7 +40,7 @@
 //
 // Läuft als:  npx tsx tests/backup-aufbewahrung.smoke.mjs
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readdirSync, utimesSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, utimesSync, statSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -204,6 +204,77 @@ for (const seite of SEITEN) {
     `Dauerlauf: nie mehr als ${FRIST_TAGE} Stände im Ordner (waren: ${hoechststand})`);
   ok(aeltestesAmWaechter <= FRIST_S,
     `Dauerlauf: nichts ist zur Wächter-Zeit über der Frist (ältestes: ${(aeltestesAmWaechter / TAG).toFixed(3)} Tage)`);
+}
+
+// ── 5. Die Annahme-Stelle ist eine Kopie — weicht sie ab, meldet der Wächter ──
+// Die R6-Frist des Eingangs sitzt in `backup-annehmen.sh`, aber auf dem
+// Bau-Server läuft eine KOPIE davon, die kein Deploy nachzieht (Deckblatt 1369:
+// gemessen lag dort seit dem 16.09. eine ältere Fassung, und nichts schlug an).
+// Festgenagelt: gleich → still (auch in `wachen`); Inhalt oder Rechte anders →
+// `kopie` rot und `wachen` meldet unter eigenem Titel, mit Diff und dem Weg
+// hinaus; `nachziehen` stellt den Soll-Stand her.
+{
+  const waechter = path.join(root, "deploy/backup-waechter.sh");
+  const k = path.join(arbeit, "kopie");
+  mkdirSync(k, { recursive: true });
+  const quelle = path.join(k, "quelle.sh");
+  const kopie = path.join(k, "installiert.sh");
+  const meldungen = path.join(k, "meldungen.jsonl");
+  const melder = path.join(k, "melder.py");
+  const env = path.join(k, "forgejo.env");
+  // Ein Backslash im Quelltext muss den Diff roh überstehen (printf %b würde ihn fressen).
+  const inhalt = "#!/bin/sh\n# Frist: 7 Tage\nprintf 'a\\nb'\nexit 0\n";
+  writeFileSync(quelle, inhalt, { mode: 0o700 });
+  writeFileSync(melder, "import os,sys\nopen(os.environ['MELDUNGEN'],'a').write(open(sys.argv[1]).read().strip()+'\\n')\n");
+  writeFileSync(env, "FORGEJO_TOKEN=t\nFORGEJO_BASE=http://127.0.0.1:9\nFORGEJO_REPO=a/b\n");
+  const ich = execFileSync("id", ["-un"]).toString().trim();
+  const umgebung = {
+    ...process.env,
+    AREGOLAND_BACKUP_USER: ich,
+    AREGOLAND_ANNAHME: kopie,
+    AREGOLAND_ANNAHME_QUELLE: quelle,
+    AREGOLAND_SICHERN: "/bin/true",
+    AREGOLAND_MELDER: melder,
+    AREGOLAND_FORGEJO_ENV: env,
+    MELDUNGEN: meldungen,
+  };
+  const w = (befehl) => {
+    try { return { rc: 0, text: execFileSync("bash", [waechter, befehl], { env: umgebung, stdio: "pipe" }).toString() }; }
+    catch (e) { return { rc: e.status, text: `${e.stdout}${e.stderr}` }; }
+  };
+  const kopieMeldungen = () => {
+    try {
+      return readFileSync(meldungen, "utf8").trim().split("\n").map((z) => JSON.parse(z))
+        .filter((m) => /Annahme-Stelle weicht vom Repo ab/.test(m.title));
+    } catch { return []; }
+  };
+
+  writeFileSync(kopie, inhalt, { mode: 0o700 });
+  chmodSync(kopie, 0o700);
+  ok(w("kopie").rc === 0, "Kopie gleich dem Checkout → `kopie` grün");
+  w("wachen");
+  ok(kopieMeldungen().length === 0, "Kopie gleich → `wachen` meldet keine Abweichung");
+
+  writeFileSync(kopie, inhalt.replace("7 Tage", "8 Tage"));
+  const rot = w("kopie");
+  ok(rot.rc === 1 && /Inhalt weicht ab/.test(rot.text) && /^-# Frist: 8 Tage$/m.test(rot.text),
+    `Inhalt anders → \`kopie\` rot mit Diff (Ausgang ${rot.rc})`);
+  ok(rot.text.includes("printf 'a\\nb'"), "Diff geht roh hinaus — der Backslash im Quelltext bleibt stehen");
+  w("wachen");
+  const m = kopieMeldungen();
+  ok(m.length === 1 && /nachziehen/.test(m[0].body) && /# Frist: 8 Tage/.test(m[0].body),
+    "Inhalt anders → `wachen` meldet unter eigenem Titel, mit Diff und dem Befehl `nachziehen`");
+
+  writeFileSync(kopie, inhalt);
+  chmodSync(kopie, 0o644);
+  const rechte = w("kopie");
+  ok(rechte.rc === 1 && /Besitzer\/Rechte/.test(rechte.text), "Inhalt gleich, Rechte 644 → `kopie` rot");
+
+  writeFileSync(kopie, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const nach = w("nachziehen");
+  ok(nach.rc === 0 && readFileSync(kopie, "utf8") === inhalt && (statSync(kopie).mode & 0o777) === 0o700,
+    `\`nachziehen\` legt den Checkout-Stand mit 700 hin (Ausgang ${nach.rc})`);
+  ok(w("kopie").rc === 0, "nach `nachziehen` → `kopie` grün");
 }
 
 rmSync(arbeit, { recursive: true, force: true });
