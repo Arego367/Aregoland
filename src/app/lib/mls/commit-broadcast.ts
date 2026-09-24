@@ -277,14 +277,32 @@ export class MlsRoomFullError extends Error {
   }
 }
 
-/** Schickt einen Commit oder eine Application-Message an alle Raum-Mitglieder.
- *  Die WS-Verbindung ist transient — wir öffnen sie, senden und schließen
- *  wieder. Für hohe Frequenz hält der `subscribeMlsBroadcast`-Caller eine
- *  Dauer-Verbindung, ein zweiter Connect kostet auf demselben Host nur
- *  einen TCP-Roundtrip. */
+/** 2298: the relay could not take the frame — it is at what the server can
+ *  hold, and nothing of it went out. Nobody in the house got it. */
+export class MlsRelayBusyError extends Error {
+  constructor(readonly spaceId: string) {
+    super('mls-broadcast: relay at its limit, frame not sent');
+    this.name = 'MlsRelayBusyError';
+  }
+}
+
+/** 2298: how long a sent frame waits for the server's answer. Nobody looks at
+ *  a commit going out — it runs in the background (P20) — and a server that
+ *  takes it answers within one round trip. No answer is a no (S10). */
+export const MLS_PUBLISH_ANSWER_MS = 10_000;
+
+/** Sends a commit or an application message to every member of the room.
+ *  The line is transient: opened, sent, closed. It resolves only once the
+ *  server has taken the frame (`relay_accepted`, 2298) — every copy sent or
+ *  waiting its turn. It rejects when the room is full (`MlsRoomFullError`),
+ *  when the relay is at its limit (`MlsRelayBusyError`), and when no answer
+ *  comes (S10). Before 2298 it resolved 50 ms after sending, whatever the
+ *  server did with the frame (P16). */
 export async function publishMlsBroadcast(args: {
   spaceId: string;
   message: MlsBroadcastMessage;
+  /** Only for tests: the answer deadline (`MLS_PUBLISH_ANSWER_MS`). */
+  answerMs?: number;
 }): Promise<void> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(signalingWsUrl());
@@ -293,17 +311,23 @@ export async function publishMlsBroadcast(args: {
     // aus, und alle Aufrufer stehen im `await` (**S10** — keine Antwort ist ein
     // Nein, nicht ein Warten ohne Ende).
     let fertig = false;
+    let frist: ReturnType<typeof setTimeout> | null = null;
+    const ack = crypto.randomUUID();
     const beenden = (err?: unknown) => {
       if (fertig) return;
       fertig = true;
+      if (frist) clearTimeout(frist);
       try { ws.close(); } catch { /* */ }
       if (err) reject(err); else resolve();
     };
     const authPruefer = attachSpaceSocketAuth(ws, loadIdentity(), () => {
       try {
         ws.send(JSON.stringify({ type: 'join', roomId: roomId(args.spaceId) }));
-        ws.send(JSON.stringify(args.message));
-        setTimeout(() => beenden(), 50);
+        ws.send(JSON.stringify({ ...args.message, ack }));
+        frist = setTimeout(
+          () => beenden(new Error('mls-broadcast: no answer from the server — not sent')),
+          args.answerMs ?? MLS_PUBLISH_ANSWER_MS,
+        );
       } catch (err) {
         beenden(err);
       }
@@ -317,7 +341,11 @@ export async function publishMlsBroadcast(args: {
         if (data?.type === 'join_rejected' && data.reason === 'full') {
           markMlsLineFull(args.spaceId);
           beenden(new MlsRoomFullError(args.spaceId));
+          return;
         }
+        // 2298: the server's answer to exactly this frame.
+        if (data?.ack === ack && data.type === 'relay_accepted') { beenden(); return; }
+        if (data?.ack === ack && data.type === 'relay_refused') { beenden(new MlsRelayBusyError(args.spaceId)); return; }
       } catch { /* nicht jede Nachricht ist JSON */ }
     };
     ws.onerror = (err) => beenden(err);

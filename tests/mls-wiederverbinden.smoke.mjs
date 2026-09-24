@@ -379,9 +379,13 @@ try {
     const { createServer } = await import('node:http');
     const { WebSocketServer } = await import('../signaling-server/websocket-server.js');
     const { isMlsLineFull, subscribeMlsLineFull } = await import('../src/app/lib/mls/line-refusal.ts');
-    const { publishMlsBroadcast, MlsRoomFullError } = await import('../src/app/lib/mls/commit-broadcast.ts');
+    const { publishMlsBroadcast, MlsRoomFullError, MlsRelayBusyError } = await import('../src/app/lib/mls/commit-broadcast.ts');
     const VOLL_HAUS = 'space-2107b-haus';
     let abweisen = 2, joins = 0;
+    // 2298: how the stand-in answers a frame that asks (`ack`) — like the real
+    // relay: 'accept' → `relay_accepted`, 'refuse' → `relay_refused` busy,
+    // 'silent' → nothing (a server that never answers).
+    let relayAntwort = 'accept';
     const http = createServer();
     const wss = new WebSocketServer({ server: http });
     wss.on('connection', (ws) => {
@@ -397,6 +401,12 @@ try {
           } else {
             ws.send(JSON.stringify({ type: 'joined', room: m.roomId }));
           }
+          return;
+        }
+        if (typeof m.ack === 'string' && relayAntwort !== 'silent') {
+          ws.send(JSON.stringify(relayAntwort === 'accept'
+            ? { type: 'relay_accepted', room: m.room ?? null, ack: m.ack }
+            : { type: 'relay_refused', room: m.room ?? null, reason: 'busy', ack: m.ack }));
         }
       });
     });
@@ -443,6 +453,25 @@ try {
         await publishMlsBroadcast({ spaceId: VOLL_HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'AAAA', epoch: 3, senderRegistrationId: 1, senderDeviceId: pruefling.deviceId } });
       } catch (err) { offenFehler = err?.name ?? String(err); }
       check(`H7 ANCHOR: into a room with space the same commit goes out (error: ${offenFehler})`, offenFehler === 'none');
+
+      // 2298: the relay at its limit refuses the frame — not „sent" either (P16).
+      relayAntwort = 'refuse';
+      let busyFehler = null;
+      try {
+        await publishMlsBroadcast({ spaceId: VOLL_HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'AAAA', epoch: 4, senderRegistrationId: 1, senderDeviceId: pruefling.deviceId } });
+      } catch (err) { busyFehler = err; }
+      check(`H8 a commit the relay refuses rejects with the reason (got ${busyFehler?.name ?? 'resolve'})`,
+        busyFehler instanceof MlsRelayBusyError);
+      // … and a server that never answers is a no, after the deadline (S10).
+      relayAntwort = 'silent';
+      let stillFehler = null;
+      const t0 = Date.now();
+      try {
+        await publishMlsBroadcast({ answerMs: 300, spaceId: VOLL_HAUS, message: { algo: 'mls-rfc9420-v1', kind: 'commit', msg: 'AAAA', epoch: 5, senderRegistrationId: 1, senderDeviceId: pruefling.deviceId } });
+      } catch (err) { stillFehler = err; }
+      check(`H8 no answer is a no: it rejects after its deadline (${stillFehler ? 'rejected' : 'resolved'} after ${Date.now() - t0} ms)`,
+        stillFehler instanceof Error && Date.now() - t0 >= 300);
+      relayAntwort = 'accept';
     } finally {
       globalThis.location = echteLocation;
       http.close();
@@ -522,4 +551,15 @@ console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
 //     `Doku/6 Spaces Module.md` 6.119. And not the notice on the screen: the
 //     two `NoticeBox` lines in `SpacesScreen.tsx` read `isMlsLineFull` and
 //     nothing else.
+//
+// ── H8 (2298) — measured 24.09.2026 against `0148dafe` + cover sheet 2298 ──────
+//
+//   * Whole: 3 of 3 runs green, 30 checks (2 new in H8; the H7 stand-in now
+//     answers a frame that asks with `relay_accepted`, like the real relay).
+//   * Mutants in `commit-broadcast.ts`, reset checked with `diff`, 2 runs each:
+//       - `relay_refused` ignored                                     → 1 red
+//       - resolving 50 ms after sending again (the old behaviour)     → 1 red
+//   * The server half — that the real relay answers `relay_accepted` /
+//     `relay_refused` with the sender's own `ack` — is measured against the
+//     real server in `signaling-server/relay-fan-out-budget.smoke.mjs`.
 process.exit(bad === 0 ? 0 : 1);

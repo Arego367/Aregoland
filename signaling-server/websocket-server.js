@@ -44,9 +44,178 @@ import { scrubOutbound } from './eudi-guard.js';
 export class PreparedFrame {
   constructor(data) {
     const safe = scrubOutbound(data, 'websocket');
-    const isText = typeof safe === 'string';
-    const payload = isText ? Buffer.from(safe, 'utf8') : Buffer.from(safe);
-    this.frame = buildFrame(isText ? OPCODE.TEXT : OPCODE.BINARY, payload);
+    if (typeof safe === 'string') {
+      // 2298: written straight into the frame — one copy instead of two.
+      const length = Buffer.byteLength(safe, 'utf8');
+      this.frame = Buffer.allocUnsafe(frameHeaderLength(length) + length);
+      const headerLength = writeFrameHeader(this.frame, OPCODE.TEXT, length, true);
+      this.frame.write(safe, headerLength, 'utf8');
+    } else {
+      this.frame = buildFrame(OPCODE.BINARY, Buffer.from(safe));
+    }
+  }
+
+  /** What one recipient costs while the frame is in flight to it (2298). */
+  get byteLength() {
+    return this.frame.length;
+  }
+}
+
+/**
+ * 2298: what the relay may have in flight, and what it holds back.
+ *
+ * THE FINDING. A fan-out writes one frame into every recipient's socket. The
+ * frame is built once (`PreparedFrame`), but every socket's kernel send queue
+ * holds a copy of its own until the peer has read it — so what is in flight is
+ * frame size × recipients, and nothing bounded it. Measured (2107a, 2298a)
+ * under the production cap: 128 KB to 5000 member devices got the server
+ * OOM-killed, and with it every line of every person.
+ *
+ * THE BOUND. Bytes handed to a socket and not yet READ by the peer count
+ * against `inFlightMax`. Read is the only point after which this process holds
+ * nothing more for that recipient — before it the bytes sit in Node's queue, in
+ * the kernel send queue or on the wire, and a slow reader keeps them there. It
+ * is learned the way RFC 6455 offers: a ping goes out behind the frames, and its
+ * pong comes back only once the peer has read everything before it
+ * (`sendCounted`, `_confirm`).
+ *
+ * WHAT DOES NOT FIT RIGHT NOW WAITS — per recipient, in order. A recipient
+ * whose queue is not empty gets every later frame behind it, so no frame ever
+ * overtakes an earlier one at any line (MLS commits rely on that). The queues
+ * are served in turn (`_pump`), so a large fan-out to one house does not hold a
+ * call's signalling to somebody else behind it — both share the budget. A queue
+ * holds only a reference; the frame's bytes are counted once in `held`,
+ * however many queues it waits in.
+ *
+ * WHAT IS REFUSED is only a frame that cannot even wait: holding it would take
+ * the frames held back together above `heldMax`. Nothing is sent of a refused
+ * frame — all or nothing (P16) — and the caller tells the sender why (P14).
+ *
+ * A LINE THAT DOES NOT READ does not get to hold everybody else's budget. Once
+ * one line is more than `peerMax` behind (unread plus waiting), it is closed
+ * with 1013 "try again later" — the same thing the heartbeat does to a dead
+ * line, only before it has eaten the budget. Its device reconnects and catches
+ * up the way it does after any lost line (MLS resync, house snapshot).
+ */
+export class FanOutBudget {
+  constructor({ inFlightMax, heldMax, peerMax }) {
+    this.inFlightMax = inFlightMax;
+    this.heldMax = heldMax;
+    this.peerMax = peerMax;
+    /** Bytes handed to sockets and not yet read by their peers. */
+    this.inFlight = 0;
+    /** Bytes of the frames waiting in some queue, each frame once. */
+    this.held = 0;
+    /** Lines with a non-empty queue, in the order they are served. */
+    this._waiting = new Set();
+    this._pumping = false;
+  }
+
+  /**
+   * One fan-out. `targets` is `[{ peer, frame }]`, `frame` a `PreparedFrame`.
+   * @returns `true` when every target has its frame sent or queued, `false`
+   *          when nothing was sent because the frame could not be held.
+   */
+  relay(targets) {
+    targets = targets.filter((t) => this._keeps(t.peer, t.frame.byteLength));
+    let cost = 0;
+    let mustWait = false;
+    for (const t of targets) {
+      cost += t.frame.byteLength;
+      if (t.peer._fanOutQueue?.length) mustWait = true;
+    }
+    if (!mustWait && this.inFlight + cost <= this.inFlightMax) {
+      for (const t of targets) this._send(t.peer, t.frame);
+      return true;
+    }
+    let newlyHeld = 0;
+    for (const f of new Set(targets.map((t) => t.frame))) {
+      if (!f._waitingIn) newlyHeld += f.byteLength;
+    }
+    if (newlyHeld > 0 && this.held + newlyHeld > this.heldMax) return false;
+    for (const t of targets) {
+      if (t.peer.readyState !== OPEN) continue;
+      if (!t.peer._fanOutQueue?.length && this._fits(t.frame)) { this._send(t.peer, t.frame); continue; }
+      this._enqueue(t.peer, t.frame);
+    }
+    return true;
+  }
+
+  /** A peer has read `bytes`, or its line is gone. */
+  release(bytes) {
+    this.inFlight -= bytes;
+    if (this.inFlight < 0) this.inFlight = 0;
+    this._pump();
+  }
+
+  /** The line is gone: what waited for it will never be sent. */
+  forget(peer) {
+    const queue = peer._fanOutQueue;
+    if (!queue?.length) return;
+    peer._fanOutQueue = [];
+    peer._queuedBytes = 0;
+    this._waiting.delete(peer);
+    for (const f of queue) this._unhold(f);
+  }
+
+  /** Whether `peer` may take `bytes` more — otherwise it is cut (see head). */
+  _keeps(peer, bytes) {
+    if (peer.readyState !== OPEN) return false;
+    if ((peer._unreadBytes ?? 0) + (peer._queuedBytes ?? 0) + bytes <= this.peerMax) return true;
+    peer.dropSlowReader?.();
+    return false;
+  }
+
+  // A single frame above the bound still goes out alone — otherwise it would
+  // wait for ever. `maxPayload` keeps that case away in practice.
+  _fits(frame) {
+    return this.inFlight === 0 || this.inFlight + frame.byteLength <= this.inFlightMax;
+  }
+
+  _send(peer, frame) {
+    if (peer.readyState !== OPEN) return;
+    this.inFlight += frame.byteLength;
+    peer.sendCounted(frame, this);
+  }
+
+  _enqueue(peer, frame) {
+    (peer._fanOutQueue ??= []).push(frame);
+    peer._queuedBytes = (peer._queuedBytes ?? 0) + frame.byteLength;
+    peer._fanOutBudget = this;
+    this._waiting.add(peer);
+    if (!frame._waitingIn) this.held += frame.byteLength;
+    frame._waitingIn = (frame._waitingIn ?? 0) + 1;
+  }
+
+  _unhold(frame) {
+    frame._waitingIn -= 1;
+    if (frame._waitingIn === 0) this.held -= frame.byteLength;
+  }
+
+  _pump() {
+    if (this._pumping) return;
+    this._pumping = true;
+    try {
+      while (this._waiting.size > 0) {
+        let sent = false;
+        for (const peer of [...this._waiting]) {
+          const queue = peer._fanOutQueue;
+          if (peer.readyState !== OPEN || !queue?.length) { this.forget(peer); this._waiting.delete(peer); continue; }
+          if (!this._fits(queue[0])) return;
+          const frame = queue.shift();
+          peer._queuedBytes -= frame.byteLength;
+          this._unhold(frame);
+          this._send(peer, frame);
+          sent = true;
+          // Served once this round: to the back of the line.
+          this._waiting.delete(peer);
+          if (queue.length) this._waiting.add(peer);
+        }
+        if (!sent) return;
+      }
+    } finally {
+      this._pumping = false;
+    }
   }
 }
 
@@ -84,25 +253,42 @@ function isValidCloseCode(code) {
     || code === 1007 || code === 1008 || code === 1009 || code === 1010 || code === 1011;
 }
 
-function buildFrame(opcode, payload, fin = true) {
-  const length = payload.length;
-  let header;
+function frameHeaderLength(length) {
+  return length < 126 ? 2 : length < 65536 ? 4 : 10;
+}
+
+/** Writes the frame header at the start of `target` and returns its length. */
+function writeFrameHeader(target, opcode, length, fin) {
   if (length < 126) {
-    header = Buffer.allocUnsafe(2);
-    header[1] = length;
+    target[1] = length;
   } else if (length < 65536) {
-    header = Buffer.allocUnsafe(4);
-    header[1] = 126;
-    header.writeUInt16BE(length, 2);
+    target[1] = 126;
+    target.writeUInt16BE(length, 2);
   } else {
-    header = Buffer.allocUnsafe(10);
-    header[1] = 127;
-    header.writeBigUInt64BE(BigInt(length), 2);
+    target[1] = 127;
+    target.writeBigUInt64BE(BigInt(length), 2);
   }
-  // Vom Server zum Client wird NICHT maskiert (RFC 6455 §5.1) — das Maskieren
-  // schützt nur Zwischenstationen vor untergeschobenen Client-Daten.
-  header[0] = (fin ? 0x80 : 0x00) | opcode;
-  return Buffer.concat([header, payload], header.length + length);
+  // Server-to-client frames are NOT masked (RFC 6455 §5.1) — masking only
+  // protects intermediaries from client data smuggled in.
+  target[0] = (fin ? 0x80 : 0x00) | opcode;
+  return frameHeaderLength(length);
+}
+
+function buildFrame(opcode, payload, fin = true) {
+  const header = Buffer.allocUnsafe(frameHeaderLength(payload.length));
+  writeFrameHeader(header, opcode, payload.length, fin);
+  return Buffer.concat([header, payload], header.length + payload.length);
+}
+
+/** 2298: how many bytes the frame at the head of `buf` needs, header included. */
+function frameNeed(buf) {
+  if (buf.length < 2) return 2;
+  const len7 = buf[1] & 0x7f;
+  const ext = len7 === 126 ? 2 : len7 === 127 ? 8 : 0;
+  if (buf.length < 2 + ext) return 2 + ext;
+  const length = len7 === 126 ? buf.readUInt16BE(2)
+    : len7 === 127 ? Number(buf.readBigUInt64BE(2)) : len7;
+  return 2 + ext + ((buf[1] & 0x80) ? 4 : 0) + length;
 }
 
 /**
@@ -118,6 +304,10 @@ export class WebSocketConnection extends EventEmitter {
     this.maxPayload = maxPayload;
 
     this._pending = Buffer.alloc(0);
+    // 2298: what arrived of the frame at the head, joined only once it is whole.
+    this._chunks = [];
+    this._chunkBytes = 0;
+    this._needBytes = 2;
     /** Teile einer zerteilten Nachricht, bis der Schluss-Rahmen kommt. */
     this._fragments = [];
     this._fragmentLength = 0;
@@ -126,6 +316,16 @@ export class WebSocketConnection extends EventEmitter {
     this._closeSent = false;
     this._closeCode = 1006; // „weg, ohne Schluss-Rahmen" — bis wir es besser wissen
     this._closeReason = '';
+    // 2298: read confirmation for the fan-out budget (`FanOutBudget`).
+    /** Bytes sent with `sendCounted` since the last confirmation ping. */
+    this._counted = 0;
+    this._countedBudget = null;
+    this._confirmScheduled = false;
+    /** Pings not yet answered, oldest first: `{ seq, bytes, budget }`. */
+    this._confirmQueue = [];
+    this._pingSeq = 0n;
+    /** Bytes sent with `sendCounted` and not yet confirmed as read. */
+    this._unreadBytes = 0;
 
     socket.on('data', (chunk) => this._onData(chunk));
     // 'end' = die Gegenseite schickt nichts mehr, 'close' = die Leitung ist weg.
@@ -164,8 +364,95 @@ export class WebSocketConnection extends EventEmitter {
     this._write(buildFrame(isText ? OPCODE.TEXT : OPCODE.BINARY, payload));
   }
 
-  ping(data = Buffer.alloc(0)) {
+  /**
+   * 2298: a frame whose bytes count against `budget` until the peer has read
+   * them. One confirmation ping follows all frames sent to this line in the
+   * same turn; its pong releases them (`_confirm`).
+   */
+  sendCounted(prepared, budget) {
+    if (this.readyState !== OPEN) { budget.release(prepared.byteLength); return; }
+    if (this._countedBudget && this._countedBudget !== budget) this._flushConfirm();
+    this._countedBudget = budget;
+    this._counted += prepared.byteLength;
+    this._unreadBytes += prepared.byteLength;
+    this._write(prepared.frame);
+    if (!this._confirmScheduled) {
+      this._confirmScheduled = true;
+      queueMicrotask(() => this._flushConfirm());
+    }
+  }
+
+  _flushConfirm() {
+    this._confirmScheduled = false;
+    if (this._counted === 0) return;
+    const entry = { seq: 0n, bytes: this._counted, budget: this._countedBudget };
+    this._counted = 0;
+    this._countedBudget = null;
+    if (this.readyState !== OPEN) { entry.budget.release(entry.bytes); return; }
+    entry.seq = this._writePing();
+    this._confirmQueue.push(entry);
+  }
+
+  /**
+   * Every ping carries a sequence number — the heartbeat's too. A pong names
+   * the newest ping the peer has answered, and everything sent before that
+   * ping has been read. RFC 6455 §5.5.3 lets a peer answer only the most
+   * recent of several pings; with a number in every ping, such a pong still
+   * confirms all of them.
+   */
+  _writePing() {
+    this._pingSeq += 1n;
+    const payload = Buffer.allocUnsafe(8);
+    payload.writeBigUInt64BE(this._pingSeq);
+    this._write(buildFrame(OPCODE.PING, payload));
+    return this._pingSeq;
+  }
+
+  _confirm(payload) {
+    if (payload.length !== 8 || this._confirmQueue.length === 0) return;
+    const seq = payload.readBigUInt64BE(0);
+    while (this._confirmQueue.length > 0 && this._confirmQueue[0].seq <= seq) {
+      const entry = this._confirmQueue.shift();
+      this._unreadBytes -= entry.bytes;
+      entry.budget.release(entry.bytes);
+    }
+  }
+
+  /** Everything this line still owed the budget — it will never be read now. */
+  _releaseAllCounted() {
+    const queue = this._confirmQueue;
+    this._confirmQueue = [];
+    this._unreadBytes = 0;
+    if (this._counted > 0) {
+      const budget = this._countedBudget;
+      const bytes = this._counted;
+      this._counted = 0;
+      this._countedBudget = null;
+      budget.release(bytes);
+    }
+    for (const entry of queue) entry.budget.release(entry.bytes);
+  }
+
+  /**
+   * 2298: this line reads too slowly for the fan-out budget (`peerMax`). What
+   * it owed the budget is free at once. The reason goes out behind what it has
+   * not read yet, and the line gets a few seconds to read up to it — cutting
+   * the socket straight away would throw the reason away with the rest.
+   */
+  dropSlowReader() {
     if (this.readyState !== OPEN) return;
+    this.readyState = CLOSING;
+    this._closeCode = 1013;
+    this._closeReason = 'Leitung liest zu langsam';
+    this._sendClose(1013, 'Leitung liest zu langsam');
+    this._releaseAllCounted();
+    this._fanOutBudget?.forget(this);
+    this._endSoon(5000);
+  }
+
+  ping(data) {
+    if (this.readyState !== OPEN) return;
+    if (data === undefined) { this._writePing(); return; }
     this._write(buildFrame(OPCODE.PING, Buffer.from(data)));
   }
 
@@ -252,21 +539,39 @@ export class WebSocketConnection extends EventEmitter {
     if (this._closeTimer) { clearTimeout(this._closeTimer); this._closeTimer = null; }
     try { this.socket.destroy(); } catch { /* schon weg */ }
     if (schonZu) return;
+    this._releaseAllCounted();
+    this._fanOutBudget?.forget(this);
     this.emit('close', this._closeCode, this._closeReason);
   }
 
   /* ------------------------------------------------------------ Rahmen lesen */
 
   _onData(chunk) {
-    this._pending = this._pending.length === 0 ? chunk : Buffer.concat([this._pending, chunk]);
+    // 2298: the pieces of a frame are joined ONCE, when it is whole. Joining
+    // at every TCP chunk copied everything received so far each time —
+    // quadratic: a 1 MB frame in 64 KB chunks left 8.5 MB behind, a frame of
+    // the largest allowed size about 50 MB, and under the container's cap that
+    // alone was enough to get the server killed (measured, 2298a).
+    if (chunk.length > 0) { this._chunks.push(chunk); this._chunkBytes += chunk.length; }
+    if (this._chunkBytes < this._needBytes) return;
+    this._pending = this._chunks.length === 1 ? this._chunks[0] : Buffer.concat(this._chunks, this._chunkBytes);
+    this._chunks = [];
+    this._chunkBytes = 0;
     // Solange ein vollständiger Rahmen im Puffer liegt, wird er verarbeitet.
     // `subarray` schneidet nur einen Ausschnitt, es wird nichts umkopiert.
     for (;;) {
       if (this.readyState === CLOSED) return;
       const consumed = this._readFrame(this._pending);
-      if (consumed === 0) return;          // noch nicht genug Bytes da
+      if (consumed === 0) break;          // noch nicht genug Bytes da
       this._pending = this._pending.subarray(consumed);
     }
+    if (this.readyState === CLOSED) return;
+    this._needBytes = frameNeed(this._pending);
+    if (this._pending.length > 0) {
+      this._chunks.push(this._pending);
+      this._chunkBytes = this._pending.length;
+    }
+    this._pending = Buffer.alloc(0);
   }
 
   /** @returns wie viele Bytes verbraucht wurden, 0 wenn der Rahmen noch unvollständig ist. */
@@ -316,8 +621,11 @@ export class WebSocketConnection extends EventEmitter {
     offset += 4;
 
     if (buf.length < offset + length) return 0;
-    const payload = Buffer.allocUnsafe(length);
-    for (let i = 0; i < length; i += 1) payload[i] = buf[offset + i] ^ mask[i & 3];
+    // 2298: unmasked where it lies. The bytes are this connection's own (a
+    // chunk from the socket or the join of several) and are read exactly once;
+    // a copy per frame doubled what a large frame costs while it is handled.
+    const payload = buf.subarray(offset, offset + length);
+    for (let i = 0; i < length; i += 1) payload[i] ^= mask[i & 3];
     offset += length;
 
     this._handleFrame(fin, opcode, payload);
@@ -330,6 +638,7 @@ export class WebSocketConnection extends EventEmitter {
         this.pong(payload);
         return;
       case OPCODE.PONG:
+        this._confirm(payload);
         this.emit('pong', payload);
         return;
       case OPCODE.CLOSE:

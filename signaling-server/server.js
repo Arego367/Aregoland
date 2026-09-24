@@ -104,9 +104,10 @@
  *              Auth per WebSocket-Handshake: Session im RAM, keine Header-Prüfung.
  */
 
+import { totalmem } from 'node:os';
 import { createServer } from 'http';
 import { request as httpsRequest } from 'https';
-import { WebSocketServer, PreparedFrame } from './websocket-server.js';
+import { WebSocketServer, PreparedFrame, FanOutBudget } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
 import { signiereFreigabe, ladeFreigabeSchluessel } from './transfer-approval.js';
@@ -31108,8 +31109,87 @@ const server = createServer(async (req, res) => {
   res.writeHead(404); res.end();
 });
 
+// ── 2298: WHAT THE RELAY MAY CARRY — derived from the container ────────────
+//
+// A fan-out holds frame size × recipients until every recipient has READ its
+// copy (kernel send queues, the wire), and nothing bounded it: 128 KB to the
+// 5000 member devices of one house got the server OOM-killed under a 128 MB
+// cap (2107a, 2298a), and a single frame could be 100 MB — at the 2 GiB prod
+// runs with (`aregoland-signaling.service`), 100 MB to twenty devices is
+// enough. An OOM kill takes every line of every person with it.
+//
+//  * `WS_FRAME_MAX` — the largest frame a line may send; it was 100 MB (the
+//    `ws` default). Two honest frames are large, and it is the larger of them:
+//     - a house-chat message with a small medium INLINE: a file below
+//       `CHUNKED_MIN_BYTES` (8 MiB, `src/app/lib/space-chat-files.ts`) travels
+//       sealed in the message, as a data URL — base64 twice, 16/9 of the file
+//       (6.85): 14.2 MiB, plus 256 KiB for the message around it. Larger files
+//       go in chunks of at most 64 KB and never reach this size.
+//     - MLS at a full house: measured with the app's ts-mls and ciphersuite
+//       (2298a), a commit that adds members costs 472 B per member and a
+//       `resync-tree` 334 B per member (base64, linear from 50 to 1000
+//       members); a house has at most `HAUS_LISTE_MAX` + 1 devices (6.119) —
+//       512 B each plus 64 KiB, 2.5 MiB.
+//    Nothing else a client sends on this line comes near either (chunks
+//    14–48 KB; the house sync goes over HTTP with its own 1 MiB wall). Whoever
+//    raises `CHUNKED_MIN_BYTES` raises this line with it.
+//  * The budget is read off the container the process runs in — the limit
+//    the process sees (`process.constrainedMemory()`), else the machine — so
+//    it holds for prod (2 GiB), dev (1 GiB) and the 128 MB the rig measured
+//    under, and follows the limit when somebody moves it. From that limit
+//    comes off what the server needs anyway at the capacity the house rooms
+//    promise: 5001 lines of one house sit at 95.5 MB (measured under the cap,
+//    anon 65.6, kernel 21.8, file 6.1), and one largest frame being received,
+//    parsed and framed, plus the per-recipient bookkeeping of its fan-out,
+//    costs about ten times its size (measured: 2.4 MB → +21 MB anon). Of
+//    what is left, half may be in flight and a quarter may wait; the last
+//    quarter is slack for the heap, which does not collect the moment a frame
+//    is done. At 2 GiB (prod) that is 904 MiB in flight and 452 MiB waiting,
+//    at 1 GiB (dev) 392 and 196; below ~250 MB only the floor is left — one
+//    largest frame in flight, two waiting.
+//
+// MEASURED (2298a, proven member devices in one `space-mls:`, `server.js` in
+// its own process under the cap, these constants):
+//  * prod cap, 2 GiB / 2 cores: three 2.4 MB commits back to back to 5000
+//    devices → 5000 of 5000, peak 851 MB; one 14 MB frame (an inline photo) to
+//    1000 devices → 1000 of 1000, peak 339 MB. Bound taken out (env 10^15):
+//    one 2.4 MB commit got the server OOM-killed after 384 deliveries.
+//  * 128 MB / 0.5 core: 128 KB, 256 KB and 1 MB to 5000 → 5000 of 5000, peak
+//    125 MB. Bound taken out: 128 KB killed after 582 — the finding of 2298.
+//    A 128 MB container resting at 96 MB with a full house has no room for
+//    the largest frame's own handling; that is why the floor stands there,
+//    and why prod does not run there.
+//
+// A frame above `WS_FRAME_MAX` closes its line with 1009 and the reason
+// (`websocket-server.js`). A frame the budget cannot even hold is refused
+// whole with `relay_refused` (relay block below). Everything else arrives —
+// in waves when it does not fit at once.
+const SPACE_CHAT_INLINE_MAX_BYTES = 8 * 1024 * 1024; // = CHUNKED_MIN_BYTES
+const WS_FRAME_MAX = Math.max(
+  Math.ceil(SPACE_CHAT_INLINE_MAX_BYTES * 16 / 9) + 256 * 1024,
+  (HAUS_LISTE_MAX + 1) * 512 + 64 * 1024,
+);
+const RELAY_CONTAINER_BYTES = (() => {
+  const machine = totalmem();
+  const limit = typeof process.constrainedMemory === 'function' ? Number(process.constrainedMemory()) : 0;
+  return limit > 0 && limit < machine ? limit : machine;
+})();
+const RELAY_RESTING_BYTES = 96 * 1024 * 1024;
+const relayHeadroom = Math.max(0, RELAY_CONTAINER_BYTES - RELAY_RESTING_BYTES - 10 * WS_FRAME_MAX);
+const RELAY_IN_FLIGHT_MAX = Number(process.env.RELAY_IN_FLIGHT_MAX)
+  || Math.max(WS_FRAME_MAX, Math.floor(relayHeadroom / 2));
+const RELAY_HELD_MAX = Number(process.env.RELAY_HELD_MAX)
+  || Math.max(2 * WS_FRAME_MAX, Math.floor(relayHeadroom / 4));
+// One line may be four largest frames behind before it is cut (1013) — see
+// `FanOutBudget`: a line that does not read must not hold everybody's budget.
+const RELAY_PEER_MAX = Number(process.env.RELAY_PEER_MAX) || 4 * WS_FRAME_MAX;
+const relayFanOut = new FanOutBudget({
+  inFlightMax: RELAY_IN_FLIGHT_MAX, heldMax: RELAY_HELD_MAX, peerMax: RELAY_PEER_MAX,
+});
+console.log(`[relay] container ${Math.round(RELAY_CONTAINER_BYTES / 1048576)} MB → in flight ≤ ${Math.round(RELAY_IN_FLIGHT_MAX / 1048576)} MB, waiting ≤ ${Math.round(RELAY_HELD_MAX / 1048576)} MB, frame ≤ ${(WS_FRAME_MAX / 1048576).toFixed(1)} MB`);
+
 // ── WebSocket Signaling + Presence ──────────────────────────────────────────
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: WS_FRAME_MAX });
 
 // ── Aufgabe 1263c: WS-Heartbeat (30 s Ping/Pong + Stale-Cleanup) ────────────
 // Halb-offene TCP-Sockets (Mobile-Background, Netz-Abriss ohne RST, NAT-Timeout
@@ -31168,7 +31248,10 @@ wss.on('connection', (ws, req) => {
 
   ws.on('message', async (raw) => {
     let msg;
-    try { msg = JSON.parse(raw); } catch { return; }
+    // 2298: the text once — the relay below reuses it instead of decoding the
+    // frame a second time (a largest frame is 14.5 MiB, `WS_FRAME_MAX`).
+    const rawText = raw.toString();
+    try { msg = JSON.parse(rawText); } catch { return; }
 
     // ── Aufgabe 1227c: Aregoland-Desktop Relay-Antworten ────────────────────
     // ── Aufgabe 455: App-Level Liveness-Ping ───────────────────────────────────
@@ -33684,7 +33767,41 @@ wss.on('connection', (ws, req) => {
       }
     }
 
-    const text = raw.toString();
+    const text = rawText;
+
+    // ── 2298: every copy of this frame goes out through the fan-out budget ──
+    //
+    // Below, the recipients are only COLLECTED (`ziele`); `ausliefern()` hands
+    // them to `relayFanOut` in one piece, at every exit of this block. The
+    // budget bounds what is in flight (frame size × recipients not yet read) and
+    // lets the rest wait per recipient, in order — reasoning at `FanOutBudget`
+    // in `websocket-server.js`, the numbers at `RELAY_IN_FLIGHT_MAX`. If even
+    // waiting does not fit, NOTHING of the frame goes out and the sender is told
+    // why (`relay_refused`, P14) instead of the server being OOM-killed for
+    // everybody. Whatever the budget accepted counts as delivered below, like a
+    // `send()` did before — it goes out as soon as it fits.
+    let textFrame = null;
+    const textFrameOf = () => (textFrame ??= new PreparedFrame(text));
+    const ziele = [];
+    //
+    // A sender that asks (`ack`, a short id of its own) is told either way:
+    // `relay_accepted` — every copy is sent or waiting its turn — or
+    // `relay_refused`. Without it a sender could only guess, and the app
+    // resolved a commit 50 ms after sending it (P16). No count of recipients
+    // goes back: `space-mls:` says nothing about who is present (2107, P9).
+    // The silent drops above (ban, membership, a claimed name) stay silent.
+    const ackId = typeof msg.ack === 'string' && msg.ack.length > 0 && msg.ack.length <= 64 ? msg.ack : null;
+    const ausliefern = () => {
+      const angenommen = ziele.length === 0 || relayFanOut.relay(ziele);
+      if (!angenommen || ackId) {
+        try {
+          ws.send(JSON.stringify(angenommen
+            ? { type: 'relay_accepted', room: relayRoom, ack: ackId }
+            : { type: 'relay_refused', room: relayRoom, reason: 'busy', ...(ackId ? { ack: ackId } : {}) }));
+        } catch { /* Leitung weg */ }
+      }
+      return angenommen;
+    };
 
     // Aufgabe 1217 Sub d (Card 6.73): Knoten-Fan-Out. Knoten sind keine
     // Raum-Peers — sie werden serverseitig zusätzlich beliefert. Reihenfolge
@@ -33696,8 +33813,8 @@ wss.on('connection', (ws, req) => {
     if (relayRoom.startsWith('space-chat:') || relayRoom.startsWith('space-meta:')) {
       const nodeSockets = getScopedNodeSocketsForWsRoom(relayRoom);
       for (const peer of nodeSockets) {
-        if (peer !== ws) {
-          try { peer.send(text); nodeDelivered++; } catch {}
+        if (peer !== ws && peer.readyState === 1) {
+          ziele.push({ peer, frame: textFrameOf() }); nodeDelivered++;
         }
       }
       // Aufgabe 50/54 (Card 2.4.22): Helfer-Geräte sind ein zusätzlicher
@@ -33720,7 +33837,7 @@ wss.on('connection', (ws, req) => {
             const hs = wsHelperSessions.get(peer);
             if (!hs || !forwardOwnerMayRead(readers, hs.device_id)) continue;
           }
-          try { peer.send(text); } catch {}
+          ziele.push({ peer, frame: textFrameOf() });
         }
       }
     }
@@ -33734,8 +33851,9 @@ wss.on('connection', (ws, req) => {
         const fallback = getOnlineLinkedFallbackSockets(targetId);
         if (fallback) {
           for (const peer of fallback.sockets) {
-            if (peer.readyState === 1) peer.send(text);
+            if (peer.readyState === 1) ziele.push({ peer, frame: textFrameOf() });
           }
+          ausliefern();
         } else {
           // 379a: kein 24-h-Puffer mehr — nur Weck-Ruf. Der Sender wiederholt,
           // sobald das Ziel wieder online ist.
@@ -33746,6 +33864,7 @@ wss.on('connection', (ws, req) => {
       // 379a: kein Raum existiert und (für space-chat:/space-meta:) kein Knoten/
       // Helfer hat live genommen → der Server puffert NICHTS mehr. Offline
       // verpasste Raum-Pakete holt das Mitglied über den P2P-Schnappschuss nach.
+      ausliefern();
       return;
     }
 
@@ -33757,7 +33876,6 @@ wss.on('connection', (ws, req) => {
     const hasRoomTag = typeof msg.room === 'string' && msg.room;
     let taggedText = null; // lazy: erst beim ersten Mux-Empfänger ohne Tag bauen
     let taggedFrame = null; // 2107: its frame, built once as well
-    let textFrame = null;
     let delivered = 0;
     // 1273 Schritt R: Ein beigetretener KNOTEN sitzt in derselben Raum-Menge wie
     // ein Mensch — diese Schleife fragte aber keine Erlaubnisliste, und genau
@@ -33837,13 +33955,13 @@ wss.on('connection', (ws, req) => {
         if (paarGetrennt && (absenderKennung === null || leitungsKennung(peer) !== absenderKennung)) continue;
         if (mlsZiel !== undefined && (mlsZiel === null || leitungsKennung(peer) !== mlsZiel)) continue;
         // 2107: framed once per text, not once per recipient (`PreparedFrame`).
+        // 2298: collected here, sent by `ausliefern()` through the budget.
         if (!hasRoomTag && peer._isMux) {
           if (taggedText === null) taggedText = JSON.stringify({ ...msg, room: relayRoom });
           if (taggedFrame === null) taggedFrame = new PreparedFrame(taggedText);
-          peer.send(taggedFrame);
+          ziele.push({ peer, frame: taggedFrame });
         } else {
-          if (textFrame === null) textFrame = new PreparedFrame(text);
-          peer.send(textFrame);
+          ziele.push({ peer, frame: textFrameOf() });
         }
         delivered++;
       }
@@ -33859,12 +33977,16 @@ wss.on('connection', (ws, req) => {
       const fallback = getOnlineLinkedFallbackSockets(targetId);
       if (fallback) {
         for (const peer of fallback.sockets) {
-          if (peer.readyState === 1) peer.send(text);
+          if (peer.readyState === 1) ziele.push({ peer, frame: textFrameOf() });
         }
+        ausliefern();
         return;
       }
+      ausliefern();
       wakeupTargetDevices(targetId);
+      return;
     }
+    ausliefern();
   });
 
   ws.on('close', () => {
