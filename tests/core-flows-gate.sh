@@ -4319,6 +4319,10 @@ SMOKE_TESTS=(
   # unacknowledged run, at most 5 min) for every row kind, through the door
   # and past it; the real task and calendar flush chains, two waves in a row.
   tests/resend-spacing.smoke.mjs
+  # 2148i — every p2p send names a key with a row in `OUTBOUND_P2P` (derived
+  # from the source), every row answers „offline?" and „when does the trying
+  # end?", and the frame on the wire is byte-identical to the old tag.
+  tests/wire-tags.smoke.mjs
   # 1349e — ANWESENHEITS-NACHWEIS im Kontakt-QR (Client-Seite).
   #
   # Anlass: Der QR trug nur den 6-Zeichen-Kurzcode. Scannen und Tippen riefen

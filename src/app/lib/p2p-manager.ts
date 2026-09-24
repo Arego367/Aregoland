@@ -104,6 +104,7 @@ export const SEND_WAY_KINDS = {
 /** Ein Sende-Weg, der einen Ausweis verlangt. */
 type SendWay = keyof typeof SEND_WAY_KINDS;
 import type { AvatarChunk } from '@/app/lib/shared-contact-profiles';
+import { wireAppType, type OutboundKey } from '@/app/lib/wire-tags';
 import type { TimetablePlan } from '@/app/lib/group-timetable';
 import type { SharedBirthday } from '@/app/lib/birthday';
 import type { AccountDevice } from '@/app/lib/account-devices';
@@ -2721,7 +2722,7 @@ export class P2PManager {
     if (await this.chatFailClosed(roomId)) return false;
     try {
       const payload = msgId ? JSON.stringify({ _t: 'msg', id: msgId, text }) : text;
-      const encrypted = await this.encryptForConn(c, payload);
+      const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
       // 448ag: Auf die Empfangs-Quittung des 1:1-Empfängers warten. Der
       // readyState 'open' beweist NICHT, dass die Gegenseite die Nachricht wirklich
@@ -3088,7 +3089,7 @@ export class P2PManager {
         relatedTaskId,
         relatedTaskTitle,
       });
-      const encrypted = await this.encryptForConn(c, payload);
+      const encrypted = await this.encryptForConn(c, payload, 'untagged:message');
       c.channel.send(encrypted);
       return true;
     } catch {
@@ -3113,6 +3114,8 @@ export class P2PManager {
     source: Blob,
     totalChunks: number,
     fromIdx: number,
+    /** 2148i: the 1:1 file and the circle file share the `file` tag but not their row. */
+    key: 'file' | 'file:group',
     frame: (idx: number, data: string) => string,
     kind: TransferKind = 'menschen',
   ): Promise<void> {
@@ -3123,7 +3126,7 @@ export class P2PManager {
     try {
       for (let i = fromIdx; i < totalChunks; i++) {
         const data = await readChunkBase64(source, i);
-        const chunkEncrypted = await this.encryptForConn(c, frame(i, data), 'file');
+        const chunkEncrypted = await this.encryptForConn(c, frame(i, data), key);
         if (c.destroyed || c.channel.readyState !== 'open') throw new Error('channel_closed');
         await pass.bytes(chunkEncrypted.length);
         c.channel.send(chunkEncrypted);
@@ -3198,7 +3201,7 @@ export class P2PManager {
       const fromIdx = await this.awaitResumePoint(roomId, chunkId, blob.size);
 
       // 3. Stücke senden
-      await this.streamFileChunks(c, blob, totalChunks, fromIdx, (idx, data) =>
+      await this.streamFileChunks(c, blob, totalChunks, fromIdx, 'file', (idx, data) =>
         JSON.stringify({ _t: 'file_chunk', chunkId, idx, data }),
       );
       // 802 (4.77): Auf die Datei-Quittung des Empfängers warten — aber NUR bei
@@ -4132,7 +4135,7 @@ export class P2PManager {
         continue;
       }
       try {
-        const encrypted = await this.encryptForConn(c, payload);
+        const encrypted = await this.encryptForConn(c, payload, 'untagged:group-message');
         c.channel.send(encrypted);
         // 1758: auf die Quittung DIESES Mitglieds warten, wie beim 1:1-Text.
         // `readyState: open` beweist nicht, dass die Gegenseite etwas bekommt —
@@ -4197,10 +4200,10 @@ export class P2PManager {
           groupMeta: args.groupMeta,
           members: args.members,
         }, args.groupId);
-        const metaEncrypted = await this.encryptForConn(c, meta, 'file');
+        const metaEncrypted = await this.encryptForConn(c, meta, 'file:group');
         c.channel.send(metaEncrypted);
         const fromIdx = await this.awaitResumePoint(roomId, args.msgId, blob.size);
-        await this.streamFileChunks(c, blob, totalChunks, fromIdx, (idx, data) =>
+        await this.streamFileChunks(c, blob, totalChunks, fromIdx, 'file:group', (idx, data) =>
           JSON.stringify({
             _t: 'group_file_chunk',
             chunkId: args.msgId,
@@ -4366,9 +4369,13 @@ export class P2PManager {
    * Was auch über den Server-Notweg reist (Vorstellung, Anruf-Signal), nimmt
    * `encryptForRelay`: dort trägt ein JSON-Feld den Rahmen, und das muss Text sein.
    *
-   * @param appType — Anwendungs-Nachrichtentyp (z.B. 'msg_edit', 'call')
+   * @param tag — the key of the send in `OUTBOUND_P2P` (2148i); it names the app type on the wire
    */
-  private async encryptForConn(c: Conn, plaintext: string, appType?: string): Promise<WireFrame> {
+  private async encryptForConn(c: Conn, plaintext: string, tag: OutboundKey): Promise<WireFrame> {
+    // 2148i: the tag is a key of `OUTBOUND_P2P` — a send without a row there
+    // does not compile. What goes on the wire is exactly the string it was
+    // before; the untagged text stays untagged (`wireAppType`).
+    const appType = wireAppType(tag);
     if (c.signalSession && (c.peerCompactWire ?? 0) >= COMPACT_WIRE_VERSION) {
       // Die Probe am Ganzen: kommt beim Auspacken nicht genau dieser Text heraus,
       // geht der Rahmen im alten Format — nie verändert (**P16**).
@@ -4380,14 +4387,15 @@ export class P2PManager {
       }
       console.warn('[P2P] compact wire: roundtrip check rejected the plaintext, sending legacy format');
     }
-    return this.encryptForRelay(c, plaintext, appType);
+    return this.encryptForRelay(c, plaintext, tag);
   }
 
   /**
    * Das alte Text-Format — für alles, was auch über den Server-Notweg geht, und
    * für jede Gegenseite, die den schlanken Umschlag nicht angesagt hat.
    */
-  private async encryptForRelay(c: Conn, plaintext: string, appType?: string): Promise<string> {
+  private async encryptForRelay(c: Conn, plaintext: string, tag: OutboundKey): Promise<string> {
+    const appType = wireAppType(tag);
     if (c.signalSession) {
       // Bei Signal: App-Typ in den Plaintext einbetten
       const wrappedPayload = appType
@@ -5164,7 +5172,7 @@ export class P2PManager {
     if (this.isEncryptionReady(c)) {
       try {
         const reply = JSON.stringify({ _t: 'file_resume', chunkId: parsed.chunkId, fromIdx });
-        c.channel.send(await this.encryptForConn(c, reply, 'file'));
+        c.channel.send(await this.encryptForConn(c, reply, 'file:resume'));
       } catch { /* ohne Antwort fängt der Absender bei 0 an — nur langsamer */ }
     }
     // Alles schon da (letzter Anlauf scheiterte erst beim Zusammensetzen):
