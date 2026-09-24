@@ -1778,10 +1778,9 @@ async function initDb() {
   // Vergabe bleibt fortlaufend (al_id_counters je kind) und first-wins — nichts
   // vergibt beiläufig eine zweite. 997a hebt die Unveränderlichkeit gezielt auf:
   // POST /identity/change-al-id tauscht die AL-ID gegen eine FRISCHE aus dem
-  // Zähler. Frei setzen kann sie niemand, und die alte Nummer wird nie wieder
-  // vergeben (der Zähler läuft nur vorwärts) — es gibt also keinen Handel mit
-  // AL-IDs. Dargestellt als Crockford-Base32 (ohne I/L/O/U), damit man die ID
-  // fehlerfrei vorlesen kann.
+  // Zähler. Der Zähler läuft nur vorwärts; was aus einer frei gewordenen
+  // Nummer wird, steht am Absatz über AL_ID_CHANGE_COOLDOWN_MS. Dargestellt als
+  // Crockford-Base32 (ohne I/L/O/U), damit man die ID fehlerfrei vorlesen kann.
   db.run(`
     CREATE TABLE IF NOT EXISTS al_id_registry (
       device_id  TEXT PRIMARY KEY,
@@ -4092,13 +4091,13 @@ export async function purgeSingleDeviceId(deviceId, { reason = 'unknown' } = {})
   // Zeilen schon entfernt. Steht hier trotzdem, damit auf keinem denkbaren Weg ein
   // Eigentums-Vermerk mit der Aregoland-ID eines gelöschten Kontos zurückbleibt.
   try { db.run(`DELETE FROM room_task_attachment_owners WHERE uploader_id = ?`, [deviceId]); } catch {}
-  // 1017a: Die AL-ID-Zuordnung überlebt die Konto-Löschung NICHT (R6) — sie geht
-  // mit dem Konto, ohne Frist. Doppelvergabe entsteht dadurch nicht: al_id_counters
-  // läuft nur vorwärts, eine gelöschte Nummer zieht der Zähler nie erneut.
-  // NUR die Geräte-Zeile: der kontoweite Anker (al_id_account_anchor) darf hier
-  // nicht fallen — er ist genau dafür da, den Wegfall einzelner App-Geräte zu
-  // überleben (607s). Er fällt am Ende von deleteAccountForUser, wenn ALLE IDs
-  // des Kontos durch sind.
+  // 1017a: The AL-ID mapping does NOT survive the account deletion (R6) — it
+  // goes with the account. The freed number is free again (Aras, 1694h; see the
+  // paragraph above AL_ID_CHANGE_COOLDOWN_MS).
+  // ONLY the device row: the account-wide anchor (al_id_account_anchor) must not
+  // fall here — it exists precisely to survive the loss of single app devices
+  // (607s). It falls at the end of deleteAccountForUser, once ALL IDs of the
+  // account are through.
   try { db.run(`DELETE FROM al_id_registry WHERE device_id = ?`, [deviceId]); } catch {}
   // 1162g: Der mitgenommene Bann-Anker geht mit dem Gerät. Er ist eine Aussage
   // über genau diese Geräte-ID; ohne sie hat er keinen Zweck mehr (R6). Der Bann
@@ -9785,39 +9784,23 @@ function auslieferbareDomains() {
 // baubar. Der Ausweg ist derselbe wie beim Wunschkennzeichen — melden und neu
 // ziehen.
 //
-// Die Eigenschaft, die nicht verhandelbar ist:
-//  * Es gibt KEINE Zuordnung alt→neu (Grundsatz S2). Der Anker wird
-//    überschrieben, kein Umzugs-Verzeichnis, keine Historie. Wer die alte ID
-//    notiert hat, findet den Menschen darüber nicht mehr — das ist der Sinn.
+// The property that is not negotiable:
+//  * There is NO mapping old→new (principle S2). The anchor is overwritten —
+//    no forwarding directory, no history. Whoever noted down the old ID can no
+//    longer find the person through it; that is the point.
 //
-// Und die Eigenschaft, die hier stand und so NICHT gilt — sie ist der Grund,
-// warum dieser Absatz so ausführlich ist. Sie lautete: „Die alte Nummer bleibt
-// TOT, die frei gewordene ID wird nie wieder vergeben — sonst könnten zwei
-// Leute einen Wechsel verabreden und eine Wunsch-ID weiterreichen." Aras' Regel
-// dahinter GILT weiter (kein Handel mit AL-IDs), durchgesetzt ist sie nicht:
-//
-//  * Der ZÄHLER hält nur seine eigene Hälfte. `next_seq` ist monoton und geht
-//    nie unter seinen Stand zurück — eine Nummer, die er selbst schon gezogen
-//    und hinter sich gelassen hat, zieht er kein zweites Mal. Eine frei
-//    getippte WUNSCH-ID, deren Sequenzwert noch vor seinem Stand liegt, hat er
-//    dagegen nie gesehen: wird sie frei, ist sie für ihn eine ganz normale
-//    unbelegte Nummer auf seinem Weg. Praktisch schützt hier nur die Distanz
-//    (ein getipptes Wort liegt Milliarden Sequenzen über dem Zählerstand),
-//    kein Riegel.
-//  * Der WUNSCH-Weg hat gar keinen Grabstein. `isAlIdTaken` fragt drei LEBENDE
-//    Stellen — Registry, Konto-Anker, nicht eingelöste Gutscheine. Steht die
-//    Nummer in keiner davon mehr, ist sie frei und wieder zu wünschen.
-//
-// Gemessen in 1694 (eigener Server, Wegwerf-DB, über die echten Endpunkte):
-// A wechselt weg → B wünscht sich A's alte AL-ID → 200. Dasselbe nach einer
-// Konto-Löschung (`/account/delete` räumt Registry- und Anker-Zeile) → 200.
-// Der Handel, den der alte Wortlaut ausschloss, kommt beide Male durch.
-//
-// Wer hier einen Riegel BRAUCHT, baut ihn also selbst und verlässt sich nicht
-// auf diesen Absatz (S12: Schutz wird unmöglich gemacht, nicht aufgeschrieben).
-// Ein Grabstein wäre eine neue Zeile, die freigegebene AL-IDs führt — die
-// Entscheidung darüber liegt bei Aras, weil sie seine Regel gegen eine neue
-// Server-Ablage abwägt (S2/R6) und nicht beim Bauen entschieden wird.
+// What a freed AL-ID does is decided (Aras, 1694h): it becomes free again, and
+// that is intended. There is no tombstone and none is to be built.
+//  * The COUNTER only runs forward and never fills gaps: a number it has drawn
+//    and left behind it never draws again. A typed-in WISH ID whose sequence
+//    value lies ahead of it is an ordinary unused number to it once freed —
+//    only distance (billions of sequences) keeps it from ever reaching one.
+//  * The WISH path asks three LIVE places (`isAlIdTaken`: registry, account
+//    anchor, unredeemed vouchers). A number that stands in none of them can be
+//    wished again — after a change and after an account deletion alike
+//    (measured in 1694). Two people arranging to pass one on is tolerated.
+//  * Short IDs (below AL_ID_WISH_MIN_LEN) are out of reach of the wish path;
+//    once freed they are reserve that only we hand out.
 const AL_ID_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 // Tauscht die AL-ID des Kontos, an dem `deviceId` hängt — gegen eine frische aus

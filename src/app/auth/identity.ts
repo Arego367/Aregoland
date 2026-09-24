@@ -705,11 +705,9 @@ export type AlIdChangeResult =
 /**
  * 997: Tauscht die eigene AL-ID gegen eine frische. Der Server zieht die nächste
  * Nummer aus seinem Zähler — aussuchen kann man sie nicht, und die alte ist für
- * den Wechselnden weg (zurückholen geht nicht). Dass sie auch für JEDEN ANDEREN
- * weg bliebe, stimmt nicht: der Wunsch-Weg kennt keinen Grabstein, sie ist nach
- * dem Wechsel wieder zu haben (in 1694 gemessen, Begründung am
- * `AL_ID_CHANGE_COOLDOWN_MS`-Absatz in `signaling-server/server.js`). Bei
- * Erfolg wird die neue ID gleich lokal
+ * den Wechselnden weg (zurückholen geht nicht). Für andere wird sie wieder frei —
+ * so gewollt (Aras, 1694h; `AL_ID_CHANGE_COOLDOWN_MS`-Absatz in
+ * `signaling-server/server.js`). Bei Erfolg wird die neue ID gleich lokal
  * gespiegelt, damit Profil und QR-Anzeige über `aregoland-al-id-updated` sofort
  * nachziehen. Wirft nie — jeder Fehlschlag kommt als `ok: false` zurück, damit
  * die Oberfläche einen passenden Satz zeigen kann.
