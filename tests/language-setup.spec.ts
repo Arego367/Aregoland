@@ -49,6 +49,21 @@ async function openFirstStart(page: Page, ueberschrift = 'Choose your language')
 const gewaehlteSprache = (page: Page) =>
   page.evaluate(() => localStorage.getItem('aregoland_language'));
 
+/**
+ * Reads across a restart: a read the navigation tore down answers `undefined`
+ * („not yet") instead of throwing — `expect.poll` would fail on the throw at
+ * once rather than ask again (2209). Only that one error is swallowed; anything
+ * else still fails the test.
+ */
+async function acrossRestart<T>(read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (e) {
+    if (/Execution context was destroyed|navigating and changing the content/.test(String(e))) return undefined;
+    throw e;
+  }
+}
+
 test('Erststart fragt die Sprache — mit echter Größe an jedem Eintrag', async ({ page }) => {
   await openFirstStart(page);
 
@@ -253,9 +268,21 @@ test('Ohne Netz: sichtbarer Hinweis, keine stille Ersatz-Sprache', async ({ page
   // Prüfpunkt: ohne ihn wäre „Nochmal versuchen" ein Knopf, der nie etwas tut).
   // Die Wahl reist über den Neustart mit und wird dabei eingelöst.
   await page.unroute('**/locales/it.json*');
-  await page.getByRole('button', { name: 'Riprova' }).click();
-  await expect.poll(() => gewaehlteSprache(page), { timeout: 15000 }).toBe('it');
-  await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe('it');
+  // 2209: „Riprova" reloads two animation frames after the click, so a poll
+  // tick can land in the middle of that navigation. `expect.poll` does not
+  // retry a callback that throws — one tick hitting the dying document failed
+  // the whole test (captured at 2209c: „Execution context was destroyed").
+  // So: first wait for the fresh start itself (no fresh start is a finding,
+  // not a flake), then read with `acrossRestart`, which counts a document torn
+  // down mid-read as „not yet" and lets every other error through.
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: 'Riprova' }).click(),
+  ]);
+  await expect.poll(() => acrossRestart(() => gewaehlteSprache(page)), { timeout: 15000 }).toBe('it');
+  await expect
+    .poll(() => acrossRestart(() => page.evaluate(() => document.documentElement.lang)))
+    .toBe('it');
 });
 
 test('Bedienbar für alle: Name, Antipp-Größe, sichtbarer Fokus (R5)', async ({ page }) => {
