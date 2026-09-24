@@ -83,6 +83,7 @@ import {
   taskDependencies,
   isTaskDependencyMet,
   isInvitedTask,
+  isContentLockedFor,
   setLocalMemberStatus,
   setListMembers,
   effectiveTaskPriority,
@@ -871,7 +872,7 @@ export default function DayView({
     // Der Editor blendet Speichern bei readOnly aus — falls dieser Pfad trotzdem
     // erreicht wird, hier hart abbrechen, damit kein fremder Stand per LWW an
     // alle Mitglieder broadcastet wird. Status pflegt der Empfänger separat.
-    if (existing?.invitedBy && existing.invitedBy !== myDeviceId) return;
+    if (existing && isContentLockedFor(existing, myDeviceId)) return;
     const memberIds = patch.invitedMemberIds ?? [];
     const previousIds = (existing?.invitedMembers ?? [])
       .filter((m) => m.deviceId !== myDeviceId)
@@ -963,7 +964,7 @@ export default function DayView({
     // Titel-/Mitglieder-Broadcast durch einen Empfänger (LWW). Item-Status pflegt
     // der Empfänger separat über broadcastListItemStatus.
     const existingList = taskLists.find((l) => l.id === id);
-    if (existingList?.invitedBy && existingList.invitedBy !== myDeviceId) return;
+    if (existingList && isContentLockedFor(existingList, myDeviceId)) return;
     updateTaskList(id, { title: patch.title });
     const memberIds = patch.invitedMemberIds ?? [];
     if (memberIds.length > 0 && myDeviceId) {
@@ -1485,7 +1486,7 @@ export default function DayView({
               refreshTasksAndLists();
             }}
             onOpenSubtask={(sub) => setEditingTask(sub)}
-            readOnly={!!editingTask.invitedBy && editingTask.invitedBy !== myDeviceId}
+            readOnly={isContentLockedFor(editingTask, myDeviceId)}
             onSave={(patch) => handleUpdateTask(editingTask.id, patch)}
             onDelete={() => handleDeleteTaskFromEditor(editingTask.id)}
             onClose={() => setEditingTask(null)}
@@ -1497,7 +1498,7 @@ export default function DayView({
             myDeviceId={myDeviceId}
             contacts={contactPicker}
             samePerson={contactPeople.samePerson}
-            readOnly={!!editingList.invitedBy && editingList.invitedBy !== myDeviceId}
+            readOnly={isContentLockedFor(editingList, myDeviceId)}
             onSave={(patch) => handleUpdateList(editingList.id, patch)}
             onDelete={() => handleDeleteListFromEditor(editingList.id)}
             onClose={() => setEditingList(null)}

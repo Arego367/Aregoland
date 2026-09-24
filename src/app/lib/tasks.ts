@@ -1259,6 +1259,22 @@ export function isInvitedTask(task: Task): boolean {
 }
 
 /**
+ * True when the content of a shared task or list belongs to someone else: it
+ * carries an author (`invitedBy`) and that author is not this device. Title,
+ * members and items are then read-only here — only the own status is kept
+ * separately. The one place this rule stands (163b): the editor's read-only
+ * switch and the save guards in DayView ask it, and so does the gate test
+ * `tests/task-item-ownership.smoke.mjs` — before 1352 the test rebuilt the
+ * rule itself and stayed green with the guard commented out.
+ */
+export function isContentLockedFor(
+  item: { invitedBy?: string },
+  myDeviceId: string | null | undefined,
+): boolean {
+  return !!item.invitedBy && item.invitedBy !== myDeviceId;
+}
+
+/**
  * Spiegelt den eigenen Status in `invitedMembers` und in `task.status`. Wird
  * lokal aufgerufen, wenn der Nutzer eine eingeladene Aufgabe abhakt / snoozt.
  *

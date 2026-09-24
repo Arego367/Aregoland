@@ -59,25 +59,71 @@ const { askBatteryExemptionOnce, scheduleBatteryExemptionAsk, resetBatteryExempt
   ok(true, 'Aufräumen wirft nicht');
 }
 
-// ── 3. Quelltext: einmal heißt einmal ────────────────────────────────────────
+// ── 3. Behaviour on a faked Android shell: once means once ───────────────────
+// Until 1352 this part matched the source text (`if (alreadyAsked()) return;`),
+// and commenting that line out left it green — the comment still carried the
+// words (1352f). It now drives the real module through the real bridge against
+// a stand-in for Tauri's IPC, so a bolt that is switched off turns it red
+// however the source is written. Section 1 above had to run first: the bridge
+// decides once whether it sits in the Android shell.
 {
-  const src = read('src/app/lib/battery-exemption.ts');
-  ok(/if \(alreadyAsked\(\)\) return;/.test(src),
-    'ein schon erfolgter Versuch bricht sofort ab');
-  ok(/if \(unrestricted === null\) return;/.test(src),
-    'ohne native Hülle wird nicht gefragt');
-  ok(/if \(unrestricted\) return;/.test(src),
-    'wer schon ausgenommen ist, wird nicht gefragt');
-  // Der Merker MUSS vor dem Öffnen gesetzt werden: Ob der Nutzer zusagt, ablehnt
-  // oder den Dialog wegwischt, erfahren wir nicht — ein zweiter ungefragter
-  // Anlauf wäre in jedem Fall falsch.
-  const iMark = src.indexOf('markAsked();');
-  const iAsk = src.indexOf('nativeRequestBatteryUnrestricted();');
-  ok(iMark > 0 && iAsk > 0 && iMark < iAsk,
-    'der Merker wird VOR dem Öffnen des Dialogs gesetzt');
-  // Kein Speicher → lieber gar nicht fragen als bei jedem Start erneut.
-  ok(/catch \{[\s\S]{0,200}return true;/.test(src),
-    'ohne Speicher gilt „schon gefragt" (kein Dauer-Dialog)');
+  const bridge = await import('../src/app/lib/native/bridge.ts');
+  let unrestricted = false;
+  const asked = [];
+  globalThis.__TAURI_INTERNALS__ = {
+    transformCallback: () => 1,
+    invoke: async (cmd) => {
+      if (cmd === 'plugin:aregolandnative|shell_info') return { platform: 'android' };
+      if (cmd === 'plugin:aregolandnative|battery_unrestricted') return { unrestricted };
+      if (cmd === 'plugin:aregolandnative|request_battery_unrestricted') {
+        // Reading the marker must not throw here: in the no-storage case below
+        // a throw would be swallowed by the bridge's catch and hide the dialog.
+        let mark;
+        try { mark = localStorage.getItem('aregoland_battery_exemption_asked'); } catch { mark = 'no storage'; }
+        asked.push(mark);
+        return null;
+      }
+      throw new Error(`not faked: ${cmd}`);
+    },
+  };
+  await bridge.initNativeBridge();
+  // The dialog is fire-and-forget behind a dynamic import, so one tick is not
+  // enough to see it (measured: red on a healthy build). Wait until it shows up,
+  // and give a "not asked" the same time to prove itself wrong.
+  const settle = async (want) => {
+    for (let i = 0; i < 40 && asked.length < want; i++) await new Promise((r) => setTimeout(r, 25));
+    await new Promise((r) => setTimeout(r, 100));
+  };
+  ok(bridge.hasTauriAndroidShell(), 'rig: the bridge believes it sits in the Android shell');
+
+  resetBatteryExemptionForTests();
+  await askBatteryExemptionOnce();
+  await settle(1);
+  ok(asked.length === 1, 'not yet exempt and never asked: the dialog opens once');
+  ok(asked[0] === '1', 'the marker is already set when the dialog opens');
+
+  await askBatteryExemptionOnce();
+  await askBatteryExemptionOnce();
+  await settle(2);
+  ok(asked.length === 1, 'once asked, never again by itself');
+
+  resetBatteryExemptionForTests();
+  unrestricted = true;
+  await askBatteryExemptionOnce();
+  await settle(2);
+  ok(asked.length === 1, 'already exempt: not asked');
+  ok(localStorage.getItem('aregoland_battery_exemption_asked') === null,
+    'already exempt: no marker either (a later loss of the exemption can still be asked about)');
+
+  // No storage → better never ask than ask at every start.
+  unrestricted = false;
+  const realGet = globalThis.localStorage.getItem;
+  globalThis.localStorage.getItem = () => { throw new Error('no storage'); };
+  await askBatteryExemptionOnce();
+  await settle(2);
+  globalThis.localStorage.getItem = realGet;
+  ok(asked.length === 1, 'without storage counts as "already asked" (no dialog at every start)');
+  delete globalThis.__TAURI_INTERNALS__;
 }
 
 // ── 4. Quelltext: die native Seite ───────────────────────────────────────────

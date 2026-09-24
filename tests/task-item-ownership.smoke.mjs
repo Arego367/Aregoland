@@ -6,7 +6,7 @@
 // `task_list_invite` mit `senderDeviceId = A1` an alle Mitglieder zurück —
 // auch an Bob. Würde der Absender das `invitedBy` setzen, kippte Bobs eigenes
 // Item auf `invitedBy = A1` und Bob verlöre das Editier-Recht an seinem eigenen
-// Eintrag (read-only Guard in DayView: `invitedBy && invitedBy !== myDeviceId`).
+// Eintrag (read-only rule `isContentLockedFor` in lib/tasks.ts, asked by DayView).
 //
 // Läuft als:  npx tsx tests/task-item-ownership.smoke.mjs
 
@@ -39,7 +39,7 @@ const lastSent = (type) => [...sent].reverse().find((e) => e.type === type)?.det
 
 const { handleTaskInvite, handleTaskListInvite, handleTaskInviteRevoke } =
   await import("../src/app/lib/task-invitations.ts");
-const { loadTasks, removeTask, TASKS_KEY, TASK_LISTS_KEY } = await import("../src/app/lib/tasks.ts");
+const { loadTasks, removeTask, TASKS_KEY, TASK_LISTS_KEY, isContentLockedFor } = await import("../src/app/lib/tasks.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -91,8 +91,10 @@ const aliceListEdit = (items, listStamp = NEW) => ({
     invitedMembers: listMembers, items },
 });
 
-/** Spiegelt den read-only Guard aus DayView (`:470` / `:894`). */
-const mayEdit = (task, myDeviceId) => !(task.invitedBy && task.invitedBy !== myDeviceId);
+// The read-only rule itself, the one DayView asks (editor switch and save
+// guard). Until 1352 this line rebuilt the rule here, and the test stayed green
+// with DayView's guard commented out.
+const mayEdit = (task, myDeviceId) => !isContentLockedFor(task, myDeviceId);
 const find = (id) => loadTasks().find((t) => t.id === id);
 
 // ── Der gemeldete Fehler: Eigentum wandert beim Listen-Edit ──────────────────
