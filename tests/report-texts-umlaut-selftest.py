@@ -53,6 +53,7 @@ NOT_REPORT_SITES = {
     "tests/core-flows-gate.sh",
     "tests/deploy-gate-stand-selftest.sh",
     "tests/deploy-watchdog-selftest.py",
+    "tests/report-failure-befund.smoke.mjs",
     "tests/report-failure-outdated.smoke.mjs",
     "tests/ssh-flut-waechter-selftest.py",
     "tests/report-texts-umlaut-selftest.py",
