@@ -780,6 +780,32 @@ mod tests {
         assert!(validate_storage_key("user-cloud/abc/foto.jpg.enc").is_ok());
     }
 
+    // resolve_under_root is the one door every file command of the bridge goes
+    // through: a valid key lands under the root, everything else stays outside.
+    use super::{resolve_under_root, RootFolderState};
+
+    #[test]
+    fn resolve_under_root_stays_under_root() {
+        let root = std::path::PathBuf::from("/aregoland-root");
+        let state = RootFolderState(std::sync::Mutex::new(Some(root.clone())));
+        let p = resolve_under_root(&state, "user-cloud/abc/file-xyz").unwrap();
+        assert_eq!(p, root.join("user-cloud/abc/file-xyz"));
+        assert!(p.starts_with(&root));
+        assert!(resolve_under_root(&state, "../outside").is_err());
+        assert!(resolve_under_root(&state, "user-cloud/../../outside").is_err());
+        assert!(resolve_under_root(&state, "/etc/passwd").is_err());
+        assert!(resolve_under_root(&state, "").is_err());
+    }
+
+    #[test]
+    fn resolve_under_root_without_root_is_refused() {
+        let state = RootFolderState(std::sync::Mutex::new(None));
+        assert_eq!(
+            resolve_under_root(&state, "user-cloud/abc").unwrap_err(),
+            "root_folder_not_set"
+        );
+    }
+
     // ── app-store-Helfer (799) — gegen ein temporäres Verzeichnis ────────────
 
     use super::{store_collect_keys, store_read, store_rename, store_write};

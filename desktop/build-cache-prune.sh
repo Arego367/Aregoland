@@ -19,11 +19,11 @@
 #
 # DIE REGELN — und warum genau die:
 #
-#  1. `target/**/debug` — fliegt, sobald 7 Tage unberührt.
-#     KEIN Lauf baut je das Debug-Profil: `desktop/release.sh` und
-#     `desktop/android-release.sh` rufen ausschließlich `cargo tauri build`
-#     (Release). Ein Debug-Baum entsteht nur, wenn ein Mensch von Hand baut.
-#     Die 7 Tage schützen eine laufende Sitzung; ein liegengelassener Baum geht.
+#  1. `target/**/debug` — goes to the bin once untouched for 7 days.
+#     Only `desktop/rust-tests.sh` builds the debug profile (before every
+#     release, 1308); it marks the tree on every run, even when nothing was
+#     rebuilt. Seven days without a release then cost one cold test build
+#     (~2 min). The 7 days also protect a running session by hand.
 #
 #  2. `target/<tripel>` und `target/release` — fliegen, wenn 45 Tage unberührt.
 #     Das sind die eigentlichen Bau-Caches: wird das Ziel gebaut, ist der Ordner
@@ -157,7 +157,7 @@ regel_target() {
     if frisch "$d" "$DEBUG_TAGE"; then
       log "  bleibt: ${d}  ($(groesse "$d"))  — in den letzten ${DEBUG_TAGE} Tagen angefasst"
     else
-      rein "$TARGET_DIR" "$d" "Debug-Profil, seit über ${DEBUG_TAGE} Tagen unberührt — kein Lauf baut debug"
+      rein "$TARGET_DIR" "$d" "Debug-Profil, seit über ${DEBUG_TAGE} Tagen unberührt — nur die Rust-Tests bauen debug, und die liefen so lange nicht"
     fi
   done < <(find "$TARGET_DIR" -mindepth 1 -maxdepth 2 -type d -name debug -not -path "*/.muelltonne/*" 2>/dev/null)
 
