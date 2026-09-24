@@ -62,7 +62,8 @@ Aufruf:
   darauf zu verbrauchen.
 
   Datei:     {"title": "...", "body": "..."}
-  Umgebung:  REPO_API       …/api/v1/repos/<owner>/<repo>/issues
+  Umgebung:  REPO_API       …/api/v1/repos/<owner>/<repo>/issues — leer
+                            leitet repo_api() sie aus dem Lauf her
              FORGEJO_TOKEN  Bot-Token mit Schreibrecht auf Issues
 
              TIP_BRANCH     optional, meldet den Workflow fuer die
@@ -86,10 +87,14 @@ Aufruf:
                             laufen (Deploy-Waechter, Aufgabe 1161), siehe
                             only_new().
 
-Beendet sich IMMER mit 0, sobald das Skript laeuft — ein Melde-Problem darf den
-ohnehin schon roten Lauf nicht zusaetzlich verwirren. Nur wenn das Skript selbst
-fehlt (Checkout ausgefallen), kommt Python gar nicht erst hierher; der Workflow
-faellt dann auf den direkten POST zurueck.
+             REPORT_STRICT=1  optional: endet mit 1, wenn die Meldung NICHT
+                            angekommen ist. Fuer Melder, deren Lauf sonst gruen
+                            bliebe, siehe streng().
+
+Beendet sich sonst IMMER mit 0, sobald das Skript laeuft — ein Melde-Problem
+darf den ohnehin schon roten Lauf nicht zusaetzlich verwirren. Nur wenn das
+Skript selbst fehlt (Checkout ausgefallen), kommt Python gar nicht erst hierher;
+der Workflow faellt dann auf den direkten POST zurueck.
 """
 
 import datetime
@@ -764,6 +769,43 @@ def read_json(url, token):
         return None
 
 
+def repo_api():
+    """Die Issue-Adresse: REPO_API, sonst aus dem Lauf selbst hergeleitet.
+
+    Jeder Workflow reicht sie als REPO_API herein — und genau das war einmal
+    falsch: der SSH-Flut-Waechter las sie aus einem Geheimnis, das es nie gab,
+    und meldete darum seit seinem Bau nichts (Aufgabe 1417). Ein Melder, der
+    seinen einzigen Ausweg von aussen gereicht bekommt, ist genau so lange
+    stumm, wie sich jemand vertippt. Der Runner setzt GITHUB_SERVER_URL und
+    GITHUB_REPOSITORY in jedem Lauf; daraus entsteht dieselbe Adresse, die die
+    Workflows selbst zusammenbauen.
+    """
+    api = (os.environ.get("REPO_API") or "").strip().rstrip("/")
+    if api:
+        return api
+    server = (os.environ.get("GITHUB_SERVER_URL") or "").strip().rstrip("/")
+    repo = (os.environ.get("GITHUB_REPOSITORY") or "").strip().strip("/")
+    if not (server and repo):
+        return ""
+    api = "%s/api/v1/repos/%s/issues" % (server, repo)
+    print("[melden] REPO_API leer — Adresse aus dem Lauf hergeleitet: %s" % api)
+    return api
+
+
+def streng():
+    """True, wenn eine nicht angekommene Meldung den Lauf rot faerben soll.
+
+    Standard ist Nein, und fuer die meisten Melder bleibt es richtig: sie
+    melden aus einem ohnehin roten Lauf, und ihr Workflow haengt einen
+    direkten POST an, sobald Python nicht mit 0 endet — ein Rot hier machte
+    daraus eine zweite Meldung. Ein Waechter dagegen meldet aus einem GRUENEN
+    Lauf: scheitert seine Meldung still, sieht sein Scheitern gruen aus, und
+    niemand erfaehrt je von seinem Befund (Aufgabe 1417). Er setzt
+    REPORT_STRICT=1.
+    """
+    return (os.environ.get("REPORT_STRICT") or "").strip() == "1"
+
+
 def repo_root(api):
     """Repo-Wurzel aus REPO_API (…/repos/<owner>/<repo>/issues) — oder None."""
     schwanz = "/issues"
@@ -880,10 +922,11 @@ def ueberholt_ausgeben():
     Workflow als `nein`, weil er auf Gleichheit mit `ueberholt=ja` prueft und
     nicht auf ein Suchmuster.
     """
-    api = (os.environ.get("REPO_API") or "").rstrip("/")
+    api = repo_api()
     token = os.environ.get("FORGEJO_TOKEN") or ""
     if not api:
-        print("[melden] REPO_API nicht gesetzt — kann nicht auf ueberholt pruefen.")
+        print("[melden] REPO_API nicht gesetzt und nicht herleitbar — kann nicht "
+              "auf ueberholt pruefen.")
         print("ueberholt=nein")
         return
     print("ueberholt=%s" % ("ja" if run_is_outdated(api, token) else "nein"))
@@ -949,6 +992,12 @@ def befund_lesen(titel, text, payload):
 
 
 def main():
+    """Meldet — und sagt, ob die Meldung angekommen ist.
+
+    True heisst: ein Ticket steht (neu, oder das offene traegt die Wiederholung
+    bzw. schweigt mit Absicht). False heisst: nichts ist angekommen. Nur
+    REPORT_STRICT liest das; die Frage-Formen geben None.
+    """
     if "--ueberholt" in sys.argv[1:]:
         ueberholt_ausgeben()
         return
@@ -961,15 +1010,15 @@ def main():
         befund_ausgeben(rest[0] if rest else "/tmp/core-flows-gate.log")
         return
     pfad = sys.argv[1] if len(sys.argv) > 1 else "/tmp/issue.json"
-    api = (os.environ.get("REPO_API") or "").rstrip("/")
+    api = repo_api()
     token = os.environ.get("FORGEJO_TOKEN") or ""
 
     if not token:
         print("SUPPORT_BOT_TOKEN nicht gesetzt — Developer-Aufgabe kann nicht erstellt werden.")
-        return
+        return False
     if not api:
-        print("[melden] REPO_API nicht gesetzt — Meldung nicht moeglich.")
-        return
+        print("[melden] REPO_API nicht gesetzt und nicht herleitbar — Meldung nicht moeglich.")
+        return False
 
     with open(pfad, "r", encoding="utf-8") as f:
         payload = json.load(f)
@@ -977,7 +1026,7 @@ def main():
     text = payload.get("body") or ""
     if not titel:
         print("[melden] Kein Titel im Payload — Meldung nicht moeglich.")
-        return
+        return False
 
     # WELCHE Pruefung rot ist — daran haengt ab, ob ein offenes Ticket diese
     # Meldung stilllegen darf (Aufgabe 2213).
@@ -999,7 +1048,7 @@ def main():
     if run_is_outdated(api, token):
         print("Ueberholter Stand — KEINE Developer-Aufgabe. Den aktuellen Stand "
               "prueft der Lauf der Spitze, und der meldet selbst, wenn er rot ist.")
-        return
+        return True
 
     nummer = offenes_issue_finden(api, token, titel, marke)
 
@@ -1015,7 +1064,7 @@ def main():
         # nicht, dann geht ein neues auf.
         print("Issue #%s ist schon offen — dieser Melder wiederholt sich nicht "
               "(REPORT_ONLY_NEW=1)." % nummer)
-        return
+        return True
 
     if nummer is not None:
         if belegt:
@@ -1037,7 +1086,7 @@ def main():
         if status and 200 <= status < 300:
             print("Issue #%s ist schon offen — Wiederholung als Kommentar "
                   "angehaengt, kein zweites Ticket." % nummer)
-            return
+            return True
         print("[melden] Kommentar an #%s fehlgeschlagen — lege ein eigenes "
               "Issue an, damit die Meldung nicht verloren geht." % nummer)
 
@@ -1054,13 +1103,18 @@ def main():
             neu = "?"
         print("Forgejo-Issue #%s angelegt — der KZ-Poller spiegelt es als "
               "KZ-Aufgabe an:developer." % neu)
-    else:
-        print("[melden] Issue konnte NICHT angelegt werden (HTTP %s)." % status)
+        return True
+    print("[melden] Issue konnte NICHT angelegt werden (HTTP %s)." % status)
+    return False
 
 
 if __name__ == "__main__":
     try:
-        main()
+        angekommen = main()
     except Exception as e:  # nie den ohnehin roten Lauf zusaetzlich stoeren
         print("[melden] unerwarteter Fehler: %s" % e)
+        angekommen = False
+    if angekommen is False and streng():
+        print("[melden] Meldung NICHT angekommen — REPORT_STRICT=1, der Lauf wird rot.")
+        sys.exit(1)
     sys.exit(0)

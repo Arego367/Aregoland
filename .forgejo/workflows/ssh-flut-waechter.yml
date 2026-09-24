@@ -28,7 +28,19 @@ on:
   # (:09/:39) um denselben Platz streitet.
   schedule:
     - cron: '17 * * * *'
+  # Die Probe faehrt den Melde-Weg echt, bis ein Ticket steht (Aufgabe 1417):
+  # `befund` stellt einen Befund, `selbst` ein Scheitern des Waechters. Beide
+  # Tickets tragen PROBE im Titel und werden danach von Hand geschlossen.
+  # Beide Wege fielen zusammen aus, und ein gruener Lauf bewies nichts —
+  # darum ist die Probe der einzige Beleg, dass er wirklich redet.
   workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Melde-Weg proben (nein = echter Lauf)'
+        required: false
+        default: 'nein'
+        type: choice
+        options: ['nein', 'befund', 'selbst']
 
 concurrency:
   group: ssh-flut-waechter
@@ -71,8 +83,14 @@ jobs:
       # waeren nur drei Blicke auf denselben Augenblick. Dieselbe Lehre wie beim
       # Deploy-Waechter (Aufgabe 1361).
       - name: Beide Maschinen messen
+        env:
+          PROBE: ${{ inputs.probe }}
         run: |
           set -o pipefail
+          if [ "$PROBE" = selbst ]; then
+            echo "[waechter] PROBE: Scheitern gestellt — der Selbstmeldungs-Zweig muss ein Ticket anlegen."
+            exit 1
+          fi
           messen() {   # $1=nutzer $2=host $3=zieldatei
             ENDE=$(( $(date +%s) + 180 ))
             versuch=0
@@ -99,8 +117,13 @@ jobs:
 
       - name: Urteilen und nur bei Befund melden
         env:
-          REPO_API: ${{ secrets.REPO_API }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          # Ein Waechter meldet aus einem GRUENEN Lauf: kommt die Meldung nicht
+          # an, faerbt das den Lauf rot, statt den Befund still wegzuwerfen.
+          # Der Selbstmeldungs-Zweig darunter springt dann an (Aufgabe 1417).
+          REPORT_STRICT: '1'
+          PROBE: ${{ inputs.probe }}
           # Der Waechter laeuft von sich aus im Takt. Ohne diesen Schalter
           # haenge er bei einem stehenden Befund 24x am Tag einen Kommentar an —
           # und die KZ macht aus JEDEM Kommentar einen neuen Developer-Schritt.
@@ -109,10 +132,18 @@ jobs:
           set +e
           python3 .forgejo/scripts/ssh-flut-waechter.py /tmp/mess-app.txt /tmp/mess-bau.txt
           urteil=$?
+          # Nur ein ruhiges Urteil wird ersetzt — ein echter Befund geht als
+          # er selbst hinaus und belegt den Weg genauso.
+          if [ "$PROBE" = befund ] && [ "$urteil" -eq 0 ]; then
+            echo "[waechter] PROBE: Befund gestellt, die Messung war ruhig."
+            printf '%s' '{"title": "[SSH-Schutz-Failure] PROBE des Befund-Zweigs — bitte schließen", "body": "Gestellter Befund aus einem Probe-Lauf des SSH-Flut-Wächters (Aufgabe 1417). Die Maschinen wurden echt gemessen; gemeldet wird nur, dass der Weg bis zum Ticket trägt."}' > /tmp/issue.json
+            urteil=1
+          fi
           case "$urteil" in
             0) echo "[waechter] Alles ruhig — keine Meldung."; exit 0 ;;
             1) echo "[waechter] Befund — Meldung wird angelegt."
-               python3 .forgejo/scripts/report-failure.py /tmp/issue.json
+               python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+                 || { echo "[waechter] Befund NICHT gemeldet — Lauf rot."; exit 1; }
                exit 0 ;;
             *) echo "[waechter] Messung unbrauchbar — der Fehler-Zweig meldet das."; exit 1 ;;
           esac
@@ -124,12 +155,21 @@ jobs:
       - name: Wächter selbst gescheitert
         if: failure()
         env:
-          REPO_API: ${{ secrets.REPO_API }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
           REPORT_ONLY_NEW: '1'
+          REPORT_STRICT: '1'
+          PROBE: ${{ inputs.probe }}
         run: |
+          zusatz=""
+          if [ "$PROBE" = selbst ]; then
+            zusatz="PROBE — bitte schließen: "
+            # Die Probe faehrt zugleich die Herleitung in report-failure.py:
+            # ohne REPO_API muss es die Adresse aus dem Lauf selbst finden.
+            unset REPO_API
+          fi
           cat > /tmp/issue.json <<JSON
-          {"title": "[SSH-Schutz-Failure] Der SSH-Flut-Wächter läuft nicht",
+          {"title": "[SSH-Schutz-Failure] ${zusatz}Der SSH-Flut-Wächter läuft nicht",
            "body": "Der stündliche SSH-Flut-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob der SSH-Schutz auf App- und Bau-Server noch steht.\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Kamen beide Maschinen überhaupt ans Telefon? (SSH auf Port 1612)\n* Steht die Erlaubnis-Liste noch richtig — kommt der Bau-Server auf den App-Server? (Card 0.46)\n* Liegen die Skripte im Checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nHintergrund: \`0 App Module.md\` Cards 0.44, 0.45, 0.46."}
           JSON
-          python3 .forgejo/scripts/report-failure.py /tmp/issue.json || true
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json

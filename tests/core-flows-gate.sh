@@ -8756,6 +8756,18 @@ SMOKE_TESTS=(
   # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
   #   (1352h).
   tests/report-failure-befund.smoke.mjs
+  # MELDE-ADRESSE (1417): Der SSH-Flut-Waechter las REPO_API aus einem
+  #       Geheimnis, das es nie gab — beide Melde-Zweige schwiegen seit seinem
+  #       Bau, und der Lauf blieb gruen. Gehalten wird: report-failure.py
+  #       leitet die Adresse aus dem Lauf her, wenn REPO_API leer ist;
+  #       REPORT_STRICT=1 endet genau dann mit 1, wenn nichts angekommen ist
+  #       (ohne den Schalter bleibt es bei 0, sonst verdoppelt der direkte
+  #       POST der anderen Workflows jede Meldung); kein Workflow liest die
+  #       Adresse aus einem Geheimnis.
+  # Proof (1417, measured 2026-09-25): red when each of — derivation removed;
+  #   REPORT_STRICT ignored; a refused POST counted as arrived;
+  #   `secrets.REPO_API` back in ssh-flut-waechter.yml.
+  tests/report-failure-address.smoke.mjs
   # VOLLER GERAETESPEICHER (1445): Was bei vollem localStorage NICHT passieren
   #       darf. Gemessen wurde (1445b), dass ein volles Handy einem GESUNDEN
   #       Tablet Daten wegnimmt: der Verteiler las "steht in der Historie, fehlt
