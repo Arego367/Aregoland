@@ -56,6 +56,7 @@ import {
   CenteredAlertDialog,
   AlertDialogTitle,
   AlertDialogDescription,
+  type Layer,
 } from "@/app/components/ui/AppDialog";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
@@ -72,9 +73,16 @@ interface Props {
   onProceed: () => void;
   /** Back out. Nothing is destroyed, and the caller stays where it was. */
   onCancel: () => void;
+  /**
+   * 2099d: `"stacked"` when the caller is itself a full-screen surface. The
+   * portal lands in the root stacking context, so a `base` dialog (content
+   * `z-50`) would render BEHIND anything above that — invisible, not merely
+   * ugly. `AccountEndedScreen` sits at `z-[55]` and passes it.
+   */
+  layer?: Layer;
 }
 
-export default function RescueBeforeWipeDialog({ open, onProceed, onCancel }: Props) {
+export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, layer }: Props) {
   const { t } = useTranslation();
   const [exportOpen, setExportOpen] = useState(false);
   const [exported, setExported] = useState(false);
@@ -89,7 +97,7 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel }: Pr
 
   return (
     <>
-      <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }}>
+      <CenteredAlertDialog open={open} onOpenChange={(next) => { if (!next) onCancel(); }} layer={layer}>
         <div className="flex justify-center mb-4">
           <div className="bg-accent-soft p-4 rounded-2xl">
             <Download size={32} className="text-accent" aria-hidden="true" />

@@ -3135,7 +3135,13 @@
     "rescueBeforeWipeSecureAgain": "Noch ein Archiv herunterladen",
     "rescueBeforeWipeDone": "Dein Archiv ist fertig. Sieh in deinen Downloads nach, ob es wirklich da ist, bevor du weitermachst.",
     "rescueBeforeWipeProceed": "Weiter ohne Sicherung",
-    "rescueBeforeWipeProceedAfter": "Weiter"
+    "rescueBeforeWipeProceedAfter": "Weiter",
+    "accountEndedTitle": "Dein Konto gibt es nicht mehr",
+    "accountEndedBody": "Der Aregoland-Server führt dieses Konto nicht mehr. Zurückholen kann es niemand — wir auch nicht. Das passiert, wenn du dein Konto selbst gelöscht hast, oder wenn sehr lange kein Gerät dieses Kontos mehr da war.",
+    "accountEndedDataKept": "Deine Daten auf diesem Gerät sind noch da — Chats, Kontakte, Termine, Bilder. Wir haben nichts davon gelöscht und löschen auch nichts von selbst. Wann es weggeht, entscheidest du.",
+    "accountEndedSecure": "Daten sichern",
+    "accountEndedDelete": "Daten auf diesem Gerät löschen",
+    "accountEndedNewAccount": "Weiter geht es mit einem neuen Konto. Das legst du an, sobald dieses Gerät leer ist — im Einstieg unter „Neues Konto anlegen“."
   },
   "startScreen": {
     "tilesTitle": "Dashboard-Kacheln",

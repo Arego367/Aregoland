@@ -90,6 +90,8 @@ import { verifyStoredAttestations } from "@/app/lib/contact-device-rosters";
 import { pruneTombstonedKnownDevices } from "@/app/lib/contact-tombstone-prune";
 import { isDeviceId } from "@/app/auth/crypto";
 import { wipeLocalAccount } from "@/app/auth/account-deletion";
+import { isAccountEnded, markAccountEnded } from "@/app/auth/account-ended";
+import AccountEndedScreen from "@/app/components/AccountEndedScreen";
 import { setDeviceTrust } from "@/app/auth/device-trust";
 import { recordContact } from "@/app/auth/security-lock";
 import { loadFsk, initFsk, saveFsk, isOnboardingDone, markOnboardingDone, accountFskRaisedSince, type FskLevel, type FskStatus } from "@/app/auth/fsk";
@@ -356,6 +358,11 @@ export default function App() {
   const [profilePicker, setProfilePicker] = useState<{ profiles: ProfileMeta[]; activeId: string | null } | null>(null);
   // Sub f (1070): Selbst-Lock — Modal blockiert App bis EUDI bestätigt
   const [accountLocked, setAccountLocked] = useState<boolean>(() => isSelfLocked());
+  // 2099d: the server no longer carries this account. Read from the marker so
+  // the notice survives a start — including one without network, where the boot
+  // `/whoami` learns nothing and the app would otherwise run on an identity the
+  // server refuses (**P14**).
+  const [accountEnded, setAccountEnded] = useState<boolean>(() => isAccountEnded());
   const [totalUnread, setTotalUnread] = useState(() => getTotalUnread());
   // Forgejo #98: eigener Stand für die Kreis-Kachel — nur die Gruppen-Chats.
   const [groupUnread, setGroupUnread] = useState(() => getGroupUnread());
@@ -1163,7 +1170,7 @@ export default function App() {
       buildWhoamiUrl(existing)
         .then(url => { whoamiAskedAt = Date.now(); return fetch(url); })
         .then(r => {
-          if (r.status === 410) { triggerAccountAutoReset(); return null; }
+          if (r.status === 410) { void endAccountSession(); return null; }
           return r.ok ? r.json() : null;
         })
         .then(data => {
@@ -1339,26 +1346,50 @@ export default function App() {
 
   // ── Navigation ─────────────────────────────────────────────────────────────
 
-  // Aufgabe 1137a / Aufgabe 19: Auto-Reset bei „ID nicht (mehr) bekannt".
-  // Wird vom WS-`account_deleted`-Event, vom WS-`auth_error: account_deleted`
-  // und vom HTTP 410 auf /whoami getriggert. Identität wird lokal gelöscht,
-  // anschließend `window.location.reload()` — der Mount-Effect erzeugt
-  // die neue Identität silent. Kein Welcome-Screen mehr.
+  // Task 1137a / task 19: what happens when the ID is no longer known. Driven by
+  // the WS `account_deleted` event, by WS `auth_error: account_deleted` and by
+  // HTTP 410 on /whoami.
+  //
+  // 2099d: IT ENDS THE SESSION, NOT THE DATA. Until now this ran
+  // `wipeLocalAccount()` + `reload()` — a full wipe nobody had pressed, followed
+  // by a silently created fresh identity, and the person was told nothing. Why
+  // that is gone stands in ONE place (`auth/account-ended.ts`), not here
+  // (**A22**). What stayed is everything that does not destroy: the one-shot
+  // bolt, the farewell, the cutting of the connections. What came is the marker,
+  // and `App` renders the notice screen from it.
+  //
+  // THE NAME IS HISTORICAL. The entry point `use-inbox-listener.ts` receives is
+  // still called `triggerAccountAutoReset`, because that file was being worked on
+  // at another cover sheet (1989) at the same time and two seats do not touch one
+  // file. The rename stands as a step of its own; until then the caller says
+  // "reset", and what really happens is written here.
   const autoResetTriggered = useRef(false);
-  const triggerAccountAutoReset = useCallback(async () => {
+  const endAccountSession = useCallback(async () => {
     if (autoResetTriggered.current) return;
     autoResetTriggered.current = true;
-    // Aufgabe 74 / 903: Auch auf dem Auto-Reset-Pfad (dieses Gerät erfährt, dass
-    // das Konto serverseitig gelöscht wurde) verabschieden — bei ALLEM, woran
-    // das Konto hängt (Kontakte, Häuser, was später dazukommt). Die Liste der
-    // Kanäle steht an EINER Stelle (`account-farewell.ts`), hier wird nur
-    // ausgelöst. Vor disconnect/Wipe und awaitbar, damit die Nachrichten
-    // rausgehen; `sayFarewell` wirft nie und kappt sich selbst nach 6 s.
-    if (identity?.deviceId) await sayFarewell({ manager, myDeviceId: identity.deviceId });
+    // Task 74 / 903: say goodbye here too (this device learns that the account
+    // was deleted server-side) — at EVERYTHING the account hangs on (contacts,
+    // houses, whatever comes later). The list of channels stands in ONE place
+    // (`account-farewell.ts`), here it is only triggered. Before the cutting and
+    // awaitable so the messages get out; `sayFarewell` never throws and cuts
+    // itself off after 6 s. Telling contacts that the account has ended is right
+    // and is not destruction.
+    //
+    // ONLY THE FIRST TIME. Until 2099d this could not happen twice at all: the
+    // wipe took the identity with it, so at the next start there was nothing left
+    // to say goodbye with. Now it stays, and the boot `/whoami` runs into the
+    // same 410 at EVERY start — without this bolt the farewell round would go out
+    // to every contact and house again each time (**P13**).
+    if (!isAccountEnded() && identity?.deviceId) {
+      await sayFarewell({ manager, myDeviceId: identity.deviceId });
+    }
     try { (window as any).__aregolandWs?.close?.(); } catch {}
     try { manager.disconnectAll(); } catch {}
-    await wipeLocalAccount();
-    window.location.reload();
+    // The marker survives a start (network or not), the React bit carries the
+    // running session — no reload, because a reload would be exactly the silent
+    // fresh identity this change does away with.
+    markAccountEnded();
+    setAccountEnded(true);
   }, [manager, identity?.deviceId]);
 
   const navigateTo = (screen: "profile" | "qrcode" | "settings" | "help") => {
@@ -3609,7 +3640,7 @@ export default function App() {
    * WER HIER EINE SPERRE DAZUNIMMT, nimmt sie in diese Zeile mit.
    */
   const lockOverlayCoversScreen =
-    deviceLocked || appLocked || accountLocked || (securityGate.gated && !!securityGate.reason);
+    deviceLocked || appLocked || accountEnded || accountLocked || (securityGate.gated && !!securityGate.reason);
 
   // 1703ay: Was den ganzen Schirm ÜBERDECKT — nicht, was darunter liegt.
   //
@@ -3628,7 +3659,11 @@ export default function App() {
   // z-90/80/75 über allem, die Profilwahl über dem Willkommen-Weg (dessen
   // eigene Bedingung schließt beide aus).
   const zeigtProfilwahl = Boolean(profilePicker);
-  const zeigtWillkommen = showOnboarding && Boolean(identity) && !appLocked && !profilePicker;
+  // 2099d: `!accountEnded` — the welcome path sits at `z-[60]` and would
+  // otherwise cover the account-ended notice (`z-[55]`). The two cannot stand at
+  // once today (`isOnboardingDone()` is long set on an account that gets a 410),
+  // but the visibility of the notice should not rest on that.
+  const zeigtWillkommen = showOnboarding && Boolean(identity) && !appLocked && !profilePicker && !accountEnded;
   const vollbild = lockOverlayCoversScreen
     ? "lockOverlayCoversScreen"
     : zeigtProfilwahl
@@ -3673,7 +3708,9 @@ export default function App() {
           inboxListener={{
             identity,
             manager,
-            triggerAccountAutoReset: () => triggerAccountAutoReset(),
+            // 2099d: same entry point, different behaviour — the session ends,
+            // the data stays. The prop name moves separately (see endAccountSession).
+            triggerAccountAutoReset: () => { void endAccountSession(); },
             updateContactStatus,
             setToast: showAppToast,
             setContactsVersion,
@@ -3685,12 +3722,14 @@ export default function App() {
         />
       </Suspense>
     </BackgroundBoundary>
-    {/* ⚠️ Wer hier eine VOLLBILD-Sperre dazunimmt oder eine wegnimmt, zieht
-        `lockOverlayCoversScreen` (oben) mit. Daran haengt, ob der
-        Beglaubigungs-Hinweis stumm gestellt wird — er verraet eine BEZIEHUNG
-        und darf hinter einer Sperre nicht im Vorlese-Baum stehen (S16, 1562).
-        Vier Sperren sind es heute: diese, die PIN-Sperre, das Sicherheits-Gate
-        und die Selbst-Sperre des Kontos. */}
+    {/* ⚠️ Whoever adds a FULL-SCREEN lock here or takes one away pulls
+        `lockOverlayCoversScreen` (above) along. On that hangs whether the
+        attestation notice is silenced — it gives away a RELATIONSHIP and must not
+        stand in the screen-reader tree behind a lock (S16, 1562). Five
+        full-screen surfaces today: this one, the PIN lock, the security gate, the
+        account self-lock and the account-ended notice (2099d). The last is NOT a
+        lock — it holds nothing shut and protects nothing — but it covers the
+        screen just the same and therefore counts here. */}
     {/* 1029: Geräte-Sperre ganz oben (z-[90] > PIN-Sperre z-[80] > Gate z-[75]).
         Sie legt die App still, also darf keine andere Sperre und keine
         Oberfläche davor stehen. Aufgesperrt wird über den lokal verglichenen
@@ -3705,6 +3744,19 @@ export default function App() {
       />
     )}
     {appLocked && !deviceLocked && <LockScreen onUnlock={() => setAppLocked(false)} />}
+    {/* 2099d: the account-ended notice (z-[55]). It stands UNDER the two S16
+        surfaces (device lock z-[90], PIN lock z-[80]): whoever holds the device
+        still has to get past those first — that this account ended is none of
+        their business otherwise. Against the security gate (z-[75]) and the
+        self-lock (z-[70]) it does not stack at all: both are about reaching a
+        server that no longer carries this account, so they are not rendered here
+        rather than merely covered. A "waiting for a connection" in front of this
+        would simply be false. */}
+    {accountEnded && !deviceLocked && !appLocked && <AccountEndedScreen />}
+    {/* The number is forced, not chosen: the screen opens DIALOGS, and a dialog
+        portals into the root stacking context (`stacked` = dim z-[60], content
+        z-[70]). Anything above 70 would render its own dialogs invisibly behind
+        itself. Reasoning in the head of `AccountEndedScreen`. */}
     {/* 574e: Sicherheits-Gate (kein Internet → gesperrt). Liegt unter dem
         PIN/Biometrie-LockScreen (z-[80] > z-[75]): erst entsperren, dann zeigt
         sich ggf. das Gate. Hebt sich von selbst, sobald wieder Verbindung.
@@ -3712,7 +3764,7 @@ export default function App() {
         selbst, sondern will den EUDI-Hash. Dafür steht hier das
         `AccountLockedModal` (derselbe Aufsperr-Weg wie beim Selbst-Lock, samt
         Notfall-Knopf), nicht der Gate-Bildschirm. */}
-    {securityGate.gated && securityGate.reason && !appLocked && !deviceLocked && (
+    {securityGate.gated && securityGate.reason && !appLocked && !deviceLocked && !accountEnded && (
       securityGate.reason === "stale-contact-eudi" ? (
         <AccountLockedModal
           variant="stale-contact"
@@ -3730,7 +3782,7 @@ export default function App() {
         im App-Rumpf — dort wäre sie von der Stillstellung gleich mit erwischt
         worden, und niemand käme mehr an seine eigene Entsperrung. Sie gehört
         hierher zu den anderen Sperren: außerhalb von `LockShield`. */}
-    {accountLocked && (
+    {accountLocked && !accountEnded && (
       <AccountLockedModal onUnlock={() => setAccountLocked(false)} />
     )}
 
