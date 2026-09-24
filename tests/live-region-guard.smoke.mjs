@@ -107,8 +107,13 @@ const MARKER_LOOKBACK = 6;
  * einer Handlung dazu, sondern steht mit seiner Karte schon da und weicht nach
  * der Antwort der Quittung — also ein Erklärkasten, keine Ansage. Dieselbe
  * Bauform steht in derselben Karte schon einmal (`parentInboxSelfDetermined`).
+ *
+ * 86 -> 87 (2099b, `RescueBeforeWipeDialog.tsx` Cloud-Sicherung): ob eine
+ * Cloud-Sicherung besteht, wird einmal beim Öffnen gelesen und ändert sich im
+ * stehenden Dialog nicht — ein Erklärkasten. Die Bestätigung nach dem Sichern
+ * im selben Dialog ist eine Ansage und steht im `LiveRegion` (2304).
  */
-const DECKEL_OHNE_ROLLE = 86;
+const DECKEL_OHNE_ROLLE = 87;
 
 // ── Hilfen am Baum ───────────────────────────────────────────────────────────
 

@@ -3463,7 +3463,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
           />
           {/* 2158: Die andere Richtung — was das Kind den Verwaltern meldet.
               Die Karte darüber spricht vom Übernehmen, diese vom Aufbewahren
-              bis zum Abholen; die Liste sagt, warum es zwei sind. */}
+              bis zum Abholen; die Liste sagt, warum es zwei sind.
+              live-region-ok: `isChildAccount` steht beim Öffnen fest; die
+              Karte sagt ihr Erscheinen selbst an (StorageFailureNotice). */}
           {isChildAccount && (
             <StorageFailureNotice
               keys={CHILD_REPORT_STORAGE_KEYS}

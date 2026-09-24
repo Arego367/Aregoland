@@ -60,6 +60,7 @@ import {
 } from "@/app/components/ui/AppDialog";
 import Button from "../Button";
 import NoticeBox from "../NoticeBox";
+import LiveRegion from "../LiveRegion";
 import GdprExportDialog from "./GdprExportDialog";
 import { loadIdentity } from "@/app/auth/identity";
 import { loadCloudBackupStatus } from "@/app/lib/cloud-backup-status";
@@ -123,12 +124,16 @@ export default function RescueBeforeWipeDialog({ open, onProceed, onCancel, laye
         {/* The download leaves no trace in the app, so the result stays invisible
             and gets a standing confirmation instead of a toast (0 App Module.md
             0.1.20). It points at the file rather than claiming it arrived: the
-            browser decides where a download lands, and we do not see it. */}
-        {exported && (
-          <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />} className="mb-3">
-            {t("settings.rescueBeforeWipeDone")}
-          </NoticeBox>
-        )}
+            browser decides where a download lands, and we do not see it.
+            It arrives after an action while the dialog stands, so the frame
+            stands first and the box goes inside it (0.1.64). */}
+        <LiveRegion tone="polite">
+          {exported && (
+            <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />} className="mb-3">
+              {t("settings.rescueBeforeWipeDone")}
+            </NoticeBox>
+          )}
+        </LiveRegion>
 
         <div className="flex flex-col gap-2">
           <Button variant="primary" block onClick={() => setExportOpen(true)}>
