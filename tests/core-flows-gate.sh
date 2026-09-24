@@ -2790,6 +2790,17 @@ SMOKE_TESTS=(
   # nichts abgewartet und keine Uhr gestellt.
   # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
   #   (1352h).
+  # 1368: a third script (`forgejo-backup.sh`), and the period hangs on the
+  # folder instead of the name pattern — what lay beside the pattern never ran
+  # out (1366: a hand backup 103 days past its period). The watcher compares
+  # the installed `forgejo-backup.sh` against the checkout like the inbox copy
+  # (1369). Measured 2026-09-25 on top of 3385ae92, healthy 96 of 96; mutants,
+  # one run each: name pattern back -> 22 red; folder guard always yes -> 23
+  # red; folder age from its own time only (a young file inside no longer
+  # protects it) -> 3 red; one script's block differs -> 1 red; depth check
+  # off -> 6 red; watcher compares only the inbox copy -> 3 red; Forgejo copy
+  # expected at 700 -> 3 red. The guard is only ever tested as a predicate,
+  # never by a real cleanup against `/`.
   tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   # Proof (1352, measured 2026-08-25): red when lib/cloud-backup-engine.ts: `if

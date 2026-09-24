@@ -208,7 +208,7 @@ AUFBEWAHRUNG_TAGE="${AREGOLAND_BACKUP_TAGE:-7}"
 WARN_ALTER_TAGE="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
 # Wie viel FRÜHER als die Frist das Aufräumen zugreift, in Minuten. Das ist der
 # eigene Takt des Aufräum-Laufs (täglich = 1440), nicht eine frei gewählte
-# Marge — warum das so sein MUSS, steht bei `ueber_der_frist`. Kleiner als ein
+# Marge — warum das so sein MUSS, steht bei `expired_in`. Kleiner als ein
 # Takt lässt zwangsläufig ein Zeitfenster offen, in dem etwas über der Frist
 # liegt und kein Lauf es wegräumen kann.
 AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"
@@ -416,41 +416,59 @@ cmd_sichern() {
   [ "$FEHLER" -eq 0 ]
 }
 
-# ── Was liegt über der Frist? ────────────────────────────────────────────────
-# Nennt die Sicherungen, deren Alter über $1 Sekunden liegt — SEKUNDENGENAU.
-#
-# Warum nicht `find -mtime +N`: das rundet das Alter auf ganze Tage AB und
-# verlangt dann „mehr als N" — es greift also erst ab N+1 vollen Tagen. Was
-# täglich zur selben Uhrzeit entsteht, lebt damit einen ganzen Tag länger als
-# zugesagt.
-#
-# Und warum der Vorlauf: er ist KEINE Sicherheitsmarge, sondern der eigene Takt
-# des Aufräumens. Es läuft einmal am Tag. Alles, was nach einem Lauf über die
-# Frist wandert, liegt bis zum nächsten Lauf über der Frist — bis zu 24 Stunden
-# lang, und kein Aufräumen kann daran in dieser Zeit etwas ändern. Ein Aufräumen
-# im Tagestakt hält „höchstens $AUFBEWAHRUNG_TAGE Tage" also nur ein, wenn es
-# schon alles wegräumt, was vor seinem NÄCHSTEN Lauf die Frist erreicht — darum
-# Vorlauf = ein voller Aufräum-Takt.
-#
-# Geprüft wird dagegen gegen die Frist selbst. So bleibt der Alarm ehrlich: er
-# schlägt an, wenn das Aufräumen wirklich ausgefallen ist, und nicht dauernd
-# wegen der Lücke zwischen zwei Läufen. Zu früh weggeräumt ist gegenüber R6
-# harmlos, zu spät nicht.
-ueber_der_frist() {
-  local grenze; grenze=$(( $(date +%s) - $1 ))
-  find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' ! -newermt "@$grenze" 2>/dev/null
+# ── The period hangs on the PLACE, not on the name (1368) ────────────────────
+# Whatever lies directly in the folder and is past the period goes, whatever it
+# is called, file or folder; a guard refuses any folder that is not unambiguous
+# and then deletes nothing. Why, and the edge of the period to the second:
+# in the head of the same block in `deploy/forgejo-backup.sh`.
+# >>> place-period (1368) — identical in all three scripts, the smoke test compares
+backup_place_is_safe() {
+  local place="${1:-}"
+  [ -n "$place" ] || return 1
+  case "$place" in /*/*) ;; *) return 1 ;; esac
+  [ -d "$place" ] && [ ! -L "$place" ] || return 1
+  [ "$(readlink -f -- "$place")" = "$place" ] || return 1
 }
 
-# ── Abgelaufenes wegräumen (nur Rolle „lokal") ───────────────────────────────
-# Hart löschen, nicht in die Datenmülltonne: P6 nimmt Daten mit zugesagter Frist
-# ausdrücklich aus — die Tonne würde die Frist um ihre eigene Standzeit (30 Tage)
-# ein zweites Mal verlängern.
+# NUL-separated: what lies directly in $1 and has not changed for $2 seconds —
+# to the second, not `find -mtime +N` (that rounds down to whole days and then
+# wants MORE than N, so it bites one day late). The cleanup passes the period
+# minus one cleanup cycle: what crosses the period after a run lies past it
+# until the next run, and nothing can remove it in between. The check passes
+# the period itself, so its alarm means the cleanup really failed.
+expired_in() {
+  local place="$1" limit entry
+  backup_place_is_safe "$place" || return 0
+  limit=$(( $(date +%s) - $2 ))
+  while IFS= read -r -d '' entry; do
+    [ -z "$(find "$entry" -xdev -newermt "@$limit" -print -quit 2>/dev/null)" ] && printf '%s\0' "$entry"
+  done < <(find "$place" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+  return 0
+}
+
+# Hard delete, not into the data bin: P6 excepts data with a promised period —
+# the bin would extend the period by its own 30 days.
+# Sets REMOVED to the number of entries deleted.
+REMOVED=0
+remove_expired_in() {
+  local place="$1" entry
+  REMOVED=0
+  if ! backup_place_is_safe "$place"; then
+    log "ERROR: '$place' is not an unambiguous backup folder — nothing deleted"
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    case "$entry" in "$place"/*/*) continue ;; "$place"/?*) ;; *) continue ;; esac
+    rm -rf --one-file-system -- "$entry" && REMOVED=$((REMOVED + 1)) && log "expired, removed: ${entry##*/}"
+  done < <(expired_in "$place" "$2")
+  return 0
+}
+# <<< place-period
+
+# ── Clean up what is past the period (role "local" only) ────────────────────
 cmd_aufraeumen() {
   [ -d "$LOKAL_DIR" ] || return 0
-  local weg=0
-  while IFS= read -r datei; do
-    rm -f "$datei" && weg=$((weg + 1)) && log "abgelaufen, weggeräumt: $(basename "$datei")"
-  done < <(ueber_der_frist "$(( AUFBEWAHRUNG_TAGE * 86400 - AUFRAEUM_VORLAUF_MIN * 60 ))")
+  remove_expired_in "$LOKAL_DIR" "$(( AUFBEWAHRUNG_TAGE * 86400 - AUFRAEUM_VORLAUF_MIN * 60 ))" || return 1
   return 0
 }
 
@@ -475,6 +493,8 @@ cmd_stand() {
       "$(du -h --apparent-size "$f" 2>/dev/null | cut -f1)" "$(date -r "$f" '+%F %H:%M')"
   done
   [ "$n" -eq 0 ] && echo "  (keine)"
+  local sonst; sonst=$(find "$LOKAL_DIR" -mindepth 1 -maxdepth 1 ! -name 'sicherung-*.cms' 2>/dev/null | wc -l)
+  [ "$sonst" -gt 0 ] && echo "  dazu $sonst weitere(r) Eintrag/Einträge — sie laufen mit derselben Frist aus"
   return 0
 }
 
@@ -510,8 +530,9 @@ cmd_pruefen() {
   fi
   local alter_tage=$(( ( $(date +%s) - $(stat -c%Y "$juengste") ) / 86400 ))
   [ "$alter_tage" -gt "$WARN_ALTER_TAGE" ] && { echo "FEHLER: jüngste Sicherung ist $alter_tage Tage alt"; fehler=1; }
-  local zu_alt; zu_alt=$(ueber_der_frist "$(( AUFBEWAHRUNG_TAGE * 86400 ))" | wc -l)
-  [ "$zu_alt" -gt 0 ] && { echo "FEHLER: $zu_alt Sicherung(en) über der Frist — Aufräumen greift nicht (R6)"; fehler=1; }
+  backup_place_is_safe "$LOKAL_DIR" || { echo "FEHLER: $LOKAL_DIR ist kein eindeutiger Sicherungs-Ordner — das Aufräumen löscht dort nichts (R6)"; fehler=1; }
+  local zu_alt; zu_alt=$(expired_in "$LOKAL_DIR" "$(( AUFBEWAHRUNG_TAGE * 86400 ))" | tr -cd '\0' | wc -c)
+  [ "$zu_alt" -gt 0 ] && { echo "FEHLER: $zu_alt Eintrag/Einträge über der Frist — Aufräumen greift nicht (R6)"; fehler=1; }
   [ "$fehler" -eq 0 ] && echo "in Ordnung: jüngste Sicherung $alter_tage Tage alt, keine über der Frist"
   return "$fehler"
 }

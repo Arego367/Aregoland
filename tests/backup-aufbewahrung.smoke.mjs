@@ -38,9 +38,22 @@
 // Zeitstempel, und „zwei Stunden später" heißt: alle Zeitstempel zwei Stunden
 // zurücksetzen. Damit ist der Test frei von Wartezeiten und kann nicht flackern.
 //
+// THE PERIOD HANGS ON THE PLACE, NOT ON THE NAME (1368):
+// Until then each cleanup matched only its own name pattern, and whatever lay
+// beside it never ran out — a hand backup made before an upgrade lay 103 days
+// past its period on the build server (1366). Pinned here, for all three
+// scripts alike:
+//   6. Whatever lies in the folder past the period goes, whatever it is called,
+//      file or folder; a folder counts as old as the youngest thing in it.
+//   7. The wider delete has a tight bolt: a folder that is not unambiguous
+//      (empty, relative, a symlink, `..`, fewer than two levels below `/`) is
+//      refused and nothing is deleted. The predicate is checked on its own,
+//      NEVER by pointing a real cleanup at `/`.
+//   8. The guard and the delete are the same text in all three scripts.
+//
 // Läuft als:  npx tsx tests/backup-aufbewahrung.smoke.mjs
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, utimesSync, statSync, chmodSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, utimesSync, statSync, chmodSync, realpathSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -54,7 +67,8 @@ const FRIST_S = FRIST_TAGE * TAG;
 let pass = 0, fail = 0;
 const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
 
-const arbeit = mkdtempSync(path.join(tmpdir(), "backup-frist-"));
+// Canonical, because the guard refuses a folder behind a symlink.
+const arbeit = realpathSync(mkdtempSync(path.join(tmpdir(), "backup-frist-")));
 const zertifikat = path.join(arbeit, "zertifikat-attrappe.pem");
 writeFileSync(zertifikat, "nur da, damit `pruefen` nicht am fehlenden Zertifikat scheitert\n");
 
@@ -87,10 +101,22 @@ const SEITEN = [
       AREGOLAND_BACKUP_LOG: path.join(arbeit, "annahme.log"),
     }),
   },
+  {
+    name: "forgejo-backup.sh (Forgejo-Pakete auf dem Bau-Server)",
+    skript: path.join(root, "deploy/forgejo-backup.sh"),
+    ordner: path.join(arbeit, "forgejo-backups"),
+    datei: (i) => `forgejo-backup-2026-01-0${i % 10}_03${String(i).padStart(4, "0")}.tar.gz`,
+    // Its own period is 14 days; set to 7 here so the same edges apply — the
+    // arithmetic is the same text in all three scripts (point 8).
+    umgebung: (o) => ({ FORGEJO_BACKUP_DIR: o, FORGEJO_BACKUP_DAYS: String(FRIST_TAGE) }),
+  },
 ];
 
-function ruf(seite, befehl) {
-  const umgebung = { ...process.env, ...seite.umgebung(seite.ordner) };
+const LEISE = /FEHLER|ERROR/;
+const ZU_ALT = /(FEHLER|ERROR): .*(über der Frist|älter als|older than)/;
+
+function ruf(seite, befehl, ordner = seite.ordner, cwd = arbeit) {
+  const umgebung = { ...process.env, ...seite.umgebung(ordner) };
   // `backup-annehmen.sh` erzwingt `annehmen`, sobald es eine SSH-Sitzung sieht.
   // Der Test läuft aber oft selbst über SSH — ohne dieses Aufräumen der
   // Umgebung würde er die Standardeingabe entgegennehmen statt zu prüfen.
@@ -98,22 +124,33 @@ function ruf(seite, befehl) {
   delete umgebung.SSH_CLIENT;
   delete umgebung.SSH_TTY;
   try {
-    return { rc: 0, text: execFileSync("bash", [seite.skript, befehl], { env: umgebung, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
+    return { rc: 0, text: execFileSync("bash", [seite.skript, befehl], { env: umgebung, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) };
   } catch (e) {
     return { rc: e.status ?? 1, text: `${e.stdout ?? ""}${e.stderr ?? ""}` };
   }
 }
 
 /** Legt eine Datei an, deren Zeitstempel `alterS` Sekunden zurückliegt. */
-function lege(seite, name, alterS) {
-  const p = path.join(seite.ordner, name);
+function lege(seite, name, alterS, ordner = seite.ordner) {
+  const p = path.join(ordner, name);
   writeFileSync(p, "x".repeat(200));
   const t = Date.now() / 1000 - alterS;
   utimesSync(p, t, t);
   return name;
 }
 
-const liste = (seite) => readdirSync(seite.ordner).filter((f) => f.endsWith(".cms")).sort();
+/** Legt einen Ordner an; `inhalt` = [[name, alterS]], der Ordner selbst `alterS` alt. */
+function legeOrdner(seite, name, alterS, inhalt) {
+  const p = path.join(seite.ordner, name);
+  mkdirSync(p);
+  for (const [n, a] of inhalt) lege(seite, n, a, p);
+  const t = Date.now() / 1000 - alterS;
+  utimesSync(p, t, t); // last: writing into it moved its time
+  return name;
+}
+
+// Everything in the folder — since 1368 the name decides nothing.
+const liste = (seite) => readdirSync(seite.ordner).sort();
 const dumm = (seite) => new Set(liste(seite));
 
 /** Setzt alle Zeitstempel um `sekunden` zurück — „so viel später". */
@@ -173,7 +210,7 @@ for (const seite of SEITEN) {
   // darin enthalten.
   spuleVor(seite, TAKT_S);
   const wache = ruf(seite, "pruefen");
-  ok(wache.rc === 0 && !/FEHLER/.test(wache.text),
+  ok(wache.rc === 0 && !LEISE.test(wache.text),
     `Prüflauf einen vollen Aufräum-Takt später ist still (Ausgang ${wache.rc}: ${wache.text.trim().split("\n")[0]})`);
 
   // ── 3b. Läuft das Aufräumen NICHT, schlägt der Prüflauf an ────────────────
@@ -181,7 +218,7 @@ for (const seite of SEITEN) {
   // sein, dass er leiser gestellt wurde.
   lege(seite, seite.datei(90), FRIST_S + 60);
   const alarm = ruf(seite, "pruefen");
-  ok(alarm.rc !== 0 && /FEHLER: .*(über der Frist|älter als)/.test(alarm.text),
+  ok(alarm.rc !== 0 && ZU_ALT.test(alarm.text),
     `Prüflauf schlägt an, wenn wirklich etwas über der Frist liegt (Ausgang ${alarm.rc})`);
 
   // ── 4. Dauerlauf: 14 Tage „erst aufräumen, dann sichern" ──────────────────
@@ -204,7 +241,82 @@ for (const seite of SEITEN) {
     `Dauerlauf: nie mehr als ${FRIST_TAGE} Stände im Ordner (waren: ${hoechststand})`);
   ok(aeltestesAmWaechter <= FRIST_S,
     `Dauerlauf: nichts ist zur Wächter-Zeit über der Frist (ältestes: ${(aeltestesAmWaechter / TAG).toFixed(3)} Tage)`);
+
+  // ── 6. Der Ort entscheidet, nicht der Name (1368) ──────────────────────────
+  rmSync(seite.ordner, { recursive: true, force: true });
+  mkdirSync(seite.ordner, { recursive: true });
+  const alt = FRIST_S + 60, jung = 5 * TAG;
+  const fremd = [
+    // [name, soll weg?, wofür]
+    [lege(seite, "forgejo-dump-pre-v15.tar.gz", alt), true, "fremder Name über der Frist (die Hand-Sicherung aus 1366)"],
+    [lege(seite, "sicherung-x.cms.unfertig", alt), true, "abgebrochene Lieferung über der Frist"],
+    [lege(seite, ".versteckt", alt), true, "Punkt-Datei über der Frist"],
+    [legeOrdner(seite, "2026-05-14", alt, [["forgejo-dump.tar", alt], ["docker-compose.yml.bak", alt]]), true,
+      "Ordner, alles darin über der Frist (der Mai-Ordner aus 1366)"],
+    [legeOrdner(seite, "halb-alt", alt, [["alt.tar", alt], ["frisch.tar", jung]]), false,
+      "Ordner mit altem Zeitstempel, aber etwas Jungem darin"],
+    [lege(seite, "app.ini.bak", jung), false, "fremder Name mitten in der Frist"],
+  ];
+  const r5 = ruf(seite, "aufraeumen");
+  const nach5 = dumm(seite);
+  for (const [n, weg, wofuer] of fremd) ok(nach5.has(n) === !weg, `${weg ? "muss weg" : "muss bleiben"}: ${wofuer}`);
+  ok(r5.rc === 0, `Aufräumen endet sauber (Ausgang ${r5.rc})`);
+  // And the check sees a foreign entry past the period, not only its own pattern.
+  lege(seite, "hand-sicherung.tar.gz", alt);
+  lege(seite, seite.datei(300), 60); // a fresh one of its own, so only the period can be red
+  const p5 = ruf(seite, "pruefen");
+  ok(p5.rc !== 0 && ZU_ALT.test(p5.text), `Prüflauf sieht einen fremden Eintrag über der Frist (Ausgang ${p5.rc})`);
+
+  // ── 7. Ein nicht eindeutiger Ort: nichts wird gelöscht ────────────────────
+  // Relative: the run stands in `arbeit`, where `rel` holds only expired
+  // entries. If the script took the word, they would go.
+  const rel = path.join(arbeit, "rel");
+  rmSync(rel, { recursive: true, force: true });
+  mkdirSync(rel);
+  lege(seite, "alt.cms", alt, rel);
+  ruf(seite, "aufraeumen", "rel", arbeit);
+  ok(existsSync(path.join(rel, "alt.cms")), "relativer Pfad: nichts gelöscht");
+  rmSync(rel, { recursive: true, force: true });
 }
+
+// ── 7b. The guard itself, as a pure predicate ───────────────────────────────
+// Never a real cleanup against `/` — a broken guard would take the machine.
+const marke = (t) => {
+  const m = /^# >>> place-period[^\n]*\n([\s\S]*?)^# <<< place-period$/m.exec(t);
+  return m ? m[1] : null;
+};
+const bloecke = SEITEN.map((s) => ({ name: path.basename(s.skript), block: marke(readFileSync(s.skript, "utf8")) }));
+{
+  const linkZiel = path.join(arbeit, "echt");
+  mkdirSync(linkZiel, { recursive: true });
+  const link = path.join(arbeit, "verweis");
+  if (!existsSync(link)) symlinkSync(linkZiel, link);
+  const faelle = [
+    ["", false, "leer"],
+    ["/", false, "die Wurzel"],
+    ["/tmp", false, "eine Ebene unter der Wurzel"],
+    ["rel", false, "relativ"],
+    [link, false, "Symlink"],
+    [`${linkZiel}/../echt`, false, "mit `..`"],
+    [path.join(arbeit, "gibt-es-nicht"), false, "nicht vorhanden"],
+    [linkZiel, true, "ein echter, kanonischer Ordner"],
+  ];
+  for (const { name, block } of bloecke) {
+    if (!block) { ok(false, `${name}: Block place-period fehlt`); continue; }
+    for (const [ort, sicher, wofuer] of faelle) {
+      let rc;
+      try {
+        execFileSync("bash", ["-c", `log() { :; }\n${block}\nbackup_place_is_safe "$1"`, "x", ort], { cwd: arbeit, stdio: "ignore" });
+        rc = 0;
+      } catch (e) { rc = e.status ?? 1; }
+      ok((rc === 0) === sicher, `${name}: Ort ${sicher ? "angenommen" : "abgelehnt"} — ${wofuer}`);
+    }
+  }
+}
+
+// ── 8. Dieselbe Regel in allen drei Skripten ────────────────────────────────
+ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
+  `place-period ist in allen drei Skripten derselbe Text (${bloecke.map((b) => b.name).join(", ")})`);
 
 // ── 5. Die Annahme-Stelle ist eine Kopie — weicht sie ab, meldet der Wächter ──
 // Die R6-Frist des Eingangs sitzt in `backup-annehmen.sh`, aber auf dem
@@ -228,7 +340,17 @@ for (const seite of SEITEN) {
   writeFileSync(melder, "import os,sys\nopen(os.environ['MELDUNGEN'],'a').write(open(sys.argv[1]).read().strip()+'\\n')\n");
   writeFileSync(env, "FORGEJO_TOKEN=t\nFORGEJO_BASE=http://127.0.0.1:9\nFORGEJO_REPO=a/b\n");
   const ich = execFileSync("id", ["-un"]).toString().trim();
+  // The second copy (1368): the installed `forgejo-backup.sh`, 755.
+  const fQuelle = path.join(k, "forgejo-quelle.sh");
+  const fKopie = path.join(k, "forgejo-installiert.sh");
+  const fInhalt = "#!/bin/sh\n# Frist: 14 Tage\nexit 0\n";
+  writeFileSync(fQuelle, fInhalt, { mode: 0o755 });
+  writeFileSync(fKopie, fInhalt, { mode: 0o755 });
+  chmodSync(fKopie, 0o755);
   const umgebung = {
+    AREGOLAND_FORGEJO_SICHERUNG: fKopie,
+    AREGOLAND_FORGEJO_SICHERUNG_QUELLE: fQuelle,
+    AREGOLAND_FORGEJO_SICHERUNG_BESITZER: ich,
     ...process.env,
     AREGOLAND_BACKUP_USER: ich,
     AREGOLAND_ANNAHME: kopie,
@@ -275,6 +397,22 @@ for (const seite of SEITEN) {
   ok(nach.rc === 0 && readFileSync(kopie, "utf8") === inhalt && (statSync(kopie).mode & 0o777) === 0o700,
     `\`nachziehen\` legt den Checkout-Stand mit 700 hin (Ausgang ${nach.rc})`);
   ok(w("kopie").rc === 0, "nach `nachziehen` → `kopie` grün");
+
+  // The Forgejo copy: same check, its own title, its own mode.
+  writeFileSync(fKopie, fInhalt.replace("14 Tage", "15 Tage"));
+  const fRot = w("kopie");
+  ok(fRot.rc === 1 && /^-# Frist: 15 Tage$/m.test(fRot.text), `Forgejo-Kopie anders → \`kopie\` rot mit Diff (Ausgang ${fRot.rc})`);
+  w("wachen");
+  const fm = (() => {
+    try {
+      return readFileSync(meldungen, "utf8").trim().split("\n").map((z) => JSON.parse(z))
+        .filter((m) => /Forgejo-Sicherung weicht vom Repo ab/.test(m.title));
+    } catch { return []; }
+  })();
+  ok(fm.length === 1 && /15 Tage/.test(fm[0].body), "Forgejo-Kopie anders → `wachen` meldet unter eigenem Titel");
+  const fNach = w("nachziehen");
+  ok(fNach.rc === 0 && readFileSync(fKopie, "utf8") === fInhalt && (statSync(fKopie).mode & 0o777) === 0o755,
+    `\`nachziehen\` legt die Forgejo-Kopie mit 755 hin (Ausgang ${fNach.rc})`);
 }
 
 rmSync(arbeit, { recursive: true, force: true });

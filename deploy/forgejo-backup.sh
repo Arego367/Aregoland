@@ -1,0 +1,158 @@
+#!/bin/bash
+# Nightly Forgejo backup on the build server.
+#
+# WHERE IT RUNS: build server, `/etc/cron.d/forgejo-backup`, 03:00, as root.
+# Installed as a COPY at `/home/aras/forgejo-backup.sh` — this file is the
+# source, the copy is what cron calls (same way as `backup-annehmen.sh`). Whoever
+# changes this file installs it again; `diff` between the two is the check.
+#
+# WHAT IT DOES: packs `forgejo-data` into `forgejo-backup-<time>.tar.gz` in the
+# backup folder on the data volume. CC pulls every package the same morning,
+# encrypts it into the bucket and deletes it here once the copy is confirmed
+# (`bin/forgejo-archive.mjs` on CC) — so normally at most one lies here.
+# RETENTION_DAYS is the fallback for when that pull stops.
+#
+# COMMANDS
+#   forgejo-backup.sh [sichern]    clean up, then pack (what cron does)
+#   forgejo-backup.sh aufraeumen   only clean up
+#   forgejo-backup.sh pruefen      exit 1 if anything in the folder is past the period
+
+set -euo pipefail
+
+BACKUP_DIR="${FORGEJO_BACKUP_DIR:-/home/aras/forgejo-backups}"
+# Resolve the symlink right away (1212): the path above points to the volume at
+# /mnt/HC_Volume_106260231/forgejo-backups. `tar` and `du` follow a symlink by
+# themselves, `find` and `stat` do NOT — and the cleanup below refuses a path
+# that is not canonical. From here on the real path stands everywhere.
+# Only an absolute path is resolved: `readlink -f` would turn a relative one
+# into a folder below wherever the run happens to stand. Anything else becomes
+# empty, and an empty folder is refused by every step below.
+case "$BACKUP_DIR" in
+  /*) BACKUP_DIR="$(readlink -f -- "$BACKUP_DIR" || true)" ;;
+  *)  BACKUP_DIR="" ;;
+esac
+FORGEJO_DATA="${FORGEJO_DATA_DIR:-/home/aras/forgejo/forgejo-data}"
+TIMESTAMP=$(date +%Y-%m-%d_%H%M%S)
+BACKUP_FILE="${BACKUP_DIR}/forgejo-backup-${TIMESTAMP}.tar.gz"
+RETENTION_DAYS="${FORGEJO_BACKUP_DAYS:-14}"
+# How much EARLIER than the period the cleanup reaches, in minutes: one cleanup
+# cycle (daily = 1440). Why it has to be that, see `expired_in`.
+CLEANUP_LEAD_MIN="${FORGEJO_BACKUP_LEAD_MIN:-1440}"
+
+log() { echo "[$(date)] $*"; }
+
+# ── The period hangs on the PLACE, not on the name (1368) ────────────────────
+# Whatever lies directly in the backup folder and is past the period goes —
+# whatever it is called, file or folder. Before, the cleanup matched only its
+# own name pattern, and whatever lay beside it never ran out: a hand backup
+# made before an upgrade lay here 103 days past its period (1366).
+#
+# A folder counts as old as the YOUNGEST thing in it: it goes only once nothing
+# inside is within the period any more.
+#
+# A wider delete needs a tighter bolt. `backup_place_is_safe` refuses anything
+# that cannot unambiguously be a backup folder — empty, relative, not canonical
+# (a symlink or `..` in it), fewer than two levels below `/`, no directory — and
+# then nothing at all is deleted. The same functions stand between the same
+# markers in `backup-secrets.sh` and `backup-annehmen.sh`;
+# `tests/backup-aufbewahrung.smoke.mjs` checks they are identical and holds all
+# three scripts to the same cases.
+# >>> place-period (1368) — identical in all three scripts, the smoke test compares
+backup_place_is_safe() {
+  local place="${1:-}"
+  [ -n "$place" ] || return 1
+  case "$place" in /*/*) ;; *) return 1 ;; esac
+  [ -d "$place" ] && [ ! -L "$place" ] || return 1
+  [ "$(readlink -f -- "$place")" = "$place" ] || return 1
+}
+
+# NUL-separated: what lies directly in $1 and has not changed for $2 seconds —
+# to the second, not `find -mtime +N` (that rounds down to whole days and then
+# wants MORE than N, so it bites one day late). The cleanup passes the period
+# minus one cleanup cycle: what crosses the period after a run lies past it
+# until the next run, and nothing can remove it in between. The check passes
+# the period itself, so its alarm means the cleanup really failed.
+expired_in() {
+  local place="$1" limit entry
+  backup_place_is_safe "$place" || return 0
+  limit=$(( $(date +%s) - $2 ))
+  while IFS= read -r -d '' entry; do
+    [ -z "$(find "$entry" -xdev -newermt "@$limit" -print -quit 2>/dev/null)" ] && printf '%s\0' "$entry"
+  done < <(find "$place" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+  return 0
+}
+
+# Hard delete, not into the data bin: P6 excepts data with a promised period —
+# the bin would extend the period by its own 30 days.
+# Sets REMOVED to the number of entries deleted.
+REMOVED=0
+remove_expired_in() {
+  local place="$1" entry
+  REMOVED=0
+  if ! backup_place_is_safe "$place"; then
+    log "ERROR: '$place' is not an unambiguous backup folder — nothing deleted"
+    return 1
+  fi
+  while IFS= read -r -d '' entry; do
+    case "$entry" in "$place"/*/*) continue ;; "$place"/?*) ;; *) continue ;; esac
+    rm -rf --one-file-system -- "$entry" && REMOVED=$((REMOVED + 1)) && log "expired, removed: ${entry##*/}"
+  done < <(expired_in "$place" "$2")
+  return 0
+}
+# <<< place-period
+
+cmd_aufraeumen() {
+  [ -d "$BACKUP_DIR" ] || return 0
+  remove_expired_in "$BACKUP_DIR" "$(( RETENTION_DAYS * 86400 - CLEANUP_LEAD_MIN * 60 ))" || return 1
+  [ "$REMOVED" -eq 0 ] || log "$REMOVED expired entr(y/ies) removed (period $RETENTION_DAYS days, lead $CLEANUP_LEAD_MIN min)"
+}
+
+cmd_pruefen() {
+  if ! backup_place_is_safe "$BACKUP_DIR"; then
+    echo "ERROR: $BACKUP_DIR is not an unambiguous backup folder — the cleanup deletes nothing there"
+    return 1
+  fi
+  local late
+  late=$(expired_in "$BACKUP_DIR" "$(( RETENTION_DAYS * 86400 ))" | tr -cd '\0' | wc -c)
+  if [ "$late" -gt 0 ]; then
+    echo "ERROR: $late entr(y/ies) in $BACKUP_DIR older than $RETENTION_DAYS days — cleanup does not bite (R6)"
+    return 1
+  fi
+  echo "ok: nothing in $BACKUP_DIR older than $RETENTION_DAYS days"
+}
+
+cmd_sichern() {
+  log "Starte Forgejo Backup..."
+
+  # Clean up FIRST: under `set -e` a failing tar ends the script, and the period
+  # must hold whether or not tonight's package comes about (R6). `|| true`,
+  # because a refused folder must not stop the backup itself — the refusal is
+  # logged and `pruefen` goes red on it.
+  cmd_aufraeumen || true
+
+  # The target lies on the data volume (1212) and has to stay there: if the
+  # volume is gone, this run must fail LOUDLY instead of quietly writing 5+ GB
+  # onto the 38 GB system disk — exactly the state 1212 removed.
+  if [ ! -d "$BACKUP_DIR" ]; then
+    log "ABBRUCH: ${BACKUP_DIR} gibt es nicht — Volume nicht eingehaengt?" >&2
+    exit 1
+  fi
+  if [ "$(stat -L -c %d "$BACKUP_DIR")" = "$(stat -c %d /)" ]; then
+    log "ABBRUCH: ${BACKUP_DIR} liegt auf der Systemplatte statt auf dem Volume." >&2
+    exit 1
+  fi
+
+  tar czf "$BACKUP_FILE" -C "$(dirname "$FORGEJO_DATA")" "$(basename "$FORGEJO_DATA")"
+
+  local size count
+  size=$(du -sh "$BACKUP_FILE" | cut -f1)
+  count=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 | wc -l)
+  log "Backup fertig: ${BACKUP_FILE} (${size}), ${count} Eintraege im Ordner"
+}
+
+case "${1:-sichern}" in
+  sichern)    cmd_sichern ;;
+  aufraeumen) cmd_aufraeumen ;;
+  pruefen)    cmd_pruefen ;;
+  *)          echo "Befehle: sichern | aufraeumen | pruefen" >&2; exit 1 ;;
+esac

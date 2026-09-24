@@ -10,7 +10,7 @@
 # ein Sicherheits-Versprechen ohne Beweis ist Werbung (S7).
 #
 # WO ES LÄUFT: täglich per Cron auf dem Forgejo-/Bau-Server — der einzigen
-# Maschine, die BEIDE zu prüfenden Seiten sieht:
+# Maschine, die ALLE zu prüfenden Stellen sieht:
 #   * den Eingang des Benutzers `aregoland-backup` (kommt vom App-Server noch
 #     etwas an?) — das ist der Fall dieses Deckblatts;
 #   * die eigenen lokalen `.cms` (veralten sie, weil `sichern` hier scheitert,
@@ -24,6 +24,9 @@
 #     Doku zusagen. Diese Abweichung meldet der Wächter unter einem EIGENEN
 #     Titel: sie ist kein Ausfall der Sicherung, und die Meldung soll sagen, was
 #     zu tun ist (`nachziehen`), statt „es wird nicht gesichert" zu behaupten.
+#   * the Forgejo backup folder on the data volume — only whether anything
+#     there is past its period (`forgejo-backup.sh pruefen`, 1368) — and, like
+#     the inbox, whether its installed copy is still the checkout's version.
 #
 # WAS ES NICHT TUT: entschlüsseln. Hier liegt nur das Zertifikat; der private
 # Schlüssel bleibt allein auf der KZ. Geprüft werden Vorhandensein, Alter, Form
@@ -50,8 +53,8 @@
 # BEFEHLE
 #   backup-waechter.sh wachen     Prüfen und bei Problem melden (das macht der Cron)
 #   backup-waechter.sh probe      Wie `wachen`, meldet aber NICHT — zeigt nur den Befund
-#   backup-waechter.sh kopie      Nur den Vergleich Kopie ↔ Checkout, Exit 1 bei Abweichung
-#   backup-waechter.sh nachziehen Kopie aus dem Checkout installieren, danach neu vergleichen
+#   backup-waechter.sh kopie      Nur den Vergleich Kopien ↔ Checkout, Exit 1 bei Abweichung
+#   backup-waechter.sh nachziehen Abweichende Kopien aus dem Checkout installieren, danach neu vergleichen
 #   backup-waechter.sh melde-test Legt eine Test-Meldung an (Nachweis, dass der Weg trägt)
 #   backup-waechter.sh einrichten Täglichen Cron-Eintrag setzen
 #
@@ -65,12 +68,19 @@ ANNAHME="${AREGOLAND_ANNAHME:-/home/$BACKUP_USER/backup-annehmen.sh}"
 # Die Fassung, die dort liegen SOLL — der Checkout, den jeder Deploy nachzieht.
 ANNAHME_QUELLE="${AREGOLAND_ANNAHME_QUELLE:-$CHECKOUT/deploy/backup-annehmen.sh}"
 SICHERN="${AREGOLAND_SICHERN:-$CHECKOUT/deploy/backup-secrets.sh}"
+# The installed copy of `deploy/forgejo-backup.sh` (what cron calls), 1368 —
+# a copy for the same reason as the inbox: no deploy updates it, so it is
+# compared against the checkout exactly like the inbox.
+FORGEJO_SICHERUNG="${AREGOLAND_FORGEJO_SICHERUNG:-/home/aras/forgejo-backup.sh}"
+FORGEJO_SICHERUNG_QUELLE="${AREGOLAND_FORGEJO_SICHERUNG_QUELLE:-$CHECKOUT/deploy/forgejo-backup.sh}"
+FORGEJO_SICHERUNG_BESITZER="${AREGOLAND_FORGEJO_SICHERUNG_BESITZER:-root}"
 MELDER="${AREGOLAND_MELDER:-$CHECKOUT/.forgejo/scripts/report-failure.py}"
 GEHEIMNISSE="${AREGOLAND_FORGEJO_ENV:-$CHECKOUT/secrets/forgejo.env}"
 
 # Fest, ohne Datum — nur so erkennt die Melde-Stelle die Wiederholung.
 TITEL="[Sicherung-Failure] Datensicherung ist nicht in Ordnung"
 TITEL_KOPIE="[Sicherung-Failure] Annahme-Stelle weicht vom Repo ab"
+TITEL_KOPIE_FORGEJO="[Sicherung-Failure] Forgejo-Sicherung weicht vom Repo ab"
 
 log() { echo "[$(date '+%F %T')] [wächter] $*"; }
 
@@ -103,6 +113,21 @@ pruefe_beide() {
     schlecht=1
   fi
 
+  # The Forgejo backup folder: only its period is checked here — whether a
+  # package arrives is watched on CC, which pulls it into the bucket. An old
+  # copy without `pruefen` would take the word as `sichern` and pack a second
+  # backup, so it is asked only once it knows the command.
+  if [ -x "$FORGEJO_SICHERUNG" ] && grep -q '^  pruefen)' "$FORGEJO_SICHERUNG"; then
+    ausgabe=$("$FORGEJO_SICHERUNG" pruefen 2>&1); rc=$?
+    if [ "$rc" -ne 0 ]; then
+      BEFUND="${BEFUND}**Forgejo-Sicherungs-Ordner:**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
+      schlecht=1
+    fi
+  else
+    BEFUND="${BEFUND}**Forgejo-Sicherung:** \`$FORGEJO_SICHERUNG\` fehlt oder ist eine alte Kopie ohne \`pruefen\` — \`deploy/forgejo-backup.sh\` neu einspielen.\n\n"
+    schlecht=1
+  fi
+
   return "$schlecht"
 }
 
@@ -113,29 +138,46 @@ pruefe_beide() {
 # falschen Rechten liegen bleibt — `nachziehen` stellt alle drei zugleich her.
 KOPIE_BEFUND=""
 KOPIE_DIFF=""
+# Which copy is meant (1368: there are two). `kopie_waehlen annahme|forgejo`
+# sets the installed path, its source in the checkout, owner, mode, what it
+# carries, and the title its report goes under.
+K_IST="" K_SOLL="" K_BESITZER="" K_RECHTE="" K_NAME="" K_TRAEGT="" K_TITEL=""
+kopie_waehlen() {
+  case "$1" in
+    annahme)
+      K_IST="$ANNAHME" K_SOLL="$ANNAHME_QUELLE" K_BESITZER="$BACKUP_USER" K_RECHTE=700
+      K_NAME="Die Annahme-Stelle" K_TRAEGT="die R6-Frist des Eingangs" K_TITEL="$TITEL_KOPIE" ;;
+    forgejo)
+      K_IST="$FORGEJO_SICHERUNG" K_SOLL="$FORGEJO_SICHERUNG_QUELLE" K_BESITZER="$FORGEJO_SICHERUNG_BESITZER" K_RECHTE=755
+      K_NAME="Die Forgejo-Sicherung" K_TRAEGT="die Frist des Forgejo-Sicherungs-Ordners" K_TITEL="$TITEL_KOPIE_FORGEJO" ;;
+    *) return 1 ;;
+  esac
+}
+KOPIEN="annahme forgejo"
+
 pruefe_kopie() {
   KOPIE_BEFUND=""
   KOPIE_DIFF=""
   local soll ist besitzer rechte
-  if [ ! -f "$ANNAHME_QUELLE" ]; then
-    KOPIE_BEFUND="Im Checkout fehlt \`$ANNAHME_QUELLE\` — womit verglichen werden soll, ist nicht da. Der Checkout ist nicht auf \`main\`, oder die Datei wurde im Repo verschoben (dann gehört dieser Pfad hier mit geändert)."
+  if [ ! -f "$K_SOLL" ]; then
+    KOPIE_BEFUND="Im Checkout fehlt \`$K_SOLL\` — womit verglichen werden soll, ist nicht da. Der Checkout ist nicht auf \`main\`, oder die Datei wurde im Repo verschoben (dann gehört dieser Pfad hier mit geändert)."
     return 1
   fi
-  if [ ! -f "$ANNAHME" ]; then
-    KOPIE_BEFUND="Die Annahme-Stelle \`$ANNAHME\` fehlt ganz."
+  if [ ! -f "$K_IST" ]; then
+    KOPIE_BEFUND="$K_NAME \`$K_IST\` fehlt ganz."
     return 1
   fi
-  soll=$(sha256sum < "$ANNAHME_QUELLE" | cut -d' ' -f1)
-  ist=$(sha256sum < "$ANNAHME" | cut -d' ' -f1)
-  besitzer=$(stat -c '%U' "$ANNAHME")
-  rechte=$(stat -c '%a' "$ANNAHME")
+  soll=$(sha256sum < "$K_SOLL" | cut -d' ' -f1)
+  ist=$(sha256sum < "$K_IST" | cut -d' ' -f1)
+  besitzer=$(stat -c '%U' "$K_IST")
+  rechte=$(stat -c '%a' "$K_IST")
   if [ "$soll" != "$ist" ]; then
-    KOPIE_BEFUND="Inhalt weicht ab.\n- installiert: \`$ANNAHME\` sha256 \`$ist\`\n- Checkout: \`$ANNAHME_QUELLE\` sha256 \`$soll\`"
-    KOPIE_DIFF=$(diff -u "$ANNAHME" "$ANNAHME_QUELLE" | head -80)
+    KOPIE_BEFUND="Inhalt weicht ab.\n- installiert: \`$K_IST\` sha256 \`$ist\`\n- Checkout: \`$K_SOLL\` sha256 \`$soll\`"
+    KOPIE_DIFF=$(diff -u "$K_IST" "$K_SOLL" | head -80)
     return 1
   fi
-  if [ "$besitzer" != "$BACKUP_USER" ] || [ "$rechte" != "700" ]; then
-    KOPIE_BEFUND="Inhalt gleich, aber Besitzer/Rechte sind \`$besitzer $rechte\` statt \`$BACKUP_USER 700\`."
+  if [ "$besitzer" != "$K_BESITZER" ] || [ "$rechte" != "$K_RECHTE" ]; then
+    KOPIE_BEFUND="Inhalt gleich, aber Besitzer/Rechte sind \`$besitzer $rechte\` statt \`$K_BESITZER $K_RECHTE\`."
     return 1
   fi
   return 0
@@ -149,7 +191,7 @@ kopie_befund_zeigen() {
 }
 
 kopie_koerper_bauen() {
-  printf '%s\n\n' "Die installierte Annahme-Stelle auf dem Bau-Server ist nicht die Fassung aus dem Repo. **Gesichert wird trotzdem** — aber nach einer Fassung, die niemand mehr liest: in dieser Datei sitzt die R6-Frist des Eingangs."
+  printf '%s\n\n' "$K_NAME auf dem Bau-Server (\`$K_IST\`) ist nicht die Fassung aus dem Repo. **Gesichert wird trotzdem** — aber nach einer Fassung, die niemand mehr liest: in dieser Datei sitzt $K_TRAEGT."
   kopie_befund_zeigen
   echo
   cat <<'ENDE'
@@ -161,7 +203,7 @@ kopie_koerper_bauen() {
    ```
    ssh forgejo 'sudo -n /root/Aregoland/deploy/backup-waechter.sh nachziehen'
    ```
-   Das legt die Datei aus dem Checkout mit Besitzer `aregoland-backup` und `rwx------` hin und vergleicht danach neu.
+   Das legt beide Kopien aus dem Checkout mit ihrem Besitzer und ihren Rechten hin und vergleicht danach neu.
 2. Ist die Kopie die **neuere** (jemand hat direkt auf dem Server geändert), gehört die Änderung ins Repo — nicht zurückdrehen. Erst auf `main` bringen, dann nachziehen.
 
 Erledigt ist das, wenn `backup-waechter.sh kopie` „gleich" sagt. Bis dahin meldet der Wächter jeden Morgen wieder.
@@ -233,12 +275,15 @@ case "${1:-wachen}" in
       log "Befund: Sicherungslage nicht in Ordnung — melde"
       melde "$(koerper_bauen)" || rc=1
     fi
-    if pruefe_kopie; then
-      log "Annahme-Stelle gleich dem Checkout"
-    else
-      log "Befund: Annahme-Stelle weicht vom Checkout ab — melde"
-      melde "$(kopie_koerper_bauen)" "$TITEL_KOPIE" || rc=1
-    fi
+    for k in $KOPIEN; do
+      kopie_waehlen "$k"
+      if pruefe_kopie; then
+        log "$K_NAME gleich dem Checkout"
+      else
+        log "Befund: $K_NAME weicht vom Checkout ab — melde"
+        melde "$(kopie_koerper_bauen)" "$K_TITEL" || rc=1
+      fi
+    done
     exit "$rc"
     ;;
   probe)
@@ -247,25 +292,39 @@ case "${1:-wachen}" in
     else
       echo "WÜRDE MELDEN. Befund:"; printf '%b\n' "$BEFUND"
     fi
-    if pruefe_kopie; then
-      echo "Annahme-Stelle gleich dem Checkout"
-    else
-      echo "WÜRDE MELDEN ($TITEL_KOPIE):"; kopie_befund_zeigen
-    fi
+    for k in $KOPIEN; do
+      kopie_waehlen "$k"
+      if pruefe_kopie; then
+        echo "$K_NAME gleich dem Checkout"
+      else
+        echo "WÜRDE MELDEN ($K_TITEL):"; kopie_befund_zeigen
+      fi
+    done
     ;;
   kopie)
-    if pruefe_kopie; then echo "gleich: $ANNAHME = $ANNAHME_QUELLE"; exit 0; fi
-    kopie_befund_zeigen; exit 1
+    rc=0
+    for k in $KOPIEN; do
+      kopie_waehlen "$k"
+      if pruefe_kopie; then echo "gleich: $K_IST = $K_SOLL"; else kopie_befund_zeigen; rc=1; fi
+    done
+    exit "$rc"
     ;;
   nachziehen)
     # Erst daneben ablegen, dann umbenennen: eine Lieferung, die genau jetzt
-    # ankommt, sieht die alte oder die neue Datei, nie eine halbe.
-    [ -f "$ANNAHME_QUELLE" ] || { log "FEHLER: $ANNAHME_QUELLE fehlt"; exit 1; }
-    gruppe=$(id -gn "$BACKUP_USER") || { log "FEHLER: Benutzer $BACKUP_USER fehlt"; exit 1; }
-    install -o "$BACKUP_USER" -g "$gruppe" -m 700 "$ANNAHME_QUELLE" "$ANNAHME.neu" \
-      && mv -f "$ANNAHME.neu" "$ANNAHME" || { log "FEHLER: Nachziehen gescheitert"; exit 1; }
-    if pruefe_kopie; then log "nachgezogen — gleich dem Checkout"; exit 0; fi
-    kopie_befund_zeigen; exit 1
+    # ankommt, sieht die alte oder die neue Datei, nie eine halbe. Nur, was
+    # abweicht, wird angefasst.
+    rc=0
+    for k in $KOPIEN; do
+      kopie_waehlen "$k"
+      pruefe_kopie && continue
+      [ -f "$K_SOLL" ] || { log "FEHLER: $K_SOLL fehlt"; rc=1; continue; }
+      gruppe=$(id -gn "$K_BESITZER") || { log "FEHLER: Benutzer $K_BESITZER fehlt"; rc=1; continue; }
+      if ! { install -o "$K_BESITZER" -g "$gruppe" -m "$K_RECHTE" "$K_SOLL" "$K_IST.neu" && mv -f "$K_IST.neu" "$K_IST"; }; then
+        log "FEHLER: Nachziehen gescheitert ($K_IST)"; rc=1; continue
+      fi
+      if pruefe_kopie; then log "nachgezogen — $K_NAME gleich dem Checkout"; else kopie_befund_zeigen; rc=1; fi
+    done
+    exit "$rc"
     ;;
   melde-test)
     # Nachweis, dass der Melde-Weg wirklich trägt (S7). Eigener, ebenfalls
