@@ -34,8 +34,10 @@ import {
   loadDurationPresets, formatDurationMinutes,
 } from "@/app/lib/duration-presets";
 import NoticeBox from "./NoticeBox";
-import { AnswerSendingLine, InvitationSendingLine } from "./SendingLine";
-import { useSendingRead } from "@/app/hooks/use-sending-state";
+import { AnswerSendingLine, InvitationSendingLine, WithdrawalLine } from "./SendingLine";
+import { useSendingRead, useWithdrawalEchoes } from "@/app/hooks/use-sending-state";
+import { noteWithdrawalEcho, type EventEcho, type ShownEcho } from "@/app/lib/withdrawal-echo";
+import { parseWithdrawnEventId, withdrawnCalendarEntries } from "@/app/lib/calendar-withdrawn-bridge";
 import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
 import GuardianHiddenSpacesNotice from "./GuardianHiddenSpacesNotice";
 import CrisisHelpCard from "./CrisisHelpCard";
@@ -456,9 +458,23 @@ function generateId(): string {
 // die handleEventDragEnd durchsucht. Drag-Optik daher gar nicht erst aktivieren,
 // sonst wirkt die Pille ziehbar (durchsichtig, blaues Band), tut aber nichts.
 // Eigene Event-IDs sind `${Date.now()}-…` und tragen keinen dieser Präfixe.
-const FOREIGN_EVENT_ID_PREFIXES = ['space-', 'sub-', 'invite-', 'room-task'];
+const FOREIGN_EVENT_ID_PREFIXES = ['space-', 'sub-', 'invite-', 'room-task', 'withdrawn-event:'];
 function isDraggableOwnEvent(id: string): boolean {
   return !FOREIGN_EVENT_ID_PREFIXES.some((p) => id.startsWith(p));
+}
+
+/**
+ * 2076 (0.1.68): the Nachklang of a cancelled appointment in a pill — the sign
+ * takes the place of the colour (a neutral pill), the title is struck through at
+ * full opacity, and the pill is read out as „‹Titel›, Absage in Zustellung".
+ */
+const WITHDRAWN_PILL_BG = "bg-surface-2";
+function WithdrawnSign({ state, size }: { state: "in-delivery" | "not-delivered"; size: number }) {
+  const Icon = state === "in-delivery" ? Clock : X;
+  return <Icon size={size} strokeWidth={2.25} className="shrink-0 text-fg-muted" aria-hidden="true" />;
+}
+function withdrawnPillLabel(t: (k: string, o?: Record<string, unknown>) => string, ev: { title: string; withdrawal?: "in-delivery" | "not-delivered" }): string {
+  return t(ev.withdrawal === "not-delivered" ? "calendar.withdrawnPillNotDelivered" : "calendar.withdrawnPillInDelivery", { title: ev.title });
 }
 
 // 309c — Jahres-Picker (Monatsansicht): Konstanten + Virtualisierungs-Mathe leben
@@ -665,6 +681,7 @@ interface DraggableEventPillProps {
 }
 
 function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, heightPx, leftPct, widthPct }: DraggableEventPillProps) {
+  const { t } = useTranslation();
   // 159c: fremde/synthetische Termine bleiben klick-only (kein scheinbarer Drag).
   const enableDrag = isDraggableOwnEvent(event.id);
   const dragId = `event:${event.id}:${dateStr}`;
@@ -684,23 +701,27 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
   const baseFontPx = compact ? 11 : 12;
   const maxFontPx = compact ? 15 : 18;
   const titleFontPx = Math.round(Math.min(maxFontPx, Math.max(baseFontPx, heightPx * 0.16)));
+  // 2076 (0.1.68): a cancelled appointment on its way — neutral, sign, struck through.
+  const withdrawal = (event as DisplayEvent).withdrawal;
 
   return (
     <button
       ref={enableDrag ? setNodeRef : undefined}
       {...(enableDrag ? handleProps : {})}
       onClick={() => onSelectEvent(event)}
-      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-fg ${colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
+      aria-label={withdrawal ? withdrawnPillLabel(t, { title: event.title, withdrawal }) : undefined}
+      className={`absolute flex flex-col justify-start ${compact ? "px-1" : "px-1.5"} py-0.5 text-start text-fg ${withdrawal ? WITHDRAWN_PILL_BG : colorBgClass(event.color)} rounded-md overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-fg/70 ${enableDrag ? "touch-none" : ""}`}
       style={{
         top: topPx, height: heightPx, insetInlineStart: `${leftPct}%`, width: `calc(${widthPct}% - 2px)`,
         zIndex: 2, opacity: isDragging ? 0.4 : 1,
       }}
     >
       <span className="flex items-baseline gap-1 min-w-0 leading-tight" style={{ fontSize: titleFontPx }}>
+        {withdrawal && <WithdrawnSign state={withdrawal} size={Math.max(10, titleFontPx - 1)} />}
         {showTime && !compact && (
           <span className="font-semibold opacity-80 shrink-0 tabular-nums">{event.startTime}</span>
         )}
-        <span className="truncate font-semibold">{event.title}</span>
+        <span className={`truncate font-semibold ${withdrawal ? "line-through" : ""}`}>{event.title}</span>
       </span>
       {showAddr && (
         <span className="truncate opacity-90 text-[10px] leading-tight">📍 {event.address}</span>
@@ -1406,6 +1427,12 @@ export default function CalendarScreen({
   // ausgetragen (5.66)? Vorbelegung für den „Ich mache selbst mit"-Schalter.
   const [formDefaultIncludeSelf, setFormDefaultIncludeSelf] = useState<boolean | undefined>(undefined);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
+  // 2076 (0.1.68): the Nachklänge on their way, and the one whose card is open.
+  const echoes = useWithdrawalEchoes();
+  const [withdrawnDetailId, setWithdrawnDetailId] = useState<string | null>(null);
+  const withdrawnDetail = withdrawnDetailId
+    ? (echoes.find((e): e is ShownEcho<EventEcho> => e.object === "event" && e.id === withdrawnDetailId) ?? null)
+    : null;
   // Klick-Datum der Instanz (bei wiederkehrenden Terminen) — bleibt mit detailEvent/editingEvent gepaart.
   const [detailInstanceDate, setDetailInstanceDate] = useState<string | null>(null);
   // Welches Benachrichtigungs-Ziel schon verbraucht ist (siehe Konsum-Effekt).
@@ -1821,10 +1848,17 @@ export default function CalendarScreen({
       list.push(dtEv);
       m.set(dtEv.date, list);
     }
+    // 2076 (0.1.68): cancelled appointments whose cancellation is not over
+    // there yet — the Nachklang, at their day and time.
+    for (const wEv of withdrawnCalendarEntries(echoes)) {
+      const list = m.get(wEv.date) ?? [];
+      list.push(wEv);
+      m.set(wEv.date, list);
+    }
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, expansionRange, shownLayers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey]);
+  }, [events, expansionRange, shownLayers, spaceEvents, invitations, subscriptions, subscribedEvents, roomTaskEvents, childRoomTaskEvents, tasksVersion, keepDeclinedKey, echoes]);
 
   // 1080a / Aufgabe 157 — Termine für die Slot-Picker-Konflikterkennung, auf die
   // Kandidaten-Tage der aktiven Anfrage aufgefächert: wiederkehrende eigene Events
@@ -1889,6 +1923,7 @@ export default function CalendarScreen({
       if (dayEvs.length < 2) continue;
       const personal = dayEvs.filter((e) =>
         e.duration !== 'allday' &&
+        !e.withdrawal &&
         !e.id.startsWith('space-') &&
         !e.id.startsWith('sub-') &&
         // Selbst-Teilnahme (5.66): ein Termin, den ich nur für andere gestellt
@@ -2005,6 +2040,12 @@ export default function CalendarScreen({
     if (parsedDone) {
       setAlltagDay(parsedDone.date);
       setView('alltag');
+      return;
+    }
+    // 2076 — a cancelled appointment on its way opens its Nachklang card.
+    const withdrawnId = parseWithdrawnEventId(displayEv.id);
+    if (withdrawnId) {
+      setWithdrawnDetailId(withdrawnId);
       return;
     }
     const master = events.find((e) => e.id === displayEv.id) ?? displayEv;
@@ -2634,9 +2675,11 @@ export default function CalendarScreen({
     const myDeviceId = loadIdentity()?.deviceId;
     let removedInviteeIds: string[] = [];
     let organizerId: string | undefined;
+    let deleted: CalendarEvent | undefined;
     setEvents((prev) => {
       const target = prev.find((e) => e.id === id);
       if (target) {
+        deleted = target;
         organizerId = target.organizerDeviceId;
         removedInviteeIds = (target.invitees ?? [])
           .map((i) => i.deviceId)
@@ -2649,14 +2692,30 @@ export default function CalendarScreen({
     // 142b/817h: Eingeladene über die Löschung informieren. Statt still zu löschen
     // bekommt der Empfänger den Behalten/Löschen-Banner (origin 'deleted').
     if (myDeviceId && removedInviteeIds.length > 0) {
+      const cancel = {
+        eventId: id,
+        origin: 'deleted' as const,
+        senderDeviceId: organizerId ?? myDeviceId,
+        deletedAt: new Date().toISOString(),
+      };
+      // 2076 (0.1.68): the cancelled appointment stays at its day and time,
+      // struck through, until the cancellation is over there — the snapshot
+      // is what it stands on. The day is the one it was opened at.
+      if (deleted) {
+        noteWithdrawalEcho({
+          object: 'event',
+          id,
+          title: deleted.title,
+          at: Date.now(),
+          date: opts?.instanceDate ?? deleted.date,
+          startTime: deleted.startTime,
+          duration: deleted.duration,
+          customDurationMinutes: deleted.customDurationMinutes,
+          cancel,
+        });
+      }
       window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
-        detail: {
-          eventId: id,
-          inviteeDeviceIds: removedInviteeIds,
-          origin: 'deleted',
-          senderDeviceId: organizerId ?? myDeviceId,
-          deletedAt: new Date().toISOString(),
-        },
+        detail: { ...cancel, inviteeDeviceIds: removedInviteeIds },
       }));
     }
     setDetailEvent(null);
@@ -4145,6 +4204,14 @@ export default function CalendarScreen({
         )}
       </AnimatePresence>
 
+      {/* 2076 — the Nachklang card of a cancelled appointment. It closes by
+          itself once the cancellation is over there: the echo is gone then. */}
+      <AnimatePresence>
+        {withdrawnDetail && (
+          <WithdrawnEventModal echo={withdrawnDetail} onClose={() => setWithdrawnDetailId(null)} />
+        )}
+      </AnimatePresence>
+
       {/* Event Detail Modal */}
       <AnimatePresence>
         {detailEvent && (
@@ -4365,6 +4432,18 @@ function MonthView({
                     );
                   })}
                   {visible.map((ev) => {
+                    if (ev.withdrawal) {
+                      return (
+                        <div
+                          key={displayKey(ev)}
+                          className={`${WITHDRAWN_PILL_BG} rounded px-1 h-4 truncate text-[11px] leading-none font-semibold text-fg flex items-center gap-1 min-w-0`}
+                        >
+                          <WithdrawnSign state={ev.withdrawal} size={10} />
+                          <span className="sr-only">{withdrawnPillLabel(t, ev)}</span>
+                          <span className="truncate line-through" aria-hidden="true">{ev.title}</span>
+                        </div>
+                      );
+                    }
                     const isRoomTask = isRoomTaskEventId(ev.id);
                     const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
@@ -4556,6 +4635,19 @@ function DaysView({
               return (
                 <div key={ds} className="flex-1 min-w-0 px-0.5 py-0.5 border-e border-line last:border-e-0">
                   {allDay.map((ev) => {
+                    if (ev.withdrawal) {
+                      return (
+                        <button
+                          key={displayKey(ev)}
+                          onClick={() => onSelectEvent(ev)}
+                          className={`w-full text-start px-1.5 py-0.5 rounded text-[10px] font-semibold text-fg truncate ${WITHDRAWN_PILL_BG} mb-0.5 flex items-center gap-1 min-w-0`}
+                          aria-label={withdrawnPillLabel(t, ev)}
+                        >
+                          <WithdrawnSign state={ev.withdrawal} size={11} />
+                          <span className="truncate line-through">{ev.title}</span>
+                        </button>
+                      );
+                    }
                     const isRoomTask = isRoomTaskEventId(ev.id);
                     const isDoneTask = isDoneTaskEventId(ev.id);
                     const childParsed = parseRoomTaskChildEventId(ev.id);
@@ -4643,21 +4735,28 @@ function DayEventList({ events, label, onSelect }: { events: CalendarEvent[]; la
     <div className="mt-4">
       <h3 className="text-xs font-bold text-fg-muted mb-2">{label}</h3>
       <div className="space-y-1.5">
-        {events.map((ev) => (
+        {events.map((ev) => {
+          // 2076 (0.1.68): the sign in place of the colour bar, title struck through.
+          const withdrawal = (ev as DisplayEvent).withdrawal;
+          return (
           <button
             key={ev.id}
             onClick={() => onSelect(ev)}
+            aria-label={withdrawal ? withdrawnPillLabel(t, { title: ev.title, withdrawal }) : undefined}
             className="w-full flex items-center gap-3 p-3 rounded-xl bg-surface hover:bg-surface-2 transition-colors text-start"
           >
-            <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} />
+            {withdrawal
+              ? <WithdrawnSign state={withdrawal} size={14} />
+              : <div className={`w-1 h-10 rounded-full ${colorBgClass(ev.color)}`} />}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-fg truncate">{ev.title}</p>
+              <p className={`text-sm font-semibold text-fg truncate ${withdrawal ? "line-through" : ""}`}>{ev.title}</p>
               <p className="text-xs text-fg-muted">
                 {ev.duration === "allday" ? t('calendar.allDay') : `${ev.startTime} – ${addMinutesToTime(ev.startTime, durationMinutes(ev.duration, ev.customDurationMinutes))}`}
               </p>
             </div>
           </button>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -6034,6 +6133,54 @@ export function EventFormModal({
 // ── Event Detail Modal ───────────────────────────────────────────────────────
 
 /** Exportiert für `tests/event-span-detail.spec.ts` — wie `EventFormModal`. */
+/**
+ * 2076 (0.1.68): the card of a cancelled appointment whose cancellation is not
+ * over there yet — title (struck through), time and ONE line. No invitee list:
+ * an „Ausstehend" beside a cancellation would be false. No edit, no delete, no
+ * „wiederherstellen". At the X, „Erneut senden" below the line sends the same
+ * cancellation again to exactly the ones it ended for.
+ */
+function WithdrawnEventModal({ echo, onClose }: { echo: ShownEcho<EventEcho>; onClose: () => void }) {
+  const { t } = useTranslation();
+  const MONTHS = t('calendar.months', { returnObjects: true }) as string[];
+  const dateObj = parseDate(echo.date);
+  const resend = echo.endedTargets.length === 0 ? null : () => {
+    window.dispatchEvent(new CustomEvent('aregoland-send-calendar-invite-cancel', {
+      detail: { ...echo.cancel, inviteeDeviceIds: echo.endedTargets },
+    }));
+  };
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className={`inset-visible z-50 ${OVERLAY_BG} flex items-center justify-center p-4`}
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.9, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.9, opacity: 0 }}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm bg-background rounded-3xl border border-line p-6 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={echo.title}
+      >
+        <h2 className="text-xl font-bold text-fg mb-1 line-through">{echo.title}</h2>
+        <p className="text-sm text-fg-muted mb-4">
+          {dateObj.getDate()}. {MONTHS[dateObj.getMonth()]} {dateObj.getFullYear()}
+          {echo.duration !== "allday" && ` | ${t('calendar.atTime', { time: echo.startTime })}`}
+        </p>
+        <WithdrawalLine state={echo.state} kind="cancel" onResend={resend} />
+        <div className="mt-6">
+          <Button variant="secondary" block onClick={onClose}>{t('common.close')}</Button>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
 export function EventDetailModal({
   event, instanceDate, onClose, onEdit, onDuplicate, onDelete, onRsvp, onKeepRevoked, onDeleteRevoked,
   onSkipDay, onRestoreDay,

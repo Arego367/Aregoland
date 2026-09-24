@@ -12,7 +12,10 @@
  */
 
 import { foldSendingState, type SendingOrder, type SendingState } from "@/app/lib/sending-state";
-import { answerSending, chatSending, invitationSending, readSending } from "@/app/lib/sending-ledger";
+import {
+  answerSending, chatSending, firstInvitationSending, invitationSending, readSending, withdrawalSending,
+  type WithdrawalObject,
+} from "@/app/lib/sending-ledger";
 import { loadOrdersOfFamily, targetOfRoom } from "@/app/lib/delivery-queue";
 import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes, type PendingFile } from "@/app/lib/chats";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -97,6 +100,15 @@ export async function readChatSendingStates(msgIds: readonly string[], now: numb
 export interface InvitationState {
   state: SendingState | null;
   /**
+   * 2076: the word of the line names the oldest open Sendung (0.1.68):
+   * „invitation" while a first invitation is open, „change" once every invitee
+   * has had one and a later version or an un-invitation is what the state is
+   * about. Never which change.
+   */
+  word: "invitation" | "change";
+  /** 2076: un-invited persons whose un-invitation ended — where „send again" goes too. */
+  endedRemoved: string[];
+  /**
    * The invitees whose invitation ended without a receipt — the ones „send
    * again" goes to. Never shown: the surface shows ONE line and no names
    * (0.1.68); this only decides where the resend goes, so that nobody who
@@ -109,7 +121,8 @@ export interface InvitationState {
 /** The state of the invitation of one of my appointments. */
 export function readInvitationState(event: Pick<CalendarEvent, "id" | "invitees">, myDeviceId: string, now: number = Date.now()): InvitationState {
   const invitees = (event.invitees ?? []).map((i) => i.deviceId).filter((id) => !!id && id !== myDeviceId);
-  if (invitees.length === 0) return { state: null, endedInvitees: [], nextChangeAt: null };
+  const removal = readWithdrawalState("event", event.id, now);
+  if (invitees.length === 0 && !removal.state) return { state: null, word: "invitation", endedInvitees: [], endedRemoved: [], nextChangeAt: null };
   const record = readSending(invitationSending(event.id));
   const orders: SendingOrder[] = loadOrdersOfFamily("calendar")
     .filter((o) => {
@@ -125,11 +138,89 @@ export function readInvitationState(event: Pick<CalendarEvent, "id" | "invitees"
     samePerson: (a: string, b: string) => index.sameAccount(a, b),
     now,
   };
-  const fold = foldSendingState({ ...base, recipients: invitees });
+  const fold = invitees.length > 0 ? foldSendingState({ ...base, recipients: invitees }) : { state: null, nextChangeAt: null };
   const endedInvitees = fold.state === "not-delivered"
     ? invitees.filter((id) => foldSendingState({ ...base, recipients: [id] }).state === "not-delivered")
     : [];
-  return { state: fold.state, endedInvitees, nextChangeAt: fold.nextChangeAt };
+  // 2076: the line folds EVERY Sendung of this appointment — the invitation in
+  // its current version and the un-invitations. Any X → X, else any Uhr → Uhr;
+  // a part this device knows nothing about does not hold the other back.
+  const state = combineStates([fold.state, removal.state]);
+  // The word: „Einladung" while an invitee's FIRST invitation is still open;
+  // otherwise „Änderung" if a later version or an un-invitation was sent. An
+  // appointment from before this record existed has no first entries and keeps
+  // the word it always had.
+  const first = readSending(firstInvitationSending(event.id));
+  const firstOpen = invitees.some((id) => {
+    const r = first?.parked[id];
+    if (r === undefined) return false;
+    const group = invitees.filter((d) => d === id || index.sameAccount(d, id));
+    return !group.some((d) => first?.parked[d] !== undefined && first?.reached[d] === first?.parked[d]);
+  });
+  const changed = removal.recipients > 0
+    || invitees.some((id) => first?.parked[id] !== undefined && record?.parked[id] !== undefined && record.parked[id] !== first.parked[id]);
+  return {
+    state,
+    word: !firstOpen && changed ? "change" : "invitation",
+    endedInvitees,
+    endedRemoved: removal.endedTargets,
+    nextChangeAt: earliest(fold.nextChangeAt, removal.nextChangeAt),
+  };
+}
+
+/** 2076: the less free of several states — X before Uhr before Haken; unknown parts do not count. */
+function combineStates(states: ReadonlyArray<SendingState | null>): SendingState | null {
+  const known = states.filter((x): x is SendingState => x !== null);
+  if (known.length === 0) return null;
+  if (known.includes("not-delivered")) return "not-delivered";
+  if (known.includes("in-delivery")) return "in-delivery";
+  return "delivered";
+}
+
+export interface WithdrawalState {
+  state: SendingState | null;
+  /** The targets whose withdrawal ended — where „send again" goes. Never shown. */
+  endedTargets: string[];
+  /** How many targets it was ever parked for (0 = this device never sent it). */
+  recipients: number;
+  nextChangeAt: number | null;
+}
+
+/** The queue, the order kind and the key field of each withdrawal. */
+const WITHDRAWAL_ORDER: Record<WithdrawalObject, { family: "calendar" | "task"; kind: string; key: "eventId" | "taskId" | "listId" }> = {
+  event: { family: "calendar", kind: "invite_cancel", key: "eventId" },
+  task: { family: "task", kind: "task_invite_revoke", key: "taskId" },
+  "task-list": { family: "task", kind: "task_list_invite_revoke", key: "listId" },
+};
+
+/**
+ * 2076: the state of a withdrawal of mine — a cancelled or un-invited
+ * appointment, a withdrawn task or task list. Folded like an answer: the
+ * targets are the ones the ledger saw parked.
+ */
+export function readWithdrawalState(object: WithdrawalObject, id: string, now: number = Date.now()): WithdrawalState {
+  const record = readSending(withdrawalSending(object, id));
+  const spec = WITHDRAWAL_ORDER[object];
+  const mine = loadOrdersOfFamily(spec.family).filter((o) => {
+    const q = o.order as Record<string, unknown>;
+    return q?.kind === spec.kind && q[spec.key] === id;
+  });
+  const recipients = Object.keys(record?.parked ?? {});
+  if (!record && mine.length === 0) return { state: null, endedTargets: [], recipients: 0, nextChangeAt: null };
+  const orders: SendingOrder[] = mine.map((o) => ({ target: o.target, triesUntil: o.triesUntil }));
+  const index = buildDeliveryIndex();
+  const base = {
+    parked: record?.parked ?? {},
+    reached: record?.reached ?? {},
+    orders,
+    samePerson: (a: string, b: string) => index.sameAccount(a, b),
+    now,
+  };
+  const fold = foldSendingState({ ...base, recipients });
+  const endedTargets = fold.state === "not-delivered"
+    ? recipients.filter((t) => foldSendingState({ ...base, recipients: [t] }).state === "not-delivered")
+    : [];
+  return { state: fold.state, endedTargets, recipients: recipients.length, nextChangeAt: fold.nextChangeAt };
 }
 
 /** The state of my answer to an invitation. `null` before the first answer. */

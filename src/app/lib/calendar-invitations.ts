@@ -45,7 +45,7 @@ import type {
 } from "@/app/lib/p2p-manager";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
-import { answerSending, invitationSending, noteSendingParked } from "@/app/lib/sending-ledger";
+import { answerSending, firstInvitationSending, invitationSending, noteSendingParked, readSending, withdrawalSending } from "@/app/lib/sending-ledger";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -484,6 +484,26 @@ export function addCalendarPending(roomId: string, item: PendingCalendarItem) {
   // version that is parked, never of an older one.
   const sending = sendingOfCalendarItem(item);
   if (parked && sending) noteSendingParked(sending, target, receipt);
+  // 2076: the first invitation to this target is parked once and never again —
+  // a change must not overwrite what it remembers (see `firstInvitationSending`).
+  if (parked && item.kind === "invite") {
+    const first = firstInvitationSending(item.eventId);
+    if (readSending(first)?.parked[target] === undefined) noteSendingParked(first, target, receipt);
+  }
+}
+
+/**
+ * 2076: the first-invitation record learns that this target has the
+ * appointment — ANY version of the invitation reaching it means the first one
+ * did its job. Returns the pair for the receipt handler to note; `null` when
+ * there is nothing to note (no first record for this target, or already noted).
+ */
+export function firstInvitationReachedBy(eventId: string, target: string): { sending: string; receipt: string } | null {
+  const sending = firstInvitationSending(eventId);
+  const record = readSending(sending);
+  const receipt = record?.parked[target];
+  if (!receipt || record?.reached[target] === receipt) return null;
+  return { sending, receipt };
 }
 
 /**
@@ -494,6 +514,9 @@ export function sendingOfCalendarItem(item: Pick<PendingCalendarItem, "kind"> & 
   if (!item.eventId) return null;
   if (item.kind === "invite") return invitationSending(item.eventId);
   if (item.kind === "rsvp") return answerSending(item.eventId);
+  // 2076: an un-invitation and a cancellation share one record — both withdraw
+  // this appointment from somebody.
+  if (item.kind === "invite_cancel") return withdrawalSending("event", item.eventId);
   return null;
 }
 

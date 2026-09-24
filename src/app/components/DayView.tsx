@@ -157,6 +157,9 @@ import {
 } from "@/app/lib/group-attachments";
 import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
 import MiniChat from "./MiniChat";
+import { WithdrawnEventRow, WithdrawnListHead, WithdrawnTaskRow } from "./WithdrawnRows";
+import { useWithdrawalEchoes } from "@/app/hooks/use-sending-state";
+import { withdrawnFreeTaskStandsOn, type EventEcho, type ShownEcho, type TaskEcho, type TaskListEcho } from "@/app/lib/withdrawal-echo";
 import StatusDot from "./StatusDot";
 import { deriveRoomId } from "@/app/auth/share";
 import {
@@ -718,6 +721,7 @@ export default function DayView({
   };
 
   const dayEvents = useMemo(() => getEventsForDay(events, day), [events, day]);
+
   const dayBirthdays = useMemo(() => getBirthdaysForDay(birthdays, day), [birthdays, day]);
 
   // Essensplan (5.61): Essen dieses Tages + Mahlzeit-Blöcke für den Slot-Picker.
@@ -729,6 +733,27 @@ export default function DayView({
 
   const todayIsoStr = toIsoDate(new Date());
   const isToday = day === todayIsoStr;
+  // 2076 (0.1.68): what I withdrew and is not over there yet stays at its place
+  // as a Nachklang — the cancelled appointment at its day, the withdrawn task
+  // where it stood (its list, or the free tasks of the day it would show on),
+  // the withdrawn list in the lists section.
+  const echoes = useWithdrawalEchoes();
+  const withdrawnEvents = useMemo(
+    () => echoes.filter((e): e is ShownEcho<EventEcho> => e.object === "event" && e.date === day),
+    [echoes, day],
+  );
+  const withdrawnTasks = useMemo(
+    () => echoes.filter((e): e is ShownEcho<TaskEcho> => e.object === "task"),
+    [echoes],
+  );
+  const withdrawnFreeTasks = useMemo(
+    () => withdrawnTasks.filter((e) => withdrawnFreeTaskStandsOn(e, day, todayIsoStr)),
+    [withdrawnTasks, todayIsoStr, day],
+  );
+  const withdrawnLists = useMemo(
+    () => echoes.filter((e): e is ShownEcho<TaskListEcho> => e.object === "task-list"),
+    [echoes],
+  );
 
   // Belohnung (5.60): Punkte + Wochen-Serie rein aus den erledigten Aufgaben
   // abgeleitet (kein gespeicherter Zähler). Nur heute gezeigt — es ist ein
@@ -1299,6 +1324,7 @@ export default function DayView({
             bleibt reserviert fürs Bearbeiten (Forgejo #53). */}
         <EventsSection
           events={dayEvents}
+          withdrawn={withdrawnEvents}
           birthdays={dayBirthdays}
           onOpenEvent={onOpenEvent}
           onCreateEvent={onCreateEvent}
@@ -1337,6 +1363,7 @@ export default function DayView({
           title={t('day.freestandingTasksTitle')}
           icon={<CheckSquare size={18} className="text-accent" />}
           items={dayTaskItems}
+          withdrawnTasks={withdrawnFreeTasks}
           // 803: höchstens 3 offene Aufgaben zeigen — sortiert nach Priorität
           // (dayTaskItems), der Rest steht in der „+N weitere"-Zeile. Sind
           // weniger da, werden alle gezeigt.
@@ -1405,6 +1432,7 @@ export default function DayView({
             onOpenItem={handleOpenItemEditor}
             onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
             onAddItem={(title) => handleAddListItem(list.id, title)}
+            withdrawnTasks={withdrawnTasks.filter((e) => e.listId === list.id)}
             onOpenEditContainer={() => setEditingList(list)}
             onKeepRevoked={() => handleKeepRevokedList(list.id)}
             onDeleteRevoked={() => handleDeleteRevokedList(list.id)}
@@ -1416,6 +1444,9 @@ export default function DayView({
             contacts={contactPicker}
           />
           ))}
+          {withdrawnLists
+            .filter((e) => !taskLists.some((l) => l.id === e.id))
+            .map((echo) => <WithdrawnListHead key={`withdrawn-list-${echo.id}`} echo={echo} />)}
         </ListsSection>
       </div>
 
@@ -1530,17 +1561,20 @@ function SectionHeader({
  */
 function EventsSection({
   events,
+  withdrawn,
   birthdays,
   onOpenEvent,
   onCreateEvent,
 }: {
   events: DayEventInstance[];
+  /** 2076: cancelled appointments of this day whose cancellation is on its way. */
+  withdrawn: ShownEcho<EventEcho>[];
   birthdays: CalendarBirthday[];
   onOpenEvent: (displayEv: CalendarEvent) => void;
   onCreateEvent?: () => void;
 }) {
   const { t } = useTranslation();
-  const empty = events.length === 0 && birthdays.length === 0;
+  const empty = events.length === 0 && birthdays.length === 0 && withdrawn.length === 0;
   const count = events.length + birthdays.length;
 
   const [expanded, setExpanded] = useState<boolean>(
@@ -1618,6 +1652,22 @@ function EventsSection({
                     </div>
                   </div>
                 </button>
+              ))}
+              {withdrawn.map((echo) => (
+                <WithdrawnEventRow
+                  key={`withdrawn-${echo.id}`}
+                  echo={echo}
+                  // The calendar opens the Nachklang card for this id prefix.
+                  onOpen={() => onOpenEvent({
+                    id: `withdrawn-event:${echo.id}`,
+                    title: echo.title,
+                    date: echo.date,
+                    startTime: echo.startTime,
+                    duration: echo.duration,
+                    reminder: "none",
+                    color: "",
+                  })}
+                />
               ))}
               {empty && (
                 <div className="text-sm text-fg-muted italic px-2 py-2">
@@ -2320,7 +2370,10 @@ function ContainerBubble({
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   contacts,
+  withdrawnTasks = [],
 }: {
+  /** 2076: withdrawn tasks of this bubble whose withdrawal is on its way (Nachklang). */
+  withdrawnTasks?: ShownEcho<TaskEcho>[];
   kind: "freestanding" | "list";
   /** Rendert die Bubble ohne eigene Karte/Akkordeon als Untergruppe INNERHALB
    *  der „Listen"-Sektion (Support #68): Kopf-Zeile (Name + Zähler + Stift) und
@@ -2577,7 +2630,7 @@ function ContainerBubble({
             )}
 
             <div className="px-2 py-2 space-y-1">
-              {visibleItems.length === 0 && blockedItems.length === 0 && (
+              {visibleItems.length === 0 && blockedItems.length === 0 && withdrawnTasks.length === 0 && (
                 <div className="text-sm text-fg-muted italic px-2 py-2">
                   {emptyLabel ?? t("day.bubbleEmpty")}
                 </div>
@@ -2591,6 +2644,8 @@ function ContainerBubble({
               )}
 
               {displayTrailingDone.map(renderItemRow)}
+
+              {withdrawnTasks.map((echo) => <WithdrawnTaskRow key={`withdrawn-${echo.id}`} echo={echo} />)}
 
               {onAddItem && (
                 adding ? (

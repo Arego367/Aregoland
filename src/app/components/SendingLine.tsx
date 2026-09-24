@@ -31,6 +31,14 @@ const INVITATION_WORD: Record<SendingState, string> = {
   "not-delivered": "calendar.invitationNotDelivered",
 };
 
+// 2076: once every invitee has had the first invitation, the line speaks of the
+// change it is about now — never which change (0.1.68).
+const CHANGE_WORD: Record<SendingState, string> = {
+  "in-delivery": "calendar.changeInDelivery",
+  delivered: "calendar.changeDelivered",
+  "not-delivered": "calendar.changeNotDelivered",
+};
+
 const ANSWER_WORD: Record<SendingState, string> = {
   "in-delivery": "calendar.answerInDelivery",
   delivered: "calendar.answerDelivered",
@@ -55,7 +63,7 @@ function Line({ state, word, onResend }: { state: SendingState; word: string; on
   );
 }
 
-const EMPTY_INVITATION: InvitationState = { state: null, endedInvitees: [], nextChangeAt: null };
+const EMPTY_INVITATION: InvitationState = { state: null, word: "invitation", endedInvitees: [], endedRemoved: [], nextChangeAt: null };
 
 /**
  * The organizer's line above the invitees. „Erneut senden" goes only to the
@@ -77,12 +85,28 @@ export function InvitationSendingLine({ event, myDeviceId }: { event: CalendarEv
   );
   if (neverSent) return <NeverSentLine />;
   if (!read.state) return null;
-  const resend = read.endedInvitees.length === 0 ? null : () => {
-    window.dispatchEvent(new CustomEvent("aregoland-send-calendar-invite", {
-      detail: { event, inviteeDeviceIds: read.endedInvitees },
-    }));
+  // Send again goes to exactly the ones whose Sendung ended: the invitation to
+  // the invitees, the un-invitation to the un-invited (2076).
+  const resend = read.endedInvitees.length === 0 && read.endedRemoved.length === 0 ? null : () => {
+    if (read.endedInvitees.length > 0) {
+      window.dispatchEvent(new CustomEvent("aregoland-send-calendar-invite", {
+        detail: { event, inviteeDeviceIds: read.endedInvitees },
+      }));
+    }
+    if (read.endedRemoved.length > 0) {
+      window.dispatchEvent(new CustomEvent("aregoland-send-calendar-invite-cancel", {
+        detail: {
+          eventId: event.id,
+          inviteeDeviceIds: read.endedRemoved,
+          origin: "removed",
+          senderDeviceId: event.organizerDeviceId ?? myDeviceId,
+          deletedAt: new Date().toISOString(),
+        },
+      }));
+    }
   };
-  return <Line state={read.state} word={INVITATION_WORD[read.state]} onResend={resend} />;
+  const words = read.word === "change" ? CHANGE_WORD : INVITATION_WORD;
+  return <Line state={read.state} word={words[read.state]} onResend={resend} />;
 }
 
 function NeverSentLine() {
@@ -121,6 +145,55 @@ export function AnswerSendingLine({ eventId, organizerDeviceId }: { eventId: str
   return (
     <div className="mt-2">
       <Line state={read.state} word={ANSWER_WORD[read.state]} onResend={resend} />
+    </div>
+  );
+}
+
+/**
+ * 2076 (0.1.68): the line of a Nachklang — „Absage" at a cancelled appointment,
+ * „Rückzug" at a withdrawn task or list. Level 1: only Uhr and X, with word, in
+ * the muted role; „Erneut senden" only at the X — below the word in a card,
+ * beside it in a row (one short line, no reason).
+ */
+export function WithdrawalLine({
+  state,
+  kind,
+  onResend,
+  placement = "below",
+}: {
+  state: "in-delivery" | "not-delivered";
+  kind: "cancel" | "withdrawal";
+  onResend: (() => void) | null;
+  placement?: "below" | "beside";
+}) {
+  const { t } = useTranslation();
+  const Icon = ICON[state];
+  const word = kind === "cancel"
+    ? (state === "in-delivery" ? "calendar.cancelInDelivery" : "calendar.cancelNotDelivered")
+    : (state === "in-delivery" ? "day.withdrawalInDelivery" : "day.withdrawalNotDelivered");
+  const button = state === "not-delivered" && onResend ? (
+    <Button variant="secondary" size="sm" className={placement === "below" ? "mt-1.5" : "shrink-0"} onClick={onResend}>
+      {t("calendar.resend")}
+    </Button>
+  ) : null;
+  const text = (
+    <p className="flex items-center gap-1.5 text-xs text-fg-muted min-w-0">
+      <Icon size={13} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
+      <span>{t(word)}</span>
+    </p>
+  );
+  if (placement === "beside") {
+    return (
+      <div className="flex items-center justify-between gap-2" data-sending-state={state}>
+        {text}
+        {button}
+      </div>
+    );
+  }
+  return (
+    <div data-sending-state={state}>
+      {text}
+      {button}
     </div>
   );
 }

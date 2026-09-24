@@ -84,6 +84,7 @@ import {
   handleCalendarInviteCancel,
   removeCalendarPendingByAckIds,
   sendingOfCalendarItem,
+  firstInvitationReachedBy,
   flushCalendarPendingQueue,
   registerCalendarContactRebuilders,
 } from "@/app/lib/calendar-invitations";
@@ -124,6 +125,7 @@ import {
   handleTaskApprovalDecision,
   flushTaskPendingQueue,
   removeTaskPendingByAckIds,
+  sendingOfTaskItem,
   registerTaskContactRebuilders,
 } from "@/app/lib/task-invitations";
 import {
@@ -3983,12 +3985,21 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // eine Warteschlange, die nie leer wird — genau davor steht der Rückfall im
     // Flush („ohne `ackId` gilt gesendet = raus").
     manager.onPacketAck((roomId, ackIds) => {
-      removeTaskPendingByAckIds(roomId, ackIds);
+      // 2076: a task or task-list withdrawal the receipt really removed is
+      // reached, the same fact as below.
+      for (const weg of removeTaskPendingByAckIds(roomId, ackIds)) {
+        const sending = sendingOfTaskItem(weg.item);
+        if (sending) noteSendingReached(sending, weg.target, weg.receipt);
+      }
       // 1834 (Card 0.89): an invitation or an answer the receipt really removed
       // is reached — the one other place that writes this fact.
       for (const weg of removeCalendarPendingByAckIds(roomId, ackIds)) {
         const sending = sendingOfCalendarItem(weg.item);
         if (sending) noteSendingReached(sending, weg.target, weg.receipt);
+        // 2076: any version of the invitation reaching this target means the
+        // first one arrived — that decides „Einladung" or „Änderung".
+        const first = weg.item.kind === "invite" ? firstInvitationReachedBy(weg.item.eventId, weg.target) : null;
+        if (first) noteSendingReached(first.sending, weg.target, first.receipt);
       }
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die

@@ -76,6 +76,29 @@ export function answerSending(eventId: string): string {
   return `answer:${eventId}`;
 }
 
+/**
+ * The FIRST invitation of an appointment, per invitee (2076, 0.1.68). Parked
+ * once per target and never re-parked by a later change, so it remembers whether
+ * that invitee has ever been reached — which the invitation record cannot: a
+ * change re-parks it with a new receipt and the old „reached" goes stale. Read
+ * only to choose the word of the line, „Einladung" or „Änderung".
+ */
+export function firstInvitationSending(eventId: string): string {
+  return `invite-first:${eventId}`;
+}
+
+/** What a withdrawal withdraws — an appointment, a task, a task list. */
+export type WithdrawalObject = "event" | "task" | "task-list";
+
+/**
+ * A withdrawal of mine (2076, 0.1.68): cancelling an appointment or removing
+ * invitees from it, withdrawing a task or a task list. One record per object;
+ * every target it was ever sent to is in it.
+ */
+export function withdrawalSending(object: WithdrawalObject, id: string): string {
+  return `withdraw:${object}:${id}`;
+}
+
 function emitChanged(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(SENDING_LEDGER_CHANGED)); } catch { /* no window */ }

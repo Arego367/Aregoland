@@ -62,6 +62,7 @@ import {
 } from "@/app/lib/delivery-queue";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { noteSendingParked, withdrawalSending } from "@/app/lib/sending-ledger";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -252,7 +253,23 @@ export function addTaskPending(roomId: string, item: PendingTaskItem): void {
   // `attempts` am Eintrag bleibt ein gueltiger Weg: der Topf fuehrt den Zaehler,
   // aber wer ihn mitgibt (Umzug, Wiederaufnahme), bekommt ihn auch gezaehlt —
   // sonst faenge ein uebernommener Eintrag beim Deckel von vorn an.
-  enqueueOrder("task", deliveryKindOfPendingTask(item.kind) ?? null, target, receiptOf(item), auftrag as unknown as Record<string, unknown>, schon ?? 0);
+  const receipt = receiptOf(item);
+  const parked = enqueueOrder("task", deliveryKindOfPendingTask(item.kind) ?? null, target, receipt, auftrag as unknown as Record<string, unknown>, schon ?? 0);
+  // 2076 (Card 0.89): a withdrawal learns its target and receipt the moment it
+  // is parked — the sender's Nachklang reads its state from here.
+  const sending = sendingOfTaskItem(item);
+  if (parked && sending) noteSendingParked(sending, target, receipt);
+}
+
+/**
+ * The sending an entry belongs to in the ledger (Card 0.89, 2076) — `null` for
+ * the sorts that have no surface for their state yet. The task and task-list
+ * invitations get theirs with the line above the member picker (1992).
+ */
+export function sendingOfTaskItem(item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string }): string | null {
+  if (item.kind === "task_invite_revoke" && item.taskId) return withdrawalSending("task", item.taskId);
+  if (item.kind === "task_list_invite_revoke" && item.listId) return withdrawalSending("task-list", item.listId);
+  return null;
 }
 
 /**
@@ -412,9 +429,9 @@ registerAskSource("task", (roomId) =>
  * und räumt im selben Zug ihre Sende-Historie ({@link forgetContactSend}) — die
  * Gegenseite hat das Paket verarbeitet, es wird nie wieder nachgeliefert.
  */
-export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): void {
+export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): Array<{ item: PendingTaskItem; target: string; receipt: string }> {
   const target = targetOfRoom(roomId);
-  if (!target) return;
+  if (!target) return [];
   const set = new Set(ackIds);
   // Die Quittung raeumt ueber den RAUM, in dem sie ankam — eine Kennung ist hier
   // nie eine Adresse, sondern ein Schluessel INNERHALB dieses Raums.
@@ -422,14 +439,20 @@ export function removeTaskPendingByAckIds(roomId: string, ackIds: string[]): voi
     const q = o.order as unknown as PendingTaskItem;
     return typeof q?.ackId === "string" && set.has(q.ackId);
   });
-  if (weg.length === 0) return;
+  if (weg.length === 0) return [];
   for (const o of weg) {
     const q = o.order as unknown as PendingTaskItem;
     forgetContactSend(roomId, q.kind, pendingItemKey(q));
   }
   // Das Entfernen geht als Loesch-Notiz hinaus und raeumt den Eintrag auf ALLEN
   // eigenen Geraeten — genau das, was die Quittung tun soll.
-  removeOrders(target, weg.map((o) => o.receipt));
+  // 2076: what REALLY went is handed back — the receipt handler notes those as
+  // reached in the ledger, and only those.
+  return removeOrders(target, weg.map((o) => o.receipt)).map((o) => ({
+    item: o.order as unknown as PendingTaskItem,
+    target: o.target,
+    receipt: o.receipt,
+  }));
 }
 
 /**

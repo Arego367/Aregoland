@@ -83,6 +83,7 @@ import {
 } from "@/app/lib/reminder-scheduler";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { writeLocal } from "@/app/lib/local-store";
+import { noteWithdrawalEcho } from "@/app/lib/withdrawal-echo";
 // The proof that two ids are one person. `task-invitations.ts` imports from
 // here in turn — the cycle is not new (this file already reaches it over
 // `calendar-events-store.ts`) and it carries: nothing below runs at load time,
@@ -368,6 +369,19 @@ function dispatchInviteRemovalMessages(task: Task): void {
       origin: "deleted",
       deletedAt: nowIso(),
     };
+    // 2076 (0.1.68): the withdrawn task stays at its place, struck through,
+    // until the withdrawal is over there — the snapshot is what it stands on.
+    noteWithdrawalEcho({
+      object: "task",
+      id: task.id,
+      title: task.title,
+      at: Date.now(),
+      listId: task.listId,
+      dueDate: task.dueDate,
+      recurring: !!task.recurrence,
+      color: task.color,
+      msg,
+    });
     window.dispatchEvent(new CustomEvent("aregoland-send-task-invite-revoke", {
       detail: { msg, recipientDeviceIds: others },
     }));
@@ -408,6 +422,12 @@ function dispatchListRevokeMessages(
     origin,
     deletedAt: nowIso(),
   };
+  // 2076 (0.1.68): a deleted list stays at its bubble head until its
+  // withdrawal is over there. An un-invitation leaves the list standing — no
+  // snapshot for that.
+  if (origin === "deleted") {
+    noteWithdrawalEcho({ object: "task-list", id: list.id, title: list.title, at: Date.now(), msg });
+  }
   window.dispatchEvent(new CustomEvent("aregoland-send-task-list-invite-revoke", {
     detail: { msg, recipientDeviceIds: others },
   }));

@@ -366,6 +366,12 @@ export interface DisplayEvent extends CalendarEvent {
    * Trägt den Tag, das Zeitfenster und die Randlage des Stücks.
    */
   segment?: DaySegment;
+  /**
+   * 2076 (0.1.68): set only on the display entry of a cancelled appointment
+   * whose cancellation is not over there yet (the Nachklang) — never stored.
+   * The views draw it struck through, with the sign instead of the colour.
+   */
+  withdrawal?: "in-delivery" | "not-delivered";
 }
 
 /** Minuten → Dauer-Feld: kanonische Werte behalten ihren Union-Wert. */

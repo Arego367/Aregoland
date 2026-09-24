@@ -50,6 +50,12 @@
 //   M9 `addCalendarPending` ohne das Raeumen der Einladung      → 1 Halt (6a)
 //   M10 `readChatSendingStates` setzt `bytesGone` bei jeder X-Datei → 1 Halt (7b)
 //   M11 die `bytesGone`-Weiche im ChatScreen entfernt           → 1 Halt (7d)
+//   2076 (Abschnitt 8, je ein Lauf):
+//   M12 Erst-Einladung bei jeder Aenderung neu vorgemerkt       → 2 Halte (8n, 8o)
+//   M13 Erst-Einladung nie als erreicht notiert                → 2 Halte (8n, 8o)
+//   M14 Nachklang ohne Gnade (unbekannt → sofort weg)           → 3 Halte (8d, 8e, 8f)
+//   M15 Termin-Zeile faltet die Ausladung nicht mit            → 1 Halt (8o)
+//   8o haengt an 8n (dasselbe Wort), darum sind M12/M13 dort beide rot.
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -239,7 +245,10 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   const parkStellen = QUELLEN.flatMap(({ datei, text }) =>
     [...ohneKommentare(text).matchAll(/\bnoteSendingParked\s*\(/g)].map(() => datei))
     .filter((d) => d !== "src/app/lib/sending-ledger.ts");
-  ok(parkStellen.length > 0 && parkStellen.every((d) => d === "src/app/lib/chats.ts" || d === "src/app/lib/calendar-invitations.ts"),
+  // 2076: the task queue's park grip joins — a task or list withdrawal has a
+  // surface for its state (the Nachklang, 0.1.68), and a surface reads the ledger.
+  const parkGriffe = new Set(["src/app/lib/chats.ts", "src/app/lib/calendar-invitations.ts", "src/app/lib/task-invitations.ts"]);
+  ok(parkStellen.length > 0 && parkStellen.every((d) => parkGriffe.has(d)),
      `2e: „vorgemerkt" schreiben nur die Park-Griffe der Warteschlangen (${[...new Set(parkStellen)].join(", ")})`);
 }
 
@@ -381,6 +390,119 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   ok(erneutOk.length === 1 && erneutOk[0] === r, "7e: „Erneut senden\" oeffnet den beendeten Text und nennt den Raum fuer den Nachsende-Lauf");
   const nachher = await lesen.readChatSendingStates(["t-x"], jetzt);
   ok(nachher.states.get("t-x") === "in-delivery", "7f: … und die Blase zeigt wieder die Uhr");
+}
+
+// ── 8) 2076: der Nachklang und die Zeile, die jede Sendung faltet ──────────
+//
+// Jeder Fall BEGINNT im Zustand, den das Ticket zeigt: etwas ist vorgemerkt
+// und keine Quittung kam. Erst danach kommt die Quittung, die Frist, die Gnade.
+{
+  const aufgaben = await import("../src/app/lib/task-invitations.ts");
+  const echo = await import("../src/app/lib/withdrawal-echo.ts");
+  const bruecke = await import("../src/app/lib/calendar-withdrawn-bridge.ts");
+  const rA = raum(ICH, ANNA), rB = raum(ICH, BEN);
+
+  // 8a–c: die Absage eines Termins — vorgemerkt, beendet, erreicht.
+  frisch();
+  kalender.addCalendarPending(rA, { kind: "invite_cancel", eventId: "t-8", cancel: { _t: "calendar_invite_cancel", eventId: "t-8", origin: "deleted" }, ackId: "ack-8a" });
+  kalender.addCalendarPending(rB, { kind: "invite_cancel", eventId: "t-8", cancel: { _t: "calendar_invite_cancel", eventId: "t-8", origin: "deleted" }, ackId: "ack-8b" });
+  let w = lesen.readWithdrawalState("event", "t-8", jetzt);
+  ok(w.state === "in-delivery" && w.recipients === 2, `8a: die vorgemerkte Absage steht in Zustellung, fuer zwei (${w.state}, ${w.recipients})`);
+  q.setOrderDeadlines(ANNA, jetzt);
+  jetzt += 1;
+  w = lesen.readWithdrawalState("event", "t-8", jetzt);
+  ok(w.state === "not-delivered" && w.endedTargets.join() === ANNA,
+     `8b: endet sie fuer Anna, steht X — und „Erneut senden" geht nur an Anna (${w.state}, ${w.endedTargets.join()})`);
+  for (const weg of kalender.removeCalendarPendingByAckIds(rB, ["ack-8b"])) {
+    const id = kalender.sendingOfCalendarItem(weg.item);
+    if (id) buch.noteSendingReached(id, weg.target, weg.receipt);
+  }
+  q.setOrderDeadlines(ANNA, jetzt + TAG);
+  w = lesen.readWithdrawalState("event", "t-8", jetzt);
+  ok(w.state === "not-delivered", "8c: Ben quittiert, Anna bleibt beendet — X bleibt, Ben faellt nicht auf Uhr zurueck");
+
+  // 8d–g: der Nachklang selbst.
+  frisch();
+  const schnappschuss = { object: "event", id: "t-9", title: "Elternabend", at: jetzt, date: "2026-10-01", startTime: "19:00", duration: "1h",
+    cancel: { eventId: "t-9", origin: "deleted", deletedAt: "2026-09-24T10:00:00.000Z" } };
+  echo.noteWithdrawalEcho(schnappschuss);
+  let gezeigt = echo.readShownEchoes(jetzt);
+  ok(gezeigt.echoes.length === 0 && echo.loadWithdrawalEchoes().length === 1,
+     "8d: noch nicht vorgemerkt — kein Zeichen, aber auch nicht weg (die Gnade nach dem Tippen)");
+  kalender.addCalendarPending(rA, { kind: "invite_cancel", eventId: "t-9", cancel: { _t: "calendar_invite_cancel", eventId: "t-9" }, ackId: "ack-9" });
+  gezeigt = echo.readShownEchoes(jetzt);
+  ok(gezeigt.echoes.length === 1 && gezeigt.echoes[0].state === "in-delivery", "8e: vorgemerkt — der Nachklang steht mit Uhr");
+  const eintrag = bruecke.withdrawnCalendarEntries(gezeigt.echoes);
+  ok(eintrag.length === 1 && eintrag[0].withdrawal === "in-delivery" && eintrag[0].date === "2026-10-01"
+     && bruecke.parseWithdrawnEventId(eintrag[0].id) === "t-9",
+     "8f: im Kalender an seinem Tag, mit Zustand, und das Antippen findet ihn wieder");
+  for (const weg of kalender.removeCalendarPendingByAckIds(rA, ["ack-9"])) {
+    const id = kalender.sendingOfCalendarItem(weg.item);
+    if (id) buch.noteSendingReached(id, weg.target, weg.receipt);
+  }
+  gezeigt = echo.readShownEchoes(jetzt);
+  ok(gezeigt.echoes.length === 0 && echo.loadWithdrawalEchoes().length === 0, "8g: zugestellt — er geht, ohne „zugestellt\" zu melden, auch aus dem Speicher");
+
+  // 8h: weiss das Geraet nichts mehr (kein Auftrag, keine Quittung), geht er nach der Gnade.
+  frisch();
+  echo.noteWithdrawalEcho({ ...schnappschuss, id: "t-10", at: jetzt });
+  jetzt += echo.ECHO_GRACE_MS + 1;
+  gezeigt = echo.readShownEchoes(jetzt);
+  ok(gezeigt.echoes.length === 0 && echo.loadWithdrawalEchoes().length === 0,
+     "8h: ohne jedes Wissen nach der Gnade — weg; ein durchgestrichener Termin ohne Zeichen sagte nichts Wahres");
+
+  // 8i–j: die Aufgabe und die Liste — ihr Park-Griff schreibt ins Buch, ihre Quittung gibt zurueck, was ging.
+  frisch();
+  aufgaben.addTaskPending(rA, { kind: "task_invite_revoke", taskId: "a-1", ackId: "ack-a1", msg: { _t: "task_invite_revoke", taskId: "a-1" } });
+  aufgaben.addTaskPending(rA, { kind: "task_list_invite_revoke", listId: "l-1", ackId: "ack-l1", msg: { _t: "task_list_invite_revoke", listId: "l-1" } });
+  ok(lesen.readWithdrawalState("task", "a-1", jetzt).state === "in-delivery" && lesen.readWithdrawalState("task-list", "l-1", jetzt).state === "in-delivery",
+     "8i: Rueckzug von Aufgabe und Liste stehen vorgemerkt in Zustellung");
+  const wegA = aufgaben.removeTaskPendingByAckIds(rA, ["ack-a1", "ack-fremd"]);
+  ok(wegA.length === 1 && wegA[0].receipt === "ack-a1" && aufgaben.sendingOfTaskItem(wegA[0].item) === buch.withdrawalSending("task", "a-1"),
+     "8j: die Quittung gibt genau den Aufgaben-Rueckzug zurueck, den sie raeumte — und sein Buch-Eintrag ist der des Rueckzugs");
+  for (const weg of wegA) buch.noteSendingReached(aufgaben.sendingOfTaskItem(weg.item), weg.target, weg.receipt);
+  ok(lesen.readWithdrawalState("task", "a-1", jetzt).state === "delivered" && lesen.readWithdrawalState("task-list", "l-1", jetzt).state === "in-delivery",
+     "8k: … die Aufgabe ist zugestellt, die Liste nicht — jede fuer sich");
+
+  // 8l–o: die Zeile ueber den Eingeladenen — „Einladung" oder „Änderung".
+  frisch();
+  const termin = { id: "t-11", invitees: [{ deviceId: ANNA }] };
+  kalender.addCalendarPending(rA, { kind: "invite", eventId: "t-11", invite: { _t: "calendar_invite", eventId: "t-11" }, ackId: "ack-11a" });
+  let zeile = lesen.readInvitationState(termin, ICH, jetzt);
+  ok(zeile.state === "in-delivery" && zeile.word === "invitation", `8l: die erste Einladung unterwegs — „Einladung" (${zeile.word})`);
+  // Eine Aenderung, bevor die erste ankam: sie ersetzt den Auftrag, die Zeile spricht weiter von der Einladung.
+  kalender.addCalendarPending(rA, { kind: "invite", eventId: "t-11", invite: { _t: "calendar_invite", eventId: "t-11" }, ackId: "ack-11b" });
+  zeile = lesen.readInvitationState(termin, ICH, jetzt);
+  ok(zeile.state === "in-delivery" && zeile.word === "invitation", `8m: geaendert, bevor die erste ankam — noch „Einladung" (${zeile.word})`);
+  for (const weg of kalender.removeCalendarPendingByAckIds(rA, ["ack-11b"])) {
+    buch.noteSendingReached(kalender.sendingOfCalendarItem(weg.item), weg.target, weg.receipt);
+    const erste = weg.item.kind === "invite" ? kalender.firstInvitationReachedBy(weg.item.eventId, weg.target) : null;
+    if (erste) buch.noteSendingReached(erste.sending, weg.target, erste.receipt);
+  }
+  zeile = lesen.readInvitationState(termin, ICH, jetzt);
+  ok(zeile.state === "delivered" && zeile.word === "change", `8n: die neue Fassung kam an — damit auch die erste; es war eine „Änderung" (${zeile.word})`);
+  kalender.addCalendarPending(rA, { kind: "invite", eventId: "t-11", invite: { _t: "calendar_invite", eventId: "t-11" }, ackId: "ack-11c" });
+  kalender.addCalendarPending(rB, { kind: "invite_cancel", eventId: "t-11", cancel: { _t: "calendar_invite_cancel", eventId: "t-11", origin: "removed" }, ackId: "ack-11x" });
+  q.setOrderDeadlines(BEN, jetzt);
+  jetzt += 1;
+  zeile = lesen.readInvitationState(termin, ICH, jetzt);
+  ok(zeile.state === "not-delivered" && zeile.word === "change" && zeile.endedRemoved.join() === BEN && zeile.endedInvitees.length === 0,
+     `8o: die Ausladung Bens endete — die Zeile faltet sie mit: X, „Änderung", und erneut gesendet wird nur die Ausladung an Ben (${zeile.state}, ${zeile.endedRemoved.join()})`);
+  // Bestand: ein Termin ohne Erst-Eintrag behaelt sein Wort.
+  frisch();
+  buch.noteSendingParked("invite:t-alt", ANNA, "ack-alt");
+  q.enqueueOrder("calendar", "calendar", ANNA, "ack-alt", { kind: "invite", eventId: "t-alt" });
+  zeile = lesen.readInvitationState({ id: "t-alt", invitees: [{ deviceId: ANNA }] }, ICH, jetzt);
+  ok(zeile.state === "in-delivery" && zeile.word === "invitation", `8p: ein Termin von vor dem Erst-Eintrag behaelt „Einladung" (**S15**) (${zeile.word})`);
+
+  // 8q: wo eine freie Aufgabe steht, steht auch ihr Rueckzug.
+  const heute = "2026-09-24";
+  const steht = (e, d) => echo.withdrawnFreeTaskStandsOn(e, d, heute);
+  ok(steht({ recurring: false }, heute) && !steht({ recurring: false }, "2026-09-25")
+     && steht({ dueDate: "2026-09-20", recurring: false }, heute) && steht({ dueDate: "2026-09-30", recurring: false }, "2026-09-30")
+     && !steht({ dueDate: "2026-09-30", recurring: false }, heute) && steht({ recurring: true }, heute) && !steht({ recurring: true }, "2026-09-30")
+     && !steht({ listId: "l", recurring: false }, heute),
+     "8q: der Rueckzug einer freien Aufgabe steht an den Tagen, an denen sie offen stuende — und nie, wenn sie in einer Liste war");
 }
 
 if (failed > 0) {

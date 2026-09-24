@@ -12,8 +12,11 @@ import { useEffect, useState } from "react";
 import { DELIVERY_QUEUE_CHANGED } from "@/app/lib/delivery-queue";
 import { SENDING_LEDGER_CHANGED } from "@/app/lib/sending-ledger";
 import { PENDING_FILES_CHANGED } from "@/app/lib/pending-file-store";
+import { WITHDRAWAL_ECHO_CHANGED, readShownEchoes, type ShownEcho } from "@/app/lib/withdrawal-echo";
 
-const EVENTS = [DELIVERY_QUEUE_CHANGED, SENDING_LEDGER_CHANGED, PENDING_FILES_CHANGED] as const;
+// 2076: a new Nachklang snapshot changes what a surface shows as much as a
+// ledger write does.
+const EVENTS = [DELIVERY_QUEUE_CHANGED, SENDING_LEDGER_CHANGED, PENDING_FILES_CHANGED, WITHDRAWAL_ECHO_CHANGED] as const;
 
 /** Longest single timeout a browser keeps (2^31 − 1 ms); beyond it, wake and re-read. */
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -62,4 +65,14 @@ export function useSendingRead<T extends { nextChangeAt: number | null }>(
   }, [key]);
 
   return value;
+}
+
+const NO_ECHOES = { echoes: [] as ShownEcho[], nextChangeAt: null };
+
+/**
+ * 2076 (0.1.68): the Nachklänge to show now — cancelled appointments, withdrawn
+ * tasks and task lists whose withdrawal is not over there yet.
+ */
+export function useWithdrawalEchoes(): ShownEcho[] {
+  return useSendingRead("withdrawal-echoes", (now) => readShownEchoes(now), NO_ECHOES).echoes;
 }
