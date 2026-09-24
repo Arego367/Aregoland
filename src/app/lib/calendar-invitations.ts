@@ -32,6 +32,7 @@ import {
   wasRecentlySent,
   type RebuildResult,
 } from "@/app/lib/contact-delivery";
+import { noteDoorSend, resendNotDue } from "@/app/lib/resend-spacing";
 import type {
   P2PManager,
   CalendarInviteMessage,
@@ -906,7 +907,23 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
       if (histKind) forgetContactSend(roomId, histKind, pendingItemKey(item));
       continue;
     }
-    let ok = false;
+    // 2148b: THE SPACING OF THE DOOR (`resend-spacing.ts`). An entry that was
+    // sent a moment ago and waits for its receipt is not sent again before 15 s,
+    // doubling per run the line took without a receipt, at most 5 min — read
+    // off the same counter as the cap. `continue`, not `break`: it already
+    // went out once, so nothing behind it overtakes it. Checked here and not
+    // only in the resend door because the twelve kinds with their transport
+    // at the feature (1874) do not pass the door; for the others the door
+    // asks the same question again and gets the same answer.
+    // Only an entry that waits for a receipt FROM THIS PEER is spaced; one its
+    // own send success clears (an older peer, **S15**) has nothing to space.
+    const zeileDerSorte = deliveryKindOfPendingCalendar(item.kind);
+    const quittungVon = zeileDerSorte
+      ? receiptIdToward(zeileDerSorte, item.ackId, manager.peerSupportsPlanAck(roomId))
+      : null;
+    if (zeileDerSorte && resendNotDue(zeileDerSorte, roomId, quittungVon, item.attempts ?? 0)) continue;
+    const startedAt = Date.now();
+    let ok: boolean | "not-due" = false;
     let key = "";
     const nachsenden = { roomId, receipt: item.ackId ?? null, unackedBefore: item.attempts ?? 0, via: "queue" } as const;
     if (item.kind === "invite") {
@@ -938,7 +955,12 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
       const _exhaustive: never = item;
       void _exhaustive;
     }
+    // The door asked the same question a moment ago and let it through; a
+    // "not-due" here would mean the record moved in between. Skip, as above.
+    if (ok === "not-due") continue;
     if (!ok) break;
+    // The twelve kinds past the door record their send here (2148b).
+    if (zeileDerSorte) noteDoorSend(zeileDerSorte, roomId, quittungVon, startedAt);
     // 1975: WAS DEN EINTRAG RÄUMT, WIRD JE ZIEL UND BEI JEDEM DURCHLAUF NEU
     // GELESEN (`ack-if-acknowledged`). Vorher entschied das allein, OB der
     // Eintrag eine Kennung trägt — und die bekam er beim Vormerken, als die

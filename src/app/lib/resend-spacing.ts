@@ -1,0 +1,121 @@
+/**
+ * How often a waiting entry knocks while it waits (2042, 2148b).
+ *
+ * The door answers two questions for every row: what happens when the other
+ * side is offline, and when the trying ends. The third question for the same
+ * row is how often the entry is sent again in between. Until 2148b only the
+ * text and file queues had an answer (2042a); the door kinds (task, list,
+ * calendar, the circle kinds) resent on every wave, and a line that takes the
+ * bytes without ever acknowledging was knocked at the pace of the waves.
+ *
+ * WHY A MODULE OF ITS OWN. The spacing is read by the resend door
+ * (`delivery-resend.ts`), by the door itself (`delivery-pipeline.ts`, which
+ * records the first send) and by the packet throttle in `contact-delivery.ts`.
+ * The last imports the door, so the formula cannot live in either of them
+ * without a cycle. This file imports no values at all.
+ *
+ * WHAT IT DOES NOT CHANGE: whether an entry waits, and when the trying ends.
+ * The entry stays lying until a receipt clears it or the cap of its row ends
+ * the trying (**S2**, **P16**). Only how often it is sent in between changes.
+ */
+
+import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
+
+/** The plain throttle: the receipt of the last send may still be on its way. */
+export const RESEND_THROTTLE_MS = 15_000;
+
+/**
+ * 2042: the ceiling of the spacing between two resends of the same entry.
+ * Five minutes: long enough that a peer which keeps taking the bytes without
+ * acknowledging stops costing a wake and a transfer every 20 s, short enough
+ * that the eight unacknowledged runs of the cap (`expiry.quietAfter`) still
+ * end within half an hour instead of trailing on for hours.
+ */
+export const RESEND_SPACING_MAX_MS = 5 * 60_000;
+
+/**
+ * 2042: how long after the last send of an entry the next resend waits.
+ *
+ * `unackedBefore` is the queue's own counter — how often the line has already
+ * TAKEN this entry without a receipt coming back (the counter the cap hangs
+ * on). At 0 it is the plain throttle: the receipt may still be on its way.
+ * From there it doubles per unacknowledged run, up to
+ * {@link RESEND_SPACING_MAX_MS}.
+ *
+ * Why it lets up and does not stop (**S2**, **P16**): the entry stays lying
+ * until a receipt clears it or the cap ends the trying — the spacing only
+ * decides how often it knocks meanwhile. A peer that took the bytes and still
+ * did not acknowledge has either declined to file them for now (its verdict
+ * is `not-yet`, and that state changes slowly: a roster arriving, a guardian
+ * deciding) or froze before it got to them. Knocking again 20 s later changes
+ * neither; the eight runs of the cap used to burn out in ten minutes, and now
+ * they spread over about twenty — more wall time for the peer to come round,
+ * fewer bytes and wakes for nothing.
+ */
+export function resendSpacingMs(unackedBefore = 0): number {
+  const n = Number.isFinite(unackedBefore) && unackedBefore > 0 ? Math.floor(unackedBefore) : 0;
+  // 2^n capped before it can overflow into nonsense.
+  return Math.min(RESEND_THROTTLE_MS * 2 ** Math.min(n, 16), RESEND_SPACING_MAX_MS);
+}
+
+/**
+ * When the door last sent an entry out, keyed by row, pair room and receipt
+ * id. In memory: a restart may knock once more than needed, never once less.
+ *
+ * Only entries that wait for a receipt are recorded. One that its own send
+ * success clears is gone after the send, so nothing would ever be spaced.
+ */
+const lastSendAt = new Map<string, number>();
+
+/** Above this many records, the ones older than the ceiling are dropped. */
+const PRUNE_ABOVE = 500;
+
+function spacingKey(kind: DeliveryKind, roomId: string, receipt: string): string {
+  return `${kind}|${roomId}|${receipt}`;
+}
+
+/**
+ * The door sent this entry — record WHEN the send began. The start and not
+ * the end: a file can take longer than the spacing to go out, and the next
+ * resend is due from the moment the last one began, just as the packet
+ * throttle counts it (`markPacketSent` is set before sending).
+ */
+export function noteDoorSend(
+  kind: DeliveryKind,
+  roomId: string,
+  receipt: string | null | undefined,
+  startedAt: number,
+): void {
+  if (!receipt) return;
+  lastSendAt.set(spacingKey(kind, roomId, receipt), startedAt);
+  if (lastSendAt.size > PRUNE_ABOVE) {
+    for (const [k, t] of lastSendAt) {
+      if (startedAt - t >= RESEND_SPACING_MAX_MS) lastSendAt.delete(k);
+    }
+  }
+}
+
+/**
+ * Is it too early to send this waiting entry again?
+ *
+ * `unackedBefore` is the queue's counter of runs the line took without a
+ * receipt, the same counter the cap reads. An entry without a receipt id is
+ * never too early: nothing waits for it, so nothing repeats.
+ */
+export function resendNotDue(
+  kind: DeliveryKind,
+  roomId: string,
+  receipt: string | null | undefined,
+  unackedBefore: number,
+  now: number = Date.now(),
+): boolean {
+  if (!receipt) return false;
+  const k = spacingKey(kind, roomId, receipt);
+  const t = lastSendAt.get(k);
+  if (t === undefined) return false;
+  if (now - t >= resendSpacingMs(unackedBefore)) {
+    lastSendAt.delete(k);
+    return false;
+  }
+  return true;
+}

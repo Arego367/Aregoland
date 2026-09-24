@@ -169,9 +169,10 @@ export async function flushReceiptQueue<T extends object>(args: {
   /**
    * Send one entry. `ob` is its receipt id when the receipt clears it. Returns
    * `true` when the line took the bytes, `false` when not, `"skip"` when the entry
-   * cannot go out at all and was handled by the caller.
+   * cannot go out at all and was handled by the caller, `"not-due"` when the
+   * resend door held it back because its last send is too recent (2148b).
    */
-  send(item: T, ob: string | null, marks: PendingReceipt): Promise<boolean | "skip">;
+  send(item: T, ob: string | null, marks: PendingReceipt): Promise<boolean | "skip" | "not-due">;
   /** Remove one entry the own send success clears. */
   clearOnSendOk(item: WithReceipt<T>): void;
 }): Promise<void> {
@@ -182,7 +183,9 @@ export async function flushReceiptQueue<T extends object>(args: {
     if (tryingEnded(marks.triesUntil)) continue;
     const ob = waitsForReceipt && marks.ackId ? marks.ackId : null;
     const ok = await args.send(withoutReceipt(item), ob, marks);
-    if (ok === "skip") continue;
+    // Not yet due: it went out a moment ago and waits for its receipt, so
+    // nothing behind it overtakes it (2148b).
+    if (ok === "skip" || ok === "not-due") continue;
     if (!ok) break;
     if (ob) {
       const n = ops.bumpAttempts(roomId, ob);

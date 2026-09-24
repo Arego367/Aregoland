@@ -38,6 +38,7 @@
 
 import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
 import { longestDeadlineMs } from "@/app/lib/delivery-pipeline";
+import { RESEND_SPACING_MAX_MS, resendSpacingMs } from "@/app/lib/resend-spacing";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
   stays: "transport",
@@ -64,7 +65,6 @@ export const DELIVERY_BATCH_MAX = 50;
  */
 
 const DELIVERY_STATE_THROTTLE_MS = 60_000;
-const RESEND_THROTTLE_MS = 15_000;
 
 /** Ein Sende-Historie-Eintrag: eine Entität, die raus ist, aber noch unbestätigt. */
 export interface ContactHistEntry {
@@ -340,39 +340,9 @@ export function unmarkPacketSent(key: string): void {
   recentSends.delete(key);
 }
 
-/**
- * 2042: the ceiling of the spacing between two resends of the same entry.
- * Five minutes: long enough that a peer which keeps taking the bytes without
- * acknowledging stops costing a wake and a transfer every 20 s, short enough
- * that the eight unacknowledged runs of the cap (`expiry.quietAfter`) still
- * end within half an hour instead of trailing on for hours.
- */
-export const RESEND_SPACING_MAX_MS = 5 * 60_000;
-
-/**
- * 2042: how long after the last send of an entry the next resend waits.
- *
- * `unackedBefore` is the queue's own counter — how often the line has already
- * TAKEN this entry without a receipt coming back (the counter the cap hangs
- * on). At 0 it is the plain throttle: the receipt may still be on its way.
- * From there it doubles per unacknowledged run, up to
- * {@link RESEND_SPACING_MAX_MS}.
- *
- * Why it lets up and does not stop (**S2**, **P16**): the entry stays lying
- * until a receipt clears it or the cap ends the trying — the spacing only
- * decides how often it knocks meanwhile. A peer that took the bytes and still
- * did not acknowledge has either declined to file them for now (its verdict
- * is `not-yet`, and that state changes slowly: a roster arriving, a guardian
- * deciding) or froze before it got to them. Knocking again 20 s later changes
- * neither; the eight runs of the cap used to burn out in ten minutes, and now
- * they spread over about twenty — more wall time for the peer to come round,
- * fewer bytes and wakes for nothing.
- */
-export function resendSpacingMs(unackedBefore = 0): number {
-  const n = Number.isFinite(unackedBefore) && unackedBefore > 0 ? Math.floor(unackedBefore) : 0;
-  // 2^n capped before it can overflow into nonsense.
-  return Math.min(RESEND_THROTTLE_MS * 2 ** Math.min(n, 16), RESEND_SPACING_MAX_MS);
-}
+// 2042: the spacing between two resends of the same entry stands in
+// `resend-spacing.ts` (2148b), read there by the resend door as well.
+export { RESEND_SPACING_MAX_MS, resendSpacingMs };
 
 /**
  * Ging dieses Paket gerade schon raus? (dann nicht erneut).

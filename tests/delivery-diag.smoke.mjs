@@ -852,7 +852,15 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
   const [zd2] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [d2] });
   clearProbe("delivery");
   await resendFromQueue({ kind: "message", roomId: zd2.roomId, receipt: "m-nq-2x", unackedBefore: 0, via: "queue" }, async () => true);
-  await resendFromQueue({ kind: "message", roomId: zd2.roomId, receipt: "m-nq-2x", unackedBefore: 1, via: "queue" }, async () => true);
+  // 2148b: the resend door spaces a second send of the same entry (30 s after
+  // one unacknowledged run) — the clock moves past it, as a later wave would.
+  const echteUhr = Date.now;
+  Date.now = () => echteUhr() + 31_000;
+  try {
+    await resendFromQueue({ kind: "message", roomId: zd2.roomId, receipt: "m-nq-2x", unackedBefore: 1, via: "queue" }, async () => true);
+  } finally {
+    Date.now = echteUhr;
+  }
   const zwei = (await eintraege()).filter((e) => art(e) === "nachsenden");
   ok(zwei.length === 2 && zeile(zwei[1]).includes(`${T.belongsTo} ${zwei[0].ev}`), "das zweite Nachsenden nennt das erste");
 }

@@ -114,6 +114,7 @@
     "test:group-budget": "tsx tests/group-budget.smoke.mjs",
     "test:contact-link": "tsx tests/contact-link.smoke.mjs",
     "test:contact-delivery": "tsx tests/contact-delivery.smoke.mjs",
+    "test:resend-spacing": "tsx tests/resend-spacing.smoke.mjs",
     "test:drafts": "tsx tests/drafts-and-spot.smoke.mjs",
     "test:draft-input": "playwright test tests/draft-input.spec.ts",
     "test:gdpr-zip": "tsx tests/gdpr-zip.smoke.mjs",

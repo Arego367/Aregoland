@@ -154,6 +154,7 @@ const { recordContactSend, markPacketSent, packetKey, getContactRebuilder } =
   await import("../src/app/lib/contact-delivery.ts");
 // 1831: Der Deckel ist ein Spalten-Wert geworden, und er wirft nichts mehr raus.
 const { quietAfterFor, tryingEnded, clearedByFor } = await import("../src/app/lib/delivery-pipeline.ts");
+const { RESEND_SPACING_MAX_MS } = await import("../src/app/lib/resend-spacing.ts");
 const DECKEL = quietAfterFor("calendar");
 const { saveCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
@@ -405,13 +406,24 @@ const histVon = (roomId) => {
   };
 
   ok(DECKEL === 8, "Vorbedingung: die Termin-Zeile traegt den Deckel 8");
-  for (let i = 1; i < DECKEL; i++) await flushCalendarPendingQueue(stummerManager, raum);
+  // 2148b: the resend door spaces a queue resend (15 s, doubling per
+  // unacknowledged run, at most 5 min) — each run here is a later wave, one
+  // ceiling after the last. Without that the spacing, not the cap, would stop
+  // the second run, and this section would measure the wrong bolt.
+  const echteUhr = Date.now;
+  let vorlauf = 0;
+  const naechsteWelle = async () => {
+    vorlauf += RESEND_SPACING_MAX_MS;
+    Date.now = () => echteUhr() + vorlauf;
+    await flushCalendarPendingQueue(stummerManager, raum);
+  };
+  for (let i = 1; i < DECKEL; i++) await naechsteWelle();
   ok(loadCalendarPending(raum).length === 1,
      `nach ${DECKEL - 1} unquittierten Durchlaeufen liegt der Termin noch`);
   ok(versuche === DECKEL - 1,
      `Gegenprobe: er ist dabei wirklich jedes Mal losgeschickt worden (${versuche})`);
 
-  await flushCalendarPendingQueue(stummerManager, raum);
+  await naechsteWelle();
   const amDeckel = loadCalendarPending(raum);
   ok(amDeckel.length === 1,
      `beim ${DECKEL}. bleibt der Termin liegen — er verschwindet nicht mehr still (1831)`);
@@ -424,8 +436,9 @@ const histVon = (roomId) => {
   // Durchgang schickt NICHTS mehr. Ohne diese Gegenprobe hiesse „liegt noch da"
   // nur, dass niemand aufgeraeumt hat.
   const vorherigeVersuche = versuche;
-  await flushCalendarPendingQueue(stummerManager, raum);
-  await flushCalendarPendingQueue(stummerManager, raum);
+  await naechsteWelle();
+  await naechsteWelle();
+  Date.now = echteUhr;
   ok(versuche === vorherigeVersuche,
      `nach dem Deckel geht nichts mehr hinaus (${versuche} Versuche, unveraendert)`);
   ok(loadCalendarPending(raum).length === 1,

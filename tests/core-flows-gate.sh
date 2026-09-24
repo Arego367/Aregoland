@@ -4315,6 +4315,10 @@ SMOKE_TESTS=(
   # 802 (4.77): Empfangs-Bestaetigung zwischen Personen — Historie/Cursor/Delta/Drosseln
   # der 1:1-Kontakt-Leitung (Outbox-first, „was kam seit X?", server-blind).
   tests/contact-delivery.smoke.mjs
+  # 2148b — the resend door spaces a queue resend (15 s, doubling per
+  # unacknowledged run, at most 5 min) for every row kind, through the door
+  # and past it; the real task and calendar flush chains, two waves in a row.
+  tests/resend-spacing.smoke.mjs
   # 1349e — ANWESENHEITS-NACHWEIS im Kontakt-QR (Client-Seite).
   #
   # Anlass: Der QR trug nur den 6-Zeichen-Kurzcode. Scannen und Tippen riefen

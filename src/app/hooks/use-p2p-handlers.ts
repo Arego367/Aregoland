@@ -1454,6 +1454,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   members,
                 }))[0]?.delivered === true,
               );
+              // 2148b: the door's own spacing said not yet — the packet throttle above
+              // was set a moment before the door's record; skip it, as the throttle would.
+              if (groupOk === 'not-due') { unmarkPacketSent(gkey); continue; }
               if (!groupOk) { unmarkPacketSent(gkey); break; }
               deliveredGroup.push({ msgId: item.msgId, groupId: item.groupId });
               // Eine Gegenseite, die Kreis-Inhalte gar nicht quittiert (Fassung
@@ -1493,6 +1496,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 ? manager.sendTaskDiscussion(raum, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
                 : manager.send(raum, item.text, item.msgId),
             );
+            // 2148b: the door's own spacing said not yet — the packet throttle above
+            // was set a moment before the door's record; skip it, as the throttle would.
+            if (ok === 'not-due') { unmarkPacketSent(pkey); continue; }
             if (!ok) { unmarkPacketSent(pkey); break; }
             delivered1to1.push(item.msgId);
             // Deckel gegen Endlos-Resends: nach MAX erfolglosen (unquittierten)
@@ -1600,6 +1606,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                   members,
                 }))[0]?.delivered === true,
               );
+              // 2148b: the door's own spacing said not yet — the packet throttle above
+              // was set a moment before the door's record; skip it, as the throttle would.
+              if (groupOk === 'not-due') { unmarkPacketSent(gfkey); continue; }
               if (!groupOk) { unmarkPacketSent(gfkey); break; }
               fileDeliveredGroup.push({ msgId: f.msgId, groupId: f.groupId });
               // Gegenseite ohne Kreis-Quittung: „gesendet = raus" wie beim
@@ -1653,6 +1662,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               { kind: 'file', roomId, receipt: fileClearedBy === 'ack' ? f.msgId : null, unackedBefore: f.attempts ?? 0, via: 'queue' },
               (raum) => manager.sendFile(raum, source, f.fileName, f.fileMime, f.msgId),
             );
+            // 2148b: the door's own spacing said not yet — the packet throttle above
+            // was set a moment before the door's record; skip it, as the throttle would.
+            if (ok === 'not-due') { unmarkPacketSent(fkey); continue; }
             if (!ok) break;
             if (fileClearedBy === 'ack') {
               const n = await bumpPendingFileAttempts(roomId, f.msgId);

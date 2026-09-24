@@ -204,6 +204,7 @@ import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
+import { noteDoorSend } from "@/app/lib/resend-spacing";
 
 /**
  * DER AUSSTELLER DER TÜR ({@link claimSendRoomIssuer}). Geholt beim Laden und
@@ -2595,8 +2596,14 @@ async function deliverToTargets(
     senkeParked: string[],
   ): Promise<boolean> => {
     probe?.sending(target, req.receiptId ?? ackFuer(target), erwarteteQuittung(target));
+    const startedAt = Date.now();
     const ok = await wire.send(target, ackFuer(target));
     if (ok) {
+      // 2148b: the first resend is spaced from THIS send, not from the next
+      // wave — the resend door reads the same record (`resend-spacing.ts`).
+      // Under the id the queue resends it by: the msgId for text and file
+      // (`receiptId`), the door's own id otherwise — as the probe measures it.
+      if (ackFuer(target)) noteDoorSend(kind, target.roomId, req.receiptId ?? ackFuer(target), startedAt);
       if (history === "on-send") wire.note?.(target, "sent");
       // „Gesendet = raus" räumt die TÜR, nicht der nächste Nachsende-Lauf —
       // sonst ginge nach einer vollständig gelungenen Sendung alles noch

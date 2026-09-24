@@ -159,6 +159,7 @@ import { readFileSync } from "node:fs";
 
 const { DELIVERY_RULES, clearedByFor, quietAfterFor, receiptIdToward, tryingEnded, waitsForReceipt } =
   await import("../src/app/lib/delivery-pipeline.ts");
+const { RESEND_SPACING_MAX_MS } = await import("../src/app/lib/resend-spacing.ts");
 const {
   addCalendarPending, loadCalendarPending, removeCalendarPendingByAckIds, flushCalendarPendingQueue,
 } = await import("../src/app/lib/calendar-invitations.ts");
@@ -389,13 +390,25 @@ const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(
        `${k}: der Eintrag bekommt seine Frist aus der Zeile`);
 
     const m = manager(true);
-    for (let i = 0; i < DECKEL - 1; i++) await flush(e.topf, m);
+    // 2148b: the resend door spaces a queue resend (15 s, doubling per
+    // unacknowledged run, at most 5 min) — each run here is a later wave, one
+    // ceiling after the last, so the cap and not the spacing is what ends it.
+    // The clock stays moved until the checks below are read: the end of the
+    // trying is stamped with it.
+    const echteUhr = Date.now;
+    let vorlauf = 0;
+    const welle = async () => {
+      vorlauf += RESEND_SPACING_MAX_MS;
+      Date.now = () => echteUhr() + vorlauf;
+      await flush(e.topf, m);
+    };
+    for (let i = 0; i < DECKEL - 1; i++) await welle();
     const beiSieben = liegt(e.topf)[0];
     ok(beiSieben && !tryingEnded(beiSieben.triesUntil),
        `${k}: bei ${DECKEL - 1} unquittierten Durchlaeufen wird weiter versucht`);
     ok(m.versuche === DECKEL - 1, `${k}: …und es waren wirklich ${DECKEL - 1} (${m.versuche})`);
 
-    await flush(e.topf, m);
+    await welle();
     const beiAcht = liegt(e.topf)[0];
     ok(beiAcht && tryingEnded(beiAcht.triesUntil),
        `${k}: beim ${DECKEL}. ist das Versuchen vorbei`);
@@ -404,7 +417,8 @@ const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(
 
     // Und er wird auch nicht mehr gesendet.
     const vorherZahl = m.versuche;
-    await flush(e.topf, m);
+    await welle();
+    Date.now = echteUhr;
     ok(m.versuche === vorherZahl, `${k}: nach dem Deckel geht nichts mehr hinaus`);
   }
 }

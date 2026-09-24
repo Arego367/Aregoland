@@ -1,43 +1,44 @@
 /**
- * Die Nachsende-Tür — jede Wiederholung aus einer Warteschlange geht hier
- * durch (Deckblatt 1825, Schritt D, Card 0.68).
+ * The resend door: every repetition out of a queue goes through here
+ * (Deckblatt 1825, step D, Card 0.68).
  *
- * DER ANLASS. Die Zustell-Tür ({@link deliver}) sendet je Ziel genau einmal.
- * Was liegen bleibt, schickt eine Warteschlange beim nächsten Verbinden — oder
- * der Delta-Nachlieferer, wenn die Gegenseite „was kam seit X?" fragt. Diese
- * Wege gingen an der Diagnose vorbei: wie oft nachgesendet wurde und ob das
- * Nachsenden über den Notweg lief, stand nirgends. Genau das ist aber der Fall,
- * um den es geht — ein Gerät kommt nach langer Pause zurück und schickt alles
- * auf einmal, womöglich über unseren Relay-Server.
+ * WHY IT EXISTS. The delivery door ({@link deliver}) sends to each target
+ * exactly once. What stays lying is sent by a queue at the next connect, or by
+ * the delta rebuilder when the other side asks "what came since X?". These ways
+ * went past the diagnostics: how often something was resent, and whether the
+ * resend ran over the relay, stood nowhere. Yet that is exactly the case that
+ * matters: a device comes back after a long pause and sends everything at
+ * once, possibly over our relay server.
  *
- * DIE BAUFORM IST KEINE ZWEITE MESS-STELLE JE WEG, sondern ein Riegel: die
- * Sende-Wege des {@link P2PManager}, die zu einer Zeile der Zustell-Tabelle
- * gehören, senden nur mit einem AUSWEIS ({@link SendRoom}) — und den bekommt
- * ein Nachsende-Weg NUR hier, für die Dauer des Rückrufs von
- * {@link resendFromQueue}. Der Manager prüft ihn beim Senden am Wert, nicht am
- * Typ: ein String, ein zurückgelesener Eintrag, eine Kopie oder ein Ausweis
- * nach dem Rückruf ist keiner, und der Weg sendet nicht. Wer eine Sendung
- * dieser Sorten aus einer Warteschlange noch einmal verschickt, geht also
- * zwangsläufig durch diese Funktion, und sie meldet an die Sonde (**S12**:
- * unmöglich gemacht, nicht verboten). Die Herkunft „resend" holt dieses Modul
- * beim Laden; ein zweites Mal gibt es sie nicht. Was trotzdem durchkommt, steht
- * benannt im Kopf von `send-room.ts` und in Card 0.68.
+ * THE FORM IS NOT A SECOND MEASURING POINT PER WAY, IT IS A BOLT. The send ways
+ * of the {@link P2PManager} that belong to a row of the delivery table send
+ * only with an AUSWEIS ({@link SendRoom}). A resend way gets one ONLY here, for
+ * as long as the callback of {@link resendFromQueue} runs. The manager checks
+ * it by value when sending, not by type: a string, an entry read back from
+ * storage, a copy, or an Ausweis after the callback is none, and the way does
+ * not send. Whoever sends an entry of these kinds out of a queue again
+ * therefore has to go through this function, and it reports to the probe
+ * (**S12**: made impossible, not forbidden). This module claims the origin
+ * "resend" when it loads; there is no second one. What still gets through is
+ * named in the head of `send-room.ts` and in Card 0.68.
  *
- * WAS DAMIT NICHT GEMELDET WIRD — benannt, und zwar vollständig: die Liste
- * steht unten als {@link RESEND_WAYS_WITHOUT_ROW} und wird aus den
- * Nachsende-Blöcken abgeleitet, nicht von Hand gepflegt. Diese Sendungen haben
- * keine Zeile in der Tabelle; ihre Sende-Wege nehmen einen gewöhnlichen
- * `string` und kommen nie hier an. Wer eine davon durch die Tür schickt,
- * brandet ihren Weg — und ab dann meldet auch ihr Nachsenden, weil es nicht
- * mehr anders kann.
+ * WHAT IS NOT REPORTED THIS WAY, named and complete: the list stands below as
+ * {@link RESEND_WAYS_WITHOUT_ROW}. It is derived from the resend blocks, not
+ * kept by hand. These sends have no row in the table; their send ways take a
+ * plain `string` and never arrive here. Whoever sends one of them through the
+ * door gives its way an Ausweis, and from then on its resend reports too,
+ * because it cannot do otherwise.
  *
- * WAS SIE NICHT ÄNDERT: das Senden selbst. Der Rückruf läuft sofort und genau
- * einmal, sein Ergebnis kommt unverändert zurück; die Sonde misst daneben.
+ * WHAT IT CHANGES, AND WHAT NOT. Since 2148b it holds back a queue resend
+ * whose last send is too recent (the spacing, see {@link resendFromQueue}).
+ * When the callback runs, it runs at once and exactly once, and its result
+ * comes back unchanged; the probe measures beside it.
  */
 
 import { waitsForReceipt, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { openResendNote, type ReceiptExpectation, type ResendVia } from "@/app/lib/delivery-diag";
 import { claimSendRoomIssuer, sendRoomWasUsed, type SendRoom } from "@/app/lib/send-room";
+import { noteDoorSend, resendNotDue } from "@/app/lib/resend-spacing";
 
 /** Der Aussteller der Nachsende-Tür — geholt beim Laden, nur hier. */
 const resendIssuer = claimSendRoomIssuer("resend");
@@ -150,20 +151,44 @@ function expectationFor(req: ResendRequest): ReceiptExpectation | "none" {
 }
 
 /**
- * Einen Eintrag aus einer Warteschlange noch einmal verschicken — und es der
- * Diagnose melden.
+ * Send an entry out of a queue once more, and report it to the diagnostics.
  *
- * `send` bekommt den Ausweis für den Raum und gibt zurück, ob die Leitung die
- * Bytes genommen hat (dieselbe Bedeutung wie an der Tür: angenommen, nicht
- * angekommen). Der Ausweis gilt nur, solange `send` läuft — wer ihn aufhebt und
- * später benutzt, sendet nichts. Legt der Rückruf ihn gar nicht vor und sagt
- * trotzdem „nicht angenommen", steht der Grund in der Zeile (1825z). Wirft `send`, wirft auch diese Funktion —
- * gemeldet wird es als nicht angenommen.
+ * `send` gets the Ausweis for the room and returns whether the line took the
+ * bytes (the same meaning as at the door: taken, not arrived). The Ausweis is
+ * valid only while `send` runs; whoever keeps it and uses it later sends
+ * nothing. If the callback never presents it and still says "not taken", the
+ * reason stands in the row (1825z). If `send` throws, this function throws
+ * too, and it is reported as not taken.
+ *
+ * 2148b: THE SPACING IS ENFORCED HERE, NOT IN EACH QUEUE. A queue resend of an
+ * entry that waits for a receipt answers `"not-due"` without sending while the
+ * entry's last send is younger than `resendSpacingMs` (`resend-spacing.ts`) of its
+ * unacknowledged runs (15 s, doubling per run, at most 5 min — the let-up of
+ * 2042a). The caller skips the entry and goes on with the next one: it was
+ * already sent, so the FIFO order is not at stake. Only a queue resend can get
+ * this answer; the delta path (`via: "delta"`) keeps its plain `boolean`.
  */
+export async function resendFromQueue(
+  req: ResendRequest & { via: "delta" },
+  send: (room: SendRoom) => Promise<boolean>,
+): Promise<boolean>;
 export async function resendFromQueue(
   req: ResendRequest,
   send: (room: SendRoom) => Promise<boolean>,
-): Promise<boolean> {
+): Promise<boolean | "not-due">;
+export async function resendFromQueue(
+  req: ResendRequest,
+  send: (room: SendRoom) => Promise<boolean>,
+): Promise<boolean | "not-due"> {
+  const spaced = waitsForReceipt(req.kind);
+  if (
+    spaced &&
+    req.via === "queue" &&
+    req.unackedBefore !== null &&
+    resendNotDue(req.kind, req.roomId, req.receipt, req.unackedBefore)
+  ) {
+    return "not-due";
+  }
   const note = openResendNote({
     kind: req.kind,
     roomId: req.roomId,
@@ -173,9 +198,11 @@ export async function resendFromQueue(
     via: req.via,
   });
   let ok = false;
+  const startedAt = Date.now();
   const room = resendIssuer.issue(req.roomId, req.kind);
   try {
     ok = await send(room);
+    if (ok && spaced) noteDoorSend(req.kind, req.roomId, req.receipt, startedAt);
     return ok;
   } finally {
     // Hat der Rückruf den Ausweis nie vorgelegt, ist nichts hinausgegangen,
