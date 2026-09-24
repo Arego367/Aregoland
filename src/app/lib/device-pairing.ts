@@ -43,13 +43,13 @@
  * bestehenden PWCv1-Pfad (cross-owner-crypto.ts).
  */
 
-import { type UserIdentity, loadIdentity, getEudiHash, ensureEudiHashRegistered } from "@/app/auth/identity";
+import { type UserIdentity, loadIdentity, getEudiHash, getSigningKey, ensureEudiHashRegistered } from "@/app/auth/identity";
 import { ensureAccountSecret } from "@/app/auth/account-secret";
-import { deriveDeviceIdFromJwk } from "@/app/auth/crypto";
+import { deriveDeviceIdFromJwk, signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { deviceIdSelfCertifies } from "@/app/lib/learned-identity-keys";
 import { encryptStringForRecipient, decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { relayToInbox } from "@/app/lib/inbox-relay";
-import { newAckNonce, rememberAckNonce, ackProof, judgeAck, judgeJoinedId, DEVICE_ADD_ACK_DOMAIN, DEVICE_ADD_JOINED_DOMAIN } from "@/app/lib/pairing-ack-proof";
+import { newAckNonce, rememberAckNonce, ackProof, judgeAck, judgeJoinedId, joinedKeyProofData, DEVICE_ADD_ACK_DOMAIN, DEVICE_ADD_JOINED_DOMAIN } from "@/app/lib/pairing-ack-proof";
 import { newPairCode, PAIR_CODE_CHARSET, PAIR_CODE_LENGTH } from "@/app/lib/pairing-code-gate";
 import { stampAregoCode, parseAregoCode } from "@/app/lib/arego-code";
 import { ensureDeviceSealKey, getDeviceSealPrivateKey } from "@/app/lib/device-seal-key";
@@ -445,7 +445,7 @@ export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, on
     if (ackNonce) {
       try { proof = await ackProof(DEVICE_ADD_ACK_DOMAIN, ackNonce, scannerId, from); } catch { proof = null; }
     }
-    let joined: { device_id: string; public_key_jwk: JsonWebKey; proof: string } | null = null;
+    let joined: { device_id: string; public_key_jwk: JsonWebKey; proof: string; key_proof: string } | null = null;
     const jetzt = loadIdentity();
     if (ackNonce && jetzt?.deviceId && jetzt.publicKeyJwk && jetzt.deviceId !== from) {
       try {
@@ -453,6 +453,10 @@ export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, on
           device_id: jetzt.deviceId,
           public_key_jwk: jetzt.publicKeyJwk,
           proof: await ackProof(DEVICE_ADD_JOINED_DOMAIN, ackNonce, scannerId, jetzt.deviceId),
+          // 1989y: und der Besitz-Nachweis mit dem NEUEN Schlüssel. Ohne ihn
+          // könnte dieses Gerät eine fremde, öffentliche Kennung nennen — und das
+          // Kind verschlösse seine Meldungen für einen Fremden.
+          key_proof: await signData(getSigningKey(jetzt), joinedKeyProofData(scannerId, from, jetzt.deviceId)),
         };
       } catch { joined = null; }
     }
@@ -463,6 +467,36 @@ export function sendAccountAnchorAck(scannerId: string, ackDeviceId?: string, on
       ...(joined ? { joined } : {}),
     }, onSent);
   })();
+}
+
+/**
+ * 1989y — WELCHE FELDER DER BESTÄTIGUNG WEITERREISEN. Eine Stelle, und sie steht
+ * neben dem Sender und dem Verbraucher (**A22**).
+ *
+ * Der Inbox-Listener baute diese Antwort aus einer Weiss-Liste mit zwei
+ * Schlüsseln. Als 1989s ein drittes Feld hinzufügte, fiel es genau dort
+ * heraus — unterschrieben, geprüft, den ganzen Weg getragen und im letzten
+ * Schritt vor dem Code, der es braucht, weggeworfen (gemessen 1989y: die
+ * Kopplung meldete Erfolg, und die eigene Konto-Liste blieb leer). Eine
+ * Weiss-Liste in einer Datei und ihr Verbraucher in einer anderen laufen
+ * auseinander, ohne dass irgendetwas rot wird.
+ *
+ * Darum liegt die Abbildung jetzt hier: wer den Sender ändert, sieht sie, und
+ * wer das Feld verbraucht, steht daneben. Der Listener ruft nur noch.
+ */
+export interface DeviceAddAckDetail {
+  from: string | null;
+  proof: string | null;
+  /** Roh durchgereicht — geprüft wird es in {@link beitretendesGeraetMerken}. */
+  joined: unknown;
+}
+
+export function deviceAddAckDetail(msg: Record<string, unknown>): DeviceAddAckDetail {
+  return {
+    from: typeof msg.from === "string" ? msg.from : null,
+    proof: typeof msg.proof === "string" ? msg.proof : null,
+    joined: msg.joined ?? null,
+  };
 }
 
 /**
@@ -481,12 +515,29 @@ async function beitretendesGeraetMerken(
   qrTargetId: string,
   detail: { joined?: unknown } | null | undefined,
 ): Promise<void> {
-  const joined = detail?.joined as { device_id?: unknown; public_key_jwk?: unknown; proof?: unknown } | undefined;
+  const joined = detail?.joined as
+    { device_id?: unknown; public_key_jwk?: unknown; proof?: unknown; key_proof?: unknown } | undefined;
   const id = typeof joined?.device_id === "string" ? joined.device_id : "";
   const key = joined?.public_key_jwk;
   if (!id || !key || typeof key !== "object") return;
   if ((await judgeJoinedId(scannerId, qrTargetId, id, joined?.proof)) !== "accept") {
     console.warn("[1989s] Beigetretene Kennung ohne gültigen Beweis — nichts eingetragen");
+    return;
+  }
+  // 1989y: … und sie muss von dem Gerät kommen, dem sie gehört. Der Beweis oben
+  // sagt nur, dass das QR-Gerät sie NENNT — eine fremde Kennung samt öffentlichem
+  // Schlüssel zu nennen kostet sonst nichts, und das Kind verschlösse seine
+  // Meldungen dafür.
+  let haeltSchluessel = false;
+  try {
+    haeltSchluessel = typeof joined?.key_proof === "string" && await verifyAnyIdentitySignature(
+      key as JsonWebKey,
+      joined.key_proof,
+      joinedKeyProofData(scannerId, qrTargetId, id),
+    );
+  } catch { haeltSchluessel = false; }
+  if (!haeltSchluessel) {
+    console.warn("[1989y] Beigetretene Kennung ohne Besitz-Nachweis — nichts eingetragen");
     return;
   }
   try {

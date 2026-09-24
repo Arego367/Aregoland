@@ -8925,10 +8925,29 @@ SMOKE_TESTS=(
   #        die Kennung sein Fingerabdruck ist. Die Buehne gibt dem neuen Geraet
   #        darum ZWEI echte Identitaeten und faehrt BEIDE Haelften — den echten
   #        Sender ueber eine WebSocket-Attrappe und den echten Warter.
-  #        Sechs Halte, vier Mutanten je an ihrem: kein Eintrag; Eintrag an der
+  #        1989y FAND DIE VERDRAHTUNG DAZWISCHEN. Der Inbox-Listener baute das
+  #        Ereignis, das die Bestaetigung weitertraegt, aus einer Weiss-Liste mit
+  #        zwei Schluesseln — das dritte Feld aus 1989s fiel im letzten Schritt
+  #        vor dem Code heraus, der es braucht. Unterschrieben, geprueft, den
+  #        ganzen Weg getragen und weggeworfen; beide Haelften stimmten einzeln,
+  #        die Kopplung meldete Erfolg, und die eigene Konto-Liste blieb leer —
+  #        also der Stand VOR 1989m, mit der Subtraktion aus 1989l wieder offen.
+  #        Die Abbildung liegt jetzt neben Sender und Verbraucher
+  #        (`deviceAddAckDetail`), und der Lauf faehrt sie statt eines Nachbaus.
+  #        DAZU DIE BINDUNG (1989y, zweiter Befund): wer die Zahl aus dem Anker
+  #        hat, durfte JEDE selbst-zertifizierende Kennung nennen — auch eine
+  #        fremde, deren Kennung und Schluessel oeffentlich sind. Der Verwalter
+  #        teilt sie dann seinem Kind, das Kind verschliesst seine
+  #        Kinderschutz-Meldungen dafuer, und wer den privaten Schluessel haelt,
+  #        oeffnet sie. Die genannte Kennung traegt darum eine Unterschrift mit
+  #        IHREM eigenen Schluessel; eine fremde zu nennen braucht seitdem deren
+  #        privaten Schluessel.
+  #        Elf Halte, sieben Mutanten je an ihrem: kein Eintrag; Eintrag an der
   #        Selbst-Zertifizierung vorbei; die GESCANNTE Kennung eintragen (der
   #        Stand von 1989m — 5 Halte rot); der Sender schickt die beigetretene
-  #        Kennung nicht mit; ihr Beweis wird nicht geprueft.
+  #        Kennung nicht mit; ihr Beweis wird nicht geprueft; die Abbildung wirft
+  #        das Feld weg (der Befund — 4 Halte rot); der Besitz-Nachweis wird
+  #        nicht geprueft; der Sender leistet ihn nicht.
   tests/pairing-ack-proof.smoke.mjs
   # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
   #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der

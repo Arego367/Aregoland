@@ -68,6 +68,31 @@ export const NEST_PAIR_ACK_DOMAIN = 'aregoland/nest-pair-ack/v1';
  */
 export const DEVICE_ADD_JOINED_DOMAIN = 'aregoland/device-add-joined/v1';
 
+/**
+ * 1989y — und was die genannte Kennung an das Gerät bindet, das sie hält.
+ *
+ * Der Beweis oben sagt: „das Gerät, dessen QR gescannt wurde, NENNT diese
+ * Kennung". Er sagt nicht, dass die genannte Kennung dem Gerät gehört, das
+ * gerade beitritt — und Kennung wie Schlüssel eines Fremden sind öffentlich.
+ * Gemessen (1989y): mit einer gültigen Zahl kam ein ganz unbeteiligtes,
+ * selbst-zertifizierendes Paar in die Konto-Liste des Kopplers. Von dort teilt
+ * ein Verwalter es an sein Kind, das Kind verschließt seine
+ * Kinderschutz-Meldungen dafür — und wer diesen privaten Schlüssel hält, kann
+ * sie öffnen.
+ *
+ * Darum unterschreibt das beitretende Gerät diesen Satz mit SEINEM neuen
+ * Schlüssel. Wer eine fremde Kennung nennen will, bräuchte deren privaten
+ * Schlüssel — dann ist er dieses Gerät. Das QR-Gerät kann weiterhin ein Paar
+ * nennen, das es SELBST hält; das gewinnt ihm nichts, es bekommt seine Umschläge
+ * ohnehin.
+ *
+ * Kein HMAC, sondern eine Unterschrift: die Zahl aus dem Anker kennt das QR-Gerät,
+ * und genau von ihm soll die Aussage NICHT allein abhängen.
+ */
+export function joinedKeyProofData(scannerId: string, qrTargetId: string, joinedId: string): string {
+  return `aregoland/device-add-joined-key/v1|${normalizedId(scannerId)}|${normalizedId(qrTargetId)}|${normalizedId(joinedId)}`;
+}
+
 export type PairingKind = 'device' | 'nest';
 
 function b64url(bytes: Uint8Array): string {

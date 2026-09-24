@@ -36,6 +36,16 @@
 //     Rahmen, der echte Warter nimmt ihn an. Daran haengt, ob ein Vermittler die
 //     Zahl in der Kind→Verwalter-Quittung kleinrechnen kann (Deckblatt 1989,
 //     Card 4.38).
+//  5. (1989y) Und die VERDRAHTUNG dazwischen. Der Rahmen geht durch dieselbe
+//     Abbildung wie in der App (`deviceAddAckDetail`) statt roh ins Ereignis —
+//     weil genau dort das Feld verloren ging: der Inbox-Listener baute die
+//     Antwort aus einer Weiss-Liste mit zwei Schluesseln, und das dritte Feld
+//     fiel im letzten Schritt vor dem Code heraus, der es braucht. Beide
+//     Haelften stimmten einzeln, und kein Lauf sah es. Dazu die Bindung der
+//     genannten Kennung an das Geraet, dem sie gehoert (Besitz-Nachweis mit dem
+//     genannten Schluessel): wer die Zahl hat, darf sonst eine FREMDE,
+//     oeffentliche Kennung nennen, und das Kind verschloesse seine Meldungen
+//     dafuer.
 //
 // MUTANTEN (1301aq, je einer, jeder an SEINEM Halt):
 //   fehlender Beweis → annehmen                  -> 1a 3c 3f rot
@@ -54,6 +64,11 @@
 //   (1989s) der Sender schickt die beigetretene
 //           Kennung nicht mit                     -> 3g rot
 //   (1989s) ihr Beweis wird nicht geprueft        -> 3j rot
+//   (1989y) die Abbildung wirft `joined` weg
+//           (die Weiss-Liste des Listeners)       -> 4 Halte rot
+//   (1989y) der Besitz-Nachweis wird nicht
+//           geprueft                              -> 3n 3o rot
+//   (1989y) der Sender leistet ihn nicht          -> 3 Halte rot
 //
 // WAS ER NICHT DECKT: dass die Gegenseite den Beweis wirklich MITSCHICKT
 // (OnboardingScreen, ShowThisDeviceCodePanel, der Nest-Daemon). Das misst der
@@ -161,7 +176,7 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
 {
   const { deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
   const { getAccountRoster } = await import('../src/app/lib/account-devices.ts');
-  const { sendAccountAnchorAck } = await import('../src/app/lib/device-pairing.ts');
+  const { sendAccountAnchorAck, deviceAddAckDetail } = await import('../src/app/lib/device-pairing.ts');
   const identitaet = async () => {
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
     const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
@@ -185,12 +200,23 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
     return gesendeteRahmen.find((r) => r.type === 'device_add_anchor_ack') ?? null;
   }
 
+  // 1989y — DER RAHMEN GEHT DURCH DIE ECHTE ABBILDUNG. Hier stand der Rahmen
+  // roh im Ereignis, und genau deshalb konnte dieser Lauf nicht sehen, dass der
+  // Inbox-Listener das dritte Feld wegwarf: gemessen wurde die Verdrahtung
+  // zwischen zwei Haelften, die einzeln beide stimmten. Jetzt laeuft dieselbe
+  // Abbildung wie in der App (`deviceAddAckDetail`); wer dort ein Feld
+  // vergisst, macht diesen Lauf rot.
   async function koppeln(bauen) {
-    speicher['aregoland_account_devices'] = JSON.stringify({});
     const n = P.newAckNonce(); P.rememberAckNonce('device', QR.deviceId, n);
     const rahmen = await bauen(n);
+    // Erst JETZT leeren, nicht oben: der Eintrag entsteht asynchron
+    // (`void beitretendesGeraetMerken`), und ein Nachzuegler des vorigen Falls
+    // landete sonst nach dem Leeren und zaehlte als Ergebnis DIESES Falls.
+    // Gemessen beim Bauen: derselbe Mutant machte 3o einmal rot und einmal
+    // nicht — ein Halt, der auf die Reihenfolge reagiert, misst nichts.
+    speicher['aregoland_account_devices'] = JSON.stringify({});
     const p = waitForAccountAnchorAck(gegenstand, 400);
-    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail: rahmen }));
+    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail: deviceAddAckDetail(rahmen ?? {}) }));
     const ergebnis = await p;
     await new Promise((r) => setTimeout(r, 150));   // der Eintrag entsteht asynchron
     const liste = getAccountRoster().map((d) => d.deviceId);
@@ -249,6 +275,56 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
   halt('3l Geraet mit aelterer App: Kopplung gilt, eingetragen wird nichts (S15, P18)',
        alt.ergebnis === true && alt.liste.length === 0,
        'eine Bestaetigung ohne beigetretene Kennung hat etwas eingetragen');
+
+  // 3m (1989y): Die Abbildung, an der das Feld verloren ging. Gemessen am
+  // RAHMEN, den der echte Sender baut — nicht an einem ausgedachten.
+  {
+    const n = P.newAckNonce(); P.rememberAckNonce('device', QR.deviceId, n);
+    const rahmen = await echteBestaetigung(n);
+    const durchgereicht = deviceAddAckDetail(rahmen);
+    halt('3m die Abbildung reicht die beigetretene Kennung durch',
+         !!durchgereicht.joined && durchgereicht.joined.device_id === BEI.deviceId,
+         'das Feld faellt zwischen Rahmen und Warter heraus — dann ist die eigene Konto-Liste beim Koppeln leer und die Server-Antwort traegt die Zahl allein (1989y)');
+    halt('3m … und die beiden alten Felder unveraendert',
+         durchgereicht.from === rahmen.from && durchgereicht.proof === rahmen.proof,
+         'die Abbildung hat an from/proof etwas veraendert');
+  }
+
+  // 3n (1989y): Wer die Zahl hat, darf nicht IRGENDEINE Kennung nennen. Der
+  // Beweis ueber die Zahl gelingt einem Fremden gegenueber ja — das QR-Geraet
+  // haelt sie. Was ihn aufhaelt, ist der Besitz-Nachweis mit dem genannten
+  // Schluessel: eine fremde, oeffentliche Kennung samt oeffentlichem Schluessel
+  // zu nennen kostet sonst nichts, und das Kind verschloesse seine Meldungen
+  // dafuer.
+  const fremdeGenannt = await koppeln(async (n) => {
+    const r = await echteBestaetigung(n);
+    return { ...r, joined: {
+      device_id: FREMD.deviceId,
+      public_key_jwk: FREMD.publicKeyJwk,
+      proof: await P.ackProof(P.DEVICE_ADD_JOINED_DOMAIN, n, KOPPLER, FREMD.deviceId),
+      key_proof: r.joined.key_proof,
+    } };
+  });
+  halt('3n eine FREMDE Kennung mit gueltigem Zahl-Beweis: NICHTS wird eingetragen',
+       fremdeGenannt.ergebnis === true && fremdeGenannt.liste.length === 0,
+       'ein unbeteiligtes Geraet kam in die Konto-Liste des Kopplers — der Verwalter teilt es seinem Kind, und wer den privaten Schluessel haelt, oeffnet dessen Kinderschutz-Meldungen (1989y)');
+
+  // Gegenprobe: derselbe Weg mit dem ECHTEN Besitz-Nachweis traegt.
+  const echtGenannt = await koppeln((n) => echteBestaetigung(n));
+  halt('3n Gegenprobe: mit dem eigenen Besitz-Nachweis kommt die Kennung hinein',
+       echtGenannt.liste.includes(BEI.deviceId),
+       'die Bindung weist auch das echte Geraet ab');
+
+  // 3o: und ein fehlender Besitz-Nachweis ist kein alter Stand, sondern ein
+  // Eingriff — das Feld gibt es erst, seit es ihn gibt.
+  const ohneBesitz = await koppeln(async (n) => {
+    const r = await echteBestaetigung(n);
+    const j = { ...r.joined }; delete j.key_proof;
+    return { ...r, joined: j };
+  });
+  halt('3o beigetretene Kennung ohne Besitz-Nachweis: NICHTS wird eingetragen',
+       ohneBesitz.ergebnis === true && ohneBesitz.liste.length === 0,
+       'eine genannte Kennung ohne Besitz-Nachweis kam hinein');
 
   // 3i: und der Eintrag selbst glaubt nichts — die Kennung MUSS der
   // Fingerabdruck des Schluessels sein. Der Weg oben prueft das schon; gemessen

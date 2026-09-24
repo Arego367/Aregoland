@@ -208,8 +208,8 @@ export const INBOX_SENDER_PROOF = {
   },
   device_add_anchor_ack: {
     kind: 'branch-verifies',
-    why: 'Die Bestaetigung muss beweisen, dass sie vom Zielgeraet kommt: HMAC mit der Zahl, die nur im versiegelten Anker stand (1301u). Seit 1301aq ohne Uebergang — fehlt der Beweis oder passt er zu keiner hier gemerkten Zahl, meldet der Warter keinen Erfolg.',
-    where: 'judgeAck (pairing-ack-proof.ts) in waitForAccountAnchorAck (device-pairing.ts)',
+    why: 'Die Bestaetigung muss beweisen, dass sie vom Zielgeraet kommt: HMAC mit der Zahl, die nur im versiegelten Anker stand (1301u). Seit 1301aq ohne Uebergang — fehlt der Beweis oder passt er zu keiner hier gemerkten Zahl, meldet der Warter keinen Erfolg. Seit 1989s/1989y traegt derselbe Rahmen eine ZWEITE Aussage — unter welcher Kennung das Geraet dem Konto wirklich beigetreten ist —, und die haengt an ZWEI weiteren Urteilen: ein eigener HMAC ueber dieselbe Zahl (das QR-Geraet nennt sie) und eine Unterschrift mit dem genannten Schluessel selbst (die Kennung gehoert dem, der sie nennt). Geht eines davon nicht auf, gilt die Kopplung trotzdem — nur eingetragen wird nichts.',
+    where: 'judgeAck (pairing-ack-proof.ts) in waitForAccountAnchorAck; judgeJoinedId + joinedKeyProofData in beitretendesGeraetMerken (beide device-pairing.ts)',
   },
   nest_pair_anchor_ack: {
     kind: 'branch-verifies',

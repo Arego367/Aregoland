@@ -111,6 +111,7 @@ import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
+import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
 import { askAccountTruth, askFskOf } from "@/app/lib/account-truth";
 import { askSpaceStanding } from "@/app/lib/space-truth";
@@ -1313,11 +1314,15 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (msg.type === 'device_add_anchor_ack') {
           // 1301u: `proof` reist mit — das Urteil fällt im Warter
           // (`waitForAccountAnchorAck` → `judgeAck`), der die Zahl kennt.
-          window.dispatchEvent(new CustomEvent('aregoland-device-add-anchor-ack', {
-            detail: {
-              from: typeof msg.from === 'string' ? msg.from : null,
-              proof: typeof msg.proof === 'string' ? msg.proof : null,
-            },
+          //
+          // 1989y: WELCHE Felder mitreisen, steht nicht mehr hier. Hier stand
+          // eine Weiss-Liste mit zwei Schlüsseln, und das dritte Feld aus 1989s
+          // fiel genau an dieser Zeile heraus — der Sender schickte es, der
+          // Warter brauchte es, und dazwischen warf es diese Stelle weg, ohne
+          // dass irgendetwas rot wurde. Die Abbildung liegt jetzt neben dem
+          // Sender und dem Verbraucher ({@link deviceAddAckDetail}).
+          window.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, {
+            detail: deviceAddAckDetail(msg as Record<string, unknown>),
           }));
           return;
         }
