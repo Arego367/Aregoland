@@ -43,7 +43,26 @@ const AL_ID_FORCED_KEY = 'aregoland_al_id_forced';
 // Umbau der Ablage hier auffällt und nicht im Support.
 const SUPPORT_DRAFT_KEY = 'aregoland_draft:support-message';
 
+/**
+ * Counts, before any app code runs, every listener registered for the forced
+ * notice event — the app's own dialog registers it in the same effect that
+ * does its one storage read. The mount helper waits for that before it stores
+ * the notice, so the app's copy can never pick it up (2073).
+ */
+async function markAppDialogListening(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __alIdForcedListeners?: number };
+    w.__alIdForcedListeners = 0;
+    const add = window.addEventListener.bind(window);
+    window.addEventListener = ((type: string, ...rest: unknown[]) => {
+      if (type === 'aregoland-al-id-forced') w.__alIdForcedListeners = (w.__alIdForcedListeners ?? 0) + 1;
+      return (add as (...a: unknown[]) => void)(type, ...rest);
+    }) as typeof window.addEventListener;
+  });
+}
+
 async function mount(page: Page, notice: Record<string, unknown> | null): Promise<void> {
+  await markAppDialogListening(page);
   await page.goto('/');
   await page.evaluate(async (n) => {
     let m: typeof import('./al-id-forced-notice.mount');
@@ -73,6 +92,9 @@ test('Die Meldung nennt Wort, Sprache, Bedeutung und die neue AL-ID', async ({ p
   // Genau EINER: die echte App rendert denselben Dialog, und käme sie hier mit
   // hoch, klickten die Tests unten am falschen herum (siehe Mount-Helfer).
   await expect(d).toHaveCount(1);
+  // Counted in the DOM, not by role: the modal marks a second copy aria-hidden,
+  // so `getByRole` sees one even when two stand there (2073).
+  await expect(page.locator('[role="alertdialog"]')).toHaveCount(1);
   await expect(d).toContainText('FUCK');
   await expect(d).toContainText('Englisch');       // aus dem Kürzel „en"
   await expect(d).toContainText('derbes Wort für Geschlechtsverkehr');
@@ -223,6 +245,7 @@ test('Ohne Meldung steht kein Dialog im Weg', async ({ page }) => {
 // dort wären „das ist kein Urteil über dich" und ein Widerspruch-Knopf schief:
 // der Gründer hat die Adresse selbst beantragt und nachgewiesen.
 async function mountHaus(page: Page, notice: Record<string, unknown> | null): Promise<void> {
+  await markAppDialogListening(page);
   await page.goto('/');
   await page.evaluate(async (n) => {
     const m = await import('/tests/al-id-forced-notice.mount.ts');

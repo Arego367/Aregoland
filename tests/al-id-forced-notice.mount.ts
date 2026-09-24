@@ -15,6 +15,30 @@ import {
 import i18n from '@/i18n/i18n';
 
 /**
+ * Waits until the app's OWN `AlIdForcedNoticeDialog` has mounted, i.e. has done
+ * its one mount-time read of the storage. It is not part of the app shell: it
+ * comes with the background piece (`<AfterPaint>` in App.tsx), loaded lazily
+ * after the first paint — so `#root` having children says nothing about it, and
+ * under CI load the piece arrived after the notice was stored (2073).
+ *
+ * The signal is exact, not a delay: the dialog's mount effect registers its
+ * `AL_ID_FORCED_EVENT` listener in the same run as that read, and the spec's
+ * init script (`markAppDialogListening`) counts that registration before any
+ * app code runs. No mark within the deadline is an error, never a blind write.
+ */
+async function untilAppDialogMounted(): Promise<void> {
+  const w = window as unknown as { __alIdForcedListeners?: number };
+  if (w.__alIdForcedListeners === undefined) {
+    throw new Error('markAppDialogListening missing — the spec has to install it before page.goto');
+  }
+  const deadline = Date.now() + 15000;
+  while (!w.__alIdForcedListeners) {
+    if (Date.now() > deadline) throw new Error("the app's AlIdForcedNoticeDialog never mounted — background piece not loaded?");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+/**
  * Mountet den Zwangstausch-Dialog mit einer schon abgelegten Meldung — genau der
  * Zustand, den `noteForcedAlIdNotice` beim Anmelden hinterlässt (das `auth_ok`
  * selbst kommt hier nicht vor, der WS-Weg hat seine eigene Regression im
@@ -30,18 +54,14 @@ export async function mountForcedNotice(notice: ForcedAlIdNotice | null): Promis
 
   localStorage.removeItem('aregoland_draft:support-message');
 
-  // WICHTIG — erst warten, dann ablegen: Die echte App rendert denselben Dialog
-  // (App.tsx), und ihre Ausgabe hängt als Portal am Dokument-Rumpf, nicht in dem
-  // hier ausgeblendeten `#root`. Läge die Meldung schon im Speicher, wenn die App
-  // hochkommt, stünde der Dialog ZWEIMAL da und der Test klickte den falschen weg.
-  // Die App liest den Speicher genau einmal beim Aufbauen und danach nur noch auf
-  // das Ereignis hin — beides ist hier vorbei bzw. wird nicht ausgelöst. Der Test
-  // prüft, dass wirklich nur EIN Dialog steht.
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline && !(document.getElementById('root')?.childElementCount)) {
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  await new Promise((r) => setTimeout(r, 100));
+  // IMPORTANT — wait first, then store: the real app renders the same dialog
+  // (App.tsx), and its output hangs as a portal on the document body, not in
+  // the `#root` hidden below. It reads the storage exactly once when it mounts
+  // and afterwards only on the event — which nothing fires here. If the notice
+  // were stored before that one read, the dialog would stand TWICE; the modal
+  // hides the other copy from the accessibility tree, so the test would close
+  // one and find the other still standing (2073).
+  await untilAppDialogMounted();
 
   if (notice) localStorage.setItem(AL_ID_FORCED_KEY, JSON.stringify(notice));
   else localStorage.removeItem(AL_ID_FORCED_KEY);
@@ -77,12 +97,8 @@ export async function mountForcedSpaceNotice(notice: ForcedSpaceAlIdNotice | nul
   localStorage.removeItem('aregoland_draft:support-message');
   localStorage.removeItem(AL_ID_FORCED_KEY);   // Konto hat Vorrang — hier soll das Haus dran sein
 
-  // Gleiche Reihenfolge wie oben: erst die App hochkommen lassen, dann ablegen.
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline && !(document.getElementById('root')?.childElementCount)) {
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  await new Promise((r) => setTimeout(r, 100));
+  // Same order as above: the app's own dialog reads first, then we store.
+  await untilAppDialogMounted();
 
   if (notice) localStorage.setItem(SPACE_AL_ID_FORCED_KEY, JSON.stringify({ [notice.spaceId]: notice }));
   else localStorage.removeItem(SPACE_AL_ID_FORCED_KEY);
