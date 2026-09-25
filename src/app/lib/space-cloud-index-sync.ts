@@ -743,6 +743,13 @@ const DELETIONS_KEY = localKey("aregoland_space_index_deletions", {
  * Weiterreichen an ein lange offline gewesenes Gerät entfällt.
  */
 const MAX_DELETIONS = 500;
+/**
+ * `storeDeletionProof` sweeps in the same call it writes. A test that passes a fixed
+ * calendar date as the deletion time therefore turns red on its own once that
+ * date is DELETION_RETENTION_MS old — deletion times in tests hang on the run's clock
+ * (`Date.now()`). A fixed `updatedAt` on entries without a deletion proof does
+ * not age and may stay.
+ */
 const DELETION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
 function readDeletions(): SpaceIndexDeleteProof[] {

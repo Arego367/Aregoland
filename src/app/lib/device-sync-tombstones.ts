@@ -33,7 +33,15 @@ export type TombstoneSet = Record<string, number>;
 /** Bündel über mehrere Töpfe hinweg, wie es im Schnappschuss reist: Pot → Set. */
 export type TombstoneBundle = Record<string, TombstoneSet>;
 
-/** 180 Tage — länger als jede plausible Offline-Lücke zwischen aktiven Geräten. */
+/**
+ * 180 days — longer than any plausible offline gap between active devices.
+ *
+ * `markTombstone` sweeps in the same call it writes. A test that passes a fixed
+ * calendar date as the deletion time therefore turns red on its own once that
+ * date is RETENTION_MS old — deletion times in tests hang on the run's clock
+ * (`Date.now()`). A fixed `updatedAt` on entries without a tombstone does not
+ * age and may stay.
+ */
 const RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
 function readAll(): TombstoneBundle {

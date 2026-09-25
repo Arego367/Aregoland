@@ -122,6 +122,13 @@ const STORE = {
  * ohne dass ein neuerer Nachweis ihn längst überholt hätte.
  */
 const MAX_REVOCATIONS = 500;
+/**
+ * `writeRevocations` sweeps in the same call it writes. A test that passes a fixed
+ * calendar date as the deletion time therefore turns red on its own once that
+ * date is REVOCATION_RETENTION_MS old — deletion times in tests hang on the run's clock
+ * (`Date.now()`). A fixed `updatedAt` on entries without a deletion proof does
+ * not age and may stay.
+ */
 const REVOCATION_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 
 /** Stabile Record-Id aus Raum + Mitglieds-Gerät. */
