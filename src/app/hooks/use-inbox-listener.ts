@@ -2078,15 +2078,27 @@ export function useInboxListener(args: InboxListenerArgs) {
           // auch der über den Verwalter). Gibt es sie nicht, war es nie unsere
           // Anfrage: still verwerfen, kein Haus, keine Meldung.
           //
-          // Geprüft wird nur das Haus, NICHT die Gründer-Kennung der Nachricht.
-          // Wer antworten darf, ist die Adressaten-Frage, und die entscheidet der
-          // Server: er hält die Anfrage-Zeile samt Gründer und weist seit 1157
-          // jeden ab, der nicht ihr Adressat ist. Die Zeile wandert bei einer
-          // Gründer-Übergabe mit (`UPDATE join_requests SET gruender_id`) — der
-          // Erbe darf die alte Anfrage also beantworten. Verglichen dieses Gerät
-          // hier zusätzlich gegen den Gründer, den es beim Absenden gesehen hat,
-          // fiele genau diese Antwort still unter den Tisch und der Antragsteller
-          // bliebe für immer auf seiner Anfrage sitzen.
+          // WAS DIESER RIEGEL HÄLT — UND WAS NICHT (1297, gemessen in 1293b).
+          // Er ist gegen eine gefälschte Zusage das EINZIGE, was steht, nicht
+          // die zweite Reihe. Die Adressaten-Prüfung des Servers (1157) bewacht
+          // nur `/join-request/respond`; jeder Fremde kann ohne Anmeldung
+          // `inbox:<Kennung>` beitreten und einen beliebigen `join_response`-
+          // Rahmen schicken, den der Relay wörtlich durchreicht — am Endpunkt
+          // vorbei. Geprüft wird hier allein die Haus-Kennung. Wer also die
+          // Geräte-Kennung des Opfers kennt UND ein Haus, das dieses Gerät
+          // gerade angefragt hat, kommt durch: `reject` verbrennt die Marke
+          // (die echte Zusage fällt danach still unter den Tisch), `approve`
+          // legt das Haus mit Name, Beschreibung, Vorlage aus dem Rahmen und
+          // `msg.gruender_id` als Gründer an. Gründer-Kennung, Name,
+          // Beschreibung, Vorlage und das Fallen der Marke prüft niemand —
+          // Schritt 1297b macht das zu.
+          //
+          // Die Gründer-Kennung wird bewusst (noch) nicht gegen die beim
+          // Absenden gesehene verglichen: die Anfrage-Zeile wandert bei einer
+          // Gründer-Übergabe mit (`UPDATE join_requests SET gruender_id`), der
+          // Erbe darf die alte Anfrage also beantworten — mit dem Vergleich
+          // fiele seine Antwort still unter den Tisch. Der Preis dafür ist die
+          // Lücke oben.
           //
           // 1211: Beim Kind unter FSK 12 entsteht die Marke erst mit der
           // signierten Verwalter-Zustimmung — beim Server steht seine Anfrage
