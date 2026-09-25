@@ -17,9 +17,10 @@
 //
 // 997a erweitert den Vertrag: die AL-ID ist nicht mehr unveränderlich, sie ist
 // WECHSELBAR (POST /identity/change-al-id). Unverändert bleibt: es gibt zu jedem
-// Zeitpunkt genau EINE Konto-AL-ID, niemand kann sie frei wählen, und die alte
-// Nummer wird nie wieder vergeben (der Zähler läuft nur vorwärts) — sonst wären
-// AL-IDs handelbar. Was der Wechsel NICHT anlegt: eine Zuordnung alt→neu.
+// Zeitpunkt genau EINE Konto-AL-ID, niemand kann sie frei wählen, und der Zähler
+// zieht die alte Nummer nie wieder (er läuft nur vorwärts). Über den Wunsch-Weg
+// wird sie wieder frei — so gewollt (Aras, 1694h: kein Grabstein). Was der
+// Wechsel NICHT anlegt: eine Zuordnung alt→neu.
 //
 // 1000 zieht eine Untergrenze ein: der Zähler vergibt nur noch AL-IDs mit
 // mindestens FÜNF Zeichen (ab "AL-10000"). Alles darunter — AL-1 bis AL-ZZZZ — ist
