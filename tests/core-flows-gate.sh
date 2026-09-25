@@ -417,7 +417,7 @@ fi
 # HIER sterben — vor dem Install, der den Ordner erst anlegt. Beim Bauen einmal
 # gemessen und rot gesehen (Fall 4 der Probe).
 nm_speicher="$( { grep -oE '"?virtualStoreDir"?[[:space:]]*:[[:space:]]*"?[^",]+' node_modules/.modules.yaml 2>/dev/null \
-                  | head -1 | sed -E 's/.*:[[:space:]]*"?//'; } || true)"
+                  | sed -n 1p | sed -E 's/.*:[[:space:]]*"?//'; } || true)"
 if [ -n "$nm_speicher" ] && [ "$nm_speicher" != ".pnpm" ]; then
   echo "node_modules ist ENTFUEHRT: sein Speicher liegt in $nm_speicher statt in .pnpm."
   echo "  Ein fremder Ordner hat hier installiert; verschwindet er, zeigt jeder"
@@ -1025,7 +1025,7 @@ ensure_native_dep() {  # <ordner> <paket> <js-ausdruck, der das Modul WIRKLICH l
     return 0
   fi
   echo "→ $dir/node_modules: '$pkg' ist nicht benutzbar — installiere neu (npm ci) ..."
-  ( cd "$dir" && node -e "$probe" ) 2>&1 | sed 's/^/     /' | head -4 || true
+  ( cd "$dir" && node -e "$probe" ) 2>&1 | sed -n '1,4s/^/     /p' || true
   ( cd "$dir" && rm -rf node_modules && npm ci )
   # Nach dem Heilen noch einmal fragen. Ohne diese zweite Probe liefe ein
   # `npm ci`, das zwar durchlaeuft, aber wieder eine unpassende Binaerdatei
@@ -1035,7 +1035,7 @@ ensure_native_dep() {  # <ordner> <paket> <js-ausdruck, der das Modul WIRKLICH l
     echo ""
     echo "  ✗ $dir/node_modules: '$pkg' ist auch nach 'npm ci' nicht benutzbar."
     echo "    Meldung:"
-    ( cd "$dir" && node -e "$probe" ) 2>&1 | sed 's/^/      /' | head -6 || true
+    ( cd "$dir" && node -e "$probe" ) 2>&1 | sed -n '1,6s/^/      /p' || true
     echo "    Steht dort NODE_MODULE_VERSION, passt die gebaute Binaerdatei nicht zur"
     echo "    laufenden Node-Fassung — dann ist die Ursache oben in Phase 0 zu sehen"
     echo "    (tests/node-major-guard.sh)."
@@ -1120,6 +1120,15 @@ ensure_native_dep signaling-server better-sqlite3 'new (require("better-sqlite3"
 # Tabelle still zu ueberspringen. Eine uebersprungene Tabelle saehe aus wie eine
 # gepruefte.
 node signaling-server/account-export-scope-guard.mjs || phase0_rot $? $LINENO
+
+# NO PIPE INTO A READER THAT QUITS EARLY (1948). `a | grep -q x` or `a | head`
+# under pipefail turns red now and then for no reason: the reader leaves, the
+# writer gets SIGPIPE (141), and pipefail makes that the verdict of the chain.
+# Measured at CC 4 in 5000 and 4 in 10000, the replacement form 0 in 20000.
+# About a second, no network, no server; mechanism, pattern, replacement forms
+# and mutants stand in its head. Uncalled from 16.09 to 25.09 it let four new
+# sites in unseen — a guard nobody calls is decoration.
+bash tests/rohr-abbruch.sh || phase0_rot $? $LINENO
 
 # NO TEST FILE LIES UNDECIDED (1322d). Every runnable check under tests/
 # (*.smoke.mjs, *.spec.ts, *.sh, *.py) is run by this gate — an entry of
@@ -10269,7 +10278,6 @@ SMOKE_TESTS=(
 GATE_OUTSIDE=(
   "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
-  "tests/rohr-abbruch.sh|Guard against pipes into an early-exiting reader under pipefail; wiring it into Phase 0 is 1948d (open). Red at 1322d on three lines added since 16.09 (reported at 1948), so it cannot go in before 1948d fixes them."
   "tests/space-cloud-crypto.smoke.mjs|Rebuilds the SCv1 layout on raw ts-mls instead of loading src/app/lib/space-cloud-crypto.ts; comes back once it runs the real module (2359a)."
   "tests/alltag-wischen.spec.ts|Runtime: 84 s summed, 12 cases, local 1322b; room is found at cover sheet 2369. Was red 4 of 12 until 1322b: its mount never hid the boot splash (1841w), which took every touch; repaired, 12 of 12 green."
   "tests/bedienung-fsk.spec.ts|Runtime: 38 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
@@ -14841,9 +14849,9 @@ trap - EXIT
 # belegt hat, ist bis heute nicht ermittelt; die Spuren waren weg, als jemand
 # nachsah.
 if [ -s "$GATE_PLATZ_DATEI" ]; then
-  echo "   [platz] Phase 2: $(sed -n 's/^min_kb=//p' "$GATE_PLATZ_DATEI" | head -1) KB frei im Minimum" \
-       "($(sed -n 's/^proben=//p' "$GATE_PLATZ_DATEI" | head -1) Proben," \
-       "$(sed -n 's/^min_zeit=//p' "$GATE_PLATZ_DATEI" | head -1))"
+  echo "   [platz] Phase 2: $(sed -n '/^min_kb=/{s///p;q;}' "$GATE_PLATZ_DATEI") KB frei im Minimum" \
+       "($(sed -n '/^proben=/{s///p;q;}' "$GATE_PLATZ_DATEI") Proben," \
+       "$(sed -n '/^min_zeit=/{s///p;q;}' "$GATE_PLATZ_DATEI"))"
 else
   echo "   [platz] Phase 2: keine Messung — der Abtaster hat nichts hinterlassen."
 fi

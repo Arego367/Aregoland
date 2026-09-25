@@ -34,6 +34,7 @@
 #   befehl | grep -q x                ->  grep -q x <<<"$(befehl)"
 #   befehl | head -1                  ->  befehl | sed -n 1p
 #   befehl | head -20 | sed 's/^/  /' ->  befehl | sed -n '1,20s/^/  /p'
+#   befehl | head -c N | weiter       ->  befehl | { head -c N; cat >/dev/null; } | weiter
 # `sed -n` liest bis zum Ende, also bekommt links niemand SIGPIPE. Der
 # here-string wird von bash ganz geschrieben, BEVOR grep laeuft.
 #
@@ -95,6 +96,7 @@ GRUEN=(
   '  sed -n 1,20p <<<"$BAD_PORT_LINES"'
   "    printf '%s\\n' \"\$ausserhalb\" | sed -n '1,20s/^/    /p'"
   'a | sed -n 1p'
+  'a | { head -c 100; cat >/dev/null; } | b'
   'a | grep -c b'
   "a | grep -oE 'x-q'"
   'a | grep -v "^x"'
@@ -138,23 +140,15 @@ done
   echo "rohr-abbruch ROT: nur ${#SKRIPTE[@]} Skripte gefunden — die Suche greift ins Leere"; exit 1; }
 
 # ── Geduldete Stellen ────────────────────────────────────────────────────────
-# tests/core-flows-gate.sh war am 16.09.2026 von drei anderen Plaetzen belegt
-# (Deckblatt 1740, 1753, 1754) und durfte nicht angefasst werden. Geduldet wird
-# darum der INHALT dieser sechs Zeilen, nicht ihre Nummer — eine NEUE Stelle in
+# Leer. Wer hier eine Zeile eintraegt, duldet ihren INHALT, nicht ihre Nummer —
+# Form: "<datei><TAB><zeile ohne fuehrende Leerzeichen>". Eine NEUE Stelle in
 # derselben Datei faellt weiter auf.
 #
 # Die Liste loest sich selbst auf: ist eine Zeile repariert oder verschwunden,
 # geht dieser Lauf rot und verlangt, den Eintrag mitzuloeschen. Sonst bliebe
 # hier eine Duldung stehen, die nichts mehr duldet, und die naechste Stelle
 # rutscht unbemerkt darunter durch.
-AUSNAHMEN=(
-  "tests/core-flows-gate.sh	| head -1 | sed -E 's/.*:[[:space:]]*\"?//'; } || true)\""
-  "tests/core-flows-gate.sh	( cd \"\$dir\" && node -e \"\$probe\" ) 2>&1 | sed 's/^/     /' | head -4 || true"
-  "tests/core-flows-gate.sh	( cd \"\$dir\" && node -e \"\$probe\" ) 2>&1 | sed 's/^/      /' | head -6 || true"
-  "tests/core-flows-gate.sh	echo \"   [platz] Phase 2: \$(sed -n 's/^min_kb=//p' \"\$GATE_PLATZ_DATEI\" | head -1) KB frei im Minimum\" \\"
-  "tests/core-flows-gate.sh	\"(\$(sed -n 's/^proben=//p' \"\$GATE_PLATZ_DATEI\" | head -1) Proben,\" \\"
-  "tests/core-flows-gate.sh	\"\$(sed -n 's/^min_zeit=//p' \"\$GATE_PLATZ_DATEI\" | head -1))\""
-)
+AUSNAHMEN=()
 
 treffer="$(grep -nE "$MUSTER" "${SKRIPTE[@]}" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)"
 
@@ -192,4 +186,4 @@ done
   printf '%s' "$uebrig"
   exit 1; }
 
-echo "rohr-abbruch gruen: Mechanismus belegt, Muster geprueft, ${#SKRIPTE[@]} Skripte, ${#AUSNAHMEN[@]} geduldete Stellen (tests/core-flows-gate.sh, siehe Kopf)"
+echo "rohr-abbruch gruen: Mechanismus belegt, Muster geprueft, ${#SKRIPTE[@]} Skripte, ${#AUSNAHMEN[@]} geduldete Stellen"

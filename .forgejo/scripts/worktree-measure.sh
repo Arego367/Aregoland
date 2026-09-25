@@ -50,6 +50,6 @@ while IFS= read -r -d '' pfad; do
 done < "$liste"
 if [ -s "$liste" ]; then
   echo "arbeitsordner-diff $(git --no-optional-locks diff --no-renames --no-color HEAD 2>/dev/null \
-    | head -c "$DIFF_GRENZE" | base64 -w0)"
+    | { head -c "$DIFF_GRENZE"; cat >/dev/null; } | base64 -w0)"
 fi
 rm -f "$liste"

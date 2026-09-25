@@ -11,7 +11,7 @@ set -u
 for ziel in dev app; do
   d="/root/Aregoland/dist-$ziel"
   commit="$(tr -d '[:space:]' < "$d/build-commit.txt" 2>/dev/null || true)"
-  hash="$(sed -n 's/^ *"hash": *"\([0-9a-f]\{64\}\)".*/\1/p' "$d/version.json" 2>/dev/null | head -n 1)"
+  hash="$(sed -n 's/^ *"hash": *"\([0-9a-f]\{64\}\)".*/\1/p' "$d/version.json" 2>/dev/null | sed -n 1p)"
   echo "ausgeliefert ziel=$ziel commit=$commit hash=$hash"
   if [ -d "$d" ]; then
     ( cd "$d" && find . -type f ! -path './bundles/*' ! -name version.json ! -name build-run.txt -print0 \

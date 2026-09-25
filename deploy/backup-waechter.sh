@@ -173,7 +173,7 @@ pruefe_kopie() {
   rechte=$(stat -c '%a' "$K_IST")
   if [ "$soll" != "$ist" ]; then
     KOPIE_BEFUND="Inhalt weicht ab.\n- installiert: \`$K_IST\` sha256 \`$ist\`\n- Checkout: \`$K_SOLL\` sha256 \`$soll\`"
-    KOPIE_DIFF=$(diff -u "$K_IST" "$K_SOLL" | head -80)
+    KOPIE_DIFF=$(diff -u "$K_IST" "$K_SOLL" | sed -n 1,80p)
     return 1
   fi
   if [ "$besitzer" != "$K_BESITZER" ] || [ "$rechte" != "$K_RECHTE" ]; then

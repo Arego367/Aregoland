@@ -84,7 +84,7 @@ port_pruefen() {
 	ausgabe=$(sshd -T 2>&1)
 	echt=$(printf '%s\n' "$ausgabe" | awk '/^port /{print $2; exit}')
 	[ -n "$echt" ] || fehler "sshd -T liefert keinen Port. sshd sagt:
-$(printf '%s\n' "${ausgabe:-<keine Ausgabe>}" | head -5)"
+$(sed -n 1,5p <<<"${ausgabe:-<keine Ausgabe>}")"
 	datei=$(grep -oE 'tcp dport [0-9]+' "$NFT_DATEI" | awk '{print $3}' | sort -u)
 	[ -n "$datei" ] || fehler "in $NFT_DATEI steht keine 'tcp dport'-Regel"
 	if [ "$(printf '%s\n' "$datei" | wc -l)" -ne 1 ] || [ "$datei" != "$echt" ]; then
