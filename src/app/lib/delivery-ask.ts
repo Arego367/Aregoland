@@ -129,6 +129,13 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
  *
  * Jede Quelle hat dafür dieselbe Frist wie die Frage selbst: eine Warteschlange,
  * die nicht aufgeht (IndexedDB), hielte sonst jeden Nachsende-Weg des Raums an.
+ *
+ * Die Zuordnung prüft allein die SORTE (`haveKeyFor(c.kind)`) — nie, ob die
+ * Kennung zu dieser Sorte gehört. Meldet eine Quelle eine fremde Kennung unter
+ * geliehener Sorte (etwa die Quittungs-Kennung der Geräte-Liste unter
+ * `message`), geht sie glatt durch: der Empfänger quittiert sie, und was
+ * dahinter hängt, gilt als angekommen, ohne es zu sein (**P16**). Eine Quelle
+ * meldet darum nur Kennungen ihrer eigenen Sorte (1583bj).
  */
 export async function collectAskItems(roomId: string): Promise<HaveItem[]> {
   const out: HaveItem[] = [];
