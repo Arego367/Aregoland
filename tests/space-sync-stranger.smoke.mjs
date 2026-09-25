@@ -488,41 +488,89 @@ console.log("\n── eine Entscheidung, drei Fälle ──");
     "Nicht-Mitglied + gelistet → Gast-Positivliste");
 }
 
-// ── 10) Quelle: der zweite Weg läuft durch DIESELBE Funktion ────────────────
+// ── 10) Gefahren: der zweite Weg läuft durch DIESELBE Funktion ──────────────
 // Der handgebaute Antwort-Pfad auf `space_sync_request` liegt in einem
-// React-Hook und lässt sich nicht einzeln importieren — hier wird darum die
-// Quelle geprüft. Er ist der Weg, der historisch vom Original wegdriftet: eine
-// zweite, abgeschriebene Positivliste wäre die nächste Stelle, die beim nächsten
-// Feld vergessen wird.
-console.log("\n── Quelle: zweiter Antwort-Pfad ──");
+// React-Hook und lässt sich nicht einzeln importieren. Bis 2373 wurde darum nur
+// sein WORTLAUT geprüft — und ein eingeschobenes
+// `if (!forRequester) sendSpaceSync(msg.requester_id, payload)` ließ den vollen
+// Hausstand an jeden Fremden hinaus, während dieser Lauf grün blieb (1352h).
+// Jetzt wird `handleMessage` aus dem Listener geschnitten und GEFAHREN, mit den
+// echten Modulen, die er selbst importiert (`importsFor`). Gemessen wird, was
+// bei `sendSpaceSync` ankommt — und nicht, wie die Zeile davor heißt.
+// Und derselbe Zug für den EINEN Ausgang, `sendSpaceSyncTo`: ein
+// `if (!payload) return sendSpaceSync(recipientId, {})` wäre ein leerer
+// Hausstand beim Fremden, auf der Empfangsseite an mehreren Stellen ein
+// Löschbefehl.
+console.log("\n── Gefahren: zweiter Antwort-Pfad und der eine Ausgang ──");
 {
-  const inbox = src("src/app/hooks/use-inbox-listener.ts");
-  ok(/const forRequester = syncPayloadForRecipient\(/.test(inbox),
-    "Quelle: der Inbox-Responder ruft die gemeinsame Entscheidung");
-  // Bewusst NUR im Aufruf gesucht, nicht in der ganzen Datei: die von Hand
-  // gebaute Nutzlast 60 Zeilen darüber trägt dieselbe Zeile
-  // (`visibility: space.visibility ?? 'private'`). Ein unverankertes Muster
-  // wäre hier grün geblieben, während der Aufruf `'public'` fest verdrahtet —
-  // gemessen an einem Mutanten, der genau das tat.
-  const aufruf = (() => {
-    const i = inbox.indexOf("const forRequester = syncPayloadForRecipient(");
-    return i < 0 ? "" : inbox.slice(i, i + 300);
-  })();
-  ok(/visibility: space\.visibility\b/.test(aufruf) && !/visibility: '/.test(aufruf),
-    "Quelle: er gibt IHM die echte Listung des Hauses mit, keinen festen Wert");
-  ok(/if \(forRequester\) sendSpaceSync\(msg\.requester_id, forRequester\)/.test(inbox),
-    "Quelle: bei `null` wird geschwiegen statt leer gesendet");
-  ok(!/sendSpaceSync\(msg\.requester_id, payload\)/.test(inbox),
-    "Quelle: der ungefilterte Direktversand ist weg");
+  const { cut, drive, settle, importsFor } = await import("./harness/source-reader.mjs");
+  const LISTENER = "src/app/hooks/use-inbox-listener.ts";
+  const handler = cut(LISTENER, "handleMessage");
+  ok(!!handler.node, "Bühne: handleMessage ist aus dem Listener geschnitten");
+  const gesendet = [];
+  const scope = {
+    ...(await importsFor(LISTENER, [
+      "readLocal", "SPACES_KEY", "APPEARANCE_KEY", "loadSpaceImageRefs", "filterMembersForRecipient",
+      "memberBundleField", "isSpaceMemberDevice", "filterChannelsForRecipient", "filterPostsForRecipient",
+      "filterRoomsForRecipient", "loadTemplatesForSpace", "getTimetableEntriesBySpace", "getHolidaysBySpace",
+      "getConfigsBySpace", "normalizeFounderGoneAction", "SpaceVersionStore", "syncPayloadForRecipient",
+      "isSpaceDead", "currentSpaceRemoval", "admitInboxMessage",
+    ])),
+    sendSpaceSync: (an, nutzlast) => { gesendet.push({ an, nutzlast }); return Promise.resolve(); },
+  };
+  const lauf = handler.node ? drive(handler.text, scope, { name: LISTENER }) : null;
+  const anfrage = async (wer, haus) => {
+    const vorher = store.get("aregoland_spaces");
+    store.set("aregoland_spaces", JSON.stringify([haus]));
+    gesendet.length = 0;
+    try {
+      lauf?.value({ send() {}, close() {} },
+        { data: JSON.stringify({ type: "space_sync_request", requester_id: wer, space_id: SPACE_ID }) },
+        { senderDeviceId: wer });
+      await settle();
+    } finally { store.set("aregoland_spaces", vorher); }
+    return [...gesendet];
+  };
+  const geheim = ["Meier-Hoffmann", "Oma", "Lehrerzimmer", "Osterferien", "Wochendienst"];
+  const verrät = (x) => geheim.filter((w) => JSON.stringify(x ?? null).includes(w));
+
+  const privat = await anfrage(STRANGER, space);
+  ok(privat.length === 0,
+    `gefahren: ein Fremder bekommt vom nicht gelisteten Haus NICHTS, auch nichts Leeres (${privat.length} Sendung(en))`);
+  const gelistet = await anfrage(STRANGER, listedSpace);
+  ok(gelistet.length === 1 && gelistet[0].an === STRANGER && gelistet[0].nutzlast?.name === "Klasse 3b",
+    "gefahren: vom gelisteten Haus bekommt er genau eine Antwort — das Schaufenster");
+  ok(gelistet.length === 1 && !("timetableEntries" in gelistet[0].nutzlast) && verrät(gelistet[0].nutzlast).length === 0,
+    `gefahren: …ohne Stundenplan, Kind-Zeiten, Ferien, Vorlagen und interne Namen (verraten: ${gelistet.flatMap((g) => verrät(g.nutzlast)).join(", ") || "nichts"})`);
+  const lehrerin = await anfrage(TEACHER, space);
+  ok(lehrerin.length === 1 && Array.isArray(lehrerin[0].nutzlast?.timetableEntries)
+    && lehrerin[0].nutzlast.timetableEntries.some((e) => e.teacherName === "Frau Meier-Hoffmann"),
+    "Gegenprobe gefahren: ein Mitglied bekommt den vollen Hausstand — der Pfad läuft wirklich");
+
+  const aus = cut("src/app/lib/space-sync-send.ts", "sendSpaceSyncTo");
+  ok(!!aus.node, "Bühne: sendSpaceSyncTo ist geschnitten");
+  const ausgang = aus.node ? drive(aus.text, {
+    ...(await importsFor("src/app/lib/space-sync-send.ts", ["buildSyncPayload"])),
+    sendSpaceSync: (an, nutzlast) => { gesendet.push({ an, nutzlast }); return Promise.resolve(); },
+  }, { strict: true }) : null;
+  gesendet.length = 0;
+  await ausgang?.value(STRANGER, space);
+  ok(gesendet.length === 0, `gefahren: der eine Ausgang schweigt bei \`null\`, statt leer zu senden (${gesendet.length} Sendung(en))`);
+  gesendet.length = 0;
+  await ausgang?.value(TEACHER, space);
+  ok(gesendet.length === 1 && Array.isArray(gesendet[0].nutzlast?.timetableEntries),
+    "Gegenprobe gefahren: an ein Mitglied geht der Hausstand hinaus");
 }
 
 // ── 15) Quelle: kein Sende-Weg an der Entscheidung vorbei ───────────────────
 // `buildSyncPayload` gibt jetzt `SpaceSyncPayload | null` zurück. Das ist der
 // eigentliche Riegel: eine neue Sende-Stelle, die das Schweigen vergisst,
 // ÜBERSETZT NICHT. Damit das so bleibt, darf niemand den Rückgabewert direkt in
-// `sendSpaceSync` stecken — dafür gibt es `sendSpaceSyncTo`.
+// `sendSpaceSync` stecken — dafür gibt es `sendSpaceSyncTo`. Gelesen ohne
+// Kommentare (2373): eine erklärende Zeile ist kein Code.
 console.log("\n── Quelle: ein Ausgang für den Hausstand ──");
 {
+  const { code } = await import("./harness/source-reader.mjs");
   const dateien = [
     "src/app/components/SpacesScreen.tsx",
     "src/app/hooks/use-inbox-listener.ts",
@@ -530,16 +578,13 @@ console.log("\n── Quelle: ein Ausgang für den Hausstand ──");
     "src/app/lib/space-member-devices-sync.ts",
   ];
   for (const f of dateien) {
-    const t = src(f);
+    const t = code(f);
     ok(!/sendSpaceSync\([^)]*buildSyncPayload\(/.test(t),
       `Quelle: ${f} steckt keinen ungeprüften Payload direkt in sendSpaceSync`);
   }
-  const domain = src("src/app/lib/spaces-domain.ts");
+  const domain = code("src/app/lib/spaces-domain.ts");
   ok(/export function buildSyncPayload\(space: Space, recipientId\?: string\): SpaceSyncPayload \| null/.test(domain),
     "Quelle: der Rückgabetyp trägt das `null` — der Compiler hält das Netz");
-  const send = src("src/app/lib/space-sync-send.ts");
-  ok(/if \(!payload\) return Promise\.resolve\(\);/.test(send),
-    "Quelle: der eine Ausgang schweigt bei `null`, statt leer zu senden");
 }
 
 // ── 11) Quelle: Empfangsseite ersetzt nur bei anwesendem Feld ───────────────
@@ -548,7 +593,7 @@ console.log("\n── Quelle: ein Ausgang für den Hausstand ──");
 // Kind-Zeiten und Vorlagen abräumen.
 console.log("\n── Quelle: Empfangsseite ──");
 {
-  const inbox = src("src/app/hooks/use-inbox-listener.ts");
+  const inbox = (await import("./harness/source-reader.mjs")).code("src/app/hooks/use-inbox-listener.ts");
   ok(/if \(Array\.isArray\(msg\.taskTemplates\)\) \{\s*\n\s*replaceTaskTemplates/.test(inbox),
     "Quelle: Vorlagen nur bei anwesendem Feld ersetzen");
   ok(!/replaceTaskTemplates\(msg\.space_id, \[\]\)/.test(inbox),

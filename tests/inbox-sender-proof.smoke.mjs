@@ -51,6 +51,11 @@
 //   M2   Tabellen-Eintrag ohne Zweig im Listener               -> 5/5 rot  @ 1b
 //   M3   Riegel-Import und -Aufruf ganz ausgebaut              -> 5/5 rot  @ 2b
 //   M4   Riegel-Aufruf HINTER den ersten Zweig geschoben       -> 5/5 rot  @ 2c
+//   M15  Riegel-Zeile mit `// ` auskommentiert (2373)          -> rot  @ 2c, 2e
+//   M16  `void admitInboxMessage(…).pass;` statt der Abfrage    -> rot  @ 2c, 2e
+//   M17  Riegel in `if (false) { … }` gesteckt                  -> rot  @ 2c, 2e
+//   M18  lokale Attrappe `const admitInboxMessage = () => ({ pass: true })`
+//        vor dem Riegel (Wortlaut und Form stehen)             -> rot  @ 2e
 //   M5   unbekannter Typ kommt durch                           -> 5/5 rot  @ 3a
 //   M6   Nicht-Text als Typ kommt durch                        -> 5/5 rot  @ 3c
 //   M7   `attested` ohne beglaubigten Absender kommt durch     -> 5/5 rot  @ 4a
@@ -82,6 +87,7 @@
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
+import { ts, parse, code, cut, drive, spy, settle, findAll, guardsIn, isLive, lineOf } from './harness/source-reader.mjs';
 import {
   INBOX_SENDER_PROOF,
   admitInboxMessage,
@@ -90,7 +96,8 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LISTENER = resolve(__dirname, '../src/app/hooks/use-inbox-listener.ts');
-const quelle = readFileSync(LISTENER, 'utf8');
+// Ohne Kommentare: ein auskommentierter Zweig ist kein Zweig (2373).
+const quelle = code(LISTENER);
 
 let rot = 0;
 const gefallen = [];
@@ -132,31 +139,82 @@ halt('1b kein Eintrag ohne Zweig', ohneZweig.length === 0,
 // Modul importiert und es vor dem ersten Zweig aufruft. Eine durchgehende
 // Umbenennung von Datei und Funktion zieht diesen Lauf damit mit, statt ihn
 // falsch rot zu machen; ein Eintippen des Namens taete das nicht.
+//
+// 2373: Bis hier stand der Riegel nur als WORTLAUT fest (`indexOf` ueber die
+// rohe Datei). Ein `// ` davor oder `void admitInboxMessage(…)` statt der
+// Abfrage liess jeden Rahmen ungeprueft durch alle Zweige, und der Lauf blieb
+// gruen (1352h). Jetzt wird `handleMessage` aus dem Listener GESCHNITTEN und
+// GEFAHREN (2d-2g): mit dem echten Riegel, und jeder andere Name, den der
+// Handler anfasst, wird mitgeschrieben. Ein abgewiesener Rahmen darf ausser dem
+// Riegel NICHTS beruehren. Und damit „nichts beruehrt" etwas heisst, muss
+// derselbe Rahmen mit Beglaubigung sehr wohl in seinen Zweig laufen (2f).
 const selbst = readFileSync(fileURLToPath(import.meta.url), 'utf8');
 const meinImport = selbst.match(/from\s*'\.\.\/src\/app\/lib\/([a-z0-9-]+)\.ts'/);
 halt('2a dieser Lauf kennt sein eigenes Modul', !!meinImport,
   'die eigene Import-Zeile ist nicht lesbar — ohne sie misst Abschnitt 2 nichts, statt etwas Falsches zu messen');
 
 const modulName = meinImport ? meinImport[1] : '\u0000kein-modul';
-const importZeile = quelle.match(
-  new RegExp(String.raw`import\s*\{([^}]*)\}\s*from\s*["'][^"']*` + modulName + String.raw`["']`),
-);
-halt('2b der Listener importiert dasselbe Modul', !!importZeile,
+const riegelModul = meinImport ? await import(`../src/app/lib/${modulName}.ts`) : {};
+const importDekl = parse(LISTENER).statements.find((s) => ts.isImportDeclaration(s)
+  && new RegExp(`(^|/)${modulName}$`).test(s.moduleSpecifier.text));
+halt('2b der Listener importiert dasselbe Modul', !!importDekl,
   `keine Import-Zeile aus \`${modulName}\` in use-inbox-listener.ts — ohne sie kann die Tabelle nichts halten`);
 
-const riegelNamen = importZeile
-  ? importZeile[1].split(',').map((s) => s.trim().split(/\s+as\s+/).pop().trim()).filter(Boolean)
-  : [];
-const handlerAb = quelle.indexOf('const handleMessage =');
-const ersterZweig = quelle.indexOf('msg.type ===', handlerAb);
-const aufrufe = riegelNamen
-  .map((n) => quelle.indexOf(`${n}(`, handlerAb))
-  .filter((i) => i > handlerAb);
-const ersterAufruf = aufrufe.length ? Math.min(...aufrufe) : -1;
+// Lokaler Name -> exportierter Name (ein `x as y` im Import zaehlt mit).
+const riegel = new Map(
+  (importDekl?.importClause?.namedBindings?.elements ?? [])
+    .filter((e) => !e.isTypeOnly)
+    .map((e) => [e.name.text, (e.propertyName ?? e.name).text]),
+);
+const handler = cut(LISTENER, 'handleMessage');
+halt('2c-0 handleMessage ist geschnitten', !!handler.node && handler.node.parameters.length === 3,
+  'der Handler ist im Listener nicht zu finden (oder hat nicht mehr ws, e, auth) — ohne ihn misst 2c-2g nichts');
 
+// Die FORM: `if (!<riegel>(…).pass) return;`, auf einem Weg, der laeuft, und
+// vor dem ersten `msg.type`-Zweig. Ein Kommentar, ein `if (false)` davor, ein
+// `return` darueber oder ein Aufruf ohne Abfrage ist keine Form.
+const ersterZweigKnoten = handler.node
+  ? findAll(handler.node, (n) => ts.isIfStatement(n) && /\bmsg\.type\b/.test(n.expression.getText()))[0]
+  : undefined;
+const formRiegel = handler.node
+  ? guardsIn(handler.node, (n) => riegel.has(n), { prop: 'pass' }).filter((g) => isLive(g, handler.node))
+  : [];
 halt('2c der Riegel laeuft vor dem ersten Zweig',
-  handlerAb > 0 && ersterZweig > 0 && ersterAufruf > 0 && ersterAufruf < ersterZweig,
-  `Riegel-Aufruf bei ${ersterAufruf}, erster msg.type-Zweig bei ${ersterZweig} — ein Riegel hinter dem ersten Zweig haelt genau die Zweige nicht, die vor ihm stehen`);
+  !!ersterZweigKnoten && formRiegel.some((g) => g.getStart() < ersterZweigKnoten.getStart()),
+  `kein lebender \`if (!<Riegel>(…).pass) return;\` vor dem ersten msg.type-Zweig (Zeile ${ersterZweigKnoten ? lineOf(ersterZweigKnoten) : '-'}) — ein Riegel hinter dem ersten Zweig haelt genau die Zweige nicht, die vor ihm stehen`);
+
+// Gefahren. Der Riegel ist der ECHTE, unter seinem Namen im Listener; alles
+// andere, was der Handler anfasst, ist eine mitschreibende Attrappe.
+const log = [];
+const scope = {};
+for (const [lokal, export_] of riegel) {
+  if (typeof riegelModul[export_] === 'function') scope[lokal] = spy(lokal, riegelModul[export_], log);
+}
+const lauf = handler.node ? drive(handler.text, scope, { log, name: LISTENER }) : null;
+const fahre = async (typ, auth) => {
+  lauf.reset();
+  try { lauf.value({ send() {}, close() {} }, { data: JSON.stringify({ type: typ, payload: 'e30', profile: {}, child_id: 'AC-XX-XX-XX-02', from: 'AC-XX-XX-XX-01', requester_id: 'AC-XX-XX-XX-01', space_id: 'S1' }) }, auth); } catch { /* der Handler faengt selbst */ }
+  await settle();
+  return lauf.touched().filter((n) => !riegel.has(n));
+};
+const abgewiesen = [...eintraege].filter((t) => admitInboxMessage(t).pass === false);
+halt('2d es gibt abgewiesene Typen zu fahren', abgewiesen.length >= 3,
+  `nur ${abgewiesen.length} Typen werden ohne Nachweis abgewiesen — dann misst 2e nichts`);
+for (const t of abgewiesen) {
+  const ohne = lauf ? await fahre(t, undefined) : ['kein Handler'];
+  const mitAbsender = lauf ? await fahre(t, { senderDeviceId: 'AC-XX-XX-XX-01' }) : ['kein Handler'];
+  const wieDerRiegel = admitInboxMessage(t, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass;
+  halt(`2e ${t} ohne Nachweis beruehrt nichts`, ohne.length === 0 && (wieDerRiegel || mitAbsender.length === 0),
+    `der abgewiesene Rahmen lief weiter und fasste an: ${[...new Set([...ohne, ...(wieDerRiegel ? [] : mitAbsender)])].join(', ')} — der Riegel steht nicht im Weg (S17)`);
+  const mit = lauf ? await fahre(t, { serverFrame: true, senderDeviceId: 'AC-XX-XX-XX-01' }) : [];
+  halt(`2f ${t} MIT Nachweis laeuft in seinen Zweig`, mit.length > 0,
+    'derselbe Rahmen mit Beglaubigung fasst nichts an — dann misst 2e nur, dass der Handler gar nicht laeuft');
+}
+{
+  const unbekannt = lauf ? await fahre('irgendein_neuer_zweig_1301', { serverFrame: true, senderDeviceId: 'AC-XX-XX-XX-01' }) : ['kein Handler'];
+  halt('2g ein Typ ohne Eintrag beruehrt nichts, auch beglaubigt', unbekannt.length === 0,
+    `ein unbekannter Typ fasste an: ${unbekannt.join(', ')}`);
+}
 
 // ── Abschnitt 3: Ein Typ ohne Eintrag laeuft nicht (S12) ────────────────────
 // Das ist der Kern: nicht „verboten", sondern unmoeglich. Der Name unten ist

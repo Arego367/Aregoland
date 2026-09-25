@@ -1220,8 +1220,11 @@ SMOKE_TESTS=(
   # eine Testzeile lief, und die rote Meldung zeigt auf die falsche Datei. Genau so
   # lag der Deploy fest, als `spaces-domain` neu auf `app-helpers`/`crypto` zeigte
   # und damit die Push-Module in `space-access-notify.smoke.mjs` zog.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/signal/base-url.ts signalingBaseUrl: line `if (typeof window ===
+  #   'undefined' || !window.location) return '';` commented out -> RED
+  #   `signal/push-wakeup.ts laedt ohne Fenster - window is not defined` (+
+  #   guardian-targets, web-push, reminder-sync, space-access-notify)
   tests/module-load-no-window.smoke.mjs
   # GLEICH DANACH, aus demselben Grund eine Ebene tiefer: misst dieser Lauf
   #        ueberhaupt den EIGENEN Code? Ein Playwright-Lauf darf nie auf dem
@@ -1242,8 +1245,11 @@ SMOKE_TESTS=(
   #        entfernt; env ersetzt statt ergaenzt (PATH weg); dem Kind den
   #        Menschen-Port gesagt; baseURL zurueck auf den Menschen-Port. Der
   #        sechste — alles durchgehend umbenannt — blieb absichtlich gruen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when dev-server.ts
+  #   testDevServerPort(): inserted `return devServerPort(root);` before `return
+  #   portOverride() ?? derivedPort(root);` (test port = shared human port 5173 in
+  #   a main checkout) -> 5 checks FEHLT incl. 'zwei Checkouts bekommen NIE
+  #   denselben Playwright-Port'.
   tests/dev-server-port.smoke.mjs
   # KATALOG-REGEL 1 (FSK-Stufen): wer die Stufe nicht hat, sieht die Funktion GAR
   #        NICHT — kein gesperrter Knopf, kein ausgegrautes Feld, kein Hinweistext.
@@ -1256,9 +1262,10 @@ SMOKE_TESTS=(
   #        Eintragen (beide rot, danach zurueckgedreht): Text „erst ab 18 Jahren"
   #        in de.json eingeschleust -> A rot; `disabled={!canCreateProfile}`
   #        wiederhergestellt -> B rot.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h). Test file changed since
-  #   (1400a,1714er,1714gw,1714v,2011ah), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/i18n/locales/de.json: `"tapToOpen": "Antippen
+  #   zum Öffnen"` changed to `"Antippen zum Öffnen – erst ab 18 Jahren
+  #   verfügbar"` -> ✗ common.tapToOpen (section A)
   tests/fsk-no-age-hints.smoke.mjs
   # VERWALTER-BESTAETIGUNG beim Verknuepfen (1353d): Die Bitte eines Kindes reist
   #        ueber den BLINDEN Inbox-Relay — in `inbox:<id>` kann jeder schreiben,
@@ -1307,8 +1314,10 @@ SMOKE_TESTS=(
   #        falscher Uhr im Kreis (neuer Code, gleiche Uhr, gleiche Meldung) — und
   #        der Uhr-Fall ist als einziger NICHT endgueltig, die Bitte bleibt stehen.
   #        Gemessen: beide wieder zusammengelegt -> 1 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/child-link-requests.ts acceptIncomingChildLinkRequest: `if
+  #   (!await isKeySelfCertifying(childId, jwk)) return false;` (l.160) commented
+  #   out -> FAIL '2 fremder Schlüssel unter fremder Kennung → verworfen'.
   tests/child-link-request-gate.smoke.mjs
   # DER EINMAL-TEIL AM VOLLEN SPEICHER (1589) — die Schwester des Eintrags
   #        darueber, und der Fall, den Aras als „Nun versuche ich es zu scannen
@@ -1333,8 +1342,10 @@ SMOKE_TESTS=(
   #        Laeufe: heil 10x gruen; Mutant `readLocal` -> 10x rot, GENAU C2;
   #        Mutant `stored: true` fest -> 10x rot, GENAU B1+C1. Zwei Mutanten,
   #        drei verschiedene Halte.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/child-link-tickets.ts issueChildLinkTicket: `return { ticket,
+  #   stored: true };` inserted before l.193 `return { ticket, stored };` (write
+  #   result dropped again) -> FAIL exactly B1 + C1.
   tests/child-link-ticket-speicher.smoke.mjs
   # AUSWAHL-LISTEN, die der Nutzer selbst fuellt (0 App Module.md 0.1.32,
   #        "Waehlen und Verwalten trennen"): die Dauer-Vorschlaege am Termin sind
@@ -1344,17 +1355,26 @@ SMOKE_TESTS=(
   #        andere nicht sieht, faellt das beim Klicken nie auf. Reine Kern-Logik,
   #        kein Browser -> unter 1 s. Gegenprobe vor dem Eintragen: try/catch beim
   #        Lesen entfernt -> Test wirft, zurueckgedreht -> gruen.
-  # Proof (1352, measured 2026-08-25): red when lib/duration-presets.ts: `return
-  #   typeof mins === "number" && Number.isFinite(mins) && mins >= 1 && mins <=
-  #   1440…` switched off. Test file changed since (2011ah), not re-measured
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/duration-presets.ts isValidDurationMinutes(): inserted `return
+  #   true;` before `return typeof mins === "number" && Number.isFinite(mins) &&
+  #   mins >= 1 && mins <= 1440;` -> AssertionError 'ungültige Werte landen nicht
+  #   im Speicher'.
   tests/duration-presets.smoke.mjs
   # VIDEO PICKEN (2067): Gruppen-Chat und Momente. Der Chat bot kein video/*
   #        an, und ein Video mit leerem MIME (Android-Picker) fiel in den Foto-
   #        Zweig. Kein Browser -> unter 1 s. Gegenprobe: video/* aus accept
   #        entfernt -> rot; Endungs-Rueckfall abgeschaltet -> rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/picked-file-type.ts: in pickedFileMime `return file.type;`
+  #   prepended before `const ext = /\.([a-z0-9]+)$/i.exec(...)` (extension
+  #   fallback off) -> red AssertionError '' vs 'video/mp4' (first extension
+  #   assert) Not held: Pick-site wiring through withPickedFileMime is regex-only
+  #   and matches comments, so the MIME fix can be dropped at any pick site.
+  #   Green: src/app/components/ChatScreen.tsx:2172 `const file =
+  #   withPickedFileMime(picked);` -> `const file = picked; //
+  #   withPickedFileMime(picked);` (same at KreisScreen.tsx:5137,
+  #   SpacesScreen.tsx:7514). Rebuild: 2373c.
   tests/picked-file-type.smoke.mjs
   # UEBERTRAGUNGS-SCHLEUSE (894, 0 App Module.md 0.21): die EINE Stelle, die
   #        entscheidet, welche laufende Uebertragung als Naechstes ein Stueck
@@ -1403,8 +1423,14 @@ SMOKE_TESTS=(
   #        wird erneut versucht" rot; Nachlauf bei jedem Wechsel neu aufgezogen
   #        -> „Nachlauf steht schon" rot; Unterdrueckung ganz weg (alter Zustand)
   #        -> „derselbe Satz kurz danach" + „20 weitere Wechsel" rot.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/reminder-sync.ts: in shouldPostReminders inserted `return true;`
+  #   before `if (opts.lastSent === null) return true;` (line 202), switching off
+  #   the sent-set memory -> red ('20 weitere Wechsel → immer noch EIN Netz-Aufruf
+  #   (waren 21)' + 'derselbe Satz kurz danach') Not held: The minimum pause is
+  #   proven only on pure planImmediateSync, not its wiring, so every hidden
+  #   switch can sync at once. Green: src/app/hooks/use-push-routing.ts:80 insert
+  #   `doSync(); return;` at the top of syncNowOrTrailing. Rebuild: 2373c.
   tests/reminder-sync-storm.smoke.mjs
   # ERSATZ-BLOCK: DIE RECHNUNG DAHINTER (5.10.3, Deckblatt 1064) — an EINER
   #        Stelle wird entschieden, ob an einem Urlaubs-Tag ein Loch klafft oder
@@ -1441,9 +1467,16 @@ SMOKE_TESTS=(
   #        Warteschlange der Raum-Aufgaben aus dem Raeumen genommen -> drei
   #        Punkte rot; sie schluesselweise statt eintragsweise geloescht (der
   #        naive Fix) -> "die des anderen Hauses im SELBEN Paar-Raum" rot.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h). Test file changed since (1520), not re-measured
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-removal.ts: in verifySpaceRemoval, inserted `return true;`
+  #   before `return verifyStoredAccountKeyChain({ senderDeviceId: r.remover_id,
+  #   …` (line 221), i.e. the account signature of the removal notice is no longer
+  #   checked -> 'verbogener Zeitpunkt bricht die Unterschrift', 'ohne
+  #   Unterschrift → ab', 'unsignierte Mitteilung → nichts passiert', … Not held:
+  #   Purging the raw folder-key cache is regex-only and unobservable in node, so
+  #   the purge call can be made dead. Green: src/app/lib/space-purge.ts:480
+  #   insert `if (!spaceId)` before `try { await
+  #   forgetFolderKeysForSpace(spaceId); } ...`. Rebuild: 2373c.
   tests/space-removal.smoke.mjs
   # GRUENDER-ANKER SCHLUCKT NICHTS MEHR (6.112, Deckblatt 1525 Schritt B) — der
   #        Anker (`POST /spaces/:id/subscription`) ist der EINE Aufruf, mit dem
@@ -1488,8 +1521,12 @@ SMOKE_TESTS=(
   #        nicht -> 2; Topf haelt nur EINEN Eintrag -> 5; `read()` liest roh am
   #        `localStorage` -> 1; `clearSpaceAnchorFailure` aus `space-purge.ts`
   #        raus -> 1; `melden()` schweigt -> 2. Kein toter Mutant.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-api.ts: in initSpaceSubscription: the `if (!res.ok)`
+  #   branch's `noteSpaceAnchorFailure(spaceId, spaceName, reason, res.status,
+  #   code ?? undefined);` commented out -> 9 own asserts red (every 4xx/5xx case
+  #   + full-storage case); second bolt: the `if (typeof json.gruender_id ===
+  #   'string' && json.gruender_id !== gruenderId) { ... }` block …
   tests/haus-anker-gescheitert.smoke.mjs
   # HAUS-KENNUNG BINDET AN IHREN GRUENDER (6.113, Deckblatt 1525 Schritt C) — fuer
   #        ein Haus, von dem der Server noch nie gehoert hatte, wurde der ERSTE
@@ -1526,8 +1563,12 @@ SMOKE_TESTS=(
   #        hat eine echte Luecke gezeigt: es fehlte die Pruefung, dass der Server
   #        die volle BREITE verlangt (eine Kennung mit kurzem Zufall und richtigem
   #        Marker zeigt auf ihren Gruender und ist trotzdem aufzaehlbar).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js: in the POST /spaces/:id/subscription (anchor)
+  #   handler: the block `if (!bekannterGruender && !spaceIdBindsTo(spaceId,
+  #   gruender_id)) { res.writeHead(403 ...); ... 'kennung_ohne_bindung' ...;
+  #   return; }` commented out -> 8 own asserts red (timestamp form / free id /
+  #   short rand / batch of 20 / foreign-bound id all accepted, AL-H …
   tests/haus-kennung-bindung.smoke.mjs
   # GRUPPE ENTFERNEN LAESST NICHTS LIEGEN (11.26, Deckblatt 1188) — eine Gruppe
   #        zu entfernen heisst: sie geht bei MIR weg, auf allen meinen Geraeten.
@@ -1548,9 +1589,15 @@ SMOKE_TESTS=(
   #        Browser (~0,5 s). Gegenprobe vor dem Eintragen: den Pinnwand-Griff aus
   #        purgeGroupContentLocal entfernt -> drei Punkte rot, zurueckgedreht
   #        gruen.
-  # Proof (1352, measured 2026-08-25): red when group-teardown.ts:
-  #   removeGroupPinboardLocal commented out. Test file changed since
-  #   (1484a,1599a,1655b), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-teardown.ts: purgeGroupContentLocal line 64
+  #   `removeGroupPinboardLocal(groupId);` commented out -> RED 3 fail (Pinnwand
+  #   weg, wartende Pinnwand weg, raeumt auch ohne Stammdaten) Not held: Clearing
+  #   of the group chat-message outbox on leave is unguarded because the test
+  #   never seeds a pending group chat message. Green:
+  #   src/app/lib/group-teardown.ts:191 comment out `void
+  #   removeGroupPendingLocal(groupId);` in forgetGroupQueuesLocal (56/56 green).
+  #   Rebuild: 2373c.
   tests/group-teardown.smoke.mjs
   # KREIS-AUSTRITT RAEUMT DIE PAAR-RAUM-WARTESCHLANGEN (1875f) — eine
   # Warteschlange endet mit der Beziehung, der sie dient. Ein Kreis-Beitrag
@@ -1568,8 +1615,15 @@ SMOKE_TESTS=(
   # -> 3 rot; Haken zurueck auf purgeGroupContentLocal -> 5 rot; Kreis-Text aller
   # Kreise geraeumt -> 3 rot; Ereignisse nach dem Einreihen des left geraeumt ->
   # 1 rot; jeder Momente-Rueckzug geraeumt -> 3 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-teardown.ts removeGroupForMe:
+  #   `forgetGroupQueuesLocal(groupId);` (l.177) commented out -> FAIL '1:
+  #   Austritt → kreisText / kreisDatei / momente wartet nicht mehr' (3) Not held:
+  #   Claim 6 (the move path does not clear circle queues) is checked only as text
+  #   on purgeGroupContentLocal's body, so clearing one call deeper is missed.
+  #   Green: src/app/lib/chats.ts:1488 insert `void
+  #   removeGroupPendingLocal(roomId);` in clearChatLocal (reached from
+  #   purgeGroupContentLocal and group-move.ts). Rebuild: 2373c.
   tests/circle-exit-queues.smoke.mjs
   # DER AUSTRITT VERLAESST DAS GERAET (11.26/11.38, Deckblatt 1484) — „Gruppe
   #        entfernen" raeumte sauber auf und schickte NICHTS. Niemand in der
@@ -1621,8 +1675,12 @@ SMOKE_TESTS=(
   #        nicht Erreichte werden nicht geparkt -> 1 rot; Einladung ohne
   #        Mitgliederliste -> 1 rot; Fanout-Funktion `async` -> 3 rot; Huelle in
   #        `App.tsx` wieder `async` mit `await` davor -> 1 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-fanout.ts: sendGroupEventToMembers line 92 `return
+  #   deliverGroupEvent(me, groupId, partial, recipients, dispatch);` replaced by
+  #   `return Promise.resolve().then(() => deliverGroupEvent(me, groupId, partial,
+  #   buildGroupRecipients(me.deviceId, loadGroupMembers(groupId)), dispatch));`
+  #   (recipients read after a tick = pre-1484 order) -> 12 …
   tests/group-leave-fanout.smoke.mjs
   # BEREICHS-SCHALTER + MEINE REIHENFOLGE (11.17 / 1325): der Speicher-Kern
   #        hinter der Gruppen-Karte — welche Bereiche sie zeigt (an ODER mit
@@ -1649,8 +1707,11 @@ SMOKE_TESTS=(
   #        `visibleGroupAreas` wieder auf `GROUP_AREA_KEYS` -> 2 rot; den
   #        Standard doch speichern -> 1 rot; `removeGroupAreaState` raeumt die
   #        Reihenfolge nicht mehr -> 2 rot. Im heilen Zustand 42 ok, 0 fail.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-areas.ts groupAreaOrder(): inserted `return stored;`
+  #   before `return [...stored, ...GROUP_AREA_KEYS.filter((k) => !seen.has(k))];`
+  #   (canonical append gone) -> 5 FAIL incl. 'alle Bereiche bleiben in der
+  #   Liste', 'der Rest folgt kanonisch'.
   tests/group-areas.smoke.mjs
   # STUNDENPLAN JE GRUPPE (11.28): Ein Plan je Kind, geteilt mit der Gruppe —
   #        Zeitraster + Eintraege in EINEM P2P-Paket, gemerged pro Feld, pro
@@ -1708,8 +1769,11 @@ SMOKE_TESTS=(
   #        und nie im Fanout (**P9**) — es gehoert dem, der es setzt, und
   #        niemandem sonst. Geprueft wird beides einzeln, der gespeicherte Plan
   #        UND was `announceTimetablePlan` traegt.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-timetable.ts: mergeIncomingTimetablePlan: inserted
+  #   `lessons.set(l.id, l); continue;` before line 954 `if (!cur || (l.updatedAt
+  #   ?? "") > (cur.updatedAt ?? "")) lessons.set(l.id, l);` (entry LWW bypassed)
+  #   -> RED 'apply: aelterer Eintrag verliert'.
   tests/group-timetable.smoke.mjs
   # PC-APP IM HINTERGRUND (5.7 / 0.13): Die zwei Schalter („mit dem PC starten",
   #        „X schiebt in den Hintergrund") leben an ZWEI Stellen — Oberflaeche
@@ -1749,9 +1813,12 @@ SMOKE_TESTS=(
   #        auf. Der Test prueft jeden gebauten Verweis gegen die echte Anleitung.
   #        Gegenprobe vor dem Eintragen: erfundenes Kapitel im Verweis -> rot,
   #        Touch-Ziel entfernt -> rot, zurueckgedreht -> gruen.
-  # Proof (1352, measured 2026-08-25): red when src/i18n/lookup.ts: `if (dot ===
-  #   -1) return node;` switched off. Test file changed since
-  #   (1714kn,1714kp,2011ah), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/components/HelpLink.tsx: `if (!onOpenHelp) return null;` commented
+  #   out -> red 'ohne onOpenHelp zeigt der Verweis nichts an (kein toter Knopf)';
+  #   also FormattedText.tsx BlockView `const id = anchors ? sectionAnchor(...)`
+  #   with `anchors` -> `true` -> red 'sonst KEINE Marken'; HelpLink
+  #   `useState(false)` -> `useState(true)` -> red 'Kurz-Antwort startet …
   tests/help-link.smoke.mjs
   # MANUAL TARGETS OF THE TEST RUNS (1813): headings and `kapitel-…` anchors
   #        that a test source types out literally (help-link-jump, the
@@ -1834,8 +1901,16 @@ SMOKE_TESTS=(
   #        prueft er mit.
   #        Gegenprobe: eine getrackte *.generated.* ohne Eintrag -> rot (auf dem
   #        Bau-Server gemessen, Node v22.23.2).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — scripts/erzeugte-dateien.json: entry
+  #   `"erzeugnis": "src/i18n/locales.generated.ts"` renamed to
+  #   `locales.generatedX.ts` (tracked generated file now unregistered) -> FAIL
+  #   'jede eingecheckte *.generated.* steht in scripts/erzeugte-dateien.json —
+  #   nicht eingetragen: src/i18n/locales.generated.ts'. Not held: 'The guard runs
+  #   in the deploy gate' is a plain gate.includes(path) check, so a guard
+  #   commented out of the gate list goes unnoticed. Green:
+  #   tests/core-flows-gate.sh:1770 `tests/bedienung-index-aktuell.smoke.mjs` ->
+  #   `# tests/bedienung-index-aktuell.smoke.mjs`. Rebuild: 2373c.
   tests/erzeugte-dateien-registriert.smoke.mjs
   # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb) — `aregoland.eu/al-id-regeln`.
   #        Der Link, der bei Startnext unter jedem der fuenf Dankeschoens steht:
@@ -1859,8 +1934,14 @@ SMOKE_TESTS=(
   #        `alIdRegelnSeitePlugin()` in der ganzen Datei und traf die
   #        Funktionsdefinition statt den Listen-Eintrag — der Vergleich war
   #        immer wahr. Sie sieht jetzt nur die Plugin-Liste an.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   signaling-server/server.js: slug reservation switched off with wording kept:
+  #   the entry `'al-id-regeln',` in `const RESERVED_URL_SLUGS = new Set([`
+  #   (server.js line 1327) commented out (`// 'al-id-regeln',`) -> GREEN (test
+  #   only checks the substring `'al-id-regeln'` before the first `]`). Same for
+  #   the build: `alIdRegelnSeitePlugin(),` in the vite plugin list … Rebuild:
+  #   2373b.
   tests/al-id-regeln-seite.smoke.mjs
   # NUTZUNGSBEDINGUNGEN (1718, DSA Art. 14) — in der Hilfe der App UND
   #        erzeugt unter `aregoland.eu/nutzungsbedingungen`. Beide Fassungen
@@ -1875,8 +1956,13 @@ SMOKE_TESTS=(
   #        -> rot; try_files in aregoland.conf verbogen -> rot; aus
   #        SHADOWED_URL_SLUGS raus -> rot; <i> statt <b> in de.json -> rot.
   #        Heiler Stand 29 von 29 gruen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   vite.config.ts: in the plugins list `nutzungsbedingungenSeitePlugin(),`
+  #   commented out with `// ` (the page is no longer generated) -> GREEN;
+  #   likewise signaling-server/server.js SHADOWED_URL_SLUGS line `'al-id-regeln',
+  #   'nutzungsbedingungen',` commented -> GREEN; deploy/nginx/aregoland.conf only
+  #   the first `location = /nutzungsbedingungen {` … Rebuild: 2373b.
   tests/nutzungsbedingungen-seite.smoke.mjs
   # PREIS-AUSSAGEN (Grundsatz P15, seit 1290): Aregoland wird VERKAUFT — ein
   #        Preis in Euro ist richtig und wird nicht mehr beanstandet. Der Test
@@ -1904,10 +1990,11 @@ SMOKE_TESTS=(
   #        Zusicherungen, nicht auf Namen) und sechs erlaubte Saetze
   #        ("Menschen und Geld kosten nichts", "Ein Monat kostet 1 EUR",
   #        "1 Punkt pro Aufgabe") — beide 0 von 5 rot.
-  # Proof (1352, measured 2026-08-25): red on the wording, and here the wording
-  #   is the claim — pay-status.ts: PAY_ENFORCEMENT_ENABLED no longer literally
-  #   `false`. Test file changed since (1290c,1790h,1793a), not re-measured
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/i18n/locales/de.json: de.json
+  #   spaces.createSpacePremiumHint: 'Die ersten 7 Tage sind gratis' -> 'Die
+  #   ersten 7 Tage bleiben gratis' -> red 'de.json hält P15 — Zusage in die
+  #   Zukunft'.
   tests/no-price-claims.smoke.mjs
   # LIVE-REGION (1745d, Card 0.1.13 / 0.1.64, **R5**) — an announcement that
   #        would stay silent when it appears does not get through. A live
@@ -1933,8 +2020,12 @@ SMOKE_TESTS=(
   #        ledger entry — once because the number FELL. They stand in
   #        tests/live-region-roleless.ledger.json and are checked with
   #        `--ledger` in the maintenance loop; this run only prints the count.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim —
+  #   src/app/components/spaces/WebsiteBlockSheet.tsx:373
+  #   `<InlineError>{fehler}</InlineError>` wrapped as `{fehler &&
+  #   <InlineError>{fehler}</InlineError>}` (form A at a call site) -> RED `1
+  #   Ansage(n), die beim Erscheinen stumm bleiben`.
   tests/live-region-guard.smoke.mjs
   # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
   #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).
@@ -2046,8 +2137,11 @@ SMOKE_TESTS=(
   #       zwei Fassungen nennen verschiedene Anschriften -> 2 rot. 5 von 5
   #       gefangen. Gegen den heilen Stand 22 Zusicherungen gruen, <1 s, kein
   #       Server, kein Browser, deterministisch.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/i18n/locales/de.json: in de.json
+  #   spaces.officialPrivacyS1P2 replaced `Aras Wilkat` with the old placeholder
+  #   `[Name und Anschrift werden vor dem Launch ergänzt.]` -> 3 red (address
+  #   missing, placeholder present, app/static address mismatch)
   tests/rechts-seiten.smoke.mjs
   # FEHLENDER TEXT (1048) — die Gegenrichtung zu deadkeys.mjs: der Code ruft
   #        einen Schluessel, den es in de.json nicht gibt. i18next hat dafuer
@@ -2077,8 +2171,10 @@ SMOKE_TESTS=(
   #        Zeichenketten-ueberspringende Klammer-Zaehlen belegt. Zuletzt die
   #        Selbstpruefung: Such-Regex verstellt -> rot ("0 Aufrufe"), sonst
   #        waere der Punkt fuer immer still gruen.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/i18n/locales/de.json: key `common.undo`
+  #   renamed to `undoX` in de.json (called by t('common.undo')) -> red 'alle
+  #   t(…)-Aufrufe treffen einen Schlüssel — ohne Treffer: 1'.
   tests/i18n-missing-keys.smoke.mjs
   # WEGWEISER ZEIGT AUF EINEN ABSCHNITT, DEN ES GIBT (1714co): Ein Satz, der den
   #        Menschen woandershin schickt ("in den Haus-Einstellungen unter X"),
@@ -2106,8 +2202,11 @@ SMOKE_TESTS=(
   #        umformuliert -> 0/3 rot.
   #        Was er NICHT misst: dass der Hinweis am Schirm erscheint und der
   #        Abschnitt dort so heisst — das hat der Pruefer in 1714ce bedient.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/i18n/locales/de.json: de.json
+  #   `"protectionRequestTitle": "Altersfreigabe & Schutz-Schalter"` renamed to
+  #   `"Schutz-Schalter beantragen"` with both signposts left standing -> RED
+  #   (both house-wizard signposts no longer name the section)
   tests/wegweiser-abschnitt.smoke.mjs
   # SPRACHEN NACHLADEN (888c, Card 0.30) — die App buendelt nicht mehr alle 27
   #        Sprachen vorab, sondern laedt genau die eingestellte. Drei Dinge
@@ -2126,10 +2225,12 @@ SMOKE_TESTS=(
   #        (die bewusst gestrichene lettische Null-Form kaeme zurueck, Card
   #        0.26), Vorrats-Ausnahme verstellt, statischer Sprach-Import
   #        eingebaut, erzeugte Liste veraltet, Groessenangabe verfaelscht.
-  # Proof (1352, measured 2026-08-25): red when src/i18n/locale-complete.ts:
-  #   `return value !== null && typeof value === "object" &&
-  #   !Array.isArray(value);` switched off. Test file changed since
-  #   (1451b,1722c,1726i,1735a,1787e,1960,1966k,2201bk), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/i18n/locale-complete.ts: in completeNode: `if (covered.has(group(key)))
+  #   continue;` commented out (plural groups filled bluntly) -> 4 own asserts red
+  #   incl. 'die gestrichene Null-Form wird NICHT wieder eingesetzt', 'hat die
+  #   Sprache irgendeine Form der Gruppe, bleibt die Gruppe unangetastet', plugin
+  #   '…lässt die gestrichene lettische Null-Form weg'.
   tests/i18n-lazy-locales.smoke.mjs
   # AUFTEILUNG — die App laedt beim Start nicht mehr alles auf einmal (Card 0.32,
   #        Deckblatt 1059). Vorher lag alles in EINEM Stueck von 4,13 MB; jetzt
@@ -2146,9 +2247,12 @@ SMOKE_TESTS=(
   #        Buendel. Diese Phase laeuft vor dem Bauen, `dist/` gibt es hier noch
   #        nicht — darum prueft der Test die Quelle plus, dass der Waechter noch
   #        eingehaengt ist.
-  # Proof (1352, measured 2026-08-25): red when screen-chunks.ts: `if
-  #   (navigator.onLine === false) return false;` switched off. Test file changed
-  #   since (1787e,1787p,1787t,1966k,2300), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   vite.config.ts l.1399 `startPayloadGuardPlugin(),` inside `plugins: [`
+  #   commented out (guard unhooked, wording kept) -> GREEN 51/51; the regex
+  #   `/startPayloadGuardPlugin\(\)/` on `cfg.split("plugins:")[1]` still matches
+  #   the commented line. Rebuild: 2373b.
   tests/bundle-split.smoke.mjs
   # HINTERGRUND-STUECK — Empfang, Verbindungen und Geraete-Abgleich laden nach dem
   #        ersten Bildschirm (Deckblatt 1966, Card 0.35). Was hier bricht, bricht
@@ -2164,8 +2268,14 @@ SMOKE_TESTS=(
   #        1966aj: der Grund eines Anrufs kommt aus den drei Stellen, an denen ein
   #        Anruf beginnt UND wartet (1:1 im Chat, Gruppe in App.tsx, Haus im
   #        Haus-Bildschirm) — keine Aufrufstelle prueft selbst, keine verwirft ihn.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/lib/signaling-mux.ts: SignalingMux.boot(): `if (true) { /* latch
+  #   skipped */ } else` prepended before `if (!isListening()) {
+  #   whenListening(this.bootWhenListening); return; }` (line 312) -> the socket
+  #   is built without asking the latch, wording kept -> GREEN. Likewise App.tsx:
+  #   `if (false)` prepended before the module-level `armListenLatch();` (line 33)
+  #   … Rebuild: 2373b.
   tests/background-piece.smoke.mjs
   # HINWEIS BEI ZUGEM RIEGEL — nichts liegt darueber, nichts rollt ihn weg
   #        (1966af/1966aj, Card 0.35). Aus der Quelle, nicht aus einer Liste:
@@ -2179,8 +2289,10 @@ SMOKE_TESTS=(
   #        1966an: dazu die Banner-Zeile selbst — jedes app-weite Banner steht
   #        darin und keins darunter im Bildschirm-Bereich, und die Zeile traegt
   #        ihre Grenze, ihr Rollen und ihre Unterkante.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/styles/app-lock.css: `#root { ... overflow:
+  #   clip; }` line 73 commented out (leaves only `overflow: hidden`) -> RED
+  #   `#root must end on overflow: clip`.
   tests/listen-notice-cover.smoke.mjs
   # DEMO-SPRACHE — der Demo-Modus stellt den laufenden Wortschatz UM, statt ihn
   #        nur in den Speicher zu schreiben. Der alte Weg (`writeLocal
@@ -2202,8 +2314,14 @@ SMOKE_TESTS=(
   #        vor der Trennung angefasst), einer muss GRUEN bleiben (Umbenennung
   #        samt `as`-Alias) — und der hat beim ersten Anlauf einen Fehler im
   #        Pruefstand selbst gefunden. Zahlen im Kopf von tests/demo-sprache.smoke.mjs.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/demo/demo-sprache.ts: in `stelleDemoSpracheUm` the switch `if
+  #   (i18n.language !== "de") await setLanguage("de");` (line 28) commented out
+  #   -> GREEN; also `await stelleDemoSpracheUm();` in src/demo/demo-boot.ts (line
+  #   208) commented out -> GREEN. Only deleting the setLanguage line (wording
+  #   gone) -> RED 'der Wortschatz wird geholt, aber nichts davon … Rebuild:
+  #   2373b.
   tests/demo-sprache.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
@@ -2214,10 +2332,14 @@ SMOKE_TESTS=(
   #        Update. Genau die leise Sorte: nichts wird rot, der Nutzer haengt.
   #        Gegenprobe vor dem Eintragen: Rueckfall auf reines isTauri() -> rot,
   #        zurueckgedreht -> gruen.
-  # Proof (1352, measured 2026-08-25): red on the wording only —
-  #   desktop-updater.ts: isDesktopShell no longer excludes the native shell. It
-  #   catches the relapse named above; a rewrite with the same effect in other
-  #   words passes. Test file changed since (1407a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/lib/desktop-updater.ts: `return isTauri();` prepended as first
+  #   statement of `isDesktopShell` (line 83, before `return isTauri() &&
+  #   !isNativeShell();`) -> GREEN (Android shell gets the updater card again);
+  #   only the wording change `return isTauri() && !isNativeShell();` -> `return
+  #   isTauri();` -> RED 'isDesktopShell schließt die native (Android-)Hülle …
+  #   Rebuild: 2373b.
   tests/desktop-update-gate.smoke.mjs
   # FASSUNG IM UEBER-BILDSCHIRM (1003d): Neben der Fassungs-Zahl steht das
   #        System ("Windows v0.0.48"). Es kommt aus der Webview-Kennung — und
@@ -2237,11 +2359,14 @@ SMOKE_TESTS=(
   #        Wegen (native Huelle + Service Worker) und dass Nachrichten weiter
   #        am Master haengen. Gegenprobe: pushEnabled zurueck ins Anruf-Gate
   #        -> rot.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h). A text guard for a behaviour: it catches `pushEnabled(`
-  #   back in the call gate (the harm from 905); a rewrite with the same effect in
-  #   other words passes. Test file changed since (1336h), not re-measured
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/sw.ts call branch: inserted `if ((await loadNotifPrefs()).push ===
+  #   false) { await showQuietWakeup(); return; }` before l.930 `const prefs =
+  #   await loadNotifPrefs();` (call re-coupled to master push, other words) ->
+  #   GREEN; same in AregolandFcmService.kt: `if
+  #   (!NotifPrefsStore.pushEnabled(applicationContext)) return` inserted …
+  #   Rebuild: 2373b.
   tests/call-not-notification.smoke.mjs
   # ANRUF-FREMDER — auf dem BROWSER-Weg klingelte jeder, der die Arego-ID kannte.
   #        Wer anrufen darf, entscheidet das Empfaenger-Geraet; der Vermittler
@@ -2271,8 +2396,12 @@ SMOKE_TESTS=(
   #        1:1-Anruf und nicht mehr den Gruppen-Spiegel, den der Absender selbst
   #        fuellt. Gegenproben: alte Zeile zurueck -> rot, Gate raus -> rot,
   #        Gate hinter setIncomingCall -> rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (2373a, measured 2026-09-25): red when src/sw.ts
+  #   isCallRoomAllowed: `return true;` inserted before `return !!room &&
+  #   stored.rooms.includes(room);` -> red at 4g (the driven push listener
+  #   rings the stranger, sends push-call and drops the quiet notice); the
+  #   call branch's `if (!(await isCallRoomAllowed(room)))` turned into `if
+  #   (false && …)` -> same; narrowed to `… && room === ''` -> same.
   tests/call-stranger-gate.smoke.mjs
   # MELDUNG — eine angetippte Meldung fuehrt an ihr Ziel und meldet sich nur
   #        einmal. Zwei Regeln haengen dran, die man beide leicht wieder
@@ -2281,9 +2410,12 @@ SMOKE_TESTS=(
   #        und ein schon auf dem Handy angetippter Tap wird EINMALIG eingeloest,
   #        statt in der App ein zweites Mal anzusagen. Gegenproben stehen im
   #        Kopf der Datei.
-  # Proof (1352, measured 2026-08-25): red when lib/notification-start.ts: `if
-  #   (!target) return null;` switched off. Test file changed since (1336h), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/notification-target.ts: in claimNotificationTapFor the consuming
+  #   `openTap = null;` before `return true;` commented out -> red 'Vormerkung ist
+  #   einmalig'; and in src/app/lib/notification-start.ts resolveTargetChat `const
+  #   MESSAGE_TARGET_FRESH_MS = Infinity;` prepended before `const now =
+  #   Date.now();` (freshness rule off, wording kept) -> red 'alter …
   tests/notification-open.smoke.mjs
   # MELDUNG/NATIV — dasselbe Ziel gibt es ZWEIMAL (TypeScript + Kotlin), weil der
   #        FCM-Dienst melden koennen muss, wenn die WebView gar nicht laeuft, und
@@ -2295,8 +2427,14 @@ SMOKE_TESTS=(
   #        von Hand ueber `npm run test:notification-target-parity` und damit
   #        faktisch nie; genau deshalb blieb der Fall unbemerkt. Gegenprobe:
   #        die Action-Zeile raus -> 5/5 rot, heil 5/5 gruen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt:
+  #   in openAppPendingIntent the line `intent.action = ACTION_NOTIFICATION_TAP`
+  #   commented out with `// ` (Kotlin comment, the tap intent is again the bare
+  #   launch intent) -> GREEN; only deleting the line turns it red
+  #   ('openAppPendingIntent setzt intent.action = ACTION_NOTIFICATION_TAP', 'die
+  #   Action steht vor dem Ziel-Extra') Rebuild: 2373b.
   tests/notification-target-native-parity.smoke.mjs
   # MELDUNG/GERAET — was das Geraet ueberhaupt kann, und WER es aufloesen kann
   #        (**P14**). Auf Aras' PC standen sechs Schalter auf "an", waehrend das
@@ -2305,8 +2443,11 @@ SMOKE_TESTS=(
   #        fuer den sichtbaren Hinweis UND die Diagnose — laufen die auseinander,
   #        sagt die App etwas anderes als der Mitschnitt. Gegenprobe: den
   #        "no-wake-channel"-Zweig raus -> 5/5 rot, heil 5/5 gruen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/notif-capability.ts: in notifCapability() `if (false)` prepended
+  #   before `if (!hasSw) {` (the 'no-wake-channel' branch switched off) -> red at
+  #   6 checks, e.g. 'Grund ist „no-wake-channel“ (war „ok“)', 'und behauptet
+  #   NICHT „Web-Push/PWA“'.
   tests/notif-capability.smoke.mjs
   # ANRUF — das Aufbau-Fenster nach "Annehmen". Waechter am Quelltext, weil der
   #        Zustand zwischen React-Effekten, nativen Ereignissen und dem
@@ -2327,9 +2468,14 @@ SMOKE_TESTS=(
   #        den Absender zurueck. Die Kette laeuft ueber vier Stellen (Vermittler,
   #        App, Service Worker, native Huelle) — faellt eine aus, ist der Fehler
   #        zurueck, ohne dass etwas rot wuerde. Gegenproben im Kopf der Datei.
-  # Proof (1352, measured 2026-08-25): red when lib/delivery-wake.ts: `return
-  #   kind !== 'deliver' && kind !== 'revoke' && kind !== 'sync';` switched off.
-  #   Test file changed since (1763d,1897a,1897e), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   signaling-server/server.js: `const blindCallRoom = () => null;` inserted
+  #   before line 30304 (`const deliver = async () => {` in the /push/wakeup
+  #   handler), so the FCM wakeup never carries rn/rt (wake-back chain broken at
+  #   the relay, syntax checked OK) -> GREEN; in src/app/hooks/use-p2p-handlers.ts
+  #   `if (!shouldWakeBack(routing)) return;` (line 4409) commented … Rebuild:
+  #   2373b.
   tests/delivery-wake.smoke.mjs
   # CHAT — die Akku-Ausnahme (956). Legt Android die App schlafen, geht eine
   #        wartende Nachricht nicht raus; die App fragt darum EINMAL, ob sie
@@ -2339,20 +2485,26 @@ SMOKE_TESTS=(
   #        wird nicht gefragt. Dazu die Kette ueber sechs Dateien (Kotlin,
   #        Manifest, Rust, Befehlsliste, Berechtigungen, Oberflaeche) — faellt
   #        eine aus, tippt der Nutzer ins Leere. Gegenproben im Kopf der Datei.
-  # Proof (1352d, 2026-09-25): green on 2026-08-25 — the "once means once" bolt
-  #   was matched as text, and commenting it out left the words standing. Now
-  #   driven through a faked Android shell; red when any one of these is switched
-  #   off in battery-exemption.ts: `if (alreadyAsked()) return;`, `markAsked();`,
-  #   `if (unrestricted) return;`, `if (unrestricted === null) return;`, and the
-  #   catch in alreadyAsked returning `true`. Measured by the builder, not yet by
-  #   a tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/battery-exemption.ts: `if (alreadyAsked()) return;` (l.65)
+  #   commented out -> FAIL 'once asked, never again by itself' (+2 more)
   tests/battery-exemption.smoke.mjs
   # KONTO — kein Kopier-Weg vom Android-Geraet (1841e). allowBackup="false"
   #        schliesst ab Android 12 den Geraete-Umzug NICHT; erst die
   #        dataExtractionRules tun es, und nur, wenn beide Abschnitte jede
   #        Domaene ausschliessen (ein leerer Abschnitt kopiert alles).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim —
+  #   desktop/tauri-plugin-aregolandnative/android/src/main/res/xml/data_extraction_rules.xml:
+  #   last `<exclude domain="device_sharedpref" path="." />` of
+  #   `<device-transfer>` wrapped in an XML comment `<!-- ... -->` (wording kept,
+  #   element inert) -> red 'device-transfer: domain device_sharedpref excluded as
+  #   a whole'; AndroidManifest.xml `android:allowBackup="false"` -> `"true"` ->
+  #   red. Not held: The release script's merged-manifest dataExtractionRules
+  #   check (section 3) is only verified as text, so it can be defanged. Green:
+  #   desktop/android-release.sh:805 prefix `: ` to `grep -q
+  #   'android:dataExtractionRules=...' "${MERGED_MANIFEST}"` (always succeeds,
+  #   `|| fail` never fires). Rebuild: 2373c.
   tests/android-no-copy-path.smoke.mjs
   # KONTO — der Geraete-Tresor (1841a, Card 0.88). Zwei Laeufe, weil sie
   #        Verschiedenes beweisen:
@@ -2368,11 +2520,21 @@ SMOKE_TESTS=(
   #        oeffnen nichts, ein voller Speicher wirft beim Aufrufer, und was sich
   #        nicht umziehen laesst, bleibt lesbar liegen. Gegen einen kaputten
   #        Stand gefahren: fehlende Zwischenablage meldete "gesichert" -> rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/vault/sync-crypto.ts: sync-crypto.ts line 435 `if
+  #   (!constantTimeEqual(expected, sealed.subarray(sealed.length - 16))) return
+  #   null;` commented out (AEAD open no longer checks the tag) -> RED 4 (flipped
+  #   ct/tag, other AAD, other nonce); line 338 `h0 += c * 5;` commented out
+  #   (Poly1305 drops the 2^130 = 5 wrap carry) -> RED 6 (RFC A.3 vectors + BigInt
+  #   …
   tests/vault-crypto.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/main.tsx: Section 10 (boot wiring): src/main.tsx line 58 `return;`
+  #   inside `if (vaultOpened.state === "failed") { ... showVaultFailure(...);
+  #   return; }` commented out (a failed vault no longer stops the boot, main-app
+  #   loads over unreadable data) -> GREEN, the uncommented-source regex still
+  #   finds `return;`. Likewise storage-mirror.ts `if … Rebuild: 2373b.
   tests/vault-local.smoke.mjs
   # NOT IN THE GATE ANY MORE (1352d): tests/mls.smoke.mjs and
   #   tests/mls.fullimpl.smoke.mjs. They stood here as "CHAT — end-to-end
@@ -2395,21 +2557,40 @@ SMOKE_TESTS=(
   #        remove-forward-secrecy — commitRemoveMembers removes the RIGHT leaf,
   #          the removed device no longer reads (586be);
   #        resync-epoch — a device behind catches up as the same leaf (596b).
-  # Proof (1352, measured 2026-08-25): a mirror then — green under every
-  #   mutation. Rebuilt since in 1321a; the counter-check recorded above is the
-  #   builder's, not re-measured by a tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/mls/group-manager.ts loadState: after line 129 `const state = {
+  #   ...raw, clientConfig: defaultClientConfig(mls) } as ClientState;` inserted
+  #   `delete (state as any).clientConfig;` (re-attach undone, wording kept) ->
+  #   RED `commitAddMembers after persist reload does not throw` got `Cannot read
+  #   properties of undefined …
   tests/mls.clientconfig-reload.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/mls/group-manager.ts resyncFromGroupInfo line 555 `if
+  #   (!ownLeafPresent) return { selfRemoved: true };` commented out -> RED (exit
+  #   137) via the harness's own watchdog assertion `X HUNG:
+  #   "group-manager.resyncFromGroupInfo (registrationId 2002)" did not return
+  #   within 20000 ms`.
   tests/mls.self-removal-resync.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/mls/group-manager.ts applyIncomingCommit, both bolts off in one
+  #   run: `return 'accept';` inserted as first statement of the onIncoming
+  #   callback (before line 413 `if (incoming.kind === 'commit' ...`) AND lines
+  #   443-445 (`if (...groupActiveState...kind === 'removedFromGroup') { return {
+  #   selfRemoved: true }; }`) …
   tests/mls.self-removal-teardown.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/mls/group-manager.ts commitRemoveMembers: before line 343 `if
+  #   (removeSet.has(id)) removeLeafIndices.push(i >> 1);` inserted `if
+  #   (removeSet.has(id)) { removeLeafIndices.push((i >> 1) + 1); continue; }`
+  #   (shifted leaf, wording kept) -> RED `Alice's tree holds exactly Alice,
+  #   Clara, Dora - Bob is the one gone`, `Bob …
   tests/mls.remove-forward-secrecy.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/mls/group-manager.ts resyncFromGroupInfo: resync flag of
+  #   `mls.joinGroupExternal(groupInfo, kpMsg.keyPackage, privateKeys as never,
+  #   true, impl)` changed `true` -> `false` (literal only; test reads no source
+  #   as text) -> RED `Bob's tree holds Bob exactly once (old leaf replaced, not
+  #   duplicated)` and `Alice's tree holds …
   tests/mls.resync-epoch.smoke.mjs
   # CHAT — fail-closed-Riegel auf ALLEN Inhalts-Sends (886): Nutzer-Inhalt geht nie
   # ueber die ungepruefte (reine ECDH-) Leitung raus. Der Waechter darin ordnet JEDE
@@ -2419,9 +2600,14 @@ SMOKE_TESTS=(
   # raus. Zweiter Teil: der zurueckgehaltene Kommentar wartet in der Chat-Outbox und
   # geht nach dem Hochstufen auf Signal MIT Container-Bezug nach (fail-closed darf nie
   # zum stillen Verlust werden).
-  # Proof (1352, measured 2026-08-25): red when lib/contact-delivery.ts: `if (t
-  #   == null) return false;` switched off. Test file changed since
-  #   (1327g,1816a,1817f,1825f), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/lib/p2p-manager.ts: `return false;` prepended as first statement of
+  #   `private async chatFailClosed` (line 2699, before `if
+  #   (!roomId.includes(':')) return false;`) -> GREEN; also `if (await
+  #   this.chatFailClosed(roomId)) return false;` in `sendTaskDiscussion` (line
+  #   3083) commented out -> GREEN. Only deleting that line (wording gone) -> RED
+  #   … Rebuild: 2373b.
   tests/content-send-fail-closed.smoke.mjs
   # CHAT — Bearbeiten-Nachlieferung (937): der neue Text einer bearbeiteten
   # Nachricht ist ein Einweg-Ruf. Geht er gerade nicht raus (Gegenseite offline
@@ -2440,9 +2626,21 @@ SMOKE_TESTS=(
   # Wochen spaeter als Server-Last auf, und ein zu scharfes "geloescht" haengt an
   # der Unterscheidung 410 (Grabstein) vs. 404 (Grabstein abgelaufen) — die eine
   # markiert, die andere nie. Der Test stellt die Uhr statt zu warten.
-  # Proof (1352, measured 2026-08-25): red when contact-tombstone-prune.ts:
-  #   pruneTombstonedKnownDevices always returns at once. Test file changed since
-  #   (1831n), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/outbox-stall-check.ts: in checkStalledOutboxAccounts: `if (now -
+  #   entry.since < STALL_AFTER_MS) continue; // noch kein Stau` (line 185)
+  #   commented out -> 5 own asserts red ('frischer Stau fragt niemanden', ...);
+  #   sweep throttle in contact-tombstone-prune.ts (`if (last > 0 && last <= now
+  #   && now - last < SWEEP_INTERVAL_MS) { ... return false; }`, lines … Not held:
+  #   The 7-day re-ask quiet period of the stall check is not held, because the
+  #   quiet-period assert passes for an unrelated reason (ledger reset). Green:
+  #   src/app/lib/outbox-stall-check.ts:187-188 comment out `if (typeof
+  #   entry.checkedAt === "number" && ... < RECHECK_AFTER_MS) continue;`. Rebuild:
+  #   2373c. Not held: The tombstone sweep does not cover 404 (only 410 means
+  #   deleted) because section 999b has no 404 contact. Green:
+  #   src/app/lib/account-existence.ts:40 insert `return [410, 404].includes(await
+  #   fetchAccountStatus(deviceId));` at the top of isDeletedAccount. Rebuild:
+  #   2373c.
   tests/lazy-account-check.smoke.mjs
   # Haus-Chat: fail-closed + was den Klartext-Rahmen verlaesst. Die
   # Allowlist-Pruefung darin faengt jedes NEUE Feld, das jemand versehentlich
@@ -2467,6 +2665,16 @@ SMOKE_TESTS=(
   #   Red 3 of 3 each, only at its own checks, when lib/space-chat-files.ts:
   #   every chunk sent twice; the request queue bypassed; the fingerprint
   #   compare in handleWant removed; the halt at the part boundary removed.
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-chat-files.ts: complete(): fingerprint check block `if
+  #   (fingerprint !== entry.fileHash) { ... return; }` (lines 847-855) commented
+  #   out -> 3 red (swapped bytes stored); ask(): `incomingNextIndex(entry.tid) ??
+  #   entry.received` replaced by `0` (resume from 0) -> 2 red. Not held: The
+  #   plaintext probe uses offset 1000, which never aligns with chunk base64, so
+  #   plaintext can travel next to the ciphertext in chunk frames. Green:
+  #   src/app/lib/space-chat-files.ts:273 prepend `return { enc: { algo:
+  #   "aes-gcm-v1", iv, ct }, data: plain } as SealedChunk;` in sealChunk.
+  #   Rebuild: 2373c.
   tests/space-chat-large-file.smoke.mjs
   # HAUS-CHAT — luecken-faehiges Nachholen (gossip.ts, 1646be). Das Nachholen
   # hing an EINER Hochwasser-Marke: der Digest sagte „mein juengstes ist X", die
@@ -2554,8 +2762,10 @@ SMOKE_TESTS=(
   # Auskunft. Mutanten: das Ausgelassene wieder vergessen -> 4 rot; die
   # Auswahl-Seite vergessen -> 2 rot; immer „es fehlt etwas" -> 3 rot.
   # Ohne Browser, Millisekunden, deterministisch.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/gossip.ts computeGapBackfill(): line 610 `if
+  #   (have.has(haveFingerprint(m.id))) continue;` commented out (have-list
+  #   ignored) -> 29 checks X.
   tests/gap-backfill.smoke.mjs
   # HAUS-CHAT — Digest-Bremse (BackfillThrottle, gossip.ts, 831): ein
   # `space-chat-digest` stoesst einen vollen Backfill-Bau an (bis 50 IndexedDB-
@@ -2628,8 +2838,10 @@ SMOKE_TESTS=(
   # Vor-Blick weg -> der Waisen-Check rot; Blick im Schreib-Zug weg -> der
   # Gleichzeitig-Check rot; `sig` zaehlt ohne Public-Key -> die drei
   # Sperr-Checks rot. Ohne Browser -> Millisekunden, deterministisch.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-chats.ts: spaceChatMessageKey: `return `i:${msg.id}`;`
+  #   prepended before the sig-based return (line 297), i.e. key = msg.id -> 10
+  #   checks red (replay with fresh id lands in history)
   tests/space-chat-replay.smoke.mjs
   # HAUS-CHAT — KANAL-BINDUNG beim Empfang (space-chats.ts, 976): Schwester von
   # 936. Dort ging es um dieselbe Nachricht ZWEIMAL im Verlauf, hier um eine
@@ -2657,9 +2869,10 @@ SMOKE_TESTS=(
   # Sicherung einzeln entschaerft): Bindung aus -> 10 Checks rot; ein Aufruf auf
   # `data.channelId` umgestellt -> die zwei Quelltext-Checks rot. Ohne Browser ->
   # Millisekunden, deterministisch.
-  # Proof (1352, measured 2026-08-25): red when space-chats.ts: channel binding
-  #   in acceptIncomingWire commented out. Test file changed since (1686b,1686l),
-  #   not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-chats.ts: acceptIncomingWire: `if (!channelId ||
+  #   wire.channelId !== channelId) return null;` (line 830) commented out -> 10
+  #   checks red.
   tests/space-chat-channel-binding.smoke.mjs
   # WER RAUS IST, SCHREIBT NICHT MEHR HINEIN (1262). Ein Rauswurf lief nur P2P:
   # der EHRLICHE Client des Entfernten hoerte danach von selbst auf, weil das Haus
@@ -2714,8 +2927,15 @@ SMOKE_TESTS=(
   # Alle 14 in 3 von 3 Laeufen rot, jedes Mal mit derselben Zahl. Gegen den heilen
   # Stand 24 von 24 Laeufen gruen, 0 falsch rot. Ohne Browser, ~1 s,
   # deterministisch: kein Timer, kein Netz, keine Uhr.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/room-task-pending.ts: in acceptedForSpace, inserted `return
+  #   true;` before `if (!senderDeviceId) return false;` (line 142), i.e. the
+  #   SENDER membership check for room tasks is off -> 5 red ('eine
+  #   Aufgaben-Änderung des Entfernten wird NICHT angenommen' …) Not held: The P2P
+  #   sender binding (sender from the pair-room id) is regex-only, so the packet
+  #   can pick the sender room. Green: src/app/hooks/use-p2p-handlers.ts:2863
+  #   insert `roomId = (msg as any).fromRoomId ?? roomId;` before
+  #   `handleRoomTaskUpsert(msg, roomTaskSender(roomId));`. Rebuild: 2373c.
   tests/space-member-gate.smoke.mjs
   # HAUS-LEITUNG: die App meldet sich an, BEVOR sie einem Haus-Raum beitritt
   # (Deckblatt 1273 Schritt A). Der Server verlangt seit 1273 eine nachgewiesene
@@ -2755,8 +2975,12 @@ SMOKE_TESTS=(
   # werden (mit Marke schaut der Server die Unterschrift gar nicht erst an), und
   # Absender und Ziel des Umschlags muessen VERSCHIEDEN sein (sonst ist ihre
   # Reihenfolge unbeobachtbar).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-socket-auth.ts: in attachSpaceSocketAuth, line 129 `else
+  #   ws.addEventListener('open', sendAuth, { once: true });` commented out, i.e.
+  #   the auth frame is only tried before the socket is open and silently never
+  #   goes out -> 5 red ('der App-Nachweis wird angenommen — die Sitzung steht',
+  #   'und der Beitritt gelingt' …)
   tests/space-socket-auth.smoke.mjs
   # DIE ERBFOLGE IST AUSGEBAUT — UND SIE KOMMT NICHT ZURUECK (Deckblatt 1617).
   # Aras hat das ganze Erben-System ersatzlos abbestellt: „nieder damit komplett
@@ -2799,8 +3023,14 @@ SMOKE_TESTS=(
   # GRUEN BLEIBEN MUSS: die Funktion durchgaengig umbenannt (Modul, Empfaenger,
   # Test) -> 3 von 3 Laeufen gruen. Gegen den heilen Stand 3 von 3 gruen, 0
   # falsch rot. Ohne Server, ohne Netz, ohne Timer, ~2 s: deterministisch.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-domain.ts stripErbfolgeAltfelder(): inserted `return
+  #   false;` before `if (!space || typeof space !== "object") return false;` ->
+  #   13 checks red (all four blocks) Not held: The space_sync receiver call is
+  #   checked only as text, and the receive-path block is a mirror of the merge,
+  #   so the real receiver never strips legacy heir fields. Green:
+  #   src/app/hooks/use-inbox-listener.ts:3200 comment out
+  #   `stripErbfolgeAltfelder(mergedSpace);`. Rebuild: 2373c.
   tests/erbfolge-raus.smoke.mjs
   # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
   # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
@@ -2829,8 +3059,6 @@ SMOKE_TESTS=(
   # Stand 12 von 12 Laeufen gruen, 0 falsch rot. Ohne Browser, ~0,6 s,
   # deterministisch: die Testdateien tragen ihr Alter im Zeitstempel, es wird
   # nichts abgewartet und keine Uhr gestellt.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
   # 1368: a third script (`forgejo-backup.sh`), and the period hangs on the
   # folder instead of the name pattern — what lay beside the pattern never ran
   # out (1366: a hand backup 103 days past its period). The watcher compares
@@ -2842,11 +3070,23 @@ SMOKE_TESTS=(
   # off -> 6 red; watcher compares only the inbox copy -> 3 red; Forgejo copy
   # expected at 700 -> 3 red. The guard is only ever tested as a predicate,
   # never by a real cleanup against `/`.
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   deploy/backup-secrets.sh: default
+  #   `AUFRAEUM_VORLAUF_MIN="${AREGOLAND_BACKUP_VORLAUF_MIN:-1440}"` changed to
+  #   `:-0}` (cleanup lead removed) -> 5 FAILs incl. 'muss weg: eine Sekunde vor
+  #   der vollen Frist' and Dauerlauf 8 > 7; also deploy/backup-annehmen.sh same
+  #   default to `:-60}` -> 2 FAILs; annehmen `pruefen` threshold … Test file
+  #   changed since (1369a), not re-measured.
   tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
-  # Proof (1352, measured 2026-08-25): red when lib/cloud-backup-engine.ts: `if
-  #   (Number.isNaN(ms)) throw new Error(…` switched off. Test file changed since
-  #   (1409v,1629x,1753c,1772a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cloud-backup-engine.ts binaryObjectKey: `if (Number.isNaN(ms))
+  #   throw new Error(`binary_item_bad_updatedAt: ${itemId}`);` (l.918) commented
+  #   out -> FAIL 'Element-Pfad mit kaputtem Zeitstempel wirft, statt NaN
+  #   einzubauen'. Not held: The scheduler's run recording (1772 section) is only
+  #   checked as text, so no run is ever recorded and no trouble hint is ever
+  #   shown. Green: src/app/lib/cloud-backup-scheduler.ts:44 insert `return;` at
+  #   the top of noteRun, before `const now = Date.now();`. Rebuild: 2373c.
   tests/cloud-backup-engine.smoke.mjs
   # RUeCKSPIEL AUS DER WOLKE (1629): Wer EIN Paket ins Cloud-Schliessfach des
   # Nutzers legen konnte, setzte damit fast jeden lokalen Zustand seines Geraets
@@ -2913,17 +3153,29 @@ SMOKE_TESTS=(
   # laeuft (Bau-Server, Node v22.23.2 — hier v22.22.1). Ohne Browser, ~2 s,
   # deterministisch: echte WebCrypto fuer die Krypto-Haelfte, eingesetzte Ports
   # fuer den Lauf, keine Uhr und kein Netz.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cloud-backup-engine.ts: `return true;` prepended as first
+  #   statement of `isRestorableBackupKey` (line 1256, before `return
+  #   RESTORABLE_KEYS.has(key) || ...`) -> 6 red incl. 'kategorie-fremde Schlüssel
+  #   kommen NICHT an' via applyCategory.
   tests/cloud-rueckspiel-verengung.smoke.mjs
   # Antwort des Rettungs-Knopfes (1754): ein Lauf, der weniger gab als dalag, zeigt
   # kein Fertig mehr — und ein glatter Lauf (auch der zweite Druck) meldet nichts.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cloud-restore-answer.ts cloudRestoreAnswer: `return { kind:
+  #   'complete', lines: [], hints: [], reload };` inserted before l.93 `if
+  #   (got.size === 0) return { kind: 'complete', ... }` (every run answers
+  #   'Fertig') -> 8 FAIL incl. 'Fall 1: der Knopf zeigt kein Fertig, sondern was
+  #   fehlt'. Not held: CloudRestoreView is only read as text, so a partial
+  #   restore can fall through to the green 'Fertig' plus reload. Green:
+  #   src/app/components/CloudOffloadViews.tsx:599 comment out the `return;` after
+  #   `setAnswer(outcome);`. Rebuild: 2373c.
   tests/cloud-restore-answer.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when lib/cloud-backup-chunks.ts: `if
-  #   (gotIndex !== index) throw new ChunkedBinaryError(…` switched off. Test file
-  #   changed since (1753c), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cloud-backup-chunks.ts decodeChunkPart: `if (gotIndex !== index)
+  #   throw new ChunkedBinaryError(`chunk_part_wrong_index: ...`);` (l.215)
+  #   commented out -> FAIL 'vertauschte Stücke werden erkannt, statt Datenmüll zu
+  #   ergeben' + 'und nichts Kaputtes wird an seinen Platz geschrieben'.
   tests/cloud-backup-chunks.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/cloud-backup-transfer.ts:
   #   `return msg.includes(BACKUP_TRANSFER_NETWORK_CODE);` switched off.
@@ -2933,9 +3185,14 @@ SMOKE_TESTS=(
   # Sicherung einzeln entschaerft): Bremse auch bei „Jetzt sichern" -> 2 Checks
   # rot; Wartendes in `failed` -> 2 Checks rot; unbekanntes Netz gilt als
   # Mobilfunk -> 2 Checks rot. Ohne Browser -> Millisekunden, deterministisch.
-  # Proof (1352, measured 2026-08-25): red when lib/auto-upload-policy.ts:
-  #   `return isOnCellular() && !isCellularAutoUploadAllowed();` switched off.
-  #   Test file changed since (1753c), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/auto-upload-policy.ts: shouldDeferAutoUpload(): `return false;`
+  #   prepended before `return isOnCellular() && !isCellularAutoUploadAllowed();`
+  #   (line 47) -> 9 red (switch checks in section 1, nest auto-intake 3a/3d) Not
+  #   held: Wiring of the cellular policy into the real cloud backup engine is
+  #   never exercised because section 2 always injects its own deferUpload stub.
+  #   Green: src/app/lib/cloud-backup-engine.ts:761 add `deferUpload: () =>
+  #   false,` after `deferUpload: () => shouldDeferAutoUpload(),`. Rebuild: 2373c.
   tests/auto-upload-cellular.smoke.mjs
   # FRISCHE DER GROSSEN ELEMENTE (1753): welche Fassung eines Fotos, einer
   # Sprachnotiz, einer Datei gewinnt, entschied der Zeitstempel IM PFAD — und den
@@ -2954,8 +3211,12 @@ SMOKE_TESTS=(
   # Halts gelesen werden. Gegen den heilen Stand gruen, hier UND auf dem Bau-Server
   # (Node v22.23.2, belegt mit einem Kanarienvogel dort: Grenze immer offen -> 15
   # rot). Ohne Browser, ~2 s, deterministisch: feste Anbieter-Uhr, kein Netz.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cloud-backup-engine.ts loadBinaryCandidate: `if
+  #   (!isPreElementBindingWindow(cand.lastModified)) throw new
+  #   UnsealedElementError('element_ohne_siegel');` (l.1133) commented out
+  #   (unsealed .bbv1 always accepted) -> 13 FAIL incl. 'neu abgelegte Alt-Bytes
+  #   unter 2030: der lokale Stand bleibt (erwartet BESTAND-NEU, war …
   tests/cloud-element-frische.smoke.mjs
   # GALERIE-BERECHTIGUNG (945a): Die App fragte sie NIE an — der Anstoss aus dem
   # Web fehlte, obwohl Plugin, Rust-Weg und Kotlin-Callback komplett dastanden.
@@ -2995,8 +3256,11 @@ SMOKE_TESTS=(
   # ohne Medien -> 1 rot; eigener Eimer von fern uebernommen -> 1 rot; Angebot
   # ungefragter Geraete angenommen -> 1 rot; Absage `mnone` gestrichen -> 1 rot
   # (30 s Frist statt 6 ms). Ohne Browser, ~3 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/nest/nest-byte-transport.ts:706 inserted `if (w)
+  #   w.asked.add(fromPeer);` before the offer guard `if (!w ||
+  #   !w.asked.has(fromPeer) || ...)` (every offering device counts as asked) ->
+  #   RED `Angebot eines nicht gefragten Geraets -> skip`.
   tests/media-retrieval.smoke.mjs
   # WOLKE AUF DEM EIGENEN PC (Anbieter `aregoland-desktop`): Der Speicher ist ein
   # Ordner auf der Platte, angesprochen ueber die Datei-Schicht der Desktop-Huelle
@@ -3043,9 +3307,15 @@ SMOKE_TESTS=(
   # am Stueck raus -> rot; Vollstaendigkeits-Riegel raus -> rot; Anbieter-Filter
   # raus -> rot; Selbst-Nachricht-Riegel raus -> rot; `isDesktopSlotForDevice`
   # immer true -> rot.
-  # Proof (1352, measured 2026-08-25): red when cloud-storage-adapter.ts:
-  #   isDesktopSlotForDevice always true. Test file changed since (1539a), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): GREEN — what it claims is
+  #   not held. Green under: src/app/lib/desktop-cloud-relay.ts: completeness bolt
+  #   in `finishInboundUpload`: `if (!c) { st.chunks.set(i, new Uint8Array(0));
+  #   continue; }` prepended at line 522 (before `if (!c) return; // noch nicht
+  #   vollständig`), so a gap is filled with nothing and the half file is written
+  #   as soon as the last chunk arrives -> GREEN. Also green: the first-acceptance
+  #   line in askOwnDevices commented out (the sending side is never run); the
+  #   chunk-size limit is a mirror. Still red when cloud-storage-adapter.ts
+  #   isDesktopSlotForDevice always returns true. Rebuild: 2373c.
   tests/desktop-cloud-relay.smoke.mjs
   # HAUS-WOLKE BRUECKEN-RELAY (524ca) — ein Mitglied ohne eigenen Speicher-Zugang
   # schickt seine Bytes ueber ein BRUECKEN-Geraet (der Gruender oder ein
@@ -3070,9 +3340,17 @@ SMOKE_TESTS=(
   # NICHT festgenagelt: der Zweig „kein Bruecken-Slot fuer diesen Ordner".
   # Entfernt man ihn, bleibt die Wirkung dieselbe (nichts erreicht den Speicher),
   # nur die Absage faellt weg — und die ist verschluesselt, also nicht messbar.
-  # Proof (1352, measured 2026-08-25): red when space-cloud-relay.ts:
-  #   isSpaceCloudRelayMessage always true. Test file changed since (1539a), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-relay.ts: applyIncomingSpaceCloudRelay upload-offer:
+  #   security core `for (const realFolder of resolveFoldersForStorageKeyAny(...))
+  #   { uploadGateFolders.add(realFolder); }` commented out (lines 834-836, only
+  #   the claimed folder gated) -> 1 red ('Überschreiben einer Datei aus einem
+  #   fremden Ordner wird verweigert') Not held: The archived-version half of the
+  #   upload gate is unexercised (no fileVersion fixture), so overwriting an
+  #   archived version in a foreign folder is not guarded. Green:
+  #   src/app/lib/space-cloud-relay.ts:627-632 comment out the `for (const v of
+  #   readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', ...))` loop.
+  #   Rebuild: 2373c.
   tests/space-cloud-relay.smoke.mjs
   # NOT IN THE GATE ANY MORE (1352d): tests/space-cloud-crypto.smoke.mjs. It
   #   claims the house-cloud file key (S1), but it rebuilds the SCv1 layout and
@@ -3095,8 +3373,12 @@ SMOKE_TESTS=(
   # SFv1-Magic-Pruefung in `decryptFolderKeyBytes` entfernt -> 1 rot. Die zweite
   # lief zunaechst gruen durch: es gab keinen Fall mit fremdem Magic (SCv1, der
   # MLS-Pfad). Der fehlt jetzt nicht mehr.
-  # Proof (1352, measured 2026-08-25): red, but the mutation was not recorded —
-  #   replay open (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-folder-key.ts: aad binding switched off on both
+  #   sides: `if (aad) params.additionalData = aad as BufferSource;` commented in
+  #   encryptFileWithFolderKey (line 165) AND decryptFolderKeyBytes (line 209),
+  #   one multi-line replace -> 2 red ('vertauschtes Stück geht NICHT auf', 'ohne
+  #   die Zusatz-Bytes geht es NICHT auf')
   tests/space-cloud-folder-key.smoke.mjs
   # HAUS-WOLKE ORDNER-SCHLUESSEL VERTEILEN (418f) — der Gruender wrappt den
   # Ordner-Schluessel pro Empfaenger einzeln und pusht ihn ueber die Haus-Sync;
@@ -3120,9 +3402,15 @@ SMOKE_TESTS=(
   # Fremd-Bytes -> 4 rot; Diskriminator akzeptiert alles -> 1 rot; Verteiler
   # wrappt auch fuer Ungelernte -> 2 rot; Generations-Sortierung umgedreht ->
   # 1 rot.
-  # Proof (1352, measured 2026-08-25): a mirror then — green under every
-  #   mutation. Rebuilt since in 1257j; the counter-check recorded above is the
-  #   builder's, not re-measured by a tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-folder-key-sync.ts: applyIncomingCloudFolderKey:
+  #   addressing guard `if (message.recipient_device_id !== myDeviceId) return
+  #   false;` commented out (line 290) -> 1 red ('A versucht den Fremd-Blob erst
+  #   gar nicht zu entpacken') Not held: 'Newest generation wins regardless of
+  #   arrival order' is only guarded against a reversed sort, because only
+  #   newest-first arrival is tested. Green:
+  #   src/app/lib/space-cloud-folder-key-cache.ts:147 comment out
+  #   `rows.sort(...)`. Rebuild: 2373c.
   tests/space-cloud-folder-key-sync.smoke.mjs
   # SENDER KEY ASK (2114d) — a member missing an author's chat sender key asks
   # the author's device, and the author answers with the ordinary push. Before,
@@ -3137,8 +3425,11 @@ SMOKE_TESTS=(
   # per-pair answer gap out -> 1 red; global answer cap out -> 1 red; envelope
   # house check out -> 2 red; asker member filter out -> 3 red; no-own-key check
   # out -> 2 red; pacer gap out -> 3 red.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/sender-key-ask.ts: reader rule out: in answerSenderKeyAsk
+  #   commented `if (!memberCanReadChannel(askerMember, channel)) return
+  #   'not-reader';` (line 274) -> 3 FAIL (member without role / excluded member
+  #   answered, pushes sent)
   tests/sender-key-ask.smoke.mjs
   # HAUS-WOLKE DELEGATION (418v) — der Gruender stellt einen selbst-tragenden
   # Grant aus ("Geraet G darf in Haus S verwalten, gueltig bis T"). Geprueft wird
@@ -3186,9 +3477,12 @@ SMOKE_TESTS=(
   # gegen den Mutanten: Innen-Abgleich ganz raus -> 3 rot; nur Haus-Teil raus ->
   # 2 rot; nur Geraete-Teil raus -> 1 rot; Diskriminator akzeptiert alles ->
   # 2 rot; skippedNoKey-Riegel raus -> 1 rot; LWW-Riegel im Cache raus -> 1 rot.
-  # Proof (1352, measured 2026-08-25): a mirror then — green under every
-  #   mutation. Rebuilt since in 1257m; the counter-check recorded above is the
-  #   builder's, not re-measured by a tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-delegation-sync.ts: applyIncomingCloudDelegation:
+  #   inner/outer match `if (grant.space_id !== message.space_id ||
+  #   grant.grantee_device_id !== myDeviceId) return false;` commented out (line
+  #   239) -> 3 red (foreign-house grant cached, lies under foreign house, grant
+  #   naming B cached by A)
   tests/space-cloud-delegation-sync.smoke.mjs
   # HAUS-WOLKE NAMEN KLEINER RAEUME (418m, S1) — Raeume unter der MLS-Schwelle
   # hatten keinen Gruppen-Schluessel; Datei- und Ordner-NAMEN liefen darum
@@ -3224,9 +3518,17 @@ SMOKE_TESTS=(
   # gegen den Mutanten: restricted-Riegel raus -> 2 rot; Namens-Ausnahme raus ->
   # 2 rot; Selbst-Riegel raus -> 1 rot; juengste-Generation-Wahl umgedreht ->
   # 1 rot; Beitritt rotiert den Schluessel statt ihn zu reichen -> 1 rot.
-  # Proof (1352, measured 2026-08-25): a mirror then — green under every
-  #   mutation. Rebuilt since in 1257k; the counter-check recorded above is the
-  #   builder's, not re-measured by a tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-folder-key-sync.ts: redistributeFolderKeysToMember:
+  #   restricted-folder skip `if (folderId !== SPACE_NAME_FOLDER_ID &&
+  #   loadFolderSharePolicy(spaceId, folderId)?.mode === 'restricted') {
+  #   result.skippedRestricted.push(folderId); continue; }` commented out (lines
+  #   255-258) -> 2 red. Not held: Restricted rule judged by the returned report,
+  #   not by what is sent, so a restricted key can reach the joiner. Green:
+  #   src/app/lib/space-cloud-folder-key-sync.ts:256 prepend `await
+  #   distributeFolderKey({ spaceId, folderId, folderKey, recipientDeviceIds:
+  #   [newMemberDeviceId], founderDeviceId });` before
+  #   `result.skippedRestricted.push(folderId);`. Rebuild: 2373c.
   tests/space-cloud-rejoin-key.smoke.mjs
   # HAUS-WOLKE, WAHL DES VERSCHLUESSELUNGS-PFADS (418g) — die REIHENFOLGE ist die
   # Aussage: (1) Ordner-Schluessel im Cache, (2) sonst MLS-Gruppe, (3) sonst
@@ -3256,9 +3558,12 @@ SMOKE_TESTS=(
   # (exit 7): die MLS-Entschluesselung faellt ueber einen SFv1-Blob. Nicht-null
   # ist dem Gate genug, aber wer die Zahl sucht, findet hier keine.
   # Laufzeit ~4 s.
-  # Proof (1352, measured 2026-08-25): a mirror then — green under every
-  #   mutation. Rebuilt since in 1257ae; the counter-check recorded above is the
-  #   builder's, not re-measured by a tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-crypto.ts: resolveUploadEncryption: order (1)<->(2)
+  #   swapped by prepending the MLS branch `if (await hasSpaceCloudKey(spaceId)) {
+  #   const { blob, epoch } = await encryptSpaceFileForUpload(spaceId, plaintext);
+  #   return { body: blob, mlsEpoch: epoch, folderKeyId: null }; }` before `const
+  #   existing = await loadLatestFolderKey(spaceId, folderId);` …
   tests/space-cloud-upload-path.smoke.mjs
   # HAUS-WOLKE INDEX (524a A5 / 1051a) — die Metadaten-Ablage der Haus-Wolke
   # (Ordner, Dateien, Versionen, Marken, Loesch-Antraege). Sie ist
@@ -3277,10 +3582,10 @@ SMOKE_TESTS=(
   # Haus-Grenze beim Loeschen raus -> rot; LWW-Riegel raus -> rot;
   # Wiederbelebungs-Riegel raus -> rot; Diskriminator auf „irgendein kind"
   # aufgeweicht -> rot.
-  # Proof (1352, measured 2026-08-25): red when lib/space-cloud-index-sync.ts:
-  #   `return isResurrection(pot, tombKey(spaceId, id), recordTsMs) ||
-  #   isResurrection(…` switched off. Test file changed since (1448g), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-index-sync.ts: internalSaveSpaceRecord: cross-house
+  #   overwrite guard `if (all[idx].spaceId !== record.spaceId) return false;`
+  #   commented out (line 468) -> 5 red (Haus-Grenze checks)
   tests/space-cloud-index-sync.smoke.mjs
   # HAUS-WOLKE-INDEX — LOESCHEN (944). Eine Loeschung im Wolke-Index reiste als
   # blosse Loesch-Notiz: eine Zahl in einem Buendel, das jeder frei erfinden
@@ -3352,10 +3657,10 @@ SMOKE_TESTS=(
   # Rueckadresse -> 2 rot. Die Haus-Grenze in `internalRemoveSpaceRecord` ist
   # die zweite Sicherung derselben Stelle (allein 0 rot, zusammen mit der ersten
   # entschaerft 3 rot). Ohne Browser (~1 s), deterministisch.
-  # Proof (1352, measured 2026-08-25): red when
-  #   lib/space-cloud-index-write-signature.ts: `if (value === null || value ===
-  #   undefined) return "null";` switched off. Test file changed since
-  #   (1471a,2231b,2231c), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-index-sync.ts: applyIncomingSpaceCloudIndex:
+  #   membership check `if (!isSpaceMember(spaceId, sender)) return;` commented
+  #   out (line 1141) -> 4 red (non-member write/snapshot/empty sender/request)
   tests/space-cloud-index-space-boundary.smoke.mjs
   # HAUS-WOLKE-INDEX — SCHREIB-RECHTE (1051b). 944b hat das LOESCHEN im
   # Wolke-Index an einen unterschriebenen Nachweis gebunden, das SCHREIBEN blieb
@@ -3450,9 +3755,10 @@ SMOKE_TESTS=(
   # alt. Die Loesch-Notizen verfallen zusaetzlich nach 180 Tagen — beide Fristen
   # messen gegen `Date.now()`. Auf einem festen Datum wird die Pruefung von selbst
   # rot (Klasse Fehler #81); ein Waechter-Check direkt unter T0 faengt das ab.
-  # Proof (1352, measured 2026-08-25): red when lib/account-key-cert.ts: `if
-  #   (!stored) return null;` switched off. Test file changed since (1534d,1600a),
-  #   not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-room-cloud.ts: mayDeviceWriteIndexRecord: `return
+  #   'allow';` prepended as first body line (line 555, before `const signer =
+  #   ...`) = permission unchecked -> 25 red.
   tests/space-cloud-index-write-rights.smoke.mjs
   # HAUS — DOWNLOAD-BEREICH, Datenmodell und Ablage (Card 6.94). Ein Haus stellt
   # Dateien bereit; drei Achsen entscheiden GETRENNT, und genau ihre Trennung ist
@@ -3700,8 +4006,15 @@ SMOKE_TESTS=(
   # (libsignal `processPreKey` on generated key material), and check 1 measures
   # the wall before it — without that line the rest would prove nothing.
   # No browser, deterministic.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/signal/peer-bundle-store.ts: verifyPeerBundle: `return true;`
+  #   prepended before `if (!bundle || bundle.v !== 1) return false;` (bundle
+  #   stored unverified) -> 5 checks red (wrong sender name / foreign signature
+  #   accepted) Not held: SpacesScreen wiring (announce own bundle, answer an
+  #   announcement, re-probe) is regex-only and matches commented code. Green:
+  #   src/app/components/SpacesScreen.tsx:6827 comment out `sendOwnBundle(false);`
+  #   (likewise :6859 `if (res.wantsReply) sendOwnBundle(true);`, :6870
+  #   `reprobeVersion();`). Rebuild: 2373c.
   tests/space-bundle-exchange.smoke.mjs
   # HOUSE — THE BUNDLE THAT TRAVELS WITHOUT ANYBODY BEING ONLINE (1291 step F).
   # The run above closes the finding for two members who have the house OPEN at
@@ -3735,8 +4048,17 @@ SMOKE_TESTS=(
   # healthy state 46 checks, 0 red. No browser, deterministic.
   # The wire itself is measured by `signaling-server/join-bundle.smoke.mjs`
   # (phase 1b glob, 6 checks, 6 further mutants, all red).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-bundle-exchange.ts: in learnPeerBundleOffer, inserted
+  #   `expectedDeviceId = (offer as any).bundle.deviceId;` before `const store =
+  #   await import("@/app/lib/signal/peer-bundle-store");` (line 133), i.e. the
+  #   expected id is adopted from the offer -> 'a genuine offer held against the
+  #   WRONG expected id is refused' + 3 more red. Not held: The expected-id wiring
+  #   (section 8) is regex-only, so the joiner can check the answer's bundle
+  #   against the founder id from the frame. Green:
+  #   src/app/hooks/use-inbox-listener.ts:2129 insert `if (ownMark) (ownMark as
+  #   any).gruender_id = (msg as any).gruender_id;` before `if
+  #   (ownMark?.gruender_id && offer) {`. Rebuild: 2373c.
   tests/space-join-bundle.smoke.mjs
   # HOUSE — THE THREE THINGS BEHIND THE CASE THAT NOW WORKS (1291 k/l/m). All
   # three are the same failure in three places: the screen says something other
@@ -3782,8 +4104,14 @@ SMOKE_TESTS=(
   # walks every kind in `SPACE_TILE_STATES` on every tone by itself
   # (`tests/ui-standard-audit.haus.spec.ts`, green light and dark) — a hand
   # run in the maintenance, not a gate entry (1322c, see GATE_OUTSIDE).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/components/SpacesScreen.tsx: parts l and m are checked only as regex
+  #   over SpacesScreen.tsx: inserting `if (spaces) return;` before `if (view !==
+  #   "detail" || !selectedSpace) return;` (line 7010, the 1291m bolt) makes the
+  #   'close a vanished open house' effect dead and the test stays GREEN;
+  #   inserting `if (takt) return;` before `if (document.visibilityState === …
+  #   Rebuild: 2373b.
   tests/space-stub-state.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/spaces-domain.ts: `if
   #   (member.roles && member.roles.length > 0) return member.roles;` switched
@@ -3831,8 +4159,19 @@ SMOKE_TESTS=(
   #        -> 23 rot; Geschwister-Geraet faellt raus -> 6 rot; Direktversand
   #        `sendSpaceSync(x, buildSyncPayload(...))` wieder eingebaut -> 1 rot.
   #        Gegen den heilen Stand 12 Laeufe, 0-mal rot (131 Pruefungen).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-domain.ts: in syncPayloadForRecipient, line 1913 `if
+  #   (!spaceIsListed(space)) return null;` commented out, i.e. a non-listed
+  #   (private) house answers strangers with the guest payload -> 7 red.
+  #   (2373a, measured 2026-09-25): red when
+  #   src/app/hooks/use-inbox-listener.ts: `if (!forRequester)
+  #   sendSpaceSync(msg.requester_id, (payload as any)).catch(() => {});`
+  #   inserted after the responder's send -> red at section 10 (the driven
+  #   responder sends to a stranger of a private house); the call handed
+  #   `visibility: 'public'` instead of the house's own -> same; and
+  #   src/app/lib/space-sync-send.ts: `if (!payload) return
+  #   sendSpaceSync(recipientId, {} as any);` -> red (the driven
+  #   sendSpaceSyncTo sends an empty household).
   tests/space-sync-stranger.smoke.mjs
   # ROSTER AUS FREMDER HAND (1536) — die Gegenrichtung zu 1274: dort geht es
   #        darum, was HINAUS geht, hier darum, was HEREIN darf. Ein ankommender
@@ -3872,8 +4211,16 @@ SMOKE_TESTS=(
   #        je Lauf). Zusaetzlich dort gruen gesehen, WO das Gate laeuft
   #        (Bau-Server, Node v22.23.2), gemessen gegen origin/main 696cd32f.
   #        Echte WebCrypto, kein Browser, kein Netz, deterministisch.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-sync-admission.ts: in admitSpaceSync, line 161 `if
+  #   (isSpaceMemberDevice(local.members, sender)) return { ok: true, reason:
+  #   "member" };` commented out -> 3 red (founder / member / sibling device
+  #   no longer admitted). (2373a, measured 2026-09-25): red when
+  #   src/app/hooks/use-inbox-listener.ts: `if (!admission1536.ok) return;`
+  #   commented out -> red at section 5 (the driven `space_sync` branch runs
+  #   resolveIncomingFounderId, the roster merge and the version anchor for a
+  #   refused stranger); `if (!admission1536) return;` (verdict no longer
+  #   read) -> same.
   tests/space-sync-admission.smoke.mjs
   # KONTO-SCHLUESSEL-NACHFOLGE (1843, Card 4.118): Ein entferntes Geraet behaelt
   # den privaten Konto-Schluessel und bestand damit jede Kette „gehoert das zum
@@ -3887,15 +4234,22 @@ SMOKE_TESTS=(
   # Abloesungs-Frage im Topf-Merge -> 1 rot; 14-Tage-Grenze des Zusammenlaufens
   # -> 1 rot; Gabelungs-Regel auf „mind. ein Ende" -> 2 rot; nextSig nicht
   # geprueft -> 1 rot; Wache „schon gewechselt" im Merge -> 1 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/account-key-cert.ts: verifyAccountKeyChain(): `if
+  #   (params.accountKeyJwk) return verifyStoredAccountKeyChain(params);`
+  #   prepended before `if (!params.accountKeyJwk || await
+  #   isAccountKeyRetired(params.accountKeyJwk)) return false;` (line 184),
+  #   skipping the retirement question -> 2 red (dated K1 statement for M still
+  #   identifies; re-dated too). …
   tests/account-key-lineage.smoke.mjs
   # KEIN ROHES NUL-BYTE IM QUELLTEXT (1843w): ein einziges macht die Datei fuer
   # ripgrep zur Binaerdatei, und jede baumweite Suche liefert fuer sie NICHTS —
   # lesbar wie ein sauberes Ergebnis. So stand `account-key-lineage.ts` unsichtbar
   # im Baum. Gegenprobe vor dem Eintragen: rohes NUL an eine Datei gehaengt -> rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/app/lib/shareable-name.ts: appended one raw
+  #   NUL byte (0x00) to src/app/lib/shareable-name.ts -> red: '✗ rohes NUL-Byte
+  #   im Quelltext ... src/app/lib/shareable-name.ts (Byte 2411)'.
   tests/source-no-nul.smoke.mjs
   # …UND WO DIE NACHFOLGE GREIFEN MUSS (1843g–j). Vier Laeufe, je einer je Weg,
   # auf dem ein entferntes Geraet mit dem alten Schluessel zurueckkam oder ein
@@ -3904,8 +4258,11 @@ SMOKE_TESTS=(
   # Handschlag (offer/request/deliver/ack traegt K2, R als Aussteller ohne
   # Wirkung): mitgeschickten Schluessel nicht uebernehmen -> 5 rot; Schluessel-
   # Frage beim Quittieren raus -> 2 rot; `deliver` ohne Schluessel -> 5 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/auth/account-secret-rotation.ts: handleRotationFrame deliver branch:
+  #   `await adoptDeliveredAccountKey(inner.account_key);` (line 471) commented
+  #   out -> 5 red (S does not hold K2 / lineage / K1 not retired at S; step 4
+  #   twice)
   tests/account-key-rotation-handshake.smoke.mjs
   # Kontakte (Weg 2 aus 1843b): Pruefung gegen den gebundenen Schluessel raus
   # -> 3 rot; Aufnahme der Kette im Empfangs-Weg des p2p-manager raus -> 4 rot;
@@ -3914,8 +4271,12 @@ SMOKE_TESTS=(
   # Laeufen); Neu-Koppeln bindet nicht um -> 3 rot. (Die Aufnahme DIREKT in
   # `verifyRosterAttestation`/`handleIncomingDeviceRoster` blieb als Mutant
   # gruen: sie ordnet nur, die tragende Aufnahme sitzt im p2p-manager.)
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/roster-attestation.ts: accountKeyFitsContact(): `return true;`
+  #   prepended before `const bound = boundAccountKeyOf(contactDeviceId);` (line
+  #   72), so the check of the roster's account key against the contact's bound
+  #   key (judgeAccountKeyAgainstPin/pinVerdictAccepts) is off -> 5 checks red (4
+  #   ambiguous counter-rotation counts, 5 window not closed, 6 lock, …
   tests/account-key-contacts.smoke.mjs
   # Haeuser und Gruppen (Weg 1 aus 1843b, Rennen ueber mehrere Knoten,
   # Gruppen-Beleg, Gruender-Anker): Abloesungs-Frage vor dem Merker raus -> 8
@@ -3923,15 +4284,23 @@ SMOKE_TESTS=(
   # Herauswerfen bei bekannt gewordener Abloesung raus -> 2 rot; gemerkte
   # Zugehoerigkeit bleibt stehen -> 1 rot; Gruender-Anker wieder nur
   # Fingerabdruck -> 3 rot; Kette nicht an den alten Beweis geheftet -> 2 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-member-devices.ts: verifyMemberDevices(): `if
+  #   (!proof.accountKeyJwk || await isAccountKeyRetired(proof.accountKeyJwk,
+  #   extraLineage)) return false;` (line 143) commented out -> 9 red (step 2 x5,
+  #   step 4 x3, step 8)
   tests/account-key-spaces.smoke.mjs
   # Download-Freigaben (P15): abgeloesten privaten Teil nicht aufheben -> 1 rot;
   # auf abgeloesten Schluessel verpacken -> 3 rot; Merker folgt dem Nachfolger
   # nicht -> 3 rot; umstrittener Schluessel zaehlt -> 2 rot; Mitglieds-Geraet
   # holt den Merker nicht zurueck -> 1 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-download-entitlements.ts:
+  #   distributeDownloadEntitlements(): the bolt `if (await
+  #   accountKeyUnusable(pub)) { out.pendingAccountUnknown.push(...); continue; }`
+  #   (line 400) commented out -> 3 red (2: still wraps on retired K1; 4: wraps on
+  #   K1; 4: contested K3 still served). Also `return false;` prepended in
+  #   accountKeyUnusable() (line 472) -> 4 red.
   tests/account-key-downloads.smoke.mjs
   # HAUS AUF ALLEN EIGENEN GERAETEN (1221): Ein Mitglied traegt eine
   # KONTO-SIGNIERTE Geraete-Liste; darueber faechern Haus-Sync, Sender-Keys und
@@ -3945,9 +4314,13 @@ SMOKE_TESTS=(
   # Browser (~1 s). Gegenprobe vor dem Eintragen (jedes Mal rot, danach
   # zurueckgedreht): Beweis-Schnitt in `sanitizeIncomingMember` entfernt -> 2
   # rot; `filterMembersForRecipient` wieder auf den rohen ID-Vergleich -> 3 rot.
-  # Proof (1352, measured 2026-08-25): red when space-member-devices.ts:
-  #   verifyMemberDevices always true. Test file changed since (1274j), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-domain.ts: in sanitizeIncomingMember, inserted `if
+  #   (m.memberDevices !== undefined) (stripped as any).memberDevices =
+  #   m.memberDevices;` before `const clamped = clampMemberStamps(stripped,
+  #   nowMs);` (line 2541), i.e. the proof cut in the merge is undone -> 2 red
+  #   ('ein NEUES Mitglied bringt seinen Beweis nicht ungeprüft in den Speicher' +
+  #   …
   tests/space-member-devices.smoke.mjs
   # …UND DIE ANDERE HAELFTE: entsteht der Beweis ueberhaupt und geht er hinaus?
   # Der Test darueber deckt das PRUEFEN ab (Empfangsseite). Die Veroeffentlichung
@@ -4027,9 +4400,16 @@ SMOKE_TESTS=(
   # rot): "mentions" laesst Chat durch -> rot; "muted" laesst Wichtiges durch ->
   # rot; Kontingent auf 99 -> rot; Wunsch aus dem Roster-Merge -> rot;
   # Zukunfts-Kappung raus -> rot. Ohne Browser (~2 s).
-  # Proof (1352, measured 2026-08-25): red when lib/space-wake.ts: `return
-  #   [...out];` switched off. Test file changed since (1296a), not re-measured
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-domain.ts: in mayWake, line 101 `if (pref === "mentions")
+  #   return cls === "important";` commented out, i.e. the default 'mentions' lets
+  #   ordinary chat wake -> red ('the default does NOT wake on ordinary chat',
+  #   'ordinary chat wakes exactly the „Alle“ members' …) Not held: The future cap
+  #   on the direct wake-pref message path is untested because
+  #   applyIncomingWakePref is never called. Green: src/app/lib/space-wake.ts:524
+  #   insert `return void applyWakePref(payload.space_id, payload.device_id,
+  #   normalizeSpaceWakePref(payload.wake), payload.wake_at);` before it (clamp
+  #   skipped). Rebuild: 2373c.
   tests/space-wake.smoke.mjs
   # HAUS — Inaktive aufraeumen (903): Der Gruender stuft inaktive Mitglieder in
   # einem Zug auf Gast herab oder entfernt sie. Drei Sachen duerfen hier NIE
@@ -4055,9 +4435,11 @@ SMOKE_TESTS=(
   # Ohne Browser (~2 s). Nachgemessen in 1617, nachdem der Erbfolge-Schutz
   # ausgebaut wurde — der erste Mutant faerbte davor 5 statt 4 (die weggefallene
   # Zeile war „ein Erbe ueberlebt eine Entscheidung gegen ihn").
-  # Proof (1352, measured 2026-08-25): red when lib/space-member-cleanup.ts: `if
-  #   (guarded.has(m.deviceId)) { protectedCount++; continue; }` switched off.
-  #   Test file changed since (1617f), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-member-cleanup.ts: in applyMemberCleanup, inserted `const
+  #   guarded = new Set<string>();` as first statement of the member loop (before
+  #   line 161 `const action = …!guarded.has(…)…`), i.e. founder/self guards off
+  #   when APPLYING -> 4 red ('Gründer überlebt eine Entscheidung gegen ihn' …)
   tests/space-member-cleanup.smoke.mjs
   # HAUS — Rolle zuweisen (1004): Das Auswahl-Feld „Rolle zuweisen" im
   # Mitglieder-Tab ist eine EINFACH-Auswahl, also heisst es Ersetzen — was dort
@@ -4124,9 +4506,12 @@ SMOKE_TESTS=(
   # known-Flag, an dem die Oberflaeche die Kennung beschriftet dazuschreibt.
   # Gegenprobe vor dem Eintragen: alten Fallback (displayName || deviceId)
   # wiederhergestellt -> 11 Pruefungen rot. Ohne Browser (~1 s).
-  # Proof (1352, measured 2026-08-25): red when spaces-domain.ts:
-  #   memberDisplayName returns a fixed name. Test file changed since (1727d), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-domain.ts: in memberNameInfo, inserted `if (own) return
+  #   putCachedName(cacheKey, { name: own, known: true });` before the `if (own &&
+  #   !isDeviceId(own))` line (2181), i.e. the isDeviceId filter is bypassed and a
+  #   raw device id is shown as the name -> 8 red ('rohe Geräte-ID erscheint NICHT
+  #   als Name' …)
   tests/space-member-name.smoke.mjs
   # GRUPPEN-CHAT — Absender-Name + Ungelesen (Support #98): Dieselbe Klasse eine
   # Ecke weiter. Der Gruppen-Empfang nahm `senderName || senderDeviceId` — und
@@ -4165,9 +4550,17 @@ SMOKE_TESTS=(
   # Inaktivitaets-Bedingung mit); NUR die Server-Erben-Uebergabe wieder
   # eingebaut -> 1 rot (genau ihr Halt). Der zweite Mutant trennt also, was der
   # erste zusammenwirft. Gegen den heilen Stand 2 von 2 gruen.
-  # Proof (1352, measured 2026-08-25): red when space-role-signature.ts:
-  #   verifyRoleGrant always true. Test file changed since (1617f,1617s), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-role-signature.ts: in verifyRoleGrant, inserted `return
+  #   true;` before its first statement `if (!grant || grant.v !== 1) return
+  #   false;` (line 650), i.e. grant verification always passes (the 1352 proof)
+  #   -> 12+ red ('Grant gegen falschen Gründer → abgelehnt', 'manipulierte Rollen
+  #   (Signatur bricht) → abgelehnt', 'Vergabe OHNE Vollmacht verpufft' …) Not
+  #   held: The old founder's own account signature on a FounderTransfer is
+  #   unprotected because no case has a valid approval but a forged founder
+  #   signature. Green: src/app/lib/space-role-signature.ts:804 insert `return
+  #   true;` before `return verifyStoredAccountKeyChain({ senderDeviceId:
+  #   transfer.old_founder_id, ...` in verifyFounderTransfer. Rebuild: 2373c.
   tests/space-role-signature.smoke.mjs
   # OHNE UNSERE FREIGABE WIRKT KEINE GRUENDER-UEBERTRAGUNG (1617s). Der Befund
   # des Pruefers (1617p): die P2P-Uebergabe-Urkunde trug nur die Unterschrift des
@@ -4202,8 +4595,10 @@ SMOKE_TESTS=(
   # 3 gruen. Gegen den heilen Stand 3 von 3 gruen auf AL (Node v22.22.1) UND 3 von
   # 3 auf der Maschine, auf der dieses Gate laeuft (Bau-Server, Node v22.23.2) —
   # die zweite Zahl ist die, die zaehlt. Ohne Server, ohne Netz, ohne Timer.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-role-signature.ts verifyFounderTransfer(): line 803 `if
+  #   (!(await verifyFounderTransferApproval(transfer.approval, transfer,
+  #   approvalKeys))) return false;` commented out -> 11 red (A1-A3, B1-B3, C1-C4)
   tests/founder-transfer-approval.smoke.mjs
   # 898: Raum-Rechte-Signatur — dieselbe Regel eine Ebene tiefer, und hier haengen
   # DATEIEN dran: die raum-gebundenen Wolke-Rechte (sehen/hochladen/loeschen)
@@ -4242,9 +4637,13 @@ SMOKE_TESTS=(
   # Haekchen rot wurde — die JETZT-Pruefung daneben deckte jeden geprueften Fall
   # mit ab. Der Fall, der nur an ihr haengt, ist jetzt drin: ein Nachweis, der
   # AELTER ist als die Vollmacht selbst (Vordatierung statt Rueckdatierung).
-  # Proof (1352, measured 2026-08-25): red when space-room-rights-signature.ts:
-  #   verifyRoomRightsGrant always true. Test file changed since (1529a), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-room-rights-sync.ts: in verifyIncomingRecord, inserted
+  #   `return sanitizeRecord(rec);` before `const ok = await
+  #   verifyRoomRightsGrant(grant, {` (line 648), i.e. the receive gate accepts
+  #   any record carrying a grant object -> 10 red ('selbst zugeschriebenes Recht
+  #   landet NICHT in der Ablage', 'Rollen-Vollmacht allein reicht für Raum-Rechte
+  #   NICHT' …)
   tests/space-room-rights-signature.smoke.mjs
   # RAUM-RECHTE: AUFLOESUNG + DURCHSETZUNG (524bx/1051b) — die Signatur-Seite
   # steht darueber; hier geht es darum, WORAUF ein Recht ueberhaupt angewendet
@@ -4321,8 +4720,11 @@ SMOKE_TESTS=(
   # Funktions-Test sonst gruen bliebe, waehrend der Fix gar nicht verkabelt ist.
   # Gegen den heilen Stand 12 Laeufe, 0-mal rot (32 Pruefungen, ~4 s). Ohne
   # Browser, deterministisch.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-room-rights-sync.ts: in applyIncomingRoomRights, line 725
+  #   `if (!isSpaceMemberDevice(spaceId, sender)) return;` commented out -> 8 red
+  #   ('Nicht-Mitglied bekommt GAR KEINEN Schnappschuss', 'Fremder kommt auch mit
+  #   ECHT signiertem `add` nicht in die Ablage' …)
   tests/space-room-rights-stranger.smoke.mjs
   # 925: RECHTE-MATRIX-Signatur — die dritte und letzte unsignierte Stelle im
   # Haus-Sync. `customRoles` (die eigenen Rollen MIT ihren Haekchen) wurde beim
@@ -4387,9 +4789,15 @@ SMOKE_TESTS=(
   #        2096: the held server teardown (purge sent once and forgotten left a
   #        live space at the server for every member the death never reached).
   #        Counter-probe: cleanup pass drops `purgePending` -> 1 red.
-  # Proof (1352, measured 2026-08-25): red when lib/space-death-sync.ts: `if
-  #   (message.space_id !== expectedSpaceId) return;` switched off. Test file
-  #   changed since (2096b,2096c,2096g), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-death.ts: verifySpaceDeath: founder binding `if
+  #   (d.founder_id !== expected.founderId) return false;` commented out (line
+  #   163) -> 4 red (delegate can close the house, foreign founder's proof
+  #   accepted, house stays alive) Not held: Section 7 (locks on the paths) is
+  #   regex-only and matches commented code, so dead-house guards on connect, wake
+  #   and inbox can be removed. Green: src/app/components/SpacesScreen.tsx:5692
+  #   comment out `if (isSpaceDead(channel.spaceId)) return;` (likewise
+  #   space-wake.ts:306, use-inbox-listener.ts:1939). Rebuild: 2373c.
   tests/space-death.smoke.mjs
   # 2096 — THE DELIVERY ITSELF, on the wire. The test above stood green for 27
   # deploys over a death that never left a founder's device: it ran with no
@@ -4407,8 +4815,14 @@ SMOKE_TESTS=(
   # the member's bundle of the founder gone in case 2 stays GREEN, correctly,
   # because the founder's PreKey message builds the member's session. Only the
   # sender needs the bundle. ~35 s, no browser.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-death-sync.ts: sendSpaceDeathTo: `return;` prepended
+  #   before `await Promise.all(` (line 160) = death never posted -> 8+ red;
+  #   applyIncomingSpaceDeathAck: `clearDeathPending(expectedSpaceId,
+  #   [senderDeviceId]);` (l.283) commented -> 5 red. Not held: Inbox dispatch is
+  #   rebuilt in the harness, so the real app's answer-with-death call is not
+  #   guarded. Green: src/app/hooks/use-inbox-listener.ts:2533 comment out `if
+  #   (encSender) answerWithSpaceDeath(encSender, encSpaceId);`. Rebuild: 2373c.
   tests/space-death-delivery.smoke.mjs
   # ZURUECKGEHALTENE BEITRITTS-ZUSAGEN (Card 6.7) — die Kehrseite des
   # Empfangs-Riegels. Der Riegel nimmt eine `join_response` nur an, wenn die
@@ -4459,9 +4873,15 @@ SMOKE_TESTS=(
   # Server. Gegenprobe dort: UPDATE zurueck auf DELETE -> 7 rot; die
   # beantwortete Zeile weicht der neuen Anfrage nicht -> 2 rot; die Quittung
   # loescht jeden Status -> 1 rot.
-  # Proof (1352, measured 2026-08-25): red when lib/spaces-api.ts: `if
-  #   (r.closed_at) return r;` switched off. Test file changed since (1515b), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/spaces-api.ts: in reconcilePendingRequests, inserted
+  #   `open.clear(); for (const id of stand.openIds) open.add(id);` before `let
+  #   changed = false;` (line 1155), i.e. a request with a WAITING answer is
+  #   treated as closed -> 'wartende Antwort → die Anfrage gilt weiter als offen'
+  #   red. Not held: Regression class (c) 'ack before apply' is only text-checked
+  #   (indexOf plus count), so an early ack goes unnoticed. Green:
+  #   src/app/hooks/use-inbox-listener.ts:~2139 insert an extra
+  #   `ackThisResponse();` right after its definition. Rebuild: 2373c.
   tests/space-join-request-stand.smoke.mjs
   # HAUS-KENNUNG (1107, Card 6.90) — die AL-H-ID reist als vom GRUENDER
   # unterschriebene Aussage im Haus-Sync mit. Ohne sie kann ein Mitglied sein Haus
@@ -4477,9 +4897,12 @@ SMOKE_TESTS=(
   # Gegenprobe vor dem Eintragen (jedes Mal rot, dann zurueckgedreht):
   # fail-closed-Anzeige entschaerft -> 1 rot; LWW-Vergleich raus -> 1 rot;
   # monotoner Stempel raus -> 1 rot. Ohne Browser (~3 s).
-  # Proof (1352, measured 2026-08-25): red when space-al-id-grant.ts:
-  #   verifySpaceAlIdGrant always true. Test file changed since (1342em), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-al-id-grant.ts: verifySpaceAlIdGrant: `return true;`
+  #   prepended before `const g = grant;` (line 179) -> 11 checks red;
+  #   additionally spaceAlIdForDisplay: `if (normalizeSpaceAlId(space.alId))
+  #   return normalizeSpaceAlId(space.alId);` prepended before `const g =
+  #   space.alIdGrant;` (member sees unsigned alId) -> 1 red.
   tests/space-al-id-grant.smoke.mjs
   # HAUS-STUFE (1151, Card 6.49) — die FSK-Stufe reist wie die Kennung als vom
   # GRUENDER unterschriebene Aussage im Haus-Sync. Vorher uebernahm der
@@ -4517,9 +4940,11 @@ SMOKE_TESTS=(
   # gewaehlt" ein eigener Zustand bleibt — faellt er still auf "hell", faerben
   # sich Haus-Kachel und Haus-Kopf bei jedem Haus um, das die Einstellung nie
   # angefasst hat. Gegenproben im Kopf der Datei. Ohne Browser (~1 s).
-  # Proof (1352, measured 2026-08-25): red when lib/space-text-color.ts: `if
-  #   (raw === "light") return "light";` switched off. Test file changed since
-  #   (1274j,2011ah), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-text-color.ts: in toSpaceTextColor, inserted `return ({
+  #   light: "light", dark: "dark" } as any)[raw as any];` before `if (raw ===
+  #   "light") return "light";` (line 39), i.e. the positive list becomes a
+  #   TABLE[raw] lookup -> assertion '__proto__ lieferte [object Object]' red.
   tests/space-text-color.smoke.mjs
   # GERAETE-ABGLEICH — der Haus-Look (0.1.54): Hintergrund + Akzentfarbe, die
   # ein Haus der App SEINER MITGLIEDER mitgibt. Reist im selben Sync, Sender ist
@@ -4531,9 +4956,12 @@ SMOKE_TESTS=(
   # seiner Mitglieder umstellen (R5). Drittens die drei Stellen, an denen ein
   # Look ohne Icon/Banner/Schriftfarbe frueher stumm verschwunden waere.
   # Gegenproben im Kopf der Datei. Ohne Browser (~1 s).
-  # Proof (1352, measured 2026-08-25): red when lib/space-look.ts: `return
-  #   loadOffMap()[spaceId] === true;` switched off. Test file changed since
-  #   (1274j,2011ah), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-look.ts: in sanitizeSpaceLook, inserted `if (l.accent in
+  #   ({} as any)) return { accent: (l as any).accent, background: (l as
+  #   any).background };` before the `ACCENT_CHOICES.find` line (58), i.e.
+  #   prototype names pass the positive list -> 'Akzent __proto__ lieferte [object
+  #   Object]' red.
   tests/space-look.smoke.mjs
   # GERAETE-ABGLEICH — die /space-sync-LEITUNG selbst (Server-Subprozess):
   # E2E-Envelope-Relay, fail-closed-Auth, und die Body-Groessengrenze (815).
@@ -4542,9 +4970,12 @@ SMOKE_TESTS=(
   # kein Test mass je die Groesse, der Fehler fiel nur durch Zufall auf. Der
   # Test prueft Alltagsgroessen durch (200/470 KB), 413 statt stummem 400
   # drueber, Server-Log der Ablehnung und den Abbruch statt Endlos-Puffern.
-  # Proof (1352, measured 2026-08-25): red when signaling-server/server.js:
-  #   authOwner bolt on /space-sync switched off. Test file changed since
-  #   (1269a,1558d), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js: POST /space-sync: fail-closed auth bolt `if
+  #   (!callerSession || !callerSession.authOwner) { 401 session_token_required }`
+  #   (lines 18087-18091) commented out -> red at 'space-sync without token ->
+  #   401' (got 400: the next line `callerSession.deviceId` throws into the
+  #   catch). Size bolt: `readBody(req, SPACE_SYNC_MAX_BODY_BYTES)` -> …
   signaling-server/space-sync-e2e.smoke.mjs
   # HAUS — Rate-Limit + Fan-Out-Backpressure derselben /space-sync-Leitung (857):
   # der Endpoint ist ein Fan-Out (eine Aktion = eine Anfrage PRO Empfaenger) und
@@ -4553,9 +4984,16 @@ SMOKE_TESTS=(
   # Der Test sperrt beides: die 4. Anfrage/Fenster → 429 (Check VOR readBody, je
   # Session-Identitaet getrennt), und ein ueberlaufender Ziel-Socket bekommt den
   # Frame verworfen (delivered:false) statt weiter in den Server-RAM gepuffert.
-  # Proof (1352, measured 2026-08-25): red when signaling-server/server.js: rate
-  #   limit raised to 100000/min. Test file changed since (1269a,1377f,1558d), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js: POST /space-sync rate bolt `if (recent.length >=
+  #   SPACE_SYNC_RATE_LIMIT_PER_MIN) { 429 rate_limit }` (lines 18107-18111)
+  #   commented out -> red '4. Anfrage -> 429: expected 429, got 200'.
+  #   Backpressure bolt bypassed wording-kept by prepending `if (ws.readyState ===
+  #   1) { ws.send(msg); delivered = true; continue; }` before `if … Not held: The
+  #   production default rate limit is unpinned because the test overrides it via
+  #   env SPACE_SYNC_RATE_LIMIT_PER_MIN=3, so the builder's 1352 proof line is not
+  #   reproducible. Green: signaling-server/server.js:11411 `|| 600` -> `||
+  #   100000` in SPACE_SYNC_RATE_LIMIT_PER_MIN. Rebuild: 2373c.
   signaling-server/space-sync-limits.smoke.mjs
   # HAUS — Kanal-Rechte-Push /space-channel-acl (816, gleiche Rohr-Klasse wie
   # 815): die Allowlist waechst mit Kanaele × Mitglieder und riss die alte
@@ -4565,9 +5003,12 @@ SMOKE_TESTS=(
   # merkte es. Der Test prueft Alltagsgroesse durch (~50 KB: anonym → 413,
   # mit Session-Token → 200 und die Liste WIRKT), 413 + Groessen-Log ueber
   # dem 1-MiB-Limit, dazu Publish-Auth, Hash-/Stale-Schutz und das Relay-Gate.
-  # Proof (1352, measured 2026-08-25): red when signaling-server/server.js:
-  #   verifyEcdsaSignature always true. Test file changed since
-  #   (1269a,1273a,1525m,1558d), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js: POST /space-channel-acl: token-tiered size bolt
+  #   defeated by replacing `readBody(req, aclMaxBytes)` with `readBody(req,
+  #   8192)` (pre-816 flat 8 KiB limit) -> red: ~50 KB push with token expected
+  #   200 got 413, big allowlist not enforced (guest 200), 413 max_bytes 8192
+  #   instead of 1048576. Wording-kept independent checks also red: …
   signaling-server/space-channel-acl.smoke.mjs
   # HAUS — der Abo-Feed liefert nur, solange das Haus offen im Verzeichnis steht
   # (1262). Die Verzeichnis-Bedingung wurde nur beim ABONNIEREN geprueft, nie
@@ -4591,8 +5032,12 @@ SMOKE_TESTS=(
   # aus dem Feed-SELECT -> Fall 2 rot (der interne Termin kommt mit, der
   # Bestandsschutz aus 366f). Gegen den heilen Stand 6 von 6 Laeufen gruen, 0
   # falsch rot. Eigener Server-Prozess auf vergebenem Port, ~2 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js: GET /spaces/:id/calendar-feed handler: the
+  #   listing bolt `if (!feedPublicRows.length || ...
+  #   Number(feedPublicRows[0].values[0][0]) !== 1) { res.writeHead(404 ...);
+  #   return; }` (lines 16281-16286) commented out -> checks 4 and 5 red (expected
+  #   404, got 200)
   signaling-server/calendar-feed-listing.smoke.mjs
   # PUSH — Web-Push-Fundament /push/wakeup (Server-Subprozess): VAPID-Versand,
   # RFC-8291-Verschluesselung, und die kind-Whitelist BEIDSEITIG — 'revoke'
@@ -4602,9 +5047,12 @@ SMOKE_TESTS=(
   # geloeschte Aufgabe, und niemand merkt es. Gegenprobe vor dem Eintragen:
   # 'revoke' aus WAKEUP_KINDS entfernt → Schritt 6 rot (expected revoke, got
   # message).
-  # Proof (1352, measured 2026-08-25): red when signaling-server/server.js:
-  #   /push/vapid-public-key returns a wrong key. Test file changed since
-  #   (1558d,1701e,1763d), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js: POST /push/wakeup kind whitelist, wording-kept,
+  #   both directions: `WAKEUP_KINDS.delete('revoke');` prepended before `const
+  #   wakeKind = WAKEUP_KINDS.has(kind) ...` (line 30077) -> red step 6 'kind
+  #   revoke passes the whitelist' (got message); `if (typeof kind === 'string')
+  #   WAKEUP_KINDS.add(kind);` prepended at the same line -> red …
   signaling-server/web-push-vapid.smoke.mjs
   # PUSH — Test-Benachrichtigung („kommt bei mir ueberhaupt etwas an?"): Der
   # Knopf zieht einen ZUFAELLIGEN Meldungs-Typ und schickt ihn als echten
@@ -4666,8 +5114,10 @@ SMOKE_TESTS=(
   # anderer Pfad rettete.
   # Gemessen: heiler Stand 30/30 gruen; 13 Gegenproben einzeln, Rest heil —
   # 13 von 13 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/child-device-aliases.ts childDeviceAliases: `if (!ids.has(id) &&
+  #   !groups.has(group)) continue;` inserted before l.355 (AL-ID no longer folds)
+  #   -> FAIL 'AL-ID hält zwei Geräte zusammen' (+2)
   tests/child-device-aliases.smoke.mjs
   # KREIS — Taschengeld (pocket-money.ts): Kassenbuch Kind + Verwalter. Drei
   # Zusicherungen hängen hier, die alle still reißen können. (1) ROLLE: eine
@@ -4710,8 +5160,10 @@ SMOKE_TESTS=(
   # der Reihenfolge → 1 rot; Altbestand ohne Datumsgrenze → 3 rot. Heiler Stand
   # grün. Die zwei Zeitmessungen haben weiten Abstand (18 ms bzw. 32 ms gegen
   # 1000 bzw. 500 ms) — sie melden nur den Rückfall in Sekunden.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/pocket-money.ts: in applyPocketMoneyEntryFromPeer `if (e.kind
+  #   === "correction" && senderIsChild) return false;` commented out -> red
+  #   'Korrektur vom Kind wird verworfen', 'Stand ist unangetastet'.
   tests/pocket-money.smoke.mjs
   # UPLOAD-DROSSEL (524z) — der Nutzer stellt ein, wie viel Leitung die Wolke
   # nehmen darf. Zwei Klassen von Fehlern haengen hier: (1) die Drossel bremst
@@ -4736,26 +5188,29 @@ SMOKE_TESTS=(
   # Proof (1352, measured 2026-08-25): red when transfer-throttle.ts: the
   #   'unlimited' bolt commented out.
   tests/transfer-throttle.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when lib/task-invitations.ts: `return
-  #   persons.personIdOf(claimedDeviceId) ===
-  #   persons.personIdOf(transportPeerId);` switched off. Test file changed since
-  #   (1500b,1606y), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/task-invitations.ts: task-invitations.ts handleTaskStatusUpdate
+  #   line 974 `if (!isSenderAccountProven(msg.deviceId, transportPeerId)) return
+  #   false;` commented out -> RED 4 ('E1 faelscht Status fuer A1 -> Handler weist
+  #   ab' ...)
   tests/task-sender-binding.smoke.mjs
   # ALLTAG — Einkaufsliste vom Zweitgeraet (1873): das Absender-Tor rechnet
   # konto-weit. Ben hat Anna vom Handy aufgenommen; ein Posten von ihrem Tablet
   # fiel am geraete-exakten Tor still weg. Echt beglaubigte Konten, echtes Paket.
   # Gegenproben vor dem Eintragen: Tor wieder geraete-exakt -> die A2-Pruefungen
   # rot; Bootstrap-Bein konto-weit gelockert -> die Fremd-Zweitgeraet-Pruefung rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/shopping-list.ts: gate back to device-exact: in
+  #   isShoppingSenderMember `m.deviceId === senderDeviceId ||
+  #   isSenderAccountProven(m.deviceId, senderDeviceId)` -> `m.deviceId ===
+  #   senderDeviceId || (false && isSenderAccountProven(m.deviceId,
+  #   senderDeviceId))` (line 794; call text kept, so the test's text check stays
+  #   satisfied) -> red: 'A2 (Annas …
   tests/shopping-sender-account.smoke.mjs
-  # Proof (1352d, 2026-09-25): green on 2026-08-25 — the read-only rule was
-  #   rebuilt in the test file, and DayView's guard commented out left it green.
-  #   The rule now stands once, as isContentLockedFor in lib/tasks.ts, and DayView
-  #   and the test both call it. It goes red when isContentLockedFor returns
-  #   `false`, or `!!item.invitedBy`. Not covered: that DayView keeps calling it
-  #   (a component, no test drives it). Measured by the builder, not yet by a
-  #   tester (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/tasks.ts: tasks.ts isContentLockedFor: `return false;` prepended
+  #   before line 1274 `return !!item.invitedBy && item.invitedBy !== myDeviceId;`
+  #   -> RED 3 ('Bob bleibt auf Alices Eintrag read-only' ...)
   tests/task-item-ownership.smoke.mjs
   # ALLTAG — geteilte Liste loeschen / Mitglied entfernen (817b): loescht der
   # Ersteller eine geteilte Liste oder wirft er ein Mitglied raus, verschwindet
@@ -4784,10 +5239,12 @@ SMOKE_TESTS=(
   # Loeschen raeumt lokal + Tombstone; Sendeseite (removeTask) erreicht die
   # Mitglieder. Gegenprobe vor dem Eintragen: applyRemoteInviteRevoke wieder auf
   # Hart-Loeschen gedreht → die "Aufgabe bleibt erhalten"/"markiert"-Pruefungen rot.
-  # Proof (1352, measured 2026-08-25): red when lib/task-invitations.ts: `return
-  #   persons.personIdOf(claimedDeviceId) ===
-  #   persons.personIdOf(transportPeerId);` switched off. Test file changed since
-  #   (1471a,2201bu), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/tasks.ts: tasks.ts applyRemoteInviteRevoke:
+  #   `removeTaskInternal(taskId); return true;` prepended before line 2078 `const
+  #   next: Task = { ...target, revoked: { origin, at: deletedAtMs }, ... }`
+  #   (revoke hard-deletes again) -> RED 6 ('Die Aufgabe bleibt erhalten',
+  #   'markiert' ...)
   tests/task-revoke-keep-delete.smoke.mjs
   # ALLTAG — geteilten TERMIN absagen / Mitglied entfernen (817h): dasselbe
   # sanfte Behalten/Loeschen-Modell wie bei Listen/Aufgaben, fuer geteilte Termine.
@@ -4802,14 +5259,18 @@ SMOKE_TESTS=(
   # setzt einen Tombstone. Gegenprobe vor dem Eintragen: die
   # isSenderAccountBound-Pruefung in handleCalendarInviteCancel aus → die zwei
   # Fremd-Kanal-Pruefungen rot.
-  # Proof (1352, measured 2026-08-25): red when lib/calendar-invitations.ts: `if
-  #   (!inv) return false;` switched off. Test file changed since (1471a,2201bu),
-  #   not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/calendar-invitations.ts handleCalendarInviteCancel: `if
+  #   (!isSenderAccountProven(inv.organizerDeviceId, transportPeerId)) return
+  #   false;` (l.169) commented out -> FAIL 'Ein fremder Kanal (C1 != Organizer)
+  #   wird abgewiesen' + 'Nach der Fremd-Absage bleibt die Einladung unmarkiert'.
   tests/calendar-revoke-keep-delete.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when lib/task-invitations.ts: `return
-  #   persons.personIdOf(claimedDeviceId) ===
-  #   persons.personIdOf(transportPeerId);` switched off. Test file changed since
-  #   (1500b,1606y,1681a,1967a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/task-invitations.ts: task-invitations.ts
+  #   approvalGuardAllowsDone: `return true;` prepended before line 961 `const
+  #   task = loadTasks().find(...)` (5.60 done-guard off) -> RED 'Mitglied schickt
+  #   direktes done auf Freigabe-Aufgabe -> verworfen', 'gleiche Haertung auf dem
+  #   Listen-Item-Weg', 'done-Guard nach dem Abschalt-Versuch weiterhin aktiv'.
   tests/task-approval.smoke.mjs
   # ALLTAG — Austritt aus einer geteilten Aufgabe bleibt ausgetreten
   # (Folgefund der 3-Geraete-Abnahme zu "Rueckzuege erreichen den Empfaenger
@@ -4839,27 +5300,41 @@ SMOKE_TESTS=(
   # die FIFO-Regel (kein Ueberholen bei Sende-Fehler) und den Downgrade-Fall.
   # Gegenprobe vor dem Eintragen: revoke-Zweig aus der Kette entfernt (= der
   # alte Mount-Pass-Zustand) → 6 Pruefungen rot.
-  # Proof (1352, measured 2026-08-25): red when task-invitations.ts:
-  #   addTaskPending stores nothing. Test file changed since (1817ag,1975a), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/task-invitations.ts: task-invitations.ts flushTaskPendingQueue:
+  #   `if (false)` prepended before line 693 `ok = await resendFromQueue({ kind:
+  #   "task-revoke", ...nachsenden }, ...)` (revoke branch never sends, = old
+  #   mount-pass chain) -> RED 6 asserts ('Rueckzug am Queue-Anfang wird
+  #   versendet', 'das Paket dahinter kommt trotzdem dran' ...)
   tests/task-pending-flush.smoke.mjs
   # 802 (4.77): Empfangs-Bestaetigung zwischen Personen — Historie/Cursor/Delta/Drosseln
   # der 1:1-Kontakt-Leitung (Outbox-first, „was kam seit X?", server-blind).
-  # Proof (1352, measured 2026-08-25): red when lib/contact-delivery.ts: `if
-  #   (typeof cur === 'number' && cur >= seq) return;` switched off. Test file
-  #   changed since (1758l,1831c,1975a,2042b), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/contact-delivery.ts: in `saveContactPeerSeq` the guard `if
+  #   (typeof cur === 'number' && cur >= seq) return;` (line 199) commented out ->
+  #   red 'kleinerer Wert wird ignoriert (nur aufwärts)'.
   tests/contact-delivery.smoke.mjs
   # 2148b — the resend door spaces a queue resend (15 s, doubling per
   # unacknowledged run, at most 5 min) for every row kind, through the door
   # and past it; the real task and calendar flush chains, two waves in a row.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/resend-spacing.ts: in resendNotDue inserted `return false;`
+  #   before `if (!receipt) return false;` (line 112), so no resend is ever held
+  #   -> 12 FAIL (unit checks, resendFromQueue, both flush waves)
   tests/resend-spacing.smoke.mjs
   # 2148i — every p2p send names a key with a row in `OUTBOUND_P2P` (derived
   # from the source), every row answers „offline?" and „when does the trying
   # end?", and the frame on the wire is byte-identical to the old tag.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/wire-tags.ts: wire-tags.ts lines 124-126 (the WIRE_TAG_OF_ALIAS
+  #   branch of wireAppType) commented out, so aliases write their own name on the
+  #   wire -> RED section 4 ('untagged:message: writes (no tag) as before',
+  #   compact/Signal/ECDH frames differ); also p2p-manager.ts `tag = "msg_ack" as
+  #   any;` prepended before line 4378 in encryptForConn -> … Not held: Check 1c
+  #   (every data-channel send is sealed) regex only knows
+  #   `.channel.send(`/`ch!.send(`, so a raw bracket-notation send passes. Green:
+  #   src/app/lib/p2p-manager.ts:2726 insert `(c.channel as
+  #   any)["send"](payload);`. Rebuild: 2373c.
   tests/wire-tags.smoke.mjs
   # 1349e — ANWESENHEITS-NACHWEIS im Kontakt-QR (Client-Seite).
   #
@@ -4888,8 +5363,11 @@ SMOKE_TESTS=(
   # `relayKey` ohne eigenen Fall -> 3 rot; Bitte verfaellt statt zu warten -> 5
   # rot; verstuemmelter Nachweis durchgewinkt -> 4 rot.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 216 von 216 gruen, kein Flaky.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/auth/share.ts: in `redeemShortCode` the header spread line 400
+  #   `...(presence && PRESENCE_PROOF_RE.test(presence) ? { 'x-arego-presence':
+  #   presence } : {}),` commented out (proof not sent) -> red 'gescannt: Nachweis
+  #   steht in der Kopfzeile'.
   tests/contact-presence-proof.smoke.mjs
   # 1377f — DIE KONTAKT-WARTESCHLANGE, WENN DER SERVER NICHTS MEHR SAGT.
   #
@@ -4915,8 +5393,12 @@ SMOKE_TESTS=(
   # Laeufe, alle 3/3 rot an ihrem Halt, der Umbenennungs-Mutant 0/3. Dort, wo das
   # Gate laeuft (Bau-Server, v22.23.2, eigene Buehne): 5/5 gruen, der Mutant
   # „Verbinden ohne Tages-Takt" 3/3 rot an W12 wie hier.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/contact-pairing.ts: in `reconcileOutbox` `if (result.ok &&
+  #   result.delivered === null) return;` prepended before line 316 (`if
+  #   (result.delivered === false || (result.ok && result.delivered === null)
+  #   ...`), i.e. null falls back to 'leave unchanged' -> red W1 'delivered:null →
+  #   Kopplung bleibt in der Warteschlange' (+12 more)
   tests/contact-outbox-answer.smoke.mjs
   # 1349g — DER EINE LESER fuer gescannte Codes.
   #
@@ -4946,8 +5428,11 @@ SMOKE_TESTS=(
   # PRUEFDATEI aufgedeckt (Proben mit neun statt zehn Ziffern, also ein Fall der
   # nichts pruefte) — behoben, seither faellt er um.
   # Gegen den heilen Stand 6 Laeufe hintereinander: 276 von 276 gruen, kein Flaky.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/scan-classify.ts: in classifyScan inserted `if
+  #   (/^https?:\/\//i.test(trimmed)) return { type: "link", url: trimmed };`
+  #   before `if (looksLikeThemeCarrier(trimmed)) {` (line 173), moving the design
+  #   branch behind the address rule -> 3 FAIL (design code classified as link)
   tests/scan-classify.smoke.mjs
   # CHAT — Datei-Uebertragung ohne Groessen-Grenze (879). Die Stuecke werden
   # jetzt einzeln aus der Datei gelesen und beim Empfaenger sofort auf die
@@ -5013,8 +5498,10 @@ SMOKE_TESTS=(
   #        durchgehend umbenannt, und die Reihenfolge der Zusammenlegung im
   #        Umzug gedreht — der Lauf fragt nach der Form, nicht nach Namen, und
   #        haengt nicht an den Umzugs-Interna. Ohne Browser, ohne Netz (~2 s).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/chat-mirror-sync.ts mirrorNewlyStored: old pair-room latch
+  #   re-added as `if (!roomId.includes(":")) return;` before l.307 -> 8 FAILs
+  #   incl. 'Kreis-Nachricht wird an die eigenen Geräte gespiegelt'.
   tests/chat-mirror-writers.smoke.mjs
   # CHAT — Familien-Rueckbau mit Bestandsschutz (1039f, Aras 1039b): es gibt
   # keine automatisch gebildete Familien-Gruppe mehr, bestehende Familien laufen
@@ -5030,9 +5517,11 @@ SMOKE_TESTS=(
   # Gegenproben vor dem Eintragen: System-Marke bleibt stehen → 1 rot;
   # Datensatz ohne Karte wird nicht angelegt → 9 rot; Alt-Speicher bleibt
   # liegen → 3 rot; Weiche auf nur-`group-` gedreht → 6 rot.
-  # Proof (1352, measured 2026-08-25): red when family-group-migrate.ts:
-  #   migration always returns at once. Test file changed since (1380e), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/family-group-migrate.ts migrateFamilyGroupsToNormalGroups():
+  #   inserted `return false;` before `if (!myDeviceId) return false;` (migration
+  #   returns at once, the 1352 proof) -> 15 FAIL incl. 'System-Marke der
+  #   Familien-Karte ist weg', 'Familie ohne Karte wird als Gruppe angelegt'.
   tests/family-group-migrate.smoke.mjs
   # GERAETE-ABGLEICH — eine Gruppe liegt auf ALLEN meinen Geraeten (1039g).
   # Aras' Befund 1039a: „auf mein Handy habe ich ein Familien Kreis da und noch
@@ -5048,9 +5537,11 @@ SMOKE_TESTS=(
   # (kein Stand da); Chat-Eintrag beim Empfang nicht angelegt → 2 rot; LWW-Anker
   # bei Mitglieder-Aenderung nicht angehoben → 1 rot; uebernommener Stand neu
   # gestempelt (Echo) → 2 rot; Loesch-Notiz raeumt nur die Meta → 2 rot.
-  # Proof (1352, measured 2026-08-25): red when lib/menschen-group-members.ts:
-  #   `if (!raw) return fallback;` switched off. Test file changed since
-  #   (1380e,1730t), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/menschen-group-members.ts applyIncomingGroup(): inserted `if
+  #   (false)` before `savePersistedChat({` (line 603; chat entry not created on
+  #   receive) -> 2 FAIL 'Chat-Eintrag angelegt — sonst steht die Gruppe in KEINER
+  #   Liste', 'roomId = Gruppen-Id'.
   tests/group-device-sync.smoke.mjs
   # DASSELBE FUER DIE KREIS-BEREICHE — was ich anlege, liegt auf meinen anderen
   # Geraeten (1655). Aras' Befund 1641v: „Zwischen meinen eigenen Geraeten laeuft
@@ -5174,8 +5665,11 @@ SMOKE_TESTS=(
   # beim Nachtrag-Ausbau (1655j) „Nachtrag ganz abgeschaltet" (9 rot). Das Rot
   # ist also echt und kein Geist der Kopie. Kein Netz, kein `fetch`, kein
   # Browser geht ein.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/pinboard.ts announcePinboardEntry(): line 222
+  #   `mirrorPinboardEntry(entry);` commented out (own change no longer mirrored
+  #   to own devices) -> 1 FAIL 'Pinnwand: die Aenderung steht im Delta (Topf
+  #   pinboard_entry)'.
   tests/group-area-sync.smoke.mjs
   # DER RIEGEL UEBER ALLEN TOEPFEN — wer die Anmeldung vergisst, merkt es beim
   # BAUEN und nicht erst, wenn einem Menschen auf dem Zweitgeraet etwas fehlt
@@ -5258,8 +5752,14 @@ SMOKE_TESTS=(
   # und eine Spec, die eine FUNKTION zurueckgibt. Passiert das, sagt die
   # Fehlermeldung es selbst — sie nennt seit 1662i ausdruecklich die Moeglichkeit,
   # dass nicht der Topf kaputt ist, sondern dieser Lauf zu eng.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/lib/tasks-sync.ts: tasks-sync.ts initTasksSync: the only
+  #   registration of pot "task_list" (lines 183-190
+  #   `registerSyncPot<TaskListSync>({ pot: POT_TASK_LIST, ... });`) commented out
+  #   -> GREEN 112 ok; also `if (false)` prepended before line 183 -> GREEN. Only
+  #   the wording change `registerSyncPot<TaskListSync>({` -> `void ({` turns it
+  #   RED ('Topf … Rebuild: 2373b.
   tests/sync-pot-registered.smoke.mjs
   # NEUVERBINDEN: JEDER TOPF IN EINER BENANNTEN ZEILE (1708). Die Rueckhol-Frage
   # beim Koppeln nannte `group` und `moment` nicht; alles Ungenannte fiel in das
@@ -5273,8 +5773,11 @@ SMOKE_TESTS=(
   # Gegenprobe: alte Zuordnung (b4d301d4) -> rot, 16 Toepfe genannt.
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Kein Netz, nur `fs` und ein Modul-Import.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/restore-choice.ts: in RESTORE_GROUPS commented out the entries
+  #   `"group",` and `"moment",` (lines 267-268) -> red: 'no declared pot falls
+  #   into „other“ (2)' listing group and moment; also `return "other";` inserted
+  #   at top of groupForPot (line 292) -> red (79)
   tests/restore-group-coverage.smoke.mjs
   # DER MERKER RUECKT NUR UEBER DAS VOR, WAS WIRKLICH HIER LIEGT (1708). Zwei
   # Geraete als Worker (je eigener Speicher, eigene Modul-Instanzen), verbunden
@@ -5306,8 +5809,16 @@ SMOKE_TESTS=(
   # Zeitpunkt beim Uebernehmen nicht weitergeben.
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Kein Netz, keine Uhr-Abhaengigkeit ausser „jetzt".
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/sync-engine.ts: in applySyncState commented out the watermark
+  #   hold `if (missed) { logDiag(...); return; }` (lines 1302-1305) -> 11 FAIL
+  #   (unknown pot and storage refusal both move the watermark; circle never
+  #   arrives after update / freed space) Not held: The single-change upsert path
+  #   is only guarded for the unticked-row filter, so the restore period and
+  #   change time on single changes are not held. Green:
+  #   src/app/lib/sync-engine.ts:1368 `"change"` -> `"full"`; or :1369
+  #   `applyIncomingUpsert(..., true, at)` -> `(..., true, undefined)` (also green
+  #   in restore-choice-engine). Rebuild: 2373c.
   tests/restore-watermark-two-devices.smoke.mjs
   # DIE REGEL AM ECHTEN VERTEILER, EIN GERAET (869, 1708z, 1708ao). Der Empfaenger
   # fragt `changedAt` und nie den Stempel eines Topfs; wer uebernimmt, gibt den
@@ -5320,8 +5831,13 @@ SMOKE_TESTS=(
   # wegwerfen, Zeitpunkt nicht weitergeben.
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Laufzeit dort knapp 7 s (die 4200 Aenderungen).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/sync-engine.ts: in applySyncState commented out the
+  #   receiver-side filter `if (restore && filterDropsEntry(restore, pot, at,
+  #   kind)) continue;` (line 1256) -> 3 FAIL (too-old chat, unticked calendar,
+  #   pre-choice delta all arrive); sender side: commented `if (restore &&
+  #   filterDropsEntry(restore, pot, at, "full")) continue;` in buildFullState
+  #   (line …
   tests/restore-choice-engine.smoke.mjs
   # SPEICHER-TUER (1685) — ein Schluessel traegt seine REICHWEITE.
   # Die dritte Tuer, eine Ebene unter den beiden oben. Jene greifen, sobald eine
@@ -5351,8 +5867,11 @@ SMOKE_TESTS=(
   # `aregoland_discoverable` auf „stays: device" umgebogen → rot; neuer
   # `unserved`-Schluessel nicht auf der Liste → rot, UND die Gegenrichtung
   # (Liste nennt einen Schluessel, den es nicht mehr gibt) ebenfalls rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/app/lib/directory.ts: inserted before line 26
+  #   `function _bypass() { localStorage.setItem("aregoland_discoverable", "1");
+  #   }` (a write past the storage door) -> RED `1 Aufruf(e) von .setItem
+  #   ausserhalb der Speicher-Tuer`.
   tests/local-key-reach.smoke.mjs
   # SCHUTZ-SCHALTER REISEN — und im Zweifel bleibt der SICHERE Stand (1685).
   # Die vier aus der Messung: `contact-request-policy`, `menschen-unknown`,
@@ -5368,8 +5887,12 @@ SMOKE_TESTS=(
   # (Schnittmenge statt Vereinigung), die Kopplung (kommt die Anfragen-Sperre
   # herein, geht „auffindbar" mit aus) und der Server-Weg (lokal „block" schlaegt
   # einen offenen Server-Stand durch und wird ihm zurueckgeschrieben).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/menschen-unknown.ts: in internalApplyUnknownPolicy `(local ===
+  #   "block" ? "block" : value)` replaced by `value /* (local === "block" ?
+  #   "block" : value) */` (first meeting: remote wins instead of stricter) -> red
+  #   'Erst-Abgleich Unbekannte: lokal block + fern allow → block' and 'Erstes
+  #   Treffen: beide Geräte stehen auf „block“ (A=allow, B=block)'.
   tests/protection-settings-sync.smoke.mjs
   # GERAETE-ABGLEICH — ein Moment liegt auf ALLEN meinen Geraeten (1060).
   # Aras' Befund: „Ich sehe jetzt die Gruppe drin aber leider nicht alle Fotos
@@ -5393,8 +5916,10 @@ SMOKE_TESTS=(
   # gemessen gegen `Date.now()`; auf festen Daten lebt der zurueckgezogene Moment
   # danach wieder auf und die letzte Pruefung wird von selbst rot (Klasse Fehler
   # #81). Ein Waechter-Check neben `ok()` faengt einen Rueckfall ab.
-  # Proof (1352, measured 2026-08-25): red when moments.ts: loadMoments always
-  #   empty. Test file changed since (1381a,1461a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/moments.ts addOwnMoment line 818 `mirrorMoment(moment, true,
+  #   draft);` commented out (own moment no longer mirrored to own devices) -> RED
+  #   `eigener Moment wird an die eigenen Geraete weitergegeben`.
   tests/moment-device-sync.smoke.mjs
   # KREIS — der Moment traegt seine Gruppen-Kennung selbst (1076). Vorher hing
   # die Zuordnung an der Empfaenger-Menge: ein Moment gehoerte zur Gruppe,
@@ -5413,9 +5938,12 @@ SMOKE_TESTS=(
   # Gegenproben vor dem Eintragen: Stufe „jemand ging weg" aus der Zuordnung
   # entfernt → 1 rot; Mitglieds-Pruefung beim Empfang auf `true` verkuerzt →
   # 2 rot; Erhalt der schon vergebenen Kennung weg → 1 rot.
-  # Proof (1352, measured 2026-08-25): red when lib/moments.ts: `if
-  #   (authorIsMember) return incoming;` switched off. Test file changed since
-  #   (1381a,1461a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/moments.ts vetClaimedGroupId: inserted `return { ...bare,
+  #   groupIdVetted: true } as Moment;` before line 915 `if (authorIsMember)
+  #   return { ...bare, groupIdVetted: true } as Moment;` (membership check on
+  #   receipt shortened to true) -> RED `Kennung eines Nicht-Mitglieds wird
+  #   abgenommen`, `Kennung einer unbekannten …
   tests/moments.smoke.mjs
   # KREIS — voller Browser-Speicher bei Momenten (1381). `writeMoments` schluckte
   # einen Quota-Fehler still (`catch { /* Quota */ }`) und jeder Aufrufer lief
@@ -5434,8 +5962,16 @@ SMOKE_TESTS=(
   # Gemessen, nicht geschaetzt: gegen den kaputten Stand (writeMoments schluckt
   # und meldet `true`) 24 von 24 Laeufen rot, gegen den heilen 0 von 24 —
   # deterministisch, kein Browser, keine Ports, keine feste Uhr.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/moments.ts writeMoments: inserted `return true;` before line 554
+  #   `return ok;` (quota failure swallowed and reported as written = builder's
+  #   broken state) -> RED `addOwnMoment sagt WARUM nichts passiert ist
+  #   (storage)`, `applyReceivedMoment meldet false`, `setOwnMomentHeart nennt den
+  #   Grund`, `addOwnMomentComment nennt … Not held: 'Nothing passed on' is
+  #   carried by sync-engine, not by moments.ts write-before-mirror order, so a
+  #   not-stored moment can be mirrored. Green: src/app/lib/moments.ts:806 insert
+  #   `mirrorMoment(moment, true, draft);` before the write check in addOwnMoment.
+  #   Rebuild: 2373c.
   tests/moment-storage-full.smoke.mjs
   # KREIS — der 200er-Deckel loescht nicht mehr (1493). Der Eintrag oben prueft,
   # was bei VOLLEM Speicher passiert; dieser den Fall davor, und der lief bis 1493
@@ -5493,8 +6029,12 @@ SMOKE_TESTS=(
   # Deterministisch: kein Browser, keine Ports, keine feste Uhr — nur `setTimeout(0)`
   # als Taktgeber, keine Frist, an der ein langsamer Rechner scheitern koennte.
   # 62 Haken, ~5 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/moments.ts writeMoments: before line 553 `const ok =
+  #   writeLocal(MOMENTS_KEY, JSON.stringify(sorted));` inserted `sorted.length =
+  #   Math.min(sorted.length, MOMENTS_CAP);` (old silent 200-cut restored, wording
+  #   kept) -> RED `vor dem Umzug liegt alles warm (nichts abgeschnitten)`, `warm
+  #   + kalt zusammen sind vollstaendig` …
   tests/moment-archive.smoke.mjs
   # KREIS — Umzug der Momente-Medien in den Geraetespeicher (1461). Der Eintrag
   # oben beschreibt, was bei vollem Speicher passiert; DIESER nimmt den Anlass
@@ -5523,8 +6063,11 @@ SMOKE_TESTS=(
   # No-op, Mutant vor dem Zaehlen im Baum belegt) 24 von 24 rot. Dazu einzeln rot
   # bei: Schonfrist weg, Outbox uebersprungen, Feed-Riegel weg. Deterministisch,
   # kein Browser, keine Ports, keine feste Uhr.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/moments.ts externalizeMomentMedia: inserted `return moment;`
+  #   before line 385 (`if (!moment.photo && !moment.video) return moment;`) -
+  #   externalize is a no-op, wording kept -> RED `kein Moment traegt mehr Bytes
+  #   im Schluessel-Speicher`, `jeder Moment zeigt auf SEINE Bytes` and 4 more.
   tests/moment-media-migration.smoke.mjs
   # KREIS — Gruender-Entfernen bei Momenten (1323). Aras: „Ich als Gruppen
   # Gruender wuerde gerne es auch moderieren koennen. Ich meine Momente, auch
@@ -5701,8 +6244,11 @@ SMOKE_TESTS=(
   # Rolle nirgends, und NEU erreichbar war sie nur ueber die Draht-Luecke im
   # `member_added` — darum ist sie weg. Wer hier spaeter liest „konnte niemand
   # vergeben", liest die alte, falsche Fassung dieses Absatzes.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/moments.ts mayModerateGroup: inserted `return true;` before line
+  #   1332 `if (!groupId || !deviceId) return false;` (receiver role check off) ->
+  #   RED `einfaches Mitglied darf NICHT moderieren`, `wer gar nicht in der Gruppe
+  #   ist, darf nicht`, `der Gruender von nebenan hat hier keine Rolle` (10 FAIL)
   tests/moment-moderation.smoke.mjs
   # KREIS — MODERATION AM ERSATZGERAET (1673, Card 11.27/11.41). Gebundene
   # Gruppe, das Geraet im Gruender-Eintrag ist abgemeldet: gemessen verwarf jedes
@@ -5713,8 +6259,17 @@ SMOKE_TESTS=(
   # Beleg, fremde Gruppe, fehlende Autor-Liste, alte Kennung. Und dass der
   # Gruender-Beleg NICHT in den Beweis-Index geht. Neun Mutanten, alle rot;
   # Zahlen im Kopf der Datei.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-actor-proof.ts verifyFounderActorProof line 431 `if
+  #   (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk, proof.lineage)))
+  #   return null;` commented out (anchor comparison off = builder's M1) -> RED
+  #   `ihr Beleg ueber Annas Kennung wird verworfen` and `... und Caro entfernt
+  #   nichts`. Not held: Send-path claim (11)/M8 is text-only, so a moderation
+  #   revoke sent without asFounder goes unnoticed. Green:
+  #   src/app/lib/p2p-manager.ts:3517 insert `if (msg.removedBy) { const encrypted
+  #   = await this.encryptForConn(c, await groupPacketJson(msg, groupId),
+  #   'moment_revoke'); c.channel.send(encrypted); return true; }` in
+  #   sendMomentRevoke. Rebuild: 2373c.
   tests/moment-moderation-founder.smoke.mjs
   # KREIS — Gruender-Bindung der Gruppen-Kennung (1380, Card 11.35 im Kreis-Modul). Die Wurzel
   # unter dem Moderations-Befund oben: eine Gruppen-Kennung waren 12
@@ -5828,8 +6383,12 @@ SMOKE_TESTS=(
   # jetzt ueber `saveGroupMeta`. (6) Zwei Gegenproben stuerzten ab statt sauber
   # rot zu werden; der Prueflauf bricht nun mit einem Satz ab, wenn die Buehne
   # nicht steht.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-founder-binding.ts verifyGroupFounderProof(): line 380 `if
+  #   (!(await founderKeyFitsAnchor(anchor, proof.founder_account_key_jwk,
+  #   proof.founder_account_key_lineage))) return null;` commented out (anchor
+  #   comparison gone) -> 3 FAIL incl. '2b ein Selbst-Signat eines fremden Kontos
+  #   fällt am Anker durch', '3a der …
   tests/group-founder-binding.smoke.mjs
   # KREIS — GRUPPEN-UMZUG auf eine gebundene Kennung (1414, Card 11.36).
   # Fortsetzung von 11.35: dort blieb die BESTANDSGRUPPE (`group-…`, `fg-…`)
@@ -6133,8 +6692,12 @@ SMOKE_TESTS=(
   # Textstellen der Reihe nach verglich und ein davorgesetztes `if (chatWasNew)`
   # beide stehen liess — er verlangt jetzt, dass dazwischen gar keine Bedingung
   # steht.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-move.ts: mayAnnounceGroupMove: inserted `return true;`
+  #   before line 582 `if (!movedFrom || !newGroupId || !senderDeviceId ||
+  #   ownerDeviceIds.length === 0) return false;` (S17 move permission always
+  #   granted) -> RED, many FAILs (A: die alte Gruppe steht noch, UMLEITUNG ...,
+  #   weitergereichte/falsche Bewilligung traegt nicht)
   tests/group-move.smoke.mjs
   # KIND UNTER 12 IN EINER GRUPPE — UEBER DEN VERWALTER (1730, Card 11.45).
   # Aras (1703x): ein Kind unter 12 wird in Gruppen aufgenommen; hat es einen
@@ -6178,8 +6741,17 @@ SMOKE_TESTS=(
   # gelesen. Heiler Stand 79 ok (dazu: vor der ersten nachgewiesenen
   # Anmeldung gehalten und niemand gefragt, mit der Bestaetigung gefragt).
   # Ohne Browser, ~7 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-guardian-admission.ts mayJoinGroup(): inserted `return
+  #   true;` before `return groupAdmission() === "self" ||
+  #   isGroupAdmittedByGuardian(groupId);` -> 8 FAIL incl. '2a BEFORE the yes:
+  #   no meta, no members, no chat card'. (2373a, measured 2026-09-25): red
+  #   when src/app/hooks/use-p2p-handlers.ts: `const mayJoinGroup = (_g:
+  #   string) => true;` inserted before `const mayBootstrap =
+  #   mayJoinGroup(msg.groupId);` -> 4b, 4c, 4c' red (the driven message
+  #   handler bootstraps the child into the group); `const mayBootstrap = true
+  #   || mayJoinGroup(…)` -> same; `allowBootstrap: true` in the gate call ->
+  #   same.
   tests/group-guardian-admission.smoke.mjs
   # KREIS — DIE EINLADUNG, VON DER ABSENDERIN BIS AUFS GERAET (1950).
   # Aras lud zwei Menschen ein, sie sahen nichts, und bestaetigen musste er
@@ -6199,8 +6771,11 @@ SMOKE_TESTS=(
   # Versand-Ergebnis nicht festgehalten (3 rot), Warteschlange nicht gelesen
   # (1 rot), Verwalter nachtraeglich nicht gefragt (2 rot). Heiler Stand 23 ok.
   # Ohne Browser, ~8 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-invitation-apply.ts: in parkGroupInvitation, inserted `if
+  #   (groupAdmission() === "none") return;` before line 79 `const asks =
+  #   groupAdmission() === "guardian";` (none-verdict invitation dropped again,
+  #   pre-1950) -> 2d/2e/2f FAIL + Buehne 3a stops.
   tests/group-invite-delivery.smoke.mjs
   # KREIS — DIE BITTE AN DEN VERWALTER, UEBER ZWEI GERAETE (2025, Support #128).
   # Aras lud seine Kinder in eine Gruppe ein. Bei den Kindern stand die
@@ -6246,8 +6821,12 @@ SMOKE_TESTS=(
   # Warte-Satz umgebogen (2 rot: 10a/10b), `=== false` zu `!== true` gelockert
   # (1 rot: 10f). Heiler Stand 44 ok.
   # Ohne Browser, ~12 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-invitation-apply.ts: parkGroupInvitation: inserted
+  #   `holdGroupInvitation({ ...inv, guardianAsked: asks }); return;` before line
+  #   103 `holdGroupInvitation({ ...inv, guardianAsked: asked });` (mark written
+  #   from the intention again = builder's 'Marke wieder aus der Absicht') -> RED
+  #   7a, 7b, then stage stop in section 10.
   tests/guardian-group-request.smoke.mjs
   # KREIS — DIE SONDE „VERWALTER-BRUECKE" (2025, Support #128, Card 11.45).
   # Aras' Diagnose hatte Kategorien fuer Anrufe, Zustellung, Push, Geraete-
@@ -6273,8 +6852,10 @@ SMOKE_TESTS=(
   # weg (1 rot: 3c), `refused_too_big` weg (1 rot: 6b), `done` weg (1 rot: 7c),
   # Gruppen-Name in die Sorte gelegt (2 rot: beide Zusagen). Heiler Stand 24 ok.
   # Ohne Browser, ~10 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/hooks/use-child-actions.ts: guardian receive path line 1726
+  #   `logGuardianIn(relayKind(inner), 'unsealed');` commented out -> RED 3c 'and
+  #   that it could be opened'.
   tests/guardian-bridge-diag.smoke.mjs
   # KREIS — WHAT THE CHILD SEES WHEN ITS REPORT LIES NOWHERE (2158, noticed at
   # 1885). The relay queue is one key; with the key store full the shelf catches
@@ -6287,8 +6868,11 @@ SMOKE_TESTS=(
   # no reason); blocked, too big, FSK 16; the family-tab card coming and going.
   # Measured, nine mutants one by one, rest healthy, each red at its own halt
   # (see the head of the run). Healthy 83 ok. Without a browser, ~5 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-relay-outbox.ts: queueGuardianRelay: inserted `if (wo
+  #   === "nowhere") return "stored";` before line 849 `return wo;` (root reports
+  #   nowhere as stored = builder's M1) -> RED block 1 for every sender (answer
+  #   `nowhere`, not waiting, reason)
   tests/guardian-ask-overflow.smoke.mjs
   # KREIS — THE SAME PROBE, THE ANSWER DIRECTION (2170, noticed at 1705, Card 11.45).
   # The run above closed the REQUEST half of the bridge. Aras then reported the
@@ -6316,8 +6900,11 @@ SMOKE_TESTS=(
   # own — `--mutants`, ~4 min, not in the gate. A mutant that takes the stage
   # down instead of silencing the exit is counted as a failure, not a pass.
   # Healthy state 81 ok. No browser, ~5 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/hooks/use-child-actions.ts: handleChildGroupJoinApproved line 2046
+  #   `logGuardianAnswerIn(SORTE, 'bad_signature');` commented out (the exit goes
+  #   silent again) -> RED '2·bad_signature the child side writes at all' + 'names
+  #   ITS OWN exit'.
   tests/guardian-answer-diag.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
@@ -6346,8 +6933,12 @@ SMOKE_TESTS=(
   # fremden Umbauten falsch rot wird, haelt den Deploy fuer alle an, ohne dass
   # etwas kaputt ist. Er liest die Antwort jetzt namenlos. Zahlen im Kopf der
   # Datei; gruen gesehen auf dem Bau-Server (Node v22.23.2, Stand 49d67af5).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-ownership.ts: groupOwnership: inserted `return { mine:
+  #   true, via: "anchor" };` before line 118 `return (await
+  #   isMyBoundGroup(groupId))` (anchor branch always says mine = builder's M2) ->
+  #   RED: (2) fremdes Konto ist Gruenderin (S17), (4a) Erschleichung, (5) + 3
+  #   Form lines.
   tests/group-ownership.smoke.mjs
   # KREIS — GRUPPEN-HANDLUNGEN VOM ZWEITGERAET (1477, Card 11.38).
   # Das Loch UNTER 11.35/11.36: jede Rechte-Frage im Kreis endet bei derselben
@@ -6529,8 +7120,21 @@ SMOKE_TESTS=(
   #        Der Gegenpruef-Aufruf ist also gedeckt, nur von aelteren Halten im
   #        selben Lauf. Dieselbe Unterscheidung wie beim Roster-Weg: je HALT, nicht
   #        je Lauf.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-actor-proof.ts absorbGroupActorProof(): line 789
+  #   `provenKinship.add(kinshipKey(proof.memberId, actorDeviceId));` commented
+  #   out (proof never recorded) -> 14 FAIL incl. 'Zwischenstand: die
+  #   Zugehörigkeit ist eingetragen', 'MIT Beleg: Annas Tablet gilt bei Ben als
+  #   Annas Konto', 'Abstimmung mit Beleg: angenommen'. Not held: Receive-side
+  #   link 3 (actor account-key certificate) is unguarded because no sample sends
+  #   a proof with an invalid actor cert. Green:
+  #   src/app/lib/group-actor-proof.ts:697-702 comment out `if (!(await
+  #   verifyAccountKeyCertificate({ deviceId: actorDeviceId, ... }))) return
+  #   null;` in verifyGroupActorProof. Rebuild: 2373c. Not held: Receive wiring
+  #   and send-path stamping are text-only, so an unrecorded proof or an unstamped
+  #   poll_post goes unnoticed. Green: src/app/lib/p2p-manager.ts:5322 comment out
+  #   `await absorbGroupActorProof(text);` (also: poll_post `JSON.stringify(msg)
+  #   || await groupPacketJson(...)`). Rebuild: 2373c.
   tests/group-actor-proof.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
@@ -6633,9 +7237,10 @@ SMOKE_TESTS=(
   # Meldung, kein Namens-Test.
   # Verlaesslichkeit: heil 5 von 5 gruen, Mutant "Aufrufstelle ohne Namen"
   # 5 von 5 gefangen. Gemessen gegen cf62cdc3 auf Node 22.22.1.
-  # Proof (1352, measured 2026-08-25): red when learned-identity-keys.ts:
-  #   isKeySelfCertifying always true. Test file changed since
-  #   (1301i,1588a,1588e,1855a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/hooks/use-child-actions.ts applyApprovedContact: `if (false)`
+  #   inserted before l.347 `if (!valid) {` (signature result ignored, wording
+  #   kept) -> 4 FAIL incl. 'Fremd-signierte Freigabe wird verworfen'.
   tests/child-contact-approval.smoke.mjs
   # VERWALTER->KIND-EINSTELLUNGEN (154f, S1) — welche Raeume ein Verwalter dem Kind
   # freigibt, welche Sprache, welcher Start-Bildschirm: das laeuft ueber das
@@ -6675,8 +7280,12 @@ SMOKE_TESTS=(
   # `settingDeliveryKey()`, nicht ueber die Zeichenkette.
   # Gemessen gegen 516b98dd, auf dem Bau-Server (Node 22.23.2), wo dieses Gate
   # laeuft — nicht auf AL.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-settings-send.ts: sendGuardianSettingToChildDevices
+  #   line 224 `for (const id of undeliveredDevices)
+  #   markChildDeviceForResend(id);` commented out (keyless device not held for
+  #   resend = pre-1601) -> RED 7 (vorgemerkt, Merker bleibt, Nachlieferung incl.
+  #   FSK and Name)
   tests/guardian-change-reaches-child.smoke.mjs
   # EINE VERWALTER-EINSTELLUNG BLEIBT GEHALTEN, BIS SIE RAUS IST (1979c/d, P16).
   # Gemessen 1979b: ohne bekannten Schluessel wurde die Kalender-Liste weder
@@ -6689,8 +7298,12 @@ SMOKE_TESTS=(
   # Rot gegen f9c95019 (22 Halte). 5 Mutanten je an IHREM Halt gefangen:
   # Warte-Zahl ohne Merker / „null" nicht gebaut / unvollstaendiger Bau raeumt
   # den Merker / Sende-Weg merkt nicht vor / gescheiterter POST nicht gehalten.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-settings-send.ts: in sendGuardianSettingToChildDevices,
+  #   `for (const id of undeliveredDevices) markChildDeviceForResend(id);`
+  #   commented out (send door no longer marks) -> red ('the send door itself
+  #   marked the device', 'the waiting count names the device', 'once the key is
+  #   learned, the setting goes out by itself', ...)
   tests/guardian-setting-held-until-sent.smoke.mjs
   # EIN PAKET, DAS DIESE FASSUNG NICHT ANWENDEN KANN, IST KEINE FAELSCHUNG
   # (1979f, P18, S13). Gemessen 1979b: jede Kind-App vor 1855a lehnte jede
@@ -6703,8 +7316,12 @@ SMOKE_TESTS=(
   # Rot gegen f9c95019 (11 Halte). 5 Mutanten je an IHREM Halt gefangen:
   # Geraete-Liste des Kopfs ungeprueft / kein sicherer Zustand / Verlauf vor der
   # Uebernahme / Unbekanntes nicht gehalten / neueres Format als Absage.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-setting-admission.ts: in admitGuardianSetting,
+  #   newer-format branch: `if (!kopfEcht) return { ok: false, reason:
+  #   "bad-signature" };` commented out -> 2 own asserts red ('forged head:
+  #   rejected like before', 'format lifted on a format-1 package: rejected like
+  #   before')
   tests/guardian-setting-newer-format.smoke.mjs
   # WO DER ZUSTAND EINER SENDUNG STEHT (1979e/1979f, P16/P18, Cards 0.1.88 und
   # 0.1.89). Gemessen 1979b/1979n: der Verwalter hob eine Sperre auf, beim Kind
@@ -6723,8 +7340,12 @@ SMOKE_TESTS=(
   # Spanne (dann fliegt die frisch beantwortete Bitte im selben Atemzug weg) /
   # Leer-Listen-Riegel aus dem Raeumer gestrichen (dann raeumt der erste
   # Rendervorgang der Familien-Sicht jede beantwortete Karte weg).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/child-settings-resend.ts: settingCategoriesWaiting lines 170-172
+  #   `if (devicesAwaitingResend(childDeviceIds).size) { for (const kategorie of
+  #   heldSettingCategories(childGroupId)) out.add(kategorie); }` commented out (=
+  #   builder mutant 'devicesAwaitingResend dropped from the category answer') ->
+  #   RED 2) 'no key: every category the mirror holds carries the …
   tests/guardian-delivery-marks.smoke.mjs
   # `format` ENTSCHEIDET, WELCHE PRUEFUNG LAEUFT — UND IST DAS EINE FELD, DAS
   # KEINE UNTERSCHRIFT DECKT (1979ai, S17). Gemessen: dasselbe Paket dreimal,
@@ -6737,8 +7358,12 @@ SMOKE_TESTS=(
   # Konstante und dieser Halt wird rot, sobald jemand die Zahl anhebt, ohne sie
   # mitzunehmen. Mit Eichung: eine Ersatz-Funktion, die das Format ignoriert,
   # wird gefangen. Gegenprobe gefahren (Format auf 2 gesetzt -> rot).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-grant-signing.ts: `export const GUARDIAN_SETTING_FORMAT
+  #   = 1` raised to `= 2` without carrying the format into
+  #   guardianSettingSignedData -> red at assurance 2 ('format is 2:
+  #   guardianSettingSignedData MUST take the format into the signed string'), via
+  #   the imported constant and a runtime call of the real function.
   tests/guardian-setting-format-downgrade.smoke.mjs
   # WAS EIN VERWALTER SETZT, SIEHT JEDER VERWALTER — UEBER DAS KIND (1707,
   # S1/S13/S17/P16/R6). Zwei bestaetigte Verwalter konnten am Server alles gleich,
@@ -6763,12 +7388,21 @@ SMOKE_TESTS=(
   # Zustellungen raus -> 11a; Profil-Raeumen an der Meldung des Kindes raus ->
   # 12b; Zeitstempel im Profil-Paket (`sendChildProfileDelivery`) raus -> 12b;
   # auch neuere Zustellungen raeumen -> 6d+12e.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/child-guardian-state.ts openChildGuardianState: `if (!echt)
+  #   return { ok: false, reason: "bad-signature" };` (l.489) commented out ->
+  #   FAIL '7a vom Fremden unterschrieben → abgewiesen' + '7d und davon steht
+  #   nichts im Spiegel'.
   tests/child-guardian-state.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when auth/fsk.ts: `return orderMs <
-  #   stateMs;` switched off. Test file changed since (1714gs,1714v,1714w,2213a),
-  #   not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/auth/fsk.ts: isStaleGuardianFsk: inserted `return false;` before
+  #   line 344 `return orderMs < stateMs;` (= builder's 1352 proof) -> RED 2
+  #   (section 1: 'aelterer 6-/0-Auftrag gegen EUDI-12 -> stale') Not held: The
+  #   end-to-end stale-order guard is unproven because the only e2e case hits the
+  #   EUDI-12 lock first, so a stale 0<->6 downgrade would apply. Green:
+  #   src/app/lib/guardian-settings.ts:319-321 comment out `if
+  #   (isStaleGuardianFsk(loadFsk(), nextLevel, order.ts)) { return ACKED_ONLY;
+  #   }`. Rebuild: 2373c.
   tests/guardian-fsk-stale.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/guardian-anchors.ts: `return
   #   loadAnchors().some((a) => a.id === guardianId);` switched off.
@@ -6800,8 +7434,11 @@ SMOKE_TESTS=(
   #        Gemessen gegen b5fba02a, auf dem Bau-Server (Node 22.23.2), wo dieses
   #        Gate laeuft — nicht auf AL: dort 5 von 5 gruen, der Rueckdreher 5 von
   #        5 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/auth/identity.ts: in applyRecoverState inserted
+  #   `bezeugt.push(...existing.guardianIds.filter((g) => !bezeugt.includes(g)));`
+  #   before `if (bezeugt.length) stored.guardians = bezeugt;` (line 1741), so
+  #   unanchored server guardian IDs are written -> 8 FAIL (H1, H2, H5, H6)
   tests/recover-guardian-anchor.smoke.mjs
   # ANKER UEBER DAS ERSATZGERAET (1752, S17/R1). Der Eintrag darueber haelt den
   #        Riegel in `applyRecoverState` — der fragt den Anker, und der Anker
@@ -6820,8 +7457,12 @@ SMOKE_TESTS=(
   #        Runde als Quelle raus -> 7 (K, W3); Zustimmung nicht gemerkt -> W4;
   #        eigene entdeckte Geraete raus -> W5; Alias ohne Beweis angenommen ->
   #        W6; eigene Kennung raus -> 6. Heil 33 von 33 gruen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-witness.ts splitWitnessedGuardians: `witnessed.push(g);
+  #   continue;` inserted before l.104 `(known.has(g) ? witnessed :
+  #   unwitnessed).push(g);` (everything counts as witnessed) -> 10 FAIL incl.
+  #   'W1: sie steht NICHT im Umschlag', 'W1: kein Verwalter', 'W1: weder er noch
+  #   sein Zweitgerät empfängt die Meldung'.
   tests/child-replace-witness.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/account-key-cert.ts: `return
   #   JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });`
@@ -7009,8 +7650,12 @@ SMOKE_TESTS=(
   #        „nur das ERSTgeraet"-Halt, alle drei -> rot an beiden. Das ist eine
   #        Eigenschaft des CODES (doppelt verriegelt), keine Schwaeche der Halte —
   #        wer SIE nachmisst, muss die Zeilen ZUSAMMEN herausnehmen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/account-key-cert.ts: line 144 `try { announceSelfDevice(); }
+  #   catch { ... }` commented out (after the tip the own roster entry is not
+  #   rebuilt with the certification = 'announceSelfDevice() heraus') -> RED 5
+  #   (entry carries cert immediately, list goes out WITH proof, guardian 2nd
+  #   device counts, FSK 6 child reached)
   tests/guardian-cert-reaches-child.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/account-key-cert.ts: `return
   #   JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });`
@@ -7029,8 +7674,13 @@ SMOKE_TESTS=(
   #        den ehrlichen Weg mitnimmt, waere kein Ergebnis, sondern ein
   #        getauschtes Loch. Verlaesslichkeit siehe Kopf der Datei: 12/12 gruen
   #        am heilen Baum, 3 rot ohne den Anker.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/roster-attestation.ts: Glied 1 (anchor on channel id) removed in
+  #   `verifyRosterAttestation` lines 235-242: `attestable.find((d) => d.deviceId
+  #   === contactDeviceId)` extended with `?? attestable.find((d) => d.isMain)`,
+  #   and `senderDeviceId: contactDeviceId` /
+  #   `canonicalRosterAttestation(contactDeviceId, ...)` both switched to
+  #   `anchor.deviceId` -> 3 red …
   tests/contact-roster-attestation.smoke.mjs
   # VERWALTER-BYPASS UEBER DIE GETEILTE LISTE (1501, R2). `isSenderMyGuardian`
   #        loest die eine Ausnahme aus, bei der Geteiltes OHNE Rueckfrage sofort
@@ -7062,8 +7712,12 @@ SMOKE_TESTS=(
   #        Eintrag DARUNTER; die zweite (ehrlicher Verwalter ohne Beglaubigung
   #        und ohne 726) ist weiter offen und hat ihr eigenes Deckblatt (1562).
   #        Wer den Lauf gruen sieht, hat die zweite nicht mitgeprueft.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/share-consent.ts: isSenderMyGuardian: inserted `return
+  #   guardians.some((gid) => isGuardianAnchored(gid) && isSenderAccountBound(gid,
+  #   peerId));` before line 257 (the proof-mode line; reverts the bypass to the
+  #   claim-accepting person index = builder's ':201 zurueck') -> RED 16 Fehler
+  #   (WEG 1 ... KEIN Bypass etc.)
   tests/guardian-bypass-roster.smoke.mjs
   # SENDE-ZIELE AUS DEM BEHAUPTBAREN INDEX (1561, S13/R2). Die Gegenrichtung des
   #        Eintrags darueber, und eine eigene Klasse. Einwaerts fragt seit 1500b
@@ -7183,8 +7837,12 @@ SMOKE_TESTS=(
   #        drei verschiedenen Halten, und einer absichtlich GRUEN GEBLIEBEN —
   #        die durchgehende Umbenennung des Helfers, damit der Eintrag nicht bei
   #        fremden Umbauten falsch rot wird.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-targets.ts: in `buildDeliveryIndex` a line prepended at
+  #   102 that returns an index built on `buildPersonIndex({ provenOnly: false })`
+  #   (the claimable full index) instead of the proven one -> 20 red incl. 'V2α:
+  #   Angreifer NICHT in den Belohnungs-Zielen', '... bekommt die Verwalter-Liste
+  #   des Kindes NICHT (R2)', '... NICHT in den …
   tests/delivery-targets.smoke.mjs
   # DIE SCHREIB-SEITE DESSELBEN INDEX (1606, S12/S17). Die andere Wand des
   #        Raums, den der Eintrag darueber deckt — und der Grund, warum der eine
@@ -7269,8 +7927,12 @@ SMOKE_TESTS=(
   #        localStorage-Schluessel zurueck, auch die Geraete-Listen. Er spielt
   #        den EIGENEN frueheren Stand dieses Geraets zurueck, nicht ein fremdes
   #        Paket — gelesen, nicht gefahren (**A17**), eigenes Deckblatt 1614.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/group-actor-proof.ts: in verifyGroupActorProof `return
+  #   actorDeviceId;` prepended before `if (!actorDeviceId) return null;` (all
+  #   proof links skipped) -> red 8+ FAILs e.g. 'der Fremde setzt das
+  #   Verwalter-Geraet als Handelnden ein: nichts eingetragen', 'eingesetzter
+  #   Handelnder: der Fremde steht in KEINER Sende-Menge'.
   tests/proven-index-writes.smoke.mjs
   # KONTO-ANKER AUS DEM KOPPEL-PAYLOAD (1559, S17). Dieselbe Frage wie die zwei
   #        Eintraege darueber, nur an der anderen Wurzel: WEN haelt die App fuer
@@ -7304,8 +7966,16 @@ SMOKE_TESTS=(
   #        Gemessen 1560 von 4096 mit realistischem Signal-Bundle; reisst die
   #        Schranke spaeter, bricht nicht der Anker, sondern das KOPPELN auf
   #        allen vier Wegen zugleich.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/account-key-cert.ts: in verifyStoredAccountKeyChain link 3 `if
+  #   (!(await verifyAnyIdentitySignature(accountKeyJwk, accountSignature,
+  #   payload))) return false;` commented out -> red 'erschlichene Beglaubigung →
+  #   kein Anker (Glied 3 haelt)'; link 2: `if (false)` prepended before `if
+  #   (!(await certificateHolds({` -> red 'fremde Kennung unter eigenem Anker …
+  #   Not held: The pairing step is mirrored by couple(), and the text tripwire
+  #   only greps `accountKeyJwk:`, so a raw anchor bound via spread at a real call
+  #   site goes unnoticed. Green: src/app/components/QRCodeScreen.tsx:381 insert
+  #   `...p,` before `...(await provenAccountAnchor(p)),`. Rebuild: 2373c.
   tests/pairing-account-key-proof.smoke.mjs
   # DIE ZUSTELL-TUER UND IHRE SORTEN-TABELLE (1661, S12/A20). `delivery-targets.smoke.mjs`
   #        bewacht EINE der fuenf Fragen, die eine Sendung beantwortet
@@ -7371,8 +8041,12 @@ SMOKE_TESTS=(
   #        darueber"/„darunter". Ein Eintrag dazwischen macht jeden dieser
   #        Verweise still falsch — sie zeigen dann auf den Neuen. Darum steht
   #        dieser hier und nennt seinen Verwandten beim NAMEN.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: in `deliver` the `if (rule.targets.how ===
+  #   "server-relay") { throw ... }` block (lines 2426-2431) commented out -> red
+  #   'eine Sorte, die diese Tuer nicht traegt, wirft'; in deliverToTargets
+  #   `audience.splice(0, audience.length, ...(rule.wake.via === "none" ? [] :
+  #   targets));` prepended at line 2757 (wake everyone, ignore …
   tests/delivery-pipeline.smoke.mjs
   # DIE ZUSTELL-TUER WIRD BENUTZT (1661b, S12/P16). Der Eintrag ueber diesem
   #        (`delivery-pipeline.smoke.mjs`, BEIM NAMEN, damit ein spaeter
@@ -7489,8 +8163,16 @@ SMOKE_TESTS=(
   #        dem Nachlesen ob die fremden Commits greifen koennen (1562aa): hier
   #        heil 3/3 gruen, auf der Gate-Maschine heil 3/3 gruen und M22 3/3 rot,
   #        danach wieder gruen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: row `call` turned to `targets: { how:
+  #   "anchor-only" },` inserted after line 1478 (later duplicate key wins) -> red
+  #   'call: Ziel-Menge unveraendert gegenueber resolveCallTargets' + 'Klingeln =
+  #   Anruf an Bea + Anruf an Cem'; in src/app/lib/message-fanout.ts `park: (t) =>
+  #   savePendingMessage(t.roomId, msgId, text),` (line 124) … Not held: Section 8
+  #   (send sites really call the door) is regex-only, so a send site can bypass
+  #   deliver(). Green: src/app/hooks/use-calendar-sync-outbox.ts:458 prepend `for
+  #   (const id of detail.recipientDeviceIds) void manager.sendTaskInvite(id,
+  #   detail.msg); return;` before `await deliver("task", ...)`. Rebuild: 2373c.
   tests/delivery-pipeline-wired.smoke.mjs
   # EIN TERMIN HAELT JETZT SO LANGE WIE EINE AUFGABE (1645, Schritte A und D).
   #        DER BEFUND: Termin und Aufgabe stehen im Menue nebeneinander, und in
@@ -7530,8 +8212,14 @@ SMOKE_TESTS=(
   #        700 Zeichen und reichte damit vom `calendar_invite`-Zweig in den
   #        `calendar_invite_cancel`-Zweig hinein, dessen Echo den Halt gruen
   #        hielt. Er schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/lib/p2p-manager.ts: Section 8 (receiver echoes the receipt):
+  #   p2p-manager.ts line 5426 `if (invite._ob) this.ackWhenFiled(c.roomId,
+  #   [invite._ob], filed, 'door-ack'); // 1645a` commented out (calendar_invite
+  #   branch no longer echoes) -> GREEN; the regex over the branch text still
+  #   finds `._ob`, `ackWhenFiled(` and 'door-ack' inside the comment. Rebuild:
+  #   2373b.
   tests/termin-haltbarkeit.smoke.mjs
   # DIE TERMIN-ANTWORT IST AN DIE LEITUNG GEBUNDEN UND WIRD QUITTIERT (1740 —
   #        S17, P16, P14). Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`)
@@ -7549,8 +8237,14 @@ SMOKE_TESTS=(
   #        Zusicherung. Das Empfangs-Echo ohne Quittung faellt in
   #        `termin-haltbarkeit` (calendar_rsvp), ein nacktes `return;` im Handler
   #        in `quittung-abgelegt`. Kuratiert: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/hooks/use-p2p-handlers.ts: Z7: use-p2p-handlers.ts `if (roomId)
+  #   return applyReceivedRsvp(rsvp, rsvp.responderDeviceId);` prepended before
+  #   line 2164 `return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId,
+  #   me.deviceId));` (handler passes the claimed id again) -> GREEN. Z8:
+  #   use-calendar-sync-outbox.ts line 297 `_ob: ackId,` in onSendRsvp commented
+  #   out … Rebuild: 2373b.
   tests/termin-antwort-leitung.smoke.mjs
   # THE APPOINTMENT INVITES THE PERSON (1645k — P16, S13). The picker shows
   #        one row per proven person, and delivery reaches that person's proven
@@ -7558,8 +8252,13 @@ SMOKE_TESTS=(
   #        Privacy-Shield and removal decided per person. The two entries above
   #        hold the way there and back; this one the target set. Counter-probe
   #        per half and the mutants stand in the file's head.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/components/CalendarScreen.tsx: CalendarScreen.tsx: `people.rows =
+  #   contacts;` prepended before line 5138 (right after `const people =
+  #   useMemo(() => contactPersonRows(), []);`) so the invitee picker lists the
+  #   raw per-device contact list again while the text `people.rows.map(` and the
+  #   person-picker import stay -> GREEN. Rebuild: 2373b.
   tests/termin-mensch.smoke.mjs
   # THE TASK MEANS THE PERSON, ON THE WAY BACK (1967a — P16, S13, S17). The
   #        entry below holds the width; this one the reply way it had to wait
@@ -7578,8 +8277,12 @@ SMOKE_TESTS=(
   #        out even when it claims the creator's id.
   #        HOW RELIABLE: healed green; 8 mutants (M1-M8 in the file's head) each
   #        RED at its own half. Curated: loads app code, needs tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/tasks.ts: answererEntries() made device-exact: `if (m.deviceId
+  #   === answeringDeviceId || isSenderAccountProven(m.deviceId, transportPeerId))
+  #   {` -> `if (m.deviceId === answeringDeviceId) {` (line 1385) -> red D 3 / S 3
+  #   / R 4 (matches builder's M4); wording-kept creator-side checks: `if (false)`
+  #   prepended before `if (!target.invitedBy || …
   tests/aufgabe-mensch-rueckweg.smoke.mjs
   # THE TASK MEANS THE PERSON (1967b — P16, S13, P14). What 1645k did for the
   #        appointment, for the task: the member pickers show one row per proven
@@ -7592,8 +8295,16 @@ SMOKE_TESTS=(
   #        leaves open measured beside it (P14), not asserted.
   #        HOW RELIABLE: healed green; 4 mutants (M1-M4 in the file's head) each
   #        RED at its own half. Curated: loads app code, needs tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: DELIVERY_RULES row `task`: a second
+  #   `targets: { how: "anchor-only" },` inserted after `targets: { how:
+  #   "person-devices" },` (line 1125; later key wins, original wording kept) -> B
+  #   2 red (task no longer reaches Bea's PC; withdrawal/invitation mismatch) Not
+  #   held: The person picker feed (half A) is only checked as source text, so the
+  #   raw per-device contact list can return to the task picker. Green:
+  #   src/app/components/CalendarScreen.tsx:3815 insert `(people as { rows:
+  #   unknown }).rows = loadContacts();` after `const people =
+  #   contactPersonRows();`. Rebuild: 2373c.
   tests/aufgabe-mensch.smoke.mjs
   # DER TERMIN ERREICHT, WEN DER NUTZER EINLAEDT (1389 — P16, P14, S15). Die
   #        drei Eintraege darueber halten Hinweg, Rueckweg und Zielmenge; dieser
@@ -7612,8 +8323,12 @@ SMOKE_TESTS=(
   #        WIE VERLAESSLICH: heil gruen; 5 Mutanten (M1-M5 im Kopf der Datei)
   #        je einzeln ROT an ihrer Zusicherung. Kuratiert: laedt App-Code,
   #        braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/components/CalendarScreen.tsx: CalendarScreen.tsx notifyInvitees:
+  #   `if (forEvent.id) return;` prepended before line 2412 `if (ids.length === 0)
+  #   return;` (the edit/series save path never dispatches
+  #   'aregoland-send-calendar-invite') -> GREEN. Rebuild: 2373b.
   tests/termin-einladung-geht-raus.smoke.mjs
   # UND DER KREIS HAELT JETZT SO LANGE WIE DAS 1:1 (1758, Schritte B bis D).
   #        Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`, beim Namen
@@ -7652,8 +8367,15 @@ SMOKE_TESTS=(
   #        NICHT EINZELN AUF DER GATE-MASCHINE NACHGEFAHREN — benannter Rest,
   #        eine Zahl von hier sagt nichts darueber, wie er dort ausfaellt
   #        (Card 0.54).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: in deliverToTargets, first pass: `await
+  #   park(target);` (line 2653, park every target before any send) commented out
+  #   -> red 'JEDES der 16 Mitglieder hat seinen Eintrag — auch die 13, die nie an
+  #   die Reihe kamen (0)' + 8 more. Not held: The receive-side group_msg ack echo
+  #   (sections 4/6) is a raw-text regex without comment stripping, so disabling
+  #   the echo that clears sender entries goes unnoticed. Green:
+  #   src/app/lib/p2p-manager.ts:6027 comment out `this.ackWhenFiled(c.roomId,
+  #   [parsed.id], handledGroup, 'message-ack');`. Rebuild: 2373c.
   tests/kreis-haltbarkeit.smoke.mjs
   # DIE ACHT ZEILEN OHNE QUITTUNG HABEN JETZT EINE (1975 — P16, P14, S15). Der
   #        Eintrag UEBER DIESEM haelt den Kreis; dieser die acht, die nach 1758
@@ -7673,8 +8395,17 @@ SMOKE_TESTS=(
   #        Datei) je einzeln 3/3 ROT an ihrer Zusicherung; M9 (reine Umbenennung
   #        des Helfers) 3/3 GRUEN GEBLIEBEN — beide Namen liest der Lauf aus
   #        ihrer Deklaration (1575c). Kuratiert: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: clearedByFor(): `if (d.clearedBy ===
+  #   "ack-if-acknowledged") return "own-send-ok";` prepended before `if
+  #   (d.clearedBy === "ack-if-acknowledged") return acknowledges ? "ack" :
+  #   "own-send-ok";` (line 500), i.e. the eight rows clear on own send success
+  #   again -> 57 checks red incl. section 2 'der Eintrag liegt TROTZDEM noch' for
+  #   all … Not held: The receive-side `_ob` ack echo (section 6) is only checked
+  #   as source text, so switching it off goes unnoticed. Green:
+  #   src/app/lib/p2p-manager.ts:5702 prepend `if (false)` before `if (fr._ob)
+  #   this.ackWhenFiled(c.roomId, [fr._ob], filed, 'door-ack');` (family_reward
+  #   branch). Rebuild: 2373c.
   tests/acht-ohne-quittung.smoke.mjs
   # DIE REISENDE ZUSTELL-WARTESCHLANGE (1817, Card 0.79). Eine haengende
   #        Zustellung liegt nicht mehr nur auf dem Geraet, das sie angelegt hat:
@@ -7692,8 +8423,16 @@ SMOKE_TESTS=(
   #        gemessen in BEIDEN Richtungen. Ohne die letzte Zeile duerfte der
   #        Deckel nicht kontoweit sein: reines Last-Write-Wins wuerfe einen
   #        Versuch weg, und aus acht wuerden unbemerkt mehr.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-queue.ts: in `mergeCounters` `return { ...(theirs ??
+  #   {}) };` prepended at line 299 (last-write-wins for the counter map) -> red
+  #   '5c: NACH DEM ZUSAMMENFUEHREN stehen alle vier Versuche da', '5d', '5f'; in
+  #   `mayIDeliver` `return true;` prepended at line 905 (recognition gate
+  #   skipped) -> red '3b: DAS SCHWESTERGERAET DARF NICHT', '3c', '3d', … Not
+  #   held: The per-slot max in mergeCounters is unguarded because only disjoint
+  #   slots are merged, so a stale sister copy can lower a device's own counter.
+  #   Green: src/app/lib/delivery-queue.ts:302 prepend `out[dev] = v; continue;`.
+  #   Rebuild: 2373c.
   tests/delivery-queue.smoke.mjs
   # WOHER EIN SENDE-AUSWEIS KOMMT (1661 Schritt E, als Wert seit 1825p,
   #        Card 0.57/0.68 — S12). Die Sende-Wege des P2PManager, die zu einer
@@ -7726,8 +8465,12 @@ SMOKE_TESTS=(
   #        rot, die durchgehende Umbenennung 0/3; Gate-Maschine heil 3/3 gruen
   #        und der Mutant „die reine Frage stellt wieder aus" dort 3/3 rot. Jeder Mutant mit seinem Halt steht im
   #        Kopf des Laufs. Dauer ~3 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/send-room.ts: A4: in admitSendRoom inserted `if (typeof room ===
+  #   "object" && room !== null && typeof (room as { roomId?: unknown }).roomId
+  #   === "string") return (room as { roomId: string }).roomId;` before `const e =
+  #   ... register.get(room)` (line 217) -> 11 FAIL (copy, look-alike, stored
+  #   ausweis accepted; revoked ausweise accepted)
   tests/send-room-riegel.smoke.mjs
   # DIE HERKUNFT DES SENDE-AUSWEISES — FRUEHWARNUNG (1825j; seit 1825p nicht
   #        mehr der Riegel, Card 0.68). Der Riegel ist der Wert
@@ -7744,8 +8487,12 @@ SMOKE_TESTS=(
   #        22.23.2) heil 3/3 gruen. Mutanten im Kopf der Datei.
   #        Laeuft mit Node allein (nur `typescript`), hier ueber tsx wie die
   #        Nachbarn. Dauer ~40 s — das Programm zu bauen ist der Preis.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/app/hooks/use-p2p-handlers.ts: A15: in the
+  #   poll flush (line 1111) changed `manager.sendPoll(raum, {` to
+  #   `manager.sendPoll(raum as any, {` -> red: 'keine Sende-Marke aus einer
+  #   Behauptung ... (2 Verstoesse)', `A use-p2p-handlers.ts:1111: Typ-Behauptung
+  #   dort, wo die Marke verlangt wird`.
   tests/send-room-herkunft.smoke.mjs
   # DER SENDE-AUSWEIS AM ECHTEN MANAGER (1825p, Card 0.68 — S12, S7). Der
   #        Riegel gegen ein Nachsenden ohne Meldung liegt im WERT: jeder
@@ -7801,8 +8548,12 @@ SMOKE_TESTS=(
   #        „der Griff schreibt die Abweisung nicht in die Karte" 3/3 rot. Jeder Mutant mit seinem Halt im Kopf der Datei —
   #        darunter einer, der Pruefung, Aussteller und Parameter durchgehend
   #        umbenennt und GRUEN bleibt. Dauer ~5 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/send-room.ts: A4: in admitSendRoom inserted `if (typeof room ===
+  #   "object" && room !== null && typeof (room as { roomId?: unknown }).roomId
+  #   === "string") return (room as { roomId: string }).roomId;` before `const e =
+  #   ... register.get(room)` (line 217), so the register takes any object with
+  #   roomId -> red: M7 stored ausweis accepted on every …
   tests/send-room-ausweis.smoke.mjs
   # AENDERUNGSVERLAUF — jede Art hat eine Beschriftung (1180). Der Verwalter-
   #        Verlauf uebersetzt `kategorie` + `aktion` in einen deutschen Satz und
@@ -7835,10 +8586,13 @@ SMOKE_TESTS=(
   #        2 rot, darunter „kommt beim Kind nicht an" mit Namen der Handlung;
   #        einen `noteGuardianAction`-Aufruf umbenennen -> 2 rot mit „nur 6
   #        Aufrufe gefunden". Rein rechnerisch, kein Browser (<1 s).
-  # Proof (1352, measured 2026-08-25): red when lib/child-audit-labels.ts: `if
-  #   (aktion === "account_anchor_created") return
-  #   "settings.childAuditKindAnchorCreat…` switched off. Test file changed since
-  #   (1375j), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/lib/child-guardian-audit.ts: noteSignedData: inserted `return null;`
+  #   before line 270 `switch (aktion) {` (no guardian action gets its note on the
+  #   child side any more; also tried commenting lines 276-277 `case
+  #   "art20_export": return childExportSignedData(...)`) -> both GREEN 86/86;
+  #   only deleting the case wording (replace) turns it RED 2. Rebuild: 2373b.
   tests/guardian-audit-categories.smoke.mjs
   # KIND-SCHALTER (986) — die drei Server-Schalter am Kind-Konto (Anrufen an/aus,
   # Obergrenze Anruf-Teilnehmer, "Spitzname selbst aendern") sind ECDSA-signiert.
@@ -7849,9 +8603,15 @@ SMOKE_TESTS=(
   # signaling-server hoch und laesst die ECHTE Client-Funktion dagegen reden.
   # Gegenprobe: ein Zeichen in childSwitchesSignedValues auf einer Seite aendern
   # -> rot.
-  # Proof (1352, measured 2026-08-25): red when signaling-server/server.js:
-  #   verifyEcdsaSignature always true. Test file changed since
-  #   (1269a,1353b,1558d), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   signaling-server/server.js POST /child-settings: the `if (!await
+  #   verifyEcdsaSignature(parent_id, signature, switchesToVerify)) { ... 403
+  #   invalid_signature ... }` block (l.26852-26856) commented out ->
+  #   AssertionError 'verdrehter Wert wird abgewiesen'. Not held: Only
+  #   calls_enabled is ever sent, so a client/server divergence in the signed
+  #   encoding of the other switch fields when set is not caught. Green:
+  #   src/app/lib/child-switches-send.ts:45 client `num` -> `String(v) + '.0'`
+  #   (affects max_call_participants). Rebuild: 2373c.
   tests/child-switches-signature.smoke.mjs
   # ANMELDEN (961) — wer sein Konto OHNE Namen anlegt, darf nicht die rohe
   # Geraete-Kennung als Anzeigenamen bekommen. Der stille Erst-Start macht genau
@@ -7895,8 +8655,12 @@ SMOKE_TESTS=(
   #        `tsc` an allen fuenf Stellen rot; fuenf Mutanten je an ihrer Regel rot,
   #        eine legitime Aenderung gruen. Gruen gesehen auf dem Bau-Server
   #        (Node 22.23.2, eigene Kopie von 8b07cdcb, 69 ok). Rein lesend, ~15 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/app/lib/shareable-name.ts: brand loosened:
+  #   `export type ShareableName = string & { readonly [shareableNameBrand]: true
+  #   };` -> `export type ShareableName = string;` (line 31) -> red: the compiled
+  #   probe program shows 0 instead of 1 type error ('Marke: erwartet genau einen
+  #   Fehler in Zeile 3 ...')
   tests/shareable-name.smoke.mjs
   # AL-ID NACHZIEHEN (1187f, Support #110) — Aras zum Fix oben: "Wie kann AL ID
   # unbekannt sein? Das duerfte nicht gehen." Stimmt: jeder Mensch hat eine
@@ -7989,8 +8753,15 @@ SMOKE_TESTS=(
   # der Lauf nicht bloss „prev verschwindet" misst: `prev` sofort wegwerfen statt
   # Frist geben -> 8 rot. Verlaesslichkeit gemessen, nicht geschaetzt: 12 von 12
   # Laeufen gruen gegen den heilen Stand, 12 von 12 rot gegen den kaputten.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/auth/account-secret.ts: getPrevAccountSecret(): the expiry bolt `if
+  #   (now - at > PREV_GRACE_MS) { clearPrevAccountSecret(); return null; }`
+  #   (lines 215-218) commented out -> 5 red (15-day expiry, cleanup, 7b
+  #   in-session expiry) Not held: The use site of the grace secret (section 7c)
+  #   is only checked as text, so an expired previous account secret can still
+  #   decrypt sibling envelopes. Green: src/app/lib/device-sync.ts:1272 prepend
+  #   `event = await decryptEvent(this.prevKey, env.iv, env.ciphertext); if
+  #   (!event)` before `this.dropPrevKey();`. Rebuild: 2373c.
   tests/account-secret-grace.smoke.mjs
   # GETEILTE GERAETE-LISTE NACH DEM ABLOESEN (1531, Befund 1531s) — ein soeben
   # entferntes Geraet fiel aus der geteilten Liste (`getAccountRoster`) erst beim
@@ -8014,8 +8785,13 @@ SMOKE_TESTS=(
   # GEGENRICHTUNG, damit der Lauf nicht bloss „die Liste wird kleiner" misst:
   # `forgetAccountDevice` leert die GANZE Liste -> 3 rot (das waere schlimmer als
   # das offene Fenster — beim Kind fielen alle Verwalter-Geraete weg, R1).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/account-devices.ts forgetAccountDevice(): line 547 `delete
+  #   map[deviceId];` commented out -> FEHLER 'und steht sofort nicht mehr drin —
+  #   ohne App-Neustart'. Not held: The removeOtherDevice -> forgetAccountDevice
+  #   wiring is only checked via indexOf text, so a commented-out call stays
+  #   green. Green: src/app/components/CloudDeviceBackupTab.tsx:402 comment out
+  #   `forgetAccountDevice(device.deviceId);`. Rebuild: 2373c.
   tests/device-roster-forget.smoke.mjs
   # WER EINEN MENSCHEN ENTFERNT, SCHICKT IHM NICHTS MEHR (1875) — auch nicht aus
   # den Warteschlangen, die nie in den Zustell-Topf umgezogen sind: Datei (nur
@@ -8045,8 +8821,10 @@ SMOKE_TESTS=(
   # Kreis-Erkennung immer ja -> 6 rot (die 1:1-Richtung); immer nein -> 7 rot;
   # clearChatLocal nimmt alle Dateien -> 6 rot; clearPendingMessages nimmt den
   # Kreis-Text -> 2 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/auth/contacts.ts: in internalRemoveContact
+  #   `forgetPersonQueues(deviceId);` commented out -> red, 27 checks (e.g. '1:
+  #   Anna entfernt → korrektur ist leer')
   tests/person-queues-forget.smoke.mjs
   # HAUPTGERAET-WAHL (717, 1257a) — WELCHES Geraet Hauptgeraet ist, entscheidet
   # keine Nutzer-Wahl und kein Server-Zustand, sondern eine reine Funktion, die
@@ -8112,8 +8890,11 @@ SMOKE_TESTS=(
   # `loadDiscoverableFields` gedreht (leer => ALLES an) -> 2 rot.
   # Gegen den heilen Stand 5 von 5 Laeufen gruen, ~2,7 s, rein rechnerisch
   # (kein Netz, keine Uhr, kein Browser) — nichts, was flackern kann.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/directory.ts mergeDiscoverableFields(): inserted `return b;`
+  #   before `return restrictiveness(a) <= restrictiveness(b) ? a : b;` is one;
+  #   primary proof: first-sync merge `both[k] = a[k] && b[k];` changed to `||` ->
+  #   4 checks red ('beide Abschaltungen überleben' ...)
   tests/discoverable-fields-account-wide.smoke.mjs
   # EIN KIND, MEHRERE GERAETE (941F) — `loadLinkedChildren()` liefert eine Zeile
   # pro GERAET. Wer daraus eine KINDER-Liste zeichnet, macht aus einem Kind mit
@@ -8141,9 +8922,12 @@ SMOKE_TESTS=(
   # Proof (1352, measured 2026-08-25): red when guardian-children.ts:
   #   resolveServerName returns a fixed name.
   tests/linked-child-al-id-refresh.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when auth/crypto.ts:
-  #   verifyAnyIdentitySignature always true. Test file changed since (1855a), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-delivery-outbox.ts: isDeliveryStale: inserted `return
+  #   false;` before line 547 `try {` (before `const valid = await
+  #   verifyAnyIdentitySignature(verifyKey, signature, signedData); return
+  #   !valid;` - the self-check never declares a package stale) -> RED (zombies
+  #   stay; 11 instead of 7 packages)
   tests/guardian-delivery-selfprune.smoke.mjs
   # EINE ANTWORT AUF „GEHOERT DIESER SCHLUESSEL ZU DIESER KENNUNG?" (1949) —
   #        beim Verwalter standen 17 wortgleiche Zeilen „Schluessel passt nicht
@@ -8172,8 +8956,16 @@ SMOKE_TESTS=(
   #        Zeilen (space-chats) -> 1. Der Block-Zuschnitt in Punkt 2 ist selbst
   #        gemessen: ohne ihn meldete der Lauf 8 Fehlalarme (u.a.
   #        `d.deviceId === self` in identity.ts, eine EIGENSCHAFT ohne Bezug).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/app/lib/guardian-delivery-outbox.ts: in the
+  #   ack ownership check, `if (!(await isKeySelfCertifying(childId, childJwk)))
+  #   {` replaced by `const abgeleitet = await deriveDeviceIdFromJwk(childJwk); if
+  #   (abgeleitet !== childId) {` (the measured 1949 bug shape) -> red 'ROT:
+  #   src/app/lib/guardian-delivery-outbox.ts:681'. Not held: The canonical answer
+  #   itself is exempt from the scan, so the raw-compare bug moved into its home
+  #   passes; other tests may cover it. Green:
+  #   src/app/lib/learned-identity-keys.ts:115 insert `return derivedFullId ===
+  #   claimedId;` at the top of deviceIdSelfCertifies. Rebuild: 2373c.
   tests/id-key-binding-one-door.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
   # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender
@@ -8230,9 +9022,14 @@ SMOKE_TESTS=(
   #       Server nicht mehr kennt (lief vorher endlos in denselben 404). Gegenproben
   #       vor dem Eintragen: Deckel entfernt, 404-Bremse entfernt, Vorfahrt entfernt,
   #       Wiederbelebungs-Schutz entfernt → je rot, zurueckgedreht → gruen.
-  # Proof (1352, measured 2026-08-25): red when lib/supportTickets.ts: `if (idx
-  #   < 0) return null;` switched off. Test file changed since (2011ah), not
-  #   re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/supportTickets.ts: supportTickets.ts dueSupportTickets line 337
+  #   `.slice(0, limit)` commented out (cap removed) -> RED 5 asserts incl. '90
+  #   gemerkte Anliegen -> genau EIN Abruf pro Takt'. Not held: The per-tick cap
+  #   is mirrored by the test's own tick(limit=1), and App.tsx is not loaded, so
+  #   the real call site can lift it. Green: src/app/App.tsx:1442
+  #   `dueSupportTickets(Date.now(), 1)` -> `dueSupportTickets(Date.now(), 1000)`.
+  #   Rebuild: 2373c.
   tests/support-poll.smoke.mjs
   # ABGELAUFENER ANTWORT-SCHLUESSEL (1018l): Seit 1018d hat der Antwort-Schluessel
   #       eines Support-Anliegens eine Frist (30 Tage). Was vorher ein Sonderfall war
@@ -8247,10 +9044,14 @@ SMOKE_TESTS=(
   #       haelt die beiden Aufrufstellen fest. Gegenproben vor dem Eintragen:
   #       Schluessel wieder weggeworfen, misses-Reset entfernt, Uebersicht-Reihenfolge
   #       gedreht, Schwelle um eins verschoben → je rot, zurueckgedreht → gruen.
-  # Proof (1352, measured 2026-08-25): red when lib/supportTickets.ts: `if
-  #   (!patchSupportTicket(ticket.issueNumber, merged)) return { ticket, newTeam:
-  #   [] };` switched off. Test file changed since (2011ah), not re-measured
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/components/SupportChatTab.tsx: SupportChatTab.tsx line 571 `token:
+  #   replyToken || activeTicket.token,` commented out (fresh reply key thrown
+  #   away again) -> GREEN 15/15; likewise line 583 `misses: 0,` commented out ->
+  #   GREEN (regex /misses:\s*0/ still matches the commented line);
+  #   SupportTicketsTab.tsx line 94 `if (supportTicketDetached(ticket)) return …
+  #   Rebuild: 2373b.
   tests/support-key-expiry.smoke.mjs
   # EINSTELLUNGS-SAMMLER am Support-Anliegen (959): Der Nutzer kann seine
   #       Schalter-Stellungen beilegen, damit der Support sieht, dass z.B. die
@@ -8314,9 +9115,11 @@ SMOKE_TESTS=(
   # Proof (1352, measured 2026-08-25): red when zip-reader.ts: listZipEntries
   #   always empty.
   tests/gdpr-zip.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when lib/gdpr-export.ts: `if
-  #   (MIME_EXT[mime]) return MIME_EXT[mime];` switched off. Test file changed
-  #   since (1272a,1714n,1726d), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/gdpr-export.ts extForMedia(): line 773 `if (MIME_EXT[mime])
+  #   return MIME_EXT[mime];` commented out -> 5 red ('medien/cm-p1.jpg enthalten
+  #   + Bytes/CRC ok', 'medien/cm-p2.jpg (Haus) enthalten', 'medien/cm-v1.weba
+  #   enthalten', ...)
   tests/gdpr-export.smoke.mjs
   # AUSKUNFT GEGEN SICHERUNG (1726): Die App fuehrte ZWEI Listen, die beide "die
   #       Daten dieses Menschen" meinen — `CATEGORY_SOURCES`
@@ -8354,8 +9157,12 @@ SMOKE_TESTS=(
   #       allein die Vorbedingung faengt es. Der neunte blieb absichtlich gruen:
   #       Kategorie `wolke` in `cloud` umbenannt -> 0/5 rot, der Lauf haengt an
   #       den Schluesseln, nicht an Kategorie-Namen.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/gdpr-export.ts EXPORT_KEYS category tagebuch: `keys:
+  #   ["aregoland_diary_entries", "aregoland_diary_settings"]` reduced to `keys:
+  #   ["aregoland_diary_settings"]` (backed-up key no longer exported, not
+  #   omitted) -> 1 FEHLER at core check 'Jeder gesicherte Schlüssel ist
+  #   eingeordnet'.
   tests/gdpr-export-scope.smoke.mjs
   # GERAETE-SPERRE (1029): Wird ein Geraet aus dem Konto entfernt, legt es sich
   #       still — "gar keine Verbindung mit Internet oder Funktionen" (Aras
@@ -8446,10 +9253,15 @@ SMOKE_TESTS=(
   # Proof (1352, measured 2026-08-25): red when daemon/nest/account-crypto.js:
   #   deriveDeviceIdFromJwk returns a fixed value.
   tests/nest-account-crypto.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when daemon/nest/nest-byte-crypto.js:
-  #   tokenMatches renamed. Only the daemon half: the app half
-  #   src/app/lib/nest/nest-byte-crypto.ts is rebuilt in the test file, so a
-  #   mutation there stays green (rebuild: 2359b).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): GREEN — what it claims is
+  #   not held. Green under: src/app/lib/nest/nest-byte-crypto.ts
+  #   deriveNestByteMaterial: inserted `accountSecret = accountSecret +
+  #   "-broken";` before line 60 (client derives key/auth from a different secret,
+  #   interop broken, wording kept) -> GREEN; also the client salt `HKDF_SALT_KEY
+  #   = "aregoland-nest-byte-key"` -> `...-kez` -> GREEN. Red only on the daemon
+  #   half: `return true;` at the top of tokenMatches in
+  #   daemon/nest/nest-byte-crypto.js (the old proof "tokenMatches renamed" was
+  #   red only as an import SyntaxError). Rebuild: 2359b.
   tests/nest-byte-crypto.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when daemon/nest/byte-server.js:
   #   upload answers with a wrong fingerprint.
@@ -8573,8 +9385,11 @@ SMOKE_TESTS=(
   # 2 rot; onedrive gilt als direkt-faehig -> 2 rot; Top-Ordner-Aufstieg raus ->
   # 4 rot; storage_key-Muster veraendert -> 1 rot; Zyklus-Schutz raus -> 1 rot.
   # Laufzeit ~3 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cloud-api.ts: in `seedFolderUploadLocally` (line 1403) the
+  #   adapter half of the filter `buildFolderDirectAdapter(topId, r.position,
+  #   r.provider) !== null` replaced by `true` -> red 'ohne auflösbaren Adapter
+  #   gibt es keinen client-Weg (Server-Fallback)'.
   tests/cloud-user-index-seed.smoke.mjs
   # CROSS-OWNER-ZUSTELLUNG (548l) — eine Kopie aus dem Haus in die EIGENE Wolke
   # des Mitglieds, P2P ueber den Haus-Sync (Angebot -> Annahme -> Chunks ->
@@ -8600,8 +9415,11 @@ SMOKE_TESTS=(
   # Auftrag -> 2 rot; offline loescht den Auftrag -> 2 rot; Diskriminator
   # akzeptiert alles -> 1 rot.
   # Laufzeit ~12,5 s — davon 8 s der ECHTE Angebots-Timeout im Offline-Fall.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/cross-owner-delivery.ts: applyIncomingCrossOwnerDelivery: early
+  #   no_cloud guard `if (!hasOwnCloudInbox(id.deviceId)) { send(... op:'reject',
+  #   reason:'no_cloud'); return; }` commented out (lines 397-400) -> 1 red ('…
+  #   und die Absage kommt SOFORT, die Datei reist erst gar nicht')
   tests/space-cloud-cross-owner.smoke.mjs
   # LOESCH-ANTRAG AN DAS ABSENDER-HAUS (548f, DSGVO) — der Patient beantragt,
   # das Haus entscheidet. Der Antrag ist ein normaler Haus-Index-Record, der
@@ -8629,8 +9447,11 @@ SMOKE_TESTS=(
   # gegen den Mutanten: Haus-Bindung raus -> 2 rot; accept loescht nicht -> 1 rot;
   # reject loescht auch -> 2 rot; Status wird nicht gestempelt -> 2 rot;
   # pending-Filter raus -> 2 rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-api.ts: decideSpaceCloudFileDeleteRequest: house
+  #   binding `if (!rec || rec.spaceId !== spaceId) { throw new
+  #   Error('...request_not_found'); }` commented out (lines 822-824) -> 2 red
+  #   (foreign house can decide; request no longer pending)
   tests/space-cloud-delete-request.smoke.mjs
   # HAUS-WOLKE, CLIENT-SEITIGES SEEDING (524ck A6b-pre) — der tragende Riegel ist
   # das BRUECKEN-GATE: nur ein Geraet, das die Speicher-Geheimnisse des Ordners
@@ -8658,8 +9479,11 @@ SMOKE_TESTS=(
   # commit-Diskriminator auf „alles ueber den Server" -> 2 rot, auf „alles
   # index-only" -> 1 rot; storage_key-Muster veraendert -> 2 rot.
   # Laufzeit ~4 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/space-cloud-api.ts: seedSpaceFolderUploadLocally: adapter half
+  #   of the bridge gate `&& buildSpaceDirectAdapter(spaceId, folderId,
+  #   r.position, r.provider) != null` removed from the filter (line 1069) -> 2
+  #   red ('Slot ohne auflösbaren Adapter ergibt KEINE Kette')
   tests/space-cloud-a6b-pre.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER HAUS-WOLKE (524bi/524bw) — dasselbe wie oben, aber
   # haus-skopiert, und mit einem zusaetzlichen Riegel, an dem echte Zugangsdaten
@@ -8732,8 +9556,11 @@ SMOKE_TESTS=(
   # WISSENSWERT: der Test macht Server UND Store im `finally` zu. Ohne das wird
   # aus einer roten Zeile ein HAENGER — der Server horcht weiter, der Prozess
   # endet nie, und der Ausfall sieht aus wie „laeuft noch" statt wie „kaputt".
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   daemon/nest/byte-server.js: whole preflight block `if (req.method ===
+  #   'OPTIONS') { ... }` (lines 243-263) commented out -> OPTIONS runs into
+  #   Bearer check, test fails 'Vorabfrage PUT /nest/settings -> 204 (nicht 401)'
+  #   (actual 401)
   tests/nest-cors.smoke.mjs
   # CODE A AUS EINER DATEI (2098bq) — ein zweiter EINGABE-Weg fuer den
   # gegenseitigen Kopplungs-Beweis. In einem Container gibt es kein Terminal, und
@@ -8752,15 +9579,20 @@ SMOKE_TESTS=(
   # Ergebnis. NICHT geprueft, mit Absicht: der Weg OHNE Datei-Pfad — der greift
   # auf `/dev/tty` und wartet, wo ein Terminal da ist, auf eine Eingabe, die nie
   # kommt.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   daemon/nest/account-pairing.js: in confirmCodeAFromFile `return true;`
+  #   prepended before `if (normCode(typed) === normCode(expected)) return true;`
+  #   (every file code accepted) -> red 'falscher Code kommt NICHT durch'.
   tests/nest-pair-code-a-file.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when daemon/nest/account-store.js:
-  #   `if (!recoveryId || !sealed) return null;` switched off. Test file changed
-  #   since (1269a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   daemon/nest/byte-server.js: in the GET /nest/recovery handler the mark check
+  #   `if (!tokenMatches(vault.recoveryId, given)) { sendJson(res, 401, ...);
+  #   return; }` (4 lines) commented out -> red 'falsche Marke → 401' (actual 200)
   tests/nest-recovery.smoke.mjs
-  # Proof (1352, measured 2026-08-25): red when daemon/nest/account-store.js:
-  #   get() always null. Test file changed since (1269a), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   daemon/nest/byte-server.js: in PUT /nest/settings
+  #   `nestStorage.setLimit(bytes);` commented out -> assertion '2 TB → Bytes, auf
+  #   nestStorage angewandt' fails (actual null)
   tests/nest-settings.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when daemon/nest/storage-quota.js:
   #   `if (!m) return null;` switched off.
@@ -8799,9 +9631,11 @@ SMOKE_TESTS=(
   #       und die vier Unsicherheiten je auf "schweigen" gedreht → je rot.
   #       Kein fester Horch-Port: der gestellte Server nimmt Port 0, das
   #       Betriebssystem sucht einen freien — kollidieren kann er also nie.
-  # Proof (1352, measured 2026-08-25): red when
-  #   .forgejo/scripts/report-failure.py: only_new() always True. Test file
-  #   changed since (1644a,1910a,2213j,2329c), not re-measured (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   .forgejo/scripts/report-failure.py: in _outdated_check changed `if
+  #   (lauf.get("commit_sha") ...) != spitze: continue` to `if False and
+  #   (lauf.get("commit_sha") ...` (commit_sha re-check off) -> red: 'ein Lauf zu
+  #   einem FREMDEN Commit bringt das Skript nicht zum Schweigen'.
   tests/report-failure-outdated.smoke.mjs
   # ROTE PRUEFUNG IM KOPF (2329): Die Deploy-Failure-Meldung nennt die rote
   #       Pruefung in einem eigenen Feld, gelesen aus dem GANZEN Protokoll —
@@ -8810,8 +9644,10 @@ SMOKE_TESTS=(
   #       nichts findet. Anlass: 34 von 59 Meldungen trugen keine Fehler-Zeile.
   #       Mutanten (2329): TAP-Muster entfernt → rot; Phase-2-Abschnitt ab dem
   #       LETZTEN statt dem ersten Kopf (globaler Fehler steht davor) → rot.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   .forgejo/scripts/report-failure.py: commented out (prefixed `#`) the TAP
+  #   entry `re.compile(r"^\s*not ok\s+\d+\s*-?\s*(.+)$"),` in ROT_ZEILE_RES (line
+  #   183) -> red: 'TAP: „not ok" nennt den roten Test'.
   tests/report-failure-befund.smoke.mjs
   # MELDE-ADRESSE (1417): Der SSH-Flut-Waechter las REPO_API aus einem
   #       Geheimnis, das es nie gab — beide Melde-Zweige schwiegen seit seinem
@@ -8901,8 +9737,12 @@ SMOKE_TESTS=(
   #       es seit 1445 in BEIDEN Zweigen. Was der Lauf nicht unterscheiden kann,
   #       ist WELCHER der beiden Riegel greift — darum steht im Lauf ein Topf,
   #       der absichtlich luegt; der hat nur den zweiten.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/sync-engine.ts: sync-engine.ts: `return entry.d ?? Date.now();`
+  #   prepended before line 1097 in removalEvidence (deletion time invented again)
+  #   -> RED 'ein Eintrag, der nie abgelegt wurde, wird NICHT als remove
+  #   verteilt'; line 934 `if (localWriteRejections() !== rejectionsBefore) return
+  #   "missed";` commented out (distributor believes the pot …
   tests/voller-speicher.smoke.mjs
   # 2117: A refused write is never followed by removing what it was meant to
   #       preserve. Measured before the repair in a real browser: on a full
@@ -8919,8 +9759,13 @@ SMOKE_TESTS=(
   #       regardless; the hook settles without asking `held`; legacy rename,
   #       group-event queue, support ticket and old requests each remove their
   #       source regardless.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/hooks/use-inbox-listener.ts: use-inbox-listener.ts line 2239 `if
+  #   (!held) return;` commented out (the approved-join branch removes the request
+  #   mark, acks the server copy away and shows 'wurde angenommen' although the
+  #   house was not stored) -> GREEN; the test's indexOf over the uncommented
+  #   source still finds the guard text before the settle calls. Rebuild: 2373b.
   tests/write-before-remove.smoke.mjs
   # 1409w: Der Riegel fuer die LESE-Seite. Schadensklasse in einem Satz: eine
   #        Datei registriert einen Topf am Daten-Verteiler UND liest einen ihrer
@@ -8945,8 +9790,12 @@ SMOKE_TESTS=(
   #        auf, weil der Lauf zusaetzlich festhaelt, dass er ueberhaupt Dateien
   #        mit einem Topf gefunden hat: „0 Funde" darf nicht heissen koennen,
   #        dass das Muster nicht mehr trifft.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+  #   the wording is the claim — src/app/lib/shopping-list.ts: loadShoppingItems:
+  #   `return readLocalList<ShoppingItem>(SHOPPING_ITEMS_KEY);` replaced by
+  #   `return JSON.parse(localStorage.getItem(SHOPPING_ITEMS_KEY) ?? "[]");` (raw
+  #   read of an own writeLocal key in a file with a sync pot) -> red 'keine Datei
+  #   liest einen eigenen Topf-Schluessel roh'.
   tests/lese-seite.smoke.mjs
   # 1545m: MITGEBRACHTE HAUS-ADRESSEN — der Abgleich, der je nachgewiesener
   #        Adresse ein eigenes Zertifikat holt und ihren nginx-Block schreibt
@@ -9008,8 +9857,10 @@ SMOKE_TESTS=(
   #        Log-Vorspann) — alles weiter gruen. Der Lauf haengt also an der FORM
   #        des Erzeugten und an der Wirkung, nicht an unseren Namen; sonst hielte
   #        er beim naechsten Umbau alle auf, ohne dass etwas kaputt waere.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   deploy/space-domains/space-domains.sh: in sicher_neu_laden, inserted
+  #   `nginx_neu_laden; return 0` before `if nginx_prueft; then` (line 199), i.e.
+  #   the `nginx -t` gate before reload is bypassed -> 6a/6b/6d/6e red.
   tests/space-domains-nginx.smoke.mjs
   # DER AUSGESPERRTE HAEMMERT NICHT MEHR (Deckblatt 1535, Schritte K und L).
   #        1535 haengt den Zutritt zur MLS- und zur Meta-Leitung an die
@@ -9054,8 +9905,12 @@ SMOKE_TESTS=(
   #        der nichts findet.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/reconnect-plan.ts: before line 146 (`const gestreut = ...`)
+  #   inserted `if (erfolglose > 0) { letzter = basis * 2 ** (erfolglose - 1);
+  #   return letzter; }` (cap `Math.min(..., deckel)` bypassed, wording kept) ->
+  #   RED `H3 der Deckel haelt: kein Abstand ueber 300000 ms (groesster
+  #   1572864000)` plus H2/H3 checks (5 failed)
   tests/mls-wiederverbinden.smoke.mjs
   # DIE LEITUNG, DIE STEHEN BLEIBT (1671, Card 6.116 — P14). Der Takt aus
   #        1535l sagt, WIE LANG zwischen zwei Versuchen gewartet wird; wie er an
@@ -9103,8 +9958,11 @@ SMOKE_TESTS=(
   #        gegen einen echten Signaling-Server.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/persistent-socket.ts: in keepSocketOpen's close listener
+  #   `retryTimer = setTimer(() => { retryTimer = null; build(wait); }, wait);`
+  #   commented out (no rebuild) -> red 'H1 nach 3000 ms steht sie von selbst
+  #   wieder'.
   tests/persistent-socket.smoke.mjs
   # THE CHANNEL LINE THAT STAYS UP (1684, Card 6.130 — P14, P16, S12). The run
   #        above measures the rebuild ITSELF; this one measures the WIRING of its
@@ -9151,8 +10009,12 @@ SMOKE_TESTS=(
   #        names renamed throughout the builder -> 60 of 60 green.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
+  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  #   src/app/components/SpacesScreen.tsx: line 6559 `onStateChange: (state) =>
+  #   setChannelLineDown(state === "down"),` commented out with `// ` (the channel
+  #   line never reports down, the P14 notice can never appear) -> GREEN, because
+  #   H3 counts that string on the RAW text, comments included. Rebuild: 2373b.
   tests/kanal-leitung-wiederaufbau.smoke.mjs
   # DIE SONDE AN DER ZUSTELL-TUER (1825, Card 0.68 — P16, R10, S14). Die Tuer
   #        (`delivery-pipeline.ts`; ihre Antworten misst
@@ -9209,8 +10071,12 @@ SMOKE_TESTS=(
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx. Dauer ~20 s (er liest den Mitschnitt so, wie er im
   #        Speicher liegt, und der schreibt gebuendelt nach 250 ms).
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-diag.ts: in `selectedPairFromStats` `pair =
+  #   all.find((s) => s.type === "candidate-pair" && s.nominated === true) ??
+  #   pair;` prepended at line 274 (first nominated pair wins over the transport's
+  #   selected pair) -> red 'gewaehlt ist das Relay-Paar -> Notweg JA', 'kein
+  #   gewaehltes Paar gemeldet -> unbekannt ...', 'durch die Tuer: Ziel ueber …
   tests/delivery-diag.smoke.mjs
   # DIE EINE STAFFEL (Card 4.115, Deckblatt 1826): Kaltstart und Rueckkehr
   #        (online / sichtbar / entsperrt) ziehen ihre Paar-Raeume ueber
@@ -9234,8 +10100,10 @@ SMOKE_TESTS=(
   #        „je 150 ms versetzt". Modul und Exporte durchgehend umbenannt ->
   #        gruen (der Lauf fragt nach dem Verhalten, nicht nach Namen).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer < 1 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/connect-stagger.ts: in `staggerConnects` the guard `if
+  #   (cancelled) return;` inside `run` (line 76) commented out -> red 'cancel
+  #   hält auch einen schon fälligen Zeitgeber an'.
   tests/connect-stagger.smoke.mjs
   # FRAGEN STATT NEU SENDEN (1816, Card 0.69 — P9, P16, S10, S17). Bevor eine
   #        Warteschlange nachsendet, fragt sie die Gegenseite, was dort schon
@@ -9260,8 +10128,16 @@ SMOKE_TESTS=(
   #        Mutanten je 3 Laeufe samt Halt stehen in Card 0.69, hier bewusst
   #        ohne Zahl. Durchgehende Umbenennung der Frage-Funktion -> 0/3 rot.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~5 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/contact-delivery.ts: in `answerHaveItems` `return items.slice(0,
+  #   ASK_MAX_ITEMS).map((item) => item.id);` prepended at line 575 (answer no
+  #   longer from the receipt memory) -> red 'nicht gemeldet wird, was hier nicht
+  #   quittiert ist' + 'der Verlauf wird nicht gefragt'; in `applyHaveAnswer` `if
+  #   (!open.items.has(id)) open.items.set(id, "pkt");` prepended … Not held:
+  #   Section 8 (the hook asks before resending) is a regex that still matches
+  #   commented code, so the ask on the text flush can be removed. Green:
+  #   src/app/hooks/use-p2p-handlers.ts:1346 comment out `await
+  #   askBeforeResend(manager, roomId);`. Rebuild: 2373c.
   tests/delivery-ask.smoke.mjs
   # QUITTUNG NUR FUER EIN ABGELEGTES PAKET (1844, Card 4.77 — P16, P9, P14,
   #        S12). Die Empfangs-Quittung stand hinter dem AUFRUF des
@@ -9291,8 +10167,11 @@ SMOKE_TESTS=(
   #        (Name aus der eigenen Deklaration gelesen, nicht abgeschrieben).
   #        Die LEITUNG misst `delivery-ask-wire.spec.ts` (Phase 2, BEIM NAMEN).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/p2p-manager.ts: in P2PManager.ackWhenFiled, inserted `return
+  #   this.issueReceipt(roomId, ids, via);` before `if (receiptIsDue(v)) return
+  #   this.issueReceipt(roomId, ids, via);` (line 2885), so the door receipts
+  #   every verdict -> 4 FAIL (not-yet, not-yet memory, handler threw, no handler)
   tests/quittung-abgelegt.smoke.mjs
   # DIE FRIST DER ZUSTELL-TUER (1831, Card 0.80 — S2, P16, P9, A20). Eine
   #        Sendung, die nicht ankommt, wartet nicht mehr endlos und verschwindet
@@ -9380,8 +10259,12 @@ SMOKE_TESTS=(
   #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~2 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: `return false;` prepended as first
+  #   statement of `tryingEnded` (line 1937) -> red '…und mit dem siebten Tag ist
+  #   das Versuchen vorbei', 'nach Ablauf geht NICHTS mehr hinaus', 'DAS NEIN
+  #   BEENDET DAS VERSUCHEN IN ALLEN FUENF', 'ein GELOESCHTES Konto beendet das
+  #   Versuchen'.
   tests/delivery-frist.smoke.mjs
   # DER ZUSTAND EINER SENDUNG (1834, Card 0.89 — P16, P9, S2, A20). Der Absender
   #        sieht an jeder eigenen Sendung Uhr, Haken oder X — und nie „gelesen",
@@ -9399,8 +10282,15 @@ SMOKE_TESTS=(
   #        zurueckgenommen. (6) Die Ausladung raeumt die liegengebliebene
   #        Einladung. (7) Nur die Datei ohne Bytes traegt einen Grund.
   #        Elf Mutanten im Kopf des Laufs, je von Hand rot gefahren. ~3 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/sending-state.ts: M2: in foldSendingState inserted `if (recorded
+  #   && states.includes("reached")) return { state: "delivered", nextChangeAt:
+  #   null };` before `if (states.length === 0) ...` (line 115) -> 5 FAIL (3c, 3d,
+  #   3e, 3g, 8c) Not held: Hold 7d (chat menu shows the bytes-gone reason before
+  #   'Erneut senden') is checked only by text order, so the switch can be killed
+  #   with wording kept. Green: src/app/components/ChatScreen.tsx:2869
+  #   `sending.bytesGone.has(msg.id)` -> `(false &&
+  #   sending.bytesGone.has(msg.id))`. Rebuild: 2373c.
   tests/sending-state.smoke.mjs
   # DAS ENDE AM GEGENSTAND IN DER VERWALTER-BRIDGE (1874 G, Card 0.80 — S2, P16,
   #        P14, R2, A13, A17). Die Kind->Verwalter-Warteschlange hatte GAR KEIN
@@ -9446,8 +10336,12 @@ SMOKE_TESTS=(
   #        geteilte Checkout unveraendert.
   #        Kein Netz, kein Browser, keine echte Uhr noetig.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-relay-outbox.ts: relayObjectGone: inserted `return
+  #   false;` before line 422 `const t = String(payload.t ?? "");` (= builder's
+  #   'relayObjectGone sagt immer nein'; pruneGoneRelays never drops anything) ->
+  #   RED 2: 'DIE ZURUECKGEZOGENE HAUS-BITTE GEHT MIT' + 'DIE ERFUELLTE
+  #   STUFEN-BITTE GEHT MIT'.
   tests/guardian-relay-gegenstand.smoke.mjs
   # 1824: ZUGESTELLT HEISST QUITTIERT — die Kind->Verwalter-Warteschlange
   #        (`guardian-relay-outbox.ts`, P16, S17, S10, P9).
@@ -9609,14 +10503,30 @@ SMOKE_TESTS=(
   #        ~33 s (echter Server, echte Wartezeit auf Quittungen). Die Wartezeiten
   #        sind echt: eine gestellte Uhr wuerde ueber die echte nichts sagen.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-relay-outbox.ts: in runFlush, inserted `for (const id
+  #   of reachable) markDelivered(item.relayId, id);` before
+  #   `awaitAck(item.relayId, reachable);` (sent = delivered) -> 3 own asserts red
+  #   ('1824: Verschickt ist nicht zugestellt ...', 'Fall 8 ...'); second bolt: in
+  #   handleGuardianRelayAck inserted before `let valid = false;` an early … Not
+  #   held: The main ack signature check is not held alone because every test ack
+  #   carries a size section, so a forged ack without size fields would be marked
+  #   delivered. Green: src/app/lib/guardian-relay-outbox.ts:~1283 comment out `if
+  #   (!valid) return false;` in handleGuardianRelayAck. Rebuild: 2373c.
   tests/guardian-relay-outbox.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/hooks/use-child-actions.ts: in handleGuardianRelay, inserted before
+  #   `if (identity && relayId && abgelegt && isMyChild(...) &&
+  #   localWriteRejections() === rejectionsAtStart) {` the line `if (identity &&
+  #   relayId && isMyChild(outerChildId) && localWriteRejections() ===
+  #   rejectionsAtStart) { void sendGuardianRelayAck(identity, outerChildId,
+  #   relayId); return; }` …
   tests/guardian-relay-quittung.smoke.mjs
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-relay-outbox.ts: in runFlush, inserted `for (const id
+  #   of reachable) markDelivered(item.relayId, id);` before
+  #   `awaitAck(item.relayId, reachable);` (sent = delivered) -> 15 asserts red
+  #   against the real server (Faelle 8, 8', 1, 4, 6, 13)
   tests/guardian-relay-zustellung.smoke.mjs
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
@@ -9667,8 +10577,17 @@ SMOKE_TESTS=(
   #        Er liest mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3,5 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/delivery-pipeline.ts: in loeseHaltAuf, inserted `return;` before
+  #   the no-proof fallback (line 2722, before `const nachPending: string[] =
+  #   [];`), i.e. a hold that ends WITHOUT proof never sends, nudges or wakes the
+  #   held device -> 3 red ('ohne Beleg geht die Sendung nachtraeglich doch an den
+  #   PC', 'und seine Leitung wird dafuer angestossen', 'erreicht … Not held:
+  #   Section 9 (ack shape by peer capability) is regex-only, so old peers can get
+  #   the new object ack and never clear their queue. Green:
+  #   src/app/lib/p2p-manager.ts:2830 insert `(c as any).peerSpreadAckCapable =
+  #   true;` before `const spread = c.peerSpreadAckCapable === true ? ...`.
+  #   Rebuild: 2373c.
   tests/stopp-beim-beleg.smoke.mjs
   # DER SCHLANKE UMSCHLAG AM DATENKANAL (1835, Card 0.70 — S1, P16). Ein Foto
   #        kostete auf der Leitung das 2,776-fache seiner Groesse: Datei-Stuecke
@@ -9689,8 +10608,16 @@ SMOKE_TESTS=(
   #        Card 0.70); Schwelle 128 statt 64 und durchgehende Umbenennung der
   #        inneren Namen -> je 0/3 rot. Deterministisch (fester Zufall).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/wire-frame.ts: wire-frame.ts: `return binaryStringToBytes(bin);`
+  #   prepended before line 126 in decodeBase64Exact (non-canonical fill bits
+  #   accepted as a run) -> RED 'nicht-kanonische Fuellbits: Text kommt Zeichen
+  #   fuer Zeichen zurueck'; `return true;` prepended before line 168 in
+  #   isWellFormed (lone UTF-16 halves sent as UTF-8) -> RED … Not held: The
+  #   base64-run threshold is not pinned (the builder accepted this gap), so runs
+  #   of 64-127 chars stop being carried as bytes. Green:
+  #   src/app/lib/wire-frame.ts:79 `BASE64_RUN_MIN = 64` -> `128` (0/3 red).
+  #   Rebuild: 2373c.
   tests/wire-frame.smoke.mjs
 
   # 1301a: DER INBOX-RIEGEL — was ein Zweig an ABSENDER-NACHWEIS verlangt, steht
@@ -9717,8 +10644,15 @@ SMOKE_TESTS=(
   #        Card 0.73); die durchgehende Umbenennung von Datei, beiden Exporten,
   #        Listener und Pruefstand -> 0/5 rot. Deterministisch, kein Netz, ~1 s.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (2373a, measured 2026-09-25): red when
+  #   src/app/hooks/use-inbox-listener.ts: the gate line `if
+  #   (!admitInboxMessage(msg?.type, auth).pass) return;` in handleMessage
+  #   commented out with `// ` -> red at 2c and 2e (the driven handler runs
+  #   contact_request, sym_pairing and the other server-attested frames
+  #   without proof); replaced by `void admitInboxMessage(msg?.type,
+  #   auth).pass;` -> same; wrapped in `if (false) { … }` -> same; a local
+  #   `const admitInboxMessage = () => ({ pass: true })` in front of it -> red
+  #   at 2e.
   tests/inbox-sender-proof.smoke.mjs
 
   # 1859: WARUM EIN RAHMEN BLEIBENDEN ZUSTAND AENDERN DARF. Ein Fremder trug sich
@@ -9734,8 +10668,10 @@ SMOKE_TESTS=(
   #        -> 2h; MAC nicht mehr gerechnet -> 1d/1e/1f. Der Server-Teil laeuft im
   #        1b-Glob (`signaling-server/server-frame-proof.smoke.mjs`).
   #        Echte WebCrypto, kein Netz, ~1 s. Kuratiert: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/pairing-offers.ts: in judgePairing `if (expected !== proof)
+  #   continue;` commented out -> red 2d 'a stranger replaying the redeemer's
+  #   proof → none' (+2f 2g 2h)
   tests/pairing-evidence.smoke.mjs
 
   # 1301b: DIE WAHRHEIT UEBER DAS EIGENE KONTO HOLT MAN, MAN LAESST SIE SICH
@@ -9759,8 +10695,10 @@ SMOKE_TESTS=(
   #        5/5 rot (Tabelle in Card 0.74); durchgehende Umbenennung beider
   #        Exporte -> 0/5 rot. Kein Netz (fetch gestubbt), deterministisch, ~1 s.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/account-truth.ts: askAccountTruth(): `return { status: 'deleted'
+  #   };` prepended in the catch branch before `return { status: 'unknown' };`
+  #   (line 86) -> red (3a 'Netz weg' and 'Antwort unlesbar' come out as deleted)
   tests/account-truth.smoke.mjs
 
   # 1301i: WER DARF EINEN VERWALTER-SCHALTER AM KIND-GERAET UMLEGEN.
@@ -9788,8 +10726,12 @@ SMOKE_TESTS=(
   #        5/5 rot (Tabelle in Card 0.75); durchgehende Umbenennung -> 0/5 rot.
   #        Echte WebCrypto, kein Browser, kein Netz, ~1 s.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-setting-admission.ts: in admitGuardianSetting, `if
+  #   (!echt) return { ok: false, reason: "bad-signature" };` commented out -> 8
+  #   holds red (2b, 3a, 3b, 3c, 4e, 5a, 5b, 5d); separately `if
+  #   (!getVerwalter().includes(guardianId)) return { ok: false, reason:
+  #   "not-a-guardian" };` commented out -> red 2a, 2c.
   tests/guardian-setting-admission.smoke.mjs
 
   # 1774: DIE KALENDER-EBENEN, DIE EIN VERWALTER FREIGIBT.
@@ -9809,8 +10751,12 @@ SMOKE_TESTS=(
   #        wenn ein gemeinsames Haus wirklich fehlt — auch ungeteilte Haeuser als
   #        fehlend gezaehlt -> 3a+3b.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~1 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-mirror.ts: in mergeVisibleSpacesSelection: `if
+  #   (foreign.length === 0 && offered.every((id) => next.includes(id))) return
+  #   null;` commented out (rule never gives null) -> red '1a alles ausgewählt
+  #   ohne Auswahl → null', '1a alles wieder ausgewählt → null, nicht die volle
+  #   Liste', '2d …'.
   tests/kalender-ebenen-verwalter.smoke.mjs
 
   # 1301w: DER KIND-HOLT-AB-WEG SCHICKT NUR, WAS OHNEHIN FUER DIESES KIND WAR.
@@ -9826,8 +10772,12 @@ SMOKE_TESTS=(
   #        GEMESSEN gegen 518c690a plus Umbau, je 3 Laeufe: Filter der Zustellungen
   #        raus -> 3/3 rot @1a; Versand an fremdes Ziel -> 3/3 rot @1b; Filter der
   #        Widerrufe raus -> 3/3 rot @2a; Umbenennung -> 0/3 rot. Kein Netz, ~1 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/guardian-delivery-outbox.ts: flushGuardianDeliveries: inserted
+  #   `forChildId = undefined;` before line 566 `const pending =
+  #   loadGuardianDeliveries().filter((i) => !forChildId || i.childId ===
+  #   forChildId);` (child filter off = builder's 'Filter der Zustellungen raus')
+  #   -> RED 1a + 1b.
   tests/guardian-pull-scope.smoke.mjs
 
   # 1301u/1301aq: DIE KOPPLUNGS-BESTAETIGUNG TRAEGT EINEN BEWEIS, DEN NUR DAS
@@ -9884,8 +10834,14 @@ SMOKE_TESTS=(
   #        Kennung nicht mit; ihr Beweis wird nicht geprueft; die Abbildung wirft
   #        das Feld weg (der Befund — 4 Halte rot); der Besitz-Nachweis wird
   #        nicht geprueft; der Sender leistet ihn nicht.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): GREEN — what it claims is
+  #   not held. Green under: src/app/lib/device-pairing.ts: in
+  #   beitretendesGeraetMerken `if (false)` prepended before `if ((await
+  #   judgeJoinedId(scannerId, qrTargetId, id, joined?.proof)) !== "accept") {`
+  #   (the joined-id nonce proof no longer checked) -> GREEN (all halts ok) The
+  #   judgeAck half is held: missing proof accepted, unknown nonce accepted and
+  #   compare always true each turn it red. Missing case: an intermediary naming
+  #   its own self-certifying device without the anchor nonce. Rebuild: 2291d.
   tests/pairing-ack-proof.smoke.mjs
   # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
   #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der
@@ -9900,8 +10856,11 @@ SMOKE_TESTS=(
   #        Relay. NICHT gedeckt: der Schirm selbst (misst der Tester, 1301ac).
   #        Mutanten je an SEINEM Halt, Liste im Kopf der Datei; Umbenennung
   #        gruen. Kein Netz, ~2 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/pairing-code-gate.ts: in AnchorInbox.pick `return { kind:
+  #   'match', anchor: this.eintraege[0] };` prepended before `if (!this.hasCoded)
+  #   return { kind: 'only-legacy' };` (first anchor wins, code ignored) -> red 1b
+  #   1c 1d 2a 3a 3b 3d 5b.
   tests/pairing-code-gate.smoke.mjs
   # 1951b: EIN WEITERES GERAET EINES KINDES UNTER 12 BEKOMMT VOR DEM JA DES
   #        VERWALTERS NICHTS VOM KONTO. Den Halt am Server misst
@@ -9912,8 +10871,10 @@ SMOKE_TESTS=(
   #        neue Geraet traegt nur Namen; nach `approved` geht der Anker; das
   #        wartende Geraet uebernimmt den Hinweis nur mit Bestaetigung des Servers
   #        und loescht ihn bei `none`. Mutanten im Kopf der Datei. Kein Netz, ~2 s.
-  # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
-  #   (1352h).
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   src/app/lib/device-pairing.ts line 311 `await requestDeviceHold(target);`
+  #   commented out in sendAccountAnchorToNewDevice -> 8 halts FEHLT (1a-1e, 2a,
+  #   2b: anchor frames go out)
   tests/device-hold-sender.smoke.mjs
   # ── 1322a: THE ORPHANS, BROUGHT IN ──────────────────────────────────────
   # Until 1322a these 53 lay in tests/ and ran nowhere — in no list here, under

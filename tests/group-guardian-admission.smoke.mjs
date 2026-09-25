@@ -18,9 +18,10 @@
 //     (`handleChildGroupJoinApproved`): before the yes outside, after it inside.
 //     Counter-probes: a signature by someone not anchored as guardian, a
 //     tampered group, an unconfirmed guardian — each leaves the child outside.
-//  4. The first group message (bootstrap): the handler's question is
-//     `mayJoinGroup`, read from the source (the message handler pulls in the
-//     whole send pipeline and cannot be cut out like the event handler).
+//  4. The first group message (bootstrap): the message handler CUT out of the
+//     hook and driven (2373) — before the yes it stops with the guardian's
+//     reason, after the yes it goes on. What it pulls in beyond this question
+//     (the send pipeline) is a recording stub.
 //  5. A group that already stands runs on: a child with guardian gets a re-add
 //     into a KNOWN group without asking anyone.
 //  6. Removed before the yes: the held invitation goes, a later yes creates no
@@ -380,17 +381,54 @@ function kindHandler() {
 }
 
 // ── 4) The first group message ─────────────────────────────────────────────
+// 2373: this section read the bootstrap question from the source as a regex —
+// `const mayJoinGroup = () => true;` in front of it, or the line commented out,
+// kept the wording and the gate green while a child under 12 was bootstrapped
+// into a group without the guardian's yes (1352h). Now the message handler is
+// CUT out of the hook and DRIVEN, with the real modules it imports itself
+// (`importsFor`); what it does not need for this question is a recording stub.
+// Measured is what the handler does: before the yes it stops with the
+// guardian's reason and never reaches the mirror; after the yes it goes on.
 {
-  const quelle = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
-  const ab = quelle.indexOf("manager.onGroupMessage(");
-  const bis = quelle.indexOf("manager.onGroupEvent(");
-  const zweig = quelle.slice(ab, bis);
-  ok(ab > 0 && bis > ab, "4a stage: the message handler is found");
-  ok(/const mayBootstrap = mayJoinGroup\(msg\.groupId\);/.test(zweig)
-    && /allowBootstrap: mayBootstrap \}/.test(zweig),
-    "4b the bootstrap asks the SAME question as the invitation (`mayJoinGroup`)");
-  ok(!/allowBootstrap:\s*true\s*\}\)\)\s*return/.test(zweig) && !/mayTakePartInGroups|hasFskFor/.test(zweig),
-    "4c counter-probe: no second, level-only or open question on that path");
+  const R = await import("./harness/source-reader.mjs");
+  const HOOK = "src/app/hooks/use-p2p-handlers.ts";
+  const zweig = R.cut(HOOK, { callArg: "manager.onGroupMessage" });
+  ok(!!zweig.node, "4a stage: the message handler is cut out of the hook");
+  const echt = await R.importsFor(HOOK, [
+    "loadIdentity", "notYetFiled", "neverFiled", "groupRemovedByMe", "getPeerIdFromRoomId", "loadGroupMembers",
+    "isSenderAccountProven", "mayJoinGroup", "isGroupMessageSenderAuthorized", "heldGroupInvitation",
+    "evaluateGroupFounderBinding", "parkGroupInvitation", "NO_NAME", "GROUP_WAITS_FOR_GUARDIAN_WHY",
+    "GROUP_SENDER_NOT_LINE_WHY", "GROUP_SENDER_NOT_MEMBER_WHY", "GROUP_SENDER_NOT_BROUGHT_WHY", "NO_IDENTITY_WHY",
+  ]);
+  const log = [];
+  const lauf = zweig.node ? R.drive(zweig.text, echt, { log, name: HOOK }) : null;
+  const ersteNachricht = async (g) => ({
+    groupId: g, senderDeviceId: EVA, senderName: "Eva", members: mitglieder,
+    groupMeta: { name: "Familie", founderProof: (await baueEinladung(g, mitglieder)).groupMeta.founderProof },
+    text: "Hallo", ts: new Date().toISOString(),
+  });
+  const fahre = async (g) => {
+    const nachricht = await ersteNachricht(g);
+    log.length = 0;
+    const antwort = await lauf.value(raum, nachricht);
+    await R.settle();
+    const i = log.findIndex((e) => e.name === "loadGroupMeta");
+    return { antwort, weiter: i >= 0 };
+  };
+  if (lauf) {
+    alsMia();
+    const g = await evasGruppe();
+    store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
+    FSK(6);
+    const vorher = await fahre(g);
+    ok(JSON.stringify(vorher.antwort) === JSON.stringify(echt.notYetFiled(echt.GROUP_WAITS_FOR_GUARDIAN_WHY)),
+      "4b BEFORE the yes the first message stops with the guardian's reason (`mayJoinGroup`, the same question as the invitation)");
+    ok(!vorher.weiter, "4c …and never reaches the group mirror");
+    ok(aufnahme.heldGroupInvitation(g)?.fromInvitation === false, "4c' …and the group is held, not dropped");
+    aufnahme.markGroupAdmittedByGuardian(g);
+    const nachher = await fahre(g);
+    ok(nachher.weiter, "4c'' counter-probe: with the yes the same message goes on into the mirror — the drive reaches past the gate");
+  }
 }
 // And the lever the bootstrap question feeds, driven: an empty authority is refused
 // without the yes and accepted with it.
