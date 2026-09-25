@@ -1,0 +1,5 @@
+Der Bau-Server hat heute keine eigenen SSH-Zugaenge — nur die gemeinsamen aus
+`ssh-schutz.nft`. Diese Datei haelt den Ordner im Repo: `einrichten.sh` bricht
+ab, wenn der Ordner der eigenen Maschine fehlt, statt still ohne Zusaetze
+weiterzulaufen. Ein Zusatz kommt als `<name>.nft` daneben (Form: siehe
+`../app-server/`).

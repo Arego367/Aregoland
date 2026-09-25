@@ -1,0 +1,5 @@
+# Ein Bekannter von Aras soll auf dem App-Server mitarbeiten und testen (1392).
+# EINZELNE Adresse, kein Bereich: wechselt sie, ist sein Zugang zu und die
+# Zeile muss neu. Auf dem Bau-Server steht er bewusst NICHT — dort liegen
+# Signier-Schluessel und Play-Zugang.
+add element inet aregoland-ssh erlaubt4 { 84.240.10.172 comment "Bekannter von Aras (1392)" }

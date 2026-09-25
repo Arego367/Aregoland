@@ -26,6 +26,11 @@
 # `sshd -T` geprueft, bevor geladen wird. Grund: Der Fehler, den dieses
 # Deckblatt aufdeckt, war eine Sperr-Regel auf dem falschen Port (fail2ban
 # sperrte auf 22, sshd hoert auf 1612) — sie sah scharf aus und griff nie.
+#
+# DIESE DATEI STEHT AUF BEIDEN MASCHINEN GLEICH. Ein Zugang, der nur auf EINE
+# Maschine gehoert, steht nicht hier, sondern in `erlaubt.d/<maschine>/` im
+# Repo; `einrichten.sh` legt nur die Zusaetze der eigenen Maschine nach
+# `/etc/aregoland/ssh-erlaubt.d/`, und das `include` ganz unten holt sie herein.
 
 table inet aregoland-ssh
 delete table inet aregoland-ssh
@@ -120,3 +125,10 @@ table inet aregoland-ssh {
 		tcp dport 1612 ip6 saddr != @erlaubt6 counter drop
 	}
 }
+
+# Zusaetze NUR dieser Maschine (Deckblatt 1393). Jede Datei darf nichts als
+# `add element inet aregoland-ssh erlaubt4|erlaubt6 { … }` enthalten —
+# `ssh-schutz.sh laden` prueft das, bevor es laedt. Ein leerer Ordner laedt
+# klaglos (auf beiden Maschinen gemessen); dass es ihn gibt, prueft `laden`
+# ebenfalls, denn ein fehlender Ordner laedt genauso klaglos.
+include "/etc/aregoland/ssh-erlaubt.d/*.nft"

@@ -37,10 +37,40 @@ HINT
 	exit 1
 fi
 
+# WELCHE MASCHINE (Deckblatt 1393). Die Erlaubnis-Liste hat einen Teil, der
+# auf beide Maschinen gehoert (`ssh-schutz.nft`), und einen je Maschine
+# (`erlaubt.d/<maschine>/`). Erkannt wird am Rechnernamen. Ein unbekannter Name
+# bricht ab: still ohne Zusaetze weiterzulaufen hiesse, dass ein Zugang fehlt,
+# den niemand vermisst, bis jemand nicht mehr hereinkommt.
+RECHNER=$(hostname)
+case "$RECHNER" in
+	Aregoland)        MASCHINE=app-server ;;
+	AregolandForgejo) MASCHINE=bau-server ;;
+	*)
+		echo "Unbekannter Rechnername '$RECHNER' — abgebrochen, nichts eingerichtet." >&2
+		echo "Bekannt sind Aregoland (App-Server) und AregolandForgejo (Bau-Server)." >&2
+		echo "Eine neue Maschine bekommt eine Zeile hier und einen Ordner unter erlaubt.d/." >&2
+		exit 1 ;;
+esac
+ZUSATZ_QUELLE="$QUELLE/erlaubt.d/$MASCHINE"
+# Fehlt der Ordner (Quelle unvollstaendig kopiert), faellt derselbe Zugang
+# genauso still weg — darum auch hier abbrechen, statt nichts zu installieren.
+[ -d "$ZUSATZ_QUELLE" ] \
+	|| { echo "Ordner $ZUSATZ_QUELLE fehlt — Quelle unvollstaendig? Abgebrochen, nichts eingerichtet." >&2; exit 1; }
+echo "Maschine: $MASCHINE ($RECHNER)"
+
 install -d -m 755 /etc/aregoland
 install -d -m 755 /etc/fail2ban/fail2ban.d
 install -m 644 "$QUELLE/fail2ban-aregoland.conf"      /etc/fail2ban/fail2ban.d/aregoland.conf
 install -m 644 "$QUELLE/ssh-schutz.nft"               /etc/aregoland/ssh-schutz.nft
+# Zusaetze: ueberschreiben, nicht anhaengen — was im Repo gestrichen ist, geht
+# auch hier. Andere Maschinen-Ordner werden nie angefasst.
+install -d -m 755 /etc/aregoland/ssh-erlaubt.d
+rm -f /etc/aregoland/ssh-erlaubt.d/*.nft
+for z in "$ZUSATZ_QUELLE"/*.nft; do
+	[ -e "$z" ] || continue
+	install -m 644 "$z" /etc/aregoland/ssh-erlaubt.d/
+done
 install -m 755 "$QUELLE/ssh-schutz.sh"                /usr/local/sbin/ssh-schutz.sh
 install -m 644 "$QUELLE/aregoland-ssh-schutz.service" /etc/systemd/system/aregoland-ssh-schutz.service
 install -m 755 "$QUELLE/ssh-bereich-eskalation.sh"    /usr/local/sbin/ssh-bereich-eskalation.sh
@@ -84,6 +114,8 @@ echo "=== Nachsehen statt annehmen ==="
 echo "--- nftables-Tabelle ---"
 nft list table inet aregoland-ssh >/dev/null 2>&1 \
 	&& echo "  steht" || { echo "  FEHLT" >&2; exit 1; }
+echo "--- Zusaetze nur dieser Maschine ($MASCHINE) ---"
+ls -1 /etc/aregoland/ssh-erlaubt.d/*.nft 2>/dev/null | sed 's/^/  /' | grep . || echo "  keine"
 echo "--- fail2ban-Ausnahmen ---"
 fail2ban-client get sshd ignoreip
 echo "--- sshd: Port, Drossel-Schwelle, Anmeldefrist ---"
