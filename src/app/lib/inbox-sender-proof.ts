@@ -118,9 +118,8 @@ export const INBOX_SENDER_PROOF = {
     where: 'decryptSpaceSync + encSender (use-inbox-listener.ts, 524ca/1213)',
   },
   join_response: {
-    kind: 'branch-verifies',
-    why: 'Eine Zusage zählt nur, wenn dieses Gerät selbst gefragt hat — der Beleg ist die eigene offene Anfrage, nicht etwas Mitgereistes.',
-    where: 'loadPendingRequests/hasSpaceJoinWish (1157/1211); geschärft in 1297',
+    kind: 'none',
+    why: 'Der Rahmen ist nur ein Weckruf (1297): er löst einen signierten Abruf des eigenen Anfrage-Stands aus, und angewendet wird allein, was der Server dort herausgibt (applyServerJoinResponse) — und auch das nur mit eigener Marke (1157). Ein gefälschter Rahmen kostet höchstens einen Abruf und setzt weder Gründer noch Namen, noch fällt eine Marke.',
   },
 
   // ── Noch offen: die Zweig-für-Zweig-Arbeit der Schritte B bis E und I ────

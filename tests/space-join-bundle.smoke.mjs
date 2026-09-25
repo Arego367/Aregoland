@@ -374,8 +374,8 @@ const SPACE = "space-1291f";
   const inbox = read("../src/app/hooks/use-inbox-listener.ts");
   ok(/learnPeerBundleOffer\(\s*reqUserId/.test(inbox),
      "the founder learns the requester's bundle before the first sync goes out");
-  ok(/r\.gruender_bundle \? \{ gruender_bundle: r\.gruender_bundle \}/.test(inbox),
-     "the replayed (collected) answer carries it exactly like the live one");
+  ok(/for \(const r of stand\?\.responses \?\? \[\]\) applyServerJoinResponse\(r\)/.test(inbox),
+     "the collected answer is applied as the server handed it out — bundle included (1297: the only way in)");
   ok(/computeBestMemberBundles\(/.test(inbox) && /applyMemberBundles\(/.test(inbox),
      "an incoming roster is checked and the verified bundles are written back");
 

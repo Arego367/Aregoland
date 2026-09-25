@@ -13,12 +13,13 @@
 //   • Wartende Antwort → die Anfrage gilt weiter als offen (sonst führe der
 //     Mensch erneut an, statt hereinzukommen).
 //   • The acknowledgement: wire and canonical form, and — by DRIVING the
-//     listener's real `handleMessage` with a `join_response` frame — that it
+//     listener's real `applyServerJoinResponse` with a pulled answer — that it
 //     runs exactly once and AFTER applying, at every exit (approve, reject,
 //     dead house), and not at all when the house could not be stored. Before
 //     applying, a crash would lose the answer for good.
-//   • Abgeholt wird beim Verbinden, durch DENSELBEN Zweig wie eine live
-//     eintreffende Antwort — kein zweiter Weg ins Haus.
+//   • Abgeholt wird beim Verbinden; seit 1297 ist das der EINZIGE Weg ins
+//     Haus: ein `join_response`-Rahmen aus dem offenen Relay ist nur ein
+//     Weckruf zum Abholen — gefahren, nicht gelesen (Abschnitt 1297 unten).
 //   • Der Server: `answered` statt Löschen, kein Klartext-Name in der Datenbank,
 //     eine Frist für beide Zustände (R6), und dass eine beantwortete Zeile einer
 //     neuen Anfrage weicht (sonst verschluckt `INSERT OR IGNORE` sie still).
@@ -256,8 +257,10 @@ ok(/const JOIN_REQUEST_RETENTION_MS = 30 \* 24 \* 60 \* 60 \* 1000/.test(srv),
 const inbox = src("src/app/hooks/use-inbox-listener.ts");
 ok(/fetchOwnJoinRequests\(identity\.deviceId/.test(inbox),
   "Abholen: beim Verbinden wird der eigene Stand geholt");
-ok(/handleMessage\(ws, new MessageEvent\('message', \{\s*data: JSON\.stringify\(\{\s*type: 'join_response'/.test(inbox),
-  "Abholen: die Antwort läuft durch DENSELBEN Zweig wie eine live eintreffende");
+ok(/for \(const r of stand\?\.responses \?\? \[\]\) applyServerJoinResponse\(r\)/.test(inbox),
+  "Abholen: jede abgeholte Antwort läuft durch `applyServerJoinResponse`");
+ok(!/handleMessage\(ws, new MessageEvent\('message', \{\s*data: JSON\.stringify\(\{\s*type: 'join_response'/.test(inbox),
+  "1297: keine Antwort wird mehr als Rahmen in `handleMessage` zurückgespielt");
 
 // ── The acknowledgement, driven: after applying, at every exit ─────────────
 //
@@ -265,14 +268,14 @@ ok(/handleMessage\(ws, new MessageEvent\('message', \{\s*data: JSON\.stringify\(
 // `indexOf` of the line after `removePendingRequest`). An extra
 // `ackThisResponse();` right after its definition — i.e. acknowledging BEFORE
 // applying, the exact 1220 bug — kept both green. Now the listener's real
-// `handleMessage` is cut out and run with a `join_response` frame; the entry
-// gate (`admitInboxMessage`) is the real one, the rest are recording spies.
+// `applyServerJoinResponse` (since 1297 the only place an answer is applied)
+// is cut out and run with a pulled answer; the rest are recording spies.
 // Measured is the ORDER in which the branch touches its effects: the answer is
 // stored/settled first, the server is told last, and a house that could not be
 // stored is not acknowledged at all (the server keeps the answer, 2117).
 const LISTENER = "src/app/hooks/use-inbox-listener.ts";
-const handler = cut(LISTENER, "handleMessage");
-ok(!!handler.node, "ack drive: handleMessage is cut out of the listener (otherwise the checks below measure nothing)");
+const handler = cut(LISTENER, "applyServerJoinResponse");
+ok(!!handler.node, "ack drive: applyServerJoinResponse is cut out of the listener (otherwise the checks below measure nothing)");
 const listenerImports = await importsFor(LISTENER, ["admitInboxMessage"]);
 const runJoinResponse = async ({ action = "approve", stored: storedOk = true, dead = false, withMark = true } = {}) => {
   const log = [];
@@ -291,7 +294,7 @@ const runJoinResponse = async ({ action = "approve", stored: storedOk = true, de
   };
   const run = drive(handler.text, scope, { log, name: LISTENER });
   try {
-    run.value({ send() {}, close() {} }, { data: JSON.stringify({ type: "join_response", space_id: "haus-q", action, gruender_id: "g1" }) }, undefined);
+    run.value({ space_id: "haus-q", action, gruender_id: "g1" });
   } catch { /* the handler catches on its own */ }
   await settle();
   return log.filter((e) => e.call).map((e) => e.name);
@@ -325,6 +328,94 @@ if (handler.node) {
   const foreign = await runJoinResponse({ action: "approve", withMark: false });
   ok(foreign.length === 0,
     `an answer without an own mark touches nothing and is not acknowledged (1157) (${foreign.join(" > ")})`);
+}
+
+// ── 1297: a `join_response` frame from the relay is only a wake-up ─────────
+//
+// Measured in 1293b: anyone can join `inbox:<id>` without signing in and send a
+// frame the relay passes on verbatim — past the addressee check of
+// `/join-request/respond`. Until 1297 that frame decided whether the mark
+// falls (`reject`) and who stands as founder under which name (`approve`).
+// Now `handleMessage` is DRIVEN with exactly those frames: the only thing it
+// may do is ask the server (`pullJoinResponses`); mark, house, toast and hold
+// stay untouched. Counter-probe below: what the server hands out IS applied.
+{
+  const relay = cut(LISTENER, "handleMessage");
+  ok(!!relay.node, "1297: handleMessage is cut out of the listener");
+  const runRelay = async ({ action, withMark = true, wish = false }) => {
+    const log = [];
+    const scope = {
+      admitInboxMessage: listenerImports.admitInboxMessage,
+      identity: { deviceId: USER, displayName: "Ich", publicKeyJwk, privateKeyJwk: null },
+      loadPendingRequests: () => (withMark ? [{ space_id: "haus-q", space_name: "Q", gruender_id: "g1", sent_at: new Date().toISOString() }] : []),
+      hasSpaceJoinWish: () => wish,
+      pullJoinResponses: spy("pullJoinResponses", () => {}, log),
+      holdJoinResponse: spy("holdJoinResponse", () => {}, log),
+      applyServerJoinResponse: spy("applyServerJoinResponse", () => {}, log),
+      storeApprovedSpace: spy("storeApprovedSpace", () => true, log),
+      removePendingRequest: spy("removePendingRequest", () => {}, log),
+      ackJoinResponse: spy("ackJoinResponse", async () => true, log),
+      setToast: spy("setToast", () => {}, log),
+    };
+    const run = drive(relay.text, scope, { log, name: LISTENER });
+    try {
+      run.value({ send() {}, close() {} }, { data: JSON.stringify({
+        type: "join_response", space_id: "haus-q", action,
+        gruender_id: "fremder", gruender_name: "Frau Meier", space_name: "Deine Klasse 7b",
+      }) }, undefined);
+    } catch { /* the handler catches on its own */ }
+    await settle();
+    return log.filter((e) => e.call).map((e) => e.name);
+  };
+  const harmful = ["holdJoinResponse", "applyServerJoinResponse", "storeApprovedSpace", "removePendingRequest", "ackJoinResponse", "setToast"];
+  const touched = (seq) => seq.filter((n) => harmful.includes(n));
+  if (relay.node) {
+    for (const action of ["reject", "approve"]) {
+      const seq = await runRelay({ action });
+      ok(touched(seq).length === 0,
+        `1297: a relayed \`${action}\` against an open mark touches no mark, no house, no toast (touched: ${touched(seq).join(", ") || "nothing"})`);
+      ok(seq.filter((n) => n === "pullJoinResponses").length === 1,
+        `1297: … it only asks the server for this device's own answers (${seq.join(" > ") || "nothing"})`);
+    }
+    const stranger = await runRelay({ action: "approve", withMark: false });
+    ok(stranger.length === 0, `1157: without a mark or a wish nothing happens, not even a pull (${stranger.join(" > ") || "nothing"})`);
+    const child = await runRelay({ action: "approve", withMark: false, wish: true });
+    ok(touched(child).length === 0 && child.includes("pullJoinResponses"),
+      `1211: a child's own wish without a mark only pulls; holding happens on the server's answer (${child.join(" > ") || "nothing"})`);
+  }
+
+  // Counter-probe: the pull applies what the server hands out, one pull at a
+  // time — a second occasion while one runs is folded into one follow-up.
+  const pull = cut(LISTENER, "pullJoinResponses");
+  ok(!!pull.node, "1297: pullJoinResponses is cut out of the listener");
+  if (pull.node) {
+    const log = [];
+    let release;
+    const scope = {
+      identity: { deviceId: USER, publicKeyJwk },
+      unmounted: false,
+      joinPull: "idle",
+      JOIN_PULL_GAP_MS: 0,
+      getSigningKey: () => null,
+      fetchOwnJoinRequests: spy("fetchOwnJoinRequests", () => new Promise((r) => { release = () => r({ openIds: [], responses: [{ space_id: "haus-q", action: "approve", gruender_id: "erbe" }] }); }), log),
+      applyServerJoinResponse: spy("applyServerJoinResponse", () => {}, log),
+    };
+    const run = drive(pull.text, scope, { log, name: LISTENER });
+    // The follow-up calls itself by name — hand it the driven function.
+    scope.pullJoinResponses = run.value;
+    run.value(); run.value(); run.value();
+    await settle();
+    const fetches = () => log.filter((e) => e.call && e.name === "fetchOwnJoinRequests").length;
+    ok(fetches() === 1, `1297: three occasions while one pull runs start ONE fetch (${fetches()})`);
+    release();
+    await settle(); await new Promise((r) => setTimeout(r, 5)); await settle();
+    const applied = log.filter((e) => e.call && e.name === "applyServerJoinResponse");
+    ok(applied.length >= 1 && applied[0].args[0]?.gruender_id === "erbe",
+      "1297 counter-probe: the server's answer is applied — with the founder the SERVER names (an heir too)");
+    ok(fetches() === 2, `1297: the folded occasions become exactly one follow-up pull (${fetches()})`);
+    release?.();
+    await settle();
+  }
 }
 
 // ── Quell-Prüfung: die Kachel (React-Baum) ──────────────────────────────────

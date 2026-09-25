@@ -64,7 +64,7 @@ import {
   stopCalendarSubscriptionSocket,
 } from "@/app/lib/calendar-subscription-socket";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
-import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload } from "@/app/lib/spaces-api";
+import { ackJoinResponse, enrichSpaceIsChild, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, lookupDirectoryName, removePendingRequest, respondJoinRequest, sendInviteHeartbeat, sendSpaceSync, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, redistributeFolderKeysToMember, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -143,6 +143,13 @@ import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
+
+/**
+ * 1297: Mindestabstand zwischen zwei Abrufen des eigenen Anfrage-Stands, wenn
+ * währenddessen ein weiterer Anlass kam. Ein Weckruf im offenen Relay kostet
+ * damit höchstens einen signierten Abruf alle zwei Sekunden.
+ */
+const JOIN_PULL_GAP_MS = 2000;
 
 const SUCCESSION_NOTICE_KEY = localKey("aregoland_succession_notices", {
   stays: "marker",
@@ -497,32 +504,12 @@ export function useInboxListener(args: InboxListenerArgs) {
       // öffnet. Dieselbe Stelle, an der schon die Kind-Seite ihre verpassten
       // Verwalter-Zustellungen nachzieht (454cx/483h).
       //
-      // Durch DENSELBEN Zweig geschickt, den die Antwort live genommen hätte
-      // (`handleMessage`) — kein zweiter Weg ins Haus, und der 1157-Riegel greift
+      // Seit 1297 ist das der EINZIGE Weg ins Haus: auch eine live gemeldete
+      // Antwort wird nur noch abgeholt (`pullJoinResponses`), weil der Rahmen
+      // im offenen Relay von jedem kommen kann. Der 1157-Riegel greift
       // unverändert: ohne eigene Marke wird auch eine abgeholte Antwort nicht
-      // angewendet. Quittiert wird erst dort, nach dem Anwenden.
-      try {
-        void fetchOwnJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk)
-          .then(stand => {
-            if (!stand?.responses.length || ws.readyState !== ws.OPEN) return;
-            for (const r of stand.responses) {
-              handleMessage(ws, new MessageEvent('message', {
-                data: JSON.stringify({
-                  type: 'join_response',
-                  space_id: r.space_id,
-                  action: r.action,
-                  gruender_id: r.gruender_id,
-                  ...(r.sealed ? { sealed: r.sealed } : {}),
-                  // 1291: Der abgeholte Weg muss dasselbe tragen wie der live —
-                  // sonst käme genau der Fall ohne Bündel an, für den der
-                  // liegenbleibende Weg überhaupt gebaut wurde (1220).
-                  ...(r.gruender_bundle ? { gruender_bundle: r.gruender_bundle } : {}),
-                }),
-              }));
-            }
-          })
-          .catch(() => { /* nichts erfahren → die Antwort bleibt liegen und kommt beim nächsten Mal */ });
-      } catch { /* ignore */ }
+      // angewendet. Quittiert wird erst nach dem Anwenden.
+      pullJoinResponses();
     };
 
     /**
@@ -651,6 +638,248 @@ export function useInboxListener(args: InboxListenerArgs) {
           tag: `aregoland-contact-request-${p.deviceId}`,
         }, { screen: 'contacts' });
       }
+    };
+
+    /**
+     * 1297: Eine Beitritts-Antwort ANWENDEN — und das tut allein, was der Server
+     * auf die EIGENE, signierte Frage hin herausgibt (`fetchOwnJoinRequests`,
+     * `GET /join-requests/mine`). Keine Leitung erreicht diese Funktion: der
+     * `join_response`-Rahmen im Inbox-Zweig ist nur noch ein Weckruf
+     * (`pullJoinResponses`), sein Inhalt wird nicht gelesen.
+     *
+     * DER BEFUND (1293b, gemessen). Jeder Fremde kann ohne Anmeldung
+     * `inbox:<Kennung>` beitreten und einen beliebigen Rahmen schicken, den der
+     * Relay wörtlich durchreicht — an der Adressaten-Prüfung von
+     * `/join-request/respond` (1157) vorbei. Bis hierher entschied darum der
+     * Rahmen, ob die Marke fällt (`reject`), wer als Gründer im Haus steht und
+     * wie es heißt (`approve`) — wer die Geräte-Kennung und ein gerade
+     * angefragtes Haus kannte, kam durch (**S13**).
+     *
+     * WARUM DIE SERVER-ZEILE TRÄGT. Seit 1220 bleibt die Antwort in
+     * `join_requests` liegen, bis der Antragsteller quittiert, und hineingeschrieben
+     * hat sie nur, wer als Gründer signiert hat UND Adressat der offenen Anfrage
+     * ist. Nach einer Gründer-Übergabe wandert die Zeile mit (`UPDATE
+     * join_requests SET gruender_id`) — die Antwort des Erben steht also genauso
+     * dort, mit SEINER Kennung. Beides gilt damit zugleich: der Erbe darf
+     * antworten, ein Fremder kann weder Gründer noch Namen setzen noch die Marke
+     * fällen. Name, Beschreibung und Gründer-Name kommen nur noch aus dem für
+     * dieses Gerät versiegelten Blob der Zeile oder aus der eigenen Marke; die
+     * Klartext-Felder des Live-Rahmens gibt es hier nicht mehr. Die Vorlage ist
+     * bis zum Voll-Sync des Gründers die Voreinstellung. Gegen einen
+     * übernommenen Server schützt das nicht (**S9**).
+     */
+    const applyServerJoinResponse = (msg: WaitingJoinResponse) => {
+      // Aufgabe 1157: Eine Zusage zählt nur, wenn wir selbst gefragt haben. Der
+      // Beleg liegt auf diesem Gerät: die offene Anfrage, die wir beim Absenden
+      // hinterlegt haben (`savePendingRequest` — der eigene Weg wie auch der
+      // über den Verwalter). Gibt es sie nicht, war es nie unsere Anfrage:
+      // still verwerfen, kein Haus, keine Meldung.
+      //
+      // 1211: Beim Kind unter FSK 12 entsteht die Marke erst mit der
+      // signierten Verwalter-Zustimmung — beim Server steht seine Anfrage
+      // aber schon, seit der Verwalter zugestimmt hat. In diesem Fenster
+      // kann eine ECHTE Zusage ein Gerät ohne Marke treffen. Sie bleibt beim
+      // Server liegen (1220, nicht quittiert); gehalten wird hier, DASS eine
+      // wartet, und die Zustimmung holt sie dann ab (`pullJoinResponses`).
+      // Gehalten wird nur, was zu einem eigenen Beitritts-Wunsch dieses Geräts
+      // passt — und der Wunsch schaltet nichts frei, er begrenzt nur, was
+      // liegen bleibt.
+      if (!loadPendingRequests().some(r => r.space_id === msg.space_id)) {
+        if (hasSpaceJoinWish(msg.space_id)) holdJoinResponse(msg.space_id, { ...msg });
+        return;
+      }
+      // 1220: Quittieren, dass diese Antwort verarbeitet ist — dann räumt der
+      // Server seine Zeile weg („abgeholt heißt weg"). Seit 1297 gibt es nur
+      // noch den abgeholten Weg — auch eine live gemeldete Antwort wird erst
+      // abgeholt (`pullJoinResponses`). Bewusst erst NACH dem Anwenden (unten, an jedem Ausgang) — quittierten wir vorher,
+      // wäre die Antwort bei einem Absturz dazwischen wieder für immer weg,
+      // also genau der Fehler, den 1220 zumacht. Ein fehlgeschlagenes
+      // Quittieren ist folgenlos: die Zeile bleibt bis zur Frist liegen und
+      // die Antwort kommt noch einmal — das Anlegen des Hauses prüft ohnehin,
+      // ob es schon da ist.
+      // 1291: Das Pre-Key-Bündel des Antwortenden lernen — die Gegenrichtung
+      // zu dem, das mit der Anfrage hinausging. Erst mit beiden kann
+      // zwischen den zweien überhaupt etwas reisen, und weil BEIDE Zeilen
+      // beim Server liegen bleiben, bis sie abgeholt sind (1220), braucht es
+      // dafür keinen Moment, in dem beide gleichzeitig offen sind.
+      //
+      // ERWARTET WIRD DIE KENNUNG AUS DER EIGENEN MARKE, nicht die aus der
+      // Antwort: die Marke hat dieses Gerät selbst gesetzt, als es fragte
+      // (**S17**). Beide auseinander fallen können sie nach einer
+      // Gründer-Übergabe — dann lernt dieses Gerät das Bündel des Erben hier
+      // NICHT. Verloren ist nichts: der Erbe hat die Anfrage-Zeile samt
+      // unserem Bündel geerbt, kann also versiegeln, und sein eigenes Bündel
+      // reist im ersten Hausstand mit (`memberBundleField`).
+      {
+        const ownMark = loadPendingRequests().find(r => r.space_id === msg.space_id);
+        const offer = (msg as { gruender_bundle?: unknown }).gruender_bundle;
+        if (ownMark?.gruender_id && offer) {
+          void learnPeerBundleOffer(ownMark.gruender_id, offer);
+        }
+      }
+      const ackThisResponse = () => {
+        if (!identity) return;
+        void ackJoinResponse(identity.deviceId, msg.space_id as string, {
+          signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
+        });
+      };
+      // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
+      // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln.
+      // Klartext-Felder gibt es auf dem abgeholten Weg nicht (1297) — was
+      // fehlt, kommt aus der eigenen Marke, dem Verzeichnis oder dem Voll-Sync.
+      const respSealedRaw = (msg as { sealed?: unknown }).sealed;
+      const respSealed = typeof respSealedRaw === 'string' ? respSealedRaw : null;
+      void (async () => {
+      let rSpaceName = '';
+      let rSpaceDescription = '';
+      let rGruenderName = '';
+      if (respSealed && identity?.privateKeyJwk) {
+        try {
+          const json = await decryptStringFromSender(
+            identity.privateKeyJwk, identity.deviceId, respSealed,
+          );
+          const parsed = JSON.parse(json) as { space_name?: unknown; space_description?: unknown; gruender_name?: unknown };
+          if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
+          if (typeof parsed.space_description === 'string') rSpaceDescription = parsed.space_description;
+          if (typeof parsed.gruender_name === 'string' && parsed.gruender_name) rGruenderName = parsed.gruender_name;
+        } catch { /* unten via /directory/name nachschlagen */ }
+      }
+      // 374 (Punkt 1): Namenlose Antwort (kein `sealed`) — den Gründer-Namen
+      // selbst über `/directory/name` holen (Name + ID sind freigegeben, 367).
+      // Haus-Name kennt der Anfragende ohnehin lokal (er hat die Anfrage
+      // gestellt); fehlt er, füllt ihn gleich der verschlüsselte Voll-Sync.
+      // Privater Gründer ohne Verzeichnis-Eintrag → Name kommt mit dem Sync.
+      if (!rGruenderName && typeof msg.gruender_id === 'string' && msg.gruender_id) {
+        rGruenderName = (await lookupDirectoryName(msg.gruender_id)) || '';
+      }
+      // 1291k: Der Name des Hauses — und NIE mehr das Wort „Space".
+      //
+      // DER BEFUND (Tester, 18.09.2026): kam die Zusage an, während der
+      // Gründer schon zu war, stand hier ein hart verdrahtetes englisches
+      // Wort auf einem deutschen Schirm — ein Oberflächen-Text ausserhalb
+      // der Sprachdateien, also in den übrigen 26 Sprachen nicht einmal
+      // übersetzbar (`CC Contents.md`).
+      //
+      // Und schlimmer als kein Name ist ein Name, der nicht der des Hauses
+      // ist. Der Beitretende HAT ihn: er hat die Anfrage gestellt und ihn
+      // dabei gesehen, und seine eigene Marke trägt ihn seitdem
+      // (`savePendingRequest({ space_name })`). Also erst der versiegelte
+      // Blob, dann die eigene Marke, und erst wenn beides fehlt der
+      // übersetzte Platzhalter.
+      const ownMarkForName = loadPendingRequests().find(r => r.space_id === msg.space_id);
+      const spaceName = rSpaceName || ownMarkForName?.space_name || i18n.t('spaces.unnamedHouse');
+      // 1097: Eine Zusage für ein Haus, das inzwischen geschlossen ist, legt
+      // es hier nicht wieder an — sonst käme ein totes Haus über die
+      // Beitritts-Antwort frisch aufs Gerät zurück.
+      if (isSpaceDead(msg.space_id)) { removePendingRequest(msg.space_id); ackThisResponse(); return; }
+      if (msg.action === 'approve') {
+        // Card 6.99: Ein Rauswurf ist kein Tod — wer wieder aufgenommen wird,
+        // kommt wieder herein. Der Wiederanlege-Schutz, den das Räumen nach
+        // dem Rauswurf gesetzt hat, muss darum hier fallen: sonst bliebe das
+        // Haus für ihn für immer unsichtbar, obwohl er drin ist.
+        allowSpaceAgain(msg.space_id);
+        // 2117: the house has to lie here before anything is settled — see
+        // `storeApprovedSpace`. If it lies nowhere, the mark stays, the
+        // answer is not acknowledged (the server keeps it and it comes
+        // again), and no „angenommen“ is shown.
+        let held = true;
+        try {
+          held = storeApprovedSpace(msg.space_id, () => {
+            if (!identity) return null;
+            const members: any[] = [];
+            if (msg.gruender_id && rGruenderName) {
+              members.push({
+                deviceId: msg.gruender_id,
+                displayName: rGruenderName,
+                role: 'founder',
+                joinedAt: new Date().toISOString(),
+              });
+            }
+            members.push({
+              deviceId: identity.deviceId,
+              displayName: identity.displayName,
+              role: 'guest',
+              joinedAt: new Date().toISOString(),
+            });
+            const newSpace = {
+              id: msg.space_id,
+              name: spaceName,
+              description: rSpaceDescription,
+              // 1297: keine Vorlage aus einem Rahmen — der Voll-Sync bringt die echte.
+              template: 'community',
+              color: 'from-purple-600 to-fuchsia-500',
+              founderId: msg.gruender_id ?? '',
+              members,
+              posts: [], channels: [], rooms: [], customRoles: [],
+              tags: [],
+              createdAt: new Date().toISOString(),
+              visibility: 'public',
+              // Aufgabe 1170a: Beitrittsanfrage angenommen — bis der erste
+              // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
+              // Features (keine Regression). LWW-Sync überschreibt später.
+              // 235b: ALL_FEATURES_ON statt ausgeschriebenem Literal, damit ein
+              // neues Feature nicht still aus der Reihe fällt.
+              features: { ...ALL_FEATURES_ON },
+            };
+            return newSpace;
+          });
+          if (held) notifySpacesChanged();
+        } catch { /* ignore */ }
+        if (!held) return;
+        removePendingRequest(msg.space_id);
+        ackThisResponse();
+        const approvedSpaceId = msg.space_id;
+        setToast({
+          text: `Deine Anfrage für „${spaceName}" wurde angenommen`,
+          type: 'info',
+          onClick: () => {
+            setSpaceDeepLink({ spaceId: approvedSpaceId, tab: 'overview' });
+            setCurrentScreen('spaces');
+          },
+        });
+      } else {
+        removePendingRequest(msg.space_id);
+        ackThisResponse();
+        setToast({
+          text: `Deine Anfrage für „${spaceName}" wurde abgelehnt`,
+          type: 'warning',
+          onClick: () => {
+            setCurrentScreen('spaces');
+          },
+        });
+      }
+      })();
+    };
+
+    /**
+     * 1297: Den eigenen Anfrage-Stand beim Server abholen und jede wartende
+     * Antwort anwenden (`applyServerJoinResponse`). Der eine Weg, auf dem eine
+     * Beitritts-Antwort dieses Gerät erreicht — beim Verbinden, auf einen
+     * `join_response`-Weckruf hin und wenn die Verwalter-Zustimmung eine
+     * gehaltene Antwort freigibt.
+     *
+     * Zusammengefasst statt je Anlass: läuft schon ein Abruf, merkt sich ein
+     * zweiter Anlass nur, dass danach noch einer fällig ist, und der folgt mit
+     * Abstand. So kann ein Fremder, der Weckrufe in den offenen Relay legt,
+     * höchstens einen Abruf alle `JOIN_PULL_GAP_MS` auslösen — und derselbe
+     * Anlass wendet dieselbe Antwort nie zweimal parallel an.
+     */
+    let joinPull: 'idle' | 'running' | 'again' = 'idle';
+    const pullJoinResponses = () => {
+      if (!identity || unmounted) return;
+      if (joinPull !== 'idle') { joinPull = 'again'; return; }
+      joinPull = 'running';
+      void fetchOwnJoinRequests(identity.deviceId, getSigningKey(identity), identity.publicKeyJwk)
+        .then(stand => {
+          if (unmounted) return;
+          for (const r of stand?.responses ?? []) applyServerJoinResponse(r);
+        })
+        // nichts erfahren → die Antwort bleibt beim Server liegen und kommt beim nächsten Mal
+        .catch(() => {})
+        .finally(() => {
+          if (joinPull !== 'again') { joinPull = 'idle'; return; }
+          setTimeout(() => { joinPull = 'idle'; pullJoinResponses(); }, JOIN_PULL_GAP_MS);
+        });
     };
 
     const handleMessage = (ws: WebSocket, e: MessageEvent, auth?: InboxProofContext) => {
@@ -1849,9 +2078,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               ? takeHeldJoinResponse(approvedSpaceId)
               : null;
             if (!held) return;
-            // Durch denselben Zweig schicken, den die Zusage genommen hätte,
-            // wäre sie eine Minute später gekommen — kein zweiter Weg ins Haus.
-            handleMessage(ws, new MessageEvent('message', { data: JSON.stringify(held) }));
+            // Abholen statt den gehaltenen Wortlaut anwenden (1297): die Antwort
+            // liegt beim Server, bis sie quittiert ist (1220), und nur was er auf
+            // die eigene Frage herausgibt, zählt. Ein vor 1297 gehaltener Rahmen
+            // kann aus dem offenen Relay stammen — er entscheidet hier nichts
+            // mehr, er sagt nur, DASS eine Antwort wartet.
+            pullJoinResponses();
           }).catch(() => { /* Zusage bleibt liegen, bis sie verfällt */ });
           return;
         }
@@ -2066,212 +2298,19 @@ export function useInboxListener(args: InboxListenerArgs) {
 
         // Beitrittsantwort empfangen (Antragsteller)
         if (msg.type === 'join_response' && typeof msg.space_id === 'string') {
-          // Aufgabe 1157: Eine Zusage zählt nur, wenn wir selbst gefragt haben.
-          // Der Relay authentifiziert den Absender nicht; alles in dieser
-          // Nachricht — Haus-Kennung, Name, Beschreibung, Vorlage, Gründer-Name
-          // — sucht sich der Absender aus. Ohne diese Prüfung legte der Zweig
-          // unten ein Haus mit frei erfundenem, vertrauenswürdig klingendem
-          // Namen an („Deine Klasse 7b" von „Frau Meier"), mit dem Absender als
-          // `founder`, für das nie jemand eine Anfrage gestellt hatte. Der Beleg
-          // dagegen liegt auf diesem Gerät: die offene Anfrage, die wir beim
-          // Absenden hinterlegt haben (`savePendingRequest` — der eigene Weg wie
-          // auch der über den Verwalter). Gibt es sie nicht, war es nie unsere
-          // Anfrage: still verwerfen, kein Haus, keine Meldung.
-          //
-          // WAS DIESER RIEGEL HÄLT — UND WAS NICHT (1297, gemessen in 1293b).
-          // Er ist gegen eine gefälschte Zusage das EINZIGE, was steht, nicht
-          // die zweite Reihe. Die Adressaten-Prüfung des Servers (1157) bewacht
-          // nur `/join-request/respond`; jeder Fremde kann ohne Anmeldung
-          // `inbox:<Kennung>` beitreten und einen beliebigen `join_response`-
-          // Rahmen schicken, den der Relay wörtlich durchreicht — am Endpunkt
-          // vorbei. Geprüft wird hier allein die Haus-Kennung. Wer also die
-          // Geräte-Kennung des Opfers kennt UND ein Haus, das dieses Gerät
-          // gerade angefragt hat, kommt durch: `reject` verbrennt die Marke
-          // (die echte Zusage fällt danach still unter den Tisch), `approve`
-          // legt das Haus mit Name, Beschreibung, Vorlage aus dem Rahmen und
-          // `msg.gruender_id` als Gründer an. Gründer-Kennung, Name,
-          // Beschreibung, Vorlage und das Fallen der Marke prüft niemand —
-          // Schritt 1297b macht das zu.
-          //
-          // Die Gründer-Kennung wird bewusst (noch) nicht gegen die beim
-          // Absenden gesehene verglichen: die Anfrage-Zeile wandert bei einer
-          // Gründer-Übergabe mit (`UPDATE join_requests SET gruender_id`), der
-          // Erbe darf die alte Anfrage also beantworten — mit dem Vergleich
-          // fiele seine Antwort still unter den Tisch. Der Preis dafür ist die
-          // Lücke oben.
-          //
-          // 1211: Beim Kind unter FSK 12 entsteht die Marke erst mit der
-          // signierten Verwalter-Zustimmung — beim Server steht seine Anfrage
-          // aber schon, seit der Verwalter zugestimmt hat. In diesem Fenster
-          // kann eine ECHTE Zusage ein Gerät ohne Marke treffen. Wegwerfen
-          // wäre endgültig (der Server puffert nicht, 379a, und die
-          // Anfrage-Zeile ist mit der Antwort weg), also halten wir sie und
-          // lösen sie unten mit der Zustimmung ein. Gehalten wird nur, was zu
-          // einem eigenen Beitritts-Wunsch dieses Geräts passt — und der
-          // Wunsch schaltet nichts frei, er begrenzt nur, was liegen bleibt.
-          if (!loadPendingRequests().some(r => r.space_id === msg.space_id)) {
-            if (hasSpaceJoinWish(msg.space_id)) holdJoinResponse(msg.space_id, msg);
-            return;
+          // 1297: NUR EIN WECKRUF. Dieser Rahmen kommt über den offenen Relay —
+          // ob vom Server nach einer echten Antwort oder von einem Fremden,
+          // der `inbox:<Kennung>` beigetreten ist, lässt sich an ihm nicht
+          // unterscheiden (1293b). Gelesen wird darum nichts aus ihm außer der
+          // Haus-Kennung, und die entscheidet nur, OB abgeholt wird: für ein
+          // Haus, das dieses Gerät selbst angefragt hat oder beim Verwalter
+          // angefragt hat. Angewendet wird allein, was der Server auf die
+          // eigene, signierte Frage herausgibt (`applyServerJoinResponse`).
+          // Keine Marke fällt, kein Haus entsteht, keine Meldung erscheint
+          // hier — auch keine Absage an einen Fremden (1157, **S10**).
+          if (loadPendingRequests().some(r => r.space_id === msg.space_id) || hasSpaceJoinWish(msg.space_id)) {
+            pullJoinResponses();
           }
-          // 1220: Quittieren, dass diese Antwort verarbeitet ist — dann räumt der
-          // Server seine Zeile weg („abgeholt heißt weg"). Läuft auf BEIDEN Wegen:
-          // live wie abgeholt, denn beide landen in diesem Zweig. Bewusst erst
-          // NACH dem Anwenden (unten, an jedem Ausgang) — quittierten wir vorher,
-          // wäre die Antwort bei einem Absturz dazwischen wieder für immer weg,
-          // also genau der Fehler, den 1220 zumacht. Ein fehlgeschlagenes
-          // Quittieren ist folgenlos: die Zeile bleibt bis zur Frist liegen und
-          // die Antwort kommt noch einmal — das Anlegen des Hauses prüft ohnehin,
-          // ob es schon da ist.
-          // 1291: Das Pre-Key-Bündel des Antwortenden lernen — die Gegenrichtung
-          // zu dem, das mit der Anfrage hinausging. Erst mit beiden kann
-          // zwischen den zweien überhaupt etwas reisen, und weil BEIDE Zeilen
-          // beim Server liegen bleiben, bis sie abgeholt sind (1220), braucht es
-          // dafür keinen Moment, in dem beide gleichzeitig offen sind.
-          //
-          // ERWARTET WIRD DIE KENNUNG AUS DER EIGENEN MARKE, nicht die aus der
-          // Nachricht: `gruender_id` im Rahmen sucht sich der Absender aus
-          // (**S17**). Beide auseinander fallen können sie nach einer
-          // Gründer-Übergabe — dann lernt dieses Gerät das Bündel des Erben hier
-          // NICHT. Verloren ist nichts: der Erbe hat die Anfrage-Zeile samt
-          // unserem Bündel geerbt, kann also versiegeln, und sein eigenes Bündel
-          // reist im ersten Hausstand mit (`memberBundleField`).
-          {
-            const ownMark = loadPendingRequests().find(r => r.space_id === msg.space_id);
-            const offer = (msg as { gruender_bundle?: unknown }).gruender_bundle;
-            if (ownMark?.gruender_id && offer) {
-              void learnPeerBundleOffer(ownMark.gruender_id, offer);
-            }
-          }
-          const ackThisResponse = () => {
-            if (!identity) return;
-            void ackJoinResponse(identity.deviceId, msg.space_id as string, {
-              signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk,
-            });
-          };
-          // 366u: Haus-Name, Beschreibung und Gründer-Name stecken im für mich
-          // verschlüsselten `sealed`-Blob (Server sah nur Ciphertext). Entsiegeln;
-          // Klartext-Felder als Rückfall (Alt-Client / ich nicht im Verzeichnis).
-          const respSealedRaw = (msg as { sealed?: unknown }).sealed;
-          const respSealed = typeof respSealedRaw === 'string' ? respSealedRaw : null;
-          void (async () => {
-          let rSpaceName = msg.space_name || '';
-          let rSpaceDescription = msg.space_description ?? '';
-          let rGruenderName = msg.gruender_name || '';
-          if (respSealed && identity?.privateKeyJwk) {
-            try {
-              const json = await decryptStringFromSender(
-                identity.privateKeyJwk, identity.deviceId, respSealed,
-              );
-              const parsed = JSON.parse(json) as { space_name?: unknown; space_description?: unknown; gruender_name?: unknown };
-              if (typeof parsed.space_name === 'string' && parsed.space_name) rSpaceName = parsed.space_name;
-              if (typeof parsed.space_description === 'string') rSpaceDescription = parsed.space_description;
-              if (typeof parsed.gruender_name === 'string' && parsed.gruender_name) rGruenderName = parsed.gruender_name;
-            } catch { /* unten via /directory/name nachschlagen */ }
-          }
-          // 374 (Punkt 1): Namenlose Antwort (kein `sealed`) — den Gründer-Namen
-          // selbst über `/directory/name` holen (Name + ID sind freigegeben, 367).
-          // Haus-Name kennt der Anfragende ohnehin lokal (er hat die Anfrage
-          // gestellt); fehlt er, füllt ihn gleich der verschlüsselte Voll-Sync.
-          // Privater Gründer ohne Verzeichnis-Eintrag → Name kommt mit dem Sync.
-          if (!rGruenderName && typeof msg.gruender_id === 'string' && msg.gruender_id) {
-            rGruenderName = (await lookupDirectoryName(msg.gruender_id)) || '';
-          }
-          // 1291k: Der Name des Hauses — und NIE mehr das Wort „Space".
-          //
-          // DER BEFUND (Tester, 18.09.2026): kam die Zusage an, während der
-          // Gründer schon zu war, stand hier ein hart verdrahtetes englisches
-          // Wort auf einem deutschen Schirm — ein Oberflächen-Text ausserhalb
-          // der Sprachdateien, also in den übrigen 26 Sprachen nicht einmal
-          // übersetzbar (`CC Contents.md`).
-          //
-          // Und schlimmer als kein Name ist ein Name, der nicht der des Hauses
-          // ist. Der Beitretende HAT ihn: er hat die Anfrage gestellt und ihn
-          // dabei gesehen, und seine eigene Marke trägt ihn seitdem
-          // (`savePendingRequest({ space_name })`). Also erst der versiegelte
-          // Blob, dann die eigene Marke, und erst wenn beides fehlt der
-          // übersetzte Platzhalter.
-          const ownMarkForName = loadPendingRequests().find(r => r.space_id === msg.space_id);
-          const spaceName = rSpaceName || ownMarkForName?.space_name || i18n.t('spaces.unnamedHouse');
-          // 1097: Eine Zusage für ein Haus, das inzwischen geschlossen ist, legt
-          // es hier nicht wieder an — sonst käme ein totes Haus über die
-          // Beitritts-Antwort frisch aufs Gerät zurück.
-          if (isSpaceDead(msg.space_id)) { removePendingRequest(msg.space_id); ackThisResponse(); return; }
-          if (msg.action === 'approve') {
-            // Card 6.99: Ein Rauswurf ist kein Tod — wer wieder aufgenommen wird,
-            // kommt wieder herein. Der Wiederanlege-Schutz, den das Räumen nach
-            // dem Rauswurf gesetzt hat, muss darum hier fallen: sonst bliebe das
-            // Haus für ihn für immer unsichtbar, obwohl er drin ist.
-            allowSpaceAgain(msg.space_id);
-            // 2117: the house has to lie here before anything is settled — see
-            // `storeApprovedSpace`. If it lies nowhere, the mark stays, the
-            // answer is not acknowledged (the server keeps it and it comes
-            // again), and no „angenommen“ is shown.
-            let held = true;
-            try {
-              held = storeApprovedSpace(msg.space_id, () => {
-                if (!identity) return null;
-                const members: any[] = [];
-                if (msg.gruender_id && rGruenderName) {
-                  members.push({
-                    deviceId: msg.gruender_id,
-                    displayName: rGruenderName,
-                    role: 'founder',
-                    joinedAt: new Date().toISOString(),
-                  });
-                }
-                members.push({
-                  deviceId: identity.deviceId,
-                  displayName: identity.displayName,
-                  role: 'guest',
-                  joinedAt: new Date().toISOString(),
-                });
-                const newSpace = {
-                  id: msg.space_id,
-                  name: spaceName,
-                  description: rSpaceDescription,
-                  template: msg.space_template ?? 'community',
-                  color: 'from-purple-600 to-fuchsia-500',
-                  founderId: msg.gruender_id ?? '',
-                  members,
-                  posts: [], channels: [], rooms: [], customRoles: [],
-                  tags: [],
-                  createdAt: new Date().toISOString(),
-                  visibility: 'public',
-                  // Aufgabe 1170a: Beitrittsanfrage angenommen — bis der erste
-                  // Sync-Payload vom Gründer kommt, sieht der neue Joiner alle
-                  // Features (keine Regression). LWW-Sync überschreibt später.
-                  // 235b: ALL_FEATURES_ON statt ausgeschriebenem Literal, damit ein
-                  // neues Feature nicht still aus der Reihe fällt.
-                  features: { ...ALL_FEATURES_ON },
-                };
-                return newSpace;
-              });
-              if (held) notifySpacesChanged();
-            } catch { /* ignore */ }
-            if (!held) return;
-            removePendingRequest(msg.space_id);
-            ackThisResponse();
-            const approvedSpaceId = msg.space_id;
-            setToast({
-              text: `Deine Anfrage für „${spaceName}" wurde angenommen`,
-              type: 'info',
-              onClick: () => {
-                setSpaceDeepLink({ spaceId: approvedSpaceId, tab: 'overview' });
-                setCurrentScreen('spaces');
-              },
-            });
-          } else {
-            removePendingRequest(msg.space_id);
-            ackThisResponse();
-            setToast({
-              text: `Deine Anfrage für „${spaceName}" wurde abgelehnt`,
-              type: 'warning',
-              onClick: () => {
-                setCurrentScreen('spaces');
-              },
-            });
-          }
-          })();
           return;
         }
 

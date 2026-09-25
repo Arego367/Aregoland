@@ -1181,10 +1181,11 @@ export async function reconcilePendingRequests(
 // längst — der Verwalter hat sie mit seinem Zustimmen angelegt. Sagt der
 // Gründer jetzt zu, trifft eine echte Zusage ein Gerät ohne Marke.
 //
-// Diese Zusage kommt nie wieder: der Server puffert sie nicht (379a) und löscht
-// die Anfrage-Zeile mit der Antwort. Fiele sie unter den Tisch, bliebe das Kind
-// auf „warte auf deinen Verwalter" stehen, obwohl es aufgenommen ist. Sie wird
-// darum hier gehalten und eingelöst, sobald die Zustimmung eintrifft.
+// Seit 1220 liegt die Antwort beim Server, bis sie quittiert ist — ohne Marke
+// wird sie nicht angewendet und also auch nicht quittiert. Gehalten wird hier,
+// DASS eine wartet; trifft die Zustimmung ein, holt das Gerät sie beim Server
+// ab (1297). Angewendet wird nie der gehaltene Wortlaut: ein vor 1297
+// gehaltener Rahmen kann aus dem offenen Inbox-Relay stammen.
 //
 // WARUM nicht einfach den Beitritts-Wunsch des Kindes als zweiten Beleg gelten
 // lassen: Der Wunsch sagt „ich möchte", nicht „mein Verwalter ist
@@ -1204,17 +1205,16 @@ const HELD_JOIN_RESPONSES_KEY = localKey("aregoland_held_join_responses", {
 const HELD_JOIN_RESPONSES_MAX = 8;
 
 /**
- * Danach ist eine gehaltene Zusage wertlos: die Anfrage-Zeile beim Server ist
- * mit der Antwort gelöscht worden, und wer nach einem Monat noch keine
- * Zustimmung hat, bekommt sie nicht mehr. Ohne diese Frist bliebe eine fremd
- * eingelegte Zusage für immer scharf.
+ * Danach ist eine gehaltene Zusage wertlos: der Server hat die beantwortete
+ * Zeile nach derselben Frist geräumt (`JOIN_REQUEST_RETENTION_MS`), und wer
+ * nach einem Monat noch keine Zustimmung hat, bekommt sie nicht mehr.
  */
 const HELD_JOIN_RESPONSE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 interface HeldJoinResponse {
   space_id: string;
   held_at: number;
-  /** Die Zusage im Wortlaut, wie sie hereinkam — beim Einlösen unverändert weitergereicht. */
+  /** Die Zusage, wie der Server sie herausgab. Seit 1297 nur noch Merker — eingelöst wird per Abholen. */
   msg: Record<string, unknown>;
 }
 
