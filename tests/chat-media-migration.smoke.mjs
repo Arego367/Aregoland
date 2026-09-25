@@ -27,7 +27,9 @@ function makeLocalStorage() {
       if (k === "removeItem") return (key) => { delete t[key]; };
       if (k === "length") return Object.keys(t).length;
       if (k === "key") return (i) => Object.keys(t)[i] ?? null;
-      return t[k];
+      // Anything else goes red, not empty — a missing method answered
+      // `undefined` once and hid a whole sweep (2118).
+      throw new Error(`localStorage stand-in has no ${String(k)}`);
     },
   });
 }
