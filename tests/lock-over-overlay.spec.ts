@@ -281,6 +281,8 @@ async function lage(page: Page, sperre: Sperre, ebene: Ebene): Promise<void> {
   expect(zurueck.body, `${name}: nach dem Entsperren sperrt die Überlagerung den Rumpf wieder`).toBe('none');
   expect(zurueck.rootHidden, `${name}: nach dem Entsperren blendet sie #root wieder aus`).toBe('true');
   await page.keyboard.press('Escape');
+  // 2339: no navigation can land during this poll — the reload lives in frisch(), awaited, and
+  // unlocking these three locks does not reload (the step before would fail on a gone overlay).
   await expect.poll(async () => (await rumpf(page)).ebenen, { timeout: ANKER_TIMEOUT }).toBe(0);
   const zu = await rumpf(page);
   expect(zu.body, `${name}: nach dem Schließen ist der Rumpf wieder frei`).toBe('');

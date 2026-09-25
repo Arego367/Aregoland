@@ -194,6 +194,8 @@ async function watchedStillInTree(page: Page): Promise<boolean> {
 
 /** Die Mitglieder-Kennungen aus der Ablage — der Prüfort, nicht der Bildschirm. */
 async function memberIds(page: Page): Promise<string[]> {
+  // 2339: no navigation can land during this poll — (all polls on memberIds) the only reload is the
+  // awaited one in setup, and removing a member does not navigate.
   return page.evaluate(() => {
     const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') || '[]');
     return (spaces[0]?.members ?? []).map((m: { deviceId: string }) => m.deviceId);

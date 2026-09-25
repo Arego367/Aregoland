@@ -136,6 +136,8 @@ test('R5: der einzige verbleibende Knopf ist bedienbar — und räumt nur lokal 
 
   // Zurück in der Liste, Haus weg — der Nachweis aber NICHT: sonst käme das Haus
   // beim nächsten Sync als lebendig zurück.
+  // 2339: no navigation can land during this poll — the only reload is the awaited one in setup,
+  // and removing a closed house does not navigate.
   await expect.poll(async () => page.evaluate(
     () => JSON.parse(localStorage.getItem('aregoland_spaces') || '[]').length,
   ), { timeout: 10_000 }).toBe(0);

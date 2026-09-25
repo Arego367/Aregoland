@@ -225,6 +225,9 @@ async function koppeln(alt: Geraet, neu: Geraet): Promise<void> {
 }
 
 async function kontaktKommtAn(g: Geraet): Promise<void> {
+  // 2339: no navigation can land during this poll — every reload in this file is the test's own,
+  // awaited to 'load'; the app's own pairing reload is only armed in the device-code screen, which
+  // this spec never opens.
   await expect.poll(
     () => g.page.evaluate((deviceId) => {
       try {

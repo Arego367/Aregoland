@@ -182,6 +182,8 @@ test('Entfernen und Herabstufen wirken — und überleben einen Neustart', async
   await choose(page, 'Carl', 'Gast');
   await page.getByRole('button', { name: '2 Änderungen übernehmen' }).click();
   // Auf die geschriebene Ablage warten statt auf die Uhr.
+  // 2339: no navigation can land during this poll — the reloads are the test's own and awaited, and
+  // applying the cleanup does not navigate.
   await expect.poll(() => roster(page).then(r => r.removed), { timeout: 15_000 }).toContain('user-berta');
 
   const nachher = await roster(page);

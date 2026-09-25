@@ -227,6 +227,8 @@ test('1852: A lädt neu und verbindet vor dem Signal-Store — die geprüfte Lei
   expect(await warteSignal(a.page, 30_000), 'Anna: geprüfte Leitung steht').toBe(true);
   expect(await warteSignal(b.page, 30_000), 'Ben: geprüfte Leitung steht').toBe(true);
   expect(await sende(a.page, 'eins', 'm-1'), 'erster Start: die Leitung nimmt die Nachricht').toBe(true);
+  // 2339: no navigation can land during this poll — (all polls in this file) the page is a stub,
+  // not the app, so no app path navigates it, and every a.page.reload() is awaited to 'load'.
   await expect.poll(() => b.page.evaluate(() => (window as any).__nachrichten), { timeout: 15_000 }).toContain('m-1');
 
   await a.page.reload();

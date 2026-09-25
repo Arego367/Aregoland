@@ -189,6 +189,8 @@ async function bootMitWhoami(page: Page, opts: { serverFsk: number; lokal: unkno
     localStorage.setItem('aregoland_fsk', JSON.stringify(l));
   }, opts.lokal);
   await page.reload();
+  // 2339: no navigation can land during this poll — page.reload() above resolves on 'load', and
+  // applying the whoami level does not reload.
   await expect.poll(async () => page.evaluate(() => {
     const raw = localStorage.getItem('aregoland_fsk');
     return raw ? JSON.parse(raw).level : -1;

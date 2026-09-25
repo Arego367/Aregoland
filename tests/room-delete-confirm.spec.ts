@@ -107,6 +107,8 @@ test('Leaf-Raum: einfache Bestätigung löscht', async ({ page }) => {
   await page.getByRole('button', { name: 'Löschen', exact: true }).click();
   // Auf die geschriebene Ablage warten statt auf die Uhr — sonst liest der Test
   // die Räume zurück, bevor das Löschen dort angekommen ist.
+  // 2339: no navigation can land during this poll — the only reload is the awaited one in setup,
+  // and deleting a room does not navigate.
   await expect.poll(() => roomNames(page), { timeout: 10_000 }).not.toContain('Einzel-Raum');
 
   const names = await roomNames(page);

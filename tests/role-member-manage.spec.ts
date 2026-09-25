@@ -111,6 +111,8 @@ test('Custom-Rolle: Mitglied hinzufügen und wieder entfernen', async ({ page })
   // Berta der Rolle Lehrer hinzufügen.
   await page.getByRole('button', { name: 'Berta der Rolle „Lehrer" hinzufügen' }).click();
   // Auf die geschriebene Ablage warten statt auf die Uhr.
+  // 2339: no navigation can land during this poll — the only reload is the awaited one in setup,
+  // and assigning a role does not navigate.
   await expect.poll(() => memberRoles(page, 'user-berta'), { timeout: 10_000 }).toContain('Lehrer');
 
   // Jetzt taucht Berta in „Mit dieser Rolle" auf und kann entfernt werden.

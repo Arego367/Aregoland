@@ -136,6 +136,8 @@ test('Aufklappen fragt nur nach — es schaltet keinen Feed an', async ({ page }
   await expect(page.getByRole('button', { name: 'Feed aktivieren' })).toBeVisible();
 
   // Und genau das hier ist der Kern: gelesen ja, geschrieben nein.
+  // 2339: no navigation can land during this poll — its callback reads a Node-side counter and
+  // cannot throw.
   await expect.poll(() => aufrufe.get, { timeout: 10_000 }).toBeGreaterThan(0);
   expect(aufrufe.post, 'Aufklappen darf NIE einen Feed anlegen').toBe(0);
   expect(aufrufe.delete).toBe(0);
@@ -177,6 +179,8 @@ test('Konnten wir nicht nachsehen, behaupten wir kein Aus', async ({ page }) => 
   await expect(nochmal).toBeVisible();
   const vorKlick = aufrufe.get;
   await nochmal.click();
+  // 2339: no navigation can land during this poll — its callback reads a Node-side counter and
+  // cannot throw.
   await expect.poll(() => aufrufe.get, { timeout: 10_000 }).toBeGreaterThan(vorKlick);
 
   // R5: der Knopf ist mit Tastatur und Finger erreichbar (Touch-Ziel >= 44 px).

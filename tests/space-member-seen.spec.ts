@@ -127,6 +127,8 @@ test('Öffnen stempelt den eigenen Eintrag, ohne die Space-Version zu bumpen', a
   const ownerId = await seedAndOpenSpace(page);
 
   // Der Stempel steht — gesetzt allein durchs Öffnen, ohne Zutun.
+  // 2339: no navigation can land during this poll — the only reload is the awaited one in setup,
+  // and stamping lastSeen does not navigate.
   await expect.poll(async () => page.evaluate((id) => {
     const spaces = JSON.parse(localStorage.getItem('aregoland_spaces') || '[]');
     const m = (spaces[0]?.members ?? []).find((x: { deviceId: string }) => x.deviceId === id);
