@@ -39,6 +39,9 @@
 #     `stable` ist genau das „was gerade auf dem Rechner liegt", vor dem der
 #     Pflock schützen soll. Die festgenagelte Fassung fasst das Skript nie an;
 #     fehlte sie, holt rustup sie von selbst wieder — wieder dieselbe.
+#     The rustup default is moved onto the pin in the same rule (cover sheet
+#     2177): a default on a binned toolchain is fetched again by the next
+#     cargo call outside the tree, in whatever version that channel has then.
 #
 #  4. `system-images` und `emulator` im Android-SDK — fliegen nach 14 Tagen.
 #     Der Emulator ist Diagnose-Werkzeug, kein Bau-Bestandteil: kein Workflow
@@ -177,6 +180,37 @@ regel_target() {
   done
 }
 
+# The rustup default follows the pin (cover sheet 2177). Rule 3 bins every
+# toolchain that is not the pin — a default left on anything else would be
+# downloaded again by the next cargo call outside the tree, at whatever version
+# that channel has that day. Called only once the pin is read and both files
+# agree, so it never acts where rule 3 does not. Only switches to a pin that is
+# already installed: `rustup default` would otherwise download it, and a
+# download is not this script's job.
+default_folgt_pflock() {   # $1 = pin
+  local pin="$1" rustup_bin cur
+  rustup_bin="$(command -v rustup 2>/dev/null || echo "${CARGO_HOME:-/root/.cargo}/bin/rustup")"
+  [ -x "$rustup_bin" ] || { warn "rustup nicht gefunden — Default bleibt, wie er ist."; return 0; }
+  cur="$(RUSTUP_HOME="$RUSTUP_DIR" "$rustup_bin" default 2>/dev/null | awk '{print $1}')"
+  if [ "${cur%%-*}" = "$pin" ]; then
+    log "  rustup default: ${cur} — folgt dem Pflock"
+    return 0
+  fi
+  if ! ls -d "$RUSTUP_DIR/toolchains/$pin"-* >/dev/null 2>&1 && [ ! -d "$RUSTUP_DIR/toolchains/$pin" ]; then
+    warn "rustup default ist '${cur:-<keiner>}', der Pflock ${pin} ist nicht installiert — Default bleibt, wie er ist."
+    return 0
+  fi
+  if [ "$TROCKEN" = "1" ]; then
+    log "  fällig: rustup default ${cur:-<keiner>} → ${pin}"
+    return 0
+  fi
+  if RUSTUP_HOME="$RUSTUP_DIR" "$rustup_bin" default "$pin" >/dev/null 2>&1; then
+    log "  rustup default: ${cur:-<keiner>} → ${pin}"
+  else
+    warn "rustup default ${pin} gescheitert — Default bleibt ${cur:-<keiner>}."
+  fi
+}
+
 # ── Regel 3: nicht festgenagelte Rust-Werkzeugketten ─────────────────────────
 regel_rustup() {
   local tc="$RUSTUP_DIR/toolchains"
@@ -202,6 +236,7 @@ regel_rustup() {
   fi
 
   log "Rust-Werkzeugketten: ${tc}  (festgenagelt: ${pin})"
+  default_folgt_pflock "$pin"
   local k name
   for k in "$tc"/*; do
     [ -d "$k" ] || continue
