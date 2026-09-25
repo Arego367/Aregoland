@@ -38,17 +38,30 @@
 # wird gesendet, sonst lokal gesichert. Der Ziel-Host steht dort und NICHT im
 # Repo (R9).
 #
-# ── VERSCHLÜSSELUNG ─────────────────────────────────────────────────────────
-# `openssl cms` (CMS/RFC 5652, hybrid: AES-256 für die Daten, RSA für den
-# AES-Schlüssel) — ein Standard-Verfahren, kein Eigenbau (A13), und openssl ist
-# Systemwerkzeug, also keine neue Fremd-Abhängigkeit (P2).
-# Auf den Servern liegt NUR das Zertifikat: damit lässt sich verschlüsseln, aber
-# nichts entschlüsseln. Der private Schlüssel liegt allein auf der KZ
-# (`/root/kz/state/backup-schluessel/privat.pem`). Wer eine dieser Maschinen
-# übernimmt, bekommt die Nutzerdaten trotzdem nicht.
-# Zurückholen:
-#   openssl cms -decrypt -binary -inform DER -in <datei>.cms \
-#     -inkey /root/kz/state/backup-schluessel/privat.pem | tar xz
+# ── ENCRYPTION ──────────────────────────────────────────────────────────────
+# `openssl cms` (CMS/RFC 5652, hybrid: AES-256 for the data, RSA for the AES
+# key) — a standard method, nothing home-made (A13), and openssl is a system
+# tool, so no new third-party dependency (P2).
+# The servers hold ONLY the certificate: it encrypts, it decrypts nothing. The
+# private key lies on none of the rented machines (Operations/Server.md,
+# „Backups"). Whoever takes over one of them still does not get the user data.
+#
+# Restoring lifts exactly that separation — and whatever is left lying keeps it
+# lifted. That is how `/tmp/rueckhol/` came about (12.08.2026): a restore test
+# unpacked with `| tar xz`, and the OTA signing key, its password and
+# `spaces.db` (0644) lay in plain text for 14 days on a machine meant to hold
+# none of them. So:
+#   Only checking a package — writes nothing:
+#     openssl cms -decrypt -binary -inform DER -in <file>.cms \
+#       -inkey <private key> | tar tzv
+#   Really restoring — into a 0700 folder under /root (never /tmp), and the
+#   folder goes in the same move once the files are where they belong:
+#     d=$(umask 077; mktemp -d /root/restore.XXXXXX)
+#     openssl cms -decrypt -binary -inform DER -in <file>.cms \
+#       -inkey <private key> | tar xz -C "$d"
+#     … copy what is needed to its place …
+#     rm -rf -- "$d"
+# A restore is finished with the `rm`, not with the unpacking.
 #
 # ── WAS BEWUSST NICHT MITGESICHERT WIRD (Aras, 1095f) ───────────────────────
 # Kurzlebige Daten fliegen VOR dem Verschlüsseln aus der Kopie — welche genau,
@@ -315,6 +328,19 @@ paket_schnueren() {
       # jederzeit neu herstellbar — die brauchen keinen Platz im Paket.
       case "$(basename "$f")" in backup-zertifikat.pem|backup-ziel.env) continue ;; esac
       cp -p "$f" "$ordner/" && { GESICHERT=$((GESICHERT + 1)); log "gesichert: secrets/$(basename "$f")"; }
+    done
+  fi
+  # Forgejo's own keys (SECRET_KEY and the rest, 1415) lie OUTSIDE forgejo-data
+  # on purpose: the nightly Forgejo package must not carry them beside the
+  # secrets they encrypt. Their copy goes here, into the encrypted package —
+  # without them a restored Forgejo does not start. Only the build server has
+  # the folder; elsewhere this is skipped.
+  local fkeys="${AREGOLAND_FORGEJO_KEYS:-/home/aras/forgejo/keys}"
+  if [ -d "$fkeys" ]; then
+    mkdir -p "$ordner/forgejo-keys" || return 1
+    for f in "$fkeys"/*; do
+      [ -f "$f" ] || continue
+      cp -p "$f" "$ordner/forgejo-keys/" && { GESICHERT=$((GESICHERT + 1)); log "gesichert: forgejo-keys/$(basename "$f")"; }
     done
   fi
   return 0
