@@ -31,7 +31,7 @@ import { loadIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/ide
 import { signData, verifyAnyIdentitySignature } from "@/app/auth/crypto";
 import { getAccountPublicKeyJwk, signWithAccountKey } from "@/app/lib/account-key";
 import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
-import { isAccountKeyContested, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
+import { convergedPredecessors, isAccountKeyContested, isAccountKeyRetired } from "@/app/lib/account-key-lineage";
 import { ACCOUNT_DEVICES_UPDATED_EVENT, announceSelfDevice } from "@/app/lib/account-devices";
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -260,6 +260,63 @@ export async function verifyAccountKeyCertificate(params: {
 }): Promise<boolean> {
   if (!params.accountKeyJwk || await isAccountKeyRetired(params.accountKeyJwk)) return false;
   return certificateHolds(params);
+}
+
+/**
+ * 1622: Die Beglaubigung eines HANDELNDEN Geräts — wie
+ * {@link verifyAccountKeyCertificate}, und zusätzlich über einen Vorgänger, in
+ * den der Konto-Schlüssel zusammengelaufen ist ({@link convergedPredecessors}).
+ *
+ * Warum: Nach dem Zusammenlaufen lautet die abgelegte Beglaubigung eines
+ * Fingerabdruck-Kontos auf den unterlegenen Schlüssel, und neu beglaubigen geht
+ * nicht ohne Geste. Das Gerät hat nichts falsch gemacht; sein alter Satz ist
+ * weiter wahr, und der siegreiche Schlüssel hat in der `merge`-Aussage selbst
+ * unterschrieben, dass der unterlegene seiner war.
+ *
+ * Was hier NICHT gelockert ist: die Beglaubigung muss vom Geräte-Schlüssel
+ * DIESES Geräts sein (Kennung = Fingerabdruck), und der vorgelegte Schlüssel
+ * darf nicht abgelöst sein. Gelesen wird nur die Kette, die der Beleg mitbringt,
+ * zusammen mit dem, was dieses Gerät schon kennt — hinschreiben kann man sich
+ * damit keine Kennung und keinen Schlüssel.
+ *
+ * Nur für den Handelnden. Die Beglaubigung des MITGLIEDS-Eintrags bleibt streng
+ * ({@link verifyAccountKeyCertificate}) — an ihr hängt, welches Konto überhaupt
+ * gemeint ist.
+ */
+export async function verifyActorAccountKeyCertificate(params: {
+  deviceId: string;
+  identityPublicKeyJwk: JsonWebKey | null | undefined;
+  accountKeyJwk: JsonWebKey | null | undefined;
+  accountKeyCert: string | null | undefined;
+  lineage?: readonly unknown[] | null;
+}): Promise<boolean> {
+  const { lineage, ...cert } = params;
+  if (await verifyAccountKeyCertificate(cert)) return true;
+  if (!cert.accountKeyJwk || await isAccountKeyRetired(cert.accountKeyJwk, lineage)) return false;
+  for (const prev of await convergedPredecessors(cert.accountKeyJwk, lineage)) {
+    if (await certificateHolds({ ...cert, accountKeyJwk: prev })) return true;
+  }
+  return false;
+}
+
+/**
+ * 1622: Die eigene Beglaubigung für einen Handlungs-Beleg — die aktuelle, oder
+ * die alt-gebundene, wenn der Konto-Schlüssel seitdem nur ZUSAMMENGELAUFEN ist
+ * und die eigene Kette das belegt. Touch-frei, schreibt nichts. Null sonst.
+ *
+ * Ob sie beim Empfänger aufgeht, entscheidet {@link verifyActorAccountKeyCertificate};
+ * der Beleg-Bau prüft sie damit gegen, bevor etwas hinausgeht.
+ */
+export async function getActorAccountKeyCertSig(lineage: readonly unknown[]): Promise<string | null> {
+  const current = getAccountKeyCertSig();
+  if (current) return current;
+  const stored = loadStored();
+  const accountKeyJwk = getAccountPublicKeyJwk();
+  if (!stored || !accountKeyJwk) return null;
+  for (const prev of await convergedPredecessors(accountKeyJwk, lineage)) {
+    if (canonicalAccountKeyPub(prev) === stored.pub) return stored.sig;
+  }
+  return null;
 }
 
 /** Glied 1+2 ohne die Ablösungs-Frage — nur für {@link verifyStoredAccountKeyChain}. */

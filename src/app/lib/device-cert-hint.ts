@@ -35,8 +35,12 @@
  * „bei gemeinsamer Gruppe" — also: die Gruppe sei ein Netz, das den fehlenden
  * Beweis auffängt. **Seit 1606f ist sie keines mehr.** Der Beleg verlangt jetzt
  * die eigene Beglaubigung des handelnden Geräts, und genau die fehlt hier; ein
- * Fingerabdruck-Konto baut nach einer Konto-Schlüssel-Konvergenz gar keinen
- * Beleg mehr (gemessen vom Tester in 1606j, unabhängig nachgestellt).
+ * Fingerabdruck-Konto baute nach einer Konto-Schlüssel-Konvergenz gar keinen
+ * Beleg mehr (gemessen vom Tester in 1606j, unabhängig nachgestellt). Für das
+ * reine ZUSAMMENLAUFEN trägt seit 1622 die `merge`-Aussage die alte
+ * Beglaubigung ({@link account-key-cert} `verifyActorAccountKeyCertificate`);
+ * nach einem Wechsel beim Entfernen, am Mitglieds-Eintrag, an der Geräte-Liste
+ * und bei Empfängern alten Stands fehlt sie weiter — darum bleibt der Fall.
  *
  * DAMIT WAR DER AUSFALL LAUTLOS — und das ist die eigentliche Reparatur hier.
  * Wer in einer Gruppe ist, aber weder Kinder noch Kontakte hat, fiel durch alle

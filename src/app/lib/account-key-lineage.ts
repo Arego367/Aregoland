@@ -541,6 +541,61 @@ export function pinVerdictAccepts(v: PinVerdict): boolean {
 }
 
 /**
+ * 1622: Die Schlüssel, in die `current` durch ZUSAMMENLAUFEN übergegangen ist —
+ * die Vorgänger, über die eine alt-gebundene Beglaubigung noch für `current`
+ * sprechen darf.
+ *
+ * Die Kette, die das trägt:
+ *
+ *     Gerät --alte Beglaubigung--> Vorgänger --merge-Aussage--> current
+ *
+ * Die `merge`-Aussage hat `current` SELBST unterschrieben (`nextSig`): „dieser
+ * Schlüssel war meiner". Fälschen hieße, den privaten Teil von `current` zu
+ * halten — die Gegenrichtung (nur der Vorgänger spricht über `current`) wäre
+ * wertlos, jeder kann über einen fremden öffentlichen Schlüssel unterschreiben.
+ *
+ * Ein Vorgänger zählt nur, wenn BEIDES gilt:
+ *  • Der Weg zu `current` besteht AUSSCHLIESSLICH aus mitgereisten,
+ *    nachgerechneten `merge`-Aussagen. Eine `rotate`-Aussage auf dem Weg heißt:
+ *    ein entferntes Gerät hält den Vorgänger — dessen Wort zählt dann nicht
+ *    mehr, und genau dafür wurde gewechselt.
+ *  • {@link judgeAccountKeyAgainstPin} sagt `successor`: `current` ist das
+ *    EINZIGE Ende der Nachfolge ab dem Vorgänger, mit allem, was dieses Gerät
+ *    sonst weiß. Hat der Vorgänger ein zweites Ende, zählt keines (**P16**).
+ *
+ * Die Länge ist doppelt begrenzt: mitgereist wird höchstens
+ * {@link MAX_CARRIED_SUCCESSIONS}, und über den Topf läuft ein Gerät nur
+ * zusammen, solange es selbst noch keine Kette führt. Was darüber hinausgeht,
+ * fällt in den sicheren Zustand — keine Beglaubigung, der Hinweis bleibt.
+ */
+export async function convergedPredecessors(
+  current: JsonWebKey | null | undefined,
+  carried: readonly unknown[] | null | undefined,
+): Promise<JsonWebKey[]> {
+  const head = await accountKeyFingerprint(current);
+  if (!head || !Array.isArray(carried) || carried.length === 0) return [];
+  const merges: Array<{ prev: JsonWebKey; prevFp: string; nextFp: string }> = [];
+  for (const r of carried.slice(-MAX_CARRIED_SUCCESSIONS)) {
+    const rec = r as AccountKeySuccession;
+    if (!(await verifyAccountKeySuccession(rec)) || rec.kind !== "merge") continue;
+    const e = await edgeOf(rec);
+    if (e) merges.push({ prev: publicOnly(rec.prev), prevFp: e[0], nextFp: e[1] });
+  }
+  const out: JsonWebKey[] = [];
+  const reached = new Set<string>([head]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const m of merges) {
+      if (!reached.has(m.nextFp) || reached.has(m.prevFp)) continue;
+      reached.add(m.prevFp);
+      grew = true;
+      if (await judgeAccountKeyAgainstPin(m.prevFp, current, carried) === "successor") out.push(m.prev);
+    }
+  }
+  return out;
+}
+
+/**
  * 1843r: Ist die Nachfolge ab diesem VERANKERTEN Schlüssel mehrdeutig — abgelöst,
  * aber mit mehr als einem Ende? Das ist der Zustand, den der Mensch sehen muss
  * (**S6**): keiner der Nachfolger zählt, und auflösen kann ihn nur ein neues

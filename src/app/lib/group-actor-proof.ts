@@ -92,7 +92,13 @@ import {
   absorbAccountKeySuccessions,
   type AccountKeySuccession,
 } from "@/app/lib/account-key-lineage";
-import { ensureAccountKeyCert, getAccountKeyCertSig, verifyAccountKeyCertificate } from "@/app/lib/account-key-cert";
+import {
+  ensureAccountKeyCert,
+  getAccountKeyCertSig,
+  getActorAccountKeyCertSig,
+  verifyAccountKeyCertificate,
+  verifyActorAccountKeyCertificate,
+} from "@/app/lib/account-key-cert";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { founderAnchorOf, founderKeyFitsAnchor, isOwnAnchor } from "@/app/lib/group-founder-binding";
@@ -254,7 +260,17 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
   // app-weiten Hinweis stehen ({@link device-cert-hint}, Fall `"groups"`), mit
   // einer Geste zum Auflösen — vorher fiel ein Konto mit Gruppe, aber ohne
   // Kinder und ohne Kontakte, auf `"none"` durch (**P14**).
-  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false });
+  //
+  // 1622: …und seit dem Konvergenz-Beleg ist die Lage nach einem ZUSAMMENLAUFEN
+  // keine mehr: die alt-gebundene Beglaubigung reist mit, und die eigene Kette
+  // trägt die `merge`-Aussage, in der der siegreiche Schlüssel den unterlegenen
+  // als seinen ausweist ({@link verifyActorAccountKeyCertificate}). Glied 3
+  // bleibt dabei, was es ist — die Beglaubigung ist die dieses Geräts, nur der
+  // Schlüssel, über den sie lautet, ist der Vorgänger. Nach einem WECHSEL beim
+  // Entfernen (`rotate`) bleibt es beim Preis oben.
+  const lineage = getAccountKeyLineage();
+  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false })
+    ?? await getActorAccountKeyCertSig(lineage);
   if (!actorAccountKeyCert) return null;
 
   const cacheKey = [
@@ -270,10 +286,14 @@ export async function buildGroupActorProof(groupId: string): Promise<GroupActorP
   if (!(await verifyAccountKeyCertificate({
     deviceId: memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
   }))) return null;
+  // Dasselbe für die eigene Beglaubigung — über die Kette, die mitreist.
+  if (!(await verifyActorAccountKeyCertificate({
+    deviceId: me.deviceId, identityPublicKeyJwk: me.publicKeyJwk, accountKeyJwk,
+    accountKeyCert: actorAccountKeyCert, lineage,
+  }))) return null;
 
   const sig = await signWithAccountKey(actorCanonical(groupId, memberId, me.deviceId));
   if (!sig) return null;
-  const lineage = getAccountKeyLineage();
   const proof: GroupActorProof = {
     v: 1, groupId, memberId, identityPublicKeyJwk, accountKeyJwk, accountKeyCert,
     actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
@@ -378,7 +398,10 @@ export async function buildFounderActorProof(groupId: string): Promise<FounderAc
   const accountKeyJwk = getAccountPublicKeyJwk();
   if (!accountKeyJwk) return null;
   if (!(await isOwnAnchor(anchor))) return null;
-  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false });
+  // 1622: nach einem Zusammenlaufen die alt-gebundene, wie beim Beleg darüber.
+  const lineage = getAccountKeyLineage();
+  const actorAccountKeyCert = await ensureAccountKeyCert({ allowTouch: false })
+    ?? await getActorAccountKeyCertSig(lineage);
   if (!actorAccountKeyCert) return null;
 
   const cacheKey = [groupId, me.deviceId, actorAccountKeyCert, JSON.stringify(accountKeyJwk)].join("\u0000");
@@ -387,7 +410,6 @@ export async function buildFounderActorProof(groupId: string): Promise<FounderAc
 
   const sig = await signWithAccountKey(founderActorCanonical(groupId, me.deviceId));
   if (!sig) return null;
-  const lineage = getAccountKeyLineage();
   const proof: FounderActorProof = {
     v: 1, groupId, accountKeyJwk, actorIdentityPublicKeyJwk: me.publicKeyJwk, actorAccountKeyCert, sig,
     ...(lineage.length ? { lineage } : {}),
@@ -431,11 +453,12 @@ export async function verifyFounderActorProof(proof: unknown): Promise<string | 
     if (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk, proof.lineage))) return null;
     const actorDeviceId = await deriveDeviceIdFromJwk(proof.actorIdentityPublicKeyJwk);
     if (!actorDeviceId) return null;
-    if (!(await verifyAccountKeyCertificate({
+    if (!(await verifyActorAccountKeyCertificate({
       deviceId: actorDeviceId,
       identityPublicKeyJwk: proof.actorIdentityPublicKeyJwk,
       accountKeyJwk: proof.accountKeyJwk,
       accountKeyCert: proof.actorAccountKeyCert,
+      lineage: proof.lineage,
     }))) return null;
     const ok = await verifyAnyIdentitySignature(
       proof.accountKeyJwk,
@@ -694,11 +717,18 @@ export async function verifyGroupActorProof(proof: unknown): Promise<string | nu
     // Glied 3: dasselbe für den Handelnden — er steht selbst für dieses Konto.
     // Das ist die Zeile, die aus „memberId BEHAUPTET, das Gerät sei seins" ein
     // „das Gerät sagt es selbst" macht.
-    if (!(await verifyAccountKeyCertificate({
+    //
+    // 1622: Die Beglaubigung darf auf einen Vorgänger lauten, in den der
+    // Konto-Schlüssel nur ZUSAMMENGELAUFEN ist — belegt mit der mitreisenden
+    // `merge`-Aussage, die der Schlüssel dieses Belegs selbst unterschrieben
+    // hat. Sie bleibt die des HANDELNDEN, von seinem Geräte-Schlüssel; ein
+    // Fremder bräuchte dafür den privaten siegreichen Schlüssel des Kontos.
+    if (!(await verifyActorAccountKeyCertificate({
       deviceId: actorDeviceId,
       identityPublicKeyJwk: proof.actorIdentityPublicKeyJwk,
       accountKeyJwk: proof.accountKeyJwk,
       accountKeyCert: proof.actorAccountKeyCert,
+      lineage: proof.lineage,
     }))) return null;
     // Glied 4: der Konto-Schlüssel beauftragt GENAU dieses Gerät in GENAU dieser
     // Gruppe. Ein weitergereichter Beleg ist damit nicht wertlos, sondern

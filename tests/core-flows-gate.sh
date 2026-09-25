@@ -4515,6 +4515,25 @@ SMOKE_TESTS=(
   #   skipping the retirement question -> 2 red (dated K1 statement for M still
   #   identifies; re-dated too). …
   tests/account-key-lineage.smoke.mjs
+  # KONVERGENZ-BELEG (1622, Card 4.106): Nach einem Zusammenlaufen der
+  # Konto-Schluessel lautet die Beglaubigung eines Fingerabdruck-Kontos auf den
+  # unterlegenen Schluessel; seit 1606f baute es darum keinen Gruppen-Beleg.
+  # Jetzt traegt die merge-Aussage (vom siegreichen Schluessel mitunterschrieben)
+  # die alte Beglaubigung — nur fuer den HANDELNDEN, nur ueber merge-Glieder, nur
+  # wenn der vorgelegte Schluessel das einzige Ende ist. Leise Brueche: rotate
+  # traegt mit, eine Gabelung traegt, der Angriff aus 1606i kommt durch, oder
+  # Lage D faellt wieder aus. Die fuenf Lagen A–E aus 1606j stehen mit drin.
+  # Proof (1622a, measured 2026-09-25 on 6747c685+work): red when
+  #   src/app/lib/account-key-lineage.ts convergedPredecessors(): `|| rec.kind
+  #   !== "merge"` removed -> 1 red ('4 rotate'); the `judgeAccountKeyAgainstPin
+  #   (…) === "successor"` condition removed -> 2 red ('4 Gabelung'); in
+  #   group-actor-proof.ts verifyGroupActorProof() Glied 3 back to the strict
+  #   verifyAccountKeyCertificate -> 2 red (Lage D arrives, new receiver); in
+  #   buildGroupActorProof() `?? await getActorAccountKeyCertSig(lineage)`
+  #   replaced by `?? null` -> 3 red (Lage D built); account-key-cert.ts
+  #   verifyActorAccountKeyCertificate() short-circuited to true -> 8 red incl.
+  #   both '4 1606i' checks.
+  tests/converged-actor-cert.smoke.mjs
   # KEIN ROHES NUL-BYTE IM QUELLTEXT (1843w): ein einziges macht die Datei fuer
   # ripgrep zur Binaerdatei, und jede baumweite Suche liefert fuer sie NICHTS —
   # lesbar wie ein sauberes Ergebnis. So stand `account-key-lineage.ts` unsichtbar
