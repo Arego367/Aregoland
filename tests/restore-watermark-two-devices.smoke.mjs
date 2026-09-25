@@ -4,6 +4,9 @@
 // (engine, transport, group store). They talk through the REAL transport path:
 // `onPeerReachable` builds the request, the engine answers, the answer goes back
 // through `injectEvent`. Only the wire itself (WebRTC + encryption) is replaced.
+// The last section drives the engine's own `sync_change` branch (cut out of
+// `sync-engine.ts`, real `filterDropsEntry`): a single change is never dropped
+// by the restore period, and its change time reaches the store (2373).
 //
 // Run:  npx tsx tests/restore-watermark-two-devices.smoke.mjs
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
@@ -406,6 +409,56 @@ if (!isMainThread) {
   });
   ok("refused by storage: the watermark does not move over it", full.first.peerSeq?.HANDY == null);
   ok("after reopening with space the circle arrives", full.later.groupHere);
+
+  // ── A single change, driven: the period never applies, the change time travels ──
+  // The scenarios above only hold the unticked-row filter on a single change.
+  // Two more claims live in the engine's `sync_change` branch and were green
+  // under a break (2373): the restore PERIOD must never drop a single change
+  // (it limits what is fetched, not what gets through — `kind "change"`), and
+  // the sender's change time `at` must reach `applyIncomingUpsert`, so the entry
+  // is passed on with its real age. Here the real `sync.onEvent` callback of
+  // `sync-engine.ts` is cut out and run with the real `filterDropsEntry` (the
+  // one the file imports); the filter it sees and `applyIncomingUpsert` are
+  // handed in, the latter as a recording spy.
+  {
+    console.log("\n── single change: the engine's sync_change branch, driven");
+    const mem = new Map();
+    globalThis.localStorage ??= { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear(), key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+    globalThis.window ??= globalThis;
+    globalThis.addEventListener ??= () => {};
+    globalThis.removeEventListener ??= () => {};
+    globalThis.dispatchEvent ??= () => true;
+    const { cut, drive, spy, settle: drain, importsFor } = await import("./harness/source-reader.mjs");
+    const ENGINE = "src/app/lib/sync-engine.ts";
+    const handler = cut(ENGINE, { callArg: "sync.onEvent" });
+    ok("drive: the engine's sync.onEvent callback is cut out", !!handler.node);
+    const { filterDropsEntry } = await importsFor(ENGINE, ["filterDropsEntry"]);
+    const NOW = Date.now();
+    const single = async (filter, at) => {
+      const log = [];
+      const run = drive(handler.text, {
+        activeRestoreFilter: () => filter,
+        filterDropsEntry,
+        applyIncomingUpsert: spy("applyIncomingUpsert", async () => false, log),
+        pots: new Map(),
+        logDiag: () => {},
+      }, { log, name: ENGINE });
+      run.value({ type: "sync_change", op: "upsert", pot: "task", item: { id: "t-single" }, origin: "HANDY", ...(at === undefined ? {} : { at }) }, "HANDY");
+      await drain();
+      return log.filter((e) => e.call && e.name === "applyIncomingUpsert").map((e) => e.args);
+    };
+    const old = NOW - 100 * DAY;
+    const unticked = await single({ unticked: ["tasks"], untickedBeforeMs: NOW }, old);
+    ok("counter-check: an old single change in an unticked row is dropped (the drive reaches the filter)", unticked.length === 0);
+    const fresh = await single({ unticked: ["tasks"], untickedBeforeMs: NOW }, NOW + 1000);
+    ok("counter-check: a new single change in an unticked row is applied", fresh.length === 1);
+    ok("… with the sender's change time handed on to the store (it is passed on with its real age)", fresh[0]?.[5] === NOW + 1000 && fresh[0]?.[4] === true);
+    const period = await single({ minChangedAtMs: NOW - 30 * DAY }, old);
+    ok("the restore period never drops a single change — a 100-day-old change still arrives under „30 Tage“", period.length === 1);
+    ok("… and it keeps its own change time, not the time it arrived", period[0]?.[5] === old);
+    const noTime = await single({ unticked: ["tasks"], untickedBeforeMs: NOW, minChangedAtMs: NOW }, undefined);
+    ok("a single change without a change time (old sender) is not thrown away", noTime.length === 1 && noTime[0]?.[5] === undefined);
+  }
 
   console.log(failed === 0 ? "\nAll green." : `\n${failed} failed.`);
   process.exit(failed === 0 ? 0 : 1);

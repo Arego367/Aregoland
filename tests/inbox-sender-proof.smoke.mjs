@@ -51,11 +51,11 @@
 //   M2   Tabellen-Eintrag ohne Zweig im Listener               -> 5/5 rot  @ 1b
 //   M3   Riegel-Import und -Aufruf ganz ausgebaut              -> 5/5 rot  @ 2b
 //   M4   Riegel-Aufruf HINTER den ersten Zweig geschoben       -> 5/5 rot  @ 2c
-//   M15  Riegel-Zeile mit `// ` auskommentiert (2373)          -> rot  @ 2c, 2e
-//   M16  `void admitInboxMessage(…).pass;` statt der Abfrage    -> rot  @ 2c, 2e
-//   M17  Riegel in `if (false) { … }` gesteckt                  -> rot  @ 2c, 2e
-//   M18  lokale Attrappe `const admitInboxMessage = () => ({ pass: true })`
-//        vor dem Riegel (Wortlaut und Form stehen)             -> rot  @ 2e
+//   M15  gate line commented out with `// ` (2373)             -> red  @ 2c, 2e
+//   M16  `void admitInboxMessage(…).pass;` instead of the check -> red  @ 2c, 2e
+//   M17  gate wrapped in `if (false) { … }`                     -> red  @ 2c, 2e
+//   M18  local stand-in `const admitInboxMessage = () => ({ pass: true })`
+//        in front of the gate (wording and form stand)         -> red  @ 2e
 //   M5   unbekannter Typ kommt durch                           -> 5/5 rot  @ 3a
 //   M6   Nicht-Text als Typ kommt durch                        -> 5/5 rot  @ 3c
 //   M7   `attested` ohne beglaubigten Absender kommt durch     -> 5/5 rot  @ 4a
@@ -96,7 +96,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LISTENER = resolve(__dirname, '../src/app/hooks/use-inbox-listener.ts');
-// Ohne Kommentare: ein auskommentierter Zweig ist kein Zweig (2373).
+// Without comments: a commented-out branch is no branch (2373).
 const quelle = code(LISTENER);
 
 let rot = 0;
@@ -140,14 +140,14 @@ halt('1b kein Eintrag ohne Zweig', ohneZweig.length === 0,
 // Umbenennung von Datei und Funktion zieht diesen Lauf damit mit, statt ihn
 // falsch rot zu machen; ein Eintippen des Namens taete das nicht.
 //
-// 2373: Bis hier stand der Riegel nur als WORTLAUT fest (`indexOf` ueber die
-// rohe Datei). Ein `// ` davor oder `void admitInboxMessage(…)` statt der
-// Abfrage liess jeden Rahmen ungeprueft durch alle Zweige, und der Lauf blieb
-// gruen (1352h). Jetzt wird `handleMessage` aus dem Listener GESCHNITTEN und
-// GEFAHREN (2d-2g): mit dem echten Riegel, und jeder andere Name, den der
-// Handler anfasst, wird mitgeschrieben. Ein abgewiesener Rahmen darf ausser dem
-// Riegel NICHTS beruehren. Und damit „nichts beruehrt" etwas heisst, muss
-// derselbe Rahmen mit Beglaubigung sehr wohl in seinen Zweig laufen (2f).
+// 2373: until here the gate was held only as WORDING (`indexOf` over the raw
+// file). A `// ` in front of it, or `void admitInboxMessage(…)` instead of the
+// check, let every frame run unchecked through all branches while this run
+// stayed green (1352h). Now `handleMessage` is CUT out of the listener and
+// DRIVEN (2d-2g): with the real gate, and every other name the handler touches
+// is recorded. A refused frame may touch NOTHING but the gate. And so that
+// "touched nothing" means something, the same frame with proof must run into
+// its branch (2f).
 const selbst = readFileSync(fileURLToPath(import.meta.url), 'utf8');
 const meinImport = selbst.match(/from\s*'\.\.\/src\/app\/lib\/([a-z0-9-]+)\.ts'/);
 halt('2a dieser Lauf kennt sein eigenes Modul', !!meinImport,
@@ -160,31 +160,31 @@ const importDekl = parse(LISTENER).statements.find((s) => ts.isImportDeclaration
 halt('2b der Listener importiert dasselbe Modul', !!importDekl,
   `keine Import-Zeile aus \`${modulName}\` in use-inbox-listener.ts — ohne sie kann die Tabelle nichts halten`);
 
-// Lokaler Name -> exportierter Name (ein `x as y` im Import zaehlt mit).
+// Local name -> exported name (an `x as y` in the import counts).
 const riegel = new Map(
   (importDekl?.importClause?.namedBindings?.elements ?? [])
     .filter((e) => !e.isTypeOnly)
     .map((e) => [e.name.text, (e.propertyName ?? e.name).text]),
 );
 const handler = cut(LISTENER, 'handleMessage');
-halt('2c-0 handleMessage ist geschnitten', !!handler.node && handler.node.parameters.length === 3,
-  'der Handler ist im Listener nicht zu finden (oder hat nicht mehr ws, e, auth) — ohne ihn misst 2c-2g nichts');
+halt('2c-0 handleMessage is cut out', !!handler.node && handler.node.parameters.length === 3,
+  'the handler is not found in the listener (or no longer takes ws, e, auth) — without it 2c-2g measure nothing');
 
-// Die FORM: `if (!<riegel>(…).pass) return;`, auf einem Weg, der laeuft, und
-// vor dem ersten `msg.type`-Zweig. Ein Kommentar, ein `if (false)` davor, ein
-// `return` darueber oder ein Aufruf ohne Abfrage ist keine Form.
+// The FORM: `if (!<gate>(…).pass) return;`, on a path that runs, and before
+// the first `msg.type` branch. A comment, an `if (false)` around it, a `return`
+// above it or a call without its check is not the form.
 const ersterZweigKnoten = handler.node
   ? findAll(handler.node, (n) => ts.isIfStatement(n) && /\bmsg\.type\b/.test(n.expression.getText()))[0]
   : undefined;
 const formRiegel = handler.node
   ? guardsIn(handler.node, (n) => riegel.has(n), { prop: 'pass' }).filter((g) => isLive(g, handler.node))
   : [];
-halt('2c der Riegel laeuft vor dem ersten Zweig',
+halt('2c the gate runs before the first branch',
   !!ersterZweigKnoten && formRiegel.some((g) => g.getStart() < ersterZweigKnoten.getStart()),
-  `kein lebender \`if (!<Riegel>(…).pass) return;\` vor dem ersten msg.type-Zweig (Zeile ${ersterZweigKnoten ? lineOf(ersterZweigKnoten) : '-'}) — ein Riegel hinter dem ersten Zweig haelt genau die Zweige nicht, die vor ihm stehen`);
+  `no live \`if (!<gate>(…).pass) return;\` before the first msg.type branch (line ${ersterZweigKnoten ? lineOf(ersterZweigKnoten) : '-'}) — a gate behind the first branch does not hold exactly the branches in front of it`);
 
-// Gefahren. Der Riegel ist der ECHTE, unter seinem Namen im Listener; alles
-// andere, was der Handler anfasst, ist eine mitschreibende Attrappe.
+// Driven. The gate is the REAL one, under its name in the listener; everything
+// else the handler touches is a recording stub.
 const log = [];
 const scope = {};
 for (const [lokal, export_] of riegel) {
@@ -193,27 +193,27 @@ for (const [lokal, export_] of riegel) {
 const lauf = handler.node ? drive(handler.text, scope, { log, name: LISTENER }) : null;
 const fahre = async (typ, auth) => {
   lauf.reset();
-  try { lauf.value({ send() {}, close() {} }, { data: JSON.stringify({ type: typ, payload: 'e30', profile: {}, child_id: 'AC-XX-XX-XX-02', from: 'AC-XX-XX-XX-01', requester_id: 'AC-XX-XX-XX-01', space_id: 'S1' }) }, auth); } catch { /* der Handler faengt selbst */ }
+  try { lauf.value({ send() {}, close() {} }, { data: JSON.stringify({ type: typ, payload: 'e30', profile: {}, child_id: 'AC-XX-XX-XX-02', from: 'AC-XX-XX-XX-01', requester_id: 'AC-XX-XX-XX-01', space_id: 'S1' }) }, auth); } catch { /* the handler catches itself */ }
   await settle();
   return lauf.touched().filter((n) => !riegel.has(n));
 };
 const abgewiesen = [...eintraege].filter((t) => admitInboxMessage(t).pass === false);
-halt('2d es gibt abgewiesene Typen zu fahren', abgewiesen.length >= 3,
-  `nur ${abgewiesen.length} Typen werden ohne Nachweis abgewiesen — dann misst 2e nichts`);
+halt('2d there are refused types to drive', abgewiesen.length >= 3,
+  `only ${abgewiesen.length} types are refused without proof — then 2e measures nothing`);
 for (const t of abgewiesen) {
   const ohne = lauf ? await fahre(t, undefined) : ['kein Handler'];
   const mitAbsender = lauf ? await fahre(t, { senderDeviceId: 'AC-XX-XX-XX-01' }) : ['kein Handler'];
   const wieDerRiegel = admitInboxMessage(t, { senderDeviceId: 'AC-XX-XX-XX-01' }).pass;
-  halt(`2e ${t} ohne Nachweis beruehrt nichts`, ohne.length === 0 && (wieDerRiegel || mitAbsender.length === 0),
-    `der abgewiesene Rahmen lief weiter und fasste an: ${[...new Set([...ohne, ...(wieDerRiegel ? [] : mitAbsender)])].join(', ')} — der Riegel steht nicht im Weg (S17)`);
+  halt(`2e ${t} without proof touches nothing`, ohne.length === 0 && (wieDerRiegel || mitAbsender.length === 0),
+    `the refused frame ran on and touched: ${[...new Set([...ohne, ...(wieDerRiegel ? [] : mitAbsender)])].join(', ')} — the gate is not in the way (S17)`);
   const mit = lauf ? await fahre(t, { serverFrame: true, senderDeviceId: 'AC-XX-XX-XX-01' }) : [];
-  halt(`2f ${t} MIT Nachweis laeuft in seinen Zweig`, mit.length > 0,
-    'derselbe Rahmen mit Beglaubigung fasst nichts an — dann misst 2e nur, dass der Handler gar nicht laeuft');
+  halt(`2f ${t} WITH proof runs into its branch`, mit.length > 0,
+    'the same frame with proof touches nothing — then 2e only measures that the handler does not run at all');
 }
 {
   const unbekannt = lauf ? await fahre('irgendein_neuer_zweig_1301', { serverFrame: true, senderDeviceId: 'AC-XX-XX-XX-01' }) : ['kein Handler'];
-  halt('2g ein Typ ohne Eintrag beruehrt nichts, auch beglaubigt', unbekannt.length === 0,
-    `ein unbekannter Typ fasste an: ${unbekannt.join(', ')}`);
+  halt('2g a type without an entry touches nothing, even with proof', unbekannt.length === 0,
+    `an unknown type touched: ${unbekannt.join(', ')}`);
 }
 
 // ── Abschnitt 3: Ein Typ ohne Eintrag laeuft nicht (S12) ────────────────────

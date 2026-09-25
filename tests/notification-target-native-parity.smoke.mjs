@@ -10,6 +10,21 @@
 //
 // Dieser Test liest die Kotlin-Quelle und hält sie gegen die TS-Wahrheit.
 //
+// What is read (2373b): Kotlin cannot run here, so this stays a source check —
+// but over the CODE, not the text. `kotlinCode()` (local to this file; the
+// shared tests/harness/source-reader.mjs parses TS only) blanks every Kotlin
+// comment, so a commented-out mapping row or action line is gone. The tap
+// action is then held by its FORM: a statement of its own at the top level of
+// openAppPendingIntent's body, not behind an `if`, not after a `return`, set
+// before the target extra and before the returned PendingIntent is built, and
+// the function's result is the notification's content intent.
+// Measured mutants (WakeupNotifier.kt), each red:
+//   `// intent.action = ACTION_NOTIFICATION_TAP`          -> red (action set, own statement)
+//   `if (false) intent.action = ACTION_NOTIFICATION_TAP`  -> red (own statement)
+//   `if (false)` on its own line before the action line   -> red (own statement)
+//   an early `return PendingIntent…` before the action     -> red (no return before it)
+//   a mapping row `"moment" -> …` commented out            -> red (parity)
+//
 // Läuft als:  npx tsx tests/notification-target-native-parity.smoke.mjs
 
 import { readFileSync } from 'fs';
@@ -23,7 +38,96 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 
-const src = readFileSync(new URL(`../${KOTLIN}`, import.meta.url), 'utf8');
+/**
+ * Kotlin source with every comment (`//`, nested block comments) replaced by
+ * blanks; line breaks and offsets stay. String and raw-string literals are
+ * kept as they are (the mapping targets live in them), and a `//` inside a
+ * string is not taken for a comment.
+ */
+function kotlinCode(text) {
+  const out = text.split('');
+  const blank = (from, to) => { for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' '; };
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith('"""', i)) {
+      const end = text.indexOf('"""', i + 3);
+      i = end < 0 ? text.length : end + 3;
+    } else if (text[i] === '"' || text[i] === "'") {
+      const q = text[i];
+      i++;
+      while (i < text.length && text[i] !== q && text[i] !== '\n') i += text[i] === '\\' ? 2 : 1;
+      i++;
+    } else if (text.startsWith('//', i)) {
+      const end = text.indexOf('\n', i);
+      const stop = end < 0 ? text.length : end;
+      blank(i, stop);
+      i = stop;
+    } else if (text.startsWith('/*', i)) {
+      let depth = 0;
+      let j = i;
+      do {
+        if (text.startsWith('/*', j)) { depth++; j += 2; }
+        else if (text.startsWith('*/', j)) { depth--; j += 2; }
+        else j++;
+      } while (depth > 0 && j < text.length);
+      blank(i, j);
+      i = j;
+    } else i++;
+  }
+  return out.join('');
+}
+
+/** The `{ … }` body of the function declared at `at` (braces matched, strings skipped). */
+function kotlinBody(code, at) {
+  const open = code.indexOf('{', at);
+  if (open < 0) return null;
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code.startsWith('"""', i)) { i = code.indexOf('"""', i + 3) + 2; continue; }
+    if (code[i] === '"') { i++; while (i < code.length && code[i] !== '"') i += code[i] === '\\' ? 2 : 1; continue; }
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}' && --depth === 0) return code.slice(open + 1, i);
+  }
+  return null;
+}
+
+/**
+ * The top-level statements of a Kotlin body, one entry per logical line: a
+ * line that leaves a `(`/`{` open continues into the next, and so does a line
+ * that is only the head of an `if (…)`/`else`/`?:` continuation.
+ */
+function headOnly(line) {
+  if (/^(\}\s*)?else$/.test(line)) return true;
+  const m = /^(?:\}\s*else\s+)?(?:if|while|for)\s*\(/.exec(line);
+  if (!m) return false;
+  let depth = 0;
+  for (let i = m[0].length - 1; i < line.length; i++) {
+    if (line[i] === '(') depth++;
+    else if (line[i] === ')' && --depth === 0) return line.slice(i + 1).trim() === '';
+  }
+  return false;
+}
+
+function topStatements(body) {
+  const stmts = [];
+  let depth = 0;
+  let cur = '';
+  for (const raw of body.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    const continues = depth > 0 || (cur && (/^(\?:|\.|\?\.)/.test(line) || headOnly(cur.split('\n').pop())));
+    for (const ch of line.replace(/"(?:[^"\\]|\\.)*"/g, '""')) {
+      if (ch === '{' || ch === '(') depth++;
+      else if (ch === '}' || ch === ')') depth--;
+    }
+    if (continues) cur += '\n' + line;
+    else { if (cur) stmts.push(cur); cur = line; }
+  }
+  if (cur) stmts.push(cur);
+  return stmts;
+}
+
+const src = kotlinCode(readFileSync(new URL(`../${KOTLIN}`, import.meta.url), 'utf8'));
 
 // Den `targetForKind`-Rumpf ausschneiden.
 const fnStart = src.indexOf('private fun targetForKind(');
@@ -125,6 +229,18 @@ console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Andr
       /\bintent\.action\s*=\s*ACTION_NOTIFICATION_TAP\b/.test(fn),
       'openAppPendingIntent setzt intent.action = ACTION_NOTIFICATION_TAP',
     );
+    // The assignment must RUN on every tap: a statement of its own at the top
+    // level of the body (not the tail of an `if (…)`/`else`), no `return` or
+    // `throw` before it, and the returned PendingIntent is built after it.
+    const stmts = topStatements(kotlinBody(src, fnAt) ?? '');
+    const actIdx = stmts.findIndex((st) => /^intent\.action\s*=\s*ACTION_NOTIFICATION_TAP$/.test(st));
+    ok(actIdx > 0, 'the tap action is a top-level statement of its own in openAppPendingIntent (not conditional)');
+    ok(
+      actIdx > 0 && !stmts.slice(0, actIdx).some((st) => /^(return|throw)\b/.test(st)),
+      'no return/throw stands before the tap action',
+    );
+    const retIdx = stmts.findIndex((st) => /^return\s+PendingIntent\.getActivity\([\s\S]*\bintent\b/.test(st));
+    ok(actIdx > 0 && retIdx > actIdx, 'the returned PendingIntent is built from that intent after the action is set');
     // Und sie muss VOR dem Anhängen des Ziels stehen: steht das Extra auf einem
     // Intent, der noch als Launcher-Intent gilt, ist die Reihenfolge zwar
     // technisch egal — die Lesbarkeit aber nicht, und genau diese Stelle wurde
@@ -140,6 +256,11 @@ console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Andr
       'die Action ist NICHT Intent.ACTION_MAIN',
     );
   }
+  // The function's result must reach the notification as its content intent.
+  ok(
+    /\.setContentIntent\(\s*openAppPendingIntent\(/.test(src),
+    'openAppPendingIntent is the content intent of the posted notification',
+  );
   // Die Action selbst muss eigen und paket-eindeutig sein.
   ok(
     /const val ACTION_NOTIFICATION_TAP = "eu\.aregoland\.[^"]+"/.test(src),
@@ -152,7 +273,7 @@ console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Andr
     '../desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/IncomingCallNotifier.kt',
     import.meta.url,
   );
-  const callSrc = readFileSync(CALL_KT, 'utf8');
+  const callSrc = kotlinCode(readFileSync(CALL_KT, 'utf8'));
   const callAt = callSrc.indexOf('private fun activityPendingIntent(');
   ok(callAt > 0, 'IncomingCallNotifier.activityPendingIntent gefunden');
   if (callAt > 0) {

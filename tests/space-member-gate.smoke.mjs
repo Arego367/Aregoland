@@ -24,14 +24,13 @@
 // (`space-member-gate.ts`), die alle Wege benutzen, statt je Weg neu gebaut zu
 // werden; sonst fehlt sie beim nächsten Weg wieder.
 //
-// Geprüft wird die ECHTE Logik: echter Speicher-Weg, echte AES-GCM-Sender-Keys,
-// echte Modul-Funktionen — kein Nachbau. Dazu am Ende der Quelltext der
-// P2P-Anbindung, weil die Absender-Frage nur trägt, wenn ihr JEDER der drei
-// Aufgaben-Wege den Absender auch übergibt.
+// What is checked is the REAL logic: the real storage path, real AES-GCM sender
+// keys, the real module functions — no rebuild. At the end the P2P binding is
+// cut out of `use-p2p-handlers.ts` and driven (2373), because the sender
+// question only holds if EACH of the three task paths hands in the sender
+// taken from the pair room, not one the packet names.
 //
 // Lauf:  npx tsx tests/space-member-gate.smoke.mjs
-
-import { readFileSync } from 'node:fs';
 
 let failed = 0;
 const ok = (label, cond) => {
@@ -360,19 +359,67 @@ localStorage.setItem('aregoland_spaces', 'kaputt{');
 ok('ein unlesbarer Haus-Stand ebenso — fail-closed, nicht fail-open',
   !isSpaceMemberDevice(SPACE, RAUS) && judgeChannelSender(CH_HAUS, RAUS) === 'no-space');
 
-// ── 10) Der Quelltext: jeder der drei Aufgaben-Wege übergibt den Absender ───
+// ── 10) The P2P binding: the sender comes from the pair room, not the packet ─
 //
-// Ein Vorgabewert im Empfänger wäre hier gefährlich (dann liefe ein vergessener
-// Aufrufer still weiter), also gibt es keinen — TypeScript erzwingt das
-// Argument. Der Quelltext-Blick prüft die zweite Hälfte: dass es nicht nur
-// IRGENDEIN Argument ist, sondern der aus der Pair-Room abgeleitete Absender.
-const p2pSrc = readFileSync(new URL('../src/app/hooks/use-p2p-handlers.ts', import.meta.url), 'utf8');
-for (const fn of ['handleRoomTaskUpsert', 'handleRoomTaskRemove', 'handleRoomTaskComment']) {
-  ok(`${fn} bekommt den Absender aus der Pair-Room-ID übergeben`,
-    new RegExp(`${fn}\\(msg,\\s*roomTaskSender\\(roomId\\)\\)`).test(p2pSrc));
+// There is no default for the sender in the receivers (a forgotten caller
+// would run on silently), so TypeScript enforces the argument. What the types
+// cannot see is WHICH sender is handed in. Until 2373 this was held by a regex
+// over the source, and `roomId = (msg as any).fromRoomId ?? roomId;` in front
+// of the call let the packet pick its sender room while the regex stayed green
+// (1352h). Now the three `manager.onRoomTask*` callbacks and `roomTaskSender`
+// are cut out of `use-p2p-handlers.ts` and DRIVEN, with the real modules the
+// file imports: the removed member sends through his own pair room while the
+// packet claims the founder's. Counter-probe: the founder's own pair room gets
+// through on the same path, so the path really runs.
+{
+  const { cut, drive, importsFor } = await import('./harness/source-reader.mjs');
+  const P2P = 'src/app/hooks/use-p2p-handlers.ts';
+  schreibeHaus([mitglied(ICH, 'admin')], [RAUS, RAUS_PC]);
+  resetSpaceMemberGateCache();
+  const real = await importsFor(P2P, [
+    'getPeerIdFromRoomId', 'loadIdentity', 'handleRoomTaskUpsert', 'handleRoomTaskRemove', 'handleRoomTaskComment',
+  ]);
+  const senderCut = cut(P2P, 'roomTaskSender');
+  ok('stage: roomTaskSender is cut out of the P2P handlers', !!senderCut.node);
+  const roomTaskSender = senderCut.node ? drive(senderCut.text, real, { strict: true, name: P2P }).value : () => null;
+  const scope = { ...real, roomTaskSender };
+  const callback = (kind) => {
+    const c = cut(P2P, { callArg: `manager.onRoomTask${kind}` });
+    ok(`stage: the onRoomTask${kind} callback is cut out`, !!c.node);
+    return c.node ? drive(c.text, scope, { strict: true, name: P2P }).value : () => {};
+  };
+  const onUpsert = callback('Upsert');
+  const onRemove = callback('Remove');
+  const onComment = callback('Comment');
+  const room = (peer) => [ICH, peer].sort().join(':');
+  // What a rebuilt client puts into the packet to pose as the founder.
+  const lie = { fromRoomId: room(GRUENDER), roomId: room(GRUENDER), senderId: GRUENDER, deviceId: GRUENDER, from: GRUENDER };
+
+  onUpsert(room(RAUS), { _t: 'room_task_upsert', spaceId: SPACE, task: aufgabe('t-p2p-1', 'Via P2P'), ...lie });
+  ok('driven: an upsert through the removed member\'s pair room is refused, whatever sender the packet claims',
+    !loadRoomTasks(SPACE).some(t => t.id === 't-p2p-1'));
+  onUpsert(room(GRUENDER), { _t: 'room_task_upsert', spaceId: SPACE, task: aufgabe('t-p2p-2', 'From the founder') });
+  ok('counter-probe driven: the same upsert through the founder\'s pair room arrives (the path runs)',
+    loadRoomTasks(SPACE).some(t => t.id === 't-p2p-2'));
+
+  onComment(room(RAUS), {
+    _t: 'room_task_comment', spaceId: SPACE, ...lie,
+    comment: { id: 'c-p2p-1', roomTaskId: 't-p2p-2', authorId: GRUENDER, text: 'Via P2P', createdAt: jetzt },
+  });
+  ok('driven: a comment through the removed member\'s pair room is refused',
+    !loadRoomTaskComments(SPACE).some(c => c.id === 'c-p2p-1'));
+  onComment(room(GRUENDER), {
+    _t: 'room_task_comment', spaceId: SPACE,
+    comment: { id: 'c-p2p-2', roomTaskId: 't-p2p-2', authorId: GRUENDER, text: 'Fine', createdAt: jetzt },
+  });
+  ok('counter-probe driven: the founder\'s comment arrives', loadRoomTaskComments(SPACE).some(c => c.id === 'c-p2p-2'));
+
+  onRemove(room(RAUS), { _t: 'room_task_remove', spaceId: SPACE, taskId: 't-p2p-2', removedAt: jetzt, ...lie });
+  ok('driven: a removal through the removed member\'s pair room does not take effect',
+    loadRoomTasks(SPACE).some(t => t.id === 't-p2p-2'));
+  onRemove(room(GRUENDER), { _t: 'room_task_remove', spaceId: SPACE, taskId: 't-p2p-2', removedAt: jetzt });
+  ok('counter-probe driven: the founder\'s removal takes effect', !loadRoomTasks(SPACE).some(t => t.id === 't-p2p-2'));
 }
-ok('… und der Absender wird aus der Room-ID abgeleitet, nicht aus dem Paket gelesen',
-  /roomTaskSender\s*=\s*\(roomId: string\)[^=]*=>\s*\n?\s*getPeerIdFromRoomId\(roomId, loadIdentity\(\)\?\.deviceId\)/.test(p2pSrc));
 
 console.log(failed === 0 ? '\nAlle Prüfungen grün.' : `\n${failed} Prüfung(en) rot.`);
 process.exit(failed === 0 ? 0 : 1);

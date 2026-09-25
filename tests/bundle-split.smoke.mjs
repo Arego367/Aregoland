@@ -26,8 +26,21 @@
 //     umsonst geladen UND trotzdem ein Ladezustand.
 //
 // Laeuft als:  npx tsx tests/bundle-split.smoke.mjs
+//
+// WHAT IS DRIVEN, NOT READ (2373b). Unhooking the build guard with `// ` kept
+// the old plugin regex green, and the landing order was an `indexOf` over the
+// source (1352h). Now section 4 imports the real `vite.config.ts` and looks
+// for the guard in its plugin array, and drives the guard's `generateBundle`
+// (cut out of the file) to see that it calls `startTuerenPruefen`; the other
+// config checks read the file with comments removed. Section 5 drives the real
+// `landingScreen` with the app lock and the notification target under the
+// test's control. Measured mutants (each red twice):
+// `// startPayloadGuardPlugin(),` -> 4 (plugin array); `false ?` in front of
+// `startTuerenPruefen(graph)` -> 4 (drive); the app-lock check in
+// landingScreen dropped -> 5; notification and spot swapped -> 5.
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { code, cut, drive, importsFor } from "./harness/source-reader.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const lies = (rel) => readFileSync(path.join(root, rel), "utf8");
@@ -143,11 +156,42 @@ const statischeImporte = (inhalt) =>
 // Bau rot laufen, wenn die Vorab-Ladung wieder waechst. Dieser Test hier kann das
 // nicht: das Deploy-Gate laeuft VOR dem Bauen, `dist/` gibt es noch nicht.
 {
-  const cfg = lies("vite.config.ts");
+  // Without comments: a commented-out line is no line (2373b).
+  const cfg = code("vite.config.ts");
   ok(/START_BUDGET_BYTES/.test(cfg) && /startPayloadGuardPlugin/.test(cfg),
     "Der Waechter ueber die Vorab-Ladung fehlt in vite.config.ts (startPayloadGuardPlugin)");
-  ok(/startPayloadGuardPlugin\(\)/.test(cfg.split("plugins:")[1] ?? ""),
-    "startPayloadGuardPlugin ist definiert, aber nicht in `plugins` eingehaengt — er laeuft dann nie");
+  // The real config, not its text: is the guard in the plugin array the build
+  // gets? (No `globalThis.__dirname`: see tests/i18n-lazy-locales.smoke.mjs.)
+  const konfig = await (await import("../vite.config.ts")).default({ command: "build", mode: "production" });
+  const pluginNamen = konfig.plugins.flat(3).filter(Boolean).map((p) => p.name);
+  ok(pluginNamen.includes("vite-plugin-i18n-locales"), "counter-probe: the plugin array of vite.config.ts is read");
+  ok(pluginNamen.includes("aregoland-start-payload-guard"),
+    "startPayloadGuardPlugin is not in the plugin array of vite.config.ts — it never runs");
+  // The guard's generateBundle, cut out and driven: with the `main` entry in
+  // the bundle it must ask the doors (startTuerenPruefen) with the module
+  // graph. The stand-in throws, so the drive stops right there; the error must
+  // reach the build (rethrown) and be noted in startChunkError.
+  {
+    const HALT = new Error("doors asked");
+    const tueren = [];
+    const scope = {
+      startTuerenPruefen: (graph) => { tueren.push(graph); throw HALT; },
+      startChunkError: null,
+    };
+    const guard = drive(cut("vite.config.ts", "startPayloadGuardPlugin").text, scope).value();
+    const ctx = { getModuleInfo: (id) => ({ id }) };
+    // Counter-probe: a bundle without our entry leaves before the doors.
+    await guard.generateBundle.call(ctx, {}, { "sw.js": { type: "chunk", isEntry: true, name: "sw", fileName: "sw.js" } });
+    ok(tueren.length === 0, "counter-probe: a bundle without the main entry does not reach the doors");
+    let geworfen = null;
+    try {
+      await guard.generateBundle.call(ctx, {}, { "main.js": { type: "chunk", isEntry: true, name: "main", fileName: "main.js" } });
+    } catch (e) { geworfen = e; }
+    ok(tueren.length === 1 && typeof tueren[0] === "function" && tueren[0]("x")?.id === "x",
+      "the build guard does not ask startTuerenPruefen with the module graph — a screen can slide back to the start unseen");
+    ok(geworfen === HALT && scope.startChunkError === HALT,
+      "a failing door check must stop the build (rethrown, noted in startChunkError)");
+  }
   ok(/return 'unterbau'/.test(cfg),
     "Die Trennung des Unterbaus fehlt — ohne sie holt ein Geraet nach jeder Aenderung alles neu");
   // Der Vorrat des Service Workers lagert nur die Start-Stuecke ein. Faellt die
@@ -158,8 +202,6 @@ const statischeImporte = (inhalt) =>
   // Seit 1966 zwei Waechter statt einer Zahl: die Tueren halten den Bau an, die
   // Summe wird nur gemeldet (`start-last.json`). Faellt der Tueren-Aufruf weg,
   // rutscht ein Bildschirm wieder statisch an den Start, und der Bau bleibt gruen.
-  ok(/startTuerenPruefen\(graph\)/.test(cfg.split("function startPayloadGuardPlugin")[1] ?? ""),
-    "Der Waechter ueber die Tueren der Start-Kette (startTuerenPruefen) laeuft im Bau nicht mehr");
   ok(/fileName:\s*START_LAST_DATEI/.test(cfg),
     "Die Rechnung der Start-Last (start-last.json) wird nicht mehr ins Buendel gelegt — AL hat dann nichts zu melden");
   // Zwei Hebel halten die reinen Installations-Icons aus dem Vorrat, und JEDER
@@ -326,20 +368,36 @@ const setzeOnline = (wert) =>
   speicher.set("aregoland_last_spot", frischerOrt("kreis"));
   ok(Object.hasOwn(SCREEN_CHUNKS, landingScreen()), "Der gemerkte Ort „kreis\" hat keinen Eintrag in SCREEN_CHUNKS");
 
-  // Der dritte Weg — die angetippte Meldung — laesst sich hier nicht stellen:
-  // das Ziel liegt in einer Modul-Variablen, die nur die native Huelle fuellt
-  // (notification-target.ts, `pendingTarget`). Gesichert wird darum, dass er in
-  // der Quelle VOR den anderen beiden steht; App.tsx richtet sich genauso.
-  // Und dass die App-Sperre ihn aussticht: bei gesperrter App kommt zuerst der
-  // Sperrbildschirm, ein vorab geholter Bildschirm waere dann verschwendet.
-  const quelle = lies("src/app/screen-chunks.ts");
-  const posMeldung = quelle.indexOf("notificationStartState()");
-  const posOrt = quelle.indexOf("readSpot()");
-  const posEinstellung = quelle.indexOf("aregoland_start_screen");
-  ok(posMeldung > 0 && posMeldung < posOrt && posOrt < posEinstellung,
-    "Reihenfolge in landingScreen() stimmt nicht mehr: angetippte Meldung > gemerkter Ort > Einstellung");
-  ok(/isAppLockActive\(\)\s*\?\s*null\s*:\s*notificationStartState\(\)/.test(quelle),
-    "Bei aktiver App-Sperre darf das Ziel der Meldung nicht vorab geholt werden (wie in App.tsx)");
+  // The third way — the tapped notification — cannot be set from here: its
+  // target sits in a module variable only the native shell fills
+  // (notification-target.ts, `pendingTarget`). So the real `landingScreen` is
+  // cut out and driven with the app lock and the notification target under
+  // the test's control; the spot is read by the real `readSpot` from the same
+  // fake storage. It must come BEFORE the other two (App.tsx does the same),
+  // and the app lock must beat it: with the app locked the lock screen comes
+  // first, a screen fetched ahead would be wasted.
+  const CHUNKS = "src/app/screen-chunks.ts";
+  const lage = { gesperrt: false, meldung: null };
+  const land = drive(cut(CHUNKS, "landingScreen").text, {
+    ...(await importsFor(CHUNKS, ["readSpot"])),
+    isAppLockActive: () => lage.gesperrt,
+    notificationStartState: () => (lage.meldung ? { screen: lage.meldung } : null),
+    localStorage: globalThis.localStorage,
+    START_SCREEN_ALIASES: {},
+  }, { strict: true }).value;
+
+  speicher.clear();
+  lage.gesperrt = false; lage.meldung = null;
+  speicher.set("aregoland_start_screen", "spaces");
+  ok(land() === "spaces", "counter-probe: the driven landingScreen reads the setting");
+  speicher.set("aregoland_last_spot", frischerOrt("calendar"));
+  ok(land() === "calendar", "counter-probe: the driven landingScreen reads the spot through readSpot");
+  lage.meldung = "chat";
+  ok(land() === "chat",
+    "Order in landingScreen() is off: the tapped notification must beat spot and setting");
+  lage.gesperrt = true;
+  ok(land() === "calendar",
+    "With the app lock active the notification target must not be fetched ahead (as in App.tsx)");
 }
 
 // ===== 6. Selbstheilung, wenn ein Stueck nicht mehr da ist ==================

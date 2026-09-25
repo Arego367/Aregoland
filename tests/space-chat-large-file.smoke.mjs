@@ -469,6 +469,23 @@ ok(`… und kein Stück kam öfter, als es gewünscht war (${chunkFrames.length}
 const marker = Buffer.from(raw.slice(1000, 1064)).toString('base64');
 const wireText = JSON.stringify(wire);
 ok('kein Stück-Frame trägt lesbare Bytes (der Relay sieht Chiffrat)', !wireText.includes(marker));
+// The probe above cuts at file offset 1000, which is not a multiple of 3 from
+// any chunk start — so its base64 never occurs inside a chunk's base64, and a
+// frame carrying the plain chunk next to the ciphertext (`...sealed` with an
+// extra `data`) passed it (1352h). The aligned case: each chunk frame is
+// checked against the start of its OWN chunk, read the way the sender reads it
+// (`readChunkBase64`), so every phase of the encoding is covered.
+const { readChunkBase64 } = await import('../src/app/lib/file-chunk-store.ts');
+const alignedMarker = Buffer.from(raw.slice(3 * WIRE_CHUNK_RAW, 3 * WIRE_CHUNK_RAW + 48)).toString('base64');
+ok('counter-probe: the aligned marker is inside the plain base64 of its chunk (the probe can see plaintext)',
+  (await readChunkBase64(fileBlob, 3)).includes(alignedMarker));
+ok('no chunk frame carries the aligned plaintext marker', !wireText.includes(alignedMarker));
+let plainFrames = 0;
+for (const f of chunkFrames) {
+  const head = (await readChunkBase64(fileBlob, f.idx)).slice(0, 64);
+  if (JSON.stringify(f).includes(head)) plainFrames++;
+}
+ok(`no chunk frame carries the base64 of its own chunk (${plainFrames} of ${chunkFrames.length} do)`, plainFrames === 0);
 ok('… und jedes Stück ist versiegelt', chunkFrames.every((f) => !!f.enc?.ct && !!f.enc?.iv));
 ok('… der Dateiname steht in keinem Stück-Frame', !chunkFrames.some((f) => JSON.stringify(f).includes('urlaub.mp4')));
 

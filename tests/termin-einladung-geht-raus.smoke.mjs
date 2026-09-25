@@ -27,9 +27,9 @@
 //     the detail view says that nothing was ever sent and what resolves it.
 //
 // NOT COVERED, NAMED: `CalendarScreen` is a React screen and not importable
-// here, so the two save paths and the detail view are held by a SOURCE check on
-// the stripped slice (comments removed, and the stripper is proven on a
-// comment-only and a code-only word right there). The wire is not driven — the
+// here. The save paths are DRIVEN (`addOrUpdateEvent` cut out of the screen and
+// run: plain save, series „one" and „future"); the form and the detail view are
+// held by a SOURCE check on the comment-stripped text. The wire is not driven — the
 // way there and back is `termin-haltbarkeit` and `termin-antwort-leitung`, the
 // target set is `termin-mensch`.
 //
@@ -41,10 +41,13 @@
 //   M3 `shieldWithheldDelivery` always false                       C 2 RED
 //   M4 the main save path builds its target list itself again      A 1 RED
 //   M5 the detail view prints the rsvp word for the stock too      C 1 RED
+//   M6 `if (forEvent.id) return;` in `notifyInvitees` (series saves
+//      send nothing)                                               A 2 RED (2373b)
 //
 // Runs as:  npx tsx tests/termin-einladung-geht-raus.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { cut, drive, importsFor, stripText, ts } from "./harness/source-reader.mjs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -161,26 +164,65 @@ const de = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import
 /** Comments out, nothing else — a prose word must not count as code (CC Contents, trap 3). */
 const ohneKommentar = (s) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");
 
+// The save paths, DRIVEN. `addOrUpdateEvent` is cut out of the screen and run
+// with the real `inviteTargets` / `uninvitedPersons` / `stampUpdatedAt` behind
+// it; `setEvents` runs its updater over a stored series, and every
+// `window.dispatchEvent` is recorded. What goes out, on each path, is the
+// measurement — the plain save, a single instance of a series („one") and a
+// series from an instance on („future").
 half = "A";
 {
-  const von = screen.indexOf("const addOrUpdateEvent = useCallback(");
-  const bis = screen.indexOf("const submitProposal = useCallback(", von);
-  const stueck = von >= 0 && bis > von ? screen.slice(von, bis) : "";
-  ok(stueck.length > 0, "precondition: the save path is found in the source");
+  const SCREEN = "src/app/components/CalendarScreen.tsx";
+  const save = cut(SCREEN, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.name.getText() === "addOrUpdateEvent");
+  ok(!!save.node, "precondition: the save path is found in the source");
+  const sent = [];
+  const errors = [];
+  let events = [];
+  let ids = 0;
+  const scope = {
+    ...(await importsFor(SCREEN, ["inviteTargets", "uninvitedPersons", "stampUpdatedAt", "truncateRRuleBefore"])),
+    loadIdentity: () => ({ deviceId: ICH }),
+    generateId: () => `gen-${++ids}`,
+    setEvents: (u) => { events = typeof u === "function" ? u(events) : u; },
+    cancelReminder: async () => {},
+    window: { dispatchEvent: (e) => { sent.push({ type: e.type, detail: e.detail }); return true; } },
+  };
+  const run = save.node ? drive(save.text, scope, { name: SCREEN }).value : null;
+  const invites = () => sent.filter((e) => e.type === "aregoland-send-calendar-invite");
+  const saveAs = (ev, opts, before = []) => {
+    sent.length = 0; events = before;
+    try { run?.(ev, opts); } catch (e) { errors.push(e.message); }
+    return invites();
+  };
+  const termin = (extra = {}) => ({
+    id: "ev-1389", title: "Zahnarzt", date: "2026-10-01", startTime: "10:00", duration: "60",
+    organizerDeviceId: ICH, shielded: true, shieldedRecipients: [KIND], invitees: lade([KIND]), ...extra,
+  });
 
-  // Der Streifen trägt kein `://`, darum ist der einfache Kommentar-Streicher
-  // hier sicher — und dass er wirklich streicht, steht daneben.
-  ok(!stueck.includes("://"), "precondition: no URL in the slice, so stripping `//` is sound here");
-  const code = ohneKommentar(stueck);
-  ok(stueck.includes("Datum/Uhrzeit") && !code.includes("Datum/Uhrzeit"),
-    "precondition: the stripper really strips (a comment-only word is gone)");
-  ok(code.includes("dispatchEvent"), "precondition: and leaves the code standing (a code-only word is still there)");
+  const neu = saveAs(termin());
+  ok(neu.length === 1 && JSON.stringify(neu[0].detail.inviteeDeviceIds) === JSON.stringify([KIND]),
+    `the plain save sends the invitation to the child (${JSON.stringify(neu.map((e) => e.detail.inviteeDeviceIds))})`);
+  ok(events.length === 1, "counter-probe: the plain save really stored the appointment (the drive runs the path)");
 
-  const dispatches = (code.match(/'aregoland-send-calendar-invite'/g) ?? []).length;
-  const durchTuer = (code.match(/inviteTargets\(/g) ?? []).length;
-  ok(dispatches === 2, `both save paths send the invitation (${dispatches})`);
-  ok(durchTuer === dispatches, `and every one of them takes its targets from \`inviteTargets\` (${durchTuer})`);
-  ok(!/shielded/.test(code),
+  const serie = termin({ id: "ser-1", rrule: "FREQ=WEEKLY", date: "2026-09-01" });
+  for (const scopeName of ["one", "future"]) {
+    const out = saveAs({ ...serie, title: "Geaendert" }, { scope: scopeName, instanceDate: "2026-10-06", originalMasterId: "ser-1" }, [serie]);
+    ok(events.length === 2 && events.some((e) => e.id !== "ser-1" && e.date === "2026-10-06"),
+      `counter-probe: the „${scopeName}" save split the series (${events.length} entries)`);
+    ok(out.length === 1 && out[0].detail.event.id !== "ser-1" && JSON.stringify(out[0].detail.inviteeDeviceIds) === JSON.stringify([KIND]),
+      `the „${scopeName}" save of a series sends the invitation for the new entry (${out.length})`);
+  }
+
+  const bestand = saveAs(termin({ shieldedRecipients: undefined }));
+  ok(bestand.length === 0 && events.length === 1,
+    `**S15**: an appointment in the old state is stored but sends nothing — the save path asks \`inviteTargets\` (${bestand.length})`);
+  ok(saveAs(termin({ invitees: lade([ICH]) })).length === 0,
+    "counter-probe: an appointment with nobody but me on it sends nothing");
+  ok(errors.length === 0, `the drive ran without an error (${errors.join("; ") || "ok"})`);
+
+  // One place decides about the shield, and it is not the save path.
+  ok(save.node && !/\bshielded\b/.test(stripText(save.text, { name: SCREEN, strings: false })),
     "the save path decides nothing about the shield itself any more — one place decides, and it is not here");
 }
 

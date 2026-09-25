@@ -18,6 +18,12 @@
 //   3. Gegenprobe: derselbe signierte Aufruf mit nachträglich verdrehtem Wert
 //      → 403 (belegt, dass hier nicht irgendeine Signatur durchgewunken wird).
 //
+// 2373c: also the other two switches, each SET — alone and all three at once —
+// with the server state read back, plus the tamper counter-probe on the cap.
+// Measured 2 of 2 red: client `num` -> `String(v) + '.0'` (red at 'client call
+// 'max participants 3' accepted'); the server's cap `UPDATE` commented out
+// (red at 'server cap is 3').
+//
 // Prüfstein: ein Zeichen in `childSwitchesSignedValues` auf EINER der beiden
 // Seiten ändern → 1 und 2 werden rot.
 //
@@ -85,8 +91,12 @@ async function waitForReady(timeoutMs = 8000) {
 }
 // Server-Wahrheit (`user_auth.calls_enabled`) aus der Basis-Antwort von /whoami.
 async function callsEnabled(childId) {
+  return (await switches(childId))?.calls_enabled;
+}
+// 2373c: all three switches as the server holds them (the same /whoami answer).
+async function switches(childId) {
   const r = await realFetch(`${BASE}/whoami/${encodeURIComponent(childId)}`);
-  return (await r.json().catch(() => null))?.calls_enabled;
+  return await r.json().catch(() => null);
 }
 
 let sockets = [];
@@ -136,6 +146,31 @@ try {
   assert.equal(on.status, 200, "Client-Aufruf 'Anrufe an' akzeptiert");
   assert.equal(await callsEnabled(childKeys.id), true, "Server-Schalter steht wieder auf an");
 
+  // 2b) 2373c: the OTHER two switches. Until 2373c only `calls_enabled` was
+  //     ever sent, so the signed encoding of `nickname_self_edit` and
+  //     `max_call_participants` never met the server's: a client `num` that
+  //     signed `3.0` where the server signs `3` stayed green (measured 1352h).
+  //     Every field is sent SET here, each alone and all three together, and
+  //     the server state must really change (a value the default does not
+  //     have, so "unchanged" is not mistaken for "applied").
+  const before = await switches(childKeys.id);
+  assert.equal(before?.max_call_participants !== 3 && before?.nickname_self_edit !== true, true,
+    `precondition: the defaults differ from the values sent below (${JSON.stringify(before && { m: before.max_call_participants, n: before.nickname_self_edit })})`);
+  const cap = await postChildSwitches(guardian, childKeys.id, { max_call_participants: 3 });
+  assert.equal(cap.status, 200, `client call 'max participants 3' accepted (${await cap.clone().text()})`);
+  assert.equal((await switches(childKeys.id))?.max_call_participants, 3, "server cap is 3");
+  const nick = await postChildSwitches(guardian, childKeys.id, { nickname_self_edit: true });
+  assert.equal(nick.status, 200, `client call 'nickname self edit on' accepted (${await nick.clone().text()})`);
+  assert.equal((await switches(childKeys.id))?.nickname_self_edit, true, "server nickname switch is on");
+  const all = await postChildSwitches(guardian, childKeys.id, { nickname_self_edit: false, calls_enabled: false, max_call_participants: 5 });
+  assert.equal(all.status, 200, `client call with all three switches set accepted (${await all.clone().text()})`);
+  const after = await switches(childKeys.id);
+  assert.deepEqual([after?.nickname_self_edit, after?.calls_enabled, after?.max_call_participants], [false, false, 5],
+    "server holds all three values of the combined call");
+  const back = await postChildSwitches(guardian, childKeys.id, { calls_enabled: true });
+  assert.equal(back.status, 200, "client call 'calls on' accepted again");
+  assert.equal(await callsEnabled(childKeys.id), true, "calls are on again for the counter-probe below");
+
   // 3) Gegenprobe: die vom Client gebaute Anfrage abfangen und den Wert drehen.
   //    Ohne mitsignierte Werte käme das durch.
   let capturedBody = null;
@@ -154,6 +189,19 @@ try {
   assert.equal(tampered.status, 403, "verdrehter Wert wird abgewiesen");
   assert.equal((await tampered.json()).error, "invalid_signature", "verdrehter Wert → invalid_signature");
   assert.equal(await callsEnabled(childKeys.id), true, "Anrufen ist unverändert an");
+
+  // 3b) 2373c: the same counter-probe on the number: the cap is signed too.
+  globalThis.fetch = async (input, init) => {
+    capturedBody = JSON.parse(init.body);
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  try { await postChildSwitches(guardian, childKeys.id, { max_call_participants: 4 }); } finally { globalThis.fetch = realFetch; }
+  const tamperedCap = await realFetch(`${BASE}/child-settings`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...capturedBody, max_call_participants: 8 }),
+  });
+  assert.equal(tamperedCap.status, 403, "a turned cap is refused");
+  assert.equal((await switches(childKeys.id))?.max_call_participants, 5, "the cap is unchanged");
 
   console.log("child-switches-signature: ALL PASS");
 } catch (err) {

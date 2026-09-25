@@ -181,6 +181,23 @@ const nachMerge2 = q.loadOrders(ZIEL)[0];
 ok(q.attemptsOf(nachMerge2) === 5, `5f Gegenrichtung: der neuere Stand fuehrt genauso zusammen (2 + 3 = ${q.attemptsOf(nachMerge2)})`);
 ok(nachMerge2.order.text === "Neuer Text", "5g: … und setzt den Inhalt, weil er wirklich neuer ist");
 
+// 2373c: the SAME slot on both sides. 5c–5f only ever merge disjoint slots, so
+// the `max` per slot was never asked — taking the other side's value for a
+// slot both carry (`out[dev] = v`) stayed green (measured 1352h). Here a stale
+// sister copy, NEWER by its stamp, still carries old counts for both devices:
+// no slot may go down.
+const veralteteKopie = {
+  ...q.loadOrders(ZIEL)[0],
+  updatedAt: "2099-06-01T00:00:00.000Z",
+  attemptsBy: { [HANDY]: 1, [TABLET]: 1 },
+};
+q.deliveryOrderPot.applyUpsert(veralteteKopie, { live: true });
+const nachMerge3 = q.loadOrders(ZIEL)[0];
+ok(nachMerge3.updatedAt === veralteteKopie.updatedAt,
+   "5h counter-probe: the stale copy was really merged (its newer stamp stands)");
+ok(nachMerge3.attemptsBy[HANDY] === 2 && nachMerge3.attemptsBy[TABLET] === 3 && q.attemptsOf(nachMerge3) === 5,
+   `5i: a stale copy of the same slots lowers no device's counter (phone ${nachMerge3.attemptsBy[HANDY]}, tablet ${nachMerge3.attemptsBy[TABLET]}, total ${q.attemptsOf(nachMerge3)})`);
+
 // ── 6) Die Quittung raeumt ueberall ─────────────────────────────────────────
 const weg = chats.removePendingMessages(raumHandy, ["m-1"]);
 ok(weg.length === 1 && weg[0].msgId === "m-1", "6a: die Quittung nimmt den Eintrag weg und sagt, wozu er gehoerte");

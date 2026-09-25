@@ -32,9 +32,10 @@
 //   (9) KETTE      — ohne die Beglaubigung des Handelnden (Glied 3) oder mit
 //                    verbogener Unterschrift: verworfen.
 //  (10) ALTE KENNUNG — eine Gruppe ohne Anker bekommt keinen Gründer-Weg.
-//  (11) SENDE-WEG  — die Gruppe reist mit dem Rückzug (der Moment ist beim
-//                    Senden schon weg), und das Moderations-Paket bittet um den
-//                    Gründer-Beleg.
+//  (11) SEND PATH  — the group travels with the revoke (the moment is already
+//                    gone when sending), and the moderation packet asks for the
+//                    founder proof: the real `sendMomentRevoke` is DRIVEN (2373)
+//                    and what it puts on the line is delivered to Caro.
 //
 // MUTANTEN — einzeln gesetzt und gemessen (15.09.2026 gegen 72b2e74c + diesen
 // Bau). Der Lauf bricht beim ersten Fehler nicht ab; je Mutant die roten Halte:
@@ -51,16 +52,20 @@
 //   M11 Prüfung des leeren Spiegels entfernt                   → rot an (3)
 //   M12 jedes übrige Nein als `needs-cert`                     → rot an (3)
 //   (M10–M12 gemessen 16.09.2026 gegen 11ef442a + 1673f.)
+//   M13 `sendMomentRevoke` sends a moderation (`removedBy`) packet through
+//       its own early branch without `asFounder`         → red at (11)
+//   (M13 and M5/M8 against the driven (11) measured 25.09.2026, 2373.)
 // Heiler Baum: alle grün.
 //
-// M6 stirbt nur an EINER Zeile, und das ist die richtige: der gefälschte Beleg
-// wird dann ungeprüft eingetragen, und Caro entfernt den Moment. M5 trifft (11)
-// nicht, weil (11) den AUFRUF liest und M5 die Funktion dahinter bricht — dafür
-// ist M8 da.
+// M6 dies at ONE line only, and that is the right one: the forged proof is
+// then recorded unchecked, and Caro removes the moment. Since 2373 (11) drives
+// the send method, so M5 turns (11) red as well, and so does a moderation
+// branch sent ahead of the founder request (M13, 2373).
 //
 // Läuft als:  npx tsx tests/moment-moderation-founder.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { cut, drive, importsFor } from "./harness/source-reader.mjs";
 
 const worlds = { a2: new Map(), caro: new Map(), mallory: new Map() };
 let cur = worlds.a2;
@@ -360,10 +365,44 @@ console.log("\n── (10) Alte Kennung ohne Anker ─────────�
 console.log("\n── (11) Sende-Weg ────────────────────────────────────────────");
 {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
-  const manager = read("src/app/lib/p2p-manager.ts");
-  const revokeSend = manager.slice(manager.indexOf("async sendMomentRevoke("), manager.indexOf("async sendMomentReact("));
-  ok(revokeSend.length > 0 && /groupPacketJson\(msg, groupId, \{ asFounder: !!msg\.removedBy \}\)/.test(revokeSend),
-    "das Moderations-Paket bittet um den Gründer-Beleg");
+  // 2373: DRIVEN, not read. Until then this was a regex over the method text,
+  // and a moderation branch sent ahead of it without `asFounder` stayed green.
+  // Now the real `sendMomentRevoke` is cut out of the manager and run on a
+  // stand-in `this` (one open line, the wire cipher an identity); the real
+  // `groupPacketJson` builds the packet at Anna's replacement device, and what
+  // went over `channel.send` is delivered to Caro exactly like in (2).
+  const P2P = "src/app/lib/p2p-manager.ts";
+  const method = cut(P2P, "sendMomentRevoke");
+  ok(!!method.node, "stage: sendMomentRevoke is cut out of the manager");
+  const scope = await importsFor(P2P, ["groupPacketJson"]);
+  const sendRevoke = async (msg) => {
+    const wire = [];
+    const conn = { roomId: "raum-caro", channel: { readyState: "open", send: (x) => wire.push(x) } };
+    const self = {
+      ausweis: () => "raum-caro",
+      conns: new Map([["raum-caro", conn]]),
+      isEncryptionReady: (c) => c === conn,
+      chatFailClosed: async () => false,
+      encryptForConn: async (_c, text) => text,
+    };
+    useWorld("a2");
+    resetGroupActorProofCacheForTests();
+    clearProvenFounderActors();
+    const fn = drive(method.text, scope, { name: P2P }).value;
+    const sent = await fn.call(self, { room: "raum-caro" }, msg, G);
+    return { sent, wire };
+  };
+  const moderation = await sendRevoke(revoke);
+  ok(moderation.sent === true && moderation.wire.length === 1, "counter-probe: the cut send path runs and sends exactly one packet");
+  caroFresh();
+  await absorbGroupActorProof(moderation.wire[0] ?? "{}");
+  ok(applyRemoteMomentRevoke(revoke, a2.deviceId) === true && loadMoments().length === 0,
+    "the moderation packet asks for the founder proof — what went over the line, Caro accepts from the replacement device");
+  const ownRevoke = { ...revoke };
+  delete ownRevoke.removedBy;
+  const own = await sendRevoke(ownRevoke);
+  ok(own.wire.length === 1 && !String(own.wire[0]).includes(FOUNDER_ACTOR_FIELD),
+    "an own revoke (no `removedBy`) carries no founder proof — it is asked for the moderation only");
   const kreis = read("src/app/components/KreisScreen.tsx");
   const events = kreis.split('"aregoland-send-moment-revoke"').slice(1).map((s) => s.slice(0, 200));
   ok(events.length === 2 && events.every((s) => /groupId: moment\.groupId/.test(s)),

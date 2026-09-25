@@ -1,19 +1,21 @@
-// Smoke für „Gruppe entfernen" (src/app/lib/group-teardown.ts, 11.26).
+// Smoke for "remove group" (src/app/lib/group-teardown.ts, 11.26).
 //
-// Der Befund dahinter (Support #111): eine Gruppe ließ sich im Kreis nicht
-// entfernen, und der einzige Weg (Gruppen-Profil → „Gruppe verlassen") räumte
-// nur die Stammdaten. Momente, Pinnwand, Abstimmungen, Kosten, Budget,
-// Wer-bringt-was, Bereichs-Schalter, Chat-Verlauf und alles Wartende blieben
-// liegen — unsichtbar, aber da (R6).
+// The finding behind it (support #111): a group could not be removed in the
+// circle, and the only way (group profile → "leave group") cleared only the
+// master data. Moments, pinboard, polls, costs, budget, who-brings-what, area
+// switches, chat history and everything waiting stayed behind — invisible, but
+// there (R6).
 //
-// Abgesichert:
-//   • purgeGroupContentLocal räumt JEDEN Pro-Gruppen-Topf, inklusive der
-//     wartenden Pakete in den Leitungs-Outboxen.
-//   • Eine ZWEITE Gruppe bleibt dabei unangetastet (kein Kahlschlag).
-//   • removeGroupForMe ruft den Fanout-Rückruf auf, BEVOR es räumt.
-//   • Die Stammdaten (Meta + Mitglieder + Chat-Eintrag) sind danach weg.
+// Held:
+//   • purgeGroupContentLocal clears EVERY per-group pot, including the waiting
+//     packets in the line outboxes.
+//   • A SECOND group stays untouched (no clear-cut).
+//   • removeGroupForMe calls the fanout callback BEFORE it clears.
+//   • The master data (meta + members + chat entry) are gone afterwards.
+//   • (2373c) A waiting group chat message in the pair room with a member is
+//     gone after leaving; the other group's and the 1:1 message stay.
 //
-// Läuft als:  npm run test:group-teardown
+// Runs as:  npm run test:group-teardown
 
 // ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
 const store = new Map();
@@ -269,6 +271,40 @@ ok(!groupRemovedByMe(W), "8: die Wieder-Aufnahme hebt die Lösch-Notiz auf");
 wieder();
 const zurueck = steht();
 ok(zurueck.meta && zurueck.mitglieder && zurueck.karte, "8: nach der Wieder-Aufnahme entsteht die Gruppe wieder");
+
+// ── 9. The group chat outbox of the left group is cleared (2373c) ──────────
+// A group chat message waits in the PAIR room with each member, under the
+// member's device ID — not under the group ID. The sections above never seeded
+// one, so `forgetGroupQueuesLocal` could drop its clearing unnoticed. Seeded
+// here for two groups plus a 1:1 message to the same person; leaving one group
+// must clear exactly its message.
+{
+  const { settle } = await import("./harness/source-reader.mjs");
+  const { savePendingMessage } = await import("../src/app/lib/chats.ts");
+  const { loadOrders, initDeliveryQueueSync } = await import("../src/app/lib/delivery-queue.ts");
+  const { initSendingLedgerSync } = await import("../src/app/lib/sending-ledger.ts");
+  initDeliveryQueueSync();
+  initSendingLedgerSync();
+  const ME = "a1a1a1a1a1a1a1a1a1a1a1a1";
+  const THEM = "b1b1b1b1b1b1b1b1b1b1b1b1";
+  const PAIR = [ME, THEM].sort().join(":");
+  store.set("aregoland_identity", JSON.stringify({ deviceId: ME, keyType: "jwk", createdAt: "2026-01-01T00:00:00.000Z" }));
+  const X = "group-2373-leave", Y = "group-2373-stay";
+  for (const gid of [X, Y]) {
+    saveGroupMeta({ id: gid, name: gid, createdAt: now });
+    saveGroupMembers(gid, [{ deviceId: ME, displayName: "Me", role: "owner" }, { deviceId: THEM, displayName: "Them" }]);
+    savePendingMessage(PAIR, `txt-${gid}`, "hello", gid);
+  }
+  savePendingMessage(PAIR, "txt-direct", "one to one");
+  const waiting = (id) => loadOrders(THEM).some((o) => o.receipt === id);
+  ok(waiting(`txt-${X}`) && waiting(`txt-${Y}`) && waiting("txt-direct"),
+    "9: precondition — both group messages and the 1:1 message wait for the member");
+  removeGroupForMe(X);
+  await settle();
+  ok(!waiting(`txt-${X}`), "9: leaving → the group chat message waiting for the member is gone");
+  ok(waiting(`txt-${Y}`), "9: the other group's waiting message stays");
+  ok(waiting("txt-direct"), "9: the 1:1 message to the same person stays");
+}
 
 console.log(`${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

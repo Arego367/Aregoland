@@ -1,41 +1,51 @@
-// Wächter + Verhaltens-Smoke für den fail-closed-Riegel auf Inhalts-Sends (886).
+// Guard + behaviour smoke for the fail-closed bolt on content sends (886).
 //
-// HINTERGRUND. Eine 1:1-Nachricht geht seit 454cn NIE über die ungeprüfte
-// (reine ECDH-) Leitung raus — `chatFailClosed` blockt sie, der Aufrufer hält
-// sie zurück, und beim Hochstufen auf die geprüfte Signal-Linie
-// (`flushAfterSignalConverged` → 'connected') geht sie nach. Den Riegel hatten
-// aber nur `send`/`sendFile`/`sendMoment`: der Container-Diskussions-Kommentar
-// (5.51) und die übrigen Inhalts-Pakete (Termin, Aufgabe, Pinnwand, Einkauf,
-// Taschengeld, Profil …) rutschten über dieselbe ungeprüfte Leitung hinaus.
+// BACKGROUND. Since 454cn a 1:1 message NEVER leaves over the unverified (plain
+// ECDH) line — `chatFailClosed` blocks it, the caller holds it, and when the
+// line is upgraded to the verified Signal line (`flushAfterSignalConverged` →
+// 'connected') it goes out after. Only `send`/`sendFile`/`sendMoment` had the
+// bolt at first: the container discussion comment (5.51) and the other content
+// packets (appointment, task, pinboard, shopping, pocket money, profile …)
+// slipped out over the same unverified line.
 //
-// Zwei Dinge hält dieser Lauf fest:
+// WHAT IS MEASURED (rebuilt 2373b — up to then part 1 was a regex over the
+// method bodies and part 2 a hand-made manager mock plus two mirror helpers;
+// a `return false;` at the top of `chatFailClosed`, or the bolt line in
+// `sendTaskDiscussion` commented out, left this run green):
 //
-//   TEIL 1 (Wächter): JEDE `send*`-Methode des P2PManagers ist eingeordnet —
-//   Inhalt (Riegel Pflicht), reines Steuer-Signal (kein Riegel) oder eigener
-//   Riegel (Anruf). Eine NEUE, nicht eingeordnete send*-Methode macht diesen
-//   Lauf rot: so kann kein Inhalts-Send mehr still ohne Riegel dazukommen.
-//   Der Riegel darf zudem nur dort stehen, wo der Aufrufer den `false`-Fall
-//   HÄLT und nachliefert — sonst wäre fail-closed ein stiller Verlust.
+//   PART 1 (guard, driven): EVERY public `send*` method of the P2PManager is
+//   classified — content (bolt required), pure control signal (no bolt) or own
+//   bolt (call). A NEW, unclassified send* method turns this run red. Then
+//   every classified method is CALLED on the real P2PManager, over a fake
+//   channel that records frames, once on an unverified ECDH line and once on a
+//   verified Signal line: a content send puts no frame on the ECDH line (and a
+//   frame on the Signal line — the counter-probe that the call shape reaches
+//   the wire at all); a control send goes out on the ECDH line too.
 //
-//   TEIL 2 (Verhalten): Der zurückgehaltene Diskussions-Kommentar liegt in der
-//   Chat-Outbox (chats.ts, echt — kein Nachbau) und geht nach dem Konvergieren
-//   als `task_discussion` MIT Container-Bezug raus, nicht als nackter Chat-Text.
-//   `sendComment`/`flushOnce` spiegeln onSendTaskDiscussion
-//   (use-calendar-sync-outbox.ts) und den 1:1-Zweig von flushPending
-//   (use-p2p-handlers.ts) — werden die geändert, gehören diese beiden Helfer
-//   mitgeändert.
+//   PART 2 (behaviour, driven): the real `onSendTaskDiscussion`
+//   (use-calendar-sync-outbox.ts) and the real `flushPending`
+//   (use-p2p-handlers.ts) are cut out of their hooks
+//   (tests/harness/source-reader.mjs) and run against the real manager and the
+//   real chat outbox (chats.ts): the comment held on the ECDH line waits in
+//   the outbox WITH its container reference, and after the upgrade goes out as
+//   a `task_discussion` frame, not as bare chat text. `flushPendingEdit` is
+//   driven the same way for the edit bolt.
 //
-// Gegenprobe vor dem Eintragen (jedes Mal rot): Riegel aus `sendTaskDiscussion`
-// entfernt → „Inhalts-Send hat den fail-closed-Riegel" rot; `relatedTaskId`-Zweig
-// aus dem echten flushPending entfernt → „schickt einen wartenden Kommentar als
-// task_discussion nach" rot; `savePendingMessage` aus onSendTaskDiscussion
-// entfernt → „legt den Kommentar VOR dem Senden … in die Outbox" rot; eine neue
-// send*-Methode ohne Eintrag in eine der Listen → „jede send*-Methode ist
-// eingeordnet" rot.
+// Measured mutants (p2p-manager.ts unless named), each red:
+//   `return false;` as first statement of chatFailClosed   -> part 1, every content send
+//   `// if (await this.chatFailClosed(roomId)) return false;` in sendTaskDiscussion
+//                                                         -> part 1 sendTaskDiscussion + part 2
+//   `if (false && await this.chatFailClosed(roomId)) …`   -> the same
+//   use-p2p-handlers.ts: flush picks `manager.send` for every item -> part 2
+//   use-calendar-sync-outbox.ts: savePendingMessage call commented out -> part 2
+//   a new send* method without an entry in a list        -> 'every send* method is classified'
 //
-// Läuft als:  npx tsx tests/content-send-fail-closed.smoke.mjs
+// Not driven here: askBeforeResend (the 1816 ask before resending, handed in
+// as "not asked") and the file queue (handed in as empty) — they have their
+// own runs.
+//
+// Runs as:  npx tsx tests/content-send-fail-closed.smoke.mjs
 
-import { readFileSync } from 'fs';
 
 const store = new Map();
 globalThis.localStorage = {
@@ -55,7 +65,7 @@ globalThis.dispatchEvent = () => true;
 let failed = 0;
 const ok = (cond, msg) => { if (cond) console.log(`✓ ${msg}`); else { failed++; console.error(`✗ ${msg}`); } };
 
-// ── TEIL 1: Wächter über die Einordnung aller send*-Methoden ─────────────────
+// ── PART 1: every send* method classified, and each one driven ─────────────
 
 /** Inhalt über eine 1:1-Leitung → Riegel PFLICHT. Aufrufer hält + liefert nach. */
 const CONTENT_SENDS = [
@@ -140,154 +150,232 @@ const CONTENT_WITHOUT_REPLAY = [];
 /** Bringt seinen eigenen 454cn-Riegel mit (blockt selbst auf 'ecdh'). */
 const OWN_GATE = ['sendCallSignal'];
 
-const SRC = readFileSync(new URL('../src/app/lib/p2p-manager.ts', import.meta.url), 'utf8');
+const reader = await import('./harness/source-reader.mjs');
+const { ts, parse, cut, drive, importsFor, findAll, settle } = reader;
+const MANAGER = 'src/app/lib/p2p-manager.ts';
 
-/** Rumpf einer Klassen-Methode ausschneiden (bis zur nächsten Methode). */
-function methodBody(name) {
-  const start = SRC.search(new RegExp(`\\n  async ${name}\\(`));
-  if (start < 0) return null;
-  const next = SRC.slice(start + 3).search(/\n  (async |private |\/\*\*)/);
-  return next < 0 ? SRC.slice(start) : SRC.slice(start, start + 3 + next);
-}
-
-const declared = [...SRC.matchAll(/\n {2}async (send[A-Za-z]*)\(/g)].map((m) => m[1]);
+// The public async send* methods of the class, read as the compiler sees them.
+const managerClass = findAll(parse(MANAGER), (n) => ts.isClassDeclaration(n) && n.name?.text === 'P2PManager')[0];
+const declared = (managerClass?.members ?? [])
+  .filter((m) => ts.isMethodDeclaration(m) && m.body && ts.isIdentifier(m.name) && /^send[A-Za-z]*$/.test(m.name.text)
+    && (m.modifiers ?? []).some((k) => k.kind === ts.SyntaxKind.AsyncKeyword)
+    && !(m.modifiers ?? []).some((k) => k.kind === ts.SyntaxKind.PrivateKeyword || k.kind === ts.SyntaxKind.ProtectedKeyword))
+  .map((m) => m.name.text);
+ok(declared.length > 40, `stage: the public send* methods are read from the class (${declared.length})`);
 const classified = new Set([...CONTENT_SENDS, ...CONTROL_SENDS, ...CONTENT_WITHOUT_REPLAY, ...OWN_GATE]);
 
 const unclassified = declared.filter((n) => !classified.has(n));
 ok(unclassified.length === 0,
-  `jede send*-Methode ist eingeordnet (nicht eingeordnet: ${unclassified.join(', ') || '—'})`);
+  `every send* method is classified (not classified: ${unclassified.join(', ') || '—'})`);
 
 const missingInSource = [...classified].filter((n) => !declared.includes(n));
 ok(missingInSource.length === 0,
-  `keine Karteileiche in den Listen (nicht mehr im Code: ${missingInSource.join(', ') || '—'})`);
+  `no dead entry in the lists (no longer in the code: ${missingInSource.join(', ') || '—'})`);
 
-for (const name of CONTENT_SENDS) {
-  const body = methodBody(name);
-  ok(!!body && /chatFailClosed\(/.test(body), `${name}: Inhalts-Send hat den fail-closed-Riegel`);
-}
-for (const name of [...CONTROL_SENDS, ...CONTENT_WITHOUT_REPLAY]) {
-  const body = methodBody(name);
-  ok(!!body && !/chatFailClosed\(/.test(body), `${name}: Steuer-/Ohne-Nachlieferung-Send ohne Riegel`);
-}
-for (const name of OWN_GATE) {
-  const body = methodBody(name);
-  ok(!!body && /454cn/.test(body), `${name}: eigener 454cn-Riegel vorhanden`);
-}
+const { P2PManager, SEND_WAY_KINDS } = await import('../src/app/lib/p2p-manager.ts');
+const { resendFromQueue } = await import('../src/app/lib/delivery-resend.ts');
+const { deriveRoomId } = await import('../src/app/auth/share.ts');
 
-// Der Halte-/Nachliefer-Weg des Kommentars steht im echten Code — Teil 2 unten
-// spiegelt ihn nur. Fällt er dort weg, ist der Riegel ein stiller Verlust, ohne
-// dass der Nachbau es merken würde: darum hier gegen die Quelle geprüft.
-const SENDER_SRC = readFileSync(new URL('../src/app/hooks/use-calendar-sync-outbox.ts', import.meta.url), 'utf8');
-const FLUSH_SRC = readFileSync(new URL('../src/app/hooks/use-p2p-handlers.ts', import.meta.url), 'utf8');
-const senderFn = SENDER_SRC.slice(
-  SENDER_SRC.indexOf('const onSendTaskDiscussion'),
-  SENDER_SRC.indexOf('const onSendBookingRelay'),
-);
-ok(/savePendingMessage\(\s*roomId,\s*detail\.msgId/.test(senderFn) && /relatedTaskId:\s*detail\.relatedTaskId/.test(senderFn),
-  'onSendTaskDiscussion legt den Kommentar VOR dem Senden mit Container-Bezug in die Outbox');
-// Seit 1825d steht der Aufruf im Rueckruf der Nachsende-Tuer (`resendFromQueue`)
-// und darum ohne eigenes `await` — gefragt wird nach der Weiche, nicht danach.
-ok(/item\.relatedTaskId\s*\n?\s*\?\s*(?:await\s+)?manager\.sendTaskDiscussion\(/.test(FLUSH_SRC),
-  'flushPending schickt einen wartenden Kommentar als task_discussion nach');
+const ME = 'geraet-ich-00000000000000';
+const PEER = 'geraet-peer-0000000000000';
+const ROOM = deriveRoomId(ME, PEER);
+// 1817: the text queue lives in the travelling pot and is kept per TARGET
+// device — this device has to know who it is.
+localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: ME, keyType: 'jwk' }));
 
-// Dasselbe für den zuletzt hinzugekommenen Riegel (`sendEdit`): sein Halte-Weg
-// ist die Bearbeiten-Outbox. Fällt der Flush weg, wäre der Riegel ein stiller
-// Verlust — die Gegenseite behielte für immer den alten Text. Der Ablauf im
-// Ganzen steht in tests/edit-pending-outbox.smoke.mjs.
-ok(/removeEditPending\(roomId, item\.msgId\)/.test(FLUSH_SRC),
-  'flushPendingEdit reicht einen zurückgehaltenen Bearbeiten-Text nach');
-ok(CONTENT_WITHOUT_REPLAY.length === 0,
-  'kein Inhalts-Send ohne Nachliefer-Weg mehr (die Ausnahme-Liste ist leer)');
-
-// ── TEIL 2: Der zurückgehaltene Kommentar kommt nach dem Konvergieren an ─────
-
-const { savePendingMessage, loadPendingMessages, removePendingMessages } =
-  await import('../src/app/lib/chats.ts');
-const { recordContactSend, markPacketSent, packetKey, wasRecentlySent } =
-  await import('../src/app/lib/contact-delivery.ts');
-
-const ROOM = 'devA:devB';
-// 1817: Die Text-Warteschlange liegt im reisenden Topf und wird je ZIEL-GERAET
-// gefuehrt — dafuer muss dieses Geraet wissen, wer es ist. Vorher lag sie unter
-// dem rohen Raum-Namen und kam ohne Identitaet aus.
-localStorage.setItem('aregoland_identity', JSON.stringify({ deviceId: 'devA', keyType: 'jwk' }));
-
-/** Leitung: `verified: false` = frische ECDH-Leitung → der Riegel greift. */
-function makeManager(line) {
-  return {
-    calls: [],
-    async sendTaskDiscussion(roomId, text, msgId, relatedTaskId, relatedTaskTitle) {
-      this.calls.push({ fn: 'sendTaskDiscussion', roomId, msgId, text, relatedTaskId, relatedTaskTitle });
-      return line.verified;
-    },
-    async send(roomId, text, msgId) {
-      this.calls.push({ fn: 'send', roomId, msgId, text });
-      return line.verified;
-    },
+/**
+ * The real P2PManager with one line to PEER over a channel that records every
+ * frame. 'ecdh' = a fresh line with only the server-brokered key (unverified),
+ * 'signal' = the verified Signal line. Encryption is the identity (the channel
+ * is fake anyway), so a frame reads as its JSON.
+ */
+function lineManager(security) {
+  const m = new P2PManager();
+  const frames = [];
+  const conn = {
+    roomId: ROOM, pc: null,
+    sessionKey: {},
+    signalSession: security === 'signal' ? { verified: true } : null,
+    peerDeliveryCapable: true, peerHaveCapable: true,
+    channel: { readyState: 'open', bufferedAmount: 0, send: (x) => frames.push(String(x)), addEventListener() {}, removeEventListener() {} },
   };
+  m.conns.set(ROOM, conn);
+  m.encryptForConn = async (_c, plain) => plain;
+  m.encryptForRelay = async (_c, plain) => plain;
+  return { m, frames, conn };
 }
 
-/** Spiegelt onSendTaskDiscussion (use-calendar-sync-outbox.ts). */
-async function sendComment(manager, msgId, text, taskId, title) {
-  savePendingMessage(ROOM, msgId, text, undefined, { relatedTaskId: taskId, relatedTaskTitle: title });
-  recordContactSend(ROOM, 'msg', msgId);
-  const sent = await manager.sendTaskDiscussion(ROOM, text, msgId, taskId, title);
-  if (sent) markPacketSent(packetKey(ROOM, 'msg', msgId));
-  return sent;
-}
+/** Group sends take a room ticket per member; this is the row they carry. */
+const GROUP_KIND = { sendGroupText: 'group-message', sendGroupFile: 'group-file', sendGroupEvent: 'group-timeline' };
+const probe = { _t: 'probe', groupId: 'g1', eventId: 'e1', id: 'x1', taskId: 't1', listId: 'l1', momentId: 'm1', poll: {}, plan: {}, item: {}, action: 'offer' };
 
-/** Spiegelt den 1:1-Zweig von flushPending (use-p2p-handlers.ts). */
-async function flushOnce(manager) {
-  for (const item of loadPendingMessages(ROOM)) {
-    const pkey = packetKey(ROOM, 'msg', item.msgId);
-    if (wasRecentlySent(pkey)) continue;
-    const ok2 = item.relatedTaskId
-      ? await manager.sendTaskDiscussion(ROOM, item.text, item.msgId, item.relatedTaskId, item.relatedTaskTitle ?? '')
-      : await manager.send(ROOM, item.text, item.msgId);
-    if (!ok2) break;
-    markPacketSent(pkey);
+/**
+ * One call of `name` on `m`, in the shape its signature wants. A method whose
+ * row needs a room ticket gets one from the real resend door, as the app does.
+ * Returns true when the method reported success.
+ */
+async function callSend(m, name) {
+  const shape = (room) => {
+    switch (name) {
+      case 'sendFile': return m.sendFile(room, 'eA==', 'x.bin', 'application/octet-stream', 'f-1');
+      case 'sendTaskDiscussion': return m.sendTaskDiscussion(room, 'comment', 'tdm-p', 't1', 'Task');
+      case 'sendAttachment': return m.sendAttachment(room, { attachmentId: 'a1', dataUrl: 'data:x', mime: 'x', groupId: 't1', scope: 'task', senderDeviceId: ME });
+      case 'sendDeliveryHaveRequest': return m.sendDeliveryHaveRequest(room, 'p1', [{ id: 'i1', k: 'msg' }]);
+      default:
+        if (GROUP_KIND[name]) {
+          return m[name]({ evt: probe, groupId: 'g1', msgId: 'gm-1', text: 'x', fileData: 'eA==', fileName: 'x', fileMime: 'x',
+            senderDeviceId: ME, senderName: 'I', perMemberRoomIds: [{ deviceId: PEER, room }] }).then((r) => r[0]?.delivered === true);
+        }
+        return m[name](room, probe, 'g1', 'x', 'y');
+    }
+  };
+  const kinds = GROUP_KIND[name] ? [GROUP_KIND[name]] : SEND_WAY_KINDS[name];
+  try {
+    const r = kinds
+      ? await resendFromQueue({ kind: kinds[0], roomId: ROOM, receipt: null, unackedBefore: null, via: 'queue' }, shape)
+      : await shape(ROOM);
+    return r === true;
+  } catch (e) {
+    return `throws ${e?.message}`;
   }
 }
 
-// 1) Ungeprüfte Leitung: der Riegel hält den Kommentar zurück.
-const line = { verified: false };
-const manager = makeManager(line);
-const sent = await sendComment(manager, 'tdm-1', 'Mache ich morgen', 'task-7', 'Müll rausbringen');
-ok(sent === false, 'auf der ungeprüften Leitung geht der Kommentar NICHT raus');
+/** Frames `name` puts on a fresh line of the given security, and what it answered. */
+async function framesOn(security, name) {
+  const { m, frames } = lineManager(security);
+  const said = await callSend(m, name);
+  await settle();
+  return { n: frames.length, said };
+}
+
+for (const name of CONTENT_SENDS) {
+  const ecdh = await framesOn('ecdh', name);
+  const signal = await framesOn('signal', name);
+  ok(signal.n > 0 && signal.said === true,
+    `${name}: counter-probe — on the verified line the call reaches the wire (${signal.n} frame(s), answered ${signal.said})`);
+  ok(ecdh.n === 0 && ecdh.said === false,
+    `${name}: content send holds on the unverified ECDH line — no frame, answers false (${ecdh.n} frame(s), answered ${ecdh.said})`);
+}
+for (const name of [...CONTROL_SENDS, ...CONTENT_WITHOUT_REPLAY]) {
+  const ecdh = await framesOn('ecdh', name);
+  ok(ecdh.n > 0, `${name}: control send goes out on the ECDH line too, no bolt (${ecdh.n} frame(s))`);
+}
+for (const name of OWN_GATE) {
+  const ecdh = await framesOn('ecdh', name);
+  const signal = await framesOn('signal', name);
+  ok(signal.n > 0, `${name}: counter-probe — on the verified line it goes out (${signal.n} frame(s))`);
+  ok(ecdh.n === 0 && ecdh.said === false, `${name}: its own 454cn bolt blocks the ECDH line (${ecdh.n} frame(s))`);
+}
+ok(CONTENT_WITHOUT_REPLAY.length === 0,
+  'no content send without a replay path any more (the exception list is empty)');
+
+// ── PART 2: the held comment arrives after convergence — driven ─────────────
+
+const { loadPendingMessages, removePendingMessages, savePendingMessage } = await import('../src/app/lib/chats.ts');
+const { packetKey, wasRecentlySent } = await import('../src/app/lib/contact-delivery.ts');
+
+const SENDER = 'src/app/hooks/use-calendar-sync-outbox.ts';
+const HOOK = 'src/app/hooks/use-p2p-handlers.ts';
+const line = lineManager('ecdh');
+const manager = line.m;
+const upgrade = () => { line.conn.signalSession = { verified: true }; };
+const frames = () => line.frames.map((f) => { try { return JSON.parse(f); } catch { return { raw: f }; } });
+
+// The sender: onSendTaskDiscussion with its own module-level room issuer.
+const issuerCut = cut(SENDER, (n) => ts.isCallExpression(n) && ts.isVariableDeclaration(n.parent) && n.parent.name.getText() === 'beforeDoorIssuer');
+const sendCut = cut(SENDER, 'onSendTaskDiscussion');
+ok(!!issuerCut.node && !!sendCut.node, 'stage: onSendTaskDiscussion and its room issuer are cut out of the hook');
+const senderImports = await importsFor(SENDER, ['deriveRoomId', 'savePendingMessage', 'recordContactSend', 'markPacketSent', 'packetKey', 'claimSendRoomIssuer']);
+const onSendTaskDiscussion = drive(sendCut.text, {
+  ...senderImports,
+  beforeDoorIssuer: drive(issuerCut.text, senderImports, { strict: true, name: SENDER }).value,
+  myDeviceId: ME,
+  manager,
+}, { strict: true, name: SENDER }).value;
+const sendComment = (msgId, text, relatedTaskId, relatedTaskTitle) =>
+  onSendTaskDiscussion(new CustomEvent('x', { detail: { peerDeviceId: PEER, msgId, text, relatedTaskId, relatedTaskTitle } }));
+
+// The flush: flushPending with the hook's real imports. The ask-before-resend
+// round (1816) answers "not asked", the file queue is empty.
+const flushCut = cut(HOOK, 'flushPending');
+ok(!!flushCut.node, 'stage: flushPending is cut out of the hook');
+const flushNames = ['hasPendingChatClear', 'clearPendingChatClear', 'setPendingOrderDeadlines', 'loadPendingMessages', 'loadIdentity',
+  'getPeerIdFromRoomId', 'loadOrders', 'tryingEnded', 'forgetContactSend', 'mayIDeliver', 'takeBrakeTurn', 'loadGroupMembers',
+  'endPendingMessageTrying', 'packetKey', 'wasRecentlySent', 'markPacketSent', 'clearedByFor', 'resendFromQueue', 'ownShareableName',
+  'groupWireMeta', 'unmarkPacketSent', 'bumpPendingMessageAttempts', 'quietAfterFor', 'removePendingMessages', 'logDiag', 'shortId',
+  'endPendingFileTrying', 'bumpPendingFileAttempts', 'removePendingFiles', 'updateMessagesStatus'];
+const flushPending = drive(flushCut.text, {
+  ...(await importsFor(HOOK, flushNames)),
+  manager,
+  flushingRooms: new Set(),
+  askBeforeResend: async () => null,
+  setPendingFileDeadlines: async () => {},
+  loadPendingFiles: async () => [],
+  pendingFileSource: async () => null,
+  markiereKreisWegVonMir: () => {},
+  activeChatDataRef: { current: null },
+  activeChatStatusRef: { current: null },
+}, { strict: true, name: HOOK }).value;
+const flushOnce = async () => { await flushPending(ROOM); await settle(); };
+
+// 1) Unverified line: the bolt holds the comment back.
+await sendComment('tdm-1', 'Mache ich morgen', 'task-7', 'Müll rausbringen');
+await settle();
+ok(line.frames.length === 0, `on the unverified line the comment does NOT go out (${line.frames.length} frame(s))`);
 
 const queued = loadPendingMessages(ROOM);
-ok(queued.length === 1 && queued[0].msgId === 'tdm-1', 'er wartet in der Chat-Outbox (kein stiller Verlust)');
-ok(queued[0].relatedTaskId === 'task-7' && queued[0].relatedTaskTitle === 'Müll rausbringen',
-  'der Container-Bezug wartet mit (sonst käme er ohne Aufgaben-Pille an)');
+ok(queued.length === 1 && queued[0].msgId === 'tdm-1', 'it waits in the chat outbox (no silent loss)');
+ok(queued[0]?.relatedTaskId === 'task-7' && queued[0]?.relatedTaskTitle === 'Müll rausbringen',
+  'the container reference waits with it (else it would arrive without its task pill)');
 ok(!wasRecentlySent(packetKey(ROOM, 'msg', 'tdm-1')),
-  'die Resend-Drossel steht NICHT (ein Fehlschlag darf nicht als gesendet gelten)');
+  'the resend throttle is NOT set (a failure must not count as sent)');
 
-// 2) Ein Flush auf der immer noch ungeprüften Leitung ändert nichts.
-await flushOnce(manager);
-ok(loadPendingMessages(ROOM).length === 1, 'Flush vor dem Konvergieren lässt ihn in der Outbox');
+// 2) A flush on the still unverified line changes nothing.
+await flushOnce();
+ok(line.frames.length === 0 && loadPendingMessages(ROOM).length === 1,
+  `a flush before convergence leaves it in the outbox and sends nothing (${line.frames.length} frame(s))`);
 
-// 3) Nach dem Hochstufen auf Signal geht er als task_discussion MIT Bezug raus.
-line.verified = true;
-manager.calls.length = 0;
-await flushOnce(manager);
-const out = manager.calls;
-ok(out.length === 1 && out[0].fn === 'sendTaskDiscussion',
-  'nach dem Konvergieren geht er als task_discussion nach (nicht als nackter Text)');
-ok(out[0].relatedTaskId === 'task-7' && out[0].text === 'Mache ich morgen',
-  'Text UND Container-Bezug kommen unverändert an');
+// 3) After the upgrade to Signal it goes out as task_discussion WITH its reference.
+upgrade();
+await flushOnce();
+const out = frames();
+ok(out.length === 1 && out[0].id === 'tdm-1',
+  `counter-probe: after convergence the flush puts the comment on the line (${out.length} frame(s))`);
+ok(out[0]?.relatedTaskId === 'task-7' && out[0]?.relatedTaskTitle === 'Müll rausbringen' && out[0]?.text === 'Mache ich morgen',
+  'after convergence it goes out as task_discussion: text AND container reference unchanged (not bare text)');
 
-// 4) Die Empfangs-Quittung räumt ihn; danach geht nichts erneut raus.
+// 4) The receipt clears it; after that nothing goes out again.
 removePendingMessages(ROOM, ['tdm-1']);
-manager.calls.length = 0;
-await flushOnce(manager);
-ok(manager.calls.length === 0, 'quittiert = aus der Outbox, kein Doppel-Versand');
+line.frames.length = 0;
+await flushOnce();
+ok(line.frames.length === 0, 'receipted = out of the outbox, no double send');
 
-// 5) Keine Regression: normaler Text ohne Container-Bezug geht weiter über send().
+// 5) No regression: plain text without a container reference goes via send().
 savePendingMessage(ROOM, 'msg-2', 'Hallo');
-manager.calls.length = 0;
-await flushOnce(manager);
-ok(manager.calls.length === 1 && manager.calls[0].fn === 'send',
-  'normaler 1:1-Text geht unverändert über send()');
+await flushOnce();
+const plain = frames();
+ok(plain.length === 1 && plain[0].id === 'msg-2' && plain[0].text === 'Hallo' && !('relatedTaskId' in plain[0]),
+  'a plain 1:1 text goes out unchanged over send()');
 
-console.log(failed === 0 ? '\nAlle Prüfungen grün.' : `\n${failed} Prüfung(en) rot.`);
+// 6) The edit bolt's hold path: flushPendingEdit, driven.
+{
+  const { addEditPending, loadEditPending } = await import('../src/app/lib/edit-pending.ts');
+  const editCut = cut(HOOK, 'flushPendingEdit');
+  ok(!!editCut.node, 'stage: flushPendingEdit is cut out of the hook');
+  const ed = lineManager('ecdh');
+  const flushPendingEdit = drive(editCut.text, {
+    ...(await importsFor(HOOK, ['loadEditPending', 'removeEditPending'])),
+    manager: ed.m,
+  }, { strict: true, name: HOOK }).value;
+  addEditPending(ROOM, 'msg-e', 'neuer Text');
+  await flushPendingEdit(ROOM);
+  ok(ed.frames.length === 0 && loadEditPending(ROOM).length === 1,
+    'an edit held on the ECDH line stays in the edit outbox');
+  ed.conn.signalSession = { verified: true };
+  await flushPendingEdit(ROOM);
+  ok(ed.frames.length === 1 && loadEditPending(ROOM).length === 0,
+    'flushPendingEdit hands a held edit text on after convergence and then clears it');
+}
+
+console.log(failed === 0 ? '\nAll checks green.' : `\n${failed} check(s) red.`);
 process.exit(failed === 0 ? 0 : 1);

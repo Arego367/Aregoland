@@ -1,26 +1,29 @@
-// Der schlanke Umschlag am Datenkanal (Deckblatt 1835, Card 0.70).
+// The slim envelope on the data channel (cover sheet 1835, Card 0.70).
 //
-// Was ein Foto auf der Leitung kostet, misst `tests/wire-envelope.spec.ts` an
-// zwei echten Geräten. Hier steht, was dort nur eine Stichprobe waere: dass das
-// Format selbst VERLUSTFREI ist — fuer jede Zeichenkette, nicht nur fuer ein Foto.
+// What a photo costs on the line is measured by `tests/wire-envelope.spec.ts`
+// between two real devices. Here stands what would only be a sample there: that
+// the format itself is LOSSLESS — for every string, not only for a photo.
 //
-// WAS DIESER LAUF PRUEFT:
+// WHAT THIS RUN CHECKS:
 //
-//  1) RUNDLAUF, ZEICHEN FUER ZEICHEN. `unpackPlaintext(packPlaintext(t, typ))`
-//     gibt genau `t` und `typ` zurueck — ueber viele erzeugte Eingaben (JSON mit
-//     Base64-Feldern jeder Laenge, Daten-URLs, Umlaute, Emoji, Steuerzeichen)
-//     und die Grenzfaelle, an denen eine Strecken-Suche falsch schneiden kann:
-//     Laengen um die Schwelle, `=`/`==`, Base64, das beim Rueckweg ANDERS
-//     herauskaeme (nicht-kanonische Fuellbits), ein JSON-Escape direkt vor einer
-//     Strecke (`\n` + Base64 — das `n` gehoert zum Alphabet), und eine einzelne
-//     Haelfte eines UTF-16-Zeichenpaars, die UTF-8 nicht tragen kann.
-//  2) ES WIRD WIRKLICH GESPART. Ein Datei-Stueck (14 000 Base64-Zeichen im JSON)
-//     wird zu seinen 10 500 Bytes plus Kopf, nicht zu 14 000.
-//  3) KURZES BLEIBT TEXT. Unter der Schwelle wird nichts umgepackt.
-//  4) KAPUTTES WIRD ABGEWIESEN, nicht still gedeutet: abgeschnittener Klartext,
-//     unbekannte Abschnitt-Art, unbekannte Rahmen-Fassung, zu kurzer Rahmen.
+//  1) ROUND TRIP, CHARACTER FOR CHARACTER. `unpackPlaintext(packPlaintext(t, type))`
+//     gives back exactly `t` and `type` — over many generated inputs (JSON with
+//     base64 fields of every length, data URLs, umlauts, emoji, control
+//     characters) and the edge cases where a run search can cut wrongly:
+//     lengths around the threshold, `=`/`==`, base64 that would come back
+//     DIFFERENTLY (non-canonical fill bits), a JSON escape right before a run
+//     (`\n` + base64 — the `n` belongs to the alphabet), and a lone half of a
+//     UTF-16 pair, which UTF-8 cannot carry.
+//  2) IT REALLY SAVES. A file chunk (14 000 base64 characters in JSON) becomes
+//     its 10 500 bytes plus header, not 14 000.
+//  3) SHORT STAYS TEXT. Below the threshold nothing is repacked.
+//  3b) The threshold is pinned as a number (2373c): runs of 64 characters and
+//      more travel as bytes, shorter ones stay text — measured on the packing,
+//      not read from the module's own constant.
+//  4) BROKEN INPUT IS REJECTED, not silently interpreted: truncated plaintext,
+//     unknown section kind, unknown frame version, too short a frame.
 //
-// Laeuft als:  npx tsx tests/wire-frame.smoke.mjs
+// Run as:  npx tsx tests/wire-frame.smoke.mjs
 import assert from 'node:assert/strict';
 import {
   BASE64_RUN_MIN,
@@ -151,6 +154,30 @@ console.log('── 3. Kurzes bleibt Text ──');
   // Drei Zeichen zu viel: die ersten reisen als Bytes, der Rest als Text.
   const mitRest = packPlaintext('A'.repeat(BASE64_RUN_MIN + 3));
   ok(mitRest.length === 1 + abschnitt((BASE64_RUN_MIN / 4) * 3) + abschnitt(3), 'eine Strecke mit Rest: gekuerzt, der Rest bleibt Text');
+}
+
+// ── 3b. The threshold itself, in absolute numbers (2373c) ──────────────────
+// Every check above reads `BASE64_RUN_MIN` from the module, so they move WITH
+// it: raised to 128, runs of 64-127 characters silently travel as text again
+// and 0/3 of this run went red. The contract is the number the module's own
+// comment argues for — a run of 64 characters saves 16 bytes, shorter ids and
+// keys stay text — so it is pinned here as a value, measured on the packing.
+console.log('── 3b. The threshold, pinned ──');
+{
+  const section = (n) => 1 + (n < 128 ? 1 : n < 16384 ? 2 : 3) + n;
+  const PINNED = 64;
+  let asBytes = 0;
+  let asText = 0;
+  for (let n = PINNED; n < 2 * PINNED; n++) {
+    const rest = n % 4;
+    const want = 1 + section((n - rest) / 4 * 3) + (rest ? section(rest) : 0);
+    if (packPlaintext('A'.repeat(n)).length === want) asBytes++;
+  }
+  ok(asBytes === PINNED, `runs of ${PINNED}-${2 * PINNED - 1} characters travel as bytes (${asBytes}/${PINNED})`);
+  for (let n = 16; n < PINNED; n++) {
+    if (packPlaintext('A'.repeat(n)).length === 1 + section(n)) asText++;
+  }
+  ok(asText === PINNED - 16, `runs of 16-${PINNED - 1} characters stay text (${asText}/${PINNED - 16})`);
 }
 
 // ── 4. Kaputtes wird abgewiesen ─────────────────────────────────────────────

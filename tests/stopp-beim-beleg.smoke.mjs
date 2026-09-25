@@ -1,49 +1,47 @@
-// Der Halt beim ersten Beleg (1818, Card 0.81 — P16, P5, P14, S10, A13, A20).
+// The hold at the first proof (1818, Card 0.81 — P16, P5, P14, S10, A13, A20).
 //
-// WAS ER MISST. Der Absender hoert auf zu senden, sobald EIN Geraet des
-// Empfaengers belegt hat; die uebrigen Geraete DESSELBEN Menschen bekommen es
-// ueber dessen eigenen Abgleich. Gespart sind damit die N-1 Paar-Raeume samt
-// Sitzungs-Aufbau am Geraet des Absenders — nicht Bytes im Netz: der Spiegel des
-// empfangenden Geraets lief ohnehin, jedes weitere Geraet bekam den Text bisher
-// ZWEIMAL und warf das zweite an der Entdopplung weg.
+// WHAT IT MEASURES. The sender stops sending as soon as ONE device of the
+// recipient has given proof; the other devices of the SAME person get it via
+// that person's own sync. Saved are the N-1 pair rooms including session
+// setup on the sender's device — not bytes on the network: the mirror of the
+// receiving device ran anyway, every further device got the text TWICE so far
+// and dropped the second at deduplication.
 //
-// DIE ZUSICHERUNGEN, die dieser Lauf haelt und die sonst niemand haelt:
+// THE ASSURANCES this run holds and nobody else holds:
 //
-//   1. **Die Spalte passt zu zwei ANDEREN Spalten derselben Zeile.** Ein „ja"
-//      ist nur zulaessig, wo `targets: anchor-fanout` (die Ziel-Liste ist EIN
-//      Mensch) UND der Spiegel die Sache GANZ traegt (`pot` + `payload: full`).
-//      Der Uebersetzer erzwingt, dass die Spalte DASTEHT; dass ihr Ja zu den
-//      Nachbarspalten passt, ist eine Beziehung zwischen Feldern und kann er
-//      nicht. Genau dafuer steht dieser Abschnitt.
-//   2. **Zurueckgehalten heisst: nichts angestossen, nichts gesendet, nichts
-//      geweckt — aber VORGEMERKT.** Die letzte Haelfte ist die wichtige: stuerbe
-//      die App mitten im Halt, laege die Sendung noch da (**P16**).
-//   3. **Mit Beleg faellt der Eintrag weg — und zwar in BEIDEN Toepfen.**
-//      Warteschlange UND Sende-Historie. Bleibt einer stehen, schickt ihn der
-//      naechste Flush bzw. der Delta-Nachlieferer doch noch hinaus; der Halt
-//      waere dann kein Halt, sondern eine Verzoegerung.
-//   4. **Ohne Beleg faellt er auf den heutigen Zustand zurueck** — Leitung
-//      anstossen, senden, bei Fehlschlag wecken. Kein Verlust, keine eigene
-//      Entscheidung (**S10**).
-//   5. **Der Halt geht NIE ueber Menschen hinweg.** Zwei Anker, zwei Menschen:
-//      jeder bekommt seine Sendung; gehalten werden nur Geschwister-Geraete.
-//      Das ist die Bedingung, ohne die der Halt gefaehrlich waere — bei
-//      `anchor-only`/`person-devices` liesse er Empfaenger aus, nicht
-//      Zweitgeraete.
-//   6. **Ohne die Griffe kein Halt, und kein stilles Ja.** Ein Draht ohne
-//      `awaitSpread` faechert auf wie bisher, und `heldDeviceIds` bleibt leer.
-//   7. **Die zweite Haelfte der Aussage ist gemessen, nicht angenommen.** „Von
-//      hier geht es weiter" ist FALSCH, wenn der Topf nicht angemeldet ist oder
-//      der Mensch „Bleibt nur auf diesem Geraet" gesetzt hat — beides am echten
-//      Verteiler gefahren, nicht am Nachbau.
-//   8. **Die Quittung mit Aussage geht nur an eine Gegenseite, die sie angesagt
-//      hat** (Quelltext-Halt: der Manager ist von hier nicht fahrbar). Ein
-//      aelterer Absender liest `Array.isArray` und verwuerfe ein Objekt still —
-//      danach raeumte er seinen Warteschlangen-Eintrag nie (**P16**).
+//   1. **The column fits two OTHER columns of the same row.** A "yes" is only
+//      allowed where `targets: anchor-fanout` (the target list is ONE person)
+//      AND the mirror carries the thing WHOLE (`pot` + `payload: full`). The
+//      translator enforces that the column IS THERE; that its yes fits the
+//      neighbouring columns is a relation between fields, which it cannot.
+//      That is what this section is for.
+//   2. **Held back means: nothing nudged, nothing sent, nothing woken — but
+//      NOTED.** The last half is the important one: were the app to die in the
+//      middle of the hold, the send would still be there (**P16**).
+//   3. **With proof the entry goes — in BOTH pots.** Queue AND send history.
+//      If one stays, the next flush or the delta rebuilder sends it out after
+//      all; the hold would then be no hold but a delay.
+//   4. **Without proof it falls back to today's state** — nudge the line, send,
+//      wake on failure. No loss, no decision of its own (**S10**).
+//   5. **The hold NEVER spans people.** Two anchors, two people: each gets
+//      their send; only sibling devices are held. That is the condition
+//      without which the hold would be dangerous — with
+//      `anchor-only`/`person-devices` it would leave out recipients, not
+//      second devices.
+//   6. **Without the handles no hold, and no silent yes.** A wire without
+//      `awaitSpread` fans out as before, and `heldDeviceIds` stays empty.
+//   7. **The second half of the statement is measured, not assumed.** "From
+//      here it goes on" is FALSE when the pot is not registered or the person
+//      has set "Stays on this device only" — both driven on the real
+//      distributor, not on a replica.
+//   8. **The ack with a statement only goes to a peer that announced it.**
+//      Driven since 2373c: `sendDeliveryAck` and the `msg_ack` receive branch
+//      are cut out of the manager and run. An older sender reads
+//      `Array.isArray` and would silently drop an object — after that it would
+//      never clear its queue entry (**P16**).
 //
-// Laeuft als:  npx tsx tests/stopp-beim-beleg.smoke.mjs
+// Run as:  npx tsx tests/stopp-beim-beleg.smoke.mjs
 import { webcrypto } from "node:crypto";
-import { readFileSync } from "node:fs";
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const store = new Map();
@@ -358,21 +356,61 @@ const nachlieferung = (peer) =>
      "Gegenprobe: beim Anker liegt sie weiter, bis seine Quittung kommt");
 }
 
-// ── Abschnitt 9: Quelltext-Halt an der Quittung ──────────────────────────────
+// ── Section 9: the ack shape, driven ─────────────────────────────────────────
 //
-// Der Manager ist von hier nicht fahrbar (WebRTC, Kanaele, Sitzungen) — darum
-// zwei Halte am Quelltext, dieselbe Form wie in `kreis-haltbarkeit.smoke.mjs`
-// (**A13**). Gelesen mit `readFileSync`, NICHT mit einer baumweiten Suche: ein
-// NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
+// The manager as a whole does not run from here (WebRTC, channels, sessions).
+// Its two ack pieces do (2373c): `sendDeliveryAck` and the `msg_ack` receive
+// branch are cut out of `p2p-manager.ts` and run against a stand-in `this`
+// that records what reaches the wire and what reaches `takeReceipts`. Before,
+// this section was a regex over the raw file — a line forcing
+// `peerSpreadAckCapable = true` in front of the switch kept the wording and the
+// run green, and every older peer would have got an object ack it discards.
 {
-  const src = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
-  const ack = src.slice(src.indexOf("private async sendDeliveryAck"));
-  const rumpf = ack.slice(0, ack.indexOf("\n  }"));
-  ok(/peerSpreadAckCapable === true/.test(rumpf) && /JSON\.stringify\(msgIds\)/.test(rumpf),
-     "die Quittung traegt ihre Aussage nur gegen eine Gegenseite, die sie angesagt hat");
-  const empfang = src.slice(src.indexOf("msg.t === 'msg_ack'"));
-  ok(/Array\.isArray\(roh\)/.test(empfang.slice(0, 1200)),
-     "und die blanke Kennungs-Liste bleibt lesbar — sonst raeumte ein aelterer Absender nie");
+  const { ts, cut, drive } = await import("./harness/source-reader.mjs");
+  const P2P = "src/app/lib/p2p-manager.ts";
+  const send = cut(P2P, "sendDeliveryAck");
+  ok(!!send.text, "anchor: sendDeliveryAck is found in the manager");
+  const sendAck = drive(send.text, {}, { strict: true, name: P2P }).value;
+  /** One ack as it would leave for a peer with the given capability. */
+  const ackFor = async (capable, spreads = true) => {
+    const bodies = [];
+    const c = { peerSpreadAckCapable: capable, channel: { send: (x) => bodies.push(["wire", x]) } };
+    const self = {
+      conns: new Map([["r9", c]]),
+      isEncryptionReady: (conn) => conn === c,
+      chatMirrorSpreads: async () => spreads,
+      encryptForConn: async (_c, body, tag) => { bodies.push([tag, body]); return `enc:${body}`; },
+    };
+    await sendAck.call(self, "r9", ["m1", "m2"]);
+    const plain = bodies.find(([t]) => t === "msg_ack")?.[1];
+    return { plain, onWire: bodies.some(([t, x]) => t === "wire" && x === `enc:${plain}`) };
+  };
+  const neu = await ackFor(true);
+  ok(neu.onWire && JSON.stringify(JSON.parse(neu.plain)) === JSON.stringify({ ids: ["m1", "m2"], spreads: true }),
+     "counter-probe: a peer that announced the shape gets the ack WITH its statement (the driven path runs)");
+  const alt = await ackFor(undefined);
+  ok(alt.onWire && alt.plain === JSON.stringify(["m1", "m2"]),
+     "an older peer (capability never announced) gets the bare id list, character for character");
+  const nein = await ackFor(false);
+  ok(nein.onWire && nein.plain === JSON.stringify(["m1", "m2"]),
+     "a peer that announced NO capability gets the bare id list as well");
+
+  const branch = cut(P2P, (n) => ts.isIfStatement(n) && n.expression.getText() === "msg.t === 'msg_ack'");
+  ok(!!branch.node, "anchor: the msg_ack receive branch is found in the manager");
+  const receive = branch.node
+    ? drive(`async function (text, c) ${branch.node.thenStatement.getText(branch.sf)}`, {}, { strict: true, name: P2P }).value
+    : null;
+  const taken = async (text) => {
+    const got = [];
+    await receive?.call({ takeReceipts: async (...a) => { got.push(a); } }, text, { roomId: "r9" });
+    return got;
+  };
+  const altGelesen = await taken(JSON.stringify(["m1"]));
+  ok(altGelesen.length === 1 && altGelesen[0][1].join() === "m1" && altGelesen[0][4] === false,
+     "the bare id list stays readable and clears — without statement (otherwise an older sender never cleared)");
+  const neuGelesen = await taken(JSON.stringify({ ids: ["m1"], spreads: true }));
+  ok(neuGelesen.length === 1 && neuGelesen[0][1].join() === "m1" && neuGelesen[0][4] === true,
+     "the object ack clears too and carries its statement");
 }
 
 console.log(failed === 0 ? "\nALLES GRUEN" : `\n${failed} FEHLER`);

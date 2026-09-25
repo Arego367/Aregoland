@@ -37,10 +37,11 @@
 //     der den Eintrag nach gelungenem Senden wieder wegnimmt. Das tut seit 1758
 //     die Tuer selbst (`unpark`).
 //
-//  D) DASS DIE QUITTUNG WIRKLICH EXISTIERT (Abschnitt 4). Die Kreis-Zeile auf
-//     `clearedBy: "ack"` zu stellen, waere ohne einen Empfangs-Zweig, der etwas
-//     zurueckechot, eine Warteschlange, die nie leer wird — gemessen 1758a:
-//     `group_msg` echote gar nichts. Quelltext-Halt, kein Draht.
+//  D) THAT THE RECEIPT REALLY EXISTS (section 4). Setting the circle row to
+//     `clearedBy: "ack"` would, without a receive branch that echoes
+//     something back, be a queue that never empties — measured 1758a:
+//     `group_msg` echoed nothing at all. Since 2373c the receive branches are
+//     cut out of `p2p-manager.ts` and driven with a recording manager; no wire.
 //
 //  E) DASS DER HAKEN DAS EIGENE GERAET MEINT (Abschnitt 5). Ein Kreis-Text an
 //     fuenf Mitglieder hat fuenf Eintraege. Der Haken springt erst um, wenn
@@ -49,10 +50,10 @@
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
-//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene. Dass wirklich etwas
-//    beim zweiten Geraet ankommt, ist hier nicht gefahren; dass der Empfaenger
-//    die Quittung zurueckechot, steht als Quelltext-Halt in Abschnitt 4 und
-//    nicht als gefahrene Runde.
+//  * NO WIRE. Everything here is store and module level. That something really
+//    arrives at the second device is not driven here; that the receiver echoes
+//    the receipt is driven per receive branch (sections 4 and 6), not as a
+//    round over a wire.
 //  * ER SAGT NICHTS UEBER DIE SECHS KREIS-BEREICHE EINZELN. Sie teilen sich die
 //    Zeile `group-area`; dass jeder von ihnen sein `unpark` verdrahtet hat,
 //    misst Abschnitt 3 am Quelltext, nicht je Bereich gefahren.
@@ -120,6 +121,18 @@
 //                        -> hier 1 ROT („zehn Zweige … echoen", nennt group_event)
 //   T2  der Versand-Mantel in `App.tsx` merkt nicht mehr vor (`park: () => false`)
 //                        -> hier 1 ROT, group-move 4 ROT, group-invite-delivery 5 ROT
+//
+//   2373c — the echo checks of sections 4 and 6 driven instead of read, 2 of 2
+//   runs each (all were GREEN under the old raw-text regex):
+//   `// ` or `if (false)` before the `group_msg` echo, or its verdict
+//   `handledGroup` -> `true`
+//                        -> hier 1 ROT (Abschnitt 4, „`group_msg` echot …")
+//   `// ` before the pinboard echo, `if (false)` before the `group_event` echo
+//                        -> hier 1 ROT („zehn Zweige … echoen", names the branch)
+//   `// ` before the echo after the last moment chunk
+//                        -> hier 1 ROT (Abschnitt 6, „Moment-Post …")
+//   `// ` before `removeCirclePendingByAckIds` in `onPacketAck`
+//                        -> hier 1 ROT (Abschnitt 6, „`pkt_ack` raeumt …")
 //
 //   M6  REINE UMBENENNUNG: `markiereKreisWegVonMir` heisst ueberall anders
 //                        -> GRUEN GEBLIEBEN, wie es sein muss. Ein Lauf, der auf
@@ -487,50 +500,108 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
 
 // ── Abschnitt 4: die Quittung, die es bis 1758 gar nicht gab ────────────────
 //
-// Quelltext-Halt. Am Fenster bis zum NAECHSTEN Zweig geschnitten, nicht auf eine
-// feste Zeichenzahl: ein zu weites Fenster reicht in den Nachbar-Zweig hinein
-// und haelt sich an dessen Echo gruen (M13-Lehre).
+// Until 2373c this was a regex over the raw manager: it asked whether the text
+// `ackWhenFiled(… 'message-ack')` stood in the branch. A `// ` in front of the
+// echo kept that text and the section green, while no receipt went out any
+// more and the sender's entries would never clear (measured 1352h).
+//
+// Now each receive branch is found through the TypeScript parser, its body is
+// CUT out and DRIVEN with a recording `this`: every `this.<handler>Cb(…)` hands
+// back a verdict token, and `this.ackWhenFiled(…)` is recorded. What is held
+// is what the branch really does: it echoes the right id, on the handler's
+// OWN verdict, over the right channel. A counter-probe per branch shows the
+// drive reached the handler, and the `file` branch (no receipt of its own)
+// shows the recorder does not see an echo everywhere.
+const MGR = "src/app/lib/p2p-manager.ts";
+const { ts: tsc, parse: parseSrc, findAll: alle, drive: fahreText, cut: schneide, code: ohneKommentare } =
+  await import("./harness/source-reader.mjs");
+const mgrSf = parseSrc(MGR);
+
+/** The then-block of the receive branch whose condition reads exactly `cond` (spaces ignored). */
+function zweigBlock(cond) {
+  const norm = (s) => s.replace(/\s+/g, "");
+  const hit = alle(mgrSf, (n) => tsc.isIfStatement(n) && norm(n.expression.getText()) === norm(cond) && tsc.isBlock(n.thenStatement))[0];
+  return hit ? hit.thenStatement : null;
+}
+
+/**
+ * Run `text` (a block, or a whole function) as a method of a recording
+ * manager. `eigenes` pre-sets fields of `this` (buffers); every other
+ * `this.x(…)` is recorded and returns a fresh verdict token.
+ */
+async function fahreAlsManager(text, scope, eigenes = {}, args = []) {
+  const spur = [];
+  const self = new Proxy(eigenes, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (k === "ackWhenFiled") return (...a) => { spur.push({ ack: a }); };
+      if (typeof k !== "string") return undefined;
+      return (...a) => { const token = { urteilVon: k }; spur.push({ cb: k, args: a, token }); return token; };
+    },
+  });
+  const fn = fahreText(text.startsWith("{") ? `async function () ${text}` : text, scope, { name: MGR }).value;
+  await fn.apply(self, args);
+  return spur;
+}
+
+/** The one echo of a run: `{ room, ids, onVerdict, via, handler }` — or null. */
+function echoIn(spur) {
+  const acks = spur.filter((e) => e.ack);
+  if (acks.length !== 1) return null;
+  const [room, ids, verdict, via] = acks[0].ack;
+  const von = spur.find((e) => e.cb && e.token === verdict);
+  return { room, ids: JSON.stringify(ids), onVerdict: !!von && /Cb$/.test(von.cb), via, handler: von?.cb };
+}
 {
-  const mgr = quelle("../src/app/lib/p2p-manager.ts");
-  const zweig = (start) => {
-    const i = mgr.indexOf(start);
-    if (i < 0) return "";
-    const rest = mgr.slice(i + start.length);
-    const j = rest.indexOf("} else if (parsed._t ===");
-    return j < 0 ? rest : rest.slice(0, j);
-  };
-  // 1844: Die Quittung steht nicht mehr als nackter Rahmen im Zweig, sondern
-  // hinter der EINEN Tuer `ackWhenFiled(… , 'message-ack')` — sie geht nur
-  // hinaus, wenn der Empfangs-Handler das Paket wirklich abgelegt hat. Der Halt
-  // fragt darum nach der Tuer: ein Zweig, der wieder blind quittierte (roher
-  // `sendDeliveryAck`-Aufruf), faellt hier durch.
-  const quittiert = (fenster) => /ackWhenFiled\([^)]*'message-ack'\)/.test(fenster);
-  ok(quittiert(zweig("parsed._t === 'group_msg'")),
-     "der Empfangs-Zweig von `group_msg` echot seine Quittung zurueck");
-  // Mit der oeffnenden Klammer gesucht: `parsed._t === 'group_file_chunk'` steht
-  // weiter oben schon einmal in der Strom-Weiche (`file_chunk || group_file_chunk`),
-  // und ein Fenster ab DORT enthielte nie ein Echo — der Halt waere fuer immer rot
-  // und zeigte auf die falsche Stelle.
-  ok(quittiert(zweig("parsed._t === 'group_file_chunk') {")),
-     "…und der gepufferte Kreis-Datei-Zweig ebenfalls");
+  const R = "a:b";
+  // group_msg — the circle text.
+  {
+    const block = zweigBlock("parsed._t === 'group_msg' && parsed.id && parsed.groupId");
+    const spur = block ? await fahreAlsManager(block.getText(), { c: { roomId: R }, parsed: { _t: "group_msg", id: "m-1", groupId: "g-1", text: "hi" }, ts: "12:00" }) : [];
+    ok(spur.some((e) => e.cb === "groupMessageCb"), "counter-probe: the driven `group_msg` branch hands the text to its handler");
+    const e = echoIn(spur);
+    ok(!!e && e.room === R && e.ids === JSON.stringify(["m-1"]) && e.onVerdict && e.via === "message-ack",
+       `der Empfangs-Zweig von \`group_msg\` echot seine Quittung zurueck (${e ? `${e.ids} via ${e.via}, on ${e.handler ?? "no handler"}'s verdict` : "no single echo"})`);
+  }
+  // group_file_chunk — the buffered circle file, last chunk.
+  {
+    const block = zweigBlock("parsed._t === 'group_file_chunk'");
+    const puffer = new Map([[`${R}|k-1`, { fileName: "a.jpg", fileMime: "image/jpeg", totalChunks: 1, chunks: [null], received: 0, roomId: R, groupId: "g-1" }]]);
+    const spur = block ? await fahreAlsManager(block.getText(), { c: { roomId: R }, parsed: { _t: "group_file_chunk", chunkId: "k-1", idx: 0, data: "QQ==" } }, { groupFileBuffers: puffer }) : [];
+    ok(spur.some((e) => e.cb === "groupMessageCb"), "counter-probe: the driven buffered circle-file branch hands the file to its handler");
+    const e = echoIn(spur);
+    ok(!!e && e.room === R && e.ids === JSON.stringify(["k-1"]) && e.onVerdict && e.via === "message-ack",
+       `…und der gepufferte Kreis-Datei-Zweig ebenfalls (${e ? `${e.ids} via ${e.via}` : "no single echo"})`);
+  }
+  // The streaming way of the circle file lives in its own method.
+  {
+    const methode = schneide(MGR, "completeStreamingFile");
+    const dateien = new Map([[`${R}|k-2`, { roomId: R, groupId: "g-1", fileName: "a.jpg", fileMime: "image/jpeg" }]]);
+    const scope = { finishIncoming: async () => ({ size: 1 }), dropIncoming: async () => {} };
+    const spur = methode.node ? await fahreAlsManager(methode.text, scope, { streamingFiles: dateien }, [{ roomId: R }, "k-2"]) : [];
+    ok(spur.some((e) => e.cb === "groupMessageCb"), "counter-probe: the driven streaming way hands the circle file to its handler");
+    const e = echoIn(spur);
+    ok(!!e && e.room === R && e.ids === JSON.stringify(["k-2"]) && e.onVerdict && e.via === "message-ack",
+       `…und der Strom-Weg der Kreis-Datei auch (der heute gefahrene) (${e ? `${e.ids} via ${e.via}` : "no single echo"})`);
+  }
 
-  // Der Strom-Weg der Kreis-Datei liegt in einer eigenen Funktion.
-  const strom = mgr.slice(mgr.indexOf("private async completeStreamingFile"));
-  const gruppenAst = strom.slice(strom.indexOf("if (entry.groupId)"), strom.indexOf("const handled = this.messageCb"));
-  ok(quittiert(gruppenAst),
-     "…und der Strom-Weg der Kreis-Datei auch (der heute gefahrene)");
-
-  // GEGENPROBE, dass dieses Muster nicht auf alles passt: ein Steuerpaket ohne
-  // Quittung schlaegt nicht an, und eine erfundene Sorte wird gar nicht gefunden.
-  ok(!quittiert(zweig("parsed._t === 'file'")),
-     "Gegenprobe: eine Sorte ohne eigene Quittung schlaegt NICHT an");
-  ok(zweig("parsed._t === 'group_erfunden'") === "",
+  // GEGENPROBE: a kind without a receipt of its own is driven the same way and
+  // does NOT echo — and an invented kind has no branch at all.
+  {
+    const block = zweigBlock("parsed._t === 'file'");
+    const spur = block ? await fahreAlsManager(block.getText(), { c: { roomId: R }, parsed: { _t: "file", fileName: "a.txt" }, ts: "12:00" }) : [];
+    ok(spur.some((e) => e.cb === "messageCb") && !spur.some((e) => e.ack),
+       "Gegenprobe: eine Sorte ohne eigene Quittung schlaegt NICHT an (driven, handler reached)");
+  }
+  ok(zweigBlock("parsed._t === 'group_erfunden'") === null,
      "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
 
   // Und der Flush glaubt nicht mehr dem eigenen Sende-Erfolg. Der Satz, den der
   // Code selbst trug („Gruppen-Fanout behaelt ‚gesendet = raus'"), ist weg —
   // gemessen wird aber nicht sein Fehlen, sondern die Zeile, die ihn ersetzt.
-  const flush = quelle("../src/app/hooks/use-p2p-handlers.ts");
+  // (2373c: read without comments, so a line that is only commented in or out
+  // does not count.)
+  const flush = ohneKommentare("src/app/hooks/use-p2p-handlers.ts");
   ok(/deliveredGroup/.test(flush),
      "Vorbedingung: der Kreis-Zweig des Flushs ist unter diesem Namen auffindbar");
   ok(!/removePendingMessages\(roomId, deliveredGroup/.test(flush),
@@ -669,30 +740,70 @@ const anfrage = { fromDeviceId: ICH, anchors: MITGLIEDER, receiptId: "m-1" };
   ok(mom.loadMomentPending(R).length === 0,
      "Gegenprobe: Post ohne Kennung lag, weil er nie hinausging — dann entfaellt der Rueckzug mit ihm");
 
-  // (8) Das Echo in allen zehn Empfangs-Zweigen — am Quelltext, je Zweig bis zum naechsten.
-  const mgr = quelle("../src/app/lib/p2p-manager.ts");
-  const zweig = (t) => {
-    const i = mgr.indexOf(`} else if (msg.t === '${t}') {`);
-    if (i < 0) return "";
-    const rest = mgr.slice(i + 10);
-    const j = rest.indexOf("} else if (msg.t ===");
-    return j < 0 ? rest : rest.slice(0, j);
+  // (8) The echo in all ten receive branches. Until 2373c a regex over the raw
+  //     text of each branch: a `// ` or an `if (false)` in front of the echo
+  //     kept its wording and the check green (measured 1352h). Now each branch
+  //     `if (msg.t === '<kind>') { … }` is cut out and DRIVEN with a real packet
+  //     through the recording manager of section 4: it must echo the packet's
+  //     `_ob` as 'door-ack', on its handler's own verdict.
+  const tuerEcho = async (t, extra = {}, eigenes = {}) => {
+    const block = zweigBlock(`msg.t === '${t}'`);
+    if (!block) return { gefunden: false, handler: false, echo: false, spur: [] };
+    const paket = { _t: t, _ob: `ob-${t}`, ...extra };
+    const spur = await fahreAlsManager(block.getText(), { c: { roomId: R }, msg: { t }, text: JSON.stringify(paket) }, eigenes);
+    const e = echoIn(spur);
+    return {
+      gefunden: true,
+      handler: spur.some((x) => x.cb && /Cb$/.test(x.cb)),
+      echo: !!e && e.room === R && e.ids === JSON.stringify([paket._ob]) && e.onVerdict && e.via === "door-ack",
+      spur,
+    };
   };
-  const tuerEcho = (f, v) => new RegExp(`if \\(${v}\\._ob\\) this\\.ackWhenFiled\\(c\\.roomId, \\[${v}\\._ob\\], filed, 'door-ack'\\)`).test(f);
-  const zweige = [["moment_revoke", "revoke"], ["moment_react", "react"], ["moment_comment", "comment"], ["pinboard_post", "pb"],
-    ["bring_list_post", "bl"], ["poll_post", "pl"], ["timetable_plan", "tp"], ["cost_item", "ci"], ["budget_item", "bi"],
-    ["group_event", "evt"]]; // 1758m: der Lebenslauf
-  const ohneEcho = zweige.filter(([t, v]) => !tuerEcho(zweig(t), v)).map(([t]) => t);
+  const zweige = ["moment_revoke", "moment_react", "moment_comment", "pinboard_post", "bring_list_post", "poll_post",
+    "timetable_plan", "cost_item", "budget_item", "group_event"]; // 1758m: der Lebenslauf
+  const ohneEcho = [];
+  const ohneHandler = [];
+  for (const t of zweige) {
+    const r = await tuerEcho(t, t === "group_event" ? { groupId: GRUPPE } : {});
+    if (!r.handler) ohneHandler.push(t);
+    if (!r.echo) ohneEcho.push(t);
+  }
+  ok(ohneHandler.length === 0, `counter-probe: each of the ten driven branches hands its packet to its handler (without: ${ohneHandler.join(", ") || "none"})`);
   ok(ohneEcho.length === 0, `zehn Zweige (Bereiche, Momente, Lebenslauf) echoen die Kennung der Tuer, erst auf das Urteil des Handlers (ohne: ${ohneEcho.join(", ") || "keiner"})`);
-  const post2 = zweig("moment_start") + zweig("moment_chunk");
-  ok(/if \(start\._ob\) this\.ackWhenFiled/.test(post2) && /if \(buf\.ob\) this\.ackWhenFiled/.test(post2),
-     "…und der Moment-Post quittiert ohne Medien sofort, mit Medien erst nach dem letzten Stueck");
-  ok(!tuerEcho(zweig("shopping_list_post"), "sl"), "Gegenprobe: die Einkaufsliste (andere Zeile) schlaegt nicht an");
+  // The moment post: without media at once; with media only after the last
+  // chunk — the id travels in the buffer the start branch fills.
+  const puffer = new Map();
+  const sofort = await tuerEcho("moment_start", { momentId: "mo-0", moment: { id: "mo-0" }, totalChunks: 0 }, { momentBuffers: new Map() });
+  const kopf = await tuerEcho("moment_start", { momentId: "mo-1", moment: { id: "mo-1" }, totalChunks: 1 }, { momentBuffers: puffer });
+  const stueckBlock = zweigBlock("msg.t === 'moment_chunk'");
+  const stueck = stueckBlock
+    ? await fahreAlsManager(stueckBlock.getText(), { c: { roomId: R }, msg: { t: "moment_chunk" }, text: JSON.stringify({ _t: "moment_chunk", momentId: "mo-1", idx: 0, data: "QQ==" }) }, { momentBuffers: puffer })
+    : [];
+  const stueckEcho = echoIn(stueck);
+  ok(sofort.echo && kopf.gefunden && !kopf.spur.some((x) => x.ack)
+     && !!stueckEcho && stueckEcho.ids === JSON.stringify(["ob-moment_start"]) && stueckEcho.onVerdict && stueckEcho.via === "door-ack",
+     "…und der Moment-Post quittiert ohne Medien sofort, mit Medien erst nach dem letzten Stueck (driven)");
+  const einkauf = await tuerEcho("shopping_list_post");
+  ok(einkauf.handler && !einkauf.spur.some((x) => x.ack),
+     "Gegenprobe: die Einkaufsliste (andere Zeile) schlaegt nicht an (driven, handler reached)");
 
-  // (9) Die Quittung erreicht die Kreis-Warteschlangen — und alle sieben.
-  const flushQ = quelle("../src/app/hooks/use-p2p-handlers.ts");
-  const ackZweig = flushQ.slice(flushQ.indexOf("manager.onPacketAck("), flushQ.indexOf("manager.onDeliveryStateRequest("));
-  ok(/removeCirclePendingByAckIds\(roomId, ackIds\)/.test(ackZweig), "`pkt_ack` raeumt die Kreis-Warteschlangen");
+  // (9) The receipt reaches the circle queues. Until 2373c a regex over the
+  //     raw hook text; now the `manager.onPacketAck` callback is cut out and
+  //     DRIVEN with the file's own `removeCirclePendingByAckIds` over a real
+  //     pinboard entry: the receipt for its id must clear it, a foreign id
+  //     must not (counter-probe).
+  frischerSpeicher();
+  const HOOK = "src/app/hooks/use-p2p-handlers.ts";
+  const { cut: schneideAus, importsFor } = await import("./harness/source-reader.mjs");
+  const ackCb = schneideAus(HOOK, { callArg: "manager.onPacketAck" });
+  const ackEcht = await importsFor(HOOK, ["removeCirclePendingByAckIds"]);
+  pin.addPinboardPending(R, eintrag("p-ack"), "ob-ack");
+  const onAck = ackCb.node ? fahreText(ackCb.text, ackEcht, { name: HOOK }).value : null;
+  try { onAck?.(R, ["ob-fremd"]); } catch (err) { console.error(err); }
+  const nachFremd = pin.loadPinboardPending(R).length;
+  try { onAck?.(R, ["ob-ack"]); } catch (err) { console.error(err); }
+  ok(!!onAck && nachFremd === 1, "counter-probe: the driven `pkt_ack` handler leaves the entry for a foreign id");
+  ok(!!onAck && pin.loadPinboardPending(R).length === 0, "`pkt_ack` raeumt die Kreis-Warteschlangen (driven)");
   const sammel = await import("../src/app/lib/circle-receipt-queues.ts");
   ok(sammel.CIRCLE_RECEIPT_QUEUES.length === 8
      && sammel.CIRCLE_RECEIPT_QUEUES.filter((q) => q.kind === "group-area").length === 6

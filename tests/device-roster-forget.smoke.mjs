@@ -44,7 +44,7 @@ globalThis.dispatchEvent = () => true;
 globalThis.Event = class { constructor(type) { this.type = type; } };
 globalThis.CustomEvent = globalThis.Event;
 
-import { readFileSync } from 'fs';
+import { cut, drive, spy, settle } from './harness/source-reader.mjs';
 import { getAccountRoster, getShareUpdatedAt, forgetAccountDevice } from '../src/app/lib/account-devices.ts';
 
 const ROSTER = 'aregoland_account_devices';
@@ -57,7 +57,6 @@ function ok(cond, msg) {
   if (cond) console.log(`  ok  ${msg}`);
   else { failed++; console.error(`  FEHLER  ${msg}`); }
 }
-const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
 /** Konto mit drei Geräten aufsetzen: dieses hier, ein Geschwister, ein zu entfernendes. */
 function setup() {
@@ -139,21 +138,44 @@ const ids = () => getAccountRoster().map((d) => d.deviceId).sort();
   ok(ids().length === 3, 'die Liste ist unverändert');
 }
 
-// ── 6. Das Entfernen in der Oberfläche ruft es auch wirklich ─────────────────
-// Die Zeilen oben messen die Funktion. Ob der Entfernen-Weg sie benutzt, ist eine
-// Frage an den Quelltext — ausdrücklich GELESEN, nicht gefahren. Eng geprüft: der
-// Aufruf steht INNERHALB von `removeOtherDevice` und NACH dem Ablösen; davor wäre
-// er wirkungslos, wenn das Ablösen fehlschlägt und die Funktion vorher aussteigt.
+// ── 6. The remove path in the UI really calls it ─────────────────────────────
+// The lines above measure the function. Whether the remove path uses it is
+// measured by DRIVING the real `removeOtherDevice`, cut out of
+// CloudDeviceBackupTab.tsx (2373c): the real `forgetAccountDevice` runs behind a
+// spy, and the roster is read afterwards. A commented-out call, an `if (false)`
+// around it or a local shadow of the name keeps the wording and turns this red.
+// Held narrowly: the call comes AFTER the unlink; when the unlink fails, the
+// function leaves before it and the device stays (it is still linked).
 {
-  const tab = read('src/app/components/settings/CloudDeviceBackupTab.tsx');
-  const fn = tab.slice(tab.indexOf('const removeOtherDevice ='));
-  const body = fn.slice(0, fn.indexOf('\n  };'));
-  ok(!!body && body.length < 2000, 'removeOtherDevice ist gefunden und abgegrenzt');
-  const abloesen = body.indexOf('await unlinkDevice(');
-  const vergessen = body.indexOf('forgetAccountDevice(');
-  ok(abloesen >= 0, 'der Weg löst ab');
-  ok(vergessen >= 0, 'und nimmt das Gerät aus der geteilten Liste');
-  ok(abloesen < vergessen, 'und zwar NACH dem Ablösen, nicht davor');
+  const TAB = 'src/app/components/settings/CloudDeviceBackupTab.tsx';
+  const fn = cut(TAB, 'removeOtherDevice');
+  ok(!!fn.text, 'removeOtherDevice is found in the tab');
+  const run = async (unlink) => {
+    setup();
+    const log = [];
+    const scope = {
+      setBusyId: () => {}, setError: () => {}, setCertPromptOpen: () => {},
+      t: (k) => k, deviceLabel: (id) => id, noteDeviceRemoved: () => {},
+      refresh: async () => {},
+      reportDeviceRevoked: async () => true,
+      unlinkDevice: spy('unlinkDevice', unlink, log),
+      forgetAccountDevice: spy('forgetAccountDevice', forgetAccountDevice, log),
+      beginAccountSecretRotation: async () => ({ keyRotated: false }),
+      requiresTouchToSign: () => false, loadIdentity: () => null,
+    };
+    const { value } = drive(fn.text, scope, { log, name: TAB });
+    await value({ deviceId: WEG });
+    await settle();
+    return log.filter((e) => e.call).map((e) => e.name);
+  };
+  const calls = await run(async () => [{ deviceId: SELF }, { deviceId: BLEIBT }]);
+  ok(calls.includes('unlinkDevice'), 'counter-probe: the driven path unlinks (it really runs)');
+  ok(calls.includes('forgetAccountDevice'), 'and calls forgetAccountDevice');
+  ok(!ids().includes(WEG) && ids().includes(BLEIBT), 'and the removed device is out of the shared roster right after, the sibling stays');
+  ok(calls.indexOf('unlinkDevice') < calls.indexOf('forgetAccountDevice'), 'and that AFTER the unlink, not before');
+  const failedCalls = await run(async () => { throw new Error('server down'); });
+  ok(failedCalls.includes('unlinkDevice') && !failedCalls.includes('forgetAccountDevice') && ids().includes(WEG),
+    'a failed unlink leaves the device in the roster (the forget stands behind it)');
 }
 
 // ── 7. Eine Uhr, die zurückspringt oder steht, sperrt kein neues Gerät aus ────

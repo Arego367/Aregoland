@@ -30,9 +30,12 @@
 // WHY THIS IS READ OFF THE SOURCE and not driven: `connectToChannel` is 800
 // lines inside a 15k-line screen, reachable from node through neither an import
 // nor a render. Same line as `space-stub-state.smoke.mjs`: what is real logic is
-// driven (the cap, H7), the wiring is held down by reading the ONE file it lives
-// in — and every check is written so that DISABLING the branch turns it red, not
-// only renaming it.
+// driven (the cap, H7; and since 2373b the line's state callback, H3, taken out
+// of the parsed file and run), the wiring is held down by reading the ONE file
+// it lives in — and every check is written so that DISABLING the branch turns it
+// red, not only renaming it. Measured 2026-09-25: `// ` in front of
+// `onStateChange: (state) => setChannelLineDown(state === "down"),` turns H3 red
+// (the old count over the raw text did not see it).
 //
 // THE TRAP THIS RUN ITSELF WALKS INTO, and what is done about it: this file is a
 // `.tsx` full of German comments and German UI strings, so counting an
@@ -45,6 +48,7 @@
 // Runs as:  npx tsx tests/kanal-leitung-wiederaufbau.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { calleeName, code as stripCode, drive, findAll, isLive, parse, spy, ts } from "./harness/source-reader.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -174,19 +178,55 @@ const outer = code.slice(cbStart, code.indexOf(KSO));
 
 // ── H3. The human is told, and by a branch that can be switched off ─────────
 {
-  // Read off the RAW text on purpose: the interesting half is the string
-  // literal `"down"`, and the stripper eats exactly that. Counted over the whole
-  // file, because `onStateChange` sits beside `open`, not inside it — and the
-  // count is what makes it a measurement: a second one would mean two notices
-  // fighting over one state. The two neighbours prove the search grips —
-  // `setMetaLineDown` (1671) and `setSpaceCallState` carry the same key.
-  ok(count(raw, 'onStateChange: (state) => setChannelLineDown(state === "down")') === 1,
-     "H3 (**P14**): the state of the line is reported exactly once, and `down` is what sets the notice");
-  ok(count(raw, "onStateChange:") === 3,
+  // 2373b: DRIVEN, not counted. The state callback is taken out of the parsed
+  // file — the `onStateChange` property of the options object handed to the
+  // ONE `channelLineRef.current = keepSocketOpen(…)` — and run: `down` must
+  // raise the notice, `up` must take it down again (the counter-probe that the
+  // driven callback really reaches `setChannelLineDown`). A commented-out
+  // property, a callback that ignores its state, or a builder that is behind a
+  // constant-false condition turns this red; the old count over the RAW text
+  // still found the commented-out line.
+  const SCREEN = "src/app/components/SpacesScreen.tsx";
+  const sf = parse(SCREEN);
+  const builds = findAll(sf, (n) => ts.isBinaryExpression(n)
+    && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    && n.left.getText(sf).replace(/\s+/g, "") === "channelLineRef.current"
+    && ts.isCallExpression(n.right) && calleeName(n.right) === "keepSocketOpen");
+  ok(builds.length === 1, `H3: the channel line is built at exactly one place (${builds.length})`);
+  const connect = findAll(sf, (n) => ts.isVariableDeclaration(n) && n.name.getText(sf) === "connectToChannel")[0];
+  const connectFn = connect && ts.isCallExpression(connect.initializer) ? connect.initializer.arguments[0] : null;
+  ok(!!connectFn && builds.length === 1 && isLive(builds[0], connectFn),
+     "H3: …and that place runs whenever `connectToChannel` does (not behind a constant, not after a return)");
+  const opts = builds[0]?.right.arguments[0];
+  const stateProp = opts && ts.isObjectLiteralExpression(opts)
+    ? opts.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(sf) === "onStateChange")
+    : null;
+  ok(!!stateProp, "H3 (**P14**): the channel line hands a state callback to the rebuild");
+  const log = [];
+  const onState = stateProp
+    ? drive(stateProp.initializer.getText(sf), { setChannelLineDown: spy("setChannelLineDown", () => {}, log) }, { strict: true, log, name: SCREEN }).value
+    : () => {};
+  const raised = (state) => {
+    log.length = 0;
+    try { onState(state); } catch (e) { return `threw: ${e.message}`; }
+    return log.filter((e) => e.call && e.name === "setChannelLineDown").map((e) => e.args[0]);
+  };
+  const up = raised("up");
+  ok(JSON.stringify(up) === "[false]", `H3: counter-probe: \`up\` takes the notice down (${JSON.stringify(up)})`);
+  const down = raised("down");
+  ok(JSON.stringify(down) === "[true]", `H3 (**P14**): \`down\` puts the „line is down" notice up (${JSON.stringify(down)})`);
+  const connecting = raised("connecting");
+  ok(JSON.stringify(connecting) === "[false]", `H3: a line still connecting raises no notice (${JSON.stringify(connecting)})`);
+
+  // The render side, over the file with comments removed (string contents kept,
+  // the sentence key is one): a `{/* … */}` around the branch or a `false &&`
+  // in front of it turns this red.
+  const live = stripCode(SCREEN);
+  ok(count(live, "onStateChange:") === 3,
      "control: the two other lines with a state callback are still there — the search is not blind");
-  ok(count(raw, "{channelLineDown && (") === 1,
+  ok(count(live, "{channelLineDown && (") === 1,
      "H3: exactly one render branch hangs on it — `false &&` in front of it turns this red");
-  ok(raw.includes("t('spaces.channelLineDown')"),
+  ok(live.includes("t('spaces.channelLineDown')"),
      "H3: and that branch says a sentence, not a raw key");
   const de = JSON.parse(read("../src/i18n/locales/de.json"));
   const text = de.spaces?.channelLineDown;

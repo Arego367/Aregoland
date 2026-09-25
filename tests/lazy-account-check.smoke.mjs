@@ -106,7 +106,7 @@ const expect = (label, actual, expected) => {
   }
 };
 
-const { checkStalledOutboxAccounts, resetOutboxStallSession, STALL_AFTER_MS } =
+const { checkStalledOutboxAccounts, resetOutboxStallSession, STALL_AFTER_MS, RECHECK_AFTER_MS } =
   await import("../src/app/lib/outbox-stall-check.ts");
 const { isDeletedAccountContact } = await import("../src/app/lib/shared-contact-profiles.ts");
 const { markDeviceSeen } = await import("../src/app/lib/device-last-seen.ts");
@@ -231,6 +231,37 @@ asked = [];
 await checkStalledOutboxAccounts([room(GESEHEN)], ME);
 expect("live gesehener Kontakt wird nicht gefragt", asked.length, 0);
 
+// Quiet period, held on its own (2373c). The "Ruhefrist" step above passes even
+// without the quiet period: LEBT dropped out of the stall ledger in the step
+// before (only TOT was handed in), so its clock had just restarted. Here two
+// contacts stall from the same moment; the first one's question is answered
+// (checkedAt written), the second one's is lost to a network error. A day
+// later only the second one may be asked — it is the counter-probe that the
+// stall is live for both — and the first one exactly when the quiet period ends.
+const RUHIG = "0101a2a2b3b3";
+const ZWILLING = "0404c5c5d6d6";
+answers.set(RUHIG, 200);
+answers.set(ZWILLING, "netzfehler");
+clock += 30 * DAY;
+resetOutboxStallSession();
+await checkStalledOutboxAccounts([room(RUHIG), room(ZWILLING)], ME);   // start the clock
+clock += STALL_AFTER_MS + DAY;
+resetOutboxStallSession();
+asked = [];
+await checkStalledOutboxAccounts([room(RUHIG), room(ZWILLING)], ME);
+expect("quiet period: the stall asks both contacts", asked.slice().sort().join(), [RUHIG, ZWILLING].sort().join());
+answers.set(ZWILLING, 200);
+clock += DAY;
+resetOutboxStallSession();
+asked = [];
+await checkStalledOutboxAccounts([room(RUHIG), room(ZWILLING)], ME);
+expect("quiet period: a day after an answer the contact is not asked again (only the unanswered twin is)", asked.join(), ZWILLING);
+clock += RECHECK_AFTER_MS - DAY;
+resetOutboxStallSession();
+asked = [];
+await checkStalledOutboxAccounts([room(RUHIG), room(ZWILLING)], ME);
+expect("quiet period: when it ends the contact is asked again (the twin still rests)", asked.join(), RUHIG);
+
 // ── 999b: Rundgang drosseln ──────────────────────────────────────────────────
 
 console.log("\n── 999b: Rundgang drosseln ──");
@@ -308,6 +339,25 @@ resetTombstoneSweepSession();
 asked = [];
 await pruneTombstonedKnownDevices(ME);
 expect("wieder online läuft der Rundgang nach", asked.includes(TOT2), true);
+
+// 404 is not "deleted" in the sweep either (2373c). The sections above never
+// handed the sweep a 404 contact, so a sweep that also discarded 404 went
+// unnoticed. A 404 contact next to a 410 contact: the 410 one is discarded
+// (counter-probe that the sweep ran and does discard), the 404 one stays.
+const ALT2 = "7a7a8b8b9c9c";
+const TOT3 = "2e2e3f3f4a4a";
+answers = new Map([[ALT2, 404], [TOT3, 410]]);
+localStorage.removeItem("aregoland_tombstone_sweep_at");
+localStorage.setItem("aregoland_contacts", JSON.stringify([contact(ALT2), contact(TOT3)]));
+resetTombstoneSweepSession();
+asked = [];
+await pruneTombstonedKnownDevices(ME);
+expect("sweep: the 404 contact was asked", asked.includes(ALT2), true);
+expect(
+  "sweep: 410 is discarded, 404 stays",
+  JSON.parse(localStorage.getItem("aregoland_contacts")).map((c) => c.deviceId).join(),
+  ALT2,
+);
 
 Date.now = realNow;
 console.log(failed ? "\nFEHLGESCHLAGEN" : "\nAlle Prüfungen grün.");

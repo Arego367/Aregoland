@@ -16,8 +16,31 @@
 // sagte auch nicht, warum.
 //
 // Läuft als:  npx tsx tests/call-not-notification.smoke.mjs
+//
+// WHAT IS DRIVEN, NOT READ (2373b). The checks used to be exact strings in a
+// sliced window of raw text, so a re-coupling to the master switch in other
+// words or just outside the window kept the test green (1352h). Now:
+//   * 2 web: the `push` listener of `src/sw.ts` is cut out and driven with the
+//     notification settings under the test's control — with the master
+//     switch OFF and calls ON a call must still ring; with calls OFF it must
+//     not (counter-probe).
+//   * 1 native: Kotlin has no parser here, so the shell is read with its
+//     comments removed (`kotlinCode`, local) and the WHOLE path from the top of
+//     `onMessageReceived` to each call notification must not read
+//     `pushEnabled(` — not just a window around the gate.
+//   * 3 capability: `notifCapability` is cut out and driven: in the native
+//     shell a web permission of "denied" must not count; the tab is read with
+//     comments removed.
+// Measured mutants (each red twice): in sw.ts `if ((await
+// loadNotifPrefs()).push === false) { await showQuietWakeup(); return; }`
+// before `const prefs = await loadNotifPrefs();`, and `if (!prefs.calls ||
+// prefs.push === false)` -> 2; in AregolandFcmService.kt `if
+// (!NotifPrefsStore.pushEnabled(applicationContext)) return` at the top of
+// the `call` branch or of the `callcancel` branch -> 1; in notifCapability
+// `if (false)` before `if (shell) {` -> 3.
 
 import { readFileSync } from 'fs';
+import { ts, code, cut, drive } from './harness/source-reader.mjs';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -26,10 +49,58 @@ function ok(cond, msg) {
 }
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
-const fcm = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt');
-const sw = read('src/sw.ts');
-const tab = read('src/app/components/settings/NotificationsTab.tsx');
-const cap = read('src/app/lib/notif-capability.ts');
+/**
+ * Kotlin source with its comments blanked (`//` to the end of the line, and
+ * block comments, which nest in Kotlin); string literals and their `${…}`
+ * templates stay as they are, so a `//` inside a string is not a comment.
+ * Local to this test (2373b): the shared reader only knows TS/JS.
+ */
+function kotlinCode(text) {
+  const out = text.split('');
+  const blank = (from, to) => { for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' '; };
+  // The end of the string literal opened at `i` (a `${…}` template inside
+  // may hold strings of its own, e.g. `"${data["_t"]}"`).
+  const stringEnd = (i) => {
+    const q = text[i];
+    let k = i + 1;
+    while (k < text.length && text[k] !== q && text[k] !== '\n') {
+      if (text[k] === '\\') { k += 2; continue; }
+      if (q === '"' && text.startsWith('${', k)) {
+        let depth = 1; k += 2;
+        while (k < text.length && depth > 0) {
+          if (text[k] === '"' || text[k] === "'") { k = stringEnd(k); continue; }
+          if (text[k] === '{') depth++;
+          else if (text[k] === '}') depth--;
+          k++;
+        }
+        continue;
+      }
+      k++;
+    }
+    return k + 1;
+  };
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith('"""', i)) { const e = text.indexOf('"""', i + 3); i = e < 0 ? text.length : e + 3; continue; }
+    const c = text[i];
+    if (c === '"' || c === "'") { i = stringEnd(i); continue; }
+    if (text.startsWith('//', i)) { const e = text.indexOf('\n', i); const end = e < 0 ? text.length : e; blank(i, end); i = end; continue; }
+    if (text.startsWith('/*', i)) {
+      let depth = 0; let k = i;
+      do {
+        if (text.startsWith('/*', k)) { depth++; k += 2; } else if (text.startsWith('*/', k)) { depth--; k += 2; } else k++;
+      } while (depth > 0 && k < text.length);
+      blank(i, k); i = k; continue;
+    }
+    i++;
+  }
+  return out.join('');
+}
+
+const fcm = kotlinCode(read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt'));
+const sw = code('src/sw.ts');
+const tab = code('src/app/components/settings/NotificationsTab.tsx');
+const cap = code('src/app/lib/notif-capability.ts');
 
 // ── 1. Native Hülle: Anruf + verpasster Anruf ohne Master-Schalter ───────────
 {
@@ -47,6 +118,20 @@ const cap = read('src/app/lib/notif-capability.ts');
   ok(/callsEnabled\(/.test(gate2), 'verpasster Anruf prüft den Anruf-Schalter');
   ok(!/pushEnabled\(/.test(gate2), 'verpasster Anruf hängt NICHT mehr am Master-Schalter');
 
+  // Not just the window around the gate: on the WHOLE way from the top of
+  // onMessageReceived to each call notification, nothing may read the master
+  // switch (a `return` on it anywhere before would silence the call just the
+  // same, in other words).
+  const start = fcm.indexOf('override fun onMessageReceived(');
+  ok(start > 0, 'onMessageReceived in der Hülle gefunden');
+  const wegAnruf = start > 0 && i > start ? fcm.slice(start, i) : '';
+  const wegVerpasst = start > 0 && j > start ? fcm.slice(start, j) : '';
+  ok(wegAnruf.includes('callsEnabled('), 'counter-probe: the way to the call notification is read (it holds the calls switch)');
+  ok(wegAnruf && !/pushEnabled\(/.test(wegAnruf),
+    'on the whole way to the call notification nothing reads the master switch push');
+  ok(wegVerpasst && !/pushEnabled\(/.test(wegVerpasst),
+    'on the whole way to the missed-call notification nothing reads the master switch push');
+
   // Gegenprobe: Für NACHRICHTEN muss der Master weiterhin gelten — sonst hätte
   // der Fix zu viel abgeräumt.
   ok(/kind != null && kind != "sync"[\s\S]{0,200}pushEnabled\(/.test(fcm),
@@ -60,6 +145,48 @@ const cap = read('src/app/lib/notif-capability.ts');
   const gate = sw.slice(i, i + 220);
   ok(/if \(!prefs\.calls\)/.test(gate), 'Service Worker prüft den Anruf-Schalter');
   ok(!/!prefs\.push \|\| !prefs\.calls/.test(gate), 'Service Worker koppelt Anruf NICHT mehr an push');
+
+  // Driven: the real `push` listener, with the settings handed in by the test.
+  // What goes out is the measurement: a call notification, or the quiet one.
+  const zuhoerer = cut('src/sw.ts', (n) => ts.isCallExpression(n) && n.expression.getText().replace(/\s+/g, '') === 'self.addEventListener'
+    && ts.isStringLiteral(n.arguments[0]) && n.arguments[0].text === 'push');
+  const fn = zuhoerer.node?.arguments[1];
+  ok(!!fn, 'der push-Zuhörer des Service Workers ist geschnitten');
+  if (fn) {
+    const raus = [];
+    let prefs = null;
+    const push = drive(fn.getText(), {
+      isDeviceLocked: async () => false,
+      isCallRoomAllowed: async () => true,
+      hasVisibleClient: async () => false,
+      notifyOpenClients: async (m) => { raus.push({ seite: m }); return false; },
+      pokeOpenClients: async (m) => { raus.push({ seite: m }); return false; },
+      showQuietWakeup: async () => { raus.push({ still: true }); },
+      loadNotifPrefs: async () => ({ ...prefs }),
+      self: { registration: {
+        showNotification: async (titel, opts) => { raus.push({ meldung: titel, opts }); },
+        getNotifications: async () => [],
+      } },
+    }, { strict: true, name: 'src/sw.ts' }).value;
+    const anruf = async (p) => {
+      prefs = p;
+      raus.length = 0;
+      let lauf = Promise.resolve();
+      push({ data: { json: () => ({ _t: 'call', room: 'room-a', callType: 'audio' }) }, waitUntil: (w) => { lauf = w; } });
+      await lauf;
+      return {
+        klingelt: raus.some((r) => r.opts?.data?.type === 'call' && r.opts?.requireInteraction === true),
+        still: raus.some((r) => r.still),
+      };
+    };
+    const normal = await anruf({ push: true, calls: true, sounds: true });
+    ok(normal.klingelt, 'counter-probe: driven, a call rings with push and calls on');
+    const ohneMeldungen = await anruf({ push: false, calls: true, sounds: true });
+    ok(ohneMeldungen.klingelt && !ohneMeldungen.still,
+      'driven: with the master switch push OFF and calls ON the call still rings — a call is not a notification');
+    const ohneAnrufe = await anruf({ push: true, calls: false, sounds: true });
+    ok(!ohneAnrufe.klingelt && ohneAnrufe.still, 'counter-probe: with calls OFF the call does not ring (only the quiet notification)');
+  }
 }
 
 // ── 3. Der Push-Schalter lässt sich in der nativen Hülle umlegen ────────────
@@ -98,6 +225,29 @@ const cap = read('src/app/lib/notif-capability.ts');
   // sonst liefe die Erlaubnis-Prüfung darunter trotzdem noch mit.
   ok(/if \(shell\) \{\s*return \{/.test(capFn),
     'und steigt in diesem Zweig sofort aus (eigenes return)');
+
+  // Driven: the real notifCapability, with the shell and the web permission
+  // handed in. In the native shell the WebView reports "denied" for good —
+  // that must not count there.
+  const capCut = cut('src/app/lib/notif-capability.ts', 'notifCapability');
+  const permCut = cut('src/app/lib/notif-capability.ts', 'browserPermission');
+  ok(!!capCut.text && !!permCut.text, 'notifCapability and browserPermission cut out of notif-capability.ts');
+  if (capCut.text && permCut.text) {
+    const lage = { shell: null, perm: 'denied' };
+    const browserPermission = drive(permCut.text, { Notification: { get permission() { return lage.perm; } } }, { strict: true }).value;
+    const notifCapability = drive(capCut.text, {
+      getShellInfo: () => lage.shell,
+      browserPermission,
+      navigator: {},
+      window: {},
+    }, { strict: true }).value;
+    lage.shell = null; lage.perm = 'denied';
+    ok(notifCapability().reason === 'permission-denied', 'counter-probe: in the browser a denied permission blocks (permission-denied)');
+    lage.shell = { fcmAvailable: true };
+    const nativ = notifCapability();
+    ok(nativ.reason === 'ok' && nativ.systemNotifications === true && nativ.channel === 'fcm',
+      `driven: in the native shell the denied web permission does not count (reason ${nativ.reason})`);
+  }
 }
 
 console.log(failed ? `\n${failed} Prüfung(en) fehlgeschlagen` : '\nAlle Prüfungen bestanden');

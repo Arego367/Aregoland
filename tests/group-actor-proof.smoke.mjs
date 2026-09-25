@@ -17,10 +17,18 @@
 //      Gruppen-Handler steckt in einem React-Hook): dass sie WEITER über diesen
 //      Angelpunkt gehen und dass kein Gruppen-Sendeweg den Stempel vergisst.
 //      Ein Umbau, der einen davon herauslöst, wird hier rot — nicht still grün.
+//   (2373) The manager's wiring is no longer read as text: its data-channel
+//      `onmessage` is cut out and DRIVEN with a stamped packet (the proof must
+//      be recorded, awaited, before the first dispatch), `sendPoll` is driven
+//      and its wire packet delivered to Ben, and every group send path is
+//      checked through the TypeScript parser for a live `await groupPacketJson`
+//      as its payload. Section 4 (h) holds link 3 (the actor's own account-key
+//      certificate) with a proof whose only fault is that certificate.
 //
 // Läuft als:  npx tsx tests/group-actor-proof.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { ts, parse, findAll, calleeName, isLive, cut, drive, importsFor, lineOf } from "./harness/source-reader.mjs";
 
 // ── Zwei Welten in einem Prozess: Annas Tablet und Bens Gerät ────────────────
 // Jede hat ihren eigenen Speicher; `useWorld` schaltet um. Ohne die Trennung
@@ -685,6 +693,28 @@ clearProvenKinship();
 await absorbGroupActorProof(JSON.stringify({ _t: "group_event", groupId: GROUP }));
 ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId), "Paket ohne Beleg: keine Wirkung, kein Fehler");
 
+// (h) Link 3 on its own (2373). Every case above that breaks the actor's side
+//     also breaks the account signature (link 4), so link 3 was never the line
+//     that decided — switching it off stayed green. Here ONLY the actor's own
+//     certificate is wrong; key, member side and signature are Anna's real
+//     ones. Counter-probe first: the untouched proof passes, so a refusal below
+//     is the certificate's doing.
+clearProvenKinship();
+ok((await verifyGroupActorProof(proof)) === annaTablet.deviceId,
+  "counter-probe: the untouched proof verifies to Anna's tablet");
+for (const [label, cert] of [
+  ["the member device's certificate in the actor's place", annaHandyCert],
+  ["a certificate by another device over another account key", malloryCert],
+]) {
+  const wrongActorCert = { ...proof, actorAccountKeyCert: cert };
+  ok((await verifyGroupActorProof(wrongActorCert)) === null,
+    `actor certificate replaced (${label}): the proof does not verify (link 3)`);
+  clearProvenKinship();
+  await absorbGroupActorProof(JSON.stringify({ [GROUP_ACTOR_FIELD]: wrongActorCert }));
+  ok(!isProvenKinship(annaHandy.deviceId, annaTablet.deviceId),
+    `… and nothing is recorded (${label})`);
+}
+
 // ── 5. Quelltext-Riegel ─────────────────────────────────────────────────────
 // Was sich nicht importieren lässt, wird hier festgehalten. Diese Zeilen sind
 // KEINE Nachbildung des Verhaltens — sie halten fest, dass die echten Stellen
@@ -732,25 +762,47 @@ ok(
   !invitesSrcEarly.slice(iActorFn, iActorFn + 420).includes("buildPersonIndex"),
   "isSenderProvenByActorProof baut keinen Personen-Index — die drei Beine kommen nicht vom Draht",
 );
-ok(
-  manager.includes("await absorbGroupActorProof(text);"),
-  "der Beleg wird im Empfangs-Weg AUFGENOMMEN (eine Stelle für alle Gruppen-Wege)",
-);
-// Und zwar NACH dem Entschlüsseln und VOR der ersten Zustellung — sonst urteilte
-// ein Handler, bevor der Beleg da ist, und der Fehler hinge an der Laufzeit.
+// The proof is taken up on the RECEIVE path — one place for all group paths —
+// after decrypting and, awaited, BEFORE the first dispatch; otherwise a handler
+// would judge before the proof is there, and the fault would hang on timing.
 //
-// Die drei Stellen werden EINZELN auf „gefunden" geprüft, bevor ihre Reihenfolge
-// verglichen wird: `indexOf` liefert für eine fehlende Zeichenkette -1, und -1
-// ist kleiner als alles. Ohne diese Zeilen bliebe der Vergleich grün, gerade
-// wenn die Aufnahme ganz verschwindet (1375: ein Nicht-Treffer ist keine Messung).
-const iDecrypt = manager.indexOf("await this.decryptForConn(c, data);");
-const iAbsorb = manager.indexOf("await absorbGroupActorProof(");
-const iFirstDispatch = manager.indexOf("if (msg.t === 'id') {");
-ok(iDecrypt >= 0 && iAbsorb >= 0 && iFirstDispatch >= 0, "Gegenprobe: alle drei Stellen im Empfangs-Weg gefunden");
-ok(
-  iAbsorb > iDecrypt && iAbsorb < iFirstDispatch,
-  "die Aufnahme steht NACH dem Entschlüsseln und VOR der ersten Zustellung",
-);
+// 2373: DRIVEN, not read. Until then these were `includes`/`indexOf` checks,
+// and a commented-out or un-awaited take-up kept the wording elsewhere. Now
+// the manager's real data-channel `onmessage` is cut out and run on a
+// stand-in `this`: `decryptForConn` hands it Anna's stamped packet, the real
+// `absorbGroupActorProof` (the one the manager imports) runs, and the first
+// dispatch (`processIdFrame`) records whether the proof was ALREADY recorded
+// when it was reached.
+{
+  const P2P = "src/app/lib/p2p-manager.ts";
+  const onmessage = cut(P2P, (n) => ts.isArrowFunction(n) && ts.isBinaryExpression(n.parent)
+    && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && n.parent.left.getText() === "ch.onmessage");
+  ok(!!onmessage.node, "stage: the manager's data-channel onmessage is cut out");
+  const recvScope = {
+    ...(await importsFor(P2P, ["absorbGroupActorProof"])),
+    c: { roomId: "raum-anna", sessionKey: {}, signalSession: null, destroyed: false },
+  };
+  useWorld("annaTablet");
+  resetGroupActorProofCacheForTests();
+  const stampedText = await groupPacketJson({ _t: "group_event", groupId: GROUP, action: "meta_update" }, GROUP);
+  useWorld("ben");
+  clearProvenKinship();
+  const dispatched = [];
+  const self = {
+    decryptForConn: async () => ({ text: stampedText, innerMsg: { t: "id" } }),
+    processIdFrame: async () => { dispatched.push(isProvenKinship(annaHandy.deviceId, annaTablet.deviceId)); },
+  };
+  if (onmessage.node) {
+    const handler = drive(`function () { return ${onmessage.text}; }`, recvScope, { name: P2P }).value.call(self);
+    await handler({ data: "cipher" });
+  }
+  ok(dispatched.length === 1, `counter-probe: the driven receive path reaches its first dispatch (${dispatched.length}x)`);
+  ok(dispatched[0] === true,
+    "the proof is taken up on the receive path and recorded BEFORE the first dispatch (awaited, after decrypting)");
+  ok(isProvenKinship(annaHandy.deviceId, annaTablet.deviceId),
+    "… and it stays recorded: Anna's tablet counts as Anna's account at Ben");
+  clearProvenKinship();
+}
 
 // Kein Gruppen-Sendeweg ohne Stempel. Fügt jemand einen neuen hinzu und vergisst
 // ihn, wird diese Zeile rot statt still still zu bleiben.
@@ -759,14 +811,72 @@ const groupSendTypes = [
   "timetable_plan", "cost_item", "budget_item", "moment_start", "moment_revoke",
   "moment_react", "moment_comment",
 ];
-for (const t of groupSendTypes) {
-  const plain = new RegExp("JSON\\.stringify\\((?:msg|start)\\), '" + t + "'");
-  ok(!plain.test(manager), `Sendeweg '${t}' geht nicht mehr ungestempelt hinaus`);
+// 2373: read through the TypeScript parser, not a regex. The regex looked for
+// the unstamped spelling `JSON.stringify(msg), '<tag>'`, so a payload like
+// `JSON.stringify(msg) || await groupPacketJson(…)` (never stamped) passed.
+// Now: every `encryptForConn(…, '<tag>')` of these tags must hand over, as its
+// payload, `await groupPacketJson(…)` itself or a variable whose every write in
+// the method is exactly that — on a path that runs.
+{
+  const sf = parse("src/app/lib/p2p-manager.ts");
+  const peel = (e) => { while (e && (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e))) e = e.expression; return e; };
+  const isStamp = (e) => {
+    e = peel(e);
+    if (!e || !ts.isAwaitExpression(e)) return false;
+    const call = peel(e.expression);
+    return ts.isCallExpression(call) && calleeName(call) === "groupPacketJson";
+  };
+  const methodOf = (n) => { let p = n.parent; while (p && !(ts.isFunctionLike(p) && p.body && (ts.isMethodDeclaration(p) || ts.isFunctionDeclaration(p)))) p = p.parent; return p; };
+  const encrypts = findAll(sf, (n) => ts.isCallExpression(n) && calleeName(n) === "encryptForConn"
+    && n.arguments.length >= 3 && ts.isStringLiteralLike(n.arguments[2]));
+  for (const t of groupSendTypes) {
+    const sites = encrypts.filter((n) => n.arguments[2].text === t);
+    const bad = sites.filter((n) => {
+      const method = methodOf(n);
+      if (!method || !isLive(n, method)) return true;
+      const arg = peel(n.arguments[1]);
+      if (isStamp(arg)) return false;
+      if (!ts.isIdentifier(arg)) return true;
+      const writes = findAll(method, (w) =>
+        (ts.isVariableDeclaration(w) && ts.isIdentifier(w.name) && w.name.text === arg.text && !!w.initializer)
+        || (ts.isBinaryExpression(w) && w.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(peel(w.left)) && peel(w.left).text === arg.text));
+      return !(writes.length > 0 && writes.every((w) => isStamp(ts.isVariableDeclaration(w) ? w.initializer : w.right)));
+    });
+    ok(sites.length > 0 && bad.length === 0,
+      `send path '${t}' goes out stamped (${sites.length} site(s)${bad.length ? `; unstamped at line ${bad.map(lineOf).join(", ")}` : ""})`);
+  }
+  const stampCalls = findAll(sf, (n) => ts.isCallExpression(n) && calleeName(n) === "groupPacketJson");
+  ok(stampCalls.length >= 14, `all group send paths (incl. group_msg and group_file_start) stamp (${stampCalls.length})`);
+
+  // And one of them DRIVEN end to end: the real `sendPoll` on a stand-in
+  // `this`, the real `groupPacketJson` at Anna's tablet, and what went over
+  // `channel.send` delivered to Ben — whose real poll check must then accept
+  // the tablet. Counter-probe: exactly one packet left.
+  const sendPoll = cut("src/app/lib/p2p-manager.ts", "sendPoll");
+  ok(!!sendPoll.node, "stage: sendPoll is cut out of the manager");
+  const wire = [];
+  const conn = { roomId: "raum-ben", channel: { readyState: "open", send: (x) => wire.push(x) } };
+  const pollSelf = {
+    ausweis: () => "raum-ben",
+    conns: new Map([["raum-ben", conn]]),
+    isEncryptionReady: (x) => x === conn,
+    chatFailClosed: async () => false,
+    encryptForConn: async (_c, text) => text,
+  };
+  useWorld("annaTablet");
+  resetGroupActorProofCacheForTests();
+  const sent = sendPoll.node
+    ? await drive(sendPoll.text, await importsFor("src/app/lib/p2p-manager.ts", ["groupPacketJson"]), { name: "p2p-manager.ts" })
+      .value.call(pollSelf, { room: "raum-ben" }, { _t: "poll_post", poll: { groupId: GROUP } })
+    : false;
+  useWorld("ben");
+  clearProvenKinship();
+  ok(sent === true && wire.length === 1, "counter-probe: the driven sendPoll sends exactly one packet");
+  await absorbGroupActorProof(wire[0] ?? "{}");
+  ok(isPollSenderMember(GROUP, annaTablet.deviceId) === true,
+    "what sendPoll puts on the line carries the proof: Ben accepts the poll from Anna's tablet");
+  clearProvenKinship();
 }
-ok(
-  (manager.match(/groupPacketJson\(/g) ?? []).length >= 14,
-  "alle Gruppen-Sendewege (inkl. group_msg und group_file_start) stempeln",
-);
 
 // ── 6. Kein Gruppen-Weg fällt auf die Behauptung zurück ─────────────────────
 // Der eigentliche Riegel der Entscheidung 1477e. Oben ist GEMESSEN, dass die

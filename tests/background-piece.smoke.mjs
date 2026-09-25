@@ -18,11 +18,27 @@
  *      worker goes through `listenEarly`, and every type it names is recorded
  *      in `EARLY_EVENTS` — a type missing there would lose its early events.
  *
+ * WHAT IS DRIVEN, NOT READ (2373b). The three bolts of 1-3 used to be matched
+ * as source text, so an `if (true) {} else` in front of the latch check in
+ * `boot()` or an `if (false)` in front of `armListenLatch();` kept the wording
+ * and the test green (1352h). Now: the `armListenLatch()` call must be a LIVE
+ * module-level statement of App.tsx (parsed, not matched); the piece's
+ * `startDeviceSync().then(…)` callback is cut out and driven — `openListening`
+ * must be its last call, after the inits, and must not run when an init
+ * throws; `SignalingMux.boot()` is cut out and driven — with the latch shut it
+ * must wait on `whenListening` and build no socket, with it open it builds one.
+ * Measured mutants (each red twice): `if (true) { } else` before the latch
+ * check in boot, the check commented out, `const isListening = () => true;`
+ * in boot -> 3; `if (false)` before `armListenLatch();` -> 1; `if (false)`
+ * before `openListening();`, `openListening()` moved before the inits, the
+ * inits wrapped in try/catch -> 2.
+ *
  * Aufruf: npx tsx tests/background-piece.smoke.mjs
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ts, parse, callsTo, calleeText, isLive, shadowedLocally, cut, drive } from './harness/source-reader.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lies = (p) => readFileSync(path.join(ROOT, p), 'utf8');
@@ -46,6 +62,21 @@ const ok = (bedingung, text) => {
   ok(lazyPiece >= 0, 'App.tsx: BackgroundPiece is not loaded lazily with withChunkRecovery');
   ok(/^const BackgroundPiece = lazy\(backgroundPiece\);$/m.test(app), 'App.tsx: the piece is not rendered from the marked loader');
   ok(arm >= 0 && lazyPiece >= 0 && arm < lazyPiece, 'App.tsx: the latch must be armed before the piece is referenced');
+  // Parsed, not matched: the call must RUN when the module loads — a
+  // statement of its own at module level, not behind a constant condition,
+  // not shadowed, and before the piece's loader is declared.
+  {
+    const sf = parse('src/app/App.tsx');
+    const loader = sf.statements.find((st) => ts.isVariableStatement(st)
+      && st.declarationList.declarations.some((d) => d.name.getText(sf) === 'loadBackgroundPiece'));
+    const live = callsTo(sf, 'armListenLatch').filter((c) => ts.isIdentifier(c.expression)
+      && isLive(c, sf) && !shadowedLocally('armListenLatch', c, sf)
+      && sf.statements.includes(c.parent));
+    ok(!!loader, 'App.tsx: the declaration of loadBackgroundPiece not found — the order check would test nothing');
+    ok(live.length === 1, `App.tsx: armListenLatch() is not a live module-level statement (${live.length} found) — the latch is never armed`);
+    ok(live.length === 1 && !!loader && live[0].parent.end <= loader.getStart(sf),
+      'App.tsx: the live armListenLatch() must run before loadBackgroundPiece is declared');
+  }
   ok(/<BackgroundBoundary>[\s\S]*<BackgroundPiece[\s\S]*<\/BackgroundBoundary>/.test(app), 'App.tsx: BackgroundPiece is not rendered inside BackgroundBoundary');
   ok(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
   // 1966r: its own row ABOVE the screen area — among the screens' banners an open
@@ -101,6 +132,43 @@ const ok = (bedingung, text) => {
   }
   ok((piece.match(/openListening\(\)/g) ?? []).length === 1, 'BackgroundPiece.tsx: openListening() must be called exactly once');
 
+  // Driven: the callback the piece hands to `startDeviceSync().then(…)` in
+  // the effect that opens the latch. Every name it calls becomes a recording
+  // stub, so the log is the order in which it really calls them.
+  const PIECE = 'src/app/components/BackgroundPiece.tsx';
+  // The latch effect's chain `startDeviceSync().then(cb).catch(…);` stands as
+  // a statement of its own; the anchor listener's `void startDeviceSync()…`
+  // does not open the latch and is not meant.
+  const afterSync = cut(PIECE, (n) => {
+    if (!ts.isArrowFunction(n) || !ts.isCallExpression(n.parent) || n.parent.arguments[0] !== n) return false;
+    if (calleeText(n.parent) !== 'startDeviceSync().then') return false;
+    const chain = n.parent.parent?.parent; // `.catch(…)` around it
+    return !!chain && ts.isCallExpression(chain) && ts.isExpressionStatement(chain.parent);
+  });
+  ok(afterSync.text !== '', 'BackgroundPiece.tsx: the startDeviceSync().then(…) callback of the latch effect not found');
+  if (afterSync.text) {
+    const log = [];
+    const run = drive(afterSync.text, {}, { name: 'cut.tsx', log });
+    run.value();
+    const calls = log.filter((e) => e.call).map((e) => e.name);
+    const opens = calls.filter((c) => c === 'openListening').length;
+    ok(calls.includes('initContactSync') && calls.includes('initDesktopCloudRelay') && calls.includes('refreshRecoveryDepositIfStale'),
+      `counter-probe: the driven callback runs the inits (${calls.length} calls)`);
+    ok(opens === 1, `BackgroundPiece.tsx: after device sync, openListening() runs ${opens} times, not once — the line never opens`);
+    ok(opens === 1 && calls[calls.length - 1] === 'openListening',
+      'BackgroundPiece.tsx: openListening() is not the last call after device sync — the line opens before everything listens');
+    // An init that throws must leave the latch shut (the .catch reports it).
+    const log2 = [];
+    let threw = false;
+    try {
+      drive(afterSync.text, { initWorldSync: () => { throw new Error('init failed'); } }, { name: 'cut.tsx', log: log2 }).value();
+    } catch { threw = true; }
+    const calls2 = log2.filter((e) => e.call).map((e) => e.name);
+    ok(calls2.includes('initContactSync'), 'counter-probe: the second drive reaches the inits before the failing one');
+    ok(threw && !calls2.includes('openListening'),
+      'BackgroundPiece.tsx: a failing init still opens the line — half registered, the latch must stay shut');
+  }
+
   const opener = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
@@ -123,6 +191,44 @@ const ok = (bedingung, text) => {
   ok(gate >= 0, 'SignalingMux.boot(): the latch check is gone');
   ok(gate >= 0 && socket > gate, 'SignalingMux.boot(): a socket is built before the latch is asked');
   ok((mux.match(/new WebSocket\(/g) ?? []).length === 1, 'signaling-mux.ts: a second place builds a socket — it would bypass the latch');
+
+  // Driven: `boot()` cut out of the class and run on a stand-in mux with one
+  // room. The latch and the socket are the test's; what boot touches is the
+  // measurement.
+  const bootCut = cut('src/app/lib/signaling-mux.ts', (n) => ts.isMethodDeclaration(n) && n.name.getText() === 'boot'
+    && ts.isClassDeclaration(n.parent) && n.parent.name?.getText() === 'SignalingMux');
+  ok(bootCut.text !== '', 'signaling-mux.ts: SignalingMux.boot() not found');
+  if (bootCut.text) {
+    const bootWith = (listening) => {
+      const seen = { sockets: 0, waiters: [] };
+      class FakeSocket { constructor() { seen.sockets++; } }
+      const mux = {
+        destroyed: false,
+        rooms: new Map([['room-1', {}]]),
+        bootWhenListening: () => {},
+        reproved: new Set(),
+        resetJoins() {},
+        scheduleReconnect() {},
+        reconnectTimer: undefined,
+      };
+      const boot = drive(bootCut.text, {
+        isListening: () => listening,
+        whenListening: (fn) => { seen.waiters.push(fn); },
+        WebSocket: FakeSocket,
+        signalingWsUrl: () => 'wss://test.invalid/ws',
+        logDiag: () => {},
+      }, { strict: true }).value;
+      boot.call(mux);
+      seen.mux = mux;
+      return seen;
+    };
+    const open = bootWith(true);
+    ok(open.sockets === 1 && open.mux.ws instanceof Object, 'counter-probe: with the latch open, the driven boot() builds the socket');
+    const shut = bootWith(false);
+    ok(shut.sockets === 0, 'SignalingMux.boot(): with the latch shut a socket is built anyway — frames arrive before anyone listens');
+    ok(shut.waiters.length === 1 && shut.waiters[0] === shut.mux.bootWhenListening,
+      'SignalingMux.boot(): with the latch shut it does not wait on whenListening(this.bootWhenListening) — the line would never open');
+  }
 }
 
 // ── 3b. Nothing waits on a line that is known not to open (1966z, 1966aj) ────

@@ -210,6 +210,17 @@
 //
 // Laeuft als:  npx tsx tests/delivery-pipeline-wired.smoke.mjs
 
+// 2373c — item 8 above is no longer a source-text bolt. Each door call with a
+// literal kind in the hook and in `App.tsx` is found by the parser, the
+// function around it is cut out and driven (free names are recording
+// stand-ins, the door is a recorder), and the handler must hand that kind to
+// the door and call no `manager.send…` itself; the moment withdrawal's
+// `revoke` is read from what the door was handed. Measured 2 of 2 red each:
+// `for (…) void manager.sendTaskInvite(…); return;` before the `task` call
+// (both checks of 'task'), `if (false)` before it, a bare `return;` before
+// `task-list`, an early `return 'delivered'` before `group-message`, and
+// `revoke: true` dropped. M13 (alias through the hook) stays green.
+
 const store = new Map();
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -650,57 +661,143 @@ function draht(sendResult, acked) {
 
 // ── Abschnitt 8: Termin, Aufgabe und Liste rufen die Tuer wirklich ──────────
 //
-// Die drei Sende-Stellen stecken in einem React-Hook und lassen sich nicht
-// importieren — sie haengen darum als Quelltext-Riegel dran, wie Abschnitt 7 in
-// `delivery-targets.smoke.mjs`.
+// The send sites sit in a React hook and in `App.tsx` and cannot be imported.
+// Until 2373c this section was a source-text regex: it found `deliver("task"`
+// in the raw file and was satisfied. A handler that sent past the door and
+// returned before it (`for (…) void manager.sendTaskInvite(…); return;` in
+// front of `await deliver("task", …)`) kept that wording and stayed green
+// (measured 1352h).
 //
-// GEFRAGT WIRD NACH DEM IMPORTIERTEN NAMEN, NICHT NACH EINEM HINGESCHRIEBENEN
-// (1575c). Wer die Tuer umbenennt oder unter einem Alias importiert, macht
-// diesen Lauf nicht rot — gelesen wird, welche Namen diese Datei aus
-// `delivery-pipeline` HOLT, und dann, ob einer davon mit der Sorte gerufen wird.
+// Now every door call with a literal kind is located through the TypeScript
+// parser, the function it stands in is CUT out of its file and DRIVEN: every
+// free name it reads is a permissive stand-in (`anything`, local to this test:
+// truthy, one element when iterated, every property and call another
+// stand-in, each call recorded), and the door itself is a recorder. What
+// counts is what the handler really did: it must hand THIS kind to the door,
+// and it must not reach `manager.send…` on its own (the door's callbacks are
+// never run by the recorder, so any such call is a way past the door).
+//
+// THE NAME OF THE DOOR IS READ FROM THE FILE'S OWN IMPORT, NOT WRITTEN HERE
+// (1575c): an alias or a rename through both files does not turn this red.
 {
-  const { readFileSync } = await import("node:fs");
-  const quelle = (pfad) => readFileSync(new URL(`../src/app/${pfad}`, import.meta.url), "utf8");
+  const { ts, parse, findAll, calleeName, drive, lineOf, settle } = await import("./harness/source-reader.mjs");
 
-  /** Die Namen, unter denen DIESE Datei die Tuer holt — aus ihrem Import gelesen. */
-  const tuerNamenIn = (text) =>
-    (text.match(/import\s*\{([^}]*)\}\s*from\s*["']@\/app\/lib\/delivery-pipeline["']/)?.[1] ?? "")
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean)
-      .map((x) => x.replace(/^type\s+/, "").split(/\s+as\s+/).pop().trim())
-      .filter((x) => /^[A-Za-z_$][\w$]*$/.test(x));
+  /** The local names under which THIS file takes values from the door module. */
+  const tuerNamenIn = (sf) => sf.statements
+    .filter((s) => ts.isImportDeclaration(s) && /(^|\/)delivery-pipeline$/.test(s.moduleSpecifier.text)
+      && s.importClause && !s.importClause.isTypeOnly && s.importClause.namedBindings && ts.isNamedImports(s.importClause.namedBindings))
+    .flatMap((s) => s.importClause.namedBindings.elements.filter((e) => !e.isTypeOnly).map((e) => e.name.text));
+
+  /**
+   * A stand-in for any value; its calls land in `log` as `{ name, args }`.
+   * It also passes `Array.isArray` inside a drive (the scope hands in an
+   * `Array` that knows the stand-ins), so a list guard lets the handler run on.
+   */
+  const standIns = new WeakSet();
+  const anything = (label, log) => { const p = new Proxy(function () {}, {
+    get(_t, k) {
+      if (k === "then") return undefined;
+      if (k === Symbol.iterator) return function* () { yield anything(`${label}[0]`, log); };
+      if (k === Symbol.asyncIterator) return async function* () { yield anything(`${label}[0]`, log); };
+      if (k === Symbol.toPrimitive) return () => 1;
+      if (typeof k === "symbol") return undefined;
+      if (k === "length" || k === "size") return 1;
+      return anything(`${label}.${k}`, log);
+    },
+    apply(_t, _this, args) { log.push({ name: label, args }); return anything(`${label}()`, log); },
+    construct() { return anything(`new ${label}`, log); },
+  }); standIns.add(p); return p; };
+  const ArrayInDrive = new Proxy(Array, { get: (t, k) => (k === "isArray" ? (v) => standIns.has(v) || Array.isArray(v) : t[k]) });
+
+  /**
+   * Drive the function `fn` (cut from `pfad`) once. Every free name that is not
+   * a global is an `anything`; the door names are recorders.
+   */
+  const fahre = async (pfad, fn, namen) => {
+    const log = [];
+    const tuer = [];
+    const eigene = Object.fromEntries(namen.map((n) => [n, (kind, anfrage) => {
+      tuer.push({ kind, anfrage });
+      return anything("tuerErgebnis", log);
+    }]));
+    eigene.Array = ArrayInDrive;
+    const scope = new Proxy(eigene, {
+      has: (t, k) => typeof k === "string" && (k in t || !(k in globalThis)),
+      get: (t, k) => (k in t ? t[k] : anything(String(k), log)),
+    });
+    const params = fn.parameters.map((_p, i) => anything(`arg${i}`, log));
+    try {
+      await drive(fn.getText(), scope, { name: pfad }).value(...params);
+    } catch (err) {
+      log.push({ name: "THROW", args: [String(err?.message ?? err)] });
+    }
+    await settle();
+    return { tuer, vorbei: log.filter((e) => /^manager\.send/.test(e.name)).map((e) => e.name), log };
+  };
 
   const STELLEN = [
     // 1661m: die zwei Rueckzuege stehen hier als EIGENE Sorten und nicht als
     // `revoke: true` an ihrer Einladung — sie weichen in der Haltbarkeit ab
     // (Beziehung gemessen in `delivery-pipeline.smoke.mjs`, Abschnitt 7).
-    { pfad: "hooks/use-calendar-sync-outbox.ts", sorten: ["calendar", "calendar-revoke", "task", "task-list", "task-revoke", "task-list-revoke", "group-area", "group-moment"] },
-    { pfad: "App.tsx", sorten: ["group-message", "group-file", "group-timeline"] },
+    { pfad: "src/app/hooks/use-calendar-sync-outbox.ts", sorten: ["calendar", "calendar-revoke", "task", "task-list", "task-revoke", "task-list-revoke", "group-area", "group-moment"] },
+    { pfad: "src/app/App.tsx", sorten: ["group-message", "group-file", "group-timeline"] },
   ];
 
+  const revokeGefahren = [];
   for (const stelle of STELLEN) {
-    const text = quelle(stelle.pfad);
-    const namen = tuerNamenIn(text);
+    const sf = parse(stelle.pfad);
+    const namen = tuerNamenIn(sf);
     ok(namen.length > 0, `Vorbedingung: ${stelle.pfad} holt Namen aus der Tuer (${namen.join(", ")})`);
-    const ruft = (kind) => new RegExp(`\\b(${namen.join("|")})\\(\\s*["']${kind}["']`).test(text);
+    const tuerAufrufe = findAll(sf, (n) => ts.isCallExpression(n) && namen.includes(calleeName(n) ?? "")
+      && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0]));
     for (const kind of stelle.sorten) {
-      ok(ruft(kind), `${stelle.pfad}: Sorte '${kind}' wird durch die Tuer geschickt`);
+      const aufrufe = tuerAufrufe.filter((c) => c.arguments[0].text === kind);
+      const gefahren = [];
+      for (const c of aufrufe) {
+        let fn = c.parent;
+        while (fn && !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn))) fn = fn.parent;
+        if (!fn) continue;
+        const lauf = await fahre(stelle.pfad, fn, namen);
+        gefahren.push({ zeile: lineOf(c), ...lauf });
+        if (kind === "group-moment") revokeGefahren.push(...lauf.tuer.filter((x) => x.kind === kind));
+      }
+      const nicht = gefahren.filter((g) => !g.tuer.some((x) => x.kind === kind));
+      const wuerfe = nicht.flatMap((g) => g.log.filter((e) => e.name === "THROW").map((e) => e.args[0]));
+      ok(aufrufe.length > 0 && gefahren.length === aufrufe.length && nicht.length === 0,
+         `${stelle.pfad}: Sorte '${kind}' wird durch die Tuer geschickt (driven: ${gefahren.length} of ${aufrufe.length} site(s)`
+         + `${nicht.length ? `; the handler around line ${nicht.map((g) => g.zeile).join(", ")} ran and never handed '${kind}' to the door` : ""}`
+         + `${wuerfe.length ? ` — it threw: ${wuerfe.join(" | ")}` : ""})`);
+      const vorbei = gefahren.filter((g) => g.vorbei.length > 0);
+      ok(vorbei.length === 0,
+         `${stelle.pfad}: '${kind}' sends nothing past the door`
+         + `${vorbei.length ? ` — line ${vorbei.map((g) => `${g.zeile}: ${[...new Set(g.vorbei)].join(", ")}`).join("; ")}` : ""}`);
     }
-    // Und die Gegenprobe, dass das Muster nicht auf ALLES passt: das Haus geht
+    // Counter-probe for the check above: a handler of the same file that sends
+    // WITHOUT the door (there are such, outside the door's rows) is driven the
+    // same way, and its `manager.send…` must be seen — otherwise „nothing past
+    // the door" would only say that the recorder sees nothing.
+    const ohneTuer = findAll(sf, (n) => (ts.isArrowFunction(n) || ts.isFunctionExpression(n))
+      && findAll(n, (c) => ts.isCallExpression(c) && /^manager\.send/.test(c.expression.getText())).length > 0
+      && !findAll(n, (c) => ts.isCallExpression(c) && namen.includes(calleeName(c) ?? "")).length);
+    let gesehen = null;
+    for (const kandidat of ohneTuer) {
+      const lauf = await fahre(stelle.pfad, kandidat, namen);
+      if (lauf.vorbei.length) { gesehen = `line ${lineOf(kandidat)}: ${[...new Set(lauf.vorbei)].join(", ")}`; break; }
+    }
+    ok(!!gesehen, `${stelle.pfad}: counter-probe: a direct send is seen by the drive (${gesehen ?? `none of ${ohneTuer.length} door-less senders`})`);
+    // Und die Gegenprobe, dass die Suche nicht auf ALLES passt: das Haus geht
     // ausdruecklich NICHT durch diese Tuer (1646) und darf hier nirgends
     // auftauchen — sonst hiesse das Gruen oben nur, dass die Suche immer etwas
     // findet.
-    ok(!ruft("space"), `${stelle.pfad}: Gegenprobe — das Haus geht NICHT durch die Tuer`);
+    ok(!tuerAufrufe.some((c) => c.arguments[0].text === "space"), `${stelle.pfad}: Gegenprobe — das Haus geht NICHT durch die Tuer`);
   }
 
-  // Ein Rueckzug, der die Zeile seiner Einladung TEILT, geht mit `revoke` durch
-  // sie — daran haengt die STILLE Weck-Sorte. Gefragt wird nach der FORM (ein
-  // Aufruf der Tuer, in dessen Anfrage `revoke` steht), nicht nach einem
-  // Wortlaut. Beispiel ist seit 1645a die Momente-Ruecknahme allein; die
-  // Termin-Absage hat eine eigene Zeile bekommen und steht oben in der Liste.
-  ok(/revoke:\s*true/.test(quelle("hooks/use-calendar-sync-outbox.ts")),
-     "die Momente-Ruecknahme geht als Rueckzug durch die Zeile ihrer Einladung");
+  // A withdrawal that SHARES its invitation's row goes through it with
+  // `revoke` — the SILENT wake kind hangs on that. Measured on what the driven
+  // handlers really handed to the door, not on the wording `revoke: true`.
+  // The example since 1645a is the moment withdrawal alone.
+  ok(revokeGefahren.some((x) => x.anfrage?.revoke === true) && revokeGefahren.some((x) => !x.anfrage?.revoke),
+     `die Momente-Ruecknahme geht als Rueckzug durch die Zeile ihrer Einladung (driven: ${revokeGefahren.filter((x) => x.anfrage?.revoke === true).length} withdrawal(s), ${revokeGefahren.filter((x) => !x.anfrage?.revoke).length} plain)`);
 }
 
 // ── Abschnitt 9: `person-devices` ueber schon aufgefaecherte Kennungen ───────

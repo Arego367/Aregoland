@@ -524,72 +524,309 @@ const {
     `eine abgelaufene Frist wird wiederholt statt verschluckt (kamen ${sent.length})`);
 }
 
-// ── 19. Empfangs-Handler: die Verdrahtung stimmt ────────────────────────────
+// ── 19-22: the other three links, DRIVEN (2373b) ────────────────────────────
+// Up to 2373 these four sections read the relay, the hook, the service worker
+// and the native shell as source TEXT. Measured at 1352h: a local
+// `const blindCallRoom = () => null;` in the relay's /push/wakeup handler (the
+// FCM wakeup never carries rn/rt again), or a commented-out
+// `if (!shouldWakeBack(routing)) return;` in the hook (the wake-back wakes
+// back on a wake-back — the endless loop), both left this run green.
+// Now the relay route, sendFcmWakeup, the hook's handleWakeupRouting /
+// wakeForIncomingDelivery / onNativePushWakeup / onSwMessage and the service
+// worker's push listener are cut out of their files and RUN
+// (tests/harness/source-reader.mjs); what they hand on is the measurement, and
+// every drive has a counter-probe that shows the path really ran. The Kotlin
+// files cannot run here: they are read as code with comments blanked
+// (`kotlinCode`, local to this file), so a commented-out line is gone.
+// Measured mutants, each red at its own check:
+//   server.js  `const blindCallRoom = () => null;` before `const deliver`      -> 20a
+//   server.js  `if (blind && blind.rn && blind.rt) { … }` commented out        -> 20c
+//   server.js  'deliver' dropped from WAKEUP_KINDS                              -> 20b
+//   use-p2p-handlers.ts `if (!shouldWakeBack(routing)) return;` commented out   -> 19b
+//   use-p2p-handlers.ts `void handleWakeupRouting(detail);` commented out       -> 19e
+//   sw.ts  `pokeOpenClients` replaced by `notifyOpenClients` in the deliver arm -> 21b
+//   AregolandFcmService.kt `&& kind != "deliver"` commented onto its own line   -> 21e
+const reader = await import('./harness/source-reader.mjs');
+const { cut, drive, importsFor, ts, calleeText } = reader;
+const settleAll = reader.settle;
+const HOOK = 'src/app/hooks/use-p2p-handlers.ts';
+const SERVER = 'signaling-server/server.js';
+const SW = 'src/sw.ts';
+const NATIVE = 'desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge';
+
+/** Kotlin source with every comment blanked (strings kept; line breaks kept). */
+const kotlinCode = (text) => {
+  const out = text.split('');
+  const blank = (a, b) => { for (let k = a; k < b; k++) if (out[k] !== '\n') out[k] = ' '; };
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith('"""', i)) { const e = text.indexOf('"""', i + 3); i = e < 0 ? text.length : e + 3; }
+    else if (text[i] === '"' || text[i] === "'") {
+      const q = text[i]; i++;
+      while (i < text.length && text[i] !== q && text[i] !== '\n') i += text[i] === '\\' ? 2 : 1;
+      i++;
+    } else if (text.startsWith('//', i)) { const e = text.indexOf('\n', i); const s = e < 0 ? text.length : e; blank(i, s); i = s; }
+    else if (text.startsWith('/*', i)) {
+      let d = 0, j = i;
+      do { if (text.startsWith('/*', j)) { d++; j += 2; } else if (text.startsWith('*/', j)) { d--; j += 2; } else j++; } while (d > 0 && j < text.length);
+      blank(i, j); i = j;
+    } else i++;
+  }
+  return out.join('');
+};
+
+// ── 19. Receiving hook: the wiring, driven ──────────────────────────────────
 {
-  const handler = read('src/app/hooks/use-p2p-handlers.ts');
-  ok(/if \(!shouldWakeBack\(routing\)\) return;/.test(handler),
-    'der Handler fragt vor dem Zurückwecken, ob dieser Typ überhaupt zurückweckt');
-  ok(/alreadyReached: \(\) => manager\.isConnected\(room\)/.test(handler),
-    'der Handler lässt den Rück-Ruf entfallen, wenn die Leitung inzwischen steht');
-  ok(/delayMs: wakeBackGraceMs\(routing\)/.test(handler),
-    'der Handler wartet erst die Gnadenfrist ab');
-  ok(/handleWakeupRouting\(detail\)/.test(handler),
-    'der native Weckruf stößt die Absender-Auflösung an');
-  // Der Rück-Weckruf darf nicht 15 s an der allgemeinen Drossel hängen — aber
-  // auch nicht ungebremst durch (sonst erzwingt ein Fremder mit 5 Pushes/Minute
-  // ebenso viele Voll-Durchläufe).
-  ok(/lastDeliverKindWakeMs/.test(handler) && /3_000/.test(handler),
-    'der Rück-Weckruf hat einen eigenen, kurzen Takt statt eines Freifahrtscheins');
+  const log = [];
+  const calls = (name) => log.filter((e) => e.call && e.name === name);
+  const requested = [];
+  const manager = {
+    ensureFreshConnection: (room, urgent) => log.push({ name: 'ensureFreshConnection', call: true, args: [room, urgent] }),
+    isConnected: (room) => { log.push({ name: 'isConnected', call: true, args: [room] }); return false; },
+  };
+  const routing = cut(HOOK, 'handleWakeupRouting');
+  ok(!!routing.node, 'stage: handleWakeupRouting is cut out of the hook');
+  const run = routing.node ? drive(routing.text, {
+    ...(await importsFor(HOOK, ['resolveWakeupRoom', 'shouldWakeBack', 'wakeBackGraceMs'])),
+    requestDeliveryFrom: (room, opts) => { requested.push({ room, opts }); },
+    manager,
+  }, { strict: true, name: HOOK, log }).value : async () => {};
+
+  const { rn, rt } = await blindCallRoom(ROOM);
+  await run({ kind: 'message', rn, rt });
+  ok(calls('ensureFreshConnection').some((c) => c.args[0] === ROOM),
+    '19a counter-probe: a message wakeup resolves the blinded id and pulls up exactly that line');
+  ok(requested.length === 1 && requested[0].room === ROOM,
+    `19a the handler wakes the sender of a message wakeup back (${requested.length} wake-back(s))`);
+  ok(requested[0]?.opts?.delayMs === wakeBackGraceMs({ kind: 'message', rn, rt }),
+    '19a the handler first waits out the grace period (delayMs from wakeBackGraceMs)');
+  log.length = 0;
+  const reached = requested[0]?.opts?.alreadyReached?.();
+  ok(reached === false && calls('isConnected').some((c) => c.args[0] === ROOM),
+    '19a the wake-back is dropped when the line is up by then (alreadyReached asks manager.isConnected(room))');
+
+  for (const kind of ['deliver', 'sync', 'revoke']) {
+    requested.length = 0; log.length = 0;
+    await run({ kind, room: ROOM });
+    ok(calls('ensureFreshConnection').length === 1,
+      `19b counter-probe: a '${kind}' wakeup still reaches the handler and pulls up the line`);
+    ok(requested.length === 0,
+      `19b a '${kind}' wakeup never wakes back — no endless loop, no silent probe (${requested.length} wake-back(s))`);
+  }
+
+  // 19c: the wake-back has its own short pace — driven on a fake clock.
+  const wake = cut(HOOK, 'wakeForIncomingDelivery');
+  ok(!!wake.node, 'stage: wakeForIncomingDelivery is cut out of the hook');
+  let now = 1_000_000;
+  const flushed = [];
+  const wakeScope = {
+    lastDeliveryWakeMs: 0,
+    lastDeliverKindWakeMs: 0,
+    Date: { now: () => now },
+    logDiag: () => {},
+    getSignalingMux: () => ({ wake: () => {} }),
+    flushAllPending: (why) => flushed.push(why),
+  };
+  const wakeRun = wake.node ? drive(wake.text, wakeScope, { strict: true, name: HOOK }).value : () => {};
+  wakeRun('native', 'deliver'); now += 1_000;
+  wakeRun('native', 'deliver');
+  const inPace = flushed.length;
+  now += 2_500;
+  wakeRun('native', 'deliver');
+  const afterPace = flushed.length;
+  wakeRun('native', 'message'); now += 5_000;
+  wakeRun('native', 'message');
+  ok(inPace === 1, `19c a second wake-back within 3 s is held back (${inPace} flush(es))`);
+  ok(afterPace === 2, `19c the wake-back has its own short pace: after 3 s it runs again (${afterPace})`);
+  ok(flushed.length === 3,
+    `19c the ordinary wakeup keeps its own, longer pace and is not used up by the wake-back (${flushed.length})`);
+
+  // 19d/e: both entry doors hand the routing on.
+  const handedOn = [];
+  const doorScope = {
+    handleWakeupRouting: async (r) => { handedOn.push(r); },
+    wakeForIncomingDelivery: () => {},
+  };
+  const nativeDoor = cut(HOOK, 'onNativePushWakeup');
+  ok(!!nativeDoor.node, 'stage: onNativePushWakeup is cut out of the hook');
+  const nativeRun = nativeDoor.node ? drive(nativeDoor.text, { ...doorScope, resolvePushCallRoom: async () => '', onNativeCallPush: () => {} },
+    { name: HOOK }).value : () => {};
+  const detail = { _t: 'wakeup', kind: 'message', rn, rt };
+  nativeRun({ detail });
+  await settleAll();
+  ok(handedOn.length === 1 && handedOn[0] === detail, '19e the native wakeup starts the sender resolution (handleWakeupRouting(detail))');
+  handedOn.length = 0;
+  nativeRun({ detail: { _t: 'callcancel' } });
+  await settleAll();
+  ok(handedOn.length === 0, '19e counter-probe: a call push does not go the wakeup route');
+
+  const swDoor = cut(HOOK, 'onSwMessage');
+  ok(!!swDoor.node, 'stage: onSwMessage is cut out of the hook');
+  const swRun = swDoor.node ? drive(swDoor.text, { ...doorScope, callRoomAllowed: () => false }, { name: HOOK }).value : () => {};
+  handedOn.length = 0;
+  swRun({ data: { type: 'push-wakeup', kind: 'message', room: ROOM } });
+  await settleAll();
+  ok(handedOn.length === 1 && handedOn[0].kind === 'message' && handedOn[0].room === ROOM,
+    '19d the service-worker wakeup hands kind and room on to handleWakeupRouting');
 }
 
-// ── 20. Vermittler: Kennung + stiller Typ ───────────────────────────────────
+// ── 20. Relay: blinded id + silent kind, driven ─────────────────────────────
 {
-  const server = read('signaling-server/server.js');
-  ok(/const pairRoom = device_id === target_device_id[\s\S]{0,200}\[device_id, target_device_id\]\.sort\(\)\.join\(':'\)/.test(server),
-    'Vermittler leitet den Paar-Raum genau wie die App ab (deriveRoomId)');
-  ok(/sendFcmWakeup\(token, wakeKind, null, isTest, pairRoom \? blindCallRoom\(pairRoom\) : null, quiet\)/.test(server),
-    'Google-Push bekommt die VERSCHLEIERTE Kennung, nie den Raum im Klartext');
-  ok(/if \(blind && blind\.rn && blind\.rt\) \{ data\.rn = blind\.rn; data\.rt = blind\.rt; \}/.test(server),
-    'rn/rt landen in der Push-Nutzlast');
-  ok(/'guardian', 'revoke', 'deliver'/.test(server), "'deliver' ist ein erlaubter Weck-Typ");
-  ok(/room: pairRoom/.test(server),
-    'Web-Push trägt den Raum im Klartext (Nutzlast dort nach RFC 8291 unlesbar)');
-  ok(/device_id === target_device_id\s*\n\s*\? null/.test(server),
-    'Selbst-Test bekommt keine Paar-Raum-Kennung');
+  const sf = reader.parse(SERVER);
+  const route = reader.findAll(sf, (n) => ts.isIfStatement(n) && /req\.url === '\/push\/wakeup'/.test(n.expression.getText(sf)))[0];
+  ok(!!route, "stage: the relay's /push/wakeup route is cut out of server.js");
+  const fcm = [];
+  const web = [];
+  const answers = [];
+  const rows = [['fcm-token', 'fcm'], ['{"endpoint":"x"}', 'webpush']];
+  const rateSlot = cut(SERVER, 'takeRateSlot');
+  const blindReal = cut(SERVER, 'blindCallRoom');
+  const serverScope = {
+    ...(await importsFor(SERVER, ['nodeRandomBytes', 'nodeCreateHash'])),
+    readBody: async (req) => req.body,
+    verifyIdentityOwnership: async () => true,
+    pushWakeupRateLimit: new Map(),
+    pushTestWakeupRateLimit: new Map(),
+    pushWakeupIpRateLimit: new Map(),
+    wakeupAudibleByTarget: new Map(),
+    callerIp: () => '127.0.0.1',
+    isContactBanned: () => false,
+    isWakeupGuardianBond: () => false,
+    WAKEUP_SOUND_POT: {},
+    WAKEUP_BOND_AUDIBLE_PER_PAIR: 10,
+    WAKEUP_AUDIBLE_PER_TARGET: 3,
+    WAKEUP_AUDIBLE_WINDOW_MS: 60_000,
+    db: { exec: () => [{ values: rows }], run: () => {} },
+    sendFcmWakeup: async (token, kind, notify, test, blind, quiet) => { fcm.push({ token, kind, test, blind, quiet }); return { ok: true }; },
+    sendWebPush: async (sub, payload) => { web.push(payload); return { ok: true }; },
+    vapidKeys: {},
+  };
+  serverScope.takeRateSlot = drive(rateSlot.text, serverScope, { name: 'server.ts' }).value;
+  serverScope.blindCallRoom = drive(blindReal.text, serverScope, { name: 'server.ts' }).value;
+  const handle = route
+    ? drive(`async (req, res) => { ${route.getText(sf)} }`, serverScope, { name: 'server.ts', strict: true }).value
+    : async () => {};
+  const post = async (body) => {
+    fcm.length = 0; web.length = 0; answers.length = 0;
+    const res = { headersSent: false, writeHead: (s) => { answers.push(s); res.headersSent = true; }, end: () => {} };
+    await handle({ method: 'POST', url: '/push/wakeup', body: JSON.stringify(body), headers: {}, socket: {} }, res);
+  };
+  const stamp = () => new Date().toISOString();
+
+  await post({ device_id: PEER, target_device_id: ME, signature: 's', timestamp: stamp(), kind: 'message' });
+  ok(fcm.length === 1 && web.length === 1,
+    `20 counter-probe: the driven route reaches both push ways (fcm ${fcm.length}, web ${web.length}, answers ${answers.join(',')})`);
+  const blind = fcm[0]?.blind;
+  ok(!!blind?.rn && !!blind?.rt,
+    '20a the Google push gets the BLINDED id (rn/rt)');
+  ok(!!blind && !JSON.stringify(fcm[0]).includes(ROOM) && !JSON.stringify(fcm[0]).includes(PEER),
+    '20a …and never the room or an id in clear text');
+  ok(!!blind && (await resolveWakeupRoom({ kind: 'message', rn: blind.rn, rt: blind.rt })) === ROOM,
+    '20a the relay derives the pair room exactly like the app (the app resolves its rn/rt to its own pair room)');
+  ok(web[0]?.room === ROOM,
+    '20a Web Push carries the room in clear (that payload is unreadable to the relay, RFC 8291)');
+
+  await post({ device_id: PEER, target_device_id: ME, signature: 's', timestamp: stamp(), kind: 'deliver' });
+  ok(fcm.length === 1 && fcm[0].kind === 'deliver' && web[0]?.kind === 'deliver',
+    `20b 'deliver' is an allowed wakeup kind (reached the pushes as '${fcm[0]?.kind}')`);
+
+  await post({ device_id: ME, target_device_id: ME, signature: 's', timestamp: stamp(), kind: 'message', test: true });
+  ok(fcm.length === 1, '20 counter-probe: the self-test reaches the push');
+  ok(fcm[0]?.blind == null && !('room' in (web[0] ?? {})),
+    '20 the self-test carries no pair-room id');
+
+  // 20c: rn/rt land in the FCM payload — sendFcmWakeup itself, driven.
+  const send = cut(SERVER, 'sendFcmWakeup');
+  ok(!!send.node, 'stage: sendFcmWakeup is cut out of server.js');
+  const bodies = [];
+  const sendRun = send.node ? drive(send.text, {
+    fcmServiceAccount: { project_id: 'p' },
+    fetchFcmAccessToken: async () => 'token',
+    fetch: async (url, init) => { bodies.push(JSON.parse(init.body)); return { ok: true, status: 200 }; },
+    fcmAccessToken: null,
+  }, { name: 'server.ts', strict: true }).value : async () => {};
+  await sendRun('tok', 'message', null, false, { rn: 'RN', rt: 'RT' }, false);
+  ok(bodies.length === 1, '20c counter-probe: the driven sendFcmWakeup posts one message');
+  ok(bodies[0]?.message?.data?.rn === 'RN' && bodies[0]?.message?.data?.rt === 'RT',
+    '20c rn/rt land in the FCM data payload');
+  bodies.length = 0;
+  await sendRun('tok', 'message', null, false, null, false);
+  ok(bodies.length === 1 && !('rn' in (bodies[0]?.message?.data ?? {})),
+    '20c without a pair room nothing like rn/rt is sent');
 }
 
-// ── 21. Stille: der Rück-Weckruf zeigt NIRGENDS eine falsche Meldung ────────
+// ── 21. Silence: the wake-back shows NO wrong notification anywhere ─────────
 {
-  const sw = read('src/sw.ts');
-  ok(/data\.kind === "deliver"/.test(sw), 'Service Worker behandelt den Rück-Weckruf eigens');
-  // „gibt es ein Fenster", NICHT „ist eins sichtbar": sonst sähe der ABSENDER
-  // bei fast jedem Rück-Weckruf eine Meldung für seine EIGENE Nachricht.
-  ok(/pokeOpenClients\(\{ type: "push-wakeup", kind: "deliver", room: data\.room \}\)/.test(sw),
-    'Service Worker stößt jedes offene Fenster an, auch ein verdecktes');
-  ok(/return clients\.length > 0;/.test(sw),
-    'die Anstoß-Antwort hängt an „Fenster da", nicht an „Fenster sichtbar"');
-  ok(!/Es liegt etwas für dich an[\s\S]{0,400}kind === "sync"/.test(sw.split('data.kind === "deliver"')[1] ?? ''),
-    'der Rück-Weckruf erbt nicht den Text „Es liegt etwas für dich an"');
-  ok(/notifyOpenClients\(\{ type: "push-wakeup", kind: data\.kind, room: data\.room \}\)/.test(sw),
-    'auch der normale Weckruf reicht Typ und Raum an die App weiter');
+  const sf = reader.parse(SW);
+  const listener = reader.findAll(sf, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && calleeText(n.parent) === 'self.addEventListener' && n.parent.arguments[0]?.getText(sf) === '"push"')[0];
+  ok(!!listener, 'stage: the service worker push listener is cut out of sw.ts');
+  let windows = [];
+  const shown = [];
+  const swScope = {
+    ...(await importsFor(SW, ['targetForWakeupKind'])),
+    self: {
+      clients: { matchAll: async () => windows },
+      registration: { showNotification: async (title, opts) => { shown.push({ title, ...opts }); }, getNotifications: async () => [] },
+    },
+    isDeviceLocked: async () => false,
+    fireDueReminders: async () => 0,
+    loadNotifPrefs: async () => ({ push: true, sounds: true, calls: true }),
+    notifTypeOn: () => true,
+    isQuietNow: async () => false,
+  };
+  for (const fn of ['notifyOpenClients', 'pokeOpenClients', 'wakeupKindBody', 'testKindBody', 'showQuietWakeup', 'hasVisibleClient']) {
+    const c = cut(SW, fn);
+    if (c.node) swScope[fn] = drive(c.text, swScope, { name: SW, strict: true }).value;
+  }
+  const onPush = listener ? drive(listener.getText(sf), swScope, { name: SW, strict: true }).value : () => {};
+  const push = async (payload, wins) => {
+    windows = wins; shown.length = 0;
+    let done = Promise.resolve();
+    onPush({ data: { json: () => payload }, waitUntil: (p) => { done = p; } });
+    await done;
+  };
+  const hiddenWindow = () => { const posted = []; return { visibilityState: 'hidden', posted, postMessage: (m) => posted.push(m) }; };
 
-  const fcm = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt');
-  ok(/kind != "sync" && kind != "deliver"/.test(fcm),
-    'native Hülle zeigt für den Rück-Weckruf keine Meldung');
+  let w = hiddenWindow();
+  await push({ _t: 'wakeup', kind: 'deliver', room: ROOM }, [w]);
+  ok(w.posted.length === 1 && w.posted[0].type === 'push-wakeup' && w.posted[0].kind === 'deliver' && w.posted[0].room === ROOM,
+    '21a the service worker hands the wake-back on (the hidden window gets kind deliver + room)');
+  ok(shown.length === 0,
+    `21b a hidden window counts as reached: the wake-back shows nothing then (${shown.length} notification(s))`);
+
+  await push({ _t: 'wakeup', kind: 'deliver', room: ROOM }, []);
+  ok(shown.length === 1 && shown[0].silent === true,
+    '21c no window: one silent notification (userVisibleOnly), nothing more');
+  ok(shown.length === 1 && shown[0].body !== 'Es liegt etwas für dich an.' && shown[0].body !== wakeupBodyFor('message'),
+    '21c the wake-back does not inherit the text "Es liegt etwas für dich an" nor the message text');
+
+  w = hiddenWindow();
+  await push({ _t: 'wakeup', kind: 'message', room: ROOM }, [w]);
+  ok(w.posted.length === 1 && w.posted[0].kind === 'message' && w.posted[0].room === ROOM,
+    '21d the ordinary wakeup also hands kind and room on to the app');
+  ok(shown.length === 1, '21d counter-probe: the ordinary wakeup with only a hidden window does notify');
+
+  function wakeupBodyFor(kind) { return swScope.wakeupKindBody?.(kind); }
+
+  const fcm = kotlinCode(read(`${NATIVE}/AregolandFcmService.kt`));
+  ok(/if \(kind != null && kind != "sync" && kind != "deliver"\s*\n\s*&& !AregolandNativePlugin\.isAppVisible\.get\(\)/.test(fcm),
+    '21e the native shell shows no notification for the wake-back (the condition, read without comments)');
 }
 
-// ── 22. Native Hülle: aufgehobene Weckrufe gehen nicht verloren ─────────────
+// ── 22. Native shell: saved wakeups are not lost ────────────────────────────
+// Kotlin: read as code, comments blanked (a commented-out line no longer counts).
 {
-  const fcm = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandFcmService.kt');
+  const fcm = kotlinCode(read(`${NATIVE}/AregolandFcmService.kt`));
   // Das Aufheben muss VOR dem Meldungs-Block stehen: wirft der (fehlende
   // Berechtigung, fehlender Kanal), bräche onMessageReceived ab und der Weckruf
   // wäre auch aus dem Speicher weg — genau dort, wo er gebraucht wird.
-  const iStore = fcm.indexOf('PendingWakeStore.add');
+  const iStore = fcm.search(/if \(!rn\.isNullOrEmpty\(\) && !rt\.isNullOrEmpty\(\)\) \{\s*\n\s*PendingWakeStore\.add\(applicationContext, rn, rt, data\["kind"\]\)/);
   const iNotif = fcm.indexOf('WakeupNotifier.show(applicationContext');
   ok(iStore > 0 && iNotif > 0 && iStore < iNotif,
     'der Weckruf wird aufgehoben, BEVOR die Meldung gebaut wird');
 
-  const storeKt = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/PendingWakeStore.kt');
+  const storeKt = kotlinCode(read(`${NATIVE}/PendingWakeStore.kt`));
   ok(/fun readJson\(/.test(storeKt) && !/fun takeAll\(/.test(storeKt),
     'der Speicher wird beim ersten Abruf NICHT geleert (der läuft vor dem Mount der Hörer)');
   ok(/MAX_READS/.test(storeKt) && /reads < MAX_READS/.test(storeKt),
@@ -599,7 +836,7 @@ const {
   ok(!/\.apply\(\)/.test(storeKt) && /\.commit\(\)/.test(storeKt),
     'geschrieben wird mit commit(): der FCM-Dienst darf direkt danach sterben');
 
-  const plugin = read('desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt');
+  const plugin = kotlinCode(read(`${NATIVE}/AregolandNativePlugin.kt`));
   ok(/PendingWakeStore\.readJson\(activity\.applicationContext\)/.test(plugin),
     'die Hülle reicht aufgehobene Weckrufe beim „bin bereit" nach');
   ok(/trigger\("pushWakeup", it\)/.test(plugin),

@@ -595,13 +595,13 @@ ok(!store.has("aregoland_deleted_spaces") || !JSON.parse(store.get("aregoland_de
 await purgeSpaceData("gibt-es-nicht");
 ok(true, "ein unbekanntes Haus zu räumen stürzt nicht ab");
 
-// ── 6b) Die zwei IndexedDB-Speicher ──────────────────────────────────────────
-// Ihr Verhalten lässt sich hier nicht fahren (kein IndexedDB im Knoten, und ein
-// Nachbau wäre ein Prüfstand, der nur sich selbst prüft — genau der Fehler aus
-// 1197n). Geprüft wird darum das, was hier ehrlich geht: sie stürzen OHNE
-// IndexedDB nicht ab (sonst risse das Räumen mittendrin ab und ließe einen
-// Halbstand zurück), und das Räumen ruft sie wirklich (Quell-Prüfung unten).
-// Der Speicher-Blick am Bildschirm steht im Tester-Szenario 13.
+// ── 6b) The two IndexedDB stores ────────────────────────────────────────────
+// Their own behaviour cannot be driven here (no IndexedDB in node, and a
+// rebuild would be a test bench that only tests itself — exactly the fault
+// from 1197n). What is checked is what can be checked honestly: they do not
+// crash WITHOUT IndexedDB (otherwise the purge would break off midway and leave
+// a half state), and the purge really calls them with the house's ID (driven
+// in section 7, 2373c). The on-screen storage view is tester scenario 13.
 console.log("\n── IndexedDB-Speicher ohne IndexedDB ──");
 {
   ok((await forgetFolderKeysForSpace(SPACE)) === 0, "Ordner-Schlüssel: ohne IndexedDB 0 statt Absturz");
@@ -649,13 +649,37 @@ const src = (rel) => readFileSync(path.join(root, rel), "utf8");
     "… und zwar NACHEINANDER (sonst ein Fingerabdruck pro Person beim Sammel-Aufräumen)");
 }
 {
-  const purge = src("src/app/lib/space-purge.ts");
-  ok(/forgetFolderKeysForSpace\(spaceId\)/.test(purge),
-    "das Räumen nimmt den Ordner-Schlüssel-Zwischenspeicher mit (ROHES Schlüsselmaterial)");
-  ok(/dropVaultEntriesForSpace\(spaceId\)/.test(purge),
-    "… und die gebundene Ablage (Dateiname und Größe stehen dort im Klartext)");
-  ok(/forgetSpaceSubscription\(spaceId\)/.test(purge),
-    "… und das Kalender-Abo GANZ, nicht nur seine Termine");
+  // 2373c: the purge of the raw folder-key cache, the bound vault and the
+  // calendar subscription is DRIVEN, not read. purgeSpaceData is cut out of its
+  // file and run with the file's own imports; the three purges under test are
+  // spies around the real functions. A purge call that is commented out, behind
+  // `if (!spaceId)` or `if (false)`, or shadowed locally no longer reaches its
+  // spy with this house's ID. The file-local helpers become recording stubs —
+  // what they do is held by the purge checks above.
+  const PURGE = "src/app/lib/space-purge.ts";
+  const { cut, drive, spy, importsFor, code: codeOf } = await import("./harness/source-reader.mjs");
+  const fn = cut(PURGE, "purgeSpaceData");
+  ok(!!fn.node, "purgeSpaceData is found in space-purge.ts");
+  if (fn.node) {
+    const log = [];
+    const real = await importsFor(PURGE, ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace", "forgetSpaceSubscription",
+      "removeSpaceJoinWish", "loadSpaces", "saveSpaces", "listMlsGroupRecords", "deleteMlsGroupRecord"]);
+    const scope = { ...real };
+    for (const k of ["forgetFolderKeysForSpace", "dropVaultEntriesForSpace", "forgetSpaceSubscription", "removeSpaceJoinWish"]) {
+      scope[k] = spy(k, real[k], log);
+    }
+    const PURGED = "space-purge-drive";
+    await drive(fn.text, scope, { log, name: PURGE }).value(PURGED, { keepDeletedMarker: false });
+    const calledWith = (k) => log.some((e) => e.name === k && e.call && e.args[0] === PURGED);
+    ok(calledWith("removeSpaceJoinWish"), "purge drive: the path ran to its end (counter-probe: removeSpaceJoinWish reached)");
+    ok(calledWith("forgetFolderKeysForSpace"),
+      "the purge clears the folder-key cache (RAW key material) — driven");
+    ok(calledWith("dropVaultEntriesForSpace"),
+      "… and the bound vault (file name and size stand there in plain text) — driven");
+    ok(calledWith("forgetSpaceSubscription"),
+      "… and the calendar subscription AS A WHOLE, not only its events — driven");
+  }
+  const purge = codeOf(PURGE);
   ok(purge.indexOf('aregoland_booking_requests') < purge.indexOf('for (const key of RECORD_LISTS_WITH_SPACE_FIELD)'),
     "die Buchungs-Anfragen werden VOR den Vorlagen aufgelöst (sonst bleiben sie Waisen)");
   ok(!/"aregoland_space_deaths"/.test(purge),

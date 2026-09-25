@@ -19,9 +19,11 @@
 //      Feld, das niemand mehr ÜBERNIMMT, überlebt trotzdem, wenn es niemand
 //      ENTFERNT. Dann hätte der Bestands-Aufräumer es genau einmal weggeräumt.
 //
-// Gemessen wird beides an derselben Funktion (`stripErbfolgeAltfelder`), plus
-// der Anker: die Felder, die WEITERLEBEN müssen. Ohne ihn wäre jede Zeile hier
-// auch dann grün, wenn der Aufräumer den ganzen Haus-Stand leerte.
+// Both are measured at the same function (`stripErbfolgeAltfelder`), plus the
+// anchor: the fields that must LIVE ON. Without it every line here would be
+// green even if the stripper emptied the whole space stand. The receive path
+// is measured by driving the real sync receiver (block 5, since 2373), not by
+// reading its text.
 //
 // Läuft als:  npx tsx tests/erbfolge-raus.smoke.mjs
 
@@ -163,28 +165,84 @@ console.log("\n── Empfangs-Pfad ──");
     "Empfangs-Pfad: kaputte Eingabe wirft nicht");
 }
 
-// ── 5. Der Empfangs-Pfad ruft das auch wirklich auf ─────────────────────────
+// ── 5. The receive path really strips: `handleMessage` driven ───────────────
 //
-// Die vier Blöcke oben messen die Funktion. Ob der Sync-Empfänger sie BENUTZT,
-// sieht man ihnen nicht an — und genau dort sitzt der Weg zurück (Grund 2 im
-// Kopf). Der Hook ist ein React-Hook mit einer Web-Socket-Schleife; ihn hier
-// laufen zu lassen hieße, den halben Client nachzubauen.
+// The four blocks above measure the function. Whether the sync receiver USES
+// it on the stand it stores cannot be seen from them — and that is exactly
+// where the way back sits (reason 2 in the header). Until 2373 this block only
+// asked whether the call's name stood in the listener's text, and block 4
+// rebuilt the merge by hand; with `stripErbfolgeAltfelder(mergedSpace);`
+// commented out, every line stayed green (1352h).
 //
-// Darum eine FORM-Frage statt einer Namens-Frage: gesucht wird der Aufruf der
-// Funktion unter dem Namen, den sie zur Laufzeit trägt (`.name`). Wer sie
-// durchgängig umbenennt, ändert beides zugleich und bleibt grün; wer den Aufruf
-// aus dem Empfänger nimmt, wird rot.
+// Now `handleMessage` is cut out of the listener and DRIVEN with a
+// `space_sync` from the founder, with the real modules the file imports
+// (`importsFor`) — only the sinks that write elsewhere (`replace*`, `write*`,
+// `notify*`, `post*`, `set*`, `ensure*`, `fire*`, `send*`, `dispatch*`,
+// `applyIncoming*`) stay recording stubs. The local stand is read raw, with the
+// four legacy fields still in it, exactly as an old device holds it. Measured
+// is what reaches `writeLocal(SPACES_KEY, …)`, not how the line before it is
+// called. Counter-probe: the same drive with a no-op in place of the stripper
+// stores the legacy fields — so they really flow through the merge, and it is
+// the call on the receive path that takes them out.
+console.log("\n── Empfangs-Pfad, gefahren ──");
 {
-  const { readFileSync } = await import("node:fs");
-  const path = await import("node:path");
-  const datei = path.resolve(import.meta.dirname, "../src/app/hooks/use-inbox-listener.ts");
-  const quelle = readFileSync(datei, "utf8");
-  const name = stripErbfolgeAltfelder.name;
-  ok(name.length > 0, "Anker: die Funktion trägt zur Laufzeit einen Namen");
-  ok(quelle.includes(`${name}(`), `Empfangs-Pfad: \`${name}(\` steht im Sync-Empfänger`);
-  // Gegenprobe auf derselben Ebene: die Suche findet in dieser Datei überhaupt
-  // etwas. Sonst wäre die Zeile darüber auch bei einem falschen Pfad grün.
-  ok(quelle.includes("space_sync"), "Anker: die gelesene Datei IST der Sync-Empfänger");
+  const { cut, drive, settle, importsFor, parse, ts } = await import("./harness/source-reader.mjs");
+  const LISTENER = "src/app/hooks/use-inbox-listener.ts";
+  const handler = cut(LISTENER, "handleMessage");
+  ok(!!handler.node, "stage: handleMessage is cut out of the listener");
+  const sinks = /^(replace|write|notify|post|set|ensure|fire|send|dispatch|applyIncoming)/;
+  const names = [];
+  for (const s of parse(LISTENER).statements) {
+    if (!ts.isImportDeclaration(s) || !s.importClause || s.importClause.isTypeOnly) continue;
+    if (!s.moduleSpecifier.text.startsWith("@/")) continue;
+    const nb = s.importClause.namedBindings;
+    if (nb && ts.isNamedImports(nb)) {
+      for (const e of nb.elements) if (!e.isTypeOnly && !sinks.test(e.name.text)) names.push(e.name.text);
+    }
+  }
+  const real = await importsFor(LISTENER, names);
+  ok(real.stripErbfolgeAltfelder === stripErbfolgeAltfelder,
+    "stage: the listener imports the same stripper the blocks above measure");
+  const ICH = "AC-ICH";
+  const lokal = () => [{
+    ...altesHaus(),
+    members: [...altesHaus().members, { deviceId: ICH, role: "member", roles: ["member"], joinedAt: "2026-01-01T00:00:00.000Z" }],
+  }];
+  const fahre = async (override = {}) => {
+    const writes = [];
+    const scope = {
+      ...real,
+      ...override,
+      admitInboxMessage: () => ({ pass: true }),
+      spaceSyncApplyChain: Promise.resolve(),
+      readLocal: (k) => (k === SPACES_KEY ? JSON.stringify(lokal()) : null),
+      writeLocal: (k, v) => { writes.push([k, v]); },
+      identity: { deviceId: ICH },
+    };
+    const lauf = handler.node ? drive(handler.text, scope, { name: LISTENER }) : null;
+    lauf?.value({ send() {}, close() {} }, { data: JSON.stringify({
+      type: "space_sync", space_id: "space-alt", founderId: "AC-GRUENDER", name: "Gemeinde Musterhausen",
+      members: altesHaus().members, founderGoneAction: "dissolve",
+    }) }, { senderDeviceId: "AC-GRUENDER" });
+    await settle(50);
+    const w = writes.filter(([k]) => k === SPACES_KEY).at(-1);
+    return w ? JSON.parse(w[1]).find((s) => s.id === "space-alt") : null;
+  };
+
+  ok(ERBFOLGE_ALTFELDER.every((f) => f in lokal()[0]),
+    "anchor: the local stand the receiver reads carries all four legacy fields");
+  const gespeichert = await fahre();
+  ok(!!gespeichert, "driven: the founder's space_sync reaches the store (the path runs to its end)");
+  for (const feld of ERBFOLGE_ALTFELDER) {
+    ok(!!gespeichert && !(feld in gespeichert), `driven: \`${feld}\` is not in the stored stand after a sync`);
+  }
+  ok(gespeichert?.founderGoneAction === "dissolve" && gespeichert?.members?.length === 3
+    && gespeichert?.founderLastSeen === "2026-08-20T09:00:00.000Z",
+    "anchor driven: choice, heartbeat and roster survive the receive path");
+
+  const ohne = await fahre({ stripErbfolgeAltfelder: () => false });
+  ok(!!ohne && ERBFOLGE_ALTFELDER.every((f) => f in ohne),
+    "counter-probe driven: with a no-op stripper the legacy fields reach the store (the drive sees them)");
 }
 
 console.log(failed === 0 ? "\nAlle Prüfungen bestanden." : `\n${failed} Prüfung(en) fehlgeschlagen.`);

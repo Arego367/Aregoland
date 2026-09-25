@@ -11,7 +11,8 @@
 //      without a row goes red here too (tsx does not type-check).
 //   1c inside the manager, every data-channel send sends the primitive's
 //      result — the half the lint bolt (2148j) cannot see, because it allows
-//      the whole file.
+//      the whole file. Read through the TypeScript parser (2373): a bracketed
+//      or cast `send` counts as a send too.
 //   2  the table and the union are the same set: every tag of `WireTag` has a
 //      row, every row is a tag or an alias, and every row is used by a call
 //      site — a stale row would be an answer for a send that does not exist.
@@ -31,6 +32,7 @@
 // Runs as:  npx tsx tests/wire-tags.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { ts, parse, findAll, lineOf } from "./harness/source-reader.mjs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -158,26 +160,54 @@ const used = new Set();
 // The lint bolt (2148j) keeps `….channel.send(` out of every other module;
 // inside `p2p-manager.ts` it cannot tell a sealed frame from a raw one. Here:
 // the argument of every data-channel send is the primitive's result — inline,
-// or a variable assigned from it a few lines above. A raw send would go past
-// the wire-tag table without a row.
+// or a variable assigned from it in the same function. A raw send would go
+// past the wire-tag table without a row.
+//
+// 2373: read through the TypeScript parser, not a regex. The regex knew only
+// `….channel.send(` and `ch!.send(`, so `(c.channel as any)["send"](payload)`
+// passed. Now EVERY call of a `send` member (dotted or bracketed, through any
+// cast or parenthesis) on anything but the manager itself counts, and its
+// argument must be `await this.encryptForConn/Relay(…)` itself, or an
+// identifier whose every initialised binding and assignment in the enclosing
+// function is exactly that (a `raw || await …` does not count; a bare
+// `let sealed: string;` is no write).
 {
-  const lines = manager.split("\n");
-  const sendRe = /\b(?:[A-Za-z_$][\w$]*\.channel|ch!)\.send\(/g;
-  let seen = 0;
+  const sf = parse("src/app/lib/p2p-manager.ts");
+  const peel = (e) => { while (e && (ts.isParenthesizedExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isTypeAssertionExpression(e) || ts.isSatisfiesExpression?.(e))) e = e.expression; return e; };
+  const sendMember = (e) => {
+    e = peel(e);
+    if (ts.isPropertyAccessExpression(e) && e.name.text === "send") return e;
+    if (ts.isElementAccessExpression(e) && ts.isStringLiteralLike(peel(e.argumentExpression)) && peel(e.argumentExpression).text === "send") return e;
+    return null;
+  };
+  const isSeal = (e) => {
+    e = peel(e);
+    if (!e || !ts.isAwaitExpression(e)) return false;
+    const call = peel(e.expression);
+    if (!ts.isCallExpression(call)) return false;
+    const callee = peel(call.expression);
+    return ts.isPropertyAccessExpression(callee) && callee.expression.kind === ts.SyntaxKind.ThisKeyword
+      && /^encryptFor(Conn|Relay)$/.test(callee.name.text);
+  };
+  const enclosingFn = (n) => { let p = n.parent; while (p && !(ts.isFunctionLike(p) && p.body)) p = p.parent; return p; };
+  const sends = findAll(sf, (n) => ts.isCallExpression(n) && !!sendMember(n.expression)
+    && peel(sendMember(n.expression).expression).kind !== ts.SyntaxKind.ThisKeyword);
   const raw = [];
-  lines.forEach((line, i) => {
-    for (let m; (m = sendRe.exec(line)); ) {
-      seen++;
-      const open = lines.slice(0, i).join("\n").length + (i > 0 ? 1 : 0) + m.index + m[0].length - 1;
-      const arg = argsAt(manager, open)[0] ?? "";
-      if (/await this\.encryptFor(Conn|Relay)\(/.test(arg)) continue;
-      const id = /^[A-Za-z_$][\w$]*$/.test(arg) ? arg : null;
-      const assigned = id && lines.slice(Math.max(0, i - 40), i + 1)
-        .some((l) => new RegExp(`\\b${id}\\s*=\\s*await this\\.encryptFor(Conn|Relay)\\(`).test(l));
-      if (!assigned) raw.push(`line ${i + 1}: ${line.trim().slice(0, 90)}`);
+  for (const s of sends) {
+    const arg = s.arguments[0];
+    if (arg && isSeal(arg)) continue;
+    const id = arg && peel(arg);
+    let sealed = false;
+    if (id && ts.isIdentifier(id)) {
+      const fn = enclosingFn(s);
+      const writes = fn ? findAll(fn, (n) =>
+        (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === id.text && !!n.initializer)
+        || (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(peel(n.left)) && peel(n.left).text === id.text)) : [];
+      sealed = writes.length > 0 && writes.every((w) => isSeal(ts.isVariableDeclaration(w) ? w.initializer : w.right));
     }
-  });
-  ok(seen >= 70, `anchor: the manager's data-channel sends are found (${seen})`);
+    if (!sealed) raw.push(`line ${lineOf(s)}: ${s.getText(sf).replace(/\s+/g, " ").slice(0, 90)}`);
+  }
+  ok(sends.length >= 70, `anchor: the manager's data-channel sends are found (${sends.length})`);
   ok(raw.length === 0, `every data-channel send in the manager sends a frame sealed by the primitive (${raw.join(" | ") || "no raw send"})`);
 }
 

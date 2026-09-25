@@ -1,77 +1,74 @@
-// Fragen statt neu senden (Deckblatt 1816, Card 0.69).
+// Ask instead of resending (cover sheet 1816, Card 0.69).
 //
-// DER BEFUND, DEN DIESER LAUF FESTNAGELT. Ein Geraet, das nach einer Pause
-// wieder verbindet, schickte seine Warteschlange blind hinterher — auch das, was
-// die Gegenseite laengst hatte (die Leitung riss, bevor die Quittung ankam).
-// Doppel beim Menschen gab es dabei
-// nie (Pruefer, 1801s §1), aber jede Wiederholung kostet die ganze Nutzlast noch
-// einmal: damals 2,77 Byte auf der Leitung je Byte (1801s §3), seit dem schlanken
-// Umschlag (Card 0.70) rund 1,01. Jetzt fragt die
-// Warteschlange vorher, und die Gegenseite antwortet mit genau der Quittung, die
-// das Nachsenden bei ihr ausgeloest haette.
+// THE FINDING THIS RUN PINS DOWN. A device that reconnects after a pause sent
+// its queue after blindly — including what the other side had long had (the
+// line broke before the receipt arrived). Duplicates for the human never
+// happened (reviewer, 1801s §1), but every repeat costs the whole payload once
+// more: back then 2.77 bytes on the line per byte (1801s §3), since the slim
+// envelope (Card 0.70) about 1.01. Now the queue asks first, and the other side
+// answers with exactly the receipt the resend would have triggered there.
 //
-// WAS DIESER LAUF PRUEFT, in neun Teilen:
+// WHAT THIS RUN CHECKS, in nine parts:
 //
-//  1) DIE SPALTE ALS BEZIEHUNG. `ask` ist eine Pflichtspalte der Zustell-Tuer.
-//     Gemessen wird nicht, WELCHE Sorten fragen, sondern dass „fragt“ und „hat
-//     einen Quittungs-Weg“ zusammenfallen: eine Sorte ohne Quittung haette
-//     nichts, woraus die Gegenseite antworten koennte, und eine Sorte mit
-//     Quittung ohne Frage waere ein Loch ohne Grund. Dazu, dass `by` zur
-//     Kennung passt, auf die die Sorte quittiert.
+//  1) THE COLUMN AS A RELATION. `ask` is a mandatory column of the delivery
+//     door. Measured is not WHICH kinds ask, but that "asks" and "has a
+//     receipt path" coincide: a kind without a receipt would have nothing the
+//     other side could answer from, and a kind with a receipt but no ask would
+//     be a hole without reason. Also that `by` fits the id the kind is
+//     acknowledged on.
 //
-//  2) DIE SPALTE ENTSCHEIDET, NICHT DIE QUELLE. Die Warteschlangen melden jeden
-//     wartenden Eintrag mit seiner Sorte; gefragt wird, was die Zeile sagt.
-//     Gegenprobe zur Laufzeit: dreht man die Zeile der Kreis-Nachricht auf
-//     „fragt“, wird ihr Eintrag gefragt — also misst der Lauf die Spalte und
-//     nicht eine Liste, die zufaellig dasselbe sagt. Eintraege ohne Zeile
-//     (Aufgaben-Status, Termin-Antwort) werden nie gefragt.
+//  2) THE COLUMN DECIDES, NOT THE SOURCE. The queues report every waiting entry
+//     with its kind; what the row says is asked. Runtime counter-probe: turn
+//     the row of the circle message to "asks", and its entry is asked — so the
+//     run measures the column and not a list that happens to say the same.
+//     Entries without a row (task status, appointment answer) are never asked.
 //
-//  3) DIE ANTWORT SAGT NUR, WONACH GEFRAGT WURDE. Eine TEILMENGE der Frage,
-//     allein aus dem Quittungs-Gedaechtnis dieses Raums; mit Kappe, fester
-//     30-Tage-Frist (**R6**) und einer Drossel beim Antworten.
+//  3) THE ANSWER ONLY SAYS WHAT WAS ASKED. A SUBSET of the question, solely
+//     from this room's receipt memory; with a cap, a fixed 30-day window
+//     (**R6**) and a throttle on answering.
 //
-//  4) DIE ANTWORT HAENGT NICHT AM VERLAUF (**P9**). Was dort steht, aber nie
-//     quittiert wurde, heisst „fehlt“; was quittiert und dann geloescht wurde,
-//     heisst weiter „quittiert“ — auch nach dem Leeren des Chats. Die erste
-//     Fassung antwortete aus dem Verlauf und war damit ein Orakel ueber
-//     Loeschen und Kind-Konten (Sicherheits-Pruefung in 1816).
+//  4) THE ANSWER DOES NOT HANG ON THE HISTORY (**P9**). What stands there but
+//     was never acknowledged is "missing"; what was acknowledged and then
+//     deleted stays "acknowledged" — also after the chat is cleared. The first
+//     version answered from the history and was thus an oracle about deletion
+//     and child accounts (security review in 1816).
 //
-//  5) DER ABSENDER RAEUMT NUR, WONACH ER GEFRAGT HAT (**S17**). Eine Antwort mit
-//     einer ungefragten Kennung, einer fremden Frage-Kennung oder aus einem
-//     anderen Raum raeumt nichts.
+//  5) THE SENDER CLEARS ONLY WHAT IT ASKED FOR (**S17**). An answer with an id
+//     not asked for, a foreign ask id or from another room clears nothing.
 //
-//  6) UND ES WIRD WIRKLICH NICHT NACHGESENDET. Der ECHTE Aufgaben-Flush laeuft
-//     nach der Antwort: was „liegt dort schon“ war, geht nicht mehr raus, was
-//     fehlt, geht raus. Gegenprobe: ohne Antwort (Uhr abgelaufen) geht alles
-//     raus wie vor 1816 (**S10**).
+//  6) AND IT REALLY IS NOT RESENT. The REAL task flush runs after the answer:
+//     what "is already there" does not go out any more, what is missing does.
+//     Counter-probe: without an answer (timer expired) everything goes out as
+//     before 1816 (**S10**).
 //
-//  7) EINE FRAGE JE RAUM, UND NICHT DIESELBE ZWEIMAL. Zwei Nachsende-Wege
-//     zugleich stellen EINE Frage; nach derselben Kennung wird erst nach
-//     `ASK_REPEAT_MS` wieder gefragt. Dazu (7b) die Befunde der
-//     Korrektheits-Pruefung: auf einer frischen Leitung wird auf die Faehigkeit
-//     gewartet; eine nicht hinausgegangene Frage sperrt nichts; ein haengendes
-//     Raeumen haelt nach der Frist keinen Nachsende-Weg an.
+//  7) ONE ASK PER ROOM, AND NOT THE SAME TWICE. Two resend paths at once put
+//     ONE question; the same id is asked again only after `ASK_REPEAT_MS`.
+//     Plus (7b) the findings of the correctness review: on a fresh line the
+//     capability is awaited; an ask that did not go out blocks nothing; a
+//     hanging clear holds no resend path after the deadline.
 //
-//  8) DIE NACHSENDE-WEGE IM HOOK: beide fragen VOR dem Lesen, und beide
-//     Text-Wege setzen die Resend-Drossel VOR dem Senden (sonst liefen Flush
-//     und Delta-Antwort nach derselben Antwort beide los).
+//  8) THE RESEND PATHS IN THE HOOK: both ask BEFORE they read, and both text
+//     paths set the resend throttle BEFORE sending (otherwise flush and delta
+//     answer would both start after the same answer). Since 2373c DRIVEN: the
+//     real `flushPending`, the `onDeliveryStateRequest` handler and the 'msg'
+//     delta rebuilder are cut out of `use-p2p-handlers.ts` and run.
 //
-//  9) DIE SONDE sieht die Frage — und nur, wenn sie an ist.
+//  9) THE PROBE sees the ask — and only when it is on.
 //
-// WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
+// WHAT THIS RUN DOES NOT COVER — named rather than kept quiet:
 //
-//  * KEINE LEITUNG. Frage und Antwort gehen hier nicht ueber einen Datenkanal;
-//    der Empfangs-Zweig im `P2PManager` (Faehigkeit im Handshake, Riegel gegen
-//    Blockierte, die Antwort aus dem Gedaechtnis) ist in
-//    `tests/delivery-ask-wire.spec.ts` gefahren, zwischen zwei echten Geraeten.
-//  * DER TEXT-/DATEI-FLUSH IM HOOK. `flushPending` in `use-p2p-handlers.ts`
-//    laeuft in Node nicht; Abschnitt 8 prueft am Quelltext die Reihenfolge. Der
-//    Aufgaben-Flush (Abschnitt 6) ist dieselbe Frage ueber denselben Weg und wird
-//    ECHT gefahren. Dass eine Text-/Datei-Quittung erst NACH dem Empfangs-Handler
-//    ins Gedaechtnis geht, sitzt im `P2PManager` und ist nur ueber die Leitung zu
-//    sehen (dort gefahren).
+//  * NO LINE. Ask and answer do not go over a data channel here; the receiving
+//    branch in `P2PManager` (capability in the handshake, bolt against the
+//    blocked, the answer from memory) is driven in
+//    `tests/delivery-ask-wire.spec.ts`, between two real devices.
+//  * THE HOOK AS A WHOLE. `use-p2p-handlers.ts` does not run in Node; section 8
+//    drives its resend paths cut out one by one, with the stores around them
+//    handed in. The task flush (section 6) is the same ask over the same path
+//    and runs for REAL. That a text/file receipt only goes into memory AFTER
+//    the receive handler sits in `P2PManager` and is only visible over the line
+//    (driven there).
 //
-// Laeuft als:  npx tsx tests/delivery-ask.smoke.mjs
+// Run as:  npx tsx tests/delivery-ask.smoke.mjs
 
 // ── Browser-Ersatz: localStorage (mit Object.keys) + IndexedDB ────────────────
 const store = new Map();
@@ -578,51 +575,145 @@ const sinks = (roomId) => ({
 globalThis.setTimeout = realSetTimeout;
 globalThis.clearTimeout = realClearTimeout;
 
-// ── Abschnitt 8: die Nachsende-Wege im Hook fragen VOR dem Lesen ──────────────
+// ── Section 8: the resend paths in the hook ask BEFORE they read ─────────────
 //
-// Der Hook laeuft in Node nicht. Geprueft wird am Quelltext, dass jeder seiner
-// zwei Nachsende-Wege die Frage abwartet, bevor er liest, was er nachsendet.
-// Gefragt wird nach der REIHENFOLGE, nicht nach einem Namen: der Name der
-// Frage-Funktion kommt aus dem Import, den der Hook von `delivery-ask`
-// zieht — eine durchgehende Umbenennung bleibt damit gruen.
+// The hook does not run in Node as a whole. Its two resend paths are therefore
+// cut out of `use-p2p-handlers.ts` and DRIVEN (2373c): `flushPending` (text/file
+// flush on connect) and the `onDeliveryStateRequest` handler (delta answer).
+// Each gets an `askBeforeResend` whose answer the test holds back; measured is
+// that the path has asked and has NOT read its queue while the answer is
+// outstanding, and does read it once the answer is in. A commented-out ask, an
+// `if (false)` around it or a `void` in front of it (not awaited) turns this
+// red — the old regex over the raw text did not notice any of these.
+//
+// Then both text paths set the resend throttle BEFORE sending (otherwise flush
+// and delta answer, released by the same answer, would both get past the
+// check and send twice — correctness review). Also driven: the 1:1 branch of
+// the flush with one queued message, and the 'msg' delta rebuilder; the order
+// of `markPacketSent` and `manager.send` in the recorded calls is the measure.
 {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
-  const imp = src.match(/import\s*\{([^}]*)\}\s*from\s*["']@\/app\/lib\/delivery-ask["']/);
-  const namen = (imp?.[1] ?? "").split(",").map((s) => s.trim().split(/\s+as\s+/).pop()).filter(Boolean);
-  ok(namen.length >= 1, `Vorbedingung: der Hook zieht aus delivery-ask (${namen.join(", ")})`);
-  const ruftFrage = (stueck) => namen.some((n) => new RegExp(`await\\s+${n}\\s*\\(`).test(stueck));
-
-  const vor = (marke) => {
-    const i = src.indexOf(marke);
-    return i < 0 ? null : src.slice(Math.max(0, i - 1500), i);
+  const { ts, cut, drive, spy, settle } = await import("./harness/source-reader.mjs");
+  const HOOK = "src/app/hooks/use-p2p-handlers.ts";
+  const R8 = "room-8";
+  const calls = (log) => log.filter((e) => e.call).map((e) => e.name);
+  /** A manager whose named methods are given; any other method is a recorded no-op. */
+  const fakeManager = (log, own) => new Proxy(own, {
+    get: (t, k) => (k in t ? t[k] : typeof k === "string" && k !== "then" ? spy(`manager.${k}`, () => undefined, log) : undefined),
+  });
+  /** An ask the test answers by hand. */
+  const heldAsk = (log) => {
+    let answer;
+    const fn = spy("askBeforeResend", () => new Promise((r) => { answer = r; }), log);
+    return { fn, answer: () => answer?.(null) };
   };
-  const vorText = vor("const pending = loadPendingMessages(roomId);");
-  ok(vorText !== null, "Anker: die Stelle, an der der Text-Flush seine Warteschlange liest, ist gefunden");
-  ok(vorText !== null && ruftFrage(vorText), "der Text-/Datei-Flush wartet die Frage ab, BEVOR er liest");
-  const vorDelta = vor("const { entries, maxSeq } = buildContactDelta(roomId, since);");
-  ok(vorDelta !== null, "Anker: die Stelle, an der die Delta-Antwort ihr Delta baut, ist gefunden");
-  ok(vorDelta !== null && ruftFrage(vorDelta), "die Delta-Antwort wartet die Frage ab, BEVOR sie das Delta baut");
 
-  // Flush und Delta-Antwort laufen nach der Frage im selben Takt los. Beide
-  // Text-Wege setzen die Resend-Drossel darum VOR ihrem Senden — sonst kaemen
-  // beide an der Pruefung vorbei und schickten doppelt (Korrektheits-Pruefung).
-  // Gemessen wird die Reihenfolge je Weg: im Rumpf zwischen der Drossel-Pruefung
-  // und dem ersten Senden steht die Marke.
-  const markeVorSenden = (anker) => {
-    const i = src.indexOf(anker);
-    if (i < 0) return null;
-    const rest = src.slice(i, i + 1500);
-    const marke = rest.search(/markPacketSent\(pkey\)/);
-    // Seit 1825d im Rueckruf der Nachsende-Tuer, darum ohne eigenes `await`.
-    const senden = rest.search(/\bmanager\.(send|sendTaskDiscussion)\(/);
-    return marke >= 0 && senden >= 0 && marke < senden;
+  // 8a) the text/file flush
+  const flush = cut(HOOK, "flushPending");
+  ok(!!flush.text, "anchor: flushPending is found in the hook");
+  const driveFlush = (log, ask, extra = {}) => drive(flush.text, {
+    flushingRooms: new Set(),
+    manager: fakeManager(log, { peerSupportsGroupAck: () => true }),
+    hasPendingChatClear: () => false,
+    askBeforeResend: ask,
+    loadPendingMessages: spy("loadPendingMessages", () => [], log),
+    loadPendingFiles: spy("loadPendingFiles", async () => [], log),
+    ...extra,
+  }, { log, name: HOOK }).value;
+  {
+    const log = [];
+    const ask = heldAsk(log);
+    const run = driveFlush(log, ask.fn)(R8).catch((e) => e);
+    await settle();
+    ok(calls(log).includes("askBeforeResend"), "the text/file flush asks");
+    ok(!calls(log).includes("loadPendingMessages"), "and does NOT read its queue while the answer is outstanding");
+    ask.answer();
+    await run;
+    await settle();
+    ok(calls(log).includes("loadPendingMessages") && calls(log).includes("loadPendingFiles"),
+      "counter-probe: once answered, the flush reads the text and the file queue (the driven path runs)");
+  }
+
+  // 8b) the delta answer
+  const delta = cut(HOOK, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && n.parent.expression.getText().replace(/\s+/g, "") === "manager.onDeliveryStateRequest");
+  ok(!!delta.text, "anchor: the onDeliveryStateRequest handler is found in the hook");
+  {
+    const log = [];
+    const ask = heldAsk(log);
+    const handler = drive(delta.text, {
+      shouldAnswerDeliveryState: () => true,
+      loadIdentity: () => ({ deviceId: ME }),
+      getPeerIdFromRoomId: () => PEER,
+      askBeforeResend: ask.fn,
+      buildContactDelta: spy("buildContactDelta", () => ({ entries: [], maxSeq: 3 }), log),
+      manager: fakeManager(log, {}),
+    }, { log, name: HOOK }).value;
+    handler(R8, 0);
+    await settle();
+    ok(calls(log).includes("askBeforeResend"), "the delta answer asks");
+    ok(!calls(log).includes("buildContactDelta"), "and does NOT build the delta while the answer is outstanding");
+    ask.answer();
+    await settle();
+    ok(calls(log).includes("buildContactDelta") && calls(log).includes("manager.sendDeliveryState"),
+      "counter-probe: once answered, it builds the delta and reports its state (the driven path runs)");
+  }
+
+  // 8c) the throttle mark before the send — flush, 1:1 branch
+  const markBeforeSend = (log) => {
+    const c = calls(log);
+    const mark = c.indexOf("markPacketSent");
+    const send = c.indexOf("manager.send");
+    return { sent: send >= 0, marked: mark >= 0, before: mark >= 0 && send >= 0 && mark < send };
   };
-  const flushAnker = "const pkey = packetKey(roomId, 'msg', item.msgId);";
-  const deltaAnker = "const pkey = packetKey(roomId, 'msg', domKey);";
-  ok(markeVorSenden(flushAnker) !== null && markeVorSenden(deltaAnker) !== null, "Anker: beide Text-Nachsende-Wege sind gefunden");
-  ok(markeVorSenden(flushAnker) === true, "der Text-Flush setzt die Drossel VOR dem Senden");
-  ok(markeVorSenden(deltaAnker) === true, "die Delta-Nachlieferung setzt die Drossel VOR dem Senden");
+  const doorAndThrottle = (log) => ({
+    packetKey: (r, k, id) => `${r}|${k}|${id}`,
+    wasRecentlySent: () => false,
+    markPacketSent: spy("markPacketSent", () => {}, log),
+    unmarkPacketSent: spy("unmarkPacketSent", () => {}, log),
+    resendFromQueue: async (_meta, send) => send(R8),
+    tryingEnded: () => false,
+    loadIdentity: () => ({ deviceId: ME }),
+    getPeerIdFromRoomId: () => PEER,
+    loadOrders: () => [],
+    quietAfterFor: () => null,
+    bumpPendingMessageAttempts: () => 1,
+    removePendingMessages: () => [],
+  });
+  {
+    const log = [];
+    const run = drive(flush.text, {
+      flushingRooms: new Set(),
+      manager: fakeManager(log, { peerSupportsGroupAck: () => true, send: spy("manager.send", () => true, log) }),
+      hasPendingChatClear: () => false,
+      askBeforeResend: async () => null,
+      loadPendingMessages: () => [{ msgId: "m-8c", text: "hallo", attempts: 0 }],
+      loadPendingFiles: async () => [],
+      ...doorAndThrottle(log),
+    }, { log, name: HOOK }).value;
+    await run(R8).catch(() => {});
+    const r = markBeforeSend(log);
+    ok(r.sent, "counter-probe: the flush sends the queued 1:1 message (the driven branch runs)");
+    ok(r.before, "the text flush sets the throttle BEFORE sending");
+  }
+  // 8d) the same for the 'msg' delta rebuilder
+  const rebuilder = cut(HOOK, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && n.parent.expression.getText() === "registerContactRebuilder"
+    && n.parent.arguments[0]?.getText() === "'msg'");
+  ok(!!rebuilder.text, "anchor: the 'msg' delta rebuilder is found in the hook");
+  {
+    const log = [];
+    const rb = drive(rebuilder.text, {
+      manager: fakeManager(log, { send: spy("manager.send", () => true, log) }),
+      resolveCanonicalRoomId: (r) => r,
+      loadHistory: () => [{ id: "m-8d", sender: "me", text: "hallo" }],
+      loadPendingMessages: () => [],
+      ...doorAndThrottle(log),
+    }, { log, name: HOOK }).value;
+    const res = await rb(R8, "m-8d").catch((e) => e);
+    const r = markBeforeSend(log);
+    ok(r.sent && res === "sent", "counter-probe: the delta rebuilder sends the message (the driven path runs)");
+    ok(r.before, "the delta rebuilder sets the throttle BEFORE sending");
+  }
 }
 
 // ── Abschnitt 9: die Sonde sieht die Frage — und nur, wenn sie an ist ─────────

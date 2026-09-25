@@ -15,12 +15,21 @@
 //
 // WHAT IS MEASURED HERE. `spaceAwaitsFounder` is real logic and is measured as
 // such — it is the one place that decides whether a house is a stub, and both
-// the tile and the banner read it, so they cannot disagree (**A22**). The rest
-// of k, and l and m, are wiring: an effect and a render, neither reachable from
-// node. Those are held down by reading the ONE file each lives in — and every
-// check is written so that disabling the branch turns it red, not just renaming
-// it (a check that only looks for a word stays green when somebody writes
-// `false &&` in front of it).
+// the tile and the banner read it, so they cannot disagree (**A22**). Since
+// 2373b the wiring is driven too: the tile decision (`spaceTileStateOf`), the
+// members-tab effect of l and the close-the-vanished-house effect of m are cut
+// out of SpacesScreen.tsx (tests/harness/source-reader.mjs) and RUN — what they
+// call is the measurement, each with a counter-probe that the path really ran.
+// Until then l and m were regexes over the file, and `if (spaces) return;` in
+// front of the m bolt, or `if (takt) return;` in front of the tick's
+// visibility check, left this run green. The k2 name chain and the banner (a
+// line deep inside the inbox handler, and JSX) stay source checks, but over
+// the code with comments removed (`code()`), not over the raw text.
+// Measured mutants (SpacesScreen.tsx), each red:
+//   `if (spaces) return;` before `if (view !== "detail" || !selectedSpace) return;` -> m
+//   `if (takt) return;` before `if (document.visibilityState === "hidden") return;` -> l (tick)
+//   `// clearInterval(takt);`                                                      -> l (cleanup)
+//   `if (spaceAwaitsFounder(…)) return "awaitingFounder";` commented out         -> k3
 //
 // Runs as:  npx tsx tests/space-stub-state.smoke.mjs
 
@@ -105,16 +114,43 @@ const F2 = "AC-FOUNDER-ZWEITGERAET";
      "no own device id: nothing is claimed (fail-quiet, not fail-loud)");
 }
 
+const { code, cut, drive, parse, findAll, ts, importsFor, settle } = await import("./harness/source-reader.mjs");
+const SCREEN = "src/app/components/SpacesScreen.tsx";
+
+/**
+ * A top-level `const NAME = <number or string literal>` of a file. Local on
+ * purpose: the shared `topConst` hands back the transpiler's "use strict"
+ * prologue instead of the value (measured 2373b), and the shared reader is not
+ * changed from here.
+ */
+const literalConst = (path, name) => {
+  const d = findAll(parse(path), (n) => ts.isVariableDeclaration(n) && ts.isSourceFile(n.parent.parent.parent) && n.name.getText() === name)[0];
+  const e = d?.initializer;
+  if (e && ts.isNumericLiteral(e)) return Number(e.text.replace(/_/g, ""));
+  if (e && ts.isStringLiteral(e)) return e.text;
+  return undefined;
+};
+
+/** The arrow handed to a `useEffect(…)` in SpacesScreen whose body satisfies `pred`. */
+const effectOf = (pred) => cut(SCREEN, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+  && n.parent.expression.getText() === "useEffect" && n.parent.arguments[0] === n && pred(n));
+/** Does `node` contain a call to `name`? */
+const callsIn = (node, name) => findAll(node, (x) => ts.isCallExpression(x) && x.expression.getText() === name).length > 0;
+/** A spy that records its calls under `name` in `log`. */
+const rec = (log, name, ret) => (...args) => { log.push([name, ...args]); return typeof ret === "function" ? ret(...args) : ret; };
+
 // ── k2. The name, and the English word that is gone ─────────────────────────
 {
-  const inbox = read("../src/app/hooks/use-inbox-listener.ts");
+  // Read as code: a commented-out line does not count.
+  const inbox = code("src/app/hooks/use-inbox-listener.ts");
+  const inboxText = code("src/app/hooks/use-inbox-listener.ts", { strings: false });
   ok(!/\|\|\s*'Space'/.test(inbox) && !/\|\|\s*"Space"/.test(inbox),
      "the hard-coded English fallback „Space“ is gone");
   // The chain has to be sealed name → own mark → translated placeholder, in
   // that order and all three.
-  ok(/rSpaceName \|\| ownMarkForName\?\.space_name \|\| i18n\.t\('spaces\.unnamedHouse'\)/.test(inbox),
+  ok(/const spaceName = rSpaceName \|\| ownMarkForName\?\.space_name \|\| i18n\.t\('spaces\.unnamedHouse'\)/.test(inbox),
      "the name comes from the sealed answer, then from this device's own mark, then from a translated placeholder");
-  ok(/const ownMarkForName = loadPendingRequests\(\)\.find\(r => r\.space_id === msg\.space_id\)/.test(inbox),
+  ok(/const ownMarkForName = loadPendingRequests\(\)\.find\(r => r\.space_id === msg\.space_id\)/.test(inboxText),
      "the mark is this device's own request, looked up by the house it is about");
 
   const de = JSON.parse(read("../src/i18n/locales/de.json"));
@@ -131,68 +167,148 @@ const F2 = "AC-FOUNDER-ZWEITGERAET";
 
 // ── k3. Tile and banner read the same rule ──────────────────────────────────
 {
-  const tile = read("../src/app/components/SpaceTileState.tsx");
+  const tile = code("src/app/components/SpaceTileState.tsx");
   ok(/awaitingFounder: \{ form: "chip"/.test(tile),
      "the tile state exists and is a CHIP — it is broken now and needs somebody");
   ok(/awaitingFounder: \{[^}]*text: t => t\("spaces\.awaitingFounderListLabel"\)/.test(tile),
      "and it carries its text as a literal key, so the missing-text guard reads it");
   ok(/\| "awaitingFounder"/.test(tile), "the kind is in the union, so the table cannot be incomplete");
 
-  const screen = read("../src/app/components/SpacesScreen.tsx");
-  ok(/if \(spaceAwaitsFounder\(space, identity\?\.deviceId\)\) return "awaitingFounder";/.test(screen),
-     "the tile asks the one rule");
+  // The tile decision, driven.
+  const tileCut = cut(SCREEN, "spaceTileStateOf");
+  ok(!!tileCut.node, "stage: spaceTileStateOf is cut out of SpacesScreen");
+  const dead = new Set();
+  const founderGoneStates = {};
+  const tileState = tileCut.node ? drive(tileCut.text, {
+    ...(await importsFor(SCREEN, ["spaceAwaitsFounder"])),
+    isSpaceDead: (id) => dead.has(id),
+    founderGoneStates,
+    identity: { deviceId: M },
+  }, { name: SCREEN }).value : () => null;
+  const stub = { id: "h-stub", founderId: F, members: [{ deviceId: M }] };
+  const whole = { id: "h-whole", founderId: F, members: [{ deviceId: F }, { deviceId: M }] };
+  ok(tileState(stub) === "awaitingFounder", `the tile asks the one rule: a stub shows „not complete yet“ (${tileState(stub)})`);
+  ok(tileState(whole) !== "awaitingFounder", "counter-probe: a whole house does not");
+  // Precedence: a closed house and a house being deleted say their own thing.
+  dead.add("h-stub");
+  ok(tileState(stub) === "dead", "„closed“ still wins over „not complete yet“");
+  dead.clear();
+  founderGoneStates["h-stub"] = { deadline: 1 };
+  ok(tileState(stub) === "founderGone", "„being deleted“ still wins over „not complete yet“");
+
+  // The banner is JSX: read as code (comments and string contents aside).
+  const screen = code(SCREEN);
   ok(/\{spaceAwaitsFounder\(selectedSpace, identity\?\.deviceId\) && \(/.test(screen),
      "and so does the banner inside the house — one rule, two places (**A22**)");
   ok(screen.includes("t('spaces.awaitingFounderBanner')"), "the banner shows the German text");
-  // Precedence: a closed house and a house being deleted say their own thing.
-  const tileBlock = screen.slice(screen.indexOf("const spaceTileStateOf"), screen.indexOf('return "awaitingFounder"'));
-  ok(tileBlock.includes('return "dead"') && tileBlock.includes('return "founderGone"'),
-     "„closed“ and „being deleted“ still win over „not complete yet“");
 }
 
 // ── l. The founder's request list keeps reading while the tab stands open ───
 {
-  const screen = read("../src/app/components/SpacesScreen.tsx");
-  ok(/const JOIN_REQUEST_POLL_MS = [\d_]+;/.test(screen), "there is a named tick for it");
-  const ms = Number(screen.match(/const JOIN_REQUEST_POLL_MS = ([\d_]+);/)[1].replace(/_/g, ""));
+  const ms = literalConst(SCREEN, "JOIN_REQUEST_POLL_MS");
   ok(ms > 0 && ms <= 30_000,
      `the tick is at most 30 s (measured stale state was almost three minutes) — it is ${ms} ms`);
-  ok(/const takt = window\.setInterval\(\(\) => \{/.test(screen) && /\}, JOIN_REQUEST_POLL_MS\);/.test(screen),
-     "the members tab reads again on that tick, not once at opening");
-  ok(/if \(document\.visibilityState === "hidden"\) return;/.test(screen),
-     "an invisible tab does not ask — nobody is reading it anyway");
-  ok(/document\.addEventListener\("visibilitychange", beiSichtbar\);/.test(screen)
-     && /document\.removeEventListener\("visibilitychange", beiSichtbar\);/.test(screen),
-     "coming back reads at once, and the listener is taken down again");
-  ok(/clearInterval\(takt\);/.test(screen), "and the tick stops when the tab is left (no background traffic)");
-  ok(/cancelled = true;/.test(screen),
+  const eff = effectOf((n) => callsIn(n, "setJoinRequests"));
+  ok(!!eff.node, "stage: the members-tab effect is cut out of SpacesScreen");
+
+  /** Mount the effect once; returns the handles a test needs to act as the browser. */
+  const mount = ({ tab = "members", me = F, founder = F } = {}) => {
+    const log = [];
+    const replies = [];
+    const env = { tick: null, tickMs: null, onVisible: null, visibility: "visible" };
+    const doc = {
+      get visibilityState() { return env.visibility; },
+      addEventListener: (type, fn) => { log.push(["add", type, fn]); if (type === "visibilitychange") env.onVisible = fn; },
+      removeEventListener: (type, fn) => log.push(["remove", type, fn]),
+    };
+    const scope = {
+      selectedSpace: { id: "h1", founderId: founder },
+      identity: { deviceId: me, publicKeyJwk: {}, privateKeyJwk: {} },
+      activeTab: tab,
+      JOIN_REQUEST_POLL_MS: ms,
+      getSigningKey: () => "key",
+      fetchJoinRequests: rec(log, "fetch", () => new Promise((resolve) => replies.push(resolve))),
+      setJoinRequests: rec(log, "set"),
+      window: { setInterval: (fn, t) => { env.tick = fn; env.tickMs = t; return 77; } },
+      clearInterval: rec(log, "clearInterval"),
+      document: doc,
+    };
+    const cleanup = drive(eff.text, scope, { strict: true, name: SCREEN }).value();
+    const fetches = () => log.filter((e) => e[0] === "fetch").length;
+    return { log, env, cleanup, fetches, replies };
+  };
+
+  const run = mount();
+  ok(run.fetches() === 1, `counter-probe: opening the members tab reads the requests at once (${run.fetches()})`);
+  run.replies[0]?.(["r1"]);
+  await settle();
+  ok(run.log.some((e) => e[0] === "set" && e[1]?.[0] === "r1"), "the reply lands in the list");
+  ok(typeof run.env.tick === "function" && run.env.tickMs === ms, "the members tab reads again on that tick, not once at opening");
+  run.env.tick?.();
+  ok(run.fetches() === 2, `a tick while the tab is visible reads again (${run.fetches()} read(s))`);
+  run.env.visibility = "hidden";
+  run.env.tick?.();
+  ok(run.fetches() === 2, `an invisible tab does not ask — nobody is reading it anyway (${run.fetches()} read(s))`);
+  run.env.visibility = "visible";
+  run.env.onVisible?.();
+  ok(run.fetches() === 3, `coming back reads at once (${run.fetches()} read(s))`);
+  const late = run.replies.length;
+  run.cleanup?.();
+  ok(run.log.some((e) => e[0] === "clearInterval" && e[1] === 77), "and the tick stops when the tab is left (no background traffic)");
+  ok(run.log.some((e) => e[0] === "remove" && e[1] === "visibilitychange" && e[2] === run.env.onVisible),
+     "the visibility listener is taken down again");
+  const setsBefore = run.log.filter((e) => e[0] === "set").length;
+  run.replies[late - 1]?.(["late"]);
+  await settle();
+  ok(late > 0 && run.log.filter((e) => e[0] === "set").length === setsBefore,
      "a reply that arrives after leaving does not write into a tab that is gone");
+
+  const other = mount({ tab: "channels" });
+  ok(other.fetches() === 0 && other.env.tick === null, "another tab neither reads nor ticks");
+  const guest = mount({ me: M });
+  ok(guest.fetches() === 0 && guest.env.tick === null, "a member who is not the founder neither reads nor ticks");
 }
 
 // ── m. A house this device no longer has does not stay on the screen ────────
 {
-  const screen = read("../src/app/components/SpacesScreen.tsx");
-  const eff = screen.slice(screen.indexOf("1291m: EIN HAUS, DAS DIESES GER"));
-  ok(eff.length > 0, "the bolt exists");
-  const body = eff.slice(0, eff.indexOf("// eslint-disable-line"));
-  ok(/if \(view !== "detail" \|\| !selectedSpace\) return;/.test(body),
+  // Found by what it watches: the effect that hangs on the house list itself.
+  // It has to, or it would never fire again after the purge.
+  const eff = effectOf((n) => {
+    const deps = n.parent.arguments[1];
+    return !!deps && ts.isArrayLiteralExpression(deps) && deps.elements.some((e) => e.getText() === "spaces")
+      && callsIn(n, "setSelectedSpace");
+  });
+  ok(!!eff.node, "stage: the effect that watches the house list itself is cut out (**S12**: EVERY way a house disappears carries it)");
+
+  const run = (view, selected, spaces) => {
+    const log = [];
+    const scope = {
+      view, selectedSpace: selected, spaces,
+      closeChannelLine: rec(log, "closeChannelLine"),
+      closeSpaceMeta: rec(log, "closeSpaceMeta"),
+      spaceCallManagerRef: { current: { leave: rec(log, "leave") } },
+      setOpenChannel: rec(log, "setOpenChannel"),
+      setSelectedSpace: rec(log, "setSelectedSpace"),
+      setView: rec(log, "setView"),
+    };
+    if (eff.node) drive(eff.text, scope, { strict: true, name: SCREEN }).value();
+    return log;
+  };
+  const open = { id: "h1" };
+  const kept = run("detail", open, [{ id: "h1" }, { id: "h2" }]);
+  ok(kept.length === 0, `a house still on this device stays open — nothing is touched (${kept.map((e) => e[0]).join(", ") || "—"})`);
+  ok(run("list", open, []).length === 0 && run("detail", null, []).length === 0,
      "it only acts on an open house");
-  ok(/if \(spaces\.some\(s => s\.id === selectedSpace\.id\)\) return;/.test(body),
-     "and only once the house is really gone from this device's list");
-  ok(/setSelectedSpace\(null\);/.test(body) && /setView\("list"\);/.test(body),
-     "then the screen goes back to the list — the tiles were still buttons");
+  const gone = run("detail", open, [{ id: "h2" }]);
+  const did = (name, ...args) => gone.some((e) => e[0] === name && args.every((a, i) => e[i + 1] === a));
+  ok(did("setSelectedSpace", null) && did("setView", "list"),
+     `once the house is really gone from this device's list, the screen goes back to the list (${gone.map((e) => e[0]).join(", ")})`);
   // Since 1671 (meta) and 1684 (channel) both lines REBUILD themselves, and
   // closing their socket by hand would start that rebuild instead of ending it.
-  // So what has to stand here is the two grips, not the two `close()` calls —
-  // and this check had to move with them, or it would go on measuring a
-  // spelling that no longer means „the line falls" (**S12**).
-  ok(/closeChannelLine\(\)/.test(body) && /closeSpaceMeta\(\)/.test(body),
+  // So what has to be called here is the two grips, not two `close()` calls.
+  ok(did("closeChannelLine") && did("closeSpaceMeta"),
      "and the open lines fall with it (chat and meta), not just the picture");
-  ok(/spaceCallManagerRef\.current\?\.leave\(\);/.test(body) && /setOpenChannel\(null\);/.test(body),
-     "a running call is left and an open channel closed");
-  // It has to hang on `spaces`, or it would never fire again after the purge.
-  ok(/\}, \[view, spaces, selectedSpace\?\.id\]\);/.test(eff),
-     "it watches the house list itself, so EVERY way a house disappears carries it (**S12**)");
+  ok(did("leave") && did("setOpenChannel", null), "a running call is left and an open channel closed");
 }
 
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);

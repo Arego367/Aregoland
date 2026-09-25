@@ -22,9 +22,9 @@
 // rows, and neither of his ids pulls in the other as a target. One row too many
 // is the right price; a stranger in the appointment would be the wrong one.
 //
-// NOT COVERED, named: the picker is measured through its module and a source
-// check on `CalendarScreen` (a React screen, not importable here) — not by
-// tapping. No wire either: targets come from the door, the wire is not driven.
+// NOT COVERED, named: the picker is measured through its module and by driving
+// the `EventFormModal` render function cut out of `CalendarScreen` (a React
+// screen, not importable here) — not by tapping. No wire either: targets come from the door, the wire is not driven.
 // The reply way (an answer from a sibling device) is 1740's and measured there
 // (`applyReceivedRsvp`).
 //
@@ -44,10 +44,11 @@
 //   M3 shield whitelist device-exact again     -> „Bea's PC gets the full invitation"
 //   M4 removal diff device-exact again         -> „Bea, still invited under her phone, …"
 //   M5 picker lists `contacts.map` again       -> „the invitee picker lists people rows"
+//   M6 `people.rows = contacts;` after the fold -> „the invitee picker lists people rows" (2373b)
 //
 // Runs as:  npx tsx tests/termin-mensch.smoke.mjs
 
-import { readFileSync } from "node:fs";
+import { cut, drive, importsFor } from "./harness/source-reader.mjs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -170,16 +171,61 @@ half = "A";
       "badges count people, not ids");
   }
 
-  // The screen uses the fold — source check, `CalendarScreen` is not importable here.
-  const screen = readFileSync(new URL("../src/app/components/CalendarScreen.tsx", import.meta.url), "utf8");
-  const start = screen.indexOf("t('calendar.addInvitees')");
-  const end = screen.indexOf("</CollapsibleSection>", start);
-  const list = start >= 0 && end > start ? screen.slice(start, end) : "";
-  ok(list.length > 0, "precondition: the invitee picker is found in the source");
-  ok(/import \{[^}]*\bcontactPersonRows\b[^}]*\} from "@\/app\/lib\/person-picker"/.test(screen),
-    "CalendarScreen takes its rows from the person fold");
-  ok(/\.rows\.map\(/.test(list) && !/\bcontacts\.map\(/.test(list),
-    "the invitee picker lists people rows, not the raw contact list");
+  // The screen uses the fold — driven, not read. The real `EventFormModal`
+  // render function is cut out of `CalendarScreen` (the screen as a whole is
+  // not importable here) and run once over this world, with the real person
+  // fold and contact store behind it and React hooks as plain stand-ins. The
+  // rows of the invitee picker are the buttons it renders under
+  // `calendar.addInvitees`; their keys are the ids the picker offers.
+  const SCREEN = "src/app/components/CalendarScreen.tsx";
+  const form = cut(SCREEN, "EventFormModal");
+  ok(!!form.node, "precondition: the event form is found in the source");
+  const React = { Fragment: "Fragment", createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  const scope = {
+    ...(await importsFor(SCREEN, ["contactPersonRows", "onePerPerson", "togglePerson", "loadContacts", "shieldWhitelist"])),
+    React,
+    useTranslation: () => ({ t: (k) => k, i18n: { language: "en" } }),
+    useState: (v) => [typeof v === "function" ? v() : v, () => {}],
+    useDraft: (_key, v) => [v, () => {}, () => {}],
+    useMemo: (f) => f(), useCallback: (f) => f, useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v) => ({ current: v }),
+  };
+  const render = (props) => {
+    try {
+      return drive(form.text, scope, { name: SCREEN }).value({ initial: null, defaultDate: "2026-10-01", onSave() {}, onClose() {}, ...props });
+    } catch (e) { return { error: e }; }
+  };
+  const pickerRows = (tree) => {
+    const section = [];
+    const walk = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.props?.title === "calendar.addInvitees") section.push(n);
+      (n.children ?? []).forEach(walk);
+    };
+    walk(tree);
+    const rows = [];
+    const buttons = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { n.forEach(buttons); return; }
+      if (n.type === "button" && n.props?.key) rows.push({ id: n.props.key, pressed: n.props["aria-pressed"] });
+      (n.children ?? []).forEach(buttons);
+    };
+    section.forEach(buttons);
+    return { found: section.length === 1, rows };
+  };
+  const tree = form.node ? render({}) : { error: new Error("no form") };
+  ok(!tree.error, `the form renders in the drive (${tree.error?.message ?? "ok"})`);
+  const shown = pickerRows(tree);
+  const shownIds = shown.rows.map((r) => r.id);
+  ok(shown.found && shownIds.length > 0, `counter-probe: the drive reaches the invitee picker and it lists rows (${shownIds.length})`);
+  const personIds = picker?.contactPersonRows ? picker.contactPersonRows().rows.map((c) => c.deviceId) : [];
+  ok(personIds.length > 0 && JSON.stringify(shownIds) === JSON.stringify(personIds),
+    `the invitee picker lists people rows, not the raw contact list (${shownIds.length} rows for ${personIds.length} people)`);
+  ok(shownIds.filter((id) => id === beaHandy.deviceId || id === beaPc.deviceId).length === 1,
+    "…so Bea stands in the screen's picker once");
+  const legacy = pickerRows(render({ defaultInviteeIds: [beaPc.deviceId] })).rows;
+  ok(legacy.find((r) => r.id === beaHandy.deviceId)?.pressed === true && legacy.filter((r) => r.pressed).length === 1,
+    "a stored legacy id of Bea shows her person row as picked, and only hers");
 }
 
 // ── B. The delivery ──────────────────────────────────────────────────────────

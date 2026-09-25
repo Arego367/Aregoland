@@ -12,10 +12,12 @@
 //   • isStaleGuardianFsk(): erkennt einen älteren Downgrade-Auftrag im 0↔6-Bereich;
 //     ein Nicht-Downgrade oder ein Auftrag ohne Zeitstempel gilt nie als stale.
 //   • isGuardianFskLocked(): ab FSK 12 ist jeder Verwalter-Auftrag gesperrt.
-//   • applyGuardianSetting('fsk', …) end-to-end: ein 0/6-Auftrag gegen ein 12+-Kind
-//     greift NIE (weder alt noch frisch), wird aber quittiert; ein stale Auftrag
-//     lässt den Zustand unangetastet; ein frischer 0↔6-Auftrag greift; alte blanke
-//     "6"-Payloads (in-flight) laufen weiter durch.
+//   • applyGuardianSetting('fsk', …) end to end: a 0/6 order against a 12+ child
+//     NEVER applies (old or fresh), but is acknowledged; a stale order inside
+//     0<->6 (an older 0 against a 6 set later) leaves the state untouched —
+//     since 2373 driven through `applyGuardianSetting`, not only through the
+//     pure function; a fresh 0<->6 order applies; old bare "6" payloads
+//     (in flight) still go through.
 //   • 989: Ein nur QUITTIERTER (nicht übernommener) Auftrag trägt zusätzlich
 //     `ignored: true`. Daran hängt der Sperr-Hinweis beim Kind: ein Auftrag, der
 //     gar nicht gewirkt hat, darf nicht behaupten, das Kind dürfe etwas nicht.
@@ -193,6 +195,26 @@ console.log("\n── applyGuardianSetting('fsk') ──");
     fields(bad, { applied: false, changed: false, unknown: true }, `unerlaubte Stufe ${zuHoch} über Verwalter-Weg → nicht angewendet, als „nicht verstanden“ erkannt`);
     eq(loadFsk().level, 0, `Stufe ${zuHoch} lässt das Kind auf 0`);
   }
+
+  // 3g. The stale guard end to end, INSIDE the 0<->6 range (2373). 3a hits the
+  //     12+ lock first, so until 2373 no end-to-end case reached the stale
+  //     check at all — switching it off in `applyGuardianSetting` stayed green.
+  //     Here the child stands on 6, set at T2; an OLDER 0-order (T1) must not
+  //     tip it back. Counter-probe with the same state and a NEWER 0-order:
+  //     that one applies — so the refusal is the timestamp's doing, not a
+  //     general "0 is refused".
+  store.clear();
+  saveFsk(parentAt(6, T2));
+  const staleDown = applyGuardianSetting("fsk", JSON.stringify({ level: 0, ts: T1 }));
+  fields(staleDown, { applied: true, changed: false, ignored: true },
+    "older 0-order against a 6 set later: acknowledged, not applied (ignored)");
+  eq(loadFsk().level, 6, "the child stays on 6 — a stale 0-order does not tip it back");
+  store.clear();
+  saveFsk(parentAt(6, T1));
+  const freshDown = applyGuardianSetting("fsk", JSON.stringify({ level: 0, ts: T2 }));
+  fields(freshDown, { applied: true, ignored: false },
+    "counter-probe: a NEWER 0-order against the same 6 is applied");
+  eq(loadFsk().level, 0, "counter-probe: … and the child is on 0");
 }
 
 // ── 4. isGuardianFskLocked: ab FSK 12 kein Verwalter-Eingriff ─────────────────

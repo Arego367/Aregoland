@@ -50,12 +50,15 @@
 //     und wird weiter versucht, beim achten ist das Versuchen vorbei und er
 //     liegt TROTZDEM noch (**P16**: am Deckel fliegt nichts mehr raus).
 //
-//  F) DASS DIE VERDRAHTUNG DARUNTER WIRKLICH STEHT (Abschnitt 6). Eine richtige
-//     Zeile ohne Empfangs-Zweig, der etwas zurueckechot, waere eine
-//     Warteschlange, die nie leer wird. Quelltext-Halt fuer die acht
-//     Empfangs-Zweige und die acht Sende-Haken, mit Gegenproben in beide
-//     Richtungen (eine Sorte ohne Quittung schlaegt nicht an, eine erfundene
-//     wird gar nicht erst gefunden).
+//  F) THAT THE WIRING BELOW REALLY STANDS (section 6). A right row without a
+//     receive branch that echoes something back would be a queue that never
+//     empties. Since 2373c the eight receive branches are DRIVEN: each block
+//     is cut out of `p2p-manager.ts` and run with a real packet and a
+//     recording `this`; it must echo the packet's `_ob` as 'door-ack' on its
+//     handler's own verdict (and not echo a packet without `_ob`). The eight
+//     send hooks stay a source check, read without comments. Counter-probes in
+//     both directions (a kind without a receipt, driven the same way, does not
+//     echo; an invented one is not found at all).
 //
 // UND DAS URTEIL SELBST (Abschnitt 7). Der Termin-Wunsch und seine Antwort sind
 // die zwei, bei denen das Ablegen vorher gar nicht im Speicher stand: die
@@ -65,17 +68,17 @@
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
-//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene. Dass wirklich etwas
-//    beim zweiten Geraet ankommt, ist nicht gefahren; dass der Empfaenger die
-//    Quittung zurueckechot, steht als Quelltext-Halt in Abschnitt 6.
+//  * NO WIRE. Everything here is store and module level. That something really
+//    arrives at the second device is not driven; that the receiver echoes the
+//    receipt is driven per receive branch in section 6, but not over a wire.
 //  * ER SAGT NICHTS UEBER DIE ZIEL-MENGE. Die acht gehen weiter an die
 //    eingebackenen Geraete-Kennungen (`anchor-only`); zeigt eine auf ein totes
 //    Geraet, erreicht die Sendung niemanden. Das ist eine eigene Frage.
-//  * ER MISST DAS URTEIL DER SECHS UEBRIGEN EMPFANGS-ZWEIGE NICHT GEFAHREN.
-//    Sie liegen in einem React-Hook; dass jeder von ihnen UEBERHAUPT eines
-//    liefert, erzwingt der Uebersetzer (der Rueckgabetyp ist `ReceiptResult`,
-//    nicht `void | ReceiptResult`) — und dass er an `ackWhenFiled` geht statt
-//    neben ihm her, misst Abschnitt 6 am Quelltext.
+//  * IT DOES NOT DRIVE THE VERDICT OF THE SIX OTHER RECEIVE HANDLERS. They sit
+//    in a React hook; that each of them returns one AT ALL is enforced by the
+//    compiler (the return type is `ReceiptResult`, not `void | ReceiptResult`)
+//    — and that the verdict goes into `ackWhenFiled` rather than past it,
+//    section 6 measures by driving the receive branch with a recording handler.
 //
 // WIE VERLAESSLICH — gemessen, nicht geschaetzt. Gemessen gegen `f336ffd5`
 // (origin/main) plus diesen Umbau, hier auf Node v22.22.1.
@@ -98,6 +101,10 @@
 //                             ist nach gelungenem Senden weg" (alle acht)
 //   M4  der Empfangs-Zweig des Familien-Punktes echot nicht mehr
 //                          -> ROT 3/3, Abschnitt 6 „echot seine Quittung zurueck"
+//   2373c, 2 of 2 runs each: the family-reward echo behind `if (false)`,
+//       commented out, or on a fixed `'yes'` instead of the handler's verdict
+//                          -> RED, section 6 'family-reward: … echot seine
+//                             Quittung zurueck' (the old text check stayed green)
 //   M5  `applyReceivedProposalResponse` quittiert eine Antwort, zu der gar kein
 //       Wunsch liegt, mit `yes` statt `never`
 //                          -> ROT 3/3, Abschnitt 7 „`never` mit Grund"
@@ -155,7 +162,6 @@ if (typeof globalThis.Event !== "function") {
 }
 globalThis.dispatchEvent = () => true;
 
-import { readFileSync } from "node:fs";
 
 const { DELIVERY_RULES, clearedByFor, quietAfterFor, receiptIdToward, tryingEnded, waitsForReceipt } =
   await import("../src/app/lib/delivery-pipeline.ts");
@@ -425,8 +431,13 @@ const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(
 
 // ── Abschnitt 6: die Verdrahtung darunter ───────────────────────────────────
 {
-  const p2p = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
-  const hook = readFileSync(new URL("../src/app/hooks/use-calendar-sync-outbox.ts", import.meta.url), "utf8");
+  // 2373c: both files are read WITHOUT comments (a line that is only
+  // commented in or out does not count), and the receive branches are no
+  // longer read at all — they are driven, below.
+  const { ts, parse, findAll, drive, code } = await import("./harness/source-reader.mjs");
+  const MGR = "src/app/lib/p2p-manager.ts";
+  const p2p = code(MGR);
+  const hook = code("src/app/hooks/use-calendar-sync-outbox.ts");
 
   // Der Name des Weges kommt aus seiner DEKLARATION, nicht aus diesem Lauf: ein
   // Halt, der auf einen Namen zeigt statt auf eine Zusicherung, hielte jede
@@ -435,23 +446,53 @@ const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(
   ok(typeof wegName === "string" && wegName.length > 0,
      `Vorbedingung: der Quittungs-Weg ist gefunden (${wegName ?? "nicht gefunden"})`);
 
+  // Until 2373c `echot` was a regex over the raw branch text: it asked whether
+  // `._ob`, the way's name and 'door-ack' stood in it. An `if (false)` in front
+  // of the echo (or a `// `) kept all three and the check green, while no
+  // receipt went out and the sender's entry would never clear (measured 1352h).
+  //
+  // Now the branch `if (msg.t === '<kind>') { … }` is found through the
+  // TypeScript parser, its block is CUT out and DRIVEN with a real packet in
+  // `text` and a recording `this`: every `this.<x>Cb(…)` hands back a verdict
+  // token, `this.<way>(…)` is recorded. `null` still means "this kind has no
+  // branch here" — a typo in a kind is not a missing echo.
+  const mgrSf = parse(MGR);
+  const zweigVon = (sorte) => findAll(mgrSf, (n) => ts.isIfStatement(n) && ts.isBlock(n.thenStatement)
+    && n.expression.getText().replace(/\s+/g, "") === `msg.t==='${sorte}'`)[0]?.thenStatement ?? null;
+  const fahreZweig = async (block, paket) => {
+    const spur = [];
+    const self = new Proxy({}, {
+      get(_t, k) {
+        if (typeof k !== "string") return undefined;
+        if (k === wegName) return (...a) => { spur.push({ ack: a }); };
+        return (...a) => { const token = { urteilVon: k }; spur.push({ cb: k, args: a, token }); return token; };
+      },
+    });
+    const fn = drive(`async function () ${block.getText()}`,
+      { c: { roomId: RAUM }, msg: { t: paket._t }, text: JSON.stringify(paket) }, { name: MGR }).value;
+    await fn.apply(self);
+    return spur;
+  };
   /**
-   * Echot der Empfangs-Zweig dieser Sorte sein `_ob` zurueck? `null` heisst
-   * „diese Sorte gibt es hier gar nicht" und ist ausdruecklich etwas anderes
-   * als `false` — sonst waere ein Tippfehler im Sorten-Namen von einem
-   * fehlenden Echo nicht zu unterscheiden.
-   *
-   * NUR BIS ZUM NAECHSTEN ZWEIG gelesen: ein festes Fenster reichte in den
-   * Nachbar-Zweig hinein, und dessen Echo machte den Halt gruen (gemessen bei
-   * 1645a, M13).
+   * What the driven branch did with a packet of this kind: `null` = no branch;
+   * else `{ handler, echo }` — `handler` true when a `…Cb` got the packet,
+   * `echo` true when exactly one echo went out on THAT handler's verdict, for
+   * the packet's `_ob`, as 'door-ack'. With `ohneOb` the packet carries no `_ob`.
    */
-  const echot = (sorte) => {
-    const i = p2p.indexOf(`msg.t === '${sorte}'`);
-    if (i < 0) return null;
-    const rest = p2p.slice(i + 10);
-    const naechster = rest.indexOf("msg.t === '");
-    const block = naechster < 0 ? rest : rest.slice(0, naechster);
-    return /\._ob\b/.test(block) && block.includes(`${wegName}(`) && block.includes("'door-ack'");
+  const echot = async (sorte, { ohneOb = false } = {}) => {
+    const block = zweigVon(sorte);
+    if (!block) return null;
+    const ob = `ob-${sorte}`;
+    const spur = await fahreZweig(block, { _t: sorte, ...(ohneOb ? {} : { _ob: ob }) });
+    const handler = spur.find((e) => e.cb && /Cb$/.test(e.cb) && e.args.some((a) => a?._t === sorte));
+    const acks = spur.filter((e) => e.ack);
+    const [room, ids, urteil, via] = acks[0]?.ack ?? [];
+    return {
+      handler: !!handler,
+      acks: acks.length,
+      echo: acks.length === 1 && room === RAUM && JSON.stringify(ids) === JSON.stringify([ob])
+        && !!handler && urteil === handler.token && via === "door-ack",
+    };
   };
 
   const ZWEIGE = {
@@ -465,13 +506,19 @@ const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(
     "calendar-counter": "event_alternative_proposal",
   };
   for (const k of ACHT) {
-    ok(echot(ZWEIGE[k]) === true, `${k}: der Empfangs-Zweig echot seine Quittung zurueck`);
+    const r = await echot(ZWEIGE[k]);
+    ok(r?.handler === true, `${k}: counter-probe: the driven receive branch hands the packet to its handler`);
+    ok(r?.echo === true, `${k}: der Empfangs-Zweig echot seine Quittung zurueck (driven: ${r ? `${r.acks} echo(s)` : "no branch"})`);
+    const ohne = await echot(ZWEIGE[k], { ohneOb: true });
+    ok(ohne?.handler === true && ohne.acks === 0, `${k}: …and a packet without \`_ob\` (an old sender) is filed but not echoed`);
   }
-  // Gegenproben in beide Richtungen: das Muster passt nicht auf alles, und eine
-  // erfundene Sorte wird gar nicht erst gefunden.
-  ok(echot("pocket_money_entry") === false,
-     "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an");
-  ok(echot("gibt_es_nicht") === null,
+  // Gegenproben in beide Richtungen: eine Sorte ohne Quittung wird genauso
+  // gefahren und echot NICHT, und eine erfundene Sorte wird gar nicht erst
+  // gefunden.
+  const ohneQuittung = await echot("pocket_money_entry");
+  ok(ohneQuittung?.handler === true && ohneQuittung.acks === 0,
+     "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an (driven, handler reached)");
+  ok(await echot("gibt_es_nicht") === null,
      "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
 
   // DER SENDE-HAKEN: acht Stellen minten eine Kennung und geben sie BEIDEN —

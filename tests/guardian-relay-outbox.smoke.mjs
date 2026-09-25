@@ -974,6 +974,18 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   const ohneZahl13 = await ackFrom(gNeu, auf13a, [gNeu], []);   // [] = keine brauchbare Antwort
   ok(ohneZahl13.devices === undefined && ohneZahl13.devices_signature === undefined,
      "13a: ohne Grund nennt die Quittung keine Konto-Größe (statt einer geratenen)");
+  // 2373c: the MAIN signature alone. Every other forged ack in this run carries
+  // a size section, whose own signature fails too — so the main check never
+  // stood on its own. Here the ack has no size section and the device has not
+  // named a size yet (the 13a path that is accepted), and only the signature is
+  // wrong: a foreign device's signature, and a broken one.
+  const fremdSig = (await ackFrom(stranger, auf13a, [stranger], [])).signature;
+  ok(!(await handleGuardianRelayAck({ ...ohneZahl13, signature: fremdSig })),
+     "13a: an ack without size section under a FOREIGN signature is discarded");
+  ok(!(await handleGuardianRelayAck({ ...ohneZahl13, signature: ohneZahl13.signature.slice(0, -4) + "AAAA" })),
+     "13a: an ack without size section with a broken signature is discarded");
+  ok(loadGuardianRelays().length === 1 && !loadGuardianRelays()[0].deliveredTo.includes(gNeu.deviceId),
+     "13a: and after both the report is still not delivered to that device");
   ok(await handleGuardianRelayAck(ohneZahl13), "13a: sie gilt trotzdem als Quittung");
   ok(loadGuardianRelays()[0]?.deliveredTo.includes(gNeu.deviceId),
      "13a: das Gerät gilt als beliefert — zurückgehalten wird nur das Räumen (P18)");

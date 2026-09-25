@@ -19,10 +19,11 @@
 //   C) Kein Name aus der Wolke erreicht die Antwort: der Kategorie-Name ist frei
 //      vom Schreiber gewählt, der Fehler-Text trägt ganze Speicher-Schlüssel.
 //
-// Die Knopf-Bedingung selbst liegt in `cloudRestoreAnswer` (ohne React); die
-// Komponente verzweigt nur auf `kind`. GRENZE dieser Messung: die gerenderte
-// Komponente wird hier nicht gefahren — Teil D liest nur, dass sie die Antwort
-// aus dieser Funktion nimmt.
+// The button condition itself lives in `cloudRestoreAnswer` (no React); the
+// component only branches on `kind`. Part D (since 2373) cuts `CloudRestoreView`
+// out of its file and renders it with a minimal hook runner, presses scan and
+// restore, and reads the rendered tree: a partial run must show the answer and
+// neither the green done card nor a reload.
 //
 // MUTANTEN (gemessen 16.09.2026 gegen origin/main 028d71db plus diesen Bau, je
 // 1 Lauf, in Klammern die Zahl roter Halte; genannt ist der erste rote):
@@ -36,15 +37,19 @@
 //                                                       → ✗ „Fall 1: der Lauf sagt …" (5)
 //   8 ein benannter Grund hebt „nichts kam zurück" nicht mehr aus der allgemeinen
 //     Fehler-Meldung                                    → ✗ „… der Knopf zeigt trotzdem den BENANNTEN …" (1)
-//   9 Teil-Zweig ohne CORS-Hilfe (gemessen 17.09.2026 gegen bb97e818)
-//                                                       → ✗ „auch im Teil-Zweig führt …" (1)
-//  10 Hilfe wieder an einem eigenen Merker (`corsError`), Satz getrennt
-//                                                       → ✗ „Satz und Hilfe hängen an EINEM …" (1)
-//  11 Teil-Zweig setzt nur den Satz, nicht die Hilfe (`'failed'`) → ✗ „auch im Teil-Zweig …" (1)
-//  12 Hilfe wird nie gerendert                          → ✗ „Satz und Hilfe hängen an EINEM …" (1)
-//     GRENZE von 9–12: am Quelltext gelesen, nicht gerendert. Der Mutant des
-//     Prüfers aus 1754ai (nur Merker, ohne Satz) ist mit EINEM Zustand nicht mehr
-//     hinschreibbar — das ist die eigentliche Reparatur, nicht der Halt.
+//   9–13 re-measured 2026-09-25 (2373) against the rendered component, 1 run each:
+//   9 partial branch without the CORS guide (`if (transferBlocked) setFailure('cors')`
+//     commented out)                                    → ✗ "rendered: in the partial branch too …" (1)
+//  10 guide on its own marker again (`corsError`), line separate
+//                                                       → ✗ "line and guide hang on ONE state …" (source form)
+//  11 partial branch sets only the line, not the guide (`'failed'`)
+//                                                       → ✗ "rendered: in the partial branch too …" (1)
+//  12 guide never rendered (`{false && <CorsGuideNotice …/>}`)
+//                                                       → ✗ "rendered: in the partial branch too …" (1)
+//  13 the `return;` after `setAnswer(outcome);` commented out (partial falls
+//     through to done + reload)                         → ✗ "rendered: a partial run shows NO green done card" (3)
+//     The reviewer's mutant from 1754ai (marker only, no line) can no longer be
+//     written with ONE state — that is the actual repair, not the check.
 //   6 NUR umbenannt (Merker, Grund-Texte, Fehler-Klasse, Helfer) → GRÜN (0); der
 //     Verengungs- und der Element-Frische-Lauf daneben bleiben ebenfalls grün (0):
 //     kein Grund-Text entscheidet etwas.
@@ -332,26 +337,102 @@ ok('… und auch dort kein fremder Text', !JSON.stringify(cloudRestoreAnswer(syn
 
 console.log('── D: der Knopf nimmt die Antwort von hier ────────────────────────');
 
-// Nur gelesen, nicht gerendert (Grenze, siehe Kopf).
+// Until 2373 the component was only read as text, and a commented-out `return;`
+// after `setAnswer(outcome);` let a partial run fall through to the green done
+// card plus the reload, while every line here stayed green (1352h). Now
+// `CloudRestoreView` is cut out of the file and RENDERED: a minimal hook
+// runner stands in for React (`useState` by call order, `createElement` builds
+// a plain tree), the answer logic and the transport helpers are the real ones
+// the file imports (`importsFor`), and `runCloudRestore` hands back the run the
+// test chooses. The test presses the buttons it finds in the rendered tree —
+// scan first, then restore — and reads what is rendered afterwards, and
+// whether a reload was scheduled. Counter-probe: a complete run on the same
+// path shows the done card and schedules the reload, so the path runs.
+const VIEW = 'src/app/components/settings/CloudOffloadViews.tsx';
+const { cut, drive, importsFor, code } = await import('./harness/source-reader.mjs');
+const restoreCut = cut(VIEW, 'CloudRestoreView');
+ok('stage: CloudRestoreView is cut out of the settings views', !!restoreCut.node);
+const realView = await importsFor(VIEW, ['cloudRestoreAnswer', 'isNativeHttpAvailable', 'isBackupTransferNetworkError']);
+ok('stage: the view imports the same `cloudRestoreAnswer` the parts above measure', realView.cloudRestoreAnswer === cloudRestoreAnswer);
+
+async function pressRestore(run) {
+  const states = [];
+  let at = 0;
+  const useState = (init) => {
+    const i = at++;
+    if (!(i in states)) states[i] = typeof init === 'function' ? init() : init;
+    return [states[i], (v) => { states[i] = typeof v === 'function' ? v(states[i]) : v; }];
+  };
+  const el = (type, props, ...children) => ({ type, props: { ...(props ?? {}), children: children.flat(Infinity) } });
+  const mark = (name) => { const f = () => null; Object.defineProperty(f, 'name', { value: name }); return f; };
+  const parts = Object.fromEntries(['Button', 'StatusCard', 'NoticeBox', 'LiveRegion', 'AppHeader', 'CorsGuideNotice', 'CloudRestoreAnswerNotice'].map((n) => [n, mark(n)]));
+  const timers = [];
+  const reloads = [];
+  const scope = {
+    ...realView,
+    ...parts,
+    React: { createElement: el, Fragment: 'Fragment' },
+    useState,
+    listRestorableCategories: async () => [{ contentType: 'people', updatedAt: '2026-09-01T00:00:00.000Z' }],
+    runCloudRestore: async () => run,
+    setTimeout: (fn, ms) => { timers.push(ms); },
+    window: { location: { reload: () => { reloads.push(1); } } },
+  };
+  const Comp = restoreCut.node ? drive(restoreCut.text, scope, { name: VIEW }).value : () => null;
+  const render = () => { at = 0; return Comp({ onBack() {}, t: (k) => k }); };
+  const all = (node, out = []) => {
+    if (Array.isArray(node)) { node.forEach((n) => all(n, out)); return out; }
+    if (!node || typeof node !== 'object' || !('props' in node)) return out;
+    out.push(node);
+    for (const v of Object.values(node.props)) all(v, out);
+    return out;
+  };
+  const text = (node) => JSON.stringify(node, (k, v) => (typeof v === 'function' ? undefined : v));
+  const buttons = (tree) => all(tree).filter((n) => n.type === parts.Button);
+  await buttons(render())[0]?.props.onClick();
+  const restoreBtn = buttons(render()).find((b) => text(b).includes('settings.cloudRestoreBtn'));
+  await restoreBtn?.props.onClick();
+  const tree = render();
+  const nodes = all(tree);
+  return {
+    pressed: !!restoreBtn,
+    done: nodes.some((n) => n.type === parts.StatusCard && n.props.title === 'settings.cloudRestoreDone'),
+    answer: nodes.find((n) => n.type === parts.CloudRestoreAnswerNotice)?.props.answer ?? null,
+    cors: nodes.some((n) => n.type === parts.CorsGuideNotice),
+    corsLine: text(tree).includes('settings.cloudRestoreCorsFailed'),
+    reloadScheduled: timers.length > 0 || reloads.length > 0,
+  };
+}
+
+const plainRun = (over = {}) => ({
+  ran: true, restored: ['people'], skipped: [], dropped: [], unusedCandidates: [], shortfall: [], failed: [],
+  binary: { restored: 0, skipped: 0 }, ...over,
+});
+ok('stage: the partial run is partial and the plain run complete for the answer logic',
+  cloudRestoreAnswer(synth).kind === 'partial' && cloudRestoreAnswer(plainRun()).kind === 'complete');
+
+const teil = await pressRestore(synth);
+ok('rendered: the restore button was found and pressed', teil.pressed);
+ok('rendered: a partial run shows NO green done card', !teil.done);
+ok('rendered: …and schedules no reload behind the user\'s back', !teil.reloadScheduled);
+ok('rendered: …but the answer notice, with the answer from `cloudRestoreAnswer`',
+  JSON.stringify(teil.answer) === JSON.stringify(cloudRestoreAnswer(synth)));
+
+// A blocked transport (CORS) next to a named cause: the run is `partial`, and
+// the setup guide must still be reachable — its line and the guide hang on
+// ONE state (reviewer 1754ai), so both must show.
+const gesperrt = await pressRestore({ ...synth, failed: [...synth.failed, { category: 'account', error: 'backup_transfer_network: Failed to fetch' }] });
+ok('rendered: in the partial branch too, a blocked transport shows the CORS line AND its guide',
+  gesperrt.answer !== null && gesperrt.corsLine && gesperrt.cors && !gesperrt.done);
+
+const glatt = await pressRestore(plainRun());
+ok('counter-probe rendered: a complete run shows the done card and schedules the reload (the path runs)',
+  glatt.pressed && glatt.done && glatt.reloadScheduled && glatt.answer === null);
+
+const restoreView = code(VIEW).slice(code(VIEW).indexOf('export function CloudRestoreView'));
+ok('line and guide hang on ONE state — no separate marker for the guide',
+  !/useState[^;]*\n?[^;]*corsError|setCorsError|const \[error, setError\]/.test(restoreView));
 const view = readFileSync(new URL('../src/app/components/settings/CloudOffloadViews.tsx', import.meta.url), 'utf8');
-const restoreView = view.slice(view.indexOf('export function CloudRestoreView'));
-ok('CloudRestoreView holt die Antwort aus `cloudRestoreAnswer`', /cloudRestoreAnswer\(res\)/.test(restoreView));
-ok('… und der Erfolg steht HINTER der Teil-Antwort, nicht davor',
-  restoreView.indexOf("'partial'") > 0 && restoreView.indexOf("'partial'") < restoreView.indexOf('setDone(true)'));
-// Ein gesperrter Transport (CORS) neben einem benannten Grund: der Lauf ist
-// `partial`, und die Einrichtungs-Hilfe muss trotzdem erreichbar bleiben.
-//
-// Gemessen wird nicht ein Merker, sondern dass Hilfe und Satz an EINEM Zustand
-// hängen (Prüfer 1754ai): mit zwei Zuständen blieb ein Mutant grün, der nur den
-// Merker setzte — die Hilfe stand aber im Block des Satzes und erschien nie.
-const partialZweig = restoreView.slice(restoreView.indexOf("outcome.kind === 'partial'"), restoreView.indexOf('setDone(true)'));
-ok('Anker: die Transport-Sperre wird VOR der Verzweigung einmal bestimmt',
-  /const transferBlocked = [^;]*isBackupTransferNetworkError/.test(restoreView));
-ok('auch im Teil-Zweig führt die Transport-Sperre zur CORS-Hilfe', /if \(transferBlocked\) setFailure\('cors'\)/.test(partialZweig));
-ok('Satz und Hilfe hängen an EINEM Zustand — kein eigener Merker für die Hilfe',
-  !/useState[^;]*\n?[^;]*corsError|setCorsError|const \[error, setError\]/.test(restoreView)
-  && /\{failure === 'cors' && <CorsGuideNotice/.test(restoreView)
-  && /\{failure && \(/.test(restoreView));
 const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
 const usedKeys = [...view.matchAll(/'settings\.(cloudRestore(?:Partial|Hint|Reload)\w*)'/g)].map((m) => m[1]);
 ok('Anker: die Teil-Antwort nennt ihre Texte', usedKeys.length >= 8);

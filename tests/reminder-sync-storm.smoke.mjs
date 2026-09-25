@@ -1,25 +1,30 @@
-// Erinnerungs-Abgleich ohne Sturm (Deckblatt 1243) — die zwei Bremsen, die den
-// nicht entprellten Weg davon abhalten, unseren eigenen Server anzugreifen.
+// Reminder sync without a storm (cover sheet 1243) — the two brakes that keep
+// the non-debounced path from attacking our own server.
 //
-// Vorgeschichte (Support #108, Hülle 0.0.50): Jeder Wechsel auf `hidden` löste
-// SOFORT einen Server-Abgleich aus — ohne Untergrenze und ohne zu prüfen, ob
-// sich überhaupt etwas geändert hat. Flatterte die Sichtbarkeit (dort ein
-// GPS-Fehler, sonst ein Berechtigungs-Dialog, das Teilen-Blatt oder Bildschirm
-// an/aus), standen dutzende `POST /push/reminders` in 35 Sekunden im
-// Mitschnitt, fast alle mit 429 abgewiesen. Der Inhalt war dabei jedes Mal
-// derselbe LEERE Satz — gesagt wurde also nichts, was der Server nicht wusste.
+// Background (support #108, shell 0.0.50): every switch to `hidden` triggered a
+// server sync AT ONCE — with no lower bound and without checking whether
+// anything had changed at all. When visibility flapped (there a GPS error,
+// otherwise a permission dialog, the share sheet or screen on/off), dozens of
+// `POST /push/reminders` stood in the capture within 35 seconds, nearly all
+// refused with 429. The content was the same EMPTY set every time — nothing was
+// said that the server did not already know.
 //
-// Beide Fehler wären wieder unsichtbar: Nichts stürzt ab, es wird nur der eigene
-// Server ausgesperrt — und das trifft dann den EINEN Abgleich, der wirklich
-// etwas Neues zu sagen hätte. Darum hier geprüft:
-//   • shouldPostReminders  — Muss dieser Satz überhaupt raus? (Gedächtnis)
-//   • planImmediateSync    — Wann darf der sofortige Weg wieder laufen? (Pause)
-//   • syncReminderSchedule — die Verdrahtung am echten Modul: geht der erste
-//                            Räum-Satz wirklich raus, bleibt die Wiederholung
-//                            wirklich aus, und wird ein abgewiesener Satz
-//                            wiederholt statt fälschlich als gesendet gemerkt?
+// Both faults would be invisible again: nothing crashes, our own server just
+// locks us out — and that then hits the ONE sync that really had something new
+// to say. So checked here:
+//   • shouldPostReminders  — must this set go out at all? (memory)
+//   • planImmediateSync    — when may the immediate path run again? (pause)
+//   • syncReminderSchedule — the wiring on the real module: does the first
+//                            clearing set really go out, does the repeat really
+//                            stay away, and is a refused set retried instead of
+//                            wrongly remembered as sent?
+//   • usePushRouting       — the wiring of the pause (2373c): the hook's effect
+//                            is cut out and driven with fake timers, window and
+//                            document; 20 hidden switches in a row must reach
+//                            syncReminderSchedule once at once and once as the
+//                            trailing run — not 20 times.
 //
-// Läuft als:  npx tsx tests/reminder-sync-storm.smoke.mjs
+// Runs as:  npx tsx tests/reminder-sync-storm.smoke.mjs
 
 let failed = 0;
 function ok(cond, msg) {
@@ -52,6 +57,7 @@ const {
   MIN_IMMEDIATE_SYNC_INTERVAL_MS,
   RESEND_UNCHANGED_AFTER_MS,
 } = await import('../src/app/lib/reminder-sync.ts');
+const { ts, cut, drive, spy, importsFor, findAll, calleeName } = await import('./harness/source-reader.mjs');
 
 // ── 1. Muss dieser Satz überhaupt raus? ─────────────────────────────────────
 
@@ -180,6 +186,66 @@ const KEY = await (async () => {
   ok(fetchCount === 2, `zweites Gerät wird nicht vom ersten mitgemerkt (waren ${fetchCount})`);
   await syncReminderSchedule('dev-d', KEY);
   ok(fetchCount === 3, `zurück auf das erste Gerät → wieder senden (waren ${fetchCount})`);
+}
+
+// ── 4. The pause wired into the hook (2373c) ───────────────────────────────
+// planImmediateSync alone proves nothing if the hook does not ask it. The
+// effect of usePushRouting that owns syncNowOrTrailing is cut out and driven:
+// real planImmediateSync (from the hook's own import), a fake clock and fake
+// timers, a window/document that only record their listeners. What reaches
+// syncReminderSchedule is the measurement.
+{
+  const HOOK = 'src/app/hooks/use-push-routing.ts';
+  const effect = cut(HOOK, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && calleeName(n.parent) === 'useEffect' && n.parent.arguments[0] === n
+    && findAll(n, (d) => ts.isVariableDeclaration(d) && d.name.getText() === 'syncNowOrTrailing').length > 0);
+  ok(!!effect.node, 'hook: the effect holding syncNowOrTrailing is found');
+  if (effect.node) {
+    const log = [];
+    let clock = T;
+    const timers = [];
+    const listeners = new Map();
+    const on = (k, fn) => listeners.set(k, fn);
+    const doc = { visibilityState: 'visible', addEventListener: on, removeEventListener: () => {} };
+    const scope = {
+      ...(await importsFor(HOOK, ['planImmediateSync'])),
+      identity: { deviceId: 'dev-hook' },
+      getSigningKey: () => KEY,
+      ensureWebPushSubscription: async () => {},
+      disableWebPushSubscription: async () => {},
+      defaultPushEnabled: () => false,
+      syncReminderSchedule: spy('syncReminderSchedule', async () => true, log),
+      Date: { now: () => clock },
+      setTimeout: (fn, ms) => { const t = { fn, ms, live: true }; timers.push(t); return t; },
+      clearTimeout: (t) => { if (t) t.live = false; },
+      window: { addEventListener: on, removeEventListener: () => {} },
+      document: doc,
+    };
+    drive(effect.text, scope, { log, name: HOOK }).value();
+    const syncs = () => log.filter((e) => e.name === 'syncReminderSchedule' && e.call).length;
+    const hide = () => { doc.visibilityState = 'hidden'; listeners.get('visibilitychange')?.(); };
+    // Only the timers a hidden switch queued count (the effect's own debounced
+    // start timer is set before the first switch).
+    let fromSwitch = Infinity;
+    const due = () => timers.slice(fromSwitch).filter((t) => t.live);
+    ok(typeof listeners.get('visibilitychange') === 'function', 'hook: a visibilitychange listener is registered');
+
+    fromSwitch = timers.length;
+    hide();
+    ok(syncs() === 1, `hook: the first hidden switch syncs AT ONCE (were ${syncs()})`);
+    for (let i = 0; i < 20; i++) hide();
+    ok(syncs() === 1, `hook: 20 more hidden switches within the pause → still ONE sync (were ${syncs()})`);
+    ok(due().length === 1, `hook: exactly one trailing run is queued for the end of the pause (were ${due().length})`);
+    clock += MIN_IMMEDIATE_SYNC_INTERVAL_MS;
+    for (const t of due()) { t.live = false; t.fn(); }
+    ok(syncs() === 2, `hook: the trailing run syncs once when the pause ends (were ${syncs()})`);
+    for (let i = 0; i < 5; i++) hide();
+    ok(syncs() === 2, `hook: the trailing run starts a fresh pause (were ${syncs()})`);
+    clock += MIN_IMMEDIATE_SYNC_INTERVAL_MS;
+    timers.forEach((t) => { t.live = false; });
+    hide();
+    ok(syncs() === 3, `hook: after the pause a hidden switch syncs at once again (were ${syncs()})`);
+  }
 }
 
 console.log(failed === 0 ? '\nAlle Prüfungen bestanden.' : `\n${failed} Prüfung(en) fehlgeschlagen.`);

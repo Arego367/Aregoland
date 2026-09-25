@@ -20,15 +20,22 @@
 // Schluss ist bei rund 23-33 Fotos bzw. beim ersten Video. Der Fall ist der
 // Normalfall, nicht die Ausnahme.
 //
-// Abgesichert:
-//   • Nichts gespeichert => nichts gemeldet, nichts weitergereicht, KEINE
-//     Loesch-Anweisung an die eigenen Geraete.
-//   • Jede eigene Handlung (posten, Herz, Kommentar) liefert den GRUND zurueck,
-//     statt still nichts zu tun — die Absage muss sagen, wer ihn aufloest (P14).
-//   • Der Zustand ist abfragbar (`momentsStorageFailure`) und geht von selbst
-//     weg, sobald wieder etwas durchgeht — die Status-Karte darf nicht kleben.
-//   • Gegenprobe mit Platz: alles geht ganz normal durch (sonst waere der Test
-//     gruen, weil er nichts misst).
+// Held here:
+//   • Nothing stored => nothing reported, nothing passed on, NO delete
+//     instruction to my own devices.
+//   • Every own action (post, heart, comment) returns the REASON instead of
+//     silently doing nothing — the refusal must say who resolves it (P14).
+//   • The state can be queried (`momentsStorageFailure`) and clears by itself
+//     as soon as something gets through again — the status card must not stick.
+//   • Counter-probe with space: everything goes through normally (otherwise the
+//     test would be green because it measures nothing).
+//   • "Nothing passed on" is measured at the line itself (2373): every event
+//     the device sync sends out is recorded (`getDeviceSync().onBroadcast`).
+//     The delta alone could not see it — since 1445 the distributor skips a
+//     history entry whose moment is missing, so a mirror sent BEFORE the write
+//     check (a live `sync_change` carrying a moment that is not stored) stayed
+//     green. Counter-probe: with space, the post and the received moment DO
+//     go out.
 //
 // Laeuft als:  npx tsx tests/moment-storage-full.smoke.mjs
 
@@ -89,6 +96,15 @@ const {
   setOwnMomentHeart,
 } = await import("../src/app/lib/moments.ts");
 const { exportChangesSince } = await import("../src/app/lib/sync-engine.ts");
+const { getDeviceSync } = await import("../src/app/lib/device-sync.ts");
+
+// Every moment change the device sync hands to my own devices (live or outbox).
+// Observers run first and synchronously in `broadcast`, even while the channel
+// is stopped — so this sees each `syncUpsert` of the moment pot.
+const hinaus = [];
+getDeviceSync().onBroadcast((ev) => {
+  if (ev?.type === "sync_change" && ev.pot === "moment") hinaus.push(ev.id);
+});
 
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { if (cond) pass++; else { fail++; console.error("FAIL:", msg); } };
@@ -118,12 +134,15 @@ ok("done" in heil, "mit Platz: der Moment wird abgelegt");
 ok(loadMoments().some((m) => m.id === heil.done?.id), "… und liegt im Speicher");
 ok(momentsStorageFailure() === null, "… kein Speicher-Zustand gemeldet");
 ok(await applyReceivedMoment(fremd("m-heil"), "MIA") === true, "mit Platz: fremder Moment wird angenommen");
+ok(hinaus.includes(heil.done?.id) && hinaus.includes("m-heil"),
+   `counter-probe: with space, the own post and the received moment go out to my own devices (${hinaus.join(", ") || "nothing sent"})`);
 ok(addMomentPending("room-1", { kind: "post", momentId: "m-heil", moment: fremd("m-heil") }) === true,
    "mit Platz: das Paket wartet in der Outbox");
 
 // ── 2) Deckel zu: der eigene Post ─────────────────────────────────────────────
 console.log("── 2) Speicher voll ──");
 const seqVorPost = exportChangesSince(null).maxSeq;
+const hinausVorPost = hinaus.length;
 deckel = belegt();   // ab hier passt nichts Groesseres mehr hinein — genau der
                      // Zustand, in dem ein Handy nach ~30 Fotos steckt (1381a).
 const voll = await post("passt nicht", { photo: FOTO });
@@ -138,6 +157,8 @@ ok(delta.length === 0,
    "KEIN Eintrag an die eigenen Geraete — sonst wuerde das naechste Delta ihn dort LOESCHEN");
 ok(!delta.some((c) => c.op === "remove"),
    "… und erst recht keine Loesch-Anweisung fuer einen Moment, den es nie gab");
+ok(hinaus.length === hinausVorPost,
+   `nothing went out on the line either — no live change for a moment that is not stored (${hinaus.slice(hinausVorPost).join(", ") || "none"})`);
 
 // ── 3) Empfang: keine Meldung fuer etwas, das nicht liegt ──────────────────
 const angenommen = await applyReceivedMoment(fremd("m-voll", { photo: FOTO }), "MIA");
@@ -146,6 +167,7 @@ ok(angenommen === false,
 ok(!loadMoments().some((m) => m.id === "m-voll"), "… und der Moment liegt tatsaechlich nicht");
 const deltaEmpfang = exportChangesSince(seqVorPost).changes.filter((c) => c.pot === "moment" && c.id === "m-voll");
 ok(deltaEmpfang.length === 0, "… auch der FREMDE Moment wird nicht an die eigenen Geraete weitergereicht");
+ok(!hinaus.includes("m-voll"), "… not even as a live change on the line");
 
 // ── 4) Herz und Kommentar an einem liegenden Moment ────────────────────────
 const liegt = loadMoments().find((m) => m.id === heil.done?.id);

@@ -50,6 +50,7 @@ import { dirname, join } from "node:path";
 
 import { auditEntryLabelKey } from "../src/app/lib/child-audit-labels.ts";
 import { GUARDIAN_SETTING_CATEGORIES } from "../src/app/lib/guardian-settings.ts";
+import { cut, drive, importsFor, stripText } from "./harness/source-reader.mjs";
 
 const WURZEL = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -76,7 +77,10 @@ function alleDateien(ordner) {
   }
   return out;
 }
-const quellen = alleDateien(join(WURZEL, "src")).map((p) => ({ pfad: p, text: readFileSync(p, "utf8") }));
+// Comments stripped (2373b): a call standing only in a comment is no way in.
+const quellen = alleDateien(join(WURZEL, "src"))
+  .map((p) => ({ pfad: p, roh: readFileSync(p, "utf8") }))
+  .map(({ pfad, roh }) => ({ pfad, text: /noteGuardianAction\(|recordVerifiedGuardianAction\(|recordOwnAuditEntry\(/.test(roh) ? stripText(roh, { name: pfad }) : roh }));
 
 /** Das Klammer-Paar ab `von` — respektiert Verschachtelung, Text und Kommentare. */
 function bisZu(text, von, auf, zu) {
@@ -222,17 +226,35 @@ for (const kategorie of GUARDIAN_SETTING_CATEGORIES) {
 //   * `recordOwnAuditEntry` — das Kind hat selbst gehandelt.
 //   * `noteSignedData` in `child-guardian-audit.ts` — die Arten mit eigener
 //     Notiz (Anker holen, Verknüpfung lösen, Daten herunterladen).
-const kindDatei = readFileSync(join(WURZEL, "src", "app", "lib", "child-guardian-audit.ts"), "utf8");
-const notizStart = kindDatei.indexOf("function noteSignedData");
-ok(notizStart !== -1,
-  "`noteSignedData` in child-guardian-audit.ts nicht gefunden — die Arten-Liste der " +
-  "eigenen Notizen ist damit ungelesen, und Prüfung 3 wäre still wirkungslos.");
-const notizEnde = notizStart === -1 ? -1 : bisZu(kindDatei, kindDatei.indexOf("{", notizStart), "{", "}");
-const notizArten = notizStart === -1 ? [] : texte(kindDatei.slice(notizStart, notizEnde))
-  .filter((t) => /^[a-z0-9_]+$/.test(t));
+// 2373b: the note kinds are no longer read as the strings standing in
+// `noteSignedData` — a `return null;` in front of the `switch`, or a case
+// commented out, left every string standing. The function is cut out of
+// child-guardian-audit.ts and DRIVEN with the signing helpers the file really
+// imports (strict: a name not handed in throws instead of becoming a truthy
+// stand-in). An action counts as arriving by note only if the real function
+// hands back the string to be verified for it.
+const KIND_DATEI = "src/app/lib/child-guardian-audit.ts";
+const notizSchnitt = cut(KIND_DATEI, "noteSignedData");
+ok(!!notizSchnitt.node,
+  "`noteSignedData` not found in child-guardian-audit.ts — the note kinds are unread, " +
+  "and check 3 would be silently void.");
+const notiz = notizSchnitt.node
+  ? drive(notizSchnitt.text, await importsFor(KIND_DATEI,
+      ["childUnlinkSignedData", "childAccountAnchorSignedData", "childExportSignedData"]), { strict: true, name: KIND_DATEI }).value
+  : () => null;
+const NOTIZ_ZEIT = "2026-09-25T12:00:00.000Z";
+const notizDaten = (aktion) => { try { return notiz("AC-KIND-01", aktion, NOTIZ_ZEIT); } catch (e) { return `THREW ${e.message}`; } };
+ok(notizDaten("irgendeine_art_2373") === null,
+  "counter-probe: `noteSignedData` refuses a kind it does not know (null) — otherwise " +
+  "every action below would count as arriving by note");
+const notizArten = [...new Set(verwalterSeite.flatMap((s) => s.aktionen))].filter((aktion) => {
+  const d = notizDaten(aktion);
+  return typeof d === "string" && d.length > 0 && !d.startsWith("THREW") && d.includes(NOTIZ_ZEIT);
+});
 ok(notizArten.length >= 4,
-  `Nur ${notizArten.length} Arten in \`noteSignedData\` gelesen (erwartet mindestens 4: ` +
-  `Lösen, Anker anlegen, Anker lesen, Export). Das Lesen greift nicht mehr.`);
+  `Only ${notizArten.length} guardian actions get their signed note data from the driven ` +
+  `\`noteSignedData\` (expected at least 4: unlink, anchor create, anchor read, export: ` +
+  `${notizArten.join(", ") || "none"}).`);
 
 const beimKind = new Set([
   ...kindGeprueft.flatMap((s) => s.aktionen),

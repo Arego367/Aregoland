@@ -22,12 +22,28 @@
 //   * Das Kuerzel ist nicht gesperrt → jemand beantragt ein Haus `al-id-regeln`
 //     und bekommt eine Adresse, die seine Seite nie ausliefert.
 //
-// Lauf: node tests/al-id-regeln-seite.smoke.mjs
+// Run: npx tsx tests/al-id-regeln-seite.smoke.mjs
 //
-// WO ER LÄUFT: im Deploy-Gate, Phase 1 (eigener Eintrag in
-// `tests/core-flows-gate.sh`). Netzlos und datenbankfrei — er liest vier Dateien
-// und ruft den Erzeuger auf, darum gate-tauglich und in unter einer Sekunde
-// durch.
+// WHERE IT RUNS: in the deploy gate, phase 1 (its own entry in
+// `tests/core-flows-gate.sh`). No network, no database. About three seconds,
+// most of it the import of `vite.config.ts`.
+//
+// WHAT THE SEAMS MEASURE (2373b). Sections 6-8 used to match raw file text, so
+// a commented-out slug entry or plugin line kept them green (1352h). Now:
+//   * 6 nginx: the config is read the way nginx reads it (`#` comments gone,
+//     blocks parsed); each of the two `location =` blocks must sit in the
+//     server block of aregoland.eu and carry its own `try_files`.
+//   * 7 slugs: the two sets are EVALUATED from server.js, the
+//     admin-path check `urlSlugSperre` is cut out and driven, and the two
+//     self-service checks `RESERVED_URL_SLUGS.has(…)` must be live guards.
+//   * 8 build: the real `vite.config.ts` is imported, the plugin must be in
+//     its plugin array before the public-page dev plugin, and its
+//     `closeBundle` must really write the page into an output folder.
+// Measured mutants (2373b, each red twice): `// 'al-id-regeln',` in
+// RESERVED_URL_SLUGS -> 7; the same in SHADOWED_URL_SLUGS -> 7 (set and
+// urlSlugSperre); `false &&` in urlSlugSperre or in a self-service
+// `RESERVED_URL_SLUGS.has` guard -> 7; `// alIdRegelnSeitePlugin(),` -> 8;
+// one nginx `try_files` commented with `#` -> 6.
 
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -36,6 +52,10 @@ import {
   QUELL_DATEI, QUELL_ABSCHNITT, SEITEN_PFAD,
   abschnittHolen, markdownZuHtml, seiteBauen,
 } from '../scripts/al-id-regeln-seite.mjs';
+import { mkdtempSync, rmSync, existsSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { ts, parse, findAll, isLive, alwaysExits, cut, drive } from './harness/source-reader.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(__dirname, '..');
@@ -47,6 +67,67 @@ function ok(bedingung, label) {
   console.error(`  FAIL: ${label}`);
   failed = true;
 }
+// Reads an nginx config the way nginx does: `#` up to the end of the line is a
+// comment (outside quotes), `{` / `}` open and close a block, `;` ends a
+// directive. Returns the top block: { kopf: [], direktiven: [[…words]], kinder: [block] }.
+// Local to this test (2373b); the shared reader only knows TS/JS.
+function nginxLesen(text) {
+  const tokens = [];
+  let wort = '';
+  const schiebe = () => { if (wort) { tokens.push(wort); wort = ''; } };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'") {
+      const ende = text.indexOf(c, i + 1);
+      wort += text.slice(i + 1, ende);
+      i = ende;
+    } else if (c === '#') {
+      schiebe();
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (/\s/.test(c)) schiebe();
+    else if (c === '{' || c === '}' || c === ';') { schiebe(); tokens.push(c); }
+    else wort += c;
+  }
+  schiebe();
+  const wurzel = { kopf: [], direktiven: [], kinder: [] };
+  const stapel = [wurzel];
+  let satz = [];
+  for (const tok of tokens) {
+    const oben = stapel[stapel.length - 1];
+    if (tok === ';') { oben.direktiven.push(satz); satz = []; }
+    else if (tok === '{') { const b = { kopf: satz, direktiven: [], kinder: [] }; oben.kinder.push(b); stapel.push(b); satz = []; }
+    else if (tok === '}') { stapel.pop(); satz = []; }
+    else satz.push(tok);
+  }
+  return wurzel;
+}
+// The HTTPS server block that serves `host` (by its server_name).
+const nginxServer = (wurzel, host) => wurzel.kinder.find((b) => b.kopf[0] === 'server'
+  && b.direktiven.some((d) => d[0] === 'listen' && d.includes('ssl'))
+  && b.direktiven.some((d) => d[0] === 'server_name' && d.includes(host)));
+// The exact-match location `= <pfad>` directly inside `block`.
+const nginxOrt = (block, pfad) => block?.kinder.find((b) => b.kopf.join(' ') === `location = ${pfad}`);
+const hatDirektive = (block, ...woerter) => !!block?.direktiven.some((d) => d.join(' ') === woerter.join(' '));
+
+// The value of a top-level `const NAME = <expression>` in a file, evaluated on
+// its own (a `new Set([...])` or a regex literal). Local stand-in for the
+// reader's `topConst`, which returns the `"use strict"` prologue the
+// transpiler puts in front instead of the value (2373b).
+function konstante(path, name) {
+  const sf = parse(path);
+  for (const s of sf.statements) {
+    if (!ts.isVariableStatement(s)) continue;
+    for (const d of s.declarationList.declarations) {
+      if (d.name.getText(sf) !== name || !d.initializer) continue;
+      const js = ts.transpileModule(`(${d.initializer.getText(sf)})`, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+      }).outputText.replace(/^"use strict";\s*/, '').replace(/^export \{\};\s*/m, '').replace(/;\s*$/, '');
+      return new Function(`return ${js}`)();
+    }
+  }
+  throw new Error(`no top-level const ${name} in ${path}`);
+}
+
 function wirft(fn, label) {
   let geworfen = false;
   try { fn(); } catch { geworfen = true; }
@@ -109,41 +190,75 @@ try {
   ok(!boese.includes('<script>'), '5 <script> steht nicht als Markup da');
   ok(boese.includes('&lt;script&gt;'), '5 sondern escaped');
 
-  // ── 6) nginx liefert den Pfad wirklich aus. ───────────────────────────────
-  // Fehlt der Block, faellt der Pfad in den Kuerzel-Rueckfall: „Diese Seite
-  // existiert nicht" mit HTTP 200 (1420).
+  // ── 6) nginx really serves the path. ──────────────────────────────────────
+  // Without the block the path falls into the slug fallback: "this page does
+  // not exist" with HTTP 200 (1420). Read as nginx reads it: a `#`-commented
+  // block or directive is gone, and EACH of the two blocks is asked on its own.
   console.log('6) nginx');
-  const conf = lies('deploy/nginx/aregoland.conf');
-  ok(conf.includes(`location = /${SEITEN_PFAD} {`), '6 location = /al-id-regeln');
-  ok(conf.includes(`location = /${SEITEN_PFAD}/ {`), '6 location = /al-id-regeln/ (mit Schraegstrich)');
-  ok(conf.includes(`try_files /${SEITEN_PFAD}.html =404`), '6 try_files auf die erzeugte Datei');
+  const haupt = nginxServer(nginxLesen(lies('deploy/nginx/aregoland.conf')), 'aregoland.eu');
+  ok(!!haupt, '6 the server block of aregoland.eu is found');
+  for (const pfad of [`/${SEITEN_PFAD}`, `/${SEITEN_PFAD}/`]) {
+    const ort = nginxOrt(haupt, pfad);
+    ok(!!ort, `6 location = ${pfad} in the aregoland.eu server block`);
+    ok(hatDirektive(ort, 'try_files', `/${SEITEN_PFAD}.html`, '=404'),
+      `6 location = ${pfad}: try_files on the generated file`);
+  }
 
-  // ── 7) Das Kuerzel ist als Haus-Adresse gesperrt. ─────────────────────────
-  // Beide Listen: die Selbstbedienung prueft RESERVED, der Weg von Hand
-  // SHADOWED. Fehlt eine, bekommt jemand eine tote Adresse.
-  console.log('7) Haus-Kuerzel gesperrt');
-  const server = lies('signaling-server/server.js');
-  const reserved = server.slice(server.indexOf('const RESERVED_URL_SLUGS'));
-  ok(reserved.slice(0, reserved.indexOf(']')).includes(`'${SEITEN_PFAD}'`),
-    '7 in RESERVED_URL_SLUGS');
-  const shadowed = server.slice(server.indexOf('const SHADOWED_URL_SLUGS'));
-  ok(shadowed.slice(0, shadowed.indexOf(']')).includes(`'${SEITEN_PFAD}'`),
-    '7 in SHADOWED_URL_SLUGS');
+  // ── 7) The slug is locked as a house address. ─────────────────────────────
+  // Both lists: self-service checks RESERVED, the manual path SHADOWED. If
+  // one lacks it, somebody gets a dead address. The sets are EVALUATED from
+  // server.js (a commented-out entry is not in them), and the checks that use
+  // them are driven or must stand as live guards.
+  console.log('7) House slug locked');
+  const SERVER = 'signaling-server/server.js';
+  const RESERVED = konstante(SERVER, 'RESERVED_URL_SLUGS');
+  const SHADOWED = konstante(SERVER, 'SHADOWED_URL_SLUGS');
+  ok(RESERVED instanceof Set && RESERVED.has(SEITEN_PFAD), '7 in RESERVED_URL_SLUGS (evaluated set)');
+  ok(SHADOWED instanceof Set && SHADOWED.has(SEITEN_PFAD), '7 in SHADOWED_URL_SLUGS (evaluated set)');
+  // The admin path: urlSlugSperre, driven with the real constants of server.js.
+  const sperre = drive(cut(SERVER, 'urlSlugSperre').text, {
+    SLUG_FORMAT_RE: konstante(SERVER, 'SLUG_FORMAT_RE'),
+    SHADOWED_URL_SLUGS: SHADOWED,
+  }, { strict: true }).value;
+  ok(sperre(SEITEN_PFAD) === 'reserved', `7 the admin path refuses '${SEITEN_PFAD}' (urlSlugSperre -> reserved)`);
+  ok(sperre('mein-haus-42') === null, '7 counter-probe: a free slug passes urlSlugSperre');
+  // The self-service path (availability check and application): both handlers
+  // must refuse on `RESERVED_URL_SLUGS.has(slug)` with a guard that runs.
+  const serverSf = parse(SERVER);
+  const reservedGuards = findAll(serverSf, (n) => ts.isIfStatement(n)
+    && alwaysExits(n.thenStatement)
+    && findAll(n.expression, (c) => ts.isCallExpression(c) && c.expression.getText() === 'RESERVED_URL_SLUGS.has'
+      && isLive(c, serverSf, { crossFunctions: true })).length > 0);
+  ok(reservedGuards.length >= 2, `7 self-service refuses on RESERVED_URL_SLUGS.has (${reservedGuards.length} live guards, 2 expected)`);
 
-  // ── 8) Der Bau legt die Seite wirklich ab. ────────────────────────────────
-  console.log('8) Bau');
-  const vite = lies('vite.config.ts');
-  // NUR die Plugin-Liste ansehen, nicht die ganze Datei. Sonst trifft die Suche
-  // die Funktionsdefinition („function alIdRegelnSeitePlugin(): Plugin") — die
-  // steht weit oben, und der Reihenfolge-Vergleich waere IMMER wahr. Genau so
-  // gemessen: der Wächter blieb gruen, obwohl das Plugin ans Ende verschoben
-  // war (0 von 5 statt 5 von 5).
-  const listeAb = vite.indexOf('\n  plugins: [');
-  ok(listeAb !== -1, '8 die Plugin-Liste ist auffindbar');
-  const liste = vite.slice(listeAb, vite.indexOf('\n  ],', listeAb));
-  ok(liste.includes('alIdRegelnSeitePlugin()'), '8 das Plugin ist registriert');
-  ok(liste.indexOf('alIdRegelnSeitePlugin()') < liste.indexOf('oeffentlicheSeiteDevPlugin()'),
-    '8 und steht VOR oeffentlicheSeiteDevPlugin (sonst schreibt das den Pfad um)');
+  // ── 8) The build really writes the page. ──────────────────────────────────
+  // The real vite.config.ts, not its text: the plugin must be in the plugin
+  // array, before the public-page dev plugin (that one would rewrite the path
+  // otherwise), and its closeBundle must write the page.
+  // No `globalThis.__dirname` here: vite-plugin-pwa asks for it itself (see
+  // tests/i18n-lazy-locales.smoke.mjs).
+  console.log('8) Build');
+  const konfig = await (await import('../vite.config.ts')).default({ command: 'build', mode: 'production' });
+  const plugins = konfig.plugins.flat(3).filter(Boolean);
+  const namen = plugins.map((p) => p.name);
+  const hier = namen.indexOf('aregoland-al-id-regeln-seite');
+  ok(namen.includes('aregoland-public-page-dev'), '8 counter-probe: the plugin array of vite.config.ts is read');
+  ok(hier !== -1, '8 the plugin is registered in vite.config.ts');
+  ok(hier !== -1 && hier < namen.indexOf('aregoland-public-page-dev'),
+    '8 and stands BEFORE oeffentlicheSeiteDevPlugin (that one would rewrite the path)');
+  if (hier !== -1) {
+    const plugin = plugins[hier];
+    const ziel = mkdtempSync(join(tmpdir(), 'al-id-regeln-'));
+    try {
+      plugin.configResolved({ root: ziel, build: { outDir: 'dist' } });
+      await plugin.closeBundle();
+      const datei = join(ziel, 'dist', `${SEITEN_PFAD}.html`);
+      ok(existsSync(datei) && readFileSync(datei, 'utf-8') === seite,
+        `8 closeBundle writes ${SEITEN_PFAD}.html with the generated page`);
+    } finally {
+      rmSync(ziel, { recursive: true, force: true });
+    }
+  }
 } catch (e) {
   console.error('FAIL (Ausnahme):', e.message);
   failed = true;

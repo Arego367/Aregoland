@@ -340,20 +340,20 @@ const altKick = mergeSpaceRoster(
 ok(!altKick.members.some(m => m.deviceId === MEMBER),
    "ein Alt-Kick eines gewöhnlichen Mitglieds wirkt weiter");
 
-// ── 5. Die Aufrufstelle: das Urteil hält den Zweig an (2373) ────────────────
-// Alles darüber misst die Entscheidung. Ob der Listener sie BEFOLGT, stand bis
-// 2373 nirgends: ein auskommentiertes `if (!admission1536.ok) return;` ließ den
-// Roster eines Fremden wieder einmischen (der Befund aus 1536), und dieser Lauf
-// blieb grün (1352h). Jetzt wird `handleMessage` aus dem Listener geschnitten
-// und mit einem `space_sync` GEFAHREN — mit der echten `admitSpaceSync`. Alles
-// andere, was der Zweig anfasst, schreibt mit. Nach einer Abweisung darf nichts
-// mehr angefasst werden; nach einer Zulassung muss es weitergehen, sonst misst
-// die erste Hälfte nur einen Zweig, der gar nicht läuft.
+// ── 5. The call site: the verdict stops the branch (2373) ──────────────────
+// Everything above measures the decision. Whether the listener OBEYS it stood
+// nowhere until 2373: a commented-out `if (!admission1536.ok) return;` merged a
+// stranger's roster again (the 1536 finding) while this run stayed green
+// (1352h). Now `handleMessage` is cut out of the listener and DRIVEN with a
+// `space_sync` — with the real `admitSpaceSync`. Everything else the branch
+// touches is recorded. After a refusal nothing may be touched any more; after
+// an admission it must go on, otherwise the first half only measures a branch
+// that does not run at all.
 {
   const { cut, drive, spy, settle } = await import("./harness/source-reader.mjs");
   const LISTENER = "src/app/hooks/use-inbox-listener.ts";
   const handler = cut(LISTENER, "handleMessage");
-  ok(!!handler.node, "Bühne: handleMessage ist aus dem Listener geschnitten");
+  ok(!!handler.node, "stage: handleMessage is cut out of the listener");
   const SPACE = "S-2373";
   const lokal = [{ id: SPACE, founderId: FOUNDER, members: [
     { deviceId: FOUNDER, role: "founder", joinedAt: "2026-01-01T00:00:00.000Z" },
@@ -386,12 +386,12 @@ ok(!altKick.members.some(m => m.deviceId === MEMBER),
   };
   if (lauf) {
     const fremd = await fahre(STRANGER);
-    ok(fremd.gefragt && fremd.urteil?.ok === false, "Bühne: der Zweig fragt die Aufnahme, und sie weist den Fremden ab");
+    ok(fremd.gefragt && fremd.urteil?.ok === false, "stage: the branch asks the admission, and it refuses the stranger");
     ok(fremd.gefragt && fremd.danach.length === 0,
-      `ein abgewiesener Fremder bewegt NICHTS mehr — kein Gründer, kein Roster, kein Anker (angefasst: ${fremd.danach.join(", ") || "nichts"})`);
+      `a refused stranger moves NOTHING — no founder, no roster, no anchor (touched: ${fremd.danach.join(", ") || "nothing"})`);
     const mitglied = await fahre(MEMBER);
     ok(mitglied.urteil?.ok === true && mitglied.danach.length > 0,
-      `Gegenprobe: ein Mitglied läuft weiter in den Merge (angefasst: ${mitglied.danach.slice(0, 4).join(", ") || "nichts"})`);
+      `counter-probe: a member goes on into the merge (touched: ${mitglied.danach.slice(0, 4).join(", ") || "nothing"})`);
   }
 }
 

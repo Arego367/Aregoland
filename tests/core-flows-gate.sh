@@ -1413,12 +1413,17 @@ SMOKE_TESTS=(
   #   src/app/lib/picked-file-type.ts: in pickedFileMime `return file.type;`
   #   prepended before `const ext = /\.([a-z0-9]+)$/i.exec(...)` (extension
   #   fallback off) -> red AssertionError '' vs 'video/mp4' (first extension
-  #   assert) Not held: Pick-site wiring through withPickedFileMime is regex-only
-  #   and matches comments, so the MIME fix can be dropped at any pick site.
-  #   Green: src/app/components/ChatScreen.tsx:2172 `const file =
+  #   assert). (2373c, measured 2026-09-25): red when
+  #   src/app/components/ChatScreen.tsx: `const file =
   #   withPickedFileMime(picked);` -> `const file = picked; //
-  #   withPickedFileMime(picked);` (same at KreisScreen.tsx:5137,
-  #   SpacesScreen.tsx:7514). Rebuild: 2373c.
+  #   withPickedFileMime(picked);` -> 'chat file select does not resolve the
+  #   MIME'; same at KreisScreen.tsx -> 'moment pickMedia does not resolve the
+  #   MIME — a video fell into the photo branch'; same at SpacesScreen.tsx ->
+  #   'Haus chat file select does not resolve the MIME'; `void
+  #   withPickedFileMime(picked); const file = picked;` (Chat), local shadow
+  #   `const withPickedFileMime = (f: File) => f;` (Kreis), `let file =
+  #   picked; if (false) file = withPickedFileMime(picked);` (Spaces) -> the
+  #   same checks.
   tests/picked-file-type.smoke.mjs
   # UEBERTRAGUNGS-SCHLEUSE (894, 0 App Module.md 0.21): die EINE Stelle, die
   #        entscheidet, welche laufende Uebertragung als Naechstes ein Stueck
@@ -1468,13 +1473,17 @@ SMOKE_TESTS=(
   #        -> „Nachlauf steht schon" rot; Unterdrueckung ganz weg (alter Zustand)
   #        -> „derselbe Satz kurz danach" + „20 weitere Wechsel" rot.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/reminder-sync.ts: in shouldPostReminders inserted `return true;`
-  #   before `if (opts.lastSent === null) return true;` (line 202), switching off
-  #   the sent-set memory -> red ('20 weitere Wechsel → immer noch EIN Netz-Aufruf
-  #   (waren 21)' + 'derselbe Satz kurz danach') Not held: The minimum pause is
-  #   proven only on pure planImmediateSync, not its wiring, so every hidden
-  #   switch can sync at once. Green: src/app/hooks/use-push-routing.ts:80 insert
-  #   `doSync(); return;` at the top of syncNowOrTrailing. Rebuild: 2373c.
+  #   src/app/lib/reminder-sync.ts: in shouldPostReminders inserted `return
+  #   true;` before `if (opts.lastSent === null) return true;` (line 202),
+  #   switching off the sent-set memory -> red ('20 weitere Wechsel → immer
+  #   noch EIN Netz-Aufruf (waren 21)' + 'derselbe Satz kurz danach'). (2373c,
+  #   measured 2026-09-25): red when src/app/hooks/use-push-routing.ts:
+  #   `doSync(); return;` inserted at the top of syncNowOrTrailing -> 'hook:
+  #   20 more hidden switches within the pause → still ONE sync (were 21)',
+  #   'hook: exactly one trailing run is queued …', 'hook: the trailing run
+  #   syncs once …'; `if (true) { doSync(); return; }`, a local shadow `const
+  #   planImmediateSync = () => 0;`, and the hidden branch calling `doSync()`
+  #   directly instead of `syncNowOrTrailing()` -> the same three checks.
   tests/reminder-sync-storm.smoke.mjs
   # ERSATZ-BLOCK: DIE RECHNUNG DAHINTER (5.10.3, Deckblatt 1064) — an EINER
   #        Stelle wird entschieden, ob an einem Urlaubs-Tag ein Loch klafft oder
@@ -1512,15 +1521,21 @@ SMOKE_TESTS=(
   #        Punkte rot; sie schluesselweise statt eintragsweise geloescht (der
   #        naive Fix) -> "die des anderen Hauses im SELBEN Paar-Raum" rot.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/space-removal.ts: in verifySpaceRemoval, inserted `return true;`
-  #   before `return verifyStoredAccountKeyChain({ senderDeviceId: r.remover_id,
-  #   …` (line 221), i.e. the account signature of the removal notice is no longer
-  #   checked -> 'verbogener Zeitpunkt bricht die Unterschrift', 'ohne
-  #   Unterschrift → ab', 'unsignierte Mitteilung → nichts passiert', … Not held:
-  #   Purging the raw folder-key cache is regex-only and unobservable in node, so
-  #   the purge call can be made dead. Green: src/app/lib/space-purge.ts:480
-  #   insert `if (!spaceId)` before `try { await
-  #   forgetFolderKeysForSpace(spaceId); } ...`. Rebuild: 2373c.
+  #   src/app/lib/space-removal.ts: in verifySpaceRemoval, inserted `return
+  #   true;` before `return verifyStoredAccountKeyChain({ senderDeviceId:
+  #   r.remover_id, …` (line 221), i.e. the account signature of the removal
+  #   notice is no longer checked -> 'verbogener Zeitpunkt bricht die
+  #   Unterschrift', 'ohne Unterschrift → ab', 'unsignierte Mitteilung →
+  #   nichts passiert', …. (2373c, measured 2026-09-25): red when
+  #   src/app/lib/space-purge.ts: `if (!spaceId)` inserted before `try { await
+  #   forgetFolderKeysForSpace(spaceId); } ...` -> 'the purge clears the
+  #   folder-key cache (RAW key material) — driven'; the same line commented
+  #   out, or a local shadow `const forgetFolderKeysForSpace = async (_s:
+  #   string) => 0;` -> the same check; `if (false)` before `try { await
+  #   dropVaultEntriesForSpace(spaceId); }` -> '… and the bound vault … —
+  #   driven'; `forgetSpaceSubscription(spaceId);` commented out -> '… and the
+  #   calendar subscription AS A WHOLE … — driven' (plus 'Kalender-Abo des
+  #   Hauses weg').
   tests/space-removal.smoke.mjs
   # GRUENDER-ANKER SCHLUCKT NICHTS MEHR (6.112, Deckblatt 1525 Schritt B) — der
   #        Anker (`POST /spaces/:id/subscription`) ist der EINE Aufruf, mit dem
@@ -1635,13 +1650,12 @@ SMOKE_TESTS=(
   #        gruen.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/group-teardown.ts: purgeGroupContentLocal line 64
-  #   `removeGroupPinboardLocal(groupId);` commented out -> RED 3 fail (Pinnwand
-  #   weg, wartende Pinnwand weg, raeumt auch ohne Stammdaten) Not held: Clearing
-  #   of the group chat-message outbox on leave is unguarded because the test
-  #   never seeds a pending group chat message. Green:
-  #   src/app/lib/group-teardown.ts:191 comment out `void
-  #   removeGroupPendingLocal(groupId);` in forgetGroupQueuesLocal (56/56 green).
-  #   Rebuild: 2373c.
+  #   `removeGroupPinboardLocal(groupId);` commented out -> RED 3 fail
+  #   (Pinnwand weg, wartende Pinnwand weg, raeumt auch ohne Stammdaten).
+  #   (2373c, measured 2026-09-25): red when src/app/lib/group-teardown.ts: in
+  #   forgetGroupQueuesLocal `void removeGroupPendingLocal(groupId);`
+  #   commented out -> '9: leaving → the group chat message waiting for the
+  #   member is gone'; the same call behind `if (false)` -> the same check.
   tests/group-teardown.smoke.mjs
   # KREIS-AUSTRITT RAEUMT DIE PAAR-RAUM-WARTESCHLANGEN (1875f) — eine
   # Warteschlange endet mit der Beziehung, der sie dient. Ein Kreis-Beitrag
@@ -1662,12 +1676,15 @@ SMOKE_TESTS=(
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/group-teardown.ts removeGroupForMe:
   #   `forgetGroupQueuesLocal(groupId);` (l.177) commented out -> FAIL '1:
-  #   Austritt → kreisText / kreisDatei / momente wartet nicht mehr' (3) Not held:
-  #   Claim 6 (the move path does not clear circle queues) is checked only as text
-  #   on purgeGroupContentLocal's body, so clearing one call deeper is missed.
-  #   Green: src/app/lib/chats.ts:1488 insert `void
-  #   removeGroupPendingLocal(roomId);` in clearChatLocal (reached from
-  #   purgeGroupContentLocal and group-move.ts). Rebuild: 2373c.
+  #   Austritt → kreisText / kreisDatei / momente wartet nicht mehr' (3).
+  #   (2373c, measured 2026-09-25): red when src/app/lib/chats.ts: `void
+  #   removeGroupPendingLocal(roomId);` inserted in clearChatLocal -> '6a:
+  #   purgeGroupContentLocal → kreisText still waits (0)', '… kreisDatei still
+  #   waits (0)'; `forgetGroupQueuesLocal(groupId);` added after
+  #   `clearChatLocal(groupId);` in purgeGroupContentLocal -> 6a
+  #   kreisText/kreisDatei/momente + '6b: move → momente still waits (old 0,
+  #   new 0)'; `removeGroupMomentPendingLocal(groupId);` added there -> 6a
+  #   momente + 6b momente.
   tests/circle-exit-queues.smoke.mjs
   # DER AUSTRITT VERLAESST DAS GERAET (11.26/11.38, Deckblatt 1484) — „Gruppe
   #        entfernen" raeumte sauber auf und schickte NICHTS. Niemand in der
@@ -1945,16 +1962,19 @@ SMOKE_TESTS=(
   #        prueft er mit.
   #        Gegenprobe: eine getrackte *.generated.* ohne Eintrag -> rot (auf dem
   #        Bau-Server gemessen, Node v22.23.2).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
-  #   the wording is the claim — scripts/erzeugte-dateien.json: entry
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and
+  #   here the wording is the claim — scripts/erzeugte-dateien.json: entry
   #   `"erzeugnis": "src/i18n/locales.generated.ts"` renamed to
-  #   `locales.generatedX.ts` (tracked generated file now unregistered) -> FAIL
-  #   'jede eingecheckte *.generated.* steht in scripts/erzeugte-dateien.json —
-  #   nicht eingetragen: src/i18n/locales.generated.ts'. Not held: 'The guard runs
-  #   in the deploy gate' is a plain gate.includes(path) check, so a guard
-  #   commented out of the gate list goes unnoticed. Green:
-  #   tests/core-flows-gate.sh:1770 `tests/bedienung-index-aktuell.smoke.mjs` ->
-  #   `# tests/bedienung-index-aktuell.smoke.mjs`. Rebuild: 2373c.
+  #   `locales.generatedX.ts` (tracked generated file now unregistered) ->
+  #   FAIL 'jede eingecheckte *.generated.* steht in
+  #   scripts/erzeugte-dateien.json — nicht eingetragen:
+  #   src/i18n/locales.generated.ts'. (2373c, measured 2026-09-25 on a copy of
+  #   the gate, the real one untouched): red when tests/core-flows-gate.sh:
+  #   `tests/bedienung-index-aktuell.smoke.mjs` -> `#
+  #   tests/bedienung-index-aktuell.smoke.mjs` in SMOKE_TESTS ->
+  #   'src/app/data/bedienung-index.generated.ts: the guard
+  #   tests/bedienung-index-aktuell.smoke.mjs is in the deploy gate's
+  #   SMOKE_TESTS list'; the line deleted -> the same check.
   tests/erzeugte-dateien-registriert.smoke.mjs
   # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb) — `aregoland.eu/al-id-regeln`.
   #        Der Link, der bei Startnext unter jedem der fuenf Dankeschoens steht:
@@ -1978,14 +1998,19 @@ SMOKE_TESTS=(
   #        `alIdRegelnSeitePlugin()` in der ganzen Datei und traf die
   #        Funktionsdefinition statt den Listen-Eintrag — der Vergleich war
   #        immer wahr. Sie sieht jetzt nur die Plugin-Liste an.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   signaling-server/server.js: slug reservation switched off with wording kept:
-  #   the entry `'al-id-regeln',` in `const RESERVED_URL_SLUGS = new Set([`
-  #   (server.js line 1327) commented out (`// 'al-id-regeln',`) -> GREEN (test
-  #   only checks the substring `'al-id-regeln'` before the first `]`). Same for
-  #   the build: `alIdRegelnSeitePlugin(),` in the vite plugin list … Rebuild:
-  #   2373b.
+  # Proof (2373b, measured 2026-09-25): red when signaling-server/server.js:
+  #   `'al-id-regeln',` in RESERVED_URL_SLUGS commented out -> '7 in
+  #   RESERVED_URL_SLUGS (evaluated set)'; `'al-id-regeln',
+  #   'nutzungsbedingungen',` in SHADOWED_URL_SLUGS commented out -> '7 in
+  #   SHADOWED_URL_SLUGS (evaluated set)' + '7 the admin path refuses
+  #   'al-id-regeln' (urlSlugSperre -> reserved)'; `false &&` in
+  #   urlSlugSperre's SHADOWED check -> '7 the admin path refuses …'; `false
+  #   &&` in the first self-service `RESERVED_URL_SLUGS.has(slug)` guard -> '7
+  #   self-service refuses on RESERVED_URL_SLUGS.has (1 live guards, 2
+  #   expected)'; vite.config.ts `// alIdRegelnSeitePlugin(),` -> '8 the
+  #   plugin is registered in vite.config.ts'; deploy/nginx/aregoland.conf
+  #   `try_files` of `location = /al-id-regeln/` commented with `#` -> '6
+  #   location = /al-id-regeln/: try_files on the generated file'.
   tests/al-id-regeln-seite.smoke.mjs
   # NUTZUNGSBEDINGUNGEN (1718, DSA Art. 14) — in der Hilfe der App UND
   #        erzeugt unter `aregoland.eu/nutzungsbedingungen`. Beide Fassungen
@@ -2000,13 +2025,17 @@ SMOKE_TESTS=(
   #        -> rot; try_files in aregoland.conf verbogen -> rot; aus
   #        SHADOWED_URL_SLUGS raus -> rot; <i> statt <b> in de.json -> rot.
   #        Heiler Stand 29 von 29 gruen.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   vite.config.ts: in the plugins list `nutzungsbedingungenSeitePlugin(),`
-  #   commented out with `// ` (the page is no longer generated) -> GREEN;
-  #   likewise signaling-server/server.js SHADOWED_URL_SLUGS line `'al-id-regeln',
-  #   'nutzungsbedingungen',` commented -> GREEN; deploy/nginx/aregoland.conf only
-  #   the first `location = /nutzungsbedingungen {` … Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when vite.config.ts: `//
+  #   nutzungsbedingungenSeitePlugin(),` -> '6 the plugin is registered in
+  #   vite.config.ts'; signaling-server/server.js SHADOWED_URL_SLUGS line
+  #   `'al-id-regeln', 'nutzungsbedingungen',` commented out -> '5 in
+  #   SHADOWED_URL_SLUGS (evaluated set)' + '5 the admin path refuses …'; `//
+  #   'nutzungsbedingungen',` in RESERVED_URL_SLUGS -> '5 in
+  #   RESERVED_URL_SLUGS (evaluated set)'; deploy/nginx/aregoland.conf, only
+  #   the first `location = /nutzungsbedingungen {` block broken (its
+  #   `try_files` commented with `#`, or pointed at `/index.html`) -> '4
+  #   deploy/nginx/aregoland.conf: location = /nutzungsbedingungen has
+  #   try_files on the generated file'.
   tests/nutzungsbedingungen-seite.smoke.mjs
   # PREIS-AUSSAGEN (Grundsatz P15, seit 1290): Aregoland wird VERKAUFT — ein
   #        Preis in Euro ist richtig und wird nicht mehr beanstandet. Der Test
@@ -2260,12 +2289,17 @@ SMOKE_TESTS=(
   #        Buendel. Diese Phase laeuft vor dem Bauen, `dist/` gibt es hier noch
   #        nicht — darum prueft der Test die Quelle plus, dass der Waechter noch
   #        eingehaengt ist.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   vite.config.ts l.1399 `startPayloadGuardPlugin(),` inside `plugins: [`
-  #   commented out (guard unhooked, wording kept) -> GREEN 51/51; the regex
-  #   `/startPayloadGuardPlugin\(\)/` on `cfg.split("plugins:")[1]` still matches
-  #   the commented line. Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when vite.config.ts:
+  #   `startPayloadGuardPlugin(),` in `plugins: [` commented out ->
+  #   'startPayloadGuardPlugin is not in the plugin array of vite.config.ts —
+  #   it never runs'; `const vorher = startTuerenPruefen(graph);` -> `false ?
+  #   startTuerenPruefen(graph) : null` (and the `if (false)` variant) -> 'the
+  #   build guard does not ask startTuerenPruefen with the module graph …' +
+  #   'a failing door check must stop the build …'; src/app/screen-chunks.ts
+  #   landingScreen: `isAppLockActive() ? null :` dropped -> 'With the app
+  #   lock active the notification target must not be fetched ahead (as in
+  #   App.tsx)'; notification and spot swapped -> 'Order in landingScreen() is
+  #   off: the tapped notification must beat spot and setting'.
   tests/bundle-split.smoke.mjs
   # HINTERGRUND-STUECK — Empfang, Verbindungen und Geraete-Abgleich laden nach dem
   #        ersten Bildschirm (Deckblatt 1966, Card 0.35). Was hier bricht, bricht
@@ -2281,14 +2315,21 @@ SMOKE_TESTS=(
   #        1966aj: der Grund eines Anrufs kommt aus den drei Stellen, an denen ein
   #        Anruf beginnt UND wartet (1:1 im Chat, Gruppe in App.tsx, Haus im
   #        Haus-Bildschirm) — keine Aufrufstelle prueft selbst, keine verwirft ihn.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/lib/signaling-mux.ts: SignalingMux.boot(): `if (true) { /* latch
-  #   skipped */ } else` prepended before `if (!isListening()) {
-  #   whenListening(this.bootWhenListening); return; }` (line 312) -> the socket
-  #   is built without asking the latch, wording kept -> GREEN. Likewise App.tsx:
-  #   `if (false)` prepended before the module-level `armListenLatch();` (line 33)
-  #   … Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/lib/signaling-mux.ts SignalingMux.boot(): `if (true) { /* latch
+  #   skipped */ } else` before `if (!isListening()) {` ->
+  #   'SignalingMux.boot(): with the latch shut a socket is built anyway …' +
+  #   '… does not wait on whenListening(this.bootWhenListening) …'; `const
+  #   isListening = () => true;` shadow in boot -> the same two checks; latch
+  #   check commented out -> the same plus 'the latch check is gone';
+  #   src/app/App.tsx `if (false)` before the module-level `armListenLatch();`
+  #   -> 'App.tsx: armListenLatch() is not a live module-level statement (0
+  #   found) …'; src/app/components/BackgroundPiece.tsx `if (false)
+  #   openListening();` -> 'after device sync, openListening() runs 0 times
+  #   …'; `openListening()` moved before the inits -> 'openListening() is not
+  #   the last call after device sync …'; `initWorldSync()` wrapped in
+  #   try/catch -> 'a failing init still opens the line — half registered, the
+  #   latch must stay shut'.
   tests/background-piece.smoke.mjs
   # HINWEIS BEI ZUGEM RIEGEL — nichts liegt darueber, nichts rollt ihn weg
   #        (1966af/1966aj, Card 0.35). Aus der Quelle, nicht aus einer Liste:
@@ -2327,14 +2368,18 @@ SMOKE_TESTS=(
   #        vor der Trennung angefasst), einer muss GRUEN bleiben (Umbenennung
   #        samt `as`-Alias) — und der hat beim ersten Anlauf einen Fehler im
   #        Pruefstand selbst gefunden. Zahlen im Kopf von tests/demo-sprache.smoke.mjs.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/demo/demo-sprache.ts: in `stelleDemoSpracheUm` the switch `if
-  #   (i18n.language !== "de") await setLanguage("de");` (line 28) commented out
-  #   -> GREEN; also `await stelleDemoSpracheUm();` in src/demo/demo-boot.ts (line
-  #   208) commented out -> GREEN. Only deleting the setLanguage line (wording
-  #   gone) -> RED 'der Wortschatz wird geholt, aber nichts davon … Rebuild:
-  #   2373b.
+  # Proof (2373b, measured 2026-09-25): red when src/demo/demo-sprache.ts:
+  #   `if (i18n.language !== "de") await setLanguage("de");` commented out (or
+  #   `if (false)` in front of it) -> 'with an English vocabulary the running
+  #   vocabulary is not switched to "de" …'; `void setLanguage("de")` ->
+  #   'stelleDemoSpracheUm is done before the language switch is — the switch
+  #   is not awaited …'; src/demo/demo-boot.ts `await stelleDemoSpracheUm();`
+  #   commented out -> 'the demo does not call the language switch (0 calls)
+  #   …'; `void stelleDemoSpracheUm();` -> 'a failing language switch does not
+  #   abort the demo — its result is not awaited …'; a local stand-in called
+  #   in its place -> 'die Sprach-Datei wird geholt, aber nichts davon
+  #   gerufen'; the language block moved before `installDemoIsolation` -> 'die
+  #   Sprache wird VOR der Trennung angefasst …'.
   tests/demo-sprache.smoke.mjs
   # SELBST-UPDATER — die Schranke "nur Desktop-Huelle". `isDesktopShell()` war
   #        schlicht `isTauri()`; seit die ANDROID-Huelle auch auf Tauri laeuft,
@@ -2345,14 +2390,12 @@ SMOKE_TESTS=(
   #        Update. Genau die leise Sorte: nichts wird rot, der Nutzer haengt.
   #        Gegenprobe vor dem Eintragen: Rueckfall auf reines isTauri() -> rot,
   #        zurueckgedreht -> gruen.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/lib/desktop-updater.ts: `return isTauri();` prepended as first
-  #   statement of `isDesktopShell` (line 83, before `return isTauri() &&
-  #   !isNativeShell();`) -> GREEN (Android shell gets the updater card again);
-  #   only the wording change `return isTauri() && !isNativeShell();` -> `return
-  #   isTauri();` -> RED 'isDesktopShell schließt die native (Android-)Hülle …
-  #   Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/lib/desktop-updater.ts: `return isTauri();` added as the first
+  #   statement of `isDesktopShell` -> 'isDesktopShell excludes the native
+  #   (Android) shell: Tauri AND native -> false, no updater card on the
+  #   phone'; `const isNativeShell = () => false;` shadow inside it -> same
+  #   check; `!isNativeShell()` behind `true ||` -> same check.
   tests/desktop-update-gate.smoke.mjs
   # FASSUNG IM UEBER-BILDSCHIRM (1003d): Neben der Fassungs-Zahl steht das
   #        System ("Windows v0.0.48"). Es kommt aus der Webview-Kennung — und
@@ -2372,14 +2415,20 @@ SMOKE_TESTS=(
   #        Wegen (native Huelle + Service Worker) und dass Nachrichten weiter
   #        am Master haengen. Gegenprobe: pushEnabled zurueck ins Anruf-Gate
   #        -> rot.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/sw.ts call branch: inserted `if ((await loadNotifPrefs()).push ===
-  #   false) { await showQuietWakeup(); return; }` before l.930 `const prefs =
-  #   await loadNotifPrefs();` (call re-coupled to master push, other words) ->
-  #   GREEN; same in AregolandFcmService.kt: `if
-  #   (!NotifPrefsStore.pushEnabled(applicationContext)) return` inserted …
-  #   Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when src/sw.ts call branch: `if
+  #   ((await loadNotifPrefs()).push === false) { await showQuietWakeup();
+  #   return; }` added before `const prefs = await loadNotifPrefs();` ->
+  #   'driven: with the master switch push OFF and calls ON the call still
+  #   rings — a call is not a notification'; `if (!prefs.calls || prefs.push
+  #   === false)` -> same check + 'Service Worker prüft den Anruf-Schalter';
+  #   AregolandFcmService.kt `if
+  #   (!NotifPrefsStore.pushEnabled(applicationContext)) return` added at the
+  #   top of the `"call" ->` branch -> 'on the whole way to the call
+  #   notification nothing reads the master switch push'; the same at the top
+  #   of the `"callcancel" ->` branch -> that check + '… missed-call
+  #   notification …'; src/app/lib/notif-capability.ts `if (false)` before `if
+  #   (shell) {` -> 'driven: in the native shell the denied web permission
+  #   does not count (reason permission-denied)'.
   tests/call-not-notification.smoke.mjs
   # ANRUF-FREMDER — auf dem BROWSER-Weg klingelte jeder, der die Arego-ID kannte.
   #        Wer anrufen darf, entscheidet das Empfaenger-Geraet; der Vermittler
@@ -2440,14 +2489,17 @@ SMOKE_TESTS=(
   #        von Hand ueber `npm run test:notification-target-parity` und damit
   #        faktisch nie; genau deshalb blieb der Fall unbemerkt. Gegenprobe:
   #        die Action-Zeile raus -> 5/5 rot, heil 5/5 gruen.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
+  # Proof (2373b, measured 2026-09-25): red when
   #   desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt:
-  #   in openAppPendingIntent the line `intent.action = ACTION_NOTIFICATION_TAP`
-  #   commented out with `// ` (Kotlin comment, the tap intent is again the bare
-  #   launch intent) -> GREEN; only deleting the line turns it red
-  #   ('openAppPendingIntent setzt intent.action = ACTION_NOTIFICATION_TAP', 'die
-  #   Action steht vor dem Ziel-Extra') Rebuild: 2373b.
+  #   in openAppPendingIntent `// intent.action = ACTION_NOTIFICATION_TAP` ->
+  #   'openAppPendingIntent setzt intent.action = ACTION_NOTIFICATION_TAP',
+  #   'the tap action is a top-level statement of its own in
+  #   openAppPendingIntent (not conditional)', 'die Action steht vor dem
+  #   Ziel-Extra'; `if (false) intent.action = ACTION_NOTIFICATION_TAP` (same
+  #   line or own line before it) -> 'the tap action is a top-level statement
+  #   of its own …', 'no return/throw stands before the tap action', 'the
+  #   returned PendingIntent is built from that intent after the action is
+  #   set'.
   tests/notification-target-native-parity.smoke.mjs
   # MELDUNG/GERAET — was das Geraet ueberhaupt kann, und WER es aufloesen kann
   #        (**P14**). Auf Aras' PC standen sechs Schalter auf "an", waehrend das
@@ -2481,14 +2533,21 @@ SMOKE_TESTS=(
   #        den Absender zurueck. Die Kette laeuft ueber vier Stellen (Vermittler,
   #        App, Service Worker, native Huelle) — faellt eine aus, ist der Fehler
   #        zurueck, ohne dass etwas rot wuerde. Gegenproben im Kopf der Datei.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   signaling-server/server.js: `const blindCallRoom = () => null;` inserted
-  #   before line 30304 (`const deliver = async () => {` in the /push/wakeup
-  #   handler), so the FCM wakeup never carries rn/rt (wake-back chain broken at
-  #   the relay, syntax checked OK) -> GREEN; in src/app/hooks/use-p2p-handlers.ts
-  #   `if (!shouldWakeBack(routing)) return;` (line 4409) commented … Rebuild:
-  #   2373b.
+  # Proof (2373b, measured 2026-09-25): red when signaling-server/server.js:
+  #   `const blindCallRoom = () => null;` inserted before `const deliver =
+  #   async () => {` -> '20a the Google push gets the BLINDED id (rn/rt)' (+2
+  #   more 20a); `if (blind && blind.rn && blind.rt) …` commented out -> '20c
+  #   rn/rt land in the FCM data payload'; 'deliver' dropped from WAKEUP_KINDS
+  #   -> "20b 'deliver' is an allowed wakeup kind";
+  #   src/app/hooks/use-p2p-handlers.ts `if (!shouldWakeBack(routing))
+  #   return;` commented out, behind `false &&`, or shadowed by a local `const
+  #   shouldWakeBack = () => true` -> "19b a 'deliver'/'sync'/'revoke' wakeup
+  #   never wakes back"; `void handleWakeupRouting(detail);` commented out ->
+  #   '19e the native wakeup starts the sender resolution'; src/sw.ts
+  #   `pokeOpenClients` -> `notifyOpenClients` in the deliver arm -> '21b a
+  #   hidden window counts as reached'; AregolandFcmService.kt `&& kind !=
+  #   "deliver"` commented onto its own line -> '21e the native shell shows no
+  #   notification for the wake-back'.
   tests/delivery-wake.smoke.mjs
   # CHAT — die Akku-Ausnahme (956). Legt Android die App schlafen, geht eine
   #        wartende Nachricht nicht raus; die App fragt darum EINMAL, ob sie
@@ -2506,18 +2565,22 @@ SMOKE_TESTS=(
   #        schliesst ab Android 12 den Geraete-Umzug NICHT; erst die
   #        dataExtractionRules tun es, und nur, wenn beide Abschnitte jede
   #        Domaene ausschliessen (ein leerer Abschnitt kopiert alles).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
-  #   the wording is the claim —
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and
+  #   here the wording is the claim —
   #   desktop/tauri-plugin-aregolandnative/android/src/main/res/xml/data_extraction_rules.xml:
   #   last `<exclude domain="device_sharedpref" path="." />` of
-  #   `<device-transfer>` wrapped in an XML comment `<!-- ... -->` (wording kept,
-  #   element inert) -> red 'device-transfer: domain device_sharedpref excluded as
-  #   a whole'; AndroidManifest.xml `android:allowBackup="false"` -> `"true"` ->
-  #   red. Not held: The release script's merged-manifest dataExtractionRules
-  #   check (section 3) is only verified as text, so it can be defanged. Green:
-  #   desktop/android-release.sh:805 prefix `: ` to `grep -q
-  #   'android:dataExtractionRules=...' "${MERGED_MANIFEST}"` (always succeeds,
-  #   `|| fail` never fires). Rebuild: 2373c.
+  #   `<device-transfer>` wrapped in an XML comment `<!-- ... -->` (wording
+  #   kept, element inert) -> red 'device-transfer: domain device_sharedpref
+  #   excluded as a whole'; AndroidManifest.xml `android:allowBackup="false"`
+  #   -> `"true"` -> red. (2373c, measured 2026-09-25): red when
+  #   desktop/android-release.sh: `: ` prefixed to `grep -q
+  #   'android:dataExtractionRules=...' "${MERGED_MANIFEST}"` ->
+  #   'android-release.sh stops when android:dataExtractionRules is missing
+  #   from the merged manifest (exit 0)'; that grep and its `|| fail`
+  #   commented out -> the same check; `: ` before the allowBackup grep, or
+  #   `|| true` appended to it, or it wrapped in `if false; then … fi` ->
+  #   'android-release.sh stops when android:allowBackup is missing …' + '…
+  #   says allowBackup="true"'.
   tests/android-no-copy-path.smoke.mjs
   # KONTO — der Geraete-Tresor (1841a, Card 0.88). Zwei Laeufe, weil sie
   #        Verschiedenes beweisen:
@@ -2541,13 +2604,18 @@ SMOKE_TESTS=(
   #   (Poly1305 drops the 2^130 = 5 wrap carry) -> RED 6 (RFC A.3 vectors + BigInt
   #   …
   tests/vault-crypto.smoke.mjs
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/main.tsx: Section 10 (boot wiring): src/main.tsx line 58 `return;`
-  #   inside `if (vaultOpened.state === "failed") { ... showVaultFailure(...);
-  #   return; }` commented out (a failed vault no longer stops the boot, main-app
-  #   loads over unreadable data) -> GREEN, the uncommented-source regex still
-  #   finds `return;`. Likewise storage-mirror.ts `if … Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when src/main.tsx: `return;`
+  #   after showVaultFailure commented out -> '10b a failed vault stops the
+  #   boot before the app loads'; `false &&` in front of `vaultOpened.state
+  #   === "failed"` -> '10b counter-probe: a failed vault reaches
+  #   showVaultFailure' + 10b; restoreIdbIfWiped moved after `await
+  #   import("./main-app")` -> '10a boot order';
+  #   src/app/lib/native/storage-mirror.ts `if (!isVaultOpen()) return;`
+  #   commented out or `false &&` -> '10d without an open vault the mirror
+  #   stays off'; `onVaultRawChange(markDirty)` commented out -> '10d
+  #   counter-probe'; flush reads `localStorage.getItem(key)` instead of
+  #   `vaultRawGet(key)` -> '10c', '10e counter-probe', '10e the native mirror
+  #   mirrors the stored form'.
   tests/vault-local.smoke.mjs
   # NOT IN THE GATE ANY MORE (1352d): tests/mls.smoke.mjs and
   #   tests/mls.fullimpl.smoke.mjs. They stood here as "CHAT — end-to-end
@@ -2613,14 +2681,22 @@ SMOKE_TESTS=(
   # raus. Zweiter Teil: der zurueckgehaltene Kommentar wartet in der Chat-Outbox und
   # geht nach dem Hochstufen auf Signal MIT Container-Bezug nach (fail-closed darf nie
   # zum stillen Verlust werden).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/lib/p2p-manager.ts: `return false;` prepended as first statement of
-  #   `private async chatFailClosed` (line 2699, before `if
-  #   (!roomId.includes(':')) return false;`) -> GREEN; also `if (await
-  #   this.chatFailClosed(roomId)) return false;` in `sendTaskDiscussion` (line
-  #   3083) commented out -> GREEN. Only deleting that line (wording gone) -> RED
-  #   … Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when src/app/lib/p2p-manager.ts:
+  #   `return false;` added as the first statement of chatFailClosed ->
+  #   '<name>: content send holds on the unverified ECDH line — no frame,
+  #   answers false' for every content send; in sendTaskDiscussion `if (await
+  #   this.chatFailClosed(roomId)) return false;` commented out, behind `false
+  #   &&`, turned into `void this.chatFailClosed(roomId);`, or shadowed by a
+  #   local `chatFailClosed` -> 'sendTaskDiscussion: content send holds …',
+  #   'on the unverified line the comment does NOT go out', 'the resend
+  #   throttle is NOT set', 'a flush before convergence leaves it in the
+  #   outbox and sends nothing'; use-p2p-handlers.ts flushPending always
+  #   taking `manager.send` -> 'after convergence it goes out as
+  #   task_discussion …'; use-calendar-sync-outbox.ts savePendingMessage block
+  #   commented out -> 'it waits in the chat outbox (no silent loss)' (+4);
+  #   flushPendingEdit `removeEditPending` dropped -> 'flushPendingEdit hands
+  #   a held edit text on …'; a new unlisted `async sendSurprise` -> 'every
+  #   send* method is classified'.
   tests/content-send-fail-closed.smoke.mjs
   # CHAT — Bearbeiten-Nachlieferung (937): der neue Text einer bearbeiteten
   # Nachricht ist ein Einweg-Ruf. Geht er gerade nicht raus (Gegenseite offline
@@ -2640,20 +2716,23 @@ SMOKE_TESTS=(
   # der Unterscheidung 410 (Grabstein) vs. 404 (Grabstein abgelaufen) — die eine
   # markiert, die andere nie. Der Test stellt die Uhr statt zu warten.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/outbox-stall-check.ts: in checkStalledOutboxAccounts: `if (now -
-  #   entry.since < STALL_AFTER_MS) continue; // noch kein Stau` (line 185)
-  #   commented out -> 5 own asserts red ('frischer Stau fragt niemanden', ...);
-  #   sweep throttle in contact-tombstone-prune.ts (`if (last > 0 && last <= now
-  #   && now - last < SWEEP_INTERVAL_MS) { ... return false; }`, lines … Not held:
-  #   The 7-day re-ask quiet period of the stall check is not held, because the
-  #   quiet-period assert passes for an unrelated reason (ledger reset). Green:
-  #   src/app/lib/outbox-stall-check.ts:187-188 comment out `if (typeof
-  #   entry.checkedAt === "number" && ... < RECHECK_AFTER_MS) continue;`. Rebuild:
-  #   2373c. Not held: The tombstone sweep does not cover 404 (only 410 means
-  #   deleted) because section 999b has no 404 contact. Green:
-  #   src/app/lib/account-existence.ts:40 insert `return [410, 404].includes(await
-  #   fetchAccountStatus(deviceId));` at the top of isDeletedAccount. Rebuild:
-  #   2373c.
+  #   src/app/lib/outbox-stall-check.ts: in checkStalledOutboxAccounts: `if
+  #   (now - entry.since < STALL_AFTER_MS) continue; // noch kein Stau` (line
+  #   185) commented out -> 5 own asserts red ('frischer Stau fragt
+  #   niemanden', ...); sweep throttle in contact-tombstone-prune.ts (`if
+  #   (last > 0 && last <= now && now - last < SWEEP_INTERVAL_MS) {` -> `if
+  #   (false) {`, line 118) -> 'Start 1 h später fragt niemanden', 'Start nach
+  #   6 Tagen fragt immer noch niemanden'. (2373c, measured 2026-09-25): red
+  #   when src/app/lib/outbox-stall-check.ts:187-188 `if (typeof
+  #   entry.checkedAt === "number" && ... < RECHECK_AFTER_MS) continue;`
+  #   commented out -> 'quiet period: a day after an answer the contact is not
+  #   asked again (only the unanswered twin is)' + 'quiet period: when it ends
+  #   the contact is asked again (the twin still rests)'; `false &&` in front
+  #   of its condition -> the same two checks;
+  #   src/app/lib/account-existence.ts: `return [410, 404].includes(await
+  #   fetchAccountStatus(deviceId));` inserted at the top of isDeletedAccount
+  #   -> 'sweep: 410 is discarded, 404 stays'; `=== 410` -> `>= 400` -> the
+  #   same check.
   tests/lazy-account-check.smoke.mjs
   # Haus-Chat: fail-closed + was den Klartext-Rahmen verlaesst. Die
   # Allowlist-Pruefung darin faengt jedes NEUE Feld, das jemand versehentlich
@@ -2680,14 +2759,16 @@ SMOKE_TESTS=(
   #   compare in handleWant removed; the halt at the part boundary removed.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/space-chat-files.ts: complete(): fingerprint check block `if
-  #   (fingerprint !== entry.fileHash) { ... return; }` (lines 847-855) commented
-  #   out -> 3 red (swapped bytes stored); ask(): `incomingNextIndex(entry.tid) ??
-  #   entry.received` replaced by `0` (resume from 0) -> 2 red. Not held: The
-  #   plaintext probe uses offset 1000, which never aligns with chunk base64, so
-  #   plaintext can travel next to the ciphertext in chunk frames. Green:
-  #   src/app/lib/space-chat-files.ts:273 prepend `return { enc: { algo:
-  #   "aes-gcm-v1", iv, ct }, data: plain } as SealedChunk;` in sealChunk.
-  #   Rebuild: 2373c.
+  #   (fingerprint !== entry.fileHash) { ... return; }` (lines 847-855)
+  #   commented out -> 3 red (swapped bytes stored); ask():
+  #   `incomingNextIndex(entry.tid) ?? entry.received` replaced by `0` (resume
+  #   from 0) -> 2 red. (2373c, measured 2026-09-25): red when
+  #   src/app/lib/space-chat-files.ts sealChunk: `return { enc: { algo:
+  #   "aes-gcm-v1", iv, ct }, data: plain } as SealedChunk;` -> 'no chunk
+  #   frame carries the aligned plaintext marker' and 'no chunk frame carries
+  #   the base64 of its own chunk (406 of 406 do)' (both red, 2 of 2 runs).
+  #   The new aligned case cuts at a chunk start, and each frame is checked
+  #   against its own chunk as read by `readChunkBase64`.
   tests/space-chat-large-file.smoke.mjs
   # HAUS-CHAT — luecken-faehiges Nachholen (gossip.ts, 1646be). Das Nachholen
   # hing an EINER Hochwasser-Marke: der Digest sagte „mein juengstes ist X", die
@@ -2944,11 +3025,16 @@ SMOKE_TESTS=(
   #   src/app/lib/room-task-pending.ts: in acceptedForSpace, inserted `return
   #   true;` before `if (!senderDeviceId) return false;` (line 142), i.e. the
   #   SENDER membership check for room tasks is off -> 5 red ('eine
-  #   Aufgaben-Änderung des Entfernten wird NICHT angenommen' …) Not held: The P2P
-  #   sender binding (sender from the pair-room id) is regex-only, so the packet
-  #   can pick the sender room. Green: src/app/hooks/use-p2p-handlers.ts:2863
-  #   insert `roomId = (msg as any).fromRoomId ?? roomId;` before
-  #   `handleRoomTaskUpsert(msg, roomTaskSender(roomId));`. Rebuild: 2373c.
+  #   Aufgaben-Änderung des Entfernten wird NICHT angenommen' …). (2373c,
+  #   measured 2026-09-25): red when src/app/hooks/use-p2p-handlers.ts:
+  #   `roomId = (msg as any).fromRoomId ?? roomId;` inserted before
+  #   `handleRoomTaskUpsert(msg, roomTaskSender(roomId));` -> 'driven: an
+  #   upsert through the removed member's pair room is refused, whatever
+  #   sender the packet claims' (2 of 2 runs); `roomTaskSender((msg as
+  #   any).fromRoomId ?? roomId)` in the comment callback -> 'driven: a
+  #   comment through the removed member's pair room is refused'; `if (false)`
+  #   before `handleRoomTaskRemove(...)` -> 'counter-probe driven: the
+  #   founder's removal takes effect'.
   tests/space-member-gate.smoke.mjs
   # HAUS-LEITUNG: die App meldet sich an, BEVOR sie einem Haus-Raum beitritt
   # (Deckblatt 1273 Schritt A). Der Server verlangt seit 1273 eine nachgewiesene
@@ -3038,12 +3124,14 @@ SMOKE_TESTS=(
   # falsch rot. Ohne Server, ohne Netz, ohne Timer, ~2 s: deterministisch.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/spaces-domain.ts stripErbfolgeAltfelder(): inserted `return
-  #   false;` before `if (!space || typeof space !== "object") return false;` ->
-  #   13 checks red (all four blocks) Not held: The space_sync receiver call is
-  #   checked only as text, and the receive-path block is a mirror of the merge,
-  #   so the real receiver never strips legacy heir fields. Green:
-  #   src/app/hooks/use-inbox-listener.ts:3200 comment out
-  #   `stripErbfolgeAltfelder(mergedSpace);`. Rebuild: 2373c.
+  #   false;` before `if (!space || typeof space !== "object") return false;`
+  #   -> 13 checks red (all four blocks). (2373c, measured 2026-09-25): red
+  #   when src/app/hooks/use-inbox-listener.ts:
+  #   `stripErbfolgeAltfelder(mergedSpace);` commented out -> 4 red 'driven:
+  #   `heirOrder` / `heirEligibility` / `inactivitySuccessionDays` /
+  #   `founderDeletion` is not in the stored stand after a sync' (2 of 2
+  #   runs); `if (false) stripErbfolgeAltfelder(...)` -> same 4 red; local
+  #   shadow `const stripErbfolgeAltfelder = (_x) => false;` -> same 4 red.
   tests/erbfolge-raus.smoke.mjs
   # DIE EIGENE SICHERUNG DER SERVER — wie lange sie liegen darf (R6). Zwei
   # Skripte, dasselbe Versprechen an zwei Orten: `backup-secrets.sh` sichert die
@@ -3093,13 +3181,17 @@ SMOKE_TESTS=(
   tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/cloud-backup-engine.ts binaryObjectKey: `if (Number.isNaN(ms))
-  #   throw new Error(`binary_item_bad_updatedAt: ${itemId}`);` (l.918) commented
-  #   out -> FAIL 'Element-Pfad mit kaputtem Zeitstempel wirft, statt NaN
-  #   einzubauen'. Not held: The scheduler's run recording (1772 section) is only
-  #   checked as text, so no run is ever recorded and no trouble hint is ever
-  #   shown. Green: src/app/lib/cloud-backup-scheduler.ts:44 insert `return;` at
-  #   the top of noteRun, before `const now = Date.now();`. Rebuild: 2373c.
+  #   src/app/lib/cloud-backup-engine.ts binaryObjectKey: `if
+  #   (Number.isNaN(ms)) throw new Error(`binary_item_bad_updatedAt:
+  #   ${itemId}`);` (l.918) commented out -> FAIL 'Element-Pfad mit kaputtem
+  #   Zeitstempel wirft, statt NaN einzubauen'. (2373c, measured 2026-09-25):
+  #   red when src/app/lib/cloud-backup-scheduler.ts: `return;` at the top of
+  #   noteRun -> 7 red, among them 'driven: a complete run is recorded as
+  #   "last complete"', 'driven: failed runs are recorded, not dropped (0 of 3
+  #   in the store)' and 'driven: proven trouble (runs AND age) raises the
+  #   toast once' (2 of 2 runs); `noteRun(result);` in runOnce commented out
+  #   -> 6 red; `if (false) markCloudBackupTroubleTold(now);` -> 'driven: …and
+  #   the told-stamp is written' and 'driven: right after that, not again'.
   tests/cloud-backup-engine.smoke.mjs
   # RUeCKSPIEL AUS DER WOLKE (1629): Wer EIN Paket ins Cloud-Schliessfach des
   # Nutzers legen konnte, setzte damit fast jeden lokalen Zustand seines Geraets
@@ -3178,11 +3270,18 @@ SMOKE_TESTS=(
   #   src/app/lib/cloud-restore-answer.ts cloudRestoreAnswer: `return { kind:
   #   'complete', lines: [], hints: [], reload };` inserted before l.93 `if
   #   (got.size === 0) return { kind: 'complete', ... }` (every run answers
-  #   'Fertig') -> 8 FAIL incl. 'Fall 1: der Knopf zeigt kein Fertig, sondern was
-  #   fehlt'. Not held: CloudRestoreView is only read as text, so a partial
-  #   restore can fall through to the green 'Fertig' plus reload. Green:
-  #   src/app/components/CloudOffloadViews.tsx:599 comment out the `return;` after
-  #   `setAnswer(outcome);`. Rebuild: 2373c.
+  #   'Fertig') -> 8 FAIL incl. 'Fall 1: der Knopf zeigt kein Fertig, sondern
+  #   was fehlt'. (2373c, measured 2026-09-25): red when
+  #   src/app/components/settings/CloudOffloadViews.tsx: the `return;` after
+  #   `setAnswer(outcome);` commented out -> 'rendered: a partial run shows NO
+  #   green done card', 'rendered: …and schedules no reload behind the user's
+  #   back', 'rendered: in the partial branch too, a blocked transport shows
+  #   the CORS line AND its guide' (2 of 2 runs); `if (false) return;` -> the
+  #   same 3 red; `setAnswer(outcome)` commented out -> 'rendered: …but the
+  #   answer notice, with the answer from `cloudRestoreAnswer`';
+  #   `setFailure('failed')` in place of `'cors'` in the partial branch, or
+  #   `{false && <CorsGuideNotice …/>}` -> 'rendered: in the partial branch
+  #   too …'.
   tests/cloud-restore-answer.smoke.mjs
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/cloud-backup-chunks.ts decodeChunkPart: `if (gotIndex !== index)
@@ -3199,13 +3298,18 @@ SMOKE_TESTS=(
   # rot; Wartendes in `failed` -> 2 Checks rot; unbekanntes Netz gilt als
   # Mobilfunk -> 2 Checks rot. Ohne Browser -> Millisekunden, deterministisch.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/auto-upload-policy.ts: shouldDeferAutoUpload(): `return false;`
-  #   prepended before `return isOnCellular() && !isCellularAutoUploadAllowed();`
-  #   (line 47) -> 9 red (switch checks in section 1, nest auto-intake 3a/3d) Not
-  #   held: Wiring of the cellular policy into the real cloud backup engine is
-  #   never exercised because section 2 always injects its own deferUpload stub.
-  #   Green: src/app/lib/cloud-backup-engine.ts:761 add `deferUpload: () =>
-  #   false,` after `deferUpload: () => shouldDeferAutoUpload(),`. Rebuild: 2373c.
+  #   src/app/lib/auto-upload-policy.ts: shouldDeferAutoUpload(): `return
+  #   false;` prepended before `return isOnCellular() &&
+  #   !isCellularAutoUploadAllowed();` (line 47) -> 9 red (switch checks in
+  #   section 1, nest auto-intake 3a/3d). (2373c, measured 2026-09-25): red
+  #   when src/app/lib/cloud-backup-engine.ts defaultCloudBackupDeps:
+  #   `deferUpload: () => false,` added after `deferUpload: () =>
+  #   shouldDeferAutoUpload(),` -> 'real port, cellular, switch off: the
+  #   automatic run waits', 'real port: the reason is cellular', 'real port:
+  #   nothing uploaded' (2 of 2 runs); the port line commented out -> 'stage:
+  #   the default ports carry a deferUpload port' plus the same 3;
+  #   `deferUpload: () => { void shouldDeferAutoUpload(); return false; }` ->
+  #   the same 3.
   tests/auto-upload-cellular.smoke.mjs
   # FRISCHE DER GROSSEN ELEMENTE (1753): welche Fassung eines Fotos, einer
   # Sprachnotiz, einer Datei gewinnt, entschied der Zeitstempel IM PFAD — und den
@@ -3320,15 +3424,24 @@ SMOKE_TESTS=(
   # am Stueck raus -> rot; Vollstaendigkeits-Riegel raus -> rot; Anbieter-Filter
   # raus -> rot; Selbst-Nachricht-Riegel raus -> rot; `isDesktopSlotForDevice`
   # immer true -> rot.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): GREEN — what it claims is
-  #   not held. Green under: src/app/lib/desktop-cloud-relay.ts: completeness bolt
-  #   in `finishInboundUpload`: `if (!c) { st.chunks.set(i, new Uint8Array(0));
-  #   continue; }` prepended at line 522 (before `if (!c) return; // noch nicht
-  #   vollständig`), so a gap is filled with nothing and the half file is written
-  #   as soon as the last chunk arrives -> GREEN. Also green: the first-acceptance
-  #   line in askOwnDevices commented out (the sending side is never run); the
-  #   chunk-size limit is a mirror. Still red when cloud-storage-adapter.ts
-  #   isDesktopSlotForDevice always returns true. Rebuild: 2373c.
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
+  #   cloud-storage-adapter.ts isDesktopSlotForDevice always returns true ->
+  #   'ein zweiter PC desselben Kontos lehnt ab'. (2373c, measured
+  #   2026-09-25): red when src/app/lib/desktop-cloud-relay.ts
+  #   finishInboundUpload: `if (!c) { st.chunks.set(i, new Uint8Array(0));
+  #   continue; }` prepended before `if (!c) return;` -> 'only the last chunk:
+  #   nothing is written to the disk', 'gap at seq 1: still nothing written',
+  #   'the written file is exactly the whole, in order' (+2; 2 of 2 runs);
+  #   askOwnDevices `if (msg.op !== 'accept') return;` commented out -> 'a
+  #   reject that answers first does not win: nothing is sent yet', 'the bytes
+  #   go to the accepting device only', 'a result from the loser does not
+  #   settle the upload' (+3; 2 of 2 runs); `if (false) return;` for the
+  #   completeness bolt -> 'the module's fire-and-forget path threw: …'; the
+  #   winner filter `if (own.winner && fromDeviceId !== own.winner) return;`
+  #   commented out -> 'a result from the loser does not settle the upload';
+  #   the cancel loop removed -> 'the loser gets a cancel'; `CHUNK_SIZE =
+  #   40_000` -> 'every chunk frame fits a mesh frame … (53541 + 512 <
+  #   48000)'.
   tests/desktop-cloud-relay.smoke.mjs
   # HAUS-WOLKE BRUECKEN-RELAY (524ca) — ein Mitglied ohne eigenen Speicher-Zugang
   # schickt seine Bytes ueber ein BRUECKEN-Geraet (der Gruender oder ein
@@ -3354,16 +3467,18 @@ SMOKE_TESTS=(
   # Entfernt man ihn, bleibt die Wirkung dieselbe (nichts erreicht den Speicher),
   # nur die Absage faellt weg — und die ist verschluesselt, also nicht messbar.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/space-cloud-relay.ts: applyIncomingSpaceCloudRelay upload-offer:
-  #   security core `for (const realFolder of resolveFoldersForStorageKeyAny(...))
-  #   { uploadGateFolders.add(realFolder); }` commented out (lines 834-836, only
+  #   src/app/lib/space-cloud-relay.ts: applyIncomingSpaceCloudRelay
+  #   upload-offer: security core `for (const realFolder of
+  #   resolveFoldersForStorageKeyAny(...)) {
+  #   uploadGateFolders.add(realFolder); }` commented out (lines 834-836, only
   #   the claimed folder gated) -> 1 red ('Überschreiben einer Datei aus einem
-  #   fremden Ordner wird verweigert') Not held: The archived-version half of the
-  #   upload gate is unexercised (no fileVersion fixture), so overwriting an
-  #   archived version in a foreign folder is not guarded. Green:
-  #   src/app/lib/space-cloud-relay.ts:627-632 comment out the `for (const v of
-  #   readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', ...))` loop.
-  #   Rebuild: 2373c.
+  #   fremden Ordner wird verweigert'). (2373c, measured 2026-09-25): red when
+  #   src/app/lib/space-cloud-relay.ts resolveFoldersForStorageKeyAny: the
+  #   `for (const v of
+  #   readSpaceRecords<SpaceIndexFileVersionRecord>('fileVersion', ...))` loop
+  #   commented out -> 'overwriting an archived version from a foreign folder
+  #   is refused' (2 of 2 runs); `if (false) folders.add(parent.folderId);` ->
+  #   the same.
   tests/space-cloud-relay.smoke.mjs
   # NOT IN THE GATE ANY MORE (1352d): tests/space-cloud-crypto.smoke.mjs. It
   #   claims the house-cloud file key (S1), but it rebuilds the SCv1 layout and
@@ -4117,14 +4232,19 @@ SMOKE_TESTS=(
   # walks every kind in `SPACE_TILE_STATES` on every tone by itself
   # (`tests/ui-standard-audit.haus.spec.ts`, green light and dark) — a hand
   # run in the maintenance, not a gate entry (1322c, see GATE_OUTSIDE).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/components/SpacesScreen.tsx: parts l and m are checked only as regex
-  #   over SpacesScreen.tsx: inserting `if (spaces) return;` before `if (view !==
-  #   "detail" || !selectedSpace) return;` (line 7010, the 1291m bolt) makes the
-  #   'close a vanished open house' effect dead and the test stays GREEN;
-  #   inserting `if (takt) return;` before `if (document.visibilityState === …
-  #   Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/components/SpacesScreen.tsx: `if (spaces) return;` inserted
+  #   before `if (view !== "detail" || !selectedSpace) return;` -> 'once the
+  #   house is really gone from this device's list, the screen goes back to
+  #   the list' (+2); `if (takt) return;` inserted before `if
+  #   (document.visibilityState === "hidden") return;` -> 'a tick while the
+  #   tab is visible reads again' (+2); `// clearInterval(takt);` -> 'and the
+  #   tick stops when the tab is left'; `if (!cancelled)` dropped -> 'a reply
+  #   that arrives after leaving does not write into a tab that is gone'; `if
+  #   (spaces.some(…)) return;` commented out -> 'a house still on this device
+  #   stays open'; `closeChannelLine();` commented out -> 'and the open lines
+  #   fall with it'; the tile's `if (spaceAwaitsFounder(…)) return
+  #   "awaitingFounder";` commented out -> 'the tile asks the one rule'.
   tests/space-stub-state.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/spaces-domain.ts: `if
   #   (member.roles && member.roles.length > 0) return member.roles;` switched
@@ -5765,14 +5885,12 @@ SMOKE_TESTS=(
   # und eine Spec, die eine FUNKTION zurueckgibt. Passiert das, sagt die
   # Fehlermeldung es selbst — sie nennt seit 1662i ausdruecklich die Moeglichkeit,
   # dass nicht der Topf kaputt ist, sondern dieser Lauf zu eng.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/lib/tasks-sync.ts: tasks-sync.ts initTasksSync: the only
-  #   registration of pot "task_list" (lines 183-190
-  #   `registerSyncPot<TaskListSync>({ pot: POT_TASK_LIST, ... });`) commented out
-  #   -> GREEN 112 ok; also `if (false)` prepended before line 183 -> GREEN. Only
-  #   the wording change `registerSyncPot<TaskListSync>({` -> `void ({` turns it
-  #   RED ('Topf … Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when src/app/lib/tasks-sync.ts:
+  #   in initTasksSync the `registerSyncPot<TaskListSync>({ pot:
+  #   POT_TASK_LIST, … });` block commented out -> 'Topf "task_list" wird
+  #   benutzt, aber NIRGENDS angemeldet …'; `if (false)` inserted before it ->
+  #   the same check; `return;` before it -> the same; `false &&` in front of
+  #   the call -> the same.
   tests/sync-pot-registered.smoke.mjs
   # NEUVERBINDEN: JEDER TOPF IN EINER BENANNTEN ZEILE (1708). Die Rueckhol-Frage
   # beim Koppeln nannte `group` und `moment` nicht; alles Ungenannte fiel in das
@@ -7980,15 +8098,20 @@ SMOKE_TESTS=(
   #        Schranke spaeter, bricht nicht der Anker, sondern das KOPPELN auf
   #        allen vier Wegen zugleich.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/account-key-cert.ts: in verifyStoredAccountKeyChain link 3 `if
-  #   (!(await verifyAnyIdentitySignature(accountKeyJwk, accountSignature,
-  #   payload))) return false;` commented out -> red 'erschlichene Beglaubigung →
-  #   kein Anker (Glied 3 haelt)'; link 2: `if (false)` prepended before `if
-  #   (!(await certificateHolds({` -> red 'fremde Kennung unter eigenem Anker …
-  #   Not held: The pairing step is mirrored by couple(), and the text tripwire
-  #   only greps `accountKeyJwk:`, so a raw anchor bound via spread at a real call
-  #   site goes unnoticed. Green: src/app/components/QRCodeScreen.tsx:381 insert
-  #   `...p,` before `...(await provenAccountAnchor(p)),`. Rebuild: 2373c.
+  #   src/app/lib/account-key-cert.ts: in verifyStoredAccountKeyChain link 3
+  #   `if (!(await verifyAnyIdentitySignature(accountKeyJwk, accountSignature,
+  #   payload))) return false;` commented out -> red 'erschlichene
+  #   Beglaubigung → kein Anker (Glied 3 haelt)'; link 2: `if (false)`
+  #   prepended before `if (!(await certificateHolds({` -> red 'fremde Kennung
+  #   unter eigenem Anker → kein Anker (Glied 2 haelt)'. (2373c, measured
+  #   2026-09-25): red when src/app/components/QRCodeScreen.tsx: `...p,`
+  #   inserted before `...(await provenAccountAnchor(p)),` -> red
+  #   'QRCodeScreen.tsx:373: foreign anchor without proofs → the stored
+  #   contact carries no anchor' + '… with a self-made certificate …';
+  #   `saveContact(contact)` -> `saveContact({ ...contact, ...p })` -> red '…:
+  #   the literal with the anchor spread is what saveContact stores'; proven
+  #   spread commented out and replaced by `...p,` -> red 'Counter-probe: the
+  #   binding sites are found (6, expected at least 7)'.
   tests/pairing-account-key-proof.smoke.mjs
   # DIE ZUSTELL-TUER UND IHRE SORTEN-TABELLE (1661, S12/A20). `delivery-targets.smoke.mjs`
   #        bewacht EINE der fuenf Fragen, die eine Sendung beantwortet
@@ -8178,14 +8301,20 @@ SMOKE_TESTS=(
   #        danach wieder gruen.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/delivery-pipeline.ts: row `call` turned to `targets: { how:
-  #   "anchor-only" },` inserted after line 1478 (later duplicate key wins) -> red
-  #   'call: Ziel-Menge unveraendert gegenueber resolveCallTargets' + 'Klingeln =
-  #   Anruf an Bea + Anruf an Cem'; in src/app/lib/message-fanout.ts `park: (t) =>
-  #   savePendingMessage(t.roomId, msgId, text),` (line 124) … Not held: Section 8
-  #   (send sites really call the door) is regex-only, so a send site can bypass
-  #   deliver(). Green: src/app/hooks/use-calendar-sync-outbox.ts:458 prepend `for
-  #   (const id of detail.recipientDeviceIds) void manager.sendTaskInvite(id,
-  #   detail.msg); return;` before `await deliver("task", ...)`. Rebuild: 2373c.
+  #   "anchor-only" },` inserted after line 1478 (later duplicate key wins) ->
+  #   red 'call: Ziel-Menge unveraendert gegenueber resolveCallTargets' +
+  #   'Klingeln = Anruf an Bea + Anruf an Cem'. (2373c, measured 2026-09-25):
+  #   red when src/app/hooks/use-calendar-sync-outbox.ts:458: `for (const id
+  #   of detail.recipientDeviceIds) void manager.sendTaskInvite(id,
+  #   detail.msg); return;` prepended before `await deliver("task", …)` -> red
+  #   "Sorte 'task' wird durch die Tuer geschickt (… never handed 'task' to
+  #   the door)" + "'task' sends nothing past the door — …
+  #   manager.sendTaskInvite"; `if (false)` before the same call -> red "Sorte
+  #   'task' wird durch die Tuer geschickt"; `revoke: true` -> `revoke: !true`
+  #   on the group-moment withdrawal -> red 'die Momente-Ruecknahme geht als
+  #   Rueckzug … (0 withdrawal(s))'; a local shadow `const deliver = async ()
+  #   => "delivered";` before the App.tsx `group-message` call -> red "Sorte
+  #   'group-message' wird durch die Tuer geschickt".
   tests/delivery-pipeline-wired.smoke.mjs
   # EIN TERMIN HAELT JETZT SO LANGE WIE EINE AUFGABE (1645, Schritte A und D).
   #        DER BEFUND: Termin und Aufgabe stehen im Menue nebeneinander, und in
@@ -8225,14 +8354,13 @@ SMOKE_TESTS=(
   #        700 Zeichen und reichte damit vom `calendar_invite`-Zweig in den
   #        `calendar_invite_cancel`-Zweig hinein, dessen Echo den Halt gruen
   #        hielt. Er schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/lib/p2p-manager.ts: Section 8 (receiver echoes the receipt):
-  #   p2p-manager.ts line 5426 `if (invite._ob) this.ackWhenFiled(c.roomId,
-  #   [invite._ob], filed, 'door-ack'); // 1645a` commented out (calendar_invite
-  #   branch no longer echoes) -> GREEN; the regex over the branch text still
-  #   finds `._ob`, `ackWhenFiled(` and 'door-ack' inside the comment. Rebuild:
-  #   2373b.
+  # Proof (2373b, measured 2026-09-25): red when src/app/lib/p2p-manager.ts:
+  #   in the calendar_invite receiving branch `if (invite._ob)
+  #   this.ackWhenFiled(c.roomId, [invite._ob], filed, 'door-ack');` commented
+  #   out -> "the receiving branch of 'calendar_invite' echoes its receipt
+  #   back"; `false &&` in front of `invite._ob` -> the same; `null` passed to
+  #   the door instead of `filed` -> the same. A pure rename of ackWhenFiled
+  #   across the whole file stays green, as it should.
   tests/termin-haltbarkeit.smoke.mjs
   # DIE TERMIN-ANTWORT IST AN DIE LEITUNG GEBUNDEN UND WIRD QUITTIERT (1740 —
   #        S17, P16, P14). Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`)
@@ -8250,14 +8378,22 @@ SMOKE_TESTS=(
   #        Zusicherung. Das Empfangs-Echo ohne Quittung faellt in
   #        `termin-haltbarkeit` (calendar_rsvp), ein nacktes `return;` im Handler
   #        in `quittung-abgelegt`. Kuratiert: laedt App-Code, braucht tsx.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/hooks/use-p2p-handlers.ts: Z7: use-p2p-handlers.ts `if (roomId)
-  #   return applyReceivedRsvp(rsvp, rsvp.responderDeviceId);` prepended before
-  #   line 2164 `return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId,
-  #   me.deviceId));` (handler passes the claimed id again) -> GREEN. Z8:
-  #   use-calendar-sync-outbox.ts line 297 `_ob: ackId,` in onSendRsvp commented
-  #   out … Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/hooks/use-p2p-handlers.ts: `if (roomId) return
+  #   applyReceivedRsvp(rsvp, rsvp.responderDeviceId);` prepended before
+  #   `return applyReceivedRsvp(rsvp, getPeerIdFromRoomId(roomId,
+  #   me.deviceId));` -> Z7 "Emil's line claiming Anna does not change Anna's
+  #   entry", "…and the handler returns the store's `not-yet`", "…because the
+  #   store is handed the peer of THIS line" (the real handler is driven over
+  #   the real store); local shadow `const getPeerIdFromRoomId = (_r, _m) =>
+  #   rsvp.responderDeviceId;` -> the same three. Red when
+  #   src/app/hooks/use-calendar-sync-outbox.ts: line 297 `_ob: ackId,` in
+  #   onSendRsvp commented out -> Z8 "the sent answer carries a receipt id",
+  #   "…and its pending entry, for the same room, carries the same one" (the
+  #   real onSendRsvp is driven); `if (sent) removeCalendarPending(roomId,
+  #   ackId);` added after the send -> "the own send success clears nothing";
+  #   `addCalendarPending(…)` commented out -> "…and its pending entry…", "a
+  #   failed send wakes the organizer and the entry stays parked".
   tests/termin-antwort-leitung.smoke.mjs
   # THE APPOINTMENT INVITES THE PERSON (1645k — P16, S13). The picker shows
   #        one row per proven person, and delivery reaches that person's proven
@@ -8265,13 +8401,16 @@ SMOKE_TESTS=(
   #        Privacy-Shield and removal decided per person. The two entries above
   #        hold the way there and back; this one the target set. Counter-probe
   #        per half and the mutants stand in the file's head.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/components/CalendarScreen.tsx: CalendarScreen.tsx: `people.rows =
-  #   contacts;` prepended before line 5138 (right after `const people =
-  #   useMemo(() => contactPersonRows(), []);`) so the invitee picker lists the
-  #   raw per-device contact list again while the text `people.rows.map(` and the
-  #   person-picker import stay -> GREEN. Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/components/CalendarScreen.tsx: `people.rows = contacts;`
+  #   prepended right after `const people = useMemo(() => contactPersonRows(),
+  #   []);` -> A "the invitee picker lists people rows, not the raw contact
+  #   list (5 rows for 4 people)", "…so Bea stands in the screen's picker
+  #   once", "a stored legacy id of Bea shows her person row as picked, and
+  #   only hers" (the real EventFormModal is driven and its rendered picker
+  #   rows are read); `{people.rows.map(` -> `{contacts.map(` -> the same
+  #   three; local shadow `const contactPersonRows = () => ({ rows:
+  #   loadContacts(), … })` -> the same three.
   tests/termin-mensch.smoke.mjs
   # THE TASK MEANS THE PERSON, ON THE WAY BACK (1967a — P16, S13, S17). The
   #        entry below holds the width; this one the reply way it had to wait
@@ -8311,13 +8450,16 @@ SMOKE_TESTS=(
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/delivery-pipeline.ts: DELIVERY_RULES row `task`: a second
   #   `targets: { how: "anchor-only" },` inserted after `targets: { how:
-  #   "person-devices" },` (line 1125; later key wins, original wording kept) -> B
-  #   2 red (task no longer reaches Bea's PC; withdrawal/invitation mismatch) Not
-  #   held: The person picker feed (half A) is only checked as source text, so the
-  #   raw per-device contact list can return to the task picker. Green:
-  #   src/app/components/CalendarScreen.tsx:3815 insert `(people as { rows:
-  #   unknown }).rows = loadContacts();` after `const people =
-  #   contactPersonRows();`. Rebuild: 2373c.
+  #   "person-devices" },` (line 1125; later key wins, original wording kept)
+  #   -> B 2 red (task no longer reaches Bea's PC; withdrawal/invitation
+  #   mismatch). (2373c, measured 2026-09-25): red when
+  #   src/app/components/CalendarScreen.tsx:3815: `(people as { rows: unknown
+  #   }).rows = loadContacts();` inserted after `const people =
+  #   contactPersonRows();` -> red 'A: „Neue Aufgabe“ takes its rows from the
+  #   person fold … (5 rows, Bea 2×)'; the same line in the „Neue Liste“ block
+  #   -> red 'A: „Neue Liste“ takes its rows …'; DayView.tsx: `{...{ contacts:
+  #   [] }}` after `contacts={contactPicker}` on TaskEditorModal -> red "A:
+  #   `DayView` hands both modals exactly that memo".
   tests/aufgabe-mensch.smoke.mjs
   # DER TERMIN ERREICHT, WEN DER NUTZER EINLAEDT (1389 — P16, P14, S15). Die
   #        drei Eintraege darueber halten Hinweg, Rueckweg und Zielmenge; dieser
@@ -8336,12 +8478,13 @@ SMOKE_TESTS=(
   #        WIE VERLAESSLICH: heil gruen; 5 Mutanten (M1-M5 im Kopf der Datei)
   #        je einzeln ROT an ihrer Zusicherung. Kuratiert: laedt App-Code,
   #        braucht tsx.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/components/CalendarScreen.tsx: CalendarScreen.tsx notifyInvitees:
-  #   `if (forEvent.id) return;` prepended before line 2412 `if (ids.length === 0)
-  #   return;` (the edit/series save path never dispatches
-  #   'aregoland-send-calendar-invite') -> GREEN. Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/components/CalendarScreen.tsx: notifyInvitees `if (forEvent.id)
+  #   return;` prepended before `if (ids.length === 0) return;` -> A "the
+  #   „one" save of a series sends the invitation for the new entry (0)" and
+  #   the same check for „future" (the real addOrUpdateEvent is driven); `if
+  #   (false) { … }` around the notifyInvitees body -> the same two;
+  #   `notifyInvitees(standalone);` commented out -> the „one" check.
   tests/termin-einladung-geht-raus.smoke.mjs
   # UND DER KREIS HAELT JETZT SO LANGE WIE DAS 1:1 (1758, Schritte B bis D).
   #        Der Eintrag UEBER DIESEM (`termin-haltbarkeit.smoke.mjs`, beim Namen
@@ -8381,14 +8524,22 @@ SMOKE_TESTS=(
   #        eine Zahl von hier sagt nichts darueber, wie er dort ausfaellt
   #        (Card 0.54).
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/delivery-pipeline.ts: in deliverToTargets, first pass: `await
-  #   park(target);` (line 2653, park every target before any send) commented out
-  #   -> red 'JEDES der 16 Mitglieder hat seinen Eintrag — auch die 13, die nie an
-  #   die Reihe kamen (0)' + 8 more. Not held: The receive-side group_msg ack echo
-  #   (sections 4/6) is a raw-text regex without comment stripping, so disabling
-  #   the echo that clears sender entries goes unnoticed. Green:
-  #   src/app/lib/p2p-manager.ts:6027 comment out `this.ackWhenFiled(c.roomId,
-  #   [parsed.id], handledGroup, 'message-ack');`. Rebuild: 2373c.
+  #   src/app/lib/delivery-pipeline.ts: in deliverToTargets, first pass:
+  #   `await park(target);` (line 2653, park every target before any send)
+  #   commented out -> red 'JEDES der 16 Mitglieder hat seinen Eintrag — auch
+  #   die 13, die nie an die Reihe kamen (0)' + 8 more. (2373c, measured
+  #   2026-09-25): red when src/app/lib/p2p-manager.ts:6027:
+  #   `this.ackWhenFiled(c.roomId, [parsed.id], handledGroup, 'message-ack');`
+  #   commented out -> red 'der Empfangs-Zweig von `group_msg` echot seine
+  #   Quittung zurueck (no single echo)'; `if (false)` before it -> same
+  #   check; `handledGroup` -> `true` -> same check ('on no handler's
+  #   verdict'); pinboard echo `// if (pb._ob) this.ackWhenFiled(…)` -> red
+  #   'zehn Zweige … echoen … (ohne: pinboard_post)'; `if (false)` before the
+  #   group_event echo -> same check (ohne: group_event); the echo after the
+  #   last moment chunk commented out -> red '…und der Moment-Post quittiert …
+  #   (driven)'; src/app/hooks/use-p2p-handlers.ts:
+  #   `removeCirclePendingByAckIds(roomId, ackIds);` commented out -> red
+  #   '`pkt_ack` raeumt die Kreis-Warteschlangen (driven)'.
   tests/kreis-haltbarkeit.smoke.mjs
   # DIE ACHT ZEILEN OHNE QUITTUNG HABEN JETZT EINE (1975 — P16, P14, S15). Der
   #        Eintrag UEBER DIESEM haelt den Kreis; dieser die acht, die nach 1758
@@ -8412,13 +8563,15 @@ SMOKE_TESTS=(
   #   src/app/lib/delivery-pipeline.ts: clearedByFor(): `if (d.clearedBy ===
   #   "ack-if-acknowledged") return "own-send-ok";` prepended before `if
   #   (d.clearedBy === "ack-if-acknowledged") return acknowledges ? "ack" :
-  #   "own-send-ok";` (line 500), i.e. the eight rows clear on own send success
-  #   again -> 57 checks red incl. section 2 'der Eintrag liegt TROTZDEM noch' for
-  #   all … Not held: The receive-side `_ob` ack echo (section 6) is only checked
-  #   as source text, so switching it off goes unnoticed. Green:
-  #   src/app/lib/p2p-manager.ts:5702 prepend `if (false)` before `if (fr._ob)
-  #   this.ackWhenFiled(c.roomId, [fr._ob], filed, 'door-ack');` (family_reward
-  #   branch). Rebuild: 2373c.
+  #   "own-send-ok";` (line 500), i.e. the eight rows clear on own send
+  #   success again -> 57 checks red incl. section 2 'der Eintrag liegt
+  #   TROTZDEM noch'. (2373c, measured 2026-09-25): red when
+  #   src/app/lib/p2p-manager.ts:5702: `if (false)` prepended before `if
+  #   (fr._ob) this.ackWhenFiled(c.roomId, [fr._ob], filed, 'door-ack');` ->
+  #   red 'family-reward: der Empfangs-Zweig echot seine Quittung zurueck
+  #   (driven: 0 echo(s))'; the same line commented out -> same check; `filed`
+  #   -> `'yes'` -> same check (driven: 1 echo(s), not on the handler's
+  #   verdict).
   tests/acht-ohne-quittung.smoke.mjs
   # DIE REISENDE ZUSTELL-WARTESCHLANGE (1817, Card 0.79). Eine haengende
   #        Zustellung liegt nicht mehr nur auf dem Geraet, das sie angelegt hat:
@@ -8437,15 +8590,15 @@ SMOKE_TESTS=(
   #        Deckel nicht kontoweit sein: reines Last-Write-Wins wuerfe einen
   #        Versuch weg, und aus acht wuerden unbemerkt mehr.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/delivery-queue.ts: in `mergeCounters` `return { ...(theirs ??
-  #   {}) };` prepended at line 299 (last-write-wins for the counter map) -> red
-  #   '5c: NACH DEM ZUSAMMENFUEHREN stehen alle vier Versuche da', '5d', '5f'; in
-  #   `mayIDeliver` `return true;` prepended at line 905 (recognition gate
-  #   skipped) -> red '3b: DAS SCHWESTERGERAET DARF NICHT', '3c', '3d', … Not
-  #   held: The per-slot max in mergeCounters is unguarded because only disjoint
-  #   slots are merged, so a stale sister copy can lower a device's own counter.
-  #   Green: src/app/lib/delivery-queue.ts:302 prepend `out[dev] = v; continue;`.
-  #   Rebuild: 2373c.
+  #   src/app/lib/delivery-queue.ts: in `mergeCounters` `return { ...(theirs
+  #   ?? {}) };` prepended at line 299 (last-write-wins for the counter map)
+  #   -> red '5c: NACH DEM ZUSAMMENFUEHREN stehen alle vier Versuche da',
+  #   '5d', '5f'; in `mayIDeliver` `return true;` prepended at line 905
+  #   (recognition gate skipped) -> red '3b: DAS SCHWESTERGERAET DARF NICHT'.
+  #   (2373c, measured 2026-09-25): red when
+  #   src/app/lib/delivery-queue.ts:302: `out[dev] = v; continue;` prepended
+  #   -> red "5i: a stale copy of the same slots lowers no device's counter
+  #   (phone 1, tablet 1, total 2)"; `v > have` -> `v !== have` -> same check.
   tests/delivery-queue.smoke.mjs
   # WOHER EIN SENDE-AUSWEIS KOMMT (1661 Schritt E, als Wert seit 1825p,
   #        Card 0.57/0.68 — S12). Die Sende-Wege des P2PManager, die zu einer
@@ -8599,13 +8752,16 @@ SMOKE_TESTS=(
   #        2 rot, darunter „kommt beim Kind nicht an" mit Namen der Handlung;
   #        einen `noteGuardianAction`-Aufruf umbenennen -> 2 rot mit „nur 6
   #        Aufrufe gefunden". Rein rechnerisch, kein Browser (<1 s).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/lib/child-guardian-audit.ts: noteSignedData: inserted `return null;`
-  #   before line 270 `switch (aktion) {` (no guardian action gets its note on the
-  #   child side any more; also tried commenting lines 276-277 `case
-  #   "art20_export": return childExportSignedData(...)`) -> both GREEN 86/86;
-  #   only deleting the case wording (replace) turns it RED 2. Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/lib/child-guardian-audit.ts: noteSignedData `return null;`
+  #   inserted before `switch (aktion) {` -> "Only 0 guardian actions get
+  #   their signed note data from the driven `noteSignedData`" plus the "kommt
+  #   … auf keinem der drei Wege beim KIND an" check for removed_by_guardian,
+  #   art20_export, account_anchor_created and account_anchor_read; `case
+  #   "art20_export": return childExportSignedData(...)` commented out ->
+  #   "Only 3 guardian actions …" plus the not-at-the-child check for
+  #   art20_export; `if (false) return childExportSignedData(...)` -> the same
+  #   two.
   tests/guardian-audit-categories.smoke.mjs
   # KIND-SCHALTER (986) — die drei Server-Schalter am Kind-Konto (Anrufen an/aus,
   # Obergrenze Anruf-Teilnehmer, "Spitzname selbst aendern") sind ECDSA-signiert.
@@ -8619,12 +8775,13 @@ SMOKE_TESTS=(
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   signaling-server/server.js POST /child-settings: the `if (!await
   #   verifyEcdsaSignature(parent_id, signature, switchesToVerify)) { ... 403
-  #   invalid_signature ... }` block (l.26852-26856) commented out ->
-  #   AssertionError 'verdrehter Wert wird abgewiesen'. Not held: Only
-  #   calls_enabled is ever sent, so a client/server divergence in the signed
-  #   encoding of the other switch fields when set is not caught. Green:
-  #   src/app/lib/child-switches-send.ts:45 client `num` -> `String(v) + '.0'`
-  #   (affects max_call_participants). Rebuild: 2373c.
+  #   invalid_signature ... }` block commented out -> AssertionError
+  #   'verdrehter Wert wird abgewiesen'. (2373c, measured 2026-09-25): red
+  #   when src/app/lib/child-switches-send.ts:45: client `num` -> `String(v) +
+  #   '.0'` -> AssertionError "client call 'max participants 3' accepted
+  #   ({"error":"invalid_signature"})"; signaling-server/server.js: the
+  #   `UPDATE user_auth SET max_call_participants …` line commented out ->
+  #   AssertionError 'server cap is 3'.
   tests/child-switches-signature.smoke.mjs
   # ANMELDEN (961) — wer sein Konto OHNE Namen anlegt, darf nicht die rohe
   # Geraete-Kennung als Anzeigenamen bekommen. Der stille Erst-Start macht genau
@@ -8766,15 +8923,19 @@ SMOKE_TESTS=(
   # der Lauf nicht bloss „prev verschwindet" misst: `prev` sofort wegwerfen statt
   # Frist geben -> 8 rot. Verlaesslichkeit gemessen, nicht geschaetzt: 12 von 12
   # Laeufen gruen gegen den heilen Stand, 12 von 12 rot gegen den kaputten.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/auth/account-secret.ts: getPrevAccountSecret(): the expiry bolt `if
-  #   (now - at > PREV_GRACE_MS) { clearPrevAccountSecret(); return null; }`
-  #   (lines 215-218) commented out -> 5 red (15-day expiry, cleanup, 7b
-  #   in-session expiry) Not held: The use site of the grace secret (section 7c)
-  #   is only checked as text, so an expired previous account secret can still
-  #   decrypt sibling envelopes. Green: src/app/lib/device-sync.ts:1272 prepend
-  #   `event = await decryptEvent(this.prevKey, env.iv, env.ciphertext); if
-  #   (!event)` before `this.dropPrevKey();`. Rebuild: 2373c.
+  # Proof (2373c, measured 2026-09-25): red when
+  #   src/app/lib/device-sync.ts:1272: `event = await
+  #   decryptEvent(this.prevKey, env.iv, env.ciphertext); if (!event)`
+  #   prepended before `this.dropPrevKey();` -> 4 red, starting with 'grace
+  #   expired in the session: the old secret opens NO envelope any more
+  #   (driven)'; `getPrevAccountSecret()` -> `getPrevAccountSecret() || true`
+  #   -> the same 4; a local shadow `const getPrevAccountSecret = () => 'x';`
+  #   in the branch -> the same 4; `this.dropPrevKey();` commented out -> red
+  #   'and the field falls too — not only the store';
+  #   src/app/auth/account-secret.ts: getPrevAccountSecret(): the expiry bolt
+  #   `if (now - at > PREV_GRACE_MS) { clearPrevAccountSecret(); return null;
+  #   }` commented out -> 9 red (15-day expiry, cleanup, 7b in-session expiry,
+  #   and the 4 driven 7c checks).
   tests/account-secret-grace.smoke.mjs
   # GETEILTE GERAETE-LISTE NACH DEM ABLOESEN (1531, Befund 1531s) — ein soeben
   # entferntes Geraet fiel aus der geteilten Liste (`getAccountRoster`) erst beim
@@ -8800,11 +8961,17 @@ SMOKE_TESTS=(
   # das offene Fenster — beim Kind fielen alle Verwalter-Geraete weg, R1).
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/account-devices.ts forgetAccountDevice(): line 547 `delete
-  #   map[deviceId];` commented out -> FEHLER 'und steht sofort nicht mehr drin —
-  #   ohne App-Neustart'. Not held: The removeOtherDevice -> forgetAccountDevice
-  #   wiring is only checked via indexOf text, so a commented-out call stays
-  #   green. Green: src/app/components/CloudDeviceBackupTab.tsx:402 comment out
-  #   `forgetAccountDevice(device.deviceId);`. Rebuild: 2373c.
+  #   map[deviceId];` commented out -> FEHLER 'und steht sofort nicht mehr
+  #   drin — ohne App-Neustart'. (2373c, measured 2026-09-25): red when
+  #   src/app/components/settings/CloudDeviceBackupTab.tsx:402
+  #   `forgetAccountDevice(device.deviceId);` commented out -> red 'and calls
+  #   forgetAccountDevice' + 'and the removed device is out of the shared
+  #   roster right after, the sibling stays' + 'and that AFTER the unlink, not
+  #   before' (twice); `if (false) forgetAccountDevice(…)` -> same 3 red;
+  #   local shadow `const forgetAccountDevice = (_x: string) => true;` -> same
+  #   3 red; call moved in front of `await unlinkDevice(…)` -> red 'and that
+  #   AFTER the unlink, not before' + 'a failed unlink leaves the device in
+  #   the roster (the forget stands behind it)'.
   tests/device-roster-forget.smoke.mjs
   # WER EINEN MENSCHEN ENTFERNT, SCHICKT IHM NICHTS MEHR (1875) — auch nicht aus
   # den Warteschlangen, die nie in den Zustell-Topf umgezogen sind: Datei (nur
@@ -8969,16 +9136,25 @@ SMOKE_TESTS=(
   #        Zeilen (space-chats) -> 1. Der Block-Zuschnitt in Punkt 2 ist selbst
   #        gemessen: ohne ihn meldete der Lauf 8 Fehlalarme (u.a.
   #        `d.deviceId === self` in identity.ts, eine EIGENSCHAFT ohne Bezug).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
-  #   the wording is the claim — src/app/lib/guardian-delivery-outbox.ts: in the
-  #   ack ownership check, `if (!(await isKeySelfCertifying(childId, childJwk)))
-  #   {` replaced by `const abgeleitet = await deriveDeviceIdFromJwk(childJwk); if
-  #   (abgeleitet !== childId) {` (the measured 1949 bug shape) -> red 'ROT:
-  #   src/app/lib/guardian-delivery-outbox.ts:681'. Not held: The canonical answer
-  #   itself is exempt from the scan, so the raw-compare bug moved into its home
-  #   passes; other tests may cover it. Green:
-  #   src/app/lib/learned-identity-keys.ts:115 insert `return derivedFullId ===
-  #   claimedId;` at the top of deviceIdSelfCertifies. Rebuild: 2373c.
+  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and
+  #   here the wording is the claim — src/app/lib/guardian-delivery-outbox.ts:
+  #   in the ack ownership check, `if (!(await isKeySelfCertifying(childId,
+  #   childJwk))) {` replaced by `const abgeleitet = await
+  #   deriveDeviceIdFromJwk(childJwk); if (abgeleitet !== childId) {` (the
+  #   measured 1949 bug shape) -> red 'ROT:
+  #   src/app/lib/guardian-delivery-outbox.ts:681'. (2373c, measured
+  #   2026-09-25): red when src/app/lib/learned-identity-keys.ts:115 `return
+  #   derivedFullId === claimedId;` inserted at the top of
+  #   deviceIdSelfCertifies -> red 'isKeySelfCertifying("AC-…", own key) —
+  #   same bytes, legacy spelling (1949)' + 'deviceIdSelfCertifies(derived,
+  #   legacy spelling)' + 'deviceIdSelfCertifies(legacy spelling, canonical)'
+  #   (twice); isKeySelfCertifying's return replaced by `(await
+  #   deriveDeviceIdFromJwk(jwk)) === deviceId` -> red
+  #   'isKeySelfCertifying("AC-…", own key) — same bytes, legacy spelling
+  #   (1949)'; `claimed.length === 24 && derived === claimed` ->
+  #   `claimed.length >= 12 && derived.startsWith(claimed)` -> red
+  #   'isKeySelfCertifying(48-bit id, own key) — switched off (374)' +
+  #   'deviceIdSelfCertifies(derived, 48-bit claim)'.
   tests/id-key-binding-one-door.smoke.mjs
   # KINDERSCHUTZ — Replay-Schutz für Verwalter-Freigaben/-Widerrufe (835,
   # guardian-grant-ledger.ts). Der offene Inbox-Relay authentifiziert den Absender
@@ -9036,13 +9212,15 @@ SMOKE_TESTS=(
   #       vor dem Eintragen: Deckel entfernt, 404-Bremse entfernt, Vorfahrt entfernt,
   #       Wiederbelebungs-Schutz entfernt → je rot, zurueckgedreht → gruen.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/supportTickets.ts: supportTickets.ts dueSupportTickets line 337
-  #   `.slice(0, limit)` commented out (cap removed) -> RED 5 asserts incl. '90
-  #   gemerkte Anliegen -> genau EIN Abruf pro Takt'. Not held: The per-tick cap
-  #   is mirrored by the test's own tick(limit=1), and App.tsx is not loaded, so
-  #   the real call site can lift it. Green: src/app/App.tsx:1442
-  #   `dueSupportTickets(Date.now(), 1)` -> `dueSupportTickets(Date.now(), 1000)`.
-  #   Rebuild: 2373c.
+  #   src/app/lib/supportTickets.ts: dueSupportTickets line 337 `.slice(0,
+  #   limit)` commented out (cap removed) -> RED 5 asserts incl. '90 gemerkte
+  #   Anliegen -> genau EIN Abruf pro Takt'. (2373c, measured 2026-09-25): red
+  #   when src/app/App.tsx:1442 `dueSupportTickets(Date.now(), 1)` ->
+  #   `dueSupportTickets(Date.now(), 1000)` -> red 5 asserts incl. '90
+  #   gemerkte Anliegen → genau EIN Abruf pro Takt (vorher: 90 gleichzeitig)'
+  #   and 'kein Takt feuert mehr als einen Abruf' (twice), because the test
+  #   now drives the real `sweep` cut out of App.tsx in place of its own
+  #   `tick(limit = 1)`.
   tests/support-poll.smoke.mjs
   # ABGELAUFENER ANTWORT-SCHLUESSEL (1018l): Seit 1018d hat der Antwort-Schluessel
   #       eines Support-Anliegens eine Frist (30 Tage). Was vorher ein Sonderfall war
@@ -9057,14 +9235,19 @@ SMOKE_TESTS=(
   #       haelt die beiden Aufrufstellen fest. Gegenproben vor dem Eintragen:
   #       Schluessel wieder weggeworfen, misses-Reset entfernt, Uebersicht-Reihenfolge
   #       gedreht, Schwelle um eins verschoben → je rot, zurueckgedreht → gruen.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/components/SupportChatTab.tsx: SupportChatTab.tsx line 571 `token:
-  #   replyToken || activeTicket.token,` commented out (fresh reply key thrown
-  #   away again) -> GREEN 15/15; likewise line 583 `misses: 0,` commented out ->
-  #   GREEN (regex /misses:\s*0/ still matches the commented line);
-  #   SupportTicketsTab.tsx line 94 `if (supportTicketDetached(ticket)) return …
-  #   Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/components/SupportChatTab.tsx: line 571 `token: replyToken ||
+  #   activeTicket.token,` commented out -> "existing thread takes the key
+  #   from the server answer, not a hard `null` (t-tot)" (the real
+  #   handleSendSupport is driven into the real ticket store); line 582
+  #   `misses: 0,` commented out -> "writing resets the miss counter, the hint
+  #   disappears again (misses 3)". Red when
+  #   src/app/components/SupportTicketsTab.tsx: line 94 `if
+  #   (supportTicketDetached(ticket)) return …` commented out -> "overview
+  #   shows the detached thread BEFORE „waiting for an answer"", "…and before
+  #   „answered"" (the real statusLabel is driven); `false &&` in front of
+  #   that guard -> the same two; the guard moved after the waiting return ->
+  #   "overview shows the detached thread BEFORE „waiting for an answer"".
   tests/support-key-expiry.smoke.mjs
   # EINSTELLUNGS-SAMMLER am Support-Anliegen (959): Der Nutzer kann seine
   #       Schalter-Stellungen beilegen, damit der Support sieht, dass z.B. die
@@ -9772,13 +9955,15 @@ SMOKE_TESTS=(
   #       regardless; the hook settles without asking `held`; legacy rename,
   #       group-event queue, support ticket and old requests each remove their
   #       source regardless.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/hooks/use-inbox-listener.ts: use-inbox-listener.ts line 2239 `if
-  #   (!held) return;` commented out (the approved-join branch removes the request
-  #   mark, acks the server copy away and shows 'wurde angenommen' although the
-  #   house was not stored) -> GREEN; the test's indexOf over the uncommented
-  #   source still finds the guard text before the settle calls. Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/hooks/use-inbox-listener.ts: line 2239 `if (!held) return;`
+  #   commented out -> block 2 "the hook on a full device: mark stays, nothing
+  #   acknowledged, no „angenommen“ (removePendingRequest, ackThisResponse,
+  #   setToast)" (the async join-answer body is driven with the real
+  #   storeApprovedSpace over the full-quota stand-in); `if (false) { if
+  #   (!held) return; }` -> the same check; `held = storeApprovedSpace(` ->
+  #   `void storeApprovedSpace(` -> the same check; local shadow `{ const held
+  #   = true; if (!held) return; }` -> the same check.
   tests/write-before-remove.smoke.mjs
   # 1409w: Der Riegel fuer die LESE-Seite. Schadensklasse in einem Satz: eine
   #        Datei registriert einen Topf am Daten-Verteiler UND liest einen ihrer
@@ -10022,12 +10207,19 @@ SMOKE_TESTS=(
   #        names renamed throughout the builder -> 60 of 60 green.
   #        Warum kuratiert und nicht im 1b-Glob: er laedt App-Code und braucht
   #        darum tsx; der Glob sammelt nur signaling-server/*.smoke.mjs.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red only on the wording: a
-  #   behaviour claim matched as source text. Stays GREEN with the wording kept —
-  #   src/app/components/SpacesScreen.tsx: line 6559 `onStateChange: (state) =>
-  #   setChannelLineDown(state === "down"),` commented out with `// ` (the channel
-  #   line never reports down, the P14 notice can never appear) -> GREEN, because
-  #   H3 counts that string on the RAW text, comments included. Rebuild: 2373b.
+  # Proof (2373b, measured 2026-09-25): red when
+  #   src/app/components/SpacesScreen.tsx: line 6563 `onStateChange: (state)
+  #   => setChannelLineDown(state === "down"),` commented out with `// ` -> H3
+  #   "the channel line hands a state callback to the rebuild",
+  #   "counter-probe: `up` takes the notice down", "`down` puts the „line is
+  #   down" notice up", "a line still connecting raises no notice" and
+  #   "control: the two other lines with a state callback" (the callback is
+  #   taken from the options of the one live `channelLineRef.current =
+  #   keepSocketOpen(…)` and driven); `{ if (false) setChannelLineDown(…); }`
+  #   -> the up/down/connecting checks; local shadow `const setChannelLineDown
+  #   = (_d) => {}` inside the callback -> the up/down/connecting checks;
+  #   `{false && channelLineDown && (` -> "exactly one render branch hangs on
+  #   it" (now counted on comment-stripped code).
   tests/kanal-leitung-wiederaufbau.smoke.mjs
   # DIE SONDE AN DER ZUSTELL-TUER (1825, Card 0.68 — P16, R10, S14). Die Tuer
   #        (`delivery-pipeline.ts`; ihre Antworten misst
@@ -10142,15 +10334,21 @@ SMOKE_TESTS=(
   #        ohne Zahl. Durchgehende Umbenennung der Frage-Funktion -> 0/3 rot.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~5 s.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/contact-delivery.ts: in `answerHaveItems` `return items.slice(0,
-  #   ASK_MAX_ITEMS).map((item) => item.id);` prepended at line 575 (answer no
-  #   longer from the receipt memory) -> red 'nicht gemeldet wird, was hier nicht
-  #   quittiert ist' + 'der Verlauf wird nicht gefragt'; in `applyHaveAnswer` `if
-  #   (!open.items.has(id)) open.items.set(id, "pkt");` prepended … Not held:
-  #   Section 8 (the hook asks before resending) is a regex that still matches
-  #   commented code, so the ask on the text flush can be removed. Green:
-  #   src/app/hooks/use-p2p-handlers.ts:1346 comment out `await
-  #   askBeforeResend(manager, roomId);`. Rebuild: 2373c.
+  #   src/app/lib/contact-delivery.ts: in `answerHaveItems` `return
+  #   items.slice(0, ASK_MAX_ITEMS).map((item) => item.id);` prepended at line
+  #   575 (answer no longer from the receipt memory) -> red 'nicht gemeldet
+  #   wird, was hier nicht quittiert ist' + 'der Verlauf wird nicht gefragt'.
+  #   (2373c, measured 2026-09-25): red when
+  #   src/app/hooks/use-p2p-handlers.ts:1346 `await askBeforeResend(manager,
+  #   roomId);` commented out -> red 'the text/file flush asks' + 'and does
+  #   NOT read its queue while the answer is outstanding' (twice); `if (false)
+  #   await askBeforeResend(…)` -> same 2 red; `void askBeforeResend(…)` ->
+  #   red 'and does NOT read its queue while the answer is outstanding'; :4051
+  #   (delta answer) ask commented out -> red 'the delta answer asks' + 'and
+  #   does NOT build the delta while the answer is outstanding'; :1489
+  #   `markPacketSent(pkey);` commented out -> red 'the text flush sets the
+  #   throttle BEFORE sending'; :4097 `markPacketSent(pkey);` commented out ->
+  #   red 'the delta rebuilder sets the throttle BEFORE sending'.
   tests/delivery-ask.smoke.mjs
   # QUITTUNG NUR FUER EIN ABGELEGTES PAKET (1844, Card 4.77 — P16, P9, P14,
   #        S12). Die Empfangs-Quittung stand hinter dem AUFRUF des
@@ -10296,14 +10494,17 @@ SMOKE_TESTS=(
   #        Einladung. (7) Nur die Datei ohne Bytes traegt einen Grund.
   #        Elf Mutanten im Kopf des Laufs, je von Hand rot gefahren. ~3 s.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/sending-state.ts: M2: in foldSendingState inserted `if (recorded
-  #   && states.includes("reached")) return { state: "delivered", nextChangeAt:
-  #   null };` before `if (states.length === 0) ...` (line 115) -> 5 FAIL (3c, 3d,
-  #   3e, 3g, 8c) Not held: Hold 7d (chat menu shows the bytes-gone reason before
-  #   'Erneut senden') is checked only by text order, so the switch can be killed
-  #   with wording kept. Green: src/app/components/ChatScreen.tsx:2869
-  #   `sending.bytesGone.has(msg.id)` -> `(false &&
-  #   sending.bytesGone.has(msg.id))`. Rebuild: 2373c.
+  #   src/app/lib/sending-state.ts: in foldSendingState inserted `if (recorded
+  #   && states.includes("reached")) return { state: "delivered",
+  #   nextChangeAt: null };` before `if (states.length === 0) ...` (line 115)
+  #   -> 5 FAIL (3c, 3d, 3e, 3g, 8c). (2373c, measured 2026-09-25): red when
+  #   src/app/components/ChatScreen.tsx:2869 `sending.bytesGone.has(msg.id)`
+  #   -> `(false && sending.bytesGone.has(msg.id))` -> red '7d: a file whose
+  #   bytes are gone shows the locked reason INSTEAD of „Erneut senden" — the
+  #   switch decides first' (twice); switch negated -> red 7d counter-probe +
+  #   'and that entry really resends this message' + the locked-reason check;
+  #   `disabled: true` -> `false` on the bytes-gone entry -> red the
+  #   locked-reason check.
   tests/sending-state.smoke.mjs
   # DAS ENDE AM GEGENSTAND IN DER VERWALTER-BRIDGE (1874 G, Card 0.80 — S2, P16,
   #        P14, R2, A13, A17). Die Kind->Verwalter-Warteschlange hatte GAR KEIN
@@ -10517,15 +10718,18 @@ SMOKE_TESTS=(
   #        sind echt: eine gestellte Uhr wuerde ueber die echte nichts sagen.
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/guardian-relay-outbox.ts: in runFlush, inserted `for (const id
-  #   of reachable) markDelivered(item.relayId, id);` before
-  #   `awaitAck(item.relayId, reachable);` (sent = delivered) -> 3 own asserts red
-  #   ('1824: Verschickt ist nicht zugestellt ...', 'Fall 8 ...'); second bolt: in
-  #   handleGuardianRelayAck inserted before `let valid = false;` an early … Not
-  #   held: The main ack signature check is not held alone because every test ack
-  #   carries a size section, so a forged ack without size fields would be marked
-  #   delivered. Green: src/app/lib/guardian-relay-outbox.ts:~1283 comment out `if
-  #   (!valid) return false;` in handleGuardianRelayAck. Rebuild: 2373c.
+  #   src/app/lib/guardian-relay-outbox.ts: in runFlush, inserted `for (const
+  #   id of reachable) markDelivered(item.relayId, id);` before
+  #   `awaitAck(item.relayId, reachable);` (sent = delivered) -> 3 own asserts
+  #   red ('1824: Verschickt ist nicht zugestellt ...', 'Fall 8 ...'). (2373c,
+  #   measured 2026-09-25): red when
+  #   src/app/lib/guardian-relay-outbox.ts:~1283 `if (!valid) return false;`
+  #   in handleGuardianRelayAck commented out -> red '13a: an ack without size
+  #   section under a FOREIGN signature is discarded' + '13a: an ack without
+  #   size section with a broken signature is discarded' + '13a: and after
+  #   both the report is still not delivered to that device' (twice); `if
+  #   (false) return false;` -> same 3 red; `valid = true;` inserted after the
+  #   verify try/catch -> same 3 red.
   tests/guardian-relay-outbox.smoke.mjs
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/hooks/use-child-actions.ts: in handleGuardianRelay, inserted before
@@ -10591,16 +10795,21 @@ SMOKE_TESTS=(
   #        NUL-Byte macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (0.56).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3,5 s.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/delivery-pipeline.ts: in loeseHaltAuf, inserted `return;` before
-  #   the no-proof fallback (line 2722, before `const nachPending: string[] =
-  #   [];`), i.e. a hold that ends WITHOUT proof never sends, nudges or wakes the
-  #   held device -> 3 red ('ohne Beleg geht die Sendung nachtraeglich doch an den
-  #   PC', 'und seine Leitung wird dafuer angestossen', 'erreicht … Not held:
-  #   Section 9 (ack shape by peer capability) is regex-only, so old peers can get
-  #   the new object ack and never clear their queue. Green:
-  #   src/app/lib/p2p-manager.ts:2830 insert `(c as any).peerSpreadAckCapable =
-  #   true;` before `const spread = c.peerSpreadAckCapable === true ? ...`.
-  #   Rebuild: 2373c.
+  #   src/app/lib/delivery-pipeline.ts: in loeseHaltAuf, inserted `return;`
+  #   before the no-proof fallback (before `const nachPending: string[] =
+  #   [];`), i.e. a hold that ends WITHOUT proof never sends, nudges or wakes
+  #   the held device -> 3 red ('ohne Beleg geht die Sendung nachtraeglich
+  #   doch an den PC', 'und seine Leitung wird dafuer angestossen', …).
+  #   (2373c, measured 2026-09-25): red when src/app/lib/p2p-manager.ts:2830
+  #   `(c as any).peerSpreadAckCapable = true;` inserted before `const spread
+  #   = c.peerSpreadAckCapable === true ? ...` -> red 'an older peer
+  #   (capability never announced) gets the bare id list, character for
+  #   character' + 'a peer that announced NO capability gets the bare id list
+  #   as well' (twice); `=== true` -> `!== false` -> red 'an older peer …';
+  #   `spread === null ?` -> `false ?` -> same 2 red; in the msg_ack receive
+  #   branch `Array.isArray(roh) ?` -> `false ?` -> red 'the bare id list
+  #   stays readable and clears …'; the `takeReceipts` line commented out ->
+  #   red that check + 'the object ack clears too and carries its statement'.
   tests/stopp-beim-beleg.smoke.mjs
   # DER SCHLANKE UMSCHLAG AM DATENKANAL (1835, Card 0.70 — S1, P16). Ein Foto
   #        kostete auf der Leitung das 2,776-fache seiner Groesse: Datei-Stuecke
@@ -10622,15 +10831,18 @@ SMOKE_TESTS=(
   #        inneren Namen -> je 0/3 rot. Deterministisch (fester Zufall).
   #        Kuratiert statt 1b-Glob: laedt App-Code, braucht tsx. Dauer ~3 s.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/wire-frame.ts: wire-frame.ts: `return binaryStringToBytes(bin);`
-  #   prepended before line 126 in decodeBase64Exact (non-canonical fill bits
-  #   accepted as a run) -> RED 'nicht-kanonische Fuellbits: Text kommt Zeichen
-  #   fuer Zeichen zurueck'; `return true;` prepended before line 168 in
-  #   isWellFormed (lone UTF-16 halves sent as UTF-8) -> RED … Not held: The
-  #   base64-run threshold is not pinned (the builder accepted this gap), so runs
-  #   of 64-127 chars stop being carried as bytes. Green:
-  #   src/app/lib/wire-frame.ts:79 `BASE64_RUN_MIN = 64` -> `128` (0/3 red).
-  #   Rebuild: 2373c.
+  #   src/app/lib/wire-frame.ts: `return binaryStringToBytes(bin);` prepended
+  #   before line 126 in decodeBase64Exact (non-canonical fill bits accepted
+  #   as a run) -> RED 'nicht-kanonische Fuellbits: Text kommt Zeichen fuer
+  #   Zeichen zurueck'; `return true;` prepended before line 168 in
+  #   isWellFormed (lone UTF-16 halves sent as UTF-8) -> RED. (2373c, measured
+  #   2026-09-25): red when src/app/lib/wire-frame.ts:79 `BASE64_RUN_MIN = 64`
+  #   -> `128` -> red 'runs of 64-127 characters travel as bytes (0/64)'
+  #   (twice); `BASE64_RUN_MIN = 64` -> `32` -> red 'runs of 16-63 characters
+  #   stay text (16/48)'; line 157 `< BASE64_RUN_MIN` -> `< 2 *
+  #   BASE64_RUN_MIN` -> red 'runs of 64-127 characters travel as bytes' + 'an
+  #   der Schwelle: ein einziger Base64-Abschnitt' + 'eine Strecke mit Rest:
+  #   gekuerzt, der Rest bleibt Text'.
   tests/wire-frame.smoke.mjs
 
   # 1301a: DER INBOX-RIEGEL — was ein Zweig an ABSENDER-NACHWEIS verlangt, steht

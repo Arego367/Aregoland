@@ -54,10 +54,11 @@
 //
 // WAS DIESER LAUF NICHT DECKT — benannt statt verschwiegen:
 //
-//  * KEIN DRAHT. Alles hier ist Speicher- und Modul-Ebene. Dass wirklich etwas
-//    beim zweiten Geraet ankommt, ist hier nicht gefahren; dass der Empfaenger
-//    die Quittung ueberhaupt zurueckechot, steht als Quelltext-Halt in
-//    Abschnitt 8 und nicht als gefahrene Runde.
+//  * NO WIRE. Everything here is storage and module level. That something
+//    really arrives at the second device is not driven here. That the receiver
+//    echoes the receipt at all is driven in section 8 (since 2373b) on the
+//    real P2PManager's receiving channel handler — with a stand-in decryption
+//    and a recording door, not between two devices.
 //  * ER SAGT NICHTS UEBER DIE ZIEL-MENGE. Ein Termin geht weiter an die
 //    eingebackenen Geraete-Kennungen; zeigt eine auf ein totes Geraet, erreicht
 //    er niemanden. Das ist 1645b und hier weder gemessen noch behoben.
@@ -110,12 +111,16 @@
 //                             dass etwas kaputt ist (1575c). Abschnitt 8 liest
 //                             den Namen darum aus der Deklaration der Datei.
 //
-// UND EIN MUTANT HAT EINEN FEHLER IM LAUF SELBST GEFUNDEN, was hier stehen
-// bleibt, weil es die Sorte zeigt: M13 blieb zuerst GRUEN. Abschnitt 8 las ein
-// festes Fenster von 700 Zeichen ab dem Sorten-Zweig — und das reichte vom
-// `calendar_invite`-Zweig in den `calendar_invite_cancel`-Zweig hinein, dessen
-// Echo den Halt gruen hielt. Der Halt haette den Ausbau also nie gefangen. Er
-// schneidet jetzt am naechsten Zweig ab; danach 3/3 ROT.
+// ONE MUTANT FOUND A FAULT IN THIS RUN ITSELF, which stays here because it
+// shows the kind: M13 first stayed GREEN. Section 8 then read a fixed window
+// of 700 characters from the kind's branch, which reached from the
+// `calendar_invite` branch into the `calendar_invite_cancel` branch, whose echo
+// kept the check green. It was cut at the next branch after that — and since
+// 2373b section 8 no longer reads the branch as text at all: it drives it. The
+// text form had stayed green when the echo line was commented out (the regex
+// found `._ob`, the door's name and 'door-ack' inside the comment, measured
+// 1352h). Driven, that mutant is red (2373b), and so are `if (false)` in front
+// of the echo and a verdict other than the handler's handed to the door.
 //
 // Laeuft als:  npx tsx tests/termin-haltbarkeit.smoke.mjs
 
@@ -568,70 +573,70 @@ const histVon = (roomId) => {
      "ohne Shield bauen beide Empfaenger dasselbe Paket");
 }
 
-// ── Abschnitt 8: der Empfaenger echot die Quittung zurueck ──────────────────
+// ── Section 8: the receiver echoes the receipt back — driven ───────────────
 //
-// Ohne das Echo waere alles darueber eine Warteschlange, die nur noch am Deckel
-// leer wird. Das Echo steckt im Empfangs-Zweig des P2P-Managers und laesst sich
-// hier nicht fahren — es haengt darum als QUELLTEXT-Halt dran, wie die
-// Sende-Stellen in `delivery-pipeline-wired.smoke.mjs`.
+// Without the echo everything above is a queue that only empties at the cap.
+// The echo sits in the receiving branch of the P2P manager. Since 2373b it is
+// DRIVEN: the real P2PManager binds a fake data channel (its own
+// `bindChannel`), decryption is stood in for (the frame is its own plaintext),
+// and a frame of each kind is handed to the channel's real `onmessage`. What
+// reaches the receipt door is the measurement. Every handler on the manager
+// answers with one marker verdict, so the check also sees that the door gets
+// the HANDLER's verdict (1844), not a verdict of its own.
 //
-// GEFRAGT WIRD NACH DER FORM, NICHT NACH EINEM WORTLAUT (1575c): ob im
-// Empfangs-Zweig einer Sorte ihr `_ob` an den Quittungs-Weg weitergereicht wird.
-// Wer eine Variable umbenennt, macht diesen Lauf nicht rot.
+// The name of the door is read from its declaration in the file (1575c): a
+// pure rename must not turn this run red (M14).
 {
   const { readFileSync } = await import("node:fs");
   const quelle = readFileSync(new URL("../src/app/lib/p2p-manager.ts", import.meta.url), "utf8");
-
-  // Der Name, unter dem der Quittungs-Weg in DIESER Datei steht — aus seiner
-  // eigenen Deklaration gelesen statt hier hingeschrieben.
-  //
-  // 1844: Das ist nicht mehr der Rahmen-Sender, sondern die TUER davor. Sie
-  // nimmt das Urteil des Empfangs-Handlers entgegen und quittiert nur, was
-  // wirklich abgelegt ist; wer im Zweig wieder am Urteil vorbei quittierte
-  // (roher Rahmen-Sender), reichte sein `_ob` nicht mehr an DIESEN Namen weiter
-  // und faellt hier durch.
   const wegName = quelle.match(/private\s+(\w+)\(\s*\n\s*roomId: string,\s*\n\s*ids: string\[\],/)?.[1];
-  ok(typeof wegName === "string", `Vorbedingung: der Quittungs-Weg ist auffindbar (${wegName})`);
+  ok(typeof wegName === "string", `stage: the receipt door is found by its declaration (${wegName})`);
+  const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
 
+  const RAUM = deriveRoomId(ICH, BEA);
+  const URTEIL = { filed: "marker-verdict" };
   /**
-   * Echot der Empfangs-Zweig dieser Sorte sein `_ob` zurueck?
-   *
-   * `null` heisst „diese Sorte gibt es hier gar nicht" und ist ausdruecklich
-   * etwas anderes als `false` — sonst waere ein Tippfehler im Sorten-Namen von
-   * einem fehlenden Echo nicht zu unterscheiden.
+   * Hand one frame of this kind to the real receiving handler. Returns what
+   * reached the door, and which handlers the frame reached.
    */
-  const echot = (sorte) => {
-    const i = quelle.indexOf(`msg.t === '${sorte}'`);
-    if (i < 0) return null;
-    // NUR BIS ZUM NAECHSTEN ZWEIG. Ein festes Fenster von ein paar hundert
-    // Zeichen war zu weit: es reichte vom `calendar_invite`-Zweig in den
-    // `calendar_invite_cancel`-Zweig hinein, und das Echo des Nachbarn machte
-    // den Halt gruen. Gemessen (M13): mit festem Fenster blieb der Lauf grün,
-    // obwohl das Echo ausgebaut war — der Halt hätte den Ausbau nie gefangen.
-    const rest = quelle.slice(i + 10);
-    const naechster = rest.indexOf("msg.t === '");
-    const block = naechster < 0 ? rest : rest.slice(0, naechster);
-    // `door-ack` steht dabei mit im Halt: die Tuer traegt beide Kanaele, und ein
-    // Paket-Zweig, der sich als Text-Quittung ausgaebe, raeumte die falsche
-    // Warteschlange.
-    return /\._ob\b/.test(block) && block.includes(`${wegName}(`) && block.includes("'door-ack'");
+  const empfange = async (sorte) => {
+    const m = new P2PManager();
+    const tuer = [];
+    const handler = [];
+    for (const k of Object.keys(m)) {
+      if (k.endsWith("Cb")) m[k] = (...args) => { handler.push(k); return URTEIL; };
+    }
+    if (wegName) m[wegName] = (...args) => { tuer.push(args); };
+    m.decryptForConn = async (_c, data) => ({ text: data, innerMsg: { t: JSON.parse(data)._t } });
+    const conn = { roomId: RAUM, sessionKey: {}, signalSession: null };
+    const kanal = {};
+    m.bindChannel(conn, kanal);
+    await kanal.onmessage?.({ data: JSON.stringify({ _t: sorte, _ob: `ob-${sorte}` }) });
+    await new Promise((r) => setImmediate(r));
+    return { tuer, handler };
   };
+  /** Did the branch of this kind hand ITS `_ob`, with the handler's verdict, to the door as a packet receipt? */
+  const echot = ({ tuer }, sorte) => tuer.length === 1 && tuer[0][0] === RAUM && tuer[0][1]?.length === 1
+    && tuer[0][1][0] === `ob-${sorte}` && tuer[0][2] === URTEIL && tuer[0][3] === "door-ack";
 
   for (const sorte of ["calendar_invite", "calendar_invite_cancel", "calendar_rsvp", "task_list_invite_revoke"]) {
-    ok(echot(sorte) === true, `der Empfangs-Zweig von '${sorte}' echot seine Quittung zurueck`);
+    const r = await empfange(sorte);
+    ok(r.handler.length > 0, `counter-probe: a '${sorte}' frame reaches its handler (${r.handler.join(", ") || "none"})`);
+    ok(echot(r, sorte), `the receiving branch of '${sorte}' echoes its receipt back (door got ${JSON.stringify(r.tuer)})`);
   }
-  // 1975: der Termin-Wunsch echot jetzt auch — er stand hier als Gegenprobe,
-  // solange er keine Quittung hatte. Die Gegenprobe, dass dieses Muster nicht
-  // auf ALLES passt, steht jetzt auf einer Sorte, die wirklich keine Quittung
-  // kennt: der Taschengeld-Buchung. Ohne sie hiesse das Gruen oben nur, dass
-  // die Suche immer etwas findet.
+  // 1975: the appointment wish echoes too now. The counter-probe that this
+  // is not true of EVERYTHING stands on a kind that really has no receipt:
+  // the pocket-money booking.
   for (const sorte of ["calendar_proposal", "calendar_proposal_response", "slot_request", "slot_response",
                        "event_alternative_proposal", "family_reward", "task_approval_report", "task_approval_decision"]) {
-    ok(echot(sorte) === true, `1975: der Empfangs-Zweig von '${sorte}' echot seine Quittung zurueck`);
+    const r = await empfange(sorte);
+    ok(echot(r, sorte), `1975: the receiving branch of '${sorte}' echoes its receipt back (door got ${JSON.stringify(r.tuer)})`);
   }
-  ok(echot("pocket_money_entry") === false,
-     "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an (das Muster passt nicht auf alles)");
-  ok(echot("gibt_es_nicht") === null, "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
+  const ohne = await empfange("pocket_money_entry");
+  ok(ohne.handler.length > 0 && ohne.tuer.length === 0,
+     `counter-probe: a kind without a receipt reaches its handler but NOT the door (${ohne.tuer.length} door call(s))`);
+  const erfunden = await empfange("gibt_es_nicht");
+  ok(erfunden.tuer.length === 0, "counter-probe: an invented kind reaches no door");
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

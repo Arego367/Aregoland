@@ -15,6 +15,9 @@
 //     VOR readBody (sonst käme der 413 der Größengrenze). Beweist die Reihenfolge.
 //  3. Getrennte Töpfe je Aufrufer: ein ZWEITER Aufrufer hat sein eigenes Budget
 //     (die Grenze ist pro bewiesener Session-Identität, nicht global).
+//  3b. The production default (2373): with the env variable EMPTY, exactly 600
+//     requests per caller and minute pass and the 601st gets 429 — so the
+//     number a real server runs with is pinned, not only the override.
 //  4. BACKPRESSURE: mit env SPACE_SYNC_SOCKET_BUFFER_LIMIT klein und einem
 //     Ziel-Socket, der nicht mehr liest (pausiert), läuft dessen Sende-Puffer
 //     voll; sobald bufferedAmount die Grenze reißt, wird der Frame VERWORFEN
@@ -336,6 +339,48 @@ async function testRateLimit() {
   }
 }
 
+// ── Test 1b: the production default, without the env override ────────────────
+// Test 1 sets SPACE_SYNC_RATE_LIMIT_PER_MIN=3 to hit the limit cheaply — which
+// leaves the number a real server runs with unmeasured (`|| 600` -> `|| 100000`
+// stayed green, 2373). Here the server starts with the variable EMPTY (so the
+// fallback itself is what applies) and the caller spends the whole budget:
+// exactly 600 requests in the window pass, the 601st gets 429. Sent in parallel
+// batches — the check is per arrival, so the order within a batch is irrelevant.
+const SPACE_SYNC_DEFAULT_PER_MIN = 600;
+async function testRateLimitDefault() {
+  const server = spawnServer('rate-default', await smokePort(), { SPACE_SYNC_RATE_LIMIT_PER_MIN: '' });
+  try {
+    await waitForReady(server);
+    const idA = await generateDaemonIdentity();
+    const A = await deriveDeviceId(idA.publicKeyJwk);
+    const { ws, sessionToken: tokenA } = await signedUserAuthCapture(server.wsUrl, A, idA);
+    assertTrue(!!tokenA, 'default rate limit: caller got session_token');
+    const TARGET = 'AC-OF-FL-IN-E0-00';
+    const statuses = [];
+    const BATCH = 50;
+    for (let sent = 0; sent < SPACE_SYNC_DEFAULT_PER_MIN; sent += BATCH) {
+      const n = Math.min(BATCH, SPACE_SYNC_DEFAULT_PER_MIN - sent);
+      const rs = await Promise.all(Array.from({ length: n }, () =>
+        postSync(server.base, tokenA, { target_user_id: TARGET, space_id: 'sp-2373', enc: smallEnc(A) })
+          .then(async (r) => { await r.arrayBuffer(); return r.status; })));
+      statuses.push(...rs);
+    }
+    const passed = statuses.filter((s) => s === 200).length;
+    assertEq(passed, SPACE_SYNC_DEFAULT_PER_MIN,
+      `default rate limit: all ${SPACE_SYNC_DEFAULT_PER_MIN} requests within the default budget pass (statuses seen: ${[...new Set(statuses)].join(',')})`);
+    const over = await postSync(server.base, tokenA, { target_user_id: TARGET, space_id: 'sp-2373', enc: smallEnc(A) });
+    assertEq(over.status, 429, `default rate limit: request ${SPACE_SYNC_DEFAULT_PER_MIN + 1} without env override -> 429`);
+    assertEq((await over.json()).error, 'rate_limit', 'default rate limit: the 429 carries error=rate_limit');
+    try { ws.close(); } catch {}
+    console.log(`  ✓ Rate-Limit default (no env): ${SPACE_SYNC_DEFAULT_PER_MIN} pass, the next one -> 429`);
+  } catch (err) {
+    dumpServer(server);
+    throw err;
+  } finally {
+    cleanup(server);
+  }
+}
+
 // ── Test 4: Fan-Out-Backpressure ──────────────────────────────────────────────
 async function testBackpressure() {
   // Kleine Puffer-Grenze (64 KB), hohes Rate-Limit (stört den Sende-Burst nicht).
@@ -407,6 +452,7 @@ async function testBackpressure() {
 
 async function run() {
   await testRateLimit();
+  await testRateLimitDefault();
   await testBackpressure();
   console.log('space-sync-limits smoke: all assertions passed ✓');
 }

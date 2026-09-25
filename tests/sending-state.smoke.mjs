@@ -379,12 +379,45 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   ok(!gelesen.bytesGone.has("f-da") && !gelesen.bytesGone.has("t-x"),
      "7b: eine Datei MIT Bytes und ein Text tragen keinen — die anderen Wege in „nicht zugestellt\" bleiben ohne Satz");
   ok([...Object.keys(gelesen)].sort().join(",") === "bytesGone,nextChangeAt,states", "7c: der Grund steht neben dem Zustand, nicht in ihm");
-  const chat = ohneKommentare(quelle("src/app/components/ChatScreen.tsx"));
-  const weiche = chat.indexOf("sending.bytesGone.has(msg.id)");
-  const erneut = chat.indexOf("id: 'resend',");
-  const grund = chat.indexOf("id: 'resend-bytes-gone'");
-  ok(weiche > 0 && grund > weiche && erneut > grund && /disabled:\s*true/.test(chat.slice(grund, erneut)),
-     "7d: im Menue entscheidet die Weiche zuerst — ohne Bytes ein gesperrter Grund, sonst erst „Erneut senden\"");
+  // 7d (2373c): the menu entry is not read as text order but DRIVEN — the
+  // expression the chat bubble spreads first into its `actions` is cut out of
+  // ChatScreen.tsx and evaluated for one message, with the bytes gone and with
+  // the bytes there. A switch killed with its wording kept
+  // (`false && sending.bytesGone.has(…)`) offers "resend" for a file without
+  // bytes and turns this red.
+  {
+    const { ts, cut, drive } = await import("./harness/source-reader.mjs");
+    const CHAT = "src/app/components/ChatScreen.tsx";
+    const up = (n) => { let p = n.parent; while (p && ts.isParenthesizedExpression(p)) p = p.parent; return p; };
+    const menu = cut(CHAT, (n) => {
+      if (!ts.isConditionalExpression(n) || !/\bsendingStateOf\s*\(/.test(n.condition.getText())) return false;
+      const spread = up(n);
+      const attr = spread && ts.isSpreadElement(spread) && ts.isArrayLiteralExpression(spread.parent) && ts.isJsxExpression(spread.parent.parent)
+        ? spread.parent.parent.parent : null;
+      return !!attr && ts.isJsxAttribute(attr) && attr.name.getText() === "actions";
+    });
+    const resent = [];
+    const eintraege = (zustand, weg) => menu.text ? drive(menu.text, {
+      sendingStateOf: () => zustand,
+      msg: { id: "f-weg" },
+      sending: { bytesGone: new Set(weg ? ["f-weg"] : []) },
+      t: (k) => k,
+      AlertCircle: "AlertCircle",
+      RotateCw: "RotateCw",
+      resendChatSending: (id) => { resent.push(id); },
+    }, { name: CHAT }).value : null;
+    const ohneBytes = eintraege("not-delivered", true);
+    const mitBytes = eintraege("not-delivered", false);
+    const unterwegs = eintraege("in-delivery", false);
+    ok(Array.isArray(ohneBytes), "7d: precondition — the first entries of the bubble menu are found in ChatScreen.tsx");
+    ok(Array.isArray(mitBytes) && mitBytes.length === 1 && mitBytes[0].id === "resend" && !mitBytes[0].disabled,
+       "7d: counter-probe — a not-delivered message WITH bytes offers „Erneut senden\" (the driven expression runs)");
+    mitBytes?.[0]?.onClick?.();
+    ok(resent.length === 1 && resent[0] === "f-weg", "7d: and that entry really resends this message");
+    ok(Array.isArray(ohneBytes) && ohneBytes.length === 1 && ohneBytes[0].id === "resend-bytes-gone" && ohneBytes[0].disabled === true,
+       "7d: a file whose bytes are gone shows the locked reason INSTEAD of „Erneut senden\" — the switch decides first");
+    ok(Array.isArray(unterwegs) && unterwegs.length === 0, "7d: a message still in delivery gets neither entry");
+  }
 
   const erneutOk = await import("../src/app/lib/sending-resend.ts").then((m) => m.resendChatSending("t-x", jetzt));
   ok(erneutOk.length === 1 && erneutOk[0] === r, "7e: „Erneut senden\" oeffnet den beendeten Text und nennt den Raum fuer den Nachsende-Lauf");

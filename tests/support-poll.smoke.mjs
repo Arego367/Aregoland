@@ -64,6 +64,7 @@ const {
   removeSupportTicket,
   getSupportTicket,
 } = await import("../src/app/lib/supportTickets.ts");
+const { cut, drive, settle } = await import("./harness/source-reader.mjs");
 
 let pass = 0;
 let fail = 0;
@@ -104,9 +105,34 @@ const resetServer = () => {
   serverReply = () => ({ status: 200, body: { ok: true, state: "open", replies: [] } });
 };
 
-/** Einen Takt des Hintergrund-Abrufs nachspielen (App.tsx: höchstens ein Abruf). */
-const tick = async (limit = 1) => {
-  for (const tk of dueSupportTickets(Date.now(), limit)) await refreshSupportTicket(tk);
+/**
+ * One tick of the background poll — NOT replayed: the real `sweep` from
+ * App.tsx, cut out and driven (2373c). Before, the test had its own
+ * `tick(limit = 1)`, so the per-tick cap lived in the test and App.tsx could
+ * lift it (`dueSupportTickets(Date.now(), 1000)`) with every line green. Now
+ * the limit is whatever App.tsx hands over, and the requests the fake server
+ * counts are the ones the app's own tick sends.
+ */
+const APP = "src/app/App.tsx";
+const sweepCut = cut(APP, "sweep");
+if (!sweepCut.text.includes("refreshSupportTicket")) {
+  console.error(`  FAIL: the support sweep is not found in ${APP} (const sweep = async () => ...)`);
+  process.exit(1);
+}
+const sweepScope = {
+  running: false,
+  cancelled: false,
+  document: { visibilityState: "visible" },
+  dueSupportTickets,
+  refreshSupportTicket,
+  showAppToast: () => {},
+  i18n: { t: (k) => k },
+  navigateTo: () => {},
+};
+const sweep = drive(sweepCut.text, sweepScope, { name: APP }).value;
+const tick = async () => {
+  await sweep();
+  await settle();
 };
 
 // ===== 1. Der Deckel — der Sturm kann nicht zurückkommen =====

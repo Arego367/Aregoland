@@ -1,39 +1,41 @@
-// Eine Warteschlange endet mit der Beziehung, der sie dient — hier: mit der
-// eigenen Mitgliedschaft in einem Kreis (Deckblatt 1875, Schritt f).
+// A queue ends with the relation it serves — here: with one's own membership
+// in a circle (cover sheet 1875, step f).
 //
-// ANLASS (gemessen, nicht gelesen): ein Kreis-Beitrag geht an jedes Mitglied
-// ueber den PAAR-Raum mit ihm und wartet darum unter dessen Geraete-Kennung,
-// nicht unter der Kreis-Kennung. `clearChatLocal(groupId)` kommt dort nie hin.
-// Nach dem eigenen Austritt blieben liegen:
-//   - beide Einstiege (`removeGroupForMe`): Kreis-Text im Topf, Kreis-Datei,
-//     ein wartender Momente-Rueckzug;
-//   - die Loesch-Notiz eines anderen eigenen Geraets: dasselbe, dazu die
-//     wartenden Kreis-Ereignisse (dort laeuft `leaveGroup` nicht).
-// Der Nachsende-Lauf findet dann keine Mitglieder mehr und beendet nur das
-// Versuchen — Text und Datei-Bytes blieben ohne jede Frist liegen (R6), und der
-// Topf trug sie weiter auf alle eigenen Geraete.
+// CAUSE (measured, not read): a circle post goes to every member over the PAIR
+// room with them and therefore waits under their device ID, not under the
+// circle ID. `clearChatLocal(groupId)` never gets there. After one's own exit
+// these stayed behind:
+//   - both entries (`removeGroupForMe`): circle text in the pot, circle file,
+//     a waiting moment revoke;
+//   - the deletion note of another own device: the same, plus the waiting
+//     circle events (`leaveGroup` does not run there).
+// The resend run then finds no members any more and only ends the trying —
+// text and file bytes stayed without any deadline (R6), and the pot carried
+// them on to all own devices.
 //
-// Was dieser Lauf festhaelt:
-//   1. Austritt ueber `removeGroupForMe`: nichts dieses Kreises wartet mehr, in
-//      keiner der zwoelf Warteschlangen.
-//   2. Austritt ueber die Loesch-Notiz eines anderen eigenen Geraets: ebenso.
-//   3. GEGENRICHTUNG: der zweite Kreis mit derselben Person bleibt ganz, und die
-//      1:1-Warteschlange an sie (Text im Topf, direkte Datei) bleibt.
-//   4. GEGENRICHTUNG: das eigene `left`, das der Versand erst NACH der Raeumung
-//      einreiht, bleibt stehen — sonst erfuehre niemand vom Austritt.
-//   5. GEGENRICHTUNG: wo nichts wartete, entsteht nichts.
-//   6. Der Umzug eines Kreises (`purgeGroupContentLocal` nach dem Umschreiben)
-//      raeumt diese Eintraege NICHT — dort werden sie auf die neue Kennung
-//      umgeschrieben, und die Datei-Umschreibung laeuft nebenher.
+// What this run holds:
+//   1. Exit via `removeGroupForMe`: nothing of this circle waits any more, in
+//      none of the twelve queues.
+//   2. Exit via the deletion note of another own device: likewise.
+//   3. COUNTER-DIRECTION: the second circle with the same person stays whole,
+//      and the 1:1 queue to them (text in the pot, direct file) stays.
+//   4. COUNTER-DIRECTION: one's own `left`, which the send queues only AFTER
+//      the clearing, stays — otherwise nobody would learn of the exit.
+//   5. COUNTER-DIRECTION: where nothing waited, nothing appears.
+//   6. The move of a circle (`purgeGroupContentLocal` after the rewrite) does
+//      NOT clear these entries — there they are rewritten to the new ID, and
+//      the file rewrite runs alongside. Driven (2373c): `purgeGroupContentLocal`
+//      on a seeded circle, and the real `followGroupMove`.
 //
-// Gegenproben vor dem Eintragen (je im Baum belegt, danach zurueckgedreht):
-//   Austritt ohne Paar-Raum-Raeumung                     -> rot (1)
-//   Haken der Loesch-Notiz zurueck auf purgeGroupContentLocal -> rot (2, 6)
-//   Kreis-Text ALLER Kreise statt dieses geraeumt        -> rot (3, 5)
-//   Kreis-Ereignisse erst nach dem Einreihen geraeumt    -> rot (4)
-//   Momente: jeder Rueckzug statt der dieses Kreises     -> rot (3, 5)
+// Counter-probes before entry (each proven on the tree, then turned back):
+//   exit without pair-room clearing                        -> red (1)
+//   deletion-note hook back to purgeGroupContentLocal      -> red (2, 6)
+//   circle text of ALL circles cleared instead of this one -> red (3, 5)
+//   circle events cleared only after queueing              -> red (4)
+//   moments: every revoke instead of this circle's         -> red (3, 5)
+//   clearChatLocal also clears the circle's pair-room text -> red (6a, 2373c)
 //
-// Laeuft als:  npx tsx tests/circle-exit-queues.smoke.mjs
+// Runs as:  npx tsx tests/circle-exit-queues.smoke.mjs
 const store = new Map();
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -79,7 +81,7 @@ globalThis.indexedDB = {
               const step = () => {
                 if (i >= keys.length) { r.result = null; r.onsuccess?.(); queueMicrotask(() => tx.oncomplete?.()); return; }
                 const k = keys[i++];
-                r.result = { key: k, value: structuredClone(rows.get(k)), delete: () => rows.delete(k), continue: () => queueMicrotask(step) };
+                r.result = { key: k, value: structuredClone(rows.get(k)), delete: () => rows.delete(k), update: (v) => rows.set(k, structuredClone(v)), continue: () => queueMicrotask(step) };
                 r.onsuccess?.();
               };
               queueMicrotask(step);
@@ -228,16 +230,35 @@ async function gegenrichtung(wo) {
   ok(JSON.stringify([...(idb.get("aregoland-pending-files/files") ?? new Map()).entries()]) === vorherIdb, "5: die Datei-Warteschlange ist unveraendert");
 }
 
-// ── 6. Der Umzug raeumt diese Eintraege nicht ────────────────────────────────
-// Gelesen, eng: die neue Raeumung haengt an `removeGroupForMe` und am Haken der
-// Loesch-Notiz — nicht an `purgeGroupContentLocal`, das der Umzug ruft.
+// ── 6. The move does not clear these entries (2373c: driven, not read) ──────
+// The move of a circle calls `purgeGroupContentLocal` on the old ID after the
+// rewrite. Whatever that call reaches — however many calls deep (e.g. through
+// `clearChatLocal`) — must leave the pair-room entries of the circle alone:
+//   6a. `purgeGroupContentLocal` alone, on a seeded circle: circle text, circle
+//       file and the moment packet still wait (the other queues it does clear).
+//   6b. The real member-side move (`followGroupMove` onto a bound ID): each of
+//       the three entries still waits, under the old or the new ID — none lost.
 {
-  const { readFileSync } = await import("node:fs");
-  const src = readFileSync(new URL("../src/app/lib/group-teardown.ts", import.meta.url), "utf8");
-  const purge = src.slice(src.indexOf("export function purgeGroupContentLocal("), src.indexOf("\n}\n", src.indexOf("export function purgeGroupContentLocal(")));
-  ok(purge.length > 500, "6: purgeGroupContentLocal ist gefunden und abgegrenzt");
-  ok(!/removeGroupPendingLocal|removeGroupMomentPendingLocal|forgetGroupQueuesLocal/.test(purge), "6: purgeGroupContentLocal raeumt die Paar-Raum-Eintraege nicht");
-  ok(/setGroupTeardownHook\(applyGroupExitFromSisterDevice\)/.test(src), "6: der Haken der Loesch-Notiz nimmt den ganzen Austritt");
+  const PAAR = ["kreisText", "kreisDatei", "momente"];
+  await aufbau();
+  teardown.purgeGroupContentLocal(G1);
+  await warte();
+  const z = await zaehle(G1);
+  for (const k of PAAR) ok(z[k] === 1, `6a: purgeGroupContentLocal → ${k} still waits (${z[k]})`);
+  ok(z.pinnwand === 0, "6a: counter-probe — purgeGroupContentLocal did run (the pinboard packet is gone)");
+
+  await aufbau();
+  const { BOUND_GROUP_ROOM_PREFIX } = await import("../src/app/lib/room-id.ts");
+  const { followGroupMove } = await import("../src/app/lib/group-move.ts");
+  const NEU = `${BOUND_GROUP_ROOM_PREFIX}2373c${"0".repeat(20)}`;
+  followGroupMove(G1, NEU);
+  await warte();
+  ok(!members.loadGroupMeta(G1) && !!members.loadGroupMeta(NEU), "6b: counter-probe — the move ran (meta now under the new ID only)");
+  const alt = await zaehle(G1), neu = await zaehle(NEU);
+  for (const k of PAAR) ok(alt[k] + neu[k] === 1, `6b: move → ${k} still waits (old ${alt[k]}, new ${neu[k]})`);
+  const { code } = await import("./harness/source-reader.mjs");
+  ok(/setGroupTeardownHook\(applyGroupExitFromSisterDevice\)/.test(code("src/app/lib/group-teardown.ts")),
+    "6: the deletion-note hook takes the whole exit");
 }
 
 console.log(failed ? `\n${failed} Pruefung(en) rot.` : "\nAlle Pruefungen gruen.");

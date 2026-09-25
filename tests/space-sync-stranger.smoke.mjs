@@ -488,25 +488,24 @@ console.log("\n── eine Entscheidung, drei Fälle ──");
     "Nicht-Mitglied + gelistet → Gast-Positivliste");
 }
 
-// ── 10) Gefahren: der zweite Weg läuft durch DIESELBE Funktion ──────────────
-// Der handgebaute Antwort-Pfad auf `space_sync_request` liegt in einem
-// React-Hook und lässt sich nicht einzeln importieren. Bis 2373 wurde darum nur
-// sein WORTLAUT geprüft — und ein eingeschobenes
-// `if (!forRequester) sendSpaceSync(msg.requester_id, payload)` ließ den vollen
-// Hausstand an jeden Fremden hinaus, während dieser Lauf grün blieb (1352h).
-// Jetzt wird `handleMessage` aus dem Listener geschnitten und GEFAHREN, mit den
-// echten Modulen, die er selbst importiert (`importsFor`). Gemessen wird, was
-// bei `sendSpaceSync` ankommt — und nicht, wie die Zeile davor heißt.
-// Und derselbe Zug für den EINEN Ausgang, `sendSpaceSyncTo`: ein
-// `if (!payload) return sendSpaceSync(recipientId, {})` wäre ein leerer
-// Hausstand beim Fremden, auf der Empfangsseite an mehreren Stellen ein
-// Löschbefehl.
-console.log("\n── Gefahren: zweiter Antwort-Pfad und der eine Ausgang ──");
+// ── 10) Driven: the second path runs through the SAME function ─────────────
+// The hand-built answer path for `space_sync_request` lives in a React hook and
+// cannot be imported on its own. Until 2373 only its WORDING was checked — and
+// an inserted `if (!forRequester) sendSpaceSync(msg.requester_id, payload)` let
+// the full household out to every stranger while this run stayed green
+// (1352h). Now `handleMessage` is cut out of the listener and DRIVEN, with the
+// real modules it imports itself (`importsFor`). Measured is what arrives at
+// `sendSpaceSync` — not what the line in front of it is called.
+// And the same move for the ONE exit, `sendSpaceSyncTo`: an
+// `if (!payload) return sendSpaceSync(recipientId, {})` would be an empty
+// household at the stranger — on the receiving side, in several places, a
+// delete command.
+console.log("\n── driven: second answer path and the one exit ──");
 {
   const { cut, drive, settle, importsFor } = await import("./harness/source-reader.mjs");
   const LISTENER = "src/app/hooks/use-inbox-listener.ts";
   const handler = cut(LISTENER, "handleMessage");
-  ok(!!handler.node, "Bühne: handleMessage ist aus dem Listener geschnitten");
+  ok(!!handler.node, "stage: handleMessage is cut out of the listener");
   const gesendet = [];
   const scope = {
     ...(await importsFor(LISTENER, [
@@ -536,38 +535,38 @@ console.log("\n── Gefahren: zweiter Antwort-Pfad und der eine Ausgang ──
 
   const privat = await anfrage(STRANGER, space);
   ok(privat.length === 0,
-    `gefahren: ein Fremder bekommt vom nicht gelisteten Haus NICHTS, auch nichts Leeres (${privat.length} Sendung(en))`);
+    `driven: a stranger gets NOTHING from an unlisted house, not even an empty one (${privat.length} send(s))`);
   const gelistet = await anfrage(STRANGER, listedSpace);
   ok(gelistet.length === 1 && gelistet[0].an === STRANGER && gelistet[0].nutzlast?.name === "Klasse 3b",
-    "gefahren: vom gelisteten Haus bekommt er genau eine Antwort — das Schaufenster");
+    "driven: from a listed house he gets exactly one answer — the shop window");
   ok(gelistet.length === 1 && !("timetableEntries" in gelistet[0].nutzlast) && verrät(gelistet[0].nutzlast).length === 0,
-    `gefahren: …ohne Stundenplan, Kind-Zeiten, Ferien, Vorlagen und interne Namen (verraten: ${gelistet.flatMap((g) => verrät(g.nutzlast)).join(", ") || "nichts"})`);
+    `driven: …without timetable, child times, holidays, templates and internal names (leaked: ${gelistet.flatMap((g) => verrät(g.nutzlast)).join(", ") || "nothing"})`);
   const lehrerin = await anfrage(TEACHER, space);
   ok(lehrerin.length === 1 && Array.isArray(lehrerin[0].nutzlast?.timetableEntries)
     && lehrerin[0].nutzlast.timetableEntries.some((e) => e.teacherName === "Frau Meier-Hoffmann"),
-    "Gegenprobe gefahren: ein Mitglied bekommt den vollen Hausstand — der Pfad läuft wirklich");
+    "counter-probe, driven: a member gets the full household — the path really runs");
 
   const aus = cut("src/app/lib/space-sync-send.ts", "sendSpaceSyncTo");
-  ok(!!aus.node, "Bühne: sendSpaceSyncTo ist geschnitten");
+  ok(!!aus.node, "stage: sendSpaceSyncTo is cut out");
   const ausgang = aus.node ? drive(aus.text, {
     ...(await importsFor("src/app/lib/space-sync-send.ts", ["buildSyncPayload"])),
     sendSpaceSync: (an, nutzlast) => { gesendet.push({ an, nutzlast }); return Promise.resolve(); },
   }, { strict: true }) : null;
   gesendet.length = 0;
   await ausgang?.value(STRANGER, space);
-  ok(gesendet.length === 0, `gefahren: der eine Ausgang schweigt bei \`null\`, statt leer zu senden (${gesendet.length} Sendung(en))`);
+  ok(gesendet.length === 0, `driven: the one exit stays silent on \`null\` instead of sending empty (${gesendet.length} send(s))`);
   gesendet.length = 0;
   await ausgang?.value(TEACHER, space);
   ok(gesendet.length === 1 && Array.isArray(gesendet[0].nutzlast?.timetableEntries),
-    "Gegenprobe gefahren: an ein Mitglied geht der Hausstand hinaus");
+    "counter-probe, driven: to a member the household goes out");
 }
 
 // ── 15) Quelle: kein Sende-Weg an der Entscheidung vorbei ───────────────────
 // `buildSyncPayload` gibt jetzt `SpaceSyncPayload | null` zurück. Das ist der
 // eigentliche Riegel: eine neue Sende-Stelle, die das Schweigen vergisst,
 // ÜBERSETZT NICHT. Damit das so bleibt, darf niemand den Rückgabewert direkt in
-// `sendSpaceSync` stecken — dafür gibt es `sendSpaceSyncTo`. Gelesen ohne
-// Kommentare (2373): eine erklärende Zeile ist kein Code.
+// `sendSpaceSync` stecken — dafür gibt es `sendSpaceSyncTo`.
+// 2373: read without comments — an explaining line is not code.
 console.log("\n── Quelle: ein Ausgang für den Hausstand ──");
 {
   const { code } = await import("./harness/source-reader.mjs");

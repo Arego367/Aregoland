@@ -109,6 +109,24 @@ store.set('aregoland_space_index_files', JSON.stringify([
     storageProvider: 'custom-s3', storageKey: 'key-aus-B', updatedAt: '2026-01-01T00:00:00.000Z',
   },
 ]));
+// 2373: an archived VERSION of that file (its own `fileVersion` pot), and a file
+// with an archived version in ordnerA, the member's own folder (counter-probe).
+store.set('aregoland_space_index_files', JSON.stringify([
+  ...JSON.parse(store.get('aregoland_space_index_files')),
+  {
+    spaceId: SPACE, id: 'dateiA', folderId: 'ordnerA', name: 'eigen.pdf',
+    storageProvider: 'custom-s3', storageKey: 'key-aus-A', updatedAt: '2026-01-01T00:00:00.000Z',
+  },
+]));
+const version = (id, fileId, storageKey) => ({
+  spaceId: SPACE, id, fileId, storageProvider: 'custom-s3', storageKey, mimeType: 'application/pdf',
+  sizeBytes: 4, mlsEpoch: null, folderKeyId: null, createdByDeviceId: 'devFounder',
+  createdAt: '2025-12-01T00:00:00.000Z', archivedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+});
+store.set('aregoland_space_index_versions', JSON.stringify([
+  version('verB1', 'dateiB', 'key-alt-aus-B'),
+  version('verA1', 'dateiA', 'key-alt-aus-A'),
+]));
 // Das Mitglied darf NUR in ordnerA hochladen.
 store.set('aregoland_space_room_rights', JSON.stringify([
   {
@@ -172,6 +190,16 @@ expect('Diskriminator: null NICHT', isSpaceCloudRelayMessage(null), false);
   // Datei in ordnerB gehört. Ohne den Riegel überschriebe es geheim.pdf.
   const angriff = await versuch({ von: MITGLIED, folderId: 'ordnerA', storageKey: 'key-aus-B' });
   expect('Überschreiben einer Datei aus einem fremden Ordner wird verweigert', angriff.speicher, 0);
+
+  // 2373: the same attack on an archived VERSION of that file. Until 2373 no
+  // version was in the fixture, and with the `fileVersion` loop of
+  // `resolveFoldersForStorageKeyAny` commented out the test stayed green (1352h).
+  const alt = await versuch({ von: MITGLIED, folderId: 'ordnerA', storageKey: 'key-alt-aus-B' });
+  expect('overwriting an archived version from a foreign folder is refused', alt.speicher, 0);
+  // Counter-probe: an archived version in the member's OWN folder goes through,
+  // so the refusal above is the foreign folder, not the version as such.
+  const eigen = await versuch({ von: MITGLIED, folderId: 'ordnerA', storageKey: 'key-alt-aus-A' });
+  expect('counter-probe: an archived version in the member\'s own folder reaches the store', eigen.speicher > 0, true);
 }
 
 // ── 4) Kein Brücken-Slot für den Ordner → Absage ────────────────────────────

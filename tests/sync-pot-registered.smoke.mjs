@@ -31,10 +31,23 @@
 //   • Er liest Namen, nicht Bedeutung: ein Topf, der angemeldet ist, aber die
 //     falschen Daten führt, ist hier grün.
 //
+// Read as code, not as text (2373b). Up to 2373 the registration side was a
+// regex over the raw file, so a registration that was commented out, or stood
+// behind `if (false)`, still counted as registered (measured 1352h on
+// tasks-sync.ts, pot "task_list"). Now a registration counts only when it is
+// CODE (comments blanked by `stripText`, tests/harness/source-reader.mjs) and
+// LIVE in the function it stands in (`isLive`: not behind a constant-false
+// condition, not after an unconditional return). Measured mutants, each red at
+// 'Topf "task_list" wird benutzt, aber NIRGENDS angemeldet':
+//   tasks-sync.ts  the registerSyncPot<TaskListSync>({ … }) block commented out
+//   tasks-sync.ts  `if (false)` in front of it
+//   tasks-sync.ts  `return;` in front of it, or `false &&` in front of the call
+//
 // Läuft als:  npx tsx tests/sync-pot-registered.smoke.mjs
 
 import fs from "node:fs";
 import path from "node:path";
+import { ts, stripText, parseText, findAll, isLive, calleeName } from "./harness/source-reader.mjs";
 
 const WURZEL = path.resolve(new URL("..", import.meta.url).pathname);
 const SRC = path.join(WURZEL, "src");
@@ -260,6 +273,29 @@ function anmeldeStellen(datei, s) {
   return treffer;
 }
 
+/**
+ * The text the registration side reads: the file with every comment blanked,
+ * and the callee of every registration call that does not RUN in its function
+ * (behind a constant-false condition, after an unconditional return) blanked
+ * as well — so the scan below no longer sees it as a registration. Offsets
+ * and line breaks stay those of the file.
+ */
+const ANMELDER = /^register(?:SyncPot|JsonArrayPot|SyncedValue)$/;
+const funktionsArtig = (n) => ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n)
+  || ts.isMethodDeclaration(n) || ts.isGetAccessor(n) || ts.isSetAccessor(n) || ts.isConstructorDeclaration(n);
+function lebenderCode(datei, s) {
+  if (!/\bregister(?:SyncPot|JsonArrayPot|SyncedValue)\b/.test(s)) return s;
+  const out = stripText(s, { name: datei }).split("");
+  const sf = parseText(s, datei);
+  for (const call of findAll(sf, (n) => ts.isCallExpression(n) && ANMELDER.test(calleeName(n) ?? ""))) {
+    let rahmen = call.parent;
+    while (rahmen && !funktionsArtig(rahmen) && !ts.isSourceFile(rahmen)) rahmen = rahmen.parent;
+    if (isLive(call, rahmen)) continue;
+    for (let k = call.expression.getStart(sf); k < call.expression.end; k++) if (out[k] !== "\n") out[k] = " ";
+  }
+  return out.join("");
+}
+
 // ── Beide Seiten einsammeln ──────────────────────────────────────────────────
 const angemeldet = new Set();      // Topf-Namen, die irgendwo angemeldet werden
 const benutzt = new Map();         // Topf-Name → Stellen
@@ -280,7 +316,8 @@ for (const datei of dateien) {
   // angemeldeter Topf blieb grün (73 ok, 0 Fehler), sobald irgendwo ein
   // gleichnamiges `pot:`-Feld stand. Ein Feature, das für einen anderen Zweck
   // zufällig denselben Namen wählt, hätte den echten Fehler zugedeckt.
-  for (const stelle of anmeldeStellen(datei, s)) {
+  // 2373b: only registrations that are code and run count (see lebenderCode).
+  for (const stelle of anmeldeStellen(datei, lebenderCode(datei, s))) {
     if (TS_TYPEN.has(stelle)) continue;
     const wert = aufloesen(datei, stelle);
     if (wert) angemeldet.add(wert);

@@ -27,10 +27,11 @@
 //   • Ein geglückter Abruf heilt den Zustand wieder.
 //   • Der Text-Sende-Weg reicht den frischen Schlüssel durch und setzt den Zähler
 //     zurück — der Regressions-Wächter für Punkt 2.
+//   • Die Übersicht nennt den gerissenen Faden vor „Wartet auf Antwort".
 //
 // Läuft als:  npx tsx tests/support-key-expiry.smoke.mjs
 
-import { readFileSync } from "node:fs";
+import { cut, drive, importsFor, settle, ts } from "./harness/source-reader.mjs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -170,43 +171,79 @@ await withFetch(
 );
 ok(!supportTicketDetached(getSupportTicket(13)), "geglückter Abruf heilt den Zustand wieder");
 
-// ── 3. Regressions-Wächter: der frische Schlüssel darf nicht verloren gehen ─────
+// ── 3. Regression guard: the fresh key must not be lost ──────────────────────
 //
-// Der Weg liegt in `SupportChatTab.onSent` und hängt an einer React-Komponente,
-// die hier nicht gerendert wird. Geprüft wird darum der Vertrag an der Aufrufstelle:
-// Der Erfolgs-Zweig von `POST /support` MUSS `data.reply_token` durchreichen. Genau
-// dort stand vor 1018l ein hartes `null` — eine Zeile, die man beim Lesen überfliegt
-// und deren Wirkung („Antworten kommen nie wieder an") erst 30 Tage später auffällt.
-console.log("\nRegressions-Wächter: frischer Schlüssel beim bestehenden Anliegen");
-const chatSrc = readFileSync(new URL("../src/app/components/SupportChatTab.tsx", import.meta.url), "utf8");
+// The path lives in `SupportChatTab.handleSendSupport` and hangs on a React
+// component that is not rendered here. So the handler itself is cut out of the
+// screen and DRIVEN (2373b): an existing thread whose key ran out (misses at the
+// limit) is written to, `POST /support` answers with a fresh `reply_token`, and
+// what lands in the real ticket store is the measurement. Before 1018l a hard
+// `null` stood at the call site — a line one skims over, whose effect („answers
+// never arrive again") only shows 30 days later. A commented-out
+// `token: replyToken || …` or `misses: 0` changes what is stored, so it is seen.
+console.log("\nRegression guard: fresh key on an existing thread");
+const CHAT = "src/app/components/SupportChatTab.tsx";
+const chatReal = await importsFor(CHAT, ["getSupportTicket", "upsertSupportTicket", "supportTicketDetached"]);
+const persistCut = cut(CHAT, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+  && ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.name.getText() === "persistSupportTicket");
+const sendCut = cut(CHAT, "handleSendSupport");
+ok(!!persistCut.node && !!sendCut.node, "send handler and ticket persist found in the chat screen");
+const sendThrough = async (vorher, antwort) => {
+  store.clear();
+  saveSupportTickets([vorher]);
+  const posts = [];
+  const persist = persistCut.node ? drive(persistCut.text, { upsertSupportTicket: chatReal.upsertSupportTicket }, { name: CHAT }).value : () => {};
+  const scope = {
+    supportInput: "Noch da?", supportPendingFiles: [], identity: { deviceId: "dev-1" }, supportSending: false,
+    supportAttachTechInfo: false, supportAttachDiag: false, supportAttachSettings: false,
+    supportTicket: getSupportTicket(vorher.issueNumber),
+    i18n: { language: "de" }, t: (k) => k,
+    detectSupportPlatform: () => "Desktop", loadAlId: () => null,
+    persistSupportTicket: persist,
+    fetch: async (url, init) => { posts.push({ url, body: JSON.parse(init?.body ?? "{}") }); return antwort; },
+  };
+  if (sendCut.node) {
+    try { await drive(sendCut.text, scope, { name: CHAT }).value(); } catch (e) { posts.push({ threw: e.message }); }
+  }
+  await settle();
+  return { posts, nachher: getSupportTicket(vorher.issueNumber) };
+};
+const antwortMit = (replyToken) => ({ ok: true, status: 200, json: async () => ({ ok: true, issue_number: 20, reply_token: replyToken }) });
 
-const existingTicketCall = chatSrc.match(/if\s*\(activeTicket\)\s*\n?\s*onSent\(activeTicket\.issueNumber,\s*([^)]*)\)/);
-ok(!!existingTicketCall, "Aufrufstelle für das bestehende Anliegen gefunden");
-ok(
-  !!existingTicketCall && /reply_token/.test(existingTicketCall[1]),
-  "bestehendes Anliegen bekommt den Schlüssel aus der Server-Antwort (nicht hart `null`)",
-);
+{
+  const tot = ticket(20, { token: "t-tot", misses: SUPPORT_CHECK_MISS_LIMIT });
+  ok(supportTicketDetached(tot), "starting point: the thread counts as detached");
+  const { posts, nachher } = await sendThrough(tot, antwortMit("t-frisch"));
+  ok(posts.length === 1 && posts[0].url === "/support" && posts[0].body.issue_number === 20,
+    "counter-probe: the drive really sends on the existing thread (POST /support with its number)");
+  ok(nachher?.messages?.length === 2, `…and the own message is stored on it (${nachher?.messages?.length})`);
+  ok(nachher?.token === "t-frisch", `existing thread takes the key from the server answer, not a hard \`null\` (${nachher?.token})`);
+  ok(!!nachher && (nachher.misses ?? 0) === 0 && !supportTicketDetached(nachher),
+    `writing resets the miss counter, the hint disappears again (misses ${nachher?.misses ?? 0})`);
+}
+{
+  // Counter-probe for the `||`: a server answer without a key keeps the old one.
+  const lebend = ticket(21, { token: "t-alt" });
+  const { nachher } = await sendThrough(lebend, { ok: true, status: 200, json: async () => ({ ok: true, issue_number: 21, reply_token: null }) });
+  ok(nachher?.token === "t-alt" && nachher?.messages?.length === 2, `no key in the answer: the old key stays (${nachher?.token})`);
+}
 
-// Und der Zähler muss beim Schreiben zurückgesetzt werden — sonst bliebe der
-// Hinweis „ruht" stehen, obwohl der Faden gerade wieder steht.
-const onSentExisting = chatSrc.match(/if\s*\(activeTicket\)\s*\{\s*persistSupportTicket\(\{[\s\S]*?\}\);\s*\}/);
-ok(!!onSentExisting, "Fortschreib-Block für das bestehende Anliegen gefunden");
-ok(
-  !!onSentExisting && /misses:\s*0/.test(onSentExisting[0]),
-  "Schreiben setzt den Fehlgriff-Zähler zurück (Hinweis verschwindet wieder)",
-);
-
-// Der Übersicht-Status muss den gerissenen Faden VOR „Wartet auf Antwort" prüfen —
-// sonst zeigt die Liste weiter, es käme noch etwas.
-const listSrc = readFileSync(new URL("../src/app/components/SupportTicketsTab.tsx", import.meta.url), "utf8");
-const labelFn = listSrc.match(/const statusLabel[\s\S]*?\n\s{2}\};/);
-ok(!!labelFn, "statusLabel in der Anliegen-Übersicht gefunden");
-ok(
-  !!labelFn &&
-    labelFn[0].indexOf("supportTicketDetached") >= 0 &&
-    labelFn[0].indexOf("supportTicketDetached") < labelFn[0].indexOf("ticketsStatusWaiting"),
-  "Übersicht prüft den gerissenen Faden VOR „Wartet auf Antwort\"",
-);
+// The overview status must check the detached thread BEFORE „waiting for an
+// answer" — otherwise the list keeps saying something is still coming. Driven:
+// the real `statusLabel` of the tickets tab runs over a detached, a fresh and
+// an answered ticket.
+const LIST = "src/app/components/SupportTicketsTab.tsx";
+const labelCut = cut(LIST, "statusLabel");
+ok(!!labelCut.node, "statusLabel found in the tickets overview");
+const label = labelCut.node
+  ? drive(labelCut.text, { ...(await importsFor(LIST, ["supportTicketDetached"])), t: (k) => k }, { name: LIST }).value
+  : () => "";
+ok(label(ticket(30)) === "help.ticketsStatusWaiting", `counter-probe: a fresh thread says waiting (${label(ticket(30))})`);
+const gerissen = ticket(31, { misses: SUPPORT_CHECK_MISS_LIMIT });
+ok(label(gerissen) === "help.ticketsStatusDetached",
+  `overview shows the detached thread BEFORE „waiting for an answer" (${label(gerissen)})`);
+ok(label({ ...gerissen, messages: [...gerissen.messages, { id: "m2", from: "team", text: "x", ts: new Date().toISOString() }] }) === "help.ticketsStatusDetached",
+  "…and before „answered\"");
 
 console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);
 process.exit(fail === 0 ? 0 : 1);

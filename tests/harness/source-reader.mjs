@@ -496,7 +496,7 @@ export function topConst(path, name) {
       while (ts.isAsExpression(e) || ts.isSatisfiesExpression?.(e) || ts.isParenthesizedExpression(e)) e = e.expression;
       const js = ts.transpileModule(`(${e.getText(sf)})`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
       // eslint-disable-next-line no-new-func
-      return new Function(`return ${js.replace(/;\s*$/, "")}`)();
+      return new Function(`return ${js.replace(/^"use strict";\s*/, "").replace(/;\s*$/, "")}`)();
     }
   }
   throw new Error(`topConst: no top-level const ${name} in ${path}`);

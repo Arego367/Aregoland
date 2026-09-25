@@ -12,8 +12,11 @@
 // ist; das Gerät holt sie beim Verbinden. Der Test sichert ab:
 //   • Wartende Antwort → die Anfrage gilt weiter als offen (sonst führe der
 //     Mensch erneut an, statt hereinzukommen).
-//   • Die Quittung: Draht, kanonische Form, und dass sie NACH dem Anwenden
-//     läuft — davor wäre die Zusage bei einem Absturz wieder endgültig weg.
+//   • The acknowledgement: wire and canonical form, and — by DRIVING the
+//     listener's real `handleMessage` with a `join_response` frame — that it
+//     runs exactly once and AFTER applying, at every exit (approve, reject,
+//     dead house), and not at all when the house could not be stored. Before
+//     applying, a crash would lose the answer for good.
 //   • Abgeholt wird beim Verbinden, durch DENSELBEN Zweig wie eine live
 //     eintreffende Antwort — kein zweiter Weg ins Haus.
 //   • Der Server: `answered` statt Löschen, kein Klartext-Name in der Datenbank,
@@ -53,6 +56,7 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { cut, drive, spy, settle, importsFor } from "./harness/source-reader.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const src = (rel) => readFileSync(path.join(root, rel), "utf8");
@@ -254,10 +258,74 @@ ok(/fetchOwnJoinRequests\(identity\.deviceId/.test(inbox),
   "Abholen: beim Verbinden wird der eigene Stand geholt");
 ok(/handleMessage\(ws, new MessageEvent\('message', \{\s*data: JSON\.stringify\(\{\s*type: 'join_response'/.test(inbox),
   "Abholen: die Antwort läuft durch DENSELBEN Zweig wie eine live eintreffende");
-ok((inbox.match(/ackThisResponse\(\)/g) || []).length >= 3,
-  "Quittiert wird an jedem Ausgang (angenommen, abgelehnt, totes Haus)");
-ok(inbox.indexOf("removePendingRequest(msg.space_id);\n            ackThisResponse();") > -1,
-  "Quittiert wird NACH dem Anwenden, nicht davor");
+
+// ── The acknowledgement, driven: after applying, at every exit ─────────────
+//
+// Until 2373 this was two text checks (a count of `ackThisResponse()` and an
+// `indexOf` of the line after `removePendingRequest`). An extra
+// `ackThisResponse();` right after its definition — i.e. acknowledging BEFORE
+// applying, the exact 1220 bug — kept both green. Now the listener's real
+// `handleMessage` is cut out and run with a `join_response` frame; the entry
+// gate (`admitInboxMessage`) is the real one, the rest are recording spies.
+// Measured is the ORDER in which the branch touches its effects: the answer is
+// stored/settled first, the server is told last, and a house that could not be
+// stored is not acknowledged at all (the server keeps the answer, 2117).
+const LISTENER = "src/app/hooks/use-inbox-listener.ts";
+const handler = cut(LISTENER, "handleMessage");
+ok(!!handler.node, "ack drive: handleMessage is cut out of the listener (otherwise the checks below measure nothing)");
+const listenerImports = await importsFor(LISTENER, ["admitInboxMessage"]);
+const runJoinResponse = async ({ action = "approve", stored: storedOk = true, dead = false, withMark = true } = {}) => {
+  const log = [];
+  const scope = {
+    admitInboxMessage: listenerImports.admitInboxMessage,
+    identity: { deviceId: USER, displayName: "Ich", publicKeyJwk, privateKeyJwk: null },
+    loadPendingRequests: () => (withMark ? [{ space_id: "haus-q", space_name: "Q", gruender_id: "g1", sent_at: new Date().toISOString() }] : []),
+    hasSpaceJoinWish: () => false,
+    holdJoinResponse: spy("holdJoinResponse", () => {}, log),
+    isSpaceDead: () => dead,
+    lookupDirectoryName: async () => "Gruender",
+    storeApprovedSpace: spy("storeApprovedSpace", () => storedOk, log),
+    removePendingRequest: spy("removePendingRequest", () => {}, log),
+    ackJoinResponse: spy("ackJoinResponse", async () => true, log),
+    setToast: spy("setToast", () => {}, log),
+  };
+  const run = drive(handler.text, scope, { log, name: LISTENER });
+  try {
+    run.value({ send() {}, close() {} }, { data: JSON.stringify({ type: "join_response", space_id: "haus-q", action, gruender_id: "g1" }) }, undefined);
+  } catch { /* the handler catches on its own */ }
+  await settle();
+  return log.filter((e) => e.call).map((e) => e.name);
+};
+const at = (seq, name) => seq.indexOf(name);
+const count = (seq, name) => seq.filter((n) => n === name).length;
+if (handler.node) {
+  const approved = await runJoinResponse({ action: "approve" });
+  ok(count(approved, "storeApprovedSpace") === 1 && count(approved, "setToast") === 1,
+    `ack drive (counter-probe): an approved answer runs the branch and stores the house (${approved.join(" > ")})`);
+  ok(count(approved, "ackJoinResponse") === 1,
+    `the answer is acknowledged exactly once (approve: ${count(approved, "ackJoinResponse")}x)`);
+  ok(at(approved, "removePendingRequest") > at(approved, "storeApprovedSpace")
+    && at(approved, "ackJoinResponse") > at(approved, "removePendingRequest"),
+    `acknowledged AFTER applying, not before (approve: ${approved.join(" > ")})`);
+
+  const notStored = await runJoinResponse({ action: "approve", stored: false });
+  ok(count(notStored, "storeApprovedSpace") === 1 && count(notStored, "ackJoinResponse") === 0 && count(notStored, "removePendingRequest") === 0,
+    `house not stored -> no acknowledgement, the mark stays (the answer comes again) (${notStored.join(" > ")})`);
+
+  const rejected = await runJoinResponse({ action: "reject" });
+  ok(count(rejected, "ackJoinResponse") === 1 && at(rejected, "removePendingRequest") > -1
+    && at(rejected, "ackJoinResponse") > at(rejected, "removePendingRequest"),
+    `a rejection is acknowledged too, after applying (reject: ${rejected.join(" > ")})`);
+
+  const deadHouse = await runJoinResponse({ action: "approve", dead: true });
+  ok(count(deadHouse, "storeApprovedSpace") === 0 && count(deadHouse, "ackJoinResponse") === 1 && at(deadHouse, "removePendingRequest") > -1
+    && at(deadHouse, "ackJoinResponse") > at(deadHouse, "removePendingRequest"),
+    `a dead house is acknowledged after clearing the mark, and not created (dead: ${deadHouse.join(" > ")})`);
+
+  const foreign = await runJoinResponse({ action: "approve", withMark: false });
+  ok(foreign.length === 0,
+    `an answer without an own mark touches nothing and is not acknowledged (1157) (${foreign.join(" > ")})`);
+}
 
 // ── Quell-Prüfung: die Kachel (React-Baum) ──────────────────────────────────
 const screen = src("src/app/components/SpacesScreen.tsx");

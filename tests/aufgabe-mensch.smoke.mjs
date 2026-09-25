@@ -29,11 +29,13 @@
 // folds and fans out. Cem's second contact is claimed by nothing — he stays two
 // rows, and neither of his ids pulls in the other as a target.
 //
-// NOT COVERED, named: the pickers are measured through `person-picker.ts` and a
-// SOURCE check on the two modals and their three feed sites — they are React
-// components and not importable here, the same limit `termin-mensch.smoke.mjs`
-// names for `CalendarScreen`. No wire either: targets come from the door, the
-// wire is not driven.
+// NOT COVERED, named: the screens are React components and not importable
+// here, the same limit `termin-mensch.smoke.mjs` names for `CalendarScreen`.
+// Since 2373c their three feed sites are CUT out and RUN (the two
+// `{showNewX && (() => …)()}` blocks of `CalendarScreen`, the two memo bodies
+// of `DayView`), so the measured thing is the `contacts` list the modal gets;
+// only the two modals' per-person comparison is still a source check. No wire
+// either: targets come from the door, the wire is not driven.
 //
 // COUNTER-PROBE, PER HALF — measured against this build, Node v22.22.1:
 //
@@ -45,6 +47,17 @@
 //   M4 `task-status` turned to
 //      `person-devices`                     A 0 · B 0 · C 1   RED
 //   healed                                  A 0 · B 0 · C 0   green
+//
+//   2373c, 2 of 2 runs each:
+//   `(people as { rows: unknown }).rows =
+//      loadContacts();` after the fold in
+//      „Neue Aufgabe“                       A 1 · B 0 · C 0   RED
+//   `{...{ contacts: loadContacts() }}` on
+//      the „Neue Liste“ modal               A 1 · B 0 · C 0   RED
+//   `DayView` hands a modal
+//      `contactPeople.rows`                 A 1 · B 0 · C 0   RED
+//   `{...{ contacts: [] }}` after
+//      `contacts={contactPicker}` in DayView A 1 · B 0 · C 0   RED
 //
 // M1 leaves the two modal checks green, and that is right: they measure that
 // the modals compare per person, which a wrong FEED does not touch. The two
@@ -158,19 +171,69 @@ half = "A";
     "precondition: the fold itself gives Bea ONE row (measured in full in `termin-mensch`)");
 
   // The two feed sites in `CalendarScreen` („Neue Aufgabe" / „Neue Liste") and
-  // the one in `DayView` (editing) — source checks, React screens are not
-  // importable here.
-  const cal = src("app/components/CalendarScreen.tsx");
-  const taskFeed = cal.slice(cal.indexOf("{showNewTask &&"), cal.indexOf("{showNewList &&"));
-  const listFeed = cal.slice(cal.indexOf("{showNewList &&"), cal.indexOf("{showNewList &&") + 2500);
-  ok(/contactPersonRows\(\)/.test(taskFeed) && !/loadContacts\(\)\.map/.test(taskFeed),
-    "„Neue Aufgabe“ takes its rows from the person fold, not from the raw contact list");
-  ok(/contactPersonRows\(\)/.test(listFeed) && !/loadContacts\(\)\.map/.test(listFeed),
-    "„Neue Liste“ does too");
+  // the one in `DayView` (editing). React screens are not importable here, so
+  // until 2373c these were regexes over the raw file — and a line that put the
+  // raw list back after the fold (`people.rows = loadContacts()`) kept every
+  // word they asked for (measured 1352h). Now the feed code itself is CUT out
+  // of the screen and RUN: `CalendarScreen`'s two `{showNewX && (() => …)()}`
+  // blocks with the file's own `contactPersonRows`/`loadContacts` and a
+  // recording `React.createElement`, so what is measured is the `contacts`
+  // prop the modal really gets; `DayView`'s two memo bodies in their chain,
+  // plus the form check that both modals are handed that memo.
+  const { ts, cut, drive, findAll, importsFor, parse } = await import("./harness/source-reader.mjs");
+  const CAL = "src/app/components/CalendarScreen.tsx";
+  const DAY = "src/app/components/DayView.tsx";
+  const beaIds = [beaHandy.deviceId, beaPc.deviceId];
+  const perPerson = (rows, what) => {
+    const got = Array.isArray(rows) ? rows.map((c) => c?.deviceId) : null;
+    ok(!!got && got.filter((id) => beaIds.includes(id)).length === 1
+      && JSON.stringify([...got].sort()) === JSON.stringify([...ids].sort()),
+      `${what}: one row per proven person (${got ? `${got.length} rows, Bea ${got.filter((id) => beaIds.includes(id)).length}×` : "no row list"})`);
+  };
+  const react = { createElement: (type, props) => ({ type, props: props ?? {} }) };
 
-  const day = src("app/components/DayView.tsx");
-  ok(/contactPersonRows\(\)/.test(day) && !/loadContacts\(\)\.map/.test(day),
-    "`DayView` (editing an existing task or list) does too");
+  const calImports = await importsFor(CAL, ["contactPersonRows", "loadContacts"]);
+  ok(calImports.loadContacts().filter((c) => beaIds.includes(c.deviceId)).length === 2,
+    "counter-probe: the raw contact list carries Bea twice (so a raw feed is seen below)");
+  for (const [flag, what] of [["showNewTask", "„Neue Aufgabe“"], ["showNewList", "„Neue Liste“"]]) {
+    const feed = cut(CAL, (n) => ts.isArrowFunction(n) && ts.isParenthesizedExpression(n.parent)
+      && ts.isCallExpression(n.parent.parent) && ts.isBinaryExpression(n.parent.parent.parent)
+      && n.parent.parent.parent.left.getText() === flag);
+    ok(!!feed.node, `${what}: the feed block \`{${flag} && (() => …)()}\` is found`);
+    let el = null;
+    try { el = feed.node ? drive(feed.text, { React: react, ...calImports }, { name: CAL }).value() : null; } catch (e) { console.error(e); }
+    ok(!!el?.props && typeof el.props.samePerson === "function",
+      `${what}: counter-probe: the driven block renders the modal with its \`samePerson\``);
+    perPerson(el?.props?.contacts, `${what} takes its rows from the person fold, not from the raw contact list`);
+  }
+
+  const memo = (name) => cut(DAY, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent)
+    && n.parent.expression.getText() === "useMemo" && n.parent.arguments[0] === n
+    && ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.name.getText() === name);
+  const dayImports = await importsFor(DAY, ["contactPersonRows"]);
+  const peopleMemo = memo("contactPeople");
+  const pickerMemo = memo("contactPicker");
+  let dayPeople = null;
+  let dayPicker = null;
+  try {
+    dayPeople = drive(peopleMemo.text, { ...dayImports, contactsVersion: 0 }, { name: DAY }).value();
+    dayPicker = drive(pickerMemo.text, { contactPeople: dayPeople }, { name: DAY }).value();
+  } catch (e) { console.error(e); }
+  ok(!!peopleMemo.node && !!pickerMemo.node && typeof dayPeople?.samePerson === "function",
+    "`DayView`: counter-probe: both memo bodies are found and the fold runs through them");
+  perPerson(dayPicker, "`DayView` (editing an existing task or list) does too");
+  const handed = findAll(parse(DAY), (n) => (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n))
+    && /^Task(List)?EditorModal$/.test(n.tagName.getText()))
+    // The LAST attribute that can set `contacts` wins in JSX — a named one or a
+    // spread after it — so that one is read, not the first match.
+    .map((n) => {
+      const last = [...n.attributes.properties].reverse()
+        .find((a) => ts.isJsxSpreadAttribute(a) || (ts.isJsxAttribute(a) && a.name.getText() === "contacts"));
+      return last && ts.isJsxAttribute(last) ? last.initializer?.expression?.getText() : last ? `{${last.getText()}}` : undefined;
+    });
+  ok(handed.length === 2 && handed.every((x) => x === "contactPicker"),
+    `\`DayView\` hands both modals exactly that memo (${handed.join(", ") || "none"})`);
+
 
   // The modals compare the selection per person — with `===` a stored sibling id
   // would show the person as unpicked and a tap would not remove her.

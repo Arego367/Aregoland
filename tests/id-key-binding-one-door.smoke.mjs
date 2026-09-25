@@ -1,37 +1,43 @@
-// Deckblatt 1949 Schritt D — „gehört dieser Schlüssel zu dieser Kennung?" hat
-// EINE Antwort, und niemand rollt sie mehr von Hand.
+// Cover sheet 1949 step D — "does this key belong to this id?" has ONE
+// answer, and nobody rolls it by hand any more.
 //
-// DER BEFUND (1707ai → 1949a/c): Beim Verwalter standen 17 wortgleiche Zeilen
+// THE FINDING (1707ai -> 1949a/c): the guardian showed 17 identical lines
 // `[483h] guardian_delivery_ack: Schlüssel passt nicht zum Kind — verworfen`.
-// Die Quittung des Kindes kam an und wurde beim Eigentums-Nachweis verworfen.
-// Die Ursache war kein fremder Schlüssel, sondern eine SCHREIBWEISE: die Prüfung
-// verglich `deriveDeviceIdFromJwk(jwk) !== childId` Zeichen für Zeichen, während
-// eine Bestands-Kennung dieselben 12 Hash-Bytes in `AC-`-Gruppen und Großschrift
-// trägt. Die kanonische Antwort der App (`isKeySelfCertifying`) und die des
-// Servers (`deviceIdSelfCertifies`) normalisieren beide Seiten und sagen ja.
+// The child's ack arrived and was discarded at the ownership check. The cause
+// was no foreign key but a SPELLING: the check compared
+// `deriveDeviceIdFromJwk(jwk) !== childId` character by character, while a
+// legacy id carries the same 12 hash bytes in `AC-` groups and upper case. The
+// app's canonical answer (`isKeySelfCertifying`) and the server's
+// (`deviceIdSelfCertifies`) normalise both sides and say yes.
 //
-// WARUM EIN WÄCHTER UND KEIN DRITTER BOLZEN (**A20**): das war die dritte Runde
-// an derselben Räum-Mechanik. Die Bauform ändert sich damit, dass die kanonische
-// Antwort nicht nur RICHTIG, sondern der einzige Weg ist, die Frage zu stellen.
-// Ganz unmöglich machen (**S12**) geht hier nicht ehrlich: `deriveDeviceIdFromJwk`
-// muss exportiert bleiben, weil es auch AUSRECHNET, was niemand behauptet hat
-// (Konto-Anker, Gründer-Anker, Fingerabdruck-Memo) — ein Typ-Riegel gegen den
-// Vergleich fiele entweder durch (eine Marken-Zeichenkette bleibt mit `string`
-// vergleichbar) oder er zwänge jeden dieser Rechen-Aufrufer in eine Hülle. Was
-// bleibt, ist dieser Lauf: er schlägt beim BAUEN an, nicht beim Nachschauen.
+// WHY A GUARD AND NOT A THIRD BOLT (**A20**): that was the third round on the
+// same mechanics. The design changes in that the canonical answer is not only
+// RIGHT but the only way to ask the question. Making it fully impossible
+// (**S12**) is not honest here: `deriveDeviceIdFromJwk` must stay exported,
+// because it also COMPUTES what nobody claimed (account anchor, founder anchor,
+// fingerprint memo) — a type bolt against the comparison would either fail (a
+// branded string stays comparable with `string`) or force every one of those
+// computing callers into a wrapper. What remains is this run: it fires at BUILD
+// time, not on inspection.
 //
-// GEPRÜFT WIRD (rein rechnerisch, kein Browser, kein Netz):
-//   1. Die Gegenrichtung zuerst: die kanonische Antwort ist überhaupt da und
-//      wird benutzt. Ein Lauf, in dem alles erlaubt ist, wäre trivial grün.
-//   2. Kein roher Vergleich: ein Wert, der aus `deriveDeviceIdFromJwk` /
-//      `deriveDeviceId` kommt, wird nirgends in `src/` mit `===`/`!==` gegen
-//      etwas anderes gehalten — weder über eine Zwischen-Variable noch direkt
-//      im Ausdruck.
-//   3. Die Arithmetik steht einmal: die Längen-/Normalisierungs-Regel
-//      (`length === 24` neben `deviceIdHex`) steht genau in
-//      `learned-identity-keys.ts` und sonst nirgends in `src/`.
+// CHECKED (pure arithmetic, no browser, no network):
+//   1. The counter-direction first: the canonical answer exists and is used.
+//      A run in which everything is allowed would be trivially green.
+//   2. No raw comparison: a value that comes from `deriveDeviceIdFromJwk` /
+//      `deriveDeviceId` is nowhere in `src/` held with `===`/`!==` against
+//      something else — neither via an intermediate variable nor directly in
+//      the expression.
+//   3. The arithmetic stands once: the length/normalisation rule
+//      (`length === 24` beside `deviceIdHex`) stands exactly in
+//      `learned-identity-keys.ts` and nowhere else in `src/`.
+//   4. The canonical answer itself is RUN (2373c): the scan in 2 exempts its
+//      home, so a raw compare moved INTO `deviceIdSelfCertifies` /
+//      `isKeySelfCertifying` would pass 1-3. Here the real functions get a
+//      real key and its id in the legacy `AC-` upper-case spelling (the 1949
+//      case) and must say yes; a foreign key, a 48-bit id and a
+//      one-character-off id must say no.
 //
-// Lauf:  npx tsx tests/id-key-binding-one-door.smoke.mjs
+// Run:  npx tsx tests/id-key-binding-one-door.smoke.mjs
 
 import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
@@ -205,6 +211,32 @@ console.log('3) Die Längen-/Normalisierungs-Regel steht genau einmal');
         + `\n         \`deviceIdSelfCertifies\` / \`isKeySelfCertifying\` auf.`);
   }
   console.log(`   ${traeger.length} Trägerzeile(n), davon ${fremd.length} außerhalb der Heimat.`);
+}
+
+// ── 4) The canonical answer itself, run on a real key ───────────────────────
+// Sections 1-3 read source and exempt HEIMAT; this one drives it. A raw
+// `derived === claimed` inside the home keeps every line above green and
+// discards exactly the acks 1949 lost — the legacy spelling below is that ack.
+console.log('4) The canonical answer, run: same bytes in another spelling count');
+{
+  const { isKeySelfCertifying, deviceIdSelfCertifies } = await import('../src/app/lib/learned-identity-keys.ts');
+  const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
+  const own = (await exportKeyPairAsJWK(await generateIdentityKeyPair())).publicKeyJwk;
+  const foreign = (await exportKeyPairAsJWK(await generateIdentityKeyPair())).publicKeyJwk;
+  const id = await deriveDeviceIdFromJwk(own);
+  const legacy = 'AC-' + id.toUpperCase().match(/.{1,4}/g).join('-');
+  const offByOne = id.slice(0, -1) + (id.endsWith('0') ? '1' : '0');
+  const expect = (got, want, what) => { if (got !== want) melde(`${HEIMAT}: ${what} — got ${got}, expected ${want}`); };
+  expect(/^[0-9a-f]{24}$/.test(id), true, 'counter-probe: the derived id is 24 lower-case hex (the stage is real)');
+  expect(await isKeySelfCertifying(id, own), true, 'isKeySelfCertifying(own id, own key)');
+  expect(await isKeySelfCertifying(legacy, own), true, `isKeySelfCertifying("${legacy}", own key) — same bytes, legacy spelling (1949)`);
+  expect(deviceIdSelfCertifies(id, legacy), true, 'deviceIdSelfCertifies(derived, legacy spelling)');
+  expect(deviceIdSelfCertifies(legacy, id), true, 'deviceIdSelfCertifies(legacy spelling, canonical)');
+  expect(await isKeySelfCertifying(id, foreign), false, 'isKeySelfCertifying(own id, FOREIGN key)');
+  expect(await isKeySelfCertifying(offByOne, own), false, 'isKeySelfCertifying(id one character off, own key)');
+  expect(await isKeySelfCertifying(id.slice(0, 12), own), false, 'isKeySelfCertifying(48-bit id, own key) — switched off (374)');
+  expect(deviceIdSelfCertifies(id, id.slice(0, 12)), false, 'deviceIdSelfCertifies(derived, 48-bit claim)');
+  console.log(`   id ${id} / ${legacy} checked.`);
 }
 
 if (fehler > 0) {

@@ -669,19 +669,102 @@ localStorage.removeItem('aregoland_cloud_backup_scope');
   expect('unlesbarer Merker gilt als leer', loadCloudBackupStatus(broken).trouble, null);
 }
 
-// ── 1772: Der Zeitgeber liest das Ergebnis, statt es wegzuwerfen ─────────────
+// ── 1772: The timer reads the result instead of throwing it away ─────────────
 //
-// Am Quelltext gehalten: `runOnce` hängt an `defaultCloudBackupDeps()` und an
-// Timern, die ein Lauf hier nicht treiben kann. Gehalten wird genau die Stelle,
-// an der es kaputt war — das weggeworfene Ergebnis und das stumme `catch`.
+// Until 2373 this was held on the source text only, and a `return;` at the top
+// of `noteRun` — no run ever recorded, no trouble hint ever shown — stayed
+// green (1352h). `runOnce` hangs on `defaultCloudBackupDeps()` and on timers,
+// so it is not called through the module: `runOnce` and `noteRun` are cut out
+// of the scheduler and DRIVEN. `runCloudBackup` hands back a result the test
+// chooses; the status recorder, the trouble rule and the told-stamp are the
+// real ones the scheduler imports (`importsFor`), writing to the real default
+// store. Measured is what the status store holds afterwards and whether the
+// toast was raised — not how the lines are worded. The clock is handed in as
+// `Date`, so the hint's age rule is met without waiting.
 {
-  const fs = await import('node:fs');
-  const src = fs.readFileSync(new URL('../src/app/lib/cloud-backup-scheduler.ts', import.meta.url), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  const body = src.slice(src.indexOf('async function runOnce'), src.indexOf('function schedule'));
-  ok('Zeitgeber: das Ergebnis des Laufs wird festgehalten', /const result = await runCloudBackup\(defaultCloudBackupDeps\(\), \{ auto: true \}\);\s*noteRun\(result\);/.test(body));
-  ok('Zeitgeber: kein stummes catch mehr — ein geworfener Lauf wird festgehalten', /catch \(err\) \{\s*noteRun\(\{ thrown: err \}\);/.test(body) && !/catch \{/.test(body));
-  ok('Zeitgeber: der Merker wird geschrieben und der Hinweis geprüft', /recordCloudBackupRun\(run, now\)/.test(src) && /shouldTellCloudBackupTrouble\(status, now\)/.test(src));
+  const { cut, drive, spy, importsFor } = await import('./harness/source-reader.mjs');
+  const { loadCloudBackupStatus, TROUBLE_RUNS_BEFORE_TELLING, TROUBLE_AGE_BEFORE_TELLING_MS } =
+    await import('../src/app/lib/cloud-backup-status.ts');
+  const SCHED = 'src/app/lib/cloud-backup-scheduler.ts';
+  const noteCut = cut(SCHED, 'noteRun');
+  const runCut = cut(SCHED, 'runOnce');
+  ok('stage: noteRun and runOnce are cut out of the scheduler', !!noteCut.node && !!runCut.node);
+  const log = [];
+  let clock = Date.parse('2026-07-01T08:00:00Z');
+  const net = { onLine: true };
+  const noteScope = {
+    ...(await importsFor(SCHED, ['recordCloudBackupRun', 'shouldTellCloudBackupTrouble', 'markCloudBackupTroubleTold'])),
+    showAppToast: spy('showAppToast', () => {}, log),
+    i18n: { t: (k) => k },
+    Date: { now: () => clock },
+    navigator: net,
+  };
+  const noteRun = noteCut.node ? drive(noteCut.text, noteScope, { strict: true, name: SCHED }).value : () => {};
+  let next = null;
+  const runScope = {
+    running: false,
+    isCloudBackupEnabled: () => true,
+    shouldDeferAutoUpload: () => false,
+    defaultCloudBackupDeps: () => ({}),
+    runCloudBackup: spy('runCloudBackup', async () => { if (next instanceof Error) throw next; return next; }, log),
+    noteRun,
+    window: { dispatchEvent: () => true },
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+  };
+  const runOnce = runCut.node ? drive(runCut.text, runScope, { strict: true, name: SCHED }).value : async () => {};
+  const toasts = () => log.filter((e) => e.name === 'showAppToast' && e.call).length;
+  const result = (over = {}) => ({ ran: true, uploaded: [], failed: [], deferred: 0, binary: { uploaded: 0 }, ...over });
+  const dead = result({ failed: [{ category: 'account', error: 'backup_transfer_network: Failed to fetch' }] });
+  const H = 60 * 60 * 1000;
+
+  // A complete run first: the counter-probe that the driven path writes at all.
+  next = result({ uploaded: ['people'] });
+  await runOnce();
+  ok('counter-probe driven: the timer ran the engine as an automatic run',
+    log.some((e) => e.name === 'runCloudBackup' && e.call && e.args[1]?.auto === true));
+  ok('driven: a complete run is recorded as "last complete"', loadCloudBackupStatus().lastCompleteAt === clock);
+
+  // Case A: a dead access, run after run.
+  const since = clock + H;
+  for (let i = 0; i < TROUBLE_RUNS_BEFORE_TELLING; i++) {
+    clock = since + i * 5 * 60 * 1000;
+    next = dead;
+    await runOnce();
+  }
+  const s = loadCloudBackupStatus();
+  ok(`driven: failed runs are recorded, not dropped (${s.trouble?.runs ?? 0} of ${TROUBLE_RUNS_BEFORE_TELLING} in the store)`,
+    s.trouble?.outcome === 'failed' && s.trouble?.runs === TROUBLE_RUNS_BEFORE_TELLING && s.trouble?.since === since);
+  ok('driven: enough runs but not yet long enough → no toast', toasts() === 0);
+  clock = since + TROUBLE_AGE_BEFORE_TELLING_MS;
+  next = dead;
+  await runOnce();
+  ok('driven: proven trouble (runs AND age) raises the toast once', toasts() === 1);
+  ok('driven: …and the told-stamp is written', loadCloudBackupStatus().toldAt === clock);
+  clock += H;
+  await runOnce();
+  ok('driven: right after that, not again', toasts() === 1);
+
+  // A thrown run is a failure, not silence.
+  next = new Error('boom');
+  clock += H;
+  const before = loadCloudBackupStatus().trouble?.runs ?? 0;
+  await runOnce();
+  ok('driven: a thrown run is recorded as a failure (no silent catch)',
+    loadCloudBackupStatus().trouble?.runs === before + 1 && loadCloudBackupStatus().trouble?.cause === 'other');
+
+  // Offline: a failure is not recorded, a complete run still is.
+  net.onLine = false;
+  next = dead;
+  clock += H;
+  const offBefore = loadCloudBackupStatus().trouble?.runs;
+  await runOnce();
+  ok('driven: offline, a failed run is not counted as trouble', loadCloudBackupStatus().trouble?.runs === offBefore);
+  next = result();
+  clock += H;
+  await runOnce();
+  const healed = loadCloudBackupStatus();
+  ok('driven: offline, a complete run is still recorded and heals', healed.trouble === null && healed.lastCompleteAt === clock);
+  net.onLine = true;
 }
 
 __clearBackupBinarySources();

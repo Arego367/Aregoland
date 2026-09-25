@@ -38,8 +38,8 @@ const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8'
  * falsch. Zeichenketten bleiben stehen: sie sind hier der gemessene Gegenstand
  * (Meldungstexte, Nachrichten-Typen).
  */
-// 2373: gelesen wie der Übersetzer liest, nicht per Regex — ein `//` in einer
-// URL ist kein Kommentar, ein `/* … */` in einer Zeichenkette auch nicht.
+// 2373: read the way the compiler reads, not by regex — a `//` in a URL is no
+// comment, and neither is a `/* … */` inside a string.
 const nurCode = (t) => stripText(t);
 
 // ── localStorage-Attrappe, BEVOR die App-Module geladen werden ───────────────
@@ -213,15 +213,15 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
     `die Abfuhr zeigt WORTGLEICH die Meldung des abgeschalteten Schalters (${gemeinsam.join(', ') || 'keine gemeinsame Stelle'})`);
 }
 
-// ── 4g. Gefahren: der ECHTE Worker-Zweig mit dem ECHTEN Gate (2373) ──────────
-// Alles in 3 und 4 liest den Worker als Text. Das hielt nicht: ein `return true;`
-// vor der letzten Zeile von `isCallRoomAllowed` ließ jeden Raum klingeln, der
-// Wortlaut blieb stehen, und dieser Lauf blieb grün (1352h). Darum wird der
-// `push`-Zuhörer aus `src/sw.ts` GESCHNITTEN und GEFAHREN: mit dem echten
-// `isCallRoomAllowed` über das echte `openNpDB`/`saveCallContacts` auf einer
-// nachgebauten IndexedDB, gespiegelt mit der echten Nutzlast
-// (`computeCallContactsPayload`). Gemessen wird, was hinausgeht: eine
-// Anruf-Meldung und ein `push-call` an die Seite — oder die stille Meldung.
+// ── 4g. Driven: the REAL worker branch with the REAL gate (2373) ────────────
+// Everything in 3 and 4 reads the worker as text. That did not hold: a
+// `return true;` in front of the last line of `isCallRoomAllowed` let every
+// room ring, the wording stayed, and this run stayed green (1352h). So the
+// `push` listener is CUT out of `src/sw.ts` and DRIVEN: with the real
+// `isCallRoomAllowed` over the real `openNpDB`/`saveCallContacts` on a
+// rebuilt IndexedDB, mirrored with the real payload
+// (`computeCallContactsPayload`). Measured is what goes out: a call
+// notification and a `push-call` to the page — or the quiet notice.
 {
   const R = await import('./harness/source-reader.mjs');
   const { makeIndexedDB } = await import('./harness/fake-indexeddb.mjs');
@@ -229,7 +229,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const konst = Object.fromEntries(['NP_DB_NAME', 'NP_STORE', 'CALL_CONTACTS_STORE_KEY'].map((n) => [n, R.topConst(SW, n)]));
   const bauen = (name, scope) => {
     const c = R.cut(SW, name);
-    ok(!!c.node, `Bühne: ${name} aus dem Worker geschnitten`);
+    ok(!!c.node, `stage: ${name} cut out of the worker`);
     return c.node ? R.drive(c.text, scope, { strict: true, name: SW }).value : null;
   };
   let idb = makeIndexedDB();
@@ -241,7 +241,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const zuhoerer = R.cut(SW, (n) => R.ts.isCallExpression(n) && R.calleeText(n) === 'self.addEventListener'
     && R.ts.isStringLiteral(n.arguments[0]) && n.arguments[0].text === 'push');
   const fn = zuhoerer.node?.arguments[1];
-  ok(!!fn, 'Bühne: der push-Zuhörer des Workers ist geschnitten');
+  ok(!!fn, 'stage: the worker\'s push listener is cut out');
   const raus = [];
   const workerScope = {
     isCallRoomAllowed,
@@ -272,19 +272,19 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   welt();
   await saveCallContacts(JSON.parse(computeCallContactsPayload()));
   const freund = await klingel(ERLAUBT);
-  ok(freund.klingelt && freund.zurSeite, 'gefahren: der Kontakt klingelt, und die Seite wird angestoßen');
+  ok(freund.klingelt && freund.zurSeite, 'driven: the contact rings, and the page is poked');
   const fremd = await klingel(FREMDRAUM);
-  ok(!fremd.klingelt, 'gefahren: der Fremde bekommt KEINE Anruf-Meldung');
-  ok(!fremd.zurSeite, 'gefahren: …und die Seite zieht keine Leitung zu ihm hoch (kein push-call)');
-  ok(fremd.still, 'gefahren: …sichtbar ist nur die stille Meldung (userVisibleOnly)');
-  ok(!(await klingel('')).klingelt, 'gefahren: ein leerer Raum klingelt nicht');
+  ok(!fremd.klingelt, 'driven: the stranger gets NO call notification');
+  ok(!fremd.zurSeite, 'driven: …and the page raises no line to him (no push-call)');
+  ok(fremd.still, 'driven: …all that is visible is the quiet notice (userVisibleOnly)');
+  ok(!(await klingel('')).klingelt, 'driven: an empty room does not ring');
 
   welt({ fsk: { level: 16, verified: true, method: 'eudi' } });
   await saveCallContacts(JSON.parse(computeCallContactsPayload()));
-  ok((await klingel(FREMDRAUM)).klingelt, 'gefahren: wer sich für Fremde geöffnet hat, bei dem klingelt der Fremde');
+  ok((await klingel(FREMDRAUM)).klingelt, 'driven: whoever opened up for strangers, the stranger rings there');
 
   idb = makeIndexedDB();
-  ok((await klingel(FREMDRAUM)).klingelt, 'gefahren: nie gespiegelt → Fail-Open wie die native Hülle (dokumentiert am Gate)');
+  ok((await klingel(FREMDRAUM)).klingelt, 'driven: never mirrored → fail-open like the native shell (documented at the gate)');
 }
 
 // ── 5. In der App: beide Wege zur Leitung sind gegated ──────────────────────

@@ -15,11 +15,22 @@
 //   4) Zusammensetzen: erst wenn ALLE Stücke 0..last da sind, geht es weiter —
 //      bei einer Lücke passiert nichts (die Gegenseite bekommt keine Antwort,
 //      statt eine halbe Datei zu schreiben). Reihenfolge ist egal.
-//   5) Die Stückgröße muss in einen Frame der Geräte-Mesh passen.
 //
-// NICHT hier: die Anfrager-Seite (`uploadToDesktopCloud` & Co.) — sie hängt an
-// Zeitabläufen und am echten Mesh-Versand. Was sie tut, ist die Kehrseite von
-// (3)+(4) und steht im Modul direkt daneben.
+// Since 2373 (English, as the blocks below are):
+//   4b) The completeness bolt is measured on the WRITTEN BYTES. Until 2373 every
+//       write failed (no PC shell), so the test never saw what would have been
+//       written: a gap filled with nothing (`if (!c) { st.chunks.set(i, new
+//       Uint8Array(0)); continue; }`) wrote the half file as soon as the last
+//       chunk arrived and stayed green (1352h). Now the shell's write command is
+//       answered by an in-memory disk, and the check reads that disk.
+//   5) The chunk size is measured on the frames the REAL requester sends,
+//       against the mesh frame limit read from `device-sync-mesh.ts` — no longer
+//       two numbers typed into this file.
+//   6) The requester side (`uploadToDesktopCloud` → `askOwnDevices`) is DRIVEN:
+//       the first ACCEPT wins, a reject that comes first does not; the losers get
+//       a cancel, the bytes go to the winner only, and a result from a loser is
+//       ignored. Until 2373 this side was never run, and commenting out
+//       `if (msg.op !== 'accept') return;` stayed green (1352h).
 //
 // 1257q: Bis hierher baute dieser Test Stück-Planung, Gewinner-Auswahl,
 // Geräte-Bindung und Absender-Regeln im Testfile NACH und prüfte damit nur
@@ -56,7 +67,20 @@ globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) 
 // keine native (Android-)Huelle. Das ist Umgebung — wir stellen sie, damit der
 // echte Riegel ueberhaupt laeuft. Ohne diese Zeile ist jede Antwort ein
 // pauschales „nicht zustaendig" und der Test pruefte nichts.
-globalThis.__TAURI_INTERNALS__ = { invoke: async () => { throw new Error('kein echter PC'); } };
+//
+// 2373: while `platte` (an in-memory disk) is set, the shell's write command is
+// answered and recorded there, so a check can read what was really written.
+let platte = null;
+globalThis.__TAURI_INTERNALS__ = {
+  invoke: async (cmd, args) => {
+    if (platte && cmd === 'desktop_write_chunk') {
+      const prev = args.append ? (platte.get(args.storageKey) ?? Buffer.alloc(0)) : Buffer.alloc(0);
+      platte.set(args.storageKey, Buffer.concat([prev, Buffer.from(args.dataB64, 'base64')]));
+      return undefined;
+    }
+    throw new Error('kein echter PC');
+  },
+};
 
 let failed = false;
 const expect = (label, actual, expected) => {
@@ -69,6 +93,13 @@ const expect = (label, actual, expected) => {
     console.log(`OK ${label}`);
   }
 };
+
+// 2373: the module fires its write path and forgets it (`void finishInboundUpload`).
+// A throw in there is a finding, not a crash of the test: named and counted.
+process.on('unhandledRejection', (err) => {
+  console.error(`X the module's fire-and-forget path threw: ${err?.message ?? err}`);
+  failed = true;
+});
 
 const PC1 = 'pc1';       // dieses Gerät (der gebundene PC)
 const PC2 = 'pc2';       // zweiter PC desselben Kontos
@@ -224,12 +255,108 @@ const angebot = (folderId, id = neueId()) => ({
     gesendet.length, 1);
 }
 
-// ── 5) Stückgröße passt in einen Mesh-Frame ─────────────────────────────────
+// ── 4b) Completeness, measured on the written bytes ─────────────────────────
+//
+// The same arrival order as in (4) — last chunk first, then a gap — but the
+// write now succeeds, into `platte`. Whatever the module writes before the gap
+// is closed is on the disk; the file must be exactly the whole, in order.
+// `settle()` lets a premature write (fired and forgotten) run out before the
+// silence is read. Counter-probe: once complete, the file IS written and
+// reported ok — so the disk really receives the module's writes.
 {
-  const MODULE_CHUNK = 24_000;      // desktop-cloud-relay.ts
-  const MESH_FRAME_LIMIT = 48_000;  // device-sync-mesh.ts
-  const worstCase = Math.ceil(MODULE_CHUNK * 4 / 3) /* base64 */ + 512 /* Envelope + Felder */;
-  expect('Stückgröße passt in einen Mesh-Frame', worstCase < MESH_FRAME_LIMIT, true);
+  const { settle } = await import('./harness/source-reader.mjs');
+  platte = new Map();
+  const id = neueId();
+  const key = 'k-voll';
+  applyIncomingDesktopCloudRelay({ ...angebot('fTop', id), storageKey: key }, HANDY);
+  expect('4b stage: accepted', letzte()?.op, 'accept');
+  leeren();
+  const chunk = (seq, text, last) => applyIncomingDesktopCloudRelay(
+    { kind: 'desktop-cloud-relay', requestId: id, op: 'upload-chunk', seq, data: b64(text), last }, HANDY);
+  chunk(2, 'CD', true);
+  await settle(50);
+  expect('only the last chunk: nothing is written to the disk', platte.has(key), false);
+  expect('… and no answer goes out', gesendet.length, 0);
+  chunk(0, 'AB', false);
+  await settle(50);
+  expect('gap at seq 1: still nothing written', platte.has(key), false);
+  expect('… and still no answer', gesendet.length, 0);
+  chunk(1, 'xy', false);
+  await warteAufAntwort(1);
+  expect('counter-probe: complete → the module reports a successful write', letzte()?.op === 'upload-result' && letzte()?.ok, true);
+  expect('the written file is exactly the whole, in order', platte.get(key)?.toString('utf8') ?? null, 'ABxyCD');
+  expect('… answered exactly once', gesendet.length, 1);
+  platte = null;
+}
+
+// ── 5) Chunk size fits a mesh frame — on the frames the requester really sends ─
+// ── 6) Requester side: the first ACCEPT wins, not the first answer ─────────
+//
+// `uploadToDesktopCloud` is run for real. Two other own devices are known
+// (the same store `loadOwnLinkedDeviceIds` reads); the one that REJECTS
+// answers first, the other accepts. Measured: who gets the bytes, who gets
+// the cancel, whether a result from the loser settles the upload, and that
+// the winner's result does.
+{
+  // Local helper: the mesh's numeric `CHUNK_SIZE` read through the parser.
+  // (The shared `topConst` returns the "use strict" prologue for a bare
+  // numeric literal, so it is not used here.)
+  const { parse, ts } = await import('./harness/source-reader.mjs');
+  const MESH_FRAME_LIMIT = (() => {
+    for (const st of parse('src/app/lib/device-sync-mesh.ts').statements) {
+      if (!ts.isVariableStatement(st)) continue;
+      for (const d of st.declarationList.declarations) {
+        if (d.name.getText() === 'CHUNK_SIZE' && d.initializer && ts.isNumericLiteral(d.initializer)) {
+          return Number(d.initializer.text);
+        }
+      }
+    }
+    return NaN;
+  })();
+  expect('5 stage: the mesh frame limit is read from device-sync-mesh.ts', MESH_FRAME_LIMIT > 0, true);
+  const { uploadToDesktopCloud } = await import('../src/app/lib/desktop-cloud-relay.ts');
+  const ABSAGER = 'pc-absage';
+  const ZUSAGER = 'pc-zusage';
+  store.set('aregoland_device_sync_known_devices', JSON.stringify([PC1, ABSAGER, ZUSAGER]));
+  leeren();
+  const bytes = new Uint8Array(60_000).map((_, i) => i % 251);
+  let settled = null;
+  const lauf = uploadToDesktopCloud({
+    folderId: 'fTop', storageKey: 'k-anfrage', blob: new Blob([bytes]), contentType: 'application/octet-stream',
+  }).then((v) => { settled = { ok: v }; }, (e) => { settled = { err: String(e?.message ?? e) }; });
+  await warteAufAntwort(2);
+  const offers = gesendet.filter((g) => g.payload?.op === 'upload-offer');
+  expect('6 stage: the offer goes to both other own devices, not to myself',
+    offers.map((g) => g.target).sort(), [ABSAGER, ZUSAGER].sort());
+  const reqId = offers[0]?.payload?.requestId;
+  leeren();
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: reqId, op: 'reject', reason: 'unsupported' }, ABSAGER);
+  const { settle } = await import('./harness/source-reader.mjs');
+  await settle(20);
+  expect('a reject that answers first does not win: nothing is sent yet', gesendet.length, 0);
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: reqId, op: 'accept' }, ZUSAGER);
+  // Wait for the state (the last chunk out, or a cancel only), not for the clock.
+  for (const bis = Date.now() + 20000; Date.now() < bis
+    && !gesendet.some((g) => g.payload?.op === 'upload-chunk' && g.payload.last);) {
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  const chunks = gesendet.filter((g) => g.payload?.op === 'upload-chunk');
+  expect('the loser gets a cancel', gesendet.some((g) => g.target === ABSAGER && g.payload?.op === 'cancel'), true);
+  expect('the winner gets no cancel', gesendet.some((g) => g.target === ZUSAGER && g.payload?.op === 'cancel'), false);
+  expect('the bytes go to the accepting device only', chunks.length > 0 && chunks.every((g) => g.target === ZUSAGER), true);
+  const reassembled = Buffer.concat(chunks.sort((a, b) => a.payload.seq - b.payload.seq).map((g) => Buffer.from(g.payload.data, 'base64')));
+  expect('the chunks carry the whole file, the last one marked', reassembled.equals(Buffer.from(bytes)) && chunks.filter((g) => g.payload.last).length === 1, true);
+  const widest = Math.max(...chunks.map((g) => JSON.stringify({ type: 'desktop_cloud_relay', payload: g.payload, ts: new Date().toISOString() }).length));
+  expect(`every chunk frame fits a mesh frame with 512 left for the envelope (${widest} + 512 < ${MESH_FRAME_LIMIT})`,
+    chunks.length > 1 && widest + 512 < MESH_FRAME_LIMIT, true);
+
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: reqId, op: 'upload-result', ok: true, storage_key: 'vom-verlierer' }, ABSAGER);
+  await settle(20);
+  expect('a result from the loser does not settle the upload', settled, null);
+  applyIncomingDesktopCloudRelay({ kind: 'desktop-cloud-relay', requestId: reqId, op: 'upload-result', ok: true, storage_key: 'k-anfrage' }, ZUSAGER);
+  await lauf;
+  expect('counter-probe: the winner\'s result settles it with its key', settled, { ok: { storage_key: 'k-anfrage' } });
+  store.delete('aregoland_device_sync_known_devices');
 }
 
 if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }

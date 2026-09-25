@@ -236,18 +236,125 @@ const LONE = 'MARKER-LONE\uD800end';
 }
 
 // ── 10. The wiring: order at boot, and a mirror that cannot see plaintext ────
+// Driven since 2373b. Until then this section matched main.tsx and
+// storage-mirror.ts as text, and a commented-out `return;` after
+// showVaultFailure (the app then loads over data it cannot read) stayed green.
+// Now the boot body of main.tsx, initStorageMirror and the mirror's flush are
+// cut out of their files (tests/harness/source-reader.mjs) and RUN against the
+// real vault above; what they call is the measurement. The dynamic `import()`
+// calls of the boot body are routed to a recorder (`__load`), nothing else of
+// the cut text is touched.
+// Measured mutants, each red at its own check:
+//   main.tsx  `return;` after showVaultFailure commented out        -> 10b
+//   main.tsx  `if (false)` around the failed-vault branch            -> 10b
+//   main.tsx  restoreIdbIfWiped moved behind `await import("./main-app")` -> 10a
+//   storage-mirror.ts `if (!isVaultOpen()) return;` commented out    -> 10d
+//   storage-mirror.ts `if (false && !isVaultOpen()) return;`         -> 10d
+//   storage-mirror.ts flush puts `localStorage.getItem(key)` instead of vaultRawGet -> 10e
 {
-  const main = read('src/main.tsx');
-  const iRestore = main.indexOf('await restoreLocalStorageIfWiped()');
-  const iVault = main.indexOf('await openDeviceVault()');
-  const iIdb = main.indexOf('await restoreIdbIfWiped()');
-  const iApp = main.lastIndexOf('await import("./main-app")');
-  ok(iRestore > 0 && iRestore < iVault && iVault < iIdb && iIdb < iApp, 'boot order: mirror restore → vault → IndexedDB restore → app');
-  ok(/vaultOpened\.state === "failed"[\s\S]{0,200}showVaultFailure[\s\S]{0,40}return;/.test(main), 'a failed vault stops the boot before the app loads');
-  const mirror = read('src/app/lib/native/storage-mirror.ts').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-  ok(!/Storage\.prototype|localStorage\./.test(mirror), 'the native mirror neither patches Storage nor reads localStorage');
-  ok(/onVaultRawChange\(markDirty\)/.test(mirror) && /vaultRawGet\(key\)/.test(mirror), 'the native mirror mirrors the stored form');
-  ok(/if \(!isVaultOpen\(\)\) return;/.test(mirror), 'without an open vault the mirror stays off');
+  const { cut, drive, parse, findAll, ts, importsFor, code, settle } = await import('./harness/source-reader.mjs');
+  // A top-level `const NAME = <number or string literal>`. Local on purpose:
+  // the shared `topConst` hands back the transpiler's "use strict" prologue
+  // instead of the value (measured 2373b), and the shared reader is not
+  // changed from here.
+  const literalConst = (path, name) => {
+    const d = findAll(parse(path), (n) => ts.isVariableDeclaration(n) && ts.isSourceFile(n.parent.parent.parent) && n.name.getText() === name)[0];
+    const e = d?.initializer;
+    if (e && ts.isNumericLiteral(e)) return Number(e.text.replace(/_/g, ''));
+    if (e && ts.isStringLiteral(e)) return e.text;
+    return undefined;
+  };
+
+  // 10a/b: the boot body of main.tsx, driven.
+  const MAIN = 'src/main.tsx';
+  const boot = findAll(parse(MAIN), (n) => ts.isArrowFunction(n) && ts.isParenthesizedExpression(n.parent)
+    && ts.isCallExpression(n.parent.parent) && ts.isVoidExpression(n.parent.parent.parent))[0];
+  ok(!!boot, 'stage: the boot body of main.tsx is cut out');
+  const bootRun = async (vaultResult) => {
+    const steps = [];
+    const scope = {
+      demoRequested: false,
+      restoreLocalStorageIfWiped: async () => { steps.push('restore-local'); },
+      openDeviceVault: async () => { steps.push('vault'); return vaultResult; },
+      restoreIdbIfWiped: async () => { steps.push('restore-idb'); },
+      __load: async (spec) => {
+        steps.push(`load ${spec}`);
+        return spec.endsWith('boot-failure') ? { showVaultFailure: (reason) => steps.push(`failure ${reason}`) } : {};
+      },
+    };
+    const text = boot ? boot.getText().replace(/\bimport\(/g, '__load(') : 'async () => {}';
+    await drive(text, scope, { strict: true, name: MAIN }).value();
+    return steps;
+  };
+  const opened = await bootRun({ state: 'open' });
+  ok(opened.join(' > ') === 'restore-local > vault > restore-idb > load ./main-app',
+    `10a boot order: mirror restore → vault → IndexedDB restore → app (${opened.join(' > ')})`);
+  const failed = await bootRun({ state: 'failed', reason: 'header_tampered' });
+  ok(failed.includes('failure header_tampered'),
+    `10b counter-probe: a failed vault reaches showVaultFailure with its reason (${failed.join(' > ')})`);
+  ok(!failed.includes('load ./main-app') && !failed.includes('restore-idb'),
+    `10b a failed vault stops the boot before the app loads (${failed.join(' > ')})`);
+
+  // 10c-e: the native mirror.
+  const MIRROR = 'src/app/lib/native/storage-mirror.ts';
+  const mirrorCode = code(MIRROR);
+  ok(!/Storage\.prototype|localStorage\./.test(mirrorCode), '10c the native mirror neither patches Storage nor reads localStorage');
+
+  const init = cut(MIRROR, 'initStorageMirror');
+  ok(!!init.node, 'stage: initStorageMirror is cut out');
+  const initRun = () => {
+    const heard = [];
+    const markDirty = () => {};
+    const scope = {
+      installed: false,
+      silenced: false,
+      window: {},
+      isAppStorageAvailable: () => true,
+      isVaultOpen: vaultMod.isVaultOpen,
+      onVaultRawChange: (fn) => { heard.push(fn); return () => {}; },
+      markDirty,
+      setTimeout: () => 0,
+      FULL_SWEEP_DELAY_MS: literalConst(MIRROR, 'FULL_SWEEP_DELAY_MS'),
+      fullSweep: async () => {},
+    };
+    drive(init.text, scope, { strict: true, name: MIRROR }).value();
+    return { heard, markDirty, installed: scope.installed };
+  };
+  device();
+  const closed = initRun();
+  ok(closed.heard.length === 0 && closed.installed === false, `10d without an open vault the mirror stays off (${closed.heard.length} listener(s))`);
+  await openDeviceVault();
+  const live = initRun();
+  ok(live.heard.length === 1 && live.heard[0] === live.markDirty && live.installed === true,
+    '10d counter-probe: with an open vault the mirror listens to the raw change (onVaultRawChange(markDirty))');
+
+  // 10e: what the mirror writes is the stored (sealed) form, driven through flush.
+  localStorage.setItem('aregoland_identity', 'MARKER-MIRROR-9d1');
+  const sealedKey = vaultRawKeys().find((k) => k.startsWith(VAULT_ENTRY_PREFIX));
+  const flushCut = cut(MIRROR, 'flush');
+  ok(!!flushCut.node && !!sealedKey, 'stage: flush is cut out, a sealed entry is there');
+  ok(typeof literalConst(MIRROR, 'MIRROR_PREFIX') === 'string', 'stage: the mirror prefix is read from its file');
+  const mirrorScope = {
+    ...(await importsFor(MIRROR, ['vaultRawGet', 'VAULT_ENTRY_PREFIX', 'denseToBytes'])),
+    MIRROR_PREFIX: literalConst(MIRROR, 'MIRROR_PREFIX'),
+  };
+  mirrorScope.keyToFile = drive(cut(MIRROR, 'keyToFile').text, mirrorScope, { strict: true, name: MIRROR }).value;
+  mirrorScope.storedValueToFile = drive(cut(MIRROR, 'storedValueToFile').text, mirrorScope, { strict: true, name: MIRROR }).value;
+  const put = [];
+  Object.assign(mirrorScope, {
+    flushRunning: null,
+    silenced: false,
+    dirty: new Set([sealedKey]),
+    appStoragePut: async (file, bytes) => { put.push({ file, bytes }); },
+    appStorageDelete: async () => {},
+  });
+  await drive(flushCut.text, mirrorScope, { strict: true, name: MIRROR }).value();
+  await settle();
+  ok(put.length === 1, `10e counter-probe: the driven flush writes the dirty entry (${put.length} file(s))`);
+  const onDisk = put.map((p) => `${p.file}\u0000${new TextDecoder().decode(p.bytes)}`).join('');
+  ok(put.length === 1 && !/MARKER-MIRROR|aregoland_identity/.test(onDisk),
+    '10e the native mirror mirrors the stored form: neither the value nor the real name reaches the disk');
+  closeVaultForTests();
 }
 
 console.log(`vault-local: ${pass} ok, ${fail} failed`);

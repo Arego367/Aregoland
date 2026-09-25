@@ -19,7 +19,26 @@
 //   * Das Kürzel ist nicht gesperrt → ein Haus bekäme eine tote Adresse.
 //
 // Lauf: npx tsx tests/nutzungsbedingungen-seite.smoke.mjs
-import { readFileSync } from 'fs';
+//
+// WHAT THE SEAMS MEASURE (2373b). Sections 4-6 used to match raw file text, so
+// a commented-out plugin line or slug entry, or one broken nginx block next to
+// an intact one, kept them green (1352h). Now:
+//   * 4 nginx: both configs are read the way nginx reads them (`#` comments
+//     gone, blocks parsed); EACH of the two `location =` blocks must sit in
+//     the HTTPS server block and carry its own `try_files`.
+//   * 5 slugs: the two sets are EVALUATED from server.js, and the admin-path
+//     check `urlSlugSperre` is cut out and driven with them.
+//   * 6 build: the real `vite.config.ts` is imported; the plugin must be in
+//     its plugin array before the public-page dev plugin, and its
+//     `closeBundle` must really write the page into an output folder.
+// Measured mutants (2373b, each red twice): `// nutzungsbedingungenSeitePlugin(),`
+// -> 6; the SHADOWED_URL_SLUGS line `'al-id-regeln', 'nutzungsbedingungen',`
+// commented -> 5; `// 'nutzungsbedingungen',` in RESERVED_URL_SLUGS -> 5;
+// only the first nginx block's `try_files` bent to another file -> 4.
+import { readFileSync, mkdtempSync, rmSync, existsSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { ts, parse, code, cut, drive } from './harness/source-reader.mjs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { SEITEN_PFAD, QUELL_DATEI, seiteBauen, zeileFormatieren } from '../scripts/nutzungsbedingungen-seite.ts';
@@ -38,6 +57,67 @@ function ok(bedingung, label) {
   console.error(`  FAIL: ${label}`);
   failed = true;
 }
+// Reads an nginx config the way nginx does: `#` up to the end of the line is a
+// comment (outside quotes), `{` / `}` open and close a block, `;` ends a
+// directive. Returns the top block: { kopf: [], direktiven: [[…words]], kinder: [block] }.
+// Local to this test (2373b); the shared reader only knows TS/JS.
+function nginxLesen(text) {
+  const tokens = [];
+  let wort = '';
+  const schiebe = () => { if (wort) { tokens.push(wort); wort = ''; } };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'") {
+      const ende = text.indexOf(c, i + 1);
+      wort += text.slice(i + 1, ende);
+      i = ende;
+    } else if (c === '#') {
+      schiebe();
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (/\s/.test(c)) schiebe();
+    else if (c === '{' || c === '}' || c === ';') { schiebe(); tokens.push(c); }
+    else wort += c;
+  }
+  schiebe();
+  const wurzel = { kopf: [], direktiven: [], kinder: [] };
+  const stapel = [wurzel];
+  let satz = [];
+  for (const tok of tokens) {
+    const oben = stapel[stapel.length - 1];
+    if (tok === ';') { oben.direktiven.push(satz); satz = []; }
+    else if (tok === '{') { const b = { kopf: satz, direktiven: [], kinder: [] }; oben.kinder.push(b); stapel.push(b); satz = []; }
+    else if (tok === '}') { stapel.pop(); satz = []; }
+    else satz.push(tok);
+  }
+  return wurzel;
+}
+// The HTTPS server block that serves `host` (by its server_name).
+const nginxServer = (wurzel, host) => wurzel.kinder.find((b) => b.kopf[0] === 'server'
+  && b.direktiven.some((d) => d[0] === 'listen' && d.includes('ssl'))
+  && b.direktiven.some((d) => d[0] === 'server_name' && d.includes(host)));
+// The exact-match location `= <pfad>` directly inside `block`.
+const nginxOrt = (block, pfad) => block?.kinder.find((b) => b.kopf.join(' ') === `location = ${pfad}`);
+const hatDirektive = (block, ...woerter) => !!block?.direktiven.some((d) => d.join(' ') === woerter.join(' '));
+
+// The value of a top-level `const NAME = <expression>` in a file, evaluated on
+// its own (a `new Set([...])` or a regex literal). Local stand-in for the
+// reader's `topConst`, which returns the `"use strict"` prologue the
+// transpiler puts in front instead of the value (2373b).
+function konstante(path, name) {
+  const sf = parse(path);
+  for (const s of sf.statements) {
+    if (!ts.isVariableStatement(s)) continue;
+    for (const d of s.declarationList.declarations) {
+      if (d.name.getText(sf) !== name || !d.initializer) continue;
+      const js = ts.transpileModule(`(${d.initializer.getText(sf)})`, {
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+      }).outputText.replace(/^"use strict";\s*/, '').replace(/^export \{\};\s*/m, '').replace(/;\s*$/, '');
+      return new Function(`return ${js}`)();
+    }
+  }
+  throw new Error(`no top-level const ${name} in ${path}`);
+}
+
 function wirft(fn, label) {
   let geworfen = false;
   try { fn(); } catch { geworfen = true; }
@@ -103,31 +183,60 @@ try {
 
   // ── 4) nginx liefert den Pfad aus — Hauptseite und Haus-Adressen. ─────────
   console.log('4) nginx');
-  for (const datei of ['deploy/nginx/aregoland.conf', 'deploy/space-domains/seite.conf.vorlage']) {
-    const conf = lies(datei);
-    ok(conf.includes(`location = /${SEITEN_PFAD} {`) && conf.includes(`location = /${SEITEN_PFAD}/ {`),
-      `4 ${datei}: location mit und ohne Schrägstrich`);
-    ok(conf.includes(`try_files /${SEITEN_PFAD}.html =404`), `4 ${datei}: try_files auf die erzeugte Datei`);
+  // Read as nginx reads it: a `#`-commented line is gone, and EACH of the two
+  // blocks is asked on its own (one intact block no longer covers a broken one).
+  for (const [datei, host] of [['deploy/nginx/aregoland.conf', 'aregoland.eu'], ['deploy/space-domains/seite.conf.vorlage', '__DOMAIN__']]) {
+    const server = nginxServer(nginxLesen(lies(datei)), host);
+    ok(!!server, `4 ${datei}: the HTTPS server block of ${host} is found`);
+    for (const pfad of [`/${SEITEN_PFAD}`, `/${SEITEN_PFAD}/`]) {
+      const ort = nginxOrt(server, pfad);
+      ok(!!ort, `4 ${datei}: location = ${pfad} in that server block`);
+      ok(hatDirektive(ort, 'try_files', `/${SEITEN_PFAD}.html`, '=404'),
+        `4 ${datei}: location = ${pfad} has try_files on the generated file`);
+    }
   }
 
-  // ── 5) Das Kürzel ist als Haus-Adresse gesperrt. ──────────────────────────
-  console.log('5) Haus-Kürzel gesperrt');
-  const server = lies('signaling-server/server.js');
-  for (const liste of ['RESERVED_URL_SLUGS', 'SHADOWED_URL_SLUGS']) {
-    const ab = server.slice(server.indexOf(`const ${liste}`));
-    ok(ab.slice(0, ab.indexOf(']);')).includes(`'${SEITEN_PFAD}'`), `5 in ${liste}`);
+  // ── 5) The slug is locked as a house address. ─────────────────────────────
+  // The sets are EVALUATED from server.js (a commented-out entry is not in
+  // them); the admin path's check is driven with them.
+  console.log('5) House slug locked');
+  const SERVER = 'signaling-server/server.js';
+  const SHADOWED = konstante(SERVER, 'SHADOWED_URL_SLUGS');
+  for (const [liste, menge] of [['RESERVED_URL_SLUGS', konstante(SERVER, 'RESERVED_URL_SLUGS')], ['SHADOWED_URL_SLUGS', SHADOWED]]) {
+    ok(menge instanceof Set && menge.has(SEITEN_PFAD), `5 in ${liste} (evaluated set)`);
   }
+  const sperre = drive(cut(SERVER, 'urlSlugSperre').text, {
+    SLUG_FORMAT_RE: konstante(SERVER, 'SLUG_FORMAT_RE'),
+    SHADOWED_URL_SLUGS: SHADOWED,
+  }, { strict: true }).value;
+  ok(sperre(SEITEN_PFAD) === 'reserved', `5 the admin path refuses '${SEITEN_PFAD}' (urlSlugSperre -> reserved)`);
+  ok(sperre('mein-haus-42') === null, '5 counter-probe: a free slug passes urlSlugSperre');
 
-  // ── 6) Der Bau legt die Seite ab, und die Haus-Seiten verweisen darauf. ───
-  console.log('6) Bau und Verweis');
-  const vite = lies('vite.config.ts');
-  const listeAb = vite.indexOf('\n  plugins: [');
-  const liste = vite.slice(listeAb, vite.indexOf('\n  ],', listeAb));
-  ok(liste.includes('nutzungsbedingungenSeitePlugin()'), '6 das Plugin ist registriert');
-  ok(liste.indexOf('nutzungsbedingungenSeitePlugin()') < liste.indexOf('oeffentlicheSeiteDevPlugin()'),
-    '6 und steht VOR oeffentlicheSeiteDevPlugin');
-  ok(lies('src/app/components/PublicSpace.tsx').includes(`href: '/${SEITEN_PFAD}'`),
-    '6 die öffentliche Haus-Seite verweist auf die Bedingungen');
+  // ── 6) The build writes the page, and the house pages link to it. ─────────
+  // The real vite.config.ts, not its text (no `globalThis.__dirname`: see
+  // tests/i18n-lazy-locales.smoke.mjs).
+  console.log('6) Build and link');
+  const konfig = await (await import('../vite.config.ts')).default({ command: 'build', mode: 'production' });
+  const plugins = konfig.plugins.flat(3).filter(Boolean);
+  const namen = plugins.map((p) => p.name);
+  const hier = namen.indexOf('aregoland-nutzungsbedingungen-seite');
+  ok(namen.includes('aregoland-public-page-dev'), '6 counter-probe: the plugin array of vite.config.ts is read');
+  ok(hier !== -1, '6 the plugin is registered in vite.config.ts');
+  ok(hier !== -1 && hier < namen.indexOf('aregoland-public-page-dev'), '6 and stands BEFORE oeffentlicheSeiteDevPlugin');
+  if (hier !== -1) {
+    const ziel = mkdtempSync(join(tmpdir(), 'nutzungsbedingungen-'));
+    try {
+      plugins[hier].configResolved({ root: ziel, build: { outDir: 'dist' } });
+      await plugins[hier].closeBundle();
+      const datei = join(ziel, 'dist', `${SEITEN_PFAD}.html`);
+      ok(existsSync(datei) && readFileSync(datei, 'utf-8') === seite,
+        `6 closeBundle writes ${SEITEN_PFAD}.html with the generated page`);
+    } finally {
+      rmSync(ziel, { recursive: true, force: true });
+    }
+  }
+  ok(code('src/app/components/PublicSpace.tsx').includes(`href: '/${SEITEN_PFAD}'`),
+    '6 the public house page links to the terms (comments stripped)');
 } catch (e) {
   console.error('FAIL (Ausnahme):', e.message);
   failed = true;

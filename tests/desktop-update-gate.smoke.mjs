@@ -13,8 +13,18 @@
 // falsch begründet.
 //
 // Läuft als:  npx tsx tests/desktop-update-gate.smoke.mjs
+//
+// WHAT IS DRIVEN, NOT READ (2373b). Section 1 used to match the body of
+// `isDesktopShell` as text, so a `return isTauri();` put in front of the
+// real line kept the wording and the test green (1352h). Now the function is
+// cut out of desktop-updater.ts and driven with `isTauri` / `isNativeShell`
+// under the test's control: the Android shell (Tauri AND native) must get
+// `false`, the PC shell `true`, the browser `false`. Measured mutants (each
+// red twice): `return isTauri();` prepended, `const isNativeShell = () =>
+// false;` shadowed inside it, `!isNativeShell()` behind `true ||` -> 1.
 
 import { readFileSync } from 'fs';
+import { cut, drive } from './harness/source-reader.mjs';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -23,18 +33,27 @@ function ok(cond, msg) {
 }
 
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
-const updater = read('src/app/lib/desktop-updater.ts');
 const libRs = read('desktop/src-tauri/src/lib.rs');
 const settings = read('src/app/components/settings/AppSettingsTab.tsx');
 
 // ── 1. Die Schranke schließt die native Hülle aus ────────────────────────────
+// Driven, not matched: the real function, with the two shells it has to tell
+// apart handed in by the test.
 {
-  const m = /export function isDesktopShell\(\)[^{]*\{([\s\S]*?)\n\}/.exec(updater);
-  ok(!!m, 'isDesktopShell gefunden');
-  const body = m ? m[1] : '';
-  ok(/isTauri\(\)/.test(body), 'isDesktopShell prüft weiterhin auf Tauri');
-  ok(/!\s*isNativeShell\(\)/.test(body),
-    'isDesktopShell schließt die native (Android-)Hülle ausdrücklich aus');
+  const fn = cut('src/app/lib/desktop-updater.ts', 'isDesktopShell');
+  ok(!!fn.text, 'isDesktopShell gefunden');
+  if (fn.text) {
+    const huelle = { tauri: false, nativ: false };
+    const isDesktopShell = drive(fn.text, {
+      isTauri: () => huelle.tauri,
+      isNativeShell: () => huelle.nativ,
+    }, { strict: true }).value;
+    const fall = (tauri, nativ) => { huelle.tauri = tauri; huelle.nativ = nativ; return isDesktopShell(); };
+    ok(fall(true, false) === true, 'counter-probe: in the PC shell (Tauri, not native) isDesktopShell is true — the updater card shows');
+    ok(fall(false, false) === false, 'isDesktopShell still asks for Tauri: in the browser it is false');
+    ok(fall(true, true) === false,
+      'isDesktopShell excludes the native (Android) shell: Tauri AND native -> false, no updater card on the phone');
+  }
 }
 
 // ── 2. Die Annahme dahinter: Android hat keinen Updater ─────────────────────

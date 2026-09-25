@@ -78,6 +78,15 @@
 //
 // Laeuft als:  npx tsx tests/pairing-account-key-proof.smoke.mjs
 
+// 2373c, in addition to the list above:
+//   9b. The REAL binding sites, not `couple()`: every contact literal that
+//       spreads `provenAccountAnchor(x)` is cut out of its module and evaluated
+//       with a forged payload; it must carry no anchor (and, as counter-probe,
+//       it does carry Anna's with her honest payload). Measured 2 of 2 red each:
+//       `...p,` spliced in before or after the proven spread (2 checks), the
+//       stored object widened to `{ ...contact, ...p }` (1 check), the proven
+//       spread commented out or put behind `false ? … : p` (site count).
+
 const store = new Map();
 globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -375,6 +384,64 @@ addContactRequest({
     .split("\n").filter(Boolean).map((l) => `${f}:${l}`));
   ok(raw.length === 0, `kein handgesetzter Anker in den Anlege-Modulen (gefunden: ${raw.length})`);
   if (raw.length !== 0) console.error(raw.join("\n"));
+}
+
+// ── 9b. Every real binding site, driven with a forged payload (2373c) ────────
+// Section 9 only greps for a hand-written `accountKeyJwk:` field, and `couple()`
+// above is this test's own copy of the pairing step. So a raw anchor that comes
+// in by SPREAD at a real site (`...p, ...(await provenAccountAnchor(p))`) passed
+// both: the grep sees no field, and the copy is not the site (measured 1352h).
+// Here every contact object literal that spreads `provenAccountAnchor(x)` in
+// the contact-writing modules is cut out of its file and EVALUATED, with the
+// real `provenAccountAnchor` and `x` = a forged payload (Anna's anchor, with
+// and without Mallory's self-made certificate). What the literal builds must
+// carry no anchor. The counter-probe: the same literal with Anna's honest
+// payload does carry her anchor — so the spread is evaluated, not skipped.
+{
+  const { ts, parse, findAll, calleeName, drive, spy } = await import("./harness/source-reader.mjs");
+  const { execSync } = await import("node:child_process");
+  const writers = execSync("grep -rl 'saveContact(' src/ --include=*.ts --include=*.tsx || true", { encoding: "utf8" })
+    .trim().split("\n").filter((f) => f && f !== "src/app/auth/contacts.ts");
+  const unwrap = (e) => { while (e && (ts.isParenthesizedExpression(e) || ts.isAwaitExpression(e))) e = e.expression; return e; };
+  const anchorSpread = (lit) => lit.properties.find((pr) => ts.isSpreadAssignment(pr)
+    && ts.isCallExpression(unwrap(pr.expression)) && calleeName(unwrap(pr.expression)) === "provenAccountAnchor");
+  // Does the literal end up in `saveContact` — directly, or through the const it is assigned to?
+  const reachesSave = (lit) => {
+    const p = lit.parent;
+    if (ts.isCallExpression(p) && calleeName(p) === "saveContact" && p.arguments[0] === lit) return true;
+    if (ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) {
+      let fn = p.parent;
+      while (fn && !ts.isFunctionLike(fn)) fn = fn.parent;
+      return findAll(fn ?? p.getSourceFile(), (n) => ts.isCallExpression(n) && calleeName(n) === "saveContact"
+        && n.arguments[0] && ts.isIdentifier(n.arguments[0]) && n.arguments[0].text === p.name.text).length > 0;
+    }
+    return false;
+  };
+  const sites = writers.flatMap((f) => findAll(parse(f), (n) => ts.isObjectLiteralExpression(n) && !!anchorSpread(n))
+    .map((lit) => ({ f, lit, arg: unwrap(anchorSpread(lit).expression).arguments[0] })));
+  ok(sites.length >= 7, `Counter-probe: the binding sites are found (${sites.length}, expected at least 7)`);
+  const forgedNoProof = { ...mallyShare, accountKeyJwk: annaShare1.accountKeyJwk, accountKeyCert: undefined, accountKeySignature: undefined };
+  const forgedSelfCert = { ...mallyShare, accountKeyJwk: annaShare1.accountKeyJwk, accountKeyCert: forgedCert, accountKeySignature: forgedBinding };
+  for (const { f, lit, arg } of sites) {
+    const where = `${f}:${lit.getSourceFile().getLineAndCharacterOfPosition(lit.getStart()).line + 1}`;
+    ok(reachesSave(lit), `${where}: the literal with the anchor spread is what saveContact stores`);
+    if (!arg || !ts.isIdentifier(arg)) { ok(false, `${where}: provenAccountAnchor is handed a plain payload name`); continue; }
+    const log = [];
+    const run = (payload) => drive(`async () => (${lit.getText()})`, {
+      [arg.text]: payload,
+      provenAccountAnchor: spy("provenAccountAnchor", provenAccountAnchor, log),
+    }, { log, name: f }).value();
+    const honest = await run(annaShare1);
+    ok(honest.accountKeyJwk && JSON.stringify(honest.accountKeyJwk) === JSON.stringify(annaShare1.accountKeyJwk)
+      && log.some((e) => e.call && e.name === "provenAccountAnchor"),
+       `${where}: counter-probe: the honest payload binds Anna's anchor through this literal`);
+    const noProof = await run(forgedNoProof);
+    const selfCert = await run(forgedSelfCert);
+    ok(!noProof.accountKeyJwk && !noProof.accountKeyCert,
+       `${where}: foreign anchor without proofs → the stored contact carries no anchor`);
+    ok(!selfCert.accountKeyJwk && !selfCert.accountKeyCert,
+       `${where}: foreign anchor with a self-made certificate → the stored contact carries no anchor`);
+  }
 }
 
 console.log(`\n${failed === 0 ? "alle Pruefungen gruen" : `${failed} Fehler`}`);

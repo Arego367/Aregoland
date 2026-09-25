@@ -188,23 +188,64 @@ function rotateFresh() {
   ok(!store.has(PREV), 'und der Speicher ist im selben Zug abgeräumt');
 }
 
-// ── 7c. Die Benutzungs-Stelle fragt VOR dem Entschlüsseln und lässt das Feld fallen
-// Die Zeilen oben messen die Entscheidung. Ob der Abgleich sie auch an der Stelle
-// stellt, an der er den Schlüssel BENUTZT, ist eine Frage an den Quelltext — der
-// Umweg über eine laufende Abgleich-Instanz bräuchte Mesh und WebRTC und misst
-// dann nicht mehr diese Zeile. Darum hier ausdrücklich GELESEN, nicht gefahren,
-// und eng geprüft: im Vorgänger-Zweig steht die Frist-Frage VOR `decryptEvent`,
-// und der Nein-Zweig zieht das Feld.
+// ── 7c. The use site asks BEFORE decrypting and drops the field ────────────
+// The lines above measure the decision. Whether the sync also asks it where it
+// USES the key was, until 2373c, read as source text: the question stood before
+// `decryptEvent(this.prevKey` and `this.dropPrevKey()` stood in the no-branch.
+// A no-branch that decrypted with the expired key anyway before dropping it
+// (`event = await decryptEvent(this.prevKey, …); if (!event) this.dropPrevKey();`)
+// kept all of that wording and stayed green (measured 1352h).
+//
+// Now the real frame handler `handleIncomingFrame` is CUT out of
+// `device-sync.ts` and DRIVEN — no mesh, no WebRTC: its own
+// `getPrevAccountSecret` (the real one, over this test's store), its own
+// `dropPrevKey`, and a stand-in `decryptEvent` that opens an envelope only with
+// the key it was sealed with. A sibling envelope sealed with the PREVIOUS
+// secret must reach the handlers while the grace stands (counter-probe), and
+// must NOT once it has expired — in the same session, the field dropped.
 {
-  const sync = read('src/app/lib/device-sync.ts');
-  const zweig = sync.slice(sync.indexOf('if (!event && this.prevKey)'));
-  const block = zweig.slice(0, zweig.indexOf('if (!event) {'));
-  ok(!!block && block.length < 600, 'der Vorgänger-Zweig ist gefunden und abgegrenzt');
-  const fristFrage = block.indexOf('getPrevAccountSecret()');
-  const entschluesseln = block.indexOf('decryptEvent(this.prevKey');
-  ok(fristFrage >= 0, 'der Zweig fragt die Gnadenfrist ab');
-  ok(fristFrage < entschluesseln, 'und zwar VOR dem Entschlüsseln, nicht danach');
-  ok(block.includes('this.dropPrevKey()'), 'ist sie vorbei, fällt auch das Feld — nicht nur der Speicher');
+  const { cut, drive, importsFor, topConst } = await import('./harness/source-reader.mjs');
+  const SYNC = 'src/app/lib/device-sync.ts';
+  const frame = cut(SYNC, 'handleIncomingFrame');
+  const drop = cut(SYNC, 'dropPrevKey');
+  ok(!!frame.node && !!drop.node, 'the frame handler and `dropPrevKey` are found in device-sync.ts');
+  const echt = await importsFor(SYNC, ['getPrevAccountSecret']);
+  const NEU = { key: 'NEU' };
+  const ALT = { key: 'ALT' };
+  const decryptEvent = async (key, _iv, ciphertext) => (ciphertext === `sealed:${key?.key}` ? { type: 'probe' } : null);
+  const handler = frame.node
+    ? drive(frame.text, { ...echt, decryptEvent, SEEN_LIMIT: topConst(SYNC, 'SEEN_LIMIT') }, { name: SYNC }).value
+    : null;
+  const dropPrevKey = drop.node ? drive(drop.text, {}, { name: SYNC }).value : null;
+  const sync = () => {
+    const self = {
+      key: NEU, prevKey: ALT, ownDeviceId: 'AC-EIGEN', seen: new Set(), received: [], failures: 0,
+      rememberDevice() {}, markInitialSnapshotReceived() {}, sendAck() {}, noteDecryptSuccess() {},
+      noteDecryptFailure() { this.failures++; },
+      dropPrevKey,
+    };
+    self.handlers = [(ev) => self.received.push(ev)];
+    return self;
+  };
+  let n = 0;
+  const envelopeFromSibling = () => JSON.stringify({ id: `e-${++n}`, iv: 'iv', ciphertext: 'sealed:ALT', sender: 'AC-GESCHWISTER' });
+  const run = async (self) => { try { await handler?.call(self, envelopeFromSibling(), 'peer-1'); } catch (err) { console.error(err); } };
+
+  rotateFresh();
+  const inGrace = sync();
+  await run(inGrace);
+  ok(inGrace.received.length === 1 && inGrace.prevKey === ALT,
+     'counter-probe: within the grace, a sibling envelope under the old secret reaches the handlers (driven)');
+
+  rotateFresh();
+  const expired = sync();
+  store.set(PREV_AT, String(Date.now() - 15 * DAY));
+  await run(expired);
+  ok(expired.received.length === 0, 'grace expired in the session: the old secret opens NO envelope any more (driven)');
+  ok(expired.failures === 1, '… it counts as undecryptable, like any foreign envelope');
+  ok(expired.prevKey === null, 'and the field falls too — not only the store');
+  await run(expired);
+  ok(expired.received.length === 0, 'and the next envelope stays shut as well');
 }
 
 // ── 8. Der Bestätigungs-Text verspricht kein „sofort" mehr (S7) ──────────────

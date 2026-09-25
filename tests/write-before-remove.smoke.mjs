@@ -22,7 +22,8 @@
 //   * `switchProfile` does not put the left profile back
 //     when entering the other one fails                      → block 1c
 //   * `storeApprovedSpace` answers `true` regardless         → block 2 (behaviour)
-//   * the hook settles the join without asking `held`        → block 2 (source)
+//   * the hook settles the join without asking `held`
+//     (`if (!held) return;` commented out, 2373b)            → block 2 (hook, driven)
 //   * legacy rename removes the old key regardless           → block 3
 //   * group-event queue migration removes regardless         → block 4
 //   * support ticket: old key removed before the list lands  → block 5
@@ -30,8 +31,7 @@
 //
 // Run:  npx tsx tests/write-before-remove.smoke.mjs
 
-import { readFileSync } from "node:fs";
-import path from "node:path";
+import { cut, drive, importsFor, settle, spy, ts } from "./harness/source-reader.mjs";
 
 let failed = 0;
 const ok = (label, cond) => {
@@ -212,17 +212,58 @@ const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
   ok("2: a house already here is held without a write",
      storeApprovedSpace("s-new", () => { throw new Error("must not build"); }) === true);
 
-  // The branch sits in a React hook, so here the ORDER is checked in the source,
-  // as `space-join-hold.smoke.mjs` does for its branch: nothing is settled before
-  // `held` has been asked.
-  const hook = readFileSync(path.join(import.meta.dirname, "..", "src/app/hooks/use-inbox-listener.ts"), "utf8");
-  const approve = hook.slice(hook.indexOf("held = storeApprovedSpace(msg.space_id"));
-  const guard = approve.indexOf("if (!held) return;");
-  const settle = approve.indexOf("removePendingRequest(msg.space_id);");
-  const ack = approve.indexOf("ackThisResponse();");
-  const toast = approve.indexOf("wurde angenommen");
-  ok("2: the hook asks `held` before mark, acknowledgement and „angenommen“",
-     approve.length > 0 && guard > 0 && guard < settle && guard < ack && guard < toast);
+  // The branch sits in a React hook, so it is DRIVEN, not read (2373b): the
+  // async body that handles a join answer is cut out of `use-inbox-listener.ts`
+  // and run with the real `storeApprovedSpace` over the full device. What it
+  // settles is the measurement: on a full device the request mark stays, the
+  // server copy is not acknowledged away and no „angenommen“ is shown. A
+  // commented-out or constant-false `if (!held) return;` settles all three.
+  // Counter-probe: with room the same drive stores the house and settles it.
+  const HOOK = "src/app/hooks/use-inbox-listener.ts";
+  const body = cut(HOOK, (n) => ts.isArrowFunction(n)
+    && (n.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+    && ts.isBlock(n.body)
+    && n.body.statements.some((s) => ts.isIfStatement(s) && s.expression.getText().replace(/\s+/g, "") === "msg.action==='approve'"));
+  ok("2: precondition: the join-answer body is found in the hook", !!body.node);
+  const log = [];
+  const scope = {
+    ...(await importsFor(HOOK, ["storeApprovedSpace", "ALL_FEATURES_ON"])),
+    msg: { type: "space_join_response", action: "approve", space_id: "s-new", space_name: "Neu", gruender_id: "g-1", gruender_name: "Gina", space_description: val("text|", 600) },
+    respSealed: null,
+    identity: { deviceId: "me-1", displayName: "Ich" },
+    i18n: { t: (k) => k },
+    loadPendingRequests: () => [{ space_id: "s-new", space_name: "Neu" }],
+    isSpaceDead: () => false,
+    allowSpaceAgain: () => {},
+    notifySpacesChanged: () => {},
+    removePendingRequest: spy("removePendingRequest", () => {}, log),
+    ackThisResponse: spy("ackThisResponse", () => {}, log),
+    setToast: spy("setToast", () => {}, log),
+  };
+  const answer = async () => {
+    log.length = 0;
+    if (!body.node) return;
+    try { await drive(body.text, scope, { log, name: HOOK }).value(); } catch (e) { log.push({ name: "THREW", call: true, args: [e.message] }); }
+    await settle();
+  };
+  const settled = () => log.filter((e) => e.call && ["removePendingRequest", "ackThisResponse", "setToast", "THREW"].includes(e.name));
+
+  reset();
+  localStorage.setItem(SPACES_KEY, JSON.stringify(houses));
+  fullWith(100);
+  await answer();
+  const potFull = JSON.parse(readLocal(SPACES_KEY) ?? "[]");
+  ok(`2: the hook on a full device: mark stays, nothing acknowledged, no „angenommen“ (${settled().map((e) => e.name).join(", ") || "none"})`,
+     !!body.node && settled().length === 0 && potFull.length === 1 && potFull[0].id === "s-old");
+
+  roomy();
+  await answer();
+  const toast = log.find((e) => e.call && e.name === "setToast")?.args[0]?.text ?? "";
+  ok("2: counter-probe: with room the hook stores the house, then removes the mark, acknowledges and says „angenommen“",
+     JSON.parse(localStorage.getItem(SPACES_KEY)).some((s) => s.id === "s-new")
+     && log.some((e) => e.call && e.name === "removePendingRequest" && e.args[0] === "s-new")
+     && log.some((e) => e.call && e.name === "ackThisResponse")
+     && toast.includes("angenommen"));
 }
 
 // ── 3) Legacy key rename (runs once on import) ──────────────────────────────

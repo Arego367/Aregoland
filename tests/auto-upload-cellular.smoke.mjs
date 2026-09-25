@@ -217,6 +217,50 @@ const baseStore = () => mapStore({
   expect('und sichert das große Element', res.binary.uploaded, 1);
 }
 
+// 2e) The WIRING: the engine's real default ports carry the cellular policy.
+//     2a–2d hand in their own `deferUpload` stub, so the port the app really
+//     runs with was never exercised — a `deferUpload: () => false` behind the
+//     real one in `defaultCloudBackupDeps()` stayed green (1352h). Here the
+//     port is taken from `defaultCloudBackupDeps()` itself and driven through
+//     `runCloudBackup` on a detected cellular network; the other ports stay the
+//     test's in-memory ones. Counter-probe: the same port on Wi-Fi and with the
+//     switch on lets the run go, so the port really reads the network.
+{
+  const { defaultCloudBackupDeps } = await import('../src/app/lib/cloud-backup-engine.ts');
+  const realPort = defaultCloudBackupDeps().deferUpload;
+  ok('stage: the default ports carry a deferUpload port', typeof realPort === 'function');
+  const runWithRealPort = async () => {
+    const cloud = new Map();
+    __clearBackupBinarySources();
+    registerBackupBinarySource('diary', makeBinarySource({
+      'dm-a': { updatedAt: '2026-06-01T10:00:00Z', text: 'VIDEO-BYTES-A' },
+    }));
+    const deps = { ...depsFor(cloud, baseStore(), { defer: false }), deferUpload: realPort };
+    const res = await runCloudBackup(deps, { respectScope: false, auto: true });
+    return { res, cloud };
+  };
+
+  setConnection({ type: 'cellular' });
+  {
+    const { res, cloud } = await runWithRealPort();
+    expect('real port, cellular, switch off: the automatic run waits', res.ran, false);
+    expect('real port: the reason is cellular', res.reason, 'cellular');
+    expect('real port: nothing uploaded', cloud.size, 0);
+  }
+  setCellularAutoUploadAllowed(true);
+  {
+    const { res } = await runWithRealPort();
+    ok('counter-probe real port: with the switch on the run goes on cellular', res.ran && res.binary.uploaded === 1);
+  }
+  setCellularAutoUploadAllowed(false);
+  setConnection({ type: 'wifi' });
+  {
+    const { res } = await runWithRealPort();
+    ok('counter-probe real port: on Wi-Fi the run goes', res.ran && res.binary.uploaded === 1);
+  }
+  setConnection(null);
+}
+
 __clearBackupBinarySources();
 
 // ── 3) Nest-Auto-Aufnahme ────────────────────────────────────────────────────

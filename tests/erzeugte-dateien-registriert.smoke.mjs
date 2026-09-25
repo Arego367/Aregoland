@@ -54,10 +54,29 @@ const verwaist = [...registriert].filter(f => !getrackt.includes(f));
 ok(verwaist.length === 0,
   `jeder Eintrag zeigt auf eine wirklich getrackte Datei — verwaist: ${verwaist.join(", ") || "–"}`);
 
-// Der Gate-Text wird EINMAL gelesen und darunter je Eintrag befragt: eine Wache,
-// die nicht im Gate hängt, macht eine veraltete Fassung nirgends rot.
-const gate = readFileSync(path.join(root, "tests/core-flows-gate.sh"), "utf8");
-ok(gate.includes("core-flows-gate"), "das Gate-Skript wurde wirklich gelesen (Anker)");
+// The gate's run list is asked ONCE and queried per entry below: a guard that
+// is not in the gate turns a stale version red nowhere. Not the gate TEXT is
+// asked (2373c) — a guard commented out of the list keeps its wording there —
+// but the list itself: the `SMOKE_TESTS=( … )` definition is handed to bash,
+// and bash says which paths the array holds. Phase 1 of the gate runs exactly
+// these (`for t in "${SMOKE_TESTS[@]}"; do … npx tsx "$t"`).
+function gateSmokes() {
+  const gate = readFileSync(path.join(root, "tests/core-flows-gate.sh"), "utf8");
+  const from = gate.search(/^SMOKE_TESTS=\($/m);
+  const to = from < 0 ? -1 : gate.indexOf("\n)\n", from);
+  if (from < 0 || to < 0) return [];
+  const def = gate.slice(from, to + 3);
+  try {
+    return execFileSync("bash", ["-s"], { cwd: root, encoding: "utf8", input: `${def}\nprintf '%s\\n' "\${SMOKE_TESTS[@]}"\n` })
+      .split("\n").filter(Boolean);
+  } catch (e) {
+    console.error(`  FAIL: bash could not read the SMOKE_TESTS list (${e.message})`);
+    return [];
+  }
+}
+const gateList = gateSmokes();
+ok(gateList.length > 100 && gateList.includes("tests/erzeugte-dateien-registriert.smoke.mjs"),
+  `the gate's SMOKE_TESTS list was really read, and this run is in it (anchor, ${gateList.length} entries)`);
 
 for (const e of eintraege) {
   const name = e.erzeugnis ?? "(ohne erzeugnis)";
@@ -78,7 +97,7 @@ for (const e of eintraege) {
   const quelle = typeof e.rechnung === "string" && existsSync(path.join(root, e.rechnung))
     ? readFileSync(path.join(root, e.rechnung), "utf8") : "";
   ok(quelle.includes("--check"), `${name}: die Rechnung kennt --check`);
-  ok(typeof e.wache === "string" && gate.includes(e.wache), `${name}: die Wache ${e.wache} hängt im Deploy-Gate`);
+  ok(typeof e.wache === "string" && gateList.includes(e.wache), `${name}: the guard ${e.wache} is in the deploy gate's SMOKE_TESTS list`);
 }
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"}: ${pass} bestanden, ${fail} gefallen · ${eintraege.length} Einträge, ${getrackt.length} getrackte Erzeugnisse`);

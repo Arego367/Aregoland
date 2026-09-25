@@ -48,7 +48,7 @@
 //
 // Laeuft als:  npx tsx tests/termin-antwort-leitung.smoke.mjs
 
-import { readFileSync } from "node:fs";
+import { cut, drive, spy, settle, importsFor } from "./harness/source-reader.mjs";
 
 // ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
 const store = new Map();
@@ -201,35 +201,85 @@ seed();
      "Gegenprobe: eine GEAENDERTE Antwort wird geschrieben");
 }
 
-// ── Z7: der Handler bindet an den Kanal ──────────────────────────────────────
+// ── Z7: the handler binds to the line ────────────────────────────────────────
+// Driven, not read: the real `manager.onCalendarRsvp` callback is cut out of the
+// hook and run with the real store behind it. A line that claims someone else
+// must change nothing and get `not-yet` back; the honest line (counter-probe)
+// must be filed and get `yes` back — so the drive is seen to run the store.
 console.log("\n── Z7 ──");
 {
-  const hook = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
-  const start = hook.indexOf("manager.onCalendarRsvp(");
-  ok(start >= 0, "Vorbedingung: der Handler ist da");
-  const rest = hook.slice(start);
-  const block = rest.slice(0, rest.indexOf("\n    manager.on", 1));
-  ok(/onCalendarRsvp\(\s*\(\s*roomId\b/.test(block), "der Handler nimmt den Kanal an (nicht `_roomId`)");
-  ok(/applyReceivedRsvp\(\s*rsvp\s*,\s*getPeerIdFromRoomId\(\s*roomId\b/.test(block),
-     "…und gibt die Gegenseite DIESER Leitung weiter, nicht eine Kennung aus dem Paket");
-  ok(/return\s+applyReceivedRsvp\(/.test(block), "…und gibt das Urteil zurueck");
+  const HOOK = "src/app/hooks/use-p2p-handlers.ts";
+  const handler = cut(HOOK, { callArg: "manager.onCalendarRsvp" });
+  ok(!!handler.node, "precondition: the handler is there");
+  const real = await importsFor(HOOK, ["getPeerIdFromRoomId", "notYetFiled", "NO_IDENTITY_WHY", "applyReceivedRsvp"]);
+  const log = [];
+  let identity = { deviceId: "M1", displayName: "Ich" };
+  const scope = { ...real, loadIdentity: () => identity, applyReceivedRsvp: spy("applyReceivedRsvp", real.applyReceivedRsvp, log) };
+  const run = handler.node ? drive(handler.text, scope, { log, name: HOOK }) : null;
+  const room = (peer) => [peer, "M1"].sort().join(":");
+  const passed = () => log.filter((e) => e.name === "applyReceivedRsvp" && e.call).map((e) => e.args[1]);
+
+  seed();
+  const honest = run ? run.value(room(A1), answer(A1, "accepted")) : null;
+  ok(honest?.filed === "yes" && statusOf(A1) === "accepted",
+     `counter-probe: Anna's own line is filed and the verdict comes back (${honest?.filed}, ${statusOf(A1)})`);
+  seed(); run?.reset();
+  const forged = run ? run.value(room("E1"), answer(A1, "declined")) : null;
+  ok(statusOf(A1) === "pending", `Emil's line claiming Anna does not change Anna's entry (${statusOf(A1)})`);
+  ok(forged?.filed === "not-yet", `…and the handler returns the store's \`not-yet\` (${forged?.filed})`);
+  ok(passed().length === 1 && passed()[0] === "E1",
+     `…because the store is handed the peer of THIS line, not an id from the packet (${passed().join(", ")})`);
+  seed(); run?.reset(); identity = null;
+  const noMe = run ? run.value(room(A1), answer(A1, "accepted")) : null;
+  ok(noMe?.filed === "not-yet" && passed().length === 0 && statusOf(A1) === "pending",
+     `without an identity nothing is applied and nothing receipted (${noMe?.filed})`);
 }
 
-// ── Z8: der Absender wartet auf die Quittung ─────────────────────────────────
+// ── Z8: the sender waits for the receipt ─────────────────────────────────────
+// Driven: the real `onSendRsvp` runs against recording stand-ins for the
+// manager and the pending store. What it parks and what it sends is the
+// measurement: both carry the same receipt id, parking comes before sending,
+// and nothing else (no clearing on the own send success) is touched.
 console.log("\n── Z8 ──");
 {
-  const outbox = readFileSync(new URL("../src/app/hooks/use-calendar-sync-outbox.ts", import.meta.url), "utf8");
-  const start = outbox.indexOf("const onSendRsvp = async");
-  ok(start >= 0, "Vorbedingung: der Sende-Haken ist da");
-  const rest = outbox.slice(start);
-  const block = rest.slice(0, rest.indexOf("\n    const on", 1));
-  ok(/_ob:\s*ackId/.test(block) && /addCalendarPending\([^)]*ackId/.test(block),
-     "die Antwort traegt eine Quittungs-Kennung, und ihr Eintrag dieselbe");
-  ok(!/removeCalendarPending\(/.test(block), "der eigene Sende-Erfolg raeumt den Eintrag NICHT mehr");
+  const OUTBOX = "src/app/hooks/use-calendar-sync-outbox.ts";
+  const sender = cut(OUTBOX, "onSendRsvp");
+  ok(!!sender.node, "precondition: the send hook is there");
+  const log = [];
+  let sendResult = true;
+  const scope = {
+    ...(await importsFor(OUTBOX, ["deriveRoomId", "makeAckId"])),
+    myDeviceId: "A1-me", myName: "Anna",
+    addCalendarPending: spy("addCalendarPending", () => {}, log),
+    manager: { sendCalendarRsvp: spy("manager.sendCalendarRsvp", async () => sendResult, log) },
+    wakePeer: spy("wakePeer", () => {}, log),
+  };
+  const run = sender.node ? drive(sender.text, scope, { log, name: OUTBOX }) : null;
+  const fire = async (detail) => { run.reset(); await run.value({ detail }); await settle(); };
+  const calls = (n) => log.filter((e) => e.call && e.name === n);
+
+  if (run) await fire({ eventId: "ev-1", organizerDeviceId: "M1", status: "accepted" });
+  const parked = calls("addCalendarPending")[0]?.args;
+  const sent = calls("manager.sendCalendarRsvp")[0]?.args;
+  ok(!!sent && sent[1]?.eventId === "ev-1" && sent[1]?.status === "accepted",
+     "counter-probe: the answer is really sent (the drive runs the send path)");
+  const ackId = sent?.[1]?._ob;
+  ok(typeof ackId === "string" && ackId.length > 0, `the sent answer carries a receipt id (${ackId})`);
+  ok(!!parked && parked[1]?.ackId === ackId && parked[1]?.rsvp?._ob === ackId && parked[0] === sent?.[0],
+     "…and its pending entry, for the same room, carries the same one");
+  ok(log.findIndex((e) => e.name === "addCalendarPending" && e.call) < log.findIndex((e) => e.name === "manager.sendCalendarRsvp" && e.call),
+     "…parked BEFORE it is sent");
+  const allowed = new Set(["deriveRoomId", "makeAckId", "myDeviceId", "myName", "addCalendarPending", "manager", "wakePeer"]);
+  const extra = run ? run.touched().filter((n) => !allowed.has(n)) : ["no run"];
+  ok(extra.length === 0, `the own send success clears nothing (touched besides park/send: ${extra.join(", ") || "none"})`);
+  sendResult = false;
+  if (run) await fire({ eventId: "ev-1", organizerDeviceId: "M1", status: "declined" });
+  ok(calls("wakePeer").length === 1 && calls("addCalendarPending").length === 1,
+     "a failed send wakes the organizer and the entry stays parked");
   const zeile = DELIVERY_RULES["calendar-rsvp"];
-  ok(zeile.durability.clearedBy === "ack", `die Zeile raeumt ueber die Quittung (${zeile.durability.clearedBy})`);
+  ok(zeile.durability.clearedBy === "ack", `the row clears via the receipt (${zeile.durability.clearedBy})`);
   ok(zeile.ask.asks === "before-resend" && zeile.expiry.quietAfter !== null,
-     "…fragt vor dem Nachsenden und traegt den Deckel der quittierten Sorten");
+     "…asks before resending and carries the cap of the receipted kinds");
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Fehler`);
