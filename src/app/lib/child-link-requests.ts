@@ -264,9 +264,13 @@ export async function confirmChildLinkRequest(
     // Einmal-Teil (1357) trägt keinen und bekommt auch keinen mehr; unterschrieben
     // hat das Kind einmal, beim Scannen. Sie blieb bis zu 24 h als scheiternder
     // Knopf stehen.
+    //
+    // 1406: `account_deleted` ebenso — das Kind hat sein Konto gelöscht, die
+    // Kennung der Bitte kommt nie zurück.
     if (
       errorCode === 'link_request_spent' || errorCode === 'timestamp_expired'
       || errorCode === 'child_is_adult' || errorCode === 'link_ticket_required'
+      || errorCode === 'account_deleted'
     ) {
       removeIncomingChildLinkRequest(req.childId);
     }

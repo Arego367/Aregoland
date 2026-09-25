@@ -24972,6 +24972,22 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'self_link', message: 'Ein Gerät kann nicht sein eigener Verwalter sein' }));
         return;
       }
+      // 1406: Grabstein-Riegel, wie an den anderen Türen (WS-Anmeldung,
+      // /directory, /whoami, /eudi/register). Ohne ihn legte eine noch gültige
+      // Bitte eines inzwischen GELÖSCHTEN Kindes (`POST /account/delete`) die
+      // user_auth-Zeile neu an und meldete das Kind beim Ex-Verwalter wieder
+      // (**R6**). Ein ehrlicher Fall wird nicht mitgenommen: eine Kennung mit
+      // Grabstein kommt nie zurück — Anmeldung und /whoami weisen sie ab, das
+      // Gerät setzt sich daraufhin zurück, und eine neue Kennung entsteht nur an
+      // `/identity/id-taken` vorbei, das den Grabstein als vergeben zählt. Wer
+      // nach einer Löschung wieder verknüpft wird, trägt also eine neue Kennung
+      // und eine neue Bitte. Der Grabstein ist ohnehin öffentlich (/whoami 410),
+      // darum steht der Riegel vor den Unterschriften wie an den anderen Türen.
+      if (isDeviceIdTombstoned(child_id)) {
+        res.writeHead(410, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'account_deleted' }));
+        return;
+      }
       // Kryptografischer Nachweis, dass das KIND die Verknüpfung autorisiert hat
       // (es hat den QR des Verwalters gescannt und signiert mit seinem privaten
       // Schlüssel). Ohne diesen Nachweis könnte jeder, der eine fremde

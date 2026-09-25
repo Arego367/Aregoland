@@ -52,6 +52,11 @@ export function childLinkErrorMessage(t: Translate, status: number, code: string
     // einem Knopf, der nie mehr klappen kann (**P14**).
     case 'link_ticket_required':
       return t('qrScreen.childLinkErrTicketRequired');
+    // 1406: Das Kind hat sein Konto gelöscht, seit es gefragt hat. Endgültig —
+    // die Kennung kommt nie zurück. Auflösen kann es nur das Kind: mit seinem
+    // neuen Konto einen neuen Code scannen (**P14**).
+    case 'account_deleted':
+      return t('qrScreen.childLinkErrAccountDeleted');
     // ── 1586: Auf dem Konto sitzt schon ein Verwalter ──────────────────────────
     //
     // KEIN endgültiges Nein — darum steht keiner dieser Fälle in der Räum-Liste

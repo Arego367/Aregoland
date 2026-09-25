@@ -324,7 +324,9 @@ async function absageVomServer(code, status) {
 }
 
 const verwalterPriv = await subtle.exportKey("jwk", verwalter.priv);
-for (const code of ["link_ticket_required", "link_request_spent", "timestamp_expired", "child_is_adult"]) {
+// 1406: `account_deleted` — das Kind hat sein Konto gelöscht, die Kennung kommt
+// nie zurück.
+for (const code of ["link_ticket_required", "link_request_spent", "timestamp_expired", "child_is_adult", "account_deleted"]) {
   const { res, nochDa } = await absageVomServer(code, 400);
   ok(res.errorCode === code && !nochDa, `17 ${code} → endgültig, Bitte weggeräumt`);
 }
@@ -342,6 +344,8 @@ ok(uhrNochDa, "17 falsch gehende Uhr des Verwalters → Bitte bleibt liegen");
 const uebersetzt = (k) => k;
 ok(childLinkErrorMessage(uebersetzt, 400, "link_ticket_required") === "qrScreen.childLinkErrTicketRequired",
   "18 link_ticket_required bekommt seinen eigenen Text");
+ok(childLinkErrorMessage(uebersetzt, 410, "account_deleted") === "qrScreen.childLinkErrAccountDeleted",
+  "18 account_deleted bekommt seinen eigenen Text (1406)");
 ok(childLinkErrorMessage(uebersetzt, 400, "irgendwas_neues") === "qrScreen.childLinkErrGeneric",
   "18 ein unbekannter Code fällt weiterhin auf den generischen Satz");
 // 1357p: Die beiden Zeitstempel-Codes sehen sich ähnlich und meinen Verschiedenes

@@ -3908,6 +3908,7 @@
     "childLinkErrChildIsAdult": "Ein bestätigtes Erwachsenen-Konto kann kein Kind-Konto werden.",
     "childLinkErrSpent": "Diese Bitte gilt nicht mehr — die Verknüpfung wurde zwischendurch gelöst. Zeig deinem Kind einen neuen Code und lass es ihn noch einmal scannen.",
     "childLinkErrTicketRequired": "Diese Bitte stammt noch aus der Zeit, als ein Code beliebig oft galt — bestätigen lässt sie sich nicht mehr. Zeig deinem Kind einen neuen Code und lass es ihn noch einmal scannen.",
+    "childLinkErrAccountDeleted": "Diese Bitte gilt nicht mehr — das Konto, von dem sie kam, wurde gelöscht. Hat dein Kind ein neues Konto, zeig ihm einen neuen Code und lass es ihn scannen.",
     "childLinkErrConsentRequired": "Dieses Konto hat schon einen Verwalter, und der muss zustimmen. Er ist gefragt worden; sobald er zugestimmt hat, klappt dieselbe Bestätigung. Auflösen kann das nur er — sprich mit ihm.",
     "childLinkErrConsentInvalid": "Die Zustimmung des vorhandenen Verwalters trägt nicht. Ohne sie entsteht kein zweiter Verwalter — sprich mit ihm und lass ihn noch einmal zustimmen.",
     "childLinkDone": "Mit Verwalter verknüpft",

@@ -1,0 +1,15 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -24867,11 +24867,6 @@
+       // nach einer Löschung wieder verknüpft wird, trägt also eine neue Kennung
+       // und eine neue Bitte. Der Grabstein ist ohnehin öffentlich (/whoami 410),
+       // darum steht der Riegel vor den Unterschriften wie an den anderen Türen.
+-      if (isDeviceIdTombstoned(child_id)) {
+-        res.writeHead(410, { 'Content-Type': 'application/json' });
+-        res.end(JSON.stringify({ error: 'account_deleted' }));
+-        return;
+-      }
+       // Kryptografischer Nachweis, dass das KIND die Verknüpfung autorisiert hat
+       // (es hat den QR des Verwalters gescannt und signiert mit seinem privaten
+       // Schlüssel). Ohne diesen Nachweis könnte jeder, der eine fremde
