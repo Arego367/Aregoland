@@ -576,11 +576,38 @@ let startChunkError: Error | null = null;
  *
  * Gemessen bei der Umstellung (`74ebc221`): Hülle 453.213 Byte in 18 Dateien,
  * die grössten die zwei OpenDyslexic-Schriften (120.356 + 115.280). 0,5 MiB
- * lassen 71.075 Byte Luft — eine weitere Schrift dieser Grösse reisst sie. Wer
- * sie heben will, prüft zuerst, WAS in der Hülle gewachsen ist; die Meldung
- * nennt die Dateien.
+ * lassen 71.075 Byte Luft — eine weitere Schrift dieser Grösse geht darüber.
+ *
+ * SEIT 2457g EINE MELDE-SCHWELLE, KEINE WAND (A23), wie START_BUDGET_BYTES seit
+ * `c03d8823`. Bis dahin warf der Bau hier — und hielt damit den Deploy für alle
+ * an, obwohl eine Schrift mehr eine Produkt-Frage ist (P10), kein Code-Fehler.
+ * Jetzt geht der Bau weiter: die Rechnung (Summe, Schwelle, die Dateien) steht
+ * unter `huelle` in `start-last.json`, und AL meldet sie nach der Auslieferung
+ * zur Einordnung, zusammen mit der Start-Last. Die Zahl steigt nicht; wer sie
+ * heben will, prüft zuerst, WAS in der Hülle gewachsen ist — die Meldung nennt
+ * die Dateien.
  */
 const HUELLE_BUDGET_BYTES = 0.5 * 1024 * 1024;
+
+/** Wohin der Bau schreibt — gefüllt vom Wächter, gelesen von der Vorrats-Ausnahme (Hüllen-Rechnung). */
+let bauAusgabeOrdner: string | null = null;
+
+/**
+ * Legt die Hüllen-Rechnung zu der Start-Last in `start-last.json` (2457g).
+ *
+ * Die Vorrats-Ausnahme läuft erst, wenn das Bündel schon geschrieben ist (der
+ * `injectManifest`-Schritt liest `dist/`) — die Datei liegt also da und wird
+ * hier ergänzt. `start-last.json` steht nicht im Vorrat (globPatterns kennt kein
+ * `.json`), die nachträgliche Ergänzung verstellt also keine Revision. Fehlt die
+ * Datei (ein Bau ohne unseren Einstieg), gibt es nichts zu ergänzen.
+ */
+function huellenRechnungAblegen(huelle: { schwelle: number; bytes: number; dateien: Array<{ datei: string; bytes: number }> }) {
+  if (!bauAusgabeOrdner) return;
+  const datei = path.join(bauAusgabeOrdner, START_LAST_DATEI);
+  if (!existsSync(datei)) return;
+  const rechnung = JSON.parse(readFileSync(datei, 'utf-8'));
+  writeFileSync(datei, JSON.stringify({ ...rechnung, huelle }));
+}
 
 /**
  * Vorrats-Ausnahme: nur die Start-Stücke werden vorab eingelagert.
@@ -625,15 +652,18 @@ function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
   const mib = (n: number) => `${(n / 1024 / 1024).toFixed(2)} MiB`;
   const huelle = behalten.filter((e) => !start.has(e.url.replace(/^\/+/, '').split('?')[0]));
   const huelleBytes = huelle.reduce((s, e) => s + e.size, 0);
-  if (huelleBytes > HUELLE_BUDGET_BYTES) {
-    const gross = [...huelle].sort((a, b) => b.size - a.size).slice(0, 8);
-    throw new Error(
-      `[Vorrat] ${mib(huelleBytes)} Hülle würden vorab eingelagert — erlaubt sind ${mib(HUELLE_BUDGET_BYTES)}.\n` +
-      gross.map((e) => `    ${mib(e.size).padStart(9)}  ${e.url}`).join('\n') +
-      `\n\n  Zur Hülle zählt alles im Vorrat ausser den Start-Stücken: Seiten, Schriften, ` +
-      `Symbole, Skripte aus public/. Die Grenze steht in vite.config.ts (HUELLE_BUDGET_BYTES).`,
-    );
-  }
+  const huelleDateien = huelle
+    .map((e) => ({ datei: e.url.replace(/^\/+/, '').split('?')[0], bytes: e.size }))
+    .sort((a, b) => b.bytes - a.bytes || (a.datei < b.datei ? -1 : 1));
+  huellenRechnungAblegen({ schwelle: HUELLE_BUDGET_BYTES, bytes: huelleBytes, dateien: huelleDateien });
+  // Eine Meldung, keine Wand (2457g): der Bau geht weiter, AL meldet es nach der Auslieferung.
+  console.warn(
+    huelleBytes > HUELLE_BUDGET_BYTES
+      ? `[Vorrat] ${mib(huelleBytes)} Hülle von ${mib(HUELLE_BUDGET_BYTES)} (${huelle.length} Dateien) — ÜBER der ` +
+        `Melde-Schwelle. Der Bau geht weiter; die Rechnung steht unter \`huelle\` in ${START_LAST_DATEI}.\n` +
+        huelleDateien.slice(0, 8).map((d) => `    ${mib(d.bytes).padStart(9)}  ${d.datei}`).join('\n')
+      : `[Vorrat] ${mib(huelleBytes)} Hülle von ${mib(HUELLE_BUDGET_BYTES)} (${huelle.length} Dateien).`,
+  );
   // Rückversicherung, als MENGE und nicht als Summe: jedes Start-Stück, das der
   // Wächter gezählt hat, muss im Vorrat stehen. Fehlt eines, startet die App
   // offline nicht — egal, ob Workbox es wegen seiner Größe still fallen liess
@@ -816,6 +846,9 @@ function startPayloadGuardPlugin(): Plugin {
   return {
     name: 'aregoland-start-payload-guard',
     apply: 'build',
+    configResolved(config) {
+      bauAusgabeOrdner = path.resolve(config.root, config.build.outDir);
+    },
     async generateBundle(_options, bundle) {
       try {
         const chunks = Object.values(bundle).filter(

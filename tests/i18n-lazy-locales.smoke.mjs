@@ -45,6 +45,8 @@ const localesDir = path.join(root, "src/i18n/locales");
 
 let pass = 0, fail = 0;
 const ok = (c, n) => { c ? pass++ : (fail++, console.error(`  FAIL: ${n}`)); };
+// Eine Grösse wird berichtet, nicht geprüft (2457g, A23): sie färbt den Lauf nie rot.
+const bericht = (n) => console.log(`  REPORT: ${n}`);
 
 const lies = (rel) => readFileSync(path.join(root, rel), "utf8");
 const sprachdatei = (code) => JSON.parse(readFileSync(path.join(localesDir, `${code}.json`), "utf8"));
@@ -230,13 +232,20 @@ ok(/maximumFileSizeToCacheInBytes\s*=\s*groessteDateiImBau\(/.test(konfigCode),
   "die Schranke pro Datei kommt aus dem fertigen Bau (groessteDateiImBau)");
 ok(!/maximumFileSizeToCacheInBytes\s*:/.test(konfigCode),
   "…und nirgends steht eine gewählte Zahl dafür");
+// Die Hüllen-Schwelle ist seit 2457g eine Melde-Schwelle, keine Wand (A23):
+// ihr Wert wird hier berichtet, nicht festgenagelt — sonst stünde die Wand, die
+// der Bau abgelegt hat, eine Datei weiter wieder.
 const grenze = /const HUELLE_BUDGET_BYTES\s*=\s*([\d.]+)\s*\*\s*1024\s*\*\s*1024/.exec(konfigText);
-ok(!!grenze && Number(grenze[1]) <= 1,
-  `die Hüllen-Grenze steht auf einem Wert, an dem Wachstum auffällt (${grenze?.[1]} MiB)`);
+bericht(`Hüllen-Melde-Schwelle in vite.config.ts: ${grenze ? `${grenze[1]} MiB` : "nicht gefunden"}`);
 
 // ===== 6. Der Erst-Start-Wortschatz bleibt klein ===========================
 // Er liegt fest im Bündel und wird von JEDEM mitgeschleppt, egal welche Sprache
 // er wählt. Wächst er, wächst der Ballast für alle.
+//
+// Seit 2457g sind die zwei Grössen-Schranken (Texte je Sprache, Bytes gesamt)
+// eine MELDUNG, keine Wand (A23): wächst der Wortschatz darüber, steht es in der
+// Ausgabe dieses Laufs, und der Lauf bleibt grün. Hart bleibt, was keine Grösse
+// ist: alle 27 Sprachen, keine Lücken, alles unter `boot.`.
 //
 // 1056aa: Die Grenzen sind BEWUSST neu gesetzt, nicht gelockert. Vorher stand
 // hier „unter 1 KB, höchstens 12 Texte" — das galt, solange der Wortschatz nur
@@ -248,12 +257,14 @@ ok(!!grenze && Number(grenze[1]) <= 1,
 const bootSprachen = Object.keys(BOOT_STRINGS);
 const bootTexteJeSprache = Object.keys(BOOT_STRINGS.en ?? {});
 ok(bootSprachen.length === 27, `der Wortschatz liegt in allen 27 Sprachen vor (${bootSprachen.length})`);
-ok(bootTexteJeSprache.length > 0 && bootTexteJeSprache.length <= 8,
-  `je Sprache bleibt er klein (${bootTexteJeSprache.length} Texte)`);
+ok(bootTexteJeSprache.length > 0, `je Sprache gibt es Texte (${bootTexteJeSprache.length})`);
+bericht(`Erst-Start-Wortschatz: ${bootTexteJeSprache.length} Texte je Sprache (Melde-Schwelle 8)` +
+  (bootTexteJeSprache.length > 8 ? " — ÜBER der Melde-Schwelle" : ""));
 ok(bootSprachen.every((code) => Object.keys(BOOT_STRINGS[code]).length === bootTexteJeSprache.length),
   "…und keine Sprache hat Lücken oder Extras");
-ok(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength < 12 * 1024,
-  `…und alles zusammen unter 12 KB (${(Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength / 1024).toFixed(1)} KB)`);
+const bootBytes = Buffer.from(JSON.stringify(BOOT_STRINGS)).byteLength;
+bericht(`Erst-Start-Wortschatz: ${(bootBytes / 1024).toFixed(1)} KB gesamt (Melde-Schwelle 12 KB)` +
+  (bootBytes >= 12 * 1024 ? " — ÜBER der Melde-Schwelle" : ""));
 // Die Zusicherung von früher, unverändert: alles landet unter `boot.` und kann
 // darum von einer übersetzten Sprachdatei sauber überschrieben werden.
 const { bootTree } = await import("../src/i18n/boot-strings.ts");
