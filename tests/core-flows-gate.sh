@@ -307,17 +307,20 @@ bash tests/node-major-guard.sh
 # was ein neuer Eintrag dafuer tragen muss, steht beim Sammler direkt hinter
 # `pnpm install`.
 #
-# WAS HIER AUFGENOMMEN WIRD: Pruefungen, deren Befund schon zu Beginn feststeht
-# und die deterministisch in Sekunden fallen. Die Wachen und Selbsttests weiter
-# unten nennen als Kriterium "weder Server noch Browser, unter einer Sekunde" —
-# das ist die REGEL und bleibt es. Genau eine Pruefung bricht seit 1550b ihren
-# Wortlaut und trifft ihren Zweck: die Einordnung jeder Server-Tabelle in die
-# Art.-15-Auskunft (`account-export-scope-guard.mjs`, ganz am Ende der Phase)
-# bootet den Signaling-Server auf eine leere Wegwerf-Datenbank, ~2 s. Sie steht
-# hier, weil es fuer das Schema keine zweite Quelle gibt und weil ihr Befund
-# dreimal in Phase 1b hinter ~117 Smokes lag und dabei den Deploy fuer alle
-# angehalten hat (Begruendung samt Messung an der Aufrufstelle). Wer eine
-# weitere Ausnahme erwaegt: der Wortlaut ist die Regel, nicht die Ausnahme.
+# WHAT IS TAKEN IN HERE: checks whose finding is fixed from the start and that
+# fall deterministically within seconds. The guards and self-tests further down
+# name "neither server nor browser, under one second" as the criterion — that
+# is the RULE and stays it. Two checks break its wording and meet its purpose,
+# and both for the same reason: their finding lay behind the push in a later
+# phase three times and stopped the deploy for everybody.
+#   * the placement of every server table in the Art. 15 export
+#     (`account-export-scope-guard.mjs`, at the very end of the phase, since
+#     1550b) boots the signaling server on an empty throwaway database, ~2 s;
+#     there is no second source for the schema.
+#   * the live-region guard (`live-region-guard.smoke.mjs`, since 2355) parses
+#     every .tsx with the TypeScript compiler, ~10 s.
+# Reasoning and measurement for each stand at its call. Whoever weighs a
+# further exception: the wording is the rule, not the exception.
 #
 # STRENGE — nur Fehler blockieren, Warnungen werden geduldet: eslint exitet bei
 # Warnungen mit 0, ein --max-warnings bleibt BEWUSST weg. Der Bestand hat 152
@@ -1120,6 +1123,47 @@ ensure_native_dep signaling-server better-sqlite3 'new (require("better-sqlite3"
 # Tabelle still zu ueberspringen. Eine uebersprungene Tabelle saehe aus wie eine
 # gepruefte.
 node signaling-server/account-export-scope-guard.mjs || phase0_rot $? $LINENO
+
+# LIVE-REGION (1745d, Card 0.1.13 / 0.1.64, **R5**) — an announcement that
+#        would stay silent when it appears does not get through. A live
+#        region is only read out if it stands in the tree BEFORE its text.
+#        On the syntax tree (TypeScript compiler, not grep) the silent forms
+#        driven in the browser are sought: A mounted conditionally (also the
+#        clean building block via `&&` at the call site), C branches with a
+#        different root, E role on an expression, F `return null` beside the
+#        announcement. Announcement building blocks are found by the run
+#        ITSELF (root = LiveRegion or a fixed live role) — a new one is in
+#        without list upkeep. Exceptions stand at the place:
+#        `live-region-ok: <reason>`.
+#        CALIBRATION before it speaks about the stock: 16 rebuilt cases
+#        (B/D green, A/C/E/F red, dialog/screen not red, exception without
+#        reason red), 4 counting cases, and the ledger key must not hang on
+#        the line — otherwise it aborts. Measured once on real states:
+#        GuardianCertBanner before 1657g → C; SpaceAnchorFailureNotice
+#        (hand-built) → green; whole state f5a317a6 (before the rebuild) →
+#        175 red, among them every break driven in 1745f.
+#        WHAT IS NOT IN HERE (2238): the roleless boxes (NoticeBox/StatusCard
+#        mounted conditionally without an announcement above). Their count
+#        measures no defect, and as a cap here it stopped delivery for a
+#        ledger entry — once because the number FELL. They stand in
+#        tests/live-region-roleless.ledger.json and are checked with
+#        `--ledger` in the maintenance loop; this run only prints the count.
+# Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
+#   the wording is the claim —
+#   src/app/components/spaces/WebsiteBlockSheet.tsx:373
+#   `<InlineError>{fehler}</InlineError>` wrapped as `{fehler &&
+#   <InlineError>{fehler}</InlineError>}` (form A at a call site) -> RED `1
+#   Ansage(n), die beim Erscheinen stumm bleiben`.
+# WHY IN PHASE 0 AND NOT IN PHASE 1 (2355): until 2355 this stood among the
+#        smokes of Phase 1. Its finding is fixed by the source alone, yet
+#        Phase 1 runs only after the push — so the bolt before the push
+#        (Card 0.87) never saw it, and three times a conditionally mounted
+#        announcement reached main and stopped the deploy for every seat
+#        (#139 CalendarScreen, #141 ContactDetailModal, #152 FamilyTab — three
+#        authors, three files, each a true finding). The guard was right each
+#        time; it stood in the wrong phase. Here it holds the commit in its
+#        author's folder instead. ~10 s (TypeScript parse of every .tsx).
+node tests/live-region-guard.smoke.mjs || phase0_rot $? $LINENO
 
 # NO PIPE INTO A READER THAT QUITS EARLY (1948). `a | grep -q x` or `a | head`
 # under pipefail turns red now and then for no reason: the reader leaves, the
@@ -1996,37 +2040,6 @@ SMOKE_TESTS=(
   #   ersten 7 Tage bleiben gratis' -> red 'de.json hält P15 — Zusage in die
   #   Zukunft'.
   tests/no-price-claims.smoke.mjs
-  # LIVE-REGION (1745d, Card 0.1.13 / 0.1.64, **R5**) — an announcement that
-  #        would stay silent when it appears does not get through. A live
-  #        region is only read out if it stands in the tree BEFORE its text.
-  #        On the syntax tree (TypeScript compiler, not grep) the silent forms
-  #        driven in the browser are sought: A mounted conditionally (also the
-  #        clean building block via `&&` at the call site), C branches with a
-  #        different root, E role on an expression, F `return null` beside the
-  #        announcement. Announcement building blocks are found by the run
-  #        ITSELF (root = LiveRegion or a fixed live role) — a new one is in
-  #        without list upkeep. Exceptions stand at the place:
-  #        `live-region-ok: <reason>`.
-  #        CALIBRATION before it speaks about the stock: 16 rebuilt cases
-  #        (B/D green, A/C/E/F red, dialog/screen not red, exception without
-  #        reason red), 4 counting cases, and the ledger key must not hang on
-  #        the line — otherwise it aborts. Measured once on real states:
-  #        GuardianCertBanner before 1657g → C; SpaceAnchorFailureNotice
-  #        (hand-built) → green; whole state f5a317a6 (before the rebuild) →
-  #        175 red, among them every break driven in 1745f.
-  #        WHAT IS NOT IN HERE (2238): the roleless boxes (NoticeBox/StatusCard
-  #        mounted conditionally without an announcement above). Their count
-  #        measures no defect, and as a cap here it stopped delivery for a
-  #        ledger entry — once because the number FELL. They stand in
-  #        tests/live-region-roleless.ledger.json and are checked with
-  #        `--ledger` in the maintenance loop; this run only prints the count.
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and here
-  #   the wording is the claim —
-  #   src/app/components/spaces/WebsiteBlockSheet.tsx:373
-  #   `<InlineError>{fehler}</InlineError>` wrapped as `{fehler &&
-  #   <InlineError>{fehler}</InlineError>}` (form A at a call site) -> RED `1
-  #   Ansage(n), die beim Erscheinen stumm bleiben`.
-  tests/live-region-guard.smoke.mjs
   # ZAHLFORMEN (1023) — deutscher Einschub im fremdsprachigen Satz. i18next
   #        sucht je nach Zahl eine bestimmte Form (_one/_few/_many/_other).
   #        Unsere Texte geben nur zwei her; Deutsch und Englisch brauchen genau

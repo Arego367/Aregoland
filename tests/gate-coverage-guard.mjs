@@ -75,6 +75,7 @@ const REQUIRED_CALLS = [
   ["tests/smoke-fixed-wait-guard.mjs", "Phase 0: fixed waits in the smokes"],
   ["tests/signaling-image-vollstaendig.mjs", "Phase 0: the signaling image carries every file it needs"],
   ["signaling-server/account-export-scope-guard.mjs", "Phase 0: every table of the GDPR export is classified"],
+  ["tests/live-region-guard.smoke.mjs", "Phase 0: no announcement that stays silent on appearing — before the push (2355)"],
   ["tests/gate-transport-verdict.mjs", "Phase 2: tells a dead dev server from a finding"],
 ];
 

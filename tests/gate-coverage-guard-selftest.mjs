@@ -25,7 +25,7 @@ const SMOKES = Array.from({ length: 10 }, (_, i) => `tests/s${i}.smoke.mjs`);
 const REQUIRED = [
   "tests/gate-coverage-guard.mjs", "tests/gate-coverage-guard-selftest.mjs", "tests/fixed-wait-guard.mjs",
   "tests/smoke-fixed-wait-guard.mjs", "tests/signaling-image-vollstaendig.mjs",
-  "signaling-server/account-export-scope-guard.mjs", "tests/gate-transport-verdict.mjs",
+  "signaling-server/account-export-scope-guard.mjs", "tests/gate-transport-verdict.mjs", "tests/live-region-guard.smoke.mjs",
 ];
 const REQUIRED_CODE = REQUIRED.map((f) => `node ${f} || true`);
 
@@ -75,7 +75,7 @@ expectRun("a server smoke in a subfolder the glob misses is red", tree({}, ["sig
 expectRun("a daemon smoke in a subfolder the glob misses is red", tree({}, ["daemon/nest/z.smoke.mjs"]), { rc: 1, has: "daemon/nest/z.smoke.mjs lies in a subfolder" });
 expectRun("the guard's own call commented out is red", tree({ code: ["bash tests/w.sh || true", ...REQUIRED_CODE.map((c) => (c.includes("gate-coverage-guard.mjs") ? "# " + c : c))] }), { rc: 1, has: "no longer calls tests/gate-coverage-guard.mjs" });
 expectRun("a plain Phase-0 guard's call commented out is red", tree({ code: ["bash tests/w.sh || true", ...REQUIRED_CODE.map((c) => (c.includes("fixed-wait-guard.mjs") && !c.includes("smoke-") ? "# " + c : c))] }), { rc: 1, has: "no longer calls tests/fixed-wait-guard.mjs" });
-expectRun("the summary adds up to the file count", tree(), { rc: 0, has: "13 check files under tests/ decided = 10 Phase 1 + 1 Phase 2 + 1 called in the gate + 1 outside" });
+expectRun("the summary adds up to the file count", tree(), { rc: 0, has: "14 check files under tests/ decided = 10 Phase 1 + 1 Phase 2 + 2 called in the gate + 1 outside" });
 expectRun("an empty Phase-1 list measured nothing and is red", tree({ smoke: [] }), { rc: 1, has: "it measured nothing" });
 
 // And the REAL gate: the guard is called from a code line of it. The guard
