@@ -13,7 +13,11 @@
 // manager. The only thing that crosses between them is what this file routes:
 // the `enc` envelope of each `POST /space-sync`, handed to the addressee's
 // decrypting inbox path. Nobody builds a session by hand — if the app code does
-// not build one, nothing arrives, and the run says so.
+// not build one, nothing arrives, and the run says so. What a device does with
+// an arriving envelope is decided by the REAL inbox listener: its
+// `space_sync_enc` callback is cut out of `use-inbox-listener.ts` and driven
+// (2373c), so a branch dropped there — the answer-with-death in the dead-house
+// lock, the acknowledgement — is dropped on the wire as well.
 //
 // THE CASES:
 //   1. THE WALL. Founder and member never learned each other's bundle. The

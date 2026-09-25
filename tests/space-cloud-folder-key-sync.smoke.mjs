@@ -231,6 +231,21 @@ expect('Diskriminator: null NICHT', isCloudFolderKeyMessage(null), false);
   expect('die alte Generation bleibt erhalten (alte Dateien lesbar)',
     alle.map((g) => hex(g.folderKey.keyBytes)).sort().join('|'),
     [hex(alt.keyBytes), hex(neu.keyBytes)].sort().join('|'));
+
+  // 2373c: the OTHER arrival order too — old first, new after. With only the
+  // reversed order above, a cache that simply returns its first stored row
+  // (the sort dropped) stays green; the store's own row order decides then.
+  // Both orders together leave the choice to `setAt` alone.
+  const SPACE2 = 'sRotationInOrder';
+  const inOrder = (schluessel, blob, setAt) => ({ ...nachricht(schluessel, blob, setAt), space_id: SPACE2 });
+  const alt2 = generateFolderKey();
+  const neu2 = generateFolderKey();
+  const okAlt = await applyIncomingCloudFolderKey(inOrder(alt2, await wrapFolderKeyForRecipient(alt2, LESER_A, a.publicKeyJwk), '2026-01-01T00:00:00.000Z'), LESER_A, a.privateKeyJwk);
+  const okNeu = await applyIncomingCloudFolderKey(inOrder(neu2, await wrapFolderKeyForRecipient(neu2, LESER_A, a.publicKeyJwk), '2026-06-01T00:00:00.000Z'), LESER_A, a.privateKeyJwk);
+  expect('in-order arrival: both generations are accepted', [okAlt, okNeu], [true, true]);
+  const jetzt2 = await loadLatestFolderKey(SPACE2, 'ordner1');
+  expect('newest generation wins with in-order arrival as well',
+    jetzt2 && hex(jetzt2.keyBytes), hex(neu2.keyBytes));
 }
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');

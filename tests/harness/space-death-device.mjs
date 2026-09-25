@@ -11,6 +11,9 @@
 // `POST /space-sync` the app code makes with `@@RIG {"type":"post",...}`.
 // Everything else on stdout (app logging) is ignored by the parent.
 //
+// The inbox dispatch is not rebuilt here: `deliver` runs the listener's own
+// callback, cut out of `use-inbox-listener.ts` through the shared source reader.
+//
 // Nothing here builds a session by hand. A session exists only if the app code
 // builds one — `sendSpaceSync` → `encryptSpaceSync` → `establishSession` off a
 // learned bundle, or `decryptSpaceSync` off a PreKey message.
@@ -102,6 +105,30 @@ const {
 
 let me = null;
 
+// The listener's `space_sync_enc` callback, cut once (see `deliver`).
+const LISTENER = "src/app/hooks/use-inbox-listener.ts";
+const { ts, cut, drive, calleeName, importsFor } = await import("./source-reader.mjs");
+let dispatchCache = null;
+async function listenerDispatch() {
+  if (dispatchCache) return dispatchCache;
+  const c = cut(LISTENER, (n) => ts.isArrowFunction(n) && ts.isCallExpression(n.parent) && n.parent.arguments[0] === n
+    && calleeName(n.parent) === "then" && ts.isPropertyAccessExpression(n.parent.expression)
+    && ts.isCallExpression(n.parent.expression.expression) && calleeName(n.parent.expression.expression) === "decryptSpaceSync");
+  if (!c.node) throw new Error("the space_sync_enc callback is not found in the inbox listener");
+  const real = await importsFor(LISTENER, [
+    "isSpaceDeathMessage", "isSpaceDeathAckMessage", "applyIncomingSpaceDeath", "applyIncomingSpaceDeathAck",
+    "answerWithSpaceDeath", "isSpaceDead", "isSpaceRemovalMessage", "applyIncomingSpaceRemoval",
+    "answerWithSpaceRemoval", "currentSpaceRemoval",
+  ]);
+  // The same module instances this device runs on — otherwise the death book
+  // the listener reads would not be the one `close` wrote.
+  if (real.isSpaceDead !== isSpaceDead || real.answerWithSpaceDeath !== answerWithSpaceDeath) {
+    throw new Error("the listener's imports resolve to other module instances than the device's");
+  }
+  dispatchCache = { text: c.text, real };
+  return dispatchCache;
+}
+
 const commands = {
   /** A whole device: account key, certificate, and the app's own key manager. */
   async init() {
@@ -145,23 +172,37 @@ const commands = {
     localStorage.removeItem("aregoland_spaces"); // purgeSpaceLocally
     return true;
   },
-  /** One envelope off the wire, dispatched in the order of `use-inbox-listener.ts`. */
+  /**
+   * One envelope off the wire, dispatched by the REAL inbox listener (2373c).
+   * The callback the listener hands to `decryptSpaceSync(msg.enc, myId).then`
+   * is cut out of `use-inbox-listener.ts` and run on the decrypted payload,
+   * with the listener's own imports behind spies. What it called decides the
+   * result, so a branch removed from the listener (e.g. the answer-with-death
+   * in the dead-house lock) changes what this device does on the wire.
+   */
   async deliver({ enc, space_id }) {
     const payload = await decryptSpaceSync(enc, me.deviceId);
     if (!payload) return "undecryptable";
-    const sender = enc.sender_device_id;
-    if (isSpaceDeathMessage(payload)) {
-      const died = await applyIncomingSpaceDeath(payload, space_id, me.deviceId, sender);
-      return died ? "death-learned" : "death-known";
-    }
-    if (isSpaceDeathAckMessage(payload)) {
-      applyIncomingSpaceDeathAck(payload, space_id, sender);
-      return "ack";
-    }
-    if (isSpaceDead(space_id)) {
-      answerWithSpaceDeath(sender, space_id);
-      return "answered-with-death";
-    }
+    const dispatch = await listenerDispatch();
+    const seen = [];
+    const hit = (name, fn) => (...args) => { const r = fn(...args); seen.push({ name, r }); return r; };
+    const run = drive(dispatch.text, {
+      ...dispatch.real,
+      applyIncomingSpaceDeath: hit("death", dispatch.real.applyIncomingSpaceDeath),
+      applyIncomingSpaceDeathAck: hit("ack", dispatch.real.applyIncomingSpaceDeathAck),
+      answerWithSpaceDeath: hit("answer", dispatch.real.answerWithSpaceDeath),
+      notifySpacesChanged: () => {},
+      myId: me.deviceId,
+      encSpaceId: space_id,
+      encSender: enc.sender_device_id,
+      msg: { type: "space_sync_enc", space_id, enc },
+      identity: me,
+    }, { name: LISTENER });
+    try { run.value(payload); } catch { /* a live packet runs on into stubs — the branches measured here lie before that */ }
+    const first = seen[0];
+    if (first?.name === "death") return (await first.r) ? "death-learned" : "death-known";
+    if (first?.name === "ack") return "ack";
+    if (first?.name === "answer") return "answered-with-death";
     return `live:${payload.kind ?? "sync"}`;
   },
   async flush() {

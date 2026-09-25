@@ -24,6 +24,8 @@
 //      decrypt on the other side, and the counter-probe of the same thing with
 //      the old signed pre-key pruned away.
 //   5. The wiring: request, answer and both delivery paths really carry it.
+//      Read with comments blanked; the joiner's own-mark check is driven
+//      (section 8b, 2373c).
 //
 // Runs as:  npx tsx tests/space-join-bundle.smoke.mjs
 
@@ -341,11 +343,16 @@ const SPACE = "space-1291f";
 
 // ── 8. And the join path really carries it ─────────────────────────────────
 //
-// Files are read one by one (`readFileSync`), never the tree — a NUL byte makes
-// a source file invisible to the search, a read file not (CC Contents, trap 2).
+// Files are read one by one, never the tree — a NUL byte makes a source file
+// invisible to the search, a read file not (CC Contents, trap 2). 2373c: they
+// are read through the shared source reader with every comment blanked, so a
+// `// ` in front of a line no longer keeps its wording. The one check that
+// carries the S17 point — the joiner holds the answer's bundle against the id
+// in ITS OWN mark — is no longer a regex at all: section 8b drives it.
 {
-  const { readFileSync } = await import("node:fs");
-  const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
+  const { code } = await import("./harness/source-reader.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const read = (rel) => code(fileURLToPath(new URL(rel, import.meta.url)));
 
   const api = read("../src/app/lib/spaces-api.ts");
   // The spread has to be GUARDED BY `ownBundle` itself — a check that only
@@ -367,9 +374,6 @@ const SPACE = "space-1291f";
   const inbox = read("../src/app/hooks/use-inbox-listener.ts");
   ok(/learnPeerBundleOffer\(\s*reqUserId/.test(inbox),
      "the founder learns the requester's bundle before the first sync goes out");
-  ok(/const ownMark = loadPendingRequests\(\)\.find\(r => r\.space_id === msg\.space_id\)/.test(inbox)
-     && /learnPeerBundleOffer\(ownMark\.gruender_id, offer\)/.test(inbox),
-     "the joiner checks the answer's bundle against the id in ITS OWN mark, not the one in the frame");
   ok(/r\.gruender_bundle \? \{ gruender_bundle: r\.gruender_bundle \}/.test(inbox),
      "the replayed (collected) answer carries it exactly like the live one");
   ok(/computeBestMemberBundles\(/.test(inbox) && /applyMemberBundles\(/.test(inbox),
@@ -388,6 +392,65 @@ const SPACE = "space-1291f";
   const approval = read("../src/app/lib/space-join-approval.ts");
   ok(/child_bundle: args\.childBundle/.test(approval),
      "and the guardian passes it through unchanged");
+}
+
+// ── 8b. The joiner holds the answer's bundle against its OWN mark (driven) ──
+//
+// 2373c. The block in the inbox listener's join-response branch is cut out and
+// run with the real `learnPeerBundleOffer` (through the listener's own import)
+// behind a recorder. The frame names a DIFFERENT founder than the joiner's own
+// mark (what a founder transfer — or a forger — looks like) and carries that
+// other person's perfectly genuine offer. The mark decides: the offer is held
+// against the mark's id and refused. A line that copies the frame's id into the
+// mark (or passes `msg.gruender_id`) makes the call go out with the frame's id.
+{
+  const { ts, parse, findAll, cut, drive, importsFor, settle, isLive, lineOf } = await import("./harness/source-reader.mjs");
+  const INBOX = "src/app/hooks/use-inbox-listener.ts";
+  const isFn = (n) => ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
+  const block = findAll(parse(INBOX), (n) => ts.isBlock(n) && !isFn(n.parent)
+    && n.statements.some((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.name.getText() === "ownMark")))[0];
+  ok(!!block, "8b-0 the joiner's own-mark block is found in the inbox listener");
+  if (block) {
+    let fn = block.parent;
+    while (fn && !isFn(fn)) fn = fn.parent;
+    ok(!!fn && isLive(block, fn), `8b-1 the own-mark block (line ${lineOf(block)}) stands on a path that runs`);
+    const { learnPeerBundleOffer: realLearn } = await importsFor(INBOX, ["learnPeerBundleOffer"]);
+    const calls = [];
+    const results = [];
+    const learnSpy = (id, offer) => { calls.push({ id, offer }); const p = realLearn(id, offer); results.push(p); return p; };
+    const cutBlock = cut(INBOX, (n) => n === block);
+    const run = async (markFounder, frameFounder, offer) => {
+      calls.length = 0; results.length = 0;
+      const mark = { space_id: SPACE, gruender_id: markFounder };
+      const msg = { type: "space_join_response", space_id: SPACE, gruender_id: frameFounder, gruender_bundle: offer };
+      const d = drive(`() => ${cutBlock.text}`, {
+        loadPendingRequests: () => [mark],
+        msg,
+        learnPeerBundleOffer: learnSpy,
+      }, { name: INBOX });
+      d.value();
+      await settle();
+      return { calls: [...calls], res: await Promise.all(results) };
+    };
+
+    // Counter-probe: mark and frame agree — the founder's own offer is learned.
+    const agree = await run(founder.deviceId, founder.deviceId, founder.offer());
+    ok(agree.calls.length === 1 && agree.calls[0].id === founder.deviceId && agree.res[0]?.ok === true,
+       "8b-2 counter-probe: mark and frame agree — the answer's bundle is learned (the block really runs)");
+
+    // The case: the frame names somebody else, with that somebody's genuine offer.
+    const before = await getLearnedBundle(other.deviceId);
+    const split = await run(founder.deviceId, other.deviceId, other.offer());
+    ok(split.calls.length === 1 && split.calls[0].id === founder.deviceId,
+       "the joiner checks the answer's bundle against the id in ITS OWN mark, not the one in the frame");
+    ok(split.res[0]?.ok === false, "8b-3 held against the own mark, the other person's offer is refused");
+    ok((await getLearnedBundle(other.deviceId))?.accountSig === before?.accountSig,
+       "8b-4 and nothing was stored under the id the frame named");
+
+    // No own mark with a founder: nothing is learned at all.
+    const none = await run("", other.deviceId, other.offer());
+    ok(none.calls.length === 0, "8b-5 without a founder id in the own mark nothing is learned");
+  }
 }
 
 console.log(failed === 0 ? "\nAll checks passed." : `\n${failed} check(s) failed.`);

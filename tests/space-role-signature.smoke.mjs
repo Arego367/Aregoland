@@ -205,6 +205,24 @@ ok(!(await verifyFounderTransfer({ ...transferOk, new_founder_id: attacker.devic
 await signAs(attacker);
 const fakeTransfer = await createFounderTransfer({ spaceId: SPACE, newFounderId: attacker.deviceId, allowTouch: false });
 ok(!(await verifyFounderTransfer(await mitFreigabe(fakeTransfer), { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: attacker.deviceId }, FREIGABE_KEYS)), "Angreifer-Übergabe (nicht der Gründer) → abgelehnt, auch MIT Freigabe");
+// 2373c: the old founder's OWN signature, with a VALID approval attached. Every
+// case above that breaks the signature also breaks the approval (it covers
+// space, old and new founder), so the approval alone kept them red and the
+// account-chain check was never measured. These three keep the approval intact
+// and break only the founder's side; `transferOk` above is the counter-probe
+// that the same approval does let a genuine transfer through.
+const sollFT = { spaceId: SPACE, currentFounderId: founder.deviceId, newFounderId: NEW_FOUNDER };
+ok(!(await verifyFounderTransfer({ ...transferOk, transferred_at: transferOk.transferred_at + 1 }, sollFT, FREIGABE_KEYS)),
+  "valid approval, but the founder's signature no longer covers the transfer (time changed) → rejected");
+ok(!(await verifyFounderTransfer({ ...transferOk, account_signature: fakeTransfer.account_signature }, sollFT, FREIGABE_KEYS)),
+  "valid approval, but a foreign account signature → rejected");
+ok(!(await verifyFounderTransfer({
+  ...transferOk,
+  old_founder_identity_public_key_jwk: fakeTransfer.old_founder_identity_public_key_jwk,
+  old_founder_account_key_jwk: fakeTransfer.old_founder_account_key_jwk,
+  old_founder_account_key_cert: fakeTransfer.old_founder_account_key_cert,
+  account_signature: fakeTransfer.account_signature,
+}, sollFT, FREIGABE_KEYS)), "valid approval, but the attacker's whole key chain under the founder's id → rejected");
 
 // ── 4) resolveIncomingFounderId: behalten / Übergabe / verwerfen ─────────────
 console.log("\n── resolveIncomingFounderId ──");

@@ -161,5 +161,42 @@ expect('der Schlüssel des Neuen war gelernt — nichts zurückgehalten',
   expect('an sich selbst wird nichts nachgereicht', selbst.folderIds, []);
 }
 
+// ── 5) What reaches the wire (2373c) ────────────────────────────────────────
+// Section 2 judges the restricted rule by the REPORT the function returns. A
+// key sent anyway (a `distributeFolderKey(...)` in front of the
+// `skippedRestricted.push`) keeps that report intact. So here both real
+// functions are cut out of the module and driven together, with the file's
+// own imports; only `sendSpaceSync` — the live push — is a recorder. What it
+// receives is what the joiner gets.
+{
+  const { cut, drive, importsFor } = await import('./harness/source-reader.mjs');
+  const SYNC = 'src/app/lib/space-cloud-folder-key-sync.ts';
+  const real = await importsFor(SYNC, [
+    'wrapFolderKeyForRecipient', 'SPACE_NAME_FOLDER_ID', 'cacheFolderKey', 'loadLatestFolderKeysForSpace',
+    'lookupRecipientPublicKey', 'loadFolderSharePolicy',
+  ]);
+  const wire = [];
+  const sendSpaceSync = async (recipient, message) => { wire.push({ recipient, message }); };
+  const distCut = cut(SYNC, 'distributeFolderKey');
+  const redisCut = cut(SYNC, 'redistributeFolderKeysToMember');
+  expect('5-0 both functions are cut from the module', [!!distCut.node, !!redisCut.node], [true, true]);
+  if (distCut.node && redisCut.node) {
+    const dist = drive(distCut.text, { ...real, sendSpaceSync }, { strict: true, name: SYNC });
+    const redis = drive(redisCut.text, { ...real, distributeFolderKey: dist.value }, { strict: true, name: SYNC });
+    let err = null;
+    try { await redis.value({ spaceId: SPACE, newMemberDeviceId: NEUER, founderDeviceId: GRUENDER }); } catch (e) { err = String(e); }
+    expect('5a the driven join runs through without error', err, null);
+    const sent = wire.filter((w) => w.recipient === NEUER).map((w) => w.message);
+    // Counter-probe: the driven path really pushes — open folder and name key arrive.
+    expect('5b open folder and name key reach the joiner on the wire (the path runs)',
+      [`offen:fk-neu`, `${SPACE_NAME_FOLDER_ID}:fk-namen`].every((k) => sent.some((m) => `${m.folder_id}:${m.key_id}` === k)),
+      true);
+    expect('5c the restricted folder key never reaches the joiner',
+      sent.filter((m) => m.folder_id === 'eng' || m.key_id === 'fk-eng').length, 0);
+    expect('5d nothing is pushed to anyone but the joiner',
+      wire.filter((w) => w.recipient !== NEUER).length, 0);
+  }
+}
+
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');
 process.exit(failed ? 1 : 0);

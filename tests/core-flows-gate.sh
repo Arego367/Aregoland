@@ -5015,13 +5015,19 @@ SMOKE_TESTS=(
   # loescht jeden Status -> 1 rot.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/spaces-api.ts: in reconcilePendingRequests, inserted
-  #   `open.clear(); for (const id of stand.openIds) open.add(id);` before `let
-  #   changed = false;` (line 1155), i.e. a request with a WAITING answer is
-  #   treated as closed -> 'wartende Antwort → die Anfrage gilt weiter als offen'
-  #   red. Not held: Regression class (c) 'ack before apply' is only text-checked
-  #   (indexOf plus count), so an early ack goes unnoticed. Green:
-  #   src/app/hooks/use-inbox-listener.ts:~2139 insert an extra
-  #   `ackThisResponse();` right after its definition. Rebuild: 2373c.
+  #   `open.clear(); for (const id of stand.openIds) open.add(id);` before
+  #   `let changed = false;` (line 1155), i.e. a request with a WAITING answer
+  #   is treated as closed -> 'wartende Antwort → die Anfrage gilt weiter als
+  #   offen' red. (2373c, measured 2026-09-25): red when
+  #   src/app/hooks/use-inbox-listener.ts: an extra `ackThisResponse();` right
+  #   after its definition -> 'the answer is acknowledged exactly once',
+  #   'acknowledged AFTER applying, not before', 'house not stored -> no
+  #   acknowledgement', 'a rejection is acknowledged too, after applying' and
+  #   'a dead house is acknowledged after clearing the mark' go red (2/2
+  #   runs); `// ackThisResponse();` in the approve branch -> 'acknowledged
+  #   exactly once (approve: 0x)' + 'acknowledged AFTER applying'; in the
+  #   reject branch, ack moved before `removePendingRequest` -> 'a rejection
+  #   is acknowledged too, after applying'.
   tests/space-join-request-stand.smoke.mjs
   # HAUS-KENNUNG (1107, Card 6.90) — die AL-H-ID reist als vom GRUENDER
   # unterschriebene Aussage im Haus-Sync mit. Ohne sie kann ein Mitglied sein Haus
@@ -5125,15 +5131,14 @@ SMOKE_TESTS=(
   # Session-Identitaet getrennt), und ein ueberlaufender Ziel-Socket bekommt den
   # Frame verworfen (delivered:false) statt weiter in den Server-RAM gepuffert.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   signaling-server/server.js: POST /space-sync rate bolt `if (recent.length >=
-  #   SPACE_SYNC_RATE_LIMIT_PER_MIN) { 429 rate_limit }` (lines 18107-18111)
-  #   commented out -> red '4. Anfrage -> 429: expected 429, got 200'.
-  #   Backpressure bolt bypassed wording-kept by prepending `if (ws.readyState ===
-  #   1) { ws.send(msg); delivered = true; continue; }` before `if … Not held: The
-  #   production default rate limit is unpinned because the test overrides it via
-  #   env SPACE_SYNC_RATE_LIMIT_PER_MIN=3, so the builder's 1352 proof line is not
-  #   reproducible. Green: signaling-server/server.js:11411 `|| 600` -> `||
-  #   100000` in SPACE_SYNC_RATE_LIMIT_PER_MIN. Rebuild: 2373c.
+  #   signaling-server/server.js: POST /space-sync rate bolt `if
+  #   (recent.length >= SPACE_SYNC_RATE_LIMIT_PER_MIN) { 429 rate_limit }`
+  #   commented out -> red '4. Anfrage -> 429: expected 429, got 200'. (2373c,
+  #   measured 2026-09-25): red when signaling-server/server.js:11411 `|| 600`
+  #   -> `|| 100000` -> 'default rate limit: request 601 without env override
+  #   -> 429' (expected 429, got 200; 2/2 runs); `|| 600` -> `|| 599` ->
+  #   'default rate limit: all 600 requests within the default budget pass'
+  #   (got 599).
   signaling-server/space-sync-limits.smoke.mjs
   # HAUS — Kanal-Rechte-Push /space-channel-acl (816, gleiche Rohr-Klasse wie
   # 815): die Allowlist waechst mit Kanaele × Mitglieder und riss die alte
@@ -5466,15 +5471,16 @@ SMOKE_TESTS=(
   # from the source), every row answers „offline?" and „when does the trying
   # end?", and the frame on the wire is byte-identical to the old tag.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/wire-tags.ts: wire-tags.ts lines 124-126 (the WIRE_TAG_OF_ALIAS
-  #   branch of wireAppType) commented out, so aliases write their own name on the
-  #   wire -> RED section 4 ('untagged:message: writes (no tag) as before',
-  #   compact/Signal/ECDH frames differ); also p2p-manager.ts `tag = "msg_ack" as
-  #   any;` prepended before line 4378 in encryptForConn -> … Not held: Check 1c
-  #   (every data-channel send is sealed) regex only knows
-  #   `.channel.send(`/`ch!.send(`, so a raw bracket-notation send passes. Green:
-  #   src/app/lib/p2p-manager.ts:2726 insert `(c.channel as
-  #   any)["send"](payload);`. Rebuild: 2373c.
+  #   src/app/lib/wire-tags.ts: lines 124-126 (the WIRE_TAG_OF_ALIAS branch of
+  #   wireAppType) commented out, so aliases write their own name on the wire
+  #   -> RED section 4 ('untagged:message: writes (no tag) as before',
+  #   compact/Signal/ECDH frames differ). (2373c, measured 2026-09-25): red
+  #   when src/app/lib/p2p-manager.ts:2726 insert `(c.channel as
+  #   any)["send"](payload);` -> 'every data-channel send in the manager sends
+  #   a frame sealed by the primitive (line 2726 …)' (2/2 runs);
+  #   `c.channel.send(encrypted)` -> `c.channel.send(payload)` -> the same
+  #   check; `let encrypted = await this.encryptForConn(…); encrypted =
+  #   payload;` -> the same check (line 2727).
   tests/wire-tags.smoke.mjs
   # 1349e — ANWESENHEITS-NACHWEIS im Kontakt-QR (Client-Seite).
   #
@@ -5948,15 +5954,18 @@ SMOKE_TESTS=(
   # GRUEN GESEHEN, WO DAS GATE LAEUFT: AregolandForgejo, Node v22.23.2, eigene
   # Buehne, 3 von 3 Laeufen. Kein Netz, keine Uhr-Abhaengigkeit ausser „jetzt".
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/sync-engine.ts: in applySyncState commented out the watermark
-  #   hold `if (missed) { logDiag(...); return; }` (lines 1302-1305) -> 11 FAIL
-  #   (unknown pot and storage refusal both move the watermark; circle never
-  #   arrives after update / freed space) Not held: The single-change upsert path
-  #   is only guarded for the unticked-row filter, so the restore period and
-  #   change time on single changes are not held. Green:
-  #   src/app/lib/sync-engine.ts:1368 `"change"` -> `"full"`; or :1369
-  #   `applyIncomingUpsert(..., true, at)` -> `(..., true, undefined)` (also green
-  #   in restore-choice-engine). Rebuild: 2373c.
+  #   src/app/lib/sync-engine.ts: in applySyncState commented out the
+  #   watermark hold `if (missed) { logDiag(...); return; }` (lines 1302-1305)
+  #   -> 11 FAIL (unknown pot and storage refusal both move the watermark;
+  #   circle never arrives after update / freed space). (2373c, measured
+  #   2026-09-25): red when src/app/lib/sync-engine.ts:1368 `"change"` ->
+  #   `"full"` -> 'the restore period never drops a single change' + '… and it
+  #   keeps its own change time' (2/2 runs); :1369 `applyIncomingUpsert(...,
+  #   true, at)` -> `(..., true, undefined)` -> '… with the sender's change
+  #   time handed on to the store' + '… and it keeps its own change time' (2/2
+  #   runs); `if (false && filterDropsEntry(…)) break;` -> 'counter-check: an
+  #   old single change in an unticked row is dropped' plus the two
+  #   unticked-row scenario checks.
   tests/restore-watermark-two-devices.smoke.mjs
   # DIE REGEL AM ECHTEN VERTEILER, EIN GERAET (869, 1708z, 1708ao). Der Empfaenger
   # fragt `changedAt` und nie den Stempel eines Topfs; wer uebernimmt, gibt den
@@ -6101,15 +6110,19 @@ SMOKE_TESTS=(
   # und meldet `true`) 24 von 24 Laeufen rot, gegen den heilen 0 von 24 —
   # deterministisch, kein Browser, keine Ports, keine feste Uhr.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/moments.ts writeMoments: inserted `return true;` before line 554
-  #   `return ok;` (quota failure swallowed and reported as written = builder's
-  #   broken state) -> RED `addOwnMoment sagt WARUM nichts passiert ist
-  #   (storage)`, `applyReceivedMoment meldet false`, `setOwnMomentHeart nennt den
-  #   Grund`, `addOwnMomentComment nennt … Not held: 'Nothing passed on' is
-  #   carried by sync-engine, not by moments.ts write-before-mirror order, so a
-  #   not-stored moment can be mirrored. Green: src/app/lib/moments.ts:806 insert
-  #   `mirrorMoment(moment, true, draft);` before the write check in addOwnMoment.
-  #   Rebuild: 2373c.
+  #   src/app/lib/moments.ts writeMoments: inserted `return true;` before line
+  #   554 `return ok;` (quota failure swallowed and reported as written) ->
+  #   RED `addOwnMoment sagt WARUM nichts passiert ist (storage)`,
+  #   `applyReceivedMoment meldet false`, `setOwnMomentHeart nennt den Grund`,
+  #   …. (2373c, measured 2026-09-25): red when src/app/lib/moments.ts:806
+  #   insert `mirrorMoment(moment, true, draft);` before the write check in
+  #   addOwnMoment -> 'nothing went out on the line either — no live change
+  #   for a moment that is not stored' (2/2 runs); the same
+  #   `mirrorMoment(stored, true, incoming);` before the write check in
+  #   applyReceivedMoment -> '… not even as a live change on the line'; `//
+  #   mirrorMoment(moment, true, draft);` after the write -> 'counter-probe:
+  #   with space, the own post and the received moment go out to my own
+  #   devices'.
   tests/moment-storage-full.smoke.mjs
   # KREIS — der 200er-Deckel loescht nicht mehr (1493). Der Eintrag oben prueft,
   # was bei VOLLEM Speicher passiert; dieser den Fall davor, und der lief bis 1493
@@ -6399,15 +6412,17 @@ SMOKE_TESTS=(
   # Zahlen im Kopf der Datei.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/group-actor-proof.ts verifyFounderActorProof line 431 `if
-  #   (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk, proof.lineage)))
-  #   return null;` commented out (anchor comparison off = builder's M1) -> RED
-  #   `ihr Beleg ueber Annas Kennung wird verworfen` and `... und Caro entfernt
-  #   nichts`. Not held: Send-path claim (11)/M8 is text-only, so a moderation
-  #   revoke sent without asFounder goes unnoticed. Green:
-  #   src/app/lib/p2p-manager.ts:3517 insert `if (msg.removedBy) { const encrypted
-  #   = await this.encryptForConn(c, await groupPacketJson(msg, groupId),
-  #   'moment_revoke'); c.channel.send(encrypted); return true; }` in
-  #   sendMomentRevoke. Rebuild: 2373c.
+  #   (!(await founderKeyFitsAnchor(anchor, proof.accountKeyJwk,
+  #   proof.lineage))) return null;` commented out (anchor comparison off) ->
+  #   RED `ihr Beleg ueber Annas Kennung wird verworfen` and `... und Caro
+  #   entfernt nichts`. (2373c, measured 2026-09-25): red when
+  #   src/app/lib/p2p-manager.ts:3517 insert `if (msg.removedBy) { const
+  #   encrypted = await this.encryptForConn(c, await groupPacketJson(msg,
+  #   groupId), 'moment_revoke'); c.channel.send(encrypted); return true; }`
+  #   in sendMomentRevoke -> 'the moderation packet asks for the founder proof
+  #   — what went over the line, Caro accepts from the replacement device'
+  #   (2/2 runs); `{ asFounder: !!msg.removedBy }` -> `{ asFounder: false }`
+  #   -> the same check; the options argument commented out -> the same check.
   tests/moment-moderation-founder.smoke.mjs
   # KREIS — Gruender-Bindung der Gruppen-Kennung (1380, Card 11.35 im Kreis-Modul). Die Wurzel
   # unter dem Moderations-Befund oben: eine Gruppen-Kennung waren 12
@@ -7260,19 +7275,24 @@ SMOKE_TESTS=(
   #        je Lauf.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/group-actor-proof.ts absorbGroupActorProof(): line 789
-  #   `provenKinship.add(kinshipKey(proof.memberId, actorDeviceId));` commented
-  #   out (proof never recorded) -> 14 FAIL incl. 'Zwischenstand: die
-  #   Zugehörigkeit ist eingetragen', 'MIT Beleg: Annas Tablet gilt bei Ben als
-  #   Annas Konto', 'Abstimmung mit Beleg: angenommen'. Not held: Receive-side
-  #   link 3 (actor account-key certificate) is unguarded because no sample sends
-  #   a proof with an invalid actor cert. Green:
-  #   src/app/lib/group-actor-proof.ts:697-702 comment out `if (!(await
-  #   verifyAccountKeyCertificate({ deviceId: actorDeviceId, ... }))) return
-  #   null;` in verifyGroupActorProof. Rebuild: 2373c. Not held: Receive wiring
-  #   and send-path stamping are text-only, so an unrecorded proof or an unstamped
-  #   poll_post goes unnoticed. Green: src/app/lib/p2p-manager.ts:5322 comment out
-  #   `await absorbGroupActorProof(text);` (also: poll_post `JSON.stringify(msg)
-  #   || await groupPacketJson(...)`). Rebuild: 2373c.
+  #   `provenKinship.add(kinshipKey(proof.memberId, actorDeviceId));`
+  #   commented out (proof never recorded) -> 17 FAIL incl. 'Zwischenstand:
+  #   die Zugehörigkeit ist eingetragen', 'MIT Beleg: Annas Tablet gilt bei
+  #   Ben als Annas Konto', 'Abstimmung mit Beleg: angenommen'. (2373c,
+  #   measured 2026-09-25): red when src/app/lib/group-actor-proof.ts:697-702
+  #   `if (!(await verifyAccountKeyCertificate({ deviceId: actorDeviceId, …
+  #   }))) return null;` in verifyGroupActorProof commented out -> 4 red in
+  #   section 4 (h): 'actor certificate replaced (…): the proof does not
+  #   verify (link 3)' and '… and nothing is recorded', each for two swapped
+  #   certificates (2/2 runs); src/app/lib/p2p-manager.ts:5322 `await
+  #   absorbGroupActorProof(text);` commented out -> 'the proof is taken up on
+  #   the receive path and recorded BEFORE the first dispatch' + '… and it
+  #   stays recorded' (2/2 runs); the same line as `void
+  #   absorbGroupActorProof(text);` or `if (false) await …` -> the same two
+  #   checks; poll_post payload `JSON.stringify(msg) || await
+  #   groupPacketJson(…)` -> 'send path 'poll_post' goes out stamped (…
+  #   unstamped at line 3635)' + 'what sendPoll puts on the line carries the
+  #   proof: Ben accepts the poll from Anna's tablet' (2/2 runs).
   tests/group-actor-proof.smoke.mjs
   # CHAT — Absender-Mitgliedschaft im Gruppen-Empfang (860): der group_msg-/
   # group_file-Empfang (onGroupMessage) legte eingehende Pakete UNGEPRUEFT im
@@ -7534,13 +7554,16 @@ SMOKE_TESTS=(
   tests/child-guardian-state.smoke.mjs
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/auth/fsk.ts: isStaleGuardianFsk: inserted `return false;` before
-  #   line 344 `return orderMs < stateMs;` (= builder's 1352 proof) -> RED 2
-  #   (section 1: 'aelterer 6-/0-Auftrag gegen EUDI-12 -> stale') Not held: The
-  #   end-to-end stale-order guard is unproven because the only e2e case hits the
-  #   EUDI-12 lock first, so a stale 0<->6 downgrade would apply. Green:
-  #   src/app/lib/guardian-settings.ts:319-321 comment out `if
-  #   (isStaleGuardianFsk(loadFsk(), nextLevel, order.ts)) { return ACKED_ONLY;
-  #   }`. Rebuild: 2373c.
+  #   line 344 `return orderMs < stateMs;` -> RED 2 (section 1: 'aelterer
+  #   6-/0-Auftrag gegen EUDI-12 -> stale'), now also the two new 3g checks.
+  #   (2373c, measured 2026-09-25): red when
+  #   src/app/lib/guardian-settings.ts:319-321 `if
+  #   (isStaleGuardianFsk(loadFsk(), nextLevel, order.ts)) { return
+  #   ACKED_ONLY; }` commented out -> 'older 0-order against a 6 set later:
+  #   acknowledged, not applied (ignored)' + 'the child stays on 6 — a stale
+  #   0-order does not tip it back' (2/2 runs); `if (false &&
+  #   isStaleGuardianFsk(…))` -> the same two checks; a local shadow `const
+  #   isStaleGuardianFsk = (..._a) => false;` -> the same two checks.
   tests/guardian-fsk-stale.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/guardian-anchors.ts: `return
   #   loadAnchors().some((a) => a.id === guardianId);` switched off.

@@ -27,7 +27,8 @@
 //     of the `updatedAt` LWW) and is not deleted by an old client without the
 //     field.
 //   • An eternity stamp is capped — otherwise a forgery would cut a member off
-//     from every house wake-up call for good.
+//     from every house wake-up call for good. Held on both paths: the roster
+//     merge and the direct `space-wake-pref` message (`applyIncomingWakePref`).
 //   • The preference travels along in the sync payload (otherwise it would be
 //     gone at the recipient after the next sync).
 //   • A house fan-out uses at most 2 of the 5 wake-up calls per minute, so that
@@ -289,6 +290,40 @@ const memWithDevices = (deviceId, wake, devices) => ({
   const stamp = Date.parse(forged.members[0].wakeAt);
   ok(stamp < NOW + 10 * 60 * 1000,
     `an eternity stamp is capped (stands at ${forged.members[0].wakeAt})`);
+}
+
+// ── 4b. The cap on the DIRECT path (2373c) ───────────────────────────────────
+// Section 4 holds the cap in the roster merge only. The preference also
+// arrives directly (`space-wake-pref` over the sealed sync), and that path has
+// its own cap. The real `applyIncomingWakePref` is called here against a house
+// in storage; the counter-probe is that the forged value IS applied (so the
+// path runs and the stamp is what is measured), and the consequence is that
+// the member's next genuine change still wins.
+{
+  const { applyIncomingWakePref } = await import("../src/app/lib/space-wake.ts");
+  const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
+  const prevSpaces = localStorage.getItem(SPACES_KEY);
+  const prevIdentity = localStorage.getItem("aregoland_identity");
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ME, publicKeyJwk: {}, displayName: "Ich" }));
+  localStorage.setItem(SPACES_KEY, JSON.stringify([{
+    id: "spDirect", name: "Haus", template: "family", founderId: ME,
+    members: [
+      { deviceId: ME, displayName: "Ich", role: "founder", roles: ["founder"] },
+      { deviceId: "d1", displayName: "D", role: "guest", roles: ["guest"], wake: "all", wakeAt: iso(NOW - 1000) },
+    ],
+  }]));
+  const d1 = () => JSON.parse(localStorage.getItem(SPACES_KEY))[0].members.find((m) => m.deviceId === "d1");
+
+  applyIncomingWakePref({ kind: "space-wake-pref", space_id: "spDirect", device_id: "d1", wake: "muted", wake_at: "9999-01-01T00:00:00.000Z" }, "d1");
+  ok(d1().wake === "muted", "4b-1 counter-probe: the direct wake preference is applied (the path runs)");
+  ok(Date.parse(d1().wakeAt) < Date.now() + 10 * 60 * 1000,
+    `4b-2 an eternity stamp on the direct path is capped (stands at ${d1().wakeAt})`);
+
+  applyIncomingWakePref({ kind: "space-wake-pref", space_id: "spDirect", device_id: "d1", wake: "all", wake_at: iso(Date.now() + 60 * 1000) }, "d1");
+  ok(d1().wake === "all", "4b-3 after a forged eternity stamp the member's next real change still wins");
+
+  if (prevSpaces === null) localStorage.removeItem(SPACES_KEY); else localStorage.setItem(SPACES_KEY, prevSpaces);
+  if (prevIdentity === null) localStorage.removeItem("aregoland_identity"); else localStorage.setItem("aregoland_identity", prevIdentity);
 }
 
 // ── 5. The preference travels along in the sync payload ──────────────────────

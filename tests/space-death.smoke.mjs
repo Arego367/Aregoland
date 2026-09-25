@@ -579,22 +579,124 @@ console.log("\n── Closing row ──");
 // Sperren heraus, lebt das Haus an genau dieser Stelle weiter — ohne dass
 // irgendetwas rot würde. Darum hier als Quell-Prüfung.
 console.log("\n── Sperren an den Wegen ──");
+// 2373c: this section used to read the raw files with regexes, and a `// ` in
+// front of a lock kept the wording and the check green (measured: the locks on
+// connect, wake and inbox). Now every file is read with its comments blanked
+// (`code`), every dead-house lock is asked for in its FORM — a live
+// `if (isSpaceDead(<id>)) <leave>` inside the function that owns it — and the
+// three that can be run are driven: the chat line, the meta line and the
+// wake-up call, each against a dead house AND (counter-probe) a living one.
 {
-  const screen = src("src/app/components/SpacesScreen.tsx");
+  const { ts, parse, findAll, calleeName, alwaysExits, isLive, isConstant, constantValue, shadowedLocally, lineOf, cut, drive, importsFor, code } =
+    await import("./harness/source-reader.mjs");
+  const src = (rel) => code(rel);
+  const isFn = (n) => ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isMethodDeclaration(n);
+  const strip = (e) => { while (e && (ts.isParenthesizedExpression(e) || ts.isAwaitExpression(e))) e = e.expression; return e; };
+  const conjuncts = (e) => {
+    e = strip(e);
+    return ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken
+      ? [...conjuncts(e.left), ...conjuncts(e.right)] : [e];
+  };
+  // Local helper (not in the shared reader): the live dead-house locks of the
+  // form `if ([… &&] isSpaceDead(<arg>)) <leave>` under `root`. Each counts only
+  // if it stands on a path that runs in its own function, no conjunct is a
+  // constant false, and `isSpaceDead` is not shadowed there.
+  const deadLocks = (rel, root, arg) => {
+    const sf = parse(rel);
+    return findAll(root ?? sf, (n) => {
+      if (!ts.isIfStatement(n) || !alwaysExits(n.thenStatement)) return false;
+      const parts = conjuncts(n.expression);
+      const call = parts.find((c) => ts.isCallExpression(c) && calleeName(c) === "isSpaceDead"
+        && c.arguments[0]?.getText().replace(/\s+/g, "") === arg);
+      if (!call || shadowedLocally("isSpaceDead", call, sf)) return false;
+      // `if (false && isSpaceDead(x))` keeps the call and never leaves.
+      if (parts.some((c) => isConstant(c) && !constantValue(c))) return false;
+      let fn = n.parent;
+      while (fn && !isFn(fn)) fn = fn.parent;
+      return isLive(n, fn ?? sf);
+    });
+  };
+  // The function a `const name = useCallback(fn, …)` or `const name = fn` holds.
+  const screenFn = (name) => {
+    const d = findAll(parse("src/app/components/SpacesScreen.tsx"), (n) => ts.isVariableDeclaration(n) && n.name.getText() === name)[0];
+    let init = d?.initializer;
+    if (init && ts.isCallExpression(init)) init = init.arguments[0];
+    return init && isFn(init) ? init : null;
+  };
+  const SCREEN = "src/app/components/SpacesScreen.tsx";
+  for (const [name, arg, msg] of [
+    ["connectToChannel", "channel.spaceId", "Chat-Raum: ein totes Haus wird gar nicht erst betreten"],
+    ["connectSpaceMeta", "spaceId", "Meta-Raum: kein Versions-Abgleich mehr"],
+    ["handleJoinSpaceCall", "selectedSpace.id", "Anruf: kein Beitreten in einem toten Haus"],
+    ["persistSpace", "updated.id", "Schreib-Weg: in einem toten Haus wird nichts mehr geändert"],
+    ["handleOpenChannel", "channel.spaceId", "Kanal öffnen: auch nicht über einen Deep-Link"],
+  ]) {
+    const fn = screenFn(name);
+    const locks = fn ? deadLocks(SCREEN, fn, arg) : [];
+    // Only the function's OWN statements: a lock inside a nested callback does not guard it.
+    ok(locks.some((l) => { let p = l.parent; while (p && !isFn(p)) p = p.parent; return p === fn; }),
+      `${msg} (live \`if (isSpaceDead(${arg})) return\` in ${name})`);
+  }
+
+  // Driven: the chat line and the meta line are cut out of the screen and run
+  // with the real `isSpaceDead`; everything else they touch is a recording
+  // stub. A dead house must not reach `keepSocketOpen` (no line is opened); a
+  // living one must (counter-probe: the cut function really runs that far).
+  recordSpaceDeath(death);
+  ok(isSpaceDead(SPACE) && !isSpaceDead(OTHER_SPACE), "7-0 stage: SPACE is dead, OTHER_SPACE lives");
+  const { isSpaceDead: realIsDead } = await importsFor(SCREEN, ["isSpaceDead"]);
+  const opensLine = (name, argFor) => {
+    const fn = screenFn(name);
+    if (!fn) return () => null;
+    const text = cut(SCREEN, (n) => n === fn).text;
+    return (spaceId) => {
+      const run = drive(text, { isSpaceDead: realIsDead }, { name: SCREEN });
+      try { run.value(argFor(spaceId)); } catch { /* a stub further down may not fit — what was touched before counts */ }
+      return run.log.some((e) => e.call && e.name === "keepSocketOpen");
+    };
+  };
+  const chat = opensLine("connectToChannel", (spaceId) => ({ id: "ch1", spaceId, name: "Allgemein" }));
+  const meta = opensLine("connectSpaceMeta", (spaceId) => spaceId);
+  ok(chat(SPACE) === false, "7a driven: the chat line of a dead house is not opened");
+  ok(chat(OTHER_SPACE) === true, "7b counter-probe: the chat line of a living house is opened");
+  ok(meta(SPACE) === false, "7c driven: the meta line of a dead house is not opened");
+  ok(meta(OTHER_SPACE) === true, "7d counter-probe: the meta line of a living house is opened");
+
+  // Driven: the wake-up call. The real `wakeSpaceMembers` is cut out of its
+  // module with its real selection (`selectSpaceWakeTargets`) and the real
+  // `isSpaceDead`; the push itself (`sendWakeup`) is the recorder.
+  {
+    const WAKE = "src/app/lib/space-wake.ts";
+    const { selectSpaceWakeTargets } = await import("../src/app/lib/space-wake.ts");
+    const realWake = await importsFor(WAKE, ["isSpaceDead"]);
+    const wakeCut = cut(WAKE, "wakeSpaceMembers");
+    const woken = (spaceId) => {
+      const sent = [];
+      const run = drive(wakeCut.text, {
+        ...realWake,
+        selectSpaceWakeTargets,
+        getSigningKey: () => "signing-key",
+        readCursors: () => ({}),
+        writeCursor: () => {},
+        freeSpaceWakeSlots: () => 2,
+        sendWakeup: (...a) => { sent.push(a[2]); return Promise.resolve(); },
+      }, { strict: true, name: WAKE });
+      run.value({ deviceId: "me-wake", publicKeyJwk: {} }, { id: spaceId, members: [] }, { important: ["x9"] });
+      return sent;
+    };
+    ok(!!wakeCut.node, "7e wakeSpaceMembers is cut out of space-wake.ts");
+    if (wakeCut.node) {
+      ok(woken(SPACE).length === 0, "Weck-Ruf: ein totes Haus weckt niemanden mehr");
+      ok(woken(OTHER_SPACE).join() === "x9", "7f counter-probe: a living house does wake (the driven path reaches the push)");
+    }
+  }
+  store.delete(SPACE_DEATHS_KEY);
+
+  const screen = src(SCREEN);
   const after = (anchor, chars = 700) => {
     const i = screen.indexOf(anchor);
     return i < 0 ? "" : screen.slice(i, i + chars);
   };
-  ok(/isSpaceDead\(channel\.spaceId\)/.test(after("const connectToChannel = useCallback")),
-    "Chat-Raum: ein totes Haus wird gar nicht erst betreten");
-  ok(/isSpaceDead\(spaceId\)/.test(after("const connectSpaceMeta = useCallback")),
-    "Meta-Raum: kein Versions-Abgleich mehr");
-  ok(/isSpaceDead\(selectedSpace\.id\)/.test(after("const handleJoinSpaceCall = useCallback")),
-    "Anruf: kein Beitreten in einem toten Haus");
-  ok(/isSpaceDead\(updated\.id\)/.test(after("const persistSpace = ")),
-    "Schreib-Weg: in einem toten Haus wird nichts mehr geändert");
-  ok(/isSpaceDead\(channel\.spaceId\)/.test(after("const handleOpenChannel = ")),
-    "Kanal öffnen: auch nicht über einen Deep-Link");
   ok(/createSpaceDeath\(/.test(after("const handleDeleteSpace = ")) && /if \(!death\)/.test(after("const handleDeleteSpace = ")),
     "Löschen unterschreibt — und bricht ab, wenn die Unterschrift scheitert");
   ok(/broadcastSpaceDeath\(/.test(after("const handleDeleteSpace = ", 1400)),
@@ -609,19 +711,18 @@ console.log("\n── Sperren an den Wegen ──");
     "the list renders the closing rows and follows the death book");
   ok(screen.includes("SPACE_DIED_EVENT"),
     "eine eintreffende Todesnachricht reißt offene Verbindungen ab");
-  ok(/isSpaceDead\(payload\.spaceId\)/.test(screen) && /isSpaceDead\(data\.spaceId\)/.test(screen),
+  ok(deadLocks(SCREEN, null, "payload.spaceId").length > 0 && deadLocks(SCREEN, null, "data.spaceId").length > 0,
     "Einladung (QR und Kurzcode): ein totes Haus wird nicht neu angelegt — alte Codes überleben das Schliessen");
 
-  const wake = src("src/app/lib/space-wake.ts");
-  ok(/isSpaceDead\(space\.id\)/.test(wake), "Weck-Ruf: ein totes Haus weckt niemanden mehr");
-
-  const inbox = src("src/app/hooks/use-inbox-listener.ts");
-  ok(/isSpaceDeathMessage\(payload\)/.test(inbox) && /isSpaceDead\(encSpaceId\)/.test(inbox),
+  const INBOX = "src/app/hooks/use-inbox-listener.ts";
+  const inbox = src(INBOX);
+  ok(/isSpaceDeathMessage\(payload\)/.test(inbox) && deadLocks(INBOX, null, "encSpaceId").length > 0,
     "Empfangs-Trichter: Todesnachricht durch, alles andere gesperrt");
   ok(/answerWithSpaceDeath\(/.test(inbox),
     "wer noch sendet, bekommt die Todesnachricht als Antwort");
-  ok(/isSpaceDead\(reqSpaceId\)/.test(inbox), "Beitritts-Anfrage in ein totes Haus wird nicht angezeigt");
-  ok(/isSpaceDead\(msg\.space_id\)/.test(inbox), "Beitritts-Zusage legt ein totes Haus nicht neu an");
+  ok(deadLocks(INBOX, null, "reqSpaceId").length > 0, "Beitritts-Anfrage in ein totes Haus wird nicht angezeigt");
+  ok(deadLocks(INBOX, null, "msg.space_id").length >= 3,
+    "Beitritts-Zusage legt ein totes Haus nicht neu an (and the sync request and the full-sync apply keep their locks)");
 
   // Sicherung/Auskunft: läge das Toten-Buch nicht in der Sicherung, brächte ein
   // Rückspielen die toten Häuser als LEBENDIG zurück (`aregoland_spaces` ist ja

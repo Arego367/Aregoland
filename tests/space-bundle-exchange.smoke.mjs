@@ -24,7 +24,9 @@
 //   4. No answer ping-pong (an answer is never answered again) and no probe
 //      storm (the same bundle twice is learned once).
 //   5. The line really calls all of it. A faultless part nobody calls looks, in
-//      every module test, exactly like one that runs.
+//      every module test, exactly like one that runs. The meta line's socket
+//      builder is cut out of SpacesScreen.tsx and driven; what it sends is
+//      what is measured (2373c).
 //
 // Runs as:  npx tsx tests/space-bundle-exchange.smoke.mjs
 
@@ -236,22 +238,104 @@ ok(isSpaceBundleFrame(announce), "the announcement is recognised as a bundle fra
 
 // ── 7. And the line really calls it ─────────────────────────────────────────
 //
-// The lines below are exactly the ones without which the finding would stand
-// unchanged: announce, accept, answer, and after learning say the version probe
-// again. ONE file is read through `readFileSync`, not the tree — a NUL byte
-// makes a source file invisible to the search, a read file not (CC Contents,
-// trap 2).
+// The lines that make the finding go away: announce, accept, answer, and after
+// learning say the version probe again. 2373c: these used to be regexes over
+// SpacesScreen.tsx, and a `// ` in front of `sendOwnBundle(false)` kept them
+// green. Now the meta line's real `open` builder is cut out of
+// `connectSpaceMeta` and driven over a recording socket: what it SENDS is the
+// measurement. The builder of the frame is the real `buildSpaceBundleFrame`
+// (through the file's own imports); the accept step is handed in with a chosen
+// result, because what is measured here is what the line does with it.
 {
-  const { readFileSync } = await import("node:fs");
-  const screen = readFileSync(new URL("../src/app/components/SpacesScreen.tsx", import.meta.url), "utf8");
-  ok(/sendOwnBundle\(false\)/.test(screen) && screen.includes("buildSpaceBundleFrame("),
-     "the house meta line announces its own bundle on joining");
-  ok(screen.includes("acceptSpaceBundleFrame("), "and accepts the other side's announcement");
-  ok(/res\.wantsReply/.test(screen) && /sendOwnBundle\(true\)/.test(screen),
-     "it answers an announcement with its own bundle");
-  ok(/res\.learned/.test(screen) && /reprobeVersion\(\)/.test(screen),
-     "and re-runs the version negotiation after a NEWLY learned bundle");
-  ok(screen.includes("data.type === SPACE_BUNDLE_FRAME"),
+  const { ts, parse, findAll, cut, drive, importsFor, settle, code } = await import("./harness/source-reader.mjs");
+  const SCREEN = "src/app/components/SpacesScreen.tsx";
+  const sf = parse(SCREEN);
+  // `const connectSpaceMeta = useCallback((spaceId) => { … keepSocketOpen({ open: () => … }) … })`
+  const connectDecl = findAll(sf, (n) => ts.isVariableDeclaration(n) && n.name.getText() === "connectSpaceMeta")[0];
+  const openProp = connectDecl
+    ? findAll(connectDecl, (n) => ts.isPropertyAssignment(n) && n.name.getText() === "open"
+      && ts.isObjectLiteralExpression(n.parent) && ts.isCallExpression(n.parent.parent)
+      && /keepSocketOpen$/.test(n.parent.parent.expression.getText()))[0]
+    : undefined;
+  const openCut = openProp ? cut(SCREEN, (n) => n === openProp.initializer) : { node: null };
+  ok(!!openCut.node, "7-0 the meta line's open builder is cut out of connectSpaceMeta");
+
+  if (openCut.node) {
+    const real = await importsFor(SCREEN, ["buildSpaceBundleFrame", "SPACE_BUNDLE_FRAME"]);
+    class FakeSocket {
+      static OPEN = 1;
+      constructor(url) { this.url = url; this.readyState = 1; this.sent = []; }
+      send(s) { this.sent.push(JSON.parse(s)); }
+      close() { this.readyState = 3; }
+      addEventListener() {}
+    }
+    let onReady = null;
+    const timers = [];
+    const remembered = [];
+    let acceptResult = null;
+    const accepted = [];
+    const scope = {
+      ...real,
+      WebSocket: FakeSocket,
+      signalingWsUrl: () => "wss://test/ws-signal",
+      spaceId: SPACE,
+      roomId: `space-meta:${SPACE}`,
+      identity: member.identity,
+      loadLocalSignalBundle: () => member.bundle,
+      SpaceVersionStore: { get: () => ({ version: 3, lastChangedBy: "", lastChangedRole: "guest", lastChangedAt: "" }), shouldAccept: () => false },
+      attachSpaceSocketAuth: (_ws, _id, ready) => { onReady = ready; return () => false; },
+      setTimeout: (fn) => { timers.push(fn); return 0; },
+      acceptSpaceBundleFrame: async (data, sp, me) => { accepted.push({ data, sp, me }); return acceptResult; },
+      rememberMemberBundle: (sp, peer) => { remembered.push({ sp, peer }); },
+      metaWsRef: { current: null },
+      spacesRef: { current: [] },
+    };
+    const line = drive(openCut.text, scope, { name: SCREEN });
+    const ws = line.value();
+    ok(ws instanceof FakeSocket, "7a the driven open builds a socket (the path runs)");
+    const kinds = (list) => list.map((f) => (f.type === real.SPACE_BUNDLE_FRAME ? `bundle:${f.reply ? "reply" : "announce"}` : f.type));
+
+    // Joining: after auth, the join goes out, then (on the 200 ms timer) the
+    // version probe and our own bundle as an announcement.
+    onReady?.();
+    timers.splice(0).forEach((fn) => fn());
+    const onJoin = kinds(ws.sent);
+    ok(onJoin.includes("join") && onJoin.includes("space-version-probe"),
+       "7b counter-probe: joining sends join and the version probe (the join path runs)");
+    ok(onJoin.includes("bundle:announce"),
+       "the house meta line announces its own bundle on joining");
+    const ann = ws.sent.find((f) => f.type === real.SPACE_BUNDLE_FRAME);
+    ok(!!ann && ann.responderId === member.deviceId && ann.bundle?.accountSig === member.bundle.accountSig,
+       "7c the announcement carries our own real bundle");
+
+    // An announcement from another member that is new to us: accept, answer, re-probe.
+    const incoming = buildSpaceBundleFrame(SPACE, founder.identity, founder.bundle, false);
+    const deliver = async (res) => {
+      ws.sent.length = 0; accepted.length = 0; remembered.length = 0;
+      acceptResult = res;
+      ws.onmessage({ data: JSON.stringify(incoming) });
+      await settle();
+      return kinds(ws.sent);
+    };
+    let out = await deliver({ peerId: founder.deviceId, learned: true, wantsReply: true });
+    ok(accepted.length === 1 && accepted[0].sp === SPACE && accepted[0].me === member.deviceId,
+       "and accepts the other side's announcement (for this house, as this device)");
+    ok(out.includes("bundle:reply"), "it answers an announcement with its own bundle");
+    ok(out.includes("space-version-probe"),
+       "and re-runs the version negotiation after a NEWLY learned bundle");
+    ok(remembered.length === 1 && remembered[0].peer === founder.deviceId,
+       "7d a newly learned bundle goes into the roster as well");
+
+    // Counter-probes: a known bundle as an answer — no reply, no re-probe; a
+    // refused frame — nothing at all.
+    out = await deliver({ peerId: founder.deviceId, learned: false, wantsReply: false });
+    ok(accepted.length === 1 && out.length === 0 && remembered.length === 0,
+       "7e an already known answer sends nothing back (no ping-pong, no probe storm)");
+    out = await deliver({ peerId: null, learned: false, wantsReply: false });
+    ok(accepted.length === 1 && out.length === 0 && remembered.length === 0,
+       "7f a refused frame sends nothing and remembers nothing");
+  }
+  ok(code(SCREEN).includes("data.type === SPACE_BUNDLE_FRAME"),
      "the frame is recognised through the constant, not through a typed string");
 }
 
