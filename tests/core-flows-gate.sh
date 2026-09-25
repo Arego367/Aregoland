@@ -3739,7 +3739,8 @@ SMOKE_TESTS=(
   # Against the healthy state 43 checks, 0 red. No browser, deterministic.
   # The new tile state is measured for contrast by the UI standard audit, which
   # walks every kind in `SPACE_TILE_STATES` on every tone by itself
-  # (`tests/ui-standard-audit.haus.spec.ts`, green light and dark).
+  # (`tests/ui-standard-audit.haus.spec.ts`, green light and dark) — a hand
+  # run in the maintenance, not a gate entry (1322c, see GATE_OUTSIDE).
   # Proof: not measured — entered after 1352 measured the gate on 2026-08-25
   #   (1352h).
   tests/space-stub-state.smoke.mjs
@@ -10183,7 +10184,9 @@ SMOKE_TESTS=(
 # the three smokes here were taken out by 1352d, and the full sentence stands
 # where they stood in the list. The specs are the orphans of 1322b that did not
 # fit the Phase-2 budget: their cost is the one pass measured locally
-# (307e2ec8, CI=1, 2 workers, retries 0), each file's cases summed.
+# (307e2ec8, CI=1, 2 workers, retries 0), each file's cases summed. The 17
+# ui-standard-audit areas were decided as ONE thing at 1322c: a hand run with a
+# named caller, carried by every one of their lines.
 GATE_OUTSIDE=(
   "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
@@ -10220,6 +10223,23 @@ GATE_OUTSIDE=(
   "tests/space-member-seen.spec.ts|Runtime: 25 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
   "tests/text-field.spec.ts|Runtime: 166 s summed, 36 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
   "tests/weather-location.spec.ts|Runtime: 62 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/ui-standard-audit.alltag.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.baustein.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.chat.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.dashboard.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.entdecken.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.geld.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.haus.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.hilfe.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.konto.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.kreis.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.menschen.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.sperre.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.tagebuch.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.welt.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.wetter.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.willkommen.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
+  "tests/ui-standard-audit.wolke.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
@@ -10564,7 +10584,9 @@ PLAYWRIGHT_TESTS=(
   # wenn er im Stapel falsch sitzt). Das ist eine Augen-Sache und bleibt beim
   # UI-Standard-Pruefer (`ui-standard-audit.kreis.spec.ts`, Fall
   # `kreis/gruppe-verwalten`) — dort ist mit einem 20-px-Knopf nachgewiesen,
-  # dass der Fall wirklich gemessen wird.
+  # dass der Fall wirklich gemessen wird. That audit is a HAND run, not a gate
+  # entry (1322c): it holds this only when the maintenance runs area `kreis`
+  # (see GATE_OUTSIDE for who and when).
   #
   # ZWEI WEITERE TESTS IN DERSELBEN DATEI (1325): die Bereiche im selben Blatt
   # per Ziehen & Ablegen SORTIEREN — einmal per Tastatur, einmal per Maus. Kein
