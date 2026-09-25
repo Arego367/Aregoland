@@ -27,6 +27,8 @@
 // list names it.
 //
 // ALSO CHECKED, because each is the same silence in another form:
+//   - the gate still calls the guards in REQUIRED_CALLS — this one among them
+//     (1322ae: one commented line switched it off, and Phase 0 stayed green),
 //   - a list entry whose file does not exist (Playwright skips a missing file
 //     without a word — noticed at 1391),
 //   - a GATE_OUTSIDE entry whose file does not exist, whose reason is empty or
@@ -57,7 +59,24 @@ const ROOT = argRoot > 0
 const GATE = "tests/core-flows-gate.sh";
 const MIN_REASON = 20;
 const CHECK_FILE = /(\.smoke\.mjs|\.spec\.ts|\.sh|\.py)$/;
-const CALL = /(?:^|[^A-Za-z0-9_-])(?:bash|sh|node|npx tsx|tsx|python3(?: -B)?)\s+(tests\/[A-Za-z0-9._/-]+)/g;
+const CALL = /(?:^|[^A-Za-z0-9_-])(?:bash|sh|node|npx tsx|tsx|python3(?: -B)?)\s+((?:tests|signaling-server|daemon)\/[A-Za-z0-9._/-]+)/g;
+
+// CALLS THE GATE MUST KEEP (1322ae). A check file that loses its call becomes an
+// orphan and the rule below catches it — but these are not check files by name
+// (plain .mjs guards), so one commented-out line switched them off with nothing
+// red. Measured at 1322y: the call of THIS guard commented out, an orphan in
+// place, Phase 0 green. So the guard holds its own call and those of its
+// neighbours, and the self-test holds the guard's call: unhooking now takes two
+// deliberate edits, and the first one is already red.
+const REQUIRED_CALLS = [
+  ["tests/gate-coverage-guard.mjs", "this guard — without its call no test file is decided"],
+  ["tests/gate-coverage-guard-selftest.mjs", "the self-test that holds this guard's call"],
+  ["tests/fixed-wait-guard.mjs", "Phase 0: fixed waits in the browser tests"],
+  ["tests/smoke-fixed-wait-guard.mjs", "Phase 0: fixed waits in the smokes"],
+  ["tests/signaling-image-vollstaendig.mjs", "Phase 0: the signaling image carries every file it needs"],
+  ["signaling-server/account-export-scope-guard.mjs", "Phase 0: every table of the GDPR export is classified"],
+  ["tests/gate-transport-verdict.mjs", "Phase 2: tells a dead dev server from a finding"],
+];
 
 function readArray(name) {
   const script = join(ROOT, GATE);
@@ -97,6 +116,11 @@ for (const line of gateLines) {
 }
 
 const runByGate = new Set([...smoke, ...playwright, ...called]);
+
+for (const [file, what] of REQUIRED_CALLS) {
+  if (!called.has(file)) gap(`the gate no longer calls ${file} (${what})`, `restore its call in a code line of ${GATE}`);
+  else if (!existsSync(join(ROOT, file))) gap(`the gate calls ${file}, which does not exist`, `restore the file`);
+}
 
 for (const [list, entries] of [["SMOKE_TESTS", smoke], ["PLAYWRIGHT_TESTS", playwright]]) {
   for (const f of entries) {
@@ -152,7 +176,21 @@ if (gaps.length) {
   console.log(`Every runnable check under tests/ is run by ${GATE} or stands on GATE_OUTSIDE there with its reason (1322).`);
   process.exit(1);
 }
+// The summary counts exactly the files it decided on, each once, so the parts
+// add up to the whole (1322af): a file in a list AND called is counted where
+// it runs first. What is counted beside it is named beside it.
+const inP1 = new Set(smoke), inP2 = new Set(playwright);
+const part = { p1: 0, p2: 0, called: 0, outside: 0 };
+for (const f of checks) {
+  if (inP1.has(f)) part.p1++;
+  else if (inP2.has(f)) part.p2++;
+  else if (called.has(f)) part.called++;
+  else part.outside++;
+}
+const serverInP1 = smoke.filter((f) => !f.startsWith("tests/")).length;
+const plainCalls = [...called].filter((f) => !CHECK_FILE.test(f) || !f.startsWith("tests/")).length;
 console.log(
-  `gate-coverage-guard green: ${checks.length} check files under tests/ decided — ` +
-  `${smoke.length} Phase 1, ${playwright.length} Phase 2, ${called.size} called in the gate, ${outside.size} outside.`,
+  `gate-coverage-guard green: ${checks.length} check files under tests/ decided = ` +
+  `${part.p1} Phase 1 + ${part.p2} Phase 2 + ${part.called} called in the gate + ${part.outside} outside. ` +
+  `Beside them: ${serverInP1} server smokes in Phase 1, ${plainCalls} other calls held, ${REQUIRED_CALLS.length} of them required.`,
 );
