@@ -102,7 +102,7 @@ _spec = importlib.util.spec_from_file_location(
 melden = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(melden)
 
-TITEL_STILLSTAND = "[Deploy-Failure] Stand von main ist nicht ausgeliefert"
+TITEL_STILLSTAND = "[Deploy-Failure] The state of main is not delivered"
 
 # ENTWARNUNG (Deckblatt 1546, umgewidmet mit 1558h) — die Nachricht, dass der
 # Stillstand vorbei ist.
@@ -152,10 +152,10 @@ def stunden_schwelle():
 
 
 def schwelle_text(stunden):
-    """2.0 → „2", 2.5 → „2,5" — im Ticket steht keine Programmierer-Zahl."""
+    """2.0 → „2", 2.5 → „2.5"."""
     if float(stunden).is_integer():
         return "%d" % int(stunden)
-    return ("%g" % stunden).replace(".", ",")
+    return "%g" % stunden
 
 
 def jetzt():
@@ -177,11 +177,11 @@ def zeit(roh):
 
 
 def utc_text(wert):
-    """datetime → „18.08. 15:34 UTC". Forgejo liefert je nach Committer +02:00
+    """datetime → „08-18 15:34 UTC". Forgejo liefert je nach Committer +02:00
     oder Z — ohne Umrechnung stuende die Ortszeit mit UTC dran."""
     if wert is None:
         return "?"
-    return wert.astimezone(datetime.timezone.utc).strftime("%d.%m. %H:%M UTC")
+    return wert.astimezone(datetime.timezone.utc).strftime("%m-%d %H:%M UTC")
 
 
 def dauer(sekunden):
@@ -208,7 +208,7 @@ def messung_lesen(pfad):
         with open(pfad, "r", encoding="utf-8", errors="replace") as f:
             zeilen = f.read().splitlines()
     except OSError as e:
-        raise NichtMessbar("Messdatei %s nicht lesbar: %s" % (pfad, e))
+        raise NichtMessbar("measurement file %s not readable: %s" % (pfad, e))
 
     frontend = {}
     signaling = {}
@@ -218,7 +218,7 @@ def messung_lesen(pfad):
             continue
         art = teile[0]
         if art == "fehler":
-            raise NichtMessbar("App-Server meldet: %s" % " ".join(teile[1:]))
+            raise NichtMessbar("the app server reports: %s" % " ".join(teile[1:]))
         if art == "frontend" and len(teile) == 3:
             frontend[teile[1]] = teile[2] if SHA.match(teile[2]) else None
         elif art == "signaling-blind" and len(teile) >= 2:
@@ -230,10 +230,10 @@ def messung_lesen(pfad):
             signaling.setdefault(unit, {})[datei] = blob if BLOB.match(blob) else None
 
     if not frontend:
-        raise NichtMessbar("Messdatei enthaelt keine frontend-Zeile")
+        raise NichtMessbar("measurement file carries no frontend line")
     if all(wert is None for wert in frontend.values()):
-        raise NichtMessbar("kein einziger ausgelieferter Commit lesbar "
-                           "(dist-*/build-commit.txt fehlt auf dem App-Server?)")
+        raise NichtMessbar("not a single delivered commit readable "
+                           "(dist-*/build-commit.txt missing on the app server?)")
     return frontend, signaling
 
 
@@ -309,7 +309,7 @@ def datum_von(commit):
 
 def titel_von(commit):
     text = ((commit.get("commit") or {}).get("message") or "").strip()
-    return text.splitlines()[0] if text else "(ohne Titel)"
+    return text.splitlines()[0] if text else "(no title)"
 
 
 def dateien_von(commit):
@@ -432,9 +432,9 @@ def signaling_pruefen(commits, signaling, spitzen_dateien):
         for name in sorted(dateien):
             an_der_spitze = spitzen_dateien.get(name)
             if an_der_spitze is None:
-                abweichung.append((name, "auf main nicht mehr vorhanden"))
+                abweichung.append((name, "no longer present on main"))
             elif an_der_spitze != dateien[name]:
-                abweichung.append((name, "andere Fassung als auf main"))
+                abweichung.append((name, "a different version than on main"))
         if not abweichung:
             continue
         # Seit wann? Der JUENGSTE noch offene Commit, der eine der abweichenden
@@ -480,7 +480,7 @@ def letzte_laeufe(root, token, workflow="deploy.yml", anzahl=5):
     passend = [l for l in laeufe if (l.get("workflow_id") or "") == workflow]
     zeilen = []
     for lauf in passend[:anzahl]:
-        zeilen.append("* Lauf `%s` — %s (Commit `%s`, angelegt %s)" % (
+        zeilen.append("* Run `%s` — %s (commit `%s`, created %s)" % (
             lauf.get("index_in_repo") or lauf.get("id"),
             lauf.get("status") or "?",
             (lauf.get("commit_sha") or "")[:8],
@@ -497,58 +497,58 @@ def messung_text(befunde, tip, frontend, root, token):
     steht = dauer((jetzt() - aeltester_befund["seit"]).total_seconds())
 
     zeilen = []
-    zeilen.append("**Der Stand von `main` liegt seit %s nicht auf dem App-Server.**"
+    zeilen.append("**The state of `main` has not been on the app server for %s.**"
                   % steht)
     zeilen.append("")
-    zeilen.append("Gemessen ist der wirklich ausgelieferte Stand — der Commit, aus dem "
-                  "das Bündel gebaut wurde, und die Dateien in den laufenden "
-                  "Containern. Nicht die Farbe eines Laufs: ein grüner Lauf, dessen "
-                  "Deploy-Schritt gar nicht lief, sieht hier genauso aus wie ein roter.")
+    zeilen.append("Measured is the really delivered state — the commit the bundle "
+                  "was built from, and the files in the running containers. Not the "
+                  "colour of a run: a green run whose deploy step never ran looks "
+                  "exactly like a red one here.")
     zeilen.append("")
-    zeilen.append("**Spitze von main:** `%s`" % tip[:12])
+    zeilen.append("**Tip of main:** `%s`" % tip[:12])
     for kanal in sorted(frontend):
-        zeilen.append("**Ausgeliefert (%s):** `%s`" % (
-            kanal, (frontend[kanal] or "nicht lesbar")[:12]))
+        zeilen.append("**Delivered (%s):** `%s`" % (
+            kanal, (frontend[kanal] or "not readable")[:12]))
     zeilen.append("")
 
     for befund in befunde:
         alter = dauer((jetzt() - befund["seit"]).total_seconds())
         if befund["art"] == "oberflaeche":
-            zeilen.append("### Oberfläche `%s` — %s im Rückstand" % (befund["kanal"], alter))
+            zeilen.append("### Frontend `%s` — %s behind" % (befund["kanal"], alter))
             if not befund["im_fenster"]:
                 zeilen.append("")
-                zeilen.append("Der ausgelieferte Commit liegt nicht in den jüngsten %d "
-                              "Commits von `main` — der Rückstand ist also mindestens "
-                              "so alt wie diese Liste." % (PAGE_LIMIT * MAX_PAGES))
+                zeilen.append("The delivered commit is not among the newest %d "
+                              "commits of `main` — so the backlog is at least as "
+                              "old as this list." % (PAGE_LIMIT * MAX_PAGES))
             zeilen.append("")
-            zeilen.append("Nicht ausgeliefert (%d Commits, jüngster zuerst):"
+            zeilen.append("Not delivered (%d commits, newest first):"
                           % len(befund["offen"]))
             for commit in befund["offen"][:15]:
                 zeilen.append("* `%s` %s — %s" % (
                     sha_von(commit)[:8], utc_text(datum_von(commit)),
                     titel_von(commit)[:90]))
             if len(befund["offen"]) > 15:
-                zeilen.append("* … und %d weitere" % (len(befund["offen"]) - 15))
+                zeilen.append("* … and %d more" % (len(befund["offen"]) - 15))
         else:
-            zeilen.append("### Signaling `%s` — %s im Rückstand" % (befund["kanal"], alter))
+            zeilen.append("### Signaling `%s` — %s behind" % (befund["kanal"], alter))
             zeilen.append("")
-            zeilen.append("Der laufende Container trägt nicht die Dateien der Spitze:")
+            zeilen.append("The running container does not carry the files of the tip:")
             for name, grund in befund["abweichung"][:15]:
                 zeilen.append("* `signaling-server/%s` — %s" % (name, grund))
             if len(befund["abweichung"]) > 15:
-                zeilen.append("* … und %d weitere" % (len(befund["abweichung"]) - 15))
+                zeilen.append("* … and %d more" % (len(befund["abweichung"]) - 15))
             if befund["commit"] is not None:
                 zeilen.append("")
-                zeilen.append("Belegt an der **jüngsten** Änderung dieser Dateien: "
-                              "Commit `%s` (%s) steckt nicht im Container. Ältere "
-                              "können ebenfalls fehlen — ab hier ist es sicher."
+                zeilen.append("Proven at the **newest** change of these files: "
+                              "commit `%s` (%s) is not in the container. Older ones "
+                              "may be missing too — from here on it is certain."
                               % (sha_von(befund["commit"])[:8],
                                  titel_von(befund["commit"])[:90]))
         zeilen.append("")
 
     laeufe = letzte_laeufe(root, token)
     if laeufe:
-        zeilen.append("### Die letzten `deploy.yml`-Läufe")
+        zeilen.append("### The last `deploy.yml` runs")
         zeilen.append("")
         zeilen.extend(laeufe)
         zeilen.append("")
@@ -565,23 +565,23 @@ def text_bauen(befunde, tip, frontend, schwelle_h, root, token, ursache=None):
     zeilen = messung_text(befunde, tip, frontend, root, token)
     if ursache is not None:
         zeilen[1:1] = ["", grund_text(ursache)]
-    zeilen.append("### Was zu tun ist")
+    zeilen.append("### What to do")
     zeilen.append("")
-    zeilen.append("1. Nachsehen, warum nichts durchkommt: rotes Kern-Ablauf-Gate, "
-                  "hängender Bau-Lock (`/root/.aregoland-build.lock`), ein Lauf, der "
-                  "unterwegs gestorben ist (ein Server-Neustart nimmt den "
-                  "Job-Container mit), oder gar kein Lauf angelegt.")
-    zeilen.append("   Den Bau-Lock prüft nur `flock -n 9 9>/root/.aregoland-build.lock`: "
-                  "gelingt der Griff, ist er frei — egal wie alt die Lock-Datei ist "
-                  "und was in `/root/.aregoland-build.owner` steht. Die Lock-Datei nie "
-                  "löschen: der Inode ist der Lock, ohne ihn laufen zwei Bauten zugleich.")
-    zeilen.append("2. Ursache beheben und ausliefern lassen — Push auf `main` oder "
-                  "`deploy.yml` von Hand auslösen.")
-    zeilen.append("3. Erst schließen, wenn der ausgelieferte Stand die Spitze ist.")
+    zeilen.append("1. Look why nothing gets through: a red core flow gate, a hanging "
+                  "build lock (`/root/.aregoland-build.lock`), a run that died on the "
+                  "way (a server restart takes the job container with it), or no run "
+                  "created at all.")
+    zeilen.append("   Only `flock -n 9 9>/root/.aregoland-build.lock` checks the build "
+                  "lock: if the grab succeeds, it is free — however old the lock file is "
+                  "and whatever stands in `/root/.aregoland-build.owner`. Never delete "
+                  "the lock file: the inode is the lock, without it two builds run at once.")
+    zeilen.append("2. Fix the cause and let it deliver — push to `main` or trigger "
+                  "`deploy.yml` by hand.")
+    zeilen.append("3. Close only when the delivered state is the tip.")
     zeilen.append("")
-    zeilen.append("_Schwelle: %s h. Solange dieses Ticket offen ist, meldet der "
-                  "Wächter nicht erneut — er meldet wieder, wenn der Zustand nach dem "
-                  "Schließen zurückfällt._" % schwelle_text(schwelle_h))
+    zeilen.append("_Threshold: %s h. As long as this ticket is open, the watchdog does "
+                  "not report again — it reports again if the state falls back after "
+                  "closing._" % schwelle_text(schwelle_h))
     return "\n".join(zeilen)
 
 
@@ -615,7 +615,7 @@ def text_bauen(befunde, tip, frontend, schwelle_h, root, token, ursache=None):
 # ohne neue Uhr und ohne neuen Stern, genau wie die „Schon wieder"-Kommentare
 # der roten Laeufe daneben.
 
-TITEL_WAECHTER_AUSFALL = "[Deploy-Failure] Deploy-Wächter läuft nicht"
+TITEL_WAECHTER_AUSFALL = "[Deploy-Failure] The deploy watchdog is not running"
 MARKER_DEPLOY = "[Deploy-Failure]"
 DEPLOY_WORKFLOW = "deploy.yml"
 
@@ -720,7 +720,7 @@ def jobs_leser(root, token, seiten=8):
     return lesen
 
 
-ZUSTAND_TEXT = {"waiting": "wartet", "running": "läuft", "blocked": "blockiert"}
+ZUSTAND_TEXT = {"waiting": "waiting", "running": "running", "blocked": "blocked"}
 
 
 def ursache_finden(laeufe, jobs_von, schwelle_s):
@@ -762,8 +762,8 @@ def ursache_finden(laeufe, jobs_von, schwelle_s):
             seit = zeit(lauf.get("started"))
             if (zustand == "running" and seit is not None and seit.year > 1970
                     and (jetzt() - seit).total_seconds() >= schwelle_s):
-                return ergebnis("steht", "Lauf `%s` läuft seit %s, länger als die Schwelle "
-                                "— meist hält er den Bau-Lock" % (
+                return ergebnis("steht", "run `%s` has been running for %s, longer than the "
+                                "threshold — it usually holds the build lock" % (
                                     lauf_id, dauer((jetzt() - seit).total_seconds())))
             aktiv.append((lauf_id, zustand))
             continue
@@ -776,22 +776,22 @@ def ursache_finden(laeufe, jobs_von, schwelle_s):
             # eine halb gelesene Job-Liste ohne Gate beweist nichts.
             if (jobs and jobs.get(JOB_GATE) == "skipped"
                     and all(status == "skipped" for name, status in jobs.items()
-                            if name != "ueberholt")):
+                            if name not in ("outdated", "ueberholt"))):
                 continue
             if rote:
                 break
             if not jobs:
-                return ergebnis("unbekannt", "die Jobs von Lauf `%s` sind nicht lesbar" % lauf_id)
-            return ergebnis("steht", "Lauf `%s` ist grün und hat trotzdem nicht ausgeliefert"
+                return ergebnis("unbekannt", "the jobs of run `%s` are not readable" % lauf_id)
+            return ergebnis("steht", "run `%s` is green and still did not deliver"
                             % lauf_id)
         if rote:
             break
-        return ergebnis("steht", "Lauf `%s` endete mit „%s“" % (lauf_id, zustand or "?"))
+        return ergebnis("steht", "run `%s` ended with „%s“" % (lauf_id, zustand or "?"))
     if rote:
         return ergebnis("rot", "")
     if aktiv:
         return ergebnis("laeuft", "")
-    return ergebnis("steht", "für die nicht ausgelieferten Commits gibt es keinen Lauf")
+    return ergebnis("steht", "there is no run for the undelivered commits")
 
 
 def ursache_ermitteln(root, token, commits, befunde, jobs_von, schwelle_h):
@@ -800,11 +800,11 @@ def ursache_ermitteln(root, token, commits, befunde, jobs_von, schwelle_h):
         laeufe = laeufe_holen(root, token, rueckstand_shas(commits, befunde))
         if laeufe is None:
             return {"art": "unbekannt", "rote": [], "aktiv": [],
-                    "text": "die Lauf-Liste ist nicht lesbar"}
+                    "text": "the run list is not readable"}
         return ursache_finden(laeufe, jobs_von, schwelle_h * 3600)
     except Exception as e:  # main() gibt den Grund ohnehin ins Lauf-Log
         return {"art": "unbekannt", "rote": [], "aktiv": [],
-                "text": "die Suche ist gestolpert (%s)" % type(e).__name__}
+                "text": "the search stumbled (%s)" % type(e).__name__}
 
 
 def grund_text(ursache):
@@ -812,20 +812,20 @@ def grund_text(ursache):
     art = ursache["art"]
     if art == "rot":
         rote = ursache["rote"]
-        text = "**Grund: das Kern-Ablauf-Gate ist rot** — Lauf `%s`" % rote[0]
+        text = "**Reason: the core flow gate is red** — run `%s`" % rote[0]
         if len(rote) > 1:
-            text += " (davor %s)" % ", ".join("`%s`" % r for r in rote[1:6])
-        text += ". Ohne grünes Gate wird nicht ausgeliefert; so ist es gebaut."
+            text += " (before it %s)" % ", ".join("`%s`" % r for r in rote[1:6])
+        text += ". Without a green gate nothing is delivered; that is how it is built."
     elif art == "laeuft":
-        text = ("**Grund: ein Gate-Lauf ist unterwegs.** Nichts davor ist rot; die "
-                "Schlange ist länger als die Schwelle.")
+        text = ("**Reason: a gate run is under way.** Nothing before it is red; the "
+                "queue is longer than the threshold.")
     elif art == "steht":
-        text = "**Grund: der Deploy steht** — %s." % ursache["text"]
+        text = "**Reason: the deploy is stuck** — %s." % ursache["text"]
     else:
-        text = "**Grund nicht feststellbar** — %s." % ursache["text"]
+        text = "**Reason not determinable** — %s." % ursache["text"]
     if ursache["aktiv"]:
-        text += " Unterwegs: %s." % ", ".join(
-            "Lauf `%s` (%s)" % (i, ZUSTAND_TEXT.get(z, z)) for i, z in ursache["aktiv"][:5])
+        text += " Under way: %s." % ", ".join(
+            "run `%s` (%s)" % (i, ZUSTAND_TEXT.get(z, z)) for i, z in ursache["aktiv"][:5])
     return text
 
 
@@ -895,15 +895,14 @@ def anhang_schluessel(frontend):
 
 def anhang_text(befunde, tip, frontend, root, token, lauf_id, schluessel):
     zeilen = [
-        "**Deploy-Wächter: dieser Rückstand folgt aus Lauf `%s`, für den dieses "
-        "Ticket offen ist.** Darum steht die Messung hier und nicht in einem "
-        "eigenen Ticket „Stand von main ist nicht ausgeliefert“." % lauf_id,
+        "**Deploy watchdog: this backlog follows from run `%s`, for which this "
+        "ticket is open.** That is why the measurement stands here and not in a "
+        "ticket of its own „The state of main is not delivered“." % lauf_id,
         "",
     ]
     zeilen += messung_text(befunde, tip, frontend, root, token)
-    zeilen.append("_Einmal je ausgeliefertem Stand. Wird dieses Ticket geschlossen, "
-                  "während der Rückstand bleibt, meldet der Wächter ihn als eigenes "
-                  "Ticket._")
+    zeilen.append("_Once per delivered state. If this ticket is closed while the "
+                  "backlog remains, the watchdog reports it as a ticket of its own._")
     zeilen.append("")
     zeilen.append(schluessel)
     return "\n".join(zeilen)
@@ -916,7 +915,7 @@ def an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache):
     try:
         return _an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache)
     except Exception as e:  # ein Stolpern darf die Meldung nicht kosten
-        print("[waechter] Ursachen-Suche gestolpert (%s) — eigenes Ticket." % e)
+        print("[watchdog] cause search stumbled (%s) — own ticket." % e)
         return False
 
 
@@ -924,29 +923,29 @@ def _an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache):
     if melden.offenes_issue_finden(api, token, TITEL_STILLSTAND) is not None:
         return False  # schon als Stillstand gemeldet — report-failure schweigt dazu
     if ursache["art"] != "rot":
-        print("[waechter] Ursache ist kein roter Lauf (%s: %s) — eigenes Ticket."
+        print("[watchdog] the cause is not a red run (%s: %s) — own ticket."
               % (ursache["art"], ursache["text"]))
         return False
     rote = ursache["rote"]
     treffer = ticket_der_ursache(api, token, rote)
     if treffer is None:
-        print("[waechter] Rote Läufe %s, aber kein offenes Ticket nennt sie — "
-              "eigenes Ticket." % ", ".join(str(r) for r in rote))
+        print("[watchdog] red runs %s, but no open ticket names them — "
+              "own ticket." % ", ".join(str(r) for r in rote))
         return False
     nummer, kommentare, lauf_id = treffer
     schluessel = anhang_schluessel(frontend)
     if any(schluessel in ((k or {}).get("body") or "") for k in kommentare):
-        print("[waechter] Rückstand steht schon an #%s (Lauf %s) — nichts Neues."
+        print("[watchdog] the backlog already stands at #%s (run %s) — nothing new."
               % (nummer, lauf_id))
         return True
     status, _ = melden.request(
         "POST", "%s/%s/comments" % (api, nummer), token,
         {"body": anhang_text(befunde, tip, frontend, root, token, lauf_id, schluessel)})
     if status not in (200, 201):
-        print("[waechter] Anhang an #%s nicht angekommen (HTTP %s) — eigenes Ticket."
+        print("[watchdog] attachment to #%s did not arrive (HTTP %s) — own ticket."
               % (nummer, status))
         return False
-    print("[waechter] Rückstand an #%s gehängt (Folge von Lauf %s) — kein eigenes Ticket."
+    print("[watchdog] backlog attached to #%s (follows from run %s) — no own ticket."
           % (nummer, lauf_id))
     return True
 
@@ -983,7 +982,11 @@ def _an_ursache_haengen(api, token, root, befunde, tip, frontend, ursache):
 # faellt so nicht auf — das ist nur der Uebergang, jeder regulaere Bau seit
 # 1284c schreibt die Nummer.
 
-TITEL_UNGEPRUEFT = "[Deploy-Failure] Ausgelieferter Stand ohne grünes Gate"
+TITEL_UNGEPRUEFT = "[Deploy-Failure] Delivered state without a green gate"
+
+
+DECKUNG_TEXT = {"gedeckt": "covered", "hand": "manual", "ungeprueft": "unchecked",
+                "unbekannt": "unknown"}
 
 
 def deckung_urteil(lauf_id, jobs_von, laeufe_auf_commit):
@@ -995,22 +998,22 @@ def deckung_urteil(lauf_id, jobs_von, laeufe_auf_commit):
     if lauf_id is not None:
         jobs = jobs_von(lauf_id)
         if not jobs:
-            return "unbekannt", "Jobs von Lauf `%s` nicht lesbar" % lauf_id
+            return "unbekannt", "jobs of run `%s` not readable" % lauf_id
         if jobs.get(JOB_HAND) not in (None, "skipped"):
-            return "hand", "Hand-Weg `%s`, Lauf `%s`" % (JOB_HAND, lauf_id)
+            return "hand", "manual path `%s`, run `%s`" % (JOB_HAND, lauf_id)
         gate = jobs.get(JOB_GATE)
         if gate == "success":
-            return "gedeckt", "Gate von Lauf `%s` grün" % lauf_id
+            return "gedeckt", "gate of run `%s` green" % lauf_id
         if gate in AKTIV:
-            return "unbekannt", "Gate von Lauf `%s` noch unterwegs" % lauf_id
-        return "ungeprueft", "gebaut von Lauf `%s`, dessen Gate %s" % (
-            lauf_id, "endete mit „%s“" % gate if gate else "gar nicht lief")
+            return "unbekannt", "gate of run `%s` still under way" % lauf_id
+        return "ungeprueft", "built by run `%s`, whose gate %s" % (
+            lauf_id, "ended with „%s“" % gate if gate else "never ran")
 
     laeufe = laeufe_auf_commit()
     if laeufe is None:
-        return "unbekannt", "keine Lauf-Nummer, und die Lauf-Liste ist nicht lesbar"
+        return "unbekannt", "no run number, and the run list is not readable"
     if not laeufe:
-        return "unbekannt", "keine Lauf-Nummer, und kein Lauf auf diesem Commit im Fenster"
+        return "unbekannt", "no run number, and no run on this commit in the window"
     ohne_jobs = []
     for lauf in laeufe:
         lauf_id = int(lauf.get("id") or 0)
@@ -1019,17 +1022,17 @@ def deckung_urteil(lauf_id, jobs_von, laeufe_auf_commit):
             ohne_jobs.append(lauf_id)
             continue
         if jobs.get(JOB_GATE) == "success":
-            return "gedeckt", "keine Lauf-Nummer; Gate von Lauf `%s` auf diesem Commit grün" % lauf_id
+            return "gedeckt", "no run number; gate of run `%s` on this commit green" % lauf_id
         if jobs.get(JOB_HAND) not in (None, "skipped"):
-            return "hand", "keine Lauf-Nummer; Hand-Weg `%s` auf diesem Commit, Lauf `%s`" % (
+            return "hand", "no run number; manual path `%s` on this commit, run `%s`" % (
                 JOB_HAND, lauf_id)
         if jobs.get(JOB_GATE) in AKTIV:
-            return "unbekannt", "keine Lauf-Nummer; Gate von Lauf `%s` noch unterwegs" % lauf_id
+            return "unbekannt", "no run number; gate of run `%s` still under way" % lauf_id
     if ohne_jobs:
-        return "unbekannt", "keine Lauf-Nummer; Jobs von Lauf %s nicht lesbar" % ", ".join(
+        return "unbekannt", "no run number; jobs of run %s not readable" % ", ".join(
             "`%s`" % i for i in ohne_jobs)
-    return "ungeprueft", ("keine Lauf-Nummer im Bündel, und kein Lauf auf diesem Commit "
-                          "(%s) hat ein grünes Gate" % ", ".join(
+    return "ungeprueft", ("no run number in the bundle, and no run on this commit "
+                          "(%s) has a green gate" % ", ".join(
                               "`%s`" % int(l.get("id") or 0) for l in laeufe[:5]))
 
 
@@ -1048,8 +1051,8 @@ def deckung_pruefen(root, token, commits, frontend, laeufe_je_kanal, jobs_von, s
     for (commit, lauf_id), kanaele in sorted(gruppen.items(), key=lambda p: p[1]):
         ausgang, text = deckung_urteil(
             lauf_id, jobs_von, lambda: laeufe_holen(root, token, {commit}))
-        print("[waechter] Deckung %s (%s): %s — %s" % (
-            " + ".join(kanaele), commit[:8], ausgang, text))
+        print("[watchdog] coverage %s (%s): %s — %s" % (
+            " + ".join(kanaele), commit[:8], DECKUNG_TEXT.get(ausgang, ausgang), text))
         if ausgang != "ungeprueft":
             continue
         datum = None
@@ -1059,7 +1062,7 @@ def deckung_pruefen(root, token, commits, frontend, laeufe_je_kanal, jobs_von, s
                 break
         # Nicht im Fenster heisst aelter als 200 Commits — also ueber jeder Schwelle.
         if datum is not None and (jetzt() - datum).total_seconds() < schwelle_h * 3600:
-            print("[waechter] Deckung: unter der Schwelle, keine Meldung.")
+            print("[watchdog] coverage: below the threshold, no report.")
             continue
         befunde.append((kanaele, commit, text))
     return befunde
@@ -1067,32 +1070,31 @@ def deckung_pruefen(root, token, commits, frontend, laeufe_je_kanal, jobs_von, s
 
 def deckung_text(befunde, schwelle_h):
     zeilen = [
-        "**Auf dem App-Server liegt ein Bündel, für das kein grünes Kern-Ablauf-Gate "
-        "belegt ist.**",
+        "**A bundle lies on the app server for which no green core flow gate "
+        "is proven.**",
         "",
-        "Gemessen: `dist-<kanal>/build-run.txt` nennt den Lauf, der das Bündel gebaut "
-        "hat; seine Jobs kommen aus Forgejo. Über `deploy.yml` geht seit 1909 nur aus, "
-        "was das Gate desselben Laufs geprüft hat — dieser Stand kam also auf einem "
-        "anderen Weg, oder diese Zusage hält nicht.",
+        "Measured: `dist-<kanal>/build-run.txt` names the run that built the bundle; "
+        "its jobs come from Forgejo. Since 1909 `deploy.yml` delivers only what the gate "
+        "of the same run tested — so this state came another way, or that promise "
+        "does not hold.",
         "",
     ]
     for kanaele, commit, text in befunde:
         zeilen.append("* `%s` — Commit `%s`: %s" % (" + ".join(kanaele), commit[:12], text))
     zeilen += [
         "",
-        "### Was zu tun ist",
+        "### What to do",
         "",
-        "1. Nachsehen, wie der Stand auf den Server kam: ein Bau von Hand "
-        "(`restart-frontend.sh`), ein geänderter Workflow, ein Lauf, dessen Gate "
-        "übersprungen wurde.",
-        "2. Über den regulären Weg neu ausliefern — ein Push auf `main`; der nächste "
-        "grüne Lauf ersetzt das Bündel.",
-        "3. Erst schließen, wenn der Wächter das Bündel als gedeckt führt (Lauf-Log: "
-        "`Deckung … gedeckt`).",
+        "1. Look how the state got onto the server: a build by hand "
+        "(`restart-frontend.sh`), a changed workflow, a run whose gate was skipped.",
+        "2. Deliver again the regular way — a push to `main`; the next green run "
+        "replaces the bundle.",
+        "3. Close only when the watchdog lists the bundle as covered (run log: "
+        "`coverage … covered`).",
         "",
-        "_Der Hand-Weg `%s` wird nicht gemeldet — er hat kein Gate, und das ist so "
-        "gebaut. Schwelle: %s h. Solange dieses Ticket offen ist, meldet der Wächter "
-        "nicht erneut._" % (JOB_HAND, schwelle_text(schwelle_h)),
+        "_The manual path `%s` is not reported — it has no gate, and that is how it "
+        "is built. Threshold: %s h. As long as this ticket is open, the watchdog does "
+        "not report again._" % (JOB_HAND, schwelle_text(schwelle_h)),
     ]
     return "\n".join(zeilen)
 
@@ -1122,7 +1124,7 @@ def deckung_text(befunde, schwelle_h):
 # Eintrag (erste Auslieferung — ausdruecklich KEIN Befund), einer der beiden
 # Staende liegt nicht im geholten Fenster von main, oder beide sind gleich.
 
-TITEL_RUECKWAERTS = "[Deploy-Failure] Ausgelieferter Stand ist zurückgesprungen"
+TITEL_RUECKWAERTS = "[Deploy-Failure] The delivered state jumped back"
 
 
 def rueckwaerts_pruefen(commits, frontend, vorherige):
@@ -1143,7 +1145,7 @@ def rueckwaerts_pruefen(commits, frontend, vorherige):
     for (jetzt_sha, vorher), kanaele in sorted(gruppen.items(), key=lambda p: p[1]):
         name = " + ".join(kanaele)
         if vorher is None:
-            print("[waechter] Richtung %s: kein voriger Stand bekannt — kein Urteil." % name)
+            print("[watchdog] direction %s: no previous state known — no verdict." % name)
             continue
         if vorher == jetzt_sha:
             # Derselbe Stand noch einmal ausgeliefert. Der Platz-Vergleich unten
@@ -1152,12 +1154,12 @@ def rueckwaerts_pruefen(commits, frontend, vorherige):
             continue
         hier, davor = platz.get(jetzt_sha), platz.get(vorher)
         if hier is None or davor is None:
-            print("[waechter] Richtung %s: %s oder %s liegt nicht im Fenster von main "
-                  "— kein Urteil." % (name, jetzt_sha[:8], vorher[:8]))
+            print("[watchdog] direction %s: %s or %s is not in the window of main "
+                  "— no verdict." % (name, jetzt_sha[:8], vorher[:8]))
             continue
         if hier <= davor:
             continue  # kleinerer Platz = juenger: vorwaerts, wie zugesichert
-        print("[waechter] Richtung %s: RUECKWAERTS — %s liegt %d Commits hinter %s."
+        print("[watchdog] direction %s: BACKWARDS — %s lies %d commits behind %s."
               % (name, jetzt_sha[:8], hier - davor, vorher[:8]))
         befunde.append((kanaele, jetzt_sha, vorher, hier - davor))
     return befunde
@@ -1166,38 +1168,37 @@ def rueckwaerts_pruefen(commits, frontend, vorherige):
 def rueckwaerts_text(befunde, commits):
     titel = {sha_von(c): titel_von(c) for c in commits}
     zeilen = [
-        "**Der ausgelieferte Stand ist zurückgegangen.** Auf dem App-Server liegt "
-        "ein Bündel, dessen Commit **älter** ist als der, der vorher dort lag.",
+        "**The delivered state went backwards.** A bundle lies on the app server "
+        "whose commit is **older** than the one that lay there before.",
         "",
-        "Gemessen: `dist-<kanal>/build-commit.txt` gegen die zweite Zeile des "
-        "Known-Commits-Logs (`signaling-server/data/known-commits-<id>.log`), das "
-        "`restart-frontend.sh` bei jedem Ausliefern fortschreibt; die Reihenfolge "
-        "kommt aus der Commit-Liste von `main`.",
+        "Measured: `dist-<kanal>/build-commit.txt` against the second line of the "
+        "known-commits log (`signaling-server/data/known-commits-<id>.log`) that "
+        "`restart-frontend.sh` extends on every delivery; the order comes from the "
+        "commit list of `main`.",
         "",
     ]
     for kanaele, jetzt_sha, vorher, abstand in befunde:
-        zeilen.append("* `%s`: jetzt `%s` (%s) — davor `%s` (%s), das sind **%d Commits "
-                      "zurück**." % (" + ".join(kanaele), jetzt_sha[:12],
+        zeilen.append("* `%s`: now `%s` (%s) — before `%s` (%s), that is **%d commits "
+                      "back**." % (" + ".join(kanaele), jetzt_sha[:12],
                                      titel.get(jetzt_sha, "?")[:60], vorher[:12],
                                      titel.get(vorher, "?")[:60], abstand))
     zeilen += [
         "",
-        "**Warum das keine Kleinigkeit ist.** Die beiden Hälften des Deploys gehen "
-        "hier still auseinander: der Oberflächen-Bau entscheidet am ausgelieferten "
-        "Stand und sieht zwischen altem und neuem Stand keinen Commit, der Dateien "
-        "anfasst — das Bündel bleibt also stehen. Der Signaling-Neustart vergleicht "
-        "dagegen die Dateien selbst und startet den Container auf den älteren Code "
-        "neu. Kein Lauf wird davon rot.",
+        "**Why this is no small thing.** The two halves of the deploy silently part "
+        "here: the frontend build decides by the delivered state and sees no commit "
+        "between the old and the new state that touches files — so the bundle stays. "
+        "The signaling restart, on the other hand, compares the files themselves and "
+        "restarts the container on the older code. No run turns red from it.",
         "",
-        "### Was zu tun ist",
+        "### What to do",
         "",
-        "1. Nachsehen, welcher Lauf den älteren Stand ausgeliefert hat "
-        "(`dist-<kanal>/build-run.txt`) und woher dessen geprüfter Stand kam.",
-        "2. Entscheiden, was gilt — hier wird **nichts** automatisch zurückgerollt.",
-        "3. Erst schließen, wenn der ausgelieferte Stand wieder vorwärts zeigt.",
+        "1. Look which run delivered the older state "
+        "(`dist-<kanal>/build-run.txt`) and where its tested state came from.",
+        "2. Decide what holds — **nothing** is rolled back automatically here.",
+        "3. Close only when the delivered state points forwards again.",
         "",
-        "_Der Wächter misst hier nur. Solange dieses Ticket offen ist, meldet er "
-        "nicht erneut._",
+        "_The watchdog only measures here. As long as this ticket is open, it does "
+        "not report again._",
     ]
     return "\n".join(zeilen)
 
@@ -1270,13 +1271,13 @@ def entwarnung_faellig(befunde, vollstaendig, issue_nummer, kommentare):
 
 def entwarnung_text(tip):
     return "\n".join([
-        "**Es wird wieder ausgeliefert.** Der Stand von `main` (`%s`) liegt jetzt "
-        "auf dem App-Server — Oberfläche und Signaling, beides gemessen." % tip[:12],
+        "**Delivery is running again.** The state of `main` (`%s`) now lies on the "
+        "app server — frontend and signaling, both measured." % tip[:12],
         "",
-        "Das Ticket bleibt **offen**: warum nichts durchkam, ist damit nicht "
-        "beantwortet, und geschlossen wird es weiterhin von Hand (Punkt 3 oben).",
-        "An der Dringlichkeit ändert das nichts — seit 1558 behält jede "
-        "Deploy-Meldung ihre ★★, bis ihr Deckblatt zu ist.",
+        "The ticket stays **open**: why nothing got through is not answered by this, "
+        "and it is still closed by hand (point 3 above).",
+        "It changes nothing about the urgency — since 1558 every deploy report keeps "
+        "its ★★ until its cover sheet is closed.",
         "",
         MARKER_WIEDER_AUSGELIEFERT,
     ])
@@ -1298,17 +1299,17 @@ def entwarnung_melden(api, token, tip, frontend, signaling, spitzen_dateien, bef
     vollstaendig = messung_vollstaendig(frontend, signaling, spitzen_dateien)
     if not entwarnung_faellig(befunde, vollstaendig, nummer, kommentare):
         if not vollstaendig:
-            print("[waechter] Entwarnung faellt aus: nicht beide Haelften gemessen.")
+            print("[watchdog] no all-clear: not both halves measured.")
         return False
     status, _ = melden.request(
         "POST", "%s/%s/comments" % (api, nummer), token,
         {"body": entwarnung_text(tip)})
     if status not in (200, 201):
-        print("[waechter] Entwarnung an #%s liess sich nicht schreiben (HTTP %s)."
+        print("[watchdog] all-clear to #%s could not be written (HTTP %s)."
               % (nummer, status))
         return False
-    print("[waechter] Entwarnung an #%s geschrieben — zur Kenntnis fuer den Leser; "
-          "die Stufe aendert sich seit 1558h nicht mehr." % nummer)
+    print("[watchdog] all-clear written to #%s — for the reader's information; "
+          "the level has not changed since 1558h." % nummer)
     return True
 
 
@@ -1324,22 +1325,22 @@ def main():
 
     root = melden.repo_root(api)
     if root is None:
-        print("[waechter] REPO_API fehlt oder hat nicht die erwartete Form.")
+        print("[watchdog] REPO_API is missing or does not have the expected form.")
         return 1
 
     try:
         frontend, signaling = messung_lesen(mess_pfad)
     except NichtMessbar as e:
-        print("[waechter] NICHT MESSBAR — %s" % e)
+        print("[watchdog] NOT MEASURABLE — %s" % e)
         return 1
 
     tip = spitze(root, token, branch)
     if not tip:
-        print("[waechter] Spitze von '%s' nicht abrufbar." % branch)
+        print("[watchdog] tip of '%s' not retrievable." % branch)
         return 1
     commits = commits_holen(root, token, branch)
     if not commits:
-        print("[waechter] Commit-Liste von '%s' nicht abrufbar." % branch)
+        print("[watchdog] commit list of '%s' not retrievable." % branch)
         return 1
 
     spitzen_dateien = None
@@ -1359,13 +1360,13 @@ def main():
         ungedeckt = deckung_pruefen(root, token, commits, frontend,
                                     laeufe_lesen(mess_pfad), jobs_von, schwelle_h)
     except Exception as e:  # die Rueckstands-Pruefung darunter muss trotzdem laufen
-        print("[waechter] Deckungs-Pruefung gestolpert (%s) — kein Urteil." % e)
+        print("[watchdog] coverage check stumbled (%s) — no verdict." % e)
         ungedeckt = []
     if ungedeckt:
         with open(gate_pfad, "w", encoding="utf-8") as f:
             json.dump({"title": TITEL_UNGEPRUEFT,
                        "body": deckung_text(ungedeckt, schwelle_h)}, f, ensure_ascii=False)
-        print("[waechter] MELDUNG (ohne grünes Gate) geschrieben nach %s" % gate_pfad)
+        print("[watchdog] REPORT (without a green gate) written to %s" % gate_pfad)
 
     # Zeuge fuer „main geht nur vorwaerts" (1284k). Unabhaengig von Rueckstand
     # und Deckung, und ohne Schwelle: ein Rueckwaerts-Schritt ist kein Zustand,
@@ -1373,21 +1374,21 @@ def main():
     try:
         rueckwaerts = rueckwaerts_pruefen(commits, frontend, vorherige_lesen(mess_pfad))
     except Exception as e:
-        print("[waechter] Richtungs-Pruefung gestolpert (%s) — kein Urteil." % e)
+        print("[watchdog] direction check stumbled (%s) — no verdict." % e)
         rueckwaerts = []
     if rueckwaerts:
         with open(rueck_pfad, "w", encoding="utf-8") as f:
             json.dump({"title": TITEL_RUECKWAERTS,
                        "body": rueckwaerts_text(rueckwaerts, commits)}, f, ensure_ascii=False)
-        print("[waechter] MELDUNG (Stand zurückgesprungen) geschrieben nach %s" % rueck_pfad)
+        print("[watchdog] REPORT (state jumped back) written to %s" % rueck_pfad)
 
     befunde = oberflaeche_pruefen(commits, frontend)
     befunde += signaling_pruefen(commits, signaling, spitzen_dateien)
 
-    print("[waechter] Spitze %s | ausgeliefert %s" % (
+    print("[watchdog] tip %s | delivered %s" % (
         tip[:8], ", ".join("%s=%s" % (k, (v or "?")[:8]) for k, v in sorted(frontend.items()))))
     if not befunde:
-        print("[waechter] Alles ausgeliefert (oder nur Uebersprungenes offen) — nichts zu melden.")
+        print("[watchdog] Everything delivered (or only skipped commits open) — nothing to report.")
         # Nichts zu MELDEN heisst nicht: nichts zu sagen. Steht noch ein
         # Stillstands-Ticket offen, wartet dort jemand auf die Auskunft, dass
         # es wieder laeuft (1546; seit 1558h nur noch als Auskunft, nicht mehr
@@ -1399,16 +1400,16 @@ def main():
     grenze = schwelle_h * 3600
     for befund in befunde:
         alter = (jetzt() - befund["seit"]).total_seconds()
-        print("[waechter] %s %s: Rueckstand %s (Schwelle %s h)" % (
+        print("[watchdog] %s %s: backlog %s (threshold %s h)" % (
             befund["art"], befund["kanal"], dauer(alter), schwelle_h))
     ueber = [b for b in befunde if (jetzt() - b["seit"]).total_seconds() >= grenze]
     if not ueber:
-        print("[waechter] Unter der Schwelle — das ist der normale Lauf der Schlange, "
-              "keine Meldung.")
+        print("[watchdog] Below the threshold — that is the normal course of the queue, "
+              "no report.")
         return 0
 
     ursache = ursache_ermitteln(root, token, commits, ueber, jobs_von, schwelle_h)
-    print("[waechter] Grund: %s %s" % (ursache["art"], ursache["text"]))
+    print("[watchdog] reason: %s %s" % (ursache["art"], ursache["text"]))
     if an_ursache_haengen(api, token, root, ueber, tip, frontend, ursache):
         return 0
 
@@ -1418,7 +1419,7 @@ def main():
     }
     with open(ziel_pfad, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)
-    print("[waechter] MELDUNG geschrieben nach %s" % ziel_pfad)
+    print("[watchdog] REPORT written to %s" % ziel_pfad)
     return 0
 
 
@@ -1426,5 +1427,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as e:  # ein Waechter darf nicht still an sich selbst sterben
-        print("[waechter] unerwarteter Fehler: %s" % e)
+        print("[watchdog] unexpected error: %s" % e)
         sys.exit(1)

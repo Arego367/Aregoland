@@ -223,7 +223,7 @@ export CI=1
 export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
 
 echo "==================================================================="
-echo " KERN-ABLAUF-GATE  (Anruf · Chat · Geraete-Abgleich · Anmelden)"
+echo " CORE FLOW GATE  (call · chat · device sync · sign-in)"
 echo "==================================================================="
 
 # ── Nur bis Phase 0: der Vorab-Lauf aus AL (Deckblatt 1804) ─────────────────
@@ -246,8 +246,8 @@ echo "==================================================================="
 # vor, der das ganze Gate faehrt.
 GATE_NUR_PHASE0="${GATE_NUR_PHASE0:-}"
 if [ "$GATE_NUR_PHASE0" = 1 ]; then
-  echo " VORAB-LAUF: nur bis zum Ende von Phase 0 (GATE_NUR_PHASE0=1)."
-  echo " Phase 1, 1b und 2 laufen NICHT — gruen hier ist kein gruenes Gate."
+  echo " PRE-RUN: only up to the end of phase 0 (GATE_NUR_PHASE0=1)."
+  echo " Phases 1, 1b and 2 do NOT run — green here is no green gate."
   echo "==================================================================="
 fi
 
@@ -369,7 +369,7 @@ bash tests/node-major-guard.sh
 # BEWUSST ohne das `|| pnpm install`-Netz aus restart-frontend.sh: dort entschaerft
 # es einen Lockfile-Drift still, hier soll er laut rot werden.
 echo
-echo "── Phase 0: Statische Pruefung (Lint + Typecheck) ──────────────────"
+echo "── Phase 0: static checks (lint + typecheck) ───────────────────────"
 # ── Gehoert `node_modules` diesem Baum ueberhaupt? (1567) ────────────────────
 #
 # Der Install eine Zeile weiter unten ist harmlos, SOLANGE `node_modules` hier
@@ -403,9 +403,9 @@ echo "── Phase 0: Statische Pruefung (Lint + Typecheck) ──────�
 #     jemand per SSH einloggt — genau der Zustand, gegen den der Block direkt
 #     darueber unbedingt installiert.
 if [ -L node_modules ]; then
-  echo "FEHLER: node_modules ist ein SYMLINK auf $(readlink node_modules)."
-  echo "        Ein Install wuerde in einen FREMDEN Baum schreiben und ihn fuer"
-  echo "        alle anderen unbrauchbar machen (1567). Reparatur in $(pwd):"
+  echo "ERROR: node_modules is a SYMLINK to $(readlink node_modules)."
+  echo "       An install would write into a FOREIGN tree and make it unusable"
+  echo "       for everyone else (1567). Repair in $(pwd):"
   echo "            rm node_modules && pnpm install --frozen-lockfile"
   exit 1
 fi
@@ -419,20 +419,20 @@ fi
 nm_speicher="$( { grep -oE '"?virtualStoreDir"?[[:space:]]*:[[:space:]]*"?[^",]+' node_modules/.modules.yaml 2>/dev/null \
                   | sed -n 1p | sed -E 's/.*:[[:space:]]*"?//'; } || true)"
 if [ -n "$nm_speicher" ] && [ "$nm_speicher" != ".pnpm" ]; then
-  echo "node_modules ist ENTFUEHRT: sein Speicher liegt in $nm_speicher statt in .pnpm."
-  echo "  Ein fremder Ordner hat hier installiert; verschwindet er, zeigt jeder"
-  echo "  Top-Level-Link ins Leere (1567). Wird beiseite gelegt und neu gebaut."
+  echo "node_modules is HIJACKED: its store lies in $nm_speicher instead of .pnpm."
+  echo "  A foreign folder installed here; if it disappears, every top-level"
+  echo "  link points into nothing (1567). Put aside and rebuilt."
   nm_geparkt="node_modules.entfuehrt.$$"
   mv node_modules "$nm_geparkt"
   if pnpm install --frozen-lockfile; then
     rm -rf "$nm_geparkt"
-    echo "node_modules neu gebaut — Speicher wieder lokal."
+    echo "node_modules rebuilt — store local again."
   else
     # Der alte Baum war kaputt, aber er koennte noch funktioniert haben (solange
     # der fremde Ordner existiert). Ohne Neubau ist er das Bessere von zwei
     # Schlechten — also zurueck, statt mit gar keinem dazustehen.
     mv "$nm_geparkt" node_modules
-    echo "FEHLER: Neubau fehlgeschlagen — der alte (entfuehrte) Baum steht wieder."
+    echo "ERROR: rebuild failed — the old (hijacked) tree stands again."
     exit 1
   fi
 fi
@@ -475,25 +475,25 @@ phase0_rot() {  # <ausgang> <zeile>
   local aufruf
   aufruf="$(sed -n "${2}p" tests/core-flows-gate.sh)"
   aufruf="${aufruf%% || phase0_rot*}"
-  PHASE0_ROT+=("Ausgang $1 — $aufruf")
-  echo "   ↳ Phase 0: '$aufruf' rot (Ausgang $1) — gemerkt, die Phase laeuft weiter."
+  PHASE0_ROT+=("exit $1 — $aufruf")
+  echo "   ↳ Phase 0: '$aufruf' red (exit $1) — noted, the phase goes on."
 }
 phase0_urteil() {  # <ende|abbruch>
   [ "${#PHASE0_ROT[@]}" -gt 0 ] || return 0
   echo
   echo "==================================================================="
   if [ "$1" = abbruch ]; then
-    echo " Phase 0 ABGEBROCHEN (Meldung direkt darueber)."
-    echo " Davor schon rot — ${#PHASE0_ROT[@]} Eintrag/Eintraege:"
+    echo " Phase 0 ABORTED (message directly above)."
+    echo " Red before that — ${#PHASE0_ROT[@]} entry/entries:"
   else
-    echo " Phase 0 ROT — ${#PHASE0_ROT[@]} Eintrag/Eintraege, alle gesammelt:"
+    echo " Phase 0 RED — ${#PHASE0_ROT[@]} entry/entries, all collected:"
   fi
   local e
   for e in "${PHASE0_ROT[@]}"; do
     echo "   • $e"
   done
-  echo " Die Meldung jedes Eintrags steht oben in seinem Abschnitt. Alle beheben,"
-  echo " bevor gepusht wird — jeder einzelne haelt den Deploy fuer alle an."
+  echo " Each entry's message stands above in its own section. Fix them all"
+  echo " before pushing — every single one holds the deploy for everyone."
   echo "==================================================================="
 }
 trap 'phase0_urteil abbruch' EXIT
@@ -684,7 +684,7 @@ python3 -B tests/ssh-flut-waechter-selftest.py || phase0_rot $? $LINENO
 # selector function, and on a new report site in a workflow and in a script.
 # Green on three controls: legitimate ue/ss words in a payload, a transliterated
 # log line, a transliterated YAML comment.
-python3 -B tests/report-texts-umlaut-selftest.py || phase0_rot $? $LINENO
+python3 -B tests/report-texts-english-selftest.py || phase0_rot $? $LINENO
 
 # The judgement of the daily rebuild watcher (S8, nachbau-waechter.yml) checked
 # at every push too, not only once a night — until 1322d it lay in no gate
@@ -1024,7 +1024,7 @@ ensure_native_dep() {  # <ordner> <paket> <js-ausdruck, der das Modul WIRKLICH l
   if ( cd "$dir" && node -e "$probe" ) >/dev/null 2>&1; then
     return 0
   fi
-  echo "→ $dir/node_modules: '$pkg' ist nicht benutzbar — installiere neu (npm ci) ..."
+  echo "→ $dir/node_modules: '$pkg' is not usable — reinstalling (npm ci) ..."
   ( cd "$dir" && node -e "$probe" ) 2>&1 | sed -n '1,4s/^/     /p' || true
   ( cd "$dir" && rm -rf node_modules && npm ci )
   # Nach dem Heilen noch einmal fragen. Ohne diese zweite Probe liefe ein
@@ -1033,11 +1033,11 @@ ensure_native_dep() {  # <ordner> <paket> <js-ausdruck, der das Modul WIRKLICH l
   # Fehlermeldung aus einem Test, der mit der Ursache nichts zu tun hat.
   ( cd "$dir" && node -e "$probe" ) >/dev/null 2>&1 || {
     echo ""
-    echo "  ✗ $dir/node_modules: '$pkg' ist auch nach 'npm ci' nicht benutzbar."
-    echo "    Meldung:"
+    echo "  ✗ $dir/node_modules: '$pkg' is still not usable after 'npm ci'."
+    echo "    Message:"
     ( cd "$dir" && node -e "$probe" ) 2>&1 | sed -n '1,6s/^/      /p' || true
-    echo "    Steht dort NODE_MODULE_VERSION, passt die gebaute Binaerdatei nicht zur"
-    echo "    laufenden Node-Fassung — dann ist die Ursache oben in Phase 0 zu sehen"
+    echo "    If it says NODE_MODULE_VERSION, the built binary does not match the"
+    echo "    running Node version — then the cause shows above in phase 0"
     echo "    (tests/node-major-guard.sh)."
     exit 1
   }
@@ -1149,9 +1149,9 @@ if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
   phase0_urteil ende
   exit 1
 fi
-echo "Phase 0 gruen."
+echo "Phase 0 green."
 if [ "$GATE_NUR_PHASE0" = 1 ]; then
-  echo "[gate-nur-phase0] ende — Phase 0 gruen; Phase 1, 1b und 2 NICHT gefahren."
+  echo "[gate-phase0-only] end — Phase 0 green; phases 1, 1b and 2 NOT run."
   exit 0
 fi
 
@@ -10429,21 +10429,21 @@ run_guarded() {
   timeout -k 30s "$SMOKE_TIMEOUT" "$@" || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo
-    echo "   ⏱ HAENGER: '$label' lief laenger als $SMOKE_TIMEOUT und wurde abgebrochen."
-    echo "     Der Test selbst ist damit NICHT widerlegt — er hat gar nicht geantwortet."
-    echo "     Typische Ursache: gestorbener tsx/esbuild-Unterprozess (Fehler #66)."
-    echo "     Einfach neu anstossen; kommt es wieder, den Test einzeln laufen lassen."
+    echo "   ⏱ HANG: '$label' ran longer than $SMOKE_TIMEOUT and was aborted."
+    echo "     So the test itself is NOT disproved — it did not answer at all."
+    echo "     Typical cause: a dead tsx/esbuild child process (Fehler #66)."
+    echo "     Just trigger it again; if it comes back, run the test on its own."
   fi
   return "$rc"
 }
 
 echo
-echo "── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────"
+echo "── Phase 1: smoke tests (Node) ─────────────────────────────────────"
 for t in "${SMOKE_TESTS[@]}"; do
   echo ">>> $t"
   run_guarded "$t" npx tsx "$t"
 done
-echo "Phase 1 gruen."
+echo "Phase 1 green."
 
 # ── Phase 1b: ALLE Signaling-Server-Smokes — per GLOB, bewusst nicht kuratiert ─
 # Anlass 930 (Bestandsaufnahme 930b/930d): die ~70 Server-Smokes liefen in KEINEM
@@ -10484,7 +10484,7 @@ echo
 # ein `SqliteError: database or disk is full`, den der naechste Leser dem Code
 # zuschreibt. Kostet einen `df`, also Millisekunden.
 bash tests/tmp-space-guard.sh
-echo "── Phase 1b: Signaling-Server-Smokes (alle, per Glob) ──────────────"
+echo "── Phase 1b: signaling server smokes (all, by glob) ────────────────"
 
 # Die drei Port-Wachen — kein Smoke sucht sich seine Horch-Port-Nummer selbst aus.
 #
@@ -10518,7 +10518,7 @@ for f in signaling-server/*.smoke.mjs; do
     if [ "$t" = "$f" ]; then already=1; break; fi
   done
   if [ "$already" = "1" ]; then
-    echo "--- $f (lief schon in Phase 1)"
+    echo "--- $f (already ran in phase 1)"
     continue
   fi
   echo ">>> $f"
@@ -10534,11 +10534,11 @@ for f in signaling-server/*.smoke.mjs; do
 done
 if [ ${#SIGNALING_RED[@]} -gt 0 ]; then
   echo
-  echo "Phase 1b ROT — diese Server-Smokes sind fehlgeschlagen:"
+  echo "Phase 1b RED — these server smokes failed:"
   for f in "${SIGNALING_RED[@]}"; do echo "   ✗ $f"; done
   exit 1
 fi
-echo "Phase 1b gruen (${SIGNALING_RUN} Server-Smokes)."
+echo "Phase 1b green (${SIGNALING_RUN} server smokes)."
 
 # ── Phase 1c: ALLE Daemon-Smokes — per GLOB, gleiche Begruendung wie 1b ──────
 # Anlass 1052: `daemon/smoke.mjs` war LEISE rot und blieb es. Er haengt in keinem
@@ -10560,7 +10560,7 @@ echo "Phase 1b gruen (${SIGNALING_RUN} Server-Smokes)."
 # Nacheinander wie 1b: `smoke.mjs` bootet einen echten Signaling-Server auf einem
 # festen Port. Fehlschlaege werden gesammelt, gleiche Begruendung wie dort.
 echo
-echo "── Phase 1c: Daemon-Smokes (alle, per Glob) ────────────────────────"
+echo "── Phase 1c: daemon smokes (all, by glob) ──────────────────────────"
 DAEMON_RED=()
 DAEMON_RUN=0
 for f in daemon/*smoke.mjs; do
@@ -10573,11 +10573,11 @@ for f in daemon/*smoke.mjs; do
 done
 if [ ${#DAEMON_RED[@]} -gt 0 ]; then
   echo
-  echo "Phase 1c ROT — diese Daemon-Smokes sind fehlgeschlagen:"
+  echo "Phase 1c RED — these daemon smokes failed:"
   for f in "${DAEMON_RED[@]}"; do echo "   ✗ $f"; done
   exit 1
 fi
-echo "Phase 1c gruen (${DAEMON_RUN} Daemon-Smokes)."
+echo "Phase 1c green (${DAEMON_RUN} daemon smokes)."
 
 # ── Phase 2: Browser-E2E (Playwright) ────────────────────────────────────────
 # Deterministische Specs + die echten WebRTC-Anruf-Tests. Die WebRTC-Tests bauen
@@ -14793,7 +14793,7 @@ echo
 # `fsk-login-adoption` und `call-2ctx-e2e` um (Timeouts, „erwartet 12, bekam 0"),
 # die mit `CI=1` alle fuenfzehn auf Anhieb durchliefen. Wer daraufhin im
 # Anwendungs-Code nach der Ursache sucht, sucht etwas, das es nicht gibt.
-echo "── Phase 2: Browser-E2E (Playwright) ───────────────────────────────"
+echo "── Phase 2: browser E2E (Playwright) ───────────────────────────────"
 # DER JSON-BERICHT LAEUFT MIT (Deckblatt 1613). Er aendert an der Ausgabe oben
 # nichts — `line` bleibt der Reporter, den man liest — und wird nur gebraucht,
 # wenn der Lauf ROT ist: dann sagt er, OB der Lauf ueberhaupt etwas gemessen hat.
@@ -14853,11 +14853,11 @@ trap - EXIT
 # belegt hat, ist bis heute nicht ermittelt; die Spuren waren weg, als jemand
 # nachsah.
 if [ -s "$GATE_PLATZ_DATEI" ]; then
-  echo "   [platz] Phase 2: $(sed -n '/^min_kb=/{s///p;q;}' "$GATE_PLATZ_DATEI") KB frei im Minimum" \
-       "($(sed -n '/^proben=/{s///p;q;}' "$GATE_PLATZ_DATEI") Proben," \
+  echo "   [space] Phase 2: $(sed -n '/^min_kb=/{s///p;q;}' "$GATE_PLATZ_DATEI") KB free at the minimum" \
+       "($(sed -n '/^proben=/{s///p;q;}' "$GATE_PLATZ_DATEI") samples," \
        "$(sed -n '/^min_zeit=/{s///p;q;}' "$GATE_PLATZ_DATEI"))"
 else
-  echo "   [platz] Phase 2: keine Messung — der Abtaster hat nichts hinterlassen."
+  echo "   [space] Phase 2: no measurement — the sampler left nothing behind."
 fi
 
 # ── Rot: hat der Lauf gemessen, oder ist der Dev-Server ausgefallen? ─────────
@@ -14901,7 +14901,7 @@ fi
 # lauter gruenen Laeufen.
 if [ "$pw_rc" -ne 0 ]; then
   echo
-  echo "── Phase 2 rot — hat der Lauf ueberhaupt etwas gemessen? ───────────"
+  echo "── Phase 2 red — did the run measure anything at all? ─────────────"
   urteil_rc=0
   node tests/gate-transport-verdict.mjs "$PW_BERICHT" "$GATE_PLATZ_DATEI" || urteil_rc=$?
   # Ausgang 2 = KEIN URTEIL: der Maschine ging der Platz aus (1792). Rot bleibt
@@ -14910,12 +14910,12 @@ if [ "$pw_rc" -ne 0 ]; then
   # noch, dass der Deploy trotzdem steht (P14: ein „geht nicht" nennt seinen
   # Grund UND wer ihn aufloesen kann).
   if [ "$urteil_rc" -eq 2 ]; then
-    echo "   → KEIN Befund ueber die App: der Lauf hat unter vollem Dateisystem"
-    echo "     nichts gemessen. Gate bleibt rot, der Commit ist nicht schuld."
+    echo "   → NO finding about the app: under a full file system the run"
+    echo "     measured nothing. The gate stays red, the commit is not to blame."
     exit "$pw_rc"
   fi
   if [ "$urteil_rc" -ne 0 ]; then
-    echo "   → Befund ueber die App. Gate bleibt rot."
+    echo "   → A finding about the app. The gate stays red."
     exit "$pw_rc"
   fi
   # 60 s: die Stoerung, die 10861 rot machte, dauerte 7 s; die laengste
@@ -14927,30 +14927,30 @@ if [ "$pw_rc" -ne 0 ]; then
   # Eine Minute Warten plus ein Wiederholungslauf einzelner Tests passt in
   # diesen Abstand — bei den 2700 s davor tat es das nicht mehr.
   echo
-  echo "   → Kein einziger roter Test kam an sein Modul heran. Das ist eine"
-  echo "     Stoerung des Dev-Servers, kein Befund ueber die App."
-  echo "     Playwrights eigene Wiederholungen liefen sofort und lagen im"
-  echo "     selben Fenster. Jetzt EIN zeitlich getrennter zweiter Anlauf in"
-  echo "     60 s — nur fuer die roten Tests. Faellt dabei etwas wieder um,"
-  echo "     bleibt das Gate rot."
+  echo "   → Not a single red test reached its module. That is a"
+  echo "     dev server disturbance, not a finding about the app."
+  echo "     Playwright's own retries ran at once and lay in the same"
+  echo "     window. Now ONE second attempt, separated in time, in"
+  echo "     60 s — only for the red tests. If anything falls over again,"
+  echo "     the gate stays red."
   sleep 60
   echo
-  echo "── Phase 2, zweiter Anlauf (nur die roten Tests) ───────────────────"
+  echo "── Phase 2, second attempt (only the red tests) ────────────────────"
   zweiter_rc=0
   npx playwright test "${PLAYWRIGHT_TESTS[@]}" --last-failed --reporter=line || zweiter_rc=$?
   if [ "$zweiter_rc" -ne 0 ]; then
     echo
-    echo "   Auch im zweiten Anlauf rot. Gate bleibt rot."
+    echo "   Red in the second attempt too. The gate stays red."
     exit "$zweiter_rc"
   fi
   echo
-  echo "   ⚠ ZWEITER ANLAUF GRUEN — der erste Durchgang hat diese Tests nie"
-  echo "     gemessen, der Dev-Server war kurz nicht erreichbar. Kommt das"
-  echo "     haeufiger, ist die Ursache im Dev-Server zu suchen: seine Ausgabe"
-  echo "     steht seit 1613 mit [WebServer] im Lauf-Protokoll."
+  echo "   ⚠ SECOND ATTEMPT GREEN — the first pass never measured these tests,"
+  echo "     the dev server was briefly unreachable. If this happens more"
+  echo "     often, look for the cause in the dev server: since 1613 its output"
+  echo "     stands in the run log with [WebServer]."
 fi
 
 echo
 echo "==================================================================="
-echo " KERN-ABLAUF-GATE GRUEN — Anruf · Chat · Geraete-Abgleich · Anmelden"
+echo " CORE FLOW GATE GREEN — call · chat · device sync · sign-in"
 echo "==================================================================="

@@ -54,7 +54,7 @@ _spec = importlib.util.spec_from_file_location(
 melden = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(melden)
 
-TITEL = "[Auslieferung-Failure] Ausgeliefert wird nicht, was wir gebaut haben"
+TITEL = "[Delivery-Failure] What is delivered is not what we built"
 TAURI_CONF = os.path.join(WURZEL, "desktop", "src-tauri", "tauri.conf.json")
 TIMEOUT_S = 60
 FRISCH_S = 3600          # so lange nach dem Bau laeuft jeder Lauf als Stufe 2
@@ -176,7 +176,7 @@ def schluessel_lesen(pfad=TAURI_CONF):
     zeilen = _zeilen(base64.b64decode(roh).decode("utf-8"))
     b = base64.b64decode(zeilen[1].strip())
     if len(b) != 42 or b[:2] != b"Ed":
-        raise ValueError("öffentlicher Schlüssel hat nicht das minisign-Format")
+        raise ValueError("public key is not in minisign format")
     return b[2:10], b[10:]
 
 
@@ -185,23 +185,23 @@ def minisign_pruefen(daten, sig_text, schluessel):
     kid, pk = schluessel
     zeilen = _zeilen(sig_text)
     if len(zeilen) < 4 or not zeilen[2].startswith("trusted comment: "):
-        return "Signatur-Datei hat nicht das minisign-Format"
+        return "signature file is not in minisign format"
     try:
         b = base64.b64decode(zeilen[1].strip(), validate=True)
         global_sig = base64.b64decode(zeilen[3].strip(), validate=True)
     except ValueError:
-        return "Signatur-Datei ist kein gültiges base64"
+        return "signature file is not valid base64"
     if len(b) != 74 or b[:2] not in (b"Ed", b"ED"):
-        return "Signatur-Datei hat nicht das minisign-Format"
+        return "signature file is not in minisign format"
     if b[2:10] != kid:
-        return "unterschrieben mit einem ANDEREN Schlüssel (Kennung %s)" % b[2:10][::-1].hex().upper()
+        return "signed with a DIFFERENT key (key id %s)" % b[2:10][::-1].hex().upper()
     sig = b[10:]
     nachricht = hashlib.blake2b(daten, digest_size=64).digest() if b[:2] == b"ED" else daten
     if not ed25519_pruefen(pk, nachricht, sig):
-        return "Unterschrift passt nicht zum Inhalt"
+        return "signature does not match the content"
     vertraut = zeilen[2][len("trusted comment: "):].encode("utf-8")
     if not ed25519_pruefen(pk, sig + vertraut, global_sig):
-        return "Unterschrift über den Kommentar passt nicht"
+        return "signature over the comment does not match"
     return None
 
 
@@ -293,36 +293,36 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
             n, ziel["basis"], text)))
 
     if ziel.get("auth") is True:
-        befund("ungeprueft", "**nicht geprüft** — der Zugang für die Basic-Auth fehlt "
-               "(`secrets/dev-basic-auth` auf dem Bau-Server nicht lesbar). Diese Adresse "
-               "gilt damit als ungeprüft, nicht als in Ordnung.")
+        befund("ungeprueft", "**not checked** — the basic auth credentials are missing "
+               "(`secrets/dev-basic-auth` on the build server not readable). This address "
+               "therefore counts as unchecked, not as in order.")
         return erg
     st, kopf, liste = holen(ziel, "SHA256SUMS")
     st_sig, _, sig = holen(ziel, "SHA256SUMS.minisig")
     if st == 401:
-        befund("ungeprueft", "**nicht geprüft** — die Basic-Auth weist den Zugang ab (HTTP 401). "
-               "Stimmt `secrets/dev-basic-auth` auf dem Bau-Server noch mit "
-               "`/etc/nginx/.htpasswd-dev` überein?")
+        befund("ungeprueft", "**not checked** — basic auth refuses the credentials (HTTP 401). "
+               "Does `secrets/dev-basic-auth` on the build server still match "
+               "`/etc/nginx/.htpasswd-dev`?")
         return erg
     if st is None:
-        befund("unerreichbar", "gar keine Antwort — nicht prüfbar. Keine Antwort ist ein Nein.")
+        befund("unerreichbar", "no answer at all — not checkable. No answer is a no.")
         return erg
     if st != 200 or _ist_html(kopf, liste) or st_sig != 200 or not sig:
         erg["fehlt_liste"] = True
-        befund("liste-fehlt", "`SHA256SUMS` oder `SHA256SUMS.minisig` wird nicht ausgeliefert "
-               "(HTTP %s / %s). Ohne sie belegt nichts, dass das Ausgelieferte von uns ist." % (
+        befund("liste-fehlt", "`SHA256SUMS` or `SHA256SUMS.minisig` is not delivered "
+               "(HTTP %s / %s). Without them nothing proves that what is delivered is ours." % (
                    st, st_sig))
         return erg
     erg["liste_roh"] = liste
     grund = minisign_pruefen(liste, sig.decode("utf-8", "replace"), schluessel)
     if grund:
-        befund("unterschrift", "die Unterschrift unter `SHA256SUMS` ist ungültig — %s. "
-               "Die Liste ist nicht die, die der Bau-Server unterschrieben hat." % grund)
+        befund("unterschrift", "the signature on `SHA256SUMS` is invalid — %s. "
+               "The list is not the one the build server signed." % grund)
         return erg
     try:
         eintraege = liste_lesen(liste.decode("utf-8"))
     except (ValueError, UnicodeDecodeError) as e:
-        befund("liste-unlesbar", "unterschrieben, aber unlesbar: %s" % e)
+        befund("liste-unlesbar", "signed, but unreadable: %s" % e)
         return erg
     listen_zeit = _zeit(kopf)
     erg["frisch"] = listen_zeit is not None and time.time() - listen_zeit < FRISCH_S
@@ -331,8 +331,8 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
     st_c, _, commit_roh = holen(ziel, "build-commit.txt")
     commit = commit_roh.decode("ascii", "replace").strip()
     if eintraege.get("build-commit.txt") != hashlib.sha256(commit_roh).hexdigest():
-        befund("build-commit.txt", "`build-commit.txt` weicht von der unterschriebenen Liste ab.")
-    erg["info"] = "Stand %s, %d Dateien" % (commit[:8] or "?", len(eintraege))
+        befund("build-commit.txt", "`build-commit.txt` differs from the signed list.")
+    erg["info"] = "state %s, %d files" % (commit[:8] or "?", len(eintraege))
 
     # /version kommt aus dem Signaling-Container, nicht aus dist/ — eine Kopie,
     # die man getrennt verfaelschen kann (Weg 4). Nur auf app.: aregoland.eu
@@ -344,17 +344,17 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
         except ValueError:
             version = None
         if version is None:
-            befund("version", "`/version` liefert nichts Lesbares (HTTP %s)." % st_v)
+            befund("version", "`/version` delivers nothing readable (HTTP %s)." % st_v)
         else:
             if (version.get("buildCommit") or "") != commit:
-                befund("version-commit", "`/version` nennt `%s`, die unterschriebene Liste `%s`." % (
+                befund("version-commit", "`/version` names `%s`, the signed list `%s`." % (
                     (version.get("buildCommit") or "?")[:12], commit[:12]))
             if stufe == 2:
                 for k in version.get("knownCommits") or []:
                     if commit_bekannt(k) is False:
-                        befund("known-" + k, "`/version` führt `%s` als bekannten Stand — "
-                               "diesen Commit gibt es bei Forgejo nicht. Damit gälte ein "
-                               "fremdes Bündel als „bekannt“." % k)
+                        befund("known-" + k, "`/version` lists `%s` as a known state — "
+                               "this commit does not exist on Forgejo. A foreign bundle "
+                               "would thus count as „known“." % k)
 
     for pfad in sorted(eintraege):
         if pfad in ziel["auslassen"] or pfad == "build-commit.txt":
@@ -364,22 +364,22 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
         if voll:
             st_d, kopf_d, leib = holen(ziel, pfad)
             if st_d != 200:
-                befund(pfad, "`%s` — HTTP %s statt der Datei." % (pfad, st_d))
+                befund(pfad, "`%s` — HTTP %s instead of the file." % (pfad, st_d))
             elif hashlib.sha256(leib).hexdigest() != soll:
-                befund(pfad, "`%s` — ausgeliefert wird etwas anderes als gebaut "
-                       "(SHA-256 `%s…`, unterschrieben `%s…`)." % (
+                befund(pfad, "`%s` — something other than what was built is delivered "
+                       "(SHA-256 `%s…`, signed `%s…`)." % (
                            pfad, hashlib.sha256(leib).hexdigest()[:12], soll[:12]))
             continue
         st_d, kopf_d, _ = holen(ziel, pfad, "HEAD")
         if st_d != 200:
-            befund(pfad, "`%s` — HTTP %s statt der Datei." % (pfad, st_d))
+            befund(pfad, "`%s` — HTTP %s instead of the file." % (pfad, st_d))
         elif _ist_html(kopf_d) and not pfad.endswith((".html", ".htm")):
-            befund(pfad, "`%s` — statt der Datei kommt eine HTML-Seite (fehlt sie auf dem "
-                   "Server?)." % pfad)
+            befund(pfad, "`%s` — an HTML page comes instead of the file (is it missing on the "
+                   "server?)." % pfad)
         else:
             zeit = _zeit(kopf_d)
             if zeit is not None and listen_zeit is not None and zeit > listen_zeit + ZEIT_SPIEL_S:
-                befund(pfad, "`%s` — nach dem Bau geändert (%s, die Liste ist von %s)." % (
+                befund(pfad, "`%s` — changed after the build (%s, the list is from %s)." % (
                     pfad, _utc(zeit), _utc(listen_zeit)))
 
     # Hat die Liste waehrend des Laufs gewechselt, war mitten drin ein Deploy —
@@ -391,7 +391,7 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
 
 
 def _utc(ts):
-    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
 # ── Forgejo ──────────────────────────────────────────────────────────────────
@@ -439,21 +439,21 @@ def stufe_waehlen(wunsch, jetzt=None):
 
 
 def text_bauen(befunde, stufe, infos):
-    zeilen = ["Der Abgleich von außen (`.forgejo/workflows/delivery-check.yml`, Stufe %d) hat "
-              "geladen, was die Adressen wirklich ausliefern — per HTTPS, wie ein Browser — und "
-              "es gegen die auf dem Bau-Server unterschriebene Liste `SHA256SUMS` gehalten." % stufe,
+    zeilen = ["The delivery check from outside (`.forgejo/workflows/delivery-check.yml`, level %d) "
+              "loaded what the addresses really deliver — over HTTPS, like a browser — and "
+              "held it against the list `SHA256SUMS` signed on the build server." % stufe,
               ""]
     zeilen += ["* " + t for _, t in befunde]
-    zeilen += ["", "Gemessen: " + "; ".join(infos) + "." if infos else "",
+    zeilen += ["", "Measured: " + "; ".join(infos) + "." if infos else "",
                "",
-               "**Was zu tun ist:** Ist es kein Deploy, der gerade eingeschwenkt hat, hat jemand "
-               "auf dem App-Server etwas an der Auslieferung geändert — an einer Datei in "
-               "`dist-*/` oder an nginx (`/etc/nginx/conf.d/`, `sub_filter`). Herausfinden, was "
-               "und von wem. Auch wenn es sich als harmlos herausstellt: hier festhalten, "
-               "nicht still wegwischen.",
+               "**What to do:** unless a deploy has just swung in, someone changed something "
+               "about the delivery on the app server — a file in `dist-*/` or nginx "
+               "(`/etc/nginx/conf.d/`, `sub_filter`). Find out what, and by whom. Even if it "
+               "turns out harmless: record it here, do not wipe it away silently.",
                "",
-               "**Grenzen** (Card 2.9.4): Der Abgleich merkt eine Änderung, er verhindert sie "
-               "nicht. Gegen jemanden, der Bau-Server und App-Server zugleich hat, hilft er nicht."]
+               "**Limits** (card 2.9.4): the check notices a change, it does not prevent it. "
+               "Against someone who holds the build server and the app server at once, it "
+               "does not help."]
     return "\n".join(zeilen)
 
 
@@ -475,11 +475,11 @@ def main():
     try:
         schluessel = schluessel_lesen()
     except Exception as e:
-        befunde = [("pubkey", "Der öffentliche Schlüssel aus `desktop/src-tauri/tauri.conf.json` "
-                    "ist nicht lesbar (%s) — der Abgleich ist blind." % e)]
+        befunde = [("pubkey", "The public key from `desktop/src-tauri/tauri.conf.json` "
+                    "is not readable (%s) — the check is blind." % e)]
         with open(ziel_pfad, "w", encoding="utf-8") as f:
             json.dump({"title": TITEL, "body": text_bauen(befunde, 0, []),
-                       "kennung": "auslieferung pubkey"}, f, ensure_ascii=False)
+                       "kennung": "delivery pubkey"}, f, ensure_ascii=False)
         return 0
 
     bekannt = commit_pruefer(root, token) if root else (lambda sha: None)
@@ -494,31 +494,31 @@ def main():
                 erg = ziel_pruefen(ziel, z_stufe, schluessel, bekannt)
             if not erg.get("gewechselt"):
                 break
-            print("[abgleich] %s: Liste hat während des Laufs gewechselt — noch einmal." % ziel["name"])
+            print("[check] %s: the list changed during the run — once more." % ziel["name"])
         if erg["fehlt_liste"] and root and deploy_unterwegs(root, token):
-            print("[abgleich] %s: keine Liste, aber ein Deploy ist unterwegs — kein Urteil." % ziel["name"])
+            print("[check] %s: no list, but a deploy is under way — no verdict." % ziel["name"])
             ohne_urteil.append(ziel["name"])
             continue
-        print("[abgleich] %s: Stufe %d, %s, %d Befund(e)" % (
+        print("[check] %s: level %d, %s, %d finding(s)" % (
             ziel["name"], z_stufe, erg["info"] or "-", len(erg["befunde"])))
         if erg["info"]:
-            infos.append("%s %s (Stufe %d)" % (ziel["name"], erg["info"], z_stufe))
+            infos.append("%s %s (level %d)" % (ziel["name"], erg["info"], z_stufe))
         befunde += erg["befunde"]
 
     if not befunde:
         if ohne_urteil:
-            print("[abgleich] Keine Abweichung; ohne Urteil (Deploy unterwegs): %s." % ", ".join(ohne_urteil))
+            print("[check] No difference; without a verdict (deploy under way): %s." % ", ".join(ohne_urteil))
         else:
-            print("[abgleich] Ausgeliefert wird, was gebaut wurde — nichts zu melden.")
+            print("[check] What was built is what is delivered — nothing to report.")
         return 0
     for _, t in befunde:
-        print("[abgleich] ABWEICHUNG: %s" % t)
-    kennung = "auslieferung " + hashlib.sha1(
+        print("[check] DIFFERENCE: %s" % t)
+    kennung = "delivery " + hashlib.sha1(
         "\n".join(sorted(k for k, _ in befunde)).encode("utf-8")).hexdigest()[:16]
     with open(ziel_pfad, "w", encoding="utf-8") as f:
         json.dump({"title": TITEL, "body": text_bauen(befunde, stufe, infos), "kennung": kennung},
                   f, ensure_ascii=False)
-    print("[abgleich] MELDUNG geschrieben nach %s" % ziel_pfad)
+    print("[check] REPORT written to %s" % ziel_pfad)
     return 0
 
 
@@ -528,5 +528,5 @@ if __name__ == "__main__":
     except Exception as e:
         # Ein Waechter darf nicht still an sich selbst sterben: der Workflow
         # macht aus Ausgang 1 eine eigene Meldung.
-        print("[abgleich] unerwarteter Fehler: %s" % e)
+        print("[check] unexpected error: %s" % e)
         sys.exit(1)

@@ -1,4 +1,4 @@
-name: Abgleich von außen — wird ausgeliefert, was wir gebaut haben?
+name: Delivery check from outside — is what we built what is delivered?
 
 # Aufgabe 1396c. Bis hierher merkte niemand, wenn jemand auf dem App-Server den
 # ausgelieferten Code aendert: der Ueber-Bildschirm prueft nur eine Commit-
@@ -47,7 +47,7 @@ jobs:
       # Die Skripte SIND der Job, und der oeffentliche Schluessel steht in der
       # Einstellung der Huelle (eine Stelle, A22). Faellt der Checkout aus,
       # scheitert der Lauf und der Fehler-Zweig unten meldet es.
-      - name: Skripte und Schlüssel holen
+      - name: Fetch scripts and keys
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -59,7 +59,7 @@ jobs:
       # Kein dssh: der Abgleich wiederholt hier selbst (drei Versuche), und
       # scheitert es ganz, wird daraus kein roter Lauf, sondern der Befund
       # „dev. ungeprueft" im Skript.
-      - name: Zugang für dev. vom Bau-Server holen
+      - name: Fetch the dev. access from the build server
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
@@ -78,12 +78,12 @@ jobs:
           if [ -n "$zugang" ]; then
             echo "::add-mask::$zugang"
             echo "DEV_BASIC_AUTH=$zugang" >> "$GITHUB_ENV"
-            echo "[abgleich] Zugang für dev. geholt."
+            echo "[check] dev. access fetched."
           else
-            echo "[abgleich] Zugang für dev. NICHT erhalten — dev. wird als ungeprüft gemeldet."
+            echo "[check] dev. access NOT obtained — dev. is reported as unchecked."
           fi
 
-      - name: Abgleichen und melden
+      - name: Compare and report
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
@@ -100,7 +100,7 @@ jobs:
 
       # Ein Abgleich, der nicht laeuft, ist genauso still wie die Manipulation,
       # die er finden soll.
-      - name: Abgleich-Ausfall melden
+      - name: Report an outage of the check
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -111,16 +111,16 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           print(json.dumps({
-            "title": "[Auslieferung-Failure] Abgleich von außen läuft nicht",
+            "title": "[Delivery-Failure] Delivery check from outside is not running",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n\n"
-              "Der Abgleich aus Aufgabe 1396c konnte nicht prüfen, ob ausgeliefert wird, "
-              "was wir gebaut haben (Checkout oder das Skript selbst — der rote Step im "
-              "Lauf sagt, woran es lag). Solange das so ist, merkt niemand, wenn jemand "
-              "am ausgelieferten Code etwas ändert.\n\n"
-              "_Solange dieses Ticket offen ist, meldet der Abgleich nicht erneut._"
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n\n"
+              "The check from task 1396c could not verify that what is delivered is "
+              "what we built (the checkout or the script itself — the red step in the "
+              "run says why). As long as that holds, nobody notices when someone "
+              "changes the delivered code.\n\n"
+              "_As long as this ticket is open, the check does not report again._"
             ),
           }))
           PYEOF
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
-            || echo "[abgleich] Melde-Skript nicht verfügbar — keine Meldung."
+            || echo "[check] report script not available — no report."

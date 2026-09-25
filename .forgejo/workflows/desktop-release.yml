@@ -37,7 +37,7 @@ jobs:
       # eines pro Lauf. Der Job baut per SSH auf dem Bau-Server und braucht den
       # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
       # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
-      - name: Melde-Skript holen
+      - name: Fetch the report script
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -55,9 +55,9 @@ jobs:
           for i in 1 2 3 4 5; do
             ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
           done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
@@ -84,7 +84,7 @@ jobs:
             # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
             sed 's/^/[dssh]   /' "$log" >&2
             sleep "$w"
             attempt=$((attempt + 1))
@@ -104,15 +104,15 @@ jobs:
       # seit dem Umzug, alle zwischen 6,1 und 6,4 min — Faktor ~4,7). Ohne die
       # Grenze haelt ein haengender Cross-Compile den geteilten Lock unbegrenzt
       # und legt damit auch Deploy und Android still.
-      - name: Build desktop bundles + upload to release (unter Build-Lock)
+      - name: Build desktop bundles + upload to release (under the build lock)
         run: |
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              { echo "[build-lock] Halter: desktop-release.yml, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
+              { echo "[build-lock] Holder: desktop-release.yml, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin --tags
@@ -129,9 +129,9 @@ jobs:
               rc=0
               DESKTOP_PLATFORMS="$PLATS" timeout -k 60s 1800s ./desktop/release.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[build-timeout] Desktop-Bau lief ueber 1800s ohne Ende und wurde abgebrochen."
-                echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."
-                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+                echo "[build-timeout] desktop build ran over 1800s without ending and was aborted."
+                echo "[build-timeout] This is NOT a build error — something hung."
+                echo "[build-timeout] The build lock is free again; just trigger it again."
               fi
               exit $rc
             '
@@ -140,7 +140,7 @@ jobs:
       # 0.3.0-Build brach am fehlenden llvm-lib ab, niemand erfuhr es, in „Haus"
       # kam nie eine neue Version an. Wie deploy.yml legen wir bei Fehler ein
       # Forgejo-Issue an, das der KZ-Poller zur Developer-Aufgabe macht.
-      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -151,7 +151,7 @@ jobs:
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
             exit 0
           fi
           # Titel STABIL halten: der Tag stand frueher hier drin, damit sah jeder
@@ -161,14 +161,14 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Desktop-Build-Failure] Aregoland-Desktop-Release fehlgeschlagen",
+            "title": "[Desktop-Build-Failure] Aregoland desktop release failed",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Tag:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
-              f"Der Desktop-Release-Build (desktop/release.sh, Windows-Cross-Compile) ist "
-              f"gescheitert — es entstand kein Release, in „Haus“ kommt keine neue Version an. "
-              f"Welcher Schritt rot wurde und die Fehlermeldung stehen im Forgejo-Run-Log.\n"
+              f"The desktop release build (desktop/release.sh, Windows cross-compile) "
+              f"failed — no release came out, no new version arrives in Spaces. "
+              f"Which step turned red and the error message are in the Forgejo run log.\n"
             ),
           }
           print(json.dumps(payload))

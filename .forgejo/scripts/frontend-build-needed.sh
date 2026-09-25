@@ -67,11 +67,11 @@ bauen=""
 
 T="$(git rev-parse --verify --quiet "${ZIEL}^{commit}" 2>/dev/null || true)"
 if [ -z "$T" ]; then
-  echo "grund: Ziel-Stand '$ZIEL' ist in diesem Checkout nicht lesbar"
-  echo "frontend-bau=ja"
+  echo "reason: target state '$ZIEL' is not readable in this checkout"
+  echo "frontend-build=yes"
   exit 0
 fi
-echo "ziel: $T"
+echo "target: $T"
 
 for kanal in app dev; do
   datei="dist-$kanal/build-commit.txt"
@@ -83,19 +83,19 @@ for kanal in app dev; do
   # sonst die Shell den Fehler an `tr` vorbei ins Log.
   geliefert="$( (tr -dc '0-9a-f' < "$datei") 2>/dev/null || true)"
   if [ "${#geliefert}" -ne 40 ]; then
-    echo "grund: $datei nicht lesbar oder keine Commit-Kennung (${#geliefert} statt 40 Stellen)"
+    echo "reason: $datei not readable or not a commit id (${#geliefert} instead of 40 digits)"
     bauen=1
     continue
   fi
 
   if ! git cat-file -e "${geliefert}^{commit}" 2>/dev/null; then
-    echo "grund: $kanal liegt auf $geliefert — dieser Commit ist in diesem Checkout nicht (mehr) bekannt"
+    echo "reason: $kanal stands at $geliefert — this commit is not known (any more) in this checkout"
     bauen=1
     continue
   fi
 
   if [ "$geliefert" = "$T" ]; then
-    echo "  $kanal: $geliefert — auf dem Ziel-Stand"
+    echo "  $kanal: $geliefert — at the target state"
     continue
   fi
 
@@ -116,30 +116,30 @@ for kanal in app dev; do
   # was die Zusammenfuehrung auf main gebracht hat — dieselbe Sicht, die auch
   # der Deploy-Waechter ueber die Forgejo-API bekommt.
   if ! roh="$(git log --pretty=format: --name-only --diff-merges=first-parent "${geliefert}..${T}" 2>/dev/null)"; then
-    echo "grund: Bereich ${geliefert}..${T} nicht lesbar"
+    echo "reason: range ${geliefert}..${T} not readable"
     bauen=1
     continue
   fi
 
   pfade="$(printf '%s\n' "$roh" | grep -v '^[[:space:]]*$' | sort -u || true)"
   if [ -z "$pfade" ]; then
-    echo "  $kanal: $geliefert — dazwischen liegt kein Commit, der Dateien anfasst"
+    echo "  $kanal: $geliefert — no commit in between touches files"
     continue
   fi
 
   ausserhalb="$(printf '%s\n' "$pfade" | grep -v "^${SIGNALING_PRAEFIX}" || true)"
   if [ -n "$ausserhalb" ]; then
-    echo "grund: $kanal liegt auf $geliefert, dazwischen $(printf '%s\n' "$ausserhalb" | wc -l) Datei(en) ausserhalb ${SIGNALING_PRAEFIX}:"
+    echo "reason: $kanal stands at $geliefert, in between $(printf '%s\n' "$ausserhalb" | wc -l) file(s) outside ${SIGNALING_PRAEFIX}:"
     printf '%s\n' "$ausserhalb" | sed -n '1,20s/^/    /p'
     bauen=1
   else
-    echo "  $kanal: $geliefert — dazwischen ausschliesslich ${SIGNALING_PRAEFIX}"
+    echo "  $kanal: $geliefert — in between only ${SIGNALING_PRAEFIX}"
   fi
 done
 
 if [ -n "$bauen" ]; then
-  echo "frontend-bau=ja"
+  echo "frontend-build=yes"
 else
-  echo "frontend-bau=nein"
+  echo "frontend-build=no"
 fi
 exit 0

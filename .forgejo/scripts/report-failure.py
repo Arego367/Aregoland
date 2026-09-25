@@ -40,7 +40,7 @@ Wiederholung wieder zur Neumeldung machen.
 
 Aufruf:
   python3 .forgejo/scripts/report-failure.py /tmp/issue.json
-  python3 .forgejo/scripts/report-failure.py --ueberholt
+  python3 .forgejo/scripts/report-failure.py --outdated
   python3 .forgejo/scripts/report-failure.py --kennung /tmp/core-flows-gate.log
   python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log
 
@@ -54,8 +54,8 @@ Aufruf:
 
   Die zweite Form MELDET NICHTS. Sie beantwortet nur dieselbe Frage, die die
   erste vor dem Melden stellt — „hat dieser Lauf ueberhaupt noch etwas ueber den
-  aktuellen Stand zu sagen?" — und gibt als LETZTE Zeile `ueberholt=ja` oder
-  `ueberholt=nein` aus. Dafuer steht sie hier und nicht in einem eigenen Skript:
+  aktuellen Stand zu sagen?" — und gibt als LETZTE Zeile `outdated=yes` or
+  `outdated=no` aus. Dafuer steht sie hier und nicht in einem eigenen Skript:
   es ist dasselbe Urteil, und zwei Fassungen davon wuerden auseinanderlaufen
   (A22). Wer sie braucht: deploy.yml ueberspringt damit Gate UND Deploy eines
   laengst ueberholten Commits, statt 28 Minuten des einzigen Runner-Platzes
@@ -78,7 +78,7 @@ Aufruf:
                             Ohne beides leitet fehler_kennung() ab.
 
              REPORT_BEFUND  optional: die Zeile aus --befund. Daraus kommt das
-                            Feld „Rote Pruefung" oben im Ticket; ohne sie liest
+                            Feld „Red check" oben im Ticket; ohne sie liest
                             rote_pruefungen() den Body.
 
              REPORT_ONLY_NEW=1  optional: bei einem schon offenen Ticket
@@ -125,15 +125,15 @@ KENNUNG_MARKE_RE = re.compile(r"<!--\s*ci-fehler:\s*([0-9a-f]{16})\s*-->")
 
 # Woran eine rote Pruefung im Lauf-Text zu erkennen ist — gelesen von
 # rote_pruefungen(), weiter unten mit dem Rest seines Vokabulars.
-PHASE0_RE = re.compile(r"^\s*\u2022 (Ausgang \d+ \u2014 .+)$", re.M)
+PHASE0_RE = re.compile(r"^\s*\u2022 (exit \d+ \u2014 .+)$", re.M)
 # Phase 1b/1c laufen ALLE Smokes durch und sammeln die roten am Ende — dort ist
 # das letzte `>>>` nicht die rote Datei, sondern nur die zuletzt gelaufene.
 SAMMEL_ROT_RE = re.compile(
-    r"^(Phase 1[a-z]) ROT \u2014 [^\n]*:\n((?:[ \t]+\u2717 \S+[ \t]*(?:\n|$))+)", re.M)
+    r"^(Phase 1[a-z]) RED \u2014 [^\n]*:\n((?:[ \t]+\u2717 \S+[ \t]*(?:\n|$))+)", re.M)
 SAMMEL_DATEI_RE = re.compile(r"\u2717 (\S+)")
 # Angehaengt an eine Kennung, die nur die Phase kennt, nicht die Pruefung.
 # main() liest daran ab, ob „derselbe Fehler" belegt ist (Aufgabe 1644).
-NUR_PHASE = " \u2014 welche Pr\u00fcfung rot ist, war nicht ablesbar"
+NUR_PHASE = " \u2014 which check is red was not readable"
 
 # Laufzustaende, aus denen keine Meldung mehr kommen KANN. Ein so beendeter Lauf
 # der Spitze zaehlt darum nicht als "die Spitze wird selbst geprueft".
@@ -189,7 +189,7 @@ ROT_ZEILE_RES = [
     re.compile(r"^\s*RED\s+(.+)$"),
     re.compile(r"^\s*ROT\s+(?:\u2014\s*)?(?!\d+ bestanden)(.+)$"),
     # Das Banner einer roten Wache: GROSSBUCHSTABEN — was fehlt.
-    re.compile(r"^\s*((?![A-Z\u00c4\u00d6\u00dc -]*GR(?:UE|\u00dc)N)"
+    re.compile(r"^\s*((?![A-Z\u00c4\u00d6\u00dc -]*GR(?:UE|\u00dc|EE)N)"
                r"[A-Z\u00c4\u00d6\u00dc][A-Z\u00c4\u00d6\u00dc\u00df-]{3,}"
                r"(?: [A-Z\u00c4\u00d6\u00dc\u00df-]{2,})+ \u2014 .+)$"),
     re.compile(r"^\s*(?:Error: )?(\S+\(\d+,\d+\): error TS\d+: .+)$"),    # tsc
@@ -203,12 +203,13 @@ PW_FAILED_RE = re.compile(r"^\s+\d+ failed\s*$")
 PW_TEST_RE = re.compile(r"^\s{3,}(?:\[[^\]]+\] › )?(\S+\.spec\.tsx?):(\d+):\d+ › (.+?)\s*─*\s*$")
 PW_ORT_RE = re.compile(r"^\s+at (\S+?\.(?:spec\.)?[mc]?[jt]sx?):(\d+)\s*$")
 PW_URTEIL_RE = re.compile(
-    r"^\[urteil\] (\S+?\.spec\.tsx?):(\d+) › (.+?) "
-    r"(?:reisst eine echte Zusicherung|ist ohne Transport-Aussetzer rot)")
-ROT_BLOCK_RE = re.compile(r"^\s*(Phase \d+[a-z]?) ROT — (.+?):?\s*$")
+    r"^\[verdict\] (\S+?\.spec\.tsx?):(\d+) › (.+?) "
+    r"(?:breaks a real assertion|is red without a transport drop)")
+# `RED` from the gate itself; `ROT` from a guard that still speaks German.
+ROT_BLOCK_RE = re.compile(r"^\s*(Phase \d+[a-z]?) (?:RED|ROT) — (.+?):?\s*$")
 GRUND_ZEILE_RES = [
-    re.compile(r"^\*\*Woran es lag:\*\* (.+)$"),
-    re.compile(r"^\*\*Grund: (.+?)\*\*"),
+    re.compile(r"^\*\*Cause:\*\* (.+)$"),
+    re.compile(r"^\*\*Reason: (.+?)\*\*"),
 ]
 BEFUND_MARKE = "<!-- ci-befund: %s -->"
 HOECHSTENS_PRUEFUNGEN = 8
@@ -320,7 +321,7 @@ def _phase2(zeilen):
                 satz = _satz(re.sub(r"/\S*/(\S+?\.\w+): ", r"\1: ", kopf))
                 break
         return [{"pruefung": "%s:%s" % (_test_datei(m.group(1)), m.group(2)),
-                 "zusicherung": satz or "globaler Fehler"}]
+                 "zusicherung": satz or "global error"}]
     return []
 
 
@@ -349,34 +350,34 @@ def rote_pruefungen(text, titel=""):
 
     # Abbrueche, die keine rote Pruefung sind, sondern ein Stehenbleiben.
     for z in zeilen:
-        if z.startswith("[gate-timeout] Gate lief"):
+        if z.startswith("[gate-timeout] gate ran over"):
             laufend = [m.group(1) for m in map(SMOKE_START_RE.match, rest) if m]
-            return fertig([{"pruefung": "Gate-Zeitdeckel",
+            return fertig([{"pruefung": "gate time limit",
                             "zusicherung": _satz(z[len("[gate-timeout] "):]
-                                                 + (" (zuletzt gestartet: %s)" % laufend[-1]
+                                                 + (" (last started: %s)" % laufend[-1]
                                                     if laufend else ""))}])
-        if z.startswith("[build-lock] Lock nach"):
-            return fertig([{"pruefung": "Build-Lock", "zusicherung": _satz(z[len("[build-lock] "):])}])
+        if z.startswith("[build-lock] lock not obtained"):
+            return fertig([{"pruefung": "build lock", "zusicherung": _satz(z[len("[build-lock] "):])}])
     for z in rest:
-        m = re.match(r"^\s*⏱ HAENGER: '(.+?)' (.+)$", z)
+        m = re.match(r"^\s*⏱ HANG: '(.+?)' (.+)$", z)
         if m:
-            return fertig([{"pruefung": m.group(1), "zusicherung": _satz("Haenger: " + m.group(2))}])
+            return fertig([{"pruefung": m.group(1), "zusicherung": _satz("hang: " + m.group(2))}])
 
     # Ohne Phasen-Kopf (ein Ausschnitt, ein Melder ohne Phasen) wird JEDES
     # Vokabular versucht; mit Kopf nur das der roten Phase.
     if phase in ("Phase 2", None):
         pw = _phase2(rest)
         if pw or phase:
-            return fertig(pw, "Phase 2: weder Playwrights Zusammenfassung noch ein "
-                              "globaler Fehler nennt einen Test")
+            return fertig(pw, "Phase 2: neither Playwright's summary nor a "
+                              "global error names a test")
 
-    # Gesammelte Rot-Bloecke: Phase 0 (`• Ausgang`), Phase 1b/1c (`✗ <datei>`).
+    # Gesammelte Rot-Bloecke: Phase 0 (`• exit`), Phase 1b/1c (`✗ <datei>`).
     eintraege = PHASE0_RE.findall("\n".join(rest))
     if eintraege:
         aus = []
         for eintrag in eintraege:
-            aufruf = re.sub(r"^Ausgang \d+ — ", "", eintrag).strip()
-            # Die Ausgabe dieses Eintrags endet an seiner `↳ Phase 0: '…' rot`-Zeile.
+            aufruf = re.sub(r"^exit \d+ — ", "", eintrag).strip()
+            # Die Ausgabe dieses Eintrags endet an seiner `↳ Phase 0: '…' red`-Zeile.
             ende = next((i for i, z in enumerate(rest)
                          if z.strip().startswith("↳") and ("'%s'" % aufruf) in z), None)
             beginn = 0
@@ -398,7 +399,7 @@ def rote_pruefungen(text, titel=""):
         if m:
             nach = rest[rest.index(z) + 1:]
             erste = next((x.strip() for x in nach if x.strip()), None)
-            return fertig([{"pruefung": "%s-Wache: %s" % (m.group(1), _satz(m.group(2))),
+            return fertig([{"pruefung": "%s guard: %s" % (m.group(1), _satz(m.group(2))),
                             "zusicherung": _satz(erste) if erste else None}])
 
     if phase in ("Phase 1", None):
@@ -406,7 +407,7 @@ def rote_pruefungen(text, titel=""):
         if dateien:
             i, datei = dateien[-1]
             danach = rest[i + 1:]
-            if not any(z.startswith("Phase 1 gruen") for z in danach):
+            if not any(z.startswith("Phase 1 green") for z in danach):
                 return fertig(_je_satz(datei, _rot_saetze(danach)))
 
     if phase in (None, "Phase 0"):
@@ -427,7 +428,7 @@ def rote_pruefungen(text, titel=""):
     # Body schreibt (Deploy-Job, Waechter).
     art = re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
     for z in zeilen:
-        m = re.match(r"^\*\*Roter Schritt:\*\* (.+)$", z.strip())
+        m = re.match(r"^\*\*Red step:\*\* (.+)$", z.strip())
         if m and not m.group(1).startswith("("):
             return fertig([{"pruefung": "deploy: " + _satz(m.group(1)), "zusicherung": None}])
         for muster in GRUND_ZEILE_RES:
@@ -438,14 +439,14 @@ def rote_pruefungen(text, titel=""):
     # heisst dann ehrlich „ohne Namen" — die Zusicherung ist trotzdem ein Grund.
     saetze = _rot_saetze(rest)
     if saetze:
-        return fertig(_je_satz("%s, Pr\u00fcfung ohne Namen" % (phase or "Ausgabe"), saetze[:3]))
+        return fertig(_je_satz("%s, unnamed check" % (phase or "output"), saetze[:3]))
 
     if phase:
-        grund = "%s: keine Zeile der Ausgabe nennt eine rote Prüfung" % phase
+        grund = "%s: no line of the output names a red check" % phase
     elif art:
-        grund = "der Melder nennt keinen roten Schritt"
+        grund = "the reporter names no red step"
     else:
-        grund = "die Ausgabe trägt keine Phase und keine rote Prüfung"
+        grund = "the output carries no phase and no red check"
     return fertig([], grund)
 
 
@@ -488,22 +489,22 @@ def befund_feld(befund):
         return "`%s`" % s.replace("`", "'")
     prue = befund.get("pruefungen") or []
     if not prue:
-        return ("**Rote Prüfung:** nicht ablesbar — %s. Die Ausgabe "
-                "steht unten; das Lauf-Log steht im Forgejo-Run."
-                % (befund.get("grund") or "kein Grund bekannt"))
+        return ("**Red check:** not readable — %s. The output is below; "
+                "the full log is in the Forgejo run."
+                % (befund.get("grund") or "no reason known"))
     zeilen = []
     for p in prue:
         z = code(p["pruefung"])
         if p.get("zusicherung"):
             z += " — " + code(p["zusicherung"])
         else:
-            z += " — welche Zusicherung riss, sagt die Ausgabe nicht"
+            z += " — the output does not say which assertion broke"
         zeilen.append(z)
     if befund.get("weitere"):
-        zeilen.append("und %d weitere" % befund["weitere"])
+        zeilen.append("and %d more" % befund["weitere"])
     if len(zeilen) == 1:
-        return "**Rote Prüfung:** " + zeilen[0]
-    return "**Rote Prüfungen:**\n" + "\n".join("- " + z for z in zeilen)
+        return "**Red check:** " + zeilen[0]
+    return "**Red checks:**\n" + "\n".join("- " + z for z in zeilen)
 
 
 def befund_marke(befund, titel=""):
@@ -550,12 +551,12 @@ def request(method, url, token, payload=None):
             leib = e.read().decode("utf-8", "replace")[:500]
             # 4xx wiederholt sich nicht von selbst (Rechte, kaputte Anfrage).
             if 400 <= e.code < 500:
-                print("[melden] %s %s → HTTP %s: %s" % (method, url, e.code, leib))
+                print("[report] %s %s → HTTP %s: %s" % (method, url, e.code, leib))
                 return e.code, leib
-            print("[melden] %s %s → HTTP %s (Versuch %s/%s)"
+            print("[report] %s %s → HTTP %s (attempt %s/%s)"
                   % (method, url, e.code, versuch, RETRIES))
         except Exception as e:  # Netz weg, Timeout, DNS
-            print("[melden] %s %s → %s (Versuch %s/%s)"
+            print("[report] %s %s → %s (attempt %s/%s)"
                   % (method, url, e, versuch, RETRIES))
         if versuch < RETRIES:
             time.sleep(2 * versuch)
@@ -678,8 +679,8 @@ def zu_alt_zum_stilllegen(issue):
         # Forgejo liefert RFC 3339 mit Zonen-Angabe (`...Z` oder `+02:00`).
         erstellt = datetime.datetime.fromisoformat(roh.replace("Z", "+00:00"))
     except ValueError:
-        print("[melden] '%s' ist kein lesbares Datum — dieses Ticket legt "
-              "nichts stumm." % roh[:40])
+        print("[report] '%s' is not a readable date — this ticket silences "
+              "nothing." % roh[:40])
         return True
     if erstellt.tzinfo is None:
         erstellt = erstellt.replace(tzinfo=datetime.timezone.utc)
@@ -717,13 +718,13 @@ def offenes_issue_finden(api, token, titel, marke=None):
         })
         status, leib = request("GET", "%s?%s" % (api, frage), token)
         if status != 200 or leib is None:
-            print("[melden] Suche nach offenen Issues fehlgeschlagen — "
-                  "lege sicherheitshalber ein neues an.")
+            print("[report] Search for open issues failed — "
+                  "opening a new one to be safe.")
             return None
         try:
             issues = json.loads(leib)
         except ValueError:
-            print("[melden] Antwort der Issue-Liste unlesbar — lege ein neues an.")
+            print("[report] Issue list answer unreadable — opening a new one.")
             return None
         if not isinstance(issues, list) or not issues:
             return None
@@ -733,13 +734,13 @@ def offenes_issue_finden(api, token, titel, marke=None):
             if marke is None:
                 return issue.get("number")
             if marke not in (issue.get("body") or ""):
-                print("[melden] #%s traegt denselben Titel, aber eine andere "
-                      "rote Pruefung — das ist eine eigene Meldung."
+                print("[report] #%s carries the same title but a different "
+                      "red check — this is a report of its own."
                       % issue.get("number"))
                 continue
             if zu_alt_zum_stilllegen(issue):
-                print("[melden] #%s nennt denselben Fehler, ist aber aelter als "
-                      "%s h — es legt nichts mehr still."
+                print("[report] #%s names the same failure but is older than "
+                      "%s h — it silences nothing any more."
                       % (issue.get("number"), DEDUP_FENSTER_S // 3600))
                 continue
             return issue.get("number")
@@ -758,7 +759,7 @@ def read_json(url, token):
     """
     status, leib = request("GET", url, token)
     if status in (401, 403):
-        print("[melden] %s mit Token abgelehnt (HTTP %s) — noch einmal ohne."
+        print("[report] %s refused with token (HTTP %s) — once more without."
               % (url, status))
         status, leib = request("GET", url, None)
     if status != 200 or not leib:
@@ -788,7 +789,7 @@ def repo_api():
     if not (server and repo):
         return ""
     api = "%s/api/v1/repos/%s/issues" % (server, repo)
-    print("[melden] REPO_API leer — Adresse aus dem Lauf hergeleitet: %s" % api)
+    print("[report] REPO_API empty — address derived from the run: %s" % api)
     return api
 
 
@@ -846,7 +847,7 @@ def run_is_outdated(api, token):
     try:
         return _outdated_check(api, token)
     except Exception as e:
-        print("[melden] Ueberholt-Pruefung gestolpert (%s) — melde wie bisher." % e)
+        print("[report] Outdated check stumbled (%s) — reporting as usual." % e)
         return False
 
 
@@ -860,14 +861,14 @@ def _outdated_check(api, token):
 
     root = repo_root(api)
     if root is None:
-        print("[melden] REPO_API hat nicht die erwartete Form — pruefe nicht "
-              "auf ueberholt, melde wie bisher.")
+        print("[report] REPO_API does not have the expected form — not checking "
+              "for outdated, reporting as usual.")
         return False
 
     zweig = read_json("%s/branches/%s" % (root, urllib.parse.quote(branch)), token)
     spitze = (((zweig or {}).get("commit") or {}).get("id") or "").strip().lower()
     if not spitze:
-        print("[melden] Spitze von '%s' nicht abrufbar — melde wie bisher." % branch)
+        print("[report] Tip of '%s' not retrievable — reporting as usual." % branch)
         return False
     if spitze == tested:
         return False  # der Regelfall: dieser Lauf sitzt auf der Spitze
@@ -882,7 +883,7 @@ def _outdated_check(api, token):
     laeufe = read_json("%s/actions/runs?%s" % (root, frage), token)
     eintraege = (laeufe or {}).get("workflow_runs")
     if not isinstance(eintraege, list):
-        print("[melden] Laufliste zur Spitze %s nicht abrufbar — melde wie bisher."
+        print("[report] Run list for tip %s not retrievable — reporting as usual."
               % spitze[:8])
         return False
 
@@ -899,13 +900,13 @@ def _outdated_check(api, token):
         # Ein Lauf, der erst freigegeben werden muss, laeuft vielleicht nie an.
         if lauf.get("need_approval"):
             continue
-        print("[melden] Dieser Lauf hat %s geprueft, main steht aber schon auf "
-              "%s — und fuer die Spitze laeuft %s bereits (Lauf %s, Zustand %s)."
+        print("[report] This run tested %s, but main already stands at "
+              "%s — and %s is already running for the tip (run %s, state %s)."
               % (tested[:8], spitze[:8], workflow, lauf.get("id"), lauf.get("status")))
         return True
 
-    print("[melden] Spitze %s ist neuer, hat aber keinen eigenen %s-Lauf, der noch "
-          "melden koennte — melde selbst, damit der Fehler nicht verschwindet."
+    print("[report] Tip %s is newer but has no %s run of its own that could still "
+          "report — reporting myself so the failure does not disappear."
           % (spitze[:8], workflow))
     return False
 
@@ -913,23 +914,23 @@ def _outdated_check(api, token):
 def ueberholt_ausgeben():
     """Antwortet dem Workflow, ob dieser Lauf schon ueberholt ist.
 
-    Die letzte Zeile ist das Urteil. Nur ein ausdrueckliches `ueberholt=ja`
+    Die letzte Zeile ist das Urteil. Nur ein ausdrueckliches `outdated=yes`
     darf drueben etwas ueberspringen — jede Unsicherheit ergibt `nein` und
     damit den vollen Lauf. Dieselbe Richtung wie ueberall hier: ein Lauf zu
     viel kostet Zeit, ein Lauf zu wenig laesst main unausgeliefert liegen.
 
     Stolpert das Skript, kommt gar keine Zeile heraus — auch das liest der
-    Workflow als `nein`, weil er auf Gleichheit mit `ueberholt=ja` prueft und
+    Workflow als `no`, weil er auf Gleichheit mit `outdated=yes` prueft und
     nicht auf ein Suchmuster.
     """
     api = repo_api()
     token = os.environ.get("FORGEJO_TOKEN") or ""
     if not api:
-        print("[melden] REPO_API nicht gesetzt und nicht herleitbar — kann nicht "
-              "auf ueberholt pruefen.")
-        print("ueberholt=nein")
+        print("[report] REPO_API not set and not derivable — cannot check "
+              "for outdated.")
+        print("outdated=no")
         return
-    print("ueberholt=%s" % ("ja" if run_is_outdated(api, token) else "nein"))
+    print("outdated=%s" % ("yes" if run_is_outdated(api, token) else "no"))
 
 
 def kennung_ausgeben(pfad):
@@ -950,7 +951,7 @@ def kennung_ausgeben(pfad):
         with open(pfad, "r", encoding="utf-8", errors="replace") as f:
             text = f.read()
     except OSError as e:
-        print("[melden] Lauf-Protokoll %s nicht lesbar (%s) — keine Kennung."
+        print("[report] Run log %s not readable (%s) — no identifier."
               % (pfad, e), file=sys.stderr)
         return
     kennung = fehler_kennung("", text)
@@ -970,7 +971,7 @@ def befund_ausgeben(pfad):
         with open(pfad, "r", encoding="utf-8", errors="replace") as f:
             text = f.read()
     except OSError as e:
-        print("[melden] Lauf-Protokoll %s nicht lesbar (%s) — kein Befund."
+        print("[report] Run log %s not readable (%s) — no finding."
               % (pfad, e), file=sys.stderr)
         return
     print(json.dumps(befund_mit_schluesseln(rote_pruefungen(text)), ensure_ascii=False))
@@ -987,7 +988,7 @@ def befund_lesen(titel, text, payload):
                 return befund
         except ValueError:
             pass
-        print("[melden] mitgegebener Befund unlesbar — lese den Text.")
+        print("[report] Finding passed in is unreadable — reading the text.")
     return rote_pruefungen(text, titel)
 
 
@@ -998,7 +999,7 @@ def main():
     bzw. schweigt mit Absicht). False heisst: nichts ist angekommen. Nur
     REPORT_STRICT liest das; die Frage-Formen geben None.
     """
-    if "--ueberholt" in sys.argv[1:]:
+    if "--outdated" in sys.argv[1:]:
         ueberholt_ausgeben()
         return
     if "--kennung" in sys.argv[1:]:
@@ -1014,10 +1015,10 @@ def main():
     token = os.environ.get("FORGEJO_TOKEN") or ""
 
     if not token:
-        print("SUPPORT_BOT_TOKEN nicht gesetzt — Developer-Aufgabe kann nicht erstellt werden.")
+        print("SUPPORT_BOT_TOKEN not set — no Developer task can be created.")
         return False
     if not api:
-        print("[melden] REPO_API nicht gesetzt und nicht herleitbar — Meldung nicht moeglich.")
+        print("[report] REPO_API not set and not derivable — cannot report.")
         return False
 
     with open(pfad, "r", encoding="utf-8") as f:
@@ -1025,7 +1026,7 @@ def main():
     titel = (payload.get("title") or "").strip()
     text = payload.get("body") or ""
     if not titel:
-        print("[melden] Kein Titel im Payload — Meldung nicht moeglich.")
+        print("[report] No title in the payload — cannot report.")
         return False
 
     # WELCHE Pruefung rot ist — daran haengt ab, ob ein offenes Ticket diese
@@ -1037,8 +1038,8 @@ def main():
                or kennung_aus_befund(befund, titel))
     marke = kennung_marke(kennung)
     belegt = kennung_belegt(titel, kennung)
-    print("[melden] Rote Pruefung: %s%s"
-          % (kennung, "" if belegt else " (nicht belegt)"))
+    print("[report] Red check: %s%s"
+          % (kennung, "" if belegt else " (not proven)"))
 
     # Vor allem anderen: hat dieser Lauf ueberhaupt noch etwas ueber den
     # aktuellen Stand zu sagen? Ein ueberholter Lauf schweigt ganz — auch kein
@@ -1046,8 +1047,8 @@ def main():
     # der gemeldete Zustand zwei Commits alt ist. Der rote Lauf selbst bleibt in
     # der Forgejo-Liste samt Log stehen; verloren geht dabei nichts.
     if run_is_outdated(api, token):
-        print("Ueberholter Stand — KEINE Developer-Aufgabe. Den aktuellen Stand "
-              "prueft der Lauf der Spitze, und der meldet selbst, wenn er rot ist.")
+        print("Outdated state — NO Developer task. The run of the tip checks the "
+              "current state and reports itself if it is red.")
         return True
 
     nummer = offenes_issue_finden(api, token, titel, marke)
@@ -1062,33 +1063,33 @@ def main():
         # nicht erst an: die hat offenes_issue_finden() schon aussortiert. Die
         # Rueckfall-Regel bleibt unberuehrt: ein GESCHLOSSENES Ticket zaehlt
         # nicht, dann geht ein neues auf.
-        print("Issue #%s ist schon offen — dieser Melder wiederholt sich nicht "
+        print("Issue #%s is already open — this reporter does not repeat itself "
               "(REPORT_ONLY_NEW=1)." % nummer)
         return True
 
     if nummer is not None:
         if belegt:
-            kopf = ("**Schon wieder** — dieselbe rote Prüfung (`%s`) ist in "
-                    "einem weiteren Lauf aufgetreten." % kennung)
+            kopf = ("**Again** — the same red check (`%s`) occurred in "
+                    "another run." % kennung)
         else:
             # Kein „derselbe Fehler": das waere eine Behauptung ohne Beleg
             # (Aufgabe 1644). Gleich ist nur, was hier steht.
-            kopf = ("**Wieder rot** unter demselben Titel (`%s`). Welche "
-                    "Prüfung rot ist, ließ sich aus diesem Lauf nicht ablesen — "
-                    "dass es dieselbe Ursache ist wie oben, ist darum NICHT "
-                    "belegt. Die Ausgabe steht unten." % kennung)
+            kopf = ("**Red again** under the same title (`%s`). Which "
+                    "check is red could not be read from this run — so that "
+                    "it is the same cause as above is NOT proven. The output "
+                    "is below." % kennung)
         kommentar = (
-            kopf + " Dieser Lauf hat KEIN neues Ticket aufgemacht, sondern "
-            "hängt sich hier an.\n\n" + feld + "\n\n" + text
+            kopf + " This run opened NO new ticket but attaches "
+            "itself here.\n\n" + feld + "\n\n" + text
         )
         status, _ = request("POST", "%s/%s/comments" % (api, nummer), token,
                             {"body": kommentar})
         if status and 200 <= status < 300:
-            print("Issue #%s ist schon offen — Wiederholung als Kommentar "
-                  "angehaengt, kein zweites Ticket." % nummer)
+            print("Issue #%s is already open — repeat attached as a comment, "
+                  "no second ticket." % nummer)
             return True
-        print("[melden] Kommentar an #%s fehlgeschlagen — lege ein eigenes "
-              "Issue an, damit die Meldung nicht verloren geht." % nummer)
+        print("[report] Comment on #%s failed — opening an issue of its own "
+              "so the report is not lost." % nummer)
 
     # Das Feld steht OBEN (2329): wer das Ticket oeffnet, liest zuerst, was rot
     # ist — nicht erst nach der Test-Ausgabe, die an der Stelle vorbeigerollt
@@ -1101,10 +1102,10 @@ def main():
             neu = json.loads(leib).get("number")
         except (ValueError, AttributeError):
             neu = "?"
-        print("Forgejo-Issue #%s angelegt — der KZ-Poller spiegelt es als "
-              "KZ-Aufgabe an:developer." % neu)
+        print("Forgejo issue #%s opened — the CC poller mirrors it as a "
+              "CC task to: developer." % neu)
         return True
-    print("[melden] Issue konnte NICHT angelegt werden (HTTP %s)." % status)
+    print("[report] Issue could NOT be opened (HTTP %s)." % status)
     return False
 
 
@@ -1112,9 +1113,9 @@ if __name__ == "__main__":
     try:
         angekommen = main()
     except Exception as e:  # nie den ohnehin roten Lauf zusaetzlich stoeren
-        print("[melden] unerwarteter Fehler: %s" % e)
+        print("[report] unexpected error: %s" % e)
         angekommen = False
     if angekommen is False and streng():
-        print("[melden] Meldung NICHT angekommen — REPORT_STRICT=1, der Lauf wird rot.")
+        print("[report] Report did NOT arrive — REPORT_STRICT=1, the run turns red.")
         sys.exit(1)
     sys.exit(0)

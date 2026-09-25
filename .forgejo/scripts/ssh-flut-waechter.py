@@ -51,7 +51,7 @@ import sys
 #     bei Aras zur Sichtung. Ohne das Wort „Failure" in der ersten Klammer waere
 #     dieser Waechter also technisch in Ordnung und truege sein Ergebnis
 #     trotzdem an den Falschen.
-TITEL = "[SSH-Schutz-Failure] Der SSH-Schutz meldet einen Befund"
+TITEL = "[SSH-Guard-Failure] The SSH protection reports a finding"
 
 
 def messung_lesen(pfad):
@@ -74,48 +74,47 @@ def zahl(werte, schluessel, vorgabe=0):
 
 def beurteilen(werte):
     """Gibt die Liste der Befunde einer Maschine zurueck (leer = alles ruhig)."""
-    host = werte.get("host", "unbekannt")
+    host = werte.get("host", "unknown")
     befunde = []
 
     # --- 1. Eigene Verbindungen weggeworfen ---------------------------------
     eigene = zahl(werte, "eigene_weggeworfen")
     if eigene > 0:
         befunde.append(
-            f"**{eigene} unserer eigenen Verbindungen** wurden vor der Anmeldung "
-            f"weggeworfen (`past MaxStartups`). Das trifft die KZ und den Deploy "
-            f"gleichermaßen — ein daran gestorbener Deploy sieht aus wie ein "
-            f"Code-Fehler und ist keiner."
+            f"**{eigene} of our own connections** were dropped before authentication "
+            f"(`past MaxStartups`). This hits CC and the deploy alike — a deploy "
+            f"that died of it looks like a code error and is none."
         )
 
     # --- 2. Drosselung ueberhaupt -------------------------------------------
     drossel = zahl(werte, "drosselungen")
     if drossel > 0:
         befunde.append(
-            f"sshd hat **{drossel}x gedrosselt** (`MaxStartups throttling`). "
-            f"Ab da ist es Zufall, wessen Verbindung weggeworfen wird."
+            f"sshd **throttled {drossel}x** (`MaxStartups throttling`). "
+            f"From there on it is chance whose connection is dropped."
         )
 
     # --- 3. Der Schutz selbst ------------------------------------------------
     if werte.get("tabelle") != "1":
         befunde.append(
-            "Die nftables-Tabelle `inet aregoland-ssh` ist **nicht geladen** — "
-            "es gibt gerade gar keinen Bereichs-Schutz. "
-            "Heilung: `ssh-schutz.sh laden`."
+            "The nftables table `inet aregoland-ssh` is **not loaded** — "
+            "there is no range protection at all right now. "
+            "Remedy: `ssh-schutz.sh laden`."
         )
     if werte.get("dienst") != "active":
         befunde.append(
-            f"`aregoland-ssh-schutz.service` ist **{werte.get('dienst', '?')}** — "
-            f"nach dem nächsten Neustart wäre der Schutz weg."
+            f"`aregoland-ssh-schutz.service` is **{werte.get('dienst', '?')}** — "
+            f"after the next restart the protection would be gone."
         )
     if werte.get("bereichs_zeitgeber") != "active":
         befunde.append(
-            f"`aregoland-ssh-bereiche.timer` ist **{werte.get('bereichs_zeitgeber', '?')}** — "
-            f"neue Bereiche werden nicht mehr erkannt, die Stufen-Sperre steht still."
+            f"`aregoland-ssh-bereiche.timer` is **{werte.get('bereichs_zeitgeber', '?')}** — "
+            f"new ranges are no longer recognised, the staged block stands still."
         )
     if werte.get("fail2ban") != "active":
         befunde.append(
-            f"fail2ban ist **{werte.get('fail2ban', '?')}** — die Sperre je "
-            f"Einzeladresse fällt aus."
+            f"fail2ban is **{werte.get('fail2ban', '?')}** — the block per single "
+            f"address fails."
         )
 
     # Der Fehler, der dieses Deckblatt ausgeloest hat: gesperrt wurde auf Port 22,
@@ -124,28 +123,28 @@ def beurteilen(werte):
     f2b_port = werte.get("f2b_regel_port", "keine")
     if f2b_port not in ("keine", "") and sshd_port and f2b_port != sshd_port:
         befunde.append(
-            f"**fail2ban sperrt auf dem falschen Port.** sshd hört auf "
-            f"`{sshd_port}`, die Sperr-Regel steht auf `{f2b_port}` — sie "
-            f"berührt damit nie ein Paket, obwohl die Sperr-Liste voll aussieht. "
-            f"Genau dieser Fehler lief bis zum 25.08.2026 unbemerkt."
+            f"**fail2ban blocks on the wrong port.** sshd listens on "
+            f"`{sshd_port}`, the block rule stands on `{f2b_port}` — so it "
+            f"never touches a packet, although the block list looks full. "
+            f"Exactly this error ran unnoticed until 2026-08-25."
         )
 
     if werte.get("tabelle") == "1" and zahl(werte, "erlaubt4_eintraege") == 0:
         befunde.append(
-            "Die Erlaubnis-Liste `erlaubt4` ist **leer**. Steht die Sperr-Regel "
-            "noch, kommt niemand mehr herein (in der leeren Menge ist nichts "
-            "enthalten, also gilt jeder als nicht erlaubt). "
-            "Heilung: `ssh-schutz.sh laden`, notfalls `ssh-schutz.sh offen`."
+            "The allow list `erlaubt4` is **empty**. If the block rule still "
+            "stands, nobody gets in any more (the empty set contains nothing, "
+            "so everyone counts as not allowed). "
+            "Remedy: `ssh-schutz.sh laden`, if need be `ssh-schutz.sh offen`."
         )
 
     # --- 4. Neue Bereiche ----------------------------------------------------
     neu = zahl(werte, "neue_bereiche")
     if neu > 0:
         befunde.append(
-            f"Die Stufen-Sperre hat **{neu} neue(n) Bereich(e)** aufgenommen — "
-            f"eine Flut aus einer neuen Ecke. Abgefangen ist sie; die Meldung "
-            f"steht hier, damit es nicht unbemerkt bleibt. "
-            f"Nachsehen mit `ssh-bereich-eskalation.sh stand`."
+            f"The staged block took in **{neu} new range(s)** — "
+            f"a flood from a new corner. It is caught; the report stands "
+            f"here so it does not go unnoticed. "
+            f"Look with `ssh-bereich-eskalation.sh stand`."
         )
 
     return host, befunde
@@ -153,7 +152,7 @@ def beurteilen(werte):
 
 def main():
     if len(sys.argv) < 2:
-        print("Aufruf: ssh-flut-waechter.py <messung…>", file=sys.stderr)
+        print("Usage: ssh-flut-waechter.py <measurement…>", file=sys.stderr)
         return 2
 
     alle = []
@@ -161,12 +160,12 @@ def main():
         try:
             werte = messung_lesen(pfad)
         except OSError as fehler:
-            print(f"Messung {pfad} nicht lesbar: {fehler}", file=sys.stderr)
+            print(f"Measurement {pfad} not readable: {fehler}", file=sys.stderr)
             return 2
         # Eine Messung ohne `host` ist keine Messung — lieber hart abbrechen als
         # ein „alles ruhig" ueber eine Maschine melden, die gar nicht geantwortet hat.
         if "host" not in werte:
-            print(f"Messung {pfad} enthaelt keinen Hostnamen — unbrauchbar.", file=sys.stderr)
+            print(f"Measurement {pfad} carries no host name — unusable.", file=sys.stderr)
             return 2
         host, befunde = beurteilen(werte)
         alle.append((werte, host, befunde))
@@ -174,13 +173,13 @@ def main():
     betroffen = [(w, h, b) for (w, h, b) in alle if b]
     if not betroffen:
         namen = ", ".join(w.get("host", "?") for (w, _, _) in alle)
-        print(f"[ssh-flut] Alles ruhig auf: {namen}. Keine Meldung.")
+        print(f"[ssh-flood] All quiet on: {namen}. No report.")
         return 0
 
     zeilen = [
-        "Der SSH-Schutz auf einer unserer Maschinen meldet etwas. Dieser Wächter",
-        "schweigt im Normalfall vollständig — er läuft stündlich und sagt nur",
-        "dann etwas, wenn wirklich etwas ist.",
+        "The SSH protection on one of our machines reports something. This watchdog",
+        "stays completely silent normally — it runs hourly and says something",
+        "only when there really is something.",
         "",
     ]
     for werte, host, befunde in betroffen:
@@ -189,7 +188,7 @@ def main():
         for b in befunde:
             zeilen.append(f"* {b}")
         zeilen.append("")
-        zeilen.append("<details><summary>Messwerte der letzten Stunde</summary>")
+        zeilen.append("<details><summary>Measurements of the last hour</summary>")
         zeilen.append("")
         zeilen.append("```")
         for k in sorted(werte):
@@ -200,13 +199,13 @@ def main():
 
     ruhig = [w.get("host", "?") for (w, _, b) in alle if not b]
     if ruhig:
-        zeilen.append(f"Ruhig geblieben: {', '.join(ruhig)}.")
+        zeilen.append(f"Stayed quiet: {', '.join(ruhig)}.")
         zeilen.append("")
-    zeilen.append("Hintergrund: `0 App Module.md` Cards 0.44, 0.45, 0.46.")
+    zeilen.append("Background: `0 App Module.md` cards 0.44, 0.45, 0.46.")
 
     with open("/tmp/issue.json", "w", encoding="utf-8") as f:
         json.dump({"title": TITEL, "body": "\n".join(zeilen)}, f, ensure_ascii=False)
-    print(f"[ssh-flut] Befund auf {len(betroffen)} Maschine(n) — Meldung geschrieben.")
+    print(f"[ssh-flood] Finding on {len(betroffen)} machine(s) — report written.")
     return 1
 
 

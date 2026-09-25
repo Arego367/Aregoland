@@ -59,7 +59,7 @@ const schluessel = (b) => (b.pruefungen ?? []).map((p) => p.schluessel);
 
 // ── 1. Smoke mit ✗: zwei Halte in einer Datei (Task 14235, Meldung #152) ────
 const LIVE_REGION = (ist, deckel, stumm) => [
-  '── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────',
+  '── Phase 1: smoke tests (Node) ─────────────────────────────────────',
   '>>> tests/no-price-claims.smoke.mjs',
   'OK: 27 bestanden, 0 fehlgeschlagen',
   '>>> tests/live-region-guard.smoke.mjs',
@@ -87,14 +87,14 @@ const LIVE_REGION = (ist, deckel, stumm) => [
   ok(schluessel(b152)[1] !== schluessel(b152)[0],
     'ein anderer Halt in derselben Datei hat einen anderen Schlüssel');
   const f = feld(b152);
-  ok(f.startsWith('**Rote Prüfungen:**') && f.includes('tests/live-region-guard.smoke.mjs')
+  ok(f.startsWith('**Red checks:**') && f.includes('tests/live-region-guard.smoke.mjs')
     && f.includes('stumm bleiben'), 'das Feld nennt Datei und beide Zusicherungen');
 }
 
 // ── 2. Smoke mit FAIL: (Task 14260, Meldung #153 — damals „nicht ablesbar") ─
 {
   const b = befund([
-    '── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────',
+    '── Phase 1: smoke tests (Node) ─────────────────────────────────────',
     '>>> tests/rechts-seiten.smoke.mjs',
     '✓ App-Fassung und statische Seite nennen dieselbe Anschrift',
     '22 ok, 0 fehlgeschlagen',
@@ -123,7 +123,7 @@ const LIVE_REGION = (ist, deckel, stumm) => [
   const lauf = spawnSync('node', ['--test', '--test-reporter=tap', spec], { encoding: 'utf8' });
   ok(lauf.status !== 0 && /not ok/.test(lauf.stdout), 'der TAP-Lauf ist wirklich rot');
   const b = befund([
-    '── Phase 1: Smoke-Tests (Node) ─────────────────────────────────────',
+    '── Phase 1: smoke tests (Node) ─────────────────────────────────────',
     '>>> tests/tap-rot.test.mjs',
     lauf.stdout,
   ].join('\n'));
@@ -137,7 +137,7 @@ const LIVE_REGION = (ist, deckel, stumm) => [
 // ── 4. Playwright-Zusammenfassung (Task 10861, Meldung #107) ────────────────
 {
   const b = befund([
-    '── Phase 2: Browser-E2E (Playwright) ───────────────────────────────',
+    '── Phase 2: browser E2E (Playwright) ───────────────────────────────',
     '[167/725] tests/child-audit-entries.spec.ts:133:1 › nennt mich, wenn ich es war',
     '  3) tests/call-edge-cases.spec.ts:162:3 › Verbindungsverlust Edge Cases › destroy raeumt alles auf ',
     '',
@@ -163,14 +163,14 @@ const LIVE_REGION = (ist, deckel, stumm) => [
 // ── 5. Playwright, globaler Fehler (Task 14018, Meldung #150 — damals Titel) ─
 {
   const b = befund([
-    '── Phase 2: Browser-E2E (Playwright) ───────────────────────────────',
+    '── Phase 2: browser E2E (Playwright) ───────────────────────────────',
     'SyntaxError: /root/Aregoland/tests/menu-locked-entry.spec.ts: Unexpected token, expected "," (10:9)',
     '',
     '   at menu-locked-entry.spec.ts:10',
     '',
-    '── Phase 2 rot — hat der Lauf ueberhaupt etwas gemessen? ───────────',
-    '[urteil] Der Lauf meldet 1 globale(n) Fehler — kein zweiter Anlauf.',
-    '   → Befund ueber die App. Gate bleibt rot.',
+    '── Phase 2 red — did the run measure anything at all? ─────────────',
+    '[verdict] The run reports 1 global error(s) — no second attempt.',
+    '   → A finding about the app. The gate stays red.',
   ].join('\n'));
   ok(b.lesbar && b.pruefungen[0]?.pruefung === 'tests/menu-locked-entry.spec.ts:10'
     && /Unexpected token/.test(b.pruefungen[0]?.zusicherung ?? ''),
@@ -180,11 +180,11 @@ const LIVE_REGION = (ist, deckel, stumm) => [
 // ── 6. Phase 0 gesammelt (Task 13401) ───────────────────────────────────────
 {
   const b = befund([
-    '── Phase 0: Statische Pruefung (Lint + Typecheck) ──────────────────',
+    '── Phase 0: static checks (lint + typecheck) ───────────────────────',
     ' EXPORT-EINORDNUNG UNVOLLSTÄNDIG — 1 Lücke',
-    "   ↳ Phase 0: 'node signaling-server/account-export-scope-guard.mjs' rot (Ausgang 1) — gemerkt, die Phase laeuft weiter.",
-    ' Phase 0 ROT — 1 Eintrag/Eintraege, alle gesammelt:',
-    '   • Ausgang 1 — node signaling-server/account-export-scope-guard.mjs',
+    "   ↳ Phase 0: 'node signaling-server/account-export-scope-guard.mjs' red (exit 1) — noted, the phase goes on.",
+    ' Phase 0 RED — 1 entry/entries, all collected:',
+    '   • exit 1 — node signaling-server/account-export-scope-guard.mjs',
   ].join('\n'));
   ok(b.lesbar && b.pruefungen[0]?.pruefung === 'node signaling-server/account-export-scope-guard.mjs'
     && /EXPORT-EINORDNUNG/.test(b.pruefungen[0]?.zusicherung ?? ''),
@@ -193,16 +193,16 @@ const LIVE_REGION = (ist, deckel, stumm) => [
 
 // ── 7. Nichts ablesbar: das Feld sagt es, statt leer zu bleiben (P14, S10) ──
 {
-  const b = befund('── Phase 2: Browser-E2E (Playwright) ────\nFehler A\n   Auch im zweiten Anlauf rot. Gate bleibt rot.');
+  const b = befund('── Phase 2: browser E2E (Playwright) ────\nFehler A\n   Red in the second attempt too. The gate stays red.');
   ok(b.lesbar === false && b.pruefungen.length === 0, 'ohne Vokabular: nicht lesbar');
   ok(typeof b.grund === 'string' && /Phase 2/.test(b.grund), `der Grund nennt die Phase (${b.grund})`);
   ok(/^nicht ablesbar :: Phase 2$/.test(b.schluessel_nicht_ablesbar ?? ''),
     'auch „nicht ablesbar" hat einen Zählschlüssel — dreimal dasselbe Nichts ist ein Befund über den Leser');
   const f = feld(b);
-  ok(f.startsWith('**Rote Prüfung:** nicht ablesbar') && /Phase 2/.test(f),
+  ok(f.startsWith('**Red check:** not readable') && /Phase 2/.test(f),
     `das Feld ist nie leer: „${f.slice(0, 60)}…"`);
   const leer = befund('');
-  ok(leer.lesbar === false && feld(leer).includes('nicht ablesbar'), 'ein leeres Protokoll ergibt ebenso „nicht ablesbar"');
+  ok(leer.lesbar === false && feld(leer).includes('not readable'), 'ein leeres Protokoll ergibt ebenso „not readable"');
 }
 
 // ── 8. Die Marke kann das Ticket nicht zerbrechen ───────────────────────────

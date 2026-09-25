@@ -23,18 +23,18 @@ set -u
 
 DIFF_GRENZE=60000
 
-cd "${ARBEITSORDNER:-/root/Aregoland}" 2>/dev/null || { echo "arbeitsordner-blind checkout-fehlt"; exit 0; }
+cd "${ARBEITSORDNER:-/root/Aregoland}" 2>/dev/null || { echo "arbeitsordner-blind checkout-missing"; exit 0; }
 
 kopf="$(git rev-parse --verify -q HEAD 2>/dev/null | tr -dc '0-9a-f' || true)"
 if [ -z "$kopf" ]; then
-  echo "arbeitsordner-blind kein-HEAD"
+  echo "arbeitsordner-blind no-HEAD"
   exit 0
 fi
 echo "arbeitsordner-kopf $kopf"
 
 liste="$(mktemp)"
 if ! git --no-optional-locks diff --no-renames --name-only -z HEAD > "$liste" 2>/dev/null; then
-  echo "arbeitsordner-blind git-diff-fehlgeschlagen"
+  echo "arbeitsordner-blind git-diff-failed"
   rm -f "$liste"
   exit 0
 fi

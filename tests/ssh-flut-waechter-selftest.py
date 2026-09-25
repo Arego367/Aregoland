@@ -89,7 +89,7 @@ pruefe("viele gesperrte Adressen/Bereiche -> still",
 
 print("== 1. Eigene Verbindungen weggeworfen ==")
 pruefe("schon EINE -> Befund", len(befunde(mit(eigene_weggeworfen=1))) == 1)
-pruefe("Text nennt die Zahl", "1 unserer eigenen" in befunde(mit(eigene_weggeworfen=1))[0])
+pruefe("Text nennt die Zahl", "1 of our own" in befunde(mit(eigene_weggeworfen=1))[0])
 pruefe("32 -> Befund", befunde(mit(eigene_weggeworfen=32)) != [])
 
 print("== 2. Drosselung ==")
@@ -98,15 +98,15 @@ pruefe("Fremde weggeworfen, wir nicht, keine Drossel -> still",
        befunde(mit(weggeworfen_gesamt=5000)) == [])
 
 print("== 3. Der Schutz selbst ==")
-pruefe("Tabelle weg -> Befund", any("nicht geladen" in b for b in befunde(mit(tabelle=0))))
+pruefe("Tabelle weg -> Befund", any("not loaded" in b for b in befunde(mit(tabelle=0))))
 pruefe("Dienst tot -> Befund", any("aregoland-ssh-schutz" in b for b in befunde(mit(dienst="inactive"))))
 pruefe("Bereichs-Zeitgeber tot -> Befund",
        any("bereiche.timer" in b for b in befunde(mit(bereichs_zeitgeber="tot"))))
-pruefe("fail2ban tot -> Befund", any("fail2ban ist" in b for b in befunde(mit(fail2ban="failed"))))
+pruefe("fail2ban tot -> Befund", any("fail2ban is" in b for b in befunde(mit(fail2ban="failed"))))
 
 # Der Fehler, der 1359 ausgeloest hat. Er MUSS auffallen.
 pruefe("fail2ban sperrt auf 22, sshd hoert auf 1612 -> Befund",
-       any("falschen Port" in b for b in befunde(mit(f2b_regel_port="22"))),
+       any("wrong port" in b for b in befunde(mit(f2b_regel_port="22"))),
        "genau dieser Fall lief unbemerkt und ist der Grund fuer das Deckblatt")
 pruefe("noch keine Sperr-Regel da -> KEIN Befund",
        befunde(mit(f2b_regel_port="keine")) == [],
@@ -120,7 +120,7 @@ pruefe("Liste leer UND Tabelle weg -> nur die Tabelle melden",
        "ohne Tabelle gibt es die Menge gar nicht — sonst zwei Meldungen fuer eine Ursache")
 
 print("== 4. Neue Bereiche ==")
-pruefe("ein neuer Bereich -> Befund", any("neue(n) Bereich" in b for b in befunde(mit(neue_bereiche=1))))
+pruefe("ein neuer Bereich -> Befund", any("new range(s)" in b for b in befunde(mit(neue_bereiche=1))))
 pruefe("kein neuer Bereich, aber viele gesperrt -> still",
        befunde(mit(neue_bereiche=0, gesperrte_bereiche=12)) == [])
 
@@ -162,7 +162,7 @@ ausgang, meldung = lauf(mit(eigene_weggeworfen=3), bau)
 pruefe("eine Maschine betroffen -> Ausgang 1", ausgang == 1)
 pruefe("Meldung nennt die betroffene Maschine", meldung and "Aregoland" in meldung["body"])
 pruefe("Meldung nennt die ruhige Maschine als ruhig",
-       meldung and "Ruhig geblieben: AregolandForgejo" in meldung["body"])
+       meldung and "Stayed quiet: AregolandForgejo" in meldung["body"])
 pruefe("Titel ist stabil (keine Zahl, kein Datum, kein Host)",
        meldung and meldung["title"] == w.TITEL
        and not any(z.isdigit() for z in meldung["title"]),
@@ -181,7 +181,7 @@ ausgang, meldung = lauf(mit(eigene_weggeworfen=3), dict(bau, drosselungen="9"))
 pruefe("beide betroffen -> beide in der Meldung",
        meldung and "## Aregoland" in meldung["body"] and "## AregolandForgejo" in meldung["body"])
 pruefe("kein 'Ruhig geblieben', wenn keine ruhig ist",
-       meldung and "Ruhig geblieben" not in meldung["body"])
+       meldung and "Stayed quiet" not in meldung["body"])
 
 print("== Unbrauchbare Messung ==")
 kaputt = {"eigene_weggeworfen": "0"}   # kein `host`

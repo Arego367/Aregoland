@@ -1,4 +1,4 @@
-name: SSH-Flut-Wächter — hält der Schutz noch?
+name: SSH flood watchdog — does the protection still hold?
 
 # Deckblatt 1359e. Aras will die Flut nicht nur unterbunden haben, sondern auch
 # mitbekommen, wenn sie zurueckkommt — aber KEINEN regelmaessigen
@@ -52,7 +52,7 @@ jobs:
     timeout-minutes: 10
     steps:
       # Pflicht: die Skripte SIND der Job.
-      - name: Skripte holen
+      - name: Fetch scripts
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -68,9 +68,9 @@ jobs:
             for i in 1 2 3 4 5; do
               ssh-keyscan -p 1612 "$host" > /tmp/keyscan.out 2>/dev/null || true
               if [ -s /tmp/keyscan.out ]; then cat /tmp/keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan $host Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+              echo "[setup-ssh] ssh-keyscan $host attempt $i without result — retrying in 3s…"; sleep 3
             done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key von $host nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key of $host not retrievable — aborting instead of a silent SSH error."; exit 1; }
           done
 
       # Nur lesen: Journal-Zaehlungen, Dienst-Zustaende, nft-Zaehler. Kein Lock,
@@ -82,7 +82,7 @@ jobs:
       # Eintragen ihrer Bereiche) kommt in Episoden, und drei schnelle Versuche
       # waeren nur drei Blicke auf denselben Augenblick. Dieselbe Lehre wie beim
       # Deploy-Waechter (Aufgabe 1361).
-      - name: Beide Maschinen messen
+      - name: Measure both machines
         env:
           PROBE: ${{ inputs.probe }}
         run: |
@@ -102,20 +102,20 @@ jobs:
                    -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o BatchMode=yes \
                    "$1@$2" 'bash -s' < .forgejo/scripts/ssh-flut-measure.sh > "$3" \
                  && grep -q '^host ' "$3"; then
-                echo "[waechter] $2 gemessen (Versuch $versuch)."; return 0
+                echo "[watchdog] $2 measured (attempt $versuch)."; return 0
               fi
               rest=$(( ENDE - $(date +%s) )); [ "$rest" -gt 0 ] || break
               pause=20; [ "$pause" -le "$rest" ] || pause="$rest"
-              echo "[waechter] $2 Versuch $versuch fehlgeschlagen — neuer Versuch in ${pause}s…"
+              echo "[watchdog] $2 attempt $versuch failed — retrying in ${pause}s…"
               sleep "$pause"
             done
-            echo "[waechter] $2 in 180 s ($versuch Versuche) nicht messbar."
+            echo "[watchdog] $2 not measurable in 180 s ($versuch attempts)."
             return 1
           }
           messen "${{ secrets.SERVER_USER }}" "${{ secrets.SERVER_HOST }}" /tmp/mess-app.txt
           messen "${{ secrets.BUILD_USER }}"  "${{ secrets.BUILD_HOST }}"  /tmp/mess-bau.txt
 
-      - name: Urteilen und nur bei Befund melden
+      - name: Judge and report only on a finding
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
@@ -135,24 +135,24 @@ jobs:
           # Nur ein ruhiges Urteil wird ersetzt — ein echter Befund geht als
           # er selbst hinaus und belegt den Weg genauso.
           if [ "$PROBE" = befund ] && [ "$urteil" -eq 0 ]; then
-            echo "[waechter] PROBE: Befund gestellt, die Messung war ruhig."
-            printf '%s' '{"title": "[SSH-Schutz-Failure] PROBE des Befund-Zweigs — bitte schließen", "body": "Gestellter Befund aus einem Probe-Lauf des SSH-Flut-Wächters (Aufgabe 1417). Die Maschinen wurden echt gemessen; gemeldet wird nur, dass der Weg bis zum Ticket trägt."}' > /tmp/issue.json
+            echo "[watchdog] PROBE: finding staged, the measurement was quiet."
+            printf '%s' '{"title": "[SSH-Guard-Failure] PROBE of the finding branch — please close", "body": "Staged finding from a probe run of the SSH flood watchdog (task 1417). The machines were really measured; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
             urteil=1
           fi
           case "$urteil" in
-            0) echo "[waechter] Alles ruhig — keine Meldung."; exit 0 ;;
-            1) echo "[waechter] Befund — Meldung wird angelegt."
+            0) echo "[watchdog] All quiet — no report."; exit 0 ;;
+            1) echo "[watchdog] Finding — the report is being opened."
                python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
-                 || { echo "[waechter] Befund NICHT gemeldet — Lauf rot."; exit 1; }
+                 || { echo "[watchdog] Finding NOT reported — run red."; exit 1; }
                exit 0 ;;
-            *) echo "[waechter] Messung unbrauchbar — der Fehler-Zweig meldet das."; exit 1 ;;
+            *) echo "[watchdog] Measurement unusable — the failure branch reports it."; exit 1 ;;
           esac
 
       # Ein blinder Waechter meldet sich selbst. Faellt der Lauf aus (Checkout,
       # SSH, Skript-Fehler), waere er sonst still weg — und ein still
       # verschwundener Waechter ist genauso schlimm wie der Zustand, den er
       # finden soll.
-      - name: Wächter selbst gescheitert
+      - name: Watchdog itself failed
         if: failure()
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
@@ -163,13 +163,13 @@ jobs:
         run: |
           zusatz=""
           if [ "$PROBE" = selbst ]; then
-            zusatz="PROBE — bitte schließen: "
+            zusatz="PROBE — please close: "
             # Die Probe faehrt zugleich die Herleitung in report-failure.py:
             # ohne REPO_API muss es die Adresse aus dem Lauf selbst finden.
             unset REPO_API
           fi
           cat > /tmp/issue.json <<JSON
-          {"title": "[SSH-Schutz-Failure] ${zusatz}Der SSH-Flut-Wächter läuft nicht",
-           "body": "Der stündliche SSH-Flut-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob der SSH-Schutz auf App- und Bau-Server noch steht.\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Kamen beide Maschinen überhaupt ans Telefon? (SSH auf Port 1612)\n* Steht die Erlaubnis-Liste noch richtig — kommt der Bau-Server auf den App-Server? (Card 0.46)\n* Liegen die Skripte im Checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nHintergrund: \`0 App Module.md\` Cards 0.44, 0.45, 0.46."}
+          {"title": "[SSH-Guard-Failure] ${zusatz}The SSH flood watchdog is not running",
+           "body": "The hourly SSH flood watchdog itself failed — so right now it has **not** checked whether the SSH protection on the app and build server still stands.\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Did both machines answer at all? (SSH on port 1612)\n* Is the allow list still right — does the build server get onto the app server? (card 0.46)\n* Are the scripts in the checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nBackground: \`0 App Module.md\` cards 0.44, 0.45, 0.46."}
           JSON
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json

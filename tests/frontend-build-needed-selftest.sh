@@ -84,8 +84,8 @@ urteil() {  # <dir> [ziel] → "ja" | "nein" | "KEIN-URTEIL"
   ausgabe="$(cd "$dir" && bash "$SKRIPT" "$ziel" 2>&1)" || {
     echo "AUSGANG-NICHT-0"; return 0; }
   case "$(printf '%s\n' "$ausgabe" | tail -n 1)" in
-    frontend-bau=ja)   echo ja ;;
-    frontend-bau=nein) echo nein ;;
+    frontend-build=yes) echo ja ;;
+    frontend-build=no)  echo nein ;;
     *)                 echo KEIN-URTEIL ;;
   esac
 }
@@ -287,9 +287,9 @@ else:
 
 erwartet = "steps.%s.outputs.bauen == 'true'" % kennung
 frontend_schritte = [
-    "Beide Oberflächen auf dem Bau-Server bauen",
-    "Bündel zum App-Server übertragen",
-    "Auf dem App-Server ausliefern",
+    "Build both frontends on the build server",
+    "Transfer the bundle to the app server",
+    "Publish on the app server",
 ]
 nach_name = {s.get("name"): s for s in schritte}
 for name in frontend_schritte:
@@ -367,18 +367,18 @@ pruefe_schritt() {  # <erwartet> <beschreibung> <ausgabe> <ausgang>
   if [ "$ist" = "$erwartet" ]; then ok "$was → bauen=$ist"; else nein "$was → $ist (erwartet $erwartet)"; fi
 }
 
-pruefe_schritt false "ausdrueckliches nein"          $'ziel: abc\nfrontend-bau=nein\n'
-pruefe_schritt true  "ausdrueckliches ja"            $'grund: irgendwas\nfrontend-bau=ja\n'
-pruefe_schritt true  "gar keine Urteils-Zeile"       $'ziel: abc\n  app: abc\n'
+pruefe_schritt false "ausdrueckliches nein"          $'target: abc\nfrontend-build=no\n'
+pruefe_schritt true  "ausdrueckliches ja"            $'reason: irgendwas\nfrontend-build=yes\n'
+pruefe_schritt true  "gar keine Urteils-Zeile"       $'target: abc\n  app: abc\n'
 pruefe_schritt true  "leere Ausgabe"                 ''
-pruefe_schritt true  "nein nur als Teil einer Zeile" $'grund: frontend-bau=nein war gestern\n'
-pruefe_schritt true  "nein mit Anhang"               $'frontend-bau=neinX\n'
+pruefe_schritt true  "nein nur als Teil einer Zeile" $'reason: frontend-build=no was yesterday\n'
+pruefe_schritt true  "nein mit Anhang"               $'frontend-build=noX\n'
 # Das Urteil ist die LETZTE Zeile. Steht danach noch etwas, ist die Ausgabe nicht
 # die zugesagte — dann wird gebaut, statt einer Zeile mitten im Text zu glauben.
-pruefe_schritt true  "nein, aber danach kommt noch eine Zeile" $'frontend-bau=nein\nnachklapp\n'
+pruefe_schritt true  "nein, aber danach kommt noch eine Zeile" $'frontend-build=no\nnachklapp\n'
 # Kommt die Gegenseite gar nicht durch, muss der Schritt ROT werden — ein
 # stilles „dann bauen wir halt" verschleierte einen unerreichbaren App-Server.
-pruefe_schritt SCHRITT-ROT "ssh scheitert" $'frontend-bau=nein\n' 1
+pruefe_schritt SCHRITT-ROT "ssh scheitert" $'frontend-build=no\n' 1
 
 echo
 if [ "$fehler" -eq 0 ]; then

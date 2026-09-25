@@ -183,7 +183,7 @@ for text, warum in [
 print("Anzeige:")
 mit_offset = w.zeit("2026-08-18T17:34:36+02:00")
 pruefe("Zeitstempel mit Offset wird als UTC angezeigt (nicht als Ortszeit mit UTC dran)",
-       w.utc_text(mit_offset) == "18.08. 15:34 UTC")
+       w.utc_text(mit_offset) == "08-18 15:34 UTC")
 pruefe("Dauer unter einer Stunde in Minuten", w.dauer(45 * 60) == "45 min")
 pruefe("Dauer darueber in Stunden und Minuten", w.dauer(3 * 3600 + 45 * 60) == "3 h 45 min")
 
@@ -268,7 +268,7 @@ print("Wiederhol-Fenster der Messung (gegen die SSH-Drossel des App-Servers):")
 # samt YAML-Einrueckung, gegen ssh- und sleep-Attrappen. Kein Netz, kein Server.
 
 WORKFLOW = os.path.join(WURZEL, ".forgejo", "workflows", "deploy-watchdog.yml")
-SCHRITT_NAME = "      - name: Ausgelieferten Stand vom App-Server messen"
+SCHRITT_NAME = "      - name: Measure the delivered state on the app server"
 
 
 def mess_block():
@@ -471,8 +471,8 @@ if block_da:
     pruefe("Host-Key dauerhaft aus → Ausgang 1 am Fenster-Ende, ssh nie gerufen",
            rc == 1 and aufrufe == 0 and fahre.keyscans > 3)
     pruefe("P14: Meldung nennt den fehlenden Host-Key, nicht die Drossel",
-           diagnose is not None and "Host-Key" in diagnose
-           and "vor der Anmeldung" not in diagnose)
+           diagnose is not None and "host key" in diagnose
+           and "before authentication" not in diagnose)
     # Host-Key einmal leer, danach Dauer-Drossel: weder "nur Host-Key" noch
     # "nur Drossel" — keine Behauptung.
     rc, ausgabe, aufrufe, pausen, diagnose = fahre(10 ** 6, keyscan_fehl=1)
@@ -508,7 +508,7 @@ if block_da:
     # der erste sinnvolle Griff — bis dahin war die Drossel Dauerzustand, seither
     # heisst dasselbe Muster eher "die Sperre steht nicht mehr".
     pruefe("P14: die Meldung nennt den Grund beim Namen",
-           diagnose is not None and "vor der Anmeldung" in diagnose)
+           diagnose is not None and "before authentication" in diagnose)
     pruefe("P14: und wo man nachsieht (SSH-Sperre auf dem App-Server)",
            diagnose is not None and "aregoland-ssh" in diagnose)
 
@@ -729,9 +729,9 @@ def lauf(lauf_id, zustand, sha="a" * 40, started=None):
             "status": zustand, "started": started or "1970-01-01T00:00:00Z"}
 
 
-UEBERHOLT = {"ueberholt": "success", "core-flows-gate": "skipped",
+UEBERHOLT = {"outdated": "success", "core-flows-gate": "skipped",
              "deploy": "skipped", "deploy-manual": "skipped"}
-GEARBEITET = {"ueberholt": "success", "core-flows-gate": "success",
+GEARBEITET = {"outdated": "success", "core-flows-gate": "success",
               "deploy": "success", "deploy-manual": "skipped"}
 jobs_fest = {21: UEBERHOLT, 22: GEARBEITET}.get
 schwelle_s = 2 * 3600
@@ -770,26 +770,31 @@ art, _ = urteil([lauf(27, "success"), lauf(20, "failure")])
 pruefe("GEGENRICHTUNG: Jobs eines gruenen Laufs nicht lesbar → unbekannt, kein Anhang",
        art == "unbekannt")
 art, _ = urteil([lauf(28, "success"), lauf(20, "failure")],
-                {28: {"ueberholt": "success", "deploy-manual": "skipped"}}.get)
+                {28: {"outdated": "success", "deploy-manual": "skipped"}}.get)
 pruefe("GEGENRICHTUNG: halbe Job-Liste ohne Gate gilt nicht als ueberholt", art != "rot")
+# Runs from before 2036 name the job `ueberholt` — they still count as outdated.
+UEBERHOLT_ALT = dict(UEBERHOLT)
+UEBERHOLT_ALT["ueberholt"] = UEBERHOLT_ALT.pop("outdated")
+pruefe("ueberholter Lauf mit dem Job-Namen vor 2036 zaehlt ebenso nicht → rot",
+       urteil([lauf(29, "success"), lauf(20, "failure")], {29: UEBERHOLT_ALT}.get) == ("rot", [20]))
 
 # Der Grund im Ticket (1284c): Gate läuft / Gate rot / Deploy steht.
 print("Grund im Stand-Ticket:")
 u = w.ursache_finden([lauf(23, "waiting"), lauf(21, "success")], jobs_fest, schwelle_s)
 pruefe("nur Schlange, davor nichts Rotes → „laeuft“", u["art"] == "laeuft")
 pruefe("„laeuft“ nennt den Lauf unterwegs",
-       "Gate-Lauf ist unterwegs" in w.grund_text(u) and "`23` (wartet)" in w.grund_text(u))
+       "gate run is under way" in w.grund_text(u) and "`23` (waiting)" in w.grund_text(u))
 u = w.ursache_finden([lauf(23, "waiting"), lauf(20, "failure"), lauf(19, "failure")],
                      jobs_fest, schwelle_s)
 g = w.grund_text(u)
 pruefe("„rot“ nennt den roten Lauf, die davor und was unterwegs ist",
-       "Gate ist rot" in g and "`20`" in g and "`19`" in g and "`23` (wartet)" in g)
-pruefe("„rot“ benennt den Zustand als gebaut, nicht als Ausfall", "so ist es gebaut" in g)
+       "gate is red" in g and "`20`" in g and "`19`" in g and "`23` (waiting)" in g)
+pruefe("„rot“ benennt den Zustand als gebaut, nicht als Ausfall", "that is how it is built" in g)
 g = w.grund_text(w.ursache_finden([lauf(22, "success")], jobs_fest, schwelle_s))
 pruefe("„steht“ nennt den gruenen Lauf ohne Auslieferung",
-       "Deploy steht" in g and "`22`" in g)
+       "deploy is stuck" in g and "`22`" in g)
 g = w.grund_text({"art": "unbekannt", "rote": [], "aktiv": [], "text": "x nicht lesbar"})
-pruefe("„unbekannt“ sagt das, statt zu raten", "nicht feststellbar" in g and "x nicht lesbar" in g)
+pruefe("„unbekannt“ sagt das, statt zu raten", "not determinable" in g and "x nicht lesbar" in g)
 tb = w.text_bauen([{"art": "oberflaeche", "kanal": "app", "seit": w.jetzt(),
                     "commit": c_neu, "offen": [c_neu], "geliefert": "c" * 40,
                     "im_fenster": True}],
@@ -797,7 +802,7 @@ tb = w.text_bauen([{"art": "oberflaeche", "kanal": "app", "seit": w.jetzt(),
                   {"art": "steht", "rote": [], "aktiv": [], "text": "Lauf `9` endete"})
 zeilen_tb = tb.splitlines()
 pruefe("der Grund steht direkt unter der ersten Zeile des Tickets",
-       zeilen_tb[0].startswith("**Der Stand von `main`") and zeilen_tb[2].startswith("**Grund:"))
+       zeilen_tb[0].startswith("**The state of `main`") and zeilen_tb[2].startswith("**Reason:"))
 
 pruefe("Lauf-Verweis trennt 538 von 5380",
        w.laeufe_im_text("**Forgejo-Run:** http://forgejo:3000/A/b/actions/runs/5380\n") == {5380})
@@ -871,7 +876,7 @@ rc, ticket, posts = folge_lauf(ROT, [GATE_TICKET])
 pruefe("roter Lauf mit offenem Ticket → Messung als Kommentar an DIESES Ticket, kein eigenes",
        rc == 0 and not ticket and [u for u, _ in posts] == [KOMMENTAR_URL])
 pruefe("der Anhang traegt die Messung und den Stillstands-Schluessel",
-       posts and "Nicht ausgeliefert" in posts[0][1]["body"]
+       posts and "Not delivered" in posts[0][1]["body"]
        and w.anhang_schluessel({"app": GELIEFERT_ROT, "dev": GELIEFERT_ROT}) in posts[0][1]["body"])
 
 rc, ticket, posts = folge_lauf(
@@ -905,7 +910,7 @@ pruefe("ueberholter gruener Lauf nach dem roten (Job-Liste gelesen) → Anhang",
 rc, ticket, posts = folge_lauf([], [GATE_TICKET])
 pruefe("GEGENRICHTUNG: kein Lauf auf den offenen Commits → eigenes Ticket",
        ticket and posts == [])
-rc, ticket, posts = folge_lauf(ROT, [(7, "[Deploy-Failure] Stand von main ist nicht ausgeliefert",
+rc, ticket, posts = folge_lauf(ROT, [(7, w.TITEL_STILLSTAND,
                                       "Lauf http://forgejo:3000/A/b/actions/runs/40")])
 pruefe("offenes Stillstands-Ticket zaehlt nicht als Ursache → Meldung wie bisher "
        "(report-failure schweigt dann selbst)", ticket and posts == [])
@@ -920,11 +925,11 @@ pruefe("GEGENRICHTUNG: Kommentare nicht lesbar → eigenes Ticket",
 print()
 print("Deckung (ausgeliefertes Buendel gegen die Jobs seines Laufs):")
 
-GATE_GRUEN = {"ueberholt": "success", "core-flows-gate": "success",
+GATE_GRUEN = {"outdated": "success", "core-flows-gate": "success",
               "deploy": "success", "deploy-manual": "skipped"}
-GATE_ROT = {"ueberholt": "success", "core-flows-gate": "failure",
+GATE_ROT = {"outdated": "success", "core-flows-gate": "failure",
             "deploy": "skipped", "deploy-manual": "skipped"}
-HAND = {"ueberholt": "skipped", "core-flows-gate": "skipped",
+HAND = {"outdated": "skipped", "core-flows-gate": "skipped",
         "deploy": "skipped", "deploy-manual": "success"}
 jobs_d = {50: GATE_GRUEN, 51: GATE_ROT, 52: HAND, 53: UEBERHOLT}.get
 nie = lambda: (_ for _ in ()).throw(AssertionError("Commit-Frage ohne Not"))  # noqa: E731
@@ -1084,9 +1089,9 @@ pruefe("nur ein Kanal zurueck → nur dieser eine Befund",
 
 text = w.rueckwaerts_text(befunde, r_liste)
 pruefe("die Meldung nennt beide Staende und den Abstand",
-       R_ALT[:12] in text and R_NEU[:12] in text and "2 Commits" in text)
+       R_ALT[:12] in text and R_NEU[:12] in text and "2 commits" in text)
 pruefe("die Meldung rollt nichts zurueck, sie misst",
-       "nichts** automatisch zurückgerollt" in text)
+       "nothing** is rolled back automatically" in text)
 
 pruefe("frontend-vorher-Zeilen werden gelesen, 'unbekannt' wird None",
        w.vorherige_lesen(messung("frontend-vorher app %s\nfrontend-vorher dev unbekannt\n"

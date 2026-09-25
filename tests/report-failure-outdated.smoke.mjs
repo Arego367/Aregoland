@@ -139,7 +139,7 @@ async function melden(beschreibung, konfig, env = {}, umschlag = null) {
   return { ...mitschrift, ausgabe };
 }
 
-/** Dasselbe Skript in der FRAGE-Form (`--ueberholt`) — es meldet dabei nichts.
+/** Dasselbe Skript in der FRAGE-Form (`--outdated`) — es meldet dabei nichts.
  *
  * Diese Form fährt deploy.yml VOR dem Gate: sagt sie `ja`, werden Gate und
  * Deploy übersprungen, statt 28 Minuten des einzigen Runner-Platzes an einen
@@ -151,7 +151,7 @@ async function fragen(beschreibung, konfig, env = {}, mitApi = true) {
   mitschrift = { issues: [], kommentare: [], pfade: [] };
   const sauber = { ...process.env };
   for (const k of Object.keys(sauber)) if (/^(https?|no)_proxy$/i.test(k)) delete sauber[k];
-  const kind = spawn('python3', [SKRIPT, '--ueberholt'], {
+  const kind = spawn('python3', [SKRIPT, '--outdated'], {
     env: { ...sauber, ...(mitApi ? { REPO_API } : {}), FORGEJO_TOKEN: 'test-token', ...env },
   });
   let ausgabe = '';
@@ -193,7 +193,7 @@ const LAUF_DER_SPITZE = [{ id: 2679, commit_sha: SPITZE, workflow_id: 'deploy.ym
   const a = await melden('überholt', { spitze: SPITZE, runs: LAUF_DER_SPITZE }, ANGEMELDET);
   ok(a.issues.length === 0, 'überholter Lauf macht KEINE Aufgabe mehr auf');
   ok(a.kommentare.length === 0, 'überholter Lauf hängt auch keinen Kommentar an');
-  ok(/[Uu]eberholter Stand/.test(a.ausgabe), 'der Grund steht im Lauf-Log');
+  ok(/Outdated state/.test(a.ausgabe), 'der Grund steht im Lauf-Log');
 
   // Auch mit offenem Ticket gleichen Titels: „schon wieder" wäre schlicht
   // falsch, wenn der gemeldete Zustand zwei Commits alt ist.
@@ -276,13 +276,13 @@ const LOG_PHASE1_B = [
 const LOG_PHASE2 = [
   '  10 failed',
   '    tests/app-lock-settings.spec.ts:183:3 › PIN-Karte spricht Englisch',
-  '[urteil] app-lock-settings.spec.ts:183 › PIN-Karte spricht Englisch — '
-    + 'Mindestlänge interpoliert reisst eine echte Zusicherung — kein zweiter Anlauf.',
+  '[verdict] app-lock-settings.spec.ts:183 › PIN-Karte spricht Englisch — '
+    + 'Mindestlänge interpoliert breaks a real assertion — no second attempt.',
 ].join('\n');
 const LOG_PHASE0 = [
-  ' Phase 0 ROT — 2 Eintrag/Eintraege, alle gesammelt:',
-  '   • Ausgang 1 — pnpm lint --quiet',
-  '   • Ausgang 2 — npx tsc --noEmit',
+  ' Phase 0 RED — 2 entry/entries, all collected:',
+  '   • exit 1 — pnpm lint --quiet',
+  '   • exit 2 — npx tsc --noEmit',
 ].join('\n');
 
 /** Ein Zeitpunkt vor N Stunden, im Format, das Forgejo liefert. */
@@ -362,12 +362,12 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
   // auf Gleichheit geprüft, nicht auf ein Suchmuster. Ein Diagnose-Satz, der
   // zufällig „ueberholt" enthält, darf nichts überspringen.
   const spitze = await fragen('Frage: auf der Spitze', { spitze: GEPRUEFT }, ANGEMELDET);
-  ok(spitze.urteil === 'ueberholt=nein', 'auf der Spitze lautet das Urteil nein');
+  ok(spitze.urteil === 'outdated=no', 'auf der Spitze lautet das Urteil nein');
   ok(spitze.issues.length === 0 && spitze.kommentare.length === 0,
     'die Frage-Form meldet NICHTS — auch nicht, wenn sie nein sagt');
 
   const alt = await fragen('Frage: überholt', { spitze: SPITZE, runs: LAUF_DER_SPITZE }, ANGEMELDET);
-  ok(alt.urteil === 'ueberholt=ja', 'ein überholter Stand mit lebendem Lauf der Spitze sagt ja');
+  ok(alt.urteil === 'outdated=yes', 'ein überholter Stand mit lebendem Lauf der Spitze sagt ja');
   ok(alt.issues.length === 0 && alt.kommentare.length === 0,
     'auch beim ja wird kein Ticket angefasst');
 
@@ -386,15 +386,15 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
   ];
   for (const [name, konfig] of unsicher) {
     const r = await fragen(`Frage: ${name}`, konfig, ANGEMELDET);
-    ok(r.urteil === 'ueberholt=nein', `Frage-Form sagt nein: ${name}`);
+    ok(r.urteil === 'outdated=no', `Frage-Form sagt nein: ${name}`);
   }
 
   // Nicht angemeldet und gar keine API: beides ist kein Grund zu überspringen.
   const ohneAnmeldung = await fragen('Frage: nicht angemeldet', { spitze: SPITZE, runs: LAUF_DER_SPITZE });
-  ok(ohneAnmeldung.urteil === 'ueberholt=nein', 'ohne Anmeldung lautet das Urteil nein');
+  ok(ohneAnmeldung.urteil === 'outdated=no', 'ohne Anmeldung lautet das Urteil nein');
 
   const ohneApi = await fragen('Frage: ohne REPO_API', { spitze: SPITZE }, ANGEMELDET, false);
-  ok(ohneApi.urteil === 'ueberholt=nein', 'ohne REPO_API lautet das Urteil nein');
+  ok(ohneApi.urteil === 'outdated=no', 'ohne REPO_API lautet das Urteil nein');
 }
 
 // ── 7. Der Fall vom 22.09.2026: ein fremdes Ticket legte alles still ────────
@@ -536,15 +536,15 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
 // verschiedene rote Dateien mit demselben Schluss-Smoke ein Fehler.
 {
   const sammel = (rot) => [
-    '── Phase 1c: Daemon-Smokes (alle, per Glob) ──────',
+    '── Phase 1c: daemon smokes (all, by glob) ──────',
     '>>> daemon/a.smoke.mjs', '✗ irgendein Halt', '>>> daemon/b.smoke.mjs',
     '>>> daemon/smoke.mjs', '✗ irgendein Halt', '>>> daemon/z.smoke.mjs', '',
-    'Phase 1c ROT — diese Daemon-Smokes sind fehlgeschlagen:',
+    'Phase 1c RED — these daemon smokes failed:',
     ...rot.map((f) => `   ✗ ${f}`),
   ].join('\n');
   const a = await kennungAusProtokoll(sammel(['daemon/a.smoke.mjs']));
   const b = await kennungAusProtokoll(sammel(['daemon/smoke.mjs']));
-  ok(a.includes('daemon/a.smoke.mjs') && !a.includes('z.smoke'),
+  ok(a.startsWith('daemon/a.smoke.mjs') && !a.includes('z.smoke'),
     `1c: die Kennung nennt die ROTE Datei, nicht die zuletzt gelaufene (${a})`);
   ok(a !== b, 'zwei verschiedene rote Daemon-Smokes ergeben zwei Kennungen');
 }
@@ -568,8 +568,8 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
   const belegt = await melden('belegte Wiederholung', offen(MARKE_P1A), ANGEMELDET, { body: LOG_PHASE1_A });
   ok(belegt.kommentare.length === 1, 'belegte Wiederholung → Kommentar');
 
-  // Nicht belegt: zwei Phase-2-Läufe ohne `[urteil]`, mit VERSCHIEDENEM Text.
-  const ohneUrteil = (x) => `── Phase 2: Browser-E2E (Playwright) ────\n${x}\n   Auch im zweiten Anlauf rot. Gate bleibt rot.`;
+  // Nicht belegt: zwei Phase-2-Läufe ohne `[verdict]`, mit VERSCHIEDENEM Text.
+  const ohneUrteil = (x) => `── Phase 2: browser E2E (Playwright) ────\n${x}\n   Red in the second attempt too. The gate stays red.`;
   const MARKE_NUR_P2 = await markeVon('Phase 2 ohne Urteil', ohneUrteil('Fehler A'));
   const nurPhase = await melden('Phase-2-Wiederholung ohne Urteil', offen(MARKE_NUR_P2), ANGEMELDET,
     { body: ohneUrteil('ein ganz anderer Fehler B') });
@@ -607,9 +607,9 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
   const r = await melden('Feld im Kopf', { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET,
     { body: LOG_PHASE1_A });
   const leib = r.issues[0]?.body ?? '';
-  ok(leib.startsWith('**Rote Prüfung:** `tests/guardian-fsk-stale.smoke.mjs`'),
+  ok(leib.startsWith('**Red check:** `tests/guardian-fsk-stale.smoke.mjs`'),
     `das Ticket beginnt mit der roten Prüfung (${leib.split('\n')[0].slice(0, 70)})`);
-  ok(leib.indexOf('**Rote Prüfung') < leib.indexOf('>>> tests/child-guardian-state'),
+  ok(leib.indexOf('**Red check') < leib.indexOf('>>> tests/child-guardian-state'),
     'das Feld steht VOR der Test-Ausgabe');
   const befund = (leib.match(/<!-- ci-befund: (\{.*\}) -->/) ?? [])[1];
   let gelesen = null;
@@ -622,14 +622,14 @@ const MARKE_EIGEN = await markeVonUmschlag('mitgegebene Kennung',
     pruefungen: [{ pruefung: 'tests/aus-dem-ganzen-lauf.smoke.mjs', zusicherung: 'riss oben' }] });
   const m = await melden('Befund aus der Umgebung', { spitze: GEPRUEFT, offeneIssues: [] },
     { ...ANGEMELDET, REPORT_BEFUND: ganz }, { body: LOG_PHASE1_A });
-  ok((m.issues[0]?.body ?? '').startsWith('**Rote Prüfung:** `tests/aus-dem-ganzen-lauf.smoke.mjs`'),
+  ok((m.issues[0]?.body ?? '').startsWith('**Red check:** `tests/aus-dem-ganzen-lauf.smoke.mjs`'),
     'REPORT_BEFUND füllt das Feld, nicht der Ausschnitt');
 
   // Nichts ablesbar: das Feld sagt es, statt zu fehlen.
   const n = await melden('nichts ablesbar', { spitze: GEPRUEFT, offeneIssues: [] }, ANGEMELDET,
     { body: 'irgendein Text ohne Vokabular' });
-  ok((n.issues[0]?.body ?? '').startsWith('**Rote Prüfung:** nicht ablesbar'),
-    'ohne ablesbare Prüfung steht „nicht ablesbar" oben — nie ein leeres Feld');
+  ok((n.issues[0]?.body ?? '').startsWith('**Red check:** not readable'),
+    'ohne ablesbare Prüfung steht „not readable" oben — nie ein leeres Feld');
 }
 
 server.close();

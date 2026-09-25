@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-TITEL = "[Nachbau-Failure] Ausgeliefertes Bündel lässt sich nicht nachbauen"
+TITEL = "[Rebuild-Failure] The delivered bundle cannot be rebuilt"
 ZIELE = ("dev", "app")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -122,45 +122,45 @@ def beurteilen(messung, nachbauten):
 def liste(pfade):
     zeilen = ["  * `%s`" % p for p in pfade[:MAX_DATEIEN]]
     if len(pfade) > MAX_DATEIEN:
-        zeilen.append("  * … und %d weitere" % (len(pfade) - MAX_DATEIEN))
+        zeilen.append("  * … and %d more" % (len(pfade) - MAX_DATEIEN))
     return zeilen
 
 
 def text(befunde):
     z = [
-        "Der tägliche Nachbau-Wächter hat den ausgelieferten Commit auf dem Bau-Server "
-        "frisch geklont und mit `scripts/nachbau.sh --variieren` gebaut — andere Uhr "
-        "(+400 Tage), andere Zeitzone (UTC+14), andere Spracheinstellung, anderer Pfad. "
-        "Das Ergebnis ist **nicht** dasselbe Bündel, das ausgeliefert ist. Damit kann "
-        "auch ein Dritter unseren Fingerabdruck nicht nachbauen (S8, R9).",
+        "The daily rebuild watchdog cloned the delivered commit fresh on the build server "
+        "and built it with `scripts/nachbau.sh --variieren` — different clock "
+        "(+400 days), different time zone (UTC+14), different locale, different path. "
+        "The result is **not** the same bundle that is delivered. So a third party "
+        "cannot rebuild our fingerprint either (S8, R9).",
         "",
     ]
     for b in befunde:
         z += [
-            "**Ziel `%s`** — Commit `%s`" % (b["ziel"], b["commit"]),
-            "* ausgeliefert: `%s`" % b["ausgeliefert"],
-            "* nachgebaut: `%s`" % b["nachgebaut"],
+            "**Target `%s`** — commit `%s`" % (b["ziel"], b["commit"]),
+            "* delivered: `%s`" % b["ausgeliefert"],
+            "* rebuilt: `%s`" % b["nachgebaut"],
         ]
         if b["anders"]:
-            z.append("* Dateien mit anderem Inhalt (%d):" % len(b["anders"]))
+            z.append("* Files with different content (%d):" % len(b["anders"]))
             z += liste(b["anders"])
         if b["fehlt"]:
-            z.append("* Im Nachbau, aber nicht ausgeliefert (%d):" % len(b["fehlt"]))
+            z.append("* In the rebuild, but not delivered (%d):" % len(b["fehlt"]))
             z += liste(b["fehlt"])
         if not b["anders"] and not b["fehlt"]:
             z.append(
-                "* Jede Datei ist inhaltlich gleich — die Abweichung steckt im Schnüren "
-                "des Fingerabdrucks selbst (Reihenfolge, Rechte, Zeitstempel im tar), "
-                "nicht im Bündel.")
+                "* Every file has the same content — the difference lies in how the "
+                "fingerprint itself is packed (order, permissions, timestamps in the tar), "
+                "not in the bundle.")
         z.append("")
     z += [
-        "**Nachstellen:** `scripts/nachbau.sh <commit> /var/tmp/nb-a` und "
-        "`scripts/nachbau.sh <commit> /var/tmp/nb-b --variieren` (als root), dann "
-        "`diff /var/tmp/nb-a/dateien.sha256 /var/tmp/nb-b/dateien.sha256`. Weicht erst "
-        "der variierte Bau ab, sagt das, welche Bedingung durchschlägt: Uhr, Zeitzone, "
-        "Sprache oder Pfad.",
+        "**Reproduce:** `scripts/nachbau.sh <commit> /var/tmp/nb-a` and "
+        "`scripts/nachbau.sh <commit> /var/tmp/nb-b --variieren` (as root), then "
+        "`diff /var/tmp/nb-a/dateien.sha256 /var/tmp/nb-b/dateien.sha256`. If only the "
+        "varied build differs, that tells which condition breaks through: clock, time "
+        "zone, locale or path.",
         "",
-        "Hintergrund: `0 App Module.md` Card 0.24, `REPRODUCE.md` im Repo.",
+        "Background: `0 App Module.md` card 0.24, `REPRODUCE.md` in the repo.",
     ]
     return "\n".join(z)
 
@@ -169,7 +169,7 @@ def main(argv):
     if len(argv) == 3 and argv[1] == "--commits":
         messung = messung_lesen(argv[2])
         if messung is None:
-            print("Messung unvollständig — ausgelieferter Commit oder Fingerabdruck fehlt.", file=sys.stderr)
+            print("Measurement incomplete — delivered commit or fingerprint is missing.", file=sys.stderr)
             return 2
         for c in commits(messung):
             print(c)
@@ -179,22 +179,22 @@ def main(argv):
         return 2
     messung = messung_lesen(argv[1])
     if messung is None:
-        print("Messung unvollständig.", file=sys.stderr)
+        print("Measurement incomplete.", file=sys.stderr)
         return 2
     nachbauten = {}
     for pfad in argv[2:]:
         nb = nachbau_lesen(pfad)
         if nb is None:
-            print("Nachbau-Ausgabe %s ohne Commit oder Fingerabdruck." % pfad, file=sys.stderr)
+            print("Rebuild output %s without commit or fingerprint." % pfad, file=sys.stderr)
             return 2
         nachbauten[nb[0]] = (nb[1], nb[2])
     befunde = beurteilen(messung, nachbauten)
     if befunde is None:
-        print("Für einen ausgelieferten Commit fehlt der Nachbau.", file=sys.stderr)
+        print("The rebuild of a delivered commit is missing.", file=sys.stderr)
         return 2
     for ziel in ZIELE:
         z = messung[ziel]
-        print("[nachbau] %s: %s ausgeliefert %s, nachgebaut %s" % (
+        print("[rebuild] %s: %s delivered %s, rebuilt %s" % (
             ziel, z["commit"][:8], z["hash"][:12], nachbauten[z["commit"]][0][:12]))
     if not befunde:
         return 0

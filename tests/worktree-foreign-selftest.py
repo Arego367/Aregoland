@@ -83,7 +83,7 @@ rc, m = lauf(["arbeitsordner-kopf " + KOPF, "arbeitsordner-datei %s %s" % (FREMD
 pruefe("geaenderte Datei → Meldung", m is not None and DATEI in m["body"])
 pruefe("die Meldung traegt den Diff als Beleg", m is not None and "openFamily1" in m["body"])
 pruefe("die Meldung traegt den Arbeitsordner-Marker", m is not None and m["title"] == w.TITEL
-       and m["title"].startswith("[Arbeitsordner-Failure]"))
+       and m["title"].startswith("[Worktree-Failure]"))
 pruefe("im Deploy steht, dass der Reset es gleich wegraeumt",
        m is not None and "git reset --hard" in m["body"])
 kennung_a = m and m.get("kennung")
@@ -94,7 +94,7 @@ pruefe("Datei traegt genau main (Checkout haengt hinterher) → keine Meldung", 
 
 rc, m = lauf(["arbeitsordner-kopf " + KOPF, "arbeitsordner-datei geloescht " + DATEI],
              bekannte_commits={KOPF}, dateien={DATEI: MAIN_BLOB})
-pruefe("geloeschte Datei, die main noch hat → Meldung", m is not None and "gelöscht" in m["body"])
+pruefe("geloeschte Datei, die main noch hat → Meldung", m is not None and "deleted" in m["body"])
 
 rc, m = lauf(["arbeitsordner-kopf " + KOPF, "arbeitsordner-datei geloescht " + DATEI],
              bekannte_commits={KOPF}, dateien={})
@@ -102,11 +102,11 @@ pruefe("geloeschte Datei, die auf main ebenso fehlt → keine Meldung", m is Non
 
 rc, m = lauf(["arbeitsordner-kopf " + KOPF], bekannte_commits=set(), dateien={})
 pruefe("HEAD, den Forgejo nicht kennt (Commit nur auf dem Server) → Meldung",
-       m is not None and "nicht kennt" in m["body"])
+       m is not None and "does not know" in m["body"])
 
-rc, m = lauf(["arbeitsordner-blind kein-HEAD"], bekannte_commits=set(), dateien={})
+rc, m = lauf(["arbeitsordner-blind no-HEAD"], bekannte_commits=set(), dateien={})
 pruefe("blinde Messung → Meldung (keine Antwort ist ein Nein)",
-       m is not None and "nicht messbar" in m["body"])
+       m is not None and "not measurable" in m["body"])
 
 rc, m = lauf(["frontend app " + KOPF], bekannte_commits={KOPF}, dateien={})
 pruefe("Messung ohne Arbeitsordner-Zeile → Meldung, nicht Schweigen", m is not None)

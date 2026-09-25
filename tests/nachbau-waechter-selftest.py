@@ -89,11 +89,11 @@ fall("gleich", [messung(), nachbau("n1")], 0)
 
 # ein Ziel weicht ab, eine Datei anders
 fall("abweichung", [messung(app=(C1, H2), dateien_app={"./assets/main-app-x.js": F_B}), nachbau("n1")], 1,
-     ["Ziel `app`", H1, H2, "./assets/main-app-x.js"])
+     ["Target `app`", H1, H2, "./assets/main-app-x.js"])
 
 # beide Werte ungleich, Dateien alle gleich → Schnueren
 fall("schnueren", [messung(dev=(C1, H2), app=(C1, H2)), nachbau("n1")], 1,
-     ["im Schnüren", "Ziel `dev`", "Ziel `app`"])
+     ["how the fingerprint itself is packed", "Target `dev`", "Target `app`"])
 
 # zwei Commits: nur einer nachgebaut → unbrauchbar; beide → gleich
 m2 = messung(dev=(C2, H2), app=(C1, H1))

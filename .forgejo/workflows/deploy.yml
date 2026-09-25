@@ -73,7 +73,7 @@ jobs:
   # noch lebenden Lauf dieses Workflows hat. Jede Unsicherheit heisst „nicht
   # ueberholt" und damit voller Lauf. Volle Begruendung: run_is_outdated() in
   # .forgejo/scripts/report-failure.py.
-  ueberholt:
+  outdated:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Der Job belegt den einzigen Runner-Platz. Er tut nichts als einen Checkout
@@ -81,21 +81,21 @@ jobs:
     # dahinter — dieselbe Ueberlegung wie beim Deploy-Waechter.
     timeout-minutes: 5
     outputs:
-      ueberholt: ${{ steps.pruefen.outputs.ueberholt }}
+      outdated: ${{ steps.pruefen.outputs.outdated }}
     steps:
       # Anders als in den Jobs unten ist der Checkout hier PFLICHT-nah: ohne das
       # Skript gibt es kein Urteil. Faellt er aus, ist das kein Abbruch —
       # `continue-on-error` laesst den Schritt unten laufen, python3 findet die
       # Datei nicht, und die fehlende Zeile heisst „nicht ueberholt". Der Lauf
       # laeuft dann voll durch, also genau wie vor diesem Job.
-      - name: Melde-Skript holen
+      - name: Fetch the report script
         uses: actions/checkout@v4
         continue-on-error: true
         with:
           fetch-depth: 1
           sparse-checkout: .forgejo/scripts
 
-      - name: Ist dieser Stand schon ueberholt?
+      - name: Is this state already outdated?
         id: pruefen
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
@@ -108,20 +108,20 @@ jobs:
           TIP_COMMIT: ${{ github.sha }}
           TIP_WORKFLOW: deploy.yml
         run: |
-          ANTWORT="${RUNNER_TEMP:-/tmp}/ueberholt.txt"
+          ANTWORT="${RUNNER_TEMP:-/tmp}/outdated.txt"
           # Kein `set -e` und ein `|| true`: ein Stolpern des Skripts darf nicht
           # der Grund sein, warum nicht deployt wird. Es darf aber auch nicht der
           # Grund sein, warum etwas UEBERSPRUNGEN wird — darum wird unten auf
           # Gleichheit mit der einen erlaubten Zeile geprueft, nicht auf ein
           # Suchmuster. Fehlt sie (Skript weg, Netz weg, Ausnahme), heisst es
           # „nicht ueberholt" und der Lauf faehrt voll durch.
-          python3 .forgejo/scripts/report-failure.py --ueberholt 2>&1 | tee "$ANTWORT" || true
-          if [ "$(tail -n 1 "$ANTWORT")" = 'ueberholt=ja' ]; then
-            echo "ueberholt=ja" >> "$GITHUB_OUTPUT"
-            echo "→ Dieser Commit ist überholt und die Spitze hat einen eigenen Lauf — Gate und Deploy werden übersprungen."
+          python3 .forgejo/scripts/report-failure.py --outdated 2>&1 | tee "$ANTWORT" || true
+          if [ "$(tail -n 1 "$ANTWORT")" = 'outdated=yes' ]; then
+            echo "outdated=yes" >> "$GITHUB_OUTPUT"
+            echo "→ This commit is outdated and the tip has a run of its own — gate and deploy are skipped."
           else
-            echo "ueberholt=nein" >> "$GITHUB_OUTPUT"
-            echo "→ Dieser Lauf gilt dem aktuellen Stand — Gate und Deploy laufen."
+            echo "outdated=no" >> "$GITHUB_OUTPUT"
+            echo "→ This run is for the current state — gate and deploy run."
           fi
 
   # Aufgabe 525 (Anlass 518i/518j) — DEPLOY-GATE fuer die Kern-Ablaeufe.
@@ -142,8 +142,8 @@ jobs:
   # `origin/main` nach dem Fetch, unter dem Bau-Lock. Genau dieser Commit ist die
   # Job-Ausgabe `stand`, und nur er wird im Job `deploy` ausgeliefert.
   core-flows-gate:
-    needs: ueberholt
-    if: github.event_name == 'push' && needs.ueberholt.outputs.ueberholt != 'ja'
+    needs: outdated
+    if: github.event_name == 'push' && needs.outdated.outputs.outdated != 'yes'
     runs-on: ubuntu-latest
     outputs:
       stand: ${{ steps.gate.outputs.stand }}
@@ -153,7 +153,7 @@ jobs:
       # drei. Der Job selbst arbeitet per SSH auf dem Server und braucht den
       # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
       # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
-      - name: Melde-Skript holen
+      - name: Fetch the report script
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -171,9 +171,9 @@ jobs:
           for i in 1 2 3 4 5; do
             ssh-keyscan -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
           done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
@@ -198,7 +198,7 @@ jobs:
             # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
             sed 's/^/[dssh]   /' "$log" >&2
             sleep "$w"
             attempt=$((attempt + 1))
@@ -215,7 +215,7 @@ jobs:
       # Pruefung mehr an der Rechenleistung haengt — vier taten das und sind
       # gehaertet (Tap-Ziel-Messungen warten jetzt auf CSS und Animation,
       # `tests/stable-box.ts`; die Zeit-Schwellen in signal-qa sind entschaerft).
-      - name: Kern-Ablauf-Gate auf dem Bau-Server
+      - name: Core flow gate on the build server
         id: gate
         run: |
           # pipefail explizit: sonst verschluckt der tee-Pipe einen roten Test
@@ -269,10 +269,10 @@ jobs:
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              { echo "[build-lock] Halter: deploy.yml Kern-Ablauf-Gate, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
+              { echo "[build-lock] Holder: deploy.yml core flow gate, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -euo pipefail
               cd /root/Aregoland
               timeout 300 git fetch origin main
@@ -282,9 +282,9 @@ jobs:
               rc=0
               timeout -k 60s 3600s bash tests/core-flows-gate.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[gate-timeout] Gate lief ueber 3600s ohne Ende und wurde abgebrochen."
-                echo "[gate-timeout] Das ist KEIN roter Test — es hat sich etwas aufgehaengt."
-                echo "[gate-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+                echo "[gate-timeout] gate ran over 3600s without ending and was aborted."
+                echo "[gate-timeout] This is NOT a red test — something hung."
+                echo "[gate-timeout] The build lock is free again; just trigger it again."
               fi
               exit $rc
             ' 2>&1 | tee /tmp/core-flows-gate.log || rc=$?
@@ -295,16 +295,16 @@ jobs:
           STAND="$(sed -n '/^\[gate-stand\] [0-9a-f]\{40\}$/{s/^\[gate-stand\] //p;q}' /tmp/core-flows-gate.log)"
           if [ -n "$STAND" ]; then
             echo "stand=$STAND" >> "$GITHUB_OUTPUT"
-            echo "→ Geprüfter Stand: $STAND"
+            echo "→ Tested state: $STAND"
           else
             # Kein Stand heisst: nichts ist nachweislich geprueft. Ein gruenes
             # Gate ohne ihn darf den Deploy nicht freigeben (S10).
-            echo "→ Das Gate hat keinen geprüften Stand gemeldet — ohne ihn wird nicht ausgeliefert."
+            echo "→ The gate reported no tested state — without it nothing is delivered."
             [ "$rc" -ne 0 ] || rc=1
           fi
           exit "$rc"
 
-      - name: Gate rot → KZ-Aufgabe an Developer
+      - name: Gate red → CC task to Developer
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -333,10 +333,10 @@ jobs:
           TIP_WORKFLOW: deploy.yml
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Developer-Aufgabe kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN not set — no Developer task can be created."
             exit 0
           fi
-          TEST_LOG=$(tail -c 6000 /tmp/core-flows-gate.log 2>/dev/null || echo "(kein Log)")
+          TEST_LOG=$(tail -c 6000 /tmp/core-flows-gate.log 2>/dev/null || echo "(no log)")
           export TEST_LOG
           # WELCHE Pruefung rot ist — aus dem GANZEN Protokoll, nicht aus den
           # 6000 Zeichen oben. Daran haengt seit 2213, ob ein offenes Ticket
@@ -353,28 +353,28 @@ jobs:
           # Ohne Zeile liest die Melde-Stelle den Ausschnitt.
           REPORT_BEFUND=$(python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log 2>/dev/null | tail -n 1)
           export REPORT_BEFUND
-          echo "→ Rote Prüfung: ${REPORT_KENNUNG:-(nicht aus dem Protokoll ablesbar)}"
+          echo "→ Red check: ${REPORT_KENNUNG:-(not readable from the log)}"
           # Titel beginnt mit [Deploy-Failure] → KZ-Poller routet an Developer.
           # Der Titel bleibt STABIL (keine Lauf-Nummer, kein Commit) — nur so
           # erkennt die Melde-Stelle die Wiederholung desselben Fehlers.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Deploy-Failure] Kern-Ablauf-Gate rot — Deploy gestoppt",
+            "title": "[Deploy-Failure] Core flow gate red — deploy stopped",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
-              f"**Geprüfter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner gemeldet)'}`\n"
+              f"**Tested state:** `{os.environ.get('GEPRUEFT') or '(none reported)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               "**Job:** `core-flows-gate`\n\n"
-              "Das Kern-Ablauf-Gate (Anruf / Chat / Geräte-Abgleich / Anmelden) ist rot. "
-              "Dieser Lauf hat nichts ausgeliefert: der geprüfte Stand geht nicht auf den "
-              "Server. Dort liegt weiter der zuletzt ausgelieferte Stand — über diesen "
-              "Workflow kommt nur, was ein grünes Gate geprüft hat; den Hand-Weg "
-              "`deploy-manual` prüft kein Gate. Welche Prüfung rot ist, steht ganz oben. "
-              "Bitte beheben und neu pushen; danach deployt der Push automatisch.\n\n"
-              "**Test-Ausgabe (Ende):**\n\n"
-              "```\n" + os.environ.get('TEST_LOG', '(kein Log)') + "\n```\n"
+              "The core flow gate (call / chat / device sync / sign-in) is red. "
+              "This run delivered nothing: the tested state does not go to the "
+              "server. The last delivered state stays there — through this "
+              "workflow only what a green gate tested comes out; the manual path "
+              "`deploy-manual` is checked by no gate. Which check is red stands at the very top. "
+              "Please fix and push again; the push then deploys automatically.\n\n"
+              "**Test output (end):**\n\n"
+              "```\n" + os.environ.get('TEST_LOG', '(no log)') + "\n```\n"
             ),
           }
           print(json.dumps(payload))
@@ -392,12 +392,12 @@ jobs:
 
   deploy:
     # Deploy-Gate (525): erst wenn das Kern-Ablauf-Netz GRUEN ist, wird deployt.
-    needs: [ueberholt, core-flows-gate]
-    if: github.event_name == 'push' && needs.ueberholt.outputs.ueberholt != 'ja'
+    needs: [outdated, core-flows-gate]
+    if: github.event_name == 'push' && needs.outdated.outputs.outdated != 'yes'
     runs-on: ubuntu-latest
     steps:
       # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
-      - name: Melde-Skript holen
+      - name: Fetch the report script
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -409,7 +409,7 @@ jobs:
       # Das Gate gibt ihn nur als 40 Hex-Stellen heraus; hier wird das trotzdem
       # noch einmal verlangt, bevor der Wert in einem Befehl steht. Fehlt er,
       # ist nichts nachweislich geprueft, und dann wird nicht ausgeliefert.
-      - name: Geprüften Stand übernehmen
+      - name: Take over the tested state
         id: uebernehmen
         env:
           STAND: ${{ needs.core-flows-gate.outputs.stand }}
@@ -419,7 +419,7 @@ jobs:
           if [[ "$STAND" =~ ^[0-9a-f]{40}$ ]]; then
             echo "[deploy-stand] $STAND"
           else
-            echo "Das Gate hat keinen gültigen geprüften Stand übergeben ('$STAND') — ohne ihn wird nicht ausgeliefert."
+            echo "The gate handed over no valid tested state ('$STAND') — without it nothing is delivered."
             exit 1
           fi
 
@@ -438,9 +438,9 @@ jobs:
             for i in 1 2 3 4 5; do
               ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
               if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+              echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
             done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
           done
 
           # ~/.ssh/dssh — jede SSH-Verbindung dieses Deploys laeuft hierueber.
@@ -489,7 +489,7 @@ jobs:
             # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
             sed 's/^/[dssh]   /' "$log" >&2
             sleep "$w"
             attempt=$((attempt + 1))
@@ -508,7 +508,7 @@ jobs:
       # Haelt den Deploy nie an: der Reset ist richtig, er soll nur nicht der
       # Einzige sein, der es weiss. Ohne Lock — ein anderer Deploy, der
       # dazwischen resettet, hat dieselbe Messung selbst gemacht.
-      - name: Arbeitsordner vor dem Reset festhalten
+      - name: Record work folders before the reset
         continue-on-error: true
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
@@ -517,7 +517,7 @@ jobs:
           rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
           ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
             < .forgejo/scripts/worktree-measure.sh > /tmp/arbeitsordner.txt \
-            || echo "arbeitsordner-blind ssh-fehlgeschlagen" >> /tmp/arbeitsordner.txt
+            || echo "arbeitsordner-blind ssh-failed" >> /tmp/arbeitsordner.txt
           python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
             /tmp/issue-arbeitsordner.json --ort deploy
           if [ -f /tmp/issue-arbeitsordner.json ]; then
@@ -553,7 +553,7 @@ jobs:
       # genau diesen Checkout und braucht ihn aktuell — und die Entscheidung hier
       # ebenso. Die uebertragenen `dist-incoming-*/` sind ungetrackt und
       # ueberleben den Reset, `dist-*/build-commit.txt` auch.
-      - name: Ausgelieferten Stand messen und main holen
+      - name: Measure the delivered state and fetch main
         id: stand
         run: |
           set -euo pipefail
@@ -561,9 +561,9 @@ jobs:
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              { echo "[build-lock] Halter: deploy.yml Stand messen, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              { echo "[build-lock] Holder: deploy.yml measure state, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
@@ -582,12 +582,12 @@ jobs:
           # kann weder eine Diagnose-Zeile, die zufaellig so aussieht, noch etwas
           # spaeter Angehaengtes das Urteil kapern. Steht dort etwas anderes,
           # heisst es „bauen" — die sichere Richtung.
-          if [ "$(tail -n 1 "$MESSUNG")" = 'frontend-bau=nein' ]; then
+          if [ "$(tail -n 1 "$MESSUNG")" = 'frontend-build=no' ]; then
             echo "bauen=false" >> "$GITHUB_OUTPUT"
-            echo "→ Das ausgelieferte Bündel ist auf dem geprüften Stand — Oberflächen-Bau übersprungen."
+            echo "→ The delivered bundle is at the tested state — frontend build skipped."
           else
             echo "bauen=true" >> "$GITHUB_OUTPUT"
-            echo "→ Oberflächen-Bau läuft."
+            echo "→ Frontend build runs."
           fi
 
       # Bauen auf dem BAU-Server. Erzeugt dist-dev/ + dist-app/ samt OTA-/Shell-
@@ -597,28 +597,28 @@ jobs:
       # 900 s gegen 91 s gemessenen p95 (112 Laeufe, Faktor ~10). Das Archiv
       # bekommt seine eigene Schranke, weil auch tar auf einer vollen Platte
       # unbegrenzt haengen kann — und es laeuft noch unter dem Lock.
-      - name: Beide Oberflächen auf dem Bau-Server bauen
+      - name: Build both frontends on the build server
         id: bauen
         if: steps.stand.outputs.bauen == 'true'
         run: |
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              { echo "[build-lock] Halter: deploy.yml Oberflächen-Bau, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
+              { echo "[build-lock] Holder: deploy.yml frontend build, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
               timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
-              echo "[deploy-stand] Bau-Server: $(git rev-parse HEAD)"
+              echo "[deploy-stand] build server: $(git rev-parse HEAD)"
               rc=0
               timeout -k 60s 900s ./restart-frontend.sh all --build-only || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[build-timeout] Oberflächen-Bau lief ueber 900s ohne Ende und wurde abgebrochen."
-                echo "[build-timeout] Das ist KEIN Bau-Fehler — es hat sich etwas aufgehaengt."
-                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+                echo "[build-timeout] frontend build ran over 900s without ending and was aborted."
+                echo "[build-timeout] This is NOT a build error — something hung."
+                echo "[build-timeout] The build lock is free again; just trigger it again."
               fi
               [ $rc -eq 0 ] || exit $rc
               # Welcher Lauf dieses Buendel gebaut hat (Aufgabe 1284c). Der
@@ -643,7 +643,7 @@ jobs:
       # und NICHT direkt dist-*/ — waehrend der Uebertragung wuerde nginx sonst
       # ein halbes Verzeichnis ausliefern (404, Beschwerde 1283). Eingeschwenkt
       # wird erst im naechsten Schritt, mit zwei Umbenennungen in <50 ms.
-      - name: Bündel zum App-Server übertragen
+      - name: Transfer the bundle to the app server
         id: uebertragen
         if: steps.stand.outputs.bauen == 'true'
         run: |
@@ -657,7 +657,7 @@ jobs:
           # Das ist gefahrlos, weil der Empfaenger als ERSTES alles wegraeumt und
           # der Sender nur liest: jeder Anlauf faengt bei null an.
           for attempt in 1 2 3 4 5; do
-            echo "[transfer] hole das im Bau-Schritt geschnuerte Archiv… (Versuch $attempt/5)"
+            echo "[transfer] fetching the archive packed in the build step… (attempt $attempt/5)"
             rc=0
             DSSH_TRIES=1 ~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
               'cat /tmp/aregoland-dist.tgz' \
@@ -673,15 +673,15 @@ jobs:
                mv .incoming-tmp/dist-dev dist-incoming-dev
                mv .incoming-tmp/dist-app dist-incoming-app
                rmdir .incoming-tmp
-               echo "[transfer] empfangen: $(du -sh dist-incoming-dev dist-incoming-app | tr "\n" " ")"' || rc=$?
+               echo "[transfer] received: $(du -sh dist-incoming-dev dist-incoming-app | tr "\n" " ")"' || rc=$?
             [ "$rc" -eq 0 ] && break
             # 255 heisst: eine der beiden Verbindungen kam nicht zustande. Alles
             # andere ist ein echter Fehler drueben (volle Platte, tar kaputt) und
             # wird nicht schoengewartet.
-            [ "$rc" -ne 255 ] && { echo "[transfer] Fehler $rc auf der Gegenseite — keine Wiederholung."; exit "$rc"; }
-            [ "$attempt" -eq 5 ] && { echo "[transfer] nach 5 Versuchen keine Verbindung — Abbruch."; exit "$rc"; }
+            [ "$rc" -ne 255 ] && { echo "[transfer] error $rc on the far side — no retry."; exit "$rc"; }
+            [ "$attempt" -eq 5 ] && { echo "[transfer] no connection after 5 attempts — aborting."; exit "$rc"; }
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[transfer] Verbindung abgewiesen — neuer Versuch in ${w}s…"; sleep "$w"
+            echo "[transfer] connection refused — retrying in ${w}s…"; sleep "$w"
           done
 
       # Ausliefern auf dem APP-Server: einschwenken, Signaling-Volume nachziehen,
@@ -691,16 +691,16 @@ jobs:
       # Die Grenze ist absurd weit gefasst, und das ist Absicht: sie soll NUR
       # echte Haenger treffen. Das Skript fasst hier systemd und nginx an — genau
       # die koennen im Fehlerfall blockieren, statt zurueckzukommen.
-      - name: Auf dem App-Server ausliefern
+      - name: Publish on the app server
         id: ausliefern
         if: steps.stand.outputs.bauen == 'true'
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              { echo "[build-lock] Halter: deploy.yml Ausliefern, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              { echo "[build-lock] Holder: deploy.yml publish, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
@@ -712,9 +712,9 @@ jobs:
               rc=0
               timeout -k 60s 600s ./restart-frontend.sh all --publish-only || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[publish-timeout] Ausliefern lief ueber 600s ohne Ende und wurde abgebrochen."
-                echo "[publish-timeout] Das ist KEIN Auslieferungs-Fehler — es hat sich etwas aufgehaengt."
-                echo "[publish-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+                echo "[publish-timeout] publishing ran over 600s without ending and was aborted."
+                echo "[publish-timeout] This is NOT a publishing error — something hung."
+                echo "[publish-timeout] The build lock is free again; just trigger it again."
               fi
               exit $rc
             '
@@ -729,7 +729,7 @@ jobs:
       # holte ihn nach, weil dessen Diff kein signaling-server/ mehr enthielt.
       # Belegter Fall: Commit 810ee4fc lag auf main, der Container lief
       # stundenlang weiter auf dem Stand davor — ohne dass es auffiel.
-      - name: Signaling-Stand abgleichen (Neustart nur bei Abweichung)
+      - name: Align the signaling state (restart only on a difference)
         id: signaling
         run: |
           ~/.ssh/dssh \
@@ -775,10 +775,10 @@ jobs:
               # routet den Host und das Auth-Gate steht. 200 hieße Gate fehlt,
               # 5xx/000 hieße Server weg. Wir prüfen also auf genau 401.
               DEV_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://dev.aregoland.eu/)
-              [ "$DEV_CODE" = "401" ] || { echo "dev.aregoland.eu erwartet 401 (Basic-Auth-Gate), bekam $DEV_CODE"; exit 1; }
-              curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu nicht erreichbar"; exit 1; }
-              curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API nicht erreichbar"; exit 1; }
-              curl -sf -o /dev/null http://127.0.0.1:3001/spaces || { echo "signaling-prod API nicht erreichbar"; exit 1; }
+              [ "$DEV_CODE" = "401" ] || { echo "dev.aregoland.eu expected 401 (basic auth gate), got $DEV_CODE"; exit 1; }
+              curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu not reachable"; exit 1; }
+              curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API not reachable"; exit 1; }
+              curl -sf -o /dev/null http://127.0.0.1:3001/spaces || { echo "signaling-prod API not reachable"; exit 1; }
               # 1103e: API-Pfade über die ÖFFENTLICHE Adresse prüfen, nicht nur
               # containerintern. Die beiden Zeilen darüber gehen direkt auf
               # 127.0.0.1:3001/3002 und sind darum blind dafür, ob nginx den
@@ -791,8 +791,8 @@ jobs:
               for P in space-protection-request space-url-request support; do
                 CT=$(curl -sk -o /dev/null -w "%{content_type}" -X POST -H "Content-Type: application/json" -d "{}" https://app.aregoland.eu/$P)
                 case "$CT" in
-                  application/json*) echo "  ok: /$P wird an den Signaling-Server geroutet" ;;
-                  *) echo "API-Pfad /$P antwortet nicht als JSON (content-type: $CT) — fehlt eine nginx-location in deploy/nginx/snippets/?"; exit 1 ;;
+                  application/json*) echo "  ok: /$P is routed to the signaling server" ;;
+                  *) echo "API path /$P does not answer as JSON (content-type: $CT) — is an nginx location missing in deploy/nginx/snippets/?"; exit 1 ;;
                 esac
               done
               # 1407: Der Selbst-Updater der PC-Huelle fragt NICHT /api/desktop-update,
@@ -811,14 +811,14 @@ jobs:
               for PLAT in windows/x86_64 linux/x86_64; do
                 UP=$(curl -sk -o /dev/null -w "%{http_code} %{content_type}" https://app.aregoland.eu/api/desktop-update/$PLAT)
                 case "$UP" in
-                  "200 application/json"*) echo "  ok: /api/desktop-update/$PLAT liefert das Update-Manifest" ;;
-                  204*) echo "  ok: /api/desktop-update/$PLAT -> 204 (kein Release fuer diese Fassung, Route steht)" ;;
-                  *) echo "Update-Pfad /api/desktop-update/$PLAT antwortet [$UP] statt JSON — das ist der Endpoint aus tauri.conf.json; deckt die location in deploy/nginx/snippets/ den Unterpfad ab (Prefix statt =)?"; exit 1 ;;
+                  "200 application/json"*) echo "  ok: /api/desktop-update/$PLAT delivers the update manifest" ;;
+                  204*) echo "  ok: /api/desktop-update/$PLAT -> 204 (no release for this version, route stands)" ;;
+                  *) echo "Update path /api/desktop-update/$PLAT answers [$UP] instead of JSON — this is the endpoint from tauri.conf.json; does the location in deploy/nginx/snippets/ cover the sub-path (prefix instead of =)?"; exit 1 ;;
                 esac
               done
               # 588a: Nest-Installer öffentlich erreichbar (Skript + Bundle).
-              curl -sf -o /dev/null https://aregoland.eu/nest/install || { echo "Nest-Installer (aregoland.eu/nest/install) nicht erreichbar"; exit 1; }
-              curl -sf -o /dev/null https://aregoland.eu/nest/nest-bundle.tar.gz || { echo "Nest-Bundle (aregoland.eu/nest/nest-bundle.tar.gz) nicht erreichbar"; exit 1; }
+              curl -sf -o /dev/null https://aregoland.eu/nest/install || { echo "Nest installer (aregoland.eu/nest/install) not reachable"; exit 1; }
+              curl -sf -o /dev/null https://aregoland.eu/nest/nest-bundle.tar.gz || { echo "Nest bundle (aregoland.eu/nest/nest-bundle.tar.gz) not reachable"; exit 1; }
               # 1144: Auf aregoland.eu liegt seit dem Ausbau der Schaufenster-Seite
               # fast nichts mehr — aber die Datenschutzerklärung MUSS dort stehen:
               # Abschnitt 9 beider Fassungen nennt genau diese URL, und die
@@ -830,29 +830,29 @@ jobs:
               # App-Huelle — ein Status-Check bliebe gruen, waehrend die
               # Pflichtangabe weg ist.
               DS_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/datenschutz)
-              [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz antwortet $DS_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              [ "$DS_CODE" = "200" ] || { echo "aregoland.eu/datenschutz answers $DS_CODE instead of 200 — mandatory document not reachable"; exit 1; }
               curl -sk https://aregoland.eu/datenschutz | grep -q "Verantwortlicher" \
-                || { echo "aregoland.eu/datenschutz antwortet zwar, traegt aber die Erklaerung nicht (Kuerzel-Rueckfall statt location = /datenschutz?)"; exit 1; }
+                || { echo "aregoland.eu/datenschutz answers but does not carry the statement (short-code fallback instead of location = /datenschutz?)"; exit 1; }
               # Das Impressum (§ 5 DDG) liegt seit 1420 daneben, gleiche Bauart.
               IM_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/impressum)
-              [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum antwortet $IM_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              [ "$IM_CODE" = "200" ] || { echo "aregoland.eu/impressum answers $IM_CODE instead of 200 — mandatory document not reachable"; exit 1; }
               curl -sk https://aregoland.eu/impressum | grep -q "Angaben gemaess\|Angaben gemäß" \
-                || { echo "aregoland.eu/impressum antwortet zwar, traegt aber das Impressum nicht (Kuerzel-Rueckfall statt location = /impressum?)"; exit 1; }
+                || { echo "aregoland.eu/impressum answers but does not carry the imprint (short-code fallback instead of location = /impressum?)"; exit 1; }
               # Die Nutzungsbedingungen (1718, DSA Art. 14) — erzeugt beim Bauen,
               # gleiche Bauart der Auslieferung. Gemessen an einem Satz aus
               # Abschnitt 5, nicht an der Ueberschrift: die stuende auch in einer
               # halb leeren Seite.
               NB_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://aregoland.eu/nutzungsbedingungen)
-              [ "$NB_CODE" = "200" ] || { echo "aregoland.eu/nutzungsbedingungen antwortet $NB_CODE statt 200 — Pflicht-Dokument nicht erreichbar"; exit 1; }
+              [ "$NB_CODE" = "200" ] || { echo "aregoland.eu/nutzungsbedingungen answers $NB_CODE instead of 200 — mandatory document not reachable"; exit 1; }
               curl -sk https://aregoland.eu/nutzungsbedingungen | grep -q "Wann wir dir etwas wegnehmen" \
-                || { echo "aregoland.eu/nutzungsbedingungen antwortet zwar, traegt aber die Bedingungen nicht (Kuerzel-Rueckfall statt location = /nutzungsbedingungen?)"; exit 1; }
+                || { echo "aregoland.eu/nutzungsbedingungen answers but does not carry the terms (short-code fallback instead of location = /nutzungsbedingungen?)"; exit 1; }
               # 1420v: Alle drei App-Adressen liefern die App SELBST aus — kein
               # Sprung mehr von .de/.com auf .eu (Aras: keine Verlinkung, das
               # werde als Spam gesehen). Ein 301/302 hier hiesse, der
               # Weiterleitungs-Block ist zurueck; gemessen wird darum auf 200.
               for H in app.aregoland.eu app.aregoland.de app.aregoland.com; do
                 A_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
-                [ "$A_CODE" = "200" ] || { echo "$H/ antwortet $A_CODE statt 200 — liefert die Adresse die App nicht selbst aus (Weiterleitung zurueck)?"; exit 1; }
+                [ "$A_CODE" = "200" ] || { echo "$H/ answers $A_CODE instead of 200 — does the address not serve the app itself (redirect back)?"; exit 1; }
               done
               # 1420: Die Wurzel zeigt das Haus, dessen Kürzel in
               # `$aregoland_wurzel_haus` steht (deploy/nginx/aregoland.conf) —
@@ -865,7 +865,7 @@ jobs:
                 W_CODE=$(curl -sk -o /dev/null -w "%{http_code}" "https://$H/")
                 case "$W_CODE" in
                   200|302) ;;
-                  *) echo "$H/ antwortet $W_CODE — erwartet 302 (in die App) oder 200 (Wurzel-Haus)"; exit 1 ;;
+                  *) echo "$H/ answers $W_CODE — expected 302 (into the app) or 200 (root space)"; exit 1 ;;
                 esac
               done
               # Und die Zeile selbst muss lesbar sein: die Seite fragt sie beim
@@ -873,7 +873,7 @@ jobs:
               PR_CT=$(curl -sk -o /dev/null -w "%{content_type}" https://aregoland.eu/public-root)
               case "$PR_CT" in
                 application/json*) ;;
-                *) echo "aregoland.eu/public-root antwortet nicht als JSON (content-type: $PR_CT) — fehlt die location in deploy/nginx/aregoland.conf?"; exit 1 ;;
+                *) echo "aregoland.eu/public-root does not answer as JSON (content-type: $PR_CT) — is the location missing in deploy/nginx/aregoland.conf?"; exit 1 ;;
               esac
               # 1545: Die ZWEITE Frage — traegt das Kuerzel ueberhaupt ein Haus?
               #
@@ -895,21 +895,21 @@ jobs:
               #     dasselbe, und die Antwort traegt dann `dormant` statt `space`.
               WURZEL_SLUG=$(curl -sk https://aregoland.eu/public-root | sed -n "s/.*\"slug\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p")
               if [ -z "$WURZEL_SLUG" ]; then
-                echo "  ok: Wurzel-Zeile leer — die Wurzel geht per 302 in die App (gewollter Zustand)"
+                echo "  ok: root line empty — the root goes into the app by 302 (intended state)"
               else
                 WURZEL_PS=$(curl -sk "https://aregoland.eu/public-space/$WURZEL_SLUG")
                 # Auf "space": pruefen, NICHT auf space — ein Kuerzel wie `myspace`
                 # stuende sonst als `{"slug":"myspace","dormant":true}` da und liefe
                 # als heil durch.
                 case "$WURZEL_PS" in
-                  *\"space\":*) echo "  ok: Wurzel-Kuerzel $WURZEL_SLUG traegt ein Haus" ;;
-                  *) echo "Wurzel kaputt: nginx zeigt auf das Kuerzel $WURZEL_SLUG, aber /public-space/$WURZEL_SLUG traegt kein Haus (404, geloescht oder ruhend). Alle drei Wurzel-Domains fallen damit still in die App, obwohl sie mit 200 antworten. Passen die nginx-Zeile aregoland_wurzel_haus und die Adresse des Hauses zusammen?"; exit 1 ;;
+                  *\"space\":*) echo "  ok: root short code $WURZEL_SLUG carries a space" ;;
+                  *) echo "Root broken: nginx points at the short code $WURZEL_SLUG, but /public-space/$WURZEL_SLUG carries no space (404, deleted or dormant). All three root domains thus fall silently into the app although they answer 200. Do the nginx line aregoland_wurzel_haus and the space address match?"; exit 1 ;;
                 esac
               fi
               echo "dev + app health check passed"
             '
 
-      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -928,19 +928,19 @@ jobs:
           # Wer hier einen Schritt ergaenzt, gibt ihm eine `id` und traegt ihn
           # in der Reihenfolge des Jobs ein.
           SCHRITTE: |
-            Geprüften Stand übernehmen=${{ steps.uebernehmen.outcome }}
+            Take over the tested state=${{ steps.uebernehmen.outcome }}
             Setup SSH=${{ steps.ssh.outcome }}
-            Ausgelieferten Stand messen und main holen=${{ steps.stand.outcome }}
-            Beide Oberflächen auf dem Bau-Server bauen=${{ steps.bauen.outcome }}
-            Bündel zum App-Server übertragen=${{ steps.uebertragen.outcome }}
-            Auf dem App-Server ausliefern=${{ steps.ausliefern.outcome }}
-            Signaling-Stand abgleichen=${{ steps.signaling.outcome }}
-            Nest-Installer veröffentlichen=${{ steps.nest.outcome }}
+            Measure the delivered state and fetch main=${{ steps.stand.outcome }}
+            Build both frontends on the build server=${{ steps.bauen.outcome }}
+            Transfer the bundle to the app server=${{ steps.uebertragen.outcome }}
+            Publish on the app server=${{ steps.ausliefern.outcome }}
+            Align the signaling state=${{ steps.signaling.outcome }}
+            Publish the Nest installer=${{ steps.nest.outcome }}
             Reload nginx=${{ steps.nginx.outcome }}
             Health check dev. + app.=${{ steps.health.outcome }}
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
             exit 0
           fi
           # Titel STABIL halten: die Lauf-Nummer stand frueher hier drin, damit
@@ -956,31 +956,31 @@ jobs:
               if name:
                   schritte.append((name, zustand.strip()))
           rot = next((n for n, z in schritte if z == 'failure'), None)
-          ausgeliefert = dict(schritte).get('Auf dem App-Server ausliefern', '')
+          ausgeliefert = dict(schritte).get('Publish on the app server', '')
           if ausgeliefert == 'success':
-              lage = ("„Auf dem App-Server ausliefern“ war grün — dieser Stand IST "
-                      "ausgeliefert, rot wurde erst ein Schritt danach.")
+              lage = ("„Publish on the app server“ was green — this state IS "
+                      "delivered, only a later step turned red.")
           elif ausgeliefert == 'skipped':
-              lage = ("Dieser Lauf hat nichts neu gebaut (der Stand war schon ausgeliefert).")
+              lage = ("This run built nothing new (the state was already delivered).")
           else:
-              lage = ("Dieser Lauf hat nichts ausgeliefert — auf dem Server liegt weiter "
-                      "der zuletzt ausgelieferte Stand.")
-          tabelle = "\n".join(f"- {n}: {z or 'nicht gelaufen'}" for n, z in schritte)
+              lage = ("This run delivered nothing — the last delivered state stays "
+                      "on the server.")
+          tabelle = "\n".join(f"- {n}: {z or 'not run'}" for n, z in schritte)
           payload = {
-            "title": "[Deploy-Failure] Aregoland-Deploy fehlgeschlagen",
+            "title": "[Deploy-Failure] Aregoland deploy failed",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
-              f"**Ausgelieferter Stand:** `{os.environ.get('GEPRUEFT') or '(keiner übergeben)'}`\n"
+              f"**Delivered state:** `{os.environ.get('GEPRUEFT') or '(none handed over)'}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (auto-deploy)\n"
-              f"**Job:** `deploy` (das Kern-Ablauf-Gate davor war grün)\n"
-              f"**Roter Schritt:** {rot or '(aus dem Lauf nicht ablesbar)'}\n\n"
-              f"Der Deploy ist gescheitert. {lage}\n\n"
-              f"Der rote Schritt sagt, WO es brach, nicht WARUM. Die Fehlermeldung steht im "
-              f"Forgejo-Run-Log; ist der Lauf nicht zu öffnen, führt der Weg über den "
-              f"Server (Card 0.64).\n\n"
-              f"**Schritte:**\n{tabelle}\n"
+              f"**Job:** `deploy` (the core flow gate before it was green)\n"
+              f"**Red step:** {rot or '(not readable from the run)'}\n\n"
+              f"The deploy failed. {lage}\n\n"
+              f"The red step says WHERE it broke, not WHY. The error message is in the "
+              f"Forgejo run log; if the run cannot be opened, the way leads through the "
+              f"server (card 0.64).\n\n"
+              f"**Steps:**\n{tabelle}\n"
             ),
           }
           print(json.dumps(payload))
@@ -991,7 +991,7 @@ jobs:
           PYEOF
           REPORT_KENNUNG=$(cat /tmp/issue-kennung.txt 2>/dev/null || true)
           export REPORT_KENNUNG
-          echo "→ Roter Schritt: ${REPORT_KENNUNG:-(nicht ablesbar)}"
+          echo "→ Red step: ${REPORT_KENNUNG:-(not readable)}"
           # Wiederholung desselben Fehlers → Kommentar statt zweitem Ticket.
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
             || curl -sk -X POST "$REPO_API" \
@@ -1011,7 +1011,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Gemeinsame Melde-Stelle holen (siehe core-flows-gate).
-      - name: Melde-Skript holen
+      - name: Fetch the report script
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -1029,9 +1029,9 @@ jobs:
           for i in 1 2 3 4 5; do
             ssh-keyscan -p 1612 ${{ secrets.SERVER_HOST }} > /tmp/ssh_keyscan.out 2>/dev/null || true
             if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-            echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+            echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
           done
-          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+          [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
           # Port 1612. Volle Begruendung und die Messwerte stehen im gleichnamigen
@@ -1056,7 +1056,7 @@ jobs:
             # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
             sed 's/^/[dssh]   /' "$log" >&2
             sleep "$w"
             attempt=$((attempt + 1))
@@ -1075,7 +1075,7 @@ jobs:
       # Haelt den Deploy nie an: der Reset ist richtig, er soll nur nicht der
       # Einzige sein, der es weiss. Ohne Lock — ein anderer Deploy, der
       # dazwischen resettet, hat dieselbe Messung selbst gemacht.
-      - name: Arbeitsordner vor dem Reset festhalten
+      - name: Record work folders before the reset
         continue-on-error: true
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
@@ -1084,7 +1084,7 @@ jobs:
           rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
           ~/.ssh/dssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' \
             < .forgejo/scripts/worktree-measure.sh > /tmp/arbeitsordner.txt \
-            || echo "arbeitsordner-blind ssh-fehlgeschlagen" >> /tmp/arbeitsordner.txt
+            || echo "arbeitsordner-blind ssh-failed" >> /tmp/arbeitsordner.txt
           python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
             /tmp/issue-arbeitsordner.json --ort deploy
           if [ -f /tmp/issue-arbeitsordner.json ]; then
@@ -1103,10 +1103,10 @@ jobs:
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              { echo "[build-lock] Halter: deploy.yml Voll-Deploy (Hand), seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
+              { echo "[build-lock] Holder: deploy.yml full deploy (manual), since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin main
@@ -1130,9 +1130,9 @@ jobs:
                 timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
               fi
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[deploy-timeout] Voll-Deploy lief ueber seine Grenze und wurde abgebrochen."
-                echo "[deploy-timeout] Das ist KEIN Deploy-Fehler — es hat sich etwas aufgehaengt."
-                echo "[deploy-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+                echo "[deploy-timeout] full deploy ran over its limit and was aborted."
+                echo "[deploy-timeout] This is NOT a deploy error — something hung."
+                echo "[deploy-timeout] The build lock is free again; just trigger it again."
               fi
               [ $rc -eq 0 ] || exit $rc
               timeout 60 nginx -t && timeout 60 nginx -s reload
@@ -1153,7 +1153,7 @@ jobs:
       # trotzdem rot: eine Herabstufung, die niemand sieht, ist genau das, was
       # S6 verbietet. Titel STABIL halten, daran erkennt report-failure.py
       # Wiederholungen.
-      - name: OTA-Hüllen-Bundle unsigniert — melden und Lauf rot beenden
+      - name: OTA shell bundle unsigned — report and end the run red
         if: steps.redeploy.outputs.ota_unsigniert == '1'
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1166,31 +1166,29 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Deploy-Failure] OTA-Hüllen-Bundle unsigniert — eingebaute Aktualisierung steht still",
+            "title": "[Deploy-Failure] OTA shell bundle unsigned — built-in update stands still",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
-              f"**Trigger:** workflow_dispatch (manuell, Not-/Hand-Weg)\n\n"
-              f"Der Hand-Deploy hat gebaut und ausgeliefert — die Oberfläche steht, hier ist "
-              f"nichts kaputtgegangen. Was fehlt, ist die Unterschrift unter dem "
-              f"OTA-Hüllen-Bundle: `restart-frontend.sh` konnte es nicht signieren und hat es "
-              f"deshalb nicht beworben (`shellBundleUrl` und `shellBundleSignature` fehlen in "
+              f"**Trigger:** workflow_dispatch (manual, emergency/hand path)\n\n"
+              f"The manual deploy built and delivered — the frontend is up, nothing "
+              f"broke here. What is missing is the signature on the OTA shell bundle: "
+              f"`restart-frontend.sh` could not sign it and therefore did not advertise it "
+              f"(`shellBundleUrl` and `shellBundleSignature` are missing in "
               f"`version.json`).\n\n"
-              f"**Was das für die Geräte heißt:** Die eingebaute Aktualisierung bleibt auf dem "
-              f"letzten unterschriebenen Stand stehen und holt nichts Neues mehr, bis wieder "
-              f"auf dem Bau-Server gebaut wird. Auf den Geräten sieht man das nicht — es kommt "
-              f"einfach nichts mehr an.\n\n"
-              f"**Ebenso unsigniert:** `SHA256SUMS` in `dist-app/` und `dist-dev/` (1396b). "
-              f"Ohne die Unterschrift belegt nichts von außen, dass das Ausgelieferte von uns "
-              f"gebaut ist — der Abgleich meldet diesen Stand als unbelegt.\n\n"
-              f"**Ursache:** Auf dem App-Server liegt kein Signier-Schlüssel "
-              f"(`secrets/tauri-signing.env`) — seit Aufgabe 1239 mit Absicht, er liegt nur "
-              f"noch auf dem Bau-Server. Oder das Signieren selbst ist gescheitert; das steht "
-              f"im Run-Log.\n\n"
-              f"**Zu tun:** Einen normalen Deploy über den Bau-Server anstoßen (jeder Push auf "
-              f"`main` tut das). Danach ist das Hüllen-Bundle wieder unterschrieben und die "
-              f"Geräte holen sich den neuen Stand.\n"
+              f"**What this means for the devices:** the built-in update stays at the "
+              f"last signed state and fetches nothing new until a build runs on the build "
+              f"server again. The devices do not show it — simply nothing new arrives.\n\n"
+              f"**Unsigned as well:** `SHA256SUMS` in `dist-app/` and `dist-dev/` (1396b). "
+              f"Without the signature nothing proves from outside that what is delivered was "
+              f"built by us — the delivery check reports this state as unproven.\n\n"
+              f"**Cause:** there is no signing key on the app server "
+              f"(`secrets/tauri-signing.env`) — on purpose since task 1239, it lies only on "
+              f"the build server. Or signing itself failed; that is in the run log.\n\n"
+              f"**To do:** trigger a normal deploy through the build server (every push to "
+              f"`main` does that). After it the shell bundle is signed again and the "
+              f"devices fetch the new state.\n"
             ),
           }
           print(json.dumps(payload))
@@ -1203,14 +1201,14 @@ jobs:
                    -d @/tmp/issue.json \
               || true
           else
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Meldung kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN not set — no report can be created."
           fi
-          echo "✗ OTA-Hüllen-Bundle blieb unsigniert — Lauf wird rot beendet (Ausliefern war erfolgreich)."
+          echo "✗ OTA shell bundle stayed unsigned — the run ends red (publishing succeeded)."
           exit 1
 
       # 1239: Bei unsigniertem Huellen-Bundle meldet der Schritt darueber schon
       # mit eigenem Text — dann hier NICHT zusaetzlich das allgemeine Ticket.
-      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
         if: failure() && steps.redeploy.outputs.ota_unsigniert != '1'
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1221,7 +1219,7 @@ jobs:
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
             exit 0
           fi
           # Titel STABIL (Lauf-Nummer im Body). Bewusst ein ANDERER Titel als der
@@ -1230,14 +1228,14 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Deploy-Failure] Aregoland-Deploy fehlgeschlagen — manuell ausgelöst",
+            "title": "[Deploy-Failure] Aregoland deploy failed — triggered manually",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
-              f"**Trigger:** workflow_dispatch (manuell)\n\n"
-              f"Der manuell ausgelöste Deploy ist gescheitert. Details (welcher Step rot, "
-              f"Fehlermeldung) stehen im Forgejo-Run-Log.\n"
+              f"**Trigger:** workflow_dispatch (manual)\n\n"
+              f"The manually triggered deploy failed. Details (which step is red, "
+              f"the error message) are in the Forgejo run log.\n"
             ),
           }
           print(json.dumps(payload))

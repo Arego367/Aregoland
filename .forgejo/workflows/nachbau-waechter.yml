@@ -1,4 +1,4 @@
-name: Nachbau-Wächter — ergibt derselbe Commit dieselben Bytes?
+name: Rebuild watchdog — does the same commit give the same bytes?
 
 # Deckblatt 1398 (S8). Was wir ausliefern, muss nachbaubar sein — Byte fuer Byte.
 # Deckblatt 985 hat die Systemuhr aus dem Buendel genommen; nichts hielt sie
@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 40
     steps:
       # Pflicht: die Skripte SIND der Job.
-      - name: Skripte holen
+      - name: Fetch scripts
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -55,7 +55,7 @@ jobs:
 
       # Das Urteil muss seinen eigenen Test bestehen, bevor es urteilen darf —
       # sonst koennte ein kaputtes Urteil still „gleich" sagen.
-      - name: Urteil selbst prüfen
+      - name: Check the verdict itself
         run: python3 -B tests/nachbau-waechter-selftest.py
 
       - name: Setup SSH
@@ -68,9 +68,9 @@ jobs:
             for i in 1 2 3 4 5; do
               ssh-keyscan -p 1612 "$host" > /tmp/keyscan.out 2>/dev/null || true
               if [ -s /tmp/keyscan.out ]; then cat /tmp/keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan $host Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+              echo "[setup-ssh] ssh-keyscan $host attempt $i without result — retrying in 3s…"; sleep 3
             done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key von $host nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key of $host not retrievable — aborting instead of a silent SSH error."; exit 1; }
           done
           # SSH mit Wiederholung NUR vor der Anmeldung (Einbruchs-Flood auf 1612,
           # Begruendung und Messwerte im Schritt „Setup SSH" von deploy.yml).
@@ -86,7 +86,7 @@ jobs:
             [ "$attempt" -ge 5 ] && break
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[nssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/5) — neuer Versuch in ${w}s…" >&2
+            echo "[nssh] connection refused before authentication (attempt $attempt/5) — retrying in ${w}s…" >&2
             sleep "$w"; attempt=$((attempt + 1))
           done
           cat "$log" >&2; rm -f "$log"; exit "$rc"
@@ -94,20 +94,20 @@ jobs:
           chmod +x ~/.ssh/nssh
 
       # Nur lesen auf dem App-Server: ausgelieferter Commit und Fingerabdruck je Ziel.
-      - name: Ausgeliefertes messen
+      - name: Measure what is delivered
         run: |
           set -o pipefail
           ~/.ssh/nssh "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" 'bash -s' \
             < .forgejo/scripts/nachbau-measure.sh > /tmp/nachbau-messung.txt
           grep '^ausgeliefert ' /tmp/nachbau-messung.txt
           python3 .forgejo/scripts/nachbau-waechter.py --commits /tmp/nachbau-messung.txt > /tmp/nachbau-commits.txt
-          echo "[nachbau] nachzubauen: $(tr '\n' ' ' < /tmp/nachbau-commits.txt)"
+          echo "[rebuild] to rebuild: $(tr '\n' ' ' < /tmp/nachbau-commits.txt)"
 
       # Je ausgeliefertem Commit ein frischer, variierter Nachbau auf dem Bau-Server.
       # Das Skript wird erst vollstaendig hinuebergelegt und dann mit </dev/null
       # gestartet — per `bash -s` koennte ein Kindprozess (git, pnpm) den Rest des
       # Skripts vom selben stdin wegessen.
-      - name: Auf dem Bau-Server nachbauen
+      - name: Rebuild on the build server
         run: |
           set -o pipefail
           n=0
@@ -125,7 +125,7 @@ jobs:
             [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
           done < /tmp/nachbau-commits.txt
 
-      - name: Urteilen und nur bei Befund melden
+      - name: Judge and report only on a finding
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
@@ -137,28 +137,28 @@ jobs:
           python3 .forgejo/scripts/nachbau-waechter.py /tmp/nachbau-messung.txt /tmp/nachbau-[0-9]*.txt
           urteil=$?
           case "$urteil" in
-            0) echo "[nachbau] Ausgeliefertes Bündel ist nachbaubar — keine Meldung."; exit 0 ;;
-            1) echo "[nachbau] Befund — Meldung wird angelegt."
+            0) echo "[rebuild] The delivered bundle can be rebuilt — no report."; exit 0 ;;
+            1) echo "[rebuild] Finding — the report is being opened."
                python3 .forgejo/scripts/report-failure.py /tmp/issue.json
                # Rot, damit der Lauf auch in der Liste als Abweichung steht.
                exit 1 ;;
-            *) echo "[nachbau] Messung unbrauchbar — der Fehler-Zweig meldet das."; exit 1 ;;
+            *) echo "[rebuild] Measurement unusable — the failure branch reports it."; exit 1 ;;
           esac
 
       # Ein blinder Waechter meldet sich selbst — aber nicht doppelt: hat das
       # Urteil schon gemeldet, liegt /tmp/issue.json mit dem Befund-Titel da.
-      - name: Wächter selbst gescheitert
+      - name: Watchdog itself failed
         if: failure()
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
           REPORT_ONLY_NEW: '1'
         run: |
-          if grep -q '\[Nachbau-Failure\] Ausgeliefertes' /tmp/issue.json 2>/dev/null; then
-            echo "[nachbau] Befund ist schon gemeldet."; exit 0
+          if grep -q '\[Rebuild-Failure\] The delivered' /tmp/issue.json 2>/dev/null; then
+            echo "[rebuild] The finding is already reported."; exit 0
           fi
           cat > /tmp/issue.json <<JSON
-          {"title": "[Nachbau-Failure] Der Nachbau-Wächter läuft nicht",
-           "body": "Der tägliche Nachbau-Wächter ist selbst gescheitert — er hat also gerade **nicht** geprüft, ob das ausgelieferte Bündel Byte für Byte nachbaubar ist (S8).\n\nLauf: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWas zu prüfen ist:\n* Besteht das Urteil seinen Selbsttest? (\`tests/nachbau-waechter-selftest.py\`)\n* Kamen App- und Bau-Server ans Telefon? (SSH auf Port 1612)\n* Ist der Nachbau selbst gescheitert — Klon, \`pnpm install\`, \`vite build\`? Das Log steht im Schritt „Auf dem Bau-Server nachbauen“.\n\nHintergrund: \`0 App Module.md\` Card 0.24, \`REPRODUCE.md\` im Repo."}
+          {"title": "[Rebuild-Failure] The rebuild watchdog is not running",
+           "body": "The daily rebuild watchdog itself failed — so right now it has **not** checked whether the delivered bundle can be rebuilt byte for byte (S8).\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Does the verdict pass its self-test? (\`tests/nachbau-waechter-selftest.py\`)\n* Did the app and build server answer? (SSH on port 1612)\n* Did the rebuild itself fail — clone, \`pnpm install\`, \`vite build\`? The log is in the step „Rebuild on the build server“.\n\nBackground: \`0 App Module.md\` card 0.24, \`REPRODUCE.md\` in the repo."}
           JSON
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json || true

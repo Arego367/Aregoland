@@ -112,8 +112,8 @@ const SEITEN = [
   },
 ];
 
-const LEISE = /FEHLER|ERROR/;
-const ZU_ALT = /(FEHLER|ERROR): .*(über der Frist|älter als|older than)/;
+const LEISE = /ERROR/;
+const ZU_ALT = /ERROR: .*(past the retention period|older than)/;
 
 function ruf(seite, befehl, ordner = seite.ordner, cwd = arbeit) {
   const umgebung = { ...process.env, ...seite.umgebung(ordner) };
@@ -367,7 +367,7 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
   const kopieMeldungen = () => {
     try {
       return readFileSync(meldungen, "utf8").trim().split("\n").map((z) => JSON.parse(z))
-        .filter((m) => /Annahme-Stelle weicht vom Repo ab/.test(m.title));
+        .filter((m) => /intake point differs from the repo/.test(m.title));
     } catch { return []; }
   };
 
@@ -379,7 +379,7 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
 
   writeFileSync(kopie, inhalt.replace("7 Tage", "8 Tage"));
   const rot = w("kopie");
-  ok(rot.rc === 1 && /Inhalt weicht ab/.test(rot.text) && /^-# Frist: 8 Tage$/m.test(rot.text),
+  ok(rot.rc === 1 && /Content differs/.test(rot.text) && /^-# Frist: 8 Tage$/m.test(rot.text),
     `Inhalt anders → \`kopie\` rot mit Diff (Ausgang ${rot.rc})`);
   ok(rot.text.includes("printf 'a\\nb'"), "Diff geht roh hinaus — der Backslash im Quelltext bleibt stehen");
   w("wachen");
@@ -390,7 +390,7 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
   writeFileSync(kopie, inhalt);
   chmodSync(kopie, 0o644);
   const rechte = w("kopie");
-  ok(rechte.rc === 1 && /Besitzer\/Rechte/.test(rechte.text), "Inhalt gleich, Rechte 644 → `kopie` rot");
+  ok(rechte.rc === 1 && /owner\/mode/.test(rechte.text), "Inhalt gleich, Rechte 644 → `kopie` rot");
 
   writeFileSync(kopie, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const nach = w("nachziehen");
@@ -406,7 +406,7 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
   const fm = (() => {
     try {
       return readFileSync(meldungen, "utf8").trim().split("\n").map((z) => JSON.parse(z))
-        .filter((m) => /Forgejo-Sicherung weicht vom Repo ab/.test(m.title));
+        .filter((m) => /Forgejo backup differs from the repo/.test(m.title));
     } catch { return []; }
   })();
   ok(fm.length === 1 && /15 Tage/.test(fm[0].body), "Forgejo-Kopie anders → `wachen` meldet unter eigenem Titel");

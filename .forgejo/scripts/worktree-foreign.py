@@ -44,7 +44,7 @@ _spec = importlib.util.spec_from_file_location(
 melden = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(melden)
 
-TITEL = "[Arbeitsordner-Failure] Fremde Änderung im Checkout des App-Servers"
+TITEL = "[Worktree-Failure] Foreign change in the app server checkout"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -55,14 +55,14 @@ def messung_lesen(pfad):
         with open(pfad, "r", encoding="utf-8", errors="replace") as f:
             zeilen = f.read().splitlines()
     except OSError as e:
-        ergebnis["blind"] = "Messdatei nicht lesbar (%s)" % e
+        ergebnis["blind"] = "measurement file not readable (%s)" % e
         return ergebnis
     for zeile in zeilen:
         art, _, rest = zeile.partition(" ")
         if art == "arbeitsordner-kopf":
             ergebnis["kopf"] = rest.strip() if SHA.match(rest.strip()) else None
         elif art == "arbeitsordner-blind":
-            ergebnis["blind"] = rest.strip() or "ohne Grund"
+            ergebnis["blind"] = rest.strip() or "no reason given"
         elif art == "arbeitsordner-datei":
             blob, _, datei = rest.partition(" ")
             if blob != "geloescht" and not SHA.match(blob):
@@ -74,7 +74,7 @@ def messung_lesen(pfad):
             except ValueError:
                 ergebnis["diff"] = b""
     if ergebnis["kopf"] is None and ergebnis["blind"] is None:
-        ergebnis["blind"] = "keine arbeitsordner-kopf-Zeile in der Messung"
+        ergebnis["blind"] = "no arbeitsordner-kopf line in the measurement"
     return ergebnis
 
 
@@ -122,27 +122,27 @@ def urteilen(messung, root, token, tip):
     """Liste der Befunde als Textzeilen — leer heisst: nichts Fremdes."""
     befunde = []
     if messung["blind"]:
-        befunde.append("Der Arbeitsordner war **nicht messbar**: %s. Was dort liegt, "
-                       "weiß gerade niemand." % messung["blind"])
+        befunde.append("The work folder was **not measurable**: %s. What lies there, "
+                       "nobody knows right now." % messung["blind"])
         return befunde
     kopf = messung["kopf"]
     bekannt = commit_bekannt(root, token, kopf)
     if bekannt is False:
-        befunde.append("`HEAD` steht auf `%s` — einen Commit, den Forgejo **nicht kennt**. "
-                       "Er ist auf dem App-Server selbst entstanden." % kopf)
+        befunde.append("`HEAD` stands at `%s` — a commit Forgejo **does not know**. "
+                       "It came into being on the app server itself." % kopf)
     elif bekannt is None:
-        befunde.append("Ob `HEAD` (`%s`) ein Commit von uns ist, ließ sich bei Forgejo "
-                       "nicht nachsehen — gemeldet statt geraten." % kopf)
+        befunde.append("Whether `HEAD` (`%s`) is a commit of ours could not be looked up "
+                       "on Forgejo — reported instead of guessed." % kopf)
     for blob, datei in messung["dateien"]:
         art, haupt = blob_auf_main(root, token, tip, datei)
         if blob is not None and blob != "geloescht" and art == "ok" and haupt == blob:
             continue  # traegt genau main — ein Checkout, der hinterherhaengt
         if blob == "geloescht" and art == "fehlt":
             continue  # auf main ebenso weg
-        auf_main = {"ok": "`%s`" % (haupt or "")[:12], "fehlt": "gibt es nicht",
-                    "unklar": "nicht abrufbar"}[art]
-        befunde.append("`%s` — auf dem App-Server %s, auf main %s" % (
-            datei, "gelöscht" if blob == "geloescht" else "`%s`" % (blob or "?")[:12],
+        auf_main = {"ok": "`%s`" % (haupt or "")[:12], "fehlt": "does not exist",
+                    "unklar": "not retrievable"}[art]
+        befunde.append("`%s` — on the app server %s, on main %s" % (
+            datei, "deleted" if blob == "geloescht" else "`%s`" % (blob or "?")[:12],
             auf_main))
     return befunde
 
@@ -150,34 +150,34 @@ def urteilen(messung, root, token, tip):
 def text_bauen(befunde, messung, tip, ort):
     zeilen = []
     if ort == "deploy":
-        zeilen.append("Gemessen **im Deploy, unmittelbar vor `git reset --hard`**. Der Reset "
-                      "räumt diese Änderung jetzt weg — der Diff unten ist danach der "
-                      "einzige Beleg, dass sie da war.")
+        zeilen.append("Measured **in the deploy, right before `git reset --hard`**. The reset "
+                      "now clears this change away — the diff below is then the only "
+                      "proof that it was there.")
     else:
-        zeilen.append("Gemessen vom **Deploy-Wächter** (alle 30 Minuten). Bis zum nächsten "
-                      "Deploy wirkt die Änderung: der Signaling-Container wird aus diesem "
-                      "Ordner gebaut (`restart-signaling.sh`).")
+        zeilen.append("Measured by the **deploy watchdog** (every 30 minutes). Until the next "
+                      "deploy the change takes effect: the signaling container is built from "
+                      "this folder (`restart-signaling.sh`).")
     zeilen.append("")
-    zeilen.append("Checkout `/root/Aregoland` auf dem App-Server, `HEAD` `%s`; verglichen "
-                  "gegen die Spitze von main aus der Forgejo-API, `%s`." % (
+    zeilen.append("Checkout `/root/Aregoland` on the app server, `HEAD` `%s`; compared "
+                  "against the tip of main from the Forgejo API, `%s`." % (
                       messung["kopf"] or "?", tip))
     zeilen.append("")
     zeilen += ["* " + b for b in befunde]
     diff = messung["diff"].decode("utf-8", "replace")
     if diff:
         z = zaun(diff)
-        zeilen += ["", "**Was anders ist** (`git diff HEAD`, gekappt auf 60 000 Bytes):", "",
+        zeilen += ["", "**What is different** (`git diff HEAD`, capped at 60,000 bytes):", "",
                    z + "diff", diff.rstrip("\n"), z]
     zeilen += ["",
-               "**Was zu tun ist:** herausfinden, wer das war und ob es gewollt ist. Kommt "
-               "die Änderung nicht von uns, gehört sie nicht auf den Server — und wer dort "
-               "Wurzelrechte hat, konnte auch anderes anfassen.",
+               "**What to do:** find out who did it and whether it was intended. If the "
+               "change does not come from us, it does not belong on the server — and whoever "
+               "has root there could have touched other things too.",
                "",
-               "**Grenzen dieser Messung** (Card 2.9.4): Sie läuft auf der Maschine, die sie "
-               "prüft — wer dort Wurzelrechte hat, kann sie belügen. Sie fängt den "
-               "unbedachten Fall und sichert die Spur; einen entschlossenen Angreifer hält "
-               "sie nicht auf. Ungetrackte Dateien (`dist-*/`, `/etc/nginx/conf.d/`) sieht "
-               "sie nicht — die prüft der Abgleich über HTTPS."]
+               "**Limits of this measurement** (card 2.9.4): it runs on the machine it "
+               "checks — whoever has root there can lie to it. It catches the careless "
+               "case and secures the trail; it does not stop a determined attacker. "
+               "Untracked files (`dist-*/`, `/etc/nginx/conf.d/`) it does not see — the "
+               "delivery check over HTTPS checks those."]
     return "\n".join(zeilen)
 
 
@@ -196,19 +196,19 @@ def main():
 
     root = melden.repo_root(api)
     if root is None:
-        print("[arbeitsordner] REPO_API fehlt oder hat nicht die erwartete Form — kein Urteil.")
+        print("[worktree] REPO_API is missing or does not have the expected form — no verdict.")
         return 0
     zweig = melden.read_json("%s/branches/%s" % (root, urllib.parse.quote(branch)), token)
     tip = (((zweig or {}).get("commit") or {}).get("id") or "").strip().lower()
     if not SHA.match(tip):
-        print("[arbeitsordner] Spitze von '%s' nicht abrufbar — kein Urteil." % branch)
+        print("[worktree] tip of '%s' not retrievable — no verdict." % branch)
         return 0
 
     messung = messung_lesen(mess_pfad)
     befunde = urteilen(messung, root, token, tip)
     if not befunde:
-        print("[arbeitsordner] HEAD %s, %d abweichende Datei(en), alle wie auf main — "
-              "nichts Fremdes." % ((messung["kopf"] or "?")[:8], len(messung["dateien"])))
+        print("[worktree] HEAD %s, %d differing file(s), all as on main — "
+              "nothing foreign." % ((messung["kopf"] or "?")[:8], len(messung["dateien"])))
         return 0
 
     # Die Kennung ist der ZUSTAND: derselbe Diff bleibt ein Ticket, ein anderer
@@ -222,8 +222,8 @@ def main():
     with open(ziel_pfad, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)
     for b in befunde:
-        print("[arbeitsordner] FREMD: %s" % b)
-    print("[arbeitsordner] MELDUNG geschrieben nach %s" % ziel_pfad)
+        print("[worktree] FOREIGN: %s" % b)
+    print("[worktree] REPORT written to %s" % ziel_pfad)
     return 0
 
 
@@ -231,5 +231,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as e:  # nie den Lauf stoeren, der es aufruft
-        print("[arbeitsordner] unerwarteter Fehler: %s" % e)
+        print("[worktree] unexpected error: %s" % e)
         sys.exit(0)

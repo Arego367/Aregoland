@@ -501,7 +501,7 @@ cmd_stand() {
 # ── pruefen ──────────────────────────────────────────────────────────────────
 cmd_pruefen() {
   local fehler=0
-  [ -f "$ZERTIFIKAT" ] || { echo "FEHLER: Zertifikat fehlt ($ZERTIFIKAT) — es könnte nichts verschlüsselt werden"; fehler=1; }
+  [ -f "$ZERTIFIKAT" ] || { echo "ERROR: certificate missing ($ZERTIFIKAT) — nothing could be encrypted"; fehler=1; }
 
   if [ -f "$ZIEL_DATEI" ]; then
     # shellcheck disable=SC1090
@@ -515,25 +515,25 @@ cmd_pruefen() {
     local probe
     probe=$(timeout 30 ssh -T -o BatchMode=yes -o ConnectTimeout=15 -p "$port" "$user@$host" </dev/null 2>&1)
     if ! grep -q "zu klein" <<<"$probe"; then
-      echo "FEHLER: Ziel $user@$host antwortet nicht wie erwartet: ${probe:-keine Antwort}"
+      echo "ERROR: target $user@$host does not answer as expected: ${probe:-no answer}"
       fehler=1
     fi
-    [ "$fehler" -eq 0 ] && echo "in Ordnung: Zertifikat da, Ziel erreichbar und lehnt Leeres ab"
+    [ "$fehler" -eq 0 ] && echo "ok: certificate present, target reachable and refuses an empty delivery"
     return "$fehler"
   fi
 
   local juengste
   juengste=$(find "$LOKAL_DIR" -maxdepth 1 -type f -name 'sicherung-*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | sed -n 1p | cut -d' ' -f2-)
   if [ -z "$juengste" ]; then
-    echo "FEHLER: keine lokale Sicherung in $LOKAL_DIR"
+    echo "ERROR: no local backup in $LOKAL_DIR"
     return 1
   fi
   local alter_tage=$(( ( $(date +%s) - $(stat -c%Y "$juengste") ) / 86400 ))
-  [ "$alter_tage" -gt "$WARN_ALTER_TAGE" ] && { echo "FEHLER: jüngste Sicherung ist $alter_tage Tage alt"; fehler=1; }
-  backup_place_is_safe "$LOKAL_DIR" || { echo "FEHLER: $LOKAL_DIR ist kein eindeutiger Sicherungs-Ordner — das Aufräumen löscht dort nichts (R6)"; fehler=1; }
+  [ "$alter_tage" -gt "$WARN_ALTER_TAGE" ] && { echo "ERROR: the newest backup is $alter_tage days old"; fehler=1; }
+  backup_place_is_safe "$LOKAL_DIR" || { echo "ERROR: $LOKAL_DIR is not an unambiguous backup folder — the cleanup deletes nothing there (R6)"; fehler=1; }
   local zu_alt; zu_alt=$(expired_in "$LOKAL_DIR" "$(( AUFBEWAHRUNG_TAGE * 86400 ))" | tr -cd '\0' | wc -c)
-  [ "$zu_alt" -gt 0 ] && { echo "FEHLER: $zu_alt Eintrag/Einträge über der Frist — Aufräumen greift nicht (R6)"; fehler=1; }
-  [ "$fehler" -eq 0 ] && echo "in Ordnung: jüngste Sicherung $alter_tage Tage alt, keine über der Frist"
+  [ "$zu_alt" -gt 0 ] && { echo "ERROR: $zu_alt entr(y/ies) past the retention period — cleanup does not bite (R6)"; fehler=1; }
+  [ "$fehler" -eq 0 ] && echo "ok: newest backup $alter_tage days old, none past the retention period"
   return "$fehler"
 }
 

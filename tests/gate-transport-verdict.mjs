@@ -164,12 +164,12 @@ function platzMarkerIn(text) {
  * immer ein Zustand mit Begruendung, nie eine Ausnahme.
  */
 function lesePlatzMerker(pfad) {
-  if (!pfad) return { gemessen: false, grund: 'kein Merker angegeben' };
+  if (!pfad) return { gemessen: false, grund: 'no marker file given' };
   let text;
   try {
     text = readFileSync(pfad, 'utf-8');
   } catch (err) {
-    return { gemessen: false, grund: `nicht lesbar (${String(err.code ?? err)})` };
+    return { gemessen: false, grund: `not readable (${String(err.code ?? err)})` };
   }
   const feld = (name) => {
     const treffer = text.match(new RegExp(`^${name}=(.*)$`, 'm'));
@@ -178,7 +178,7 @@ function lesePlatzMerker(pfad) {
   const minKb = Number(feld('min_kb'));
   const proben = Number(feld('proben'));
   if (!Number.isFinite(minKb) || feld('min_kb') === '' || !(proben > 0)) {
-    return { gemessen: false, grund: `Merker ohne brauchbare Messung (proben=${feld('proben') || '?'}, min_kb=${feld('min_kb') || '?'})` };
+    return { gemessen: false, grund: `marker file without a usable measurement (proben=${feld('proben') || '?'}, min_kb=${feld('min_kb') || '?'})` };
   }
   return {
     gemessen: true,
@@ -226,21 +226,21 @@ function collectAllErrorMessages(suite, out) {
 }
 
 function platzUrteil(platz, belegBericht) {
-  console.log('[urteil] KEIN URTEIL UEBER DIE APP — der Maschine ging der Platz aus.');
-  if (belegBericht) console.log(`[urteil]   Beleg (Bericht): ${belegBericht}`);
+  console.log('[verdict] NO VERDICT ABOUT THE APP — the machine ran out of space.');
+  if (belegBericht) console.log(`[verdict]   Evidence (report): ${belegBericht}`);
   if (platz.gemessen && platz.unterSchwelle) {
     console.log(
-      `[urteil]   Beleg (Messung): freier Platz in ${platz.verzeichnis} fiel waehrend Phase 2 auf ` +
+      `[verdict]   Evidence (measurement): free space in ${platz.verzeichnis} fell during phase 2 to ` +
         `${mb(platz.minKb)} MB${platz.minZeit ? ` (${platz.minZeit})` : ''}, ` +
-        `Untergrenze ${PLATZ_SCHWELLE_MB} MB, ${platz.proben} Proben.`,
+        `floor ${PLATZ_SCHWELLE_MB} MB, ${platz.proben} samples.`,
     );
   }
-  console.log('[urteil]   Dieser Lauf hat ueber die App NICHTS gemessen — er bestaetigt keinen');
-  console.log('[urteil]   Befund und entlastet keinen. Suche nicht in der Spec und nicht im');
-  console.log('[urteil]   Anwendungs-Code; dieser Commit ist nicht schuld.');
-  console.log('[urteil]   DAS GATE BLEIBT ROT. Aufloesen kann das nur ein Mensch oder Agent mit');
-  console.log('[urteil]   SSH auf dem Bau-Server: nachsehen, wer den Platz belegt, aufraeumen,');
-  console.log('[urteil]   dann den Lauf neu anstossen. (Anlass 1792, Forgejo-Aufgabe 11675.)');
+  console.log('[verdict]   This run measured NOTHING about the app — it confirms no finding');
+  console.log('[verdict]   and clears none. Do not search in the spec or in the application');
+  console.log('[verdict]   code; this commit is not to blame.');
+  console.log('[verdict]   THE GATE STAYS RED. Only a human or an agent with SSH on the build');
+  console.log('[verdict]   server can resolve it: look who takes the space, clean up,');
+  console.log('[verdict]   then trigger the run again. (Occasion 1792, Forgejo task 11675.)');
   return KEIN_URTEIL_PLATZ;
 }
 
@@ -254,11 +254,11 @@ function main() {
   // kaputten. (Begruendung im Kopf: Chromiums Profil liegt unter /tmp.)
   if (platz.gemessen && platz.unterSchwelle) return platzUrteil(platz, null);
   if (!platz.gemessen) {
-    console.log(`[urteil] Platz-Messung liegt nicht vor (${platz.grund}) — das Urteil stuetzt sich nur auf den Bericht.`);
+    console.log(`[verdict] No space measurement (${platz.grund}) — the verdict rests on the report alone.`);
   }
 
   if (!pfad) {
-    console.log('[urteil] Kein Bericht angegeben — kein zweiter Anlauf.');
+    console.log('[verdict] No report given — no second attempt.');
     return NO_RESCUE;
   }
 
@@ -266,7 +266,7 @@ function main() {
   try {
     bericht = JSON.parse(readFileSync(pfad, 'utf-8'));
   } catch (err) {
-    console.log(`[urteil] Bericht nicht lesbar (${String(err)}) — kein zweiter Anlauf.`);
+    console.log(`[verdict] Report not readable (${String(err)}) — no second attempt.`);
     return NO_RESCUE;
   }
 
@@ -280,14 +280,14 @@ function main() {
     const marker = platzMarkerIn(mitPlatz[0]);
     return platzUrteil(
       platz,
-      `${mitPlatz.length} von ${alleMeldungen.length} Fehlermeldungen tragen „${marker}"`,
+      `${mitPlatz.length} of ${alleMeldungen.length} error messages carry „${marker}"`,
     );
   }
 
   if (platz.gemessen) {
     console.log(
-      `[urteil] Platz waehrend Phase 2: mindestens ${mb(platz.minKb)} MB frei in ${platz.verzeichnis} ` +
-        `(${platz.proben} Proben, Untergrenze ${PLATZ_SCHWELLE_MB} MB) — kein Engpass.`,
+      `[verdict] Space during phase 2: at least ${mb(platz.minKb)} MB free in ${platz.verzeichnis} ` +
+        `(${platz.proben} samples, floor ${PLATZ_SCHWELLE_MB} MB) — no shortage.`,
     );
   }
 
@@ -296,7 +296,7 @@ function main() {
   // hochgekommen). Da hilft kein zweiter Anlauf, und das Urteil hier waere eine
   // Aussage ueber etwas, das es gar nicht angeschaut hat.
   if ((bericht.errors ?? []).length > 0) {
-    console.log(`[urteil] Der Lauf meldet ${bericht.errors.length} globale(n) Fehler — kein zweiter Anlauf.`);
+    console.log(`[verdict] The run reports ${bericht.errors.length} global error(s) — no second attempt.`);
     return NO_RESCUE;
   }
 
@@ -311,34 +311,34 @@ function main() {
   const gemeldet = bericht.stats?.unexpected;
   if (typeof gemeldet !== 'number' || gemeldet !== rote.length) {
     console.log(
-      `[urteil] Bericht meldet ${gemeldet} rote Tests, gefunden wurden ${rote.length} — ` +
-        'der Leser passt nicht zum Bericht, kein zweiter Anlauf.',
+      `[verdict] The report names ${gemeldet} red tests, ${rote.length} were found — ` +
+        'the reader does not fit the report, no second attempt.',
     );
     return NO_RESCUE;
   }
 
   if (rote.length === 0) {
-    console.log('[urteil] Kein roter Test im Bericht — kein zweiter Anlauf.');
+    console.log('[verdict] No red test in the report — no second attempt.');
     return NO_RESCUE;
   }
 
   for (const test of rote) {
     const mitZusicherung = test.attempts.find((a) => a.includes(ASSERTION_MARKER));
     if (mitZusicherung) {
-      console.log(`[urteil] ${test.title} reisst eine echte Zusicherung — kein zweiter Anlauf.`);
+      console.log(`[verdict] ${test.title} breaks a real assertion — no second attempt.`);
       return NO_RESCUE;
     }
     if (!test.attempts.some((a) => a.includes(TRANSPORT_MARKER))) {
-      console.log(`[urteil] ${test.title} ist ohne Transport-Aussetzer rot — kein zweiter Anlauf.`);
+      console.log(`[verdict] ${test.title} is red without a transport drop — no second attempt.`);
       return NO_RESCUE;
     }
   }
 
   console.log(
-    `[urteil] Alle ${rote.length} roten Tests kamen nicht an ihr Modul heran ` +
-      `("${TRANSPORT_MARKER}") — der Lauf hat sie nie gemessen.`,
+    `[verdict] None of the ${rote.length} red tests reached its module ` +
+      `("${TRANSPORT_MARKER}") — the run never measured them.`,
   );
-  for (const test of rote) console.log(`[urteil]   · ${test.title}`);
+  for (const test of rote) console.log(`[verdict]   · ${test.title}`);
   return RESCUE;
 }
 

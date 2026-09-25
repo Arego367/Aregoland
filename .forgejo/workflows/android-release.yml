@@ -49,7 +49,7 @@ jobs:
       # eines pro Lauf. Der Job baut per SSH auf dem Bau-Server und braucht den
       # Quelltext hier nicht. Faellt der Checkout aus, faellt die Melde-Stelle
       # unten auf den direkten POST zurueck — das Netz bleibt in jedem Fall da.
-      - name: Melde-Skript holen
+      - name: Fetch the report script
         uses: actions/checkout@v4
         continue-on-error: true
         with:
@@ -71,9 +71,9 @@ jobs:
             for i in 1 2 3 4 5; do
               ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
               if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
-              echo "[setup-ssh] ssh-keyscan Versuch $i ohne Ergebnis — neuer Versuch in 3s…"; sleep 3
+              echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
             done
-            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] Host-Key nach 5 Versuchen nicht abrufbar — Abbruch statt stillem SSH-Fehler."; exit 1; }
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
           done
 
           # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
@@ -101,7 +101,7 @@ jobs:
             # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
             grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
-            echo "[dssh] Verbindung vor der Anmeldung abgewiesen (Versuch $attempt/$tries) — neuer Versuch in ${w}s…" >&2
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
             sed 's/^/[dssh]   /' "$log" >&2
             sleep "$w"
             attempt=$((attempt + 1))
@@ -143,15 +143,15 @@ jobs:
       # die Grenze MUSS darunter bleiben, sonst gibt der naechste wartende Bau
       # auf, bevor der Lock frei wird — und dann ist die Bremse fuer alle anderen
       # wirkungslos.
-      - name: Build signed APK/AAB, Forgejo-Release + Play-Console-Upload (unter Build-Lock)
+      - name: Build signed APK/AAB, Forgejo release + Play Console upload (under the build lock)
         run: |
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
-              echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
-              echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              { echo "[build-lock] Halter: android-release.yml, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Re-measured: the lock is free NOW — the holder has only just let go, the holder file no longer holds."; else echo "[build-lock] Re-measured: the lock is held. Last entry of the holder file (a statement, not a measurement):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (no holder file)"; echo "[build-lock] Processes with the lock file open (holder, waiters and this run, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
+              echo "[build-lock] obtained — serialises deploy/desktop/android on /root/Aregoland."
+              { echo "[build-lock] Holder: android-release.yml, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."; } > /root/.aregoland-build.owner || true
               set -euo pipefail
               cd /root/Aregoland
               timeout 300 git fetch origin --tags
@@ -167,10 +167,10 @@ jobs:
               rc=0
               timeout -k 120s 3600s ./desktop/android-release.sh "${{ github.ref_name }}" || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
-                echo "[build-timeout] Android-Bau lief ueber 3600s ohne Ende und wurde abgebrochen."
-                echo "[build-timeout] Das ist KEIN Bau-Fehler — er braucht regulaer ~30 min, hier hat sich etwas aufgehaengt."
-                echo "[build-timeout] Haeufigster echter Grund fuer einen langsamen (nicht haengenden) Lauf: geleerter Rust-Cache."
-                echo "[build-timeout] Der Build-Lock ist damit wieder frei; einfach neu anstossen."
+                echo "[build-timeout] Android build ran over 3600s without ending and was aborted."
+                echo "[build-timeout] This is NOT a build error — it normally takes ~30 min, something hung here."
+                echo "[build-timeout] Most common real reason for a slow (not hanging) run: an emptied Rust cache."
+                echo "[build-timeout] The build lock is free again; just trigger it again."
               fi
               exit $rc
             '
@@ -188,7 +188,7 @@ jobs:
       # Weg wie in deploy.yml für die Bündel: Bau-Server → Runner → App-Server.
       # Der Bau-Server hat keinen SSH-Zugang zum App-Server, der Runner hat ihn
       # zu beiden — er ist die einzige Stelle, an der der Transfer stehen kann.
-      - name: Advertised-latest auf den App-Server übertragen
+      - name: Transfer advertised-latest to the app server
         run: |
           set -o pipefail
           # Übergabe-Manifest abholen (base64, damit der Inhalt sauber durch die
@@ -202,14 +202,14 @@ jobs:
           PAYLOAD_B64="$(~/.ssh/dssh ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
             'base64 -w0 /tmp/aregoland-native-version.json 2>/dev/null')" || rc=$?
           if [ "$rc" -eq 255 ]; then
-            echo "[advertised-latest] Keine Verbindung zum Bau-Server — ob etwas veröffentlicht wurde, ist unbekannt. Abbruch statt stillem Grün."
+            echo "[advertised-latest] No connection to the build server — whether anything was published is unknown. Aborting instead of a silent green."
             exit 255
           fi
           if [ -z "$PAYLOAD_B64" ]; then
-            echo "[advertised-latest] Kein Übergabe-Manifest — dieser Lauf hat nichts in den Play-Track veröffentlicht (kein AAB / Upload übersprungen). Nichts zu übertragen."
+            echo "[advertised-latest] No hand-over manifest — this run published nothing to the Play track (no AAB / upload skipped). Nothing to transfer."
             exit 0
           fi
-          echo "[advertised-latest] Übergabe: $(echo "$PAYLOAD_B64" | base64 -d)"
+          echo "[advertised-latest] hand-over: $(echo "$PAYLOAD_B64" | base64 -d)"
 
           # Das Setz-Skript kommt aus dem BAU-Checkout (der steht auf dem
           # Tag-Commit) und läuft per `bash -s` auf dem App-Server. Damit hängt
@@ -230,15 +230,15 @@ jobs:
               "NATIVE_VERSION_B64='$PAYLOAD_B64' bash -s" || rc=$?
             [ "$rc" -eq 0 ] && break
             # Alles ausser 255 ist ein echter Fehler drueben — nicht schoenwarten.
-            [ "$rc" -ne 255 ] && { echo "[advertised-latest] Fehler $rc auf der Gegenseite — keine Wiederholung."; exit "$rc"; }
-            [ "$attempt" -eq 5 ] && { echo "[advertised-latest] nach 5 Versuchen keine Verbindung — Abbruch."; exit "$rc"; }
+            [ "$rc" -ne 255 ] && { echo "[advertised-latest] error $rc on the far side — no retry."; exit "$rc"; }
+            [ "$attempt" -eq 5 ] && { echo "[advertised-latest] no connection after 5 attempts — aborting."; exit "$rc"; }
             case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
             echo "[advertised-latest] Verbindung abgewiesen — neuer Versuch in ${w}s…"; sleep "$w"
           done
 
       # Wie desktop-release.yml: bei Fehler ein Forgejo-Issue anlegen, das der
       # KZ-Poller zur Developer-Aufgabe macht — kein stilles Scheitern.
-      - name: Failure-Issue auf Forgejo anlegen (an Developer via KZ-Poller)
+      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -248,7 +248,7 @@ jobs:
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Failure-Issue kann nicht erstellt werden."
+            echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
             exit 0
           fi
           # Titel STABIL halten: der Tag stand frueher hier drin, damit sah jeder
@@ -258,25 +258,23 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Android-Build-Failure] Aregoland-Android-Release fehlgeschlagen",
+            "title": "[Android-Build-Failure] Aregoland Android release failed",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']}\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Tag/Ref:** `{os.environ['REF']}`\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"
-              f"Der Android-Release-Build, der anschließende "
-              f"Play-Console-Upload (desktop/android-release.sh) oder die "
-              f"Übertragung des advertised-latest-Werts auf den App-Server ist "
-              f"gescheitert. Welcher Schritt rot wurde und die Fehlermeldung "
-              f"stehen im Forgejo-Run-Log.\n\n"
-              f"Ist nur der Schritt „Advertised-latest auf den App-Server "
-              f"übertragen“ rot: Die App-Version IST veröffentlicht, aber die "
-              f"App erfährt nichts davon (der Update-Hinweis bleibt aus). "
-              f"Nachholen auf dem App-Server: "
+              f"The Android release build, the Play Console upload after it "
+              f"(desktop/android-release.sh) or the transfer of the advertised-latest "
+              f"value to the app server failed. Which step turned red and the error "
+              f"message are in the Forgejo run log.\n\n"
+              f"If only the step „Transfer advertised-latest to the app server“ is "
+              f"red: the app version IS published, but the app learns nothing of it "
+              f"(the update notice stays away). Catch up on the app server: "
               f"`cd /root/Aregoland && bash deploy/publish-native-version.sh "
-              f"<versionCode> <versionName>` (Deckblatt 952).\n\n"
-              f"Ist es ein DAUERHAFTER Play-Upload-Fehler (Rechte/Track/Freigabe, "
-              f"kein Netz-Blip): NICHT blind wiederholen — Schritt an: aras, in der "
-              f"Google Play Console nachschauen, ob etwas fehlt/klemmt (Aufgabe 659).\n"
+              f"<versionCode> <versionName>` (cover sheet 952).\n\n"
+              f"If it is a PERMANENT Play upload error (rights/track/approval, "
+              f"no network blip): do NOT blindly retry — step to: aras, to look in the "
+              f"Google Play Console for what is missing or stuck (task 659).\n"
             ),
           }
           print(json.dumps(payload))

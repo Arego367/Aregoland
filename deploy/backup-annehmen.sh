@@ -185,13 +185,13 @@ stand() {
 pruefen() {
   local warn_tage="${AREGOLAND_BACKUP_WARN_TAGE:-2}"
   if [ ! -d "$EINGANG" ]; then
-    echo "FEHLER: kein Eingang ($EINGANG) — es ist nie etwas angekommen"
+    echo "ERROR: no inbox ($EINGANG) — nothing has ever arrived"
     return 1
   fi
   local juengste
   juengste=$(find "$EINGANG" -maxdepth 1 -type f -name '*.cms' -printf '%T@ %p\n' 2>/dev/null | sort -rn | sed -n 1p | cut -d' ' -f2-)
   if [ -z "$juengste" ]; then
-    echo "FEHLER: keine einzige Sicherung im Eingang"
+    echo "ERROR: not a single backup in the inbox"
     return 1
   fi
   local alter_tage
@@ -201,27 +201,27 @@ pruefen() {
 
   local fehler=0
   if [ "$alter_tage" -gt "$warn_tage" ]; then
-    echo "FEHLER: jüngste Sicherung ist $alter_tage Tage alt ($(basename "$juengste"))"
+    echo "ERROR: the newest backup is $alter_tage days old ($(basename "$juengste"))"
     fehler=1
   fi
   # Gegenprobe zur Frist: nichts darf älter sein als die Aufbewahrung.
   if ! backup_place_is_safe "$EINGANG"; then
-    echo "FEHLER: $EINGANG ist kein eindeutiger Sicherungs-Ordner — das Aufräumen löscht dort nichts (R6)"
+    echo "ERROR: $EINGANG is not an unambiguous backup folder — the cleanup deletes nothing there (R6)"
     fehler=1
   fi
   local zu_alt
   zu_alt=$(expired_in "$EINGANG" "$(( AUFBEWAHRUNG_TAGE * 86400 ))" | tr -cd '\0' | wc -c)
   if [ "$zu_alt" -gt 0 ]; then
-    echo "FEHLER: $zu_alt Eintrag/Einträge älter als $AUFBEWAHRUNG_TAGE Tage — Aufräumen greift nicht (R6)"
+    echo "ERROR: $zu_alt entr(y/ies) older than $AUFBEWAHRUNG_TAGE days — cleanup does not bite (R6)"
     fehler=1
   fi
   # Eine Lieferung pro Tag: deutlich weniger heißt, es fiel etwas aus.
   if [ "$anzahl" -lt 2 ] && [ "$alter_tage" -le "$warn_tage" ]; then
-    echo "Hinweis: erst $anzahl Sicherung(en) im Eingang — normal kurz nach dem Einrichten."
+    echo "Note: only $anzahl backup(s) in the inbox — normal shortly after setup."
   fi
 
   [ "$fehler" -eq 1 ] && return 1
-  echo "in Ordnung: $anzahl Sicherung(en), jüngste $alter_tage Tage alt, keine über der Frist"
+  echo "ok: $anzahl backup(s), newest $alter_tage days old, none past the retention period"
   return 0
 }
 

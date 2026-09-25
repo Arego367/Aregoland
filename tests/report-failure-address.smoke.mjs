@@ -98,14 +98,14 @@ async function report(setup, env) {
   const a = await report({}, { ...RUN });
   ok(a.issues.length === 1 && a.issues[0].path === '/api/v1/repos/o/r/issues',
     'without REPO_API the address is derived from the run and the ticket stands');
-  ok(/hergeleitet/.test(a.out), 'the derivation says so in the run log');
+  ok(/derived from the run/.test(a.out), 'the derivation says so in the run log');
 
   const b = await report({}, { ...RUN, GITHUB_REPOSITORY: 'x/y', REPO_API });
   ok(b.issues.length === 1 && b.issues[0].path === '/api/v1/repos/o/r/issues',
     'a handed-in REPO_API wins over the derivation');
 
   const c = await report({}, { REPO_API: '', GITHUB_SERVER_URL: BASE });
-  ok(c.issues.length === 0 && /nicht herleitbar/.test(c.out),
+  ok(c.issues.length === 0 && /not derivable/.test(c.out),
     'half a run context derives nothing and says so');
 }
 

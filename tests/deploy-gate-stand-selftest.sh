@@ -118,9 +118,9 @@ else:
     nein("Deploy haengt nicht am Gate (needs=%r) — needs.core-flows-gate.outputs waere leer" % needs)
 
 schritte = deploy["steps"]
-uebern = [i for i, s in enumerate(schritte) if s.get("name") == "Geprüften Stand übernehmen"]
+uebern = [i for i, s in enumerate(schritte) if s.get("name") == "Take over the tested state"]
 if len(uebern) != 1:
-    nein("Schritt „Geprüften Stand übernehmen“ fehlt im Job deploy")
+    nein("Schritt „Take over the tested state“ fehlt im Job deploy")
     sys.exit(1)
 u = uebern[0]
 if schritte[u].get("if") is None and (schritte[u].get("env") or {}).get("STAND") == AUSGABE:
@@ -210,11 +210,11 @@ pruefe_gate() {  # <erwartet> <beschreibung> <ausgabe> <ausgang>
   if [ "$ist" = "$1" ]; then ok "$2 → $ist"; else nein "$2 → $ist (erwartet $1)"; fi
 }
 
-pruefe_gate "0 $A" "gruen mit Stand"                  $'[build-lock] erhalten\n[gate-stand] '"$A"$'\n  ok\n' 0
+pruefe_gate "0 $A" "gruen mit Stand"                  $'[build-lock] obtained\n[gate-stand] '"$A"$'\n  ok\n' 0
 pruefe_gate "1 $A" "rot mit Stand (Meldung nennt ihn)" $'[gate-stand] '"$A"$'\n  FAIL\n' 1
 pruefe_gate "1 leer" "gruen OHNE Stand wird rot"      $'  ok\n' 0
 pruefe_gate "1 leer" "leere Ausgabe wird rot"         '' 0
-pruefe_gate "1 leer" "Lock nie erhalten bleibt rot"   $'[build-lock] Lock nach 5400s nicht erhalten\n' 1
+pruefe_gate "1 leer" "Lock nie erhalten bleibt rot"   $'[build-lock] lock not obtained after 5400s\n' 1
 pruefe_gate "7 leer" "roter Ausgang bleibt erhalten"  $'kaputt\n' 7
 pruefe_gate "1 leer" "Stand zu kurz"                  $'[gate-stand] '"${A:1}"$'\n' 0
 pruefe_gate "1 leer" "Stand in Grossbuchstaben"       $'[gate-stand] '"${A^^}"$'\n' 0

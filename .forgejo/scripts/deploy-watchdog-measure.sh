@@ -18,16 +18,16 @@
 # Stillstand ja selbst hinterher).
 set -u
 
-cd /root/Aregoland 2>/dev/null || { echo "fehler checkout-/root/Aregoland-fehlt"; exit 0; }
+cd /root/Aregoland 2>/dev/null || { echo "fehler checkout-/root/Aregoland-missing"; exit 0; }
 
 # ── Oberflaeche: aus welchem Commit ist das ausgelieferte Buendel gebaut? ────
 for ziel in app dev; do
   sha="$(tr -dc '0-9a-f' < "dist-$ziel/build-commit.txt" 2>/dev/null || true)"
-  echo "frontend $ziel ${sha:-unbekannt}"
+  echo "frontend $ziel ${sha:-unknown}"
   # Die Lauf-Nummer schreibt deploy.yml neben den Commit. Fehlt sie, ist das
   # Buendel nicht ueber den Workflow gebaut — oder aelter als 1284c.
   lauf="$(tr -dc '0-9' < "dist-$ziel/build-run.txt" 2>/dev/null || true)"
-  echo "frontend-lauf $ziel ${lauf:-unbekannt}"
+  echo "frontend-lauf $ziel ${lauf:-unknown}"
   # Das Buendel DAVOR. restart-frontend.sh fuehrt beim Ausliefern ein Log der
   # ausgelieferten Commits, juengstes zuerst, ohne Doppel (1261d) — Zeile 2 ist
   # damit der vorige Stand. Eigener Zustand ist dafuer nicht noetig, und diese
@@ -37,7 +37,7 @@ for ziel in app dev; do
     *)   log="signaling-server/data/known-commits-$ziel.log" ;;
   esac
   vorher="$(grep -E '^[0-9a-f]{40}$' "$log" 2>/dev/null | sed -n 2p || true)"
-  echo "frontend-vorher $ziel ${vorher:-unbekannt}"
+  echo "frontend-vorher $ziel ${vorher:-unknown}"
 done
 
 # ── Signaling: welche Bytes traegt der laufende Container wirklich? ──────────
@@ -48,12 +48,12 @@ done
 for unit in aregoland-signaling aregoland-signaling-dev; do
   dateien="$(docker exec "$unit" sh -c 'cd /home/node/app && ls -p' 2>/dev/null | grep -v '/$' || true)"
   if [ -z "$dateien" ]; then
-    echo "signaling-blind $unit keine-dateiliste"
+    echo "signaling-blind $unit no-file-list"
     continue
   fi
   for datei in $dateien; do
     blob="$(docker exec "$unit" cat "/home/node/app/$datei" 2>/dev/null \
             | git hash-object --stdin 2>/dev/null | tr -dc '0-9a-f' || true)"
-    echo "signaling $unit $datei ${blob:-unbekannt}"
+    echo "signaling $unit $datei ${blob:-unknown}"
   done
 done

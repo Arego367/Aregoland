@@ -1,4 +1,4 @@
-name: Deploy-Wächter — liegt main wirklich auf dem Server?
+name: Deploy watchdog — is main really on the server?
 
 # Aufgabe 1161. Ein Deploy-Stillstand kann VOELLIG STILL sein:
 #   * Seit 1119a schweigt der rote Lauf eines ueberholten Commits — richtig, denn
@@ -50,7 +50,7 @@ jobs:
       # Anders als in den anderen Workflows ist der Checkout hier PFLICHT: die
       # Skripte SIND der Job. Faellt er aus, scheitert der Lauf und der
       # Fehler-Zweig unten macht daraus eine Meldung.
-      - name: Skripte holen
+      - name: Fetch scripts
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -114,7 +114,7 @@ jobs:
       # die naechste Flut vor dem Eintragen ihrer Bereiche). Im ruhigen Fall
       # kostet es nichts: ein Griff, keine Pause — genau das nagelt der
       # Selbsttest als erste Zusicherung fest.
-      - name: Ausgelieferten Stand vom App-Server messen
+      - name: Measure the delivered state on the app server
         run: |
           set -o pipefail
           # 6 Minuten. Der Job hat 10 (timeout-minutes), Checkout und Setup
@@ -147,7 +147,7 @@ jobs:
               host_key=1
               return 0
             fi
-            echo "ssh-keyscan: kein Host-Key von Port 1612 erhalten" > /tmp/ssh-lauf.log
+            echo "ssh-keyscan: no host key received from port 1612" > /tmp/ssh-lauf.log
             return 1
           }
           : > /tmp/ssh-diagnose.txt
@@ -199,42 +199,42 @@ jobs:
             pause=$(( 20 + 10 * (versuch - 1) ))
             [ "$pause" -le 45 ] || pause=45
             [ "$pause" -le "$rest" ] || pause="$rest"
-            echo "[waechter] Messung Versuch $versuch fehlgeschlagen — neuer Versuch in ${pause}s…"
+            echo "[watchdog] measurement attempt $versuch failed — retrying in ${pause}s…"
             sleep "$pause"
           done
 
           if [ -z "$ok" ]; then
-            echo "[waechter] App-Server in $FENSTER_S s ($versuch Versuche) nicht messbar."
+            echo "[watchdog] app server not measurable in $FENSTER_S s ($versuch attempts)."
             # P14: der Grund gehoert in die Meldung, nicht nur ins Lauf-Log. Aber
             # nur, wenn WIRKLICH jeder Versuch vor der Anmeldung abgewiesen wurde
             # — sonst schoebe die Meldung einen echten Defekt auf den Flood.
             if [ "$nur_drossel" = 1 ] && [ -s /tmp/ssh-diagnose.txt ]; then
               {
-                echo "Jeder der $versuch Versuche wurde **vor der Anmeldung** abgewiesen"
-                echo '(kex_exchange_identification / Connection reset by). Der App-Server hat'
-                echo 'die Verbindung also weggeworfen, bevor irgendetwas lief — nicht der'
-                echo 'Schluessel, nicht das Skript, nicht der Checkout.'
-                echo "Das hielt ueber die vollen $FENSTER_S Sekunden an und ist damit deutlich"
-                echo 'laenger als die laengste je gemessene Drossel-Episode (66 s).'
-                echo 'Erster Griff: steht die SSH-Sperre noch? `nft list table inet aregoland-ssh`'
-                echo 'auf dem App-Server (0 App Module.md 0.44). Bis 25.08.2026 war die Drossel'
-                echo 'unter der SSH-Flut der Dauerzustand (0.43); Mechanik des Fensters: 0.38.'
+                echo "Each of the $versuch attempts was refused **before authentication**"
+                echo '(kex_exchange_identification / Connection reset by). So the app server'
+                echo 'dropped the connection before anything ran — not the key, not the'
+                echo 'script, not the checkout.'
+                echo "It lasted the full $FENSTER_S seconds and is thus clearly longer than"
+                echo 'the longest throttle episode ever measured (66 s).'
+                echo 'First move: does the SSH block still stand? `nft list table inet aregoland-ssh`'
+                echo 'on the app server (0 App Module.md 0.44). Until 2026-08-25 the throttle'
+                echo 'under the SSH flood was the permanent state (0.43); mechanics of the window: 0.38.'
               } > /tmp/waechter-diagnose.txt
             elif [ "$nur_host_key" = 1 ]; then
               {
-                echo "Keiner der $versuch Versuche bekam vom App-Server auch nur den **Host-Key**"
-                echo '(ssh-keyscan auf Port 1612 blieb leer). Es kam also nicht einmal eine'
-                echo 'SSH-Begruessung an — nicht der Schluessel, nicht das Skript, nicht der Checkout.'
-                echo "Das hielt ueber die vollen $FENSTER_S Sekunden an, laenger als jeder geplante"
-                echo 'Neustart (gemessen 29-31 s). Erster Griff: laeuft der App-Server, laeuft'
-                echo 'sshd, ist Port 1612 vom Bau-Server erreichbar? Mechanik des Fensters: 0.38.'
+                echo "None of the $versuch attempts got even the **host key** from the app server"
+                echo '(ssh-keyscan on port 1612 stayed empty). So not even an SSH greeting'
+                echo 'arrived — not the key, not the script, not the checkout.'
+                echo "It lasted the full $FENSTER_S seconds, longer than any planned restart"
+                echo '(measured 29-31 s). First move: is the app server running, is sshd'
+                echo 'running, is port 1612 reachable from the build server? Mechanics of the window: 0.38.'
               } > /tmp/waechter-diagnose.txt
             fi
             exit 1
           fi
-          echo "[waechter] gemessen (Versuch $versuch, Fenster $FENSTER_S s):"
+          echo "[watchdog] measured (attempt $versuch, window $FENSTER_S s):"
           grep '^frontend' /tmp/geliefert.txt || true
-          echo "[waechter] $(grep -c '^signaling ' /tmp/geliefert.txt || true) Container-Dateien erfasst"
+          echo "[watchdog] $(grep -c '^signaling ' /tmp/geliefert.txt || true) container files recorded"
 
       # Vergleichen und NUR bei echtem Rueckstand melden. Das Skript schreibt
       # /tmp/issue.json ausschliesslich, wenn die Schwelle gerissen ist.
@@ -265,7 +265,7 @@ jobs:
       # laeuft. Die Flut von oben entsteht dabei nicht: der Waechter sieht
       # vorher nach, ob der Marker schon drinsteht, und AL verschluckt ihn
       # wortlos, statt ihn als Schritt zu spiegeln.
-      - name: Vergleichen und melden
+      - name: Compare and report
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
@@ -301,7 +301,7 @@ jobs:
       # Waechter laeuft alle 30 Minuten: ein Rueckfall ohne Doppel-Sperre
       # machte aus einem Dauerfehler 48 Tickets am Tag. Fehlt das Melde-Skript,
       # ist eine verlorene Meldung das kleinere Uebel.
-      - name: Waechter-Ausfall melden
+      - name: Report a watchdog outage
         if: failure()
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -311,7 +311,7 @@ jobs:
           REPORT_ONLY_NEW: '1'
         run: |
           if [ -z "$FORGEJO_TOKEN" ]; then
-            echo "SUPPORT_BOT_TOKEN nicht gesetzt — Meldung nicht möglich."
+            echo "SUPPORT_BOT_TOKEN not set — cannot report."
             exit 0
           fi
           python3 - > /tmp/issue.json <<'PYEOF'
@@ -329,32 +329,32 @@ jobs:
           # P14: steht der Grund fest, gehoert er nach oben statt einer Liste von
           # Moeglichkeiten, die der Leser selbst durchprobieren muss.
           ursache = (
-            ("**Woran es lag:** " + grund + "\n\n"
-             "Der Wächter aus Aufgabe 1161 hat den ausgelieferten Stand darum nicht "
-             "gemessen. Das ist KEIN Defekt an ihm — wohl aber ein blinder Fleck, "
-             "solange es anhält.\n\n")
+            ("**Cause:** " + grund + "\n\n"
+             "So the watchdog from task 1161 did not measure the delivered state. "
+             "That is NOT a defect in it — but it is a blind spot for as long as "
+             "it lasts.\n\n")
             if grund else
-            ("Der Wächter aus Aufgabe 1161 konnte den ausgelieferten Stand nicht messen "
-             "(Checkout, SSH zum App-Server, Forgejo-API oder das Skript selbst). "
-             "Der rote Step im Lauf oben sagt, woran es lag.\n\n")
+            ("The watchdog from task 1161 could not measure the delivered state "
+             "(checkout, SSH to the app server, Forgejo API or the script itself). "
+             "The red step in the run above says why.\n\n")
           )
 
           payload = {
-            "title": "[Deploy-Failure] Deploy-Wächter läuft nicht",
+            "title": "[Deploy-Failure] The deploy watchdog is not running",
             "body": (
-              f"**Forgejo-Run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n\n"
+              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n\n"
               + ursache +
-              "Solange das so ist, merkt **niemand**, wenn der Stand von `main` nicht "
-              "ausgeliefert wird — genau dafür gibt es ihn.\n\n"
-              "Von Hand nachmessen geht so:\n"
+              "As long as that holds, **nobody** notices when the state of `main` is "
+              "not delivered — that is exactly what it is there for.\n\n"
+              "Measuring by hand goes like this:\n"
               "```\n"
               "ssh aregoland 'cat /root/Aregoland/dist-app/build-commit.txt'\n"
               "curl -s https://forgejo.aregoland.de/api/v1/repos/aregoland/aregoland/branches/main\n"
               "```\n\n"
-              "_Solange dieses Ticket offen ist, meldet der Wächter nicht erneut._"
+              "_As long as this ticket is open, the watchdog does not report again._"
             ),
           }
           print(json.dumps(payload))
           PYEOF
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
-            || echo "[waechter] Melde-Skript nicht verfügbar — keine Meldung (bewusst kein Rückfall auf direktes Posten)."
+            || echo "[watchdog] report script not available — no report (on purpose no fallback to posting directly)."

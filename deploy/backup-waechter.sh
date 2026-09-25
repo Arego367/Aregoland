@@ -78,11 +78,11 @@ MELDER="${AREGOLAND_MELDER:-$CHECKOUT/.forgejo/scripts/report-failure.py}"
 GEHEIMNISSE="${AREGOLAND_FORGEJO_ENV:-$CHECKOUT/secrets/forgejo.env}"
 
 # Fest, ohne Datum — nur so erkennt die Melde-Stelle die Wiederholung.
-TITEL="[Sicherung-Failure] Datensicherung ist nicht in Ordnung"
-TITEL_KOPIE="[Sicherung-Failure] Annahme-Stelle weicht vom Repo ab"
-TITEL_KOPIE_FORGEJO="[Sicherung-Failure] Forgejo-Sicherung weicht vom Repo ab"
+TITEL="[Backup-Failure] The data backup is not in order"
+TITEL_KOPIE="[Backup-Failure] The intake point differs from the repo"
+TITEL_KOPIE_FORGEJO="[Backup-Failure] The Forgejo backup differs from the repo"
 
-log() { echo "[$(date '+%F %T')] [wächter] $*"; }
+log() { echo "[$(date '+%F %T')] [watchdog] $*"; }
 
 # ── Die zwei Seiten prüfen ───────────────────────────────────────────────────
 # Sammelt die Beanstandungen in $BEFUND und liefert 1, wenn etwas nicht stimmt.
@@ -94,22 +94,22 @@ pruefe_beide() {
   if [ -x "$ANNAHME" ]; then
     ausgabe=$(runuser -u "$BACKUP_USER" -- "$ANNAHME" pruefen 2>&1); rc=$?
     if [ "$rc" -ne 0 ]; then
-      BEFUND="${BEFUND}**Eingang (was der App-Server liefert):**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
+      BEFUND="${BEFUND}**Inbox (what the app server delivers):**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
       schlecht=1
     fi
   else
-    BEFUND="${BEFUND}**Eingang:** Annahme-Stelle \`$ANNAHME\` fehlt oder ist nicht ausführbar.\n\n"
+    BEFUND="${BEFUND}**Inbox:** intake point \`$ANNAHME\` is missing or not executable.\n\n"
     schlecht=1
   fi
 
   if [ -x "$SICHERN" ]; then
     ausgabe=$("$SICHERN" pruefen 2>&1); rc=$?
     if [ "$rc" -ne 0 ]; then
-      BEFUND="${BEFUND}**Eigene Sicherung dieser Maschine (Signier-Geheimnisse):**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
+      BEFUND="${BEFUND}**This machine's own backup (signing secrets):**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
       schlecht=1
     fi
   else
-    BEFUND="${BEFUND}**Eigene Sicherung:** \`$SICHERN\` fehlt oder ist nicht ausführbar.\n\n"
+    BEFUND="${BEFUND}**Own backup:** \`$SICHERN\` is missing or not executable.\n\n"
     schlecht=1
   fi
 
@@ -120,11 +120,11 @@ pruefe_beide() {
   if [ -x "$FORGEJO_SICHERUNG" ] && grep -q '^  pruefen)' "$FORGEJO_SICHERUNG"; then
     ausgabe=$("$FORGEJO_SICHERUNG" pruefen 2>&1); rc=$?
     if [ "$rc" -ne 0 ]; then
-      BEFUND="${BEFUND}**Forgejo-Sicherungs-Ordner:**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
+      BEFUND="${BEFUND}**Forgejo backup folder:**\n\`\`\`\n${ausgabe}\n\`\`\`\n\n"
       schlecht=1
     fi
   else
-    BEFUND="${BEFUND}**Forgejo-Sicherung:** \`$FORGEJO_SICHERUNG\` fehlt oder ist eine alte Kopie ohne \`pruefen\` — \`deploy/forgejo-backup.sh\` neu einspielen.\n\n"
+    BEFUND="${BEFUND}**Forgejo backup:** \`$FORGEJO_SICHERUNG\` is missing or an old copy without \`pruefen\` — install \`deploy/forgejo-backup.sh\` again.\n\n"
     schlecht=1
   fi
 
@@ -146,10 +146,10 @@ kopie_waehlen() {
   case "$1" in
     annahme)
       K_IST="$ANNAHME" K_SOLL="$ANNAHME_QUELLE" K_BESITZER="$BACKUP_USER" K_RECHTE=700
-      K_NAME="Die Annahme-Stelle" K_TRAEGT="die R6-Frist des Eingangs" K_TITEL="$TITEL_KOPIE" ;;
+      K_NAME="The intake point" K_TRAEGT="the R6 period of the inbox" K_TITEL="$TITEL_KOPIE" ;;
     forgejo)
       K_IST="$FORGEJO_SICHERUNG" K_SOLL="$FORGEJO_SICHERUNG_QUELLE" K_BESITZER="$FORGEJO_SICHERUNG_BESITZER" K_RECHTE=755
-      K_NAME="Die Forgejo-Sicherung" K_TRAEGT="die Frist des Forgejo-Sicherungs-Ordners" K_TITEL="$TITEL_KOPIE_FORGEJO" ;;
+      K_NAME="The Forgejo backup" K_TRAEGT="the period of the Forgejo backup folder" K_TITEL="$TITEL_KOPIE_FORGEJO" ;;
     *) return 1 ;;
   esac
 }
@@ -160,11 +160,11 @@ pruefe_kopie() {
   KOPIE_DIFF=""
   local soll ist besitzer rechte
   if [ ! -f "$K_SOLL" ]; then
-    KOPIE_BEFUND="Im Checkout fehlt \`$K_SOLL\` — womit verglichen werden soll, ist nicht da. Der Checkout ist nicht auf \`main\`, oder die Datei wurde im Repo verschoben (dann gehört dieser Pfad hier mit geändert)."
+    KOPIE_BEFUND="\`$K_SOLL\` is missing in the checkout — what to compare against is not there. The checkout is not on \`main\`, or the file was moved in the repo (then this path belongs changed here too)."
     return 1
   fi
   if [ ! -f "$K_IST" ]; then
-    KOPIE_BEFUND="$K_NAME \`$K_IST\` fehlt ganz."
+    KOPIE_BEFUND="$K_NAME \`$K_IST\` is missing entirely."
     return 1
   fi
   soll=$(sha256sum < "$K_SOLL" | cut -d' ' -f1)
@@ -172,12 +172,12 @@ pruefe_kopie() {
   besitzer=$(stat -c '%U' "$K_IST")
   rechte=$(stat -c '%a' "$K_IST")
   if [ "$soll" != "$ist" ]; then
-    KOPIE_BEFUND="Inhalt weicht ab.\n- installiert: \`$K_IST\` sha256 \`$ist\`\n- Checkout: \`$K_SOLL\` sha256 \`$soll\`"
+    KOPIE_BEFUND="Content differs.\n- installed: \`$K_IST\` sha256 \`$ist\`\n- checkout: \`$K_SOLL\` sha256 \`$soll\`"
     KOPIE_DIFF=$(diff -u "$K_IST" "$K_SOLL" | sed -n 1,80p)
     return 1
   fi
   if [ "$besitzer" != "$K_BESITZER" ] || [ "$rechte" != "$K_RECHTE" ]; then
-    KOPIE_BEFUND="Inhalt gleich, aber Besitzer/Rechte sind \`$besitzer $rechte\` statt \`$K_BESITZER $K_RECHTE\`."
+    KOPIE_BEFUND="Content the same, but owner/mode are \`$besitzer $rechte\` instead of \`$K_BESITZER $K_RECHTE\`."
     return 1
   fi
   return 0
@@ -191,37 +191,37 @@ kopie_befund_zeigen() {
 }
 
 kopie_koerper_bauen() {
-  printf '%s\n\n' "$K_NAME auf dem Bau-Server (\`$K_IST\`) ist nicht die Fassung aus dem Repo. **Gesichert wird trotzdem** — aber nach einer Fassung, die niemand mehr liest: in dieser Datei sitzt $K_TRAEGT."
+  printf '%s\n\n' "$K_NAME on the build server (\`$K_IST\`) is not the version from the repo. **Backups still run** — but by a version nobody reads any more: this file carries $K_TRAEGT."
   kopie_befund_zeigen
   echo
   cat <<'ENDE'
 ---
 
-**Was zu tun ist:**
+**What to do:**
 
-1. Den Diff oben lesen. Meist ist die Kopie die **ältere** — die Datei wurde im Repo geändert und nie hinübergezogen (kein Deploy tut das). Dann nachziehen:
+1. Read the diff above. Usually the copy is the **older** one — the file was changed in the repo and never carried over (no deploy does that). Then carry it over:
    ```
    ssh forgejo 'sudo -n /root/Aregoland/deploy/backup-waechter.sh nachziehen'
    ```
-   Das legt beide Kopien aus dem Checkout mit ihrem Besitzer und ihren Rechten hin und vergleicht danach neu.
-2. Ist die Kopie die **neuere** (jemand hat direkt auf dem Server geändert), gehört die Änderung ins Repo — nicht zurückdrehen. Erst auf `main` bringen, dann nachziehen.
+   That lays both copies down from the checkout with their owner and mode and compares again afterwards.
+2. If the copy is the **newer** one (someone changed it directly on the server), the change belongs in the repo — do not turn it back. Bring it onto `main` first, then carry it over.
 
-Erledigt ist das, wenn `backup-waechter.sh kopie` „gleich" sagt. Bis dahin meldet der Wächter jeden Morgen wieder.
+This is done when `backup-waechter.sh kopie` says „same". Until then the watchdog reports again every morning.
 
-Technik und Hintergrund: `6 Spaces Module.md`, Abschnitt Datensicherung.
+Technology and background: `6 Spaces Module.md`, section on the data backup.
 ENDE
 }
 
 # ── Melden ───────────────────────────────────────────────────────────────────
 melde() {
   local koerper="$1" titel="${2:-$TITEL}"
-  [ -f "$MELDER" ] || { log "FEHLER: Melde-Stelle fehlt ($MELDER) — kann nicht melden"; return 1; }
-  [ -f "$GEHEIMNISSE" ] || { log "FEHLER: $GEHEIMNISSE fehlt — kein Forgejo-Zugang"; return 1; }
+  [ -f "$MELDER" ] || { log "ERROR: the report script is missing ($MELDER) — cannot report"; return 1; }
+  [ -f "$GEHEIMNISSE" ] || { log "ERROR: $GEHEIMNISSE is missing — no Forgejo access"; return 1; }
 
   # shellcheck disable=SC1090
   set -a; . "$GEHEIMNISSE"; set +a
   [ -n "${FORGEJO_TOKEN:-}" ] && [ -n "${FORGEJO_BASE:-}" ] && [ -n "${FORGEJO_REPO:-}" ] \
-    || { log "FEHLER: FORGEJO_BASE/REPO/TOKEN unvollständig"; return 1; }
+    || { log "ERROR: FORGEJO_BASE/REPO/TOKEN incomplete"; return 1; }
 
   export REPO_API="${FORGEJO_BASE%/}/api/v1/repos/${FORGEJO_REPO}/issues"
   export FORGEJO_TOKEN
@@ -233,21 +233,21 @@ print(json.dumps({"title": os.environ["TITEL"], "body": os.environ["KOERPER"]}))
 PYEOF
 
   if python3 "$MELDER" "$datei"; then
-    log "gemeldet (oder an eine offene Meldung angehängt)"
+    log "reported (or attached to an open report)"
     rm -f "$datei"; return 0
   fi
-  log "FEHLER: Melde-Stelle lief nicht durch"
+  log "ERROR: the report script did not run through"
   rm -f "$datei"; return 1
 }
 
 koerper_bauen() {
-  printf '%b' "Der tägliche Wächter über die Datensicherung schlägt an. **Es wird gerade nicht verlässlich gesichert.**\n\n${BEFUND}"
+  printf '%b' "The daily watchdog over the data backup has gone off. **Backups are not running reliably right now.**\n\n${BEFUND}"
   cat <<'ENDE'
 ---
 
-**Was das heißt:** Der Eingang wird weiter nach 7 Tagen geleert, auch wenn nichts Neues ankommt (so muss es sein — sonst lägen Nutzerdaten unbefristet, R6). Bleibt das hier stehen, ist nach spätestens sieben Tagen **gar keine** Sicherung mehr da, nicht nur eine veraltete.
+**What this means:** the inbox is still emptied after 7 days, even when nothing new arrives (it has to be — otherwise user data would lie without a limit, R6). If this stays standing, after seven days at the latest there is **no** backup left at all, not just an outdated one.
 
-**Wo nachsehen:**
+**Where to look:**
 
 ```
 ssh aregoland '/root/Aregoland/deploy/backup-secrets.sh pruefen; tail -20 /root/backups/backup.log'
@@ -256,11 +256,11 @@ ssh forgejo   'sudo -n -u aregoland-backup /home/aregoland-backup/backup-annehme
 ssh forgejo   'sudo -n tail -20 /home/aregoland-backup/annahme.log'
 ```
 
-Häufigste Ursachen: der Sende-Lauf auf dem App-Server kommt nicht durch (Netz, Schlüssel, Zertifikat), oder sein Cron-Eintrag ist weg — genau das war Deckblatt 1095.
+Most common causes: the sending run on the app server does not get through (network, key, certificate), or its cron entry is gone — exactly that was cover sheet 1095.
 
-**Nicht tun:** die 7-Tage-Löschung verlängern, um „den letzten guten Stand zu retten". Das wäre der R6-Bruch. Die Antwort auf einen leeren Eingang ist diese Meldung, nicht eine längere Aufbewahrung.
+**Do not:** extend the 7-day deletion to „save the last good state". That would be the R6 breach. The answer to an empty inbox is this report, not a longer retention.
 
-Technik und Hintergrund: `6 Spaces Module.md`, Abschnitt Datensicherung.
+Technology and background: `6 Spaces Module.md`, section on the data backup.
 ENDE
 }
 
@@ -270,17 +270,17 @@ case "${1:-wachen}" in
     # Meldung nicht hinausging — ein gemeldeter Befund ist ein erledigter Lauf.
     rc=0
     if pruefe_beide; then
-      log "Sicherung in Ordnung"
+      log "backup in order"
     else
-      log "Befund: Sicherungslage nicht in Ordnung — melde"
+      log "finding: the backup state is not in order — reporting"
       melde "$(koerper_bauen)" || rc=1
     fi
     for k in $KOPIEN; do
       kopie_waehlen "$k"
       if pruefe_kopie; then
-        log "$K_NAME gleich dem Checkout"
+        log "$K_NAME same as the checkout"
       else
-        log "Befund: $K_NAME weicht vom Checkout ab — melde"
+        log "finding: $K_NAME differs from the checkout — reporting"
         melde "$(kopie_koerper_bauen)" "$K_TITEL" || rc=1
       fi
     done
@@ -288,16 +288,16 @@ case "${1:-wachen}" in
     ;;
   probe)
     if pruefe_beide; then
-      echo "Sicherung in Ordnung — es gäbe nichts zu melden"
+      echo "backup in order — there would be nothing to report"
     else
-      echo "WÜRDE MELDEN. Befund:"; printf '%b\n' "$BEFUND"
+      echo "WOULD REPORT. Finding:"; printf '%b\n' "$BEFUND"
     fi
     for k in $KOPIEN; do
       kopie_waehlen "$k"
       if pruefe_kopie; then
-        echo "$K_NAME gleich dem Checkout"
+        echo "$K_NAME same as the checkout"
       else
-        echo "WÜRDE MELDEN ($K_TITEL):"; kopie_befund_zeigen
+        echo "WOULD REPORT ($K_TITEL):"; kopie_befund_zeigen
       fi
     done
     ;;
@@ -305,7 +305,7 @@ case "${1:-wachen}" in
     rc=0
     for k in $KOPIEN; do
       kopie_waehlen "$k"
-      if pruefe_kopie; then echo "gleich: $K_IST = $K_SOLL"; else kopie_befund_zeigen; rc=1; fi
+      if pruefe_kopie; then echo "same: $K_IST = $K_SOLL"; else kopie_befund_zeigen; rc=1; fi
     done
     exit "$rc"
     ;;
@@ -317,12 +317,12 @@ case "${1:-wachen}" in
     for k in $KOPIEN; do
       kopie_waehlen "$k"
       pruefe_kopie && continue
-      [ -f "$K_SOLL" ] || { log "FEHLER: $K_SOLL fehlt"; rc=1; continue; }
-      gruppe=$(id -gn "$K_BESITZER") || { log "FEHLER: Benutzer $K_BESITZER fehlt"; rc=1; continue; }
+      [ -f "$K_SOLL" ] || { log "ERROR: $K_SOLL is missing"; rc=1; continue; }
+      gruppe=$(id -gn "$K_BESITZER") || { log "ERROR: user $K_BESITZER is missing"; rc=1; continue; }
       if ! { install -o "$K_BESITZER" -g "$gruppe" -m "$K_RECHTE" "$K_SOLL" "$K_IST.neu" && mv -f "$K_IST.neu" "$K_IST"; }; then
-        log "FEHLER: Nachziehen gescheitert ($K_IST)"; rc=1; continue
+        log "ERROR: carrying over failed ($K_IST)"; rc=1; continue
       fi
-      if pruefe_kopie; then log "nachgezogen — $K_NAME gleich dem Checkout"; else kopie_befund_zeigen; rc=1; fi
+      if pruefe_kopie; then log "carried over — $K_NAME same as the checkout"; else kopie_befund_zeigen; rc=1; fi
     done
     exit "$rc"
     ;;
@@ -330,12 +330,12 @@ case "${1:-wachen}" in
     # Nachweis, dass der Melde-Weg wirklich trägt (S7). Eigener, ebenfalls
     # fester Titel, damit die Probe keine echte Meldung überschreibt oder
     # unterdrückt.
-    TITEL="[Sicherung-Failure] Probelauf des Sicherungs-Wächters"
-    melde "Dies ist ein **Probelauf** (\`backup-waechter.sh melde-test\`), kein echter Ausfall.
+    TITEL="[Backup-Failure] Probe run of the backup watchdog"
+    melde "This is a **probe run** (\`backup-waechter.sh melde-test\`), not a real outage.
 
-Er weist nach, dass der Weg vom Wächter bis in die Kommandozentrale trägt: Forgejo-Issue mit \`[…-Failure]\`-Titel → KZ-Poller → Aufgabe \`Fehler #…\` an den Developer.
+It proves that the path from the watchdog into CC holds: Forgejo issue with a \`[…-Failure]\` title → CC poller → task \`Fehler #…\` to the Developer.
 
-Diese Aufgabe kann geschlossen werden, sobald sie angekommen ist."
+This task can be closed as soon as it has arrived."
     ;;
   einrichten)
     selbst="$(readlink -f "$0")"
@@ -344,9 +344,9 @@ Diese Aufgabe kann geschlossen werden, sobald sie angekommen ist."
     mkdir -p /root/backups
     bestand="$(crontab -l 2>/dev/null | grep -v 'backup-waechter.sh')"
     printf '%s\n%s\n' "$bestand" "$zeile" | grep -v '^$' | crontab -
-    log "Cron gesetzt: $zeile"
+    log "cron set: $zeile"
     crontab -l | grep backup-waechter
     ;;
   *)
-    echo "Befehle: wachen | probe | kopie | nachziehen | melde-test | einrichten"; exit 1 ;;
+    echo "Commands: wachen | probe | kopie | nachziehen | melde-test | einrichten"; exit 1 ;;
 esac

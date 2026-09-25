@@ -330,8 +330,8 @@ cmd_lauf() {
     log "Ein Bau läuft gerade (${BUILD_LOCK}) — nichts angefasst, der nächste Lauf holt es nach."
     exit 0
   fi
-  { echo "[build-lock] Halter: build-cache-prune.sh, seit $(date -Is), pid $$"
-    echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."
+  { echo "[build-lock] Holder: build-cache-prune.sh, since $(date -Is), pid $$"
+    echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. If the grab succeeds, the lock is free — whatever stands here and however old the lock file is. Never delete the lock file."
   } > /root/.aregoland-build.owner 2>/dev/null
 
   log "Platz vorher: $(platz)"

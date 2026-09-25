@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
-"""Guard: every text that lands in a Forgejo ticket is written with real umlauts.
+"""Guard: every text that lands in a Forgejo ticket is English.
 
-WHY: a report ticket becomes an AL task and is read by humans, so it is proper
-German — "Geräte-Abgleich", not "Geraete-Abgleich". The posting path carries
-umlauts fine (json.dumps escapes them to \\uXXXX, Forgejo decodes them); the
-transliteration only ever came from our own source text, and it crept in
-unnoticed at several report sites at once.
+WHY: nobody reads Forgejo but people who read code, and they read English
+(cover sheet 2036, Aras in 2035a). A report ticket becomes a CC task, so the
+rule for everything we read among ourselves holds for it too. Until 2036 this
+guard held the opposite — real umlauts in German ticket text — which is why it
+already knows every report site.
 
-HOW IT DECIDES without firing on legitimate spellings: a naive ae/oe/ue scan
-would flag "manuell", "neue", "Bauen", "Messwerte". So a word only counts as
-transliterated when its umlaut form (ae→ä, oe→ö, ue→ü, ss→ß, any combination)
-is a word we spell that way somewhere else in the repo, AND the word itself is
-not used as-is in the German UI texts (de.json), which are proper German by
-definition. "Geraete" → "Geräte" exists → red. "manuell" → "manüll" does not →
-quiet. "muss" → "muß" might exist in some old file, but "muss" stands in de.json
-→ quiet.
+HOW IT DECIDES: a word in the prose of a ticket text counts as German when it
+carries an umlaut or ß, when it is one of the German function words below
+(none of them an English word), or when it is a transliteration of a German
+word we spell with an umlaut elsewhere in the repo ("Waechter" → "Wächter")
+and does not stand in the German UI texts (de.json) as it is.
 
-WHAT IS SCANNED: only ticket text — titles, bodies, comments. Code comments and
-log lines in the same files are out of scope. Markdown code (`…`, ```…```) is
-skipped too: commands and identifiers stay as they are ("backup-secrets.sh
-pruefen").
+WHAT IS SCANNED: only ticket text — titles, bodies, comments. Code comments
+and log lines in the same files are out of scope, and so are regular
+expressions: they read what other programs print. Markdown code (`…`, ```…```)
+is skipped too — a quoted log tail or a command stays as it is.
 
 NO SILENT GAPS: every tracked file that calls report-failure.py must be covered
 here, and every selector must still find its text. A new report site or a
@@ -57,7 +54,7 @@ NOT_REPORT_SITES = {
     "tests/report-failure-befund.smoke.mjs",
     "tests/report-failure-outdated.smoke.mjs",
     "tests/ssh-flut-waechter-selftest.py",
-    "tests/report-texts-umlaut-selftest.py",
+    "tests/report-texts-english-selftest.py",
 }
 
 failures = []
@@ -115,9 +112,15 @@ def strings_in(node):
     docstrings = {id(n.body[0].value) for n in ast.walk(node)
                   if isinstance(n, (ast.FunctionDef, ast.Module)) and n.body
                   and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    # Patterns read what other programs print — they are code, not ticket text.
+    patterns = {id(a) for n in ast.walk(node)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "re"
+                for arg in n.args[:1] for a in ast.walk(arg)}
     found = [n for n in ast.walk(node)
              if isinstance(n, ast.Constant) and isinstance(n.value, str)
-             and id(n) not in docstrings and not IDENTIFIER.match(n.value)]
+             and id(n) not in docstrings and id(n) not in patterns
+             and not IDENTIFIER.match(n.value)]
     found.sort(key=lambda n: (n.lineno, n.col_offset))
     return "\n".join(n.value for n in found)
 
@@ -128,6 +131,8 @@ def workflow_payloads(rel):
     for m in re.finditer(r"python3 - > /tmp/issue\.json <<'PYEOF'\n(.*?)\n[ \t]*PYEOF\n", src, re.S):
         texts.append(strings_in(ast.parse(textwrap.dedent(m.group(1)))))
     for m in re.finditer(r"cat > /tmp/issue\.json <<JSON\n(.*?)\n[ \t]*JSON\n", src, re.S):
+        texts.append(m.group(1))
+    for m in re.finditer(r"printf '%s' '(\{[^\n]*\})' > /tmp/issue\.json", src):
         texts.append(m.group(1))
     return texts
 
@@ -184,7 +189,11 @@ def shell_selectors(rel):
 
 # Script report sites: which parts of the file are ticket text.
 SCRIPTS = {
-    ".forgejo/scripts/report-failure.py": dict(assigned=("kommentar",)),
+    ".forgejo/scripts/report-failure.py": dict(
+        functions=("rote_pruefungen", "_phase2", "befund_feld", "main"),
+        constants=("NUR_PHASE",), assigned=("kommentar", "kopf")),
+    ".forgejo/scripts/nachbau-waechter.py": dict(
+        functions=("liste", "text"), constants=("TITEL",)),
     ".forgejo/scripts/deploy-watchdog.py": dict(
         functions=("text_bauen", "messung_text", "grund_text", "ursache_finden", "ursache_ermitteln",
                    "anhang_text", "deckung_urteil", "deckung_text",
@@ -224,7 +233,19 @@ def spellings(word):
     return out
 
 
-def transliterated(text, proper, ui):
+# German function words that are not English words. „die", „was", „war",
+# „hat", „an", „in", „so", „also" and the like are left out on purpose.
+GERMAN_WORDS = frozenset("""
+aber alle alles auch auf aus bei beim bereits bitte bleibt dann darf das dass
+dem den der des diese diesem diesen dieser dieses doch dort durch ein eine
+einem einen einer eines erst fehlgeschlagen fuer gegen geht gibt hier ist
+jetzt kann kein keine keinen keiner liegt laeuft lief mehr mit muss nach nicht
+nichts noch nur oder ohne schon seit sich sind soll steht ueber und uns unter
+vom von vor warum weil weiter wenn werden wie wieder wird wurde zum zur zwischen
+""".split())
+
+
+def german(text, proper, ui):
     bad = set()
     words = []
     for token in TOKEN.findall(prose(text)):
@@ -232,9 +253,11 @@ def transliterated(text, proper, ui):
         if not NAME_LIKE.search(token):
             words.extend(WORD.findall(token))
     for word in words:
-        if UMLAUT.search(word) and not any(a in word.lower() for a, _ in PAIRS):
+        lower = word.lower()
+        if UMLAUT.search(word) or lower in GERMAN_WORDS:
+            bad.add(word)
             continue
-        if word.lower() in ui:
+        if lower in ui:
             continue
         hits = sorted(s for s in spellings(word) if s in proper)
         if hits:
@@ -248,18 +271,20 @@ def main():
     check("corpus is not empty", len(proper) > 1000 and len(ui) > 1000,
           f"({len(proper)} umlaut words, {len(ui)} UI words)")
 
-    # Sanity: the rule separates at all — a known transliteration fires,
-    # legitimate spellings from these very payloads stay quiet.
-    check("rule fires on a transliteration",
-          transliterated("Geraete-Abgleich ausgefuehrt, Aenderung dafuer", proper, ui)
-          == ["Aenderung→änderung", "Geraete→geräte", "ausgefuehrt→ausgeführt", "dafuer→dafür"])
-    check("rule stays quiet on legitimate spellings",
-          transliterated("manuell neue Bauen Messwerte Regressionstest nachschauen muss "
-                         "`backup-secrets.sh pruefen`", proper, ui) == [])
+    # Sanity: the rule separates at all — German fires three ways, English
+    # from these very payloads stays quiet.
+    check("rule fires on German",
+          german("Der Lauf ist rot, Geraete-Abgleich prüfen", proper, ui)
+          == ["Der", "Geraete→geräte", "ist", "prüfen"])
+    check("rule stays quiet on English",
+          german("The deploy was stopped: the gate is red, so nothing went out. "
+                 "Please fix and push again; `backup-secrets.sh pruefen` stays.", proper, ui) == [])
 
     listed = subprocess.run(["git", "grep", "-l", "report-failure", "--", ":!node_modules"],
                             cwd=ROOT, capture_output=True, text=True).stdout.split()
-    sites = [f for f in listed if f not in NOT_REPORT_SITES]
+    # A script that only WRITES the payload a workflow posts does not name
+    # report-failure.py itself — its entry in SCRIPTS brings it in.
+    sites = sorted(set(f for f in listed if f not in NOT_REPORT_SITES) | set(SCRIPTS))
     check("report sites found", len(sites) >= 8, f"({len(sites)})")
 
     for rel in sorted(sites):
@@ -276,15 +301,15 @@ def main():
         else:
             texts, missing = [], ["an entry in SCRIPTS or SHELL (new report site?)"]
         check(f"{rel}: every ticket text located", not missing, "missing: " + ", ".join(missing))
-        bad = sorted({b for t in texts for b in transliterated(t, proper, ui)})
-        check(f"{rel}: ticket text with real umlauts ({len(texts)} text(s))", not bad,
-              "transliterated: " + ", ".join(bad))
+        bad = sorted({b for t in texts for b in german(t, proper, ui)})
+        check(f"{rel}: ticket text is English ({len(texts)} text(s))", not bad,
+              "German: " + ", ".join(bad))
 
     if failures:
-        print(f"Report-text umlaut guard RED — {len(failures)} check(s): {', '.join(failures)}",
+        print(f"Report-text English guard RED — {len(failures)} check(s): {', '.join(failures)}",
               file=sys.stderr)
         return 1
-    print("Report-text umlaut guard green.")
+    print("Report-text English guard green.")
     return 0
 
 
