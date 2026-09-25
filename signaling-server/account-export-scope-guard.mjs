@@ -70,7 +70,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
-import { EXPORT_TABELLEN, exportierendeTabellen } from './account-export.js';
+import { exportierendeTabellen, einordnungsLuecken, einordnungsBericht, EINORDNUNG_EXIT } from './account-export.js';
 import { EXPORT_FIXTURES } from './account-export-fixtures.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -96,36 +96,6 @@ function leseSchema() {
   } finally { sdb.close(); }
 }
 
-/**
- * Die drei Eintragsformen, fertig zum Einsetzen. Der `wo`-Vorschlag richtet sich
- * nach den echten Spalten der Tabelle: `sammleKontoKontext` liefert `geraete`,
- * `haeuser`, `alIds`, `erzwungeneWorte` und `anker`.
- */
-function eintragsVorschlag(tabelle, spalten) {
-  const hat = (c) => spalten.includes(c);
-  const wo = hat('device_id') ? `wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),`
-    : hat('space_id') ? `wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),`
-    : hat('al_id') ? `wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),`
-    : `wo: (ctx) => ({ sql: inListe('<spalte>', ctx.geraete), params: ctx.geraete }), // Spalte selbst wählen`;
-  const liste = spalten.map((c) => `'${c}'`).join(', ');
-  return [
-    '    a) Sie gehört in die Auskunft:',
-    `       ${tabelle}: {`,
-    `         gruppe: '${tabelle}',`,
-    `         beschreibung: '<ein Satz, mind. 20 Zeichen: was hier über den Menschen steht>',`,
-    `         ${wo}`,
-    `         spalten: [${liste}],`,
-    '         weggelassen: {},',
-    '       },',
-    '',
-    '    b) Nur als Kategorie nennen (der Sperren-Fall):',
-    `       ${tabelle}: { nur_kategorie: '<Grund>' },`,
-    '',
-    '    c) Gar nicht in den Export:',
-    `       ${tabelle}: { nicht_im_export: '<Grund: warum steht hier nichts über einen Menschen>' },`,
-  ];
-}
-
 let fehlgeschlagen = false;
 let child = null;
 const kindAusgabe = [];
@@ -147,6 +117,10 @@ try {
   const frist = Date.now() + 20000;
   let bereit = false;
   while (Date.now() < frist) {
+    // Endet der Server mit EINORDNUNG_EXIT, hat er das Schema fertig gebaut und
+    // den Start verweigert, weil etwas nicht eingeordnet ist (2458). Dann steht
+    // das Schema vollständig in der Datei; die Liste unten nennt die Lücken.
+    if (kindEnde?.code === EINORDNUNG_EXIT) break;
     if (kindEnde) throw new Error(`Server beim Start beendet (code=${kindEnde.code}, signal=${kindEnde.signal})`);
     try {
       const r = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(1000) });
@@ -154,7 +128,7 @@ try {
     } catch {}
     await new Promise((r) => setTimeout(r, 50));
   }
-  if (!bereit) throw new Error('Server ist nicht hochgekommen — das Schema konnte nicht gelesen werden.');
+  if (!bereit && kindEnde?.code !== EINORDNUNG_EXIT) throw new Error('Server ist nicht hochgekommen — das Schema konnte nicht gelesen werden.');
 
   // 2) Warten, bis das Schema STEHT: zwei GLEICHE, nicht leere Lesungen
   //    hintereinander. Nicht Vorsicht um ihrer selbst willen — ohne das hängt
@@ -183,78 +157,9 @@ try {
   }
 
   // ── Alle Lücken sammeln, keine wirft ────────────────────────────────────
-  const luecken = [];
+  // Die Einordnungs-Rechnung ist dieselbe wie beim Server-Start (account-export.js).
   const echteTabellen = schema.tabellen;
-
-  for (const t of echteTabellen) {
-    if (t in EXPORT_TABELLEN) continue;
-    const s = schema.spalten[t] ?? [];
-    luecken.push([
-      `Tabelle \`${t}\` steht in der Datenbank, aber nicht in EXPORT_TABELLEN`,
-      '    (signaling-server/account-export.js).',
-      '',
-      `    Ihre echten Spalten: ${s.join(', ') || '(keine)'}`,
-      '',
-      '    Trag EINE der drei Formen ein:',
-      '',
-      ...eintragsVorschlag(t, s),
-    ].join('\n'));
-  }
-
-  for (const t of Object.keys(EXPORT_TABELLEN)) {
-    if (echteTabellen.includes(t)) continue;
-    luecken.push([
-      `Tabelle \`${t}\` steht in EXPORT_TABELLEN, gibt es aber nicht`,
-      '    (Tippfehler, oder die Tabelle wurde entfernt und der Eintrag blieb stehen).',
-      '',
-      `    Nimm den Eintrag \`${t}\` aus EXPORT_TABELLEN heraus.`,
-    ].join('\n'));
-  }
-
-  for (const [tabelle, eintrag] of exportierendeTabellen()) {
-    const echt = schema.spalten[tabelle];
-    if (!echt) continue; // Tabelle gibt es gar nicht — steht schon oben.
-    const eingeordnet = [...eintrag.spalten, ...Object.keys(eintrag.weggelassen ?? {})];
-    const nichtEingeordnet = echt.filter((c) => !eingeordnet.includes(c));
-    const erfunden = eingeordnet.filter((c) => !echt.includes(c));
-    if (nichtEingeordnet.length) {
-      luecken.push([
-        `Tabelle \`${tabelle}\` exportiert, aber diese Spalten sind nicht eingeordnet:`,
-        `    ${nichtEingeordnet.join(', ')}`,
-        '',
-        '    Jede kommt entweder in `spalten` (dann steht sie in der Auskunft) oder',
-        '    in `weggelassen` mit Grund (mind. 10 Zeichen, damit die Entscheidung',
-        '    nachlesbar bleibt):',
-        '',
-        `       spalten: [..., ${nichtEingeordnet.map((c) => `'${c}'`).join(', ')}],`,
-        '       weggelassen: {',
-        ...nichtEingeordnet.map((c) => `         ${c}: '<Grund>',`),
-        '       },',
-      ].join('\n'));
-    }
-    if (erfunden.length) {
-      luecken.push([
-        `Tabelle \`${tabelle}\`: diese eingeordneten Spalten gibt es gar nicht:`,
-        `    ${erfunden.join(', ')}`,
-        '',
-        `    Echte Spalten sind: ${echt.join(', ')}`,
-        '',
-        '    Nimm sie aus `spalten`/`weggelassen` heraus oder korrigier den Namen.',
-      ].join('\n'));
-    }
-    const ohneGrund = Object.entries(eintrag.weggelassen ?? {})
-      .filter(([, grund]) => typeof grund !== 'string' || grund.trim().length < 10)
-      .map(([sp]) => sp);
-    if (ohneGrund.length) {
-      luecken.push([
-        `Tabelle \`${tabelle}\`: diese weggelassenen Spalten nennen keinen Grund:`,
-        `    ${ohneGrund.join(', ')}`,
-        '',
-        '    Ein leeres Feld wäre eine Entscheidung, die niemand mehr nachlesen kann.',
-        '    Schreib je Spalte einen Satz (mind. 10 Zeichen), warum sie draussen bleibt.',
-      ].join('\n'));
-    }
-  }
+  const luecken = einordnungsLuecken(schema);
 
   // ── Fixture je exportierender Tabelle: ist eine hinterlegt? ──────────────
   // NUR die Anwesenheit, und das mit Absicht hier: es ist eine statische Frage,
@@ -303,17 +208,7 @@ try {
 
   if (luecken.length) {
     fehlgeschlagen = true;
-    const strich = '─'.repeat(72);
-    console.error(`\n${strich}`);
-    console.error(` EXPORT-EINORDNUNG UNVOLLSTÄNDIG — ${luecken.length} `
-      + `${luecken.length === 1 ? 'Lücke' : 'Lücken'}`);
-    console.error(strich);
-    console.error('\nJede Tabelle und jede Spalte der Datenbank muss in EXPORT_TABELLEN');
-    console.error('(signaling-server/account-export.js) eingeordnet sein: gehört sie in die');
-    console.error('Art.-15-Auskunft des Menschen oder nicht? Hier steht ALLES, was heute fehlt —');
-    console.error('trag es in EINEM Zug nach, dann ist der Lauf grün.\n');
-    luecken.forEach((l, i) => console.error(`[${i + 1}] ${l}\n`));
-    console.error(strich);
+    console.error(einordnungsBericht(luecken));
   } else {
     console.log(`Export-Einordnung vollständig: ${echteTabellen.length} Tabellen geprüft, `
       + `${exportierend.length} davon exportierend, ${spaltenZahl} Spalten eingeordnet, `

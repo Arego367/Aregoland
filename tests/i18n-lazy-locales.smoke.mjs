@@ -9,9 +9,9 @@
 //     ein paar hundert Kilobyte schwerer. So war der Zustand vorher — 27
 //     Sprachen, ~13,5 MB Vorab-Ladung, und der Bau brach reihenweise an der
 //     Vorrats-Grenze des Service Workers ab.
-//   * Die erzeugte Liste passt zum Ordner. Sie entsteht beim Bauen; wer eine
-//     Sprachdatei hinzufügt und nicht baut, committet eine Liste, in der die
-//     neue Sprache fehlt — sie wäre in der App schlicht nicht da.
+//   * Die erzeugte Liste kennt jede Sprache im Ordner und gibt ihre echte Größe
+//     an — sonst wäre eine Sprache in der App schlicht nicht da, oder die
+//     Sprachwahl nennte eine geratene Zahl.
 //   * Die Vervollständigung beim Bauen. Ohne sie stünden rund 800 rohe
 //     Schlüsselnamen je Sprache auf dem Schirm (es gibt keine Rückfall-Sprache
 //     mehr), und die Sprachausgabe läse sie vor (R5).
@@ -20,27 +20,22 @@
 //   * Die Sprach-Stücke bleiben aus dem Vorrat des Service Workers draußen.
 //     Ohne die Ausnahme lägen wieder alle 27 vorab auf dem Gerät.
 //
-// WER SPRACHDATEIEN ANFASST, erzeugt die Liste NACH dem Rebase neu — nicht
-// vorher. Die Liste ist eine erzeugte Datei: ändert ein zweites Deckblatt einen
-// Text und erzeugt die Liste nicht mit, hat euer Commit als einziger eine
-// Fassung davon, und der Rebase nimmt eure — ohne Konflikt, ohne ein Wort. Die
-// fremde Textänderung bleibt in der Sprachdatei stehen, ihre Größe verschwindet
-// aus der Liste, und rot wird erst der nächste Gate-Lauf. Gemessen am
-// 07.09.2026: 1714v hat die Liste ordentlich neu erzeugt, nur eben gegen eine
-// `de.json` ohne die zwei Werte aus 1726 (`cf34d95d`) — danach wichen 11 der 27
-// Sprachen um 255/256 Byte ab, dieser Lauf 5 von 5 rot. Nach dem Neuerzeugen
-// gegen denselben Baum: 5 von 5 grün (gemessen gegen `b3c2d140`).
+// Die Liste ist nicht eingecheckt (2458): dieser Lauf rechnet sie selbst mit
+// derselben Rechnung wie der Bau (`scripts/gen-locales.ts`) und prüft dann das
+// Erzeugnis.
 //
 // Läuft als:  npx tsx tests/i18n-lazy-locales.smoke.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 
-import { completeLocale, GZIP_SIZE_TOLERANCE } from "../src/i18n/locale-complete.ts";
+import { completeLocale } from "../src/i18n/locale-complete.ts";
 import { BOOT_STRINGS } from "../src/i18n/boot-strings.ts";
-import { LOCALE_INFOS, LOCALE_LOADERS } from "../src/i18n/locales.generated.ts";
+import { schreiben as schreibeLocalesListe } from "../scripts/gen-locales.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
+schreibeLocalesListe(root);
+const { LOCALE_INFOS, LOCALE_LOADERS } = await import("../src/i18n/locales.generated.ts");
 const localesDir = path.join(root, "src/i18n/locales");
 
 let pass = 0, fail = 0;
@@ -100,53 +95,20 @@ ok(JSON.stringify(angeboten) === JSON.stringify(codes),
 
 // Die Größen müssen zur vervollständigten Datei passen — sie stehen später in
 // der Sprachwahl („so viel wird geladen"), eine geratene Zahl wäre eine Lüge.
-//
-// Zwei verschiedene Vergleiche, weil es zwei verschiedene Arten Zahl sind:
-//
-//   * `bytes` ist eine Eigenschaft des Textes. Sie fällt auf jeder Maschine
-//     gleich aus, also wird sie BYTE-GENAU verglichen. Hieran hängt die
-//     eigentliche Zusicherung: ändert jemand einen Text und baut nicht neu,
-//     ändert sich `bytes` und dieser Vergleich schlägt an.
-//   * `gzipBytes` ist eine MESSUNG dieser Maschine. Dieselben Bytes durch
-//     `gzipSync` ergeben je nach zlib-Bau eine andere Länge (Node 22 gegen
-//     Node 24: 0,17–0,62 % über die 27 Sprachen). Byte-genau verglichen prüfte
-//     die Zeile also nicht den Code, sondern welcher Rechner die Liste zuletzt
-//     erzeugt hat — eine Vorbedingung, die in der App niemand steuert.
-//
-// Genau so lag der Deploy fest (Fehler #96, Deckblatt 1451): die Liste war auf
-// einem Agenten-Rechner entstanden, geprüft wurde auf dem Bau-Server, kein Text
-// hatte sich geändert — und alle 27 Zahlen galten als falsch. Die Spanne steht
-// in locale-complete.ts, damit der Bau (vite.config.ts) und diese Prüfung
-// dieselbe benutzen.
+// Nachgerechnet wird unabhängig von der Rechnung in gen-locales.ts; beide
+// messen auf dieser Maschine, also byte-genau.
 const quelle = sprachdatei("de");
 let groessenAbweichungen = 0;
 for (const info of LOCALE_INFOS) {
   const merged = info.code === "de" ? quelle : completeLocale(quelle, sprachdatei(info.code)).merged;
   const text = Buffer.from(JSON.stringify(merged), "utf-8");
   const gzip = gzipSync(text).byteLength;
-  const gzipAbweichung = Math.abs(info.gzipBytes - gzip) / gzip;
-  if (info.bytes !== text.byteLength || gzipAbweichung > GZIP_SIZE_TOLERANCE) {
+  if (info.bytes !== text.byteLength || info.gzipBytes !== gzip) {
     groessenAbweichungen++;
-    const zusatz = gzipAbweichung > GZIP_SIZE_TOLERANCE
-      ? ` (gzip ${(gzipAbweichung * 100).toFixed(2)} % ab, erlaubt ${(GZIP_SIZE_TOLERANCE * 100).toFixed(0)} %)`
-      : " (nur die bytes weichen ab — die Bau-Liste ist veraltet: `npx vite build`)";
-    console.error(
-      `     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzip}` + zusatz,
-    );
+    console.error(`     ! ${info.code}: ${info.bytes}/${info.gzipBytes} statt ${text.byteLength}/${gzip}`);
   }
 }
-if (groessenAbweichungen > 0) {
-  // Die Reparatur dazuschreiben, nicht nur die Zahlen. Wer diesen Lauf rot
-  // sieht, sieht ihn fast immer am Gate — und dort kostet er alle. Ohne diese
-  // zwei Zeilen ist das Nächste, was er tut, ein voller `vite build` (eine
-  // Minute, kann an jeder unbeteiligten Stelle scheitern) oder das Suchen nach
-  // dem Deckblatt, auf dem schon einmal stand, was zu tun ist.
-  console.error("     Reparatur: npx tsx scripts/gen-locales.ts   (danach src/i18n/locales.generated.ts mit committen)");
-  console.error("     Ursache ist meist NICHT vergessenes Bauen, sondern der Rebase:");
-  console.error("     zwei Deckblätter ändern de.json, beide bauen — und das Zusammenführen");
-  console.error("     nimmt EINE der beiden erzeugten Listen, ohne Konflikt und ohne ein Wort.");
-}
-ok(groessenAbweichungen === 0, "die angegebenen Größen sind die echten (Bau-Liste nicht veraltet)");
+ok(groessenAbweichungen === 0, "die angegebenen Größen sind die echten (bytes und gzip)");
 
 // Und der Lader lädt wirklich etwas.
 const geladen = (await LOCALE_LOADERS.it()).default;

@@ -1,36 +1,15 @@
 /**
  * Der eingebettete Bedienungs-Index (`src/app/data/bedienung-index.generated.ts`)
- * — als eigenes Modul, nicht als Innenleben des Vite-Plugins.
+ * — als eigenes Modul, nicht als Innenleben des Vite-Plugins: der Bau
+ * (`buildStart`) und `pnpm generate` rufen dieselbe Rechnung.
  *
- * WOFÜR DIE TRENNUNG — derselbe Grund wie bei `scripts/gen-locales.ts`, und
- * derselbe Satz: zwei Fassungen derselben Rechnung laufen auseinander, und dann
- * gilt keine. Bis hierher stand sie nur in `vite.config.ts` und lief allein beim
- * Bauen. Damit war die einzige Art, einen veralteten Index zu reparieren, ein
- * voller `vite build` — und jede Stelle, die ihn NACHBESSERN will (der Riegel
- * nach dem Rebase in AL, der Bedienungs-Spiegel `syncBedienungToApp`), müsste
- * die Rechnung nachbauen.
+ * Die Datei ist NICHT eingecheckt (Deckblatt 2458). Sie wird aus
+ * `public/bedienung/*.md` gerechnet, und die liegen im App-Repo — was der
+ * Bau-Server nicht hat, ist nur die KZ-Doku, aus der `scripts/sync-bedienung.mjs`
+ * die Kapitel spiegelt; die Kapitel selbst bleiben darum eingecheckt. Der Index
+ * dagegen konnte nur veralten (Fehler 1761: gespiegelt, nicht gebaut).
  *
- * WARUM DER INDEX VERALTET — zwei Wege, und der zweite trifft ihn HÄRTER als
- * die Sprach-Liste:
- *
- *   1. Jemand ändert ein Kapitel und baut nicht. Beim Bedienungs-Spiegel ist
- *      das der Regelfall statt der Ausnahme: `syncBedienungToApp` committet
- *      ausdrücklich nur `public/bedienung` und lässt den Index stehen
- *      (gemessen am 07.09.2026: `d80957b4` hat genau das getan, danach war
- *      `tests/bedienung-index-aktuell.smoke.mjs` auf `origin/main` rot).
- *   2. ZWEI Deckblätter ändern ein Kapitel. Beide bauen, beide committen den
- *      Index — und der Rebase nimmt EINE der beiden Fassungen, ohne Konflikt
- *      und ohne ein Wort, weil aus git-Sicht nur eine Seite die Datei angefasst
- *      hat. Gegen diesen Weg hilft KEINE Sorgfalt vor dem Abschließen; nur eine
- *      Prüfung NACH dem Rebase fängt ihn (Deckblatt 1737).
- *
- * Und er ist stärker ausgesetzt als die Sprach-Liste: der Index bettet den
- * GANZEN Text jedes Kapitels ein (die Suche soll ohne Nachladen gehen), jede
- * inhaltliche Änderung an einem `.md` macht ihn also stale — bei den Sprachen
- * zählt nur die Größe.
- *
- * Läuft als:  npx tsx scripts/gen-bedienung-index.ts           (schreibt)
- *              npx tsx scripts/gen-bedienung-index.ts --check   (prüft nur)
+ * Läuft als:  npx tsx scripts/gen-bedienung-index.ts   (oder `pnpm generate`)
  */
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -38,9 +17,6 @@ import { fileURLToPath } from 'node:url';
 
 export const OUT_REL = 'src/app/data/bedienung-index.generated.ts';
 export const KAPITEL_REL = 'public/bedienung';
-
-/** Der Befehl, der einen veralteten Index repariert — steht in jeder Fehlermeldung. */
-export const FIX_BEFEHL = 'npx tsx scripts/gen-bedienung-index.ts';
 
 export interface BedienungEintrag {
   file: string;
@@ -105,34 +81,10 @@ export function schreiben(projectDir: string): boolean {
   return true;
 }
 
-/**
- * Prüft, ohne zu schreiben: passt der eingecheckte Index zu den Kapiteln?
- */
-export function pruefen(projectDir: string): { ok: boolean; grund?: string } {
-  const code = bauen(projectDir);
-  if (code === null) return { ok: true };
-  const outFile = path.resolve(projectDir, OUT_REL);
-  if (!existsSync(outFile)) return { ok: false, grund: `${OUT_REL} fehlt ganz` };
-  return readFileSync(outFile, 'utf-8') === code
-    ? { ok: true }
-    : { ok: false, grund: `${OUT_REL} passt nicht zu ${KAPITEL_REL}/*.md` };
-}
-
-// Direkt aufgerufen? Dann schreiben bzw. prüfen.
+// Direkt aufgerufen? Dann schreiben.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const projectDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  if (process.argv.includes('--check')) {
-    const { ok, grund } = pruefen(projectDir);
-    if (ok) {
-      console.log(`OK: ${OUT_REL} passt zu den Kapiteln.`);
-    } else {
-      console.error(`FEHLER: ${grund}.`);
-      console.error(`Reparatur: ${FIX_BEFEHL}  (danach die Datei mit committen)`);
-      process.exit(1);
-    }
-  } else {
-    console.log(schreiben(projectDir)
-      ? `${OUT_REL} neu geschrieben.`
-      : `${OUT_REL} stand schon richtig da.`);
-  }
+  console.log(schreiben(projectDir)
+    ? `${OUT_REL} neu geschrieben.`
+    : `${OUT_REL} stand schon richtig da.`);
 }

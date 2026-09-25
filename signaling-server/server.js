@@ -150,7 +150,7 @@ import {
 } from './eudi-guard.js';
 // 1142n: Der DSGVO-Eigen-Export. Was er ausgibt, steht dort Spalte für Spalte —
 // hier wird er nur aufgerufen. `describeAnchorColumns` wanderte mit dorthin.
-import { buildAccountExport } from './account-export.js';
+import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_EXIT } from './account-export.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1483,6 +1483,32 @@ function dropStaleCanonIndex(name, col = 'al_id') {
 }
 
 let db;
+
+/**
+ * Das Schema steht erst mit seiner Export-Einordnung (2458). Gleich nach
+ * `initDb()` wird das ECHTE Schema gegen `EXPORT_TABELLEN` gehalten: eine
+ * Tabelle oder Spalte ohne Klasse fiele still aus der Art.-15-Auskunft (R6).
+ *
+ * Ohne `INSTANCE_ID` — jeder Start aus einem Arbeitsordner, jeder Smoke, das
+ * Gate — startet der Server dann NICHT, und der Satz nennt jede Lücke samt
+ * Eintrag zum Einsetzen: wer die Spalte anlegt, erfährt es beim ersten eigenen
+ * Start. Die ausgelieferten Instanzen (`INSTANCE_ID` aus der systemd-Unit)
+ * melden es laut und laufen weiter: bis dorthin kommt eine Lücke nur am Gate
+ * vorbei, und ein Signaling, das nicht startet, nähme die Notfallhilfe mit (R3).
+ */
+function exportEinordnungAmStart() {
+  const tabellen = (db.exec(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+  )[0]?.values ?? []).map((r) => r[0]);
+  const spalten = {};
+  for (const t of tabellen) spalten[t] = (db.exec(`PRAGMA table_info("${t}")`)[0]?.values ?? []).map((r) => r[1]);
+  const luecken = einordnungsLuecken({ tabellen, spalten });
+  if (luecken.length === 0) return;
+  console.error(einordnungsBericht(luecken));
+  if (process.env.INSTANCE_ID) return;
+  console.error('Der Server startet so nicht (2458). Eingeordnet, neu starten.');
+  process.exit(EINORDNUNG_EXIT);
+}
 
 // VAPID-Schlüsselpaar für Web-Push (350a) — in initDb aus server_keys geladen
 // bzw. einmalig erzeugt. Der öffentliche Teil geht via /push/vapid-public-key
@@ -34130,6 +34156,7 @@ wss.on('connection', (ws, req) => {
 
 // ── Server starten ───────────────────────────────────────────────────────────
 await initDb();
+exportEinordnungAmStart();
 reconcileFskApprovals(); // 366ad: FSK-Freigaben aus der Hand-Liste angleichen
 backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch der Bestand
 // 1545t: … und jedes Haus mit laufendem Auftritt seine AL-H-ID-ADRESSE. Muss

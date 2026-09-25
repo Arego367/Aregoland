@@ -138,10 +138,10 @@ for (const file of readdirSync(bedienungDir).filter((f) => f.endsWith(".md"))) {
 }
 
 // … und zwar in dem, was WIRKLICH ausgeliefert wird. Die App liest nicht die
-// Dateien in public/bedienung, sondern den gebündelten Index — der wird beim
-// Bauen daraus erzeugt und ist mit-eingecheckt. Läuft er hinterher (Kapitel
-// umbenannt, Datei neu gespiegelt, Index nicht neu gezogen), findet der Verweis
-// die Überschrift im Browser nicht, obwohl sie in der Quelle steht.
+// Dateien in public/bedienung, sondern den gebündelten Index. Er ist nicht
+// eingecheckt (2458); dieser Lauf rechnet ihn mit derselben Rechnung wie der Bau.
+const { schreiben: schreibeBedienungIndex } = await import("../scripts/gen-bedienung-index.ts");
+schreibeBedienungIndex(path.resolve(import.meta.dirname, ".."));
 const bundled = new Map();
 for (const entry of (await import("../src/app/data/bedienung-index.generated.ts")).default) {
   const marks = new Set();

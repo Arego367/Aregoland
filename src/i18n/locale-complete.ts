@@ -38,35 +38,6 @@
 
 export type LocaleNode = { [key: string]: unknown };
 
-/**
- * Wie weit die gzip-Angabe einer Sprache von der Messung DIESER Maschine
- * abweichen darf, ohne als veraltet zu gelten (`locales.generated.ts`).
- *
- * Warum es diese Spanne überhaupt gibt: `bytes` ist eine Eigenschaft des
- * Textes und auf jeder Maschine dieselbe Zahl — `gzipBytes` ist es NICHT.
- * Dieselben Bytes durch `gzipSync` ergeben je nach zlib-Bau eine andere
- * Länge; gemessen zwischen Node 22 (zlib 1.3.1) und Node 24
- * (zlib 1.3.1-e00f703) liegen über die 27 Sprachen 0,17 % bis 0,62 %.
- *
- * Ein Byte-genauer Vergleich prüft damit nicht den Code, sondern welche
- * Maschine die Datei zuletzt erzeugt hat — eine Vorbedingung, die in der App
- * niemand steuert. Genau daran hing der Deploy fest: die Liste war auf einem
- * Agenten-Rechner (Node 22) entstanden, geprüft wurde auf dem Bau-Server
- * (Node 24), und alle 27 Zahlen galten als falsch, obwohl kein Text sich
- * geändert hatte.
- *
- * Die Zusicherung, um die es wirklich geht — die Zahl ist nicht geraten und
- * nicht veraltet —, hängt an `bytes`: ändert sich ein Text, ändert sich
- * `bytes` und der Byte-genaue Vergleich schlägt an. `gzipBytes` ist die
- * Anzeige daneben („so viel wird geladen"), und die darf um den Abstand
- * zweier zlib-Bauten danebenliegen.
- *
- * 2 % gegen 0,62 % gemessen — gut dreifacher Abstand, damit ein künftiger
- * Node-Sprung nicht wieder den Deploy anhält, und weit unter jedem echten
- * Inhalts-Zuwachs.
- */
-export const GZIP_SIZE_TOLERANCE = 0.02;
-
 const PLURAL_SUFFIX = /^(.+)_(?:zero|one|two|few|many|other)$/;
 
 export interface CompleteResult {

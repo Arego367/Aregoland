@@ -227,9 +227,9 @@ melde() {
   export FORGEJO_TOKEN
 
   local datei; datei=$(mktemp /tmp/sicherung-meldung-XXXXXX.json)
-  TITEL="$titel" KOERPER="$koerper" python3 - > "$datei" <<'PYEOF'
+  TITEL="$titel" BODY="$koerper" python3 - > "$datei" <<'PYEOF'
 import json, os
-print(json.dumps({"title": os.environ["TITEL"], "body": os.environ["KOERPER"]}))
+print(json.dumps({"title": os.environ["TITEL"], "body": os.environ["BODY"]}))
 PYEOF
 
   if python3 "$MELDER" "$datei"; then

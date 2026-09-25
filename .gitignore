@@ -51,3 +51,8 @@ secrets/
 # Groesse und Sekunde der Quelle passen, und fuehrt dann alten Code aus.
 __pycache__/
 *.pyc
+
+# Beim Bauen erzeugte Dateien (Deckblatt 2458). Sie entstehen aus Quellen, die
+# selbst im Repo liegen (`pnpm generate`, Vite `buildStart`); eingecheckt
+# konnten sie nur veralten.
+*.generated.ts

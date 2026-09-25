@@ -16,9 +16,9 @@
  * Weg, auf dem der EUDI-Anker hinausging. Jede neue Spalte verließ ungeprüft den
  * Server. An seiner Stelle steht `EXPORT_TABELLEN` — dort ist JEDE Tabelle der
  * Datenbank und JEDE ihrer Spalten eingeordnet. Was nicht eingeordnet ist, geht
- * auch nicht hinaus, und `account-export-scope.smoke.mjs` wird rot, sobald eine
- * Tabelle oder Spalte auftaucht, die niemand entschieden hat. Nicht verboten,
- * sondern unmöglich gemacht (S12).
+ * auch nicht hinaus — und der Server startet nicht, sobald eine Tabelle oder
+ * Spalte auftaucht, die niemand entschieden hat (`einordnungsLuecken`, 2458).
+ * Nicht verboten, sondern unmöglich gemacht (S12).
  *
  * DIE ZWEI MASSSTÄBE, nach denen hier entschieden wurde (CEO/1142n aus 1142f):
  *
@@ -100,10 +100,10 @@ function inListe(spalte, werte) {
 
 /**
  * JEDE Tabelle der Datenbank steht hier — auch die, die nichts beitragen. Genau
- * das ist der Sinn: `account-export-scope.smoke.mjs` vergleicht diese Liste gegen
- * `sqlite_master` und `PRAGMA table_info` und wird rot, sobald eine Tabelle oder
- * eine Spalte auftaucht, die hier fehlt. Wer eine Spalte hinzufügt, muss sie
- * einordnen — er kann sie nicht vergessen.
+ * das ist der Sinn: der Server hält beim Start diese Liste gegen `sqlite_master`
+ * und `PRAGMA table_info` (`einordnungsLuecken`) und startet nicht, sobald eine
+ * Tabelle oder eine Spalte auftaucht, die hier fehlt. Wer eine Spalte
+ * hinzufügt, muss sie einordnen — er kann sie nicht vergessen.
  *
  * Drei Sorten Eintrag:
  *   * `{ gruppe, spalten, weggelassen, wo }` — kommt in den Export.
@@ -644,6 +644,148 @@ export const EXPORT_TABELLEN = {
 /** Alle Tabellen, die eine echte Zeilen-Ausgabe haben (der Rest ist Kategorie/Grund). */
 export function exportierendeTabellen() {
   return Object.entries(EXPORT_TABELLEN).filter(([, e]) => Array.isArray(e?.spalten));
+}
+
+/**
+ * Die Einordnungs-Frage an einem ECHTEN Schema: welche Tabelle, welche Spalte
+ * hat keine Klasse — und welcher Eintrag hier hat kein Gegenstück (2458).
+ *
+ * Gestellt wird sie beim Server-Start, gleich nach `initDb()` (server.js): wer
+ * eine Tabelle oder Spalte anlegt, ohne sie hier einzuordnen, bekommt schon
+ * beim ersten eigenen Start den Satz dazu — nicht erst am Gate, auf einer Strecke,
+ * die alle trifft (2456b B4, sieben Mal verfehlt). Dieselbe Rechnung benutzt
+ * `account-export-scope-guard.mjs`; zwei Fassungen liefen auseinander.
+ *
+ * `schema`: `{ tabellen: string[], spalten: { [tabelle]: string[] } }`.
+ * Gibt je Lücke einen fertigen Text zurück, samt Eintrag zum Einsetzen; leer
+ * heisst vollständig.
+ */
+export function einordnungsLuecken(schema) {
+  const luecken = [];
+  const echteTabellen = schema.tabellen;
+
+  for (const t of echteTabellen) {
+    if (t in EXPORT_TABELLEN) continue;
+    const s = schema.spalten[t] ?? [];
+    luecken.push([
+      `Tabelle \`${t}\` steht in der Datenbank, aber nicht in EXPORT_TABELLEN`,
+      '    (signaling-server/account-export.js).',
+      '',
+      `    Ihre echten Spalten: ${s.join(', ') || '(keine)'}`,
+      '',
+      '    Trag EINE der drei Formen ein:',
+      '',
+      ...eintragsVorschlag(t, s),
+    ].join('\n'));
+  }
+
+  for (const t of Object.keys(EXPORT_TABELLEN)) {
+    if (echteTabellen.includes(t)) continue;
+    luecken.push([
+      `Tabelle \`${t}\` steht in EXPORT_TABELLEN, gibt es aber nicht`,
+      '    (Tippfehler, oder die Tabelle wurde entfernt und der Eintrag blieb stehen).',
+      '',
+      `    Nimm den Eintrag \`${t}\` aus EXPORT_TABELLEN heraus.`,
+    ].join('\n'));
+  }
+
+  for (const [tabelle, eintrag] of exportierendeTabellen()) {
+    const echt = schema.spalten[tabelle];
+    if (!echt) continue; // Tabelle gibt es gar nicht — steht schon oben.
+    const eingeordnet = [...eintrag.spalten, ...Object.keys(eintrag.weggelassen ?? {})];
+    const nichtEingeordnet = echt.filter((c) => !eingeordnet.includes(c));
+    const erfunden = eingeordnet.filter((c) => !echt.includes(c));
+    if (nichtEingeordnet.length) {
+      luecken.push([
+        `Tabelle \`${tabelle}\` exportiert, aber diese Spalten sind nicht eingeordnet:`,
+        `    ${nichtEingeordnet.join(', ')}`,
+        '',
+        '    Jede kommt entweder in `spalten` (dann steht sie in der Auskunft) oder',
+        '    in `weggelassen` mit Grund (mind. 10 Zeichen, damit die Entscheidung',
+        '    nachlesbar bleibt):',
+        '',
+        `       spalten: [..., ${nichtEingeordnet.map((c) => `'${c}'`).join(', ')}],`,
+        '       weggelassen: {',
+        ...nichtEingeordnet.map((c) => `         ${c}: '<Grund>',`),
+        '       },',
+      ].join('\n'));
+    }
+    if (erfunden.length) {
+      luecken.push([
+        `Tabelle \`${tabelle}\`: diese eingeordneten Spalten gibt es gar nicht:`,
+        `    ${erfunden.join(', ')}`,
+        '',
+        `    Echte Spalten sind: ${echt.join(', ')}`,
+        '',
+        '    Nimm sie aus `spalten`/`weggelassen` heraus oder korrigier den Namen.',
+      ].join('\n'));
+    }
+    const ohneGrund = Object.entries(eintrag.weggelassen ?? {})
+      .filter(([, grund]) => typeof grund !== 'string' || grund.trim().length < 10)
+      .map(([sp]) => sp);
+    if (ohneGrund.length) {
+      luecken.push([
+        `Tabelle \`${tabelle}\`: diese weggelassenen Spalten nennen keinen Grund:`,
+        `    ${ohneGrund.join(', ')}`,
+        '',
+        '    Ein leeres Feld wäre eine Entscheidung, die niemand mehr nachlesen kann.',
+        '    Schreib je Spalte einen Satz (mind. 10 Zeichen), warum sie draussen bleibt.',
+      ].join('\n'));
+    }
+  }
+  return luecken;
+}
+
+/** Womit der Server endet, wenn er wegen einer Lücke nicht startet — der Wächter erkennt es daran. */
+export const EINORDNUNG_EXIT = 78;
+
+/** Die Lücken als ein Block zum Ausgeben — derselbe Wortlaut am Start und im Wächter. */
+export function einordnungsBericht(luecken) {
+  const strich = '─'.repeat(72);
+  return [
+    '',
+    strich,
+    ` EXPORT-EINORDNUNG UNVOLLSTÄNDIG — ${luecken.length} ${luecken.length === 1 ? 'Lücke' : 'Lücken'}`,
+    strich,
+    '',
+    'Jede Tabelle und jede Spalte der Datenbank muss in EXPORT_TABELLEN',
+    '(signaling-server/account-export.js) eingeordnet sein: gehört sie in die',
+    'Art.-15-Auskunft des Menschen oder nicht? Hier steht ALLES, was heute fehlt —',
+    'trag es in EINEM Zug nach.',
+    '',
+    ...luecken.map((l, i) => `[${i + 1}] ${l}\n`),
+    strich,
+  ].join('\n');
+}
+
+/**
+ * Die drei Eintragsformen, fertig zum Einsetzen. Der `wo`-Vorschlag richtet sich
+ * nach den echten Spalten der Tabelle: `sammleKontoKontext` liefert `geraete`,
+ * `haeuser`, `alIds`, `erzwungeneWorte` und `anker`.
+ */
+function eintragsVorschlag(tabelle, spalten) {
+  const hat = (c) => spalten.includes(c);
+  const wo = hat('device_id') ? `wo: (ctx) => ({ sql: inListe('device_id', ctx.geraete), params: ctx.geraete }),`
+    : hat('space_id') ? `wo: (ctx) => ({ sql: inListe('space_id', ctx.haeuser), params: ctx.haeuser }),`
+    : hat('al_id') ? `wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),`
+    : `wo: (ctx) => ({ sql: inListe('<spalte>', ctx.geraete), params: ctx.geraete }), // Spalte selbst wählen`;
+  const liste = spalten.map((c) => `'${c}'`).join(', ');
+  return [
+    '    a) Sie gehört in die Auskunft:',
+    `       ${tabelle}: {`,
+    `         gruppe: '${tabelle}',`,
+    `         beschreibung: '<ein Satz, mind. 20 Zeichen: was hier über den Menschen steht>',`,
+    `         ${wo}`,
+    `         spalten: [${liste}],`,
+    '         weggelassen: {},',
+    '       },',
+    '',
+    '    b) Nur als Kategorie nennen (der Sperren-Fall):',
+    `       ${tabelle}: { nur_kategorie: '<Grund>' },`,
+    '',
+    '    c) Gar nicht in den Export:',
+    `       ${tabelle}: { nicht_im_export: '<Grund: warum steht hier nichts über einen Menschen>' },`,
+  ];
 }
 
 /**

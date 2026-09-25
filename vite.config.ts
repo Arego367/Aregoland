@@ -55,10 +55,9 @@ function devServerRootPlugin(): Plugin {
  * der wird mitgebündelt, damit die Suche in der Bedienungs-Hilfe ohne Nachladen
  * auskommt (~14 kleine Dateien).
  *
- * Die Rechnung steht in `scripts/gen-bedienung-index.ts`, nicht hier — derselbe
- * Grund wie bei `gen-locales` eine Ebene tiefer: sie wird von mehreren Seiten
- * gebraucht (Bau, Prüfung, Nachbesserung nach einem Rebase), und zwei Fassungen
- * derselben Rechnung laufen auseinander.
+ * Die Rechnung steht in `scripts/gen-bedienung-index.ts`, nicht hier: auch
+ * `pnpm generate` ruft sie (vor Lint und Typprüfung, die den Index importiert
+ * sehen). Die Datei ist nicht eingecheckt (2458) — sie entsteht hier.
  */
 function bedienungIndexPlugin(): Plugin {
   const bedienungDir = path.resolve(projectDir, 'public/bedienung');
@@ -103,13 +102,8 @@ function bedienungIndexPlugin(): Plugin {
 function i18nLocalesPlugin(): Plugin {
   const localesDir = path.resolve(projectDir, 'src/i18n/locales');
 
-  // Die Rechnung steht in scripts/gen-locales.ts, nicht hier. Grund: sie wird
-  // von zwei Seiten gebraucht — vom Bau (hier) und von jeder Prüfung, die
-  // wissen will, ob die eingecheckte Liste noch zu den Sprachdateien passt.
-  // Zwei Fassungen derselben Rechnung laufen auseinander, und dann gilt keine.
-  // Die Reparatur einer veralteten Liste ist damit `npx tsx scripts/gen-locales.ts`
-  // (eine Sekunde) statt eines vollen `vite build` (eine Minute, und sie kann
-  // an jeder unbeteiligten Stelle scheitern).
+  // Die Rechnung steht in scripts/gen-locales.ts, nicht hier: auch
+  // `pnpm generate` ruft sie. Die Datei ist nicht eingecheckt (2458).
   const generateManifest = () => { schreibeLocalesManifest(projectDir); };
 
   const readLocale = (code: string): LocaleNode =>
@@ -369,18 +363,6 @@ const SCREEN_CHUNKS_MODULE = path.resolve(projectDir, 'src/app/screen-chunks.ts'
 /** Eine Sprach-Datei (Card 0.30) — für den Stück-Namen und für Wächter 1. */
 const LOCALE_MODULE = /[\\/]src[\\/]i18n[\\/]locales[\\/][a-z-]+\.json$/;
 
-/**
- * Die Bibliotheken, die am Start hängen DÜRFEN — jede andere hält den Bau an.
- *
- * Die Liste ist genau der gemessene Stand (`5c5b465d`), nicht mehr: React mit
- * seinem Planer, die Symbole, die Klassen-Zusammenführung. Eine neue Bibliothek
- * braucht ohnehin eine Freigabe (P2); ob sie am Start hängen soll, ist eine
- * zweite Entscheidung, und wer sie trifft, trägt sie hier ein. Umgekehrt hält
- * auch ein Eintrag den Bau an, der gar nicht mehr am Start hängt — sonst
- * erlaubte die Liste still etwas, das niemand mehr entschieden hat.
- */
-const START_PAKETE: readonly string[] = ['clsx', 'lucide-react', 'react', 'react-dom', 'scheduler', 'tailwind-merge'];
-
 function paketVon(id: string): string | null {
   const m = /[\\/]node_modules[\\/](?:\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/])?((?:@[^\\/]+[\\/])?[^\\/?]+)/.exec(id);
   return m ? m[1].replace(/\\/g, '/') : null;
@@ -431,6 +413,16 @@ function kettenText(id: string, vorher: Map<string, string | null>): string {
   return glieder.reverse().join(' → ');
 }
 
+/** Die Bibliotheken der Start-Kette, je mit der kürzesten Kette dorthin — aus dem Graph, nicht aus einer Liste. */
+function startBibliotheken(vorher: Map<string, string | null>): Record<string, string> {
+  const aus: Record<string, string> = {};
+  for (const id of vorher.keys()) {
+    const paket = paketVon(id);
+    if (paket && !(paket in aus)) aus[paket] = kettenText(id, vorher);
+  }
+  return Object.fromEntries(Object.entries(aus).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 /**
  * Wächter 1: die Türen der Start-Kette. Jede Verletzung ist ein Bau-Fehler.
  *
@@ -441,9 +433,13 @@ function kettenText(id: string, vorher: Map<string, string | null>): string {
  *      hängt selbst am Start — das Nachladen dort ist dann wirkungslos. So fällt
  *      jede nachgeladene Tür auf, die keine eigene Liste hat: ein Tab in den
  *      Einstellungen, der Emoji-Wähler, der Code des Demo-Modus;
- *   d) eine Bibliothek hängt am Start, die nicht in `START_PAKETE` steht — oder
- *      eine dort genannte hängt nicht mehr daran;
- *   e) das Hintergrund-Stück (`BACKGROUND_ROOT`) hängt statisch am Start.
+ *   d) das Hintergrund-Stück (`BACKGROUND_ROOT`) hängt statisch am Start.
+ *
+ * WELCHE BIBLIOTHEKEN am Start hängen, ist keine Tür, sondern steht aus dem
+ * Graph gelesen in `start-last.json` (`bibliotheken`, je mit der kürzesten
+ * Kette): bis 2458 hielt eine Hand-Liste (`START_PAKETE`) den Bau an, sobald
+ * eine dazukam oder wegfiel. Eine nachgeladene Bibliothek, die statisch an den
+ * Start rutscht, fängt c); was eine neue wiegt, meldet die Summe.
  *
  * WAS ER NICHT FÄNGT, und das ist bekannt: ein eigenes nachgeladenes Stück,
  * dessen EINZIGER Aufrufer schon am Start hängt (`key-manager`, 4,8 KB;
@@ -470,7 +466,6 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
   // (1966). Ein `import()` aus ihm auf ein Start-Modul ist darum so wirkungslos
   // und so harmlos wie eines aus App.tsx — es ist keine Tür, die zufallen könnte.
   const hintergrund = collectStatic(BACKGROUND_ROOT, graph);
-  const pakete = new Set<string>();
   for (const id of start) {
     if (LOCALE_MODULE.test(id)) funde.push(`Sprache ${modulName(id)} hängt statisch am Start:\n      ${kettenText(id, vorher)}`);
     const von = (graph(id)?.dynamicImporters ?? []).filter((x) => !start.has(x) && !hintergrund.has(x));
@@ -480,21 +475,12 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
         `      ${kettenText(id, vorher)}`,
       );
     }
-    const paket = paketVon(id);
-    if (!paket) continue;
-    if (!pakete.has(paket) && !START_PAKETE.includes(paket)) {
-      funde.push(`Bibliothek ${paket} hängt am Start und steht nicht in START_PAKETE:\n      ${kettenText(id, vorher)}`);
-    }
-    pakete.add(paket);
-  }
-  for (const paket of START_PAKETE) {
-    if (!pakete.has(paket)) funde.push(`START_PAKETE nennt ${paket}, aber die Bibliothek hängt nicht mehr am Start — Eintrag streichen.`);
   }
 
-  // e) Das Hintergrund-Stück (1966) hängt nie statisch am Start — sonst läge der
+  // d) Das Hintergrund-Stück (1966) hängt nie statisch am Start — sonst läge der
   //    Empfang wieder vor dem ersten Bildschirm, und niemand sähe es.
   if (!graph(BACKGROUND_ROOT)) {
-    throw new Error(`[Start-Türen] ${modulName(BACKGROUND_ROOT)} fehlt im Modul-Graph — verschoben? Ohne das Stück prüft Tür e nichts.`);
+    throw new Error(`[Start-Türen] ${modulName(BACKGROUND_ROOT)} fehlt im Modul-Graph — verschoben? Ohne das Stück prüft Tür d nichts.`);
   }
   if (start.has(BACKGROUND_ROOT)) {
     funde.push(`Das Hintergrund-Stück hängt statisch am Start:\n      ${kettenText(BACKGROUND_ROOT, vorher)}`);
@@ -506,9 +492,8 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
       funde.map((f) => `  • ${f}`).join('\n') +
       `\n\n  Meist ist es ein statischer Import, wo ein lazy()/import() stand (Deckblatt 1059): ` +
       `die Kette nennt, wo er sitzt. Steht ein import() auf ein Modul, das ohnehin am Start ` +
-      `hängt, ist das Nachladen wirkungslos — dann statisch importieren. Eine neue Bibliothek ` +
-      `am Start wird in START_PAKETE eingetragen, nicht umgangen. Nichts davon hebt eine Zahl ` +
-      `(vite.config.ts, START_BUDGET_BYTES).`,
+      `hängt, ist das Nachladen wirkungslos — dann statisch importieren. Nichts davon hebt ` +
+      `eine Zahl (vite.config.ts, START_BUDGET_BYTES).`,
     );
   }
   return vorher;
@@ -956,6 +941,7 @@ function startPayloadGuardPlugin(): Plugin {
             dateien,
             gruppen: rechnung.gruppen,
             module: rechnung.module,
+            bibliotheken: startBibliotheken(vorher),
             // Nicht Teil der Summe vor dem ersten Bildschirm, aber Teil des
             // Downloads: das Hintergrund-Stück (1966).
             nachPaint: { bytes: nachPaintBytes, dateien: nachPaintDateien },

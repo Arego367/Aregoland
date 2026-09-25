@@ -1937,52 +1937,6 @@ SMOKE_TESTS=(
   #   (!sawCalendarMarker) throw new Error("Keine iCalendar-Datei");` switched
   #   off.
   tests/ics-parse.smoke.mjs
-  # BEDIENUNG IN DER APP AKTUELL (888e) — die Kapitel liegen als Markdown in
-  #        public/bedienung, gelesen wird aber der beim Bauen erzeugte,
-  #        git-getrackte Index (src/app/data/bedienung-index.generated.ts). Wer
-  #        ein Kapitel spiegelt und NICHT baut, committet eine App, die weiter
-  #        den alten Text ausliefert — und es sieht niemand, weil beide
-  #        Markdown-Dateien ja stimmen. Genau die Bruchart, wegen der das
-  #        Tagebuch-Kapitel die App monatelang nie erreicht hat (780). Der
-  #        Schritt davor (KZ-Doku → public/bedienung) haengt an
-  #        bedienung-tagebuch.spec.ts, der nur auf der KZ-Box laufen kann;
-  #        dieser hier deckt den zweiten Schritt und laeuft ueberall.
-  #        Gegenprobe: Kapitel-Text geaendert, nicht gebaut -> rot.
-  # Proof (1352, measured 2026-08-25): red when bedienung-index.generated.ts: a
-  #   chapter file name falsified.
-  tests/bedienung-index-aktuell.smoke.mjs
-  # ERZEUGTE DATEIEN VOLLZAEHLIG REGISTRIERT (1737) — `scripts/erzeugte-dateien.json`
-  #        ist die Liste, aus der von AUSSEN gerechnet wird: nach einem Rebase
-  #        bessert AL genau die Erzeugnisse nach, deren Eingaben von der anderen
-  #        Seite hereingekommen sind. Der Fall dahinter: aendern ZWEI Deckblaetter
-  #        dieselbe Eingabe, bauen beide und committen beide ihr Erzeugnis, nimmt
-  #        der Rebase EINE der beiden Fassungen — ohne Konflikt und ohne ein Wort,
-  #        weil aus git-Sicht nur eine Seite die Datei angefasst hat (gemessen
-  #        07.09.2026: 11 von 27 Sprachen um 255/256 Byte daneben). Eine von Hand
-  #        gepflegte Liste ist beim dritten Mal unvollstaendig, und die Luecke ist
-  #        still: das nicht eingetragene Erzeugnis wird einfach nie nachgebessert.
-  #        Der Riegel sitzt DARUM hier, wo die Dateien entstehen — AL kann diese
-  #        Frage nicht stellen, es sieht die Datei erst, wenn sie schon falsch auf
-  #        main liegt (S12).
-  #        Er prueft NUR die Vollzaehligkeit, nicht die Aktualitaet — die messen
-  #        die beiden Wachen darueber, und dass jede davon hier im Gate haengt,
-  #        prueft er mit.
-  #        Gegenprobe: eine getrackte *.generated.* ohne Eintrag -> rot (auf dem
-  #        Bau-Server gemessen, Node v22.23.2).
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): red on the wording, and
-  #   here the wording is the claim — scripts/erzeugte-dateien.json: entry
-  #   `"erzeugnis": "src/i18n/locales.generated.ts"` renamed to
-  #   `locales.generatedX.ts` (tracked generated file now unregistered) ->
-  #   FAIL 'jede eingecheckte *.generated.* steht in
-  #   scripts/erzeugte-dateien.json — nicht eingetragen:
-  #   src/i18n/locales.generated.ts'. (2373c, measured 2026-09-25 on a copy of
-  #   the gate, the real one untouched): red when tests/core-flows-gate.sh:
-  #   `tests/bedienung-index-aktuell.smoke.mjs` -> `#
-  #   tests/bedienung-index-aktuell.smoke.mjs` in SMOKE_TESTS ->
-  #   'src/app/data/bedienung-index.generated.ts: the guard
-  #   tests/bedienung-index-aktuell.smoke.mjs is in the deploy gate's
-  #   SMOKE_TESTS list'; the line deleted -> the same check.
-  tests/erzeugte-dateien-registriert.smoke.mjs
   # AL-ID-REGELN, DIE OEFFENTLICHE SEITE (1342fb) — `aregoland.eu/al-id-regeln`.
   #        Der Link, der bei Startnext unter jedem der fuenf Dankeschoens steht:
   #        wer dort klickt, hat noch kein Konto, die Hilfe IN der App erreicht
@@ -2263,7 +2217,7 @@ SMOKE_TESTS=(
   #        statischer `import de from './locales/de.json'` zieht die Sprache
   #        wieder ins Haupt-Stueck (die App laeuft ja, sie ist nur wieder
   #        Hunderte Kilobyte schwerer); die beim Bauen erzeugte Sprach-Liste
-  #        veraltet, wenn jemand eine Datei hinzufuegt ohne zu bauen (die
+  #        kennt eine Sprache nicht oder gibt ihre Groesse falsch an (die
   #        Sprache waere in der App schlicht nicht da); und faellt die
   #        Vervollstaendigung aus, stehen rund 800 rohe Schluesselnamen je
   #        Sprache auf dem Schirm, weil es keine Rueckfall-Sprache mehr gibt
@@ -2273,7 +2227,7 @@ SMOKE_TESTS=(
   #        Plugin aus vite.config.ts entfernt, Zahlform-Gruppen stumpf gefuellt
   #        (die bewusst gestrichene lettische Null-Form kaeme zurueck, Card
   #        0.26), Vorrats-Ausnahme verstellt, statischer Sprach-Import
-  #        eingebaut, erzeugte Liste veraltet, Groessenangabe verfaelscht.
+  #        eingebaut, Groessenangabe verfaelscht.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/i18n/locale-complete.ts: in completeNode: `if (covered.has(group(key)))
   #   continue;` commented out (plural groups filled bluntly) -> 4 own asserts red
@@ -15079,17 +15033,12 @@ PLAYWRIGHT_TESTS=(
   # anderen gruen (der Zustand beim Mounten stimmt ja); `hasNoUnlockValue` auf
   # die halbe Bedingung -> 2 rot, darunter der Uebergangs-Fall.
   #
-  # WER DIE SPRACHDATEIEN ANFASST, muss `src/i18n/locales.generated.ts` MIT
-  # committen — das gilt fuer jede Spec, nicht nur fuer diese. Der Vite-Plugin
-  # schreibt die Datei beim Start des Dev-Servers neu (27 Sprachen gzip-
-  # vermessen). Ist sie im Baum veraltet, aendert sich damit eine QUELLDATEI,
-  # waehrend der Lauf schon laeuft; der Watcher laedt neu, und irgendein gerade
-  # laufender Fall faellt um — nicht der, den man gerade baut, sondern ein
-  # beliebiger unbeteiligter. Gemessen (1261): Datei auf den veralteten Stand
-  # zurueckgesetzt -> 1 von 3 Laeufen rot (getroffen hat es einen fremden Fall
-  # der Karten-Gruppe), und der Lauf schrieb die Datei dabei nachweislich neu
-  # (md5 vorher/nachher); mit aktueller Datei -> 0 von 20+ Laeufen rot, auch
-  # unter Last 18 auf 8 Kernen und mit 8 CPU-Brennern daneben.
+  # Die erzeugte Sprach-Liste `src/i18n/locales.generated.ts` schreibt Phase 0
+  # (`pnpm generate` in lint/typecheck), nicht erst der Dev-Server: schriebe der
+  # sie WAEHREND des Laufs neu, laedt der Watcher nach, und ein beliebiger
+  # unbeteiligter Fall faellt um (gemessen 1261: 1 von 3 Laeufen rot). Seit 2458
+  # ist sie nicht eingecheckt; der Dev-Server findet sie darum schon richtig vor
+  # und schreibt nichts.
   tests/unlock-secret-ui.spec.ts
   # SICHERHEIT — Link-Pruefung: es wird GESAGT, wenn sie nicht schuetzt (1016).
   # Schwester der beiden darueber, und der Grund, warum sie mitkommt: die Seite gibt

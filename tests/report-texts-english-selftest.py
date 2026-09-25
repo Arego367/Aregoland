@@ -13,14 +13,18 @@ carries an umlaut or ß, when it is one of the German function words below
 word we spell with an umlaut elsewhere in the repo ("Waechter" → "Wächter")
 and does not stand in the German UI texts (de.json) as it is.
 
-WHAT IS SCANNED: only ticket text — titles, bodies, comments. Code comments
-and log lines in the same files are out of scope, and so are regular
-expressions: they read what other programs print. Markdown code (`…`, ```…```)
-is skipped too — a quoted log tail or a command stays as it is.
+WHAT IS SCANNED: the text a report site can put into a ticket — titles,
+bodies, comments. Code comments and regular expressions are out of scope: the
+first are not strings, the second read what other programs print. Markdown code
+(`…`, ```…```) is skipped too — a quoted log tail or a command stays as it is —
+and so are HTML-comment markers and counting keys: programs read those back.
 
-NO SILENT GAPS: every tracked file that calls report-failure.py must be covered
-here, and every selector must still find its text. A new report site or a
-renamed function turns this test red instead of dropping out of the scan.
+NO LIST TO KEEP (2458): the report sites are found, not listed — every tracked
+code file outside tests/ that names report-failure, plus every Python script
+such a file runs. A Python site is read whole (all its string constants: log
+lines are code, and code is English too, A14); a shell site by its quoted
+strings and heredocs; a workflow by its issue.json payloads. A new report site
+is scanned the day it appears, without anybody adding it here.
 
 Pure computation: no network, no server. Runs in phase 0 of the deploy gate.
 """
@@ -44,18 +48,11 @@ TOKEN = re.compile(r"[\w$./-]+")
 NAME_LIKE = re.compile(r"[\d_/.$]")
 PAIRS = (("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß"))
 
-# Tracked files that mention report-failure.py without posting through it.
-NOT_REPORT_SITES = {
-    ".gitignore",
-    "tests/core-flows-gate.sh",
-    "tests/deploy-gate-stand-selftest.sh",
-    "tests/deploy-watchdog-selftest.py",
-    "tests/report-failure-address.smoke.mjs",
-    "tests/report-failure-befund.smoke.mjs",
-    "tests/report-failure-outdated.smoke.mjs",
-    "tests/ssh-flut-waechter-selftest.py",
-    "tests/report-texts-english-selftest.py",
-}
+# Only code can post a ticket; tests name report-failure to test it.
+SITE_SUFFIXES = (".py", ".sh", ".yml")
+# A Python script a report site runs is a report site too — it may write the
+# payload without naming report-failure itself.
+RUN_SCRIPT = re.compile(r"(?:\.forgejo|deploy)/scripts/[\w-]+\.py\b|deploy/[\w-]+\.py\b")
 
 failures = []
 
@@ -112,6 +109,12 @@ def strings_in(node):
     docstrings = {id(n.body[0].value) for n in ast.walk(node)
                   if isinstance(n, (ast.FunctionDef, ast.Module)) and n.body
                   and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant)}
+    # A counting key (`"%s :: %s" % …`, report-failure.py `schluessel`) is data
+    # CC reads back, not prose — its words are a protocol, fixed on both sides.
+    keys = {id(a) for n in ast.walk(node)
+            if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Mod)
+            and isinstance(n.left, ast.Constant) and isinstance(n.left.value, str) and " :: " in n.left.value
+            for a in ast.walk(n)}
     # Patterns read what other programs print — they are code, not ticket text.
     patterns = {id(a) for n in ast.walk(node)
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
@@ -119,7 +122,7 @@ def strings_in(node):
                 for arg in n.args[:1] for a in ast.walk(arg)}
     found = [n for n in ast.walk(node)
              if isinstance(n, ast.Constant) and isinstance(n.value, str)
-             and id(n) not in docstrings and id(n) not in patterns
+             and id(n) not in docstrings and id(n) not in patterns and id(n) not in keys
              and not IDENTIFIER.match(n.value)]
     found.sort(key=lambda n: (n.lineno, n.col_offset))
     return "\n".join(n.value for n in found)
@@ -137,84 +140,40 @@ def workflow_payloads(rel):
     return texts
 
 
-def python_selectors(rel, functions=(), constants=(), assigned=()):
-    """Texts from named functions, module constants, and names assigned or
-    appended to inside any function (e.g. `zeilen = [...]`, `zeilen.append(...)`)."""
-    tree = ast.parse(read(rel))
-    texts, missing = [], []
-    by_name = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    for name in functions:
-        if name in by_name:
-            texts.append(strings_in(by_name[name]))
-        else:
-            missing.append(name + "()")
-    for name in constants:
-        hits = [n for n in tree.body if isinstance(n, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == name for t in n.targets)]
-        if hits:
-            texts.extend(strings_in(n.value) for n in hits)
-        else:
-            missing.append(name)
-    for name in assigned:
-        hits = []
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in n.targets):
-                hits.append(n.value)
-            elif (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                  and isinstance(n.func.value, ast.Name) and n.func.value.id == name
-                  and n.func.attr in ("append", "extend")):
-                hits.extend(n.args)
-        if hits:
-            texts.extend(strings_in(h) for h in hits)
-        else:
-            missing.append(name + " = …")
-    return texts, missing
+def python_texts(rel):
+    """Every string of a Python site, as one text."""
+    return [strings_in(ast.parse(read(rel)))]
 
 
-def shell_selectors(rel):
-    src = read(rel)
-    texts, missing = [], []
-    for label, pattern in (
-            ("TITEL=", r"^\s*TITEL=\"\[[^\n]*"),
-            ("koerper_bauen()", r"^koerper_bauen\(\) \{\n.*?\n\}"),
-            ("melde-test)", r"^\s*melde-test\)\n.*?;;")):
-        hits = re.findall(pattern, src, re.S | re.M)
-        if hits:
-            texts.extend("\n".join(l for l in h.splitlines() if not l.lstrip().startswith("#"))
-                         for h in hits)
-        else:
-            missing.append(label)
-    return texts, missing
+HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?[^\n]*\n(.*?)\n[ \t]*\1[ \t]*$", re.S | re.M)
 
 
-# Script report sites: which parts of the file are ticket text.
-SCRIPTS = {
-    ".forgejo/scripts/report-failure.py": dict(
-        functions=("rote_pruefungen", "_phase2", "befund_feld", "main"),
-        constants=("NUR_PHASE",), assigned=("kommentar", "kopf")),
-    ".forgejo/scripts/nachbau-waechter.py": dict(
-        functions=("liste", "text"), constants=("TITEL",)),
-    ".forgejo/scripts/deploy-watchdog.py": dict(
-        functions=("text_bauen", "messung_text", "grund_text", "ursache_finden", "ursache_ermitteln",
-                   "anhang_text", "deckung_urteil", "deckung_text",
-                   "rueckwaerts_text", "letzte_laeufe",
-                   "entwarnung_text", "dauer", "utc_text"),
-        constants=("TITEL_STILLSTAND", "TITEL_UNGEPRUEFT", "TITEL_RUECKWAERTS")),
-    ".forgejo/scripts/ssh-flut-waechter.py": dict(
-        functions=("beurteilen",), constants=("TITEL",), assigned=("zeilen",)),
-    ".forgejo/scripts/version-watchdog.py": dict(
-        functions=("judge", "text"), constants=("TITLE",)),
-    ".forgejo/scripts/worktree-foreign.py": dict(
-        functions=("urteilen", "text_bauen"), constants=("TITEL",)),
-    ".forgejo/scripts/delivery-check.py": dict(
-        functions=("ziel_pruefen", "minisign_pruefen", "text_bauen", "main"),
-        constants=("TITEL", "TITEL_STUMM")),
-}
-SHELL = ("deploy/backup-waechter.sh",)
+def shell_texts(rel):
+    """Heredoc bodies and double-quoted strings of a shell site — without
+    comment lines. Bare words are commands and variables, not text."""
+    src = "\n".join(l for l in read(rel).splitlines() if not l.lstrip().startswith("#"))
+    texts = [m.group(2) for m in HEREDOC.finditer(src)]
+    rest = HEREDOC.sub("", src)
+    texts.extend(m.group(1) for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', rest, re.S))
+    return texts
+
+
+def report_sites():
+    """The report sites, found: code outside tests/ naming report-failure, plus
+    the Python scripts those files run."""
+    listed = subprocess.run(["git", "grep", "-l", "report-failure", "--", ":!node_modules", ":!tests/"],
+                            cwd=ROOT, capture_output=True, text=True).stdout.split()
+    sites = {f for f in listed if f.endswith(SITE_SUFFIXES)}
+    for rel in list(sites):
+        sites.update(m.group(0) for m in RUN_SCRIPT.finditer(read(rel))
+                     if os.path.isfile(os.path.join(ROOT, m.group(0))))
+    return sorted(sites)
 
 
 def prose(text):
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    # An HTML comment is a marker a program searches for, never shown.
+    text = re.sub(r"<!--.*?-->", " ", text, flags=re.S)
     return re.sub(r"`[^`]*`", " ", text)
 
 
@@ -282,26 +241,23 @@ def main():
           german("The deploy was stopped: the gate is red, so nothing went out. "
                  "Please fix and push again; `backup-secrets.sh pruefen` stays.", proper, ui) == [])
 
-    listed = subprocess.run(["git", "grep", "-l", "report-failure", "--", ":!node_modules"],
-                            cwd=ROOT, capture_output=True, text=True).stdout.split()
-    # A script that only WRITES the payload a workflow posts does not name
-    # report-failure.py itself — its entry in SCRIPTS brings it in.
-    sites = sorted(set(f for f in listed if f not in NOT_REPORT_SITES) | set(SCRIPTS))
+    sites = report_sites()
     check("report sites found", len(sites) >= 8, f"({len(sites)})")
 
-    for rel in sorted(sites):
+    for rel in sites:
+        missing = []
         if rel.startswith(".forgejo/workflows/"):
-            texts, missing = workflow_payloads(rel), []
+            texts = workflow_payloads(rel)
             calls_with_file = re.search(r"report-failure\.py /tmp/issue\.json", read(rel))
             script_made = re.search(r"\.forgejo/scripts/(?!report-failure)[\w-]+\.py\b[^\n]*/tmp/", read(rel))
             if calls_with_file and not texts and not script_made:
                 missing = ["an issue.json heredoc this test can read"]
-        elif rel in SCRIPTS:
-            texts, missing = python_selectors(rel, **SCRIPTS[rel])
-        elif rel in SHELL:
-            texts, missing = shell_selectors(rel)
+        elif rel.endswith(".py"):
+            texts = python_texts(rel)
         else:
-            texts, missing = [], ["an entry in SCRIPTS or SHELL (new report site?)"]
+            texts = shell_texts(rel)
+            if not texts:
+                missing = ["a quoted string or heredoc"]
         check(f"{rel}: every ticket text located", not missing, "missing: " + ", ".join(missing))
         bad = sorted({b for t in texts for b in german(t, proper, ui)})
         check(f"{rel}: ticket text is English ({len(texts)} text(s))", not bad,
