@@ -581,7 +581,7 @@ async function run() {
       assertEq(rem.json?.delivered, undefined, '/sym-removal: kein delivered');
       const token = (await anmelden(fremd)).authOk.session_token;
       assertTrue(typeof token === 'string' && token, 'Aufbau: Sitzungs-Token');
-      const sync = await post('/space-sync', { target_user_id: ziel.id, enc: 'x' }, { 'x-session-token': token });
+      const sync = await post('/space-sync', { target_user_id: ziel.id, space_id: 'haus-h16', enc: 'x' }, { 'x-session-token': token });
       assertEq(sync.status, 200, 'Anker: /space-sync angenommen');
       assertEq(sync.json?.delivered, undefined, '/space-sync: kein delivered');
     });

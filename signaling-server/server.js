@@ -8322,6 +8322,18 @@ function hausGeraetPruefer(spaceId) {
   };
 }
 
+// 1294: Die Empfänger-Frage für `/space-sync` — Bann und FSK-Untergrenze des
+// Ziels, ohne Zugehörigkeit (Begründung an der Aufrufstelle). Fehler heißt nein.
+function hausZielDarf(spaceId, deviceId) {
+  if (!spaceId || !deviceId) return false;
+  try {
+    if (findActiveSpaceBan(spaceId, deviceId)) return false;
+    const hausStufen = publicSpaceFskLevels(spaceId);
+    if (hausStufen === null) return true;
+    return spaceFskTuerErlaubt(hausStufen, getAccountFsk(deviceId), 'traffic');
+  } catch { return false; }
+}
+
 function socketDarfInHausRaum(peer, roomId, optionen) {
   const pruefer = hausRaumEmpfaengerPruefer(roomId, optionen);
   return pruefer ? pruefer(peer) : true;
@@ -18159,6 +18171,16 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'target_user_id und payload/enc erforderlich' }));
         return;
       }
+      // 1294: Ohne Haus-Kennung liefen alle Riegel darunter ins Leere (jeder
+      // hängt an `if (spaceId)`) — ein Sync ohne Haus ist kein Haus-Sync. Die App
+      // nennt sie immer (`sendSpaceSync` typisiert `space_id: string`). Und der
+      // Legacy-`payload` muss ein Objekt sein: nur daraus baut sich unten ein
+      // Umschlag mit festen Feldern.
+      if (!spaceId || (payload && !enc && (typeof payload !== 'object' || Array.isArray(payload)))) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id und payload-Objekt erforderlich' }));
+        return;
+      }
 
       // Aufgabe 1168 Sub c: gesperrte Räume dürfen keine Sync-Pushes mehr
       // senden — der Empfänger soll den letzten Stand sehen, nicht laufende
@@ -18248,6 +18270,33 @@ const server = createServer(async (req, res) => {
         }
       }
 
+      // 1294: Die Riegel darüber fragen alle den AUFRUFER. Hier die Gegenseite:
+      // darf das ZIEL diesen Haus-Verkehr noch bekommen? Bann und FSK-Untergrenze
+      // (Tür `'traffic'`) — dieselben zwei Fragen wie an der Haus-Raum-Leitung
+      // (`hausGeraetPruefer`, 1698), damit der Bann des Gründers (P11) auch den
+      // laufenden Strom erreicht und nicht an der Tür endet: ein gebanntes
+      // Mitglied steht weiter im Roster, jedes andere Mitglied würde es sonst
+      // weiter mit Voll-Syncs samt Melde-Eingang beliefern.
+      //
+      // BEWUSST OHNE die Zugehörigkeits-Frage, die `hausGeraetPruefer` noch
+      // stellt. Über diesen Endpunkt reisen im selben opaken Umschlag auch
+      // Nachrichten, die gerade an NICHT-Mitglieder gehen müssen: die Rauswurf-
+      // Mitteilung an den Entfernten (Card 6.99 — auch Wochen später, als Antwort
+      // auf seine Pakete) und die Todesnachricht, wenn das Haus samt Liste schon
+      // weg ist (6.87). Der Server sieht den Typ im Ciphertext nicht und kann die
+      // Fälle nicht trennen; eine Mitglieds-Prüfung am Ziel schnitte beide ab.
+      // Den fremden ABSENDER fängt der Empfänger selbst (`admitSpaceSync`, 1536).
+      //
+      // Die Antwort ist dieselbe wie bei einer Zustellung: „dieses Ziel ist
+      // gebannt / zu jung" wäre eine Auskunft über einen Dritten an jeden mit
+      // Sitzungs-Token (R4). Kein Weck-Ruf, kein Knoten-Fan-Out — es geht nichts
+      // weiter.
+      if (!hausZielDarf(spaceId, target_user_id)) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
       // 366c: Verschlüsselter Pfad — der Server reicht nur den opaken Envelope
       // durch (kein Payload-Parsing, kein is_child-Lookup; die Anreicherung macht
       // der Empfänger über /is-child/lookup). `space_id` bleibt Klartext fürs
@@ -18305,7 +18354,10 @@ const server = createServer(async (req, res) => {
         }
       }
 
-        msg = JSON.stringify({ type: 'space_sync', ...payload });
+        // 1294: `type` NACH dem Spread — sonst gewann ein `type` im Payload des
+        // Aufrufers, und der Endpunkt stellte jede beliebige Nachrichtenart zu
+        // (gemessen mit `join_response`), die `use-inbox-listener.ts` kennt.
+        msg = JSON.stringify({ ...payload, type: 'space_sync' });
       }
 
       // Online per WebSocket

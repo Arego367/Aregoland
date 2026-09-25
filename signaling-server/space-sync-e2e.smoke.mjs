@@ -11,6 +11,8 @@
 //  3. Legacy-Klartext-Pfad (Alt-Clients vor 366c): POST mit `payload` wird
 //     weiter als `type:'space_sync'` mit Mitgliederliste relayt (Abwärtskompat).
 //  4. Bad request: weder `payload` noch `enc` → 400.
+//  3b/3c/8. 1294: fester Typ (ein `type` im Payload schreibt den Umschlag nicht
+//     um), `space_id` Pflicht, und ein gebanntes Ziel bekommt nichts.
 //  5. GRÖSSE (Befund 814, Fix 815): Bodies in Alltagsgröße gehen DURCH —
 //     ~200 KB (echter Haus-Voll-Sync mit Icon nach E2E-Envelope) und ~470 KB
 //     (ein 256-KiB-Chunk des Haus-Wolke-Relays) werden zugestellt. Vorher warf
@@ -35,6 +37,7 @@ import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import Database from 'better-sqlite3';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('space-sync-e2e-smoke.db');
@@ -206,6 +209,38 @@ async function run() {
   assertEq(legacyMsg.space_id, SPACE_ID, 'legacy msg carries space_id');
   assertTrue(Array.isArray(legacyMsg.members) && legacyMsg.members.length === 1, 'legacy members relayed');
 
+  // — 3b. 1294: Der Typ ist fest. Ein `type` im Payload des Aufrufers darf den
+  // Umschlag nicht umschreiben — vorher kam hier ein `join_response` beim Ziel an.
+  received = collectMessages(targetWs, 600);
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({
+      target_user_id: TARGET,
+      payload: { ...legacyPayload, type: 'join_response', action: 'approve', space_name: 'Deine Klasse 7b' },
+    }),
+  });
+  assertEq(res.status, 200, '1294: überschriebener Typ — status');
+  msgs = await received;
+  assertTrue(!msgs.find((m) => m.type === 'join_response'), '1294: kein join_response beim Ziel');
+  assertTrue(!!msgs.find((m) => m.type === 'space_sync' && m.space_name === 'Deine Klasse 7b'), '1294: kam als space_sync an');
+
+  // — 3c. 1294: Ohne Haus-Kennung kein Haus-Sync (die Riegel hängen an ihr),
+  // und ein Legacy-Payload, der kein Objekt ist, ergibt keinen Umschlag.
+  for (const [label, body] of [
+    ['enc ohne space_id', { target_user_id: TARGET, enc }],
+    ['payload ohne space_id', { target_user_id: TARGET, payload: { name: 'x' } }],
+    ['payload als Liste', { target_user_id: TARGET, space_id: SPACE_ID, payload: ['a'] }],
+    ['payload als Text', { target_user_id: TARGET, space_id: SPACE_ID, payload: 'join_response' }],
+  ]) {
+    res = await fetch(`${BASE}/space-sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+      body: JSON.stringify(body),
+    });
+    assertEq(res.status, 400, `1294: ${label} → 400`);
+  }
+
   // — 4. Bad request: weder payload noch enc —
   res = await fetch(`${BASE}/space-sync`, {
     method: 'POST',
@@ -299,6 +334,60 @@ async function run() {
     setTimeout(done, 8000); // Netz-Sicherheitsanker — Assertion unten urteilt
   });
   assertTrue(written < 16 * 1024 * 1024, `48-MB-Strom früh abgebrochen (nur ${Math.round(written / 1024 / 1024)} MB abgesetzt, nicht zu Ende gelesen)`);
+
+  // — 8. 1294: Ein gebanntes ZIEL bekommt keinen Haus-Sync mehr — der Bann
+  // wirkt auf den laufenden Strom, nicht nur an der Tür. Die Antwort an den
+  // Sender ist dieselbe wie bei einer Zustellung (keine Auskunft über Dritte).
+  {
+    // Bannen darf nur der Gründer, wie der Server ihn festhält (1286) — die
+    // Anker-Zeile, die die App bei der Gründung anlegt.
+    const raw = new Database(TEST_DB);
+    try {
+      raw.pragma('busy_timeout = 5000');
+      const now = new Date().toISOString();
+      raw.prepare(
+        `INSERT INTO space_subscriptions (space_id, gruender_id, created_at, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(space_id) DO UPDATE SET gruender_id = excluded.gruender_id, updated_at = excluded.updated_at`,
+      ).run(SPACE_ID, SENDER, now, now);
+    } finally { raw.close(); }
+    const ts = Date.now();
+    const signature = await signWithDaemonKey(senderIdentity.privateKey, `space-ban-set|${SENDER}|${SPACE_ID}|${TARGET}|${ts}`);
+    res = await fetch(`${BASE}/space-ban`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-aregoland-id': SENDER },
+      body: JSON.stringify({
+        space_id: SPACE_ID, device_id: TARGET, set_by: SENDER, reason: 'Smoke 1294',
+        timestamp: ts, signature, set_by_public_key_jwk: senderIdentity.publicKeyJwk,
+      }),
+    });
+    assertEq(res.status, 200, '1294: Bann gesetzt');
+  }
+  received = collectMessages(targetWs, 600);
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, enc }),
+  });
+  assertEq(res.status, 200, '1294: gebanntes Ziel — Antwort wie Zustellung');
+  assertEq(JSON.stringify(await res.json()), JSON.stringify({ ok: true }), '1294: gebanntes Ziel — kein anderer Rumpf');
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: SPACE_ID, payload: legacyPayload }),
+  });
+  assertEq(res.status, 200, '1294: gebanntes Ziel, Legacy — status');
+  msgs = await received;
+  assertTrue(!msgs.find((m) => m.space_id === SPACE_ID), '1294: gebanntes Ziel bekommt nichts aus diesem Haus');
+  // Gegenprobe: der Bann gilt dem einen Haus, nicht dem Ziel überhaupt.
+  received = collectMessages(targetWs, 600);
+  res = await fetch(`${BASE}/space-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-session-token': sessionToken },
+    body: JSON.stringify({ target_user_id: TARGET, space_id: 'sp-sync-e2e-anderes-haus', enc }),
+  });
+  assertEq(res.status, 200, '1294: anderes Haus — status');
+  msgs = await received;
+  assertTrue(!!msgs.find((m) => m.type === 'space_sync_enc' && m.space_id === 'sp-sync-e2e-anderes-haus'), '1294: anderes Haus kommt an');
 
   senderWs.close();
   targetWs.close();
