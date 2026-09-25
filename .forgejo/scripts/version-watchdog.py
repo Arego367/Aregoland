@@ -37,7 +37,7 @@ import json
 import re
 import sys
 
-TITLE = "[Version-Watchdog] Forgejo or its runner is behind its own release line"
+TITLE = "[Version-Watchdog-Failure] Forgejo or its runner is behind its own release line"
 EOL_WARN_DAYS = 30
 SUPERSEDED_DAYS = 30
 RELEASE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")

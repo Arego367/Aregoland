@@ -14,6 +14,7 @@ around, this test red.
 import importlib.util
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -126,6 +127,17 @@ with tempfile.TemporaryDirectory() as d:
     check("main: the title is the stable one (no version in it)", issue.get("title") == w.TITLE, issue.get("title"))
     check("main: blind is exit 2",
           w.main(["--forgejo-version", put("bad.json", "not json"), "--runner-version", rv] + args) == 2)
+
+# Every ticket title must be one CC's poller routes to the Developer as
+# „Fehler #…“ (CI_FAILURE_TITLE in the CC server). A title without „failure“
+# in its bracket lands with Aras as „Forgejo #…“ — measured with the first
+# probes, #166 and #167.
+CI_FAILURE_TITLE = re.compile(r"^\s*\[[^\]]*failure[^\]]*\]", re.I)
+with open(os.path.join(HERE, "..", ".forgejo", "workflows", "version-watchdog.yml"), encoding="utf-8") as fh:
+    titles = [w.TITLE] + re.findall(r'"title": "([^"]*)"', fh.read())
+check("three ticket titles found (verdict, probe, blind)", len(titles) == 3, titles)
+for t in titles:
+    check(f"routed to the Developer: {t[:45]}…", bool(CI_FAILURE_TITLE.match(t)), t)
 
 if failures:
     print(f"version-watchdog-selftest: RED — {len(failures)}: {', '.join(failures)}")

@@ -95,7 +95,7 @@ jobs:
           urteil=$?
           if [ "$PROBE" = befund ] && [ "$urteil" -eq 0 ]; then
             echo "[version-watchdog] PROBE: finding staged, the measurement was quiet."
-            printf '%s' '{"title": "[Version-Watchdog] PROBE of the finding branch — please close", "body": "Staged finding from a probe run of the version watchdog (task 1416d). The versions were really measured and were on the newest of their line; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
+            printf '%s' '{"title": "[Version-Watchdog-Failure] PROBE of the finding branch — please close", "body": "Staged finding from a probe run of the version watchdog (task 1416d). The versions were really measured and were on the newest of their line; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
             urteil=1
           fi
           case "$urteil" in
@@ -121,7 +121,7 @@ jobs:
           zusatz=""
           [ "$PROBE" = selbst ] && zusatz="PROBE — please close: "
           cat > /tmp/issue.json <<JSON
-          {"title": "[Version-Watchdog] ${zusatz}The version watchdog is not running",
+          {"title": "[Version-Watchdog-Failure] ${zusatz}The version watchdog is not running",
            "body": "The weekly version watchdog itself failed — so right now it has **not** checked whether Forgejo and its runner are on the newest release of their line.\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Did the lists come? (Codeberg releases, code.forgejo.org runner releases, the release schedule)\n* Does the job still run in host mode, so \`forgejo-runner --version\` is the running runner? (card 0.99)\n* Is the script in the checkout? (\`.forgejo/scripts/version-watchdog.py\`)\n\nBackground: \`0 App Module.md\` card 0.100."}
           JSON
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json
