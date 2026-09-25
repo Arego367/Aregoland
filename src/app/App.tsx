@@ -3006,8 +3006,12 @@ export default function App() {
     // es klingelte weiter"). No-Op über dem Sperrbildschirm/im Hintergrund.
     suppressSystemIncomingCallUi();
 
-    // Chat öffnen
-    openChat(chatId, { id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId });
+    // Open the chat through the ref, not `openChat` itself: `openChat` is a
+    // plain function with a new identity on every render, and closing over it
+    // gave this callback — and the native call-listener effect that depends on
+    // it — a new identity on every render too (2077). The ref always holds the
+    // current `openChat`.
+    openChatRef.current?.(chatId, { id: chatId, name: chatName, avatarUrl: chatAvatar, isGroup: false, roomId });
 
     // Gepufferte Signale an ChatScreen weiterleiten sobald Handler registriert ist
     // 955: Mit Abbruch-Marke und Deckel. Legt der Nutzer im Aufbau-Fenster auf,
@@ -3041,7 +3045,7 @@ export default function App() {
       }
     };
     setTimeout(replay, 50);
-  }, [incomingCall, openChat, beginGroupCall]);
+  }, [incomingCall, beginGroupCall]);
 
   const rejectIncomingCall = useCallback(() => {
     if (!incomingCall) return;
@@ -3333,10 +3337,9 @@ export default function App() {
 
   // 2037a: the "frontend is ready" signal and the battery question hang on the
   // MOUNT, not on the render. Until now they stood in the effect above — and
-  // that one depends on `acceptIncomingCall`, which gets a new identity on every
-  // render (it closes over `openChat`, a plain function; ESLint has warned about
-  // it at that line all along). So the effect re-ran on EVERY render and took
-  // both with it:
+  // that one depended on `acceptIncomingCall`, which got a new identity on every
+  // render (it closed over `openChat`, a plain function; fixed in 2077). So the
+  // effect re-ran on EVERY render and took both with it:
   //  • the "ready" made the shell hand out its whole buffer again — once a
   //    second while the line flapped. That is where Support #129's 38 deliveries
   //    of the same notification tap came from (the de-dup caught them, but the

@@ -4612,6 +4612,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     await applyRoleChange(deviceId, newRole);
   };
+  // For callbacks that must keep their identity across renders (the organigram
+  // drag end below): `handleChangeRole` is a plain function with a new identity
+  // on every render, so they call it through this ref instead (2077).
+  const handleChangeRoleRef = useRef(handleChangeRole);
+  handleChangeRoleRef.current = handleChangeRole;
 
   // 187k (Weg 2): eine ZUSÄTZLICHE Rolle an ein Mitglied hängen, ohne die
   // übrigen Rollen zu ersetzen (multi-role). Spiegelt handleChangeRole bei
@@ -4723,10 +4728,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (activeId.startsWith('palette-role:') && overId.startsWith('member:')) {
       const roleName = activeId.slice('palette-role:'.length);
       const memberId = overId.slice('member:'.length).split('@')[0];
-      handleChangeRole(memberId, roleName as SpaceRole);
+      void handleChangeRoleRef.current(memberId, roleName as SpaceRole);
       return;
     }
-  }, [addMemberToRoom, handleChangeRole]);
+  }, [addMemberToRoom]);
 
   // 1171b: Verfügbare Empfänger-Rollen für das Melden-Sheet. Built-in
   // („founder", „admin") + alle Custom-Rollen, die im Raum existieren.

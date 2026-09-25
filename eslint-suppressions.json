@@ -1,7 +1,7 @@
 {
   "src/app/App.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 8
+      "count": 7
     }
   },
   "src/app/components/AddParticipantSheet.tsx": {
@@ -81,7 +81,7 @@
   },
   "src/app/components/SpacesScreen.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 36
+      "count": 35
     }
   },
   "src/app/components/settings/CalendarSettingsTab.tsx": {

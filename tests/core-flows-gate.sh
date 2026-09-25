@@ -14776,6 +14776,10 @@ PLAYWRIGHT_TESTS=(
   # Assigning a role survives a restart (field, question, cancel) — the
   #       browser half the smoke `space-role-assign.smoke.mjs` hands on. 16 s.
   tests/space-role-assign.spec.ts
+  # A plain render does not re-register the native call listeners — the
+  #       effect that once carried the "frontend is ready" call (2037, 2077).
+  #       Red on the unfixed code (4 → 10 over five renders). 12 s.
+  tests/call-listener-stable.spec.ts
 )
 
 echo
