@@ -198,6 +198,10 @@ export const RESTORE_GROUPS: RestoreGroupSpec[] = [
       // nichts mehr, was ein Wiederherstellen nachreichen könnte.
       "child_guardian_audit",
       "child_profile",
+      // 1403: Der Weg zu den kind-gebundenen Daten — welche Geräte-Kennungen
+      // ein Kind je hatte. Ohne ihn kommt das Kassenbuch an, die Karte findet
+      // es nicht.
+      "child_alias_memory",
       // 1707: Was ein Verwalter am Kind gesetzt hat, gehört zum Kind-Profil —
       // Einstellungen, Kalender-Layer und Kontakt-Freigaben.
       "child_guardian_setting",

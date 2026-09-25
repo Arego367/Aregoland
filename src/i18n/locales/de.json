@@ -466,6 +466,7 @@
     "rewardTaskFallback": "Aufgabe",
     "pocketSetup": "Taschengeld für {{name}} einrichten",
     "pocketEmptyChild": "Noch kein Taschengeld eingerichtet — frag deine Verwalter.",
+    "pocketUnassigned": "Auf diesem Gerät liegt ein Kassenbuch, das noch keinem Kind zugeordnet ist — es kann zu {{name}} gehören. Öffne Aregoland auf einem deiner anderen Geräte oder spiel deine Sicherung ein, dann findet es hierher. Richte bis dahin nichts neu ein.",
     "pocketChange": "Ändern",
     "pocketChangeAria": "Taschengeld für {{name}} ändern",
     "pocketWeekly": "{{amount}} jeden {{day}}",

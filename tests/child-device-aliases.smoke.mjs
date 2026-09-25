@@ -21,12 +21,20 @@
 //     der Bestand darunter erreichbar — über die Gruppen-Geschichte UND über
 //     die AL-ID, auch über zwei Wegfälle hinweg. Wird das Kind gelöst, fällt
 //     sein ganzes Gedächtnis mit (R6).
+//   • Reisen (1403): das Gedächtnis geht an die eigenen Geräte des Verwalters
+//     — gemeldet wird nur NEU Gelerntes (auch was vor der Anmeldung des Topfes
+//     gelernt wurde), hereingefaltet wird als VEREINIGUNG, nie zurückgemeldet,
+//     eine fremde AL-ID nie übernommen. Ein neues Verwalter-Gerät findet das
+//     Kassenbuch über den echten Verteiler (Voll-Stand → applySyncState), und
+//     bis dahin sagt die Karte „liegt hier, ohne Zuordnung" statt „nichts da".
 //   • Drift-Wächter: die im Modul gespiegelten Speicher-Schlüssel stehen so
 //     auch bei ihren Eigentümer-Modulen.
 //
 // Läuft als:  npx tsx tests/child-device-aliases.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { webcrypto } from "node:crypto";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import { warnPoint } from "./gate-warn-point.mjs";
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
@@ -40,6 +48,7 @@ globalThis.localStorage = {
   key: (i) => Array.from(store.keys())[i] ?? null,
   get length() { return store.size; },
 };
+globalThis.sessionStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 globalThis.window = globalThis;
 globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
 const listeners = new Map();
@@ -50,7 +59,10 @@ globalThis.CustomEvent = class CustomEvent extends Event {
   constructor(type, init) { super(type); this.detail = init?.detail; }
 };
 
-const { childDeviceAliases, childAliasSet } = await import("../src/app/lib/child-device-aliases.ts");
+const {
+  childDeviceAliases, childAliasSet, rememberChildAliases, readChildAliasMemory, mergeChildAliasMemory,
+  onChildAliasMemoryChange,
+} = await import("../src/app/lib/child-device-aliases.ts");
 const {
   getChildProfile, writeChildProfileEntry, saveLinkedChildrenFromServer, loadLinkedChildren,
   removeLinkedChildFromCache,
@@ -58,6 +70,7 @@ const {
 const {
   setPocketMoneyConfig, getPocketMoneyConfig, loadPocketMoneyLedger, pocketMoneyBalanceCents,
   addPocketMoneyExpense, addPocketMoneyRequest, loadPocketMoneyRequests, applyIncomingPocketMoneyEntry,
+  hasUnassignedPocketMoney,
 } = await import("../src/app/lib/pocket-money.ts");
 const { familyRewardBalance } = await import("../src/app/lib/family-rewards.ts");
 
@@ -298,7 +311,129 @@ check("removeLinkedChildFromCache räumt mit", !(store.get("aregoland_child_alia
 check("und lässt das andere Kind stehen", (store.get("aregoland_child_alias_memory") ?? "").includes(M_FREMD));
 frischerStand();
 
-// ── 7) Drift-Wächter für die gespiegelten Speicher-Schlüssel ─────────────────
+// ── 7) Reisen: das Gedächtnis geht mit den Geräten des Verwalters (1403) ────
+console.log("Reisen");
+const itemOf = (id) => readChildAliasMemory().find((i) => i.childId === id) ?? { groups: [], alId: null, changedAt: "" };
+
+// (a) Gelernt, BEVOR der Topf angemeldet ist (erstes Server-Paket beim Start):
+//     es wartet und kommt beim Anmelden — sonst reiste es nur im Voll-Stand.
+frischerStand();
+rememberChildAliases([{ childId: M_ALT, groupId: M_ALT, alId: "AL-64" }]);
+let gemeldet = [];
+onChildAliasMemoryChange((items) => { gemeldet.push(...items); });
+check("vor der Anmeldung Gelerntes kommt beim Anmelden", gemeldet.length === 1 && gemeldet[0].childId === M_ALT
+  && gemeldet[0].alId === "AL-64" && gemeldet[0].groups.includes(M_ALT) && !!gemeldet[0].changedAt);
+
+// (b) Gemeldet wird nur NEU Gelerntes — nicht jedes Server-Paket.
+gemeldet = [];
+const stempelVorher = itemOf(M_ALT).changedAt;
+await new Promise((r) => setTimeout(r, 5));
+rememberChildAliases([{ childId: M_ALT, groupId: M_ALT, alId: "AL-64" }]);
+check("dasselbe Paket noch einmal meldet nichts", gemeldet.length === 0);
+check("und rückt den Abgleich-Stempel nicht vor", itemOf(M_ALT).changedAt === stempelVorher);
+rememberChildAliases([
+  { childId: M_ALT, groupId: M_ALT, alId: "AL-64" },
+  { childId: M_HANDY, groupId: M_ALT, alId: "AL-64" },
+]);
+check("ein neues Gerät wird gemeldet (nur dieses)", gemeldet.length === 1 && gemeldet[0].childId === M_HANDY);
+gemeldet = [];
+rememberChildAliases([{ childId: M_HANDY, groupId: M_HANDY, alId: "AL-64" }]);
+check("eine neue Gruppe wird gemeldet, samt Geschichte", gemeldet.length === 1 && gemeldet[0].childId === M_HANDY
+  && gemeldet[0].groups.includes(M_ALT) && gemeldet[0].groups.includes(M_HANDY));
+check("und rückt den Stempel vor", itemOf(M_HANDY).changedAt > stempelVorher);
+
+// (c) Hereinfalten: VEREINIGUNG, nicht „jüngster gewinnt"; nie zurückgemeldet.
+frischerStand();
+gemeldet = [];
+rememberChildAliases([{ childId: K2, groupId: K2, alId: null }]);
+gemeldet = [];
+check("Fern-Eintrag mit anderer Geschichte wird übernommen",
+  mergeChildAliasMemory({ childId: K2, groups: [K1], alId: null, changedAt: "2020-01-01T00:00:00Z" }) === true);
+check("beide Gruppen stehen danach (älterer Stempel verdrängt nichts)",
+  itemOf(K2).groups.includes(K1) && itemOf(K2).groups.includes(K2));
+check("Hereingefaltetes geht nicht wieder hinaus", gemeldet.length === 0);
+check("derselbe Eintrag noch einmal: nichts Neues",
+  mergeChildAliasMemory({ childId: K2, groups: [K1], alId: null, changedAt: "2020-01-01T00:00:00Z" }) === false);
+check("AL-ID wird nachgetragen",
+  mergeChildAliasMemory({ childId: K2, groups: [K2], alId: "AL-64", changedAt: "2020-01-01T00:00:00Z" }) === true
+  && itemOf(K2).alId === "AL-64");
+check("eine ANDERE AL-ID wird nie übernommen (anderer Mensch)",
+  mergeChildAliasMemory({ childId: K2, groups: [D], alId: "AL-3D", changedAt: "2030-01-01T00:00:00Z" }) === false
+  && itemOf(K2).alId === "AL-64" && !itemOf(K2).groups.includes(D));
+check("Kaputtes wird verworfen",
+  mergeChildAliasMemory({ childId: "", groups: [K1] }) === false
+  && mergeChildAliasMemory({ childId: K3, groups: [] }) === false
+  && mergeChildAliasMemory(null) === false && !readChildAliasMemory().some((i) => i.childId === K3));
+
+// (d) Das neue Verwalter-Gerät, über den ECHTEN Verteiler. Altes Gerät: das
+//     Vertreter-Gerät des Kindes ist weggefallen, das Kassenbuch hängt an ihm.
+const { initChildAliasMemorySync, CHILD_ALIAS_MEMORY_EVENT } = await import("../src/app/lib/child-alias-memory-sync.ts");
+const { buildFullState, applySyncState, exportChangesSince } = await import("../src/app/lib/sync-engine.ts");
+frischerStand();
+store.set("aregoland_identity", JSON.stringify({ deviceId: V }));
+saveLinkedChildrenFromServer([
+  { child_id: M_ALT, al_id: null, group_id: M_ALT },
+  { child_id: M_HANDY, al_id: null, group_id: M_ALT },
+]);
+// Der Merker-Stand VOR der Anmeldung: was danach in der Historie steht, reist
+// auch im Delta an ein Gerät, das schon einmal abgeglichen hat.
+exportChangesSince(null); // legt die Historie an, falls noch keine liegt
+const seqVorher = exportChangesSince(null).maxSeq;
+initChildAliasMemorySync();
+setPocketMoneyConfig({ childId: M_ALT, amountCents: 500, rhythm: "weekly", weekday: 6, active: true, configuredBy: V });
+addPocketMoneyExpense({ childId: M_ALT, amountCents: 150, note: "Eis", createdBy: V });
+const seqNachAnmeldung = exportChangesSince(null).maxSeq;
+await new Promise((r) => setTimeout(r, 5));
+saveLinkedChildrenFromServer([{ child_id: M_HANDY, al_id: null, group_id: M_HANDY }]);
+check("altes Gerät findet das Kassenbuch", pocketMoneyBalanceCents(M_HANDY) === -150);
+const live = exportChangesSince(seqNachAnmeldung);
+check("was NACH der Anmeldung gelernt wird, geht sofort hinaus", !live.full
+  && live.changes.some((c) => c.pot === "child_alias_memory" && c.id === M_HANDY && c.item.groups.includes(M_HANDY)));
+const verlauf = exportChangesSince(seqVorher);
+check("gemerkte Zeilen stehen in der Änderungs-Historie (reisen auch im Delta)", !verlauf.full
+  && [M_ALT, M_HANDY].every((id) => verlauf.changes.some((c) => c.pot === "child_alias_memory" && c.id === id)));
+const vollStand = buildFullState();
+check("der Voll-Stand trägt den Topf", (vollStand.pots.child_alias_memory ?? []).length === 2);
+// Was ohnehin reist (Kassenbuch, Einstellung) kommt aufs neue Gerät; der
+// Kinder-Stand kommt dort frisch vom Server — ohne die weggefallene Zeile.
+const reist = ["aregoland_pocket_money_config", "aregoland_pocket_money_ledger"].map((k) => [k, store.get(k)]);
+store.clear();
+for (const [k, v] of reist) store.set(k, v);
+store.set("aregoland_identity", JSON.stringify({ deviceId: "AC-VERWALTER-NEU" }));
+saveLinkedChildrenFromServer([{ child_id: M_HANDY, al_id: null, group_id: M_HANDY }]);
+const karte = [M_HANDY, "AC-VERWALTER-NEU"];
+check("neues Gerät, vor dem Abgleich: Kassenbuch liegt, Weg fehlt", getPocketMoneyConfig(M_HANDY) === null);
+check("… und die Karte weiß, dass hier etwas ohne Zuordnung liegt", hasUnassignedPocketMoney(karte) === true);
+let karteNeu = 0;
+addEventListener(CHILD_ALIAS_MEMORY_EVENT, () => { karteNeu++; });
+await applySyncState(vollStand, "AC-VERWALTER");
+check("nach dem Abgleich: Einstellung gefunden", getPocketMoneyConfig(M_HANDY)?.amountCents === 500);
+check("nach dem Abgleich: Stand gefunden (nicht still 0)", pocketMoneyBalanceCents(M_HANDY) === -150);
+check("nichts mehr ohne Zuordnung", hasUnassignedPocketMoney(karte) === false);
+check("die Karte wird zum Neulesen geweckt", karteNeu > 0);
+saveLinkedChildrenFromServer([{ child_id: M_HANDY, al_id: null, group_id: M_HANDY }]);
+check("das nächste Server-Paket räumt den angekommenen Weg nicht weg", pocketMoneyBalanceCents(M_HANDY) === -150);
+// Angekommen, BEVOR die Kinder-Liste da ist: bleibt liegen, bis sie kommt.
+store.delete("aregoland_child_alias_memory");
+store.delete("aregoland_linked_children");
+await applySyncState(vollStand, "AC-VERWALTER");
+saveLinkedChildrenFromServer([{ child_id: M_HANDY, al_id: null, group_id: M_HANDY }]);
+check("Weg vor der Kinder-Liste angekommen: hält trotzdem", pocketMoneyBalanceCents(M_HANDY) === -150);
+// Taschengeld eines ANDEREN Kindes zählt nicht als „ohne Zuordnung".
+check("zugeordnetes Taschengeld ist kein Fund", hasUnassignedPocketMoney([M_HANDY]) === false);
+check("ohne das Kind auf der Karte: sehr wohl", hasUnassignedPocketMoney([M_FREMD]) === true);
+// Jede der drei Ablagen zählt für sich: ein Kassenbuch ohne Einstellung
+// (Taschengeld pausiert und entfernt) oder nur eine offene Anfrage ist
+// genauso ein Fund.
+store.delete("aregoland_pocket_money_config");
+check("Kassenbuch allein ist ein Fund", hasUnassignedPocketMoney([M_FREMD]) === true);
+store.delete("aregoland_pocket_money_ledger");
+check("ohne alles: kein Fund", hasUnassignedPocketMoney([M_FREMD]) === false);
+addPocketMoneyRequest({ childId: M_ALT, kind: "wish", text: "Ball", createdBy: M_ALT });
+check("eine Anfrage allein ist ein Fund", hasUnassignedPocketMoney([M_FREMD]) === true);
+frischerStand();
+
+// ── 8) Drift-Wächter für die gespiegelten Speicher-Schlüssel ─────────────────
 console.log("Drift-Wächter");
 const aliasQuelle = readFileSync(new URL("../src/app/lib/child-device-aliases.ts", import.meta.url), "utf8");
 const gespiegelt = [

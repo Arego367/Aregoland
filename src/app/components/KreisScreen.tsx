@@ -86,13 +86,14 @@ import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 import { withdrawGroupCreation } from "@/app/lib/group-create-request";
 import { guardianName } from "@/app/lib/guardian-name";
 import { loadInbox as loadProposalInbox } from "@/app/lib/calendar-proposals";
+import { CHILD_ALIAS_MEMORY_EVENT } from "@/app/lib/child-alias-memory-sync";
 import {
   loadPocketMoneyConfigs, getPocketMoneyConfig, setPocketMoneyConfig,
   liftPocketMoneyCarried, loadPocketMoneyRows, pocketMoneyBalanceCents,
   addPocketMoneyCorrection, type PocketMoneyLedgerRow,
   formatCents, POCKET_MONEY_EVENT,
   addPocketMoneyExpense, addPocketMoneyRequest, resolvePocketMoneyRequest,
-  markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests,
+  markPocketMoneyPaid, confirmPocketMoneyReceived, loadPocketMoneyRequests, hasUnassignedPocketMoney,
   type PocketMoneyConfig, type PocketMoneyRhythm, type PocketMoneyEntry, type PocketMoneyRequest,
 } from "@/app/lib/pocket-money";
 import {
@@ -460,6 +461,9 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener("aregoland-task-lists-changed", refresh);
     window.addEventListener(MOMENTS_EVENT, refresh);
     window.addEventListener("aregoland-linked-children-updated", refresh);
+    // 1403: Ein Weg zu den Kind-Daten kam von einem eigenen Gerät — die Karte
+    // findet jetzt, was vorher nur dalag.
+    window.addEventListener(CHILD_ALIAS_MEMORY_EVENT, refresh);
     window.addEventListener("aregoland-group-members-changed", refresh);
     // Ohne diesen Draht bliebe ein frisch freigeschaltetes „Gruppe erstellen"
     // bis zum nächsten App-Start weg (und eine zurückgenommene Stufe stehen).
@@ -498,6 +502,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       window.removeEventListener("aregoland-task-lists-changed", refresh);
       window.removeEventListener(MOMENTS_EVENT, refresh);
       window.removeEventListener("aregoland-linked-children-updated", refresh);
+      window.removeEventListener(CHILD_ALIAS_MEMORY_EVENT, refresh);
       window.removeEventListener("aregoland-group-members-changed", refresh);
       window.removeEventListener(FSK_UPDATED_EVENT, refresh);
       window.removeEventListener(HELD_GROUP_CREATIONS_EVENT, refresh);
@@ -608,6 +613,15 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- savePocketMoney hängt an pocketTargetsFor, das an snapshot hängt
   }, [snapshot, identity]);
+
+  // 1403: Taschengeld, das hier liegt, aber keinem Kind zugeordnet werden kann
+  // (der Weg dorthin ist von den eigenen Geräten noch nicht angekommen). Einmal
+  // je Aufbau, nicht je Karte.
+  const pocketUnassigned = useMemo(
+    () => !!identity && !snapshot.isChild && snapshot.children.length > 0
+      && hasUnassignedPocketMoney([...snapshot.children.map((c) => c.childId), identity.deviceId]),
+    [snapshot, identity],
+  );
 
   // Aktions-Sheet (Ausgabe / Wunsch / Bargeld) — ein Sheet, drei Spielarten.
   const [pocketAction, setPocketAction] = useState<{ mode: "expense" | "wish" | "cash"; childId: string; childName: string } | null>(null);
@@ -1993,6 +2007,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                           childId={child.childId}
                           childName={child.displayName}
                           canConfigure
+                          unassignedHere={pocketUnassigned}
                           onConfigure={() => setPocketSheet({ childId: child.childId, childName: child.displayName })}
                           onOpenLedger={() => setPocketLedgerSheet({ childId: child.childId, childName: child.displayName, canCorrect: true })}
                           onAction={(mode) => setPocketAction({ mode, childId: child.childId, childName: child.displayName })}
@@ -2465,6 +2480,7 @@ function PocketMoneySection({
   childId,
   childName,
   canConfigure,
+  unassignedHere = false,
   onConfigure,
   onOpenLedger,
   onAction,
@@ -2474,6 +2490,8 @@ function PocketMoneySection({
   childId: string;
   childName: string;
   canConfigure: boolean;
+  /** 1403: Auf diesem Gerät liegt Taschengeld ohne Zuordnung zu einem Kind. */
+  unassignedHere?: boolean;
   onConfigure?: () => void;
   onOpenLedger: () => void;
   onAction: (mode: "expense" | "wish" | "cash") => void;
@@ -2499,11 +2517,19 @@ function PocketMoneySection({
       </h4>
       {!config ? (
         canConfigure ? (
-          <AddEntryButton
-            size="sm"
-            label={t("kreis.pocketSetup", { name: childName })}
-            onClick={onConfigure}
-          />
+          <>
+            {/* 1403 (P14): Liegt hier ein Kassenbuch ohne Zuordnung, ist „noch
+                nichts eingerichtet" nicht wahr — und wer daraufhin einrichtet,
+                hängt das alte Buch ab. */}
+            {unassignedHere && (
+              <p className="text-xs text-fg-muted">{t("kreis.pocketUnassigned", { name: childName })}</p>
+            )}
+            <AddEntryButton
+              size="sm"
+              label={t("kreis.pocketSetup", { name: childName })}
+              onClick={onConfigure}
+            />
+          </>
         ) : (
           <p className="text-xs text-fg-muted">{t("kreis.pocketEmptyChild")}</p>
         )

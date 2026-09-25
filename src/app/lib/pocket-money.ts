@@ -252,6 +252,27 @@ export function getPocketMoneyConfig(childId: string): PocketMoneyConfig | null 
   return best;
 }
 
+/**
+ * 1403: Liegt auf diesem Gerät Taschengeld, das KEINEM der genannten Menschen
+ * zugeordnet werden kann (`childIds`: die Kinder auf der Karte, dazu das
+ * eigene Gerät)?
+ *
+ * Das ist der Zustand, in dem die Daten da sind und der Weg dorthin fehlt —
+ * etwa auf einem neu eingerichteten Verwalter-Gerät, bevor das Kind-Geräte-
+ * Gedächtnis von einem eigenen Gerät angekommen ist. Ohne diese Frage sähe die
+ * Karte gesund aus und böte „einrichten" an: eine zweite Einstellung neben
+ * dem Kassenbuch, das nur niemand findet (**P14**). Die Antwort sagt nicht,
+ * WESSEN Taschengeld es ist — das weiß dieses Gerät gerade nicht.
+ */
+export function hasUnassignedPocketMoney(childIds: readonly string[]): boolean {
+  const known = new Set<string>();
+  for (const id of childIds) for (const alias of childAliasSet(id)) known.add(alias);
+  const stray = (id: unknown): boolean => typeof id === "string" && id !== "" && !known.has(id);
+  return Object.keys(readConfigs()).some(stray)
+    || readLedger().some((e) => stray(e?.childId))
+    || readRequests().some((r) => stray(r?.childId));
+}
+
 function isValidConfigShape(c: Partial<PocketMoneyConfig>): boolean {
   if (!c || typeof c.childId !== "string" || !c.childId) return false;
   if (!Number.isInteger(c.amountCents) || (c.amountCents as number) <= 0 || (c.amountCents as number) > 1_000_00) return false;

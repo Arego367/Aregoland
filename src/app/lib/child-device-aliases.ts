@@ -57,13 +57,18 @@
  * fällt sein ganzes Gedächtnis im selben Zug mit — die Zuordnung „diese Geräte
  * gehören diesem Kind" hat dann keinen Zweck mehr.
  *
- * **Grenze, bewusst so:** Das Gedächtnis reist NICHT zwischen den Geräten des
- * Verwalters (kein Sync-Topf). Jedes Verwalter-Gerät baut es selbst auf,
- * während es die Zeilen sieht — was für jedes Gerät gilt, das zu der Zeit
- * schon dabei war. Ein Verwalter-Gerät, das ERST NACH dem Wegfall einer Zeile
- * eingerichtet wird, kennt die alte Kennung nicht und sieht den Bestand
- * darunter nicht. Es reist mit der Wolke-Sicherung mit (Kategorie `settings`,
- * neben den Kind-Profilen), das deckt den Regelfall ab.
+ * **Es reist mit den eigenen Geräten des Verwalters (1403).** Die
+ * kind-gebundenen Daten reisen im Abgleich; ein Verwalter-Gerät, das ERST NACH
+ * dem Wegfall einer Zeile eingerichtet wird, bekäme sonst das Kassenbuch, aber
+ * nicht den Weg dorthin. Der Topf dafür (`child_alias_memory`) hängt NICHT
+ * hier, sondern in `child-alias-memory-sync.ts` daneben: dieses Modul bleibt
+ * frei vom Abgleich-Baum und bietet dem Topf nur drei Stellen an —
+ * {@link readChildAliasMemory} (Stand), {@link mergeChildAliasMemory}
+ * (Fern-Eintrag hineinfalten, VEREINIGEN statt überschreiben) und
+ * {@link onChildAliasMemoryChange} (was sich hier geändert hat). Gelöscht wird
+ * über den Abgleich nichts: jedes Gerät räumt selbst gegen die Server-Liste
+ * auf, und eine Lösch-Notiz eines Geräts mit halbem Stand könnte den Weg auf
+ * allen anderen kappen.
  *
  * Bewusst abhängigkeits-arm: dieses Modul liest den localStorage direkt und
  * importiert KEINEN App-Code — gleiche Bauart und gleiche Begründung wie
@@ -82,10 +87,7 @@ const ACCOUNT_DEVICES_KEY = 'aregoland_account_devices';
 /** Spiegel des Identitäts-Schlüssels aus `auth/identity.ts`. */
 const IDENTITY_KEY = 'aregoland_identity';
 /** Eigener Speicher: gesehene Kind-Geräte-Zeilen (1347h). Gehört DIESEM Modul. */
-const ALIAS_MEMORY_KEY = localKey("aregoland_child_alias_memory", {
-  stays: "cache",
-  why: "Gedächtnis gesehener Kind-Geräte aus der Kind-Liste; jedes Verwalter-Gerät baut es selbst auf.",
-});
+const ALIAS_MEMORY_KEY = localKey("aregoland_child_alias_memory", { travels: "pot", pot: "child_alias_memory" });
 
 /**
  * Obergrenze des Gedächtnisses. Es fasst Geräte-Zeilen VERKNÜPFTER Kinder —
@@ -164,11 +166,16 @@ function linkedChildRows(): LinkedChildRow[] {
  * des ältesten Geräts, und die WANDERT, sobald dieses Gerät wegfällt. Nur die
  * jüngste zu behalten hieße, die Kette genau an der Stelle zu kappen, an der
  * sie gebraucht wird. `seenAt` ordnet allein den Auswurf beim Deckel.
+ * `changedAt` ist der Zeitpunkt, an dem der Eintrag zuletzt etwas NEUES
+ * gelernt hat (Gruppe oder AL-ID) — der Stempel für den Abgleich. `seenAt`
+ * taugt dafür nicht: es rückt bei jedem Server-Paket vor, ohne dass sich
+ * etwas geändert hätte.
  */
 interface RememberedRow {
   groups: string[];
   alId?: string | null;
   seenAt: string;
+  changedAt?: string;
 }
 
 function readMemory(): Record<string, RememberedRow> {
@@ -179,13 +186,14 @@ function readMemory(): Record<string, RememberedRow> {
     const v = value as Partial<RememberedRow> | null;
     if (!v || typeof v !== 'object') continue;
     const groups = Array.isArray(v.groups) ? v.groups.filter((g) => !!trimmed(g)) : [];
-    out[id] = { groups, alId: trimmed(v.alId) || null, seenAt: trimmed(v.seenAt) };
+    const changedAt = trimmed(v.changedAt);
+    out[id] = { groups, alId: trimmed(v.alId) || null, seenAt: trimmed(v.seenAt), ...(changedAt ? { changedAt } : {}) };
   }
   return out;
 }
 
-function writeMemory(map: Record<string, RememberedRow>): void {
-  writeLocal(ALIAS_MEMORY_KEY, JSON.stringify(map));
+function writeMemory(map: Record<string, RememberedRow>): boolean {
+  return writeLocal(ALIAS_MEMORY_KEY, JSON.stringify(map));
 }
 
 /**
@@ -229,6 +237,7 @@ export function rememberChildAliases(
   if (!Array.isArray(rows)) return;
   const map = readMemory();
   const jetzt = new Date().toISOString();
+  const learned = new Set<string>();
   for (const row of rows) {
     const id = trimmed(row?.childId);
     if (!id) continue;
@@ -237,6 +246,8 @@ export function rememberChildAliases(
     const bisher = map[id];
     const groups = bisher?.groups ? [...bisher.groups] : [];
     if (!groups.includes(groupId)) groups.push(groupId);
+    const isNew = !bisher || groups.length !== bisher.groups.length || (!!alId && !bisher.alId);
+    if (isNew) learned.add(id);
     map[id] = {
       // Ein Gerät wandert nicht durch beliebig viele Gruppen; der Schnitt hält
       // eine verbogene Ablage klein und behält das Jüngste.
@@ -245,6 +256,7 @@ export function rememberChildAliases(
       // liefert sie nicht in jedem Paket, und sie ist die stärkere Klammer.
       alId: alId || bisher?.alId || null,
       seenAt: jetzt,
+      ...(isNew ? { changedAt: jetzt } : bisher?.changedAt ? { changedAt: bisher.changedAt } : {}),
     };
   }
 
@@ -301,7 +313,109 @@ export function rememberChildAliases(
       .slice(0, ids.length - MAX_MEMORY)
       .forEach((id) => delete map[id]);
   }
-  writeMemory(map);
+  if (!writeMemory(map)) return;
+  // Gelernt wird nur aus der aktuellen Liste, und die ist per Definition
+  // lebendig — das Aufräumen kann davon nichts verworfen haben. Was der Deckel
+  // auswirft, filtert `announce` beim Lesen heraus.
+  announce([...learned]);
+}
+
+// ── Anbindung an den Abgleich (1403) ─────────────────────────────────────────
+
+/** Ein gemerktes Kind-Gerät, so wie es zwischen den eigenen Geräten reist. */
+export interface ChildAliasMemoryItem {
+  childId: string;
+  groups: string[];
+  alId: string | null;
+  changedAt: string;
+}
+
+function toItem(childId: string, r: RememberedRow): ChildAliasMemoryItem {
+  return { childId, groups: [...r.groups], alId: r.alId ?? null, changedAt: r.changedAt || r.seenAt };
+}
+
+/** Der ganze Stand des Gedächtnisses — Voll-Stand des Topfes. */
+export function readChildAliasMemory(): ChildAliasMemoryItem[] {
+  return Object.entries(readMemory()).map(([id, r]) => toItem(id, r));
+}
+
+/**
+ * Einen Eintrag von einem eigenen Gerät hineinfalten. VEREINIGT, nicht
+ * überschrieben: jedes Gerät kennt einen anderen Teil der Gruppen-Geschichte,
+ * und ein „jüngster gewinnt" würde genau das Glied wegwerfen, das die Kette
+ * trägt. Eine AL-ID wird nie gegen eine andere getauscht — sie ist die
+ * Kennung des Menschen, und zwei verschiedene heißen: nicht dasselbe Kind.
+ *
+ * Aufgeräumt wird hier NICHT: auf einem frisch eingerichteten Gerät kann die
+ * Kinder-Liste noch leer sein, und ein Aufräumen dagegen würfe den gerade
+ * angekommenen Weg sofort wieder weg. Das nächste Server-Paket räumt auf
+ * ({@link rememberChildAliases}), mit der Kette, die jetzt dazugehört.
+ *
+ * Kein Rückruf an {@link onChildAliasMemoryChange}: was hereinkam, geht nicht
+ * wieder hinaus. `true`, wenn sich etwas geändert hat UND es liegt.
+ */
+export function mergeChildAliasMemory(raw: unknown): boolean {
+  const item = raw as Partial<ChildAliasMemoryItem> | null;
+  const id = trimmed(item?.childId);
+  if (!id || !Array.isArray(item?.groups)) return false;
+  const incoming = item.groups.map(trimmed).filter(Boolean);
+  if (!incoming.length) return false;
+  const alId = trimmed(item.alId);
+  const map = readMemory();
+  const bisher = map[id];
+  if (bisher?.alId && alId && bisher.alId !== alId) return false;
+  const groups = bisher ? [...bisher.groups] : [];
+  let changed = !bisher;
+  for (const g of incoming) {
+    if (!groups.includes(g)) { groups.push(g); changed = true; }
+  }
+  if (alId && !bisher?.alId) changed = true;
+  if (!changed) return false;
+  const jetzt = new Date().toISOString();
+  const theirs = trimmed(item.changedAt);
+  map[id] = {
+    groups: groups.slice(-MAX_ALIASES),
+    alId: bisher?.alId || alId || null,
+    // Gesehen hat DIESES Gerät die Zeile nicht — der Auswurf beim Deckel
+    // richtet sich nach dem, was der Absender wusste.
+    seenAt: bisher?.seenAt || theirs || jetzt,
+    changedAt: theirs && theirs > (bisher?.changedAt ?? '') ? theirs : jetzt,
+  };
+  if (Object.keys(map).length > MAX_MEMORY) return false;
+  return writeMemory(map);
+}
+
+type MemoryListener = (items: ChildAliasMemoryItem[]) => void;
+let memoryListener: MemoryListener | null = null;
+/**
+ * Was gelernt wurde, bevor der Topf angemeldet war (das erste Server-Paket
+ * kommt beim Start oft vor `init*Sync()`): es wartet hier, statt verloren zu
+ * gehen. Nur Kennungen — gelesen wird beim Ausliefern, dann ist es der Stand,
+ * der wirklich liegt.
+ */
+const pendingAnnounce = new Set<string>();
+
+function announce(ids: string[]): void {
+  if (!ids.length) return;
+  if (!memoryListener) {
+    for (const id of ids) pendingAnnounce.add(id);
+    return;
+  }
+  const map = readMemory();
+  const items = ids.filter((id) => map[id]).map((id) => toItem(id, map[id]));
+  if (items.length) memoryListener(items);
+}
+
+/**
+ * Meldet jede Zeile, die das Gedächtnis durch ein Server-Paket NEU gelernt hat.
+ * Genau EIN Abnehmer (der Topf); ein zweiter Aufruf ersetzt den ersten. Was vor
+ * der Anmeldung gelernt wurde, kommt beim Anmelden sofort.
+ */
+export function onChildAliasMemoryChange(listener: MemoryListener): void {
+  memoryListener = listener;
+  const waiting = [...pendingAnnounce];
+  pendingAnnounce.clear();
+  announce(waiting);
 }
 
 /**
