@@ -96,6 +96,15 @@ ok(m.items.find((i) => i.id === items[1].id), "Getränke (nur lokal) bleibt (Uni
 applyReceivedBringList({ id: stored.id, groupId: G, title: "ALT", titleUpdatedAt: "2000-01-01T00:00:00.000Z", items: [], createdBy: "me1", createdAt: stored.createdAt });
 ok(loadBringLists(G)[0].title === "Grillfest 2025", "älterer Titel verworfen (LWW)");
 
+// An OLDER claim on the same item loses too (1322z): without this the per-item
+// LWW was only half measured — an incoming item that always wins stayed green.
+applyReceivedBringList({
+  id: stored.id, groupId: G, title: "Grillfest 2025", titleUpdatedAt: "2999-01-01T00:00:00.000Z",
+  items: [{ id: items[0].id, label: items[0].label, claimedByDeviceId: "u7", claimedByName: "Dora", updatedAt: "2000-01-01T00:00:00.000Z" }],
+  createdBy: "me1", createdAt: stored.createdAt,
+});
+ok(loadBringLists(G)[0].items.find((i) => i.id === items[0].id).claimedByName === "Cara", "älterer Salat-Claim verworfen (Posten-LWW)");
+
 // Löschen per deletedAt-LWW
 applyReceivedBringList({ id: stored.id, groupId: G, title: "x", titleUpdatedAt: "", items: [], createdBy: "me1", createdAt: stored.createdAt, deleted: true, deletedAt: "2999-02-01T00:00:00.000Z" });
 ok(bringListCount(G) === 0, "Löschen per LWW übernommen");
