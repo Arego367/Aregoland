@@ -186,6 +186,12 @@ async function sendContactRequest(sender, targetId) {
   return { status: r.status, data: await r.json().catch(() => ({})) };
 }
 async function setSpaceBan(founder, spaceId, targetId) {
+  // 1286: bannen darf nur der Gründer, den der Server festhält — also erst die
+  // Anker-Zeile, wie die App sie bei der Gründung anlegt.
+  const now = new Date().toISOString();
+  withDb((raw) => raw.prepare(
+    `INSERT OR IGNORE INTO space_subscriptions (space_id, gruender_id, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+  ).run(spaceId, founder.id, now, now));
   const ts = Date.now();
   const signature = await signCanonical(founder.priv, `space-ban-set|${founder.id}|${spaceId}|${targetId}|${ts}`);
   const r = await fetch(`${BASE}/space-ban`, {

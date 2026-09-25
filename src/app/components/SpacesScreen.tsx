@@ -4904,16 +4904,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!permanentBanSheet || !selectedSpace || !identity) return;
     setPermanentBanError(null);
     const { report, targetId } = permanentBanSheet;
-    const ban = await setSpaceBan({
+    const result = await setSpaceBan({
       space_id: selectedSpace.id,
       device_id: targetId,
       reason: permanentBanReason.trim(),
       set_by: identity.deviceId,
     }, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-    if (!ban) {
-      setPermanentBanError(t('spaces.permanentBanFailed'));
+    if ('error' in result) {
+      setPermanentBanError(t(result.error === 'not_space_founder' ? 'spaces.permanentBanNotFounder' : 'spaces.permanentBanFailed'));
       return;
     }
+    const { ban } = result;
     setPermanentBansByReport(prev => ({ ...prev, [report.id]: ban }));
     setSpacePermanentBans(prev => {
       const list = prev[selectedSpace.id] ?? [];
@@ -4925,9 +4926,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
   const handleRevokePermanentBan = async (report: SpaceReport, ban: SpaceBan) => {
     if (!identity) return;
-    const ok = await revokeSpaceBan(ban.id, identity.deviceId, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-    if (!ok) {
-      setModerationError({ reportId: report.id, text: t('spaces.permanentBanRevokeFailed') });
+    const result = await revokeSpaceBan(ban.id, identity.deviceId, { callerId: identity.deviceId, signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
+    if (!result.ok) {
+      setModerationError({ reportId: report.id, text: t(result.error === 'not_space_founder' ? 'spaces.permanentBanRevokeNotFounder' : 'spaces.permanentBanRevokeFailed') });
       return;
     }
     setPermanentBansByReport(prev => {

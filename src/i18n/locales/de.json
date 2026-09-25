@@ -5277,6 +5277,8 @@
     "permanentBanRevoke": "Permanent-Bann widerrufen",
     "permanentBanRevokeFailed": "Widerruf fehlgeschlagen — bitte später erneut probieren.",
     "permanentBanFailed": "Permanent-Bann konnte nicht gesetzt werden.",
+    "permanentBanNotFounder": "Einen Permanent-Bann kann nur der Gründer dieses Hauses setzen. Hast du es gegründet, öffne es einmal mit Internet-Verbindung und versuche es erneut.",
+    "permanentBanRevokeNotFounder": "Einen Permanent-Bann kann nur der Gründer dieses Hauses aufheben. Hast du es gegründet, öffne es einmal mit Internet-Verbindung und versuche es erneut.",
     "permanentBanMessageMissing": "Die Nachricht ist nicht mehr verfügbar — Permanent-Bann bitte über das Mitgliedsprofil setzen.",
     "permanentBanBagatelleTitle": "Permanent-Bann — wirklich?",
     "permanentBanBagatelleBody": "Du sperrst diese Person dauerhaft aus deinem Haus aus. Auch ein abgespaltenes Zweit-Profil derselben Person wird automatisch erfasst. Liegt hier wirklich ein Verstoß vor?",

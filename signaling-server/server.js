@@ -6016,6 +6016,14 @@ function spaceBanRowToPublic(row) {
   };
 }
 
+// 1286: Was der Betroffene über seinen eigenen Bann erfährt — dass und wo er
+// gilt, seit wann und mit welcher Begründung. Ohne `id` (sie zeigte auf die
+// Zeile), ohne `set_by`, ohne Geräte-Kennung (bei einem Spiegel-Treffer wäre es
+// die des anderen Profils).
+function spaceBanRowForAffected(ban) {
+  return { space_id: ban.space_id, reason: ban.reason, set_at: ban.set_at, status: ban.status };
+}
+
 // Aktive Banns für ein Space — sortiert nach Setz-Zeit (jüngste zuerst).
 function listSpaceBansForSpace(spaceId, { includeRevoked = false } = {}) {
   if (!db || !spaceId) return [];
@@ -18733,13 +18741,16 @@ const server = createServer(async (req, res) => {
   // echte Founder/Admin-Rollen-Prüfung kann der Server NICHT leisten — er führt
   // bewusst kein Mitglieder-Roster (Server-weiß-wenig-Prinzip). Die Signatur
   // bindet den Eintrag aber unfälschbar an eine echte Identität (belastbarer
-  // set_by-Audit-Trail, kein anonymer Massen-Missbrauch). Eine benannte
-  // Rollen-Prüfung gibt es auch im Client NICHT: der Weg zum Bann ist allein der
-  // Meldungen-Reiter (`ReportsTab`), und den zeigt `SpacesScreen.tsx` nur, wenn
-  // eine der eigenen Rollen Empfänger einer Meldung ist (`myReportInbox`). Wer
-  // die Anfrage selbst signiert, kommt daran vorbei — das ist die Lage, kein
-  // Riegel. Die volle Bann-Liste samt reason bekommt
-  // bei /space-bans-for-user nur der Betroffene selbst (callerId == device_id).
+  // set_by-Audit-Trail, kein anonymer Massen-Missbrauch).
+  //
+  // 1286: Die Signatur belegt nur, dass der Anrufer SEINE ID besitzt — nicht,
+  // dass er im Haus etwas darf. Setzen, Aufheben und die Haus-Liste stehen
+  // darum allein dem GRÜNDER offen, gelesen aus dem, was der Server über das
+  // Haus festhält (`getSpaceFounderId`, S17), nie aus dem Aufruf. Admin- oder
+  // Moderator-Rollen kennt der Server nicht (kein Roster, die Delegation lebt
+  // nur im Client, 418v) — sie bekommen 403 `not_space_founder`. Kein bekannter
+  // Gründer = niemand. Der Betroffene sieht bei /space-bans-for-user DASS und
+  // wo er gebannt ist, aber weder `id` noch `set_by` (spaceBanRowForAffected).
 
   if (req.method === 'POST' && req.url === '/space-ban') {
     try {
@@ -18777,6 +18788,13 @@ const server = createServer(async (req, res) => {
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      // 1286: Hausrecht hat der Gründer — gelesen aus der Haus-Zeile, nicht aus
+      // `set_by` (S17, P11).
+      if (!isSpaceFounderActor(String(space_id), String(callerId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       // Doppel-Bann verhindern — gibt es schon einen aktiven Bann für diese
@@ -18869,7 +18887,12 @@ const server = createServer(async (req, res) => {
       }
       // Volle Bann-Liste (inkl. reason) nur an den Betroffenen selbst — die
       // „Aktive Sperren"-Sektion in den Einstellungen. Sonst leere Liste.
-      const bans = String(callerId) === String(deviceId) ? listSpaceBansForUser(deviceId) : [];
+      // 1286: ohne `id` und `set_by` — der Betroffene soll wissen, DASS er
+      // gebannt ist, nicht wer es war, und nichts in der Hand halten, das auf
+      // eine Bann-Zeile zeigt.
+      const bans = String(callerId) === String(deviceId)
+        ? listSpaceBansForUser(deviceId).map(spaceBanRowForAffected)
+        : [];
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ bans }));
     } catch (err) {
@@ -18910,13 +18933,18 @@ const server = createServer(async (req, res) => {
       const rawPubkey = url.searchParams.get('caller_pubkey');
       if (rawPubkey) { try { callerPubkey = JSON.parse(rawPubkey); } catch {} }
       // Authentifizierter Aufrufer (verhindert anonymes Abgreifen der Bann-Liste
-      // samt reason); die Founder/Admin-Rolle gated der Client (kein Roster
-      // server-seitig, Server-weiß-wenig-Prinzip — vgl. Soft-Block 240b/B2).
+      // samt reason). 1286: und nur der Gründer des Hauses — ein Fremder bekommt
+      // 403, keine leere Liste.
       const canonical = `space-bans-list|${callerId}|${spaceId}|${ts}`;
       const sigOk = await verifyIdentityOwnership(String(callerId), String(sig), canonical, callerPubkey);
       if (!sigOk) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'invalid_signature' }));
+        return;
+      }
+      if (!isSpaceFounderActor(spaceId, String(callerId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
         return;
       }
       const includeRevoked = url.searchParams.get('include_revoked') === '1';
@@ -18933,6 +18961,10 @@ const server = createServer(async (req, res) => {
 
   // POST /space-ban/<id>/revoke — Widerruf eines Permanent-Banns.
   // Auth wie POST /space-ban (246b): x-aregoland-id == revoked_by + Signatur.
+  // 1286: aufheben darf nur der Gründer des Hauses, dem die Bann-Zeile gehört —
+  // auch nicht der ursprüngliche `set_by`, falls das jemand anderes war. Die
+  // Bedingung steht im UPDATE selbst (wie beim Kontakt-Block-Widerruf), damit
+  // kein Weg an ihr vorbei auf die Zeile schreibt.
   if (req.method === 'POST' && /^\/space-ban\/[^/]+\/revoke$/.test(req.url)) {
     try {
       const callerId = req.headers['x-aregoland-id'];
@@ -18982,17 +19014,35 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'not_found' }));
         return;
       }
-      const [spaceId, deviceId, status] = rows[0].values[0];
+      const [spaceId, , status] = rows[0].values[0];
+      // Vor dem Status: wer nicht Gründer ist, erfährt über diese Zeile nichts.
+      if (!isSpaceFounderActor(spaceId, String(callerId))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       if (status !== 'active') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'not_active', status }));
         return;
       }
       const now = new Date().toISOString();
+      // Dieselbe Gründer-Frage wie `getSpaceFounderId` (Verzeichnis vor Anker,
+      // leer zählt nicht), hier in SQL an die Zeile gebunden.
       db.run(
-        `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ? WHERE id = ?`,
-        [now, String(revokedBy), id]
+        `UPDATE aregoland_space_bans SET status = 'revoked', revoked_at = ?, revoked_by = ?
+         WHERE id = ? AND status = 'active'
+           AND ? = COALESCE(
+             NULLIF((SELECT gruender_id FROM public_spaces WHERE space_id = aregoland_space_bans.space_id), ''),
+             NULLIF((SELECT gruender_id FROM space_subscriptions WHERE space_id = aregoland_space_bans.space_id), ''))`,
+        [now, String(revokedBy), id, String(callerId)]
       );
+      const after = db.exec(`SELECT status FROM aregoland_space_bans WHERE id = ?`, [id]);
+      if (!after.length || after[0].values[0]?.[0] !== 'revoked') {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'not_space_founder' }));
+        return;
+      }
       // 1197: Auch der Widerruf wird dem Betroffenen nicht angesagt — er hätte
       // ihm rückwirkend verraten, dass es überhaupt einen Bann gab. Das Haus
       // taucht bei ihm wieder auf, sobald er ihm erneut beitritt.

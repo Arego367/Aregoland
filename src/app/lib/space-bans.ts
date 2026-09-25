@@ -2,7 +2,8 @@
  * Aregoland — Permanent-Bann-Helper (Aufgabe 1208, Haus-Hausrecht auf EUDI-Ebene)
  *
  * Permanente Aussperrung einer Aregoland-ID aus einem konkreten Space.
- * Setzer ist ein Gründer/Admin, Trigger ist eine Meldung im Meldungen-Tab
+ * Setzer ist der Gründer des Hauses (1286: der Server prüft das gegen den
+ * Gründer, den er festhält), Trigger ist eine Meldung im Meldungen-Tab
  * (siehe Card 6.63 + 6.65). Der Server löst beim Setzen den EUDI-Hash auf
  * und persistiert ihn parallel — damit ein abgespaltenes Zweit-Profil der
  * gleichen Person den Bann ebenfalls trifft. Das Haus/UI sieht den eudi_hash
@@ -22,8 +23,9 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
  * 6.71). Analog zum Soft-Block-Pfad (240b/B1): Setzer/Widerrufer/Leser weist
  * sich mit seinem privaten Identitäts-Schlüssel aus; der Server prüft die
  * Signatur via verifyIdentityOwnership. Verhindert, dass Fremde anonym bannen/
- * freigeben oder die Bann-Liste samt Begründung abgreifen. Die Founder/Admin-
- * Rolle selbst gated der Client (Server führt kein Mitglieder-Roster).
+ * freigeben oder die Bann-Liste samt Begründung abgreifen. Setzen, Aufheben und
+ * die Haus-Liste erlaubt der Server nur dem Gründer (1286) — sonst 403
+ * `not_space_founder`.
  */
 export interface SpaceBanAuth {
   callerId: string;
@@ -43,6 +45,26 @@ export interface SpaceBan {
   revoked_by?: string | null;
 }
 
+/**
+ * Was der Betroffene über seinen eigenen Bann erfährt (1286): dass und wo er
+ * gilt — ohne `id` und ohne `set_by`.
+ */
+export interface SpaceBanForAffected {
+  space_id: string;
+  reason: string;
+  set_at: string;
+  status: 'active';
+}
+
+/** Warum eine Bann-Aktion nicht ging: nicht der Gründer, oder sonst etwas. */
+export type SpaceBanFailure = 'not_space_founder' | 'failed';
+
+async function failureOf(res: Response): Promise<SpaceBanFailure> {
+  if (res.status !== 403) return 'failed';
+  const data = await res.json().catch(() => null) as { error?: string } | null;
+  return data?.error === 'not_space_founder' ? 'not_space_founder' : 'failed';
+}
+
 export interface SetSpaceBanInput {
   space_id: string;
   device_id: string;
@@ -52,9 +74,13 @@ export interface SetSpaceBanInput {
 
 /**
  * Setzt einen neuen Permanent-Bann. Liefert den Eintrag zurück. `auth.callerId`
- * muss gleich `input.set_by` sein — der Server prüft die Signatur (246b).
+ * muss gleich `input.set_by` sein — der Server prüft die Signatur (246b) und
+ * dass der Anrufer der Gründer ist (1286).
  */
-export async function setSpaceBan(input: SetSpaceBanInput, auth: SpaceBanAuth): Promise<SpaceBan | null> {
+export async function setSpaceBan(
+  input: SetSpaceBanInput,
+  auth: SpaceBanAuth,
+): Promise<{ ban: SpaceBan } | { error: SpaceBanFailure }> {
   try {
     const timestamp = Date.now();
     const canonical = `space-ban-set|${auth.callerId}|${input.space_id}|${input.device_id}|${timestamp}`;
@@ -64,18 +90,17 @@ export async function setSpaceBan(input: SetSpaceBanInput, auth: SpaceBanAuth): 
       headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
       body: JSON.stringify({ ...input, signature, timestamp, set_by_public_key_jwk: auth.publicKeyJwk }),
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { error: await failureOf(res) };
     const data = await res.json();
-    return data.ban ?? null;
+    return data.ban ? { ban: data.ban } : { error: 'failed' };
   } catch {
-    return null;
+    return { error: 'failed' };
   }
 }
 
 /**
- * Aktive Banns für ein Space (Founder/Admin-Sicht im Meldungen-Tab). Signierte
- * Abfrage (246b): der Server gibt die Liste nur an ausgewiesene Aufrufer heraus
- * — die Founder/Admin-Rolle selbst gated der Client.
+ * Aktive Banns für ein Space (Gründer-Sicht). Signierte Abfrage (246b); der
+ * Server gibt die Liste nur dem Gründer heraus (1286).
  */
 export async function listSpaceBansForSpace(
   spaceId: string,
@@ -104,10 +129,11 @@ export async function listSpaceBansForSpace(
 /**
  * Aktive Banns für die eigene Aregoland-ID — sowohl direkt verknüpft als auch
  * über den EUDI-Hash gespiegelt. Wird in der „Aktive Sperren"-Sektion in den
- * Einstellungen gerendert (Card 2.4.32). Signierte Abfrage (246b): die vollen
- * Datensätze bekommt nur der Betroffene selbst (callerId == deviceId).
+ * Einstellungen gerendert (Card 2.4.32). Signierte Abfrage (246b): die
+ * Einträge bekommt nur der Betroffene selbst (callerId == deviceId), ohne
+ * `id` und `set_by` (1286).
  */
-export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBan[]> {
+export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth): Promise<SpaceBanForAffected[]> {
   const url = new URL(`${BASE}/space-bans-for-user`, window.location.origin);
   url.searchParams.set('device_id', deviceId);
   try {
@@ -127,10 +153,15 @@ export async function listSpaceBansForUser(deviceId: string, auth: SpaceBanAuth)
 }
 
 /**
- * Widerruft einen Bann (Admin-Aktion). `auth.callerId` muss gleich `revokedBy`
- * sein — der Server prüft die Signatur (246b).
+ * Widerruft einen Bann. `auth.callerId` muss gleich `revokedBy` sein — der
+ * Server prüft die Signatur (246b) und dass der Anrufer der Gründer des Hauses
+ * ist, dem der Bann gehört (1286).
  */
-export async function revokeSpaceBan(id: string, revokedBy: string, auth: SpaceBanAuth): Promise<boolean> {
+export async function revokeSpaceBan(
+  id: string,
+  revokedBy: string,
+  auth: SpaceBanAuth,
+): Promise<{ ok: true } | { ok: false; error: SpaceBanFailure }> {
   try {
     const timestamp = Date.now();
     const canonical = `space-ban-revoke|${auth.callerId}|${id}|${timestamp}`;
@@ -140,9 +171,9 @@ export async function revokeSpaceBan(id: string, revokedBy: string, auth: SpaceB
       headers: { ...JSON_HEADERS, 'x-aregoland-id': auth.callerId },
       body: JSON.stringify({ revoked_by: revokedBy, signature, timestamp, revoked_by_public_key_jwk: auth.publicKeyJwk }),
     });
-    return res.ok;
+    return res.ok ? { ok: true } : { ok: false, error: await failureOf(res) };
   } catch {
-    return false;
+    return { ok: false, error: 'failed' };
   }
 }
 
