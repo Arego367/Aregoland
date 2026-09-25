@@ -80,6 +80,14 @@ function ok(cond, msg) {
 function eq(a, b, msg) {
   ok(JSON.stringify(a) === JSON.stringify(b), `${msg}  (erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)})`);
 }
+// 2220: compares only the fields named in `want`. A result that gains a field
+// beside them (1979f added `unknown`) must not turn an assertion about the
+// others red. An absent boolean flag reads as false, as the app reads it
+// (`result.ignored`, `result.unknown`).
+function fields(a, want, msg) {
+  const got = Object.fromEntries(Object.keys(want).map((k) => [k, typeof want[k] === "boolean" ? (a?.[k] ?? false) : a?.[k]]));
+  eq(got, want, msg);
+}
 
 const T0 = "2026-01-01T00:00:00.000Z"; // alt
 const T1 = "2026-06-01T00:00:00.000Z"; // Mitte
@@ -131,7 +139,7 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   store.clear();
   saveFsk(eudiAt(12, T2));
   const stale = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T1 }));
-  eq(stale, { applied: true, changed: false, ignored: true }, "stale 6-Auftrag: applied (quittiert), nicht übernommen (ignored)");
+  fields(stale, { applied: true, changed: false, ignored: true }, "stale 6-Auftrag: applied (quittiert), nicht übernommen (ignored)");
   eq(loadFsk().level, 12, "EUDI-12 bleibt unangetastet — kein Herunterstufen auf 6");
   eq(loadFsk().method, "eudi", "Methode bleibt eudi");
 
@@ -140,7 +148,7 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   store.clear();
   saveFsk(eudiAt(12, T1));
   const fresh = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T2 }));
-  eq(fresh, { applied: true, changed: false, ignored: true }, "frischer 6-Auftrag gegen 12+: quittiert, nicht übernommen (ignored)");
+  fields(fresh, { applied: true, changed: false, ignored: true }, "frischer 6-Auftrag gegen 12+: quittiert, nicht übernommen (ignored)");
   eq(loadFsk().level, 12, "EUDI-12 bleibt — kein Herunterstufen durch frischen Auftrag");
   eq(loadFsk().method, "eudi", "Methode bleibt eudi");
 
@@ -148,18 +156,18 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   store.clear();
   initFsk();
   const first = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T1 }));
-  eq(first, { applied: true, changed: true }, "Erst-Auftrag 0→6: applied + changed");
+  fields(first, { applied: true, changed: true, ignored: false }, "Erst-Auftrag 0→6: applied + changed");
   eq(loadFsk().level, 6, "Kind steht auf 6");
 
   // 3d. Re-Zustellung des GLEICHEN Werts: applied, aber changed=false (Forgejo #51).
   const again = applyGuardianSetting("fsk", JSON.stringify({ level: 6, ts: T2 }));
-  eq(again, { applied: true, changed: false }, "gleiche 6 erneut: applied, kein Toast");
+  fields(again, { applied: true, changed: false, ignored: false }, "gleiche 6 erneut: applied, kein Toast");
 
   // 3e. Alte blanke Payload "6" (in-flight, ohne ts) läuft weiter durch.
   store.clear();
   initFsk();
   const legacy = applyGuardianSetting("fsk", "6");
-  eq(legacy, { applied: true, changed: true }, "blanke \"6\"-Payload: applied + changed");
+  fields(legacy, { applied: true, changed: true, ignored: false }, "blanke \"6\"-Payload: applied + changed");
   eq(loadFsk().level, 6, "blanke Payload stuft auf 6");
 
   // 3f. Was der Verwalter vergeben DARF, und was nicht.
@@ -173,7 +181,7 @@ console.log("\n── applyGuardianSetting('fsk') ──");
   store.clear();
   initFsk();
   const ausgang = applyGuardianSetting("fsk", JSON.stringify({ level: 12, ts: T1 }));
-  eq(ausgang, { applied: true, changed: true }, "Stufe 12 über Verwalter-Weg → angewendet (der Ausgang, seit 1714)");
+  fields(ausgang, { applied: true, changed: true, ignored: false }, "Stufe 12 über Verwalter-Weg → angewendet (der Ausgang, seit 1714)");
   eq(loadFsk().level, 12, "Stufe 12 kommt beim Kind an");
   ok(loadFsk().verified === true, "und das Kind gilt damit als bestätigt (nicht nur bei 6)");
 
@@ -181,8 +189,8 @@ console.log("\n── applyGuardianSetting('fsk') ──");
     store.clear();
     initFsk();
     const bad = applyGuardianSetting("fsk", JSON.stringify({ level: zuHoch, ts: T1 }));
-    // 1979f: siehe die Notiz beim Welt-Hebel — `unknown: true` gehört zur Aussage.
-    eq(bad, { applied: false, changed: false, unknown: true }, `unerlaubte Stufe ${zuHoch} über Verwalter-Weg → nicht angewendet, als „nicht verstanden“ erkannt`);
+    // 1979f: see the note at the world lever — `unknown: true` is part of the claim.
+    fields(bad, { applied: false, changed: false, unknown: true }, `unerlaubte Stufe ${zuHoch} über Verwalter-Weg → nicht angewendet, als „nicht verstanden“ erkannt`);
     eq(loadFsk().level, 0, `Stufe ${zuHoch} lässt das Kind auf 0`);
   }
 }
@@ -200,7 +208,7 @@ console.log("\n── isGuardianFskLocked ──");
   store.clear();
   saveFsk(eudiAt(16, T2));
   const blockedLegacy = applyGuardianSetting("fsk", "0");
-  eq(blockedLegacy, { applied: true, changed: false, ignored: true }, "blanke \"0\" gegen EUDI-16: quittiert, nicht übernommen (ignored)");
+  fields(blockedLegacy, { applied: true, changed: false, ignored: true }, "blanke \"0\" gegen EUDI-16: quittiert, nicht übernommen (ignored)");
   eq(loadFsk().level, 16, "EUDI-16 bleibt");
 }
 
@@ -214,24 +222,22 @@ console.log("\n── Welt-Hebel (694) ──");
   eq(loadChildWorldMode(), "on", "Default: Welt an");
 
   const off = applyGuardianSetting("world", "off");
-  eq(off, { applied: true, changed: true }, "Welt aus: applied + changed");
+  fields(off, { applied: true, changed: true, ignored: false }, "Welt aus: applied + changed");
   eq(loadChildWorldMode(), "off", "Welt jetzt aus");
 
   const limited = applyGuardianSetting("world", "limited");
-  eq(limited, { applied: true, changed: true }, "Welt begrenzt: applied + changed");
+  fields(limited, { applied: true, changed: true, ignored: false }, "Welt begrenzt: applied + changed");
   eq(loadChildWorldMode(), "limited", "Welt jetzt begrenzt");
 
   const sameAgain = applyGuardianSetting("world", "limited");
-  eq(sameAgain, { applied: true, changed: false }, "gleicher Welt-Modus erneut: applied, kein Toast");
+  fields(sameAgain, { applied: true, changed: false, ignored: false }, "gleicher Welt-Modus erneut: applied, kein Toast");
 
   const badMode = applyGuardianSetting("world", "wild");
-  // 1979f: `unknown: true` gehört mit in die Erwartung — es sagt „nicht
-  // übernommen, WEIL diese Fassung es nicht versteht", und genau das
-  // unterscheidet den Fall von einem schlichten Scheitern (voller Speicher,
-  // fremder Umschlag). Ein Paket mit diesem Vermerk wird beim Kind aufgehoben
-  // und nach einem Update übernommen; eines ohne nicht. Hier stehen zu lassen,
-  // was das Verhalten wirklich meint, statt das Feld wegzuprüfen.
-  eq(badMode, { applied: false, changed: false, unknown: true }, "ungültiger Welt-Modus → nicht angewendet, als „nicht verstanden“ erkannt");
+  // 1979f: `unknown: true` belongs in the expectation — it says "not applied
+  // BECAUSE this version does not understand it", unlike a plain failure (full
+  // storage, foreign envelope). A package with that mark is kept on the child's
+  // device and applied after an update; one without is not.
+  fields(badMode, { applied: false, changed: false, unknown: true }, "ungültiger Welt-Modus → nicht angewendet, als „nicht verstanden“ erkannt");
 
   // Ab FSK 12 verschwindet der Hebel: gespeicherter "off"/"limited" wird ignoriert.
   saveFsk(eudiAt(12, T2));

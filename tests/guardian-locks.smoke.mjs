@@ -54,6 +54,14 @@ function ok(cond, msg) {
 function eq(a, b, msg) {
   ok(JSON.stringify(a) === JSON.stringify(b), `${msg}  (erwartet ${JSON.stringify(b)}, war ${JSON.stringify(a)})`);
 }
+// 2220: compares only the fields named in `want`. A result that gains a field
+// beside them (1979f added `unknown`) must not turn an assertion about the
+// others red. An absent boolean flag reads as false, as the app reads it
+// (`result.ignored`, `result.unknown`).
+function fields(a, want, msg) {
+  const got = Object.fromEntries(Object.keys(want).map((k) => [k, typeof want[k] === "boolean" ? (a?.[k] ?? false) : a?.[k]]));
+  eq(got, want, msg);
+}
 
 const G1 = "guardian-eins";
 const G2 = "guardian-zwei";
@@ -95,7 +103,7 @@ console.log("\n── Nie gesetzte Kategorien ──");
 console.log("\n── Merker bei echter Übernahme ──");
 {
   asChild(6);
-  eq(applyGuardianSetting("world", "limited", G1), { applied: true, changed: true }, "Welt-Auftrag greift");
+  fields(applyGuardianSetting("world", "limited", G1), { applied: true, changed: true, ignored: false }, "Welt-Auftrag greift");
   ok(isGuardianLocked("world"), "Welt jetzt gesperrt");
   eq(guardianLockSetterId("world", [G1, G2]), G1, "Setzer ist der zustellende Verwalter — auch bei zwei Verwaltern");
 
@@ -138,16 +146,13 @@ console.log("\n── Leere Ruhezeiten-Vorgabe ──");
 console.log("\n── Ungültiger Auftrag ──");
 {
   asChild(6);
-  // 1979f: Der Rückgabewert trägt seit dem neueren Format ein Feld mehr —
-  // `unknown: true` sagt „nicht übernommen, WEIL diese Fassung es nicht
-  // versteht" und unterscheidet den Fall von einem schlichten Scheitern
-  // (Speicher voll, fremder Umschlag). Darum wird hier auf die drei Felder
-  // geprüft, die diese Karte angehen, statt das ganze Objekt zu vergleichen:
-  // ein Gleichheits-Vergleich auf den GANZEN Rückgabewert wird bei jeder
-  // Erweiterung rot, ohne dass sich das Verhalten geändert hätte.
-  eq(applyGuardianSetting("world", "quatsch", G1), { applied: false, changed: false, unknown: true }, "ungültiger Welt-Modus wird nicht übernommen — und als „nicht verstanden“ erkannt");
+  // 1979f: `unknown: true` says "not applied BECAUSE this version does not
+  // understand it", which sets the case apart from a plain failure (storage
+  // full, envelope not ours). `fields` checks the three fields this card is
+  // about, so the next field added to the result does not turn it red.
+  fields(applyGuardianSetting("world", "quatsch", G1), { applied: false, changed: false, unknown: true }, "ungültiger Welt-Modus wird nicht übernommen — und als „nicht verstanden“ erkannt");
   ok(!isGuardianLocked("world"), "…und erzeugt keine Sperre");
-  eq(applyGuardianSetting("language", "xx", G1), { applied: false, changed: false, unknown: true }, "unbekannte Sprache wird nicht übernommen — und als „nicht verstanden“ erkannt");
+  fields(applyGuardianSetting("language", "xx", G1), { applied: false, changed: false, unknown: true }, "unbekannte Sprache wird nicht übernommen — und als „nicht verstanden“ erkannt");
   ok(!isGuardianLocked("language"), "…und erzeugt keine Sperre");
 }
 
@@ -156,7 +161,7 @@ console.log("\n── Quittiert, aber nicht übernommen ──");
 {
   // 5a. Selbstbestimmung ab FSK 12 (987): jeder Auftrag wird quittiert, nichts wirkt.
   asChild(12);
-  eq(applyGuardianSetting("language", "en", G1), { applied: true, changed: false, ignored: true }, "ab FSK 12: quittiert, ignoriert");
+  fields(applyGuardianSetting("language", "en", G1), { applied: true, changed: false, ignored: true }, "ab FSK 12: quittiert, ignoriert");
   ok(!isGuardianLocked("language"), "ignorierter Auftrag erzeugt KEINE Sperre");
   eq(localStorage.getItem(GUARDIAN_LOCKS_KEY), null, "kein Merker geschrieben");
 
@@ -165,7 +170,7 @@ console.log("\n── Quittiert, aber nicht übernommen ──");
   localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "kind-1", is_child: true, guardians: [G1] }));
   saveFsk({ level: 6, verified: true, verifiedAt: "2026-07-01T00:00:00.000Z", method: "parent" });
   const stale = applyGuardianSetting("fsk", JSON.stringify({ level: 0, ts: "2026-01-01T00:00:00.000Z" }), G1);
-  eq(stale, { applied: true, changed: false, ignored: true }, "stale FSK-Auftrag: quittiert, ignoriert");
+  fields(stale, { applied: true, changed: false, ignored: true }, "stale FSK-Auftrag: quittiert, ignoriert");
   eq(JSON.parse(localStorage.getItem(GUARDIAN_LOCKS_KEY) ?? "{}").fsk, undefined, "stale FSK-Auftrag hinterlässt keinen Merker");
 }
 
