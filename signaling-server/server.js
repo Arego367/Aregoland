@@ -9016,12 +9016,30 @@ function presenceProofMatches(stored, offered) {
 const QR_INVITE_TOKEN_RE = /^QR[A-Z2-9]{26}$/;
 
 // Wie lange ein gezeigter QR gilt. Zwei Minuten sind für „ich halte dir mein
-// Handy hin" reichlich und machen ein weitergereichtes Bild wertlos: bis es beim
-// Empfänger ist, ist der Token tot. Zusammen mit der erzwungenen Einmal-
-// Verwendung bleibt vom Bearer-Ticket nichts übrig — der erste Scan verbraucht
-// ihn, jeder spätere läuft ins Leere. Der Gründer steht daneben und zeigt bei
-// Bedarf einen neuen; die App holt ihn sich von selbst nach, solange das Blatt
-// offen ist.
+// Handy hin" reichlich.
+//
+// 1354ay: Hier stand, die zwei Minuten machten „ein weitergereichtes Bild
+// wertlos: bis es beim Empfänger ist, ist der Token tot", und zusammen mit der
+// Einmal-Verwendung bliebe „vom Bearer-Ticket nichts übrig". Beides ist
+// gemessen falsch (1354ax). Der Token IST ein Bearer-Ticket, und zwar zwei
+// Minuten lang: `GET /invite/<Token>` antwortet ohne Konto, ohne Sitzung und
+// ohne einen einzigen Kopf mit 200 und nennt Haus-Kennung, Gründer, Rolle und
+// Beitritts-Anforderung. Weitergereicht und nach 95 s eingelöst: 200. Erst nach
+// 130 s kommt 404 — der Deckel sitzt exakt bei diesen 120 s, und ein Bild ist
+// über jeden Kanal in Sekunden beim Empfänger. Für das Weiterreichen sind zwei
+// Minuten REICHLICH, nicht knapp.
+//
+// Was den Token einhegt, ist darum nicht diese Frist, sondern die zweite Tür:
+// `POST /join-request` prüft die Stufe (Erwachsener am Kinder-Haus → 403
+// `fsk_zu_niedrig`, Gegenprobe am normalen Haus → 200) und der Gründer stimmt
+// zu. Der Nachschlag verrät also, WAS für ein Haus das ist; hinein kommt damit
+// niemand.
+//
+// Was die Einmal-Verwendung leistet, ist ebenfalls etwas anderes als „nichts
+// übrig": der erste Scan verbraucht den Token, jeder spätere läuft ins Leere.
+// Wer ihn weiterschickt, verschenkt damit den Scan des Menschen, der gerade vor
+// ihm steht. Der Gründer zeigt bei Bedarf einen neuen; die App holt ihn sich
+// von selbst nach, solange das Blatt offen ist.
 const QR_INVITE_TTL_MS = 2 * 60 * 1000;
 
 /**
@@ -15211,9 +15229,26 @@ const server = createServer(async (req, res) => {
     // 1057c/1349e: Einen fremden KONTAKT-Code löst ein, wer ihn VOR ORT gescannt
     // hat (Stufe 0) — oder wer FSK 16 hat und ihn getippt bekommen hat. Welcher
     // der beiden Fälle vorliegt, sagt der Anwesenheits-Nachweis aus dem QR
-    // (`mintPresenceProof`): er steht im Bild und nirgends sonst, also hat ihn
-    // nur, wer davorstand. Der NEST-Code ist von allem ausgenommen: das eigene
-    // Speicher-Gerät anzubinden liegt bei 0.
+    // (`mintPresenceProof`): er steht im Bild und nirgends sonst.
+    //
+    // 1354au: Was er damit belegt, ist BESITZ DES BILDES — nicht Anwesenheit.
+    // Hier stand „also hat ihn nur, wer davorstand"; das ist gemessen falsch
+    // (1354aq): ein drittes Konto, das nie vor dem Schirm stand, hat den
+    // weitergereichten Nachweis eingelöst — 200. Ein Bild ist kopierbar, und
+    // weder hier noch in der App ist ein abfotografierter QR von einem
+    // gescannten zu unterscheiden. Das ist kein Baufehler, sondern die Grenze
+    // der Bauform; ein QR kann nichts anderes.
+    //
+    // Was der Nachweis WIRKLICH leistet, und das trägt: nicht durchsagbar,
+    // nicht abtippbar, fünf Minuten, ein einziges Mal. Er steht auf keiner
+    // Stufe als Text im DOM, auch nicht in einem Attribut. Unter 12 gibt es
+    // dazu in der App kein Teilen und kein Herunterladen. Der Unterschied
+    // zwischen diesen Sätzen und dem alten ist der zwischen einem Riegel und
+    // einer Zusage ohne Beleg (S7) — und dieser Kommentar ist die Vorlage, an
+    // der sich der Nächste ausrichtet.
+    //
+    // Der NEST-Code ist von allem ausgenommen: das eigene Speicher-Gerät
+    // anzubinden liegt bei 0.
     //
     // Die Prüfung steht VOR dem Löschen des Codes — ein abgewiesener Versuch darf
     // den Einmal-Code nicht verbrauchen, sonst wäre eine zu niedrige Stufe ein

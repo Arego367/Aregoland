@@ -313,9 +313,23 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     // 1349e: Die Mauer aus 2.5.1a lässt einen Scan VOR ORT durch — aber nur den.
     // Ohne diese Ausnahme fänden sich zwei frische Konten nie (1354): beide
     // stehen auf 0 und ohne Stufe, halten sich gegenseitig die Handys hin, und
-    // keiner von beiden dürfte den anderen behalten. Ein Nachweis im QR sagt,
-    // dass sie wirklich voreinander standen; ein getippter oder weitergereichter
-    // Code sagt das nicht und bleibt darum draußen.
+    // keiner von beiden dürfte den anderen behalten. Ein Nachweis im QR
+    // unterscheidet diesen Weg vom getippten Kurzcode, der hier draußen bleibt.
+    //
+    // 1354au: Hier stand „ein Nachweis im QR sagt, dass sie wirklich
+    // voreinander standen; ein getippter oder WEITERGEREICHTER Code sagt das
+    // nicht". Für den weitergereichten KURZCODE stimmt das (403, verlangt 16) —
+    // für das weitergereichte BILD nicht: gemessen hat ein drittes Konto den
+    // weitergereichten Nachweis eingelöst (1354aq, 200). `inPerson` leitet sich
+    // allein daraus ab, dass im gescannten Text ein formgültiger Nachweis
+    // stand; ob das Bild vor einem Schirm oder in einem Chat lag, sieht hier
+    // niemand — und am Server erst recht nicht.
+    //
+    // Was der Nachweis leistet: nicht durchsagbar, nicht abtippbar, fünf
+    // Minuten, ein einziges Mal. Das ist die Grenze der Bauform, kein
+    // Baufehler, und sie wird nirgends als Riegel beschrieben (S7). Für ein
+    // Kind UNTER 12 ändert sie ohnehin nichts: dort landet auch der Scan eines
+    // weitergereichten Bildes als Bitte beim Verwalter (`isChildLocked`).
     //
     // Gehoben wird dabei nichts: wer hier durchgeht, hat einen Kontakt und
     // weiterhin keine Stufe. Das ist etwas anderes als 1345d, wo zwei frische
