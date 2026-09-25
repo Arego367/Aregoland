@@ -570,10 +570,24 @@ const MANUAL_ACCOUNT_FSK = {
   'AL-1002F': 18,
 };
 
-// Server-seitiger Override (Operator-Hand, .env: AREGOLAND_ACCOUNT_FSK als
-// JSON-Objekt {"AL-10000": 18}). Gleiche Vertrauensebene wie die Code-Liste (nur
-// wer Server-Zugriff hat), kein Client-Weg. Dient v.a. Tests/Ops; die kanonische
-// Pflege ist die Code-Liste oben. Exakt das Muster von AREGOLAND_FSK_APPROVALS.
+// Test-Override (AREGOLAND_ACCOUNT_FSK als JSON-Objekt {"AL-10000": 18}). Gilt
+// NUR in einem Prüflauf, nie in der laufenden Anlage (1399d, S7): er wirkt wie
+// die Code-Liste, hinterlässt aber keine Spur — ist der Eintrag aus der `.env`
+// wieder draußen, bleibt die Stufe stehen (`nur hoch, nie runter`), und nichts
+// erinnert mehr daran, woher sie kam. Dann stimmte die Zusage oben nicht mehr,
+// die Liste sei git-auditierbar.
+//
+// Prüflauf heißt: `NODE_ENV=test` UND kein `INSTANCE_ID`. Jeder Prüflauf, der
+// den Server als Subprozess startet, setzt das erste; die beiden laufenden
+// Container setzen das zweite in ihrer systemd-Unit (`-e INSTANCE_ID=prod|dev`),
+// und die Unit steht in git — wer den Riegel dort aufmachen wollte, hinterließe
+// genau die Spur, um die es geht. `NODE_ENV=test` allein reichte nicht: es
+// ließe sich in dieselbe `.env` schreiben, die der Riegel zu macht.
+//
+// Anders als AREGOLAND_FSK_APPROVALS (Häuser): dort gleicht der Start die
+// Tabelle an die Liste an, ein entfernter Eintrag fällt also wieder weg.
+const ACCOUNT_FSK_ENV_OVERRIDE_ALLOWED =
+  process.env.NODE_ENV === 'test' && !process.env.INSTANCE_ID;
 const ACCOUNT_FSK_GRANTS = (() => {
   // Ohne Prototyp: die Liste wird mit einer vom Client gelieferten Geräte-ID
   // BEFRAGT. Ein gewöhnliches Objekt liefert für Schlüssel wie `constructor`
@@ -587,10 +601,16 @@ const ACCOUNT_FSK_GRANTS = (() => {
     if (k) merged[canonAlId(k)] = stufe;
   };
   for (const [key, stufe] of Object.entries(MANUAL_ACCOUNT_FSK)) add(key, stufe);
-  try {
-    const raw = process.env.AREGOLAND_ACCOUNT_FSK;
-    if (raw) for (const [key, stufe] of Object.entries(JSON.parse(raw))) add(key, stufe);
-  } catch { /* ungültiges JSON ignorieren */ }
+  const raw = process.env.AREGOLAND_ACCOUNT_FSK;
+  if (raw && !ACCOUNT_FSK_ENV_OVERRIDE_ALLOWED) {
+    // Laut, nicht still: wer ihn in der Anlage setzt, soll sehen, dass er nichts
+    // tut (P14) — der Weg ist ein Eintrag in MANUAL_ACCOUNT_FSK.
+    console.warn('[fsk] AREGOLAND_ACCOUNT_FSK ignoriert: gilt nur in Prüfläufen (NODE_ENV=test, ohne INSTANCE_ID). Freischaltung über MANUAL_ACCOUNT_FSK.');
+  } else if (raw) {
+    try {
+      for (const [key, stufe] of Object.entries(JSON.parse(raw))) add(key, stufe);
+    } catch { /* ungültiges JSON ignorieren */ }
+  }
   return merged;
 })();
 
