@@ -25,6 +25,9 @@
 # dauerhaft rot und damit wertlos. Wer einen Test ergaenzt/entfernt: den neuen
 # Eintrag erst gruen sehen, WO DAS GATE LAEUFT (Block darunter), dann hier
 # eintragen.
+# A test that does NOT go in stands on GATE_OUTSIDE (after SMOKE_TESTS) with one
+# sentence why — Phase 0 goes red on a check file under tests/ that is in
+# neither place (tests/gate-coverage-guard.mjs, 1322).
 #
 # GREEN IS NOT PROOF (1352, S7). Every entry in SMOKE_TESTS carries a
 # `# Proof` line right above it: the mutation that turns it red. That means a
@@ -688,6 +691,11 @@ python3 -B tests/ssh-flut-waechter-selftest.py || phase0_rot $? $LINENO
 # log line, a transliterated YAML comment.
 python3 -B tests/report-texts-umlaut-selftest.py || phase0_rot $? $LINENO
 
+# The judgement of the daily rebuild watcher (S8, nachbau-waechter.yml) checked
+# at every push too, not only once a night — until 1322d it lay in no gate
+# list. Pure computation over fixtures, no network, 13 cases, ~0.1 s.
+python3 -B tests/nachbau-waechter-selftest.py || phase0_rot $? $LINENO
+
 # Selbsttest der Platz-Wache (Aufgabe 1481). Dieselbe Klasse wie die vier
 # darueber: reine Rechen-Pruefung, kein Netz, kein Server, kein Browser, und sie
 # schreibt NICHTS nach /tmp.
@@ -1117,6 +1125,20 @@ ensure_native_dep signaling-server better-sqlite3 'new (require("better-sqlite3"
 # Tabelle still zu ueberspringen. Eine uebersprungene Tabelle saehe aus wie eine
 # gepruefte.
 node signaling-server/account-export-scope-guard.mjs || phase0_rot $? $LINENO
+
+# NO TEST FILE LIES UNDECIDED (1322d). Every runnable check under tests/
+# (*.smoke.mjs, *.spec.ts, *.sh, *.py) is run by this gate — an entry of
+# SMOKE_TESTS or PLAYWRIGHT_TESTS, or a call in a code line here — or it stands
+# on GATE_OUTSIDE with one sentence why. At 1322 there were 125 files that ran
+# nowhere and nobody had decided it; one carried an R5 breach unseen (1795).
+# The guard also goes red on a list entry without its file, an outside line
+# without a reason, and a server or daemon smoke in a subfolder the Phase 1b/1c
+# globs do not reach. It collects and names the entry form for each gap.
+# Counter-probe: the self-test holds 15 cases on fixture trees (one healthy,
+# two green controls, twelve red), ~6 s; on this tree, before the three last
+# orphans were decided, it named exactly those three.
+node tests/gate-coverage-guard-selftest.mjs || phase0_rot $? $LINENO
+node tests/gate-coverage-guard.mjs || phase0_rot $? $LINENO
 
 trap - EXIT
 if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
@@ -10193,8 +10215,9 @@ SMOKE_TESTS=(
 # another word for forgotten). The two fields are separate so a check can
 # compare the paths against tests/ mechanically.
 #
-# Nothing is read from this list while the gate runs; it is the answer to
-# "why does this file not run", kept beside the lists it completes. Every
+# `tests/gate-coverage-guard.mjs` (Phase 0) reads this list and goes red on a
+# check file that stands neither here nor in a gate list — so the NEXT file
+# put into tests/ is decided at its first push (1322d). Every
 # orphaned smoke of 1322a measured green on the build server and went in above;
 # the three smokes here were taken out by 1352d, and the full sentence stands
 # where they stood in the list. The specs are the orphans of 1322b that did not
@@ -10205,6 +10228,7 @@ SMOKE_TESTS=(
 GATE_OUTSIDE=(
   "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
+  "tests/rohr-abbruch.sh|Guard against pipes into an early-exiting reader under pipefail; wiring it into Phase 0 is 1948d (open). Red at 1322d on three lines added since 16.09 (reported at 1948), so it cannot go in before 1948d fixes them."
   "tests/space-cloud-crypto.smoke.mjs|Rebuilds the SCv1 layout on raw ts-mls instead of loading src/app/lib/space-cloud-crypto.ts; comes back once it runs the real module (2359a)."
   "tests/alltag-wischen.spec.ts|Runtime: 84 s summed, 12 cases, local 1322b; room is found at cover sheet 2369. Was red 4 of 12 until 1322b: its mount never hid the boot splash (1841w), which took every touch; repaired, 12 of 12 green."
   "tests/bedienung-fsk.spec.ts|Runtime: 38 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
