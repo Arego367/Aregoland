@@ -2653,7 +2653,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setFounderTransferLoading(false);
     });
     return () => { abgebrochen = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id, view, activeTab, ftReloadTick]);
 
   // WS-Push „space_founder_transfer" → nachlesen. Die Meldung ist die Abkürzung,

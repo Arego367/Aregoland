@@ -216,6 +216,17 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      // Red, not a warning (2077). This rule warned at the exact line of a
+      // shipped defect (Support #129 / 2037: an unstable callback re-ran the
+      // "frontend is ready" effect on every render) — and the gate runs
+      // `pnpm lint --quiet`, which drops warnings, so it never bit. The hits
+      // that already stood on 25.09.2026 are listed per file and counted in
+      // `eslint-suppressions.json` (ESLint's own bulk suppressions). A new hit
+      // beyond a file's count is red, and so is a count that has dropped
+      // without the file being pruned (`npx eslint . --prune-suppressions`) —
+      // the list only ever shrinks. Never `--suppress-rule` again to get a new
+      // hit through: that is the same warning again, one level quieter.
+      "react-hooks/exhaustive-deps": "error",
       "react-refresh/only-export-components": [
         "warn",
         { allowConstantExport: true },

@@ -1748,7 +1748,6 @@ export default function CalendarScreen({
       window.removeEventListener('aregoland-receive-slot-response', onSlotResponse);
       unsubscribeSlots();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Compute a visible range for recurrence expansion based on current view

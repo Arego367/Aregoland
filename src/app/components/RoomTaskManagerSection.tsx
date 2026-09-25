@@ -285,7 +285,6 @@ export default function RoomTaskManagerSection({
   const rewardActive = useMemo(() => {
     void rewardActiveBump;
     return isRewardActiveForSpace(spaceId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceId, rewardActiveBump]);
   useEffect(() => {
     const refreshRewardFlag = () => setRewardActiveBump((b) => b + 1);
