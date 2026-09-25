@@ -1230,7 +1230,10 @@ class DeviceSyncManager {
     if (typeof parsed._dsack === 'string') {
       const ack = parsed as WireAck;
       if (ack.sender === this.ownDeviceId) return;
-      this.rememberDevice(ack.sender);
+      // 1530 (S17): Wer quittiert, steht auf der Leitung — nicht im Paket. Ein Ack,
+      // dessen `sender` vom Paar-Raum-Peer abweicht, wird verworfen.
+      if (ack.sender !== fromPeer) return;
+      this.rememberDevice(fromPeer);
       logDiag('sync', 'ack received (Outbox-Eintrag quittiert)', `from=${diagShortId(ack.sender)}`); // 564b
       removeDeviceSyncOutbox(ack._dsack);
       return;
@@ -1238,8 +1241,16 @@ class DeviceSyncManager {
     const env = parsed as WireEnvelope;
     if (!env.id || !env.iv || !env.ciphertext || !env.sender) return;
     if (env.sender === this.ownDeviceId) return;
+    // 1530 (S17): Der Absender ist der Peer, für den DIESES Gerät den Paar-Raum
+    // eingerichtet hat (`fromPeer`, aus der eigenen `knownDevices`-Liste) — nicht,
+    // was das Paket über sich behauptet. Ehrlich fallen beide nie auseinander (jedes
+    // Gerät setzt `sender` = eigene Kennung, keine Weiterleitung über Dritte, auch
+    // der Notweg bleibt im selben Paar-Raum). Weicht `env.sender` ab, wird der
+    // Umschlag verworfen, bevor irgendetwas davon in die Registry oder an die
+    // Handler geht.
+    if (env.sender !== fromPeer) return;
     // Absender als eigenes Gerät merken (Weckruf-/Mesh-Ziel-Liste).
-    this.rememberDevice(env.sender);
+    this.rememberDevice(fromPeer);
     if (this.seen.has(env.id)) {
       // Schon verarbeitet — den Empfang trotzdem quittieren, damit Resends des
       // Senders aufhören (Resend trägt dieselbe stabile Ack-ID).

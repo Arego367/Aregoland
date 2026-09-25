@@ -9141,6 +9141,20 @@ SMOKE_TESTS=(
   #   }` commented out -> 9 red (15-day expiry, cleanup, 7b in-session expiry,
   #   and the 4 driven 7c checks).
   tests/account-secret-grace.smoke.mjs
+  # ABSENDER AN DIE LEITUNG (1530, S17) — `handleIncomingFrame` schrieb die
+  # Kennung, die ein Umschlag/Ack ueber sich BEHAUPTET (`env.sender`/`ack.sender`),
+  # ueber `rememberDevice` in `knownDevices` — vor dem Entschluesseln, und im
+  # Startfenster (`clusterAllow === null`) ungefiltert. Dieselbe Liste liest
+  # `loadOwnLinkedDeviceIds`, ein Bein von `isSenderProvenByActorProof` (1477).
+  # Jetzt gilt der Peer, fuer den DIESES Geraet den Paar-Raum eingerichtet hat
+  # (`fromPeer`); weicht das Paket ab, wird es verworfen. Getrieben werden das echte
+  # `handleIncomingFrame` und `rememberDevice`, rein rechnerisch (<2 s).
+  # Gegenproben vor dem Eintragen: Stand vor 1530 (HEAD-Fassung von
+  # device-sync.ts) -> 7 rot; Umschlag-Riegel `env.sender !== fromPeer` raus -> 2
+  # rot; derselbe als `if (false)` -> 2 rot; Ack-Riegel raus -> 1 rot. Gegenrichtung:
+  # ehrlicher Umschlag/Ack und ein ehrlicher unbekannter Peer kommen weiter durch.
+  # 5 von 5 Laeufen gruen gegen den heilen Stand.
+  tests/device-sync-sender-binding.smoke.mjs
   # GETEILTE GERAETE-LISTE NACH DEM ABLOESEN (1531, Befund 1531s) — ein soeben
   # entferntes Geraet fiel aus der geteilten Liste (`getAccountRoster`) erst beim
   # naechsten APP-START: `pruneUnlinked` haengt hinter dem Einmal-Riegel in

@@ -229,7 +229,7 @@ function rotateFresh() {
   };
   let n = 0;
   const envelopeFromSibling = () => JSON.stringify({ id: `e-${++n}`, iv: 'iv', ciphertext: 'sealed:ALT', sender: 'AC-GESCHWISTER' });
-  const run = async (self) => { try { await handler?.call(self, envelopeFromSibling(), 'peer-1'); } catch (err) { console.error(err); } };
+  const run = async (self) => { try { await handler?.call(self, envelopeFromSibling(), 'AC-GESCHWISTER'); } catch (err) { console.error(err); } };
 
   rotateFresh();
   const inGrace = sync();
