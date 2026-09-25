@@ -66,50 +66,45 @@
 #      at the test file; Playwright counts one parse error as a global error.
 #      The cause went to cover sheet 2263 (Junior publishing boundary).
 #
-# DIE HAUPTFASSUNG IST SEIT 1577 DIESELBE WIE IN PRODUKTION, und das ist keine
-# Zusage, die hier im Kommentar verrottet: `tests/node-major-guard.sh` haelt in
-# Phase 0 vier Stellen gegeneinander — signaling-server/Dockerfile (was wir
-# ausliefern), toolchain.lock, .nvmrc und den laufenden `node -v`. Bis dahin lief
-# der Bau-Server auf 24.18.0, ausgeliefert wurde 22, und der Arbeitsplatz stand
-# auf 22.22.1 — DREI Fassungen an drei Stellen. So ist Fehler #105 entstanden:
-# eine Zusicherung, auf dem Arbeitsplatz gruen gesehen, war dort rot.
-# GEMESSEN NACH DER UMSTELLUNG (02.09.2026): Bau-Server v22.23.2, Arbeitsplatz
-# v22.22.1, ausgeliefert v22.23.2 — auf die Produktions-Hauptfassung 22
-# festgenagelt, die Nebenfassung kann trotzdem abweichen und tut es auch.
-# ABGERAEUMT IST DAMIT NUR DIE HAUPTNUMMER. Die Unterfassungen duerfen weiter
-# auseinanderlaufen (die Wache vergleicht bewusst nur die Hauptnummer, sonst
-# haelt eine nachgeschobene 22.23.3 den Deploy fuer alle an) — und der ARBEITS-
-# ORDNER ist ohnehin eine andere Maschine mit anderem Zwischenspeicher, anderer
-# Last und anderem /tmp. Der Satz oben gilt unveraendert weiter.
+# SINCE 1577 THE MAJOR IS THE SAME AS IN PRODUCTION, AND SINCE 2009 THE BUILD
+# LINEAGE TOO. That is not a promise rotting here in a comment: in Phase 0
+# `tests/node-major-guard.sh` holds signaling-server/Dockerfile (what we ship),
+# toolchain.lock, .nvmrc and the running `node -v` against each other, and it
+# refuses a distribution repack (no `process.versions.undici`). Before that the
+# build server ran 24.18.0, 22 was shipped and the workstation stood on an Ubuntu
+# repack of 22.22.1: THREE versions at three places. That is how Fehler #105
+# came about. An assertion seen green on the workstation was red there.
+# MEASURED 25.09.2026: build server and workstation NodeSource v22.23.2, shipped
+# v22.23.2.
+# ONLY MAJOR AND LINEAGE ARE SETTLED. The minors may still drift apart. The guard
+# deliberately does not pin the exact version, otherwise a newly pushed 22.23.3
+# stops the deploy for everyone. And the WORK FOLDER is a different machine
+# anyway, with a different cache, different load and a different /tmp. The
+# sentence above still holds unchanged.
 #
-# UND ER GILT SCHAERFER, ALS DIE HAUPTNUMMER VERMUTEN LAESST — der Bruch aus #105
-# haengt naemlich gar nicht an ihr. Auf DERSELBEN Maschine gemessen (1577, je 5
-# Laeufe) bricht Node 22.22.1 mit gebuendeltem undici 6.23.0 5/5, waehrend 22.23.2
-# (undici 6.28.0) und 24.20.0 je 5/5 halten: der Riss laeuft INNERHALB von 22,
-# zwischen zwei Nebenfassungen. Waere der Bau-Server damals schon auf 22 gewesen,
-# waere #105 genauso passiert. Der Arbeitsplatz, auf dem diese Zeile entstand,
-# steht auf 22.22.1 (nachgemessen) — also auf der Seite, die bricht; die Wache
-# laesst ihn durch, weil sie nur die Hauptnummer vergleicht. "Gleiche Hauptnummer"
-# ist damit kein Ersatz fuer "gruen gesehen, wo das Gate laeuft", nicht einmal ein
-# Hinweis darauf. Zahlen und Gegenproben: Card 0.54 in `0 App Module.md`.
+# AND IT HOLDS MORE STRICTLY THAN THE MAJOR SUGGESTS, because the break from
+# #105 does not depend on the major at all. Measured on the SAME machine (1577,
+# 5 runs each): Node 22.22.1 with bundled undici 6.23.0 breaks 5/5, while
+# 22.23.2 (undici 6.28.0) and 24.20.0 hold 5/5 each. The crack runs INSIDE 22,
+# between two minors. Had the build server already been on 22 back then, #105
+# would have happened just the same. So "same major" is no substitute for "seen
+# green where the gate runs", not even a hint at it. Neither is "same lineage":
+# it rules out a repack, not an older minor. Numbers and counter-checks: card
+# 0.54 in `0 App Module.md`.
 #
-# WOHER DIE UNDICI-ZAHLEN KOMMEN — auf zwei unabhaengigen Wegen belegt, die
-# dieselben Zahlen liefern. (1) `process.versions.undici` im OFFIZIELLEN Build:
-# der nodejs.org-Tarball v22.22.1 meldet 6.23.0 (hier ausgefuehrt), das Abbild
-# node:22.22.1-bookworm-slim dasselbe (1577), der laufende Bau-Server 22.23.2
-# meldet 6.28.0. (2) deps/undici/src/package.json am Release-Tag: 22.22.1 ->
-# 6.23.0, 22.23.2 -> 6.28.0, 24.20.0 -> 7.29.0. Weg (2) ist an Weg (1) geeicht,
-# statt ihm zu vertrauen — fuer 22.23.2 liefern beide 6.28.0.
+# WHERE THE UNDICI NUMBERS COME FROM, proven on two independent ways that give
+# the same numbers. (1) `process.versions.undici` in the OFFICIAL build: the
+# nodejs.org tarball v22.22.1 reports 6.23.0, the image node:22.22.1-bookworm-
+# slim the same (1577), NodeSource 22.23.2 reports 6.28.0. (2)
+# deps/undici/src/package.json at the release tag: 22.22.1 -> 6.23.0, 22.23.2 ->
+# 6.28.0, 24.20.0 -> 7.29.0. Way (2) is calibrated against way (1) instead of
+# being trusted: for 22.23.2 both give 6.28.0.
 #
-# ACHTUNG BEI DER GEGENPROBE, sonst haeltst du die richtige Zahl fuer falsch: auf
-# einem Debian-/Ubuntu-Repack FEHLT `process.versions.undici` ganz. Debian
-# entbuendelt mitgelieferte Abhaengigkeiten (`+dfsg` im Paketnamen) und liefert
-# undici als eigenes Paket `node-undici` nach; AL steht so (nodejs
-# 22.22.1+dfsg+~cs22.19.15-1ubuntu1, 0 undici-Dateien im Paket, node-undici 7.18.2
-# daneben). Dort ist die Zahl NICHT ABLESBAR — das ist eine Eigenschaft UNSERER
-# Paketierung, nicht der Fassung, und es macht die Zahl nicht falsch. Das
-# danebenliegende `node-undici` ist dabei die falsche Faehrte: das ist das
-# importierbare Modul, nicht das, was `fetch` benutzt.
+# A Debian/Ubuntu repack (`+dfsg`) LACKS `process.versions.undici` entirely. It
+# unbundles vendored dependencies and ships undici as a separate package,
+# `node-undici`. There the number CANNOT BE READ, and the neighbouring
+# `node-undici` is the wrong trail: that is the importable module, not what
+# `fetch` uses. Exactly this absence is what the guard now reads as "repack".
 #
 # ABER NICHT DAS GANZE GATE VON HAND DORT LAUFEN LASSEN: /root/Aregoland ist der
 # GETEILTE Checkout, den der Deploy per `git reset --hard` unter dir umsetzt, und

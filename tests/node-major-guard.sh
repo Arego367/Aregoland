@@ -1,135 +1,110 @@
 #!/usr/bin/env bash
 #
-# Deckblatt 1577 — DIE NODE-HAUPTFASSUNG DES GATES MUSS DIE DER AUSLIEFERUNG SEIN.
+# Cover sheets 1577 and 2009 — THE GATE RUNS THE NODE WE SHIP: SAME MAJOR, SAME
+# BUILD LINEAGE.
 #
-# ANLASS (Fehler #105 / Deckblatt 1571). Es liefen drei verschiedene
-# Node-Hauptfassungen an drei Stellen: ausgeliefert 22 (beide Signaling-Container,
-# v22.23.2), auf dem Bau-Server 24.18.0 — also genau dort, wo dieses Gate
-# entscheidet, ob `main` gut ist —, und auf dem Arbeitsplatz eines Developers
-# 22.22.1. Was sich zwischen 22 und 24 unterschiedlich verhaelt, war damit
-# entweder geprueft und nicht ausgeliefert oder ausgeliefert und nicht geprueft.
+# OCCASION (Fehler #105 / cover sheet 1571). Three different Node majors ran at
+# three places: shipped 22 (both signaling containers, v22.23.2), 24.18.0 on the
+# build server — exactly where this gate decides whether `main` is good — and
+# 22.22.1 on a developer workstation. Whatever behaves differently between them
+# was either checked and not shipped, or shipped and not checked.
 #
-# Dass es solche Unterschiede WIRKLICH gibt, ist gemessen und nicht vermutet — und
-# zwar an `fetch`: eine vom Server gekappte keep-alive-Verbindung wird aus dem
-# Pool wieder herausgereicht, statt verworfen zu werden (12 von 12 Laeufen brechen
-# mit UND_ERR_SOCKET). `signaling-server/server.js` ruft `fetch` an 33 Stellen
-# (Forgejo-Tickets, Web-Push, Play-Attestierung, Google-OAuth). Der Preis war
-# sichtbar: drei Gate-Laeufe rot, Deploy fuer ALLE gestoppt.
+# That such differences REALLY exist is measured, not feared — on `fetch`: a
+# keep-alive connection the server has cut is handed out of the pool again
+# instead of being discarded (12 of 12 runs break with UND_ERR_SOCKET).
+# `signaling-server/server.js` calls `fetch` at 33 places (Forgejo tickets, web
+# push, Play attestation, Google OAuth). The price was visible: three gate runs
+# red, deploy stopped for EVERYONE.
 #
-# KORREKTUR AN DER URSACHE, hier gemessen und nicht aus 1571 uebernommen: das
-# liegt NICHT an der Hauptfassung. Auf DERSELBEN Maschine, in DERSELBEN
-# Abbild-Familie, je 5 Laeufe — Node 22.22.1 (gebuendeltes undici 6.23.0) bricht
-# 5/5, Node 22.23.2 (undici 6.28.0) haelt 5/5, Node 24.20.0 haelt 5/5. Der Bruch
-# liegt also zwischen zwei NEBENfassungen von 22. "Node 22 bricht, Node 24 nicht"
-# war die richtige Messung mit der falschen Erklaerung.
+# CORRECTION OF THE CAUSE, measured here and not taken over from 1571: it is NOT
+# the major. On the SAME machine, in the SAME image family, 5 runs each — Node
+# 22.22.1 (bundled undici 6.23.0) breaks 5/5, Node 22.23.2 (undici 6.28.0) holds
+# 5/5, Node 24.20.0 holds 5/5. The break lies between two MINOR versions of 22.
 #
-# DIE UNDICI-ZAHLEN STAMMEN AUS DEN OFFIZIELLEN ABBILDERN (node:<fassung>-
-# bookworm-slim, `process.versions.undici`). Auf einem Debian-/Ubuntu-Repack GIBT
-# ES DAS FELD NICHT: ein Arbeitsplatz auf 22.22.1+dfsg hat `undici` gar nicht in
-# process.versions (Debian entbuendelt mitgelieferte Abhaengigkeiten). Wer die
-# Zahl dort sucht, findet sie nicht — und darf daraus nicht schliessen, die
-# Messung sei falsch; das ist schon einem passiert (1577g). Das separat
-# paketierte `node-undici` ist auch keine Antwort: das ist das importierbare
-# Modul, nicht das, was das eingebaute `fetch` benutzt. Am VERHALTEN aendert der
-# Build nichts — der Repack-22.22.1 bricht 5/5 wie das offizielle.
+# ── WHAT IS ASSURED HERE, AND ONLY THAT ─────────────────────────────────────
 #
-# FUER DIESE WACHE IST DAS KEIN RUECKZIEHER, SONDERN EINE VERSCHAERFUNG: der
-# Bau-Server laeuft jetzt auf GENAU der Fassung von Produktion (22.23.2), das Gate
-# misst also exakt das Verhalten der Auslieferung. Aber es benennt einen blinden
-# Fleck, den diese Wache BEWUSST offen laesst: sie vergleicht nur Hauptnummern,
-# ein Arbeitsplatz auf 22.22.1 kommt durch sie durch und verhaelt sich trotzdem
-# anders als Produktion. Dagegen steht kein Riegel, sondern `.nvmrc` als Zeiger.
-# Warum kein harter Gleichheits-Riegel: siehe den Absatz weiter unten — er wuerde
-# bei jeder nachgeschobenen Unterfassung den Deploy fuer alle anhalten.
+# A) Four places name the same Node MAJOR:
 #
-# ENTSCHIEDEN HAT LAYSHA (1577b, A12 — Server/Bau/Ausrollen): "production". Das
-# Gate laeuft auf der Fassung, die wir ausliefern.
+#   1. signaling-server/Dockerfile  — what we SHIP. The source of truth.
+#   2. toolchain.lock               — what the build server builds with (S8).
+#   3. .nvmrc                       — the repo state for workstations.
+#   4. `node -v`                    — what this gate is running under right now.
 #
-# WAS HIER HART ZUGESICHERT WIRD — und nur das: dass DREI STELLEN IN UNSEREN
-# EIGENEN DATEIEN dieselbe Node-HAUPTFASSUNG nennen, und dass der Node, unter dem
-# dieses Gate gerade laeuft, dieselbe ist:
+# B) The Node this gate runs under is of the OFFICIAL BUILD LINEAGE — the one
+#    the shipped image (`node:<major>-alpine`) and NodeSource come from — and not
+#    a distribution repack (Debian/Ubuntu `+dfsg`). The cheap discriminator is
+#    `process.versions.undici`: the official builds carry the undici their
+#    `fetch` is built from and name it there; a repack unbundles it (`fetch`
+#    then loads `/usr/share/nodejs/undici/undici-fetch.js` from a separate
+#    package) and the field DOES NOT EXIST. Measured 25.09.2026: repack
+#    22.22.1+dfsg → field absent; NodeSource 22.23.2 → 6.28.0; official image
+#    22.23.2 → 6.28.0.
 #
-#   1. signaling-server/Dockerfile  — was wir AUSLIEFERN. Die Quelle der Wahrheit.
-#   2. toolchain.lock               — womit der Bau-Server baut (S8: nachbaubar).
-#   3. .nvmrc                       — der Repo-Stand fuer Arbeitsplaetze.
-#   4. `node -v`                    — worunter dieses Gate gerade laeuft.
+# WHY B EXISTS (2009). A only compares majors, so a repack 22.22.1 walked
+# through it while behaving like 22.22.1 — the version whose `fetch` breaks —
+# and on that build nobody could even ask which undici they were on without
+# running a behavioural probe. Workstation and build server now run NodeSource
+# 22.23.2, the same lineage as production; B keeps it that way.
 #
-# Das ist eine Aussage ueber UNSERE KONFIGURATION, nicht ueber das Verhalten einer
-# Laufzeit. Genau der Unterschied, an dem 1571 haengengeblieben ist: "ohne den
-# Helfer bricht die Anfrage" wird rot, sobald jemand Node hebt, ohne dass sich
-# eine Zeile von uns geaendert hat. Diese Wache wird nur rot, wenn wirklich jemand
-# eine Hauptfassung verschoben hat — und dann SOLL alles stehen.
+# ── WHAT IS DELIBERATELY NOT ASSURED ────────────────────────────────────────
 #
-# NUR DIE HAUPTFASSUNG, ABSICHTLICH NICHT DIE GENAUE. NodeSource schiebt in 22.x
-# staendig neue Unterfassungen nach; eine harte Gleichheit auf 22.23.2 wuerde den
-# Deploy fuer ALLE anhalten, sobald der Bau-Server eine Kleinigkeit nachzieht —
-# ein flackernder Eintrag haelt jeden Deploy auf und macht das Netz wertlos. Die
-# GENAUE Fassung wird dort erzwungen, wo sie wirklich zaehlt: in
-# `desktop/android-release.sh` (toolcheck gegen toolchain.lock), weil sich die
-# veroeffentlichte Android-Datei Byte fuer Byte nachbauen lassen muss.
+# NOT THE EXACT VERSION, NEITHER THE NODE NOR THE UNDICI. NodeSource keeps
+# pushing new 22.x minors; hard equality with 22.23.2 would stop the deploy for
+# EVERYONE as soon as the build server pulls in a trifle, and a flapping gate
+# entry makes the whole net worthless. Lineage is not equality: B asks whether
+# the field is THERE, never what it says. The EXACT version is enforced where it
+# really counts: `desktop/android-release.sh` (toolcheck against
+# toolchain.lock), because the published Android file must rebuild byte for
+# byte.
 #
-# WARUM IN PHASE 0: kein Server, kein Browser, Millisekunden, vollstaendig
-# deterministisch — das Aufnahme-Kriterium der Phase, wortwoertlich.
+# NOT THE RUNTIME'S BEHAVIOUR. This is a statement about OUR CONFIGURATION and
+# about WHICH BUILD runs — exactly the difference 1571 got stuck on: "without
+# the helper the request breaks" goes red as soon as someone lifts Node without
+# a line of ours changing. This guard goes red only when someone really moved a
+# major or swapped the build — and then everything SHOULD stop.
 #
-# GEGENPROBEN. Jede der vier Lesungen muss WIRKLICH etwas gelesen haben. Ein
-# Suchmuster ohne Treffer ist keine Messung: findet der Schnitt nichts, ist das
-# ein harter Fehler mit Namen der Datei — nie ein stilles Gruen. Wer die
-# Dockerfile-Basis auf ein Abbild ohne Fassungsnummer umstellt (Digest-Pin,
-# eigenes Basis-Abbild), bekommt hier also einen Abbruch und muss diese Wache
-# mitziehen; sie faellt nicht lautlos aus.
+# WHY IN PHASE 0: no server, no browser, milliseconds, fully deterministic —
+# the phase's admission criterion, word for word.
+#
+# COUNTER-CHECKS. Every reading must REALLY have read something. A search
+# pattern without a hit is not a measurement: if a cut finds nothing, that is a
+# hard failure naming the file — never a silent green. Whoever switches the
+# Dockerfile base to an image without a version number (digest pin, own base
+# image) gets an abort here and has to take this guard along.
 #
 # ────────────────────────────────────────────────────────────────────────────
-# GEMESSEN, NICHT GESCHAETZT (02.09.2026, gemessen gegen 475f8bca)
+# MEASURED, NOT ESTIMATED
 #
-# WO SIE LAEUFT: im Deploy-Gate, Phase 0 (`tests/core-flows-gate.sh`) — also bei
-# jedem Push auf `main`, vor Lint und Typcheck. Bewusst scharf und nicht "liegt
-# in tests/": ein Prueflauf, den niemand ruft, verrottet.
+# A — 02.09.2026, against 475f8bca. Healthy 5 of 5 green. Four harmless changes
+# that MUST stay green, 5 runs each, all 5/5 green: minors drift apart
+# (toolchain.lock 22.99.9, .nvmrc v22.0.1, running Node 22.22.1); Dockerfile
+# reformatted with a "# alt: node:24-alpine" comment beside it; a comment line
+# before AREGOLAND_TOOLCHAIN_NODE; a PURE RENAME of this script's internal
+# variables. 12 mutants, 5 runs each, each shown to stand in the tree before
+# reading, 60 of 60 red: Dockerfile both stages on node:20 · build and runtime
+# stage disagree · base without a readable version (digest pin) · Dockerfile
+# missing · toolchain.lock back on 24.18.0 · Node line removed · file missing ·
+# .nvmrc back on 24.18.0 · .nvmrc unreadable ("lts/jod") · .nvmrc missing ·
+# running Node is 24.18.0 (second node in PATH) · `node -v` delivers nothing.
+# On the build server itself, in a sandbox of its own: 5 of 5 green, the
+# fallback toolchain.lock → 24.18.0 there 3 of 3 red.
 #
-# WIRD SIE FALSCH ROT? Heiler Stand 5 von 5 gruen. Dazu VIER harmlose
-# Aenderungen, die gruen bleiben MUESSEN, je 5 Laeufe, alle 5/5 gruen:
-#   * Unterfassungen driften auseinander (toolchain.lock 22.99.9, .nvmrc v22.0.1,
-#     laufender Node 22.22.1) — das ist der Alltag, NodeSource schiebt staendig
-#     nach. Genau der Fall, an dem eine Wache auf die genaue Fassung den Deploy
-#     fuer alle anhalten wuerde.
-#   * Dockerfile umformatiert (zusaetzlicher Leerraum in der FROM-Zeile) und ein
-#     Kommentar "# alt: node:24-alpine" daneben — die Wache haengt an der FORM
-#     der FROM-Zeile, nicht an irgendeinem Vorkommen von "node:".
-#   * Kommentarzeile vor AREGOLAND_TOOLCHAIN_NODE eingefuegt.
-#   * REINE UMBENENNUNG der internen Variablen dieses Skripts (SHIP_MAJORS ->
-#     AUSGELIEFERT_MAJORS, LOCK_FULL -> SPERRE_VOLL, NVMRC_FULL -> NVM_VOLL) —
-#     der Mutant, der GRUEN bleiben MUSS. Ein Lauf, der bei einer folgenlosen
-#     Umbenennung rot wird, haelt irgendwann alle auf, ohne dass etwas kaputt
-#     ist, und wird dann weggeklickt statt gelesen.
+# B — 25.09.2026 (2009), on the workstation after its swap to NodeSource
+# 22.23.2: healthy 5 of 5 green. The repack as a real side copy (the Ubuntu
+# 22.22.1 debs unpacked under /tmp, its /usr/share/nodejs bound in a private
+# mount namespace, first in PATH) 5 of 5 red, naming the build — and green under
+# A alone, which is the blind spot B closes. A node whose `-p` fails outright
+# (a `node` that only answers `-v`) 5 of 5 red, not green. Must stay green:
+# NodeSource 22.23.2 with a DIFFERENT undici number faked in (the equality B
+# does not ask for) 5 of 5 green.
 #
-# WORAN SIE TROTZDEM MIT NAMEN HAENGT, UND WARUM DAS RICHTIG IST: an den drei
-# DATEIPFADEN und an dem Schluessel `AREGOLAND_TOOLCHAIN_NODE`. Das ist kein
-# blinder Fleck, sondern der Gegenstand selbst — die Wache sagt ja gerade aus,
-# dass DIESE Dateien uebereinstimmen. Und der Schluessel wird nicht nur hier
-# gelesen: `desktop/android-release.sh` (Z. 246, toolcheck) liest denselben.
-# Wer ihn umbenennt, bricht den Android-Release mit; dass die Wache dann rot
-# wird, ist die richtige Antwort und kein Fehlalarm.
-#
-# FAENGT SIE DEN RUECKFALL? 12 Mutanten, jeder 5 Laeufe, jeder VOR dem Ablesen
-# als im Baum stehend belegt (ohne den Beleg kann ein Ergebnis auch heissen: die
-# Mutation hat gar nicht gegriffen) — 60 von 60 rot, 0 Abweichungen:
-#   Dockerfile beide Stufen auf node:20 · Bau- und Laufzeit-Stufe uneinig ·
-#   Basis ohne lesbare Fassung (Digest-Pin) · Dockerfile fehlt · toolchain.lock
-#   zurueck auf 24.18.0 · Node-Zeile entfernt · Datei fehlt · .nvmrc zurueck auf
-#   24.18.0 · .nvmrc unlesbar ("lts/jod") · .nvmrc fehlt · laufender Node ist
-#   24.18.0 (Schiene im PATH) · `node -v` liefert nichts.
-#   Macht mit den vier gruen bleibenden zusammen 16 gemessene Aenderungen.
-#
-# AUF DER LAUFZEIT, AUF DER DAS GATE LAEUFT — nicht nur auf dem Arbeitsplatz:
-# auf dem Bau-Server selbst gegengesehen, in einem eigenen Sandkasten unter /tmp
-# (NICHT im geteilten Checkout /root/Aregoland, den der Deploy per `git reset
-# --hard` unter einem umsetzt): 5 von 5 gruen, alle vier Stellen sagen 22, und
-# der Rueckfall toolchain.lock -> 24.18.0 dort 3 von 3 rot. Die 16 Aenderungen
-# oben liefen auf dem Arbeitsplatz (Node 22.22.1); ihre Aussage haengt an keiner
-# Laufzeit-Eigenschaft, nur an Datei-Lesungen und an `node -v`, und der Zweig
-# fuer `node -v` ist mit zwei Schienen im PATH eigens mitgemessen.
+# WHAT IT STILL HANGS ON BY NAME, AND WHY THAT IS RIGHT: the three FILE PATHS
+# and the key `AREGOLAND_TOOLCHAIN_NODE`. That is no blind spot but the subject
+# itself. And the key is read elsewhere too: `desktop/android-release.sh`
+# (toolcheck). Whoever renames it breaks the Android release along with it.
 # ────────────────────────────────────────────────────────────────────────────
 #
-# Von Hand:  bash tests/node-major-guard.sh
+# By hand:  bash tests/node-major-guard.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -144,11 +119,10 @@ fail() {
   exit 1
 }
 
-# ── 1) Was wir ausliefern ───────────────────────────────────────────────────
-# Nur die FROM-Zeilen, nicht die ganze Datei: ein "node:24" in einem Kommentar
-# oder in einer COPY-Zeile darf hier nichts entscheiden. Beide Stufen (builder
-# und Laufzeit) muessen dieselbe Hauptfassung nennen — laufen sie auseinander,
-# baut das Abbild mit einer anderen Fassung, als es spaeter ausfuehrt.
+# ── 1) What we ship ─────────────────────────────────────────────────────────
+# Only the FROM lines, not the whole file: a "node:24" in a comment or a COPY
+# line must decide nothing here. Both stages (builder and runtime) must name the
+# same major — if they part, the image builds with another version than it runs.
 [ -f "$DOCKERFILE" ] || fail "$DOCKERFILE fehlt — ohne sie ist nicht lesbar, womit wir ausliefern."
 SHIP_MAJORS="$(grep -E '^[[:space:]]*FROM[[:space:]]+node:[0-9]' "$DOCKERFILE" \
                 | sed -E 's/.*FROM[[:space:]]+node:([0-9]+).*/\1/' | sort -u)"
@@ -157,29 +131,40 @@ SHIP_MAJORS="$(grep -E '^[[:space:]]*FROM[[:space:]]+node:[0-9]' "$DOCKERFILE" \
   || fail "$DOCKERFILE nennt mehrere Node-Hauptfassungen ($(echo $SHIP_MAJORS | tr '\n' ' ')) — gebaut wird dann mit einer anderen Fassung als ausgefuehrt."
 SHIP="$SHIP_MAJORS"
 
-# ── 2) Womit der Bau-Server baut ────────────────────────────────────────────
+# ── 2) What the build server builds with ────────────────────────────────────
 [ -f "$LOCKFILE" ] || fail "$LOCKFILE fehlt — ohne festgelegte Werkzeug-Fassungen ist das Ergebnis nicht nachbaubar (S8)."
 LOCK_FULL="$(sed -nE 's/^AREGOLAND_TOOLCHAIN_NODE="([^"]+)".*/\1/p' "$LOCKFILE" | sed -n 1p)"
 [ -n "$LOCK_FULL" ] || fail "$LOCKFILE: AREGOLAND_TOOLCHAIN_NODE fehlt oder ist leer."
 LOCK="${LOCK_FULL%%.*}"
 
-# ── 3) Der Repo-Stand fuer Arbeitsplaetze ───────────────────────────────────
+# ── 3) The repo state for workstations ──────────────────────────────────────
 [ -f "$NVMRC" ] || fail "$NVMRC fehlt — der Arbeitsplatz-Stand ist dann nirgends aufgeschrieben."
 NVMRC_FULL="$(tr -d ' \t\r' < "$NVMRC" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sed -n 1p)"
 [ -n "$NVMRC_FULL" ] || fail "$NVMRC enthaelt keine lesbare Fassungsnummer."
 NVMRC_FULL="${NVMRC_FULL#v}"
 NVM="${NVMRC_FULL%%.*}"
 
-# ── 4) Worunter dieses Gate gerade laeuft ───────────────────────────────────
+# ── 4) What this gate runs under right now ──────────────────────────────────
 RUN_FULL="$(node -v 2>/dev/null | sed 's/^v//')"
 [ -n "$RUN_FULL" ] || fail "'node -v' liefert nichts — auf dieser Maschine ist kein Node erreichbar."
 RUN="${RUN_FULL%%.*}"
 
-echo "Node-Hauptfassung: ausgeliefert $SHIP · toolchain.lock $LOCK_FULL · .nvmrc $NVMRC_FULL · hier v$RUN_FULL"
+# ── 5) Which build lineage that Node is ─────────────────────────────────────
+# Two readings, because an empty field alone would also be what a `node` says
+# that cannot run a script at all: `-p` must answer with its marker, and only
+# then does the missing field mean "repack".
+RUN_PROBE="$(node -p '"lineage-probe " + (process.versions.undici || "")' 2>/dev/null || true)"
+case "$RUN_PROBE" in
+  "lineage-probe "*) RUN_UNDICI="${RUN_PROBE#lineage-probe }" ;;
+  *) fail "'node -p' liefert keine Antwort (bekommen: '${RUN_PROBE:-nichts}') — der Node unter diesem Gate fuehrt kein Skript aus, seine Bau-Linie ist nicht lesbar." ;;
+esac
 
-# ── Urteil ──────────────────────────────────────────────────────────────────
+echo "Node-Hauptfassung: ausgeliefert $SHIP · toolchain.lock $LOCK_FULL · .nvmrc $NVMRC_FULL · hier v$RUN_FULL (undici ${RUN_UNDICI:-fehlt})"
+
+# ── Verdict ─────────────────────────────────────────────────────────────────
 [ "$LOCK" = "$SHIP" ] || fail "toolchain.lock sagt Node $LOCK_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Der Bau-Server baut dann mit einer anderen Hauptfassung, als in Produktion laeuft. Beide gehoeren auf dieselbe Zahl."
 [ "$NVM"  = "$SHIP" ] || fail ".nvmrc sagt Node $NVMRC_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Arbeitsplaetze pruefen dann gegen eine Fassung, die wir nicht ausliefern — genau daran ist Fehler #105 entstanden."
 [ "$RUN"  = "$SHIP" ] || fail "Dieses Gate laeuft unter Node v$RUN_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Das Gate entscheidet, ob 'main' gut ist — es muss messen, was wir ausliefern. Auf dem Bau-Server Node $SHIP installieren (NodeSource: /etc/apt/sources.list.d/nodesource.sources auf node_$SHIP.x, dann 'apt-get install nodejs=<fassung>'), danach in signaling-server/ und daemon/ 'npm ci' — better-sqlite3 ist V8-ABI-gebunden und ueberlebt den Wechsel nicht."
+[ -n "$RUN_UNDICI" ] || fail "Node v$RUN_FULL unter diesem Gate ist ein Distributions-Nachbau ($(command -v node)), nicht die offizielle Bau-Linie der Auslieferung: process.versions.undici fehlt, das eingebaute fetch kommt aus einem getrennten Paket. Dieselbe Nummer verhaelt sich dort anders als in Produktion (Deckblatt 1577: gekappte keep-alive-Verbindung). Node $SHIP von NodeSource installieren wie auf dem Bau-Server (/etc/apt/sources.list.d/nodesource.sources auf node_$SHIP.x plus Pin in /etc/apt/preferences.d/nodejs) — der Weg ohne Luecke fuer laufende Prozesse steht in Doku/0 App Module.md 0.54."
 
-echo "Node-Hauptfassung gruen: alle vier Stellen sagen $SHIP."
+echo "Node-Hauptfassung gruen: alle vier Stellen sagen $SHIP, Bau-Linie offiziell (undici $RUN_UNDICI)."
