@@ -1,0 +1,127 @@
+name: Version watchdog — are Forgejo and its runner on their newest fix?
+
+# Cover sheet 1416d, card 0.100. On 25.09.2026 Forgejo stood seven fix
+# releases behind its own line and the runner seven majors behind, and nothing
+# was meant to notice: no cron, no loop item, nobody in charge. This watchdog
+# is the one in charge. It stays silent in the normal case — a weekly "all on
+# the newest" report turns into noise nobody reads.
+#
+# Reported is only (verdict in version-watchdog.py):
+#   * Forgejo behind the newest fix release of its OWN line — a new major alone
+#     is not a finding,
+#   * Forgejo's line near or past its end of life (Forgejo's release schedule),
+#   * the runner behind the newest release of its own major, or on a major
+#     superseded for over 30 days.
+#
+# Why here and not as a cron on the build server: the same reason as the other
+# watchdogs (0.38) — a cron there would need a Forgejo write token of its own.
+# The runner version is read from the binary that runs this very job: the
+# runner works in host mode (card 0.99), so `forgejo-runner` here IS the
+# running runner. If that ever stops being true, the job goes blind and says so.
+
+on:
+  # Weekly is enough for something measured in releases. Monday 06:47 UTC, away
+  # from the other watchdogs' minutes (:02/:22/:42, :09/:39, :17).
+  schedule:
+    - cron: '47 6 * * 1'
+  # The probe drives the report path for real, up to a ticket: `befund` stages
+  # a finding, `selbst` a failure of the watchdog. Both tickets carry PROBE in
+  # the title and are closed by hand afterwards.
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: 'Probe the report path (nein = real run)'
+        required: false
+        default: 'nein'
+        type: choice
+        options: ['nein', 'befund', 'selbst']
+
+concurrency:
+  group: version-watchdog
+  cancel-in-progress: true
+
+jobs:
+  waechter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch scripts
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
+      # Only reads: our own version endpoint, the runner binary, and three
+      # public lists. Three tries each; a list that does not come is blind,
+      # never "nothing new".
+      - name: Measure running versions and release lines
+        env:
+          PROBE: ${{ inputs.probe }}
+        run: |
+          if [ "$PROBE" = selbst ]; then
+            echo "[version-watchdog] PROBE: failure staged — the self-report branch must open a ticket."
+            exit 1
+          fi
+          holen() {   # $1=url $2=file
+            for i in 1 2 3; do
+              curl -fsS --max-time 60 "$1" -o "$2" && [ -s "$2" ] && return 0
+              echo "[version-watchdog] $1 attempt $i failed — retrying in 20s…"; sleep 20
+            done
+            echo "[version-watchdog] $1 not reachable."; return 1
+          }
+          holen "${{ github.server_url }}/api/v1/version" /tmp/vw-forgejo-version.json
+          forgejo-runner --version > /tmp/vw-runner-version.txt
+          holen "https://codeberg.org/api/v1/repos/forgejo/forgejo/releases?limit=50" /tmp/vw-forgejo-releases.json
+          holen "https://code.forgejo.org/api/v1/repos/forgejo/runner/releases?limit=50" /tmp/vw-runner-releases.json
+          holen "https://codeberg.org/forgejo/docs/raw/branch/next/release-schedule.json" /tmp/vw-schedule.json
+
+      - name: Judge and report only on a finding
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_STRICT: '1'
+          REPORT_ONLY_NEW: '1'
+          PROBE: ${{ inputs.probe }}
+        run: |
+          set +e
+          python3 .forgejo/scripts/version-watchdog.py \
+            --forgejo-version /tmp/vw-forgejo-version.json \
+            --runner-version /tmp/vw-runner-version.txt \
+            --forgejo-releases /tmp/vw-forgejo-releases.json \
+            --runner-releases /tmp/vw-runner-releases.json \
+            --schedule /tmp/vw-schedule.json \
+            --today "$(date -u +%F)" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}"
+          urteil=$?
+          if [ "$PROBE" = befund ] && [ "$urteil" -eq 0 ]; then
+            echo "[version-watchdog] PROBE: finding staged, the measurement was quiet."
+            printf '%s' '{"title": "[Version-Watchdog] PROBE of the finding branch — please close", "body": "Staged finding from a probe run of the version watchdog (task 1416d). The versions were really measured and were on the newest of their line; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
+            urteil=1
+          fi
+          case "$urteil" in
+            0) echo "[version-watchdog] All on the newest of their line — no report."; exit 0 ;;
+            1) echo "[version-watchdog] Finding — the report is being opened."
+               python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+                 || { echo "[version-watchdog] Finding NOT reported — run red."; exit 1; }
+               exit 0 ;;
+            *) echo "[version-watchdog] Measurement unusable — the failure branch reports it."; exit 1 ;;
+          esac
+
+      # A blind watchdog reports itself: silently gone is as bad as the state
+      # it is meant to find.
+      - name: Watchdog itself failed
+        if: failure()
+        env:
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+          REPORT_ONLY_NEW: '1'
+          REPORT_STRICT: '1'
+          PROBE: ${{ inputs.probe }}
+        run: |
+          zusatz=""
+          [ "$PROBE" = selbst ] && zusatz="PROBE — please close: "
+          cat > /tmp/issue.json <<JSON
+          {"title": "[Version-Watchdog] ${zusatz}The version watchdog is not running",
+           "body": "The weekly version watchdog itself failed — so right now it has **not** checked whether Forgejo and its runner are on the newest release of their line.\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Did the lists come? (Codeberg releases, code.forgejo.org runner releases, the release schedule)\n* Does the job still run in host mode, so \`forgejo-runner --version\` is the running runner? (card 0.99)\n* Is the script in the checkout? (\`.forgejo/scripts/version-watchdog.py\`)\n\nBackground: \`0 App Module.md\` card 0.100."}
+          JSON
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json

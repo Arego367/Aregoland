@@ -667,6 +667,13 @@ bash tests/deploy-ssh-retry-selftest.sh || phase0_rot $? $LINENO
 # Hostnamen als gesund gewertet; Wurf-Zaehler loest faelschlich aus.
 python3 -B tests/ssh-flut-waechter-selftest.py || phase0_rot $? $LINENO
 
+# The version watchdog (card 0.100): same class — silent in the normal case,
+# weekly, so a slipped rule stays invisible until a fix release goes unheard.
+# The test pins both directions: behind its own line reports, a new major alone
+# does not. Measured before entering: 20 runs green, each of nine mutated rules
+# red.
+python3 -B tests/version-watchdog-selftest.py || phase0_rot $? $LINENO
+
 # Report texts with real umlauts. Same class as the selftests above: pure
 # computation, no network, no server, no browser.
 #

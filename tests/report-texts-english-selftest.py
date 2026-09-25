@@ -202,6 +202,8 @@ SCRIPTS = {
         constants=("TITEL_STILLSTAND", "TITEL_UNGEPRUEFT", "TITEL_RUECKWAERTS")),
     ".forgejo/scripts/ssh-flut-waechter.py": dict(
         functions=("beurteilen",), constants=("TITEL",), assigned=("zeilen",)),
+    ".forgejo/scripts/version-watchdog.py": dict(
+        functions=("judge", "text"), constants=("TITLE",)),
     ".forgejo/scripts/worktree-foreign.py": dict(
         functions=("urteilen", "text_bauen"), constants=("TITEL",)),
     ".forgejo/scripts/delivery-check.py": dict(
