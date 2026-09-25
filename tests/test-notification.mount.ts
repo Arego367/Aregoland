@@ -13,6 +13,7 @@ import AppToastHost from '@/app/components/AppToast';
 import i18n from '@/i18n/i18n';
 import { initTestNotificationInbox } from '@/app/lib/test-notification';
 import { NOTIF_SETTINGS_KEY } from '@/app/lib/notif-settings';
+import { loadIdentity } from '@/app/auth/identity';
 
 export const HOST_ID = 'notif-test-host';
 export const TOAST_HOST_ID = 'notif-test-toast-host';
@@ -34,6 +35,26 @@ export interface MountOptions {
   browserPermission?: NotificationPermission;
 }
 
+/**
+ * Waits until the app's OWN boot has created the device identity. The test
+ * button signs its wakeup with it, and nothing here creates one: the real app
+ * does it silently on start (App.tsx, `createIdentity("")`). On a cold dev
+ * server that start takes seconds (measured ~7 s in a fresh work folder), while
+ * this helper is ready long before — the click then met no identity and the
+ * page said `no_identity` (2081). In CI the server is warm from the earlier
+ * specs, which is why it only showed up locally.
+ *
+ * The signal is exact, not a delay: the identity is readable. No identity
+ * within the deadline is an error, never a silent pass.
+ */
+async function untilAppIdentity(): Promise<void> {
+  const deadline = Date.now() + 20000;
+  while (!loadIdentity()) {
+    if (Date.now() > deadline) throw new Error('the app never created its identity — boot stuck?');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /** Alle Kategorie-Schalter, die die Seite kennt. */
 const CATEGORIES = [
   'messages', 'calls', 'contact', 'calendar', 'task', 'list',
@@ -41,6 +62,8 @@ const CATEGORIES = [
 ];
 
 export async function mountNotificationsTab(opts: MountOptions): Promise<void> {
+  await untilAppIdentity();
+
   const settings: Record<string, boolean> = { push: opts.push !== false, sounds: true, reminderTitle: false };
   for (const c of CATEGORIES) settings[c] = opts.enabled.includes(c);
   // Direkt schreiben statt über `saveNotifSettings`: der Spiegel-Weg (native
