@@ -3487,12 +3487,31 @@ SMOKE_TESTS=(
   #   is refused' (2 of 2 runs); `if (false) folders.add(parent.folderId);` ->
   #   the same.
   tests/space-cloud-relay.smoke.mjs
-  # NOT IN THE GATE ANY MORE (1352d): tests/space-cloud-crypto.smoke.mjs. It
-  #   claims the house-cloud file key (S1), but it rebuilds the SCv1 layout and
-  #   the exporter derivation on raw ts-mls and never loads
-  #   src/app/lib/space-cloud-crypto.ts, so no mutation there turns it red
-  #   (measured 1352e, 2026-08-25). It comes back once it runs the real module:
-  #   cover sheet 2359a.
+  # HAUS-WOLKE MLS-DATEISCHLUESSEL (1224a, S1) — der Schluessel der SCv1-Dateien
+  # und sn1-Namen, abgeleitet aus dem Exporter-Secret der Haus-Gruppe. Geprueft:
+  # ein Mitglied liest mit dem Secret aus SEINEM Gruppen-Zustand, eine fremde
+  # Gruppe nicht; der Schluessel ist an Raum und Epoch gebunden; fremdes Magic,
+  # zu kurzer/manipulierter Blob und fehlende Epoch werden geworfen; die
+  # Selbstheilung holt das richtige Secret; ein Entfernter liest die neue Datei
+  # nicht, die alte weiter.
+  # Seit 2359a faehrt der Test das ECHTE Modul und die Gruppe ueber das echte
+  # group-manager.ts (tests/mls-group-manager-harness.mjs). Vorher baute er
+  # SCv1 und die Ableitung auf der rohen ts-mls nach und lud das Modul nie
+  # (1352e); von 1352d bis 2359a stand er darum nicht im Gate. Laufzeit ~3 s.
+  # Proof (2359a, measured 2026-09-25 on f8c6ceb9, healthy 3 of 3 green): red
+  #   when src/app/lib/space-cloud-crypto.ts: `spaceId = "";` inserted at the
+  #   top of exporterContext -> 1 red ('Dasselbe Secret unter anderem Raum
+  #   öffnet die Datei nicht'); `epoch = 0;` there -> 1 red ('... unter anderer
+  #   Epoch ...'); `break;` put in front of the SCv1 magic check in
+  #   decryptSpaceFileDownload -> 1 red ('Fremdes Magic (SFv1) → geworfen');
+  #   `return { blob: new Blob([new Uint8Array(plaintext)]), epoch };` put after
+  #   `const epoch = rec.epoch;` in encryptSpaceFileForUpload -> 9 red ('Klartext
+  #   steht nicht im Blob'); `return name;` after `const epoch = rec.epoch;` in
+  #   encryptSpaceCloudName -> 3 red; reCacheCurrentExporterFromState reading
+  #   `keySchedule?.initSecret` instead of `exporterSecret` -> 1 red ('Nach
+  #   Cache-Verlust ...'); decryptSpaceFileDownload falling back to the secret of
+  #   `epoch - 1` -> 2 red ('Entfernter Bob: kein Secret für die neue Epoch').
+  tests/space-cloud-crypto.smoke.mjs
   # HAUS-WOLKE ORDNER-SCHLUESSEL (418e/1215a, S1) — der Schluessel, mit dem die
   # Dateien eines eingeschraenkten Ordners liegen. Drei Aussagen haengen daran:
   # der gewrappte Schluessel geht NUR beim gemeinten Empfaenger auf (fremdes
@@ -9513,15 +9532,18 @@ SMOKE_TESTS=(
   # Proof (1352, measured 2026-08-25): red when daemon/nest/account-crypto.js:
   #   deriveDeviceIdFromJwk returns a fixed value.
   tests/nest-account-crypto.smoke.mjs
-  # Proof (1352h, measured 2026-09-25 on 91e36cd2): GREEN — what it claims is
-  #   not held. Green under: src/app/lib/nest/nest-byte-crypto.ts
-  #   deriveNestByteMaterial: inserted `accountSecret = accountSecret +
-  #   "-broken";` before line 60 (client derives key/auth from a different secret,
-  #   interop broken, wording kept) -> GREEN; also the client salt `HKDF_SALT_KEY
-  #   = "aregoland-nest-byte-key"` -> `...-kez` -> GREEN. Red only on the daemon
-  #   half: `return true;` at the top of tokenMatches in
-  #   daemon/nest/nest-byte-crypto.js (the old proof "tokenMatches renamed" was
-  #   red only as an import SyntaxError). Rebuild: 2359b.
+  # Proof (2359b, measured 2026-09-25 on f8c6ceb9): both halves are real since
+  #   2359b (the client half was rebuilt in the test file, 1352h). Red when
+  #   src/app/lib/nest/nest-byte-crypto.ts deriveNestByteMaterial: inserted
+  #   `accountSecret = accountSecret + "-broken";` before `const enc` -> 5 red
+  #   ('auth token identisch (Client == Daemon)'); HKDF_SALT_KEY
+  #   "aregoland-nest-byte-key" -> "...-kez" -> 3 red ('Daemon entschlüsselt
+  #   Client-Body'); key seed `enc.encode(accountSecret)` -> `enc.encode(eudiHash
+  #   + accountSecret)` (662) -> 7 red ('Schlüssel unabhängig vom eudi_hash');
+  #   decryptBytes: `return new Uint8Array(0);` put in front of `return null;`
+  #   in its catch -> 2 red. Daemon half: `return true;` at the top of tokenMatches in
+  #   daemon/nest/nest-byte-crypto.js -> 2 red ('tokenMatches lehnt falschen
+  #   Token ab').
   tests/nest-byte-crypto.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when daemon/nest/byte-server.js:
   #   upload answers with a wrong fingerprint.
@@ -11519,8 +11541,9 @@ SMOKE_TESTS=(
 # check file that stands neither here nor in a gate list — so the NEXT file
 # put into tests/ is decided at its first push (1322d). Every
 # orphaned smoke of 1322a measured green on the build server and went in above;
-# the three smokes here were taken out by 1352d, and the full sentence stands
-# where they stood in the list. The specs are the orphans of 1322b that did not
+# the two smokes here were taken out by 1352d, and the full sentence stands
+# where they stood in the list (a third, space-cloud-crypto, went back in at
+# 2359a once it ran the real module). The specs are the orphans of 1322b that did not
 # fit the Phase-2 budget: their cost is the one pass measured locally
 # (307e2ec8, CI=1, 2 workers, retries 0), each file's cases summed. The 17
 # ui-standard-audit areas were decided as ONE thing at 1322c: a hand run with a
@@ -11528,7 +11551,6 @@ SMOKE_TESTS=(
 GATE_OUTSIDE=(
   "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
-  "tests/space-cloud-crypto.smoke.mjs|Rebuilds the SCv1 layout on raw ts-mls instead of loading src/app/lib/space-cloud-crypto.ts; comes back once it runs the real module (2359a)."
   "tests/alltag-wischen.spec.ts|Runtime: 84 s summed, 12 cases, local 1322b; room is found at cover sheet 2369. Was red 4 of 12 until 1322b: its mount never hid the boot splash (1841w), which took every touch; repaired, 12 of 12 green."
   "tests/bedienung-fsk.spec.ts|Runtime: 38 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
   "tests/bedienung-tagebuch.spec.ts|Its source half runs only where Doku/Bedienung lies (the CC box), not on the build server; whoever changes Doku/Bedienung or scripts/sync-bedienung.mjs runs it there by hand. 18 s summed, 3 cases, local 1322b."
