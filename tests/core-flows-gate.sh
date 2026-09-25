@@ -8463,6 +8463,11 @@ SMOKE_TESTS=(
   # Proof (1352, measured 2026-08-25): red when lib/sync-engine.ts: `if
   #   (tsMs(updatedAtOf(all[idx])) >= tsMs(updatedAtOf(item))) return false;`
   #   switched off.
+  # Proof (1471, measured 2026-09-25): deletion times hang on the run's clock
+  #   (a fixed 2026-07-01 turned red on its own from 2026-12-28); green under a
+  #   clock shifted +121 d/+1/+5/+20 y; red when `isResurrection` in
+  #   applyIncomingEntry, `markTombstone` in syncRemove, or the `>=` tie bias is
+  #   switched off, or RETENTION_MS is set to 0.
   tests/sync-engine.smoke.mjs
   # ANBIETER-GEHEIMNISSE DER NUTZER-WOLKE (524ax) — die Zugangsdaten zum
   # Speicher-Anbieter (S3-Secret, WebDAV-Passwort) liegen in einem EIGENEN Topf,

@@ -1,29 +1,39 @@
-// Aufgabe 717 (Welle A) — Smoke-Test für den gemeinsamen Daten-Verteiler
+// Task 717 (wave A) — smoke test for the shared data distributor
 // (`src/app/lib/sync-engine.ts`).
 //
-// Geprüft wird das ECHTE Modul über seine öffentliche Fläche: ein Topf wird
-// registriert (`registerJsonArrayPot`), Einträge laufen durch `syncUpsert` /
-// `syncRemove`, und die Kern-Regeln werden an dem abgelesen, was
-// `exportChangesSince`, `buildFullState` und `applySyncState` daraus machen:
+// It checks the REAL module through its public surface: a pot is registered
+// (`registerJsonArrayPot`), entries go through `syncUpsert` / `syncRemove`, and
+// the core rules are read off what `exportChangesSince`, `buildFullState` and
+// `applySyncState` make of them:
 //
-//   1) Änderungs-Historie: pro Topf+ID bleibt nur der neueste Stand.
-//   2) Delta-Auswahl „was kam seit X?" — Neueres, Removes, Voll-Stand-Fallback.
-//   3) LWW beim Übernehmen: jünger gewinnt, älter und Gleichstand verlieren.
-//   4) Lösch-Notiz: eine Löschung wird nicht durch einen gleich alten oder
-//      älteren Stand wiederbelebt (Lösch-Bias bei Gleichstand).
-//   5) Der Prüf-Haken `accept` verwirft einen Fern-Eintrag fail-closed.
+//   1) Change history: per pot+ID only the newest state is kept.
+//   2) Delta selection "what came since X?" — newer entries, removes, full-state
+//      fallback.
+//   3) LWW on apply: newer wins, older and equal lose.
+//   4) Tombstone: a deletion is not revived by an equally old or older state
+//      (delete bias on a tie).
+//   5) The `accept` hook rejects a remote entry fail-closed.
 //
-// 1257s: Bis hierher bildete dieser Test die Engine-Regeln im Testfile NACH und
-// prüfte damit nur seine eigene Kopie — keine Änderung am Modul konnte ihn rot
-// machen. Ein Test, der beim Kaputtmachen des Geprüften grün bleibt, belegt
-// nichts (S7). Dieser Test war ausserdem der, auf den sich die anderen beriefen
-// („wie die anderen Sync-Smokes"); die Begründung („hängt an TS + @/-Alias +
-// localStorage") trägt nicht — `npx tsx` löst den Alias auf, und localStorage
-// ist Umgebung, die man stellen darf.
+// 1257s: up to then this test re-implemented the engine rules inside the test
+// file and so only checked its own copy — no change to the module could turn it
+// red. A test that stays green when the thing under test is broken proves
+// nothing (S7). This test was also the one the others referred to ("like the
+// other sync smokes"); the reason given ("depends on TS + @/ alias +
+// localStorage") does not hold — `npx tsx` resolves the alias, and localStorage
+// is environment that may be provided.
 //
-// Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
+// Counter-checks against the REAL module: see the gate entry.
 //
-// Lauf:  npx tsx tests/sync-engine.smoke.mjs
+// TIME BOMB: every deletion time in this file is computed from the run's clock
+// (`now`), never from a fixed date. A tombstone expires after 180 days, and
+// `markTombstone` sweeps in the same call in which it writes: a fixed date
+// passed in as the deletion time only holds until the calendar overtakes it by
+// 180 days — then the tombstone is gone the moment it is written and the run
+// turns red on its own (it stood here with 2026-07-01 until 1471, red from
+// 2026-12-28). Only the ORDER is measured. Fixed `updatedAt` dates on entries
+// without a tombstone do not age and may stay.
+//
+// Run:  npx tsx tests/sync-engine.smoke.mjs
 
 // ── Umgebung ────────────────────────────────────────────────────────────────
 const store = new Map();
@@ -93,6 +103,8 @@ const lokalLoeschen = (id, atMs) => {
   write(read().filter((x) => x.id !== id));
   syncRemove(POT, id, atMs);
 };
+const DAY = 24 * 60 * 60 * 1000;
+const now = Date.now();
 const state = (pots, opts = {}) => ({
   type: "sync_state", full: false, maxSeq: 0, pots, ts: new Date().toISOString(), ...opts,
 });
@@ -113,7 +125,7 @@ lokalSpeichern(item("a", "2026-01-02T00:00:00Z", "a neu"));
 {
   const cut = exportChangesSince(null).maxSeq; // Frager kennt alles bis hier
   lokalSpeichern(item("c", "2026-01-03T00:00:00Z"));
-  lokalLoeschen("b", Date.parse("2026-01-03T00:00:00Z"));
+  lokalLoeschen("b", now - 2 * DAY);
 
   const delta = exportChangesSince(cut);
   expect("Delta ist kein Voll-Stand", delta.full, false);
@@ -145,7 +157,8 @@ expect("Gleichstand → Bestand bleibt", read().find((i) => i.id === "a").text, 
 
 // ── 4) Lösch-Notiz: keine Wiederbelebung ─────────────────────────────────────
 {
-  const geloeschtAm = Date.parse("2026-07-01T00:00:00Z");
+  // One day apart each, so the order stays unambiguous across a date change.
+  const geloeschtAm = now - 2 * DAY;
   lokalLoeschen("c", geloeschtAm);
   expect("c ist lokal weg", read().some((i) => i.id === "c"), false);
 
@@ -154,12 +167,12 @@ expect("Gleichstand → Bestand bleibt", read().find((i) => i.id === "a").text, 
   expect("Gleichstand mit der Lösch-Notiz → bleibt gelöscht", read().some((i) => i.id === "c"), false);
 
   // Ein ÄLTERER Stand erst recht nicht.
-  await applySyncState(state({ [POT]: [item("c", "2026-06-01T00:00:00Z", "zurück?")] }), "peer");
+  await applySyncState(state({ [POT]: [item("c", new Date(now - 3 * DAY).toISOString(), "zurück?")] }), "peer");
   expect("älter als die Lösch-Notiz → bleibt gelöscht", read().some((i) => i.id === "c"), false);
 
   // Ein nachweislich JÜNGERER Stand kommt zurück — sonst wäre jede Löschung
   // endgültig und ein neu angelegter Eintrag gleicher ID käme nie an.
-  await applySyncState(state({ [POT]: [item("c", "2026-08-01T00:00:00Z", "neu angelegt")] }), "peer");
+  await applySyncState(state({ [POT]: [item("c", new Date(now - 1 * DAY).toISOString(), "neu angelegt")] }), "peer");
   expect("jünger als die Lösch-Notiz → kommt zurück", read().find((i) => i.id === "c")?.text, "neu angelegt");
 }
 
