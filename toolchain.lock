@@ -30,7 +30,8 @@ AREGOLAND_TOOLCHAIN_RUST="1.96.0"
 
 # cargo-tauri. Erzeugt `gen/android` bei jedem Bau komplett neu. Eine andere
 # Fassung heißt: anderes Android-Projekt, andere AGP-/Gradle-Fassung, anderes
-# Ergebnis. Nachinstallieren: cargo install tauri-cli@<fassung> --locked
+# Ergebnis. Nachinstallieren: cargo +<rust-fassung> install tauri-cli@<fassung> --locked
+# (the `+<version>` keeps a floating rustup default out of the tool we build with).
 AREGOLAND_TOOLCHAIN_TAURI_CLI="2.11.2"
 
 # Node. Baut das Web-Bündel, das die Hülle einbettet. Die Zeit- und

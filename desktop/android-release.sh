@@ -31,8 +31,10 @@
 #                            der Release-Workflow setzt aab,apk.
 #
 # Server-Voraussetzungen (Aufgabe 497l):
-#   - rustup + stable + Android-Targets (aarch64/armv7/i686/x86_64-linux-android)
-#   - cargo-tauri@2 (mit Mobil-Unterstützung)
+#   - rustup with the Rust version from rust-toolchain.toml as its DEFAULT too
+#     (`rustup default <version>`), so a cargo call outside the tree cannot
+#     float onto `stable` (cover sheet 2177). Targets come from that file.
+#   - cargo-tauri in the version from toolchain.lock (checked below)
 #   - Android-SDK (ANDROID_HOME) + NDK (NDK_HOME) + JDK 17 (JAVA_HOME)
 #   - secrets/keystore.env  (AREGOLAND_KEYSTORE_PATH, AREGOLAND_KEYSTORE_PASSWORD,
 #                            AREGOLAND_KEY_ALIAS, AREGOLAND_KEY_PASSWORD)
@@ -239,12 +241,23 @@ RUST_CHANNEL="$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)
 toolcheck "rustc" "${AREGOLAND_TOOLCHAIN_RUST}" \
   "$(rustc --version 2>/dev/null | awk '{print $2}')" \
   "Nachinstallieren: rustup toolchain install ${AREGOLAND_TOOLCHAIN_RUST}."
+# The rustup DEFAULT is what a cargo call outside the tree gets. Nothing here
+# depends on it, so it is shown, not enforced — a drift is visible in every
+# release log instead of only on the machine (cover sheet 2177).
+# Read from `rustup default`, not by calling rustc outside the tree: with a
+# default that is not installed, that call would download it.
+RUST_DEFAULT="$(rustup default 2>/dev/null | awk '{print $1}')"
+if [[ "${RUST_DEFAULT%%-*}" == "${AREGOLAND_TOOLCHAIN_RUST}" ]]; then
+  log "  rustup default: ${RUST_DEFAULT}"
+else
+  log "  NOTE: rustup default is ${RUST_DEFAULT:-<none>}, not ${AREGOLAND_TOOLCHAIN_RUST} — set it with: rustup default ${AREGOLAND_TOOLCHAIN_RUST}"
+fi
 
 # cargo-tauri erzeugt gen/android bei JEDEM Bau neu — eine andere Fassung heißt
 # anderes Projekt, andere AGP-/Gradle-Fassung, anderes Artefakt.
 toolcheck "cargo-tauri" "${AREGOLAND_TOOLCHAIN_TAURI_CLI}" \
   "$(cargo tauri --version 2>/dev/null | sed -n 1p | awk '{print $NF}')" \
-  "Nachinstallieren: cargo install tauri-cli@${AREGOLAND_TOOLCHAIN_TAURI_CLI} --locked."
+  "Nachinstallieren: cargo +${AREGOLAND_TOOLCHAIN_RUST} install tauri-cli@${AREGOLAND_TOOLCHAIN_TAURI_CLI} --locked."
 
 # Node baut das Web-Bündel, das die Hülle einbettet.
 toolcheck "node" "${AREGOLAND_TOOLCHAIN_NODE}" \

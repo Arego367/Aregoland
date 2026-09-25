@@ -39,9 +39,10 @@
 #         DESKTOP_PLATFORMS=windows,linux ./release.sh  # beide
 #
 # Server-Voraussetzungen (einmaliges Setup):
-#   - rustup + stable-Toolchain
-#   - cargo-tauri@2              (`cargo install tauri-cli --version "^2.0"`)
-#   - Windows:  cargo-xwin       (`cargo install cargo-xwin`)
+#   - rustup with the Rust version from rust-toolchain.toml, also as the
+#     default (`rustup default <version>`, cover sheet 2177)
+#   - cargo-tauri                (`cargo +<rust> install tauri-cli@<version from toolchain.lock> --locked`)
+#   - Windows:  cargo-xwin       (`cargo +<rust> install cargo-xwin@<version> --locked`; not pinned in toolchain.lock yet)
 #               Windows-MSVC-Target (`rustup target add x86_64-pc-windows-msvc`)
 #               clang + lld      (cargo-xwin-Linker)
 #               llvm-rc, llvm-lib (Windows-Ressourcen-Compiler für tauri-winres
