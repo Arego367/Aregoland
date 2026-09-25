@@ -3175,7 +3175,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Gegenstück"); vorher trug ein Toast sie sechs Sekunden lang.
   const [reportSent, setReportSent] = useState(false);
   const [permanentBanError, setPermanentBanError] = useState<string | null>(null);
-  const [inviteJoined, setInviteJoined] = useState(false);
 
   // Deep-Link: direkt in einen Space + Tab navigieren
   useEffect(() => {
@@ -3404,92 +3403,34 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         setView("detail");
         return true;
       }
-      // 1129a: Der Einladungs-QR ist derselbe Weg wie der Kurzcode — sonst wäre
-      // der Riegel mit einem weitergereichten Link umgangen, und genau dieser
-      // offene Kontakt-Weg zu Fremden ist der Grund für die Stufen (Katalog
-      // „Haus"). Dieser Alt-Pfad (base64-Nutzlast) legte das Haus bisher direkt
-      // lokal an, ohne den Gründer zu fragen; für ein Konto unter FSK 12 läuft
-      // er jetzt über dieselbe Beitrittsanfrage wie alles andere.
+      // 1129a/1278: Der Einladungs-QR ist derselbe Weg wie der Kurzcode — für
+      // JEDE Stufe über die Beitrittsanfrage; der Gründer nimmt an und trägt ein.
+      // Dieser Alt-Pfad (base64-Nutzlast, unsigniert, wird nicht mehr
+      // ausgestellt) legte das Haus früher rein lokal an: der Gründer erfuhr nie
+      // davon, und eine frei erfundene Nutzlast baute ein Haus samt Gründer. Aus
+      // der Nutzlast wird darum nichts als Tatsache übernommen — sie ist nur die
+      // Adresse, an die gefragt wird (**S17**). Was das Haus ist, sagt die Zusage.
       //
       // Bewusst `setPendingJoin` statt `openJoinDialog`: der Dialog-Öffner steht
       // weiter unten in der Datei und wäre hier nur über die Schließung
       // erreichbar — die zwei Setzer sind dasselbe, ohne die Reihenfolge-Falle.
-      if (joinGate !== 'free') {
-        // Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen könnte —
-        // dann endet der Weg hier, statt das Haus doch lokal anzulegen.
-        if (!payload.founderId) {
-          setInviteScanError(t(joinGate === 'blocked' ? spaceJoinBlockedKey() : 'spaces.joinGuardianNeeded'));
-          return true;
-        }
-        setJoinFullNameInput("");
-        setPendingJoin({
-          spaceId: payload.spaceId,
-          spaceName: payload.spaceName ?? "Haus",
-          founderId: payload.founderId,
-          requirement: 'displayName',
-        });
+      //
+      // Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen könnte —
+      // dann endet der Weg hier mit Grund (**P14**), statt mit einem Haus.
+      if (typeof payload.founderId !== 'string' || !payload.founderId) {
+        setInviteScanError(t('spaces.inviteNoFounder'));
         return true;
       }
-      const tmpl = getTemplate(payload.template ?? "custom");
-      const initialMembers: SpaceMember[] = [];
-      // Gründer als Mitglied hinzufügen (falls im Payload)
-      if (payload.founderId && payload.founderName) {
-        initialMembers.push({
-          deviceId: payload.founderId,
-          displayName: payload.founderName,
-          role: "founder",
-          joinedAt: new Date().toISOString(),
-        });
-      }
-      // Eigenes Mitglied — 1171a: Beitritt setzt immer `guest`, der Gründer
-      // weist im Mitglieder-Tab eine Rolle zu. `payload.role` (Bestand) wird
-      // bewusst ignoriert, um Auto-Eskalation zu verhindern.
-      if (identity) {
-        initialMembers.push({
-          deviceId: identity.deviceId,
-          displayName: ownShareableName(),
-          role: "guest",
-          joinedAt: new Date().toISOString(),
-        });
-      }
-      const newSpace: Space = {
-        id: payload.spaceId,
-        name: payload.spaceName,
-        description: payload.spaceDesc ?? "",
-        template: payload.template ?? "custom",
-        color: tmpl.gradient,
-        founderId: payload.founderId ?? "",
-        members: initialMembers,
-        posts: [],
-        channels: [],
-        rooms: [],
-        customRoles: [],
-        tags: [],
-        createdAt: new Date().toISOString(),
-        visibility: "private",
-        // 1258d: Beitritt via Einladung — FSK auf 18 (safe default), bis der
-        // Sync vom Gründer den tatsächlichen Wert nachreicht.
-        fsk: 18,
-        // Aufgabe 1170a: Beitritt via Einladung — Features kommen via Sync vom
-        // Gründer. Bis dahin alles an (keine Regression beim Joiner).
-        features: { ...ALL_FEATURES_ON },
-      };
-      const updated = [...spaces, newSpace];
-      // 1445: Erst ablegen, dann behaupten. Liegt das Haus nicht, ist der
-      // Beitritt nicht geschehen — sonst stünde „beigetreten" für etwas, das
-      // nach dem nächsten Start weg ist (**P16**).
-      if (!saveSpaces(updated)) {
-        setInviteScanError(t('spaces.inviteJoinFailed'));
-        return false;
-      }
-      setSpaces(updated);
-      setSelectedSpace(newSpace);
-      setView("detail");
-      setActiveTab("overview");
-      setInviteJoined(true);
+      setJoinFullNameInput("");
+      setPendingJoin({
+        spaceId: payload.spaceId,
+        spaceName: typeof payload.spaceName === 'string' && payload.spaceName ? payload.spaceName : "Haus",
+        founderId: payload.founderId,
+        requirement: 'displayName',
+      });
       return true;
     } catch { return false; }
-  }, [spaces, identity, joinGate, t]);
+  }, [spaces, t]);
 
   // Aufgabe 415: Beitritts-Bestätigung öffnen. Zeigt dem Anfragenden die
   // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
@@ -3682,50 +3623,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // öffnen — der Anfragende sieht die Anforderung des Hauses (aus dem Kurzcode
       // mitgereicht) und willigt bewusst ein. Der eigentliche Versand läuft in
       // submitPendingJoin.
-      if (identity && data.founderId) {
-        openJoinDialog({
-          spaceId: data.spaceId,
-          spaceName: data.spaceName ?? "Haus",
-          founderId: data.founderId,
-          requirement: data.joinIdentity as JoinIdentityRequirement | undefined,
-        });
+      //
+      // 1278: Ohne Gründer-ID gibt es niemanden, an den eine Anfrage gehen
+      // könnte. Früher legte der Kurzcode das Haus dann rein lokal an — ohne
+      // Gründer, und mit einem Vorraum-Satz, der auf eine Rolle wartet, die
+      // niemand vergeben kann. Jetzt endet der Weg hier mit Grund (**P14**).
+      if (typeof data.founderId !== 'string' || !data.founderId) {
+        setInviteScanError(t('spaces.inviteNoFounder'));
         return true;
       }
-      // 1129a: Ohne Gründer-ID führt der Kurzcode nur noch ins lokale Anlegen —
-      // für ein Konto unter FSK 12 gibt es dort niemanden, der zustimmen könnte,
-      // also endet der Weg hier statt an einer Beitrittsanfrage ins Leere.
-      if (joinGate !== 'free') {
-        setInviteScanError(t(joinGate === 'blocked' ? spaceJoinBlockedKey() : 'spaces.joinGuardianNeeded'));
-        return true;
-      }
-      // Fallback: Space direkt lokal erstellen (wie bisher)
-      const tmpl = getTemplate((data.template ?? "custom") as SpaceTemplate);
-      const initialMembers: SpaceMember[] = [];
-      if (data.founderId && data.founderName) {
-        initialMembers.push({ deviceId: data.founderId, displayName: data.founderName, role: "founder", joinedAt: new Date().toISOString() });
-      }
-      if (identity) {
-        // 1171a: Kurzcode-Fallback — Beitritt erzwingt `guest`, Gründer
-        // promotet später bewusst.
-        initialMembers.push({ deviceId: identity.deviceId, displayName: ownShareableName(), role: "guest" as SpaceRole, joinedAt: new Date().toISOString() });
-      }
-      const newSpace: Space = {
-        id: data.spaceId, name: data.spaceName ?? "Haus", description: "", template: (data.template ?? "custom") as SpaceTemplate,
-        color: tmpl.gradient, founderId: data.founderId ?? "",
-        members: initialMembers, posts: [], channels: [], rooms: [], customRoles: [], tags: [],
-        createdAt: new Date().toISOString(), visibility: "private",
-        // 1258d: Kurzcode-Beitritt — FSK auf 18 (safe default) bis Sync den
-        // tatsächlichen Wert nachreicht.
-        fsk: 18,
-        // Aufgabe 1170a: Wie beim QR-Beitritt — Features kommen via Sync.
-        features: { ...ALL_FEATURES_ON },
-      };
-      const updated = [...spaces, newSpace];
-      setSpaces(updated); saveSpaces(updated);
-      setSelectedSpace(newSpace); setView("detail"); setActiveTab("overview"); setInviteJoined(true);
+      openJoinDialog({
+        spaceId: data.spaceId,
+        spaceName: data.spaceName ?? "Haus",
+        founderId: data.founderId,
+        requirement: data.joinIdentity as JoinIdentityRequirement | undefined,
+      });
       return true;
     } catch { return false; }
-  }, [spaces, identity, t, openJoinDialog, joinGate]);
+  }, [spaces, t, openJoinDialog]);
 
   // 328d: Gemeinsame Beitritts-Hilfe — erst Registry-Kurzcode, dann Base64-
   // Payload. Genutzt vom Code-Eingabefeld, vom Kamera-Scanner UND von einer
@@ -3809,7 +3724,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (view === "scanInvite") {
       setScanInput("");
       setInviteScanError("");
-      setInviteJoined(false);
       startInviteScanner();
     }
     return () => { if (view === "scanInvite") stopInviteScanner(); };
