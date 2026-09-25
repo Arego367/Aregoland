@@ -292,16 +292,35 @@ def jobs_leser(root, token, seiten=8):
     Nur fuer gruene Laeufe noetig: seit 1910 endet ein UEBERHOLTER Lauf mit
     Lauf-Zustand `success`, obwohl er nichts geprueft und nichts ausgeliefert
     hat. Unterscheiden laesst sich das nur an seinen Jobs (`/actions/runs/<id>/
-    jobs` gibt es in dieser Forgejo-Fassung nicht, Karte 0.64)."""
+    jobs` gibt es in dieser Forgejo-Fassung nicht, Karte 0.64).
+
+    `run_id` ist die Lauf-ID (`github.run_id`, `id` in `/actions/runs`), die
+    Jobs in `/actions/tasks` tragen aber die Lauf-NUMMER (`run_number` =
+    `index_in_repo`). Beide laufen auseinander, sobald ein Lauf eines anderen
+    Repos dazwischen eine ID bekommt — dann gehoeren die Jobs unter der ID einem
+    fremden Lauf (2462: Deploy-ID 6355 ist Nummer 6351, Nummer 6355 ein
+    Waechter-Lauf ohne Gate → „Gate never ran"). Uebersetzt wird darum ueber
+    `/actions/runs/<id>`; ist das nicht lesbar, gilt der Lauf als nicht lesbar."""
     zwischen = {}
+    nummern = {}
+
+    def nummer_von(run_id):
+        if run_id not in nummern:
+            lauf = melden.read_json("%s/actions/runs/%d" % (root, run_id), token)
+            nummer = lauf.get("index_in_repo") if isinstance(lauf, dict) else None
+            nummern[run_id] = int(nummer) if nummer else None
+        return nummern[run_id]
     # `kleinste`: die aelteste schon gelesene Lauf-Nummer. Die Liste kommt
     # neueste zuerst; ist sie unter run_id angekommen, stehen dessen Jobs
     # vollstaendig im Zwischenspeicher, und weiterlesen braucht es nicht.
     stand = {"seite": 0, "ende": False, "kleinste": None}
 
     def lesen(run_id):
+        run_nummer = nummer_von(run_id)
+        if run_nummer is None:
+            return None
         while (not stand["ende"] and stand["seite"] < seiten
-               and (stand["kleinste"] is None or stand["kleinste"] >= run_id)):
+               and (stand["kleinste"] is None or stand["kleinste"] >= run_nummer)):
             stand["seite"] += 1
             frage = urllib.parse.urlencode({"page": stand["seite"], "limit": PAGE_LIMIT})
             daten = melden.read_json("%s/actions/tasks?%s" % (root, frage), token)
@@ -320,7 +339,7 @@ def jobs_leser(root, token, seiten=8):
                     stand["kleinste"] = nummer
             if len(teil) < PAGE_LIMIT:
                 stand["ende"] = True
-        return zwischen.get(run_id)
+        return zwischen.get(run_nummer)
 
     return lesen
 

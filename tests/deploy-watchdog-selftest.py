@@ -437,6 +437,22 @@ TIP_ROT = "4" * 40
 GELIEFERT_ROT = "5" * 40
 
 
+# Lauf-ID (`github.run_id`, `/actions/runs`) und Lauf-Nummer (`run_number` der
+# Jobs in `/actions/tasks`) sind in Forgejo zweierlei (2462). Die Attrappen
+# halten sie darum auseinander: Nummer = ID + VERSATZ.
+VERSATZ = 1000
+EINZEL_LAUF = re.compile(r"/actions/runs/(\d+)$")
+
+
+def einzel_lauf(url):
+    """Antwort auf `/actions/runs/<id>` — oder None, wenn url das nicht ist."""
+    treffer = EINZEL_LAUF.search(url)
+    if not treffer:
+        return None
+    n = int(treffer.group(1))
+    return 200, json.dumps({"id": n, "index_in_repo": n + VERSATZ})
+
+
 def lauf(lauf_id, zustand, sha="a" * 40, started=None):
     return {"id": lauf_id, "workflow_id": "deploy.yml", "commit_sha": sha,
             "status": zustand, "started": started or "1970-01-01T00:00:00Z"}
@@ -583,7 +599,12 @@ pruefe("Hand-Weg: build-run.txt nur, wenn nicht unsigniert",
                  hand_vor_signaling) is not None)
 
 
-def deckung_lauf(mess_extra, tasks, laeufe_liste, commit_alt_h=3):
+def deckung_lauf(mess_extra, tasks, laeufe_liste, commit_alt_h=3, unter_nummer=None,
+                 lauf_lesbar=True):
+    """tasks: {Lauf-ID: Jobs} — sie stehen unter der Nummer ID + VERSATZ.
+    unter_nummer: {Lauf-Nummer: Jobs}, roh, fuer die Verwechslungs-Probe."""
+    unter_nummer = unter_nummer or {}
+
     def falsches_request(methode, url, token, payload=None):
         if methode == "POST":
             return 201, "{}"
@@ -595,12 +616,16 @@ def deckung_lauf(mess_extra, tasks, laeufe_liste, commit_alt_h=3):
                 "files": [{"filename": "src/app/App.tsx"}]}])
         if "/contents/signaling-server" in url:
             return 200, '[{"name": "server.js", "type": "file", "sha": "%s"}]' % BLOB
+        if einzel_lauf(url):
+            return einzel_lauf(url) if lauf_lesbar else (404, None)
         if "/actions/runs" in url:
             return 200, json.dumps({"workflow_runs": laeufe_liste})
         if "/actions/tasks" in url:
             return 200, json.dumps({"workflow_runs": [
+                {"run_number": r + VERSATZ, "name": n, "status": st}
+                for r, jobs in tasks.items() for n, st in jobs.items()] + [
                 {"run_number": r, "name": n, "status": st}
-                for r, jobs in tasks.items() for n, st in jobs.items()]})
+                for r, jobs in unter_nummer.items() for n, st in jobs.items()]})
         return 200, "[]"
 
     pfad = messung("frontend app %s\nfrontend dev %s\n%s"
@@ -642,6 +667,20 @@ pruefe("main(): keine Nummer, einziger Lauf auf dem Commit hat kein gruenes Gate
        meldung is not None)
 rc, meldung = deckung_lauf("", {}, [])
 pruefe("main(): keine Nummer, kein Lauf bekannt → keine Meldung (Uebergang)",
+       rc == 0 and meldung is None)
+# 2462: build-run.txt traegt die Lauf-ID; unter derselben Zahl als Lauf-NUMMER
+# steht ein fremder Lauf ohne Gate. Gelesen werden muessen die Jobs des Laufs.
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_GRUEN}, [],
+                           unter_nummer={60: {"waechter": "success"}})
+pruefe("main(): Lauf-ID ≠ Lauf-Nummer, Gate des bauenden Laufs gruen → keine Meldung",
+       rc == 0 and meldung is None)
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [],
+                           unter_nummer={60: GATE_GRUEN})
+pruefe("GEGENRICHTUNG: Gate des bauenden Laufs rot, fremder Lauf unter seiner ID gruen → Meldung",
+       rc == 0 and meldung is not None and meldung["title"] == w.TITEL_UNGEPRUEFT)
+rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [], lauf_lesbar=False,
+                           unter_nummer={60: GATE_ROT})
+pruefe("Lauf-ID nicht in eine Nummer uebersetzbar → keine Meldung (nichts behauptet)",
        rc == 0 and meldung is None)
 
 # ── Zeuge: geht der ausgelieferte Stand nur vorwaerts? (1284k) ─────────────
