@@ -24875,6 +24875,16 @@ const server = createServer(async (req, res) => {
             // Gerät aus schaut, sich selbst als Fremden neben sich sitzen und
             // räumte womöglich seinen eigenen Platz.
             co_guardians: getAccountGuardians(cid).guardians.filter(g => !guardianIds.includes(g)),
+            // 1586t: Wer davon länger Verwalter ist als der Fragende — den räumt
+            // er nicht (`target_linked_earlier` in `/child-remove-co-guardian`).
+            // Die App lässt dort den Knopf weg und nennt den Grund (**P14**);
+            // entscheiden tut weiter der Endpunkt (**S17**). Dieselbe Regel wie
+            // dort: die Plätze stehen in Beitritts-Reihenfolge.
+            co_guardians_senior: (() => {
+              const slots = getAccountGuardians(cid).guardians;
+              const ownIdx = slots.findIndex(g => guardianIds.includes(g));
+              return ownIdx < 0 ? [] : slots.slice(0, ownIdx).filter(g => !guardianIds.includes(g));
+            })(),
             // 503c: Gruppen-Schlüssel (child_id des primären Geräts). Gleicher Wert
             // = dasselbe Kind, mehrere Geräte. Ohne Anker = eigene Gruppe (= child_id).
             group_id: h ? (repByHash.get(h) ?? cid) : cid,
@@ -25535,6 +25545,11 @@ const server = createServer(async (req, res) => {
   // dasselbe Modell wie überall, wo ein Verwalter etwas ENTSCHEIDET (1346). Der
   // unbestätigte Zweite prallt damit ab, der bestätigte Erste kommt durch.
   //
+  // Seit 1586t trägt dazu die REIHENFOLGE (Aras 1586s): wer länger da ist, räumt
+  // den, der später kam, nie umgekehrt — auch zwischen zwei Bestätigten. Beide
+  // Riegel gelten nebeneinander; wo keiner räumen kann (unbestätigter Erster,
+  // bestätigter Zweiter), löst sich jeder weiter selbst.
+  //
   // **Der vorhandene Ausweg bleibt ungeriegelt** (**R12**, **P4**): `/child-unlink`
   // (sich selbst lösen) und `/child-settings/remove-guardian` (Kind ab 12) tragen
   // bewusst KEINEN Bestätigt-Riegel — „der Ausweg muss immer offen sein; er nimmt
@@ -25635,6 +25650,33 @@ const server = createServer(async (req, res) => {
       if (!cgClear1 && !cgClear2) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'target_is_self', message: 'Den eigenen Platz löst „Verknüpfung lösen"' }));
+        return;
+      }
+      // 1586t (Aras 1586s): Wer länger da ist, räumt den, der später kam — nie
+      // umgekehrt. Im Hauptfall ist das der Gründer, mit dem das Kind-Konto
+      // entstanden ist: an ihn kommt hier niemand, er geht nur selbst
+      // (`/child-unlink`) oder das Kind ab 12 entfernt ihn
+      // (`/child-settings/remove-guardian`) — beide Wege tragen diesen Riegel
+      // bewusst NICHT (**R12**). Vorher entschied allein der Bestätigt-Riegel
+      // darüber, und zwischen zwei Bestätigten ging es in beide Richtungen
+      // (gemessen 1586n: wer zuerst tippt, gewinnt).
+      //
+      // Gelesen wird die Reihenfolge an den Plätzen, weil sie dort schon
+      // aufgezeichnet ist und keine neue Server-Angabe braucht (**S2**, **S17**):
+      // `/child-link` hängt den Neuen immer HINTER den Sitzenden, jedes Räumen
+      // lässt den Übrigen auf seinem Platz, und das Lesen (`getAccountGuardians`)
+      // schiebt ihn nur nach vorn, ohne je zwei zu vertauschen. Platz 1 heißt
+      // damit „länger da" und nicht „Gründer": wer nachrückt, ist geschützt vor
+      // dem, der NACH ihm kam — nicht vor irgendwem, und wer sich löst und neu
+      // verknüpft, steht danach hinten. Altbestand vor 1046 kann davon abweichen
+      // (Card 2.5.24).
+      //
+      // Steht hinter `target_is_self`, damit sich selbst zu räumen weiter die
+      // klare Absage bekommt, und hinter allen Nachweisen, damit die Absage
+      // niemandem die Reihenfolge verrät, der nicht selbst Verwalter ist.
+      if (cgClear1) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_linked_earlier', message: 'Wer länger Verwalter ist, kann nur selbst gehen' }));
         return;
       }
       const cgChildRowIds = setAccountGuardians(child_id, cgClear1 ? null : cgV1, cgClear2 ? null : cgV2);

@@ -347,6 +347,12 @@ export interface LinkedChild {
    * niemand", bevor sie es weiß (**P16**).
    */
   co_guardians?: string[];
+  /**
+   * 1586t: Wer aus `co_guardians` LÄNGER Verwalter ist als ich — den räume ich
+   * nicht, er geht nur selbst (Server-Riegel `target_linked_earlier`). Die
+   * Oberfläche lässt dort den Knopf weg und nennt den Grund (**P14**).
+   */
+  co_guardians_senior?: string[];
   firstName?: string;
   lastName?: string;
   nickname?: string;

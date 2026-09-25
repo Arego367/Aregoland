@@ -2035,6 +2035,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Platz, **S17**); hier steht der Weg dorthin und, wenn es nicht geht, der
     // Grund samt dem, wer ihn auflösen kann (**P14**).
     const coGuardians = activeChild.co_guardians;
+    // 1586t: Wer länger da ist als ich, geht nur selbst (Aras 1586s). Der
+    // Server entscheidet (`target_linked_earlier`); hier fehlt der Knopf dort nur,
+    // statt einen Weg anzubieten, der sicher abprallt — und der Grund steht da.
+    const coGuardiansSenior = activeChild.co_guardians_senior ?? [];
     const handleRemoveCoGuardian = async (targetId: string) => {
       if (!identity) return;
       setCoGuardianBusy(true);
@@ -2064,6 +2068,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
             : code === 'child_self_verified' ? t('settings.coGuardianRemoveErrorSelfVerified', { name: childDisplayName })
             : code === 'target_not_guardian' ? t('settings.coGuardianRemoveErrorNotGuardian')
             : code === 'target_is_self' ? t('settings.coGuardianRemoveErrorSelf')
+            : code === 'target_linked_earlier' ? t('settings.coGuardianRemoveErrorLinkedEarlier')
             : t('settings.coGuardianRemoveError'),
           );
           return;
@@ -3069,10 +3074,19 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                           {t('settings.coGuardianSelfDeterminedHint', { name: childDisplayName })}
                         </NoticeBox>
                       )}
+                      {/* 1586t: Der Grund, warum beim länger Sitzenden kein Knopf
+                          steht, und wer den Platz freigeben kann (**P14**). Ab 12
+                          sagt das der Hinweis darüber schon für alle Plätze. */}
+                      {childFsk < 12 && coGuardians.filter(o => coGuardiansSenior.includes(o)).map((other) => (
+                        <NoticeBox key={`senior-${other}`} tone="info" icon={<Shield size={16} aria-hidden="true" />}>
+                          {t('settings.coGuardianSeniorHint', { other: resolveContactAlId(other) ?? other, name: childDisplayName })}
+                        </NoticeBox>
+                      ))}
                       <SettingsCard padding="none" className="divide-y divide-line">
                         {coGuardians.map((other) => {
                           const otherLabel = resolveContactAlId(other) ?? other;
-                          return childFsk < 12 ? (
+                          const senior = coGuardiansSenior.includes(other);
+                          return childFsk < 12 && !senior ? (
                             <ActionRow
                               key={other}
                               icon={<UserCog size={16} aria-hidden="true" />}

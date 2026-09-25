@@ -2959,6 +2959,8 @@
     "coGuardianRemoveErrorNotConfirmed": "Einen fremden Platz räumt nur ein bestätigtes Konto. Zeig uns deinen Nachweis, dann schalten wir dich frei.",
     "coGuardianRemoveErrorSelfVerified": "{{name}} ist mindestens 12 und entscheidet selbst über seine Verwalter.",
     "coGuardianRemoveErrorNotGuardian": "Dieser Mensch ist kein Verwalter dieses Kontos — vielleicht ist er schon weg.",
+    "coGuardianSeniorHint": "{{other}} ist schon länger Verwalter von {{name}} als du. Diesen Platz kann nur {{other}} selbst freigeben — oder {{name}} ab 12 in der eigenen App.",
+    "coGuardianRemoveErrorLinkedEarlier": "Dieser Verwalter ist schon länger da als du und kann nur selbst gehen.",
     "coGuardianRemoveErrorSelf": "Das bist du selbst. Deinen eigenen Platz löst „Verknüpfung lösen“ weiter unten.",
     "coGuardianRemoveNetworkError": "Der Server ist gerade nicht erreichbar. Es wurde nichts geändert — bitte versuche es später noch einmal.",
     "childDeviceRemoveConfirmAria": "Gerät entfernen bestätigen",
