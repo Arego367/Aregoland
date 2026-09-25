@@ -12380,6 +12380,35 @@ function spaceIdBindsTo(spaceId, founderId) {
   return erwartet === m[2];
 }
 
+// ── A claimed identifier has the form of one, or it is not stored (1426) ─────
+// A signature proves WHO sends an identifier, not what it looks like. The value
+// is stored and later written wherever the identifier goes — the UID line of a
+// calendar feed, the public house page, an issue body — and everyone reading it
+// there takes it for a machine identifier (S13, S17). So each kind is checked
+// at the door where it first lands in a table, against the form of the ONE
+// place in the app that makes it, and no narrower than that:
+//
+//   house     space-<Date.now() in base 36>       older houses, SpacesScreen
+//             space-<32 hex>-<24 hex>             createSpaceId, space-id.ts
+//   device    AC-XXXX-...: 24 hex once the        deriveDeviceIdFromJwk (child
+//             prefix and hyphens are dropped      accounts too, same derivation)
+//   post      post-<Date.now() in base 36>        SpacesScreen, every SpacePost
+//   download  scdl-<crypto.randomUUID()>          mintDownloadId, space-downloads.ts
+//   reminder  22 chars base64url of a SHA-256     hashReminderId, reminder-sync.ts
+//
+// The base-36 part is bounded at 16: Date.now() needs 8 today and 9 from 2059.
+const SPACE_ID_FORM = /^space-(?:[0-9a-z]{1,16}|[0-9a-f]{32}-[0-9a-f]{24})$/;
+const POST_ID_FORM = /^post-[0-9a-z]{1,16}$/;
+const DOWNLOAD_ENTRY_ID_FORM = /^scdl-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const REMINDER_ID_FORM = /^[A-Za-z0-9_-]{22}$/;
+
+function isSpaceIdForm(id) {
+  return typeof id === 'string' && SPACE_ID_FORM.test(id);
+}
+function isDeviceIdForm(id) {
+  return typeof id === 'string' && id.length <= 64 && deviceIdHex(id)?.length === 24;
+}
+
 // ── Selbst-zertifizierender, mitgelieferter Schlüssel (Aufgabe 374) ──────────
 // Wird ein Public-Key in der Anfrage mitgeliefert (Bootstrap/Knoten/Daemon ohne
 // offene WS-Verbindung), prüfen wir ihn explizit. Liefert den Fehler-Code
@@ -15971,7 +16000,10 @@ const server = createServer(async (req, res) => {
       db.run(`DELETE FROM calendar_feed WHERE space_id = ?`, [spaceId]);
       for (const ev of events) {
         if (!ev || typeof ev !== 'object') continue;
-        const postId = String(ev.post_id ?? '').slice(0, 80);
+        // Goes out in the UID line of every calendar feed and on the public
+        // page. An event whose id has another form is left out, like an entry
+        // with a bad hash in the downloads below.
+        const postId = typeof ev.post_id === 'string' && POST_ID_FORM.test(ev.post_id) ? ev.post_id : '';
         const title = String(ev.title ?? '').slice(0, 200);
         const eventDate = String(ev.event_date ?? '').slice(0, 20);
         const eventTime = ev.event_time ? String(ev.event_time).slice(0, 8) : null;
@@ -16073,7 +16105,7 @@ const server = createServer(async (req, res) => {
       db.run(`DELETE FROM public_space_downloads WHERE space_id = ?`, [spaceId]);
       for (const d of list) {
         if (!d || typeof d !== 'object') continue;
-        const entryId = String(d.entry_id ?? '').slice(0, 80);
+        const entryId = typeof d.entry_id === 'string' && DOWNLOAD_ENTRY_ID_FORM.test(d.entry_id) ? d.entry_id : '';
         const title = String(d.title ?? '').slice(0, 200);
         const fileName = String(d.file_name ?? '').slice(0, 200);
         const contentHash = String(d.content_hash ?? '').toLowerCase();
@@ -16702,6 +16734,13 @@ const server = createServer(async (req, res) => {
       if (!space_id || !name || !gruender_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'space_id, name, gruender_id erforderlich' }));
+        return;
+      }
+      // Before anything is proven or written, the heartbeat included: no row
+      // in the directory carries another form (measured on the live server).
+      if (!isSpaceIdForm(space_id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'space_id_form' }));
         return;
       }
 
@@ -18615,6 +18654,13 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'device_id, scope, scope_target, set_by erforderlich' }));
         return;
       }
+      // The one who is blocked, not the caller: nobody proves this id, so its
+      // form is the only thing that holds it.
+      if (!isDeviceIdForm(device_id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'device_id_form' }));
+        return;
+      }
       if (String(set_by) !== String(callerId)) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'set_by_mismatch' }));
@@ -19188,6 +19234,11 @@ const server = createServer(async (req, res) => {
       if (!target_id) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'target_id erforderlich' }));
+        return;
+      }
+      if (!isDeviceIdForm(target_id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'target_id_form' }));
         return;
       }
       if (String(target_id) === String(callerId)) {
@@ -31248,8 +31299,8 @@ const server = createServer(async (req, res) => {
       const seen = new Set();
       for (const item of list) {
         if (clean.length >= 500) break;
-        if (!item || typeof item.id !== 'string' || !item.id) continue;
-        const id = item.id.slice(0, 64);
+        if (!item || typeof item.id !== 'string' || !REMINDER_ID_FORM.test(item.id)) continue;
+        const id = item.id;
         const fireAt = Math.floor(Number(item.fireAt));
         if (!Number.isFinite(fireAt) || fireAt > horizon || fireAt < floor) continue;
         if (seen.has(id)) continue;
@@ -32556,6 +32607,22 @@ wss.on('connection', (ws, req) => {
         ws.send(JSON.stringify({ type: 'auth_error', error: 'missing_id', message: 'Aregoland-ID fehlt' }));
         ws.close(4001, 'Missing deviceId');
         return;
+      }
+      // The row in `user_auth` below is written BEFORE the ownership proof, so
+      // the form is checked here, at the head of the handshake. A row that is
+      // already there keeps its heartbeat: two such rows exist on the live
+      // server, and turning them away is not decided on the side.
+      if (!isDeviceIdForm(deviceId)) {
+        let known = false;
+        try {
+          const rows = db.exec(`SELECT 1 FROM user_auth WHERE device_id = ? LIMIT 1`, [deviceId]);
+          known = !!(rows.length && rows[0].values.length);
+        } catch { known = false; }
+        if (!known) {
+          ws.send(JSON.stringify({ type: 'auth_error', error: 'id_form', message: 'Aregoland-ID hat keine gültige Form' }));
+          ws.close(4001, 'Malformed deviceId');
+          return;
+        }
       }
 
       // 1137a: Tombstone-Check. Eine ID, die per Konto-Reset/Auto-Cleanup

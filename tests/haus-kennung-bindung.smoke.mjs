@@ -246,7 +246,9 @@ try {
 
   // ── 5) Der zweite Weg zu einer Gründer-Zeile ──────────────────────────────
   console.log('\n── 5. Der Verzeichnis-Eintrag ist genauso zu ──');
-  const verzFrei = await verzeichnis('space-verzeichnis-besetzt', fremder);
+  // In the form the app made before (base 36) — so it passes the form check
+  // at the door and meets the bind check this point is about.
+  const verzFrei = await verzeichnis('space-verzbesetzt', fremder);
   check('eine frei gewählte Kennung wird auch dort abgewiesen',
     verzFrei.status === 403 && verzFrei.json.error === 'kennung_ohne_bindung');
   const verzEcht = await verzeichnis(await createSpaceId(gruender.deviceId), gruender);

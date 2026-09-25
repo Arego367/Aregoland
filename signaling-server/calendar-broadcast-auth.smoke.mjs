@@ -152,7 +152,7 @@ async function run() {
       assertEq(res.status, 200, 'status');
     });
 
-    const events = [{ post_id: 'p1', title: 'Fest', event_date: '2026-07-01', public: true }];
+    const events = [{ post_id: 'post-mufa0001', title: 'Fest', event_date: '2026-07-01', public: true }];
     const eventsJson = JSON.stringify(events);
 
     await check('1. alte/anonyme Form {events} → 401 signature_required', async () => {
@@ -200,7 +200,7 @@ async function run() {
       // events_json an dieselbe Signatur — Snapshot-Bindung muss das fangen.
       const canonical = `calendar-broadcast|${spaceId}|${founder.deviceId}|${ts}|${eventsJson}`;
       const sig = await signCanonical(founder.privateKey, canonical);
-      const tampered = JSON.stringify([{ post_id: 'evil', title: 'Fake', event_date: '2026-12-31', public: true }]);
+      const tampered = JSON.stringify([{ post_id: 'post-mufa0666', title: 'Fake', event_date: '2026-12-31', public: true }]);
       const res = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-broadcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -231,8 +231,8 @@ async function run() {
     // wie der ICS-Feed. Wir pushen ein gemischtes Snapshot und prüfen beide Wege.
     await check('6. is_public-Filter: nur öffentliche Events im Feed', async () => {
       const mixed = [
-        { post_id: 'pub1', title: 'Sommerfest', event_date: '2026-07-01', public: true },
-        { post_id: 'priv1', title: 'Internes Treffen', event_date: '2026-07-02', description: 'geheim', public: false },
+        { post_id: 'post-mufa0002', title: 'Sommerfest', event_date: '2026-07-01', public: true },
+        { post_id: 'post-mufa0003', title: 'Internes Treffen', event_date: '2026-07-02', description: 'geheim', public: false },
       ];
       const mixedJson = JSON.stringify(mixed);
       const ts = Date.now();
@@ -252,14 +252,14 @@ async function run() {
       assertEq(subRes.status, 200, 'subscribe status');
       const subData = await subRes.json();
       const subIds = (subData.events ?? []).map(e => e.post_id).sort();
-      assertEq(JSON.stringify(subIds), JSON.stringify(['pub1']), 'subscribe events only public');
+      assertEq(JSON.stringify(subIds), JSON.stringify(['post-mufa0002']), 'subscribe events only public');
 
       // b) JSON-Feed über den Token trägt ebenfalls nur das öffentliche Event.
       const feedRes = await fetch(`${BASE}/spaces/${encodeURIComponent(spaceId)}/calendar-feed?token=${encodeURIComponent(subData.sub_token)}`);
       assertEq(feedRes.status, 200, 'feed status');
       const feedData = await feedRes.json();
       const feedIds = (feedData.events ?? []).map(e => e.post_id).sort();
-      assertEq(JSON.stringify(feedIds), JSON.stringify(['pub1']), 'feed events only public');
+      assertEq(JSON.stringify(feedIds), JSON.stringify(['post-mufa0002']), 'feed events only public');
     });
   } catch (err) {
     console.error('\n' + (err?.message || err));

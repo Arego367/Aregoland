@@ -157,8 +157,8 @@ async function run() {
     // Ein oeffentlicher und ein nicht-oeffentlicher Termin — der zweite darf den
     // anonymen Abholweg nie erreichen (Bestandsschutz aus 366f).
     const events = [
-      { post_id: 'p-oeffentlich', title: 'Sommerfest', event_date: '2026-07-01', public: true },
-      { post_id: 'p-intern', title: 'Vorstandssitzung', event_date: '2026-07-02', public: false },
+      { post_id: 'post-mufa0101', title: 'Sommerfest', event_date: '2026-07-01', public: true },
+      { post_id: 'post-mufa0102', title: 'Vorstandssitzung', event_date: '2026-07-02', public: false },
     ];
     await check('setup: Termin-Schnappschuss pushen (gruender-signiert)', async () => {
       const ts = Date.now();
@@ -187,13 +187,13 @@ async function run() {
       const res = await feed(subToken);
       assertEq(res.status, 200, 'status');
       const body = await res.json();
-      assertTrue(body.events.some((e) => e.post_id === 'p-oeffentlich'), 'oeffentlicher Termin fehlt');
+      assertTrue(body.events.some((e) => e.post_id === 'post-mufa0101'), 'oeffentlicher Termin fehlt');
     });
 
     await check('2. der nicht-oeffentliche Termin kommt NIE mit', async () => {
       const res = await feed(subToken);
       const body = await res.json();
-      assertTrue(!body.events.some((e) => e.post_id === 'p-intern'), 'interner Termin ist mitgekommen');
+      assertTrue(!body.events.some((e) => e.post_id === 'post-mufa0102'), 'interner Termin ist mitgekommen');
     });
 
     await check('3. falsches Token → 403', async () => {
@@ -237,7 +237,7 @@ async function run() {
       const res = await feed(subToken);
       assertEq(res.status, 200, 'status');
       const body = await res.json();
-      assertTrue(body.events.some((e) => e.post_id === 'p-oeffentlich'), 'oeffentlicher Termin fehlt');
+      assertTrue(body.events.some((e) => e.post_id === 'post-mufa0101'), 'oeffentlicher Termin fehlt');
     });
   } finally {
     try { db?.close(); } catch {}

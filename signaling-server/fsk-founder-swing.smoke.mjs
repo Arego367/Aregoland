@@ -436,10 +436,13 @@ async function run() {
       });
     }
 
-    await check('Prototyp-Name als Haus-ID: FSK 6 wird auf 18 angehoben', async () => {
+    // 1426: The directory takes only a house id in the app's form, so a
+    // prototype name no longer gets that far — the lookup it probed cannot be
+    // reached from here any more. The status route above still asks it.
+    await check('Prototyp-Name als Haus-ID: kommt nicht ins Verzeichnis', async () => {
       const { status, json } = await registerSpace(founder, 6, 'constructor');
-      assertEq(status, 200, 'status');
-      assertEq(json.fsk, 18, 'effektive FSK');
+      assertEq(status, 400, 'status');
+      assertEq(json.error, 'space_id_form', 'Fehlergrund');
     });
 
     // ── 2) Gründer-Wechsel → Freigabe erlischt SOFORT ─────────────────────────

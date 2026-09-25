@@ -348,7 +348,7 @@ async function run() {
 
     // ── 1) Haus veröffentlichen — 16 ─────────────────────────────────────────
     await check('Haus veröffentlichen: FSK 12 abgewiesen', async () => {
-      const { status, json } = await registerSpace(teen, 'space-teen-versuch', 18);
+      const { status, json } = await registerSpace(teen, 'space-teenversuch', 18);
       assertEq(status, 403, 'status');
       assertEq(json?.error, 'fsk_zu_niedrig', 'Fehlergrund');
       assertEq(json?.required, 16, 'geforderte Stufe');

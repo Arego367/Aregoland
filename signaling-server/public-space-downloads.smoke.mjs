@@ -134,7 +134,7 @@ async function publicSpace(slug = SLUG) {
 }
 
 const eintrag = (over = {}) => ({
-  entry_id: 'scdl-1',
+  entry_id: 'scdl-00000000-0000-4000-8000-000000000001',
   title: 'Aregoland für Windows',
   description: 'Das Programm zum Installieren.',
   version: '1.4.2',
@@ -255,7 +255,7 @@ async function run() {
       const { json } = await publicSpace();
       const list = json.downloads ?? [];
       assertEq(list.length, 1, 'Anzahl');
-      assertEq(list[0].entry_id, 'scdl-1', 'entry_id');
+      assertEq(list[0].entry_id, 'scdl-00000000-0000-4000-8000-000000000001', 'entry_id');
       assertEq(list[0].content_hash, HASH_A, 'Prüfsumme');
       assertEq(list[0].version, '1.4.2', 'Fassung');
       assertEq(list[0].size_bytes, 48312704, 'Größe');
@@ -264,11 +264,11 @@ async function run() {
     });
 
     await check('Voll-Ersatz: zurückgenommen heißt weg von der Seite', async () => {
-      const { status } = await pushDownloads(founder, [eintrag({ entry_id: 'scdl-2', title: 'Zweite', content_hash: HASH_B })]);
+      const { status } = await pushDownloads(founder, [eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000002', title: 'Zweite', content_hash: HASH_B })]);
       assertEq(status, 200, 'status');
       const { json } = await publicSpace();
       const ids = (json.downloads ?? []).map((d) => d.entry_id);
-      assertEq(JSON.stringify(ids), JSON.stringify(['scdl-2']), 'nur der neue Eintrag');
+      assertEq(JSON.stringify(ids), JSON.stringify(['scdl-00000000-0000-4000-8000-000000000002']), 'nur der neue Eintrag');
       const { status: leerStatus } = await pushDownloads(founder, []);
       assertEq(leerStatus, 200, 'leerer Push');
       const { json: leer } = await publicSpace();
@@ -277,28 +277,28 @@ async function run() {
 
     await check('Müll fällt raus statt durchzurutschen', async () => {
       const { status } = await pushDownloads(founder, [
-        eintrag({ entry_id: 'kein-hash', content_hash: 'zu-kurz' }),
-        eintrag({ entry_id: 'kein-titel', title: '' }),
-        eintrag({ entry_id: 'kein-name', file_name: '' }),
-        eintrag({ entry_id: 'gut' }),
+        eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000003', content_hash: 'zu-kurz' }),
+        eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000004', title: '' }),
+        eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000005', file_name: '' }),
+        eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000006' }),
       ]);
       assertEq(status, 200, 'status');
       const { json } = await publicSpace();
       const ids = (json.downloads ?? []).map((d) => d.entry_id);
-      assertEq(JSON.stringify(ids), JSON.stringify(['gut']), 'nur die heile Zeile');
+      assertEq(JSON.stringify(ids), JSON.stringify(['scdl-00000000-0000-4000-8000-000000000006']), 'nur die heile Zeile');
     });
 
     await check('Nur https als Adresse — sonst gar keine', async () => {
       const { status } = await pushDownloads(founder, [
-        eintrag({ entry_id: 'unsicher', public_url: 'http://speicher.example.org/x' }),
-        eintrag({ entry_id: 'boese', public_url: 'javascript:alert(1)' }),
+        eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000007', public_url: 'http://speicher.example.org/x' }),
+        eintrag({ entry_id: 'scdl-00000000-0000-4000-8000-000000000008', public_url: 'javascript:alert(1)' }),
       ]);
       assertEq(status, 200, 'status');
       const { json } = await publicSpace();
       const byId = Object.fromEntries((json.downloads ?? []).map((d) => [d.entry_id, d]));
-      assertEq(byId['unsicher']?.public_url ?? null, null, 'http verworfen');
-      assertEq(byId['boese']?.public_url ?? null, null, 'javascript verworfen');
-      assertTrue(byId['unsicher'] != null, 'der Eintrag selbst bleibt (nur ohne Adresse)');
+      assertEq(byId['scdl-00000000-0000-4000-8000-000000000007']?.public_url ?? null, null, 'http verworfen');
+      assertEq(byId['scdl-00000000-0000-4000-8000-000000000008']?.public_url ?? null, null, 'javascript verworfen');
+      assertTrue(byId['scdl-00000000-0000-4000-8000-000000000007'] != null, 'der Eintrag selbst bleibt (nur ohne Adresse)');
     });
 
     await check('Haus weg aus dem Verzeichnis → 404 statt verwaister Liste', async () => {

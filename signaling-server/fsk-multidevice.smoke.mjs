@@ -162,8 +162,8 @@ try {
   assertEq(await whoamiFsk(B), 16, 'B bleibt 16 — behauptete 18 greift nicht');
 
   // Einzelgerät ohne Verknüpfung und ohne Freischaltung: bleibt auf 0.
-  const solo = new Device('are-solo-36'); await solo.connect(12);
-  assertEq(await whoamiFsk('are-solo-36'), 0, 'Einzelgerät bleibt 0 (behauptete 12 zählt nicht)');
+  const solo = new Device('AC-5010-0036-0000-0000-0000-0036'); await solo.connect(12);
+  assertEq(await whoamiFsk('AC-5010-0036-0000-0000-0000-0036'), 0, 'Einzelgerät bleibt 0 (behauptete 12 zählt nicht)');
 
   devA.disconnect(); devB3.disconnect(); solo.disconnect();
   console.log('\nALL PASS');

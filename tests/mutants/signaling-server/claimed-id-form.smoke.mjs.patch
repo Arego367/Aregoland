@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -16718,7 +16718,7 @@
+       }
+       // Before anything is proven or written, the heartbeat included: no row
+       // in the directory carries another form (measured on the live server).
+-      if (!isSpaceIdForm(space_id)) {
++      if (false && !isSpaceIdForm(space_id)) {
+         res.writeHead(400, { 'Content-Type': 'application/json' });
+         res.end(JSON.stringify({ error: 'space_id_form' }));
+         return;
