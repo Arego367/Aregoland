@@ -24,7 +24,8 @@
 //   • Anzeige fail-closed: ohne gültigen Nachweis zeigt ein Mitglied gar keine
 //     Kennung, nie einen Wert aus dem unsignierten Sync.
 //   • Transport: der Sync trägt den NACHWEIS und kein blankes `alId`-Feld —
-//     als Quell-Prüfung, damit ein Aufweichen auffällt statt still zu regressieren.
+//     das Fehlen am echten Payload an ein Mitglied gemessen (1584), damit jede
+//     Schreibweise eines Aufweichens auffällt, nicht nur eine.
 //
 // Läuft als:  npx tsx tests/space-al-id-grant.smoke.mjs
 
@@ -337,7 +338,31 @@ console.log("\n── Transport ──");
   const payloadBlock = domain.slice(domain.indexOf("export function buildSyncPayload"));
   ok(/alIdGrant:\s*space\.alIdGrant/.test(payloadBlock),
     "buildSyncPayload trägt den NACHWEIS mit");
-  ok(!/^\s*alId:\s*space\.alId\b/m.test(payloadBlock),
+}
+{
+  // 1584: Am VERHALTEN gemessen, nicht an einer Schreibweise. Die frühere
+  // Quell-Regex fing `alId: space.alId,` — aber nicht
+  // `...(space.alId ? { alId: space.alId } : {})`, und damit lief der rohe
+  // Wert an jedes Mitglied, während alle sechs Haus-Tests grün blieben
+  // (gemessen 1584c, F3). Darum hier der echte Payload an ein MITGLIED — ein
+  // Fremder taugt nicht, ihn hält die Gast-Positivliste schon aus einem
+  // anderen Grund ab. Und der Wert liegt am Haus, sonst gäbe es nichts zu
+  // verlieren.
+  const { buildSyncPayload } = await import("../src/app/lib/spaces-domain.ts");
+  const at = "2026-08-01T00:00:00.000Z";
+  const house = {
+    id: SPACE, name: "Haus", description: "", template: "family", color: "#000000",
+    founderId: founder.deviceId, alId: AL_ID, alIdGrant: grant,
+    members: [
+      { deviceId: founder.deviceId, displayName: "Gründer", role: "founder", joinedAt: at },
+      { deviceId: member.deviceId, displayName: "Mitglied", role: "member", joinedAt: at },
+    ],
+    channels: [], rooms: [], posts: [], createdAt: at,
+  };
+  const toMember = buildSyncPayload(house, member.deviceId);
+  ok(toMember?.alIdGrant === grant && toMember.members.some((m) => m.deviceId === member.deviceId),
+    "Gegenprobe: das Mitglied bekommt einen vollen Sync mit Nachweis — und am Haus klebt die Kennung roh");
+  ok(!!toMember && !("alId" in toMember),
     "…und KEIN blankes `alId`-Feld — der Empfänger soll gar keinen ungedeckten Wert vorfinden");
 }
 {

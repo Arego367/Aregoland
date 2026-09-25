@@ -385,6 +385,22 @@ ok(deviceArtLabel(null) === null, "ohne Steckbrief keine Art");
   ok(!toFremd.peerProfiles,
      "ein anderer Kontakt erfährt NICHT, welchen Namen ich dem Kind-Gerät gegeben habe");
 
+  // 1584 (F1): Die Zeile oben kann nie rot werden — dort trägt jede Liste nur
+  // ihr eigenes Gerät, der Fremde kommt an den Namen gar nicht heran. Der Weg,
+  // auf dem er es 1561 tat: er schreibt die Kennung des Kind-Geräts roh, ohne
+  // jede Beglaubigung, in SEINE geteilte Liste. Genau das stellt dieser Fall
+  // her — und nur der belegte Teil einer Liste darf den Namen öffnen.
+  store.set("aregoland_contact_device_rosters", JSON.stringify({
+    [kindDeviceId]: { devices: [{ deviceId: kindDeviceId, publicKeyJwk: {}, isMain: true, updatedAt: "2026-03-01T00:00:00.000Z" }], updatedAt: "2026-03-01T00:00:00.000Z" },
+    [fremdDeviceId]: { devices: [
+      { deviceId: fremdDeviceId, publicKeyJwk: {}, isMain: true, updatedAt: "2026-03-01T00:00:00.000Z" },
+      { deviceId: kindDeviceId, publicKeyJwk: {}, isMain: false, updatedAt: "2026-03-01T00:00:00.000Z" },
+    ], updatedAt: "2026-03-01T00:00:00.000Z" },
+  }));
+  const toClaimer = await buildMyDeviceRosterMessage(fremdDeviceId);
+  ok(!toClaimer.peerProfiles,
+     "ein Kontakt, der das Kind-Gerät unbelegt in seine Liste schreibt, erfährt den Namen trotzdem NICHT");
+
   const toNobody = await buildMyDeviceRosterMessage();
   ok(!toNobody.peerProfiles, "ohne Empfänger geht der Abschnitt gar nicht erst mit");
 }
