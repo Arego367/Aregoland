@@ -4044,8 +4044,7 @@ SMOKE_TESTS=(
   # -> 2 rot; Uebergabe schreibt nur `role` -> 4 rot; Herabstufung ohne
   # Gruender-Pruefung -> 1 rot; immer stempeln -> 1 rot. Ohne Browser (~2 s).
   # Die Oberflaechen-Strecke dazu (Feld, Rueckfrage, Abbruch, Neustart) liegt in
-  # `tests/space-role-assign.spec.ts` — wie beim Aufraeumen oben laeuft der
-  # Browser-Teil ausserhalb dieses Gates.
+  # `tests/space-role-assign.spec.ts` and runs in Phase 2 since 1322b.
   # Proof (1352, measured 2026-08-25): red when lib/spaces-domain.ts: `if
   #   (member.roles && member.roles.length > 0) return member.roles;` switched
   #   off.
@@ -10181,12 +10180,46 @@ SMOKE_TESTS=(
 # Nothing is read from this list while the gate runs; it is the answer to
 # "why does this file not run", kept beside the lists it completes. Every
 # orphaned smoke of 1322a measured green on the build server and went in above;
-# the three here were taken out by 1352d, and the full sentence stands where
-# they stood in the list.
+# the three smokes here were taken out by 1352d, and the full sentence stands
+# where they stood in the list. The specs are the orphans of 1322b that did not
+# fit the Phase-2 budget: their cost is the one pass measured locally
+# (307e2ec8, CI=1, 2 workers, retries 0), each file's cases summed.
 GATE_OUTSIDE=(
   "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/space-cloud-crypto.smoke.mjs|Rebuilds the SCv1 layout on raw ts-mls instead of loading src/app/lib/space-cloud-crypto.ts; comes back once it runs the real module (2359a)."
+  "tests/alltag-wischen.spec.ts|Runtime: 84 s summed, 12 cases, local 1322b; room is found at cover sheet 2369. Was red 4 of 12 until 1322b: its mount never hid the boot splash (1841w), which took every touch; repaired, 12 of 12 green."
+  "tests/bedienung-fsk.spec.ts|Runtime: 38 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/bedienung-tagebuch.spec.ts|Its source half runs only where Doku/Bedienung lies (the CC box), not on the build server; whoever changes Doku/Bedienung or scripts/sync-bedienung.mjs runs it there by hand. 18 s summed, 3 cases, local 1322b."
+  "tests/birthday-section.spec.ts|Runtime: 32 s summed, 8 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/calendar-overviews.spec.ts|Runtime: 11 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/chat-theme-roles.spec.ts|Runtime: 16 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/collapsible-header.spec.ts|Runtime: 25 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/connection-mode.spec.ts|Runtime: 31 s summed, 8 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/device-sync-mesh-2ctx.spec.ts|Runtime: 42 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/diary-narrow.spec.ts|Runtime: 62 s summed, 6 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/event-span-detail.spec.ts|Runtime: 29 s summed, 6 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/event-span-view.spec.ts|Runtime: 56 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/haus-filter-leisten.spec.ts|Runtime: 50 s summed, 4 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/kreis-abschuss-wire.spec.ts|Runtime: 415 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/kreis-quittung-wire.spec.ts|Runtime: 109 s summed, 13 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/notification-target-inbox.spec.ts|Runtime: 38 s summed, 14 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/official-space-removed.spec.ts|Runtime: 21 s summed, 4 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/restore-choice-dialog.spec.ts|Runtime: 43 s summed, 10 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/role-member-manage.spec.ts|Runtime: 25 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/room-delete-confirm.spec.ts|Runtime: 40 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/room-task-wakeup.spec.ts|Runtime: 8 s summed, 1 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/security-settings-merged.spec.ts|Runtime: 54 s summed, 13 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/signaling-mux.spec.ts|Runtime: 22 s summed, 5 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/small-parts.spec.ts|Runtime: 289 s summed, 75 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/space-death.spec.ts|Runtime: 23 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/space-discover-card.spec.ts|Runtime: 51 s summed, 5 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/space-join-button.spec.ts|Runtime: 58 s summed, 5 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/space-join-wish.spec.ts|Runtime: 82 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/space-member-cleanup.spec.ts|Runtime: 50 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/space-member-seen.spec.ts|Runtime: 25 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/text-field.spec.ts|Runtime: 166 s summed, 36 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
+  "tests/weather-location.spec.ts|Runtime: 62 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
 )
 
 # ── Daemon-Abhaengigkeiten VOR Phase 1c sicherstellen ───────────────────────
@@ -14583,6 +14616,55 @@ PLAYWRIGHT_TESTS=(
   #       offered on the touch account too -> 1 red; a count on the state line
   #       -> 2 red. ~30 s.
   tests/closing-space-row.spec.ts
+  # ── 1322b: ORPHANED SPECS THAT CARRY AN R OR S PROMISE ─────────────────
+  # These 14 lay in tests/ and ran nowhere. They came in within a budget of
+  # 300 s wall-clock that the CEO set at 1322o; the other orphaned specs stand
+  # on GATE_OUTSIDE with their measured cost, and room for them is found at
+  # cover sheet 2369. Measured on the build server (Node v22.23.2, own stage
+  # off a2db4aeb, CI=1, 2 workers, retries 0): 5 of 5 passes green, 79 of 79
+  # cases each time, 90-96 s wall-clock for all 14 together. The seconds at each
+  # entry are that file's cases summed in pass 1. No mutation was run for them.
+  #
+  # R3 — the day lock escalates instead of opening by itself once a stolen
+  #       phone is back online; emergency help stays reachable inside it. 24 s.
+  tests/last-contact-eudi.spec.ts
+  # R2 — a setting the guardian fixed shows the child who locked it, at two
+  #       real settings surfaces. 23 s.
+  tests/guardian-lock-notice.spec.ts
+  # What a child sees of a space: no join path that leads nowhere; the hold
+  #       itself is server-side (`space-join-guardian.smoke.mjs`, glob). 32 s.
+  tests/space-join-guardian.spec.ts
+  # Key creation asks for NO attestation (2.7.5) — one word in the code,
+  #       invisible from outside. 0.5 s.
+  tests/webauthn-attestation.spec.ts
+  # The local link check at `ContentLink`: warns where it must, stays quiet
+  #       where it must — both failure directions are silent. 8 s.
+  tests/link-safety-check.spec.ts
+  # The refresh notice on an old list — the only thing that tells the user the
+  #       protection has aged. 7 s.
+  tests/link-safety-refresh.spec.ts
+  # Remote suspension at the lock screen: exactly one door. 9 s.
+  tests/device-suspension-ui.spec.ts
+  # FSK catalogue rule 1 at the tiles: below the level the function is not
+  #       there at all — no grey button, no lock. 11 s.
+  tests/fsk-tiles.spec.ts
+  # A child with a guardian below 12 ASKS for a higher level, it does not set
+  #       it (P17). 7 s.
+  tests/fsk-guardian-ask.spec.ts
+  # The status card says where the level comes from and claims no check that
+  #       did not happen (S7, P16). 14 s.
+  tests/fsk-herkunft.spec.ts
+  # The development window on every level, its "support" link only from
+  #       `money:donate` (12). 5 s.
+  tests/dev-phase-window.spec.ts
+  # The donation inside the money tile at FSK 12, the tile itself at 0. 3 s.
+  tests/money-donation-fsk.spec.ts
+  # Event names on the lock-screen reminder are OFF by default, and both
+  #       positions work. 4 s.
+  tests/reminder-title-switch.spec.ts
+  # Assigning a role survives a restart (field, question, cancel) — the
+  #       browser half the smoke `space-role-assign.smoke.mjs` hands on. 16 s.
+  tests/space-role-assign.spec.ts
 )
 
 echo

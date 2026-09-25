@@ -28,6 +28,13 @@ import { NAV, seedStorage } from './ui-standard-audit.base';
 import i18n from '@/i18n/i18n';
 
 function host(): HTMLElement {
+  // The real app and its boot splash out of the way, as in the other mounts:
+  // the splash (1841w) sits at the top z-index and took every touch, so the
+  // probe saw no swipe at all (1322b). Hidden, not removed.
+  for (const id of ['root', 'boot-splash']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
   document.getElementById('wisch-host')?.remove();
   const h = document.createElement('div');
   h.id = 'wisch-host';
