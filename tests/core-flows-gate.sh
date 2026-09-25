@@ -1727,6 +1727,17 @@ SMOKE_TESTS=(
   #   -1) return node;` switched off. Test file changed since
   #   (1714kn,1714kp,2011ah), not re-measured (1352h).
   tests/help-link.smoke.mjs
+  # MANUAL TARGETS OF THE TEST RUNS (1813): headings and `kapitel-…` anchors
+  #        that a test source types out literally (help-link-jump, the
+  #        Tagebuch run) must exist in public/bedienung. The browser runs catch
+  #        a renamed heading only in Phase 2; this one catches it here, without
+  #        a browser. Finding nothing is red, per extraction pattern.
+  #        Green 3 of 3 on the build server (Node v22.23.2).
+  # Proof (1813, measured 2026-09-25): red when public/bedienung/2 Mein Konto
+  #   Bedienung.md: heading `Backup & Wiederherstellung` renamed; also red when
+  #   `Was ist das?` renamed there, and when any of its three extraction
+  #   patterns is broken.
+  tests/bedienung-test-targets.smoke.mjs
   # QR-LESER (992b) — seit 992b lesen wir QR-Codes selbst (qr-detect.ts findet
   #        den Code im Kamerabild, qr-decode.ts macht Text daraus, qr-scanner.ts
   #        haelt die Kamera). Benutzt wird das beim Kontakt-Koppeln und beim
