@@ -601,6 +601,7 @@ jobs:
         id: bauen
         if: steps.stand.outputs.bauen == 'true'
         run: |
+          rc=0
           ~/.ssh/dssh \
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
@@ -614,7 +615,15 @@ jobs:
               timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
               echo "[deploy-stand] build server: $(git rev-parse HEAD)"
               rc=0
+              ota_unsigniert=0
               timeout -k 60s 900s ./restart-frontend.sh all --build-only || rc=$?
+              # 2457h: Ausgang 90 heisst "gebaut, aber OTA-Huellen-Bundle oder
+              # SHA256SUMS unsigniert" (restart-frontend.sh, ota_abschluss). Das
+              # haelt die Auslieferung NICHT an — wie im Hand-Weg (deploy-manual):
+              # weiterbauen, uebertragen, ausliefern, und erst danach meldet der
+              # Schritt "OTA shell bundle unsigned" und beendet den Lauf rot (S6).
+              # Bis 2457h hielt 90 hier den Push-Deploy VOR dem Ausliefern an.
+              if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[build-timeout] frontend build ran over 900s without ending and was aborted."
                 echo "[build-timeout] This is NOT a build error — something hung."
@@ -636,7 +645,17 @@ jobs:
               # Inhalt nicht mehr unter dem Transfer wegziehen.
               timeout -k 60s 600s tar -czf /tmp/aregoland-dist.tgz dist-dev dist-app
               echo "[build] Archiv: $(du -h /tmp/aregoland-dist.tgz | cut -f1)"
-            '
+              [ $ota_unsigniert -eq 0 ] || exit 90
+            ' || rc=$?
+          # 2457h: 90 = gebaut und geschnuert, es fehlt nur eine Unterschrift.
+          # Dieser Schritt bleibt gruen, damit ausgeliefert wird; gemeldet und
+          # rot gemacht wird es nach dem Gesundheits-Check (Schritt `ota`).
+          if [ "$rc" -eq 90 ]; then
+            echo "[build] OTA shell bundle or SHA256SUMS stayed UNSIGNED — delivering anyway, the run ends red after publishing."
+            echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"
+            rc=0
+          fi
+          exit $rc
 
       # Uebertragen: Bau-Server → (Runner) → App-Server. Der Runner haelt nichts
       # zwischen, der tar-Strom laeuft durch. Ziel sind bewusst dist-incoming-*/
@@ -909,8 +928,65 @@ jobs:
               echo "dev + app health check passed"
             '
 
+      # 2457h: Gegenstueck zum Hand-Weg (1239) — gebaut auf dem Bau-Server, aber
+      # das OTA-Huellen-Bundle oder SHA256SUMS blieb unsigniert. Ausgeliefert ist
+      # alles; der Lauf endet trotzdem rot, mit eigener Meldung: eine
+      # Herabstufung, die niemand sieht, verbietet S6. Titel STABIL halten.
+      - name: OTA shell bundle unsigned — report and end the run red
+        id: ota
+        if: steps.bauen.outputs.ota_unsigniert == '1'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT: ${{ needs.core-flows-gate.outputs.stand }}
+          REF: ${{ github.ref_name }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": "[Deploy-Failure] OTA shell bundle unsigned on the build server — built-in update stands still",
+            "body": (
+              f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n"
+              f"**Branch:** `{os.environ['REF']}`\n"
+              f"**Trigger:** push (deploy through the build server)\n\n"
+              f"The push deploy built, transferred and delivered — the frontend is up, "
+              f"nothing broke here. `restart-frontend.sh --build-only` ended with exit 90: "
+              f"the OTA shell bundle and/or `SHA256SUMS` stayed unsigned (the run log names "
+              f"which).\n\n"
+              f"**What this means for the devices:** without a signed shell bundle "
+              f"`version.json` carries no `shellBundleUrl`; the built-in update stays at the "
+              f"last signed state and fetches nothing new. Without a signed `SHA256SUMS` "
+              f"the delivery check reports this state as unproven.\n\n"
+              f"**Cause:** the signing key on the build server "
+              f"(`secrets/tauri-signing.env`) is missing, or signing itself failed "
+              f"(`cargo tauri signer`) — the run log says which.\n\n"
+              f"**To do:** restore signing on the build server; the next push deploy signs "
+              f"again.\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          if [ -n "$FORGEJO_TOKEN" ]; then
+            python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+              || curl -sk -X POST "$REPO_API" \
+                   -H "Authorization: token $FORGEJO_TOKEN" \
+                   -H "Content-Type: application/json" \
+                   -d @/tmp/issue.json \
+              || true
+          else
+            echo "SUPPORT_BOT_TOKEN not set — no report can be created."
+          fi
+          echo "✗ OTA shell bundle or SHA256SUMS stayed unsigned — the run ends red (publishing succeeded)."
+          exit 1
+
+      # 2457h: Endet nur der Schritt `ota` rot, meldet er schon mit eigenem Text —
+      # dann hier NICHT zusaetzlich das allgemeine Ticket. Jeder andere rote
+      # Schritt davor laesst `ota` gar nicht laufen und meldet hier wie immer.
       - name: Open a failure issue on Forgejo (to Developer via the CC poller)
-        if: failure()
+        if: failure() && steps.ota.outcome != 'failure'
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RUN_ID: ${{ github.run_id }}

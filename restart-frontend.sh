@@ -50,7 +50,8 @@ export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root
 # unsigniert geblieben. Bewusst ein EIGENER Ausgang und nicht 1: es ist kein
 # Bau-Fehler, die Oberflaeche steht vollstaendig. Der Aufrufer soll deshalb
 # seine restliche Arbeit zu Ende machen duerfen und den Lauf trotzdem rot
-# beenden (siehe deploy.yml, Job deploy-manual). Vorher lief genau dieser Fall
+# beenden (deploy.yml: Job deploy-manual und seit 2457h auch der Bau-Schritt
+# im Job deploy — beide liefern aus und enden danach rot). Vorher lief genau dieser Fall
 # still als Erfolg durch — eine Herabstufung, die niemand sieht (S6).
 readonly AUSGANG_OTA_UNSIGNIERT=90
 OTA_UNSIGNIERT=0
@@ -382,7 +383,8 @@ run_target() {
 # er trotzdem nicht: ohne `shellBundleUrl` holt die eingebaute Aktualisierung auf
 # den Geraeten nichts Neues mehr, und das sieht man an keinem Lauf. Darum ganz am
 # ENDE — nach dem Ausliefern, nie davor — mit eigenem Ausgang enden, damit der
-# Aufrufer daraus eine Meldung machen kann.
+# Aufrufer daraus eine Meldung machen kann. Beide Aufrufer in deploy.yml nehmen
+# 90 als "weiter ausliefern, danach rot melden" — keiner bricht daran ab (2457h).
 ota_abschluss() {
   [[ "$OTA_UNSIGNIERT" -eq 1 || ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]] || return 0
   if [[ ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]]; then

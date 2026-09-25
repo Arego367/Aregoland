@@ -982,6 +982,17 @@ pruefe("die Messung liest build-run.txt und gibt frontend-lauf aus",
 bau = deploy_yml[deploy_yml.index("./restart-frontend.sh all --build-only"):]
 pruefe("build-run.txt entsteht erst nach dem Bau (nicht im nachbaubaren Buendel)",
        bau.index("build-run.txt") < bau.index("tar -czf /tmp/aregoland-dist.tgz"))
+# 2457h: Ausgang 90 (OTA-Buendel/SHA256SUMS unsigniert) haelt den Push-Weg nicht
+# VOR dem Ausliefern an — er wird wie im Hand-Weg gemerkt, und nach dem
+# Ausliefern meldet der Schritt `ota` und endet rot (S6).
+bau_schritt = bau[:bau.index("- name: Transfer the bundle to the app server")]
+pruefe("Push-Weg: Ausgang 90 wird vor dem Abbruch-Test gemerkt, nicht weitergereicht",
+       "if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi" in bau_schritt
+       and bau_schritt.index("ota_unsigniert=1; rc=0") < bau_schritt.index("[ $rc -eq 0 ] || exit $rc")
+       and 'echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"' in bau_schritt)
+pruefe("Push-Weg: der Schritt `ota` meldet unsigniert nach dem Ausliefern und endet rot",
+       "if: steps.bauen.outputs.ota_unsigniert == '1'" in bau
+       and bau.index("- name: Publish on the app server") < bau.index("if: steps.bauen.outputs.ota_unsigniert == '1'"))
 hand = deploy_yml[deploy_yml.index("./restart-frontend.sh all ||"):]
 pruefe("auch der Hand-Weg schreibt sie erst nach restart-frontend.sh",
        "build-run.txt" in hand[:hand.index("restart-signaling.sh all")])
