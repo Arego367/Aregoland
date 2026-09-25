@@ -3540,12 +3540,12 @@ SMOKE_TESTS=(
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/space-cloud-folder-key-sync.ts: applyIncomingCloudFolderKey:
   #   addressing guard `if (message.recipient_device_id !== myDeviceId) return
-  #   false;` commented out (line 290) -> 1 red ('A versucht den Fremd-Blob erst
-  #   gar nicht zu entpacken') Not held: 'Newest generation wins regardless of
-  #   arrival order' is only guarded against a reversed sort, because only
-  #   newest-first arrival is tested. Green:
-  #   src/app/lib/space-cloud-folder-key-cache.ts:147 comment out
-  #   `rows.sort(...)`. Rebuild: 2373c.
+  #   false;` commented out (line 290) -> 1 red ('A versucht den Fremd-Blob
+  #   erst gar nicht zu entpacken'). (2373c, measured 2026-09-25): red when
+  #   src/app/lib/space-cloud-folder-key-cache.ts:147: `rows.sort(...)`
+  #   commented out -> 'newest generation wins with in-order arrival as well'
+  #   (the new old-first-then-new arrival case); `if (false) rows.sort(...)`
+  #   -> same check; `rows.slice().sort(...)` (result unused) -> same check.
   tests/space-cloud-folder-key-sync.smoke.mjs
   # SENDER KEY ASK (2114d) — a member missing an author's chat sender key asks
   # the author's device, and the author answers with the ordinary push. Before,
@@ -3654,16 +3654,20 @@ SMOKE_TESTS=(
   # 2 rot; Selbst-Riegel raus -> 1 rot; juengste-Generation-Wahl umgedreht ->
   # 1 rot; Beitritt rotiert den Schluessel statt ihn zu reichen -> 1 rot.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/space-cloud-folder-key-sync.ts: redistributeFolderKeysToMember:
-  #   restricted-folder skip `if (folderId !== SPACE_NAME_FOLDER_ID &&
-  #   loadFolderSharePolicy(spaceId, folderId)?.mode === 'restricted') {
-  #   result.skippedRestricted.push(folderId); continue; }` commented out (lines
-  #   255-258) -> 2 red. Not held: Restricted rule judged by the returned report,
-  #   not by what is sent, so a restricted key can reach the joiner. Green:
-  #   src/app/lib/space-cloud-folder-key-sync.ts:256 prepend `await
-  #   distributeFolderKey({ spaceId, folderId, folderKey, recipientDeviceIds:
-  #   [newMemberDeviceId], founderDeviceId });` before
-  #   `result.skippedRestricted.push(folderId);`. Rebuild: 2373c.
+  #   src/app/lib/space-cloud-folder-key-sync.ts:
+  #   redistributeFolderKeysToMember: restricted-folder skip `if (folderId !==
+  #   SPACE_NAME_FOLDER_ID && loadFolderSharePolicy(spaceId, folderId)?.mode
+  #   === 'restricted') { result.skippedRestricted.push(folderId); continue;
+  #   }` commented out (lines 255-258) -> 3 red (the two report checks and '5c
+  #   the restricted folder key never reaches the joiner'). (2373c, measured
+  #   2026-09-25): red when src/app/lib/space-cloud-folder-key-sync.ts:256:
+  #   `await distributeFolderKey({ spaceId, folderId, folderKey,
+  #   recipientDeviceIds: [newMemberDeviceId], founderDeviceId });` put in
+  #   front of `result.skippedRestricted.push(folderId);` -> '5c the
+  #   restricted folder key never reaches the joiner' (distributeFolderKey and
+  #   redistributeFolderKeysToMember are cut and driven with the real imports,
+  #   and sendSpaceSync records what goes out); `if (false && …)` around the
+  #   skip condition -> '5c' plus the two report checks.
   tests/space-cloud-rejoin-key.smoke.mjs
   # HAUS-WOLKE, WAHL DES VERSCHLUESSELUNGS-PFADS (418g) — die REIHENFOLGE ist die
   # Aussage: (1) Ordner-Schluessel im Cache, (2) sonst MLS-Gruppe, (3) sonst
@@ -4142,14 +4146,19 @@ SMOKE_TESTS=(
   # the wall before it — without that line the rest would prove nothing.
   # No browser, deterministic.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/signal/peer-bundle-store.ts: verifyPeerBundle: `return true;`
-  #   prepended before `if (!bundle || bundle.v !== 1) return false;` (bundle
-  #   stored unverified) -> 5 checks red (wrong sender name / foreign signature
-  #   accepted) Not held: SpacesScreen wiring (announce own bundle, answer an
-  #   announcement, re-probe) is regex-only and matches commented code. Green:
-  #   src/app/components/SpacesScreen.tsx:6827 comment out `sendOwnBundle(false);`
-  #   (likewise :6859 `if (res.wantsReply) sendOwnBundle(true);`, :6870
-  #   `reprobeVersion();`). Rebuild: 2373c.
+  #   src/app/lib/signal/peer-bundle-store.ts: verifyPeerBundle: `return
+  #   true;` prepended before `if (!bundle || bundle.v !== 1) return false;`
+  #   (bundle stored unverified) -> 5 checks red (wrong sender name / foreign
+  #   signature accepted). (2373c, measured 2026-09-25): red when
+  #   src/app/components/SpacesScreen.tsx:6831: `sendOwnBundle(false);`
+  #   commented out -> 'the house meta line announces its own bundle on
+  #   joining' and '7c the announcement carries our own real bundle' (the meta
+  #   line's `open` builder is cut from connectSpaceMeta and driven over a
+  #   recording socket); `if (false) { sendOwnBundle(false); }` -> same; :6863
+  #   `if (res.wantsReply) sendOwnBundle(true);` commented out or wrapped in
+  #   `if (false)` -> 'it answers an announcement with its own bundle'; :6874
+  #   `reprobeVersion();` commented out or wrapped in `if (false)` -> 'and
+  #   re-runs the version negotiation after a NEWLY learned bundle'.
   tests/space-bundle-exchange.smoke.mjs
   # HOUSE — THE BUNDLE THAT TRAVELS WITHOUT ANYBODY BEING ONLINE (1291 step F).
   # The run above closes the finding for two members who have the house OPEN at
@@ -4185,15 +4194,19 @@ SMOKE_TESTS=(
   # (phase 1b glob, 6 checks, 6 further mutants, all red).
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/space-bundle-exchange.ts: in learnPeerBundleOffer, inserted
-  #   `expectedDeviceId = (offer as any).bundle.deviceId;` before `const store =
-  #   await import("@/app/lib/signal/peer-bundle-store");` (line 133), i.e. the
-  #   expected id is adopted from the offer -> 'a genuine offer held against the
-  #   WRONG expected id is refused' + 3 more red. Not held: The expected-id wiring
-  #   (section 8) is regex-only, so the joiner can check the answer's bundle
-  #   against the founder id from the frame. Green:
-  #   src/app/hooks/use-inbox-listener.ts:2129 insert `if (ownMark) (ownMark as
-  #   any).gruender_id = (msg as any).gruender_id;` before `if
-  #   (ownMark?.gruender_id && offer) {`. Rebuild: 2373c.
+  #   `expectedDeviceId = (offer as any).bundle.deviceId;` before `const store
+  #   = await import("@/app/lib/signal/peer-bundle-store");` (line 133), i.e.
+  #   the expected id is adopted from the offer -> 'a genuine offer held
+  #   against the WRONG expected id is refused' + 3 more red. (2373c, measured
+  #   2026-09-25): red when src/app/hooks/use-inbox-listener.ts:2129: `if
+  #   (ownMark) (ownMark as any).gruender_id = (msg as any).gruender_id;`
+  #   inserted before `if (ownMark?.gruender_id && offer) {` -> 'the joiner
+  #   checks the answer's bundle against the id in ITS OWN mark, not the one
+  #   in the frame', '8b-3', '8b-4', '8b-5' (the own-mark block is cut and
+  #   driven with the real learnPeerBundleOffer); `learnPeerBundleOffer((msg
+  #   as any).gruender_id, offer)` -> same checks except 8b-5; the learn line
+  #   commented out, or `if (false)` as its condition -> '8b-2 counter-probe'
+  #   and 'the joiner checks …'.
   tests/space-join-bundle.smoke.mjs
   # HOUSE — THE THREE THINGS BEHIND THE CASE THAT NOW WORKS (1291 k/l/m). All
   # three are the same failure in three places: the screen says something other
@@ -4541,15 +4554,18 @@ SMOKE_TESTS=(
   # rot; Kontingent auf 99 -> rot; Wunsch aus dem Roster-Merge -> rot;
   # Zukunfts-Kappung raus -> rot. Ohne Browser (~2 s).
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/spaces-domain.ts: in mayWake, line 101 `if (pref === "mentions")
-  #   return cls === "important";` commented out, i.e. the default 'mentions' lets
-  #   ordinary chat wake -> red ('the default does NOT wake on ordinary chat',
-  #   'ordinary chat wakes exactly the „Alle“ members' …) Not held: The future cap
-  #   on the direct wake-pref message path is untested because
-  #   applyIncomingWakePref is never called. Green: src/app/lib/space-wake.ts:524
-  #   insert `return void applyWakePref(payload.space_id, payload.device_id,
-  #   normalizeSpaceWakePref(payload.wake), payload.wake_at);` before it (clamp
-  #   skipped). Rebuild: 2373c.
+  #   src/app/lib/spaces-domain.ts: in mayWake, line 101 `if (pref ===
+  #   "mentions") return cls === "important";` commented out, i.e. the default
+  #   'mentions' lets ordinary chat wake -> red ('the default does NOT wake on
+  #   ordinary chat', 'ordinary chat wakes exactly the „Alle“ members' …).
+  #   (2373c, measured 2026-09-25): red when src/app/lib/space-wake.ts:524:
+  #   `return void applyWakePref(payload.space_id, payload.device_id,
+  #   normalizeSpaceWakePref(payload.wake), payload.wake_at);` inserted before
+  #   it (the cap is skipped) -> '4b-2 an eternity stamp on the direct path is
+  #   capped' and '4b-3 after a forged eternity stamp the member's next real
+  #   change still wins' (real applyIncomingWakePref is called); `clamped`
+  #   replaced by `payload.wake_at` in the applyWakePref call -> same two
+  #   checks.
   tests/space-wake.smoke.mjs
   # HAUS — Inaktive aufraeumen (903): Der Gruender stuft inaktive Mitglieder in
   # einem Zug auf Gast herab oder entfernt sie. Drei Sachen duerfen hier NIE
@@ -4691,16 +4707,19 @@ SMOKE_TESTS=(
   # eingebaut -> 1 rot (genau ihr Halt). Der zweite Mutant trennt also, was der
   # erste zusammenwirft. Gegen den heilen Stand 2 von 2 gruen.
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
-  #   src/app/lib/space-role-signature.ts: in verifyRoleGrant, inserted `return
-  #   true;` before its first statement `if (!grant || grant.v !== 1) return
-  #   false;` (line 650), i.e. grant verification always passes (the 1352 proof)
-  #   -> 12+ red ('Grant gegen falschen Gründer → abgelehnt', 'manipulierte Rollen
-  #   (Signatur bricht) → abgelehnt', 'Vergabe OHNE Vollmacht verpufft' …) Not
-  #   held: The old founder's own account signature on a FounderTransfer is
-  #   unprotected because no case has a valid approval but a forged founder
-  #   signature. Green: src/app/lib/space-role-signature.ts:804 insert `return
-  #   true;` before `return verifyStoredAccountKeyChain({ senderDeviceId:
-  #   transfer.old_founder_id, ...` in verifyFounderTransfer. Rebuild: 2373c.
+  #   src/app/lib/space-role-signature.ts: in verifyRoleGrant, inserted
+  #   `return true;` before its first statement `if (!grant || grant.v !== 1)
+  #   return false;` (line 650), i.e. grant verification always passes -> 12+
+  #   red ('Grant gegen falschen Gründer → abgelehnt', 'manipulierte Rollen
+  #   (Signatur bricht) → abgelehnt', 'Vergabe OHNE Vollmacht verpufft' …).
+  #   (2373c, measured 2026-09-25): red when
+  #   src/app/lib/space-role-signature.ts:804: `return true;` inserted before
+  #   `return verifyStoredAccountKeyChain({ senderDeviceId:
+  #   transfer.old_founder_id, ...` in verifyFounderTransfer -> 3 red: 'valid
+  #   approval, but the founder's signature no longer covers the transfer
+  #   (time changed) → rejected', 'valid approval, but a foreign account
+  #   signature → rejected', 'valid approval, but the attacker's whole key
+  #   chain under the founder's id → rejected'.
   tests/space-role-signature.smoke.mjs
   # OHNE UNSERE FREIGABE WIRKT KEINE GRUENDER-UEBERTRAGUNG (1617s). Der Befund
   # des Pruefers (1617p): die P2P-Uebergabe-Urkunde trug nur die Unterschrift des
@@ -4933,11 +4952,19 @@ SMOKE_TESTS=(
   #   src/app/lib/space-death.ts: verifySpaceDeath: founder binding `if
   #   (d.founder_id !== expected.founderId) return false;` commented out (line
   #   163) -> 4 red (delegate can close the house, foreign founder's proof
-  #   accepted, house stays alive) Not held: Section 7 (locks on the paths) is
-  #   regex-only and matches commented code, so dead-house guards on connect, wake
-  #   and inbox can be removed. Green: src/app/components/SpacesScreen.tsx:5692
-  #   comment out `if (isSpaceDead(channel.spaceId)) return;` (likewise
-  #   space-wake.ts:306, use-inbox-listener.ts:1939). Rebuild: 2373c.
+  #   accepted, house stays alive). (2373c, measured 2026-09-25): red when
+  #   src/app/components/SpacesScreen.tsx:5696: `if
+  #   (isSpaceDead(channel.spaceId)) return;` commented out -> 'Chat-Raum: ein
+  #   totes Haus wird gar nicht erst betreten (live …)' and '7a driven: the
+  #   chat line of a dead house is not opened'; `false && isSpaceDead(…)`
+  #   there -> same checks; space-wake.ts:306 commented out or `false &&` ->
+  #   'Weck-Ruf: ein totes Haus weckt niemanden mehr' (wakeSpaceMembers
+  #   driven); SpacesScreen.tsx:6778 commented out or `false &&` -> 'Meta-Raum
+  #   …' and '7c driven'; use-inbox-listener.ts:1939 (reqSpaceId) commented
+  #   out or `false &&` -> 'Beitritts-Anfrage in ein totes Haus wird nicht
+  #   angezeigt'; `false &&` on the locks at
+  #   SpacesScreen.tsx:3086/3400/3671/4441/7157 and
+  #   use-inbox-listener.ts:2186/2272/2532/2819 -> their form check each.
   tests/space-death.smoke.mjs
   # 2096 — THE DELIVERY ITSELF, on the wire. The test above stood green for 27
   # deploys over a death that never left a founder's device: it ran with no
@@ -4959,10 +4986,17 @@ SMOKE_TESTS=(
   #   src/app/lib/space-death-sync.ts: sendSpaceDeathTo: `return;` prepended
   #   before `await Promise.all(` (line 160) = death never posted -> 8+ red;
   #   applyIncomingSpaceDeathAck: `clearDeathPending(expectedSpaceId,
-  #   [senderDeviceId]);` (l.283) commented -> 5 red. Not held: Inbox dispatch is
-  #   rebuilt in the harness, so the real app's answer-with-death call is not
-  #   guarded. Green: src/app/hooks/use-inbox-listener.ts:2533 comment out `if
-  #   (encSender) answerWithSpaceDeath(encSender, encSpaceId);`. Rebuild: 2373c.
+  #   [senderDeviceId]);` (l.283) commented -> 5 red. (2373c, measured
+  #   2026-09-25): red when src/app/hooks/use-inbox-listener.ts:2533: `if
+  #   (encSender) answerWithSpaceDeath(encSender, encSpaceId);` commented out
+  #   -> 'the founder answers it with the death (got:
+  #   live:space-member-seen)', 'and that answer is really POSTED …', 'the
+  #   member learns the death', 'the acknowledgement empties the founder's
+  #   outbox' (the device harness now drives the listener's real
+  #   `decryptSpaceSync(...).then` callback, not a rebuilt dispatch); `if
+  #   (false) { … }` and `if (encSender) void 0;` -> same checks; :2506 `if
+  #   (encSender) applyIncomingSpaceDeathAck(…)` commented out -> 'the founder
+  #   opens the acknowledgement (got: live:space-death-ack)' + 3 more.
   tests/space-death-delivery.smoke.mjs
   # ZURUECKGEHALTENE BEITRITTS-ZUSAGEN (Card 6.7) — die Kehrseite des
   # Empfangs-Riegels. Der Riegel nimmt eine `join_response` nur an, wenn die
