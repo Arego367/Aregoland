@@ -99,8 +99,43 @@
 //     Wiederaufnahme, wo die 6 Stuecke durch sind, bevor der Empfaenger sie
 //     verarbeitet hat.
 //   * Pruefung 11, `… .length < TOTAL` — 24 von 24 mal 400 von 406.
-// Beide bleiben, wie sie sind; die Zahlen stehen hier, damit der Naechste sie
-// nicht neu erheben muss.
+// Beide sind seitdem trotzdem umgestellt (1502, siehe unten): gruen hiess
+// dort nur, dass der Scheduler bisher mitgespielt hat.
+//
+// DURCHGESEHEN, Stand 1502 — alle Pruefungen, die etwas auf der Leitung zaehlen
+// oder an ihrer Reihenfolge ablesen, nicht nur die rot gewordenen. Die Frage je
+// Zeile: haengt das Ergebnis am Code oder daran, wer gerade dran ist?
+//   * Pruefung 1 und 4 zaehlten nach 1558d/1502a nur noch VERSCHIEDENE Nummern
+//     — damit sah keine Pruefung mehr, wenn die Gegenseite jedes Stueck
+//     doppelt schickt (gemessen: der Mutant fiel nur noch zufaellig an Pruefung
+//     11 auf). Neu: `unverlangteDurchgaenge` — jeder Durchgang beginnt an einem
+//     gesendeten `fromIdx`, und es gibt nicht mehr Durchgaenge als Wuensche.
+//     Ein Wecker-Doppel steht damit auf der Leitung gedeckt, ein unverlangtes
+//     nicht.
+//   * Pruefung 6 las „nacheinander" am LETZTEN Frame der ersten Datei ab und
+//     „nicht verschraenkt" am letzten Stueck ueberhaupt. Ein Wecker-Nachzuegler
+//     der ersten macht die eine rot und die andere leer. Jetzt gegen den
+//     Moment, in dem die erste fertig war (`onComplete`).
+//   * Pruefung 5 zaehlte ALLE Frames statt der Antworten auf den Wunsch.
+//   * Pruefung 11 zaehlte, wie viele Frames die Gegenseite vor dem Anhalten
+//     schon geschickt hatte — das bestimmt der Scheduler. Jetzt: was der
+//     Empfaenger abgelegt hat (mehr als 0, weniger als die Datei).
+//   * Und die Leitung wird zwischen zwei Laeufen erst geleert, wenn die
+//     Gegenseite nichts mehr ausliefert (`neueLeitung`). Ohne das landete ein
+//     Wecker-Durchgang des gerissenen Laufs in der Leitung der Wiederaufnahme
+//     — gemessen, bevor es drin war: 2 von 6 Laeufen rot an der neuen
+//     Doppel-Pruefung der Wiederaufnahme, und zwar unter Mutanten, die die
+//     Wiederaufnahme gar nicht beruehren.
+// Alle uebrigen Zeilen pruefen Speicher-Staende nach einem `await`, keine
+// Leitung; dort entscheidet der Code allein.
+// Gemessen: 20 von 20 Laeufen gruen unter Last (24 Dauerlaeufer auf 16
+// Kernen, load average bis ~30), 5 von 5 ohne. Der Wecker schlug dabei in
+// allen 20 belasteten Laeufen an (Pruefung 1: bis zu 4 Wuensche) — gezaehlt
+// wird, was er nicht veraendert. Gegenprobe, je Mutant im Baum belegt, je 3 von 3
+// rot und jeweils nur an den eigenen Zeilen: jedes Stueck doppelt senden ->
+// die drei Doppel-Pruefungen; Warteschlange aus -> Pruefung 6; Abdruck-
+// Vergleich beim Ausliefern aus -> Pruefung 5; Anhalten an der Teil-Grenze aus
+// -> Pruefung 11.
 //
 // Lauf:  npx tsx tests/space-chat-large-file.smoke.mjs
 
@@ -299,6 +334,19 @@ ok('… und die Nachricht trägt Abdruck und Größe', stored.fileHash === FILE_
 let wire = [];        // alles, was über die Leitung ging (für die Klartext-Probe)
 let tamper = null;    // optional: Frames unterwegs verbiegen
 let dropFrom = null;  // optional: ab diesem Stück abreißen lassen
+const laufendeAuslieferungen = new Set();
+
+/**
+ * Neue, leere Leitung — aber erst, wenn die Gegenseite mit allem durch ist,
+ * was sie noch ausliefert. Ein Wecker-Durchgang aus dem Lauf davor kann den
+ * Empfänger überdauern; ohne das Warten landeten seine Frames in der Leitung
+ * des nächsten Laufs, ohne dass dort ein Wunsch dazu steht. Gewartet wird auf
+ * die Auslieferung selbst, nicht auf eine Uhr.
+ */
+async function neueLeitung() {
+  while (laufendeAuslieferungen.size > 0) await Promise.all([...laufendeAuslieferungen]);
+  wire = [];
+}
 
 function makeLink() {
   let owner = null;
@@ -309,7 +357,11 @@ function makeLink() {
     if (!f) return true;
     if (f.type === 'space-chat-file-want') {
       const want = acceptFileWant(f, CHANNEL);
-      if (want && from !== 'owner') void owner?.handleWant(want);
+      if (want && from !== 'owner' && owner) {
+        const auslieferung = owner.handleWant(want);
+        laufendeAuslieferungen.add(auslieferung);
+        void auslieferung.finally(() => laufendeAuslieferungen.delete(auslieferung));
+      }
       return true;
     }
     if (f.type === 'space-chat-file-chunk') {
@@ -329,6 +381,38 @@ function makeLink() {
 }
 
 const link = makeLink();
+
+/**
+ * Stücke, die kein Wunsch verlangt hat. Die Gegenseite liefert nur auf einen
+ * Wunsch hin aus, und jede Auslieferung ist EIN Durchgang: lückenlos
+ * aufsteigend ab dem `fromIdx` dieses Wunsches. Also zerfallen die Stück-Frames
+ * einer Datei in Durchgänge, von denen jeder an einem vorher gesendeten
+ * `fromIdx` beginnt, und es gibt nicht mehr Durchgänge als Wünsche.
+ *
+ * Das ist die Zusicherung „nichts läuft doppelt" in der Form, die der
+ * Nachfrage-Wecker NICHT verändert: schlägt er an, steht sein Wunsch auf der
+ * Leitung und deckt den zweiten Durchgang. Ein Stück, das zweimal kommt, ohne
+ * dass jemand danach gefragt hat, beginnt dagegen einen Durchgang an einer
+ * Stelle, an der kein Wunsch stand — das fällt auf, egal wie der Scheduler
+ * gerade steht. Liefert die Anzahl der Durchgänge ohne passenden Wunsch.
+ */
+function unverlangteDurchgaenge(frames, msgId) {
+  let unverlangt = 0;
+  let durchgaenge = 0;
+  let prev = null;
+  const gewuenscht = [];
+  for (const f of frames) {
+    if (f.msgId !== msgId) continue;
+    if (f.type === 'space-chat-file-want') { gewuenscht.push(f.fromIdx); continue; }
+    if (f.type !== 'space-chat-file-chunk') continue;
+    if (prev === null || f.idx !== prev + 1) {
+      durchgaenge++;
+      if (!gewuenscht.includes(f.idx)) unverlangt++;
+    }
+    prev = f.idx;
+  }
+  return unverlangt + Math.max(0, durchgaenge - gewuenscht.length);
+}
 // Kleine Zeiten: der Test prüft das VERHALTEN (Nachfragen, Aufgeben, Sperrzeit),
 // nicht die Sekunden. Mit den Betriebs-Werten liefe er über eine Minute.
 const TIMING = { idleRetryMs: 60, maxRetries: 3, serveCooldownMs: 20 };
@@ -375,6 +459,10 @@ ok('… und sie sind Byte für Byte dieselben', (await fileFingerprint(gotBlob))
 
 const chunkFrames = wire.filter((f) => f.type === 'space-chat-file-chunk');
 ok(`… es lief gestückelt, mit ${new Set(chunkFrames.map(f=>f.idx)).size} verschiedenen Teilnummern statt einem Paket`, new Set(chunkFrames.map(f=>f.idx)).size === TOTAL);
+// Die Menge allein sieht Doppel nicht — die Frame-ZAHL sah sie, hing aber am
+// Wecker. Doppel sind erlaubt, wenn ein Wunsch sie verlangt hat, sonst nicht.
+const unverlangt1 = unverlangteDurchgaenge(wire, 'gross-1');
+ok(`… und kein Stück kam öfter, als es gewünscht war (${chunkFrames.length} Frames auf ${wire.filter((f) => f.type === 'space-chat-file-want').length} Wünsche, ${unverlangt1} Durchgänge ohne Wunsch)`, unverlangt1 === 0);
 
 // ── 2) Nichts im Klartext ──────────────────────────────────────────────────
 // Ein Muster aus der Datei darf in KEINEM Frame auftauchen.
@@ -394,7 +482,7 @@ await saveSpaceChatMessage(CHANNEL, { ...signed, fileBlob });
 const storedAgain = loadSpaceChatMessages(CHANNEL)[0];
 const badMsg = { ...storedAgain };
 delete badMsg.mediaId;
-wire = [];
+await neueLeitung();
 const { sealChunk } = await import('../src/app/lib/space-chat-files.ts');
 const fakeSealed = await sealChunk(Buffer.from(new Uint8Array(WIRE_CHUNK_RAW).fill(9)).toString('base64'), { channelId: CHANNEL });
 tamper = (frame) => {
@@ -415,14 +503,14 @@ ok('… und die Nachricht zeigt weiter auf das, was vorher da war', afterBad?.me
 // Die Leitung reißt nach dem ersten vollen Teil. Der nächste Anlauf darf nicht
 // wieder bei 0 anfangen — genau das ist der torrent-artige Teil.
 __resetLiveTransfers();
-wire = [];
+await neueLeitung();
 dropFrom = PART_CHUNKS + 2;
 const torn = await runPeer((peer) => { void peer.request(badMsg); });
 dropFrom = null;
 ok('eine gerissene Übertragung endet ohne Ergebnis (nichts Halbes)', torn.ok === false);
 
 __resetLiveTransfers();
-wire = [];
+await neueLeitung();
 const resumed = await runPeer((peer) => { void peer.request(badMsg); });
 ok('der nächste Anlauf bringt die Datei zu Ende', resumed.ok === true);
 const wants = wire.filter((f) => f.type === 'space-chat-file-want');
@@ -451,19 +539,24 @@ const teileAufDerLeitung = new Set(
 const zuFrueheTeile = [...teileAufDerLeitung].filter((idx) => idx < PART_CHUNKS);
 ok(`… es wurden also weniger unterschiedliche Stücke übertragen als beim ersten Mal (${teileAufDerLeitung.size} verschiedene, erwartet ${TOTAL - PART_CHUNKS} von ${TOTAL}; davon ${zuFrueheTeile.length} unterhalb von ${PART_CHUNKS})`,
   teileAufDerLeitung.size === TOTAL - PART_CHUNKS && zuFrueheTeile.length === 0);
+const unverlangt4 = unverlangteDurchgaenge(wire, 'gross-1');
+ok(`… und kein Stück kam öfter, als es gewünscht war (${wire.filter((f) => f.type === 'space-chat-file-chunk').length} Frames auf ${wants.length} Wünsche, ${unverlangt4} Durchgänge ohne Wunsch)`, unverlangt4 === 0);
 
 // ── 5) Nur auf Anfrage, und nur was da ist ─────────────────────────────────
-wire = [];
+await neueLeitung();
 await ownerSide.handleWant({
   type: 'space-chat-file-want', channelId: CHANNEL,
   msgId: 'gibt-es-nicht', fileHash: FILE_HASH, fromIdx: 0, requesterId: PEER,
 });
-ok('ein Wunsch nach einer unbekannten Nachricht bleibt unbeantwortet', wire.length === 0);
+// Gezählt wird, was auf DIESEN Wunsch antwortet — nicht jeder Frame auf der
+// Leitung. Ein Nachzügler-Durchgang aus Prüfung 4 (Wecker) hätte sonst hier
+// als Antwort gegolten.
+ok('ein Wunsch nach einer unbekannten Nachricht bleibt unbeantwortet', !wire.some((f) => f.msgId === 'gibt-es-nicht'));
 await ownerSide.handleWant({
   type: 'space-chat-file-want', channelId: CHANNEL,
   msgId: 'gross-1', fileHash: 'a'.repeat(64), fromIdx: 0, requesterId: 'device-carl',
 });
-ok('ein Wunsch mit falschem Abdruck bleibt unbeantwortet', wire.length === 0);
+ok('ein Wunsch mit falschem Abdruck bleibt unbeantwortet', !wire.some((f) => f.targetId === 'device-carl'));
 ok('die Übertragungs-Kennung trägt den Kanal (dieselbe Nachrichten-Id in zwei Kanälen kollidiert nie)',
   fileTransferId('a', 'm') !== fileTransferId('b', 'm'));
 
@@ -493,13 +586,14 @@ delete pending1.mediaId;
 const pending2 = { ...stored2 };
 delete pending2.mediaId;
 
-wire = [];
+await neueLeitung();
+const fertigBei = {}; // Leitungs-Stand im Moment, in dem eine Datei fertig war
 const bothDone = await new Promise((resolve) => {
   const seen = [];
   const peerSide = new SpaceFileTransport({
     channelId: CHANNEL, myDeviceId: PEER, send: link.peerSend,
     seal: { channelId: CHANNEL }, timing: TIMING,
-    onComplete: (id) => { seen.push(id); if (seen.length === 2) resolve(seen); },
+    onComplete: (id) => { fertigBei[id] = wire.length; seen.push(id); if (seen.length === 2) resolve(seen); },
     onFailed: (id) => { seen.push(`FEHLER:${id}`); if (seen.length === 2) resolve(seen); },
   });
   link.setPeer(peerSide);
@@ -507,11 +601,11 @@ const bothDone = await new Promise((resolve) => {
   void peerSide.request(pending2);
 });
 ok('zwei gleichzeitig angeforderte Dateien kommen beide an', bothDone.length === 2 && !bothDone.some((x) => String(x).startsWith('FEHLER')));
-// Und zwar OHNE Leerlauf: genau EIN Wunsch je Datei. Ohne Warteschlange gehen
-// beide Wünsche gleichzeitig raus, der zweite läuft ins Leere (die Gegenseite
-// liefert nur eine Datei auf einmal aus und bremst denselben Fragenden zusätzlich
-// mit einer Sperrzeit) — die zweite Datei käme erst nach einem Nachfrage-Wecker,
-// also acht Sekunden später. Genau das misst die Zahl der Wunsch-Frames.
+// Und zwar OHNE Leerlauf. Ohne Warteschlange gehen beide Wünsche gleichzeitig
+// raus, der zweite läuft ins Leere (die Gegenseite liefert nur eine Datei auf
+// einmal aus und bremst denselben Fragenden zusätzlich mit einer Sperrzeit) —
+// die zweite Datei käme erst nach einem Nachfrage-Wecker, also acht Sekunden
+// später.
 // Gemessen wird die REIHENFOLGE, nicht die Zahl der Wunsch-Frames.
 //
 // Vorher stand hier `wants2.length === 2`. Diese Zahl misst zwei Dinge auf
@@ -524,18 +618,26 @@ ok('zwei gleichzeitig angeforderte Dateien kommen beide an', bothDone.length ===
 // Wunsch nach der zweiten Datei erst raus, wenn die erste durch ist. Ohne sie
 // gehen beide sofort raus — der Wunsch nach `gross-2` stünde dann VOR den
 // Stücken von `gross-1`, und die zweite Datei käme erst nach einem Wecker.
-// Nachgemessen an einem heilen Lauf: 412 Frames, `gross-1` auf 0..406,
-// `gross-2` auf 407..411 — sauber getrennt, kein Verschränken. Eine
-// Wiederholung ändert daran nichts: sie fragt nach DERSELBEN Datei noch
-// einmal, sie schiebt keine fremde dazwischen.
-const letztesEins = wire.map((f, i) => (f.msgId === 'gross-1' ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+//
+// Gemessen wird dabei gegen den Moment, in dem die erste FERTIG war (Stand der
+// Leitung in `onComplete`), nicht gegen ihren letzten Frame. Das ist genau die
+// Zusage der Warteschlange — und der letzte Frame ist es nicht: ein
+// Wecker-Durchgang der Gegenseite kann `gross-1` noch nachschieben, wenn der
+// Empfänger schon fertig ist und nach `gross-2` fragt. Dann hätte die alte
+// Fassung heilen Code rot gemeldet.
 const erstesZwei = wire.findIndex((f) => f.msgId === 'gross-2');
-ok(`… und zwar nacheinander: der Wunsch nach der zweiten geht erst raus, wenn die erste durch ist (letzter Frame der ersten ${letztesEins}, erster der zweiten ${erstesZwei})`,
-  letztesEins >= 0 && erstesZwei > letztesEins);
-// Die Stück-Frames der zweiten kommen erst nach denen der ersten.
-const order = wire.filter((f) => f.type === 'space-chat-file-chunk').map((f) => f.msgId);
-const firstOfSecond = order.indexOf(order[order.length - 1]);
-ok('… und die Stücke sind nicht verschränkt', order.slice(0, firstOfSecond).every((id) => id === order[0]));
+ok(`… und zwar nacheinander: der Wunsch nach der zweiten geht erst raus, wenn die erste durch ist (erste fertig bei Frame ${fertigBei['gross-1']}, erster der zweiten ${erstesZwei})`,
+  fertigBei['gross-1'] !== undefined && erstesZwei >= fertigBei['gross-1']);
+// Die Stück-Frames der zweiten bilden einen Block, in den keins der ersten
+// fällt. Vorher las die Prüfung die Reihenfolge am LETZTEN Stück-Frame ab —
+// war das ein Nachzügler der ersten, prüfte sie gar nichts.
+const stueckFolge = wire.map((f, i) => [f, i]).filter(([f]) => f.type === 'space-chat-file-chunk');
+const zweiBei = stueckFolge.filter(([f]) => f.msgId === 'gross-2').map(([, i]) => i);
+const eingeschoben = stueckFolge.filter(([f, i]) => f.msgId === 'gross-1' && i > zweiBei[0] && i < zweiBei[zweiBei.length - 1]).length;
+ok(`… und die Stücke sind nicht verschränkt (${zweiBei.length} Stücke der zweiten, ${eingeschoben} der ersten dazwischen)`,
+  zweiBei.length > 0 && zweiBei[0] > fertigBei['gross-1'] && eingeschoben === 0);
+ok('… und kein Stück kam öfter, als es gewünscht war (beide Dateien)',
+  unverlangteDurchgaenge(wire, 'gross-1') === 0 && unverlangteDurchgaenge(wire, 'gross-2') === 0);
 
 // ── 7) Angefangene große Datei: erkennbar und fortgesetzt ─────────────────
 __resetLiveTransfers();
@@ -568,7 +670,7 @@ ok('… es liegt dauerhaft (überlebt den App-Neustart)', typeof consentRaw === 
 ok('von einer noch gar nicht angefangenen Datei liegt nichts', (await storedBytesFor(CHANNEL, hugeMsg.id, hugeMsg.fileSize)) === 0);
 // Eine echt angefangene: die Übertragung aus Prüfung 4 hat Teile abgelegt.
 __resetLiveTransfers();
-wire = [];
+await neueLeitung();
 dropFrom = PART_CHUNKS + 2;
 const torn2 = await runPeer((peer) => { void peer.request(badMsg); });
 dropFrom = null;
@@ -830,7 +932,7 @@ ok('eine Datei, die passt, läuft unverändert durch', fitsRun.ok === true);
 saveStorageLimit(100 * GB2);
 __resetLiveTransfers();
 await evictColdestIncomingParts(Number.MAX_SAFE_INTEGER);
-wire = [];
+await neueLeitung();
 tamper = (frame) => {
   // Kurz vor der ersten Teil-Grenze das Limit unter die Dateigröße drücken.
   if (frame.type === 'space-chat-file-chunk' && frame.idx === PART_CHUNKS - 5) {
@@ -851,7 +953,13 @@ const midway = await new Promise((resolve) => {
 });
 tamper = null;
 ok('sinkt das Limit mitten in der Übertragung unter die Dateigröße, hält sie an', midway === 'angehalten');
-ok('… und zwar bevor die ganze Datei durch ist', wire.filter((f) => f.type === 'space-chat-file-chunk').length < TOTAL);
+// Gemessen beim Empfänger, nicht auf der Leitung: die Gegenseite weiß vom
+// Limit nichts und liefert weiter. Wie viele Frames sie bis zum Anhalten schon
+// geschickt hat, bestimmt der Scheduler; was abgelegt ist, der Code.
+// Mehr als 0, weil eine zu Ende gelaufene Übertragung ihre Teile abräumt —
+// sonst ginge „lief doch ganz durch" hier als „angehalten" durch.
+const abgelegtBeimHalt = await storedBytesFor(CHANNEL, badMsg.id, badMsg.fileSize);
+ok(`… und zwar bevor die ganze Datei durch ist (${abgelegtBeimHalt} von ${SIZE} Bytes abgelegt)`, abgelegtBeimHalt > 0 && abgelegtBeimHalt < SIZE);
 saveStorageLimit(null);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }

@@ -2423,9 +2423,13 @@ SMOKE_TESTS=(
   # scheitern (nur das erlaubt „jedes Mitglied darf ausliefern") und dass ein
   # zweiter Anlauf am letzten abgelegten Teil aufsetzt statt bei 0. Ohne den
   # Test faellt eine gerissene Wiederaufnahme erst bei einer 100-GB-Datei auf.
-  # Proof (1352, measured 2026-08-25): red when lib/space-chat-files.ts: `return
-  #   typeof at === "number" && Date.now() - at <= CONSENT_TTL_MS;` switched off.
-  #   Test file changed since (1502a,1556,1558d,1558e), not re-measured (1352h).
+  # Nichts darin zaehlt mehr Frames, deren Zahl der Nachfrage-Wecker bestimmt
+  # (1558d, 1502): unter Last flackerte der Eintrag und hielt jeden Deploy auf.
+  # Proof (1502, measured 2026-09-25): green 20 of 20 under load (24 busy loops on
+  #   16 cores, load average up to ~30) and 5 of 5 unloaded.
+  #   Red 3 of 3 each, only at its own checks, when lib/space-chat-files.ts:
+  #   every chunk sent twice; the request queue bypassed; the fingerprint
+  #   compare in handleWant removed; the halt at the part boundary removed.
   tests/space-chat-large-file.smoke.mjs
   # HAUS-CHAT — luecken-faehiges Nachholen (gossip.ts, 1646be). Das Nachholen
   # hing an EINER Hochwasser-Marke: der Digest sagte „mein juengstes ist X", die
