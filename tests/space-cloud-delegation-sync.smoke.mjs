@@ -18,16 +18,12 @@
 //      Haus als seinen eigenen.
 //   5) Erneuerung: ein jüngerer Grant (`issued_at`) ersetzt den gecachten, ein
 //      verspätet eintreffender älterer NICHT.
-//
-// ── ACHTUNG, bewusste Lücke (Befund aus 1257b, Deckblatt 1320) ──────────────
-// Dieser Test behauptet KEINE Echtheitsprüfung des Grants. `createDelegationGrant`
-// signiert ihn, aber im ausgelieferten Code prüft diese Signatur NIRGENDS
-// jemand: `applyIncomingCloudDelegation` verweist dafür auf „die Signaturprüfung
-// des Grants bei der Aktion", `isGrantUsable` verweist auf „die Server-Seite" —
-// und die Server-Seite (`verifyDelegationGrant`) ist mit 418x/A6b AUSGEBAUT.
-// Beide Verweise zeigen ins Leere. Wer die Signatur prüfen soll, entscheidet
-// Deckblatt 1320. Bis dahin ist das hier Geprüfte Defense-in-Depth, nicht die
-// Durchsetzung — und dieser Kopf sagt das, statt die Lücke offenzulassen (S7).
+//   6) Echtheit (1320): ein Grant, den nicht der lokal bekannte Gründer
+//      signiert hat, wird nicht abgelegt — auch nicht, wenn er jünger ist und
+//      den echten verdrängen würde; beim Lesen (`loadUsableDelegation`) gilt
+//      der AKTUELLE Gründer. Die Kette selbst prüft
+//      `tests/space-cloud-delegation.smoke.mjs` (Fälle 11–13); hier steht, dass
+//      der Empfang sie auch aufruft.
 //
 // 1257m: Bis hierher importierte dieser Test NULL Zeilen App-Code — er
 // reimplementierte Diskriminator, Grant-Ausstellung und PWv1-Wrap im Testfile
@@ -75,7 +71,10 @@ const expect = (label, actual, expected) => {
   }
 };
 
-const GRUENDER = 'devFounder';
+// Der Gründer braucht eine selbst-zertifizierende ID (Fingerabdruck seines
+// Schlüssels) und muss im lokalen Haus als Gründer stehen — sonst ist sein
+// Grant zu Recht nicht echt (1320).
+const { deriveDeviceIdFromJwk } = await import('../src/app/auth/crypto.ts');
 const MITGLIED_A = 'devMemberA';
 const MITGLIED_B = 'devMemberB';
 const UNGELERNT = 'devUnknown';
@@ -91,6 +90,7 @@ async function keyPaar() {
   };
 }
 const gruender = await keyPaar();
+const GRUENDER = await deriveDeviceIdFromJwk(gruender.publicKeyJwk);
 const a = await keyPaar();
 const b = await keyPaar();
 
@@ -98,6 +98,7 @@ store.set('aregoland_identity', JSON.stringify({
   deviceId: GRUENDER, publicKeyJwk: gruender.publicKeyJwk, privateKeyJwk: gruender.privateKeyJwk,
   keyType: 'jwk', displayName: 'Gruender', createdAt: '2026-01-01T00:00:00.000Z',
 }));
+store.set('aregoland_spaces', JSON.stringify([{ id: SPACE, founderId: GRUENDER, members: [] }]));
 store.set('aregoland_learned_identity_keys', JSON.stringify({
   [MITGLIED_A]: { jwk: a.publicKeyJwk, name: 'A', ts: 1 },
   [MITGLIED_B]: { jwk: b.publicKeyJwk, name: 'B', ts: 1 },
@@ -110,7 +111,7 @@ const {
 } = await import('../src/app/lib/space-cloud-delegation-sync.ts');
 const { createDelegationGrant } = await import('../src/app/lib/space-cloud-delegation.ts');
 const { encryptForRecipient } = await import('../src/app/lib/cross-owner-crypto.ts');
-const { loadDelegation } = await import('../src/app/lib/space-cloud-delegation-cache.ts');
+const { loadDelegation, loadUsableDelegation } = await import('../src/app/lib/space-cloud-delegation-cache.ts');
 
 const signierSchluessel = { keyType: 'jwk', privateKeyJwk: gruender.privateKeyJwk };
 
@@ -219,6 +220,29 @@ expect('Diskriminator: null NICHT', isCloudDelegationMessage(null), false);
   await applyIncomingCloudDelegation(umschlag(MITGLIED_A, await wrapGrant(alt, MITGLIED_A, a.publicKeyJwk)), MITGLIED_A, a.privateKeyJwk);
   expect('ein verspätet eintreffender ÄLTERER Grant verdrängt ihn NICHT',
     (await loadDelegation(SPACE, MITGLIED_A))?.issued_at, jung.issued_at);
+
+  // ── 6) Echtheit: selbst ausgestellt, jünger — wird nicht abgelegt ─────────
+  // Jeder, der einen Haus-Sync-Umschlag zustellen kann, könnte so einen Grant
+  // schicken; mit jüngerem `issued_at` verdrängte er den echten.
+  const selbst = await createDelegationGrant({
+    spaceId: SPACE, granteeDeviceId: MITGLIED_A, capabilities: [CAP],
+    signingKey: { keyType: 'jwk', privateKeyJwk: a.privateKeyJwk },
+    founderDeviceId: GRUENDER, founderPublicKeyJwk: a.publicKeyJwk,
+    now: jung.issued_at + 10_000,
+  });
+  expect('ein nicht vom Gründer signierter Grant wird abgelehnt',
+    await applyIncomingCloudDelegation(umschlag(MITGLIED_A, await wrapGrant(selbst, MITGLIED_A, a.publicKeyJwk)), MITGLIED_A, a.privateKeyJwk), false);
+  expect('… und der echte bleibt im Cache',
+    (await loadDelegation(SPACE, MITGLIED_A))?.issued_at, jung.issued_at);
+
+  // Beim Lesen wird erneut gegen den AKTUELLEN Gründer geprüft: nach einem
+  // Gründer-Wechsel schaltet der alte Grant keinen Knopf mehr frei.
+  expect('loadUsableDelegation liefert den echten Grant',
+    (await loadUsableDelegation(SPACE, MITGLIED_A, CAP))?.issued_at, jung.issued_at);
+  store.set('aregoland_spaces', JSON.stringify([{ id: SPACE, founderId: MITGLIED_B, members: [] }]));
+  expect('… nach einem Gründer-Wechsel nicht mehr',
+    await loadUsableDelegation(SPACE, MITGLIED_A, CAP), null);
+  store.set('aregoland_spaces', JSON.stringify([{ id: SPACE, founderId: GRUENDER, members: [] }]));
 }
 
 console.log(failed ? '\nFEHLGESCHLAGEN' : '\nAlle Prüfungen bestanden.');

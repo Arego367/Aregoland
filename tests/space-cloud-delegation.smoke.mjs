@@ -14,22 +14,20 @@
 // bleibt, belegt nichts (S7). Die Begründung („kein Bundler / kein `@/`-Alias")
 // trägt nicht: `npx tsx` löst beides auf.
 //
-// ═══ WAS DIESER TEST NICHT MEHR TRÄGT — bitte lesen ═════════════════════════
-// Der alte Nachbau enthielt ein `verifyDelegationGrant`, das laut Datei-Kopf
-// `signaling-server/server.js` spiegelte. Diese Funktion gibt es NICHT MEHR:
-// sie ist mit 418x/A6b ausgebaut, im Server steht nur noch der Kommentar über
-// ihren Wegfall. Damit prüften fünf der acht alten Fälle einen Code-Pfad, den
-// niemand hat. Es sind auch nicht bloss die Test-Fälle weg — die
-// Grant-SIGNATUR wird im ausgelieferten Code an keiner Stelle geprüft:
-// `applyIncomingCloudDelegation` prüft nur Haus und Empfänger und cached dann,
-// `isGrantUsable` prüft Felder und Zeit. Wer die Signatur prüfen soll, ist die
-// Frage von **Deckblatt 1320** (Tester zuerst, dann Bau). Erst wenn dort
-// entschieden ist, kommen die drei Fälle zurück, die eine Signatur brauchen:
-//   • Roundtrip: ausgestellter Grant wird als echt erkannt
-//   • gefälschte Founder-ID (Schlüssel hasht nicht zur behaupteten ID)
-//   • verfälschter Canonical (expires_at nach dem Signieren verlängert)
-// Bis dahin steht hier NICHTS über eine Echtheitsprüfung — lieber eine Lücke,
-// die man sieht, als eine grüne Zeile, die es nicht gibt (S7).
+// ═══ ECHTHEIT — Deckblatt 1320 ══════════════════════════════════════════════
+// Der alte Nachbau spiegelte ein Server-`verifyDelegationGrant`, das mit 418x
+// ausgebaut war — die Grant-Signatur prüfte danach niemand mehr. Seit 1320b
+// prüft das ECHTE Modul (`verifyDelegationGrant`, auf dem Empfänger-Gerät gegen
+// den lokal bekannten Gründer). Die drei Fälle, die eine Signatur brauchen,
+// laufen darum wieder — gegen den echten Import, nicht gegen eine Kopie:
+//   • 11 Roundtrip: ausgestellter Grant wird als echt erkannt
+//   • 12 gefälschte Founder-ID (Schlüssel hasht nicht zur behaupteten ID) und
+//        der selbst ausgestellte Grant (richtig signiert, aber nicht vom Gründer)
+//   • 13 verfälschter Canonical (expires_at nach dem Signieren verlängert)
+// Gegenprobe (1320c), je ein Glied im ECHTEN Modul entschärft:
+//   ganz `return true` → 11b, 12, 13 rot · Gründer-Abgleich raus → 12 (selbst
+//   ausgestellt) rot · `isKeySelfCertifying` raus → 12 (Founder-ID) rot ·
+//   Signaturprüfung raus → 13 rot.
 // ════════════════════════════════════════════════════════════════════════════
 //
 // Gegenproben am ECHTEN Modul gefahren: siehe Gate-Eintrag.
@@ -69,7 +67,7 @@ const DAY_MS = 86_400_000;
 const SPACE = 'space-abc';
 const T0 = 1_700_000_000_000;
 
-const { grantCanonical, createDelegationGrant, isGrantUsable } = await import(
+const { grantCanonical, createDelegationGrant, isGrantUsable, verifyDelegationGrant } = await import(
   '../src/app/lib/space-cloud-delegation.ts'
 );
 
@@ -175,5 +173,36 @@ expect('Zeitfelder keine Zahlen → nicht brauchbar',
 expect('capabilities keine Liste → nicht brauchbar',
   isGrantUsable({ ...grant, capabilities: 'manage' }, SPACE, member.deviceId, CAP_MANAGE, T0 + DAY_MS), false);
 
+// ── 11) Echtheit: Roundtrip ─────────────────────────────────────────────────
+expect('ausgestellter Grant ist echt (gegen den Gründer)',
+  await verifyDelegationGrant(grant, founder.deviceId), true);
+expect('ohne bekannten Gründer → nicht echt (fail-closed)',
+  await verifyDelegationGrant(grant, undefined), false);
+
+// ── 12) Echtheit: gefälschte Founder-ID / selbst ausgestellt ────────────────
+// Der Grant behauptet den echten Gründer, trägt aber den Schlüssel des
+// Mitglieds und dessen Signatur — der Schlüssel hasht nicht zur Gründer-ID.
+const forgedKey = await createDelegationGrant({
+  spaceId: SPACE, granteeDeviceId: member.deviceId, capabilities: [CAP_MANAGE],
+  signingKey: { keyType: 'jwk', privateKeyJwk: member.privateKeyJwk },
+  founderDeviceId: founder.deviceId, founderPublicKeyJwk: member.publicKeyJwk, now: T0,
+});
+expect('gefälschte Founder-ID (Schlüssel hasht nicht zur ID) → nicht echt',
+  await verifyDelegationGrant(forgedKey, founder.deviceId), false);
+// Stimmig in sich, aber vom Mitglied selbst ausgestellt (S17).
+const selfIssued = await createDelegationGrant({
+  spaceId: SPACE, granteeDeviceId: member.deviceId, capabilities: [CAP_MANAGE],
+  signingKey: { keyType: 'jwk', privateKeyJwk: member.privateKeyJwk },
+  founderDeviceId: member.deviceId, founderPublicKeyJwk: member.publicKeyJwk, now: T0,
+});
+expect('selbst ausgestellter Grant → nicht echt',
+  await verifyDelegationGrant(selfIssued, founder.deviceId), false);
+
+// ── 13) Echtheit: verfälschter Canonical ────────────────────────────────────
+expect('expires_at nach dem Signieren verlängert → nicht echt',
+  await verifyDelegationGrant({ ...grant, expires_at: grant.expires_at + 365 * DAY_MS }, founder.deviceId), false);
+expect('Capability nach dem Signieren ergänzt → nicht echt',
+  await verifyDelegationGrant({ ...grant, capabilities: [CAP_MANAGE, 'admin-super'] }, founder.deviceId), false);
+
 if (failed) { console.error('\nFEHLGESCHLAGEN'); process.exit(1); }
-console.log('\nAlle Delegation-Checks bestanden (ohne Echtheitsprüfung — siehe Kopf / Deckblatt 1320).');
+console.log('\nAlle Delegation-Checks bestanden.');

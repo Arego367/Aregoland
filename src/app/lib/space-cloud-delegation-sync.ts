@@ -44,6 +44,7 @@ import type { SigningKey } from '@/app/auth/crypto';
 import { getSigningKey, loadIdentity } from '@/app/auth/identity';
 import {
   createDelegationGrant,
+  verifyDelegationGrant,
   CAP_MANAGE,
   type DelegationGrant,
 } from '@/app/lib/space-cloud-delegation';
@@ -216,10 +217,12 @@ export async function distributeDelegation(args: {
  * zugestellten Grant und cached ihn lokal; eine Catch-up-Anfrage
  * (`op:'request'`) wird stattdessen beantwortet (`respondToDelegationRequest`).
  * `myPrivateKeyJwk` ist der eigene P-256-Identitäts-Schlüssel
- * (`identity.privateKeyJwk`). Der Grant wird nur abgelegt, wenn er tatsächlich
- * für das eigene Gerät und den Raum der Nachricht ausgestellt ist
- * (Defense-in-Depth — die echte Durchsetzung ist die Signaturprüfung des
- * Grants bei der Aktion).
+ * (`identity.privateKeyJwk`). Der Grant wird nur abgelegt, wenn er für das
+ * eigene Gerät und den Raum der Nachricht ausgestellt ist UND vom lokal bekannten
+ * Gründer des Hauses stammt (`verifyDelegationGrant`, S17) — wer die Nachricht
+ * geschickt hat, zählt nicht, nur wessen Signatur sie trägt. Ohne diese Prüfung
+ * könnte jeder, der einen Haus-Sync-Umschlag zustellt, einen erfundenen Grant
+ * ablegen (und mit höherem `issued_at` einen echten verdrängen, 1320a).
  */
 export async function applyIncomingCloudDelegation(
   message: CloudDelegationSyncMessage,
@@ -237,6 +240,8 @@ export async function applyIncomingCloudDelegation(
   try {
     const grant = await unwrapGrant(message.wrapped_blob, myPrivateKeyJwk, myDeviceId);
     if (grant.space_id !== message.space_id || grant.grantee_device_id !== myDeviceId) return false;
+    const founderId = loadSpaces().find((s) => s.id === message.space_id)?.founderId;
+    if (!(await verifyDelegationGrant(grant, founderId))) return false;
     await cacheDelegation(grant);
     try { window.dispatchEvent(new Event(DELEGATIONS_CHANGED_EVENT)); } catch { /* SSR */ }
     return true;

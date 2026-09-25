@@ -3699,11 +3699,11 @@ SMOKE_TESTS=(
   # Seit 1257g faehrt der Test das ECHTE Modul; vorher baute er die Primitive im
   # Testfile nach und blieb gruen, als der Ablauf-Riegel und die Haus-Bindung aus
   # `isGrantUsable` entfernt wurden.
-  # ACHTUNG, bewusste Luecke: Der alte Nachbau enthielt ein
-  # `verifyDelegationGrant` (angeblich `signaling-server/server.js`) — diese
-  # Funktion ist mit 418x/A6b AUSGEBAUT. Die Grant-Signatur wird im
-  # ausgelieferten Code nirgends geprueft. Wer sie pruefen soll, entscheidet
-  # Deckblatt 1320; bis dahin behauptet dieser Test KEINE Echtheitspruefung.
+  # ECHTHEIT (1320): `verifyDelegationGrant` im echten Modul prueft die Kette
+  # founder_id == lokal bekannter Gruender -> Schluessel hasht zur ID ->
+  # Signatur ueber den Canonical. Faelle 11-13 laufen gegen den echten Import.
+  # Gegenproben (1320c): ganz `return true` -> 5 rot; Gruender-Abgleich raus ->
+  # 1 rot; isKeySelfCertifying raus -> 1 rot; Signaturpruefung raus -> 2 rot.
   # Gegenproben vor dem Eintragen: Ablauf-Riegel raus -> 2 rot; Haus-Bindung raus
   # -> 1 rot; Geraete-Bindung raus -> 1 rot; Zukunfts-Riegel raus -> 1 rot;
   # Capability-Riegel raus -> 2 rot; Capability-Sortierung im Canonical raus ->
@@ -3720,13 +3720,10 @@ SMOKE_TESTS=(
   # ein Geraet einen Grant fuer ein FREMDES Haus als seinen eigenen. Dazu der
   # LWW-Riegel im Cache: ein verspaetet eintreffender AELTERER Grant darf eine
   # Erneuerung nicht zurueckdrehen.
-  # ACHTUNG, bewusste Luecke (Befund aus 1257b, Deckblatt 1320): Dieser Test
-  # behauptet KEINE Echtheitspruefung des Grants. Die Signatur wird im
-  # ausgelieferten Code NIRGENDS geprueft — `applyIncomingCloudDelegation`
-  # verweist auf „die Pruefung bei der Aktion", `isGrantUsable` auf „die
-  # Server-Seite", und die Server-Seite (`verifyDelegationGrant`) ist mit
-  # 418x/A6b ausgebaut. Beide Verweise zeigen ins Leere. Das hier Geprueffte ist
-  # Defense-in-Depth, nicht die Durchsetzung.
+  # ECHTHEIT (1320): Empfang und Lesen rufen `verifyDelegationGrant` gegen den
+  # lokal bekannten Gruender. Gegenproben (1320c): Pruefung beim Empfang raus ->
+  # 2 rot (selbst ausgestellter juengerer Grant abgelegt, echter verdraengt);
+  # Pruefung in loadUsableDelegation raus -> 1 rot (Gruender-Wechsel).
   # Seit 1257m faehrt der Test das ECHTE Modul samt echtem Cache; vorher
   # importierte er NULL Zeilen App-Code (Diskriminator, Grant-Ausstellung und
   # PWv1-Wrap im Testfile nachgebaut) und konnte gar nicht rot werden. IndexedDB

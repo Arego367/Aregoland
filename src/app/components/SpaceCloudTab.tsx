@@ -293,8 +293,9 @@ export default function SpaceCloudTab({
 
   // 418y: Verwalter-Recht für die zerstörerischen Aktionen (Löschen, Papierkorb,
   // Provider-Kette, Aufbewahrung, Markierungen) — der Gründer/Admin (`canDelete`)
-  // ODER ein Mitglied mit gültigem Verwalter-Nachweis (`hasManageGrant`). Gilt
-  // genau für die Aktionen, die der Server (418x) per Delegation freigibt; die
+  // ODER ein Mitglied mit gültigem Verwalter-Nachweis (`hasManageGrant`). Das
+  // schaltet nur die Knöpfe hier frei — ob eine Änderung angenommen wird,
+  // entscheidet der Empfänger (`mayDeviceWriteIndexRecord`, 1320a); die
   // vier noch gründer-exklusiven Aktionen (endgültig löschen/Purge, Version
   // wiederherstellen, deletable-after, Lösch-Antrag entscheiden) bleiben an
   // `canDelete`.
@@ -745,8 +746,9 @@ export default function SpaceCloudTab({
   // 418x/418ac: Delegierte hängen ihren gecachten Verwalter-Nachweis (CAP_MANAGE)
   // an die zerstörerischen Aufrufe (Löschen/Wiederherstellen/Provider-Kette/
   // Aufbewahrung/Markierungen/endgültig löschen/Version wiederherstellen/Lösch-
-  // Antrag entscheiden). Der Gründer cacht keinen Grant für sich selbst → null →
-  // die API schickt nichts mit, der Server lässt ihn über den Gründer-Pfad durch.
+  // Antrag entscheiden). Der Gründer cacht keinen Grant für sich selbst → null.
+  // Kein Server prüft den Grant (1320); `loadUsableDelegation` prüft ihn lokal
+  // gegen den Gründer, bevor er einen Knopf freischaltet.
   const loadManageGrant = useCallback(async () => {
     if (!actorDeviceId || !spaceId) return null;
     return await loadUsableDelegation(spaceId, actorDeviceId, CAP_MANAGE);
@@ -1043,8 +1045,8 @@ export default function SpaceCloudTab({
   }, [renameTarget, renameName, signingKey, actorDeviceId, spaceId, reload, ensureNameKey]);
 
   // Löschen: founder/admin dürfen alles; andere Rollen dürfen nur eigene
-  // Einträge entfernen. Der Server prüft die Identität via Signatur, aber
-  // nicht die Rolle — also blocken wir hier client-seitig.
+  // Einträge entfernen. Das blockt nur die Knöpfe; ob eine Löschung angenommen
+  // wird, entscheidet der Empfänger (`mayDeviceWriteIndexRecord`).
   const canDeleteEntry = useCallback((entry: ListEntry): boolean => {
     if (effectiveCanDelete) return true; // 418y: Gründer/Admin ODER Delegierter
     if (!canWrite) return false;

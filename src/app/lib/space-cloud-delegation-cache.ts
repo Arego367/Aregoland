@@ -3,10 +3,10 @@
 //
 // Wozu: Der Gründer verteilt einen signierten, selbst-tragenden Berechtigungs-
 // Nachweis (`space-cloud-delegation.ts`, Schritt 1) über die Haus-Sync an die
-// berechtigten Mitglieder. Hat ein Mitglied den Grant einmal entpackt
-// (`unwrapDelegationGrant`), behält es ihn lokal, um ihn an eine Verwalter-
-// Aktion zu hängen (Schritt 3: Löschen/Wiederherstellen/Provider-Kette …) — der
-// Server prüft nur die Gründer-Signatur im Grant, hält selbst keine Rechte-Liste.
+// berechtigten Mitglieder. Hat ein Mitglied den Grant einmal entpackt und gegen
+// den Gründer geprüft (`verifyDelegationGrant`), behält es ihn lokal; er schaltet
+// die Verwalter-Knöpfe auf diesem Gerät frei. `loadUsableDelegation` prüft die
+// Echtheit bei jedem Lesen erneut — ein Gründer-Wechsel entwertet alte Grants.
 //
 // Cache-Schlüssel `(spaceId, granteeDeviceId)` — genau EIN aktiver Grant pro
 // Raum und eigenem Gerät. „Erneuern" (neues `issued_at`/`expires_at`, Schritt 4)
@@ -18,7 +18,8 @@
 // Material, aber kein neues Storage-Konzept erfinden.
 
 import type { DelegationGrant } from '@/app/lib/space-cloud-delegation';
-import { isGrantUsable } from '@/app/lib/space-cloud-delegation';
+import { isGrantUsable, verifyDelegationGrant } from '@/app/lib/space-cloud-delegation';
+import { loadSpaces } from '@/app/lib/spaces-domain';
 
 const DB_NAME = 'aregoland-space-cloud-delegations';
 const DB_VERSION = 1;
@@ -103,8 +104,8 @@ export async function loadDelegation(
 }
 
 /** Holt den gecachten Grant nur, wenn er für `requiredCap` noch nutzbar ist
- *  (richtiges Haus/Gerät/Capability, nicht abgelaufen). Bequemer Helfer fürs
- *  Gating in Schritt 3/4. */
+ *  (richtiges Haus/Gerät/Capability, nicht abgelaufen) UND vom Gründer stammt,
+ *  den dieses Gerät für das Haus kennt (`verifyDelegationGrant`, S17). */
 export async function loadUsableDelegation(
   spaceId: string,
   myDeviceId: string,
@@ -112,5 +113,7 @@ export async function loadUsableDelegation(
   now: number = Date.now(),
 ): Promise<DelegationGrant | null> {
   const grant = await loadDelegation(spaceId, myDeviceId);
-  return isGrantUsable(grant, spaceId, myDeviceId, requiredCap, now) ? grant : null;
+  if (!grant || !isGrantUsable(grant, spaceId, myDeviceId, requiredCap, now)) return null;
+  const founderId = loadSpaces().find((s) => s.id === spaceId)?.founderId;
+  return (await verifyDelegationGrant(grant, founderId)) ? grant : null;
 }

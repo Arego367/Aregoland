@@ -9,15 +9,21 @@
  * nicht beantworten (266k/266n-Whitelist verworfen). Aras-Entscheidung (418u):
  * Der Gründer bestimmt allein, wer verwalten darf — auch delegiert an Rollen.
  *
- * KERN-IDEE (das macht es server-blind): Der Gründer stellt einen signierten
+ * KERN-IDEE: Der Gründer stellt einen signierten, SELBST-TRAGENDEN
  * Berechtigungs-Nachweis aus — „Gerät G darf in Haus S verwalten, gültig bis T".
- * Der Nachweis ist SELBST-TRAGEND: er reist mit der Aktion mit, der Server hält
- * KEINE Rechte-Liste. Der Server prüft die Gründer-Signatur OHNE den Gründer
- * online zu brauchen und OHNE einen Schlüssel zu speichern, weil die
- * Aregoland-ID der SHA-256-Fingerabdruck des Public-Keys IST: der Grant liefert
- * den `founder_public_key_jwk` inline mit, der Server prüft, dass dieser
- * Schlüssel zur `founder_id` hasht UND dass diese ID der Gründer des Hauses ist
- * (`getSpaceFounderId`) — genau wie beim EUDI-Bann (`set_by_public_key_jwk`).
+ * Geprüft wird er auf dem EMPFÄNGER-Gerät ({@link verifyDelegationGrant}), OHNE
+ * den Gründer online zu brauchen: die Aregoland-ID ist der SHA-256-Fingerabdruck
+ * des Public-Keys, der Grant liefert `founder_public_key_jwk` inline mit, und
+ * geprüft wird, dass dieser Schlüssel zur `founder_id` hasht, dass diese ID der
+ * LOKAL bekannte Gründer des Hauses ist, und dass die Signatur darüber trägt.
+ * (Die frühere Server-Prüfung ist mit 418x ausgebaut — der Server sieht keinen
+ * Grant mehr, 1320.)
+ *
+ * WAS DER GRANT HEUTE FREISCHALTET (1320a): nur die Verwalter-Knöpfe auf dem
+ * eigenen Gerät. Kein anderes Gerät und kein Server glaubt ihm. Das echte Tor
+ * für Index-Änderungen ist `mayDeviceWriteIndexRecord` beim Empfänger, für die
+ * Anbieter-Geheimnisse `isEligibleBridgeRequester` beim Gründer — beide fragen
+ * den Grant nicht.
  *
  * ENTZUG über Ablauf (Aras-Entscheidung 418u): der Grant gilt befristet
  * (`DEFAULT_TTL_DAYS`) und wird automatisch erneuert, solange das Recht besteht;
@@ -29,7 +35,8 @@
  * Verteilung über die Haus-Sync ist Schritt 2 (`space-cloud-delegation-sync.ts`),
  * die Anbindung an die Endpunkte Schritt 3, die Gründer-Oberfläche Schritt 4.
  */
-import { signData, type SigningKey } from '@/app/auth/crypto';
+import { signData, verifyAnyIdentitySignature, type SigningKey } from '@/app/auth/crypto';
+import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 
 /**
  * Capability-Konstante. `manage` ist v1 ein Superset: deckt Löschen
@@ -49,10 +56,10 @@ export const DEFAULT_TTL_DAYS = 30;
 const DAY_MS = 86_400_000;
 
 /**
- * Selbst-tragender, vom Gründer signierter Berechtigungs-Nachweis. Reist mit der
- * Verwalter-Aktion mit; der Server prüft nur die Signatur (kein Schlüssel-
- * Speicher, keine Liste). `founder_public_key_jwk` ist die ECDSA-P-256-Identität
- * des Gründers — sie hasht selbst-zertifizierend zur `founder_id`.
+ * Selbst-tragender, vom Gründer signierter Berechtigungs-Nachweis. Der Empfänger
+ * prüft ihn mit {@link verifyDelegationGrant} (kein Schlüssel-Speicher, keine
+ * Liste). `founder_public_key_jwk` ist die ECDSA-P-256-Identität des Gründers —
+ * sie hasht selbst-zertifizierend zur `founder_id`.
  */
 export interface DelegationGrant {
   v: 1;
@@ -68,7 +75,8 @@ export interface DelegationGrant {
 
 /**
  * Kanonischer String, über den der Gründer signiert. An EINER Stelle definiert
- * (Client + Server spiegeln ihn), damit die Signatur nie auseinanderläuft.
+ * (Ausstellen und {@link verifyDelegationGrant}), damit die Signatur nie
+ * auseinanderläuft.
  * `capsCsv` = Capabilities sortiert, komma-getrennt — die Reihenfolge im Array
  * darf die Signatur nicht beeinflussen.
  *
@@ -85,7 +93,7 @@ export function grantCanonical(
  * Gründer-Pfad. Baut einen Grant für genau einen Empfänger (`granteeDeviceId`),
  * setzt `issued_at`/`expires_at` aus `now` + `ttlDays` und signiert den Canonical
  * mit dem Gründer-Schlüssel. Der `founderPublicKeyJwk` reist inline mit, damit der
- * Server self-zertifizierend prüfen kann (kein Verzeichnis-Lookup nötig).
+ * Empfänger self-zertifizierend prüfen kann (kein Verzeichnis-Lookup nötig).
  */
 export async function createDelegationGrant(args: {
   spaceId: string;
@@ -125,11 +133,31 @@ export async function createDelegationGrant(args: {
 const CLOCK_SKEW_MS = 60_000;
 
 /**
- * Lokale Vorprüfung (KEINE Signatur-Prüfung — das ist die Server-Seite). Sagt, ob
- * ein gecachter Grant für die geplante Aktion passt: richtiges Haus, richtiges
- * eigenes Gerät, deckt die Capability ab und ist nicht abgelaufen. Der Client
- * nutzt das, um aus mehreren gecachten Grants den passenden auszuwählen, den er
- * an die Aktion hängt (Schritt 3).
+ * Echtheitsprüfung (1320, S17): ein Grant zählt nur, wenn ihn der Gründer des
+ * Hauses ausgestellt hat — und WER der Gründer ist, liest der Aufrufer aus dem
+ * lokalen Haus (`expectedFounderId`), nicht aus dem Grant. Geprüft wird die
+ * Kette: `founder_id` ist der erwartete Gründer, `founder_public_key_jwk` hasht
+ * zu dieser ID (`isKeySelfCertifying`), und die Signatur über den Canonical
+ * trägt unter diesem Schlüssel (alle drei Identitäts-Formate). Ein selbst
+ * gebauter Grant scheitert am ersten oder zweiten Glied, ein nachträglich
+ * verlängerter am dritten.
+ */
+export async function verifyDelegationGrant(
+  grant: DelegationGrant | null | undefined,
+  expectedFounderId: string | null | undefined,
+): Promise<boolean> {
+  if (!grant || grant.v !== 1 || !expectedFounderId) return false;
+  if (grant.founder_id !== expectedFounderId) return false;
+  if (!Array.isArray(grant.capabilities)) return false;
+  if (typeof grant.signature !== 'string' || !grant.signature) return false;
+  if (!(await isKeySelfCertifying(grant.founder_id, grant.founder_public_key_jwk))) return false;
+  return verifyAnyIdentitySignature(grant.founder_public_key_jwk, grant.signature, grantCanonical(grant));
+}
+
+/**
+ * Lokale Vorprüfung OHNE Echtheit — die prüft {@link verifyDelegationGrant}.
+ * Sagt, ob ein Grant für die geplante Aktion passt: richtiges Haus, richtiges
+ * eigenes Gerät, deckt die Capability ab und ist nicht abgelaufen.
  */
 export function isGrantUsable(
   grant: DelegationGrant | null | undefined,
