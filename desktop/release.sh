@@ -153,6 +153,10 @@ WINDOWS_VERSION=""; LINUX_VERSION=""
 if ${build_windows}; then WINDOWS_VERSION="$(version_for windows)"; log "Windows-Fassung: ${WINDOWS_VERSION}"; fi
 if ${build_linux};   then LINUX_VERSION="$(version_for linux)";     log "Linux-Fassung:   ${LINUX_VERSION}"; fi
 
+# The crate graph is pinned like the tools: build only from the committed
+# Cargo.lock (cover sheet 2177).
+"${REPO_ROOT}/desktop/cargo-lock-check.sh" before
+
 # Schritt 1 — Web-Bundle bauen (Weg A, 799v). tauri.conf.json -> frontendDist
 # ist der LOKALE Ordner `../../dist`; die Hülle bettet dieses Bundle ein
 # (kein Remote-Laden mehr — der `build.rs`-Guard erzwingt den lokalen Pfad).
@@ -229,6 +233,9 @@ if [[ "${build_windows}" == true ]]; then
   log "Windows-Bundle (NSIS-Setup)…"
   ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles nsis --runner cargo-xwin --target x86_64-pc-windows-msvc )
 fi
+
+# Nothing is published from a build that rewrote Cargo.lock (cover sheet 2177).
+"${REPO_ROOT}/desktop/cargo-lock-check.sh" after
 
 # ── Forgejo-Zugang ───────────────────────────────────────────────────────────
 [[ -f "${FORGEJO_ENV}" ]] || fail "Forgejo-Env fehlt: ${FORGEJO_ENV}"

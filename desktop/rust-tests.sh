@@ -29,7 +29,7 @@ log() { printf "[rust-tests] %s\n" "$*"; }
 # sets path remapping per Android triple). A global RUSTFLAGS here would only
 # invalidate the warm debug cache, so the tests run without it.
 log "cargo test (desktop/src-tauri)…"
-if ! ( cd "${TAURI_DIR}" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS cargo test ); then
+if ! ( cd "${TAURI_DIR}" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS cargo test --locked ); then
   printf "[rust-tests] FEHLER: Rust-Tests rot — es wird nichts gebaut und nichts ausgeliefert. Welcher Test, steht direkt darüber.\n" >&2
   exit 1
 fi

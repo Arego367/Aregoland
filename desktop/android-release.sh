@@ -275,6 +275,10 @@ toolcheck "Android-NDK" "${AREGOLAND_TOOLCHAIN_NDK}" "$(basename "${NDK_HOME}")"
   || fail "Android-Build-Tools ${AREGOLAND_TOOLCHAIN_BUILD_TOOLS} fehlen unter ${ANDROID_HOME}/build-tools — nachinstallieren (sdkmanager \"build-tools;${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}\")."
 log "  Android-Build-Tools: ${AREGOLAND_TOOLCHAIN_BUILD_TOOLS}"
 
+# The crate graph is pinned like the tools: build only from the committed
+# Cargo.lock (cover sheet 2177).
+"${REPO_ROOT}/desktop/cargo-lock-check.sh" before
+
 # Formate parsen.
 build_apk=false; build_aab=false
 IFS=',' read -ra _fmts <<< "${FORMATS}"
@@ -754,6 +758,10 @@ fi
 log "Faellig-Rechnung der Erinnerungen pruefen (Gradle, ohne Geraet)…"
 ( cd "${GRADLE_DIR}" && ./gradlew -q :tauri-plugin-aregolandnative:pruefeFaelligRechnung ) \
   || fail "Pruefung der Faellig-Rechnung fehlgeschlagen — die Erinnerungen wuerden zur falschen Zeit (oder gar nicht) klingeln. Ausgabe oben pruefen; NICHTS wurde veroeffentlicht."
+
+# Step 5c — the build must not have rewritten Cargo.lock (cover sheet 2177).
+# Gradle starts cargo itself, no `--locked` reaches it; this is the check.
+"${REPO_ROOT}/desktop/cargo-lock-check.sh" after
 
 # Schritt 6 — Artefakte einsammeln. Universal-Bündel bevorzugt (ein File, läuft
 # auf jedem Gerät — ideal zum Sideload-Testen).
