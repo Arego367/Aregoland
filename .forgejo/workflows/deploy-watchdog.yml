@@ -1,34 +1,28 @@
-name: Deploy watchdog — is main really on the server?
+name: Deploy watchdog — did what is on the server come the regular way?
 
-# Aufgabe 1161. Ein Deploy-Stillstand kann VOELLIG STILL sein:
-#   * Seit 1119a schweigt der rote Lauf eines ueberholten Commits — richtig, denn
-#     fuer die Spitze laeuft ein eigener Lauf. Stirbt DER stumm (ein Neustart
-#     nimmt den Job-Container mit), meldet niemand mehr; vorher hat der aeltere
-#     Lauf ihn vertreten.
-#   * Und eine sichtbare Meldung reicht auch nicht: Fehler #78 stand da und
-#     trotzdem lief der App-Server tagelang auf einem alten Commit.
-#   * Am 18.08.2026 wieder: ab 15:26 UTC scheiterte jeder Lauf, sechs Commits
-#     blieben liegen, gemerkt hat es niemand — bis der Tester in Aufgabe 1157
-#     zufaellig gegen die laufenden Server gemessen hat (~3 h 45 min spaeter).
+# Aufgabe 1161, umgebaut mit 2459a. Gemessen wird, was auf dem App-Server
+# wirklich liegt (deploy-watchdog-measure.sh, per ssh), NICHT die Farbe eines
+# Laufs. Gemeldet werden hier zwei Zustaende, die nur so zu sehen sind: ein
+# ausgeliefertes Buendel ohne gruenes Gate (1284c) und ein Stand, der
+# rueckwaerts ging (1284k); dazu der Arbeitsordner (1396d). Das Urteil steht in
+# .forgejo/scripts/deploy-watchdog.py.
 #
-# Dieser Waechter misst darum NICHT die Farbe eines Laufs, sondern was auf dem
-# App-Server wirklich liegt, und vergleicht es mit der Spitze von main. Das
-# Urteil steht in .forgejo/scripts/deploy-watchdog.py, die Messung in
-# deploy-watchdog-measure.sh (laeuft per ssh auf dem App-Server).
+# OB MAIN UEBERHAUPT AUSGELIEFERT IST, meldet seit 2459a EIN Melder in CC
+# (server/deliveryWatch.ts, kz-Repo) — mit derselben Mess-Datei per ssh. Zwei
+# Melder fuer denselben Stillstand, die weder das Gate noch einander sahen,
+# machten aus einer Ursache mehrere Tickets (Audit 2456b, B7).
 #
 # Warum hier und nicht als Cron auf dem App-Server: ein Cron dort braeuchte einen
 # eigenen Forgejo-Schreib-Token auf der Maschine — ein neues Geheimnis von Hand,
 # das ein Server-Neuaufbau still verliert. Hier laeuft alles mit den Mitteln, die
 # die anderen fuenf Workflows schon benutzen (P2), und steht vollstaendig im Repo.
 # Preis dieser Wahl: faellt die Actions-Maschinerie SELBST dauerhaft aus, laeuft
-# auch der Waechter nicht. Die belegten Faelle (gestorbener Job, rotes Gate,
-# stehender Deploy) deckt er ab, denn der Runner kommt nach einem Neustart von
-# selbst wieder.
+# auch der Waechter nicht — genau darum sitzt der Rueckstands-Melder in CC.
 
 on:
   # Alle 30 Minuten. Zusammen mit der 2-Stunden-Schwelle im Skript liegt die
-  # Entdeckung damit bei 2:00–2:30 h — beim Vorfall vom 18.08. haette der
-  # Waechter um 17:39 UTC angeschlagen statt gar nicht.
+  # Entdeckung eines ungeprueften Buendels bei 2:00–2:30 h; ein Rueckwaertsschritt
+  # faellt beim naechsten Lauf auf.
   schedule:
     - cron: '9,39 * * * *'
   workflow_dispatch:
@@ -236,35 +230,23 @@ jobs:
           grep '^frontend' /tmp/geliefert.txt || true
           echo "[watchdog] $(grep -c '^signaling ' /tmp/geliefert.txt || true) container files recorded"
 
-      # Vergleichen und NUR bei echtem Rueckstand melden. Das Skript schreibt
-      # /tmp/issue.json ausschliesslich, wenn die Schwelle gerissen ist.
+      # Vergleichen und melden — seit 2459a NUR NOCH Deckung und Richtung.
       #
-      # REPORT_ONLY_NEW=1: solange ein Ticket gleichen Titels OFFEN ist, meldet
-      # der Waechter nicht erneut — auch keinen Kommentar, sonst stuenden alle
-      # 30 Minuten derselbe Zustand im Ticket (AL selbst verschluckt Kommentare
-      # des Bot-Kontos, forgejoPoller.ts). Ein GESCHLOSSENES Ticket zaehlt
-      # weiter nicht: faellt es zurueck, geht ein neues auf.
+      # DEN RUECKSTAND MELDET DIESER WAECHTER NICHT MEHR. Das tut EIN Melder:
+      # der Auslieferungs-Blick in CC (server/deliveryWatch.ts, kz-Repo). Bis
+      # 2459 meldeten hier und dort zwei Melder denselben Stillstand, und keiner
+      # sah das Gate oder den anderen: aus einem roten Gate wurden ein
+      # Gate-Ticket, ein Waechter-Ticket und ein CC-Deckblatt (Audit 2456b, B7).
+      # CC fragt vor dem Melden, ob hinter dem Rueckstand ein schon gemeldetes
+      # Rot steht (offen, oder vor weniger als 8 h geschlossen) oder eine
+      # Reparatur unterwegs ist, und misst die Signaling-Haelfte mit dem
+      # Mess-Skript von oben selbst per ssh. Das Mess-Skript bleibt darum
+      # unveraendert — es ist jetzt die Messung ZWEIER Leser.
       #
-      # FOLGE STATT EIGENES TICKET (1284): ist der Rueckstand die Folge eines
-      # roten deploy.yml-Laufs, fuer den ein Ticket OFFEN ist, schreibt das
-      # Skript gar kein /tmp/issue.json, sondern haengt seine Messung einmal je
-      # Stillstand an dieses Ticket. Jeder andere Rueckstand und jede
-      # Unsicherheit bleibt beim eigenen Ticket — an_ursache_haengen().
-      #
-      # GENAU EINE Ausnahme, seit 1546: die Entwarnung. Ist der Rueckstand weg
-      # und beide Haelften sind gemessen, haengt der Waechter EINMALIG einen
-      # Kommentar mit dem Marker `<!-- deploy-wieder-ausgeliefert -->` an das
-      # offene Ticket.
-      #
-      # Bis 1558h nahm AL daran den zweiten Stern zurueck. DAS TUT SIE NICHT
-      # MEHR: jede Deploy-Meldung behaelt ihre zwei Sterne, bis ihr Deckblatt zu
-      # ist (server/deployStufe.ts im kz-Repo). Der Kommentar ist seither reine
-      # AUSKUNFT an den Menschen, der das offene Ticket liest — und der einzige
-      # Ort, an dem ueberhaupt noch steht, dass der Stillstand vorbei ist; ein
-      # Deckblatt kann tagelang offen liegen, waehrend die Sache laengst wieder
-      # laeuft. Die Flut von oben entsteht dabei nicht: der Waechter sieht
-      # vorher nach, ob der Marker schon drinsteht, und AL verschluckt ihn
-      # wortlos, statt ihn als Schritt zu spiegeln.
+      # REPORT_ONLY_NEW=1: solange ein Ticket derselben Meldung OFFEN ist,
+      # meldet der Waechter nicht erneut — auch keinen Kommentar, sonst stuende
+      # alle 30 Minuten derselbe Zustand im Ticket. Ein GESCHLOSSENES Ticket
+      # zaehlt nicht: bleibt der Zustand, geht ein neues auf.
       - name: Compare and report
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
@@ -281,13 +263,13 @@ jobs:
           if [ -f /tmp/issue-arbeitsordner.json ]; then
             python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
           fi
-          python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt /tmp/issue.json \
+          python3 -B .forgejo/scripts/deploy-watchdog.py /tmp/geliefert.txt \
             /tmp/issue-gate.json /tmp/issue-rueck.json
-          # Drei getrennte Meldungen mit eigenem Titel: der Rueckstand, ein
-          # ausgeliefertes Buendel ohne gruenes Gate (1284c) und ein
+          # Zwei getrennte Meldungen mit eigenem Titel und eigener Pruef-Kennung:
+          # ein ausgeliefertes Buendel ohne gruenes Gate (1284c) und ein
           # ausgelieferter Stand, der zurueckgesprungen ist (1284k). Jede hat
           # ihre eigene Doppel-Meldungs-Sperre.
-          for meldung in /tmp/issue.json /tmp/issue-gate.json /tmp/issue-rueck.json; do
+          for meldung in /tmp/issue-gate.json /tmp/issue-rueck.json; do
             if [ -f "$meldung" ]; then
               python3 .forgejo/scripts/report-failure.py "$meldung"
             fi
@@ -341,6 +323,7 @@ jobs:
 
           payload = {
             "title": "[Deploy-Failure] The deploy watchdog is not running",
+            "id": "deploy-watchdog/outage",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n\n"
               + ursache +

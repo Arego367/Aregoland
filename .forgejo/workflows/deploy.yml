@@ -395,6 +395,7 @@ jobs:
               art = ''
           payload = {
             "title": "[Deploy-Failure] Core flow gate red — deploy stopped",
+            "id": "deploy/core-flows-gate",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
@@ -982,6 +983,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Deploy-Failure] OTA shell bundle unsigned on the build server — built-in update stands still",
+            "id": "deploy/ota-unsigned-build",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
@@ -1079,6 +1081,7 @@ jobs:
           tabelle = "\n".join(f"- {n}: {z or 'not run'}" for n, z in schritte)
           payload = {
             "title": "[Deploy-Failure] Aregoland deploy failed",
+            "id": "deploy/failed",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
@@ -1278,6 +1281,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Deploy-Failure] OTA shell bundle unsigned — built-in update stands still",
+            "id": "deploy/ota-unsigned",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
@@ -1340,6 +1344,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Deploy-Failure] Aregoland deploy failed — triggered manually",
+            "id": "deploy/manual-failed",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"

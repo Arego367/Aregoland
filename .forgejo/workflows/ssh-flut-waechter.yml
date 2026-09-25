@@ -136,7 +136,7 @@ jobs:
           # er selbst hinaus und belegt den Weg genauso.
           if [ "$PROBE" = befund ] && [ "$urteil" -eq 0 ]; then
             echo "[watchdog] PROBE: finding staged, the measurement was quiet."
-            printf '%s' '{"title": "[SSH-Guard-Failure] PROBE of the finding branch — please close", "body": "Staged finding from a probe run of the SSH flood watchdog (task 1417). The machines were really measured; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
+            printf '%s' '{"title": "[SSH-Guard-Failure] PROBE of the finding branch — please close", "id": "ssh-guard/probe", "body": "Staged finding from a probe run of the SSH flood watchdog (task 1417). The machines were really measured; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
             urteil=1
           fi
           case "$urteil" in
@@ -170,6 +170,7 @@ jobs:
           fi
           cat > /tmp/issue.json <<JSON
           {"title": "[SSH-Guard-Failure] ${zusatz}The SSH flood watchdog is not running",
+           "id": "ssh-guard/outage",
            "body": "The hourly SSH flood watchdog itself failed — so right now it has **not** checked whether the SSH protection on the app and build server still stands.\n\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}\n\nWhat to check:\n* Did both machines answer at all? (SSH on port 1612)\n* Is the allow list still right — does the build server get onto the app server? (card 0.46)\n* Are the scripts in the checkout? (\`.forgejo/scripts/ssh-flut-*\`)\n\nBackground: \`0 App Module.md\` cards 0.44, 0.45, 0.46."}
           JSON
           python3 .forgejo/scripts/report-failure.py /tmp/issue.json

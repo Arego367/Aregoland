@@ -162,6 +162,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Desktop-Build-Failure] Aregoland desktop release failed",
+            "id": "desktop-release/failed",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Tag:** `{os.environ['REF']}`\n"

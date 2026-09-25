@@ -193,6 +193,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Desktop-Auto-Build-Failure] Automatic desktop release failed",
+            "id": "desktop-autobuild/failed",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n\n"

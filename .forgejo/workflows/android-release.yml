@@ -259,6 +259,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Android-Build-Failure] Aregoland Android release failed",
+            "id": "android-release/failed",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Tag/Ref:** `{os.environ['REF']}`\n"

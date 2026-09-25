@@ -214,6 +214,7 @@ jobs:
           import json, os
           payload = {
             "title": "[Deploy-Failure] Call regression test red — calling is broken",
+            "id": "call-tests/red",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']}\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"

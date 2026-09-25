@@ -38,6 +38,8 @@ import re
 import sys
 
 TITLE = "[Version-Watchdog-Failure] Forgejo or its runner is behind its own release line"
+# 2459a — the check ID the central ledger counts under: language-neutral, never the title.
+CHECK_ID = "version-watchdog/finding"
 EOL_WARN_DAYS = 30
 SUPERSEDED_DAYS = 30
 RELEASE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
@@ -197,7 +199,7 @@ def main(argv=None):
         print("[version-watchdog] Forgejo and runner are on the newest release of their line — no report.")
         return 0
     with open(a.out, "w", encoding="utf-8") as f:
-        json.dump({"title": TITLE, "body": text(findings, a.run_url)}, f, ensure_ascii=False)
+        json.dump({"title": TITLE, "id": CHECK_ID, "body": text(findings, a.run_url)}, f, ensure_ascii=False)
     print(f"[version-watchdog] {len(findings)} finding(s) — report written to {a.out}")
     return 1
 

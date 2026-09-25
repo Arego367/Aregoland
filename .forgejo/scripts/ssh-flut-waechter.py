@@ -52,6 +52,8 @@ import sys
 #     dieser Waechter also technisch in Ordnung und truege sein Ergebnis
 #     trotzdem an den Falschen.
 TITEL = "[SSH-Guard-Failure] The SSH protection reports a finding"
+# 2459a — die Pruef-Kennung, unter der die Zentrale zaehlt: sprachneutral, nie der Titel.
+ID = "ssh-guard/finding"
 
 
 def messung_lesen(pfad):
@@ -204,7 +206,7 @@ def main():
     zeilen.append("Background: `0 App Module.md` cards 0.44, 0.45, 0.46.")
 
     with open("/tmp/issue.json", "w", encoding="utf-8") as f:
-        json.dump({"title": TITEL, "body": "\n".join(zeilen)}, f, ensure_ascii=False)
+        json.dump({"title": TITEL, "id": ID, "body": "\n".join(zeilen)}, f, ensure_ascii=False)
     print(f"[ssh-flood] Finding on {len(betroffen)} machine(s) — report written.")
     return 1
 

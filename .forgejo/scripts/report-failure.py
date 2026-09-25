@@ -61,7 +61,9 @@ Aufruf:
   laengst ueberholten Commits, statt 28 Minuten des einzigen Runner-Platzes
   darauf zu verbrauchen.
 
-  Datei:     {"title": "...", "body": "..."}
+  Datei:     {"title": "...", "id": "<melder>/<zustand>", "body": "..."}
+             `id` ist die Pruef-Kennung (2459a): sprachneutral, stabil, nie
+             der Titel — die Zentrale zaehlt an ihr (pruef_id()).
   Umgebung:  REPO_API       …/api/v1/repos/<owner>/<repo>/issues — leer
                             leitet repo_api() sie aus dem Lauf her
              FORGEJO_TOKEN  Bot-Token mit Schreibrecht auf Issues
@@ -69,6 +71,9 @@ Aufruf:
              TIP_BRANCH     optional, meldet den Workflow fuer die
              TIP_COMMIT     Ueberholt-Pruefung an (alle drei noetig, sonst
              TIP_WORKFLOW   bleibt es beim Verhalten oben)
+
+             REPORT_ID      optional: die Pruef-Kennung, wenn der Umschlag
+                            kein Feld `id` traegt.
 
              REPORT_KENNUNG optional: WELCHE Pruefung rot ist. Wer das
                             ganze Lauf-Protokoll hat, gibt es hier mit, statt
@@ -325,7 +330,29 @@ def _phase2(zeilen):
     return []
 
 
-def rote_pruefungen(text, titel=""):
+# 2459a — DIE PRUEF-KENNUNG einer Meldung: sprachneutral, stabil, nie der
+# Titel. Die Zentrale zaehlt an ihr, wenn eine Meldung keine rote Pruefung nennt
+# (`nicht ablesbar :: <kennung>`), und die Doppel-Sperre faellt auf sie zurueck
+# statt auf den Titel. ANLASS: die englische Fassung der Titel (fd5f652d,
+# 25.09.2026) teilte jede Zaehlung in eine deutsche und eine englische Haelfte —
+# 2438 zaehlte neben den dreizehn deutschen Stillstands-Meldungen, nicht mit
+# ihnen (Audit 2456b, §4). Jeder Melder gibt seine Kennung als Feld `id` mit
+# (oder REPORT_ID); ohne sie bleibt es beim Titel wie vorher.
+PRUEF_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*$")
+
+
+def pruef_id(payload):
+    """Die Pruef-Kennung der Meldung — aus dem Feld `id` oder REPORT_ID — oder None."""
+    for roh in ((payload or {}).get("id"), os.environ.get("REPORT_ID")):
+        if isinstance(roh, str) and PRUEF_ID_RE.match(roh.strip()):
+            return roh.strip()
+        if roh:
+            print("[report] '%s' is no check ID (<reporter>/<condition>, lower case) — "
+                  "the title stands in for it." % str(roh)[:60])
+    return None
+
+
+def rote_pruefungen(text, titel="", ident=None):
     """WELCHE Pruefungen rot sind — der Befund fuer das Feld und die Zaehlung.
 
     Rueckgabe: {"lesbar": bool, "phase": str|None, "pruefungen": [
@@ -426,7 +453,7 @@ def rote_pruefungen(text, titel=""):
     # Kein Vokabular der Phase — aber vielleicht eine Rot-Zeile, die sich selbst
     # nennt (`RED  tests/x.sh: …`) oder ein Melder, der seinen Grund in den
     # Body schreibt (Deploy-Job, Waechter).
-    art = re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
+    art = ident or re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
     for z in zeilen:
         m = re.match(r"^\*\*Red step:\*\* (.+)$", z.strip())
         if m and not m.group(1).startswith("("):
@@ -466,18 +493,21 @@ def schluessel(pruefung, zusicherung):
     return "%s :: %s" % (p, z) if z else p
 
 
-def befund_mit_schluesseln(befund, titel=""):
+def befund_mit_schluesseln(befund, titel="", ident=None):
     """Der Befund mit dem Zaehl-Schluessel an jeder Pruefung.
 
     Nennt er keine, zaehlt er unter „nicht ablesbar" und der Phase — ohne
-    Phase unter der Art der Meldung (der Titel ohne Marke), so wie die
-    Zentrale eine Meldung ganz ohne Befund einordnet.
+    Phase unter der Pruef-Kennung der Meldung (2459a), und nur wo die fehlt
+    unter ihrer Art (der Titel ohne Marke). Die Kennung reist als `id` mit:
+    daran liest die Zentrale, welcher Melder sprach, ohne den Titel zu lesen.
     """
     aus = dict(befund)
     aus["pruefungen"] = [dict(p, schluessel=schluessel(p["pruefung"], p.get("zusicherung")))
                          for p in befund.get("pruefungen") or []]
+    if ident:
+        aus["id"] = ident
     if not aus["pruefungen"]:
-        art = re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
+        art = ident or re.sub(r"^\s*\[[^\]]*\]\s*", "", titel or "").strip()
         aus["schluessel_nicht_ablesbar"] = "nicht ablesbar :: %s" % (
             befund.get("phase") or art or "ohne Phase")
     return aus
@@ -507,13 +537,13 @@ def befund_feld(befund):
     return "**Red checks:**\n" + "\n".join("- " + z for z in zeilen)
 
 
-def befund_marke(befund, titel=""):
+def befund_marke(befund, titel="", ident=None):
     """Der Befund maschinenlesbar im Body — fuer die Zaehlung in der Zentrale.
 
     JSON in einem HTML-Kommentar. `<`, `>` und `&` sind als \\u-Folgen
     geschrieben, damit kein `-->` aus einem Testnamen den Kommentar schliesst.
     """
-    roh = json.dumps(befund_mit_schluesseln(befund, titel), ensure_ascii=False, sort_keys=True)
+    roh = json.dumps(befund_mit_schluesseln(befund, titel, ident), ensure_ascii=False, sort_keys=True)
     roh = roh.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     return BEFUND_MARKE % roh
 
@@ -618,7 +648,7 @@ def fehler_kennung(titel, text):
     return kennung_aus_befund(rote_pruefungen(text, titel), titel)
 
 
-def kennung_aus_befund(befund, titel):
+def kennung_aus_befund(befund, titel, ident=None):
     """Die Kennung fuer die Doppel-Sperre, aus einem Befund von rote_pruefungen()."""
     if befund.get("pruefungen"):
         roh = " + ".join(
@@ -627,13 +657,15 @@ def kennung_aus_befund(befund, titel):
     elif befund.get("phase"):
         roh = befund["phase"] + NUR_PHASE
     else:
-        roh = titel  # leer, wenn --kennung gerufen wurde: dann gibt es nichts aus
+        # Die Pruef-Kennung vor dem Titel (2459a); leer, wenn --kennung gerufen
+        # wurde: dann gibt es nichts aus.
+        roh = ident or titel
     # Zusammenfalten, damit derselbe Fehler nicht an einem Zeilenumbruch oder
     # einem doppelten Leerzeichen zu zwei Kennungen wird.
     return re.sub(r"\s+", " ", roh).strip()[:300]
 
 
-def kennung_belegt(titel, kennung):
+def kennung_belegt(titel, kennung, ident=None):
     """True, wenn die Kennung eine ROTE PRUEFUNG nennt — nicht nur Titel/Phase.
 
     Daran haengt der Wortlaut des Wiederholungs-Kommentars (Aufgabe 1644).
@@ -645,7 +677,8 @@ def kennung_belegt(titel, kennung):
     (#108) und 09.09. (#121) stand fuenfmal „derselbe Fehler" unter
     verschiedenen Ursachen.
     """
-    return bool(kennung) and kennung != titel and not kennung.endswith(NUR_PHASE)
+    return (bool(kennung) and kennung != titel and kennung != ident
+            and not kennung.endswith(NUR_PHASE))
 
 
 def kennung_marke(kennung):
@@ -977,7 +1010,7 @@ def befund_ausgeben(pfad):
     print(json.dumps(befund_mit_schluesseln(rote_pruefungen(text)), ensure_ascii=False))
 
 
-def befund_lesen(titel, text, payload):
+def befund_lesen(titel, text, payload, ident=None):
     """Der Befund: mitgegeben (REPORT_BEFUND / Feld `befund`) oder aus dem Text."""
     for roh in ((os.environ.get("REPORT_BEFUND") or "").strip(), payload.get("befund")):
         if not roh:
@@ -989,7 +1022,7 @@ def befund_lesen(titel, text, payload):
         except ValueError:
             pass
         print("[report] Finding passed in is unreadable — reading the text.")
-    return rote_pruefungen(text, titel)
+    return rote_pruefungen(text, titel, ident)
 
 
 def main():
@@ -1031,13 +1064,14 @@ def main():
 
     # WELCHE Pruefung rot ist — daran haengt ab, ob ein offenes Ticket diese
     # Meldung stilllegen darf (Aufgabe 2213).
-    befund = befund_lesen(titel, text, payload)
+    ident = pruef_id(payload)
+    befund = befund_lesen(titel, text, payload, ident)
     feld = befund_feld(befund)
     kennung = ((os.environ.get("REPORT_KENNUNG") or "").strip()
                or (payload.get("kennung") or "").strip()
-               or kennung_aus_befund(befund, titel))
+               or kennung_aus_befund(befund, titel, ident))
     marke = kennung_marke(kennung)
-    belegt = kennung_belegt(titel, kennung)
+    belegt = kennung_belegt(titel, kennung, ident)
     print("[report] Red check: %s%s"
           % (kennung, "" if belegt else " (not proven)"))
 
@@ -1095,7 +1129,7 @@ def main():
     # ist — nicht erst nach der Test-Ausgabe, die an der Stelle vorbeigerollt
     # sein kann. Die Kennung reist unsichtbar MIT (ohne sie hat der naechste
     # Lauf nichts zu vergleichen), der Befund ebenso (die Zentrale zaehlt ihn).
-    leib_text = "%s\n\n%s\n\n%s\n%s\n" % (feld, text, marke, befund_marke(befund, titel))
+    leib_text = "%s\n\n%s\n\n%s\n%s\n" % (feld, text, marke, befund_marke(befund, titel, ident))
     status, leib = request("POST", api, token, {"title": titel, "body": leib_text})
     if status and 200 <= status < 300:
         try:

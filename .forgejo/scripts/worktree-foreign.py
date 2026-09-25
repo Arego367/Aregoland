@@ -45,6 +45,8 @@ melden = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(melden)
 
 TITEL = "[Worktree-Failure] Foreign change in the app server checkout"
+# 2459a — die Pruef-Kennung, unter der die Zentrale zaehlt: sprachneutral, nie der Titel.
+ID = "worktree/foreign"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -217,7 +219,7 @@ def main():
         messung["kopf"], messung["blind"],
         "\n".join("%s %s" % d for d in sorted(messung["dateien"], key=lambda d: d[1])))
     ).encode("utf-8") + messung["diff"]).hexdigest()[:16]
-    payload = {"title": TITEL, "body": text_bauen(befunde, messung, tip, ort),
+    payload = {"title": TITEL, "id": ID, "body": text_bauen(befunde, messung, tip, ort),
                "kennung": "arbeitsordner %s" % zustand}
     with open(ziel_pfad, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)

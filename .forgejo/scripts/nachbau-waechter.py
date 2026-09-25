@@ -22,6 +22,8 @@ import re
 import sys
 
 TITEL = "[Rebuild-Failure] The delivered bundle cannot be rebuilt"
+# 2459a — die Pruef-Kennung, unter der die Zentrale zaehlt: sprachneutral, nie der Titel.
+ID = "rebuild-watchdog/mismatch"
 ZIELE = ("dev", "app")
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -199,7 +201,7 @@ def main(argv):
     if not befunde:
         return 0
     with open(os.environ.get("NACHBAU_ISSUE", "/tmp/issue.json"), "w", encoding="utf-8") as f:
-        json.dump({"title": TITEL, "body": text(befunde)}, f, ensure_ascii=False)
+        json.dump({"title": TITEL, "id": ID, "body": text(befunde)}, f, ensure_ascii=False)
     return 1
 
 

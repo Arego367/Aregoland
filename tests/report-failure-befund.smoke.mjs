@@ -222,6 +222,39 @@ const LIVE_REGION = (ist, deckel, stumm) => [
     'die Marke ist gültiges JSON und gibt den Wortlaut unverändert zurück');
 }
 
+// ── 9. Die Pruef-Kennung statt des Titels (2459a) ──────────────────────────
+// Die englische Fassung der Titel (fd5f652d) teilte jede Zählung in zwei:
+// „nicht ablesbar :: Stand von main …" und „… :: The state of main …". Nennt
+// die Meldung ihre Kennung (`id`), hängen Schlüssel und Doppel-Sperre an ihr —
+// derselbe Melder zählt unter einem Schlüssel, in welcher Sprache sein Titel
+// auch steht. Geprüft wird wieder nur die Beziehung, nicht der Wortlaut.
+{
+  const r = spawnSync('python3', ['-c', [
+    'import importlib.util as u, json',
+    `s = u.spec_from_file_location("r", ${JSON.stringify(SKRIPT)})`,
+    'm = u.module_from_spec(s); s.loader.exec_module(m)',
+    'aus = {}',
+    'for t in ("[Deploy-Failure] Ausgelieferter Stand ohne grünes Gate", "[Deploy-Failure] Delivered state without a green gate"):',
+    '    i = m.pruef_id({"id": "deploy-watchdog/coverage"})',
+    '    b = m.rote_pruefungen("irgendein Text ohne rote Zeile", t, i)',
+    '    aus[t] = {"marke": m.befund_mit_schluesseln(b, t, i), "kennung": m.kennung_aus_befund(b, t, i),',
+    '              "belegt": m.kennung_belegt(t, m.kennung_aus_befund(b, t, i), i)}',
+    'aus["ohne"] = m.befund_mit_schluesseln(m.rote_pruefungen("x", "[Deploy-Failure] Ausgelieferter Stand ohne grünes Gate"), "[Deploy-Failure] Ausgelieferter Stand ohne grünes Gate")',
+    'aus["falsch"] = m.pruef_id({"id": "Delivered state"})',
+    'print(json.dumps(aus))',
+  ].join('\n')], { encoding: 'utf8' });
+  const a = JSON.parse(r.stdout.trim().split('\n').pop());
+  const [de, en] = [a['[Deploy-Failure] Ausgelieferter Stand ohne grünes Gate'], a['[Deploy-Failure] Delivered state without a green gate']];
+  ok(de.marke.schluessel_nicht_ablesbar === en.marke.schluessel_nicht_ablesbar,
+    'mit Kennung: deutscher und englischer Titel zählen unter EINEM Schlüssel');
+  ok(de.marke.id === 'deploy-watchdog/coverage' && en.marke.id === de.marke.id, 'die Marke trägt die Kennung für die Zentrale');
+  ok(de.kennung === en.kennung, 'die Doppel-Sperre hängt an der Kennung, nicht am Titel');
+  ok(de.belegt === false, 'eine Kennung ist kein Beleg für „dieselbe rote Prüfung" (1644)');
+  ok(a.ohne.schluessel_nicht_ablesbar !== de.marke.schluessel_nicht_ablesbar && !('id' in a.ohne),
+    'ohne Kennung bleibt es beim Titel wie vorher');
+  ok(a.falsch === null, 'ein Titel als `id` wird nicht als Kennung genommen');
+}
+
 if (failed) {
   console.error(`\n${failed} Prüfung(en) rot`);
   process.exit(1);

@@ -116,6 +116,7 @@ jobs:
           import json, os
           print(json.dumps({
             "title": "[Delivery-Failure] Delivery check from outside is not running",
+            "id": "delivery-check/outage",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']}\n\n"
               "The check from task 1396c could not verify that what is delivered is "

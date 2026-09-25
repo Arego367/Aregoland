@@ -711,32 +711,19 @@ node tests/smoke-fixed-wait-guard.mjs || phase0_rot $? $LINENO
 # darueber: reine Rechen-Pruefung mit erfundenen Commit-Listen, kein Netz, kein
 # Server, kein Browser, Bruchteil einer Sekunde — darum hier und nicht spaeter.
 #
-# Warum ueberhaupt geprueft wird: Der Waechter meldet einen Zustand, den sonst
-# NIEMAND meldet — dass der Stand von main gar nicht ausgeliefert ist. Im
-# Normalfall tut er nichts, man sieht ihm also nicht an, ob er noch richtig
-# urteilt. Verrutscht eine seiner Regeln, faellt das erst beim naechsten echten
-# Stillstand auf (dann schweigt er) oder am naechsten betriebsamen Push-Tag
-# (dann meldet er Unsinn). Genau die "leise kaputt"-Klasse, gegen die dieses
-# Netz gebaut ist. `-B`, damit auf dem Bau-Server kein __pycache__ liegen
-# bleibt.
+# Warum ueberhaupt geprueft wird: Der Waechter meldet Zustaende, die sonst
+# NIEMAND meldet — ein ausgeliefertes Buendel ohne gruenes Gate, ein Stand,
+# der rueckwaerts ging. Im Normalfall tut er nichts, man sieht ihm also nicht
+# an, ob er noch richtig urteilt. `-B`, damit auf dem Bau-Server kein
+# __pycache__ liegen bleibt.
 #
-# 1546 — dazugekommen ist die ENTWARNUNG: laeuft wieder alles, haengt der
-# Waechter einmalig einen Kommentar mit dem Marker
-# `<!-- deploy-wieder-ausgeliefert -->` an sein offenes Ticket. Bis 1558h nahm
-# AL daran den zweiten Stern zurueck; das tut sie NICHT mehr — jede
-# Deploy-Meldung behaelt ihre zwei Sterne, bis ihr Deckblatt zu ist, und der
-# Kommentar ist seither reine Auskunft an den Leser des Tickets. Sie ist die
-# einzige Stelle, an der der Waechter etwas BEHAUPTET statt zu schweigen, und
-# sie laeuft fast nie (vier Stillstands-Tickets in vier Wochen) — man sieht
-# ihr also nicht an, ob sie noch richtig urteilt. Der gefaehrlichste Fall ist
-# dabei nicht der falsche Alarm, sondern die falsche Entwarnung: leere Befunde
-# heissen auch „nichts gesehen", eine blinde Messung waere sonst die
-# zuversichtlichste Entwarnung.
-# Gemessen (01.09.2026): 70 Pruefpunkte, heil 0 von 4 Laeufen rot; dreizehn
-# Mutationen je 4 von 4 rot — darunter die blinde Messung, die Marker-Sperre
-# (ohne sie zweimal die Stunde ein Kommentar), die Entwarnung als NEUES Issue
-# statt als Kommentar, und der weggelassene Aufruf in main(), bei dem die
-# ganze Regel richtig bleibt und trotzdem niemand sie ruft.
+# 2459a — DEN RUECKSTAND meldet er nicht mehr; das tut EIN Melder in CC
+# (server/deliveryWatch.ts). Zwei Melder fuer denselben Stillstand machten aus
+# einer Ursache mehrere Tickets (Audit 2456b, B7). Der Selbsttest haelt fest,
+# dass von hier kein Rueckstands-Ticket mehr kommt.
+# Proof (2459a, measured 2026-09-26): red when .forgejo/scripts/deploy-watchdog.py
+#   main() writes a „The state of main is not delivered" payload after its
+#   backlog line -> red: 'main(): neun Stunden Rueckstand → KEINE Meldung von hier'.
 python3 -B tests/deploy-watchdog-selftest.py || phase0_rot $? $LINENO
 
 # Urteil ueber den Arbeitsordner des App-Servers (1396d). Reine Rechnung mit
@@ -10050,6 +10037,10 @@ SMOKE_TESTS=(
   #   .forgejo/scripts/report-failure.py: commented out (prefixed `#`) the TAP
   #   entry `re.compile(r"^\s*not ok\s+\d+\s*-?\s*(.+)$"),` in ROT_ZEILE_RES (line
   #   183) -> red: 'TAP: „not ok" nennt den roten Test'.
+  # Proof (2459a, measured 2026-09-26): red when befund_mit_schluesseln() keys
+  #   an unreadable report by the title instead of its check ID (`art = ident or`
+  #   dropped) -> red: 'mit Kennung: deutscher und englischer Titel zählen unter
+  #   EINEM Schlüssel'.
   tests/report-failure-befund.smoke.mjs
   # MELDE-ADRESSE (1417): Der SSH-Flut-Waechter las REPO_API aus einem
   #       Geheimnis, das es nie gab — beide Melde-Zweige schwiegen seit seinem

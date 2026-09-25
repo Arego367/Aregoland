@@ -56,6 +56,9 @@ _spec.loader.exec_module(melden)
 
 TITEL = "[Delivery-Failure] What is delivered is not what we built"
 TITEL_STUMM = "[Delivery-Failure] An address did not answer the delivery check"
+# 2459a — die Pruef-Kennung, unter der die Zentrale zaehlt: sprachneutral, nie der Titel.
+ID = "delivery-check/mismatch"
+ID_STUMM = "delivery-check/silent"
 TAURI_CONF = os.path.join(WURZEL, "desktop", "src-tauri", "tauri.conf.json")
 TIMEOUT_S = 60
 FRISCH_S = 3600          # so lange nach dem Bau laeuft jeder Lauf als Stufe 2
@@ -504,7 +507,7 @@ def main():
         befunde = [("pubkey", "The public key from `desktop/src-tauri/tauri.conf.json` "
                     "is not readable (%s) — the check is blind." % e)]
         with open(ziel_pfad, "w", encoding="utf-8") as f:
-            json.dump({"title": TITEL, "body": text_bauen(befunde, 0, []),
+            json.dump({"title": TITEL, "id": ID, "body": text_bauen(befunde, 0, []),
                        "kennung": "delivery pubkey"}, f, ensure_ascii=False)
         return 0
 
@@ -551,7 +554,7 @@ def main():
         "\n".join(sorted(k for k, _ in befunde)).encode("utf-8")).hexdigest()[:16]
     nur_stumm = all(k.endswith(":unerreichbar") for k, _ in befunde)
     with open(ziel_pfad, "w", encoding="utf-8") as f:
-        json.dump({"title": TITEL_STUMM if nur_stumm else TITEL,
+        json.dump({"title": TITEL_STUMM if nur_stumm else TITEL, "id": ID_STUMM if nur_stumm else ID,
                    "body": text_bauen(befunde, stufe, infos), "kennung": kennung},
                   f, ensure_ascii=False)
     print("[check] REPORT written to %s" % ziel_pfad)
