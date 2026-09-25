@@ -1161,8 +1161,9 @@ export default function App() {
       // nächsten `auth_ok` der Platzhalter. Kein neuer Fingerabdruck-Griff: der
       // WS-Handshake signiert beim Start ohnehin schon dasselbe (287), und der
       // Android-Keystore signiert touch-frei (setUserAuthenticationRequired(false)).
-      // Schlägt das Signieren doch fehl, liefert buildWhoamiUrl die nackte Adresse
-      // und alles Unsensible (FSK, Anruf-Schalter, Gerätevertrauen) kommt weiter.
+      // Schlägt das Signieren doch fehl, liefert buildWhoamiUrl die nackte Adresse;
+      // Anruf-Schalter und Gerätevertrauen fehlen dann (1276, nur mit Nachweis),
+      // und die Zeilen unten lassen den lokalen Stand stehen.
       // 1079: Zeitpunkt der ANFRAGE merken — die Antwort ist ein Schnappschuss von
       // vor der Anmeldung, und ob sie noch gilt, entscheidet sich weiter unten.
       // Steht NACH dem Signieren, weil die Anfrage erst dann rausgeht.

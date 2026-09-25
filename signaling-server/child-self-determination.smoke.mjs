@@ -44,7 +44,7 @@ import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, makeIdentity, signChildLink, signChildSettings, signChildUnlink,
   signGuardianSettingUpdate, signApproveContact, signApproveCalendarSub,
-  signChildExportQuery, signRemoveGuardian, online,
+  signChildExportQuery, signRemoveGuardian, signWhoamiQuery, online,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -118,9 +118,9 @@ async function get(path) {
   const r = await fetch(`${BASE}${path}`);
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-/** Unsensible Basis-Antwort von /whoami — kein Eigentümer-Nachweis nötig. */
-async function whoami(id) {
-  return (await get(`/whoami/${encodeURIComponent(id)}`)).json;
+/** /whoami des Kindes mit Eigentümer-Nachweis — die Schalter kommen seit 1276 nur so. */
+async function whoami(identity) {
+  return (await get(`/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`)).json;
 }
 
 let failed = false;
@@ -147,14 +147,14 @@ try {
   // FSK 6 kam; vorher nahm der Test die Abkürzung.
   assertEq((await post('/child-settings/update',
     await signGuardianSettingUpdate(guardian, childId, 'fsk', { fsk_level: 6 }))).status, 200, '0 Verwalter setzt FSK 6');
-  assertEq((await whoami(childId))?.fsk_stufe, 6, '0 Kind steht auf FSK 6');
+  assertEq((await whoami(childIdent))?.fsk_stufe, 6, '0 Kind steht auf FSK 6');
 
   // ── 1) Gegenprobe: mit FSK 6 darf der Verwalter alles ────────────────────
   assertEq((await post('/child-settings/update', await signGuardianSettingUpdate(guardian, childId, 'world'))).status,
     200, '1a FSK 6: Welt-Hebel geht');
   assertEq((await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false }))).status,
     200, '1b FSK 6: Anrufen abschalten geht');
-  assertEq((await whoami(childId))?.calls_enabled, false, '1c FSK 6: Anrufen ist aus');
+  assertEq((await whoami(childIdent))?.calls_enabled, false, '1c FSK 6: Anrufen ist aus');
   assertEq((await post('/child-settings/approve-contact', await signApproveContact(guardian, childId, someone.id))).status,
     200, '1d FSK 6: Kontakt-Freigabe geht');
   assertEq((await post('/child-settings/approve-calendar-subscription', await signApproveCalendarSub(guardian, childId, 'raum-1'))).status,
@@ -184,7 +184,7 @@ try {
     await online(TEST_PORT, someone),
     await online(TEST_PORT, childIdent),
   ];
-  assertEq((await whoami(childId))?.fsk_stufe, 12, '2 FSK steht auf 12');
+  assertEq((await whoami(childIdent))?.fsk_stufe, 12, '2 FSK steht auf 12');
 
   // ── 3) Einstellungen: JEDE Kategorie, nicht nur die Altersfreigabe ───────
   // Vorher wurden Welt und Links hier angenommen und gespeichert, wirkten beim
@@ -197,7 +197,7 @@ try {
     assertEq(r.status, 403, `3 Kategorie ${kategorie} → 403`);
     assertEq(r.json?.error, 'child_self_verified', `3 Kategorie ${kategorie} → child_self_verified`);
   }
-  assertEq((await whoami(childId))?.fsk_stufe, 12, '3 FSK ist NICHT heruntergestuft worden');
+  assertEq((await whoami(childIdent))?.fsk_stufe, 12, '3 FSK ist NICHT heruntergestuft worden');
 
   // ── 4) Die drei Schalter aus POST /child-settings ────────────────────────
   const switches = await post('/child-settings', await signChildSettings(guardian, childId, { calls_enabled: false, nickname_self_edit: false }));
@@ -238,7 +238,7 @@ try {
   // Das Anrufen wurde in Schritt 1b mit FSK 6 abgeschaltet. Nähme man dem
   // Verwalter ab 12 den Hebel, ohne die Voreinstellung zu drehen, käme das Kind
   // nie wieder heran — niemand dürfte den Schalter mehr umlegen.
-  const me = await whoami(childId);
+  const me = await whoami(childIdent);
   assertEq(me?.calls_enabled, true, '9a Anrufen ist ab 12 wieder an (keine eingefrorene Sperre)');
   assertEq(me?.nickname_self_edit, true, '9b Spitzname ab 12 immer selbst änderbar');
   assertEq(me?.guardian_settings_allowed, undefined, '9c Schalter „Verwalter-Einstellungen erlauben" ist weg');
@@ -275,7 +275,7 @@ try {
   // schon raus, das hier ist der letzte. Das Konto bleibt bestehen.
   assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id))).status,
     200, '11f echt signiert ab FSK 12 → 200');
-  const after = await whoami(childId);
+  const after = await whoami(childIdent);
   assertEq(after?.fsk_stufe, 12, '11g Konto bleibt bestehen und behält seine eigene Stufe');
   const nowNoGuardian = await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id));
   assertEq(nowNoGuardian.status, 404, '11h derselbe Verwalter noch einmal → 404 (ist keiner mehr)');
@@ -288,7 +288,7 @@ try {
   // Jetzt gilt derselbe Riegel wie im Gegenstück /child-unlink (`fsk_stufe < 12`).
   assertEq((await post('/child-link', await signChildLink(childIdent, guardian))).status,
     200, '12a Kind ab 12 verknüpft sich neu → 200');
-  const nachNeuemLink = await whoami(childId);
+  const nachNeuemLink = await whoami(childIdent);
   assertEq(nachNeuemLink?.fsk_stufe, 12, '12b seine Stufe fällt NICHT auf 0');
   assertEq((await post('/child-settings/remove-guardian', await signRemoveGuardian(childIdent, guardian.id))).status,
     200, '12c und es kommt allein wieder heraus');

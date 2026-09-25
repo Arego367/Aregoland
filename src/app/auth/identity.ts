@@ -127,7 +127,8 @@ export function requiresTouchToSign(identity: UserIdentity | null): boolean {
  * Der Public-Key wird mitgeschickt, weil Kind-IDs nicht im Server-Verzeichnis
  * stehen (1186d) — der Server prüft die Signatur dann gegen die selbst-
  * zertifizierende Aregoland-ID. Schlägt das Signieren fehl (z.B. Nutzer bricht
- * den WebAuthn-Touch ab), liefert der Server nur die unsensiblen Konto-Felder.
+ * den WebAuthn-Touch ab), liefert der Server nur, was er jedem sagt — seit 1276
+ * ohne Kind-Schalter und Gerätevertrauen.
  */
 export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
   const base = `/whoami/${encodeURIComponent(identity.deviceId)}`;

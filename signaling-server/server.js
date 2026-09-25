@@ -24448,8 +24448,11 @@ const server = createServer(async (req, res) => {
   // Kind-Klarnamen/Spitznamen) gibt der Endpoint NUR gegen einen Eigentümer-
   // Nachweis heraus. 1245: `al_id` gehört seit jetzt dazu — die Verknüpfung
   // „Geräte-ID → AL-ID" ist die Auskunft, die Card 1101a dem Server verbietet.
-  // Ohne gültige Signatur liefert er ausschließlich unsensible
-  // Konto-Felder (FSK, Anruf-Einstellungen). Der Nachweis ist eine ECDSA-Signatur
+  // 1276: ebenso die Kind-Schalter (`calls_enabled`, `max_call_participants`,
+  // `nickname_self_edit`) und `eudi_verified` — sie sind Aussagen über das Konto
+  // hinter einer Kennung, und Kennungen sind öffentlich. Ohne gültige Signatur
+  // bleiben Status-Code (200/404/410 — die Existenz-Frage, account-existence.ts)
+  // und `fsk_stufe` (siehe dort). Der Nachweis ist eine ECDSA-Signatur
   // über `<device_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
   // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
   // im Verzeichnis stehen (Kinder, 1186d) — gegen einen mitgelieferten Public-Key,
@@ -24519,24 +24522,42 @@ const server = createServer(async (req, res) => {
         );
       } catch {}
 
-      // Unsensible Basis-Antwort — immer (FSK + Konto-Einstellungen, keine PII).
-      // 1245: `al_id` steht hier NICHT mehr. Siehe Eigentümer-Zweig unten.
+      // Antwort ohne Nachweis. 1245: `al_id` steht hier NICHT mehr, 1276: die
+      // Kind-Schalter und `eudi_verified` auch nicht — beide im Eigentümer-Zweig.
+      //
+      // `fsk_stufe` bleibt vorerst: eine Stufe unter 18 sagt, dass hinter der
+      // Kennung ein Kind steht (**R4**, am WS-Weg schon seit 1314 geschlossen).
+      // Ein Aufrufer liest sie aber noch für ein FREMDES Konto: der Verwalter
+      // prüft bei `child_detached`, ob sein Kind beim Server wirklich auf 18
+      // steht (`askFskOf`, account-truth.ts) — und ist in dem Moment schon kein
+      // Verwalter mehr, kann also nichts nachweisen. Wie dieser Weg ohne die
+      // fremde Stufe auskommt, ist offen (1276); bis dahin steht sie hier.
       const payload = {
         device_id: deviceId,
         fsk_stufe,
+      };
+
+      if (isOwner) {
         // 987b: effektive Schalter — ab FSK 12 gilt die Voreinstellung des
         // eigenständigen Kontos. /whoami ist der Boot-Weg, über den das Kind-Gerät
         // `calls_enabled` in seinen lokalen Speicher zieht (child-lock); käme hier
         // der eingefrorene Verwalter-Stand, schriebe der Boot die aufgehobene Sperre
         // gleich wieder hin. `guardian_settings_allowed` entfällt (Schalter weg).
-        ...effectiveChildSwitches(deviceId, nickname_self_edit, calls_enabled, max_call_participants),
+        //
+        // 1276: im Eigentümer-Zweig. Die Schalter sind die Kind-Einstellungen
+        // eines Kontos — einem Fremden sagten sie, dass hier ein Kind steht und
+        // was sein Verwalter ihm erlaubt (**R4**). Der Boot-Weg verliert nichts:
+        // das Kind-Gerät fragt mit Nachweis (buildWhoamiUrl, App.tsx), über
+        // seinen selbst-zertifizierenden Schlüssel (1186d). Der Verwalter liest
+        // die Schalter seiner Kinder aus `linked_children` unten.
+        Object.assign(payload, effectiveChildSwitches(deviceId, nickname_self_edit, calls_enabled, max_call_participants));
         // Aufgabe 593a: Geräte-Vertrauensmodell — ist DIESES Gerät EUDI-bestätigt?
-        // Unsensibel (nur der eigene Vertrauensstatus), daher in der Basis-Antwort.
         // Der Client spiegelt das lokal und gated kritische Aktionen entsprechend.
-        eudi_verified: isDeviceEudiVerified(deviceId),
-      };
-
-      if (isOwner) {
+        // 1276: im Eigentümer-Zweig — es ist der eigene Vertrauensstatus, und nur
+        // der eigene: über ein fremdes Gerät sagte er, wie stark es bestätigt ist.
+        // Beide Leser (App.tsx beim Start, device-hold.ts nach der Freigabe)
+        // fragen für das eigene Gerät mit Nachweis.
+        payload.eudi_verified = isDeviceEudiVerified(deviceId);
         // 1046: Verwalter kontoweit lesen — sonst meldete ein Kind-Zweitgerät ohne
         // eigenen Verwalter-Eintrag `is_child: false` und entging dem Kind-Lock.
         // Davor die FSK-18-Heilung (Schritt B): steht das Konto auf 18 und trägt

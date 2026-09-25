@@ -341,7 +341,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     buildWhoamiUrl(identity)
       .then(url => fetch(url))
       .then(r => r.ok ? r.json() : null)
-      .then(data => { if (data) { setNickSelfEdit(!!data.nickname_self_edit); saveAlId(data.al_id); } })
+      // 1276: `nickname_self_edit` kommt nur mit Nachweis — fehlt er (Signieren
+      // fehlgeschlagen), bleibt der bisherige Stand, statt „aus" zu werden.
+      .then(data => { if (data) { if (typeof data.nickname_self_edit === 'boolean') setNickSelfEdit(data.nickname_self_edit); saveAlId(data.al_id); } })
       .catch(() => {});
   }, [identity]);
   // Kind: darf Nickname ändern?
