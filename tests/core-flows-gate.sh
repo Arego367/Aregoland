@@ -674,26 +674,26 @@ python3 -B tests/ssh-flut-waechter-selftest.py || phase0_rot $? $LINENO
 # red.
 python3 -B tests/version-watchdog-selftest.py || phase0_rot $? $LINENO
 
-# Report texts with real umlauts. Same class as the selftests above: pure
+# Report texts are English. Same class as the selftests above: pure
 # computation, no network, no server, no browser.
 #
-# Every Forgejo ticket our CI and watchdogs open becomes an AL task that a human
-# reads, so title and body are proper German. Transliteration ("Geraete",
-# "ausgefuehrt") had crept into several report sites unnoticed — the posting
-# path was never the cause (json.dumps escapes to \uXXXX, Forgejo decodes it;
-# measured on Fehler #133). A word counts as transliterated only when its umlaut
-# spelling is used elsewhere in the repo and the word itself is not in de.json,
-# so "manuell", "neue", "Messwerte" stay quiet. Code comments, log lines and
-# markdown code spans are not scanned. A new report site or a renamed text
-# function turns it red instead of silently dropping out.
+# Every Forgejo ticket our CI and watchdogs open becomes a CC task, and nobody
+# reads Forgejo but people who read code — in English (cover sheet 2036, Aras in
+# 2035a). So title, body and comments of a ticket follow the rule for
+# everything we read among ourselves. A word in ticket prose counts as German
+# when it carries an umlaut or ß, when it is one of the German function words
+# the test lists, or when it transliterates a word the repo spells with an
+# umlaut elsewhere ("Waechter") and is not in de.json as it is. Code comments,
+# log lines, regular expressions and markdown code spans are not scanned. A new
+# report site or a renamed text function turns it red instead of silently
+# dropping out.
 #
-# Measured before adding: 10 runs on the healthy tree -> 10x green, ~1.6 s.
-# Red on each of 26 mutants (every transliteration fixed here restored one at a
-# time, plus one in each untouched payload: android, desktop title, both JSON and
-# Python heredocs in the watchdog workflows, backup watchdog), on a renamed
-# selector function, and on a new report site in a workflow and in a script.
-# Green on three controls: legitimate ue/ss words in a payload, a transliterated
-# log line, a transliterated YAML comment.
+# Until 2036 this test enforced the opposite direction (real umlauts in German
+# ticket text, Fehler #133); the measurement below was taken then, on that
+# direction, and has not been re-measured since the rule turned:
+# 10 runs on the healthy tree -> 10x green, ~1.6 s. Red on each of 26 mutants
+# and on a renamed selector function and a new report site in a workflow and in
+# a script; green on three controls.
 python3 -B tests/report-texts-english-selftest.py || phase0_rot $? $LINENO
 
 # The judgement of the daily rebuild watcher (S8, nachbau-waechter.yml) checked
