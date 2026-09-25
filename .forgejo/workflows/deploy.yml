@@ -373,6 +373,26 @@ jobs:
           # erkennt die Melde-Stelle die Wiederholung desselben Fehlers.
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
+          # Did phase 2 measure anything at all? The verdict (tests/gate-transport-
+          # verdict.mjs) says so in the log; without this paragraph the ticket for
+          # #108 pointed into the application code although no test ran (1621).
+          try:
+              with open('/tmp/core-flows-gate.log', encoding='utf-8', errors='replace') as f:
+                  gate_log = f.read()
+          except OSError:
+              gate_log = ''
+          if '[verdict] PHASE 2 NEVER STARTED' in gate_log:
+              art = ("**No finding about the core flows:** phase 2 never started, "
+                     "not a single test ran. The message under `[verdict]` in the test "
+                     "output names the reason — usually the workbench (a foreign dev "
+                     "server on the port, configuration), more rarely a spec that does "
+                     "not load.\n\n")
+          elif '[verdict] NO VERDICT ' in gate_log:
+              art = ("**No finding about the core flows:** the build server ran out of "
+                     "space during phase 2. Only whoever has SSH on the build server can "
+                     "resolve it: free the space, then trigger the run again.\n\n")
+          else:
+              art = ''
           payload = {
             "title": "[Deploy-Failure] Core flow gate red — deploy stopped",
             "body": (
@@ -387,6 +407,7 @@ jobs:
               "workflow only what a green gate tested comes out; the manual path "
               "`deploy-manual` is checked by no gate. Which check is red stands at the very top. "
               "Please fix and push again; the push then deploys automatically.\n\n"
+              + art +
               "**Test output (end):**\n\n"
               "```\n" + os.environ.get('TEST_LOG', '(no log)') + "\n```\n"
             ),

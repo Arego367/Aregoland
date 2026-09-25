@@ -95,10 +95,29 @@
  * eine Zahl, die nicht aufgeht — endet mit „nicht retten" (P16: im Zweifel
  * bleibt der sichere Zustand stehen, und der sichere Zustand des Gates ist rot).
  *
+ * ── THE FOURTH EXIT: THE RUN NEVER STARTED (cover sheet 1621) ────────────────
+ *
+ * OCCASION error #108: `globalSetup` (tests/assert-own-dev-server.ts) aborted
+ * because a FOREIGN dev server answered on the port. Not a single test ran;
+ * Playwright wrote it into the report as a global error. The verdict rightly
+ * said "no second attempt" — and the gate turned that into "a finding about the
+ * app". Whoever picked it up searched the application code first; the cause lay
+ * in the workbench (a folder next to the work held the port).
+ *
+ * A global error next to which NO test has even one attempt is no finding about
+ * the flows — nothing was measured. Nor does it clear the commit: a spec that
+ * does not load, or a broken configuration, ends the same way. So this exit
+ * only says THAT nothing ran and repeats the message — which names the cause in
+ * plain words. RED STAYS RED, as with the space exit: only what the gate talks
+ * about changes. "Never started" holds only when the report AND Playwright's
+ * own count both say so; otherwise it stays at exit 1.
+ *
  * Aufruf:  node tests/gate-transport-verdict.mjs <bericht.json> [platz-merker]
  * Ausgang: 0 = nichts gemessen, zweiter Anlauf lohnt
  *          1 = Befund ueber die App (oder Zweifel) — kein zweiter Anlauf
  *          2 = kein Urteil: der Maschine ging der Platz aus
+ *          3 = no verdict: the run never started (global error, not a
+ *              single test ran)
  */
 
 import { readFileSync } from 'node:fs';
@@ -132,6 +151,11 @@ const PLATZ_MARKER = ['enospc', 'no space left on device', 'database or disk is 
 const RESCUE = 0;
 const NO_RESCUE = 1;
 const KEIN_URTEIL_PLATZ = 2;
+const KEIN_URTEIL_START = 3;
+
+const ANSI_RE = /\x1b\[[0-9;?]*[A-Za-z]/g;
+/** Lines per global message — enough for both paths from #108. */
+const HOECHSTENS_ZEILEN = 16;
 
 /**
  * Ab wann „der Platz ging aus". GEMESSEN, nicht geschaetzt:
@@ -225,6 +249,29 @@ function collectAllErrorMessages(suite, out) {
   }
 }
 
+/** How many attempts the report knows at all — 0 means: nothing ran. */
+function countAttempts(suite) {
+  let n = 0;
+  for (const child of suite.suites ?? []) n += countAttempts(child);
+  for (const spec of suite.specs ?? []) {
+    for (const test of spec.tests ?? []) n += (test.results ?? []).length;
+  }
+  return n;
+}
+
+/**
+ * A global message as it should stand in the log: colours stripped, no stack,
+ * every line behind a prefix. The prefix is deliberate — the reporting site
+ * (the finding reader under .forgejo/scripts/) reads lines that begin with
+ * `Error:` or `at <file>:<line>` as Playwright's own output.
+ */
+function printGlobalError(message) {
+  const zeilen = String(message).replace(ANSI_RE, '').replace(/\r/g, '').split('\n');
+  const bisStapel = zeilen.findIndex((z) => /^\s+at \S/.test(z));
+  const text = (bisStapel >= 0 ? zeilen.slice(0, bisStapel) : zeilen).slice(0, HOECHSTENS_ZEILEN);
+  for (const z of text) console.log(`[verdict]   │ ${z}`);
+}
+
 function platzUrteil(platz, belegBericht) {
   console.log('[verdict] NO VERDICT ABOUT THE APP — the machine ran out of space.');
   if (belegBericht) console.log(`[verdict]   Evidence (report): ${belegBericht}`);
@@ -295,9 +342,27 @@ function main() {
   // (kaputte Konfiguration, gestorbener Arbeiter, Dev-Server gar nicht erst
   // hochgekommen). Da hilft kein zweiter Anlauf, und das Urteil hier waere eine
   // Aussage ueber etwas, das es gar nicht angeschaut hat.
-  if ((bericht.errors ?? []).length > 0) {
-    console.log(`[verdict] The run reports ${bericht.errors.length} global error(s) — no second attempt.`);
-    return NO_RESCUE;
+  const globale = bericht.errors ?? [];
+  if (globale.length > 0) {
+    let versuche = 0;
+    for (const suite of bericht.suites ?? []) versuche += countAttempts(suite);
+    const st = bericht.stats ?? {};
+    const gezaehlt = ['expected', 'unexpected', 'flaky'].map((k) => st[k]);
+    const nichtsGelaufen =
+      versuche === 0 && gezaehlt.every((z) => typeof z === 'number') && gezaehlt.every((z) => z === 0);
+    if (nichtsGelaufen) {
+      console.log('[verdict] PHASE 2 NEVER STARTED — not a single test ran.');
+      console.log(`[verdict]   Playwright reports ${globale.length} global error(s) before the first test started:`);
+    } else {
+      console.log(`[verdict] The run reports ${globale.length} global error(s) — no second attempt.`);
+    }
+    for (const e of globale.slice(0, 3)) printGlobalError(e?.message ?? '(no message)');
+    if (!nichtsGelaufen) return NO_RESCUE;
+    console.log('[verdict]   This run says NOTHING about the core flows — it confirms no finding');
+    console.log('[verdict]   and clears none. The cause stands in the message above: usually');
+    console.log('[verdict]   the workbench (a foreign dev server on the port, configuration),');
+    console.log('[verdict]   more rarely a spec that does not load. THE GATE STAYS RED.');
+    return KEIN_URTEIL_START;
   }
 
   const rote = [];

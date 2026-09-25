@@ -69,6 +69,16 @@
 #   im selben Zug den Zweig ab, der `bericht.errors` mitliest). Eine Zusage im
 #   Kommentar, die kein Fall haelt, ist keine.
 #
+# MEASURED FOR THE FOURTH EXIT (25.09.2026, cover sheet 1621; every case above
+# runs along unchanged): healthy tree green. 6 mutants, each red, with the case
+# it dies on:
+#       "never started" branch removed .............. Y
+#       attempts in the report ignored .............. Z2
+#       Playwright's own count ignored .............. Z
+#       exit 1 instead of 3 ......................... Y
+#       global message not printed .................. Y (path line)
+#       stack not cut off ........................... Y (stack line)
+#
 # Aufruf:  bash tests/gate-transport-verdict-selftest.sh [urteil.mjs]
 #          Das Argument gibt es nur fuer die Mutanten-Messung (Kopie des Urteils
 #          mutieren, statt das Original kaputtzumachen und zurueckdrehen zu
@@ -343,6 +353,44 @@ cat > "$BAU/x.json" <<'EOF'
  "stats":{"expected":0,"unexpected":0,"flaky":0,"skipped":0},"suites":[]}
 EOF
 pruefe "X: No space left on device im globalen Fehler -> kein Urteil" "$BAU/x.json" 2
+
+# ── Y/Z: the run never started (cover sheet 1621, error #108) ──────────────
+# globalSetup aborted because a FOREIGN dev server answered on the port.
+# Playwright lists the tests, but none has an attempt. That is no finding about
+# the app (exit 3) — and the message itself must stand in the log, because it
+# names the reason (P14).
+cat > "$BAU/y.json" <<'EOF'
+{"config":{},
+ "errors":[{"message":"Error: \n  Der Dev-Server unter http://127.0.0.1:5173 gehört NICHT zu diesem Arbeitsordner.\n\n    Dieser Arbeitsordner: /root/Aregoland-work/1620\n    Der Server liefert:   /root/Aregoland-work/1599\n\n    at mismatch (/root/Aregoland-work/1620/tests/assert-own-dev-server.ts:57:10)"}],
+ "stats":{"expected":0,"unexpected":0,"flaky":0,"skipped":0},
+ "suites":[{"title":"call-e2e.spec.ts","specs":[{"title":"x","file":"call-e2e.spec.ts","line":3,
+   "tests":[{"status":"skipped","results":[]}]}]}]}
+EOF
+pruefe "Y: #108 — globaler Fehler, kein Test lief -> nicht angefangen" "$BAU/y.json" 3
+for erwartet in 'PHASE 2 NEVER STARTED' 'Der Server liefert:   /root/Aregoland-work/1599'; do
+  if grep -qF -- "$erwartet" "$BAU/ausgabe.txt"; then
+    echo "   ok   — Y: Ausgabe nennt „$erwartet\""
+  else
+    echo "   FEHL — Y: Ausgabe nennt „$erwartet\" nicht"
+    sed 's/^/          /' "$BAU/ausgabe.txt"
+    fehler=$((fehler + 1))
+  fi
+done
+# The stack does not belong in the log: the reporting site reads `at <file>`
+# lines as Playwright's own output.
+if grep -q 'at mismatch' "$BAU/ausgabe.txt"; then
+  echo "   FEHL — Y: Stapel-Zeile steht in der Ausgabe"
+  fehler=$((fehler + 1))
+else
+  echo "   ok   — Y: Stapel bleibt draussen"
+fi
+# Z: the same report, but Playwright's own count says something ran.
+# Report and count contradict each other -> no "never started".
+sed 's/"expected":0/"expected":5/' "$BAU/y.json" > "$BAU/z.json"
+pruefe "Z: globaler Fehler, Zaehlung sagt gelaufen -> Befund (Zweifel)" "$BAU/z.json" 1
+# Z2: the other way round — the count says 0, but a test has an attempt.
+sed 's/"results":\[\]/"results":[{"status":"failed","errors":[]}]/' "$BAU/y.json" > "$BAU/z2.json"
+pruefe "Z2: globaler Fehler, ein Test hat einen Versuch -> Befund (Zweifel)" "$BAU/z2.json" 1
 
 # ── V/W: die Schwelle von BEIDEN Seiten ─────────────────────────────────────
 # Wer die Grenze einer Toleranz behauptet, hat sie von beiden Seiten angefahren

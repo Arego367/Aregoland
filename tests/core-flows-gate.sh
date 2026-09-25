@@ -16421,6 +16421,15 @@ if [ "$pw_rc" -ne 0 ]; then
     echo "     measured nothing. The gate stays red, the commit is not to blame."
     exit "$pw_rc"
   fi
+  # Exit 3 = NO VERDICT: phase 2 never started (1621, error #108). The global
+  # error stands above in plain words; it can lie in the workbench or in a spec
+  # that does not load — so nobody is cleared here.
+  if [ "$urteil_rc" -eq 3 ]; then
+    echo "   → Phase 2 never started, no test ran — NOTHING about the core flows"
+    echo "     was measured. The reason stands in the message above (workbench,"
+    echo "     configuration, or a spec that does not load). The gate stays red."
+    exit "$pw_rc"
+  fi
   if [ "$urteil_rc" -ne 0 ]; then
     echo "   → A finding about the app. The gate stays red."
     exit "$pw_rc"
