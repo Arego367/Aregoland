@@ -59,6 +59,10 @@ jobs:
       # Kein dssh: der Abgleich wiederholt hier selbst (drei Versuche), und
       # scheitert es ganz, wird daraus kein roter Lauf, sondern der Befund
       # „dev. ungeprueft" im Skript.
+      # `-n` is load-bearing: on a host-mode runner the job's stdin is a pty,
+      # and `timeout` puts ssh into a background process group — ssh then
+      # touches the tty, gets SIGTTIN and stays stopped past its own timeout,
+      # holding the single runner slot (and every deploy behind it).
       - name: Fetch the dev. access from the build server
         run: |
           mkdir -p ~/.ssh
@@ -67,7 +71,7 @@ jobs:
           for i in 1 2 3; do
             ssh-keyscan -T 10 -p 1612 ${{ secrets.BUILD_HOST }} > /tmp/keyscan.out 2>/dev/null || true
             [ -s /tmp/keyscan.out ] && cat /tmp/keyscan.out >> ~/.ssh/known_hosts
-            zugang="$(timeout 60 ssh -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
+            zugang="$(timeout 60 ssh -n -i ~/.ssh/deploy_key -p 1612 -o StrictHostKeyChecking=yes \
                        -o ConnectTimeout=20 -o BatchMode=yes \
                        ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} \
                        'cat /root/Aregoland/secrets/dev-basic-auth' 2>/dev/null || true)"
