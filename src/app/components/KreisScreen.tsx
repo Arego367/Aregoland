@@ -5135,14 +5135,9 @@ function MomentComposeSheet({
     // „Foto" — the MIME is resolved from the extension first, and the data URL
     // then says `data:video/…`, which is what `mediaKind` is read from.
     const file = withPickedFileMime(picked);
-    if (file.type.startsWith("video/")) {
-      // Browser können Videos nicht nachkomprimieren — harte Größen-Grenze.
-      if (file.size > 3 * 1024 * 1024) {
-        setMediaError(t("kreis.videoTooBig"));
-        return;
-      }
-      setBusy(true);
-      try {
+if (file.type.startsWith("video/")) {
+  setBusy(true);
+  try {
         const dataUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));
