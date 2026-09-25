@@ -1,37 +1,45 @@
 #!/bin/bash
-# Aregoland-Datenmülltonne (Aufgabe 905b).
+# Aregoland data bin (Datenmülltonne, task 905b).
 #
-# WOZU: Server-Daten, die weg sollen, werden NICHT hart gelöscht. Sie wandern
-# erst in diese Tonne und werden von dort nach und nach geleert. Aras' Vorgabe:
-# „erst wegschieben/archivieren und dann nach und nach leeren, damit nicht
+# WHAT FOR: server data that has to go is NOT hard-deleted. It moves into this
+# bin first and is emptied from there gradually. Aras' requirement: „erst
+# wegschieben/archivieren und dann nach und nach leeren, damit nicht
 # versehentlich etwas Nötiges verschwindet (das ist schon mal passiert)."
 #
-# WIE: Jeder Wurf landet in einem Ordner mit dem Datum des Wegwerfens
-# (`<Tonne>/2026-07-29/`). Das Leeren wirft nur ganze Tages-Ordner weg, die
-# älter als die Aufbewahrungsfrist sind, und höchstens EINEN pro Lauf — bei
-# täglichem Lauf also höchstens einen Tag pro Tag. Wer einen Ordner behalten
-# will, legt eine Datei `.behalten` hinein; der bleibt dann liegen.
+# HOW: every throw lands in a folder named after the day of throwing
+# (`<bin>/2026-07-29/`). Emptying removes only whole day folders older than the
+# retention period, and at most ONE per run — with a daily run at most one day
+# per day. Whoever wants to keep a folder puts a `.behalten` file into it; it
+# then stays.
 #
-# WAS AKTUELL DRIN LANDET (Aufgabe 905b, Weckruf-Spuren):
-#  • Alte nginx-Zugriffsprotokolle (`access.log.1` … `.14.gz`) — sie enthalten
-#    IP-Adresse + Zeitstempel + `POST /push/...`. Neue werden nicht mehr
-#    geschrieben (`access_log off;` steht in allen server-Blöcken), aber genau
-#    deshalb rotiert logrotate nicht mehr: die aktive Datei bleibt leer, und
-#    `notifempty` überspringt sie — die alten altern also nie aus. Statt an
-#    Debians logrotate-Datei zu schrauben (die ein Paket-Update überschreibt),
-#    räumt der Tages-Lauf hier auf.
-#  • Archivierte journald-Protokolle — dort stehen Push-Pfade mit Zeitstempel.
-#    Verschoben, nicht gelöscht: `journalctl --vacuum` wäre ein harter Löschbefehl.
+# WHAT LANDS IN IT TODAY (task 905b, wake-up traces):
+#  • Old nginx access logs (`access.log.1` … `.14.gz`) — they hold IP address +
+#    timestamp + `POST /push/...`. No new ones are written (`access_log off;` in
+#    every server block), and exactly because of that logrotate stops rotating:
+#    the active file stays empty and `notifempty` skips it — so the old ones never
+#    age out. Instead of patching Debian's logrotate file (a package update
+#    overwrites it), the daily run clears them here.
+#  • Archived journald logs — they hold push paths with timestamps. Moved, not
+#    deleted: `journalctl --vacuum` would be a hard delete.
 #
-# BEFEHLE
-#   muelltonne.sh rein <datei…>   Dateien hineinschieben (verschieben, nicht kopieren)
-#   muelltonne.sh stand           Was liegt drin, wie alt, wann fliegt es raus
-#   muelltonne.sh leeren          Abgelaufenes wegwerfen (höchstens ein Tages-Ordner)
-#   muelltonne.sh sammeln         Die oben genannten Quellen einsammeln
-#   muelltonne.sh tageslauf       `sammeln` + `leeren` (das macht der Timer)
-#   muelltonne.sh einrichten      Tages-Timer + journald-Grenzen einrichten
+# COMMANDS
+#   muelltonne.sh rein <file…>    move files in (move, not copy)
+#   muelltonne.sh stand           what is in it, how old, when it goes
+#   muelltonne.sh leeren          throw away what is due (at most one day folder)
+#   muelltonne.sh sammeln         collect the sources named above
+#   muelltonne.sh tageslauf       `sammeln` + `leeren` (what the timer runs)
+#   muelltonne.sh einrichten [root…]
+#                                 set up the daily timer + journald limits;
+#                                 further bin roots are registered along
 #
-# Läuft als root auf dem App-Server.
+# FURTHER ROOTS: a bin lives on ONE filesystem, because `rein` is a rename — on
+# another filesystem it would be a copy (task 1585: 6.5 GB on a big disk that do
+# not fit onto the small one). A machine with a second disk therefore gets a bin
+# there with the same day-folder layout, and its path stands as one line in
+# $WURZELN_DATEI. `stand` and `leeren` walk every root; the brake holds for the
+# whole run, not per root. Throwing in there: `AREGOLAND_TONNE=<root> … rein`.
+#
+# Runs as root on all three machines (app server, build server, CC).
 
 set -uo pipefail
 
@@ -44,11 +52,25 @@ MAX_ORDNER_PRO_LAUF="${AREGOLAND_TONNE_MAX:-1}"
 # Rotierte nginx-Zugriffsprotokolle erst ab diesem Alter einsammeln, damit für
 # eine echte Fehlersuche ein Fenster bleibt.
 NGINX_MIN_ALTER_TAGE="${AREGOLAND_TONNE_NGINX_TAGE:-7}"
+# Machine-specific further bin roots, one per line (see the head).
+WURZELN_DATEI="${AREGOLAND_TONNE_WURZELN:-/etc/aregoland/muelltonne-wurzeln}"
 
 HEUTE="$(date +%F)"
 ZIEL="$TONNE/$HEUTE"
 
 log() { echo "[muelltonne] $*"; }
+
+# All roots: the main bin first, then the registered ones. Empty lines and
+# `#` comments do not count; a root listed twice counts once.
+wurzeln() {
+  echo "$TONNE"
+  [ -r "$WURZELN_DATEI" ] || return 0
+  local w
+  while IFS= read -r w || [ -n "$w" ]; do
+    w="${w%%#*}"; w="${w%"${w##*[![:space:]]}"}"; w="${w#"${w%%[![:space:]]*}"}"
+    [ -n "$w" ] && [ "$w" != "$TONNE" ] && echo "$w"
+  done < "$WURZELN_DATEI" | awk '!gesehen[$0]++'
+}
 
 # ── rein: Dateien in den heutigen Tages-Ordner verschieben ───────────────────
 cmd_rein() {
@@ -73,10 +95,23 @@ cmd_rein() {
 
 # ── stand: was liegt drin ───────────────────────────────────────────────────
 cmd_stand() {
-  if [ ! -d "$TONNE" ]; then log "Tonne ist noch nicht angelegt ($TONNE)"; return 0; fi
-  log "Tonne: $TONNE (Aufbewahrung $AUFBEWAHRUNG_TAGE Tage)"
+  local w
+  while IFS= read -r w; do stand_wurzel "$w"; done < <(wurzeln)
+  return 0
+}
+
+stand_wurzel() {
+  local wurzel="$1"
+  if [ ! -d "$wurzel" ]; then log "Tonne ist noch nicht angelegt ($wurzel)"; return 0; fi
+  log "Tonne: $wurzel (Aufbewahrung $AUFBEWAHRUNG_TAGE Tage)"
   local leer=1
-  for d in "$TONNE"/*/; do
+  # What lies directly in the root instead of in a day folder is never emptied
+  # by `leeren` — it would stay forever. So it is named here instead of lying
+  # there silently.
+  local lose
+  lose="$(find "$wurzel" -mindepth 1 -maxdepth 1 -regextype posix-extended \( ! -type d -o ! -regex '.*/[0-9]{4}-[0-9]{2}-[0-9]{2}' \) -printf '%f ' 2>/dev/null)"
+  [ -n "$lose" ] && log "  WARNUNG: kein Tages-Ordner, wird nie geleert: $lose"
+  for d in "$wurzel"/*/; do
     [ -d "$d" ] || continue
     leer=0
     local tag alter rest behalten
@@ -100,10 +135,17 @@ cmd_stand() {
 
 # ── leeren: abgelaufene Tages-Ordner wegwerfen, höchstens N pro Lauf ─────────
 cmd_leeren() {
-  [ -d "$TONNE" ] || return 0
-  local grenze weg=0
+  local grenze weg=0 w
   grenze="$(date -d "-$AUFBEWAHRUNG_TAGE days" +%F)"
-  for d in "$TONNE"/*/; do
+  local -a alle=()
+  while IFS= read -r w; do
+    [ -d "$w" ] || continue
+    for d in "$w"/*/; do alle+=("$d"); done
+  done < <(wurzeln)
+  # Oldest day first, across all roots — otherwise the second root would get
+  # its due folder only once the first has nothing due any more.
+  mapfile -t alle < <(for d in "${alle[@]}"; do printf '%s\t%s\n' "$(basename "$d")" "$d"; done | sort | cut -f2-)
+  for d in "${alle[@]}"; do
     [ -d "$d" ] || continue
     [ "$weg" -ge "$MAX_ORDNER_PRO_LAUF" ] && { log "Bremse: $MAX_ORDNER_PRO_LAUF Ordner pro Lauf, Rest beim nächsten Mal"; break; }
     local tag
@@ -112,7 +154,7 @@ cmd_leeren() {
     [[ "$tag" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { log "übersprungen (kein Tages-Ordner): $tag"; continue; }
     [ -e "$d/.behalten" ] && { log "übersprungen (.behalten): $tag"; continue; }
     [[ "$tag" < "$grenze" ]] || continue
-    rm -rf -- "$d" && { log "endgültig weg: $tag"; weg=$((weg + 1)); }
+    rm -rf -- "$d" && { log "endgültig weg: ${d%/}"; weg=$((weg + 1)); }
   done
   [ "$weg" -eq 0 ] && log "nichts fällig"
   return 0
@@ -130,12 +172,15 @@ sammeln_nginx() {
   return 0
 }
 
-# ARCHIVIERTE journald-Protokolle. Nur die mit `@` im Namen — das sind die
-# abgeschlossenen; die aktive `system.journal` (ohne `@`) bleibt liegen, sonst
-# verliert der Server sein laufendes Protokoll.
+# ARCHIVED journald logs. Only those with `@` in the name — those are the
+# closed ones; the active `system.journal` (without `@`) stays, otherwise the
+# server loses its running log. Plus the `.journal~` ones: that is how journald
+# files an archive it would not continue after an unclean end. Without them
+# exactly those stayed behind — and journald itself would hard-delete them at
+# the restart with limits (build server, 1585).
 sammeln_journal() {
   local journale
-  mapfile -t journale < <(find /var/log/journal -type f -name '*@*.journal' 2>/dev/null)
+  mapfile -t journale < <(find /var/log/journal -type f \( -name '*@*.journal' -o -name '*@*.journal~' \) 2>/dev/null)
   [ "${#journale[@]}" -gt 0 ] && cmd_rein "${journale[@]}"
   return 0
 }
@@ -153,6 +198,17 @@ cmd_einrichten() {
 
   mkdir -p "$TONNE"
   chmod 700 "$TONNE"
+
+  # Register further roots (see the head). Only what already stands as a
+  # directory is registered — otherwise a typo silently creates an empty bin
+  # while the real one is never emptied.
+  local w
+  for w in "$@"; do
+    [ -d "$w" ] || { log "FEHLER: $w ist kein Verzeichnis — nicht eingetragen"; return 1; }
+    mkdir -p "$(dirname "$WURZELN_DATEI")"
+    grep -qxF "$w" "$WURZELN_DATEI" 2>/dev/null || echo "$w" >> "$WURZELN_DATEI"
+    chmod 700 "$w"
+  done
 
   # ERST die schon vorhandenen archivierten Protokolle in die Tonne holen, DANN
   # die Grenzen setzen. Die Reihenfolge ist nicht kosmetisch: journald setzt
@@ -177,7 +233,7 @@ cmd_einrichten() {
   systemctl daemon-reload
   systemctl enable --now aregoland-muelltonne.timer
 
-  log "eingerichtet — Tonne $TONNE, Tages-Timer aktiv, journald begrenzt"
+  log "eingerichtet — Tonnen: $(wurzeln | tr '\n' ' ')— Tages-Timer aktiv, journald begrenzt"
   systemctl list-timers aregoland-muelltonne.timer --no-pager 2>/dev/null | sed -n 1,3p
   return 0
 }
@@ -188,6 +244,6 @@ case "${1:-stand}" in
   leeren)      cmd_leeren ;;
   sammeln)     cmd_sammeln ;;
   tageslauf)   cmd_sammeln; cmd_leeren ;;
-  einrichten)  cmd_einrichten ;;
-  *) echo "Aufruf: $0 {rein <datei…>|stand|leeren|sammeln|tageslauf|einrichten}" >&2; exit 2 ;;
+  einrichten)  shift; cmd_einrichten "$@" ;;
+  *) echo "Aufruf: $0 {rein <datei…>|stand|leeren|sammeln|tageslauf|einrichten [wurzel…]}" >&2; exit 2 ;;
 esac
