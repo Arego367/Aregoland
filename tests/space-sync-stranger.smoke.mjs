@@ -245,8 +245,12 @@ const VERBOTEN = [
 const GEHEIM = [
   ["Frau Meier-Hoffmann", "Klarname der Lehrkraft"],
   ["Raum 204", "Raum aus dem Stundenplan"],
-  ["07:42", "Bus-Ankunft des Kindes"],
-  ["16:20", "Bus-Abfahrt des Kindes"],
+  // The two times are matched as the quoted JSON value, not the bare "HH:MM":
+  // the payload carries timestamps of its own, and at 16:20 the bare needle
+  // found the clock, not a leak — red once a day for a minute (2369, run s2 at
+  // 16:17-16:20 UTC on the build server).
+  ['"07:42"', "Bus-Ankunft des Kindes"],
+  ['"16:20"', "Bus-Abfahrt des Kindes"],
   ["Wird montags von der Oma abgeholt", "Notiz zum Kind"],
   [CHILD, "Kind-Kennung aus der Konfig"],
   ["Osterferien Nordrhein", "Ferien-Eintrag"],

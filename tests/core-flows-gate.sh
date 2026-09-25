@@ -11668,46 +11668,14 @@ SMOKE_TESTS=(
 # orphaned smoke of 1322a measured green on the build server and went in above;
 # the two smokes here were taken out by 1352d, and the full sentence stands
 # where they stood in the list (a third, space-cloud-crypto, went back in at
-# 2359a once it ran the real module). The specs are the orphans of 1322b that did not
-# fit the Phase-2 budget: their cost is the one pass measured locally
-# (307e2ec8, CI=1, 2 workers, retries 0), each file's cases summed. The 17
+# 2359a once it ran the real module). The orphaned specs 1322b left out for runtime
+# alone went into phase 2 at 2369; none stands here for runtime any more. The 17
 # ui-standard-audit areas were decided as ONE thing at 1322c: a hand run with a
 # named caller, carried by every one of their lines.
 GATE_OUTSIDE=(
   "tests/mls.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
   "tests/mls.fullimpl.smoke.mjs|Imports only ts-mls and tests the library: no mutation in src/ turns it red (1352e)."
-  "tests/alltag-wischen.spec.ts|Runtime: 84 s summed, 12 cases, local 1322b; room is found at cover sheet 2369. Was red 4 of 12 until 1322b: its mount never hid the boot splash (1841w), which took every touch; repaired, 12 of 12 green."
-  "tests/bedienung-fsk.spec.ts|Runtime: 38 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
   "tests/bedienung-tagebuch.spec.ts|Its source half runs only where Doku/Bedienung lies (the CC box), not on the build server; whoever changes Doku/Bedienung or scripts/sync-bedienung.mjs runs it there by hand. 18 s summed, 3 cases, local 1322b."
-  "tests/birthday-section.spec.ts|Runtime: 32 s summed, 8 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/calendar-overviews.spec.ts|Runtime: 11 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/chat-theme-roles.spec.ts|Runtime: 16 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/collapsible-header.spec.ts|Runtime: 25 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/connection-mode.spec.ts|Runtime: 31 s summed, 8 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/device-sync-mesh-2ctx.spec.ts|Runtime: 42 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/diary-narrow.spec.ts|Runtime: 62 s summed, 6 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/event-span-detail.spec.ts|Runtime: 29 s summed, 6 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/event-span-view.spec.ts|Runtime: 56 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/haus-filter-leisten.spec.ts|Runtime: 50 s summed, 4 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/kreis-abschuss-wire.spec.ts|Runtime: 415 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/kreis-quittung-wire.spec.ts|Runtime: 109 s summed, 13 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/notification-target-inbox.spec.ts|Runtime: 38 s summed, 14 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/official-space-removed.spec.ts|Runtime: 21 s summed, 4 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/restore-choice-dialog.spec.ts|Runtime: 43 s summed, 10 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/role-member-manage.spec.ts|Runtime: 25 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/room-delete-confirm.spec.ts|Runtime: 40 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/room-task-wakeup.spec.ts|Runtime: 8 s summed, 1 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/security-settings-merged.spec.ts|Runtime: 54 s summed, 13 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/signaling-mux.spec.ts|Runtime: 22 s summed, 5 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/small-parts.spec.ts|Runtime: 289 s summed, 75 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/space-death.spec.ts|Runtime: 23 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/space-discover-card.spec.ts|Runtime: 51 s summed, 5 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/space-join-button.spec.ts|Runtime: 58 s summed, 5 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/space-join-wish.spec.ts|Runtime: 82 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/space-member-cleanup.spec.ts|Runtime: 50 s summed, 3 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/space-member-seen.spec.ts|Runtime: 25 s summed, 2 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/text-field.spec.ts|Runtime: 166 s summed, 36 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
-  "tests/weather-location.spec.ts|Runtime: 62 s summed, 7 cases, green 1 of 1 locally at 1322b; outside the 300 s budget of 1322o, room is found at cover sheet 2369."
   "tests/ui-standard-audit.alltag.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
   "tests/ui-standard-audit.baustein.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
   "tests/ui-standard-audit.chat.spec.ts|Hand run, decided at 1322c: the UI standard audit, called one area per maintenance pass by tester_jr (Work/Maintenance-Loop.md, Tester round, Posten 6, Szenario 14). Too long for every push: all 17 areas took 1315 s wall-clock in one local pass at 1322c, more than four times the 300 s Phase-2 budget of 1322o. A finding becomes a task at the affected module instead of holding up every deploy."
@@ -16281,6 +16249,95 @@ PLAYWRIGHT_TESTS=(
   #       effect that once carried the "frontend is ready" call (2037, 2077).
   #       Red on the unfixed code (4 → 10 over five renders). 12 s.
   tests/call-listener-stable.spec.ts
+  # ── 2369: THE SPECS 1322b LEFT OUT FOR RUNTIME ALONE ─────────────────────
+  # Green and meaningful, they stood on GATE_OUTSIDE only because phase 2 had
+  # no room (1322n/1322o). The room was there: the 31 together cost 394 s
+  # wall-clock at 2 workers on the build server (283 cases, 0 retries), not
+  # the ~1100 s estimated at 1322n, and the whole gate stood at 2213 s
+  # (run 14561) of the 3600 s cap. Running the node phases beside phase 2
+  # was measured and dropped (2369): 1750 s instead of ~2600 s, but 2, 5 and
+  # 8 retry-passes in three runs against 0-1 before, 11 of 15 in the minutes
+  # the node lane ran — CPU starvation, not the specs. Measured in this form
+  # on the build server (stage on c5f589c2, 25.09.2026, whole gate each time):
+  # s1 2518 s, s3 2518 s, s4 2497 s — phase 2 about 25 min instead of 19.5,
+  # the gate about 1080 s under the cap. None of the 31 failed or needed a
+  # retry in any of them, nor in the pass of the 31 alone; each has at least
+  # five clean runs on that machine. What was red there was not theirs: s2
+  # stopped in phase 1 on a clock-dependent needle in
+  # `space-sync-stranger.smoke.mjs` (repaired at 2369), s3 and s4 on
+  # `cert-hint-locked`, whose saved account state is only readable while it
+  # predates the encrypted local storage (2478).
+  # No mutation was run for them.
+  #
+  # Swiping pages through time in the day view (5.68, 0.1.55): the bare
+  #       building block and the real calendar.
+  tests/alltag-wischen.spec.ts
+  # The user guide follows FSK catalogue rule 1: a chapter of a graded
+  #       module is not reachable below its level.
+  tests/bedienung-fsk.spec.ts
+  # The birthday section at the rendered `ProfileScreen` (4.66).
+  tests/birthday-section.spec.ts
+  # The overview lists of the day module (5.65): past on top, the create
+  #       button at „now“, the future below.
+  tests/calendar-overviews.spec.ts
+  # The chat body takes its colours from the theme roles (765).
+  tests/chat-theme-roles.spec.ts
+  # The two header edges of the collapsible area (0.1.36).
+  tests/collapsible-header.spec.ts
+  # MediaStreamManager: the media streams of a call.
+  tests/connection-mode.spec.ts
+  # DeviceSyncMesh over the shared line: two real contexts, a real
+  #       signaling server (740).
+  tests/device-sync-mesh-2ctx.spec.ts
+  # The diary on narrow windows: nothing cut off, no sideways scroll.
+  tests/diary-narrow.spec.ts
+  # Cancelled days of an event span at the real detail dialog (5.4.4).
+  tests/event-span-detail.spec.ts
+  # Multi-day events shown as one piece per day in `DayView` (5.4.4).
+  tests/event-span-view.spec.ts
+  # The two filter bars of the space screen speak from the language file
+  #       (1268).
+  tests/haus-filter-leisten.spec.ts
+  # P16: a circle fan-out killed mid-way leaves no member without a
+  #       queue entry — 16 real contexts over a real signaling server (1846).
+  tests/kreis-abschuss-wire.spec.ts
+  # P16: the circle receipt comes back over the real wire (1758i).
+  tests/kreis-quittung-wire.spec.ts
+  # The receiving side of the notification target in a real browser.
+  tests/notification-target-inbox.spec.ts
+  # The hard-wired „Aregoland Official“ space is gone (1135, S11).
+  tests/official-space-removed.spec.ts
+  # The reconnect question at the rendered surface (2.7.13, 869).
+  tests/restore-choice-dialog.spec.ts
+  # Managing the members of a role in the space settings (187k).
+  tests/role-member-manage.spec.ts
+  # Deleting a room asks, twice where it has sub-rooms (180e).
+  tests/room-delete-confirm.spec.ts
+  # A room task to an offline member goes to the outbox AND wakes them
+  #       (858).
+  tests/room-task-wakeup.spec.ts
+  # The merged security area at the rendered pages (2.8.6).
+  tests/security-settings-merged.spec.ts
+  # One WebSocket multiplexes several rooms (740).
+  tests/signaling-mux.spec.ts
+  # The small building blocks of `0 App Module.md` (0.1.39-0.1.57).
+  tests/small-parts.spec.ts
+  # A closed space is really closed for the user (1097).
+  tests/space-death.spec.ts
+  # The result card in „Häuser entdecken“ on a phone screen (1207).
+  tests/space-discover-card.spec.ts
+  # The join button in „Häuser entdecken“ really joins (1198).
+  tests/space-join-button.spec.ts
+  # A child's request to its guardians becomes free again (1515).
+  tests/space-join-wish.spec.ts
+  # Clearing inactive space members, the founder's path (903).
+  tests/space-member-cleanup.spec.ts
+  # „Last here“ in a space, the user's path (903).
+  tests/space-member-seen.spec.ts
+  # The canonical text field (0.1.37): label, name and error travel with it.
+  tests/text-field.spec.ts
+  # Changing the location in the weather screen (Support #108, 1185).
+  tests/weather-location.spec.ts
 )
 
 echo
