@@ -170,7 +170,7 @@ jobs:
               #    nudge), queued messages flow on.
               # 508d: set CI=1 so playwright.config takes its CI branches (fewer
               # workers against WebRTC CPU congestion + retries against residual
-              # flakiness). The SSH login does NOT carry the runner's CI variable,
+              # flakiness). The SSH login does NOT carry the CI variable of the runner,
               # hence explicit here. --reporter=line reports retries as "flaky".
               #
               # 1800 s (30 min) for the whole browser run. This workflow is the
