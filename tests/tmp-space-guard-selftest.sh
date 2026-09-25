@@ -112,7 +112,12 @@ pruefe() { # name, bedingung-erfuellt(0/1)
 AUFRAEUMEN=()
 trap 'for d in "${AUFRAEUMEN[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done' EXIT
 
-streu() { local d; d="$(mktemp -d)"; AUFRAEUMEN+=("$d"); echo "$d"; }
+# One root, made HERE in the parent shell, and every scratch folder inside it.
+# `streu` runs inside `$(…)` — a subshell — so an `AUFRAEUMEN+=` in it never
+# reached the trap: every run left its folders behind in the shared /tmp
+# (1836 of them on 25.09.2026, the oldest from 17.09.; noticed at 2235).
+STREU_WURZEL="$(mktemp -d)"; AUFRAEUMEN+=("$STREU_WURZEL")
+streu() { mktemp -d -p "$STREU_WURZEL"; }
 
 echo "── Selbsttest Platz-Wache (Aufgabe 1481) ───────────────────────────"
 
