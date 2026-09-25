@@ -110,9 +110,9 @@ jobs:
             ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
               exec 9>/root/.aregoland-build.lock
               echo "[build-lock] warte auf gemeinsamen Build-Lock…"
-              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten — anderer Build hängt (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null; exit 1; }
+              flock -w 5400 9 || { echo "[build-lock] Lock nach 5400s nicht erhalten (/root/.aregoland-build.lock)."; if flock -n 8 8>>/root/.aregoland-build.lock; then echo "[build-lock] Nachmessung: der Lock ist JETZT frei — der Halter hat eben erst losgelassen, die Halter-Datei gilt nicht mehr."; else echo "[build-lock] Nachmessung: der Lock wird gehalten. Letzte Angabe der Halter-Datei (Auskunft, keine Messung):"; cat /root/.aregoland-build.owner 2>/dev/null || echo "[build-lock] (keine Halter-Datei)"; echo "[build-lock] Prozesse mit offener Lock-Datei (Halter, Wartende und dieser Lauf, pid $$):"; command -v fuser >/dev/null && fuser -v /root/.aregoland-build.lock 2>&1; fi; exit 1; }
               echo "[build-lock] erhalten — serialisiert deploy/desktop/android auf /root/Aregoland."
-              echo "[build-lock] Halter: desktop-release.yml, seit $(date -Is), pid $$" > /root/.aregoland-build.owner || true
+              { echo "[build-lock] Halter: desktop-release.yml, seit $(date -Is), pid $$"; echo "[build-lock] Gilt nur, solange flock -n 9 9>/root/.aregoland-build.lock scheitert. Gelingt der Griff, ist der Lock frei — egal was hier steht und wie alt die Lock-Datei ist. Die Lock-Datei nie loeschen."; } > /root/.aregoland-build.owner || true
               set -e
               cd /root/Aregoland
               timeout 300 git fetch origin --tags

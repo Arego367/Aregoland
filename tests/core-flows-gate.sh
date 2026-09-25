@@ -10316,8 +10316,9 @@ fi
 # Die liefen alle in ihre Lock-Wartezeit (heute 5400 s) und meldeten "anderer
 # Build haengt". Ein einziger toter Unterprozess legte so die ganze Auslieferung
 # lahm, und im Fehlerbild stand nichts vom eigentlichen Schuldigen. Inzwischen
-# hat JEDE Stelle, die den Lock nimmt, eine Obergrenze, und wer den Lock haelt,
-# steht in /root/.aregoland-build.owner.
+# hat JEDE Stelle, die den Lock nimmt, eine Obergrenze. Wer ihn ZULETZT genommen
+# hat, steht in /root/.aregoland-build.owner — beim Freigeben wird sie nicht
+# geraeumt. Ob er gehalten wird, sagt nur `flock -n` (siehe deploy.yml).
 #
 # 300 s sind mit Absicht sehr grosszuegig: der langsamste Smoke im Bestand
 # braucht ~1,2 s, das ist Faktor ~250. Ein gesunder Test kann diese Grenze auch

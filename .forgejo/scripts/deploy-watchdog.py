@@ -571,6 +571,10 @@ def text_bauen(befunde, tip, frontend, schwelle_h, root, token, ursache=None):
                   "hängender Bau-Lock (`/root/.aregoland-build.lock`), ein Lauf, der "
                   "unterwegs gestorben ist (ein Server-Neustart nimmt den "
                   "Job-Container mit), oder gar kein Lauf angelegt.")
+    zeilen.append("   Den Bau-Lock prüft nur `flock -n 9 9>/root/.aregoland-build.lock`: "
+                  "gelingt der Griff, ist er frei — egal wie alt die Lock-Datei ist "
+                  "und was in `/root/.aregoland-build.owner` steht. Die Lock-Datei nie "
+                  "löschen: der Inode ist der Lock, ohne ihn laufen zwei Bauten zugleich.")
     zeilen.append("2. Ursache beheben und ausliefern lassen — Push auf `main` oder "
                   "`deploy.yml` von Hand auslösen.")
     zeilen.append("3. Erst schließen, wenn der ausgelieferte Stand die Spitze ist.")
