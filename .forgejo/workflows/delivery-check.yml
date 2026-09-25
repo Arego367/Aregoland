@@ -42,7 +42,7 @@ concurrency:
 jobs:
   abgleich:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       # Die Skripte SIND der Job, und der oeffentliche Schluessel steht in der
       # Einstellung der Huelle (eine Stelle, A22). Faellt der Checkout aus,

@@ -55,11 +55,18 @@ melden = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(melden)
 
 TITEL = "[Delivery-Failure] What is delivered is not what we built"
+TITEL_STUMM = "[Delivery-Failure] An address did not answer the delivery check"
 TAURI_CONF = os.path.join(WURZEL, "desktop", "src-tauri", "tauri.conf.json")
 TIMEOUT_S = 60
 FRISCH_S = 3600          # so lange nach dem Bau laeuft jeder Lauf als Stufe 2
 DEPLOY_FENSTER_S = 3 * 3600
 ZEIT_SPIEL_S = 2          # Sekunden-Aufloesung von Last-Modified
+# Keine Antwort mitten im Lauf ist meist ein Neustart der Maschine (Fehler #161:
+# der App-Server startete 02:18 UTC neu, eine einzige Datei blieb stumm und kam
+# als „ausgeliefert wird nicht, was wir gebaut haben"). So lange wird gewartet,
+# dann das Ziel einmal ganz neu geprueft; bleibt es stumm, heisst der Befund
+# „unerreichbar" — nie „veraendert", und nie still in Ordnung (S10).
+WARTE_STUMM_S = 120
 
 # Wohin geschaut wird — jede Adresse, ueber die ein Bau-Ordner ausgeliefert
 # wird, mit ihrem EIGENEN nginx-Block (1396s): der Abgleich laeuft ja gerade
@@ -285,8 +292,10 @@ def _ist_html(kopf, leib=b""):
 def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
     """{"befunde": [(schluessel, text)], "fehlt_liste": bool, "info": str, "liste_roh": bytes,
         "frisch": bool}"""
-    erg = {"befunde": [], "fehlt_liste": False, "info": "", "liste_roh": b"", "frisch": False}
+    erg = {"befunde": [], "fehlt_liste": False, "info": "", "liste_roh": b"", "frisch": False,
+           "unerreichbar": False}
     n = ziel["name"]
+    stumm = []
 
     def befund(schluessel_, text):
         erg["befunde"].append(("%s:%s" % (n, schluessel_), "**%s** (`%s`): %s" % (
@@ -305,6 +314,7 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
                "`/etc/nginx/.htpasswd-dev`?")
         return erg
     if st is None:
+        erg["unerreichbar"] = True
         befund("unerreichbar", "no answer at all — not checkable. No answer is a no.")
         return erg
     if st != 200 or _ist_html(kopf, liste) or st_sig != 200 or not sig:
@@ -363,7 +373,9 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
         voll = (stufe == 2 and not NUR_KOPF.match(pfad)) or pfad.endswith(".html")
         if voll:
             st_d, kopf_d, leib = holen(ziel, pfad)
-            if st_d != 200:
+            if st_d is None:
+                stumm.append(pfad)
+            elif st_d != 200:
                 befund(pfad, "`%s` — HTTP %s instead of the file." % (pfad, st_d))
             elif hashlib.sha256(leib).hexdigest() != soll:
                 befund(pfad, "`%s` — something other than what was built is delivered "
@@ -371,7 +383,9 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
                            pfad, hashlib.sha256(leib).hexdigest()[:12], soll[:12]))
             continue
         st_d, kopf_d, _ = holen(ziel, pfad, "HEAD")
-        if st_d != 200:
+        if st_d is None:
+            stumm.append(pfad)
+        elif st_d != 200:
             befund(pfad, "`%s` — HTTP %s instead of the file." % (pfad, st_d))
         elif _ist_html(kopf_d) and not pfad.endswith((".html", ".htm")):
             befund(pfad, "`%s` — an HTML page comes instead of the file (is it missing on the "
@@ -381,6 +395,12 @@ def ziel_pruefen(ziel, stufe, schluessel, commit_bekannt):
             if zeit is not None and listen_zeit is not None and zeit > listen_zeit + ZEIT_SPIEL_S:
                 befund(pfad, "`%s` — changed after the build (%s, the list is from %s)." % (
                     pfad, _utc(zeit), _utc(listen_zeit)))
+
+    if stumm:
+        erg["unerreichbar"] = True
+        befund("unerreichbar", "no answer at all for %d file(s) during the run (`%s`%s) — "
+               "not checkable. No answer is a no." % (
+                   len(stumm), stumm[0], ", …" if len(stumm) > 1 else ""))
 
     # Hat die Liste waehrend des Laufs gewechselt, war mitten drin ein Deploy —
     # dann ist das Ergebnis nicht verwertbar. Der Aufrufer wiederholt.
@@ -444,9 +464,15 @@ def text_bauen(befunde, stufe, infos):
               "held it against the list `SHA256SUMS` signed on the build server." % stufe,
               ""]
     zeilen += ["* " + t for _, t in befunde]
-    zeilen += ["", "Measured: " + "; ".join(infos) + "." if infos else "",
-               "",
-               "**What to do:** unless a deploy has just swung in, someone changed something "
+    zeilen += ["", "Measured: " + "; ".join(infos) + "." if infos else "", ""]
+    if all(k.endswith(":unerreichbar") for k, _ in befunde):
+        zeilen += ["**What to do:** the address gave no answer at all, twice, %d s apart — "
+                   "nothing is proven, neither changed nor in order. First look whether the "
+                   "app server was restarting or down at that time (`last -x reboot`, "
+                   "`journalctl -u nginx`). If it was up and answering, something between "
+                   "the runner and the address swallowed the requests — find out what." % WARTE_STUMM_S]
+        return "\n".join(zeilen)
+    zeilen += ["**What to do:** unless a deploy has just swung in, someone changed something "
                "about the delivery on the app server — a file in `dist-*/` or nginx "
                "(`/etc/nginx/conf.d/`, `sub_filter`). Find out what, and by whom. Even if it "
                "turns out harmless: record it here, do not wipe it away silently.",
@@ -487,14 +513,22 @@ def main():
     befunde, infos, ohne_urteil = [], [], []
     for ziel in ziele:
         z_stufe = stufe
-        for versuch in range(2):
+        gewartet = False
+        for versuch in range(3):
             erg = ziel_pruefen(ziel, z_stufe, schluessel, bekannt)
             if erg["frisch"] and z_stufe == 1 and wunsch == "auto":
                 z_stufe = 2  # in der ersten Stunde nach einem Bau immer voll
                 erg = ziel_pruefen(ziel, z_stufe, schluessel, bekannt)
-            if not erg.get("gewechselt"):
-                break
-            print("[check] %s: the list changed during the run — once more." % ziel["name"])
+            if erg.get("gewechselt"):
+                print("[check] %s: the list changed during the run — once more." % ziel["name"])
+                continue
+            if erg.get("unerreichbar") and not gewartet:
+                print("[check] %s: no answer during the run — waiting %d s, then once more." % (
+                    ziel["name"], WARTE_STUMM_S))
+                time.sleep(WARTE_STUMM_S)
+                gewartet = True
+                continue
+            break
         if erg["fehlt_liste"] and root and deploy_unterwegs(root, token):
             print("[check] %s: no list, but a deploy is under way — no verdict." % ziel["name"])
             ohne_urteil.append(ziel["name"])
@@ -515,8 +549,10 @@ def main():
         print("[check] DIFFERENCE: %s" % t)
     kennung = "delivery " + hashlib.sha1(
         "\n".join(sorted(k for k, _ in befunde)).encode("utf-8")).hexdigest()[:16]
+    nur_stumm = all(k.endswith(":unerreichbar") for k, _ in befunde)
     with open(ziel_pfad, "w", encoding="utf-8") as f:
-        json.dump({"title": TITEL, "body": text_bauen(befunde, stufe, infos), "kennung": kennung},
+        json.dump({"title": TITEL_STUMM if nur_stumm else TITEL,
+                   "body": text_bauen(befunde, stufe, infos), "kennung": kennung},
                   f, ensure_ascii=False)
     print("[check] REPORT written to %s" % ziel_pfad)
     return 0

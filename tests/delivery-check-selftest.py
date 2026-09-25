@@ -272,6 +272,60 @@ pruefe("Mutant im nginx-Block von dev. (Einschub, keine Datei geaendert) → gem
 DEV.update(zugang=None, einschub=None)
 ZIEL["auth"] = None
 
+# ── Keine Antwort mitten im Lauf (Fehler #161: Neustart des App-Servers) ──────
+# Eine stumme Datei ist „unerreichbar", nie „veraendert" — und nie still gut.
+echt_holen = w.holen
+STUMM = {"pfade": set(), "rest": 0}
+
+
+def holen_mit_loch(ziel, pfad, methode="GET"):
+    if pfad in STUMM["pfade"] and STUMM["rest"] > 0:
+        STUMM["rest"] -= 1
+        return None, {}, b""
+    return echt_holen(ziel, pfad, methode)
+
+
+w.holen = holen_mit_loch
+bauen()
+for stufe in (1, 2):
+    STUMM.update(pfade={"assets/main-a.js"}, rest=99)
+    erg, b = lauf(stufe)
+    pruefe("stumme Datei, Stufe %d → unerreichbar, nicht als Aenderung" % stufe,
+           b == ["app:unerreichbar"] and erg["unerreichbar"])
+text = w.text_bauen(erg["befunde"], 2, [])
+pruefe("… und der Text schickt zum Neustart, nicht zur Manipulation",
+       "no answer at all" in text and "someone changed" not in text)
+pruefe("… aber eine echte Aenderung daneben behaelt den Manipulations-Text",
+       "someone changed" in w.text_bauen(erg["befunde"] + [("app:x", "x")], 2, []))
+STUMM["pfade"] = {"SHA256SUMS"}
+STUMM["rest"] = 99
+erg, b = lauf(1)
+pruefe("stumme Liste → unerreichbar", b == ["app:unerreichbar"] and erg["unerreichbar"])
+
+# main(): einmal warten und neu pruefen — eine Luecke (Neustart) meldet nichts,
+# ein Ziel, das stumm BLEIBT, meldet „unerreichbar" unter eigenem Titel.
+echte_ziele, w.ZIELE = w.ZIELE, [dict(ZIEL)]
+echter_schluessel, w.schluessel_lesen = w.schluessel_lesen, lambda: SCHLUESSEL
+w.WARTE_STUMM_S = 0
+os.environ.pop("REPO_API", None)
+aus = os.path.join(DIST + "-issue.json")
+for rest, soll in ((1, None), (99, w.TITEL_STUMM)):
+    STUMM.update(pfade={"assets/main-a.js"}, rest=rest)
+    if os.path.exists(aus):
+        os.remove(aus)
+    sys.argv = ["x", aus, "--stufe", "2"]
+    w.main()
+    titel = None
+    if os.path.exists(aus):
+        import json
+        titel = json.load(open(aus, encoding="utf-8"))["title"]
+    pruefe("main: %s → %s" % ("kurze Luecke" if rest == 1 else "bleibt stumm",
+                               "keine Meldung" if soll is None else "Meldung „unerreichbar“"),
+           titel == soll)
+if os.path.exists(aus):
+    os.remove(aus)
+w.ZIELE, w.schluessel_lesen, w.holen = echte_ziele, echter_schluessel, echt_holen
+
 pruefe("die echten Ziele: dev.aregoland.eu steht darin und braucht Zugang",
        any(z["basis"] == "https://dev.aregoland.eu" and z["auth"] is True for z in w.ZIELE))
 

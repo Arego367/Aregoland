@@ -206,7 +206,7 @@ SCRIPTS = {
         functions=("urteilen", "text_bauen"), constants=("TITEL",)),
     ".forgejo/scripts/delivery-check.py": dict(
         functions=("ziel_pruefen", "minisign_pruefen", "text_bauen", "main"),
-        constants=("TITEL",)),
+        constants=("TITEL", "TITEL_STUMM")),
 }
 SHELL = ("deploy/backup-waechter.sh",)
 
