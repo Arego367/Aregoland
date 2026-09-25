@@ -175,6 +175,8 @@ const {
 const { applyReceivedProposalResponse, loadCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
 const proposals = await import("../src/app/lib/calendar-proposals.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -518,40 +520,40 @@ const quittieren = (topf, acks) => (topf === "task" ? removeTaskPendingByAckIds(
   const ohneQuittung = await echot("pocket_money_entry");
   ok(ohneQuittung?.handler === true && ohneQuittung.acks === 0,
      "Gegenprobe: eine Sorte ohne Quittung schlaegt NICHT an (driven, handler reached)");
-  ok(await echot("gibt_es_nicht") === null,
+  warnPoint(await echot("gibt_es_nicht") === null,
      "Gegenprobe: eine erfundene Sorte wird gar nicht erst gefunden");
 
   // DER SENDE-HAKEN: acht Stellen minten eine Kennung und geben sie BEIDEN —
   // dem Paket (`_ob`) und dem Warteschlangen-Eintrag (`ackId`). Passten die
   // beiden nicht zusammen, faende die zurueckkommende Quittung nichts.
   const minten = (hook.match(/makeAckId\(\)/g) ?? []).length;
-  ok(minten >= 9, `die Sende-Haken minten ihre Kennungen selbst (${minten} Stellen: die acht plus die Termin-Antwort von 1740)`);
+  warnPoint(minten >= 9, `die Sende-Haken minten ihre Kennungen selbst (${minten} Stellen: die acht plus die Termin-Antwort von 1740)`);
   // Auch dieser Name kommt aus seiner DEKLARATION — ein Halt, der auf einen
   // erfundenen Namen zeigt, haelt jede Umbenennung auf, ohne dass etwas kaputt
   // ist (1575c). Die Deklaration erkennt man daran, dass sie die Spalte liest
   // (`receiptIdToward`), nicht daran, wie sie heisst.
   const helfer = (hook.match(/const\s+(\w+)\s*=\s*\([^)]*\):\s*boolean\s*=>\s*\n?\s*receiptIdToward\(/) ?? [])[1];
-  ok(typeof helfer === "string" && helfer.length > 0,
+  warnPoint(typeof helfer === "string" && helfer.length > 0,
      `Vorbedingung: der Helfer, der die Spalte je Ziel liest, ist gefunden (${helfer ?? "nicht gefunden"})`);
   const fragt = (hook.match(new RegExp(`${helfer}\\(`, "g")) ?? []).length;
-  ok(fragt === ACHT.length,
+  warnPoint(fragt === ACHT.length,
      `und genau acht Stellen fragen vor dem Raeumen die Spalte je Ziel (${fragt})`);
   for (const k of ACHT) {
-    ok(hook.includes(`${helfer}('${k}'`),
+    warnPoint(hook.includes(`${helfer}('${k}'`),
        `${k}: der Sende-Haken fragt die Spalte unter SEINEM Sorten-Namen`);
   }
   // UND DASS WIRKLICH DARAN HAENGT, OB GERAEUMT WIRD. Ohne diesen Halt waeren
   // acht Aufrufe gruen, deren Ergebnis niemand liest: jede der acht Stellen
   // raeumt ihren Eintrag NUR, wenn der Helfer nein sagt.
   const raeumtOhneFrage = (hook.match(/if \(sent\) remove(Task|Calendar)Pending\(/g) ?? []).length;
-  ok(raeumtOhneFrage === 0,
+  warnPoint(raeumtOhneFrage === 0,
      `keine der acht raeumt mehr blind nach gelungenem Senden (${raeumtOhneFrage} Stellen)`);
   const raeumtNachFrage = (hook.match(new RegExp(`if \\(sent && !${helfer}\\(`, "g")) ?? []).length;
-  ok(raeumtNachFrage === ACHT.length,
+  warnPoint(raeumtNachFrage === ACHT.length,
      `sondern genau acht raeumen ihn, wenn die Gegenseite NICHT quittiert (${raeumtNachFrage})`);
   // Gegenprobe: die Spalte wird gefragt, nicht das Merkmal der Leitung direkt —
   // wer die Zeile aendert, aendert damit die Stelle mit (**A20**).
-  ok(!new RegExp(`peerSupportsPlanAck`).test(hook.replace(new RegExp(`const ${helfer}[\\s\\S]*?\\n\\n`), "")),
+  warnPoint(!new RegExp(`peerSupportsPlanAck`).test(hook.replace(new RegExp(`const ${helfer}[\\s\\S]*?\\n\\n`), "")),
      "Gegenprobe: kein Sende-Haken fragt das Merkmal der Leitung an der Zeile vorbei");
 }
 

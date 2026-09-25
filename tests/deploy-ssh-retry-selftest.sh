@@ -47,6 +47,12 @@ trap 'rm -rf "$ARBEIT"' EXIT
 fehler=0
 ok()   { echo "   ✓ $1"; }
 nein() { echo "   ✗ $1" >&2; fehler=$((fehler + 1)); }
+# 2457f: the two points that only compare workflow TEXT (all dssh copies alike,
+# no direct ssh call left) report through warn_point and do not stop; the
+# behaviour points — the helper driven against a fake ssh — do.
+# shellcheck source=tests/gate-warn-point.bash
+WARN_POINT_FILE=tests/deploy-ssh-retry-selftest.sh
+source "$(dirname "$0")/gate-warn-point.bash"
 
 echo "── Deploy-SSH-Hilfe (dssh) ──────────────────────────────────────────"
 
@@ -93,7 +99,13 @@ for workflow in workflows:
 vorlage = bloecke[0][1]
 abweichend = [ort for ort, rumpf in bloecke if rumpf != vorlage]
 if abweichend:
-    sys.exit(f"dssh-Kopien NICHT gleich — weichen von {bloecke[0][0]} ab: " + ", ".join(abweichend))
+    # 2457f: a text comparison — it warns; the copy driven below is the first.
+    import os
+    punkt = f"dssh-Kopien NICHT gleich — weichen von {bloecke[0][0]} ab: " + ", ".join(abweichend)
+    print(f"  WARN-POINT: {punkt}")
+    if os.environ.get("GATE_WARNPUNKTE"):
+        with open(os.environ["GATE_WARNPUNKTE"], "a") as f:
+            f.write("tests/deploy-ssh-retry-selftest.sh\t" + punkt.replace("\t", " ").replace("\n", " ") + "\n")
 bloecke = [rumpf for _, rumpf in bloecke]
 
 if not bloecke[0].startswith("#!/bin/bash"):
@@ -210,8 +222,7 @@ FEHLVERSUCHE=3 SSH_MELDUNG="$VOR_ANMELDUNG" FERN_AUSGANG=0 DSSH_TRIES=1 \
 # einzige erlaubte Stelle ist die Hilfe selbst (`-i "$HOME/.ssh/deploy_key"`).
 direkt=$(grep -nE '(^|[^d])ssh .*(-i ~/\.ssh/deploy_key|\$SSH_OPTS)|SSH_OPTS=' "${WORKFLOWS[@]}" || true)
 if [ -n "$direkt" ]; then
-  nein "Ein Workflow ruft ssh direkt statt ueber dssh:"
-  echo "$direkt" >&2
+  warn_point "Ein Workflow ruft ssh direkt statt ueber dssh: $(awk 'NR<=3' <<< "$direkt" | tr '\n' ' ')"
 else
   ok "keine direkte ssh-Aufrufstelle mehr in ${#WORKFLOWS[@]} Workflows"
 fi

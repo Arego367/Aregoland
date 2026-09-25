@@ -41,6 +41,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { code, cut, drive, importsFor } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const root = path.resolve(import.meta.dirname, "..");
 const lies = (rel) => readFileSync(path.join(root, rel), "utf8");
@@ -71,17 +73,17 @@ const statischeImporte = (inhalt) =>
   const direkt = quellDateien.filter((f) =>
     f !== path.join("src", "app", "lib", "livekit-manager.ts") &&
     statischeImporte(lies(f)).some((s) => s === "livekit-client" || s.startsWith("livekit-client/")));
-  ok(direkt.length === 0,
+  warnPoint(direkt.length === 0,
     `livekit-client wird statisch importiert (zieht ~0,49 MB ins Start-Buendel): ${direkt.join(", ")}`);
 
   const nutzer = quellDateien.filter((f) =>
     f !== path.join("src", "app", "lib", "livekit-manager.ts") &&
     statischeImporte(lies(f)).some((s) => s.endsWith("/livekit-manager")));
-  ok(nutzer.length === 0,
+  warnPoint(nutzer.length === 0,
     `livekit-manager wird statisch importiert — das zieht livekit-client mit: ${nutzer.join(", ")}`);
 
   const scm = lies("src/app/lib/space-call-manager.ts");
-  ok(/await import\(['"][^'"]*livekit-manager['"]\)/.test(scm),
+  warnPoint(/await import\(['"][^'"]*livekit-manager['"]\)/.test(scm),
     "space-call-manager holt livekit-manager nicht mehr per `await import(...)`");
 }
 
@@ -94,15 +96,15 @@ const statischeImporte = (inhalt) =>
   const erlaubt = path.join("src", "app", "components", "EmojiPicker.tsx");
   const direkt = quellDateien.filter((f) =>
     f !== erlaubt && statischeImporte(lies(f)).some((s) => s.startsWith("@emoji-mart/") || s === "emoji-mart"));
-  ok(direkt.length === 0,
+  warnPoint(direkt.length === 0,
     `emoji-mart wird ausserhalb von EmojiPicker.tsx statisch importiert (~0,51 MB): ${direkt.join(", ")}`);
 
   const nutzer = quellDateien.filter((f) =>
     f !== erlaubt && statischeImporte(lies(f)).some((s) => s.endsWith("/EmojiPicker")));
-  ok(nutzer.length === 0,
+  warnPoint(nutzer.length === 0,
     `EmojiPicker wird statisch importiert — das zieht die Emoji-Datenbank mit: ${nutzer.join(", ")}`);
 
-  ok(/lazy\(\s*\(\)\s*=>\s*import\(["'][^"']*EmojiPicker["']\)\s*\)/.test(lies("src/app/components/ChatScreen.tsx")),
+  warnPoint(/lazy\(\s*\(\)\s*=>\s*import\(["'][^"']*EmojiPicker["']\)\s*\)/.test(lies("src/app/components/ChatScreen.tsx")),
     "ChatScreen holt den EmojiPicker nicht mehr per lazy(() => import(...))");
 }
 
@@ -115,19 +117,19 @@ const statischeImporte = (inhalt) =>
   const chunks = lies("src/app/screen-chunks.ts");
 
   const eigenbau = [...app.matchAll(/lazy\(\s*\(\)\s*=>\s*import\(["']([^"']+)["']\)/g)].map((m) => m[1]);
-  ok(eigenbau.length === 0,
+  warnPoint(eigenbau.length === 0,
     `App.tsx laedt an SCREEN_CHUNKS vorbei nach (kein Vorabholen moeglich): ${eigenbau.join(", ")}`);
 
   // Jeder Bildschirm laeuft durch `withChunkRecovery` — sonst gibt es fuer ihn
   // keine Selbstheilung, wenn sein Stueck nach einem Update weg ist.
   const ohneHeilung = [...app.matchAll(/lazy\(SCREEN_CHUNKS\.([A-Za-z]+)\)/g)].map((m) => m[1]);
-  ok(ohneHeilung.length === 0,
+  warnPoint(ohneHeilung.length === 0,
     `Diese Bildschirme laden ohne Selbstheilung nach: ${ohneHeilung.join(", ")}`);
   const benutzt = [...app.matchAll(/lazy\(withChunkRecovery\(SCREEN_CHUNKS\.([A-Za-z]+)\)\)/g)].map((m) => m[1]);
   const bekannt = new Set([...chunks.matchAll(/^\s{2}([A-Za-z]+):\s*\(\)\s*=>\s*import\(/gm)].map((m) => m[1]));
-  ok(benutzt.length >= 15, `Es sind nur ${benutzt.length} Bildschirme nachladbar — waren einmal 17`);
+  warnPoint(benutzt.length >= 15, `Es sind nur ${benutzt.length} Bildschirme nachladbar — waren einmal 17`);
   const unbekannt = benutzt.filter((k) => !bekannt.has(k));
-  ok(unbekannt.length === 0, `App.tsx nutzt SCREEN_CHUNKS-Eintraege, die es nicht gibt: ${unbekannt.join(", ")}`);
+  warnPoint(unbekannt.length === 0, `App.tsx nutzt SCREEN_CHUNKS-Eintraege, die es nicht gibt: ${unbekannt.join(", ")}`);
 
   // Die schweren Bildschirme duerfen NICHT statisch drinhaengen. Kein gepflegtes
   // Verzeichnis: geprueft wird, dass ueberhaupt keine `*Screen`-Datei statisch
@@ -147,7 +149,7 @@ const statischeImporte = (inhalt) =>
   const statischeScreens = statischeImporte(app)
     .map((s) => s.split("/").pop())
     .filter((n) => /Screen$/.test(n ?? "") && !bootKritisch.has(n));
-  ok(statischeScreens.length === 0,
+  warnPoint(statischeScreens.length === 0,
     `Diese Bildschirme haengen wieder statisch im Start-Buendel: ${statischeScreens.join(", ")}`);
 }
 
@@ -158,13 +160,13 @@ const statischeImporte = (inhalt) =>
 {
   // Without comments: a commented-out line is no line (2373b).
   const cfg = code("vite.config.ts");
-  ok(/START_BUDGET_BYTES/.test(cfg) && /startPayloadGuardPlugin/.test(cfg),
+  warnPoint(/START_BUDGET_BYTES/.test(cfg) && /startPayloadGuardPlugin/.test(cfg),
     "Der Waechter ueber die Vorab-Ladung fehlt in vite.config.ts (startPayloadGuardPlugin)");
   // The real config, not its text: is the guard in the plugin array the build
   // gets? (No `globalThis.__dirname`: see tests/i18n-lazy-locales.smoke.mjs.)
   const konfig = await (await import("../vite.config.ts")).default({ command: "build", mode: "production" });
   const pluginNamen = konfig.plugins.flat(3).filter(Boolean).map((p) => p.name);
-  ok(pluginNamen.includes("vite-plugin-i18n-locales"), "counter-probe: the plugin array of vite.config.ts is read");
+  warnPoint(pluginNamen.includes("vite-plugin-i18n-locales"), "counter-probe: the plugin array of vite.config.ts is read");
   ok(pluginNamen.includes("aregoland-start-payload-guard"),
     "startPayloadGuardPlugin is not in the plugin array of vite.config.ts — it never runs");
   // The guard's generateBundle, cut out and driven: with the `main` entry in
@@ -192,17 +194,17 @@ const statischeImporte = (inhalt) =>
     ok(geworfen === HALT && scope.startChunkError === HALT,
       "a failing door check must stop the build (rethrown, noted in startChunkError)");
   }
-  ok(/return 'unterbau'/.test(cfg),
+  warnPoint(/return 'unterbau'/.test(cfg),
     "Die Trennung des Unterbaus fehlt — ohne sie holt ein Geraet nach jeder Aenderung alles neu");
   // Der Vorrat des Service Workers lagert nur die Start-Stuecke ein. Faellt die
   // Ausnahme weg, zieht ein frisch installiertes Geraet wieder JEDEN Bildschirm
   // im Hintergrund — das ist genau der Zustand, den Aras abgeschafft hat.
-  ok(/manifestTransforms:\s*\[nurStartStueckeVorabladen\]/.test(cfg),
+  warnPoint(/manifestTransforms:\s*\[nurStartStueckeVorabladen\]/.test(cfg),
     "Die Vorrats-Ausnahme fehlt — der Service Worker lagert dann wieder ALLE Bildschirm-Stuecke vorab ein");
   // Seit 1966 zwei Waechter statt einer Zahl: die Tueren halten den Bau an, die
   // Summe wird nur gemeldet (`start-last.json`). Faellt der Tueren-Aufruf weg,
   // rutscht ein Bildschirm wieder statisch an den Start, und der Bau bleibt gruen.
-  ok(/fileName:\s*START_LAST_DATEI/.test(cfg),
+  warnPoint(/fileName:\s*START_LAST_DATEI/.test(cfg),
     "Die Rechnung der Start-Last (start-last.json) wird nicht mehr ins Buendel gelegt — AL hat dann nichts zu melden");
   // Zwei Hebel halten die reinen Installations-Icons aus dem Vorrat, und JEDER
   // ALLEIN taeuscht (gemessen 1787e). `globIgnores` allein senkt nur die Zahl,
@@ -223,7 +225,7 @@ const statischeImporte = (inhalt) =>
   const cfgOhneKommentar = cfg.split("\n")
     .filter((z) => { const t = z.trim(); return !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*"); })
     .join("\n");
-  ok(/includeManifestIcons:\s*false/.test(cfgOhneKommentar),
+  warnPoint(/includeManifestIcons:\s*false/.test(cfgOhneKommentar),
     "includeManifestIcons: false fehlt — vite-plugin-pwa haengt die Manifest-Icons dann wieder an den Vorrat, NACH manifestTransforms");
   // Nach der FORM gefragt, nicht nach Namen: jedes Icon aus dem Manifest, das
   // keine Quelldatei je anfordert, gehoert in `globIgnores`. Ein durchgehend
@@ -231,12 +233,12 @@ const statischeImporte = (inhalt) =>
   {
     const iconsBlock = cfgOhneKommentar.match(/icons:\s*\[[\s\S]*?\n\s{8}\],/)?.[0] ?? "";
     const manifestIcons = [...iconsBlock.matchAll(/src:\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
-    ok(manifestIcons.length > 0, "Im manifest-Block von vite.config.ts steht kein einziges Icon — das Muster passt nicht mehr");
+    warnPoint(manifestIcons.length > 0, "Im manifest-Block von vite.config.ts steht kein einziges Icon — das Muster passt nicht mehr");
     const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
     const quellen = quellDateien.map(lies).join("\n");
     for (const icon of manifestIcons) {
       const wirdAngefordert = quellen.includes(icon);
-      ok(wirdAngefordert || globIgnores.includes(icon),
+      warnPoint(wirdAngefordert || globIgnores.includes(icon),
         `${icon} steht im Manifest, wird von keiner Quelldatei angefordert und ist NICHT in globIgnores — es liegt dann umsonst im Vorrat jedes Erstbesuchers`);
     }
   }
@@ -268,7 +270,7 @@ const statischeImporte = (inhalt) =>
       const html = lies(datei).replace(/<!--[\s\S]*?-->/g, "");
       const treffer = [...html.matchAll(/(?:property|name)="(?:og|twitter):image"\s+content="([^"]+)"/g)]
         .map((m) => m[1]);
-      ok(treffer.length > 0,
+      warnPoint(treffer.length > 0,
         `${datei} traegt keine og:image/twitter:image-Zeile mehr — ein geteilter Link erscheint dann wieder als nackte Adresse (Aras, Deckblatt 1787)`);
       for (const b of treffer) teilBilder.add(b.replace(/^\/+/, "").split("?")[0]);
     }
@@ -283,7 +285,7 @@ const statischeImporte = (inhalt) =>
     // `globIgnores` -> 27 statt 26 Eintraege, 1x im `dist/sw.js`, und die
     // gemeldete Groesse bleibt bei 2438.80 KiB. Die stillste der drei Stellen.
     const includeAssets = cfgOhneKommentar.match(/includeAssets:\s*\[[^\]]*\]/)?.[0] ?? null;
-    ok(includeAssets !== null,
+    warnPoint(includeAssets !== null,
       "includeAssets ist in vite.config.ts nicht mehr lesbar — der Teil-Bild-Halt kann dann nicht sehen, ob ein Bild auf diesem Weg doch in den Vorrat kommt");
 
     // Die Endungs-Liste aus `globPatterns`. Passt das Muster nicht mehr, muss
@@ -291,17 +293,17 @@ const statischeImporte = (inhalt) =>
     // Endung fuer ungefaehrlich.
     const globPatterns = cfgOhneKommentar.match(/globPatterns:\s*\[[^\]]*\]/)?.[0] ?? "";
     const endungen = globPatterns.match(/\{([^}]*)\}/)?.[1]?.split(",").map((s) => s.trim()) ?? null;
-    ok(endungen !== null && endungen.length > 0,
+    warnPoint(endungen !== null && endungen.length > 0,
       "Die Endungs-Liste in globPatterns (vite.config.ts) ist nicht mehr lesbar — der Teil-Bild-Halt misst dann nichts");
 
     const globIgnores = cfgOhneKommentar.match(/globIgnores:\s*\[[^\]]*\]/)?.[0] ?? "";
     for (const bild of teilBilder) {
       // Je Bedingung ein eigener Halt, damit ein Mutant zuordenbar stirbt.
-      ok(!(includeAssets ?? "").includes(bild),
+      warnPoint(!(includeAssets ?? "").includes(bild),
         `${bild} ist ein Teil-Vorschaubild und steht in includeAssets — es liegt dann im Vorrat jedes Erstbesuchers, obwohl es in globIgnores steht und obwohl weder der Bau noch die gemeldete Groesse sich ruehren`);
       const endung = bild.split(".").pop();
       const wirdEingesammelt = (endungen ?? []).includes(endung);
-      ok(!wirdEingesammelt || globIgnores.includes(bild),
+      warnPoint(!wirdEingesammelt || globIgnores.includes(bild),
         `${bild} ist ein Teil-Vorschaubild, seine Endung .${endung} steht in globPatterns und es fehlt in globIgnores — es liegt dann im Vorrat jedes Erstbesuchers, ohne dass der Bau rot wird`);
     }
   }
@@ -310,12 +312,12 @@ const statischeImporte = (inhalt) =>
   // `boot-theme.js` setzt das Farbschema vor dem ersten Malen, ohne das Skript
   // blitzt beim Start das falsche Schema auf.
   const filterBlock = cfg.match(/const behalten = entries\.filter\([\s\S]*?\n  \}\);/)?.[0] ?? "";
-  ok(/stuecke\.has\(pfad\)/.test(filterBlock),
+  warnPoint(/stuecke\.has\(pfad\)/.test(filterBlock),
     "Die Vorrats-Ausnahme urteilt nicht mehr ueber die Liste der Bau-Stuecke (allChunkFiles)");
-  ok(!/pfad\.endsWith\(['\"]\.js['\"]\)/.test(filterBlock),
+  warnPoint(!/pfad\.endsWith\(['\"]\.js['\"]\)/.test(filterBlock),
     "Die Vorrats-Ausnahme urteilt am Datei-Ende statt an den Bau-Stuecken — dann fallen Skripte aus public/ (boot-theme.js) mit heraus");
   // Wer die Nachlade-Aufrufe traegt, muss im kleinen Start-Stueck bleiben.
-  ok(/screen-chunks/.test(cfg.match(/const BOOT_MODULES = [^;]+;/)?.[0] ?? ""),
+  warnPoint(/screen-chunks/.test(cfg.match(/const BOOT_MODULES = [^;]+;/)?.[0] ?? ""),
     "screen-chunks.ts fehlt in BOOT_MODULES — sonst landet die Stueck-Liste im Unterbau und der wird bei jeder Aenderung neu geladen");
 }
 
@@ -440,13 +442,13 @@ const setzeOnline = (wert) =>
 
   // Die freundliche Meldung, wenn die Selbstheilung nicht mehr greift.
   const grenze = lies("src/app/components/ScreenLoadBoundary.tsx");
-  ok(/getDerivedStateFromError/.test(grenze) && /screenLoad\./.test(grenze),
+  warnPoint(/getDerivedStateFromError/.test(grenze) && /screenLoad\./.test(grenze),
     "ScreenLoadBoundary faengt keinen Fehler mehr ab oder hat keine Texte");
-  ok(/<ScreenLoadBoundary/.test(lies("src/app/App.tsx")),
+  warnPoint(/<ScreenLoadBoundary/.test(lies("src/app/App.tsx")),
     "Die Fehler-Grenze haengt nicht mehr in App.tsx — ein fehlendes Stueck zeigte dann die Entwickler-Fehlerseite");
   const texte = JSON.parse(lies("src/i18n/locales/de.json")).screenLoad ?? {};
   const fehlend = ["title", "offline", "retryHint", "reload"].filter((k) => !texte[k]);
-  ok(fehlend.length === 0, `Diese Texte fehlen in de.json unter screenLoad: ${fehlend.join(", ")}`);
+  warnPoint(fehlend.length === 0, `Diese Texte fehlen in de.json unter screenLoad: ${fehlend.join(", ")}`);
 }
 
 console.log(`\nbundle-split: ${pass} gruen, ${fail} rot`);

@@ -78,6 +78,8 @@ import { webcrypto } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -374,7 +376,7 @@ const TAG = 24 * 60 * 60 * 1000;
     const text = readFileSync(resolve(LIB, f), "utf8");
     for (const m of text.matchAll(/export function (set\w*Deadlines)\s*\(/g)) setzer.set(m[1], f);
   }
-  ok(setzer.size >= 3, `Vorbedingung: die Warteschlangen melden sich (${[...setzer.keys()].join(", ")})`);
+  warnPoint(setzer.size >= 3, `Vorbedingung: die Warteschlangen melden sich (${[...setzer.keys()].join(", ")})`);
 
   const neinText = readFileSync(resolve(LIB, "delivery-refusal.ts"), "utf8");
   // Abgedeckt ist, was das Nein selbst ruft — und was eine so gerufene Datei
@@ -391,7 +393,7 @@ const TAG = 24 * 60 * 60 * 1000;
     }
   }
   const vergessen = [...setzer.keys()].filter((n) => !abgedeckt.has(n));
-  ok(vergessen.length === 0,
+  warnPoint(vergessen.length === 0,
      `jede Warteschlange haengt am Nein — keine vergessen (${vergessen.join(", ") || "keine"})`);
 }
 
@@ -486,30 +488,30 @@ const TAG = 24 * 60 * 60 * 1000;
   // Umbenennung rot, ohne dass etwas kaputt waere.
   const mitgliedsZweige = [...flush.matchAll(/!members\.some\(\(m\) => m\.deviceId === \w+\)\) \{([\s\S]{0,900}?)continue;/g)]
     .map((m) => m[1]);
-  ok(mitgliedsZweige.length === 2,
+  warnPoint(mitgliedsZweige.length === 2,
      `Vorbedingung: beide Mitglieds-Pruefungen sind gefunden (Text und Datei, ${mitgliedsZweige.length})`);
-  ok(mitgliedsZweige.every((z) => !/\.push\(/.test(z)),
+  warnPoint(mitgliedsZweige.every((z) => !/\.push\(/.test(z)),
      "ein ausgetretenes Mitglied fuellt KEINE Entfern-Liste mehr — aus dem Verschwinden eines Eintrags wuerde beim Absender ein „zugestellt“ (**P16**)");
-  ok(mitgliedsZweige.every((z) => /Trying\(/.test(z)),
+  warnPoint(mitgliedsZweige.every((z) => /Trying\(/.test(z)),
      "…es beendet stattdessen das Versuchen, wie die Sperre es tut");
 
   // Und die eigenen Bytes: beide `!source`-Zweige (Kreis und 1:1).
   const byteZweige = [...flush.matchAll(/if \(!source\) \{([\s\S]{0,600}?)continue;/g)].map((m) => m[1]);
-  ok(byteZweige.length === 2,
+  warnPoint(byteZweige.length === 2,
      `Vorbedingung: beide Bytes-weg-Zweige sind gefunden (${byteZweige.length})`);
-  ok(byteZweige.every((z) => !/\.push\(/.test(z)),
+  warnPoint(byteZweige.every((z) => !/\.push\(/.test(z)),
      "eine Datei ohne Bytes fliegt nicht mehr still weg");
-  ok(byteZweige.every((z) => /Trying\(/.test(z)),
+  warnPoint(byteZweige.every((z) => /Trying\(/.test(z)),
      "…sondern hoert auf zu versuchen und bleibt liegen");
 
   // Die Gegenprobe zu beidem: die Entfern-Listen, die es noch GIBT, sind die
   // eine, die bleiben darf — „gesendet = raus" gegen eine Gegenseite ohne
   // Quittung. Ohne diese Zeile hiesse „kein push" vielleicht nur, dass jemand
   // den ganzen Zweig geloescht hat.
-  ok(/removePendingMessages\(roomId, cappedRemove\)/.test(flush)
+  warnPoint(/removePendingMessages\(roomId, cappedRemove\)/.test(flush)
      && /removePendingFiles\(roomId, fileRemoveNow\)/.test(flush),
      "Gegenprobe: der eine Fall, der entfernen DARF, entfernt weiter");
-  ok(!/\bconst expired: string\[\]/.test(flush) && !/\bconst fileExpired: string\[\]/.test(flush),
+  warnPoint(!/\bconst expired: string\[\]/.test(flush) && !/\bconst fileExpired: string\[\]/.test(flush),
      "…und die zwei Verfalls-Listen gibt es gar nicht mehr");
 }
 
@@ -532,7 +534,7 @@ const TAG = 24 * 60 * 60 * 1000;
     }
   };
   sammeln(resolve(LIB, ".."));   // src/app — Haken, Bausteine, Bibliothek
-  ok(dateien.length > 100, `Vorbedingung: der Baum ist gelesen (${dateien.length} Dateien)`);
+  warnPoint(dateien.length > 100, `Vorbedingung: der Baum ist gelesen (${dateien.length} Dateien)`);
 
   // Die ABGELEITETE Seite: jede Aufrufstelle der zwei Wieder-Einreih-Funktionen.
   const stellen = [];
@@ -545,7 +547,7 @@ const TAG = 24 * 60 * 60 * 1000;
       stellen.push({ datei: f.slice(f.lastIndexOf("/app/") + 5), zeile: zeile.trim().slice(0, 70) });
     }
   }
-  ok(stellen.length >= 10, `Vorbedingung: die Aufrufstellen sind gefunden (${stellen.length})`);
+  warnPoint(stellen.length >= 10, `Vorbedingung: die Aufrufstellen sind gefunden (${stellen.length})`);
 
   // Die BENANNTE Seite, kurz und mit Grund. Nicht die Stellen sind aufgezaehlt,
   // sondern die zwei Sorten von Ort, an denen sie stehen duerfen.
@@ -558,7 +560,7 @@ const TAG = 24 * 60 * 60 * 1000;
     || st.datei === "lib/calendar-invitations.ts"
     || st.datei === "lib/task-invitations.ts";
   const fremd = stellen.filter((st) => !erlaubt(st));
-  ok(fremd.length === 0,
+  warnPoint(fremd.length === 0,
      `kein neuer Weg reiht wieder ein (${fremd.map((f) => `${f.datei}: ${f.zeile}`).join(" | ") || "keiner"})`);
 
   // Und die Gegenprobe, ohne die die Zeile darueber nichts hiesse: in den zwei
@@ -568,9 +570,9 @@ const TAG = 24 * 60 * 60 * 1000;
   for (const datei of ["calendar-invitations.ts", "task-invitations.ts"]) {
     const text = readFileSync(resolve(LIB, datei), "utf8");
     const umzug = text.slice(text.search(/export function migrateLegacy\w+Queue/));
-    ok(umzug.length > 0, `Vorbedingung: der Umzug in ${datei} ist gefunden`);
+    warnPoint(umzug.length > 0, `Vorbedingung: der Umzug in ${datei} ist gefunden`);
     const ausserhalb = text.slice(0, text.search(/export function migrateLegacy\w+Queue/));
-    ok(!/\n\s+add(Calendar|Task)Pending\s*\(/.test(ausserhalb),
+    warnPoint(!/\n\s+add(Calendar|Task)Pending\s*\(/.test(ausserhalb),
        `in ${datei} reiht nur der Umzug wieder ein — nicht der Nachsende-Lauf daneben`);
   }
 

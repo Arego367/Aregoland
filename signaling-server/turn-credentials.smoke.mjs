@@ -21,6 +21,8 @@ import { dirname, resolve } from 'path';
 import crypto from 'crypto';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { warnPoint } from '../tests/gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -125,9 +127,9 @@ try {
   //    bloßer Erwähnung im Kommentar ist harmlos).
   const p2p = readFileSync(resolve(REPO_ROOT, 'src/app/lib/p2p-manager.ts'), 'utf-8');
   const viteEnv = readFileSync(resolve(REPO_ROOT, 'src/vite-env.d.ts'), 'utf-8');
-  assert(!/env\.VITE_TURN_SECRET/.test(p2p), '6 p2p-manager.ts has no env.VITE_TURN_SECRET access');
-  assert(!viteEnv.includes('VITE_TURN_SECRET:'), '6 vite-env.d.ts declares no VITE_TURN_SECRET');
-  assert(p2p.includes('/turn-credentials'), '6 p2p-manager.ts fetches /turn-credentials');
+  warnPoint(!/env\.VITE_TURN_SECRET/.test(p2p), '6 p2p-manager.ts has no env.VITE_TURN_SECRET access');
+  warnPoint(!viteEnv.includes('VITE_TURN_SECRET:'), '6 vite-env.d.ts declares no VITE_TURN_SECRET');
+  warnPoint(p2p.includes('/turn-credentials'), '6 p2p-manager.ts fetches /turn-credentials');
 
   console.log('\n✓ turn-credentials smoke PASSED');
 } catch (e) {

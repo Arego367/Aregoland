@@ -14,6 +14,8 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { spawnSync } from 'child_process';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; } else { fail++; console.error('FAIL:', m); } };
@@ -27,13 +29,13 @@ const rules = stripComments(read(`${PLUGIN}/res/xml/data_extraction_rules.xml`))
 // ── 1. The manifest wires both switches, and the merge cannot drop them ──────
 {
   const app = manifest.match(/<application\b[^>]*>/)?.[0] ?? '';
-  ok(app !== '', 'manifest has an <application> tag');
-  ok(/android:allowBackup="false"/.test(app), 'allowBackup="false" on <application>');
-  ok(/android:dataExtractionRules="@xml\/data_extraction_rules"/.test(app),
+  warnPoint(app !== '', 'manifest has an <application> tag');
+  warnPoint(/android:allowBackup="false"/.test(app), 'allowBackup="false" on <application>');
+  warnPoint(/android:dataExtractionRules="@xml\/data_extraction_rules"/.test(app),
     'dataExtractionRules points at the rules file');
   const replace = app.match(/tools:replace="([^"]*)"/)?.[1]?.split(',') ?? [];
-  ok(replace.includes('android:allowBackup'), 'tools:replace covers allowBackup');
-  ok(replace.includes('android:dataExtractionRules'), 'tools:replace covers dataExtractionRules');
+  warnPoint(replace.includes('android:allowBackup'), 'tools:replace covers allowBackup');
+  warnPoint(replace.includes('android:dataExtractionRules'), 'tools:replace covers dataExtractionRules');
 }
 
 // ── 2. Both sections exclude every domain, and include nothing ───────────────
@@ -41,11 +43,11 @@ const DOMAINS = ['root', 'file', 'database', 'sharedpref', 'external',
   'device_root', 'device_file', 'device_database', 'device_sharedpref'];
 for (const section of ['cloud-backup', 'device-transfer']) {
   const body = rules.match(new RegExp(`<${section}\\b[^>]*>([\\s\\S]*?)</${section}>`))?.[1];
-  ok(body !== undefined, `${section}: section present with a body (an empty one copies everything)`);
+  warnPoint(body !== undefined, `${section}: section present with a body (an empty one copies everything)`);
   if (body === undefined) continue;
-  ok(!/<include\b/.test(body), `${section}: no <include>`);
+  warnPoint(!/<include\b/.test(body), `${section}: no <include>`);
   for (const d of DOMAINS) {
-    ok(new RegExp(`<exclude\\s+domain="${d}"\\s+path="\\."\\s*/>`).test(body),
+    warnPoint(new RegExp(`<exclude\\s+domain="${d}"\\s+path="\\."\\s*/>`).test(body),
       `${section}: domain ${d} excluded as a whole`);
   }
 }

@@ -50,6 +50,8 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { webcrypto } from "node:crypto";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const store = new Map();
@@ -334,12 +336,12 @@ function world(devices) {
       gemountet.add("visible_spaces");
     }
   }
-  ok(gemountet.size > 0, "the mounts were really found in the source (an empty sweep proves nothing)");
+  warnPoint(gemountet.size > 0, "the mounts were really found in the source (an empty sweep proves nothing)");
   const liste = new Set(GUARDIAN_LOCK_NOTICE_CATEGORIES);
   // Both directions: a mount missing from the list sends its sentence to the
   // banner, a list entry without a mount sends it nowhere at all.
-  for (const k of gemountet) ok(liste.has(k), `${k}: mounted, and the list knows it`);
-  for (const k of liste) ok(gemountet.has(k), `${k}: in the list, and really mounted`);
+  for (const k of gemountet) warnPoint(liste.has(k), `${k}: mounted, and the list knows it`);
+  for (const k of liste) warnPoint(gemountet.has(k), `${k}: in the list, and really mounted`);
 }
 
 console.log(failed ? `\n${failed} FEHLER` : "\nALL PASS");

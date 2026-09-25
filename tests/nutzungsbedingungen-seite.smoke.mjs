@@ -40,6 +40,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { ts, parse, code, cut, drive } from './harness/source-reader.mjs';
 import { fileURLToPath } from 'url';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 import { dirname, resolve } from 'path';
 import { SEITEN_PFAD, QUELL_DATEI, seiteBauen, zeileFormatieren } from '../scripts/nutzungsbedingungen-seite.ts';
 import {
@@ -141,14 +143,14 @@ try {
     }
   }
   const fehlend = genutzt.filter((k) => typeof hole(k) !== 'string' || !hole(k).trim());
-  ok(fehlend.length === 0, `1 jeder Schlüssel des Aufbaus steht in de.json${fehlend.length ? ' — fehlt: ' + fehlend.join(', ') : ''}`);
+  warnPoint(fehlend.length === 0, `1 jeder Schlüssel des Aufbaus steht in de.json${fehlend.length ? ' — fehlt: ' + fehlend.join(', ') : ''}`);
   const verwaist = Object.keys(de.spaces).filter((k) => k.startsWith('officialTerms'))
     .map((k) => `spaces.${k}`).filter((k) => !genutzt.includes(k));
-  ok(verwaist.length === 0, `1 kein Text in de.json, den keine Fassung zeigt${verwaist.length ? ' — verwaist: ' + verwaist.join(', ') : ''}`);
+  warnPoint(verwaist.length === 0, `1 kein Text in de.json, den keine Fassung zeigt${verwaist.length ? ' — verwaist: ' + verwaist.join(', ') : ''}`);
   ok(TERMS_SECTIONS.length === 11, `1 elf Abschnitte (${TERMS_SECTIONS.length})`);
-  ok(TERMS_SECTIONS.every((s, i) => hole(s.titleKey).startsWith(`${i + 1}. `)),
+  warnPoint(TERMS_SECTIONS.every((s, i) => hole(s.titleKey).startsWith(`${i + 1}. `)),
     '1 die Nummer im Titel passt zur Reihenfolge');
-  ok(typeof de.help?.terms === 'string', '1 der Hilfe-Eintrag help.terms steht da');
+  warnPoint(typeof de.help?.terms === 'string', '1 der Hilfe-Eintrag help.terms steht da');
 
   // ── 2) Die Seite trägt den Text. ──────────────────────────────────────────
   console.log('2) Inhalt');
@@ -187,11 +189,11 @@ try {
   // blocks is asked on its own (one intact block no longer covers a broken one).
   for (const [datei, host] of [['deploy/nginx/aregoland.conf', 'aregoland.eu'], ['deploy/space-domains/seite.conf.vorlage', '__DOMAIN__']]) {
     const server = nginxServer(nginxLesen(lies(datei)), host);
-    ok(!!server, `4 ${datei}: the HTTPS server block of ${host} is found`);
+    warnPoint(!!server, `4 ${datei}: the HTTPS server block of ${host} is found`);
     for (const pfad of [`/${SEITEN_PFAD}`, `/${SEITEN_PFAD}/`]) {
       const ort = nginxOrt(server, pfad);
-      ok(!!ort, `4 ${datei}: location = ${pfad} in that server block`);
-      ok(hatDirektive(ort, 'try_files', `/${SEITEN_PFAD}.html`, '=404'),
+      warnPoint(!!ort, `4 ${datei}: location = ${pfad} in that server block`);
+      warnPoint(hatDirektive(ort, 'try_files', `/${SEITEN_PFAD}.html`, '=404'),
         `4 ${datei}: location = ${pfad} has try_files on the generated file`);
     }
   }
@@ -203,7 +205,7 @@ try {
   const SERVER = 'signaling-server/server.js';
   const SHADOWED = konstante(SERVER, 'SHADOWED_URL_SLUGS');
   for (const [liste, menge] of [['RESERVED_URL_SLUGS', konstante(SERVER, 'RESERVED_URL_SLUGS')], ['SHADOWED_URL_SLUGS', SHADOWED]]) {
-    ok(menge instanceof Set && menge.has(SEITEN_PFAD), `5 in ${liste} (evaluated set)`);
+    warnPoint(menge instanceof Set && menge.has(SEITEN_PFAD), `5 in ${liste} (evaluated set)`);
   }
   const sperre = drive(cut(SERVER, 'urlSlugSperre').text, {
     SLUG_FORMAT_RE: konstante(SERVER, 'SLUG_FORMAT_RE'),
@@ -220,9 +222,9 @@ try {
   const plugins = konfig.plugins.flat(3).filter(Boolean);
   const namen = plugins.map((p) => p.name);
   const hier = namen.indexOf('aregoland-nutzungsbedingungen-seite');
-  ok(namen.includes('aregoland-public-page-dev'), '6 counter-probe: the plugin array of vite.config.ts is read');
+  warnPoint(namen.includes('aregoland-public-page-dev'), '6 counter-probe: the plugin array of vite.config.ts is read');
   ok(hier !== -1, '6 the plugin is registered in vite.config.ts');
-  ok(hier !== -1 && hier < namen.indexOf('aregoland-public-page-dev'), '6 and stands BEFORE oeffentlicheSeiteDevPlugin');
+  warnPoint(hier !== -1 && hier < namen.indexOf('aregoland-public-page-dev'), '6 and stands BEFORE oeffentlicheSeiteDevPlugin');
   if (hier !== -1) {
     const ziel = mkdtempSync(join(tmpdir(), 'nutzungsbedingungen-'));
     try {
@@ -235,7 +237,7 @@ try {
       rmSync(ziel, { recursive: true, force: true });
     }
   }
-  ok(code('src/app/components/PublicSpace.tsx').includes(`href: '/${SEITEN_PFAD}'`),
+  warnPoint(code('src/app/components/PublicSpace.tsx').includes(`href: '/${SEITEN_PFAD}'`),
     '6 the public house page links to the terms (comments stripped)');
 } catch (e) {
   console.error('FAIL (Ausnahme):', e.message);

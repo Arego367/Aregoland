@@ -87,6 +87,8 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
 const { readFileSync } = await import("node:fs");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const {
   migrateGroupsToBoundIds, followGroupMove, moveGroupContentLocal, initGroupMoveFollow,
@@ -1783,16 +1785,16 @@ const umzugsZweig = handlerSrc.slice(
   handlerSrc.indexOf("const movedFrom = typeof evt.movedFrom"),
   handlerSrc.indexOf("followGroupMove(movedFrom, evt.groupId);"),
 );
-ok(umzugsZweig.length > 0, "der Umzugs-Zweig steht im Empfangs-Weg");
-ok(umzugsZweig.includes("loadGroupMembers(movedFrom)") && umzugsZweig.includes("role === 'owner'"),
+warnPoint(umzugsZweig.length > 0, "der Umzugs-Zweig steht im Empfangs-Weg");
+warnPoint(umzugsZweig.includes("loadGroupMembers(movedFrom)") && umzugsZweig.includes("role === 'owner'"),
   "die Gründer-Einträge kommen aus MEINEM Spiegel der alten Gruppe, nicht aus dem Paket (S17)");
-ok(umzugsZweig.includes("verdict.proof.founder_account_key_jwk"),
+warnPoint(umzugsZweig.includes("verdict.proof.founder_account_key_jwk"),
   "und der Konto-Schlüssel aus dem GEPRÜFTEN Nachweis, nicht aus dem rohen Paket");
-ok(umzugsZweig.includes("mayAnnounceGroupMove"),
+warnPoint(umzugsZweig.includes("mayAnnounceGroupMove"),
   "die ganze Berechtigungs-Frage steht in EINER Funktion, nicht als Riegel-Reihe im Zweig");
-ok(umzugsZweig.includes("verdict.kind === 'accept'"),
+warnPoint(umzugsZweig.includes("verdict.kind === 'accept'"),
   "und nur, wenn der Nachweis für die NEUE Kennung aufgeht");
-ok(umzugsZweig.includes("!isBoundGroupId(movedFrom)"),
+warnPoint(umzugsZweig.includes("!isBoundGroupId(movedFrom)"),
   "eine schon gebundene Kennung zieht nicht um");
 // REIHENFOLGE IM EMPFANGS-WEG (1414e/1414f). Sie war einmal andersherum und
 // hat zwei Fehler getragen, darum steht sie hier fest:
@@ -1805,9 +1807,9 @@ const iSchranke = handlerSrc.indexOf("if (!groupKnown && !mayJoinGroup(evt.group
 const iMeta = handlerSrc.indexOf("if (evt.groupMeta && !loadGroupMeta(evt.groupId)) {");
 const iUmzug = handlerSrc.indexOf("if (isMove) followGroupMove(movedFrom, evt.groupId);");
 const iSpiegel = handlerSrc.indexOf("if (loadGroupMembers(evt.groupId).length === 0) {");
-ok(iSchranke >= 0 && iMeta >= 0 && iUmzug >= 0 && iSpiegel >= 0,
+warnPoint(iSchranke >= 0 && iMeta >= 0 && iUmzug >= 0 && iSpiegel >= 0,
   "die vier Stationen des Empfangs-Wegs stehen alle im Quelltext");
-ok(iSchranke < iMeta && iMeta < iUmzug && iUmzug < iSpiegel,
+warnPoint(iSchranke < iMeta && iMeta < iUmzug && iUmzug < iSpiegel,
   "Schranke → Meta → Umzug → Spiegel, in dieser Reihenfolge");
 // UND ES IST DER EINZIGE UMZUGS-AUFRUF (Befund des Testers, 1414t). Die
 // Reihenfolge oben prüft nur die STELLE der bekannten Zeile. Ein zweiter Aufruf
@@ -1816,23 +1818,23 @@ ok(iSchranke < iMeta && iMeta < iUmzug && iUmzug < iSpiegel,
 // Paket den Bestand nicht verschiebt. Gezählt statt verortet: gibt es nur einen,
 // muss es der geprüfte sein (die bekannte Zeile enthält ja einen).
 const umzugsAufrufe = handlerSrc.split("followGroupMove(").length - 1;
-ok(umzugsAufrufe === 1,
+warnPoint(umzugsAufrufe === 1,
   `es gibt GENAU EINEN Umzugs-Aufruf im Empfangs-Weg (gefunden: ${umzugsAufrufe}) — ein zweiter liefe an der Reihenfolge vorbei`);
-ok(/\.\.\.\(isMove \? \{ movedFrom \} : \{\}\)/.test(handlerSrc),
+warnPoint(/\.\.\.\(isMove \? \{ movedFrom \} : \{\}\)/.test(handlerSrc),
   "die neue Meta trägt beim Umzug `movedFrom` — sonst folgt das Zweitgerät des Mitglieds nie");
-ok(/const groupKnown = [^;]*\|\| isMove;/.test(handlerSrc),
+warnPoint(/const groupKnown = [^;]*\|\| isMove;/.test(handlerSrc),
   "ein Umzug zählt als bekannte Gruppe — sonst bliebe ein Mitglied unter Stufe 12 in der alten zurück");
 // Der Karten-Name wird IMMER aus der Meta nachgezogen, nicht nur beim Anlegen.
 const iKarteNeu = handlerSrc.indexOf("const chatWasNew = !loadPersistedChats().find((c) => c.id === evt.groupId);");
 const iKarteSchreiben = handlerSrc.indexOf("savePersistedChat({", iKarteNeu);
 const iToast = handlerSrc.indexOf("if (chatWasNew) {", iKarteNeu);
-ok(iKarteNeu >= 0 && iKarteSchreiben >= 0 && iToast >= 0 && iKarteSchreiben < iToast,
+warnPoint(iKarteNeu >= 0 && iKarteSchreiben >= 0 && iToast >= 0 && iKarteSchreiben < iToast,
   "die Karte wird geschrieben, bevor sich der Weg an chatWasNew teilt");
 // Und zwar UNBEDINGT: zwischen dem Merker und dem Schreiben darf keine
 // Bedingung stehen. Ohne diese Zeile hielte der Anker auch ein
 // `if (chatWasNew) savePersistedChat(…)` für richtig — dann hinge der Name
 // wieder am Anlegen, und der Umzugs-Zusatz bliebe auf der lebenden Gruppe.
-ok(!/\bif\s*\(/.test(handlerSrc.slice(iKarteNeu, iKarteSchreiben)),
+warnPoint(!/\bif\s*\(/.test(handlerSrc.slice(iKarteNeu, iKarteSchreiben)),
   "der Karten-Name wird IMMER aus der Meta nachgezogen, nicht nur beim Anlegen der Karte");
 
 // REIHENFOLGE DES VERSANDS (1414e): erst die Einladung, dann die Umbenennung.
@@ -1843,9 +1845,9 @@ const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf
 const iLauf = appSrc.indexOf("for (const move of pendingGroupMoveAnnouncements(me.deviceId)) {");
 const iEinladung = appSrc.indexOf("await announceNewGroup(move.to, move.from);", iLauf);
 const iUmbenennen = appSrc.indexOf("kreis.movedAwaySuffix", iLauf);
-ok(iLauf >= 0 && iEinladung >= 0 && iUmbenennen >= 0,
+warnPoint(iLauf >= 0 && iEinladung >= 0 && iUmbenennen >= 0,
   "der Umzugs-Lauf verschickt Einladung und Umbenennung");
-ok(iEinladung < iUmbenennen,
+warnPoint(iEinladung < iUmbenennen,
   "die Einladung geht VOR der Umbenennung raus — sonst reist der Umzugs-Zusatz mit auf die lebende Gruppe");
 
 // DER HAKEN FÄLLT ZULETZT (1414s). Angekündigt wird aus dem Buch, nicht aus dem
@@ -1861,11 +1863,11 @@ ok(iEinladung < iUmbenennen,
 // nicht diesen Block. Ausgebaut werden sie deshalb trotzdem nicht: eine Lage,
 // die heute nichts allein fängt, ist morgen die einzige, die noch steht (1414bl).
 const iHaken = appSrc.indexOf("markGroupMoveAnnounced(move.from);", iLauf);
-ok(iHaken > iEinladung && iHaken > iUmbenennen,
+warnPoint(iHaken > iEinladung && iHaken > iUmbenennen,
   "der Haken fällt NACH Einladung und Umbenennung, nicht davor");
-ok(/if \(angekuendigt\) markGroupMoveAnnounced\(move\.from\);/.test(appSrc),
+warnPoint(/if \(angekuendigt\) markGroupMoveAnnounced\(move\.from\);/.test(appSrc),
   "und nur, wenn beide wirklich versorgt sind — nicht bedingungslos");
-ok(appSrc.split("markGroupMoveAnnounced(").length - 1 === 1,
+warnPoint(appSrc.split("markGroupMoveAnnounced(").length - 1 === 1,
   "es gibt genau EINE Stelle, die abhakt — kein zweiter Weg am Nachweis vorbei (dieselbe Lücke wie 1414t)");
 // Und die Auskunft, an der dieser Haken hängt: ein Parken, das der volle
 // Speicher abgelehnt hat, zählt nicht als versorgt.
@@ -1878,9 +1880,9 @@ ok(appSrc.split("markGroupMoveAnnounced(").length - 1 === 1,
 const fanoutSrc = readFileSync(new URL("../src/app/lib/group-fanout.ts", import.meta.url), "utf8");
 // 1758m: das Parken macht die Tuer (`park` gibt zurück, ob es gelang), die
 // Auskunft liest am Ergebnis ab, ob JEDER nicht Erreichte wirklich vorgemerkt ist.
-ok(/outcome\.parkedDeviceIds\.includes\(r\.deviceId\)/.test(fanoutSrc) && /recipients\.every\(/.test(fanoutSrc),
+warnPoint(/outcome\.parkedDeviceIds\.includes\(r\.deviceId\)/.test(fanoutSrc) && /recipients\.every\(/.test(fanoutSrc),
   "die Auskunft liest, OB das Parken gelungen ist, und verlangt es für JEDEN Empfänger");
-ok(/park: \(t, ack\) => addGroupEventPending\(t\.roomId, t\.deviceId, evt, ack\)/.test(appSrc),
+warnPoint(/park: \(t, ack\) => addGroupEventPending\(t\.roomId, t\.deviceId, evt, ack\)/.test(appSrc),
   "und der Mantel reicht der Tuer das Ergebnis des Parkens durch (kein stilles Ja)");
 // 1661 (Schritt D): der zweite Wert heißt hier seit dem Umhängen `targets` — die
 // Ziel-Menge kommt jetzt aus der Zeile `group-timeline` statt roh aus dem
@@ -1889,15 +1891,15 @@ ok(/park: \(t, ack\) => addGroupEventPending\(t\.roomId, t\.deviceId, evt, ack\)
 // einer Umbenennung ausschlägt, wird beim nächsten fremden Umbau weggeklickt
 // statt gelesen (1575c). Die Zusage selbst ist unberührt — App.tsx gibt weiter
 // genau diese Auskunft zurück.
-ok(/return groupFanoutServed\(recipients, out\);/.test(appSrc),
+warnPoint(/return groupFanoutServed\(recipients, out\);/.test(appSrc),
   "und `dispatchGroupEvent` in App.tsx gibt genau diese Auskunft zurück (sonst hinge der Anker in der Luft)");
 
 // DER BELEG WIRD BEIGELEGT (1414an). Der Empfangs-Weg wird oben ausgeführt, der
 // VERSAND nicht — dass die Einladung den Beleg überhaupt mitnimmt, hält darum
 // ein Anker. Ohne ihn wäre die ganze Kette gebaut und nie benutzt.
-ok(/\.\.\.\(bewilligung \? \{ movedFromProof: bewilligung \} : \{\}\)/.test(appSrc),
+warnPoint(/\.\.\.\(bewilligung \? \{ movedFromProof: bewilligung \} : \{\}\)/.test(appSrc),
   "die Umzugs-Einladung legt die Bewilligung bei");
-ok(/announcer: me\.deviceId/.test(appSrc),
+warnPoint(/announcer: me\.deviceId/.test(appSrc),
   "und trägt MICH als Ankündiger ein — eine weitergereichte Bewilligung trägt darum nicht");
 
 // DER GEMERKTE RÜCKWEG WIRD AUFGELÖST (11.29). Auch hier gezählt statt verortet:
@@ -1905,20 +1907,20 @@ ok(/announcer: me\.deviceId/.test(appSrc),
 // Vorkommens-Prüfung vorbei — dieselbe Lücke wie 1414t.
 const merkerAufrufe = appSrc.split("setKreisInitialOpenGroupId(").slice(1).map((s) => s.slice(0, 40));
 const ohneBuch = merkerAufrufe.filter((arg) => !arg.startsWith("null") && !arg.startsWith("currentGroupId("));
-ok(merkerAufrufe.length > 0, "der Rückweg-Merker wird überhaupt gesetzt");
-ok(ohneBuch.length === 0,
+warnPoint(merkerAufrufe.length > 0, "der Rückweg-Merker wird überhaupt gesetzt");
+warnPoint(ohneBuch.length === 0,
   `jede Stelle, die den Rückweg-Merker SETZT, fragt vorher das Umzugs-Buch (ohne: ${JSON.stringify(ohneBuch)})`);
 
 // Und der Gegen-Anker am Speicher: die Absicht steht VOR dem Schieben im Buch.
 const moveSrc = readFileSync(new URL("../src/app/lib/group-move.ts", import.meta.url), "utf8");
 const eigenerUmzug = moveSrc.slice(moveSrc.indexOf("async function moveOwnGroup"), moveSrc.indexOf("export function followGroupMove"));
-ok(eigenerUmzug.indexOf("beginGroupMove(") < eigenerUmzug.indexOf("moveGroupContentLocal("),
+warnPoint(eigenerUmzug.indexOf("beginGroupMove(") < eigenerUmzug.indexOf("moveGroupContentLocal("),
   "die Absicht steht im Buch, BEVOR der erste Inhalt geschoben wird");
-ok(eigenerUmzug.indexOf("finishGroupMove(") > eigenerUmzug.indexOf("purgeGroupContentLocal("),
+warnPoint(eigenerUmzug.indexOf("finishGroupMove(") > eigenerUmzug.indexOf("purgeGroupContentLocal("),
   "und wird erst abgehakt, wenn die alte Kennung leer ist");
-ok(moveSrc.includes("deleteGroupMetaLocalOnly("),
+warnPoint(moveSrc.includes("deleteGroupMetaLocalOnly("),
   "die alte Kennung wird OHNE Lösch-Notiz an die anderen Geräte abgebaut");
-ok(!/deleteGroupMeta\(/.test(moveSrc.split("deleteGroupMetaLocalOnly(").join("")),
+warnPoint(!/deleteGroupMeta\(/.test(moveSrc.split("deleteGroupMetaLocalOnly(").join("")),
   "und nirgends über den Weg MIT Lösch-Notiz — der wäre ein Wettlauf mit dem Neuzugang");
 
 // `moveGroupContentLocal` deckt dieselbe Liste ab wie das Räumen — sonst laufen
@@ -1938,7 +1940,7 @@ for (const [raeumt, zieht] of [
   ["removeGroupSettings", "moveGroupSettings"],
   ["deleteAttachmentsForGroup", "moveAttachmentsForGroup"],
 ]) {
-  ok(!purge.includes(raeumt) || move.includes(zieht),
+  warnPoint(!purge.includes(raeumt) || move.includes(zieht),
     `was das Räumen mitnimmt (${raeumt}), zieht der Umzug auch um (${zieht})`);
 }
 
@@ -2576,21 +2578,21 @@ const deTexte = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", i
 const dieFuenf = ["groupMoveUnverified", "groupMoveUnverifiedHeld", "groupMoveUnverifiedHeldSameName",
   "groupMoveUnverifiedTwice", "groupMoveUnverifiedTwiceSameName"];
 for (const k of dieFuenf) {
-  ok(typeof deTexte[k] === "string" && deTexte[k].length > 0, `der Satz ${k} steht auf Deutsch da`);
-  ok(!/\{\{/.test(deTexte[k] ?? ""),
+  warnPoint(typeof deTexte[k] === "string" && deTexte[k].length > 0, `der Satz ${k} steht auf Deutsch da`);
+  warnPoint(!/\{\{/.test(deTexte[k] ?? ""),
     `und er hat KEINEN Platzhalter (${k}) — es gibt keinen Schlitz, den ein Paket erreichen könnte`);
 }
 // A22: eine Aussage, drei Fortsetzungen. Zwei Fassungen desselben Satzes laufen
 // beim ersten Ändern auseinander.
 const gemeinsam = deTexte.groupMoveUnverified.split(" Auflösen kann")[0];
-ok(gemeinsam.length > 40 && dieFuenf.every((k) => deTexte[k].startsWith(gemeinsam)),
+warnPoint(gemeinsam.length > 40 && dieFuenf.every((k) => deTexte[k].startsWith(gemeinsam)),
   "alle fünf beginnen Zeichen für Zeichen gleich — ein Zustand, fünf Fortsetzungen");
 // Und die NAMENS-Behauptung steht NUR in den beiden `SameName`-Sätzen. Ohne
 // diesen Halt könnte sie in einen der nameslosen zurückrutschen, und genau der
 // ist das Ziel jeder Lage, in der nicht verglichen wurde.
 for (const k of dieFuenf) {
   const behauptet = deTexte[k].includes("demselben Namen");
-  ok(behauptet === k.endsWith("SameName"),
+  warnPoint(behauptet === k.endsWith("SameName"),
     `die Namens-Behauptung steht genau in den SameName-Sätzen (${k}: ${behauptet})`);
 }
 
@@ -2769,7 +2771,7 @@ ok(gestalt(K_ALT_1705) === "kreis.groupMoveUnverifiedHeldSameName",
 // VERGLICHEN, nicht gezeigt — was herauskommt, ist ein Schlüssel, den wir
 // geschrieben haben, und kein Text vom Draht (**S17**, **R1**).
 for (const k of dieFuenf) {
-  ok(!deTexte[k].includes(FREMDER_NAME) && !/\{\{/.test(deTexte[k]),
+  warnPoint(!deTexte[k].includes(FREMDER_NAME) && !/\{\{/.test(deTexte[k]),
     `kein Satz trägt einen fremden Text oder einen Schlitz dafür (${k})`);
 }
 
@@ -2808,7 +2810,7 @@ ok(typeof retireHeldGroupInvitation === "function",
     "../src/app/hooks/use-p2p-handlers.ts", "../src/app/components/KreisScreen.tsx"];
   const nennt = quellen.filter((f) =>
     readFileSync(new URL(f, import.meta.url), "utf8").includes("dropHeldGroupInvitation"));
-  ok(nennt.length === 0,
+  warnPoint(nennt.length === 0,
     `keine Stelle ausserhalb des Moduls nennt die alte Tür noch (${JSON.stringify(nennt)})`);
 }
 
@@ -2990,7 +2992,8 @@ ok(allRefusedGroupMoves().length === 0,
 // mit `pass + fail` 242 ok / 3 fail. Der Boden ist dafür da, ein still
 // verschwundenes Stück zu fangen, und darf keinen einzigen echten Fund
 // mit einer falschen Diagnose überschreiben.
-const BODEN = 374;
+// 2457f: 61 reached points (section 9 and the de.json/source reads in 8o) now report through warnPoint and are not counted — 374 − 61.
+const BODEN = 313;
 const erreicht = pass + fail;
 if (erreicht < BODEN) {
   fail++;

@@ -279,13 +279,27 @@ jobs:
               STAND="$(git rev-parse --verify "origin/main^{commit}")"
               echo "[gate-stand] $STAND"
               timeout 300 git reset --hard "$STAND"
+              # 2457e: one JSON line per run with its result, class and blob —
+              # what CC reads over ssh to promote a new test and to hand a
+              # warning to its author. One file per tested state; the newest
+              # 400 stay.
+              ERG_ORDNER=/root/.aregoland-gate-results
+              mkdir -p "$ERG_ORDNER"
+              ERG="$ERG_ORDNER/$STAND.jsonl"
+              : > "$ERG"
               rc=0
-              timeout -k 60s 3600s bash tests/core-flows-gate.sh || rc=$?
+              GATE_ERGEBNIS_DATEI="$ERG" timeout -k 60s 3600s bash tests/core-flows-gate.sh || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[gate-timeout] gate ran over 3600s without ending and was aborted."
                 echo "[gate-timeout] This is NOT a red test — something hung."
                 echo "[gate-timeout] The build lock is free again; just trigger it again."
               fi
+              # 2457e: the red half of a promotion — every green warning run
+              # with a named mutant, run once more on its mutant. Never changes
+              # the verdict; the probe takes each patch back itself, and the
+              # deploy job resets the checkout to the tested state anyway.
+              timeout -k 30s 1200s bash scripts/gate-mutant-probe.sh "$ERG" || true
+              ls -1t "$ERG_ORDNER" | tail -n +801 | sed "s|^|$ERG_ORDNER/|" | xargs -r rm -f
               exit $rc
             ' 2>&1 | tee /tmp/core-flows-gate.log || rc=$?
           # Genau 40 Kleinbuchstaben-Hex, sonst gilt die Zeile nicht: der Wert

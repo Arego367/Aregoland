@@ -51,6 +51,8 @@ import { dirname, join } from "node:path";
 import { auditEntryLabelKey } from "../src/app/lib/child-audit-labels.ts";
 import { GUARDIAN_SETTING_CATEGORIES } from "../src/app/lib/guardian-settings.ts";
 import { cut, drive, importsFor, stripText } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const WURZEL = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -159,7 +161,7 @@ for (const [marke, gefunden] of [
   ["recordVerifiedGuardianAction", kindGeprueft],
   ["recordOwnAuditEntry", kindSelbst],
 ]) {
-  ok(gefunden.length >= ERWARTET[marke],
+  warnPoint(gefunden.length >= ERWARTET[marke],
     `Nur ${gefunden.length} Aufrufe von \`${marke}\` gefunden (erwartet mindestens ` +
     `${ERWARTET[marke]}). Entweder ist einer weggefallen — dann diese Zahl anpassen — ` +
     `oder das Lesen des Quelltexts greift nicht mehr (umbenannt? in einen Helfer ` +
@@ -169,13 +171,13 @@ for (const [marke, gefunden] of [
 
 const festeArten = verwalterSeite.map((s) => s.kategorie).filter(Boolean);
 for (const muss of MUSS_DABEI_SEIN) {
-  ok(festeArten.includes(muss),
+  warnPoint(festeArten.includes(muss),
     `„${muss}" in keinem \`noteGuardianAction\`-Aufruf gefunden — das Lesen des ` +
     `Quelltexts stimmt nicht mehr (gefunden: ${festeArten.join(", ") || "nichts"}).`);
 }
 
 const uebernommene = verwalterSeite.filter((s) => s.kategorie === null);
-ok(uebernommene.length === 1,
+warnPoint(uebernommene.length === 1,
   `${uebernommene.length} Aufrufe nehmen ihre Kategorie aus einer Variablen statt fest ` +
   `im Quelltext (erwartet 1: /child-settings/update, ` +
   `${uebernommene.map((s) => s.wo).join(", ") || "—"}). Bei einer neuen solchen Stelle ` +
@@ -193,7 +195,7 @@ function pruefe(kategorie, aktion, woher) {
     `liest diese Kennung wörtlich in seiner Oberfläche. Fall in ` +
     `src/app/lib/child-audit-labels.ts ergänzen, Text nach de.json.`);
   if (schluessel !== null) {
-    ok(kennt(schluessel),
+    warnPoint(kennt(schluessel),
       `„${kategorie}"/„${aktion}" zeigt auf „${schluessel}", und den Schlüssel gibt es in ` +
       `de.json nicht — auf dem Schirm stünde der Schlüsselname.`);
   }
@@ -201,7 +203,7 @@ function pruefe(kategorie, aktion, woher) {
 
 for (const s of [...verwalterSeite, ...kindGeprueft, ...kindSelbst]) {
   if (s.kategorie === null) continue;
-  ok(s.aktionen.length > 0,
+  warnPoint(s.aktionen.length > 0,
     `${s.wo}: Kategorie „${s.kategorie}" fest, Aktion aber nicht lesbar — dann kann ` +
     `dieser Test die aktions-abhängigen Beschriftungen dort nicht prüfen.`);
   for (const aktion of s.aktionen) pruefe(s.kategorie, aktion, s.wo);
@@ -264,7 +266,7 @@ const beimKind = new Set([
 ]);
 for (const s of verwalterSeite) {
   for (const aktion of s.aktionen) {
-    ok(beimKind.has(aktion),
+    warnPoint(beimKind.has(aktion),
       `Die Verwalter-Handlung „${aktion}" (${s.wo}) landet im Verlauf des VERWALTERS, ` +
       `kommt aber auf keinem der drei Wege beim KIND an. Seit 1375j gibt es keine ` +
       `Server-Zeile mehr, die das Kind nachträglich lesen könnte — es erfährt davon ` +

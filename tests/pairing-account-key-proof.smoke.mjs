@@ -113,6 +113,8 @@ const { createSharePayload, encodePayload, decodePayload } =
 const { saveContact, loadContacts } = await import("../src/app/auth/contacts.ts");
 const { addContactRequest, getContactRequest } = await import("../src/app/lib/contact-requests.ts");
 const { buildPersonIndex } = await import("../src/app/lib/person-identity.ts");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 // 1561: `buildPersonIndex` verlangt seine Fassung im Aufruf — die volle nur mit
 // einem Satz, warum die Behauptung an dieser Stelle richtig ist. Hier ist sie es,
 // weil dieser Lauf genau die ANZEIGE-Seite misst: 1559 sagt, dass ein unbelegter
@@ -347,7 +349,7 @@ addContactRequest({
   const { readFileSync } = await import("node:fs");
   const server = readFileSync("signaling-server/server.js", "utf8");
   const limits = [...server.matchAll(/payload\.length > (\d+)/g)].map((m) => Number(m[1]));
-  ok(limits.length >= 4, `Gegenprobe: die Schranke steht im Server (gefunden: ${limits.length})`);
+  warnPoint(limits.length >= 4, `Gegenprobe: die Schranke steht im Server (gefunden: ${limits.length})`);
   const limit = Math.min(...limits);
   // Ein Payload mit realistischem Signal-Bundle (libsignal-Groessen) — ohne das
   // waere die Messung zu guenstig, das Bundle ist der groesste Brocken darin.
@@ -379,10 +381,10 @@ addContactRequest({
   const sh = (cmd) => execSync(cmd, { encoding: "utf8" }).trim();
   const writers = sh("grep -rl 'saveContact(' src/ --include=*.ts --include=*.tsx || true")
     .split("\n").filter((f) => f && f !== "src/app/auth/contacts.ts");
-  ok(writers.length >= 6, `Gegenprobe: die Anlege-Module werden gefunden (${writers.length})`);
+  warnPoint(writers.length >= 6, `Gegenprobe: die Anlege-Module werden gefunden (${writers.length})`);
   const raw = writers.flatMap((f) => sh(`grep -n 'accountKeyJwk:' ${f} || true`)
     .split("\n").filter(Boolean).map((l) => `${f}:${l}`));
-  ok(raw.length === 0, `kein handgesetzter Anker in den Anlege-Modulen (gefunden: ${raw.length})`);
+  warnPoint(raw.length === 0, `kein handgesetzter Anker in den Anlege-Modulen (gefunden: ${raw.length})`);
   if (raw.length !== 0) console.error(raw.join("\n"));
 }
 
@@ -424,7 +426,7 @@ addContactRequest({
   const forgedSelfCert = { ...mallyShare, accountKeyJwk: annaShare1.accountKeyJwk, accountKeyCert: forgedCert, accountKeySignature: forgedBinding };
   for (const { f, lit, arg } of sites) {
     const where = `${f}:${lit.getSourceFile().getLineAndCharacterOfPosition(lit.getStart()).line + 1}`;
-    ok(reachesSave(lit), `${where}: the literal with the anchor spread is what saveContact stores`);
+    warnPoint(reachesSave(lit), `${where}: the literal with the anchor spread is what saveContact stores`);
     if (!arg || !ts.isIdentifier(arg)) { ok(false, `${where}: provenAccountAnchor is handed a plain payload name`); continue; }
     const log = [];
     const run = (payload) => drive(`async () => (${lit.getText()})`, {

@@ -23,6 +23,8 @@
 
 import { readFileSync } from 'fs';
 import { stripText } from './harness/source-reader.mjs';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -141,26 +143,26 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   // vorkommt. Eine Suche über die ganze Datei bleibt darum grün, während das
   // Gate das Feld gar nicht mehr befragt und jeden Raum durchlässt (gemessen als
   // Mutant M9 — er überlebte die Datei-weite Fassung dieser Zeile).
-  ok(!!gateKoerper, `Gate im Worker gefunden (${gateName ?? '-'})`);
-  for (const f of felder) ok(gateKoerper.includes(f), `das Gate im Worker liest \`${f}\``);
+  warnPoint(!!gateKoerper, `Gate im Worker gefunden (${gateName ?? '-'})`);
+  for (const f of felder) warnPoint(gateKoerper.includes(f), `das Gate im Worker liest \`${f}\``);
   // Und es muss sie BENUTZEN, nicht bloß erwähnen. Das Feld `rooms` steht auch in
   // der Form-Prüfung („ist überhaupt eine Liste da"), die Zeile darüber bleibt
   // also grün, wenn die Entscheidung selbst nur noch `!!room` fragt und jeden
   // Raum durchlässt — genau so gemessen (Mutant M9). Gefragt ist deshalb die
   // BEZIEHUNG: eine Mitgliedschafts-Prüfung des Raums im gespiegelten Satz.
-  ok(/rooms(\.includes|\.indexOf|\.some)\(/.test(gateKoerper) || /new Set\([^)]*rooms/.test(gateKoerper),
+  warnPoint(/rooms(\.includes|\.indexOf|\.some)\(/.test(gateKoerper) || /new Set\([^)]*rooms/.test(gateKoerper),
     'und entscheidet über die Mitgliedschaft des Raums im gespiegelten Satz');
   // Dasselbe fürs zweite Feld: es muss die Antwort ändern können.
-  ok(/allowStrangers[^\n]*(===|!==|\?|\)\s*return|&&|\|\|)/.test(gateKoerper),
+  warnPoint(/allowStrangers[^\n]*(===|!==|\?|\)\s*return|&&|\|\|)/.test(gateKoerper),
     'und das Fremd-Flag darf die Antwort umdrehen');
 
   // EINE Quelle: was an die Hülle geht, geht auch an den Worker — derselbe Wert,
   // nicht zwei Aufrufe, die auseinanderlaufen können.
   const sync = gate.slice(gate.indexOf('export function syncCallContactsToNative'));
   const koerper = sync.slice(0, sync.indexOf('\n}\n'));
-  ok((koerper.match(/computeCallContactsPayload\(\)/g) ?? []).length === 1,
+  warnPoint((koerper.match(/computeCallContactsPayload\(\)/g) ?? []).length === 1,
     'die Nutzlast wird EINMAL berechnet');
-  ok(/postMessage\(\{[^}]*type: "SET_CALL_CONTACTS"/.test(koerper) && /nativeSetCallContacts\(/.test(koerper),
+  warnPoint(/postMessage\(\{[^}]*type: "SET_CALL_CONTACTS"/.test(koerper) && /nativeSetCallContacts\(/.test(koerper),
     'und an beide Empfänger gereicht — Hülle und Service Worker');
 }
 
@@ -172,23 +174,23 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const sw = read('src/sw.ts');
   const zweig = sw.slice(sw.indexOf('data._t === "call"'));
   const koerper = nurCode(zweig.slice(0, zweig.indexOf('\n    // 956:')));
-  ok(koerper.length > 200 && koerper.length < 4000, `Anruf-Zweig geschnitten (${koerper.length} Zeichen Code)`);
+  warnPoint(koerper.length > 200 && koerper.length < 4000, `Anruf-Zweig geschnitten (${koerper.length} Zeichen Code)`);
   // Gegenprobe aufs Instrument: der Schnitt hat wirklich den Anruf-Zweig erwischt
   // und nicht irgendein Stück Datei — sonst wäre jede Abwesenheit darunter trivial.
-  ok(/showNotification/.test(koerper) && /data\.callType/.test(koerper), 'und trägt den Anruf-Zweig');
+  warnPoint(/showNotification/.test(koerper) && /data\.callType/.test(koerper), 'und trägt den Anruf-Zweig');
 
   // Den Namen des Gates NICHT eintippen, sondern aus dem Vertrag ableiten: die
   // Funktion, die das gespiegelte `allowStrangers` liest, IST das Gate. Sonst
   // wird dieser Wächter bei einer sauberen Umbenennung rot, an der nichts kaputt
   // ist — und ein Eintrag, der bei fremden Umbauten falsch rot wird, wird
   // irgendwann weggeklickt statt gelesen.
-  ok(!!gateName, `das Gate ist über das gespiegelte Feld auffindbar (${gateName ?? '-'})`);
+  warnPoint(!!gateName, `das Gate ist über das gespiegelte Feld auffindbar (${gateName ?? '-'})`);
   const iGate = koerper.indexOf(gateName ?? '\u0000');
   const iMund = koerper.indexOf('type: "push-call"');
   const iMeldung = koerper.indexOf('Eingehender');
-  ok(iGate > 0, 'der Anruf-Zweig fragt die Erlaubnis');
-  ok(iGate > 0 && iGate < iMund, 'die Erlaubnis wird vor dem Anstoß an die Seite gefragt');
-  ok(iGate > 0 && iGate < iMeldung, 'die Erlaubnis wird vor der Anruf-Meldung gefragt');
+  warnPoint(iGate > 0, 'der Anruf-Zweig fragt die Erlaubnis');
+  warnPoint(iGate > 0 && iGate < iMund, 'die Erlaubnis wird vor dem Anstoß an die Seite gefragt');
+  warnPoint(iGate > 0 && iGate < iMeldung, 'die Erlaubnis wird vor der Anruf-Meldung gefragt');
 
   // Die Abfuhr darf sich von der eines abgeschalteten Anruf-Schalters nicht
   // unterscheiden — sonst ist die Meldung selbst die Auskunft „du stehst nicht
@@ -196,10 +198,10 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   // deshalb steht im ganzen Zweig genau EIN eigener showNotification-Aufruf (der
   // klingelnde), alles Abweisende geht durch dieselbe Stelle.
   const eigene = (koerper.match(/self\.registration\.showNotification\(/g) ?? []).length;
-  ok(eigene === 1, `nur der klingelnde Fall baut seine Meldung selbst (${eigene})`);
+  warnPoint(eigene === 1, `nur der klingelnde Fall baut seine Meldung selbst (${eigene})`);
 
   const abfuhr = koerper.slice(iGate, koerper.indexOf('const visible'));
-  ok(!/notifyOpenClients/.test(abfuhr), 'die Abfuhr stößt die Seite NICHT an');
+  warnPoint(!/notifyOpenClients/.test(abfuhr), 'die Abfuhr stößt die Seite NICHT an');
   // userVisibleOnly: irgendetwas Sichtbares muss der Push zeigen, sonst entzieht
   // der Browser die Berechtigung. Ein stilles `return` wäre der Rückfall.
   // Auch das ohne Namen: die Abfuhr muss DIESELBE Stelle rufen wie der
@@ -209,7 +211,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const gerufen = (t) => (t.match(/await (\w+)\(\)/g) ?? []).map((x) => x.slice(6, -2));
   const schalterAus = koerper.slice(koerper.indexOf('!prefs.calls'));
   const gemeinsam = gerufen(abfuhr).filter((n) => gerufen(schalterAus.slice(0, schalterAus.indexOf('return'))).includes(n));
-  ok(gemeinsam.length === 1,
+  warnPoint(gemeinsam.length === 1,
     `die Abfuhr zeigt WORTGLEICH die Meldung des abgeschalteten Schalters (${gemeinsam.join(', ') || 'keine gemeinsame Stelle'})`);
 }
 
@@ -300,16 +302,16 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   // Riegel entfernt oder sich einen eigenen zusammenbaut.
   const imp = (h.match(/import \{([^}]*)\} from "@\/app\/lib\/native-call-gate"/) ?? [])[1] ?? '';
   const riegel = imp.split(',').map((x) => x.trim()).filter(Boolean);
-  ok(riegel.length > 0, `Riegel aus der gemeinsamen Quelle importiert (${riegel.join(', ') || '-'})`);
+  warnPoint(riegel.length > 0, `Riegel aus der gemeinsamen Quelle importiert (${riegel.join(', ') || '-'})`);
   const gegated = (t) => riegel.some((r) => new RegExp(`\\b${r}\\(`).test(t));
 
   const swZweig = h.slice(h.indexOf("data.type === 'push-call'"));
   const bisLeitung = swZweig.slice(0, swZweig.indexOf('ensureFreshConnection'));
-  ok(gegated(bisLeitung), 'push-call zieht die Leitung erst nach der Erlaubnis hoch');
+  warnPoint(gegated(bisLeitung), 'push-call zieht die Leitung erst nach der Erlaubnis hoch');
 
   const klick = h.slice(h.indexOf("data.type === 'notification-click'"));
   const bisKlick = klick.slice(0, klick.indexOf('ensureFreshConnection'));
-  ok(gegated(bisKlick), 'auch der Klick auf die Anruf-Meldung fragt die Erlaubnis');
+  warnPoint(gegated(bisKlick), 'auch der Klick auf die Anruf-Meldung fragt die Erlaubnis');
 }
 
 // ── 6. Das Gruppen-Klingeln: dasselbe Gate, nicht der Gruppen-Spiegel ───────
@@ -346,7 +348,7 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const h = nurCode(read('src/app/hooks/use-p2p-handlers.ts'));
   const von = h.indexOf('manager.onGroupCallRing(');
   const ring = von < 0 ? '' : h.slice(von, h.indexOf('manager.onGroupCallCancel(', von));
-  ok(ring.length > 200 && /setIncomingCall\(/.test(ring), `Klingel-Handler geschnitten (${ring.length} Zeichen Code)`);
+  warnPoint(ring.length > 200 && /setIncomingCall\(/.test(ring), `Klingel-Handler geschnitten (${ring.length} Zeichen Code)`);
   // Das Gate NICHT eintippen: es ist die Funktion, mit der der 1:1-Anruf-Dispatch
   // den Peer prüft. Dann misst die Zeile die Eigenschaft „dasselbe Gate", und
   // eine saubere Umbenennung lässt sie grün.
@@ -354,11 +356,11 @@ const gateKoerper = gateName ? swCode.slice(gateVon, gateBis) : '';
   const dVon = pm.indexOf('private dispatchCallSignal(');
   const dispatch = pm.slice(dVon, pm.indexOf("signal.action === 'offer'", dVon));
   const gates = [...dispatch.matchAll(/(\w+)\(peerId\)/g)].map((m) => m[1]);
-  ok(gates.length > 0, `Gate des 1:1-Anrufs gefunden (${gates.join(', ') || '-'})`);
+  warnPoint(gates.length > 0, `Gate des 1:1-Anrufs gefunden (${gates.join(', ') || '-'})`);
   const iSet = ring.indexOf('setIncomingCall(');
   const iGate = Math.max(-1, ...gates.map((g) => ring.search(new RegExp(`\\b${g}\\(`))));
-  ok(iGate > 0 && iGate < iSet, 'das Gruppen-Klingeln fragt dasselbe Gate, bevor es klingelt');
-  ok(!/\bisMemberOfAnyGroup\(/.test(ring), 'und nicht mehr den selbst gefüllten Gruppen-Spiegel');
+  warnPoint(iGate > 0 && iGate < iSet, 'das Gruppen-Klingeln fragt dasselbe Gate, bevor es klingelt');
+  warnPoint(!/\bisMemberOfAnyGroup\(/.test(ring), 'und nicht mehr den selbst gefüllten Gruppen-Spiegel');
 }
 
 console.log(failed === 0 ? '\nAlle Prüfungen bestanden.' : `\n${failed} Prüfung(en) fehlgeschlagen.`);

@@ -254,6 +254,8 @@ const { buildMyDeviceRosterMessage, handleIncomingDeviceRoster } =
 const { clearServerVerbuende } = await import("../src/app/lib/signal/guardian-targets.ts");
 const { clearProvenKinship } = await import("../src/app/lib/group-actor-proof.ts");
 const { deriveRoomId } = await import("../src/app/auth/share.ts");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 // Als NAMENSRAUM, damit Abschnitt 1 die Sorten aus DERSELBEN Quelle zaehlt, aus
 // der die Tuer sie liest — sonst koennten Lauf und Tabelle auseinanderlaufen.
 const tuer = await import("../src/app/lib/delivery-pipeline.ts");
@@ -375,8 +377,8 @@ async function buildPerson(deviceCount) {
   // `| 'name'` heraus, darf nichts als Leerraum uebrigbleiben. Ein abgeschnittener
   // Schnitt faellt hier auf, eine gewachsene Union nicht — sie soll ja wachsen.
   const rest = unionText.replace(/\|\s*'[a-z]+'/g, "").trim();
-  ok(rest === "", `Gegenprobe: die ganze Weck-Union ist gelesen (Rest: ${JSON.stringify(rest)})`);
-  ok(!echteSorten.has("gibtesnicht"), "Gegenprobe: die Menge ist nicht einfach alles");
+  warnPoint(rest === "", `Gegenprobe: die ganze Weck-Union ist gelesen (Rest: ${JSON.stringify(rest)})`);
+  warnPoint(!echteSorten.has("gibtesnicht"), "Gegenprobe: die Menge ist nicht einfach alles");
 
   // 1874: DIE ZAHL HAENGT NICHT MEHR AN DER ZEILEN-ZAHL. Hier stand
   // `echteSorten.size >= SORTEN.length - 4` — eine Faustregel aus der Zeit, als
@@ -390,14 +392,14 @@ async function buildPerson(deviceCount) {
     for (const k of [w.kind, w.onRevoke]) if (k) genannt.add(k);
   }
   ok(genannt.size >= 5, `Vorbedingung: die Tabelle nennt ueberhaupt Weck-Sorten (${genannt.size})`);
-  ok(echteSorten.size >= genannt.size,
+  warnPoint(echteSorten.size >= genannt.size,
      `die Union traegt mindestens die Sorten, die die Tabelle nennt (${echteSorten.size} >= ${genannt.size})`);
 
   let unbekannt = 0;
   for (const k of genannt) {
     if (!echteSorten.has(k)) { unbekannt++; console.error("FAIL:", `Weck-Sorte '${k}' gibt es in der Union nicht`); }
   }
-  ok(unbekannt === 0, "jede genannte Weck-Sorte steht wirklich in der Union");
+  warnPoint(unbekannt === 0, "jede genannte Weck-Sorte steht wirklich in der Union");
 }
 
 // ── Die Personen bauen (jede in ihrer eigenen localStorage-Welt) ─────────────

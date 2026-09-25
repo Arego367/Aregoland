@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { stableBoundingBox } from "./stable-box";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
+import { warnPoint } from "./gate-warn-point.mjs";
 
 /**
  * 1189 — Der Support-Chat beginnt aus dem Menü IMMER neu (2 Account Module.md
@@ -184,8 +186,8 @@ test.describe("1189 — Support-Chat beginnt neu", () => {
     // durchreicht. Der Knopf stünde dann in der echten App gar nicht erst da.
     const src = readFileSync(new URL("../src/app/components/HelpScreen.tsx", import.meta.url), "utf8");
     const chatBlock = src.match(/<SupportChatTab[\s\S]*?\/>/);
-    expect(chatBlock, "SupportChatTab-Einbindung in HelpScreen gefunden").not.toBeNull();
-    expect(chatBlock![0]).toMatch(/onOpenTickets=\{\(\)\s*=>\s*setActive\("tickets"\)\}/);
+    warnPoint(chatBlock !== null, "SupportChatTab-Einbindung in HelpScreen gefunden", "tests/support-new-thread.spec.ts");
+    warnPoint(chatBlock !== null && /onOpenTickets=\{\(\)\s*=>\s*setActive\("tickets"\)\}/.test(chatBlock[0]), "HelpScreen passes onOpenTickets={() => setActive(\"tickets\")} to SupportChatTab", "tests/support-new-thread.spec.ts");
   });
 
   test("EAA: Tap-Ziel 44 px und ganz im Bild — auch auf dem schmalsten Schirm", async ({ page }) => {

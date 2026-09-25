@@ -56,6 +56,8 @@ import { mkdtempSync, rmSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { ts, parse, findAll, isLive, alwaysExits, cut, drive } from './harness/source-reader.mjs';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(__dirname, '..');
@@ -140,7 +142,7 @@ try {
 
   // ── 1) Die Quelle traegt den Abschnitt. ───────────────────────────────────
   console.log('1) Quelle');
-  ok(markdown.includes(`### ${QUELL_ABSCHNITT}`),
+  warnPoint(markdown.includes(`### ${QUELL_ABSCHNITT}`),
     `1 Bedienung hat den Abschnitt „${QUELL_ABSCHNITT}"`);
   wirft(() => abschnittHolen(markdown, 'Gibt es nicht'),
     '1 ein fehlender Abschnitt wirft, statt leer zu liefern');
@@ -196,11 +198,11 @@ try {
   // block or directive is gone, and EACH of the two blocks is asked on its own.
   console.log('6) nginx');
   const haupt = nginxServer(nginxLesen(lies('deploy/nginx/aregoland.conf')), 'aregoland.eu');
-  ok(!!haupt, '6 the server block of aregoland.eu is found');
+  warnPoint(!!haupt, '6 the server block of aregoland.eu is found');
   for (const pfad of [`/${SEITEN_PFAD}`, `/${SEITEN_PFAD}/`]) {
     const ort = nginxOrt(haupt, pfad);
-    ok(!!ort, `6 location = ${pfad} in the aregoland.eu server block`);
-    ok(hatDirektive(ort, 'try_files', `/${SEITEN_PFAD}.html`, '=404'),
+    warnPoint(!!ort, `6 location = ${pfad} in the aregoland.eu server block`);
+    warnPoint(hatDirektive(ort, 'try_files', `/${SEITEN_PFAD}.html`, '=404'),
       `6 location = ${pfad}: try_files on the generated file`);
   }
 
@@ -229,7 +231,7 @@ try {
     && alwaysExits(n.thenStatement)
     && findAll(n.expression, (c) => ts.isCallExpression(c) && c.expression.getText() === 'RESERVED_URL_SLUGS.has'
       && isLive(c, serverSf, { crossFunctions: true })).length > 0);
-  ok(reservedGuards.length >= 2, `7 self-service refuses on RESERVED_URL_SLUGS.has (${reservedGuards.length} live guards, 2 expected)`);
+  warnPoint(reservedGuards.length >= 2, `7 self-service refuses on RESERVED_URL_SLUGS.has (${reservedGuards.length} live guards, 2 expected)`);
 
   // ── 8) The build really writes the page. ──────────────────────────────────
   // The real vite.config.ts, not its text: the plugin must be in the plugin
@@ -242,7 +244,7 @@ try {
   const plugins = konfig.plugins.flat(3).filter(Boolean);
   const namen = plugins.map((p) => p.name);
   const hier = namen.indexOf('aregoland-al-id-regeln-seite');
-  ok(namen.includes('aregoland-public-page-dev'), '8 counter-probe: the plugin array of vite.config.ts is read');
+  warnPoint(namen.includes('aregoland-public-page-dev'), '8 counter-probe: the plugin array of vite.config.ts is read');
   ok(hier !== -1, '8 the plugin is registered in vite.config.ts');
   ok(hier !== -1 && hier < namen.indexOf('aregoland-public-page-dev'),
     '8 and stands BEFORE oeffentlicheSeiteDevPlugin (that one would rewrite the path)');

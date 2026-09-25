@@ -266,6 +266,8 @@ const { fanOutText } = await import("../src/app/lib/message-fanout.ts");
 const { admitSendRoom } = await import("../src/app/lib/send-room.ts");
 const { SEND_WAY_KINDS } = await import("../src/app/lib/p2p-manager.ts");
 const { loadPendingMessages } = await import("../src/app/lib/chats.ts");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
@@ -789,7 +791,7 @@ function draht(sendResult, acked) {
     // ausdruecklich NICHT durch diese Tuer (1646) und darf hier nirgends
     // auftauchen — sonst hiesse das Gruen oben nur, dass die Suche immer etwas
     // findet.
-    ok(!tuerAufrufe.some((c) => c.arguments[0].text === "space"), `${stelle.pfad}: Gegenprobe — das Haus geht NICHT durch die Tuer`);
+    warnPoint(!tuerAufrufe.some((c) => c.arguments[0].text === "space"), `${stelle.pfad}: Gegenprobe — das Haus geht NICHT durch die Tuer`);
   }
 
   // A withdrawal that SHARES its invitation's row goes through it with

@@ -29,6 +29,8 @@
 
 import { readFileSync } from 'fs';
 import { targetForWakeupKind } from '../src/app/lib/notification-target.ts';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const KOTLIN = 'desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/WakeupNotifier.kt';
 
@@ -192,7 +194,7 @@ for (const kind of ALL_KINDS) {
   const raw = kotlinTargetFor(kind);
   if (!raw) continue;
   const keys = Object.keys(JSON.parse(raw));
-  ok(keys.length === 1 && keys[0] === 'screen', `${kind}: nur „screen", keine Kennung (${keys.join(',')})`);
+  warnPoint(keys.length === 1 && keys[0] === 'screen', `${kind}: nur „screen", keine Kennung (${keys.join(',')})`);
 }
 
 // Ein neuer Weck-Typ in der TS-Wahrheit muss auch nativ ankommen — sonst öffnet
@@ -221,11 +223,11 @@ for (const kind of kotlinKinds) {
 console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Android das Ziel) —');
 {
   const fnAt = src.indexOf('private fun openAppPendingIntent(');
-  ok(fnAt > 0, 'WakeupNotifier.openAppPendingIntent gefunden');
+  warnPoint(fnAt > 0, 'WakeupNotifier.openAppPendingIntent gefunden');
   if (fnAt > 0) {
     const fn = src.slice(fnAt, src.indexOf('\n    }', fnAt));
     // Der Rumpf muss das ACTION_MAIN des Launch-Intents überschreiben.
-    ok(
+    warnPoint(
       /\bintent\.action\s*=\s*ACTION_NOTIFICATION_TAP\b/.test(fn),
       'openAppPendingIntent setzt intent.action = ACTION_NOTIFICATION_TAP',
     );
@@ -234,35 +236,35 @@ console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Andr
     // `throw` before it, and the returned PendingIntent is built after it.
     const stmts = topStatements(kotlinBody(src, fnAt) ?? '');
     const actIdx = stmts.findIndex((st) => /^intent\.action\s*=\s*ACTION_NOTIFICATION_TAP$/.test(st));
-    ok(actIdx > 0, 'the tap action is a top-level statement of its own in openAppPendingIntent (not conditional)');
-    ok(
+    warnPoint(actIdx > 0, 'the tap action is a top-level statement of its own in openAppPendingIntent (not conditional)');
+    warnPoint(
       actIdx > 0 && !stmts.slice(0, actIdx).some((st) => /^(return|throw)\b/.test(st)),
       'no return/throw stands before the tap action',
     );
     const retIdx = stmts.findIndex((st) => /^return\s+PendingIntent\.getActivity\([\s\S]*\bintent\b/.test(st));
-    ok(actIdx > 0 && retIdx > actIdx, 'the returned PendingIntent is built from that intent after the action is set');
+    warnPoint(actIdx > 0 && retIdx > actIdx, 'the returned PendingIntent is built from that intent after the action is set');
     // Und sie muss VOR dem Anhängen des Ziels stehen: steht das Extra auf einem
     // Intent, der noch als Launcher-Intent gilt, ist die Reihenfolge zwar
     // technisch egal — die Lesbarkeit aber nicht, und genau diese Stelle wurde
     // schon einmal falsch gelesen.
     const actAt = fn.search(/\bintent\.action\s*=/);
     const extraAt = fn.indexOf('putExtra(EXTRA_TARGET');
-    ok(extraAt > 0, 'openAppPendingIntent hängt EXTRA_TARGET an');
-    ok(actAt > 0 && extraAt > 0 && actAt < extraAt, 'die Action steht vor dem Ziel-Extra');
+    warnPoint(extraAt > 0, 'openAppPendingIntent hängt EXTRA_TARGET an');
+    warnPoint(actAt > 0 && extraAt > 0 && actAt < extraAt, 'die Action steht vor dem Ziel-Extra');
     // Die Action darf nie wieder ACTION_MAIN werden — dann wäre der Tap
     // buchstabengleich mit dem Start über das App-Symbol.
-    ok(
+    warnPoint(
       !/\bintent\.action\s*=\s*Intent\.ACTION_MAIN\b/.test(fn),
       'die Action ist NICHT Intent.ACTION_MAIN',
     );
   }
   // The function's result must reach the notification as its content intent.
-  ok(
+  warnPoint(
     /\.setContentIntent\(\s*openAppPendingIntent\(/.test(src),
     'openAppPendingIntent is the content intent of the posted notification',
   );
   // Die Action selbst muss eigen und paket-eindeutig sein.
-  ok(
+  warnPoint(
     /const val ACTION_NOTIFICATION_TAP = "eu\.aregoland\.[^"]+"/.test(src),
     'ACTION_NOTIFICATION_TAP ist eine eigene, paket-eindeutige Action',
   );
@@ -275,10 +277,10 @@ console.log('\n— Der Tap-Intent trägt eine eigene Action (sonst verwirft Andr
   );
   const callSrc = kotlinCode(readFileSync(CALL_KT, 'utf8'));
   const callAt = callSrc.indexOf('private fun activityPendingIntent(');
-  ok(callAt > 0, 'IncomingCallNotifier.activityPendingIntent gefunden');
+  warnPoint(callAt > 0, 'IncomingCallNotifier.activityPendingIntent gefunden');
   if (callAt > 0) {
     const callFn = callSrc.slice(callAt, callSrc.indexOf('\n    }', callAt));
-    ok(/\bintent\.action\s*=\s*action\b/.test(callFn), 'der Anruf-Weg setzt weiterhin seine eigene Action');
+    warnPoint(/\bintent\.action\s*=\s*action\b/.test(callFn), 'der Anruf-Weg setzt weiterhin seine eigene Action');
   }
 }
 

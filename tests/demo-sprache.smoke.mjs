@@ -62,6 +62,8 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { ts, cut, drive, findAll, settle } from './harness/source-reader.mjs'
+import { warnPoint } from './gate-warn-point.mjs'
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 /**
  * The cut text with every dynamic `import(…)` routed to `__lade(…)`, a name
@@ -109,15 +111,15 @@ const wirdGerufen = (namen, text) => namen.some((n) => new RegExp(`\\b${n}\\s*\\
   const zeilen = lies(DATEI)
   const zeileMit = (muster) => zeilen.findIndex((z) => muster.test(z))
   const importZeile = zeileMit(/import\(\s*["']\.\/demo-sprache["']\s*\)/)
-  assert.notEqual(importZeile, -1,
+  warnPoint(importZeile !== -1,
     `${DATEI} holt die Sprach-Datei nicht — ein Schreibvorgang in den Speicher kommt im gebauten Bündel immer zu spät (siehe Kopf dieser Datei).`)
-  const namen = gebunden(zeilen[importZeile])
-  assert.ok(namen.length > 0, `${DATEI}: der Import der Sprach-Datei bindet keinen Namen`)
-  assert.ok(wirdGerufen(namen, zeilen.slice(importZeile + 1, importZeile + 4).join('\n')),
+  const namen = gebunden(zeilen[importZeile] ?? '')
+  warnPoint(namen.length > 0, `${DATEI}: der Import der Sprach-Datei bindet keinen Namen`)
+  warnPoint(wirdGerufen(namen, zeilen.slice(importZeile + 1, importZeile + 4).join('\n')),
     `${DATEI}: die Sprach-Datei wird geholt, aber nichts davon gerufen (${namen.join(', ')})`)
   const trennung = zeileMit(/installDemoIsolation\s*\(/)
-  assert.notEqual(trennung, -1, `${DATEI}: die Trennung wird nicht aufgerufen`)
-  assert.ok(trennung < importZeile,
+  warnPoint(trennung !== -1, `${DATEI}: die Trennung wird nicht aufgerufen`)
+  warnPoint(trennung < importZeile,
     `${DATEI}: die Sprache wird VOR der Trennung angefasst — dort ist noch der echte Speicher am Netz.`)
 }
 
@@ -179,13 +181,13 @@ const wirdGerufen = (namen, text) => namen.some((n) => new RegExp(`\\b${n}\\s*\\
   const DATEI = 'src/demo/demo-sprache.ts'
   const zeilen = lies(DATEI)
   const importZeile = zeilen.findIndex((z) => /^import\b.*from\s*["']@\/i18n\/i18n["']/.test(z))
-  assert.notEqual(importZeile, -1, `${DATEI} holt das Wortschatz-Modul nicht`)
-  const namen = gebunden(zeilen[importZeile])
-  assert.ok(namen.length > 0, `${DATEI}: der Wortschatz-Import bindet keinen Namen`)
-  assert.ok(wirdGerufen(namen, zeilen.slice(importZeile + 1).join('\n')),
+  warnPoint(importZeile !== -1, `${DATEI} holt das Wortschatz-Modul nicht`)
+  const namen = gebunden(zeilen[importZeile] ?? '')
+  warnPoint(namen.length > 0, `${DATEI}: der Wortschatz-Import bindet keinen Namen`)
+  warnPoint(wirdGerufen(namen, zeilen.slice(importZeile + 1).join('\n')),
     `${DATEI}: der Wortschatz wird geholt, aber nichts davon gerufen (${namen.join(', ')}) — dann bleibt die Sprache im Bündel „unentschieden".`)
   // Und KEIN Nachladen des Wortschatzes am Start vorbei — genau das hält der Bau an.
-  assert.ok(!zeilen.some((z) => /import\(\s*["']@\/i18n\/i18n["']/.test(z)),
+  warnPoint(!zeilen.some((z) => /import\(\s*["']@\/i18n\/i18n["']/.test(z)),
     `${DATEI}: holt den Wortschatz per import() — der hängt ohnehin am Start, und der Bau-Wächter hält das an.`)
 }
 

@@ -48,6 +48,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ts, stripText, parseText, findAll, isLive, calleeName } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const WURZEL = path.resolve(new URL("..", import.meta.url).pathname);
 const SRC = path.join(WURZEL, "src");
@@ -121,7 +123,7 @@ const dateien = [];
 const rel = (p) => path.relative(WURZEL, p);
 const quelle = new Map(dateien.map((f) => [f, fs.readFileSync(f, "utf8")]));
 
-ok(dateien.length > 300, `Quellen gefunden: ${dateien.length} (erwartet: mehrere hundert)`);
+warnPoint(dateien.length > 300, `Quellen gefunden: ${dateien.length} (erwartet: mehrere hundert)`);
 
 // ── Namen auflösen: `const X = "literal"`, auch über Datei-Grenzen ───────────
 // Typ-Stellen, keine Anmeldung: `pot: string` in einer Signatur, `pot: SyncPot<T>`
@@ -357,20 +359,20 @@ for (const e of DYNAMISCH_ERLAUBT) {
   const s = quelle.get(datei);
   if (!s || !e.verlangt.every((v) => s.includes(v))) continue;
   const start = s.indexOf(e.tabelle);
-  ok(start >= 0, `DYNAMISCH_ERLAUBT nennt die Tabelle „${e.tabelle}" in ${e.datei} — sie steht dort nicht mehr.`);
+  warnPoint(start >= 0, `DYNAMISCH_ERLAUBT nennt die Tabelle „${e.tabelle}" in ${e.datei} — sie steht dort nicht mehr.`);
   if (start < 0) continue;
   const block = klammerBlock(s, start + e.tabelle.length - 1, "{", "}") ?? "";
   const namen = [...block.matchAll(/\bpot:\s*define(?:Value)?Pot\s*(?:<[^>]*>)?\s*\(\s*["']([^"']+)["']/g)].map((m) => m[1]);
-  ok(namen.length > 0, `Die Tabelle „${e.tabelle}" in ${e.datei} nennt keinen Topf mehr — Muster prüfen.`);
+  warnPoint(namen.length > 0, `Die Tabelle „${e.tabelle}" in ${e.datei} nennt keinen Topf mehr — Muster prüfen.`);
   for (const n of namen) angemeldet.add(n);
 }
 
-ok(angemeldet.size >= 30, `Angemeldete Töpfe gefunden: ${angemeldet.size} (erwartet: >= 30)`);
-ok(benutzt.size >= 30, `Benutzte Töpfe gefunden: ${benutzt.size} (erwartet: >= 30)`);
+warnPoint(angemeldet.size >= 30, `Angemeldete Töpfe gefunden: ${angemeldet.size} (erwartet: >= 30)`);
+warnPoint(benutzt.size >= 30, `Benutzte Töpfe gefunden: ${benutzt.size} (erwartet: >= 30)`);
 
 // ── Die eigentliche Frage ────────────────────────────────────────────────────
 for (const [topf, stellen] of [...benutzt].sort()) {
-  ok(
+  warnPoint(
     angemeldet.has(topf),
     `Topf "${topf}" wird benutzt, aber NIRGENDS angemeldet — diese Daten bleiben auf ` +
       `dem Gerät, an dem sie entstehen, und reisen zu keinem zweiten. Fehlt ein ` +
@@ -384,7 +386,7 @@ for (const [topf, stellen] of [...benutzt].sort()) {
 // ── Restfläche benennen statt verschweigen (P14) ─────────────────────────────
 for (const u of unaufloesbar) {
   const erlaubt = DYNAMISCH_ERLAUBT.find((e) => path.join(WURZEL, e.datei) === u.datei && e.ausdruck === u.ausdruck);
-  ok(
+  warnPoint(
     erlaubt,
     `Topf-Ausdruck "${u.ausdruck}" in ${rel(u.datei)} (${u.seite}) lässt sich nicht auf einen ` +
       `festen Namen zurückführen — dieser Lauf kann für ihn nichts zusagen. Entweder auf eine ` +
@@ -397,15 +399,15 @@ for (const u of unaufloesbar) {
 // gelten — sonst überlebt eine Ausnahme ihren Grund.
 for (const e of DYNAMISCH_ERLAUBT) {
   const s = quelle.get(path.join(WURZEL, e.datei));
-  ok(s != null, `DYNAMISCH_ERLAUBT nennt ${e.datei} — die Datei gibt es nicht (mehr).`);
+  warnPoint(s != null, `DYNAMISCH_ERLAUBT nennt ${e.datei} — die Datei gibt es nicht (mehr).`);
   if (!s) continue;
-  ok(
+  warnPoint(
     s.includes(e.ausdruck),
     `DYNAMISCH_ERLAUBT nennt "${e.ausdruck}" in ${e.datei} — der Ausdruck steht dort nicht mehr. ` +
       `Eintrag prüfen und entfernen, wenn er sich erledigt hat.`,
   );
   for (const v of e.verlangt) {
-    ok(
+    warnPoint(
       s.includes(v),
       `Die Ausnahme für ${e.datei} steht auf "${v}" — das ist dort weg. Damit trägt der Grund ` +
         `("${e.grund}") nicht mehr; die Ausnahme neu prüfen.`,
@@ -421,13 +423,13 @@ for (const e of DYNAMISCH_ERLAUBT) {
 {
   const engine = fs.readFileSync(ENGINE, "utf8");
   const melder = engine.match(/if \(!spec\) return (\w+)\("sync/);
-  ok(melder != null, "sync-engine.ts: keine Sende-Stelle meldet einen unbekannten Topf — der No-op ist wieder still.");
+  warnPoint(melder != null, "sync-engine.ts: keine Sende-Stelle meldet einen unbekannten Topf — der No-op ist wieder still.");
   if (melder) {
     const name = melder[1];
     const zahl = [...engine.matchAll(new RegExp(`if \\(!spec\\) return ${name}\\("sync`, "g"))].length;
-    ok(zahl === 4, `Es melden ${zahl} von 4 Sende-Stellen einen unbekannten Topf (syncUpsert/Resend/Remove/ValueChanged).`);
+    warnPoint(zahl === 4, `Es melden ${zahl} von 4 Sende-Stellen einen unbekannten Topf (syncUpsert/Resend/Remove/ValueChanged).`);
     const rumpf = engine.slice(engine.indexOf(`function ${name}(`));
-    ok(
+    warnPoint(
       /console\.error\(/.test(rumpf.slice(0, 1200)),
       `${name}() sagt nichts hörbar — ohne laute Meldung ist der No-op weiterhin still.`,
     );

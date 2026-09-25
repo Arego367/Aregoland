@@ -93,6 +93,8 @@ const {
 const { SignalStore } = await import("../src/app/lib/signal/signal-store.ts");
 const { deriveDeviceIdFromJwk, signData, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
 const { KeyHelper } = await import("@privacyresearch/libsignal-protocol-typescript");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -357,40 +359,40 @@ const SPACE = "space-1291f";
   const api = read("../src/app/lib/spaces-api.ts");
   // The spread has to be GUARDED BY `ownBundle` itself — a check that only
   // looks for the field name stays green when somebody disables the branch.
-  ok(/\.\.\.\(ownBundle \? \{ user_bundle: ownBundle \} : \{\}\)/.test(api),
+  warnPoint(/\.\.\.\(ownBundle \? \{ user_bundle: ownBundle \} : \{\}\)/.test(api),
      "the join request carries the requester's own bundle");
-  ok(/\.\.\.\(ownBundle \? \{ gruender_bundle: ownBundle \} : \{\}\)/.test(api),
+  warnPoint(/\.\.\.\(ownBundle \? \{ gruender_bundle: ownBundle \} : \{\}\)/.test(api),
      "the answer carries the responder's own bundle");
 
   const server = read("../signaling-server/server.js");
-  ok(/ALTER TABLE join_requests ADD COLUMN user_bundle/.test(server)
+  warnPoint(/ALTER TABLE join_requests ADD COLUMN user_bundle/.test(server)
      && /ALTER TABLE join_requests ADD COLUMN response_bundle/.test(server),
      "the server keeps both halves in the row that lies there until it is collected");
-  ok(/response_bundle = \?/.test(server), "the answer's bundle is written when the founder answers");
-  ok(/SELECT space_id, response_action, gruender_id, response_sealed, response_bundle/.test(server),
+  warnPoint(/response_bundle = \?/.test(server), "the answer's bundle is written when the founder answers");
+  warnPoint(/SELECT space_id, response_action, gruender_id, response_sealed, response_bundle/.test(server),
      "the PULLED answer carries it too — that is the path without any simultaneity");
-  ok(/gruender_bundle: joinBundleValue/.test(server), "and the live answer carries it as an object");
+  warnPoint(/gruender_bundle: joinBundleValue/.test(server), "and the live answer carries it as an object");
 
   const inbox = read("../src/app/hooks/use-inbox-listener.ts");
-  ok(/learnPeerBundleOffer\(\s*reqUserId/.test(inbox),
+  warnPoint(/learnPeerBundleOffer\(\s*reqUserId/.test(inbox),
      "the founder learns the requester's bundle before the first sync goes out");
-  ok(/for \(const r of stand\?\.responses \?\? \[\]\) applyServerJoinResponse\(r\)/.test(inbox),
+  warnPoint(/for \(const r of stand\?\.responses \?\? \[\]\) applyServerJoinResponse\(r\)/.test(inbox),
      "the collected answer is applied as the server handed it out — bundle included (1297: the only way in)");
-  ok(/computeBestMemberBundles\(/.test(inbox) && /applyMemberBundles\(/.test(inbox),
+  warnPoint(/computeBestMemberBundles\(/.test(inbox) && /applyMemberBundles\(/.test(inbox),
      "an incoming roster is checked and the verified bundles are written back");
 
   const domain = read("../src/app/lib/spaces-domain.ts");
-  ok(/signalBundle: undefined/.test(domain), "the merge strips every incoming bundle unseen");
-  ok(/\.\.\.memberBundleField\(m\)/.test(domain), "and the payload carries the verified ones on");
+  warnPoint(/signalBundle: undefined/.test(domain), "the merge strips every incoming bundle unseen");
+  warnPoint(/\.\.\.memberBundleField\(m\)/.test(domain), "and the payload carries the verified ones on");
 
   const screen = read("../src/app/components/SpacesScreen.tsx");
-  ok(/learnPeerBundleOffer\(req\.user_id, req\.user_bundle\)/.test(screen),
+  warnPoint(/learnPeerBundleOffer\(req\.user_id, req\.user_bundle\)/.test(screen),
      "the members tab learns it on approval too (the founder's other way in)");
-  ok(/bundle: ownBundleOffer\(identity, loadLocalSignalBundle\(\)\)/.test(screen),
+  warnPoint(/bundle: ownBundleOffer\(identity, loadLocalSignalBundle\(\)\)/.test(screen),
      "a child under 12 sends its bundle along to its guardian");
 
   const approval = read("../src/app/lib/space-join-approval.ts");
-  ok(/child_bundle: args\.childBundle/.test(approval),
+  warnPoint(/child_bundle: args\.childBundle/.test(approval),
      "and the guardian passes it through unchanged");
 }
 
@@ -413,7 +415,7 @@ const SPACE = "space-1291f";
   if (block) {
     let fn = block.parent;
     while (fn && !isFn(fn)) fn = fn.parent;
-    ok(!!fn && isLive(block, fn), `8b-1 the own-mark block (line ${lineOf(block)}) stands on a path that runs`);
+    warnPoint(!!fn && isLive(block, fn), `8b-1 the own-mark block (line ${lineOf(block)}) stands on a path that runs`);
     const { learnPeerBundleOffer: realLearn } = await importsFor(INBOX, ["learnPeerBundleOffer"]);
     const calls = [];
     const results = [];

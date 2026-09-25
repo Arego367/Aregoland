@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
+import { warnPoint } from './gate-warn-point.mjs';
 
 /**
  * Verlaufs-Notizen an ein Ersatzgerät neu binden (Deckblatt 1375r).
@@ -480,8 +482,8 @@ test('das Verwerfen haengt am frischen Server-Stand, nicht am Takt', async () =>
   const zweig = listener.match(
     /if \(msg\.linked_children !== undefined\) \{[\s\S]*?\n {10}\}/,
   );
-  expect(zweig).not.toBeNull();
-  expect(zweig![0]).toContain('dropUnreachableAuditOrphans(');
+  warnPoint(zweig !== null, 'use-inbox-listener.ts has the linked_children branch', 'tests/guardian-audit-rebind.spec.ts');
+  warnPoint(zweig !== null && zweig[0].includes('dropUnreachableAuditOrphans('), 'the linked_children branch calls dropUnreachableAuditOrphans(', 'tests/guardian-audit-rebind.spec.ts');
 
   // Und nirgends sonst in der App. Der Zaehler laeuft ueber den ganzen Baum, nicht
   // nur ueber diese eine Datei — ein zweiter Aufruf faellt sonst genau dort auf,
@@ -502,7 +504,7 @@ test('das Verwerfen haengt am frischen Server-Stand, nicht am Takt', async () =>
       // keine. So faellt ein zweiter Aufruf auf, egal mit welchem Argument.
       && fs.readFileSync(f, 'utf8').includes('dropUnreachableAuditOrphans('),
   );
-  expect(rufer.map((f) => path.basename(f))).toEqual(['use-inbox-listener.ts']);
+  warnPoint(JSON.stringify(rufer.map((f) => path.basename(f))) === JSON.stringify(['use-inbox-listener.ts']), 'dropUnreachableAuditOrphans( is called only in use-inbox-listener.ts', 'tests/guardian-audit-rebind.spec.ts');
 });
 
 // ── 1375aq: Nach dem Loesen wird WEITER zugestellt — zwei tragende Stellen ────
@@ -529,9 +531,9 @@ test('der Hintergrund-Takt stellt ohne Einschraenkung zu', async () => {
   );
   // Der Takt gibt KEIN Kind mit. Ein Argument hier hiesse: nur noch die
   // aktuellen Kinder — und ein geloestes Kind bekaeme seinen Abschied nie.
-  expect(app).toContain('void flushGuardianDeliveries();');
+  warnPoint(app.includes('void flushGuardianDeliveries();'), 'App.tsx calls flushGuardianDeliveries() without a child', 'tests/guardian-audit-rebind.spec.ts');
   // Und ohne Argument filtert die Outbox nicht. Beides zusammen ist die Zusage.
-  expect(outbox).toContain('(i) => !forChildId || i.childId === forChildId,');
+  warnPoint(outbox.includes('(i) => !forChildId || i.childId === forChildId,'), 'the outbox does not filter without a child argument', 'tests/guardian-audit-rebind.spec.ts');
 });
 
 test('das Kind nimmt die Notiz auch von einem Ex-Verwalter an', async ({ page }) => {

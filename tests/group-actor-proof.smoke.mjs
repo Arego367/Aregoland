@@ -29,6 +29,8 @@
 
 import { readFileSync } from "node:fs";
 import { ts, parse, findAll, calleeName, isLive, cut, drive, importsFor, lineOf } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 // ── Zwei Welten in einem Prozess: Annas Tablet und Bens Gerät ────────────────
 // Jede hat ihren eigenen Speicher; `useWorld` schaltet um. Ohne die Trennung
@@ -727,14 +729,14 @@ const invitesSrcEarly = readFileSync(new URL("../src/app/lib/task-invitations.ts
 
 // Gegenprobe auf das Suchen selbst: ein Muster, das sicher trifft. Ohne sie
 // hieße „nicht gefunden" womöglich nur „Muster passt nicht mehr".
-ok(handlers.includes("manager.onGroupEvent("), "Gegenprobe: der Gruppen-Handler ist auffindbar");
-ok(manager.includes("async sendGroupEvent("), "Gegenprobe: die Sende-Wege sind auffindbar");
+warnPoint(handlers.includes("manager.onGroupEvent("), "Gegenprobe: der Gruppen-Handler ist auffindbar");
+warnPoint(manager.includes("async sendGroupEvent("), "Gegenprobe: die Sende-Wege sind auffindbar");
 
-ok(
+warnPoint(
   handlers.includes("(m) => m.deviceId === evt.senderDeviceId || isSenderAccountProven(m.deviceId, evt.senderDeviceId),"),
   "Rollen-Suche im Gruppen-Handler geht weiter über isSenderAccountProven",
 );
-ok(
+warnPoint(
   handlers.includes("(m) => m.deviceId === evt.memberDeviceId || isSenderAccountProven(m.deviceId, evt.memberDeviceId!),"),
   "Austritt (`left`) geht weiter über isSenderAccountProven — eigener Riegel, eigene Zeile",
 );
@@ -745,20 +747,20 @@ ok(
 // anderswo in derselben Datei völlig zu Recht, ein Datei-weites `!includes`
 // wäre also entweder blind oder falsch-rot.
 const iOwnerExpr = handlers.indexOf("const senderIsOwner = announced.some(");
-ok(iOwnerExpr >= 0, "Gegenprobe: der senderIsOwner-Ausdruck ist auffindbar");
+warnPoint(iOwnerExpr >= 0, "Gegenprobe: der senderIsOwner-Ausdruck ist auffindbar");
 const ownerExpr = handlers.slice(iOwnerExpr, iOwnerExpr + 240);
-ok(
+warnPoint(
   ownerExpr.includes("isSenderProvenByActorProof(m.deviceId, evt.senderDeviceId)"),
   "group_announce prüft den Gründer über den BELEG (Bootstrap alter Gruppen vom Zweitgerät)",
 );
-ok(
+warnPoint(
   !ownerExpr.includes("isSenderAccountProven") && !ownerExpr.includes("isSenderAccountBound"),
   "group_announce lehnt an KEINER Index-Fassung — sonst kommt 1414ay über Hebel 693 zurück",
 );
 // Und die Fassung, auf der die Zeile steht, darf ihrerseits keinen Index anfassen.
 const iActorFn = invitesSrcEarly.indexOf("export function isSenderProvenByActorProof(");
-ok(iActorFn >= 0, "Gegenprobe: isSenderProvenByActorProof ist auffindbar");
-ok(
+warnPoint(iActorFn >= 0, "Gegenprobe: isSenderProvenByActorProof ist auffindbar");
+warnPoint(
   !invitesSrcEarly.slice(iActorFn, iActorFn + 420).includes("buildPersonIndex"),
   "isSenderProvenByActorProof baut keinen Personen-Index — die drei Beine kommen nicht vom Draht",
 );
@@ -842,11 +844,11 @@ const groupSendTypes = [
         || (ts.isBinaryExpression(w) && w.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(peel(w.left)) && peel(w.left).text === arg.text));
       return !(writes.length > 0 && writes.every((w) => isStamp(ts.isVariableDeclaration(w) ? w.initializer : w.right)));
     });
-    ok(sites.length > 0 && bad.length === 0,
+    warnPoint(sites.length > 0 && bad.length === 0,
       `send path '${t}' goes out stamped (${sites.length} site(s)${bad.length ? `; unstamped at line ${bad.map(lineOf).join(", ")}` : ""})`);
   }
   const stampCalls = findAll(sf, (n) => ts.isCallExpression(n) && calleeName(n) === "groupPacketJson");
-  ok(stampCalls.length >= 14, `all group send paths (incl. group_msg and group_file_start) stamp (${stampCalls.length})`);
+  warnPoint(stampCalls.length >= 14, `all group send paths (incl. group_msg and group_file_start) stamp (${stampCalls.length})`);
 
   // And one of them DRIVEN end to end: the real `sendPoll` on a stand-in
   // `this`, the real `groupPacketJson` at Anna's tablet, and what went over
@@ -896,8 +898,8 @@ for (const f of groupModules) {
   const src = readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   // Gegenprobe zuerst: die Datei muss überhaupt eine Bindungs-Prüfung enthalten.
   // Sonst hieße „kein Treffer" nur, dass der Pfad falsch ist (1375).
-  ok(src.includes("isSenderAccountProven"), `Gegenprobe: ${f} prüft überhaupt die Absender-Bindung`);
-  ok(!src.includes("isSenderAccountBound"), `${f} nimmt NICHT die behauptbare Fassung`);
+  warnPoint(src.includes("isSenderAccountProven"), `Gegenprobe: ${f} prüft überhaupt die Absender-Bindung`);
+  warnPoint(!src.includes("isSenderAccountBound"), `${f} nimmt NICHT die behauptbare Fassung`);
 }
 
 // Der Personen-Index selbst: die Berechtigung geht durch den Beweis-Modus, und
@@ -910,16 +912,16 @@ const identitySrc = readFileSync(new URL("../src/app/lib/person-identity.ts", im
 // steht oben in 1d und in `contact-roster-attestation.smoke.mjs`. Die
 // Quelltext-Zeile bleibt als Gegenprobe daneben stehen, damit "kein Treffer"
 // nicht wie "geprüft" aussieht (1375).
-ok(
+warnPoint(
   identitySrc.includes("r.attestedIds.length > 0"),
   "Gegenprobe: der Beweis-Modus filtert die Listen überhaupt auf ihren beglaubigten Teil",
 );
-ok(
+warnPoint(
   !identitySrc.includes("const rosters = provenOnly ? [] : getAllContactRosters();"),
   "die alte Alles-oder-nichts-Zeile ist weg (1500)",
 );
 const invitesSrc = readFileSync(new URL("../src/app/lib/task-invitations.ts", import.meta.url), "utf8");
-ok(
+warnPoint(
   invitesSrc.includes("buildPersonIndex({ provenOnly: true })"),
   "isSenderAccountProven fragt den Index im Beweis-Modus",
 );

@@ -54,6 +54,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { produktionsInstanz } from "./i18n-production-bundle.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const root = path.resolve(import.meta.dirname, "..");
 const SPRACHEN = [
@@ -151,14 +153,14 @@ for (const lng of SPRACHEN) {
   }
 }
 for (const f of feste) console.error(`     ! ${f}`);
-ok(feste.length === 0, `keine Zahlform trägt eine feste Ziffer (${feste.length} gefunden)`);
-ok(basenGesamt > 2000, `es wurden überhaupt Zahlformen gefunden (${basenGesamt} über 27 Sprachen)`);
+warnPoint(feste.length === 0, `keine Zahlform trägt eine feste Ziffer (${feste.length} gefunden)`);
+warnPoint(basenGesamt > 2000, `es wurden überhaupt Zahlformen gefunden (${basenGesamt} über 27 Sprachen)`);
 
 // Der Test darf nicht still leerlaufen, wenn sich die Schlüssel-Namen ändern:
 // diese beiden waren die Fundstelle und müssen als Zahlform erkannt werden.
 const deFormen = new Set(zahlformen(roh.de).map((f) => f.key));
-ok(deFormen.has("diary.entriesSummary_one"), "diary.entriesSummary_one wird als Zahlform erkannt");
-ok(deFormen.has("kreis.memberCount_one"), "kreis.memberCount_one wird als Zahlform erkannt");
+warnPoint(deFormen.has("diary.entriesSummary_one"), "diary.entriesSummary_one wird als Zahlform erkannt");
+warnPoint(deFormen.has("kreis.memberCount_one"), "kreis.memberCount_one wird als Zahlform erkannt");
 
 // ===== Regel 2: keine falsche Zahl auf dem Schirm (Laufzeit) ================
 // Gemessen wird an den Bündeln, wie sie im Browser ankommen: beim Bauen aus der
@@ -264,11 +266,11 @@ for (const lng of SPRACHEN) {
 }
 // Ohne diese Prüfpunkte könnte die Ableitung still leerlaufen (andere ICU-Daten,
 // kaputtes `Intl`) und Regel 3 wäre grün, weil sie nichts mehr ansieht.
-ok(weiteFormen.ru.has("_one"), "Russisch: _one gilt auch für Zahlen über 1 (21, 31 …)");
-ok(weiteFormen.sl.has("_one"), "Slowenisch: _one gilt auch für Zahlen über 1 (101, 201 …)");
-ok(weiteFormen.lv.has("_zero"), "Lettisch: _zero gilt auch für Zahlen über 1 (10–20 …)");
-ok(!weiteFormen.de.has("_one") && !weiteFormen.en.has("_one"), "Deutsch und Englisch: _one meint nur die 1");
-ok(SPRACHEN.every((l) => weiteFormen[l].size > 0), "jede Sprache hat mindestens eine weite Form");
+warnPoint(weiteFormen.ru.has("_one"), "Russisch: _one gilt auch für Zahlen über 1 (21, 31 …)");
+warnPoint(weiteFormen.sl.has("_one"), "Slowenisch: _one gilt auch für Zahlen über 1 (101, 201 …)");
+warnPoint(weiteFormen.lv.has("_zero"), "Lettisch: _zero gilt auch für Zahlen über 1 (10–20 …)");
+warnPoint(!weiteFormen.de.has("_one") && !weiteFormen.en.has("_one"), "Deutsch und Englisch: _one meint nur die 1");
+warnPoint(SPRACHEN.every((l) => weiteFormen[l].size > 0), "jede Sprache hat mindestens eine weite Form");
 
 const platzhalter = (s) => new Set([...s.matchAll(/\{\{\s*([A-Za-z0-9_]+)/g)].map((m) => m[1]));
 const ohneZahl = [];
@@ -295,8 +297,8 @@ for (const lng of SPRACHEN) {
   }
 }
 for (const f of ohneZahl) console.error(`     ! ${f}`);
-ok(ohneZahl.length === 0, `jede weite Zahlform nennt die Zahl (${ohneZahl.length} tun es nicht)`);
-ok(weiteGeprueft > 500, `es wurden überhaupt weite Formen angesehen (${weiteGeprueft})`);
+warnPoint(ohneZahl.length === 0, `jede weite Zahlform nennt die Zahl (${ohneZahl.length} tun es nicht)`);
+warnPoint(weiteGeprueft > 500, `es wurden überhaupt weite Formen angesehen (${weiteGeprueft})`);
 
 // Jede Ausnahme braucht einen Grund — sonst ist sie später nicht von einem
 // übersehenen Fehler zu unterscheiden.
@@ -306,7 +308,7 @@ for (const [k, e] of AUSNAHMEN) {
     && typeof e?.grund === "string" && e.grund.trim().length >= 20;
   if (!gut) { ohneGrund++; console.error(`     ! Ausnahme unvollständig (Zahlen + Begründung nötig): ${k}`); }
 }
-ok(ohneGrund === 0, "jede Ausnahme nennt ihre Zahlen und trägt eine Begründung");
+warnPoint(ohneGrund === 0, "jede Ausnahme nennt ihre Zahlen und trägt eine Begründung");
 
 let ohneGrund3 = 0;
 for (const [k, e] of AUSNAHMEN_OHNE_ZAHL) {
@@ -314,7 +316,7 @@ for (const [k, e] of AUSNAHMEN_OHNE_ZAHL) {
     && (e.sprachen === undefined || (Array.isArray(e.sprachen) && e.sprachen.length > 0 && e.sprachen.every((l) => SPRACHEN.includes(l))));
   if (!gut) { ohneGrund3++; console.error(`     ! Ausnahme unvollständig (Begründung, ggf. gültige Sprachen): ${k}`); }
 }
-ok(ohneGrund3 === 0, "jede Regel-3-Ausnahme trägt eine Begründung und nennt gültige Sprachen");
+warnPoint(ohneGrund3 === 0, "jede Regel-3-Ausnahme trägt eine Begründung und nennt gültige Sprachen");
 
 // Auch die Regel-3-Ausnahmen dürfen nicht verwaisen: deckt eine nichts mehr ab,
 // ist der Text repariert worden und die Ausnahme hält nur noch ein Loch offen.
@@ -330,7 +332,7 @@ for (const [basis, e] of AUSNAHMEN_OHNE_ZAHL) {
   });
   if (!gebraucht) { tote3++; console.error(`     ! Regel-3-Ausnahme deckt nichts mehr ab, bitte streichen: ${basis}`); }
 }
-ok(tote3 === 0, "keine Regel-3-Ausnahme ist verwaist");
+warnPoint(tote3 === 0, "keine Regel-3-Ausnahme ist verwaist");
 
 // …und sie muss noch gebraucht werden. Eine Ausnahme, die nichts mehr abdeckt,
 // ist nur noch ein Loch, das keiner bemerkt: sie stünde weiter da und ließe
@@ -341,7 +343,7 @@ for (const [basis, e] of AUSNAHMEN) {
     .some((f) => f.basis === basis && e.zahlen.some((z) => (ohnePlatzhalter(f.wert).match(ZAHL) ?? []).includes(String(z)))));
   if (!gebraucht) { toteAusnahmen++; console.error(`     ! Ausnahme deckt nichts mehr ab, bitte streichen: ${basis}`); }
 }
-ok(toteAusnahmen === 0, "keine Ausnahme ist verwaist");
+warnPoint(toteAusnahmen === 0, "keine Ausnahme ist verwaist");
 
 console.log(`\n${fail === 0 ? "OK" : "ROT"}: ${pass} bestanden, ${fail} gefallen · ${basenGesamt} Zahlformen geprüft, ${proben} Proben gerendert`);
 process.exit(fail === 0 ? 0 : 1);

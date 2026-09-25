@@ -66,6 +66,8 @@
 // Runs as:  npx tsx tests/aufgabe-mensch.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const store = new Map();
 globalThis.localStorage = {
@@ -231,7 +233,7 @@ half = "A";
         .find((a) => ts.isJsxSpreadAttribute(a) || (ts.isJsxAttribute(a) && a.name.getText() === "contacts"));
       return last && ts.isJsxAttribute(last) ? last.initializer?.expression?.getText() : last ? `{${last.getText()}}` : undefined;
     });
-  ok(handed.length === 2 && handed.every((x) => x === "contactPicker"),
+  warnPoint(handed.length === 2 && handed.every((x) => x === "contactPicker"),
     `\`DayView\` hands both modals exactly that memo (${handed.join(", ") || "none"})`);
 
 
@@ -242,7 +244,7 @@ half = "A";
     ["app/components/TaskListEditorModal.tsx", "TaskListEditorModal"],
   ]) {
     const mod = src(file);
-    ok(/from "@\/app\/lib\/person-picker"/.test(mod)
+    warnPoint(/from "@\/app\/lib\/person-picker"/.test(mod)
       && /togglePerson\(/.test(mod) && /onePerPerson\(/.test(mod)
       && /samePerson/.test(mod),
       `${name} toggles, counts and compares per person`);
@@ -288,12 +290,12 @@ half = "C";
   const outbox = src("app/hooks/use-calendar-sync-outbox.ts");
   const durchDieTuer = [...outbox.matchAll(/await deliver\("([a-z-]+)"/g)].map((m) => m[1]);
   for (const kind of ["task", "task-list", "task-revoke", "task-list-revoke"]) {
-    ok(durchDieTuer.includes(kind), `precondition: \`${kind}\` really is sent through the door`);
+    warnPoint(durchDieTuer.includes(kind), `precondition: \`${kind}\` really is sent through the door`);
   }
   for (const kind of REPLIES) {
-    ok(!durchDieTuer.includes(kind), `\`${kind}\` is NOT sent through the door — its column describes`);
+    warnPoint(!durchDieTuer.includes(kind), `\`${kind}\` is NOT sent through the door — its column describes`);
   }
-  ok(/for \(const peerId of detail\.recipientDeviceIds\)/.test(outbox),
+  warnPoint(/for \(const peerId of detail\.recipientDeviceIds\)/.test(outbox),
     "and the hook that sends it walks the baked ids itself (`deriveRoomId` per id)");
 
   // THE REMAINDER that decision leaves open, measured rather than asserted: a

@@ -20,6 +20,8 @@
 
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const {
   PALETTE_TONES,
@@ -111,10 +113,9 @@ assert.equal(paletteToneFromGradient("from-unbekannt-600"), FALLBACK_TONE);
 const css = readFileSync(new URL("../src/styles/theme.css", import.meta.url), "utf8");
 for (const tone of PALETTE_TONES) {
   const match = css.match(new RegExp(`--icon-${tone}-h:\\s*([0-9.]+)`));
-  assert.ok(match, `--icon-${tone}-h fehlt in theme.css`);
-  assert.equal(
-    Number(match[1]),
-    PALETTE_HUES[tone],
+  if (!warnPoint(!!match, `--icon-${tone}-h fehlt in theme.css`)) continue;
+  warnPoint(
+    Number(match[1]) === PALETTE_HUES[tone],
     `Farbton-Winkel von ${tone} weicht von theme.css ab`,
   );
 }

@@ -14,6 +14,8 @@
 //
 // Laeuft als:  npx tsx tests/delivery-queue.smoke.mjs
 import { webcrypto } from "node:crypto";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const store = new Map();
@@ -329,7 +331,7 @@ ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zei
   const { readFileSync } = await import("node:fs");
   const hook = readFileSync("src/app/hooks/use-p2p-handlers.ts", "utf8");
   const stellen = [...hook.matchAll(/noteIntroduced\(/g)].map((m) => m.index);
-  ok(stellen.length === 1, `13a: die Notiz wird an GENAU EINER Stelle gesetzt (${stellen.length})`);
+  warnPoint(stellen.length === 1, `13a: die Notiz wird an GENAU EINER Stelle gesetzt (${stellen.length})`);
 
   const block = (ab) => {
     const start = hook.indexOf("{", ab);
@@ -341,25 +343,25 @@ ok(chats.loadPendingMessages(raumHandy)[0].attempts === 7, "12d: die Ansicht zei
     return "";
   };
   const ackBlock = block(hook.indexOf("manager.onPacketAck("));
-  ok(ackBlock.includes("noteIntroduced("),
+  warnPoint(ackBlock.includes("noteIntroduced("),
      "13b: … und diese Stelle steht im QUITTUNGS-Zweig (`onPacketAck`)");
 
   const rosterBlock = block(hook.indexOf("async function flushDeviceRoster"));
-  ok(rosterBlock.length > 0 && !rosterBlock.includes("noteIntroduced("),
+  warnPoint(rosterBlock.length > 0 && !rosterBlock.includes("noteIntroduced("),
      "13c: der SENDE-Weg setzt sie nicht — „die Leitung nahm die Bytes\" ist nicht „der Empfaenger hat sie\"");
-  ok(rosterBlock.includes("mintRosterIntro("),
+  warnPoint(rosterBlock.includes("mintRosterIntro("),
      "13d: … er praegt stattdessen eine Vorstellung und legt ihre zwei Kennungen bei");
-  ok(/if \(raus\) vorstellung\.open\(\)/.test(rosterBlock),
+  warnPoint(/if \(raus\) vorstellung\.open\(\)/.test(rosterBlock),
      "13i: … und eroeffnet sie erst, wenn das Senden WIRKLICH hinausging (1817aa)");
-  ok(ackBlock.includes("getPeerIdFromRoomId(") && ackBlock.includes("readRosterAckId(ackPeer"),
+  warnPoint(ackBlock.includes("getPeerIdFromRoomId(") && ackBlock.includes("readRosterAckId(ackPeer"),
      "13g: der Quittungs-Zweig bindet an die GEGENSEITE der Leitung, bevor er die Notiz setzt");
 
   const rosterEmpfang = block(hook.indexOf("manager.onDeviceRoster("));
-  ok(rosterEmpfang.includes("getAttestedContactDevices("),
+  warnPoint(rosterEmpfang.includes("getAttestedContactDevices("),
      "13e: der Empfaenger liest die Verfassung aus seinem SPEICHER, nicht aus dem Paket (S17)");
-  ok(!/if \(saved\) \{[^}]*acknowledgePacket/.test(rosterEmpfang),
+  warnPoint(!/if \(saved\) \{[^}]*acknowledgePacket/.test(rosterEmpfang),
      "13h: … und quittiert den ZUSTAND, nicht die Aenderung (`saved` haelt die Quittung nicht mehr auf)");
-  ok(rosterEmpfang.includes("acknowledgePacket("),
+  warnPoint(rosterEmpfang.includes("acknowledgePacket("),
      "13f: … und quittiert erst danach");
 }
 

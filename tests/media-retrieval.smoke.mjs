@@ -37,6 +37,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 const ok = (label, cond, extra = "") => {
@@ -374,11 +376,11 @@ link(true);
   const at = src.indexOf("const already = loadHistory(roomId).find((m) => m.id === msgId);");
   const guard = src.indexOf("already.sender === 'them'", at);
   const ext = src.indexOf("await externalizeMedia(", at);
-  ok("Empfang: nur ein Eintrag DIESES Kontakts wird gefüllt, und vor dem Ablegen einer neuen Nachricht", at > 0 && guard > at && ext > guard);
+  warnPoint(at > 0 && guard > at && ext > guard, "Empfang: nur ein Eintrag DIESES Kontakts wird gefüllt, und vor dem Ablegen einer neuen Nachricht");
   const gAt = src.indexOf("const alreadyInGroup = msg.senderMsgId");
   const gGuard = src.indexOf("alreadyInGroup.senderDeviceId === msg.senderDeviceId", gAt);
   const gExt = src.indexOf("await externalizeMedia(", gAt);
-  ok("Gruppen-Empfang: nur ein Eintrag desselben Absender-Geräts wird gefüllt, vor dem Ablegen", gAt > 0 && gGuard > gAt && gExt > gGuard);
+  warnPoint(gAt > 0 && gGuard > gAt && gExt > gGuard, "Gruppen-Empfang: nur ein Eintrag desselben Absender-Geräts wird gefüllt, vor dem Ablegen");
 }
 
 // ── 8. Voll-Stand des Chat-Spiegels trägt Medien-Einträge ohne Bytes ─────────
@@ -472,13 +474,13 @@ link(true);
 
   // EIN Weg: im Transport genau eine Stelle, die `mreq` schickt, und keine zweite Anfrage-Art.
   const transport = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/lib/nest/nest-byte-transport.ts"), "utf8");
-  ok("Transport: genau eine Sende-Stelle für `mreq`, keine eigene Anhang-Anfrage",
-    (transport.match(/k: "mreq", id/g) ?? []).length === 1 && !/k: "areq"|attachment_req/.test(transport));
+  warnPoint(
+    (transport.match(/k: "mreq", id/g) ?? []).length === 1 && !/k: "areq"|attachment_req/.test(transport), "Transport: genau eine Sende-Stelle für `mreq`, keine eigene Anhang-Anfrage");
   const retrievalSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/lib/media-retrieval.ts"), "utf8");
-  ok("Rückholen fragt die Aufgaben-Liste nicht (kein zweiter Riegel, 1759g)", !/loadTasks/.test(retrievalSrc));
+  warnPoint(!/loadTasks/.test(retrievalSrc), "Rückholen fragt die Aufgaben-Liste nicht (kein zweiter Riegel, 1759g)");
   const handlers = fs.readFileSync(path.resolve(import.meta.dirname, "../src/app/hooks/use-p2p-handlers.ts"), "utf8");
   const recvAt = handlers.indexOf("manager.onAttachment(");
-  ok("Empfang behält `scope` am Blob (1759f)", recvAt > 0 && /scope: 'task' as const/.test(handlers.slice(recvAt, recvAt + 2500)));
+  warnPoint(recvAt > 0 && /scope: 'task' as const/.test(handlers.slice(recvAt, recvAt + 2500)), "Empfang behält `scope` am Blob (1759f)");
 }
 
 // ── 9. Quell-Riegel ──────────────────────────────────────────────────────────
@@ -486,15 +488,15 @@ link(true);
   const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, "..", f), "utf8");
   const chat = read("src/app/components/ChatScreen.tsx");
   const space = read("src/app/components/SpacesScreen.tsx");
-  ok("ChatScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle", !/t\(['"]chat\.mediaLoading['"]\)/.test(chat));
-  ok("SpacesScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle", !/t\(['"]chat\.mediaLoading['"]\)/.test(space));
+  warnPoint(!/t\(['"]chat\.mediaLoading['"]\)/.test(chat), "ChatScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle");
+  warnPoint(!/t\(['"]chat\.mediaLoading['"]\)/.test(space), "SpacesScreen: kein „Wird geladen“ mehr außerhalb der Fehlt-Stelle");
   const kreis = read("src/app/components/KreisScreen.tsx");
   const plan = read("src/app/components/GroupTimetableSection.tsx");
   const approval = read("src/app/components/TaskApprovalDialogs.tsx");
-  ok("alle vier Anhang-Stellen tragen die Fehlt-Stelle mit Hol-Knopf (1759, 1881)",
+  warnPoint(
     (kreis.match(/<MissingAttachmentNotice\s/g) ?? []).length === 2
     && (plan.match(/<MissingAttachmentNotice\s/g) ?? []).length === 1
-    && /<MissingAttachmentNotice\s[^>]*scope="task"/.test(approval));
+    && /<MissingAttachmentNotice\s[^>]*scope="task"/.test(approval), "alle vier Anhang-Stellen tragen die Fehlt-Stelle mit Hol-Knopf (1759, 1881)");
   // 0.1.69: kein Wort, das eine Ankunft verspricht, und kein Satz über die Welt
   // an einer Stelle, deren Bytes fehlen. Die alten Schlüssel sind aus allen
   // Sprachen weg, und keine Stelle ruft sie mehr.
@@ -504,38 +506,38 @@ link(true);
   const locales = fs.readdirSync(localeDir).filter((f) => f.endsWith(".json"))
     .map((f) => JSON.parse(fs.readFileSync(path.join(localeDir, f), "utf8")));
   const lookup = (obj, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), obj);
-  ok("kein „lädt“/„unterwegs“/„nicht angekommen“ mehr an einer Anhang-Stelle (0.1.69)",
+  warnPoint(
     gone.every((k) => !kreis.includes(`"${k}"`) && !plan.includes(`"${k}"`) && !approval.includes(`"${k}"`)
-      && locales.every((l) => lookup(l, k) === undefined)));
+      && locales.every((l) => lookup(l, k) === undefined)), "kein „lädt“/„unterwegs“/„nicht angekommen“ mehr an einer Anhang-Stelle (0.1.69)");
   const receiptFn = kreis.slice(kreis.indexOf("function CostReceipt("), kreis.indexOf("/** Der Kosten-teilen-Bereich"));
   const receiptNoBytes = receiptFn.slice(receiptFn.indexOf("if (!url) {"), receiptFn.indexOf("  return (\n    <>\n      <button"));
-  ok("Kosten-Beleg ohne Bytes: kein Knopf und kein `aria-expanded`, dafür Wort und Zeile (R5, 0.1.69)",
+  warnPoint(
     receiptNoBytes.length > 0 && !/<button|aria-expanded/.test(receiptNoBytes)
-    && /kreis\.costReceiptWord/.test(receiptNoBytes) && /<MissingAttachmentNotice\s/.test(receiptNoBytes));
+    && /kreis\.costReceiptWord/.test(receiptNoBytes) && /<MissingAttachmentNotice\s/.test(receiptNoBytes), "Kosten-Beleg ohne Bytes: kein Knopf und kein `aria-expanded`, dafür Wort und Zeile (R5, 0.1.69)");
   const diary = read("src/app/components/DiaryScreen.tsx");
   const readMedia = diary.slice(diary.indexOf("function ReadMedia("));
-  ok("Tagebuch: fehlende Fotos und Sprachnotizen fallen nicht still weg (0.1.69)",
+  warnPoint(
     !/\?\s*<VoiceNote[^>]*\/>\s*:\s*null/.test(readMedia) && /common\.notOnDevice\.photos/.test(readMedia)
-    && /missing=\{!media\.voices\[id\]\}/.test(readMedia));
+    && /missing=\{!media\.voices\[id\]\}/.test(readMedia), "Tagebuch: fehlende Fotos und Sprachnotizen fallen nicht still weg (0.1.69)");
   // 1881k: am Tagebuch sucht ein Knopf in der eigenen Wolke — nur, wenn es die
   // Runde gibt, und über denselben Zeilen-Knopf. Die Sprachnotiz nennt sich beim
   // Namen und trägt kein zweites Symbol.
   const cloudFn = diary.slice(diary.indexOf("function DiaryCloudSearch("), diary.indexOf("function DiaryPhoto("));
-  ok("Tagebuch: „In deiner Wolke suchen“ nur bei eingerichteter Wolke, als `FetchRowButton`, leere Runde sagt es (0.1.69)",
+  warnPoint(
     /isDiaryCloudSearchable\(\)/.test(cloudFn) && /if \(!available \|\| ids\.length === 0\) return null;/.test(cloudFn)
     && /<FetchRowButton/.test(cloudFn) && /common\.notOnDevice\.cloudEmpty/.test(cloudFn) && !/<button/.test(diary.slice(diary.indexOf("function DiaryCloudSearch("), diary.indexOf("function DiaryCloudSearch(") + cloudFn.length))
-    && (diary.match(/<DiaryCloudSearch /g) ?? []).length === 4);
+    && (diary.match(/<DiaryCloudSearch /g) ?? []).length === 4, "Tagebuch: „In deiner Wolke suchen“ nur bei eingerichteter Wolke, als `FetchRowButton`, leere Runde sagt es (0.1.69)");
   const voiceFn = diary.slice(diary.indexOf("function VoiceNote("), diary.indexOf("function DiaryCloudSearch("));
-  ok("Sprachnotiz ohne Bytes: „Die Sprachnotiz …“, ohne Bild-Glyph neben dem Mikrofon (0.1.69)",
-    /<NotOnDeviceSentence glyph=\{false\}[^>]*common\.notOnDevice\.voice/.test(voiceFn) && !/notOnDevice\.file/.test(diary));
+  warnPoint(
+    /<NotOnDeviceSentence glyph=\{false\}[^>]*common\.notOnDevice\.voice/.test(voiceFn) && !/notOnDevice\.file/.test(diary), "Sprachnotiz ohne Bytes: „Die Sprachnotiz …“, ohne Bild-Glyph neben dem Mikrofon (0.1.69)");
   const tile = kreis.slice(kreis.indexOf("function MomentTileMedia("));
-  ok("Moment-Kachel: nach dem Nachsehen der Platzhalter, kein Satz (0.1.69)",
+  warnPoint(
     /kind === "photo" && settled\) \{[^}]*<ImagePlaceholder decorative/.test(tile)
-    && !/NotOnDeviceSentence/.test(tile.slice(0, tile.indexOf("\n}\n"))));
+    && !/NotOnDeviceSentence/.test(tile.slice(0, tile.indexOf("\n}\n"))), "Moment-Kachel: nach dem Nachsehen der Platzhalter, kein Satz (0.1.69)");
   const moment = kreis.slice(kreis.indexOf("function MomentFullMedia("), kreis.indexOf("function MomentTileMedia("));
-  ok("Moment-Vollansicht sagt den Satz erst nach dem Nachsehen (0.1.69, P13)",
-    /settled && \(\s*<NotOnDeviceSentence/.test(moment));
-  ok("beide Bildschirme nutzen die Fehlt-Stelle", (chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4);
+  warnPoint(
+    /settled && \(\s*<NotOnDeviceSentence/.test(moment), "Moment-Vollansicht sagt den Satz erst nach dem Nachsehen (0.1.69, P13)");
+  warnPoint((chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4, "beide Bildschirme nutzen die Fehlt-Stelle");
   const notice = read("src/app/components/MissingMediaNotice.tsx");
   // Der Knopf steht in EINER Komponente, die Chat-Blase und Anhang-Stellen teilen.
   const btnFn = notice.indexOf("function MediaFetchButton(");
@@ -544,34 +546,34 @@ link(true);
   const askAt = body.indexOf('state.kind === "ask"');
   const buttonAt = notice.indexOf("<button");
   const rowFn = notice.indexOf("export function FetchRowButton(");
-  ok("genau ein Knopf in der Datei, in `FetchRowButton`; der Hol-Knopf reicht ihn erst hinter `if (!action) return null` durch",
+  warnPoint(
     btnFn > 0 && rowFn > btnFn && buttonAt > rowFn && notice.indexOf("<button", buttonAt + 1) === -1
-    && /if \(!action\) return null;\s*return \(\s*<FetchRowButton/.test(notice.slice(btnFn, rowFn)));
+    && /if \(!action\) return null;\s*return \(\s*<FetchRowButton/.test(notice.slice(btnFn, rowFn)), "genau ein Knopf in der Datei, in `FetchRowButton`; der Hol-Knopf reicht ihn erst hinter `if (!action) return null` durch");
   const ladenAt = body.indexOf('"chat.mediaMissing.reachable"');
-  ok("„Original laden“ nur, wo ein Halter meldet UND erreichbar ist; der Such-Knopf daneben (P16)",
+  warnPoint(
     reachableAt > 0 && askAt > reachableAt && ladenAt > reachableAt && ladenAt < askAt
-    && (notice.match(/chat\.mediaMissing\.reachable/g) ?? []).length === 1);
-  ok("jeder andere Zustand fällt auf `null` durch — kein Knopf, der nichts halten kann",
-    /:\s*null;/.test(body.slice(askAt)));
+    && (notice.match(/chat\.mediaMissing\.reachable/g) ?? []).length === 1, "„Original laden“ nur, wo ein Halter meldet UND erreichbar ist; der Such-Knopf daneben (P16)");
+  warnPoint(
+    /:\s*null;/.test(body.slice(askAt)), "jeder andere Zustand fällt auf `null` durch — kein Knopf, der nichts halten kann");
   const chatNotice = notice.slice(notice.indexOf("export function MissingMediaNotice("), notice.indexOf("export function MissingAttachmentNotice("));
   const attNotice = notice.slice(notice.indexOf("export function MissingAttachmentNotice("), notice.indexOf("export function NotOnDeviceSentence("));
-  ok("die Anhang-Stelle zeigt den Knopf nur in `reachable`/`ask` und sonst den Satz aus 10.14a — nie `null` nach dem Nachsehen",
+  warnPoint(
     /phase === "absent"/.test(attNotice)
     && /state\.kind === "reachable" \|\| state\.kind === "ask"\s*\?\s*<MediaFetchButton /.test(attNotice)
-    && /:\s*<NotOnDeviceSentence text=\{[^}]*missingStateText\(t, state\)/.test(attNotice));
-  ok("Blase und Anhang-Stelle teilen EINE Satz-Quelle für die Zustände ohne Knopf",
+    && /:\s*<NotOnDeviceSentence text=\{[^}]*missingStateText\(t, state\)/.test(attNotice), "die Anhang-Stelle zeigt den Knopf nur in `reachable`/`ask` und sonst den Satz aus 10.14a — nie `null` nach dem Nachsehen");
+  warnPoint(
     (notice.match(/"chat\.mediaMissing\.none"/g) ?? []).length === 1
-    && (notice.match(/missingStateText\(t, state\)/g) ?? []).length >= 3);
-  ok("die Chat-Blase zeigt den Knopf nur in `reachable`/`ask`",
-    /if \(state\.kind === "reachable" \|\| state\.kind === "ask"\) \{\s*return <MediaFetchButton /.test(chatNotice));
+    && (notice.match(/missingStateText\(t, state\)/g) ?? []).length >= 3, "Blase und Anhang-Stelle teilen EINE Satz-Quelle für die Zustände ohne Knopf");
+  warnPoint(
+    /if \(state\.kind === "reachable" \|\| state\.kind === "ask"\) \{\s*return <MediaFetchButton /.test(chatNotice), "die Chat-Blase zeigt den Knopf nur in `reachable`/`ask`");
   // Seit 1966 meldet das Hintergrund-Stück die Töpfe beim Start an, nicht mehr App.tsx.
   const startLauf = read("src/app/components/BackgroundPiece.tsx");
-  ok("Halter-Topf ist beim Start angemeldet", /initMediaHolderSync\(\)/.test(startLauf));
+  warnPoint(/initMediaHolderSync\(\)/.test(startLauf), "Halter-Topf ist beim Start angemeldet");
   const de = JSON.parse(read("src/i18n/locales/de.json"));
   const mm = de.chat?.mediaMissing ?? {};
-  ok("alle Texte der Fehlt-Stelle stehen auf Deutsch da",
+  warnPoint(
     ["deviceNamed", "deviceUnnamed", "reachable", "loadAria", "unreachableOne", "unreachableMany", "appOnly",
-     "ask", "askAria", "searching", "othersOffline", "appOnlyUnknown", "none", "failed"].every((k) => typeof mm[k] === "string" && mm[k]));
+     "ask", "askAria", "searching", "othersOffline", "appOnlyUnknown", "none", "failed"].every((k) => typeof mm[k] === "string" && mm[k]), "alle Texte der Fehlt-Stelle stehen auf Deutsch da");
 }
 
 // ── 11. Tagebuch: „In deiner Wolke suchen" (1881k) ─────────────────────────

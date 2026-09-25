@@ -26,6 +26,8 @@ import { writeFileSync, mkdtempSync, readdirSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -144,16 +146,16 @@ async function report(setup, env) {
   let lines = 0;
   for (const name of readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f))) {
     const text = readFileSync(join(WORKFLOWS, name), 'utf8');
-    ok(!/secrets\.REPO_API\b/.test(text), `${name}: reads no address from a secret`);
+    warnPoint(!/secrets\.REPO_API\b/.test(text), `${name}: reads no address from a secret`);
     for (const line of text.split('\n')) {
       if (!/^\s*REPO_API:/.test(line)) continue;
       lines++;
-      ok(line.trim() === CANON, `${name}: REPO_API has the canonical form — ${line.trim()}`);
+      warnPoint(line.trim() === CANON, `${name}: REPO_API has the canonical form — ${line.trim()}`);
     }
   }
-  ok(lines > 0, `REPO_API lines were found at all (${lines})`);
+  warnPoint(lines > 0, `REPO_API lines were found at all (${lines})`);
   const watcher = readFileSync(join(WORKFLOWS, 'ssh-flut-waechter.yml'), 'utf8');
-  ok((watcher.match(/REPORT_STRICT: '1'/g) || []).length === 2,
+  warnPoint((watcher.match(/REPORT_STRICT: '1'/g) || []).length === 2,
     'the SSH flood watcher reports strictly in both branches');
 }
 

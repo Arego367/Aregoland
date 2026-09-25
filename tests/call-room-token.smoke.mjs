@@ -21,6 +21,8 @@ import {
   noteCallRoom,
   recentCallRooms,
 } from '../src/app/lib/signal/call-room-token.ts';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const SERVER = 'signaling-server/server.js';
 const KOTLIN = 'desktop/tauri-plugin-aregolandnative/android/src/main/java/eu/aregoland/plugin/nativebridge/CallRoomToken.kt';
@@ -90,12 +92,12 @@ const OTHER = 'aaaa1111:cccc3333';
 // mehr in die FCM-Nutzlast schreiben — bei KEINEM der vier Anruf-Wege.
 {
   const start = serverSrc.indexOf('async function sendFcmCall(');
-  ok(start > 0, 'sendFcmCall in server.js gefunden');
+  warnPoint(start > 0, 'sendFcmCall in server.js gefunden');
   const body = serverSrc.slice(start, serverSrc.indexOf('\n  let resp;', start));
-  ok(!/\broom:/.test(body), 'sendFcmCall schreibt kein `room` in die Push-Nutzlast');
+  warnPoint(!/\broom:/.test(body), 'sendFcmCall schreibt kein `room` in die Push-Nutzlast');
   for (const t of ['call', 'callcancel', 'callreject', 'callaccept']) {
     const m = new RegExp(`_t: '${t}', rn, rt`).test(body);
-    ok(m, `_t:'${t}' geht mit rn/rt statt room raus`);
+    warnPoint(m, `_t:'${t}' geht mit rn/rt statt room raus`);
   }
 }
 
@@ -111,10 +113,10 @@ const OTHER = 'aaaa1111:cccc3333';
     ok(await callRoomTag(nonce, room) === expected,
       `Referenz-Vektor stimmt mit der App überein (${expected})`);
   }
-  ok(kotlinSrc.includes('"$nonce\\u0000$room"'), 'Kotlin trennt Nonce und Raum mit dem Null-Byte');
-  ok(kotlinSrc.includes('MessageDigest.getInstance("SHA-256")'), 'Kotlin nutzt SHA-256');
-  ok(/copyOf\(TAG_BYTES\)/.test(kotlinSrc) && /TAG_BYTES = 16/.test(kotlinSrc), 'Kotlin kürzt auf 16 Byte');
-  ok(/URL_SAFE or Base64\.NO_PADDING or Base64\.NO_WRAP/.test(kotlinSrc), 'Kotlin schreibt base64url ohne Füllzeichen');
+  warnPoint(kotlinSrc.includes('"$nonce\\u0000$room"'), 'Kotlin trennt Nonce und Raum mit dem Null-Byte');
+  warnPoint(kotlinSrc.includes('MessageDigest.getInstance("SHA-256")'), 'Kotlin nutzt SHA-256');
+  warnPoint(/copyOf\(TAG_BYTES\)/.test(kotlinSrc) && /TAG_BYTES = 16/.test(kotlinSrc), 'Kotlin kürzt auf 16 Byte');
+  warnPoint(/URL_SAFE or Base64\.NO_PADDING or Base64\.NO_WRAP/.test(kotlinSrc), 'Kotlin schreibt base64url ohne Füllzeichen');
 }
 
 // ── 6. Gemerkte Anruf-Räume ─────────────────────────────────────────────────

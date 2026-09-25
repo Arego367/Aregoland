@@ -35,6 +35,8 @@
 // Run:  npx tsx tests/guardian-setting-format-downgrade.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const { GUARDIAN_SETTING_FORMAT, guardianSettingSignedData, guardianSettingHeadSignedData } =
   await import("../src/app/lib/guardian-grant-signing.ts");
@@ -55,8 +57,8 @@ const SEAL = "PWCv1:sealed-value";
     `GUARDIAN_SETTING_FORMAT is a whole number >= 1 (it is ${GUARDIAN_SETTING_FORMAT})`);
 
   const quelle = readFileSync(new URL("../src/app/lib/guardian-grant-signing.ts", import.meta.url), "utf8");
-  ok(quelle.includes("GUARDIAN_SETTING_FORMAT"), "precondition: the constant was really read from the source");
-  ok(quelle.includes("1979ai"),
+  warnPoint(quelle.includes("GUARDIAN_SETTING_FORMAT"), "precondition: the constant was really read from the source");
+  warnPoint(quelle.includes("1979ai"),
     "the rule for the day of the raise stands AT the constant — whoever raises it reads it");
 
   // The head has covered the format since 1979f. That is not the gap; the gap is

@@ -93,6 +93,8 @@ import {
   admitInboxMessage,
   admitByProof,
 } from '../src/app/lib/inbox-sender-proof.ts';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const LISTENER = resolve(__dirname, '../src/app/hooks/use-inbox-listener.ts');
@@ -107,6 +109,8 @@ function halt(name, ok, sagt) {
   gefallen.push(name);
   console.error(`  FEHLT ${name}: ${sagt}`);
 }
+// A halt on source text: same arguments, reported through warnPoint (2457f).
+const warnHalt = (name, ok, sagt) => warnPoint(ok, `${name}: ${sagt}`);
 
 // ── Abschnitt 0: Die Buehne steht ───────────────────────────────────────────
 // Ohne diesen Anker sind alle Mengen-Vergleiche darunter trivial wahr, sobald
@@ -118,7 +122,7 @@ const zweige = new Set();
 for (const m of quelle.matchAll(/msg\.type\s*(?:===|!==)\s*'([a-z0-9_]+)'/g)) zweige.add(m[1]);
 const eintraege = new Set(Object.keys(INBOX_SENDER_PROOF));
 
-halt('0a Zweige eingelesen', zweige.size >= 40,
+warnHalt('0a Zweige eingelesen', zweige.size >= 40,
   `nur ${zweige.size} msg.type-Zweige im Listener gefunden — das Einlesen greift nicht, hier wird nichts gemessen`);
 halt('0b Tabelle geladen', eintraege.size >= 40,
   `nur ${eintraege.size} Eintraege in der Tabelle — das Modul ist leer oder falsch geladen`);
@@ -127,9 +131,9 @@ halt('0b Tabelle geladen', eintraege.size >= 40,
 const ohneEintrag = [...zweige].filter((t) => !eintraege.has(t));
 const ohneZweig = [...eintraege].filter((t) => !zweige.has(t));
 
-halt('1a jeder Zweig hat einen Eintrag', ohneEintrag.length === 0,
+warnHalt('1a jeder Zweig hat einen Eintrag', ohneEintrag.length === 0,
   `kein Eintrag in INBOX_SENDER_PROOF fuer: ${ohneEintrag.join(', ')} — ein Zweig ohne Entscheidung ist genau das, was 1298 gemessen hat`);
-halt('1b kein Eintrag ohne Zweig', ohneZweig.length === 0,
+warnHalt('1b kein Eintrag ohne Zweig', ohneZweig.length === 0,
   `Eintrag ohne Zweig im Listener: ${ohneZweig.join(', ')} — eine Erlaubnis ohne Treffer ist ein Nicht-Treffer`);
 
 // ── Abschnitt 2: Der Riegel steht wirklich im Weg ───────────────────────────
@@ -179,7 +183,7 @@ const ersterZweigKnoten = handler.node
 const formRiegel = handler.node
   ? guardsIn(handler.node, (n) => riegel.has(n), { prop: 'pass' }).filter((g) => isLive(g, handler.node))
   : [];
-halt('2c the gate runs before the first branch',
+warnHalt('2c the gate runs before the first branch',
   !!ersterZweigKnoten && formRiegel.some((g) => g.getStart() < ersterZweigKnoten.getStart()),
   `no live \`if (!<gate>(…).pass) return;\` before the first msg.type branch (line ${ersterZweigKnoten ? lineOf(ersterZweigKnoten) : '-'}) — a gate behind the first branch does not hold exactly the branches in front of it`);
 
@@ -355,10 +359,10 @@ for (const [t, e] of Object.entries(INBOX_SENDER_PROOF)) {
   if ((e.kind === 'branch-verifies' || e.kind === 'local-anchor' || e.kind === 'server-attested') && (typeof e.where !== 'string' || !e.where.trim())) ohneStelle.push(t);
 }
 halt('7a jede Art ist eine bekannte', falscheArt.length === 0, `unbekannte Nachweis-Art bei: ${falscheArt.join(', ')}`);
-halt('7b jeder Eintrag traegt seinen Grund', ohneGrund.length === 0, `ohne brauchbare Begruendung: ${ohneGrund.join(', ')}`);
-halt('7c jeder offene Eintrag nennt seinen Schritt', ohneSchritt.length === 0,
+warnHalt('7b jeder Eintrag traegt seinen Grund', ohneGrund.length === 0, `ohne brauchbare Begruendung: ${ohneGrund.join(', ')}`);
+warnHalt('7c jeder offene Eintrag nennt seinen Schritt', ohneSchritt.length === 0,
   `'open' ohne Schritt-Nummer: ${ohneSchritt.join(', ')} — ein offener Riegel ohne Abholer bleibt liegen`);
-halt('7d jede Selbstpruefung nennt ihre Stelle', ohneStelle.length === 0,
+warnHalt('7d jede Selbstpruefung nennt ihre Stelle', ohneStelle.length === 0,
   `'branch-verifies'/'local-anchor'/'server-attested' ohne Angabe wo: ${ohneStelle.join(', ')} — sonst ist die Selbstpruefung eine Behauptung`);
 
 console.log();

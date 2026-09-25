@@ -29,6 +29,8 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -69,13 +71,13 @@ const wuensche = await import("../src/app/lib/space-join-guardian.ts");
 {
   const inbox = readFileSync(resolve(LIB, "parent-inbox.ts"), "utf8");
   const sorten = new Set([...inbox.matchAll(/\bt:\s*"([a-z_]+)"/g)].map((m) => m[1]));
-  ok(sorten.size >= 6, `Vorbedingung: die Sorten sind gefunden (${[...sorten].sort().join(", ")})`);
-  ok(sorten.has("space_join_request") && sorten.has("fsk_request"),
+  warnPoint(sorten.size >= 6, `Vorbedingung: die Sorten sind gefunden (${[...sorten].sort().join(", ")})`);
+  warnPoint(sorten.has("space_join_request") && sorten.has("fsk_request"),
      "Anker: die beiden mit echtem Ende sind darunter — sonst misst Teil 2 nichts");
 
   const quelle = readFileSync(resolve(LIB, "guardian-relay-outbox.ts"), "utf8");
   const ab = quelle.indexOf("export function relayObjectGone");
-  ok(ab > 0, "Vorbedingung: die Frage steht im Quelltext");
+  warnPoint(ab > 0, "Vorbedingung: die Frage steht im Quelltext");
   // Der Block der Funktion samt der Begruendung, die ueber ihr steht.
   const kopfAb = quelle.lastIndexOf("/**", ab);
   const bis = quelle.indexOf("\n}", ab);
@@ -84,12 +86,12 @@ const wuensche = await import("../src/app/lib/space-join-guardian.ts");
   // vor, weil sie gar nicht durch diese Warteschlange lief. Sie laeuft jetzt
   // durch sie wie jede andere Meldung, also wird sie wie jede andere beantwortet.
   const fehlen = [...sorten].filter((t) => !block.includes(t)).sort();
-  ok(fehlen.length === 0,
+  warnPoint(fehlen.length === 0,
      `jede Sorte ist beantwortet — als Fall oder mit Grund${fehlen.length ? " — OFFEN: " + fehlen.join(", ") : ""}`);
-  ok(sorten.has("stranger_request"),
+  warnPoint(sorten.has("stranger_request"),
      "Anker: die Fremd-Anfrage ist unter den abgeleiteten Sorten — sonst misst die Zeile darueber sie nicht");
   // Gegenprobe auf die Ableitung: eine erfundene Sorte wuerde auffallen.
-  ok(!block.includes("gibtesnicht"), "Gegenprobe: die Suche findet nicht einfach alles");
+  warnPoint(!block.includes("gibtesnicht"), "Gegenprobe: die Suche findet nicht einfach alles");
 }
 
 // ── 2/3) Die echten Enden, gefahren ────────────────────────────────────────

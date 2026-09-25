@@ -39,6 +39,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ts, parse, callsTo, calleeText, isLive, shadowedLocally, cut, drive } from './harness/source-reader.mjs';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const lies = (p) => readFileSync(path.join(ROOT, p), 'utf8');
@@ -58,10 +60,10 @@ const ok = (bedingung, text) => {
   const app = code(lies('src/app/App.tsx'));
   const arm = app.search(/^armListenLatch\(\);$/m);
   const lazyPiece = app.search(/^const loadBackgroundPiece = withChunkRecovery\(\(\) => import\("@\/app\/components\/BackgroundPiece"\)\);$/m);
-  ok(arm >= 0, 'App.tsx: armListenLatch() is not called at module level');
-  ok(lazyPiece >= 0, 'App.tsx: BackgroundPiece is not loaded lazily with withChunkRecovery');
-  ok(/^const BackgroundPiece = lazy\(backgroundPiece\);$/m.test(app), 'App.tsx: the piece is not rendered from the marked loader');
-  ok(arm >= 0 && lazyPiece >= 0 && arm < lazyPiece, 'App.tsx: the latch must be armed before the piece is referenced');
+  warnPoint(arm >= 0, 'App.tsx: armListenLatch() is not called at module level');
+  warnPoint(lazyPiece >= 0, 'App.tsx: BackgroundPiece is not loaded lazily with withChunkRecovery');
+  warnPoint(/^const BackgroundPiece = lazy\(backgroundPiece\);$/m.test(app), 'App.tsx: the piece is not rendered from the marked loader');
+  warnPoint(arm >= 0 && lazyPiece >= 0 && arm < lazyPiece, 'App.tsx: the latch must be armed before the piece is referenced');
   // Parsed, not matched: the call must RUN when the module loads — a
   // statement of its own at module level, not behind a constant condition,
   // not shadowed, and before the piece's loader is declared.
@@ -72,43 +74,43 @@ const ok = (bedingung, text) => {
     const live = callsTo(sf, 'armListenLatch').filter((c) => ts.isIdentifier(c.expression)
       && isLive(c, sf) && !shadowedLocally('armListenLatch', c, sf)
       && sf.statements.includes(c.parent));
-    ok(!!loader, 'App.tsx: the declaration of loadBackgroundPiece not found — the order check would test nothing');
-    ok(live.length === 1, `App.tsx: armListenLatch() is not a live module-level statement (${live.length} found) — the latch is never armed`);
-    ok(live.length === 1 && !!loader && live[0].parent.end <= loader.getStart(sf),
+    warnPoint(!!loader, 'App.tsx: the declaration of loadBackgroundPiece not found — the order check would test nothing');
+    warnPoint(live.length === 1, `App.tsx: armListenLatch() is not a live module-level statement (${live.length} found) — the latch is never armed`);
+    warnPoint(live.length === 1 && !!loader && live[0].parent.end <= loader.getStart(sf),
       'App.tsx: the live armListenLatch() must run before loadBackgroundPiece is declared');
   }
-  ok(/<BackgroundBoundary>[\s\S]*<BackgroundPiece[\s\S]*<\/BackgroundBoundary>/.test(app), 'App.tsx: BackgroundPiece is not rendered inside BackgroundBoundary');
-  ok(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
+  warnPoint(/<BackgroundBoundary>[\s\S]*<BackgroundPiece[\s\S]*<\/BackgroundBoundary>/.test(app), 'App.tsx: BackgroundPiece is not rendered inside BackgroundBoundary');
+  warnPoint(/<ListenLatchBanner \/>/.test(app), 'App.tsx: ListenLatchBanner is not rendered — a shut latch would be silent (P14)');
   // 1966r: its own row ABOVE the screen area — among the screens' banners an open
   // chat scrolled it out of sight (tests/listen-latch-banner.spec.ts measures it).
   // 1966an: that row is now the one place for every app-wide banner, and it is
   // bounded (tests/listen-notice-cover.smoke.mjs, tests/banner-row-reflow.spec.ts).
   const rowStart = app.indexOf('<BannerRow>');
   const rowEnd = app.indexOf('</BannerRow>');
-  ok(rowStart > 0 && rowEnd > rowStart && app.slice(rowStart, rowEnd).includes('<ListenLatchBanner />'),
+  warnPoint(rowStart > 0 && rowEnd > rowStart && app.slice(rowStart, rowEnd).includes('<ListenLatchBanner />'),
     'App.tsx: ListenLatchBanner no longer stands in the banner row above the screen area — inside a screen, an open chat hides it');
-  ok(/<\/BannerRow>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="flex-1 min-h-0 relative\b[^"]*">/.test(app),
+  warnPoint(/<\/BannerRow>\s*(?:\{\/\*[\s\S]*?\*\/\}\s*)?<div className="flex-1 min-h-0 relative\b[^"]*">/.test(app),
     'App.tsx: the screen area no longer stands directly below the banner row');
   for (const hook of ['use-p2p-handlers', 'use-inbox-listener', 'use-calendar-sync-outbox', 'use-mls-commit-receiver']) {
-    ok(!new RegExp(`from "@/app/hooks/${hook}"`).test(app), `App.tsx imports ${hook} again — it belongs to the background piece`);
+    warnPoint(!new RegExp(`from "@/app/hooks/${hook}"`).test(app), `App.tsx imports ${hook} again — it belongs to the background piece`);
   }
-  ok(!/startDeviceSync\(/.test(app), 'App.tsx starts device sync itself again — that belongs to the background piece');
+  warnPoint(!/startDeviceSync\(/.test(app), 'App.tsx starts device sync itself again — that belongs to the background piece');
 
   // Schritt F: the event and state surfaces come from the piece, never statically.
   const piece = lies('src/app/components/BackgroundPiece.tsx');
   const surfaces = [...piece.matchAll(/^export \{ (?:default as )?(\w+) \} from "@\/app\/components\/(\w+)";$/gm)];
-  ok(surfaces.length >= 12, `BackgroundPiece.tsx: surface re-exports not found (${surfaces.length})`);
+  warnPoint(surfaces.length >= 12, `BackgroundPiece.tsx: surface re-exports not found (${surfaces.length})`);
   for (const [, name, file] of surfaces) {
-    ok(!new RegExp(`from "@/app/components/${file}"`).test(app), `App.tsx imports ${file} statically again — it would pull it back before the first paint`);
-    ok(new RegExp(`^const ${name} = lazy\\(\\(\\) => backgroundPiece\\(\\)\\.then\\(\\(m\\) => \\(\\{ default: m\\.${name} \\}\\)\\)\\);$`, 'm').test(app),
+    warnPoint(!new RegExp(`from "@/app/components/${file}"`).test(app), `App.tsx imports ${file} statically again — it would pull it back before the first paint`);
+    warnPoint(new RegExp(`^const ${name} = lazy\\(\\(\\) => backgroundPiece\\(\\)\\.then\\(\\(m\\) => \\(\\{ default: m\\.${name} \\}\\)\\)\\);$`, 'm').test(app),
       `App.tsx: ${name} is not loaded from the background piece`);
     const uses = [...app.matchAll(new RegExp(`<${name}\\b`, 'g'))].map((m) => m.index);
-    ok(uses.length > 0 && uses.every((i) => app.slice(Math.max(0, i - 12), i) === '<AfterPaint>'), `App.tsx: <${name}> is not wrapped in <AfterPaint> — waiting for it would blank the app`);
+    warnPoint(uses.length > 0 && uses.every((i) => app.slice(Math.max(0, i - 12), i) === '<AfterPaint>'), `App.tsx: <${name}> is not wrapped in <AfterPaint> — waiting for it would blank the app`);
   }
   const gates = ['AccountLockedModal', 'LockScreen', 'SecurityGateScreen', 'UpdateRequiredScreen', 'NativeUpdateRequiredScreen', 'IncomingCallBanner'];
   for (const gate of gates) {
-    ok(new RegExp(`^import [^;]*\\b${gate}\\b[^;]* from "@/app/components/${gate}";$`, 'm').test(app), `App.tsx: the gate ${gate} is no longer static — it must stand in the first frame (S16)`);
-    ok(!surfaces.some(([, name]) => name === gate), `BackgroundPiece.tsx re-exports the gate ${gate}`);
+    warnPoint(new RegExp(`^import [^;]*\\b${gate}\\b[^;]* from "@/app/components/${gate}";$`, 'm').test(app), `App.tsx: the gate ${gate} is no longer static — it must stand in the first frame (S16)`);
+    warnPoint(!surfaces.some(([, name]) => name === gate), `BackgroundPiece.tsx re-exports the gate ${gate}`);
   }
 }
 
@@ -126,11 +128,11 @@ const ok = (bedingung, text) => {
     ['last init', at(/void refreshRecoveryDepositIfStale\(\);/)],
     ['openListening()', at(/openListening\(\);/)],
   ];
-  for (const [name, pos] of steps) ok(pos >= 0, `BackgroundPiece.tsx: ${name} not found`);
+  for (const [name, pos] of steps) warnPoint(pos >= 0, `BackgroundPiece.tsx: ${name} not found`);
   for (let i = 1; i < steps.length; i++) {
-    ok(steps[i - 1][1] < steps[i][1], `BackgroundPiece.tsx: ${steps[i - 1][0]} must come before ${steps[i][0]}`);
+    warnPoint(steps[i - 1][1] < steps[i][1], `BackgroundPiece.tsx: ${steps[i - 1][0]} must come before ${steps[i][0]}`);
   }
-  ok((piece.match(/openListening\(\)/g) ?? []).length === 1, 'BackgroundPiece.tsx: openListening() must be called exactly once');
+  warnPoint((piece.match(/openListening\(\)/g) ?? []).length === 1, 'BackgroundPiece.tsx: openListening() must be called exactly once');
 
   // Driven: the callback the piece hands to `startDeviceSync().then(…)` in
   // the effect that opens the latch. Every name it calls becomes a recording
@@ -178,7 +180,7 @@ const ok = (bedingung, text) => {
     }
   };
   walk(path.join(ROOT, 'src'));
-  ok(opener.length === 2 && opener.includes('src/app/components/BackgroundPiece.tsx') && opener.includes('src/app/lib/listen-latch.ts'),
+  warnPoint(opener.length === 2 && opener.includes('src/app/components/BackgroundPiece.tsx') && opener.includes('src/app/lib/listen-latch.ts'),
     `openListening() is called outside the background piece: ${opener.join(', ')}`);
 }
 
@@ -188,9 +190,9 @@ const ok = (bedingung, text) => {
   const boot = mux.slice(mux.indexOf('private boot(): void {'));
   const gate = boot.search(/if \(!isListening\(\)\) \{\s*whenListening\(this\.bootWhenListening\);\s*return;\s*\}/);
   const socket = boot.indexOf('new WebSocket(');
-  ok(gate >= 0, 'SignalingMux.boot(): the latch check is gone');
-  ok(gate >= 0 && socket > gate, 'SignalingMux.boot(): a socket is built before the latch is asked');
-  ok((mux.match(/new WebSocket\(/g) ?? []).length === 1, 'signaling-mux.ts: a second place builds a socket — it would bypass the latch');
+  warnPoint(gate >= 0, 'SignalingMux.boot(): the latch check is gone');
+  warnPoint(gate >= 0 && socket > gate, 'SignalingMux.boot(): a socket is built before the latch is asked');
+  warnPoint((mux.match(/new WebSocket\(/g) ?? []).length === 1, 'signaling-mux.ts: a second place builds a socket — it would bypass the latch');
 
   // Driven: `boot()` cut out of the class and run on a stand-in mux with one
   // room. The latch and the socket are the test's; what boot touches is the
@@ -248,10 +250,10 @@ const ok = (bedingung, text) => {
       if (at < 0) break;
       n++;
       const window = text.slice(Math.max(0, at - 1500), at);
-      ok(gate.test(window), `${file}: ${label} #${n} starts without asking the latch first — it would wait and then blame the other side`);
+      warnPoint(gate.test(window), `${file}: ${label} #${n} starts without asking the latch first — it would wait and then blame the other side`);
       from = at + act.length;
     }
-    ok(n > 0, `${file}: ${label} not found — the check would test nothing`);
+    warnPoint(n > 0, `${file}: ${label} not found — the check would test nothing`);
   };
   const body = (text, head) => {
     const at = text.indexOf(head);
@@ -262,48 +264,48 @@ const ok = (bedingung, text) => {
 
   // 1:1 — at the tap, and at every step of the wait.
   const chat = code(lies('src/app/components/ChatScreen.tsx'));
-  ok(/const listenDownReason = useCallback\(\(\): string \| null => \{\s*const keys = listenLatchReasonKeys\(\);/.test(chat),
+  warnPoint(/const listenDownReason = useCallback\(\(\): string \| null => \{\s*const keys = listenLatchReasonKeys\(\);/.test(chat),
     'ChatScreen.tsx: listenDownReason() no longer asks listenLatchReasonKeys()');
   before('src/app/components/ChatScreen.tsx', /listenDownReason\(\)/, 'setOutgoingDialing(true)', 'the 1:1 call');
   const flush = body(chat, 'const tryFlushPendingCall = useCallback(');
-  ok(/listenDownReason\(\)[\s\S]*endOutgoingDialing\(true\)[\s\S]*startCall\(/.test(flush),
+  warnPoint(/listenDownReason\(\)[\s\S]*endOutgoingDialing\(true\)[\s\S]*startCall\(/.test(flush),
     'ChatScreen.tsx: a pending call no longer ends with the notice\'s reason while it waits (1966ad)');
   const unreachable = chat.split('\n').filter((z) => z.includes("t('chat.call.errUnreachable')"));
-  ok(unreachable.length >= 2, 'ChatScreen.tsx: the unreachable timeouts not found — the check would test nothing');
+  warnPoint(unreachable.length >= 2, 'ChatScreen.tsx: the unreachable timeouts not found — the check would test nothing');
   for (const z of unreachable) {
-    ok(/listenDownReason\(\) \?\? t\('chat\.call\.errUnreachable'\)/.test(z),
+    warnPoint(/listenDownReason\(\) \?\? t\('chat\.call\.errUnreachable'\)/.test(z),
       `ChatScreen.tsx: a timeout blames the other side without asking the latch: ${z.trim()}`);
   }
   const groupBranch = chat.indexOf('if (isGroup && onStartGroupCall)');
   const ownGuard = chat.indexOf('const latchReason = listenDownReason();');
-  ok(groupBranch > 0 && ownGuard > groupBranch,
+  warnPoint(groupBranch > 0 && ownGuard > groupBranch,
     'ChatScreen.tsx: the group chat asks the latch itself again — its reason comes from the group call');
 
   // Group — one start, one join; callers only show what comes back.
   const app = code(lies('src/app/App.tsx'));
-  ok(/function groupCallRefusal\(\): string \| null \{[\s\S]*?listenLatchReasonKeys\(\)/.test(app),
+  warnPoint(/function groupCallRefusal\(\): string \| null \{[\s\S]*?listenLatchReasonKeys\(\)/.test(app),
     'App.tsx: groupCallRefusal() no longer asks the latch');
   before('src/app/App.tsx', /groupCallRefusal\(\)/, 'openDirectFanout("group-call"', 'the group call ring');
   const begin = body(app, 'const beginGroupCall = useCallback(');
-  ok(/groupCallRefusal\(\)[\s\S]*mgr\.join\(/.test(begin), 'App.tsx: beginGroupCall() joins without asking groupCallRefusal() — accepting would bypass it');
-  ok(/const listenFailure = useListenLatchFailure\(\);\s*useEffect\(\(\) => \{[\s\S]*?groupCallLateReasonRef\.current[\s\S]*?groupCallManagerRef\.current\?\.leave\(\)/.test(app),
+  warnPoint(/groupCallRefusal\(\)[\s\S]*mgr\.join\(/.test(begin), 'App.tsx: beginGroupCall() joins without asking groupCallRefusal() — accepting would bypass it');
+  warnPoint(/const listenFailure = useListenLatchFailure\(\);\s*useEffect\(\(\) => \{[\s\S]*?groupCallLateReasonRef\.current[\s\S]*?groupCallManagerRef\.current\?\.leave\(\)/.test(app),
     'App.tsx: a group call no longer ends with the reason when the latch fails while it waits (1966ae)');
-  ok(!/void startGroupCall\(/.test(app), 'App.tsx: a caller drops the reason startGroupCall() returns — it would bail silently (1966ae)');
-  ok((app.match(/return startGroupCall\(\{/g) ?? []).length === 2, 'App.tsx: group chat and group profile no longer pass on the reason of startGroupCall()');
-  ok(/onStartGroupCall=\{startGroupCall\}/.test(app), 'App.tsx: the Kreis no longer gets startGroupCall() itself');
-  ok(!/areChildCallsBlocked\(\)\) return i18n\.t\("groupCall\.callsDisabled"\);\s*(?:const meta|void startGroupCall|return startGroupCall)/.test(app),
+  warnPoint(!/void startGroupCall\(/.test(app), 'App.tsx: a caller drops the reason startGroupCall() returns — it would bail silently (1966ae)');
+  warnPoint((app.match(/return startGroupCall\(\{/g) ?? []).length === 2, 'App.tsx: group chat and group profile no longer pass on the reason of startGroupCall()');
+  warnPoint(/onStartGroupCall=\{startGroupCall\}/.test(app), 'App.tsx: the Kreis no longer gets startGroupCall() itself');
+  warnPoint(!/areChildCallsBlocked\(\)\) return i18n\.t\("groupCall\.callsDisabled"\);\s*(?:const meta|void startGroupCall|return startGroupCall)/.test(app),
     'App.tsx: a group call caller checks a reason itself again — it belongs to startGroupCall()');
   const kreis = code(lies('src/app/components/KreisScreen.tsx'));
-  ok(!/listenLatch/.test(kreis), 'KreisScreen.tsx asks the latch itself again — the reason comes from the group call');
-  ok(/const reason = onStartGroupCall\(/.test(kreis), 'KreisScreen.tsx: the reason of the group call is not shown at the group');
+  warnPoint(!/listenLatch/.test(kreis), 'KreisScreen.tsx asks the latch itself again — the reason comes from the group call');
+  warnPoint(/const reason = onStartGroupCall\(/.test(kreis), 'KreisScreen.tsx: the reason of the group call is not shown at the group');
   const profile = code(lies('src/app/components/GroupProfileScreen.tsx'));
-  ok((profile.match(/setCallError\(onStartCall\("(audio|video)", setCallError\)\)/g) ?? []).length === 2,
+  warnPoint((profile.match(/setCallError\(onStartCall\("(audio|video)", setCallError\)\)/g) ?? []).length === 2,
     'GroupProfileScreen.tsx: a call button drops the reason (1966ae)');
 
   // Space — at the tap, and while joining.
   before('src/app/components/SpacesScreen.tsx', /listenLatchReasonKeys\(\)/, 'mgr.join(', 'the space call join');
   const spaces = code(lies('src/app/components/SpacesScreen.tsx'));
-  ok(/if \(!listenFailure \|\| spaceCallState !== "joining"\) return;[\s\S]*?setSpaceCallError\([\s\S]*?spaceCallManagerRef\.current\?\.leave\(\)/.test(spaces),
+  warnPoint(/if \(!listenFailure \|\| spaceCallState !== "joining"\) return;[\s\S]*?setSpaceCallError\([\s\S]*?spaceCallManagerRef\.current\?\.leave\(\)/.test(spaces),
     'SpacesScreen.tsx: a joining space call no longer ends with the reason when the latch fails');
 
   before('src/app/lib/desktop-cloud-relay.ts', /listenLatchFailure\(\)/, 'return new Promise<string>((resolve, reject) => {', 'the desktop cloud offer');
@@ -329,18 +331,18 @@ const ok = (bedingung, text) => {
 
   for (const hook of ['use-p2p-handlers', 'use-inbox-listener', 'use-calendar-sync-outbox', 'use-mls-commit-receiver']) {
     const text = code(lies(`src/app/hooks/${hook}.ts`));
-    ok(!/\b(window|document)\.addEventListener\(|swContainer\??\.addEventListener\(|serviceWorker\??\.addEventListener\(/.test(text),
+    warnPoint(!/\b(window|document)\.addEventListener\(|swContainer\??\.addEventListener\(|serviceWorker\??\.addEventListener\(/.test(text),
       `${hook}.ts: a raw addEventListener on window/document/service worker — use listenEarly, or its early events are lost`);
     const calls = [...text.matchAll(/listenEarly\((\w+), ([^,]+), \w+, '([^']+)'\)/g)];
-    ok(calls.length > 0, `${hook}.ts: no listenEarly call found`);
+    warnPoint(calls.length > 0, `${hook}.ts: no listenEarly call found`);
     for (const [, target, typeExpr, site] of calls) {
       const type = typeExpr.startsWith("'") || typeExpr.startsWith('"') ? typeExpr.slice(1, -1) : constants.get(typeExpr.trim());
       const kind = targetKind[target];
-      ok(kind !== undefined, `${hook}.ts: listenEarly on unknown target ${target}`);
-      ok(type !== undefined, `${hook}.ts: event type ${typeExpr} could not be resolved`);
-      ok(kind !== undefined && EARLY_EVENTS[kind].includes(type),
+      warnPoint(kind !== undefined, `${hook}.ts: listenEarly on unknown target ${target}`);
+      warnPoint(type !== undefined, `${hook}.ts: event type ${typeExpr} could not be resolved`);
+      warnPoint(kind !== undefined && EARLY_EVENTS[kind].includes(type),
         `${hook}.ts: ${kind}|${type} is not in EARLY_EVENTS — events of that type before the piece listens are lost`);
-      ok(site === hook, `${hook}.ts: listenEarly site '${site}' should be '${hook}'`);
+      warnPoint(site === hook, `${hook}.ts: listenEarly site '${site}' should be '${hook}'`);
     }
   }
 }

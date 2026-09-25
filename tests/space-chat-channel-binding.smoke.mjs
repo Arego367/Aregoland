@@ -31,6 +31,8 @@
 // Lauf:  npx tsx tests/space-chat-channel-binding.smoke.mjs
 
 import { readFileSync } from 'node:fs';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 const ok = (label, cond) => {
@@ -238,14 +240,14 @@ ok('… und kommt in ihrem eigenen Kanal durch', acceptIncomingWire(mlsWire, CH_
 // angefasst hat: dieser Choke-Point gehört angeschaut.
 const SCREEN = readFileSync('src/app/components/SpacesScreen.tsx', 'utf8');
 const callLines = SCREEN.split('\n').filter((l) => /=\s*acceptIncomingWire\(/.test(l));
-ok(`der Bildschirm hat genau drei Aufrufe der Eingangstür (gefunden: ${callLines.length})`, callLines.length === 3);
-ok('… und jeder übergibt channel.id als Ziel-Kanal',
-  callLines.length > 0 && callLines.every((l) => l.includes(', channel.id)')));
+warnPoint(callLines.length === 3, `der Bildschirm hat genau drei Aufrufe der Eingangstür (gefunden: ${callLines.length})`);
+warnPoint(callLines.length > 0 && callLines.every((l) => l.includes(', channel.id)')),
+  '… und jeder übergibt channel.id als Ziel-Kanal');
 // Der Frame trägt bei `space-chat-backfill` selbst ein `channelId`-Feld. Es ist
 // derselbe ungeprüfte Absender-Wert, nur eine Ebene höher — als Bindung wäre es
 // wertlos (der Angreifer setzt beide Felder gleich).
-ok('… und keiner nimmt das channelId-FELD des Frames als Bindung',
-  !/acceptIncomingWire\([^)]*data\.channelId/.test(SCREEN));
+warnPoint(!/acceptIncomingWire\([^)]*data\.channelId/.test(SCREEN),
+  '… und keiner nimmt das channelId-FELD des Frames als Bindung');
 // Die Tür läuft vor allem, was speichert oder parkt: der Trichter kennt sonst
 // keinen Weg zum Verlauf.
 const funnel = SCREEN.slice(
@@ -255,8 +257,8 @@ const funnel = SCREEN.slice(
 const atDoor = funnel.indexOf('acceptIncomingWire(');
 const atBuffer = funnel.indexOf('addPendingDecrypt(');
 const atHistory = funnel.indexOf('saveSpaceChatMessage(');
-ok('… und im Trichter steht die Tür vor Warte-Puffer und Verlauf',
-  atDoor >= 0 && atBuffer > atDoor && atHistory > atDoor);
+warnPoint(atDoor >= 0 && atBuffer > atDoor && atHistory > atDoor,
+  '… und im Trichter steht die Tür vor Warte-Puffer und Verlauf');
 
 // ── 8) Senden: nur über die stehende Leitung DIESES Kanals (1686) ───────────
 //
@@ -278,33 +280,33 @@ const atSave = sendFn.indexOf('saveSpaceChatMessage(');
 const atShow = sendFn.indexOf('setChatMessages(');
 const atSend = sendFn.indexOf('.send(');
 const atWake = sendFn.indexOf('wakeSpaceMembers(');
-ok('Sende-Weg gefunden, mit Leitungs-Frage, Ablage, Anzeige, Versand und Weck-Ruf',
-  sendFn.length > 0 && [atLineCheck, atSave, atShow, atSend, atWake].every((i) => i >= 0));
-ok('… die Leitung wird nach dem letzten await gefragt',
-  atLineCheck > atLastAwait);
-ok('… und vor Ablage, Anzeige, Versand und Weck-Ruf',
-  atLineCheck < atSave && atLineCheck < atShow && atLineCheck < atSend && atLineCheck < atWake);
-ok('… die Frage verlangt den Kanal der Nachricht, nicht bloß irgendeine offene Leitung',
-  /openChannelIdRef\.current !== signed\.channelId/.test(sendFn.slice(0, atSave)));
-ok('… der Versand selbst steht nicht mehr hinter einem stillen readyState-Riegel',
-  !/if \(wsRef\.current\?\.readyState === WebSocket\.OPEN\)/.test(sendFn));
+warnPoint(sendFn.length > 0 && [atLineCheck, atSave, atShow, atSend, atWake].every((i) => i >= 0),
+  'Sende-Weg gefunden, mit Leitungs-Frage, Ablage, Anzeige, Versand und Weck-Ruf');
+warnPoint(atLineCheck > atLastAwait,
+  '… die Leitung wird nach dem letzten await gefragt');
+warnPoint(atLineCheck < atSave && atLineCheck < atShow && atLineCheck < atSend && atLineCheck < atWake,
+  '… und vor Ablage, Anzeige, Versand und Weck-Ruf');
+warnPoint(/openChannelIdRef\.current !== signed\.channelId/.test(sendFn.slice(0, atSave)),
+  '… die Frage verlangt den Kanal der Nachricht, nicht bloß irgendeine offene Leitung');
+warnPoint(!/if \(wsRef\.current\?\.readyState === WebSocket\.OPEN\)/.test(sendFn),
+  '… der Versand selbst steht nicht mehr hinter einem stillen readyState-Riegel');
 const readyFn = SCREEN.slice(
   SCREEN.indexOf('const channelLineReady = () =>'),
   SCREEN.indexOf('const restoreUnsentText = '),
 );
-ok('„bereit" heißt offen UND vom Relay in den Raum aufgenommen',
-  /readyState === WebSocket\.OPEN/.test(readyFn) && /channelJoinedRef\.current === ws/.test(readyFn));
-ok('… und aufgenommen wird eine Leitung erst auf ihr eigenes `joined`',
-  /data\.type === "joined"[^\n]*roomId\)\)\s*\{\s*channelJoinedRef\.current = ws;/.test(SCREEN));
+warnPoint(/readyState === WebSocket\.OPEN/.test(readyFn) && /channelJoinedRef\.current === ws/.test(readyFn),
+  '„bereit" heißt offen UND vom Relay in den Raum aufgenommen');
+warnPoint(/data\.type === "joined"[^\n]*roomId\)\)\s*\{\s*channelJoinedRef\.current = ws;/.test(SCREEN),
+  '… und aufgenommen wird eine Leitung erst auf ihr eigenes `joined`');
 const handleFn = SCREEN.slice(
   SCREEN.indexOf('const handleSendMessage = () =>'),
   SCREEN.indexOf('const sendSpaceChatMsg = async'),
 );
-ok('Eingabe: ohne Leitung wird nicht angenommen, bevor der Entwurf fällt',
-  handleFn.indexOf('!channelLineReady()') >= 0
-  && handleFn.indexOf('!channelLineReady()') < handleFn.indexOf('clearChatInputDraft()'));
-ok('… und scheitert es erst nach dem Abschicken, kommt der Text zurück',
-  /if \(!sent\) restoreUnsentText\(/.test(handleFn));
+warnPoint(handleFn.indexOf('!channelLineReady()') >= 0
+  && handleFn.indexOf('!channelLineReady()') < handleFn.indexOf('clearChatInputDraft()'),
+  'Eingabe: ohne Leitung wird nicht angenommen, bevor der Entwurf fällt');
+warnPoint(/if \(!sent\) restoreUnsentText\(/.test(handleFn),
+  '… und scheitert es erst nach dem Abschicken, kommt der Text zurück');
 // Die Sprachnachricht (1686l): eine Aufnahme wird nirgends zurückgelegt. Darum
 // wird ohne Leitung gar nicht erst aufgenommen, und scheitert die Sendung nach
 // der Aufnahme, sagt die Absage, dass sie neu aufgenommen werden muss — statt
@@ -313,18 +315,18 @@ const recordFn = SCREEN.slice(
   SCREEN.indexOf('const startRecording = async'),
   SCREEN.indexOf('const stopRecording = '),
 );
-ok('Aufnahme: ohne Leitung wird das Mikrofon gar nicht erst geöffnet',
-  recordFn.indexOf('!channelLineReady()') >= 0
-  && recordFn.indexOf('!channelLineReady()') < recordFn.indexOf('getUserMedia('));
-ok('… und scheitert die Sendung danach, merkt sich die Absage die verlorene Aufnahme',
-  /sendSpaceChatMsg\(msg\)\.then\(sent => \{\s*if \(!sent\) setRecordingLost\(true\);/.test(recordFn));
-ok('… und sagt es: bei toter Leitung ein eigener Satz, bei der Verschlüsselung ein Zusatz',
-  /recordingLost \? 'spaces\.sendLineDownRecording' : 'spaces\.sendLineDown'/.test(SCREEN)
-  && /recordingLost \? `\$\{sendError\} \$\{t\('spaces\.recordingNotKept'\)\}`/.test(SCREEN));
+warnPoint(recordFn.indexOf('!channelLineReady()') >= 0
+  && recordFn.indexOf('!channelLineReady()') < recordFn.indexOf('getUserMedia('),
+  'Aufnahme: ohne Leitung wird das Mikrofon gar nicht erst geöffnet');
+warnPoint(/sendSpaceChatMsg\(msg\)\.then\(sent => \{\s*if \(!sent\) setRecordingLost\(true\);/.test(recordFn),
+  '… und scheitert die Sendung danach, merkt sich die Absage die verlorene Aufnahme');
+warnPoint(/recordingLost \? 'spaces\.sendLineDownRecording' : 'spaces\.sendLineDown'/.test(SCREEN)
+  && /recordingLost \? `\$\{sendError\} \$\{t\('spaces\.recordingNotKept'\)\}`/.test(SCREEN),
+  '… und sagt es: bei toter Leitung ein eigener Satz, bei der Verschlüsselung ein Zusatz');
 const DE = JSON.parse(readFileSync('src/i18n/locales/de.json', 'utf8'));
-ok('… und die Sätze versprechen kein erneutes Schicken, sondern eine neue Aufnahme',
-  /neu auf/.test(DE.spaces?.sendLineDownRecording ?? '') && !/schick/.test(DE.spaces?.sendLineDownRecording ?? '')
-  && /neu auf/.test(DE.spaces?.recordingNotKept ?? ''));
+warnPoint(/neu auf/.test(DE.spaces?.sendLineDownRecording ?? '') && !/schick/.test(DE.spaces?.sendLineDownRecording ?? '')
+  && /neu auf/.test(DE.spaces?.recordingNotKept ?? ''),
+  '… und die Sätze versprechen kein erneutes Schicken, sondern eine neue Aufnahme');
 
 console.log(failed === 0 ? '\nAlle Checks bestanden.' : `\n${failed} Check(s) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

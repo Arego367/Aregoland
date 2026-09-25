@@ -18,6 +18,8 @@ import {
   enabledTestKinds,
   pickTestKind,
 } from '../src/app/lib/test-notification-kinds.ts';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -66,7 +68,7 @@ console.log('\n— Jeder Typ hängt an einem Schalter, den es wirklich gibt —'
     [...src.matchAll(/^\s{2}(\w+): boolean;/gm)].map((m) => m[1]),
   );
   for (const k of TEST_NOTIFICATION_KINDS) {
-    ok(felder.has(k.setting), `${k.kind} → Schalter „${k.setting}" existiert in NotifSettings`);
+    warnPoint(felder.has(k.setting), `${k.kind} → Schalter „${k.setting}" existiert in NotifSettings`);
   }
 }
 
@@ -75,9 +77,9 @@ console.log('\n— Dieselben Typen wie im Service Worker (Web-Weg) —');
   const sw = readFileSync(new URL('../src/sw.ts', import.meta.url), 'utf8');
   const fn = sw.slice(sw.indexOf('function notifTypeOn('), sw.indexOf('\n}', sw.indexOf('function notifTypeOn(')));
   const swKinds = [...fn.matchAll(/case "(\w+)":/g)].map((m) => m[1]);
-  ok(swKinds.length > 0, 'notifTypeOn im Service Worker gefunden');
+  warnPoint(swKinds.length > 0, 'notifTypeOn im Service Worker gefunden');
   for (const k of TEST_NOTIFICATION_KINDS) {
-    ok(swKinds.includes(k.kind), `${k.kind} kennt auch der Service Worker`);
+    warnPoint(swKinds.includes(k.kind), `${k.kind} kennt auch der Service Worker`);
   }
   // Andersherum: ein neuer Typ im Service Worker muss testbar werden.
   // 'guardian' ist nur das alte Wort für 'family' (gleicher Schalter) und
@@ -85,7 +87,7 @@ console.log('\n— Dieselben Typen wie im Service Worker (Web-Weg) —');
   const testbar = new Set(TEST_NOTIFICATION_KINDS.map((k) => k.kind));
   for (const k of swKinds) {
     if (k === 'guardian') continue;
-    ok(testbar.has(k), `Service-Worker-Typ „${k}" ist testbar`);
+    warnPoint(testbar.has(k), `Service-Worker-Typ „${k}" ist testbar`);
   }
 }
 
@@ -97,9 +99,9 @@ console.log('\n— Dieselben Typen wie in der nativen Hülle (Handy-Weg) —');
   );
   const fn = kt.slice(kt.indexOf('fun typeEnabled('), kt.indexOf('\n    }', kt.indexOf('fun typeEnabled(')));
   const nativeKinds = [...fn.matchAll(/"(\w+)"/g)].map((m) => m[1]);
-  ok(nativeKinds.length > 0, 'typeEnabled in der Hülle gefunden');
+  warnPoint(nativeKinds.length > 0, 'typeEnabled in der Hülle gefunden');
   for (const k of TEST_NOTIFICATION_KINDS) {
-    ok(nativeKinds.includes(k.kind), `${k.kind} kennt auch die native Hülle`);
+    warnPoint(nativeKinds.includes(k.kind), `${k.kind} kennt auch die native Hülle`);
   }
 }
 

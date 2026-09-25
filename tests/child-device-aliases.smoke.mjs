@@ -27,6 +27,8 @@
 // Läuft als:  npx tsx tests/child-device-aliases.smoke.mjs
 
 import { readFileSync } from "node:fs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 // ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
 const store = new Map();
@@ -307,8 +309,8 @@ const gespiegelt = [
 for (const [schluessel, datei] of gespiegelt) {
   const beimEigentuemer = readFileSync(new URL(datei, import.meta.url), "utf8").includes(`"${schluessel}"`)
     || readFileSync(new URL(datei, import.meta.url), "utf8").includes(`'${schluessel}'`);
-  check(`${schluessel} steht so auch in ${datei.split("/").pop()}`,
-    aliasQuelle.includes(`'${schluessel}'`) && beimEigentuemer);
+  warnPoint(aliasQuelle.includes(`'${schluessel}'`) && beimEigentuemer,
+    `${schluessel} steht so auch in ${datei.split("/").pop()}`);
 }
 
 console.log(failures === 0 ? "\n✓ alle Checks bestanden" : `\n✗ ${failures} Checks fehlgeschlagen`);

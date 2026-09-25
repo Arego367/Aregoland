@@ -42,6 +42,8 @@
 import { readdirSync, statSync, readFileSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'src');
@@ -111,12 +113,12 @@ console.log('1) Die kanonische Antwort steht und wird benutzt');
 {
   const heimat = readFileSync(join(ROOT, HEIMAT), 'utf8');
   if (!/export async function isKeySelfCertifying\(/.test(heimat)) {
-    melde(`${HEIMAT}: \`isKeySelfCertifying\` ist nicht (mehr) hier exportiert.`
+    warnPoint(false, `${HEIMAT}: \`isKeySelfCertifying\` ist nicht (mehr) hier exportiert.`
         + `\n       Dieser Wächter misst gegen genau diese eine Stelle — zieht sie um,`
         + `\n       zieht HEIMAT mit um, sonst misst er ab sofort nichts.`);
   }
   if (!/export function deviceIdSelfCertifies\(/.test(heimat)) {
-    melde(`${HEIMAT}: \`deviceIdSelfCertifies\` ist nicht (mehr) hier exportiert.`
+    warnPoint(false, `${HEIMAT}: \`deviceIdSelfCertifies\` ist nicht (mehr) hier exportiert.`
         + `\n       Die Arithmetik gehört neben die jwk-Tür, sonst hat die Frage zwei Antworten.`);
   }
   const nutzer = alle.filter((f) => {
@@ -125,7 +127,7 @@ console.log('1) Die kanonische Antwort steht und wird benutzt');
     return /isKeySelfCertifying|deviceIdSelfCertifies/.test(nurCode(readFileSync(f, 'utf8')));
   });
   if (nutzer.length < 5) {
-    melde(`nur ${nutzer.length} Datei(en) in src/ stellen die Frage über die kanonische Antwort.`
+    warnPoint(false, `nur ${nutzer.length} Datei(en) in src/ stellen die Frage über die kanonische Antwort.`
         + `\n       Das ist zu wenig, um einen grünen Punkt 2 zu glauben — ein Baum, in dem`
         + `\n       niemand mehr fragt, hat auch keinen rohen Vergleich.`);
   }
@@ -148,7 +150,7 @@ console.log('2) Kein roher Vergleich gegen einen abgeleiteten Wert');
     const direkt = /(?:===|!==)\s*(?:await\s+)?derive(?:DeviceIdFromJwk|DeviceId)\s*\(|derive(?:DeviceIdFromJwk|DeviceId)\s*\([^;]*?\)\s*(?:===|!==)/g;
     for (const m of code.matchAll(direkt)) {
       const zeile = code.slice(0, m.index).split('\n').length;
-      melde(`${rel}:${zeile}\n       ${m[0].trim().slice(0, 100)}`
+      warnPoint(false, `${rel}:${zeile}\n       ${m[0].trim().slice(0, 100)}`
           + `\n       → Roher Vergleich gegen eine abgeleitete Kennung. Nimm`
           + `\n         \`isKeySelfCertifying(kennung, jwk)\` (jwk in der Hand) oder`
           + `\n         \`deviceIdSelfCertifies(abgeleitet, behauptet)\` (schon abgeleitet).`);
@@ -179,7 +181,7 @@ console.log('2) Kein roher Vergleich gegen einen abgeleiteten Wert');
       for (let j = i; j < zeilen.length && tiefen[j] >= heimtiefe; j++) {
         if (j > i && BINDUNG.test(zeilen[j])) break; // neu belegt → andere Frage
         if (!vergleich.test(zeilen[j])) continue;
-        melde(`${rel}:${j + 1}\n       ${zeilen[j].trim().slice(0, 100)}`
+        warnPoint(false, `${rel}:${j + 1}\n       ${zeilen[j].trim().slice(0, 100)}`
             + `\n       → \`${name}\` kommt aus einer Ableitung und wird roh verglichen.`
             + `\n         Dasselbe Missverhältnis, das 1949 die Quittungen verworfen hat.`);
       }
@@ -202,11 +204,11 @@ console.log('3) Die Längen-/Normalisierungs-Regel steht genau einmal');
   }
   const fremd = traeger.filter((t) => !t.startsWith(HEIMAT + ':'));
   if (!traeger.some((t) => t.startsWith(HEIMAT + ':'))) {
-    melde(`${HEIMAT}: die 24-Hex-Regel steht nicht (mehr) hier.`
+    warnPoint(false, `${HEIMAT}: die 24-Hex-Regel steht nicht (mehr) hier.`
         + `\n       Ohne sie misst dieser Punkt nichts.`);
   }
   for (const t of fremd) {
-    melde(`${t}\n       → Die 24-Hex-Regel der Arego-Kennung steht ein zweites Mal.`
+    warnPoint(false, `${t}\n       → Die 24-Hex-Regel der Arego-Kennung steht ein zweites Mal.`
         + `\n         Eine Kopie stimmt bis zur ersten Änderung (**A22**) — ruf`
         + `\n         \`deviceIdSelfCertifies\` / \`isKeySelfCertifying\` auf.`);
   }

@@ -107,6 +107,14 @@
 # By hand:  bash tests/node-major-guard.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# 2457f: the two points that compare only FILES with each other
+# (toolchain.lock and .nvmrc against the Dockerfile) read source text — they
+# report through warn_point and do not stop. What stops is the machine: the Node
+# under this gate against what we ship. The Dockerfile read stays blocking —
+# without it the machine points have nothing to measure against (S10).
+# shellcheck source=tests/gate-warn-point.bash
+WARN_POINT_FILE=tests/node-major-guard.sh
+source tests/gate-warn-point.bash
 
 DOCKERFILE="signaling-server/Dockerfile"
 LOCKFILE="toolchain.lock"
@@ -132,15 +140,23 @@ SHIP_MAJORS="$(grep -E '^[[:space:]]*FROM[[:space:]]+node:[0-9]' "$DOCKERFILE" \
 SHIP="$SHIP_MAJORS"
 
 # ── 2) What the build server builds with ────────────────────────────────────
-[ -f "$LOCKFILE" ] || fail "$LOCKFILE fehlt — ohne festgelegte Werkzeug-Fassungen ist das Ergebnis nicht nachbaubar (S8)."
-LOCK_FULL="$(sed -nE 's/^AREGOLAND_TOOLCHAIN_NODE="([^"]+)".*/\1/p' "$LOCKFILE" | sed -n 1p)"
-[ -n "$LOCK_FULL" ] || fail "$LOCKFILE: AREGOLAND_TOOLCHAIN_NODE fehlt oder ist leer."
+LOCK_FULL=""
+if [ -f "$LOCKFILE" ]; then
+  LOCK_FULL="$(sed -nE 's/^AREGOLAND_TOOLCHAIN_NODE="([^"]+)".*/\1/p' "$LOCKFILE" | sed -n 1p)"
+  [ -n "$LOCK_FULL" ] || warn_point "$LOCKFILE: AREGOLAND_TOOLCHAIN_NODE fehlt oder ist leer."
+else
+  warn_point "$LOCKFILE fehlt — ohne festgelegte Werkzeug-Fassungen ist das Ergebnis nicht nachbaubar (S8)."
+fi
 LOCK="${LOCK_FULL%%.*}"
 
 # ── 3) The repo state for workstations ──────────────────────────────────────
-[ -f "$NVMRC" ] || fail "$NVMRC fehlt — der Arbeitsplatz-Stand ist dann nirgends aufgeschrieben."
-NVMRC_FULL="$(tr -d ' \t\r' < "$NVMRC" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sed -n 1p)"
-[ -n "$NVMRC_FULL" ] || fail "$NVMRC enthaelt keine lesbare Fassungsnummer."
+NVMRC_FULL=""
+if [ -f "$NVMRC" ]; then
+  NVMRC_FULL="$(tr -d ' \t\r' < "$NVMRC" | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sed -n 1p || true)"
+  [ -n "$NVMRC_FULL" ] || warn_point "$NVMRC enthaelt keine lesbare Fassungsnummer."
+else
+  warn_point "$NVMRC fehlt — der Arbeitsplatz-Stand ist dann nirgends aufgeschrieben."
+fi
 NVMRC_FULL="${NVMRC_FULL#v}"
 NVM="${NVMRC_FULL%%.*}"
 
@@ -162,8 +178,8 @@ esac
 echo "Node-Hauptfassung: ausgeliefert $SHIP · toolchain.lock $LOCK_FULL · .nvmrc $NVMRC_FULL · hier v$RUN_FULL (undici ${RUN_UNDICI:-fehlt})"
 
 # ── Verdict ─────────────────────────────────────────────────────────────────
-[ "$LOCK" = "$SHIP" ] || fail "toolchain.lock sagt Node $LOCK_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Der Bau-Server baut dann mit einer anderen Hauptfassung, als in Produktion laeuft. Beide gehoeren auf dieselbe Zahl."
-[ "$NVM"  = "$SHIP" ] || fail ".nvmrc sagt Node $NVMRC_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Arbeitsplaetze pruefen dann gegen eine Fassung, die wir nicht ausliefern — genau daran ist Fehler #105 entstanden."
+[ -z "$LOCK" ] || [ "$LOCK" = "$SHIP" ] || warn_point "toolchain.lock sagt Node $LOCK_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Der Bau-Server baut dann mit einer anderen Hauptfassung, als in Produktion laeuft. Beide gehoeren auf dieselbe Zahl."
+[ -z "$NVM" ] || [ "$NVM"  = "$SHIP" ] || warn_point ".nvmrc sagt Node $NVMRC_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Arbeitsplaetze pruefen dann gegen eine Fassung, die wir nicht ausliefern — genau daran ist Fehler #105 entstanden."
 [ "$RUN"  = "$SHIP" ] || fail "Dieses Gate laeuft unter Node v$RUN_FULL, ausgeliefert wird Node $SHIP ($DOCKERFILE). Das Gate entscheidet, ob 'main' gut ist — es muss messen, was wir ausliefern. Auf dem Bau-Server Node $SHIP installieren (NodeSource: /etc/apt/sources.list.d/nodesource.sources auf node_$SHIP.x, dann 'apt-get install nodejs=<fassung>'), danach in signaling-server/ und daemon/ 'npm ci' — better-sqlite3 ist V8-ABI-gebunden und ueberlebt den Wechsel nicht."
 [ -n "$RUN_UNDICI" ] || fail "Node v$RUN_FULL unter diesem Gate ist ein Distributions-Nachbau ($(command -v node)), nicht die offizielle Bau-Linie der Auslieferung: process.versions.undici fehlt, das eingebaute fetch kommt aus einem getrennten Paket. Dieselbe Nummer verhaelt sich dort anders als in Produktion (Deckblatt 1577: gekappte keep-alive-Verbindung). Node $SHIP von NodeSource installieren wie auf dem Bau-Server (/etc/apt/sources.list.d/nodesource.sources auf node_$SHIP.x plus Pin in /etc/apt/preferences.d/nodejs) — der Weg ohne Luecke fuer laufende Prozesse steht in Doku/0 App Module.md 0.54."
 

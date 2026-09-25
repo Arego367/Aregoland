@@ -106,7 +106,11 @@ jq "${JQ_ARGS[@]}" "${JQ_PROG}" "${VERSIONS_FILE}" > "${TMP}" && mv "${TMP}" "${
 git add "${VERSIONS_FILE}"
 git commit -m "chore(desktop): Release ${NEUE_TAGS[*]}"
 COMMIT="$(git rev-parse HEAD)"
-log "Versions-Commit → origin/${BRANCH} (atomar) — desktop-autobuild.yml baut, was fehlt …"
-git push --atomic origin "${BRANCH}"
+# 2457c — nicht auf main: der Server nimmt main nur noch durch CCs Tuer. Der
+# Commit geht auf seinen eigenen Zweig; CC misst ihn, bringt ihn durch die Tuer
+# nach main, und der Push dort startet desktop-autobuild.yml wie bisher.
+ZWEIG="release/desktop-${COMMIT:0:12}"
+log "Versions-Commit → origin/${ZWEIG} — nach main bringt ihn CCs Tuer, dann baut desktop-autobuild.yml, was fehlt …"
+git push --force origin "HEAD:refs/heads/${ZWEIG}"
 
-log "Fertig: ${NEUE_TAGS[*]} (Commit ${COMMIT}) gepusht. desktop-autobuild.yml baut und legt die Releases an."
+log "Fertig: ${NEUE_TAGS[*]} (Commit ${COMMIT}) auf ${ZWEIG} bereit. Nach main bringt ihn CC (2457c)."

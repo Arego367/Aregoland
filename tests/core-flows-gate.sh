@@ -251,6 +251,12 @@ if [ "$GATE_NUR_PHASE0" = 1 ]; then
   echo "==================================================================="
 fi
 
+# Where the warning points of this pass are collected (2457f): made before the
+# first run, so a setup run's source-text point (node-major-guard) lands in the
+# summary too. The file is read at the end, not here.
+GATE_WARNPUNKTE="$(mktemp "${TMPDIR:-/tmp}/gate-warnpunkte.XXXXXX")"
+export GATE_WARNPUNKTE
+
 # ── Platz-Wache: /tmp VOR allem anderen ─────────────────────────────────────
 # Ganz vorne, noch vor Phase 0, und das ist der Punkt: Phase 0 beginnt mit
 # `pnpm install`, das selbst nach /tmp schreibt. Eine Wache dahinter kaeme fuer
@@ -441,6 +447,118 @@ if [ -n "$nm_speicher" ] && [ "$nm_speicher" != ".pnpm" ]; then
 fi
 pnpm install --frozen-lockfile
 
+# ── Which red stops the gate: block or warn (2457f, 2457e) ──────────────────
+# Only behaviour stops the delivery (A28). Which run blocks and which only
+# warns is decided in CC's catalogue `Doku/Work/App-Checks.md` (column Gate,
+# CEO 2457b) and travels into this tree as `tests/gate-classes.json` — written
+# by CC only, read here from the commit this gate measures. The resolving
+# (`tests/gate-classes.mjs`, rule in its head):
+#   * block — the file marks the run block AND its test file is the version
+#     that was promoted;
+#   * warn  — the catalogue marks it warn (it reads source text), OR its file
+#     changed since it was promoted, OR the file does not name it at all (a
+#     new test). What is new warns first: it blocks only after CC has seen it
+#     green here on the build server against `main` and red on its mutant
+#     `tests/mutants/<run>.patch` (2457e).
+# A warn run that goes red is reported — here, in the summary at the end, and
+# to whoever brought the change (CC reads it) — and the gate goes on. Inside a
+# block run, the points that read source text or this machine report the same
+# way (`tests/gate-warn-point.mjs`): they are collected from $GATE_WARNPUNKTE.
+#
+# The setup runs above (the /tmp and Node guards, the node_modules checks,
+# `pnpm install`) are no verdict on the change but the gate's precondition, and
+# stay fail-fast: without them there is no answer, and no answer is a no (S10).
+#
+# NO FILE, NO SPLIT (P16): if the file cannot be read, every red blocks, as
+# before 2457 — said here, not guessed.
+#
+# $GATE_ERGEBNIS_DATEI (set by deploy.yml): one JSON line per run with its
+# result, class and the blob of its file — what CC reads to promote a new test
+# (2457e) and to hand a warning to its author.
+declare -A GATE_KLASSE=() GATE_BRAUCHT=() GATE_WARUM=() GATE_BLOB=()
+GATE_KLASSEN_OK=0
+GATE_WARNUNGEN=()
+if gate_tabelle="$(node tests/gate-classes.mjs table)"; then
+  while IFS=$'\t' read -r g_name g_klasse g_braucht g_warum g_blob; do
+    [ -n "$g_name" ] || continue
+    GATE_KLASSE["$g_name"]="$g_klasse"
+    GATE_BRAUCHT["$g_name"]="$g_braucht"
+    GATE_WARUM["$g_name"]="$g_warum"
+    GATE_BLOB["$g_name"]="$g_blob"
+  done <<< "$gate_tabelle"
+  GATE_KLASSEN_OK=1
+  echo "[gate-classes] $(printf '%s\n' "${GATE_KLASSE[@]}" | grep -c '^block$') runs block, $(printf '%s\n' "${GATE_KLASSE[@]}" | grep -c '^warn$') warn (tests/gate-classes.json); a run it does not name is new and warns."
+else
+  echo "[gate-classes] tests/gate-classes.json is not readable — EVERY red blocks in this pass (P16)."
+fi
+unset gate_tabelle g_name g_klasse g_braucht g_warum g_blob
+GATE_ERGEBNIS_DATEI="${GATE_ERGEBNIS_DATEI:-}"
+
+gate_klasse() {  # <run> → block|warn
+  if [ "$GATE_KLASSEN_OK" != 1 ]; then echo block; return; fi
+  echo "${GATE_KLASSE[$1]:-warn}"
+}
+gate_warum() {  # <run> → why it has its class
+  if [ "$GATE_KLASSEN_OK" != 1 ]; then echo "tests/gate-classes.json not readable"; return; fi
+  echo "${GATE_WARUM[$1]:-new — tests/gate-classes.json does not name it; it warns until CC promotes it (2457e)}"
+}
+# The run name of a Phase 0 line: its test file, or the command's first two words.
+gate_lauf_aus_zeile() {  # <command line>
+  local w
+  for w in $1; do
+    case "$w" in tests/*|signaling-server/*|daemon/*) echo "$w"; return ;; esac
+  done
+  # shellcheck disable=SC2086
+  set -- $1
+  echo "$1 ${2:-}"
+}
+gate_json() {  # <text> → the text as a JSON string
+  local t="${1//\\/\\\\}"
+  t="${t//\"/\\\"}"
+  printf '"%s"' "$t"
+}
+gate_ergebnis() {  # <run> <phase> <exit> <command>
+  [ -n "$GATE_ERGEBNIS_DATEI" ] || return 0
+  local erg=gruen
+  [ "$3" -eq 0 ] || erg=rot
+  printf '{"lauf":%s,"phase":%s,"ergebnis":"%s","ausgang":%d,"klasse":"%s","blob":%s,"befehl":%s}\n' \
+    "$(gate_json "$1")" "$(gate_json "$2")" "$erg" "$3" "$(gate_klasse "$1")" \
+    "$(gate_json "${GATE_BLOB[$1]:-}")" "$(gate_json "$4")" >> "$GATE_ERGEBNIS_DATEI" || true
+}
+# After one run: record it; green → 0; red and warn → reported, 0; red and block → 1.
+gate_nach_lauf() {  # <run> <exit> <phase> <command>
+  gate_ergebnis "$1" "$3" "$2" "$4"
+  [ "$2" -eq 0 ] && return 0
+  if [ "$(gate_klasse "$1")" = warn ]; then
+    GATE_WARNUNGEN+=("$1 — red (exit $2, phase $3); warns: $(gate_warum "$1")")
+    echo "   ⚠ WARN: '$1' red (exit $2) — it warns ($(gate_warum "$1")). Reported; the gate goes on."
+    return 0
+  fi
+  return 1
+}
+# The warnings of this pass, in one block at the end — on every way out.
+gate_warnungen_ausgeben() {
+  local z
+  if [ -s "$GATE_WARNPUNKTE" ]; then
+    while IFS=$'\t' read -r g_datei g_punkt; do
+      [ -n "$g_datei" ] || continue
+      GATE_WARNUNGEN+=("$g_datei — a source-text/machine point is red: $g_punkt")
+    done < "$GATE_WARNPUNKTE"
+    : > "$GATE_WARNPUNKTE"
+  fi
+  [ "${#GATE_WARNUNGEN[@]}" -gt 0 ] || return 0
+  echo
+  echo "==================================================================="
+  echo " [gate-warnings] ${#GATE_WARNUNGEN[@]} warning(s) — they do not stop the gate:"
+  for z in "${GATE_WARNUNGEN[@]}"; do
+    echo "   ⚠ $z"
+  done
+  echo " A warning reaches whoever brought the change; it is no verdict on"
+  echo " the delivery (A28, Doku/Work/App-Checks.md)."
+  echo "==================================================================="
+  GATE_WARNUNGEN=()
+}
+
 # ── Ab hier SAMMELT Phase 0 (1748) ──────────────────────────────────────────
 # Begruendung im Kopf der Phase. Jeder Eintrag traegt `|| phase0_rot $? $LINENO`:
 # ein rotes Ende wird gemerkt, die Phase laeuft weiter, und `phase0_urteil` vor
@@ -474,12 +592,31 @@ pnpm install --frozen-lockfile
 # letzte Befehl gelingt. Eigene Prozesse (`node`, `bash`, `python3`, `pnpm`)
 # betrifft das nicht — ihr Ausgang ist ihr eigenes Urteil.
 PHASE0_ROT=()
+PHASE0_GESEHEN=()
+# A red entry is sorted first (2457f): warn → reported, the phase and the
+# verdict ignore it; block → collected for the verdict as before.
 phase0_rot() {  # <ausgang> <zeile>
-  local aufruf
+  local aufruf lauf
   aufruf="$(sed -n "${2}p" tests/core-flows-gate.sh)"
   aufruf="${aufruf%% || phase0_rot*}"
+  lauf="$(gate_lauf_aus_zeile "$aufruf")"
+  PHASE0_GESEHEN+=("$lauf")
+  if gate_nach_lauf "$lauf" "$1" 0 "$aufruf"; then return 0; fi
   PHASE0_ROT+=("exit $1 — $aufruf")
   echo "   ↳ Phase 0: '$aufruf' red (exit $1) — noted, the phase goes on."
+}
+# The green entries are the ones that never called phase0_rot — read from the
+# same lines the collector reads, so a new entry is counted without a list.
+phase0_gruen_buchen() {
+  [ -n "$GATE_ERGEBNIS_DATEI" ] || return 0
+  local zeile lauf g gesehen
+  while IFS= read -r zeile; do
+    zeile="${zeile%% || phase0_rot*}"
+    lauf="$(gate_lauf_aus_zeile "$zeile")"
+    gesehen=0
+    for g in "${PHASE0_GESEHEN[@]}"; do [ "$g" = "$lauf" ] && { gesehen=1; break; }; done
+    [ "$gesehen" = 1 ] || gate_ergebnis "$lauf" 0 0 "$zeile"
+  done < <(grep -E '^[^#[:space:]].* \|\| phase0_rot \$\? \$LINENO$' tests/core-flows-gate.sh)
 }
 phase0_urteil() {  # <ende|abbruch>
   [ "${#PHASE0_ROT[@]}" -gt 0 ] || return 0
@@ -499,7 +636,7 @@ phase0_urteil() {  # <ende|abbruch>
   echo " before pushing — every single one holds the deploy for everyone."
   echo "==================================================================="
 }
-trap 'phase0_urteil abbruch' EXIT
+trap 'gate_warnungen_ausgeben; phase0_urteil abbruch' EXIT
 
 pnpm lint --quiet || phase0_rot $? $LINENO
 pnpm typecheck || phase0_rot $? $LINENO
@@ -1195,15 +1332,28 @@ bash tests/rohr-abbruch.sh || phase0_rot $? $LINENO
 node tests/gate-coverage-guard-selftest.mjs || phase0_rot $? $LINENO
 node tests/gate-coverage-guard.mjs || phase0_rot $? $LINENO
 
-trap - EXIT
-if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
-  phase0_urteil ende
-  exit 1
-fi
-echo "Phase 0 green."
+# THE SPLIT ITSELF (2457f): which red stops the gate and which only warns. Its
+# self-test drives the literal class block above and tests/gate-classes.mjs on
+# a throwaway tree — rules, measurement and mutants in its head. New in 2457,
+# so it warns until CC promotes it like every new test (2457e).
+node tests/gate-classes-selftest.mjs || phase0_rot $? $LINENO
+
 if [ "$GATE_NUR_PHASE0" = 1 ]; then
-  echo "[gate-phase0-only] end — Phase 0 green; phases 1, 1b and 2 NOT run."
-  exit 0
+  # The bolt does not judge here: the static runs of phases 1, 1b and 1c join
+  # its verdict below, after the lists they stand in are read (2457d). The EXIT
+  # trap stays armed — an abort on the way still names what was red.
+  echo "   [bolt] Phase 0 entries done — the static runs of phases 1, 1b and 1c follow (2457d)."
+else
+  trap - EXIT
+  phase0_gruen_buchen
+  if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
+    gate_warnungen_ausgeben
+    phase0_urteil ende
+    exit 1
+  fi
+  echo "Phase 0 green."
+  # From here on the warnings of the pass come out on every way out (2457f).
+  trap 'gate_warnungen_ausgeben' EXIT
 fi
 
 # ── Phase 1: Smoke-Tests (Node/tsx, deterministisch, schnell) ────────────────
@@ -11569,6 +11719,99 @@ GATE_OUTSIDE=(
 # Begruendung, mit der `pnpm lint` weiter oben nur an einer Stelle definiert ist.
 ensure_native_dep daemon better-sqlite3 'new (require("better-sqlite3"))(":memory:")'
 
+# ── The bolt takes every static run (2457d) ─────────────────────────────────
+# Until 2457 the pre-push bolt ran Phase 0 only — 25 of 729 runs — and 6 of the
+# 17 code errors that reached `main` in four weeks sat in Phase 1 smokes that
+# need neither a server nor a browser (2456b §5.2). Now the bolt runs every run
+# the catalogue marks `needs: none` (column Needs of Doku/Work/App-Checks.md,
+# carried in tests/gate-classes.json — the column, not a guess), from Phase 1,
+# 1b and 1c, and they join the Phase 0 verdict: block runs stop the push, warn
+# runs report. A run the file does not name has no known needs and stays out
+# of the bolt; the deploy gate runs it, as every run, in its own phase.
+#
+# IN PARALLEL, NOT CUT (A23). ~530 s one after the other in the green gates of
+# 25.09.2026, mostly `npx tsx` start-up; $GATE_BOLT_PARALLEL at a time (default
+# 6). The bolt's cap is CC's 20 minutes; the time this block took is printed on
+# every pass, so growth is measured, not capped. Each run writes into a file of
+# its own and is printed whole only when it is red.
+bolt_ein_lauf() {  # <dir> <index> <art> <path>
+  local rc=0
+  case "$3" in
+    tsx)  timeout -k 30s "${SMOKE_TIMEOUT:-300s}" npx tsx "$4" ;;
+    node) timeout -k 30s "${SMOKE_TIMEOUT:-300s}" node "$4" ;;
+    bash) timeout -k 30s "${SMOKE_TIMEOUT:-300s}" bash "$4" ;;
+  esac > "$1/$2.log" 2>&1 < /dev/null || rc=$?
+  echo "$rc" > "$1/$2.rc"
+}
+export -f bolt_ein_lauf
+bolt_statisch() {
+  local laeufe=() arten=() phasen=() t f n i rc art lauf befehl start
+  if [ "$GATE_KLASSEN_OK" != 1 ]; then
+    echo "   [bolt] tests/gate-classes.json not readable — which run needs nothing is unknown; the bolt runs Phase 0 only."
+    return 0
+  fi
+  for t in "${SMOKE_TESTS[@]}"; do
+    [ "${GATE_BRAUCHT[$t]:-}" = none ] && { laeufe+=("$t"); arten+=(tsx); phasen+=(1); }
+  done
+  for f in signaling-server/*.smoke.mjs; do
+    n=0
+    for t in "${SMOKE_TESTS[@]}"; do [ "$t" = "$f" ] && { n=1; break; }; done
+    [ "$n" = 0 ] && [ "${GATE_BRAUCHT[$f]:-}" = none ] && { laeufe+=("$f"); arten+=(node); phasen+=(1b); }
+  done
+  for f in daemon/*smoke.mjs; do
+    [ "${GATE_BRAUCHT[$f]:-}" = none ] && { laeufe+=("$f"); arten+=(node); phasen+=(1c); }
+  done
+  for f in tests/port-waechter.sh tests/smoke-tmp-waechter.sh; do
+    [ "${GATE_BRAUCHT[$f]:-}" = none ] && { laeufe+=("$f"); arten+=(bash); phasen+=("1→1b"); }
+  done
+  local dir parallel="${GATE_BOLT_PARALLEL:-6}"
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/gate-bolt.XXXXXX")"
+  echo
+  echo "── Bolt: the static runs of phases 1, 1b and 1c (${#laeufe[@]}, $parallel at a time) ──"
+  start=$SECONDS
+  for i in "${!laeufe[@]}"; do
+    printf '%s %s %s %s\n' "$dir" "$i" "${arten[$i]}" "${laeufe[$i]}"
+  done | xargs -P "$parallel" -L 1 bash -c 'bolt_ein_lauf "$@"' _
+  local gruen=0 warn_rot=0 block_rot=0
+  for i in "${!laeufe[@]}"; do
+    lauf="${laeufe[$i]}"
+    rc="$(cat "$dir/$i.rc" 2>/dev/null || echo 125)"
+    case "${arten[$i]}" in tsx) befehl="npx tsx $lauf" ;; *) befehl="${arten[$i]} $lauf" ;; esac
+    if [ "$rc" = 0 ]; then
+      gruen=$((gruen + 1))
+      gate_ergebnis "$lauf" "${phasen[$i]}" 0 "$befehl"
+      continue
+    fi
+    echo
+    echo ">>> $lauf (exit $rc) — its output:"
+    tail -n 60 "$dir/$i.log" 2>/dev/null | sed 's/^/    /'
+    if gate_nach_lauf "$lauf" "$rc" "${phasen[$i]}" "$befehl"; then
+      warn_rot=$((warn_rot + 1))
+    else
+      block_rot=$((block_rot + 1))
+      PHASE0_ROT+=("exit $rc — $befehl")
+      PHASE0_GESEHEN+=("$lauf")
+    fi
+  done
+  rm -rf "$dir"
+  echo "   [bolt] ${#laeufe[@]} static runs in $((SECONDS - start)) s ($parallel at a time): $gruen green, $block_rot red and blocking, $warn_rot red and warning."
+}
+
+if [ "$GATE_NUR_PHASE0" = 1 ]; then
+  bolt_statisch
+  trap - EXIT
+  phase0_gruen_buchen
+  if [ "${#PHASE0_ROT[@]}" -gt 0 ]; then
+    gate_warnungen_ausgeben
+    phase0_urteil ende
+    exit 1
+  fi
+  echo "Phase 0 green."
+  gate_warnungen_ausgeben
+  echo "[gate-phase0-only] end — Phase 0 and the static runs green; the runs that need a server or a browser NOT run."
+  exit 0
+fi
+
 # ── Playwright-Browser VOR Phase 1 sicherstellen ────────────────────────────
 # Dieselbe Bruchart wie die beiden node_modules-Bloecke darueber: eine
 # Voraussetzung, die NICHT in Forgejo liegt (der Browser wohnt im geteilten
@@ -11667,7 +11910,13 @@ echo
 echo "── Phase 1: smoke tests (Node) ─────────────────────────────────────"
 for t in "${SMOKE_TESTS[@]}"; do
   echo ">>> $t"
-  run_guarded "$t" npx tsx "$t"
+  rc=0
+  run_guarded "$t" npx tsx "$t" || rc=$?
+  # Fail-fast between the runs stays — but only for a run that blocks (2457f).
+  if ! gate_nach_lauf "$t" "$rc" 1 "npx tsx $t"; then
+    echo "Phase 1 RED — '$t' (exit $rc) blocks: $(gate_warum "$t")."
+    exit "$rc"
+  fi
 done
 echo "Phase 1 green."
 
@@ -11724,7 +11973,13 @@ echo "── Phase 1b: signaling server smokes (all, by glob) ──────
 # Und sie gehoeren genau HIERHIN, vor den ersten Smoke: sie sind eine reine
 # Textpruefung (Millisekunden), und ihr Befund macht jeden folgenden Smoke-Lauf
 # unzuverlaessig. Erst pruefen, dann 127 Server starten.
+# 2457f: the call line stays bare (its self-test reads it); `set +e` around it
+# lets a red warn instead of ending the gate.
+set +e
 bash tests/port-waechter.sh
+rc=$?
+set -e
+gate_nach_lauf tests/port-waechter.sh "$rc" "1→1b" "bash tests/port-waechter.sh" || exit "$rc"
 
 # Die Ablage-Wache — kein Smoke schreibt an einen festen Pfad unter /tmp.
 #
@@ -11732,7 +11987,13 @@ bash tests/port-waechter.sh
 # (Millisekunden), deren Befund JEDEN folgenden Smoke-Lauf unzuverlaessig macht.
 # Erst pruefen, dann 130 Server starten. Die Begruendung samt Messung steht im
 # Kopf des Skripts; der Selbsttest dazu laeuft in Phase 0.
+# 2457f: the call line stays bare (its self-test reads it); `set +e` around it
+# lets a red warn instead of ending the gate.
+set +e
 bash tests/smoke-tmp-waechter.sh
+rc=$?
+set -e
+gate_nach_lauf tests/smoke-tmp-waechter.sh "$rc" "1→1b" "bash tests/smoke-tmp-waechter.sh" || exit "$rc"
 
 SIGNALING_RED=()
 SIGNALING_RUN=0
@@ -11752,11 +12013,10 @@ for f in signaling-server/*.smoke.mjs; do
   # wichtig, weil jeder dieser Smokes einen echten Server auf einem festen Port
   # bootet: bleibt einer haengen, haelt er den Port und die folgenden fielen
   # reihenweise mit EADDRINUSE — ein Haenger saehe dann wie ein Server-Bruch aus.
-  if run_guarded "$f" node "$f"; then
-    SIGNALING_RUN=$((SIGNALING_RUN + 1))
-  else
-    SIGNALING_RED+=("$f")
-  fi
+  rc=0
+  run_guarded "$f" node "$f" || rc=$?
+  SIGNALING_RUN=$((SIGNALING_RUN + 1))
+  gate_nach_lauf "$f" "$rc" 1b "node $f" || SIGNALING_RED+=("$f")
 done
 if [ ${#SIGNALING_RED[@]} -gt 0 ]; then
   echo
@@ -11764,7 +12024,7 @@ if [ ${#SIGNALING_RED[@]} -gt 0 ]; then
   for f in "${SIGNALING_RED[@]}"; do echo "   ✗ $f"; done
   exit 1
 fi
-echo "Phase 1b green (${SIGNALING_RUN} server smokes)."
+echo "Phase 1b green (${SIGNALING_RUN} server smokes run)."
 
 # ── Phase 1c: ALLE Daemon-Smokes — per GLOB, gleiche Begruendung wie 1b ──────
 # Anlass 1052: `daemon/smoke.mjs` war LEISE rot und blieb es. Er haengt in keinem
@@ -11791,11 +12051,10 @@ DAEMON_RED=()
 DAEMON_RUN=0
 for f in daemon/*smoke.mjs; do
   echo ">>> $f"
-  if run_guarded "$f" node "$f"; then
-    DAEMON_RUN=$((DAEMON_RUN + 1))
-  else
-    DAEMON_RED+=("$f")
-  fi
+  rc=0
+  run_guarded "$f" node "$f" || rc=$?
+  DAEMON_RUN=$((DAEMON_RUN + 1))
+  gate_nach_lauf "$f" "$rc" 1c "node $f" || DAEMON_RED+=("$f")
 done
 if [ ${#DAEMON_RED[@]} -gt 0 ]; then
   echo
@@ -11803,7 +12062,7 @@ if [ ${#DAEMON_RED[@]} -gt 0 ]; then
   for f in "${DAEMON_RED[@]}"; do echo "   ✗ $f"; done
   exit 1
 fi
-echo "Phase 1c green (${DAEMON_RUN} daemon smokes)."
+echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
 
 # ── Phase 2: Browser-E2E (Playwright) ────────────────────────────────────────
 # Deterministische Specs + die echten WebRTC-Anruf-Tests. Die WebRTC-Tests bauen
@@ -16057,7 +16316,7 @@ ABTASTER_PID=$!
 # Der trap fuer den Normalfall; der Abtaster kennt zusaetzlich die PID dieses
 # Laufs und eine Frist, weil `timeout -k 60s 3600s` aus deploy.yml am Ende mit
 # SIGKILL schiesst und dann kein trap mehr laeuft.
-trap 'kill "$ABTASTER_PID" 2>/dev/null || true' EXIT
+trap 'kill "$ABTASTER_PID" 2>/dev/null || true; gate_warnungen_ausgeben' EXIT
 
 pw_rc=0
 PLAYWRIGHT_JSON_OUTPUT_NAME="$PW_BERICHT" \
@@ -16065,7 +16324,7 @@ PLAYWRIGHT_JSON_OUTPUT_NAME="$PW_BERICHT" \
 
 kill "$ABTASTER_PID" 2>/dev/null || true
 wait "$ABTASTER_PID" 2>/dev/null || true
-trap - EXIT
+trap 'gate_warnungen_ausgeben' EXIT
 
 # Die Zahl steht in JEDEM Lauf im Protokoll, gruen wie rot. Zwei Gruende: ein
 # Abtaster, der nur im roten Fall zu Wort kaeme, waere ueber Wochen unbemerkt
@@ -16120,6 +16379,36 @@ fi
 # UND ER BLEIBT LAUT: ein Gruen, das aus dem zweiten Anlauf kommt, sagt das im
 # Klartext. Sonst verschwaende sich ein wachsendes Infrastruktur-Problem hinter
 # lauter gruenen Laeufen.
+# Which specs are red, and does any of them block (2457f)? A red spec that
+# warns is reported and taken out of the verdict; the rest goes on exactly as
+# before. Every spec is recorded for CC (2457e) — red from the report, green
+# the others of the list.
+phase2_sortieren() {  # <report> <exit> → sets PW_BLOCK_ROT; returns 0 when nothing red blocks
+  local bericht="$1" code="$2" rote spec
+  PW_BLOCK_ROT=()
+  if ! rote="$(node tests/gate-classes.mjs pw-red "$bericht")"; then
+    # No readable report: nobody can say which spec is red — so it blocks (P16).
+    [ "$code" -eq 0 ] && return 0
+    PW_BLOCK_ROT=("(no readable report — every red blocks)")
+    return 1
+  fi
+  for spec in "${PLAYWRIGHT_TESTS[@]}"; do
+    if grep -qxF "$spec" <<< "$rote"; then
+      gate_nach_lauf "$spec" 1 2 "npx playwright test $spec" || PW_BLOCK_ROT+=("$spec")
+    elif [ "$code" -eq 0 ] || [ -z "${PW_ZWEITER:-}" ]; then
+      gate_ergebnis "$spec" 2 0 "npx playwright test $spec"
+    fi
+  done
+  # Red without a red spec in the report (a crashed run, a global setup): blocks.
+  if [ "$code" -ne 0 ] && [ -z "$rote" ]; then PW_BLOCK_ROT=("(red without a red spec in the report)"); fi
+  [ "${#PW_BLOCK_ROT[@]}" -eq 0 ]
+}
+if [ "$pw_rc" -ne 0 ] && phase2_sortieren "$PW_BERICHT" "$pw_rc"; then
+  echo "   Phase 2: every red spec warns — the verdict goes on green."
+  pw_rc=0
+elif [ "$pw_rc" -eq 0 ]; then
+  phase2_sortieren "$PW_BERICHT" 0 || true
+fi
 if [ "$pw_rc" -ne 0 ]; then
   echo
   echo "── Phase 2 red — did the run measure anything at all? ─────────────"
@@ -16158,7 +16447,12 @@ if [ "$pw_rc" -ne 0 ]; then
   echo
   echo "── Phase 2, second attempt (only the red tests) ────────────────────"
   zweiter_rc=0
-  npx playwright test "${PLAYWRIGHT_TESTS[@]}" --last-failed --reporter=line || zweiter_rc=$?
+  PLAYWRIGHT_JSON_OUTPUT_NAME="$PW_BERICHT.zweiter" \
+    npx playwright test "${PLAYWRIGHT_TESTS[@]}" --last-failed --reporter=line,json || zweiter_rc=$?
+  if [ "$zweiter_rc" -ne 0 ] && PW_ZWEITER=1 phase2_sortieren "$PW_BERICHT.zweiter" "$zweiter_rc"; then
+    echo "   Second attempt: every spec still red warns — the verdict goes on green."
+    zweiter_rc=0
+  fi
   if [ "$zweiter_rc" -ne 0 ]; then
     echo
     echo "   Red in the second attempt too. The gate stays red."
@@ -16171,6 +16465,7 @@ if [ "$pw_rc" -ne 0 ]; then
   echo "     stands in the run log with [WebServer]."
 fi
 
+gate_warnungen_ausgeben
 echo
 echo "==================================================================="
 echo " CORE FLOW GATE GREEN — call · chat · device sync · sign-in"

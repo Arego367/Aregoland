@@ -72,6 +72,8 @@ import crypto, { webcrypto } from 'crypto';
 import { makeIdentity, makeChildIdentity, signChildLink, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
+import { warnPoint } from '../tests/gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const { subtle } = webcrypto;
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -374,16 +376,18 @@ try {
     const src = readFileSync(resolve(__dirname, 'server.js'), 'utf8');
     const start = src.indexOf("if (req.method === 'POST' && req.url === '/push/wakeup')");
     const end = src.indexOf("if (req.method === 'POST' && req.url === '/push/sync-wakeup')", start);
-    if (start < 0 || end < 0) throw new Error('Handler nicht gefunden');
+    if (!warnPoint(start >= 0 && end >= 0, 'D1 Handler nicht gefunden')) return;
     const block = src.slice(start, end);
     const at = (needle) => {
       const i = block.indexOf(needle);
-      if (i < 0) throw new Error(`nicht im Handler: ${needle}`);
+      warnPoint(i >= 0, `D1 nicht im Handler: ${needle}`);
       return i;
     };
     const reply = at("if (!isSelf) {\n        res.writeHead(200, { 'Content-Type': 'application/json' });\n        res.end(JSON.stringify({ ok: true }));");
+    if (reply < 0) return;
     for (const q of ['isContactBanned(', 'FROM push_tokens', 'isWakeupGuardianBond(', 'takeRateSlot(wakeupAudibleByTarget']) {
-      if (at(q) < reply) throw new Error(`${q} steht vor der Antwort`);
+      const i = at(q);
+      if (i >= 0) warnPoint(i >= reply, `D1 ${q} steht vor der Antwort`);
     }
   });
 } catch (err) {

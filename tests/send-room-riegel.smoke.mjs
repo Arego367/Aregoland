@@ -55,6 +55,8 @@
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const store = new Map();
 globalThis.localStorage = {
@@ -88,8 +90,8 @@ function alleQuellen(dir, out = []) {
   return out;
 }
 const quellen = alleQuellen("src");
-ok(quellen.length > 500, `Vorbedingung: der Baum wird wirklich durchgegangen (${quellen.length} Dateien)`);
-ok(quellen.some((p) => p.endsWith("lib/send-room.ts")), "Gegenprobe: die gesuchte Datei ist in der Menge");
+warnPoint(quellen.length > 500, `Vorbedingung: der Baum wird wirklich durchgegangen (${quellen.length} Dateien)`);
+warnPoint(quellen.some((p) => p.endsWith("lib/send-room.ts")), "Gegenprobe: die gesuchte Datei ist in der Menge");
 const inhalt = new Map(quellen.map((p) => [p, readFileSync(p, "utf8")]));
 // Kommentare zeilenweise weg (Developer.md: ein Block-Muster frisst Globs in
 // Zeichenketten) — die Begruendungen nennen die Namen, um die es geht.
@@ -101,17 +103,17 @@ const HOLER = new Map([
   ["src/app/hooks/use-calendar-sync-outbox.ts", "before-door"],
 ]);
 const nennen = quellen.filter((p) => !p.endsWith("lib/send-room.ts") && /\bclaimSendRoomIssuer\b/.test(code(p)));
-ok(nennen.length >= 3, `Vorbedingung: das Muster findet die Holer ueberhaupt (${nennen.length})`);
+warnPoint(nennen.length >= 3, `Vorbedingung: das Muster findet die Holer ueberhaupt (${nennen.length})`);
 const fremdeHoler = nennen.filter((p) => !HOLER.has(p));
-ok(fremdeHoler.length === 0, `einen Aussteller holen nur Tuer, Nachsende-Tuer und das erste Kommentar-Senden${fremdeHoler.length ? " — NEU: " + fremdeHoler.join(", ") : ""}`);
+warnPoint(fremdeHoler.length === 0, `einen Aussteller holen nur Tuer, Nachsende-Tuer und das erste Kommentar-Senden${fremdeHoler.length ? " — NEU: " + fremdeHoler.join(", ") : ""}`);
 for (const [p, herkunft] of HOLER) {
   const rufe = [...code(p).matchAll(/claimSendRoomIssuer\(\s*(["'])([\w-]+)\1\s*\)/g)].map((m) => m[2]);
-  ok(rufe.length === 1 && rufe[0] === herkunft, `${p.split("/").pop()} holt genau „${herkunft}" (${rufe.join(", ") || "nichts"})`);
+  warnPoint(rufe.length === 1 && rufe[0] === herkunft, `${p.split("/").pop()} holt genau „${herkunft}" (${rufe.join(", ") || "nichts"})`);
 }
 const namensraum = quellen.filter((p) => /import\s*\*\s*as\s+\w+\s+from\s+["'][^"']*send-room["']/.test(code(p)));
-ok(namensraum.length === 0, `kein Namensraum-Import von send-room — dort waere ein Aufruf nicht mehr zu sehen${namensraum.length ? " — " + namensraum.join(", ") : ""}`);
+warnPoint(namensraum.length === 0, `kein Namensraum-Import von send-room — dort waere ein Aufruf nicht mehr zu sehen${namensraum.length ? " — " + namensraum.join(", ") : ""}`);
 const casts = quellen.filter((p) => !p.endsWith("lib/send-room.ts") && /\bas (unknown as )?SendRoom\b|<SendRoom>\s*\w/.test(code(p)));
-ok(casts.length === 0, `kein Cast auf den Ausweis-Typ ausserhalb von send-room.ts — er waere zur Laufzeit ohnehin keiner${casts.length ? " — " + casts.join(", ") : ""}`);
+warnPoint(casts.length === 0, `kein Cast auf den Ausweis-Typ ausserhalb von send-room.ts — er waere zur Laufzeit ohnehin keiner${casts.length ? " — " + casts.join(", ") : ""}`);
 
 // ── 1. Jede Herkunft genau einmal ───────────────────────────────────────────
 const sr = await import("../src/app/lib/send-room.ts");

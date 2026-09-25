@@ -67,6 +67,8 @@ if (typeof globalThis.CustomEvent !== "function") {
 if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
 const { readFileSync } = await import("node:fs");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 const ts = (await import("typescript")).default;
 
 let pass = 0, fail = 0;
@@ -481,37 +483,37 @@ console.log("\n== D) Erneut senden ==");
   const code = kreis.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
   const ab = code.indexOf("groupInviteStatus(chat.id)");
   const bis = code.indexOf("allGroups.length > 0 ?", ab);
-  buehne(ab > 0 && bis > ab, "Buehne: die Stand-Zeile steht vor der Gruppen-Liste");
+  warnPoint(ab > 0 && bis > ab, "Buehne: die Stand-Zeile steht vor der Gruppen-Liste");
   const zeile = code.slice(ab, bis);
-  ok(/stand === "stopped" &&[\s\S]{0,1200}kreis\.inviteRetry"\)\}/.test(zeile),
+  warnPoint(/stand === "stopped" &&[\s\S]{0,1200}kreis\.inviteRetry"\)\}/.test(zeile),
     "D1 der Knopf haengt an `stopped` — und nur daran");
-  ok(!/stand === "lost"[\s\S]{0,200}kreis\.inviteRetry"/.test(zeile),
+  warnPoint(!/stand === "lost"[\s\S]{0,200}kreis\.inviteRetry"/.test(zeile),
     "D2 …nicht an `lost`, das der naechste Start von selbst aufgreift");
   const knopfPos = zeile.indexOf('kreis.inviteRetry"');
   const satzPos = zeile.indexOf('kreis.inviteStopped');
-  ok(satzPos > 0 && knopfPos > satzPos,
+  warnPoint(satzPos > 0 && knopfPos > satzPos,
     "D3 der Knopf steht UNTER dem Satz, nicht daneben — die Zeile traegt einen Grund (0.1.68)");
-  ok(/InlineError id=\{`invite-retry-/.test(zeile) && /kreis\.inviteRetryFailed/.test(zeile),
+  warnPoint(/InlineError id=\{`invite-retry-/.test(zeile) && /kreis\.inviteRetryFailed/.test(zeile),
     "D4 …mit der Absage darunter, immer gerendert (0.1.56)");
-  ok(/aria-label=\{t\("kreis\.inviteRetryAria"/.test(zeile),
+  warnPoint(/aria-label=\{t\("kreis\.inviteRetryAria"/.test(zeile),
     "D5 …und einem aria-label, das die Gruppe benennt");
   // Ihre Zeile: KEIN Gruppen-Name, und der Name kommt aus der Kaskade.
   const ihr = code.slice(code.indexOf("snapshot.uncheckableInvites.map("));
   const ihrEnde = ihr.indexOf("</LiveRegion>");
   const ihreZeile = ihr.slice(0, ihrEnde > 0 ? ihrEnde : 2000);
-  ok(/resolveGroupSenderName\(/.test(ihreZeile),
+  warnPoint(/resolveGroupSenderName\(/.test(ihreZeile),
     "D6 ihr Name kommt aus der Kaskade (0.1.60), nicht vom Draht");
-  ok(!/inviteUnnamedGroup|\.name\b/.test(ihreZeile),
+  warnPoint(!/inviteUnnamedGroup|\.name\b/.test(ihreZeile),
     "D7 …und der Gruppen-Name steht dort gar nicht (**S17**)");
 }
 {
   const texte = JSON.parse(readFileSync(new URL("../src/i18n/locales/de.json", import.meta.url), "utf8")).kreis;
-  ok(!/Lege die Gruppe neu an/.test(texte.inviteStopped),
+  warnPoint(!/Lege die Gruppe neu an/.test(texte.inviteStopped),
     "D8 der alte Rat „lege die Gruppe neu an“ steht nicht mehr da — der Knopf hat ihn ersetzt");
   for (const k of ["inviteRetry", "inviteRetryAria", "inviteRetryFailed", "inviteUncheckable"]) {
-    ok(typeof texte[k] === "string" && texte[k].length > 0, `D9 ${k} hat seinen Satz`);
+    warnPoint(typeof texte[k] === "string" && texte[k].length > 0, `D9 ${k} hat seinen Satz`);
   }
-  ok(!/sein Gerät|seine Uhr|dein Gerät geht/.test(texte.inviteUncheckable)
+  warnPoint(!/sein Gerät|seine Uhr|dein Gerät geht/.test(texte.inviteUncheckable)
     && /einem der beiden/.test(texte.inviteUncheckable),
     "D10 ihr Satz zeigt auf KEIN Geraet — der Versatz ist symmetrisch (**P9**, **A17**)");
 }

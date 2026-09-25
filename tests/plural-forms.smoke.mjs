@@ -22,6 +22,8 @@
 //
 // Läuft als:  npx tsx tests/plural-forms.smoke.mjs
 import { produktionsInstanz, ungefuellteInstanz, roheSprachdatei } from "./i18n-production-bundle.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const SPRACHEN = [
   "ar", "bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu",
@@ -165,7 +167,7 @@ for (const lng of ["ar", "ro", "ru", "pl"]) {
 // gestrichen; der endungslose Eintrag zählt jetzt auch bei 0 mit. Dass dabei
 // nicht der DEUTSCHE Rückfall greift, ist der Punkt, an dem die Reparatur
 // kippen könnte — deshalb steht er hier fest.
-ok(!("day.miniChatHeader_zero" in flach(roh.lv)), "lv: keine eigene Null-Form (sie gälte dort auch für 13)");
+warnPoint(!("day.miniChatHeader_zero" in flach(roh.lv)), "lv: keine eigene Null-Form (sie gälte dort auch für 13)");
 for (const count of [0, 10, 13, 20, 30, 50, 110]) {
   const text = nachher.t("day.miniChatHeader", { count, lng: "lv" });
   ok(text.includes(String(count)) && !/Nachricht/.test(text), `lv bei ${count}: lettisch und mit der richtigen Zahl (${text})`);
@@ -193,7 +195,7 @@ for (const lng of SPRACHEN) {
   if (lng === "de") continue;
   for (const b of basen(roh[lng])) if (!DE_BASEN.has(b)) { fremdeBasen++; console.error(`     ! ${lng}: ${b} steht nicht in de.json`); }
 }
-ok(fremdeBasen === 0, "kein Zahlform-Text lebt außerhalb von de.json");
+warnPoint(fremdeBasen === 0, "kein Zahlform-Text lebt außerhalb von de.json");
 
 // ===== 6. Das Auffüllen läuft wirklich — am ECHTEN Modul =====
 // Oben wurde die Produktions-Kette nachgestellt; hier steht, dass die App sie
@@ -208,7 +210,7 @@ const echt = (await import("../src/i18n/i18n.ts")).default;
 await echt.loadLanguages(["ro"]);
 const roGefuellt = flach(echt.getResourceBundle("ro"));
 ok(typeof roGefuellt["kreis.memberCount_few"] === "string", "ro hat die aufgefüllte Form _few (das Auffüllen ist gelaufen)");
-ok(!("kreis.memberCount_few" in flach(roh.ro)), "…und sie steht NICHT in der Sprachdatei (die bleibt unberührt)");
+warnPoint(!("kreis.memberCount_few" in flach(roh.ro)), "…und sie steht NICHT in der Sprachdatei (die bleibt unberührt)");
 ok(echt.t("kreis.memberCount", { count: 2, lng: "ro" }) === roGefuellt["kreis.memberCount_few"].replace("{{count}}", "2"),
   "…und `t()` liefert sie bei 2 auch aus");
 

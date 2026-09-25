@@ -1,0 +1,11 @@
+--- a/tests/core-flows-gate.sh
++++ b/tests/core-flows-gate.sh
+@@ -496,7 +496,7 @@
+ 
+ gate_klasse() {  # <run> → block|warn
+   if [ "$GATE_KLASSEN_OK" != 1 ]; then echo block; return; fi
+-  echo "${GATE_KLASSE[$1]:-warn}"
++  echo "${GATE_KLASSE[$1]:-block}"
+ }
+ gate_warum() {  # <run> → why it has its class
+   if [ "$GATE_KLASSEN_OK" != 1 ]; then echo "tests/gate-classes.json not readable"; return; fi

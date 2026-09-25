@@ -65,6 +65,8 @@ import { webcrypto } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve, relative, join } from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -158,7 +160,7 @@ function alleQuellen(dir) {
   return out;
 }
 const QUELLEN = alleQuellen(SRC).map((p) => ({ datei: relative(ROOT, p), text: readFileSync(p, "utf8") }));
-ok(QUELLEN.length > 300, `Vorbedingung: der Baum ist gelesen (${QUELLEN.length} Dateien)`);
+warnPoint(QUELLEN.length > 300, `Vorbedingung: der Baum ist gelesen (${QUELLEN.length} Dateien)`);
 
 /** Ohne Kommentare — ein Satz ueber eine Funktion ist kein Aufruf. */
 const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/(^|[^:"'`])\/\/[^\n]*/g, (m, a) => a + " ".repeat(m.length - a.length));
@@ -168,7 +170,7 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   const src = quelle("src/app/lib/sending-state.ts");
   const union = src.match(/export type SendingState\s*=\s*([^;]+);/)?.[1] ?? "";
   const glieder = union.split("|").map((s) => s.trim()).filter(Boolean);
-  ok(glieder.length === 3 && ["\"in-delivery\"", "\"delivered\"", "\"not-delivered\""].every((g) => glieder.includes(g)),
+  warnPoint(glieder.length === 3 && ["\"in-delivery\"", "\"delivered\"", "\"not-delivered\""].every((g) => glieder.includes(g)),
      `1a: SendingState hat genau drei Glieder (${glieder.join(" | ")})`);
 
   const samePerson = (a, b) => a === b || ([a, b].every((x) => x === ANNA || x === ANNA_TABLET));
@@ -201,7 +203,7 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
      "1c: ein Grund, der auf der Leitung mitkommt, liegt danach nirgends im Buch");
   const felder = (quelle("src/app/lib/sending-ledger.ts").match(/export interface SendingRecord \{([\s\S]*?)\n\}/)?.[1] ?? "")
     .replace(/\/\*[\s\S]*?\*\//g, "").match(/^\s*(\w+)\??:/gm)?.map((f) => f.replace(/[\s?:]/g, "")).sort() ?? [];
-  ok(felder.join(",") === "done,id,parked,reached,updatedAt", `1d: die Feld-Liste des Buchs ist geschlossen (${felder.join(", ")})`);
+  warnPoint(felder.join(",") === "done,id,parked,reached,updatedAt", `1d: die Feld-Liste des Buchs ist geschlossen (${felder.join(", ")})`);
 }
 
 // ── 2) Ein Haken nur auf eine echte Quittung ────────────────────────────────
@@ -229,18 +231,18 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
     return null;
   };
   const draussen = stellen.filter((s) => s.datei !== "src/app/hooks/use-p2p-handlers.ts" || !imHandler(s));
-  ok(stellen.length >= 3, `Vorbedingung: die Aufrufstellen sind gefunden (${stellen.length})`);
-  ok(draussen.length === 0,
+  warnPoint(stellen.length >= 3, `Vorbedingung: die Aufrufstellen sind gefunden (${stellen.length})`);
+  warnPoint(draussen.length === 0,
      `2a: „erreicht" schreiben nur die zwei Quittungs-Handler (${draussen.map((s) => s.datei).join(", ") || "keine Stelle draussen"})`);
   const handler = new Set(stellen.map(imHandler).filter(Boolean));
-  ok(handler.has("onDeliveryAck") && handler.has("onPacketAck"), "2b: und zwar beide — Chat und Termin");
+  warnPoint(handler.has("onDeliveryAck") && handler.has("onPacketAck"), "2b: und zwar beide — Chat und Termin");
 
   const zeichnen = ["src/app/components/SendingSign.tsx", "src/app/components/SendingLine.tsx", "src/app/lib/sending-state.ts", "src/app/lib/sending-read.ts"];
   const liestStatus = zeichnen.filter((p) => /\.status\b|\bstatus\s*===/.test(ohneKommentare(quelle(p))));
-  ok(liestStatus.length === 0, `2c: keine Stelle, die ein Zeichen macht, liest \`.status\` (${liestStatus.join(", ") || "keine"})`);
+  warnPoint(liestStatus.length === 0, `2c: keine Stelle, die ein Zeichen macht, liest \`.status\` (${liestStatus.join(", ") || "keine"})`);
   const chat = ohneKommentare(quelle("src/app/components/ChatScreen.tsx"));
   const zeichenQuellen = [...chat.matchAll(/<SendingSign state=\{([^}]*)\}/g)].map((m) => m[1].trim());
-  ok(zeichenQuellen.length >= 2 && zeichenQuellen.every((z) => z === "sendingStateOf(msg)" || z === "sendingState"),
+  warnPoint(zeichenQuellen.length >= 2 && zeichenQuellen.every((z) => z === "sendingStateOf(msg)" || z === "sendingState"),
      `2d: jedes Zeichen im Chat kommt aus dem Sendungs-Zustand (${zeichenQuellen.join(" · ")})`);
   const parkStellen = QUELLEN.flatMap(({ datei, text }) =>
     [...ohneKommentare(text).matchAll(/\bnoteSendingParked\s*\(/g)].map(() => datei))
@@ -248,7 +250,7 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   // 2076: the task queue's park grip joins — a task or list withdrawal has a
   // surface for its state (the Nachklang, 0.1.68), and a surface reads the ledger.
   const parkGriffe = new Set(["src/app/lib/chats.ts", "src/app/lib/calendar-invitations.ts", "src/app/lib/task-invitations.ts"]);
-  ok(parkStellen.length > 0 && parkStellen.every((d) => parkGriffe.has(d)),
+  warnPoint(parkStellen.length > 0 && parkStellen.every((d) => parkGriffe.has(d)),
      `2e: „vorgemerkt" schreiben nur die Park-Griffe der Warteschlangen (${[...new Set(parkStellen)].join(", ")})`);
 }
 

@@ -442,6 +442,8 @@
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, dirname } from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const store = new Map();
 globalThis.localStorage = {
@@ -1001,7 +1003,7 @@ function alleQuellen(dir) {
 const quellen = alleQuellen(SRC);
 // Gegenprobe zuerst: findet der Scan ueberhaupt Dateien? Ein leerer Baum meldet
 // sonst dasselbe Gruen wie ein sauberer.
-ok(quellen.length > 100, `Gegenprobe: der Scan sieht den Baum (${quellen.length} Quelldateien)`);
+warnPoint(quellen.length > 100, `Gegenprobe: der Scan sieht den Baum (${quellen.length} Quelldateien)`);
 
 // ── Wie eine Tuer gefunden wird — und warum NICHT am Aufruf-Text ──────────
 // Die Namens-Tueren wurden bis 1561aj als `/getContactDevices\s*\(/` gesucht.
@@ -1295,7 +1297,7 @@ for (const pfad of quellen) {
 
 // Gegenprobe zwei: findet der Scan die Tueren ueberhaupt? Ein Muster, das nicht
 // mehr passt, meldet "0 Treffer" und sieht aus wie ein sauberer Baum.
-ok(gefunden.size > 0, `Gegenprobe: der Scan findet Tueren (${gefunden.size} Stellen)`);
+warnPoint(gefunden.size > 0, `Gegenprobe: der Scan findet Tueren (${gefunden.size} Stellen)`);
 
 const unbekannt = [];
 for (const [schluessel, n] of gefunden) {
@@ -1303,12 +1305,12 @@ for (const [schluessel, n] of gefunden) {
   if (!eintrag) unbekannt.push(`${schluessel} (${n}×)`);
   else if (eintrag.n !== n) unbekannt.push(`${schluessel}: ${n}× statt ${eintrag.n}× — neue Stelle in gelisteter Datei?`);
 }
-ok(unbekannt.length === 0,
+warnPoint(unbekannt.length === 0,
    `keine unbenannte Tuer zum Behauptbaren${unbekannt.length ? ":\n     " + unbekannt.join("\n     ") : ""}`);
 
 const verwaist = ERLAUBT.filter((e) => !gefunden.has(`${e.datei}|${e.tuer}`))
   .map((e) => `${e.datei}|${e.tuer}`);
-ok(verwaist.length === 0,
+warnPoint(verwaist.length === 0,
    `keine verwaiste Erlaubnis (eine ohne Treffer haelt nichts)${verwaist.length ? ": " + verwaist.join(", ") : ""}`);
 
 // ── 6b. Das INVENTAR der Heimat-Datei ──────────────────────────────────────
@@ -1611,17 +1613,17 @@ for (const [rel, a] of anweisungen) {
 
 // Gegenprobe: findet der Durchgang ueberhaupt etwas? Eine leere Liste saehe aus
 // wie „nichts umgepackt".
-ok(grenzFunde.length > 0, `Gegenprobe: der Durchgang findet umgepackte Tueren (${grenzFunde.length})`);
+warnPoint(grenzFunde.length > 0, `Gegenprobe: der Durchgang findet umgepackte Tueren (${grenzFunde.length})`);
 
 const istTuer = (k) => { const [d, n] = k.split("|"); return TUEREN.some((t) => t.modul === d && t.export === n); };
 const grenzUnbekannt = grenzFunde.filter((k) => !istTuer(k) && !GRENZE.some((g) => `${g.datei}|${g.exp}` === k));
-ok(grenzUnbekannt.length === 0,
+warnPoint(grenzUnbekannt.length === 0,
    `jeder Export, der eine Tuer beruehrt, ist eingeordnet${grenzUnbekannt.length ? ":\n     " + grenzUnbekannt.join("\n     ")
      + "\n     → entweder SELBST eine Tuer in TUEREN (dann werden seine Aufrufer gezaehlt)"
      + "\n       oder ein Eintrag in GRENZE mit einem Satz, warum bei ihm nichts durchgeht." : ""}`);
 
 const grenzVerwaist = GRENZE.filter((g) => !grenzFunde.includes(`${g.datei}|${g.exp}`)).map((g) => `${g.datei}|${g.exp}`);
-ok(grenzVerwaist.length === 0,
+warnPoint(grenzVerwaist.length === 0,
    `kein Grenz-Eintrag ohne Treffer (einer ohne haelt nichts)${grenzVerwaist.length ? ": " + grenzVerwaist.join(", ") : ""}`);
 
 const durch = grenzFunde.filter(istTuer);
@@ -1667,26 +1669,26 @@ const appSrc = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf
 // Seit 1825y holt App.tsx die Klingel-Ziele ueber den Live-Fanout
 // (`openDirectFanout`) statt ueber die reine Frage — dieselbe Zeile, nur mit
 // Ausweis und mit einer Meldung an die Karte. Die Zusage ist unveraendert.
-ok(/openDirectFanout\(\s*["']group-call["']/.test(appSrc),
+warnPoint(/openDirectFanout\(\s*["']group-call["']/.test(appSrc),
    "Gruppen-Anruf: die Klingel-Ziele kommen aus der Zeile `group-call`");
 ok(DELIVERY_RULES["group-call"].targets.how === "person-devices",
    `und diese Zeile faechert ueber die Empfaenger-Tuer auf (${DELIVERY_RULES["group-call"].targets.how})`);
 const pipelineSrc = readFileSync(new URL("../src/app/lib/delivery-pipeline.ts", import.meta.url), "utf8");
-ok(/case "person-devices"[\s\S]{0,400}buildDeliveryIndex\(\)/.test(pipelineSrc),
+warnPoint(/case "person-devices"[\s\S]{0,400}buildDeliveryIndex\(\)/.test(pipelineSrc),
    "und `person-devices` holt seinen Index wirklich aus dieser Tuer");
 // Die Gegenprobe auf das letzte Muster: es darf nicht auf JEDEN Zweig passen.
-ok(!/case "anchor-only"[\s\S]{0,200}buildDeliveryIndex\(\)/.test(pipelineSrc),
+warnPoint(!/case "anchor-only"[\s\S]{0,200}buildDeliveryIndex\(\)/.test(pipelineSrc),
    "Gegenprobe: `anchor-only` faechert NICHT ueber die Tuer auf — das Muster misst wirklich");
-ok(appSrc.includes('deliveryFanOut([identity.deviceId, ...round.guardianIds], { exclude: identity.deviceId })'),
+warnPoint(appSrc.includes('deliveryFanOut([identity.deviceId, ...round.guardianIds], { exclude: identity.deviceId })'),
    "Familien-Runde: die Verwalter-Liste geht an deliveryFanOut-Ziele");
-ok(appSrc.includes('const index = buildDeliveryIndex();'),
+warnPoint(appSrc.includes('const index = buildDeliveryIndex();'),
    "Klingel-Abbruch: die Geschwister kommen aus buildDeliveryIndex");
-ok(!/buildPersonIndex\(\s*\)/.test(appSrc), "App.tsx baut nirgends mehr einen Index ohne Ansage");
+warnPoint(!/buildPersonIndex\(\s*\)/.test(appSrc), "App.tsx baut nirgends mehr einen Index ohne Ansage");
 const rewardsSrc = readFileSync(new URL("../src/app/lib/family-rewards.ts", import.meta.url), "utf8");
-ok(rewardsSrc.includes("deliveryFanOut([childDeviceId, ...guardianIds]"),
+warnPoint(rewardsSrc.includes("deliveryFanOut([childDeviceId, ...guardianIds]"),
    "familyRewardTargets faechert ueber die Empfaenger-Tuer auf");
 const deliverySrc = readFileSync(new URL("../src/app/lib/delivery-targets.ts", import.meta.url), "utf8");
-ok(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnly:\s*false/.test(deliverySrc),
+warnPoint(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnly:\s*false/.test(deliverySrc),
    "die Tuer selbst kennt nur den Beweis-Modus — sie hat keinen Schalter");
 
 // ── Der Kreis (1648g) ──────────────────────────────────────────────────────
@@ -1704,12 +1706,12 @@ ok(deliverySrc.includes("buildPersonIndex({ provenOnly: true })") && !/provenOnl
 const kreisSrc = readFileSync(new URL("../src/app/components/KreisScreen.tsx", import.meta.url), "utf8");
 const vollB = kreisSrc.match(/(\w+)\s*:\s*buildPersonIndex\(/)?.[1];
 const tuerB = kreisSrc.match(/(\w+)\s*:\s*buildDeliveryIndex\(/)?.[1];
-ok(!!vollB && !!tuerB, `Kreis: beide Indizes stehen im Schnappschuss (${vollB} / ${tuerB})`);
+warnPoint(!!vollB && !!tuerB, `Kreis: beide Indizes stehen im Schnappschuss (${vollB} / ${tuerB})`);
 // Der VOLLE Index faechert in dieser Datei genau EINMAL auf — die Anzeige-
 // Faltung. Jede weitere Auffaecherung ueber ihn ist eine neue Sende-Gefahr und
 // gehoert eingeordnet, bevor sie steht.
 const vollFan = vollB ? (kreisSrc.match(new RegExp(`\\b${vollB}\\.devicesOf\\s*\\(`, "g")) ?? []).length : -1;
-ok(vollFan === 1, `Kreis: der volle Index faechert genau 1× auf (Anzeige-Faltung) — gezaehlt ${vollFan}`);
+warnPoint(vollFan === 1, `Kreis: der volle Index faechert genau 1× auf (Anzeige-Faltung) — gezaehlt ${vollFan}`);
 // Und die drei Sende-Mengen haengen an der Empfaenger-Tuer. Ihre Namen sind
 // NICHT neu (`pocketTargetsFor`, `momentFanoutTargets`, `memberDevicesWithMe`
 // standen alle schon vorher da) — gemessen wird, welcher Index in ihrem Koerper
@@ -1761,7 +1763,7 @@ for (let runde = 0; runde < 8; runde++) {
 }
 // Gegenprobe: die Kette findet ueberhaupt etwas. Eine leere Menge saehe aus wie
 // „nichts haengt am vollen Index" und liesse jede Zeile darunter trivial durch.
-ok(vollErben.size > 2, `Kreis: die Anzeige-Kette am vollen Index ist aufgeloest (${vollErben.size} Bindungen)`);
+warnPoint(vollErben.size > 2, `Kreis: die Anzeige-Kette am vollen Index ist aufgeloest (${vollErben.size} Bindungen)`);
 for (const [was, name] of [
   ["Taschengeld (R2-Flaeche)", "pocketTargetsFor"],
   ["der Momente-Fanout", "momentFanoutTargets"],
@@ -1770,10 +1772,10 @@ for (const [was, name] of [
   const k = koerper(name);
   // Gegenprobe zuerst: ein Name, den es nicht mehr gibt, laege sonst still als
   // „haengt nicht am vollen Index" vor — also gruen aus dem falschen Grund.
-  ok(!!k && k.length > 40 && k.length < 3000,
+  warnPoint(!!k && k.length > 40 && k.length < 3000,
      `Kreis: ${was} (${name}) ist da und der Schnitt sitzt (${k ? k.length : 0} Zeichen)`);
   if (!k) continue;
-  ok(!vollErben.has(name), `Kreis: ${was} haengt nirgends am vollen Index`);
+  warnPoint(!vollErben.has(name), `Kreis: ${was} haengt nirgends am vollen Index`);
 }
 
 // ── 8. Der ECHTE Versand: was wirklich hinausgeht ──────────────────────────

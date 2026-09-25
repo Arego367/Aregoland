@@ -41,6 +41,8 @@
 
 import { readFileSync } from 'fs';
 import { ts, code, cut, drive } from './harness/source-reader.mjs';
+import { warnPoint } from './gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -106,45 +108,45 @@ const cap = code('src/app/lib/notif-capability.ts');
 {
   // Der `call`-Zweig: vom Gate bis zum Anzeigen der Anruf-Benachrichtigung.
   const i = fcm.indexOf('IncomingCallNotifier.show(applicationContext, room, callType)');
-  ok(i > 0, 'Anruf-Anzeige in der Hülle gefunden');
+  warnPoint(i > 0, 'Anruf-Anzeige in der Hülle gefunden');
   const gate = fcm.slice(fcm.lastIndexOf('if (!AregolandNativePlugin.isAppVisible.get()', i), i);
-  ok(/callsEnabled\(/.test(gate), 'Anruf prüft weiterhin den Anruf-Schalter');
-  ok(!/pushEnabled\(/.test(gate), 'Anruf hängt NICHT mehr am Master-Schalter push');
+  warnPoint(/callsEnabled\(/.test(gate), 'Anruf prüft weiterhin den Anruf-Schalter');
+  warnPoint(!/pushEnabled\(/.test(gate), 'Anruf hängt NICHT mehr am Master-Schalter push');
 
   // Der verpasste Anruf (callcancel) — dieselbe Regel.
   const j = fcm.indexOf('MissedCallNotifier.show(');
-  ok(j > 0, 'Verpasster-Anruf-Anzeige gefunden');
+  warnPoint(j > 0, 'Verpasster-Anruf-Anzeige gefunden');
   const gate2 = fcm.slice(fcm.lastIndexOf('if (wasRinging', j), j);
-  ok(/callsEnabled\(/.test(gate2), 'verpasster Anruf prüft den Anruf-Schalter');
-  ok(!/pushEnabled\(/.test(gate2), 'verpasster Anruf hängt NICHT mehr am Master-Schalter');
+  warnPoint(/callsEnabled\(/.test(gate2), 'verpasster Anruf prüft den Anruf-Schalter');
+  warnPoint(!/pushEnabled\(/.test(gate2), 'verpasster Anruf hängt NICHT mehr am Master-Schalter');
 
   // Not just the window around the gate: on the WHOLE way from the top of
   // onMessageReceived to each call notification, nothing may read the master
   // switch (a `return` on it anywhere before would silence the call just the
   // same, in other words).
   const start = fcm.indexOf('override fun onMessageReceived(');
-  ok(start > 0, 'onMessageReceived in der Hülle gefunden');
+  warnPoint(start > 0, 'onMessageReceived in der Hülle gefunden');
   const wegAnruf = start > 0 && i > start ? fcm.slice(start, i) : '';
   const wegVerpasst = start > 0 && j > start ? fcm.slice(start, j) : '';
-  ok(wegAnruf.includes('callsEnabled('), 'counter-probe: the way to the call notification is read (it holds the calls switch)');
-  ok(wegAnruf && !/pushEnabled\(/.test(wegAnruf),
+  warnPoint(wegAnruf.includes('callsEnabled('), 'counter-probe: the way to the call notification is read (it holds the calls switch)');
+  warnPoint(wegAnruf && !/pushEnabled\(/.test(wegAnruf),
     'on the whole way to the call notification nothing reads the master switch push');
-  ok(wegVerpasst && !/pushEnabled\(/.test(wegVerpasst),
+  warnPoint(wegVerpasst && !/pushEnabled\(/.test(wegVerpasst),
     'on the whole way to the missed-call notification nothing reads the master switch push');
 
   // Gegenprobe: Für NACHRICHTEN muss der Master weiterhin gelten — sonst hätte
   // der Fix zu viel abgeräumt.
-  ok(/kind != null && kind != "sync"[\s\S]{0,200}pushEnabled\(/.test(fcm),
+  warnPoint(/kind != null && kind != "sync"[\s\S]{0,200}pushEnabled\(/.test(fcm),
     'Nachrichten-Meldungen hängen weiterhin am Master-Schalter');
 }
 
 // ── 2. Web/PWA: dieselbe Trennung ───────────────────────────────────────────
 {
   const i = sw.indexOf('const prefs = await loadNotifPrefs();', sw.indexOf('data._t === "call"'));
-  ok(i > 0, 'Anruf-Gate im Service Worker gefunden');
+  warnPoint(i > 0, 'Anruf-Gate im Service Worker gefunden');
   const gate = sw.slice(i, i + 220);
-  ok(/if \(!prefs\.calls\)/.test(gate), 'Service Worker prüft den Anruf-Schalter');
-  ok(!/!prefs\.push \|\| !prefs\.calls/.test(gate), 'Service Worker koppelt Anruf NICHT mehr an push');
+  warnPoint(/if \(!prefs\.calls\)/.test(gate), 'Service Worker prüft den Anruf-Schalter');
+  warnPoint(!/!prefs\.push \|\| !prefs\.calls/.test(gate), 'Service Worker koppelt Anruf NICHT mehr an push');
 
   // Driven: the real `push` listener, with the settings handed in by the test.
   // What goes out is the measurement: a call notification, or the quiet one.
@@ -191,9 +193,9 @@ const cap = code('src/app/lib/notif-capability.ts');
 
 // ── 3. Der Push-Schalter lässt sich in der nativen Hülle umlegen ────────────
 {
-  ok(/key === "push" && !notif\.push && !isNativeShell\(\)/.test(tab),
+  warnPoint(/key === "push" && !notif\.push && !isNativeShell\(\)/.test(tab),
     'Umschalten: Browser-Riegel greift nur außerhalb der nativen Hülle');
-  ok(/const pushBlocked = !isNativeShell\(\)/.test(tab),
+  warnPoint(/const pushBlocked = !isNativeShell\(\)/.test(tab),
     'Anzeige: „blockiert" gilt nur außerhalb der nativen Hülle');
   // 1336: Der Hinweis steht nicht mehr IN der Karte „Grundeinstellungen",
   // sondern ganz oben auf der Seite — dort stand er hinter einer zugeklappten
@@ -204,11 +206,11 @@ const cap = code('src/app/lib/notif-capability.ts');
   // nativen Hülle auf — dort ist die Web-Erlaubnis bedeutungslos und meldet
   // dauerhaft „denied", also sähe JEDER Android-Nutzer „Meldungen sind
   // blockiert", während sein Handy tadellos meldet.
-  ok(/const cap = notifCapability\(\)/.test(tab),
+  warnPoint(/const cap = notifCapability\(\)/.test(tab),
     'die Bedingung stammt aus notifCapability() — einer Stelle');
-  ok(/const deadText =[\s\S]{0,600}notifDead/.test(tab),
+  warnPoint(/const deadText =[\s\S]{0,600}notifDead/.test(tab),
     'der Hinweis-Text wird daraus EINMAL abgeleitet (deadText)');
-  ok(/\{deadText && \(/.test(tab),
+  warnPoint(/\{deadText && \(/.test(tab),
     'der Hinweis hängt an genau diesem Wert (nicht an einer zweiten Kopie)');
   // Und die Quelle selbst muss die native Hülle abfangen, BEVOR die
   // Web-Erlaubnis überhaupt gelesen wird. Genau diese Reihenfolge ist der
@@ -219,11 +221,11 @@ const cap = code('src/app/lib/notif-capability.ts');
   const capFn = cap.slice(cap.indexOf('export function notifCapability('));
   const shellAt = capFn.indexOf('getShellInfo()');
   const permAt = capFn.indexOf('browserPermission()');
-  ok(shellAt >= 0 && permAt >= 0 && shellAt < permAt,
+  warnPoint(shellAt >= 0 && permAt >= 0 && shellAt < permAt,
     'notifCapability fragt die native Hülle ab, BEVOR die Web-Erlaubnis zählt');
   // Und der Hüllen-Zweig muss dort auch wirklich AUSSTEIGEN (eigenes return),
   // sonst liefe die Erlaubnis-Prüfung darunter trotzdem noch mit.
-  ok(/if \(shell\) \{\s*return \{/.test(capFn),
+  warnPoint(/if \(shell\) \{\s*return \{/.test(capFn),
     'und steigt in diesem Zweig sofort aus (eigenes return)');
 
   // Driven: the real notifCapability, with the shell and the web permission

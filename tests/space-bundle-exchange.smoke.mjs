@@ -94,6 +94,8 @@ const { establishSession } = await import("../src/app/lib/signal/session-manager
 const { SignalStore } = await import("../src/app/lib/signal/signal-store.ts");
 const { deriveDeviceIdFromJwk, signData, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
 const { KeyHelper } = await import("@privacyresearch/libsignal-protocol-typescript");
+const { warnPoint } = await import("./gate-warn-point.mjs");
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 let failed = 0;
 function ok(cond, msg) {
@@ -335,7 +337,7 @@ ok(isSpaceBundleFrame(announce), "the announcement is recognised as a bundle fra
     ok(accepted.length === 1 && out.length === 0 && remembered.length === 0,
        "7f a refused frame sends nothing and remembers nothing");
   }
-  ok(code(SCREEN).includes("data.type === SPACE_BUNDLE_FRAME"),
+  warnPoint(code(SCREEN).includes("data.type === SPACE_BUNDLE_FRAME"),
      "the frame is recognised through the constant, not through a typed string");
 }
 

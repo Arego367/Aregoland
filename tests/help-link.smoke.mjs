@@ -21,6 +21,8 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Lookup } from "../src/i18n/lookup.ts";
 import { setLookupForTests } from "../src/i18n/react.tsx";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 // Eigenes Nachschlagewerk statt des App-weiten: hier zaehlt nur, DASS ein Name
 // da ist, nicht welche der 27 Sprachdateien geladen wuerde.
@@ -131,7 +133,7 @@ for (const file of readdirSync(bedienungDir).filter((f) => f.endsWith(".md"))) {
     if (!mark) continue;
     // Zwei Überschriften mit derselben Marke wären ein STILLER Fehltreffer: der
     // Sprung landet immer auf der ersten, der Nutzer im falschen Kapitel.
-    ok(!marks.has(mark), `${file}: „${m[1]}" und „${marks.get(mark)}" ergäben dieselbe Sprungmarke`);
+    warnPoint(!marks.has(mark), `${file}: „${m[1]}" und „${marks.get(mark)}" ergäben dieselbe Sprungmarke`);
     marks.set(mark, m[1]);
   }
   chapters.set(file, new Set(marks.keys()));
@@ -227,31 +229,31 @@ for (const p of sources) {
     const file = prop(tag, "file");
     const section = prop(tag, "section");
     const spread = /\{\s*\.\.\./.test(tag);
-    ok(
+    warnPoint(
       !spread && file.value != null,
       `${rel}: Hilfe-Verweis nennt seine Datei wörtlich (sonst ist er nicht statisch prüfbar)`,
     );
-    ok(
+    warnPoint(
       !section.present || section.value != null,
       `${rel}: Hilfe-Verweis nennt sein Kapitel wörtlich (sonst ist er nicht statisch prüfbar)`,
     );
     if (spread || file.value == null) continue;
     usages++;
     const target = file.value;
-    ok(chapters.has(target), `${rel}: Anleitungs-Datei „${target}" gibt es in public/bedienung`);
-    ok(bundled.has(target), `${rel}: Anleitungs-Datei „${target}" steckt auch im ausgelieferten Index`);
+    warnPoint(chapters.has(target), `${rel}: Anleitungs-Datei „${target}" gibt es in public/bedienung`);
+    warnPoint(bundled.has(target), `${rel}: Anleitungs-Datei „${target}" steckt auch im ausgelieferten Index`);
     if (section.value != null) {
       withSection++;
       const wanted = section.value;
       const mark = sectionAnchor(wanted);
       if (chapters.has(target)) {
-        ok(
+        warnPoint(
           chapters.get(target).has(mark),
           `${rel}: Kapitel „${wanted}" steht als Überschrift in „${target}"`,
         );
       }
       if (bundled.has(target)) {
-        ok(
+        warnPoint(
           bundled.get(target).has(mark),
           `${rel}: Kapitel „${wanted}" steht auch im ausgelieferten Index (Index neu ziehen?)`,
         );

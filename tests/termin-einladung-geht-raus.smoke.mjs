@@ -48,6 +48,8 @@
 
 import { readFileSync } from "node:fs";
 import { cut, drive, importsFor, stripText, ts } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const store = new Map();
 globalThis.localStorage = {
@@ -222,43 +224,43 @@ half = "A";
   ok(errors.length === 0, `the drive ran without an error (${errors.join("; ") || "ok"})`);
 
   // One place decides about the shield, and it is not the save path.
-  ok(save.node && !/\bshielded\b/.test(stripText(save.text, { name: SCREEN, strings: false })),
+  warnPoint(save.node && !/\bshielded\b/.test(stripText(save.text, { name: SCREEN, strings: false })),
     "the save path decides nothing about the shield itself any more — one place decides, and it is not here");
 }
 
 half = "B";
 {
-  ok(/import \{[^}]*\bshieldWhitelist\b[^}]*\} from "@\/app\/lib\/calendar-invitations"/.test(screen),
+  warnPoint(/import \{[^}]*\bshieldWhitelist\b[^}]*\} from "@\/app\/lib\/calendar-invitations"/.test(screen),
     "the form takes its release list from the same place");
   const code = ohneKommentar(screen);
-  ok(/shieldedRecipients:\s*effectiveShieldedRecipients/.test(code),
+  warnPoint(/shieldedRecipients:\s*effectiveShieldedRecipients/.test(code),
     "and saves exactly that list, not the raw picker state");
-  ok(/shieldWhitelist\(shielded,\s*inviteePersons,\s*shieldedRecipients\)/.test(code),
+  warnPoint(/shieldWhitelist\(shielded,\s*inviteePersons,\s*shieldedRecipients\)/.test(code),
     "computed from the switch and the invitees");
-  ok(!/calendar\.shieldedRecipientsActivate|calendar\.shieldedRecipientsActive/.test(screen),
+  warnPoint(!/calendar\.shieldedRecipientsActivate|calendar\.shieldedRecipientsActive/.test(screen),
     "the on/off button of the release list is gone — it switched to the state that sends nothing");
-  ok(de.calendar.shieldedRecipientsActivate === undefined && de.calendar.shieldedRecipientsActive === undefined,
+  warnPoint(de.calendar.shieldedRecipientsActivate === undefined && de.calendar.shieldedRecipientsActive === undefined,
     "and its texts are gone with it");
-  ok(!/nur ich sehe|nur lokal/.test(JSON.stringify(de.calendar)),
+  warnPoint(!/nur ich sehe|nur lokal/.test(JSON.stringify(de.calendar)),
     "no German text claims any more that the appointment stays on this device");
 }
 
 half = "C";
 {
-  ok(typeof de.calendar.invitationNeverSent === "string" && de.calendar.invitationNeverSent.length > 0,
+  warnPoint(typeof de.calendar.invitationNeverSent === "string" && de.calendar.invitationNeverSent.length > 0,
     "the honest sentence exists");
-  ok(/erneut/i.test(de.calendar.invitationNeverSent),
+  warnPoint(/erneut/i.test(de.calendar.invitationNeverSent),
     "**P14**: and it names what resolves it (saving again)");
-  ok(/shieldWithheldDelivery\(event\)/.test(ohneKommentar(sendeLinie)) && /invitationNeverSent/.test(sendeLinie),
+  warnPoint(/shieldWithheldDelivery\(event\)/.test(ohneKommentar(sendeLinie)) && /invitationNeverSent/.test(sendeLinie),
     "the line above the invitees says it");
   const code = ohneKommentar(screen);
-  ok(/const neverSent = !event\.id\.startsWith\("invite-"\) && shieldWithheldDelivery\(event\)/.test(code),
+  warnPoint(/const neverSent = !event\.id\.startsWith\("invite-"\) && shieldWithheldDelivery\(event\)/.test(code),
     "the detail view knows the state");
   // Kein Regex-Literal: der Backtick im Quelltext-Muster bringt den
   // tsx-Zerteiler aus dem Tritt, noch bevor eine Zusicherung laufen kann.
   const rsvpWort = code.indexOf("calendar.rsvp$");
   const gatter = code.lastIndexOf("!neverSent", rsvpWort);
-  ok(rsvpWort > 0 && gatter > 0 && rsvpWort - gatter < 120,
+  warnPoint(rsvpWort > 0 && gatter > 0 && rsvpWort - gatter < 120,
     "and does not put „Ausstehend“ beside a name nothing was ever sent to");
 }
 

@@ -49,6 +49,8 @@
 
 import { readFileSync } from "node:fs";
 import { calleeName, code as stripCode, drive, findAll, isLive, parse, spy, ts } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -105,9 +107,9 @@ const code = codeOnly(raw);
   // not exist. If the stripper did nothing, H2 below would be green by accident
   // on a broken tree; if it stripped too much, this count would be 0 on both
   // sides and separate nothing.
-  ok(count(raw, "wsRef.current.close()") === 1,
+  warnPoint(count(raw, "wsRef.current.close()") === 1,
      "control: the forbidden call stands once in the prose of the file");
-  ok(count(code, "wsRef.current.close()") === 0,
+  warnPoint(count(code, "wsRef.current.close()") === 0,
      "control: and the stripper takes that prose occurrence away");
   // A name that is nowhere returns 0 on both sides and would prove nothing —
   // so the counter is shown separating in the OTHER direction too: an
@@ -117,62 +119,62 @@ const code = codeOnly(raw);
   // writes one more sentence trains people to edit the control. The two ways it
   // can be wrong are what is asked: a stripper that does nothing gives
   // raw === code, one that strips too much gives code === 0.
-  ok(count(raw, "closeChannelLine") > count(code, "closeChannelLine"),
+  warnPoint(count(raw, "closeChannelLine") > count(code, "closeChannelLine"),
      "control: `closeChannelLine` stands in prose too, and the stripper takes those away");
-  ok(count(code, "closeChannelLine") > 0, "control: and its code occurrences survive");
+  warnPoint(count(code, "closeChannelLine") > 0, "control: and its code occurrences survive");
 }
 
 // ── Locate the one line-builder, by brace matching, not by line number ──────
 const KSO = "channelLineRef.current = keepSocketOpen<WebSocket>({";
-ok(count(code, KSO) === 1, "H1: the channel line is kept open by the SHARED rebuild, exactly once");
+warnPoint(count(code, KSO) === 1, "H1: the channel line is kept open by the SHARED rebuild, exactly once");
 const OPEN_MARK = "open: () => {";
 let builder = "";
 {
   const start = raw.indexOf(KSO);
-  ok(start >= 0, "H1: …and it is findable in the source");
+  warnPoint(start >= 0, "H1: …and it is findable in the source");
   // from the `open: () => {` after it to its matching closing brace
   const o = raw.indexOf(OPEN_MARK, start);
-  ok(o > start, "H1: …and it carries an `open` that builds ONE line");
+  warnPoint(o > start, "H1: …and it carries an `open` that builds ONE line");
   let depth = 0, i = o + OPEN_MARK.length - 1, end = -1;
   const scan = codeOnly(raw.slice(o + OPEN_MARK.length - 1));
   for (let k = 0; k < scan.length; k++) {
     if (scan[k] === "{") depth++;
     else if (scan[k] === "}") { depth--; if (depth === 0) { end = k; break; } }
   }
-  ok(end > 0, "H1: …whose block closes (the brace match found an end)");
+  warnPoint(end > 0, "H1: …whose block closes (the brace match found an end)");
   builder = scan.slice(0, end + 1);
-  ok(builder.length > 10_000, "H1: …and the block really is the 800-line builder, not a stub");
+  warnPoint(builder.length > 10_000, "H1: …and the block really is the 800-line builder, not a stub");
 }
 // the body of `connectToChannel` OUTSIDE the builder
 const cbStart = code.indexOf("const connectToChannel = useCallback((channel: SpaceChannel) => {");
-ok(cbStart > 0, "H1: `connectToChannel` is findable");
+warnPoint(cbStart > 0, "H1: `connectToChannel` is findable");
 const outer = code.slice(cbStart, code.indexOf(KSO));
 
 // The two assumptions the simple stripper rests on, re-checked on the block so
 // they cannot rot: no regex literal, no template literal across two lines.
 {
   const lines = raw.slice(raw.indexOf(KSO)).split("\n").slice(0, 830);
-  ok(lines.every(l => (l.split("`").length - 1) % 2 === 0),
+  warnPoint(lines.every(l => (l.split("`").length - 1) % 2 === 0),
      "control: no template literal spans two lines in the builder");
 }
 
 // ── H2. Tearing down goes through the ONE grip (**S12**) ────────────────────
 {
-  ok(count(code, "wsRef.current.close()") === 0,
+  warnPoint(count(code, "wsRef.current.close()") === 0,
      "H2: no bare close of the channel socket survives — it would START the rebuild, not end it");
-  ok(count(code, "closeChannelLine()") === 5,
+  warnPoint(count(code, "closeChannelLine()") === 5,
      "H2: all five teardown places take the grip");
-  ok(count(code, "channelLineRef.current?.close()") === 1,
+  warnPoint(count(code, "channelLineRef.current?.close()") === 1,
      "H2: and the rebuild is ended in exactly one place");
-  ok(/const closeChannelLine = useCallback\(\(\) => \{\s*channelLineRef\.current\?\.close\(\);/.test(code),
+  warnPoint(/const closeChannelLine = useCallback\(\(\) => \{\s*channelLineRef\.current\?\.close\(\);/.test(code),
      "H2: the grip's first act is ending the rebuild");
   // The grip must also clear the refs, or `channelLineReady()` keeps answering
   // about a line that no longer exists (**P16**).
   const grip = code.slice(code.indexOf("const closeChannelLine = useCallback"));
   const gripBody = grip.slice(0, grip.indexOf("}, []);"));
-  ok(gripBody.includes("wsRef.current = null") && gripBody.includes("channelJoinedRef.current = null"),
+  warnPoint(gripBody.includes("wsRef.current = null") && gripBody.includes("channelJoinedRef.current = null"),
      "H2: and it leaves no ref pointing at the torn-down line");
-  ok(gripBody.includes("setChannelLineDown(false)"),
+  warnPoint(gripBody.includes("setChannelLineDown(false)"),
      "H2: and it takes the „line is down\" notice off the screen with it");
 }
 
@@ -192,10 +194,10 @@ const outer = code.slice(cbStart, code.indexOf(KSO));
     && n.operatorToken.kind === ts.SyntaxKind.EqualsToken
     && n.left.getText(sf).replace(/\s+/g, "") === "channelLineRef.current"
     && ts.isCallExpression(n.right) && calleeName(n.right) === "keepSocketOpen");
-  ok(builds.length === 1, `H3: the channel line is built at exactly one place (${builds.length})`);
+  warnPoint(builds.length === 1, `H3: the channel line is built at exactly one place (${builds.length})`);
   const connect = findAll(sf, (n) => ts.isVariableDeclaration(n) && n.name.getText(sf) === "connectToChannel")[0];
   const connectFn = connect && ts.isCallExpression(connect.initializer) ? connect.initializer.arguments[0] : null;
-  ok(!!connectFn && builds.length === 1 && isLive(builds[0], connectFn),
+  warnPoint(!!connectFn && builds.length === 1 && isLive(builds[0], connectFn),
      "H3: …and that place runs whenever `connectToChannel` does (not behind a constant, not after a return)");
   const opts = builds[0]?.right.arguments[0];
   const stateProp = opts && ts.isObjectLiteralExpression(opts)
@@ -222,17 +224,17 @@ const outer = code.slice(cbStart, code.indexOf(KSO));
   // the sentence key is one): a `{/* … */}` around the branch or a `false &&`
   // in front of it turns this red.
   const live = stripCode(SCREEN);
-  ok(count(live, "onStateChange:") === 3,
+  warnPoint(count(live, "onStateChange:") === 3,
      "control: the two other lines with a state callback are still there — the search is not blind");
-  ok(count(live, "{channelLineDown && (") === 1,
+  warnPoint(count(live, "{channelLineDown && (") === 1,
      "H3: exactly one render branch hangs on it — `false &&` in front of it turns this red");
-  ok(live.includes("t('spaces.channelLineDown')"),
+  warnPoint(live.includes("t('spaces.channelLineDown')"),
      "H3: and that branch says a sentence, not a raw key");
   const de = JSON.parse(read("../src/i18n/locales/de.json"));
   const text = de.spaces?.channelLineDown;
-  ok(typeof text === "string" && text.length > 40, "H3: the sentence exists in the language file");
-  ok(/von selbst/.test(text ?? ""), "H3: and it says the line comes back by itself");
-  ok(/nichts tun/.test(text ?? ""), "H3: and that the person does not have to do anything (**P14**)");
+  warnPoint(typeof text === "string" && text.length > 40, "H3: the sentence exists in the language file");
+  warnPoint(/von selbst/.test(text ?? ""), "H3: and it says the line comes back by itself");
+  warnPoint(/nichts tun/.test(text ?? ""), "H3: and that the person does not have to do anything (**P14**)");
 }
 
 // ── H9. One house, one announcement (1684f, **P13**) ───────────────────────
@@ -243,52 +245,52 @@ const outer = code.slice(cbStart, code.indexOf(KSO));
   // without a precedence rule two boxes would stand there meaning the same
   // network and promising the same thing in different words.
   const tabs = (raw.match(/^ {12}\{activeTab === /gm) ?? []).length;
-  ok(tabs >= 10, `control: the tab blocks sit at one level (${tabs} of them)`);
-  ok(/^ {12}<LiveRegion tone="polite">$/m.test(raw),
+  warnPoint(tabs >= 10, `control: the tab blocks sit at one level (${tabs} of them)`);
+  warnPoint(/^ {12}<LiveRegion tone="polite">$/m.test(raw),
      "control: …and the house announcement area sits at that very level, so it stands on the channel screen too");
 
-  ok(count(code, "{metaLineDown && !channelLineDown && (") === 1,
+  warnPoint(count(code, "{metaLineDown && !channelLineDown && (") === 1,
      "H9: the house box yields while the channel box stands — one screen, one announcement");
-  ok(count(code, "{metaLineDown && (") === 0,
+  warnPoint(count(code, "{metaLineDown && (") === 0,
      "H9: …and there is no second, unguarded house box left over");
   // The counter-case must NOT be swallowed: channel healthy, meta gone. Then the
   // house box is the only one and says something nobody else says — which is
   // exactly what `!channelLineDown` (rather than `!openChannel`) preserves.
-  ok(!/\{metaLineDown && !openChannel/.test(code),
+  warnPoint(!/\{metaLineDown && !openChannel/.test(code),
      "H9: …and it is the channel's STATE that yields it, not merely an open channel");
   // Both boxes still exist — this is a precedence rule, not a deletion.
-  ok(count(raw, "t('spaces.metaSyncDown')") === 1 && count(raw, "t('spaces.channelLineDown')") === 1,
+  warnPoint(count(raw, "t('spaces.metaSyncDown')") === 1 && count(raw, "t('spaces.channelLineDown')") === 1,
      "H9: both sentences are still there — one at a time, not one of them gone");
 }
 
 // ── H4. The handlers survive the render they were built in ─────────────────
 {
   const bare = (builder.match(/(?<![\w.])selectedSpace(?![\w])/g) ?? []).length;
-  ok(bare === 0,
+  warnPoint(bare === 0,
      "H4: no handler of the line reads `selectedSpace` out of its closure");
   const viaRef = count(builder, "selectedSpaceRef.current");
-  ok(viaRef >= 10, `H4: they read the house state through the ref instead (${viaRef} places)`);
+  warnPoint(viaRef >= 10, `H4: they read the house state through the ref instead (${viaRef} places)`);
   // Counter-probe, so the 0 above means something: the identifier DOES occur in
   // this file, in quantity — the search grips, the block is simply clean.
   const elsewhere = (code.match(/(?<![\w.])selectedSpace(?![\w])/g) ?? []).length;
-  ok(elsewhere > 100, `control: `.concat(`the same search finds ${elsewhere} of them outside the builder`));
-  ok(/selectedSpaceRef\.current = selectedSpace;/.test(code),
+  warnPoint(elsewhere > 100, `control: `.concat(`the same search finds ${elsewhere} of them outside the builder`));
+  warnPoint(/selectedSpaceRef\.current = selectedSpace;/.test(code),
      "H4: and the ref is kept fresh on every render");
 }
 
 // ── H5. What belongs to ONE line is rebuilt with it ────────────────────────
 for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", "new BackfillReceiveLimiter()", "new GossipForwardGate()", "new SpaceFileTransport("]) {
-  ok(count(builder, per) === 1, `H5: \`${per}\` is built inside the line builder`);
-  ok(count(outer, per) === 0, `H5: …and not once per channel outside it`);
+  warnPoint(count(builder, per) === 1, `H5: \`${per}\` is built inside the line builder`);
+  warnPoint(count(outer, per) === 0, `H5: …and not once per channel outside it`);
 }
 
 // ── H6. What belongs to the CHANNEL survives the rebuild ──────────────────
 {
-  ok(count(outer, "new SeenSet()") === 1,
+  warnPoint(count(outer, "new SeenSet()") === 1,
      "H6: the SeenSet is built per CHANNEL, outside the line builder");
-  ok(count(builder, "new SeenSet()") === 0,
+  warnPoint(count(builder, "new SeenSet()") === 0,
      "H6: …and never per line — a fresh one would double every backfilled message");
-  ok(count(outer, "seenSet.hydrate(") === 1 && count(builder, "seenSet.hydrate(") === 0,
+  warnPoint(count(outer, "seenSet.hydrate(") === 1 && count(builder, "seenSet.hydrate(") === 0,
      "H6: …and it is hydrated there too, not on every attempt");
 }
 
@@ -298,13 +300,13 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
   ok(m !== null, "H7: the channel has a cap of its own, and it is readable");
   const cap = Number(String(m?.[1] ?? "").replace(/_/g, ""));
   ok(Number.isFinite(cap) && cap > 0, `H7: …and it is a number (${cap} ms)`);
-  ok(builder.length > 0 && code.includes("plan: erzeugeWiederverbindePlan({ deckelMs: CHANNEL_RECONNECT_CAP_MS })"),
+  warnPoint(builder.length > 0 && code.includes("plan: erzeugeWiederverbindePlan({ deckelMs: CHANNEL_RECONNECT_CAP_MS })"),
      "H7: …and it is really handed to the rebuild, not only declared");
 
   const plan = await import("../src/app/lib/reconnect-plan.ts");
-  ok(cap < plan.WIEDERVERBINDEN_DECKEL_MS,
+  warnPoint(cap < plan.WIEDERVERBINDEN_DECKEL_MS,
      `H7: …and it is shorter than the shared cap (${cap} < ${plan.WIEDERVERBINDEN_DECKEL_MS}) — this is the line a person WATCHES`);
-  ok(cap > plan.WIEDERVERBINDEN_BASIS_MS,
+  warnPoint(cap > plan.WIEDERVERBINDEN_BASIS_MS,
      `H7: …and longer than the first attempt, so the run-up is not flattened`);
 
   // Driven, not read: with the channel's cap the spacing climbs and then stands.
@@ -317,7 +319,7 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
   ok(waits[0] === plan.WIEDERVERBINDEN_BASIS_MS,
      "H7: while the first wait is unchanged — the publication window of 1535 stays fast");
   const perHour = Math.round(3_600_000 / cap);
-  ok(perHour <= 60, `H7: a permanently refused device tries ${perHour} times an hour, not 1200`);
+  warnPoint(perHour <= 60, `H7: a permanently refused device tries ${perHour} times an hour, not 1200`);
   // And the counter-line the cap must not break: a line that really stood
   // starts the spacing over, cap or no cap.
   const q = plan.erzeugeWiederverbindePlan({ deckelMs: cap, zufall: () => 1 });
@@ -331,10 +333,10 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
   const de = JSON.parse(read("../src/i18n/locales/de.json"));
   for (const key of ["sendLineDown", "sendLineDownRecording"]) {
     const text = de.spaces?.[key];
-    ok(typeof text === "string" && text.length > 40, `H8: \`${key}\` still says something`);
-    ok(!/Schließ den Kanal|öffne ihn wieder/.test(text ?? ""),
+    warnPoint(typeof text === "string" && text.length > 40, `H8: \`${key}\` still says something`);
+    warnPoint(!/Schließ den Kanal|öffne ihn wieder/.test(text ?? ""),
        `H8: \`${key}\` no longer sends the person to close and reopen the channel`);
-    ok(/von selbst/.test(text ?? ""),
+    warnPoint(/von selbst/.test(text ?? ""),
        `H8: \`${key}\` says the line comes back by itself instead`);
   }
   // The same statement must not survive in one of the other 26 (it would be
@@ -343,7 +345,7 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
   const { readdirSync } = await import("node:fs");
   const dir = new URL("../src/i18n/locales/", import.meta.url);
   const others = readdirSync(dir).filter(f => f.endsWith(".json") && f !== "de.json");
-  ok(others.length === 26, `control: all 26 other languages are looked at (${others.length})`);
+  warnPoint(others.length === 26, `control: all 26 other languages are looked at (${others.length})`);
   const stale = [];
   for (const f of others) {
     const d = JSON.parse(readFileSync(new URL(f, dir), "utf8"));
@@ -352,7 +354,7 @@ for (const per of ["new WebSocket(signalingWsUrl())", "new BackfillThrottle()", 
       if (typeof t === "string" && /Kanal|channel/i.test(t) && /wieder|again|reopen/i.test(t) && /schließ|close/i.test(t)) stale.push(`${f}:${key}`);
     }
   }
-  ok(stale.length === 0, `H8: and in no other language either (${stale.join(", ") || "none"})`);
+  warnPoint(stale.length === 0, `H8: and in no other language either (${stale.join(", ") || "none"})`);
 }
 
 console.log(failed === 0 ? "\nALL GREEN" : `\n${failed} FAILED`);

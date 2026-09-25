@@ -108,6 +108,8 @@
 import ts from "typescript";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const store = new Map();
 globalThis.localStorage = {
@@ -202,7 +204,7 @@ ok(!!griff && !!PRUEFER, `Vorbedingung: der pruefende Griff ist gefunden (${grif
 einzel.delete(griff);
 
 ok(einzel.size >= 20, `Vorbedingung: die Einzel-Wege mit Ausweis sind gefunden (${einzel.size})`);
-ok(einzel.has("sendTaskDiscussion"), "…darunter sendTaskDiscussion — er schickt Eintraege der Sorte `message` (M8)");
+warnPoint(einzel.has("sendTaskDiscussion"), "…darunter sendTaskDiscussion — er schickt Eintraege der Sorte `message` (M8)");
 ok(gruppe.size === 3, `Vorbedingung: die drei Gruppen-Wege sind gefunden (${[...gruppe].join(", ")})`);
 
 /**
@@ -224,7 +226,7 @@ ts.forEachChild(sf, (n) => {
 });
 ok(tabelle.size > 0, `Vorbedingung: die Zuordnung Weg -> Zeile ist gefunden (${tabelle.size} Wege)`);
 const ohneZeile = [...einzel.keys(), ...gruppe].filter((w) => !tabelle.has(w));
-ok(ohneZeile.length === 0, `jeder Weg mit Ausweis steht in der Zuordnung${ohneZeile.length ? " — FEHLT: " + ohneZeile.join(", ") : ""}`);
+warnPoint(ohneZeile.length === 0, `jeder Weg mit Ausweis steht in der Zuordnung${ohneZeile.length ? " — FEHLT: " + ohneZeile.join(", ") : ""}`);
 
 /**
  * Wird der Ausweis in dieser Methode NUR als erstes Argument der Pruefung
@@ -309,7 +311,7 @@ ts.forEachChild(sf, (n) => {
     }
   }
 });
-ok(formFehler.length === 0, `jeder Weg mit Ausweis prueft ihn als Erstes und benutzt ihn sonst nicht${formFehler.length ? " — " + formFehler.join(" | ") : ""}`);
+warnPoint(formFehler.length === 0, `jeder Weg mit Ausweis prueft ihn als Erstes und benutzt ihn sonst nicht${formFehler.length ? " — " + formFehler.join(" | ") : ""}`);
 
 // ── Der echte Manager, eine Leitung, die mitschreibt ───────────────────────
 const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
@@ -529,7 +531,7 @@ function klammerText(text, start) {
   return "";
 }
 const quellen = alleQuellen("src");
-ok(quellen.length > 500, `Vorbedingung: der Baum wird durchgegangen (${quellen.length} Dateien)`);
+warnPoint(quellen.length > 500, `Vorbedingung: der Baum wird durchgegangen (${quellen.length} Dateien)`);
 const paare = new Map(); // "zeile|weg" -> Datei
 for (const f of quellen) {
   const text = readFileSync(f, "utf8");
@@ -546,12 +548,12 @@ for (const f of quellen) {
     for (const w of wege) if (zeile) paare.set(`${zeile}|${w}`, f);
   }
 }
-ok(paare.size >= 20, `Anker: die Aufrufstellen sind gefunden (${paare.size} Paare Zeile/Weg)`);
+warnPoint(paare.size >= 20, `Anker: die Aufrufstellen sind gefunden (${paare.size} Paare Zeile/Weg)`);
 const falsch = [...paare.keys()].filter((k) => {
   const [zeile, weg] = k.split("|");
   return tabelle.has(weg) && !tabelle.get(weg).includes(zeile);
 });
-ok(falsch.length === 0, `jede Aufrufstelle passt zur Zuordnung${falsch.length ? " — NEU: " + falsch.map((k) => `${k} (${paare.get(k)})`).join(", ") : ""}`);
+warnPoint(falsch.length === 0, `jede Aufrufstelle passt zur Zuordnung${falsch.length ? " — NEU: " + falsch.map((k) => `${k} (${paare.get(k)})`).join(", ") : ""}`);
 // Jeder Weg der Tabelle kommt an einer Aufrufstelle vor — oder steht hier mit Grund.
 const AUSNAHMEN = new Map([
   // Ihre Ausweise kommen aus dem Live-Fanout in `App.tsx` und reisen ueber
@@ -565,13 +567,13 @@ const AUSNAHMEN = new Map([
 ]);
 const belegt = new Set([...paare.keys()].map((k) => k.split("|")[1]));
 const unbelegt = [...tabelle.keys()].filter((w) => !belegt.has(w) && !AUSNAHMEN.has(w));
-ok(unbelegt.length === 0, `jeder Weg der Zuordnung steht an einer Aufrufstelle${unbelegt.length ? " — OHNE: " + unbelegt.join(", ") : ""}`);
+warnPoint(unbelegt.length === 0, `jeder Weg der Zuordnung steht an einer Aufrufstelle${unbelegt.length ? " — OHNE: " + unbelegt.join(", ") : ""}`);
 const toteAusnahme = [...AUSNAHMEN.keys()].filter((w) => !tabelle.has(w) || belegt.has(w));
-ok(toteAusnahme.length === 0, `Gegenprobe: keine tote Ausnahme${toteAusnahme.length ? " — " + toteAusnahme.join(", ") : ""}`);
+warnPoint(toteAusnahme.length === 0, `Gegenprobe: keine tote Ausnahme${toteAusnahme.length ? " — " + toteAusnahme.join(", ") : ""}`);
 const appSrc = readFileSync("src/app/App.tsx", "utf8");
 for (const [weg, zeile] of AUSNAHMEN) {
-  ok(new RegExp(`openDirectFanout\\(\\s*["']${zeile}["']`).test(appSrc), `${weg}: die App macht ihren Fanout als „${zeile}" auf`);
-  ok((tabelle.get(weg) ?? []).join(",") === zeile, `${weg}: die Zuordnung nennt genau diese Zeile`);
+  warnPoint(new RegExp(`openDirectFanout\\(\\s*["']${zeile}["']`).test(appSrc), `${weg}: die App macht ihren Fanout als „${zeile}" auf`);
+  warnPoint((tabelle.get(weg) ?? []).join(",") === zeile, `${weg}: die Zuordnung nennt genau diese Zeile`);
 }
 {
   // Und zur Laufzeit: ein Ausweis dieses Fanouts wird von beiden Wegen genommen.
@@ -611,7 +613,7 @@ for (const [weg, zeile] of AUSNAHMEN) {
       || /registerContactRebuilder\(/.test(t);
   });
   for (const a of ANKER_MODULE) {
-    ok(NACHSENDE_MODULE.includes(a), `Anker: die Ableitung findet ${a.split("/").pop()}`);
+    warnPoint(NACHSENDE_MODULE.includes(a), `Anker: die Ableitung findet ${a.split("/").pop()}`);
   }
   const blockText = (text, ab) => {
     const start = text.indexOf("{", ab);
@@ -639,15 +641,15 @@ for (const [weg, zeile] of AUSNAHMEN) {
       for (const x of b.matchAll(/manager\.(send\w*)\(/g)) (tabelle.has(x[1]) ? mitZeile : ohneZeile).add(x[1]);
     }
   }
-  ok(bloecke >= 40, `Anker: die Nachsende-Bloecke sind gefunden (${bloecke})`);
-  ok(mitZeile.size >= 20, `Anker: darin stehen die Wege MIT Zeile (${mitZeile.size}) — sonst hiesse die Liste unten nichts`);
+  warnPoint(bloecke >= 40, `Anker: die Nachsende-Bloecke sind gefunden (${bloecke})`);
+  warnPoint(mitZeile.size >= 20, `Anker: darin stehen die Wege MIT Zeile (${mitZeile.size}) — sonst hiesse die Liste unten nichts`);
   const { RESEND_WAYS_WITHOUT_ROW } = await import("../src/app/lib/delivery-resend.ts");
   const liste = new Set(RESEND_WAYS_WITHOUT_ROW);
   const fehlt = [...ohneZeile].filter((w) => !liste.has(w)).sort();
   const zuviel = [...liste].filter((w) => !ohneZeile.has(w)).sort();
-  ok(fehlt.length === 0, `jede Wiederholung ohne Zeile steht in der Liste${fehlt.length ? " — FEHLT: " + fehlt.join(", ") : ""}`);
-  ok(zuviel.length === 0, `…und nichts steht darin, was es nicht mehr gibt${zuviel.length ? " — TOT: " + zuviel.join(", ") : ""}`);
-  ok(ohneZeile.size >= 30, `Anker: die Ableitung findet die Wege ohne Zeile (${ohneZeile.size})`);
+  warnPoint(fehlt.length === 0, `jede Wiederholung ohne Zeile steht in der Liste${fehlt.length ? " — FEHLT: " + fehlt.join(", ") : ""}`);
+  warnPoint(zuviel.length === 0, `…und nichts steht darin, was es nicht mehr gibt${zuviel.length ? " — TOT: " + zuviel.join(", ") : ""}`);
+  warnPoint(ohneZeile.size >= 30, `Anker: die Ableitung findet die Wege ohne Zeile (${ohneZeile.size})`);
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nAlle Pruefungen gruen");

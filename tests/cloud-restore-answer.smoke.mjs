@@ -90,6 +90,8 @@ const { runCloudRestore, backupObjectKey, parseBackupObjectKey, isPreZettelWindo
 const { isLegacyEudiWindow } = await import('../src/app/lib/cloud-crypto.ts');
 const { cloudRestoreAnswer } = await import('../src/app/lib/cloud-restore-answer.ts');
 const { readFileSync } = await import('node:fs');
+const { warnPoint } = await import('./gate-warn-point.mjs');
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 function mapStore(initial = {}, refuse = () => false) {
   const m = new Map(Object.entries(initial));
@@ -430,13 +432,13 @@ ok('counter-probe rendered: a complete run shows the done card and schedules the
   glatt.pressed && glatt.done && glatt.reloadScheduled && glatt.answer === null);
 
 const restoreView = code(VIEW).slice(code(VIEW).indexOf('export function CloudRestoreView'));
-ok('line and guide hang on ONE state — no separate marker for the guide',
-  !/useState[^;]*\n?[^;]*corsError|setCorsError|const \[error, setError\]/.test(restoreView));
+warnPoint(!/useState[^;]*\n?[^;]*corsError|setCorsError|const \[error, setError\]/.test(restoreView),
+  'line and guide hang on ONE state — no separate marker for the guide');
 const view = readFileSync(new URL('../src/app/components/settings/CloudOffloadViews.tsx', import.meta.url), 'utf8');
 const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
 const usedKeys = [...view.matchAll(/'settings\.(cloudRestore(?:Partial|Hint|Reload)\w*)'/g)].map((m) => m[1]);
-ok('Anker: die Teil-Antwort nennt ihre Texte', usedKeys.length >= 8);
-ok('jeder Text der Teil-Antwort steht im Deutschen', usedKeys.every((k) => typeof de.settings?.[k] === 'string' && de.settings[k].length > 0));
+warnPoint(usedKeys.length >= 8, 'Anker: die Teil-Antwort nennt ihre Texte');
+warnPoint(usedKeys.every((k) => typeof de.settings?.[k] === 'string' && de.settings[k].length > 0), 'jeder Text der Teil-Antwort steht im Deutschen');
 
 function b64(s) { return Buffer.from(s).toString('base64url'); }
 

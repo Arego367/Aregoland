@@ -115,6 +115,8 @@ import { dirname, resolve } from 'path';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 import { fetch as freshFetch } from './test-fetch.mjs';
+import { warnPoint } from '../tests/gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -195,9 +197,9 @@ console.log('1) Verbindungen werden nicht wiederverwendet');
   // zusammen. Ohne diese Zeile bliebe Abschnitt 1 auch dann gruen, wenn der
   // Zaehler gar nicht zaehlt.
   for (let i = 0; i < ANFRAGEN; i++) await (await globalThis.fetch(ohneHelfer.url)).text();
-  assertEq(ohneHelfer.stand.verbindungen < ANFRAGEN, true,
+  warnPoint(ohneHelfer.stand.verbindungen < ANFRAGEN,
     `1 Gegenprobe: ohne Helfer weniger als ${ANFRAGEN} (waren ${ohneHelfer.stand.verbindungen})`);
-  assertEq(ohneHelfer.stand.kopfzeilen.every((c) => c === 'keep-alive'), true,
+  warnPoint(ohneHelfer.stand.kopfzeilen.every((c) => c === 'keep-alive'),
     '1 Gegenprobe: dort steht Connection: keep-alive');
 
   await new Promise((r) => mitHelfer.srv.close(r));

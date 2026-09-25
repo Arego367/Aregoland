@@ -42,6 +42,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const WURZEL = path.resolve(new URL("..", import.meta.url).pathname);
 const SRC = path.join(WURZEL, "src");
@@ -140,7 +142,7 @@ const dateien = [];
 })(SRC);
 const rel = (p) => path.relative(WURZEL, p);
 const quelle = new Map(dateien.map((f) => [rel(f), fs.readFileSync(f, "utf8")]));
-ok(quelle.size > 300, `Quellen gefunden: ${quelle.size} (erwartet: mehrere hundert)`);
+warnPoint(quelle.size > 300, `Quellen gefunden: ${quelle.size} (erwartet: mehrere hundert)`);
 
 /**
  * Kommentare wegschneiden, Zeichenketten stehen lassen. Zeichenweise statt mit
@@ -352,13 +354,13 @@ function exportNameVon(datei, lokal) {
   // jedes Riegels, der im selben Baum liegt wie das, was er bewacht.
   for (const [datei, c] of code) {
     if (datei === LOCAL_STORE) continue;
-    ok(!new RegExp(String.raw`\bimport\s*\*\s*as\s+[A-Za-z_$][\w$]*\s*from\s*` + LS_IMPORT).test(c),
+    warnPoint(!new RegExp(String.raw`\bimport\s*\*\s*as\s+[A-Za-z_$][\w$]*\s*from\s*` + LS_IMPORT).test(c),
       `${datei}: holt die Speicher-Tür über einen Namensraum-Import. Dieser Lauf liest Deklarationen als Text ` +
         "und sieht dahinter nicht mehr, wo ein Griff benutzt wird — die Querchecks (Grund, Topf, `unserved`-Ratsche) " +
         "fielen für diese Datei still aus. Die Griffe einzeln importieren.");
     // Die kombinierte Form bindet nichts lokal — `bindungen` sieht sie nicht,
     // darum steht sie weiter für sich da.
-    ok(!new RegExp(String.raw`\bexport\s*(?:\{[^}]*\}|\*)\s*from\s*` + LS_IMPORT).test(c),
+    warnPoint(!new RegExp(String.raw`\bexport\s*(?:\{[^}]*\}|\*)\s*from\s*` + LS_IMPORT).test(c),
       `${datei}: reicht die Speicher-Tür weiter (Re-Export). Dann kommt der Griff anderswo unter einem Namen an, ` +
         "den dieser Lauf nicht kennt, und die Querchecks fallen dort still aus. Aus `local-store` importieren.");
     // Und die Klasse: ein gebundener Griff wird GERUFEN, sonst nichts.
@@ -386,7 +388,7 @@ function exportNameVon(datei, lokal) {
         const danach = c.slice(m.index + n.length);
         if (/^\s*(?:<[^<>()]*>\s*)?\(/.test(danach)) continue; // Aufruf, auch mit Typ-Argumenten
         const zeile = c.slice(0, m.index).split("\n").length;
-        ok(false,
+        warnPoint(false,
           `${datei}:${zeile}: der Griff „${n}" der Speicher-Tür steht hier als WERT, nicht als Aufruf ` +
             `(\`${c.split("\n")[zeile - 1].trim().slice(0, 70)}\`). So kommt er anderswo — oder hier unter einem ` +
             "anderen Namen — an, den dieser Lauf nicht kennt, und die Querchecks (Grund, Topf, `unserved`-Ratsche) " +
@@ -397,31 +399,31 @@ function exportNameVon(datei, lokal) {
   }
 }
 {
-  ok(LS !== "", `${LOCAL_STORE} fehlt.`);
-  ok(MARKE != null, "local-store.ts: es gibt keinen gebrandeten Schlüssel-Typ mehr — die Tür ist offen.");
-  ok(HERSTELLER.length === 1 && FAMILIEN.length === 1 && UMZUG.length === 1,
+  warnPoint(LS !== "", `${LOCAL_STORE} fehlt.`);
+  warnPoint(MARKE != null, "local-store.ts: es gibt keinen gebrandeten Schlüssel-Typ mehr — die Tür ist offen.");
+  warnPoint(HERSTELLER.length === 1 && FAMILIEN.length === 1 && UMZUG.length === 1,
     `local-store.ts: erwartet je EINEN Hersteller, eine Familie, einen Umzugs-Griff — gefunden ${HERSTELLER.length}/${FAMILIEN.length}/${UMZUG.length}. ` +
       "Ein zweiter Weg zur Marke ist ein Weg an der Antwort vorbei.");
   // Die bekannten Schreibwege gibt es, und sie nehmen die Marke. Gezählt wird
   // gegen die Menge oben, damit ein Schreibweg, der auf `string` zurückfällt,
   // aus ihr herausfällt und hier auffällt.
-  ok(SCHREIBER.length >= 3, `local-store.ts: nur ${SCHREIBER.length} Funktionen nehmen die Marke als ersten Parameter (erwartet: mindestens 3 Schreibwege).`);
+  warnPoint(SCHREIBER.length >= 3, `local-store.ts: nur ${SCHREIBER.length} Funktionen nehmen die Marke als ersten Parameter (erwartet: mindestens 3 Schreibwege).`);
   for (const sig of LS.matchAll(/export function (\w+)\((\w+): (\w+), (\w+): (string|readonly unknown\[\])\): boolean \{/g)) {
-    ok(sig[3] === TYP, `local-store.ts: ${sig[1]} nimmt „${sig[3]}" statt der Marke „${TYP}" — ein roher Text geht wieder durch.`);
+    warnPoint(sig[3] === TYP, `local-store.ts: ${sig[1]} nimmt „${sig[3]}" statt der Marke „${TYP}" — ein roher Text geht wieder durch.`);
   }
   // Die Marke darf nur an den Herstellern entstehen.
   const casts = [...LS.matchAll(new RegExp(`as ${TYP}\\b`, "g"))].length;
-  ok(casts === 3, `local-store.ts: ${casts} Stellen machen einen Text zur Marke (erwartet 3: je Hersteller, Familie, Umzug eine).`);
+  warnPoint(casts === 3, `local-store.ts: ${casts} Stellen machen einen Text zur Marke (erwartet 3: je Hersteller, Familie, Umzug eine).`);
 
   // Niemand schmiedet sie sich woanders.
   for (const [datei, c] of code) {
     if (datei === LOCAL_STORE) continue;
-    ok(!new RegExp(`\\bas\\s+(?:unknown\\s+as\\s+)?${TYP}\\b|<${TYP}>`).test(c),
+    warnPoint(!new RegExp(`\\bas\\s+(?:unknown\\s+as\\s+)?${TYP}\\b|<${TYP}>`).test(c),
       `${datei}: macht einen Text per Typ-Umwandlung zur Marke „${TYP}" — das ist die Tür ohne Antwort. ${HERSTELLER[0]}/${FAMILIEN[0]} benutzen.`);
     for (const m of c.matchAll(aufrufIn(datei, SCHREIBER))) {
       const args = argumente(c, m.index + m[0].length);
       const erstes = args?.[0] ?? "";
-      ok(!/\bas\s+(any|never|unknown)\b/.test(erstes),
+      warnPoint(!/\bas\s+(any|never|unknown)\b/.test(erstes),
         `${datei}: ${m[1]}(${erstes.slice(0, 60)}…) umgeht die Marke mit einer Typ-Umwandlung.`);
     }
   }
@@ -430,7 +432,7 @@ function exportNameVon(datei, lokal) {
     zeilen.forEach((z, idx) => {
       if (/@ts-(ignore|expect-error|nocheck)/.test(z)) {
         const naechste = zeilen.slice(idx, idx + 3).join("\n");
-        ok(!aufrufIn(datei, SCHREIBER).test(naechste),
+        warnPoint(!aufrufIn(datei, SCHREIBER).test(naechste),
           `${datei}:${idx + 1}: ein Schreibaufruf steht hinter einer Typ-Unterdrückung.`);
       }
     });
@@ -461,13 +463,13 @@ function exportNameVon(datei, lokal) {
     const regel = erlaubt.find((e) => e.datei === datei);
     const gedeckt = regel ? [...c.matchAll(regel.muster)].length : 0;
     direkt += alle;
-    ok(alle <= gedeckt,
+    warnPoint(alle <= gedeckt,
       `${datei}: ${alle - gedeckt} Aufruf(e) von \`.setItem\` ausserhalb der Speicher-Tür — ` +
         "writeLocal/writeLocalBackground mit einem deklarierten Schlüssel benutzen.");
   }
-  ok(direkt > 0, "Kein einziges `.setItem` gefunden — dann misst dieser Abschnitt nichts.");
+  warnPoint(direkt > 0, "Kein einziges `.setItem` gefunden — dann misst dieser Abschnitt nichts.");
   const kv = code.get("src/app/lib/cloud-backup-engine.ts") ?? "";
-  ok(/setItem\(key:\s*LocalKey,/.test(kv), "cloud-backup-engine.ts: KVStore.setItem nimmt keinen LocalKey mehr — die Sicherung schriebe an der Tür vorbei.");
+  warnPoint(/setItem\(key:\s*LocalKey,/.test(kv), "cloud-backup-engine.ts: KVStore.setItem nimmt keinen LocalKey mehr — die Sicherung schriebe an der Tür vorbei.");
 }
 
 // ── 2./3. Die Deklarationen ──────────────────────────────────────────────────
@@ -479,26 +481,26 @@ for (const [datei, c] of code) {
     // `import { localKey }` und Typ-Stellen haben keine Klammer dahinter.
     const args = argumente(c, m.index + m[0].length);
     const wo = `${datei}:${c.slice(0, m.index).split("\n").length}`;
-    ok(args && args.length === 2, `${wo}: ${m[1]}(…) mit ${args?.length ?? "?"} Argumenten — erwartet Name und Reichweite.`);
+    warnPoint(args && args.length === 2, `${wo}: ${m[1]}(…) mit ${args?.length ?? "?"} Argumenten — erwartet Name und Reichweite.`);
     if (!args || args.length !== 2) continue;
     geprueft++;
     const name = textWert(datei, args[0]);
-    ok(name != null && name.length >= 4,
+    warnPoint(name != null && name.length >= 4,
       `${wo}: der Schlüssel-Name „${args[0].slice(0, 60)}" lässt sich nicht auf einen festen Text zurückführen — dieser Lauf kann für ihn nichts zusagen.`);
     const f = felder(datei, args[1]);
-    ok(f != null, `${wo}: die Reichweite „${args[1].slice(0, 60)}" ist kein lesbares Objekt.`);
+    warnPoint(f != null, `${wo}: die Reichweite „${args[1].slice(0, 60)}" ist kein lesbares Objekt.`);
     if (!f || !name) continue;
     const art = f.stays ? "stays" : f.travels ? "travels" : null;
-    ok(art != null, `${wo} (${name}): Reichweite ohne \`stays\` oder \`travels\`.`);
+    warnPoint(art != null, `${wo} (${name}): Reichweite ohne \`stays\` oder \`travels\`.`);
     const wert = f[art] ? textWert(datei, f[art]) : null;
     let satz = null;
     if (art === "stays") satz = f.why ? textWert(datei, f.why) : null;
     else if (wert === "pot") satz = f.pot ? textWert(datei, f.pot) : null;
     else satz = f.how ? textWert(datei, f.how) : null;
     if (art === "travels" && wert === "pot") {
-      ok(satz != null && /^[a-z][a-z0-9_]*$/.test(satz), `${wo} (${name}): „reist per Topf" ohne lesbaren Topf-Namen.`);
+      warnPoint(satz != null && /^[a-z][a-z0-9_]*$/.test(satz), `${wo} (${name}): „reist per Topf" ohne lesbaren Topf-Namen.`);
     } else {
-      ok(satz != null && satz.trim().length >= MIN_GRUND,
+      warnPoint(satz != null && satz.trim().length >= MIN_GRUND,
         `${wo} (${name}): die Antwort „${art}: ${wert}" trägt keinen Satz (mind. ${MIN_GRUND} Zeichen) — ` +
           "eine erzwungene Marke ohne Grund ist eine erzwungene Leerstelle.");
     }
@@ -507,10 +509,10 @@ for (const [datei, c] of code) {
   }
 }
 
-ok(geprueft >= 200, `Deklarationen gefunden: ${geprueft} (erwartet: mehrere hundert) — sonst misst der Rest nichts.`);
+warnPoint(geprueft >= 200, `Deklarationen gefunden: ${geprueft} (erwartet: mehrere hundert) — sonst misst der Rest nichts.`);
 
 for (const [name, stellen] of deklariert) {
-  ok(stellen.length === 1,
+  warnPoint(stellen.length === 1,
     `Schlüssel „${name}" ist ${stellen.length}-mal deklariert (${stellen.map((s) => s.datei).join(", ")}) — ` +
       "zwei Antworten auf dieselbe Frage. Einmal deklarieren und die Konstante importieren.");
 }
@@ -525,7 +527,7 @@ for (const [praefix, [fam]] of familien) {
     // den längsten passenden Anfang, die Antwort ist also eindeutig
     // (`aregoland_room_tasks_pending_` in `aregoland_room_tasks_`).
     if (st.family) continue;
-    ok(st.art === fam.art && st.wert === fam.wert,
+    warnPoint(st.art === fam.art && st.wert === fam.wert,
       `„${name}" (${st.art}: ${st.wert}) liegt in der Familie „${praefix}" (${fam.art}: ${fam.wert}) und antwortet anders.`);
   }
 }
@@ -539,27 +541,27 @@ for (const [praefix, [fam]] of familien) {
 // da, obwohl der Schlüssel inzwischen reist, wird der Lauf ebenfalls rot, damit
 // die Liste nicht still veraltet.
 const UNBEDIENT_BESTAND = new Set(JSON.parse(fs.readFileSync(new URL("./local-key-unserved.json", import.meta.url), "utf8")));
-ok(UNBEDIENT_BESTAND.size > 0, "Die Bestands-Liste der unbedienten Schlüssel ist leer oder fehlt — dann misst dieser Abschnitt nichts.");
+warnPoint(UNBEDIENT_BESTAND.size > 0, "Die Bestands-Liste der unbedienten Schlüssel ist leer oder fehlt — dann misst dieser Abschnitt nichts.");
 if (process.env.LOCAL_KEY_LIST_UNSERVED) {
   console.log(JSON.stringify([...deklariert].filter(([, [st]]) => st.art === "stays" && st.wert === "unserved").map(([n]) => n).sort(), null, 2));
 }
 for (const [name, [st]] of deklariert) {
   if (st.art !== "stays" || st.wert !== "unserved") continue;
-  ok(UNBEDIENT_BESTAND.has(name),
+  warnPoint(UNBEDIENT_BESTAND.has(name),
     `${st.datei} (${name}): antwortet „gehört einem Menschen, aber nichts trägt es". Das ist für den BESTAND ` +
       "gedacht, nicht für eine neue Funktion — bau den Weg (einen Topf), oder begründe, warum es auf dem Gerät bleibt.");
 }
 for (const name of UNBEDIENT_BESTAND) {
   const st = deklariert.get(name)?.[0];
-  ok(st != null && st.art === "stays" && st.wert === "unserved",
+  warnPoint(st != null && st.art === "stays" && st.wert === "unserved",
     `local-key-unserved.json nennt „${name}", der Schlüssel antwortet aber nicht mehr „unserved" (${st ? `${st.art}: ${st.wert}` : "nicht deklariert"}). ` +
       "Ist die Lücke geschlossen: Eintrag streichen.");
 }
 
 for (const name of MUSS_REISEN) {
   const st = deklariert.get(name)?.[0];
-  ok(st != null, `Schutz-Schalter „${name}" ist nirgends deklariert — Name geändert? Dann hier nachziehen.`);
-  if (st) ok(st.art === "travels",
+  warnPoint(st != null, `Schutz-Schalter „${name}" ist nirgends deklariert — Name geändert? Dann hier nachziehen.`);
+  if (st) warnPoint(st.art === "travels",
     `Schutz-Schalter „${name}" ist als „${st.art}: ${st.wert}" deklariert. Ein Schutz, der nur auf einem ` +
       "Gerät gilt, ist keiner — das andere bliebe auf dem offenen Zustand stehen (P16).");
 }
@@ -573,19 +575,19 @@ for (const name of MUSS_REISEN) {
     if (!n) continue;
     umzuege += n;
     const e = UMZUG_ERLAUBT.find((x) => x.datei === datei);
-    ok(e != null,
+    warnPoint(e != null,
       `${datei}: benutzt movedLocalKey — der Griff legt FREMDE, vorhandene Schlüssel zurück. ` +
         "Für einen eigenen Schlüssel localKey/localKeyFamily mit Reichweite nehmen; ist es wirklich ein Umzug, " +
         "mit Grund in UMZUG_ERLAUBT eintragen.");
   }
-  ok(umzuege >= UMZUG_ERLAUBT.length, `Der Umzugs-Griff steht ${umzuege}-mal im Baum — weniger als Einträge in UMZUG_ERLAUBT.`);
+  warnPoint(umzuege >= UMZUG_ERLAUBT.length, `Der Umzugs-Griff steht ${umzuege}-mal im Baum — weniger als Einträge in UMZUG_ERLAUBT.`);
   for (const e of UMZUG_ERLAUBT) {
     const c = quelle.get(e.datei);
-    ok(c != null, `UMZUG_ERLAUBT nennt ${e.datei} — die Datei gibt es nicht (mehr).`);
+    warnPoint(c != null, `UMZUG_ERLAUBT nennt ${e.datei} — die Datei gibt es nicht (mehr).`);
     if (!c) continue;
-    ok(aufrufIn(e.datei, UMZUG).test(code.get(e.datei)), `UMZUG_ERLAUBT nennt ${e.datei}, dort steht aber kein Umzugs-Griff mehr — Eintrag entfernen.`);
+    warnPoint(aufrufIn(e.datei, UMZUG).test(code.get(e.datei)), `UMZUG_ERLAUBT nennt ${e.datei}, dort steht aber kein Umzugs-Griff mehr — Eintrag entfernen.`);
     for (const v of e.verlangt) {
-      ok(c.includes(v), `Die Umzugs-Ausnahme für ${e.datei} steht auf „${v}" — das ist dort weg. Der Grund („${e.grund}") trägt nicht mehr.`);
+      warnPoint(c.includes(v), `Die Umzugs-Ausnahme für ${e.datei} steht auf „${v}" — das ist dort weg. Der Grund („${e.grund}") trägt nicht mehr.`);
     }
   }
 }

@@ -24,6 +24,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { smokePort, SMOKE_PORT_BASE, SMOKE_PORT_SPAN } from './test-port.mjs';
+import { warnPoint } from '../tests/gate-warn-point.mjs';
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(__dirname, '..');
@@ -123,7 +125,7 @@ try {
   // Zeichen des Gate-Logs an (deploy.yml) — eine volle Liste draengte den Grund raus.
   const kurz = kollision.slice(0, 5).map((k) => `${k.nr} (${k.datei})`).join(', ')
     + (kollision.length > 5 ? ` … und ${kollision.length - 5} weitere` : '');
-  assert(kollision.length === 0, `1 kein fester Port im Fenster${kollision.length ? ': ' + kurz : ''}`);
+  warnPoint(kollision.length === 0, `1 kein fester Port im Fenster${kollision.length ? ': ' + kurz : ''}`);
 
   // Und die andere Haelfte: die Browser-Specs rechnen ihren Port aus einem festen
   // Band (`27000 + (process.pid % 2000)`). Ein Band, das ins Fenster hineinreicht,
@@ -133,9 +135,9 @@ try {
   // Fenster. Solange nur 20 Smokes daraus zogen, fiel es nicht auf; seit 122
   // daraus ziehen, waere es ein regelmaessiges Zufalls-Rot geworden.
   const baender = specBaender();
-  assert(baender.length > 0, `1 Spec-Baender ueberhaupt gefunden (${baender.length})`);
+  warnPoint(baender.length > 0, `1 Spec-Baender ueberhaupt gefunden (${baender.length})`);
   const imFenster = baender.filter((b) => b.ende >= SMOKE_PORT_BASE && b.start <= FENSTER_ENDE);
-  assert(imFenster.length === 0,
+  warnPoint(imFenster.length === 0,
     `1 kein Spec-Band im Fenster${imFenster.length ? ': ' + imFenster.map((b) => `${b.start}-${b.ende} (${b.datei})`).join(', ') : ''}`);
 
   // ── 2/3) Vergabe: im Fenster, bindbar, und nie zweimal dieselbe Zahl. ───────

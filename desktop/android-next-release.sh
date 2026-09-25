@@ -23,9 +23,13 @@
 # Voraussetzung dafür, dass sich ein veröffentlichtes Artefakt überhaupt
 # nachbauen lässt.
 #
-# Es bumpt versionCode + versions.json, committet + pusht beides auf main und
-# setzt + pusht den neuen Tag android-v0.0.<N>. Der Tag-Push triggert
-# .forgejo/workflows/android-release.yml (Build AAB+APK, Forgejo-Release).
+# Es bumpt versionCode + versions.json und committet beides. Den Commit pusht es
+# NICHT auf main, sondern auf den Zweig release/android-v0.0.<N> (2457c): nach
+# main geht nichts mehr an CCs Riegel vorbei — der Server nimmt main nur noch
+# durch CCs Tuer. CC misst den Commit, bringt ihn durch die Tuer nach main und
+# setzt DANN den Tag android-v0.0.<N>; der Tag-Push triggert
+# .forgejo/workflows/android-release.yml (Build AAB+APK, Forgejo-Release). Ein
+# Tag auf einem Commit, der nie auf main ankam, entsteht so nicht (P7).
 #
 # Zweite Verteidigungslinie: ein Schema-Guard in android-release.sh lehnt jeden
 # Nicht-0.0.x-Tag beim Build ab und prüft zusätzlich, dass der Tag und
@@ -158,13 +162,15 @@ log "versions.json → .android = ${NEW_VERSION} (windows/linux unberührt)"
 git add "${VERSIONS_FILE}" "${ANDROID_CONF}"
 git commit -m "chore(android): Release ${NEW_TAG} (versionCode ${NEW_CODE})"
 
-# 6) Tag auf den Bump-Commit setzen, dann Commit UND Tag in EINEM atomaren
-#    Push. Vorher gingen sie nacheinander: scheiterte der Tag-Push, stand der
-#    Bump auf main ohne Tag, und der nächste Lauf hätte die Nummer übersprungen
-#    (P7). Atomar heißt: beides kommt an oder keins — ein abgewiesener Push
-#    (main ist dazwischen weitergezogen) lässt Forgejo unverändert.
-git tag -a "${NEW_TAG}" -m "Aregoland Android ${NEW_VERSION}"
-log "Bump-Commit + Tag ${NEW_TAG} → origin (atomar) — der Tag startet den Build-Workflow …"
-git push --atomic origin "${BRANCH}" "${NEW_TAG}"
+# 6) Den Bump-Commit auf seinen eigenen Zweig legen — nicht auf main, und noch
+#    ohne Tag (2457c). Nach main bringt ihn nur CC: Riegel, dann die Tuer; erst
+#    wenn er dort liegt, setzt CC den Tag, und der startet den Build. So steht
+#    nie ein Tag auf einem Stand, der nicht auf main ist, und die Nummer geht
+#    nur weg, wenn der Bump ankam (P7). Kommt er nicht an (main weitergezogen,
+#    Riegel rot), raeumt CC den Zweig weg — die Nummer ist dann nicht vergeben.
+COMMIT="$(git rev-parse HEAD)"
+ZWEIG="release/${NEW_TAG}"
+log "Bump-Commit → origin/${ZWEIG} — nach main bringt ihn CCs Tuer, dann setzt CC den Tag …"
+git push --force origin "HEAD:refs/heads/${ZWEIG}"
 
-log "Fertig: ${NEW_TAG} (versionCode ${NEW_CODE}) gepusht. Build läuft auf Forgejo (android-release.yml)."
+log "Fertig: ${NEW_TAG} (versionCode ${NEW_CODE}) als Commit ${COMMIT} auf ${ZWEIG} bereit. Nach main und zum Tag bringt ihn CC (2457c)."

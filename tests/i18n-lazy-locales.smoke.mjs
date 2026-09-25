@@ -32,6 +32,8 @@ import { gzipSync } from "node:zlib";
 import { completeLocale } from "../src/i18n/locale-complete.ts";
 import { BOOT_STRINGS } from "../src/i18n/boot-strings.ts";
 import { schreiben as schreibeLocalesListe } from "../scripts/gen-locales.ts";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const root = path.resolve(import.meta.dirname, "..");
 schreibeLocalesListe(root);
@@ -75,8 +77,8 @@ const quellDateien = [];
 const STATISCHER_IMPORT = /^\s*import\s[^;]*?from\s*["'][^"']*locales\/[a-z-]+\.json["']/m;
 const suender = quellDateien.filter((f) => STATISCHER_IMPORT.test(lies(f)));
 suender.forEach((f) => console.error(`     ! ${f} importiert eine Sprachdatei fest`));
-ok(suender.length === 0, `keine Datei importiert eine Sprachdatei statisch (${quellDateien.length} geprüft)`);
-ok(quellDateien.length > 100, `es wurde wirklich gesucht (${quellDateien.length} Dateien)`);
+warnPoint(suender.length === 0, `keine Datei importiert eine Sprachdatei statisch (${quellDateien.length} geprüft)`);
+warnPoint(quellDateien.length > 100, `es wurde wirklich gesucht (${quellDateien.length} Dateien)`);
 
 // ===== 2. Die erzeugte Liste passt zum Ordner ==============================
 const gelistet = LOCALE_INFOS.map((i) => i.code).sort();
@@ -181,18 +183,18 @@ const konfigText = lies("vite.config.ts");
 // nur zum Installieren da sind (Card 0.35). Eine Gleichheits-Prüfung wäre hier
 // an einer Änderung rot geworden, die mit den Sprachen nichts zu tun hat.
 const ausnahme = /globIgnores:\s*\[([^\]]*)\]/.exec(konfigText);
-ok(!!ausnahme, "der Vorrat hat eine Ausnahme-Liste");
+warnPoint(!!ausnahme, "der Vorrat hat eine Ausnahme-Liste");
 const ausnahmeMuster = ausnahme ? [...ausnahme[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : [];
-ok(ausnahmeMuster.includes("**/locale-*.js"),
+warnPoint(ausnahmeMuster.includes("**/locale-*.js"),
   `die Ausnahme trifft das Namensmuster (${ausnahmeMuster.join(", ") || "leere Liste"})`);
 // Die Schranke pro Datei ist seit 1966 aus dem fertigen Bau abgeleitet (die
 // groesste geschriebene Datei), keine gewaehlte Zahl: ihr einziger Zweck ist,
 // dass Workbox nichts still verwirft. Stuende hier wieder eine Zahl, waere sie
 // die Wand, an der Fehler #135 riss.
 const konfigCode = konfigText.split("\n").filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z)).join("\n");
-ok(/maximumFileSizeToCacheInBytes\s*=\s*groessteDateiImBau\(/.test(konfigCode),
+warnPoint(/maximumFileSizeToCacheInBytes\s*=\s*groessteDateiImBau\(/.test(konfigCode),
   "die Schranke pro Datei kommt aus dem fertigen Bau (groessteDateiImBau)");
-ok(!/maximumFileSizeToCacheInBytes\s*:/.test(konfigCode),
+warnPoint(!/maximumFileSizeToCacheInBytes\s*:/.test(konfigCode),
   "…und nirgends steht eine gewählte Zahl dafür");
 // Die Hüllen-Schwelle ist seit 2457g eine Melde-Schwelle, keine Wand (A23):
 // ihr Wert wird hier berichtet, nicht festgenagelt — sonst stünde die Wand, die

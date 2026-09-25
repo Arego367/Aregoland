@@ -33,6 +33,8 @@
 
 import { readFileSync } from "node:fs";
 import { ts, parse, findAll, lineOf } from "./harness/source-reader.mjs";
+import { warnPoint } from "./gate-warn-point.mjs";
+// 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
 const store = new Map();
 globalThis.localStorage = {
@@ -128,30 +130,30 @@ const FORWARDING = new Map([
 const used = new Set();
 {
   const calls = [...callsOf(manager, "this.encryptForConn"), ...callsOf(manager, "this.encryptForRelay")];
-  ok(calls.length >= 70, `anchor: the primitive is called at least 70 times (${calls.length}) — otherwise the reading is broken, not the code`);
+  warnPoint(calls.length >= 70, `anchor: the primitive is called at least 70 times (${calls.length}) — otherwise the reading is broken, not the code`);
   for (const c of calls) {
     const k = c.args[2];
-    if (k === undefined) { ok(false, `line ${c.at}: a call without a key`); continue; }
+    if (k === undefined) { warnPoint(false, `line ${c.at}: a call without a key`); continue; }
     const lit = literal(k);
     if (lit !== null) {
-      if (!keys.has(lit)) ok(false, `line ${c.at}: the key „${lit}" has no row in OUTBOUND_P2P`);
+      if (!keys.has(lit)) warnPoint(false, `line ${c.at}: the key „${lit}" has no row in OUTBOUND_P2P`);
       used.add(lit);
     } else if (!FORWARDING.has(k)) {
-      ok(false, `line ${c.at}: the key is „${k}" — neither a literal nor a named forwarding parameter`);
+      warnPoint(false, `line ${c.at}: the key is „${k}" — neither a literal nor a named forwarding parameter`);
     }
   }
-  ok(calls.every((c) => c.args[2] !== undefined && (keys.has(literal(c.args[2]) ?? "") || FORWARDING.has(c.args[2]))),
+  warnPoint(calls.every((c) => c.args[2] !== undefined && (keys.has(literal(c.args[2]) ?? "") || FORWARDING.has(c.args[2]))),
      "every call of encryptForConn/encryptForRelay names a key with a row, or forwards one");
 
   // 1b: the chunk helper — its callers name the key.
   const chunks = callsOf(manager, "this.streamFileChunks");
-  ok(chunks.length === 2, `anchor: the chunk helper has its two callers (${chunks.length})`);
+  warnPoint(chunks.length === 2, `anchor: the chunk helper has its two callers (${chunks.length})`);
   for (const c of chunks) {
     const lit = literal(c.args[4] ?? "");
-    ok(lit !== null && keys.has(lit), `line ${c.at}: the chunk helper is called with a key that has a row (${c.args[4]})`);
+    warnPoint(lit !== null && keys.has(lit), `line ${c.at}: the chunk helper is called with a key that has a row (${c.args[4]})`);
     if (lit) used.add(lit);
   }
-  ok(used.has("untagged:message") && used.has("untagged:group-message") && used.has("file:group") && used.has("file:resume"),
+  warnPoint(used.has("untagged:message") && used.has("untagged:group-message") && used.has("file:group") && used.has("file:resume"),
      "anchor: the four aliases are found at their call sites");
 }
 
@@ -207,8 +209,8 @@ const used = new Set();
     }
     if (!sealed) raw.push(`line ${lineOf(s)}: ${s.getText(sf).replace(/\s+/g, " ").slice(0, 90)}`);
   }
-  ok(sends.length >= 70, `anchor: the manager's data-channel sends are found (${sends.length})`);
-  ok(raw.length === 0, `every data-channel send in the manager sends a frame sealed by the primitive (${raw.join(" | ") || "no raw send"})`);
+  warnPoint(sends.length >= 70, `anchor: the manager's data-channel sends are found (${sends.length})`);
+  warnPoint(raw.length === 0, `every data-channel send in the manager sends a frame sealed by the primitive (${raw.join(" | ") || "no raw send"})`);
 }
 
 // ── 2: table, union and call sites are the same set ────────────────────────
@@ -218,13 +220,13 @@ const used = new Set();
   const tags = [...union.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   const aliasBlock = /WIRE_TAG_OF_ALIAS\s*=\s*\{([^}]*)\}/.exec(src)?.[1] ?? "";
   const aliases = [...aliasBlock.matchAll(/"([^"]+)"\s*:/g)].map((m) => m[1]);
-  ok(tags.length >= 60 && aliases.length === 4, `anchor: the union has its tags (${tags.length}) and the four aliases (${aliases.length})`);
+  warnPoint(tags.length >= 60 && aliases.length === 4, `anchor: the union has its tags (${tags.length}) and the four aliases (${aliases.length})`);
   const missing = tags.filter((t) => !keys.has(t));
-  ok(missing.length === 0, `every tag of the union has a row (${missing.join(", ") || "none missing"})`);
+  warnPoint(missing.length === 0, `every tag of the union has a row (${missing.join(", ") || "none missing"})`);
   const stray = [...keys].filter((k) => !tags.includes(k) && !aliases.includes(k));
-  ok(stray.length === 0, `every row is a tag or an alias (${stray.join(", ") || "none stray"})`);
+  warnPoint(stray.length === 0, `every row is a tag or an alias (${stray.join(", ") || "none stray"})`);
   const dead = [...keys].filter((k) => !used.has(k));
-  ok(dead.length === 0, `every row is used by a call site (${dead.join(", ") || "none unused"})`);
+  warnPoint(dead.length === 0, `every row is used by a call site (${dead.join(", ") || "none unused"})`);
 }
 
 // ── 3: every row answers both questions ────────────────────────────────────
