@@ -146,6 +146,31 @@ expect("Voll-Stand-Merge behält Herzen (Union)", activeHearts(loadMoments()[0])
 expect("Voll-Stand-Merge behält Kommentare (Union)", loadMoments()[0].comments.length, 2);
 expect("… Inhalt aktualisiert", loadMoments()[0].text, "Editiert");
 
+console.log("── Fremde Herzen/Kommentare im Paket (1382) ──");
+store.clear();
+{
+  const carlaHeart = { deviceId: "peer-c", name: "Carla", at: "2026-07-12T10:00:00.000Z", on: true };
+  const carlaComment = { id: "c-carla", authorDeviceId: "peer-c", authorName: "Carla", text: "Untergeschoben", createdAt: "2026-07-12T10:00:00.000Z" };
+  const ownHeart = { deviceId: "peer-a", name: "Mama", at: "2026-07-12T10:00:00.000Z", on: true };
+  const ownComment = { id: "c-own", authorDeviceId: "peer-a", authorName: "Mama", text: "Eigen", createdAt: "2026-07-12T10:01:00.000Z" };
+  await applyReceivedMoment(wire("moment-f", { hearts: [carlaHeart, ownHeart], comments: [carlaComment, ownComment] }), "peer-a");
+  const m = loadMoments().find((x) => x.id === "moment-f");
+  expect("frischer Einbau: nur das Herz des Absenders", activeHearts(m).map((h) => h.deviceId), ["peer-a"]);
+  expect("frischer Einbau: nur der Kommentar des Absenders", m.comments.map((c) => c.id), ["c-own"]);
+  // Carlas echtes Herz und ihr echter Kommentar kommen auf ihrem eigenen Weg an …
+  applyMomentReaction({ _t: "moment_react", momentId: "moment-f", ...carlaHeart }, "peer-c");
+  applyMomentComment({ _t: "moment_comment", momentId: "moment-f", comment: { ...carlaComment, id: "c-carla-echt", text: "Echt" } }, "peer-c");
+  // … und ein Re-Fanout des Autors ohne sie räumt sie nicht weg; ein neuer untergeschobener fällt.
+  await applyReceivedMoment(wire("moment-f", {
+    text: "Editiert", updatedAt: "2026-07-13T10:00:00.000Z",
+    hearts: [{ ...carlaHeart, on: false, at: "2026-07-13T09:00:00.000Z" }],
+    comments: [{ ...carlaComment, id: "c-carla-2" }],
+  }), "peer-a");
+  const m2 = loadMoments().find((x) => x.id === "moment-f");
+  expect("Re-Fanout: lokales Carla-Herz bleibt (kein fremdes on=false)", activeHearts(m2).map((h) => h.deviceId).sort(), ["peer-a", "peer-c"]);
+  expect("Re-Fanout: lokale Kommentare bleiben, neuer fremder fällt", m2.comments.map((c) => c.id), ["c-carla-echt", "c-own"]);
+}
+
 console.log("── Pending-Slots (Teil 2) ──");
 store.clear();
 addMomentPending("room-3", { kind: "post", momentId: "moment-p", moment: wire("moment-p") });

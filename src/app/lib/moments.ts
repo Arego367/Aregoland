@@ -839,6 +839,24 @@ function unionComments(a: MomentComment[] | undefined, b: MomentComment[] | unde
 }
 
 /**
+ * Nur die Herzen und Kommentare, die dem Absender selbst gehören (1382) — mit
+ * derselben Bindung wie `applyMomentReaction`/`applyMomentComment`. Nicht für
+ * `applySyncedMoment`: dort spricht mein eigenes Gerät, der volle Stand gilt.
+ */
+function keepSenderOwnReactions(m: Moment, transportPeerId: string | null | undefined): Moment {
+  const out: Moment = { ...m };
+  if (Array.isArray(m.hearts)) {
+    out.hearts = m.hearts.filter((h) => typeof h?.deviceId === "string" && isSenderAccountProven(h.deviceId, transportPeerId));
+  }
+  if (Array.isArray(m.comments)) {
+    out.comments = m.comments.filter(
+      (c) => typeof c?.authorDeviceId === "string" && isSenderAccountProven(c.authorDeviceId, transportPeerId),
+    );
+  }
+  return out;
+}
+
+/**
  * Was ein Paket von außen überhaupt beitragen darf — eine POSITIV-Liste.
  *
  * Vorher wurden die Felder, die nur ICH setzen darf, einzeln weggeworfen. Das ist
@@ -957,6 +975,15 @@ export async function applyReceivedMoment(incoming: Moment, transportPeerId: str
   const sanitizedModerators = sanitizeModerators(vetted.moderators);
   if (sanitizedModerators) vetted.moderators = sanitizedModerators;
   else delete vetted.moderators;
+  // Herzen und Kommentare im Paket: nur die des Absenders selbst (1382). Das
+  // Paket ist seine Aussage über SICH — über einen Dritten sagt es nichts. Ohne
+  // das stand unter Carlas Namen ein Kommentar, den Bob geschrieben hatte.
+  // Carlas echtes Herz kommt auf eigenem, gebundenem Weg (`moment_react` an
+  // Autor UND Empfänger, `applyMomentReaction`); die Kopie hier wäre eine
+  // zweite, unbeweisbare Ausfertigung davon. Gebunden wird über das KONTO wie
+  // beim einzelnen Paket — das Herz vom Zweitgerät des Autors bleibt. Gefiltert
+  // wird nur, was NEU kommt: was hier schon liegt, bleibt unten in der Union.
+  vetted = keepSenderOwnReactions(vetted, transportPeerId);
   // ERST prüfen, ob das Paket überhaupt neu ist, DANN die Bytes ablegen (1461).
   // Andersherum wäre jede Doppel-Zustellung ein Medium ohne Moment: ein Post
   // erreicht mich über den Fan-out des Autors und noch einmal aus seiner Outbox,
