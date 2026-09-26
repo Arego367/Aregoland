@@ -55,6 +55,7 @@
 import { isProbeEnabled, logDiag, shortId } from "@/app/lib/diagnostics";
 import { connectionTypeLabel, networkTypeLabel, NETWORK_UNKNOWN } from "@/app/lib/network-type";
 import { loadIdentity } from "@/app/auth/identity";
+import { onWakeSeriesEnd, wakeSeriesOf, type WakeSeriesSnapshot } from "@/app/lib/signal/push-wakeup";
 // Nur Typen — die Tür importiert dieses Modul, ein Wert-Import zurück wäre ein Kreis.
 import type { AskOutcome } from "@/app/lib/contact-delivery";
 import type {
@@ -106,6 +107,11 @@ export const PROBE_TEXT = {
   late: "(spät)",
   wake: "Weckruf:",
   wakeUnmeasured: "das Ergebnis wird hier nicht gemessen",
+  // Das Nachlassen der Weckrufe (1924): wo in der Serie ein Weckruf lag, und
+  // wann ein Ziel zurückkam.
+  series: "Serie:",
+  seriesEnd: "Ziel zurück",
+  paused: "nicht gesendet: Pause im Nachlassen",
   deviceNet: "Netz dieses Geräts:",
   lineNet: "Leitung über",
   // Der Ausweis (Card 0.57): wurde er dem Sende-Weg vorgelegt? (1825z)
@@ -483,6 +489,8 @@ export function wakeResultText(result: string): string {
   switch (result) {
     case "gedrosselt":
       return "nicht gesendet: gedrosselt, kurz davor ging schon ein Weckruf an dieses Gerät";
+    case "pausiert":
+      return `${T.paused} — dieses Gerät wacht seit einer Weile nicht auf, ein Nachschlag klopft zu Beginn des nächsten Fensters`;
     case "Haus-Kontingent":
       return "nicht gesendet: das Weck-Kontingent für Häuser ist aufgebraucht";
     case "Netzfehler":
@@ -491,6 +499,27 @@ export function wakeResultText(result: string): string {
       return `Ergebnis: ${result}`;
   }
 }
+
+/**
+ * Wo in der Serie an ein Ziel ein Zeitpunkt liegt (1924) — nur Zähler und
+ * Zeiten: wie viele Weckrufe bisher rausgingen, wie viele Anlässe eine Pause zurückhielt, wie
+ * lange seit dem ersten, und ob das in einem Fenster oder in der Pause danach war.
+ */
+export function wakeSeriesText(s: WakeSeriesSnapshot): string {
+  const where = s.inPause ? `in der Pause nach Fenster ${s.windowNo}` : `in Fenster ${s.windowNo}`;
+  return `${s.sent} Weckrufe gesendet · ${s.held} in Pausen zurückgehalten · ${fmtMs(s.sinceFirstMs)} seit dem ersten · ${where}`;
+}
+
+/*
+ * Das Ende einer Serie: das Ziel hat ein Lebenszeichen gegeben. Daraus liest
+ * die Messung (1924c), nach wie vielen Weckrufen und nach welcher Zeit ein Ziel
+ * zurückkam und in welchem Fenster der Kurve das lag. Standardmäßig aus wie
+ * jede Zeile hier (`logDiag` fragt den Schalter); die Kennung steht nur als
+ * `device=`, das die Redigierung herausnimmt.
+ */
+onWakeSeriesEnd((targetDeviceId, s) => {
+  logDiag(PROBE, T.seriesEnd, `${wakeSeriesText(s)} · device=${shortId(targetDeviceId)}`);
+});
 
 /* ────────────────────────────────────────────────────────────────────────────
  * Die Quittung
@@ -846,11 +875,15 @@ export function openDeliveryProbe(
       // statt dass eine Zeile „Anruf-Push + Weckruf: angenommen" beides behauptet.
       const channel = how.via === "call-push" ? "Anruf-Push" : "Weckruf";
       const beside = how.via === "call-push+wakeup" ? `Anruf-Push daneben: angestoßen, ${T.wakeUnmeasured} · Weckruf ` : "";
+      // 1924: Wo dieser Weckruf in der Serie an das Ziel lag — gelesen im selben
+      // synchronen Zug wie der Aufruf, also genau der Stand, den er gesehen hat.
+      const series = ticket ? wakeSeriesOf(target.deviceId, began) : null;
+      const inSeries = series ? ` · ${T.series} ${wakeSeriesText(series)}` : "";
       const result: Promise<string> = ticket
         ? withTimeout(ticket, WAKE_RESULT_TIMEOUT_MS).then(
             (r) => (r === "timeout"
-              ? `keine Antwort binnen ${fmtMs(WAKE_RESULT_TIMEOUT_MS)}`
-              : `${wakeResultText(r)} · nach ${fmtMs(Date.now() - began)}`),
+              ? `keine Antwort binnen ${fmtMs(WAKE_RESULT_TIMEOUT_MS)}${inSeries}`
+              : `${wakeResultText(r)} · nach ${fmtMs(Date.now() - began)}${inSeries}`),
             () => "Ergebnis nicht lesbar",
           )
         : Promise.resolve(`angestoßen · ${T.wakeUnmeasured}`);

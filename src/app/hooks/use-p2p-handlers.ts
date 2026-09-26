@@ -4401,6 +4401,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       if (!routing) return;
       const room = await resolveWakeupRoom(routing);
       if (!room) return;
+      // 1924: Wer uns weckt, ist wach — ein Lebenszeichen. Das Nachlassen der
+      // Weckrufe an ihn springt sofort auf das erste Fenster zurück.
+      const waker = getPeerIdFromRoomId(room, loadIdentity()?.deviceId);
+      if (waker) clearMessageWakeupThrottle(waker);
       // urgent: Der Weckruf trifft fast immer einen gerade aufgetauten Zombie-Socket.
       manager.ensureFreshConnection(room, true);
       // Stille Typen und der Rück-Weckruf selbst wecken nie zurück (Endlos-

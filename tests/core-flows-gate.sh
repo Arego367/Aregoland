@@ -2661,6 +2661,18 @@ SMOKE_TESTS=(
   #   "deliver"` commented onto its own line -> '21e the native shell shows no
   #   notification for the wake-back'.
   tests/delivery-wake.smoke.mjs
+  # CHAT — das Nachlassen der Weckrufe (1924). Wer nicht aufwacht, wird in
+  #        Fenstern angeklopft statt flach alle 20 s; das erste Fenster (5 min)
+  #        ist der Stand vor 1924 und haelt den Fall aus 448s (kurz geweckt,
+  #        wieder eingeschlafen). Jedes Lebenszeichen setzt zurueck, ein Anlass
+  #        in der Pause wird zu Beginn des naechsten Fensters nachgeholt.
+  # Proof (1924a, measured 2026-09-26): red when src/app/lib/signal/push-wakeup.ts
+  #   `WAKE_FIRST_WINDOW_MS = 5 * 60_000` -> `60_000` -> '1b the first five
+  #   minutes knock every 20 s'; `Math.min(WAKE_MAX_PAUSE_MS, …)` dropped ->
+  #   '4b no pause is longer than one hour'; `kind !== 'deliver' &&` dropped ->
+  #   '6a the wake-back deliver goes out in a pause'; the `scheduleCatchUp(…)`
+  #   call disabled -> '3a an occasion in a pause is caught up'.
+  tests/wake-backoff.smoke.mjs
   # CHAT — die Akku-Ausnahme (956). Legt Android die App schlafen, geht eine
   #        wartende Nachricht nicht raus; die App fragt darum EINMAL, ob sie
   #        ausgenommen werden darf. Zwei Eigenschaften muessen halten, sonst

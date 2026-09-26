@@ -584,6 +584,7 @@ const kotlinCode = (text) => {
   const log = [];
   const calls = (name) => log.filter((e) => e.call && e.name === name);
   const requested = [];
+  const signsOfLife = [];
   const manager = {
     ensureFreshConnection: (room, urgent) => log.push({ name: 'ensureFreshConnection', call: true, args: [room, urgent] }),
     isConnected: (room) => { log.push({ name: 'isConnected', call: true, args: [room] }); return false; },
@@ -591,8 +592,10 @@ const kotlinCode = (text) => {
   const routing = cut(HOOK, 'handleWakeupRouting');
   ok(!!routing.node, 'stage: handleWakeupRouting is cut out of the hook');
   const run = routing.node ? drive(routing.text, {
-    ...(await importsFor(HOOK, ['resolveWakeupRoom', 'shouldWakeBack', 'wakeBackGraceMs'])),
+    ...(await importsFor(HOOK, ['resolveWakeupRoom', 'shouldWakeBack', 'wakeBackGraceMs', 'getPeerIdFromRoomId', 'loadIdentity'])),
     requestDeliveryFrom: (room, opts) => { requested.push({ room, opts }); },
+    // 1924: whoever wakes us is awake — a sign of life that resets the easing.
+    clearMessageWakeupThrottle: (id) => signsOfLife.push(id),
     manager,
   }, { strict: true, name: HOOK, log }).value : async () => {};
 
@@ -602,6 +605,8 @@ const kotlinCode = (text) => {
     '19a counter-probe: a message wakeup resolves the blinded id and pulls up exactly that line');
   ok(requested.length === 1 && requested[0].room === ROOM,
     `19a the handler wakes the sender of a message wakeup back (${requested.length} wake-back(s))`);
+  ok(signsOfLife.length === 1 && signsOfLife[0] === PEER,
+    '19a an incoming wakeup is a sign of life of its sender: the wakeup easing towards him resets (1924)');
   ok(requested[0]?.opts?.delayMs === wakeBackGraceMs({ kind: 'message', rn, rt }),
     '19a the handler first waits out the grace period (delayMs from wakeBackGraceMs)');
   log.length = 0;
