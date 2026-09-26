@@ -64,6 +64,7 @@ import {
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { noteSendingParked, withdrawalSending } from "@/app/lib/sending-ledger";
+import { withdrawHeldShare } from "@/app/lib/share-consent";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
 
@@ -1063,7 +1064,10 @@ export function handleTaskListInviteRevoke(
 ): boolean {
   if (!isSenderAccountProven(msg.senderDeviceId, transportPeerId)) return false;
   const owner = getTaskListOwner(msg.listId);
-  if (!owner) return false; // kein lokaler eingeladener Listen-Treffer
+  // Kein lokaler eingeladener Listen-Treffer — 2076bf: vielleicht wartet die
+  // Einladung noch im Zustimmungs-Stapel auf „Annehmen"; dann zieht der Rückzug
+  // sie dort zurück und gilt als abgelegt.
+  if (!owner) return withdrawHeldShare("task_list", msg.listId, transportPeerId);
   if (!isSenderAccountProven(owner, transportPeerId)) return false; // nicht der Ersteller
   return applyRemoteListInviteRevoke(
     msg.listId,
@@ -1090,7 +1094,9 @@ export function handleTaskInviteRevoke(
     transportPeerId,
     msg.origin ?? 'deleted',
     Date.parse(msg.deletedAt) || Date.now(),
-  );
+  )
+    // 2076bf: no local task — the invitation may still wait in the consent queue.
+    || withdrawHeldShare("task", msg.taskId, transportPeerId);
 }
 
 export function handleTaskInviteDecline(

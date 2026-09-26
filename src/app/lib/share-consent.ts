@@ -168,6 +168,28 @@ export function pendingSharesFromPerson(personDeviceId: string): PendingShare[] 
     .sort((a, b) => a.receivedAt - b.receivedAt);
 }
 
+/**
+ * 2076bf: the sharer withdrew something that still waits here for „Annehmen" —
+ * a cancelled appointment, a withdrawn task or list whose invitation the consent
+ * gate held. Only the sharer's own account may withdraw it: the held entry's
+ * sender must be proven by the AUTHENTICATED line peer, never by a claimed id.
+ * The entry goes (it is not a decline — nothing was refused, so no note is kept),
+ * and `true` tells the caller the withdrawal is filed, so its receipt may go.
+ *
+ * Without this the withdrawal found no invitation, the receipt was held back for
+ * good, the sender showed „Absage in Zustellung" for the whole deadline — and the
+ * recipient could still accept the cancelled thing (measured at 2076bf).
+ */
+export function withdrawHeldShare(kind: ShareKind, objectId: string, transportPeerId: string | null): boolean {
+  if (!transportPeerId) return false;
+  const id = shareIdOf(kind, objectId);
+  const held = getPendingShare(id);
+  if (!held) return false;
+  if (!isSenderAccountProven(held.fromDeviceId, transportPeerId)) return false;
+  removePendingShare(id);
+  return true;
+}
+
 export function removePendingShare(id: string): void {
   const before = loadPendingShares();
   const after = before.filter((s) => s.id !== id);

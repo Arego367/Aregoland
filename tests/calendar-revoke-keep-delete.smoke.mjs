@@ -120,5 +120,34 @@ ok(tombstonedAt(POT_INVITATION, "E1") > 0, "Tombstone auf der Einladung gesetzt"
 addInvitation({ eventId: "E1", title: "Team-Meeting", date: "2026-06-05", startTime: "10:00", duration: "1h", organizerDeviceId: "A1", organizerName: "Alice" });
 ok(!inv(), "Ein nachzuegelnder Invite belebt die geloeschte Einladung nicht wieder");
 
+// ── 2076bf: die Absage einer Einladung, die noch auf „Annehmen" wartet ──────
+// Gemessen am Tester: die Einladung lag im Zustimmungs-Stapel (gehalten, nicht
+// in loadInvitations), die Absage fand nichts, ihre Quittung blieb für immer
+// aus — und Bob hätte den abgesagten Termin noch annehmen können. Der Lauf
+// beginnt genau dort: eine GEHALTENE Einladung, dann die Absage.
+{
+  const { gateIncomingShare, getPendingShare, shareIdOf } = await import("../src/app/lib/share-consent.ts");
+  const { handleTaskInviteRevoke, handleTaskListInviteRevoke } = await import("../src/app/lib/task-invitations.ts");
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: "B1", displayName: "Bob" }));
+  const halten = (kind, objectId) => gateIncomingShare({ kind, objectId, fromDeviceId: "A1", peerId: "A1", title: "X", payload: {} });
+  ok(halten("calendar", "E2") === "held", "Vorbedingung: die Einladung E2 liegt gehalten im Zustimmungs-Stapel, nicht bei den Einladungen");
+  ok(handleCalendarInviteCancel({ ...cancelDeleted, eventId: "E2" }, "X9") === false && !!getPendingShare(shareIdOf("calendar", "E2")),
+    "Gegenprobe: ein Fremder auf der Leitung zieht die gehaltene Einladung NICHT zurück");
+  ok(handleCalendarInviteCancel({ ...cancelDeleted, eventId: "E2" }, "A1") === true,
+    "die Absage des Organizers gilt als abgelegt — ihre Quittung darf gehen");
+  ok(!getPendingShare(shareIdOf("calendar", "E2")), "…und die gehaltene Einladung ist weg: Bob kann den abgesagten Termin nicht mehr annehmen");
+  ok(!loadInvitations().some((i) => i.eventId === "E2"), "…und sie steht auch nicht plötzlich als Einladung da");
+  ok(handleCalendarInviteCancel({ ...cancelDeleted, eventId: "E3" }, "A1") === false,
+    "Gegenprobe: zu einer Absage ohne jede Einladung bleibt es beim Zurückhalten");
+
+  ok(halten("task", "T2") === "held", "Vorbedingung: die Aufgaben-Einladung T2 liegt gehalten");
+  ok(handleTaskInviteRevoke({ _t: "task_invite_revoke", taskId: "T2", senderDeviceId: "A1", origin: "deleted", deletedAt: NEW }, "A1") === true
+    && !getPendingShare(shareIdOf("task", "T2")), "der Rückzug einer gehaltenen Aufgabe gilt als abgelegt, die Einladung ist weg");
+  ok(halten("task_list", "L2") === "held", "Vorbedingung: die Listen-Einladung L2 liegt gehalten");
+  ok(handleTaskListInviteRevoke({ _t: "task_list_invite_revoke", listId: "L2", senderDeviceId: "A1", origin: "deleted", deletedAt: NEW }, "A1") === true
+    && !getPendingShare(shareIdOf("task_list", "L2")), "der Rückzug einer gehaltenen Liste ebenso");
+}
+
 console.log(failed === 0 ? "\nAlle Pruefungen bestanden." : `\n${failed} Pruefung(en) fehlgeschlagen.`);
 process.exit(failed === 0 ? 0 : 1);

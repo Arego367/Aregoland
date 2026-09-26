@@ -47,6 +47,7 @@ import type {
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { answerSending, firstInvitationSending, invitationSending, noteSendingParked, readSending, withdrawalSending } from "@/app/lib/sending-ledger";
+import { withdrawHeldShare } from "@/app/lib/share-consent";
 
 const INVITATIONS_KEY = localKey("aregoland_calendar_invitations", { travels: "pot", pot: "cal_invitation" });
 
@@ -186,7 +187,9 @@ export function handleCalendarInviteCancel(
   transportPeerId: string | null,
 ): boolean {
   const inv = loadInvitations().find((i) => i.eventId === msg.eventId);
-  if (!inv) return false;
+  // 2076bf: no invitation here may mean it still waits in the consent queue for
+  // „Annehmen" — then the cancellation withdraws it there, and is filed.
+  if (!inv) return withdrawHeldShare("calendar", msg.eventId, transportPeerId);
   if (!isSenderAccountProven(inv.organizerDeviceId, transportPeerId)) return false;
   const at = (msg.deletedAt && Date.parse(msg.deletedAt)) || Date.now();
   return applyRemoteCalendarCancel(msg.eventId, msg.origin ?? "deleted", at);
