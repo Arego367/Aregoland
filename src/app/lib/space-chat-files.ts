@@ -806,6 +806,12 @@ export class SpaceFileTransport {
     }
     entry.lastChunkAt = Date.now();
     if (frame.idx >= entry.received) entry.received = frame.idx + 1;
+    const storedAfter = incomingNextIndex(entry.tid) ?? entry.received;
+    // Es ging voran: die Nachfrage-Versuche zählen je Stockung, nicht über die
+    // ganze Übertragung. Sonst risse eine lange Datei an der vierten kurzen
+    // Stockung irgendwo auf dem Weg, obwohl jede davon sich selbst erholt hat
+    // (2490d: unter Last riss so die erste Übertragung bei 341 von 406).
+    if (storedAfter > storedBefore) entry.tries = 0;
     // An der Teil-Grenze noch einmal hinsehen: der Nutzer kann sein Limit
     // mitten in der Übertragung heruntersetzen. Dann ist sie ab sofort
     // unmöglich und muss anhalten, statt weiter Platz zu fressen, den der
@@ -816,7 +822,6 @@ export class SpaceFileTransport {
     // Reihenfolge), dann sprang `received` über die Grenze, ohne je genau auf
     // ihr zu stehen, und die Prüfung fiel aus. Wer die Grenze überschreitet,
     // hat den Teil auch abgelegt (`appendIncomingChunk` wartet darauf).
-    const storedAfter = incomingNextIndex(entry.tid) ?? entry.received;
     if (Math.floor(storedAfter / PART_CHUNKS) > Math.floor(storedBefore / PART_CHUNKS)) {
       const nowBlocked = storageFitBlocker(entry.fileSize);
       if (nowBlocked) {
