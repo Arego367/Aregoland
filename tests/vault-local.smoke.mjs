@@ -274,6 +274,8 @@ const LONE = 'MARKER-LONE\uD800end';
     const steps = [];
     const scope = {
       demoRequested: false,
+      // 1902z: one running app per profile — claimed before anything touches storage.
+      claimAppInstance: async () => { steps.push('claim'); },
       restoreLocalStorageIfWiped: async () => { steps.push('restore-local'); },
       openDeviceVault: async () => { steps.push('vault'); return vaultResult; },
       restoreIdbIfWiped: async () => { steps.push('restore-idb'); },
@@ -287,8 +289,8 @@ const LONE = 'MARKER-LONE\uD800end';
     return steps;
   };
   const opened = await bootRun({ state: 'open' });
-  ok(opened.join(' > ') === 'restore-local > vault > restore-idb > load ./main-app',
-    `10a boot order: mirror restore → vault → IndexedDB restore → app (${opened.join(' > ')})`);
+  ok(opened.join(' > ') === 'claim > restore-local > vault > restore-idb > load ./main-app',
+    `10a boot order: app lock (1902z) → mirror restore → vault → IndexedDB restore → app (${opened.join(' > ')})`);
   const failed = await bootRun({ state: 'failed', reason: 'header_tampered' });
   ok(failed.includes('failure header_tampered'),
     `10b counter-probe: a failed vault reaches showVaultFailure with its reason (${failed.join(' > ')})`);
