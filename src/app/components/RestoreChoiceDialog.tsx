@@ -15,7 +15,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
-import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
+import { useLineElsewhere } from "@/app/hooks/use-line-elsewhere";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import i18nInstance from "@/i18n/i18n";
 import {
@@ -101,7 +102,11 @@ function unnamedDeviceLabel(): string {
 
 export default function RestoreChoiceDialog(): JSX.Element | null {
   const { t, i18n } = useTranslation();
-  const latchReason = listenLatchReasonKeys(useListenLatchFailure());
+  // 1902r: auch ein anderes Fenster, das die Leitung hält, lässt kein Gerät
+  // antworten — der Hook sorgt dafür, dass der Grund mit dem Zustand wechselt.
+  const listenFailure = useListenLatchFailure();
+  useLineElsewhere();
+  const latchReason = lineDownReasonKeys(listenFailure);
   const [open, setOpen] = useState(() => isRestoreQuestionOpen());
   const [summaries, setSummaries] = useState<RestoreGroupSummary[]>(
     // 1187: Gerät ohne Namen bekommt „Gerät" — nie den Anfang seiner Kennung.

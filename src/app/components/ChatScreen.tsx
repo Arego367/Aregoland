@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Su
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History, RotateCw, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
-import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { ShieldedContext } from "@/app/components/ui/overlay";
@@ -1659,9 +1659,15 @@ export default function ChatScreen({
    * Start: dort geht die Leitung gleich auf, und der Anruf wartet wie bisher.
    * Gefragt wird beim Tippen und bei jedem Warte-Schritt; der Text ist der des
    * Hinweises (A22), nicht „Gegenseite nicht erreicht".
+   *
+   * 1902r: Derselbe Fall, wenn ein ANDERES Fenster dieses Geräts die Leitung
+   * hält (`lineDownReasonKeys`). Gemessen: das zurückgetretene Fenster weckte
+   * die Gegenseite für einen Anruf, der nie kommen konnte, und sagte nach 20 s
+   * „versuch es gleich noch einmal" — kein Versuch hilft, nur „Hier verwenden".
+   * Weil die Frage VOR dem Wecken steht, weckt es jetzt niemanden.
    */
   const listenDownReason = useCallback((): string | null => {
-    const keys = listenLatchReasonKeys();
+    const keys = lineDownReasonKeys();
     return keys ? t(keys.desc) : null;
   }, [t]);
 
@@ -2711,6 +2717,16 @@ export default function ChatScreen({
             sitzt, und bleibt bis zum nächsten Versuch stehen (0.1.56). */}
         {/* Immer gerendert, nur der Satz ist bedingt: sonst bliebe die Absage stumm (0.1.64). */}
         <InlineError className="mb-2">{callError}</InlineError>
+        {/* 1902r: Hält ein anderes Fenster die Leitung, steht der Weg hinaus
+            gleich an der Absage — derselbe Text und derselbe Weg wie im Hinweis
+            der Banner-Zeile (A22). */}
+        {callError !== null && callError === t('settings.lineElsewhereDesc') && (
+          <div className="mb-2">
+            <Button size="sm" variant="secondary" onClick={() => { requestLineHere(); setCallError(null); }}>
+              {t('settings.lineElsewhereAction')}
+            </Button>
+          </div>
+        )}
 
         {/* Voller Speicher — der Zustand gilt für DIESEN Verlauf und bleibt
             sichtbar, statt als Einblendung vorbeizuziehen. */}

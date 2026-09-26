@@ -1,14 +1,10 @@
-import { useEffect, useState } from "react";
 import { AppWindow } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import { BannerEntry } from "./BannerRow";
 import LiveRegion from "./LiveRegion";
-import {
-  SIGNALING_LINE_EVENT,
-  isLineElsewhere,
-  requestLineHere,
-} from "@/app/lib/signaling-line-state";
+import { requestLineHere } from "@/app/lib/signaling-line-state";
+import { useLineElsewhere } from "@/app/hooks/use-line-elsewhere";
 
 /**
  * „Aregoland ist in einem anderen Fenster offen" (Aufgabe 1902, P14/P16).
@@ -29,14 +25,7 @@ import {
  */
 export default function LineElsewhereBanner() {
   const { t } = useTranslation();
-  const [elsewhere, setElsewhere] = useState(() => isLineElsewhere());
-
-  useEffect(() => {
-    const handler = () => setElsewhere(isLineElsewhere());
-    window.addEventListener(SIGNALING_LINE_EVENT, handler);
-    handler();
-    return () => window.removeEventListener(SIGNALING_LINE_EVENT, handler);
-  }, []);
+  const elsewhere = useLineElsewhere();
 
   return (
     <LiveRegion tone="polite">

@@ -264,8 +264,13 @@ const ok = (bedingung, text) => {
 
   // 1:1 — at the tap, and at every step of the wait.
   const chat = code(lies('src/app/components/ChatScreen.tsx'));
-  warnPoint(/const listenDownReason = useCallback\(\(\): string \| null => \{\s*const keys = listenLatchReasonKeys\(\);/.test(chat),
-    'ChatScreen.tsx: listenDownReason() no longer asks listenLatchReasonKeys()');
+  // 1902r: the question is `lineDownReasonKeys()` — the latch FIRST, then the
+  // line held by another tab of this device (signaling-line-state.ts).
+  const lineState = code(lies('src/app/lib/signaling-line-state.ts'));
+  warnPoint(/export function lineDownReasonKeys\([\s\S]*?\{\s*const latch = listenLatchReasonKeys\(failure\);\s*if \(latch\) return/.test(lineState),
+    'signaling-line-state.ts: lineDownReasonKeys() no longer asks the latch first');
+  warnPoint(/const listenDownReason = useCallback\(\(\): string \| null => \{\s*const keys = lineDownReasonKeys\(\);/.test(chat),
+    'ChatScreen.tsx: listenDownReason() no longer asks lineDownReasonKeys()');
   before('src/app/components/ChatScreen.tsx', /listenDownReason\(\)/, 'setOutgoingDialing(true)', 'the 1:1 call');
   const flush = body(chat, 'const tryFlushPendingCall = useCallback(');
   warnPoint(/listenDownReason\(\)[\s\S]*endOutgoingDialing\(true\)[\s\S]*startCall\(/.test(flush),
@@ -283,7 +288,7 @@ const ok = (bedingung, text) => {
 
   // Group — one start, one join; callers only show what comes back.
   const app = code(lies('src/app/App.tsx'));
-  warnPoint(/function groupCallRefusal\(\): string \| null \{[\s\S]*?listenLatchReasonKeys\(\)/.test(app),
+  warnPoint(/function groupCallRefusal\(\): string \| null \{[\s\S]*?lineDownReasonKeys\(\)/.test(app),
     'App.tsx: groupCallRefusal() no longer asks the latch');
   before('src/app/App.tsx', /groupCallRefusal\(\)/, 'openDirectFanout("group-call"', 'the group call ring');
   const begin = body(app, 'const beginGroupCall = useCallback(');

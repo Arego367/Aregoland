@@ -73,6 +73,7 @@ import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
+import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
 import GuardianCertBanner from "@/app/components/GuardianCertBanner";
 import GuardianSettingTooOldBanner from "@/app/components/GuardianSettingTooOldBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
@@ -280,7 +281,9 @@ const NATIVE_ACCEPT_RETRY_MS = 10_000;
  */
 function groupCallRefusal(): string | null {
   if (areChildCallsBlocked()) return i18n.t("groupCall.callsDisabled");
-  const latch = listenLatchReasonKeys();
+  // 1902r: auch wenn ein anderes Fenster dieses Geräts die Leitung hält —
+  // Klingeln und Anruf-Schlüssel reisen über sie (A22: Text des Hinweises).
+  const latch = lineDownReasonKeys();
   return latch ? i18n.t(latch.desc) : null;
 }
 

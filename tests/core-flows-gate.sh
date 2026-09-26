@@ -16258,6 +16258,12 @@ PLAYWRIGHT_TESTS=(
   #       ein Tab haelt die Leitung, „Hier verwenden" holt sie, kein
   #       Zurueckstehlen; eine behauptete Kennung ohne Schluessel verdraengt nicht.
   tests/paar-raum-platz.spec.ts
+  # 1902r — der zurueckgetretene Tab am Anruf-Knopf (Card 4.123). Echte App,
+  #       zwei Tabs in einem Kontext: der Anruf im zurueckgetretenen Tab weckt
+  #       niemanden (`/push/call`/`/push/wakeup` gezaehlt), nennt binnen 3 s den
+  #       Grund des Hinweises statt „versuch es gleich noch einmal" und bietet
+  #       „Hier verwenden" an der Absage an; der Knopf holt die Leitung herueber.
+  tests/line-elsewhere-call.spec.ts
   # 1951 — die Oberflaeche der Geraetefreigabe beim Kind unter 12. Die Server-
   #       Haelfte haengt im Glob (`child-device-hold.smoke.mjs`), der Sender in
   #       `device-hold-sender.smoke.mjs`; diese Haelfte faellt sonst still: das

@@ -98,7 +98,7 @@ import {
 // Wolke-Wurzel. Beide Stellen wurden aus den Wolke-Einstellungen hierher verlegt.
 import CloudDeviceBackupTab from '@/app/components/settings/CloudDeviceBackupTab';
 import AddNestCard from '@/app/components/settings/AddNestCard';
-import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
+import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
 
 interface CloudScreenProps {
   onBack: () => void;
@@ -650,7 +650,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       // 1227c/373: PC-Wolke offline → ehrliche Meldung, KEIN Server-Puffer.
       // Der Nutzer wiederholt den Upload selbst, sobald der PC erreichbar ist.
       if (err instanceof DesktopCloudOfflineError) {
-        setError(t(listenLatchReasonKeys()?.desc ?? 'cloud.desktopOffline'));
+        setError(t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline'));
       } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
         // 451y: Ordner ohne eigenen Speicher-Anbieter — kein Aregoland-Default
         // mehr. Klar sagen, dass der Nutzer zuerst seinen eigenen Speicher
@@ -707,7 +707,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         );
       } catch (relayErr) {
         throw new Error(relayErr instanceof DesktopCloudOfflineError
-          ? t(listenLatchReasonKeys()?.desc ?? 'cloud.desktopOffline')
+          ? t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline')
           : t('cloud.desktopReadFailed'));
       }
     }
@@ -913,7 +913,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       await reload();
     } catch (err) {
       if (err instanceof DesktopCloudOfflineError) {
-        setVersionsError(t(listenLatchReasonKeys()?.desc ?? 'cloud.desktopOffline'));
+        setVersionsError(t(lineDownReasonKeys()?.desc ?? 'cloud.desktopOffline'));
       } else if (err instanceof Error && err.message.includes('adapter_unavailable')) {
         // 451y: Ordner ohne eigenen Speicher-Anbieter (z.B. Anbieter wurde
         // nachträglich entfernt). Klarer Hinweis statt rohem Server-Fehler.

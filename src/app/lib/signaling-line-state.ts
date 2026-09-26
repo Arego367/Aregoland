@@ -20,6 +20,8 @@
  * mit ihm.
  */
 
+import { listenLatchFailure, listenLatchReasonKeys, type ListenLatchFailure } from "@/app/lib/listen-latch";
+
 /** Feuert, wenn dieses Fenster die Leitung bekommt oder abgibt. */
 export const SIGNALING_LINE_EVENT = "aregoland-signaling-line-changed";
 
@@ -43,4 +45,27 @@ export function isLineElsewhere(): boolean {
 /** Die Leitung in dieses Fenster holen (Knopf im Hinweis). */
 export function requestLineHere(): void {
   try { window.dispatchEvent(new Event(SIGNALING_LINE_TAKEOVER_EVENT)); } catch { /* SSR/Tests */ }
+}
+
+/**
+ * Warum die gemeinsame Leitung in DIESEM Fenster nicht trägt — oder `null`
+ * (1902r). Zwei Gründe, und sie haben dieselbe Gestalt: der Empfang ist beim
+ * Start ausgefallen (`listen-latch.ts`, 1966z), oder ein anderes Fenster
+ * desselben Geräts hält die Leitung. Wer über die Leitung etwas tut (Anruf,
+ * Gruppen-Anruf, eigene Geräte fragen), fragt HIER, nicht nur nach dem ersten
+ * Grund — sonst sagt das zurückgetretene Fenster „die Gegenseite ist nicht
+ * erreichbar, versuch es gleich noch einmal", und kein zweiter Versuch hilft
+ * (**P14**, **P16**). Die Texte sind die der beiden Hinweise (A22).
+ *
+ * `takeover`: der Weg hinaus ist „Hier verwenden" ({@link requestLineHere}).
+ */
+export function lineDownReasonKeys(
+  failure: ListenLatchFailure | null = listenLatchFailure(),
+): { title: string; desc: string; takeover: boolean } | null {
+  const latch = listenLatchReasonKeys(failure);
+  if (latch) return { ...latch, takeover: false };
+  if (elsewhere) {
+    return { title: "settings.lineElsewhereTitle", desc: "settings.lineElsewhereDesc", takeover: true };
+  }
+  return null;
 }

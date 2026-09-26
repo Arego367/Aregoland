@@ -44,6 +44,7 @@ import {
   type CloudIndexFolderRecord,
 } from '@/app/lib/cloud-index-sync';
 import { listenLatchFailure } from "@/app/lib/listen-latch";
+import { isLineElsewhere } from "@/app/lib/signaling-line-state";
 
 /** Der eine Anbieter, um den es hier geht. */
 const DESKTOP_PROVIDER = 'aregoland-desktop';
@@ -311,7 +312,8 @@ function askOwnDevices(
   // eigenes Gerät — die Leitung geht nicht auf. Nicht acht Sekunden auf eine
   // Zusage warten, die nicht kommen kann; der Aufrufer nennt den Grund des
   // Hinweises statt „PC-Wolke offline".
-  if (listenLatchFailure()) return Promise.reject(new DesktopCloudOfflineError());
+  // 1902r: ebenso, wenn ein anderes Fenster dieses Geräts die Leitung hält.
+  if (listenLatchFailure() || isLineElsewhere()) return Promise.reject(new DesktopCloudOfflineError());
   return new Promise<string>((resolve, reject) => {
     let decided = false;
     const timer = setTimeout(() => {
