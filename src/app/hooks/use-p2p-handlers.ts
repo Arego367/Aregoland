@@ -79,6 +79,7 @@ import { checkStalledOutboxAccounts } from "@/app/lib/outbox-stall-check";
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import {
   addInvitation,
+  answerInvitation,
   loadInvitations,
   updateRsvp,
   handleCalendarInviteCancel,
@@ -2016,8 +2017,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
       // Ein Termin vom eigenen Verwalter geht als zugesagt rein — nur wenn noch offen,
       // damit reconcile/Geräte-Sync eine schon getroffene Ab-/Zusage nicht überschreibt.
+      // 1988h: the acceptance also goes to the guardian (the organizer), the same
+      // parked way as a tapped answer — else the guardian saw „Ausstehend" forever
+      // while the child's calendar said „zugesagt" (**P16**). The `pending` guard
+      // keeps a re-sent invitation from sending a second answer.
       if (rec.myStatus === 'pending' && isSenderMyGuardian(invite.organizerDeviceId, peerId)) {
-        updateRsvp(invite.eventId, 'accepted');
+        answerInvitation(invite.eventId, 'accepted');
       }
       // 1844: `addInvitation` legt ab — ausser gegen eine Lösch-Notiz
       // (Tombstone): dann hat dieser Mensch die Einladung weggeworfen, und ein

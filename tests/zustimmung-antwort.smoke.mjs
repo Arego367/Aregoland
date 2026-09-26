@@ -26,6 +26,8 @@
 //   M3 the `pending` guard in onAccept removed          -> RED A3
 //   M4 `handler?.onAccept?.(…)` moved into reconcile    -> RED A4
 //   M5 `.replace("invite-", "")` dropped in the conflict decline -> RED B1
+//   M6 guardian auto-accept back to `updateRsvp` (use-p2p-handlers) -> RED C
+//   M7 its `rec.myStatus === 'pending'` guard removed   -> RED C (second send)
 //
 // Runs as:  npx tsx tests/zustimmung-antwort.smoke.mjs
 import { cut, drive, spy, settle, importsFor } from "./harness/source-reader.mjs";
@@ -178,6 +180,70 @@ fresh();
      "B2 …and the decline goes to the invitee");
   ok(answers().length === 0 && loadCalendarPending(deriveRoomId(ICH, BEA)).filter((o) => o.kind === "rsvp").length === 0,
      "B2 …and no answer is parked");
+}
+
+// ── C: an invitation from the own guardian is accepted AND answered (1988h) ──
+// Driven: the real `manager.onCalendarInvite` callback, cut out of the hook,
+// with the real gate, the real guardian check and the real store behind it.
+// The answer the child's device parks is then filed on the guardian's side by
+// the real `applyReceivedRsvp` — the guardian's view is what is measured.
+{
+  const HOOK = "src/app/hooks/use-p2p-handlers.ts";
+  const handler = cut(HOOK, { callArg: "manager.onCalendarInvite" });
+  ok(!!handler.node, "precondition: the invitation handler is there");
+  const real = await importsFor(HOOK, [
+    "gateIncomingShare", "addInvitation", "loadInvitations", "answerInvitation", "updateRsvp",
+    "isSenderMyGuardian", "getPeerIdFromRoomId", "loadIdentity", "FILED", "neverFiled",
+  ]);
+  const hlog = [];
+  const run = drive(handler.text, {
+    ...real,
+    decideNotif: () => ({ show: false }),
+    setToast: () => {},
+  }, { log: hlog, name: HOOK });
+  const { applyReceivedRsvp, CALENDAR_EVENTS_KEY, loadCalendarEvents } = await import("../src/app/lib/calendar-events-store.ts");
+  const sends = () => log.filter((e) => e.call && e.name === "manager.sendCalendarRsvp").length;
+  const wire = { ...invite("ev-7"), eventId: "ev-7" };
+
+  fresh();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ICH, keyType: "jwk", displayName: "Kind", is_child: true, guardians: [ORGA] }));
+  localStorage.setItem("aregoland_guardian_anchors", JSON.stringify([{ id: ORGA, updatedAt: "2026-01-01T00:00:00Z" }]));
+  const verdict = run.value(ROOM, wire);
+  await settle();
+  const a = answers();
+  ok(verdict?.filed === "yes" || verdict === real.FILED, `C the guardian's invitation is filed (${JSON.stringify(verdict)})`);
+  ok(statusOf("ev-7") === "accepted", `C …and stands as accepted on the child's device (${statusOf("ev-7")})`);
+  ok(a.length === 1 && a[0].eventId === "ev-7" && a[0].rsvp.status === "accepted",
+     `C …and the acceptance lies in the queue toward the guardian (${a.length})`);
+  ok(!!readSending(answerSending("ev-7"))?.parked?.[ORGA], "C …and the answer line knows the guardian (Card 0.89)");
+  ok(sends() === 1, `C …and it is sent once (${sends()})`);
+
+  // Re-send of the same invitation: the pending guard holds — no second answer.
+  run.value(ROOM, wire);
+  await settle();
+  ok(sends() === 1, `C a re-sent invitation sends no second answer (${sends()} sends)`);
+  ok(answers().length === 1, "C …and the queue still holds exactly one answer");
+
+  // The guardian's side: the answer the child parked, filed by the real store.
+  const rsvp = a[0]?.rsvp;
+  store.clear();
+  localStorage.setItem("aregoland_identity", JSON.stringify({ deviceId: ORGA, keyType: "jwk" }));
+  localStorage.setItem(CALENDAR_EVENTS_KEY, JSON.stringify([{
+    id: "ev-7", title: "Zahnarzt", date: "2026-10-10", startTime: "09:00", duration: "1h",
+    reminders: [], organizerDeviceId: ORGA, updatedAt: "2026-01-01T00:00:00.000Z",
+    invitees: [{ deviceId: ICH, displayName: "Kind", status: "pending" }],
+  }]));
+  const filed = rsvp ? applyReceivedRsvp(rsvp, ICH) : null;
+  const seen = loadCalendarEvents()[0]?.invitees?.find((i) => i.deviceId === ICH)?.status;
+  ok(filed?.filed === "yes" && seen === "accepted", `C the guardian's view shows the child as accepted (${filed?.filed}, ${seen})`);
+
+  // Counter-probe: an invitation from a contact who is no guardian is held, answers nothing.
+  fresh();
+  const before = sends();
+  const held = run.value(deriveRoomId(ICH, BEA), { ...invite("ev-8"), organizerDeviceId: BEA });
+  await settle();
+  ok(loadPendingShares().some((p) => p.objectId === "ev-8") && answers().length === 0 && sends() === before,
+     `C counter-probe: a non-guardian's invitation is held and answers nothing (${JSON.stringify(held)})`);
 }
 
 console.log(failed === 0 ? "\nAlle Pruefungen gruen" : `\n${failed} Fehler`);

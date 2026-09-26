@@ -8633,7 +8633,10 @@ SMOKE_TESTS=(
   #   `handler.onAccept?.(s.payload)` added to reconcilePendingShares -> A4 "a
   #   reconcile parks no answer"; src/app/lib/calendar-conflict-actions.ts:
   #   `.replace("invite-", "")` dropped -> B1 "the answer order carries the
-  #   bare eventId".
+  #   bare eventId". 1988h: src/app/hooks/use-p2p-handlers.ts guardian
+  #   auto-accept back to `updateRsvp` -> C "the acceptance lies in the queue
+  #   toward the guardian"; its `rec.myStatus === 'pending'` guard removed ->
+  #   C "a re-sent invitation sends no second answer".
   tests/zustimmung-antwort.smoke.mjs
   # THE APPOINTMENT INVITES THE PERSON (1645k — P16, S13). The picker shows
   #        one row per proven person, and delivery reaches that person's proven
