@@ -37,10 +37,12 @@
  * app. If those change, change them here too — `kreis-haltbarkeit.smoke.mjs`
  * holds that the callers pass `acknowledges` and `unpark`.
  *
- * Also stubbed: the receiver's circle handler answers „filed". Whether the
- * real handler files a circle packet (member check, history write) is not
- * measured here; what is measured is that a filed circle packet makes its way
- * back as `msg_ack` and clears the sender's entry.
+ * Also stubbed: the receiver's handlers. The circle-text stand-in files into
+ * the real history (since 2013 only the history's `yes` carries a receipt);
+ * the area, moment and timeline stand-ins answer „filed". Whether the REAL
+ * handlers file (member check, history write, full storage) is measured by
+ * `kreis-echte-handler-wire.spec.ts`; what is measured here is that a filed
+ * circle packet makes its way back and clears the sender's entry.
  *
  * Harness from `tests/kreis-abschuss-wire.spec.ts` (own DB, WS shim, STUN
  * only); the port is ALLOCATED (`signaling-server/test-port.mjs`).

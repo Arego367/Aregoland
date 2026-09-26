@@ -67,6 +67,7 @@
     "test:group-invite-wire": "playwright test tests/group-invite-wire.spec.ts",
     "test:kreis-abschuss-wire": "playwright test tests/kreis-abschuss-wire.spec.ts",
     "test:kreis-quittung-wire": "playwright test tests/kreis-quittung-wire.spec.ts",
+    "test:kreis-echte-handler-wire": "playwright test tests/kreis-echte-handler-wire.spec.ts",
     "test:group-remove-kreis": "playwright test tests/group-remove-kreis.spec.ts",
     "test:group-sender-name": "tsx tests/group-sender-name.smoke.mjs",
     "test:pinboard": "tsx tests/pinboard.smoke.mjs",
