@@ -43,9 +43,16 @@
  * `use-calendar-sync-outbox.ts`, and the lines of `onDeliveryAck`/`onPacketAck`
  * that clear its queues are copied from `use-p2p-handlers.ts`.
  *
- * Measured 2026-09-26: 4/4 green. Mutant `historyWrite('unsaved', capped)` in `chats.ts`
- * (the store claiming the unsaved write): the storage-full test goes red with
- * the 1976b picture — unsaved, yes, 1 receipt, queue empty, history 0.
+ * And the PAIR family (2013o, from the tester's probe 2013q): real handlers on
+ * both sides, pair text via `fanOutText`, filed / duplicate / not filed (the
+ * full store) with the app's own resend, and the counter-check — the pre-2013
+ * wiring (`{ filed: 'yes' }` behind the registration) must receipt with nothing
+ * stored.
+ *
+ * Measured 2026-09-26: 5/5 green (3.5 min). Mutant `historyWrite(roomId,
+ * 'unsaved', capped)` in `chats.ts` (the store claiming the unsaved write): the
+ * circle storage-full test and the pair not-filed layer both go red with the
+ * 1976b picture — unsaved, yes, 1 receipt, queue empty, history 0.
  *
  * ON DEMAND, not in the gate.  Runs as:  npm run test:kreis-echte-handler-wire
  */
@@ -578,5 +585,177 @@ test('2013b Speicher voll (1976b): kein Speichern, keine Quittung, der Eintrag b
   expect(r.quittungen).toBe(1);
   expect(r.liegt).toBe(false);
   expect(await imVerlauf(b, gid, 'txt-voll')).toBe(1);
+  await schliesse(a, b);
+});
+
+// ── Pair text (2013o) ───────────────────────────────────────────────────────
+//
+// The pair family, built from the tester's probe (2013q). Different from the
+// circle runs above: the SENDER runs the real handlers too, so its queue is
+// cleared by the real `onDeliveryAck` and resent by the real `flushPending`
+// (triggered by its own `online` event) — not by a second hand-made send.
+//
+// Traps, measured by the tester: the receiver needs a persisted chat for the
+// pair room, or `onMessage` takes the unknown-sender route; the pair verdict is
+// recorded at `messageCb` (the field `settleStoredReceipt` already wraps),
+// installed after mounting; `fanOutText` reports `pendingDeviceIds` 0 on this
+// route even though the entry is parked — the queue is read, not the return.
+//
+// The not-filed layer of the pair branch is the full store: over the wire
+// there is no other way for a known contact's text not to be filed.
+
+async function aufbauPaar(browser: Browser, tag: string) {
+  const a = await createGeraet(browser, `A-${tag}`);
+  const b = await createGeraet(browser, `B-${tag}`);
+  const raum = await a.page.evaluate(async ({ me, other }) => {
+    const { deriveRoomId } = await import('/src/app/auth/share.ts');
+    return deriveRoomId(me, other);
+  }, { me: a.deviceId, other: b.deviceId });
+  for (const [g, o] of [[b, a], [a, b]] as const) {
+    await starteLeitung(g, { deviceId: o.deviceId, room: raum });
+    await g.page.evaluate(async ({ raum, peer }) => {
+      const { savePersistedChat } = await import('/src/app/lib/chats.ts');
+      savePersistedChat({ id: peer, name: 'Peer', avatarUrl: '', isGroup: false, lastMessage: '', time: '', sortKey: Date.now(), unreadCount: 0, roomId: raum });
+    }, { raum, peer: o.deviceId });
+  }
+  await empfaengerMitEchtenHandlern(b);
+  await b.page.evaluate(() => {
+    const w = window as any;
+    w.__zeichnePaarUrteileAuf = () => {
+      const p2p = w.__p2p;
+      const echt = p2p.messageCb;
+      p2p.messageCb = (rid: string, x: any) => {
+        const r = echt(rid, x);
+        Promise.resolve(r).then(
+          (v: any) => w.__urteile.push({ pfad: 'messageCb', id: x?.senderMsgId, filed: v?.filed ?? 'none', why: v?.why }),
+          () => w.__urteile.push({ pfad: 'messageCb', id: x?.senderMsgId, filed: 'threw' }),
+        );
+        return r;
+      };
+    };
+    w.__zeichnePaarUrteileAuf();
+  });
+  const okA = await a.page.evaluate(async () => {
+    const M = await import('/tests/kreis-echte-handler.mount.ts');
+    return M.mountRealHandlers((window as any).__p2p);
+  });
+  expect(okA, 'die echten Handler stehen auch beim Absender (echtes onDeliveryAck, echtes Nachsenden)').toBe(true);
+  for (const g of [b, a]) await g.page.evaluate(() => (window as any).__p2p.connect((window as any).__raum));
+  expect(await warteSignal(a.page, 60_000), 'die Leitung steht geprueft (Signal)').toBe(true);
+  await expect.poll(() => a.page.evaluate(() => (window as any).__p2p.peerSupportsDelivery((window as any).__raum)),
+    { timeout: 30_000, message: 'die Vorstellung der Gegenseite ist angekommen' }).toBe(true);
+  return { a, b, raum };
+}
+
+/** Pair text through the app's own fan-out (`message-fanout.ts`). */
+async function sendePaar(a: Geraet, peer: string, msgId: string, text: string) {
+  return a.page.evaluate(async ({ peer, msgId, text }) => {
+    const { fanOutText } = await import('/src/app/lib/message-fanout.ts');
+    const { getSigningKey } = await import('/src/app/auth/identity.ts');
+    const me = JSON.parse(localStorage.getItem('aregoland_identity')!);
+    const out = await fanOutText((window as any).__p2p, me.deviceId, peer, text, msgId,
+      { deviceId: me.deviceId, publicKeyJwk: me.publicKeyJwk, signingKey: getSigningKey(me) });
+    return { delivered: out.delivered };
+  }, { peer, msgId, text });
+}
+
+/** Fill the receiver's storage with the real API until 64 bytes no longer fit. */
+const fuelle = (b: Geraet) => b.page.evaluate(() => {
+  let n = 0;
+  for (let size = 1 << 20; size >= 64; size >>= 1) {
+    const s = 'x'.repeat(size);
+    for (;;) { try { localStorage.setItem(`__f_${n}`, s); n++; } catch { break; } }
+  }
+  let passt = true;
+  try { localStorage.setItem('__p', 'x'.repeat(64)); localStorage.removeItem('__p'); } catch { passt = false; }
+  return { n, passt };
+});
+const leere = (b: Geraet, n: number) => b.page.evaluate((n) => { for (let i = 0; i < n; i++) localStorage.removeItem(`__f_${i}`); }, n);
+const quittFuer = (b: Geraet, id: string) =>
+  b.page.evaluate((id) => (window as any).__quittungen.filter((q: any) => q.ids.includes(id)).length, id) as Promise<number>;
+
+/** Send, wait for the verdict, wait out the receipt window, read both sides. */
+async function paarLage(b: Geraet, a: Geraet, raum: string, id: string, text: string) {
+  const urteileVorher = (await urteile(b, id)).length;
+  const quittVorher = await quittFuer(b, id);
+  const out = await sendePaar(a, b.deviceId, id, text);
+  expect(out.delivered, `${id}: die Leitung hat es genommen`).toBe(true);
+  await expect.poll(async () => (await urteile(b, id)).length,
+    { timeout: 15_000, message: `${id}: der Empfangs-Handler hat geurteilt (es kam an)` }).toBeGreaterThan(urteileVorher);
+  const urteil = (await urteile(b, id))[urteileVorher];
+  await sleep(QUITTUNGS_FENSTER);
+  return {
+    urteil,
+    quittungen: (await quittFuer(b, id)) - quittVorher,
+    liegt: await liegtText(a, raum, id),
+    verlauf: await imVerlauf(b, raum, id),
+  };
+}
+
+test('2013o Paar-Text, echte Handler auf beiden Seiten: abgelegt / Doppel / nicht abgelegt (Speicher voll) mit echtem Nachsenden — und die Attrappe macht die Lage rot', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const { a, b, raum } = await aufbauPaar(browser, 'paar');
+
+  // 1. filed
+  const l1 = await paarLage(b, a, raum, 'paar-1', 'Hallo mit Platz');
+  log(`Paar Lage 1: Urteil=${l1.urteil.filed} Quittungen=${l1.quittungen} liegt=${l1.liegt} Verlauf=${l1.verlauf}`);
+  expect(l1.urteil.filed).toBe('yes');
+  expect(l1.quittungen).toBe(1);
+  expect(l1.liegt, 'die Quittung hat den Eintrag geraeumt').toBe(false);
+  expect(l1.verlauf).toBe(1);
+
+  // 2. duplicate — the same msgId again
+  const l2 = await paarLage(b, a, raum, 'paar-1', 'Hallo mit Platz');
+  log(`Paar Lage 2 (Doppel): Urteil=${l2.urteil.filed} Quittungen=${l2.quittungen} liegt=${l2.liegt} Verlauf=${l2.verlauf}`);
+  expect(l2.urteil.filed).toBe('yes');
+  expect(l2.quittungen).toBe(1);
+  expect(l2.liegt).toBe(false);
+  expect(l2.verlauf, 'nichts doppelt abgelegt').toBe(1);
+
+  // 3. not filed — storage full (1976b, now for the pair family)
+  const f = await fuelle(b);
+  expect(f.passt, 'weniger als 64 Bytes frei').toBe(false);
+  const l3 = await paarLage(b, a, raum, 'paar-voll', 'z'.repeat(20_000));
+  const notiz = await b.page.evaluate(async (r) => (await import('/src/app/lib/chat-storage-state.ts')).loadChatStorageState(r), raum);
+  log(`Paar Lage 3 (voll): Notiz=${notiz} Urteil=${l3.urteil.filed} Quittungen=${l3.quittungen} liegt=${l3.liegt} Verlauf=${l3.verlauf}`);
+  expect(notiz).toBe('unsaved');
+  expect(l3.urteil.filed, `nicht abgelegt (${l3.urteil.why ?? ''})`).toBe('not-yet');
+  expect(l3.quittungen, 'keine Quittung').toBe(0);
+  expect(l3.liegt, 'der Absender behaelt sie').toBe(true);
+  expect(l3.verlauf).toBe(0);
+
+  // Room again — the app's own resend (the sender's flushAllPending on 'online').
+  // Looped: the first flush can land before the storage is freed.
+  await leere(b, f.n);
+  let nach = { quittungen: 0, liegt: true, verlauf: 0 };
+  for (let i = 0; i < 12; i++) {
+    await a.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await sleep(5_000);
+    nach = { quittungen: await quittFuer(b, 'paar-voll'), liegt: await liegtText(a, raum, 'paar-voll'), verlauf: await imVerlauf(b, raum, 'paar-voll') };
+    if (!nach.liegt && nach.verlauf === 1) break;
+  }
+  log(`Paar nach Freigabe (echtes Nachsenden): Quittungen=${nach.quittungen} liegt=${nach.liegt} Verlauf=${nach.verlauf}`);
+  expect(nach.verlauf, 'das Nachsenden hat sie abgelegt').toBe(1);
+  expect(nach.quittungen, 'und genau dafuer quittiert').toBe(1);
+  expect(nach.liegt, 'der Eintrag ist geraeumt').toBe(false);
+
+  // Counter-check at the instrument: storage full again, and behind the
+  // registration the pre-2013 wiring — a verdict nobody derived from the store
+  // (`{ filed: 'yes' }` straight into the manager's `messageCb` field). It MUST
+  // receipt and empty the queue with nothing stored: the 1976b picture, which is
+  // exactly what would turn layer 3 red.
+  const f2 = await fuelle(b);
+  expect(f2.passt).toBe(false);
+  await b.page.evaluate(() => {
+    const w = window as any;
+    w.__p2p.messageCb = async () => ({ filed: 'yes' });
+    w.__zeichnePaarUrteileAuf();
+  });
+  const g = await paarLage(b, a, raum, 'paar-attrappe', 'z'.repeat(20_000));
+  await leere(b, f2.n);
+  log(`Paar GEGENPROBE Attrappe bei vollem Speicher: Urteil=${g.urteil.filed} Quittungen=${g.quittungen} liegt=${g.liegt} Verlauf=${g.verlauf}`);
+  expect(g.quittungen, 'die Attrappe quittiert — genau das haette Lage 3 rot gemacht').toBe(1);
+  expect(g.liegt, 'und raeumt die Warteschlange des Absenders').toBe(false);
+  expect(g.verlauf, 'obwohl nichts gespeichert ist').toBe(0);
   await schliesse(a, b);
 });

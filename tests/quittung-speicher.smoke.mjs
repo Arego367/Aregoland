@@ -157,42 +157,100 @@ ok("es gibt genau einen Aussteller des Speicher-Ja (der Verlauf hat ihn)", (() =
 })());
 
 {
-  const echt = receiptFromHistory(KREIS, "k-20kb");
-  ok("das Ja des Verlaufs geht durch", (await settleStoredReceipt(echt)).filed === "yes");
-  ok("`FILED` geht NICHT durch", (await settleStoredReceipt(FILED)).filed === "not-yet");
-  ok("ein Literal `{ filed: \"yes\" }` geht NICHT durch", (await settleStoredReceipt({ filed: "yes" })).filed === "not-yet");
-  ok("eine Kopie des echten Ja geht NICHT durch", (await settleStoredReceipt({ ...echt })).filed === "not-yet");
+  const nachKreis = { id: "k-20kb", roomMatches: (r) => r === KREIS };
+  ok("das Ja des Verlaufs geht durch — für seine Kennung in seinem Verlauf",
+     (await settleStoredReceipt(receiptFromHistory(KREIS, "k-20kb"), nachKreis)).filed === "yes");
+  ok("`FILED` geht NICHT durch", (await settleStoredReceipt(FILED, nachKreis)).filed === "not-yet");
+  ok("ein Literal `{ filed: \"yes\" }` geht NICHT durch", (await settleStoredReceipt({ filed: "yes" }, nachKreis)).filed === "not-yet");
+  ok("eine Kopie des echten Ja geht NICHT durch",
+     (await settleStoredReceipt({ ...receiptFromHistory(KREIS, "k-20kb") }, nachKreis)).filed === "not-yet");
+  // 2013o: das Ja ist gebunden und gilt einmal.
+  ok("ein Ja für eine ANDERE Kennung geht NICHT durch",
+     (await settleStoredReceipt(receiptFromHistory(KREIS, "k-20kb"), { id: "etwas-anderes", roomMatches: () => true })).filed === "not-yet");
+  ok("ein Ja für einen ANDEREN Verlauf geht NICHT durch",
+     (await settleStoredReceipt(receiptFromHistory(KREIS, "k-20kb"), { id: "k-20kb", roomMatches: (r) => r === PAIR })).filed === "not-yet");
+  const einmal = receiptFromHistory(KREIS, "k-20kb");
+  await settleStoredReceipt(einmal, nachKreis);
+  ok("dasselbe Ja ein zweites Mal geht NICHT durch", (await settleStoredReceipt(einmal, nachKreis)).filed === "not-yet");
+  ok("ein von Hand gebauter Schreibvorgang bekommt kein Ja",
+     receiptFromWrite({ outcome: "written", roomId: KREIS, holds: () => true }, "k-20kb").filed === "not-yet");
 }
 
 // Am echten Manager: angemeldet wie die App (`onMessage`/`onGroupMessage`),
 // geprüft an der echten `ackWhenFiled` — gezählt wird, was als Quittung
-// hinausginge.
+// hinausginge. Quittiert wird wie im echten Empfang auf die Kennung des
+// Pakets (`senderMsgId`); je Lauf ein 1:1- und ein Kreis-Paket.
 {
   const { P2PManager } = await import("../src/app/lib/p2p-manager.ts");
   const m = Object.create(P2PManager.prototype);
   const quittungen = [];
-  m.issueReceipt = async (roomId, ids) => { quittungen.push(ids[0]); };
-  const lauf = async (cb, name, id) => {
+  m.issueReceipt = async (roomId, ids) => { quittungen.push(...ids); };
+  const zaehle = async (id) => { await new Promise((r) => setTimeout(r, 20)); return quittungen.filter((q) => q === id).length; };
+  const lauf = async (cb, id) => {
     m.onMessage(cb);
     m.onGroupMessage(cb);
-    m.ackWhenFiled(PAIR, [`${id}-1`], m.messageCb(PAIR, { senderMsgId: id }), "message-ack");
-    m.ackWhenFiled(PAIR, [`${id}-g`], m.groupMessageCb(PAIR, { senderMsgId: id, groupId: KREIS }), "message-ack");
-    await new Promise((r) => setTimeout(r, 20));
-    return [`${id}-1`, `${id}-g`].filter((q) => quittungen.includes(q)).length;
+    m.ackWhenFiled(PAIR, [`${id}-p`], m.messageCb(PAIR, { senderMsgId: `${id}-p` }), "message-ack");
+    m.ackWhenFiled(PAIR, [`${id}-k`], m.groupMessageCb(PAIR, { senderMsgId: `${id}-k`, groupId: KREIS }), "message-ack");
+    return (await zaehle(`${id}-p`)) + (await zaehle(`${id}-k`));
   };
+  const raumVon = (x) => x.groupId ?? PAIR;
+  const speichere = (x, id = x.senderMsgId) => verdictOf(raumVon(x), [...loadHistory(raumVon(x)), msg(id)], id);
+  // Eine ältere Nachricht, die in beiden Verläufen liegt — vor jedem Fall, der
+  // sie braucht, neu gelegt (ein Lauf mit vollem Speicher kann sie verdrängen).
+  const legeAlt = () => {
+    quotaLimit = Infinity;
+    for (const r of [PAIR, KREIS]) {
+      if (!loadHistory(r).some((x) => x.id === "alt")) verdictOf(r, [...loadHistory(r), msg("alt")], "alt");
+    }
+    return loadHistory(PAIR).some((x) => x.id === "alt") && loadHistory(KREIS).some((x) => x.id === "alt");
+  };
+
   ok("ein Handler, der `FILED` behauptet: 1:1 und Kreis — KEINE Quittung",
-     (await lauf(async () => FILED, "filed", "q-filed")) === 0);
+     (await lauf(async () => FILED, "q-filed")) === 0);
   ok("ein Handler, der ein Literal behauptet: KEINE Quittung",
-     (await lauf(async () => ({ filed: "yes" }), "literal", "q-lit")) === 0);
+     (await lauf(async () => ({ filed: "yes" }), "q-lit")) === 0);
   ok("ein Handler, dessen Schreiben scheitert (voller Speicher): KEINE Quittung",
      (await lauf(async (_r, x) => {
        quotaLimit = 0;
-       const v = verdictOf(x.groupId ?? PAIR, [...loadHistory(x.groupId ?? PAIR), msg(x.senderMsgId + "-voll")], x.senderMsgId + "-voll");
+       const v = speichere(x);
        quotaLimit = Infinity;
        return v;
-     }, "voll", "q-voll")) === 0);
+     }, "q-voll")) === 0);
+  // Die drei Fälle des Prüfers (2013m) — jeder speichert NICHTS.
+  ok("die ältere Nachricht liegt in beiden Verläufen (sonst prüften A und B nichts)", legeAlt());
+  ok("Fall A (2013m): das Ja einer ÄLTEREN gespeicherten Kennung — KEINE Quittung",
+     (await lauf(async (_r, x) => receiptFromHistory(raumVon(x), "alt"), "q-a")) === 0);
+  legeAlt();
+  const zwischengespeichert = { p: receiptFromHistory(PAIR, "alt"), k: receiptFromHistory(KREIS, "alt") };
+  ok("Fall B (2013m): EIN zwischengespeichertes echtes Ja für jedes Paket — KEINE Quittung",
+     (await lauf(async (_r, x) => (x.groupId ? zwischengespeichert.k : zwischengespeichert.p), "q-b")) === 0);
+  ok("Fall C (2013m): in den vollen Speicher geschrieben, das Ergebnis übergangen, das Ja eines früheren Schreibens — KEINE Quittung",
+     (await lauf(async (_r, x) => {
+       const frueher = speichere(x, `${x.senderMsgId}-frueher`);
+       quotaLimit = 0;
+       saveHistory(raumVon(x), [...loadHistory(raumVon(x)), msg(x.senderMsgId)]);
+       quotaLimit = Infinity;
+       return frueher;
+     }, "q-c")) === 0);
+  // Zwei weitere Wege, auf denen ein Ja für etwas bürgen könnte, für das es nicht ausgestellt ist.
+  ok("Fall D: die richtige Kennung in einem FREMDEN Verlauf gespeichert — KEINE Quittung",
+     (await lauf(async (_r, x) => verdictOf("c:d", [...loadHistory("c:d"), msg(x.senderMsgId)], x.senderMsgId), "q-d")) === 0);
+  ok("Fall E: ein von Hand gebauter Schreibvorgang — KEINE Quittung",
+     (await lauf(async (_r, x) => receiptFromWrite({ outcome: "written", roomId: raumVon(x), holds: () => true }, x.senderMsgId), "q-e")) === 0);
+  // Die Gegenprobe: wer wirklich speichert, bekommt seine Quittung — 1:1 und Kreis.
   ok("Gegenprobe: ein Handler, der wirklich speichert — 1:1 und Kreis quittiert",
-     (await lauf(async (_r, x) => verdictOf(x.groupId ?? PAIR, [...loadHistory(x.groupId ?? PAIR), msg(x.senderMsgId)], x.senderMsgId), "echt", "q-echt")) === 2);
+     (await lauf(async (_r, x) => speichere(x), "q-echt")) === 2);
+  ok("Gegenprobe: das Doppel (liegt schon da) quittiert ebenfalls",
+     (await lauf(async (_r, x) => receiptFromHistory(raumVon(x), x.senderMsgId), "q-echt")) === 4);
+
+  // Die Tür quittiert nur, wofür das Ja bürgt — auch wenn das Paket mehrere Kennungen trüge.
+  ok("…vor dem Tür-Fall liegt die ältere Nachricht wieder", legeAlt());
+  const vorher = quittungen.length;
+  m.ackWhenFiled(PAIR, ["fremd-1", "alt"], Promise.resolve(receiptFromHistory(PAIR, "alt")), "message-ack");
+  await new Promise((r) => setTimeout(r, 20));
+  const raus = quittungen.slice(vorher);
+  ok(`die Tür quittiert nur die Kennung, für die das Ja bürgt (${JSON.stringify(raus)})`,
+     raus.length === 1 && raus[0] === "alt");
 }
 
 // ── 3) Die echten Zweige ───────────────────────────────────────────────────

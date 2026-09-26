@@ -47,7 +47,8 @@ import {
   shouldAnswerHaveRequest,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
-import { receiptIsDue, settleReceipt, settleStoredReceipt, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { findContactByDevice } from '@/app/lib/contact-device-rosters';
 import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
@@ -910,6 +911,24 @@ type ReceiptResult = ReceiptVerdict | Promise<ReceiptVerdict>;
  * Schreibvorgang, dessen Antwort niemand ansah, übersetzt hier nicht.
  */
 type HistoryReceiptResult = HistoryVerdict | Promise<HistoryVerdict>;
+
+/**
+ * 2013o: Ist `room` der Verlauf, in dem ein 1:1-Paket von der Leitung
+ * `transportRoomId` landen darf? Die Leitung selbst, oder — bei einem Kontakt
+ * mit mehreren Geräten — sein kanonischer Raum (`resolveCanonicalRoomId`,
+ * `app-helpers.ts`): ich und das bekannte Gerät des Kontakts, zu dem das
+ * sendende Gerät laut seiner Geräte-Liste gehört.
+ */
+function isPairHistoryRoomOf(transportRoomId: string, room: string): boolean {
+  if (room === transportRoomId) return true;
+  const me = loadIdentity()?.deviceId;
+  if (!me) return false;
+  const peer = transportRoomId.split(':').find((p) => p !== me);
+  const contact = peer ? findContactByDevice(peer) : null;
+  if (!contact) return false;
+  const parts = room.split(':');
+  return parts.length === 2 && parts.includes(me) && parts.includes(contact);
+}
 type MessageCb = (roomId: string, msg: P2PIncomingMessage) => HistoryReceiptResult;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
@@ -2327,7 +2346,12 @@ export class P2PManager {
    * danach (`HistoryVerdict`), und der Wert wird hier noch einmal geprüft, weil
    * ein Typ sich behaupten lässt (`settleStoredReceipt`).
    */
-  onMessage(cb: MessageCb) { this.messageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg)); }
+  onMessage(cb: MessageCb) {
+    this.messageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg), {
+      id: msg.senderMsgId,
+      roomMatches: (room) => isPairHistoryRoomOf(roomId, room),
+    });
+  }
   onStatusChange(cb: StatusCb) { this.statusCb = cb; }
   onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
   onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
@@ -2438,7 +2462,13 @@ export class P2PManager {
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
-  onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg)); } // 2013, wie `onMessage`
+  // 2013, wie `onMessage`; das Ja muss für diesen Kreis und diese Kennung ausgestellt sein (2013o).
+  onGroupMessage(cb: GroupMessageCb) {
+    this.groupMessageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg), {
+      id: msg.senderMsgId,
+      roomMatches: (room) => room === msg.groupId,
+    });
+  }
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
   /**
@@ -2900,6 +2930,18 @@ export class P2PManager {
     if (ids.length === 0) return;
     void settleReceipt(verdict)
       .then((v) => {
+        // 2013o: ein Speicher-Ja bürgt für GENAU eine Kennung — quittiert wird
+        // nur sie, jede andere Kennung dieses Pakets ist `not-yet`.
+        const vouched = vouchedIdOf(v);
+        if (vouched !== null) {
+          const own = ids.filter((id) => id === vouched);
+          if (own.length === 0) {
+            noteReceiptWithheld(roomId, ids, VOUCHED_ELSEWHERE_WHY);
+            return undefined;
+          }
+          if (own.length < ids.length) noteReceiptWithheld(roomId, ids.filter((id) => id !== vouched), VOUCHED_ELSEWHERE_WHY);
+          return this.issueReceipt(roomId, own, via);
+        }
         if (receiptIsDue(v)) return this.issueReceipt(roomId, ids, via);
         // 2042: the reason stands where it did not work — on this device's
         // probe, never on the wire (**P14**, **P9**).

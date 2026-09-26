@@ -119,15 +119,26 @@ export async function settleReceipt(
  * Quittung durch. Ein Doppel von `FILED`, ein Literal, eine Kopie — alles
  * `not-yet`: im Zweifel bleibt die Sendung beim Absender liegen (**P16**).
  *
+ * 2013o: DAS JA IST AN SEINE NACHRICHT GEBUNDEN. Bis dahin war ein
+ * registriertes `yes` ein wiederverwendbarer Ausweis: das Ja für eine ältere
+ * Kennung, ein zwischengespeichertes Ja für jedes Paket oder das Ja eines
+ * früheren Schreibens brachten eine Quittung hinaus, obwohl nichts gespeichert
+ * war (Befund des Prüfers, 2013m). Jetzt trägt jedes Ja im Register, für
+ * welchen Verlauf und welche Kennung es ausgestellt wurde, und gilt genau
+ * EINMAL: {@link settleStoredReceipt} prüft beides gegen das Paket und
+ * verbraucht es, und die Quittungs-Tür quittiert nur die Kennung, für die es
+ * bürgt ({@link vouchedIdOf}). Jedes andere Ja wird `not-yet`.
+ *
  * Den Aussteller gibt es genau einmal ({@link claimStoredYesIssuer}); der
  * Verlauf holt ihn beim Laden.
  */
-const storedYesRegister = new WeakSet<object>();
+type StoredYesBinding = { readonly room: string; readonly id: string; used: boolean };
+const storedYesRegister = new WeakMap<object, StoredYesBinding>();
 let storedYesClaimed = false;
 
 export interface StoredYesIssuer {
-  /** Ein frisches, registriertes `yes` — nur nach einem Blick in den Speicher. */
-  yes(): ReceiptVerdict;
+  /** Ein frisches, registriertes `yes` für GENAU diese Nachricht in genau diesem Verlauf. */
+  yes(room: string, id: string): ReceiptVerdict;
   /** Gibt den Aussteller zurück (nur das Neuladen im Entwicklungs-Server). */
   release(): void;
 }
@@ -139,10 +150,10 @@ export function claimStoredYesIssuer(): StoredYesIssuer {
   storedYesClaimed = true;
   let held = true;
   return {
-    yes() {
+    yes(room, id) {
       if (!held) throw new Error("[receipt-verdict] Aussteller des Speicher-Ja ist zurückgegeben");
       const v = Object.freeze({ filed: "yes" as const });
-      storedYesRegister.add(v);
+      storedYesRegister.set(v, { room, id, used: false });
       return v;
     },
     release() {
@@ -153,17 +164,49 @@ export function claimStoredYesIssuer(): StoredYesIssuer {
   };
 }
 
+/** Wofür ein Paket ein Speicher-Ja braucht: seine Kennung und welcher Verlauf der seine ist. */
+export interface StoredYesExpectation {
+  readonly id: string | undefined;
+  readonly roomMatches: (room: string) => boolean;
+}
+
 /**
  * {@link settleReceipt} für einen Zweig, dessen `yes` der Speicher ausstellen
- * muss: ein `yes`, das nicht aus dem Register kommt, wird zu `not-yet`.
+ * muss. `not-yet` wird ein `yes`, das nicht aus dem Register kommt, eines, das
+ * schon einmal verbraucht wurde, und eines, das für eine andere Kennung oder
+ * einen anderen Verlauf ausgestellt ist als das Paket, um das es geht.
  */
 export async function settleStoredReceipt(
   result: ReceiptVerdict | Promise<ReceiptVerdict> | undefined,
+  expect: StoredYesExpectation,
 ): Promise<ReceiptVerdict> {
   const verdict = await settleReceipt(result);
-  if (verdict.filed === "yes" && !storedYesRegister.has(verdict)) return notYetFiled(UNVOUCHED_YES_WHY);
+  if (verdict.filed !== "yes") return verdict;
+  const binding = storedYesRegister.get(verdict);
+  if (!binding) return notYetFiled(UNVOUCHED_YES_WHY);
+  if (binding.used) return notYetFiled(REUSED_YES_WHY);
+  binding.used = true;
+  if (!expect.id || binding.id !== expect.id || !expect.roomMatches(binding.room)) return notYetFiled(MISBOUND_YES_WHY);
   return verdict;
 }
+
+/**
+ * Für welche Kennung ein Speicher-Ja bürgt — `null` für jedes andere Urteil.
+ * Die Quittungs-Tür (`ackWhenFiled`) quittiert damit nur diese Kennung.
+ */
+export function vouchedIdOf(verdict: ReceiptVerdict): string | null {
+  return verdict.filed === "yes" ? storedYesRegister.get(verdict)?.id ?? null : null;
+}
+
+/** Ein Speicher-Ja, das die Quittungs-Tür für keine der Paket-Kennungen quittieren darf. */
+export const VOUCHED_ELSEWHERE_WHY =
+  "Das Ja des Chat-Verlaufs bürgt für eine andere Kennung als die, die quittiert werden soll. Quittiert wird nur, was gespeichert ist (**P16**).";
+
+const REUSED_YES_WHY =
+  "Dieses Ja des Chat-Verlaufs ist schon einmal eingelöst worden. Ein Ja gilt für genau ein Paket — die Nachricht bleibt beim Absender liegen (**P16**).";
+
+const MISBOUND_YES_WHY =
+  "Das Ja des Chat-Verlaufs ist für eine andere Nachricht oder einen anderen Verlauf ausgestellt als dieses Paket. Was nicht gespeichert ist, wird nicht quittiert (**P16**).";
 
 const UNVOUCHED_YES_WHY =
   "Der Zweig sagt „abgelegt\", aber das Ja stammt nicht vom Chat-Verlauf (`receiptFromWrite`/`receiptFromHistory`). Ein Ja, das kein Speicher belegt, gilt als nicht geschehen (**P16**) — die Nachricht bleibt beim Absender liegen.";

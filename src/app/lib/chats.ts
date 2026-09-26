@@ -493,13 +493,24 @@ export interface HistoryWrite {
    * nicht gespeichert (oder es gab nichts zu schreiben).
    */
   readonly outcome: 'written' | 'trimmed' | 'unsaved' | 'not-storable';
+  /** Der Verlauf, in den geschrieben wurde. */
+  readonly roomId: string;
   /** Steht diese Nachricht nach diesem Schreiben im Verlauf? */
   holds(messageId: string): boolean;
 }
 
-function historyWrite(outcome: HistoryWrite['outcome'], stored: StoredMessage[]): HistoryWrite {
+/**
+ * 2013o: Nur ein Schreibvorgang, den {@link saveHistory} selbst gemeldet hat,
+ * zählt — ein von Hand gebautes `{ holds: () => true }` ist kein Beleg, und
+ * {@link receiptFromWrite} stellt dafür kein Ja aus.
+ */
+const realWrites = new WeakSet<HistoryWrite>();
+
+function historyWrite(roomId: string, outcome: HistoryWrite['outcome'], stored: StoredMessage[]): HistoryWrite {
   const ids = new Set(stored.map((m) => m.id));
-  return { outcome, holds: (id) => ids.has(id) };
+  const write: HistoryWrite = Object.freeze({ outcome, roomId, holds: (id: string) => ids.has(id) });
+  realWrites.add(write);
+  return write;
 }
 
 /**
@@ -524,7 +535,8 @@ export type HistoryVerdict =
 
 /** Die Antwort des Schreibvorgangs als Quittungs-Urteil für `messageId`. */
 export function receiptFromWrite(write: HistoryWrite, messageId: string): HistoryVerdict {
-  if (write.holds(messageId)) return stored();
+  if (!realWrites.has(write)) return notYetFiled(HISTORY_NOT_STORED_WHY.forged);
+  if (write.holds(messageId)) return stored(write.roomId, messageId);
   return notYetFiled(HISTORY_NOT_STORED_WHY[write.outcome]);
 }
 
@@ -535,7 +547,7 @@ export function receiptFromWrite(write: HistoryWrite, messageId: string): Histor
  */
 export function receiptFromHistory(roomId: string, messageId: string): HistoryVerdict {
   return loadHistory(roomId).some((m) => m.id === messageId)
-    ? stored()
+    ? stored(roomId, messageId)
     : notYetFiled(HISTORY_NOT_STORED_WHY.gone);
 }
 
@@ -546,9 +558,9 @@ export function receiptFromHistory(roomId: string, messageId: string): HistoryVe
  */
 const storedYes = claimStoredYesIssuer();
 if (import.meta.hot) import.meta.hot.dispose(() => storedYes.release());
-const stored = (): HistoryVerdict => storedYes.yes() as HistoryVerdict;
+const stored = (roomId: string, messageId: string): HistoryVerdict => storedYes.yes(roomId, messageId) as HistoryVerdict;
 
-const HISTORY_NOT_STORED_WHY: Record<HistoryWrite['outcome'] | 'gone', string> = {
+const HISTORY_NOT_STORED_WHY: Record<HistoryWrite['outcome'] | 'gone' | 'forged', string> = {
   written:
     `Der Verlauf ist geschrieben, diese Nachricht aber nicht darin: sie fiel aus den jüngsten ${MAX_MESSAGES} heraus. Im Zweifel bleibt sie beim Absender liegen (**P16**).`,
   trimmed:
@@ -557,6 +569,8 @@ const HISTORY_NOT_STORED_WHY: Record<HistoryWrite['outcome'] | 'gone', string> =
     'Der Verlauf ist voll: nicht einmal diese Nachricht allein passte hinein. Der Speicher kann wieder frei werden — darum keine Quittung, die Nachricht soll wiederkommen (**P16**).',
   'not-storable':
     'Diesen Raum speichert dieses Gerät nicht (`isStorableRoom`), die Nachricht liegt hier also nirgends. Im Zweifel bleibt sie beim Absender liegen (**P16**).',
+  forged:
+    'Dieser „Schreibvorgang" stammt nicht von `saveHistory` — ein von Hand gebauter Beleg beweist keine Ablage. Im Zweifel bleibt die Nachricht beim Absender liegen (**P16**).',
   gone:
     'Die Kennung stand eben noch im Verlauf, jetzt nicht mehr (gleichzeitig gekürzt oder gelöscht). Im Zweifel bleibt die Nachricht beim Absender liegen (**P16**).',
 };
@@ -600,7 +614,7 @@ export function saveHistory(
     mirror?: boolean;
   },
 ): HistoryWrite {
-  if (!isStorableRoom(roomId) || messages.length === 0) return historyWrite('not-storable', []);
+  if (!isStorableRoom(roomId) || messages.length === 0) return historyWrite(roomId, 'not-storable', []);
 
   // Laut werden, wenn Medien-Bytes inline durchrutschen. Anders als der
   // Haus-Chat (`saveSpaceChatMessage`), der `externalizeMedia` INTERN erzwingt,
@@ -656,7 +670,7 @@ export function saveHistory(
     // Es passt wieder — ein früherer Engpass ist damit vorbei.
     clearChatStorageState(roomId);
     mirrorWritten(capped.length);
-    return historyWrite('written', capped);
+    return historyWrite(roomId, 'written', capped);
   }
   // Kontingent voll — stufenweise kürzen, siehe unten.
 
@@ -668,13 +682,13 @@ export function saveHistory(
     // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
     noteChatStorageTrimmed(roomId);
     mirrorWritten(kept);
-    return historyWrite('trimmed', capped.slice(capped.length - kept));
+    return historyWrite(roomId, 'trimmed', capped.slice(capped.length - kept));
   }
 
   // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
   // also melden: hier geht gerade eine Nachricht verloren.
   noteChatStorageUnsaved(roomId);
-  return historyWrite('unsaved', []);
+  return historyWrite(roomId, 'unsaved', []);
 }
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */
