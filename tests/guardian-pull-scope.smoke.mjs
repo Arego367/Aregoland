@@ -92,7 +92,16 @@ function buehne() {
   leitungen.length = 0;
 }
 // Wohin ging was? Liefert [{raum, pakete:[…]}] je Leitung.
-async function versand() { await warte(30); return leitungen.map((l) => ({ raum: l.raum, pakete: l.gesendet })); }
+// Auf den Versand WARTEN statt eine feste Zeit (2467by): unter der Last des
+// Riegels (sechs Läufe nebeneinander) reichten 30 ms nicht — der Lauf war von
+// Hand dreimal grün und im Riegel an 0a rot. Gewartet wird, bis ein Paket
+// gesendet ist, höchstens 2 s; wo keins kommen soll, läuft die Frist ab.
+async function versand() {
+  const bis = Date.now() + 2000;
+  while (Date.now() < bis && !leitungen.some((l) => l.gesendet.length > 0)) await warte(10);
+  await warte(30);
+  return leitungen.map((l) => ({ raum: l.raum, pakete: l.gesendet }));
+}
 const nurAn = (v, kind) => v.length > 0 && v.every((x) => x.raum === `inbox:${kind}` && x.pakete.every((p) => (p.child_id ?? p.childId) === kind));
 
 // ── Abschnitt 0: Die Buehne steht ───────────────────────────────────────────
