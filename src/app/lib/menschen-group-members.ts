@@ -32,7 +32,8 @@ import {
 import { isMovedAwayGroupId } from "@/app/lib/group-move-log";
 import { GROUP_POT, groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { registerSyncPot, syncUpsert, syncRemove, definePot, deferIncomingEntry } from "@/app/lib/sync-engine";
-import { clearDoneGroupInvitation, initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { initGroupAdmissionSync, mayJoinGroup } from "@/app/lib/group-guardian-admission";
+import { clearDoneGroupInvitationsWhere } from "@/app/lib/group-invitation-done";
 import { loadPersistedChats, savePersistedChat, removePersistedChat } from "@/app/lib/chats";
 import { readLocal, writeLocal, localKey, type LocalKey } from "@/app/lib/local-store";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
@@ -313,6 +314,11 @@ function readAllMeta(): Record<string, GroupMeta> {
 
 function writeAllMeta(map: Record<string, GroupMeta>): void {
   writeJson(META_KEY, map);
+  // 2170p (card 0.1.87): a group that stands here now is no longer one an
+  // invitation „produced none of". At the ONE meta write, not at `saveGroupMeta`:
+  // the device sync (`applyIncomingGroup`) writes past that, and the row then
+  // stood above the very group it said had not come (finding of the Tester).
+  clearDoneGroupInvitationsWhere((id) => id in map);
 }
 
 export function loadGroupMeta(groupId: string): GroupMeta | null {
@@ -409,10 +415,6 @@ export function saveGroupMeta(meta: GroupMeta): void {
     updatedAt: new Date().toISOString(),
   };
   writeAllMeta(all);
-  // 2170 (card 0.1.87): the group came into being after all, on whichever of
-  // the five ways — so a row saying an invitation to it produced none is over.
-  // Here at the write and not at the callers, for the reason above (**S12**).
-  clearDoneGroupInvitation(meta.id);
   dispatchChanged(meta.id);
   broadcastGroup(meta.id);
 }

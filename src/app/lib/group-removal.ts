@@ -30,6 +30,7 @@
  * umgezogene Kennung tut.
  */
 import { tombstonedAt, clearTombstone } from "@/app/lib/device-sync-tombstones";
+import { clearDoneGroupInvitation } from "@/app/lib/group-invitation-done";
 
 /**
  * Der Topf-Name des Gruppen-Abgleichs. Steht HIER und nicht bei
@@ -66,4 +67,9 @@ export function groupRemovedByMe(groupId: string): boolean {
 export function readmitGroup(groupId: string): void {
   if (!groupId) return;
   clearTombstone(GROUP_POT, groupId);
+  // 2170p (card 0.1.87): the row about an invitation that went through and
+  // produced no group reads its branch off this very note. The note falls only
+  // where an invitation or the group came through — so the row is over, and it
+  // goes instead of flipping to a sentence whose claim nobody compared.
+  clearDoneGroupInvitation(groupId);
 }

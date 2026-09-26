@@ -366,6 +366,10 @@ await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
 const ohneText = text();
 ok(/\bno_held_invitation\b/.test(ohneText), "2·no_held_invitation the case that shows the person NOTHING says so");
 ok(/\backed\b/.test(ohneText), "2·no_held_invitation is still acknowledged — and that stands there too");
+// 2170p: decided at 2170c — this end stays SILENT on the screen. Without this
+// line a row written here stayed green (mutant of the Tester).
+ok(zulassung.loadDoneGroupInvitations().length === 0 && !store.has("aregoland_group_invitations_done"),
+   "2·no_held_invitation writes no row — nothing lay here to turn into one");
 
 // ── apply_null: the invitation is held and produces no group ───────────────
 alsMia();
@@ -386,18 +390,26 @@ ok(/\bapply_null\b/.test(text()), "2·apply_null the yes went through and NOTHIN
   const erledigt = zulassung.loadDoneGroupInvitations();
   ok(erledigt.length === 1 && erledigt[0].groupId === GRUPPE, "2d·a the invitation that went through leaves ONE row behind");
   ok(zulassung.loadHeldGroupInvitations().length === 0, "2d·b and the waiting row is gone — the row changed its sentence, it did not double");
-  ok(JSON.stringify(erledigt).split(",").length <= 2 && !JSON.stringify(erledigt).includes(GEHEIM_GRUPPE)
-     && !JSON.stringify(erledigt).includes(GEHEIM_NAME) && !JSON.stringify(erledigt).includes(EVA.deviceId),
-     "2d·c the entry keeps the identifier and nothing else — no group name, no sender (R6)");
+  // 2170p: the RAW key, not the projection — `loadDoneGroupInvitations` maps
+  // down to two fields, so a name written into storage passed the old check.
+  const roh = JSON.parse(store.get("aregoland_group_invitations_done") ?? "[]");
+  ok(Array.isArray(roh) && roh.length === 1
+     && JSON.stringify(Object.keys(roh[0]).sort()) === JSON.stringify(["at", "groupId"])
+     && !store.get("aregoland_group_invitations_done").includes(GEHEIM_GRUPPE)
+     && !store.get("aregoland_group_invitations_done").includes(GEHEIM_NAME)
+     && !store.get("aregoland_group_invitations_done").includes(EVA.deviceId),
+     "2d·c the stored entry keeps the identifier and a time, nothing else — no group name, no sender (R6)");
   ok(zulassung.doneInvitationLine(GRUPPE) === "kreis.guardianYesNoGroupRemoved",
      "2d·d a held yes plus a deletion note reads „Das Ja ist gekommen … Diese Gruppe hast du entfernt“");
   ok(/\backed\b/.test(text()) && !/\bnot_acked\b/.test(text()), "2d·e and the yes is still acknowledged on this path");
   const t2d = text();
   ok(!t2d.includes(GEHEIM_GRUPPE) && !t2d.includes(GEHEIM_NAME) && !t2d.includes(GRUPPE) && !t2d.includes(EVA.deviceId),
      "2d·f the diagnosis carries no name, no group name, no identifier (R2, S2)");
-  // The branch is read off the holding at the time of looking: the note falls
-  // (another device of my own readmitted it), the sentence follows.
-  entfernung.readmitGroup(GRUPPE);
+  // The branch is read off the holding at the time of looking, not stored: the
+  // same row with no deletion note on this device reads the unconfirmed
+  // sentence. The note is lifted at the tombstone store directly — through
+  // `readmitGroup` the row itself goes (2d·u).
+  grabsteine.clearTombstone(entfernung.GROUP_POT, GRUPPE);
   ok(zulassung.doneInvitationLine(GRUPPE) === "kreis.guardianYesNoGroupUnconfirmed",
      "2d·g without the deletion note the sentence is the unconfirmed one — read off the device, not stored");
   // Without a guardian's yes on this device the opener is the other one.
@@ -415,9 +427,40 @@ einladungHalten({ fromInvitation: false });
 grabsteine.markTombstone(entfernung.GROUP_POT, GRUPPE, Date.now());
 await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
 buehne(zulassung.loadDoneGroupInvitations().length === 1, "the row stands before the group comes");
-entfernung.readmitGroup(GRUPPE);
+// The note is lifted at the tombstone store, NOT through `readmitGroup` —
+// otherwise that clearing answers first and the meta write is never measured
+// on its own (2170p).
+grabsteine.clearTombstone(entfernung.GROUP_POT, GRUPPE);
+buehne(zulassung.loadDoneGroupInvitations().length === 1, "the row still stands before the group is written");
 gruppenSpeicher.saveGroupMeta({ id: GRUPPE, name: "x", avatar: "", createdAt: new Date().toISOString() });
 ok(zulassung.loadDoneGroupInvitations().length === 0, "2d·k the group came into being after all → the row goes");
+
+// ── 2170p: the group arrives by the DEVICE SYNC → the row goes too ────────
+//
+// Finding of the Tester: `applyIncomingGroup` writes past `saveGroupMeta` and
+// lifts the deletion note, so the row stood above the group and flipped to the
+// unconfirmed sentence — a comparison this device never made.
+alsMia();
+einladungHalten({ fromInvitation: false });
+grabsteine.markTombstone(entfernung.GROUP_POT, GRUPPE, Date.now());
+await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
+buehne(zulassung.loadDoneGroupInvitations().length === 1, "the row stands before the sibling brings the group");
+buehne(gruppenSpeicher.applyIncomingGroup({
+  id: GRUPPE, name: "Gruppe vom Zweitgeraet", avatar: "", createdAt: new Date().toISOString(),
+  updatedAt: new Date(Date.now() + 60000).toISOString(), members: [{ deviceId: EVA.deviceId, displayName: "x" }],
+}) === true, "the sibling's group really was taken in");
+ok(!!gruppenSpeicher.loadGroupMeta(GRUPPE), "2d·s anchor: the group stands on this device");
+ok(zulassung.loadDoneGroupInvitations().length === 0, "2d·t and the row that said none had come is gone");
+
+// ── 2170p: the deletion note falls on its own → the row goes, it does not flip
+alsMia();
+einladungHalten({ fromInvitation: false });
+grabsteine.markTombstone(entfernung.GROUP_POT, GRUPPE, Date.now());
+await handlerFuer(loadIdentity()).handleChildGroupJoinApproved(JA);
+buehne(zulassung.doneInvitationLine(GRUPPE) === "kreis.guardianYesNoGroupRemoved", "the row reads the removed branch");
+entfernung.readmitGroup(GRUPPE);
+ok(zulassung.loadDoneGroupInvitations().length === 0,
+   "2d·u the note fell (an invitation came through) → the row goes instead of claiming „could not confirm“");
 
 // ── 2170d: „Eintrag entfernen“ takes only the row ─────────────────────────
 alsMia();
