@@ -330,7 +330,7 @@ import { createSpaceAlIdGrant, spaceAlIdGrantIsCurrent, spaceAlIdForDisplay } fr
 import { forgetForcedSpaceAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import { loadSpaceAnchorFailures, subscribeSpaceAnchorFailures, type SpaceAnchorFailure } from "@/app/lib/space-anchor-failure";
 // 1525 Schritt C: Die Haus-Kennung bindet an ihren Gründer.
-import { createSpaceId } from "@/app/lib/space-id";
+import { createSpaceId, createSpaceItemId } from "@/app/lib/space-id";
 // 1151: Nachweis über die FSK-Stufen-Menge des Hauses (Gründer-Pfad).
 import { createSpaceFskGrant, spaceFskGrantIsCurrent, grantableFskLevels } from "@/app/lib/space-fsk-grant";
 import { setSpaceFskLevels } from "@/app/lib/spaces-api";
@@ -4442,7 +4442,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
     // Automatischer Neuigkeiten-Post
     const rolePost: SpacePost = {
-      id: `post-${Date.now().toString(36)}`,
+      id: createSpaceItemId("post"),
       authorId: identity.deviceId,
       authorName: ownShareableName(),
       authorRole: (selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest") as SpaceRole,
@@ -5262,7 +5262,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (postBadge === "event" && !postEventDate) return;
     const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId))?.role ?? "guest";
     const post: SpacePost = {
-      id: `post-${Date.now().toString(36)}`,
+      id: createSpaceItemId("post"),
       authorId: identity.deviceId,
       authorName: ownShareableName(),
       authorRole: myRole,
@@ -5370,7 +5370,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const text = (commentText[postId] ?? "").trim();
     if (!text) return;
     const comment: SpaceComment = {
-      id: `cmt-${Date.now().toString(36)}`,
+      id: createSpaceItemId("cmt"),
       authorId: identity.deviceId,
       authorName: ownShareableName(),
       text,
@@ -5444,7 +5444,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     if (!selectedSpace || !identity) return;
     if (!input.title.trim() || !input.eventDate) return;
     const post: SpacePost = {
-      id: `post-${Date.now().toString(36)}`,
+      id: createSpaceItemId("post"),
       authorId: identity.deviceId,
       authorName: ownShareableName(),
       authorRole: myRole,
@@ -7611,7 +7611,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     } else {
       const channel: SpaceChannel = {
-        id: `ch-${Date.now().toString(36)}`,
+        id: createSpaceItemId("ch"),
         spaceId: selectedSpace.id,
         name: channelName.trim(),
         isGlobal: false,
@@ -7672,7 +7672,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       updateSpace(updated);
     } else {
       const channel: SpaceChannel = {
-        id: `ch-${Date.now().toString(36)}`,
+        id: createSpaceItemId("ch"),
         spaceId: selectedSpace.id,
         name: channelName.trim(),
         isGlobal: false,
@@ -7940,7 +7940,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const persistCreateRoom = (grantSelfAccess: boolean = false) => {
     if (!roomName.trim() || !selectedSpace) return;
     const myRole = selectedSpace.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
-    const newRoomId = `sub-${Date.now().toString(36)}`;
+    const newRoomId = createSpaceItemId("sub");
     const grantRoles = grantSelfAccess && myRole ? [myRole as string] : [];
     const generalChannel: SpaceChannel = {
       id: `ch-sub-${newRoomId}`,
@@ -14077,7 +14077,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 });
                               } else {
                                 const role: CustomRole = {
-                                  id: `role-${Date.now().toString(36)}`,
+                                  id: createSpaceItemId("role"),
                                   name: newRoleName.trim(),
                                   color: newRoleColor,
                                   permissions: perms,

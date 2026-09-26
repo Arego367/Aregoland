@@ -133,3 +133,31 @@ export async function spaceIdBindsTo(spaceId: string, founderId: string): Promis
   const erwartet = (await sha256Hex(canonical(m[1], founderHex))).slice(0, MARKER_HEX);
   return erwartet === m[2];
 }
+
+/** Was im Haus eine eigene Kennung bekommt: Kanal, Raum, Beitrag, Kommentar, Rolle. */
+export type SpaceItemKind = "ch" | "sub" | "post" | "cmt" | "role";
+
+/**
+ * Eine neue Kennung für etwas IM Haus: `<art>-<32 Hex>`.
+ *
+ * **Der Befund** (1267/1275): Diese Kennungen waren `<art>-<Date.now() in
+ * Basis 36>` — dieselbe durchzählbare Form, die das Haus selbst hatte, und zwei
+ * Kanäle aus derselben Millisekunde bekamen dieselbe Kennung. Jetzt trägt jede
+ * 128 Bit aus dem CSPRNG, wie die Haus-Kennung oben.
+ *
+ * **Kein Zeitstempel mehr, und nichts verliert ihn.** Geprüft (1275): nichts im
+ * Baum rechnet aus einer dieser Kennungen die Zeit zurück oder sortiert nach
+ * ihr. Kanäle, Räume, Beiträge und Kommentare tragen ihren Zeitpunkt ehrlich in
+ * `createdAt`; Rollen haben keinen und brauchen keinen (Reihenfolge = Liste).
+ *
+ * **Die Art bleibt vorn.** Der Server prüft Beitrags-Kennungen auf ihre Form
+ * (`POST_ID_FORM`, `server.js`); er kennt beide Formen. Bestands-Kennungen
+ * bleiben, wie sie sind — Kennungen sind undurchsichtige Zeichenketten (**S15**).
+ *
+ * **Kein Geheimnis.** Wer im Haus war, kennt sie; kein Schutz stützt sich darauf
+ * (**S12**). Hier fällt nur das Durchprobieren weg.
+ */
+export function createSpaceItemId(kind: SpaceItemKind): string {
+  if (!crypto?.getRandomValues) throw new Error("createSpaceItemId: kein CSPRNG verfügbar");
+  return `${kind}-${toHex(crypto.getRandomValues(new Uint8Array(RAND_BYTES)))}`;
+}

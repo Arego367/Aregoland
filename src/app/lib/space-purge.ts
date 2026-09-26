@@ -17,7 +17,7 @@
  * einen Topf anlegt.
  *
  * DIE KANAL-FALLE: Nur der globale Kanal trägt die Haus-ID in seiner eigenen ID
- * (`ch-global-<spaceId>`), jeder weitere heißt `ch-<zeit>`. Ein Räumen, das
+ * (`ch-global-<spaceId>`), jeder weitere heißt `ch-<zufall>`. Ein Räumen, das
  * Kanal-Töpfe über „Schlüssel enthält die Haus-ID" sucht, erwischt darum genau
  * einen Kanal und lässt alle anderen stehen. Deshalb nimmt dieses Modul den
  * HAUS-STAND entgegen und löst Kanäle und Räume daraus auf, bevor es das Haus

@@ -59,7 +59,7 @@ export interface SenderKeyAskMessage {
   channel_id: string;
 }
 
-/** Longest id this door reads. Real ids are far shorter (`ch-<base36>`,
+/** Longest id this door reads. Real ids are far shorter (`ch-<32 hex>`,
  *  `ch-global-<space>`); anything longer is not ours. */
 const MAX_ID_CHARS = 200;
 const ASK_FIELDS = new Set(['kind', 'v', 'space_id', 'channel_id']);

@@ -12392,13 +12392,14 @@ function spaceIdBindsTo(spaceId, founderId) {
 //             space-<32 hex>-<24 hex>             createSpaceId, space-id.ts
 //   device    AC-XXXX-...: 24 hex once the        deriveDeviceIdFromJwk (child
 //             prefix and hyphens are dropped      accounts too, same derivation)
-//   post      post-<Date.now() in base 36>        SpacesScreen, every SpacePost
+//   post      post-<Date.now() in base 36>        older posts, SpacesScreen
+//             post-<32 hex>                       createSpaceItemId, space-id.ts
 //   download  scdl-<crypto.randomUUID()>          mintDownloadId, space-downloads.ts
 //   reminder  22 chars base64url of a SHA-256     hashReminderId, reminder-sync.ts
 //
 // The base-36 part is bounded at 16: Date.now() needs 8 today and 9 from 2059.
 const SPACE_ID_FORM = /^space-(?:[0-9a-z]{1,16}|[0-9a-f]{32}-[0-9a-f]{24})$/;
-const POST_ID_FORM = /^post-[0-9a-z]{1,16}$/;
+const POST_ID_FORM = /^post-(?:[0-9a-z]{1,16}|[0-9a-f]{32})$/;
 const DOWNLOAD_ENTRY_ID_FORM = /^scdl-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REMINDER_ID_FORM = /^[A-Za-z0-9_-]{22}$/;
 

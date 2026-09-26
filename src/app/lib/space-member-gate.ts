@@ -117,7 +117,7 @@ function buildIndex(raw: string | null): MembershipIndex {
     index.removedBySpace.set(s.id, removed);
     // DIE KANAL-FALLE (dieselbe wie beim Haus-Räumen, `space-purge.ts`): nur der
     // globale Kanal trägt die Haus-ID in seiner eigenen ID; jeder weitere heißt
-    // `ch-<zeit>`, und die Kanäle der Räume hängen noch eine Ebene tiefer. Wer
+    // `ch-<zufall>`, und die Kanäle der Räume hängen noch eine Ebene tiefer. Wer
     // die Zuordnung über den Namen rät, erwischt genau einen Kanal pro Haus und
     // lässt alle anderen ungeschützt. Darum wird sie aus dem Haus-Stand
     // aufgelöst. Räume liegen flach in `space.rooms` (Verschachtelung läuft über

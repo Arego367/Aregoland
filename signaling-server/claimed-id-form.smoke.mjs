@@ -263,9 +263,11 @@ async function run() {
 
     // ── Content ────────────────────────────────────────────────────────────
     const GOOD_POST = 'post-mufa0001';
+    const NEW_POST = 'post-3f9a0c1e7b2d4a6598e1c0f2a4b6d8e0';
     await check('Content: calendar — the marker event is left out, the ICS feed carries no marker', async () => {
       const events = [
         { post_id: GOOD_POST, title: 'Sommerfest', event_date: '2026-07-01', public: true },
+        { post_id: NEW_POST, title: 'Herbstfest', event_date: '2026-10-01', public: true },
         { post_id: `post-x${MARKER}`, title: 'Unterschoben', event_date: '2026-07-02', public: true },
       ];
       const eventsJson = JSON.stringify(events);
@@ -287,6 +289,7 @@ async function run() {
       // RFC 5545 folds long lines; a marker split over a fold is still a marker.
       const text = (await ics.text()).replace(/\r?\n[ \t]/g, '');
       assertTrue(text.includes(`UID:${GOOD_POST}@${BOUND_SPACE}.aregoland`), 'the real event is in the feed');
+      assertTrue(text.includes(`UID:${NEW_POST}@${BOUND_SPACE}.aregoland`), 'the new-form event is in the feed');
       assertTrue(!text.includes('<!--') && !text.includes('AL-FREMD'), 'no marker in the feed');
     });
 
