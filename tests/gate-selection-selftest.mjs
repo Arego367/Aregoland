@@ -41,7 +41,7 @@ const RUNS = {
   'tests/blk.smoke.mjs': ['block', "console.log('nothing imported')\n"],
   'tests/read.smoke.mjs': [
     'warn',
-    "import { readFileSync } from 'node:fs'\nimport path from 'node:path'\nconst ROOT = path.join(import.meta.dirname, '..')\nreadFileSync(path.join(ROOT, 'src/data.json'), 'utf8')\n",
+    "import { readFileSync } from 'node:fs'\nimport path from 'node:path'\nconst ROOT = path.join(import.meta.dirname, '..')\nreadFileSync(path.join(ROOT, 'src/data.json'), 'utf8')\nreadFileSync(path.join(ROOT, 'src/keep.json'), 'utf8')\n",
   ],
   'tests/comp.smoke.mjs': ['warn', "const name = process.argv[2]\nawait import(name)\n"],
   'tests/proc.smoke.mjs': ['warn', "import { execSync } from 'node:child_process'\nexecSync('true')\n"],
@@ -50,20 +50,43 @@ const RUNS = {
   'tests/cmt.smoke.mjs': ['warn', "// import { c } from '../src/c.ts'\n/* import '../src/c.ts' */\nconsole.log('only a comment')\n"],
   'tests/js.smoke.mjs': ['warn', "import { d } from '../src/d.js'\nconsole.log(d)\n"],
   'tests/new.smoke.mjs': ['warn', "console.log('a run of its own')\n"],
+  'tests/dir.smoke.mjs': ['warn', "import { readdirSync } from 'node:fs'\nreaddirSync(new URL('../src/pages', import.meta.url))\n"],
+  'tests/gen.smoke.mjs': ['warn', "import { list } from '../src/gen.generated.ts'\nconsole.log(list)\n"],
 }
 
 function base() {
   git('init', '-q', '-b', 'main')
   git('config', 'user.email', 'selftest@example.invalid')
   git('config', 'user.name', 'selftest')
-  put('package.json', JSON.stringify({ name: 't', version: '1.0.0', scripts: { a: 'x' }, dependencies: { react: '18' } }, null, 2))
+  put('package.json', JSON.stringify({ name: 't', version: '1.0.0', scripts: { a: 'x', generate: 'tsx scripts/gen.ts' }, dependencies: { react: '18' } }, null, 2))
   put('pnpm-lock.yaml', 'lockfileVersion: 9\n')
   put('src/app/lib/a.ts', "import { b } from '@/app/lib/b'\nexport const a = b + 1\n")
   put('src/app/lib/b.ts', 'export const b = 1\n')
   put('src/c.ts', 'export const c = 1\n')
   put('src/d.ts', 'export const d = 1\n')
   put('src/data.json', '{"x": 1}\n')
+  put('src/keep.json', '{"k": 1}\n')
   put('src/other.ts', 'export const other = 1\n')
+  put('src/pages/a.md', 'a\n')
+  put('src/pages/b.md', 'b\n')
+  put('src/inputs/de.json', '{}\n')
+  put('src/inputs/helper.ts', 'export const h = 1\n')
+  // A generator as `pnpm generate` runs it: joins its folder onto the root, walks it, and writes a
+  // file the tree does not carry — with an import inside a template inside a template (text, not code).
+  put(
+    'scripts/gen.ts',
+    [
+      "import { readdirSync, writeFileSync } from 'node:fs'",
+      "import path from 'node:path'",
+      "import { h } from '../src/inputs/helper.ts'",
+      "const ROOT = path.resolve(import.meta.dirname, '..')",
+      "export const OUT_REL = 'src/gen.generated.ts'",
+      "const xs = readdirSync(path.join(ROOT, 'src/inputs'))",
+      "const code = `${xs.map(x => `export const x${h} = () => import('./inputs/${x}')`).join('\\n')}`",
+      'writeFileSync(path.join(ROOT, OUT_REL), code)',
+      '',
+    ].join('\n'),
+  )
   put('tests/gate-selection.mjs', readFileSync(SCRIPT, 'utf8'))
   const classes = {}
   for (const [r, [gate, text]] of Object.entries(RUNS)) {
@@ -124,8 +147,29 @@ try {
   check('a run whose own file changed runs', r.run.has('tests/new.smoke.mjs'))
   check('own-file: an untouched run is skipped', r.skip.has('tests/imp.smoke.mjs'))
 
+  r = candidate(b, 'delete', () => git('rm', '-q', 'src/data.json'))
+  check('a file a run reads, deleted → the run runs (2563p)', r.run.has('tests/read.smoke.mjs'), [...r.skip].join(' '))
+
+  r = candidate(b, 'rename', () => git('mv', 'src/data.json', 'src/data2.json'))
+  check('a file a run reads, renamed away → the run runs (2563p)', r.run.has('tests/read.smoke.mjs'), [...r.skip].join(' '))
+
+  r = candidate(b, 'emptied-dir', () => git('rm', '-q', '-r', 'src/pages'))
+  check('a folder a run walks, emptied → the run runs', r.run.has('tests/dir.smoke.mjs'))
+
+  r = candidate(b, 'dir-file', () => put('src/pages/c.md', 'c\n'))
+  check('a new file in a folder a run walks → the run runs', r.run.has('tests/dir.smoke.mjs'))
+
+  r = candidate(b, 'gen-input', () => put('src/inputs/de.json', '{"a":1}\n'))
+  check('an input of a generator whose output a run imports → the run runs (2563s)', r.run.has('tests/gen.smoke.mjs'))
+
+  r = candidate(b, 'gen-code', () => put('src/inputs/helper.ts', 'export const h = 2\n'))
+  check('a file the generator imports → the run runs', r.run.has('tests/gen.smoke.mjs'))
+
+  r = candidate(b, 'gen-self', () => put('scripts/gen.ts', readFileSync(path.join(root, 'scripts/gen.ts'), 'utf8') + '// changed\n'))
+  check('the generator itself changed → the run runs', r.run.has('tests/gen.smoke.mjs'))
+
   r = candidate(b, 'unrelated', () => put('src/other.ts', 'export const other = 2\n'))
-  check('a change nobody guards skips every bounded warn run', ['tests/imp.smoke.mjs', 'tests/read.smoke.mjs', 'tests/js.smoke.mjs', 'tests/cmt.smoke.mjs', 'tests/new.smoke.mjs'].every(x => r.skip.has(x)), [...r.run].join(' '))
+  check('a change nobody guards skips every bounded warn run', ['tests/imp.smoke.mjs', 'tests/read.smoke.mjs', 'tests/js.smoke.mjs', 'tests/cmt.smoke.mjs', 'tests/new.smoke.mjs', 'tests/dir.smoke.mjs', 'tests/gen.smoke.mjs'].every(x => r.skip.has(x)), [...r.run].join(' '))
   for (const a of ALWAYS) check(`unrelated: ${a} still runs`, r.run.has(a))
 
   r = candidate(b, 'lockfile', () => put('pnpm-lock.yaml', 'lockfileVersion: 9\n# moved\n'))
@@ -133,12 +177,12 @@ try {
   check('lockfile: and says why', /pnpm-lock\.yaml changed/.test(r.note), r.note)
 
   r = candidate(b, 'scripts-only', () =>
-    put('package.json', JSON.stringify({ name: 't', version: '1.0.1', scripts: { a: 'y' }, dependencies: { react: '18' } }, null, 2)),
+    put('package.json', JSON.stringify({ name: 't', version: '1.0.1', scripts: { a: 'y', generate: 'tsx scripts/gen.ts' }, dependencies: { react: '18' } }, null, 2)),
   )
   check('package.json with only scripts/version changed → selection goes on', r.skip.has('tests/imp.smoke.mjs'))
 
   r = candidate(b, 'dependency', () =>
-    put('package.json', JSON.stringify({ name: 't', version: '1.0.0', scripts: { a: 'x' }, dependencies: { react: '19' } }, null, 2)),
+    put('package.json', JSON.stringify({ name: 't', version: '1.0.0', scripts: { a: 'x', generate: 'tsx scripts/gen.ts' }, dependencies: { react: '19' } }, null, 2)),
   )
   check('a dependency change in package.json runs every run', r.skip.size === 0)
 
@@ -153,8 +197,9 @@ try {
   // stands, driven in the throwaway tree: what it keeps, and when it keeps all.
   const gate = readFileSync(path.join(HERE, 'core-flows-gate.sh'), 'utf8')
   const m = /^bolt_auswahl\(\) \{\n[\s\S]*?\n\}\n/m.exec(gate)
-  check('the gate defines bolt_auswahl', Boolean(m))
-  put('zz-auswahl.bash', `${m?.[0] ?? ''}\nlaeufe=(${Object.keys(RUNS).join(' ')})\narten=(); phasen=(); for l in "\${laeufe[@]}"; do arten+=(tsx); phasen+=(1); done\nbolt_auswahl\nprintf 'KEPT %s\\n' "\${laeufe[@]}"\n`)
+  const e = /^bolt_stempel_erneuern\(\) \{\n[\s\S]*?\n\}\n/m.exec(gate)
+  check('the gate defines bolt_auswahl and bolt_stempel_erneuern', Boolean(m && e))
+  put('zz-auswahl.bash', `${m?.[0] ?? ''}\n${e?.[0] ?? ''}\nlaeufe=(${Object.keys(RUNS).join(' ')})\narten=(); phasen=(); for l in "\${laeufe[@]}"; do arten+=(tsx); phasen+=(1); done\nbolt_auswahl\nprintf 'KEPT %s\\n' "\${laeufe[@]}"\n[ "\${ZZ_ENDE:-}" = 1 ] && bolt_stempel_erneuern\ntrue\n`)
   const auswahl = (env, head = 'c-unrelated') => {
     git('checkout', '-q', '-f', head)
     const out = execFileSync('bash', ['zz-auswahl.bash'], { cwd: root, encoding: 'utf8', env: { ...process.env, GATE_AUSWAHL_BASIS: b, ...env } })
@@ -163,7 +208,10 @@ try {
   const total = Object.keys(RUNS).length
   const stempel = path.join(root, 'stamp', 'bolt-full-run')
   let a = auswahl({ GATE_AUSWAHL_STEMPEL: stempel })
-  check('bolt: no stamp yet → a full pass, and the stamp is set', a.kept === total && existsSync(stempel), a.out)
+  check('bolt: no stamp yet → a full pass', a.kept === total, a.out)
+  check('bolt: a full pass that did not end sets no stamp (2563p)', !existsSync(stempel))
+  a = auswahl({ GATE_AUSWAHL_STEMPEL: stempel, ZZ_ENDE: '1' })
+  check('bolt: the full pass ended → the stamp is set', a.kept === total && existsSync(stempel), a.out)
   a = auswahl({ GATE_AUSWAHL_STEMPEL: stempel })
   check('bolt: fresh stamp → untouched warn runs are skipped', a.kept < total && /skipped/.test(a.out), a.out)
   const alt = Date.now() / 1000 - 25 * 3600

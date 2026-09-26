@@ -12168,8 +12168,10 @@ bolt_auswahl() {
   # or missing — runs everything and renews it. A run that goes red on the
   # clock alone (a weekday, a date) is then seen within a day even when nothing
   # it guards changes; the deploy gate adds a full run on every state of `main`.
+  # The stamp is renewed when the full pass has ENDED (`bolt_stempel_erneuern`,
+  # 2563p): a pass killed or cut by its deadline does not count as the day's.
   if [ -n "${GATE_AUSWAHL_STEMPEL:-}" ] && ! find "$GATE_AUSWAHL_STEMPEL" -mmin -1440 2>/dev/null | grep -q .; then
-    mkdir -p "$(dirname "$GATE_AUSWAHL_STEMPEL")" && touch "$GATE_AUSWAHL_STEMPEL" || true
+    BOLT_VOLL_FUER_STEMPEL=1
     echo "   [bolt] no full pass in the last 24 h (${GATE_AUSWAHL_STEMPEL}) — every static run runs this time."
     return 0
   fi
@@ -12193,6 +12195,11 @@ bolt_auswahl() {
   done
   laeufe=("${neu_l[@]}"); arten=("${neu_a[@]}"); phasen=("${neu_p[@]}")
   echo "   [bolt] run when touched: $weg warn run(s) skipped — nothing they guard changed since ${basis:0:12} (tests/gate-selection.mjs); ${#laeufe[@]} run."
+}
+# The day's full pass counts once it has run to its end.
+bolt_stempel_erneuern() {
+  [ "${BOLT_VOLL_FUER_STEMPEL:-}" = 1 ] && [ -n "${GATE_AUSWAHL_STEMPEL:-}" ] || return 0
+  mkdir -p "$(dirname "$GATE_AUSWAHL_STEMPEL")" && touch "$GATE_AUSWAHL_STEMPEL" || true
 }
 bolt_statisch() {
   local laeufe=() arten=() phasen=() t f i rc art lauf befehl start
@@ -12243,6 +12250,7 @@ bolt_statisch() {
     fi
   done
   rm -rf "$dir"
+  bolt_stempel_erneuern
   echo "   [bolt] ${#laeufe[@]} static runs in $((SECONDS - start)) s ($parallel at a time): $gruen green, $block_rot red and blocking, $warn_rot red and warning."
 }
 

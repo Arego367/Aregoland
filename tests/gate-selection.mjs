@@ -13,6 +13,14 @@
 //     is guarded, a named directory is guarded whole. A file that walks the
 //     tree from its root, starts a process, or imports by a computed name
 //     cannot say what it reads: its run is unbounded and always runs.
+//   * generated files — the tree carries none since 2458l; an import of one
+//     resolves to the generator `pnpm generate` runs that writes it
+//     (package.json), and the run guards that generator's imports and the
+//     folders it reads (2563s);
+//   * paths that go — a path the candidate deletes or renames away is still a
+//     path a run may name: the diff is read without rename detection, and the
+//     paths a run's literals are matched against are the tree plus every
+//     changed path (2563p).
 //
 // A run is SKIPPED only if it is `warn` in tests/gate-classes.json, not
 // unbounded, and nothing the candidate changed is in what it guards. Every
@@ -100,8 +108,10 @@ const EXT = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '.cjs', '.json']
 const STATIC_IMPORT = /(?:^|[^\w.$])(?:import|export)\s+(?:type\s+)?(?:[^'"`;]*?\s+from\s+)?(['"])([^'"\n]+)\1/g
 const DYNAMIC_IMPORT = /\b(?:import|require)\s*\(\s*(['"`])([^'"`\n]+)\1\s*\)/g
 
-/** A specifier of `from` (repo-relative) → the repo file it loads; `null` = a package; `undefined` = not found. */
-export function resolveImport(from, spec, files) {
+/** A specifier of `from` (repo-relative) → the repo file it loads; `null` = a package; `undefined` = not found.
+ *  A file the tree does not carry but a generator writes (`generated`: target → generator) resolves to that
+ *  generator: what the run loads is a function of the generator's code and what it reads. */
+export function resolveImport(from, spec, files, generated = new Map()) {
   spec = spec.split('?')[0]
   let base
   if (spec.startsWith('./') || spec.startsWith('../')) base = path.normalize(path.join(path.dirname(from), spec))
@@ -112,44 +122,102 @@ export function resolveImport(from, spec, files) {
   if (m) stems.push(m[1] + (m[2] ? '.mts' : '.ts'), m[1] + '.tsx')
   for (const st of stems) for (const e of EXT) if (files.has(st + e)) return st + e
   for (const e of EXT.slice(1)) if (files.has(`${base}/index${e}`)) return `${base}/index${e}`
+  for (const st of stems) for (const e of EXT) if (generated.has(st + e)) return generated.get(st + e)
   return undefined
 }
 
-/** The text without its comments — an import named in a comment loads nothing. Strings stay. */
-export function withoutComments(text) {
-  let out = ''
-  let i = 0
-  let quote = null
-  while (i < text.length) {
-    const c = text[i]
-    if (quote) {
-      out += c
-      if (c === '\\') (out += text[i + 1] ?? ''), (i += 1)
-      else if (c === quote) quote = null
-      i += 1
-    } else if (c === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i += 1
-    } else if (c === '/' && text[i + 1] === '*') {
-      const e = text.indexOf('*/', i + 2)
-      i = e < 0 ? text.length : e + 2
-      out += ' '
-    } else {
-      if (c === "'" || c === '"' || c === '`') quote = c
-      out += c
-      i += 1
+/** The generators `pnpm generate` runs (package.json), and the files each writes: target → generator.
+ *  A target is a path its code names that the tree does not carry. Since 2458l the generated files are
+ *  untracked; the bolt writes them in Phase 0, before any run. */
+export function generatorsOf(root, files) {
+  const out = new Map()
+  let script = ''
+  try {
+    script = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts?.generate ?? ''
+  } catch {
+    return out
+  }
+  for (const m of script.matchAll(/\b(?:tsx|node)\s+(\S+\.(?:ts|mts|mjs|js))\b/g)) {
+    const gen = path.normalize(m[1])
+    if (!files.has(gen)) continue
+    let text
+    try {
+      text = readFileSync(path.join(root, gen), 'utf8')
+    } catch {
+      continue
+    }
+    const { code, inStr } = scan(text)
+    for (const l of code.matchAll(LITERAL)) {
+      if (inStr[l.index]) continue
+      const t = path.normalize(l[2])
+      if (/^(src|tests|signaling-server|daemon)\/.+\.(ts|tsx|mts|mjs|js|json)$/.test(t) && !files.has(t)) out.set(t, gen)
     }
   }
   return out
 }
 
+/** The text with its comments blanked (same length, lines kept) and, per position, whether it stands inside
+ *  a string — an import named in a comment loads nothing, and neither does one a generator writes as text. */
+export function scan(text) {
+  const code = text.split('')
+  const inStr = new Uint8Array(text.length)
+  // A template's `${…}` is code again, and may hold templates of its own: a stack of the brace
+  // depth at which each open `${` returns to its template.
+  const stack = []
+  let depth = 0
+  let quote = null
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (quote) {
+      inStr[i] = 1
+      if (c === '\\') (inStr[i + 1] = 1), (i += 1)
+      else if (quote === '`' && c === '$' && text[i + 1] === '{') {
+        inStr[i + 1] = 1
+        i += 1
+        stack.push(depth)
+        depth += 1
+        quote = null
+      } else if (c === quote) quote = null
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') code[i++] = ' '
+      i -= 1
+    } else if (c === '/' && text[i + 1] === '*') {
+      const e = text.indexOf('*/', i + 2)
+      const end = e < 0 ? text.length : e + 2
+      for (; i < end; i++) if (code[i] !== '\n') code[i] = ' '
+      i -= 1
+    } else if (c === "'" || c === '"' || c === '`') quote = c
+    else if (c === '{') depth += 1
+    else if (c === '}') {
+      depth -= 1
+      if (stack.length && depth === stack[stack.length - 1]) {
+        stack.pop()
+        inStr[i] = 1
+        quote = '`'
+      }
+    }
+  }
+  return { code: code.join(''), inStr }
+}
+
+/** The text without its comments. Strings stay. */
+export function withoutComments(text) {
+  return scan(text).code
+}
+
+/** Matches of `re` in `code` whose keyword (the match's first word) stands in code, not inside a string. */
+function inCode(re, code, inStr) {
+  return [...code.matchAll(re)].filter(m => !inStr[m.index + m[0].search(/\w/)])
+}
+
 /** The imports of one file, read from its text: repo files, or the reason it cannot be followed. */
-export function importsOf(rel, text, files) {
+export function importsOf(rel, text, files, generated = new Map()) {
   const out = new Set()
-  text = withoutComments(text)
+  const { code, inStr } = scan(text)
   for (const re of [STATIC_IMPORT, DYNAMIC_IMPORT]) {
-    for (const m of text.matchAll(re)) {
+    for (const m of inCode(re, code, inStr)) {
       if (m[1] === '`' && m[2].includes('${')) return { unbounded: `${rel} imports by a computed name` }
-      const r = resolveImport(rel, m[2], files)
+      const r = resolveImport(rel, m[2], files, generated)
       if (r === undefined) return { unbounded: `${rel} imports ${m[2]}, which is not in the tree` }
       if (r) out.add(r)
     }
@@ -158,7 +226,7 @@ export function importsOf(rel, text, files) {
 }
 
 /** run → set of repo-relative files in its import closure, or `{ unbounded }`. Each file is read once. */
-export function closures(root, runs, files, texts = new Map()) {
+export function closures(root, runs, files, texts = new Map(), generated = new Map()) {
   const text = rel => {
     if (!texts.has(rel)) {
       try {
@@ -179,7 +247,7 @@ export function closures(root, runs, files, texts = new Map()) {
       const f = todo.pop()
       if (!edges.has(f)) {
         const t = text(f)
-        edges.set(f, t === null ? { unbounded: `${f} not readable` } : importsOf(f, t, files))
+        edges.set(f, t === null ? { unbounded: `${f} not readable` } : importsOf(f, t, files, generated))
       }
       const e = edges.get(f)
       if (e.unbounded) unbounded = e.unbounded
@@ -190,16 +258,21 @@ export function closures(root, runs, files, texts = new Map()) {
   return out
 }
 
-/** What a file reads, as far as its text says: guarded paths, or `unbounded`. */
-export function reads(root, rel, files, text) {
+/** What a file reads, as far as its text says: guarded paths, or `unbounded`.
+ *  `files` is the tree AND every path the candidate changed — a path it deleted or renamed away is
+ *  still a path a run may read, and must be guarded like one that stayed (2563p).
+ *  A generator (`generator: true`) may name the tree's root as the base it joins its folders onto:
+ *  it reads the folders it names, and those are guarded whole. */
+export function reads(root, rel, files, text, { generator = false } = {}) {
   if (text == null) return { unbounded: `${rel} not readable` }
-  text = withoutComments(text)
-  for (const m of text.matchAll(BARE)) {
+  const { code, inStr } = scan(text)
+  text = code
+  for (const m of inCode(BARE, text, inStr)) {
     if (m[2].startsWith('@/')) continue
     const pkg = packageOf(m[2])
     if (!PURE.has(pkg)) return { unbounded: `${rel} uses ${pkg}, which can read the tree` }
   }
-  if (COMPUTED_IMPORT.test(text)) return { unbounded: `${rel} imports by a computed name` }
+  if (inCode(new RegExp(COMPUTED_IMPORT.source, 'gm'), text, inStr).length) return { unbounded: `${rel} imports by a computed name` }
   if (PROCESS.test(text)) return { unbounded: `${rel} starts a process` }
   if (!FS_CALL.test(text)) return { paths: [] }
   const walks = WALK.test(text)
@@ -214,11 +287,11 @@ export function reads(root, rel, files, text) {
       if (kandidat.startsWith('..') || path.isAbsolute(kandidat)) continue
       const k = kandidat === '.' ? '' : kandidat.replace(/\/$/, '')
       if (k === '') {
-        if (walks) return { unbounded: `${rel} walks the tree from its root` }
+        if (walks && !generator) return { unbounded: `${rel} walks the tree from its root` }
         continue
       }
       if (files.has(k)) paths.add(k)
-      else if (existsSync(path.join(root, k)) && statSync(path.join(root, k)).isDirectory()) paths.add(`${k}/`)
+      else if (isDir(root, k, files)) paths.add(`${k}/`)
     }
     // A bare name or a tail of a path (`x.ts`, `app/x.ts` joined onto a base):
     // every file of the tree that ends with it.
@@ -229,6 +302,17 @@ export function reads(root, rel, files, text) {
   }
   if (paths.size === 0) return { unbounded: `${rel} reads files it does not name` }
   return { paths: [...paths] }
+}
+
+/** A folder of the tree — on disk, or named by a path of `files` (a folder the candidate emptied). */
+function isDir(root, k, files) {
+  try {
+    if (statSync(path.join(root, k)).isDirectory()) return true
+  } catch {
+    /* gone from disk — look at the paths */
+  }
+  for (const f of files) if (f.startsWith(`${k}/`)) return true
+  return false
 }
 
 export function touched(guard, changed) {
@@ -242,8 +326,10 @@ export function touched(guard, changed) {
 export function select(root, base, runs, classes) {
   let changed
   try {
-    changed = git(root, ['diff', '--name-only', `${base}...HEAD`]).split('\n').filter(Boolean)
-    changed.push(...git(root, ['status', '--porcelain']).split('\n').filter(Boolean).map(z => z.slice(3)))
+    // Without rename detection: a rename is its old name deleted and its new one added, and a run
+    // that reads the old name must see it change (2563p).
+    changed = git(root, ['diff', '--name-only', '--no-renames', `${base}...HEAD`]).split('\n').filter(Boolean)
+    changed.push(...git(root, ['status', '--porcelain', '--no-renames']).split('\n').filter(Boolean).map(z => z.slice(3)))
   } catch (e) {
     return { decisions: runs.map(r => [r, 'run', 'no base']), note: `no base to compare (${String(e.message).split('\n')[0]}) — every run runs` }
   }
@@ -252,9 +338,12 @@ export function select(root, base, runs, classes) {
   )
   if (global) return { decisions: runs.map(r => [r, 'run', 'global']), note: `${global} changed — every run runs` }
   const files = new Set(git(root, ['ls-files']).split('\n').filter(Boolean))
+  const universe = new Set([...files, ...changed])
+  const generated = generatorsOf(root, files)
+  const generators = new Set(generated.values())
   const texts = new Map()
   const judged = runs.filter(r => /\.(mjs|js|ts|mts)$/.test(r) && files.has(r) && classes[r]?.gate === 'warn')
-  const cl = closures(root, judged, files, texts)
+  const cl = closures(root, judged, files, texts, generated)
   const memo = new Map()
   const decide = r => {
     const c = cl.get(r)
@@ -262,7 +351,7 @@ export function select(root, base, runs, classes) {
     const guard = { files: new Set(), dirs: [] }
     for (const f of c) {
       guard.files.add(f)
-      if (!memo.has(f)) memo.set(f, reads(root, f, files, texts.get(f)))
+      if (!memo.has(f)) memo.set(f, reads(root, f, universe, texts.get(f), { generator: generators.has(f) }))
       const rd = memo.get(f)
       if (rd.unbounded) return ['run', rd.unbounded]
       for (const p of rd.paths) p.endsWith('/') ? guard.dirs.push(p) : guard.files.add(p)
