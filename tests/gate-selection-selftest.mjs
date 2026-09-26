@@ -60,6 +60,9 @@ const RUNS = {
   // (counter-check) a read of a local name that is given a named path stays bounded.
   'tests/datalist.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nfor (const p of JSON.parse(readFileSync('tests/zzdata/list.json', 'utf8'))) readFileSync(p)\n"],
   'tests/pieces.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync('src/keep.json')\nreadFileSync(`${D}/${F}`)\n"],
+  // 2563bc — the same pieces with an encoding and with an options object: only the path counts.
+  'tests/pieces-utf8.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync('src/keep.json', 'utf8')\nreadFileSync(`${D}/${F}`, 'utf8')\n"],
+  'tests/pieces-opts.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync('src/keep.json', { encoding: 'utf8' })\nreadFileSync(`${D}/${F}`, { encoding: 'utf8' })\n"],
   'tests/localname.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nconst P = new URL('../src/local.json', import.meta.url)\nreadFileSync(P)\n"],
   'tests/gen.smoke.mjs': ['warn', "import { list } from '../src/gen.generated.ts'\nconsole.log(list)\n"],
 }
@@ -137,7 +140,7 @@ function candidate(b, name, change, { loose = false, baseArg = b } = {}) {
   return { run, skip, note }
 }
 
-const ALWAYS = ['tests/pieces.smoke.mjs', 'tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
+const ALWAYS = ['tests/pieces-utf8.smoke.mjs', 'tests/pieces-opts.smoke.mjs', 'tests/pieces.smoke.mjs', 'tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
 
 try {
   const b = base()

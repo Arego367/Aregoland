@@ -33,6 +33,7 @@
 //   M4 gate_nach_lauf returns 0 for a red block run .................... G2 G4
 //   M5 the probe records a red mutant as green (scripts/…probe.sh) ..... P2
 //   M6 the probe skips every run (the „already red" set ignores the blob) P3
+//   M7 the key leaves the patch out (an edited mutant is never probed) .. P3
 //
 // Runs as:  node tests/gate-classes-selftest.mjs   (Phase 0 of the gate)
 import { spawnSync } from "node:child_process";
@@ -185,6 +186,16 @@ try {
   let mz3 = [];
   try { mz3 = readFileSync(join(Q, "erg3.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
   ok(mz3.find((z) => z.lauf === "tests/t.smoke.mjs")?.mutante === "rot", "P3: a changed test (another blob) is probed");
+  // 2563bc — an edited mutant (same test blob) is probed again: the key holds the patch too.
+  writeFileSync(join(Q, "src/x.txt"), "broken, otherwise\n");
+  writeFileSync(join(Q, "tests/mutants/tests/t.smoke.mjs.patch"), g("diff", "--", "src/x.txt").stdout);
+  g("checkout", "--", "src/x.txt");
+  const erg4 = join(Q, "erg4.jsonl");
+  writeFileSync(erg4, JSON.stringify({ lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobT, befehl: "node tests/t.smoke.mjs" }) + "\n");
+  spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg4], { cwd: Q, encoding: "utf8" });
+  let mz4 = [];
+  try { mz4 = readFileSync(join(Q, "erg4.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
+  ok(mz4.find((z) => z.lauf === "tests/t.smoke.mjs")?.mutante === "rot", "P3: an edited mutant on the same test is probed again (2563bc)");
 } finally {
   rmSync(W, { recursive: true, force: true });
 }

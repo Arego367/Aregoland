@@ -28,7 +28,9 @@
 # already probed red in an earlier probe file beside this one proves nothing new
 # on its mutant: it is not probed again. Measured 26.09.2026: 41 probes, ~8 min
 # after every green gate — on the delivery path — for runs whose mutant had been
-# red on the same blob a pass before. A changed test is a new blob and is probed.
+# red on the same blob a pass before. The key is the run's blob, the patch's
+# blob and the blobs of the files the patch touches (2563bc): a changed test, an
+# edited mutant or changed code under test is probed again.
 #
 # Usage: bash scripts/gate-mutant-probe.sh <results.jsonl>
 #        writes <results>.mutants.jsonl beside it.
@@ -52,7 +54,7 @@ mapfile -t KANDIDATEN < <(node -e '
   const fs = require("fs");
   const path = require("path");
   const gesehen = new Set();
-  // Earlier probe files beside this one: run TAB blob already red on its mutant.
+  // Earlier probe files beside this one: run TAB key (run, mutant, code it breaks) already red.
   const schonRot = new Set();
   const ordner = path.dirname(process.argv[1]);
   const eigene = path.basename(process.argv[1]).replace(/\.jsonl$/, ".mutants.jsonl");
@@ -62,7 +64,7 @@ mapfile -t KANDIDATEN < <(node -e '
     try { text = fs.readFileSync(path.join(ordner, n), "utf8"); } catch { continue; }
     for (const z of text.split("\n")) {
       let m; try { m = JSON.parse(z); } catch { continue; }
-      if (m && m.mutante === "rot" && m.blob) schonRot.add(`${m.lauf}\t${m.blob}`);
+      if (m && m.mutante === "rot" && m.schluessel) schonRot.add(`${m.lauf}\t${m.schluessel}`);
     }
   }
   for (const z of fs.readFileSync(process.argv[1], "utf8").split("\n")) {
@@ -71,17 +73,26 @@ mapfile -t KANDIDATEN < <(node -e '
     if (e.ergebnis !== "gruen" || e.klasse !== "warn" || !e.blob || e.blob === "-" || gesehen.has(e.lauf)) continue;
     if (!fs.existsSync(`tests/mutants/${e.lauf}.patch`)) continue;
     gesehen.add(e.lauf);
-    if (schonRot.has(`${e.lauf}\t${e.blob}`)) { console.log(["#", e.lauf].join("\t")); continue; }
-    console.log([e.lauf, e.blob, e.befehl].join("\t"));
+    // What the mutant verdict stands on: the run, its mutant, and the code the mutant breaks.
+    const crypto = require("crypto");
+    const blob = (buf) => crypto.createHash("sha1").update(`blob ${buf.length}\0`).update(buf).digest("hex");
+    const patch = fs.readFileSync(`tests/mutants/${e.lauf}.patch`);
+    const teile = [e.lauf, e.blob, blob(patch)];
+    for (const m of patch.toString("utf8").matchAll(/^\+\+\+ b\/(\S+)/gm)) {
+      try { teile.push(`${m[1]}:${blob(fs.readFileSync(m[1]))}`); } catch { teile.push(`${m[1]}:-`); }
+    }
+    const schluessel = crypto.createHash("sha1").update(teile.join("\n")).digest("hex");
+    if (schonRot.has(`${e.lauf}\t${schluessel}`)) { console.log(["#", e.lauf].join("\t")); continue; }
+    console.log([e.lauf, e.blob, e.befehl, schluessel].join("\t"));
   }
 ' "$ERG")
 
 SCHON=0
 for k in "${KANDIDATEN[@]}"; do [ "${k%%$'\t'*}" = "#" ] && SCHON=$((SCHON + 1)); done
-echo "[mutant-probe] $(( ${#KANDIDATEN[@]} - SCHON )) green warning run(s) with a named mutant to probe; $SCHON already red on their mutant at this file version (not probed again)."
+echo "[mutant-probe] $(( ${#KANDIDATEN[@]} - SCHON )) green warning run(s) with a named mutant to probe; $SCHON already red on this same run, mutant and code (not probed again)."
 for k in "${KANDIDATEN[@]}"; do
   [ "${k%%$'\t'*}" = "#" ] && continue
-  IFS=$'\t' read -r lauf blob befehl <<< "$k"
+  IFS=$'\t' read -r lauf blob befehl schluessel <<< "$k"
   patch="tests/mutants/$lauf.patch"
   if ! git apply --check "$patch" 2>/dev/null; then
     echo "[mutant-probe] $lauf: $patch does not apply to this tree — stays a warning."
@@ -95,7 +106,7 @@ for k in "${KANDIDATEN[@]}"; do
   git apply -R "$patch" || { echo "[mutant-probe] $lauf: could not take the patch back — stopping here."; git checkout -- . ; fertig; exit 0; }
   if [ "$rc" -eq 0 ]; then urteil=gruen; elif [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then urteil=haenger; else urteil=rot; fi
   echo "[mutant-probe] $lauf: on its mutant $urteil (exit $rc)."
-  printf '{"lauf":%s,"blob":%s,"mutante":"%s","ausgang":%d}\n' "$(json "$lauf")" "$(json "$blob")" "$urteil" "$rc" >> "$NEU"
+  printf '{"lauf":%s,"blob":%s,"mutante":"%s","ausgang":%d,"schluessel":%s}\n' "$(json "$lauf")" "$(json "$blob")" "$urteil" "$rc" "$(json "$schluessel")" >> "$NEU"
 done
 fertig
 exit 0

@@ -313,6 +313,20 @@ function callArgument(code, inStr, open) {
   return { text: code.slice(open + 1), from: open + 1 }
 }
 
+/** The first argument of a call's argument text — the path; what follows (an encoding, options) names none (2563bc). */
+function firstArgument(code, inStr, arg) {
+  let depth = 0
+  for (let i = 0; i < arg.text.length; i++) {
+    const j = arg.from + i
+    if (inStr[j]) continue
+    const c = code[j]
+    if (c === '(' || c === '[' || c === '{') depth += 1
+    else if (c === ')' || c === ']' || c === '}') depth -= 1
+    else if (c === ',' && depth === 0) return { text: arg.text.slice(0, i), from: arg.from }
+  }
+  return arg
+}
+
 /** Does this stretch of the file spell something inside a string (a letter, a digit)? */
 function spellsSomething(code, inStr, from, to) {
   for (let i = from; i < to; i++) if (inStr[i] && NAMES_SOMETHING.test(code[i])) return true
@@ -330,7 +344,7 @@ export function unnamedRead(code, inStr) {
   for (const m of code.matchAll(FS_CALL_G)) {
     if (inStr[m.index]) continue
     const open = m.index + m[0].lastIndexOf('(')
-    const arg = callArgument(code, inStr, open)
+    const arg = firstArgument(code, inStr, callArgument(code, inStr, open))
     if (spellsSomething(code, inStr, arg.from, arg.from + arg.text.length)) continue
     const words = [...arg.text.matchAll(/[A-Za-z_$][\w$]*/g)]
       .filter(w => !inStr[arg.from + w.index] && !HELPERS.has(w[0]))

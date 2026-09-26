@@ -40,6 +40,10 @@ echo "[phase2-after] ${#PLAYWRIGHT_TESTS[@]} warn spec(s) after the delivery (li
 [ "${#PLAYWRIGHT_TESTS[@]}" -gt 0 ] || exit 0
 timeout 600 pnpm install --frozen-lockfile >/dev/null 2>&1 || echo "[phase2-after] pnpm install did not end cleanly — going on with what is installed."
 npx playwright install chromium chromium-headless-shell >/dev/null 2>&1 || true
+# The generated files are untracked (2458l): after the reset they may still be a
+# newer state's, when another gate ran in this folder between the deploy and this
+# job (2563bc). Written again for the state under test.
+timeout 300 pnpm generate >/dev/null 2>&1 || echo "[phase2-after] pnpm generate did not end cleanly — the generated files may not match $(git rev-parse --short HEAD 2>/dev/null)."
 rc=0
 (
   unset GATE_PHASE2_WARN
