@@ -1241,15 +1241,21 @@ export function clearPendingMessages(roomId: string): void {
  */
 export async function getRoomsWithPending(): Promise<string[]> {
   const rooms = new Set<string>();
-  // Text-Queue: seit 1817 der reisende Topf. Das Ziel ist ein GERÄT, der Raum
-  // wird hier abgeleitet — und zwar mit MEINER Kennung, also auf jedem eigenen
-  // Gerät zu seinem eigenen Raum. Genau deshalb trägt der Eintrag das Ziel und
-  // nicht den Raum.
+  // Der reisende Topf (1817). Das Ziel ist ein GERÄT, der Raum wird hier
+  // abgeleitet — und zwar mit MEINER Kennung, also auf jedem eigenen Gerät zu
+  // seinem eigenen Raum. Genau deshalb trägt der Eintrag das Ziel und nicht den
+  // Raum.
+  //
+  // 2076aq: JEDE Familie, nicht nur Text. Hier stand `textOrders(target)`, aus
+  // der Zeit, als nur Text im Topf lag; Termin und Aufgabe zogen später ein
+  // (1817ag) und ihre alten Schlüssel werden nur noch zum Umzug gelesen. Damit
+  // erreichte die Welle einen Raum, in dem nur eine Absage, ein Aufgaben-Rückzug
+  // oder ein Termin wartete, gar nicht — und der Weckruf beim Nachsenden auch
+  // nicht (gemessen 2076aq: 0 Anläufe in 36 min). Der 'connected'-Flush reicht
+  // alle drei Familien nach (`flushAllPendingTypes`).
   const meId = loadIdentity()?.deviceId;
   if (meId) {
-    for (const target of targetsWithOrders()) {
-      if (textOrders(target).length > 0) rooms.add([meId, target].sort().join(':'));
-    }
+    for (const target of targetsWithOrders()) rooms.add([meId, target].sort().join(':'));
   }
   // 757bh: ALLE room-gekeyten P2P-Pending-Warteschlangen mit aufnehmen — nicht nur
   // Text + Dateien. Ein frisch verknüpfter Guardian↔Kind-Room hat keine Chat-

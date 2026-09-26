@@ -60,6 +60,8 @@
 //   M16 Kehrer in alter Form (nur chat/invite/answer)          → 5 Halte (8r–8v)
 //   M17 Kehrer ohne die Nachklang-Schnappschuesse              → 2 Halte (8s, 8u)
 //   M18 verwaiste Listen-Aufgabe nicht als frei gezaehlt       → 1 Halt (8w)
+//   2076aq:
+//   M19 die Welle liest aus dem Topf wieder nur Text            → 2 Halte (9a, 9b)
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -583,6 +585,27 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
      `8u: Gegenprobe — was zu nichts mehr gehoert, kehrt er weiter weg (${gekehrt.removed} weg)`);
   const lesenNach = lesen.readWithdrawalState("event", "t-auftrag", jetzt);
   ok(lesenNach.recipients === 1, "8v: nach dem Kehren kennt der Rueckzug seine Ziele noch");
+}
+
+// ── 9) 2076aq: die Welle sieht jeden wartenden Auftrag, nicht nur Text ─────
+//
+// Gemessen am Tester (2076aq): ein Raum, in dem nur eine Termin-Absage wartete,
+// kam nie in die Liste der Welle — also auch nie an den Weckruf beim
+// Nachsenden. Der Lauf beginnt genau dort: Räume, in denen NUR Termin- oder
+// Aufgaben-Aufträge liegen.
+{
+  const aufgaben9 = await import("../src/app/lib/task-invitations.ts");
+  frisch();
+  rows.clear();
+  const rA = raum(ICH, ANNA), rB = raum(ICH, BEN), rC = raum(ICH, CARL);
+  kalender.addCalendarPending(rA, { kind: "invite_cancel", eventId: "t-9a", cancel: { _t: "calendar_invite_cancel", eventId: "t-9a", origin: "deleted" }, ackId: "ack-9a" });
+  aufgaben9.addTaskPending(rB, { kind: "task_invite_revoke", taskId: "a-9b", ackId: "ack-9b", msg: { _t: "task_invite_revoke", taskId: "a-9b" } });
+  const liste = await chats.getRoomsWithPending();
+  ok(liste.includes(rA), "9a: ein Raum mit nur einer Termin-Absage steht in der Liste der Welle");
+  ok(liste.includes(rB), "9b: ein Raum mit nur einem Aufgaben-Rückzug auch");
+  ok(!liste.includes(rC), "9c: Gegenprobe — ein Raum ohne Wartendes nicht");
+  chats.savePendingMessage(rC, "m-9c", "Text");
+  ok((await chats.getRoomsWithPending()).includes(rC), "9d: und Text wie bisher");
 }
 
 if (failed > 0) {
