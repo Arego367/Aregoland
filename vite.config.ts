@@ -487,7 +487,7 @@ function startTuerenPruefen(graph: ModulGraph): Map<string, string | null> {
   }
 
   if (funde.length > 0) {
-    throw new Error(
+    bauWarnung(
       `[Start-Türen] ${funde.length} Tür(en) der Start-Kette stehen offen:\n` +
       funde.map((f) => `  • ${f}`).join('\n') +
       `\n\n  Meist ist es ein statischer Import, wo ein lazy()/import() stand (Deckblatt 1059): ` +
@@ -673,6 +673,21 @@ function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
 const START_LAST_DATEI = 'start-last.json';
 
 /**
+ * 2467k — WHAT WAS A THROW AND NOW ONLY REPORTS. The start doors and the one
+ * background piece guard our own start load, not a person: a red there is our
+ * mistake to see and repair (red line L1), not a reason to hold a delivery.
+ * The finding goes into `start-last.json` under `warnungen`, and CC's start-load
+ * watcher files it at the cover sheet that delivered the build
+ * (server/startLoadWatcher.ts). What stays a throw is the build's own shape
+ * (a root or piece that is missing): without it nothing after can be measured.
+ */
+const bauWarnungen: string[] = [];
+function bauWarnung(text: string): void {
+  console.warn(text);
+  bauWarnungen.push(text);
+}
+
+/**
  * Welches Deckblatt den gebauten Stand zuletzt geliefert hat — die erste
  * `task <Nr>…:`-Zeile im Verlauf. AL hängt die Meldung dort an, denn dort ist
  * die Last über die Schwelle gegangen. Ohne Git oder ohne Treffer `null`; dann
@@ -843,6 +858,7 @@ function startPayloadGuardPlugin(): Plugin {
         if (!entry) return; // Bau ohne unseren Einstieg (z.B. Service Worker)
 
         const graph: ModulGraph = (id) => this.getModuleInfo(id);
+        bauWarnungen.length = 0;
         const vorher = startTuerenPruefen(graph);
 
         // Der App-Rumpf hängt an einem DYNAMISCHEN Import (main.tsx holt main-app
@@ -905,7 +921,7 @@ function startPayloadGuardPlugin(): Plugin {
         walkNachPaint(hintergrund.fileName);
         const nachPaintJs = [...nachPaint].filter((f) => f.endsWith('.js'));
         if (nachPaintJs.length !== 1) {
-          throw new Error(
+          bauWarnung(
             `[hintergrund] Das Hintergrund-Stück zerfällt in ${nachPaintJs.length} Dateien:\n` +
             nachPaintJs.map((f) => `    ${f}`).join('\n') +
             `\n\n  Erlaubt ist EINES neben dem Start (Deckblatt 1966, Punkt 3). Meist hängt es statisch an ` +
@@ -945,6 +961,8 @@ function startPayloadGuardPlugin(): Plugin {
             // Nicht Teil der Summe vor dem ersten Bildschirm, aber Teil des
             // Downloads: das Hintergrund-Stück (1966).
             nachPaint: { bytes: nachPaintBytes, dateien: nachPaintDateien },
+            // 2467k — the guards that report instead of throwing.
+            warnungen: [...bauWarnungen],
           }),
         });
 
