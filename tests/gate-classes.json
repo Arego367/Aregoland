@@ -669,7 +669,7 @@
     "tests/space-stub-state.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/space-sync-admission.smoke.mjs": {"gate":"block","needs":"none","blob":"d1617e9b4cc66c44b0bacb268da07eea6764c433"},
     "tests/space-sync-roster.smoke.mjs": {"gate":"block","needs":"none","blob":"606ddd480f21b14a9d564bb5747f01878f44ca45"},
-    "tests/space-sync-stranger.smoke.mjs": {"gate":"block","needs":"none","blob":"4556ea19a40f70aaf562848b0bd13308f13fe6f0"},
+    "tests/space-sync-stranger.smoke.mjs": {"gate":"block","needs":"none","blob":"e826bc7fd3caf0bec246da6826b735d469f3cb5d"},
     "tests/space-text-color.smoke.mjs": {"gate":"warn","needs":"none"},
     "tests/space-text-color.spec.ts": {"gate":"warn","needs":"browser"},
     "tests/space-wake.smoke.mjs": {"gate":"warn","needs":"none"},
