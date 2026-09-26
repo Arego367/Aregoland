@@ -465,7 +465,13 @@ def deckung_pruefen(root, token, commits, frontend, laeufe_je_kanal, jobs_von, s
 
 
 def deckung_text(befunde, schwelle_h):
+    # 2490: die `**Cause:**`-Zeile ist, woran rote_pruefungen() die rote
+    # Pruefung eines Melders liest — ohne sie zaehlte jede Meldung unter
+    # „nicht ablesbar". Ohne Commit: sonst zaehlte jedes Buendel fuer sich.
     zeilen = [
+        "**Cause:** " + "; ".join("`%s`: %s" % (" + ".join(kanaele), text)
+                                  for kanaele, _commit, text in befunde),
+        "",
         "**A bundle lies on the app server for which no green core flow gate "
         "is proven.**",
         "",
@@ -564,7 +570,11 @@ def rueckwaerts_pruefen(commits, frontend, vorherige):
 
 def rueckwaerts_text(befunde, commits):
     titel = {sha_von(c): titel_von(c) for c in commits}
+    # 2490: wie bei deckung_text() — die Zeile, an der der Leser die rote Pruefung liest.
     zeilen = [
+        "**Cause:** " + "; ".join("`%s` went %d commits back" % (" + ".join(kanaele), abstand)
+                                  for kanaele, _jetzt, _vorher, abstand in befunde),
+        "",
         "**The delivered state went backwards.** A bundle lies on the app server "
         "whose commit is **older** than the one that lay there before.",
         "",

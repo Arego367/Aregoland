@@ -659,6 +659,17 @@ pruefe("main(): Gate des bauenden Laufs rot → Meldung mit eigenem Titel",
 pruefe("die Meldung nennt Kanaele, Commit und Lauf",
        meldung and "`app + dev`" in meldung["body"] and GELIEFERT_ROT[:12] in meldung["body"]
        and "`60`" in meldung["body"])
+# 2490: ohne `**Cause:**`-Zeile zaehlte jede Meldung unter „nicht ablesbar".
+befund = melden.befund_mit_schluesseln(
+    melden.rote_pruefungen(meldung["body"], meldung["title"], meldung["id"]),
+    meldung["title"], meldung["id"]) if meldung else {}
+pruefe("der Leser nennt die rote Pruefung der Meldung (nicht „nicht ablesbar“)",
+       befund.get("lesbar") is True
+       and befund["pruefungen"][0]["pruefung"] == w.ID_UNGEPRUEFT
+       and "whose gate" in (befund["pruefungen"][0]["zusicherung"] or ""))
+pruefe("ihr Zaehl-Schluessel traegt weder Commit noch Laufnummer",
+       befund.get("pruefungen") and GELIEFERT_ROT[:8] not in befund["pruefungen"][0]["schluessel"]
+       and "60" not in befund["pruefungen"][0]["schluessel"])
 rc, meldung = deckung_lauf(MIT_NUMMER, {60: GATE_ROT}, [], commit_alt_h=0.5)
 pruefe("main(): unter der Schwelle → keine Meldung", rc == 0 and meldung is None)
 rc, meldung = deckung_lauf("", {70: UEBERHOLT},
@@ -726,6 +737,10 @@ pruefe("die Meldung nennt beide Staende und den Abstand",
        R_ALT[:12] in text and R_NEU[:12] in text and "2 commits" in text)
 pruefe("die Meldung rollt nichts zurueck, sie misst",
        "nothing** is rolled back automatically" in text)
+befund = melden.rote_pruefungen(text, w.TITEL_RUECKWAERTS, w.ID_RUECKWAERTS)
+pruefe("der Leser nennt die rote Pruefung der Rueckwaerts-Meldung (2490)",
+       befund["lesbar"] and befund["pruefungen"][0]["pruefung"] == w.ID_RUECKWAERTS
+       and "2 commits back" in (befund["pruefungen"][0]["zusicherung"] or ""))
 
 pruefe("frontend-vorher-Zeilen werden gelesen, 'unbekannt' wird None",
        w.vorherige_lesen(messung("frontend-vorher app %s\nfrontend-vorher dev unbekannt\n"
