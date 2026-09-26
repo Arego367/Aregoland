@@ -7201,6 +7201,12 @@ fi
   #   103 `holdGroupInvitation({ ...inv, guardianAsked: asked });` (mark written
   #   from the intention again = builder's 'Marke wieder aus der Absicht') -> RED
   #   7a, 7b, then stage stop in section 10.
+  # Mutant (2558): tests/mutants/tests/guardian-group-request.smoke.mjs.patch —
+  #   openGuardianRelay tries only the first envelope -> RED 5b. Since 2558 the
+  #   run waits on the handler's own probe line (unsealed / not_for_me /
+  #   dropped_child_mismatch), not a fixed 600 ms: under the bolt's load the
+  #   second device's unseal (106 ms idle) overran it and 5b went red once on a
+  #   commit that touched no app code (41057aa6).
   # ^ tests/guardian-group-request.smoke.mjs
   # KREIS — DIE SONDE „VERWALTER-BRUECKE" (2025, Support #128, Card 11.45).
   # Aras' Diagnose hatte Kategorien fuer Anrufe, Zustellung, Push, Geraete-
@@ -7784,6 +7790,10 @@ fi
   #   return { ok: false, reason: "bad-signature" };` (l.489) commented out ->
   #   FAIL '7a vom Fremden unterschrieben → abgewiesen' + '7d und davon steht
   #   nichts im Spiegel'.
+  # Mutant (2558): tests/mutants/tests/child-guardian-state.smoke.mjs.patch —
+  #   exactly the Proof above -> RED 7a, 7d. Since 2558 section 10 waits for A's
+  #   re-sent profile on the wire (limit 10 s), not two fixed 40 ms ticks: under
+  #   the bolt's load 10d/10e went red once on a gate-classes commit (cf922e93).
   # ^ tests/child-guardian-state.smoke.mjs
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/auth/fsk.ts: isStaleGuardianFsk: inserted `return false;` before
@@ -7857,6 +7867,10 @@ fi
   #   unwitnessed).push(g);` (everything counts as witnessed) -> 10 FAIL incl.
   #   'W1: sie steht NICHT im Umschlag', 'W1: kein Verwalter', 'W1: weder er noch
   #   sein Zweitgerät empfängt die Meldung'.
+  # Mutant (2558): tests/mutants/tests/child-replace-witness.smoke.mjs.patch —
+  #   the Proof above -> RED W1. Since 2558 `ersetzen` waits for the anchor
+  #   envelope (limit 10 s), not a fixed 30 ms: under the bolt's load it read
+  #   `undefined` and threw on 35eecc97 (3 of 3 green on the same state).
   # ^ tests/child-replace-witness.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when lib/account-key-cert.ts: `return
   #   JSON.stringify({ kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y });`
@@ -8578,6 +8592,11 @@ fi
   #   Rueckzug … (0 withdrawal(s))'; a local shadow `const deliver = async ()
   #   => "delivered";` before the App.tsx `group-message` call -> red "Sorte
   #   'group-message' wird durch die Tuer geschickt".
+  # Mutant (2558): tests/mutants/tests/delivery-pipeline-wired.smoke.mjs.patch —
+  #   M8 of the file head (`fanOutText` no longer wakes) -> RED section 6.
+  #   Since 2558 sections 3 and 6 wait for the push that must come (limit
+  #   10 s) and then the old 50 ms for what must not: the bare 50 ms read the
+  #   wake before it was sent on 35eecc97 (3 of 3 green on the same state).
   # ^ tests/delivery-pipeline-wired.smoke.mjs
   # EIN TERMIN HAELT JETZT SO LANGE WIE EINE AUFGABE (1645, Schritte A und D).
   #        DER BEFUND: Termin und Aufgabe stehen im Menue nebeneinander, und in

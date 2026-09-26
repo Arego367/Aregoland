@@ -149,7 +149,11 @@ async function ersetzen(serverMeldet) {
     HASH,
     split.witnessed,
   );
-  await new Promise((r) => setTimeout(r, 30));
+  // Auf den Umschlag warten, nicht auf eine feste Uhr: 30 ms reichten unter der
+  // Last des Riegels nicht (2558 — rot an 35eecc97 mit `umschlag` undefined,
+  // 3 von 3 gruen am selben Stand). Bleibt er aus, wird es nach der Grenze rot.
+  const bis = Date.now() + 10_000;
+  while (!relayed.some((m) => m?.type === "device_add_anchor") && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
   const umschlag = relayed.find((m) => m?.type === "device_add_anchor");
 
   speicher.ersatz.clear();

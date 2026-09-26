@@ -423,6 +423,15 @@ ok(await handleIncomingDeviceRoster(cemHandy.deviceId, cem.msg), "Vorbedingung: 
   }
 }
 
+// 2558 — gewartet wird auf das, was kommen MUSS, dann noch die alten 50 ms
+// fuer das, was NICHT kommen darf. Nur die feste Uhr reichte unter der Last des
+// Riegels nicht (rot an 35eecc97, 3 von 3 gruen am selben Stand).
+async function bis(bedingung, grenzeMs = 10_000) {
+  const ende = Date.now() + grenzeMs;
+  while (!bedingung() && Date.now() < ende) await new Promise((r) => setTimeout(r, 10));
+  await new Promise((r) => setTimeout(r, 50));
+}
+
 // ── Abschnitt 3: die Anweisung wird wirklich ausgefuehrt ─────────────────────
 {
   const waker = { deviceId: ich.deviceId, publicKeyJwk: ich.publicKeyJwk, signingKey: { keyType: "jwk", privateKeyJwk: ich.privateKeyJwk } };
@@ -430,7 +439,7 @@ ok(await handleIncomingDeviceRoster(cemHandy.deviceId, cem.msg), "Vorbedingung: 
 
   pushes.length = 0;
   sendDeliveryWake(waker, ziel(beaHandy), deliveryWakeFor("group-call"), { callType: "audio" });
-  await new Promise((r) => setTimeout(r, 50));
+  await bis(() => pushes.some((p) => p.url.endsWith("/push/call")) && pushes.some((p) => p.url.endsWith("/push/wakeup")));
   const wege = pushes.map((p) => p.url.replace(/^.*\/push\//, "push/"));
   ok(wege.includes("push/call") && wege.includes("push/wakeup"),
      `Klingeln schickt BEIDE Pushes (${wege.join(",")})`);
@@ -439,7 +448,7 @@ ok(await handleIncomingDeviceRoster(cemHandy.deviceId, cem.msg), "Vorbedingung: 
   // 20-s-Drossel des Weckrufs die Aussage nicht traegt statt der Zeile.
   pushes.length = 0;
   sendDeliveryWake(waker, ziel(cemHandy), deliveryWakeFor("call"), { callType: "video" });
-  await new Promise((r) => setTimeout(r, 50));
+  await bis(() => pushes.some((p) => p.url.endsWith("/push/call")));
   const wege2 = pushes.map((p) => p.url.replace(/^.*\/push\//, "push/"));
   ok(wege2.includes("push/call") && !wege2.includes("push/wakeup"),
      `Anruf schickt nur den Anruf-Push (${wege2.join(",")})`);
@@ -577,7 +586,7 @@ function draht(sendResult, acked) {
 
   pushes.length = 0;
   const erg = await fanOutText(manager, ich.deviceId, beaHandy.deviceId, "hallo", "m-1", waker);
-  await new Promise((r) => setTimeout(r, 50));
+  await bis(() => gesehen.filter((x) => x.startsWith("send:")).length >= 2);
 
   const raumHandy = deriveRoomId(ich.deviceId, beaHandy.deviceId);
   const raumPc = deriveRoomId(ich.deviceId, beaPc.deviceId);
@@ -596,6 +605,7 @@ function draht(sendResult, acked) {
   ok(erg.heldDeviceIds.length === 1 && erg.heldDeviceIds[0] === beaPc.deviceId,
      `Beas PC ist zurueckgehalten (${erg.heldDeviceIds.length})`);
   await erg.heldSettled;
+  await bis(() => pushes.some((p) => /\/push\/wakeup$/.test(p.url)));
 
   const geweckt = pushes.filter((p) => /\/push\/wakeup$/.test(p.url));
   ok(geweckt.length === 1 && geweckt[0].body?.target_device_id === beaPc.deviceId,

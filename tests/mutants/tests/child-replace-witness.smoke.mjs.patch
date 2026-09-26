@@ -1,0 +1,10 @@
+--- a/src/app/lib/guardian-witness.ts
++++ b/src/app/lib/guardian-witness.ts
+@@ -101,6 +101,7 @@
+   for (const g of serverGuardianIds) {
+     if (typeof g !== "string" || !g) continue;
+     if (witnessed.includes(g) || unwitnessed.includes(g)) continue;
++    witnessed.push(g); continue;
+     (known.has(g) ? witnessed : unwitnessed).push(g);
+   }
+   return { witnessed: witnessed as unknown as WitnessedGuardianIds, unwitnessed };

@@ -1,0 +1,11 @@
+--- a/src/app/lib/message-fanout.ts
++++ b/src/app/lib/message-fanout.ts
+@@ -154,7 +154,7 @@
+       else logDiag("chat", "text queued (peer offline, local)", `room=${shortId(t.roomId)}`);
+       return ok;
+     },
+-    wake: (t, how) => sendDeliveryWake(waker, t, how),
++    wake: () => {},
+   };
+   // `receiptId`: die Gegenseite quittiert Text auf die msgId (`msg_ack`), nicht
+   // auf die Kennung der Tür — die Zustell-Sonde misst daran die Zeit bis zur

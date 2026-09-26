@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-relay-crypto.ts
++++ b/src/app/lib/guardian-relay-crypto.ts
+@@ -219,7 +219,7 @@
+   if (!Array.isArray(sealed)) return null;
+   const identity = loadIdentity();
+   if (!identity?.privateKeyJwk || !identity.deviceId) return null;
+-  for (const item of sealed) {
++  for (const item of sealed.slice(0, 1)) {
+     if (typeof item !== "string" || !item) continue;
+     try {
+       const bytes = base64ToBytes(item);

@@ -343,7 +343,13 @@ ok(!wire.some((w) => w.msg.type === "child_profile_sync"), "10c B hat kein Besta
 useDevice("a");
 wire.length = 0;
 await handleChildGuardianState(leerFuerA);
-await tick(); await tick();
+// Auf die Nachricht warten, nicht auf eine feste Uhr: das Verschlüsseln läuft
+// ohne `await` weiter, und unter der Last des Riegels reichten zwei Takte nicht
+// (2558 — 10d/10e rot an einem Stand ohne App-Code, cf922e93). Bleibt sie aus,
+// wird 10d nach der Grenze rot wie vorher.
+const nachgereichtBis = Date.now() + 10000;
+while (!wire.some((w) => w.to === D.deviceId && w.msg.type === "child_profile_sync") && Date.now() < nachgereichtBis) await tick();
+await tick();
 const nachgereicht = wire.find((w) => w.to === D.deviceId && w.msg.type === "child_profile_sync");
 ok(!!nachgereicht && !nachgereicht.text.includes("Bestand"), "10d A reicht sein Bestands-Profil dem Kind nach, verschlossen");
 ok(loadGuardianDeliveries().some((i) => i.key === `childprofilereport:${D.deviceId}`), "10e und hält es, bis das Kind quittiert");

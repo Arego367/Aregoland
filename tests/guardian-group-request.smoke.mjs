@@ -85,6 +85,7 @@ const aufnahme = await import("../src/app/lib/group-guardian-admission.ts");
 const { parkGroupInvitation, drainHeldGroupInvitations } = await import("../src/app/lib/group-invitation-apply.ts");
 const { createChildActionHandlers } = await import("../src/app/hooks/use-child-actions.ts");
 const { subscribeAppToast, hideAppToast } = await import("../src/app/lib/app-toast.ts");
+const { setProbeEnabled, clearProbe, getProbeText } = await import("../src/app/lib/diagnostics.ts");
 
 // Der Toast läuft NICHT über den Kontext, den der Hook bekommt, sondern über den
 // zentralen Stapel — dort wird er gemessen und nicht an einer nachgebauten
@@ -169,11 +170,21 @@ async function beiVerwalter(geraet, rahmen, { von = MIA.deviceId } = {}) {
     setContactsVersion: () => {},
     setChatListVersion: () => {},
   });
+  setProbeEnabled("guardian", true);
+  clearProbe("guardian");
   handlers.handleGuardianRelay({ child_id: von, sealed: rahmen.sealed });
-  // Fest, nicht gepollt: gewartet wird auf das Aufschließen (ein Umschlag je
-  // Verwalter-Gerät, nacheinander durchprobiert), nicht auf den Zustand, um den
-  // es hier geht. Wer bis zum guten Zustand pollt, misst nur den, der schon steht.
-  await new Promise((r) => setTimeout(r, 600));
+  // Gewartet wird auf das Aufschließen (ein Umschlag je Verwalter-Gerät,
+  // nacheinander durchprobiert), nicht auf den Zustand, um den es hier geht.
+  // Wer bis zum guten Zustand pollt, misst nur den, der schon steht. Das Ende
+  // des Aufschließens sagt der Handler selbst in seiner Sonden-Zeile; alles
+  // danach läuft ohne `await` durch. Bis 2558 stand hier eine feste Uhr
+  // (600 ms) — auf einer belasteten Maschine reichte sie für das zweite Gerät
+  // nicht, und 5b wurde rot, ohne dass am Code etwas falsch war.
+  const bis = Date.now() + 20000;
+  while (!/unsealed|not_for_me|dropped_child_mismatch/.test(getProbeText("guardian", "smoke")) && Date.now() < bis) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await new Promise((r) => setTimeout(r, 0));
   const inbox = parentInbox.loadPendingChildGroupJoinRequests();
   return { inbox, toasts: [...toastStapel] };
 }
