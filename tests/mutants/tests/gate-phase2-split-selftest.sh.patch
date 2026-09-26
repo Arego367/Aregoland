@@ -1,0 +1,11 @@
+--- a/tests/core-flows-gate.sh
++++ b/tests/core-flows-gate.sh
+@@ -16898,7 +16898,7 @@
+   pw_block=()
+   pw_warn=()
+   for spec in "${PLAYWRIGHT_TESTS[@]}"; do
+-    if [ "$(gate_klasse "$spec")" = block ]; then pw_block+=("$spec"); else pw_warn+=("$spec"); fi
++    if true; then pw_block+=("$spec"); else pw_warn+=("$spec"); fi
+   done
+   PLAYWRIGHT_TESTS=("${pw_block[@]}")
+   if [ -n "${GATE_PHASE2_NACHHER_DATEI:-}" ]; then

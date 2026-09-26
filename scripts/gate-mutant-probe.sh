@@ -23,6 +23,13 @@
 # state afterwards anyway. A patch that does not apply is recorded as such —
 # the run then simply stays a warning.
 #
+# ONCE RED IS RED (2563aq). CC keeps a mutant verdict per run AND file version
+# (the blob; server/appGateClasses.ts: „red once is red"). A run whose blob was
+# already probed red in an earlier probe file beside this one proves nothing new
+# on its mutant: it is not probed again. Measured 26.09.2026: 41 probes, ~8 min
+# after every green gate — on the delivery path — for runs whose mutant had been
+# red on the same blob a pass before. A changed test is a new blob and is probed.
+#
 # Usage: bash scripts/gate-mutant-probe.sh <results.jsonl>
 #        writes <results>.mutants.jsonl beside it.
 set -uo pipefail
@@ -43,19 +50,37 @@ json() { local t="${1//\\/\\\\}"; t="${t//\"/\\\"}"; printf '"%s"' "$t"; }
 # not by a regex over JSON.
 mapfile -t KANDIDATEN < <(node -e '
   const fs = require("fs");
+  const path = require("path");
   const gesehen = new Set();
+  // Earlier probe files beside this one: run TAB blob already red on its mutant.
+  const schonRot = new Set();
+  const ordner = path.dirname(process.argv[1]);
+  const eigene = path.basename(process.argv[1]).replace(/\.jsonl$/, ".mutants.jsonl");
+  for (const n of fs.readdirSync(ordner)) {
+    if (!n.endsWith(".mutants.jsonl") || n === eigene) continue;
+    let text = "";
+    try { text = fs.readFileSync(path.join(ordner, n), "utf8"); } catch { continue; }
+    for (const z of text.split("\n")) {
+      let m; try { m = JSON.parse(z); } catch { continue; }
+      if (m && m.mutante === "rot" && m.blob) schonRot.add(`${m.lauf}\t${m.blob}`);
+    }
+  }
   for (const z of fs.readFileSync(process.argv[1], "utf8").split("\n")) {
     if (!z.trim()) continue;
     let e; try { e = JSON.parse(z); } catch { continue; }
     if (e.ergebnis !== "gruen" || e.klasse !== "warn" || !e.blob || e.blob === "-" || gesehen.has(e.lauf)) continue;
     if (!fs.existsSync(`tests/mutants/${e.lauf}.patch`)) continue;
     gesehen.add(e.lauf);
+    if (schonRot.has(`${e.lauf}\t${e.blob}`)) { console.log(["#", e.lauf].join("\t")); continue; }
     console.log([e.lauf, e.blob, e.befehl].join("\t"));
   }
 ' "$ERG")
 
-echo "[mutant-probe] ${#KANDIDATEN[@]} green warning run(s) with a named mutant."
+SCHON=0
+for k in "${KANDIDATEN[@]}"; do [ "${k%%$'\t'*}" = "#" ] && SCHON=$((SCHON + 1)); done
+echo "[mutant-probe] $(( ${#KANDIDATEN[@]} - SCHON )) green warning run(s) with a named mutant to probe; $SCHON already red on their mutant at this file version (not probed again)."
 for k in "${KANDIDATEN[@]}"; do
+  [ "${k%%$'\t'*}" = "#" ] && continue
   IFS=$'\t' read -r lauf blob befehl <<< "$k"
   patch="tests/mutants/$lauf.patch"
   if ! git apply --check "$patch" 2>/dev/null; then

@@ -56,6 +56,11 @@ const RUNS = {
   'tests/helper.smoke.mjs': ['warn', "import { read } from './zz-helper.mjs'\nread('src/data.json')\n"],
   'tests/rootwalk.smoke.mjs': ['warn', "import { readdirSync } from 'node:fs'\nreaddirSync(new URL('../', import.meta.url), { recursive: true })\n"],
   'tests/rootjoin.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport path from 'node:path'\nconst ROOT = path.join(import.meta.dirname, '..')\nreadFileSync(path.join(ROOT, 'src/keep.json'), 'utf8')\n"],
+  // 2563aw — a list of paths in a data file, a path put together from imported pieces, and
+  // (counter-check) a read of a local name that is given a named path stays bounded.
+  'tests/datalist.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nfor (const p of JSON.parse(readFileSync('tests/zzdata/list.json', 'utf8'))) readFileSync(p)\n"],
+  'tests/pieces.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync('src/keep.json')\nreadFileSync(`${D}/${F}`)\n"],
+  'tests/localname.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nconst P = new URL('../src/local.json', import.meta.url)\nreadFileSync(P)\n"],
   'tests/gen.smoke.mjs': ['warn', "import { list } from '../src/gen.generated.ts'\nconsole.log(list)\n"],
 }
 
@@ -71,6 +76,10 @@ function base() {
   put('src/d.ts', 'export const d = 1\n')
   put('src/data.json', '{"x": 1}\n')
   put('src/keep.json', '{"k": 1}\n')
+  put('tests/zzdata/list.json', '["src/listed.json", "src/keep.json"]\n')
+  put('src/listed.json', '{}\n')
+  put('src/local.json', '{}\n')
+  put('tests/zz-pieces.mjs', "export const D = 'sr' + 'c'\nexport const F = ['lis', 'ted.json'].join('')\n")
   put('tests/zz-helper.mjs', "import { readFileSync } from 'node:fs'\nexport const read = rel => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')\n")
   put('src/other.ts', 'export const other = 1\n')
   put('src/pages/a.md', 'a\n')
@@ -128,7 +137,7 @@ function candidate(b, name, change, { loose = false, baseArg = b } = {}) {
   return { run, skip, note }
 }
 
-const ALWAYS = ['tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
+const ALWAYS = ['tests/pieces.smoke.mjs', 'tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
 
 try {
   const b = base()
@@ -179,8 +188,15 @@ try {
   check('a walk from the root → the run always runs (2563ac)', r.run.has('tests/rootwalk.smoke.mjs'))
   check('a path joined onto the root → the run always runs (2563ac)', r.run.has('tests/rootjoin.smoke.mjs'))
 
+  r = candidate(b, 'listed', () => git('rm', '-q', 'src/listed.json'))
+  check('a path listed in a data file the run reads → the run runs (2563aw)', r.run.has('tests/datalist.smoke.mjs'), [...r.skip].join(' '))
+  check('a read of a path put together from imported pieces → the run always runs (2563aw)', r.run.has('tests/pieces.smoke.mjs'))
+
+  r = candidate(b, 'local-name', () => put('src/local.json', '{"x":1}\n'))
+  check('a read of a local name given a named path → guarded, runs when it changes', r.run.has('tests/localname.smoke.mjs'))
+
   r = candidate(b, 'unrelated', () => put('src/other.ts', 'export const other = 2\n'))
-  check('a change nobody guards skips every bounded warn run', ['tests/imp.smoke.mjs', 'tests/read.smoke.mjs', 'tests/js.smoke.mjs', 'tests/cmt.smoke.mjs', 'tests/new.smoke.mjs', 'tests/dir.smoke.mjs', 'tests/gen.smoke.mjs'].every(x => r.skip.has(x)), [...r.run].join(' '))
+  check('a change nobody guards skips every bounded warn run', ['tests/imp.smoke.mjs', 'tests/read.smoke.mjs', 'tests/js.smoke.mjs', 'tests/cmt.smoke.mjs', 'tests/new.smoke.mjs', 'tests/dir.smoke.mjs', 'tests/gen.smoke.mjs', 'tests/datalist.smoke.mjs', 'tests/localname.smoke.mjs'].every(x => r.skip.has(x)), [...r.run].join(' '))
   for (const a of ALWAYS) check(`unrelated: ${a} still runs`, r.run.has(a))
 
   r = candidate(b, 'lockfile', () => put('pnpm-lock.yaml', 'lockfileVersion: 9\n# moved\n'))

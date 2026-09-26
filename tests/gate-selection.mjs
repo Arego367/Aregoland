@@ -18,6 +18,9 @@
 //     file which reads — a read helper reads what its callers hand in (2563ac).
 //     When the run itself reads, the literals of every file it imports are
 //     guarded too: a list of names may stand in any of them;
+//     a read whose argument names nothing (no letter in a string, and no local
+//     name given a named path) makes its file unbounded; a data file the run
+//     reads (.json, .txt, .yaml, …) is read for the paths it lists (2563aw);
 //   * generated files — the tree carries none since 2458l; an import of one
 //     resolves to the generator `pnpm generate` runs that writes it
 //     (package.json), and the run guards that generator's imports and the
@@ -280,10 +283,70 @@ export function reads(root, rel, files, text, { generator = false } = {}) {
   if (inCode(new RegExp(COMPUTED_IMPORT.source, 'gm'), text, inStr).length) return { unbounded: `${rel} imports by a computed name` }
   if (PROCESS.test(text)) return { unbounded: `${rel} starts a process` }
   if (!FS_CALL.test(text)) return { paths: [], fs: false }
+  if (!generator) {
+    const blind = unnamedRead(text, inStr)
+    if (blind) return { unbounded: `${rel} reads a path its call does not name (${blind})` }
+  }
   const paths = literalPaths(root, rel, files, text, { rootIsUnbounded: !generator })
   if (paths.unbounded) return paths
   if (paths.size === 0) return { unbounded: `${rel} reads files it does not name` }
   return { paths: [...paths], fs: true }
+}
+
+const FS_CALL_G = new RegExp(FS_CALL.source, 'g')
+const NAMES_SOMETHING = /[A-Za-z0-9_]/
+// Words of a read's argument that name no value of their own: path helpers and keywords.
+const HELPERS = new Set([
+  'path', 'join', 'resolve', 'dirname', 'basename', 'normalize', 'relative', 'URL', 'new', 'import', 'meta',
+  'url', 'dirname', 'filename', 'fileURLToPath', 'pathname', 'utf8', 'utf', 'encoding', 'withFileTypes', 'true',
+  'false', 'recursive', 'process', 'cwd', 'String', 'toString', 'const', 'let', 'var', 'await', 'fs', 'promises',
+])
+
+/** The argument text of the call whose `(` stands at `open`, in `code` (strings intact, comments blank). */
+function callArgument(code, inStr, open) {
+  let depth = 0
+  for (let i = open; i < code.length; i++) {
+    if (inStr[i]) continue
+    if (code[i] === '(') depth += 1
+    else if (code[i] === ')' && --depth === 0) return { text: code.slice(open + 1, i), from: open + 1 }
+  }
+  return { text: code.slice(open + 1), from: open + 1 }
+}
+
+/** Does this stretch of the file spell something inside a string (a letter, a digit)? */
+function spellsSomething(code, inStr, from, to) {
+  for (let i = from; i < to; i++) if (inStr[i] && NAMES_SOMETHING.test(code[i])) return true
+  return false
+}
+
+/**
+ * 2563aw — a read whose argument names nothing: no letter inside a string, and a
+ * name in it that is not given a value naming something in this same file
+ * (`const X = …'…'…`, `for (const X of …'…'…)`). Its path comes from elsewhere —
+ * a caller, an imported value, pieces put together — so the file's literals do not
+ * bound it. Returns the call's argument, or null when every read names its path.
+ */
+export function unnamedRead(code, inStr) {
+  for (const m of code.matchAll(FS_CALL_G)) {
+    if (inStr[m.index]) continue
+    const open = m.index + m[0].lastIndexOf('(')
+    const arg = callArgument(code, inStr, open)
+    if (spellsSomething(code, inStr, arg.from, arg.from + arg.text.length)) continue
+    const words = [...arg.text.matchAll(/[A-Za-z_$][\w$]*/g)]
+      .filter(w => !inStr[arg.from + w.index] && !HELPERS.has(w[0]))
+      .map(w => w[0])
+    if (words.length === 0) return arg.text.trim().slice(0, 60) || '(empty)'
+    for (const w of new Set(words)) {
+      const decl = new RegExp(`(?:\\b(?:const|let|var)\\s+${w}\\s*=|\\bfor\\s*\\(\\s*(?:const|let|var)\\s+${w}\\s+of\\b)`, 'g')
+      const d = [...code.matchAll(decl)].find(x => !inStr[x.index])
+      if (!d) return arg.text.trim().slice(0, 60)
+      const rest = code.slice(d.index + d[0].length)
+      const end = d[0].startsWith('for') ? callArgument(code, inStr, d.index + d[0].indexOf('(')).text.length : Math.min(...[rest.indexOf(';'), rest.indexOf('\n')].filter(x => x >= 0), rest.length)
+      const from = d.index + d[0].length
+      if (!spellsSomething(code, inStr, from, from + end)) return arg.text.trim().slice(0, 60)
+    }
+  }
+  return null
 }
 
 /** Every path of `files` a literal of this file names (a file, or a folder whole). A literal that
@@ -315,6 +378,19 @@ export function literalPaths(root, rel, files, text, { rootIsUnbounded = false }
     }
   }
   return paths
+}
+
+const DATA = /\.(json|jsonl|txt|ya?ml|csv|tsv|list)$/
+
+/**
+ * 2563aw — the paths a data file lists: a run that reads a manifest reads what it
+ * names. Every token that looks like a path is matched as a literal would be.
+ */
+export function dataPaths(root, rel, files, text) {
+  const tokens = text.match(/[\w@.\-]+(?:\/[\w@.\-]+)*\/?/g) ?? []
+  const quoted = tokens.filter(t => /[./]/.test(t) && t.length < 200).map(t => JSON.stringify(t)).join('\n')
+  const paths = literalPaths(root, rel, files, quoted)
+  return paths.unbounded ? new Set() : paths
 }
 
 /** A folder of the tree — on disk, or named by a path of `files` (a folder the candidate emptied). */
@@ -384,6 +460,26 @@ export function select(root, base, runs, classes) {
         if (t == null || f === r) continue
         for (const p of literalPaths(root, f, universe, scan(t).code)) add(p)
       }
+    // 2563aw — a data file the run reads is read for the paths it lists, and so is every
+    // data file those name, until nothing new comes.
+    const gelesen = new Set()
+    for (let neu = true; neu; ) {
+      neu = false
+      for (const f of [...guard.files]) {
+        if (!DATA.test(f) || gelesen.has(f) || c.has(f)) continue
+        gelesen.add(f)
+        let t = null
+        try {
+          t = readFileSync(path.join(root, f), 'utf8')
+        } catch {
+          continue // gone in the candidate: the path itself is guarded and changed
+        }
+        for (const p of dataPaths(root, f, universe, t)) {
+          if (p.endsWith('/')) guard.dirs.push(p)
+          else if (!guard.files.has(p)) (guard.files.add(p), (neu = true))
+        }
+      }
+    }
     const t = touched(guard, changed)
     return t ? ['run', `touched: ${t}`] : ['skip', `${guard.files.size} file(s), ${guard.dirs.length} dir(s) guarded, none changed`]
   }

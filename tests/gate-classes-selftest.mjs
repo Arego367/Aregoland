@@ -32,6 +32,7 @@
 //   M3 an unreadable file lets every red warn .......................... G4
 //   M4 gate_nach_lauf returns 0 for a red block run .................... G2 G4
 //   M5 the probe records a red mutant as green (scripts/…probe.sh) ..... P2
+//   M6 the probe skips every run (the „already red" set ignores the blob) P3
 //
 // Runs as:  node tests/gate-classes-selftest.mjs   (Phase 0 of the gate)
 import { spawnSync } from "node:child_process";
@@ -165,6 +166,25 @@ try {
   ok(!mz.some((z) => z.lauf === "tests/v.smoke.mjs"), "P2: a block run is not probed");
   ok(g("status", "--porcelain", "--", "src").stdout.trim() === "" && readFileSync(join(Q, "src/x.txt"), "utf8") === "fine\n",
     "P2: the tree is back as it was");
+
+  // P3 (2563aq) — once red is red: the next pass beside it does not probe the same blob again,
+  // and a changed test (another blob) is probed.
+  const erg2 = join(Q, "erg2.jsonl");
+  const blobNeu = "d".repeat(40);
+  writeFileSync(erg2, [
+    { lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobT, befehl: "node tests/t.smoke.mjs" },
+  ].map((z) => JSON.stringify(z)).join("\n") + "\n");
+  const p2 = spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg2], { cwd: Q, encoding: "utf8" });
+  let mz2 = [];
+  try { mz2 = readFileSync(join(Q, "erg2.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
+  ok(p2.status === 0 && !mz2.some((z) => z.lauf === "tests/t.smoke.mjs") && /1 already red/.test(p2.stdout),
+    "P3: a blob already red on its mutant is not probed again");
+  const erg3 = join(Q, "erg3.jsonl");
+  writeFileSync(erg3, JSON.stringify({ lauf: "tests/t.smoke.mjs", ergebnis: "gruen", klasse: "warn", blob: blobNeu, befehl: "node tests/t.smoke.mjs" }) + "\n");
+  spawnSync("bash", [join(Q, "scripts/gate-mutant-probe.sh"), erg3], { cwd: Q, encoding: "utf8" });
+  let mz3 = [];
+  try { mz3 = readFileSync(join(Q, "erg3.mutants.jsonl"), "utf8").trim().split("\n").filter(Boolean).map((z) => JSON.parse(z)); } catch { /* none */ }
+  ok(mz3.find((z) => z.lauf === "tests/t.smoke.mjs")?.mutante === "rot", "P3: a changed test (another blob) is probed");
 } finally {
   rmSync(W, { recursive: true, force: true });
 }
