@@ -9159,6 +9159,9 @@ SMOKE_TESTS=(
   # Abgleich-Ausfall-Liste) -> 1 rot; Riegel nur fuer nicht gelistete Kennungen
   # -> 2 rot; `onFrame` nimmt `fromPeer` aus dem Paket (Argument oder
   # Neuzuweisung) -> 1 rot; Mesh stellt mit `sender` statt `link.peerId` zu -> 1 rot.
+  # 1530o: `const fromPeer = …` bzw. verschachtelter Parameter im Pfeil (Schatten)
+  # -> 1 rot; `link.peerId = <sender>` im Mesh -> 1 rot; `const deliver =
+  # this.cb.onFrame` bzw. `const { onFrame } = this.cb` -> 1 rot.
   tests/device-sync-sender-binding.smoke.mjs
   # GETEILTE GERAETE-LISTE NACH DEM ABLOESEN (1531, Befund 1531s) — ein soeben
   # entferntes Geraet fiel aus der geteilten Liste (`getAccountRoster`) erst beim

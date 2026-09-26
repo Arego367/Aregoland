@@ -157,13 +157,33 @@ const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw
     const second = f.parameters[1].name.getText();
     const calls = callsTo(f, 'handleIncomingFrame');
     const assigns = findAll(f, (x) => ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.EqualsToken && x.left.getText() === second);
-    return calls.length === 1 && calls[0].arguments[1]?.getText() === second && assigns.length === 0;
+    // 1530o: a second binding of the same name inside the arrow (`const fromPeer =
+    // …` in a block, a nested parameter) shadows the parameter while the argument
+    // TEXT still reads `fromPeer` — refused outright.
+    const shadows = findAll(f.body, (x) => ts.isIdentifier(x) && x.text === second && x.parent
+      && (ts.isVariableDeclaration(x.parent) || ts.isParameter(x.parent) || ts.isBindingElement(x.parent)
+        || ts.isFunctionDeclaration(x.parent) || ts.isClassDeclaration(x.parent)) && x.parent.name === x);
+    return calls.length === 1 && calls[0].arguments[1]?.getText() === second && assigns.length === 0 && shadows.length === 0;
   });
   ok(wires.length === 1 && fwd.length === 1, 'device-sync.ts: onFrame reicht sein zweites Argument unverändert an handleIncomingFrame');
   const mesh = parse('src/app/lib/device-sync-mesh.ts');
   const deliveries = findAll(mesh, (x) => ts.isCallExpression(x) && x.expression.getText().replace(/\s+/g, '') === 'this.cb.onFrame');
   ok(deliveries.length >= 1 && deliveries.every((c) => c.arguments[1]?.getText() === 'link.peerId'),
      `device-sync-mesh.ts: jede Zustellung (${deliveries.length}) nennt link.peerId als Absender`);
+  // 1530o: … and `link.peerId` is not relabelled after the link is made. The link
+  // is created as an object literal (`peerId,`), which is no assignment; any
+  // `x.peerId = …` / `x.peerId ??= …` could set it from a frame's claimed sender.
+  const relabels = findAll(mesh, (x) => ts.isBinaryExpression(x)
+    && x.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && x.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    && ts.isPropertyAccessExpression(x.left) && x.left.name.text === 'peerId');
+  ok(relabels.length === 0, `device-sync-mesh.ts: keine Zuweisung an .peerId nach dem Anlegen (${relabels.length})`);
+  // 1530o: `cb.onFrame` only ever as the callee of a call — an alias
+  // (`const deliver = this.cb.onFrame`) would escape the delivery check above.
+  const onFrameRefs = findAll(mesh, (x) => ts.isPropertyAccessExpression(x) && x.name.text === 'onFrame' && /\bcb$/.test(x.expression.getText()));
+  const loose = onFrameRefs.filter((x) => !(ts.isCallExpression(x.parent) && x.parent.expression === x));
+  const destructured = findAll(mesh, (x) => ts.isBindingElement(x) && (x.propertyName ?? x.name).getText() === 'onFrame');
+  ok(onFrameRefs.length === deliveries.length && loose.length === 0 && destructured.length === 0,
+     `device-sync-mesh.ts: cb.onFrame steht nur als Aufruf da (${loose.length + destructured.length} lose)`);
 }
 
 console.log(failed ? `\n${failed} Prüfung(en) rot.` : '\nAlle Prüfungen grün.');

@@ -114,10 +114,19 @@ ok(safeHref("\nhttps://gut.de") === "https://gut.de", "führender Umbruch wird a
 /** Muss zu MAX_INPUT in text-format.ts passen — der schlimmste erlaubte Fall. */
 const MAX = 200_000;
 
+// 1530o: up to five samples, the first one under the limit passes. Noise only
+// ever adds time, so the best sample is the closest reading of the parser; a
+// single sample under gate load read 609-1546 ms for an honest parser (red 31 of
+// 36 at 12 in parallel), best-of-five stayed <= 336 ms. The limit itself is kept:
+// it is the only check that catches a raised MAX_LINK (5000 -> ~3 s, every
+// sample over), which the linearity check below cannot see.
 const schnell = (name, src, grenze = 200) => {
-  const t0 = process.hrtime.bigint();
-  parseText(src);
-  const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  let ms = Infinity;
+  for (let n = 0; n < 5 && ms >= grenze; n++) {
+    const t0 = process.hrtime.bigint();
+    parseText(src);
+    ms = Math.min(ms, Number(process.hrtime.bigint() - t0) / 1e6);
+  }
   ok(ms < grenze, `${name} (${ms.toFixed(1)} ms, Grenze ${grenze} ms)`);
 };
 

@@ -338,8 +338,12 @@ reset();
   pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000);
   await new Promise((r) => setTimeout(r, 200));
   ok(gezaehlt() === 0, `W12 knapp unter 24 h: beim Verbinden geht er NICHT wieder hinaus (${gezaehlt()})`);
+  // 1530p: the sends that MUST happen are awaited up to a deadline, not a fixed
+  // 200 ms — under gate load (6 at a time) the send had not gone out yet and this
+  // read 0. The „must NOT go out" case above keeps its fixed wait.
+  const bisGesendet = async () => { const ende = Date.now() + 5000; while (gezaehlt() < 1 && Date.now() < ende) await new Promise((r) => setTimeout(r, 20)); };
   pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS + 1000);
-  await new Promise((r) => setTimeout(r, 200));
+  await bisGesendet();
   ok(gezaehlt() === 1, `W12 Gegenseite: knapp über 24 h geht er wieder hinaus (${gezaehlt()})`);
   antwort = { delivered: false };
   await pairing.sendSymPairing(me, dora.deviceId, dora.publicKeyJwk, false);
@@ -347,7 +351,7 @@ reset();
     "W12 mit Auskunft (delivered:false) fällt die Marke weg");
   calls.length = 0;
   pairing.flushContactOutbox(me);
-  await new Promise((r) => setTimeout(r, 200));
+  await bisGesendet();
   ok(gezaehlt() === 1, `W12 … und beim nächsten Verbinden geht er sofort wieder hinaus (${gezaehlt()})`);
 }
 
