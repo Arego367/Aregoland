@@ -7,13 +7,14 @@
 # changes this file installs it again; `diff` between the two is the check.
 #
 # WHAT IT DOES: packs `forgejo-data` into `forgejo-backup-<time>.tar.gz` in the
-# backup folder on the data volume. CC pulls every package the same morning,
+# backup folder on the data volume — with `forgejo.db` as a consistent snapshot
+# instead of the live file (2366, see `cmd_sichern`). CC pulls every package the same morning,
 # encrypts it into the bucket and deletes it here once the copy is confirmed
 # (`bin/forgejo-archive.mjs` on CC) — so normally at most one lies here.
 # RETENTION_DAYS is the fallback for when that pull stops.
 #
 # COMMANDS
-#   forgejo-backup.sh [sichern]    clean up, then pack (what cron does)
+#   forgejo-backup.sh [sichern]    clean up, snapshot forgejo.db, then pack (what cron does)
 #   forgejo-backup.sh aufraeumen   only clean up
 #   forgejo-backup.sh pruefen      exit 1 if anything in the folder is past the period
 
@@ -34,6 +35,11 @@ esac
 FORGEJO_DATA="${FORGEJO_DATA_DIR:-/home/aras/forgejo/forgejo-data}"
 TIMESTAMP=$(date +%Y-%m-%d_%H%M%S)
 BACKUP_FILE="${BACKUP_DIR}/forgejo-backup-${TIMESTAMP}.tar.gz"
+# Both lie in the backup folder under names CC's pull does not match, so a
+# killed run leaves nothing that looks like a package — and runs out with the
+# folder's period.
+SNAPSHOT_DIR="${BACKUP_DIR}/.db-snapshot-${TIMESTAMP}"
+PARTIAL_FILE="${BACKUP_DIR}/.forgejo-backup-${TIMESTAMP}.tar.gz.partial"
 RETENTION_DAYS="${FORGEJO_BACKUP_DAYS:-14}"
 # How much EARLIER than the period the cleanup reaches, in minutes: one cleanup
 # cycle (daily = 1440). Why it has to be that, see `expired_in`.
@@ -142,12 +148,76 @@ cmd_sichern() {
     exit 1
   fi
 
-  tar czf "$BACKUP_FILE" -C "$(dirname "$FORGEJO_DATA")" "$(basename "$FORGEJO_DATA")"
+  # forgejo.db is a live SQLite database in WAL mode. `tar` copied the main
+  # file and its `-wal` at different moments — on 21., 24. and 25.09.2026 it
+  # reported both „file changed as we read it" (2366), and even a quiet run
+  # does not prove the two copies belong together: a checkpoint between the two
+  # reads leaves no trace in tar's output. So the database goes into the package
+  # as a snapshot through SQLite's own online backup (`.backup`: one read
+  # transaction, Forgejo keeps writing meanwhile), checked with
+  # `integrity_check` before it is packed; the live file and its `-wal`/`-shm`
+  # stay out. A package that is not whole is not written — it would be kept
+  # as a backup nobody can restore.
+  local name db snap="$SNAPSHOT_DIR" partial="$PARTIAL_FILE" tar_rc=0 check size count
+  name="$(basename "$FORGEJO_DATA")"
+  db="$FORGEJO_DATA/gitea/forgejo.db"
+  trap 'rm -rf -- "$SNAPSHOT_DIR" "$PARTIAL_FILE"' EXIT
+  if [ ! -f "$db" ]; then
+    log "ABBRUCH: ${db} fehlt — kein Paket ohne Datenbank." >&2
+    exit 1
+  fi
+  mkdir -m 700 "$snap"
+  # As the database's owner: opening it as root would create `-wal`/`-shm`
+  # owned by root whenever they are missing, and Forgejo could then no longer
+  # write its own database.
+  chown --reference="$db" "$snap"
+  if ! as_owner_of "$db" sqlite3 "$db" ".timeout 60000" ".backup '$snap/forgejo.db'"; then
+    log "ABBRUCH: Schnappschuss von forgejo.db gescheitert — kein Paket." >&2
+    exit 1
+  fi
+  check=$(sqlite3 "$snap/forgejo.db" "PRAGMA integrity_check;" 2>&1 || true)
+  if [ "$check" != "ok" ]; then
+    log "ABBRUCH: Schnappschuss von forgejo.db nicht heil — kein Paket: $(printf '%s' "$check" | head -3 | tr '\n' ' ')" >&2
+    exit 1
+  fi
 
-  local size count
+  tar czf "$partial" --anchored \
+    --exclude="$name/gitea/forgejo.db" \
+    --exclude="$name/gitea/forgejo.db-wal" \
+    --exclude="$name/gitea/forgejo.db-shm" \
+    -C "$(dirname "$FORGEJO_DATA")" "$name" \
+    --transform="s,^forgejo\.db\$,$name/gitea/forgejo.db," \
+    -C "$snap" forgejo.db || tar_rc=$?
+  # Exit 1 = some file changed while read. The database no longer can; what
+  # remains are git repositories and logs under a push or a run — the package
+  # is written, and the line says so. Anything above 1 is a failed package.
+  if [ "$tar_rc" -gt 1 ]; then
+    log "ABBRUCH: tar endete mit ${tar_rc} — kein Paket." >&2
+    exit 1
+  fi
+  mv -- "$partial" "$BACKUP_FILE"
+  rm -rf -- "$snap"
+
   size=$(du -sh "$BACKUP_FILE" | cut -f1)
   count=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 | wc -l)
-  log "Backup fertig: ${BACKUP_FILE} (${size}), ${count} Eintraege im Ordner"
+  if [ "$tar_rc" -eq 1 ]; then
+    log "Backup fertig MIT WARNUNG: ${BACKUP_FILE} (${size}), forgejo.db geprueft ok — Dateien oben aenderten sich beim Lesen, ${count} Eintraege im Ordner"
+  else
+    log "Backup fertig: ${BACKUP_FILE} (${size}), forgejo.db geprueft ok, ${count} Eintraege im Ordner"
+  fi
+}
+
+# Runs "$@" as the owner of file $1 when root and the file belongs to someone
+# else; otherwise as whoever runs this.
+as_owner_of() {
+  local file="$1" uid gid
+  shift
+  uid=$(stat -c %u "$file"); gid=$(stat -c %g "$file")
+  if [ "$(id -u)" -eq 0 ] && [ "$uid" -ne 0 ]; then
+    setpriv --reuid="$uid" --regid="$gid" --clear-groups -- "$@"
+  else
+    "$@"
+  fi
 }
 
 case "${1:-sichern}" in
