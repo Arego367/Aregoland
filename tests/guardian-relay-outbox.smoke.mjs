@@ -113,6 +113,16 @@ globalThis.fetch = async (url, init) => {
   return { ok: true, status: 200, json: async () => ({}) };
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Waits for the STATE, not the clock: sealing and wake calls are asynchronous,
+// and under gate load a fixed 80 ms is sometimes not enough (2490e).
+async function until(cond, ms = 12_000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await cond()) return true;
+    await sleep(40);
+  }
+  return !!(await cond());
+}
 
 const { dropLocal, placeLocal, LOCAL_SHELF_MAX_CHARS } = await import("../src/app/lib/local-store.ts");
 const {
@@ -130,6 +140,7 @@ const { openGuardianRelay } = await import("../src/app/lib/guardian-relay-crypto
 const { verifyAnyIdentitySignature } = await import("../src/app/auth/crypto.ts");
 const { forwardStrangerRequestToGuardians, notifyGuardiansOfChildDecision } =
   await import("../src/app/lib/parent-inbox.ts");
+const { setProbeEnabled, clearProbe, getProbeText } = await import("../src/app/lib/diagnostics.ts");
 
 // ── Test-Helfer ──────────────────────────────────────────────────────────────
 let failed = 0;
@@ -328,7 +339,7 @@ ok(loadGuardianRelays().length === 1, "Fall 8: ohne Quittung bleibt die Meldung 
 ok(wakes.length === 0, "Fall 8: kein Weck-Ruf, solange die Quittung noch unterwegs sein kann");
 await flushGuardianRelayOutbox();
 ok(sent.length === 1, "Fall 8: während der Wartezeit schickt ein weiterer Anlass NICHT erneut");
-await sleep(250);
+await until(() => wakes.includes(staleGuardian.deviceId));
 ok(wakes.includes(staleGuardian.deviceId), "Fall 8: bleibt die Quittung aus, wird das Gerät geweckt");
 await flushGuardianRelayOutbox();
 ok(sent.length === 2, "Fall 8: nach der Wartezeit schickt der nächste Anlass erneut");
@@ -577,7 +588,7 @@ const hatKlartext = (text) =>
     kind: "message",
     preview: "Text des Fremden",
   });
-  await sleep(80); // das Verschließen ist asynchron
+  await until(() => loadGuardianRelays().length > 0); // das Verschließen ist asynchron
   const warten = loadGuardianRelays();
   ok(warten.length === 1, "WS zu → die Fremd-Anfrage WARTET (vorher: verfiel spurlos)");
   ok(!hatKlartext("Ein Fremder") && !hatKlartext("Text des Fremden"),
@@ -645,7 +656,7 @@ const hatKlartext = (text) =>
     fromDisplayName: "Ein Fremder",
     kind: "call",
   });
-  await sleep(80);
+  await until(() => loadGuardianRelays().length > 0);
   const rumpf = loadGuardianRelays();
   ok(rumpf.length === 1, "Kein Verwalter-Schlüssel → der Rumpf wartet (statt zu verfallen)");
   ok(!rumpf[0].sealed, "… ohne Umschlag, denn verschließen war unmöglich");
@@ -678,10 +689,10 @@ const hatKlartext = (text) =>
   for (let i = 0; i < 5; i++) {
     forwardStrangerRequestToGuardians({ fromDeviceId: STRANGER, fromDisplayName: `Fremder ${i}`, kind: "message", preview: "x" });
   }
-  await sleep(120);
+  await until(() => loadGuardianRelays().length > 0);
   ok(loadGuardianRelays().length === 1, "Fünf Anläufe desselben Fremden → EIN wartender Eintrag");
   forwardStrangerRequestToGuardians({ fromDeviceId: "999888777666555444333222", fromDisplayName: "Zweiter", kind: "message", preview: "y" });
-  await sleep(80);
+  await until(() => loadGuardianRelays().some((i) => i.payload.from_device_id === "999888777666555444333222"));
   ok(loadGuardianRelays().length === 2, "Ein ANDERER Fremder ist ein eigener Eintrag");
 }
 
@@ -725,15 +736,16 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   noteGuardianPresence([]);                    // Stand: offline → Weck-Ruf sofort
   enqueueGuardianRelay(PAYLOAD);
   await flushGuardianRelayOutbox();
-  await sleep(80);                              // der Ruf selbst ist best-effort und asynchron
+  await until(() => wakes.includes(spaetGeraet.deviceId)); // der Ruf selbst ist best-effort und asynchron
   ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 1, "11: der erste Weck-Ruf geht raus");
 
   noteGuardianPresence([spaetGeraet.deviceId]); // Stand sagt jetzt online (in Wahrheit weg)
   await flushGuardianRelayOutbox();
+  // feste-wartezeit-ok: belegt, dass die 20-s-Drossel den zweiten Ruf NICHT durchlässt
   await sleep(1500);                            // Quittungs-Frist läuft ab → Ruf wird gedrosselt
   ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 1,
      "11: der zweite Ruf fällt der 20-s-Drossel zum Opfer — noch kein neuer");
-  await sleep(MESSAGE_WAKEUP_THROTTLE_MS + 1500);
+  await until(() => wakes.filter((w) => w === spaetGeraet.deviceId).length >= 2, MESSAGE_WAKEUP_THROTTLE_MS + 12_000);
   ok(wakes.filter((w) => w === spaetGeraet.deviceId).length === 2,
      "11: … und wird nachgeholt, sobald die Drossel ihn durchlässt (vorher: fiel ganz aus)");
   setGuardianRelayAckWaitForTests(60_000);
@@ -815,10 +827,16 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   const vorher = loadGuardianRelays().length;
   ok(vorher > 100, `Ausgangslage: die Warteschlange steht dicht unter dem Deckel (${vorher} Fremd-Einträge)`);
 
+  // The refusal is proven by a fence, not by the clock: the door logs it, and
+  // until it has, a late one could still land after the queue is cleared below.
+  clearProbe("guardian");
+  setProbeEnabled("guardian", true);
   forwardStrangerRequestToGuardians({
     fromDeviceId: "0d0d0d0d0d0d0d0d0d0d0d0d", fromDisplayName: "Noch einer", kind: "message", preview: "x",
   });
-  await sleep(120);
+  ok(await until(() => getProbeText("guardian", "").includes("refused_reserve")),
+     "…die Tür meldet die Abweisung (refused_reserve)");
+  setProbeEnabled("guardian", false);
   const nachFremd = loadGuardianRelays();
   ok(nachFremd.length === vorher, "Eine weitere FREMD-Anfrage wird abgewiesen, statt den Platz zu nehmen");
   ok(!nachFremd.some((i) => i.payload.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"),
@@ -835,7 +853,7 @@ ok(afterDecision.some((i) => i.payload.t === "child_request_decision"),
   forwardStrangerRequestToGuardians({
     fromDeviceId: "0d0d0d0d0d0d0d0d0d0d0d0d", fromDisplayName: "Noch einer", kind: "message", preview: "x",
   });
-  await sleep(120);
+  await until(() => loadGuardianRelays().some((i) => i.payload.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"));
   ok(loadGuardianRelays().some((i) => i.payload.from_device_id === "0d0d0d0d0d0d0d0d0d0d0d0d"),
      "Gegenprobe: mit Platz geht dieselbe Fremd-Anfrage durch — die Grenze trennt, sie weist nicht alles ab");
 }
