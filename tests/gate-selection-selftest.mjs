@@ -41,7 +41,7 @@ const RUNS = {
   'tests/blk.smoke.mjs': ['block', "console.log('nothing imported')\n"],
   'tests/read.smoke.mjs': [
     'warn',
-    "import { readFileSync } from 'node:fs'\nimport path from 'node:path'\nconst ROOT = path.join(import.meta.dirname, '..')\nreadFileSync(path.join(ROOT, 'src/data.json'), 'utf8')\nreadFileSync(path.join(ROOT, 'src/keep.json'), 'utf8')\n",
+    "import { readFileSync } from 'node:fs'\nreadFileSync(new URL('../src/data.json', import.meta.url), 'utf8')\nreadFileSync(new URL('../src/keep.json', import.meta.url), 'utf8')\n",
   ],
   'tests/comp.smoke.mjs': ['warn', "const name = process.argv[2]\nawait import(name)\n"],
   'tests/proc.smoke.mjs': ['warn', "import { execSync } from 'node:child_process'\nexecSync('true')\n"],
@@ -51,6 +51,11 @@ const RUNS = {
   'tests/js.smoke.mjs': ['warn', "import { d } from '../src/d.js'\nconsole.log(d)\n"],
   'tests/new.smoke.mjs': ['warn', "console.log('a run of its own')\n"],
   'tests/dir.smoke.mjs': ['warn', "import { readdirSync } from 'node:fs'\nreaddirSync(new URL('../src/pages', import.meta.url))\n"],
+  // 2563ac — reads the tester found slipping past: a helper that reads what its caller names, a
+  // walk from the root, and a path joined onto the root.
+  'tests/helper.smoke.mjs': ['warn', "import { read } from './zz-helper.mjs'\nread('src/data.json')\n"],
+  'tests/rootwalk.smoke.mjs': ['warn', "import { readdirSync } from 'node:fs'\nreaddirSync(new URL('../', import.meta.url), { recursive: true })\n"],
+  'tests/rootjoin.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport path from 'node:path'\nconst ROOT = path.join(import.meta.dirname, '..')\nreadFileSync(path.join(ROOT, 'src/keep.json'), 'utf8')\n"],
   'tests/gen.smoke.mjs': ['warn', "import { list } from '../src/gen.generated.ts'\nconsole.log(list)\n"],
 }
 
@@ -66,6 +71,7 @@ function base() {
   put('src/d.ts', 'export const d = 1\n')
   put('src/data.json', '{"x": 1}\n')
   put('src/keep.json', '{"k": 1}\n')
+  put('tests/zz-helper.mjs', "import { readFileSync } from 'node:fs'\nexport const read = rel => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')\n")
   put('src/other.ts', 'export const other = 1\n')
   put('src/pages/a.md', 'a\n')
   put('src/pages/b.md', 'b\n')
@@ -122,7 +128,7 @@ function candidate(b, name, change, { loose = false, baseArg = b } = {}) {
   return { run, skip, note }
 }
 
-const ALWAYS = ['tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
+const ALWAYS = ['tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
 
 try {
   const b = base()
@@ -167,6 +173,11 @@ try {
 
   r = candidate(b, 'gen-self', () => put('scripts/gen.ts', readFileSync(path.join(root, 'scripts/gen.ts'), 'utf8') + '// changed\n'))
   check('the generator itself changed → the run runs', r.run.has('tests/gen.smoke.mjs'))
+
+  r = candidate(b, 'root-reads', () => put('src/zz.orig', 'x\n'))
+  check('a read helper whose paths its caller hands in → the run always runs (2563ac)', r.run.has('tests/helper.smoke.mjs'))
+  check('a walk from the root → the run always runs (2563ac)', r.run.has('tests/rootwalk.smoke.mjs'))
+  check('a path joined onto the root → the run always runs (2563ac)', r.run.has('tests/rootjoin.smoke.mjs'))
 
   r = candidate(b, 'unrelated', () => put('src/other.ts', 'export const other = 2\n'))
   check('a change nobody guards skips every bounded warn run', ['tests/imp.smoke.mjs', 'tests/read.smoke.mjs', 'tests/js.smoke.mjs', 'tests/cmt.smoke.mjs', 'tests/new.smoke.mjs', 'tests/dir.smoke.mjs', 'tests/gen.smoke.mjs'].every(x => r.skip.has(x)), [...r.run].join(' '))

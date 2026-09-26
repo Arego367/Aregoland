@@ -12,7 +12,12 @@
 //     its paths as string literals; each literal that names a file of the tree
 //     is guarded, a named directory is guarded whole. A file that walks the
 //     tree from its root, starts a process, or imports by a computed name
-//     cannot say what it reads: its run is unbounded and always runs.
+//     cannot say what it reads: its run is unbounded and always runs. So is a
+//     run whose reading file names the root itself (`.`, `../` from tests/, a
+//     template `../${x}`: the path is not named), and a run that imports a
+//     file which reads — a read helper reads what its callers hand in (2563ac).
+//     When the run itself reads, the literals of every file it imports are
+//     guarded too: a list of names may stand in any of them;
 //   * generated files — the tree carries none since 2458l; an import of one
 //     resolves to the generator `pnpm generate` runs that writes it
 //     (package.json), and the run guards that generator's imports and the
@@ -274,8 +279,17 @@ export function reads(root, rel, files, text, { generator = false } = {}) {
   }
   if (inCode(new RegExp(COMPUTED_IMPORT.source, 'gm'), text, inStr).length) return { unbounded: `${rel} imports by a computed name` }
   if (PROCESS.test(text)) return { unbounded: `${rel} starts a process` }
-  if (!FS_CALL.test(text)) return { paths: [] }
-  const walks = WALK.test(text)
+  if (!FS_CALL.test(text)) return { paths: [], fs: false }
+  const paths = literalPaths(root, rel, files, text, { rootIsUnbounded: !generator })
+  if (paths.unbounded) return paths
+  if (paths.size === 0) return { unbounded: `${rel} reads files it does not name` }
+  return { paths: [...paths], fs: true }
+}
+
+/** Every path of `files` a literal of this file names (a file, or a folder whole). A literal that
+ *  names the tree's root — `.`, `./`, `../` from tests/, a template `../${x}` — is a read the file
+ *  does not name: with `rootIsUnbounded` it makes the file unbounded (2563ac). */
+export function literalPaths(root, rel, files, text, { rootIsUnbounded = false } = {}) {
   const dir = path.dirname(rel)
   const paths = new Set()
   for (const m of text.matchAll(LITERAL)) {
@@ -285,9 +299,9 @@ export function reads(root, rel, files, text, { generator = false } = {}) {
     if (!s || s.length > 200 || /[\s*?<>|]/.test(s) || /^[a-z]+:/i.test(s)) continue
     for (const kandidat of [path.normalize(s), path.normalize(path.join(dir, s))]) {
       if (kandidat.startsWith('..') || path.isAbsolute(kandidat)) continue
-      const k = kandidat === '.' ? '' : kandidat.replace(/\/$/, '')
+      const k = kandidat.replace(/\/+$/, '') === '.' ? '' : kandidat.replace(/\/+$/, '')
       if (k === '') {
-        if (walks && !generator) return { unbounded: `${rel} walks the tree from its root` }
+        if (rootIsUnbounded) return { unbounded: `${rel} reads from the tree's root by a path it does not name` }
         continue
       }
       if (files.has(k)) paths.add(k)
@@ -300,8 +314,7 @@ export function reads(root, rel, files, text, { generator = false } = {}) {
       for (const f of files) if (`/${f}`.endsWith(tail)) paths.add(f)
     }
   }
-  if (paths.size === 0) return { unbounded: `${rel} reads files it does not name` }
-  return { paths: [...paths] }
+  return paths
 }
 
 /** A folder of the tree — on disk, or named by a path of `files` (a folder the candidate emptied). */
@@ -349,13 +362,28 @@ export function select(root, base, runs, classes) {
     const c = cl.get(r)
     if (c.unbounded) return ['run', c.unbounded]
     const guard = { files: new Set(), dirs: [] }
+    const add = p => (p.endsWith('/') ? guard.dirs.push(p) : guard.files.add(p))
+    let runReads = false
     for (const f of c) {
       guard.files.add(f)
       if (!memo.has(f)) memo.set(f, reads(root, f, universe, texts.get(f), { generator: generators.has(f) }))
       const rd = memo.get(f)
       if (rd.unbounded) return ['run', rd.unbounded]
-      for (const p of rd.paths) p.endsWith('/') ? guard.dirs.push(p) : guard.files.add(p)
+      // A file the run imports that reads is a read helper: the paths come from its callers,
+      // so its own literals say nothing about them (2563ac). A generator is the exception —
+      // it runs on its own and reads only what it names.
+      if (rd.fs && f !== r && !generators.has(f)) return ['run', `${f} reads files for the run by paths its callers hand in`]
+      if (f === r && rd.fs) runReads = true
+      for (const p of rd.paths) add(p)
     }
+    // The run reads: a path it reads may be spelled in any file it imports (a list of names),
+    // so the literals of the whole closure are guarded.
+    if (runReads)
+      for (const f of c) {
+        const t = texts.get(f)
+        if (t == null || f === r) continue
+        for (const p of literalPaths(root, f, universe, scan(t).code)) add(p)
+      }
     const t = touched(guard, changed)
     return t ? ['run', `touched: ${t}`] : ['skip', `${guard.files.size} file(s), ${guard.dirs.length} dir(s) guarded, none changed`]
   }
