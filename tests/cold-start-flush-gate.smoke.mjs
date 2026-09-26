@@ -20,6 +20,12 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Waits for what has to happen, not a fixed 90 ms: under gate load the clock
+// loses (2591). The limit is far above the 50 ms lock.
+async function until(cond, limitMs = 10_000) {
+  const end = Date.now() + limitMs;
+  while (!cond() && Date.now() < end) await sleep(5);
+}
 
 // ── 1. An occasion after quiet runs IMMEDIATELY ─────────────────────────────
 // An accepted call must not be delayed.
@@ -40,10 +46,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // … and the last occasion is caught up, not swallowed: the WebView really
   // might have missed something in the meantime.
-  await sleep(90);
+  await until(() => runs >= 2);
   ok(runs === 2, `exactly one catch-up run at the end of the lock (was ${runs})`);
 
   // After that it is quiet — the burst must not trickle on.
+  // Fixed wait on purpose: absence check — no further run may come in this window.
   await sleep(90);
   ok(runs === 2, `nothing follows the catch-up run (was ${runs})`);
   gate.reset();
@@ -95,6 +102,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   gate.request();       // runs at once
   gate.request();       // books the catch-up run
   gate.reset();
+  // Fixed wait on purpose: absence check — the cancelled catch-up run may not fire in this window.
   await sleep(90);
   ok(runs === 1, `a cancelled catch-up run does not fire (was ${runs})`);
 }

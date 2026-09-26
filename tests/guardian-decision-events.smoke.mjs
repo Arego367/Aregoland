@@ -233,6 +233,7 @@ try {
     notifyGuardiansOfChildDecision({ decision: "accepted", fromDeviceId: PERSON, fromDisplayName: "Lena" });
     notifyGuardiansOfChildDecision({ decision: "blocked", fromDeviceId: PERSON, fromDisplayName: "Lena" });
     await relay.flushGuardianRelayOutbox();
+    // Fixed wait on purpose: absence check — the device is down, no decision may leave the queue in this window.
     await sleep(300);
     const waiting = decisionsQueued(PERSON).map((i) => i.payload.decision).sort();
     ok(waiting.join(",") === "accepted,blocked",
@@ -260,6 +261,7 @@ try {
       notifyGuardiansOfChildDecision({ decision, fromDeviceId: PERSON, fromDisplayName: "Tom" });
     }
     await relay.flushGuardianRelayOutbox();
+    // Fixed wait on purpose: absence check — the device is down, no decision may leave the queue in this window.
     await sleep(300);
     const waiting = decisionsQueued(PERSON).map((i) => i.payload.decision);
     ok(waiting.length === 3 && new Set(waiting).size === 3,

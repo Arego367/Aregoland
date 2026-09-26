@@ -40,6 +40,26 @@ if (!isMainThread) {
     key: (i) => Array.from(store.keys())[i] ?? null,
     get length() { return store.size; },
   };
+  // The idle signal (2591): work in flight on this device is microtasks and
+  // zero-delay timers — the engine yields with setTimeout(0), and nothing here
+  // waits on I/O (the envelope is the event itself, storage is a Map). So the
+  // device counts its pending zero-delay timers; after one full loop turn with
+  // none pending, every promise chain has run to its end and the device is idle.
+  let pendingSoon = 0;
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const soon = new Set();
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms > 0) return realSetTimeout(fn, ms, ...args);
+    pendingSoon++;
+    const t = realSetTimeout(() => { if (soon.delete(t)) pendingSoon--; fn(...args); }, ms);
+    soon.add(t);
+    return t;
+  };
+  globalThis.clearTimeout = (t) => { if (soon.delete(t)) pendingSoon--; realClearTimeout(t); };
+  const idle = async () => {
+    do await new Promise((r) => setImmediate(r)); while (pendingSoon > 0);
+  };
   globalThis.window = globalThis;
   globalThis.addEventListener = () => {};
   globalThis.removeEventListener = () => {};
@@ -145,6 +165,7 @@ if (!isMainThread) {
         return;
       } else if (msg.cmd === "choose") { rc.saveRestoreChoice(msg.groups, msg.days ?? null); sync.resumeAfterRestoreChoice(); }
       else if (msg.cmd === "freeSpace") { rejecting = false; }
+      else if (msg.cmd === "idle") { await idle(); }
       else if (msg.cmd === "dump") { parentPort.postMessage({ kind: "reply", id: msg.id, value: [...store] }); return; }
       else if (msg.cmd === "report") { parentPort.postMessage({ kind: "reply", id: msg.id, value: report() }); return; }
       parentPort.postMessage({ kind: "reply", id: msg.id, value: null });
@@ -159,7 +180,7 @@ if (!isMainThread) {
   const ok = (label, cond) => { console.log((cond ? "✓ " : "✗ ") + label); if (!cond) failed++; };
   const devices = new Map();
   let inFlight = 0;
-  let lastWire = Date.now();
+  let wires = 0;
   let seq = 0;
   const waiting = new Map();
 
@@ -171,7 +192,7 @@ if (!isMainThread) {
       w.on("message", (msg) => {
         if (msg.kind === "ready") { devices.set(name, w); resolve(w); }
         else if (msg.kind === "wire") {
-          lastWire = Date.now();
+          wires++;
           if (process.env.WIRE_LOG) console.log("  wire", msg.from, "→", msg.to, msg.event?.type, msg.event?.full ?? "", Object.keys(msg.event?.pots ?? {}).join(","));
           const target = devices.get(msg.to);
           if (target) { inFlight++; call(msg.to, { cmd: "deliver", from: msg.from, event: msg.event }).then(() => inFlight--); }
@@ -184,10 +205,21 @@ if (!isMainThread) {
     const id = ++seq;
     return new Promise((resolve) => { waiting.set(id, resolve); devices.get(name).postMessage({ ...msg, id }); });
   }
+  // A quiescence round (2591), not a quiet window on the clock: every device
+  // reports idle, and in the whole round nothing crossed the wire and nothing is
+  // still being delivered. A frame a device sends reaches this thread before its
+  // idle reply (one port, in order), so a round that saw no frame saw them all.
+  // Two devices that never stop talking are a finding, not a wait: after the
+  // limit this throws.
+  const SETTLE_LIMIT_MS = 10_000;
   async function settle() {
-    await new Promise((r) => setTimeout(r, 300));
-    const until = Date.now() + 5000;
-    while ((inFlight > 0 || Date.now() - lastWire < 400) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    const until = Date.now() + SETTLE_LIMIT_MS;
+    for (;;) {
+      const seen = wires;
+      await Promise.all([...devices.keys()].map((n) => call(n, { cmd: "idle" })));
+      if (seen === wires && inFlight === 0) return;
+      if (Date.now() > until) throw new Error(`settle: the devices did not go quiet within ${SETTLE_LIMIT_MS} ms (${wires - seen} frames in the last round, ${inFlight} in delivery)`);
+    }
   }
   async function meet(a = "PC", b = "HANDY") { await call(a, { cmd: "meet", peer: b }); await call(b, { cmd: "meet", peer: a }); await settle(); }
   async function stop(name) { await settle(); inFlight = 0; await devices.get(name).terminate(); devices.delete(name); }

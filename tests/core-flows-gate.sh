@@ -1802,6 +1802,12 @@ fi
   #   gruender_id)) { res.writeHead(403 ...); ... 'kennung_ohne_bindung' ...;
   #   return; }` commented out -> 8 own asserts red (timestamp form / free id /
   #   short rand / batch of 20 / foreign-bound id all accepted, AL-H …
+  # Mutant (2591): tests/mutants/tests/haus-kennung-bindung.smoke.mjs.patch —
+  #   server.js answers the login with `auth_okay` instead of `auth_ok` -> RED
+  #   'online(...): no auth_ok within 10000 ms'. Since 2591 online()
+  #   (test-child-identity.mjs) waits for auth_ok with a limit and throws on
+  #   timeout, auth_error or a closed line, instead of resolving silently after
+  #   1500 ms — every smoke that uses it fails at the cause.
   # ^ tests/haus-kennung-bindung.smoke.mjs
   # GRUPPE ENTFERNEN LAESST NICHTS LIEGEN (11.26, Deckblatt 1188) — eine Gruppe
   #        zu entfernen heisst: sie geht bei MIR weg, auf allen meinen Geraeten.
@@ -6193,6 +6199,13 @@ fi
   #   runs); `if (false && filterDropsEntry(…)) break;` -> 'counter-check: an
   #   old single change in an unticked row is dropped' plus the two
   #   unticked-row scenario checks.
+  # Mutant (2591): tests/mutants/tests/restore-watermark-two-devices.smoke.mjs.patch —
+  #   device-sync.ts resumeAfterRestoreChoice no longer asks for the initial
+  #   snapshot -> RED 'counter-check: with every row kept the circle arrives'
+  #   (+6). Since 2591 settle() is a quiescence round (every device idle — no
+  #   zero-delay timer pending after a full loop turn — no frame on the wire in
+  #   the round, nothing in delivery; limit 10 s, throws), not a fixed 300 ms +
+  #   400 ms quiet window.
   # ^ tests/restore-watermark-two-devices.smoke.mjs
   # DIE REGEL AM ECHTEN VERTEILER, EIN GERAET (869, 1708z, 1708ao). Der Empfaenger
   # fragt `changedAt` und nie den Stempel eines Topfs; wer uebernimmt, gibt den
@@ -11138,6 +11151,11 @@ fi
   #   keyed by the person alone -> 6 asserts red (case 18: only „blocked" waits
   #   and arrives); child-decision-log.ts filtering per person instead of per
   #   decision -> 3 red; a random key per report -> case 18b red (stacks).
+  # Mutant (2591): tests/mutants/tests/guardian-decision-events.smoke.mjs.patch —
+  #   relayKey for child_request_decision keyed by the person alone -> RED 6
+  #   (case 18 'beide Entscheidungen warten', 18b). Since 2591 both 300 ms after
+  #   the flush are marked as what they are: absence windows (the device is
+  #   down, nothing may leave the queue).
   # ^ tests/guardian-decision-events.smoke.mjs
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
@@ -11588,6 +11606,11 @@ fi
   # Proof (1322q, measured 2026-09-25): red when lib/native/cold-start-flush-
   #   gate.ts `createColdStartFlushGate` gap lock always open — „40 occasions in
   #   one go → exactly ONE run (was 40)"
+  # Mutant (2591): tests/mutants/tests/cold-start-flush-gate.smoke.mjs.patch —
+  #   reset() no longer clears the booked catch-up timer -> RED 'a cancelled
+  #   catch-up run does not fire (was 2)'. Since 2591 the catch-up run is
+  #   awaited (limit 10 s), not a fixed 90 ms; the two 90 ms after it stay as
+  #   absence windows.
   # ^ tests/cold-start-flush-gate.smoke.mjs
   # Family/friends circle per contact: LWW on receipt, no ping-pong between
   # two unstamped states, broken entries dropped.

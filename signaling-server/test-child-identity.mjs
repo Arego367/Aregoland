@@ -59,6 +59,8 @@ export const makeIdentityWide = () => makeChildIdentity({ idBytes: 12 });
 // `onAuthOk` (optional): bekommt die geparste auth_ok-Nachricht — z.B. um den
 // `session_token` abzugreifen, den Endpoints mit Token-gebundenem Verhalten
 // (Body-Limit von /space-channel-acl, /space-sync-Auth) als Header verlangen.
+// How long online() waits for auth_ok before it throws (2591).
+const AUTH_OK_LIMIT_MS = 10_000;
 export async function online(port, identity, { watchIds = [], hideOnlineStatus = false, fsk = 18, onAuthOk = null } = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws-signal`);
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
@@ -72,17 +74,23 @@ export async function online(port, identity, { watchIds = [], hideOnlineStatus =
     signature: Buffer.from(sig).toString('base64'), timestamp: ts,
     watchIds, hideOnlineStatus, fsk_stufe: fsk,
   }));
-  await new Promise((res) => {
-    const t = setTimeout(res, 1500);
-    ws.on('message', (m) => {
-      try {
-        const msg = JSON.parse(m.toString());
-        if (msg.type === 'auth_ok') {
-          if (typeof onAuthOk === 'function') { try { onAuthOk(msg); } catch {} }
-          clearTimeout(t); res();
-        }
-      } catch {}
-    });
+  // 2591: without auth_ok the identity is not online, and every signed call
+  // after it fails somewhere else. So this throws at the cause — on auth_error,
+  // on a closed line, or when auth_ok has not come within the limit.
+  await new Promise((res, rej) => {
+    const fail = (why) => { clearTimeout(t); ws.off('message', onMessage); ws.off('close', onClose); rej(new Error(`online(${identity.id}): ${why}`)); };
+    const t = setTimeout(() => fail(`no auth_ok within ${AUTH_OK_LIMIT_MS} ms`), AUTH_OK_LIMIT_MS);
+    const onClose = (code) => fail(`line closed before auth_ok (code ${code})`);
+    const onMessage = (m) => {
+      let msg;
+      try { msg = JSON.parse(m.toString()); } catch { return; }
+      if (msg.type === 'auth_error') { fail(`auth_error ${msg.error ?? ''}`); return; }
+      if (msg.type !== 'auth_ok') return;
+      if (typeof onAuthOk === 'function') { try { onAuthOk(msg); } catch {} }
+      clearTimeout(t); ws.off('message', onMessage); ws.off('close', onClose); res();
+    };
+    ws.on('message', onMessage);
+    ws.once('close', onClose);
   });
   return ws;
 }

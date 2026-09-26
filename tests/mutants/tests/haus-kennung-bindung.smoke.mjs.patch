@@ -1,0 +1,13 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+index 0c6a93f5..9b459ff0 100644
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -33279,7 +33279,7 @@ wss.on('connection', (ws, req) => {
+       // Auth bestätigen. Unsensible Konto-Felder immer; sensible Felder nur an den
+       // nachgewiesenen Eigentümer.
+       ws.send(JSON.stringify({
+-        type: 'auth_ok',
++        type: 'auth_okay',
+         device_id: deviceId,
+         al_id,
+         // 1377: Das Feld fehlt ohne Nachweis, statt leer dazustehen — dieselbe

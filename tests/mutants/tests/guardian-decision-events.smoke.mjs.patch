@@ -1,0 +1,13 @@
+diff --git a/src/app/lib/guardian-relay-outbox.ts b/src/app/lib/guardian-relay-outbox.ts
+index 4462382c..3d9a1481 100644
+--- a/src/app/lib/guardian-relay-outbox.ts
++++ b/src/app/lib/guardian-relay-outbox.ts
+@@ -380,7 +380,7 @@ export function relayKey(payload: Record<string, unknown>): string {
+     // its own — and deciding back and forth still stacks nothing: the same
+     // decision again replaces its older copy, at most three per person.
+     case "child_request_decision":
+-      return `${t}:${String(payload.from_device_id ?? "")}:${String(payload.decision ?? "")}`;
++      return `${t}:${String(payload.from_device_id ?? "")}`;
+     // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
+     // Schlüssel ist darum das Haus, damit ein zweiter Anlauf zum selben Haus den
+     // ersten ersetzt statt sich zu stapeln (wie beim Kalender-Abo).
