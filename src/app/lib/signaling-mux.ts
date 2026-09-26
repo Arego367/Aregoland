@@ -44,6 +44,7 @@ import { loadIdentity } from '@/app/auth/identity';
 import { getOwnershipProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 import { isListening, whenListening } from '@/app/lib/listen-latch';
+import { noteLineElsewhere, SIGNALING_LINE_TAKEOVER_EVENT } from '@/app/lib/signaling-line-state';
 
 
 // Gleiche Backoff-/Heartbeat-Werte wie der bisherige p2p-manager-Socket (455/654).
@@ -79,6 +80,12 @@ const FULL_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000, 90_000] as const;
  * eigenen, einmaligen Nachschlag (1378).
  */
 const TRANSIENT_REJECTIONS: ReadonlySet<string> = new Set(['full']);
+
+/**
+ * 1902: Name der Web-Lock, die festlegt, welches Fenster eines Browser-Profils
+ * die gemeinsame Leitung hält. Siehe {@link SignalingMux} `lineLock`.
+ */
+export const SIGNALING_LINE_LOCK = 'aregoland-signaling-line';
 
 /** Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt-Sturm). */
 function jitteredDelay(baseMs: number): number {
@@ -177,6 +184,41 @@ export class SignalingMux {
   private readonly fullRetryDelaysMs: readonly number[];
 
   /**
+   * Welches Fenster die Leitung hält (1902) — über die Web Locks API des
+   * Browsers, nicht selbst erfunden (**A13**).
+   *
+   * WARUM: Ein Paar-Raum hat einen Platz je Gerät, und zwei Fenster desselben
+   * Browser-Profils SIND dasselbe Gerät (eine Identität, ein Schlüssel). Hielten
+   * beide eine Leitung, nahm die zweite der Gegenseite den Platz weg (1902a/e:
+   * Anna bekam `full`, Bens Fenster bauten die Verbindung miteinander auf). Der
+   * Server verdrängt seit 1902 nach dem NACHGEWIESENEN Gerät — das allein
+   * machte aus der Aussperrung einen Wechsel „wer zuletzt kam", und das
+   * verdrängte Fenster stünde ohne Weg zurück da. Die Sperre beantwortet die
+   * Frage, bevor eine Leitung aufgeht: genau ein Fenster hält sie, die übrigen
+   * warten in der Schlange des Browsers und bekommen sie, sobald es geht.
+   *
+   * KEIN KRIEG: Ein zurückgetretenes Fenster drängt nicht nach — es wartet, bis
+   * die Sperre frei ist (das haltende Fenster geht zu), oder bis der Mensch
+   * dort „Hier verwenden" drückt (`steal`). Das bestohlene Fenster schließt
+   * seine Leitung und stellt sich hinten an, statt zurückzustehlen.
+   *
+   * `null` = keine Sperre (direkt gebaute Instanzen, Tests). Die App-weite
+   * Instanz ({@link getSignalingMux}) trägt sie. Ohne Web Locks im Browser hält
+   * jedes Fenster seine Leitung wie vor 1902; die Verdrängung im Server fängt
+   * das auf.
+   */
+  private readonly lineLock: string | null;
+  /** `held`: dieses Fenster darf die Leitung öffnen. */
+  private lineState: 'none' | 'held' | 'elsewhere' = 'none';
+  private lineAsked = false;
+  /** Bricht das Warten in der Schlange ab (beim Stehlen, beim Zerstören). */
+  private lineQueue?: AbortController;
+  /** Gibt die gehaltene Sperre frei. */
+  private lineRelease?: () => void;
+  /** Zählt Halte-Vorgänge; ein alter, abgebrochener darf den neuen nicht räumen. */
+  private lineHold = 0;
+
+  /**
    * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
    * Server bei einem Reconnect einen noch als toten „Zombie" hängenden EIGENEN
    * Vorgänger-Socket PRO Room sofort verdrängt, statt dem frischen Socket
@@ -203,11 +245,19 @@ export class SignalingMux {
    * getan hat. Der Neuaufbau joint alle Räume in einer Welle, jeden mit der
    * frisch unterschriebenen Fassung.
    */
+  /** „Hier verwenden" aus dem stehenden Hinweis (1902). */
+  private readonly onTakeover = () => { this.takeLine(); };
   private readonly onReprove = () => { if (!this.destroyed && this.rooms.size > 0) this.killAndReconnect(); };
 
-  /** @param opts.fullRetryDelaysMs nur für Tests: die Stufen des Nachfassens nach `full`. */
-  constructor(opts: { fullRetryDelaysMs?: readonly number[] } = {}) {
+  /**
+   * @param opts.fullRetryDelaysMs nur für Tests: die Stufen des Nachfassens nach `full`.
+   * @param opts.lineLock Name der Web-Lock, die das haltende Fenster bestimmt; ohne
+   *   Angabe keine (siehe `lineLock`).
+   */
+  constructor(opts: { fullRetryDelaysMs?: readonly number[]; lineLock?: string | null } = {}) {
     this.fullRetryDelaysMs = opts.fullRetryDelaysMs ?? FULL_RETRY_DELAYS_MS;
+    this.lineLock = opts.lineLock ?? null;
+    if (this.lineLock && typeof window !== 'undefined') window.addEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
     // Beim App-Foreground / Netz-Wiederkehr sofort prüfen (statt auf den Backoff-
     // Tick zu warten): Android friert die WebView im Hintergrund ein, die eine
     // Leitung ist beim Zurückkehren oft ein Zombie. EINE Probe statt N (der
@@ -336,6 +386,9 @@ export class SignalingMux {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.onVisible);
     if (typeof window !== 'undefined') window.removeEventListener('online', this.onOnline);
     if (typeof window !== 'undefined') window.removeEventListener(IDENTITY_REPROVE_EVENT, this.onReprove);
+    if (typeof window !== 'undefined') window.removeEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
+    this.lineQueue?.abort();
+    this.lineRelease?.();
     clearTimeout(this.reconnectTimer);
     this.stopHeartbeat();
     this.rooms.clear();
@@ -379,6 +432,13 @@ export class SignalingMux {
     // Aufrufer kommt daran vorbei, auch kein Anruf-Wecken (`wake`) (S12).
     if (!isListening()) {
       whenListening(this.bootWhenListening);
+      return;
+    }
+    // 1902: Nur das Fenster, das die Leitung hält, öffnet sie. Die übrigen
+    // stehen wie eine noch verbindende Leitung da — Räume registriert,
+    // `sendToRoom` liefert `false` — und warten auf die Sperre.
+    if (this.lineLock && this.lineState !== 'held') {
+      this.askLine();
       return;
     }
     // 740: Jeden noch anstehenden Reconnect-Timer verwerfen — dieser boot IST der
@@ -715,6 +775,100 @@ export class SignalingMux {
     return typeof msg.gegenseite === 'boolean' ? msg.gegenseite : undefined;
   }
 
+  // ── Welches Fenster die Leitung hält (1902) ─────────────────────────────────
+
+  /**
+   * Die Sperre einmal anfragen: frei → halten; belegt → das sagen und sich in
+   * die Schlange des Browsers stellen.
+   */
+  private askLine(): void {
+    if (this.destroyed || this.lineAsked || !this.lineLock) return;
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (!locks) { void this.holdLine(); return; }
+    this.lineAsked = true;
+    const hold = ++this.lineHold;
+    locks.request(this.lineLock, { ifAvailable: true }, (lock) => {
+      if (lock) return this.holdLine(hold);
+      this.setLineElsewhere();
+      this.queueLine();
+      return undefined;
+    }).catch(() => this.lineLost(hold));
+  }
+
+  /** Hinten anstellen — ohne Stehlen, ohne Nachdrängen. */
+  private queueLine(): void {
+    if (this.destroyed || !this.lineLock) return;
+    this.lineQueue?.abort();
+    const queue = new AbortController();
+    this.lineQueue = queue;
+    const hold = ++this.lineHold;
+    navigator.locks.request(this.lineLock, { signal: queue.signal }, () => {
+      if (this.lineQueue === queue) this.lineQueue = undefined;
+      return this.holdLine(hold);
+    }).catch(() => {
+      // Abgebrochen (gestohlen von uns selbst, zerstört) oder uns wieder
+      // weggenommen, nachdem wir sie aus der Schlange bekamen.
+      if (queue.signal.aborted) return;
+      this.lineLost(hold);
+    });
+  }
+
+  /**
+   * Die Leitung in dieses Fenster holen — nur auf den ausdrücklichen Wunsch
+   * des Menschen („Hier verwenden"). Das andere Fenster gibt sie ab und stellt
+   * sich an; es stiehlt nicht zurück.
+   */
+  takeLine(): void {
+    if (this.destroyed || !this.lineLock || this.lineState === 'held') return;
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+    if (!locks) return;
+    this.lineQueue?.abort();
+    this.lineQueue = undefined;
+    this.lineAsked = true;
+    const hold = ++this.lineHold;
+    logDiag('connection', 'mux line hierher geholt', `rooms=${this.rooms.size}`);
+    locks.request(this.lineLock, { steal: true }, () => this.holdLine(hold)).catch(() => this.lineLost(hold));
+  }
+
+  /** Die Sperre ist unser: bis zum Zerstören halten, und die Leitung öffnen. */
+  private holdLine(hold?: number): Promise<void> {
+    if (hold !== undefined) this.lineHold = hold;
+    this.lineState = 'held';
+    noteLineElsewhere(false);
+    logDiag('connection', 'mux line gehalten', `rooms=${this.rooms.size}`);
+    const held = new Promise<void>((resolve) => { this.lineRelease = resolve; });
+    if (!this.destroyed && this.rooms.size > 0) queueMicrotask(() => this.ensureLine());
+    return held;
+  }
+
+  /**
+   * Ein anderes Fenster hat die Leitung geholt (1902). Die eigene schließen —
+   * die Räume bleiben registriert —, den Räumen sagen, dass die Leitung weg ist,
+   * und sich hinten anstellen.
+   */
+  private lineLost(hold: number): void {
+    if (this.destroyed || hold !== this.lineHold) return;
+    logDiag('connection', 'mux line an ein anderes Fenster abgegeben', `rooms=${this.rooms.size}`);
+    this.lineRelease = undefined;
+    const hadLine = !!this.ws;
+    this.closeLine();
+    this.setLineElsewhere();
+    if (hadLine) {
+      for (const h of this.rooms.values()) { try { h.onLineDown?.(); } catch { /* isolieren */ } }
+    }
+    this.queueLine();
+  }
+
+  private setLineElsewhere(): void {
+    this.lineState = 'elsewhere';
+    noteLineElsewhere(true);
+  }
+
+  /** Hält gerade ein anderes Fenster desselben Geräts die Leitung? */
+  isLineElsewhere(): boolean {
+    return this.lineState === 'elsewhere';
+  }
+
   // ── Liveness-Heartbeat (455/654, jetzt EINMAL pro Leitung) ───────────────────
 
   private startHeartbeat(): void {
@@ -775,6 +929,7 @@ export class SignalingMux {
 let _sharedMux: SignalingMux | null = null;
 
 export function getSignalingMux(): SignalingMux {
-  if (!_sharedMux) _sharedMux = new SignalingMux();
+  // 1902: die App-weite Leitung hält genau ein Fenster je Browser-Profil.
+  if (!_sharedMux) _sharedMux = new SignalingMux({ lineLock: SIGNALING_LINE_LOCK });
   return _sharedMux;
 }

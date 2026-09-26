@@ -6,12 +6,16 @@
  * ein `join`. 1847 hatte das für die AUSBLEIBENDE Antwort geheilt, nicht für
  * das AUSGESPROCHENE Nein.
  *
- * **Aufbau.** Echter Signaling-Server, echte Identitäten, der echte Mux. Anna
- * sitzt mit zwei Leitungen im Paar-Raum (zwei Tabs, 1902e) — der Raum ist voll,
- * Bens `join` wird mit `full` abgelehnt. Die Stufen des Nachfassens sind für den
- * Lauf verkürzt; ihre echte Länge begründet `FULL_RETRY_DELAYS_MS`.
+ * **Aufbau.** Echter Signaling-Server, echte Identitäten, der echte Mux. Solange
+ * der Raum „voll" ist, beantwortet der WS-Shim Bens `join` selbst mit
+ * `join_rejected`/`full`, statt ihn zum Server zu lassen. Einen echt vollen
+ * Paar-Raum gibt es seit 1902d kaum noch: zwei Leitungen DESSELBEN Geräts —
+ * der gemessene Fall aus 1902e — verdrängen einander jetzt
+ * (`tests/paar-raum-platz.spec.ts`), und den Zombie der Gegenseite räumt der
+ * Server erst nach bis zu 60 s. Die Stufen des Nachfassens sind für den Lauf
+ * verkürzt; ihre echte Länge begründet `FULL_RETRY_DELAYS_MS`.
  *
- *  1. Anna gibt einen Platz frei → Bens Nachfassen trägt ihn in den Raum.
+ *  1. Der Platz wird frei → Bens Nachfassen trägt ihn in den Raum.
  *  2. Der Platz bleibt belegt → nach der letzten Stufe Schluss; der Zustand
  *     steht ehrlich (nicht beigetreten, Grund `full` lesbar). Ein Anlass von
  *     außen gibt genau EINEN weiteren `join`.
@@ -72,6 +76,7 @@ async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
   await ctx.addInitScript((wsBase) => {
     const w = window as any;
     w.__joins = {} as Record<string, number>;
+    w.__voll = null as string | null;
     const Orig = window.WebSocket;
     // @ts-expect-error — Test-Shim
     window.WebSocket = class extends Orig {
@@ -82,7 +87,15 @@ async function createGeraet(browser: Browser, name: string): Promise<Geraet> {
       send(data: any) {
         try {
           const m = JSON.parse(String(data));
-          if (m.type === 'join') w.__joins[m.roomId] = (w.__joins[m.roomId] ?? 0) + 1;
+          if (m.type === 'join') {
+            w.__joins[m.roomId] = (w.__joins[m.roomId] ?? 0) + 1;
+            // Der Raum ist „voll": der Server hätte `full` gesagt.
+            if (w.__voll === m.roomId) {
+              const antwort = JSON.stringify({ type: 'join_rejected', room: m.roomId, reason: 'full' });
+              setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: antwort })), 20);
+              return;
+            }
+          }
         } catch { /* kein JSON */ }
         super.send(data);
       }
@@ -137,15 +150,14 @@ async function roomOf(g: Geraet, x: string, y: string): Promise<string> {
   }, { x, y });
 }
 
-/** Anna mit zwei Leitungen im Raum, Ben abgelehnt. */
+/** Anna im Raum, Bens `join` wird mit `full` abgelehnt. */
 async function vollerRaum(browser: Browser) {
   const anna = await createGeraet(browser, 'Anna');
   const ben = await createGeraet(browser, 'Ben');
   const room = await roomOf(anna, anna.deviceId, ben.deviceId);
-  await muxJoin(anna, 'tab1', room);
-  await expect.poll(async () => (await zustand(anna, 'tab1', room)).joined).toBe(true);
-  await muxJoin(anna, 'tab2', room);
-  await expect.poll(async () => (await zustand(anna, 'tab2', room)).joined).toBe(true);
+  await muxJoin(anna, 'anna', room);
+  await expect.poll(async () => (await zustand(anna, 'anna', room)).joined).toBe(true);
+  await ben.page.evaluate((r) => { (window as any).__voll = r; }, room);
   await muxJoin(ben, 'ben', room);
   await expect.poll(async () => (await zustand(ben, 'ben', room)).ev).toContain('rejected:full');
   const z = await zustand(ben, 'ben', room);
@@ -159,7 +171,7 @@ test.describe('1902: Nachfassen nach voll', () => {
     test.setTimeout(60_000);
     const { anna, ben, room } = await vollerRaum(browser);
 
-    await anna.page.evaluate((r) => (window as any).__mux.tab2.leaveRoom(r), room);
+    await ben.page.evaluate(() => { (window as any).__voll = null; });
     await expect.poll(async () => (await zustand(ben, 'ben', room)).joined,
       { timeout: 10_000 }).toBe(true);
     const z = await zustand(ben, 'ben', room);
@@ -192,7 +204,7 @@ test.describe('1902: Nachfassen nach voll', () => {
     expect(z.grund).toBe('full');
 
     // Wird der Platz danach frei, trägt der nächste Anlass hinein.
-    await anna.page.evaluate((r) => (window as any).__mux.tab2.leaveRoom(r), room);
+    await ben.page.evaluate(() => { (window as any).__voll = null; });
     await sleep(300);
     await ben.page.evaluate((r) => (window as any).__mux.ben.retryRejected(r), room);
     await expect.poll(async () => (await zustand(ben, 'ben', room)).joined,

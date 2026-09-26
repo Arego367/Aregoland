@@ -32048,6 +32048,8 @@ wss.on('connection', (ws, req) => {
       const joinOpaquePair = !knownPrefixRoom && !joinPairIds && isOpaquePairRoom(joinRoomId);
       /** Konto des Beitretenden bei einem `dsrtc:`/`nbrtc:`-Raum (sonst null). */
       let opaquePairEudiHash = null;
+      /** 1902: das NACHGEWIESENE Gerät, für das diese Leitung einen Paar-Raum-Platz nimmt. */
+      let pairSeatDevice = null;
       /** Abweisen mit Grund, ohne die (geteilte) Leitung zu kappen — siehe unten. */
       const joinAbweisen = (grund) => {
         try { ws.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: grund })); } catch {}
@@ -32066,6 +32068,7 @@ wss.on('connection', (ws, req) => {
         const provenId = await provenJoinDeviceId(ws, msg);
         if (!provenId) { joinAbweisen('proof_required'); return; }
         if (joinPairIds && !joinPairIds.includes(deviceIdHex(provenId))) { joinAbweisen('not_a_member'); return; }
+        pairSeatDevice = deviceIdHex(provenId);
         if (joinOpaquePair) {
           // Kein Konto, keine Geschwister: dieser Raum kann nicht seiner sein.
           // Das ist der Riegel gegen das ENTFERNTE Geraet — mit dem Entfernen
@@ -32481,6 +32484,39 @@ wss.on('connection', (ws, req) => {
         }
       }
 
+      // ── 1902: ein Platz je NACHGEWIESENEM Gerät im Paar-Raum ─────────────────
+      //
+      // Die 654-Verdrängung darüber hängt an `selfId` — einer Kennung, die der
+      // Beitretende über sich BEHAUPTET. Zwei Fenster desselben Geräts tragen
+      // zwei davon, verdrängten einander also nicht, und das zweite nahm der
+      // Gegenseite den Platz (gemessen 1902e: Anna `full`, Bens Fenster bauten
+      // die Verbindung miteinander auf). Wer im Raum Platz hat, entscheidet jetzt
+      // das Gerät, das diese Leitung eben nachgewiesen hat (**S17**): eine andere
+      // Leitung, die ihren Platz für DASSELBE Gerät hält, gibt ihn ab.
+      //
+      // Sie wird nicht gekappt — eine Mux-Leitung trägt viele Räume, und sie kann
+      // leben (ein zweites Fenster). Sie verliert nur diesen einen Platz und hört
+      // es: `join_rejected` mit Grund `replaced`. Den wiederholt der Client nicht
+      // (nur `full` gilt als vorübergehend) — so gibt es keinen Hin und Her. Wer
+      // von mehreren Fenstern die Leitung hält, klärt der Client vorher selbst
+      // (Web Locks, `signaling-mux.ts`); das hier ist der Riegel dafür, dass
+      // es auch ohne ihn keine Aussperrung gibt: ein toter Rest, ein Alt-Client,
+      // ein Browser ohne Web Locks.
+      //
+      // Wie bei 654 ohne `peer_left`: der Platz ist nicht leer geworden, er hat
+      // den Besitzer gewechselt; die Gegenseite hört den neuen `peer_joined` und
+      // baut auf. `room.delete` vorher sorgt dafür, dass auch ein späterer
+      // `close` der abgegebenen Leitung hier nichts mehr meldet.
+      if (pairSeatDevice && !schonImRaum) {
+        for (const peer of room) {
+          if (peer === ws || peer._pairSeats?.get(joinRoomId) !== pairSeatDevice) continue;
+          room.delete(peer);
+          peer._rooms?.delete(joinRoomId);
+          peer._pairSeats.delete(joinRoomId);
+          try { peer.send(JSON.stringify({ type: 'join_rejected', room: joinRoomId, reason: 'replaced' })); } catch {}
+        }
+      }
+
       // ── 2107: HOW MANY A HOUSE ROOM HOLDS — derived, not inherited ─────────
       //
       // The three house rooms share one number, but they do NOT fill from the
@@ -32669,6 +32705,9 @@ wss.on('connection', (ws, req) => {
 
       room.add(ws);
       ws._rooms.add(joinRoomId); // 740 (Multiplex): Room-Mitgliedschaft dieser WS
+      // 1902: für welches nachgewiesene Gerät diese Leitung hier sitzt — je Raum,
+      // denn `_provenJoinId` der Leitung kann später eine andere Kennung tragen.
+      if (pairSeatDevice) (ws._pairSeats ??= new Map()).set(joinRoomId, pairSeatDevice);
       // 1821: HIER — und nur hier — bekommt die Leitung ihren Skalar-Raum. Er
       // ist der Fallback fuer Alt-Clients (ein Raum pro Leitung, Relay-Rahmen
       // ohne `room`-Feld) und soll genau das sein, was sein Name sagt: der Raum,

@@ -41,6 +41,11 @@ const TEXTS: Record<BannerId, { title: string; body: string; action: string }> =
     body: 'Beim Anmelden konnte sich dieses Gerät nicht ausweisen — meistens, weil die Bestätigung abgebrochen wurde. Solange das so ist, kommen Nachrichten und Kontakt-Anfragen nicht bei dir an.',
     action: 'Jetzt ausweisen',
   },
+  'line-elsewhere': {
+    title: 'Aregoland ist in einem anderen Fenster offen',
+    body: 'Nachrichten und Anrufe laufen gerade dort, nicht hier. Willst du hier weitermachen, hol die Verbindung in dieses Fenster — das andere ruht dann.',
+    action: 'Hier verwenden',
+  },
   'device-unlisted': {
     title: 'Dieses Gerät steht nicht in der Geräte-Liste',
     body: 'Die Geräte-Liste deines Kontos kommt seit über einem Tag ohne dieses Gerät zurück. Der Abgleich mit deinen anderen Geräten läuft dadurch nicht mehr. Du kannst dieses Gerät wieder verbinden: seinen Code zeigen und mit einem anderen Gerät deines Kontos scannen.',

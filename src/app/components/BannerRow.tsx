@@ -67,6 +67,10 @@ export const BANNER_ORDER = [
   // Band 1 — es kommt nichts an.
   "listen-latch",
   "proof-missing",
+  // 1902: Zuletzt im Band — die zwei darüber heißen, dass auf diesem Gerät
+  // gar nichts ankommt; dieser, dass es ein ANDERES Fenster desselben Geräts
+  // bekommt, und der Weg zurück ist ein Tipp.
+  "line-elsewhere",
   // Band 2 — dieses Gerät oder dieses Konto stimmt nicht.
   "device-unlisted",
   "guardian-cert",

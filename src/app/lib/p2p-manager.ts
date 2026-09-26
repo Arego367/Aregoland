@@ -4658,6 +4658,12 @@ export class P2PManager {
       onRejected: (reason: string) => {
         if (c.destroyed) return;
         logDiag('connection', 'mux join rejected', `room=${diagShortId(c.roomId)} ${reason}`);
+        // 1902: ohne Platz im Raum gibt es keine Verbindung, die hier gelten
+        // dürfte — auch keine, die vorher stand (`replaced`: eine andere
+        // Leitung desselben Geräts hat den Platz übernommen). Abbauen statt
+        // weiter als verbunden zu gelten (**P16**).
+        this.cancelRenegotiate(c, true);
+        this.teardownPeer(c);
         this.setStatus(c, 'waiting');
       },
       // Alle übrigen Signaling-Frames (offer/reoffer/answer/ice/id_relay/call_relay).

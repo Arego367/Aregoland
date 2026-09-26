@@ -72,6 +72,7 @@ import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
+import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
 import GuardianCertBanner from "@/app/components/GuardianCertBanner";
 import GuardianSettingTooOldBanner from "@/app/components/GuardianSettingTooOldBanner";
 import NativeUpdateRequiredScreen from "@/app/components/NativeUpdateRequiredScreen";
@@ -3864,6 +3865,10 @@ export default function App() {
             stellt an diese Verbindung nichts zu. Steht app-weit, bis der Nachweis
             gelingt, und trägt den Weg zurück (Bestätigung wiederholen). */}
         <ProofMissingBanner />
+        {/* 1902 (P14/P16): Ein anderes Fenster desselben Geräts hält die
+            gemeinsame Leitung — hier kommt über den Paar-Raum nichts an. Steht,
+            bis die Leitung hier ist, und trägt den Weg dahin („Hier verwenden"). */}
+        <LineElsewhereBanner />
         {/* 1562 (P14/P16): Die Konto-Beglaubigung dieses Fingerabdruck-Kontos
             fehlt — ohne sie erkennt das eigene Kind die ANDEREN Geraete des
             Verwalters nicht, und bei einem gesperrten Kind (FSK 6) wird daraus
