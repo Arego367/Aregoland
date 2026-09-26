@@ -11,6 +11,7 @@
 
 import { restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
+import { claimAppInstance } from "./app/lib/app-instance";
 
 /**
  * Der Demo-Modus (Deckblatt 1703) hängt an derselben Stelle wie die Rückholung
@@ -39,6 +40,12 @@ void (async () => {
     await import("./main-app");
     return;
   }
+  // 1902z: Eine laufende App je Browser-Profil — VOR allem, was den Speicher
+  // liest oder schreibt. Hält ein anderes Fenster sie, steht hier der Hinweis
+  // mit „Hier verwenden", und die App startet erst, wenn dieses Fenster dran
+  // ist (`app-instance.ts`). Zwei laufende Fenster überschrieben einander den
+  // Speicher (gemessen: eine geschriebene Nachricht verschwand, L6).
+  await claimAppInstance();
   try {
     await restoreLocalStorageIfWiped();
   } catch {

@@ -61,7 +61,7 @@ async function launch(dir: string): Promise<BrowserContext> {
 test.describe('Device vault in a real profile', () => {
   test.setTimeout(240_000);
 
-  test('nothing written after the vault is readable in the profile folder; other tabs keep working', async () => {
+  test('nothing written after the vault is readable in the profile folder; a second tab stands back', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vault-profile-1841-'));
     try {
       let context = await launch(dir);
@@ -83,19 +83,16 @@ test.describe('Device vault in a real profile', () => {
         localStorage.setItem('aregoland_vault_marker_1841', JSON.stringify({ d: 'AFTERVAULTSECRET1841', text: 'Tagebuch äöü' }));
       });
 
-      // Another tab hears the real name and value.
+      // 1902z: a second tab of the same profile no longer runs the app — it
+      // stands back on the start screen (`app-instance.ts`), so there is no
+      // second reader of the store any more. Until 1902z this measured that
+      // such a reader heard the real name and value through the vault; the
+      // one running app still writes, and what it writes stays sealed below.
       const other = await context.newPage();
       await other.goto('/');
-      await waitForApp(other);
-      const heard = other.evaluate(() => new Promise<{ key: string | null; newValue: string | null; read: string | null }>((resolve) => {
-        window.addEventListener('storage', (ev) => {
-          if (ev.key === 'aregoland_crosstab_1841') {
-            resolve({ key: ev.key, newValue: ev.newValue, read: localStorage.getItem('aregoland_crosstab_1841') });
-          }
-        });
-      }));
+      await expect(other.getByText('Aregoland ist in einem anderen Fenster offen', { exact: true })).toBeVisible({ timeout: 30_000 });
       await page.evaluate(() => localStorage.setItem('aregoland_crosstab_1841', 'CROSSTABVALUE1841'));
-      expect(await heard).toEqual({ key: 'aregoland_crosstab_1841', newValue: 'CROSSTABVALUE1841', read: 'CROSSTABVALUE1841' });
+      expect(await page.evaluate(() => localStorage.getItem('aregoland_crosstab_1841'))).toBe('CROSSTABVALUE1841');
 
       await context.close();
 

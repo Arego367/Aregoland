@@ -16662,12 +16662,12 @@ echo "Phase 1c green (${DAEMON_RUN} daemon smokes run)."
   #       ein Tab haelt die Leitung, „Hier verwenden" holt sie, kein
   #       Zurueckstehlen; eine behauptete Kennung ohne Schluessel verdraengt nicht.
   # ^ tests/paar-raum-platz.spec.ts
-  # 1902r — der zurueckgetretene Tab am Anruf-Knopf (Card 4.123). Echte App,
-  #       zwei Tabs in einem Kontext: der Anruf im zurueckgetretenen Tab weckt
-  #       niemanden (`/push/call`/`/push/wakeup` gezaehlt), nennt binnen 3 s den
-  #       Grund des Hinweises statt „versuch es gleich noch einmal" und bietet
-  #       „Hier verwenden" an der Absage an; der Knopf holt die Leitung herueber.
-  # ^ tests/line-elsewhere-call.spec.ts
+  # 1902z — eine laufende App je Browser-Profil (Card 4.123). Echte App, drei
+  #       Tabs eines Kontexts: der zweite startet die App nicht (Startschirm mit
+  #       Grund und „Hier verwenden", kein Socket, keine Push-Anfrage), der
+  #       Wechsel laeuft ohne Ueberlappung, und B1/B2/B3 aus beiden Tabs stehen
+  #       am Ende in einem frischen Tab (vorher: B2 ueberschrieben, L6).
+  # ^ tests/app-instance.spec.ts
   # 1951 — die Oberflaeche der Geraetefreigabe beim Kind unter 12. Die Server-
   #       Haelfte haengt im Glob (`child-device-hold.smoke.mjs`), der Sender in
   #       `device-hold-sender.smoke.mjs`; diese Haelfte faellt sonst still: das
