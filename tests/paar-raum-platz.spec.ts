@@ -288,8 +288,13 @@ test.describe('1902d: Platz im Paar-Raum', () => {
           type: 'join', roomId: room, mux: true, selfId: 'x',
           deviceId: benId, publicKeyJwk: proof.publicKeyJwk, signature: proof.signature, timestamp: proof.timestamp,
         }));
-        ws.onmessage = (e) => resolve(JSON.parse(String(e.data)));
-        setTimeout(() => resolve(null), 5_000);
+        // The answer to THIS join — and a bound that waits for it under gate
+        // load instead of a fixed 5 s (1902az: red once with 4 workers).
+        ws.onmessage = (e) => {
+          const m = JSON.parse(String(e.data));
+          if ((m.type === 'join_rejected' || m.type === 'joined') && m.room === room) resolve(m);
+        };
+        setTimeout(() => resolve(null), 30_000);
       });
     }, { wsBase: WS_BASE, room, benId: ben.deviceId });
     expect(antwort?.type, 'Mallory: abgewiesen').toBe('join_rejected');
