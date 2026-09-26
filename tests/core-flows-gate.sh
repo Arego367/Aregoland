@@ -16245,6 +16245,12 @@ PLAYWRIGHT_TESTS=(
   #       Den Server-Teil davon (wiederholter join -> `joined`, kein `full`,
   #       kein zweites `peer_joined`) haelt `mux-multiroom.smoke.mjs` Teil 8.
   tests/join-ohne-antwort.spec.ts
+  # 1902 — ein als `full` abgelehnter Paar-Raum wird begrenzt nachgefasst
+  #       (Card 4.122). Echter Server, echte Identitaeten, echter Mux; Anna
+  #       haelt den Raum mit zwei Leitungen. Platz frei -> Ben kommt von selbst
+  #       hinein; Platz belegt -> nach der letzten Stufe kein `join` mehr, Grund
+  #       lesbar, ein Anlass gibt genau einen; `not_a_member` wird nie wiederholt.
+  tests/join-voll-nachfassen.spec.ts
   # 1951 — die Oberflaeche der Geraetefreigabe beim Kind unter 12. Die Server-
   #       Haelfte haengt im Glob (`child-device-hold.smoke.mjs`), der Sender in
   #       `device-hold-sender.smoke.mjs`; diese Haelfte faellt sonst still: das

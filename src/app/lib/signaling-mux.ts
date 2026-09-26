@@ -61,6 +61,25 @@ const PONG_TIMEOUT_MS = 10_000;
 // unbeantwortete Welle nicht als Welle zurückkommt.
 const JOIN_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000] as const;
 
+// 1902: Wie oft und in welchem Abstand ein Raum, den der Server als VOLL
+// abgelehnt hat, auf derselben Leitung neu angemeldet wird — danach Schluss.
+//
+// Das Fenster muss den Zombie-Fall überdecken: eine tote Leitung der
+// Gegenseite hält ihren Platz, bis der 30-s-Herzschlag des Servers sie zweimal
+// ohne Antwort sieht — bis zu 60 s nach ihrem Tod. Entzerrt (`jitteredDelay`)
+// dauert die Reihe mindestens 110 s und höchstens 220 s; ein Nachfassen, das
+// vor 60 s aufgäbe, hörte genau vor der Heilung auf.
+const FULL_RETRY_DELAYS_MS = [10_000, 20_000, 40_000, 60_000, 90_000] as const;
+
+/**
+ * 1902: Ablehnungsgründe, die von selbst vergehen können. Nur sie werden
+ * nachgefasst. Alles andere (`not_a_member`, `room_id_too_long`, …) ist ein
+ * ausgesprochenes, dauerhaftes Nein — es zu wiederholen hieße, die Schleife
+ * wieder einzubauen, die 1847 zugemacht hat. `proof_required` hat seinen
+ * eigenen, einmaligen Nachschlag (1378).
+ */
+const TRANSIENT_REJECTIONS: ReadonlySet<string> = new Set(['full']);
+
 /** Backoff-Stufe entzerren — halb fest, halb zufällig (Anti-Gleichtakt-Sturm). */
 function jitteredDelay(baseMs: number): number {
   return baseMs / 2 + Math.random() * (baseMs / 2);
@@ -140,6 +159,24 @@ export class SignalingMux {
   private readonly pendingJoins = new Map<string, { attempts: number; timer?: ReturnType<typeof setTimeout> }>();
 
   /**
+   * Nachfassen nach einem VORÜBERGEHENDEN Nein (1902): wie oft ein Raum auf
+   * dieser Leitung schon neu angemeldet wurde, und der Zeitgeber für den
+   * nächsten Versuch. Ein `joined`, ein `leaveRoom` oder eine neue Leitung
+   * räumen den Eintrag.
+   */
+  private readonly rejectedRetries = new Map<string, { attempts: number; timer?: ReturnType<typeof setTimeout> }>();
+
+  /**
+   * Der letzte Ablehnungsgrund je Raum (1902) — lesbar über
+   * {@link joinRejection}, bis er behoben ist: erst ein `joined` oder das
+   * Abmelden des Raums löscht ihn. Eine neue Leitung löscht ihn NICHT; bis sie
+   * eine Antwort hat, ist der Grund nicht behoben (**P14**).
+   */
+  private readonly rejections = new Map<string, string>();
+
+  private readonly fullRetryDelaysMs: readonly number[];
+
+  /**
    * Instanz-stabile Zufallskennung (654): geht in jeden `join` mit, damit der
    * Server bei einem Reconnect einen noch als toten „Zombie" hängenden EIGENEN
    * Vorgänger-Socket PRO Room sofort verdrängt, statt dem frischen Socket
@@ -168,7 +205,9 @@ export class SignalingMux {
    */
   private readonly onReprove = () => { if (!this.destroyed && this.rooms.size > 0) this.killAndReconnect(); };
 
-  constructor() {
+  /** @param opts.fullRetryDelaysMs nur für Tests: die Stufen des Nachfassens nach `full`. */
+  constructor(opts: { fullRetryDelaysMs?: readonly number[] } = {}) {
+    this.fullRetryDelaysMs = opts.fullRetryDelaysMs ?? FULL_RETRY_DELAYS_MS;
     // Beim App-Foreground / Netz-Wiederkehr sofort prüfen (statt auf den Backoff-
     // Tick zu warten): Android friert die WebView im Hintergrund ein, die eine
     // Leitung ist beim Zurückkehren oft ein Zombie. EINE Probe statt N (der
@@ -194,6 +233,7 @@ export class SignalingMux {
     if (!this.rooms.has(roomId)) return;
     this.rooms.delete(roomId);
     this.forgetJoin(roomId);
+    this.forgetRejection(roomId);
     if (this.ws?.readyState === WebSocket.OPEN) {
       try { this.ws.send(JSON.stringify({ type: 'leave', roomId })); } catch { /* Socket weg */ }
     }
@@ -233,6 +273,34 @@ export class SignalingMux {
    */
   isRoomJoined(roomId: string): boolean {
     return this.ws?.readyState === WebSocket.OPEN && this.joinedRooms.has(roomId);
+  }
+
+  /**
+   * Warum der Server den Beitritt zu diesem Raum zuletzt abgelehnt hat (1902)
+   * — `undefined`, solange er nicht abgelehnt ist. Bleibt stehen, auch wenn
+   * das Nachfassen aufgehört hat, bis ein `joined` kommt oder der Raum
+   * abgemeldet wird (**P14**).
+   */
+  joinRejection(roomId: string): string | undefined {
+    return this.rejections.get(roomId);
+  }
+
+  /**
+   * Einen Raum, der aus einem VORÜBERGEHENDEN Grund abgelehnt ist, jetzt noch
+   * einmal anmelden (1902) — für einen Anlass von außen: der Mensch sendet,
+   * ruft an, oder die Gegenseite hat sich gerade gemeldet. Genau EIN `join`,
+   * und nur, wenn weder einer offen ist noch das Nachfassen gerade läuft; ein
+   * dauerhaftes Nein wird nicht wiederholt. Ein neues `full` darauf beginnt
+   * die Reihe des Nachfassens nicht neu.
+   */
+  retryRejected(roomId: string): void {
+    if (this.destroyed || !this.rooms.has(roomId) || this.joinedRooms.has(roomId)) return;
+    const reason = this.rejections.get(roomId);
+    if (!reason || !TRANSIENT_REJECTIONS.has(reason)) return;
+    if (this.pendingJoins.has(roomId) || this.rejectedRetries.get(roomId)?.timer) return;
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    logDiag('connection', 'mux join abgelehnt — auf Anlass neu anmelden', `room=${roomId} ${reason}`);
+    this.sendJoin(roomId);
   }
 
   /** Alle registrierten Room-IDs. */
@@ -494,6 +562,53 @@ export class SignalingMux {
     for (const entry of this.pendingJoins.values()) clearTimeout(entry.timer);
     this.pendingJoins.clear();
     this.joinedRooms.clear();
+    for (const entry of this.rejectedRetries.values()) clearTimeout(entry.timer);
+    this.rejectedRetries.clear();
+  }
+
+  /** Der Raum ist beigetreten oder abgemeldet — kein Nachfassen, kein Grund mehr. */
+  private forgetRejection(roomId: string): void {
+    clearTimeout(this.rejectedRetries.get(roomId)?.timer);
+    this.rejectedRetries.delete(roomId);
+    this.rejections.delete(roomId);
+  }
+
+  /**
+   * Nach einem VORÜBERGEHENDEN Nein denselben Raum auf derselben Leitung neu
+   * anmelden (1902) — mit wachsendem Abstand, und nach der letzten Stufe
+   * Schluss. `true`, wenn ein weiterer Versuch geplant ist.
+   *
+   * WARUM ÜBERHAUPT: Ein `full` blieb bis 1902 für immer stehen. Der Raum war
+   * registriert, also meldete ihn `ensureFreshConnection` nie neu an, und kein
+   * anderer Weg tat es — gemessen 228 s, genau ein `join`. Gerade der häufigste
+   * Grund vergeht von selbst: die tote Leitung der Gegenseite, die ihren Platz
+   * hält, bis der Server sie abräumt.
+   *
+   * WARUM MIT ENDE: Ein Nachfassen ohne Ende wäre derselbe stille Dauerzustand
+   * mit mehr Verkehr. Danach steht der Raum ehrlich abgelehnt da
+   * (`isRoomJoined` = `false`, {@link joinRejection} nennt den Grund), und
+   * erst ein Anlass von außen ({@link retryRejected}) oder eine neue Leitung
+   * versucht es wieder.
+   */
+  private scheduleRejectedRetry(roomId: string): boolean {
+    const ws = this.ws;
+    if (!ws) return false;
+    const entry = this.rejectedRetries.get(roomId) ?? { attempts: 0 };
+    clearTimeout(entry.timer);
+    entry.timer = undefined;
+    this.rejectedRetries.set(roomId, entry);
+    if (entry.attempts >= this.fullRetryDelaysMs.length) return false;
+    const base = this.fullRetryDelaysMs[entry.attempts];
+    entry.attempts++;
+    entry.timer = setTimeout(() => {
+      entry.timer = undefined;
+      if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!this.rooms.has(roomId) || this.joinedRooms.has(roomId)) return;
+      if (this.rejectedRetries.get(roomId) !== entry) return;
+      logDiag('connection', 'mux join abgelehnt — neu anmelden', `room=${roomId} versuch#${entry.attempts}`);
+      this.sendJoin(roomId);
+    }, jitteredDelay(base));
+    return true;
   }
 
   // ── Eingehende Frames demultiplexen ──────────────────────────────────────────
@@ -512,6 +627,8 @@ export class SignalingMux {
         this.reproved.delete(msg.room);
         // 1847: erst jetzt ist der Raum beigetreten.
         this.settleJoin(msg.room);
+        // 1902: beigetreten — ein früheres Nein ist behoben.
+        this.forgetRejection(msg.room);
         if (this.rooms.has(msg.room)) this.joinedRooms.add(msg.room);
       }
       const h = this.roomHandler(msg.room);
@@ -556,6 +673,14 @@ export class SignalingMux {
         return;
       }
       logDiag('connection', 'mux join rejected', `room=${room ?? '?'} ${reason}`);
+      // 1902: Ein vorübergehendes Nein wird begrenzt nachgefasst; der Grund
+      // bleibt lesbar, auch nach dem letzten Versuch.
+      if (room && this.rooms.has(room)) {
+        this.rejections.set(room, reason);
+        if (TRANSIENT_REJECTIONS.has(reason) && !this.scheduleRejectedRetry(room)) {
+          logDiag('connection', 'mux join abgelehnt — Nachfassen beendet', `room=${room} ${reason}`);
+        }
+      }
       const h = this.roomHandler(msg.room);
       if (h) { try { h.onRejected?.(reason); } catch { /* isolieren */ } }
       return;

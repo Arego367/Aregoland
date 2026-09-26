@@ -2136,6 +2136,10 @@ export class P2PManager {
     // Flush, Fan-out, Kontakt-Anlage) behalten die volle Frist: unter Last würde 2 s
     // dort lebende Sockets fälschlich killen — genau die 654-Regression.
     if (!this.mux.hasRoom(roomId)) this.mux.joinRoom(roomId, this.roomHandlers(c));
+    // 1902: registriert ist nicht beigetreten — ein Raum, den der Server aus
+    // einem vorübergehenden Grund (`full`) abgelehnt hat, bekommt bei diesem
+    // Anlass genau einen neuen `join`, auch nach dem Ende des Nachfassens.
+    else this.mux.retryRejected(roomId);
     this.mux.wake(urgent ? CALL_WAKE_PONG_TIMEOUT_MS : undefined);
     // 550v — Beim Anruf-Wecken die geprüfte Signal-Linie sofort nachfordern.
     // Steht der DataChannel (z.B. als nach Netzwechsel wieder „open" gemeldeter
@@ -4646,9 +4650,11 @@ export class P2PManager {
         this.cancelRenegotiate(c, true);
         if ((c.peersInRoom ?? 0) > 0) this.scheduleRenegotiate(c);
       },
-      // Der Server lehnte den Join ab (Room voll — ein echter dritter Teilnehmer;
-      // der eigene Zombie wäre per selfId verdrängt worden). Bei Pair-Rooms ein
-      // Randfall: Room bleibt 'waiting'; ein späterer ensureFreshConnection re-joint.
+      // Der Server lehnte den Join ab. Room bleibt 'waiting'. Ein `full` fasst
+      // der Mux selbst begrenzt nach (1902) — ein späteres `joined` läuft durch
+      // `onJoined` oben; nach dem letzten Versuch meldet erst ein Anlass
+      // (`ensureFreshConnection`) den Raum noch einmal an. Den Grund liest
+      // `mux.joinRejection`.
       onRejected: (reason: string) => {
         if (c.destroyed) return;
         logDiag('connection', 'mux join rejected', `room=${diagShortId(c.roomId)} ${reason}`);

@@ -443,7 +443,10 @@ export class DeviceSyncMesh {
        * auf `offline` und sagt es im Protokoll, statt in einer engen Schleife
        * gegen eine verschlossene Tür zu laufen.
        *
-       * WANN ER ES WIEDER VERSUCHT, und zwar genau: erst wenn die ganze Leitung
+       * Ausnahme `full` (1902): diesen vorübergehenden Grund fasst der Mux selbst
+       * begrenzt nach; kommt der Raum frei, läuft das `joined` durch `onJoined`.
+       *
+       * WANN ER ES SONST WIEDER VERSUCHT, und zwar genau: erst wenn die ganze Leitung
        * neu aufgebaut wird — dann joint der Mux alle seine Räume in einer Welle.
        * NICHT über den Weck-Takt: `setPeers` überspringt einen Link, den es schon
        * gibt, und `nudgeAll` weckt nur die Leitung und versucht WebRTC bei
