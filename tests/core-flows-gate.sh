@@ -9178,7 +9178,9 @@ SMOKE_TESTS=(
   # entfernte Geraet bleibt Empfaenger (gemessen 1531s). `nowIso()` hat
   # Millisekunden-Aufloesung, zwei Aenderungen im selben Tick bekamen denselben
   # Wert — der Stempel steigt seit 1531 darum STRENG.
-  # Rein rechnerisch, kein Browser, kein Netz (<2 s).
+  # Rein rechnerisch, kein Browser, kein Netz — 4,5-7,7 s ueber 6 Laeufe,
+  # tsx-Start eingerechnet (Abschnitt 7 rechnet echte Schluessel; vor 1666e
+  # stand hier <2 s, und das war fuer die Abschnitte 1-6 richtig).
   # Gegenproben vor dem Eintragen (jeder Mutant erst im Baum belegt, danach
   # zurueckgedreht und wieder gruen gesehen): Stempel nicht mehr streng (Stand
   # vor 1531) -> 1 rot; Aufruf aus `removeOtherDevice` entfernt -> 2 rot. Dazu die
@@ -9198,6 +9200,31 @@ SMOKE_TESTS=(
   #   3 red; call moved in front of `await unlinkDevice(…)` -> red 'and that
   #   AFTER the unlink, not before' + 'a failed unlink leaves the device in
   #   the roster (the forget stands behind it)'.
+  # SECTION 7 (1666e, independently re-measured 1666i) — A SENDER CLOCK THAT
+  # STEPS BACK OR STANDS STILL must not lock the sender's own NEWLY JOINED
+  # devices out at the receiver. With the SAME stamp saveContactRoster runs
+  # into upgradeAttestation, which by design does not widen the device list;
+  # with a SMALLER one it returns false right away. Either way a device that
+  # joined the account in between stands neither in the raw list nor in the
+  # attestation, and since 1650 that means unreachable: no wake-up, no call,
+  # no ring on the locked screen — silent, no attacker, nothing failing.
+  # The section drives the WHOLE path with a set clock: the second device
+  # joins over the real pot (mergeDevice), sent with
+  # buildMyDeviceRosterMessage, received with handleIncomingDeviceRoster,
+  # real keys, real attestation. Clock set back and clock standing still are
+  # both green, clock forward is the control that the setup would notice the
+  # damage at all, and the counter-direction stands beside it: replaying the
+  # OLDER list must not overwrite the newer one. Whoever measures here sets
+  # the Date CONSTRUCTOR, not only Date.now — nowIso() builds `new Date()`,
+  # so freezing Date.now leaves the clock running and the run says nothing.
+  # Counter-proofs, each built in the tree and turned back again, counted in
+  # section 7 alone: stamp back to plain wall-clock time (state before
+  # 1531aa) -> 8 red (10 in the whole run; the other 2 sit in 3/3b and hang
+  # on the same bolt); only equality advanced (`>` -> `!==` in
+  # bumpShareUpdatedAt) -> 4 red, all under „Uhr zurueckgestellt" — that is
+  # the mutant 3b catches only while all three of its calls hit the same
+  # millisecond; LWW bolt at the receiver stilled -> 2 red, both in the
+  # counter-direction.
   tests/device-roster-forget.smoke.mjs
   # WER EINEN MENSCHEN ENTFERNT, SCHICKT IHM NICHTS MEHR (1875) — auch nicht aus
   # den Warteschlangen, die nie in den Zustell-Topf umgezogen sind: Datei (nur
