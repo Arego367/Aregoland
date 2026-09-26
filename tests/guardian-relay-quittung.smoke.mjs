@@ -90,6 +90,7 @@ const relay = await import("../src/app/lib/guardian-relay-outbox.ts");
 const { loadPendingChildSpaceJoinRequests, loadPendingChildFskRequests, loadPendingChildRequests } =
   await import("../src/app/lib/parent-inbox.ts");
 const { loadChildDecisionLog } = await import("../src/app/lib/child-decision-log.ts");
+const { setProbeEnabled, clearProbe, getProbeText } = await import("../src/app/lib/diagnostics.ts");
 
 let failed = 0;
 function ok(cond, msg) {
@@ -167,7 +168,17 @@ async function zustellen(payload, { relayId = "abcdef0123456789abcdef01" } = {})
     setContactsVersion: () => {},
     setChatListVersion: () => {},
   });
+  setProbeEnabled("guardian", true);
+  clearProbe("guardian");
   gHandlers.handleGuardianRelay({ child_id: child.deviceId, sealed });
+  // 2558: wait for the handler's own verdict line, then — if it acked — for
+  // the receipt on the wire (limit 10 s each). Until 2558 a fixed 120 ms stood
+  // here; under the gate's load the unseal overran it, section 1 went red and
+  // a late receipt leaked into the next section.
+  const bis = Date.now() + 10_000;
+  const urteil = () => getProbeText("guardian", "smoke").match(/\b(acked|not_acked|not_stored|not_for_me|dropped_child_mismatch)\b/)?.[1];
+  while (!urteil() && Date.now() < bis) await sleep(10);
+  while (urteil() === "acked" && !relayed.some((f) => f?.type === "guardian_relay_ack") && Date.now() < bis) await sleep(10);
   await sleep(120);
   return relayed.filter((f) => f?.type === "guardian_relay_ack");
 }
