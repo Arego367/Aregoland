@@ -122,6 +122,13 @@ async function offerFrom(name, dev, target, extra = {}) {
   for (let i = 0; i < 50 && out.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
   return out.map((raw) => JSON.stringify({ ...JSON.parse(raw), ...extra }));
 }
+/** Ein Angebot von Hand, in der Form von `nudgeRotationDelivery`, unterschrieben
+ *  mit dem echten Geräte-Schlüssel des Ausstellers. */
+async function manualOffer(from, to, at, keyFp) {
+  const { signData } = await import("../src/app/auth/crypto.ts");
+  const sig = await signData({ keyType: "jwk", privateKeyJwk: from.privateKeyJwk }, `${to.deviceId}secret-rotate-offer${from.deviceId}${at}`);
+  return JSON.stringify({ _dsrot: "offer", from: from.deviceId, to: to.deviceId, rotated_at: at, sig, ...(keyFp ? { key_fp: keyFp } : {}) });
+}
 
 {
   const offer = await offerFrom("M", devM, devS);
@@ -150,42 +157,52 @@ async function offerFrom(name, dev, target, extra = {}) {
   const K3rec = await accountKey.rotateAccountKeyForRemoval();
   // S soll zusätzlich noch auf K1 stehen, damit ein Übernehmen sichtbar würde.
   setup("S", devS);
-  const offer = await offerFrom("R", devR, devS);
+  // Von Hand gebaut, in der Form von `nudgeRotationDelivery`: das drosselt je
+  // Ziel zehn Sekunden, und S ist in Abschnitt 2 schon angeboten worden — ein
+  // echtes Stupsen käme hier gar nicht an, und „S fragt nicht an" hielte dann
+  // aus dem falschen Grund (2592).
+  const offer = [await manualOffer(devR, devS, rAt, await lineage.accountKeyFingerprint(K3rec.publicKeyJwk))];
+  ok(JSON.parse(offer[0]).from === devR.deviceId && JSON.parse(offer[0]).rotated_at === rAt, "3: R's Angebot liegt vor");
   const request = await pump("R", devR, "S", devS, offer);
   ok(request.length === 0, "3: auf R's Angebot fragt S gar nicht erst an (R steht nicht in der Registry)");
   on("S");
   ok(same(localKeyPub(), K1.publicKeyJwk) && getAccountSecret() === "SECRET-ALT", "3: S hat weder R's Geheimnis noch R's K3");
   ok(!!K3rec, "3: (R hat seinen Gegen-Wechsel wirklich gebaut)");
+  // Gegenprobe: dasselbe Angebot, R nur in der Registry — jetzt fragt S an. Das
+  // Schweigen oben lag also an der Registry, nicht am Angebot. Die Uhr springt
+  // über die Minute, die S die Registry-Antwort behält.
+  const before = linked;
+  const realNow = Date.now;
+  linked = [...before, devR.deviceId];
+  Date.now = () => realNow() + 61_000;
+  const control = await pump("R", devR, "S", devS, offer);
+  Date.now = realNow;
+  linked = before;
+  ok(control.length === 1 && JSON.parse(control[0])._dsrot === "request", "3: Gegenprobe — steht R in der Registry, fragt S auf dasselbe Angebot an");
 }
 
 // ── 4. Geheimnis schon da, Schlüssel nicht: S fragt neu an ───────────────────
-// Das Angebot wird hier von Hand gebaut: `nudgeRotationDelivery` drosselt je Ziel
-// zehn Sekunden, und M's Pendenz ist nach Abschnitt 2 geschlossen. Die Form ist
-// dieselbe, unterschrieben mit M's echtem Geräte-Schlüssel.
-async function manualOffer(keyFp) {
-  const { signData } = await import("../src/app/auth/crypto.ts");
-  const sig = await signData({ keyType: "jwk", privateKeyJwk: devM.privateKeyJwk }, `${devS.deviceId}secret-rotate-offer${devM.deviceId}${rotatedAt}`);
-  return JSON.stringify({ _dsrot: "offer", from: devM.deviceId, to: devS.deviceId, rotated_at: rotatedAt, sig, ...(keyFp ? { key_fp: keyFp } : {}) });
-}
+// Das Angebot wird hier von Hand gebaut (`manualOffer`): M's Pendenz ist nach
+// Abschnitt 2 geschlossen.
 {
   on("M");
   current.set("aregoland_account_secret_rotation_pending", JSON.stringify({ rotatedAt, targets: [devS.deviceId] }));
   setup("S", devS);
   applyRotatedAccountSecret("SECRET-NEU", rotatedAt);
   const fp2 = await lineage.accountKeyFingerprint(K2rec.publicKeyJwk);
-  const reply = await pump("M", devM, "S", devS, [await manualOffer(fp2)]);
+  const reply = await pump("M", devM, "S", devS, [await manualOffer(devM, devS, rotatedAt, fp2)]);
   ok(reply.length === 1 && JSON.parse(reply[0])._dsrot === "request", "4: mit Geheimnis, aber ohne K2 quittiert S nicht, sondern fragt an");
   const deliver = await pump("S", devS, "M", devM, reply);
   await pump("M", devM, "S", devS, deliver);
   on("S");
   ok(same(localKeyPub(), K2rec.publicKeyJwk), "4: …und hält danach K2");
   // Gegenprobe: jetzt hat S beides — dasselbe Angebot wird nur quittiert.
-  const reply2 = await pump("M", devM, "S", devS, [await manualOffer(fp2)]);
+  const reply2 = await pump("M", devM, "S", devS, [await manualOffer(devM, devS, rotatedAt, fp2)]);
   ok(reply2.length === 1 && JSON.parse(reply2[0])._dsrot === "ack", "4: Gegenprobe — mit Geheimnis UND K2 wird nur quittiert");
   // Aussteller auf altem Stand (kein key_fp): wie bisher quittieren.
   setup("S", devS);
   applyRotatedAccountSecret("SECRET-NEU", rotatedAt);
-  const reply3 = await pump("M", devM, "S", devS, [await manualOffer("")]);
+  const reply3 = await pump("M", devM, "S", devS, [await manualOffer(devM, devS, rotatedAt, "")]);
   ok(reply3.length === 1 && JSON.parse(reply3[0])._dsrot === "ack", "4: Angebot ohne Fingerabdruck (alte Fassung) wird wie bisher quittiert");
 }
 

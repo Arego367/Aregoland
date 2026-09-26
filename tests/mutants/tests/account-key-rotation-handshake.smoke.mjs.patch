@@ -1,0 +1,13 @@
+diff --git a/src/app/auth/account-secret-rotation.ts b/src/app/auth/account-secret-rotation.ts
+index f59e44f2..77a6eb90 100644
+--- a/src/app/auth/account-secret-rotation.ts
++++ b/src/app/auth/account-secret-rotation.ts
+@@ -372,7 +372,7 @@ export async function handleRotationFrame(
+     if (!sigOk) return;
+     // KERN gegen das entfernte Gerät als falschen Aussteller: es steht noch im
+     // Roster, aber nicht mehr in der Registry — nur noch-verknüpfte dürfen rotieren.
+-    if (!(await isStillLinked(from))) return;
++    // if (!(await isStillLinked(from))) return;
+     try {
+       const pair = await crypto.subtle.generateKey(
+         { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"],

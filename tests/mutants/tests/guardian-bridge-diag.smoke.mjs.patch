@@ -1,0 +1,13 @@
+diff --git a/src/app/hooks/use-child-actions.ts b/src/app/hooks/use-child-actions.ts
+index 2a8c59f5..d752235f 100644
+--- a/src/app/hooks/use-child-actions.ts
++++ b/src/app/hooks/use-child-actions.ts
+@@ -1784,7 +1784,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
+       // ist ein eigenes Verwalter-Gerät) quittiert an seiner eigenen Stelle,
+       // weil dort nichts abgelegt, sondern freigegeben wird.
+       const relayId = typeof inner.relay_id === 'string' ? inner.relay_id : '';
+-      if (identity && relayId && abgelegt && isMyChild(outerChildId) && localWriteRejections() === rejectionsAtStart) {
++      if (identity && relayId && abgelegt && isMyChild(outerChildId) && localWriteRejections() !== rejectionsAtStart) {
+         logGuardianIn(relayKind(inner), 'acked');
+         void sendGuardianRelayAck(identity, outerChildId, relayId);
+       } else if (relayId) {

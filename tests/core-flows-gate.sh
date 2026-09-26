@@ -4603,6 +4603,12 @@ fi
   #   `await adoptDeliveredAccountKey(inner.account_key);` (line 471) commented
   #   out -> 5 red (S does not hold K2 / lineage / K1 not retired at S; step 4
   #   twice)
+  # Mutant (2592, measured 2026-09-26 on 4939af80+work):
+  #   tests/mutants/tests/account-key-rotation-handshake.smoke.mjs.patch — the
+  #   registry question `isStillLinked(from)` in handleRotationFrame's offer
+  #   branch commented out -> RED '3: auf R's Angebot fragt S gar nicht erst an'.
+  #   Before 2592 section 3 stayed green under it: R's offer never arrived (the
+  #   per-target 10 s throttle), so the silence proved nothing.
   # ^ tests/account-key-rotation-handshake.smoke.mjs
   # Kontakte (Weg 2 aus 1843b): Pruefung gegen den gebundenen Schluessel raus
   # -> 3 rot; Aufnahme der Kette im Empfangs-Weg des p2p-manager raus -> 4 rot;
@@ -7236,6 +7242,11 @@ fi
   #   src/app/hooks/use-child-actions.ts: guardian receive path line 1726
   #   `logGuardianIn(relayKind(inner), 'unsealed');` commented out -> RED 3c 'and
   #   that it could be opened'.
+  # Mutant (2592, measured 2026-09-26 on 4939af80+work):
+  #   tests/mutants/tests/guardian-bridge-diag.smoke.mjs.patch — the guardian's
+  #   ack condition `localWriteRejections() === rejectionsAtStart` flipped to
+  #   `!==`, so it logs `not_acked` and sends no ack -> RED 3d. Before 2592 3d
+  #   read `/acked/`, which `not_acked` matches too.
   # ^ tests/guardian-bridge-diag.smoke.mjs
   # KREIS — WHAT THE CHILD SEES WHEN ITS REPORT LIES NOWHERE (2158, noticed at
   # 1885). The relay queue is one key; with the key store full the shelf catches

@@ -149,6 +149,9 @@ function alsVerwalter(geraet) {
 }
 
 const text = () => diag.getProbeText("guardian", "Verwalter-Bruecke");
+/** One probe line whose RESULT is exactly `wort` — `/acked/` alone also read
+ *  `not_acked` (2592). A line: `<time>  <delta>  <direction> <kind>  <result>[ · <detail>]`. */
+const ergebnis = (richtung, wort) => new RegExp(`^.*  ${richtung} \\S+  ${wort}(?: · .*)?$`, "m");
 
 // ── 1) The category exists and is switchable ───────────────────────────────
 alsMia();
@@ -199,7 +202,7 @@ buehne(parentInbox.loadPendingChildGroupJoinRequests().length === 1, "the reques
 ok(/guardian←child/.test(verwalterText), "3a the guardian side writes at all — the half that was missing");
 ok(/arrived/.test(verwalterText), "3b it says something ARRIVED");
 ok(/unsealed/.test(verwalterText), "3c and that it could be opened");
-ok(/acked/.test(verwalterText), "3d and that it acknowledged");
+ok(ergebnis("guardian←child", "acked").test(verwalterText), "3d and that it acknowledged");
 ok(/group_join_request/.test(verwalterText), "3e naming the kind, so both sides can be matched up");
 
 // ── 4) THE PROMISE: no name, no group, no human identifier ─────────────────
@@ -260,7 +263,7 @@ for (const [k, v] of kindStoreNachSenden) store.set(k, v);
 diag.setProbeEnabled("guardian", true);
 ok(await outbox.handleGuardianRelayAck(quittung) === true, "7a the child accepts the signed acknowledgement");
 const nachQuittung = text();
-ok(/acked/.test(nachQuittung), "7b and the CHILD side records `acked` — the third of queued/sent/acknowledged");
+ok(ergebnis("child→guardian", "acked").test(nachQuittung), "7b and the CHILD side records `acked` — the third of queued/sent/acknowledged");
 ok(/done/.test(nachQuittung), "7c and `done` once every known guardian device has acknowledged");
 
 // ── 8) COUNTER-PROBE: a FORGED acknowledgement is not recorded ─────────────
@@ -270,7 +273,7 @@ diag.setProbeEnabled("guardian", true);
 diag.clearProbe("guardian");
 const gefaelscht = await outbox.handleGuardianRelayAck({ ...quittung, signature: "AAAA" + String(quittung.signature).slice(4) });
 ok(gefaelscht === false, "8a a wrong signature is refused");
-ok(!/acked/.test(text()), "8b and writes no `acked` — so 7b measured the real round trip, not the attempt");
+ok(!ergebnis("child→guardian", "acked").test(text()), "8b and writes no `acked` — so 7b measured the real round trip, not the attempt");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
