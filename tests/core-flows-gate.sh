@@ -2677,6 +2677,21 @@ SMOKE_TESTS=(
   #   pause'; `if (opts?.wakeHeld) s.catchUpFire?.();` removed -> '3e a sign of
   #   life without a line sends what was held'.
   tests/wake-backoff.smoke.mjs
+  # CHAT — the resend wake (2076v). A room the wave cannot reach, whose other
+  #        side is measured off the line, is knocked again ON the 1924 curve
+  #        while an item for it is still being tried — silent kind, sender-wide
+  #        cap, ends with the item and with every sign of life, a 429 shifts to
+  #        the next slot instead of ending it. Without it an item for a device
+  #        that was off at the first send waited until both happened to be
+  #        online together (Support #129: a day and more).
+  # Proof (2076v, measured 2026-09-26): red when src/app/lib/resend-wake.ts
+  #   `!== "absent"` -> `=== "present"` -> '6a … no knock'; the curve's slot
+  #   dropped from `due` -> '5c the resend's first look already reads the
+  #   series'; the live-item check dropped -> '3a past the item's deadline'; a
+  #   429 ends it -> '4b and goes on'; no cap -> '7a at most 1 resend knock per
+  #   minute'. And in src/app/lib/signal/push-wakeup.ts `nextWakeDueAt` without
+  #   `pausedUntil` -> '1d every knock … the curve lets through'.
+  tests/resend-wake.smoke.mjs
   # CHAT — die Akku-Ausnahme (956). Legt Android die App schlafen, geht eine
   #        wartende Nachricht nicht raus; die App fragt darum EINMAL, ob sie
   #        ausgenommen werden darf. Zwei Eigenschaften muessen halten, sonst

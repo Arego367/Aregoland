@@ -412,6 +412,19 @@ function seriesSnapshot(s: WakeSeries, now: number): WakeSeriesSnapshot {
   };
 }
 
+/**
+ * 2076v: When does the curve let the next knock at this target through? `now`
+ * when no series runs; otherwise the later of the running pause's end and the
+ * 20-s rhythm. Read by the resend wake (`resend-wake.ts`) so that it knocks ON
+ * this curve and never beside it (one curve, not two) — and never into a pause,
+ * where the call would only leave a catch-up behind.
+ */
+export function nextWakeDueAt(targetDeviceId: string, now: number = Date.now()): number {
+  const s = wakeSeriesByTarget.get(targetDeviceId);
+  if (!s) return now;
+  return Math.max(now, pausedUntil(s, now), s.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+}
+
 /** Wo die Serie an dieses Ziel gerade steht, oder `null`, wenn keine läuft. */
 export function wakeSeriesOf(targetDeviceId: string, now: number = Date.now()): WakeSeriesSnapshot | null {
   const s = wakeSeriesByTarget.get(targetDeviceId);

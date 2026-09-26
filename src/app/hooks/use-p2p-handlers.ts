@@ -18,6 +18,7 @@ import {
   getRoomsWithPending,
   hasPendingChatClear, clearPendingChatClear, clearChatLocal,
   getContactStatus,
+  loadAllPendingFiles,
 } from "@/app/lib/chats";
 import {
   forgetContactSend,
@@ -43,7 +44,7 @@ import {
 import { retireHeldGroupInvitation, heldGroupInvitation, mayJoinGroup } from "@/app/lib/group-guardian-admission";
 import { drainHeldGroupInvitations, parkGroupInvitation } from "@/app/lib/group-invitation-apply";
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
-import { staggerConnects, preferRooms, type ConnectStagger } from "@/app/lib/connect-stagger";
+import { staggerConnects, preferRooms, CONNECT_STAGGER_WINDOW_MS, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { groupRemovedByMe, readmitGroup } from "@/app/lib/group-removal";
 import { evaluateGroupFounderBinding, founderProofOnlyStampAhead } from "@/app/lib/group-founder-binding";
 import { dropUncheckableInvitation, noteUncheckableInvitation } from "@/app/lib/group-invite-uncheckable";
@@ -146,7 +147,8 @@ import { loadWelcomePending, addWelcomePending, removeWelcomePending } from "@/a
 import { loadGroupEventPending, removeGroupEventPending } from "@/app/lib/group-event-pending";
 import { deriveRoomId } from "@/app/auth/share";
 import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
-import { sendMessageWakeup, clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
+import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueAt, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
+import { createResendWaker } from "@/app/lib/resend-wake";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, inlineMomentMedia, isMomentCovered, loadMomentPending, loadMoments, removeMomentPending, sendingGroupIdOfMoment } from "@/app/lib/moments";
@@ -1748,6 +1750,32 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // zwei Staffeln nebeneinander wären wieder der doppelte Schub.
     let returnStagger: ConnectStagger | null = null;
 
+    // 2076v: the resend wake — a room the wave cannot reach, whose other side is
+    // measured off the line, gets knocked again on the 1924 curve while an item
+    // for it is still being tried. The rules stand in `resend-wake.ts`.
+    const resendWaker = createResendWaker({
+      now: () => Date.now(),
+      presence: (roomId) => manager.peerPresence(roomId),
+      targetOfRoom,
+      hasLiveItem: async (target, roomId, now) => {
+        if (loadOrders(target).some((o) => !tryingEnded(o.triesUntil, now))) return true;
+        const files = await loadAllPendingFiles();
+        return files.some((f) => f.roomId === roomId && !tryingEnded(f.file.triesUntil, now));
+      },
+      nextWakeDueAt,
+      knock: async (target) => {
+        const me = loadIdentity();
+        if (!me) return 'keine Identität';
+        return sendWakeup(me.deviceId, getSigningKey(me), target, me.publicKeyJwk, 'revoke');
+      },
+      minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
+      // The stagger has asked the room to join by then, and the server's answer
+      // to the join says whether the other side is there.
+      firstLookMs: CONNECT_STAGGER_WINDOW_MS + 2_000,
+      setTimer: (fn, ms) => setTimeout(() => { void fn(); }, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    });
+
     /** Die Paar-Räume des gerade offenen Chats — sie bekommen den ersten Platz. */
     function openChatRooms(): Set<string> {
       const open = activeChatDataRef.current?.roomId;
@@ -1806,6 +1834,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (manager.isConnected(roomId)) flushAllPendingTypes(roomId);
         else manager.ensureFreshConnection(roomId);
       });
+      resendWaker.consider(needLine);
     }
 
     // Anruf-Signaling → an ChatScreen oder globalen Handler weiterleiten
@@ -4629,6 +4658,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       window.removeEventListener('aregolandnative:user-unlocked', onUserUnlocked);
       clearTimeout(initialFlushTimer);
       returnStagger?.cancel();
+      resendWaker.stop();
       manager.disconnectAll();
     };
   }, [manager]);
