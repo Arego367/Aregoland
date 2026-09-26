@@ -4,7 +4,7 @@
 # WHAT IS DRIVEN: the real tests/gate-runs.bash, and the LITERAL text of the
 # gate's class block and its Phase 1 loop (cut out of tests/core-flows-gate.sh,
 # never a copy of their idea), on a throwaway tree with a staged
-# tests/gate-classes.json. Only `npx tsx` is swapped for `node`, so a fixture
+# tests/gate-classes.json. Only the runner (`npx tsx`) is swapped for `node`, so a fixture
 # smoke needs no package tree.
 #
 #   S1 a new tests/*.smoke.mjs that no list names runs in Phase 1;
@@ -81,7 +81,10 @@ set -uo pipefail
 source <(sed -n '/^GATE_OUTSIDE=(/,/^)/p;/^GATE_FIRST=(/,/^)/p' tests/core-flows-gate.sh)
 source tests/gate-runs.bash
 gate_laeufe tests/core-flows-gate.sh
-run_guarded() { shift 3; node \"\$@\"; }
+GATE_TSX=\"npx tsx\"
+# The runner is swapped for node: whatever stands between the label and the
+# file (\`npx tsx\` or \$GATE_TSX, 2563) goes, the file itself is the last word.
+run_guarded() { shift; while [ \$# -gt 1 ]; do shift; done; node \"\$1\"; }
 $KLASSEN
 echo \"SMOKE: \${SMOKE_TESTS[*]}\"
 echo \"SPECS: \${PLAYWRIGHT_TESTS[*]}\"
