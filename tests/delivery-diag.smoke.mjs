@@ -434,8 +434,19 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
     leitungen.set(ziele[0].roomId, leitung({ gewaehlt: "direkt" }));
     clearProbe("delivery");
     await deliver(kind, { fromDeviceId: ICH, anchors: [a, b] }, draht({ erreicht: new Set([a]) }));
-    await sleep(60); // Weckruf-Antworten
-    const z = await eintraege();
+    // Weckruf-Antworten kommen nach der Zustellung — gewartet wird auf die
+    // Zeilen selbst, nicht auf die Uhr (2462: unter Last 6 von 16 rot mit
+    // festen 60 ms). Die Frist deckelt nur; laeuft sie ab, schlagen die
+    // Pruefungen darunter an.
+    const alleWecken = rule.wake.via !== "none" && rule.wake.audience === "all";
+    const gemessen = rule.wake.via !== "call-push";
+    const beantwortet = (l, code) => !!l && (!gemessen || l.includes(`(${code})`));
+    let z = await eintraege();
+    for (const frist = Date.now() + 3_000; Date.now() < frist;) {
+      if (finde(z, "schluss") && beantwortet(text(finde(z, "weck", 2, 2)), 403)
+          && (!alleWecken || beantwortet(text(finde(z, "weck", 1, 2)), 200))) break;
+      z = await eintraege();
+    }
 
     const zielA = text(finde(z, "ziel", 1, 2));
     const zielB = text(finde(z, "ziel", 2, 2));
