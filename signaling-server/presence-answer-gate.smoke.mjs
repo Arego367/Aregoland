@@ -50,8 +50,9 @@
 //   H18 Paar-Raum mit Sperre: getrennte Hälften, kein Rahmen hinüber.
 //   H19 Aufheben der Sperre → der Grund gilt wieder.
 //   H20 Paar-Raum sagt `gegenseite`: ob die ANDERE Kennung da ist. Eine eigene
-//       zweite Leitung (Tab, Zombie nach Neustart) zählt in `peers` mit und hätte
-//       in der App Aufträge fälschlich geschlossen (Prüf-Helfer, 1377f).
+//       zweite Leitung (Tab, Zombie nach Neustart) hätte in der App Aufträge
+//       fälschlich geschlossen (Prüf-Helfer, 1377f). Seit 1902 nimmt sie der
+//       ersten den Platz (`join_rejected` `replaced`) statt neben ihr zu sitzen.
 //
 // Lauf: `node signaling-server/presence-answer-gate.smoke.mjs`
 
@@ -98,6 +99,16 @@ function assertTrue(cond, label) {
 
 const sockets = [];
 const warte = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+/** Wartet, bis `pruefe()` etwas liefert — mit Frist statt fester Uhr. */
+async function warteBis(pruefe, label, ms = 5000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const r = pruefe();
+    if (r) return r;
+    if (Date.now() > deadline) throw new Error(`Frist: ${label}`);
+    await warte(20);
+  }
+}
 const sign = async (priv, text) => Buffer.from(await subtle.sign(
   { name: 'ECDSA', hash: 'SHA-256' }, priv, new TextEncoder().encode(text),
 )).toString('base64');
@@ -652,22 +663,32 @@ async function run() {
       const a1 = await anmelden(a);
       const q1 = await beitreten(a1, raum);
       assertEq(q1.gegenseite, false, 'allein im Raum: gegenseite false');
+      // 1902: die zweite EIGENE Leitung sitzt nicht neben der ersten, sie nimmt
+      // ihr den Platz — so zählt sie weder in `peers` noch als Gegenseite.
       const a2 = await anmelden(a);
       const q2 = await beitreten(a2, raum);
-      assertEq(q2.peers, 2, 'Aufbau: die zweite eigene Leitung zählt in peers');
-      assertEq(q2.gegenseite, false, 'zweite EIGENE Leitung: gegenseite false, obwohl peers 2');
-      await warte(200);
-      const pj1 = a1.raum(raum).filter((m) => m.type === 'peer_joined');
-      assertEq(pj1.length, 1, 'Aufbau: die erste Leitung hört die zweite kommen');
-      assertEq(pj1[0].gegenseite, false, 'peer_joined von der eigenen Leitung: gegenseite false');
-      try { a2.ws.close(); } catch {}
-      await warte(300);
+      assertEq(q2.peers, 1, 'zweite EIGENE Leitung: sie zählt nicht als zweite in peers');
+      assertEq(q2.gegenseite, false, 'zweite EIGENE Leitung: gegenseite false');
+      const weg1 = await warteBis(
+        () => a1.raum(raum).find((m) => m.type === 'join_rejected'),
+        'die erste Leitung hört nicht, dass sie ihren Platz abgegeben hat',
+      );
+      assertEq(weg1.reason, 'replaced', 'die erste Leitung gibt ihren Platz ab');
+      assertEq(a1.raum(raum).filter((m) => m.type === 'peer_joined').length, 0,
+        'die eigene zweite Leitung meldet sich der ersten nicht als Gegenüber');
       const bL = await anmelden(b);
       const qb = await beitreten(bL, raum);
+      assertEq(qb.peers, 2, 'Anker: die andere Kennung sieht genau die eine Leitung von a');
       assertEq(qb.gegenseite, true, 'Anker: die andere Kennung tritt bei → gegenseite true');
-      await warte(200);
-      const pj2 = a1.raum(raum).filter((m) => m.type === 'peer_joined');
-      assertEq(pj2[pj2.length - 1]?.gegenseite, true, 'Anker: peer_joined von der anderen Kennung → gegenseite true');
+      const pj2 = await warteBis(
+        () => a2.raum(raum).find((m) => m.type === 'peer_joined'),
+        'kein peer_joined an die Leitung, die den Platz hält',
+      );
+      assertEq(pj2.gegenseite, true, 'Anker: peer_joined von der anderen Kennung → gegenseite true');
+      // Abwesenheit: die abgegebene Leitung sitzt nicht mehr im Raum. Das
+      // peer_joined an a2 ist schon da, das an a1 wäre im selben Takt gegangen.
+      assertEq(a1.raum(raum).filter((m) => m.type === 'peer_joined').length, 0,
+        'die abgegebene Leitung hört den Beitritt der Gegenseite nicht mehr');
     });
 
     await check('H19 nach /contact-ban/revoke gilt der Grund wieder', async () => {

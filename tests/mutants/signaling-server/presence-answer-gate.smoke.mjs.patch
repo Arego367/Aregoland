@@ -1,0 +1,12 @@
+diff --git a/signaling-server/server.js b/signaling-server/server.js
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -32508,7 +32508,7 @@ wss.on('connection', (ws, req) => {
+       // den Besitzer gewechselt; die Gegenseite hört den neuen `peer_joined` und
+       // baut auf. `room.delete` vorher sorgt dafür, dass auch ein späterer
+       // `close` der abgegebenen Leitung hier nichts mehr meldet.
+-      if (pairSeatDevice && !schonImRaum) {
++      if (false && pairSeatDevice && !schonImRaum) {
+         for (const peer of room) {
+           if (peer === ws || peer._pairSeats?.get(joinRoomId) !== pairSeatDevice) continue;
+           room.delete(peer);
