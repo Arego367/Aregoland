@@ -177,7 +177,7 @@ cmd_sichern() {
   fi
   check=$(sqlite3 "$snap/forgejo.db" "PRAGMA integrity_check;" 2>&1 || true)
   if [ "$check" != "ok" ]; then
-    log "ABBRUCH: Schnappschuss von forgejo.db nicht heil — kein Paket: $(printf '%s' "$check" | head -3 | tr '\n' ' ')" >&2
+    log "ABBRUCH: Schnappschuss von forgejo.db nicht heil — kein Paket: $(printf '%s' "$check" | sed -n 1,3p | tr '\n' ' ')" >&2
     exit 1
   fi
 
