@@ -59,11 +59,17 @@ function device(name) {
   const waiting = new Map();
   const posts = [];
   let nextId = 1;
-  let ready;
-  const readyP = new Promise((r) => { ready = r; });
+  let ready, notReady;
+  const readyP = new Promise((r, j) => { ready = r; notReady = j; });
   let buf = "";
   let stderr = "";
-  proc.stderr.on("data", (d) => { stderr += d; });
+  // What the app code says besides the protocol (its warnings, its logs), with
+  // the time since start — printed for a red case, so a red names its cause.
+  const born = Date.now();
+  const log = [];
+  const note = (line) => { if (line.trim()) log.push(`+${Date.now() - born}ms ${line}`); };
+  proc.stderr.setEncoding("utf8");
+  proc.stderr.on("data", (d) => { stderr += d; for (const l of String(d).split("\n")) note(`[err] ${l}`); });
   proc.stdout.setEncoding("utf8");
   proc.stdout.on("data", (chunk) => {
     buf += chunk;
@@ -71,10 +77,10 @@ function device(name) {
     while ((nl = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, nl);
       buf = buf.slice(nl + 1);
-      if (!line.startsWith("@@RIG ")) continue;
+      if (!line.startsWith("@@RIG ")) { note(line); continue; }
       const msg = JSON.parse(line.slice(6));
       if (msg.type === "ready") ready();
-      else if (msg.type === "post") posts.push(msg);
+      else if (msg.type === "post") { posts.push(msg); note(`post -> ${msg.target}`); }
       else if (msg.type === "reply") {
         const w = waiting.get(msg.id);
         waiting.delete(msg.id);
@@ -84,6 +90,7 @@ function device(name) {
     }
   });
   proc.on("exit", (code) => {
+    notReady(new Error(`${name} exited (${code}) before it was ready: ${stderr.slice(-2000)}`));
     for (const w of waiting.values()) w.reject(new Error(`${name} exited (${code}): ${stderr.slice(-2000)}`));
   });
   const call = async (cmd, args) => {
@@ -94,12 +101,20 @@ function device(name) {
     return p;
   };
   return {
-    name, posts, call,
+    name, posts, call, log,
     /** Takes every post made so far (the ones still in flight arrive with `settle`). */
     take() { return posts.splice(0, posts.length); },
     end() { proc.stdin.end(); },
   };
 }
+
+/**
+ * The bound of one wait for posts a case counts on; a case waits three times
+ * at most, inside the rig's 240 s. The gate measured a red (2577) where
+ * member-4a's two posts had not come within 30 s — whether they came later or
+ * never, the device log of the red case says.
+ */
+const SETTLE_MS = 50_000;
 
 /**
  * Waits until the device has made the `expect` posts a case counts on, then
@@ -111,8 +126,10 @@ function device(name) {
  * bounded, and the quiet window only catches posts BEYOND them.
  */
 async function settle(dev, expect = 0) {
-  const deadline = Date.now() + 30_000;
+  const start = Date.now();
+  const deadline = start + SETTLE_MS;
   while (dev.posts.length < expect && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+  if (dev.posts.length < expect) dev.log.push(`settle: ${dev.posts.length} of ${expect} post(s) after ${Date.now() - start} ms — gave up`);
   let last = -1;
   for (;;) {
     const n = dev.posts.length;
@@ -131,6 +148,16 @@ async function route(from, byId) {
     out.push({ target: post.target, result: await to.call("deliver", { enc: post.enc, space_id: post.space_id }) });
   }
   return out;
+}
+
+/** A red case prints what its devices said, so the red names its cause (P14). */
+function explain(before, devs, extra = {}) {
+  if (failed === before) return;
+  for (const [k, v] of Object.entries(extra)) console.error(`    ${k}: ${JSON.stringify(v)}`);
+  for (const d of devs) {
+    console.error(`    ── ${d.name} (${d.log.length} line(s), the last 30):`);
+    for (const l of d.log.slice(-30)) console.error(`      ${l.slice(0, 300)}`);
+  }
 }
 
 async function pair(a, b) {
@@ -236,6 +263,7 @@ console.log("\n── 3. Only the member learned the founder ──");
 // ── 4. Member to member ─────────────────────────────────────────────────────
 console.log("\n── 4. A member carries it to a member the founder never reached ──");
 {
+  const before = failed;
   const f = await make("founder-4");
   const a = await make("member-4a");
   const b = await make("member-4b");
@@ -249,7 +277,8 @@ console.log("\n── 4. A member carries it to a member the founder never reach
   await f.dev.call("close", { spaceId: SPACE });
   await settle(f.dev, 1);
   ok(f.dev.posts.length === 1 && f.dev.posts[0].target === a.id, "the founder reaches only the member it holds a bundle of");
-  await route(f.dev, byId);
+  const toA = await route(f.dev, byId);
+  ok(toA[0]?.result === "death-learned", `the member opens it and learns the death (got: ${toA[0]?.result})`);
   await settle(a.dev, 2);
   const fromA = await route(a.dev, byId);
   ok(fromA.some((r) => r.target === b.id && r.result === "death-learned"), "that member carries the death on — the second member learns it");
@@ -260,6 +289,7 @@ console.log("\n── 4. A member carries it to a member the founder never reach
   ok((await a.dev.call("state", { spaceId: SPACE })).pending.length === 0, "the carrying member's outbox is empty");
   const fp = (await f.dev.call("state", { spaceId: SPACE })).pending;
   ok(fp.join() === b.id, "the founder still holds the second member — nobody acknowledged it to HIM (measured, not a failure: it only costs a seal that cannot happen)");
+  explain(before, [f.dev, a.dev, b.dev], { toA, fromA, fromB, founderPending: fp });
   f.dev.end(); a.dev.end(); b.dev.end();
 }
 
