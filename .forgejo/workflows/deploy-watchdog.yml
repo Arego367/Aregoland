@@ -254,6 +254,11 @@ jobs:
           REPORT_ONLY_NEW: '1'
           WATCHDOG_HOURS: '2'
         run: |
+          # 2489: der Runner laeuft im Host-Modus, /tmp ueberlebt den Job. Die
+          # Skripte schreiben eine Meldung nur bei einem Befund und loeschen sie
+          # nie — ohne dieses rm schickte jeder spaetere Lauf den alten Befund
+          # erneut, auch wenn er selbst `covered` misst.
+          rm -f /tmp/issue-arbeitsordner.json /tmp/issue-gate.json /tmp/issue-rueck.json
           # 1396d: der Arbeitsordner des App-Servers — eine verfolgte Datei, die
           # von main abweicht, raeumt der naechste Deploy sonst spurlos weg.
           # ZUERST und fuer sich gemeldet: der Waechter darunter endet bei einer

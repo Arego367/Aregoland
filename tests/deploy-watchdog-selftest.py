@@ -798,6 +798,18 @@ pruefe("main(): vorwaerts → keine Meldung", rc == 0 and meldung is None)
 rc, meldung = richtungs_lauf("")
 pruefe("main(): Messung ohne vorigen Stand → keine Meldung", rc == 0 and meldung is None)
 
+# 2489: /tmp ueberlebt den Job (Runner im Host-Modus). Eine Meldungs-Datei aus
+# einem frueheren Lauf muss weg sein, bevor die Skripte laufen — sonst schickt
+# der Schritt einen alten Befund, obwohl der Lauf selbst `covered` misst.
+text = open(WORKFLOW, encoding="utf-8").read()
+erster_aufruf = text.find("python3 -B .forgejo/scripts/worktree-foreign.py")
+for datei in ("/tmp/issue-arbeitsordner.json", "/tmp/issue-gate.json",
+              "/tmp/issue-rueck.json"):
+    zeile = next((z for z in text.split("\n")
+                  if z.strip().startswith("rm -f") and datei in z.split()), None)
+    pruefe("Workflow raeumt %s vor den Skripten weg" % datei,
+           zeile is not None and 0 <= text.find(zeile) < erster_aufruf)
+
 print()
 if FEHLER:
     print("Deploy-Waechter-Selbsttest ROT — %d Regel(n) verletzt:" % len(FEHLER))
