@@ -640,7 +640,30 @@ phase0_urteil() {  # <ende|abbruch>
 trap 'gate_warnungen_ausgeben; phase0_urteil abbruch' EXIT
 
 pnpm lint --quiet || phase0_rot $? $LINENO
+# 2563 — THE TYPECHECK'S STATE IS SHARED BETWEEN PASSES. `pnpm typecheck` runs
+# tsc incrementally (package.json); where the caller names GATE_TSC_CACHE (CC's
+# bolt does, server/phase0Watcher.ts), the state of the last pass is copied in
+# first and the new one back after. tsc re-checks every file whose text differs
+# from what the state recorded, so a state from another tree is reused, never
+# trusted. Measured 26.09.2026: 193 CPU s cold, 24 when nothing tsc reads
+# changed — 56 of the last 100 landings; any change to a typed file costs the
+# full check again. Without GATE_TSC_CACHE (deploy gate, by hand) nothing
+# changes but the file tsc leaves in node_modules/.cache.
+gate_tsc_cache_holen() {
+  [ -n "${GATE_TSC_CACHE:-}" ] && [ -f "$GATE_TSC_CACHE/typecheck.tsbuildinfo" ] || return 0
+  mkdir -p node_modules/.cache && cp "$GATE_TSC_CACHE/typecheck.tsbuildinfo" node_modules/.cache/typecheck.tsbuildinfo || true
+}
+gate_tsc_cache_bringen() {
+  local f=node_modules/.cache/typecheck.tsbuildinfo
+  [ -n "${GATE_TSC_CACHE:-}" ] && [ -f "$f" ] || return 0
+  # Only a whole state goes back: a tsc killed while writing leaves a torn file.
+  node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$f" 2>/dev/null || return 0
+  mkdir -p "$GATE_TSC_CACHE" && cp "$f" "$GATE_TSC_CACHE/typecheck.tsbuildinfo.$$" \
+    && mv -f "$GATE_TSC_CACHE/typecheck.tsbuildinfo.$$" "$GATE_TSC_CACHE/typecheck.tsbuildinfo" || true
+}
+gate_tsc_cache_holen
 pnpm typecheck || phase0_rot $? $LINENO
+gate_tsc_cache_bringen
 
 # Vorab-Wache: keine feste Wartezeit als letzte Schranke vor dem Setzen von
 # Konto-Daten (Deckblatt 1069).
@@ -1343,6 +1366,16 @@ bash tests/gate-runs-selftest.sh || phase0_rot $? $LINENO
 # a throwaway tree — rules, measurement and mutants in its head. New in 2457,
 # so it warns until CC promotes it like every new test (2457e).
 node tests/gate-classes-selftest.mjs || phase0_rot $? $LINENO
+
+# RUN WHEN TOUCHED (2563): which warn runs the bolt may skip. The self-test
+# drives tests/gate-selection.mjs on a throwaway git tree — a changed guarded
+# file (imported two steps down, read by a named path, `.js` → `.ts`, loose in
+# the tree) runs its run; block, computed-import, process, tree-walk and
+# typescript runs always run; lockfile and dependency changes run everything;
+# an untouched run is skipped; and `bolt_auswahl` below runs everything once a
+# day, on GATE_AUSWAHL=0 and on the base. Mutant: `touched()` never sees a change. New
+# in 2563, so it warns until CC promotes it (2457e).
+node tests/gate-selection-selftest.mjs || phase0_rot $? $LINENO
 
 if [ "$GATE_NUR_PHASE0" = 1 ]; then
   # The bolt does not judge here: the static runs of phases 1, 1b and 1c join
@@ -12081,10 +12114,20 @@ ensure_native_dep daemon better-sqlite3 'new (require("better-sqlite3"))(":memor
 # 6). The bolt's cap is CC's 20 minutes; the time this block took is printed on
 # every pass, so growth is measured, not capped. Each run writes into a file of
 # its own and is printed whole only when it is red.
+#
+# THE RUNNER IS RESOLVED ONCE, NOT PER RUN (2563). `npx tsx` starts npm to find
+# the very binary that lies in node_modules/.bin — measured 26.09.2026 on the
+# CC host: 1.1–1.2 CPU s per run through npx against 0.4 s for the binary,
+# about 270 CPU s per bolt pass for nothing. The same binary runs; only the
+# lookup goes. The call line a run is reported under stays `npx tsx <run>`,
+# so a red compares with the base's as before.
+GATE_TSX="npx tsx"
+[ -x node_modules/.bin/tsx ] && GATE_TSX="node_modules/.bin/tsx"
+export GATE_TSX
 bolt_ein_lauf() {  # <dir> <index> <art> <path>
   local rc=0
   case "$3" in
-    tsx)  timeout -k 30s "${SMOKE_TIMEOUT:-300s}" npx tsx "$4" ;;
+    tsx)  timeout -k 30s "${SMOKE_TIMEOUT:-300s}" $GATE_TSX "$4" ;;
     node) timeout -k 30s "${SMOKE_TIMEOUT:-300s}" node "$4" ;;
     bash) timeout -k 30s "${SMOKE_TIMEOUT:-300s}" bash "$4" ;;
   esac > "$1/$2.log" 2>&1 < /dev/null || rc=$?
@@ -12104,6 +12147,53 @@ bolt_rote_ausgabe() {  # <log>
   fi
   tail -n 60 "$1" 2>/dev/null | sed 's/^/    /' || true
 }
+# RUN WHEN TOUCHED (2563). A `warn` run whose guarded files the candidate did
+# not change is skipped: tests/gate-selection.mjs derives what each run guards
+# from its source (the imports it loads, the files it names where it reads) —
+# the reasons and the limits stand in its head. Every `block` run runs, and so
+# does every run the script cannot bound. The base is `origin/main`: a
+# candidate is measured rebased onto it, so what it changed is
+# `origin/main...HEAD`. A state that IS `origin/main` (the base measured beside
+# a red, the counter-check after the push) has nothing to compare against and
+# runs everything; so does GATE_AUSWAHL=0. GATE_AUSWAHL_BASIS names another
+# base (a measurement against a chosen commit). The deploy gate on the build server
+# never selects — it runs every run on every state of `main`, so a skipped run
+# is still measured on the trunk before anything is delivered.
+bolt_auswahl() {
+  local basis zeile weg=0 i neu_l=() neu_a=() neu_p=()
+  declare -A skip=()
+  [ "${GATE_AUSWAHL:-1}" != 0 ] || { echo "   [bolt] GATE_AUSWAHL=0 — every static run runs."; return 0; }
+  # At least one full pass a day (2563b): where the caller names a stamp
+  # (GATE_AUSWAHL_STEMPEL, CC's bolt), a pass whose stamp is older than 24 h —
+  # or missing — runs everything and renews it. A run that goes red on the
+  # clock alone (a weekday, a date) is then seen within a day even when nothing
+  # it guards changes; the deploy gate adds a full run on every state of `main`.
+  if [ -n "${GATE_AUSWAHL_STEMPEL:-}" ] && ! find "$GATE_AUSWAHL_STEMPEL" -mmin -1440 2>/dev/null | grep -q .; then
+    mkdir -p "$(dirname "$GATE_AUSWAHL_STEMPEL")" && touch "$GATE_AUSWAHL_STEMPEL" || true
+    echo "   [bolt] no full pass in the last 24 h (${GATE_AUSWAHL_STEMPEL}) — every static run runs this time."
+    return 0
+  fi
+  basis="${GATE_AUSWAHL_BASIS:-$(git merge-base HEAD origin/main 2>/dev/null)}" || basis=""
+  if [ -z "$basis" ] || [ "$basis" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+    echo "   [bolt] no candidate against origin/main (this state is the base) — every static run runs."
+    return 0
+  fi
+  while IFS= read -r zeile; do
+    case "$zeile" in
+      "skip "*) skip["${zeile#skip }"]=1 ;;
+      "# "*) echo "   [bolt] ${zeile#\# }" ;;
+    esac
+  done < <(node tests/gate-selection.mjs "$basis" "${laeufe[@]}" 2>/dev/null || echo "# the selection did not answer — every static run runs")
+  for i in "${!laeufe[@]}"; do
+    if [ -n "${skip[${laeufe[$i]}]:-}" ]; then
+      weg=$((weg + 1))
+      continue
+    fi
+    neu_l+=("${laeufe[$i]}"); neu_a+=("${arten[$i]}"); neu_p+=("${phasen[$i]}")
+  done
+  laeufe=("${neu_l[@]}"); arten=("${neu_a[@]}"); phasen=("${neu_p[@]}")
+  echo "   [bolt] run when touched: $weg warn run(s) skipped — nothing they guard changed since ${basis:0:12} (tests/gate-selection.mjs); ${#laeufe[@]} run."
+}
 bolt_statisch() {
   local laeufe=() arten=() phasen=() t f i rc art lauf befehl start
   if [ "$GATE_KLASSEN_OK" != 1 ]; then
@@ -12122,6 +12212,7 @@ bolt_statisch() {
   for f in tests/port-waechter.sh tests/smoke-tmp-waechter.sh; do
     [ "${GATE_BRAUCHT[$f]:-}" = none ] && { laeufe+=("$f"); arten+=(bash); phasen+=("1→1b"); }
   done
+  bolt_auswahl
   local dir parallel="${GATE_BOLT_PARALLEL:-6}"
   dir="$(mktemp -d "${TMPDIR:-/tmp}/gate-bolt.XXXXXX")"
   echo
@@ -12269,7 +12360,7 @@ echo "── Phase 1: smoke tests (Node) ─────────────
 for t in "${SMOKE_TESTS[@]}"; do
   echo ">>> $t"
   rc=0
-  run_guarded "$t" npx tsx "$t" || rc=$?
+  run_guarded "$t" $GATE_TSX "$t" || rc=$?
   # Fail-fast between the runs stays — but only for a run that blocks (2457f).
   if ! gate_nach_lauf "$t" "$rc" 1 "npx tsx $t"; then
     echo "Phase 1 RED — '$t' (exit $rc) blocks: $(gate_warum "$t")."

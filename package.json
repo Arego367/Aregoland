@@ -9,7 +9,7 @@
     "build": "pnpm generate && tsc --noEmit && vite build",
     "dev": "vite",
     "lint": "pnpm generate && eslint .",
-    "typecheck": "pnpm generate && tsc --noEmit",
+    "typecheck": "pnpm generate && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "test:seed": "tsx tests/accounts/seed.ts",
     "test:calendar": "TZ=Europe/Berlin tsx tests/calendar-dates.smoke.mjs",
     "test:block-substitute": "tsx tests/block-substitute.smoke.mjs",
