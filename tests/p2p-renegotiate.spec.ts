@@ -105,7 +105,7 @@ async function connectParticipant(party: Party, peerId: string, room: string): P
 
     const w = window as any;
     w.__received = [];
-    p2p.onMessage((rid: string, msg: any) => { w.__received.push({ rid, text: msg.text }); return { filed: 'yes' }; }); // 1844
+    p2p.onMessage(async (rid: string, msg: any) => { w.__received.push({ rid, text: msg.text }); { const { saveHistory, loadHistory, receiptFromWrite } = await import('/src/app/lib/chats.ts'); const id = msg.senderMsgId ?? `t-${Date.now()}-${Math.random()}`; return receiptFromWrite(saveHistory(rid, [...loadHistory(rid), { id, text: msg.text ?? '', sender: 'them', timestamp: new Date().toISOString(), status: 'delivered', type: 'text' }]), id); } }); // 1844; 2013: only the store's yes carries a receipt
     w.__p2p = p2p;
     w.__room = room;
     p2p.connect(room);

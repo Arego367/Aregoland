@@ -47,7 +47,8 @@ import {
   shouldAnswerHaveRequest,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
-import { receiptIsDue, settleReceipt, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { receiptIsDue, settleReceipt, settleStoredReceipt, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
 import { shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isMemberOfAnyGroup, isGroupTraffic } from '@/app/lib/menschen-group-members';
@@ -903,12 +904,18 @@ function genCallSignalNonce(): string {
  * (**S12**). Wer die Antworten bedeutet, steht in `receipt-verdict.ts`.
  */
 type ReceiptResult = ReceiptVerdict | Promise<ReceiptVerdict>;
-type MessageCb = (roomId: string, msg: P2PIncomingMessage) => ReceiptResult;
+/**
+ * 2013: Wessen Paket im Chat-Verlauf landet, dessen `yes` stellt nur der
+ * Verlauf aus (`chats.ts` → `HistoryVerdict`). Ein `return FILED` hinter einem
+ * Schreibvorgang, dessen Antwort niemand ansah, übersetzt hier nicht.
+ */
+type HistoryReceiptResult = HistoryVerdict | Promise<HistoryVerdict>;
+type MessageCb = (roomId: string, msg: P2PIncomingMessage) => HistoryReceiptResult;
 type StatusCb  = (roomId: string, status: P2PStatus, error: string | null) => void;
 type ContactCb = (info: P2PIdentityInfo) => void;
 type CallSignalCb = (roomId: string, signal: CallSignal) => void;
 type ContactRemovedCb = (roomId: string, deviceId: string) => void;
-type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => ReceiptResult;
+type GroupMessageCb = (roomId: string, msg: P2PIncomingGroupMessage) => HistoryReceiptResult;
 type GroupEventCb = (roomId: string, evt: P2PGroupEvent) => ReceiptResult;
 type ProfileShareCb = (roomId: string, msg: ProfileShareMessage) => void;
 type DeviceRosterCb = (roomId: string, msg: DeviceRosterMessage) => void;
@@ -1991,7 +1998,8 @@ export class P2PManager {
    * (`file_resume`). Key = `${roomId}|${chunkId}`.
    */
   private fileResumeWaiters = new Map<string, (fromIdx: number) => void>();
-  private messageCb: MessageCb | null = null;
+  /** 2013: gewickelt in `settleStoredReceipt` — siehe `onMessage`. */
+  private messageCb: ((roomId: string, msg: P2PIncomingMessage) => Promise<ReceiptVerdict>) | null = null;
   private statusCb: StatusCb | null = null;
   private contactCb: ContactCb | null = null;
   private callSignalCb: CallSignalCb | null = null;
@@ -2081,7 +2089,8 @@ export class P2PManager {
   private roomTaskUpsertCb: ((roomId: string, msg: RoomTaskUpsertMessage) => void) | null = null;
   private roomTaskRemoveCb: ((roomId: string, msg: RoomTaskRemoveMessage) => void) | null = null;
   private roomTaskCommentCb: ((roomId: string, msg: RoomTaskCommentMessage) => void) | null = null;
-  private groupMessageCb: GroupMessageCb | null = null;
+  /** 2013: gewickelt in `settleStoredReceipt` — siehe `onGroupMessage`. */
+  private groupMessageCb: ((roomId: string, msg: P2PIncomingGroupMessage) => Promise<ReceiptVerdict>) | null = null;
   private groupEventCb: GroupEventCb | null = null;
   private profileShareCb: ProfileShareCb | null = null;
   private deviceRosterCb: DeviceRosterCb | null = null;
@@ -2313,7 +2322,12 @@ export class P2PManager {
 
   // ── Callbacks registrieren ─────────────────────────────────────────────────
 
-  onMessage(cb: MessageCb) { this.messageCb = cb; }
+  /**
+   * 2013: Das `yes` dieses Zweigs muss vom Chat-Verlauf stammen — der Typ fragt
+   * danach (`HistoryVerdict`), und der Wert wird hier noch einmal geprüft, weil
+   * ein Typ sich behaupten lässt (`settleStoredReceipt`).
+   */
+  onMessage(cb: MessageCb) { this.messageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg)); }
   onStatusChange(cb: StatusCb) { this.statusCb = cb; }
   onContactDiscovered(cb: ContactCb) { this.contactCb = cb; }
   onCallSignal(cb: CallSignalCb) { this.callSignalCb = cb; }
@@ -2424,7 +2438,7 @@ export class P2PManager {
   onRoomTaskUpsert(cb: (roomId: string, msg: RoomTaskUpsertMessage) => void) { this.roomTaskUpsertCb = cb; }
   onRoomTaskRemove(cb: (roomId: string, msg: RoomTaskRemoveMessage) => void) { this.roomTaskRemoveCb = cb; }
   onRoomTaskComment(cb: (roomId: string, msg: RoomTaskCommentMessage) => void) { this.roomTaskCommentCb = cb; }
-  onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = cb; }
+  onGroupMessage(cb: GroupMessageCb) { this.groupMessageCb = (roomId, msg) => settleStoredReceipt(cb(roomId, msg)); } // 2013, wie `onMessage`
   onGroupEvent(cb: GroupEventCb) { this.groupEventCb = cb; }
   onProfileShare(cb: ProfileShareCb) { this.profileShareCb = cb; }
   /**

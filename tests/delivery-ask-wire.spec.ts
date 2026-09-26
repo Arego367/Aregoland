@@ -141,7 +141,8 @@ async function verdrahte(g: Geraet, peerId: string, room: string): Promise<void>
     w.__nachrichten = [] as string[];
     // 1844: der Empfangs-Handler sagt beim Zurueckkommen, ob abgelegt ist —
     // sonst geht keine Quittung hinaus. Hier legt er in `w.__nachrichten` ab.
-    p2p.onMessage((_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); return { filed: 'yes' }; });
+    // 2013: filed through the real history store — only the store's yes carries a receipt.
+    p2p.onMessage(async (_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); { const { saveHistory, loadHistory, receiptFromWrite } = await import('/src/app/lib/chats.ts'); const id = msg.senderMsgId ?? `t-${Date.now()}-${Math.random()}`; return receiptFromWrite(saveHistory(_r, [...loadHistory(_r), { id, text: msg.text ?? '', sender: 'them', timestamp: new Date().toISOString(), status: 'delivered', type: 'text' }]), id); } });
     // Wie oft versucht die Leitung eine Antwort? Gezählt VOR ihrem Block-Riegel —
     // der Messfühler dafür, ob eine Frage den Empfangs-Zweig überhaupt erreicht.
     w.__antwortVersuche = 0;

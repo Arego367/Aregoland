@@ -153,8 +153,8 @@ function mergeMirrored(canonicalRoomId: string, message: StoredMessage): boolean
   // also ohnehin. Ohne die Absage ginge jeder Spiegel-Eintrag ein zweites Mal
   // auf die Leitung und stünde doppelt in der Änderungs-Historie, deren Deckel
   // (4000) damit doppelt so schnell reißt.
-  saveHistory(canonicalRoomId, history, { mirror: false });
-  return true;
+  // 2013: „übernommen" nur, wenn der Verlauf die Nachricht jetzt wirklich hält.
+  return saveHistory(canonicalRoomId, history, { mirror: false }).holds(message.id);
 }
 
 // ── Schreibseite (lokale Nachricht → an die eigenen Geräte spiegeln) ──────────

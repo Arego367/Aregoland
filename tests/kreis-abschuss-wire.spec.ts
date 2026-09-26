@@ -132,7 +132,8 @@ async function verdrahte(g: Geraet, peers: Array<{ deviceId: string; room: strin
     // Handler ohne Rueckgabe gilt als „noch nicht abgelegt", und dann kommt keine
     // Quittung zurueck: die Probe ohne Abschuss blieb damit bei 16 Eintraegen
     // stehen (gefahren in 1758h, bevor diese Zeile das Urteil zurueckgab).
-    p2p.onGroupMessage((rid: string, msg: any) => { w.__dateien.push({ rid, id: msg.senderMsgId }); return { filed: 'yes' }; });
+    // 2013: filed through the real history store — only the store's yes carries a receipt.
+    p2p.onGroupMessage(async (rid: string, msg: any) => { w.__dateien.push({ rid, id: msg.senderMsgId }); { const { saveHistory, loadHistory, receiptFromWrite } = await import('/src/app/lib/chats.ts'); const id = msg.senderMsgId ?? `t-${Date.now()}-${Math.random()}`; return receiptFromWrite(saveHistory(msg.groupId, [...loadHistory(msg.groupId), { id, text: msg.text ?? '', sender: 'them', timestamp: new Date().toISOString(), status: 'delivered', type: 'text' }]), id); } });
     // Genau die zwei Zeilen aus `use-p2p-handlers.ts` (`manager.onDeliveryAck`),
     // die für die Datei-Warteschlange zählen — abgeschrieben, weil dieser Lauf
     // den Versand ohne die volle App fährt.
@@ -255,8 +256,8 @@ async function baueAufbau(browser: Browser, tag: string) {
   await verdrahte(a, empfaenger.map((e, i) => ({ deviceId: e.deviceId, room: raeume[i] })));
   const bereit = await warteSignalAlle(a.page, 120_000);
   expect(bereit, 'alle 16 Leitungen stehen geprueft').toBe(MITGLIEDER);
-  await seedKreis(a.page, `kreis-1846-${tag}`, empfaenger.map((e) => e.deviceId));
-  return { a, empfaenger, raeume, gid: `kreis-1846-${tag}` };
+  await seedKreis(a.page, `group-kreis-1846-${tag}` /* 2013: a storable circle id — the receipt now hangs on the real store */, empfaenger.map((e) => e.deviceId));
+  return { a, empfaenger, raeume, gid: `group-kreis-1846-${tag}` };
 }
 
 /** Je Mitglied: hat es das Foto vollstaendig bekommen? */

@@ -244,9 +244,10 @@ async function verdrahte(
       const { removeCirclePendingByAckIds } = await import('/src/app/lib/circle-receipt-queues.ts');
       removeCirclePendingByAckIds(rid, ids);
     });
-    p2p.onGroupMessage((rid: string, msg: any) => {
+    // 2013: filed through the real history store — only the store's yes carries a receipt.
+    p2p.onGroupMessage(async (rid: string, msg: any) => {
       w.__empfangen.push({ rid, id: msg.senderMsgId, datei: !!(msg.fileBlob || msg.fileData) });
-      return { filed: 'yes' };
+      { const { saveHistory, loadHistory, receiptFromWrite } = await import('/src/app/lib/chats.ts'); const id = msg.senderMsgId ?? `t-${Date.now()}-${Math.random()}`; return receiptFromWrite(saveHistory(msg.groupId, [...loadHistory(msg.groupId), { id, text: msg.text ?? '', sender: 'them', timestamp: new Date().toISOString(), status: 'delivered', type: 'text' }]), id); }
     });
     // Exactly the two lines from `use-p2p-handlers.ts` (`manager.onDeliveryAck`)
     // that clear the queues — copied, because this run sends without the app.
@@ -283,7 +284,7 @@ async function baueAufbau(browser: Browser, tag: string, opts: { gegenseite?: Ge
   await verdrahte(b, { deviceId: a.deviceId, room: raum }, { gegenseite: opts.gegenseite });
   await verdrahte(a, { deviceId: b.deviceId, room: raum }, { ohneGroesse: opts.ohneGroesse });
   expect(await warteSignal(a.page, 60_000), 'die Leitung steht geprueft (Signal)').toBe(true);
-  const gid = `kreis-1758-${tag}`;
+  const gid = `group-kreis-1758-${tag}`; // 2013: a storable circle id — the receipt now hangs on the real store
   await a.page.evaluate(async ({ gid, member }) => {
     const { saveGroupMeta, saveGroupMembers } = await import('/src/app/lib/menschen-group-members.ts');
     saveGroupMeta({ id: gid, name: 'Quittungs-Kreis', createdAt: new Date().toISOString() });

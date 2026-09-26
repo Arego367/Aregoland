@@ -10698,6 +10698,22 @@ SMOKE_TESTS=(
   #   this.issueReceipt(roomId, ids, via);` (line 2885), so the door receipts
   #   every verdict -> 4 FAIL (not-yet, not-yet memory, handler threw, no handler)
   tests/quittung-abgelegt.smoke.mjs
+  # QUITTUNG NUR FUER GESPEICHERTES (2013, Card 4 „The `yes` of a chat branch
+  #        is issued by the history" — P16, S12). `saveHistory` meldet, was
+  #        wirklich steht (`HistoryWrite`); die beiden Chat-Zweige leiten ihr
+  #        Urteil daraus ab, und am Manager zaehlt nur ein `yes`, das der
+  #        Verlauf ausgestellt hat (`settleStoredReceipt`). Der gemessene Fall
+  #        (1976b: 64 Bytes frei, 20 KB Kreis-Text) plus nicht speicherbarer Raum,
+  #        Kuerzen ohne die neue Nachricht, das Doppel, und die Gegenrichtung
+  #        (gespeichert -> Quittung). Kuratiert: laedt App-Code, braucht tsx.
+  # Proof (2013a, measured 2026-09-26): red when
+  #   src/app/lib/chats.ts: `return historyWrite('unsaved', []);` changed to
+  #   `return historyWrite('unsaved', capped);` (the write claims what it did
+  #   not store) -> 3 FAIL ("…und das Urteil ist „not-yet“", "…mit einem Satz",
+  #   "ein Handler, dessen Schreiben scheitert"); and when
+  #   src/app/lib/p2p-manager.ts: onGroupMessage wraps with `settleReceipt`
+  #   instead of `settleStoredReceipt` -> 2 FAIL (FILED and literal receipted)
+  tests/quittung-speicher.smoke.mjs
   # DIE FRIST DER ZUSTELL-TUER (1831, Card 0.80 — S2, P16, P9, A20). Eine
   #        Sendung, die nicht ankommt, wartet nicht mehr endlos und verschwindet
   #        nicht mehr still: die siebte Spalte `expiry` sagt je Sorte, WANN das

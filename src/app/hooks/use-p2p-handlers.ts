@@ -4,7 +4,7 @@ import { useEffect, type MutableRefObject } from "react";
 import {
   loadPersistedChats, savePersistedChat,
   updateChatLastMessage,
-  loadHistory, saveHistory,
+  loadHistory, saveHistory, receiptFromWrite, receiptFromHistory, type HistoryVerdict,
   incrementChatUnread, clearChatUnread, getTotalUnread,
   type ContactStatus,
   type StoredMessage,
@@ -550,8 +550,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             type: msg.type ?? 'text', fileData: msg.fileData, fileBlob: msg.fileBlob, fileMime: msg.fileMime,
           }, 'direct');
         }
-        // 1844: die Kennung liegt hier — das Doppel ist der Beweis.
-        return FILED;
+        // 1844: die Kennung liegt hier — das Doppel ist der Beweis. 2013: der
+        // Verlauf stellt das `yes` aus, nicht die Erinnerung an den Blick oben.
+        return receiptFromHistory(roomId, msgId);
       }
       // Die Bytes gehen in den Medien-Speicher, BEVOR die Nachricht in den
       // Verlauf geht — sonst schriebe `saveHistory` unten ein mehrere MB großes
@@ -584,6 +585,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatDataRef.current?.roomId === roomId &&
         activeChatHandlerRef.current;
 
+      // 2013: Was der Verlauf zu DIESER Nachricht sagt — die Quittung unten hängt
+      // daran, nicht am bloßen Durchlaufen des Schreibaufrufs.
+      let filed: HistoryVerdict;
       if (isOpen) {
         // 455 (Durabilität): Die Nachricht SOFORT synchron in den Verlauf
         // schreiben — nicht nur an den React-Handler des offenen Chats geben.
@@ -605,8 +609,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // seit 1649 am Speicher-Punkt (`chats.ts` → `setHistoryMirror`) — hier
           // nichts mehr zu rufen. Ein zweiter Aufruf schickte dasselbe Paket ein
           // zweites Mal auf die Leitung.
-          saveHistory(roomId, history);
+          filed = receiptFromWrite(saveHistory(roomId, history), msgId);
+        } else {
+          filed = receiptFromHistory(roomId, msgId);
         }
+        // Der offene Chat zeigt sie in jedem Fall — was dort steht, ist wahr;
+        // ob sie auch GESPEICHERT ist, sagt der Hinweis über dem Verlauf.
         activeChatHandlerRef.current!(stored);
         // 454az: KEINE Lese-/Zustell-Quittung mehr an die Gegenseite — app-weit
         // entfernt. Niemand sieht, ob/wann empfangen oder gelesen wurde.
@@ -621,11 +629,15 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // `FILED` unten statt eines nackten `return`: die Kennung LIEGT hier,
         // der Nachsende-Zyklus endet also trotzdem.
         const history = loadHistory(roomId);
-        if (history.some((m) => m.id === msgId)) return FILED; // 1844: liegt schon da
+        if (history.some((m) => m.id === msgId)) return receiptFromHistory(roomId, msgId); // 1844: liegt schon da
         history.push(stored);
         // 506 Phase 4c: gespiegelt wird am Speicher-Punkt, siehe oben.
-        saveHistory(roomId, history);
+        filed = receiptFromWrite(saveHistory(roomId, history), msgId);
       }
+      // 2013: Steht sie nicht im Verlauf, gibt es weder Quittung noch Ungelesen-
+      // Zähler, Vorschau oder Meldung — das Nachsenden des Absenders bringt sie
+      // wieder, und dann meldet sie sich einmal, als die Nachricht, die sie ist.
+      if (filed.filed !== 'yes') return filed;
 
       // 1155d: Offene Mini-Chats in der DayView-Bubble auf neue Diskussions-
       // Kommentare aufmerksam machen — sie reloaden dann ihre History.
@@ -774,11 +786,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           }
         }
       }
-      // 1844: abgelegt — `saveHistory` ist oben in beiden Zweigen gelaufen.
-      // Wirft irgendetwas darüber (voller Speicher), kommt dieses `return` nie,
-      // und die abgewiesene Zusage heisst „nicht abgelegt": keine Quittung, die
-      // Nachricht bleibt beim Absender liegen (**P16**).
-      return FILED;
+      // 1844/2013: das Urteil des Verlaufs von oben. Wirft irgendetwas
+      // dazwischen, kommt dieses `return` nie, und die abgewiesene Zusage heisst
+      // „nicht abgelegt": keine Quittung, die Nachricht bleibt beim Absender
+      // liegen (**P16**).
+      return filed;
     });
 
     // Status-Updates → React State + Pending-Flush
@@ -3089,7 +3101,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             type: msg.type ?? 'text', fileData: msg.fileData, fileBlob: msg.fileBlob, fileMime: msg.fileMime,
           }, 'direct');
         }
-        return FILED; // 1844: die Kennung liegt hier
+        return receiptFromHistory(groupRoomId, alreadyInGroup.id); // 1844/2013: die Kennung liegt hier
       }
       const stored: StoredMessage = await externalizeMedia({
         id: msgId,
@@ -3130,6 +3142,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         activeChatDataRef.current?.roomId === groupRoomId &&
         activeChatHandlerRef.current;
 
+      // 2013: wie im 1:1-Empfang — die Quittung hängt am Urteil des Verlaufs.
+      let filed: HistoryVerdict;
       if (isOpen) {
         stored.status = 'read';
         // Durabilität wie im 1:1-Empfang: SOFORT synchron in den Verlauf, nicht
@@ -3140,7 +3154,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const history = loadHistory(groupRoomId);
         if (!history.some((m) => m.id === msgId)) {
           history.push(stored);
-          saveHistory(groupRoomId, history);
+          filed = receiptFromWrite(saveHistory(groupRoomId, history), msgId);
+        } else {
+          filed = receiptFromHistory(groupRoomId, msgId);
         }
         activeChatHandlerRef.current!(stored);
       } else {
@@ -3149,9 +3165,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // kann dieselbe msgId theoretisch doppelt ankommen (Flush-Wiederholung
         // nach Abbruch zwischen Senden und Queue-Aufräumen). Der offene Chat
         // entdoppelt im ChatScreen-Handler; hier der geschlossene Pfad.
-        if (msg.senderMsgId && history.some((m) => m.id === msg.senderMsgId)) return FILED; // 1844
+        if (msg.senderMsgId && history.some((m) => m.id === msg.senderMsgId)) return receiptFromHistory(groupRoomId, msgId); // 1844
         history.push(stored);
-        saveHistory(groupRoomId, history);
+        filed = receiptFromWrite(saveHistory(groupRoomId, history), msgId);
+        // 2013: nicht gespeichert → keine Quittung und auch kein Ungelesen-Punkt,
+        // keine Meldung: das Nachsenden bringt sie wieder und meldet sie dann.
+        if (filed.filed !== 'yes') return filed;
         incrementChatUnread(groupRoomId);
         setTotalUnread(getTotalUnread());
         const metaNow = loadGroupMeta(groupRoomId);
@@ -3252,6 +3271,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
       }
 
+      if (filed.filed !== 'yes') return filed; // 2013: offener Chat, nicht gespeichert
       // Vorschau + Sortierung nachziehen (für offenen wie geschlossenen Chat).
       // Läuft NACH incrementChatUnread im geschlossenen Zweig — früher nullte
       // updateChatLastMessage dabei den gerade hochgezählten Ungelesen-Zähler
@@ -3260,7 +3280,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // die Reihenfolge ist damit unkritisch.
       updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`);
       setChatListVersion((v) => v + 1);
-      return FILED; // 1844: `saveHistory` ist in beiden Zweigen gelaufen
+      // 1844/2013: das Urteil des Verlaufs aus dem Zweig oben, nicht die Annahme,
+      // der Schreibaufruf habe geklappt.
+      return filed;
     });
 
     // 1188: Gruppen-Lifecycle-Event empfangen — Mitglieder-Liste und Meta-Daten

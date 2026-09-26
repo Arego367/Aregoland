@@ -150,7 +150,7 @@ async function verdrahte(g: Geraet, peerId: string, room: string, alt = false): 
     // Empfangenes mitschreiben — bei einer Datei ihr SHA-256, damit „kam an"
     // auch „kam unverändert an" heißt.
     w.__empfangen = [] as Array<{ id: string; text: string; size: number; sha: string }>;
-    p2p.onMessage((_r: string, msg: any) => {
+    p2p.onMessage(async (_r: string, msg: any) => {
       const eintrag = { id: msg.senderMsgId ?? '', text: msg.text ?? '', size: 0, sha: '' };
       if (msg.fileBlob) {
         void msg.fileBlob.arrayBuffer().then((buf: ArrayBuffer) => crypto.subtle.digest('SHA-256', buf))
@@ -162,7 +162,8 @@ async function verdrahte(g: Geraet, peerId: string, room: string, alt = false): 
       } else {
         w.__empfangen.push(eintrag);
       }
-      return { filed: 'yes' }; // 1844: abgelegt (hier: in `w.__empfangen`)
+      // 1844/2013: filed through the real history store — only the store's yes carries a receipt.
+      { const { saveHistory, loadHistory, receiptFromWrite } = await import('/src/app/lib/chats.ts'); const id = msg.senderMsgId ?? `t-${Date.now()}-${Math.random()}`; return receiptFromWrite(saveHistory(_r, [...loadHistory(_r), { id, text: msg.text ?? '', sender: 'them', timestamp: new Date().toISOString(), status: 'delivered', type: 'text' }]), id); }
     });
     w.__p2p = p2p;
     w.__room = room;

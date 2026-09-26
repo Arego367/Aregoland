@@ -8,6 +8,7 @@ import { deleteChatMedia } from '@/app/lib/chat-media';
 import { clearContactHistory } from '@/app/lib/contact-delivery';
 import { clearEditPending } from '@/app/lib/edit-pending';
 import { noteChatStorageTrimmed, noteChatStorageUnsaved, clearChatStorageState } from '@/app/lib/chat-storage-state';
+import { claimStoredYesIssuer, notYetFiled, type NotFiledVerdict } from '@/app/lib/receipt-verdict';
 import { writeLocal, localKey, localKeyFamily, type LocalKey, localStorageKeys } from "@/app/lib/local-store";
 import {
   enqueueOrder, loadOrdersOf, noteAttempt, removeOrders, setOrderDeadlines,
@@ -473,6 +474,94 @@ export function setHistoryMirror(mirror: HistoryMirror | null): void {
 }
 
 /**
+ * Was ein Schreibvorgang in den Verlauf WIRKLICH hinterlassen hat (2013).
+ *
+ * Bis 2013 gab {@link saveHistory} `void` zurück und war nur nach innen
+ * ehrlich: der volle Speicher stand als Hinweis über dem Chat, der Aufrufer
+ * erfuhr nichts und fiel auf sein `FILED` durch. Der Absender bekam die
+ * Quittung, räumte seine Warteschlange — und die Nachricht lag nirgends mehr
+ * (gemessen am Draht, 1976b). Jetzt fragt man den Schreibvorgang, statt ihn
+ * anzunehmen: `holds` sagt für eine Kennung, ob sie nach DIESEM Schreiben im
+ * Speicher steht. Das deckt jeden Weg ins Nichts gleich ab — ein Raum, den
+ * `isStorableRoom` ablehnt, ein Kontingent, das auch gekürzt nichts mehr fasst,
+ * und ein Kürzen, das gerade die neue Nachricht verworfen hat.
+ */
+export interface HistoryWrite {
+  /**
+   * `written` = alles steht; `trimmed` = nur der jüngste Teil steht;
+   * `unsaved` = nichts steht (Kontingent); `not-storable` = dieser Raum wird
+   * nicht gespeichert (oder es gab nichts zu schreiben).
+   */
+  readonly outcome: 'written' | 'trimmed' | 'unsaved' | 'not-storable';
+  /** Steht diese Nachricht nach diesem Schreiben im Verlauf? */
+  holds(messageId: string): boolean;
+}
+
+function historyWrite(outcome: HistoryWrite['outcome'], stored: StoredMessage[]): HistoryWrite {
+  const ids = new Set(stored.map((m) => m.id));
+  return { outcome, holds: (id) => ids.has(id) };
+}
+
+/**
+ * Das Urteil eines Empfangs-Zweigs, dessen Paket im Verlauf landet — und dessen
+ * `yes` darum nur der Verlauf selbst ausstellen kann (2013, **S12**).
+ *
+ * Das `yes` trägt eine Marke, die außerhalb dieser Datei nicht zu nennen ist:
+ * ein Zweig mit diesem Rückgabetyp kann `FILED` nicht zurückgeben, er übersetzt
+ * nicht. Er MUSS die Antwort des Schreibvorgangs ({@link receiptFromWrite})
+ * oder den Blick in den Verlauf ({@link receiptFromHistory}) durchreichen.
+ * Dieselbe Linie wie beim Geräte-Spiegel in {@link saveHistory}: behauptet wird
+ * nur, was wirklich geschrieben wurde (**P16**). Die Gegenrichtung gilt genauso
+ * — steht die Nachricht, geht die Quittung; ein unnötiges Nachsenden schickte
+ * bei einer Kreis-Datei das ganze Foto noch einmal, je Mitglied.
+ *
+ * `never`/`not-yet` bleiben frei: sie behaupten keine Ablage.
+ */
+declare const historyProof: unique symbol;
+export type HistoryVerdict =
+  | { readonly filed: 'yes'; readonly [historyProof]: true }
+  | NotFiledVerdict;
+
+/** Die Antwort des Schreibvorgangs als Quittungs-Urteil für `messageId`. */
+export function receiptFromWrite(write: HistoryWrite, messageId: string): HistoryVerdict {
+  if (write.holds(messageId)) return stored();
+  return notYetFiled(HISTORY_NOT_STORED_WHY[write.outcome]);
+}
+
+/**
+ * Für den Zweig, der schon vor dem Schreiben eine Kennung im Verlauf findet
+ * (das Doppel): nicht „das habe ich eben gesehen", sondern noch einmal der
+ * Speicher gefragt.
+ */
+export function receiptFromHistory(roomId: string, messageId: string): HistoryVerdict {
+  return loadHistory(roomId).some((m) => m.id === messageId)
+    ? stored()
+    : notYetFiled(HISTORY_NOT_STORED_WHY.gone);
+}
+
+/**
+ * Der Aussteller des Speicher-Ja — gehört diesem Modul, geholt beim Laden
+ * (`receipt-verdict.ts`, 2013). Jedes `yes` ist ein frisches, registriertes
+ * Objekt; `settleStoredReceipt` lässt nur solche als Quittung durch.
+ */
+const storedYes = claimStoredYesIssuer();
+if (import.meta.hot) import.meta.hot.dispose(() => storedYes.release());
+const stored = (): HistoryVerdict => storedYes.yes() as HistoryVerdict;
+
+const HISTORY_NOT_STORED_WHY: Record<HistoryWrite['outcome'] | 'gone', string> = {
+  written:
+    `Der Verlauf ist geschrieben, diese Nachricht aber nicht darin: sie fiel aus den jüngsten ${MAX_MESSAGES} heraus. Im Zweifel bleibt sie beim Absender liegen (**P16**).`,
+  trimmed:
+    'Der Verlauf ist voll: gekürzt passte nur ein Teil, und diese Nachricht war nicht dabei. Der Speicher kann wieder frei werden — darum keine Quittung, die Nachricht soll wiederkommen (**P16**).',
+  unsaved:
+    'Der Verlauf ist voll: nicht einmal diese Nachricht allein passte hinein. Der Speicher kann wieder frei werden — darum keine Quittung, die Nachricht soll wiederkommen (**P16**).',
+  'not-storable':
+    'Diesen Raum speichert dieses Gerät nicht (`isStorableRoom`), die Nachricht liegt hier also nirgends. Im Zweifel bleibt sie beim Absender liegen (**P16**).',
+  gone:
+    'Die Kennung stand eben noch im Verlauf, jetzt nicht mehr (gleichzeitig gekürzt oder gelöscht). Im Zweifel bleibt die Nachricht beim Absender liegen (**P16**).',
+};
+
+/**
  * Speichert bis zu MAX_MESSAGES Nachrichten pro Room — quota-sicher.
  *
  * Der Schreibvorgang ist alles-oder-nichts pro Raum-Schlüssel: reißt das
@@ -492,6 +581,10 @@ export function setHistoryMirror(mirror: HistoryMirror | null): void {
  * Notfall und nicht mehr der Normalfall: es trifft noch Verläufe aus der Zeit
  * davor, den Fall „Medien-Speicher nicht verfügbar" (dann bleiben die Bytes
  * inline) und einen von anderer Stelle vollgeschriebenen Origin.
+ *
+ * Gibt zurück, was wirklich steht ({@link HistoryWrite}) — ein Empfangs-Zweig
+ * leitet seine Quittung daraus ab ({@link receiptFromWrite}), nie aus der
+ * Annahme, der Aufruf habe geklappt.
  */
 export function saveHistory(
   roomId: string,
@@ -506,8 +599,8 @@ export function saveHistory(
      */
     mirror?: boolean;
   },
-): void {
-  if (!isStorableRoom(roomId) || messages.length === 0) return;
+): HistoryWrite {
+  if (!isStorableRoom(roomId) || messages.length === 0) return historyWrite('not-storable', []);
 
   // Laut werden, wenn Medien-Bytes inline durchrutschen. Anders als der
   // Haus-Chat (`saveSpaceChatMessage`), der `externalizeMedia` INTERN erzwingt,
@@ -563,7 +656,7 @@ export function saveHistory(
     // Es passt wieder — ein früherer Engpass ist damit vorbei.
     clearChatStorageState(roomId);
     mirrorWritten(capped.length);
-    return;
+    return historyWrite('written', capped);
   }
   // Kontingent voll — stufenweise kürzen, siehe unten.
 
@@ -575,12 +668,13 @@ export function saveHistory(
     // betroffenen Verlauf und bleibt dort stehen (`chat-storage-state.ts`).
     noteChatStorageTrimmed(roomId);
     mirrorWritten(kept);
-    return;
+    return historyWrite('trimmed', capped.slice(capped.length - kept));
   }
 
   // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
   // also melden: hier geht gerade eine Nachricht verloren.
   noteChatStorageUnsaved(roomId);
+  return historyWrite('unsaved', []);
 }
 
 /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */

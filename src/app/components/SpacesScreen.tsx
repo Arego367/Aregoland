@@ -5919,8 +5919,14 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // Verlauf.
           removePendingDecrypt(channel.id, [workMsg.id]);
           // 827: quota-sicher — am vollen Speicher kuerzt save selbst und warnt
-          // den Nutzer per Toast; hier ist nichts weiter zu tun.
-          saveSpaceChatMessage(channel.id, workMsg);
+          // den Nutzer per Toast. 2013: haelt der Verlauf sie trotzdem NICHT,
+          // kommt die id wieder aus dem SeenSet — wie beim Warte-Puffer oben:
+          // ein spaeterer Gossip-Re-Flood oder Backfill darf sie erneut
+          // anliefern, statt dass „gesehen" eine Ablage behauptet, die es nicht
+          // gibt (**P16**).
+          void saveSpaceChatMessage(channel.id, workMsg).then((held) => {
+            if (!held) seenSet.delete(workMsg.id);
+          });
           // 870: Trägt die Nachricht eine gestückelt reisende Datei, sind ihre Bytes
           // noch nicht hier — sie werden jetzt angefordert. Bis zu einer Größe, die
           // ein Gerät ungefragt annehmen darf, geschieht das von selbst (eine Datei

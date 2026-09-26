@@ -77,6 +77,14 @@ export class SeenSet {
     }
   }
 
+  /**
+   * 2013: Wieder vergessen — für eine Nachricht, deren Ablage gescheitert ist.
+   * Sonst hielte „gesehen" eine Wiederanlieferung auf, obwohl hier nichts liegt.
+   */
+  delete(id: string): void {
+    this.ids.delete(id);
+  }
+
   /** Hydrate aus existierenden Nachrichten (z.B. aus localStorage) */
   hydrate(messageIds: string[]): void {
     for (const id of messageIds) {

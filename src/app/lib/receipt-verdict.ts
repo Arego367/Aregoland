@@ -57,16 +57,23 @@ export type ReceiptVerdict =
   /** Nicht abgelegt; ein späterer Anlauf kann anders ausgehen — keine Quittung. */
   | { filed: "not-yet"; why: string };
 
+/**
+ * Die beiden Antworten, die KEINE Ablage behaupten. Eigene Typen, damit ein
+ * Zweig, dessen `yes` ein Speicher belegen muss (`chats.ts` →
+ * `HistoryVerdict`), sie weiter frei geben kann — nur das `yes` nicht.
+ */
+export type NotFiledVerdict = Exclude<ReceiptVerdict, { filed: "yes" }>;
+
 /** Es liegt hier. */
 export const FILED: ReceiptVerdict = { filed: "yes" };
 
 /** Es wird hier nie liegen; `why` sagt, warum ein Nachsenden nichts änderte. */
-export function neverFiled(why: string): ReceiptVerdict {
+export function neverFiled(why: string): NotFiledVerdict {
   return { filed: "never", why };
 }
 
 /** Jetzt nicht — `why` sagt, woran es lag, und der Satz bleibt auf dem Gerät. */
-export function notYetFiled(why: string): ReceiptVerdict {
+export function notYetFiled(why: string): NotFiledVerdict {
   return { filed: "not-yet", why };
 }
 
@@ -96,6 +103,70 @@ export async function settleReceipt(
     return notYetFiled(HANDLER_THREW_WHY);
   }
 }
+
+/* ────────────────────────────────────────────────────────────────────────────
+ * 2013: Das `yes`, das nur ein Speicher ausstellt
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Für Zweige, deren Paket im Chat-Verlauf landet, darf nur der Verlauf selbst
+ * `yes` sagen (`chats.ts` → `receiptFromWrite`). Der Übersetzer ist die
+ * Frühwarnung (`HistoryVerdict` nimmt kein `FILED`), aber ein Typ lässt sich
+ * immer behaupten — `FILED as HistoryVerdict` käme an ihm vorbei (dieselbe
+ * Lehre wie beim Sende-Raum, 1825r). Der Riegel steckt darum im WERT: ein
+ * ausgestelltes `yes` ist ein eingefrorenes Objekt in einem Register dieses
+ * Moduls, und {@link settleStoredReceipt} lässt ein anderes `yes` nicht als
+ * Quittung durch. Ein Doppel von `FILED`, ein Literal, eine Kopie — alles
+ * `not-yet`: im Zweifel bleibt die Sendung beim Absender liegen (**P16**).
+ *
+ * Den Aussteller gibt es genau einmal ({@link claimStoredYesIssuer}); der
+ * Verlauf holt ihn beim Laden.
+ */
+const storedYesRegister = new WeakSet<object>();
+let storedYesClaimed = false;
+
+export interface StoredYesIssuer {
+  /** Ein frisches, registriertes `yes` — nur nach einem Blick in den Speicher. */
+  yes(): ReceiptVerdict;
+  /** Gibt den Aussteller zurück (nur das Neuladen im Entwicklungs-Server). */
+  release(): void;
+}
+
+export function claimStoredYesIssuer(): StoredYesIssuer {
+  if (storedYesClaimed) {
+    throw new Error("[receipt-verdict] der Aussteller des Speicher-Ja ist schon vergeben — er gehört dem Chat-Verlauf (chats.ts)");
+  }
+  storedYesClaimed = true;
+  let held = true;
+  return {
+    yes() {
+      if (!held) throw new Error("[receipt-verdict] Aussteller des Speicher-Ja ist zurückgegeben");
+      const v = Object.freeze({ filed: "yes" as const });
+      storedYesRegister.add(v);
+      return v;
+    },
+    release() {
+      if (!held) return;
+      held = false;
+      storedYesClaimed = false;
+    },
+  };
+}
+
+/**
+ * {@link settleReceipt} für einen Zweig, dessen `yes` der Speicher ausstellen
+ * muss: ein `yes`, das nicht aus dem Register kommt, wird zu `not-yet`.
+ */
+export async function settleStoredReceipt(
+  result: ReceiptVerdict | Promise<ReceiptVerdict> | undefined,
+): Promise<ReceiptVerdict> {
+  const verdict = await settleReceipt(result);
+  if (verdict.filed === "yes" && !storedYesRegister.has(verdict)) return notYetFiled(UNVOUCHED_YES_WHY);
+  return verdict;
+}
+
+const UNVOUCHED_YES_WHY =
+  "Der Zweig sagt „abgelegt\", aber das Ja stammt nicht vom Chat-Verlauf (`receiptFromWrite`/`receiptFromHistory`). Ein Ja, das kein Speicher belegt, gilt als nicht geschehen (**P16**) — die Nachricht bleibt beim Absender liegen.";
 
 const NO_HANDLER_WHY =
   "Für diesen Empfangs-Zweig ist gar kein Handler angemeldet — dieses Gerät hat das Paket nirgends hingelegt. Beim nächsten Start ist er da.";

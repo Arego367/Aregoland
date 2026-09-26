@@ -167,7 +167,8 @@ async function verdrahte(g: Geraet, peerId: string, room: string, storeDelay = 0
     });
     w.__nachrichten = [] as string[];
     // 1844: der Empfangs-Handler sagt, ob abgelegt ist — sonst keine Quittung.
-    p2p.onMessage((_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); return { filed: 'yes' }; });
+    // 2013: filed through the real history store — only the store's yes carries a receipt.
+    p2p.onMessage(async (_r: string, msg: any) => { if (msg.senderMsgId) w.__nachrichten.push(msg.senderMsgId); { const { saveHistory, loadHistory, receiptFromWrite } = await import('/src/app/lib/chats.ts'); const id = msg.senderMsgId ?? `t-${Date.now()}-${Math.random()}`; return receiptFromWrite(saveHistory(_r, [...loadHistory(_r), { id, text: msg.text ?? '', sender: 'them', timestamp: new Date().toISOString(), status: 'delivered', type: 'text' }]), id); } });
     // Die ECHTE Tür: sie merkt VOR dem Senden vor (Outbox-first). Genau das tut
     // ein Mensch, der nach dem Neuladen tippt und abschickt, während die Leitung
     // noch ungeprüft ist.
