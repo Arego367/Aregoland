@@ -352,7 +352,7 @@
     "tests/fsk-tiles.spec.ts": {"gate":"block","needs":"browser","blob":"faa626e59a1c16d4ec2412837f3006209e9a83c2"},
     "tests/fsk0-wall-way-out.spec.ts": {"gate":"block","needs":"browser","blob":"cff7e80ca16db0406357f74c7b6fdfd9c9af2c72"},
     "tests/gap-backfill.smoke.mjs": {"gate":"block","needs":"none","blob":"6daccab87ce588af57682a7cdedcd793fb66fe87"},
-    "tests/gate-classes-selftest.mjs": {"gate":"block","needs":"none","blob":"e8d22172180a9ea4cd10f888f4504e17274fc332"},
+    "tests/gate-classes-selftest.mjs": {"gate":"block","needs":"none","blob":"37392d9b80abf4fd5f65c5d6dcdcf01d219aec70"},
     "tests/gate-coverage-guard-selftest.mjs": {"gate":"warn","needs":"none"},
     "tests/gate-coverage-guard.mjs": {"gate":"warn","needs":"none"},
     "tests/gate-runs-selftest.sh": {"gate":"warn","needs":"none"},
