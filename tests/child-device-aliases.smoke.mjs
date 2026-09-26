@@ -38,6 +38,18 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import { warnPoint } from "./gate-warn-point.mjs";
 // 2457f: points that read source text or this machine report through warnPoint — they warn, they do not stop the gate (A28).
 
+// ── Uhr: fest auf einem Mittwoch (2579) ──────────────────────────────────────
+// Das Taschengeld hier ist wöchentlich zum Samstag; „heute" liest es aus der
+// Uhr. Lief der Test an einem Samstag, stand eine Gutschrift mehr im Kassenbuch
+// und die Stände stimmten nicht. Die Uhr läuft weiter (Stempel-Vergleiche),
+// nur ihr Ausgangspunkt ist fest.
+const RealDate = Date;
+const clockShift = RealDate.parse("2026-09-23T12:00:00Z") - RealDate.now();
+globalThis.Date = class extends RealDate {
+  constructor(...args) { super(...(args.length ? args : [RealDate.now() + clockShift])); }
+  static now() { return RealDate.now() + clockShift; }
+};
+
 // ── localStorage-Ersatz + Browser-Globals (vor dem Import setzen) ────────────
 const store = new Map();
 globalThis.localStorage = {
