@@ -102,14 +102,20 @@ function device(name) {
 }
 
 /**
- * Waits until the device has had nothing new to say for a while. The app code
- * fires its acknowledgements and forwards with `void`, so a reply to the command
- * does not mean the device is done — silence on the line does.
+ * Waits until the device has made the `expect` posts a case counts on, then
+ * until it has had nothing new to say for a while. The app code fires its
+ * acknowledgements and forwards with `void`, so a reply to the command does not
+ * mean the device is done. Silence alone is no condition: a first send to a
+ * peer builds a libsignal session, and under a loaded gate that takes longer
+ * than any quiet window (1988n) — so the expected posts are awaited by count,
+ * bounded, and the quiet window only catches posts BEYOND them.
  */
-async function settle(...devs) {
+async function settle(dev, expect = 0) {
+  const deadline = Date.now() + 30_000;
+  while (dev.posts.length < expect && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
   let last = -1;
   for (;;) {
-    const n = devs.reduce((s, d) => s + d.posts.length, 0);
+    const n = dev.posts.length;
     if (n === last) return;
     last = n;
     await new Promise((r) => setTimeout(r, 400));
@@ -178,13 +184,13 @@ console.log("\n── 2. Bundles learned while the space was alive ──");
   await pair(m, f);
 
   ok(await f.dev.call("close", { spaceId: SPACE }), "the founder closes the space");
-  await settle(f.dev);
+  await settle(f.dev, 1);
   ok(f.dev.posts.length === 1 && f.dev.posts[0].target === m.id, "exactly one POST /space-sync leaves the founder, addressed to the member");
   const got = await route(f.dev, byId);
   ok(got[0]?.result === "death-learned", `the member opens it and learns the death (got: ${got[0]?.result})`);
   ok((await m.dev.call("state", { spaceId: SPACE })).dead, "the space is dead at the member");
 
-  await settle(m.dev);
+  await settle(m.dev, 1);
   ok(m.dev.posts.length === 1 && m.dev.posts[0].target === f.id, "the member posts its acknowledgement back to the founder");
   const ack = await route(m.dev, byId);
   ok(ack[0]?.result === "ack", `the founder opens the acknowledgement (got: ${ack[0]?.result})`);
@@ -214,14 +220,14 @@ console.log("\n── 3. Only the member learned the founder ──");
 
   const res = await m.dev.call("sendOrdinary", { target: f.id, spaceId: SPACE });
   ok(res?.ok === true, "the member, not knowing, sends an ordinary house packet to the founder");
-  await settle(m.dev);
+  await settle(m.dev, 1);
   const answered = await route(m.dev, byId);
   ok(answered[0]?.result === "answered-with-death", `the founder answers it with the death (got: ${answered[0]?.result})`);
-  await settle(f.dev);
+  await settle(f.dev, 1);
   ok(f.dev.posts.length === 1 && f.dev.posts[0].target === m.id, "and that answer is really POSTED — the member's packet built the founder's session");
   const got = await route(f.dev, byId);
   ok(got[0]?.result === "death-learned", `the member learns the death (got: ${got[0]?.result})`);
-  await settle(m.dev);
+  await settle(m.dev, 1);
   await route(m.dev, byId);
   ok((await f.dev.call("state", { spaceId: SPACE })).pending.length === 0, "the acknowledgement empties the founder's outbox");
   f.dev.end(); m.dev.end();
@@ -241,14 +247,14 @@ console.log("\n── 4. A member carries it to a member the founder never reach
   await pair(a, b); await pair(b, a);
 
   await f.dev.call("close", { spaceId: SPACE });
-  await settle(f.dev);
+  await settle(f.dev, 1);
   ok(f.dev.posts.length === 1 && f.dev.posts[0].target === a.id, "the founder reaches only the member it holds a bundle of");
   await route(f.dev, byId);
-  await settle(a.dev);
+  await settle(a.dev, 2);
   const fromA = await route(a.dev, byId);
   ok(fromA.some((r) => r.target === b.id && r.result === "death-learned"), "that member carries the death on — the second member learns it");
   ok(fromA.some((r) => r.target === f.id && r.result === "ack"), "and acknowledges it to the founder");
-  await settle(b.dev);
+  await settle(b.dev, 1);
   const fromB = await route(b.dev, byId);
   ok(fromB.length === 1 && fromB[0].target === a.id && fromB[0].result === "ack", "the second member acknowledges to the one who told it");
   ok((await a.dev.call("state", { spaceId: SPACE })).pending.length === 0, "the carrying member's outbox is empty");
