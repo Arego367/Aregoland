@@ -699,6 +699,7 @@ ok('… das ist genau der Punkt, an dem der nächste Anlauf aufsetzt', partial <
 // Ist die Datei schließlich da, ist das Ja verbraucht — sonst würde sie bei
 // jedem Kanal-Öffnen erneut angefordert.
 __resetLiveTransfers();
+await neueLeitung(); // wie in Prüfung 4: der gerissene Lauf liefert sonst in diesen hinein
 rememberFileConsent(CHANNEL, badMsg.id);
 const finished = await runPeer((peer) => { void peer.request(badMsg); });
 ok('der nächste Anlauf bringt sie zu Ende', finished.ok === true);
