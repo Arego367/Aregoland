@@ -38,10 +38,15 @@ globalThis.addEventListener = (t, fn) => { if (!lauscher.has(t)) lauscher.set(t,
 globalThis.removeEventListener = (t, fn) => { lauscher.get(t)?.delete(fn); };
 globalThis.dispatchEvent = (ev) => { for (const fn of lauscher.get(ev.type) ?? []) fn(ev); return true; };
 const relayed = [];
+const lines = new Set();
 class FakeWebSocket {
-  constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 0); }
+  constructor() {
+    this.readyState = 0;
+    lines.add(this);
+    setTimeout(() => { if (this.readyState !== 0) return; this.readyState = 1; this.onopen?.(); }, 0);
+  }
   send(raw) { try { relayed.push(JSON.parse(raw)); } catch { relayed.push(raw); } }
-  close() { this.readyState = 3; }
+  close() { this.readyState = 3; lines.delete(this); }
 }
 FakeWebSocket.CONNECTING = 0; FakeWebSocket.OPEN = 1; FakeWebSocket.CLOSING = 2; FakeWebSocket.CLOSED = 3;
 globalThis.WebSocket = FakeWebSocket;
@@ -69,6 +74,14 @@ let rot = 0; const gefallen = [];
 const halt = (n, ok, sagt) => { if (ok) console.log(`  ok   ${n}`); else { rot++; gefallen.push(n); console.error(`  FEHLT ${n}: ${sagt}`); } };
 const settle = () => new Promise((r) => setTimeout(r, 40));
 const sent = (type) => relayed.filter((m) => m?.type === type);
+// Every section starts with its own sender (2591): relayToInbox resends a
+// notice at +1.5/4/9 s over its own line, so an earlier section's resend could
+// land in a later section's window. Closing the earlier lines drops those
+// resends at relayToInbox's own OPEN check; this section counts only itself.
+const neuerAbschnitt = () => {
+  for (const ws of [...lines]) ws.close();
+  relayed.length = 0;
+};
 // Waits for a frame on the relay, not a fixed 40 ms: under gate load the clock lost (2585).
 const bisGesendet = async (type) => {
   const bis = Date.now() + 10_000;
@@ -96,7 +109,7 @@ const ziel = { deviceId: neu.deviceId, publicKeyJwk: neu.publicKeyJwk };
 // ── 1: pending ──────────────────────────────────────────────────────────────
 {
   holdAnswer = 'pending';
-  relayed.length = 0;
+  neuerAbschnitt();
   let fehler = null;
   try { await D.sendAccountAnchorToNewDevice(ziel); } catch (e) { fehler = e; }
   await bisGesendet('device_hold_notice');
@@ -128,7 +141,7 @@ const ziel = { deviceId: neu.deviceId, publicKeyJwk: neu.publicKeyJwk };
 {
   localStorage.setItem('aregoland_contact_notes', JSON.stringify({ [papa.deviceId]: { nickname: 'Bärchen-Papa' } }));
   holdAnswer = 'pending';
-  relayed.length = 0;
+  neuerAbschnitt();
   try { await D.sendAccountAnchorToNewDevice(ziel); } catch { /* erwartet: DeviceHeldError */ }
   await bisGesendet('device_hold_notice');
   const hinweis = sent('device_hold_notice')[0];
@@ -143,7 +156,7 @@ const ziel = { deviceId: neu.deviceId, publicKeyJwk: neu.publicKeyJwk };
 // ── 2: keine Antwort ────────────────────────────────────────────────────────
 for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
   holdAnswer = antwort;
-  relayed.length = 0;
+  neuerAbschnitt();
   let fehler = null;
   try { await D.sendAccountAnchorToNewDevice(ziel); } catch (e) { fehler = e; }
   // Fixed wait on purpose: absence check — nothing may go out in this window.
@@ -154,7 +167,7 @@ for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
 // ── 3: approved ─────────────────────────────────────────────────────────────
 {
   holdAnswer = 'approved';
-  relayed.length = 0;
+  neuerAbschnitt();
   let code = null;
   try { code = await D.sendAccountAnchorToNewDevice(ziel); } catch (e) { code = null; }
   await bisGesendet('device_add_anchor');
@@ -164,7 +177,7 @@ for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
 // ── 4: Nest ─────────────────────────────────────────────────────────────────
 {
   holdAnswer = 'pending';
-  relayed.length = 0;
+  neuerAbschnitt();
   store.delete('aregoland_device_holds_sent');
   const nest = await ident('Nest');
   let fehler = null;

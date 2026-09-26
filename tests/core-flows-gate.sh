@@ -11671,6 +11671,11 @@ fi
   #   the pending path sends no hold notice -> RED 1e, 1i. Since 2585 1e/1i/3a
   #   wait on the notice/anchor frame on the relay (limit 10 s), not a fixed
   #   40 ms; the absence checks 1b/2/4 keep 40 ms on purpose.
+  # Mutant (2591): tests/mutants/tests/device-hold-sender.smoke.mjs.patch —
+  #   (2585's mutant, sendHoldNotice removed) -> RED 1e, 1i. Since 2591 each
+  #   section starts on its own sender: the earlier sections' lines are closed,
+  #   so their notice resends (+1.5/4/9 s) cannot land in a later absence
+  #   window (probe: window stretched to 4.2 s -> old file red on 2a, new green).
   # ^ tests/device-hold-sender.smoke.mjs
   # ── 1322a: THE ORPHANS, BROUGHT IN ──────────────────────────────────────
   # Until 1322a these 53 lay in tests/ and ran nowhere — in no list here, under
