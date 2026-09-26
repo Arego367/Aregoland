@@ -98,6 +98,17 @@ function ok(cond, msg) {
   else { failed++; console.error(`✗ ${msg}`); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Waits for the STATE, not the clock: the sign-in with the child is
+// asynchronous, and under gate load a fixed 60 ms is sometimes not enough —
+// the same flake 2490e took out of guardian-relay-outbox.smoke.mjs.
+async function until(cond, ms = 12_000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await cond()) return true;
+    await sleep(40);
+  }
+  return !!(await cond());
+}
 
 const KEY_ALGO = { name: "ECDSA", namedCurve: "P-256" };
 async function makeDevice() {
@@ -295,7 +306,7 @@ beGuardian();
   relayed.length = 0;
   const leitungA = {};
   pullChildGuardianStates(leitungA);
-  await sleep(60);
+  await until(() => anmeldungen().length >= 1);
   const ersteRunde = anmeldungen();
   ok(ersteRunde.length >= 1, "10: eine neue Leitung meldet sich beim Kind an");
   ok(ersteRunde.every((f) => f.child_id === child.deviceId), "10: … bei genau diesem Kind");
@@ -307,7 +318,7 @@ beGuardian();
   relayed.length = 0;
   const leitungB = {};              // Wiederverbinden — sofort, nicht erst nach 60 s
   pullChildGuardianStates(leitungB);
-  await sleep(60);
+  await until(() => anmeldungen().length >= 1);
   const zweiteRunde = anmeldungen();
   ok(zweiteRunde.length >= 1, "10: die NEUE Leitung meldet sich sofort an (vorher: 60 s Sperre)");
   ok(typeof zweiteRunde[0]?.pull_id === "string" && zweiteRunde[0].pull_id.length > 0,
