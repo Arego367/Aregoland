@@ -625,31 +625,34 @@ export const AL_ID_KEY = localKey("aregoland_al_id", {
 
 /**
  * Form einer AL-ID, wörtlich gespiegelt von der Server-Prüfung
- * (`signaling-server/server.js`, `sanitizeSupportAlId`): `AL-…` bzw. `AL-H-…`
- * mit bis zu 32 Zeichen Kern.
+ * (`signaling-server/server.js`, `sanitizeSupportAlId`): bis zu 37 Zeichen,
+ * Stücke aus Ziffern und lateinischen Buchstaben, dazwischen einzelne
+ * Bindestriche.
  *
  * Der Deckel ist der eigentliche Zweck: eine AL-ID, die von außen kommt (P2P im
  * Haus-Sync, im geteilten Profil eines Kontakts), darf nicht als megabyte-lange
- * Zeichenkette in den Speicher oder in einen Signier-String rutschen.
+ * Zeichenkette in den Speicher oder in einen Signier-String rutschen. 37 ist die
+ * längste Form, die es schon vor 1431g gab (`AL-H-` und 32 Zeichen Kern).
  *
- * 1342dx: Der Kern darf Bindestriche tragen (`AL-ST26-7`) — ein Gutschein bringt
- * sie seither mit. Ohne das fiele so eine AL-ID hier durch und wäre für den
- * Besitzer halb unsichtbar: sein geteiltes Profil käme beim Kontakt ohne Kennung
- * an, und sein Haus-Nachweis ließe sich nicht mehr beglaubigen. Erlaubt ist der
- * Bindestrich nur einzeln und nur zwischen zwei Zeichen; der Vorausblick hält
- * den Deckel bei 32 Zeichen, obwohl der Kern jetzt aus mehreren Stücken besteht.
+ * 1431g: Ein `AL-` davor wird NICHT mehr verlangt. Was wir von Hand vergeben,
+ * darf jede Vorsilbe tragen oder keine (`ST-Lisa`, `AL-2027-7`, `Arego`) — der
+ * Zähler und der Wunsch-Weg bleiben bei `AL-…`, aber das entscheidet der Server
+ * beim Vergeben, nicht diese Prüfung. Das Präfix war hier nie der Schutz; fiele
+ * so eine Kennung hier durch, wäre ihr Träger halb unsichtbar: sein geteiltes
+ * Profil käme beim Kontakt ohne Kennung an, und sein Haus-Nachweis ließe sich
+ * nicht mehr beglaubigen — still, ohne Fehler.
  *
- * 1342em: Dazu die europäischen Buchstaben (`AL-ST26-München`) — dieselbe halbe
- * Unsichtbarkeit, wenn sie hier fehlten. Geprüft wird über die SCHRIFT
- * (`\p{Script=Latin}`) statt über eine abgetippte Zeichenliste: die stünde sonst
- * hier und im Server und liefe irgendwann auseinander. Dadurch ist die Prüfung
- * eine Spur weiter als das, was ein Gutschein annimmt, und das ist die richtige
- * Richtung — sie entscheidet nicht, welche AL-ID es geben darf, sondern nur, ob
- * ein Wert wie eine aussieht. Kyrillisch und Griechisch fallen weiter durch;
- * genau dafür ist die Schrift das Kriterium.
+ * Bindestriche (1342dx) nur einzeln und nur zwischen zwei Zeichen. Europäische
+ * Buchstaben (1342em) über die SCHRIFT (`\p{Script=Latin}`) statt über eine
+ * abgetippte Zeichenliste: die stünde sonst hier und im Server und liefe
+ * irgendwann auseinander. Dadurch ist die Prüfung eine Spur weiter als das, was
+ * ein Gutschein annimmt, und das ist die richtige Richtung — sie entscheidet
+ * nicht, welche AL-ID es geben darf, sondern nur, ob ein Wert wie eine aussieht.
+ * Kyrillisch und Griechisch fallen weiter durch; genau dafür ist die Schrift das
+ * Kriterium.
  */
 const AL_ID_SHAPE =
-  /^AL-(H-)?(?=[0-9\p{Script=Latin}-]{1,32}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u;
+  /^(?=[0-9\p{Script=Latin}-]{1,37}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u;
 
 /**
  * Taugt der Wert als AL-ID? Getrimmt geprüft, getrimmt zurückgegeben, sonst
@@ -909,7 +912,8 @@ export type AlIdVoucherReason =
  * Das Muster eines offenen Gutscheins (1342es) — was der Mensch eintippen darf.
  *
  * `max === null` heißt „so viele Zeichen und mehr" (die Stufe „ab fünf"); nach
- * oben deckelt dann nur noch die Länge einer ganzen AL-ID.
+ * oben deckelt dann nur noch die Länge einer ganzen AL-ID. `praefix` ist alles,
+ * was vor der Wahl steht, samt Bindestrich (`ST-`, `AL-ST26-`, 1431g).
  */
 export type AlIdVoucherMuster = { praefix: string; min: number; max: number | null };
 
@@ -1000,9 +1004,19 @@ export async function redeemAlIdVoucherOnServer(
     // ohne es könnte die App nicht zeigen, was einzutippen ist. `max` ist bewusst
     // `null` und nicht `undefined`, wenn es keine Obergrenze gibt: „ab fünf" ist
     // eine Aussage, „nicht gesetzt" wäre keine.
+    //
+    // 1431g: `praefix` ist hier alles, was vor der Wahl steht, samt Bindestrich
+    // (`ST-`, `AL-ST26-`) — der Server schickt es als `lead`. Ein Server von vor
+    // 1431g kennt nur das Stück hinter seinem immer gesetzten `AL-`.
+    const lead =
+      typeof data?.lead === 'string' && data.lead
+        ? data.lead
+        : typeof data?.praefix === 'string' && data.praefix
+          ? `AL-${data.praefix}-`
+          : null;
     const muster: AlIdVoucherMuster | undefined =
-      typeof data?.praefix === 'string' && data.praefix && Number.isFinite(data?.kern_min)
-        ? { praefix: data.praefix, min: data.kern_min, max: Number.isFinite(data?.kern_max) ? data.kern_max : null }
+      lead && Number.isFinite(data?.kern_min)
+        ? { praefix: lead, min: data.kern_min, max: Number.isFinite(data?.kern_max) ? data.kern_max : null }
         : undefined;
     return { ok: false, reason: reason ?? 'failed', muster };
   } catch {

@@ -124,9 +124,15 @@ console.log("\n── Form der Kennung ──");
 ok(normalizeSpaceAlId(" AL-H-10042 ") === AL_ID, "Leerraum wird getrimmt");
 ok(normalizeSpaceAlId("AL-10042") === "AL-10042", "die Personen-Form bleibt zugelassen (eine Prüfung für beide)");
 ok(normalizeSpaceAlId("") === null, "leer → keine Kennung");
-ok(normalizeSpaceAlId("10042") === null, "ohne Präfix → keine Kennung");
+// 1431g: Was wir von Hand vergeben, trägt jede Vorsilbe oder keine
+// (`Aregoland`, `ST-Lisa`). Fiele so eine Kennung hier durch, wäre ihr Träger
+// halb unsichtbar — dieselbe stille Lücke wie 1342dx und 1342em.
+ok(normalizeSpaceAlId("Aregoland") === "Aregoland", "ohne Präfix → durch (Kennung von Hand, 1431g)");
+ok(normalizeSpaceAlId("ST-Lisa") === "ST-Lisa", "fremde Vorsilbe → durch");
+ok(normalizeSpaceAlId("1") === "1", "ein einzelnes Zeichen → durch");
+ok(normalizeSpaceAlId("AL-H-" + "X".repeat(32)).length === 37, "die längste Form von vor 1431g passt (37)");
 ok(normalizeSpaceAlId("AL-H-" + "X".repeat(33)) === null,
-  "über 32 Zeichen Kern → ab (ohne Deckel schöbe ein Absender beliebig lange Zeichenketten in den Speicher jedes Mitglieds)");
+  "über 37 Zeichen → ab (ohne Deckel schöbe ein Absender beliebig lange Zeichenketten in den Speicher jedes Mitglieds)");
 ok(normalizeSpaceAlId("AL-H-BÖSE|X") === null, "Sonderzeichen → ab");
 ok(normalizeSpaceAlId(42) === null, "Zahl statt Zeichenkette → ab");
 // 1342dx: Ein Gutschein darf Bindestriche im Kern mitbringen (`AL-ST26-7`).
@@ -138,9 +144,11 @@ ok(normalizeSpaceAlId("AL-H-ST26-7") === "AL-H-ST26-7", "und bei einer Haus-Kenn
 ok(normalizeSpaceAlId("AL--7") === null, "zwei Bindestriche hintereinander → ab");
 ok(normalizeSpaceAlId("AL-7-") === null, "Bindestrich am Ende → ab");
 ok(normalizeSpaceAlId("AL-") === null, "Bindestrich ohne Kern → ab");
-// Der Deckel bleibt der eigentliche Zweck und zählt den Kern MIT Bindestrichen.
-ok(normalizeSpaceAlId("AL-" + "A-".repeat(16) + "A") === null,
-  "über 32 Zeichen Kern → ab, auch wenn die Länge aus Bindestrichen kommt");
+ok(normalizeSpaceAlId("-AL") === null, "Bindestrich am Anfang → ab");
+// Der Deckel bleibt der eigentliche Zweck und zählt die ganze Kennung MIT
+// Bindestrichen (seit 1431g die ganze, nicht mehr nur den Kern).
+ok(normalizeSpaceAlId("AL-" + "A-".repeat(17) + "A") === null,
+  "über 37 Zeichen → ab, auch wenn die Länge aus Bindestrichen kommt");
 // 1342em: Und dasselbe für die europäischen Zeichen (`AL-ST26-München`) —
 // dieselbe halbe Unsichtbarkeit, wenn sie hier durchfielen.
 ok(normalizeSpaceAlId("AL-ST26-München") === "AL-ST26-München",
@@ -159,9 +167,9 @@ ok(normalizeSpaceAlId("AL-\u0410REGO") === null, "kyrillisches А → ab");
 ok(normalizeSpaceAlId("AL-\u0391REGO") === null, "griechisches Α → ab");
 ok(normalizeSpaceAlId("AL-\u4E2D\u6587") === null, "chinesisch → ab");
 // Der Deckel zählt die Zeichen einzeln, nicht ihre Bytes.
-ok(normalizeSpaceAlId("AL-" + "Ü".repeat(32)) === "AL-" + "Ü".repeat(32),
-  "32 Zeichen mit Zeichen → durch");
-ok(normalizeSpaceAlId("AL-" + "Ü".repeat(33)) === null, "33 → ab");
+ok(normalizeSpaceAlId("AL-" + "Ü".repeat(34)) === "AL-" + "Ü".repeat(34),
+  "37 Zeichen mit Zeichen → durch");
+ok(normalizeSpaceAlId("AL-" + "Ü".repeat(35)) === null, "38 → ab");
 
 // ── 3) Gründer-Nachweis ──────────────────────────────────────────────────────
 console.log("\n── Nachweis ──");
@@ -200,7 +208,7 @@ ok(!(await verifySpaceAlIdGrant({ ...grant, issued_at: T0 + FUTURE_TOLERANCE_MS 
 }
 {
   await signAs(founder);
-  ok(!(await createSpaceAlIdGrant({ spaceId: SPACE, alId: "kein-al-id", founderId: founder.deviceId, issuedAt: T0 })),
+  ok(!(await createSpaceAlIdGrant({ spaceId: SPACE, alId: "kein al-id!", founderId: founder.deviceId, issuedAt: T0 })),
     "eine unbrauchbare Kennung wird gar nicht erst unterschrieben");
 }
 
@@ -315,7 +323,7 @@ ok(spaceAlIdForDisplay({ id: OTHER_SPACE, founderId: founder.deviceId, alIdGrant
   "ein Nachweis für ein anderes Haus zählt nicht");
 ok(spaceAlIdForDisplay({ id: SPACE, founderId: newFounder.deviceId, alIdGrant: grant }, member.deviceId) === null,
   "ein Nachweis vom abgelösten Gründer zählt nicht");
-ok(spaceAlIdForDisplay({ id: SPACE, founderId: founder.deviceId, alIdGrant: { ...grant, al_id: "quatsch" } }, member.deviceId) === null,
+ok(spaceAlIdForDisplay({ id: SPACE, founderId: founder.deviceId, alIdGrant: { ...grant, al_id: "quatsch!" } }, member.deviceId) === null,
   "eine unbrauchbare Kennung im Nachweis wird nicht angezeigt");
 ok(spaceAlIdForDisplay(null, member.deviceId) === null && spaceAlIdForDisplay(undefined, undefined) === null,
   "kein Haus → keine Kennung");

@@ -17,8 +17,14 @@
  * Aufruf auf dem Server (das Skript liegt im Image, siehe COPY-Liste im Dockerfile):
  *
  *   docker exec aregoland-signaling node al-id-voucher.mjs create AL-Arego
+ *   docker exec aregoland-signaling node al-id-voucher.mjs create Arego
  *   docker exec aregoland-signaling node al-id-voucher.mjs list
  *   docker exec aregoland-signaling node al-id-voucher.mjs remove 4KQ7-W1XM-9TB2
+ *
+ * 1431g: Was hinter `create` steht, IST die Kennung — nichts wird davor gesetzt,
+ * nichts abgeschnitten. `Arego`, `ST-Lisa`, `AL-2027-7` und `AL-1` gehen alle;
+ * nur die Schimpfwort-Liste hält einen Gutschein auf (Aras 1431k). Verglichen
+ * wird exakt, und was gefaltet danebensteht, zeigt das Skript (`al-id-hand.mjs`).
  *
  * Der Code wird beim Anlegen EINMAL ausgegeben — er steht danach zwar noch in der
  * Datenbank (`list` zeigt ihn), aber der Weg zum Menschen ist diese eine Ausgabe.
@@ -31,11 +37,18 @@ import {
   canonAlId,
   alIdCanonSql,
   alIdEmergencyReserved,
+  openVoucherLeadSql,
+  AL_ID_MAX_LEN,
   AL_ID_OPEN_STUFEN,
   VOUCHER_CODE_ALPHABET,
   VOUCHER_CODE_LEN,
 } from './al-id-policy.js';
 import { randomBytes } from 'crypto';
+import { heldExactly, foldNeighbours, foldNeighboursNotice } from './al-id-hand.mjs';
+
+// Wer eine Kennung trotz eines gefaltet gleichen Nachbarn vergeben will, sagt es
+// mit diesem Schalter — dieselbe Schreibweise wie in `space-al-id.mjs`.
+const TROTZ_AEHNLICH = '--trotz-aehnlich';
 
 const DB_PATH = process.env.DB_PATH || './spaces.db';
 
@@ -93,38 +106,51 @@ function hasExemption(db, alId) {
 
 function usage() {
   console.log(`Verwendung:
-  node al-id-voucher.mjs create <AL-ID>   Gutschein für diese AL-ID anlegen
+  node al-id-voucher.mjs create <Kennung> [${TROTZ_AEHNLICH}]
+                                          Gutschein für genau diese Kennung anlegen
   node al-id-voucher.mjs create-offen <Anzahl> <Präfix> <Stufe>
                                           viele offene Gutscheine auf einmal
   node al-id-voucher.mjs list             alle Gutscheine anzeigen
   node al-id-voucher.mjs remove <Code>    noch nicht eingelösten Gutschein löschen
 
-OFFENE Gutscheine tragen keine AL-ID, sondern ein Muster: Präfix und Länge. Der
+Was hinter create steht, IST die Kennung — nichts wird davor gesetzt, nichts
+abgeschnitten, und die Schreibweise bleibt (Arego, nicht AREGO):
+
+  node al-id-voucher.mjs create AL-Arego     ergibt AL-Arego
+  node al-id-voucher.mjs create Arego        ergibt Arego
+  node al-id-voucher.mjs create ST-Lisa      ergibt ST-Lisa
+  node al-id-voucher.mjs create AL-2027-7    ergibt AL-2027-7
+
+Jede Vorsilbe geht oder keine, ab einem einzigen Zeichen. Erlaubt sind
+Buchstaben, Ziffern und europäische Zeichen (ST-München), dazwischen einzelne
+Bindestriche — nicht am Anfang, nicht am Ende, nie zwei hintereinander;
+höchstens ${AL_ID_MAX_LEN} Zeichen. Kyrillisch und Griechisch gehen nicht — sie
+sähen aus wie lateinische Buchstaben. Aufgehalten wird ein Gutschein nur von der
+Schimpfwort-Liste.
+
+Vergeben ist eine Kennung nur, wenn es GENAU diese Schreibweise schon gibt. Sieht
+sie einer vergebenen zum Verwechseln ähnlich (AL-I neben AL-1, O wie 0,
+groß/klein), sagt das Skript es und legt nichts an — mit ${TROTZ_AEHNLICH} am
+Ende legt es trotzdem an.
+
+OFFENE Gutscheine tragen keine Kennung, sondern ein Muster: Präfix und Länge. Der
 Käufer sucht sich seine Nummer beim Einlösen in der App selbst aus — geprüft wird
-sie dabei am Server (Schimpfwörter, Notfall-Namen, schon vergeben). Damit lassen
-sie sich anlegen, BEVOR jemand seinen Wunsch genannt hat.
+sie dabei am Server (beide Sperrlisten, Notfall-Namen, schon vergeben, und zwar
+gefaltet: hier sucht der Käufer aus, nicht wir). Damit lassen sie sich anlegen,
+BEVOR jemand seinen Wunsch genannt hat.
 
-  node al-id-voucher.mjs create-offen 1000 ST26 4 > codes.txt
+  node al-id-voucher.mjs create-offen 1000 ST 4 > codes.txt        ergibt ST-<Wahl>
+  node al-id-voucher.mjs create-offen 1000 AL-ST26 4 > codes.txt   ergibt AL-ST26-<Wahl>
 
+  Präfix: alles, was vor der Wahl steht; der Bindestrich dahinter kommt von
+  selbst. Das blanke AL (oder AL-H) geht nicht — das wäre der Vorrat.
   Stufe: 1 | 2 | 3 | 4 | 5+   — die Länge dessen, was der Käufer wählt.
-  Das Präfix zählt nicht mit: Stufe 4 mit Präfix ST26 ergibt AL-ST26-Lisa.
+  Das Präfix zählt nicht mit: Stufe 4 mit Präfix ST ergibt ST-Lisa.
   Auf die normale Ausgabe geht NUR je ein Code pro Zeile, damit die Umleitung
-  gleich die fertige Datei ist; alles andere geht auf die Fehler-Ausgabe.
-
-Beispiel: node al-id-voucher.mjs create AL-Arego
-Die Schreibweise, die du hier eintippst, ist die, in der die AL-ID später angezeigt
-wird (AL-Arego, nicht AL-AREGO).
-
-Bindestriche im Kern gehen (AL-ST26-7) — nicht am Anfang, nicht am Ende und nie
-zwei hintereinander. Ein „AL-H-" am Anfang geht nicht: das wäre ein Haus.
-
-Europäische Buchstaben gehen auch (AL-ST26-München, AL-ST26-Kärnten). Für die
-Sperrlisten und für „schon vergeben?" zählt der Grundbuchstabe: AL-München und
-AL-MUNCHEN sind DIESELBE Nummer, es kann nur eine davon geben. Kyrillisch und
-Griechisch gehen nicht — sie sähen aus wie lateinische Buchstaben.`);
+  gleich die fertige Datei ist; alles andere geht auf die Fehler-Ausgabe.`);
 }
 
-function create(db, rawAlId) {
+function create(db, rawAlId, { trotzAehnlich = false } = {}) {
   // 1099c: Ein Freibrief an genau dieser Nummer sticht die Schimpfwort-Liste — der
   // Weg „von Hand", auf dem ein offiziell eingetragener Name zu seinem Träger
   // kommt (`al-id-exemption.mjs`). Der Prüfer wird mitgegeben, weil der Freibrief
@@ -139,53 +165,40 @@ Ist der Name offiziell eingetragen und nachgewiesen, trägt ihn erst der Freibri
     return 1;
   }
   if (norm.error === 'too_long') {
-    console.error(`Abgelehnt: „${rawAlId}" ist zu lang.`);
-    return 1;
-  }
-  // 1342dx: Der Bindestrich darf jetzt IM Kern stehen (`AL-ST26-7`) — nur nicht
-  // als `H-` am Anfang. Das wäre eine Haus-Adresse, und Personen und Häuser
-  // trennt genau dieses `H-`.
-  //
-  // 1342em: Gefragt wird auf dem Grundbuchstaben — `AL-Ħ-PULA` fällt hier
-  // ebenfalls durch, weil `Ħ` wie `H` zählt und die Nummer damit dieselbe wäre
-  // wie die des Hauses.
-  if (norm.error === 'house') {
-    console.error(`Abgelehnt: „${rawAlId}" beginnt mit „AL-H-" und wäre damit eine HAUS-Adresse, keine Personen-AL-ID.
-Eine Haus-Adresse wird nicht per Gutschein vergeben, sondern von Hand:
-  node space-al-id.mjs …`);
+    console.error(`Abgelehnt: „${rawAlId}" ist zu lang (höchstens ${AL_ID_MAX_LEN} Zeichen).`);
     return 1;
   }
   if (norm.error) {
-    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche AL-ID.
-Erlaubt sind Buchstaben, Ziffern und europäische Zeichen (AL-ST26-München),
-dazwischen einzelne Bindestriche (AL-ST26-7) — nicht am Anfang, nicht am Ende,
-nie zwei hintereinander. Ein „AL-" davor ist erlaubt.
+    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche Kennung.
+Erlaubt sind Buchstaben, Ziffern und europäische Zeichen (ST-München),
+dazwischen einzelne Bindestriche (AL-2027-7) — nicht am Anfang, nicht am Ende,
+nie zwei hintereinander.
 Nicht erlaubt: kyrillische und griechische Buchstaben. Sie sehen lateinischen zum
 Verwechseln ähnlich, und niemand könnte den Unterschied am Bildschirm sehen.`);
     return 1;
   }
   const alId = norm.alId;
 
-  // Schon vergeben? Dann wäre der Gutschein nicht einlösbar — lieber jetzt sagen
-  // als wenn der Beschenkte davorsteht. Gefragt wird in der vereinheitlichten Form
-  // und in denselben beiden Verzeichnissen, die auch isAlIdTaken im Server fragt
-  // (das kennt dazu noch die offenen Gutscheine — die prüfen wir gleich selbst).
-  for (const table of ['al_id_registry', 'al_id_account_anchor']) {
-    const rows = db.exec(`SELECT 1 FROM ${table} WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canonAlId(alId)]);
-    if (rows.length && rows[0].values.length) {
-      console.error(`Abgelehnt: ${alId} gehört schon jemandem.`);
-      return 1;
-    }
-  }
-
-  // Zwei offene Gutscheine auf dieselbe AL-ID wären eine Enttäuschung mit Ansage:
-  // der zweite ließe sich nie einlösen.
+  // Zwei offene Gutscheine auf dieselbe Kennung wären eine Enttäuschung mit
+  // Ansage: der zweite ließe sich nie einlösen.
   const open = db.exec(
-    `SELECT code FROM al_id_vouchers WHERE ${alIdCanonSql('al_id')} = ? AND redeemed_at IS NULL LIMIT 1`,
-    [canonAlId(alId)]
-  );
+    `SELECT code FROM al_id_vouchers WHERE al_id = ? AND redeemed_at IS NULL LIMIT 1`, [alId]);
   if (open.length && open[0].values.length) {
     console.error(`Abgelehnt: Für ${alId} gibt es schon einen offenen Gutschein (${open[0].values[0][0]}).`);
+    return 1;
+  }
+  // Schon vergeben? Dann wäre der Gutschein nicht einlösbar — lieber jetzt sagen
+  // als wenn der Beschenkte davorsteht. 1431g: EXAKT gefragt — von Hand darf
+  // `AL-I` neben `AL-1` stehen (Aras 1431k).
+  if (heldExactly(db, alId)) {
+    console.error(`Abgelehnt: ${alId} gehört schon jemandem.`);
+    return 1;
+  }
+  // Nicht sperren, aber zeigen: was gefaltet genauso aussieht, sieht der, der
+  // den Gutschein anlegt — und entscheidet.
+  const nachbarn = foldNeighbours(db, alId);
+  if (nachbarn.length && !trotzAehnlich) {
+    console.error(foldNeighboursNotice(alId, nachbarn, TROTZ_AEHNLICH));
     return 1;
   }
 
@@ -263,14 +276,21 @@ Die Stufe ist die Länge dessen, was der Käufer sich aussucht — das Präfix z
   const { min, max } = AL_ID_OPEN_STUFEN[stufe];
 
   const p = normalizeVoucherPraefix(rawPraefix);
-  if (p.error === 'house') {
-    console.error(`Abgelehnt: mit dem Präfix „${rawPraefix}" ergäbe sich eine HAUS-Adresse (AL-H-…), keine Personen-AL-ID.`);
+  if (p.error === 'counter') {
+    console.error(`Abgelehnt: „${rawPraefix}" allein ist das Präfix des Zählers. Damit könnte sich jeder
+Käufer eine Nummer aus dem Vorrat nehmen (AL-1 …). Ein einzelnes AL-… wird fest vergeben:
+  node al-id-voucher.mjs create AL-1`);
+    return 1;
+  }
+  if (p.error === 'blocked') {
+    console.error(`Abgelehnt: „${rawPraefix}" steht auf der Schimpfwort-Liste.`);
     return 1;
   }
   if (p.error) {
     console.error(`Abgelehnt: „${rawPraefix}" geht als Präfix nicht.
-Erlaubt sind Buchstaben, Ziffern und europäische Zeichen — ohne Bindestrich, ohne
-Leerzeichen, und nicht kyrillisch oder griechisch. Beispiel: ST26 ergibt AL-ST26-<Wahl>.`);
+Erlaubt sind Buchstaben, Ziffern und europäische Zeichen, dazwischen einzelne
+Bindestriche — ohne Leerzeichen, und nicht kyrillisch oder griechisch.
+Beispiele: ST ergibt ST-<Wahl>, AL-ST26 ergibt AL-ST26-<Wahl>.`);
     return 1;
   }
   const praefix = p.praefix;
@@ -298,7 +318,7 @@ Leerzeichen, und nicht kyrillisch oder griechisch. Beispiel: ST26 ergibt AL-ST26
 
   const wahl = max === null ? `${min} Zeichen und mehr` : `genau ${min} Zeichen`;
   console.error(`${anzahl} offene Gutscheine angelegt.
-  Muster: AL-${praefix}-<Wahl>   (die Wahl: ${wahl})
+  Muster: ${praefix}<Wahl>   (die Wahl: ${wahl})
   Einlösen in der App unter Mein Konto → AL-ID; die Nummer sucht der Käufer sich dort selbst aus.
   Unten steht je ein Code pro Zeile — zum Umleiten in eine Datei.`);
   for (const c of codes) console.log(c);
@@ -321,10 +341,11 @@ function list(db) {
   // 1342es: Ein OFFENER Gutschein hat keine AL-ID, sondern ein Muster. In die
   // AL-ID-Spalte kommt darum das Muster selbst (`AL-ST26-????`) — das ist das,
   // was auf dem Zettel steht. Ein leeres Feld wäre hier das Schlimmste: man
-  // sähe einen Zettel und wüsste nicht, was er kann.
+  // sähe einen Zettel und wüsste nicht, was er kann. Das Präfix steht seit 1431g
+  // ganz in der Zeile, samt Bindestrich (`ST-`, `AL-ST26-`).
   const muster = (praefix, min, max) => {
     const wahl = max === null || max === undefined ? '?'.repeat(min) + '…' : '?'.repeat(min);
-    return `AL-${praefix}-${wahl}`;
+    return `${praefix}${wahl}`;
   };
   const zeilen = rows[0].values.map(([code, alId, createdAt, redeemedAt, praefix, kernMin, kernMax]) => ({
     code: String(code).replace(/(.{4})(?=.)/g, '$1-'),
@@ -356,7 +377,7 @@ function remove(db, rawCode) {
   const [festeAlId, redeemedAt, praefix] = rows[0].values[0];
   // Ein offener Gutschein hat keine AL-ID — benannt wird er über sein Muster,
   // sonst stünde im Satz eine Leerstelle.
-  const alId = festeAlId || `AL-${praefix}-… (offen)`;
+  const alId = festeAlId || `${praefix}… (offen)`;
   // Ein eingelöster Gutschein bleibt stehen. Löschte man ihn, wäre sein Code wieder
   // frei und derselbe Zettel ein zweites Mal gültig — die Einmaligkeit hängt an
   // genau dieser Zeile.
@@ -393,9 +414,13 @@ Auf dem Server läuft das Skript im Container, der DB_PATH schon gesetzt hat:
     process.exit(1);
   }
   db.run(VOUCHER_DDL);
+  // Ein Präfix von vor 1431g auf die ganze Form ziehen — derselbe Satz wie beim
+  // Server-Start, damit `list` und `remove` auch dann das Richtige zeigen, wenn
+  // der Server die Zeile noch nicht gesehen hat.
+  db.run(openVoucherLeadSql);
   if (command === 'create') {
-    if (!argument) { console.error('Fehlt: die AL-ID. Beispiel: create AL-Arego'); code = 1; }
-    else code = create(db, argument);
+    if (!argument) { console.error('Fehlt: die Kennung. Beispiel: create AL-Arego'); code = 1; }
+    else code = create(db, argument, { trotzAehnlich: [argument2, argument3].includes(TROTZ_AEHNLICH) });
   } else if (command === 'create-offen') {
     if (!argument || !argument2 || !argument3) {
       console.error('Fehlt: Anzahl, Präfix und Stufe. Beispiel: create-offen 1000 ST26 4');

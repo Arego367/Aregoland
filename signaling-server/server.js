@@ -126,7 +126,7 @@ import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
 import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
-  canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode,
+  canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode, openVoucherLeadSql,
   normalizeOpenVoucherWish,
   // 1094b/1094d — der GRUND hinter „gesperrt", zu einem schon abgelegten Wort:
   // Sprache und Bedeutung (Liste 1) bzw. warum der Name geschützt ist (Liste 2).
@@ -555,6 +555,12 @@ const MANUAL_ACCOUNT_FSK = {
   // ein bestätigtes Konto Verwalter sein kann — ohne Bestätigung könnte Aras den
   // Eltern-Ablauf nicht mehr testen.
   'AL-Arego': 18,
+  // 26.09.2026 — dasselbe Konto unter seiner neuen Kennung (1431g, Aras 1431i:
+  // „mach mein Konto auch auf Arego"). Der Schlüssel wird seit 1431g exakt
+  // verglichen, also steht er so da, wie das Konto ihn nach dem Einlösen trägt.
+  // Beide Zeilen bleiben: die alte trifft niemanden mehr, sobald er gewechselt
+  // hat, und vergeben kann `AL-Arego` danach nur noch wir.
+  'Arego': 18,
   // 05.09.2026 — Support-Ticket #127, freigegeben von Aras („Mach diesen
   // AL-1002F als FSK 18"). Wie bei 'AL-1000A' liegt die Nachweis-Prüfung beim
   // Freigeber; der Developer sieht sie nie, und im Ticket steht sie auch nicht
@@ -597,8 +603,11 @@ const ACCOUNT_FSK_GRANTS = (() => {
   const merged = Object.create(null);
   const add = (key, stufe) => {
     if (![6, 12, 16, 18].includes(stufe)) return;
-    const k = String(key ?? '').trim();
-    if (k) merged[canonAlId(k)] = stufe;
+    // 1431g: Der Schlüssel steht, wie er geschrieben ist — nicht mehr gefaltet.
+    // Von Hand dürfen `AL-1` und `AL-I` zwei verschiedenen Menschen gehören;
+    // gefaltet erbte der eine die geprüfte Stufe des anderen.
+    const k = String(key ?? '').normalize('NFC').trim();
+    if (k) merged[k] = stufe;
   };
   for (const [key, stufe] of Object.entries(MANUAL_ACCOUNT_FSK)) add(key, stufe);
   const raw = process.env.AREGOLAND_ACCOUNT_FSK;
@@ -1482,6 +1491,13 @@ function maskStatCounter(key, rawValue) {
 // es kämen zwei offene Gutscheine auf dieselbe Nummer durch, und einlösbar wäre
 // nur einer. Der Riegel, den die Datenbank halten soll, hielte nichts mehr.
 //
+// 1431g: Seither sind es nur noch ZWEI, beide ohne UNIQUE — die Geräte-Zeilen
+// und der Konto-Anker, über die der Zähler und der Wunsch gefaltet fragen. Die
+// vier Tabellen der Handarbeit (Gutscheine, Freibriefe, Haus-Vermerke,
+// Rücknahme-Aufträge) sind eindeutig in der SCHREIBWEISE, weil von Hand `AL-I`
+// neben `AL-1` stehen darf (Aras 1431k); ihre alten gefalteten Indizes räumt
+// `initDb` beim Namen ab.
+//
 // Darum vor dem Anlegen: was in `sqlite_master` nicht den heutigen Ausdruck
 // trägt, fliegt raus und wird in der Zeile darauf neu gebaut. Das greift auch
 // bei jeder künftigen Änderung der Faltung, ohne dass jemand daran denken muss —
@@ -1914,6 +1930,9 @@ async function initDb() {
   // Index über die vereinheitlichte Form.
   dropStaleCanonIndex('idx_al_id_anchor_canon');
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_canon ON al_id_account_anchor(${alIdCanonSql('al_id')})`); } catch {}
+  // 1431g: Und über die Schreibweise selbst — die Vergabe von Hand fragt exakt
+  // (`isAlIdTaken` mit `exact`). Die Geräte-Zeilen haben diesen Index seit 1000.
+  try { db.run(`CREATE INDEX IF NOT EXISTS idx_al_id_anchor_al_id ON al_id_account_anchor(al_id)`); } catch {}
   // 1042a: AL-ID-Gutscheine. Ein Gutschein trägt eine AL-ID und sonst nichts —
   // keinen Betrag, keine Person, kein Ablaufdatum (P8: über Geld sagen wir nichts,
   // und ein Geschenk verfällt nicht). Er ist der EINZIGE Weg, auf dem eine ID aus
@@ -1992,11 +2011,24 @@ async function initDb() {
   // tausend offene Zettel sind also tausend verschiedene Werte. Das ist genau
   // richtig — sie versprechen ja keine bestimmte Nummer. Wer welche bekommt,
   // entscheidet erst das Einlösen, und dort hält `isAlIdTaken` die Einmaligkeit.
-  dropStaleCanonIndex('idx_al_id_vouchers_open');
+  //
+  // 1431g: Die Schreibweise, nicht mehr die gefaltete Form. Ein fester Gutschein
+  // wird von Hand angelegt, und von Hand darf `AL-I` neben `AL-1` stehen
+  // (Aras 1431k) — der alte Index hätte den zweiten Zettel an der DATENBANK
+  // scheitern lassen, nachdem das Werkzeug ihn schon erlaubt hat. Der alte Name
+  // fliegt, weil `CREATE … IF NOT EXISTS` den alten Ausdruck sonst stehen ließe.
+  try { db.run(`DROP INDEX IF EXISTS idx_al_id_vouchers_open`); } catch {}
   try {
-    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open
-              ON al_id_vouchers(${alIdCanonSql('al_id')}) WHERE redeemed_at IS NULL`);
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_vouchers_open_exact
+              ON al_id_vouchers(al_id) WHERE redeemed_at IS NULL`);
   } catch {}
+  // 1431g: Das Präfix eines offenen Gutscheins steht seither GANZ in der Zeile
+  // (`ST-`, `AL-ST26-`); ältere Zeilen tragen nur das Stück hinter dem damals
+  // immer gesetzten `AL-`. Einmal nachziehen — der Satz erkennt selbst, was
+  // schon gezogen ist, und darf bei jedem Start laufen.
+  try { db.run(openVoucherLeadSql); } catch (e) {
+    console.warn('[al-id] Präfix offener Gutscheine nicht nachgezogen:', e?.message || e);
+  }
   // 1099c: Freibriefe für offiziell eingetragene Namen. Aras' Auflage zum
   // Zwangstausch (1099b): „wenn es ein Unternehmen oder egal wer auch immer
   // offiziell in ein Land Eingetragen ist und ist da, dürfen wir es nicht
@@ -2026,10 +2058,17 @@ async function initDb() {
   // dieselbe Nummer), also braucht auch dieses Verzeichnis den Ausdrucks-Index —
   // und zwar als UNIQUE: zwei Freibriefe auf dieselbe Nummer wären zwei
   // Begründungen für dieselbe Sache, und niemand wüsste, welche gilt.
-  dropStaleCanonIndex('idx_al_id_exemptions_canon');
+  //
+  // 1431g: EINE Zeile je Schreibweise, nicht mehr je gefalteter Form — von Hand
+  // können `AL-1` und `AL-I` zwei verschiedene Träger haben, und jeder braucht
+  // seinen eigenen Freibrief. Gefragt wird weiter gefaltet (`isAlIdExempt`):
+  // der Freibrief SCHÜTZT vor einem Tausch, und dort ist zu breit der sichere
+  // Fehler (ein Tausch ist nicht rückholbar, S2). Die Tabelle ist Handarbeit
+  // und klein; die Frage braucht keinen eigenen Index.
+  try { db.run(`DROP INDEX IF EXISTS idx_al_id_exemptions_canon`); } catch {}
   try {
-    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_exemptions_canon
-              ON al_id_exemptions(${alIdCanonSql('al_id')})`);
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_exemptions_exact
+              ON al_id_exemptions(al_id)`);
   } catch {}
   // ── Von Hand gesetzte Haus-Adressen (1100m) ──────────────────────────────
   //
@@ -2055,10 +2094,16 @@ async function initDb() {
   // keine reine Skript-Sache mehr. Und als UNIQUE: zwei Nachweis-Sätze zu
   // derselben Nummer wären zwei Begründungen für dieselbe Sache, und niemand
   // wüsste, welche gilt.
-  dropStaleCanonIndex('idx_space_al_id_assignments_canon');
+  //
+  // 1431g: Eindeutig ist die Schreibweise, nicht mehr die gefaltete Form — von
+  // Hand darf `AL-H-I` neben `AL-H-1` stehen (Aras 1431k), und der alte Index
+  // hätte den zweiten Vermerk abgewiesen, nachdem das Skript die Nummer schon
+  // gesetzt hat. Gefragt wird weiter gefaltet (`alIdFromHandAssignment`), aus
+  // demselben Grund wie beim Freibrief: der Vermerk SCHÜTZT vor einem Tausch.
+  try { db.run(`DROP INDEX IF EXISTS idx_space_al_id_assignments_canon`); } catch {}
   try {
-    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_space_al_id_assignments_canon
-              ON space_al_id_assignments(${alIdCanonSql('al_id')})`);
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_space_al_id_assignments_exact
+              ON space_al_id_assignments(al_id)`);
   } catch {}
   // ── Gezielte Rücknahme EINER AL-ID (2.1.19) ──────────────────────────────
   //
@@ -2088,10 +2133,14 @@ async function initDb() {
   // Derselbe Ausdrucks-Index wie beim Freibrief, aus denselben zwei Gründen:
   // gesucht wird in der vereinheitlichten Form, und zwei Aufträge auf dieselbe
   // Nummer wären zwei Begründungen für dieselbe Sache.
-  dropStaleCanonIndex('idx_al_id_swap_orders_canon');
+  //
+  // 1431g: Exakt, nicht mehr gefaltet. Ein Auftrag NIMMT eine Nummer weg, und
+  // seit von Hand `AL-I` neben `AL-1` stehen darf, träfe ein gefalteter Auftrag
+  // auch den Nachbarn — der hätte nichts getan und verlöre seine Kennung.
+  try { db.run(`DROP INDEX IF EXISTS idx_al_id_swap_orders_canon`); } catch {}
   try {
-    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_swap_orders_canon
-              ON al_id_swap_orders(${alIdCanonSql('al_id')})`);
+    db.run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_al_id_swap_orders_exact
+              ON al_id_swap_orders(al_id)`);
   } catch {}
   // ── Merker des Zwangstausch-Nachlaufs (1100f, 2.1.19) ────────────────────
   //
@@ -9253,19 +9302,30 @@ const AL_ID_SEQ_FLOOR = 32 ** 4; // 1.048.576 -> "10000", die erste 5-stellige
 // dieselbe ID, sperrten sie sich über eine Code-Ausnahme gegenseitig aus und
 // BEIDE Zettel wären für immer tot. So gewinnt schlicht der erste, der einlöst,
 // und der zweite bekommt danach ein ehrliches „schon vergeben".
-function isAlIdTaken(alId, { ignoreVouchers = false } = {}) {
-  const canon = canonAlId(alId);
+//
+// 1431g: `exact` fragt Zeichen für Zeichen statt gefaltet — für alles, was WIR
+// von Hand vergeben (fester Gutschein, Haus-Kennung von Hand). Aras (1431k):
+// „wenn einer will 0 oder o haben, ist uns egal … diese Hinderung passt nur
+// vielleicht bei Generierung automatisch." Existiert `AL-1`, darf `AL-I` also
+// von Hand trotzdem vergeben werden; das Werkzeug zeigt dem, der vergibt, was
+// gefaltet danebensteht (`alIdFoldNeighbours` in den Skripten), und er
+// entscheidet. Der Zähler, der Wunsch und der offene Gutschein — überall dort,
+// wo nicht wir die Nummer aussuchen — fragen weiter gefaltet. Die Wortsperre
+// bleibt davon unberührt gefaltet (`alIdWordBlock`).
+function isAlIdTaken(alId, { ignoreVouchers = false, exact = false } = {}) {
+  const wert = exact ? String(alId) : canonAlId(alId);
+  const spalte = exact ? 'al_id' : alIdCanonSql('al_id');
   try {
     const reg = db.exec(
-      `SELECT 1 FROM al_id_registry WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canon]);
+      `SELECT 1 FROM al_id_registry WHERE ${spalte} = ? LIMIT 1`, [wert]);
     if (reg.length && reg[0].values.length) return true;
     const anchor = db.exec(
-      `SELECT 1 FROM al_id_account_anchor WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`, [canon]);
+      `SELECT 1 FROM al_id_account_anchor WHERE ${spalte} = ? LIMIT 1`, [wert]);
     if (anchor.length && anchor[0].values.length) return true;
     if (ignoreVouchers) return false;
     const voucher = db.exec(
       `SELECT 1 FROM al_id_vouchers
-        WHERE ${alIdCanonSql('al_id')} = ? AND redeemed_at IS NULL LIMIT 1`, [canon]);
+        WHERE ${spalte} = ? AND redeemed_at IS NULL LIMIT 1`, [wert]);
     if (voucher.length && voucher[0].values.length) return true;
   } catch (err) {
     // Bewusst „frei" bei einem Fehler (Altbestand: sonst käme gar keine AL-ID mehr
@@ -10127,11 +10187,13 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // 1491k: Beim gezielten Auftrag zählt die Nummer, nicht die Liste. Der
       // Freibrief wird in BEIDEN Fällen gefragt — er ist die Stelle, an der ein
       // offiziell eingetragener Name gerettet wird, und ein Tausch ist nicht
-      // rückholbar (S2). Verglichen wird gefaltet: `AL-LOL` und `AL-101` sind
-      // dieselbe Nummer, und der Auftrag soll nicht daran scheitern, in welcher
-      // Schreibweise er getippt wurde.
+      // rückholbar (S2). 1431g: Verglichen wird EXAKT. Bis dahin gefaltet, damit
+      // der Auftrag nicht an der Schreibweise scheitert — aber seit von Hand
+      // `AL-I` neben `AL-1` stehen darf, sind das zwei Träger, und ein
+      // gefalteter Auftrag nähme dem falschen seine Nummer. Die Schreibweise
+      // prüft das Skript beim Anlegen (`al-id-swap.mjs` nennt den Träger).
       const passt = forcedExpect
-        ? (!!ist && canonAlId(ist) === canonAlId(forcedExpect))
+        ? (!!ist && ist === forcedExpect)
         : (!!ist && !!alIdWordBlock(ist));
       if (!passt || isAlIdExempt(ist, { onError: true })) {
         db.run('ROLLBACK');
@@ -10200,7 +10262,12 @@ function changeAlIdForAccount(deviceId, wish = null, voucher = null, opts = {}) 
       // könnte sich der Halter eines offenen Zettels genau die Nummer nehmen,
       // die auf einem festen Zettel längst jemand anderem versprochen ist, und
       // der zweite stünde mit Papier da.
-      if (isAlIdTaken(voucherAlId, { ignoreVouchers: !!festeAlId })) { db.run('ROLLBACK'); return { error: 'taken' }; }
+      //
+      // 1431g: Der FESTE Gutschein fragt exakt — die Nummer darauf haben wir
+      // ausgesucht, mit dem Blick auf das, was gefaltet danebensteht
+      // (`al-id-voucher.mjs`). Der offene fragt gefaltet: dort sucht sich der
+      // Käufer die Nummer aus, nicht wir.
+      if (isAlIdTaken(voucherAlId, { ignoreVouchers: !!festeAlId, exact: !!festeAlId })) { db.run('ROLLBACK'); return { error: 'taken' }; }
       alId = voucherAlId;
       // seq = 0 wie beim Wunsch: nicht aus dem Zähler.
       seq = 0;
@@ -10910,21 +10977,22 @@ function runAlIdSwapOrders() {
       continue;
     }
     // Wer trägt sie? Anker zuerst, dann Geräte-Zeile — dieselbe Rangfolge, in
-    // der die AL-ID gilt. Gesucht wird gefaltet, sonst fände ein Auftrag auf
-    // `AL-LOL` den Träger von `AL-101` nicht, obwohl es dieselbe Nummer ist.
+    // der die AL-ID gilt. 1431g: Gesucht wird EXAKT — seit von Hand `AL-I` neben
+    // `AL-1` stehen darf, träfe die gefaltete Suche den falschen Träger, und ein
+    // Tausch ist nicht rückholbar (S2).
     let deviceId = null;
     try {
       const viaAnker = db.exec(
         `SELECT l.device_id FROM al_id_account_anchor a
            JOIN eudi_identity_link l ON l.eudi_hash = a.eudi_hash
-          WHERE ${alIdCanonSql('a.al_id')} = ? AND l.is_separated = 0 LIMIT 1`,
-        [canonAlId(alId)]);
+          WHERE a.al_id = ? AND l.is_separated = 0 LIMIT 1`,
+        [alId]);
       if (viaAnker.length && viaAnker[0].values.length) deviceId = viaAnker[0].values[0][0];
       if (!deviceId) {
         const viaGeraet = db.exec(
           `SELECT device_id FROM al_id_registry
-            WHERE ${alIdCanonSql('al_id')} = ? AND kind = 'person' LIMIT 1`,
-          [canonAlId(alId)]);
+            WHERE al_id = ? AND kind = 'person' LIMIT 1`,
+          [alId]);
         if (viaGeraet.length && viaGeraet[0].values.length) deviceId = viaGeraet[0].values[0][0];
       }
     } catch (err) {
@@ -10998,7 +11066,7 @@ function alIdSwapOrderNote(alId) {
   try {
     if (!db || !alId) return null;
     const r = db.exec(
-      `SELECT note FROM al_id_swap_orders WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(alId)]);
+      `SELECT note FROM al_id_swap_orders WHERE al_id = ?`, [alId]);
     return (r.length && r[0].values.length) ? r[0].values[0][0] : null;
   } catch { return null; }
 }
@@ -11006,8 +11074,8 @@ function alIdSwapOrderNote(alId) {
 /** Auftrag abhaken. Die Zeile bleibt stehen — sie ist der Beleg für den Grund. */
 function markiereAuftragErledigt(alId) {
   try {
-    db.run(`UPDATE al_id_swap_orders SET done_at = ? WHERE ${alIdCanonSql('al_id')} = ?`,
-      [new Date().toISOString(), canonAlId(alId)]);
+    db.run(`UPDATE al_id_swap_orders SET done_at = ? WHERE al_id = ?`,
+      [new Date().toISOString(), alId]);
   } catch (err) {
     // Nicht abgehakt heißt: beim nächsten Start noch einmal. Das ist harmlos —
     // `forcedExpect` findet die Nummer dann nicht mehr und hakt sie dort ab.
@@ -11793,11 +11861,16 @@ function supportTokenMatches(issueNumber, token) {
 //
 // Nicht-lateinische Schriften bleiben trotzdem draußen: die Schrift ist genau
 // das Kriterium, an dem das kyrillische `А` scheitert.
+//
+// 1431g: Und ohne `AL-` davor — zum vierten Mal derselbe Fehler, wenn es hier
+// fehlte. Was wir von Hand vergeben, darf jede Vorsilbe tragen oder keine
+// (`Arego`, `ST-Lisa`); der Deckel liegt darum auf der GANZEN Kennung, bei 37
+// Zeichen — der längsten Form, die es vorher schon gab (`AL-H-` und 32).
 function sanitizeSupportAlId(alId) {
   // Zusammengesetzt geschrieben: ein zerlegtes `Ü` (`U` + zwei Punkte) trüge ein
   // Zeichen, das gar keine Schrift hat, und fiele durch — wieder still.
   const s = typeof alId === 'string' ? alId.normalize('NFC').trim() : '';
-  return /^AL-(H-)?(?=[0-9\p{Script=Latin}-]{1,32}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u.test(s)
+  return /^(?=[0-9\p{Script=Latin}-]{1,37}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u.test(s)
     ? s : null;
 }
 
@@ -13733,9 +13806,10 @@ function setVerifiedAccountFsk(deviceId, newFsk) {
  * das Konto sich das nächste Mal blicken lässt.
  *
  * Getroffen wird über die AL-ID des Kontos ODER die rohe Aregoland-ID — je
- * nachdem, was uns der Mensch beim Nachweis genannt hat. Beide Seiten laufen
- * durch dieselbe Faltung wie die AL-ID-Vergabe (canonAlId), damit „AL-1O0" und
- * „AL-100" denselben Eintrag treffen.
+ * nachdem, was uns der Mensch beim Nachweis genannt hat. 1431g: EXAKT, nicht
+ * mehr gefaltet — von Hand dürfen `AL-1` und `AL-I` zwei verschiedenen Menschen
+ * gehören, und eine geprüfte Stufe darf nie der falsche erben. Der Eintrag wird
+ * darum in der Schreibweise getippt, die das Konto trägt.
  *
  * Kein Effekt, wenn die Liste leer ist (der Normalfall) — dann kostet der Aufruf
  * einen Set-Blick und keine Abfrage.
@@ -13745,7 +13819,7 @@ function applyManualAccountFsk(deviceId) {
   const keys = Object.keys(ACCOUNT_FSK_GRANTS);
   if (!keys.length) return null;
 
-  let stufe = ACCOUNT_FSK_GRANTS[canonAlId(deviceId)];
+  let stufe = ACCOUNT_FSK_GRANTS[String(deviceId)];
   if (!stufe) {
     try {
       const rows = db.exec(
@@ -13753,12 +13827,48 @@ function applyManualAccountFsk(deviceId) {
         [deviceId]
       );
       const alId = rows.length && rows[0].values.length ? rows[0].values[0][0] : null;
-      if (alId) stufe = ACCOUNT_FSK_GRANTS[canonAlId(alId)];
+      if (alId) stufe = ACCOUNT_FSK_GRANTS[String(alId)];
     } catch { /* AL-ID-Register nicht verfügbar → nur der ID-Treffer oben zählt */ }
   }
   if (!stufe) return null;
 
   return setVerifiedAccountFsk(deviceId, stufe);
+}
+
+/**
+ * 1431g — Eine Hand-Freischaltung, die nur GEFALTET träfe, laut sagen.
+ *
+ * Seit 1431g trifft ein Eintrag in MANUAL_ACCOUNT_FSK nur die genaue
+ * Schreibweise (`applyManualAccountFsk`). Bis dahin faltete er, damit ein
+ * klein getippter Eintrag kein Blindgänger wird — und genau das wäre er jetzt:
+ * still, ohne dass jemand es merkt (P14). Darum beim Start einmal nachsehen:
+ * trägt niemand die Kennung genau so, aber jemand gefaltet gleich, steht es im
+ * Protokoll, samt der Schreibweise, die gemeint sein dürfte. Gehoben wird dabei
+ * nichts — welche von zwei gefaltet gleichen Kennungen gemeint ist, weiß nur
+ * der Mensch, der den Nachweis gesehen hat.
+ */
+function warnFoldOnlyAccountFskKeys() {
+  if (!db) return;
+  for (const key of Object.keys(ACCOUNT_FSK_GRANTS)) {
+    try {
+      const genau = ['al_id_registry', 'al_id_account_anchor'].some((t) => {
+        const r = db.exec(`SELECT 1 FROM ${t} WHERE al_id = ? LIMIT 1`, [key]);
+        return r.length && r[0].values.length;
+      }) || (() => {
+        const r = db.exec(`SELECT 1 FROM al_id_registry WHERE device_id = ? LIMIT 1`, [key]);
+        return r.length && r[0].values.length;
+      })();
+      if (genau) continue;
+      const gefaltet = new Set();
+      for (const t of ['al_id_registry', 'al_id_account_anchor']) {
+        const r = db.exec(`SELECT DISTINCT al_id FROM ${t} WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(key)]);
+        for (const [v] of r.length ? r[0].values : []) gefaltet.add(String(v));
+      }
+      if (gefaltet.size) {
+        console.warn(`[fsk] Hand-Freischaltung „${key}" trifft niemanden in genau dieser Schreibweise — gefaltet gleich: ${[...gefaltet].join(', ')}. Seit 1431g zählt nur die genaue; der Eintrag in MANUAL_ACCOUNT_FSK hebt so nichts.`);
+      }
+    } catch { /* ein Hinweis, kein Riegel — eine kaputte Abfrage hält den Start nicht auf */ }
+  }
 }
 
 /**
@@ -29065,7 +29175,7 @@ const server = createServer(async (req, res) => {
         // sondern eine Rückfrage: „auf diesem Zettel steht keine Nummer, such
         // dir eine aus." Die App braucht dafür das Muster, also gehen Präfix und
         // Länge mit zurück — anders könnte sie nicht zeigen, was einzutippen ist.
-        wish_required: 400, wrong_length: 400, invalid: 400, house: 400, too_long: 400,
+        wish_required: 400, wrong_length: 400, invalid: 400, too_long: 400,
       };
       if (redeemed.error || !redeemed.alId) {
         // Nur FEHLversuche zählen. Ein geglücktes Einlösen belastet das
@@ -29085,7 +29195,14 @@ const server = createServer(async (req, res) => {
         // als Fehlversuch mit, sonst wäre er ein freier Weg zum Durchprobieren.
         const antwort = { error: redeemed.error || 'change_failed' };
         if (redeemed.praefix) {
-          antwort.praefix = redeemed.praefix;
+          // 1431g: Das Präfix steht GANZ in der Zeile (`ST-`, `AL-ST26-`) und
+          // geht so als `lead` hinaus. `praefix` bleibt in der alten Bedeutung
+          // daneben — das Stück, das eine App von vor 1431g zwischen ihr `AL-`
+          // und ihr `-` setzt. Für ein fremdes Präfix zeigt so eine App `AL-ST-`
+          // statt `ST-`; richtig wird es mit ihrem nächsten Update.
+          const lead = String(redeemed.praefix);
+          antwort.lead = lead;
+          antwort.praefix = (lead.startsWith('AL-') ? lead.slice(3) : lead).replace(/-$/, '');
           antwort.kern_min = redeemed.kernMin;
           antwort.kern_max = redeemed.kernMax;
         }
@@ -34462,6 +34579,7 @@ wss.on('connection', (ws, req) => {
 await initDb();
 exportEinordnungAmStart();
 reconcileFskApprovals(); // 366ad: FSK-Freigaben aus der Hand-Liste angleichen
+warnFoldOnlyAccountFskKeys(); // 1431g: Hand-Freischaltung, die nur gefaltet träfe — laut sagen
 backfillSpaceAlIds(); // 1101c: jedes bekannte Haus bekommt seine AL-H-ID, auch der Bestand
 // 1545t: … und jedes Haus mit laufendem Auftritt seine AL-H-ID-ADRESSE. Muss
 // NACH `backfillSpaceAlIds()` stehen: ein Haus ohne Kennung hat auch keine

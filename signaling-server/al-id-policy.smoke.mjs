@@ -102,6 +102,7 @@ import {
   normalizeVoucherAlId, normalizeWishAlId, alIdSwapHit, AL_ID_WISH_MAX_LEN,
   AL_ID_LATIN_ZEICHEN,
   normalizeVoucherPraefix, normalizeOpenVoucherWish, AL_ID_OPEN_STUFEN,
+  AL_ID_MAX_LEN, openVoucherLeadSql,
 } from './al-id-policy.js';
 
 function assertEq(a, e, label) {
@@ -762,7 +763,14 @@ try {
 
     // Form: was geht.
     assertEq(alId(normalizeVoucherAlId('AL-ST26-7')), 'AL-ST26-7', '18 Bindestrich im Kern geht');
-    assertEq(alId(normalizeVoucherAlId('ST26-7')), 'AL-ST26-7', '18 auch ohne das AL- davor');
+    // 1431g: Was hineingeschrieben wird, IST die Kennung — nichts wird davor
+    // gesetzt, nichts abgeschnitten (Aras 1431k).
+    assertEq(alId(normalizeVoucherAlId('ST26-7')), 'ST26-7', '18 ohne AL- davor bleibt es ohne');
+    assertEq(alId(normalizeVoucherAlId('Arego')), 'Arego', '18 ganz ohne Vorsilbe geht');
+    assertEq(alId(normalizeVoucherAlId('A')), 'A', '18 ein einzelnes Zeichen geht');
+    assertEq(alId(normalizeVoucherAlId('AL-2027-ID')), 'AL-2027-ID', '18 AL- mit Jahr geht');
+    assertEq(normalizeVoucherAlId('ST-FUCK').error, 'blocked', '18 die Schimpfwort-Liste greift hinter jeder Vorsilbe');
+    assertEq(normalizeVoucherAlId('FICK').error, 'blocked', '18 und ohne Vorsilbe');
     assertEq(alId(normalizeVoucherAlId('AL-st26-K')), 'AL-st26-K', '18 die Schreibweise bleibt stehen');
     assertEq(alId(normalizeVoucherAlId('AL-A-B-C-D')), 'AL-A-B-C-D', '18 mehrere Bindestriche gehen');
 
@@ -772,22 +780,22 @@ try {
     assertEq(err(normalizeVoucherAlId('AL-ST26--7')), 'invalid', '18 zwei mittendrin → ab');
     assertEq(err(normalizeVoucherAlId('AL-ST 26')), 'invalid', '18 Leerzeichen bleibt unmöglich');
 
-    // Die eine harte Grenze: kein zweiter Haus-Raum. Personen und Häuser ziehen
-    // aus demselben Zähler, und `alIdCore` schneidet genau am `H-` — eine Person
-    // mit `AL-H-…` wäre von einem Haus nicht mehr zu unterscheiden.
-    assertEq(err(normalizeVoucherAlId('AL-H-ST26')), 'house', '18 AL-H-… → eigener Fehler „house"');
-    assertEq(err(normalizeVoucherAlId('al-h-st26')), 'house', '18 auch klein geschrieben');
-    assertEq(err(normalizeVoucherAlId('H-ST26')), 'house', '18 und ohne das AL- davor');
-    // Gegenprobe, damit die Wache nicht zu breit greift: nur `H-` am ANFANG.
+    // 1431g: Personen und Häuser gleich — jede Sorte kann jede Form bekommen;
+    // welche Art dahintersteht, sagt `kind` in der Vergabe, nicht der Name.
+    // Bis 1431g fiel `AL-H-…` hier als „house" durch.
+    assertEq(alId(normalizeVoucherAlId('AL-H-ST26')), 'AL-H-ST26', '18 AL-H-… geht von Hand');
+    assertEq(alId(normalizeVoucherAlId('H-ST26')), 'H-ST26', '18 H-… auch');
     assertEq(alId(normalizeVoucherAlId('AL-H')), 'AL-H', '18 ein blankes H bleibt möglich');
     assertEq(alId(normalizeVoucherAlId('AL-HH-X')), 'AL-HH-X', '18 HH- ist kein H-');
     assertEq(alId(normalizeVoucherAlId('AL-X-H-Y')), 'AL-X-H-Y', '18 H- mittendrin ist harmlos');
 
-    // Die Länge zählt den Kern MIT Bindestrichen — angezeigt wird jedes Zeichen.
-    const langGenau = 'A' + '-A'.repeat((AL_ID_WISH_MAX_LEN - 1) / 2);
-    assertEq(langGenau.length, AL_ID_WISH_MAX_LEN - 1, '18 (Testdaten: ein Kern knapp unter dem Deckel)');
-    assertEq(alId(normalizeVoucherAlId('AL-' + langGenau)), 'AL-' + langGenau, '18 knapp unter dem Deckel geht');
-    assertEq(err(normalizeVoucherAlId('AL-' + langGenau + '-A')), 'too_long', '18 darüber → too_long');
+    // Die Länge zählt die GANZE Kennung MIT Bindestrichen (1431g) — angezeigt
+    // wird jedes Zeichen.
+    const langGenau = 'A' + '-A'.repeat((AL_ID_MAX_LEN - 1) / 2);
+    assertEq(langGenau.length, AL_ID_MAX_LEN, '18 (Testdaten: genau am Deckel)');
+    assertEq(alId(normalizeVoucherAlId(langGenau)), langGenau, '18 genau am Deckel geht');
+    assertEq(err(normalizeVoucherAlId(langGenau + 'A')), 'too_long', '18 darüber → too_long');
+    assertEq(alId(normalizeVoucherAlId('AL-H-' + 'A'.repeat(32))).length, 37, '18 die längste Form von vor 1431g passt');
 
     // Der Wunsch bleibt außen vor.
     assertEq(normalizeWishAlId('AL-MEIN-ID').error, 'invalid', '18 als Wunsch geht der Bindestrich nicht');
@@ -896,15 +904,14 @@ try {
     assertEq(alId(normalizeVoucherAlId(zerlegt)), 'AL-MÜNCHEN', '19 zerlegtes Ü wird zusammengesetzt');
     assertEq(alId(normalizeVoucherAlId(zerlegt)).length, 10, '19 und ist danach ein Zeichen kürzer');
 
-    // ── Kein getarntes Haus. ──────────────────────────────────────────────
+    // ── Das getarnte Haus ist seit 1431g kein Fall mehr. ───────────────────
     //
-    // Die `H-`-Wache muss auf der GEFALTETEN Form fragen, nicht auf der
-    // geschriebenen. `Ħ` faltet zu `H`: `AL-Ħ-PULA` sähe geschrieben harmlos
-    // aus und wäre nach der Faltung dieselbe Nummer wie das Haus `AL-H-PULA`.
-    assertEq(err(normalizeVoucherAlId('AL-Ħ-PULA')), 'house', '19 Ħ- am Anfang → house');
-    assertEq(err(normalizeVoucherAlId('AL-ħ-pula')), 'house', '19 auch klein geschrieben');
-    assertEq(canonAlId('AL-Ħ-PULA'), canonAlId('AL-H-PULA'), '19 (der Grund: dieselbe Nummer)');
-    // Gegenprobe: nur am ANFANG und nur mit dem Bindestrich dahinter.
+    // Bis dahin fiel `AL-Ħ-PULA` durch, weil es gefaltet `AL-H-PULA` ist. Seit
+    // jede Form jeder Sorte gehen darf, gibt es keinen Haus-Raum mehr, in den
+    // man sich tarnen könnte; ob zwei Kennungen gefaltet gleich aussehen, zeigt
+    // das Werkzeug dem, der vergibt (`al-id-hand.mjs`).
+    assertEq(alId(normalizeVoucherAlId('AL-Ħ-BERG')), 'AL-Ħ-BERG', '19 Ħ- am Anfang geht');
+    assertEq(canonAlId('AL-Ħ-PULA'), canonAlId('AL-H-PULA'), '19 (gefaltet dieselbe — das zeigt das Werkzeug)');
     assertEq(alId(normalizeVoucherAlId('AL-ĦX')), 'AL-ĦX', '19 Ħ ohne Bindestrich bleibt möglich');
     assertEq(alId(normalizeVoucherAlId('AL-X-Ħ-Y')), 'AL-X-Ħ-Y', '19 Ħ- mittendrin ist harmlos');
 
@@ -963,24 +970,32 @@ try {
   // ausgesucht, ab jetzt der Käufer. Alles, was ein Gutschein sonst sticht, muss
   // deshalb wieder stehen.
   {
-    const st = (k) => ({ praefix: 'ST26', kernMin: AL_ID_OPEN_STUFEN[k].min, kernMax: AL_ID_OPEN_STUFEN[k].max });
+    // 1431g: Das Präfix steht GANZ in der Zeile, samt Bindestrich.
+    const st = (k) => ({ praefix: 'AL-ST26-', kernMin: AL_ID_OPEN_STUFEN[k].min, kernMax: AL_ID_OPEN_STUFEN[k].max });
     const alId = (r) => r.alId ?? null;
     const err = (r) => r.error ?? null;
 
     // ── Das Präfix ────────────────────────────────────────────────────────
-    assertEq(normalizeVoucherPraefix('ST26').praefix, 'ST26', '20 ST26 geht als Präfix');
-    // Gemessen wird es an dem, was am Ende dabei herauskommt — ein Präfix, mit
-    // dem sich kein Wunsch einlösen ließe, wäre nur ein Stapel wertloser Zettel.
-    assertEq(normalizeVoucherPraefix('H').error, 'house', '20 H wäre ein Haus');
-    assertEq(normalizeVoucherPraefix('h').error, 'house', '20 auch klein geschrieben');
+    // 1431g: Das Präfix ist alles vor der Wahl, jede Vorsilbe oder keine
+    // davor — gespeichert samt Bindestrich am Ende.
+    assertEq(normalizeVoucherPraefix('ST').praefix, 'ST-', '20 ST ergibt ST-');
+    assertEq(normalizeVoucherPraefix('ST-').praefix, 'ST-', '20 ST- auch (ein gespeichertes läuft unverändert durch)');
+    assertEq(normalizeVoucherPraefix('AL-ST26').praefix, 'AL-ST26-', '20 AL-ST26 ergibt AL-ST26-');
+    assertEq(normalizeVoucherPraefix('AL-2027').praefix, 'AL-2027-', '20 Bindestrich im Präfix geht');
+    assertEq(normalizeVoucherPraefix('H').praefix, 'H-', '20 H ist ein Präfix wie jedes andere');
+    // Das blanke Präfix des Zählers nicht — das wäre der Vorrat (AL-1 …).
+    assertEq(normalizeVoucherPraefix('AL').error, 'counter', '20 AL allein → ab');
+    assertEq(normalizeVoucherPraefix('al-').error, 'counter', '20 auch klein und mit Strich');
+    assertEq(normalizeVoucherPraefix('AL-H').error, 'counter', '20 AL-H allein → ab');
     assertEq(normalizeVoucherPraefix('ST 26').error, 'invalid', '20 Leerzeichen → ab');
     assertEq(normalizeVoucherPraefix('\u0410REGO').error, 'invalid', '20 kyrillisch → ab');
     assertEq(normalizeVoucherPraefix('').error, 'invalid', '20 leer → ab');
-    // Ein Präfix ist EIN Stück. `ST26-X` ergäbe `AL-ST26-X-<Wahl>` — möglich,
-    // aber die Länge der Wahl stünde plötzlich an dritter Stelle.
-    assertEq(normalizeVoucherPraefix('ST26-X').error, 'invalid', '20 mit Bindestrich → ab');
+    assertEq(normalizeVoucherPraefix('-').error, 'invalid', '20 nur ein Strich → ab');
+    assertEq(normalizeVoucherPraefix('ST-FUCK').error, 'blocked', '20 Schimpfwort im Präfix → ab');
     // Europäische Zeichen gehen auch im Präfix (1342em gilt hier genauso).
-    assertEq(normalizeVoucherPraefix('Grün').praefix, 'Grün', '20 Zeichen gehen auch im Präfix');
+    assertEq(normalizeVoucherPraefix('Grün').praefix, 'Grün-', '20 Zeichen gehen auch im Präfix');
+    // Ein fremdes Präfix trägt die Wahl ohne AL- davor.
+    assertEq(normalizeOpenVoucherWish('Lisa', { praefix: 'ST-', kernMin: 4, kernMax: 4 }).alId, 'ST-Lisa', '20 ST- und Lisa ergibt ST-Lisa');
 
     // ── Die Länge IST die verkaufte Stufe ─────────────────────────────────
     assertEq(alId(normalizeOpenVoucherWish('7', st('1'))), 'AL-ST26-7', '20 ein Zeichen bei Stufe 1');
@@ -993,6 +1008,20 @@ try {
     assertEq(alId(normalizeOpenVoucherWish('Nordwind', st('5+'))), 'AL-ST26-Nordwind', '20 acht Zeichen bei „ab fünf"');
     assertEq(err(normalizeOpenVoucherWish('Nord', st('5+'))), 'wrong_length', '20 vier bei „ab fünf" → ab');
     assertEq(err(normalizeOpenVoucherWish('A'.repeat(40), st('5+'))), 'too_long', '20 vierzig → too_long');
+    // Das Nachziehen alter Zeilen (vor 1431g: nur das Stück hinter `AL-`) —
+    // gegen eine echte Tabelle, zweimal hintereinander.
+    {
+      const mdb = new Database(':memory:');
+      mdb.exec(`CREATE TABLE al_id_vouchers (code TEXT PRIMARY KEY, al_id TEXT, created_at TEXT, redeemed_at TEXT, praefix TEXT, kern_min INTEGER, kern_max INTEGER)`);
+      const ins = mdb.prepare(`INSERT INTO al_id_vouchers (code, al_id, created_at, praefix) VALUES (?, ?, 'x', ?)`);
+      ins.run('A', null, 'ST26'); ins.run('B', null, 'ST-'); ins.run('C', 'AL-X', null);
+      mdb.exec(openVoucherLeadSql); mdb.exec(openVoucherLeadSql);
+      const lese = (c) => mdb.prepare(`SELECT praefix FROM al_id_vouchers WHERE code = ?`).get(c).praefix;
+      assertEq(lese('A'), 'AL-ST26-', '20 alte Zeile: ST26 wird AL-ST26-, auch nach dem zweiten Lauf');
+      assertEq(lese('B'), 'ST-', '20 neue Zeile bleibt unberührt');
+      assertEq(lese('C'), null, '20 fester Gutschein bleibt ohne Präfix');
+      mdb.close();
+    }
     assertEq(err(normalizeOpenVoucherWish('', st('4'))), 'wrong_length', '20 gar nichts → ab');
     // Gezählt wird die WAHL, nicht der ganze Kern — das Präfix gehört uns.
     assertEq(alId(normalizeOpenVoucherWish('7', st('1'))).length, 'AL-ST26-7'.length, '20 (das Präfix zählt nicht mit)');

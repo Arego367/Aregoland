@@ -97,7 +97,14 @@ console.log("\n── 2) Form der AL-ID (der Wert kommt von außen) ──");
   ok("gültige Personen-Kennung wird genommen", take("AL-XY7Q") === "AL-XY7Q");
   ok("mit Leerraum drumherum wird getrimmt", take("  AL-XY7Q  ") === "AL-XY7Q");
   ok("Freitext ist keine Kennung", take("Onkel Ben") === null);
-  ok("Geräte-Kennung ist keine AL-ID", take("371232d2f46b78a001c0ed10") === null);
+  // 1431g: Was wir von Hand vergeben, trägt jede Vorsilbe oder keine — die
+  // Form allein kann eine Geräte-Kennung darum nicht mehr von einer AL-ID
+  // unterscheiden. Dass keine hineingerät, liegt am Absender: er teilt nur den
+  // Wert, den der Server ihm als AL-ID gegeben hat (unten, 4). Wie beim Namen
+  // daneben sagt der Kontakt damit etwas über SICH.
+  ok("Kennung ohne AL- davor wird genommen (1431g)", take("Arego") === "Arego");
+  ok("fremde Vorsilbe auch", take("ST-Lisa") === "ST-Lisa");
+  ok("über 37 Zeichen → verworfen", take("A".repeat(38)) === null);
   // Ohne Deckel schöbe ein Absender beliebig viel in den Kontakt-Speicher.
   ok("überlange Zeichenkette wird abgewiesen", take("AL-" + "X".repeat(40)) === null);
 }
@@ -145,7 +152,7 @@ console.log("\n── 5) Der Absender gibt seine eigene Kennung mit ──");
 
   // Ein kaputter lokaler Wert wird nicht weitergereicht — sonst trüge ihn der
   // Empfänger als „Kennung" in seiner Liste.
-  localStorage.setItem("aregoland_al_id", "kaputt");
+  localStorage.setItem("aregoland_al_id", "kaputt!");
   ok("unbrauchbarer lokaler Wert wird nicht mitgeschickt", buildMyProfileShare().alId === undefined);
 }
 

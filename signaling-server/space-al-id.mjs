@@ -19,19 +19,32 @@
  * Jahr noch erklärt, warum ausgerechnet dieses Haus eine Nummer mitten im Vorrat
  * trägt.
  *
+ * 1431g: JEDE Form, nicht mehr nur `AL-H-…`. Was hier getippt wird, IST die
+ * Kennung — `Aregoland` ganz ohne Vorsilbe, `ST-Haus`, `AL-H-42`. Aras (1431k):
+ * was wir von Hand vergeben, hält nur die Schimpfwort-Liste auf. Dieselbe Form
+ * wie beim Gutschein (`normalizeVoucherAlId`); „schon vergeben?" wird exakt
+ * gefragt, und was gefaltet danebensteht, zeigt das Skript, bevor es setzt
+ * (`al-id-hand.mjs`).
+ *
  * Aufruf auf dem Server (das Skript liegt im Image, siehe COPY-Liste im Dockerfile):
  *
  *   docker exec aregoland-signaling node space-al-id.mjs set <space_id> AL-H-42 "Stadt Musterstadt, Amtsschreiben lag vor"
+ *   docker exec aregoland-signaling node space-al-id.mjs set <space_id> Aregoland "Unser eigenes Haus, Aras 1431f"
  *   docker exec aregoland-signaling node space-al-id.mjs list
  */
 import { openDb } from './db.js';
 import {
   canonAlId,
   alIdCanonSql,
-  alIdWordBlock,
   alIdEmergencyReserved,
-  AL_ID_WISH_MAX_LEN,
+  normalizeVoucherAlId,
+  AL_ID_MAX_LEN,
 } from './al-id-policy.js';
+import { heldExactly, foldNeighbours, foldNeighboursNotice } from './al-id-hand.mjs';
+
+// Wer eine Kennung trotz eines gefaltet gleichen Nachbarn setzen will, sagt es
+// mit diesem Schalter — dieselbe Schreibweise wie im Gutschein-Skript.
+const TROTZ_AEHNLICH = '--trotz-aehnlich';
 
 const DB_PATH = process.env.DB_PATH || './spaces.db';
 
@@ -59,15 +72,23 @@ const NOTE_MIN_LEN = 10;
 
 function usage() {
   console.log(`Verwendung:
-  node space-al-id.mjs set <space_id> <AL-H-ID> "<Nachweis>"   Adresse an ein Haus geben
-  node space-al-id.mjs list                                    alle von Hand gesetzten anzeigen
+  node space-al-id.mjs set <space_id> <Kennung> "<Nachweis>" [${TROTZ_AEHNLICH}]
+                                       Kennung an ein Haus geben
+  node space-al-id.mjs list            alle von Hand gesetzten anzeigen
 
-Beispiel:
-  node space-al-id.mjs set 7f3a…  AL-H-42  "Stadt Musterstadt, Amtsschreiben lag vor"
+Beispiele:
+  node space-al-id.mjs set 7f3a…  AL-H-42    "Stadt Musterstadt, Amtsschreiben lag vor"
+  node space-al-id.mjs set 7f3a…  Aregoland  "Unser eigenes Haus, Aras 1431f"
 
-Die Schreibweise, die du eintippst, ist die, in der die Adresse angezeigt wird
-(AL-H-Berlin, nicht AL-H-BERLIN). Das Haus muss es schon geben — angelegt wird
-hier keines.`);
+Was du eintippst, IST die Kennung — nichts wird davor gesetzt, nichts
+abgeschnitten, und die Schreibweise bleibt (AL-H-Berlin, nicht AL-H-BERLIN).
+Jede Vorsilbe geht oder keine; Buchstaben, Ziffern, europäische Zeichen,
+dazwischen einzelne Bindestriche, höchstens ${AL_ID_MAX_LEN} Zeichen. Nur die
+Schimpfwort-Liste und die Namen der Notfall-Hilfe halten sie auf.
+
+Sieht die Kennung einer schon vergebenen zum Verwechseln ähnlich (AL-H-I neben
+AL-H-1), sagt das Skript es und setzt nichts — mit ${TROTZ_AEHNLICH} am Ende
+setzt es sie trotzdem. Das Haus muss es schon geben — angelegt wird hier keines.`);
 }
 
 /**
@@ -86,60 +107,27 @@ function hasExemption(db, alId) {
   }
 }
 
-/**
- * Bringt eine getippte Haus-Adresse auf die Form, in der sie gespeichert wird —
- * oder `null`, wenn das keine sein kann.
- *
- * Das Präfix `AL-H-` ist PFLICHT und wird nicht ergänzt: hier wird eine
- * Haus-Adresse gesetzt, und ein vertipptes `AL-42` soll nicht stillschweigend zu
- * `AL-H-42` werden — das sind zwei verschiedene Träger (2.1.14). Die
- * Schreibweise des Kerns bleibt stehen (`AL-H-Berlin`), verglichen wird ohnehin
- * gefaltet.
- *
- * Keine MINDESTLÄNGE: der Vorrat unter fünf Zeichen ist der ganze Zweck dieses
- * Weges. Die Obergrenze ist dieselbe wie beim Wunsch (`AL_ID_WISH_MAX_LEN`) —
- * was darüber liegt, ist ein Vertipper.
- */
-function normalizeSpaceAlId(raw) {
-  const s = String(raw ?? '').trim();
-  const m = /^AL-H-([A-Za-z0-9]+)$/i.exec(s);
-  if (!m) return null;
-  if (m[1].length > AL_ID_WISH_MAX_LEN) return null;
-  return 'AL-H-' + m[1];
-}
 
-/**
- * Hat diese AL-ID schon jemand? Dieselben drei Verzeichnisse wie `isAlIdTaken` im
- * Server, in der vereinheitlichten Form: die Geräte-/Haus-Zeilen, der Konto-Anker
- * und ein noch nicht eingelöster Gutschein (der ist versprochen, der Zettel liegt
- * schon bei jemandem).
- */
-function istVergeben(db, alId) {
-  const canon = canonAlId(alId);
-  for (const [table, extra] of [
-    ['al_id_registry', ''],
-    ['al_id_account_anchor', ''],
-    ['al_id_vouchers', ' AND redeemed_at IS NULL'],
-  ]) {
-    try {
-      const rows = db.exec(
-        `SELECT 1 FROM ${table} WHERE ${alIdCanonSql('al_id')} = ?${extra} LIMIT 1`, [canon]);
-      if (rows.length && rows[0].values.length) return true;
-    } catch {
-      // Eine Tabelle, die es (noch) nicht gibt, ist keine Belegung. Fehlte
-      // dagegen die Datenbank selbst, wäre das oben schon aufgefallen.
-    }
-  }
-  return false;
-}
-
-function set(db, spaceId, rawAlId, rawNote) {
-  const alId = normalizeSpaceAlId(rawAlId);
-  if (!alId) {
-    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche Haus-Adresse.
-Erwartet wird AL-H- und danach nur Buchstaben und Ziffern, höchstens ${AL_ID_WISH_MAX_LEN}.`);
+function set(db, spaceId, rawAlId, rawNote, { trotzAehnlich = false } = {}) {
+  // Die Sperrlisten gelten wie überall. Liste 1 sticht NICHTS — auch wir vergeben
+  // kein Schimpfwort, an niemanden (Aras). Die eine Ausnahme ist ein Freibrief an
+  // genau dieser Nummer (1099c): der Weg, auf dem ein offiziell eingetragener
+  // Name zu seinem Träger kommt. Die Form und die Liste fragt dieselbe Stelle
+  // wie beim Gutschein.
+  const norm = normalizeVoucherAlId(rawAlId, { exempt: (id) => hasExemption(db, id) });
+  if (norm.error === 'blocked') {
+    console.error(`Abgelehnt: „${rawAlId}" steht auf der Schimpfwort-Liste. Diese Kennung wird nie vergeben.
+Ist der Name offiziell eingetragen und nachgewiesen, trägt ihn erst der Freibrief ein:
+  node al-id-exemption.mjs create ${rawAlId} "…"`);
     return 1;
   }
+  if (norm.error) {
+    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche Kennung.
+Erlaubt sind Buchstaben, Ziffern und europäische Zeichen, dazwischen einzelne
+Bindestriche (nicht am Anfang, nicht am Ende), höchstens ${AL_ID_MAX_LEN} Zeichen.`);
+    return 1;
+  }
+  const alId = norm.alId;
   const note = String(rawNote ?? '').trim();
   if (note.length < NOTE_MIN_LEN) {
     console.error(`Abgelehnt: ohne Nachweis-Satz wird keine Adresse gesetzt.
@@ -159,17 +147,6 @@ Server sie beim Start und bei jedem Gründer-Heartbeat an.`);
     return 1;
   }
   const alt = haus[0].values[0][0];
-
-  // Die Sperrlisten gelten wie überall. Liste 1 sticht NICHTS — auch wir vergeben
-  // kein Schimpfwort, an niemanden (Aras). Die eine Ausnahme ist ein Freibrief an
-  // genau dieser Nummer (1099c): der Weg, auf dem ein offiziell eingetragener
-  // Name zu seinem Träger kommt.
-  if (alIdWordBlock(alId) === 'blocked' && !hasExemption(db, alId)) {
-    console.error(`Abgelehnt: „${alId}" steht auf der Schimpfwort-Liste. Diese Adresse wird nie vergeben.
-Ist der Name offiziell eingetragen und nachgewiesen, trägt ihn erst der Freibrief ein:
-  node al-id-exemption.mjs create ${alId} "…"`);
-    return 1;
-  }
   // Die reservierte Liste sticht dieser Weg dagegen sehr wohl — genau dafür ist
   // sie da (nicht frei wählbar, aber von uns vergebbar). NUR die Namen der
   // Notfall-Hilfe nicht: R3 ist von außen bindend und auch für uns nicht im
@@ -181,12 +158,19 @@ Diese Namen bekommt niemand, auch kein nachgewiesener Träger (R3).`);
     return 1;
   }
 
-  if (istVergeben(db, alId)) {
+  if (alt === alId) {
+    console.error(`Nichts zu tun: das Haus trägt ${alt} bereits.`);
+    return 1;
+  }
+  if (heldExactly(db, alId)) {
     console.error(`Abgelehnt: ${alId} gehört schon jemandem.`);
     return 1;
   }
-  if (canonAlId(alt) === canonAlId(alId)) {
-    console.error(`Nichts zu tun: das Haus trägt ${alt} bereits.`);
+  // Nicht sperren, aber zeigen (1431g). Die eigene alte Kennung des Hauses
+  // zählt nicht als Nachbar — sie wird ja gerade abgelegt.
+  const nachbarn = foldNeighbours(db, alId).filter((n) => n !== alt);
+  if (nachbarn.length && !trotzAehnlich) {
+    console.error(foldNeighboursNotice(alId, nachbarn, TROTZ_AEHNLICH));
     return 1;
   }
 
@@ -224,10 +208,12 @@ Diese Namen bekommt niemand, auch kein nachgewiesener Träger (R3).`);
   vorher:  ${alt}
   Grund:   ${note}
 
-Die alte Adresse ist damit tot — sie steht nirgends mehr und wird nie neu vergeben
-(der Zähler läuft nur vorwärts). Sie war eine Anzeige, kein Schlüssel: Einladungen
-laufen über den Kurzcode, das Verzeichnis liefert die Adresse bei jeder Abfrage
-frisch. Der Gründer erfährt die neue bei seinem nächsten Heartbeat.`);
+Die alte Kennung steht damit an keinem Haus mehr. Der Zähler zieht sie nie
+wieder (er läuft nur vorwärts); von Hand ließe sie sich neu vergeben — einen
+Grabstein gibt es nicht (Aras, 1694h). Sie war eine Anzeige, kein Schlüssel:
+Einladungen laufen über den Kurzcode, das Verzeichnis liefert die Kennung bei
+jeder Abfrage frisch. Der Gründer erfährt die neue bei seinem nächsten Heartbeat.
+Eine schon eingeschaltete Webseiten-Adresse aus der alten Kennung bleibt stehen.`);
   return 0;
 }
 
@@ -237,7 +223,7 @@ function list(db) {
     rows = db.exec(
       `SELECT a.al_id, a.note, a.created_at,
               (SELECT COUNT(*) FROM al_id_registry r
-                WHERE r.kind = 'space' AND ${alIdCanonSql('r.al_id')} = ${alIdCanonSql('a.al_id')}) AS traegt
+                WHERE r.kind = 'space' AND r.al_id = a.al_id) AS traegt
          FROM space_al_id_assignments a
         ORDER BY a.created_at DESC`);
   } catch { rows = []; }
@@ -247,7 +233,7 @@ function list(db) {
     return 0;
   }
   const idBreite = Math.max(5, ...werte.map((v) => String(v[0]).length));
-  console.log(`${'AL-H-ID'.padEnd(idBreite)} Stand      Nachweis`);
+  console.log(`${'Kennung'.padEnd(idBreite)} Stand      Nachweis`);
   for (const [alId, note, createdAt, traegt] of werte) {
     // „getauscht" heißt: die Adresse steht nicht mehr an einem Haus — ein
     // Zwangstausch (2.1.19) ist seither darübergelaufen. Der Vermerk bleibt
@@ -276,9 +262,10 @@ Auf dem Server läuft das Skript im Container, der DB_PATH schon gesetzt hat:
   }
   db.run(ASSIGNMENT_DDL);
   if (command === 'set') {
-    const [spaceId, alId, note] = rest;
-    if (!spaceId || !alId) { console.error('Fehlt: <space_id> und <AL-H-ID>. Beispiel: set 7f3a… AL-H-42 "…"'); code = 1; }
-    else code = set(db, spaceId, alId, note);
+    const trotzAehnlich = rest.includes(TROTZ_AEHNLICH);
+    const [spaceId, alId, note] = rest.filter((a) => a !== TROTZ_AEHNLICH);
+    if (!spaceId || !alId) { console.error('Fehlt: <space_id> und <Kennung>. Beispiel: set 7f3a… AL-H-42 "…"'); code = 1; }
+    else code = set(db, spaceId, alId, note, { trotzAehnlich });
   } else if (command === 'list') {
     code = list(db);
   } else {

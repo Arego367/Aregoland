@@ -34,12 +34,10 @@
  */
 import { openDb } from './db.js';
 import {
-  canonAlId,
-  alIdCanonSql,
   alIdEmergencyReserved,
   normalizeVoucherAlId,
-  AL_ID_WISH_MAX_LEN,
 } from './al-id-policy.js';
+import { foldNeighbours } from './al-id-hand.mjs';
 
 const DB_PATH = process.env.DB_PATH || './spaces.db';
 
@@ -62,28 +60,25 @@ const ORDER_DDL = `
 const NOTE_MIN_LEN = 10;
 
 /**
- * Bringt eine getippte AL-ID auf die Form, in der sie gespeichert wird — oder
- * `null`. Die Form kommt aus derselben Quelle wie beim Gutschein und wird hier
- * nicht ein zweites Mal getippt; eine zweite Fassung derselben Regel läuft weg,
- * und zwar still (genau das ist `al-id-exemption.mjs` passiert).
+ * Bringt eine getippte Kennung auf die Form, in der sie gespeichert wird — oder
+ * `{ error }`. Die Form kommt aus derselben Quelle wie beim Gutschein und wird
+ * hier nicht ein zweites Mal getippt; eine zweite Fassung derselben Regel läuft
+ * weg, und zwar still (genau das ist `al-id-exemption.mjs` passiert).
  *
  * `exempt: () => true` schaltet die Wort-Prüfung darin ab: ob die Nummer auf
  * einer Liste steht, ist hier gerade nicht die Frage — der Anlassfall ist eine
- * fremde Marke, die auf keiner steht. Geprüft wird nur, ob es diese AL-ID
+ * fremde Marke, die auf keiner steht. Geprüft wird nur, ob es diese Kennung
  * überhaupt geben kann.
  *
- * Häuser sind hier NICHT dabei: eine Haus-Adresse setzt `space-al-id.mjs`, und
- * ein Haus hat keinen Menschen, der eine Meldung bekäme. Ein `AL-H-…` fällt
- * darum mit einem eigenen Satz durch statt stillschweigend als „unmöglich".
+ * 1431g: Jede Vorsilbe oder keine, in der Schreibweise des Trägers — der Auftrag
+ * wird EXAKT ausgeführt, weil von Hand `AL-I` neben `AL-1` stehen darf.
+ *
+ * Häuser sind hier NICHT dabei: eine Haus-Kennung setzt `space-al-id.mjs`, und
+ * ein Haus hat keinen Menschen, der eine Meldung bekäme. Der Lauf sucht den
+ * Träger ohnehin nur unter Personen (`kind = 'person'`).
  */
 function normalizeOrderAlId(raw) {
-  let s = String(raw ?? '').normalize('NFC').trim();
-  if (!/^AL-/i.test(s)) return { error: 'form' };
-  const kern = s.slice(3);
-  if (!kern) return { error: 'form' };
-  if (kern.length > AL_ID_WISH_MAX_LEN) return { error: 'form' };
-  const geprueft = normalizeVoucherAlId('AL-' + kern, { exempt: () => true });
-  if (geprueft.error === 'house') return { error: 'house' };
+  const geprueft = normalizeVoucherAlId(raw, { exempt: () => true });
   if (geprueft.error) return { error: 'form' };
   return { alId: geprueft.alId };
 }
@@ -125,29 +120,31 @@ try {
 
 function jetzt() { return new Date().toISOString(); }
 
-/** Wer trägt diese Nummer? Nur zur Ausgabe — entschieden wird beim Lauf. */
+/**
+ * Wer trägt diese Nummer? Nur zur Ausgabe — entschieden wird beim Lauf. 1431g:
+ * exakt gezählt, wie der Lauf sucht. Trägt sie niemand genau so, nennt die
+ * Ausgabe, was gefaltet danebensteht — meist ist dann die Schreibweise
+ * vertippt, und der Auftrag liefe ins Leere.
+ */
 function traeger(alId) {
-  const k = canonAlId(alId);
   try {
     const r = db.exec(
-      `SELECT COUNT(*) FROM al_id_registry WHERE ${alIdCanonSql('al_id')} = ? AND kind = 'person'`, [k]);
+      `SELECT COUNT(*) FROM al_id_registry WHERE al_id = ? AND kind = 'person'`, [alId]);
     const n = r.length && r[0].values.length ? r[0].values[0][0] : 0;
-    return n ? `${n} Geräte-Zeile(n) tragen sie` : 'niemand trägt sie gerade';
+    if (n) return `${n} Geräte-Zeile(n) tragen sie`;
+    const nachbarn = foldNeighbours(db, alId);
+    return nachbarn.length
+      ? `niemand trägt GENAU diese Schreibweise — gefaltet gleich steht da: ${nachbarn.join(', ')}. Vertippt? Dann mit cancel zurücknehmen.`
+      : 'niemand trägt sie gerade';
   } catch { return 'Träger unbekannt (Abfrage fehlgeschlagen)'; }
 }
 
 if (befehl === 'order') {
   const [rohId, grund] = rest;
   const norm = normalizeOrderAlId(rohId);
-  if (norm.error === 'house') {
-    console.error(`Abgelehnt: „${rohId}" ist eine HAUS-Adresse.`);
-    console.error('Eine Haus-Adresse setzt `space-al-id.mjs`; hinter einem Haus steht kein Mensch,');
-    console.error('der die Meldung über den Tausch bekäme.');
-    process.exit(1);
-  }
   if (norm.error) {
-    console.error(`Abgelehnt: „${rohId}" ist keine mögliche AL-ID.`);
-    console.error('Erwartet wird sie mit Präfix, z.B. AL-ST26-NIKE oder AL-Pula.');
+    console.error(`Abgelehnt: „${rohId}" ist keine mögliche Kennung.`);
+    console.error('Getippt wird sie so, wie der Träger sie hat, z.B. AL-ST26-NIKE, AL-Pula oder ST-Nike.');
     process.exit(1);
   }
   const alId = norm.alId;
@@ -165,8 +162,7 @@ if (befehl === 'order') {
     console.error(`Der Grund ist das Einzige, was dem Betroffenen den Tausch erklärt — mindestens ${NOTE_MIN_LEN} Zeichen.`);
     process.exit(1);
   }
-  const offen = db.exec(
-    `SELECT done_at FROM al_id_swap_orders WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(alId)]);
+  const offen = db.exec(`SELECT done_at FROM al_id_swap_orders WHERE al_id = ?`, [alId]);
   if (offen.length && offen[0].values.length) {
     const erledigt = offen[0].values[0][0];
     console.error(erledigt
@@ -190,15 +186,14 @@ if (befehl === 'order') {
 if (befehl === 'cancel') {
   const norm = normalizeOrderAlId(rest[0]);
   if (norm.error) { console.error(`Abgelehnt: „${rest[0]}" ist keine mögliche AL-ID.`); process.exit(1); }
-  const r = db.exec(
-    `SELECT done_at FROM al_id_swap_orders WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(norm.alId)]);
+  const r = db.exec(`SELECT done_at FROM al_id_swap_orders WHERE al_id = ?`, [norm.alId]);
   if (!r.length || !r[0].values.length) { console.error(`Kein Auftrag zu „${norm.alId}".`); process.exit(1); }
   if (r[0].values[0][0]) {
     console.error(`Abgelehnt: der Auftrag zu „${norm.alId}" ist schon gelaufen (${r[0].values[0][0]}).`);
     console.error('Zurück geht es nicht — die alte AL-ID steht nirgends mehr (S2).');
     process.exit(1);
   }
-  db.run(`DELETE FROM al_id_swap_orders WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(norm.alId)]);
+  db.run(`DELETE FROM al_id_swap_orders WHERE al_id = ?`, [norm.alId]);
   console.log(`Auftrag zurückgenommen: ${norm.alId}`);
   process.exit(0);
 }

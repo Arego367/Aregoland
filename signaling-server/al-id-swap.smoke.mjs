@@ -27,8 +27,10 @@
 //   6. Ein Notfall-Name wird abgelehnt (R3/G1) — vom Werkzeug UND vom Lauf.
 //   7. Ein FREIBRIEF hält ihn auf, genau wie beim Nachlauf: ein offiziell
 //      eingetragener Name wird nicht weggenommen (S2, ein Tausch ist endgültig).
-//   8. Eine Haus-Adresse wird abgelehnt — dafür gibt es `space-al-id.mjs`, und
-//      hinter einem Haus steht kein Mensch, der die Meldung bekäme.
+//   8. Ein Auftrag trifft EXAKT (1431g): auf die gefaltet gleiche Schreibweise
+//      des Nachbarn (`N0rdlicht` statt `Nordlicht`) nimmt er dem Nachbarn
+//      nichts — seit von Hand `AL-I` neben `AL-1` stehen darf, sind das zwei
+//      Träger. Das Werkzeug sagt beim Anlegen, dass niemand GENAU sie trägt.
 //   9. `cancel` nimmt einen offenen Auftrag folgenlos zurück; nach dem Lauf nicht
 //      mehr. Die erledigte Zeile bleibt stehen — sie ist der Beleg für den Grund.
 //  10. Ein zweiter Start läuft denselben Auftrag NICHT noch einmal.
@@ -195,12 +197,12 @@ try {
   assertTrue(swapTool('order', 'AL-NOTRUF1', 'Markeninhaber hat Rechte nachgewiesen').out.includes('R3'),
     '6 und der Satz nennt den Grund');
 
-  // ── 8) Häuser gehören hier nicht her. ─────────────────────────────────────
-  const haus = swapTool('order', 'AL-H-PULA', 'Markeninhaber hat Rechte nachgewiesen');
-  assertEq(haus.code, 1, '8 eine Haus-Adresse wird abgelehnt');
-  assertTrue(haus.out.includes('space-al-id.mjs'), '8 und der Satz sagt, wo sie hingehört');
+  // ── 8) Ein Auftrag trifft exakt (1431g). ──────────────────────────────────
+  const zwilling = swapTool('order', 'AL-ST26-N0rdlicht', 'Markeninhaber hat Rechte nachgewiesen');
+  assertEq(zwilling.code, 0, '8 ein Auftrag auf die gefaltet gleiche Schreibweise lässt sich anlegen');
+  assertTrue(zwilling.out.includes(NACHBAR), '8 aber das Werkzeug nennt den, der sie gefaltet trägt');
   assertEq(swapTool('order', 'AL--7', 'Markeninhaber hat Rechte nachgewiesen').code, 1,
-    '8 eine unmögliche AL-ID ebenfalls');
+    '8 eine unmögliche Kennung wird abgelehnt');
 
   // ── 9a) `cancel` vor dem Lauf: folgenlos. ─────────────────────────────────
   assertEq(swapTool('order', OHNE, 'Versehen, wird gleich zurückgenommen').code, 0, '9 Auftrag angelegt');

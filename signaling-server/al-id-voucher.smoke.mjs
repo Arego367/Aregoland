@@ -16,14 +16,16 @@
 //      lehnt eine schon vergebene AL-ID ab, lehnt einen zweiten offenen Gutschein
 //      auf dieselbe ID ab; `list` und `remove` tun, was sie sagen.
 //  2b. Der Bindestrich IM Kern (1342dx): `AL-ST26-7` lässt sich anlegen und
-//      einlösen, `AL-H-…` nie (das wäre ein Haus), am Rand und doppelt nie, als
-//      WUNSCH weiterhin nie — und die Schimpfwort-Liste greift über die Naht
-//      hinweg (`AL-FU-CK`), sonst wäre der Bindestrich der Weg an ihr vorbei.
+//      einlösen, am Rand und doppelt nie, als WUNSCH weiterhin nie — und die
+//      Schimpfwort-Liste greift über die Naht hinweg (`AL-FU-CK`), sonst wäre
+//      der Bindestrich der Weg an ihr vorbei. Seit 1431g geht auch `AL-H-…`.
 //  2c. Die europäischen Zeichen (1342em): `AL-ST26-München` lässt sich anlegen
 //      und einlösen — und ist DANACH auch als `AL-ST26-MUNCHEN` vergeben. Das
 //      ist der einzige Ort, an dem JS-Faltung gegen SQL-Faltung über eine echte
 //      Datenbank läuft; weichen sie ab, wird dieselbe AL-ID zweimal vergeben.
-//      Kyrillisch nie, ein getarntes `AL-Ħ-…` nie, `AL-SCHEIß` nie.
+//      Kyrillisch nie, `AL-SCHEIß` nie. Seit 1431g heißt „danach vergeben" für
+//      `AL-ST26-MUNCHEN`: das Skript zeigt die gefaltet gleiche und legt nur
+//      mit `--trotz-aehnlich` an — gefunden über dieselbe SQL-Faltung.
 //  2d. Der OFFENE Gutschein (1342es): einer, der statt einer ID nur ein MUSTER
 //      trägt (Präfix + Kern-Länge) — der Einlösende wählt beim Einlösen. Der
 //      Server fragt zuerst nach der Wahl (`wish_required` samt Muster), misst
@@ -32,6 +34,9 @@
 //      wer sie unterwegs austauscht, bekommt 403. Und das Massen-Anlegen
 //      (`create-offen`) gibt eine Zeile je Code auf die Ausgabe, alles andere
 //      daneben — sonst wäre die Liste nicht hochladbar.
+//  2e. Die freie Vorsilbe (1431g): `Nordlicht`, `ST-Mara`, `AL-1` neben `AL-I`
+//      — angelegt, eingelöst, und die Datenbank hält zwei Schreibweisen, die
+//      gefaltet gleich sind. Ein offener Gutschein mit `ST` ergibt `ST-<Wahl>`.
 //   3. Unbekannter Code → 404, und Unfug-Eingaben sehen genauso aus (wer rät,
 //      erfährt nicht, ob er wenigstens die Form getroffen hat).
 //   4. Erfolg: die Anzeige-Schreibweise bleibt (`AL-Arego`, nicht `AL-AREGO`),
@@ -313,15 +318,13 @@ try {
   assertEq(mitStrich.code, 0, '2b Bindestrich im Kern geht (AL-ST26-7)');
   const CODE_ST26 = codeAus(mitStrich.out);
   assertEq(mitStrich.out.includes('AL-ST26-7'), true, '2b und die Schreibweise steht so in der Ausgabe');
-  // Die EINE harte Grenze: kein zweiter Haus-Raum. Personen und Häuser trennt
-  // allein das `H-`, und `alIdCore` schneidet genau danach — käme eine Person an
-  // `AL-H-…`, wäre sie von einem Haus nicht mehr zu unterscheiden. Klein
-  // geschrieben genauso, denn `alIdCore` schaut ohnehin in Großbuchstaben.
-  assertEq(voucherTool('create', 'AL-H-ST26').code, 1, '2b AL-H-… abgelehnt (das wäre ein Haus)');
-  assertEq(voucherTool('create', 'al-h-st26').code, 1, '2b auch klein geschrieben');
-  assertEq(voucherTool('create', 'H-ST26').code, 1, '2b und auch ohne das AL- davor');
-  assertEq(voucherTool('create', 'AL-H-ST26').out.includes('AL-H-'), true,
-    '2b mit eigenem Satz statt „keine mögliche AL-ID"');
+  // 1431g: Personen und Häuser gleich — `AL-H-…` geht von Hand auch für einen
+  // Menschen (bis dahin fiel es als „wäre ein Haus" durch). Die klein
+  // geschriebene ist gefaltet dieselbe: das Skript zeigt sie und legt nichts an.
+  assertEq(voucherTool('create', 'AL-H-ST26').code, 0, '2b AL-H-… geht von Hand');
+  const kleinH = voucherTool('create', 'al-h-st26');
+  assertEq(kleinH.code, 1, '2b die klein geschriebene legt ohne Zusage nichts an');
+  assertEq(kleinH.out.includes('AL-H-ST26'), true, '2b und nennt die gefaltet gleiche');
   // Form: nie am Rand, nie zwei hintereinander — sonst gäbe es Schreibweisen,
   // die am Telefon niemand auseinanderhält.
   for (const [eingabe, was] of [
@@ -358,6 +361,8 @@ try {
   // Sie ist danach belegt wie jede andere — auch in der anderen Schreibweise
   // (0 wie O, 1 wie I/L), denn gefaltet wird über den Bindestrich hinweg.
   assertEq(voucherTool('create', 'AL-ST26-7').code, 1, '2b danach ist sie vergeben');
+  assertEq(voucherTool('create', 'AL-ST26-7', '--trotz-aehnlich').code, 1,
+    '2b und zwar auch mit Zusage — genau diese Schreibweise gibt es schon');
   assertEq(voucherTool('create', 'AL-5T26-7').code, 0,
     '2b eine andere Nummer bleibt frei (die Faltung verschmilzt nicht alles)');
 
@@ -373,11 +378,11 @@ try {
   // lateinischen nicht zu unterscheiden, `AL-АREGO` sähe aus wie wir.
   assertEq(voucherTool('create', 'AL-\u0410REGO').code, 1, '2c kyrillisches А abgelehnt');
   assertEq(voucherTool('create', 'AL-\u0391REGO').code, 1, '2c griechisches Α abgelehnt');
-  // Kein getarntes Haus: `Ħ` faltet zu `H`, also fragt die Wache auf der
-  // gefalteten Form. Sonst wäre `AL-Ħ-PULA` nach der Faltung dieselbe Nummer wie
-  // das Haus `AL-H-PULA` — und geschrieben sähe sie harmlos aus.
-  assertEq(voucherTool('create', 'AL-Ħ-PULA').code, 1, '2c AL-Ħ-… abgelehnt (das wäre ein Haus)');
-  assertEq(voucherTool('create', 'AL-Ħ-PULA').out.includes('AL-H-'), true, '2c mit dem Haus-Satz');
+  // 1431g: `AL-Ħ-…` ist kein getarntes Haus mehr — einen Haus-Raum gibt es von
+  // Hand nicht. Dass es gefaltet `AL-H-…` ist, zeigt das Skript, sobald eine
+  // solche vergeben ist: `Ħ` faltet in SQL wie in JS zu `H`.
+  assertEq(voucherTool('create', 'AL-Ħ-ST26').code, 1, '2c AL-Ħ-ST26 neben AL-H-ST26: ohne Zusage nichts');
+  assertEq(voucherTool('create', 'AL-Ħ-ST26').out.includes('AL-H-ST26'), true, '2c und der Satz nennt sie');
   // Und die Zeichen sind kein Schlupfloch für Liste 1. Zwei Wege hinein, beide
   // müssen zu: gefaltet (`Ú` ist `U`) und ausgeschrieben (`ß` ist `SS` — gefaltet
   // wäre es nur EIN `S` und liefe an `*SCHEISS*` vorbei).
@@ -404,8 +409,13 @@ try {
   assertEq(mucEingeloest.status, 200, '2c AL-ST26-München eingelöst');
   assertEq(mucEingeloest.json?.al_id, 'AL-ST26-München', '2c und das Zeichen steht in der vergebenen AL-ID');
   assertEq(await whoamiAlId(d), 'AL-ST26-München', '2c /whoami liefert sie zurück');
-  assertEq(voucherTool('create', 'AL-ST26-MUNCHEN').code, 1,
-    '2c danach ist auch AL-ST26-MUNCHEN vergeben (SQL faltet wie JS)');
+  // 1431g: Vergeben ist nur die GENAUE Schreibweise. Die gefaltet gleiche
+  // zeigt das Skript — gefunden über die SQL-Faltung gegen die gespeicherte
+  // Zeile mit dem `ü`; faltete SQL anders als JS, fände es sie nicht.
+  const munchen = voucherTool('create', 'AL-ST26-MUNCHEN');
+  assertEq(munchen.code, 1, '2c AL-ST26-MUNCHEN legt ohne Zusage nichts an');
+  assertEq(munchen.out.includes('AL-ST26-München'), true,
+    '2c und nennt AL-ST26-München als gefaltet gleich (SQL faltet wie JS)');
   // Gegenprobe, damit das nicht heißt „alles ist vergeben": die AUSGESCHRIEBENE
   // Schreibweise ist eine eigene Nummer. Sie trifft in den Listen dasselbe Wort,
   // aber sie ist nicht dieselbe ID — sonst nähme jede Kampagnen-Nummer einer
@@ -423,7 +433,8 @@ try {
   // Der gefährliche Teil ist nicht das Anlegen, sondern das Einlösen: hier wählt
   // zum ersten Mal ein FREMDER die Nummer, und alles, was ein Gutschein sonst
   // sticht, muss dabei stehen bleiben.
-  const offen4 = voucherTool('create-offen', '3', 'ST26', '4');
+  // 1431g: Das Präfix ist alles vor der Wahl — `AL-ST26` ergibt AL-ST26-<Wahl>.
+  const offen4 = voucherTool('create-offen', '3', 'AL-ST26', '4');
   assertEq(offen4.code, 0, '2d drei offene Gutscheine angelegt');
   // Die normale Ausgabe ist die Datei zum Hochladen: NUR Codes, einer je Zeile.
   // Stünde eine Kopfzeile dazwischen, müsste jemand sie von Hand herausnehmen.
@@ -436,10 +447,11 @@ try {
   // Ein Präfix, mit dem sich kein Wunsch einlösen ließe, wäre nur ein Stapel
   // wertloser Zettel — darum wird es beim Anlegen an dem gemessen, was am Ende
   // dabei herauskommt.
-  assertEq(voucherTool('create-offen', '3', 'H', '4').code, 1, '2d Präfix H abgelehnt (wäre ein Haus)');
+  assertEq(voucherTool('create-offen', '3', 'AL', '4').code, 1, '2d das blanke AL abgelehnt (das wäre der Vorrat)');
+  assertEq(voucherTool('create-offen', '3', 'AL-H', '4').code, 1, '2d das blanke AL-H genauso');
   assertEq(voucherTool('create-offen', '3', 'ST 26', '4').code, 1, '2d Präfix mit Leerzeichen abgelehnt');
-  assertEq(voucherTool('create-offen', '3', 'ST26', '9').code, 1, '2d Stufe 9 gibt es nicht');
-  assertEq(voucherTool('create-offen', '0', 'ST26', '4').code, 1, '2d null Stück gibt es nicht');
+  assertEq(voucherTool('create-offen', '3', 'AL-ST26', '9').code, 1, '2d Stufe 9 gibt es nicht');
+  assertEq(voucherTool('create-offen', '0', 'AL-ST26', '4').code, 1, '2d null Stück gibt es nicht');
 
   // ── Einlösen: erst fragt der Server nach der Wahl ────────────────────────
   const EUDI_OFFEN = 'eudi-hash-1342es-offen';
@@ -454,7 +466,8 @@ try {
   const ohneWahl = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(e, CODE_2D));
   assertEq(ohneWahl.status, 400, '2d ohne Wahl → 400');
   assertEq(ohneWahl.json?.error, 'wish_required', '2d und der eigene Grund „wish_required"');
-  assertEq(ohneWahl.json?.praefix, 'ST26', '2d das Präfix kommt mit zurück');
+  assertEq(ohneWahl.json?.lead, 'AL-ST26-', '2d das Präfix kommt ganz mit zurück (1431g)');
+  assertEq(ohneWahl.json?.praefix, 'ST26', '2d und für ältere Apps in der alten Form');
   assertEq(ohneWahl.json?.kern_min, 4, '2d und die Länge');
   assertEq(ohneWahl.json?.kern_max, 4, '2d nach oben wie nach unten');
 
@@ -500,7 +513,7 @@ try {
   // steht exakt da und trifft nur eine AL-ID, die genau dieses Wort IST — mit
   // Präfix davor ist sie das nicht mehr. Ein Schutz-Muster steht breit und
   // trifft überall, auch hinter einem Präfix.
-  const offen5 = voucherTool('create-offen', '4', 'ST26', '5+');
+  const offen5 = voucherTool('create-offen', '4', 'AL-ST26', '5+');
   assertEq(offen5.code, 0, '2d vier offene Gutscheine „ab fünf Zeichen"');
   const codes5 = offen5.nurAusgabe.split('\n').filter((z) => z.trim() !== '').map((z) => z.trim());
   const einloesen = async (identity, code, wish) =>
@@ -554,17 +567,68 @@ try {
   assertEq((await einloesen(h, codes5[2], 'N0rdwind')).json?.error, 'taken',
     '2d und in der gefalteten Schreibweise auch (0 wie O)');
 
+  // ── 2e) Die freie Vorsilbe (1431g). ──────────────────────────────────────
+  //
+  // Aras (1431k/l): was wir von Hand vergeben, trägt jede Vorsilbe oder keine,
+  // und nur die Schimpfwort-Liste hält es auf. Zähler und Wunsch bleiben bei AL-.
+  const ohneAl = voucherTool('create', 'Nordlicht');
+  assertEq(ohneAl.code, 0, '2e ganz ohne Vorsilbe angelegt');
+  assertEq(ohneAl.out.includes('AL-Nordlicht'), false, '2e und es wird kein AL- davorgesetzt');
+  assertEq(voucherTool('create', 'ST-FUCK').code, 1, '2e die Schimpfwort-Liste greift hinter jeder Vorsilbe');
+  // Die Faltung hält die Hand nicht mehr auf: AL-1 und AL-I sind zwei Kennungen.
+  const eins = voucherTool('create', 'AL-1');
+  assertEq(eins.code, 0, '2e AL-1 angelegt (ein einzelnes Zeichen)');
+  const ie = voucherTool('create', 'AL-I');
+  assertEq(ie.code, 1, '2e AL-I neben AL-1: ohne Zusage legt das Skript nichts an');
+  assertEq(/Achtung.*AL-I.*AL-1/s.test(ie.out), true, '2e und sagt, womit es verwechselt werden kann');
+  const ieTrotz = voucherTool('create', 'AL-I', '--trotz-aehnlich');
+  assertEq(ieTrotz.code, 0, '2e mit --trotz-aehnlich legt es an');
+  // Beide Zettel werden wirklich eingelöst, von zwei Konten — der Server fragt
+  // beim festen Gutschein exakt.
+  const einloesenFest = async (eudi, code) => {
+    const who = await makeIdentity();
+    await post('/identity/link', await signIdentityLink(who, eudi, { device_name: 'Handy 2e' }));
+    return { who, r: await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(who, code)) };
+  };
+  const mitI = await einloesenFest('eudi-hash-1431g-i', codeAus(ieTrotz.out));
+  assertEq(mitI.r.json?.al_id, 'AL-I', '2e AL-I eingelöst, obwohl AL-1 versprochen ist');
+  const mitEins = await einloesenFest('eudi-hash-1431g-1', codeAus(eins.out));
+  assertEq(mitEins.r.json?.al_id, 'AL-1', '2e und AL-1 danach auch');
+  const mitNord = await einloesenFest('eudi-hash-1431g-nord', codeAus(ohneAl.out));
+  assertEq(mitNord.r.json?.al_id, 'Nordlicht', '2e Nordlicht eingelöst — ohne AL- davor');
+  assertEq(await whoamiAlId(mitNord.who), 'Nordlicht', '2e /whoami liefert sie so zurück');
+  // Ein offener Gutschein mit fremder Vorsilbe.
+  const offenSt = voucherTool('create-offen', '1', 'ST', '4');
+  assertEq(offenSt.code, 0, '2e offener Gutschein mit Präfix ST angelegt');
+  const stWer = await makeIdentity();
+  await post('/identity/link', await signIdentityLink(stWer, 'eudi-hash-1431g-st', { device_name: 'Handy ST' }));
+  setFsk(stWer.id, 18);
+  const stCode = offenSt.nurAusgabe.trim().split('\n')[0].trim();
+  const stFrage = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(stWer, stCode));
+  assertEq(stFrage.json?.lead, 'ST-', '2e das Muster heißt ST-');
+  assertEq((await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(stWer, stCode, { wish: 'Mara' }))).json?.al_id,
+    'ST-Mara', '2e und die Wahl wird ST-Mara');
+
   assertEq(voucherTool('list').out.includes(CODE_AREGO), true, '2 list zeigt den offenen Gutschein');
   // Und die Datenbank hält es auch dann, wenn jemand am Skript vorbei schreibt:
   // zwei offene Gutscheine auf dieselbe AL-ID wären beide wertlos, weil einlösbar
-  // nur einer ist. Auch die andere Schreibweise fällt darunter (0 wie O).
+  // nur einer ist. 1431g: dieselbe SCHREIBWEISE — die gefaltet gleiche
+  // (`AL-AREG0`) darf von Hand daneben stehen, dafür zeigt das Skript sie.
   let doppeltGing = true;
   try {
     withDb((s) => s.prepare(
       `INSERT INTO al_id_vouchers (code, al_id, created_at, redeemed_at) VALUES (?, ?, ?, NULL)`
-    ).run('DUPPELTDUPPEL', 'AL-AREG0', new Date().toISOString()));
+    ).run('DUPPELTDUPPEL', 'AL-Arego', new Date().toISOString()));
   } catch { doppeltGing = false; }
   assertEq(doppeltGing, false, '2 ein zweiter offener Gutschein auf dieselbe ID prallt an der Datenbank ab');
+  let gefaltetGing = true;
+  try {
+    withDb((s) => s.prepare(
+      `INSERT INTO al_id_vouchers (code, al_id, created_at, redeemed_at) VALUES (?, ?, ?, NULL)`
+    ).run('GEFALTETGLEICH', 'AL-AREG0', new Date().toISOString()));
+  } catch { gefaltetGing = false; }
+  assertEq(gefaltetGing, true, '2 die gefaltet gleiche Schreibweise hält die Datenbank nicht auf (1431g)');
+  withDb((s) => s.prepare(`DELETE FROM al_id_vouchers WHERE code = 'GEFALTETGLEICH'`).run());
   // remove: anlegen, wieder löschen, danach ist der Code nichts mehr wert.
   const wegwerf = voucherTool('create', 'AL-Wegwerf');
   const CODE_WEGWERF = codeAus(wegwerf.out);
@@ -685,10 +749,14 @@ try {
   assertEq(await whoamiAlId(p), FREIBRIEF_ID, '9b und die AL-ID ist genau die eingetragene');
 
   // ── 10) Inzwischen vergeben. ─────────────────────────────────────────────
+  // 1431g: Der feste Gutschein fragt exakt, also steht hier genau seine
+  // Schreibweise. Eine gefaltet gleiche kann nach dem Anlegen gar nicht erst
+  // entstehen: Wunsch und Zähler fragen gefaltet und sehen den offenen Zettel,
+  // und jeder Weg von Hand zeigt sie dem, der vergibt.
   const CODE_BESETZT = codeAus(voucherTool('create', 'AL-Zuspaet').out);
   withDb((s) => s.prepare(
     `INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at) VALUES (?, ?, 'person', 0, ?)`
-  ).run('fremder-besitzer', 'AL-ZUSPAET', new Date().toISOString()));
+  ).run('fremder-besitzer', 'AL-Zuspaet', new Date().toISOString()));
   const zuSpaet = await post('/identity/redeem-al-id-voucher', await signAlIdVoucher(b, CODE_BESETZT));
   assertEq(zuSpaet.status, 409, '10 AL-ID inzwischen vergeben → abgelehnt');
   assertEq(zuSpaet.json?.error, 'taken', '10 mit klarem Grund');

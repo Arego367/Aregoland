@@ -59,6 +59,8 @@
 //     …`): rot bei „2e Verwalterschaft trägt nicht" (Bestands-Teil).
 //   * `applyManualAccountFsk` → AL-ID-Zweig aus (`if (alId && false)`): 3 von 3
 //     Läufen rot, Abbruch bei „9d Hand-Freischaltung über die AL-ID greift".
+//     (Seit 1431g greift 9d nur mit der genauen Schreibweise; die klein
+//     geschriebene hebt nichts und steht im Start-Protokoll.)
 //
 // Lauf: node signaling-server/guardian-confirmed.smoke.mjs
 
@@ -337,20 +339,32 @@ try {
     '9b sein Kind verknüpft sich');
   assertEq((await setFsk(nachtrag, kindB, 6)).status, 403, '9c ohne Freischaltung: kein Stufen-Setzen');
 
-  // Eintrag KLEIN geschrieben — die Liste faltet beide Seiten über `canonAlId`
-  // (Großschreibung, O wie 0, I/L wie 1). Ein Eintrag, der nur bei exakter
-  // Schreibweise trifft, wäre in der Praxis ein Blindgänger: `AL-Arego` steht in
-  // der Code-Liste gemischt, im Register gemischt und wird vorgelesen wie er
-  // klingt.
+  // 1431g: Die Liste trifft nur die GENAUE Schreibweise. Bis dahin faltete sie
+  // (klein, O wie 0, I/L wie 1) — aber seit von Hand `AL-I` neben `AL-1` stehen
+  // darf, erbte gefaltet der eine die geprüfte Stufe des anderen. Damit ein
+  // klein getippter Eintrag kein STILLER Blindgänger wird, sagt der Server es
+  // beim Start (`warnFoldOnlyAccountFskKeys`).
   for (const ws of sockets.splice(0)) { try { ws.close(); } catch {} }
   child.kill('SIGKILL');
   await new Promise((r) => setTimeout(r, 300));
+  childOutput.length = 0;
   startServer({ ...BASE_FSK, [String(alIdVorher).toLowerCase()]: 18 });
   await waitForReady();
   sockets.push(await online(TEST_PORT, nachtrag));
   sockets.push(await online(TEST_PORT, kindB));
+  assertEq((await whoami(nachtrag)).json?.fsk_stufe, 0,
+    '9d ein klein geschriebener Eintrag hebt nichts (nur die genaue Schreibweise zählt)');
+  assertEq(childOutput.some(([, t]) => t.includes('trifft niemanden in genau dieser Schreibweise') && t.includes(alIdVorher)), true,
+    '9d und der Server sagt beim Start, welche gemeint sein dürfte');
+  for (const ws of sockets.splice(0)) { try { ws.close(); } catch {} }
+  child.kill('SIGKILL');
+  await new Promise((r) => setTimeout(r, 300));
+  startServer({ ...BASE_FSK, [String(alIdVorher)]: 18 });
+  await waitForReady();
+  sockets.push(await online(TEST_PORT, nachtrag));
+  sockets.push(await online(TEST_PORT, kindB));
   assertEq((await whoami(nachtrag)).json?.fsk_stufe, 18,
-    '9d Hand-Freischaltung über die AL-ID greift (auch klein geschrieben)');
+    '9d Hand-Freischaltung über die AL-ID greift (genaue Schreibweise)');
   assertEq((await whoami(nachtrag)).json?.al_id, alIdVorher, '9e AL-ID unverändert');
   // Und damit ist er wirklich Verwalter: derselbe Aufruf wie in 9c.
   assertEq((await setFsk(nachtrag, kindB, 6)).status, 200, '9f jetzt setzt er die Stufe');

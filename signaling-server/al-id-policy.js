@@ -1433,12 +1433,16 @@ export function normalizeWishAlId(raw) {
 //
 // Das Muster besteht aus genau zwei Angaben:
 //
-//   * Das PRÄFIX — `ST26` ergibt `AL-ST26-<Wahl>`. Pflicht, kein Weglassen.
-//     Ohne Präfix wäre der offene Gutschein ein Weg in den blanken Vorrat: wer
-//     einen mit Stufe 1 hätte, nähme eine der 33 einstelligen AL-IDs weg, und
-//     genau die will Aras behalten. Wer eine davon verschenken will, legt einen
-//     Gutschein MIT fester Nummer an — das ist der Weg „von Hand", den er für
-//     die teuren Stufen ohnehin gehen wollte.
+//   * Das PRÄFIX — alles, was vor der Wahl steht, samt Bindestrich: `ST-`
+//     ergibt `ST-<Wahl>`, `AL-ST26-` ergibt `AL-ST26-<Wahl>`. Seit 1431g steht
+//     es GANZ in der Zeile; vorher war es nur das Stück hinter einem immer
+//     gesetzten `AL-` (`ST26`), und so eine alte Zeile zieht `initDb` einmal
+//     auf die ganze Form nach (`openVoucherLeadSql`). Pflicht, kein Weglassen:
+//     ohne Präfix — oder mit dem blanken `AL-`/`AL-H-` des Zählers — wäre der
+//     offene Gutschein ein Weg in den blanken Vorrat: wer einen mit Stufe 1
+//     hätte, nähme eine der einstelligen AL-IDs weg, und genau die will Aras
+//     behalten (1431l: „AL-1 für 100.000 €"). Wer eine davon vergeben will,
+//     legt einen Gutschein MIT fester Nummer an.
 //   * Die LÄNGE der Wahl — genau 1, 2, 3, 4 oder „5 und mehr". Das ist die
 //     verkaufte Stufe: Wer die 10-€-Stufe gekauft hat, darf sich kein einzelnes
 //     Zeichen nehmen. Gezählt wird nur, was der Mensch aussucht — das Präfix
@@ -1456,31 +1460,44 @@ export const AL_ID_OPEN_STUFEN = {
 
 /**
  * Prüft das Präfix eines offenen Gutscheins — `{ praefix }` oder `{ error }`.
+ * Zurück kommt es in der Form, in der es gespeichert wird: GANZ, mit dem
+ * Bindestrich am Ende (`ST` und `ST-` ergeben beide `ST-`, `AL-ST26` ergibt
+ * `AL-ST26-`). Ein schon gespeichertes Präfix läuft unverändert hindurch.
  *
  * Geprüft wird nicht die Form für sich, sondern das, was am Ende dabei
- * herauskommt: `AL-<praefix>-A` muss eine mögliche AL-ID sein. So kann hier
- * nichts durchkommen, was der Einlöse-Weg danach ablehnen würde — ein Präfix,
- * mit dem sich kein einziger Wunsch einlösen ließe, wäre tausend wertlose
- * Zettel.
+ * herauskommt: `<praefix>A` muss eine mögliche Kennung sein. So kann hier nichts
+ * durchkommen, was der Einlöse-Weg danach ablehnen würde — ein Präfix, mit dem
+ * sich kein einziger Wunsch einlösen ließe, wäre tausend wertlose Zettel.
  *
- * Damit fällt auch `H` als Präfix von selbst weg (`AL-H-A` wäre ein Haus), und
- * ebenso jedes Zeichen, das in keiner AL-ID stehen darf.
+ * Nicht erlaubt ist das blanke Präfix des Zählers (`AL-`, `AL-H-`): damit wäre
+ * der offene Gutschein ein Weg in den Vorrat, siehe oben.
  */
 export function normalizeVoucherPraefix(raw) {
-  const s = String(raw ?? '').normalize('NFC').trim();
+  let s = String(raw ?? '').normalize('NFC').trim();
+  if (s.endsWith('-')) s = s.slice(0, -1);
   if (!s) return { error: 'invalid' };
-  const probe = normalizeVoucherAlId(`AL-${s}-A`);
+  if (/^AL(-H)?$/.test(foldAlIdLatin(s).toUpperCase())) return { error: 'counter' };
+  const probe = normalizeVoucherAlId(`${s}-A`);
   if (probe.error) return { error: probe.error };
-  // Das Präfix soll ein Stück bleiben, kein Satz aus mehreren. `ST26-X` als
-  // Präfix ergäbe `AL-ST26-X-<Wahl>` — möglich, aber niemand hätte das gemeint,
-  // und die Länge der Wahl stünde plötzlich an dritter Stelle.
-  if (s.includes('-')) return { error: 'invalid' };
-  return { praefix: s };
+  return { praefix: `${s}-` };
 }
 
 /**
+ * Das gespeicherte Präfix eines offenen Gutscheins aus der Zeit VOR 1431g auf
+ * die ganze Form ziehen — als SQL, einmal beim Start (`initDb`) und im
+ * Gutschein-Skript. Eine alte Zeile trägt nur das Stück hinter dem damals immer
+ * gesetzten `AL-` (`ST26`) und endet nie auf `-` (das alte Präfix durfte keinen
+ * Bindestrich tragen); jede neue endet darauf. Genau daran erkennt der Satz sie,
+ * und darum darf er beliebig oft laufen: was schon gezogen ist, fasst er nicht
+ * mehr an. Ohne ihn hieße ein alter Zettel auf einmal `ST26-<Wahl>` statt
+ * `AL-ST26-<Wahl>` — eine andere Kennung als die verkaufte.
+ */
+export const openVoucherLeadSql = `UPDATE al_id_vouchers SET praefix = 'AL-' || praefix || '-'
+   WHERE praefix IS NOT NULL AND praefix <> '' AND substr(praefix, -1) <> '-'`;
+
+/**
  * Die Wahl des Einlösenden gegen das Muster prüfen und daraus die AL-ID bauen —
- * `{ alId }` oder `{ error }` mit `'invalid'`, `'wrong_length'`, `'house'`,
+ * `{ alId }` oder `{ error }` mit `'invalid'`, `'wrong_length'`,
  * `'too_long'` oder `'blocked'`.
  *
  * ── Was hier NICHT sticht, und das ist der Kern ───────────────────────────
@@ -1523,9 +1540,9 @@ export function normalizeOpenVoucherWish(wish, { praefix, kernMin, kernMax, exem
   if (!w) return { error: 'wrong_length' };
   const min = Number.isFinite(kernMin) ? kernMin : 1;
   const max = Number.isFinite(kernMax) ? kernMax : null;
-  // Gezählt wird die WAHL, nicht der ganze Kern — das Präfix gehört uns.
+  // Gezählt wird die WAHL, nicht die ganze Kennung — das Präfix gehört uns.
   if (w.length < min || (max !== null && w.length > max)) return { error: 'wrong_length' };
-  const norm = normalizeVoucherAlId(`AL-${p.praefix}-${w}`, { exempt });
+  const norm = normalizeVoucherAlId(`${p.praefix}${w}`, { exempt });
   if (norm.error) return { error: norm.error };
   if (alIdEmergencyReserved(norm.alId)) return { error: 'blocked' };
   if (alIdWordBlock(norm.alId) && !(exempt && exempt(norm.alId))) return { error: 'blocked' };
@@ -1575,79 +1592,81 @@ export function canonVoucherCode(raw) {
 }
 
 /**
- * Prüft die AL-ID, die ein Gutschein tragen soll, und liefert sie in der Form, in
- * der sie gespeichert wird: `{ alId }` — oder `{ error }` mit `'invalid'`,
- * `'house'`, `'too_long'` oder `'blocked'`.
+ * Prüft eine Kennung, die WIR von Hand vergeben — auf einem Gutschein, als
+ * Haus-Kennung (`space-al-id.mjs`), als Freibrief oder Rücknahme-Auftrag —, und
+ * liefert sie in der Form, in der sie gespeichert wird: `{ alId }` — oder
+ * `{ error }` mit `'invalid'`, `'too_long'` oder `'blocked'`.
  *
- * Anders als beim Wunsch (normalizeWishAlId) bleibt die Groß-/Kleinschreibung des
- * Kerns STEHEN: der Gutschein trägt die Schreibweise mit, in der die ID angezeigt
- * werden soll (`AL-Arego`, nicht `AL-AREGO`). Für „belegt?" und für die
- * Sperrlisten gilt weiter die vereinheitlichte Form — die kümmert die
- * Schreibweise nicht.
+ * ── Was hineingeschrieben wird, IST die Kennung (1431g) ──────────────────
  *
- * Was hier bewusst NICHT geprüft wird, weil der Gutschein genau dafür da ist:
- * keine Mindestlänge (der Vorrat unter fünf Zeichen ist sein Zweck) und keine
- * reservierte Liste (`AREGO` kommt so zu Aras). Die Schimpfwort-Liste dagegen
- * gilt auch hier — nie, an niemanden, auch nicht per Gutschein.
+ * Aras (1431k): „Was wir aber als Gutschein anlegen, soll keine Hinderung
+ * geben, nur die in blockierte Liste." Darum wird hier nichts mehr davor
+ * gesetzt und nichts abgeschnitten: `AL-Arego` bleibt `AL-Arego`, `Arego` bleibt
+ * `Arego`, `ST-Lisa` bleibt `ST-Lisa`, `AL-2027-7` bleibt `AL-2027-7`. Bis
+ * 1431g schnitt diese Stelle ein `AL-` ab und setzte es immer wieder davor — eine
+ * fremde Vorsilbe hätte das nie überlebt.
+ *
+ * Dass eine Kennung ohne `AL-` exklusiv bleibt, hängt NICHT an dieser Funktion,
+ * sondern daran, wer sie rufen darf: nur die Skripte auf dem Server und der
+ * Einlöse-Weg eines Gutscheins, den wir angelegt haben. Der Zähler setzt sein
+ * `AL-`/`AL-H-` selbst, und ein Wunsch (`normalizeWishAlId`) setzt es zwingend
+ * davor — niemand sucht sich eine fremde Vorsilbe selbst aus.
+ *
+ * Personen und Häuser gleich: auch `AL-H-…` für eine Person oder `Aregoland` für
+ * ein Haus geht. Welche Art dahintersteht, sagt `kind` in der Vergabe, nicht der
+ * Name; eindeutig ist eine Kennung als Ganzes (`isAlIdTaken`).
+ *
+ * Die Groß-/Kleinschreibung bleibt STEHEN, anders als beim Wunsch: sie ist die
+ * Schreibweise, in der die Kennung angezeigt wird (`Arego`, nicht `AREGO`).
+ *
+ * Was bewusst NICHT geprüft wird: keine Mindestlänge (ein einzelnes Zeichen
+ * geht), keine reservierte Liste (`AREGO` kommt so zu Aras) und keine Faltung
+ * bei „schon vergeben?" — die fragt der Aufrufer exakt (`isAlIdTaken` mit
+ * `exact`) und zeigt dem Menschen, was gefaltet danebensteht. Die
+ * Schimpfwort-Liste dagegen gilt — nie, an niemanden, auch nicht per Gutschein —
+ * und zwar GEFALTET (`alIdWordBlock`): sonst käme `SUPP0RT` an `SUPPORT` vorbei.
+ * Ihre Muster sind Teilstücke, sie greifen hinter jeder Vorsilbe.
  *
  * Die EINE Ausnahme davon ist der Freibrief (1099c): trägt genau diese Nummer
- * einen, darf sie auch dann per Gutschein vergeben werden, wenn ein Muster
- * trifft — das ist der Weg „von Hand", auf dem ein eingetragener Name zu seinem
- * Träger kommt. Gefragt wird über `exempt`, einen Prüfer, den der Aufrufer
- * mitgibt: der Freibrief steht in der Datenbank (`al_id_exemptions`), und diese
- * Datei bleibt frei von Datenbank-Zugriff — sie ist Inhalt, kein Ablauf. Ohne
- * `exempt` gilt die Liste ungebrochen.
+ * einen, darf sie auch dann vergeben werden, wenn ein Muster trifft — das ist
+ * der Weg „von Hand", auf dem ein eingetragener Name zu seinem Träger kommt.
+ * Gefragt wird über `exempt`, einen Prüfer, den der Aufrufer mitgibt: der
+ * Freibrief steht in der Datenbank (`al_id_exemptions`), und diese Datei bleibt
+ * frei von Datenbank-Zugriff — sie ist Inhalt, kein Ablauf. Ohne `exempt` gilt
+ * die Liste ungebrochen.
  *
- * ── Der Bindestrich IM Kern (1342dx) ──────────────────────────────────────
+ * ── Die Form ──────────────────────────────────────────────────────────────
  *
- * `AL-ST26-7` geht. Nur hier, und nur weil der Gutschein von uns kommt: eine
- * gewünschte AL-ID (`normalizeWishAlId`) lehnt den Bindestrich weiter ab, sonst
- * gäbe sich jeder selbst eine Nummer, die nach Kampagne aussieht.
+ * Stücke aus Buchstaben, Ziffern und europäischen Zeichen (1342em), dazwischen
+ * einzelne Bindestriche (1342dx) — kein Bindestrich am Anfang oder Ende, keine
+ * zwei hintereinander. `AL--7` und `AL-7-` wären Schreibweisen, die am Telefon
+ * niemand auseinanderhält.
  *
- * Was ein Bindestrich NIE darf, und das ist hier die einzige harte Grenze: die
- * AL-ID zu einer `AL-H-…` machen. Personen und Häuser ziehen aus DEMSELBEN
- * Zähler (`al_id_counters`, je eine Zeile pro Art), und das `H-` ist das
- * Einzige, was die beiden Räume trennt — `alIdCore` schneidet genau danach.
- * Käme eine Person an `AL-H-PULA`, wäre sie von einem Haus nicht mehr zu
- * unterscheiden. Ein `H-` am Anfang des Kerns fällt darum durch, egal wie
- * geschrieben: `AL-h-x` sieht für `alIdCore` genauso aus wie `AL-H-X`.
+ * Kyrillisch und Griechisch bleiben draußen, und das ist die harte Grenze: das
+ * kyrillische `А` ist vom lateinischen nicht zu unterscheiden, `АREGO` sähe aus
+ * wie wir. Gefaltet wird auf den Grundbuchstaben (`Ü`→`U`), damit kein Zeichen
+ * an der Liste vorbeiführt, und ausgeschrieben (`Ü`→`UE`) wird zusätzlich
+ * verglichen, damit die Faltung selbst keines aufmacht (`alIdCoreForms`).
  *
- * Der Rest ist Form, damit die Nummer vorlesbar und eindeutig bleibt: kein
- * Bindestrich am Anfang oder Ende, keine zwei hintereinander. `AL--7` und
- * `AL-7-` wären sonst Schreibweisen, die am Telefon niemand auseinanderhält.
- *
- * Die Länge zählt den Kern MIT Bindestrichen. Die Obergrenze ist dafür da, dass
- * die Nummer in Profil, Kontaktliste und QR-Kachel passt — und dort zählt jedes
- * Zeichen, das angezeigt wird.
- *
- * Dass die Schimpfwort-Liste den Bindestrich nicht als Schlupfloch bekommt,
- * steht nicht hier, sondern bei `alIdCoreForms`: gefragt wird gegen die
- * geschriebene Form UND gegen dieselbe ohne Bindestriche, `AL-FU-CK` fällt also.
- *
- * ── Die europäischen Zeichen (1342em) ─────────────────────────────────────
- *
- * `AL-ST26-MÜNCHEN` geht, und aus demselben Grund wie der Bindestrich: nur
- * hier, weil der Gutschein von uns kommt. Ein Wunsch (`normalizeWishAlId`)
- * bleibt bei `[A-Z0-9]` — eine ID, die sich jemand selbst wählt, muss jeder
- * tippen können, auf jeder Tastatur.
- *
- * Erlaubt ist das lateinische Alphabet, wie es in Europa geschrieben wird; was
- * genau, steht bei `AL_ID_LATIN_GROSS`. Kyrillisch und Griechisch bleiben
- * draußen, und das ist die zweite harte Grenze neben `AL-H-`: das kyrillische
- * `А` ist vom lateinischen nicht zu unterscheiden, `AL-АREGO` sähe aus wie wir.
- *
- * Beides — Zeichen und Sperrlisten — greift ineinander: gefaltet wird auf den
- * Grundbuchstaben (`Ü`→`U`), damit kein Zeichen an den Listen vorbeiführt, und
- * ausgeschrieben (`Ü`→`UE`) wird zusätzlich verglichen, damit die Faltung selbst
- * keines aufmacht. Wer eines von beidem wegnimmt, macht ein Loch in Liste 1.
+ * Die Länge zählt die GANZE Kennung, bis {@link AL_ID_MAX_LEN}: sie muss in
+ * Profil, Kontaktliste und QR-Kachel passen, und dort zählt jedes Zeichen, das
+ * angezeigt wird.
  */
-// Was in einem Gutschein-Kern stehen darf: Buchstaben, Ziffern und die
-// europäischen Zeichen (1342em) — dazwischen einzelne Bindestriche, nie am Rand,
-// nie zwei hintereinander. Das eine Muster sagt alles auf einmal. Der
+// Was in einer von Hand vergebenen Kennung stehen darf: Buchstaben, Ziffern und
+// die europäischen Zeichen (1342em) — dazwischen einzelne Bindestriche, nie am
+// Rand, nie zwei hintereinander. Das eine Muster sagt alles auf einmal. Der
 // Zeichensatz kommt aus derselben Tabelle wie die Faltung: was hereindarf, kann
 // damit gar nichts sein, wofür es keine Faltung gibt.
 const AL_ID_VOUCHER_ZEICHEN = `0-9A-Za-z${AL_ID_LATIN_PAARE.map(([ch]) => ch).join('')}`;
 const AL_ID_VOUCHER_FORM = new RegExp(`^[${AL_ID_VOUCHER_ZEICHEN}]+(-[${AL_ID_VOUCHER_ZEICHEN}]+)*$`);
+
+// Die längste Kennung, die es geben kann — die GANZE, samt Vorsilbe. 37 ist die
+// längste Form, die es schon vor 1431g gab (`AL-H-` und 32 Zeichen Kern), und für
+// die sind Profil, Kontaktliste und QR-Kachel gebaut (1100e). Dieselbe Zahl steht
+// in den beiden Form-Prüfungen für fremde Kennungen (`AL_ID_SHAPE` im Client,
+// `sanitizeSupportAlId` im Server) — sie darf dort nie kleiner sein als hier,
+// sonst fiele eine Kennung, die wir vergeben haben, dort STILL durch.
+export const AL_ID_MAX_LEN = 37;
 
 export function normalizeVoucherAlId(raw, { exempt = null } = {}) {
   // Zusammengesetzt geschrieben ist dasselbe Zeichen: `Ü` kann als ein Zeichen
@@ -1655,21 +1674,10 @@ export function normalizeVoucherAlId(raw, { exempt = null } = {}) {
   // gespeichert wird nur die zusammengesetzte Form, denn die SQL-Faltung
   // ersetzt genau dieses eine Zeichen. Läge `AL-MÜNCHEN` zerlegt in der
   // Datenbank, sähe SQL etwas anderes als JS.
-  let s = String(raw ?? '').normalize('NFC').trim();
-  if (/^AL-/i.test(s)) s = s.slice(3);
-  if (!s) return { error: 'invalid' };
-  if (!AL_ID_VOUCHER_FORM.test(s)) return { error: 'invalid' };
-  // Kein zweiter Haus-Raum. Eigener Fehler statt `invalid`, weil das keine
-  // Schlamperei beim Tippen ist, sondern ein Missverständnis darüber, was eine
-  // Personen-AL-ID sein kann — dafür braucht es einen eigenen Satz.
-  //
-  // Gefragt wird auf der GEFALTETEN Form, nicht auf der geschriebenen (1342em).
-  // `Ħ` faltet zu `H`; `AL-Ħ-PULA` sähe geschrieben harmlos aus und wäre nach
-  // der Faltung dieselbe Nummer wie das Haus `AL-H-PULA`. Genau die Verwechslung
-  // soll diese Zeile verhindern, also muss sie dort fragen, wo entschieden wird.
-  if (/^H-/.test(foldAlIdLatin(s).toUpperCase())) return { error: 'house' };
-  if (s.length > AL_ID_WISH_MAX_LEN) return { error: 'too_long' };
-  const alId = 'AL-' + s;
+  const alId = String(raw ?? '').normalize('NFC').trim();
+  if (!alId) return { error: 'invalid' };
+  if (!AL_ID_VOUCHER_FORM.test(alId)) return { error: 'invalid' };
+  if (alId.length > AL_ID_MAX_LEN) return { error: 'too_long' };
   if (alIdWordBlock(alId) === 'blocked' && !(exempt && exempt(alId))) return { error: 'blocked' };
   return { alId };
 }

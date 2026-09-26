@@ -18,15 +18,19 @@
 //      `forced_at` gesetzt) — und zwar OHNE Wort: es wurde nichts weggenommen.
 //      Dass sie beim Heartbeat wirklich ankommt, prüft `al-id-forced-swap`.
 //   4. Abgewiesen wird: eine schon vergebene Adresse, eine aus der
-//      Schimpfwort-Liste, eine unmögliche, eine ohne `AL-H-`-Präfix, ein
-//      unbekanntes Haus, ein fehlender oder zu kurzer Nachweis-Satz und ein Name
-//      der Notfall-Hilfe (R3 — den bekommt niemand, auch kein Nachgewiesener).
+//      Schimpfwort-Liste, eine unmögliche, ein unbekanntes Haus, ein fehlender
+//      oder zu kurzer Nachweis-Satz und ein Name der Notfall-Hilfe (R3 — den
+//      bekommt niemand, auch kein Nachgewiesener).
 //   5. Ein FREIBRIEF (1099c) an genau dieser Adresse hebt die Schimpfwort-Sperre
 //      auf — der Weg, auf dem ein offiziell eingetragener Name zu seinem Träger
 //      kommt. Mit Gegenprobe: ohne ihn bleibt dieselbe Adresse abgewiesen.
 //   6. Die RESERVIERTE Liste sticht dieser Weg dagegen sehr wohl — genau dafür
 //      ist sie da (nicht frei wählbar, aber von uns vergebbar).
 //   7. `list` zeigt die gesetzte Adresse samt Nachweis.
+//   9. Jede Form (1431g): `Aregoland` ganz ohne Vorsilbe lässt sich setzen, und
+//      zwar in der getippten Schreibweise. Eine gefaltet gleiche (`AREG0LAND`)
+//      setzt das Skript nur mit `--trotz-aehnlich` — vorher sagt es, womit sie
+//      verwechselt werden kann.
 //   8. Die ALTE Adresse war kein Schlüssel — wirklich nachgesehen statt zitiert:
 //      `invite_registry` kennt gar keine AL-H-ID-Spalte, und der JOIN, mit dem
 //      `GET /spaces` das Verzeichnis liest, liefert die neue Adresse.
@@ -127,11 +131,11 @@ check(z1?.forced_word === null, '3 und OHNE getroffenes Wort — es wurde nichts
 const abgewiesen = [
   [['set', 'haus-2', 'AL-H-42', NACHWEIS], 'schon vergeben'],
   [['set', 'haus-2', 'AL-H-9FUCK2', NACHWEIS], 'Schimpfwort-Liste'],
-  [['set', 'haus-2', 'AL-H-MEIN-ID', NACHWEIS], 'unmögliche Zeichen'],
-  [['set', 'haus-2', 'AL-H-MÜNCHEN', NACHWEIS], 'Umlaut'],
-  // Bewusst eine FREIE Nummer: mit `AL-42` wäre die Absage doppeldeutig (die
-  // trägt Haus 1 schon), und ein gelockertes Präfix fiele nicht auf.
-  [['set', 'haus-2', 'AL-4711', NACHWEIS], 'ohne AL-H- kein Haus'],
+  // 1431g: Die Form ist die des Gutscheins — Bindestriche einzeln, Zeichen
+  // lateinisch. Was bis dahin am `AL-H-`-Zwang scheiterte (`AL-4711`,
+  // `AL-H-MÜNCHEN`), geht jetzt; siehe 9.
+  [['set', 'haus-2', 'AL-H--X', NACHWEIS], 'zwei Bindestriche hintereinander'],
+  [['set', 'haus-2', 'AL-H-\u0410BC', NACHWEIS], 'kyrillisches А'],
   [['set', 'haus-2', 'AL-H-' + 'X'.repeat(33), NACHWEIS], 'zu lang'],
   [['set', 'gibtesnicht', 'AL-H-43', NACHWEIS], 'unbekanntes Haus'],
   [['set', 'haus-2', 'AL-H-43'], 'kein Nachweis-Satz'],
@@ -142,9 +146,6 @@ for (const [args, warum] of abgewiesen) {
   check(werkzeug(...args).code === 1, `4 abgewiesen: ${warum}`);
 }
 check(hausZeile('haus-2')?.al_id === 'AL-H-10001', '4 und Haus 2 trägt weiter seine alte Adresse');
-// Und die Absage kam wirklich am Präfix, nicht nebenbei: `AL-4711` darf auch
-// nicht still als `AL-H-4711` gelandet sein.
-check(!traegtIrgendwer('AL-H-4711'), '4 ein fehlendes AL-H- wird nicht stillschweigend ergänzt');
 
 // ── 5) Freibrief hebt die Schimpfwort-Sperre auf. ──────────────────────────
 // Erst die Gegenprobe (oben schon: ohne Freibrief abgewiesen), dann mit.
@@ -194,6 +195,28 @@ check(hausZeile('haus-3')?.al_id === 'AL-H-Arego', '6 in der eingetippten Schrei
   check(verz.length && verz[0].values[0][0] === 'AL-H-42',
     `8 das Verzeichnis liefert die NEUE Adresse (${verz.length ? verz[0].values[0][0] : '—'})`);
 }
+
+// ── 9) Jede Form (1431g). ──────────────────────────────────────────────────
+//
+// Aras (1431f): unser Haus heißt `Aregoland`, ganz ohne `AL-`. Nichts wird
+// davorgesetzt, die Schreibweise bleibt, und die reservierte Liste sticht der
+// Weg von Hand wie in 6.
+check(werkzeug('set', 'haus-3', 'Aregoland', 'Unser eigenes Haus, Aras 1431f').code === 0,
+  '9 Aregoland ohne Vorsilbe lässt sich setzen');
+check(hausZeile('haus-3')?.al_id === 'Aregoland', '9 und steht so am Haus');
+check(!traegtIrgendwer('AL-H-Aregoland') && !traegtIrgendwer('AL-Aregoland'), '9 nichts wurde davorgesetzt');
+db.run(`INSERT INTO al_id_registry (device_id, al_id, kind, seq, created_at)
+        VALUES ('haus-4', 'AL-H-10003', 'space', 1048579, ?)`, [NOW]);
+const aehnlich = werkzeug('set', 'haus-4', 'AREG0LAND', NACHWEIS);
+check(aehnlich.code === 1, '9 die gefaltet gleiche setzt es ohne Zusage nicht');
+check(aehnlich.out.includes('Aregoland'), '9 und nennt, womit sie verwechselt werden kann');
+check(hausZeile('haus-4')?.al_id === 'AL-H-10003', '9 Haus 4 trägt bis dahin seine alte');
+check(werkzeug('set', 'haus-4', 'AREG0LAND', NACHWEIS, '--trotz-aehnlich').code === 0,
+  '9 mit --trotz-aehnlich setzt es sie');
+check(hausZeile('haus-4')?.al_id === 'AREG0LAND', '9 und beide stehen nebeneinander');
+check(werkzeug('set', 'haus-4', 'Aregoland', NACHWEIS, '--trotz-aehnlich').code === 1,
+  '9 die genaue Schreibweise eines anderen Hauses bleibt vergeben, auch mit Zusage');
+check(werkzeug('set', 'haus-4', 'ST-Haus-München', NACHWEIS).code === 0, '9 eine fremde Vorsilbe mit Zeichen geht');
 
 // ── 7) `list` zeigt sie. ───────────────────────────────────────────────────
 const liste = werkzeug('list');

@@ -538,7 +538,9 @@ try {
     '12 ein Name der Notfall-Hilfe bekommt keinen Freibrief (R3)');
   assertEq(freibriefTool('create', 'AL-4PISS8', 'noch ein Nachweis').code, 1,
     '12 zweiter Freibrief auf dieselbe AL-ID abgelehnt');
-  assertEq(freibriefTool('create', 'MEIN-ID', 'eingetragene Firma, Registerauszug lag vor').code, 1,
+  // 1431g: jede Vorsilbe geht (`MEIN-ID` wäre jetzt eine Kennung) — unmöglich
+  // bleibt, was keine Form hat.
+  assertEq(freibriefTool('create', 'MEIN ID', 'eingetragene Firma, Registerauszug lag vor').code, 1,
     '12 unmögliche AL-ID abgelehnt');
 
   // 12c (1491i): Das Werkzeug muss GENAU die Nummern treffen können, die es gibt.

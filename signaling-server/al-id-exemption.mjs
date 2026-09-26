@@ -27,12 +27,9 @@
  */
 import { openDb } from './db.js';
 import {
-  canonAlId,
-  alIdCanonSql,
   alIdWordBlock,
   alIdEmergencyReserved,
   normalizeVoucherAlId,
-  AL_ID_WISH_MAX_LEN,
 } from './al-id-policy.js';
 
 const DB_PATH = process.env.DB_PATH || './spaces.db';
@@ -55,61 +52,28 @@ const EXEMPTION_DDL = `
 const NOTE_MIN_LEN = 10;
 
 /**
- * Bringt eine getippte AL-ID auf die Form, in der sie gespeichert wird — oder
- * `null`, wenn das keine AL-ID sein kann.
+ * Bringt eine getippte Kennung auf die Form, in der sie gespeichert wird — oder
+ * `null`, wenn das keine sein kann.
  *
- * Anders als beim Wunsch bleibt die Schreibweise des Kerns stehen (`AL-Pula`,
- * nicht `AL-PULA`): verglichen wird ohnehin gefaltet, und die Zeile soll lesbar
- * bleiben. Das Präfix wird groß geschrieben, weil es keine Wahl ist.
+ * 1431g: Was getippt wird, IST die Kennung — mit jeder Vorsilbe oder keiner,
+ * in der Schreibweise, die der Träger hat. Die Form kommt aus DERSELBEN Quelle
+ * wie beim Gutschein und wird hier nicht ein zweites Mal getippt; genau daran
+ * ist die alte Fassung gescheitert (sie kannte weder den Bindestrich im Kern
+ * noch die europäischen Zeichen — und damit für jede Kampagnen-Nummer gar
+ * keinen Freibrief, obwohl ein Tausch nicht rückholbar ist, S2).
  *
- * Beide Präfixe sind erlaubt: ein Freibrief gilt für Personen wie für Häuser
- * (Aras: „egal wer auch immer"), und `AL-PULA` und `AL-H-PULA` sind zwei
- * verschiedene Träger — jeder braucht seinen eigenen.
+ * Ein Freibrief gilt für Personen wie für Häuser (Aras: „egal wer auch immer"),
+ * und `AL-PULA` und `AL-H-PULA` sind zwei verschiedene Träger — jeder braucht
+ * seinen eigenen.
+ *
+ * `exempt: () => true` schaltet die Schimpfwort-Prüfung darin ab. Das ist kein
+ * Schlupfloch, sondern der Zweck des Werkzeugs: ein Freibrief wird gerade für
+ * eine Nummer eingetragen, auf die ein Muster trifft. Geprüft wird hier nur die
+ * FORM — ob es diese Kennung überhaupt geben kann.
  */
 function normalizeExemptAlId(raw) {
-  let s = String(raw ?? '').normalize('NFC').trim();
-  if (!/^AL-/i.test(s)) return null;
-  s = s.slice(3);
-  if (!s) return null;
-
-  // Haus oder Person? Das entscheidet nicht dieses Skript, sondern die Stelle,
-  // die es ohnehin entscheidet: `normalizeVoucherAlId` meldet `house`, wenn der
-  // GEFALTETE Kern mit `H-` beginnt. Gefaltet gefragt, weil `Ħ` zu `H` wird und
-  // `AL-Ħ-PULA` damit dieselbe Nummer ist wie das Haus `AL-H-PULA` — hier wird
-  // ohnehin gefaltet verglichen (`alIdCanonSql`). Ein eigener Ausdruck an dieser
-  // Stelle wäre die zweite Fassung derselben Regel und liefe irgendwann weg;
-  // genau daran ist die alte Fassung gescheitert.
-  const erst = normalizeVoucherAlId('AL-' + s, { exempt: () => true });
-  const haus = erst.error === 'house';
-  // Das Haus-Zeichen samt Bindestrich abschneiden. Die Faltung ist zeichenweise
-  // (jedes erlaubte Zeichen wird genau eines), die zwei Stellen treffen also im
-  // geschriebenen Bild dieselben wie im gefalteten. Gespeichert wird danach das
-  // schlichte `AL-H-`: die Lookalike-Schreibweise ist dieselbe Nummer, und zwei
-  // Schreibweisen derselben Zeile wären nur eine Falle beim Nachschlagen.
-  const kern = haus ? s.slice(2) : s;
-  if (!kern) return null;
-  if (kern.length > AL_ID_WISH_MAX_LEN) return null;
-
-  // Die Form kommt aus DERSELBEN Quelle wie beim Gutschein und wird hier nicht
-  // ein zweites Mal getippt. Genau daran hing der Fehler: das eigene Muster
-  // stand auf `[A-Za-z0-9]+` und kannte weder den Bindestrich im Kern (seit
-  // 1342dx) noch die europäischen Zeichen (seit 1342em). Damit war für JEDE
-  // Kampagnen-Nummer (`AL-ST26-…` trägt den Bindestrich immer) und für jede
-  // Nummer mit Zeichen (`AL-München`) gar kein Freibrief eintragbar — obwohl
-  // der Server sie anstandslos liest. Ein Tausch ist nicht rückholbar (S2),
-  // und der Freibrief ist der einzige Schutz davor.
-  //
-  // `exempt: () => true` schaltet die Schimpfwort-Prüfung darin ab. Das ist kein
-  // Schlupfloch, sondern der Zweck des Werkzeugs: ein Freibrief wird gerade für
-  // eine Nummer eingetragen, auf die ein Muster trifft. Geprüft wird hier nur
-  // die FORM — ob es diese AL-ID überhaupt geben kann.
-  const geprueft = normalizeVoucherAlId('AL-' + kern, { exempt: () => true });
-  if (geprueft.error) return null;
-
-  // Die Schreibweise des Kerns bleibt stehen (`AL-Pula`, nicht `AL-PULA`):
-  // verglichen wird gefaltet, und die Zeile soll lesbar bleiben. Das Präfix wird
-  // groß geschrieben, weil es keine Wahl ist.
-  return (haus ? 'AL-H-' : 'AL-') + geprueft.alId.slice(3);
+  const geprueft = normalizeVoucherAlId(raw, { exempt: () => true });
+  return geprueft.error ? null : geprueft.alId;
 }
 
 /** Steht dieser AL-ID heute eine der beiden Listen im Weg? Nur zur Ausgabe. */
@@ -129,8 +93,9 @@ function usage() {
 Beispiel:
   node al-id-exemption.mjs create AL-PULA "eingetragene Firma Pula d.o.o., Registerauszug HR lag vor"
 
-Ein Freibrief gilt NUR für die eine genannte AL-ID (AL-PULA und AL-H-PULA sind zwei
-verschiedene) und nur, wenn eine offizielle Eintragung nachgewiesen wurde. Er hält
+Ein Freibrief gilt NUR für die eine genannte Kennung (AL-PULA und AL-H-PULA sind zwei
+verschiedene) und nur, wenn eine offizielle Eintragung nachgewiesen wurde. Getippt
+wird sie so, wie der Träger sie hat — jede Vorsilbe oder keine (ST-PULA, PULA). Er hält
 den Zwangstausch auf und erlaubt die Vergabe per Gutschein — mehr nicht: der Zähler
 geht weiter um die Nummer herum, und frei aussuchen kann sie niemand.`);
 }
@@ -138,7 +103,7 @@ geht weiter um die Nummer herum, und frei aussuchen kann sie niemand.`);
 function create(db, rawAlId, rawNote) {
   const alId = normalizeExemptAlId(rawAlId);
   if (!alId) {
-    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche AL-ID. Erwartet wird sie mit Präfix, z.B. AL-PULA oder AL-H-PULA.`);
+    console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche Kennung, z.B. AL-PULA, AL-H-PULA oder ST-PULA.`);
     return 1;
   }
   const note = String(rawNote ?? '').trim();
@@ -159,10 +124,11 @@ Diesen Namen hebt kein Freibrief auf (R3). Bitte eine andere AL-ID wählen.`);
     return 1;
   }
 
+  // 1431g: Eine Zeile je SCHREIBWEISE — von Hand können `AL-1` und `AL-I` zwei
+  // Träger haben. Wirken tut der Freibrief trotzdem gefaltet (`isAlIdExempt`):
+  // er schützt vor einem Tausch, und dort ist zu breit der sichere Fehler.
   const schon = db.exec(
-    `SELECT al_id, note FROM al_id_exemptions WHERE ${alIdCanonSql('al_id')} = ? LIMIT 1`,
-    [canonAlId(alId)]
-  );
+    `SELECT al_id, note FROM al_id_exemptions WHERE al_id = ? LIMIT 1`, [alId]);
   if (schon.length && schon[0].values.length) {
     const [vorhanden, grund] = schon[0].values[0];
     console.error(`Abgelehnt: ${vorhanden} hat schon einen Freibrief („${grund}").
@@ -205,14 +171,15 @@ function remove(db, rawAlId) {
     console.error(`Abgelehnt: „${rawAlId}" ist keine mögliche AL-ID.`);
     return 1;
   }
-  const rows = db.exec(
-    `SELECT al_id FROM al_id_exemptions WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(alId)]);
+  // Exakt: zurückgenommen wird genau der eine Freibrief, der getippt wurde —
+  // nie der eines gefaltet gleichen Nachbarn.
+  const rows = db.exec(`SELECT al_id FROM al_id_exemptions WHERE al_id = ?`, [alId]);
   if (!rows.length || !rows[0].values.length) {
     console.error(`Abgelehnt: für ${alId} gibt es keinen Freibrief.`);
     return 1;
   }
   const vorhanden = rows[0].values[0][0];
-  db.run(`DELETE FROM al_id_exemptions WHERE ${alIdCanonSql('al_id')} = ?`, [canonAlId(alId)]);
+  db.run(`DELETE FROM al_id_exemptions WHERE al_id = ?`, [alId]);
   // Der Hinweis ist wichtig: ab dem nächsten Server-Start greifen beide Listen
   // wieder, und wenn eine von ihnen trifft, ist die AL-ID beim nächsten Nachlauf
   // weg — ohne Weg zurück (S2).
