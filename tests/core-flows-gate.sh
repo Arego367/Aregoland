@@ -16251,6 +16251,13 @@ PLAYWRIGHT_TESTS=(
   #       hinein; Platz belegt -> nach der letzten Stufe kein `join` mehr, Grund
   #       lesbar, ein Anlass gibt genau einen; `not_a_member` wird nie wiederholt.
   tests/join-voll-nachfassen.spec.ts
+  # 1902d — ein Platz je nachgewiesenem Geraet im Paar-Raum (Card 4.123).
+  #       Zwei Leitungen desselben Geraets: die zweite uebernimmt, die erste
+  #       hoert `replaced`, Anna kommt hinein, keine wachsende Rahmenzahl; zwei
+  #       echte Geraete behalten ihre Raeume; die Fenster-Sperre (Web Locks):
+  #       ein Tab haelt die Leitung, „Hier verwenden" holt sie, kein
+  #       Zurueckstehlen; eine behauptete Kennung ohne Schluessel verdraengt nicht.
+  tests/paar-raum-platz.spec.ts
   # 1951 — die Oberflaeche der Geraetefreigabe beim Kind unter 12. Die Server-
   #       Haelfte haengt im Glob (`child-device-hold.smoke.mjs`), der Sender in
   #       `device-hold-sender.smoke.mjs`; diese Haelfte faellt sonst still: das

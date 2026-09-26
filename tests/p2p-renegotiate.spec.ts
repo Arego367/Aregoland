@@ -313,25 +313,31 @@ test.describe('WebRTC-Wiederaufbau bei lebendem Signaling (680)', () => {
     // kein Event.
     //
     // ZWEI ABWEIS-WEGE, seit der Paar-Raum einen Nachweis verlangt (1378) — und
-    // beide müssen dieselbe Zusage halten:
+    // beide müssen dieselbe Zusage halten. Beide werden an der Tür abgewiesen
+    // (`join_rejected`), OHNE die Leitung zu kappen (sie ist geteilt), und die
+    // abgewiesene Leitung schließt danach selbst — gemessen wird, dass dieses
+    // Schließen bei den Mitgliedern nichts auslöst:
     //
-    //   * OHNE Nachweis wird schon an der Tür abgewiesen (`join_rejected`), und
-    //     zwar OHNE die Leitung zu kappen: sie ist geteilt, ein einzelner
-    //     abgewiesener Raum darf die übrigen nicht mitreißen.
-    //   * MIT Nachweis (der Fall, den der Kopf oben meint: ein zweiter Tab
-    //     DERSELBEN Identität, eigene `selfId`) kommt der Joiner bis an das
-    //     Raum-Limit und bekommt dort weiterhin `1008 Room full`.
+    //   * OHNE Nachweis: `proof_required`.
+    //   * MIT Nachweis eines FREMDEN Geräts: `not_a_member`.
     //
-    // Der zweite Weg ist der eigentliche Rückfall-Schutz dieses Tests — er ist
-    // der einzige, der überhaupt noch bis zur Voll-Prüfung kommt.
+    // Der zweite Tab DERSELBEN Identität, den der Kopf oben meint, lief bis 1902
+    // mit Nachweis in die Voll-Prüfung und bekam `1008 Room full`. Seit 1902d
+    // hat der Paar-Raum einen Platz je nachgewiesenem Gerät: diese Leitung
+    // übernimmt den Platz ihres Geräts, statt abgewiesen zu werden — gemessen
+    // in `tests/paar-raum-platz.spec.ts`. Mit Nachweis erreicht damit niemand
+    // mehr die Voll-Prüfung eines Paar-Raums.
     const { a, b, room } = await establishedPair(browser);
+    const c = await createParticipant(browser, 'Renego C');
 
-    // ── Weg 1: ohne Nachweis — Absage mit Grund, Leitung bleibt stehen. ──────
-    const ohneNachweis = await a.page.evaluate(async (roomId) => {
+    const abweisen = (page: Page, mitNachweis: boolean) => page.evaluate(async ({ roomId, mitNachweis }) => {
+      const { loadIdentity } = await import('/src/app/auth/identity.ts');
+      const { getOwnershipProof } = await import('/src/app/auth/ownership-proof.ts');
+      const proof = mitNachweis ? await getOwnershipProof(loadIdentity()) : null;
       return await new Promise<{ reason: string | null; closed: boolean }>((resolve) => {
         const ws = new WebSocket('/ws-signal'); // Init-Skript-Shim lenkt auf den Test-Server
         let reason: string | null = null;
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, selfId: 'dritter-tab', mux: true }));
+        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, selfId: 'dritter', mux: true, ...(proof ?? {}) }));
         ws.onmessage = (e) => {
           try {
             const m = JSON.parse(String(e.data));
@@ -339,29 +345,21 @@ test.describe('WebRTC-Wiederaufbau bei lebendem Signaling (680)', () => {
           } catch { /* egal */ }
         };
         ws.onclose = () => resolve({ reason, closed: true });
-        setTimeout(() => resolve({ reason, closed: false }), 3_000);
+        // Die Leitung steht nach der Absage noch — dann schließt sie selbst.
+        setTimeout(() => { const offen = ws.readyState === 1; ws.onclose = null; ws.close(); resolve({ reason, closed: !offen }); }, 3_000);
       });
-    }, room);
+    }, { roomId: room, mitNachweis });
+
+    // ── Weg 1: ohne Nachweis. ─────────────────────────────────────────────────
+    const ohneNachweis = await abweisen(a.page, false);
     expect(ohneNachweis.reason).toBe('proof_required');
     expect(ohneNachweis.closed).toBe(false);
 
-    // ── Weg 2: mit Nachweis — bis ans Raum-Limit, dort 1008. ────────────────
-    const rejected = await a.page.evaluate(async (roomId) => {
-      const { loadIdentity } = await import('/src/app/auth/identity.ts');
-      const { getOwnershipProof } = await import('/src/app/auth/ownership-proof.ts');
-      const proof = await getOwnershipProof(loadIdentity());
-      return await new Promise<{ closed: boolean; code: number }>((resolve) => {
-        const ws = new WebSocket('/ws-signal');
-        // Eigene `selfId`: ein zweiter Tab wird NICHT verdrängt (654 ist bewusst
-        // instanz-genau), er läuft also wirklich in die Voll-Prüfung. Ohne `mux`,
-        // damit der Alt-Weg (eine Leitung, ein Raum) mitgemessen bleibt.
-        ws.onopen = () => ws.send(JSON.stringify({ type: 'join', roomId, selfId: 'dritter-tab', ...(proof ?? {}) }));
-        ws.onclose = (e) => resolve({ closed: true, code: e.code });
-        setTimeout(() => resolve({ closed: false, code: 0 }), 5_000);
-      });
-    }, room);
-    expect(rejected.closed).toBe(true);
-    expect(rejected.code).toBe(1008);
+    // ── Weg 2: mit dem Nachweis eines fremden Geräts. ───────────────────────
+    const fremd = await abweisen(c.page, true);
+    expect(fremd.reason).toBe('not_a_member');
+    expect(fremd.closed).toBe(false);
+    await c.ctx.close();
 
     // Beide echten Mitglieder: Verbindung lebt weiter, Anwesenheit bleibt 1.
     await sleep(1_500);
