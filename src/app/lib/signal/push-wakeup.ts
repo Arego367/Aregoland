@@ -262,7 +262,7 @@ export async function sendCallAcceptPush(
 // den FCM-notification-Tag `aregoland-message` (459f) bzw. den Web-Push-Tag zu
 // EINER Benachrichtigung zusammen — also kein Ton-/Vibrations-Spam.
 //
-// 1924: Die 20 s gelten weiter — aber nur INNERHALB eines Fensters. Wer nicht
+// 1924: Die 20 s gelten weiter — aber nur in den ersten fünf Minuten. Wer nicht
 // aufwacht, wird danach seltener angeklopft; siehe {@link WAKE_FIRST_WINDOW_MS}.
 /**
  * 1824i: exportiert, weil ein Aufrufer wissen muss, WANN ein `'gedrosselt'`
@@ -273,39 +273,46 @@ export async function sendCallAcceptPush(
 export const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
 
 /*
- * ── DAS NACHLASSEN (Deckblatt 1924, Form von Aras aus 1845ae) ───────────────
+ * ── DAS NACHLASSEN (Deckblatt 1924, Form von Aras aus 1845ae, umgeformt 1924i) ─
  *
- * WAS ES IST. Ein Absender klopft ein Ziel, das nicht aufwacht, in FENSTERN an
- * statt flach alle 20 s, unbegrenzt lange. Im Fenster gilt der heutige Takt
- * ({@link MESSAGE_WAKEUP_THROTTLE_MS}); nach dem Fenster kommt eine Pause, die
- * jedes Mal doppelt so lang wird, bis sie eine Stunde erreicht — ab dann ein
- * Fenster je Stunde. Die Kurve mit den Startwerten unten:
+ * WAS ES IST. Ein Absender klopft ein Ziel, das nicht aufwacht, nach den ersten
+ * fünf Minuten seltener an statt flach alle 20 s, unbegrenzt lange. Die Kurve
+ * mit den Werten unten:
  *
- *     Fenster 1   0 – 5 min      alle 20 s (genau der Stand vor 1924)
- *     Pause       1 min
- *     Fenster 2   1 min          alle 20 s
- *     Pause       2, 4, 8, 16, 32 min (je nach einem 1-min-Fenster)
- *     danach      60 min Pause, 1 min Fenster — so lange, bis das Ziel lebt
+ *     0 – 5 min      alle 20 s (genau der Stand vor 1924)
+ *     danach         je Weckruf eine Pause: 1, 2, 4 min, dann 5 min — dabei bleibt es
  *
- * Geklopft wird nur, wenn es einen Anlass gibt (eine Sendung) — die Zeiten sind
- * Höchsttakte, keine Zeitgeber. Ein Fenster beginnt mit dem ersten Anlass nach
- * der Pause; fiel ein Anlass IN die Pause, klopft ein einziger Nachschlag zu
- * Beginn des nächsten Fensters (siehe `scheduleCatchUp`). Eine Meldung wartet
- * darum höchstens eine Pause länger als vor 1924 — im schlimmsten Fall 60 min.
+ * Die Pause zählt ab dem LETZTEN GESENDETEN Weckruf, nicht nach einem festen
+ * Raster: ein Anlass, der nach Ablauf der laufenden Pause kommt, klopft sofort.
+ * Seltener Verkehr (etwa stündlich) wartet darum nie. Geklopft wird nur, wenn es
+ * einen Anlass gibt (eine Sendung) — die Zeiten sind Höchsttakte, keine
+ * Zeitgeber. Fällt ein Anlass IN eine Pause, klopft ein einziger Nachschlag, wenn
+ * sie abläuft (`scheduleCatchUp`). Eine Meldung wartet darum höchstens eine
+ * Pause länger als vor 1924 — im schlimmsten Fall 5 min.
  *
- * JEDES LEBENSZEICHEN des Ziels setzt sofort auf Fenster 1 zurück
- * ({@link clearMessageWakeupThrottle}: die Leitung steht, oder das Ziel weckt
- * uns selbst). Wer aus dem Funkloch kommt, wartet also nicht auf eine Pause.
+ * WARUM DIESE ZAHLEN (1924i, nach der Messung 1924h). Die erste Fassung ließ bis
+ * zu 60 min Pause zu, in Fenstern auf einem festen Raster. Gemessen kostete das
+ * bei 95 % der Anlässe bis zu 60 min Wartezeit und sparte bei seltenem Verkehr
+ * fast nichts. Schnell geht vor gespartem Verkehr: mit 5 min Obergrenze ist die
+ * Mehr-Wartezeit auf 5 min begrenzt, und an ein totes Ziel gehen bei dichtem
+ * Verkehr trotzdem rund 300 statt 4321 Weckrufe am Tag.
+ *
+ * JEDES LEBENSZEICHEN des Ziels setzt sofort auf den Anfang zurück
+ * ({@link clearMessageWakeupThrottle}: die Paar-Leitung steht, das Ziel weckt
+ * uns selbst, oder ein Haus-Umschlag von ihm kommt live an). Wer aus dem
+ * Funkloch kommt, wartet also nicht auf eine Pause.
  *
  * WARUM SO SPÄT. 448s hat die 20 s ausdrücklich von 60 s HERUNTERgesetzt: ein
  * kurz geweckter Android-Bildschirm schlief wieder ein, bevor die P2P-Leitung
  * stand, und jede weitere Nachricht blieb ohne Weckruf. Ein Nachlassen, das
- * diesen Fall trifft, holt „kommt nichts an" zurück. Darum ist das ERSTE
- * Fenster fünf Minuten lang (15 Anläufe) statt Aras' einer Minute: kurz wach und
- * wieder eingeschlafen geschieht in Sekunden, nicht in Minuten, und liegt damit
- * vollständig im unveränderten Stand. Lieber zu spät nachlassen. Wer diese
- * Zahlen anfasst, kennt jetzt BEIDE Richtungen: 448s zog nach unten, 1924 zieht
- * nach oben, und nur das erste Fenster schützt 448s.
+ * diesen Fall trifft, holt „kommt nichts an" zurück. Darum bleiben die ersten
+ * fünf Minuten flach (15 Anläufe) statt Aras' einer Minute: kurz wach und wieder
+ * eingeschlafen geschieht in Sekunden, nicht in Minuten. Sendet ein kurz
+ * geweckter Android den Rück-Weckruf nicht, bevor er wieder einschläft, greift
+ * die Kurve dort nach 5 min doch — das ist auf echten Geräten noch nicht
+ * gemessen, und die 5 min Obergrenze ist die bewusst angenommene Schranke
+ * (1924i). Wer diese Zahlen anfasst, kennt jetzt BEIDE Richtungen: 448s zog
+ * nach unten, 1924 zieht nach oben.
  *
  * WAS DER PUSH-DIENST SELBST TUT — nachgelesen im Server-Code, NICHT gefahren
  * (1924c): `/push/wakeup` schickt an FCM eine reine Daten-Nachricht
@@ -317,9 +324,8 @@ export const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
  * ausgeschaltetes Gerät also nichts; es stapelt nur. Web-Push dagegen
  * (`sendWebPush` in `signaling-server/web-push.js`) geht mit `TTL: 60` und ohne
  * `Topic` raus — der Dienst verwirft jeden Weckruf nach einer Minute, dort hilft
- * nur das nächste Fenster. APNs spricht der Server nicht an. Die Kurve bleibt
- * darum konservativ und gilt für beide Wege gleich; schärfer geht es erst mit
- * Messdaten (die Werte stehen deshalb benannt hier und nirgends sonst).
+ * nur der nächste. APNs spricht der Server nicht an. Die Kurve gilt für beide
+ * Wege gleich.
  *
  * WAS ES NICHT IST: KEIN SCHUTZ. Ein Angreifer benutzt unsere App nicht, er
  * spricht den Server direkt an — dort gelten die Grenze je Ziel (1890) und der
@@ -329,75 +335,80 @@ export const MESSAGE_WAKEUP_THROTTLE_MS = 20_000;
  * Ausgenommen ist der Rück-Weckruf `'deliver'` (956): er antwortet auf ein
  * Lebenszeichen, hat seine eigene Obergrenze (`delivery-wake.ts`, 6 Anläufe in
  * 15 min) und ist der Schritt, der die Zustellung erst möglich macht. Für ihn
- * gilt nur der 20-s-Takt.
+ * gilt nur der 20-s-Takt, und er nimmt keinem zurückgehaltenen Anlass seinen
+ * Nachschlag.
  */
 
-/** Länge des ersten Fensters — der unveränderte Stand vor 1924 (siehe oben: 448s). */
+/** Wie lange ab dem ersten Weckruf flach im 20-s-Takt geklopft wird — der Stand vor 1924 (448s). */
 export const WAKE_FIRST_WINDOW_MS = 5 * 60_000;
-/** Länge jedes späteren Fensters (Aras: eine Minute im 20-s-Takt). */
-export const WAKE_WINDOW_MS = 60_000;
-/** Die erste Pause nach dem ersten Fenster. */
+/** Die erste Pause nach den ersten fünf Minuten. */
 export const WAKE_FIRST_PAUSE_MS = 60_000;
 /** Um diesen Faktor wächst jede weitere Pause. */
 export const WAKE_PAUSE_GROWTH = 2;
-/** Die Obergrenze: länger wird keine Pause — ab hier ein Fenster je Stunde. */
-export const WAKE_MAX_PAUSE_MS = 60 * 60_000;
+/** Die Obergrenze: länger wird keine Pause (1924i) — höchstens so viel Mehr-Wartezeit. */
+export const WAKE_MAX_PAUSE_MS = 5 * 60_000;
 
-/** Die Pause nach Fenster `windowNo` (1-basiert). */
-export function wakePauseAfter(windowNo: number): number {
-  return Math.min(WAKE_MAX_PAUSE_MS, WAKE_FIRST_PAUSE_MS * WAKE_PAUSE_GROWTH ** (windowNo - 1));
-}
-
-/** Wie lang Fenster `windowNo` (1-basiert) ist. */
-function wakeWindowLength(windowNo: number): number {
-  return windowNo === 1 ? WAKE_FIRST_WINDOW_MS : WAKE_WINDOW_MS;
+/** Die `pauseNo`-te Pause (1-basiert). */
+export function wakePause(pauseNo: number): number {
+  return Math.min(WAKE_MAX_PAUSE_MS, WAKE_FIRST_PAUSE_MS * WAKE_PAUSE_GROWTH ** (pauseNo - 1));
 }
 
 /**
  * Die laufende Serie an EIN Ziel: vom ersten Weckruf bis zum nächsten
  * Lebenszeichen. Nur im Arbeitsspeicher — ein Neustart der App beginnt wieder
- * bei Fenster 1 (die sichere Richtung).
+ * vorn (die sichere Richtung).
  */
 interface WakeSeries {
   /** Wann der erste Weckruf dieser Serie rausging. */
   firstAt: number;
-  /** Das wievielte Fenster gerade läuft (1-basiert). */
-  windowNo: number;
-  /** Wann dieses Fenster begann. */
-  windowAt: number;
-  /** Wann zuletzt ein Weckruf rausging (0 = in diesem Zustand noch keiner). */
+  /** Wann zuletzt ein Weckruf rausging, der die Kurve bewegt (alle außer `deliver`). */
   lastAt: number;
+  /** Wann zuletzt irgendein Weckruf rausging — dagegen gilt der 20-s-Takt. */
+  lastAnyAt: number;
+  /** Wie viele Weckrufe nach den ersten fünf Minuten rausgingen — je einer beginnt eine Pause. */
+  paused: number;
   /** Wie viele Weckrufe rausgingen. */
   sent: number;
-  /** Wie viele Anlässe in eine Pause fielen und darum nicht klopften. */
+  /** Wie viele Anlässe in eine Pause fielen und darum nicht sofort klopften. */
   held: number;
-  /** Der eine Nachschlag zu Beginn des nächsten Fensters, falls einer ansteht. */
+  /** Der Weck-Typ, den der Nachschlag trägt (`space` nur, wenn nichts anderes wartet). */
+  heldKind: WakeupKind | null;
+  /** Der eine Nachschlag am Ende der Pause, falls einer ansteht. */
   catchUp: ReturnType<typeof setTimeout> | null;
+  /** Was der Nachschlag tut — für ein Lebenszeichen, das ihn vorzieht. */
+  catchUpFire?: () => void;
 }
 
 /** Wo eine Serie gerade steht — für die Zustell-Sonde, nur Zeiten und Zähler. */
 export interface WakeSeriesSnapshot {
-  /** Laufende Nummer des letzten Weckrufs in der Serie. */
+  /** Wie viele Weckrufe bisher rausgingen. */
   sent: number;
   /** In Pausen zurückgehaltene Anlässe. */
   held: number;
   /** Zeit seit dem ersten Weckruf der Serie. */
   sinceFirstMs: number;
-  /** Das laufende bzw. zuletzt gelaufene Fenster. */
-  windowNo: number;
-  /** Liegt der Zeitpunkt in einem Fenster oder in der Pause danach? */
+  /** 0 = in den ersten fünf Minuten; sonst die Nummer der laufenden bzw. letzten Pause. */
+  pauseNo: number;
+  /** Liegt der Zeitpunkt in einer Pause? */
   inPause: boolean;
 }
 
 const wakeSeriesByTarget = new Map<string, WakeSeries>();
 
+/** Bis wann die Serie pausiert (0 = keine Pause, nur der 20-s-Takt). */
+function pausedUntil(s: WakeSeries, now: number): number {
+  if (now - s.firstAt < WAKE_FIRST_WINDOW_MS) return 0;
+  return s.lastAt + wakePause(s.paused + 1);
+}
+
 function seriesSnapshot(s: WakeSeries, now: number): WakeSeriesSnapshot {
+  const inPause = now < pausedUntil(s, now);
   return {
     sent: s.sent,
     held: s.held,
     sinceFirstMs: now - s.firstAt,
-    windowNo: s.windowNo,
-    inPause: now >= s.windowAt + wakeWindowLength(s.windowNo),
+    pauseNo: now - s.firstAt < WAKE_FIRST_WINDOW_MS ? 0 : s.paused + (inPause ? 1 : 0),
+    inPause,
   };
 }
 
@@ -413,7 +424,7 @@ let seriesEndListener: SeriesEndListener | null = null;
 /**
  * Die Zustell-Sonde meldet sich hier an, um das Ende einer Serie zu sehen: nach
  * wie vielen Weckrufen und nach welcher Zeit ein Ziel zurückkam und in welchem
- * Fenster das lag. Ein Rückruf statt Import, weil `diagnostics` hierher
+ * Pause das lag. Ein Rückruf statt Import, weil `diagnostics` hierher
  * importiert (Modul-Zyklus, siehe `noteWakeupSend`).
  */
 export function onWakeSeriesEnd(fn: SeriesEndListener | null): void {
@@ -497,16 +508,25 @@ export function resetSpaceWakeBudgetForTests(): void {
  * wieder offline, weckt die nächste Nachricht es SOFORT, statt ein veraltetes
  * Drossel-Fenster abzuwarten.
  *
- * 1924: Das ist zugleich das LEBENSZEICHEN, das das Nachlassen auf Fenster 1
- * zurücksetzt — die Serie endet hier, ein anstehender Nachschlag entfällt. Jeder
- * Beleg, dass das Ziel wach ist, gehört hierher (Leitung steht, das Ziel weckt
- * uns selbst).
+ * 1924: Das ist zugleich das LEBENSZEICHEN, das das Nachlassen auf den Anfang
+ * zurücksetzt — die Serie endet hier. Jeder Beleg, dass das Ziel wach ist,
+ * gehört hierher: die Paar-Leitung steht, das Ziel weckt uns selbst, ein
+ * Haus-Umschlag von ihm kommt live an (1924i).
+ *
+ * `wakeHeld`: Was eine Pause zurückhielt, klopft JETZT, statt zu entfallen. Für
+ * ein Lebenszeichen ohne Leitung zu uns (der Haus-Umschlag): das Ziel ist wach,
+ * aber nichts zieht die Zustellung an — der Weckruf tut es. Steht die Leitung
+ * oder zieht das Ziel sie selbst hoch, reicht der Flush, und der Nachschlag
+ * entfällt.
  */
-export function clearMessageWakeupThrottle(targetDeviceId: string): void {
+export function clearMessageWakeupThrottle(targetDeviceId: string, opts?: { wakeHeld?: boolean }): void {
   const s = wakeSeriesByTarget.get(targetDeviceId);
   if (!s) return;
   wakeSeriesByTarget.delete(targetDeviceId);
-  if (s.catchUp) clearTimeout(s.catchUp);
+  if (s.catchUp) {
+    clearTimeout(s.catchUp);
+    if (opts?.wakeHeld) s.catchUpFire?.();
+  }
   if (s.sent > 0 && seriesEndListener) {
     try {
       seriesEndListener(targetDeviceId, seriesSnapshot(s, Date.now()));
@@ -631,6 +651,18 @@ export async function sendWakeup(
   publicKeyJwk: JsonWebKey,
   kind: WakeupKind = 'message',
 ): Promise<string> {
+  return wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, kind, false);
+}
+
+/** Der eigentliche Weckruf; `isCatchUp` = der Nachschlag am Ende einer Pause. */
+async function wakeTarget(
+  deviceId: string,
+  signingKey: SigningKey,
+  targetDeviceId: string,
+  publicKeyJwk: JsonWebKey,
+  kind: WakeupKind,
+  isCatchUp: boolean,
+): Promise<string> {
   const now = Date.now();
   // 880: Haus-Kontingent VOR der Ziel-Drossel prüfen — ein am Kontingent
   // abgewiesener Ruf darf den 20-s-Platz des Ziels nicht verbrauchen, sonst
@@ -638,39 +670,58 @@ export async function sendWakeup(
   if (kind === 'space' && spaceWakesInWindow(now) >= SPACE_WAKE_BUDGET) {
     return noteWakeupSend(kind, 'Haus-Kontingent');
   }
-  // 1924: das Nachlassen — Fenster, Pause oder 20-s-Takt (siehe WAKE_FIRST_WINDOW_MS).
+  // 1924: das Nachlassen — Pause oder 20-s-Takt (siehe WAKE_FIRST_WINDOW_MS).
   const running = wakeSeriesByTarget.get(targetDeviceId);
   const series: WakeSeries = running
-    ?? { firstAt: now, windowNo: 1, windowAt: now, lastAt: 0, sent: 0, held: 0, catchUp: null };
-  if (!running) {
-    wakeSeriesByTarget.set(targetDeviceId, series);
-  } else if (kind !== 'deliver' && now >= series.windowAt + wakeWindowLength(series.windowNo)) {
-    const nextAt = series.windowAt + wakeWindowLength(series.windowNo) + wakePauseAfter(series.windowNo);
-    if (now < nextAt) {
-      series.held++;
-      scheduleCatchUp(series, nextAt - now, () =>
-        void sendWakeup(deviceId, signingKey, targetDeviceId, publicKeyJwk, kind));
+    ?? { firstAt: now, lastAt: 0, lastAnyAt: 0, paused: 0, sent: 0, held: 0, heldKind: null, catchUp: null };
+  if (!running) wakeSeriesByTarget.set(targetDeviceId, series);
+  const retry = (at: number) => scheduleCatchUp(series, at - Date.now(), () =>
+    void wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, series.heldKind ?? kind, true));
+  if (kind !== 'deliver') {
+    const until = pausedUntil(series, now);
+    if (now < until) {
+      if (!isCatchUp) series.held++;
+      holdKind(series, kind);
+      retry(Math.max(until, series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
       return noteWakeupSend(kind, 'pausiert');
     }
-    // Die Pause ist um: der erste Anlass danach öffnet das nächste Fenster.
-    series.windowNo++;
-    series.windowAt = now;
   }
-  if (now - series.lastAt < MESSAGE_WAKEUP_THROTTLE_MS) {
+  if (now - series.lastAnyAt < MESSAGE_WAKEUP_THROTTLE_MS) {
+    // Der Nachschlag darf am 20-s-Takt nicht verfallen (ein `deliver` kann ihn
+    // gerade belegt haben) — er wartet die paar Sekunden ab.
+    if (isCatchUp) {
+      holdKind(series, kind);
+      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+    }
     return noteWakeupSend(kind, 'gedrosselt');
   }
-  const prevAt = series.lastAt;
-  series.lastAt = now;
+  const prev = { lastAt: series.lastAt, lastAnyAt: series.lastAnyAt, paused: series.paused,
+    heldKind: series.heldKind };
+  series.lastAnyAt = now;
   series.sent++;
-  if (series.catchUp) { clearTimeout(series.catchUp); series.catchUp = null; }
+  if (kind !== 'deliver') {
+    if (now - series.firstAt >= WAKE_FIRST_WINDOW_MS) series.paused++;
+    series.lastAt = now;
+    // Dieser Ruf deckt, was zurückgehalten war: der Nachschlag entfällt.
+    series.heldKind = null;
+    if (series.catchUp) { clearTimeout(series.catchUp); series.catchUp = null; }
+  }
   // 876v: Ein Ruf, den der Server nicht angenommen hat, zählt nicht — weder für
   // den 20-s-Platz noch als Weckruf der Serie.
   const unsend = () => {
     if (wakeSeriesByTarget.get(targetDeviceId) !== series) return;
-    series.lastAt = prevAt;
+    series.lastAt = prev.lastAt;
+    series.lastAnyAt = prev.lastAnyAt;
+    series.paused = prev.paused;
     series.sent--;
+    // Was dieser Ruf decken sollte, wartet wieder — samt seinem Nachschlag.
+    if (prev.heldKind && kind !== 'deliver') {
+      series.heldKind = prev.heldKind;
+      const t = Date.now();
+      retry(Math.max(pausedUntil(series, t), series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
+    }
     // Kam noch KEIN Ruf an, gab es auch keine Serie: sie beginnt mit dem ersten,
-    // der ankommt — sonst liefen Fenster ab, ohne dass je geklopft wurde.
+    // der ankommt — sonst liefe die Kurve, ohne dass je geklopft wurde.
     if (series.sent === 0) {
       if (series.catchUp) clearTimeout(series.catchUp);
       wakeSeriesByTarget.delete(targetDeviceId);
@@ -724,11 +775,22 @@ export async function sendWakeup(
 }
 
 /**
- * Ein Anlass fiel in die Pause (1924): EIN Nachschlag klopft zu Beginn des
- * nächsten Fensters. Ohne ihn hinge die Meldung am nächsten Anlass, der vielleicht
- * nie kommt — so wartet sie höchstens eine Pause. Mehrere Anlässe in derselben
- * Pause ergeben weiter einen Nachschlag; es gilt der Weck-Typ des letzten.
- * Ein Lebenszeichen oder ein regulärer Weckruf davor nimmt ihn zurück.
+ * Welchen Typ der Nachschlag trägt (1924i): der zuletzt zurückgehaltene — außer
+ * `space`, das nur gilt, wenn nichts anderes wartet. Eine Nachricht verliert
+ * ihren Weckruf so nie an das Haus-Kontingent, weil ein späterer Haus-Anlass
+ * ihren Typ überschrieben hätte.
+ */
+function holdKind(series: WakeSeries, kind: WakeupKind): void {
+  if (kind === 'deliver') return;
+  if (kind !== 'space' || !series.heldKind) series.heldKind = kind;
+}
+
+/**
+ * Ein Anlass fiel in die Pause (1924): EIN Nachschlag klopft, wenn sie abläuft.
+ * Ohne ihn hinge die Meldung am nächsten Anlass, der vielleicht nie kommt — so
+ * wartet sie höchstens eine Pause. Mehrere Anlässe in derselben Pause ergeben
+ * einen Nachschlag (Typ: {@link holdKind}). Ein Lebenszeichen oder ein
+ * regulärer Weckruf davor nimmt ihn zurück; ein `deliver` nicht.
  */
 function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: () => void): void {
   if (series.catchUp) clearTimeout(series.catchUp);
@@ -736,8 +798,9 @@ function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: () => void):
     if (series.catchUp !== timer) return;
     series.catchUp = null;
     fire();
-  }, delayMs);
+  }, Math.max(0, delayMs));
   series.catchUp = timer;
+  series.catchUpFire = fire;
 }
 
 /** Einen nicht angekommenen Haus-Weck-Ruf wieder aus dem Minuten-Fenster nehmen.

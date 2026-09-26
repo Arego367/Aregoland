@@ -2661,17 +2661,21 @@ SMOKE_TESTS=(
   #   "deliver"` commented onto its own line -> '21e the native shell shows no
   #   notification for the wake-back'.
   tests/delivery-wake.smoke.mjs
-  # CHAT — das Nachlassen der Weckrufe (1924). Wer nicht aufwacht, wird in
-  #        Fenstern angeklopft statt flach alle 20 s; das erste Fenster (5 min)
-  #        ist der Stand vor 1924 und haelt den Fall aus 448s (kurz geweckt,
-  #        wieder eingeschlafen). Jedes Lebenszeichen setzt zurueck, ein Anlass
-  #        in der Pause wird zu Beginn des naechsten Fensters nachgeholt.
-  # Proof (1924a, measured 2026-09-26): red when src/app/lib/signal/push-wakeup.ts
+  # CHAT — das Nachlassen der Weckrufe (1924, umgeformt 1924i). Wer nicht
+  #        aufwacht, wird nach 5 flachen Minuten (20 s, der Stand vor 1924 —
+  #        haelt 448s) seltener angeklopft: Pausen 1, 2, 4, dann 5 min, gezaehlt
+  #        ab dem letzten Weckruf. Jedes Lebenszeichen setzt zurueck, ein Anlass
+  #        in der Pause wird nachgeholt, eine wartende Nachricht schlaegt einen
+  #        Haus-Ruf.
+  # Proof (1924i, measured 2026-09-26): red when src/app/lib/signal/push-wakeup.ts
   #   `WAKE_FIRST_WINDOW_MS = 5 * 60_000` -> `60_000` -> '1b the first five
-  #   minutes knock every 20 s'; `Math.min(WAKE_MAX_PAUSE_MS, …)` dropped ->
-  #   '4b no pause is longer than one hour'; `kind !== 'deliver' &&` dropped ->
-  #   '6a the wake-back deliver goes out in a pause'; the `scheduleCatchUp(…)`
-  #   call disabled -> '3a an occasion in a pause is caught up'.
+  #   minutes knock every 20 s'; `WAKE_MAX_PAUSE_MS = 5 * 60_000` -> `60 *
+  #   60_000` -> '4b no occasion waits longer than 5 min'; holdKind's `if (kind
+  #   !== 'space' || !series.heldKind)` -> `if (true)` -> '3b a held message
+  #   beats a later house occasion'; the pause check's `if (kind !==
+  #   'deliver')` -> `if (true)` -> '6a the wake-back deliver goes out in a
+  #   pause'; `if (opts?.wakeHeld) s.catchUpFire?.();` removed -> '3e a sign of
+  #   life without a line sends what was held'.
   tests/wake-backoff.smoke.mjs
   # CHAT — die Akku-Ausnahme (956). Legt Android die App schlafen, geht eine
   #        wartende Nachricht nicht raus; die App fragt darum EINMAL, ob sie

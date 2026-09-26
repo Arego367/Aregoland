@@ -490,7 +490,7 @@ export function wakeResultText(result: string): string {
     case "gedrosselt":
       return "nicht gesendet: gedrosselt, kurz davor ging schon ein Weckruf an dieses Gerät";
     case "pausiert":
-      return `${T.paused} — dieses Gerät wacht seit einer Weile nicht auf, ein Nachschlag klopft zu Beginn des nächsten Fensters`;
+      return `${T.paused} — dieses Gerät wacht seit einer Weile nicht auf, ein Nachschlag klopft wenn die Pause abläuft`;
     case "Haus-Kontingent":
       return "nicht gesendet: das Weck-Kontingent für Häuser ist aufgebraucht";
     case "Netzfehler":
@@ -503,17 +503,18 @@ export function wakeResultText(result: string): string {
 /**
  * Wo in der Serie an ein Ziel ein Zeitpunkt liegt (1924) — nur Zähler und
  * Zeiten: wie viele Weckrufe bisher rausgingen, wie viele Anlässe eine Pause zurückhielt, wie
- * lange seit dem ersten, und ob das in einem Fenster oder in der Pause danach war.
+ * lange seit dem ersten, und ob das in den ersten fünf Minuten, in einer Pause
+ * oder nach ihr lag.
  */
 export function wakeSeriesText(s: WakeSeriesSnapshot): string {
-  const where = s.inPause ? `in der Pause nach Fenster ${s.windowNo}` : `in Fenster ${s.windowNo}`;
+  const where = s.pauseNo === 0 ? "in den ersten fünf Minuten" : s.inPause ? `in Pause ${s.pauseNo}` : `nach Pause ${s.pauseNo}`;
   return `${s.sent} Weckrufe gesendet · ${s.held} in Pausen zurückgehalten · ${fmtMs(s.sinceFirstMs)} seit dem ersten · ${where}`;
 }
 
 /*
  * Das Ende einer Serie: das Ziel hat ein Lebenszeichen gegeben. Daraus liest
  * die Messung (1924c), nach wie vielen Weckrufen und nach welcher Zeit ein Ziel
- * zurückkam und in welchem Fenster der Kurve das lag. Standardmäßig aus wie
+ * zurückkam und in welcher Pause der Kurve das lag. Standardmäßig aus wie
  * jede Zeile hier (`logDiag` fragt den Schalter); die Kennung steht nur als
  * `device=`, das die Redigierung herausnimmt.
  */

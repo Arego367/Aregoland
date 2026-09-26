@@ -1,31 +1,36 @@
-// The easing of wake-up calls to a target that does not wake up (cover 1924).
+// The easing of wake-up calls to a target that does not wake up (cover 1924,
+// reshaped in 1924i after the measurement 1924h).
 //
 // Before 1924 a sender knocked the same target flat every 20 s, for as long as
-// there was something to send — also a phone that has been off for days. Now it
-// knocks in WINDOWS (the old 20 s pace inside), with pauses that double up to an
-// hour. The shape is held here, because each part of it protects something:
+// there was something to send — also a phone that has been off for days. Now,
+// after five flat minutes, every sent call starts a pause (1, 2, 4, then 5 min),
+// counted from the LAST SENT call. The shape is held here, because each part of
+// it protects something:
 //
-//   • The FIRST window is the old state unchanged: every 20 s for 5 minutes.
-//     448s pulled the pace DOWN from 60 s because a briefly woken Android screen
-//     fell asleep again before the line stood; that case lies wholly inside it.
-//   • After the first window: pause, window, longer pause … capped at one hour —
-//     a dead device is knocked three times an hour, not 180 times.
-//   • Every sign of life (`clearMessageWakeupThrottle`) resets to window 1 at once.
-//   • An occasion that falls into a pause is not lost: one catch-up knocks at the
-//     start of the next window, and a sign of life takes it back.
-//   • The wake-back `deliver` (956) ignores the pause (it has its own cap).
+//   • The first five minutes are the old state unchanged: every 20 s. 448s pulled
+//     the pace DOWN from 60 s because a briefly woken Android screen fell asleep
+//     again before the line stood.
+//   • No pause is longer than 5 min — at most 5 min more wait than before 1924.
+//   • A pause counts from the last sent call: sparse traffic never waits.
+//   • An occasion in a pause is caught up when it ends; a held message beats a
+//     later house occasion, so it never loses its wake to the house quota (1924h a).
+//   • Every sign of life resets at once; a sign of life without a line to us
+//     (a house envelope) sends what a pause held back, right away (1924h b).
+//   • The wake-back `deliver` (956) ignores pauses and takes no catch-up back.
 //   • A call the server did not take counts for nothing (876v).
 //   • The delivery probe sees where a series stood and when it ended.
 //
 // Counter-checks (each turns this red):
 //   push-wakeup.ts `WAKE_FIRST_WINDOW_MS = 5 * 60_000` → `60_000`
 //     -> '1b the first five minutes knock every 20 s, as before 1924'
-//   `Math.min(WAKE_MAX_PAUSE_MS, …)` → just the product
-//     -> '4b no pause is longer than one hour'
-//   the `kind !== 'deliver' &&` in sendWakeup removed
+//   `WAKE_MAX_PAUSE_MS = 5 * 60_000` → `60 * 60_000`
+//     -> '4b no occasion waits longer than 5 min for its wake'
+//   in holdKind `if (kind !== 'space' || !series.heldKind)` → `if (true)`
+//     -> '3b a held message beats a later house occasion …'
+//   the `if (kind !== 'deliver') {` around the pause check → `if (true) {`
 //     -> '6a the wake-back deliver goes out in a pause'
-//   `scheduleCatchUp(…)` call in sendWakeup commented out
-//     -> '3a an occasion in a pause is caught up at the start of the next window'
+//   `if (opts?.wakeHeld) s.catchUpFire?.();` removed
+//     -> '3e a sign of life without a line sends what was held, at once'
 //
 // Runs as:  npx tsx tests/wake-backoff.smoke.mjs
 
@@ -51,7 +56,8 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEv
 const W = await import("../src/app/lib/signal/push-wakeup.ts");
 const {
   sendWakeup, clearMessageWakeupThrottle, resetWakeSeriesForTests, wakeSeriesOf, onWakeSeriesEnd,
-  MESSAGE_WAKEUP_THROTTLE_MS, WAKE_FIRST_WINDOW_MS, WAKE_WINDOW_MS, WAKE_MAX_PAUSE_MS, wakePauseAfter,
+  MESSAGE_WAKEUP_THROTTLE_MS, WAKE_FIRST_WINDOW_MS, WAKE_MAX_PAUSE_MS, wakePause,
+  resetSpaceWakeBudgetForTests,
 } = W;
 
 let failed = 0;
@@ -98,7 +104,11 @@ const ME = "me000000";
 const wake = (target, kind = "message") => sendWakeup(ME, key, target, jwk, kind);
 
 const S = 1000, MIN = 60 * S, H = 60 * MIN;
-function reset() { resetWakeSeriesForTests(); timers = []; sent.length = 0; status = 200; }
+function reset() { resetWakeSeriesForTests(); resetSpaceWakeBudgetForTests(); timers = []; sent.length = 0; status = 200; }
+/** Knock `target` every 20 s through the first five minutes (last call at 4:40). */
+async function dense(target, T0) {
+  for (let t = 0; t < 5 * MIN; t += 20 * S) { await advanceTo(T0 + t); await wake(target); }
+}
 
 // ── 1. The first window is the state before 1924 ────────────────────────────
 {
@@ -120,63 +130,107 @@ function reset() { resetWakeSeriesForTests(); timers = []; sent.length = 0; stat
   ok(!results.includes("pausiert"), "1c nothing inside the first window is held back");
 }
 
-// ── 2. After the first window: pause, then the next window ──────────────────
+// ── 2. After five minutes: a pause, counted from the last sent call ────────
 {
   reset();
   const T0 = NOW;
-  await wake("b");
-  await advanceTo(T0 + WAKE_FIRST_WINDOW_MS + 5 * S);
-  ok(await wake("b") === "pausiert", "2a an occasion right after the first window falls into the pause");
-  await advanceTo(T0 + WAKE_FIRST_WINDOW_MS + wakePauseAfter(1) - 1);
-  ok(sent.length === 1, "2b nothing goes out during the pause");
+  await dense("b", T0);
+  await advanceTo(T0 + 5 * MIN);
+  ok(await wake("b") === "pausiert", "2a right after five dense minutes an occasion falls into the first pause");
+  await advanceTo(T0 + 4 * MIN + 40 * S + wakePause(1) - 1);
+  ok(sent.length === 15, "2b nothing goes out during the pause");
+
+  reset();
+  const T1 = NOW;
+  await wake("b2");
+  await advanceTo(T1 + 1 * H);
+  ok(await wake("b2") === "200", "2c sparse traffic never waits: an occasion after the pause has passed goes out at once");
+  await advanceTo(T1 + 2 * H);
+  ok(await wake("b2") === "200", "2d … hour after hour");
 }
 
 // ── 3. The catch-up ─────────────────────────────────────────────────────────
 {
   reset();
   const T0 = NOW;
+  await dense("c", T0);
+  await advanceTo(T0 + 5 * MIN);
   await wake("c");
-  await advanceTo(T0 + WAKE_FIRST_WINDOW_MS + 10 * S);
-  await wake("c");
-  await advanceTo(T0 + WAKE_FIRST_WINDOW_MS + 20 * S);
+  await advanceTo(T0 + 5 * MIN + 10 * S);
   await wake("c", "file");
-  const due = T0 + WAKE_FIRST_WINDOW_MS + wakePauseAfter(1);
+  const due = T0 + 4 * MIN + 40 * S + wakePause(1);
   await advanceTo(due + 1);
-  const late = sent.filter((x) => x.at > T0);
-  ok(late.length === 1 && late[0].at === due, "3a an occasion in a pause is caught up at the start of the next window");
-  ok(late[0]?.kind === "file", "3b two occasions in one pause make one catch-up, carrying the last kind");
-  ok(wakeSeriesOf("c")?.windowNo === 2, "3c the catch-up opened window 2");
+  const late = sent.filter((x) => x.at >= T0 + 5 * MIN);
+  ok(late.length === 1 && late[0].at === due && late[0].kind === "file",
+    "3a two occasions in one pause make ONE catch-up when it ends, carrying the last kind");
 
+  // 1924h (a): message 5:10, house 5:20, house quota full when the pause ends.
   reset();
   const T1 = NOW;
-  await wake("c2");
-  await advanceTo(T1 + WAKE_FIRST_WINDOW_MS + 10 * S);
-  await wake("c2");
-  clearMessageWakeupThrottle("c2");
-  await advanceTo(T1 + 2 * H);
-  ok(sent.length === 1, "3d a sign of life takes a pending catch-up back");
+  await dense("c2", T1);
+  await advanceTo(T1 + 5 * MIN + 10 * S);
+  await wake("c2", "message");
+  await advanceTo(T1 + 5 * MIN + 20 * S);
+  await wake("c2", "space");
+  await advanceTo(T1 + 5 * MIN + 30 * S);
+  await wake("x1", "space");
+  await wake("x2", "space");
+  await advanceTo(T1 + 4 * MIN + 40 * S + wakePause(1) + 1);
+  const c2 = sent.filter((x) => x.target === "c2" && x.at > T1 + 5 * MIN);
+  ok(c2.length === 1 && c2[0].kind === "message",
+    `3b a held message beats a later house occasion: its wake goes out although the house quota is full (${c2.map((x) => x.kind).join() || "nothing"})`);
+
+  reset();
+  const T2 = NOW;
+  await dense("c3", T2);
+  await advanceTo(T2 + 5 * MIN);
+  await wake("c3", "space");
+  await wake("c3", "message");
+  ok(wakeSeriesOf("c3") && (await wake("c3", "space")) === "pausiert", "3c precondition: held");
+  await advanceTo(T2 + 4 * MIN + 40 * S + wakePause(1));
+  ok(sent.at(-1)?.target === "c3" && sent.at(-1)?.kind === "message", "3c … a later house occasion does not overwrite the held message");
+
+  reset();
+  const T3 = NOW;
+  await dense("c4", T3);
+  await advanceTo(T3 + 5 * MIN);
+  await wake("c4");
+  clearMessageWakeupThrottle("c4");
+  await advanceTo(T3 + 2 * H);
+  ok(sent.length === 15, "3d a sign of life with a line takes a pending catch-up back (the flush delivers)");
+
+  reset();
+  const T4 = NOW;
+  await dense("c5", T4);
+  await advanceTo(T4 + 5 * MIN);
+  await wake("c5");
+  clearMessageWakeupThrottle("c5", { wakeHeld: true });
+  await settle();
+  ok(sent.length === 16 && sent.at(-1).at === T4 + 5 * MIN, "3e a sign of life without a line sends what was held, at once");
 }
 
 // ── 4. The curve over a day to a device that never wakes ────────────────────
 {
   reset();
   const T0 = NOW;
+  const occasions = [];
   for (let t = 0; t <= 24 * H; t += 20 * S) {
     await advanceTo(T0 + t);
+    occasions.push(NOW);
     await wake("d");
   }
-  const out = sent.filter((x) => x.target === "d").map((x) => x.at - T0);
-  const gaps = out.slice(1).map((x, i) => x - out[i]);
-  ok(out.length < 150, `4a a day of occasions to a dead device: ${out.length} calls instead of ${24 * 180 + 1}`);
-  ok(Math.max(...gaps) <= WAKE_WINDOW_MS + WAKE_MAX_PAUSE_MS, `4b no pause is longer than one hour — silence at most one window plus the pause (longest silence ${Math.max(...gaps) / S} s)`);
-  const lastHours = out.filter((x) => x >= 20 * H && x < 24 * H).length;
-  ok(lastHours === 4 * (WAKE_WINDOW_MS / MESSAGE_WAKEUP_THROTTLE_MS), `4c at the cap: one window of ${WAKE_WINDOW_MS / MESSAGE_WAKEUP_THROTTLE_MS} calls per hour (${lastHours} in 4 h)`);
-  const pauses = [1, 2, 3, 4, 5, 6, 7, 8].map(wakePauseAfter);
-  ok(pauses.join() === [1, 2, 4, 8, 16, 32, 60, 60].map((m) => m * MIN).join(), "4d pauses double from 1 min and stop at 60 min");
-  console.log(`   (first calls, min: ${out.slice(0, 25).map((x) => (x / MIN).toFixed(2)).join(" ")})`);
+  await advanceTo(NOW + WAKE_MAX_PAUSE_MS + 1);
+  const out = sent.filter((x) => x.target === "d").map((x) => x.at);
+  ok(out.length > 250 && out.length < 320, `4a a day of occasions every 20 s to a dead device: ${out.length} calls instead of ${24 * 180 + 1}`);
+  let worst = 0;
+  for (const o of occasions) { const next = out.find((x) => x >= o); worst = Math.max(worst, next - o); }
+  ok(worst <= 5 * MIN, `4b no occasion waits longer than 5 min for its wake (worst ${worst / S} s)`);
+  const pauses = [1, 2, 3, 4, 5, 6].map(wakePause);
+  ok(pauses.join() === [1, 2, 4, 5, 5, 5].map((m) => m * MIN).join(), "4c pauses double from 1 min and stop at 5 min");
+  console.log(`   (first calls, min: ${out.slice(0, 22).map((x) => ((x - T0) / MIN).toFixed(2)).join(" ")})`);
 }
 
-// ── 5. Every sign of life resets to window 1 at once ────────────────────────
+// ── 5. Every sign of life resets at once ────────────────────────────────────
 {
   reset();
   const ends = [];
@@ -184,13 +238,13 @@ function reset() { resetWakeSeriesForTests(); timers = []; sent.length = 0; stat
   const T0 = NOW;
   for (let t = 0; t <= 3 * H; t += 20 * S) { await advanceTo(T0 + t); await wake("e"); }
   const before = sent.length;
-  ok(await wake("e") !== "200" && wakeSeriesOf("e")?.windowNo > 3, "5a precondition: deep in the curve");
+  ok(wakeSeriesOf("e")?.pauseNo > 3, "5a precondition: deep in the curve");
   clearMessageWakeupThrottle("e");
   ok(ends.length === 1 && ends[0].id === "e" && ends[0].sent === before && ends[0].held > 0 && ends[0].sinceFirstMs >= 3 * H,
     "5b the end of the series is reported with its counters and times");
   ok(await wake("e") === "200", "5c the first occasion after a sign of life knocks at once");
   await advanceTo(NOW + 20 * S);
-  ok(await wake("e") === "200", "5d … and the old 20 s pace holds again (window 1)");
+  ok(await wake("e") === "200", "5d … and the old 20 s pace holds again");
   clearMessageWakeupThrottle("never-woken");
   ok(ends.length === 1, "5e a sign of life without a series reports nothing");
   onWakeSeriesEnd(null);
@@ -200,10 +254,15 @@ function reset() { resetWakeSeriesForTests(); timers = []; sent.length = 0; stat
 {
   reset();
   const T0 = NOW;
-  await wake("f");
-  await advanceTo(T0 + WAKE_FIRST_WINDOW_MS + 5 * S);
+  await dense("f", T0);
+  await advanceTo(T0 + 5 * MIN);
   ok(await wake("f", "deliver") === "200", "6a the wake-back deliver goes out in a pause");
   ok(await wake("f", "deliver") === "gedrosselt", "6b … but still keeps the 20 s pace");
+  await advanceTo(T0 + 5 * MIN + 10 * S);
+  await wake("f", "message");
+  await advanceTo(T0 + 4 * MIN + 40 * S + wakePause(1) + 1);
+  ok(sent.at(-1)?.kind === "message" && sent.at(-1).at === T0 + 4 * MIN + 40 * S + wakePause(1),
+    "6c a deliver takes no held message's catch-up back");
 }
 
 // ── 7. A refused call counts for nothing ────────────────────────────────────
@@ -227,12 +286,12 @@ function reset() { resetWakeSeriesForTests(); timers = []; sent.length = 0; stat
   reset();
   const { wakeSeriesText, wakeResultText } = await import("../src/app/lib/delivery-diag.ts");
   const T0 = NOW;
-  await wake("h");
-  await advanceTo(T0 + WAKE_FIRST_WINDOW_MS + 5 * S);
+  await dense("h", T0);
+  await advanceTo(T0 + 5 * MIN);
   await wake("h");
   const text = wakeSeriesText(wakeSeriesOf("h"));
-  ok(/1 Weckrufe gesendet · 1 in Pausen zurückgehalten · .* · in der Pause nach Fenster 1/.test(text), `8a the probe says where the series stands: "${text}"`);
-  ok(!text.includes("h") || !/device|ziel/i.test(text), "8b only counters and times — no identifier");
+  ok(/15 Weckrufe gesendet · 1 in Pausen zurückgehalten · .* · in Pause 1/.test(text), `8a the probe says where the series stands: "${text}"`);
+  ok(!/device|ziel|\bh\b/i.test(text), "8b only counters and times — no identifier");
   ok(wakeResultText("pausiert").includes("Pause im Nachlassen"), "8c a held call reads as a pause, not as an error");
 }
 

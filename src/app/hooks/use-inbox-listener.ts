@@ -76,6 +76,7 @@ import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } 
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
 import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { isSpaceMemberSeenMessage, applyIncomingMemberSeen, type SpaceMemberSeenMessage } from "@/app/lib/space-member-seen";
+import { clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
 import { adoptRosterAlIdsIntoContacts } from "@/app/lib/space-roster-contact-al-id";
 import { isSpaceWakePrefMessage, applyIncomingWakePref, type SpaceWakePrefMessage } from "@/app/lib/space-wake";
@@ -2536,6 +2537,13 @@ export function useInboxListener(args: InboxListenerArgs) {
             : '';
           decryptSpaceSync<SpaceSyncPayload | CloudFolderKeySyncMessage | CloudDelegationSyncMessage | SpaceCloudIndexMessage | SpaceDownloadGrantSyncMessage | SpaceFolderProviderSecretMessage | RoomRightsMessage | SpaceCloudRelayMessage | CrossOwnerDeliveryMessage | SpaceMemberSeenMessage | SpaceMemberAlIdMessage | SpaceWakePrefMessage | SpaceDeathMessage | SpaceDeathAckMessage | SpaceRemovalMessage>(msg.enc, myId).then((payload) => {
             if (!payload) return;
+            // 1924i: Ein Haus-Umschlag kommt nur LIVE an (379a, der Server puffert
+            // nichts) und sein Absender ist beglaubigt — er ist gerade wach. Das
+            // Lebenszeichen setzt das Nachlassen der Weckrufe an ihn zurück, auch
+            // wenn wir keine Paar-Leitung zu ihm haben; was eine Pause zurückhielt,
+            // klopft sofort. Liefert ein Haus-Knoten (6.73) einen alten Umschlag
+            // nach, setzt das zu Unrecht zurück — das kostet Verkehr, nie Wartezeit.
+            if (encSender && encSender !== myId) clearMessageWakeupThrottle(encSender, { wakeHeld: true });
             // 1097: Die Todesnachricht ZUERST — sie ist das Einzige, was ein
             // totes Haus noch erreichen darf, und sie muss auch bei einem
             // lebenden ankommen (dort tötet sie es). Geprüft wird sie gegen den
