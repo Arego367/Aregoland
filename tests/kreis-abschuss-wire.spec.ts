@@ -2,10 +2,14 @@
  * Circle fan-out killed mid-way, over the real wire (Card 0.57, 1846 — P16).
  *
  * 16 members, all online with a verified Signal line, one 1-MB photo through
- * `deliver("group-file")` with the wiring from `App.tsx` `sendP2PFile`. After
- * 3 / 6 / 9 s the sender page is navigated away — JavaScript gone, storage
- * kept. Then it counts what arrived and what is queued: every member that was
- * not reached must have its entry.
+ * `deliver("group-file")` with the wiring from `App.tsx` `sendP2PFile`. Once
+ * 4 / 8 / 12 members have the photo, the sender page is navigated away —
+ * JavaScript gone, storage kept. Then it counts what arrived and what is
+ * queued: every member that was not reached must have its entry.
+ *
+ * The kill waits for arrivals, not for seconds (2598): on the build server the
+ * fan-out went from 12 to all 16 members inside 9 s, and a kill after the end
+ * measures nothing.
  *
  * What no other run measures: the circle receipt really comes back over the
  * wire. The run without a kill counts 16 receipts from 16 real browser
@@ -270,18 +274,27 @@ async function angekommenJeMitglied(empfaenger: Geraet[], msgId: string): Promis
   return out;
 }
 
-for (const sekunden of [3, 6, 9]) {
-  test(`1846 Abschuss nach ${sekunden} s: kein Mitglied ohne Eintrag`, async ({ browser }) => {
+/**
+ * DER ABSCHUSS, sobald `schon` Mitglieder das Foto haben: das JavaScript ist
+ * weg, der Speicher bleibt. Nach Ankuenften statt nach Sekunden — sonst trifft
+ * er auf schneller Maschine ein fertiges Auffaechern (2598).
+ */
+async function abschussNach(a: Geraet, empfaenger: Geraet[], msgId: string, schon: number): Promise<void> {
+  await expect.poll(async () => (await angekommenJeMitglied(empfaenger, msgId)).filter(Boolean).length,
+    { timeout: 120_000, intervals: [100], message: `${schon} Mitglieder haben das Foto` }).toBeGreaterThanOrEqual(schon);
+  await a.page.goto('/blank-1846');
+  await sleep(1000);
+}
+
+for (const schon of [4, 8, 12]) {
+  test(`1846 Abschuss nach ${schon} von 16: kein Mitglied ohne Eintrag`, async ({ browser }) => {
     test.setTimeout(300_000);
-    const tag = `s${sekunden}`;
+    const tag = `n${schon}`;
     const msgId = `msg-1846-${tag}`;
     const { a, empfaenger, raeume, gid } = await baueAufbau(browser, tag);
 
     await starteVersand(a.page, gid, msgId);
-    await sleep(sekunden * 1000);
-    // DER ABSCHUSS: das JavaScript ist weg, der Speicher bleibt.
-    await a.page.goto('/blank-1846');
-    await sleep(1000);
+    await abschussNach(a, empfaenger, msgId, schon);
 
     const angekommen = await angekommenJeMitglied(empfaenger, msgId);
     const { jeRaum, roomsWithPending } = await zaehleWarteschlange(a.page, raeume, msgId);
@@ -290,7 +303,7 @@ for (const sekunden of [3, 6, 9]) {
     // Wer das Foto NICHT bekommen hat und auch keinen Eintrag hat, bekommt es nie.
     const verloren = angekommen.map((an, i) => (!an && !jeRaum[i] ? i + 1 : 0)).filter(Boolean);
     // eslint-disable-next-line no-console
-    console.log(`1846 | Abschuss nach ${sekunden}s: angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
+    console.log(`1846 | Abschuss nach ${schon} von 16: angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
 
     expect(nAn, 'der Abschuss kam mitten im Auffaechern').toBeLessThan(MITGLIEDER);
     expect(verloren, 'jedes nicht erreichte Mitglied steht in der Warteschlange').toEqual([]);
@@ -331,7 +344,7 @@ test('1846 Gegenprobe ohne Abschuss: alle 16 genau einmal, Warteschlange danach 
   for (const e of empfaenger) await e.ctx.close();
 });
 
-test('1758h Gegenseite ohne Kreis-Quittung, Abschuss nach 6 s: kein Mitglied ohne Eintrag', async ({ browser }) => {
+test('1758h Gegenseite ohne Kreis-Quittung, Abschuss nach 8 von 16: kein Mitglied ohne Eintrag', async ({ browser }) => {
   // Die Messung aus 1846d, nach dem Umbau neu gefahren. Vorher merkte die Zeile
   // eine Gegenseite ohne Kreis-Quittung erst nach einem Fehlschlag vor, und die
   // Mitglieder hinter dem Abschuss standen nirgends (verloren 12 bzw. 11).
@@ -341,9 +354,7 @@ test('1758h Gegenseite ohne Kreis-Quittung, Abschuss nach 6 s: kein Mitglied ohn
   const { a, empfaenger, raeume, gid } = await baueAufbau(browser, tag);
 
   await starteVersand(a.page, gid, msgId, { quittiert: false });
-  await sleep(6000);
-  await a.page.goto('/blank-1846');
-  await sleep(1000);
+  await abschussNach(a, empfaenger, msgId, 8);
 
   const angekommen = await angekommenJeMitglied(empfaenger, msgId);
   const { jeRaum, roomsWithPending } = await zaehleWarteschlange(a.page, raeume, msgId);
@@ -351,7 +362,7 @@ test('1758h Gegenseite ohne Kreis-Quittung, Abschuss nach 6 s: kein Mitglied ohn
   const nQueue = jeRaum.filter(Boolean).length;
   const verloren = angekommen.map((an, i) => (!an && !jeRaum[i] ? i + 1 : 0)).filter(Boolean);
   // eslint-disable-next-line no-console
-  console.log(`1758h | ohne Kreis-Quittung, Abschuss nach 6s: angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
+  console.log(`1758h | ohne Kreis-Quittung, Abschuss nach 8 von 16: angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
   expect(nAn, 'der Abschuss kam mitten im Auffaechern').toBeLessThan(MITGLIEDER);
   expect(verloren, 'jedes nicht erreichte Mitglied steht in der Warteschlange').toEqual([]);
 
@@ -397,9 +408,7 @@ test('1846 GEGENPROBE: ohne Vormerken faellt der Eintrag weg — der Zaehler kan
   const { a, empfaenger, raeume, gid } = await baueAufbau(browser, tag);
 
   await starteVersand(a.page, gid, msgId, { ohnePark: true });
-  await sleep(6000);
-  await a.page.goto('/blank-1846');
-  await sleep(1000);
+  await abschussNach(a, empfaenger, msgId, 8);
 
   const angekommen = await angekommenJeMitglied(empfaenger, msgId);
   const { jeRaum, roomsWithPending } = await zaehleWarteschlange(a.page, raeume, msgId);
@@ -407,7 +416,7 @@ test('1846 GEGENPROBE: ohne Vormerken faellt der Eintrag weg — der Zaehler kan
   const nQueue = jeRaum.filter(Boolean).length;
   const verloren = angekommen.map((an, i) => (!an && !jeRaum[i] ? i + 1 : 0)).filter(Boolean);
   // eslint-disable-next-line no-console
-  console.log(`1846 | GEGENPROBE (ohne Vormerken, Abschuss nach 6s): angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
+  console.log(`1846 | GEGENPROBE (ohne Vormerken, Abschuss nach 8 von 16): angekommen=${nAn} Warteschlange=${nQueue} verloren=${verloren.length} (getRoomsWithPending=${roomsWithPending}) von ${MITGLIEDER}`);
   expect(verloren.length, 'ohne Vormerken geht der Rest verloren — der Zaehler kann also runter').toBeGreaterThan(0);
 
   await a.ctx.close();
