@@ -3536,6 +3536,10 @@ export default function App() {
   // und dieselbe Lage wie bei den zwei Nachbar-Eingängen, die sich ebenfalls
   // erst im Lauf der Sitzung füllen. Danach ein Listen-Neubau, damit die
   // Menschen-Zeilen nicht bis zur nächsten Änderung eng bleiben.
+  // 1624: Do not move this behind an await (e.g. the Signal setup). A packet
+  // from a contact's second device arriving before this ran is dropped, not
+  // deferred; only the measured time margin keeps that harmless, and no run
+  // turns red if it shrinks. See card 4.107.
   useEffect(() => {
     if (!identity) return;
     void verifyStoredAttestations()
