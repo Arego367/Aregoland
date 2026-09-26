@@ -22,7 +22,7 @@
 //
 // Läuft als:  npx tsx tests/device-sync-sender-binding.smoke.mjs
 
-import { cut, drive } from './harness/source-reader.mjs';
+import { cut, drive, parse, findAll, callsTo, ts } from './harness/source-reader.mjs';
 
 let failed = 0;
 function ok(cond, msg) {
@@ -54,22 +54,24 @@ const scope = {
 const handler = frame.node ? drive(frame.text, scope, { name: SYNC }).value : null;
 const rememberDevice = remember.node ? drive(remember.text, scope, { name: SYNC }).value : null;
 
-function sync(known = ['AC-P']) {
+function sync(known = ['AC-P'], clusterAllow = null) {
   const self = {
     key: KEY, prevKey: null, ownDeviceId: 'AC-EIGEN', seen: new Set(),
-    knownDevices: new Set(known), clusterAllow: null, clusterProbeAt: new Map(),
+    knownDevices: new Set(known), clusterAllow, clusterProbeAt: new Map(),
     received: [], acks: [], meshSyncs: 0,
     rememberDevice,
     syncMeshPeers() { this.meshSyncs++; },
     seedKnownDevices: async () => {},
-    markInitialSnapshotReceived() {}, noteDecryptSuccess() {}, noteDecryptFailure() {}, dropPrevKey() {},
+    decryptFailures: [],
+    markInitialSnapshotReceived() {}, noteDecryptSuccess() {}, dropPrevKey() {},
+    noteDecryptFailure(id) { this.decryptFailures.push(id); },
     sendAck(ob, to) { this.acks.push([ob, to]); },
   };
   self.handlers = [(ev, from) => self.received.push(from)];
   return self;
 }
 let n = 0;
-const envelope = (sender) => JSON.stringify({ id: `e-${++n}`, iv: 'iv', ciphertext: 'sealed:K', sender, ob: `ob-${n}` });
+const envelope = (sender, ciphertext = 'sealed:K') => JSON.stringify({ id: `e-${++n}`, iv: 'iv', ciphertext, sender, ob: `ob-${n}` });
 const ack = (sender) => JSON.stringify({ _dsack: `ob-ack-${++n}`, sender });
 const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw, fromPeer); } catch (err) { failed++; console.error(err); } };
 
@@ -116,6 +118,52 @@ const run = async (self, raw, fromPeer) => { try { await handler?.call(self, raw
   const s = sync([]);
   await run(s, envelope('AC-NEU'), 'AC-NEU');
   ok(s.knownDevices.has('AC-NEU') && writes.length === 1, 'Gegenprobe: der Peer selbst wird im Fenster weiter gelernt');
+}
+
+// ── 6. Unentschlüsselbarer Umschlag mit fremder Kennung (1530l) ────────────
+// Liegt der Riegel erst hinter dem Entschlüsseln, schreibt der Fehlschlag-Zweig
+// die BEHAUPTETE Kennung in die Abgleich-Ausfall-Liste (`noteDecryptFailure`,
+// persistiert, zeigt einen Hinweis) — dieselbe S17-Form in einem zweiten Speicher.
+{
+  const s = sync();
+  await run(s, envelope('AC-FREMD', 'garbage'), 'AC-P');
+  ok(s.decryptFailures.length === 0, 'unentschlüsselbarer Umschlag mit fremder Kennung: kein Eintrag in der Abgleich-Ausfall-Liste');
+  const h = sync();
+  await run(h, envelope('AC-P', 'garbage'), 'AC-P');
+  ok(h.decryptFailures.length === 1 && h.decryptFailures[0] === 'AC-P', 'Gegenprobe: ehrlicher unentschlüsselbarer Umschlag wird weiter gezählt');
+}
+
+// ── 7. Die Bindung gilt auch für gelistete Kennungen (1530l) ──────────────
+// Ein Riegel nur für NICHT gelistete Kennungen ließe ein Geschwister als ein
+// anderes Geschwister an die Handler.
+{
+  outboxRemoved.length = 0;
+  const s = sync(['AC-P', 'AC-FREMD'], new Set(['AC-P', 'AC-FREMD']));
+  await run(s, envelope('AC-FREMD'), 'AC-P');
+  ok(s.received.length === 0 && s.acks.length === 0, 'gelistete fremde Kennung über den Raum von AC-P: kein Handler, keine Quittung');
+  await run(s, ack('AC-FREMD'), 'AC-P');
+  ok(outboxRemoved.length === 0, '… und ihr Ack löscht keinen Outbox-Eintrag');
+}
+
+// ── 8. Verdrahtung: `fromPeer` ist die Leitung, nicht das Paket (1530l) ────
+// Die ganze Zusage hängt daran, dass `fromPeer` `link.peerId` ist. Gelesen über
+// den TypeScript-Parser, nicht über Text.
+{
+  const src = parse(SYNC);
+  const wires = findAll(src, (x) => ts.isPropertyAssignment(x) && x.name.getText() === 'onFrame');
+  const fwd = wires.filter((w) => {
+    const f = w.initializer;
+    if (!ts.isArrowFunction(f) || f.parameters.length !== 2) return false;
+    const second = f.parameters[1].name.getText();
+    const calls = callsTo(f, 'handleIncomingFrame');
+    const assigns = findAll(f, (x) => ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.EqualsToken && x.left.getText() === second);
+    return calls.length === 1 && calls[0].arguments[1]?.getText() === second && assigns.length === 0;
+  });
+  ok(wires.length === 1 && fwd.length === 1, 'device-sync.ts: onFrame reicht sein zweites Argument unverändert an handleIncomingFrame');
+  const mesh = parse('src/app/lib/device-sync-mesh.ts');
+  const deliveries = findAll(mesh, (x) => ts.isCallExpression(x) && x.expression.getText().replace(/\s+/g, '') === 'this.cb.onFrame');
+  ok(deliveries.length >= 1 && deliveries.every((c) => c.arguments[1]?.getText() === 'link.peerId'),
+     `device-sync-mesh.ts: jede Zustellung (${deliveries.length}) nennt link.peerId als Absender`);
 }
 
 console.log(failed ? `\n${failed} Prüfung(en) rot.` : '\nAlle Prüfungen grün.');

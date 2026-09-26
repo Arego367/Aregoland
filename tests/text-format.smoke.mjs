@@ -155,9 +155,14 @@ schnell("harte Umbrüche am Limit frieren nicht ein", "a  \n".repeat(Math.floor(
   // Noise only ever adds time, so the minimum is the closest reading of the
   // parser itself; a quadratic parser stays ~16x on minimums too.
   const kuerzeste = (n) => Math.min(...Array.from({ length: 7 }, () => dauer(n)));
+  // 1530m: the small sample at 25k took under 1 ms, where noise is a large share
+  // of the reading — under gate load (6 at a time) it read 9.9x and went red for a
+  // linear parser (reproduced: 9.7x and 9.8x at 12 in parallel). 50k -> 200k (the
+  // input cap, MAX_INPUT) keeps the same 4x step with ~1.5 ms vs ~10 ms samples:
+  // 4.1x-7.4x at 12 in parallel. A quadratic parser stays ~16x at any size.
   dauer(20000); // aufwärmen
-  const klein = Math.max(kuerzeste(25000), 0.5);
-  const gross = kuerzeste(100000);
+  const klein = Math.max(kuerzeste(50000), 0.5);
+  const gross = kuerzeste(200000);
   // Bei linearem Verhalten wäre der Faktor ~4; quadratisch wären es ~16.
   ok(gross / klein < 9, `Zerlegung bleibt linear (4x Eingabe -> ${(gross / klein).toFixed(1)}x Zeit, nicht ~16x)`);
 }
