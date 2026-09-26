@@ -88,8 +88,18 @@ export const PENDING_SHARE_ADDED_EVENT = "aregoland-pending-share-added";
 // ── Feature-Register (apply + isKnown) ───────────────────────────────────────
 
 interface ShareHandler {
-  /** Übernimmt das Geteilte lokal (dieselbe Wirkung wie ohne Gate) — beim Annehmen. */
+  /**
+   * Übernimmt das Geteilte lokal (dieselbe Wirkung wie ohne Gate) — beim Annehmen.
+   * 1988: also runs when `reconcilePendingShares` clears a prompt, with nobody
+   * tapping anything — so nothing only a person may trigger; that goes in `onAccept`.
+   */
   apply: (payload: unknown) => void;
+  /**
+   * 1988: optional feature action run ONLY on a tap of „Annehmen" (after `apply`),
+   * never on a reconcile. The calendar sends its acceptance to the organizer here —
+   * a prompt cleared after a device sync is no answer this person gave.
+   */
+  onAccept?: (payload: unknown) => void;
   /** Kenne ich dieses Objekt schon lokal? Dann ist es ein Update, kein neues Teilen. */
   isKnown: (payload: unknown) => boolean;
   /**
@@ -359,6 +369,7 @@ export function acceptPendingShare(id: string): void {
   if (!share) return;
   const handler = handlers.get(share.kind);
   handler?.apply(share.payload);
+  handler?.onAccept?.(share.payload);
   removePendingShare(id);
 }
 

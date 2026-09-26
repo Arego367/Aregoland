@@ -171,6 +171,9 @@ import { applyReceivedTimetablePlan, isTimetableSenderMember, loadTimetablePlans
 import { applyReceivedCostItem, isCostItemCovered, isCostSenderMember, loadExpenses, loadSettlements, loadCostPending, removeCostPending } from "@/app/lib/cost-split";
 import { applyReceivedBudgetItem, isBudgetItemCovered, isBudgetSenderMember, budgetCount, listBudgetConfigs, loadBudgetPending, removeBudgetPending } from "@/app/lib/group-budget";
 import { gateIncomingShare, registerShareHandler, isSenderMyGuardian } from "@/app/lib/share-consent";
+// 1988: the calendar handler of the share gate lives in its own module, so a gate
+// run can drive the real one without loading this hook.
+import "@/app/lib/calendar-share";
 import { putAttachment, getAttachment, loadAttachmentPending, removeAttachmentPending } from "@/app/lib/group-attachments";
 import { isMyChild } from "@/app/lib/guardian-children";
 import { applyIncomingFamilyRound, getFamilyRound, loadFamilyRoundPending, removeFamilyRoundPending } from "@/app/lib/family-round";
@@ -357,28 +360,6 @@ registerShareHandler("task_list", {
     handleTaskListInvite(d.msg, me.deviceId, ownShareableName(), d.peerId);
   },
 });
-registerShareHandler("calendar", {
-  isKnown: (p) => {
-    const eventId = (p as { invite: { eventId: string } }).invite.eventId;
-    return loadInvitations().some((i) => i.eventId === eventId);
-  },
-  // Annehmen = Zusage: Termin in den Kalender + RSVP „zugesagt" an den Organisator.
-  // Der `pending`-Guard schützt reconcile/Geräte-Sync: ein anderswo schon abgesagter/
-  // zugesagter Termin wird NICHT zurück auf „zugesagt" gedreht.
-  apply: (p) => {
-    const invite = (p as { invite: Parameters<typeof addInvitation>[0] }).invite;
-    const rec = addInvitation(invite);
-    if (rec.myStatus === "pending") updateRsvp(invite.eventId, "accepted");
-  },
-  // Ablehnen = Absage: als `declined` ablegen (im Kalender ausgeblendet, invitationsToEvents
-  // filtert declined) + RSVP an den Organisator. So bleibt die bestehende Zu-/Absage erhalten.
-  onDecline: (p) => {
-    const invite = (p as { invite: Parameters<typeof addInvitation>[0] }).invite;
-    addInvitation(invite);
-    updateRsvp(invite.eventId, "declined");
-  },
-});
-
 /**
  * Anrufer-Anzeigename aus der Anruf-Room-ID auflösen (Aufgabe 440y) — REIN
  * lokal: aus Kontakt/geteiltem Profil/Kind-Name, gleiche Quelle wie das

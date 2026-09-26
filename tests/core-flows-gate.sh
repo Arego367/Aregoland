@@ -8615,6 +8615,26 @@ SMOKE_TESTS=(
   #   `addCalendarPending(…)` commented out -> "…and its pending entry…", "a
   #   failed send wakes the organizer and the entry stays parked".
   tests/termin-antwort-leitung.smoke.mjs
+  # THE ANSWER THROUGH THE CONSENT GATE REACHES THE ORGANIZER (1988 — P16).
+  #        „Annehmen"/„Ablehnen" on a shared appointment's prompt only wrote the
+  #        answer locally; the conflict dialog's „Absagen" sent it under the
+  #        display id `invite-<eventId>`. Drives the real share handler through
+  #        the real gate and the real conflict decline, with the real
+  #        onSendRsvp over the real pending store; checks the queue toward the
+  #        organizer and the answer line. Counter-probes: an answered
+  #        invitation sends nothing, a reconcile answers nothing, an own
+  #        appointment takes the invitee branch. Kuratiert: laedt App-Code,
+  #        braucht tsx.
+  # Proof (1988, measured 2026-09-26): red when src/app/lib/calendar-share.ts:
+  #   `onAccept` renamed -> A1 "an acceptance order for the organizer lies in
+  #   the queue"; `answerInvitation(…, "declined")` in onDecline removed -> A2;
+  #   the `pending` guard in onAccept removed -> A3 "accepting an already
+  #   answered invitation parks nothing"; src/app/lib/share-consent.ts:
+  #   `handler.onAccept?.(s.payload)` added to reconcilePendingShares -> A4 "a
+  #   reconcile parks no answer"; src/app/lib/calendar-conflict-actions.ts:
+  #   `.replace("invite-", "")` dropped -> B1 "the answer order carries the
+  #   bare eventId".
+  tests/zustimmung-antwort.smoke.mjs
   # THE APPOINTMENT INVITES THE PERSON (1645k — P16, S13). The picker shows
   #        one row per proven person, and delivery reaches that person's proven
   #        devices (`calendar`/`calendar-revoke`: `person-devices`), with the

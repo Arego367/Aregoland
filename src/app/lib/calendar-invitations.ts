@@ -144,6 +144,27 @@ export function updateRsvp(eventId: string, status: InviteStatus) {
   }
 }
 
+/**
+ * 1988: answer a received invitation — store the answer AND hand it to the
+ * outbox for the organizer, in one move. `updateRsvp` alone only reaches my own
+ * devices; an answer written without this left the organizer on „Ausstehend"
+ * forever (**P16**). Takes the bare `eventId` (never the display id
+ * `invite-<eventId>`). Returns false when no such invitation is stored — then
+ * nothing is stored and nothing is sent.
+ */
+export function answerInvitation(eventId: string, status: CalendarRsvpMessage["status"]): boolean {
+  const inv = loadInvitations().find((i) => i.eventId === eventId);
+  if (!inv) return false;
+  updateRsvp(eventId, status);
+  // The outbox (`onSendRsvp`, use-calendar-sync-outbox) parks it and sends it.
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("aregoland-send-calendar-rsvp", {
+      detail: { eventId, organizerDeviceId: inv.organizerDeviceId, status },
+    }));
+  }
+  return true;
+}
+
 export function removeInvitation(eventId: string) {
   const invitations = loadInvitations().filter((i) => i.eventId !== eventId);
   saveInvitations(invitations);

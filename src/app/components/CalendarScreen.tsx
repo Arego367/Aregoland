@@ -67,7 +67,8 @@ import { shiftDate, daysBetween, resolveSpan, eventSegments, expandEventSegments
 import { blocksOnDate, resolveBlockOnDate, stripSubstituteRefs } from "@/app/lib/block-substitute";
 import { scheduleReminder as scheduleSWReminder, cancelReminder, checkReminders, scheduleBirthdayReminder, cancelBirthdayReminder, scheduleBlockReminder, cancelBlockReminder, rescheduleAllTaskNudges } from "@/app/lib/reminder-scheduler";
 import { loadTasks, loadTaskLists, addTask, addTaskList, setListMembers } from "@/app/lib/tasks";
-import { loadInvitations, invitationsToEvents, updateRsvp, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
+import { declineConflictEvent } from "@/app/lib/calendar-conflict-actions";
+import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWhitelist, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts, type StoredContact } from "@/app/auth/contacts";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { loadContactNotes } from "@/app/lib/contact-notes";
@@ -4123,30 +4124,9 @@ export default function CalendarScreen({
             onAccept={(c) => dismissConflict(c)}
             onIgnore={(c) => dismissConflict(c)}
             onDecline={(c, target) => {
-              const myDeviceId = loadIdentity()?.deviceId;
-              const ev = target;
-              // Eingeladenes Event (anderer Organizer) → RSVP=declined
-              if (ev.organizerDeviceId && ev.organizerDeviceId !== myDeviceId) {
-                updateRsvp(ev.id, 'declined');
+              // 1988: the invited appointment's answer goes by the bare id (`declineConflictEvent`).
+              if (declineConflictEvent(target, loadIdentity()?.deviceId, generateId) === 'answer') {
                 setInvitations(loadInvitations());
-                window.dispatchEvent(new CustomEvent('aregoland-send-calendar-rsvp', {
-                  detail: { eventId: ev.id, organizerDeviceId: ev.organizerDeviceId, status: 'declined' },
-                }));
-              } else if (ev.invitees && ev.invitees.length > 0) {
-                // Eigener Termin mit Eingeladenen → decline-Pakettyp an alle Eingeladenen
-                for (const inv of ev.invitees) {
-                  if (myDeviceId && inv.deviceId !== myDeviceId) {
-                    window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
-                      detail: {
-                        targetDeviceId: inv.deviceId,
-                        eventId: ev.id,
-                        proposalId: generateId(),
-                        kind: 'decline',
-                        note: undefined,
-                      },
-                    }));
-                  }
-                }
               }
               dismissConflict(c);
             }}
@@ -4160,7 +4140,8 @@ export default function CalendarScreen({
                 window.dispatchEvent(new CustomEvent('aregoland-send-event-alternative-proposal', {
                   detail: {
                     targetDeviceId,
-                    eventId: ev.id,
+                    // 1988: bare id — the organizer files the appointment without `invite-`.
+                    eventId: ev.id.replace("invite-", ""),
                     proposalId: generateId(),
                     kind: 'counter',
                     counterDate: alt.date,
@@ -4260,15 +4241,9 @@ export default function CalendarScreen({
               setDetailEvent((prev) => (prev ? { ...prev, exdates: (prev.exdates ?? []).filter((d) => d !== date) } : prev));
             }}
             onRsvp={(eventId, status) => {
-              updateRsvp(eventId, status);
+              // Store + answer to the organizer (1988: one way for every answer).
+              answerInvitation(eventId, status);
               setInvitations(loadInvitations());
-              // RSVP an den Organizer zurueckschicken — App.tsx hört auf das CustomEvent
-              const organizerDeviceId = detailEvent?.organizerDeviceId;
-              if (organizerDeviceId) {
-                window.dispatchEvent(new CustomEvent('aregoland-send-calendar-rsvp', {
-                  detail: { eventId, organizerDeviceId, status },
-                }));
-              }
               // 1834 (0.1.68): die Karte bleibt nach dem Antippen OFFEN — die Zeile
               // unter der Antwort-Reihe zeigt an Ort und Stelle erst die Uhr, dann
               // den Haken. Eine Karte, die sich im Augenblick der Antwort schließt,
@@ -6190,7 +6165,7 @@ export function EventDetailModal({
   onEdit: () => void;
   onDuplicate?: () => void;
   onDelete: (scope?: RecurrenceScope) => void;
-  onRsvp?: (eventId: string, status: InviteStatus) => void;
+  onRsvp?: (eventId: string, status: Exclude<InviteStatus, "pending">) => void;
   /** 817h: „Behalten"/„Löschen" auf einer zurückgezogenen Einladung (Termin-Rückzug). */
   onKeepRevoked?: (eventId: string) => void;
   onDeleteRevoked?: (eventId: string) => void;
