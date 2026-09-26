@@ -748,12 +748,17 @@ export default function DayView({
     [echoes],
   );
   const withdrawnFreeTasks = useMemo(
-    () => withdrawnTasks.filter((e) => withdrawnFreeTaskStandsOn(e, day, todayIsoStr)),
-    [withdrawnTasks, todayIsoStr, day],
+    () => {
+      const liveListIds = new Set(taskLists.map((l) => l.id));
+      return withdrawnTasks.filter((e) => withdrawnFreeTaskStandsOn(e, day, todayIsoStr, liveListIds));
+    },
+    [withdrawnTasks, todayIsoStr, day, taskLists],
   );
+  // Only the heads of lists that are really gone — a live list with that id
+  // stands as itself.
   const withdrawnLists = useMemo(
-    () => echoes.filter((e): e is ShownEcho<TaskListEcho> => e.object === "task-list"),
-    [echoes],
+    () => echoes.filter((e): e is ShownEcho<TaskListEcho> => e.object === "task-list" && !taskLists.some((l) => l.id === e.id)),
+    [echoes, taskLists],
   );
 
   // Belohnung (5.60): Punkte + Wochen-Serie rein aus den erledigten Aufgaben
@@ -1393,7 +1398,7 @@ export default function DayView({
         {/* Support #68 — EINE zuklappbare „Listen"-Sektion (wie Termine): darin
             alle Listen untereinander (je Liste Name + Punkte) und EIN „+ Neue
             Liste"-Knopf. Kein Bubble-pro-Liste mehr, kein zweiter Anlege-Knopf. */}
-        <ListsSection count={taskLists.length} onCreateList={onCreateList}>
+        <ListsSection count={taskLists.length} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList}>
           {taskLists.map((list) => (
           <ContainerBubble
             key={list.id}
@@ -1445,9 +1450,7 @@ export default function DayView({
             contacts={contactPicker}
           />
           ))}
-          {withdrawnLists
-            .filter((e) => !taskLists.some((l) => l.id === e.id))
-            .map((echo) => <WithdrawnListHead key={`withdrawn-list-${echo.id}`} echo={echo} />)}
+          {withdrawnLists.map((echo) => <WithdrawnListHead key={`withdrawn-list-${echo.id}`} echo={echo} />)}
         </ListsSection>
       </div>
 
@@ -1910,10 +1913,17 @@ function MealRow({
  */
 function ListsSection({
   count,
+  withdrawnCount = 0,
   onCreateList,
   children,
 }: {
   count: number;
+  /**
+   * 2076s: withdrawn lists standing as Nachklang. They are no lists any more,
+   * so the count leaves them out — but the section renders them, and the empty
+   * text does not stand beside them.
+   */
+  withdrawnCount?: number;
   onCreateList?: () => void;
   children: React.ReactNode;
 }) {
@@ -1952,11 +1962,11 @@ function ListsSection({
       isOpen={expanded}
       onToggle={handleAccordionToggle}
     >
-            {count > 0 && (
+            {(count > 0 || withdrawnCount > 0) && (
               <div className="divide-y divide-line">{children}</div>
             )}
             <div className="px-2 py-2 space-y-1">
-              {count === 0 && (
+              {count === 0 && withdrawnCount === 0 && (
                 <div className="text-sm text-fg-muted italic px-2 py-2">
                   {t("day.listsEmpty")}
                 </div>

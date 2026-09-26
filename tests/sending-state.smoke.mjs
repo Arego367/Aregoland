@@ -56,6 +56,10 @@
 //   M14 Nachklang ohne Gnade (unbekannt → sofort weg)           → 3 Halte (8d, 8e, 8f)
 //   M15 Termin-Zeile faltet die Ausladung nicht mit            → 1 Halt (8o)
 //   8o haengt an 8n (dasselbe Wort), darum sind M12/M13 dort beide rot.
+//   2076r/s:
+//   M16 Kehrer in alter Form (nur chat/invite/answer)          → 5 Halte (8r–8v)
+//   M17 Kehrer ohne die Nachklang-Schnappschuesse              → 2 Halte (8s, 8u)
+//   M18 verwaiste Listen-Aufgabe nicht als frei gezaehlt       → 1 Halt (8w)
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -538,6 +542,47 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
      && !steht({ dueDate: "2026-09-30", recurring: false }, heute) && steht({ recurring: true }, heute) && !steht({ recurring: true }, "2026-09-30")
      && !steht({ listId: "l", recurring: false }, heute),
      "8q: der Rueckzug einer freien Aufgabe steht an den Tagen, an denen sie offen stuende — und nie, wenn sie in einer Liste war");
+
+  // 8w (2076s): ist ihre Liste weg, steht der Rueckzug einer Listen-Aufgabe bei
+  // den freien Aufgaben — dort, wohin das Loeschen einer Liste ihre Aufgaben legt.
+  const lebend = new Set(["l-lebt"]);
+  ok(steht({ listId: "l-weg", recurring: false }, heute) === false
+     && echo.withdrawnFreeTaskStandsOn({ listId: "l-weg", recurring: false }, heute, heute, lebend)
+     && !echo.withdrawnFreeTaskStandsOn({ listId: "l-lebt", recurring: false }, heute, heute, lebend)
+     && !echo.withdrawnFreeTaskStandsOn({ listId: "l-weg", dueDate: "2026-09-30", recurring: false }, heute, heute, lebend),
+     "8w: Liste weg → bei den freien Aufgaben (nach deren Tages-Regel); Liste lebt → in ihr; ohne Liste der Lebenden → wie bisher in der Liste");
+
+  // 8r–u (2076r): der Start-Kehrer loescht nicht, was noch steht. Der Lauf
+  // beginnt im gemessenen Fehlerzustand: die Datensaetze liegen, dann kehrt er.
+  const kehrer = await import("../src/app/lib/sending-sweep.ts");
+  const termine = await import("../src/app/lib/calendar-events-store.ts");
+  const aufgabenSpeicher = await import("../src/app/lib/tasks.ts");
+  frisch();
+  localStorage.setItem(termine.CALENDAR_EVENTS_KEY, JSON.stringify([{ id: "t-steht", title: "T", date: "2026-10-01", startTime: "10:00", duration: "1h", reminder: "none", color: "blue" }]));
+  localStorage.setItem(aufgabenSpeicher.TASKS_KEY, JSON.stringify([{ id: "a-steht", title: "A", status: "open" }]));
+  buch.noteSendingParked("invite:t-steht", ANNA, "x1");
+  buch.noteSendingParked("invite-first:t-steht", ANNA, "x0");
+  buch.noteSendingParked(buch.withdrawalSending("event", "t-steht"), BEN, "x2");
+  buch.noteSendingParked(buch.withdrawalSending("task", "a-steht"), BEN, "x3");
+  // Ein geloeschter Termin mit Nachklang, und einer, dessen Absage nur noch als Auftrag wartet.
+  echo.noteWithdrawalEcho({ ...schnappschuss, id: "t-nach", at: jetzt });
+  buch.noteSendingParked(buch.withdrawalSending("event", "t-nach"), ANNA, "x4");
+  kalender.addCalendarPending(rA, { kind: "invite_cancel", eventId: "t-auftrag", cancel: { _t: "calendar_invite_cancel", eventId: "t-auftrag" }, ackId: "x5" });
+  aufgaben.addTaskPending(rA, { kind: "task_list_invite_revoke", listId: "l-auftrag", ackId: "x6", msg: { _t: "task_list_invite_revoke", listId: "l-auftrag" } });
+  // Gegenprobe: nichts steht mehr dazu — Termin weg, kein Nachklang, kein Auftrag.
+  buch.noteSendingParked("invite-first:t-weg", ANNA, "x7");
+  buch.noteSendingParked(buch.withdrawalSending("task", "a-weg"), ANNA, "x8");
+  const gekehrt = kehrer.sweepSendingLedgerAtStart();
+  const da = (id) => buch.readSending(id) !== null;
+  ok(da("invite-first:t-steht") && da(buch.withdrawalSending("event", "t-steht")),
+     "8r: Erst-Einladung und Ausladungen eines stehenden Termins ueberleben den Kehrer — das Wort der Zeile bleibt");
+  ok(da(buch.withdrawalSending("event", "t-nach")) && da(buch.withdrawalSending("event", "t-auftrag")) && da(buch.withdrawalSending("task-list", "l-auftrag")),
+     "8s: ein Rueckzug ueberlebt, solange sein Nachklang oder sein Auftrag steht — „Erneut senden“ behaelt seine Ziele");
+  ok(da(buch.withdrawalSending("task", "a-steht")), "8t: der Rueckzug-Datensatz einer stehenden Aufgabe bleibt (Ausladung aus ihr)");
+  ok(!da("invite-first:t-weg") && !da(buch.withdrawalSending("task", "a-weg")) && gekehrt.removed === 2,
+     `8u: Gegenprobe — was zu nichts mehr gehoert, kehrt er weiter weg (${gekehrt.removed} weg)`);
+  const lesenNach = lesen.readWithdrawalState("event", "t-auftrag", jetzt);
+  ok(lesenNach.recipients === 1, "8v: nach dem Kehren kennt der Rueckzug seine Ziele noch");
 }
 
 if (failed > 0) {

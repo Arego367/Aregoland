@@ -3,7 +3,8 @@
  * longer (Card 0.89, **R6**).
  *
  * A record belongs to a message in a history, to one of my appointments or to
- * an invitation I answered. Once that is gone here — deleted, cleared, trimmed
+ * an invitation I answered — or (2076) to a withdrawal whose Nachklang, order,
+ * task or list still stands. Once that is gone here — deleted, cleared, trimmed
  * off the 500-message end of a history — the record goes too. Locally only
  * (see {@link sweepSendingLedger}); runs once at start.
  */
@@ -14,13 +15,41 @@ import { listHistoryRoomIds, loadHistory } from "@/app/lib/chats";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import { loadOrdersOfFamily } from "@/app/lib/delivery-queue";
+import { firstInvitationSending, withdrawalSending, type WithdrawalObject } from "@/app/lib/sending-ledger";
+import { loadWithdrawalEchoes } from "@/app/lib/withdrawal-echo";
+import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
 
 export function sweepSendingLedgerAtStart(): { removed: number; folded: number } {
   const shown = new Set<string>();
   for (const roomId of listHistoryRoomIds()) {
     for (const m of loadHistory(roomId)) if (m.sender === "me") shown.add(`chat:${m.id}`);
   }
-  for (const ev of loadCalendarEvents()) shown.add(`invite:${ev.id}`);
+  for (const ev of loadCalendarEvents()) {
+    shown.add(`invite:${ev.id}`);
+    // 2076: the appointment line reads these two as well — the word
+    // („Einladung"/„Änderung") and the un-invitations it folds.
+    shown.add(firstInvitationSending(ev.id));
+    shown.add(withdrawalSending("event", ev.id));
+  }
+  // 2076: a withdrawal is shown as long as its Nachklang stands, as long as an
+  // order of it still waits (its state and „Erneut senden" read the record's
+  // targets), and — for a task or a list that still exists — as long as the
+  // object does (an un-invitation from it).
+  for (const e of loadWithdrawalEchoes()) shown.add(withdrawalSending(e.object, e.id));
+  const orderOf: Array<[WithdrawalObject, "calendar" | "task", string, string]> = [
+    ["event", "calendar", "invite_cancel", "eventId"],
+    ["task", "task", "task_invite_revoke", "taskId"],
+    ["task-list", "task", "task_list_invite_revoke", "listId"],
+  ];
+  for (const [object, family, kind, key] of orderOf) {
+    for (const o of loadOrdersOfFamily(family)) {
+      const q = o.order as Record<string, unknown>;
+      if (q?.kind === kind && typeof q[key] === "string") shown.add(withdrawalSending(object, q[key] as string));
+    }
+  }
+  for (const t of loadTasks()) shown.add(withdrawalSending("task", t.id));
+  for (const l of loadTaskLists()) shown.add(withdrawalSending("task-list", l.id));
   for (const inv of loadInvitations()) shown.add(`answer:${inv.eventId}`);
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   return sweepSendingLedger(

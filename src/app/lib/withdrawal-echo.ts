@@ -136,13 +136,23 @@ export function readShownEchoes(now: number = Date.now()): { echoes: ShownEcho[]
 }
 
 /**
- * Does a withdrawn FREE task (no list) stand on this day? The rule of the open
- * free tasks in the day view (`dayTaskItems`): today every one that is due or
- * undated, another day only the ones due on it. A series stood on today — that
- * is where its withdrawal stands.
+ * Does a withdrawn FREE task stand on this day? The rule of the open free tasks
+ * in the day view (`dayTaskItems`): today every one that is due or undated,
+ * another day only the ones due on it. A series stood on today — that is where
+ * its withdrawal stands.
+ *
+ * A task counts as free when it had no list, OR when its list is gone (2076s):
+ * deleting a list moves its tasks into the free tasks (`removeTaskList` drops
+ * their `listId`), so that is where the withdrawn one would stand too. Without
+ * `liveListIds` every task with a list counts as in its list.
  */
-export function withdrawnFreeTaskStandsOn(echo: Pick<TaskEcho, "listId" | "dueDate" | "recurring">, day: string, today: string): boolean {
-  if (echo.listId) return false;
+export function withdrawnFreeTaskStandsOn(
+  echo: Pick<TaskEcho, "listId" | "dueDate" | "recurring">,
+  day: string,
+  today: string,
+  liveListIds?: ReadonlySet<string>,
+): boolean {
+  if (echo.listId && (!liveListIds || liveListIds.has(echo.listId))) return false;
   const isToday = day === today;
   if (echo.recurring) return isToday;
   return isToday ? (!echo.dueDate || echo.dueDate <= day) : echo.dueDate === day;
