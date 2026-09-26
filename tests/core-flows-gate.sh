@@ -12175,7 +12175,7 @@ bolt_auswahl() {
   # it guards changes; the deploy gate adds a full run on every state of `main`.
   # The stamp is renewed when the full pass has ENDED (`bolt_stempel_erneuern`,
   # 2563p): a pass killed or cut by its deadline does not count as the day's.
-  if [ -n "${GATE_AUSWAHL_STEMPEL:-}" ] && ! find "$GATE_AUSWAHL_STEMPEL" -mmin -1440 2>/dev/null | grep -q .; then
+  if [ -n "${GATE_AUSWAHL_STEMPEL:-}" ] && [ -z "$(find "$GATE_AUSWAHL_STEMPEL" -mmin -1440 2>/dev/null)" ]; then
     BOLT_VOLL_FUER_STEMPEL=1
     echo "   [bolt] no full pass in the last 24 h (${GATE_AUSWAHL_STEMPEL}) — every static run runs this time."
     return 0
