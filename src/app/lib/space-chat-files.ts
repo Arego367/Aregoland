@@ -777,6 +777,9 @@ export class SpaceFileTransport {
     } catch {
       return;
     }
+    // Der abgelegte Stand VOR diesem Stück — lückenlos, nicht die höchste
+    // angekommene Nummer (die Teil-Grenze darunter).
+    const storedBefore = incomingNextIndex(entry.tid) ?? entry.received;
     const ok = await appendIncomingChunk(entry.tid, frame.idx, bytes);
     if (this.disposed || entry.done) return;
     if (!ok) {
@@ -808,7 +811,13 @@ export class SpaceFileTransport {
     // unmöglich und muss anhalten, statt weiter Platz zu fressen, den der
     // Druck-Lauf hinterher anderen wegnimmt. Nur an der Grenze, nicht je Stück:
     // die Zahlen stehen im Speicher, aber millionenfach fragen kostet trotzdem.
-    if (entry.received % PART_CHUNKS === 0) {
+    // Die Grenze zählt, wenn DIESES Stück sie im Speicher überschritten hat —
+    // nicht `received`: Stücke überholen sich (das Entschlüsseln endet nicht in
+    // Reihenfolge), dann sprang `received` über die Grenze, ohne je genau auf
+    // ihr zu stehen, und die Prüfung fiel aus. Wer die Grenze überschreitet,
+    // hat den Teil auch abgelegt (`appendIncomingChunk` wartet darauf).
+    const storedAfter = incomingNextIndex(entry.tid) ?? entry.received;
+    if (Math.floor(storedAfter / PART_CHUNKS) > Math.floor(storedBefore / PART_CHUNKS)) {
       const nowBlocked = storageFitBlocker(entry.fileSize);
       if (nowBlocked) {
         if (entry.timer) clearTimeout(entry.timer);

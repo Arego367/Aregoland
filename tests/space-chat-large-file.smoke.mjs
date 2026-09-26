@@ -969,7 +969,7 @@ const midway = await new Promise((resolve) => {
   void peer.request(badMsg);
 });
 tamper = null;
-ok('sinkt das Limit mitten in der Übertragung unter die Dateigröße, hält sie an', midway === 'angehalten');
+ok(`sinkt das Limit mitten in der Übertragung unter die Dateigröße, hält sie an (${midway})`, midway === 'angehalten');
 // Gemessen beim Empfänger, nicht auf der Leitung: die Gegenseite weiß vom
 // Limit nichts und liefert weiter. Wie viele Frames sie bis zum Anhalten schon
 // geschickt hat, bestimmt der Scheduler; was abgelegt ist, der Code.
@@ -977,6 +977,41 @@ ok('sinkt das Limit mitten in der Übertragung unter die Dateigröße, hält sie
 // sonst ginge „lief doch ganz durch" hier als „angehalten" durch.
 const abgelegtBeimHalt = await storedBytesFor(CHANNEL, badMsg.id, badMsg.fileSize);
 ok(`… und zwar bevor die ganze Datei durch ist (${abgelegtBeimHalt} von ${SIZE} Bytes abgelegt)`, abgelegtBeimHalt > 0 && abgelegtBeimHalt < SIZE);
+
+// Dasselbe, wenn sich die Stücke an der Grenze überholen: das Entschlüsseln
+// endet nicht in Reihenfolge, unter Last kommt das letzte Stück eines Teils
+// nach dem ersten des nächsten an. Hier erzwungen statt dem Scheduler
+// überlassen — so fiel die Prüfung 2490d nur in parallelen Läufen aus.
+saveStorageLimit(100 * GB2);
+__resetLiveTransfers();
+await evictColdestIncomingParts(Number.MAX_SAFE_INTEGER);
+await neueLeitung();
+let zurueckgehalten = null;
+tamper = (frame) => {
+  if (frame.type !== 'space-chat-file-chunk' || frame.__nachgereicht) return frame;
+  if (frame.idx === PART_CHUNKS - 5) saveStorageLimit(1024);
+  if (frame.idx === PART_CHUNKS - 1) { zurueckgehalten = frame; return null; }
+  if (frame.idx === TOTAL - 1 && zurueckgehalten) {
+    const spaet = { ...zurueckgehalten, __nachgereicht: true };
+    setTimeout(() => link.ownerSend(spaet), 20);
+  }
+  return frame;
+};
+const ueberholt = await new Promise((resolve) => {
+  const peer = new SpaceFileTransport({
+    channelId: CHANNEL, myDeviceId: PEER, send: link.peerSend,
+    seal: { channelId: CHANNEL }, timing: TIMING,
+    onTooBig: () => resolve('angehalten'),
+    onComplete: () => resolve('fertig'),
+    onFailed: () => resolve('gescheitert'),
+  });
+  link.setPeer(peer);
+  void peer.request(badMsg);
+});
+tamper = null;
+ok(`überholt ein Stück die Teil-Grenze, hält sie trotzdem an (${ueberholt})`, ueberholt === 'angehalten');
+const abgelegtUeberholt = await storedBytesFor(CHANNEL, badMsg.id, badMsg.fileSize);
+ok(`… und nicht als fertig abgeräumt: das Angekommene liegt (${abgelegtUeberholt} von ${SIZE} Bytes)`, abgelegtUeberholt > 0);
 saveStorageLimit(null);
 
 if (failed > 0) { console.error(`\n${failed} Check(s) FEHLGESCHLAGEN`); process.exit(1); }

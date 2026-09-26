@@ -11821,6 +11821,19 @@ bolt_ein_lauf() {  # <dir> <index> <art> <path>
   echo "$rc" > "$1/$2.rc"
 }
 export -f bolt_ein_lauf
+# The output of a red run: its last 60 lines, and before them the failing lines
+# of the part that was cut — otherwise a run whose red checks stand early prints
+# only its closing count, and nobody can name the red check (P14, 2490d).
+bolt_rote_ausgabe() {  # <log>
+  local n
+  n="$(wc -l < "$1" 2>/dev/null || echo 0)"
+  if [ "$n" -gt 60 ]; then
+    echo "    [… $((n - 60)) earlier line(s) cut — the failing ones among them:]"
+    head -n "$((n - 60))" "$1" | { grep -n -E '✗|FAIL|not ok|Error|ERR!' || echo '(none marked)'; } | sed -n '1,40s/^/    /p' || true
+    echo "    [… the last 60 lines:]"
+  fi
+  tail -n 60 "$1" 2>/dev/null | sed 's/^/    /' || true
+}
 bolt_statisch() {
   local laeufe=() arten=() phasen=() t f n i rc art lauf befehl start
   if [ "$GATE_KLASSEN_OK" != 1 ]; then
@@ -11861,7 +11874,7 @@ bolt_statisch() {
     fi
     echo
     echo ">>> $lauf (exit $rc) — its output:"
-    tail -n 60 "$dir/$i.log" 2>/dev/null | sed 's/^/    /'
+    bolt_rote_ausgabe "$dir/$i.log"
     if gate_nach_lauf "$lauf" "$rc" "${phasen[$i]}" "$befehl"; then
       warn_rot=$((warn_rot + 1))
     else
