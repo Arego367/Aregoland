@@ -163,15 +163,28 @@ schnell("harte Umbrüche am Limit frieren nicht ein", "a  \n".repeat(Math.floor(
   // or a descheduled slice and read 36x — red 2 of 3 runs at 1322a, green here.
   // Noise only ever adds time, so the minimum is the closest reading of the
   // parser itself; a quadratic parser stays ~16x on minimums too.
-  const kuerzeste = (n) => Math.min(...Array.from({ length: 7 }, () => dauer(n)));
   // 1530m: the small sample at 25k took under 1 ms, where noise is a large share
   // of the reading — under gate load (6 at a time) it read 9.9x and went red for a
   // linear parser (reproduced: 9.7x and 9.8x at 12 in parallel). 50k -> 200k (the
   // input cap, MAX_INPUT) keeps the same 4x step with ~1.5 ms vs ~10 ms samples:
   // 4.1x-7.4x at 12 in parallel. A quadratic parser stays ~16x at any size.
+  //
+  // 2587: the two sizes are sampled interleaved, not as two blocks one after the
+  // other — a load burst over the ~70 ms block of large samples read 25.6x in the
+  // bolt (6 at a time) and 13.1x once in 36 at 12 in parallel, for an unchanged
+  // parser. Interleaved, a burst lands on both sides alike. Over the limit, it
+  // samples again (up to three rounds, the minima kept): noise only adds time, a
+  // quadratic parser stays ~16x in every round.
   dauer(20000); // aufwärmen
-  const klein = Math.max(kuerzeste(50000), 0.5);
-  const gross = kuerzeste(200000);
+  let klein = Infinity;
+  let gross = Infinity;
+  for (let runde = 0; runde < 3 && !(gross / Math.max(klein, 0.5) < 9); runde++) {
+    for (let i = 0; i < 7; i++) {
+      klein = Math.min(klein, dauer(50000));
+      gross = Math.min(gross, dauer(200000));
+    }
+  }
+  klein = Math.max(klein, 0.5);
   // Bei linearem Verhalten wäre der Faktor ~4; quadratisch wären es ~16.
   ok(gross / klein < 9, `Zerlegung bleibt linear (4x Eingabe -> ${(gross / klein).toFixed(1)}x Zeit, nicht ~16x)`);
 }
