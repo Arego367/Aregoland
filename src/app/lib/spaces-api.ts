@@ -974,8 +974,21 @@ export interface PendingJoinRequest {
   closed_at?: string;
 }
 
+/**
+ * 2158t — read THROUGH the door (`readLocal`), not past it. The mark records
+ * that this device itself asked — it unlocks nothing it has not been granted
+ * (the 1409z reason for reading past the shelf does not apply). A mark the full
+ * store only shelved is a real request: the server holds it, and a yes to it
+ * arrives. Read raw, the guardian-yes path under a full store removed the wish
+ * (read through the shelf) and wrote this mark to the shelf only — the device
+ * then held neither anchor, and the founder's answer and first sync were
+ * refused (`use-inbox-listener.ts`, `hasOwnJoinIntent`).
+ */
 export function loadPendingRequests(): PendingJoinRequest[] {
-  try { return JSON.parse(localStorage.getItem(PENDING_REQUESTS_KEY) ?? '[]'); } catch { return []; }
+  try {
+    const parsed: unknown = JSON.parse(readLocal(PENDING_REQUESTS_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed as PendingJoinRequest[] : [];
+  } catch { return []; }
 }
 
 export function savePendingRequest(req: PendingJoinRequest) {

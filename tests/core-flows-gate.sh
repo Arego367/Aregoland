@@ -7232,6 +7232,18 @@ SMOKE_TESTS=(
   #   nowhere as stored = builder's M1) -> RED block 1 for every sender (answer
   #   `nowhere`, not waiting, reason)
   tests/guardian-ask-overflow.smoke.mjs
+  # HAUS — THE JOIN WISH UNDER A FULL STORE (2158t, found at 2158r in a real
+  # browser). The wish mark was read past the shelf: the request waited and went
+  # out, the row showed a plain „Beitreten", and the receive anchor refused the
+  # founder's answer. Now mark and pending request are read through the door,
+  # the mark is written BEFORE the request, and a mark that lies nowhere sends
+  # nothing. Starts in the full store; drives the tap, the anchor and
+  # `admitSpaceSync`, the real guardian-yes handler with a real signature while
+  # only the pending mark is refused, and the nowhere case. The listener
+  # branches sit in a React hook: their expression is evaluated from the real
+  # functions, and the source is checked that they still read them. Five
+  # mutants, each red at its own halt (head of the run). Healthy 23 ok, ~5 s.
+  tests/space-join-wish-shelf.smoke.mjs
   # KREIS — THE SAME PROBE, THE ANSWER DIRECTION (2170, noticed at 1705, Card 11.45).
   # The run above closed the REQUEST half of the bridge. Aras then reported the
   # other half: „I confirm the two group invitations on the Windows app and

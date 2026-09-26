@@ -157,10 +157,18 @@ export function guardianRelayWaits(sent: GuardianRelaySent): boolean {
  * can resolve that, and the text says so instead of sending the child to clear
  * away space for nothing.
  */
-export function guardianAskReasonKey(sent: GuardianRelaySent): string | null {
+export function guardianAskReasonKey(
+  sent: GuardianRelaySent,
+  /**
+   * 2158t: the key whose refusal it was, when not the relay queue's — the
+   * house join keeps its wish mark first, and when THAT lies nowhere the
+   * request is not sent at all.
+   */
+  storeKey: string = GUARDIAN_RELAY_STORE_KEY,
+): string | null {
   if (sent === "stored" || sent === "shelved" || sent === "silent") return null;
   if (sent === "refused") return "childLock.askRefused";
-  return localWriteFailure(GUARDIAN_RELAY_STORE_KEY) === "blocked"
+  return localWriteFailure(storeKey) === "blocked"
     ? "childLock.askNotStoredBlocked"
     : "childLock.askNotStoredFull";
 }

@@ -32,6 +32,8 @@ import {
   spaceJoinGate,
   spaceJoinBlockedKey,
   addSpaceJoinWish,
+  restoreSpaceJoinWish,
+  SPACE_JOIN_WISH_KEY,
   loadSpaceJoinWishes,
   withdrawSpaceJoinWish,
   spaceJoinWishState,
@@ -3492,6 +3494,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       const sealed = await buildJoinSealed({
         user_name, gruender_id: founderId, name_kind, name_verification: 'self',
       });
+      // 2158t: ERST die Marke, DANN die Bitte. Die Marke ist der
+      // Empfangs-Anker (`hasSpaceJoinWish`): ginge die Bitte raus und läge die
+      // Marke nirgends, käme das Ja der Verwalter an und der Gründer-Bescheid
+      // fiele durch den Riegel. Liegt sie nirgends, geht nichts raus, und der
+      // Grund steht im offenen Dialog (0.1.56).
+      const wishBefore = loadSpaceJoinWishes().find((w) => w.spaceId === spaceId);
+      if (!addSpaceJoinWish(spaceId)) {
+        setJoinError(t(guardianAskReasonKey('nowhere', SPACE_JOIN_WISH_KEY) ?? 'childLock.askNotStoredFull'));
+        return;
+      }
       // 1291: Das eigene Bündel legt das KIND bei — nur hier liegt es. Der
       // Verwalter reicht es durch, geprüft wird es beim Gründer.
       const asked = requestSpaceJoinApproval({
@@ -3499,16 +3511,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         bundle: ownBundleOffer(identity, loadLocalSignalBundle()) ?? undefined,
       });
       // 2158: Liegt die Bitte nirgends, steht KEIN „Warte auf Verwalter" an der
-      // Zeile — der Grund bleibt im offenen Dialog stehen (0.1.56), wie bei der
-      // Absage oben. Bis 2158 stand dort drei Tage lang ein Warten auf eine
-      // Bitte, die nie rausging, und danach der falsche Grund („nichts
-      // zurückgekommen").
+      // Zeile — die Marke kommt auf ihren alten Stand zurück, und der Grund
+      // bleibt im offenen Dialog stehen (0.1.56). Bis 2158 stand dort drei Tage
+      // lang ein Warten auf eine Bitte, die nie rausging, und danach der
+      // falsche Grund („nichts zurückgekommen").
       const askReason = guardianAskReasonKey(asked);
       if (askReason) {
+        restoreSpaceJoinWish(spaceId, wishBefore);
         setJoinError(t(askReason));
         return;
       }
-      addSpaceJoinWish(spaceId);
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt ab jetzt „Warte auf
       // Verwalter" (`joinWishes`, das Speichern feuert sein Ereignis selbst) —
       // dieser geänderte Zustand IST die Rückmeldung, und er bleibt stehen.

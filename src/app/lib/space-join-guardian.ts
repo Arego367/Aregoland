@@ -20,7 +20,7 @@
 
 import { loadFskLevel, isChildAccount, SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { getVerwalter, hasConfirmedVerwalter } from "@/app/auth/identity";
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { placeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 
 /** Haus-Speicher — muss zu `SPACES_KEY` in `spaces-domain.ts` passen (siehe Modul-Kopf). */
 const SPACES_KEY = "aregoland_spaces";
@@ -166,9 +166,18 @@ function parseWish(raw: unknown): SpaceJoinWish | null {
   return { spaceId: o.spaceId, askedAt, ...(o.withdrawn === true ? { withdrawn: true } : {}) };
 }
 
+/**
+ * 2158t — read THROUGH the door (`readLocal`). The wish records what the child
+ * itself asked for; it unlocks nothing (see {@link hasSpaceJoinWish}), so the
+ * 1409z reason for reading past the shelf does not apply. Under a full store
+ * the wish lies on the shelf while its request waits in the relay queue —
+ * read past the shelf, the row showed a plain „Beitreten" with no reason, and
+ * the receive anchor refused the answer to a request that really went out
+ * (measured at 2158r).
+ */
 export function loadSpaceJoinWishes(): SpaceJoinWish[] {
   try {
-    const raw = localStorage.getItem(SPACE_JOIN_WISH_KEY);
+    const raw = readLocal(SPACE_JOIN_WISH_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -186,10 +195,16 @@ export function loadSpaceJoinWishes(): SpaceJoinWish[] {
 }
 
 /**
- * Ablegen und die Änderung weitermelden. Gibt zurück, ob es WIRKLICH abgelegt
- * wurde (**P16**): `writeLocal` lehnt bei vollem Speicher ab, und ein „ist
- * zurückgezogen", das nur auf dem Schirm steht, wäre nach dem nächsten Start
- * wieder da.
+ * Ablegen und die Änderung weitermelden. Gibt zurück, ob das Gerät den Stand
+ * WIRKLICH hält (**P16**) — seit 2158t auch dann, wenn nur das Nachhol-Brett
+ * ihn aufgefangen hat: gelesen wird durch dieselbe Tür
+ * ({@link loadSpaceJoinWishes}), also IST der aufgefangene Stand der, der
+ * gilt. `false` heißt nur noch „nirgends", und dann steht unter dem Schlüssel
+ * der alte Stand weiter da.
+ *
+ * Geräumt wird über `dropLocal`, nicht am Speicher vorbei: ein rohes
+ * `removeItem` ließe einen aufgefangenen Stand auf dem Brett liegen, und der
+ * käme beim nächsten freien Platz wieder zurück.
  *
  * Das Ereignis feuert in beiden Fällen. Die Haus-Liste liest daraufhin den
  * Speicher neu — der bei einer Ablehnung eben noch den ALTEN Stand trägt, also
@@ -197,12 +212,8 @@ export function loadSpaceJoinWishes(): SpaceJoinWish[] {
  */
 function saveSpaceJoinWishes(list: SpaceJoinWish[]): boolean {
   let ok = true;
-  try {
-    if (list.length) ok = writeLocal(SPACE_JOIN_WISH_KEY, JSON.stringify(list));
-    else localStorage.removeItem(SPACE_JOIN_WISH_KEY);
-  } catch {
-    ok = false;
-  }
+  if (list.length) ok = placeLocal(SPACE_JOIN_WISH_KEY, JSON.stringify(list)) !== "nowhere";
+  else dropLocal(SPACE_JOIN_WISH_KEY);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event(SPACE_JOIN_WISH_EVENT));
   }
@@ -223,6 +234,19 @@ export function addSpaceJoinWish(spaceId: string): boolean {
   if (!spaceId) return false;
   const list = loadSpaceJoinWishes().filter((w) => w.spaceId !== spaceId);
   return saveSpaceJoinWishes([...list, { spaceId, askedAt: Date.now() }]);
+}
+
+/**
+ * 2158t — Takes back a wish the caller just wrote, because its request to the
+ * guardians did not get out: the entry goes back to exactly what stood there
+ * before ({@link addSpaceJoinWish} replaces it). A withdrawn entry that stood
+ * there is restored rather than removed — it is the receive anchor
+ * ({@link withdrawSpaceJoinWish}), and removing it would drop a real yes that
+ * still arrives. `false` = the store did not take it back, the new wish stands.
+ */
+export function restoreSpaceJoinWish(spaceId: string, previous: SpaceJoinWish | undefined): boolean {
+  const rest = loadSpaceJoinWishes().filter((w) => w.spaceId !== spaceId);
+  return saveSpaceJoinWishes(previous ? [...rest, previous] : rest);
 }
 
 /**
