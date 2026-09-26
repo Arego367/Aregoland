@@ -586,6 +586,16 @@ let bauAusgabeOrdner: string | null = null;
  * `.json`), die nachträgliche Ergänzung verstellt also keine Revision. Fehlt die
  * Datei (ein Bau ohne unseren Einstieg), gibt es nichts zu ergänzen.
  */
+/** A finding that comes after start-last.json was written: into the file, and into the log (2467bo). */
+function warnungNachtragen(text: string) {
+  bauWarnung(text);
+  if (!bauAusgabeOrdner) return;
+  const datei = path.join(bauAusgabeOrdner, START_LAST_DATEI);
+  if (!existsSync(datei)) return;
+  const rechnung = JSON.parse(readFileSync(datei, 'utf-8'));
+  writeFileSync(datei, JSON.stringify({ ...rechnung, warnungen: [...bauWarnungen] }));
+}
+
 function huellenRechnungAblegen(huelle: { schwelle: number; bytes: number; dateien: Array<{ datei: string; bytes: number }> }) {
   if (!bauAusgabeOrdner) return;
   const datei = path.join(bauAusgabeOrdner, START_LAST_DATEI);
@@ -657,8 +667,11 @@ function nurStartStueckeVorabladen(entries: VorratsEintrag[]) {
   // nächste Wand gegen gewöhnliches Wachstum.
   const imVorrat = new Set(behalten.map((e) => e.url.replace(/^\/+/, '').split('?')[0]));
   const fehlen = [...start].filter((f) => !imVorrat.has(f));
+  // 2467bo — reported, not thrown: the build is usable online, only the offline
+  // start misses a piece — our mistake to see and repair, nothing is lost. It
+  // runs after start-last.json was written, so it adds itself to the file.
   if (fehlen.length > 0) {
-    throw new Error(
+    warnungNachtragen(
       `[Vorrat] ${fehlen.length} Start-Stück(e) fehlen im Vorrat — die App startete damit offline nicht:\n` +
       fehlen.map((f) => `    ${f}`).join('\n') +
       `\n\n  Entweder hat Workbox sie wegen ihrer Größe verworfen (maximumFileSizeToCacheInBytes, ` +
