@@ -220,6 +220,8 @@ async function alsEmma(paket, gruppenId, { kontakt = true } = {}) {
   FSK(18);
   if (kontakt) store.set("aregoland_contacts", JSON.stringify([{ deviceId: ARAS.deviceId, displayName: "Aras" }]));
   const urteil = await empfange(`${EMMA.deviceId}:${ARAS.deviceId}`, JSON.parse(JSON.stringify(paket)));
+  // Fixed wait on purpose: absence checks (a refused group must not appear) — nothing may arrive in this window.
+  // The presence results need no wait: `empfange` resolves after they are written (2585, measured).
   await new Promise((r) => setTimeout(r, 30));
   return {
     urteil,

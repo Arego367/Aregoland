@@ -1,0 +1,11 @@
+--- a/daemon/nest/byte-server.js
++++ b/daemon/nest/byte-server.js
+@@ -240,7 +240,7 @@
+     // Die Vorabfrage kommt ohne Anmeldung — sie MUSS vor der Bearer-Prüfung
+     // beantwortet werden. Sie steht auch vor dem try/catch-Rumpf: sie berührt
+     // weder Speicher noch Store.
+-    if (req.method === 'OPTIONS') {
++    if (req.method === 'OPTIONS' && false) {
+       if (origin && !originOk) {
+         // P14: ein „geht nicht" ohne Grund ist keine Antwort. Der Browser zeigt
+         // dem Menschen nur einen Netzwerk-Fehler — hier steht, woran es lag.

@@ -1,0 +1,11 @@
+--- a/src/app/lib/battery-exemption.ts
++++ b/src/app/lib/battery-exemption.ts
+@@ -67,7 +67,7 @@
+   if (unrestricted === null) return;  // nicht die native Hülle
+   if (unrestricted) return;           // schon ausgenommen — nichts zu fragen
+   markAsked();
+-  nativeRequestBatteryUnrestricted();
++  // nativeRequestBatteryUnrestricted();
+ }
+ 
+ /**

@@ -1,0 +1,11 @@
+--- a/src/app/lib/delivery-diag.ts
++++ b/src/app/lib/delivery-diag.ts
+@@ -580,7 +580,7 @@
+     const since = a.lastResend && a.lastResend.at > a.t0
+       ? ` · ${fmtMs(now - a.lastResend.at)} ${T.sinceResend}${a.lastResend.attempt !== null ? ` (${T.resendAttempt} ${a.lastResend.attempt})` : ""}`
+       : "";
+-    void a.line.then(() => logDiag(PROBE, `${a.prefix} Quittung`, `${how}nach ${fmtMs(ms)}${since}${late}`));
++    if (!how) void a.line.then(() => logDiag(PROBE, `${a.prefix} Quittung`, `${how}nach ${fmtMs(ms)}${since}${late}`));
+   }
+ }
+ 

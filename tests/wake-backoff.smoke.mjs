@@ -49,7 +49,10 @@ globalThis.document = { addEventListener() {}, removeEventListener() {}, createE
 try { Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", language: "de", onLine: true }, configurable: true }); } catch { /* already set */ }
 globalThis.addEventListener = () => {};
 globalThis.removeEventListener = () => {};
-globalThis.dispatchEvent = () => true;
+// Every wake call ends in `noteWakeupSend`, which dispatches this event — the
+// end of the async send (signing, fetch) the fake clock must not run past.
+let wakeNotes = 0;
+globalThis.dispatchEvent = (e) => { if (e?.type === "aregoland-wakeup-sent") wakeNotes++; return true; };
 globalThis.CustomEvent = class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
@@ -74,7 +77,11 @@ let timers = [];
 let timerNo = 0;
 globalThis.setTimeout = (fn, ms) => { const id = { no: ++timerNo }; timers.push({ id, at: NOW + (ms ?? 0), fn }); return id; };
 globalThis.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
-const settle = () => new Promise((r) => realSetTimeout(r, 15));
+// Waits on the send's end, not a fixed 15 ms: under gate load the clock lost (2585).
+async function wakeDone(before) {
+  const bis = performance.now() + 10_000;
+  while (wakeNotes === before && performance.now() < bis) await new Promise((r) => realSetTimeout(r, 10));
+}
 /** Move the clock to `to`, firing every timer due on the way, in order. */
 async function advanceTo(to) {
   for (;;) {
@@ -83,8 +90,9 @@ async function advanceTo(to) {
     if (!next || next.at > to) break;
     timers.shift();
     NOW = next.at;
+    const before = wakeNotes;
     next.fn();
-    await settle();
+    await wakeDone(before);
   }
   NOW = to;
 }
@@ -204,8 +212,9 @@ async function dense(target, T0) {
   await dense("c5", T4);
   await advanceTo(T4 + 5 * MIN);
   await wake("c5");
+  const before = wakeNotes;
   clearMessageWakeupThrottle("c5", { wakeHeld: true });
-  await settle();
+  await wakeDone(before);
   ok(sent.length === 16 && sent.at(-1).at === T4 + 5 * MIN, "3e a sign of life without a line sends what was held, at once");
 }
 

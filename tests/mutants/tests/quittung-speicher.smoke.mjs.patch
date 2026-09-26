@@ -1,0 +1,13 @@
+diff --git a/src/app/lib/p2p-manager.ts b/src/app/lib/p2p-manager.ts
+index f8c57cb..5ce17f2 100644
+--- a/src/app/lib/p2p-manager.ts
++++ b/src/app/lib/p2p-manager.ts
+@@ -2940,7 +2940,7 @@ export class P2PManager {
+             return undefined;
+           }
+           if (own.length < ids.length) noteReceiptWithheld(roomId, ids.filter((id) => id !== vouched), VOUCHED_ELSEWHERE_WHY);
+-          return this.issueReceipt(roomId, own, via);
++          return undefined; // MUTANT 2585: a stored yes never issues its receipt
+         }
+         if (receiptIsDue(v)) return this.issueReceipt(roomId, ids, via);
+         // 2042: the reason stands where it did not work — on this device's

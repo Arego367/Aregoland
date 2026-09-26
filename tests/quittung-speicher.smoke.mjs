@@ -185,13 +185,25 @@ ok("es gibt genau einen Aussteller des Speicher-Ja (der Verlauf hat ihn)", (() =
   const m = Object.create(P2PManager.prototype);
   const quittungen = [];
   m.issueReceipt = async (roomId, ids) => { quittungen.push(...ids); };
-  const zaehle = async (id) => { await new Promise((r) => setTimeout(r, 20)); return quittungen.filter((q) => q === id).length; };
-  const lauf = async (cb, id) => {
+  const zaehle = (id) => quittungen.filter((q) => q === id).length;
+  // `quittiert`: the case expects both receipts — wait until each packet got a new
+  // one, not a fixed 20 ms: under gate load the clock lost (2585). Otherwise:
+  const lauf = async (cb, id, { quittiert = false } = {}) => {
+    const vorher = { p: zaehle(`${id}-p`), k: zaehle(`${id}-k`) };
     m.onMessage(cb);
     m.onGroupMessage(cb);
     m.ackWhenFiled(PAIR, [`${id}-p`], m.messageCb(PAIR, { senderMsgId: `${id}-p` }), "message-ack");
     m.ackWhenFiled(PAIR, [`${id}-k`], m.groupMessageCb(PAIR, { senderMsgId: `${id}-k`, groupId: KREIS }), "message-ack");
-    return (await zaehle(`${id}-p`)) + (await zaehle(`${id}-k`));
+    if (quittiert) {
+      const bis = Date.now() + 10_000;
+      while (!(zaehle(`${id}-p`) > vorher.p && zaehle(`${id}-k`) > vorher.k) && Date.now() < bis) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    } else {
+      // Fixed wait on purpose: absence check — no receipt may go out in this window.
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return zaehle(`${id}-p`) + zaehle(`${id}-k`);
   };
   const raumVon = (x) => x.groupId ?? PAIR;
   const speichere = (x, id = x.senderMsgId) => verdictOf(raumVon(x), [...loadHistory(raumVon(x)), msg(id)], id);
@@ -239,14 +251,18 @@ ok("es gibt genau einen Aussteller des Speicher-Ja (der Verlauf hat ihn)", (() =
      (await lauf(async (_r, x) => receiptFromWrite({ outcome: "written", roomId: raumVon(x), holds: () => true }, x.senderMsgId), "q-e")) === 0);
   // Die Gegenprobe: wer wirklich speichert, bekommt seine Quittung — 1:1 und Kreis.
   ok("Gegenprobe: ein Handler, der wirklich speichert — 1:1 und Kreis quittiert",
-     (await lauf(async (_r, x) => speichere(x), "q-echt")) === 2);
+     (await lauf(async (_r, x) => speichere(x), "q-echt", { quittiert: true })) === 2);
   ok("Gegenprobe: das Doppel (liegt schon da) quittiert ebenfalls",
-     (await lauf(async (_r, x) => receiptFromHistory(raumVon(x), x.senderMsgId), "q-echt")) === 4);
+     (await lauf(async (_r, x) => receiptFromHistory(raumVon(x), x.senderMsgId), "q-echt", { quittiert: true })) === 4);
 
   // Die Tür quittiert nur, wofür das Ja bürgt — auch wenn das Paket mehrere Kennungen trüge.
   ok("…vor dem Tür-Fall liegt die ältere Nachricht wieder", legeAlt());
   const vorher = quittungen.length;
   m.ackWhenFiled(PAIR, ["fremd-1", "alt"], Promise.resolve(receiptFromHistory(PAIR, "alt")), "message-ack");
+  // Waits on the receipt going out, not a fixed 20 ms: under gate load the clock lost (2585).
+  const bisTuer = Date.now() + 10_000;
+  while (quittungen.length === vorher && Date.now() < bisTuer) await new Promise((r) => setTimeout(r, 10));
+  // Fixed wait on purpose: absence check — no receipt for "fremd-1" may follow in this window.
   await new Promise((r) => setTimeout(r, 20));
   const raus = quittungen.slice(vorher);
   ok(`die Tür quittiert nur die Kennung, für die das Ja bürgt (${JSON.stringify(raus)})`,

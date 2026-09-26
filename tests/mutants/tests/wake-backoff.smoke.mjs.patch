@@ -1,0 +1,11 @@
+--- a/src/app/lib/signal/push-wakeup.ts
++++ b/src/app/lib/signal/push-wakeup.ts
+@@ -538,7 +538,7 @@
+   wakeSeriesByTarget.delete(targetDeviceId);
+   if (s.catchUp) {
+     clearTimeout(s.catchUp);
+-    if (opts?.wakeHeld) s.catchUpFire?.();
++    // mutant 2585: the held wake is not sent on a sign of life
+   }
+   if (s.sent > 0 && seriesEndListener) {
+     try {

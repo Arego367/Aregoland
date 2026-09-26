@@ -1,0 +1,12 @@
+--- a/src/app/lib/contact-pairing.ts	2026-09-26 18:31:37.300219587 +0200
++++ b/src/app/lib/contact-pairing.ts	2026-09-26 18:31:37.403874240 +0200
+@@ -736,9 +736,6 @@
+   if (requiresTouchToSign(identity)) return; // 456: kein Antippen, das die Gegenseite auslöst
+   const shares = items.filter((i) => i.kind === "contact-share");
+   if (shares.length === 0) return;
+-  void (async () => {
+-    for (const item of shares) await redeliverOutboxItem(identity, item);
+-  })();
+ }
+ 
+ /**

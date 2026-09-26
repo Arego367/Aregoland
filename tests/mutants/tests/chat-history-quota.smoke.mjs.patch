@@ -1,0 +1,11 @@
+--- a/src/app/lib/chats.ts
++++ b/src/app/lib/chats.ts
+@@ -1598,7 +1598,7 @@
+   clearEditPending(roomId);        // wartende Text-Korrekturen mit-räumen
+   void clearDirectPendingFiles(roomId);  // 454br/454by — async (IndexedDB); 1875e: circle files stay
+   clearContactHistory(roomId);     // 802 (4.77): Sende-Historie mit-räumen
+-  void deleteChatMedia(mediaIds);
++  void deleteChatMedia([]); // mutant 2585: the bytes stay behind
+ }
+ 
+ /** Prüft, ob ein Room speicherbar ist (1:1 oder Gruppe). */

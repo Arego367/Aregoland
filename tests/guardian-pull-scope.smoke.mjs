@@ -94,12 +94,15 @@ function buehne() {
 // Wohin ging was? Liefert [{raum, pakete:[…]}] je Leitung.
 // Auf den Versand WARTEN statt eine feste Zeit (2467by): unter der Last des
 // Riegels (sechs Läufe nebeneinander) reichten 30 ms nicht — der Lauf war von
-// Hand dreimal grün und im Riegel an 0a rot. Gewartet wird, bis ein Paket
-// gesendet ist, höchstens 2 s; wo keins kommen soll, läuft die Frist ab.
-async function versand() {
-  const bis = Date.now() + 2000;
-  while (Date.now() < bis && !leitungen.some((l) => l.gesendet.length > 0)) await warte(10);
-  await warte(30);
+// Hand dreimal grün und im Riegel an 0a rot.
+// Waits until `erwartet` lines carry a packet (limit 10 s), not only the first
+// one plus a fixed 30 ms: under gate load the second child's send lost (2585).
+async function versand(erwartet) {
+  const mitPaket = () => leitungen.filter((l) => l.gesendet.length > 0).length;
+  const bis = Date.now() + 10_000;
+  while (mitPaket() < erwartet && Date.now() < bis) await warte(10);
+  // Fixed wait on purpose: absence check — no further send may arrive in this window.
+  await warte(erwartet === 0 ? 2000 : 30);
   return leitungen.map((l) => ({ raum: l.raum, pakete: l.gesendet }));
 }
 const nurAn = (v, kind) => v.length > 0 && v.every((x) => x.raum === `inbox:${kind}` && x.pakete.every((p) => (p.child_id ?? p.childId) === kind));
@@ -108,7 +111,7 @@ const nurAn = (v, kind) => v.length > 0 && v.every((x) => x.raum === `inbox:${ki
 // Ohne Anker waeren 1a/2a trivial gruen: kaeme gar nichts heraus, weil der
 // WebSocket-Stub nicht greift, hiesse „fremde Kennung sendet nichts" gar nichts.
 buehne(); await flushGuardianDeliveries(KIND_A);
-const v0 = await versand();
+const v0 = await versand(1);
 // Der Anker fragt NUR, ob ueberhaupt ein Versand zu sehen ist — nicht wohin.
 // Das Wohin messen 1b/1c; stuende es auch hier, stuerben Mutanten am Anker
 // statt an ihrem eigenen Halt, und die Halte dahinter blieben unbelegt
@@ -119,31 +122,31 @@ halt('0a der Stub sieht einen echten Versand', v0.length >= 1 && v0.some((x) => 
 
 // ── Abschnitt 1: gehaltene Zustellungen ─────────────────────────────────────
 buehne(); await flushGuardianDeliveries(FREMD);
-const v1 = await versand();
+const v1 = await versand(0);
 halt('1a fremde Kennung: keine Zustellung', v1.length === 0, `eine fremde Kennung loeste ${v1.length} Versand aus: ${JSON.stringify(v1)}`);
 
 buehne(); await flushGuardianDeliveries(KIND_A);
-const v1b = await versand();
+const v1b = await versand(1);
 halt('1b echtes Kind: nur an dieses Kind', nurAn(v1b, KIND_A), `gesehen ${JSON.stringify(v1b)}`);
 
 buehne(); await flushGuardianDeliveries('');
-const v1c = await versand();
+const v1c = await versand(2);
 const allesRichtig1 = v1c.length === 2 && v1c.every((x) => x.pakete.every((p) => `inbox:${p.child_id}` === x.raum));
 halt('1c leere Kennung: jedes Paket nur an sein eigenes Kind', allesRichtig1,
   `bei child_id "" ging etwas an ein Kind, fuer das es nicht bestimmt war: ${JSON.stringify(v1c)}`);
 
 // ── Abschnitt 2: vorgemerkte Kontakt-Widerrufe ──────────────────────────────
 buehne(); await flushPendingContactRevokes(FREMD);
-const v2 = await versand();
+const v2 = await versand(0);
 halt('2a fremde Kennung: kein Widerruf', v2.length === 0, `eine fremde Kennung loeste ${v2.length} Versand aus`);
 
 buehne(); await flushPendingContactRevokes(KIND_A);
-const v2b = await versand();
+const v2b = await versand(1);
 halt('2b echtes Kind: nur an dieses Kind', v2b.length === 1 && v2b[0].raum === `inbox:${KIND_A}`,
   `gesehen ${JSON.stringify(v2b.map((x) => x.raum))} — die eigene App braucht genau diesen Versand (1301f)`);
 
 buehne(); await flushPendingContactRevokes('');
-const v2c = await versand();
+const v2c = await versand(2);
 const raeume2 = v2c.map((x) => x.raum).sort();
 halt('2c leere Kennung: nur an die eigenen Kinder', JSON.stringify(raeume2) === JSON.stringify([`inbox:${KIND_A}`, `inbox:${KIND_B}`]),
   `bei child_id "" gingen Widerrufe an: ${JSON.stringify(raeume2)}`);

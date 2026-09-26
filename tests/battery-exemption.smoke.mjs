@@ -89,28 +89,34 @@ const { askBatteryExemptionOnce, scheduleBatteryExemptionAsk, resetBatteryExempt
   await bridge.initNativeBridge();
   // The dialog is fire-and-forget behind a dynamic import, so one tick is not
   // enough to see it (measured: red on a healthy build). Wait until it shows up,
-  // and give a "not asked" the same time to prove itself wrong.
-  const settle = async (want) => {
-    for (let i = 0; i < 40 && asked.length < want; i++) await new Promise((r) => setTimeout(r, 25));
-    await new Promise((r) => setTimeout(r, 100));
+  // and give a "not asked" a fixed window to prove itself wrong.
+  // Waits for the dialog with a deadline, not a 40x25 ms budget: under gate load
+  // the clock lost (2585). A dialog that never opens goes red after the limit.
+  const waitAsked = async (want) => {
+    const bis = Date.now() + 10_000;
+    while (asked.length < want && Date.now() < bis) await new Promise((r) => setTimeout(r, 25));
   };
+  // Fixed wait on purpose: absence check — no (further) dialog may open in this window
+  // (1100 ms = the old 40x25 ms budget + 100 ms, which absence used in full).
+  const quiet = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(bridge.hasTauriAndroidShell(), 'rig: the bridge believes it sits in the Android shell');
 
   resetBatteryExemptionForTests();
   await askBatteryExemptionOnce();
-  await settle(1);
+  await waitAsked(1);
+  await quiet(100);
   ok(asked.length === 1, 'not yet exempt and never asked: the dialog opens once');
   ok(asked[0] === '1', 'the marker is already set when the dialog opens');
 
   await askBatteryExemptionOnce();
   await askBatteryExemptionOnce();
-  await settle(2);
+  await quiet(1100);
   ok(asked.length === 1, 'once asked, never again by itself');
 
   resetBatteryExemptionForTests();
   unrestricted = true;
   await askBatteryExemptionOnce();
-  await settle(2);
+  await quiet(1100);
   ok(asked.length === 1, 'already exempt: not asked');
   ok(localStorage.getItem('aregoland_battery_exemption_asked') === null,
     'already exempt: no marker either (a later loss of the exemption can still be asked about)');
@@ -120,7 +126,7 @@ const { askBatteryExemptionOnce, scheduleBatteryExemptionAsk, resetBatteryExempt
   const realGet = globalThis.localStorage.getItem;
   globalThis.localStorage.getItem = () => { throw new Error('no storage'); };
   await askBatteryExemptionOnce();
-  await settle(2);
+  await quiet(1100);
   globalThis.localStorage.getItem = realGet;
   ok(asked.length === 1, 'without storage counts as "already asked" (no dialog at every start)');
   delete globalThis.__TAURI_INTERNALS__;

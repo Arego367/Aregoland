@@ -220,10 +220,18 @@ const seedRoster = () => store.set("aregoland_account_devices", JSON.stringify({
 const rosterIds = () => devices.getAccountRoster().map((d) => d.deviceId).sort().join();
 // pruneUnlinked ist privat und läuft asynchron in initAccountDevices an; einmal
 // verdrahtet bleibt es verdrahtet, darum je Fall frisch importieren.
-const runPrune = async () => {
+const runPrune = async ({ schrumpft = false } = {}) => {
+  const vorher = rosterIds();
   const fresh = await import(`../src/app/lib/account-devices.ts?case=${Math.random()}`);
   fresh.initAccountDevices();
-  await new Promise((r) => setTimeout(r, 50));
+  if (schrumpft) {
+    // Waits on the prune changing the roster, not a fixed 50 ms: under gate load the clock lost (2585).
+    const bis = Date.now() + 10_000;
+    while (rosterIds() === vorher && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+  } else {
+    // Fixed wait on purpose: absence check — the roster may not shrink in this window.
+    await new Promise((r) => setTimeout(r, 50));
+  }
 };
 
 // Der schädliche Fall ist eine Antwort über einen FREMDEN Cluster: eigenes Gerät
@@ -248,7 +256,7 @@ ok(rosterIds() === [SELF, SIBLING].sort().join(), "unanswered: keine Antwort ver
 
 seedRoster();
 answer = [row(SELF)]; // Geschwister wirklich entfernt, eigenes Gerät steht drin
-await runPrune();
+await runPrune({ schrumpft: true });
 ok(rosterIds() === SELF, "listed: echtes Entfernen wirkt weiterhin (634a/744 bleibt)");
 
 console.log(failed ? `\n${failed} Fehler` : "\nalles grün");

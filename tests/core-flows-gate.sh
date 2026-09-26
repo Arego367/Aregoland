@@ -1922,6 +1922,11 @@ fi
   #   `return Promise.resolve().then(() => deliverGroupEvent(me, groupId, partial,
   #   buildGroupRecipients(me.deviceId, loadGroupMembers(groupId)), dispatch));`
   #   (recipients read after a tick = pre-1484 order) -> 12 …
+  # Mutant (2585): tests/mutants/tests/group-leave-fanout.smoke.mjs.patch —
+  #   the fanout re-reads members after its await and drops the event of a group
+  #   already gone -> RED 'Haengende Leitung: ... festgehalten' (+ Austritt/
+  #   Offline). Since 2585 section 5 waits on the send reaching the wire (limit
+  #   10 s), not a fixed 20 ms; the 20 ms after it stays for the absence check.
   # ^ tests/group-leave-fanout.smoke.mjs
   # BEREICHS-SCHALTER + MEINE REIHENFOLGE (11.17 / 1325): der Speicher-Kern
   #        hinter der Gruppen-Karte — welche Bereiche sie zeigt (an ODER mit
@@ -2682,6 +2687,14 @@ fi
   #   hidden window counts as reached'; AregolandFcmService.kt `&& kind !=
   #   "deliver"` commented onto its own line -> '21e the native shell shows no
   #   notification for the wake-back'.
+  # Mutant (2585): tests/mutants/tests/delivery-wake.smoke.mjs.patch —
+  #   sendWakeBack reads `entry.alreadyReached` instead of calling it -> RED
+  #   'Leitung steht NICHT -> Rueck-Weckruf geht raus'. Since 2585 sections
+  #   6/8/12/14 wait on the call on the wire and every retry budget is a
+  #   deadline (limit 10 s), not a fixed 60/300 ms or a 0.5-3 s budget.
+  #   Sections 15/16/18 free the target's 20-s wake slot when the attempt
+  #   signs, not at fetch time (2585f: red in the bolt at 73393afa; a 100 ms
+  #   slower signature gave 5 FAILs, now 0).
   # ^ tests/delivery-wake.smoke.mjs
   # CHAT — das Nachlassen der Weckrufe (1924, umgeformt 1924i). Wer nicht
   #        aufwacht, wird nach 5 flachen Minuten (20 s, der Stand vor 1924 —
@@ -2698,6 +2711,10 @@ fi
   #   'deliver')` -> `if (true)` -> '6a the wake-back deliver goes out in a
   #   pause'; `if (opts?.wakeHeld) s.catchUpFire?.();` removed -> '3e a sign of
   #   life without a line sends what was held'.
+  # Mutant (2585): tests/mutants/tests/wake-backoff.smoke.mjs.patch —
+  #   push-wakeup.ts `if (opts?.wakeHeld) s.catchUpFire?.();` removed -> RED 3e.
+  #   Since 2585 each fired catch-up and 3e wait on the send's end (the
+  #   aregoland-wakeup-sent event, limit 10 s), not a fixed 15 ms.
   # ^ tests/wake-backoff.smoke.mjs
   # CHAT — the resend wake (2076v). A room the wave cannot reach, whose other
   #        side is measured off the line, is knocked again ON the 1924 curve
@@ -2725,6 +2742,11 @@ fi
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   src/app/lib/battery-exemption.ts: `if (alreadyAsked()) return;` (l.65)
   #   commented out -> FAIL 'once asked, never again by itself' (+2 more)
+  # Mutant (2585): tests/mutants/tests/battery-exemption.smoke.mjs.patch —
+  #   nativeRequestBatteryUnrestricted() commented out -> RED 'not yet exempt and
+  #   never asked: the dialog opens once' (+4). Since 2585 the dialog is awaited
+  #   with a deadline (limit 10 s), not a 40x25 ms budget; 'not asked' keeps a
+  #   fixed 1100 ms on purpose (absence).
   # ^ tests/battery-exemption.smoke.mjs
   # KONTO — kein Kopier-Weg vom Android-Geraet (1841e). allowBackup="false"
   #        schliesst ab Android 12 den Geraete-Umzug NICHT; erst die
@@ -3245,6 +3267,11 @@ fi
   #   the auth frame is only tried before the socket is open and silently never
   #   goes out -> 5 red ('der App-Nachweis wird angenommen — die Sitzung steht',
   #   'und der Beitritt gelingt' …)
+  # Mutant (2585): tests/mutants/tests/space-socket-auth.smoke.mjs.patch —
+  #   the no-identity branch skips zumachen() -> RED 'ohne Identitaet wird die
+  #   Leitung zugemacht und nicht beigetreten'. Since 2585 both close checks wait
+  #   on the socket's close event (limit 10 s), not a fixed 300/200 ms; the short
+  #   fixed sleep after it stays for the onReady absence.
   # ^ tests/space-socket-auth.smoke.mjs
   # DIE ERBFOLGE IST AUSGEBAUT — UND SIE KOMMT NICHT ZURUECK (Deckblatt 1617).
   # Aras hat das ganze Erben-System ersatzlos abbestellt: „nieder damit komplett
@@ -4178,6 +4205,10 @@ fi
   # Ohne Browser, deterministisch.
   # Proof (1352, measured 2026-08-25): red when lib/space-download-vault.ts:
   #   `return (await readVaultEntry(spaceId, entryId)) !== null;` switched off.
+  # Mutant (2585): tests/mutants/tests/space-download-vault.smoke.mjs.patch —
+  #   `if (alreadyVerified) return;` commented out -> RED 'beim Oeffnen wird dafuer
+  #   kein einziges Stueck gelesen (waren: 4)'. Since 2585 both 60 ms waits are
+  #   marked as what they are: absence windows (no background read).
   # ^ tests/space-download-vault.smoke.mjs
   # REGAL ALS STROM — Bereichs-Anfragen auf einen gestueckelten Eintrag
   # (Card 6.95, 1215b). Ein Film soll SOFORT an jede Stelle springen, statt erst
@@ -4615,6 +4646,8 @@ fi
   #   branch commented out -> RED '3: auf R's Angebot fragt S gar nicht erst an'.
   #   Before 2592 section 3 stayed green under it: R's offer never arrived (the
   #   per-target 10 s throttle), so the silence proved nothing.
+  #   Since 2585 offerFrom waits on the offer on the wire (limit 10 s), not a
+  #   50x10 ms budget.
   # ^ tests/account-key-rotation-handshake.smoke.mjs
   # Kontakte (Weg 2 aus 1843b): Pruefung gegen den gebundenen Schluessel raus
   # -> 3 rot; Aufnahme der Kette im Empfangs-Weg des p2p-manager raus -> 4 rot;
@@ -4629,6 +4662,10 @@ fi
   #   72), so the check of the roster's account key against the contact's bound
   #   key (judgeAccountKeyAgainstPin/pinVerdictAccepts) is off -> 5 checks red (4
   #   ambiguous counter-rotation counts, 5 window not closed, 6 lock, …
+  # Mutant (2585): tests/mutants/tests/account-key-contacts.smoke.mjs.patch —
+  #   the mid-session re-verify never withdraws a stale proof -> RED 3. Since
+  #   2585 the P2P path waits on the lineage-changed event and section 3 on the
+  #   withdrawn proof (limit 10 s), not a fixed 30 ms.
   # ^ tests/account-key-contacts.smoke.mjs
   # Haeuser und Gruppen (Weg 1 aus 1843b, Rennen ueber mehrere Knoten,
   # Gruppen-Beleg, Gruender-Anker): Abloesungs-Frage vor dem Merker raus -> 8
@@ -4765,6 +4802,11 @@ fi
   #   change still wins' (real applyIncomingWakePref is called); `clamped`
   #   replaced by `payload.wake_at` in the applyWakePref call -> same two
   #   checks.
+  # Mutant (2585): tests/mutants/tests/space-wake.smoke.mjs.patch —
+  #   the wake loop sends only picked.devices.slice(0, 1) -> RED 'an event sends
+  #   exactly what the minute carries', 'both devices of the one person are
+  #   called' (+3). Since 2585 the sends are awaited on the wire (limit 10 s), not
+  #   a fixed 50 ms; the 50 ms after it stays as the absence window.
   # ^ tests/space-wake.smoke.mjs
   # HAUS — Inaktive aufraeumen (903): Der Gruender stuft inaktive Mitglieder in
   # einem Zug auf Gast herab oder entfernt sie. Drei Sachen duerfen hier NIE
@@ -5778,6 +5820,10 @@ fi
   #   (result.delivered === false || (result.ok && result.delivered === null)
   #   ...`), i.e. null falls back to 'leave unchanged' -> red W1 'delivered:null →
   #   Kopplung bleibt in der Warteschlange' (+12 more)
+  # Mutant (2585): tests/mutants/tests/contact-outbox-answer.smoke.mjs.patch —
+  #   onPairPeerPresent no longer resends the recommendation -> RED W4 (2).
+  #   Since 2585 W4 waits on the resent share being settled and W6 on the push
+  #   call (limit 10 s), not a fixed 200/300 ms; W12's absence wait stays fixed.
   # ^ tests/contact-outbox-answer.smoke.mjs
   # 1349g — DER EINE LESER fuer gescannte Codes.
   #
@@ -5881,6 +5927,10 @@ fi
   #   src/app/lib/chat-mirror-sync.ts mirrorNewlyStored: old pair-room latch
   #   re-added as `if (!roomId.includes(":")) return;` before l.307 -> 8 FAILs
   #   incl. 'Kreis-Nachricht wird an die eigenen Geräte gespiegelt'.
+  # Mutant (2585): tests/mutants/tests/chat-mirror-writers.smoke.mjs.patch —
+  #   the mirror sends the image without its bytes -> RED 'MIT den Bytes'.
+  #   Since 2585 section 4 waits on the envelope on the wire (limit 10 s), not a
+  #   fixed 30 ms.
   # ^ tests/chat-mirror-writers.smoke.mjs
   # CHAT — Familien-Rueckbau mit Bestandsschutz (1039f, Aras 1039b): es gibt
   # keine automatisch gebildete Familien-Gruppe mehr, bestehende Familien laufen
@@ -7145,6 +7195,11 @@ fi
   #   handler bootstraps the child into the group); `const mayBootstrap = true
   #   || mayJoinGroup(…)` -> same; `allowBootstrap: true` in the gate call ->
   #   same.
+  # Mutant (2585): tests/mutants/tests/group-guardian-admission.smoke.mjs.patch —
+  #   mayJoinGroup lets a child under 12 with a guardian join unasked -> RED 2a
+  #   'BEFORE the yes: no meta, no members, no chat card' (+12). Since 2585 the
+  #   50 ms is marked as what it is: an absence window; the presence checks need
+  #   no wait.
   # ^ tests/group-guardian-admission.smoke.mjs
   # KREIS — DIE EINLADUNG, VON DER ABSENDERIN BIS AUFS GERAET (1950).
   # Aras lud zwei Menschen ein, sie sahen nichts, und bestaetigen musste er
@@ -7169,6 +7224,10 @@ fi
   #   (groupAdmission() === "none") return;` before line 79 `const asks =
   #   groupAdmission() === "guardian";` (none-verdict invitation dropped again,
   #   pre-1950) -> 2d/2e/2f FAIL + Buehne 3a stops.
+  # Mutant (2585): tests/mutants/tests/group-invite-delivery.smoke.mjs.patch —
+  #   mayJoinGroup lets a 'none' account (child without guardian, unverified)
+  #   join -> RED 2c-2f. Since 2585 the 30 ms is marked as what it is: an absence
+  #   window (no group, nobody asked); the presence results need no wait.
   # ^ tests/group-invite-delivery.smoke.mjs
   # KREIS — DIE BITTE AN DEN VERWALTER, UEBER ZWEI GERAETE (2025, Support #128).
   # Aras lud seine Kinder in eine Gruppe ein. Bei den Kindern stand die
@@ -7260,6 +7319,8 @@ fi
   #   ack condition `localWriteRejections() === rejectionsAtStart` flipped to
   #   `!==`, so it logs `not_acked` and sends no ack -> RED 3d. Before 2592 3d
   #   read `/acked/`, which `not_acked` matches too.
+  #   Since 2585 section 3 waits on the handler's unsealed probe line (limit
+  #   20 s), not a fixed 600 ms.
   # ^ tests/guardian-bridge-diag.smoke.mjs
   # KREIS — WHAT THE CHILD SEES WHEN ITS REPORT LIES NOWHERE (2158, noticed at
   # 1885). The relay queue is one key; with the key store full the shelf catches
@@ -7321,6 +7382,10 @@ fi
   #   `logGuardianAnswerIn(SORTE, 'bad_signature');` commented out (the exit goes
   #   silent again) -> RED '2·bad_signature the child side writes at all' + 'names
   #   ITS OWN exit'.
+  # Mutant (2585): tests/mutants/tests/guardian-answer-diag.smoke.mjs.patch —
+  #   the settings refusal is logged without urteil.reason -> RED '2b settings
+  #   and carries the funnel's own reason'. Since 2585 it waits on the handler's
+  #   probe line (limit 10 s), not a fixed 200 ms.
   # ^ tests/guardian-answer-diag.smoke.mjs
   # KREIS — WEM GEHOERT DIE GRUPPE (1450, Card 11.41).
   # Wer sein Handy ersetzt, verlor bis hierher ALLE Gruender-Rechte an seinen
@@ -7743,6 +7808,11 @@ fi
   #   "bad-signature" };` commented out -> 2 own asserts red ('forged head:
   #   rejected like before', 'format lifted on a format-1 package: rejected like
   #   before')
+  # Mutant (2585): tests/mutants/tests/guardian-setting-newer-format.smoke.mjs.patch —
+  #   the applied path logs 'acked' but never sends the delivery ack -> RED
+  #   '... acknowledged', 'format 1: ...', 'replay: ...'. Since 2585 deliver()
+  #   waits on the handler's closing probe line and then the ack frame (limit
+  #   10 s), not a fixed 400/500 ms.
   # ^ tests/guardian-setting-newer-format.smoke.mjs
   # WO DER ZUSTAND EINER SENDUNG STEHT (1979e/1979f, P16/P18, Cards 0.1.88 und
   # 0.1.89). Gemessen 1979b/1979n: der Verwalter hob eine Sperre auf, beim Kind
@@ -9230,6 +9300,11 @@ fi
   # missing-Erkennung in readOwnClusterDevices auf `listed` gedreht -> 3 rot.
   # Proof (1352, measured 2026-08-25): red when account-devices.ts:
   #   getAccountRoster always empty.
+  # Mutant (2585): tests/mutants/tests/own-cluster-registry.smoke.mjs.patch —
+  #   pruneUnlinked never drops a device -> RED 'listed: echtes Entfernen wirkt
+  #   weiterhin'. Since 2585 the listed case waits for the prune to change the
+  #   roster (limit 10 s), not a fixed 50 ms; missing/unanswered keep 50 ms on
+  #   purpose (absence).
   # ^ tests/own-cluster-registry.smoke.mjs
   # LESE-GNADENFRIST NACH GERAETE-ENTFERNUNG (1531) — wird ein Geraet entfernt,
   # wechseln die verbleibenden auf ein frisches Konto-Geheimnis; das alte bleibt als
@@ -9383,6 +9458,10 @@ fi
   #   src/app/auth/contacts.ts: in internalRemoveContact
   #   `forgetPersonQueues(deviceId);` commented out -> red, 27 checks (e.g. '1:
   #   Anna entfernt → korrektur ist leer')
+  # Mutant (2585): tests/mutants/tests/person-queues-forget.smoke.mjs.patch —
+  #   forgetPersonQueues skips the file queue -> RED 1, 4, 5, 10 (datei). Since
+  #   2585 each removal waits on the 1:1 file queue being empty (limit 10 s),
+  #   not a fixed 20 ms.
   # ^ tests/person-queues-forget.smoke.mjs
   # HAUPTGERAET-WAHL (717, 1257a) — WELCHES Geraet Hauptgeraet ist, entscheidet
   # keine Nutzer-Wahl und kein Server-Zustand, sondern eine reine Funktion, die
@@ -10138,6 +10217,10 @@ fi
   #   'OPTIONS') { ... }` (lines 243-263) commented out -> OPTIONS runs into
   #   Bearer check, test fails 'Vorabfrage PUT /nest/settings -> 204 (nicht 401)'
   #   (actual 401)
+  # Mutant (2585): tests/mutants/tests/nest-cors.smoke.mjs.patch —
+  #   preflight `if (req.method === 'OPTIONS' && false)` -> RED 'Vorabfrage PUT
+  #   /nest/settings -> 204 (nicht 401)'. Since 2585 the test waits on the
+  #   server's 'listening' event (a failed listen throws), not a fixed 150 ms.
   # ^ tests/nest-cors.smoke.mjs
   # CODE A AUS EINER DATEI (2098bq) — ein zweiter EINGABE-Weg fuer den
   # gegenseitigen Kopplungs-Beweis. In einem Container gibt es kein Terminal, und
@@ -10165,11 +10248,19 @@ fi
   #   daemon/nest/byte-server.js: in the GET /nest/recovery handler the mark check
   #   `if (!tokenMatches(vault.recoveryId, given)) { sendJson(res, 401, ...);
   #   return; }` (4 lines) commented out -> red 'falsche Marke → 401' (actual 200)
+  # Mutant (2585): tests/mutants/tests/nest-recovery.smoke.mjs.patch —
+  #   vault bearer check `if (false && !authed)` -> RED 'PUT ohne Konto-Bearer ->
+  #   401'. Since 2585 the test waits on the server's 'listening' event, not a
+  #   fixed 150 ms, and a red run exits instead of hanging to the timeout.
   # ^ tests/nest-recovery.smoke.mjs
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
   #   daemon/nest/byte-server.js: in PUT /nest/settings
   #   `nestStorage.setLimit(bytes);` commented out -> assertion '2 TB → Bytes, auf
   #   nestStorage angewandt' fails (actual null)
+  # Mutant (2585): tests/mutants/tests/nest-settings.smoke.mjs.patch —
+  #   /nest/settings bearer check `if (false && !authed)` -> RED 'GET ohne Token
+  #   -> 401'. Since 2585 the test waits on the server's 'listening' event, not a
+  #   fixed 150 ms, and a red run exits instead of hanging to the timeout.
   # ^ tests/nest-settings.smoke.mjs
   # Proof (1352, measured 2026-08-25): red when daemon/nest/storage-quota.js:
   #   `if (!m) return null;` switched off.
@@ -10494,6 +10585,10 @@ fi
   #   return letzter; }` (cap `Math.min(..., deckel)` bypassed, wording kept) ->
   #   RED `H3 der Deckel haelt: kein Abstand ueber 300000 ms (groesster
   #   1572864000)` plus H2/H3 checks (5 failed)
+  # Mutant (2585): tests/mutants/tests/mls-wiederverbinden.smoke.mjs.patch —
+  #   `joined` no longer clears the full-house mark -> RED H7 'ends where the room
+  #   takes the line' + 'no flicker'. Since 2585 H7 waits on the mark and its
+  #   clearing, H5 on the publication (limit 10 s), not fixed 120/900 ms.
   # ^ tests/mls-wiederverbinden.smoke.mjs
   # DIE LEITUNG, DIE STEHEN BLEIBT (1671, Card 6.116 — P14). Der Takt aus
   #        1535l sagt, WIE LANG zwischen zwei Versuchen gewartet wird; wie er an
@@ -10667,6 +10762,11 @@ fi
   #   pair;` prepended at line 274 (first nominated pair wins over the transport's
   #   selected pair) -> red 'gewaehlt ist das Relay-Paar -> Notweg JA', 'kein
   #   gewaehltes Paar gemeldet -> unbekannt ...', 'durch die Tuer: Ziel ueber …
+  # Mutant (2585): tests/mutants/tests/delivery-diag.smoke.mjs.patch —
+  #   a redelivered receipt writes no Quittung line -> RED 'B war nicht erreicht:
+  #   seine Quittung kann nur nachgeliefert sein' + 3. Since 2585 eintraege()
+  #   waits on the batched write reaching storage (limit 10 s), not only a
+  #   fixed 320 ms.
   # ^ tests/delivery-diag.smoke.mjs
   # DIE EINE STAFFEL (Card 4.115, Deckblatt 1826): Kaltstart und Rueckkehr
   #        (online / sichtbar / entsperrt) ziehen ihre Paar-Raeume ueber
@@ -10784,6 +10884,11 @@ fi
   #   "ein Handler, dessen Schreiben scheitert"); and when
   #   src/app/lib/p2p-manager.ts: onGroupMessage wraps with `settleReceipt`
   #   instead of `settleStoredReceipt` -> 2 FAIL (FILED and literal receipted)
+  # Mutant (2585): tests/mutants/tests/quittung-speicher.smoke.mjs.patch —
+  #   ackWhenFiled never issues the receipt for a stored yes -> RED both
+  #   Gegenprobe checks + the door check. Since 2585 the receipt cases wait for
+  #   the receipt per packet (limit 10 s), not a fixed 20 ms; the no-receipt
+  #   cases keep 20 ms on purpose (absence).
   # ^ tests/quittung-speicher.smoke.mjs
   # DIE FRIST DER ZUSTELL-TUER (1831, Card 0.80 — S2, P16, P9, A20). Eine
   #        Sendung, die nicht ankommt, wartet nicht mehr endlos und verschwindet
@@ -11145,6 +11250,10 @@ fi
   #   of reachable) markDelivered(item.relayId, id);` before
   #   `awaitAck(item.relayId, reachable);` (sent = delivered) -> 15 asserts red
   #   against the real server (Faelle 8, 8', 1, 4, 6, 13)
+  # Mutant (2585): tests/mutants/tests/guardian-relay-zustellung.smoke.mjs.patch —
+  #   a size-less ack never counts (announcedSize >= 0) -> RED Fall 11e (2).
+  #   Since 2585 11c/11d/11e wait on the child booking A's ack (limit 12 s), not
+  #   a fixed 600/500 ms.
   # ^ tests/guardian-relay-zustellung.smoke.mjs
   # Proof (2138, measured 2026-09-26): red when
   #   src/app/lib/guardian-relay-outbox.ts: relayKey for child_request_decision
@@ -11415,6 +11524,10 @@ fi
   #   loadGuardianDeliveries().filter((i) => !forChildId || i.childId ===
   #   forChildId);` (child filter off = builder's 'Filter der Zustellungen raus')
   #   -> RED 1a + 1b.
+  # Mutant (2585): tests/mutants/tests/guardian-pull-scope.smoke.mjs.patch —
+  #   the guardian flush sends only its first pending delivery -> RED 1c. Since
+  #   2585 versand() waits until the expected number of lines carry a packet
+  #   (limit 10 s), not the first packet plus a fixed 30 ms.
   # ^ tests/guardian-pull-scope.smoke.mjs
 
   # 1301u/1301aq: DIE KOPPLUNGS-BESTAETIGUNG TRAEGT EINEN BEWEIS, DEN NUR DAS
@@ -11479,6 +11592,11 @@ fi
   #   judgeAck half is held: missing proof accepted, unknown nonce accepted and
   #   compare always true each turn it red. Missing case: an intermediary naming
   #   its own self-certifying device without the anchor nonce. Rebuild: 2291d.
+  # Mutant (2585): tests/mutants/tests/pairing-ack-proof.smoke.mjs.patch —
+  #   the joined device is never written to the own roster -> RED 3g, 3n. Since
+  #   2585 koppeln() waits on the end of beitretendesGeraetMerken (entry written
+  #   or its [1989s]/[1989y] line) and the ack frame (limit 10 s), not a fixed
+  #   150 ms / 40x25 ms.
   # ^ tests/pairing-ack-proof.smoke.mjs
   # 1301ab: EIN GERAET TRITT KEINEM KONTO BEI, DESSEN KOPPLER DEN KURZCODE NICHT
   #        KENNT. Bis hierher gewann der erste versiegelte Anker — von jedem, der
@@ -11498,6 +11616,10 @@ fi
   #   'match', anchor: this.eintraege[0] };` prepended before `if (!this.hasCoded)
   #   return { kind: 'only-legacy' };` (first anchor wins, code ignored) -> red 1b
   #   1c 1d 2a 3a 3b 3d 5b.
+  # Mutant (2585): tests/mutants/tests/pairing-code-gate.smoke.mjs.patch —
+  #   the child sender shows a code other than the sealed one -> RED 6d. Since
+  #   2585 6b-6d wait on a NEW anchor envelope on the relay (limit 10 s), not a
+  #   fixed 30 ms.
   # ^ tests/pairing-code-gate.smoke.mjs
   # 1951b: EIN WEITERES GERAET EINES KINDES UNTER 12 BEKOMMT VOR DEM JA DES
   #        VERWALTERS NICHTS VOM KONTO. Den Halt am Server misst
@@ -11512,6 +11634,10 @@ fi
   #   src/app/lib/device-pairing.ts line 311 `await requestDeviceHold(target);`
   #   commented out in sendAccountAnchorToNewDevice -> 8 halts FEHLT (1a-1e, 2a,
   #   2b: anchor frames go out)
+  # Mutant (2585): tests/mutants/tests/device-hold-sender.smoke.mjs.patch —
+  #   the pending path sends no hold notice -> RED 1e, 1i. Since 2585 1e/1i/3a
+  #   wait on the notice/anchor frame on the relay (limit 10 s), not a fixed
+  #   40 ms; the absence checks 1b/2/4 keep 40 ms on purpose.
   # ^ tests/device-hold-sender.smoke.mjs
   # ── 1322a: THE ORPHANS, BROUGHT IN ──────────────────────────────────────
   # Until 1322a these 53 lay in tests/ and ran nowhere — in no list here, under
@@ -11557,6 +11683,10 @@ fi
   # Proof (1322q, measured 2026-09-25): red when lib/chats.ts `saveHistory`
   #   skips `writeLargestFittingHistory` (kept = 0) — „die jüngste Nachricht ist
   #   dabei"
+  # Mutant (2585): tests/mutants/tests/chat-history-quota.smoke.mjs.patch —
+  #   clearChatLocal leaves the media bytes -> RED 'Bild-Bytes sind mit weg'.
+  #   Since 2585 the delete waits on the bytes being gone and the mirror on the
+  #   failed read (limit 10 s), not a fixed 20/30 ms.
   # ^ tests/chat-history-quota.smoke.mjs
   # Moving inline media out of the messages loses nothing, and the backup
   # scope moves from categories to tiles without silently switching anything.
@@ -11577,6 +11707,10 @@ fi
   # Proof (1322q, measured 2026-09-25): red when lib/device-pairing.ts
   #   `sendChildAccountAnchorToNewDevice` leaves `guardian_ids` out of the
   #   envelope — „Verwalter-IDs reisen mit"
+  # Mutant (2585): tests/mutants/tests/child-device-replace-anchor.smoke.mjs.patch —
+  #   the child anchor goes out only to software targets -> RED 'Umschlag ans
+  #   Hardware-Geraet ging raus' + 3. Since 2585 every read waits on a NEW anchor
+  #   envelope on the relay (limit 10 s), not a fixed 30 ms.
   # ^ tests/child-device-replace-anchor.smoke.mjs
   # After a child's phone was replaced, the held guardian settings are sent
   # again, to every device of the child, and only encrypted. NOT measured here
@@ -11707,6 +11841,10 @@ fi
   # Proof (1322q, measured 2026-09-25): red when lib/menschen-group-members.ts
   #   `refreshOwnFounderProof` `stempelInZukunft` forced false — „A4 der
   #   ueberholte Stempel wird beim naechsten Ankuendigen ersetzt"
+  # Mutant (2585): tests/mutants/tests/group-invite-refusal.smoke.mjs.patch —
+  #   founder-proof future tolerance widened 5 -> 15 min, a 10-min-ahead invite is
+  #   taken -> RED A2c, C1, C1b, C5. Since 2585 the 30 ms is marked as what it is:
+  #   an absence window (a refused group must not appear).
   # ^ tests/group-invite-refusal.smoke.mjs
   # A closed group chat shows its unread dot: updating the preview no longer
   # zeroes the counter it just raised.

@@ -77,6 +77,7 @@ const { loadGuardianDeliveries, settingDeliveryKey } = await import("../src/app/
 const { createChildActionHandlers } = await import("../src/app/hooks/use-child-actions.ts");
 const { loadChildGuardianAudit } = await import("../src/app/lib/child-guardian-audit.ts");
 const signing = await import("../src/app/lib/guardian-grant-signing.ts");
+const diag = await import("../src/app/lib/diagnostics.ts");
 // Missing on a tree before 1979f — then nothing is kept, and the holds say so.
 const unreadable = await import("../src/app/lib/guardian-setting-unreadable.ts").catch(() => null);
 
@@ -141,12 +142,26 @@ async function newerPackage(kategorie, payload, { headKey = guardian, devices = 
 }
 
 async function deliver(msg) {
+  diag.setProbeEnabled("guardian", true);
+  diag.clearProbe("guardian");
   createChildActionHandlers({
     identity: JSON.parse(store.get("aregoland_identity")),
     manager: { ensureFreshConnection() {}, connect() {}, disconnect() {} },
     updateContactStatus: () => {}, setContactsVersion: () => {}, setChatListVersion: () => {},
   }).handleChildSettingsUpdate(msg);
-  await new Promise((r) => setTimeout(r, 400));
+  // Waits on the handler's closing probe line, then on the acknowledgement it
+  // announces — not a fixed 400 ms: under gate load the clock lost (2585).
+  const probe = () => diag.getProbeText("guardian", "smoke");
+  const bis = Date.now() + 10_000;
+  while (!/child←guardian child_settings_update[^\n]*(refused|kept|applied|apply_null|ignored|no_identity)/.test(probe())
+    && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+  if (/child_settings_update[^\n]*acked/.test(probe())) {
+    while (!relayed.some((f) => f._section === section && f.type === "guardian_delivery_ack") && Date.now() < bis) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+  // Fixed wait on purpose: absence check — no acknowledgement may arrive in this window.
+  await new Promise((r) => setTimeout(r, 50));
 }
 const acked = (kategorie) => relayed.some((f) =>
   f._section === section && f.type === "guardian_delivery_ack" && f.key === settingDeliveryKey(kategorie));
@@ -228,8 +243,10 @@ if (unreadable) {
   // What an updated app finds: a kept frame it can now read.
   const lesbar = await realPackage("world", "limited");
   unreadable.keepUnreadableGuardianSetting("world", guardian.deviceId, lesbar.timestamp, lesbar);
-  const n = unreadable.replayUnreadableGuardianSettings((frame) => { void deliver(frame); });
-  await new Promise((r) => setTimeout(r, 500));
+  // Waits on the delivery itself, not a fixed 500 ms (2585).
+  const laeufe = [];
+  const n = unreadable.replayUnreadableGuardianSettings((frame) => { laeufe.push(deliver(frame)); });
+  await Promise.all(laeufe);
   ok(n === 1 && world() === "limited" && acked("world"), "replay: the kept package runs through the door, applies, is acknowledged");
   ok(kept().length === 0, "replay: and the entry goes");
 

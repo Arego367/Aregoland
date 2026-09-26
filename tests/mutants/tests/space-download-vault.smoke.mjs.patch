@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-download-open.ts
++++ b/src/app/lib/space-download-open.ts
+@@ -464,7 +464,7 @@
+     if (!opts.autoVerify || verifying) return;
+     // Schon geprüft heißt schon geprüft. Die Prüfsumme je Stück läuft beim Lesen
+     // ohnehin mit; über das Ganze ist beim zweiten Mal nichts mehr zu sagen.
+-    if (alreadyVerified) return;
++    // if (alreadyVerified) return;
+     if (have.size < plan.chunkCount) return;
+     verifying = true;
+     // Erst wenn ALLE Stücke hier liegen, lässt sich der Hash über das Ganze

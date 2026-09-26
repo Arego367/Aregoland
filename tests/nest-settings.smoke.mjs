@@ -5,6 +5,7 @@
 // (setLimit/quotaStatus). Ohne Konto-Geheimnis startet der Server nicht.
 
 import assert from 'node:assert';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,7 +58,9 @@ async function main() {
 
   const handle = startByteServer({ cfg, nestStorage: nest, accountSecret: SECRET, store, account, log: () => {} });
   assert.ok(handle.server, 'Server gestartet');
-  await new Promise((r) => setTimeout(r, 150));
+  // Waits for the server to listen, not a fixed 150 ms: under gate load the clock lost (2585).
+  // A failed listen rejects here (`once` throws on 'error') instead of hanging.
+  await once(handle.server, 'listening');
 
   const { key, authToken } = deriveNestByteMaterial(SECRET);
   const base = `http://127.0.0.1:${cfg.bytePort}`;
@@ -111,4 +114,8 @@ async function main() {
 
 main()
   .catch((err) => { console.error('FEHLER:', err); process.exitCode = 1; })
-  .finally(() => { try { rmSync(dir, { recursive: true, force: true }); } catch {} });
+  .finally(() => {
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    // A red run skips close() and the server would hold the process until the gate's timeout (2585).
+    if (process.exitCode) process.exit();
+  });

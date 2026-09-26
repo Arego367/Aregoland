@@ -1,0 +1,11 @@
+--- a/src/app/lib/contact-device-rosters.ts
++++ b/src/app/lib/contact-device-rosters.ts
+@@ -434,7 +434,7 @@
+     // muss ein Beleg, der nicht mehr trägt, seinen Schluss auch verlieren — beim
+     // App-Start ist der Topf ohnehin leer, dort ändert die Zeile nichts.
+     if (next.length) { belegt++; noteProven(contactDeviceId, next); }
+-    else noteProven(contactDeviceId, []);
++    else { /* mutant 2585: a proof that no longer holds keeps its conclusion */ }
+   }
+   return { geprueft, belegt };
+ }

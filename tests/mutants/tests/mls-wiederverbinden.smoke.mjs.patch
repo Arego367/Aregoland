@@ -1,0 +1,10 @@
+--- a/src/app/lib/mls/commit-broadcast.ts
++++ b/src/app/lib/mls/commit-broadcast.ts
+@@ -245,7 +245,6 @@
+       // The refusal ends where the server takes the line: `joined` for this
+       // room. Not the socket opening — a refused line opens too.
+       onJoined: () => {
+-        clearMlsLineFull(opts.spaceId);
+         opts.onJoined?.();
+       },
+     }),

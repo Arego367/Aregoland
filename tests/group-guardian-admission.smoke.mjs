@@ -219,6 +219,8 @@ buehne(raumModul.isBoundGroupId(G1), "Eva's group identifier is bound to her acc
 store.set("aregoland_identity", JSON.stringify({ ...MIA, is_child: true, guardians: [PAPA.deviceId], guardian_confirmed: true }));
 FSK(6);
 await empfange(raum, await baueEinladung(G1, mitglieder));
+// Fixed wait on purpose: absence check (2a) — no group may appear in this window.
+// 2b/2c need no wait: `empfange` resolves after it held and asked (2585, measured).
 await new Promise((r) => setTimeout(r, 50));
 ok(!gruppeInDerGruppe(G1), "2a BEFORE the yes: no meta, no members, no chat card");
 ok(aufnahme.heldGroupInvitation(G1)?.fromInvitation === true, "2b the invitation is held on the child device");

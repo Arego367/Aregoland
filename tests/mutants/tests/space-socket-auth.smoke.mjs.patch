@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-socket-auth.ts
++++ b/src/app/lib/space-socket-auth.ts
+@@ -111,7 +111,7 @@
+   if (!identity) {
+     // Ohne Identität gibt es nichts nachzuweisen. Die Leitung bliebe ohne
+     // Sitzung und käme am Server ohnehin nicht in den Raum.
+-    zumachen();
++    // zumachen();
+     return () => false;
+   }
+ 

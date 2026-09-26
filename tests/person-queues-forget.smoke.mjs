@@ -170,6 +170,19 @@ async function stand(target) {
     kreisText: q.loadOrders(target).filter((o) => o.receipt.startsWith("k-")).length,
   };
 }
+/**
+ * Waits until the 1:1 file queue to `target` is empty: the single IndexedDB
+ * write that ends the async clearing (circle files stay in that same write).
+ * Was a fixed 20 ms — under gate load the clock lost (2585). Deadline 10 s;
+ * if it never empties, the checks after it go red.
+ */
+async function dateiGeraeumt(target) {
+  const r = raum(ICH, target);
+  const bis = Date.now() + 10_000;
+  while ((await chats.loadPendingFiles(r)).some((f) => !f.groupId) && Date.now() < bis) {
+    await new Promise((res) => setTimeout(res, 10));
+  }
+}
 const OHNE_KREIS = ["datei", "korrektur", "frage", "ja", "terminRuecklauf", "fuerBeideLoeschen", "topf"];
 
 contacts.saveContact(kontakt(ANNA, "Anna"));
@@ -189,7 +202,7 @@ for (const [wer, id] of [["Anna", ANNA], ["Annas Tablet", ANNA_TABLET], ["Ben", 
 
 // ── 1. Entfernen raeumt jede Warteschlange an den Menschen ───────────────────
 contacts.removeContact(ANNA);
-await new Promise((r) => setTimeout(r, 20));
+await dateiGeraeumt(ANNA);
 {
   const s = await stand(ANNA);
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `1: Anna entfernt → ${k} ist leer`);
@@ -209,7 +222,7 @@ await new Promise((r) => setTimeout(r, 20));
 {
   ok(!contacts.loadContacts().some((c) => c.deviceId === ANNA_TABLET), "4: Vorbedingung — das Tablet ist keine Kontakt-Zeile");
   contacts.removeContact(ANNA_TABLET);
-  await new Promise((r) => setTimeout(r, 20));
+  await dateiGeraeumt(ANNA_TABLET);
   const s = await stand(ANNA_TABLET);
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `4: Annas Tablet entfernt → ${k} ist leer`);
   ok(s.kreisText === 1 && s.kreisDatei === 1, "4: Kreis-Text und Kreis-Datei an das Tablet bleiben");
@@ -223,7 +236,7 @@ await new Promise((r) => setTimeout(r, 20));
     removes: { contact: [{ id: BEN, at: Date.now() }] },
     ts: new Date().toISOString(),
   }, "p2p");
-  await new Promise((r) => setTimeout(r, 20));
+  await dateiGeraeumt(BEN);
   ok(!contacts.loadContacts().some((c) => c.deviceId === BEN), "5: Vorbedingung — die Loesch-Notiz hat Ben entfernt");
   const s = await stand(BEN);
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `5: ueber den Abgleich → ${k} ist leer`);
@@ -242,6 +255,7 @@ await new Promise((r) => setTimeout(r, 20));
   const vorherOutbox = store.get("aregoland_contact_outbox");
   const vorherTopf = store.get("aregoland_delivery_queue");
   contacts.removeContact(LEER);
+  // Fixed wait on purpose: absence check — nothing may be created in this window.
   await new Promise((res) => setTimeout(res, 20));
   ok(!queuePrefixes.some((p) => store.has(p + r)), "6: kein Warteschlangen-Schluessel fuer den leeren Kontakt entstanden");
   ok(!(idb.get("files")?.has(r)), "6: kein Datei-Eintrag fuer ihn entstanden");
@@ -276,7 +290,7 @@ await new Promise((r) => setTimeout(r, 20));
   ok(OHNE_KREIS.every((k) => vorher[k] >= 1) && vorher.kreisText === 1 && vorher.kreisDatei === 1,
     `8: Vorbedingung — bei Carl liegt alles (${JSON.stringify(vorher)})`);
   purgePersonLocally(CARL, { meDeviceId: ICH });
-  await new Promise((r) => setTimeout(r, 20));
+  await dateiGeraeumt(CARL);
   const s = await stand(CARL);
   ok(!contacts.loadContacts().some((c) => c.deviceId === CARL), "8: Carl ist entfernt");
   for (const k of [...OHNE_KREIS, "kontaktOutbox"]) ok(s[k] === 0, `8: Knopf-Weg → ${k} ist leer`);
@@ -289,7 +303,7 @@ await new Promise((r) => setTimeout(r, 20));
   contacts.saveContact(kontakt(DORA, "Dora"));
   await saeen(DORA);
   chats.clearChatLocal(raum(ICH, DORA));
-  await new Promise((r) => setTimeout(r, 20));
+  await dateiGeraeumt(DORA);
   const s = await stand(DORA);
   ok(contacts.loadContacts().some((c) => c.deviceId === DORA), "9: Vorbedingung — Dora bleibt Kontakt");
   ok(s.datei === 0 && s.korrektur === 0 && s.topf === 0, `9: der 1:1-Verlauf ist geloescht samt 1:1-Warteschlangen (${JSON.stringify(s)})`);

@@ -87,13 +87,19 @@ function setActiveIdentity(identity) {
   localStorage.setItem("aregoland_identity", JSON.stringify(identity));
 }
 
-/** Holt den zuletzt über den Relay gegangenen Anker-Umschlag. */
-function lastSealed() {
-  for (let i = relayed.length - 1; i >= 0; i--) {
-    const m = relayed[i];
-    if (m && m.type === "device_add_anchor" && typeof m.sealed === "string") return m;
-  }
-  return null;
+/**
+ * Waits for a NEW anchor envelope on the relay, not a fixed 30 ms: under gate load
+ * the clock lost (2585). New = not handed out before — the relay resends each
+ * frame at +1.5/4/9 s, and a stale resend must not stand in for a missing one.
+ */
+const alteUmschlaege = new Set();
+async function awaitSealed() {
+  const frisch = () => relayed.findLast((m) => m?.type === "device_add_anchor" && typeof m.sealed === "string" && !alteUmschlaege.has(m.sealed)) ?? null;
+  const bis = Date.now() + 10_000;
+  while (!frisch() && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+  const m = frisch();
+  if (m) alteUmschlaege.add(m.sealed);
+  return m;
 }
 
 const guardian = await makeIdentity("Verwalter");
@@ -108,9 +114,8 @@ await sendChildAccountAnchorToNewDevice(
   CHILD_ANCHOR,
   GUARDIAN_IDS,
 );
-// Der Relay ist asynchron (WS öffnet im nächsten Takt) — kurz warten.
-await new Promise((r) => setTimeout(r, 30));
-const envelope = lastSealed();
+// Der Relay ist asynchron (WS öffnet im nächsten Takt).
+const envelope = await awaitSealed();
 ok(!!envelope, "Anker-Umschlag ging über den Inbox-Relay raus");
 ok(envelope?.from === guardian.deviceId, "Umschlag nennt das Verwalter-Gerät als Absender");
 ok(!JSON.stringify(envelope ?? {}).includes(CHILD_ANCHOR), "der Anker steht NICHT im Klartext in der Relay-Nachricht");
@@ -140,8 +145,7 @@ setActiveIdentity(ownDevice);
 localStorage.setItem("aregoland_eudi_hash", "f".repeat(64));
 relayed.length = 0;
 await sendAccountAnchorToNewDevice({ deviceId: newChildDevice.deviceId, publicKeyJwk: newChildDevice.publicKeyJwk });
-await new Promise((r) => setTimeout(r, 30));
-const ownEnvelope = lastSealed();
+const ownEnvelope = await awaitSealed();
 ok(!!ownEnvelope, "Selbst-Koppel-Umschlag ging raus");
 setActiveIdentity(newChildDevice);
 const ownDecoded = await decodeReceivedAccountAnchor(ownEnvelope.sealed);
@@ -174,8 +178,7 @@ ok(hwTarget?.deviceId === hwDevice.deviceId, "Geräte-ID bleibt der Fingerabdruc
 setActiveIdentity(guardian);
 relayed.length = 0;
 await sendChildAccountAnchorToNewDevice(hwTarget, CHILD_ANCHOR, GUARDIAN_IDS);
-await new Promise((r) => setTimeout(r, 30));
-const hwEnvelope = lastSealed();
+const hwEnvelope = await awaitSealed();
 ok(!!hwEnvelope, "Umschlag ans Hardware-Gerät ging raus");
 
 // Und das Hardware-Gerät kann ihn öffnen — vor 876y warf das hier

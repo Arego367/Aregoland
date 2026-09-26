@@ -197,6 +197,11 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
   const BEI = await identitaet();       // womit das Geraet wirklich beitritt
   const FREMD = await identitaet();     // ein dritter, echter Schluessel
   const gegenstand = { deviceId: QR.deviceId, publicKeyJwk: QR.publicKeyJwk };
+  // 2585: the rejection lines of `beitretendesGeraetMerken` mark the end of its
+  // work when nothing is written — counted here so `koppeln` can wait on them.
+  let abgelehnt = 0;
+  const echtesWarn = console.warn;
+  console.warn = (...a) => { if (/^\[1989[sy]\]/.test(String(a[0]))) abgelehnt++; echtesWarn(...a); };
 
   /** Die Bestaetigung so bauen, wie das BEIGETRETENE Geraet sie wirklich schickt. */
   async function echteBestaetigung(nonce) {
@@ -204,8 +209,10 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
     for (const s of offeneSockets.splice(0)) s.close();     // 2333: no resend of an earlier case
     gesendeteRahmen.length = 0;
     sendAccountAnchorAck(KOPPLER, QR.deviceId, undefined, nonce);
-    for (let i = 0; i < 40 && !gesendeteRahmen.some((r) => r.type === 'device_add_anchor_ack'); i++) {
-      await new Promise((r) => setTimeout(r, 25));
+    // Waits on the frame with a deadline, not a 40 x 25 ms budget: under gate load the clock lost (2585).
+    const bis = Date.now() + 10_000;
+    while (!gesendeteRahmen.some((r) => r.type === 'device_add_anchor_ack') && Date.now() < bis) {
+      await new Promise((r) => setTimeout(r, 10));
     }
     speicher['aregoland_identity'] = JSON.stringify({ deviceId: KOPPLER, displayName: 'K' });
     return gesendeteRahmen.find((r) => r.type === 'device_add_anchor_ack') ?? null;
@@ -226,10 +233,20 @@ halt('3c Geraet: ohne Beweis meldet KEINEN Erfolg (1301aq)', (await warte(waitFo
     // Gemessen beim Bauen: derselbe Mutant machte 3o einmal rot und einmal
     // nicht — ein Halt, der auf die Reihenfolge reagiert, misst nichts.
     speicher['aregoland_account_devices'] = JSON.stringify({});
+    const abgelehntVorher = abgelehnt;
+    const detail = deviceAddAckDetail(rahmen ?? {});
     const p = waitForAccountAnchorAck(gegenstand, 400);
-    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail: deviceAddAckDetail(rahmen ?? {}) }));
+    fenster.dispatchEvent(new CustomEvent(DEVICE_ADD_ACK_EVENT, { detail }));
     const ergebnis = await p;
-    await new Promise((r) => setTimeout(r, 150));   // der Eintrag entsteht asynchron
+    // Der Eintrag entsteht asynchron. Waits on the END of that work — the entry
+    // written or its rejection line — not a fixed 150 ms: under gate load the
+    // clock lost (2585). Only an accepted ack carrying `joined` starts that work.
+    if (ergebnis && detail.joined) {
+      const bis = Date.now() + 10_000;
+      while (!getAccountRoster().length && abgelehnt === abgelehntVorher && Date.now() < bis) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
     const liste = getAccountRoster().map((d) => d.deviceId);
     return { ergebnis, liste };
   }

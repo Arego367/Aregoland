@@ -69,6 +69,11 @@ let rot = 0; const gefallen = [];
 const halt = (n, ok, sagt) => { if (ok) console.log(`  ok   ${n}`); else { rot++; gefallen.push(n); console.error(`  FEHLT ${n}: ${sagt}`); } };
 const settle = () => new Promise((r) => setTimeout(r, 40));
 const sent = (type) => relayed.filter((m) => m?.type === type);
+// Waits for a frame on the relay, not a fixed 40 ms: under gate load the clock lost (2585).
+const bisGesendet = async (type) => {
+  const bis = Date.now() + 10_000;
+  while (!sent(type).length && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+};
 
 const ident = async (name) => {
   const pair = await C.generateIdentityKeyPair();
@@ -94,6 +99,8 @@ const ziel = { deviceId: neu.deviceId, publicKeyJwk: neu.publicKeyJwk };
   relayed.length = 0;
   let fehler = null;
   try { await D.sendAccountAnchorToNewDevice(ziel); } catch (e) { fehler = e; }
+  await bisGesendet('device_hold_notice');
+  // Fixed wait on purpose: absence check (1b) — no anchor may follow the notice in this window.
   await settle();
   halt('1a pending wirft DeviceHeldError', fehler instanceof H.DeviceHeldError, `bekommen ${fehler}`);
   halt('1b kein Anker geht hinaus', sent('device_add_anchor').length === 0, `${sent('device_add_anchor').length} Anker-Rahmen`);
@@ -123,7 +130,7 @@ const ziel = { deviceId: neu.deviceId, publicKeyJwk: neu.publicKeyJwk };
   holdAnswer = 'pending';
   relayed.length = 0;
   try { await D.sendAccountAnchorToNewDevice(ziel); } catch { /* erwartet: DeviceHeldError */ }
-  await settle();
+  await bisGesendet('device_hold_notice');
   const hinweis = sent('device_hold_notice')[0];
   const klar = hinweis ? await X.decryptStringFromSender(neu.privateKeyJwk, neu.deviceId, hinweis.sealed) : '';
   halt('1i der Hinweis trägt den Kontakt-Namen, nie meinen Spitznamen',
@@ -139,6 +146,7 @@ for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
   relayed.length = 0;
   let fehler = null;
   try { await D.sendAccountAnchorToNewDevice(ziel); } catch (e) { fehler = e; }
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await settle();
   halt(`${nr} ${antwort}: es wirft und nichts geht hinaus`, !!fehler && relayed.length === 0, `Fehler ${fehler}, ${relayed.length} Rahmen`);
 }
@@ -149,7 +157,7 @@ for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
   relayed.length = 0;
   let code = null;
   try { code = await D.sendAccountAnchorToNewDevice(ziel); } catch (e) { code = null; }
-  await settle();
+  await bisGesendet('device_add_anchor');
   halt('3a nach dem Ja geht der Anker hinaus', !!code && sent('device_add_anchor').length > 0, `Code ${code}, ${sent('device_add_anchor').length} Anker`);
 }
 
@@ -161,6 +169,7 @@ for (const [nr, antwort] of [['2a', 'offline'], ['2b', 'broken']]) {
   const nest = await ident('Nest');
   let fehler = null;
   try { await N.sendNestPairAnchor({ deviceId: nest.deviceId, publicKeyJwk: nest.publicKeyJwk }, 'CODEAA'); } catch (e) { fehler = e; }
+  // Fixed wait on purpose: absence check — no Nest anchor may go out in this window.
   await settle();
   halt('4a Nest pending wirft DeviceHeldError', fehler instanceof H.DeviceHeldError, `bekommen ${fehler}`);
   halt('4b kein Nest-Anker geht hinaus', sent('nest_pair_anchor').length === 0 && relayed.length === 0, `${relayed.length} Rahmen`);

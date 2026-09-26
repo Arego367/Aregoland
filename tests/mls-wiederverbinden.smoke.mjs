@@ -157,7 +157,7 @@ child.on('exit', (code, signal) => { childExit = { code, signal }; });
  * und die Frist bricht ab). Liefert die Abstände, die der Plan verlangt hat.
  */
 function taktMessen({ plan, versuche = Infinity, spaceId = HAUS, vorVersuch = null,
-                     budgetMs = Infinity, stehtNachMs = 0, fristMs = 15_000 }) {
+                     budgetMs = Infinity, stehtNachMs = 0, fristMs = 15_000, warteAuf = null }) {
   return new Promise((fertig) => {
     const abstaende = [];
     let sub = null, fertigGemeldet = false, virtuell = 0, stehtTimer = null;
@@ -197,9 +197,21 @@ function taktMessen({ plan, versuche = Infinity, spaceId = HAUS, vorVersuch = nu
         if (!Number.isFinite(ms) || ms < 0) { schluss('kein-versuch-mehr'); return null; }
         virtuell += ms;
         if (virtuell > budgetMs) { schluss('budget'); return null; }
+        // The next attempt fires only once `warteAuf` has settled, not at once:
+        // the virtual clock outran the real HTTP publication in H5 (2585).
+        const offen = warteAuf?.();
+        if (offen) {
+          const h = { t: null, weg: false };
+          offen.catch(() => {}).then(() => { if (!h.weg) h.t = setTimeout(fn, 0); });
+          return h;
+        }
         return setTimeout(fn, 0);
       },
-      clearTimer: (h) => { if (h !== null) clearTimeout(h); },
+      clearTimer: (h) => {
+        if (h === null) return;
+        if (typeof h === 'object' && 'weg' in h) { h.weg = true; if (h.t !== null) clearTimeout(h.t); return; }
+        clearTimeout(h);
+      },
     });
   });
 }
@@ -312,6 +324,9 @@ try {
       plan: p,
       budgetMs: 120_000,   // zwei Minuten virtuelle Zeit
       stehtNachMs: 1_200,  // so lange muss die Leitung wirklich stehen
+      // Waits on the publication, not on a race against it: in real time the
+      // next attempt is seconds away; with the instant clock it came first (2585).
+      warteAuf: () => publikation,
       vorVersuch: (nr) => {
         if (nr === 4 && publikation === null) {
           publikation = publiziereAnwesenheitsListe(BASE, HAUS, gruender.deviceId,
@@ -425,10 +440,16 @@ try {
         plan: { nachAbbruch: () => 150 },
         onVersuch: (nr) => versuche.push({ nr, voll: isMlsLineFull(VOLL_HAUS) }),
       });
-      await warte(120);
+      // Waits on the first mark change, not a fixed 120 ms: under gate load the clock lost (2585).
+      let bis = Date.now() + 10_000;
+      while (stand.length < 1 && Date.now() < bis) await warte(10);
       check('H7 the refusal reaches the house: after the first „full" it is marked',
         isMlsLineFull(VOLL_HAUS) === true);
-      await warte(900);
+      // Waits on the clearing after `joined`, not a fixed 900 ms: under gate load the clock lost (2585).
+      bis = Date.now() + 10_000;
+      while (stand.length < 2 && Date.now() < bis) await warte(10);
+      // Fixed wait on purpose: absence check — no further flicker may arrive in this window.
+      await warte(300);
       aufbau(`H7: the stand-in refused twice and then took the line (joins ${joins})`, joins >= 3 && abweisen === 0);
       check('H7 it stays standing across the next attempt — the second attempt started with the house still marked',
         versuche.some((v) => v.nr === 2 && v.voll === true));

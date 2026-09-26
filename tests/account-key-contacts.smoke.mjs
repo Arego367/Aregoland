@@ -67,6 +67,11 @@ const pair = async () => {
   return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
 };
 const settle = () => new Promise((r) => setTimeout(r, 30));
+/** Waits for `cond` with a deadline; if it never holds, the check after it goes red (2585). */
+const until = async (cond) => {
+  const bis = Date.now() + 10_000;
+  while (!cond() && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+};
 let clock = Date.parse("2026-09-01T00:00:00.000Z");
 const stamp = () => new Date((clock += 60_000)).toISOString();
 
@@ -155,8 +160,14 @@ if (P2PManager?.prototype?.onDeviceRoster) {
   fake.peerForRoom = () => M.deviceId;
   let handed = false;
   P2PManager.prototype.onDeviceRoster.call(fake, () => { handed = true; });
+  let absorbed = false;
+  const onLearned = () => { absorbed = true; };
+  addEventListener(lineage.ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, onLearned);
   fake.deviceRosterCb("raum", mMsg);
-  await settle(); await settle();
+  // Waits on the lineage-changed event that ends the background absorb, not a
+  // fixed 60 ms: under gate load the clock lost (2585).
+  await until(() => absorbed);
+  removeEventListener(lineage.ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, onLearned);
   ok(handed, "2: der Empfangs-Weg reicht die Liste weiter");
   // 1843s: Ein Fremder (weder Listen-Partner noch in einer Kontakt-Liste) legt
   // über den Empfangs-Weg nichts ab — sonst wäre jede Leitung eine neue Herkunft.
@@ -167,6 +178,7 @@ if (P2PManager?.prototype?.onDeviceRoster) {
   fremd.peerForRoom = () => stranger.deviceId;
   P2PManager.prototype.onDeviceRoster.call(fremd, () => {});
   fremd.deviceRosterCb("raum-fremd", { ...mMsg, accountKeyLineage: sChain });
+  // Fixed wait on purpose: absence check — nothing may be stored for the stranger in this window.
   await settle(); await settle();
   on("C");
   const disk = JSON.parse(current.get("aregoland_account_key_lineage") ?? "{}");
@@ -201,7 +213,9 @@ ok(await lineage.isAccountKeyRetired(K1.publicKeyJwk), "2: bei C ist K1 abgelös
   useStore("C");
   ok(again.length === 2, "3: ohne bekannte Ablösung gilt R's Liste (Ausgangslage)");
   await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
-  await settle(); await settle();
+  // Waits on the background re-verify withdrawing the proof (the only observable),
+  // not a fixed 60 ms: under gate load the clock lost (2585).
+  await until(() => getAttestedContactDevices(R.deviceId).length === 0);
   ok(getAttestedContactDevices(R.deviceId).length === 0, "3: sobald die Ablösung bekannt wird, verliert sie ihren Schluss — ohne Neustart");
 }
 
@@ -225,7 +239,9 @@ const s13 = await lineage.createAccountKeySuccession("rotate", K1, K3);
   const window = await deliver("C2", R, rFork);
   ok(window.length === 2, "5: kennt C2 nur den Gegen-Wechsel, zählt R's Liste — das benannte Fenster (P14)");
   await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
-  await settle(); await settle();
+  // The background re-verify must end before on() resets the session; waits on
+  // it withdrawing R's proof, not a fixed 60 ms (2585).
+  await until(() => getAttestedContactDevices(R.deviceId).length === 0);
   on("C2");
   await lineage.absorbAccountKeySuccessions(mMsg.accountKeyLineage, "kontakt-leitung");
   const closed = await deliver("C2", R, rFork);

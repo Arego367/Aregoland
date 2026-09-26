@@ -152,7 +152,17 @@ halt('0c Tippen wird normalisiert', G.normalizePairCode(' ab-c d2 3x9 ') === 'AB
     return { deviceId, displayName: name, publicKeyJwk, privateKeyJwk, keyType: 'jwk', createdAt: new Date().toISOString() };
   };
   const aktiv = (i) => localStorage.setItem('aregoland_identity', JSON.stringify(i));
-  const letzter = () => { for (let i = relayed.length - 1; i >= 0; i--) if (relayed[i]?.type === 'device_add_anchor') return relayed[i]; return null; };
+  // Waits for a NEW anchor on the relay, not a fixed 30 ms: under gate load the clock
+  // lost (2585). New, because the relay resends each frame at +1.5/4/9 s.
+  const alte = new Set();
+  const bisLetzter = async () => {
+    const frisch = () => relayed.findLast((m) => m?.type === 'device_add_anchor' && !alte.has(m.sealed)) ?? null;
+    const bis = Date.now() + 10_000;
+    while (!frisch() && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+    const m = frisch();
+    if (m) alte.add(m.sealed);
+    return m;
+  };
   const koppler = await ident('Koppler');
   const ziel = await ident('Neues Geraet');
   const ziel2 = { deviceId: ziel.deviceId, publicKeyJwk: ziel.publicKeyJwk };
@@ -160,8 +170,7 @@ halt('0c Tippen wird normalisiert', G.normalizePairCode(' ab-c d2 3x9 ') === 'AB
   aktiv(koppler);
   localStorage.setItem('aregoland_eudi_hash', 'e'.repeat(64));
   const code = await D.sendAccountAnchorToNewDevice(ziel2);
-  await new Promise((r) => setTimeout(r, 30));
-  const umschlag = letzter();
+  const umschlag = await bisLetzter();
   halt('6a Selbst-Koppeln: Sender gibt einen Code zurueck', typeof code === 'string' && code.length === G.PAIR_CODE_LENGTH, `bekommen ${code} — der Schirm haette nichts anzuzeigen`);
   halt('6b der Code steht NICHT im Klartext am Relay', !!umschlag && !JSON.stringify(umschlag).includes(code), 'wer den Relay sieht, kennt den Code');
   aktiv(ziel);
@@ -171,9 +180,9 @@ halt('0c Tippen wird normalisiert', G.normalizePairCode(' ab-c d2 3x9 ') === 'AB
   aktiv(koppler);
   relayed.length = 0;
   const kindCode = await D.sendChildAccountAnchorToNewDevice(ziel2, 'c'.repeat(64), [koppler.deviceId]);
-  await new Promise((r) => setTimeout(r, 30));
+  const kindUmschlag = await bisLetzter();
   aktiv(ziel);
-  const kindOffen = await D.decodeReceivedAccountAnchor(letzter().sealed);
+  const kindOffen = await D.decodeReceivedAccountAnchor(kindUmschlag.sealed);
   halt('6d Kind-Ersatzgeraet: derselbe Code wie angezeigt', typeof kindCode === 'string' && kindOffen.pairCode === kindCode, `angezeigt ${kindCode}, im Anker ${kindOffen.pairCode}`);
   halt('6e zwei Kopplungen, zwei Codes', kindCode !== code, 'der Code ist nicht je Kopplung neu');
 

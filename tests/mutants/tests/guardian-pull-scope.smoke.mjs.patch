@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-delivery-outbox.ts
++++ b/src/app/lib/guardian-delivery-outbox.ts
+@@ -566,7 +566,7 @@
+   const pending = loadGuardianDeliveries().filter(
+     (i) => !forChildId || i.childId === forChildId,
+   );
+-  for (const item of pending) {
++  for (const item of pending.slice(0, 1)) {
+     if (await isDeliveryStale(item)) {
+       // 1855: Eine veraltete EINSTELLUNG ist nicht erledigt, nur falsch
+       // unterschrieben — erst nachliefern vormerken, dann räumen. Hält der

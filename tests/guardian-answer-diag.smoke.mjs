@@ -594,7 +594,11 @@ diag.clearProbe("guardian");
 handlerFuer(loadIdentity()).handleChildSettingsUpdate({
   kategorie: "sprache", payload_encrypted: "PWCv1:x", guardian_id: PAPA.deviceId, timestamp: new Date().toISOString(),
 });
-await new Promise((r) => setTimeout(r, 200));
+// Waits on the handler's probe line, not a fixed 200 ms: under gate load the clock lost (2585).
+{
+  const bis = Date.now() + 10_000;
+  while (!/child←guardian child_settings_update/.test(text()) && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+}
 const einstellungText = text();
 ok(/child←guardian child_settings_update/.test(einstellungText), "2b·settings the settings kind writes too");
 ok(/refused/.test(einstellungText) && /no-signature/.test(einstellungText),

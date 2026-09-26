@@ -1,0 +1,11 @@
+--- a/src/app/lib/chat-mirror-sync.ts
++++ b/src/app/lib/chat-mirror-sync.ts
+@@ -190,7 +190,7 @@
+     .then((dataUrl) => {
+       syncUpsert(POT_CHAT_MESSAGE, {
+         roomId: canonicalRoomId,
+-        message: dataUrl ? { ...message, fileData: dataUrl } : message,
++        message, // mutant 2585: the bytes never travel
+       } satisfies ChatMirrorItem);
+     });
+ }

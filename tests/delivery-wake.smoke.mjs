@@ -45,6 +45,9 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 // Wartet auf einen Zustand statt auf eine Frist — ein Test, der erst misst,
 // wenn das Ziel schon erreicht ist, misst den Fehler aus sich heraus.
 const body_ziel = (init) => JSON.parse(init?.body ?? '{}').target_device_id;
+// Budgets on the gate's loaded machine are a deadline, not a clock: until 2585
+// these calls had 0.5-3 s, and a presence check lost when the clock did.
+const WAIT_LIMIT = 10_000;
 const waitFor = async (cond, ms) => {
   const bis = Date.now() + ms;
   while (Date.now() < bis) { if (cond()) return true; await pause(5); }
@@ -112,6 +115,16 @@ globalThis.fetch = async (url, init) => {
 
 const { blindCallRoom } = await import('../src/app/lib/signal/call-room-token.ts');
 const { clearMessageWakeupThrottle } = await import('../src/app/lib/signal/push-wakeup.ts');
+// Sections 15, 16 and 18 never answer and give the queue a 40 ms answer grace.
+// push-wakeup reserves the target's 20-s slot BEFORE it signs; freeing it only
+// in the fetch stand-in loses to a slow signature under gate load (2585f: the
+// next attempts came back 'gedrosselt' and only one reached the wire). So the
+// slot is freed the moment the attempt signs, whatever the signing costs.
+const subtleSign = crypto.subtle.sign.bind(crypto.subtle);
+const freeSlotWhileSigning = (target) => {
+  crypto.subtle.sign = (...args) => { clearMessageWakeupThrottle(target); return subtleSign(...args); };
+};
+const restoreSign = () => { crypto.subtle.sign = subtleSign; };
 const {
   isDeliveryWake,
   requestDeliveryFrom,
@@ -162,6 +175,7 @@ const {
   resetDeliveryWakeStateForTests();
   sent.length = 0;
   requestDeliveryFrom(BLOCKED_ROOM);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await settle();
   ok(sent.length === 0, 'auch direkt aufgerufen geht an einen Blockierten kein Rück-Weckruf');
 }
@@ -194,6 +208,9 @@ const {
   resetDeliveryWakeStateForTests();
   sent.length = 0;
   requestDeliveryFrom(ROOM);
+  // Waits on the call on the wire, not a fixed 60 ms: under gate load the clock lost (2585).
+  await waitFor(() => sent.length >= 1, WAIT_LIMIT);
+  // Fixed wait on purpose: absence check — no second call may follow.
   await settle();
   ok(sent.length === 1, `genau ein Weckruf raus (waren ${sent.length})`);
   const req = sent[0] ?? { url: '', body: {} };
@@ -211,6 +228,7 @@ const {
 {
   sent.length = 0;
   requestDeliveryFrom(ROOM);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await settle();
   ok(sent.length === 0, 'zweiter Rück-Weckruf an denselben Gegenüber wird zurückgehalten');
 
@@ -222,6 +240,7 @@ const {
   clearMessageWakeupThrottle(PEER);
   sent.length = 0;
   requestDeliveryFrom(ROOM);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await settle();
   ok(sent.length === 0, 'auch nach dem Verbinden bleibt der Rück-Weckruf gesperrt');
 }
@@ -235,6 +254,7 @@ const {
   clearMessageWakeupThrottle(SECOND);
   sent.length = 0;
   requestDeliveryFrom(SECOND_ROOM, { delayMs: 20, alreadyReached: () => true });
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await settle();
   ok(sent.length === 0, 'Leitung steht → kein Rück-Weckruf');
 
@@ -242,6 +262,9 @@ const {
   // nicht an einem nie gesendeten Ruf hängen bleibt.
   sent.length = 0;
   requestDeliveryFrom(SECOND_ROOM, { delayMs: 20, alreadyReached: () => false });
+  // Waits on the call on the wire, not a fixed 60 ms: under gate load the clock lost (2585).
+  await waitFor(() => sent.length >= 1, WAIT_LIMIT);
+  // Fixed wait on purpose: absence check — no second call may follow.
   await settle();
   ok(sent.length === 1, 'Leitung steht NICHT → Rück-Weckruf geht raus');
 }
@@ -276,6 +299,7 @@ const {
     const r = await resolveWakeupRoom(routing);
     ok(r === SECOND_ROOM, 'auch der Rück-Weckruf wird aufgelöst (Leitung hochziehen)');
     if (shouldWakeBack(routing)) requestDeliveryFrom(r);
+    // Fixed wait on purpose: absence check — nothing may go out in this window.
     await settle();
     ok(sent.length === 0, 'auf einen Rück-Weckruf geht KEIN weiterer raus');
   }
@@ -295,18 +319,20 @@ const {
   setzeAntworten(() => { const s = erste ? 429 : 200; erste = false; return s; });
 
   requestDeliveryFrom(ROOM);
-  ok(await waitFor(() => sent.length >= 2, 2000),
+  ok(await waitFor(() => sent.length >= 2, WAIT_LIMIT),
     `der abgewiesene Rück-Weckruf wird wiederholt (kamen ${sent.length})`);
   ok(sent[1]?.body.target_device_id === PEER, 'die Wiederholung geht an denselben Gegenüber');
   ok(sent[1]?.body.kind === 'deliver', 'und ist wieder der stille Rück-Weckruf');
 
   // Angekommen heißt fertig: kein Dauerlauf hinter dem 200 her.
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await pause(200);
   ok(sent.length === 2, `nach dem angenommenen Ruf ist Schluss (waren ${sent.length})`);
 
   // Und die Sperre steht jetzt, wo sie etwas sperrt: ein echter Ruf ging raus.
   clearMessageWakeupThrottle(PEER);
   requestDeliveryFrom(ROOM);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await settle();
   ok(sent.length === 2, 'nach dem angekommenen Ruf hält die 60-s-Sperre wieder');
 }
@@ -322,6 +348,9 @@ const {
   setzeAntworten(() => 200);
 
   requestDeliveryFrom(SECOND_ROOM);
+  // Waits on the call on the wire, not a fixed 300 ms: under gate load the clock lost (2585).
+  await waitFor(() => sent.length >= 1, WAIT_LIMIT);
+  // Fixed wait on purpose: absence check — no repetition may follow.
   await pause(300);
   ok(sent.length === 1, `genau ein Ruf, keine Wiederholung (waren ${sent.length})`);
 
@@ -337,9 +366,10 @@ const {
   setzeAntworten(() => 429);
 
   requestDeliveryFrom(ROOM);
-  await waitFor(() => sent.length >= 1, 500);
+  await waitFor(() => sent.length >= 1, WAIT_LIMIT);
   await pause(60);              // Sperre (10 ms) ist längst abgelaufen …
   requestDeliveryFrom(ROOM);    // … der Ruf liegt aber noch in der Schlange
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await pause(60);              // und der Takt (400 ms) ist noch nicht dran
   ok(sent.length === 1, `neben der Schlange geht kein zweiter Rück-Ruf raus (waren ${sent.length})`);
 }
@@ -355,7 +385,8 @@ const {
   setzeAntworten(() => 429);
 
   requestDeliveryFrom(ROOM);
-  await waitFor(() => sent.length >= 6, 3000);
+  await waitFor(() => sent.length >= 6, WAIT_LIMIT);
+  // Fixed wait on purpose: absence check — no seventh attempt may follow.
   await pause(200);
   ok(sent.length === 6, `nach 6 Versuchen hört die Wiederholung auf (waren ${sent.length})`);
 
@@ -364,7 +395,7 @@ const {
   clearMessageWakeupThrottle(PEER);
   setzeAntworten(() => 200);
   requestDeliveryFrom(ROOM);
-  await waitFor(() => sent.length >= 7, 1000);
+  await waitFor(() => sent.length >= 7, WAIT_LIMIT);
   ok(sent.length === 7, 'nach dem Aufgeben sperrt kein nie gesendeter Ruf mehr');
 
   // Und die Sendung selbst? Sie liegt beim ABSENDER und wurde hier nie angefasst
@@ -383,6 +414,9 @@ const {
   setzeAntworten(() => 403);
 
   requestDeliveryFrom(SECOND_ROOM);
+  // Waits on the call on the wire, not a fixed 300 ms: under gate load the clock lost (2585).
+  await waitFor(() => sent.length >= 1, WAIT_LIMIT);
+  // Fixed wait on purpose: absence check — no repetition may follow.
   await pause(300);
   ok(sent.length === 1, `ein 403 wird nicht wiederholt — dieselben Bytes würden gleich abgewiesen (waren ${sent.length})`);
 
@@ -403,7 +437,7 @@ const {
 
   requestDeliveryFrom(ROOM);
   requestDeliveryFrom(SECOND_ROOM);
-  ok(await waitFor(() => sent.length >= 4, 3000),
+  ok(await waitFor(() => sent.length >= 4, WAIT_LIMIT),
     `beide Gegenüber kommen durch, keiner wird verschluckt (kamen ${sent.length})`);
   const abstand = (sent[3]?.at ?? 0) - (sent[2]?.at ?? 0);
   ok(abstand >= 100, `die Wiederholungen halten den Takt ein statt im Schwall zu gehen (${abstand} ms)`);
@@ -423,6 +457,7 @@ const {
   // Antwort weitergeht, nicht wie lange sie wartet.
   setWakeBackPaceForTests(5, 5, 10, 40);
   clearMessageWakeupThrottle(PEER);
+  freeSlotWhileSigning(PEER);
   sent.length = 0;
   // Nie erfüllt, und der AbortSignal wird bewusst ignoriert: hier steht die
   // Schlange für sich allein: sie darf sich nicht darauf verlassen, dass die
@@ -437,11 +472,12 @@ const {
   };
 
   requestDeliveryFrom(ROOM);
-  ok(await waitFor(() => sent.length >= 2, 2000),
+  ok(await waitFor(() => sent.length >= 2, WAIT_LIMIT),
     `eine Anfrage ohne Antwort hält die Schlange nicht auf (kamen ${sent.length})`);
 
   // Und das Versuchen endet trotzdem — der Deckel greift auch hier.
-  await waitFor(() => sent.length >= 6, 3000);
+  await waitFor(() => sent.length >= 6, WAIT_LIMIT);
+  // Fixed wait on purpose: absence check — no seventh attempt may follow.
   await pause(300);
   ok(sent.length === 6, `auch ohne Antwort ist nach 6 Versuchen Schluss (waren ${sent.length})`);
 
@@ -449,8 +485,9 @@ const {
   setzeAntworten(() => 200);
   clearMessageWakeupThrottle(PEER);
   requestDeliveryFrom(ROOM);
-  ok(await waitFor(() => sent.length >= 7, 1000),
+  ok(await waitFor(() => sent.length >= 7, WAIT_LIMIT),
     'nach dem Aufgeben friert der Gegenüber nicht für die App-Sitzung ein');
+  restoreSign();
 }
 
 // ── 16. Eine späte Antwort gilt nicht für den laufenden Versuch ─────────────
@@ -461,6 +498,7 @@ const {
   resetDeliveryWakeStateForTests();
   setWakeBackPaceForTests(5, 5, 10, 40);
   clearMessageWakeupThrottle(PEER);
+  freeSlotWhileSigning(PEER);
   sent.length = 0;
   let ersteAntwort = null;
   globalThis.fetch = (url, init) => {
@@ -473,14 +511,15 @@ const {
   };
 
   requestDeliveryFrom(ROOM);
-  await waitFor(() => sent.length >= 2, 2000);   // Versuch 1 abgelaufen, Versuch 2 läuft
+  await waitFor(() => sent.length >= 2, WAIT_LIMIT);   // Versuch 1 abgelaufen, Versuch 2 läuft
   ersteAntwort();                                 // jetzt erst antwortet Versuch 1
   // Auf den dritten Versuch WARTEN statt eine feste Zeit (2467bg): unter der
   // Last des Riegels (sechs Läufe nebeneinander) reichten 200 ms nicht — der
   // Lauf war dreimal von Hand grün und im Riegel rot. Beendete die späte 200
   // den Versuch, käme der dritte nie, und die Frist läuft ab.
-  await waitFor(() => sent.length > 2, 2000);
+  await waitFor(() => sent.length > 2, WAIT_LIMIT);
   ok(sent.length > 2, `die späte 200 beendet den laufenden Versuch nicht (waren ${sent.length})`);
+  restoreSign();
 }
 
 // ── 17. Der Weck-Ruf selbst bekommt eine Frist mit ──────────────────────────
@@ -499,7 +538,7 @@ const {
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
   requestDeliveryFrom(SECOND_ROOM);
-  await waitFor(() => sent.length >= 1, 1000);
+  await waitFor(() => sent.length >= 1, WAIT_LIMIT);
   ok(gesehen instanceof AbortSignal, 'die Weckruf-Anfrage trägt eine Abbruch-Frist');
   ok(gesehen?.aborted === false, 'und sie läuft noch, ist also eine Frist und kein toter Schalter');
 }
@@ -511,6 +550,7 @@ const {
   resetDeliveryWakeStateForTests();
   setWakeBackPaceForTests(5, 5, 10, 40);
   clearMessageWakeupThrottle(PEER);
+  freeSlotWhileSigning(PEER);
   sent.length = 0;
   let erste = true;
   globalThis.fetch = async (url, init) => {
@@ -524,8 +564,9 @@ const {
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   };
   requestDeliveryFrom(ROOM);
-  ok(await waitFor(() => sent.length >= 2, 2000),
+  ok(await waitFor(() => sent.length >= 2, WAIT_LIMIT),
     `eine abgelaufene Frist wird wiederholt statt verschluckt (kamen ${sent.length})`);
+  restoreSign();
 }
 
 // ── 19-22: the other three links, DRIVEN (2373b) ────────────────────────────

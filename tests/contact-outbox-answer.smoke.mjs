@@ -170,7 +170,12 @@ ok(jobs("contact-share", bob.deviceId).length === 1, "W4 Anker: die Empfehlung w
 calls.length = 0;
 antwort = { delivered: true };
 pairing.onPairPeerPresent(me, bob.deviceId);
-await new Promise((r) => setTimeout(r, 200));
+// Waits until the resent recommendation is settled (its job closed), not a fixed
+// 200 ms: under gate load the clock lost (2585). Never closed → red after the limit.
+{
+  const bis = Date.now() + 10_000;
+  while (jobs("contact-share", bob.deviceId).length && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+}
 ok(jobs("sym-pairing", bob.deviceId).length === 0, "W4 Ziel im Paar-Raum → Kopplung erledigt");
 ok(calls.some((c) => c.url.includes("/contact-share/")), "W4 Ziel im Paar-Raum → die Empfehlung geht NEU hinaus (nicht still geschlossen)");
 ok(jobs("contact-share", bob.deviceId).length === 0, "W4 … und schließt erst mit der echten Antwort (delivered:true)");
@@ -210,9 +215,13 @@ reset();
 antwort = { delivered: null };
 storeLearnedIdentityKey(eva.deviceId, eva.publicKeyJwk);
 // Der Weckruf geht ohne `await` los (er soll die Anfrage nicht aufhalten) —
-// darum kurz warten, bevor gezählt wird.
+// darum auf ihn warten, bevor gezählt wird.
 await pairing.sendContactRequest(me, eva.deviceId);
-await new Promise((r) => setTimeout(r, 300));
+// Waits for the wake-up call itself, not a fixed 300 ms: under gate load the clock lost (2585).
+{
+  const bis = Date.now() + 10_000;
+  while (!calls.some((c) => c.url.includes("/push/")) && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+}
 ok(calls.some((c) => c.url.includes("/contact-request/")), "W6 Aufbau: die Anfrage ging wirklich raus");
 const weck1 = calls.filter((c) => c.url.includes("/push/")).length;
 // Ein zweiter Versuch am selben Tag bliebe ohnehin still — `sendWakeup` hat
@@ -336,6 +345,7 @@ reset();
   const gezaehlt = () => calls.filter((c) => c.url.includes("/sym-pairing/")).length;
   calls.length = 0;
   pairing.flushContactOutbox(me, ohne + outbox.CONTACT_OUTBOX_WAKE_GAP_MS - 1000);
+  // Fixed wait on purpose: absence check — nothing may go out in this window.
   await new Promise((r) => setTimeout(r, 200));
   ok(gezaehlt() === 0, `W12 knapp unter 24 h: beim Verbinden geht er NICHT wieder hinaus (${gezaehlt()})`);
   // 1530p: the sends that MUST happen are awaited up to a deadline, not a fixed

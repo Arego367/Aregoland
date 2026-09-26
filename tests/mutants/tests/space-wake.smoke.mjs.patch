@@ -1,0 +1,11 @@
+--- a/src/app/lib/space-wake.ts
++++ b/src/app/lib/space-wake.ts
+@@ -318,7 +318,7 @@
+   const picked = selectSpaceWakeTargets(
+     space, identity.deviceId, targets, cursor, freeSpaceWakeSlots(),
+   );
+-  for (const target of picked.devices) {
++  for (const target of picked.devices.slice(0, 1)) {
+     void sendWakeup(identity.deviceId, key, target, identity.publicKeyJwk, 'space');
+   }
+   // Move on by as many PEOPLE as were served this time — the next event brings

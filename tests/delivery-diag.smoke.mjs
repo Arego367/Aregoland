@@ -297,9 +297,15 @@ const waker = { deviceId: ICH, publicKeyJwk: kp.publicKeyJwk, signingKey: { keyT
 
 /** Die Eintraege der Sonde, so wie sie im Speicher des Geraets liegen. */
 async function eintraege() {
+  // Fixed wait on purpose: the absence checks below read this window.
   await sleep(320); // der Mitschnitt schreibt gebuendelt (250 ms)
-  const raw = localStorage.getItem("aregoland_diag_delivery");
-  return raw ? JSON.parse(raw) : [];
+  // Then waits on the batched write itself, not only the fixed 320 ms: a line
+  // logged after this call started got its 250 ms write timer later, and under
+  // gate load the clock lost (2585).
+  const gespeichert = () => JSON.parse(localStorage.getItem("aregoland_diag_delivery") ?? "[]");
+  const bis = Date.now() + 10_000;
+  while (gespeichert().length !== diag.probeCount("delivery") && Date.now() < bis) await sleep(10);
+  return gespeichert();
 }
 const zeile = (e) => `${e.ev}  ${e.d ?? ""}`;
 /**
@@ -934,6 +940,7 @@ store.set("aregoland_identity", JSON.stringify({ deviceId: ICH, displayName: "Ic
     clearProbe("delivery");
     openResendWave("visible", []);
     openResendWave("start", []);
+    // Fixed wait on purpose: absence check — no wave line may appear in this window.
     await sleep(400);
     ok(!(await eintraege()).some((e) => art(e) === "welle" || art(e) === "welle-ende"), "ein Anstoss ohne Wartendes schreibt keine Zeile");
 

@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-guardian-admission.ts
++++ b/src/app/lib/group-guardian-admission.ts
+@@ -174,7 +174,7 @@
+ 
+ /** The one question the receiving paths ask about an UNKNOWN group. */
+ export function mayJoinGroup(groupId: string): boolean {
+-  return groupAdmission() === "self" || isGroupAdmittedByGuardian(groupId);
++  return groupAdmission() !== "guardian" || isGroupAdmittedByGuardian(groupId);
+ }
+ 
+ // ── Invitations waiting for a decision ──────────────────────────────────────

@@ -1,0 +1,11 @@
+--- a/src/app/lib/guardian-relay-outbox.ts
++++ b/src/app/lib/guardian-relay-outbox.ts
+@@ -1320,7 +1320,7 @@
+       claimValid = false;
+     }
+     if (!claimValid) return false;
+-  } else if (announcedSize(deviceId) > 0) {
++  } else if (announcedSize(deviceId) >= 0) {
+     // 1989f — WER DIE SPRACHE SCHON GESPROCHEN HAT, VERSTUMMT NICHT VON SELBST.
+     // Eine Quittung ganz ohne Abschnitt kann von einem Gerät kommen, das seine
+     // Konto-Größe gerade nicht kennt. Von einem Gerät, das sie uns schon einmal

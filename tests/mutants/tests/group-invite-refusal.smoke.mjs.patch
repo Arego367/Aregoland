@@ -1,0 +1,11 @@
+--- a/src/app/lib/group-founder-binding.ts
++++ b/src/app/lib/group-founder-binding.ts
+@@ -89,7 +89,7 @@
+  * `issued_at` lässt sich nicht kappen, ein zu weit vorausdatierter Nachweis
+  * überstimmte sonst per LWW jede spätere echte Beglaubigung dauerhaft.
+  */
+-export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
++export const FUTURE_TOLERANCE_MS = 15 * 60 * 1000;
+ 
+ /** Mitglieder-Form, so wie sie am Draht reist (Rolle ist Absender-Text). */
+ export interface WireMember {

@@ -1,0 +1,11 @@
+--- a/src/app/lib/delivery-wake.ts
++++ b/src/app/lib/delivery-wake.ts
+@@ -407,7 +407,7 @@
+     dropWakeBack(peerId, entry, 'keine Kennung');
+     return;
+   }
+-  if (entry.alreadyReached?.()) {
++  if (entry.alreadyReached) {
+     // The line stands — the send is on its way anyway, and one push less is one
+     // trace less at the push broker. The block is released, so a later genuine
+     // need does not hang on a call that was never sent.

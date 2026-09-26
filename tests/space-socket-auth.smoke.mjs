@@ -284,8 +284,14 @@ try {
   {
     const ws = new globalThis.WebSocket(WS_URL);
     await new Promise((r) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', r, { once: true }); });
+    let zu = false;
+    ws.addEventListener('close', () => { zu = true; }, { once: true });
     let bereit = false;
     attachSpaceSocketAuth(ws, null, () => { bereit = true; });
+    // Waits for the close event, not a fixed 300 ms: under gate load the clock lost (2585).
+    const bis = Date.now() + 10_000;
+    while (!zu && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+    // Fixed wait on purpose: absence check — onReady may not fire in this window.
     await new Promise((r) => setTimeout(r, 300));
     check('ohne Identität wird die Leitung zugemacht und nicht beigetreten',
       bereit === false && (ws.readyState === globalThis.WebSocket.CLOSING || ws.readyState === globalThis.WebSocket.CLOSED));
@@ -297,9 +303,15 @@ try {
   {
     const ws = new globalThis.WebSocket(WS_URL);
     await new Promise((r) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', r, { once: true }); });
+    let zu = false;
+    ws.addEventListener('close', () => { zu = true; }, { once: true });
     let bereit = false;
     const pruefer = attachSpaceSocketAuth(ws, identity, () => { bereit = true; });
     const behandelt = pruefer({ type: 'auth_ok', device_id: identity.deviceId, proven: false });
+    // Waits for the close event, not a fixed 200 ms: under gate load the clock lost (2585).
+    const bis = Date.now() + 10_000;
+    while (!zu && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+    // Fixed wait on purpose: absence check — onReady may not fire in this window.
     await new Promise((r) => setTimeout(r, 200));
     check('ein auth_ok mit proven=false gilt als Absage, nicht als Erfolg',
       behandelt === true && bereit === false

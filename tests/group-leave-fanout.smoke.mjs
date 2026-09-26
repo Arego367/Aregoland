@@ -246,6 +246,11 @@ const evtOf = (gid, action, extra = {}) => ({
   // Synchron gemessen, ohne ein einziges `await` seit dem Aufruf:
   ok(loadGroupMeta(G) === null && loadGroupMembers(G).length === 0,
     "Haengende Leitung: die Gruppe ist sofort weg, ohne auf den Versand zu warten");
+  // Waits on the send reaching the wire, not a fixed 20 ms: it lies behind an
+  // `await` in the fanout, and under gate load the clock lost (2585).
+  const bis = Date.now() + 10_000;
+  while (gesendet.length === 0 && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+  // Fixed wait on purpose: absence check — the hanging send may not finish in this window.
   await new Promise((r) => setTimeout(r, 20));
   ok(fertig === false, "Haengende Leitung: der Versand haengt tatsaechlich noch (sonst pruefte die Zeile darueber nichts)");
   ok(gesendet.length === 1 && gesendet[0].recipients.length === 1,

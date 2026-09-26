@@ -52,13 +52,14 @@ const rows = new Map();
 // `chat-media.ts` die einmal geöffnete Datenbank festhält — `open` später
 // auszutauschen bliebe wirkungslos, der Fehler muss aus dem Lesen kommen.
 let idbReadFails = false;
+let idbReadFailures = 0; // how many reads failed — the event the mirror test waits on (2585)
 function makeIndexedDB() {
   const store = {
     put: (v) => { rows.set(v.id, v); return {}; },
     get: (k) => {
       const r = {};
       queueMicrotask(() => {
-        if (idbReadFails) { r.error = new Error("lesen klemmt"); r.onerror?.(); return; }
+        if (idbReadFails) { idbReadFailures++; r.error = new Error("lesen klemmt"); r.onerror?.(); return; }
         r.result = rows.get(k);
         r.onsuccess?.();
       });
@@ -295,6 +296,13 @@ let mirrorThrew = false;
 try {
   mirrorChatMessage("k:l", { ...msg("kaputt1"), type: "image", mediaId: "cm-weg" });
 } catch { mirrorThrew = true; }
+// Waits on the failed media read, not a fixed 30 ms: under gate load the clock
+// lost (2585).
+{
+  const bis = Date.now() + 10_000;
+  while (idbReadFailures === 0 && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+}
+// Fixed wait on purpose: absence check — no unhandled rejection may arrive in this window.
 await new Promise((r) => setTimeout(r, 30));
 idbReadFails = false;
 
@@ -311,7 +319,12 @@ saveHistory("e:f", [withMedia]);
 ok("Vorbereitung: Bild liegt im Medien-Speicher", rows.has(withMedia.mediaId));
 
 clearChatLocal("e:f");
-await new Promise((r) => setTimeout(r, 20)); // Löschen läuft asynchron (IndexedDB)
+// Deleting runs async (IndexedDB). Waits on the bytes being gone, not a fixed
+// 20 ms: under gate load the clock lost (2585).
+{
+  const bis = Date.now() + 10_000;
+  while (rows.has(withMedia.mediaId) && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+}
 
 ok("Verlauf gelöscht", loadHistory("e:f").length === 0);
 ok("… und die Bild-Bytes sind mit weg (nicht nur der Verweis)", !rows.has(withMedia.mediaId));

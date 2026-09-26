@@ -480,6 +480,7 @@ try {
     wakes.length = 0;
     requestSpaceJoinApproval(JOIN);                   // Bitte des Kindes
     await relay.flushGuardianRelayOutbox();
+    // Fixed wait on purpose: absence check — nothing may be delivered in this window.
     await sleep(300);
     ok(child.queue().length === 1, "Fall 8: die Bitte bleibt in der Warteschlange (vor 1824: weg)");
     ok(child.queue()[0]?.deliveredTo.length === 0, "Fall 8: sie gilt für das Gerät NICHT als zugestellt");
@@ -510,6 +511,7 @@ try {
     await k.down();
     requestSpaceJoinApproval(JOIN);
     await relay.flushGuardianRelayOutbox();
+    // Fixed wait on purpose: absence check — no ack may arrive in this window.
     await sleep(500);                                 // Quittung bleibt aus
     ok(child.queue().length === 1, "Fall 8': ohne Quittung bleibt die Bitte liegen");
     await k.up();                                     // Gerät zurück, OHNE Anmelde-Rahmen
@@ -541,6 +543,7 @@ try {
     ok(child.queue().length === 1, "Fall 9: vor der Quittung liegt sie noch");
     await k.openAndAck();
     ok(await until(() => child.queue().length === 0), "Fall 9: mit der Quittung ist sie erledigt");
+    // Fixed wait on purpose: absence check — no wake may go out in this window.
     await sleep(ACK_WAIT + 300);
     ok(!wakes.includes(k.keys.id), "Fall 9: ein Gerät, das quittiert hat, wird nicht geweckt");
     await closeAll();
@@ -617,6 +620,7 @@ try {
     await b.down();                                   // B geht offline …
     child.setRosters({ [a.keys.id]: [a, b] });        // … dann kommt die Geräte-Liste
     await relay.flushGuardianRelayOutbox();           // Auslöser wie in use-p2p-handlers.ts
+    // Fixed wait on purpose: absence check — nothing may reach B in this window.
     await sleep(300);
     ok(child.queue().length === 1 && !child.queue()[0].deliveredTo.includes(b.keys.id),
        "Fall 6: nach dem Listen-Auslöser gilt die Bitte für B NICHT als zugestellt");
@@ -649,6 +653,7 @@ try {
     const pullId = `pull-${Math.random().toString(36).slice(2, 10)}`;
     await relayToInbox(child.keys.id, { type: "guardian_pull_child_state", child_id: child.keys.id, pull_id: pullId });
     ok(await until(() => k.envelopes.length >= 1, 6000), "Fall 13: die Anmeldung bringt die Meldung");
+    // Fixed wait on purpose: absence check — no second envelope may arrive in this window.
     await sleep(12_000);                              // alle vier Wiederholungen durch
     ok(k.envelopes.length === 1,
        `Fall 13: EIN Umschlag je Anmeldung, nicht einer je Wiederholung (gezählt: ${k.envelopes.length})`);
@@ -734,6 +739,7 @@ try {
     a.account = [a, b];
     b.account = [a, b];
     await b.comeBack(child.keys.id);
+    // Fixed wait on purpose: absence check — nothing may update the child's list in this window.
     await sleep(600);
     // DAS FENSTER, an zwei Werten gemessen, die nicht beide leer sein können:
     // der Server kennt B (er fächert gleich an B auf), das Kind kennt es nicht.
@@ -747,6 +753,7 @@ try {
     ok((await b.openLatest()) === null, "Fall 11: B kann den Umschlag nicht öffnen, er ist nicht für B verschlossen");
     await a.openAndAck();
     ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Fall 11: A hat quittiert");
+    // Fixed wait on purpose: absence check — the entry must not be cleared in this window.
     await sleep(500);
     ok(child.queue().length === 1,
        "Fall 11: die Bitte bleibt liegen, solange B sie nicht hat (der Befund: sie war weg)");
@@ -755,6 +762,7 @@ try {
     // die P2P-Linie, hier wie in Fall 6 als Auslöser gesetzt.
     child.setRosters({ [a.keys.id]: [a, b] });
     await relay.flushGuardianRelayOutbox();
+    // Fixed wait on purpose: absence check — nothing may reach B in this window.
     await sleep(300);
     ok(child.queue().length === 1 && !child.queue()[0].deliveredTo.includes(b.keys.id),
        "Fall 11: sie gilt für B weiterhin NICHT als zugestellt");
@@ -795,6 +803,7 @@ try {
     ok((await post("/identity/link", await signIdentityLink(b.keys, hash))).status === 200,
        "Fall 11b: das zweite Gerät hängt am selben Konto");
     await b.up();
+    // Fixed wait on purpose: absence check — A must not learn of B in this window.
     await sleep(300);
     // … und kennt es immer noch nicht: der Geräte-Abgleich zwischen A und B hat
     // nicht stattgefunden. Genau das ist die Lage, die der Befund beschreibt.
@@ -807,6 +816,7 @@ try {
     ok(a.lastAck?.devices === 2,
        `Fall 11b: A quittiert mit 2, obwohl seine eigene Liste 1 sagt (genannt: ${a.lastAck?.devices})`);
     ok(await until(() => child.queue()[0]?.deliveredTo.includes(a.keys.id)), "Fall 11b: A hat quittiert");
+    // Fixed wait on purpose: absence check — the entry must not be cleared in this window.
     await sleep(500);
     ok(child.queue().length === 1,
        "Fall 11b: die Bitte bleibt liegen (der Rest-Befund: A sagte 1 und sie war weg)");
@@ -863,6 +873,9 @@ try {
       await relay.flushGuardianRelayOutbox();
       ok(await until(() => a.envelopes.length >= 1), `Fall ${nr}: A bekommt die Bitte`);
       await a.openAndAck();
+      // Waits on the child booking A's ack, not a fixed 600 ms: under gate load the clock lost (2585).
+      await until(() => child.queue().length === 0 || child.queue()[0]?.deliveredTo.includes(a.keys.id));
+      // Fixed wait on purpose: absence check — the entry must not be cleared in this window.
       await sleep(600);
       luegner = null;
       if (mitKoppelEintrag) {
@@ -898,6 +911,9 @@ try {
     await relay.flushGuardianRelayOutbox();
     ok(await until(() => a.envelopes.length >= 1), "Fall 11e: A bekommt die Bitte");
     await a.openAndAck();
+    // Waits on the child booking A's ack, not a fixed 500 ms: under gate load the clock lost (2585).
+    await until(() => child.queue().length === 0 || child.queue()[0]?.deliveredTo.includes(a.keys.id));
+    // Fixed wait on purpose: absence check — the entry must not be cleared in this window.
     await sleep(500);
     ok(a.lastAck?.devices === undefined,
        "Fall 11e: ohne server-bekannten Anker nennt die Quittung keine Zahl");

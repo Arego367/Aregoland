@@ -119,7 +119,10 @@ async function offerFrom(name, dev, target, extra = {}) {
   const out = [];
   const { nudgeRotationDelivery } = await import("../src/app/auth/account-secret-rotation.ts");
   nudgeRotationDelivery(target.deviceId, (_p, raw) => out.push(raw));
-  for (let i = 0; i < 50 && out.length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+  // Waits on the offer on the wire with a deadline, not a 50x10 ms budget: under
+  // gate load the clock lost (2585).
+  const bis = Date.now() + 10_000;
+  while (out.length === 0 && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
   return out.map((raw) => JSON.stringify({ ...JSON.parse(raw), ...extra }));
 }
 /** Ein Angebot von Hand, in der Form von `nudgeRotationDelivery`, unterschrieben

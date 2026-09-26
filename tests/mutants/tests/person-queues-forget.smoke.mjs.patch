@@ -1,0 +1,11 @@
+--- a/src/app/lib/person-queues.ts
++++ b/src/app/lib/person-queues.ts
+@@ -63,7 +63,7 @@
+   clearRestoreGrant(room);
+   clearCalendarResync(room);
+   clearPendingChatClear(room);
+-  return clearDirectPendingFiles(room).catch(() => {
++  return Promise.resolve(room).then(() => { /* mutant 2585: the 1:1 file queue stays */ }).catch(() => {
+     // IndexedDB unavailable — then nothing can be delivered from it either.
+   });
+ }

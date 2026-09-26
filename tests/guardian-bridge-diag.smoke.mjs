@@ -194,9 +194,16 @@ const handlers = createChildActionHandlers({
   updateContactStatus() {}, setContactsVersion() {}, setChatListVersion() {},
 });
 handlers.handleGuardianRelay({ child_id: MIA.deviceId, sealed: rahmen[0].sealed });
-// Fest, nicht gepollt: gewartet wird auf das Aufschließen, nicht auf den
-// Zustand, um den es hier geht.
-await new Promise((r) => setTimeout(r, 600));
+// Waits on the unsealing, not on the state under test — and on the handler's own
+// probe line for its end (everything after it runs without `await`), not a fixed
+// 600 ms: under gate load the clock lost (2585).
+{
+  const bis = Date.now() + 20_000;
+  while (!/unsealed|not_for_me|dropped_child_mismatch/.test(text()) && Date.now() < bis) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  await new Promise((r) => setTimeout(r, 0));
+}
 const verwalterText = text();
 buehne(parentInbox.loadPendingChildGroupJoinRequests().length === 1, "the request really landed in his inbox");
 ok(/guardian←child/.test(verwalterText), "3a the guardian side writes at all — the half that was missing");

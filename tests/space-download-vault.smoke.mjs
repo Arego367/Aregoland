@@ -850,6 +850,7 @@ await reset(reader);
     stueckLesungen = 0;
     const geoeffnet = await openBoundDownload(eintrag);
     // Dem Hintergrund-Durchlauf Zeit geben, falls es ihn (fälschlich) gibt.
+    // Fixed wait on purpose: absence check — no background pass may read in this window.
     await new Promise((r) => setTimeout(r, 60));
     ok(stueckLesungen === ANZ4,
       `auf dem Blob-Weg wird ein fertiger Eintrag genau EINMAL gelesen (waren: ${stueckLesungen})`);
@@ -865,6 +866,7 @@ await reset(reader);
     });
     stueckLesungen = 0;
     const gestroemt = await openBoundDownload(eintrag);
+    // Fixed wait on purpose: absence check — no chunk may be read in this window.
     await new Promise((r) => setTimeout(r, 60));
     ok(gestroemt.streamed === true, "mit Leitung kommt der Inhalt als Strom, nicht als Blob");
     ok(stueckLesungen === 0,

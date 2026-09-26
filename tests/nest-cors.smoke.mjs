@@ -21,6 +21,7 @@
 // stumm abzuprallen (P14).
 
 import assert from 'node:assert';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -83,7 +84,9 @@ async function main() {
     log: (m) => lines.push(String(m)),
   });
   assert.ok(handle.server, 'Server gestartet');
-  await new Promise((r) => setTimeout(r, 150));
+  // Waits for the server to listen, not a fixed 150 ms: under gate load the clock lost (2585).
+  // A failed listen rejects here (`once` throws on 'error') instead of hanging.
+  await once(handle.server, 'listening');
 
   const { authToken } = deriveNestByteMaterial(SECRET);
   const base = `http://127.0.0.1:${cfg.bytePort}`;

@@ -261,6 +261,8 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
   }));
   FSK(level, verified);
   await empfange(raum, JSON.parse(JSON.stringify(paket)));
+  // Fixed wait on purpose: absence checks (no group, nobody asked) — nothing may arrive in this window.
+  // The presence results need no wait: `empfange` resolves after they are written (2585, measured).
   await new Promise((r) => setTimeout(r, 30));
   return {
     urteil: aufnahme.groupAdmission(),
@@ -480,6 +482,7 @@ async function alsEmma({ child = false, guardians = [], confirmed = true, level 
 
   // Und der Weg, an dem sie zurückkommen DARF: jemand lädt wirklich neu ein.
   await empfange(raum, JSON.parse(JSON.stringify(paket)));
+  // Not what 6e rests on: `empfange` resolves after the invitation is held (2585, green with no wait).
   await new Promise((r) => setTimeout(r, 30));
   ok(aufnahme.heldGroupInvitation(GRUPPE) !== null,
     "6e eine echte neue Einladung bringt sie zurück — sonst wäre daraus eine stille Dauersperre geworden");

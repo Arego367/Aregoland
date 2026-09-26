@@ -173,7 +173,12 @@ const PAAR = "a1:b2";
 
   const neu = seit();
   saveHistory(GRUPPE, [...loadHistory(GRUPPE), bild]);
-  await new Promise((r) => setTimeout(r, 30)); // Bytes werden asynchron nachgeladen
+  // Bytes load async. Waits on the envelope on the wire, not a fixed 30 ms: under
+  // gate load the clock lost (2585).
+  const bis = Date.now() + 10_000;
+  while (neu().length === 0 && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+  // Fixed wait on purpose: absence check — no second envelope may arrive in this window.
+  await new Promise((r) => setTimeout(r, 30));
   const pakete = neu();
   ok("ein im Kreis geteiltes Bild geht an die eigenen Geräte", pakete.length === 1);
   ok("… MIT den Bytes (drüben wäre die Id allein ein Verweis ins Leere)",
@@ -274,6 +279,7 @@ const PAAR = "a1:b2";
 
   const neu = seit();
   const bewegt = moveGroupChatLocal(ALT, ZIEL);
+  // Fixed wait on purpose: absence check — no envelope may arrive in this window.
   await new Promise((r) => setTimeout(r, 30)); // Bytes würden asynchron nachgeladen
   ok("Vorbedingung: die Bilder sind wirklich umgezogen",
     bewegt === 3 && loadHistory(ZIEL).length === 3);

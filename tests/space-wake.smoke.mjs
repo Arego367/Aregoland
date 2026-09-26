@@ -406,12 +406,20 @@ const memWithDevices = (deviceId, wake, devices) => ({
     const raw = globalThis.localStorage.getItem("aregoland_space_wake_cursor");
     return raw ? (JSON.parse(raw)[house.id] ?? 0) : 0;
   };
+  // Waits for the sends on the wire, not a fixed 50 ms: signing runs async and
+  // under gate load the clock lost (2585). Missing sends go red after the limit.
+  const waitSent = async (n) => {
+    const bis = Date.now() + 10_000;
+    while (sent.length < n && Date.now() < bis) await new Promise((r) => setTimeout(r, 10));
+  };
 
   resetSpaceWakeCursorForTests();
   resetSpaceWakeBudgetForTests();
   sent.length = 0;
   for (const t of ["n1", "n2", "n3", "n4"]) clearMessageWakeupThrottle(t);
   wakeSpaceMembers(identity, house, { chat: ["n1", "n2", "n3", "n4"] });
+  await waitSent(2);
+  // Fixed wait on purpose: absence check — no further send may arrive in this window.
   await new Promise((r) => setTimeout(r, 50));
   ok(sent.length === 2, `an event sends exactly what the minute carries (were: ${sent.length})`);
   ok(cursorOf() === 2, `the pointer moves on by the people served (stands at ${cursorOf()})`);
@@ -420,6 +428,7 @@ const memWithDevices = (deviceId, wake, devices) => ({
   // and the pointer stays put, so nobody is skipped.
   sent.length = 0;
   wakeSpaceMembers(identity, house, { chat: ["n1", "n2", "n3", "n4"] });
+  // Fixed wait on purpose: absence check — nothing may be sent in this window.
   await new Promise((r) => setTimeout(r, 50));
   ok(sent.length === 0, `a spent minute sends nothing more (were: ${sent.length})`);
   ok(cursorOf() === 2, `and the pointer does not move over people nobody woke (stands at ${cursorOf()})`);
@@ -428,6 +437,8 @@ const memWithDevices = (deviceId, wake, devices) => ({
   resetSpaceWakeBudgetForTests();
   sent.length = 0;
   wakeSpaceMembers(identity, house, { chat: ["n1", "n2", "n3", "n4"] });
+  await waitSent(2);
+  // Fixed wait on purpose: absence check — no further send may arrive in this window.
   await new Promise((r) => setTimeout(r, 50));
   const woken = sent.map((c) => c.body.target_device_id).sort();
   ok(JSON.stringify(woken) === JSON.stringify(["n3", "n4"]),
@@ -440,6 +451,8 @@ const memWithDevices = (deviceId, wake, devices) => ({
   sent.length = 0;
   for (const t of ["s1", "s1b"]) clearMessageWakeupThrottle(t);
   wakeSpaceMembers(identity, solo, { chat: ["s1", "s2"] });
+  await waitSent(2);
+  // Fixed wait on purpose: absence check — no further send may arrive in this window.
   await new Promise((r) => setTimeout(r, 50));
   const soloCursor = JSON.parse(globalThis.localStorage.getItem("aregoland_space_wake_cursor") ?? "{}")[solo.id] ?? 0;
   ok(sent.length === 2, `both devices of the one person are called (were: ${sent.length})`);

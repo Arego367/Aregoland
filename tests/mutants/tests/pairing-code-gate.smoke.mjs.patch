@@ -1,0 +1,11 @@
+--- a/src/app/lib/device-pairing.ts	2026-09-26 18:31:36.059641194 +0200
++++ b/src/app/lib/device-pairing.ts	2026-09-26 18:31:36.137053762 +0200
+@@ -398,7 +398,7 @@
+     sealed,
+     from: self.deviceId,
+   });
+-  return pairCode;
++  return newPairCode();
+ }
+ 
+ /**
