@@ -475,7 +475,11 @@ const {
   requestDeliveryFrom(ROOM);
   await waitFor(() => sent.length >= 2, 2000);   // Versuch 1 abgelaufen, Versuch 2 läuft
   ersteAntwort();                                 // jetzt erst antwortet Versuch 1
-  await pause(200);
+  // Auf den dritten Versuch WARTEN statt eine feste Zeit (2467bg): unter der
+  // Last des Riegels (sechs Läufe nebeneinander) reichten 200 ms nicht — der
+  // Lauf war dreimal von Hand grün und im Riegel rot. Beendete die späte 200
+  // den Versuch, käme der dritte nie, und die Frist läuft ab.
+  await waitFor(() => sent.length > 2, 2000);
   ok(sent.length > 2, `die späte 200 beendet den laufenden Versuch nicht (waren ${sent.length})`);
 }
 
