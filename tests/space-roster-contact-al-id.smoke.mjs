@@ -152,7 +152,11 @@ console.log("\n── 4) Form gedeckelt (der Wert kommt von außen) ──");
   ok("gültige Kennung wird genommen", take("AL-BEN42") === "AL-BEN42");
   ok("mit Leerraum drumherum wird getrimmt", take("  AL-BEN42  ") === "AL-BEN42");
   ok("Freitext ist keine Kennung", take("Onkel Ben") === null);
-  ok("Geräte-Kennung ist keine AL-ID", take("371232d2f46b78a001c0ed10") === null);
+  // 1431g: Was wir von Hand vergeben, trägt jede Vorsilbe oder keine — die
+  // Form allein kann eine Geräte-Kennung darum nicht mehr von einer AL-ID
+  // unterscheiden (wie in profile-share-al-id.smoke.mjs). Die Form deckelt nur.
+  ok("Kennung ohne AL- davor wird genommen (1431g)", take("Arego") === "Arego");
+  ok("über 37 Zeichen → verworfen", take("A".repeat(38)) === null);
   ok("überlange Zeichenkette wird abgewiesen", take("AL-" + "X".repeat(40)) === null);
   ok("fehlendes Feld ist kein Fehler", take(undefined) === null);
 }
