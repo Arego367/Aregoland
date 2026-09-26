@@ -16,7 +16,7 @@
  * (5.44/5.45/5.46 bzw. 5.4). Recurrence-Master erscheinen als ein Eintrag.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Clock, ListChecks, Check } from "lucide-react";
 import { FullScreenDialog } from "./ui/AppDialog";
@@ -24,6 +24,7 @@ import AddEntryButton from "./AddEntryButton";
 import { expandRecurrence } from "@/app/lib/rrule";
 import { occursOn } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
+import { PALETTE_SOLID_CLASS, toPaletteTone } from "@/app/lib/palette-color";
 import type { CalendarEvent, Task, TaskList } from "@/app/types";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -50,28 +51,10 @@ function shiftDays(iso: string, n: number): string {
  *  fälschlich in die Vergangenheit. */
 const NEXT_OCCURRENCE_HORIZON_DAYS = [400, 4000];
 
-/** Hex-Farbe für eine Color-ID (Tailwind-Name) oder `#hex`; sonst `undefined`
- *  (dann fällt die UI auf eine Theme-Rolle zurück statt einer harten Farbe). */
-function hexFromColor(c: string | undefined): string | undefined {
-  if (!c) return undefined;
-  if (c.startsWith("#")) return c;
-  const map: Record<string, string> = {
-    blue: "#2563eb",
-    purple: "#9333ea",
-    pink: "#db2777",
-    green: "#16a34a",
-    orange: "#ea580c",
-    teal: "#0d9488",
-  };
-  return map[c];
-}
-
-/** Farb-Akzent-Balken/-Punkt: eigene Farbe als Inline-Style, sonst Theme-Rolle. */
-function accentProps(color: string | undefined): { className: string; style?: CSSProperties } {
-  const hex = hexFromColor(color);
-  return hex
-    ? { className: "", style: { backgroundColor: hex } }
-    : { className: "bg-fg-muted" };
+/** Farb-Akzent-Balken/-Punkt: gespeicherte Farbe (Ton-Name, alter Farb-Name
+ *  oder alte Hex-Farbe) → Palette-Ton, derselbe Weg wie im Kalender (0.1.42). */
+function accentClass(color: string | undefined): string {
+  return PALETTE_SOLID_CLASS[toPaletteTone(color)];
 }
 
 // ── Gemeinsame Vollbild-Hülle (Zeitstrahl mit „jetzt"-Trenner) ───────────────
@@ -194,7 +177,7 @@ export function EventsOverviewSheet({
     });
 
   const renderRow = ({ ev, date }: { ev: CalendarEvent; date: string }) => {
-    const accent = accentProps(ev.color);
+    const accent = accentClass(ev.color);
     const timeSuffix =
       ev.duration !== "allday" && ev.startTime && ev.startTime !== "00:00"
         ? ` · ${ev.startTime}`
@@ -207,8 +190,7 @@ export function EventsOverviewSheet({
         className={ROW_CLASS}
       >
         <span
-          className={`w-1.5 h-9 rounded-full shrink-0 ${accent.className}`}
-          style={accent.style}
+          className={`w-1.5 h-9 rounded-full shrink-0 ${accent}`}
           aria-hidden="true"
         />
         <span className="flex-1 min-w-0">
@@ -322,7 +304,7 @@ export function TasksOverviewSheet({
     });
 
   const renderRow = (task: Task, secondaryDate: string | null, isDone: boolean) => {
-    const accent = accentProps(task.color);
+    const accent = accentClass(task.color);
     const listTitle = task.listId ? listTitleById.get(task.listId) : undefined;
     const dueLabel = secondaryDate
       ? fmt(secondaryDate)
@@ -338,8 +320,7 @@ export function TasksOverviewSheet({
         className={ROW_CLASS}
       >
         <span
-          className={`w-2.5 h-2.5 rounded-full shrink-0 ${accent.className}`}
-          style={accent.style}
+          className={`w-2.5 h-2.5 rounded-full shrink-0 ${accent}`}
           aria-hidden="true"
         />
         <span className="flex-1 min-w-0">
