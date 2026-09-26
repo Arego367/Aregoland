@@ -39,6 +39,18 @@
 // Heil: 106 Stellen, an denen der Ausweis verlangt wird, 28 davon aus dem
 // Rueckruf der Nachsende-Tuer, 0 Verstoesse. Dauer um 40 s.
 //
+// KOSTEN (2586). Bis dahin fragte der Lauf fuer jedes Argument jedes Aufrufs im
+// Baum den Typ ab, um ein `any` auf dem Weg in eine umbenannte Sende-Funktion zu
+// finden — 78.6 CPU-s je Lauf, unter Last traf das die Frist (exit 124). Seitdem
+// verfolgt er die Umbenennungen am Quelltext (unten, „unter anderem Namen") und
+// prueft deren Aufrufe ganz: 51.5 CPU-s, gleiches Ergebnis am Baum. Der Rest ist
+// das TypeScript-Programm selbst (22 s) und die Suche nach den Funktionen (10 s).
+// Gegen je einen Mutanten (`any` aus `JSON.parse` in eine umbenannte `sendPoll`):
+//
+//   `.bind`, Eigenschaft `{ los: … }`, Rueckruf-Parameter, `m["sendPoll"]`  vorher rot, nachher rot
+//   `const { sendPoll: f } = m; f(…)` und `m.sendPoll.call(m, …)`           nachher rot
+//   destrukturiert und `.call`                                              vorher GRUEN, nachher rot
+//
 //   hier, Node v22.22.1:        heil GRUEN
 //   Gate-Maschine, v22.23.2
 //   (einzeln, eigene Buehne):   heil 3 von 3 GRUEN
@@ -177,9 +189,8 @@ function ausNachsendeTuer(n) {
   return !!call && ts.isCallExpression(call) && ts.isIdentifier(call.expression) && call.expression.text === "resendFromQueue";
 }
 
-function pruefeSenke(ausdruck) {
+function pruefeSenke(ausdruck, erwartet = checker.getContextualType(ausdruck)) {
   const e = ohneKlammern(ausdruck);
-  const erwartet = checker.getContextualType(ausdruck);
   if (!erwartet || !traegtMarke(erwartet)) return;
   const datei = rel(e.getSourceFile().fileName);
   const direkt = verlangtMarke(erwartet);
@@ -197,7 +208,7 @@ function pruefeSenke(ausdruck) {
       if (ts.isPropertyAssignment(p)) pruefeSenke(p.initializer);
       else if (ts.isShorthandPropertyAssignment(p)) pruefeSenke(p.name);
     }
-  } else if (ts.isArrayLiteralExpression(e)) e.elements.forEach(pruefeSenke);
+  } else if (ts.isArrayLiteralExpression(e)) e.elements.forEach((a) => pruefeSenke(a));
 }
 
 // ── Welche Aufrufe ueberhaupt eine Marke verlangen koennen ──────────────────
@@ -211,6 +222,7 @@ function pruefeSenke(ausdruck) {
 // selbst dabei, sobald ihre Datei den Typ nennt — und das muss sie, um ihn zu
 // verlangen.
 const MARKEN_FUNKTIONEN = new Set();
+const MARKEN_DEKLARATIONEN = new Set();
 for (const sf of program.getSourceFiles()) {
   if (sf.isDeclarationFile || !rel(sf.fileName).startsWith("src/")) continue;
   if (!/\b(SendRoom|DeliveryTarget|DeliveryWire)\b/.test(sf.text)) continue;
@@ -221,6 +233,7 @@ for (const sf of program.getSourceFiles()) {
       for (const sig of typ.getCallSignatures()) {
         if (sig.getParameters().some((p) => traegtMarke(checker.getTypeOfSymbolAtLocation(p, n)))) {
           MARKEN_FUNKTIONEN.add(n.name.text);
+          MARKEN_DEKLARATIONEN.add(n);
           break;
         }
       }
@@ -232,10 +245,130 @@ for (const sf of program.getSourceFiles()) {
 ok(MARKEN_FUNKTIONEN.has("sendPoll") && MARKEN_FUNKTIONEN.has("sendCalendarInvite") && MARKEN_FUNKTIONEN.has("sendGroupText"),
    `Vorbedingung: die Funktionen mit markiertem Parameter sind gefunden (${MARKEN_FUNKTIONEN.size}, darunter sendPoll, sendCalendarInvite, sendGroupText)`);
 
-const aufrufName = (call) => {
-  const c = call.expression;
-  return ts.isPropertyAccessExpression(c) ? c.name.text : ts.isIdentifier(c) ? c.text : null;
-};
+/** Der Name, unter dem ein Ausdruck eine Funktion nennt: `f`, `a.f`, `a["f"]`. */
+const nameVon = (e) => ts.isIdentifier(e) ? e.text
+  : ts.isPropertyAccessExpression(e) ? e.name.text
+  : ts.isElementAccessExpression(e) && ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text
+  : null;
+
+// ── Dieselben Funktionen unter anderem Namen ────────────────────────────────
+//
+// Eine Funktion mit markiertem Parameter kann unter anderem Namen aufgerufen
+// werden: `const f = manager.sendPoll.bind(manager)`, `const { sendPoll: f } =
+// manager`, `{ los: manager.sendPoll }`, als Rueckgabe (`() => manager.sendPoll`)
+// oder als Argument in einen Parameter hinein (`lauf(manager.sendPoll)`). Jede
+// solche Ablage kommt zu den Deklarationen; ihre Aufrufe prueft Schritt 1 dann
+// ganz, wie die der Funktion selbst.
+//
+// Gelesen wird das am Quelltext, bis sich nichts mehr aendert — nicht ueber den
+// Typ jedes Arguments im Baum: das waren 30 der 76 CPU-s des Laufs (2586). Den
+// Uebersetzer fragt nur eine Stelle, deren Name passt: worauf sie zeigt, und bei
+// einem Argument, in welchen Parameter es geht. Namen allein reichen nicht —
+// `prefix`, `send` und `held` heissen im Baum auch vieles andere.
+const UMBENANNT = new Set();
+const NAMEN = new Set(MARKEN_FUNKTIONEN);
+/** Zeigt dieser Ausdruck (`f`, `a.f`, `a["f"]`) auf eine der Funktionen oder eine ihrer Ablagen? */
+function zeigtAufMarke(e) {
+  const name = nameVon(e);
+  if (!name || !NAMEN.has(name)) return false;
+  const ort = ts.isPropertyAccessExpression(e) ? e.name : ts.isElementAccessExpression(e) ? e.argumentExpression : e;
+  let sym = ts.isShorthandPropertyAssignment(ort.parent) ? checker.getShorthandAssignmentValueSymbol(ort.parent) : checker.getSymbolAtLocation(ort);
+  if (sym && sym.flags & ts.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+  // Eine Vereinigung (`a: A | B`) liefert ein zusammengesetztes Symbol; es zaehlt,
+  // wenn eine seiner Deklarationen dazugehoert.
+  return (sym?.declarations ?? []).some((d) => MARKEN_DEKLARATIONEN.has(d) || UMBENANNT.has(d));
+}
+/** Das, was ein Aufruf aufruft — durch `f.call(…)`/`f.apply(…)` und `g()(…)` hindurch. */
+function aufrufZiel(call) {
+  const c = ohneKlammern(call.expression);
+  if (ts.isPropertyAccessExpression(c) && (c.name.text === "call" || c.name.text === "apply")) {
+    const innen = ohneKlammern(c.expression);
+    if (NAMEN.has(nameVon(innen) ?? "")) return innen;
+  }
+  if (ts.isCallExpression(c)) return aufrufZiel(c);
+  return c;
+}
+const istFunktion = (n) => ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n) || ts.isArrowFunction(n)
+  || ts.isMethodDeclaration(n) || ts.isConstructorDeclaration(n) || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n);
+/** Reicht `ausdruck` eine dieser Funktionen weiter, ohne sie an der Stelle aufzurufen? */
+function reichtWeiter(ausdruck) {
+  let treffer = false;
+  const v = (n) => {
+    if (treffer) return;
+    // Eine Funktion im Ausdruck: nur ihr Pfeil-Rumpf ist Wert des Ausdrucks
+    // (`() => manager.sendPoll`); ein Block-Rumpf gibt ueber `return` zurueck.
+    if (istFunktion(n)) {
+      if (ts.isArrowFunction(n) && !ts.isBlock(n.body)) v(n.body);
+      return;
+    }
+    // Ein Bezeichner, der nur Name ist (`a.f`, `f: …`, `{ f: g }`), zeigt auf
+    // nichts — ausser in der Kurzform `{ sendPoll }`, dort ist er auch der Wert.
+    const nurName = ts.isIdentifier(n) && !ts.isShorthandPropertyAssignment(n.parent)
+      && (n.parent.name === n || n.parent.propertyName === n);
+    const gerufen = ts.isCallExpression(n.parent) && ohneKlammern(n.parent.expression) === n;
+    if (!nurName && !gerufen && zeigtAufMarke(n)) {
+      treffer = true;
+      return;
+    }
+    ts.forEachChild(n, v);
+  };
+  v(ausdruck);
+  return treffer;
+}
+const signaturGefragt = new Set();
+// Nach der ersten Runde kann nur eine Datei Neues liefern, die einen der neuen
+// Namen nennt — auf eine Ablage zeigt man mit ihrem Namen.
+for (let neueNamen = null; !neueNamen || neueNamen.size;) {
+  const suche = neueNamen && new RegExp(`\\b(${[...neueNamen].join("|")})\\b`);
+  neueNamen = new Set();
+  const dazu = (decl) => {
+    // Ein Parameter einer Bibliothek (`push(...items)`, `set(key, value)`) wird
+    // nie unter seinem Namen aufgerufen.
+    if (!decl || decl.getSourceFile().isDeclarationFile || MARKEN_DEKLARATIONEN.has(decl) || UMBENANNT.has(decl)) return;
+    UMBENANNT.add(decl);
+    if (decl.name && (ts.isIdentifier(decl.name) || ts.isStringLiteralLike(decl.name))) {
+      NAMEN.add(decl.name.text);
+      neueNamen.add(decl.name.text.replace(/[^\w$]/g, "\\$&"));
+    }
+  };
+  for (const sf of program.getSourceFiles()) {
+    if (sf.isDeclarationFile || !rel(sf.fileName).startsWith("src/")) continue;
+    if (suche && !suche.test(sf.text)) continue;
+    const visit = (n) => {
+      // `const f = …`, `x: …`, ein Vorgabewert, `{ sendPoll }`
+      if ((ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n) || ts.isPropertyAssignment(n) || ts.isParameter(n))
+        && n.initializer && reichtWeiter(n.initializer)) dazu(n);
+      else if (ts.isShorthandPropertyAssignment(n) && reichtWeiter(n.name)) dazu(n);
+      // `f = …`, `this.f = …`: die Ablage, auf die die linke Seite zeigt
+      else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && reichtWeiter(n.right)) {
+        const links = ts.isPropertyAccessExpression(n.left) ? n.left.name : n.left;
+        for (const d of checker.getSymbolAtLocation(links)?.declarations ?? []) dazu(d);
+      }
+      // `const { sendPoll: f } = manager`
+      else if (ts.isBindingElement(n) && ts.isIdentifier(n.name) && NAMEN.has((n.propertyName ?? n.name).text ?? "")) {
+        const quelle = ts.isVariableDeclaration(n.parent.parent) && n.parent.parent.initializer;
+        const typ = checker.getTypeAtLocation(quelle || n.parent);
+        const prop = typ.getProperty((n.propertyName ?? n.name).text);
+        if ((prop?.declarations ?? []).some((d) => MARKEN_DEKLARATIONEN.has(d) || UMBENANNT.has(d))) dazu(n);
+      }
+      // `return manager.sendPoll` — die Funktion, die zurueckgibt
+      else if (ts.isReturnStatement(n) && n.expression && reichtWeiter(n.expression)) {
+        const fn = ts.findAncestor(n.parent, istFunktion);
+        dazu(fn && (fn.name ? fn : fn.parent));
+      }
+      // `lauf(manager.sendPoll)` — der Parameter, in den es geht
+      if (ts.isCallExpression(n) && !signaturGefragt.has(n) && n.arguments.some(reichtWeiter)) {
+        signaturGefragt.add(n);
+        const params = checker.getResolvedSignature(n)?.getParameters() ?? [];
+        n.arguments.forEach((a, i) => {
+          if (reichtWeiter(a)) dazu(params[Math.min(i, params.length - 1)]?.valueDeclaration);
+        });
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+}
 
 for (const sf of program.getSourceFiles()) {
   if (sf.isDeclarationFile || !rel(sf.fileName).startsWith("src/")) continue;
@@ -249,18 +382,22 @@ for (const sf of program.getSourceFiles()) {
   const zeileVon = (n) => sf.getLineAndCharacterOfPosition(n.getStart()).line;
   const visit = (n) => {
     // 1. Argumente eines Aufrufs, dessen Ziel die Marke verlangt.
-    if (ts.isCallExpression(n) && MARKEN_FUNKTIONEN.has(aufrufName(n) ?? "")) n.arguments.forEach(pruefeSenke);
-    // 1b. Jeder andere Aufruf — das Ziel kann eine Funktion unter anderem Namen
-    //     sein (`const f = manager.sendPoll.bind(manager)`). Dort wird nur ein
-    //     Argument vom Typ `any` gefragt, wohin es geht: Behauptungen fangen 5,
-    //     Unterdrueckungen 4, und alles andere muss ohnehin eine echte Marke sein.
-    else if (ts.isCallExpression(n)) {
-      for (const arg of n.arguments) {
-        const e = ohneKlammern(arg);
-        if (!(ts.isIdentifier(e) || ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e))) continue;
-        if (checker.getTypeAtLocation(e).flags & ts.TypeFlags.Any) pruefeSenke(arg);
-      }
+    if (ts.isCallExpression(n) && (MARKEN_FUNKTIONEN.has(nameVon(aufrufZiel(n)) ?? "") || zeigtAufMarke(aufrufZiel(n)))) {
+      const ziel = aufrufZiel(n);
+      const c = ohneKlammern(n.expression);
+      // `f.call(this, raum, …)`, `f.apply(this, [raum, …])`: der erwartete Typ eines
+      // Arguments wird dort aus dem Argument selbst geschlossen — ein `any`
+      // erwartet dann `any`. Gefragt wird darum der Parameter von `f`.
+      if (ts.isPropertyAccessExpression(c) && ohneKlammern(c.expression) === ziel) {
+        const liste = c.name.text === "call" ? n.arguments.slice(1)
+          : n.arguments[1] && ts.isArrayLiteralExpression(ohneKlammern(n.arguments[1])) ? ohneKlammern(n.arguments[1]).elements : [];
+        for (const sig of checker.getTypeAtLocation(ziel).getCallSignatures()) {
+          const params = sig.getParameters();
+          liste.forEach((a, i) => { if (params[i]) pruefeSenke(a, checker.getTypeOfSymbol(params[i])); });
+        }
+      } else n.arguments.forEach((a) => pruefeSenke(a));
     }
+    // (Eine Funktion unter anderem Namen ist seit 2586 in derselben Menge, oben.)
     // 2. Variablen, Eigenschaften und Parameter mit ausgeschriebenem Typ, der die Marke traegt.
     else if ((ts.isVariableDeclaration(n) || ts.isPropertyDeclaration(n) || ts.isParameter(n)) && n.type && n.initializer
       && traegtMarke(checker.getTypeFromTypeNode(n.type))) pruefeSenke(n.initializer);
@@ -271,7 +408,7 @@ for (const sf of program.getSourceFiles()) {
     }
     // 4. Hinter einer Unterdrueckung: jede Stelle dort, egal wohin sie geht.
     if (unterdrueckt.has(zeileVon(n)) && (ts.isCallExpression(n) || ts.isVariableDeclaration(n) || ts.isBinaryExpression(n))) {
-      if (ts.isCallExpression(n)) n.arguments.forEach(pruefeSenke);
+      if (ts.isCallExpression(n)) n.arguments.forEach((a) => pruefeSenke(a));
       else if (ts.isVariableDeclaration(n) && n.initializer) pruefeSenke(n.initializer);
       else if (n.operatorToken?.kind === ts.SyntaxKind.EqualsToken) pruefeSenke(n.right);
     }
@@ -293,6 +430,8 @@ for (const sf of program.getSourceFiles()) {
   visit(sf);
 }
 
+console.log(`unter anderem Namen: ${UMBENANNT.size} Ablagen (${[...UMBENANNT].map((d) => stelle(d)).slice(0, 8).join(", ")}), ${signaturGefragt.size} weitergereichte Argumente`);
+
 // ── Die Anker: der Lauf hat wirklich etwas durchsucht ───────────────────────
 // Ohne sie hiesse „0 Verstoesse" auch dann alles gut, wenn die Suche nichts
 // gefunden haette (1375). Harte Zahlen, nicht gegen dieselbe Menge gezaehlt
@@ -300,6 +439,7 @@ for (const sf of program.getSourceFiles()) {
 // davon bekommen sie aus dem Rueckruf der Nachsende-Tuer.
 ok(senken >= 30, `Anker: Stellen gefunden, an denen die Marke verlangt wird (${senken})`);
 ok(senkenAusNachsendeTuer >= 15, `Anker: davon bekommen sie viele aus dem Rueckruf der Nachsende-Tuer (${senkenAusNachsendeTuer})`);
+ok(UMBENANNT.size >= 20, `Anker: die Funktionen sind auch unter anderem Namen gefunden (${UMBENANNT.size} Ablagen)`);
 
 for (const v of verstoesse) console.error("  ", v);
 ok(verstoesse.length === 0,
