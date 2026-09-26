@@ -18,31 +18,39 @@
 //   modules) are not entry points and are not counted. tests/core-flows-gate.sh
 //   is the gate itself.
 // "RUN BY THE GATE" means one of:
-//   - an entry of SMOKE_TESTS (Phase 1) or PLAYWRIGHT_TESTS (Phase 2),
+//   - taken by the glob of Phase 1 (tests/*.smoke.mjs) or Phase 2
+//     (tests/*.spec.ts) — read by sourcing tests/gate-runs.bash, the very
+//     derivation the gate runs (2458i), not a copy of it;
 //   - a call in a code line of the gate: `bash|sh|node|npx tsx|python3 [-B]
 //     tests/<file>` (the Phase-0 guards and their self-tests).
-// THE GLOBS DO NOT RECURSE: Phase 1b takes signaling-server/*.smoke.mjs and 1c
-// daemon/*smoke.mjs, one level deep. A smoke put into a subfolder there would
-// fall out silently (noticed at 1391), so such a file is a gap too, unless a
-// list names it.
+// Since 2458 no author keeps a list for a smoke or a spec: the directory is
+// the list, and this guard no longer asks for an entry. What it still asks
+// for is a decision on what the globs cannot take — a *.sh or *.py, which
+// runs only if a code line calls it.
+// THE GLOBS DO NOT RECURSE: Phases 1 and 2 take tests/ one level deep, 1b
+// signaling-server/*.smoke.mjs and 1c daemon/*smoke.mjs. A test put into a
+// subfolder would fall out silently (noticed at 1391), so such a file is a
+// gap too.
 //
 // ALSO CHECKED, because each is the same silence in another form:
 //   - the gate still calls the guards in REQUIRED_CALLS — this one among them
 //     (1322ae: one commented line switched it off, and Phase 0 stayed green),
-//   - a list entry whose file does not exist (Playwright skips a missing file
-//     without a word — noticed at 1391),
+//   - the gate no longer sources tests/gate-runs.bash or calls gate_laeufe
+//     (without them Phases 1 and 2 run nothing), and a GATE_FIRST entry
+//     whose file does not exist (a rename that left the order behind),
 //   - a GATE_OUTSIDE entry whose file does not exist, whose reason is empty or
 //     too short to be a reason, that is also run by the gate, or that stands
 //     twice.
-// And an empty result is never a pass: if a list is empty or hardly any file
-// was found, the guard says it measured nothing and goes red.
+// And an empty result is never a pass: if a glob took nothing or hardly any
+// file was found, the guard says it measured nothing and goes red.
 //
 // It COLLECTS and judges at the end, and names the entry form for every gap —
 // the build is that of signaling-server/account-export-scope-guard.mjs: one
 // report that does the work, not one red per file.
 //
-// The lists are read by bash itself (the same parse the gate gets), not by a
-// regex over the script.
+// GATE_OUTSIDE and GATE_FIRST are read by bash itself (the same parse the gate
+// gets), not by a regex over the script, and the globs by the gate's own
+// tests/gate-runs.bash.
 //
 // Runs as:  node tests/gate-coverage-guard.mjs [--root <repo root>]
 // Self-test: node tests/gate-coverage-guard-selftest.mjs (Phase 0 as well).
@@ -79,12 +87,37 @@ const REQUIRED_CALLS = [
   ["tests/gate-transport-verdict.mjs", "Phase 2: tells a dead dev server from a finding"],
 ];
 
+// What Phases 1 and 2 run: GATE_OUTSIDE and GATE_FIRST sourced out of the gate,
+// then tests/gate-runs.bash — in ROOT, where the globs look.
+function readRuns() {
+  const out = execFileSync(
+    "bash",
+    ["-c", [
+      "set -eu",
+      "declare -a GATE_OUTSIDE GATE_FIRST",
+      'source <(sed -n "/^GATE_OUTSIDE=(/,/^)/p" "$1")',
+      'source <(sed -n "/^GATE_FIRST=(/,/^)/p" "$1")',
+      "source tests/gate-runs.bash",
+      'gate_laeufe "$1"',
+      "for e in \"${SMOKE_TESTS[@]}\"; do printf '1 %s\\0' \"$e\"; done",
+      "for e in \"${PLAYWRIGHT_TESTS[@]}\"; do printf '2 %s\\0' \"$e\"; done",
+    ].join("\n"), "_", GATE],
+    { cwd: ROOT, encoding: "utf8" },
+  );
+  const smoke = [], playwright = [];
+  for (const e of out.split("\0")) {
+    if (e.startsWith("1 ")) smoke.push(e.slice(2));
+    else if (e.startsWith("2 ")) playwright.push(e.slice(2));
+  }
+  return { smoke, playwright };
+}
+
 function readArray(name) {
   const script = join(ROOT, GATE);
   // Only the array block is sourced — nothing else of the gate runs.
   const out = execFileSync(
     "bash",
-    ["-c", `set -eu; source <(sed -n "/^${name}=(/,/^)/p" "$1"); for e in "\${${name}[@]}"; do printf '%s\\0' "$e"; done`, "_", script],
+    ["-c", `set -eu; declare -a ${name}; source <(sed -n "/^${name}=(/,/^)/p" "$1"); for e in "\${${name}[@]}"; do printf '%s\\0' "$e"; done`, "_", script],
     { encoding: "utf8" },
   );
   return out.split("\0").filter((e) => e !== "");
@@ -105,9 +138,12 @@ function walk(dir, pick, out = []) {
 const gaps = [];
 const gap = (what, form) => gaps.push({ what, form });
 
-const smoke = readArray("SMOKE_TESTS");
-const playwright = readArray("PLAYWRIGHT_TESTS");
 const outsideRaw = readArray("GATE_OUTSIDE");
+const first = readArray("GATE_FIRST");
+const RUNS = "tests/gate-runs.bash";
+let smoke = [], playwright = [];
+if (existsSync(join(ROOT, RUNS))) ({ smoke, playwright } = readRuns());
+else gap(`${RUNS} does not exist — Phases 1 and 2 have no runs`, `restore the file`);
 
 const gateLines = readFileSync(join(ROOT, GATE), "utf8").split("\n");
 const called = new Set();
@@ -123,10 +159,15 @@ for (const [file, what] of REQUIRED_CALLS) {
   else if (!existsSync(join(ROOT, file))) gap(`the gate calls ${file}, which does not exist`, `restore the file`);
 }
 
-for (const [list, entries] of [["SMOKE_TESTS", smoke], ["PLAYWRIGHT_TESTS", playwright]]) {
-  for (const f of entries) {
-    if (!existsSync(join(ROOT, f))) gap(`${list} names ${f}, which does not exist`, `remove the entry, or restore the file`);
-  }
+// The gate must still take its runs from the glob: one commented line and
+// Phases 1 and 2 would run nothing while this guard reads the glob green.
+const codeLines = gateLines.filter((l) => !/^\s*#/.test(l));
+if (!codeLines.some((l) => /^\s*(?:source|\.)\s+tests\/gate-runs\.bash\s*$/.test(l)))
+  gap(`the gate no longer sources ${RUNS}`, `restore \`source ${RUNS}\` in a code line of ${GATE}, before the bolt`);
+if (!codeLines.some((l) => /^\s*gate_laeufe\s/.test(l)))
+  gap(`the gate no longer calls gate_laeufe — Phases 1 and 2 run nothing`, `restore \`gate_laeufe ${GATE}\` after sourcing ${RUNS}`);
+for (const f of first) {
+  if (!existsSync(join(ROOT, f))) gap(`GATE_FIRST names ${f}, which does not exist`, `remove the line, or name the file under its new name`);
 }
 
 const outside = new Map();
@@ -144,11 +185,9 @@ for (const e of outsideRaw) {
 const checks = walk("tests", (f) => CHECK_FILE.test(f) && f !== GATE);
 for (const f of checks) {
   if (runByGate.has(f) || outside.has(f)) continue;
-  const form = f.endsWith(".spec.ts")
-    ? `PLAYWRIGHT_TESTS:  ${f}   — or GATE_OUTSIDE:  "${f}|<why it stays out>"`
-    : f.endsWith(".smoke.mjs")
-      ? `SMOKE_TESTS:  ${f}   — or GATE_OUTSIDE:  "${f}|<why it stays out>"`
-      : `a call in Phase 0 (bash|python3 -B ${f})   — or GATE_OUTSIDE:  "${f}|<why it stays out>"`;
+  const form = /\.(smoke\.mjs|spec\.ts)$/.test(f)
+    ? `move it to tests/ itself (the glob takes one level)   — or GATE_OUTSIDE:  "${f}|<why it stays out>"`
+    : `a call in Phase 0 (bash|python3 -B ${f})   — or GATE_OUTSIDE:  "${f}|<why it stays out>"`;
   gap(`${f} runs nowhere and is not decided`, form);
 }
 
@@ -158,13 +197,13 @@ const deep = [
 ];
 for (const f of deep) {
   if (runByGate.has(f) || outside.has(f)) continue;
-  gap(`${f} lies in a subfolder the Phase 1b/1c glob does not reach`, `move it up one level, or SMOKE_TESTS:  ${f}`);
+  gap(`${f} lies in a subfolder the Phase 1b/1c glob does not reach`, `move it up one level`);
 }
 
 // Nothing measured is not a pass.
 const measuredNothing = [];
-if (smoke.length === 0) measuredNothing.push("SMOKE_TESTS read empty");
-if (playwright.length === 0) measuredNothing.push("PLAYWRIGHT_TESTS read empty");
+if (smoke.length === 0) measuredNothing.push("the Phase 1 glob took no smoke");
+if (playwright.length === 0) measuredNothing.push("the Phase 2 glob took no spec");
 if (checks.length < 10) measuredNothing.push(`only ${checks.length} check files found under tests/`);
 
 if (measuredNothing.length) {
@@ -174,7 +213,7 @@ if (measuredNothing.length) {
 if (gaps.length) {
   console.log(`gate-coverage-guard RED — ${gaps.length} undecided or broken entr${gaps.length === 1 ? "y" : "ies"}:`);
   for (const g of gaps) console.log(`  ✗ ${g.what}\n      → ${g.form}`);
-  console.log(`Every runnable check under tests/ is run by ${GATE} or stands on GATE_OUTSIDE there with its reason (1322).`);
+  console.log(`Every runnable check under tests/ is run by ${GATE} (glob or call) or stands on GATE_OUTSIDE there with its reason (1322).`);
   process.exit(1);
 }
 // The summary counts exactly the files it decided on, each once, so the parts
@@ -188,10 +227,9 @@ for (const f of checks) {
   else if (called.has(f)) part.called++;
   else part.outside++;
 }
-const serverInP1 = smoke.filter((f) => !f.startsWith("tests/")).length;
 const plainCalls = [...called].filter((f) => !CHECK_FILE.test(f) || !f.startsWith("tests/")).length;
 console.log(
   `gate-coverage-guard green: ${checks.length} check files under tests/ decided = ` +
   `${part.p1} Phase 1 + ${part.p2} Phase 2 + ${part.called} called in the gate + ${part.outside} outside. ` +
-  `Beside them: ${serverInP1} server smokes in Phase 1, ${plainCalls} other calls held, ${REQUIRED_CALLS.length} of them required.`,
+  `Beside them: ${plainCalls} other calls held, ${REQUIRED_CALLS.length} of them required.`,
 );
