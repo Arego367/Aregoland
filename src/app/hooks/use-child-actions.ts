@@ -29,7 +29,8 @@ import { addChildCalendarNotice } from "@/app/lib/child-calendar-log";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
 import { postAppNotification } from "@/app/lib/app-notification";
-import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren } from "@/app/lib/guardian-children";
+import { isMyChild, getChildDisplayName, getChildPublicKey, removeLinkedChildFromCache, loadLinkedChildren, getChildProfile } from "@/app/lib/guardian-children";
+import i18n from "@/i18n/i18n";
 import { purgePersonLocally } from "@/app/lib/person-purge";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers";
@@ -1080,6 +1081,19 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     } else {
       // Verwalter: Kind aus linkedChildren entfernen (368i: lokal + an die eigenen
       // Geräte broadcasten, damit das Profil auf allen Geräten verschwindet).
+      // 1276: Hier kommt nur an, wessen Kind beim Server nicht mehr unter uns
+      // steht (use-inbox-listener fragt das eigene Konto). Belegt ist damit das
+      // Ende der Verknüpfung, nicht der Grund — der Hinweis sagt darum weder
+      // Stufe noch „eigenständig" (**P16**). Der Name kommt aus dem lokalen
+      // Profil und wird VOR dem Räumen gelesen; nie die rohe Kennung (1588).
+      const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
+      // Der Cache-Anzeigename fällt bis auf die Kennung zurück — darum nur das
+      // Profil, über alle Geräte-Kennungen des Kindes gesucht (1347a).
+      const cached = childId ? loadLinkedChildren().find(c => c.childId === childId) : undefined;
+      const profil = childId ? getChildProfile(childId, { groupId: cached?.groupId, alId: cached?.alId }) : undefined;
+      const name = profil?.nickname?.trim()
+        || [profil?.firstName, profil?.lastName].filter(Boolean).join(' ').trim()
+        || '';
       try {
         // 1375af: erst zustellen, dann raeumen — VOR `removeChildProfile`, damit
         // der Cache die Geraete des Kindes noch hergibt. Beim eigenstaendig
@@ -1093,7 +1107,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         removeChildProfile(msg.child_id);
         window.dispatchEvent(new Event('aregoland-child-profile-updated'));
       } catch {}
-      showFlashToast(`Dein Kind (FSK ${msg.new_fsk}) ist jetzt eigenständig.`, 'blue', { durationMs: 5000 });
+      showFlashToast(
+        name ? i18n.t('settings.childLinkEndedToast', { name }) : i18n.t('settings.childLinkEndedToastNoName'),
+        'blue',
+        { durationMs: 5000, onClick: openFamily },
+      );
     }
   };
 

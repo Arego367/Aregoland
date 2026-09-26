@@ -2222,6 +2222,8 @@
     "childLinkRequestFrom": "Bitte um Verknüpfung",
     "childLinkRequestHint": "Bestätige nur, wenn du diesen Menschen kennst und wirklich sein Verwalter sein sollst. Danach ist sein Konto ein Kind-Konto unter dir, und du stellst seine Altersfreigabe ein.",
     "childLinkRequestAccept": "Bestätigen",
+    "childLinkEndedToast": "{{name}} ist nicht mehr mit dir verknüpft. Das Profil ist von diesem Gerät entfernt.",
+    "childLinkEndedToastNoName": "Ein Kind ist nicht mehr mit dir verknüpft. Das Profil ist von diesem Gerät entfernt.",
     "childLinkRequestReject": "Ablehnen",
     "fskParentDefault": "Elternteil",
     "fskParentNoCamera": "Keine Kamera verfügbar.",

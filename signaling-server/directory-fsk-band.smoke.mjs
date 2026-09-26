@@ -22,7 +22,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { webcrypto } from 'crypto';
 import {
-  makeIdentity, signDirectory, signEudiRegister, signDirectorySearchQuery, online,
+  makeIdentity, signDirectory, signEudiRegister, signDirectorySearchQuery, online, signWhoamiQuery,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -108,7 +108,7 @@ async function setupPerson(identity, eudiHash, erwarteteStufe, displayName) {
   const reg = await post('/eudi/register', await signEudiRegister(identity, eudiHash));
   assert(reg.status === 200, `setup ${displayName}: /eudi/register 200 (got ${reg.status})`);
   sockets.push(await online(TEST_PORT, identity));
-  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`)).json();
+  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`)).json();
   assert(who?.fsk_stufe === erwarteteStufe,
     `setup ${displayName}: FSK ${erwarteteStufe} aus Freischaltung (got ${who?.fsk_stufe})`);
   const dir = await post('/directory', await signDirectory(identity, { displayName }));

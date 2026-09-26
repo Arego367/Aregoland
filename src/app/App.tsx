@@ -1166,7 +1166,7 @@ export default function App() {
       // WS-Handshake signiert beim Start ohnehin schon dasselbe (287), und der
       // Android-Keystore signiert touch-frei (setUserAuthenticationRequired(false)).
       // Schlägt das Signieren doch fehl, liefert buildWhoamiUrl die nackte Adresse;
-      // Anruf-Schalter und Gerätevertrauen fehlen dann (1276, nur mit Nachweis),
+      // Stufe, Anruf-Schalter und Gerätevertrauen fehlen dann (1276, nur mit Nachweis),
       // und die Zeilen unten lassen den lokalen Stand stehen.
       // 1079: Zeitpunkt der ANFRAGE merken — die Antwort ist ein Schnappschuss von
       // vor der Anmeldung, und ob sie noch gilt, entscheidet sich weiter unten.
@@ -1204,7 +1204,11 @@ export default function App() {
             if (typeof data.calls_enabled === 'boolean' && loadChildCallsEnabled() !== data.calls_enabled) {
               saveChildCallsEnabled(data.calls_enabled);
             }
-            const serverFsk: FskLevel = [0, 6, 12, 16, 18].includes(data.fsk_stufe) ? data.fsk_stufe : 0;
+            // 1276: Die Stufe kommt nur mit Eigentümer-Nachweis. Fehlt sie (das
+            // Signieren schlug fehl), ist das KEINE Stufe 0 — sonst stufte ein
+            // abgebrochener Touch das Konto lokal herab. Dann bleibt der Stand.
+            const hasServerFsk = [0, 6, 12, 16, 18].includes(data.fsk_stufe);
+            const serverFsk: FskLevel = hasServerFsk ? data.fsk_stufe : 0;
             const updatedFsk: FskStatus = {
               level: serverFsk,
               // 1056b: `verified` kommt jetzt aus der SERVER-Stufe, nicht mehr aus
@@ -1252,7 +1256,7 @@ export default function App() {
             // HERABstufung erreicht das Gerät allein über diesen Weg — der
             // Handshake kann nicht senken. Sie darf nie übersprungen werden,
             // sonst bliebe ein herabgestuftes Konto auf seiner alten Stufe (R1).
-            if (!accountFskRaisedSince(whoamiAskedAt)) {
+            if (hasServerFsk && !accountFskRaisedSince(whoamiAskedAt)) {
               saveFsk(updatedFsk);
               setFskStatus(updatedFsk);
             }

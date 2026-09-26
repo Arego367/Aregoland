@@ -18,7 +18,7 @@ import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { WebSocket } from './websocket-client.js';
-import { makeIdentity, signIdentityLink, signWsAuth } from './test-child-identity.mjs';
+import { makeIdentity, signIdentityLink, signWsAuth, signWhoamiQuery } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
 
@@ -81,8 +81,9 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function whoamiFsk(id) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+// 1276: /whoami gibt die Stufe nur noch dem Eigentümer — der Helfer fragt signiert.
+async function whoamiFsk(identity) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`);
   const j = await r.json();
   return j.fsk_stufe;
 }
@@ -126,7 +127,7 @@ try {
   // B geht zuerst online und BEHAUPTET dabei FSK 6. Es steht nicht in der
   // Freischalt-Liste — also bleibt es auf 0. Das ist der Kern von 1056b.
   const devB = new Device(B, bIdentity); await devB.connect(6);
-  assertEq(await whoamiFsk(B), 0, 'B bleibt auf 0 (behauptete Stufe zählt nicht)');
+  assertEq(await whoamiFsk(bIdentity), 0, 'B bleibt auf 0 (behauptete Stufe zählt nicht)');
 
   // A geht online und ist hand-freigeschaltet (16). Die Stufe greift beim Login.
   console.log('--- A: Login mit Hand-Freischaltung auf FSK 16 ---');
@@ -142,15 +143,15 @@ try {
   assertEq(devA.received('account_fsk_synced').length, 0, 'A bekommt keinen eigenen Push');
 
   // 2) DB-Verteilung: beide IDs melden 16.
-  assertEq(await whoamiFsk(A), 16, '/whoami A = 16');
-  assertEq(await whoamiFsk(B), 16, '/whoami B = 16 (verteilt)');
+  assertEq(await whoamiFsk(aIdentity), 16, '/whoami A = 16');
+  assertEq(await whoamiFsk(bIdentity), 16, '/whoami B = 16 (verteilt)');
 
   // 3) Veraltetes Gerät B darf bei Reconnect nicht herabstufen.
   console.log('--- B reconnect mit veralteter Stufe 6 ---');
   devB.disconnect();
   await new Promise((r) => setTimeout(r, 150));
   const devB2 = new Device(B); await devB2.connect(6); // meldet veraltet 6
-  assertEq(await whoamiFsk(B), 16, 'B bleibt 16 trotz Reconnect mit 6 (kein Downgrade)');
+  assertEq(await whoamiFsk(bIdentity), 16, 'B bleibt 16 trotz Reconnect mit 6 (kein Downgrade)');
 
   // 4) 1056b — der Angriff: B behauptet im Login FSK 18. Früher hob der Server
   // die Stufe mit MAX(gemeldet, Konto) an; wer eine fremde Aregoland-ID kannte,
@@ -159,11 +160,12 @@ try {
   devB2.disconnect();
   await new Promise((r) => setTimeout(r, 150));
   const devB3 = new Device(B); await devB3.connect(18);
-  assertEq(await whoamiFsk(B), 16, 'B bleibt 16 — behauptete 18 greift nicht');
+  assertEq(await whoamiFsk(bIdentity), 16, 'B bleibt 16 — behauptete 18 greift nicht');
 
   // Einzelgerät ohne Verknüpfung und ohne Freischaltung: bleibt auf 0.
-  const solo = new Device('AC-5010-0036-0000-0000-0000-0036'); await solo.connect(12);
-  assertEq(await whoamiFsk('AC-5010-0036-0000-0000-0000-0036'), 0, 'Einzelgerät bleibt 0 (behauptete 12 zählt nicht)');
+  const soloIdentity = await makeIdentity();
+  const solo = new Device(soloIdentity.id, soloIdentity); await solo.connect(12);
+  assertEq(await whoamiFsk(soloIdentity), 0, 'Einzelgerät bleibt 0 (behauptete 12 zählt nicht)');
 
   devA.disconnect(); devB3.disconnect(); solo.disconnect();
   console.log('\nALL PASS');

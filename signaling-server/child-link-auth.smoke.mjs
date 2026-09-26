@@ -236,13 +236,14 @@ try {
   assertEq(after.json?.fsk_stufe, 0, '5 FSK 0 nur als Folge der autorisierten Verknüpfung');
 
   // Aufgabe 280: UNSIGNIERT darf /whoami die sensiblen Felder NICHT mehr
-  // herausgeben — guardian_1/2, is_child, linked_children fehlen, FSK bleibt.
+  // herausgeben — guardian_1/2, is_child, linked_children fehlen. Seit 1276
+  // auch die Stufe: sie sagt einem Fremden, ob hier ein Kind steht (R4).
   const leak = await whoami(victim.id);
   assertEq(leak.status, 200, '280 unsigniert weiter 200 (kein Fehler)');
   assertEq(leak.json?.guardian_1, undefined, '280 unsigniert KEIN guardian_1');
   assertEq(leak.json?.is_child, undefined, '280 unsigniert KEIN is_child');
   assertEq(leak.json?.linked_children, undefined, '280 unsigniert KEIN linked_children');
-  assertEq(leak.json?.fsk_stufe, 0, '280 unsensibles Feld FSK bleibt sichtbar');
+  assertEq(leak.json?.fsk_stufe, undefined, '1276 unsigniert KEINE fsk_stufe');
 
   // Fremder Signaturversuch (Angreifer-Schlüssel, der NICHT zur Opfer-ID hasht)
   // bleibt unautorisiert — sensible Felder fehlen weiter.

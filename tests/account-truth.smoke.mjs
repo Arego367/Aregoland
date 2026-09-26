@@ -35,11 +35,8 @@
 //   A5   Stufen-Pruefung ausgebaut                       -> 5/5 rot  @ 2a
 //   A6   der Fang-Zweig meldet 'deleted'                 -> 5/5 rot  @ 3a
 //   A7   jede Nicht-200-Antwort meldet 'deleted'         -> 5/5 rot  @ 3a
-//   A8   fremde Stufe immer null                         -> 5/5 rot  @ 4a
-//   A9   fremde Stufe mit Zusatz in der Adresse gefragt  -> 5/5 rot  @ 4b
-//   A10  fremde Stufe: Fang-Zweig liefert 18             -> 5/5 rot  @ 4c
-//   A11  fremde Stufe ohne Wertebereich-Pruefung         -> 5/5 rot  @ 4d
-//   A12  leere Kennung wird trotzdem gefragt             -> 5/5 rot  @ 4e
+//   A8-A12 galten der frueheren fremden Stufe (`askFskOf`); seit 1276 fragt
+//        der Verwalter sein EIGENES Konto (`askChildStillLinked`), Abschnitt 4.
 //   AG   DURCHGEHENDE UMBENENNUNG beider Exporte samt
 //        Import dieses Laufs                             -> 0/5 rot  (gruen, wie es
 //        sein muss: ein Umbau ohne Schaden darf das Gate nicht anhalten)
@@ -66,7 +63,7 @@
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {}, clear: () => {} };
 
-const { askAccountTruth, askFskOf } = await import('../src/app/lib/account-truth.ts');
+const { askAccountTruth, askChildStillLinked } = await import('../src/app/lib/account-truth.ts');
 
 let rot = 0;
 const gefallen = [];
@@ -168,30 +165,38 @@ antworte(jsonAntwort(410, {}));
 halt('3b der echte Grabstein kommt trotzdem durch', (await askAccountTruth(identity)).status === 'deleted',
   'nach dem Haerten kommt auch die echte Loeschung nicht mehr an — ein Riegel, der alles zumacht, ist keiner');
 
-// ── Abschnitt 4: Die Stufe eines ANDEREN Kontos (der Verwalter fragt) ───────
-antworte(jsonAntwort(200, { fsk_stufe: 18 }));
-halt('4a fremde Stufe kommt an', (await askFskOf('AC-KI-ND-00-01')) === 18,
-  'der Verwalter kann die Stufe seines Kindes nicht nachfragen — dann bliebe child_detached fuer ihn unbelegbar');
-halt('4b ohne Eigentuemer-Nachweis gefragt',
-  gefragt.length === 1 && gefragt[0] === '/whoami/AC-KI-ND-00-01',
-  `gefragt wurde: ${gefragt[0]} — fuer ein fremdes Konto gibt es keinen Nachweis zu fuehren, die Adresse muss nackt sein`);
-
-antworte(() => { throw new Error('network down'); });
-halt('4c fremde Stufe: Netz weg ist kein Wert', (await askFskOf('AC-KI-ND-00-01')) === null,
-  'ein Netz-Fehler lieferte eine Zahl');
-antworte(jsonAntwort(200, { fsk_stufe: 17 }));
-halt('4d fremde Stufe: Muell ist kein Wert', (await askFskOf('AC-KI-ND-00-01')) === null,
-  'eine Stufe, die es nicht gibt, kam durch');
-// 4e misst, dass gar nicht erst GEFRAGT wird — nicht nur, dass nichts
-// herauskommt. Der erste Anlauf prueffte allein den Rueckgabewert und blieb
-// gruen, obwohl der Riegel ausgebaut war: die Anfrage ging hinaus, und die
-// Antwort der Buehne war zufaellig Muell, also kam trotzdem `null` heraus
-// (gemessen: 0/5 rot). Darum hier eine brauchbare Antwort hinlegen und den
-// Aufruf selbst zaehlen.
-antworte(jsonAntwort(200, { fsk_stufe: 18 }));
-const ohneKennung = await askFskOf('');
+// ── Abschnitt 4: Steht das Kind noch unter mir? (der Verwalter fragt, 1276) ─
+// Bis 1276 fragte der Verwalter die Stufe des Kindes ohne Nachweis ab. Die gibt
+// der Server nur noch dem Eigentuemer (R4); gefragt wird das EIGENE Konto, und
+// gelesen wird, ob das Kind noch in `linked_children` steht.
+antworte(jsonAntwort(200, { linked_children: [{ child_id: 'AC-KI-ND-00-02' }] }));
+halt('4a Kind fehlt in der Liste -> beendet', (await askChildStillLinked(identity, 'AC-KI-ND-00-01')) === false,
+  'das Ende der Verknuepfung kommt nicht an — dann bliebe das Profil nach jedem echten child_detached stehen');
+halt('4b gefragt wird das EIGENE Konto, mit Nachweis',
+  gefragt.length === 1 && /^\/whoami\/AC-TE-ST-19-01\?/.test(gefragt[0]) && /[?&]sig=/.test(gefragt[0]),
+  `gefragt wurde: ${gefragt[0]} — ohne Nachweis kommt keine Liste, und nach der Kennung des Kindes wird nicht gefragt`);
+antworte(jsonAntwort(200, { linked_children: [{ child_id: 'AC-KI-ND-00-01' }] }));
+halt('4c Kind steht noch in der Liste -> nicht beendet', (await askChildStillLinked(identity, 'AC-KI-ND-00-01')) === true,
+  'ein gefaelschter Rahmen raeumte ein verknuepftes Kind vom Geraet');
+// 4d: Ohne Nachweis fehlt die Liste — das ist KEIN „nicht mehr drin". Sonst
+// raeumte ein abgebrochenes Signieren jedes Kind, fuer das ein Rahmen kommt.
+const unklar = [
+  ['Netz weg', () => { throw new Error('network down'); }],
+  ['Server-Fehler 500', () => jsonAntwort(500, {})],
+  ['Antwort ohne Liste (kein Nachweis)', () => jsonAntwort(200, { device_id: 'AC-TE-ST-19-01' })],
+  ['Liste ist kein Feld', () => jsonAntwort(200, { linked_children: 'leer' })],
+  ['Antwort unlesbar', () => ({ status: 200, ok: true, json: async () => { throw new Error('kein JSON'); } })],
+];
+for (const [was, spec] of unklar) {
+  antworte(spec);
+  const t = await askChildStillLinked(identity, 'AC-KI-ND-00-01');
+  halt(`4d ${was} ist keine Aussage`, t === null, `bei „${was}" kam ${JSON.stringify(t)} heraus — nur null laesst alles stehen`);
+}
+// 4e misst den AUFRUF, nicht nur das Ergebnis (siehe A12 oben).
+antworte(jsonAntwort(200, { linked_children: [] }));
+const ohneKennung = await askChildStillLinked(identity, '');
 halt('4e ohne Kennung wird nicht gefragt', ohneKennung === null && gefragt.length === 0,
-  `Rueckgabe ${JSON.stringify(ohneKennung)}, Anfragen ${JSON.stringify(gefragt)} — eine leere Kennung ging als /whoami/ hinaus`);
+  `Rueckgabe ${JSON.stringify(ohneKennung)}, Anfragen ${JSON.stringify(gefragt)}`);
 
 console.log();
 if (rot) {

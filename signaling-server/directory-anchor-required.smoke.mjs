@@ -35,7 +35,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import Database from 'better-sqlite3';
 import {
-  makeIdentity, signDirectory, signEudiRegister, signDirectorySearchQuery, signChildLink, online,
+  makeIdentity, signDirectory, signEudiRegister, signDirectorySearchQuery, signChildLink, online, signWhoamiQuery,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -125,7 +125,7 @@ async function anmelden(identity, eudiHash, erwarteteStufe, label) {
   const reg = await post('/eudi/register', await signEudiRegister(identity, eudiHash));
   assert(reg.status === 200, `setup ${label}: /eudi/register 200 (got ${reg.status})`);
   sockets.push(await online(TEST_PORT, identity));
-  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}`)).json();
+  const who = await (await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`)).json();
   assert(who?.fsk_stufe === erwarteteStufe,
     `setup ${label}: FSK ${erwarteteStufe} aus der Freischaltung (got ${who?.fsk_stufe})`);
 }

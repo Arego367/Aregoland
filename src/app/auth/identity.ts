@@ -128,7 +128,8 @@ export function requiresTouchToSign(identity: UserIdentity | null): boolean {
  * stehen (1186d) — der Server prüft die Signatur dann gegen die selbst-
  * zertifizierende Aregoland-ID. Schlägt das Signieren fehl (z.B. Nutzer bricht
  * den WebAuthn-Touch ab), liefert der Server nur, was er jedem sagt — seit 1276
- * ohne Kind-Schalter und Gerätevertrauen.
+ * nur noch die Kennung selbst (keine Stufe, keine Kind-Schalter, kein
+ * Gerätevertrauen).
  */
 export async function buildWhoamiUrl(identity: UserIdentity): Promise<string> {
   const base = `/whoami/${encodeURIComponent(identity.deviceId)}`;

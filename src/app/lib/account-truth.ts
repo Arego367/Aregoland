@@ -88,29 +88,37 @@ export async function askAccountTruth(identity: UserIdentity): Promise<AccountTr
 }
 
 /**
- * Fragt den Server nach der Stufe eines ANDEREN Kontos — für den Verwalter, dem
- * gemeldet wird, sein Kind sei eigenständig geworden.
+ * 1276: Steht dieses Kind beim Server noch unter mir? — für den Verwalter, dem
+ * `child_detached` gemeldet wird.
  *
- * Ohne Eigentümer-Nachweis, und das ist kein Versehen: die Stufe steht in der
- * unsensiblen Basis-Antwort von `/whoami`, die der Server jedem gibt (sie ist
- * keine PII, und die Verzeichnis-Suche liest sie ohnehin live). Ein
- * Eigentümer-Nachweis wäre hier auch gar nicht zu führen — der Verwalter besitzt
- * den Schlüssel des Kindes nicht.
+ * Gefragt wird nach dem EIGENEN Konto, mit Eigentümer-Nachweis
+ * (`buildWhoamiUrl`), und gelesen wird `linked_children`. Bis 1276 fragte der
+ * Verwalter nach der Stufe des KINDES, ohne Nachweis — die Stufe hinter einer
+ * öffentlichen Kennung ist aber genau die Auskunft, die einem Fremden sagt, ob
+ * dort ein Kind steht (**R4**), und sie kommt darum nur noch an den Eigentümer.
+ * Für ein fremdes Konto kann der Verwalter keinen Nachweis führen, und im
+ * Moment der Meldung ist er auch gar nicht mehr Verwalter: der Server hat die
+ * Verwalter-Plätze schon geräumt.
  *
- * Was das leistet und was nicht, offen gesagt: es belegt, dass die GEMELDETE
- * Lage beim Server wirklich so steht — nicht, dass der Melder ein Recht hatte,
- * sie zu melden. Für die Lösung genügt das, denn die Lösung hängt allein an der
- * Stufe: erreicht ein Konto 18, löst der Server es selbst von seinen Verwaltern
- * (`setAccountGuardians(null, null)`), und zwar ohne dass jemand darum bittet.
+ * Was das belegt: dass die Verknüpfung beim Server weg ist — nicht, warum.
+ * Mehr braucht der Verwalter nicht: das Profil vom Gerät zu nehmen ist nach
+ * jedem Ende der Verknüpfung richtig. Darum sagt der Hinweis danach auch nur
+ * das (**P16**).
+ *
+ * `true`  → steht noch in der Liste (die Meldung stimmt nicht),
+ * `false` → steht nicht mehr darin (die Verknüpfung ist beendet),
+ * `null`  → nichts Verlässliches erfahren: Netz, Server-Fehler, oder die
+ *           Antwort kam ohne Nachweis zurück (dann fehlt die Liste ganz). Der
+ *           Aufrufer lässt alles, wie es ist (**S10**).
  */
-export async function askFskOf(deviceId: string): Promise<number | null> {
+export async function askChildStillLinked(identity: UserIdentity, childId: string): Promise<boolean | null> {
   try {
-    if (!deviceId) return null;
-    const r = await fetch(`/whoami/${encodeURIComponent(deviceId)}`);
+    if (!childId) return null;
+    const r = await fetch(await buildWhoamiUrl(identity));
     if (!r.ok) return null;
-    const data = await r.json();
-    const fsk = (data as { fsk_stufe?: unknown })?.fsk_stufe;
-    return typeof fsk === 'number' && [0, 6, 12, 16, 18].includes(fsk) ? fsk : null;
+    const list = ((await r.json()) as { linked_children?: unknown })?.linked_children;
+    if (!Array.isArray(list)) return null;
+    return list.some(c => (c as { child_id?: unknown })?.child_id === childId);
   } catch {
     return null;
   }

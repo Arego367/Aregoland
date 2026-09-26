@@ -26,7 +26,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeChildIdentity, makeIdentity, signChildLink, signIdentityLink, online,
-  signChildAccountAnchor,
+  signChildAccountAnchor, signWhoamiQuery,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -98,8 +98,9 @@ async function post(path, body) {
   return { status: r.status, json: await r.json().catch(() => null) };
 }
 
-async function whoamiFsk(id) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+// 1276: /whoami gibt die Stufe nur noch dem Eigentümer — der Helfer fragt signiert.
+async function whoamiFsk(identity) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`);
   return (await r.json().catch(() => null))?.fsk_stufe;
 }
 
@@ -148,7 +149,7 @@ try {
   console.log('--- 4) Kind ab FSK 12 ---');
   // C1 steht mit 12 in der Freischalt-Liste; die Stufe greift beim WS-Login.
   sockets.push(await online(TEST_PORT, C1));
-  assertEq((await whoamiFsk(C1.id)), 12, 'C1 auf FSK 12');
+  assertEq((await whoamiFsk(C1)), 12, 'C1 auf FSK 12');
   const fsk12 = await post('/child-settings/account-anchor', await signChildAccountAnchor(A, C1.id));
   assertEq(fsk12.status, 403, 'FSK 12 abgewiesen (Status)');
   assertEq(fsk12.json?.error, 'child_self_verified', 'FSK 12 abgewiesen (Code)');

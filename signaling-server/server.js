@@ -24769,9 +24769,11 @@ const server = createServer(async (req, res) => {
   // „Geräte-ID → AL-ID" ist die Auskunft, die Card 1101a dem Server verbietet.
   // 1276: ebenso die Kind-Schalter (`calls_enabled`, `max_call_participants`,
   // `nickname_self_edit`) und `eudi_verified` — sie sind Aussagen über das Konto
-  // hinter einer Kennung, und Kennungen sind öffentlich. Ohne gültige Signatur
-  // bleiben Status-Code (200/404/410 — die Existenz-Frage, account-existence.ts)
-  // und `fsk_stufe` (siehe dort). Der Nachweis ist eine ECDSA-Signatur
+  // hinter einer Kennung, und Kennungen sind öffentlich. Und `fsk_stufe`: eine
+  // Stufe unter 18 sagt, dass hinter der Kennung ein Kind steht (**R4**, am
+  // WS-Weg seit 1314 zu). Ohne gültige Signatur bleibt allein der Status-Code
+  // (200/404/410 — die Existenz-Frage, account-existence.ts) mit der Kennung
+  // selbst. Der Nachweis ist eine ECDSA-Signatur
   // über `<device_id>whoami<ts>` (gleiche Bauart wie die anderen signierten
   // Endpoints): geprüft gegen den Verzeichnis-Schlüssel ODER — für IDs, die nicht
   // im Verzeichnis stehen (Kinder, 1186d) — gegen einen mitgelieferten Public-Key,
@@ -24841,22 +24843,21 @@ const server = createServer(async (req, res) => {
         );
       } catch {}
 
-      // Antwort ohne Nachweis. 1245: `al_id` steht hier NICHT mehr, 1276: die
-      // Kind-Schalter und `eudi_verified` auch nicht — beide im Eigentümer-Zweig.
-      //
-      // `fsk_stufe` bleibt vorerst: eine Stufe unter 18 sagt, dass hinter der
-      // Kennung ein Kind steht (**R4**, am WS-Weg schon seit 1314 geschlossen).
-      // Ein Aufrufer liest sie aber noch für ein FREMDES Konto: der Verwalter
-      // prüft bei `child_detached`, ob sein Kind beim Server wirklich auf 18
-      // steht (`askFskOf`, account-truth.ts) — und ist in dem Moment schon kein
-      // Verwalter mehr, kann also nichts nachweisen. Wie dieser Weg ohne die
-      // fremde Stufe auskommt, ist offen (1276); bis dahin steht sie hier.
+      // Antwort ohne Nachweis: nur die Kennung selbst. 1245: `al_id` steht hier
+      // NICHT mehr, 1276: `fsk_stufe`, die Kind-Schalter und `eudi_verified` auch
+      // nicht — alle im Eigentümer-Zweig. Der letzte Leser einer FREMDEN Stufe
+      // war der Verwalter bei `child_detached` (`askFskOf`); er fragt seit 1276
+      // sein eigenes Konto, ob das Kind noch in `linked_children` steht
+      // (`askChildStillLinked`, account-truth.ts).
       const payload = {
         device_id: deviceId,
-        fsk_stufe,
       };
 
       if (isOwner) {
+        // Aufgabe 36: kontoweit (höchster Wert über alle verknüpften Geräte).
+        // 1276: nur an den Eigentümer — Boot (App.tsx) und `askAccountTruth`
+        // fragen nach dem eigenen Konto und signieren ohnehin.
+        payload.fsk_stufe = fsk_stufe;
         // 987b: effektive Schalter — ab FSK 12 gilt die Voreinstellung des
         // eigenständigen Kontos. /whoami ist der Boot-Weg, über den das Kind-Gerät
         // `calls_enabled` in seinen lokalen Speicher zieht (child-lock); käme hier

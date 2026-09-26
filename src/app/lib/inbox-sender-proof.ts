@@ -147,8 +147,8 @@ export const INBOX_SENDER_PROOF = {
   },
   child_detached: {
     kind: 'branch-verifies',
-    why: 'Die Lösung ist beim Server eine Folge der Stufe 18, keine Anweisung — also wird die Stufe nachgefragt: die eigene mit Eigentümer-Nachweis, die des Kindes aus der unsensiblen Basis-Antwort.',
-    where: 'askAccountTruth bzw. askFskOf (account-truth.ts, 1301b), Riegel vor child.handleChildDetached',
+    why: 'Die Lösung ist beim Server eine Folge der Stufe 18, keine Anweisung — das Kind fragt seine eigene Stufe nach, der Verwalter sein eigenes Konto, ob das Kind dort noch steht (1276). Beides mit Eigentümer-Nachweis.',
+    where: 'askAccountTruth bzw. askChildStillLinked (account-truth.ts, 1301b/1276), Riegel vor child.handleChildDetached',
   },
 
   space_grace_expired: {

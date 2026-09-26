@@ -27,7 +27,7 @@ import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import {
   makeIdentityWide, signChildLink, signChildUnlink, signEudiRegister, signGuardianSettingUpdate,
-  online,
+  online, signWhoamiQuery,
 } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
@@ -91,8 +91,9 @@ async function post(path, body) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-async function whoamiFsk(id) {
-  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(id)}`);
+// 1276: /whoami gibt die Stufe nur noch dem Eigentümer — der Helfer fragt signiert.
+async function whoamiFsk(identity) {
+  const r = await fetch(`${BASE}/whoami/${encodeURIComponent(identity.id)}${await signWhoamiQuery(identity)}`);
   const j = await r.json().catch(() => null);
   return j?.fsk_stufe;
 }
@@ -119,12 +120,12 @@ try {
   const link = await post('/child-link', await signChildLink(kid, guardian));
   assertEq(link.status, 200, '1 /child-link akzeptiert');
   await setFskViaGuardian(guardian, kid.id, 6);
-  assertEq(await whoamiFsk(kid.id), 6, '1 Kind auf FSK 6');
+  assertEq(await whoamiFsk(kid), 6, '1 Kind auf FSK 6');
 
   // ── 2) Letzter Verwalter löst → Rück-Sperre auf FSK 0 ───────────────────────
   const r2 = await post('/child-unlink', await signChildUnlink(guardian, kid.id, { withKey: true }));
   assertEq(r2.status, 200, '2 /child-unlink akzeptiert');
-  assertEq(await whoamiFsk(kid.id), 0, '2 Rück-Sperre: Kind zurück auf FSK 0');
+  assertEq(await whoamiFsk(kid), 0, '2 Rück-Sperre: Kind zurück auf FSK 0');
 
   // ── 3) Zwei Verwalter, nur einer löst → Stufe bleibt ────────────────────────
   const kid2 = await makeIdentityWide();
@@ -132,10 +133,10 @@ try {
   // 1586: zweiter Platz nur mit Zustimmung des ersten.
   await post('/child-link', await signChildLink(kid2, g2, { consentFrom: g1 }));
   await setFskViaGuardian(g1, kid2.id, 6);
-  assertEq(await whoamiFsk(kid2.id), 6, '3 Kind mit zwei Verwaltern auf FSK 6');
+  assertEq(await whoamiFsk(kid2), 6, '3 Kind mit zwei Verwaltern auf FSK 6');
   const r3 = await post('/child-unlink', await signChildUnlink(g1, kid2.id, { withKey: true }));
   assertEq(r3.status, 200, '3 erster Verwalter löst (Status)');
-  assertEq(await whoamiFsk(kid2.id), 6, '3 Stufe bleibt — zweiter Verwalter beaufsichtigt noch');
+  assertEq(await whoamiFsk(kid2), 6, '3 Stufe bleibt — zweiter Verwalter beaufsichtigt noch');
 
   // ── 4) 755: Kind MIT Konto-Anker (eudi_hash) — Rück-Sperre greift trotzdem ────
   // Regression: seit ein verwalter-verknüpftes Kind fürs Gerät-Koppeln einen
@@ -147,10 +148,10 @@ try {
   const reg = await post('/eudi/register', await signEudiRegister(kid3, 'a'.repeat(64)));
   assertEq(reg.status, 200, '4 /eudi/register (Kind-Anker) akzeptiert');
   await setFskViaGuardian(g3, kid3.id, 6);
-  assertEq(await whoamiFsk(kid3.id), 6, '4 Kind mit Anker auf FSK 6');
+  assertEq(await whoamiFsk(kid3), 6, '4 Kind mit Anker auf FSK 6');
   const r4 = await post('/child-unlink', await signChildUnlink(g3, kid3.id, { withKey: true }));
   assertEq(r4.status, 200, '4 /child-unlink akzeptiert');
-  assertEq(await whoamiFsk(kid3.id), 0, '4 Rück-Sperre trotz Anker: Kind zurück auf FSK 0');
+  assertEq(await whoamiFsk(kid3), 0, '4 Rück-Sperre trotz Anker: Kind zurück auf FSK 0');
 
   console.log('\nALL PASS');
 } catch (e) {

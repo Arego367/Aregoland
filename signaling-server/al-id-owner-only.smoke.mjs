@@ -15,7 +15,7 @@
 //   1. Signiertes /whoami (Eigentümer) → `al_id` kommt.
 //   2. Unsigniertes /whoami → KEINE `al_id`. Seit 1276 auch keine Kind-Schalter
 //      und kein `eudi_verified` — die liest jedes Gerät für sich selbst, mit
-//      Nachweis (Fall 1). `fsk_stufe` steht noch offen da (siehe server.js).
+//      Nachweis (Fall 1). Und keine `fsk_stufe` (1276, R4).
 //   3. /whoami mit der Signatur eines FREMDEN Schlüssels → keine `al_id`.
 //   4. WS-auth OHNE Nachweis → `auth_ok` ohne `al_id`.
 //   5. WS-auth MIT Nachweis → `auth_ok` mit derselben `al_id`.
@@ -217,9 +217,8 @@ try {
   const mitFremdemNachweisVorab = await whoamiWithForeignProof(a.id, fremd);
   assertEq(fremdSicht.status, 200, '2 unsigniertes /whoami → 200 (kein Fehler, nur weniger)');
   assertEq(fremdSicht.json?.al_id, undefined, '2 KEINE al_id ohne Eigentümer-Nachweis');
-  assertEq(typeof fremdSicht.json?.fsk_stufe, 'number', '2 fsk_stufe kommt weiterhin');
   // 1276: die Kind-Schalter und der Vertrauensstatus eines fremden Kontos nicht.
-  for (const feld of ['calls_enabled', 'max_call_participants', 'nickname_self_edit', 'eudi_verified']) {
+  for (const feld of ['fsk_stufe', 'calls_enabled', 'max_call_participants', 'nickname_self_edit', 'eudi_verified']) {
     assertEq(fremdSicht.json?.[feld], undefined, `2 KEIN ${feld} ohne Eigentümer-Nachweis (1276)`);
     assertEq(mitFremdemNachweisVorab.json?.[feld], undefined, `3 KEIN ${feld} mit fremdem Nachweis (1276)`);
     assertTrue(eigen.json?.[feld] !== undefined, `1 ${feld} kommt an den Eigentümer (1276)`);

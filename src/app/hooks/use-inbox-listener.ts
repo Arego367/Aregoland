@@ -115,7 +115,7 @@ import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sende
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
 import { judgePairing } from "@/app/lib/pairing-offers";
-import { askAccountTruth, askFskOf } from "@/app/lib/account-truth";
+import { askAccountTruth, askChildStillLinked } from "@/app/lib/account-truth";
 import { askSpaceStanding } from "@/app/lib/space-truth";
 import { getAccountPublicKeyJwk } from "@/app/lib/account-key";
 // 925: Signatur der Rechte-Matrix — Empfangs-Gate für `customRoles`.
@@ -1940,21 +1940,29 @@ export function useInboxListener(args: InboxListenerArgs) {
         // bittet — die Lösung ist also keine Anweisung, sondern eine Folge. Steht
         // beim Server keine 18, hat es die Lösung nicht gegeben.
         //
-        // Zwei Seiten, zwei Fragen. Bin ICH das gelöste Kind, frage ich nach
-        // meinem EIGENEN Konto, mit Eigentümer-Nachweis. Bin ich der Verwalter,
-        // frage ich nach der Stufe des Kindes — die steht in der unsensiblen
-        // Basis-Antwort und ist keine PII; einen Eigentümer-Nachweis könnte ich
-        // für ein fremdes Konto auch gar nicht führen.
+        // Zwei Seiten, zwei Fragen — beide nach dem EIGENEN Konto, mit
+        // Eigentümer-Nachweis. Bin ICH das gelöste Kind, frage ich nach meiner
+        // Stufe. Bin ich der Verwalter, frage ich, ob das Kind noch in MEINER
+        // Liste steht (1276): die Stufe eines fremden Kontos gibt der Server
+        // nicht mehr ohne Nachweis heraus (**R4**), und ich brauche sie auch
+        // nicht — fehlt das Kind, ist die Verknüpfung beim Server beendet, und
+        // das Profil vom Gerät zu nehmen ist nach jedem Ende richtig. Steht es
+        // noch da, war der Rahmen falsch; ist nichts zu erfahren, bleibt alles
+        // (**S10**).
         if (msg.type === 'child_detached') {
           const id = identity;
           const kindId = typeof msg.child_id === 'string' ? msg.child_id : '';
           const binIchDasKind = !!id && kindId === id.deviceId;
           void (async () => {
-            const stufe = binIchDasKind && id
-              ? await askAccountTruth(id).then(w => (w.status === 'ok' ? w.fsk : null))
-              : await askFskOf(kindId);
-            if (stufe === null || stufe < 18) {
-              console.warn('[1301b] child_detached verworfen — der Server führt dieses Konto nicht auf 18');
+            if (!id) return;
+            if (binIchDasKind) {
+              const stufe = await askAccountTruth(id).then(w => (w.status === 'ok' ? w.fsk : null));
+              if (stufe === null || stufe < 18) {
+                console.warn('[1301b] child_detached verworfen — der Server führt dieses Konto nicht auf 18');
+                return;
+              }
+            } else if ((await askChildStillLinked(id, kindId)) !== false) {
+              console.warn('[1276] child_detached verworfen — das Kind steht beim Server noch unter mir, oder es war nichts zu erfahren');
               return;
             }
             child.handleChildDetached(msg);
