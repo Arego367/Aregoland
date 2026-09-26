@@ -46,18 +46,18 @@ set -euo pipefail
 # Playwright-Browser wohnt.
 export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root}/.cache}/node-compile-cache}"
 
-# 1239: Ausgang 90 = gebaut und ausgeliefert, ABER das OTA-Huellen-Bundle ist
-# unsigniert geblieben. Bewusst ein EIGENER Ausgang und nicht 1: es ist kein
-# Bau-Fehler, die Oberflaeche steht vollstaendig. Der Aufrufer soll deshalb
-# seine restliche Arbeit zu Ende machen duerfen und den Lauf trotzdem rot
-# beenden (deploy.yml: Job deploy-manual und seit 2457h auch der Bau-Schritt
-# im Job deploy — beide liefern aus und enden danach rot). Vorher lief genau dieser Fall
-# still als Erfolg durch — eine Herabstufung, die niemand sieht (S6).
+# 2465: exit 90 = built, but the OTA shell bundle (app) or SHA256SUMS stayed
+# unsigned — and therefore NOT delivered. An unsigned build is never delivered,
+# on any path (S7, S8, S12): without the signature nobody outside can show it
+# was built by us, and the devices' built-in update would stand still unseen.
+# The previous state stays standing (P16). Deliberately its own exit and not 1:
+# no code is broken, and the caller may still finish the work that is not the
+# frontend (deploy.yml: jobs deploy and deploy-manual, each with its own ticket).
+# Until 2465 this exit came AFTER delivering (1239, 2457h).
 readonly AUSGANG_OTA_UNSIGNIERT=90
 OTA_UNSIGNIERT=0
-# 1396b: dasselbe Ausgangs-Verhalten fuer die Pruefsummen-Liste. Ohne ihre
-# Unterschrift kann niemand von aussen belegen, dass das Ausgelieferte von uns
-# gebaut ist — auch das endet rot statt still.
+# 1396b: the same for the checksum list — without its signature nobody outside
+# can prove that what is delivered was built by us.
 PRUEFSUMMEN_UNSIGNIERT=()
 
 MODE="full"
@@ -173,13 +173,14 @@ write_signed_checksums() {
   fi
 }
 
-# Baut einmal nach dist/, verschiebt dann nach dist-$suffix/. Vite hat keinen
+# Baut einmal nach dist-build-tmp-$suffix/ (verschoben wird mit swap_built). Vite hat keinen
 # Multi-Output-Switch — eine Build-Maschine, zwei Targets-per-Tarball.
 build_target() {
   local suffix="$1"           # "dev" oder "app"
   local include_ota="$2"      # "yes" für app (Native-Distribution), sonst "no"
-  local out_dir="$SCRIPT_DIR/dist-$suffix"
-  local tmp_dir="$SCRIPT_DIR/dist-build-tmp-$suffix"
+  # 2465: built and stamped in a staging folder; `swap_built` moves it to
+  # dist-$suffix/.
+  local out_dir="$SCRIPT_DIR/dist-build-tmp-$suffix"
   # 1261a: Signaling-Container liest version-<INSTANCE_ID>.json aus seinem Daten-
   # Volume — dist-app → INSTANCE_ID=prod, dist-dev → INSTANCE_ID=dev.
   local signaling_id
@@ -192,19 +193,17 @@ build_target() {
   local signaling_manifest="$signaling_data/version-$signaling_id.json"
 
   echo "→ Build $suffix → $out_dir ..."
-  # 1283: Atomarer Build-Swap. Vorher hat dieser Block `$out_dir` ganz am Anfang
-  # gelöscht und ~10 Minuten später `$tmp_dir` umbenannt — während der Build-
-  # Phase lieferte nginx 404 zurück (Aras-Beschwerde 1283). Jetzt: erst nur
-  # `$tmp_dir` aufräumen + bauen, dann am Ende mit zwei rename-Operationen
-  # umschalten. Lücke <50 ms statt 10 Minuten.
-  local prev_dir="$out_dir.previous"
-  rm -rf "$tmp_dir" "$prev_dir"
-  pnpm exec vite build --outDir "$tmp_dir" --emptyOutDir
-  if [ -d "$out_dir" ]; then
-    mv "$out_dir" "$prev_dir"
-  fi
-  mv "$tmp_dir" "$out_dir"
-  rm -rf "$prev_dir"
+  # 1283: Atomarer Build-Swap. Vorher wurde dist-$suffix/ ganz am Anfang
+  # gelöscht und ~10 Minuten später ersetzt — während der Build-Phase lieferte
+  # nginx 404 zurück (Aras-Beschwerde 1283). Jetzt: nur den Bereitstellungs-
+  # Ordner aufräumen + bauen, umgeschaltet wird mit zwei rename-Operationen
+  # (`swap_built`). Lücke <50 ms statt 10 Minuten.
+  # 2465: the whole build is finished and signed in the staging folder; the
+  # swap into dist-$suffix/ is `swap_built`, and it runs only once the signature
+  # decided (see the order at the bottom). On the one-machine path dist-* is
+  # what nginx serves — swapping first would deliver an unsigned build.
+  rm -rf "$out_dir"
+  pnpm exec vite build --outDir "$out_dir" --emptyOutDir
 
   # Commit-Hash für KZ-Sync-Status-Badges
   git rev-parse HEAD > "$out_dir/build-commit.txt"
@@ -299,6 +298,49 @@ JSON
   echo "  ✓ Build $suffix abgeschlossen"
 }
 
+# 1283: swap the finished build in with two renames — a gap under 50 ms.
+swap_built() {
+  local suffix="$1"
+  local out_dir="$SCRIPT_DIR/dist-$suffix"
+  local tmp_dir="$SCRIPT_DIR/dist-build-tmp-$suffix"
+  local prev_dir="$out_dir.previous"
+  rm -rf "$prev_dir"
+  if [ -d "$out_dir" ]; then
+    mv "$out_dir" "$prev_dir"
+  fi
+  mv "$tmp_dir" "$out_dir"
+  rm -rf "$prev_dir"
+}
+
+# 2465: who can resolve an unsigned build (P14) — said the same way everywhere.
+unsigniert_ursache() {
+  echo "  Cause: secrets/tauri-signing.env is missing on this machine, or signing itself"
+  echo "  failed (cargo tauri signer). Resolves it: whoever holds the signing key — it lies"
+  echo "  only on the build server; a push to main builds and delivers through it."
+}
+
+# 2465: the delivery door. Whatever is about to go live must carry its
+# signatures: a non-empty SHA256SUMS.minisig, and for app a version.json that
+# advertises a signed shell bundle. It checks presence, not validity — the
+# devices verify the shell bundle, the outside comparison verifies SHA256SUMS
+# (delivery-check.py). Refused → nothing is swapped, exit 90.
+auslieferung_signiert_oder_halt() {
+  local suffix="$1" dir="$2" fehlt=""
+  [[ -s "$dir/SHA256SUMS.minisig" ]] || fehlt="SHA256SUMS.minisig"
+  if [[ "$suffix" == "app" ]] && ! grep -q '"shellBundleSignature"' "$dir/version.json" 2>/dev/null; then
+    fehlt="${fehlt:+$fehlt and }shellBundleSignature in version.json"
+  fi
+  [[ -z "$fehlt" ]] && return 0
+  {
+    echo ""
+    echo "✗ NOT delivered: $dir is unsigned ($fehlt missing)."
+    echo "  Stopped at the delivery door of restart-frontend.sh (publish_target), before the"
+    echo "  swap — dist-$suffix/ and the signaling manifest stay at the previous state."
+    unsigniert_ursache
+  } >&2
+  exit "$AUSGANG_OTA_UNSIGNIERT"
+}
+
 # Ausliefern: uebertragenes Buendel einschwenken und das Signaling-Volume
 # nachziehen. Laeuft auf dem APP-Server — dort liegt das Volume, dort schaut
 # nginx hin. Baut nichts.
@@ -319,6 +361,7 @@ publish_target() {
   # Zwei-Rename-Mechanik wie im Build (1283): nginx sieht nie ein halbes
   # Verzeichnis, die Luecke ist <50 ms statt der ganzen Uebertragungsdauer.
   if [[ -d "$incoming_dir" ]]; then
+    auslieferung_signiert_oder_halt "$suffix" "$incoming_dir"
     echo "→ Einschwenken $incoming_dir → $out_dir ..."
     local prev_dir="$out_dir.previous"
     rm -rf "$prev_dir"
@@ -331,6 +374,8 @@ publish_target() {
     # Sonst liefe der Deploy gruen durch und liesse still den alten Stand stehen.
     echo "  ✗ Weder $incoming_dir noch ein frischer Build vorhanden — nichts auszuliefern" >&2
     exit 1
+  else
+    auslieferung_signiert_oder_halt "$suffix" "$out_dir"
   fi
 
   [[ -f "$out_dir/build-commit.txt" ]] || { echo "  ✗ $out_dir/build-commit.txt fehlt" >&2; exit 1; }
@@ -368,62 +413,61 @@ publish_target() {
   echo "  ✓ Ausliefern $suffix abgeschlossen"
 }
 
-# Je Ziel: bauen (ausser im reinen Ausliefer-Modus) und ausliefern (ausser im
-# reinen Bau-Modus). Bewusst mit if statt `[[ … ]] && …` — ein falscher Test als
-# letzter Befehl waere ein Rueckgabewert != 0 und wuerde unter `set -e` den
-# ganzen Lauf abbrechen.
-run_target() {
-  local suffix="$1" ota="$2"
-  if [[ "$MODE" != "publish" ]]; then build_target "$suffix" "$ota"; fi
-  if [[ "$MODE" != "build" ]];   then publish_target "$suffix"; fi
-}
-
-# 1239: Der Guard beim Signieren laesst den Deploy bewusst nie scheitern — die
-# Oberflaeche soll auch ohne Signier-Schluessel rausgehen. Still durchlaufen darf
-# er trotzdem nicht: ohne `shellBundleUrl` holt die eingebaute Aktualisierung auf
-# den Geraeten nichts Neues mehr, und das sieht man an keinem Lauf. Darum ganz am
-# ENDE — nach dem Ausliefern, nie davor — mit eigenem Ausgang enden, damit der
-# Aufrufer daraus eine Meldung machen kann. Beide Aufrufer in deploy.yml nehmen
-# 90 als "weiter ausliefern, danach rot melden" — keiner bricht daran ab (2457h).
-ota_abschluss() {
+# 2465: an unsigned build is never delivered. Called once every target is
+# built and signed (or not), BEFORE any swap: says what stayed unsigned, where it
+# stopped and who can resolve it (P14), and ends with 90. On the one-machine
+# path it also throws the staged folders away — nginx serves dist-*, which stay
+# at the previous state. On --build-only the caller must not transfer dist-*.
+signierung_oder_halt() {
   [[ "$OTA_UNSIGNIERT" -eq 1 || ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]] || return 0
-  if [[ ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]]; then
-    {
-      echo ""
-      echo "✗ SHA256SUMS ist UNSIGNIERT geblieben (dist-${PRUEFSUMMEN_UNSIGNIERT[*]})."
-      echo "  Ohne die Unterschrift kann niemand von außen belegen, dass das Ausgelieferte"
-      echo "  von uns gebaut ist — der Abgleich von außen meldet diesen Stand als unbelegt."
-      echo "  Ursache: secrets/tauri-signing.env fehlt auf dieser Maschine, oder das Signieren"
-      echo "  selbst ist gescheitert (cargo tauri signer)."
-    } >&2
-  fi
-  [[ "$OTA_UNSIGNIERT" -eq 1 ]] || exit "$AUSGANG_OTA_UNSIGNIERT"
   {
     echo ""
-    echo "✗ OTA-Hüllen-Bundle ist UNSIGNIERT geblieben ($TARGET)."
-    echo "  Ausgeliefert wurde trotzdem alles — die Oberfläche steht, hier ist nichts kaputt."
-    echo "  Für die Geräte heißt es: die eingebaute Aktualisierung bleibt auf dem letzten"
-    echo "  unterschriebenen Stand stehen und holt nichts Neues mehr, bis wieder auf dem"
-    echo "  Bau-Server gebaut wird."
-    echo "  Ursache: secrets/tauri-signing.env fehlt auf dieser Maschine, oder das Signieren"
-    echo "  selbst ist gescheitert (cargo tauri signer)."
+    if [[ ${#PRUEFSUMMEN_UNSIGNIERT[@]} -gt 0 ]]; then
+      echo "✗ SHA256SUMS stayed UNSIGNED (dist-${PRUEFSUMMEN_UNSIGNIERT[*]})."
+    fi
+    if [[ "$OTA_UNSIGNIERT" -eq 1 ]]; then
+      echo "✗ The OTA shell bundle stayed UNSIGNED ($TARGET)."
+    fi
+    if [[ "$MODE" == "build" ]]; then
+      echo "  Built into dist-*/, but this build must NOT be delivered: stopped at the end"
+      echo "  of restart-frontend.sh --build-only. The caller does not transfer it."
+    else
+      echo "  NOT delivered: stopped in restart-frontend.sh after the build, before the swap."
+      echo "  dist-*/, the signaling manifest and nginx stay at the previous state."
+    fi
+    unsigniert_ursache
   } >&2
+  if [[ "$MODE" != "build" ]]; then
+    for z in "${ZIELE[@]}"; do rm -rf "$SCRIPT_DIR/dist-build-tmp-$z"; done
+  fi
   exit "$AUSGANG_OTA_UNSIGNIERT"
 }
 
 case "$TARGET" in
-  dev)  run_target dev no  ;;
-  prod) run_target app yes ;;
-  all)  run_target dev no; run_target app yes ;;
+  dev)  ZIELE=(dev) ;;
+  prod) ZIELE=(app) ;;
+  all)  ZIELE=(dev app) ;;
 esac
 
-# Im reinen Bau-Modus ist hier Schluss: systemd-Units, Vite-Dienst und nginx
-# gehoeren dem App-Server, nicht der Bau-Maschine.
-if [[ "$MODE" == "build" ]]; then
-  echo "✓ Frontend-Build abgeschlossen ($TARGET) — Buendel liegen bereit zum Uebertragen"
-  ota_abschluss
-  exit 0
+# Order (2465): build every target into its staging folder, let the signature
+# decide, only then swap and publish. Bewusst mit if statt `[[ … ]] && …` — ein
+# falscher Test als letzter Befehl waere unter `set -e` ein Abbruch.
+if [[ "$MODE" != "publish" ]]; then
+  for z in "${ZIELE[@]}"; do
+    if [[ "$z" == "app" ]]; then build_target app yes; else build_target "$z" no; fi
+  done
+  # Im reinen Bau-Modus wird nichts ausgeliefert: dist-* liegen auf dem
+  # Bau-Server fuer die Uebertragung bereit, nginx schaut dort nicht hin.
+  if [[ "$MODE" == "build" ]]; then
+    for z in "${ZIELE[@]}"; do swap_built "$z"; done
+    signierung_oder_halt
+    echo "✓ Frontend-Build abgeschlossen ($TARGET) — Buendel liegen bereit zum Uebertragen"
+    exit 0
+  fi
+  signierung_oder_halt
+  for z in "${ZIELE[@]}"; do swap_built "$z"; done
 fi
+for z in "${ZIELE[@]}"; do publish_target "$z"; done
 
 # ── systemd Service-Files aktualisieren (falls geändert) ─────────────────────
 SERVICES_CHANGED=0
@@ -459,4 +503,3 @@ else
 fi
 
 echo "✓ Frontend-Deploy abgeschlossen ($TARGET)"
-ota_abschluss

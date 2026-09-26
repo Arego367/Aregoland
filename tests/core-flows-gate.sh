@@ -726,6 +726,20 @@ node tests/smoke-fixed-wait-guard.mjs || phase0_rot $? $LINENO
 #   backlog line -> red: 'main(): neun Stunden Rueckstand → KEINE Meldung von hier'.
 python3 -B tests/deploy-watchdog-selftest.py || phase0_rot $? $LINENO
 
+# An unsigned build is never delivered, on any path (2465; S7, S8, S12). Runs the
+# real restart-frontend.sh in a scratch copy against stubbed pnpm, cargo, nginx
+# and systemctl — no network, no server, no browser, a few seconds. Unsigned:
+# the one-machine path and the delivery door (--publish-only) both end with 90
+# and leave dist-*, the signaling manifest and nginx at the previous state;
+# signed, both deliver (the control). The callers in deploy.yml are checked by
+# the watchdog self-test above.
+# Proof (2465, measured 2026-09-26): red on restart-frontend.sh as it stood
+#   before 2465 (6 points), without the door in publish_target (4), without the
+#   halt before the swap (1), and with the door ignoring the shell signature (1);
+#   the mutant tests/mutants/tests/unsigned-delivery-selftest.sh.patch (door and
+#   halt removed) turns 6 points red.
+bash tests/unsigned-delivery-selftest.sh || phase0_rot $? $LINENO
+
 # Urteil ueber den Arbeitsordner des App-Servers (1396d). Reine Rechnung mit
 # erfundener API-Antwort. Gemessen (25.09.2026): 13 Pruefpunkte gruen; zwei
 # Mutationen (HEAD-Pruefung weg, main-gleiche Datei als fremd) je rot.

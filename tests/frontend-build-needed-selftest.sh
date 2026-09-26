@@ -286,20 +286,23 @@ else:
     nein("Mess-Schritt hat keine id — dann kann kein anderer Schritt an ihm haengen")
 
 erwartet = "steps.%s.outputs.bauen == 'true'" % kennung
+# 2465: Uebertragen und Ausliefern haengen zusaetzlich an der Unterschrift —
+# ein unsignierter Bau wird nie ausgeliefert (tests/deploy-watchdog-selftest.py).
+signiert = erwartet + " && steps.bauen.outputs.ota_unsigniert != '1'"
 frontend_schritte = [
-    "Build both frontends on the build server",
-    "Transfer the bundle to the app server",
-    "Publish on the app server",
+    ("Build both frontends on the build server", erwartet),
+    ("Transfer the bundle to the app server", signiert),
+    ("Publish on the app server", signiert),
 ]
 nach_name = {s.get("name"): s for s in schritte}
-for name in frontend_schritte:
+for name, bedingung in frontend_schritte:
     s = nach_name.get(name)
     if s is None:
         nein("Schritt %r nicht gefunden — umbenannt? Dann haengt er vielleicht an nichts mehr" % name)
-    elif (s.get("if") or "").strip() == erwartet:
+    elif (s.get("if") or "").strip() == bedingung:
         ok("%r haengt am gemessenen Stand" % name)
     else:
-        nein("%r haengt an %r statt an %r" % (name, s.get("if"), erwartet))
+        nein("%r haengt an %r statt an %r" % (name, s.get("if"), bedingung))
 
 # Der Signaling-Abgleich muss bedingungslos bleiben (Aufgabe 950) — sonst faellt
 # der Neustart wieder aus, sobald ein Lauf ausfaellt.

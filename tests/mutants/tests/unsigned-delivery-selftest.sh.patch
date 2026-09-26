@@ -1,0 +1,19 @@
+diff --git a/restart-frontend.sh b/restart-frontend.sh
+--- a/restart-frontend.sh
++++ b/restart-frontend.sh
+@@ -361,7 +361,6 @@
+   # Zwei-Rename-Mechanik wie im Build (1283): nginx sieht nie ein halbes
+   # Verzeichnis, die Luecke ist <50 ms statt der ganzen Uebertragungsdauer.
+   if [[ -d "$incoming_dir" ]]; then
+-    auslieferung_signiert_oder_halt "$suffix" "$incoming_dir"
+     echo "→ Einschwenken $incoming_dir → $out_dir ..."
+     local prev_dir="$out_dir.previous"
+     rm -rf "$prev_dir"
+@@ -464,7 +463,6 @@
+     echo "✓ Frontend-Build abgeschlossen ($TARGET) — Buendel liegen bereit zum Uebertragen"
+     exit 0
+   fi
+-  signierung_oder_halt
+   for z in "${ZIELE[@]}"; do swap_built "$z"; done
+ fi
+ for z in "${ZIELE[@]}"; do publish_target "$z"; done

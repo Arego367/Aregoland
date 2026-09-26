@@ -651,15 +651,19 @@ jobs:
               timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
               echo "[deploy-stand] build server: $(git rev-parse HEAD)"
               rc=0
-              ota_unsigniert=0
+              # Ein Archiv eines frueheren Laufs darf nie uebertragen werden.
+              rm -f /tmp/aregoland-dist.tgz
               timeout -k 60s 900s ./restart-frontend.sh all --build-only || rc=$?
-              # 2457h: Ausgang 90 heisst "gebaut, aber OTA-Huellen-Bundle oder
-              # SHA256SUMS unsigniert" (restart-frontend.sh, ota_abschluss). Das
-              # haelt die Auslieferung NICHT an — wie im Hand-Weg (deploy-manual):
-              # weiterbauen, uebertragen, ausliefern, und erst danach meldet der
-              # Schritt "OTA shell bundle unsigned" und beendet den Lauf rot (S6).
-              # Bis 2457h hielt 90 hier den Push-Deploy VOR dem Ausliefern an.
-              if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi
+              # 2465: Ausgang 90 heisst "gebaut, aber OTA-Huellen-Bundle oder
+              # SHA256SUMS unsigniert" (restart-frontend.sh, signierung_oder_halt).
+              # Ein unsignierter Bau wird NIE ausgeliefert (S7, S8, S12): keine
+              # Lauf-Nummer, kein Archiv — Uebertragen und Ausliefern warten auf
+              # die Ausgabe `ota_unsigniert` und laufen nicht. 2457h hatte hier
+              # "trotzdem ausliefern, danach rot" eingefuehrt; das ist zurueck.
+              if [ $rc -eq 90 ]; then
+                echo "[build] UNSIGNED — this build is not packed and not delivered."
+                exit 90
+              fi
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[build-timeout] frontend build ran over 900s without ending and was aborted."
                 echo "[build-timeout] This is NOT a build error — something hung."
@@ -681,13 +685,14 @@ jobs:
               # Inhalt nicht mehr unter dem Transfer wegziehen.
               timeout -k 60s 600s tar -czf /tmp/aregoland-dist.tgz dist-dev dist-app
               echo "[build] Archiv: $(du -h /tmp/aregoland-dist.tgz | cut -f1)"
-              [ $ota_unsigniert -eq 0 ] || exit 90
             ' || rc=$?
-          # 2457h: 90 = gebaut und geschnuert, es fehlt nur eine Unterschrift.
-          # Dieser Schritt bleibt gruen, damit ausgeliefert wird; gemeldet und
-          # rot gemacht wird es nach dem Gesundheits-Check (Schritt `ota`).
+          # 2465: 90 = gebaut, aber unsigniert — NICHT ausliefern. Der Schritt
+          # bleibt gruen, damit Signaling, Nest, nginx und der Gesundheits-Check
+          # (die den Bau nicht tragen) noch laufen; Uebertragen und Ausliefern
+          # stehen auf `ota_unsigniert != '1'`. Gemeldet und rot gemacht wird es
+          # am Ende (Schritt `ota`).
           if [ "$rc" -eq 90 ]; then
-            echo "[build] OTA shell bundle or SHA256SUMS stayed UNSIGNED — delivering anyway, the run ends red after publishing."
+            echo "[build] OTA shell bundle or SHA256SUMS stayed UNSIGNED — NOT delivered; the frontend stays at the previous state, the run ends red."
             echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"
             rc=0
           fi
@@ -700,7 +705,7 @@ jobs:
       # wird erst im naechsten Schritt, mit zwei Umbenennungen in <50 ms.
       - name: Transfer the bundle to the app server
         id: uebertragen
-        if: steps.stand.outputs.bauen == 'true'
+        if: steps.stand.outputs.bauen == 'true' && steps.bauen.outputs.ota_unsigniert != '1'
         run: |
           set -o pipefail
           # Hier wird die GANZE Pipe wiederholt, nicht die einzelne Verbindung:
@@ -748,7 +753,7 @@ jobs:
       # die koennen im Fehlerfall blockieren, statt zurueckzukommen.
       - name: Publish on the app server
         id: ausliefern
-        if: steps.stand.outputs.bauen == 'true'
+        if: steps.stand.outputs.bauen == 'true' && steps.bauen.outputs.ota_unsigniert != '1'
         run: |
           ~/.ssh/dssh \
             ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} '
@@ -964,10 +969,9 @@ jobs:
               echo "dev + app health check passed"
             '
 
-      # 2457h: Gegenstueck zum Hand-Weg (1239) — gebaut auf dem Bau-Server, aber
-      # das OTA-Huellen-Bundle oder SHA256SUMS blieb unsigniert. Ausgeliefert ist
-      # alles; der Lauf endet trotzdem rot, mit eigener Meldung: eine
-      # Herabstufung, die niemand sieht, verbietet S6. Titel STABIL halten.
+      # 2465: gebaut auf dem Bau-Server, aber das OTA-Huellen-Bundle oder
+      # SHA256SUMS blieb unsigniert — darum NICHT ausgeliefert. Der Lauf endet
+      # rot, mit eigener Meldung (S6, P14). Titel STABIL halten.
       - name: OTA shell bundle unsigned — report and end the run red
         id: ota
         if: steps.bauen.outputs.ota_unsigniert == '1'
@@ -982,26 +986,26 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Deploy-Failure] OTA shell bundle unsigned on the build server — built-in update stands still",
+            "title": "[Deploy-Failure] Build unsigned on the build server — not delivered",
             "id": "deploy/ota-unsigned-build",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** push (deploy through the build server)\n\n"
-              f"The push deploy built, transferred and delivered — the frontend is up, "
-              f"nothing broke here. `restart-frontend.sh --build-only` ended with exit 90: "
-              f"the OTA shell bundle and/or `SHA256SUMS` stayed unsigned (the run log names "
-              f"which).\n\n"
-              f"**What this means for the devices:** without a signed shell bundle "
-              f"`version.json` carries no `shellBundleUrl`; the built-in update stays at the "
-              f"last signed state and fetches nothing new. Without a signed `SHA256SUMS` "
-              f"the delivery check reports this state as unproven.\n\n"
+              f"The push deploy built this commit but did NOT deliver it: "
+              f"`restart-frontend.sh --build-only` ended with exit 90 — the OTA shell bundle "
+              f"and/or `SHA256SUMS` stayed unsigned (the run log names which). An unsigned "
+              f"build is never delivered (task 2465): transfer and publish were skipped, "
+              f"the app server keeps the previous signed state. Signaling, Nest and nginx "
+              f"ran as usual.\n\n"
+              f"**What this means:** this commit's frontend is not live — not in the browser "
+              f"and not in the devices' built-in update — until a signed build goes out.\n\n"
               f"**Cause:** the signing key on the build server "
               f"(`secrets/tauri-signing.env`) is missing, or signing itself failed "
               f"(`cargo tauri signer`) — the run log says which.\n\n"
-              f"**To do:** restore signing on the build server; the next push deploy signs "
-              f"again.\n"
+              f"**Who can resolve it:** whoever holds the signing key — restore signing on "
+              f"the build server; the next push deploy delivers.\n"
             ),
           }
           print(json.dumps(payload))
@@ -1016,7 +1020,7 @@ jobs:
           else
             echo "SUPPORT_BOT_TOKEN not set — no report can be created."
           fi
-          echo "✗ OTA shell bundle or SHA256SUMS stayed unsigned — the run ends red (publishing succeeded)."
+          echo "✗ OTA shell bundle or SHA256SUMS stayed unsigned — not delivered, the run ends red."
           exit 1
 
       # 2457h: Endet nur der Schritt `ota` rot, meldet er schon mit eigenem Text —
@@ -1228,19 +1232,24 @@ jobs:
               rc=0
               ota_unsigniert=0
               timeout -k 60s 900s ./restart-frontend.sh all || rc=$?
-              # 1239: Ausgang 90 heisst "alles ausgeliefert, aber das
-              # OTA-Huellen-Bundle blieb unsigniert". Kein Grund, hier
-              # abzubrechen — der Not-Weg muss seine Arbeit zu Ende machen
-              # (Signaling, nginx). Gemerkt wird es trotzdem: ganz unten endet
-              # der Block damit rot.
+              # 2465: Ausgang 90 heisst "gebaut, aber unsigniert — NICHT
+              # ausgeliefert": restart-frontend.sh hat vor dem Einschwenken
+              # angehalten, dist-* stehen auf dem vorigen Bau. Hier liegt kein
+              # Signier-Schluessel, dieser Weg liefert also nie ein Frontend aus.
+              # Signaling und nginx macht er trotzdem zu Ende; ganz unten endet
+              # der Block rot.
               if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi
               if [ $rc -eq 0 ]; then
                 # Lauf-Kennung wie im Job `deploy` (1284c). Hier heisst sie: HAND-WEG,
                 # kein Gate — der Waechter erkennt den Lauf an seinem Job
-                # `deploy-manual` und meldet ihn nicht als ungeprueft.
-                for ziel in dev app; do
-                  echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"
-                done
+                # `deploy-manual` und meldet ihn nicht als ungeprueft. Nur wenn
+                # dieser Lauf ausgeliefert hat (2465): sonst gehoert dist-* einem
+                # frueheren Lauf.
+                if [ $ota_unsigniert -eq 0 ]; then
+                  for ziel in dev app; do
+                    echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"
+                  done
+                fi
                 timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
               fi
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
@@ -1252,21 +1261,19 @@ jobs:
               timeout 60 nginx -t && timeout 60 nginx -s reload
               [ $ota_unsigniert -eq 0 ] || exit 90
             ' || rc=$?
-          # 1239: 90 = die Arbeit IST getan, es fehlt nur die Unterschrift unter
-          # dem OTA-Huellen-Bundle. Dieser Schritt bleibt darum gruen; gemeldet
-          # und rot gemacht wird es im naechsten Schritt — der kann sagen, was es
-          # fuer die Geraete heisst.
+          # 2465: 90 = Signaling und nginx sind getan, das Frontend ist NICHT
+          # ausgeliefert (unsigniert). Dieser Schritt bleibt gruen; gemeldet und
+          # rot gemacht wird es im naechsten Schritt — der sagt, wer es loest.
           if [ "$rc" -eq 90 ]; then
             echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"
             rc=0
           fi
           exit $rc
 
-      # 1239: Eigene Meldung statt der allgemeinen Deploy-Failure — hier ist
-      # nichts kaputtgegangen, es fehlt eine Unterschrift. Der Lauf endet
-      # trotzdem rot: eine Herabstufung, die niemand sieht, ist genau das, was
-      # S6 verbietet. Titel STABIL halten, daran erkennt report-failure.py
-      # Wiederholungen.
+      # 1239/2465: Eigene Meldung statt der allgemeinen Deploy-Failure — kein
+      # Code ist kaputt, es fehlt eine Unterschrift, und darum ist das Frontend
+      # nicht ausgeliefert. Der Lauf endet rot (S6, P14). Titel STABIL halten,
+      # daran erkennt report-failure.py Wiederholungen.
       - name: OTA shell bundle unsigned — report and end the run red
         if: steps.redeploy.outputs.ota_unsigniert == '1'
         env:
@@ -1280,30 +1287,23 @@ jobs:
           python3 - > /tmp/issue.json <<'PYEOF'
           import json, os
           payload = {
-            "title": "[Deploy-Failure] OTA shell bundle unsigned — built-in update stands still",
+            "title": "[Deploy-Failure] Build unsigned — manual deploy delivered no frontend",
             "id": "deploy/ota-unsigned",
             "body": (
               f"**Forgejo run:** {os.environ['RUN_URL']} (Run #{os.environ['RUN_ID']})\n"
               f"**Commit:** `{os.environ['COMMIT']}`\n"
               f"**Branch:** `{os.environ['REF']}`\n"
               f"**Trigger:** workflow_dispatch (manual, emergency/hand path)\n\n"
-              f"The manual deploy built and delivered — the frontend is up, nothing "
-              f"broke here. What is missing is the signature on the OTA shell bundle: "
-              f"`restart-frontend.sh` could not sign it and therefore did not advertise it "
-              f"(`shellBundleUrl` and `shellBundleSignature` are missing in "
-              f"`version.json`).\n\n"
-              f"**What this means for the devices:** the built-in update stays at the "
-              f"last signed state and fetches nothing new until a build runs on the build "
-              f"server again. The devices do not show it — simply nothing new arrives.\n\n"
-              f"**Unsigned as well:** `SHA256SUMS` in `dist-app/` and `dist-dev/` (1396b). "
-              f"Without the signature nothing proves from outside that what is delivered was "
-              f"built by us — the delivery check reports this state as unproven.\n\n"
+              f"The manual deploy built the frontend but did NOT deliver it: the OTA shell "
+              f"bundle and/or `SHA256SUMS` stayed unsigned, and an unsigned build is never "
+              f"delivered (task 2465). `restart-frontend.sh` stopped before the swap — "
+              f"`dist-app/` and `dist-dev/` keep the previous signed state. Signaling and "
+              f"nginx ran as usual.\n\n"
               f"**Cause:** there is no signing key on the app server "
               f"(`secrets/tauri-signing.env`) — on purpose since task 1239, it lies only on "
               f"the build server. Or signing itself failed; that is in the run log.\n\n"
-              f"**To do:** trigger a normal deploy through the build server (every push to "
-              f"`main` does that). After it the shell bundle is signed again and the "
-              f"devices fetch the new state.\n"
+              f"**Who can resolve it:** whoever holds the signing key — the build server. "
+              f"Deliver through it: every push to `main` does that.\n"
             ),
           }
           print(json.dumps(payload))
@@ -1318,7 +1318,7 @@ jobs:
           else
             echo "SUPPORT_BOT_TOKEN not set — no report can be created."
           fi
-          echo "✗ OTA shell bundle stayed unsigned — the run ends red (publishing succeeded)."
+          echo "✗ OTA shell bundle or SHA256SUMS stayed unsigned — no frontend delivered, the run ends red."
           exit 1
 
       # 1239: Bei unsigniertem Huellen-Bundle meldet der Schritt darueber schon

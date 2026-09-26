@@ -547,20 +547,40 @@ pruefe("die Messung liest build-run.txt und gibt frontend-lauf aus",
 bau = deploy_yml[deploy_yml.index("./restart-frontend.sh all --build-only"):]
 pruefe("build-run.txt entsteht erst nach dem Bau (nicht im nachbaubaren Buendel)",
        bau.index("build-run.txt") < bau.index("tar -czf /tmp/aregoland-dist.tgz"))
-# 2457h: Ausgang 90 (OTA-Buendel/SHA256SUMS unsigniert) haelt den Push-Weg nicht
-# VOR dem Ausliefern an — er wird wie im Hand-Weg gemerkt, und nach dem
-# Ausliefern meldet der Schritt `ota` und endet rot (S6).
+# 2465: Ausgang 90 (OTA-Buendel/SHA256SUMS unsigniert) heisst auf BEIDEN Wegen:
+# nicht ausliefern (S7, S8, S12). Das Skript selbst haelt vor dem Einschwenken an
+# (tests/unsigned-delivery-selftest.sh); hier steht, dass die Aufrufer ein
+# unsigniertes Buendel weder uebertragen noch als ausgeliefert beschriften.
 bau_schritt = bau[:bau.index("- name: Transfer the bundle to the app server")]
-pruefe("Push-Weg: Ausgang 90 wird vor dem Abbruch-Test gemerkt, nicht weitergereicht",
-       "if [ $rc -eq 90 ]; then ota_unsigniert=1; rc=0; fi" in bau_schritt
-       and bau_schritt.index("ota_unsigniert=1; rc=0") < bau_schritt.index("[ $rc -eq 0 ] || exit $rc")
-       and 'echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"' in bau_schritt)
-pruefe("Push-Weg: der Schritt `ota` meldet unsigniert nach dem Ausliefern und endet rot",
-       "if: steps.bauen.outputs.ota_unsigniert == '1'" in bau
-       and bau.index("- name: Publish on the app server") < bau.index("if: steps.bauen.outputs.ota_unsigniert == '1'"))
+nach_90 = bau_schritt[bau_schritt.index("if [ $rc -eq 90 ]; then"):]
+pruefe("Push-Weg: Ausgang 90 endet den Bau-Block vor Lauf-Nummer und Archiv",
+       "exit 90" in nach_90[:nach_90.index("fi")]
+       and bau_schritt.index("if [ $rc -eq 90 ]; then") < bau_schritt.index("build-run.txt")
+       and bau_schritt.index("if [ $rc -eq 90 ]; then") < bau_schritt.index("tar -czf /tmp/aregoland-dist.tgz"))
+bau_ganz = deploy_yml[deploy_yml.index("- name: Build both frontends on the build server"):
+                      deploy_yml.index("- name: Transfer the bundle to the app server")]
+pruefe("Push-Weg: ein altes Archiv wird vor dem Bau weggeraeumt",
+       "rm -f /tmp/aregoland-dist.tgz" in bau_ganz
+       and bau_ganz.index("rm -f /tmp/aregoland-dist.tgz") < bau_ganz.index("./restart-frontend.sh all --build-only"))
+pruefe("Push-Weg: der Schritt meldet 90 als Ausgabe ota_unsigniert",
+       'echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"' in bau_schritt)
+for schritt in ("Transfer the bundle to the app server", "Publish on the app server"):
+    kopf = bau[bau.index("- name: " + schritt):]
+    kopf = kopf[:kopf.index("run: |")]
+    pruefe("Push-Weg: '%s' laeuft nicht bei unsigniertem Bau" % schritt,
+           "steps.bauen.outputs.ota_unsigniert != '1'" in kopf)
+pruefe("Push-Weg: der Schritt `ota` meldet unsigniert und endet rot",
+       "if: steps.bauen.outputs.ota_unsigniert == '1'" in bau)
 hand = deploy_yml[deploy_yml.index("./restart-frontend.sh all ||"):]
 pruefe("auch der Hand-Weg schreibt sie erst nach restart-frontend.sh",
        "build-run.txt" in hand[:hand.index("restart-signaling.sh all")])
+# 2465: nach Ausgang 90 hat der Hand-Weg NICHT ausgeliefert — dist-* gehoeren
+# einem frueheren Lauf und bekommen keine Lauf-Nummer dieses Laufs.
+hand_vor_signaling = hand[:hand.index("restart-signaling.sh all")]
+pruefe("Hand-Weg: build-run.txt nur, wenn nicht unsigniert",
+       re.search(r'if \[ \$ota_unsigniert -eq 0 \]; then\s+for ziel in dev app; do\s+'
+                 r'echo "\$\{\{ github\.run_id \}\}" > "dist-\$ziel/build-run\.txt"',
+                 hand_vor_signaling) is not None)
 
 
 def deckung_lauf(mess_extra, tasks, laeufe_liste, commit_alt_h=3):
