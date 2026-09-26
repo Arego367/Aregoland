@@ -92,6 +92,9 @@ if (failures === 0) {
 
     const port = await smokePort();
     const result = await new Promise((done) => {
+      // Collected as bytes and decoded whole: a chunk cut inside a multi-byte
+      // character would otherwise turn into two replacement characters.
+      const chunks = [];
       let output = '';
       child = spawn(process.execPath, [entry], {
         cwd: stage,
@@ -100,7 +103,8 @@ if (failures === 0) {
       });
       const deadline = setTimeout(() => done({ kind: 'deadline', output }), DEADLINE_MS);
       const read = (b) => {
-        output += b.toString();
+        chunks.push(b);
+        output = Buffer.concat(chunks).toString('utf8');
         if (/\[Arego Signaling v5\] Port \d+/.test(output)) {
           clearTimeout(deadline);
           done({ kind: 'running', output });
