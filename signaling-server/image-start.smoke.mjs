@@ -1,44 +1,44 @@
 #!/usr/bin/env node
 /**
- * Startet der Signaling-Server aus GENAU den Dateien, die das Image traegt?
- * (Deckblatt 2457f, Zeile 8 des Katalogs `Doku/Work/App-Checks.md`)
+ * Does the signaling server start from EXACTLY the files the image carries?
+ * (cover sheet 2457f, row 8 of the catalogue `Doku/Work/App-Checks.md`)
  *
- * DER FALL (1796): `signaling-server/Dockerfile` zaehlt die Laufzeit-Module
- * einzeln in der COPY-Zeile auf. Am 09.09.2026 fehlte `transfer-approval.js`
- * darin; der PROD-Container lag 7 h 32 min in einer Absturzschleife
- * (ERR_MODULE_NOT_FOUND), waehrend jeder Smoke gruen war — die Smokes starten
- * `server.js` im vollen Ordner, in dem jede Datei liegt.
+ * THE CASE (1796): `signaling-server/Dockerfile` lists the runtime modules one
+ * by one in its COPY line. On 09.09.2026 `transfer-approval.js` was missing
+ * there; the PROD container lay in a crash loop for 7 h 32 min
+ * (ERR_MODULE_NOT_FOUND) while every smoke was green — the smokes start
+ * `server.js` in the full folder, where every file lies.
  *
- * `tests/signaling-image-vollstaendig.mjs` (Phase 0) haelt das seither, aber
- * als Quelltext-Pruefung: es liest die Importe mit Mustern nach und vergleicht
- * sie mit der COPY-Zeile. Seit 2457b warnt es darum nur (A28) — ein Import, den
- * die Muster nicht sehen, und es waere gruen, obwohl der Container stirbt.
+ * `tests/signaling-image-vollstaendig.mjs` (Phase 0) has held this since, but
+ * as a source-text check: it reads the imports with patterns and compares them
+ * with the COPY line. Since 2457b it therefore only warns (A28) — an import the
+ * patterns do not see, and it would be green while the container dies.
  *
- * DIESER LAUF FAEHRT DAS DING: er legt einen Buehnen-Ordner an, in dem NUR liegt,
- * was die Build-Stufe des Dockerfiles hineinkopiert (die COPY-Zeilen aus dem
- * Baukontext, dazu `node_modules` wie die `--from=builder`-Zeile), und startet
- * dort den Einstiegspunkt der CMD-Zeile mit Node — so, wie der Container es tut.
- * Gruen ist erst die Zeile, mit der der Server seinen Port meldet; endet der
- * Prozess vorher, ist der Lauf rot und nennt, was Node gesagt hat. Node loest
- * dabei jeden Import selbst auf — kein Muster kann etwas uebersehen.
+ * THIS RUN RUNS THE THING: it builds a stage folder holding ONLY what the
+ * Dockerfile's final stage copies in (the COPY lines from the build context,
+ * plus `node_modules` like the `--from=builder` line), and starts the CMD
+ * line's entry point there with Node — the way the container does. Green is
+ * only the line with which the server announces its port; if the process ends
+ * before that, the run is red and names what Node said. Node resolves every
+ * import itself — no pattern can miss one.
  *
- * GRENZE, gesagt statt verschwiegen: `node_modules` ist hier der Ordner der
- * Arbeitskopie, mit den Entwicklungs-Paketen; im Image fehlen sie
- * (`npm ci --omit=dev`). Ein Laufzeit-Import eines reinen Entwicklungs-Pakets
- * faende dieser Lauf nicht. Und er startet mit leerer Datenbank ohne S3 — was
- * erst unter echter Konfiguration geladen wird, sieht er nicht.
+ * LIMIT, said rather than hidden: `node_modules` here is the working copy's
+ * folder, with the development packages; the image lacks them
+ * (`npm ci --omit=dev`). A runtime import of a development-only package would
+ * not be found by this run. And it starts with an empty database and no S3 —
+ * what is loaded only under real configuration, it does not see.
  *
- * Neu in 2457: er warnt, bis CC ihn auf dem Bau-Server gruen und an seiner
- * Mutante `tests/mutants/signaling-server/image-start.smoke.mjs.patch` rot
- * gesehen hat (2457e).
+ * New in 2457: it warns until CC has seen it green on the build server and
+ * red on its mutant `tests/mutants/signaling-server/image-start.smoke.mjs.patch`
+ * (2457e).
  *
- * MUTANTEN (25.09.2026, je gegen signaling-server/Dockerfile, danach mit
- * `diff` zurueckgeprueft):
- *   M1 `transfer-approval.js` aus der COPY-Zeile genommen → rot, Node meldet
- *      ERR_MODULE_NOT_FOUND fuer transfer-approval.js
- *   M2 die CMD-Zeile auf eine Datei gesetzt, die es nicht gibt → rot
+ * MUTANTS (25.09.2026, each against signaling-server/Dockerfile, restored and
+ * checked with `diff`):
+ *   M1 `transfer-approval.js` taken out of the COPY line → red, Node reports
+ *      ERR_MODULE_NOT_FOUND for transfer-approval.js
+ *   M2 the CMD line set to a file that does not exist → red
  *
- * Laeuft als:  node signaling-server/image-start.smoke.mjs   (Phase 1b, per Glob)
+ * Runs as:  node signaling-server/image-start.smoke.mjs   (Phase 1b, by glob)
  */
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
@@ -47,90 +47,90 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { smokePort } from './test-port.mjs';
 
-const ORDNER = dirname(fileURLToPath(import.meta.url));
-const FRIST_MS = 30_000;
+const DIR = dirname(fileURLToPath(import.meta.url));
+const DEADLINE_MS = 30_000;
 
-let fehler = 0;
-const rot = (satz) => { fehler += 1; console.error(`  FAIL: ${satz}`); };
+let failures = 0;
+const fail = (sentence) => { failures += 1; console.error(`  FAIL: ${sentence}`); };
 
-const anweisungen = readFileSync(join(ORDNER, 'Dockerfile'), 'utf8')
+const instructions = readFileSync(join(DIR, 'Dockerfile'), 'utf8')
   .split('\n')
-  .map((z) => z.trim())
-  .filter((z) => z.length > 0 && !z.startsWith('#'));
+  .map((l) => l.trim())
+  .filter((l) => l.length > 0 && !l.startsWith('#'));
 
-const cmd = anweisungen.filter((z) => z.startsWith('CMD')).pop();
-const einstieg = cmd ? (cmd.match(/["']([^"']+\.(?:js|mjs|cjs))["']/) || [])[1] : undefined;
-// Das Image fuehrt die LETZTE Stufe aus; ihre COPY-Zeilen aus dem Baukontext
-// sind die, nach denen die letzte FROM-Zeile kommt.
-const letzteStufe = anweisungen.slice(anweisungen.map((z) => z.startsWith('FROM')).lastIndexOf(true));
-const kopiert = [];
-for (const z of letzteStufe) {
-  if (!z.startsWith('COPY') || z.includes('--from=')) continue;
-  const teile = z.split(/\s+/).slice(1).filter((t) => !t.startsWith('--'));
-  kopiert.push(...teile.slice(0, -1));
+const cmd = instructions.filter((l) => l.startsWith('CMD')).pop();
+const entry = cmd ? (cmd.match(/["']([^"']+\.(?:js|mjs|cjs))["']/) || [])[1] : undefined;
+// The image runs the LAST stage; its COPY lines from the build context are the
+// ones after the last FROM line.
+const lastStage = instructions.slice(instructions.map((l) => l.startsWith('FROM')).lastIndexOf(true));
+const copied = [];
+for (const l of lastStage) {
+  if (!l.startsWith('COPY') || l.includes('--from=')) continue;
+  const parts = l.split(/\s+/).slice(1).filter((t) => !t.startsWith('--'));
+  copied.push(...parts.slice(0, -1));
 }
 
-if (!einstieg) rot(`Aus dem Dockerfile ist kein Einstiegspunkt zu lesen (${cmd ?? 'keine CMD-Zeile'}) — nichts zu starten.`);
-if (kopiert.length < 3) rot(`Aus der letzten Stufe des Dockerfiles sind nur ${kopiert.length} kopierte Dateien zu lesen — die Buehne waere kein Image.`);
-if (!existsSync(join(ORDNER, 'node_modules'))) rot('signaling-server/node_modules fehlt — `npm ci` in signaling-server/ (die Gate-Phase 0 stellt es sicher).');
+if (!entry) fail(`No entry point can be read from the Dockerfile (${cmd ?? 'no CMD line'}) — nothing to start.`);
+if (copied.length < 3) fail(`Only ${copied.length} copied files can be read from the Dockerfile's last stage — the stage would be no image.`);
+if (!existsSync(join(DIR, 'node_modules'))) fail('signaling-server/node_modules is missing — `npm ci` in signaling-server/ (gate Phase 0 sees to it).');
 
-if (fehler === 0) {
-  const buehne = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'image-start-'));
-  let kind = null;
+if (failures === 0) {
+  const stage = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'image-start-'));
+  let child = null;
   try {
-    for (const datei of kopiert) {
-      const quelle = join(ORDNER, datei);
-      if (!existsSync(quelle)) {
-        rot(`Die COPY-Zeile nennt ${datei}, die Datei liegt nicht im Baukontext — der Image-Bau selbst scheitert.`);
+    for (const file of copied) {
+      const source = join(DIR, file);
+      if (!existsSync(source)) {
+        fail(`The COPY line names ${file}, which is not in the build context — the image build itself fails.`);
         continue;
       }
-      mkdirSync(dirname(join(buehne, datei)), { recursive: true });
-      copyFileSync(quelle, join(buehne, datei));
+      mkdirSync(dirname(join(stage, file)), { recursive: true });
+      copyFileSync(source, join(stage, file));
     }
-    symlinkSync(join(ORDNER, 'node_modules'), join(buehne, 'node_modules'), 'dir');
-    mkdirSync(join(buehne, 'data'));
+    symlinkSync(join(DIR, 'node_modules'), join(stage, 'node_modules'), 'dir');
+    mkdirSync(join(stage, 'data'));
 
     const port = await smokePort();
-    const ergebnis = await new Promise((fertig) => {
-      let ausgabe = '';
-      kind = spawn(process.execPath, [einstieg], {
-        cwd: buehne,
-        env: { PATH: process.env.PATH, HOME: buehne, PORT: String(port), DB_PATH: join(buehne, 'data', 'spaces.db'), NODE_ENV: 'production' },
+    const result = await new Promise((done) => {
+      let output = '';
+      child = spawn(process.execPath, [entry], {
+        cwd: stage,
+        env: { PATH: process.env.PATH, HOME: stage, PORT: String(port), DB_PATH: join(stage, 'data', 'spaces.db'), NODE_ENV: 'production' },
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      const frist = setTimeout(() => fertig({ art: 'frist', ausgabe }), FRIST_MS);
-      const lies = (b) => {
-        ausgabe += b.toString();
-        if (/\[Arego Signaling v5\] Port \d+/.test(ausgabe)) {
-          clearTimeout(frist);
-          fertig({ art: 'laeuft', ausgabe });
+      const deadline = setTimeout(() => done({ kind: 'deadline', output }), DEADLINE_MS);
+      const read = (b) => {
+        output += b.toString();
+        if (/\[Arego Signaling v5\] Port \d+/.test(output)) {
+          clearTimeout(deadline);
+          done({ kind: 'running', output });
         }
       };
-      kind.stdout.on('data', lies);
-      kind.stderr.on('data', lies);
-      kind.on('exit', (code, signal) => {
-        clearTimeout(frist);
-        fertig({ art: 'beendet', code, signal, ausgabe });
+      child.stdout.on('data', read);
+      child.stderr.on('data', read);
+      child.on('exit', (code, signal) => {
+        clearTimeout(deadline);
+        done({ kind: 'ended', code, signal, output });
       });
     });
 
-    if (ergebnis.art === 'laeuft') {
-      console.log(`  ✓ ${einstieg} startet aus den ${kopiert.length} Dateien des Images und meldet seinen Port (${port}).`);
-    } else if (ergebnis.art === 'frist') {
-      rot(`${einstieg} hat sich in ${FRIST_MS / 1000} s nicht mit seinem Port gemeldet. Letzte Ausgabe:\n${ergebnis.ausgabe.slice(-1500)}`);
+    if (result.kind === 'running') {
+      console.log(`  ✓ ${entry} starts from the image's ${copied.length} files and announces its port (${port}).`);
+    } else if (result.kind === 'deadline') {
+      fail(`${entry} did not announce its port within ${DEADLINE_MS / 1000} s. Last output:\n${result.output.slice(-1500)}`);
     } else {
-      const fehlt = [...ergebnis.ausgabe.matchAll(/Cannot find module '([^']+)'/g)].map((m) => m[1].replace(`${buehne}/`, ''));
-      rot(
-        `${einstieg} endete beim Start (code ${ergebnis.code}${ergebnis.signal ? `, ${ergebnis.signal}` : ''}), bevor er seinen Port meldete` +
-          (fehlt.length ? ` — es fehlt im Image: ${[...new Set(fehlt)].join(', ')}. In die COPY-Zeile von signaling-server/Dockerfile aufnehmen.` : '.') +
-          `\n  Letzte Ausgabe:\n${ergebnis.ausgabe.slice(-1500)}`,
+      const missing = [...result.output.matchAll(/Cannot find module '([^']+)'/g)].map((m) => m[1].replace(`${stage}/`, ''));
+      fail(
+        `${entry} ended at start (code ${result.code}${result.signal ? `, ${result.signal}` : ''}) before announcing its port` +
+          (missing.length ? ` — missing from the image: ${[...new Set(missing)].join(', ')}. Add it to the COPY line of signaling-server/Dockerfile.` : '.') +
+          `\n  Last output:\n${result.output.slice(-1500)}`,
       );
     }
   } finally {
-    if (kind && kind.exitCode === null) kind.kill('SIGKILL');
-    rmSync(buehne, { recursive: true, force: true });
+    if (child && child.exitCode === null) child.kill('SIGKILL');
+    rmSync(stage, { recursive: true, force: true });
   }
 }
 
-console.log(fehler === 0 ? '\nOK: der Server startet aus dem Image-Inhalt.' : `\nROT: ${fehler} Befund(e).`);
-process.exit(fehler === 0 ? 0 : 1);
+console.log(failures === 0 ? '\nOK: the server starts from the image content.' : `\nRED: ${failures} finding(s).`);
+process.exit(failures === 0 ? 0 : 1);
