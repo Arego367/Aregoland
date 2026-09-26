@@ -122,7 +122,9 @@
  *
  * **No upper bound — the amount is structurally limited.** As with 483h there is
  * neither a count nor an age cap; the growth brake is the dedupe key
- * ({@link relayKey}): one hint per decided person, one calendar entry per room,
+ * ({@link relayKey}): one hint per decided person and decision (2138 — a
+ * decision is an event, so a second one must not replace the first), one
+ * calendar entry per room,
  * one cloud hint per provider — and, since 1885, one stranger request per
  * stranger. A cap would be a step backwards: a truncated own message never
  * reaches the guardian, and a truncated stranger request is a child-protection
@@ -369,15 +371,33 @@ export function relayKey(payload: Record<string, unknown>): string {
     // head of this file) — and it holds although the request waits sealed: the
     // identifier stays in the clear on purpose, a name or a text does not.
     case "stranger_request":
-    case "child_request_decision":
       return `${t}:${String(payload.from_device_id ?? "")}`;
+    // 2138: A DECISION IS AN EVENT, NOT A STATE. Keyed by the person alone,
+    // „blocked" replaced a waiting „accepted" about the same person, and a
+    // guardian who was offline in between never learned that the child had
+    // taken that person in first (measured 1824n, case 18). The decision is
+    // part of the key, so each of the three decisions about a person waits on
+    // its own — and deciding back and forth still stacks nothing: the same
+    // decision again replaces its older copy, at most three per person.
+    case "child_request_decision":
+      return `${t}:${String(payload.from_device_id ?? "")}:${String(payload.decision ?? "")}`;
     // 1129a: `space_join_request` ist die Bitte um Zustimmung zu EINEM Haus —
     // Schlüssel ist darum das Haus, damit ein zweiter Anlauf zum selben Haus den
     // ersten ersetzt statt sich zu stapeln (wie beim Kalender-Abo).
+    //
+    // 2138: `child_calendar_subscription` is a report, not a request, and it
+    // keeps the room as its key all the same: its two states name each other.
+    // „No longer subscribed" says that the child had subscribed, and
+    // subscribing again after ending it leaves the guardian with the state that
+    // holds — nothing he learns is false, and nothing that happened is hidden
+    // behind a state that contradicts it. A decision has no such order
+    // (see above).
     case "calendar_subscription_request":
     case "child_calendar_subscription":
     case "space_join_request":
       return `${t}:${String(payload.space_id ?? "")}`;
+    // 2138: only ever „added" — a second account at the same provider tells the
+    // guardian nothing the first did not: the child uses this provider.
     case "child_cloud_service_added":
       return `${t}:${String(payload.provider ?? "")}`;
     // 1349e: Die Bitte um EINEN gescannten Kontakt — Schlüssel ist darum der
@@ -394,6 +414,8 @@ export function relayKey(payload: Record<string, unknown>): string {
     // 1730o: one wish to create = one entry; two wishes are two groups.
     case "group_create_request":
       return `${t}:${String(payload.request_id ?? "")}`;
+    // `fsk_request` lands here on purpose: the child asks for ONE level at a
+    // time, and a new wish replaces the one it had before (a state).
     default:
       return t;
   }

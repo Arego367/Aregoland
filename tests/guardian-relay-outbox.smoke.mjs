@@ -397,7 +397,9 @@ ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.leng
    "Nach allen falschen Quittungen gilt die Meldung weiter als nicht zugestellt");
 
 // ── 5c) Späte Quittung für einen ERSETZTEN Stand ─────────────────────────────
-enqueueGuardianRelay({ ...PAYLOAD, decision: "rejected" }); // gleicher Schlüssel, neuer Stand
+// 2138: dieselbe Entscheidung noch einmal — eine ANDERE Entscheidung hat seit
+// 2138 ihren eigenen Schlüssel (Ereignis, kein Zustand) und ersetzt nichts.
+enqueueGuardianRelay({ ...PAYLOAD, from_display_name: "Neuer Name" }); // gleicher Schlüssel, neuer Stand
 ok(!(await handleGuardianRelayAck(echt)), "Die Quittung des alten Stands trifft den neuen nicht");
 ok(loadGuardianRelays().length === 1 && loadGuardianRelays()[0].deliveredTo.length === 0,
    "Der neue Stand wartet weiter auf seine eigene Quittung");

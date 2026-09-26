@@ -1507,7 +1507,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       postAppNotification('Entscheidung deines Kindes', {
         body: text,
         icon: '/favicon.ico',
-        tag: `aregoland-child-decision-${childId}-${fromId}`,
+        tag: `aregoland-child-decision-${childId}-${fromId}-${decision}`,
       }, { screen: 'family' });
     }
     return true;

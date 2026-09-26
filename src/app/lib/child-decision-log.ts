@@ -53,15 +53,20 @@ function saveLog(list: ChildDecisionNotice[]): void {
 }
 
 /**
- * Legt einen Entscheidungs-Hinweis ab. Pro (Kind, Absender) gewinnt die jüngste
- * Entscheidung — eine erneute Entscheidung desselben Kindes über dieselbe Person
- * ersetzt den Vor-Eintrag. Älteste Einträge fallen bei Überlauf weg (FIFO-Cap).
+ * Legt einen Entscheidungs-Hinweis ab. Älteste Einträge fallen bei Überlauf weg
+ * (FIFO-Cap).
+ *
+ * 2138: One line per (child, person, DECISION). Until then the person alone was
+ * the key, and „blocked" wiped the „accepted" before it — the guardian never saw
+ * that the child had taken that person in first (measured 1824n, case 18). A
+ * decision is an event; the same decision again replaces its older line, so
+ * deciding back and forth shows at most three lines per person.
  */
 export function addChildDecisionNotice(
   notice: Omit<ChildDecisionNotice, "id" | "decidedAt"> & { id?: string; decidedAt?: number },
 ): ChildDecisionNotice {
   const list = loadChildDecisionLog().filter(
-    (n) => !(n.childId === notice.childId && n.fromDeviceId === notice.fromDeviceId),
+    (n) => !(n.childId === notice.childId && n.fromDeviceId === notice.fromDeviceId && n.decision === notice.decision),
   );
   const entry: ChildDecisionNotice = {
     id: notice.id ?? `dec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,

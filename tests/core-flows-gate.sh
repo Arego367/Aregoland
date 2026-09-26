@@ -11044,6 +11044,12 @@ SMOKE_TESTS=(
   #   `awaitAck(item.relayId, reachable);` (sent = delivered) -> 15 asserts red
   #   against the real server (Faelle 8, 8', 1, 4, 6, 13)
   tests/guardian-relay-zustellung.smoke.mjs
+  # Proof (2138, measured 2026-09-26): red when
+  #   src/app/lib/guardian-relay-outbox.ts: relayKey for child_request_decision
+  #   keyed by the person alone -> 6 asserts red (case 18: only „blocked" waits
+  #   and arrives); child-decision-log.ts filtering per person instead of per
+  #   decision -> 3 red; a random key per report -> case 18b red (stacks).
+  tests/guardian-decision-events.smoke.mjs
   # DER HALT BEIM ERSTEN BELEG (1818, Card 0.81 — P16, P5, P14, S10, A13). Der
   #        Absender hoert auf zu senden, sobald EIN Geraet des Empfaengers belegt
   #        hat; die uebrigen Geraete DESSELBEN Menschen bekommen es ueber dessen
