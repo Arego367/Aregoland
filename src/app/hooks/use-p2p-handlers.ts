@@ -1780,6 +1780,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (!me) return 'keine Identität';
         return sendWakeup(me.deviceId, getSigningKey(me), target, me.publicKeyJwk, 'revoke');
       },
+      // 2076az: the sweep — rooms with a waiting item and no line.
+      listWaitingRooms: async () => (await getRoomsWithPending()).filter((r) => !manager.isConnected(r)),
       minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
       // The stagger has asked the room to join by then, and the server's answer
       // to the join says whether the other side is there.
@@ -1787,6 +1789,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       setTimer: (fn, ms) => setTimeout(() => { void fn(); }, ms),
       clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
     });
+    // 2076az: it does not wait for a wave — a foreground app may never get one.
+    resendWaker.start();
 
     /** Die Paar-Räume des gerade offenen Chats — sie bekommen den ersten Platz. */
     function openChatRooms(): Set<string> {

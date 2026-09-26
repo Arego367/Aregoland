@@ -6,6 +6,11 @@
  * waited silently until that device happened to be online at the same time as
  * the sender — a day and more in Support #129 (2076d).
  *
+ * WHEN. A wave hands it the rooms without a line (`consider`), and it also
+ * looks by itself every {@link RESEND_SWEEP_MS} (`start`, 2076az): waves come
+ * only on start, network back, app in front, unlock or an incoming wake, so a
+ * foreground app on a steady network could otherwise wait without end.
+ *
  * WHAT. For a room whose other side is MEASURED to be off the line
  * (`peerPresence === "absent"`) and whose target still has an item being tried,
  * the sender knocks again — on the per-target curve 1924 built in `sendWakeup`
@@ -42,6 +47,14 @@ import type { PeerPresence } from "@/app/lib/delivery-diag";
 export const RESEND_WAKE_PER_MINUTE = 1;
 const MINUTE_MS = 60_000;
 
+/**
+ * 2076az: how often the waker looks for waiting rooms by itself. A wave comes
+ * only on start, network back, app in front, unlock or an incoming wake — a
+ * foreground app on a steady network can go without one for as long as it stays
+ * open. Sweeping more often than the waker may knock gains nothing.
+ */
+export const RESEND_SWEEP_MS = MINUTE_MS / RESEND_WAKE_PER_MINUTE;
+
 export interface ResendWakeDeps {
   now(): number;
   /** Is the other side of this pair room on the signaling line? */
@@ -58,6 +71,8 @@ export interface ResendWakeDeps {
   minGapMs: number;
   /** How long a room gets to learn whether its other side is there before the first look. */
   firstLookMs: number;
+  /** 2076az: rooms with a waiting item and no line — what the sweep looks at. */
+  listWaitingRooms(): Promise<string[]>;
   /** `fn` hands back the tick's promise, so a test clock can wait for it to settle. */
   setTimer(fn: () => Promise<void>, ms: number): unknown;
   clearTimer(handle: unknown): void;
@@ -66,6 +81,8 @@ export interface ResendWakeDeps {
 export interface ResendWaker {
   /** A wave found these rooms without a line — look at each of them. */
   consider(roomIds: readonly string[]): void;
+  /** 2076az: look by itself every RESEND_SWEEP_MS, without waiting for a wave. */
+  start(): void;
   /** Stop everything (unmount). */
   stop(): void;
 }
@@ -74,6 +91,7 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
   const timers = new Map<string, unknown>();
   const knocks: number[] = [];
   let stopped = false;
+  let sweepTimer: unknown = undefined;
 
   const budgetFreeAt = (now: number): number => {
     while (knocks.length > 0 && now - knocks[0] >= MINUTE_MS) knocks.shift();
@@ -102,16 +120,31 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     schedule(target, roomId, Math.max(deps.minGapMs, deps.nextWakeDueAt(target, after) - after));
   };
 
+  const consider = (roomIds: readonly string[]) => {
+    for (const roomId of roomIds) {
+      const target = deps.targetOfRoom(roomId);
+      if (!target || timers.has(target)) continue;
+      schedule(target, roomId, deps.firstLookMs);
+    }
+  };
+
+  const sweep = async () => {
+    sweepTimer = undefined;
+    if (stopped) return;
+    try { consider(await deps.listWaitingRooms()); } catch { /* the next sweep looks again */ }
+    if (!stopped) sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
+  };
+
   return {
-    consider(roomIds) {
-      for (const roomId of roomIds) {
-        const target = deps.targetOfRoom(roomId);
-        if (!target || timers.has(target)) continue;
-        schedule(target, roomId, deps.firstLookMs);
-      }
+    consider,
+    start() {
+      if (stopped || sweepTimer !== undefined) return;
+      sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
     },
     stop() {
       stopped = true;
+      if (sweepTimer !== undefined) deps.clearTimer(sweepTimer);
+      sweepTimer = undefined;
       for (const h of timers.values()) deps.clearTimer(h);
       timers.clear();
     },

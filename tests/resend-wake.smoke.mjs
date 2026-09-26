@@ -25,6 +25,7 @@
 //   M4 a 429 ends the knocking                              → 4a, 4b
 //   M5 no sender-wide cap                                   → 1a, 1c, 7a
 //   M6 a visible kind (`message`) in the harness            → 1b
+//   M8 `start()` does nothing (only waves reach the waker)   → 8a, 8b (2076az)
 //
 // Runs as:  npx tsx tests/resend-wake.smoke.mjs
 const store = new Map();
@@ -50,7 +51,7 @@ const W = await import("../src/app/lib/signal/push-wakeup.ts");
 const R = await import("../src/app/lib/resend-wake.ts");
 const { sendWakeup, clearMessageWakeupThrottle, resetWakeSeriesForTests, nextWakeDueAt,
   MESSAGE_WAKEUP_THROTTLE_MS, WAKE_FIRST_WINDOW_MS, WAKE_MAX_PAUSE_MS, wakePause } = W;
-const { createResendWaker, RESEND_WAKE_PER_MINUTE } = R;
+const { createResendWaker, RESEND_WAKE_PER_MINUTE, RESEND_SWEEP_MS } = R;
 
 let failed = 0;
 function ok(cond, msg) {
@@ -98,11 +99,13 @@ const FIRST_LOOK = 4.5 * S;
 function harness() {
   const presence = new Map();
   const deadline = new Map();
+  const waiting = [];
   const waker = createResendWaker({
     now: () => NOW,
     presence: (room) => presence.get(room) ?? "unknown",
     targetOfRoom: (room) => room.split(":")[1] ?? null,
     hasLiveItem: async (target, room, now) => (deadline.get(target) ?? -1) > now,
+    listWaitingRooms: async () => [...waiting],
     nextWakeDueAt,
     knock: async (target) => { const r = await sendWakeup(ME, key, target, jwk, "revoke"); answers.push(r); return r; },
     minGapMs: MESSAGE_WAKEUP_THROTTLE_MS,
@@ -110,7 +113,7 @@ function harness() {
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (h) => clearTimeout(h),
   });
-  return { presence, deadline, waker };
+  return { presence, deadline, waiting, waker };
 }
 const answers = [];
 function reset() { resetWakeSeriesForTests(); timers = []; sent.length = 0; answers.length = 0; status = 200; }
@@ -260,6 +263,32 @@ function reference(t0, until) {
   ok(worst <= RESEND_WAKE_PER_MINUTE && sent.length > 0, `7a four waiting targets: at most ${RESEND_WAKE_PER_MINUTE} resend knock per minute (worst minute: ${worst})`);
   ok(new Set(sent.map((x) => x.target)).size === 4, "7b and every one of them gets its turn");
   h.waker.stop();
+}
+
+// ── 8. No wave at all: the waker looks by itself (2076az) ──────────────────
+// Broken state of 2076ay: the sender's app stays in the foreground on a steady
+// network, so no wave ever runs — nothing calls `consider`. The item waits, the
+// target is off. The sweep has to find it.
+{
+  reset();
+  const h = harness();
+  const T0 = NOW;
+  h.presence.set("me:s1", "absent");
+  h.deadline.set("s1", T0 + 7 * 24 * H);
+  h.waiting.push("me:s1");
+  h.waker.start();
+  await advanceTo(T0 + RESEND_SWEEP_MS + FIRST_LOOK);
+  ok(sent.filter((x) => x.target === "s1").length === 1,
+    `8a no wave, no consider: the first knock comes within one sweep plus the first look (${sent.length} after ${(RESEND_SWEEP_MS + FIRST_LOOK) / S} s)`);
+  await advanceTo(T0 + 30 * MIN);
+  const got = sent.filter((x) => x.target === "s1").map((x) => x.at);
+  const want = reference(T0 + RESEND_SWEEP_MS + FIRST_LOOK, T0 + 30 * MIN);
+  ok(got.length === want.length && got.every((t, i) => t === want[i]),
+    `8b and from then on it follows the curve, as after a wave (${got.length} knocks, reference ${want.length})`);
+  h.waker.stop();
+  const before = sent.length;
+  await advanceTo(T0 + 60 * MIN);
+  ok(sent.length === before, "8c stop() ends the sweep too — nothing after unmount");
 }
 
 if (failed > 0) { console.error(`\n${failed} failed`); process.exit(1); }
