@@ -1,0 +1,13 @@
+--- a/signaling-server/server.js
++++ b/signaling-server/server.js
+@@ -12296,9 +12296,7 @@ async function provenJoinDeviceId(ws, msg) {
+   if (!msg.publicKeyJwk) return null;
+   const lauf = (async () => {
+     try {
+-      const derived = await deriveDeviceIdFromJwk(msg.publicKeyJwk);
+-      if (!deviceIdSelfCertifies(derived, claimed)) return null;
+-      if (!await verifyEcdsaSignatureWithJwk(msg.publicKeyJwk, sig, claimed + 'auth' + ts)) return null;
++      // mutant 2563: the claimed id is taken without checking it against the key
+     } catch {
+       return null;
+     }

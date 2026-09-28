@@ -1,0 +1,11 @@
+--- a/src/app/lib/chats.ts
++++ b/src/app/lib/chats.ts
+@@ -688,7 +688,7 @@ export function saveHistory(
+   // Nicht einmal die jüngste Nachricht allein passt. Nichts mehr zu kürzen,
+   // also melden: hier geht gerade eine Nachricht verloren.
+   noteChatStorageUnsaved(roomId);
+-  return historyWrite(roomId, 'unsaved', []);
++  return historyWrite(roomId, 'unsaved', capped); // mutant 2563: the store claims the unsaved write
+ }
+ 
+ /** Löscht den Verlauf eines Rooms (Chatverlauf löschen) */

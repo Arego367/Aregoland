@@ -1134,7 +1134,9 @@ jobs:
   # of the gate's 51. Same tested state, same build lock, same result file; the
   # probe stays last, because CC reads a state once its probe file stands. Runs
   # whether the deploy went or not — the results are evidence either way — and
-  # never turns the run red.
+  # never turns the run red. Dropped before it starts when a newer state already
+  # superseded it (2563bk: it held the one runner ~20 min in front of the next
+  # push's gate), within a 6-h bound — scripts/gate-after-delivery.sh.
   gate-after-delivery:
     needs: [core-flows-gate, deploy]
     if: always() && needs.core-flows-gate.result == 'success' && needs.core-flows-gate.outputs.stand != ''
@@ -1208,11 +1210,9 @@ jobs:
           cd /root/Aregoland || exit 0
           timeout 300 git fetch origin main || true
           timeout 300 git reset --hard "$STAND" || { echo "[after-delivery] $STAND not reachable — nothing run."; exit 0; }
-          ERG_ORDNER=/root/.aregoland-gate-results
-          ERG="$ERG_ORDNER/$STAND.jsonl"
-          [ -f "$ERG" ] || { echo "[after-delivery] no result file for $STAND — nothing run."; exit 0; }
-          GATE_ERGEBNIS_DATEI="$ERG" timeout -k 60s 2400s bash scripts/gate-phase2-after.sh "$ERG_ORDNER/$STAND.phase2-nachher" || true
-          timeout -k 30s 1200s bash scripts/gate-mutant-probe.sh "$ERG" || true
+          # 2563bk: dropped when superseded (a newer state is queued), unless no
+          # job has run for 6 h — scripts/gate-after-delivery.sh decides and says why.
+          bash scripts/gate-after-delivery.sh "$STAND" || true
           exit 0
           NACHHER
 

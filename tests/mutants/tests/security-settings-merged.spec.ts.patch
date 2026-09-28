@@ -1,0 +1,11 @@
+--- a/src/app/auth/device-key-protection.ts
++++ b/src/app/auth/device-key-protection.ts
+@@ -40,7 +40,7 @@ export function deviceKeyProtection(
+   if (!identity) return null;
+   if (identity.keyType === "android-keystore") {
+     const level = identity.hardwareSecurityLevel;
+-    if (level !== "strongbox" && level !== "tee") return "keystore-unconfirmed";
++    if (level === "unknown") return "keystore-unconfirmed"; // mutant 2563: SOFTWARE counts as chip
+     if (identity.hardwareUnlockRequired === true) return "chip-unlock";
+     if (identity.hardwareUnlockRequired === false) return "chip-locked";
+     return "chip";

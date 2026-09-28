@@ -1384,6 +1384,13 @@ node tests/gate-selection-selftest.mjs || phase0_rot $? $LINENO
 # the warn specs in the gate. New in 2563, so it warns until CC promotes it.
 bash tests/gate-phase2-split-selftest.sh || phase0_rot $? $LINENO
 
+# THE AFTER-DELIVERY JOB IS DROPPED WHEN SUPERSEDED (2563bk): a newer state is
+# queued, and the last job that ran is younger than the bound (6 h). The
+# self-test drives scripts/gate-after-delivery.sh on a throwaway git tree whose
+# origin/main moves. Mutant: the bound check dropped. New in 2563, so it warns
+# until CC promotes it.
+bash tests/gate-after-delivery-selftest.sh || phase0_rot $? $LINENO
+
 if [ "$GATE_NUR_PHASE0" = 1 ]; then
   # The bolt does not judge here: the static runs of phases 1, 1b and 1c join
   # its verdict below, after the lists they stand in are read (2457d). The EXIT

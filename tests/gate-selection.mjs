@@ -327,6 +327,48 @@ function firstArgument(code, inStr, arg) {
   return arg
 }
 
+/** The names in a stretch of code that must be given a value: not inside a string, not a
+ *  property after `.`, not a path helper. */
+function namesIn(code, inStr, from, text, afterDir = false) {
+  return [...text.matchAll(/[A-Za-z_$][\w$]*/g)]
+    .filter(w => !inStr[from + w.index] && !HELPERS.has(w[0]) && !/\.\s*$/.test(text.slice(0, w.index)))
+    .filter(w => !(afterDir && behindSpelledDir(code, inStr, from + w.index)))
+    .map(w => w[0])
+}
+
+/** `../src/${rel}`: the name stands in a template hole right behind spelled text, so the
+ *  literal's folder bounds it (literalPaths guards `src/` whole). `${R}/src/x` is not. */
+function behindSpelledDir(code, inStr, at) {
+  const hole = code.lastIndexOf('${', at)
+  if (hole < 0 || /[^\s\w$.]/.test(code.slice(hole + 2, at))) return false
+  let i = hole - 1
+  while (i >= 0 && inStr[i]) i -= 1
+  return code[hole - 1] === '/' && spellsSomething(code, inStr, i + 1, hole)
+}
+
+/** Where `w` is given its value in this file (`const w = …`, `for (const w of …)`): the
+ *  stretch of its value, or null when the file does not declare it (an import, a parameter). */
+function declaration(code, inStr, w) {
+  const decl = new RegExp(`(?:\\b(?:const|let|var)\\s+${w.replace(/\$/g, '\\$')}\\s*=|\\bfor\\s*\\(\\s*(?:const|let|var)\\s+${w.replace(/\$/g, '\\$')}\\s+of\\b)`, 'g')
+  const d = [...code.matchAll(decl)].find(x => !inStr[x.index])
+  if (!d) return null
+  const rest = code.slice(d.index + d[0].length)
+  const end = d[0].startsWith('for') ? callArgument(code, inStr, d.index + d[0].indexOf('(')).text.length : Math.min(...[rest.indexOf(';'), rest.indexOf('\n')].filter(x => x >= 0), rest.length)
+  const from = d.index + d[0].length
+  return { from, to: from + end }
+}
+
+/** A declaration whose value spells something, or is built only from names this file
+ *  declares the same way (followed `depth` deep): the value is decided here. */
+function declaredHere(code, inStr, d, depth) {
+  if (spellsSomething(code, inStr, d.from, d.to)) return true
+  if (depth === 0) return false
+  return namesIn(code, inStr, d.from, code.slice(d.from, d.to)).every(n => {
+    const e = declaration(code, inStr, n)
+    return e && declaredHere(code, inStr, e, depth - 1)
+  })
+}
+
 /** Does this stretch of the file spell something inside a string (a letter, a digit)? */
 function spellsSomething(code, inStr, from, to) {
   for (let i = from; i < to; i++) if (inStr[i] && NAMES_SOMETHING.test(code[i])) return true
@@ -345,19 +387,20 @@ export function unnamedRead(code, inStr) {
     if (inStr[m.index]) continue
     const open = m.index + m[0].lastIndexOf('(')
     const arg = firstArgument(code, inStr, callArgument(code, inStr, open))
-    if (spellsSomething(code, inStr, arg.from, arg.from + arg.text.length)) continue
-    const words = [...arg.text.matchAll(/[A-Za-z_$][\w$]*/g)]
-      .filter(w => !inStr[arg.from + w.index] && !HELPERS.has(w[0]))
-      .map(w => w[0])
-    if (words.length === 0) return arg.text.trim().slice(0, 60) || '(empty)'
+    // 2563bj — spelled text around a name does not bind the name: `${R}/public/x.html`
+    // with R imported reads wherever R points. With text spelled, each name must be
+    // declared in this file (a local root such as `const ROOT = resolve(__dirname, '..')`
+    // counts, followed back); with none spelled, its declaration must spell the path.
+    const spelled = spellsSomething(code, inStr, arg.from, arg.from + arg.text.length)
+    const words = namesIn(code, inStr, arg.from, arg.text, spelled)
+    if (words.length === 0) {
+      if (spelled) continue
+      return arg.text.trim().slice(0, 60) || '(empty)'
+    }
     for (const w of new Set(words)) {
-      const decl = new RegExp(`(?:\\b(?:const|let|var)\\s+${w}\\s*=|\\bfor\\s*\\(\\s*(?:const|let|var)\\s+${w}\\s+of\\b)`, 'g')
-      const d = [...code.matchAll(decl)].find(x => !inStr[x.index])
+      const d = declaration(code, inStr, w)
       if (!d) return arg.text.trim().slice(0, 60)
-      const rest = code.slice(d.index + d[0].length)
-      const end = d[0].startsWith('for') ? callArgument(code, inStr, d.index + d[0].indexOf('(')).text.length : Math.min(...[rest.indexOf(';'), rest.indexOf('\n')].filter(x => x >= 0), rest.length)
-      const from = d.index + d[0].length
-      if (!spellsSomething(code, inStr, from, from + end)) return arg.text.trim().slice(0, 60)
+      if (spelled ? !declaredHere(code, inStr, d, 3) : !spellsSomething(code, inStr, d.from, d.to)) return arg.text.trim().slice(0, 60)
     }
   }
   return null

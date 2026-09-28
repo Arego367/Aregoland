@@ -63,6 +63,12 @@ const RUNS = {
   // 2563bc — the same pieces with an encoding and with an options object: only the path counts.
   'tests/pieces-utf8.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync('src/keep.json', 'utf8')\nreadFileSync(`${D}/${F}`, 'utf8')\n"],
   'tests/pieces-opts.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync('src/keep.json', { encoding: 'utf8' })\nreadFileSync(`${D}/${F}`, { encoding: 'utf8' })\n"],
+  // 2563bj — a path only partly spelled: an imported root in front of named text, and a
+  // conditional whose other branch is put together from imported pieces.
+  'tests/rootprefix.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { R } from './zz-root.mjs'\nreadFileSync('src/keep.json', 'utf8')\nreadFileSync(`${R}/src/listed.json`, 'utf8')\n"],
+  'tests/conditional.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nimport { D, F } from './zz-pieces.mjs'\nreadFileSync(process.env.X ? 'src/keep.json' : `${D}/${F}`, 'utf8')\n"],
+  // …but a hole behind a spelled folder stays bounded by that folder, even when the root before it is a local one.
+  'tests/dirhole.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nexport const read = rel => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8')\n"],
   'tests/localname.smoke.mjs': ['warn', "import { readFileSync } from 'node:fs'\nconst P = new URL('../src/local.json', import.meta.url)\nreadFileSync(P)\n"],
   'tests/gen.smoke.mjs': ['warn', "import { list } from '../src/gen.generated.ts'\nconsole.log(list)\n"],
 }
@@ -82,6 +88,7 @@ function base() {
   put('tests/zzdata/list.json', '["src/listed.json", "src/keep.json"]\n')
   put('src/listed.json', '{}\n')
   put('src/local.json', '{}\n')
+  put('tests/zz-root.mjs', "import path from 'node:path'\nexport const R = path.resolve(import.meta.dirname, '..')\n")
   put('tests/zz-pieces.mjs', "export const D = 'sr' + 'c'\nexport const F = ['lis', 'ted.json'].join('')\n")
   put('tests/zz-helper.mjs', "import { readFileSync } from 'node:fs'\nexport const read = rel => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')\n")
   put('src/other.ts', 'export const other = 1\n')
@@ -140,7 +147,7 @@ function candidate(b, name, change, { loose = false, baseArg = b } = {}) {
   return { run, skip, note }
 }
 
-const ALWAYS = ['tests/pieces-utf8.smoke.mjs', 'tests/pieces-opts.smoke.mjs', 'tests/pieces.smoke.mjs', 'tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
+const ALWAYS = ['tests/rootprefix.smoke.mjs', 'tests/conditional.smoke.mjs', 'tests/pieces-utf8.smoke.mjs', 'tests/pieces-opts.smoke.mjs', 'tests/pieces.smoke.mjs', 'tests/helper.smoke.mjs', 'tests/rootwalk.smoke.mjs', 'tests/rootjoin.smoke.mjs', 'tests/blk.smoke.mjs', 'tests/comp.smoke.mjs', 'tests/proc.smoke.mjs', 'tests/walk.smoke.mjs', 'tests/ts.smoke.mjs']
 
 try {
   const b = base()
@@ -197,6 +204,10 @@ try {
 
   r = candidate(b, 'local-name', () => put('src/local.json', '{"x":1}\n'))
   check('a read of a local name given a named path → guarded, runs when it changes', r.run.has('tests/localname.smoke.mjs'))
+
+  check('a hole behind a spelled folder → bounded by the folder, runs when a file in it changes (2563bj)', r.run.has('tests/dirhole.smoke.mjs'))
+  r = candidate(b, 'outside-folder', () => put('docs/zz.md', 'x\n'))
+  check('a hole behind a spelled folder → skipped when nothing in the folder changed (2563bj)', r.skip.has('tests/dirhole.smoke.mjs'), [...r.run].join(' '))
 
   r = candidate(b, 'unrelated', () => put('src/other.ts', 'export const other = 2\n'))
   check('a change nobody guards skips every bounded warn run', ['tests/imp.smoke.mjs', 'tests/read.smoke.mjs', 'tests/js.smoke.mjs', 'tests/cmt.smoke.mjs', 'tests/new.smoke.mjs', 'tests/dir.smoke.mjs', 'tests/gen.smoke.mjs', 'tests/datalist.smoke.mjs', 'tests/localname.smoke.mjs'].every(x => r.skip.has(x)), [...r.run].join(' '))

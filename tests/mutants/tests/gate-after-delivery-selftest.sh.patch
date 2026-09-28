@@ -1,0 +1,11 @@
+--- a/scripts/gate-after-delivery.sh
++++ b/scripts/gate-after-delivery.sh
+@@ -51,7 +51,7 @@
+ jung=0
+ [ -n "$(find "$STEMPEL" -mmin "-$BOUND_MIN" 2>/dev/null)" ] && jung=1
+ 
+-if [ "$ueberholt" = 1 ] && [ "$jung" = 1 ]; then
++if [ "$ueberholt" = 1 ]; then
+   printf '{"lauf":"(after-delivery)","phase":"2-after","ausgelassen":true,"ersetzt":"%s"}\n' "$neuer" >> "$ERG"
+   : >> "$ERG_ORDNER/$STAND.mutants.jsonl"
+   echo "[after-delivery] dropped: $STAND is superseded by $neuer, whose job runs the same warn specs; the last job that ran is younger than $BOUND_MIN min. Noted in the result file."
