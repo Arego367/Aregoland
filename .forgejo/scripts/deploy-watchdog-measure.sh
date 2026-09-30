@@ -34,7 +34,7 @@ for ziel in app dev; do
   # Messung bleibt wie die ganze Datei rein lesend.
   case "$ziel" in
     app) log="signaling-server/data/known-commits-prod.log" ;;
-    *)   log="signaling-server/data/known-commits-$ziel.log" ;;
+    *)   log="/srv/aregoland-dev/signaling-data/known-commits-$ziel.log" ;;  # 2650p: dev's own data
   esac
   vorher="$(grep -E '^[0-9a-f]{40}$' "$log" 2>/dev/null | sed -n 2p || true)"
   echo "frontend-vorher $ziel ${vorher:-unknown}"

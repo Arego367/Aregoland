@@ -10,8 +10,16 @@ Restart=always
 RestartSec=5
 
 # Image wird vom restart-signaling.sh gebaut (beide Container nutzen dasselbe Image,
-# nur der Port unterscheidet sich). Volume teilt die SQLite-Datei mit signaling-prod —
-# WAL-Mode regelt Concurrency.
+# nur der Port unterscheidet sich).
+#
+# EIGENE DATEN, EIGENE GEHEIMNISSE (2650p): dev teilt NICHTS mehr mit live. Bis
+# 30.09.2026 band dev dasselbe Daten-Volume und dieselbe .env wie live — also die
+# echte Nutzer-Datenbank, den Admin-Zugang, den Gruender-Schluessel, S3 und das
+# Google-Konto. dev laeuft jeden Kandidaten (auch Techs), darum jetzt:
+#   * /srv/aregoland-dev/signaling-data — eigene, anfangs leere Datenbank
+#   * /srv/aregoland-dev/signaling.env  — nur, was dev braucht (kein Gruender-
+#     Schluessel, kein S3, kein FCM, eigener Admin-Zugang; gelegt in 2650af)
+# Ohne FCM-Konto im Daten-Ordner weckt dev keine Android-Geraete (Push aus).
 
 # Grenzen (1478e) — die Haelfte von prod. Begruendung und Aufteilung stehen
 # vollstaendig in aregoland-signaling.service; hier nur der Unterschied: dev ist
@@ -22,8 +30,8 @@ ExecStart=/usr/bin/docker run \
     --rm \
     --name aregoland-signaling-dev \
     -p 127.0.0.1:3002:3001 \
-    -v /root/Aregoland/signaling-server/data:/home/node/app/data \
-    --env-file /root/Aregoland/signaling-server/.env \
+    -v /srv/aregoland-dev/signaling-data:/home/node/app/data \
+    --env-file /srv/aregoland-dev/signaling.env \
     -e INSTANCE_ID=dev \
     --memory=1g \
     --cpus=1.0 \

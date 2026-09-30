@@ -341,6 +341,15 @@ auslieferung_signiert_oder_halt() {
   exit "$AUSGANG_OTA_UNSIGNIERT"
 }
 
+# 2650p: where each channel's signaling container reads its version files. dev
+# has its own data folder since the split; live keeps the checkout's volume.
+signaling_daten() {
+  case "$1" in
+    dev) echo "${AREGOLAND_DEV_SIGNALING_DATA:-/srv/aregoland-dev/signaling-data}" ;;
+    *)   echo "$SCRIPT_DIR/signaling-server/data" ;;
+  esac
+}
+
 # Ausliefern: uebertragenes Buendel einschwenken und das Signaling-Volume
 # nachziehen. Laeuft auf dem APP-Server — dort liegt das Volume, dort schaut
 # nginx hin. Baut nichts.
@@ -354,7 +363,8 @@ publish_target() {
     dev) signaling_id="dev"  ;;
     *)   signaling_id="$suffix" ;;
   esac
-  local signaling_data="$SCRIPT_DIR/signaling-server/data"
+  local signaling_data
+  signaling_data="$(signaling_daten "$suffix")"
   local signaling_manifest="$signaling_data/version-$signaling_id.json"
 
   # Liegt ein uebertragenes Buendel bereit, atomar einschwenken — gleiche

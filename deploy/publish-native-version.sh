@@ -65,8 +65,14 @@ PUBLISHED="$(jq -r '.publishedAt // empty' <<<"${PAYLOAD}" 2>/dev/null || true)"
 log "setze nativeLatest=${VC} (${VNAME}, veröffentlicht ${PUBLISHED}) in ${DATA_DIR}"
 
 # ── Schreiben: beide Channels, atomar, Hart-Stichtag bleibt stehen ───────────
+# 2650p: dev has its own data folder on the app server since the split — its
+# file goes there. Where that folder does not exist (the build server's local
+# hand-over, android-release.sh) both stay in DATA_DIR as before.
+DEV_DATA_DIR="${AREGOLAND_DEV_SIGNALING_DATA:-/srv/aregoland-dev/signaling-data}"
+[[ -d "${DEV_DATA_DIR}" ]] || DEV_DATA_DIR="${DATA_DIR}"
 for id in prod dev; do
-  f="${DATA_DIR}/native-version-${id}.json"
+  ziel_dir="${DATA_DIR}"; [[ "${id}" == dev ]] && ziel_dir="${DEV_DATA_DIR}"
+  f="${ziel_dir}/native-version-${id}.json"
   old_vc="$(jq -r '.nativeLatest // empty' "${f}" 2>/dev/null || true)"
 
   # Nur vorwärts. Ein Re-Run eines ALTEN Tags (oder zwei Releases, die sich
@@ -84,7 +90,7 @@ for id in prod dev; do
 
   # Temp-Datei im ZIEL-Verzeichnis: mv wird damit ein atomarer rename (der
   # Signaling-Container liest die Datei pro /version-Request frisch).
-  tmp="$(mktemp "${DATA_DIR}/.native-version.XXXXXX")"
+  tmp="$(mktemp "${ziel_dir}/.native-version.XXXXXX")"
   jq -n --argjson vc "${VC}" --arg vname "${VNAME}" --arg now "${PUBLISHED}" --arg keep "${keep}" \
     '{nativeLatest:$vc, versionName:$vname, publishedAt:$now}
      + (if $keep == "" then {} else {nativeHardRequiredAfter:$keep} end)' > "${tmp}"
