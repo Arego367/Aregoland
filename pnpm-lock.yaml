@@ -8,6 +8,8 @@ overrides:
   vite: 6.3.5
   protobufjs: ^7.6.5
 
+packageExtensionsChecksum: sha256-mFiHztB4MF2LUK751jdkj5VSCKLOPYTrbToIxSETe7c=
+
 importers:
 
   .:
@@ -3945,6 +3947,7 @@ snapshots:
 
   '@privacyresearch/libsignal-protocol-protobuf-ts@0.0.9':
     dependencies:
+      protobufjs: 7.6.6
       ts-proto: 1.181.2
 
   '@privacyresearch/libsignal-protocol-typescript@0.0.16':

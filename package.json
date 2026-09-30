@@ -183,6 +183,13 @@
       "vite": "6.3.5",
       "protobufjs": "^7.6.5"
     },
+    "packageExtensions": {
+      "@privacyresearch/libsignal-protocol-protobuf-ts@0.0.9": {
+        "dependencies": {
+          "protobufjs": "^7.6.5"
+        }
+      }
+    },
     "onlyBuiltDependencies": [
       "@tailwindcss/oxide",
       "esbuild"
