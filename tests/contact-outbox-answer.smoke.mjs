@@ -17,7 +17,7 @@
 //   W4  Kopplung und Anfrage schließen, wenn das Ziel im Paar-Raum sitzt — eine
 //       Empfehlung dagegen NEU senden (dass es mich als Kontakt hat, heißt
 //       nicht, dass die Empfehlung ankam).
-//   W5  nach 30 Tagen ohne Abschluss enden — mit Ereignis für den Hinweis,
+//   W5  nach 7 Tagen ohne Abschluss enden — mit Ereignis für den Hinweis,
 //       nicht still (P14, P16). Ein junger Auftrag bleibt.
 //   W6  den Weckruf höchstens einmal am Tag je Auftrag schicken (ohne Auskunft
 //       weiß der Absender nicht, ob das Ziel da ist). Gemessen am Auftrag

@@ -137,7 +137,7 @@ function openFamily() {
 }
 
 /**
- * 1588: Satzanfang eines Hinweises AN DAS KIND — „Papa hat …" statt „Dein
+ * 1588: Wer in einem Hinweis AN DAS KIND steht — „Papa hat …" statt „Dein
  * Verwalter hat …".
  *
  * Aras' Anlass: „das es dort Verwalter steht, kling wie ein Sklavenhändler. Das
@@ -151,13 +151,17 @@ function openFamily() {
  * stattdessen `null`.
  *
  * Ohne Namen ein freundlicher Einschub ohne Rollenwort, der auch für Schule und
- * Verein trägt — nicht nur für die Familie. Das Komma gehört zum Einschub und
- * fehlt darum beim Namen; das „hat" steckt mit drin, damit an der Aufrufstelle
- * nur noch der Rest des Satzes steht.
+ * Verein trägt — nicht nur für die Familie (`guardianNotice.someone`). Das Komma
+ * gehört zum Einschub und fehlt darum beim Namen.
+ *
+ * 2708: Geliefert wird nur noch das SUBJEKT (`who`); der ganze Satz steht als
+ * ein Text in `guardianNotice.*` und nimmt es als `{{who}}` auf. Vorher setzte
+ * die Aufrufstelle „<Name> hat" und ein festes deutsches Satz-Ende zusammen —
+ * so liess sich keiner der Sätze übersetzen.
  */
-function guardianDid(setterId?: unknown, guardians: string[] = getVerwalter()): string {
+function guardianWho(setterId?: unknown, guardians: string[] = getVerwalter()): string {
   const name = guardianName(typeof setterId === 'string' && setterId ? setterId : null, guardians);
-  return name ? `${name} hat` : 'Jemand, der auf dich aufpasst, hat';
+  return name ?? i18n.t('guardianNotice.someone');
 }
 
 export interface ChildActionsContext {
@@ -754,7 +758,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 1588: Den Namen VOR `removeVerwalter` holen. Danach steht der Mensch
       // nicht mehr in `getVerwalter()`, und der dritte Anlauf von `guardianName`
       // („es gibt nur einen — dann war er es") liefe ins Leere.
-      const wer = guardianDid(msg.parent_id);
+      const wer = guardianWho(msg.parent_id);
       removeVerwalter(msg.parent_id);
       // 1353j: Die wartenden Bitten werden hier BEWUSST NICHT geräumt, obwohl der
       // Server sie nach einem Lösen abweist (`link_request_spent`). `child_unlinked`
@@ -791,7 +795,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         clearUnreadableGuardianSettings();
       }
       window.dispatchEvent(new CustomEvent('aregoland-family-refresh'));
-      showFlashToast(`${wer} die Verknüpfung gelöst.`, 'blue');
+      showFlashToast(i18n.t('guardianNotice.linkEnded', { who: wer }), 'blue');
     }
   };
 
@@ -846,7 +850,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       return;
     }
     showFlashToast(
-      `${guardianDid()} die Aktion ${msg.approved ? 'erlaubt' : 'abgelehnt'}.`,
+      i18n.t(msg.approved ? 'guardianNotice.actionAllowed' : 'guardianNotice.actionDenied', { who: guardianWho() }),
       msg.approved ? 'green' : 'red',
     );
   };
@@ -1002,7 +1006,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       void sendGuardianDeliveryAck(identity, fromGuardian, childProfileDeliveryKey(msg.child_id));
     }
     if (stored && !superseded) {
-      showFlashToast(`${guardianDid(fromGuardian)} dein Profil aktualisiert.`, 'blue');
+      showFlashToast(i18n.t('guardianNotice.profileUpdated', { who: guardianWho(fromGuardian) }), 'blue');
     }
   };
 
@@ -1149,7 +1153,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // nicht (nur Bescheid); ab FSK 12 läuft das Einfügen ohnehin nicht über
       // diesen Pfad, sondern über eine normale, vom Kind selbst entschiedene Anfrage.
       showFlashToast(
-        `${guardianDid(msg.parent_id)} ${name ?? 'einen Kontakt'} für dich hinzugefügt.`,
+        i18n.t('guardianNotice.contactAdded', { who: guardianWho(msg.parent_id), name: name ?? i18n.t('guardianNotice.aContact') }),
         'green',
         { durationMs: 6000 },
       );
@@ -1303,12 +1307,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
           // bei jedem Sync/jeder Re-Zustellung mit gleichem Wert (falscher
           // "Verwalter hat die FSK angepasst"-Toast, obwohl nichts geändert wurde).
           if (result.changed) {
-            // 1588: Satzanfang mit dem NAMEN des Verwalters, Satz-Ende aus der
-            // Kategorie — `childSettingToastText` liefert seit 1588 nur noch
-            // dieses Ende. `guardianId` steht hier ohnehin schon (zwei Zeilen
+            // 1588: Satz mit dem NAMEN des Verwalters, je Kategorie ein Text
+            // (`childSettingToastText`, seit 2708 der ganze Satz aus
+            // `guardianNotice.setting.*`). `guardianId` steht hier ohnehin schon (zwei Zeilen
             // darüber quittieren wir damit), die Kaskade findet den Namen hier
             // also zuverlässiger als bei den Hinweisen ohne Absender-Kennung.
-            showFlashToast(`${guardianDid(guardianId)} ${childSettingToastText(kategorie)}`, 'blue');
+            showFlashToast(childSettingToastText(kategorie, guardianWho(guardianId)), 'blue');
           }
         });
     }
@@ -1893,7 +1897,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 483h: Empfang dem Verwalter quittieren (signiert) → gehaltene Zustellung
       // fällt weg. Kein Server-Puffer mehr.
       void sendGuardianDeliveryAck(identity, parentId, calendarDeliveryKey(spaceId));
-      showFlashToast(`${guardianDid(parentId)} den Kalender freigegeben.`, 'green', { durationMs: 5000 });
+      showFlashToast(i18n.t('guardianNotice.calendarShared', { who: guardianWho(parentId) }), 'green', { durationMs: 5000 });
     } else {
       logGuardianAnswerIn(SORTE, 'applied');
       logGuardianAnswerIn(SORTE, 'not_acked');
@@ -1999,7 +2003,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     } else {
       logGuardianAnswerIn(SORTE, 'not_acked');
     }
-    showFlashToast(`${guardianDid(parentId)} zugestimmt — deine Anfrage ist beim Haus.`, 'green', { durationMs: 5000 });
+    showFlashToast(i18n.t('guardianNotice.joinRequestApproved', { who: guardianWho(parentId) }), 'green', { durationMs: 5000 });
   };
 
   /**
@@ -2089,7 +2093,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       if (applied) {
         logGuardianAnswerIn(SORTE, 'applied');
         setChatListVersion((v) => v + 1);
-        showFlashToast(`${guardianDid(parentId)} zugestimmt — du bist jetzt in der Gruppe „${applied.name}".`, 'green', { durationMs: 5000 });
+        showFlashToast(i18n.t('guardianNotice.groupJoined', { who: guardianWho(parentId), group: applied.name }), 'green', { durationMs: 5000 });
       } else {
         // The invitation was held but produced no group. Until 2170 nothing at
         // all was shown for it — and a person who reports „nothing happens" is
@@ -2207,7 +2211,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       window.dispatchEvent(new CustomEvent(GROUP_CREATED_BY_APPROVAL_EVENT, { detail: { groupId: meta.id } }));
       setChatListVersion((v) => v + 1);
       logGuardianAnswerIn(SORTE, 'applied');
-      showFlashToast(`${guardianDid(parentId)} zugestimmt — die Gruppe „${meta.name}" ist angelegt.`, 'green', { durationMs: 5000 });
+      showFlashToast(i18n.t('guardianNotice.groupCreated', { who: guardianWho(parentId), group: meta.name }), 'green', { durationMs: 5000 });
     } else {
       logGuardianAnswerIn(SORTE, 'no_held_invitation');
     }

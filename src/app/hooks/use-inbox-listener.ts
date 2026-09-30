@@ -628,13 +628,13 @@ export function useInboxListener(args: InboxListenerArgs) {
       // beim Antippen nichts).
       const reqName = resolveContactRequestName({ deviceId: p.deviceId, displayName });
       setToast({
-        text: `${reqName} möchte sich mit dir verbinden`,
+        text: i18n.t('contactRequest.incomingToast', { name: reqName }),
         type: 'info',
         onClick: () => openContactRequest(p.deviceId),
       });
       if (readNotifSettings().push) {
-        postAppNotification('Kontakt-Anfrage', {
-          body: `${reqName} möchte sich mit dir verbinden`,
+        postAppNotification(i18n.t('contactRequest.notificationTitle'), {
+          body: i18n.t('contactRequest.incomingToast', { name: reqName }),
           icon: '/favicon.ico',
           tag: `aregoland-contact-request-${p.deviceId}`,
         }, { screen: 'contacts' });
@@ -3768,10 +3768,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             setContactsVersion((v) => v + 1);
             setChatListVersion((v) => v + 1);
 
-            setToast({ text: `${fromDisplayName} empfiehlt dir ${recName}`, type: 'info' });
+            setToast({ text: i18n.t('contactShare.incomingToast', { from: fromDisplayName, name: recName }), type: 'info' });
             if (readNotifSettings().push) {
-              postAppNotification('Kontakt-Empfehlung', {
-                body: `${fromDisplayName} empfiehlt dir ${recName}`,
+              postAppNotification(i18n.t('contactShare.notificationTitle'), {
+                body: i18n.t('contactShare.incomingToast', { from: fromDisplayName, name: recName }),
                 icon: '/favicon.ico',
                 tag: `aregoland-contact-share-${recId}`,
               }, { screen: 'contacts' });

@@ -29,7 +29,7 @@
  * Paar-Raum, Familie, eigenes Konto) — sonst `null`, dieselbe Antwort für
  * online, offline und unbekannt. Ein Auftrag ohne Auskunft bleibt liegen, bis
  * das ZIEL ihn abschließt (`onPairingAnswered`, `onPairPeerPresent`), und
- * endet sonst nach 30 Tagen mit Hinweis (`expireContactOutbox`).
+ * endet sonst nach 7 Tagen mit Hinweis (`noteEndedContactOutbox`).
  */
 
 import type { ShareableName } from "@/app/lib/shareable-name";

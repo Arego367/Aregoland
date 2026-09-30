@@ -37,6 +37,10 @@ const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk, sign
   await import("../src/app/auth/crypto.ts");
 const { resolveDeviceLabels, suggestDeviceName, sanitizeDeviceProfile, deviceArtLabel, detectDeviceKind } =
   await import("../src/app/lib/device-profile.ts");
+// 2708: Die Wörter stehen in `deviceProfile.*` in de.json; der Test misst
+// deutschen Text (seit Card 0.30 wird die Sprache nachgeladen).
+const { default: i18n } = await import("../src/i18n/i18n.ts");
+await i18n.changeLanguage("de");
 const { markDeviceSeen, getDeviceLastSeen } =
   await import("../src/app/lib/device-last-seen.ts");
 const { handleIncomingDeviceRoster } = await import("../src/app/lib/device-roster-share.ts");

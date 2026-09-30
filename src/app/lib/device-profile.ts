@@ -18,6 +18,7 @@
  */
 
 import { getShellInfo, isNativeShell } from "@/app/lib/native/bridge";
+import i18n from "@/i18n/i18n";
 import { isTauri } from "@/app/lib/tauri-bridge";
 import { getShellVersion } from "@/app/lib/desktop-updater";
 import { appStateLabel } from "@/app/lib/app-state";
@@ -51,13 +52,15 @@ const MAX_VERSION_LEN = 40;
 
 const KIND_VALUES: readonly DeviceKind[] = ["android", "ios", "windows", "macos", "linux", "unknown"];
 
-const KIND_LABEL: Record<DeviceKind, string> = {
-  android: "Android-Handy",
-  ios: "iPhone/iPad",
-  windows: "Windows-PC",
-  macos: "Mac",
-  linux: "Linux-PC",
-  unknown: "Unbekanntes Gerät",
+/** 2708: Die Wörter stehen in `deviceProfile.kind.*`; ausgeschrieben, damit
+ *  die Sprach-Prüfläufe jeden Schlüssel finden. */
+const KIND_LABEL: Record<DeviceKind, () => string> = {
+  android: () => i18n.t("deviceProfile.kind.android"),
+  ios: () => i18n.t("deviceProfile.kind.ios"),
+  windows: () => i18n.t("deviceProfile.kind.windows"),
+  macos: () => i18n.t("deviceProfile.kind.macos"),
+  linux: () => i18n.t("deviceProfile.kind.linux"),
+  unknown: () => i18n.t("deviceProfile.kind.unknown"),
 };
 
 // ── Art dieses Geräts feststellen ────────────────────────────────────────────
@@ -120,7 +123,7 @@ function webAppVersion(): string {
 
 /** Art als Wort — „Android-Handy", „Windows-PC", … */
 export function deviceKindLabel(kind: DeviceKind | undefined): string {
-  return KIND_LABEL[kind ?? "unknown"];
+  return KIND_LABEL[kind ?? "unknown"]();
 }
 
 /**
@@ -132,8 +135,8 @@ export function deviceKindLabel(kind: DeviceKind | undefined): string {
 export function deviceArtLabel(profile: DeviceProfile | null | undefined): string | null {
   if (!profile?.kind) return null;
   const base = deviceKindLabel(profile.kind);
-  if (profile.shell === "app") return `${base} (App)`;
-  if (profile.shell === "browser") return `${base} (Browser)`;
+  if (profile.shell === "app") return i18n.t("deviceProfile.viaApp", { kind: base });
+  if (profile.shell === "browser") return i18n.t("deviceProfile.viaBrowser", { kind: base });
   return base;
 }
 
@@ -249,7 +252,7 @@ export function resolveDeviceLabels(
 
   ordered.forEach((entry, index) => {
     const own = (entry.profile?.name ?? "").trim();
-    const base = own || `Gerät ${index + 1}`;
+    const base = own || i18n.t("deviceProfile.numbered", { n: index + 1 });
     const key = base.toLowerCase();
     const seen = used.get(key) ?? 0;
     used.set(key, seen + 1);

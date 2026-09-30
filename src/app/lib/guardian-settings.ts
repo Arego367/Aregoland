@@ -7,7 +7,7 @@
 // das Kind quittiert. Der frühere Server-Offline-Puffer (`guardian_settings_sync`)
 // ist ENTFERNT (eiserne Regel). `applyGuardianSetting()` ist die EINE Stelle, die
 // die Übernahme auf dem Kind-Gerät erledigt — egal über welchen Zustellweg.
-import { setLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
+import i18n, { setLanguage, LANGUAGE_KEY } from "@/i18n/i18n";
 import { saveVisibleSpaceIds, loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { LANGUAGE_CODES } from "@/app/lib/languages";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
@@ -509,47 +509,50 @@ export async function applyGuardianSettingEncrypted(
 }
 
 /**
- * Kind-seitiger Bestätigungstext (einfache Sprache) je Kategorie — **nur das
- * Satz-ENDE**, ohne Satzanfang und ohne Punkt davor.
+ * Kind-seitiger Bestätigungstext (einfache Sprache) je Kategorie — der ganze
+ * Satz, mit `who` als Subjekt.
  *
- * 1588: Bis dahin stand hier der ganze Satz, und der begann zwölfmal mit „Dein
- * Verwalter hat …". Ein Kind kennt den Menschen, nicht sein Amt (Aras: „kling
- * wie ein Sklavenhändler"). Den Satzanfang setzt darum die Aufrufstelle in
- * `hooks/use-child-actions.ts` über `guardianDid(guardianId)` — sie kennt die
- * Kennung des Absenders und löst daraus den Namen auf: „Papa hat deine
- * App-Sprache geändert." Ohne bekannten Namen „Jemand, der auf dich aufpasst,
- * hat …". Das „hat" bringt `guardianDid` mit, hier fängt es nach dem Leerzeichen
- * an.
+ * 1588: Bis dahin begann er zwölfmal mit „Dein Verwalter hat …". Ein Kind kennt
+ * den Menschen, nicht sein Amt (Aras: „kling wie ein Sklavenhändler"). Wer den
+ * Satz trägt, löst darum die Aufrufstelle in `hooks/use-child-actions.ts` über
+ * `guardianWho(guardianId)` auf — sie kennt die Kennung des Absenders und
+ * daraus den Namen: „Papa hat deine App-Sprache geändert." Ohne bekannten Namen
+ * „Jemand, der auf dich aufpasst, hat …".
  *
- * Wer hier einen neuen Fall ergänzt, schreibt also KEINEN Satzanfang hin. Als
- * Beschriftung an einer gesperrten Einstellung bleibt das Rollenwort dagegen
- * stehen (`settings.guardianLock.*`) — das ist ein Etikett, kein Zuruf.
+ * 2708: Die Sätze stehen in `guardianNotice.setting.*` statt hier im Code —
+ * jeder als EIN Text mit `{{who}}`, nicht als Satz-Ende hinter einem
+ * angeklebten Anfang, damit eine Übersetzung die Wortstellung selbst wählt.
+ * Die Schlüssel stehen ausgeschrieben, damit die Sprach-Prüfläufe sie finden.
+ *
+ * Wer hier einen neuen Fall ergänzt, schreibt KEIN Rollenwort hinein. Als
+ * Beschriftung an einer gesperrten Einstellung bleibt es dagegen stehen
+ * (`settings.guardianLock.*`) — das ist ein Etikett, kein Zuruf.
  */
-export function childSettingToastText(kategorie: string): string {
+export function childSettingToastText(kategorie: string, who: string): string {
   switch (kategorie) {
     case "language":
-      return "deine App-Sprache geändert.";
+      return i18n.t("guardianNotice.setting.language", { who });
     case "start_screen":
-      return "deinen Start-Bildschirm geändert.";
+      return i18n.t("guardianNotice.setting.startScreen", { who });
     case "notifications":
-      return "deine Benachrichtigungen angepasst.";
+      return i18n.t("guardianNotice.setting.notifications", { who });
     case "quiet_hours":
-      return "deine Ruhezeiten angepasst.";
+      return i18n.t("guardianNotice.setting.quietHours", { who });
     case "visible_spaces":
-      return "deine sichtbaren Kalender angepasst.";
+      return i18n.t("guardianNotice.setting.visibleSpaces", { who });
     case "fsk":
-      return "deine Altersfreigabe (FSK) angepasst.";
+      return i18n.t("guardianNotice.setting.fsk", { who });
     case "room_likes":
-      return "die Gefällt-mir-Knöpfe im Haus angepasst.";
+      return i18n.t("guardianNotice.setting.roomLikes", { who });
     case "world":
-      return "die Welt für dich angepasst.";
+      return i18n.t("guardianNotice.setting.world", { who });
     case "calls":
-      return "das Anrufen für dich angepasst.";
+      return i18n.t("guardianNotice.setting.calls", { who });
     case "allow_links":
-      return "das Öffnen von Links für dich angepasst.";
+      return i18n.t("guardianNotice.setting.allowLinks", { who });
     case "space_search":
-      return "das Suchen nach Häusern für dich angepasst.";
+      return i18n.t("guardianNotice.setting.spaceSearch", { who });
     default:
-      return "eine Einstellung geändert.";
+      return i18n.t("guardianNotice.setting.other", { who });
   }
 }

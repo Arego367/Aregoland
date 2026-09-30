@@ -129,7 +129,7 @@ export const CONTACT_OUTBOX_WAKE_GAP_MS = 24 * 60 * 60 * 1000;
 export const CONTACT_OUTBOX_EXPIRED = 'aregoland-contact-outbox-expired';
 /** 1377f: Ereignis, wenn die Obergrenze der Warteschlange Aufträge verdrängt
  *  hat (detail: die verdrängten). Vorher fielen sie still heraus (Prüf-Helfer
- *  zu 1377f) — mit Aufträgen, die bis zu 30 Tagen liegen, ist das kein Randfall. */
+ *  zu 1377f) — mit Aufträgen, die sieben Tage versucht werden und danach liegen bleiben, ist das kein Randfall. */
 export const CONTACT_OUTBOX_DROPPED = 'aregoland-contact-outbox-dropped';
 /** Obergrenze der Warteschlange. */
 export const CONTACT_OUTBOX_MAX = 50;

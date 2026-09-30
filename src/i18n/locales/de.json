@@ -6402,14 +6402,16 @@
     "block": "Blockieren",
     "acceptedToast": "Du bist jetzt mit {{name}} verbunden",
     "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist",
-    "sentToast": "Kontaktanfrage gesendet"
+    "sentToast": "Kontaktanfrage gesendet",
+    "incomingToast": "{{name}} möchte sich mit dir verbinden",
+    "notificationTitle": "Kontakt-Anfrage"
   },
   "contactOutbox": {
     "title": "Kontakt jetzt zustellen?",
-    "expiredRequest": "Deine Kontakt-Anfrage an {{name}} ist nach 30 Tagen abgelaufen. Wenn du magst, frag noch einmal an.",
-    "expiredPairing": "Die Verbindung mit {{name}} ist nach 30 Tagen nicht zustande gekommen. Tauscht den Code bei Gelegenheit noch einmal aus.",
-    "expiredShare": "Deine Empfehlung an {{name}} ist nach 30 Tagen nicht angekommen und wurde verworfen.",
-    "expiredMany": "{{count}} deiner Kontakt-Anfragen und Empfehlungen sind nach 30 Tagen abgelaufen.",
+    "expiredRequest": "Deine Kontakt-Anfrage an {{name}} ist nach 7 Tagen abgelaufen. Wenn du magst, frag noch einmal an.",
+    "expiredPairing": "Die Verbindung mit {{name}} ist nach 7 Tagen nicht zustande gekommen. Tauscht den Code bei Gelegenheit noch einmal aus.",
+    "expiredShare": "Deine Empfehlung an {{name}} ist nach 7 Tagen nicht angekommen und wurde verworfen.",
+    "expiredMany": "{{count}} deiner Kontakt-Anfragen und Empfehlungen sind nach 7 Tagen abgelaufen.",
     "unnamed": "diese Person",
     "droppedMany": "{{count}} ältere Kontakt-Anfragen und Empfehlungen wurden verworfen, weil zu viele gleichzeitig offen waren."
   },
@@ -6419,7 +6421,49 @@
     "hint": "Wenn du anfragst, bekommt die Person eine Kontakt-Anfrage von dir und entscheidet, ob ihr euch verbindet. Niemand wird ohne Zustimmung verbunden.",
     "request": "Anfragen",
     "dismiss": "Verwerfen",
-    "noKeyToast": "Diese Empfehlung stammt aus einer älteren App-Version. Deine Anfrage kann erst raus, wenn {{from}} dir {{name}} noch einmal empfiehlt."
+    "noKeyToast": "Diese Empfehlung stammt aus einer älteren App-Version. Deine Anfrage kann erst raus, wenn {{from}} dir {{name}} noch einmal empfiehlt.",
+    "incomingToast": "{{from}} empfiehlt dir {{name}}",
+    "notificationTitle": "Kontakt-Empfehlung"
+  },
+  "guardianNotice": {
+    "someone": "Jemand, der auf dich aufpasst,",
+    "aContact": "einen Kontakt",
+    "contactAdded": "{{who}} hat {{name}} für dich hinzugefügt.",
+    "linkEnded": "{{who}} hat die Verknüpfung gelöst.",
+    "actionAllowed": "{{who}} hat die Aktion erlaubt.",
+    "actionDenied": "{{who}} hat die Aktion abgelehnt.",
+    "profileUpdated": "{{who}} hat dein Profil aktualisiert.",
+    "calendarShared": "{{who}} hat den Kalender freigegeben.",
+    "joinRequestApproved": "{{who}} hat zugestimmt — deine Anfrage ist beim Haus.",
+    "groupJoined": "{{who}} hat zugestimmt — du bist jetzt in der Gruppe „{{group}}\".",
+    "groupCreated": "{{who}} hat zugestimmt — die Gruppe „{{group}}\" ist angelegt.",
+    "setting": {
+      "language": "{{who}} hat deine App-Sprache geändert.",
+      "startScreen": "{{who}} hat deinen Start-Bildschirm geändert.",
+      "notifications": "{{who}} hat deine Benachrichtigungen angepasst.",
+      "quietHours": "{{who}} hat deine Ruhezeiten angepasst.",
+      "visibleSpaces": "{{who}} hat deine sichtbaren Kalender angepasst.",
+      "fsk": "{{who}} hat deine Altersfreigabe (FSK) angepasst.",
+      "roomLikes": "{{who}} hat die Gefällt-mir-Knöpfe im Haus angepasst.",
+      "world": "{{who}} hat die Welt für dich angepasst.",
+      "calls": "{{who}} hat das Anrufen für dich angepasst.",
+      "allowLinks": "{{who}} hat das Öffnen von Links für dich angepasst.",
+      "spaceSearch": "{{who}} hat das Suchen nach Häusern für dich angepasst.",
+      "other": "{{who}} hat eine Einstellung geändert."
+    }
+  },
+  "deviceProfile": {
+    "kind": {
+      "android": "Android-Handy",
+      "ios": "iPhone/iPad",
+      "windows": "Windows-PC",
+      "macos": "Mac",
+      "linux": "Linux-PC",
+      "unknown": "Unbekanntes Gerät"
+    },
+    "viaApp": "{{kind}} (App)",
+    "viaBrowser": "{{kind}} (Browser)",
+    "numbered": "Gerät {{n}}"
   },
   "shareConsent": {
     "title": "Mit dir geteilt",
