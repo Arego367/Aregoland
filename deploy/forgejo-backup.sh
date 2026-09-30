@@ -2,7 +2,7 @@
 # Nightly Forgejo backup on the build server.
 #
 # WHERE IT RUNS: build server, `/etc/cron.d/forgejo-backup`, 03:00, as root.
-# Installed as a COPY at `/home/aras/forgejo-backup.sh` — this file is the
+# Installed as a COPY at `/usr/local/sbin/forgejo-backup` (root-owned since 2650ai; before: `/home/aras/forgejo-backup.sh`) — this file is the
 # source, the copy is what cron calls (same way as `backup-annehmen.sh`). Whoever
 # changes this file installs it again; `diff` between the two is the check.
 #
@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-BACKUP_DIR="${FORGEJO_BACKUP_DIR:-/home/aras/forgejo-backups}"
+BACKUP_DIR="${FORGEJO_BACKUP_DIR:-/mnt/HC_Volume_106260231/forgejo-backups}"
 # Resolve the symlink right away (1212): the path above points to the volume at
 # /mnt/HC_Volume_106260231/forgejo-backups. `tar` and `du` follow a symlink by
 # themselves, `find` and `stat` do NOT — and the cleanup below refuses a path
@@ -32,7 +32,7 @@ case "$BACKUP_DIR" in
   /*) BACKUP_DIR="$(readlink -f -- "$BACKUP_DIR" || true)" ;;
   *)  BACKUP_DIR="" ;;
 esac
-FORGEJO_DATA="${FORGEJO_DATA_DIR:-/home/aras/forgejo/forgejo-data}"
+FORGEJO_DATA="${FORGEJO_DATA_DIR:-/srv/forgejo/forgejo-data}"
 TIMESTAMP=$(date +%Y-%m-%d_%H%M%S)
 BACKUP_FILE="${BACKUP_DIR}/forgejo-backup-${TIMESTAMP}.tar.gz"
 # Both lie in the backup folder under names CC's pull does not match, so a

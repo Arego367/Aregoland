@@ -71,7 +71,7 @@ SICHERN="${AREGOLAND_SICHERN:-$CHECKOUT/deploy/backup-secrets.sh}"
 # The installed copy of `deploy/forgejo-backup.sh` (what cron calls), 1368 —
 # a copy for the same reason as the inbox: no deploy updates it, so it is
 # compared against the checkout exactly like the inbox.
-FORGEJO_SICHERUNG="${AREGOLAND_FORGEJO_SICHERUNG:-/home/aras/forgejo-backup.sh}"
+FORGEJO_SICHERUNG="${AREGOLAND_FORGEJO_SICHERUNG:-/usr/local/sbin/forgejo-backup}"
 FORGEJO_SICHERUNG_QUELLE="${AREGOLAND_FORGEJO_SICHERUNG_QUELLE:-$CHECKOUT/deploy/forgejo-backup.sh}"
 FORGEJO_SICHERUNG_BESITZER="${AREGOLAND_FORGEJO_SICHERUNG_BESITZER:-root}"
 MELDER="${AREGOLAND_MELDER:-$CHECKOUT/.forgejo/scripts/report-failure.py}"

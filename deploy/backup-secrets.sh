@@ -335,7 +335,7 @@ paket_schnueren() {
   # secrets they encrypt. Their copy goes here, into the encrypted package —
   # without them a restored Forgejo does not start. Only the build server has
   # the folder; elsewhere this is skipped.
-  local fkeys="${AREGOLAND_FORGEJO_KEYS:-/home/aras/forgejo/keys}"
+  local fkeys="${AREGOLAND_FORGEJO_KEYS:-/srv/forgejo/keys}"
   if [ -d "$fkeys" ]; then
     mkdir -p "$ordner/forgejo-keys" || return 1
     for f in "$fkeys"/*; do
