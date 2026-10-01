@@ -164,10 +164,19 @@ interface AuditModule {
 /** Nur diese Faelle nach `caseIds()` fragen — eine Quelle, keine zweite Liste. */
 async function allCaseIds(page: Page, modul: string): Promise<string[]> {
   await page.goto('/');
-  return page.evaluate(async (pfad) => {
+  const ids = await page.evaluate(async (pfad) => {
     const m = (await import(pfad)) as MountModule;
     return m.caseIds();
   }, modul);
+  // Diese Seite gibt die App wieder frei (2729k). Seit 1902z laeuft je
+  // Browser-Profil EINE App (`claimAppInstance`, ein Web Lock): solange diese
+  // Seite auf `/` steht, haelt sie ihn, und jede frische Mess-Seite (`measure`)
+  // wartet auf „Hier verwenden" — ihr App-Rumpf laedt nie, mit ihm fehlen das
+  // Stylesheet und der Geraete-Tresor. Gemessen wurde dann ungestylter Text
+  // (h1 in 32 px, Schwarz auf dem dunklen Boot-Grund = 1,23:1 ueberall) und die
+  // Groessen des ungestylten Baums. Ein Lock faellt beim Verlassen der Seite.
+  await page.goto('about:blank');
+  return ids;
 }
 
 async function measure(
