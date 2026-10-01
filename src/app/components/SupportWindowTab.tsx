@@ -25,6 +25,7 @@ import { Check, Info, Send } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import Button from "./Button";
+import ContentLink from "./ContentLink";
 import InlineError from "./InlineError";
 import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
@@ -123,6 +124,13 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
                 <SettingsCard padding="sm" className="me-10">
                   <p className="text-xs font-semibold text-fg-muted mb-1">{t("help.supportWindowAgentName")}</p>
                   <p className="text-sm whitespace-pre-wrap break-words">{ticket.answer.text}</p>
+                  {/* 2729z — the how-to video of the answer's section, chosen by CC from
+                      the list, never by the model; through the one link block (0.1.43). */}
+                  {ticket.answer.video && (
+                    <ContentLink href={ticket.answer.video} className="mt-2 inline-block text-sm text-accent underline" blockedClassName="mt-2 inline-block text-sm text-fg-muted">
+                      {t("help.supportWindowVideo")}
+                    </ContentLink>
+                  )}
                 </SettingsCard>
               )}
             </div>

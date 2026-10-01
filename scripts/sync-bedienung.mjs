@@ -54,7 +54,11 @@ if (!srcDir) {
   process.exit(1)
 }
 
-const srcFiles = readdirSync(srcDir).filter((f) => f.endsWith('.md'))
+// 2729z — `Videos.md` is the support agent's list of how-to videos, not a
+// chapter: mirrored, it would stand in every manual as a raw list. The app
+// never needs it — an answer carries its one video URL.
+const NICHT_GESPIEGELT = new Set(['Videos.md'])
+const srcFiles = readdirSync(srcDir).filter((f) => f.endsWith('.md') && !NICHT_GESPIEGELT.has(f))
 let changed = 0
 let onlyInDst = 0
 

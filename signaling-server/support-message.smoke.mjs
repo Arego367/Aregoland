@@ -181,13 +181,30 @@ try {
     truthy(issue.body.includes(`\nTicket: ${firstTicket}\n`), 'the ticket line is missing in the issue');
   });
 
+  await check('images are not taken: image fields in the body never reach the issue (2729af)', async () => {
+    const before = received.length;
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk';
+    const r = await send(a, {
+      text: 'mit Bild',
+      image: png,
+      screenshots: [{ name: 'x.png', dataBase64: png }],
+      attachments: [{ name: 'y.png', dataBase64: png }],
+    }, '10.0.0.6');
+    eq(r.status, 200, 'status');
+    eq(received.length, before + 1, 'one issue');
+    const got = received.at(-1);
+    truthy(!got.raw.includes(png) && !got.raw.includes('x.png') && !got.raw.includes('y.png'), 'image data reached Forgejo');
+    truthy(JSON.parse(got.raw).body.startsWith('```text\nmit Bild\n```'), 'the text alone stands in the issue');
+  });
+
   await check('the daily ticket cap per AL-ID: the 4th is 429 ticket_daily_limit and makes no issue', async () => {
     const before = received.length; // 1 from above
-    for (let i = 0; i < 2; i++) eq((await send(a, { text: `n${i}` }, `10.0.1.${i}`)).status, 200, `message ${i + 2}`);
+    // two stand already (the first message and the one with images)
+    eq((await send(a, { text: 'n0' }, '10.0.1.0')).status, 200, 'message 3');
     const r = await send(a, { text: 'zu viel' }, '10.0.1.9');
     eq(r.status, 429, 'status');
     eq((await r.json()).error, 'ticket_daily_limit', 'error');
-    eq(received.length, before + 2, 'issues');
+    eq(received.length, before + 1, 'issues');
   });
 
   await check('a Forgejo failure → 502 and the slot comes back', async () => {

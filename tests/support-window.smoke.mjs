@@ -74,6 +74,22 @@ check('the confirmation is one fixed sentence without a placeholder', () => {
   const s = de.help.supportWindowConfirmation;
   if (!s || /\{\{/.test(s)) throw new Error(`not a fixed sentence: ${JSON.stringify(s)}`);
 });
+check('the window takes no images or files (2729af)', () => {
+  for (const zeichen of ['type="file"', "type='file'", 'accept=', 'capture', '<input', 'FileReader', 'getUserMedia']) {
+    if (window.includes(zeichen)) throw new Error(`the window contains ${zeichen}`);
+  }
+  const send = readFileSync(new URL('../src/app/lib/support-message.ts', import.meta.url), 'utf8');
+  const body = send.slice(send.indexOf('JSON.stringify({'), send.indexOf('}),', send.indexOf('JSON.stringify({')));
+  for (const feld of ['text', 'version', 'platform', 'locale']) if (!body.includes(feld)) throw new Error(`${feld} missing in the request`);
+  if (/image|screenshot|attachment|file|blob/i.test(body)) throw new Error(`the request carries more than text: ${body}`);
+});
+
+check('the answer\'s video goes only through the link block (0.1.43, 2729z)', () => {
+  if (!/import ContentLink from "\.\/ContentLink"/.test(window)) throw new Error('ContentLink not used');
+  if (/<a[\s>]/.test(window)) throw new Error('a bare <a> in the window');
+  if (typeof de.help?.supportWindowVideo !== 'string') throw new Error('help.supportWindowVideo missing');
+});
+
 check('the help menu opens the window', () => {
   const help = readFileSync(new URL('../src/app/components/HelpScreen.tsx', import.meta.url), 'utf8');
   if (!/import\("\.\/SupportWindowTab"\)/.test(help)) throw new Error('SupportWindowTab not loaded');
