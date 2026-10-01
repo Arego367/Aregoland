@@ -849,7 +849,7 @@ function EntryHitRow({ entry, query, t, onSelect }: { entry: MenschenEntry; quer
       tabIndex={0}
       onClick={() => onSelect?.(entry)}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect?.(entry); } }}
-      aria-label={t("menschen.openChat", { name: entry.name })}
+      aria-label={entry.contactRequest ? t("menschen.contactRequestOpen", { name: entry.name }) : entry.contactShare ? t("menschen.contactShareOpen", { name: entry.name }) : entry.pendingShare ? t("menschen.pendingShareOpen", { name: entry.name }) : entry.kind === "room" ? t("menschen.openSpace", { name: entry.name }) : t("menschen.openProfile", { name: entry.name })}
       className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface active:bg-surface cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
     >
       <div className="relative shrink-0">

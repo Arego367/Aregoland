@@ -6314,6 +6314,7 @@
     "addContactDisabled": "Neue Kontakte kann nur dein Verwalter für dich freischalten.",
     "openProfile": "Profil von {{name}} öffnen",
     "openChat": "Chat mit {{name}} öffnen",
+    "openSpace": "Haus {{name}} öffnen",
     "tabs": {
       "activity": "Aktivität",
       "unnamed": "Reiter"
