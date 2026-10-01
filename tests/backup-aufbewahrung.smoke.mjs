@@ -498,6 +498,19 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   const a = lauf("backup-secrets.sh", "sichern");
   ok(a.rc === 0 && /fertig: \d+ Dateien, 0 Fehler/.test(a.text), `gesunde Nacht: \`sichern\` endet 0 (Ausgang ${a.rc}: ${a.text.trim().split("\n").pop()})`);
   ok(/^stand dateien=\d+ fehler=0 datenbank=ja$/.test(zustand()), `gesunde Nacht: der Eingang hält den Zustand fest (${zustand()})`);
+  // and it really is in the package: decrypted with the test key, as a restore would
+  {
+    const cmsDatei = readdirSync(eingang).find((f) => f.endsWith(".cms"));
+    const auspack = path.join(z, "auspack");
+    rmSync(auspack, { recursive: true, force: true }); mkdirSync(auspack);
+    execFileSync("bash", ["-c", `openssl cms -decrypt -binary -inform DER -in "$1" -inkey "$2" | tar xz -C "$3"`, "x",
+      path.join(eingang, cmsDatei), path.join(z, "key.pem"), auspack]);
+    const p = path.join(auspack, "spaces.db");
+    const gut = existsSync(p) && (() => { const d = new Database(p, { readonly: true });
+      try { return d.prepare("SELECT count(*) FROM konten").pluck().get() === 1 && d.prepare("SELECT count(*) FROM user_directory").pluck().get() === 0; } finally { d.close(); } })();
+    ok(gut, "gesunde Nacht: entschlüsselt liegt spaces.db im Paket, mit ihren Konten und ohne die flüchtigen Zeilen");
+    rmSync(auspack, { recursive: true, force: true });
+  }
   const pa = lauf("backup-annehmen.sh", "pruefen");
   ok(pa.rc === 0 && /with the app database/.test(pa.text), `gesunde Nacht: \`pruefen\` grün (Ausgang ${pa.rc}: ${pa.text.trim()})`);
 
@@ -555,6 +568,86 @@ NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} ex
   for (const f of readdirSync(eingang)) { const t = Date.now() / 1000 - FRIST_S - 60; utimesSync(path.join(eingang, f), t, t); }
   lauf("backup-annehmen.sh", "aufraeumen");
   ok(readdirSync(eingang).length === 0, `der Zustand läuft mit seiner Lieferung aus (übrig: ${readdirSync(eingang).join(", ") || "nichts"})`);
+}
+
+// ── 10. The copy is made with the app's SQLite and reads what the app wrote (2728h) ──
+// The cause of 29.08: the host's sqlite3 3.45.1 could not parse the index
+// `idx_al_id_registry_canon` (the expression `alIdCanonSql`, 2704 characters)
+// — „parser stack overflow" on every command on the copy. Here the helper runs
+// against a database carrying exactly that index, built from the app's own
+// `alIdCanonSql`, live in WAL mode with a writer still open. Pinned: the copy
+// has the WAL rows and the index, the short-lived data is gone down to its
+// bytes, what must stay stays, the source is untouched, and a failure leaves
+// no copy and says sqlite's words.
+{
+  const { alIdCanonSql } = await import(path.join(root, "signaling-server/al-id-policy.js"));
+  const h = path.join(arbeit, "helfer");
+  mkdirSync(h, { recursive: true });
+  const quelle = path.join(h, "spaces.db");
+  const ziel = path.join(h, "kopie.db");
+  const helfer = path.join(root, "deploy/backup-db.cjs");
+  const nodeEnv = { ...process.env, NODE_PATH: path.join(root, "signaling-server/node_modules") };
+  const TAB = "user_directory invite_registry pairing_codes codes reminder_schedule space_node_pending_claims";
+  const helf = (q, zz, tab = TAB, sp = "public_spaces.caldav_token") => {
+    try { return { rc: 0, text: execFileSync("node", [helfer, q, zz, tab, sp], { env: nodeEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }) }; }
+    catch (e) { return { rc: e.status ?? 1, text: `${e.stdout ?? ""}${e.stderr ?? ""}` }; }
+  };
+  const ausdruck = alIdCanonSql("al_id");
+  const live = new Database(quelle);
+  live.pragma("journal_mode = WAL");
+  live.pragma("secure_delete = OFF");
+  live.exec(`CREATE TABLE al_id_registry(al_id TEXT, device_id TEXT);
+    CREATE INDEX idx_al_id_registry_canon ON al_id_registry(${ausdruck});
+    CREATE TABLE user_directory(entry TEXT); CREATE TABLE pairing_codes(code TEXT);
+    CREATE TABLE public_spaces(id TEXT, name TEXT, caldav_token TEXT);
+    CREATE TABLE device_revocation(device_id TEXT);`);
+  live.pragma("wal_autocheckpoint = 0");
+  const ins = (t, ...v) => live.prepare(`INSERT INTO ${t} VALUES (${v.map(() => "?").join(",")})`).run(...v);
+  for (let i = 0; i < 50; i++) {
+    ins("al_id_registry", `AL-München-${i}`, `dev${i}`);
+    ins("user_directory", `GEHEIM-VERZEICHNIS-${i}-XYZ-${"p".repeat(400)}`);
+    ins("pairing_codes", `GEHEIM-KOPPEL-${i}-XYZ`);
+    ins("public_spaces", `s${i}`, `Haus ${i}`, `GEHEIM-TOKEN-${i}-XYZ`);
+    ins("device_revocation", `widerrufen-${i}`);
+  }
+  // the newest row lies only in the WAL — a `cp` of the main file would miss it
+  ins("device_revocation", "NUR-IM-WAL");
+  ok(existsSync(quelle + "-wal") && !readFileSync(quelle).includes("NUR-IM-WAL"), "Vorlage: die jüngste Zeile steht nur im WAL");
+  ok(ausdruck.length > 2000, `Vorlage: der Index trägt den langen Ausdruck der App (${ausdruck.length} Zeichen)`);
+
+  const r = helf(quelle, ziel);
+  ok(r.rc === 0 && /geleert: user_directory pairing_codes/.test(r.text) && /spalten: public_spaces\.caldav_token/.test(r.text),
+    `Helfer: Kopie, Leeren, VACUUM gelingen mit der SQLite der App (Ausgang ${r.rc}: ${r.text.trim().replace(/\n/g, " | ")})`);
+  const k = new Database(ziel, { readonly: true });
+  const zahl = (sql) => k.prepare(sql).pluck().get();
+  ok(zahl("SELECT count(*) FROM device_revocation WHERE device_id = 'NUR-IM-WAL'") === 1, "Kopie: die Zeile aus dem WAL ist drin");
+  ok(zahl("SELECT count(*) FROM sqlite_master WHERE name = 'idx_al_id_registry_canon'") === 1, "Kopie: der Faltungs-Index ist drin");
+  ok(zahl("PRAGMA integrity_check") === "ok", "Kopie: integrity_check ok");
+  // The VACUUM itself, not only secure_delete beside it: the emptied pages are
+  // gone from the file, not just zeroed on its free list.
+  ok(zahl("PRAGMA freelist_count") === 0, `Kopie: keine freien Seiten — das VACUUM lief (frei: ${zahl("PRAGMA freelist_count")})`);
+  ok(zahl("SELECT count(*) FROM al_id_registry") === 50 && zahl("SELECT count(*) FROM device_revocation") === 51, "Kopie: was bleiben muss, bleibt");
+  ok(zahl("SELECT count(*) FROM user_directory") === 0 && zahl("SELECT count(*) FROM pairing_codes") === 0, "Kopie: die flüchtigen Tabellen sind leer");
+  ok(zahl("SELECT count(*) FROM public_spaces WHERE caldav_token IS NULL") === 50 && zahl("SELECT count(*) FROM public_spaces") === 50, "Kopie: die Spalte ist geleert, ihre Tabelle bleibt");
+  k.close();
+  const bytes = readFileSync(ziel);
+  ok(!bytes.includes("GEHEIM-"), "Kopie: kein Byte der geleerten Daten steht noch in der Datei");
+  ok(!existsSync(ziel + "-wal") && !existsSync(ziel + "-journal"), "Kopie: eine einzige Datei, kein -wal daneben");
+  ok(live.prepare("SELECT count(*) FROM user_directory").pluck().get() === 50, "Quelle: unberührt");
+
+  // a failing step: sqlite's own words, exit 1, and no copy left
+  live.exec("CREATE TRIGGER halt BEFORE DELETE ON pairing_codes BEGIN SELECT RAISE(ABORT, 'leeren verweigert'); END;");
+  rmSync(ziel, { force: true });
+  const f = helf(quelle, ziel);
+  ok(f.rc === 1 && /^FEHLER Leeren: leeren verweigert$/m.test(f.text), `Helfer: Leeren scheitert laut (Ausgang ${f.rc}: ${f.text.trim()})`);
+  ok(!existsSync(ziel), "Helfer: nach dem Fehler liegt keine Kopie");
+  live.exec("DROP TRIGGER halt");
+  // a list entry is a name, never SQL
+  const n = helf(quelle, ziel, 'user_directory x";DROP_TABLE_al_id_registry;--');
+  ok(n.rc === 1 && /not plain/.test(n.text) && !existsSync(ziel), `Helfer: ein Listeneintrag, der kein Name ist, wird abgewiesen (Ausgang ${n.rc})`);
+  const fehlt = helf(path.join(h, "gibt-es-nicht.db"), ziel);
+  ok(fehlt.rc === 1 && /^FEHLER Kopieren:/m.test(fehlt.text) && !existsSync(ziel), "Helfer: fehlende Quelle → FEHLER Kopieren, keine Kopie");
+  live.close();
 }
 
 rmSync(arbeit, { recursive: true, force: true });

@@ -3425,6 +3425,13 @@ fi
   # ignores datenbank= -> 2 red; ignores fehler= -> 1 red; sender passes no
   # state -> 5 red; sender never says ja -> 2 red; intake keeps any sender
   # text -> 5 red; a missing spaces.db not counted as an error -> 1 red.
+  # 2728h: the copy, emptying and VACUUM run in deploy/backup-db.cjs with the
+  # app's better-sqlite3 (the host's sqlite3 3.45.1 could not parse
+  # idx_al_id_registry_canon: „parser stack overflow", 34 nights no DB). Proven
+  # against that very index from alIdCanonSql, live WAL. Measured 2026-10-01,
+  # healthy 133 of 133; mutants, one run each: no VACUUM -> 1 red; plain copy
+  # instead of the backup API -> 1 red; DELETE errors swallowed -> 4 red; copy
+  # left after a failure -> 3 red; DB not moved into the package -> 1 red.
   # ^ tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
