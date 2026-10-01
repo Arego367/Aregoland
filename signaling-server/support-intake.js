@@ -18,6 +18,11 @@
 // WHY THE REPO IS PRIVATE: the code repo is readable without an account, and a
 // support message often says who wrote it.
 //
+// THE TICKET (2729x). Since Aras' 2729p the agent answers. The issue carries a
+// random ticket id — never the AL-ID: signaling keeps `ticket → AL-ID` in its
+// own table (`support_tickets`), so the AL-ID reaches neither Forgejo, nor CC,
+// nor a model prompt; it is used only where the reply is delivered.
+//
 // THE TITLE IS FIXED. A title is what the board shows in every overview; a
 // user-chosen one would put user text in front of every seat that lists tasks.
 
@@ -35,6 +40,13 @@ export const SUPPORT_LIMITS = Object.freeze({
   perIp: { max: 10, windowMs: 60 * 60_000 },
   global: { max: 120, windowMs: 60 * 60_000 },
 });
+
+// Per AL-ID (2729u): a few tickets a day, and only so many waiting for an answer.
+export const SUPPORT_TICKET_LIMITS = Object.freeze({ perDay: 3, open: 10 });
+/** A reply is held for its person at most this long, answered or not. */
+export const SUPPORT_TICKET_RETENTION_MS = 30 * 24 * 60 * 60_000;
+export const SUPPORT_REPLY_MAX = 2000;
+const VIDEO_URL_MAX = 300;
 
 const SHORT_FIELD_MAX = 40;
 
@@ -78,14 +90,54 @@ export function fenceFor(text) {
  * out by its fence (`text` as the info string), so the footer never reaches
  * the classifier.
  */
-export function supportIssueBody({ text, version, platform, locale }) {
+export function supportIssueBody({ text, version, platform, locale, ticket }) {
   const f = fenceFor(text);
   const meta = [
     `App: ${version || '?'}`,
     `Plattform: ${platform || '?'}`,
     `Sprache: ${locale || '?'}`,
   ].join(' · ');
-  return `${f}text\n${text}\n${f}\n\n${meta}\n`;
+  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}`;
+}
+
+/** A fresh ticket id: 128 random bits, hex — unguessable, names nobody. */
+export function newTicketId(randomBytes) {
+  return randomBytes(16).toString('hex');
+}
+
+export function isTicketId(value) {
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+}
+
+/**
+ * A reply as CC hands it over: the ticket, the text (written by the agent from
+ * the manual and released by Aras), at most one https video link. Returns
+ * `{ ok: true, value }` or `{ ok: false, error }`.
+ */
+export function readSupportReply(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, error: 'invalid_json' };
+  if (!isTicketId(payload.ticket)) return { ok: false, error: 'ticket_invalid' };
+  const text = typeof payload.text === 'string' ? payload.text.replace(/\r\n?/g, '\n').trim() : '';
+  if (!text) return { ok: false, error: 'text_empty' };
+  if (text.length > SUPPORT_REPLY_MAX) return { ok: false, error: 'text_too_long' };
+  let video = null;
+  if (payload.video !== undefined && payload.video !== null && payload.video !== '') {
+    let u = null;
+    try { u = new URL(String(payload.video)); } catch { /* checked below */ }
+    if (!u || u.protocol !== 'https:' || String(payload.video).length > VIDEO_URL_MAX) return { ok: false, error: 'video_invalid' };
+    video = u.toString();
+  }
+  return { ok: true, value: { ticket: payload.ticket, text, video } };
+}
+
+/** `Authorization: Bearer <token>` against the configured token, in constant time. */
+export function bearerMatches(header, token, timingSafeEqual) {
+  if (!token) return false;
+  const m = /^Bearer\s+(.+)$/.exec(String(header || '').trim());
+  if (!m) return false;
+  const a = Buffer.from(m[1]);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**

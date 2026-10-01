@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 // Deckblatt 1550d — Je exportierender Tabelle eine Fixture: die eigene Zeile MUSS
 // in der Auskunft auftauchen, die eines FREMDEN Kontos darf es nicht.
 //
@@ -115,6 +116,13 @@ export const EXPORT_FIXTURES = {
     markeIn: 'forced_kind',
     anlegen: (db, k) => db.prepare(`UPDATE al_id_account_anchor SET forced_kind = ? WHERE eudi_hash = ?`)
       .run(k.marke, k.anker),
+  },
+  support_tickets: {
+    markeIn: 'reply_text',
+    // 2729x — the ticket id is a random primary key; the mark goes into the
+    // reply, an exported column.
+    anlegen: (db, k) => db.prepare(`INSERT INTO support_tickets (ticket, al_id, created_at, reply_text, answered_at)
+      VALUES (?, ?, ?, ?, ?)`).run(randomBytes(16).toString('hex'), k.alId, Date.now(), k.marke, Date.now()),
   },
   al_id_exemptions: {
     markeIn: 'note',

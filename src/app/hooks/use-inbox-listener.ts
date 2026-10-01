@@ -25,6 +25,7 @@ import { migrateLegacyCalendarQueue } from "@/app/lib/calendar-invitations";
 import { isDeviceId } from "@/app/auth/crypto";
 import { getOwnershipProof, resetOwnershipProof } from "@/app/auth/ownership-proof";
 import { setSessionToken } from "@/app/auth/session-token";
+import { checkSupportAnswers } from "@/app/lib/support-tickets";
 import { recordContact } from "@/app/auth/security-lock";
 import { maybeCheckRevocation } from "@/app/auth/device-revocation";
 import { maybeCheckSuspension } from "@/app/auth/device-suspension";
@@ -930,6 +931,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           // Soft-Block-/Bann-Durchsetzung). Wird bei jedem (Re-)Auth erneuert.
           if (typeof msg.session_token === 'string' && msg.session_token) {
             setSessionToken(msg.session_token);
+            // 2729x: an answer from the support may have waited for this login.
+            void checkSupportAnswers();
           }
           // Aufgabe 376q: öffentliche AL-ID aus dem auth_ok lokal spiegeln. Deckt
           // den Erst-Start eines frischen Kontos ab, bei dem der Boot-`/whoami`
@@ -1379,6 +1382,14 @@ export function useInboxListener(args: InboxListenerArgs) {
         // im eigenen Profil und im QR-Code, und der Mensch gibt sie weiter.
         // `askAccountTruth` fragt `/whoami` mit Eigentümer-Nachweis; der Server
         // gibt die eigene AL-ID seit 1245 nur gegen Signatur heraus.
+        // 2729x: the support has an answer for this person. The frame is only a
+        // knock — its content is never taken; the answer is fetched with this
+        // device's own session (support-tickets.ts), like `al_id_changed` below.
+        if (msg.type === 'support_reply') {
+          void checkSupportAnswers();
+          return;
+        }
+
         if (msg.type === 'al_id_changed' && typeof msg.al_id === 'string' && msg.al_id) {
           const idAl = identity;
           if (!idAl) return;

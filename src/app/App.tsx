@@ -244,6 +244,7 @@ import { useDeviceRosterBroadcast } from "@/app/hooks/use-device-roster-broadcas
 import { writeLocal, localKey } from "@/app/lib/local-store";
 import { SPACES_KEY } from "@/app/lib/spaces-domain";
 import { START_SCREEN_KEY } from "@/app/lib/start-screen";
+import { OPEN_SUPPORT_EVENT, SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
 
 // 666k: So lange bleibt ein natives „Annehmen" (Sperrbildschirm/Benachrichtigung)
 // vorgemerkt und wird auf das eintreffende Offer angewandt; solange wiederholt
@@ -728,7 +729,17 @@ export default function App() {
       setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-emergency")), 100);
     };
     window.addEventListener("aregoland-open-emergency-help", open);
-    return () => window.removeEventListener("aregoland-open-emergency-help", open);
+    // 2729x: the toast of a new support answer opens the support window — the
+    // same two-step switch (Hilfe first, then its sub page), so it lives here.
+    const openSupport = () => {
+      navigateTo("help");
+      setTimeout(() => window.dispatchEvent(new CustomEvent(SUPPORT_WINDOW_SUBPAGE_EVENT)), 100);
+    };
+    window.addEventListener(OPEN_SUPPORT_EVENT, openSupport);
+    return () => {
+      window.removeEventListener("aregoland-open-emergency-help", open);
+      window.removeEventListener(OPEN_SUPPORT_EVENT, openSupport);
+    };
   }, []);
 
   // Der Verweis „Aregoland unterstützen" im Entwicklungs-Fenster (Card 9.7)

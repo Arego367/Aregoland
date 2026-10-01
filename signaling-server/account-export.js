@@ -248,6 +248,16 @@ export const EXPORT_TABELLEN = {
     spalten: ['al_id', 'seq', 'created_at', 'changed_at', 'forced_word', 'forced_at', 'forced_kind'],
     weggelassen: { eudi_hash: 'EUDI-Anker — Kategorie statt Wert, siehe EUDI_KATEGORIE.' },
   },
+  // 2729x — the support window's tickets: which ticket is yours and the reply
+  // waiting for you. Your own text is not here (it lies in the private support
+  // repo, without your AL-ID); what the server holds about you is this row.
+  support_tickets: {
+    gruppe: 'support_tickets',
+    beschreibung: 'Deine Support-Anliegen: Ticket-Nummer, wann gestellt, und die Antwort, solange sie auf dich wartet.',
+    wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),
+    spalten: ['ticket', 'al_id', 'created_at', 'reply_text', 'reply_video', 'answered_at'],
+    weggelassen: {},
+  },
   al_id_exemptions: {
     gruppe: 'al_id_freibrief',
     beschreibung: 'Vermerk, dass deine AL-ID besonders geschützt ist.',

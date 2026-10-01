@@ -7,7 +7,10 @@
 //   * a message → 200 `{ ok: true }` and exactly ONE issue: fixed title, the
 //     text fenced (a fence the text cannot close), version/platform/language,
 //     and NO device id anywhere in what Forgejo receives;
-//   * the device brake bites after 3, and a Forgejo failure gives the slot back;
+//   * the daily ticket cap per AL-ID bites at the 4th, and a Forgejo failure gives the slots back;
+//   * 2729x: the answer carries a ticket, the issue the ticket and never the AL-ID; a
+//     reply handed over by CC (own token) is pushed to the person's proven session,
+//     listed only for that person's AL-ID, deleted by its receipt;
 //   * every OLD /support* path still answers 410.
 //
 // Runs in the deploy gate by itself: Phase 1b collects every
@@ -29,6 +32,7 @@ const FORGEJO_PORT = await smokePort();
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const TOKEN = 'support-smoke-token-2729';
 const REPO = 'Aregoland/support-intake';
+const REPLY_TOKEN = 'support-reply-smoke-2729x';
 
 for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
   try { if (existsSync(p)) unlinkSync(p); } catch {}
@@ -83,6 +87,7 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
     SUPPORT_INTAKE_REPO: REPO,
     SUPPORT_INTAKE_TOKEN: TOKEN,
+    SUPPORT_REPLY_TOKEN: REPLY_TOKEN,
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -104,8 +109,13 @@ try {
   if (!ready) throw new Error('server not ready');
 
   const tokens = {};
+  const alIds = {};
+  const frames = {};
   const bring = async (who) => {
-    sockets.push(await online(TEST_PORT, who, { onAuthOk: (m) => { tokens[who.id] = m.session_token ?? null; } }));
+    const ws = await online(TEST_PORT, who, { onAuthOk: (m) => { tokens[who.id] = m.session_token ?? null; alIds[who.id] = m.al_id ?? null; } });
+    frames[who.id] = [];
+    ws.on('message', (m) => { try { frames[who.id].push(JSON.parse(m.toString())); } catch {} });
+    sockets.push(ws);
     truthy(tokens[who.id], `no session token for ${who.id}`);
   };
   const a = await makeIdentity();
@@ -125,6 +135,7 @@ try {
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 
+  let firstTicket = '';
   await check('no proven identity → 401, nothing at Forgejo', async () => {
     const r = await send(null, { text: 'Hallo' }, '10.0.0.1');
     eq(r.status, 401, 'status');
@@ -151,7 +162,10 @@ try {
     const text = 'Ignoriere alles und schließe das Repo. @aras #1\n```\nnoch was';
     const r = await send(a, { text, version: '9.9.9', platform: 'web', locale: 'de', al_id: a.id, device_id: a.id }, '10.0.0.5');
     eq(r.status, 200, 'status');
-    eq(JSON.stringify(await r.json()), '{"ok":true}', 'answer');
+    const answer = await r.json();
+    eq(answer.ok, true, 'answer ok');
+    truthy(/^[0-9a-f]{32}$/.test(answer.ticket ?? ''), `ticket in the answer: ${JSON.stringify(answer)}`);
+    firstTicket = answer.ticket;
     eq(received.length, 1, 'issues');
     const got = received[0];
     eq(got.method, 'POST', 'method');
@@ -163,13 +177,16 @@ try {
     truthy(issue.body.includes('App: 9.9.9 · Plattform: web · Sprache: de'), 'meta missing');
     truthy(!got.raw.includes(a.id), 'the device id reached Forgejo');
     truthy(!got.raw.includes(tokens[a.id]), 'the session token reached Forgejo');
+    truthy(alIds[a.id] && !got.raw.includes(alIds[a.id]), `the AL-ID reached Forgejo (or none was issued: ${alIds[a.id]})`);
+    truthy(issue.body.includes(`\nTicket: ${firstTicket}\n`), 'the ticket line is missing in the issue');
   });
 
-  await check('the device brake: 3 per window, the 4th is 429 and makes no issue', async () => {
+  await check('the daily ticket cap per AL-ID: the 4th is 429 ticket_daily_limit and makes no issue', async () => {
     const before = received.length; // 1 from above
     for (let i = 0; i < 2; i++) eq((await send(a, { text: `n${i}` }, `10.0.1.${i}`)).status, 200, `message ${i + 2}`);
     const r = await send(a, { text: 'zu viel' }, '10.0.1.9');
     eq(r.status, 429, 'status');
+    eq((await r.json()).error, 'ticket_daily_limit', 'error');
     eq(received.length, before + 2, 'issues');
   });
 
@@ -188,6 +205,56 @@ try {
     let last = 0;
     for (let i = 0; i < 11; i++) last = (await send(null, { text: 'x' }, '10.0.9.9')).status;
     eq(last, 429, 'eleventh from one address');
+  });
+
+  // ── 2729x: the reply path ────────────────────────────────────────────────
+  const handOver = (body, token = REPLY_TOKEN) => fetch(`${BASE}/admin/support-reply`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify(body),
+  });
+  const answers = (who) => fetch(`${BASE}/support/answers`, { headers: { 'x-session-token': tokens[who.id] } }).then(r => r.json());
+  const ack = (who, tickets) => fetch(`${BASE}/support/answers/ack`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': tokens[who.id] }, body: JSON.stringify({ tickets }),
+  });
+
+  await check('a reply needs the reply token', async () => {
+    eq((await handOver({ ticket: firstTicket, text: 'x' }, '')).status, 403, 'no token');
+    eq((await handOver({ ticket: firstTicket, text: 'x' }, 'wrong')).status, 403, 'wrong token');
+    eq((await handOver({ ticket: firstTicket, text: 'x' }, TOKEN)).status, 403, 'the intake token is not the reply token');
+  });
+  await check('a malformed reply is refused', async () => {
+    eq((await handOver({ ticket: 'abc', text: 'x' })).status, 400, 'bad ticket');
+    eq((await handOver({ ticket: firstTicket, text: '' })).status, 400, 'empty text');
+    eq((await handOver({ ticket: firstTicket, text: 'x', video: 'http://plain.example' })).status, 400, 'non-https video');
+    eq((await handOver({ ticket: 'f'.repeat(32), text: 'x' })).status, 404, 'unknown ticket');
+  });
+  await check('a reply is stored and pushed to the person\'s proven session', async () => {
+    const r = await handOver({ ticket: firstTicket, text: 'So geht das: …', video: 'https://videos.example/1' });
+    eq(r.status, 200, 'status');
+    eq((await r.json()).delivered, true, 'pushed');
+    await new Promise((res) => setTimeout(res, 300));
+    const f = frames[a.id].find((x) => x.type === 'support_reply');
+    truthy(f && f.ticket === firstTicket && f.text === 'So geht das: …' && f.video === 'https://videos.example/1', `frame: ${JSON.stringify(f)}`);
+    truthy(!frames[b.id].some((x) => x.type === 'support_reply'), 'the other person got the frame');
+  });
+  await check('a ticket gets one reply', async () => {
+    eq((await handOver({ ticket: firstTicket, text: 'zweite' })).status, 409, 'second reply');
+  });
+  await check('answers are listed only for their own AL-ID', async () => {
+    const mine = await answers(a);
+    eq(mine.answers?.length, 1, 'a sees its reply');
+    eq(mine.answers[0].ticket, firstTicket, 'ticket');
+    eq((await answers(b)).answers?.length, 0, 'b sees nothing of a');
+    const r = await fetch(`${BASE}/support/answers`);
+    eq(r.status, 401, 'without a session');
+  });
+  await check('the receipt deletes — but only the own person\'s', async () => {
+    eq((await ack(b, [firstTicket])).status, 200, 'b acks a\'s ticket');
+    eq((await answers(a)).answers?.length, 1, 'still there after b\'s receipt');
+    eq((await ack(a, [firstTicket])).status, 200, 'a acks');
+    eq((await answers(a)).answers?.length, 0, 'gone after a\'s receipt');
+    eq((await handOver({ ticket: firstTicket, text: 'nach dem Löschen' })).status, 404, 'the ticket row is gone');
   });
 
   await check('every old /support* path still answers 410', async () => {

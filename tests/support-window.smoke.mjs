@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import { SUPPORT_TEXT_MAX as APP_MAX, supportResultFromResponse } from '../src/app/lib/support-message.ts';
 import { SUPPORT_TEXT_MAX as SERVER_MAX } from '../signaling-server/support-intake.js';
+import { mergeAnswers, readAnswers } from '../src/app/lib/support-tickets.ts';
 
 let ok = 0;
 let fail = 0;
@@ -22,12 +23,41 @@ function eq(a, b, label) {
 }
 
 check('server answers map to results', () => {
-  eq(supportResultFromResponse(200, undefined), { ok: true }, '200');
+  const T = 'a'.repeat(32);
+  eq(supportResultFromResponse(200, undefined, T), { ok: true, ticket: T }, '200 with ticket');
+  eq(supportResultFromResponse(200, undefined, 'nope'), { ok: true, ticket: null }, '200, malformed ticket dropped');
+  eq(supportResultFromResponse(429, 'ticket_daily_limit'), { ok: false, reason: 'daily-limit' }, 'daily cap');
+  eq(supportResultFromResponse(429, 'ticket_open_limit'), { ok: false, reason: 'open-limit' }, 'open cap');
+  eq(supportResultFromResponse(403, 'no_al_id'), { ok: false, reason: 'no-session' }, 'no AL-ID yet');
   eq(supportResultFromResponse(400, 'text_too_long'), { ok: false, reason: 'too-long' }, '400 too long');
   eq(supportResultFromResponse(413, undefined), { ok: false, reason: 'too-long' }, '413');
   eq(supportResultFromResponse(429, 'rate_limited'), { ok: false, reason: 'rate-limited' }, '429');
   eq(supportResultFromResponse(401, 'session_required'), { ok: false, reason: 'no-session' }, '401');
   for (const s of [400, 410, 500, 502, 503]) eq(supportResultFromResponse(s, 'x'), { ok: false, reason: 'unavailable' }, String(s));
+});
+
+check('answers are read strictly: ticket form, text, https video only', () => {
+  const got = readAnswers({ answers: [
+    { ticket: 'b'.repeat(32), text: 'So geht das', video: 'https://v.example/1', answered_at: 5 },
+    { ticket: 'c'.repeat(32), text: 'x', video: 'javascript:alert(1)', answered_at: 6 },
+    { ticket: 'kurz', text: 'x' },
+    { ticket: 'd'.repeat(32), text: '   ' },
+  ] });
+  eq(got.map(a => [a.ticket[0], a.video]), [['b', 'https://v.example/1'], ['c', null]], 'kept');
+  eq(readAnswers(null), [], 'nothing');
+});
+
+check('merging: an answer fills its ticket once, an unknown ticket is asked elsewhere', () => {
+  const list = [{ ticket: 'b'.repeat(32), text: 'Frage', sentAt: 1 }];
+  const a = { ticket: 'b'.repeat(32), text: 'Antwort', video: null, answeredAt: 2 };
+  const once = mergeAnswers(list, [a]);
+  eq(once.neu, 1, 'new');
+  eq(once.list[0].answer?.text, 'Antwort', 'filled');
+  eq(mergeAnswers(once.list, [a]).neu, 0, 'the same answer again is not new');
+  const other = mergeAnswers(list, [{ ...a, ticket: 'e'.repeat(32) }]);
+  eq(other.list.length, 2, 'appended');
+  eq(other.list[1].text, null, 'asked on another device');
+  eq(list[0].answer, undefined, 'the input list is not changed');
 });
 
 check('the app limit is the server limit', () => eq(APP_MAX, SERVER_MAX, 'SUPPORT_TEXT_MAX'));

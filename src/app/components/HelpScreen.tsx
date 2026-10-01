@@ -4,6 +4,7 @@ import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, FileTex
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, type HelpTarget } from "@/app/lib/help-target";
+import { SUPPORT_WINDOW_SUBPAGE_EVENT } from "@/app/lib/support-tickets";
 
 const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
@@ -58,6 +59,13 @@ export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedi
     };
     window.addEventListener(HELP_TARGET_EVENT, handler as EventListener);
     return () => window.removeEventListener(HELP_TARGET_EVENT, handler as EventListener);
+  }, []);
+
+  // 2729x: the toast of a new support answer leads here and into the window.
+  useEffect(() => {
+    const handler = () => setActive("support");
+    window.addEventListener(SUPPORT_WINDOW_SUBPAGE_EVENT, handler);
+    return () => window.removeEventListener(SUPPORT_WINDOW_SUBPAGE_EVENT, handler);
   }, []);
 
   const goMain = () => setActive("main");

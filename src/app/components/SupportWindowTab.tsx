@@ -14,10 +14,13 @@
  * multi-line `TextField` (0.1.37), its refusal the `InlineError` under the
  * button (0.1.56).
  *
- * NOTHING IS KEPT. What was sent shows until the window closes; there is no
- * history, no draft and no ticket list on the device.
+ * SINCE 2729x IT GETS ANSWERS. Each message has a ticket; the answer — from the
+ * support agent, out of the manual, released by Aras — arrives later (never at
+ * once) and stands under the message as a card „Aregoland-KI". The tickets and
+ * answers live on this device (support-tickets.ts); opening the window fetches
+ * what is waiting. Still no draft is kept.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Info, Send } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -27,6 +30,9 @@ import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
 import { SUPPORT_TEXT_MAX, sendSupportMessage, type SupportSendFailure } from "@/app/lib/support-message";
+import {
+  SUPPORT_TICKETS_EVENT, fetchSupportAnswers, loadSupportTickets, recordSupportTicket, type SupportTicket,
+} from "@/app/lib/support-tickets";
 
 interface SupportWindowTabProps {
   onBack: () => void;
@@ -36,6 +42,7 @@ interface SupportWindowTabProps {
   onOpenHelp?: () => void;
 }
 
+/** A message sent in this opening that the server gave no ticket for (an older server). */
 interface SentMessage {
   id: number;
   text: string;
@@ -43,6 +50,8 @@ interface SentMessage {
 
 const FAILURE_KEY: Record<Exclude<SupportSendFailure, "too-long">, string> = {
   "rate-limited": "help.supportWindowRateLimited",
+  "daily-limit": "help.supportWindowDailyLimit",
+  "open-limit": "help.supportWindowOpenLimit",
   "no-session": "help.supportWindowNoSession",
   offline: "help.supportWindowOffline",
   unavailable: "help.supportWindowUnavailable",
@@ -52,6 +61,14 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
   const { t, i18n } = useTranslation();
   const [text, setText] = useState("");
   const [sent, setSent] = useState<SentMessage[]>([]);
+  const [tickets, setTickets] = useState<SupportTicket[]>(() => loadSupportTickets());
+
+  useEffect(() => {
+    const refresh = () => setTickets(loadSupportTickets());
+    window.addEventListener(SUPPORT_TICKETS_EVENT, refresh);
+    void fetchSupportAnswers();
+    return () => window.removeEventListener(SUPPORT_TICKETS_EVENT, refresh);
+  }, []);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<SupportSendFailure | null>(null);
 
@@ -71,7 +88,8 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
       setFailure(result.reason);
       return;
     }
-    setSent((prev) => [...prev, { id: prev.length, text: message }]);
+    if (result.ticket) recordSupportTicket(result.ticket, message);
+    else setSent((prev) => [...prev, { id: prev.length, text: message }]);
     setText("");
   };
 
@@ -91,8 +109,26 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
           <NoticeBox tone="info" icon={<Info size={14} />} className="me-10">
             {t("help.supportWindowIntro")}
           </NoticeBox>
+          {tickets.map((ticket) => (
+            <div key={ticket.ticket} className="space-y-3">
+              <SettingsCard padding="sm" highlighted className="ms-10">
+                <p className="text-sm whitespace-pre-wrap break-words">
+                  {ticket.text ?? t("help.supportWindowAskedElsewhere")}
+                </p>
+              </SettingsCard>
+              <NoticeBox tone="accent" icon={<Check size={14} />} className="me-10">
+                {t("help.supportWindowConfirmation")}
+              </NoticeBox>
+              {ticket.answer && (
+                <SettingsCard padding="sm" className="me-10">
+                  <p className="text-xs font-semibold text-fg-muted mb-1">{t("help.supportWindowAgentName")}</p>
+                  <p className="text-sm whitespace-pre-wrap break-words">{ticket.answer.text}</p>
+                </SettingsCard>
+              )}
+            </div>
+          ))}
           {sent.map((m) => (
-            <div key={m.id} className="space-y-3">
+            <div key={`sent-${m.id}`} className="space-y-3">
               <SettingsCard padding="sm" highlighted className="ms-10">
                 <p className="text-sm whitespace-pre-wrap break-words">{m.text}</p>
               </SettingsCard>

@@ -35,7 +35,9 @@
  *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen (Hand-Freigabe + Lebenszeichen)
  *                                gründer-signiert (1266): ?gruender_id&sig&ts[&pubkey]
  *
- *  POST /support/message       → das Support-Fenster (2729): ein Issue im privaten Support-Repo
+ *  POST /support/message       → das Support-Fenster (2729): ein Issue im privaten Support-Repo, Ticket zurück
+ *  GET  /support/answers, POST /support/answers/ack → die Antworten der eigenen AL-ID (2729x)
+ *  POST /admin/support-reply   → CC übergibt eine freigegebene Antwort (2729x, SUPPORT_REPLY_TOKEN)
  *  /support* (sonst)           → 410 support_removed (2648af: der alte Support-Weg ist entfernt)
  *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
@@ -146,7 +148,10 @@ import {
 // 1142n: Der DSGVO-Eigen-Export. Was er ausgibt, steht dort Spalte für Spalte —
 // hier wird er nur aufgerufen. `describeAnchorColumns` wanderte mit dorthin.
 import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_EXIT } from './account-export.js';
-import { SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, createSupportIssue, readSupportPayload } from './support-intake.js';
+import {
+  SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_LIMITS, SUPPORT_TICKET_RETENTION_MS,
+  bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply,
+} from './support-intake.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -905,6 +910,10 @@ const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 // it `/support/message` answers 503 and the app says the support is not reachable.
 const SUPPORT_INTAKE_REPO = process.env.SUPPORT_INTAKE_REPO || 'Aregoland/support-intake';
 const SUPPORT_INTAKE_TOKEN = process.env.SUPPORT_INTAKE_TOKEN || '';
+// CC's token for handing over a released reply (2729x) — `POST /admin/support-reply`
+// answers nothing without it. Its own token, not AREGOLAND_ADMIN_TOKEN: it can
+// store a reply for a ticket and nothing else.
+const SUPPORT_REPLY_TOKEN = process.env.SUPPORT_REPLY_TOKEN || '';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 // 2648af: Nach Forgejo SCHREIBT der Server nichts mehr — kein Support-Repo,
 // kein Bot-Token. Er liest nur noch die Releases des öffentlichen Code-Repos
@@ -3214,6 +3223,24 @@ async function initDb() {
   // öffentlichen Raum. Antrag wird hier persistiert (seit 2648af nur hier,
   // kein Forgejo-Issue mehr); Aras prüft manuell und triggert die Aktivierung
   // über `POST /admin/space-url-activate` / `-reject` (Sub b).
+  // 2729x — the support window's tickets. `ticket → AL-ID` lives HERE and only
+  // here: the issue in Forgejo carries the ticket id, never the AL-ID, so
+  // neither Forgejo, CC nor a model prompt ever sees who wrote. A reply waits
+  // here for its person until one of their devices confirms it, at most
+  // SUPPORT_TICKET_RETENTION_MS (30 days) after the ticket — the one place the
+  // server holds something for a person, because the person may be offline
+  // when the answer comes; as short as that allows (R6).
+  db.run(`
+    CREATE TABLE IF NOT EXISTS support_tickets (
+      ticket      TEXT PRIMARY KEY,
+      al_id       TEXT NOT NULL,
+      created_at  INTEGER NOT NULL,
+      reply_text  TEXT,
+      reply_video TEXT,
+      answered_at INTEGER
+    )
+  `);
+  db.run(`CREATE INDEX IF NOT EXISTS idx_support_tickets_al_id ON support_tickets(al_id)`);
   db.run(`
     CREATE TABLE IF NOT EXISTS space_url_requests (
       id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6907,6 +6934,10 @@ export function runMaintenanceTick() {
   // Aufgabe 1217a: Abgelaufene/verbrauchte Pairing-Tokens entfernen (24h-Retention).
   try { cleanupExpiredPairingTokens(); } catch (err) {
     console.error('[Node-1217a] Tick-Aufruf fehlgeschlagen:', err.message);
+  }
+  // 2729x: Support-Tickets samt Antwort nach 30 Tagen räumen, beantwortet oder nicht.
+  try { db.run(`DELETE FROM support_tickets WHERE created_at < ?`, [Date.now() - SUPPORT_TICKET_RETENTION_MS]); } catch (err) {
+    console.error('[support] Tickets räumen fehlgeschlagen:', err.message);
   }
   // 1094b: Unzugestellte Zwangstausch-Meldungen nach 90 Tagen räumen (2.1.19).
   try { purgeForcedAlIdNotices(); } catch (err) {
@@ -20479,6 +20510,17 @@ const server = createServer(async (req, res) => {
     const read = readSupportPayload(payload);
     if (!read.ok) return reply(400, { error: read.error });
     if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    // 2729x — whose ticket: the AL-ID of the PROVEN caller, never a body field (S17).
+    const alId = currentAlId(deviceId, 'person');
+    if (!alId) return reply(403, { error: 'no_al_id' });
+    {
+      const since = Date.now() - 24 * 60 * 60_000;
+      const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, since]);
+      if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return reply(429, { error: 'ticket_daily_limit' });
+      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND reply_text IS NULL`, [alId]);
+      if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return reply(429, { error: 'ticket_open_limit' });
+    }
+    const ticket = newTicketId(nodeRandomBytes);
     // Taken in one synchronous turn and given back when the issue did not come
     // about — a Forgejo outage must not use up the person's day.
     const slots = [];
@@ -20498,15 +20540,83 @@ const server = createServer(async (req, res) => {
       base: FORGEJO_BASE,
       repo: SUPPORT_INTAKE_REPO,
       token: SUPPORT_INTAKE_TOKEN,
-      fields: read.value,
+      fields: { ...read.value, ticket },
     });
     if (!made.ok) {
       for (const s of slots) s.release();
       console.warn(`[support] issue not created: ${made.error}`);
       return reply(502, { error: made.error });
     }
+    try {
+      db.run(`INSERT INTO support_tickets (ticket, al_id, created_at) VALUES (?, ?, ?)`, [ticket, alId, Date.now()]);
+    } catch (e) {
+      // The issue stands; without the row its reply cannot be delivered. Said, not hidden.
+      console.error(`[support] ticket row not stored for issue #${made.number ?? '?'}: ${e?.message || e}`);
+    }
     console.log(`[support] issue #${made.number ?? '?'} created`);
-    return reply(200, { ok: true });
+    return reply(200, { ok: true, ticket });
+  }
+
+  // ── POST /admin/support-reply — CC hands over a released reply (2729x) ───
+  // Body `{ ticket, text, video? }`. Stores the reply at its ticket and pushes
+  // it to every proven session of the ticket's AL-ID that is online; the others
+  // fetch it with `GET /support/answers`. A ticket gets ONE reply: a second is 409.
+  if (req.method === 'POST' && req.url === '/admin/support-reply') {
+    const reply = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (!SUPPORT_REPLY_TOKEN) return reply(503, { error: 'reply_token_missing' });
+    if (!bearerMatches(req.headers['authorization'], SUPPORT_REPLY_TOKEN, timingSafeEqual)) return reply(403, { error: 'forbidden' });
+    let payload;
+    try { payload = JSON.parse(await readBody(req, 16 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+    const read = readSupportReply(payload);
+    if (!read.ok) return reply(400, { error: read.error });
+    const { ticket, text, video } = read.value;
+    const row = db.exec(`SELECT al_id, reply_text FROM support_tickets WHERE ticket = ?`, [ticket]);
+    if (!row.length || !row[0].values.length) return reply(404, { error: 'ticket_unknown' });
+    const [alId, existing] = row[0].values[0];
+    if (existing !== null) return reply(409, { error: 'already_answered' });
+    const answeredAt = Date.now();
+    db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, answered_at = ? WHERE ticket = ?`, [text, video, answeredAt, ticket]);
+    const frame = JSON.stringify({ type: 'support_reply', ticket, text, video, answered_at: answeredAt });
+    let delivered = false;
+    const devices = db.exec(`SELECT device_id FROM al_id_registry WHERE al_id = ? AND kind = 'person'`, [alId]);
+    for (const [id] of devices[0]?.values ?? []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
+    console.log(`[support] reply stored${delivered ? ' and pushed' : ''}`);
+    return reply(200, { ok: true, delivered });
+  }
+
+  // ── GET /support/answers — the caller's waiting replies (2729x) ──────────
+  // ── POST /support/answers/ack — one of the caller's devices has them ─────
+  // Bound to the proven session's AL-ID; a device sees only its own person's
+  // replies. The receipt deletes the row: nothing waits here longer than needed.
+  if (req.url === '/support/answers' || req.url === '/support/answers/ack') {
+    const reply = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    const alId = currentAlId(deviceId, 'person');
+    if (!alId) return reply(200, { answers: [] });
+    if (req.method === 'GET' && req.url === '/support/answers') {
+      const rows = db.exec(
+        `SELECT ticket, reply_text, reply_video, answered_at FROM support_tickets
+          WHERE al_id = ? AND reply_text IS NOT NULL ORDER BY answered_at`, [alId]);
+      const answers = (rows[0]?.values ?? []).map(([ticket, text, video, answeredAt]) => ({ ticket, text, video, answered_at: answeredAt }));
+      return reply(200, { answers });
+    }
+    if (req.method === 'POST' && req.url === '/support/answers/ack') {
+      let payload;
+      try { payload = JSON.parse(await readBody(req, 8 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
+      const tickets = Array.isArray(payload?.tickets) ? payload.tickets.filter(isTicketId).slice(0, 50) : [];
+      for (const t of tickets) {
+        db.run(`DELETE FROM support_tickets WHERE ticket = ? AND al_id = ? AND reply_text IS NOT NULL`, [t, alId]);
+      }
+      return reply(200, { ok: true });
+    }
+    return reply(405, { error: 'method_not_allowed' });
   }
 
   // ── /support* — the old paths, gone (2648af) ────────────────────────────
