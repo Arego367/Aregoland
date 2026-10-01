@@ -55,9 +55,12 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, utimesSync, statSync, chmodSync, realpathSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "..");
+// The app's own SQLite — the backup copies with it since 2728h.
+const Database = createRequire(path.join(root, "signaling-server/package.json"))("better-sqlite3");
 const TAG = 86400;
 const FRIST_TAGE = 7;              // AUFBEWAHRUNG_TAGE, Standard beider Skripte
 const VORLAUF_S = 24 * 60 * 60;    // AUFRAEUM_VORLAUF_MIN, Standard beider Skripte
@@ -429,7 +432,8 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
 // the newest delivery lacks the database, reports an error count above 0, or
 // carries no state at all. Driven end to end — the real `backup-secrets.sh
 // sichern` through a stand-in `ssh` into the real `backup-annehmen.sh`, with a
-// stand-in `sqlite3` whose VACUUM fails on demand (the 29.08 case itself).
+// the helper `deploy/backup-db.cjs` on the app's better-sqlite3, whose VACUUM
+// fails on demand (the 29.08 case itself).
 {
   const z = path.join(arbeit, "zustand");
   const bin = path.join(z, "bin");
@@ -451,14 +455,11 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
 befehl=""; letztes="\${@: -1}"; case "$letztes" in *@*) ;; *) befehl="$letztes" ;; esac
 SSH_CONNECTION="1 2 3 4" SSH_ORIGINAL_COMMAND="$befehl" exec bash ${JSON.stringify(path.join(root, "deploy/backup-annehmen.sh"))}
 `, { mode: 0o755 });
-  // sqlite3: `.backup` writes the copy, VACUUM fails when VACUUM_KAPUTT is set.
-  writeFileSync(path.join(bin, "sqlite3"), `#!/bin/bash
-case "$2" in
-  .backup*) z="\${2#.backup \\'}"; printf 'db' > "\${z%\\'}" ;;
-  VACUUM*) [ -n "\${VACUUM_KAPUTT:-}" ] && { echo "Error: disk I/O error" >&2; exit 1; } ;;
-  "PRAGMA integrity_check;") echo ok ;;
-esac
-exit 0
+  // node: the helper runs with the app's better-sqlite3, as it does in the
+  // image; VACUUM_KAPUTT makes it fail the way 29.08 did (2728h).
+  writeFileSync(path.join(bin, "node-app"), `#!/bin/bash
+[ -n "\${VACUUM_KAPUTT:-}" ] && { echo "FEHLER VACUUM: disk I/O error" >&2; exit 1; }
+NODE_PATH=${JSON.stringify(path.join(root, "signaling-server/node_modules"))} exec node "$@"
 `, { mode: 0o755 });
   const umgebung = {
     ...process.env,
@@ -470,6 +471,7 @@ exit 0
     AREGOLAND_FORGEJO_KEYS: path.join(z, "keine-keys"),
     AREGOLAND_BACKUP_EINGANG: eingang,
     AREGOLAND_BACKUP_LOG: path.join(z, "annahme.log"),
+    AREGOLAND_BACKUP_NODE: path.join(bin, "node-app"),
   };
   for (const k of ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SSH_ORIGINAL_COMMAND"]) delete umgebung[k];
   const lauf = (skript, befehl, extra = {}, eingabe) => {
@@ -484,9 +486,15 @@ exit 0
     return s.length === 1 ? readFileSync(path.join(eingang, s[0]), "utf8").trim() : `(${s.length} .stand)`;
   };
   const db = path.join(checkout, "signaling-server/data/spaces.db");
+  const legeDb = (extra = "") => {
+    for (const n of ["", "-wal", "-shm"]) rmSync(db + n, { force: true });
+    const d = new Database(db);
+    d.exec(`CREATE TABLE konten(id TEXT); INSERT INTO konten VALUES ('a'); CREATE TABLE user_directory(x TEXT); INSERT INTO user_directory VALUES ('weg'); ${extra}`);
+    d.close();
+  };
 
   // a) healthy night
-  neu(); writeFileSync(db, "db");
+  neu(); legeDb();
   const a = lauf("backup-secrets.sh", "sichern");
   ok(a.rc === 0 && /fertig: \d+ Dateien, 0 Fehler/.test(a.text), `gesunde Nacht: \`sichern\` endet 0 (Ausgang ${a.rc}: ${a.text.trim().split("\n").pop()})`);
   ok(/^stand dateien=\d+ fehler=0 datenbank=ja$/.test(zustand()), `gesunde Nacht: der Eingang hält den Zustand fest (${zustand()})`);
@@ -511,8 +519,16 @@ exit 0
   const pc = lauf("backup-annehmen.sh", "pruefen");
   ok(pc.rc !== 0 && /NOT in the newest backup/.test(pc.text), `Datenbank-Datei fehlt: \`pruefen\` rot (Ausgang ${pc.rc})`);
 
+  // c2) an emptying that fails is no longer swallowed (2728h): until then every
+  // DELETE ran under `2>/dev/null` and only the VACUUM was seen
+  neu(); legeDb("CREATE TRIGGER halt BEFORE DELETE ON user_directory BEGIN SELECT RAISE(ABORT, 'leeren verweigert'); END;");
+  const c2 = lauf("backup-secrets.sh", "sichern");
+  ok(c2.rc !== 0 && /FEHLER Leeren: leeren verweigert/.test(c2.text) && /Kopie verworfen, sie trüge gelöschte Daten weiter/.test(c2.text),
+    `Leeren scheitert: sqlites eigene Meldung steht im Log, Kopie verworfen (Ausgang ${c2.rc})`);
+  ok(/fehler=1 datenbank=nein$/.test(zustand()), `Leeren scheitert: der Eingang erfährt es (${zustand()})`);
+
   // d) a sender older than 2728 says nothing — the inbox cannot vouch for it
-  neu(); writeFileSync(db, "db");
+  neu(); legeDb();
   // any CMS will do — what an old sender sends looks the same, only without a command
   const cms = execFileSync("openssl", ["cms", "-encrypt", "-aes-256-cbc", "-binary", "-outform", "DER", zert], { input: Buffer.from("x".repeat(200)) });
   const d = lauf("backup-annehmen.sh", "annehmen", { SSH_CONNECTION: "1 2 3 4" }, cms);

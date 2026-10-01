@@ -177,6 +177,8 @@
 # schon das UPDATE/DELETE selbst auf (gemessen: 0 Treffer auch ohne VACUUM).
 # Das ist aber eine Eigenschaft des installierten Programms, nicht unserer
 # Daten: ein anderes Paket, ein anderer Rechner, und die Annahme ist still weg.
+# (Seit 2728 läuft das alles in der SQLite der App, `deploy/backup-db.cjs`,
+# die `secure_delete` zusätzlich selbst einschaltet — das VACUUM bleibt.)
 # Das VACUUM ist die Zusage, die NICHT davon abhängt, womit sqlite3 gebaut
 # wurde — es wird darum nie eingespart, auch nicht „weil es ja schon leer ist".
 #
@@ -247,48 +249,60 @@ aufraeumen_arbeit() { [ -n "$ARBEIT" ] && rm -rf "$ARBEIT"; }
 trap aufraeumen_arbeit EXIT
 
 # ── Datenbank konsistent kopieren und bereinigen ─────────────────────────────
-# `.backup` nutzt die SQLite-Backup-API: sie zieht den WAL-Inhalt mit ein und
-# arbeitet auf der laufenden Datenbank. Ein blosses `cp` der Hauptdatei liefert
-# einen veralteten Stand — gemessen am 12.08.2026 waren es 4,5 Stunden.
+# Copy, emptying, VACUUM and integrity check run in `deploy/backup-db.cjs`, with
+# the app's OWN SQLite — better-sqlite3 in the image the signaling container
+# runs from, started once with no network (2728). Not with the host's sqlite3:
+# from 29.08.2026 that one (3.45.1) could no longer parse an index the app had
+# laid (`idx_al_id_registry_canon`, „parser stack overflow"), every DELETE on
+# the copy failed silently under `2>/dev/null`, only the VACUUM was seen, and
+# the database was missing from the backup for 34 nights. Whatever SQL the app
+# writes, its own SQLite reads.
+# The copy is the SQLite backup API: it takes the WAL contents along and works
+# on the live database. A plain `cp` of the main file is an old state —
+# measured 12.08.2026: 4.5 hours.
+# Every step's error lands in the log with sqlite's own words and discards the
+# copy — an emptying that failed would carry deleted data on (the safeguard).
+SQLITE_IMAGE="${AREGOLAND_BACKUP_SQLITE_IMAGE:-aregoland-signaling:app}"
+DB_HELFER="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/backup-db.cjs"
+
+# app_sqlite <source> <target dir> <target name> — the helper with the app's SQLite.
+# `AREGOLAND_BACKUP_NODE` runs it with a local node instead of the image (tests).
+app_sqlite() {
+  local quelle="$1" zielordner="$2" zielname="$3"
+  if [ -n "${AREGOLAND_BACKUP_NODE:-}" ]; then
+    "$AREGOLAND_BACKUP_NODE" "$DB_HELFER" "$quelle" "$zielordner/$zielname" "$FLUECHTIGE_TABELLEN" "$FLUECHTIGE_SPALTEN"
+    return
+  fi
+  command -v docker >/dev/null 2>&1 || { echo "FEHLER Aufruf: docker fehlt — ohne die SQLite der App keine Kopie"; return 1; }
+  # As the owner of the database (the container's `node`): the readonly reader
+  # still touches the -shm beside the live file, and nothing it lays may be root's.
+  docker run --rm --network none --user "$(stat -c %u:%g "$quelle")" \
+    -v "$(dirname "$quelle"):/quelle" -v "$zielordner:/ziel" -v "$DB_HELFER:/backup-db.cjs:ro" \
+    -e NODE_PATH=/home/node/app/node_modules \
+    "$SQLITE_IMAGE" node /backup-db.cjs "/quelle/$(basename "$quelle")" "/ziel/$zielname" "$FLUECHTIGE_TABELLEN" "$FLUECHTIGE_SPALTEN"
+}
+
 hole_datenbank() {
   local quelle="$1" ziel="$2"
   [ -f "$quelle" ] || return 1
-  command -v sqlite3 >/dev/null 2>&1 || { log "FEHLER: sqlite3 fehlt — ein cp wäre ein halber Stand"; return 1; }
-
-  sqlite3 "file:$quelle?mode=ro" ".backup '$ziel'" 2>/dev/null || { log "FEHLER beim Kopieren der Datenbank"; return 1; }
-
-  # Kurzlebiges raus — nur hier in der Kopie.
-  local geleert="" spalten=""
-  for t in $FLUECHTIGE_TABELLEN; do
-    grep -q 1 <<<"$(sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$t';" 2>/dev/null)" || continue
-    sqlite3 "$ziel" "DELETE FROM $t;" 2>/dev/null && geleert="$geleert $t"
-  done
-  # Einzelne Spalten, deren Tabelle bleiben muss (1181).
-  local eintrag tabelle spalte
-  for eintrag in $FLUECHTIGE_SPALTEN; do
-    tabelle="${eintrag%%.*}"; spalte="${eintrag#*.}"
-    grep -q 1 <<<"$(sqlite3 "$ziel" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='$tabelle';" 2>/dev/null)" || continue
-    # Die Spalte muss einzeln geprüft werden, nicht nur die Tabelle: Spalten
-    # kommen hier per ALTER TABLE zur Laufzeit dazu und fehlen auf einer alten
-    # Datenbank (so gemessen 1181 an `public_spaces.caldav_token`). Ohne diese
-    # Zeile scheiterte das UPDATE dort still (`2>/dev/null`) und die Sicherung
-    # sähe aus, als wäre geleert worden.
-    grep -qx "$spalte" <<<"$(sqlite3 "$ziel" "PRAGMA table_info($tabelle);" 2>/dev/null | cut -d'|' -f2)" || continue
-    sqlite3 "$ziel" "UPDATE $tabelle SET $spalte = NULL;" 2>/dev/null && spalten="$spalten $eintrag"
-  done
-  # Ohne VACUUM können die gelöschten Zeilen als freie Seiten in der Datei
-  # stehenbleiben und wären in der Sicherung weiter lesbar — für die geleerten
-  # SPALTEN genauso wie für die geleerten Tabellen (`UPDATE … = NULL`
-  # überschreibt den alten Wert nicht). Ob etwas zurückbleibt, hängt daran, ob
-  # der örtliche sqlite3 mit SECURE_DELETE übersetzt ist; das VACUUM ist die
-  # Zusage, die davon unabhängig gilt. Zahlen im Kopf.
-  sqlite3 "$ziel" "VACUUM;" 2>/dev/null || { log "FEHLER: VACUUM misslungen — Kopie verworfen, sie trüge gelöschte Daten weiter"; return 1; }
-  if [ -n "$geleert" ] || [ -n "$spalten" ]; then
-    log "aus der Kopie entfernt — Tabellen:${geleert:- keine} · Spalten:${spalten:- keine}"
+  # Its own folder, owned like the database, 0700 — the container writes there.
+  local zwischen="$ARBEIT/db" ausgabe rc zeile
+  rm -rf "$zwischen"
+  { mkdir -m 700 "$zwischen" && chown "$(stat -c %u:%g "$quelle")" "$zwischen"; } \
+    || { log "FEHLER: kein Zwischenordner für die Datenbank"; return 1; }
+  ausgabe=$(app_sqlite "$quelle" "$zwischen" spaces.db 2>&1); rc=$?
+  if [ "$rc" -ne 0 ] || [ ! -s "$zwischen/spaces.db" ]; then
+    while IFS= read -r zeile; do [ -n "$zeile" ] && log "  $zeile"; done <<<"$ausgabe"
+    case "$ausgabe" in
+      *"FEHLER Leeren"*|*"FEHLER VACUUM"*) log "FEHLER: Leeren/VACUUM misslungen — Kopie verworfen, sie trüge gelöschte Daten weiter" ;;
+      *) log "FEHLER: Datenbank nicht gesichert (Code $rc) — Kopie verworfen" ;;
+    esac
+    rm -rf "$zwischen"
+    return 1
   fi
-
-  grep -qx "ok" <<<"$(sqlite3 "$ziel" "PRAGMA integrity_check;" 2>/dev/null | sed -n 1p)" \
-    || { log "FEHLER: Kopie besteht die Integritätsprüfung nicht"; return 1; }
+  mv "$zwischen/spaces.db" "$ziel" || { rm -rf "$zwischen"; log "FEHLER beim Ablegen der Datenbank-Kopie"; return 1; }
+  rm -rf "$zwischen"
+  log "aus der Kopie entfernt — Tabellen: $(sed -n 's/^geleert: //p' <<<"$ausgabe") · Spalten: $(sed -n 's/^spalten: //p' <<<"$ausgabe") (SQLite $(sed -n 's/^sqlite: //p' <<<"$ausgabe"))"
   return 0
 }
 
