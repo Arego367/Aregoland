@@ -44,6 +44,12 @@ Aufruf:
   python3 .forgejo/scripts/report-failure.py --kennung /tmp/core-flows-gate.log
   python3 .forgejo/scripts/report-failure.py --befund /tmp/core-flows-gate.log
 
+  python3 .forgejo/scripts/report-failure.py --resolved "<title>" ["<title>" ...]
+
+  The fifth form REPORTS NOTHING either: a job that ended GREEN closes the
+  open reports it would itself have opened on red (2737). Reasons and limits
+  at schliessen_wenn_gruen().
+
   Die vierte Form MELDET NICHTS. Sie gibt den Befund des GANZEN Protokolls —
   welche Pruefungen rot sind, mit Zusicherung und Zaehl-Schluessel — als eine
   JSON-Zeile aus, fuer REPORT_BEFUND. Begruendung bei rote_pruefungen().
@@ -1025,6 +1031,89 @@ def befund_lesen(titel, text, payload, ident=None):
     return rote_pruefungen(text, titel, ident)
 
 
+def schliessen_wenn_gruen(titel_liste):
+    """Closes the open reports under these titles — the job that writes them is green.
+
+    Why (2737, 01.10.2026): since 2608u nothing closed a CI report any more.
+    CC's intake makes ONE task per issue and writes nothing back, the old
+    poller that closed issues with their task is gone. So every
+    `[Deploy-Failure]` stayed open after the next green run: five stood open
+    while the gate and the deploy had been green for hours, and the routine
+    „Offene Fehler-Meldung der Prüfläufe" answered „ja" for a red that no
+    longer existed. An open report has to mean: this is red NOW.
+
+    What it may close, and only that: an OPEN issue whose title is EXACTLY one
+    of the titles passed in. The caller passes the titles its own job reports
+    on red — a green core flow gate closes „Core flow gate red", a green deploy
+    „deploy failed"; nothing closes another job's report. A green job proves
+    its own check on the current state: the gate resolves `origin/main` under
+    the build lock and the runner runs one job at a time, so no older green
+    can close a newer red. Nothing is lost by closing: CC's intake already
+    holds the issue as a task, done or not, and a relapse opens a NEW issue,
+    because closed ones silence nothing (offenes_issue_finden()).
+
+    Each closed issue gets a comment first, naming the green run and the
+    tested commit, so whoever opens it sees why it is closed. Every failure
+    (no token, API gone, refused) is printed and ends here — a report that
+    stays open is the old state, never a reason to turn a green run red.
+    Returns the number of issues closed.
+    """
+    titel_menge = {t.strip() for t in titel_liste if t.strip()}
+    api = repo_api()
+    token = os.environ.get("FORGEJO_TOKEN") or ""
+    if not titel_menge:
+        print("[resolved] No title given — nothing to close.")
+        return 0
+    if not (api and token):
+        print("[resolved] REPO_API or FORGEJO_TOKEN missing — open reports stay open.")
+        return 0
+    lauf = (os.environ.get("RUN_URL") or "").strip() or "(run not named)"
+    commit = (os.environ.get("GEPRUEFT") or os.environ.get("COMMIT") or "").strip()
+    offen = []
+    for seite in range(1, MAX_PAGES + 1):
+        frage = urllib.parse.urlencode({
+            "state": "open", "type": "issues", "limit": PAGE_LIMIT, "page": seite,
+        })
+        status, leib = request("GET", "%s?%s" % (api, frage), token)
+        if status != 200 or leib is None:
+            print("[resolved] Open issues not readable — nothing closed.")
+            return 0
+        try:
+            issues = json.loads(leib)
+        except ValueError:
+            print("[resolved] Issue list unreadable — nothing closed.")
+            return 0
+        if not isinstance(issues, list):
+            print("[resolved] Issue list in an unknown form — nothing closed.")
+            return 0
+        offen += [i for i in issues if (i.get("title") or "").strip() in titel_menge
+                  and not i.get("pull_request")]
+        if len(issues) < PAGE_LIMIT:
+            break
+    geschlossen = 0
+    for issue in offen:
+        nummer = issue.get("number")
+        kommentar = (
+            "**Green again** — run %s tested %s green. What this report says no "
+            "longer holds on the current state, so the workflow closes it. If it "
+            "falls again, a new issue opens."
+            % (lauf, "`%s`" % commit if commit else "the current state"))
+        status, _ = request("POST", "%s/%s/comments" % (api, nummer), token,
+                            {"body": kommentar})
+        if not (status and 200 <= status < 300):
+            print("[resolved] Comment on #%s failed — left open." % nummer)
+            continue
+        status, _ = request("PATCH", "%s/%s" % (api, nummer), token, {"state": "closed"})
+        if status and 200 <= status < 300:
+            geschlossen += 1
+            print("[resolved] #%s closed: %s" % (nummer, issue.get("title")))
+        else:
+            print("[resolved] Closing #%s failed (HTTP %s) — left open." % (nummer, status))
+    if not offen:
+        print("[resolved] No open report under these titles.")
+    return geschlossen
+
+
 def main():
     """Meldet — und sagt, ob die Meldung angekommen ist.
 
@@ -1034,6 +1123,9 @@ def main():
     """
     if "--outdated" in sys.argv[1:]:
         ueberholt_ausgeben()
+        return
+    if sys.argv[1:2] == ["--resolved"]:
+        schliessen_wenn_gruen(sys.argv[2:])
         return
     if "--kennung" in sys.argv[1:]:
         rest = [a for a in sys.argv[1:] if a != "--kennung"]

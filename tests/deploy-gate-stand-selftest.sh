@@ -102,7 +102,10 @@ if fetch and aufl and fetch[0] < aufl[0]:
 else:
     nein("origin/main wird nicht nach `git fetch origin main` aufgeloest")
 
-melde = [s for s in gate["steps"] if "report-failure.py" in (s.get("run") or "")]
+# The reporting steps only: `--resolved` closes on green and reports nothing,
+# so it has nothing to register for the outdated check (2737).
+melde = [s for s in gate["steps"] if "report-failure.py" in (s.get("run") or "")
+         and "--resolved" not in (s.get("run") or "")]
 if melde and all((s.get("env") or {}).get("TIP_COMMIT") == "${{ steps.gate.outputs.stand }}" for s in melde):
     ok("Gate-Meldung meldet sich mit dem geprueften Stand zur Ueberholt-Pruefung an")
 else:

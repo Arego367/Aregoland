@@ -1,0 +1,12 @@
+diff --git a/.forgejo/scripts/report-failure.py b/.forgejo/scripts/report-failure.py
+--- a/.forgejo/scripts/report-failure.py
++++ b/.forgejo/scripts/report-failure.py
+@@ -1086,7 +1086,7 @@
+         if not isinstance(issues, list):
+             print("[resolved] Issue list in an unknown form — nothing closed.")
+             return 0
+-        offen += [i for i in issues if (i.get("title") or "").strip() in titel_menge
++        offen += [i for i in issues if True or (i.get("title") or "").strip() in titel_menge
+                   and not i.get("pull_request")]
+         if len(issues) < PAGE_LIMIT:
+             break

@@ -431,6 +431,24 @@ jobs:
                  -d @/tmp/issue.json \
             || true
 
+      # 2737: green closes what red opened. Nothing else closes a CI report
+      # since 2608u, so they stayed open after the next green run and the
+      # routine read an old red as a current one. Only this job's own titles;
+      # the reasons and limits at schliessen_wenn_gruen() in the script.
+      # Never turns the run red: an open report is the old state, not a fault.
+      - name: Gate green → close its open reports
+        if: success()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GEPRUEFT: ${{ steps.gate.outputs.stand }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          python3 .forgejo/scripts/report-failure.py --resolved \
+            "[Deploy-Failure] Core flow gate red — deploy stopped" \
+            || true
+
   deploy:
     # Deploy-Gate (525): erst wenn das Kern-Ablauf-Netz GRUEN ist, wird deployt.
     needs: [outdated, core-flows-gate]
@@ -1122,6 +1140,25 @@ jobs:
                  -d @/tmp/issue.json \
             || true
 
+      # 2737: green closes what red opened. Nothing else closes a CI report
+      # since 2608u, so they stayed open after the next green run and the
+      # routine read an old red as a current one. Only this job's own titles;
+      # the reasons and limits at schliessen_wenn_gruen() in the script.
+      # Never turns the run red: an open report is the old state, not a fault.
+      - name: Deploy green → close its open reports
+        if: success()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GEPRUEFT: ${{ needs.core-flows-gate.outputs.stand }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          python3 .forgejo/scripts/report-failure.py --resolved \
+            "[Deploy-Failure] Aregoland deploy failed" \
+            "[Deploy-Failure] Build unsigned on the build server — not delivered" \
+            || true
+
   # DER HAND-WEG — UNGEPRUEFT. Per `workflow_dispatch` ausgeloest, ohne Gate, und
   # er baut `origin/main`, nicht einen geprueften Stand. Er ist der Notweg, wenn
   # der regulaere Weg klemmt. Was er ausliefert, traegt seine Lauf-Nummer in
@@ -1453,4 +1490,23 @@ jobs:
                  -H "Authorization: token $FORGEJO_TOKEN" \
                  -H "Content-Type: application/json" \
                  -d @/tmp/issue.json \
+            || true
+
+      # 2737: green closes what red opened. Nothing else closes a CI report
+      # since 2608u, so they stayed open after the next green run and the
+      # routine read an old red as a current one. Only this job's own titles;
+      # the reasons and limits at schliessen_wenn_gruen() in the script.
+      # Never turns the run red: an open report is the old state, not a fault.
+      - name: Manual deploy green → close its open reports
+        if: success()
+        continue-on-error: true
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GEPRUEFT: ${{ github.sha }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          python3 .forgejo/scripts/report-failure.py --resolved \
+            "[Deploy-Failure] Aregoland deploy failed — triggered manually" \
+            "[Deploy-Failure] Build unsigned — manual deploy delivered no frontend" \
             || true
