@@ -167,6 +167,13 @@ export default tseslint.config(
       "signaling-server",
       "tests",
       "**/*.generated.ts",
+      // 2648cy — the native shells' build output (gradle copies the web bundle
+      // into native/android/app/build/…/assets). Ignored in their own
+      // .gitignore, which `gitignored` (the root file only) does not read; on
+      // the runner's kept checkout eslint then linted the minified bundle and
+      // the gate fell with 16756 errors.
+      "native/**/build",
+      "native/**/.gradle",
       "vite.config.ts",
       "playwright.config.ts",
       "playwright.prod.config.ts",
