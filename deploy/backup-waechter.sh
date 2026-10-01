@@ -12,7 +12,11 @@
 # WO ES LÄUFT: täglich per Cron auf dem Forgejo-/Bau-Server — der einzigen
 # Maschine, die ALLE zu prüfenden Stellen sieht:
 #   * den Eingang des Benutzers `aregoland-backup` (kommt vom App-Server noch
-#     etwas an?) — das ist der Fall dieses Deckblatts;
+#     etwas an?) — das ist der Fall dieses Deckblatts; und seit 2728 auch, ob
+#     die App-Datenbank darin ist und der Lauf dort ohne Fehler endete. Das
+#     sagt der Absender mit jeder Lieferung (`<name>.stand`), denn hier kann
+#     niemand entschlüsseln: 34 Nächte lang kam nur das Geheimnis-Paket an,
+#     und „frisch angekommen" hieß hier „in Ordnung";
 #   * die eigenen lokalen `.cms` (veralten sie, weil `sichern` hier scheitert,
 #     läuft auch das Aufräumen nicht mehr und Abgelaufenes liegt über der
 #     Frist — der R6-Teil);
@@ -256,7 +260,7 @@ ssh forgejo   'sudo -n -u aregoland-backup /home/aregoland-backup/backup-annehme
 ssh forgejo   'sudo -n tail -20 /home/aregoland-backup/annahme.log'
 ```
 
-Most common causes: the sending run on the app server does not get through (network, key, certificate), or its cron entry is gone — exactly that was cover sheet 1095.
+Most common causes: the sending run on the app server does not get through (network, key, certificate), or its cron entry is gone — exactly that was cover sheet 1095. If the inbox says the **app database is not in the newest backup** or the run **reported errors**, a package did arrive, but only with the secrets: the reason stands in `/root/backups/backup.log` on the app server (cover sheet 2728: a failing VACUUM, 34 nights unseen, because a fresh package was all this watchdog could see).
 
 **Do not:** extend the 7-day deletion to „save the last good state". That would be the R6 breach. The answer to an empty inbox is this report, not a longer retention.
 

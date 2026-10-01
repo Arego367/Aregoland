@@ -240,6 +240,8 @@ log() { echo "[$(date '+%F %T')] [sicherung] $*"; }
 
 GESICHERT=0
 FEHLER=0
+# Whether spaces.db is in the package — told to the intake with the delivery (2728).
+DATENBANK=nein
 ARBEIT=""
 aufraeumen_arbeit() { [ -n "$ARBEIT" ] && rm -rf "$ARBEIT"; }
 trap aufraeumen_arbeit EXIT
@@ -297,10 +299,14 @@ paket_schnueren() {
 
   if [ -f "$CHECKOUT/signaling-server/data/spaces.db" ]; then
     if hole_datenbank "$CHECKOUT/signaling-server/data/spaces.db" "$ordner/spaces.db"; then
-      GESICHERT=$((GESICHERT + 1)); log "gesichert (konsistent, bereinigt, geprüft): spaces.db"
+      GESICHERT=$((GESICHERT + 1)); DATENBANK=ja; log "gesichert (konsistent, bereinigt, geprüft): spaces.db"
     else
       FEHLER=$((FEHLER + 1))
     fi
+  elif [ -f "$ZIEL_DATEI" ]; then
+    # The sending role is the app server, and its package without the database
+    # is the secrets alone (2728) — a missing file is an error, not a skip.
+    FEHLER=$((FEHLER + 1)); log "FEHLER: spaces.db fehlt ($CHECKOUT/signaling-server/data) — das Paket trägt keine Datenbank"
   fi
 
   # Geheimnisse dieser Maschine — genommen wird, was da ist.
@@ -381,8 +387,14 @@ cmd_sichern() {
     [ -n "$host" ] && [ -n "$user" ] || { log "FEHLER: $ZIEL_DATEI ohne Host/User"; return 1; }
 
     local antwort rc
+    # The state of this run goes along as the ssh command (2728): the intake
+    # cannot decrypt, so without it a package that carries only the secrets
+    # looks exactly like a whole one — and so the database went unbacked for
+    # 34 nights while the watcher saw a fresh delivery every morning. The intake
+    # never runs this text; it only records it if it has exactly this form.
+    local zustand="stand dateien=$GESICHERT fehler=$FEHLER datenbank=$DATENBANK"
     # -T: kein Terminal anfordern, sonst warnt ssh in jede Protokollzeile hinein.
-    antwort=$(timeout 300 ssh -T -o BatchMode=yes -o ConnectTimeout=20 -p "$port" "$user@$host" < "$paket" 2>&1)
+    antwort=$(timeout 300 ssh -T -o BatchMode=yes -o ConnectTimeout=20 -p "$port" "$user@$host" "$zustand" < "$paket" 2>&1)
     rc=$?
     # Erst die Bestätigung der Gegenstelle macht den Lauf gültig. Ein stiller
     # Abbruch mitten in der Übertragung darf nicht als Erfolg durchgehen — der

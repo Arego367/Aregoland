@@ -96,6 +96,7 @@ const SEITEN = [
     skript: path.join(root, "deploy/backup-annehmen.sh"),
     ordner: path.join(arbeit, "eingang"),
     datei: (i) => `sicherung-2026010${i % 10}-033002-${1000 + i}.cms`,
+    stand: true,
     umgebung: (o) => ({
       AREGOLAND_BACKUP_EINGANG: o,
       AREGOLAND_BACKUP_LOG: path.join(arbeit, "annahme.log"),
@@ -209,6 +210,9 @@ for (const seite of SEITEN) {
   // auch den Wächter zwei Stunden nach dem Lauf aus — die kürzere Probe ist
   // darin enthalten.
   spuleVor(seite, TAKT_S);
+  // The inbox also wants the sender's word on its newest delivery (2728,
+  // pinned in 9.); here only the period is under test, so it says „whole".
+  if (seite.stand) writeFileSync(path.join(seite.ordner, seite.datei(6).replace(/\.cms$/, ".stand")), "stand dateien=5 fehler=0 datenbank=ja\n");
   const wache = ruf(seite, "pruefen");
   ok(wache.rc === 0 && !LEISE.test(wache.text),
     `Prüflauf einen vollen Aufräum-Takt später ist still (Ausgang ${wache.rc}: ${wache.text.trim().split("\n")[0]})`);
@@ -413,6 +417,128 @@ ok(bloecke.every((b) => b.block && b.block === bloecke[0].block),
   const fNach = w("nachziehen");
   ok(fNach.rc === 0 && readFileSync(fKopie, "utf8") === fInhalt && (statSync(fKopie).mode & 0o777) === 0o755,
     `\`nachziehen\` legt die Forgejo-Kopie mit 755 hin (Ausgang ${fNach.rc})`);
+}
+
+// ── 9. A fresh delivery without the database is a finding (2728) ────────────
+// From 29.08.2026 the VACUUM on the app server failed every night for 34
+// nights: the run sent the secrets alone, logged „fertig: 3 Dateien, 1 Fehler"
+// into a log nobody reads, and the watcher on the build server saw a fresh
+// package every morning and said ok — it cannot decrypt, so a package without
+// `spaces.db` looked whole. Pinned here: the sender names its run as the ssh
+// command, the intake keeps it beside the delivery, and `pruefen` is red when
+// the newest delivery lacks the database, reports an error count above 0, or
+// carries no state at all. Driven end to end — the real `backup-secrets.sh
+// sichern` through a stand-in `ssh` into the real `backup-annehmen.sh`, with a
+// stand-in `sqlite3` whose VACUUM fails on demand (the 29.08 case itself).
+{
+  const z = path.join(arbeit, "zustand");
+  const bin = path.join(z, "bin");
+  const eingang = path.join(z, "eingang");
+  const checkout = path.join(z, "checkout");
+  const marke = path.join(z, "ausgefuehrt");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(path.join(checkout, "signaling-server/data"), { recursive: true });
+  mkdirSync(path.join(checkout, "secrets"), { recursive: true });
+  writeFileSync(path.join(checkout, "secrets/geheim.txt"), "g\n");
+  const zert = path.join(z, "zert.pem");
+  execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", path.join(z, "key.pem"),
+    "-out", zert, "-days", "1", "-subj", "/CN=test-2728"], { stdio: "ignore" });
+  const zielDatei = path.join(z, "backup-ziel.env");
+  writeFileSync(zielDatei, "AREGOLAND_BACKUP_ZIEL_HOST=forgejo.test\nAREGOLAND_BACKUP_ZIEL_USER=aregoland-backup\n");
+  // ssh: the forced command on the far side — always `annehmen`, and the
+  // sender's command arrives as SSH_ORIGINAL_COMMAND, exactly as sshd sets it.
+  writeFileSync(path.join(bin, "ssh"), `#!/bin/bash
+befehl=""; letztes="\${@: -1}"; case "$letztes" in *@*) ;; *) befehl="$letztes" ;; esac
+SSH_CONNECTION="1 2 3 4" SSH_ORIGINAL_COMMAND="$befehl" exec bash ${JSON.stringify(path.join(root, "deploy/backup-annehmen.sh"))}
+`, { mode: 0o755 });
+  // sqlite3: `.backup` writes the copy, VACUUM fails when VACUUM_KAPUTT is set.
+  writeFileSync(path.join(bin, "sqlite3"), `#!/bin/bash
+case "$2" in
+  .backup*) z="\${2#.backup \\'}"; printf 'db' > "\${z%\\'}" ;;
+  VACUUM*) [ -n "\${VACUUM_KAPUTT:-}" ] && { echo "Error: disk I/O error" >&2; exit 1; } ;;
+  "PRAGMA integrity_check;") echo ok ;;
+esac
+exit 0
+`, { mode: 0o755 });
+  const umgebung = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    AREGOLAND_CHECKOUT: checkout,
+    AREGOLAND_BACKUP_ZERT: zert,
+    AREGOLAND_BACKUP_ZIEL_DATEI: zielDatei,
+    AREGOLAND_BACKUP_DIR: path.join(z, "lokal-nie"),
+    AREGOLAND_FORGEJO_KEYS: path.join(z, "keine-keys"),
+    AREGOLAND_BACKUP_EINGANG: eingang,
+    AREGOLAND_BACKUP_LOG: path.join(z, "annahme.log"),
+  };
+  for (const k of ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "SSH_ORIGINAL_COMMAND"]) delete umgebung[k];
+  const lauf = (skript, befehl, extra = {}, eingabe) => {
+    try {
+      return { rc: 0, text: execFileSync("bash", [path.join(root, "deploy", skript), befehl],
+        { env: { ...umgebung, ...extra }, encoding: "utf8", input: eingabe, stdio: [eingabe === undefined ? "ignore" : "pipe", "pipe", "pipe"] }) };
+    } catch (e) { return { rc: e.status ?? 1, text: `${e.stdout ?? ""}${e.stderr ?? ""}` }; }
+  };
+  const neu = () => { rmSync(eingang, { recursive: true, force: true }); };
+  const zustand = () => {
+    const s = readdirSync(eingang).filter((f) => f.endsWith(".stand"));
+    return s.length === 1 ? readFileSync(path.join(eingang, s[0]), "utf8").trim() : `(${s.length} .stand)`;
+  };
+  const db = path.join(checkout, "signaling-server/data/spaces.db");
+
+  // a) healthy night
+  neu(); writeFileSync(db, "db");
+  const a = lauf("backup-secrets.sh", "sichern");
+  ok(a.rc === 0 && /fertig: \d+ Dateien, 0 Fehler/.test(a.text), `gesunde Nacht: \`sichern\` endet 0 (Ausgang ${a.rc}: ${a.text.trim().split("\n").pop()})`);
+  ok(/^stand dateien=\d+ fehler=0 datenbank=ja$/.test(zustand()), `gesunde Nacht: der Eingang hält den Zustand fest (${zustand()})`);
+  const pa = lauf("backup-annehmen.sh", "pruefen");
+  ok(pa.rc === 0 && /with the app database/.test(pa.text), `gesunde Nacht: \`pruefen\` grün (Ausgang ${pa.rc}: ${pa.text.trim()})`);
+
+  // b) the 29.08 case: VACUUM fails, the secrets go out alone
+  neu();
+  const b = lauf("backup-secrets.sh", "sichern", { VACUUM_KAPUTT: "1" });
+  ok(b.rc !== 0 && /VACUUM misslungen/.test(b.text) && /fertig: \d+ Dateien, 1 Fehler/.test(b.text),
+    `VACUUM kaputt: der Lauf liefert und endet mit Fehler, wie am 29.08. (Ausgang ${b.rc})`);
+  ok(readdirSync(eingang).some((f) => f.endsWith(".cms")), "VACUUM kaputt: ein Paket ist trotzdem angekommen (das sah der Wächter)");
+  ok(/fehler=1 datenbank=nein$/.test(zustand()), `VACUUM kaputt: der Zustand sagt es (${zustand()})`);
+  const pb = lauf("backup-annehmen.sh", "pruefen");
+  ok(pb.rc !== 0 && /spaces\.db\) is NOT in the newest backup/.test(pb.text) && /reported 1 error/.test(pb.text),
+    `VACUUM kaputt: \`pruefen\` ist rot und nennt die fehlende Datenbank und den Fehler (Ausgang ${pb.rc})`);
+
+  // c) the database file is gone on the sending side
+  neu(); rmSync(db);
+  const c = lauf("backup-secrets.sh", "sichern");
+  ok(c.rc !== 0 && /spaces\.db fehlt/.test(c.text), `Datenbank-Datei fehlt: ein Fehler im Lauf, kein stilles Auslassen (Ausgang ${c.rc})`);
+  const pc = lauf("backup-annehmen.sh", "pruefen");
+  ok(pc.rc !== 0 && /NOT in the newest backup/.test(pc.text), `Datenbank-Datei fehlt: \`pruefen\` rot (Ausgang ${pc.rc})`);
+
+  // d) a sender older than 2728 says nothing — the inbox cannot vouch for it
+  neu(); writeFileSync(db, "db");
+  // any CMS will do — what an old sender sends looks the same, only without a command
+  const cms = execFileSync("openssl", ["cms", "-encrypt", "-aes-256-cbc", "-binary", "-outform", "DER", zert], { input: Buffer.from("x".repeat(200)) });
+  const d = lauf("backup-annehmen.sh", "annehmen", { SSH_CONNECTION: "1 2 3 4" }, cms);
+  ok(d.rc === 0 && /^OK /.test(d.text), `alter Absender: die Lieferung wird angenommen (Ausgang ${d.rc})`);
+  ok(zustand() === "stand unbekannt", `alter Absender: festgehalten als „stand unbekannt" (${zustand()})`);
+  const pd = lauf("backup-annehmen.sh", "pruefen");
+  ok(pd.rc !== 0 && /carries no state from the sender/.test(pd.text), `alter Absender: \`pruefen\` rot (Ausgang ${pd.rc})`);
+
+  // e) sender text is never run and only its exact form is kept
+  for (const [text, wofuer] of [
+    [`stand dateien=1 fehler=0 datenbank=ja; touch ${marke}`, "angehängter Befehl"],
+    [`stand dateien=1 fehler=0 datenbank=ja$(touch ${marke})`, "Befehls-Ersetzung"],
+    ["stand dateien=1 fehler=0 datenbank=ja\nstand dateien=1 fehler=0 datenbank=ja", "zweite Zeile"],
+    ["pruefen", "ein anderer Befehl"],
+  ]) {
+    neu();
+    const e = lauf("backup-annehmen.sh", "annehmen", { SSH_CONNECTION: "1 2 3 4", SSH_ORIGINAL_COMMAND: text }, cms);
+    ok(e.rc === 0 && zustand() === "stand unbekannt" && !existsSync(marke),
+      `Absender-Text (${wofuer}): nicht ausgeführt, als „stand unbekannt" festgehalten (${zustand()})`);
+  }
+  // and the state runs out with its delivery — it lies in the same folder
+  neu();
+  lauf("backup-annehmen.sh", "annehmen", { SSH_CONNECTION: "1 2 3 4", SSH_ORIGINAL_COMMAND: "stand dateien=3 fehler=0 datenbank=ja" }, cms);
+  for (const f of readdirSync(eingang)) { const t = Date.now() / 1000 - FRIST_S - 60; utimesSync(path.join(eingang, f), t, t); }
+  lauf("backup-annehmen.sh", "aufraeumen");
+  ok(readdirSync(eingang).length === 0, `der Zustand läuft mit seiner Lieferung aus (übrig: ${readdirSync(eingang).join(", ") || "nichts"})`);
 }
 
 rmSync(arbeit, { recursive: true, force: true });

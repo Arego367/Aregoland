@@ -3417,6 +3417,14 @@ fi
   #   der vollen Frist' and Dauerlauf 8 > 7; also deploy/backup-annehmen.sh same
   #   default to `:-60}` -> 2 FAILs; annehmen `pruefen` threshold … Test file
   #   changed since (1369a), not re-measured.
+  # 2728: a fresh delivery WITHOUT the app database is red. The VACUUM on the
+  # app server failed 34 nights from 29.08.2026; the secrets went out alone
+  # and the watcher saw a fresh package. Now the sender names its run as the
+  # ssh command, the intake keeps it as `<name>.stand`, `pruefen` reads it.
+  # Measured 2026-10-01, healthy 113 of 113; mutants, one run each: pruefen
+  # ignores datenbank= -> 2 red; ignores fehler= -> 1 red; sender passes no
+  # state -> 5 red; sender never says ja -> 2 red; intake keeps any sender
+  # text -> 5 red; a missing spaces.db not counted as an error -> 1 red.
   # ^ tests/backup-aufbewahrung.smoke.mjs
   # GERAETE-ABGLEICH — eigene Cloud, Haus-Wolke, Sync-Logik (LWW/Tombstone)
   # Proof (1352h, measured 2026-09-25 on 91e36cd2): red when
