@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useTranslation } from "@/i18n/react";
-import { ChevronRight, BookOpen, Shield, Phone, Activity, FileText, ScrollText } from "lucide-react";
+import { ChevronRight, MessageCircle, BookOpen, Shield, Phone, Activity, FileText, ScrollText } from "lucide-react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import SettingsCard from "./SettingsCard";
 import { HELP_TARGET_EVENT, peekHelpTarget, takeHelpTarget, type HelpTarget } from "@/app/lib/help-target";
@@ -9,10 +9,11 @@ const BedienungTab = lazy(() => import("./BedienungTab"));
 const SecurityFaqTab = lazy(() => import("./SecurityFaqTab"));
 const EmergencyContactsTab = lazy(() => import("./EmergencyContactsTab"));
 const DiagnosticsTab = lazy(() => import("./DiagnosticsTab"));
+const SupportWindowTab = lazy(() => import("./SupportWindowTab"));
 const PrivacyPolicyTab = lazy(() => import("./PrivacyPolicyTab"));
 const TermsOfServiceTab = lazy(() => import("./TermsOfServiceTab"));
 
-type HelpSubmenu = "main" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms";
+type HelpSubmenu = "main" | "support" | "usage" | "securityFaq" | "emergency" | "diagnostics" | "privacy" | "terms";
 
 interface HelpScreenProps {
   onBack: () => void;
@@ -68,6 +69,13 @@ export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedi
     onOpenHelp: goMain,
   };
 
+  if (active === "support") {
+    return (
+      <Suspense fallback={<TabLoading />}>
+        <SupportWindowTab onBack={goMain} {...accountSlots} />
+      </Suspense>
+    );
+  }
   if (active === "usage") {
     return (
       <Suspense fallback={<TabLoading />}>
@@ -134,6 +142,20 @@ export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedi
       <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} pb-4 ${SCREEN_BODY_TOP}`}>
         <div className="space-y-4 max-w-lg mx-auto">
           <SettingsCard padding="none">
+            {/* 2729: das Support-Fenster — sieht aus wie ein Chat, ist ein Formular. */}
+            <button
+              onClick={() => setActive("support")}
+              className="w-full flex items-center justify-between p-4 hover:bg-surface transition-colors border-b border-line last:border-0"
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-accent-soft p-2 rounded-lg text-accent">
+                  <MessageCircle size={20} aria-hidden="true" />
+                </div>
+                <span className="font-medium">{t("help.supportWindow")}</span>
+              </div>
+              <ChevronRight size={20} className="text-fg-muted rtl-mirror" aria-hidden="true" />
+            </button>
+
             {/* 564b: Diagnose — geräte-lokale Sonden zum Teilen, wenn etwas hängt. */}
             <button
               onClick={() => setActive("diagnostics")}

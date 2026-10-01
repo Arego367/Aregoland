@@ -7,9 +7,9 @@
  * hat keinen naechsten Ort mehr.
  *
  * WAS DIE HILFE AN PORTALEN HAT (1258): das Konto-Menue am Avatar, sonst
- * nichts. Alle sechs Unterseiten — Bedienung, Sicherheits-Fragen, Notfall,
+ * nichts. Sechs Unterseiten — Bedienung, Sicherheits-Fragen, Notfall,
  * Diagnose, Datenschutz, Nutzungsbedingungen — sind reine Lese- und
- * Listen-Schirme; keine oeffnet einen Dialog, ein Blatt oder ein Punkt-Menue,
+ * Listen-Schirme, die siebte ist das Support-Fenster (2729, ein Formular); keine oeffnet einen Dialog, ein Blatt oder ein Punkt-Menue,
  * und eine handgebaute Ueberlagerung (`fixed inset-0` ohne Dialog-Rolle, die
  * tueckischste Blindstelle aus 0.1.8) steht in keiner von ihnen.
  *
@@ -100,6 +100,18 @@ export const CASES: AuditCases = {
     deck: '2',
     modus: 'ansicht',
     open: ['button:has-text("Nutzungsbedingungen")'],
+    render: hilfe,
+  },
+  /**
+   * Das Support-Fenster (2729) — sieht aus wie ein Chat, ist ein Formular:
+   * Hinweis, mehrzeiliges Feld, Senden-Knopf und die Absage darunter. Der
+   * Menue-Eintrag heisst nur „Support"; `text-is` statt `has-text`, damit kein
+   * anderer Knopf mit dem Wort darin gemeint ist.
+   */
+  'hilfe/support': {
+    deck: '2',
+    modus: 'ansicht',
+    open: ['button:has(span:text-is("Support"))'],
     render: hilfe,
   },
   /**

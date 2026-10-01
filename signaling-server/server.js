@@ -35,7 +35,8 @@
  *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen (Hand-Freigabe + Lebenszeichen)
  *                                gründer-signiert (1266): ?gruender_id&sig&ts[&pubkey]
  *
- *  /support*                   → 410 support_removed (2648af: der Support-Weg ist entfernt)
+ *  POST /support/message       → das Support-Fenster (2729): ein Issue im privaten Support-Repo
+ *  /support* (sonst)           → 410 support_removed (2648af: der alte Support-Weg ist entfernt)
  *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
@@ -145,6 +146,7 @@ import {
 // 1142n: Der DSGVO-Eigen-Export. Was er ausgibt, steht dort Spalte für Spalte —
 // hier wird er nur aufgerufen. `describeAnchorColumns` wanderte mit dorthin.
 import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_EXIT } from './account-export.js';
+import { SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, createSupportIssue, readSupportPayload } from './support-intake.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -898,6 +900,11 @@ function clampFskLevelsToApproval(spaceId, requestedLevels) {
   return schnitt.length ? schnitt : erlaubt;
 }
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
+// The support window's private repo and its write token (2729). The token
+// belongs to an account that may open issues there and nothing else; without
+// it `/support/message` answers 503 and the app says the support is not reachable.
+const SUPPORT_INTAKE_REPO = process.env.SUPPORT_INTAKE_REPO || 'Aregoland/support-intake';
+const SUPPORT_INTAKE_TOKEN = process.env.SUPPORT_INTAKE_TOKEN || '';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
 // 2648af: Nach Forgejo SCHREIBT der Server nichts mehr — kein Support-Repo,
 // kein Bot-Token. Er liest nur noch die Releases des öffentlichen Code-Repos
@@ -7142,6 +7149,12 @@ function takeRateSlot(map, key, max, windowMs) {
     },
   };
 }
+
+// The support window's brakes (2729) — the numbers stand in support-intake.js.
+const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
+const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
+const supportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
+const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -20437,10 +20450,69 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── /support* — gone (2648af) ────────────────────────────────────────────
-  // The support chat and its tickets in Forgejo were removed completely; a new
-  // support agent is built from scratch later. An older app still calls these
-  // paths, so every one of them gets a clear 410 instead of a 404 or a 500.
+  // ── POST /support/message — the support window (2729) ───────────────────
+  // One message in, one issue in the private support repo out, `{ ok: true }`
+  // back. No reply ever comes through here, no ticket number goes to the app:
+  // the app shows one fixed sentence. What the issue carries and why:
+  // support-intake.js.
+  //
+  // WHO MAY SEND: an app with a proven identity (the `x-session-token` of a
+  // signed WS login). The device id only keys the brake — it is not written
+  // anywhere. The address brake comes first, before the body is read.
+  if (req.method === 'POST' && req.url === '/support/message') {
+    const reply = (status, body) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    const ipSlot = takeRateSlot(supportIpRateLimit, callerIp(req), SUPPORT_LIMITS.perIp.max, SUPPORT_LIMITS.perIp.windowMs);
+    if (!ipSlot) return reply(429, { error: 'rate_limited' });
+    const deviceId = provenCallerFromSession(req);
+    if (!deviceId) return reply(401, { error: 'session_required' });
+    let raw;
+    try {
+      raw = await readBody(req, SUPPORT_BODY_MAX_BYTES);
+    } catch (e) {
+      return reply(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'text_too_long' : 'invalid_json' });
+    }
+    let payload;
+    try { payload = JSON.parse(raw); } catch { return reply(400, { error: 'invalid_json' }); }
+    const read = readSupportPayload(payload);
+    if (!read.ok) return reply(400, { error: read.error });
+    if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
+    // Taken in one synchronous turn and given back when the issue did not come
+    // about — a Forgejo outage must not use up the person's day.
+    const slots = [];
+    for (const [map, key, lim] of [
+      [supportDeviceRateLimit, deviceId, SUPPORT_LIMITS.perDevice],
+      [supportDeviceDayRateLimit, deviceId, SUPPORT_LIMITS.perDeviceDay],
+      [supportGlobalRateLimit, 'all', SUPPORT_LIMITS.global],
+    ]) {
+      const slot = takeRateSlot(map, key, lim.max, lim.windowMs);
+      if (!slot) {
+        for (const s of slots) s.release();
+        return reply(429, { error: 'rate_limited' });
+      }
+      slots.push(slot);
+    }
+    const made = await createSupportIssue({
+      base: FORGEJO_BASE,
+      repo: SUPPORT_INTAKE_REPO,
+      token: SUPPORT_INTAKE_TOKEN,
+      fields: read.value,
+    });
+    if (!made.ok) {
+      for (const s of slots) s.release();
+      console.warn(`[support] issue not created: ${made.error}`);
+      return reply(502, { error: made.error });
+    }
+    console.log(`[support] issue #${made.number ?? '?'} created`);
+    return reply(200, { ok: true });
+  }
+
+  // ── /support* — the old paths, gone (2648af) ────────────────────────────
+  // The support chat and its tickets were removed completely; only
+  // `/support/message` above is the new window. An older app still calls the
+  // old paths, so every one of them gets a clear 410 instead of a 404 or a 500.
   if (req.url === '/support' || req.url?.startsWith('/support/') || req.url?.startsWith('/support?')) {
     res.writeHead(410, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'support_removed' }));

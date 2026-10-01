@@ -509,9 +509,7 @@ export default tseslint.config(
       "src/app/lib/web-push.ts", // `/push/register`, `/push/vapid-public-key`
       "src/app/lib/p2p-manager.ts", // `/turn-credentials`
       // Support.
-      "src/app/components/ChatScreen.tsx", // `/support`
-      "src/app/components/SupportChatTab.tsx", // `/support/*`
-      "src/app/lib/supportTickets.ts", // `/support/replies`
+      "src/app/lib/support-message.ts", // `/support/message` — the support window (2729)
       // Outside our server, read only.
       "src/app/lib/link-safety-lists.ts", // public phishing and malware domain lists
       "src/app/lib/weather.ts", // Open-Meteo weather, air quality, marine, climate
