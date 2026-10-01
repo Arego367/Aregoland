@@ -78,7 +78,8 @@ export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-${HOME:-/root
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DESKTOP_DIR="${REPO_ROOT}/desktop/src-tauri"
 SECRETS="${REPO_ROOT}/secrets"
-FORGEJO_ENV="${SECRETS}/forgejo.env"
+# 2650w: a build account has no secrets/ — its release token file is handed in.
+FORGEJO_ENV="${AREGOLAND_FORGEJO_ENV:-${SECRETS}/forgejo.env}"
 VERSIONS_FILE="${REPO_ROOT}/versions.json"
 
 log() { printf "[desktop-release] %s\n" "$*"; }
@@ -116,12 +117,21 @@ urlencode() { jq -rn --arg s "$1" '$s|@uri'; }
 # automatisch die Updater-Artefakte (*-setup.exe.sig). Fehlt die Datei, bricht
 # der Build mit einer klaren Meldung ab — ein unsigniertes Setup würde der
 # Updater später ohnehin ablehnen.
+#
+# 2650w — OR THE SIGNING ACCOUNT: with AREGOLAND_SIGNER set (a build account,
+# no root, no key) Tauri builds WITHOUT updater signatures, and each updater
+# artifact goes to `sudo -u signer /usr/local/sbin/aregoland-sign updater-<os>`
+# over stdin; its answer is the `.sig`. Linux only for now — Windows keeps the
+# key path until its build account stands (2650l).
 TAURI_SIGNING_ENV="${SECRETS}/tauri-signing.env"
-if [[ -f "${TAURI_SIGNING_ENV}" ]]; then
+if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
+  unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  log "Signieren über das Signier-Konto (${AREGOLAND_SIGNER}), kein Schlüssel hier"
+elif [[ -f "${TAURI_SIGNING_ENV}" ]]; then
   set -a; . "${TAURI_SIGNING_ENV}"; set +a
 fi
-: "${TAURI_SIGNING_PRIVATE_KEY:?Signier-Schlüssel fehlt — ${TAURI_SIGNING_ENV} mit TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD anlegen (Aufgabe 493)}"
-: "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?TAURI_SIGNING_PRIVATE_KEY_PASSWORD fehlt in ${TAURI_SIGNING_ENV}}"
+[[ -n "${AREGOLAND_SIGNER:-}" ]] || : "${TAURI_SIGNING_PRIVATE_KEY:?Signier-Schlüssel fehlt — ${TAURI_SIGNING_ENV} mit TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD anlegen (Aufgabe 493)}"
+[[ -n "${AREGOLAND_SIGNER:-}" ]] || : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?TAURI_SIGNING_PRIVATE_KEY_PASSWORD fehlt in ${TAURI_SIGNING_ENV}}"
 
 # Plattform-Auswahl. Default windows (Aufgabe 375c).
 PLATFORMS="${DESKTOP_PLATFORMS:-windows}"
@@ -136,6 +146,9 @@ for p in "${_plats[@]}"; do
   esac
 done
 ${build_linux} || ${build_windows} || fail "Keine Plattform gewählt (DESKTOP_PLATFORMS=${PLATFORMS})"
+if [[ -n "${AREGOLAND_SIGNER:-}" ]] && ${build_windows}; then
+  fail "Windows signiert noch nicht über das Signier-Konto (2650l) — ohne AREGOLAND_SIGNER bauen"
+fi
 log "Plattformen: linux=${build_linux} windows=${build_windows}"
 
 # Sichtbare Version je Fassung aus der committeten versions.json.
@@ -210,7 +223,21 @@ set_config_version() {
 if [[ "${build_linux}" == true ]]; then
   set_config_version "${LINUX_VERSION}"
   log "Linux-Bundle (AppImage + deb)…"
-  ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles deb,appimage )
+  if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
+    # Ohne Schlüssel baut Tauri die Updater-Signaturen nicht — sie kommen danach
+    # vom Signier-Konto, Datei für Datei (2650w).
+    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles deb,appimage --config '{"bundle":{"createUpdaterArtifacts":false}}' )
+    commit="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+    for f in "${LINUX_BUNDLE_DIR}/appimage/"*.AppImage "${LINUX_BUNDLE_DIR}/deb/"*.deb; do
+      [[ -f "$f" ]] || continue
+      sig="$(sudo -n -u "${AREGOLAND_SIGNER}" /usr/local/sbin/aregoland-sign updater-linux "${commit}" < "$f")" \
+        && [[ -n "${sig}" ]] || fail "Signier-Konto hat $(basename "$f") nicht signiert"
+      printf '%s' "${sig}" > "$f.sig"
+      log "  signiert: $(basename "$f").sig"
+    done
+  else
+    ( cd "${DESKTOP_DIR}" && cargo tauri build --bundles deb,appimage )
+  fi
 fi
 
 # Schritt 4 — Windows-Bundle via cargo-xwin (MSVC-Cross-Compile, NSIS-Setup).
