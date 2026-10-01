@@ -1,6 +1,6 @@
 --- a/native/shared/ipc-shim.js
 +++ b/native/shared/ipc-shim.js
-@@ -26,7 +26,7 @@
+@@ -27,7 +27,7 @@
    'use strict';
    // Main frame only. The shell refuses frames on its side too; here an iframe
    // simply never sees a shell, so nothing in it can even try.

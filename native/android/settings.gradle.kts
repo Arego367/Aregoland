@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "aregoland-native-android"
 include(":app")
+// The plugin's own Kotlin and resources, compiled for this shell (stage 2).
+include(":plugin-core")

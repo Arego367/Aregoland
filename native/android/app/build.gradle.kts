@@ -1,10 +1,13 @@
-// The Kotlin shell's app module (cover sheet 2711, stage 1).
+// The Kotlin shell's app module (cover sheet 2711, stages 1 and 2).
 //
 // Everything the shell shares with the Tauri build is READ from where Tauri
 // keeps it, never copied into this folder — a copy drifts, a read cannot:
 //   - the web bundle: the repo's dist/ (vite build), served as the app's assets
 //   - the content security policy: app.security.csp in tauri.conf.json
-//   - the pin set and the backup exclusion: the plugin's res/xml files
+//   - the pin set, the backup exclusion, the permissions, services, receivers
+//     and widgets: the plugin's manifest and res/, through :plugin-core
+//   - the plugin's Kotlin (stores, notifiers, call service, alarms, widgets,
+//     hardware key): through :plugin-core (stage 2)
 //   - the launcher icon: desktop/src-tauri/icons/icon.png
 //   - the IPC shim: native/shared/ipc-shim.js (the same file the iOS shell uses)
 // tests/native-shell-contract.smoke.mjs holds these reads in place.
@@ -19,7 +22,6 @@ plugins {
 val repoRoot: File = rootProject.projectDir.resolve("../..").canonicalFile
 val webBundle: File = repoRoot.resolve("dist")
 val tauriConf: File = repoRoot.resolve("desktop/src-tauri/tauri.conf.json")
-val pluginXml: File = repoRoot.resolve("desktop/tauri-plugin-aregolandnative/android/src/main/res/xml")
 val shellIcon: File = repoRoot.resolve("desktop/src-tauri/icons/icon.png")
 val ipcShim: File = repoRoot.resolve("native/shared/ipc-shim.js")
 
@@ -38,10 +40,6 @@ val contentSecurityPolicy: String = run {
 val generatedRes = layout.buildDirectory.dir("generated/shellRes")
 
 val shellResources by tasks.registering(Copy::class) {
-    from(pluginXml) {
-        include("network_security_config.xml", "data_extraction_rules.xml")
-        into("xml")
-    }
     from(shellIcon) {
         rename { "ic_launcher.png" }
         into("mipmap-xxxhdpi")
@@ -68,14 +66,14 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        // Stage 1: installed BESIDE the Tauri app, never over it. The switch to
+        // Test shell: installed BESIDE the Tauri app, never over it. The switch to
         // eu.aregoland.app is stage 4 of the plan and keeps the person's data
         // only with the same signing key, origin and data folder (0.91).
         applicationId = "eu.aregoland.app.kotlin"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "stage1"
+        versionCode = 2
+        versionName = "stage2"
         val escaped = contentSecurityPolicy.replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "CONTENT_SECURITY_POLICY", "\"$escaped\"")
     }
@@ -102,8 +100,11 @@ tasks.named("preBuild") {
 }
 
 dependencies {
-    // WebViewAssetLoader-free on purpose; used for the two WebView features the
-    // bridge stands on: addWebMessageListener and addDocumentStartJavaScript.
-    // Already part of the Tauri Android build and of the old Kotlin shell.
+    implementation(project(":plugin-core"))
+    // The two WebView features the bridge stands on: addWebMessageListener and
+    // addDocumentStartJavaScript. Part of the Tauri Android build and of the
+    // old Kotlin shell already.
     implementation("androidx.webkit:webkit:1.11.0")
+    // Insets for the native call covers — the plugin's own dependency.
+    implementation("androidx.core:core-ktx:1.13.1")
 }

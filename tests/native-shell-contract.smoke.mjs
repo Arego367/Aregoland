@@ -11,12 +11,15 @@
 //    object, iOS WKScriptMessageHandlerWithReply). Also: a frame that is not
 //    the top window gets no shell, a missing transport rejects instead of
 //    hanging, the object cannot be replaced by the page.
+//    Tauri's global events (`listen`/`unlisten`, the regal path) likewise.
 // 2. SOURCE (warns, A28): each shell's command list is closed — every name is
 //    one of the contract's (plugin COMMANDS in build.rs, host commands in
-//    lib.rs), the refusal for any other name stands, and Android and iOS
-//    answer the same list. The Android build reads the CSP, the pin set, the
-//    backup exclusion and the shim from where Tauri keeps them, and stage 1
-//    stays beside the Tauri app (its own application id).
+//    lib.rs); the Android shell answers all plugin commands and every host
+//    command a phone uses, each reading exactly the arguments of its Rust
+//    signature; the refusal for any other name is Tauri's „command … not
+//    found", which the bundle reads as a missing command. The Android build
+//    reads the CSP, the plugin's Kotlin, resources and manifest and the shim
+//    from where they live, and the test shell stays beside the Tauri app.
 //
 // Proof: tests/mutants/tests/native-shell-contract.smoke.mjs.patch removes the
 // top-window bar of the shim → red on 'a frame that is not the top window gets
@@ -137,64 +140,144 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
   ok(already.__TAURI_INTERNALS__ === tauri, 'inside Tauri itself the shim leaves Tauri\'s object alone');
 }
 
+// ── 1d. Tauri's global events (regal-ask) through the real api/event ───────
+{
+  const sent = [];
+  const port = { onmessage: null, postMessage: (raw) => sent.push(JSON.parse(raw)) };
+  const win = windowWith({ __aregolandIpc: port });
+  globalThis.window = win;
+  const { listen } = await import('@tauri-apps/api/event');
+  const reply = (msg) => port.onmessage({ data: JSON.stringify(msg) });
+  const got = [];
+  const pending = listen('regal-ask', (e) => got.push(e));
+  await tick();
+  const req = sent[0];
+  ok(req && req.cmd === 'plugin:event|listen' && req.args.event === 'regal-ask' && typeof req.args.handler === 'number',
+    'listen() sends plugin:event|listen with the event and a callback id');
+  reply({ kind: 'reply', id: req.id, ok: true, value: 7 });
+  const unlisten = await pending;
+  reply({ kind: 'callback', callbackId: req.args.handler, payload: { event: 'regal-ask', id: 7, payload: { id: 3, token: 'ab', range: null } } });
+  ok(got.length === 1 && got[0].payload.token === 'ab' && got[0].id === 7, 'an emitted event reaches the listener as {event, id, payload}');
+  const p = unlisten();
+  await tick();
+  const un = sent[1];
+  ok(un && un.cmd === 'plugin:event|unlisten' && un.args.eventId === 7, 'unlisten() reaches the shell with the event id (the shim carries __TAURI_EVENT_PLUGIN_INTERNALS__)');
+  reply({ kind: 'reply', id: un.id, ok: true, value: null });
+  await p;
+  delete globalThis.window;
+}
+
 // ── 2. The closed lists (source; warn) ──────────────────────────────────────
 const buildRs = read('desktop/tauri-plugin-aregolandnative/build.rs');
-const pluginCommands = [...buildRs.match(/const COMMANDS[\s\S]*?\];/)[0].matchAll(/"([a-z_]+)"/g)].map((m) => `plugin:aregolandnative|${m[1]}`);
+const pluginNames = [...buildRs.match(/const COMMANDS[\s\S]*?\];/)[0].matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+const pluginCommands = pluginNames.map((n) => `plugin:aregolandnative|${n}`);
 const libRs = read('desktop/src-tauri/src/lib.rs');
 const hostCommands = [...libRs.match(/generate_handler!\[([\s\S]*?)\]/)[1].matchAll(/([a-z_:]+),/g)]
   .map((m) => m[1].split('::').pop());
-const contract = new Set([...pluginCommands, ...hostCommands]);
-ok(pluginCommands.length >= 39 && hostCommands.includes('native_http_request'), 'the contract lists were read from build.rs and lib.rs');
+// Tauri's own event plugin: the bundle's `listen('regal-ask', …)` (0.91 „The seam").
+const eventPlugin = ['plugin:event|listen', 'plugin:event|unlisten'];
+const contract = new Set([...pluginCommands, ...hostCommands, ...eventPlugin]);
+ok(pluginNames.length >= 39 && hostCommands.includes('native_http_request'), 'the contract lists were read from build.rs and lib.rs');
 
-const kotlinPath = 'native/android/app/src/main/java/eu/aregoland/shell/Commands.kt';
-const kotlin = read(kotlinPath);
-const kotlinDispatch = kotlin.slice(kotlin.indexOf('private fun dispatch'), kotlin.indexOf('private fun decode'));
-const kotlinCommands = [...kotlinDispatch.matchAll(/^\s*((?:"[^"]+"\s*,\s*)*"[^"]+")\s*->/gm)]
+/** Names of a Kotlin `when` between two markers: lines `"a", "b" ->`. */
+const whenNames = (src) => [...src.matchAll(/^\s*((?:"[^"]+"\s*,\s*)*"[^"]+")\s*->/gm)]
   .flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
+const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+
+const SHELL = 'native/android/app/src/main/java/eu/aregoland/shell';
+const commandsKt = read(`${SHELL}/Commands.kt`);
+const nativeKt = read(`${SHELL}/NativeCommands.kt`);
+const hostKotlin = whenNames(between(commandsKt, 'private fun host', 'private fun decode'));
+const nativeDispatch = between(nativeKt, 'fun dispatch(', 'private inline fun guarded');
+const pluginKotlin = whenNames(nativeDispatch);
+const androidCommands = [...hostKotlin, ...pluginKotlin.map((n) => `plugin:aregolandnative|${n}`)];
+
 const swiftPath = 'native/ios/AregolandShell/IpcHandler.swift';
 const swift = read(swiftPath);
 const swiftCommands = [...swift.matchAll(/^\s*case ((?:"[^"]+"\s*,\s*)*"[^"]+"):/gm)]
   .flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]));
 
-warnPoint(kotlinCommands.length > 0 && kotlinCommands.every((c) => contract.has(c)),
-  `every command of ${kotlinPath} is one of the contract's (${kotlinCommands.filter((c) => !contract.has(c)).join(', ') || 'none foreign'})`);
-warnPoint(/else\s*->\s*throw CommandError\("not_supported: \$cmd"\)/.test(kotlinDispatch), 'Kotlin refuses every other name with not_supported');
-warnPoint(swiftCommands.length > 0 && swiftCommands.every((c) => contract.has(c)),
-  `every command of ${swiftPath} is one of the contract's (${swiftCommands.filter((c) => !contract.has(c)).join(', ') || 'none foreign'})`);
-warnPoint(/default:\s*\n\s*throw CommandError\("not_supported: \\\(cmd\)"\)/.test(swift), 'iOS refuses every other name with not_supported');
-warnPoint(JSON.stringify([...kotlinCommands].sort()) === JSON.stringify([...swiftCommands].sort()),
-  'Android and iOS answer the same list');
-warnPoint(!/addJavascriptInterface\s*\(/.test(read('native/android/app/src/main/java/eu/aregoland/shell/IpcBridge.kt')),
+warnPoint(androidCommands.length > 0 && androidCommands.every((c) => contract.has(c)),
+  `every command of the Android shell is one of the contract's (${androidCommands.filter((c) => !contract.has(c)).join(', ') || 'none foreign'})`);
+const missingPlugin = pluginNames.filter((n) => !pluginKotlin.includes(n));
+warnPoint(missingPlugin.length === 0, `stage 2: the Android shell answers all ${pluginNames.length} plugin commands (missing: ${missingPlugin.join(', ') || 'none'})`);
+const phoneHost = hostCommands.filter((c) => !c.startsWith('desktop_'));
+const missingHost = phoneHost.filter((c) => !hostKotlin.includes(c));
+warnPoint(missingHost.length === 0, `the Android shell answers every host command a phone uses (missing: ${missingHost.join(', ') || 'none'})`);
+warnPoint(/else -> throw CommandError\("command \$cmd not found"\)/.test(commandsKt)
+  && /else -> throw CommandError\("command plugin:aregolandnative\|\$name not found"\)/.test(nativeDispatch),
+  'Android refuses every other name with Tauri\'s „command … not found"');
+warnPoint(/default:\s*\n\s*throw CommandError\("command \\\(cmd\) not found"\)/.test(swift), 'iOS refuses every other name the same way');
+warnPoint(/msg\.includes\('not found'\)/.test(read('src/app/lib/native/bridge.ts')),
+  'the bundle still reads „not found" as a missing command — the refusal wording above rests on it');
+warnPoint(swiftCommands.length > 0 && swiftCommands.every((c) => contract.has(c) && androidCommands.includes(c)),
+  'iOS answers nothing Android does not, and nothing outside the contract');
+warnPoint(!/addJavascriptInterface\s*\(/.test(read(`${SHELL}/IpcBridge.kt`)),
   'no addJavascriptInterface — it would hand the bridge to every page in the WebView');
-warnPoint(/isMainFrame/.test(read('native/android/app/src/main/java/eu/aregoland/shell/IpcBridge.kt'))
-  && /frameInfo\.isMainFrame/.test(swift), 'both bridges drop messages from frames other than the main frame');
+warnPoint(/isMainFrame/.test(read(`${SHELL}/IpcBridge.kt`)) && /frameInfo\.isMainFrame/.test(swift),
+  'both bridges drop messages from frames other than the main frame');
 
-// The arguments the shells read are the ones the page sends (app-storage.ts).
+// The arguments each plugin command reads are the Rust signature's, camelCased
+// (desktop/tauri-plugin-aregolandnative/src/commands.rs) — the names the page sends.
+const commandsRs = read('desktop/tauri-plugin-aregolandnative/src/commands.rs');
+const camel = (s) => s.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+const branches = new Map();
+{
+  const lines = nativeDispatch.split('\n');
+  let current = null;
+  for (const line of lines) {
+    const m = line.match(/^\s*"([a-z_]+)"\s*->/);
+    if (m) { current = m[1]; branches.set(current, ''); }
+    if (current) branches.set(current, branches.get(current) + line + '\n');
+  }
+}
+for (const m of commandsRs.matchAll(/pub\(crate\) fn ([a-z_]+)<R: Runtime>\(\s*app: AppHandle<R>,?([\s\S]*?)\)\s*->/g)) {
+  const [, name, rest] = m;
+  const want = [...rest.matchAll(/([a-z0-9_]+):/g)].map((x) => camel(x[1])).sort();
+  const body = branches.get(name) ?? '';
+  const read_ = [...new Set([...body.matchAll(/call\.(?:str|optStr|bool|optBool|long|int)\("([A-Za-z0-9]+)"\)/g)].map((x) => x[1]))].sort();
+  warnPoint(JSON.stringify(want) === JSON.stringify(read_),
+    `${name}: reads ${JSON.stringify(read_)}, the Rust signature takes ${JSON.stringify(want)}`);
+}
+
+// The host arguments the shells read are the ones the page sends (app-storage.ts).
 const appStorageTs = read('src/app/lib/native/app-storage.ts');
 for (const arg of ['storageKey', 'dataB64', 'append', 'offset', 'maxLen', 'fromKey', 'toKey', 'prefix']) {
-  warnPoint(appStorageTs.includes(arg) && kotlin.includes(`"${arg}"`) && swift.includes(`"${arg}"`),
+  warnPoint(appStorageTs.includes(arg) && commandsKt.includes(`"${arg}"`) && swift.includes(`"${arg}"`),
     `argument ${arg}: sent by app-storage.ts, read by both shells`);
 }
 
 // ── 3. The Android build reads, it does not copy (source; warn) ─────────────
 const gradle = read('native/android/app/build.gradle.kts');
+const coreGradle = read('native/android/plugin-core/build.gradle.kts');
 const manifest = read('native/android/app/src/main/AndroidManifest.xml').replace(/<!--[\s\S]*?-->/g, '');
 warnPoint(/desktop\/src-tauri\/tauri\.conf\.json/.test(gradle) && /\["csp"\]/.test(gradle) && !/default-src 'self'/.test(gradle),
   'the CSP is read from tauri.conf.json, not written into the build file');
-const pluginXml = 'desktop/tauri-plugin-aregolandnative/android/src/main/res/xml';
-for (const f of ['network_security_config.xml', 'data_extraction_rules.xml']) {
-  warnPoint(gradle.includes(f) && existsSync(new URL(`../${pluginXml}/${f}`, import.meta.url)),
-    `${f} is taken from the plugin, and it is there (a Copy of a missing file copies nothing, silently)`);
-}
+warnPoint(/desktop\/tauri-plugin-aregolandnative\/android\/src\/main/.test(coreGradle)
+  && /res\.srcDir\(pluginMain\.resolve\("res"\)\)/.test(coreGradle)
+  && /manifest\.srcFile\(pluginMain\.resolve\("AndroidManifest\.xml"\)\)/.test(coreGradle),
+  'plugin-core compiles the plugin\'s own sources, resources and manifest — not copies');
+const leftOut = [...(coreGradle.match(/val leftOut = listOf\(([\s\S]*?)\)/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+warnPoint(JSON.stringify(leftOut) === JSON.stringify([
+  'eu/aregoland/plugin/nativebridge/AregolandFcmService.kt',
+  'eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt',
+]), `plugin-core leaves out exactly the Tauri glue and the Firebase service (${leftOut.join(', ')})`);
+warnPoint(/AregolandFcmService"\s*\n?\s*tools:node="remove"/.test(manifest),
+  'the app manifest removes the FCM service whose class is left out');
+warnPoint(gradle.includes('implementation(project(":plugin-core"))'), 'the app compiles against plugin-core');
 warnPoint(gradle.includes('native/shared/ipc-shim.js'), 'the Android build embeds the shared shim, not a copy');
 warnPoint(/android:allowBackup="false"/.test(manifest) && /android:dataExtractionRules="@xml\/data_extraction_rules"/.test(manifest)
   && /android:networkSecurityConfig="@xml\/network_security_config"/.test(manifest),
   'the shell manifest carries allowBackup=false, the extraction rules and the pin set');
 warnPoint(/applicationId = "eu\.aregoland\.app\.kotlin"/.test(gradle),
-  'stage 1 installs beside the Tauri app (eu.aregoland.app.kotlin) — the switch-over id is stage 4, not an accident');
-const assetsKt = read('native/android/app/src/main/java/eu/aregoland/shell/BundleAssets.kt');
+  'the test shell installs beside the Tauri app (eu.aregoland.app.kotlin) — the switch-over id is stage 4, not an accident');
+const assetsKt = read(`${SHELL}/BundleAssets.kt`);
 warnPoint(/const val SCHEME = "http"/.test(assetsKt) && /const val HOST = "tauri\.localhost"/.test(assetsKt),
   'the Android shell serves under http://tauri.localhost — the Tauri origin, where the person\'s storage lives');
+warnPoint(/const val HOST = "regal\.localhost"/.test(read(`${SHELL}/RegalStream.kt`)),
+  'the regal scheme is answered at http://regal.localhost, where convertFileSrc points');
+warnPoint(/"ota_staged_version", "ota_check_now" -> call\.resolve\(null\)/.test(commandsKt),
+  'no over-the-air bundle is taken until its signature can be checked (Q5)');
 warnPoint(/plutil -extract app\.security\.csp/.test(read('native/ios/scripts/embed-web-bundle.sh')),
   'the iOS build reads the CSP from tauri.conf.json too');
 

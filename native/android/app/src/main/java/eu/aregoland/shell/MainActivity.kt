@@ -4,9 +4,14 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -17,14 +22,24 @@ import eu.aregoland.shell.core.NativeHttp
 import java.io.File
 
 /**
- * The Kotlin shell, stage 1 (cover sheet 2711): one WebView carrying the
- * embedded bundle under http://tauri.localhost, the seam answered by [IpcBridge]
- * and [Commands]. Plan: Doku/Operations/Native-Shells.md; contract: 0.91.
+ * The Kotlin shell (cover sheet 2711): one WebView carrying the embedded bundle
+ * under http://tauri.localhost, the seam answered by [IpcBridge] → [Commands]
+ * → [NativeCommands]. Plan: Doku/Operations/Native-Shells.md; contract: 0.91.
+ *
+ * Besides the commands, the activity gives the page what wry gives it in
+ * Tauri: camera and microphone for calls (asked at run time, then granted to
+ * the page's own origin only), the file picker, and the `regal` scheme.
  */
 class MainActivity : Activity() {
 
-    private var webView: WebView? = null
+    var shellWebView: WebView? = null
+        private set
     private var bridge: IpcBridge? = null
+    private var native: NativeCommands? = null
+
+    private var nextRequestCode = FIRST_PERMISSION_REQUEST
+    private val permissionWaiters = HashMap<Int, () -> Unit>()
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,8 +54,15 @@ class MainActivity : Activity() {
             return
         }
 
+        val hub = ShellEvents()
+        val nativeCommands = NativeCommands(this, hub)
+        if (!nativeCommands.admitDevice()) {
+            finish()
+            return
+        }
+        val regal = RegalStream(hub)
         val store = AppStore(File(applicationContext.dataDir, AppStore.DIR_NAME))
-        val ipc = IpcBridge(Commands(store, NativeHttp()))
+        val ipc = IpcBridge(Commands(store, NativeHttp(), hub, regal, nativeCommands), hub)
         val bundle = BundleAssets(assets, BuildConfig.CONTENT_SECURITY_POLICY)
 
         val view = WebView(this)
@@ -54,44 +76,116 @@ class MainActivity : Activity() {
             mediaPlaybackRequiresUserGesture = false
             setSupportMultipleWindows(false)
         }
-        view.webViewClient = ShellClient(bundle)
+        view.webViewClient = ShellClient(bundle, regal, hub, nativeCommands)
+        view.webChromeClient = ShellChrome()
 
         ipc.install(view, resources.openRawResource(R.raw.ipc_shim).bufferedReader().use { it.readText() })
 
-        webView = view
+        shellWebView = view
         bridge = ipc
+        native = nativeCommands
         setContentView(view)
 
+        nativeCommands.start(intent)
         if (savedInstanceState == null || view.restoreState(savedInstanceState) == null) {
             view.loadUrl(BundleAssets.START_URL)
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        native?.newIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        native?.resumed()
+    }
+
+    override fun onPause() {
+        native?.paused()
+        super.onPause()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        webView?.saveState(outState)
+        shellWebView?.saveState(outState)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        val view = webView
+        val view = shellWebView
         if (view != null && view.canGoBack()) view.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
-        webView?.destroy()
-        webView = null
+        native?.stop()
+        shellWebView?.destroy()
+        shellWebView = null
         bridge?.shutdown()
         bridge = null
         super.onDestroy()
     }
 
-    private inner class ShellClient(private val bundle: BundleAssets) : WebViewClient() {
+    // ── Run-time permissions ─────────────────────────────────────────────────
+
+    /**
+     * Ask for what is missing of [permissions], then run [then] on the UI thread —
+     * also when nothing was missing, and whatever the person answered: the caller
+     * reads the result itself (as the plugin's permission callbacks do).
+     */
+    fun askPermissions(permissions: Array<String>, then: () -> Unit) {
+        runOnUiThread {
+            val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) {
+                then()
+                return@runOnUiThread
+            }
+            val code = nextRequestCode++
+            permissionWaiters[code] = then
+            requestPermissions(missing.toTypedArray(), code)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        permissionWaiters.remove(requestCode)?.invoke()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != FILE_CHOOSER_REQUEST) return
+        val callback = fileCallback ?: return
+        fileCallback = null
+        if (resultCode != RESULT_OK || data == null) {
+            callback.onReceiveValue(null)
+            return
+        }
+        val clip = data.clipData
+        val uris = if (clip != null && clip.itemCount > 0) {
+            Array(clip.itemCount) { clip.getItemAt(it).uri }
+        } else {
+            WebChromeClient.FileChooserParams.parseResult(resultCode, data)
+        }
+        callback.onReceiveValue(uris)
+    }
+
+    // ── WebView clients ──────────────────────────────────────────────────────
+
+    private inner class ShellClient(
+        private val bundle: BundleAssets,
+        private val regal: RegalStream,
+        private val hub: ShellEvents,
+        private val nativeCommands: NativeCommands,
+    ) : WebViewClient() {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
-            if (url.scheme == BundleAssets.SCHEME && url.host == BundleAssets.HOST && url.port == -1) {
-                return bundle.serve(url.encodedPath)
+            if (url.scheme == BundleAssets.SCHEME && url.port == -1) {
+                if (url.host == BundleAssets.HOST) return bundle.serve(url.encodedPath)
+                if (url.host == RegalStream.HOST) return regal.intercept(request)
             }
             // Everything else (signaling WebSocket, images by URL) goes to the
             // network as in any WebView; backend calls come through native_http_request.
@@ -107,7 +201,65 @@ class MainActivity : Activity() {
             }
             return true
         }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            super.onPageStarted(view, url, favicon)
+            hub.pageStarted()
+            nativeCommands.pageStarted()
+        }
     }
+
+    private inner class ShellChrome : WebChromeClient() {
+
+        /**
+         * Camera and microphone for calls: only for the page's own origin, only
+         * what the person grants at run time. Without MODIFY_AUDIO_SETTINGS (in
+         * the plugin manifest) Android would hand out a silent microphone.
+         */
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val origin = request.origin
+            if (origin.scheme != BundleAssets.SCHEME || origin.host != BundleAssets.HOST) {
+                request.deny()
+                return
+            }
+            val wanted = request.resources.filter {
+                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE || it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+            }
+            if (wanted.isEmpty()) {
+                request.deny()
+                return
+            }
+            val androidPermissions = wanted.map { androidPermissionFor(it) }.toTypedArray()
+            askPermissions(androidPermissions) {
+                val granted = wanted.filter { checkSelfPermission(androidPermissionFor(it)) == PackageManager.PERMISSION_GRANTED }
+                if (granted.isEmpty()) request.deny() else request.grant(granted.toTypedArray())
+            }
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView,
+            filePathCallback: ValueCallback<Array<Uri>>,
+            fileChooserParams: WebChromeClient.FileChooserParams,
+        ): Boolean {
+            fileCallback?.onReceiveValue(null)
+            fileCallback = filePathCallback
+            val pick = fileChooserParams.createIntent()
+            if (fileChooserParams.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            return try {
+                startActivityForResult(pick, FILE_CHOOSER_REQUEST)
+                true
+            } catch (e: ActivityNotFoundException) {
+                fileCallback = null
+                false
+            }
+        }
+    }
+
+    private fun androidPermissionFor(resource: String): String =
+        if (resource == PermissionRequest.RESOURCE_VIDEO_CAPTURE) android.Manifest.permission.CAMERA
+        else android.Manifest.permission.RECORD_AUDIO
 
     private fun openOutside(url: Uri) {
         try {
@@ -115,5 +267,10 @@ class MainActivity : Activity() {
         } catch (e: ActivityNotFoundException) {
             // No app for the link — the page stays where it is.
         }
+    }
+
+    companion object {
+        private const val FILE_CHOOSER_REQUEST = 1
+        private const val FIRST_PERMISSION_REQUEST = 100
     }
 }

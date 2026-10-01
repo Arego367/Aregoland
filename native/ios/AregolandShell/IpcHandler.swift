@@ -4,7 +4,8 @@ import WebKit
 /// The commands this shell answers — ONE CLOSED LIST (0.91 „One closed list"),
 /// the same list as the Android stage-1 shell (native/android/.../Commands.kt):
 /// `shell_info` → null, `app_storage_*`, `native_http_request`, `ota_*` → null.
-/// Every other name is refused with `not_supported: <name>`.
+/// Every other name is refused with `command <name> not found` — Tauri's
+/// wording, which the bundle reads as „this shell lacks the command".
 ///
 /// Only the bundle's own page gets it: a message from any frame but the main
 /// frame, or from any origin but the shell's, is refused (0.91 „Only the
@@ -71,7 +72,7 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "ota_staged_version", "ota_check_now":
             return nil
         default:
-            throw CommandError("not_supported: \(cmd)")
+            throw CommandError("command \(cmd) not found")
         }
     }
 

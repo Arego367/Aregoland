@@ -9,88 +9,107 @@ import org.json.JSONObject
 
 /**
  * The commands this shell answers — ONE CLOSED LIST (0.91 „One closed list").
- * Every name not in the `when` below is refused with `not_supported: <name>`;
- * there is no generic dispatcher. Names, arguments and answers are the
- * contract's, so the page runs unchanged.
+ * Every name not below is refused with `command <name> not found`, Tauri's own
+ * wording: the bundle reads exactly that as „this shell does not have the
+ * command" and falls back where it can (`isMissingNativeCommand`, bridge.ts).
+ * There is no generic dispatcher.
  *
- * Stage 1 answers what the page needs to load, keep its data and reach the
- * backend:
- *   - `shell_info` → null: the page treats this shell as a non-phone shell, so
- *     it calls none of the 38 other plugin commands (push, hardware key, calls…).
- *     Those come together in stage 2, with `shell_info` reporting a phone.
- *   - `app_storage_*`: the mirror of the browser storage (0.11–0.13).
- *   - `native_http_request`: every backend call of the embedded page (0.14).
- *   - `ota_*` → null: no over-the-air update yet; the shell serves only the
- *     bundle it was built with (stage 2). The page handles null as „nothing
- *     staged" (src/app/lib/native/ota.ts).
+ * Host commands are answered here; the 39 plugin commands
+ * (`plugin:aregolandnative|<name>`) by [NativeCommands], whose own list is
+ * closed the same way. Names, arguments and answers are the contract's, so
+ * the page runs unchanged.
+ *
+ * Not answered yet, each for a reason the plan names:
+ *   - `ota_staged_version` / `ota_check_now` → null: the over-the-air path needs
+ *     its signature check, and that waits for Aras' answer on Q5 (no third-party
+ *     library; a second signature or Android 13 as minimum). Until then the
+ *     shell serves only the bundle it was built with — never an unchecked one.
+ *     The page reads null as „nothing staged" (src/app/lib/native/ota.ts).
  * tests/native-shell-contract.smoke.mjs checks that every name here is one of
  * the contract's and that the refusal stays in place.
  */
-class Commands(private val store: AppStore, private val http: NativeHttp) {
+class Commands(
+    private val store: AppStore,
+    private val http: NativeHttp,
+    private val events: ShellEvents,
+    private val regal: RegalStream,
+    private val native: NativeCommands,
+) {
 
-    /** One request from the page (wire format in native/shared/ipc-shim.js) → the reply. */
-    fun handle(raw: String): String {
-        val id: Long
-        val cmd: String
-        val args: JSONObject
-        try {
-            val req = JSONObject(raw)
-            id = req.getLong("id")
-            cmd = req.getString("cmd")
-            args = req.optJSONObject("args") ?: JSONObject()
+    /** One request from the page → exactly one reply through [respond], on any thread. */
+    fun handle(raw: String, respond: (String) -> Unit) {
+        val req = try {
+            JSONObject(raw)
         } catch (e: Exception) {
-            // Without an id no promise can be settled. The shim never sends this.
-            return JSONObject().put("kind", "reply").put("id", -1).put("ok", false).put("error", "ipc_bad_request").toString()
+            return // without an id no promise can be settled; the shim never sends this
         }
-        val reply = JSONObject().put("kind", "reply").put("id", id)
-        return try {
-            reply.put("ok", true).put("value", dispatch(cmd, args) ?: JSONObject.NULL).toString()
+        if (!req.has("id")) return
+        val c = Call(req.optLong("id"), req.optJSONObject("args") ?: JSONObject(), respond)
+        val cmd = req.optString("cmd", "")
+        try {
+            if (cmd.startsWith(PLUGIN_PREFIX)) {
+                native.dispatch(cmd.removePrefix(PLUGIN_PREFIX), c)
+            } else {
+                host(cmd, c)
+            }
         } catch (e: CommandError) {
-            reply.put("ok", false).put("error", e.message ?: "native_error").toString()
+            c.reject(e.message ?: "native_error")
         } catch (e: Exception) {
-            reply.put("ok", false).put("error", "internal: ${e.javaClass.simpleName}").toString()
+            c.reject("internal: ${e.javaClass.simpleName}")
         }
     }
 
-    private fun dispatch(cmd: String, args: JSONObject): Any? = when (cmd) {
-        "plugin:aregolandnative|shell_info" -> null
+    private fun host(cmd: String, call: Call) {
+        when (cmd) {
+            "app_storage_write" -> {
+                store.write(call.str("storageKey"), decode(call.str("dataB64")), call.bool("append"))
+                call.resolve()
+            }
+            "app_storage_read" -> call.resolve(store.read(call.str("storageKey"), call.long("offset"), call.int("maxLen"))?.let { encode(it) })
+            "app_storage_stat" -> call.resolve(store.stat(call.str("storageKey")))
+            "app_storage_delete" -> {
+                store.delete(call.str("storageKey"))
+                call.resolve()
+            }
+            "app_storage_rename" -> {
+                store.rename(call.str("fromKey"), call.str("toKey"))
+                call.resolve()
+            }
+            "app_storage_list" -> call.resolve(JSONArray(store.list(call.optStr("prefix") ?: "")))
 
-        "app_storage_write" -> {
-            store.write(args.str("storageKey"), decode(args.str("dataB64")), args.bool("append"))
-            null
-        }
-        "app_storage_read" -> store.read(args.str("storageKey"), args.long("offset"), args.int("maxLen"))?.let { encode(it) }
-        "app_storage_stat" -> store.stat(args.str("storageKey"))
-        "app_storage_delete" -> {
-            store.delete(args.str("storageKey"))
-            null
-        }
-        "app_storage_rename" -> {
-            store.rename(args.str("fromKey"), args.str("toKey"))
-            null
-        }
-        "app_storage_list" -> JSONArray(store.list(args.optString("prefix", "")))
+            "native_http_request" -> {
+                val req = call.args.optJSONObject("request") ?: throw CommandError("invalid args: request")
+                val headers = HashMap<String, String>()
+                req.optJSONObject("headers")?.let { h -> h.keys().forEach { headers[it] = h.getString(it) } }
+                val bodyB64 = if (req.isNull("bodyB64")) "" else req.optString("bodyB64", "")
+                val method = req.optString("method", "")
+                val url = req.optString("url", "")
+                if (method.isEmpty() || url.isEmpty()) throw CommandError("invalid args: request")
+                val res = http.request(method, url, headers, if (bodyB64.isEmpty()) null else decode(bodyB64))
+                call.resolve(
+                    JSONObject()
+                        .put("status", res.status)
+                        .put("headers", JSONObject(res.headers))
+                        .put("bodyB64", encode(res.body)),
+                )
+            }
 
-        "native_http_request" -> {
-            val req = args.optJSONObject("request") ?: throw CommandError("invalid args: request")
-            val headers = HashMap<String, String>()
-            req.optJSONObject("headers")?.let { h -> h.keys().forEach { headers[it] = h.getString(it) } }
-            val bodyB64 = if (req.isNull("bodyB64")) "" else req.optString("bodyB64", "")
-            val res = http.request(
-                req.str("method"),
-                req.str("url"),
-                headers,
-                if (bodyB64.isEmpty()) null else decode(bodyB64),
-            )
-            JSONObject()
-                .put("status", res.status)
-                .put("headers", JSONObject(res.headers))
-                .put("bodyB64", encode(res.body))
+            "ota_staged_version", "ota_check_now" -> call.resolve(null)
+
+            "regal_answer" -> {
+                regal.answer(call)
+                call.resolve()
+            }
+
+            // Tauri's event plugin, for `listen('regal-ask', …)` (0.91 „The seam").
+            "plugin:event|listen" -> call.resolve(events.listen(call.str("event"), call.long("handler")))
+            "plugin:event|unlisten" -> {
+                events.unlisten(call.str("event"), call.long("eventId"))
+                call.resolve()
+            }
+
+            else -> throw CommandError("command $cmd not found")
         }
-
-        "ota_staged_version", "ota_check_now" -> null
-
-        else -> throw CommandError("not_supported: $cmd")
     }
 
     private fun decode(b64: String): ByteArray = try {
@@ -101,15 +120,7 @@ class Commands(private val store: AppStore, private val http: NativeHttp) {
 
     private fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
 
-    private fun JSONObject.str(name: String): String =
-        if (has(name) && !isNull(name)) getString(name) else throw CommandError("invalid args: $name")
-
-    private fun JSONObject.bool(name: String): Boolean =
-        if (has(name)) optBoolean(name) else throw CommandError("invalid args: $name")
-
-    private fun JSONObject.long(name: String): Long =
-        if (has(name)) getLong(name) else throw CommandError("invalid args: $name")
-
-    private fun JSONObject.int(name: String): Int =
-        if (has(name)) getInt(name) else throw CommandError("invalid args: $name")
+    companion object {
+        const val PLUGIN_PREFIX = "plugin:aregolandnative|"
+    }
 }

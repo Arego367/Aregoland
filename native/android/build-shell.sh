@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kotlin shell for Android — build (cover sheet 2711, stage 1).
+# Kotlin shell for Android — build (cover sheet 2711).
 #
 # Builds the DEBUG APK of the test shell (applicationId eu.aregoland.app.kotlin,
 # installed beside the Tauri app) and, when asked, puts it on the Forgejo
@@ -32,6 +32,18 @@ RELEASE_TAG="native-android-preview"
 
 log()  { printf "[native-android] %s\n" "$*"; }
 fail() { printf "[native-android] ERROR: %s\n" "$*" >&2; exit 1; }
+
+# The build runs in the SHARED checkout /root/Aregoland, which the gate lints
+# and tests next. Gradle's output there (it holds a copy of the web bundle under
+# app/build/…/assets) turned the gate's eslint red with 16756 errors (2711k,
+# runs 15808/15814). So nothing of the build stays in the tree: the APK goes to
+# a folder outside it, and the build folders go on every exit — green or red.
+# eslint.config.js ignores native/**/build as a second barrier (2648cy).
+OUT_DIR="$(mktemp -d -t aregoland-native-android.XXXXXX)"
+cleanup_build() {
+  rm -rf "${PROJECT}"/*/build "${PROJECT}/build" "${PROJECT}/.gradle" "${OUT_DIR}"
+}
+trap cleanup_build EXIT
 
 # ── Tools: the same pins as the Tauri Android build (toolchain.lock) ────────
 # shellcheck source=/dev/null
@@ -73,8 +85,8 @@ log "assembleDebug…"
 "${GRADLE_BIN}" --no-daemon -p "${PROJECT}" assembleDebug
 APK="${PROJECT}/app/build/outputs/apk/debug/app-debug.apk"
 [[ -f "${APK}" ]] || fail "no APK at ${APK}"
-OUT_NAME="aregoland-kotlin-stage1-${COMMIT:0:12}.apk"
-OUT="${PROJECT}/app/build/${OUT_NAME}"
+OUT_NAME="aregoland-kotlin-test-${COMMIT:0:12}.apk"
+OUT="${OUT_DIR}/${OUT_NAME}"
 cp "${APK}" "${OUT}"
 SHA="$(sha256sum "${OUT}" | cut -d' ' -f1)"
 log "built ${OUT_NAME} ($(du -h "${OUT}" | cut -f1), sha256 ${SHA})"
@@ -90,12 +102,13 @@ API="${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}"
 AUTH=(-H "Authorization: token ${FORGEJO_TOKEN}")
 
 BODY="$(cat <<NOTE
-**Aregoland — Kotlin-Hülle, Stufe 1 (Test, Deckblatt 2711)**
+**Aregoland — Kotlin-Hülle, Stufe 2 (Test, Deckblatt 2711)**
 
 Wird NEBEN der Tauri-App installiert (\`eu.aregoland.app.kotlin\`), mit eigenem
-Konto über Kopplung. Debug-signiert, kein Play-Store, keine Push-Benachrichtigung,
-keine Anrufe auf gesperrtem Gerät, kein Over-the-air-Update — das alles kommt in
-Stufe 2. Plan: Doku/Operations/Native-Shells.md.
+Konto über Kopplung. Debug-signiert, kein Play-Store. Alle nativen Funktionen der
+Tauri-App außer zweien: keine Push-Benachrichtigung (also kein Weckruf und kein
+Anruf an die geschlossene App) und kein Over-the-air-Update — beide warten auf eine
+Entscheidung. Plan: Doku/Operations/Native-Shells.md.
 
 | Feld | Wert |
 |------|------|

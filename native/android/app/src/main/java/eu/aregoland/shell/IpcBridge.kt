@@ -18,14 +18,20 @@ import java.util.concurrent.Executors
  *   - a message from any frame but the main frame is dropped (the shim does not
  *     even install itself in a frame).
  * There is deliberately no fallback to `addJavascriptInterface`: that exposes
- * the object to every page loaded in the WebView, with the file store behind it.
- * A WebView too old for the two features gets a notice instead (MainActivity).
+ * the object to every page loaded in the WebView, with the file store and the
+ * hardware key behind it. A WebView too old for the two features gets a notice
+ * instead (MainActivity).
+ *
+ * Every command runs off the UI thread; its one reply goes back on the UI
+ * thread through the reply proxy of the frame that asked. The same proxy is
+ * where [ShellEvents] sends events.
  */
-class IpcBridge(private val commands: Commands) {
+class IpcBridge(private val commands: Commands, private val events: ShellEvents) {
 
     private val main = Handler(Looper.getMainLooper())
-    // Backend calls and file reads block; none of them may block the UI thread,
-    // and a slow upload must not hold up a storage write behind it.
+    // Backend calls, file reads, key generation and permission waits block; none
+    // of them may block the UI thread, and a slow upload must not hold up a
+    // storage write behind it.
     private val worker: ExecutorService = Executors.newCachedThreadPool()
 
     /** Before the first loadUrl — the shim must be there at document start. */
@@ -37,9 +43,9 @@ class IpcBridge(private val commands: Commands) {
                 return@addWebMessageListener
             }
             val raw = message.data ?: return@addWebMessageListener
+            events.attach(replyProxy)
             worker.execute {
-                val reply = commands.handle(raw)
-                main.post { replyProxy.postMessage(reply) }
+                commands.handle(raw) { reply -> main.post { replyProxy.postMessage(reply) } }
             }
         }
         WebViewCompat.addDocumentStartJavaScript(webView, shimSource, origins)

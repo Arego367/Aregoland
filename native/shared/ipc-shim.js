@@ -18,7 +18,8 @@
  *   page → shell  {"id":n,"cmd":"…","args":{…}}
  *   shell → page  {"kind":"reply","id":n,"ok":true,"value":…}
  *                 {"kind":"reply","id":n,"ok":false,"error":"…"}
- *                 {"kind":"callback","callbackId":n,"payload":…}   (events, stage 2)
+ *                 {"kind":"callback","callbackId":n,"payload":…}   (events: a Channel's
+ *                 {index, message}, or a `listen` event's {event, id, payload})
  * A rejection carries the shell's message string, like Tauri's.
  */
 /* global window */
@@ -111,6 +112,16 @@
     // Android/Windows form of Tauri: http://<protocol>.localhost/<path>.
     return 'http://' + (protocol || 'asset') + '.localhost/' + encodeURIComponent(filePath);
   }
+
+  // `unlisten` from @tauri-apps/api/event calls this before it tells the shell.
+  // Tauri drops its own bookkeeping there; here the shell holds the listener
+  // list, and `plugin:event|unlisten` clears it.
+  Object.defineProperty(window, '__TAURI_EVENT_PLUGIN_INTERNALS__', {
+    value: Object.freeze({ unregisterListener: function () {} }),
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
 
   Object.defineProperty(window, '__TAURI_INTERNALS__', {
     value: Object.freeze({

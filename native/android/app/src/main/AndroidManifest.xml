@@ -1,18 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Kotlin shell, stage 1 (cover sheet 2711). Only what the page needs to load
-  and to reach the backend: the network. Camera, microphone, notifications and
-  the rest of the plugin manifest's set come with stage 2, together with the
-  commands that use them.
+  Kotlin shell (cover sheet 2711). Since stage 2 the plugin's manifest comes
+  along through :plugin-core, as it is — the permissions (camera, microphone,
+  notifications, location, media, alarms, full-screen intent, foreground
+  service), the call service, the reminder receivers, the three widgets, and
+  on <application> the backup exclusion and the pin set (0.91 „The backup
+  exclusion comes along"). One thing is taken out again below: the FCM service,
+  whose class this build does not compile (push waits for Q4).
 
-  The backup exclusion and the pin set are part of the contract from the first
-  build (0.91 „The backup exclusion comes along"): allowBackup="false" plus the
-  data extraction rules, and the network security config whose pins now cover
-  the backend HTTP too — the shell sends it through the platform stack, not
-  through a client of its own (2178). Both XML files are the plugin's, copied
-  in at build time (app/build.gradle.kts).
+  The backup exclusion and the pin set are repeated on <application> here so
+  that they hold in this file by itself as well; the values are the same
+  resources. The backend HTTP goes through the platform stack, so the pins
+  cover it too (2178).
 -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
 
@@ -23,7 +25,8 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        tools:replace="android:allowBackup,android:dataExtractionRules,android:networkSecurityConfig">
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
@@ -35,5 +38,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name="eu.aregoland.plugin.nativebridge.AregolandFcmService"
+            tools:node="remove" />
     </application>
 </manifest>

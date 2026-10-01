@@ -1,0 +1,73 @@
+// The Tauri plugin's native parts, compiled for the Kotlin shell (2711, stage 2).
+//
+// The Kotlin under desktop/tauri-plugin-aregolandnative/android is the Android
+// half of the app today: the stores, the notifiers, the call service, the
+// reminder alarms, the widgets, the hardware key. The shell compiles THE SAME
+// FILES — not a copy in this folder — so a fix there reaches both shells, and
+// nothing under desktop/ changes for it (the plan, Native-Shells.md section 4).
+//
+// Two files stay out, both named below:
+//   - AregolandNativePlugin.kt — the Tauri glue (app.tauri.plugin.Plugin). The
+//     shell's own glue takes its place (app/…/NativeCommands.kt).
+//   - AregolandFcmService.kt — Firebase. Push comes with its own step, once Aras
+//     has answered Q4 (a Firebase entry for the test shell).
+// The namespace is the plugin's, so `R` in those files resolves as it does there.
+// Their manifest and resources come along as they are; the app manifest removes
+// the one entry whose class is left out (the FCM service).
+//
+// tests/native-shell-contract.smoke.mjs holds the exclusion list to these two.
+
+plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.android")
+}
+
+val pluginMain: File = rootProject.projectDir.resolve("../../desktop/tauri-plugin-aregolandnative/android/src/main").canonicalFile
+val pluginSources = layout.buildDirectory.dir("generated/pluginSources")
+
+/** Not compiled here — the reason for each stands in the head of this file. */
+val leftOut = listOf(
+    "eu/aregoland/plugin/nativebridge/AregolandNativePlugin.kt",
+    "eu/aregoland/plugin/nativebridge/AregolandFcmService.kt",
+)
+
+val pluginSourceCopy by tasks.registering(Sync::class) {
+    from(pluginMain.resolve("java")) {
+        exclude(leftOut)
+    }
+    into(pluginSources)
+}
+
+android {
+    namespace = "eu.aregoland.plugin.nativebridge"
+    compileSdk = 36
+
+    defaultConfig {
+        minSdk = 24
+    }
+
+    sourceSets["main"].java.srcDir(pluginSources)
+    sourceSets["main"].res.srcDir(pluginMain.resolve("res"))
+    sourceSets["main"].manifest.srcFile(pluginMain.resolve("AndroidManifest.xml"))
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+tasks.named("preBuild") {
+    dependsOn(pluginSourceCopy)
+}
+
+dependencies {
+    // The plugin's own dependencies (its build.gradle.kts), minus Firebase and
+    // minus :tauri-android. Nothing new.
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-common:2.8.7")
+    implementation("androidx.localbroadcastmanager:localbroadcastmanager:1.1.0")
+}
