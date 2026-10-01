@@ -74,8 +74,10 @@ neuer_ort() {  # <name> [signed] → path
   local ort="$SCRATCH/$1"
   mkdir -p "$ort/signaling-server/data"
   # Cut exactly the root check out; everything else is the script as it stands.
+  # Matched by its start: 2650aj added a build-account exception after the
+  # EUID test on the same line, and the whole-line match found nothing.
   awk '
-    /^if \[\[ \$EUID -ne 0 \]\]; then$/ { skip = 1; cut++; next }
+    /^if \[\[ \$EUID -ne 0 \]\]/ { skip = 1; cut++; next }
     skip && /^fi$/ { skip = 0; next }
     !skip { print }
     END { if (cut != 1) exit 3 }
