@@ -319,6 +319,16 @@ export async function settle(modus: AuditModus = 'portal'): Promise<void> {
   await nextFrame();
   await nextFrame();
 
+  // Ein Schirm, der noch nachlaedt, sagt es mit `aria-busy` (der Lade-Platzhalter
+  // eines `lazy()`-Unterschirms). Bis das weg ist, gibt es nichts zu messen —
+  // unter Last kam sonst der Platzhalter statt der Seite in die Messung:
+  // „Wurzeln 1, Bedienelemente 0" (hilfe/bedienung, hilfe/datenschutz, 2729q).
+  // Hoechstens 15 s: was danach noch laedt, misst die Leer-Pruefung als leer.
+  const bisFrei = Date.now() + 15_000;
+  while (document.querySelector('[aria-busy="true"]') && Date.now() < bisFrei) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+
   const layers = auditRoots(modus);
   const running = layers.flatMap((el) => (el as HTMLElement).getAnimations?.({ subtree: true }) ?? []);
   // Auch der Ueberlagerungs-Schleier blendet ein und haengt als Geschwister

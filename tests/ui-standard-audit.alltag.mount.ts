@@ -74,6 +74,15 @@ function seedTermin(): void {
   );
 }
 
+/**
+ * „Are these two device ids the same person?" — required by both editors since
+ * 1967b. Every test contact here is ONE device, so the answer is plain equality.
+ * The cases pass their props `as never`, so a missing required prop is no
+ * compile error: without this the list editor died on its first call and both
+ * list cases measured nothing (2176c, found again at 2729q).
+ */
+const SAME_PERSON = (a: string, b: string): boolean => a === b;
+
 export const CASES: AuditCases = {
   // ── Ansichten ─────────────────────────────────────────────────────────────
   /**
@@ -133,6 +142,7 @@ export const CASES: AuditCases = {
         lists: [TASK_LIST],
         myDeviceId: IDENTITY.deviceId,
         contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        samePerson: SAME_PERSON,
         allTasks: [TASK],
         // Die beiden Anlege-Knoepfe neben Zeitblock- und Listen-Feld
         // (Support #103) — ohne die Callbacks blendet der Editor sie aus, und
@@ -151,6 +161,7 @@ export const CASES: AuditCases = {
         initial: TASK_LIST,
         myDeviceId: IDENTITY.deviceId,
         contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        samePerson: SAME_PERSON,
         onSave: NOOP,
         onDelete: NOOP,
         onClose: NOOP,
@@ -168,6 +179,7 @@ export const CASES: AuditCases = {
         initial: TASK_LIST,
         myDeviceId: IDENTITY.deviceId,
         contacts: CONTACTS.map((c) => ({ deviceId: c.deviceId, displayName: c.displayName })),
+        samePerson: SAME_PERSON,
         onSave: NOOP,
         onDelete: NOOP,
         onClose: NOOP,

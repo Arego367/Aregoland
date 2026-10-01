@@ -247,10 +247,19 @@ export default function HelpScreen({ onBack, initialBedienungFile, onInitialBedi
   );
 }
 
+// While a sub page's chunk loads: says so to the screen reader (R5) and marks
+// itself busy — the UI-standard audit waits for `aria-busy` to clear instead of
+// measuring the spinner as an empty page (2729q).
 function TabLoading() {
+  const { t } = useTranslation();
   return (
-    <div className="flex flex-col h-full w-full bg-background text-fg items-center justify-center">
-      <div className="h-6 w-6 rounded-full border-2 border-line border-t-emerald-400 animate-spin" />
+    <div
+      className="flex flex-col h-full w-full bg-background text-fg items-center justify-center"
+      role="status"
+      aria-busy="true"
+      aria-label={t("common.loading")}
+    >
+      <div className="h-6 w-6 rounded-full border-2 border-line border-t-emerald-400 animate-spin" aria-hidden="true" />
     </div>
   );
 }
