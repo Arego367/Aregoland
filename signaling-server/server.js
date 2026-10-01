@@ -38,6 +38,7 @@
  *  POST /support/message       → das Support-Fenster (2729): ein Issue im privaten Support-Repo, Ticket zurück
  *  GET  /support/answers, POST /support/answers/ack → die Antworten der eigenen AL-ID (2729x)
  *  POST /admin/support-reply   → CC übergibt eine freigegebene Antwort (2729x, SUPPORT_REPLY_TOKEN)
+ *  GET  /admin/support-stats   → Zahlen für die Support-Routine, ohne AL-ID (2729aa, SUPPORT_REPLY_TOKEN)
  *  /support* (sonst)           → 410 support_removed (2648af: der alte Support-Weg ist entfernt)
  *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
@@ -3241,6 +3242,20 @@ async function initDb() {
     )
   `);
   db.run(`CREATE INDEX IF NOT EXISTS idx_support_tickets_al_id ON support_tickets(al_id)`);
+  // 2729aa — the receipt no longer deletes the row at once: the daily cap counts
+  // rows, and an answered-and-confirmed ticket must still count for its day.
+  // The receipt clears the answer and marks the row; the bare row (ticket,
+  // AL-ID, time) goes 24 h after the ticket — as long as the cap needs it.
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN acked_at INTEGER`); } catch {}
+  // 2729aa — numbers for the support routine, with NO identity: per UTC day the
+  // count of tickets and the most one AL-ID sent that day. Kept 90 days.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS support_day_counts (
+      day          TEXT PRIMARY KEY,
+      tickets      INTEGER NOT NULL DEFAULT 0,
+      max_per_al   INTEGER NOT NULL DEFAULT 0
+    )
+  `);
   db.run(`
     CREATE TABLE IF NOT EXISTS space_url_requests (
       id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -6936,7 +6951,11 @@ export function runMaintenanceTick() {
     console.error('[Node-1217a] Tick-Aufruf fehlgeschlagen:', err.message);
   }
   // 2729x: Support-Tickets samt Antwort nach 30 Tagen räumen, beantwortet oder nicht.
-  try { db.run(`DELETE FROM support_tickets WHERE created_at < ?`, [Date.now() - SUPPORT_TICKET_RETENTION_MS]); } catch (err) {
+  try {
+    db.run(`DELETE FROM support_tickets WHERE created_at < ? OR (acked_at IS NOT NULL AND created_at < ?)`,
+      [Date.now() - SUPPORT_TICKET_RETENTION_MS, Date.now() - 24 * 60 * 60_000]);
+    db.run(`DELETE FROM support_day_counts WHERE day < ?`, [new Date(Date.now() - 90 * 24 * 60 * 60_000).toISOString().slice(0, 10)]);
+  } catch (err) {
     console.error('[support] Tickets räumen fehlgeschlagen:', err.message);
   }
   // 1094b: Unzugestellte Zwangstausch-Meldungen nach 90 Tagen räumen (2.1.19).
@@ -20517,7 +20536,7 @@ const server = createServer(async (req, res) => {
       const since = Date.now() - 24 * 60 * 60_000;
       const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, since]);
       if ((today[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.perDay) return reply(429, { error: 'ticket_daily_limit' });
-      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND reply_text IS NULL`, [alId]);
+      const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND answered_at IS NULL`, [alId]);
       if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return reply(429, { error: 'ticket_open_limit' });
     }
     const ticket = newTicketId(nodeRandomBytes);
@@ -20549,6 +20568,12 @@ const server = createServer(async (req, res) => {
     }
     try {
       db.run(`INSERT INTO support_tickets (ticket, al_id, created_at) VALUES (?, ?, ?)`, [ticket, alId, Date.now()]);
+      // 2729aa — the day's numbers, without the AL-ID: how many, and the most from one person today.
+      const day = new Date().toISOString().slice(0, 10);
+      const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, Date.parse(`${day}T00:00:00Z`)]);
+      const n = heute[0]?.values[0][0] ?? 1;
+      db.run(`INSERT INTO support_day_counts (day, tickets, max_per_al) VALUES (?, 1, ?)
+              ON CONFLICT(day) DO UPDATE SET tickets = tickets + 1, max_per_al = MAX(max_per_al, excluded.max_per_al)`, [day, n]);
     } catch (e) {
       // The issue stands; without the row its reply cannot be delivered. Said, not hidden.
       console.error(`[support] ticket row not stored for issue #${made.number ?? '?'}: ${e?.message || e}`);
@@ -20573,10 +20598,10 @@ const server = createServer(async (req, res) => {
     const read = readSupportReply(payload);
     if (!read.ok) return reply(400, { error: read.error });
     const { ticket, text, video } = read.value;
-    const row = db.exec(`SELECT al_id, reply_text FROM support_tickets WHERE ticket = ?`, [ticket]);
+    const row = db.exec(`SELECT al_id, answered_at FROM support_tickets WHERE ticket = ?`, [ticket]);
     if (!row.length || !row[0].values.length) return reply(404, { error: 'ticket_unknown' });
-    const [alId, existing] = row[0].values[0];
-    if (existing !== null) return reply(409, { error: 'already_answered' });
+    const [alId, answered] = row[0].values[0];
+    if (answered !== null) return reply(409, { error: 'already_answered' });
     const answeredAt = Date.now();
     db.run(`UPDATE support_tickets SET reply_text = ?, reply_video = ?, answered_at = ? WHERE ticket = ?`, [text, video, answeredAt, ticket]);
     const frame = JSON.stringify({ type: 'support_reply', ticket, text, video, answered_at: answeredAt });
@@ -20585,6 +20610,23 @@ const server = createServer(async (req, res) => {
     for (const [id] of devices[0]?.values ?? []) if (sendToProvenSessions(id, frame, { attest: true })) delivered = true;
     console.log(`[support] reply stored${delivered ? ' and pushed' : ''}`);
     return reply(200, { ok: true, delivered });
+  }
+
+  // ── GET /admin/support-stats — numbers for the support routine (2729aa) ──
+  // CC's reply token. Numbers only, never an AL-ID: per day of the last 7 the
+  // ticket count and the most one person sent that day, and how many tickets
+  // wait for an answer now.
+  if (req.method === 'GET' && req.url === '/admin/support-stats') {
+    res.setHeader('Content-Type', 'application/json');
+    if (!SUPPORT_REPLY_TOKEN) { res.writeHead(503); res.end(JSON.stringify({ error: 'reply_token_missing' })); return; }
+    if (!bearerMatches(req.headers['authorization'], SUPPORT_REPLY_TOKEN, timingSafeEqual)) { res.writeHead(403); res.end(JSON.stringify({ error: 'forbidden' })); return; }
+    const seit = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+    const tage = (db.exec(`SELECT day, tickets, max_per_al FROM support_day_counts WHERE day >= ? ORDER BY day`, [seit])[0]?.values ?? [])
+      .map(([day, tickets, maxPerAl]) => ({ day, tickets, max_per_al: maxPerAl }));
+    const offen = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE answered_at IS NULL`)[0]?.values[0][0] ?? 0;
+    res.writeHead(200);
+    res.end(JSON.stringify({ days: tage, unanswered: offen }));
+    return;
   }
 
   // ── GET /support/answers — the caller's waiting replies (2729x) ──────────
@@ -20611,8 +20653,10 @@ const server = createServer(async (req, res) => {
       let payload;
       try { payload = JSON.parse(await readBody(req, 8 * 1024)); } catch { return reply(400, { error: 'invalid_json' }); }
       const tickets = Array.isArray(payload?.tickets) ? payload.tickets.filter(isTicketId).slice(0, 50) : [];
+      // The answer goes; the bare row stays until the 24 h of the daily cap are over.
       for (const t of tickets) {
-        db.run(`DELETE FROM support_tickets WHERE ticket = ? AND al_id = ? AND reply_text IS NOT NULL`, [t, alId]);
+        db.run(`UPDATE support_tickets SET reply_text = NULL, reply_video = NULL, acked_at = ?
+                 WHERE ticket = ? AND al_id = ? AND reply_text IS NOT NULL`, [Date.now(), t, alId]);
       }
       return reply(200, { ok: true });
     }

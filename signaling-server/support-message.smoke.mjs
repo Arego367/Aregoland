@@ -271,7 +271,25 @@ try {
     eq((await answers(a)).answers?.length, 1, 'still there after b\'s receipt');
     eq((await ack(a, [firstTicket])).status, 200, 'a acks');
     eq((await answers(a)).answers?.length, 0, 'gone after a\'s receipt');
-    eq((await handOver({ ticket: firstTicket, text: 'nach dem Löschen' })).status, 404, 'the ticket row is gone');
+    eq((await handOver({ ticket: firstTicket, text: 'nach dem Löschen' })).status, 409, 'answered stays answered — no second reply');
+  });
+
+  await check('the receipt does not open the daily cap again (2729aa)', async () => {
+    const r = await send(a, { text: 'nach der Quittung' }, '10.0.3.1');
+    eq(r.status, 429, 'status');
+    eq((await r.json()).error, 'ticket_daily_limit', 'error');
+  });
+
+  await check('the stats: reply token only, numbers only, no AL-ID (2729aa)', async () => {
+    eq((await fetch(`${BASE}/admin/support-stats`)).status, 403, 'without token');
+    const r = await fetch(`${BASE}/admin/support-stats`, { headers: { authorization: `Bearer ${REPLY_TOKEN}` } });
+    eq(r.status, 200, 'status');
+    const raw = await r.text();
+    const d = JSON.parse(raw);
+    const heute = d.days?.at(-1);
+    truthy(heute && heute.tickets >= 4 && heute.max_per_al === 3, `today: ${JSON.stringify(d)}`);
+    truthy(Number.isInteger(d.unanswered), 'unanswered');
+    truthy(!raw.includes(alIds[a.id]) && !raw.includes(alIds[b.id]) && !raw.includes(a.id), 'an identity in the stats');
   });
 
   await check('every old /support* path still answers 410', async () => {

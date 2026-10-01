@@ -255,9 +255,11 @@ export const EXPORT_TABELLEN = {
     gruppe: 'support_tickets',
     beschreibung: 'Deine Support-Anliegen: Ticket-Nummer, wann gestellt, und die Antwort, solange sie auf dich wartet.',
     wo: (ctx) => ({ sql: inListe('al_id', ctx.alIds), params: ctx.alIds }),
-    spalten: ['ticket', 'al_id', 'created_at', 'reply_text', 'reply_video', 'answered_at'],
+    spalten: ['ticket', 'al_id', 'created_at', 'reply_text', 'reply_video', 'answered_at', 'acked_at'],
     weggelassen: {},
   },
+  // 2729aa — per day the number of tickets and the most from one person, without any identity.
+  support_day_counts: { nicht_im_export: 'Zahlen je Tag (Anliegen, Höchstzahl einer Person) ohne jede Kennung — hier steht nichts über einen Menschen.' },
   al_id_exemptions: {
     gruppe: 'al_id_freibrief',
     beschreibung: 'Vermerk, dass deine AL-ID besonders geschützt ist.',
