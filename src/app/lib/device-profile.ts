@@ -123,7 +123,10 @@ function webAppVersion(): string {
 
 /** Art als Wort — „Android-Handy", „Windows-PC", … */
 export function deviceKindLabel(kind: DeviceKind | undefined): string {
-  return KIND_LABEL[kind ?? "unknown"]();
+  // A stored profile can carry a kind outside KIND_VALUES (an older build wrote
+  // "desktop"). Before 2708 that read as `undefined`; now the labels are
+  // functions, and calling a missing one threw and blanked the device list.
+  return (KIND_LABEL[kind as DeviceKind] ?? KIND_LABEL.unknown)();
 }
 
 /**
