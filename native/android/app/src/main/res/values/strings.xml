@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Test shell beside the Tauri app (2711): the name says which one it is. -->
+    <string name="app_name">Aregoland Kotlin-Test</string>
+    <string name="webview_too_old">Diese Test-Hülle braucht ein neueres Android System WebView. Bitte aktualisiere „Android System WebView“ im Play Store.</string>
+</resources>

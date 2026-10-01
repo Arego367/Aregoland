@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  iOS shell, stage 1 skeleton (cover sheet 2711). Only what loading the page
+  needs. Camera, microphone, photo library, location and push come with
+  stage 3 together with the commands that use them — each with its German
+  usage text, written then.
+  NSPinnedDomains: the same pin set as Android's network_security_config.xml
+  (Let's Encrypt E5/E6/E7 + ISRG Root X1/X2), for the backend calls the shell
+  makes through URLSession.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleDisplayName</key>
+	<string>Aregoland</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.0.1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSPinnedDomains</key>
+		<dict>
+			<key>app.aregoland.eu</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<false/>
+				<key>NSPinnedCAIdentities</key>
+				<array>
+					<dict><key>SPKI-SHA256-BASE64</key><string>NYbU7PBwV4y9J67c4guWTki8FJ+uudrXL0a4V4aRcrg=</string></dict>
+					<dict><key>SPKI-SHA256-BASE64</key><string>0Bbh/jEZSKymTy3kTOhsmlHKBB32EDu1KojrP3YfV9c=</string></dict>
+					<dict><key>SPKI-SHA256-BASE64</key><string>y7xVm0TVJNahMr2sZydE2jQH8SquXV9yLF9seROHHHU=</string></dict>
+					<dict><key>SPKI-SHA256-BASE64</key><string>C5+lpZ7tcVwmwQIMcRtPbsQtWLABXhQzejna0wHFr8M=</string></dict>
+					<dict><key>SPKI-SHA256-BASE64</key><string>diGVwiVYbubAI3RW4hB9xU8e/CH2GnkuvVFZE8zmgzI=</string></dict>
+				</array>
+			</dict>
+		</dict>
+	</dict>
+</dict>
+</plist>

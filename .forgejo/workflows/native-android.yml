@@ -1,0 +1,147 @@
+name: Build Aregoland Kotlin shell (Android, test)
+
+# Kotlin shell for Android, stage 1 (cover sheet 2711). Plan:
+# Doku/Operations/Native-Shells.md; the contract it answers: 0 App Module.md 0.91.
+#
+# ADDITIVE — beside the Tauri builds, never instead of them. It builds the DEBUG
+# APK of the test shell (applicationId eu.aregoland.app.kotlin, installed beside
+# the Tauri app) and replaces the one asset of the Forgejo pre-release
+# `native-android-preview`. No release keystore, no Play upload, no
+# advertised-latest; desktop/ is not touched (native/android/build-shell.sh).
+#
+# Trigger: a push to main that touches the shell, or by hand. The bundle it
+# embeds changes with every app commit; that alone does not rebuild it — the
+# test shell is rebuilt when the shell changes, or by hand for a fresh bundle.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/android/**'
+      - 'native/shared/**'
+      - '.forgejo/workflows/native-android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: native-android
+  cancel-in-progress: false
+
+jobs:
+  build-shell:
+    runs-on: ubuntu-latest
+    steps:
+      # Only the shared report script (.forgejo/scripts), as in android-release.yml.
+      - name: Fetch the report script
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          fetch-depth: 1
+          sparse-checkout: .forgejo/scripts
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Host-Key robust holen — leere known_hosts (Netz-Hänger) sonst
+          # sofortiges "Host key verification failed" ohne Ausgabe (Fehler #34).
+          # Only the build server: this workflow builds there and talks to
+          # nothing else (no advertised-latest, no app server).
+          for host in "${{ secrets.BUILD_HOST }}"; do
+            keyscan_ok=""
+            for i in 1 2 3 4 5; do
+              ssh-keyscan -p 1612 "$host" > /tmp/ssh_keyscan.out 2>/dev/null || true
+              if [ -s /tmp/ssh_keyscan.out ]; then cat /tmp/ssh_keyscan.out >> ~/.ssh/known_hosts; keyscan_ok=1; break; fi
+              echo "[setup-ssh] ssh-keyscan attempt $i without result — retrying in 3s…"; sleep 3
+            done
+            [ -n "$keyscan_ok" ] || { echo "[setup-ssh] host key not retrievable after 5 attempts — aborting instead of a silent SSH error."; exit 1; }
+          done
+
+          # ~/.ssh/dssh — SSH mit Wiederholung gegen den Einbruchs-Flood auf
+          # Port 1612. Wortgleich mit deploy.yml (Schritt „Setup SSH“ im Job
+          # `deploy`, dort die volle Begruendung und die Messwerte);
+          # tests/deploy-ssh-retry-selftest.sh haelt alle Kopien gleich.
+          # Wiederholt wird NUR vor der Anmeldung — ein Abbruch mitten in der
+          # Sitzung bleibt rot, drueben koennte ein Bau unter dem Lock laufen.
+          cat > ~/.ssh/dssh <<'DSSH'
+          #!/bin/bash
+          tries="${DSSH_TRIES:-5}"
+          log=$(mktemp)
+          attempt=1
+          while :; do
+            : > "$log"
+            ssh -E "$log" -i "$HOME/.ssh/deploy_key" -p 1612 \
+                -o StrictHostKeyChecking=yes -o ConnectTimeout=30 "$@"
+            rc=$?
+            # Nur 255 ist ein SSH-eigener Fehler. Jeder andere Ausgang gehoert dem
+            # entfernten Kommando und wird unveraendert durchgereicht.
+            [ "$rc" -ne 255 ] && break
+            [ "$attempt" -ge "$tries" ] && break
+            # Nur wiederholen, wenn die Verbindung nachweislich VOR der Anmeldung
+            # starb — dann kann drueben nichts gelaufen sein und nichts doppelt
+            # passieren. Ein Abbruch MITTEN in der Sitzung bleibt bewusst rot.
+            grep -qE 'kex_exchange_identification|banner exchange|Connection refused|Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is down' "$log" || break
+            case "$attempt" in 1) w=5 ;; 2) w=15 ;; 3) w=30 ;; *) w=60 ;; esac
+            echo "[dssh] connection refused before authentication (attempt $attempt/$tries) — retrying in ${w}s…" >&2
+            sed 's/^/[dssh]   /' "$log" >&2
+            sleep "$w"
+            attempt=$((attempt + 1))
+          done
+          cat "$log" >&2
+          rm -f "$log"
+          exit "$rc"
+          DSSH
+          chmod +x ~/.ssh/dssh
+
+      # Under the shared build lock: every build on /root/Aregoland resets the
+      # same checkout and this one writes dist/ there (the reason for the lock
+      # stands in android-release.yml). A debug build without Rust takes a few
+      # minutes; 1800 s is the bound, the lock wait the same as everywhere.
+      - name: Build the debug APK and publish the preview (under the build lock)
+        run: |
+          ~/.ssh/dssh \
+            ${{ secrets.BUILD_USER }}@${{ secrets.BUILD_HOST }} '
+              exec 9>/root/.aregoland-build.lock
+              echo "[build-lock] waiting for the shared build lock…"
+              flock -w 5400 9 || { echo "[build-lock] lock not obtained after 5400s (/root/.aregoland-build.lock)."; cat /root/.aregoland-build.owner 2>/dev/null || true; exit 1; }
+              { echo "[build-lock] Holder: native-android.yml, since $(date -Is), pid $$"; echo "[build-lock] Holds only as long as flock -n 9 9>/root/.aregoland-build.lock fails. Never delete the lock file."; } > /root/.aregoland-build.owner || true
+              set -euo pipefail
+              cd /root/Aregoland
+              timeout 300 git fetch origin
+              timeout 300 git reset --hard ${{ github.sha }}
+              NATIVE_PUBLISH=1 timeout -k 60s 1800s bash native/android/build-shell.sh
+            '
+
+      - name: Open a failure issue on Forgejo (to Developer via the CC poller)
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
+          FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
+        run: |
+          if [ -z "$FORGEJO_TOKEN" ]; then
+            echo "SUPPORT_BOT_TOKEN not set — no failure issue can be created."
+            exit 0
+          fi
+          python3 - > /tmp/issue.json <<'PYEOF'
+          import json, os
+          payload = {
+            "title": "[Native-Android-Build-Failure] Kotlin test shell build failed",
+            "id": "native-android/failed",
+            "body": (
+              f"**Forgejo run:** {os.environ['RUN_URL']}\n"
+              f"**Commit:** `{os.environ['COMMIT']}`\n\n"
+              f"The build of the Kotlin test shell (native/android/build-shell.sh, "
+              f"cover sheet 2711) failed. This shell is a test beside the Tauri app: "
+              f"no release and no user is affected. The step and the error stand in "
+              f"the Forgejo run log.\n"
+            ),
+          }
+          print(json.dumps(payload))
+          PYEOF
+          python3 .forgejo/scripts/report-failure.py /tmp/issue.json \
+            || curl -sk -X POST "$REPO_API" \
+                 -H "Authorization: token $FORGEJO_TOKEN" \
+                 -H "Content-Type: application/json" \
+                 -d @/tmp/issue.json \
+            || true

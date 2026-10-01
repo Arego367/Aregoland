@@ -40,6 +40,7 @@ WORKFLOWS=(
   .forgejo/workflows/call-tests.yml
   .forgejo/workflows/desktop-autobuild.yml
   .forgejo/workflows/desktop-release.yml
+  .forgejo/workflows/native-android.yml
 )
 ARBEIT="$(mktemp -d)"
 trap 'rm -rf "$ARBEIT"' EXIT

@@ -1,0 +1,11 @@
+--- a/native/shared/ipc-shim.js
++++ b/native/shared/ipc-shim.js
+@@ -26,7 +26,7 @@
+   'use strict';
+   // Main frame only. The shell refuses frames on its side too; here an iframe
+   // simply never sees a shell, so nothing in it can even try.
+-  if (window !== window.top) return;
++  /* mutant 2711: the shell is offered to every frame */
+   if (window.__TAURI_INTERNALS__) return;
+ 
+   var nextId = 1;
