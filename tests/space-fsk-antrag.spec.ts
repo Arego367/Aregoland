@@ -22,7 +22,7 @@
  *  4. Das ANHEBEN der unteren Grenze fragt vorher — dort fällt ein Mitglied
  *     heraus. Das Senken der oberen fragt NICHT: nach oben sperrt es das Finden,
  *     nicht das Drinbleiben.
- *  5. Der Antrag trägt keine Stufen-Wahl mehr — beantragt wird nur das Modul-Aus.
+ *  5. Keine Stufen-Wahl zum Beantragen mehr (das Antragsformular ging mit 2648cx).
  *  6. EAA (R5): Tap-Ziele >= 44 px, die Felder sind benannt, Tastatur trägt.
  *  7. 1714ap: Beide Enden stehen beim Aufklappen auf dem, was JETZT gilt — nie
  *     leer. Sonst muss der Gründer, der nur ein Ende ändern will, das andere aus
@@ -206,10 +206,13 @@ test('der Antrag trägt keine Stufen-Wahl mehr', async ({ page }) => {
   await expect(page.getByRole('switch', { name: 'Alle auswählen' })).toHaveCount(0);
   await expect(page.getByLabel('Welcher Schalter?')).toHaveCount(0);
 
-  // Gegenprobe: der Antrag selbst steht noch da — sonst misst die Zeile oben
-  // nur, dass die ganze Sektion fehlt.
-  await expect(page.getByLabel('Name der Institution')).toBeVisible();
-  console.log('✓ Antrag ohne Stufen-Wahl, aber vorhanden');
+  // Counter-check: the section itself is there — otherwise the lines above
+  // would only measure that the whole section is missing. Until 2648cx this
+  // was the application form („Name der Institution"); the form went with the
+  // support backend (2648cx), so the setting that replaced it stands in.
+  await expect(abFeld(page)).toBeVisible();
+  await expect(page.getByLabel('Name der Institution')).toHaveCount(0);
+  console.log('✓ keine Stufen-Wahl, die Einstellung steht da');
 });
 
 test('1714ap: beide Enden sind beim Aufklappen vorbelegt, nicht leer', async ({ page }) => {
