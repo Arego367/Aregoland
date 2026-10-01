@@ -26,7 +26,6 @@ on:
   push:
     tags:
       - 'windows-v*'
-      - 'linux-v*'
 
 jobs:
   build-release:
@@ -122,8 +121,8 @@ jobs:
               # aus versions.json).
               case "${{ github.ref_name }}" in
                 windows-v*) PLATS=windows ;;
-                linux-v*)   PLATS=linux ;;
-                *)          PLATS=windows,linux ;;
+                # 2650w: Linux builds on its own account (linux.yml), not here.
+                *)          PLATS=windows ;;
               esac
               echo "[desktop-release] Fassung(en) aus Ref \"${{ github.ref_name }}\": $PLATS"
               rc=0

@@ -142,7 +142,8 @@ jobs:
                   "$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO/releases/tags/$1")" = "200" ]
               }
               PLATS=""
-              for p in windows linux; do
+              # 2650w: Linux builds on its own account (linux.yml), not here.
+              for p in windows; do
                 VER=$(jq -r --arg p "$p" ".[\$p] // empty" versions.json)
                 [ -n "$VER" ] || { echo "[auto-build] versions.json: .$p fehlt"; exit 1; }
                 if release_exists "$p-v$VER"; then

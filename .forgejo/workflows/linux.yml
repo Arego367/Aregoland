@@ -1,0 +1,58 @@
+name: Linux — build, sign, release (2650w)
+
+# THE LINUX DESKTOP RELEASE ON ITS OWN BUILD ACCOUNT (cover sheet 2650w).
+#
+#   * BUILD — on the runner of `build-linux` (label `linux`, no root, its own
+#     workspace and Rust toolchain on the build server's volume).
+#   * SIGN — desktop/release.sh with AREGOLAND_SIGNER: Tauri builds without the
+#     key, each AppImage and .deb goes to
+#     `sudo -u signer /usr/local/sbin/aregoland-sign updater-linux <commit>`,
+#     the answer is its `.sig`. The key never comes near this job.
+#   * RELEASE — to Forgejo with the release-only token in build-linux's home
+#     (`release-bot`: code read, releases write).
+#
+# WHEN: like desktop-autobuild did for Linux — a push to main that touches
+# desktop/ or versions.json, and only when versions.json names a Linux number
+# that has no release yet. By hand too (workflow_dispatch). desktop-autobuild
+# and desktop-release no longer build Linux (2650w), so it is never built twice.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'versions.json'
+  workflow_dispatch:
+
+concurrency:
+  group: linux-release
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    runs-on: linux
+    timeout-minutes: 60
+    steps:
+      - name: Build, sign, release
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "no commit sha ('$COMMIT')"; exit 1; }
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          git fetch -q origin main
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules -e desktop/src-tauri/target
+          export AREGOLAND_FORGEJO_ENV="$HOME/.config/aregoland/forgejo.env"
+          set -a; . "$AREGOLAND_FORGEJO_ENV"; set +a
+          VER=$(jq -r '.linux // empty' versions.json)
+          [ -n "$VER" ] || { echo "versions.json: .linux missing"; exit 1; }
+          code() { curl -sk --max-time 60 -o /dev/null -w "%{http_code}" -H "Authorization: token $FORGEJO_TOKEN" "$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO/releases/tags/$1"; }
+          if [ "$(code "linux-v$VER")" = 200 ] || [ "$(code "desktop-v$VER")" = 200 ]; then
+            echo "[linux] linux $VER is already released — nothing to build."
+            exit 0
+          fi
+          echo "[linux] building linux-v$VER at $COMMIT as $(id -un)"
+          CI=true DESKTOP_PLATFORMS=linux AREGOLAND_SIGNER=signer ./desktop/release.sh
