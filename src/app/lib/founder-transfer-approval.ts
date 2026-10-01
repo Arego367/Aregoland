@@ -59,6 +59,17 @@ export const FOUNDER_TRANSFER_APPROVAL_KEYS: readonly ApprovalPublicKey[] = [
     x: 'hQrF-RYj1GneozMJRjebV8nO1Pemmp6KGhOjGRAIZts',
     y: 'QL7Ob_Blx-XgdxC9RGHPo-d3ntdcgTUxSmn19HpY4Do',
   },
+  // 2650z: the NEW key, made 01.10.2026 on the app server (the private part
+  // never left it). The old one above could be read by root agents until
+  // 29.09.2026, so it is replaced in three parts: (1) this release knows both;
+  // (2) once it is on the devices, the server signs with the new one; (3) a
+  // later release drops the old one.
+  {
+    kty: 'EC',
+    crv: 'P-256',
+    x: '92AchYQqLyIXaSFIpgqPc6p3SJf5V8mjD3b5w9MQh6w',
+    y: 'r5VZi1G3135ZDKKdfTApaRGHuL1woBnkz-ATfHyY-dw',
+  },
 ];
 
 export interface FounderTransferApproval {
