@@ -6988,5 +6988,11 @@
     "moreLabel_one": "Noch {{count}} Hinweis: {{titles}}",
     "moreLabel_other": "Noch {{count}} Hinweise: {{titles}}",
     "allTitle": "Hinweise"
+  },
+  "playground": {
+    "title": "Spielwiese – nicht die echte App",
+    "body": "Hier kannst du alles ausprobieren. Alles hier wird jede Nacht um 3 Uhr gelöscht: Konten, Kontakte und Chats. Nichts davon kommt in der echten App an.",
+    "toRealApp": "Zur echten App",
+    "dismissAria": "Hinweis schließen"
   }
 }

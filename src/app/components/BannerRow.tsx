@@ -56,14 +56,20 @@ import { writeBannerRowBottom } from "@/app/lib/banner-row-inset";
  */
 
 /**
- * Die Reihenfolge, in drei Bändern — danach, was zwischen dem Menschen und der
+ * Die Reihenfolge, in vier Bändern — danach, was zwischen dem Menschen und der
  * App steht, nie nach Ankunft (Card 0.1.79):
+ *   0. in welcher Welt bin ich (nur auf der Spielwiese, 2650q),
  *   1. es kommt nichts an,
  *   2. dieses Gerät oder dieses Konto stimmt nicht,
  *   3. es gibt etwas Besseres.
  * Der erste stehende Zustand dieser Liste ist der offene.
  */
 export const BANNER_ORDER = [
+  // Band 0 — in welcher Welt bin ich. Nur auf dev (PlaygroundBanner): die eine
+  // Tatsache, die ändert, wie alle anderen zu lesen sind — darum ganz oben
+  // (Designer 2650av; 363z war genau diese Verwechslung). Wegtippbar bis zum
+  // Neuladen: die Daten gehen jede Nacht, wer wiederkommt, muss es neu lesen.
+  "playground",
   // Band 1 — es kommt nichts an.
   "listen-latch",
   "proof-missing",
@@ -142,7 +148,7 @@ export function BannerEntry({
   description?: ReactNode;
   /** Knöpfe unter dem Text. Alle `secondary` (0.1.7). */
   actions?: ReactNode;
-  /** Nur für einen Zustand, der VORBEI sein kann (P16) — heute die zwei Update-Banner. */
+  /** Nur für einen Zustand, der VORBEI sein kann (P16) — die zwei Update-Banner und die Spielwiese (bis zum Neuladen). */
   dismiss?: ReactNode;
 }) {
   const ctx = useContext(Ctx);

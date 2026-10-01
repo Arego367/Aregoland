@@ -70,6 +70,7 @@ const CalendarScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.calendar));
 import UpdateRequiredScreen from "@/app/components/UpdateRequiredScreen";
 import NativeUpdateBanner from "@/app/components/NativeUpdateBanner";
 import DesktopUpdateBanner from "@/app/components/DesktopUpdateBanner";
+import PlaygroundBanner from "@/app/components/PlaygroundBanner";
 import DeviceUnlistedBanner from "@/app/components/DeviceUnlistedBanner";
 import ProofMissingBanner from "@/app/components/ProofMissingBanner";
 import LineElsewhereBanner from "@/app/components/LineElsewhereBanner";
@@ -3854,6 +3855,8 @@ export default function App() {
           die Hinweise oberhalb des Sichtbaren (1966r). Wer ein neues app-weites
           Banner baut, hängt es hier hinein — dann gilt die Grenze für es mit. */}
       <BannerRow>
+        {/* 2650q: Spielwiese — nur auf dev.aregoland.*, Band 0 (oberster Zustand). */}
+        <PlaygroundBanner />
         {/* 1966 (P14): Der Empfang kam beim Start nicht zustande — die
             gemeinsame Leitung bleibt zu, und das steht hier, statt dass die App
             still „offline" wirkt. Endet von selbst, sobald der Riegel aufgeht. */}

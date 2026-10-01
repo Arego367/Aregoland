@@ -31,6 +31,11 @@ export const HOST_ID = 'banner-row-host';
 
 /** Titles and texts in the length of the real ones (measured 155–360 px at 330 px wide). */
 const TEXTS: Record<BannerId, { title: string; body: string; action: string }> = {
+  'playground': {
+    title: 'Spielwiese – nicht die echte App',
+    body: 'Hier kannst du alles ausprobieren. Alles hier wird jede Nacht um 3 Uhr gelöscht: Konten, Kontakte und Chats. Nichts davon kommt in der echten App an.',
+    action: 'Zur echten App',
+  },
   'listen-latch': {
     title: 'Nachrichten kommen gerade nicht an',
     body: 'Der Empfang ließ sich beim Start nicht einrichten – bis dahin erreichen dich keine Nachrichten und Anrufe. Neu laden hilft meistens. Hilft es nicht, liegt der Fehler bei uns: bitte über die Hilfe melden.',
