@@ -554,13 +554,14 @@ with open(os.path.join(WURZEL, ".forgejo", "scripts", "deploy-watchdog-measure.s
 pruefe("Job-Namen des Urteils stehen als Jobs in deploy.yml",
        re.search(r"^  %s:$" % re.escape(w.JOB_GATE), deploy_yml, re.M) is not None
        and re.search(r"^  %s:$" % re.escape(w.JOB_HAND), deploy_yml, re.M) is not None)
+# 2716c: deploy.yml baut nur noch live (dist-app); dev kommt ueber den neuen Weg.
 pruefe("beide Bau-Wege in deploy.yml schreiben build-run.txt mit der Lauf-Nummer",
-       deploy_yml.count('echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"') == 2)
+       deploy_yml.count('echo "${{ github.run_id }}" > "dist-app/build-run.txt"') == 2)
 pruefe("die Messung liest build-run.txt und gibt frontend-lauf aus",
        "build-run.txt" in mess_sh and "frontend-lauf $ziel" in mess_sh)
 # S8: die Lauf-Nummer darf nicht ins OTA-Buendel geraten — sie wird erst NACH
 # restart-frontend.sh geschrieben, das das Buendel schnuert.
-bau = deploy_yml[deploy_yml.index("./restart-frontend.sh all --build-only"):]
+bau = deploy_yml[deploy_yml.index("./restart-frontend.sh prod --build-only"):]
 pruefe("build-run.txt entsteht erst nach dem Bau (nicht im nachbaubaren Buendel)",
        bau.index("build-run.txt") < bau.index("tar -czf /tmp/aregoland-dist.tgz"))
 # 2465: Ausgang 90 (OTA-Buendel/SHA256SUMS unsigniert) heisst auf BEIDEN Wegen:
@@ -577,7 +578,7 @@ bau_ganz = deploy_yml[deploy_yml.index("- name: Build both frontends on the buil
                       deploy_yml.index("- name: Transfer the bundle to the app server")]
 pruefe("Push-Weg: ein altes Archiv wird vor dem Bau weggeraeumt",
        "rm -f /tmp/aregoland-dist.tgz" in bau_ganz
-       and bau_ganz.index("rm -f /tmp/aregoland-dist.tgz") < bau_ganz.index("./restart-frontend.sh all --build-only"))
+       and bau_ganz.index("rm -f /tmp/aregoland-dist.tgz") < bau_ganz.index("./restart-frontend.sh prod --build-only"))
 pruefe("Push-Weg: der Schritt meldet 90 als Ausgabe ota_unsigniert",
        'echo "ota_unsigniert=1" >> "$GITHUB_OUTPUT"' in bau_schritt)
 for schritt in ("Transfer the bundle to the app server", "Publish on the app server"):
@@ -587,15 +588,15 @@ for schritt in ("Transfer the bundle to the app server", "Publish on the app ser
            "steps.bauen.outputs.ota_unsigniert != '1'" in kopf)
 pruefe("Push-Weg: der Schritt `ota` meldet unsigniert und endet rot",
        "if: steps.bauen.outputs.ota_unsigniert == '1'" in bau)
-hand = deploy_yml[deploy_yml.index("./restart-frontend.sh all ||"):]
+hand = deploy_yml[deploy_yml.index("./restart-frontend.sh prod ||"):]
 pruefe("auch der Hand-Weg schreibt sie erst nach restart-frontend.sh",
        "build-run.txt" in hand[:hand.index("restart-signaling.sh all")])
 # 2465: nach Ausgang 90 hat der Hand-Weg NICHT ausgeliefert — dist-* gehoeren
 # einem frueheren Lauf und bekommen keine Lauf-Nummer dieses Laufs.
 hand_vor_signaling = hand[:hand.index("restart-signaling.sh all")]
 pruefe("Hand-Weg: build-run.txt nur, wenn nicht unsigniert",
-       re.search(r'if \[ \$ota_unsigniert -eq 0 \]; then\s+for ziel in dev app; do\s+'
-                 r'echo "\$\{\{ github\.run_id \}\}" > "dist-\$ziel/build-run\.txt"',
+       re.search(r'if \[ \$ota_unsigniert -eq 0 \]; then\s+'
+                 r'echo "\$\{\{ github\.run_id \}\}" > "dist-app/build-run\.txt"',
                  hand_vor_signaling) is not None)
 
 

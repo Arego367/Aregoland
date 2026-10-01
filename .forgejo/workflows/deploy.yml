@@ -1,9 +1,10 @@
 name: Deploy dev.aregoland.eu + app.aregoland.eu
 
 # Beide Channels — dev. (Test, signaling-dev:3002) und app. (Live, signaling-prod:3001) —
-# werden bei jedem Push auf main automatisch deployt. Frontend baut nach dist-dev/ UND
-# dist-app/, Signaling-Container :dev und :app werden bei Signaling-Server-Aenderungen
-# beide neu gestartet.
+# werden bei jedem Push auf main automatisch deployt. Seit 2716c baut dieser Lauf das
+# Frontend nur noch nach dist-app/ (live); dev bekommt sein Frontend über den neuen Weg
+# (core.yml → Signier-Konto → Empfänger, /srv/aregoland/dev/current). Signaling-Container
+# :dev und :app werden bei Signaling-Server-Aenderungen weiter beide neu gestartet.
 #
 # Historisch (vor 1262): app. lief nur per Tag prod-YYYY-MM-DD und Aras-Hand-Trigger.
 # Aras-Entscheidung 2026-05-20: Tester-Basis ist klein und persoenlich bekannt — der
@@ -630,7 +631,7 @@ jobs:
             echo "→ Frontend build runs."
           fi
 
-      # Bauen auf dem BAU-Server. Erzeugt dist-dev/ + dist-app/ samt OTA-/Shell-
+      # Bauen auf dem BAU-Server. Erzeugt dist-app/ (seit 2716c nur live) samt OTA-/Shell-
       # Bundle und version.json, ruehrt aber weder nginx noch das Signaling-Volume
       # an — beides gehoert dem App-Server (--build-only).
       #
@@ -657,7 +658,7 @@ jobs:
               rc=0
               # Ein Archiv eines frueheren Laufs darf nie uebertragen werden.
               rm -f /tmp/aregoland-dist.tgz
-              timeout -k 60s 900s ./restart-frontend.sh all --build-only || rc=$?
+              timeout -k 60s 900s ./restart-frontend.sh prod --build-only || rc=$?
               # 2465: Ausgang 90 heisst "gebaut, aber OTA-Huellen-Bundle oder
               # SHA256SUMS unsigniert" (restart-frontend.sh, signierung_oder_halt).
               # Ein unsignierter Bau wird NIE ausgeliefert (S7, S8, S12): keine
@@ -681,13 +682,13 @@ jobs:
               # Erst NACH restart-frontend.sh: das OTA-Buendel ist dann schon
               # geschnuert und traegt keine Lauf-Nummer — derselbe Commit ergibt
               # weiter dasselbe Buendel (S8).
-              for ziel in dev app; do
-                echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"
-              done
+              # 2716c — dev comes over the new path (core.yml → signer → receiver);
+              # this workflow builds and delivers live only, until 2650r.
+              echo "${{ github.run_id }}" > "dist-app/build-run.txt"
               # Archiv NOCH UNTER DEM LOCK schnueren: danach ist es unveraenderlich
               # und ein Release-Bau, der gleich darauf den Lock bekommt, kann den
               # Inhalt nicht mehr unter dem Transfer wegziehen.
-              timeout -k 60s 600s tar -czf /tmp/aregoland-dist.tgz dist-dev dist-app
+              timeout -k 60s 600s tar -czf /tmp/aregoland-dist.tgz dist-app
               echo "[build] Archiv: $(du -h /tmp/aregoland-dist.tgz | cut -f1)"
             ' || rc=$?
           # 2465: 90 = gebaut, aber unsigniert — NICHT ausliefern. Der Schritt
@@ -734,10 +735,9 @@ jobs:
                # Erst wenn BEIDE vollstaendig entpackt sind, unter den Namen legen,
                # den der Ausliefer-Schritt erwartet. Ein abgebrochener Transfer
                # hinterlaesst so kein halbes dist-incoming-*.
-               mv .incoming-tmp/dist-dev dist-incoming-dev
                mv .incoming-tmp/dist-app dist-incoming-app
                rmdir .incoming-tmp
-               echo "[transfer] received: $(du -sh dist-incoming-dev dist-incoming-app | tr "\n" " ")"' || rc=$?
+               echo "[transfer] received: $(du -sh dist-incoming-app | tr "\n" " ")"' || rc=$?
             [ "$rc" -eq 0 ] && break
             # 255 heisst: eine der beiden Verbindungen kam nicht zustande. Alles
             # andere ist ein echter Fehler drueben (volle Platte, tar kaputt) und
@@ -774,7 +774,7 @@ jobs:
               timeout 300 git reset --hard ${{ needs.core-flows-gate.outputs.stand }}
               echo "[deploy-stand] App-Server: $(git rev-parse HEAD)"
               rc=0
-              timeout -k 60s 600s ./restart-frontend.sh all --publish-only || rc=$?
+              timeout -k 60s 600s ./restart-frontend.sh prod --publish-only || rc=$?
               if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
                 echo "[publish-timeout] publishing ran over 600s without ending and was aborted."
                 echo "[publish-timeout] This is NOT a publishing error — something hung."
@@ -834,12 +834,12 @@ jobs:
               systemctl is-active --quiet nginx || { echo "Nginx is not running"; exit 1; }
               systemctl is-active --quiet aregoland-signaling || { echo "signaling-prod is not running"; exit 1; }
               systemctl is-active --quiet aregoland-signaling-dev || { echo "signaling-dev is not running"; exit 1; }
-              # dev.aregoland.eu ist seit 363ab per Basic-Auth abgeriegelt (nur
-              # Entwickler/Tester). Ein 401 ist hier der GESUNDE Zustand: nginx
-              # routet den Host und das Auth-Gate steht. 200 hieße Gate fehlt,
-              # 5xx/000 hieße Server weg. Wir prüfen also auf genau 401.
+              # dev ist seit 2650q die offene Spielwiese (Basic-Auth entfernt), und
+              # seit 2716c kommt sein Inhalt über den neuen Weg (Empfänger,
+              # /srv/aregoland/dev/current). 200 ist der gesunde Zustand; bis
+              # 2716c erwartete diese Zeile noch 401 und war seit 2650q rot.
               DEV_CODE=$(curl -sk -o /dev/null -w "%{http_code}" https://dev.aregoland.eu/)
-              [ "$DEV_CODE" = "401" ] || { echo "dev.aregoland.eu expected 401 (basic auth gate), got $DEV_CODE"; exit 1; }
+              [ "$DEV_CODE" = "200" ] || { echo "dev.aregoland.eu expected 200 (the open playground), got $DEV_CODE"; exit 1; }
               curl -sf -o /dev/null https://app.aregoland.eu/ || { echo "app.aregoland.eu not reachable"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1:3002/spaces || { echo "signaling-dev API not reachable"; exit 1; }
               curl -sf -o /dev/null http://127.0.0.1:3001/spaces || { echo "signaling-prod API not reachable"; exit 1; }
@@ -1323,7 +1323,8 @@ jobs:
               timeout 300 git reset --hard origin/main
               rc=0
               ota_unsigniert=0
-              timeout -k 60s 900s ./restart-frontend.sh all || rc=$?
+              # 2716c — the frontend of live only; dev comes over the new path.
+              timeout -k 60s 900s ./restart-frontend.sh prod || rc=$?
               # 2465: Ausgang 90 heisst "gebaut, aber unsigniert — NICHT
               # ausgeliefert": restart-frontend.sh hat vor dem Einschwenken
               # angehalten, dist-* stehen auf dem vorigen Bau. Hier liegt kein
@@ -1338,9 +1339,7 @@ jobs:
                 # dieser Lauf ausgeliefert hat (2465): sonst gehoert dist-* einem
                 # frueheren Lauf.
                 if [ $ota_unsigniert -eq 0 ]; then
-                  for ziel in dev app; do
-                    echo "${{ github.run_id }}" > "dist-$ziel/build-run.txt"
-                  done
+                  echo "${{ github.run_id }}" > "dist-app/build-run.txt"
                 fi
                 timeout -k 60s 1200s ./restart-signaling.sh all || rc=$?
               fi
@@ -1389,7 +1388,7 @@ jobs:
               f"The manual deploy built the frontend but did NOT deliver it: the OTA shell "
               f"bundle and/or `SHA256SUMS` stayed unsigned, and an unsigned build is never "
               f"delivered (task 2465). `restart-frontend.sh` stopped before the swap — "
-              f"`dist-app/` and `dist-dev/` keep the previous signed state. Signaling and "
+              f"`dist-app/` keeps the previous signed state. Signaling and "
               f"nginx ran as usual.\n\n"
               f"**Cause:** there is no signing key on the app server "
               f"(`secrets/tauri-signing.env`) — on purpose since task 1239, it lies only on "

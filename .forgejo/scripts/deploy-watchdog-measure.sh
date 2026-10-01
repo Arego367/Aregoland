@@ -21,7 +21,11 @@ set -u
 cd /root/Aregoland 2>/dev/null || { echo "fehler checkout-/root/Aregoland-missing"; exit 0; }
 
 # ── Oberflaeche: aus welchem Commit ist das ausgelieferte Buendel gebaut? ────
-for ziel in app dev; do
+# 2716c — nur noch app: dev kommt seit 2716c ueber den neuen Weg (core.yml,
+# Empfaenger, /srv/aregoland/dev/current) und nicht mehr aus deploy.yml. dist-dev/
+# hier bliebe auf dem letzten alten Bau stehen und meldete jeden Tag „dev hinkt
+# hinterher"; ob dev bekommt, was auf main landet, misst CC je Landung (2716b).
+for ziel in app; do
   sha="$(tr -dc '0-9a-f' < "dist-$ziel/build-commit.txt" 2>/dev/null || true)"
   echo "frontend $ziel ${sha:-unknown}"
   # Die Lauf-Nummer schreibt deploy.yml neben den Commit. Fehlt sie, ist das

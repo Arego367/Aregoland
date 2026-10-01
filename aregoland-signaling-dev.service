@@ -20,6 +20,14 @@ RestartSec=5
 #   * /srv/aregoland-dev/signaling.env  — nur, was dev braucht (kein Gruender-
 #     Schluessel, kein S3, kein FCM, eigener Admin-Zugang; gelegt in 2650af)
 # Ohne FCM-Konto im Daten-Ordner weckt dev keine Android-Geraete (Push aus).
+#
+# WAS DEV GERADE LAEUFT (2716c): `/version` liest sein Manifest nicht mehr aus
+# dem Daten-Ordner, den deploy.yml beschrieb, sondern aus dem, was der Empfaenger
+# des neuen Wegs nach seiner Pruefung schreibt — /srv/aregoland/dev/meta
+# (version-dev.json, known-commits-dev.log), nur lesend eingehaengt. Damit nennt
+# dev's /version genau das Buendel, das nginx aus /srv/aregoland/dev/current
+# ausliefert. native-version-dev.json gibt es dort nicht: dev bekommt keine
+# nativen Versionen (nativeLatest bleibt null, wie schon vorher).
 
 # Grenzen (1478e) — die Haelfte von prod. Begruendung und Aufteilung stehen
 # vollstaendig in aregoland-signaling.service; hier nur der Unterschied: dev ist
@@ -31,8 +39,10 @@ ExecStart=/usr/bin/docker run \
     --name aregoland-signaling-dev \
     -p 127.0.0.1:3002:3001 \
     -v /srv/aregoland-dev/signaling-data:/home/node/app/data \
+    -v /srv/aregoland/dev/meta:/srv/aregoland-meta:ro \
     --env-file /srv/aregoland-dev/signaling.env \
     -e INSTANCE_ID=dev \
+    -e VERSION_DATA_DIR=/srv/aregoland-meta \
     --memory=1g \
     --cpus=1.0 \
     --log-opt max-size=10m \
