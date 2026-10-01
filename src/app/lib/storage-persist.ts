@@ -8,7 +8,7 @@
  * nichts, eiserne Regel), ein Räumen wäre also Datenverlust ohne Rückweg.
  *
  * Dieses Modul bittet beim Boot einmal um die Dauerhaft-Zusage und merkt sich das
- * Ergebnis samt Belegungs-Schätzung für die Technische-Infos (Support-Diagnose).
+ * Ergebnis samt Belegungs-Schätzung für die Speicher-Grenzen (`storage-limit.ts`).
  * Die Zusage ist eine Bitte, kein Befehl: Chrome gewährt sie nach Engagement-
  * Heuristik (installierte PWA, erteilte Benachrichtigung), die Android-Hülle
  * antwortet je nach WebView-Stand auch gar nicht — deshalb Feature-Detection und

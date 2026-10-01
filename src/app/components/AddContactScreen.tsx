@@ -411,7 +411,7 @@ function AddView({ identity, onContactAdded, onScanQRCode }: { identity: UserIde
         setError(t(
           res.reason === 'offline' ? 'addContact.connectionError'
           : res.reason === 'in-person-only' ? 'addContact.qrOnlyHint'
-          : res.reason === 'blocked' ? 'verifyWall.socialBlockedHint'
+          : res.reason === 'blocked' ? 'verifyWall.socialBlocked'
           : 'addContact.codeNotFound',
         ));
         return;
@@ -669,10 +669,9 @@ export function AddContactScreen({
             als jede Nachbarseite bei gleichem Rand. */}
         <div className="max-w-lg mx-auto space-y-3">
             {/* 1056n: Steht das Konto auf FSK 0, sind die drei Karten darunter
-                wirkungslos — der Hinweis sagt in einem Satz, was fehlt, nennt die
-                Kennung und führt mit einem Tipp in den Support-Chat. Er rendert
-                sich selbst weg, sobald eine Stufe da ist. */}
-            <VerifyWallNotice onOpenHelp={onOpenHelp} />
+                wirkungslos — der Hinweis sagt in einem Satz, was fehlt, und nennt
+                die Kennung. Er rendert sich selbst weg, sobald eine Stufe da ist. */}
+            <VerifyWallNotice />
 
             {/* + Kontakt — Code/QR von jemandem einlesen */}
             <CollapsibleSection

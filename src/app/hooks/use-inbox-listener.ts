@@ -1870,7 +1870,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           try {
             // 1301e: Nur noch die Haus-Kennung — sie sagt dem Empfänger, OB ihn
             // das Ereignis angeht. Alles andere holt er selbst
-            // (`fetchSpaceUrlRequest`); `status`, `slug`, `html_url` und `reason`
+            // (`fetchSpaceUrlRequest`); `status`, `slug` und `reason`
             // hat er nie gelesen. Ein Rahmen, dessen Werte niemand liest, soll sie
             // auch nicht in die App tragen.
             window.dispatchEvent(new CustomEvent('aregoland-space-url-status', {

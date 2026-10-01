@@ -5,8 +5,7 @@
  * auf dem Gerät des GRÜNDERS (`Space.alId`, aus der Anker-Antwort). Ein Mitglied
  * sah sie nur bei einem Haus, das im Verzeichnis steht — dort liefert
  * `GET /spaces` sie je Treffer mit. Damit fehlte die Grundlage für den Zweck der
- * Kennung: wer ein Haus bei uns melden will, muss es benennen können, und
- * gemeldet wird als Freitext über den Support-Chat (2.1.13).
+ * Kennung: wer ein Haus bei uns melden will, muss es benennen können.
  *
  * WARUM NICHT EINFACH MITSCHICKEN: Ein space-weites `alId` im UNSIGNIERTEN Sync
  * ließe jedes Mitglied allen anderen eine fremde Haus-Kennung unterschieben —

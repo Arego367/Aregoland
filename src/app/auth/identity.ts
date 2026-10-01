@@ -625,8 +625,8 @@ export const AL_ID_KEY = localKey("aregoland_al_id", {
 });
 
 /**
- * Form einer AL-ID, wörtlich gespiegelt von der Server-Prüfung
- * (`signaling-server/server.js`, `sanitizeSupportAlId`): bis zu 37 Zeichen,
+ * Form einer AL-ID (die Server-Prüfung, die sie spiegelte, ging mit dem
+ * Support-Weg): bis zu 37 Zeichen,
  * Stücke aus Ziffern und lateinischen Buchstaben, dazwischen einzelne
  * Bindestriche.
  *

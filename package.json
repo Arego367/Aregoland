@@ -134,11 +134,7 @@
     "test:small-parts": "playwright test tests/small-parts.spec.ts",
     "test:collapsible-header": "playwright test tests/collapsible-header.spec.ts",
     "test:keyboard-inset": "playwright test tests/keyboard-inset.spec.ts",
-    "test:palette-color": "tsx tests/palette-color.smoke.mjs",
-    "test:support-poll": "tsx tests/support-poll.smoke.mjs",
-    "test:settings-info": "tsx tests/settings-info.smoke.mjs",
-    "test:support-attach-settings": "playwright test tests/support-attach-settings.spec.ts",
-    "test:support-poll-storm": "playwright test tests/support-poll-storm.spec.ts"
+    "test:palette-color": "tsx tests/palette-color.smoke.mjs"
   },
   "dependencies": {
     "@emoji-mart/data": "^1.2.1",

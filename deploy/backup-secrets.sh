@@ -110,8 +110,9 @@
 #      einmal zumachen?
 #
 # `invite_registry` ist dreimal ja und steht deshalb in der Tabellen-Liste. Die
-# vier anderen Kandidaten fallen je an einer Frage und BLEIBEN AUSDRÜCKLICH DRIN
-# — der Reihe nach so, wie 1181 sie geprüft hat, mit dem Stand von 1259:
+# drei anderen Kandidaten fallen je an einer Frage und BLEIBEN AUSDRÜCKLICH DRIN
+# — der Reihe nach so, wie 1181 sie geprüft hat, mit dem Stand von 1259 (der
+# vierte, `support_reply_tokens`, ging mit dem Support-Weg, 2648af):
 #
 #   public_spaces.caldav_token — fällt an c), seit 1182. Er stand als einziger
 #     Spalten-Eintrag hier (1181, dreimal ja) und ist mit 1259 wieder drin. Was
@@ -140,16 +141,6 @@
 #     Dagegen stünde: die Tabelle auszuschließen bricht nach einer
 #     Wiederherstellung jedes Abo jedes Hauses auf einmal, und der Abonnent
 #     bekommt keinen Fehler, sondern nur nichts mehr.
-#   support_reply_tokens — fällt an a) und b). Die Tabelle hält einen HASH
-#     (`token_hash`), nicht den Schlüssel: eine zurückgeholte Zeile gibt
-#     niemandem einen Schlüssel in die Hand, sie lässt nur den wieder wirken,
-#     den der Nutzer ohnehin in seiner App hat. Beendet wird dieser Zugang von
-#     einer Frist (30 Tage — da fällt die Sicherungsdauer nicht ins Gewicht,
-#     Frage 1 trägt hier also auch nicht) oder von uns beim Schließen, nicht von
-#     einem Menschen, der sich schützt. Ausschließen ließe jedes laufende
-#     Support-Gespräch still fallen: der Client zählt die 404 und legt das
-#     Anliegen nach drei Fehlgriffen still — der Nutzer hielte uns für
-#     schweigend.
 #   space_nodes.public_key — fällt an b). Widerrufen ist ein STATUS-WECHSEL,
 #     kein Löschen (`UPDATE space_nodes SET status = 'revoked'`), die Zeile
 #     bleibt stehen. Die Sperre reist damit IN der Tabelle mit: eine Sicherung

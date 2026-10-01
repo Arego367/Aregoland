@@ -1,14 +1,11 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Calendar, Globe, Users, MapPin, Clock, Info, MessageSquare,
-  Download, ShieldCheck, Fingerprint, Flag, Check,
+  Download, ShieldCheck, Fingerprint,
 } from "lucide-react";
 import { MediaScrim } from "./MediaOverlay";
 import Button from "./Button";
 import NoticeBox from "./NoticeBox";
-import InlineError from "./InlineError";
-import RadioCardGroup from "./RadioCardGroup";
-import { TextFieldPlain } from "./TextFieldCore";
 
 /**
  * Öffentlicher Render eines Hauses unter aregoland.eu/<kürzel> (1178b, seit
@@ -208,9 +205,8 @@ const FUSS_LINK =
 /**
  * Der Weg zu AREGOLANDS eigenen Rechtsseiten (1420ar).
  *
- * Er steht auf JEDER öffentlichen Haus-Seite, aus demselben Grund wie der
- * Melde-Weg darüber: wer `aregoland.eu/<kürzel>` besucht, ist auf UNSEREM
- * Server. Das Impressum des Hauses sagt ihm, wer das HAUS verantwortet — nicht,
+ * Er steht auf JEDER öffentlichen Haus-Seite: wer `aregoland.eu/<kürzel>`
+ * besucht, ist auf UNSEREM Server. Das Impressum des Hauses sagt ihm, wer das HAUS verantwortet — nicht,
  * wer Aregoland betreibt. Diese Lücke kann kein Haus schließen, und keins soll
  * sie schließen müssen; sie ist unsere Pflicht, nicht die des Gründers.
  *
@@ -242,91 +238,19 @@ const PLATTFORM_RECHTSSEITEN = [
 ] as const;
 
 /**
- * Der Melde-Weg (Aufgabe 1421, Card 6.103).
- *
- * DSA Art. 16 verlangt für Hosting-Dienste ein Melde- und Abhilfeverfahren,
- * ohne Größen-Ausnahme. Bis 1421 hatte diese Seite keinen: kein Knopf, kein
- * Hinweis, kein Wort. Drei Sachen stehen dabei nicht zur Auswahl:
- *
- *   * Er steht auf JEDER Seite, auch der fast leeren — darum sitzt er im
- *     äußeren Rahmen und nicht in einem Reiter.
- *   * Er braucht KEIN KONTO. Die Seite ist ohne Konto erreichbar, also muss
- *     der Weg es auch sein; wer erst eines anlegen muss, meldet nicht.
- *   * Er fragt NIEMANDEN NACH DEM ALTER (**R12**).
- *
- * Er ist kein Baustein, den der Gründer einschaltet: die Pflicht ist unsere,
- * nicht seine. Darum gibt es hier auch keine Bedingung, unter der er fehlt.
+ * Die Fußzeile der Seite. Sie trägt den Verweis auf Aregolands eigene
+ * Rechtsseiten (§ 5 DDG, Art. 13 DSGVO) — UNSERE Pflicht und nicht die des
+ * Gründers, darum steht er ohne Bedingung da. Das Einzige, was hier vom Gründer
+ * abhängt, ist der Verweis auf SEINEN eigenen Datenschutz-Abschnitt.
  */
-const MELDE_GRUENDE = [
-  { value: 'illegal',   label: 'Verstößt gegen ein Gesetz' },
-  { value: 'impressum', label: 'Impressum fehlt oder stimmt nicht' },
-  { value: 'privacy',   label: 'Hier stehen Daten über mich' },
-  { value: 'scam',      label: 'Betrug oder Täuschung' },
-  { value: 'minors',    label: 'Gefährdet Kinder oder Jugendliche' },
-  { value: 'other',     label: 'Etwas anderes' },
-] as const;
-
-const DETAIL_MAX = 4000;
-
-/**
- * Die Fußzeile der Seite. Sie trägt zwei Sachen, und beide sind UNSERE Pflicht
- * und nicht die des Gründers: den Melde-Weg (DSA Art. 16) und den Verweis auf
- * Aregolands eigene Rechtsseiten (§ 5 DDG, Art. 13 DSGVO). Beide stehen darum
- * ohne Bedingung da; das Einzige, was hier vom Gründer abhängt, ist der
- * Verweis auf SEINEN eigenen Datenschutz-Abschnitt.
- */
-function MeldeFuss({
-  slug,
+function Fusszeile({
   hausName,
   hatDatenschutz,
 }: {
-  slug: string;
   hausName: string;
   /** Ob es den Datenschutz-Abschnitt wirklich gibt — sonst steht kein Verweis. */
   hatDatenschutz: boolean;
 }) {
-  const [offen, setOffen] = useState(false);
-  const [grund, setGrund] = useState<string>('illegal');
-  const [detail, setDetail] = useState('');
-  const [stelle, setStelle] = useState('');
-  const [email, setEmail] = useState('');
-  const [laeuft, setLaeuft] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [nummer, setNummer] = useState<string | null>(null);
-  const formId = useId();
-  const detailId = `${formId}-detail`;
-  const stelleId = `${formId}-stelle`;
-  const emailId = `${formId}-email`;
-
-  async function senden() {
-    setLaeuft(true);
-    setFehler(null);
-    try {
-      const r = await fetch(`/public-space/${encodeURIComponent(slug)}/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: grund, detail, where: stelle, email }),
-      });
-      const json = await r.json().catch(() => null);
-      // **P16** — bestätigt wird erst, wenn die Meldung wirklich angekommen ist.
-      // Was nicht abgeschickt wurde, gilt als nicht geschehen; ein „danke" für
-      // eine Meldung, die niemand hat, wäre die schlimmste Antwort von allen.
-      if (r.ok && json?.ok && json?.reference) {
-        setNummer(String(json.reference));
-        return;
-      }
-      setFehler(
-        r.status === 429 ? 'Gerade kamen viele Meldungen von hier. Bitte in ein paar Minuten noch einmal.'
-        : json?.error === 'detail_required' ? 'Bitte schreib kurz, worum es geht.'
-        : 'Die Meldung ist nicht angekommen. Bitte versuch es noch einmal.',
-      );
-    } catch {
-      setFehler('Die Meldung ist nicht angekommen — keine Verbindung. Bitte versuch es noch einmal.');
-    } finally {
-      setLaeuft(false);
-    }
-  }
-
   return (
     <div className="mt-8 border-t border-line px-4 py-5">
       <div className="flex items-center gap-3 flex-wrap">
@@ -339,19 +263,6 @@ function MeldeFuss({
           <a href="#recht-datenschutz" className={FUSS_LINK}>
             Datenschutz dieses Hauses
           </a>
-        )}
-        <span className="flex-1 min-w-0" />
-        {!offen && !nummer && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setOffen(true)}
-            aria-expanded={false}
-            aria-controls={formId}
-          >
-            <Flag size={14} aria-hidden="true" />
-            Diese Seite melden
-          </Button>
         )}
       </div>
 
@@ -367,115 +278,6 @@ function MeldeFuss({
           </a>
         ))}
       </div>
-
-      {/* Die gelungene Meldung hinterlässt nichts Sichtbares — darum steht die
-          Bestätigung als accent-Box mit Haken an derselben Stelle wie sonst die
-          Absage, und sie bleibt stehen (0.1.12). Kein Erfolgs-Toast. */}
-      {nummer && (
-        <NoticeBox tone="accent" icon={<Check size={14} aria-hidden="true" />} className="mt-3">
-          Deine Meldung ist bei Aregoland angekommen. Merk dir die Nummer{' '}
-          <span className="font-mono font-bold">{nummer}</span>, wenn du nachfragen willst.
-        </NoticeBox>
-      )}
-
-      {offen && !nummer && (
-        <div id={formId} className="mt-4 space-y-4">
-          <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-            Deine Meldung geht an <b>Aregoland</b>, nicht an dieses Haus. Du brauchst dafür kein Konto,
-            und wir fragen dich nicht nach deinem Alter.
-          </NoticeBox>
-
-          <div>
-            <p className="text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-2">Worum geht es?</p>
-            <RadioCardGroup
-              options={MELDE_GRUENDE.map((g) => ({ value: g.value, label: g.label }))}
-              value={grund}
-              onChange={setGrund}
-              ariaLabel="Grund der Meldung"
-            />
-          </div>
-
-          <div>
-            <label htmlFor={detailId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
-              Was genau?
-            </label>
-            {/* Das kanonische Eingabefeld (0.1.37) in seiner wortlosen Hülle —
-                derselbe Kern wie in der App, nur ohne den Wortschatz-Apparat,
-                der nicht in dieses Bündel gehört (P10). Die Überschrift steht
-                sichtbar darüber wie bei der Grund-Auswahl, darum trägt das Feld
-                seinen Namen über `ariaLabel` statt über den eigenen
-                Beschriftungs-Slot. */}
-            <TextFieldPlain
-              id={detailId}
-              ariaLabel="Was genau?"
-              form="multiline"
-              rows={4}
-              value={detail}
-              maxLength={DETAIL_MAX}
-              onChange={setDetail}
-              placeholder="Beschreib kurz, was hier nicht stimmt."
-            />
-            <p className="text-[10px] text-fg-muted text-end mt-1">
-              {detail.length} / {DETAIL_MAX}
-            </p>
-          </div>
-
-          <div>
-            <label htmlFor={stelleId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
-              Wo auf der Seite? <span className="normal-case font-normal tracking-normal">(freiwillig)</span>
-            </label>
-            <TextFieldPlain
-              id={stelleId}
-              ariaLabel="Wo auf der Seite? (freiwillig)"
-              value={stelle}
-              maxLength={200}
-              onChange={setStelle}
-              placeholder="z. B. im Impressum"
-            />
-          </div>
-
-          <div>
-            <label htmlFor={emailId} className="block text-[11px] font-bold text-fg-muted uppercase tracking-wider mb-1">
-              Deine E-Mail <span className="normal-case font-normal tracking-normal">(freiwillig — nur, wenn du eine Antwort willst)</span>
-            </label>
-            {/* Kein `type="email"`: das ändert nur die Bildschirm-Tastatur,
-                nicht Aussehen oder Bedienung — daraus wird die Form `text` mit
-                `inputMode`, wie bei `url` (0.1.37). */}
-            <TextFieldPlain
-              id={emailId}
-              ariaLabel="Deine E-Mail (freiwillig — nur, wenn du eine Antwort willst)"
-              value={email}
-              maxLength={200}
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              onChange={setEmail}
-              placeholder="du@example.org"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => { setOffen(false); setFehler(null); }} disabled={laeuft}>
-              Abbrechen
-            </Button>
-            <Button
-              variant="primary"
-              onClick={senden}
-              disabled={laeuft || detail.trim().length < 5}
-              aria-describedby={fehler ? `${formId}-fehler` : undefined}
-            >
-              {laeuft ? 'Wird gesendet…' : 'Melden'}
-            </Button>
-          </div>
-          {/* Die Absage steht als Zeile unter dem Knopf und bleibt stehen, bis
-              der nächste Versuch startet (0.1.56) — kein Toast, der weg ist,
-              bevor der Melder überlegt hat, was er ändern soll.
-              Der Bereich steht immer (1745), sonst bleibt sie stumm. */}
-          <InlineError id={`${formId}-fehler`}>{fehler}</InlineError>
-        </div>
-      )}
     </div>
   );
 }
@@ -873,12 +675,10 @@ export default function PublicSpace({ slug, vonWurzel = false }: {
 
         </div>
 
-        {/* Der Melde-Weg steht auf JEDER Seite, auch auf der fast leeren. DSA
-            Art. 16 gilt für Hosting-Dienste ohne Größen-Ausnahme, und die
-            Pflicht ist unsere, nicht die des Gründers: es gibt darum keine
-            Bedingung, unter der er hier fehlt. */}
-        <MeldeFuss
-          slug={slug}
+        {/* Die Fußzeile steht auf JEDER Seite, auch auf der fast leeren: der
+            Verweis auf unsere Rechtsseiten ist unsere Pflicht, nicht die des
+            Gründers, und hängt darum an keiner Bedingung. */}
+        <Fusszeile
           hausName={space.name}
           hatDatenschutz={rechtstexte.some(([id]) => id === "recht:datenschutz")}
         />

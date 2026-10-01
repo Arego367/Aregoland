@@ -19,7 +19,7 @@ Feature-Dokumentation fuer das Aregoland-Projekt. Jede Domain beschreibt einen a
 | 7 | [documents](documents/) | Datei-Austausch zwischen Kontakten | geplant |
 | 8 | [child-safety](child-safety/) | FSK-System, Kinderprofil, Elternkontrolle | aktiv |
 | 9 | [p2p-network](p2p-network/) | WebRTC, Signaling, Gossip-Protokoll, E2E-Verschluesselung | aktiv |
-| 10 | [account](account/) | Profil, QR-Code, Einstellungen, Support, Abo | aktiv |
+| 10 | [account](account/) | Profil, QR-Code, Einstellungen, Abo | aktiv |
 | 11 | [i18n](i18n/) | Internationalisierung, 27 Sprachen | aktiv |
 | 12 | [native-app](native-app/) | Native App-Packaging, eigene Engine, Store-Deploy | geplant |
 

@@ -26,8 +26,7 @@
 //     (`if (!held) return;` commented out, 2373b)            → block 2 (hook, driven)
 //   * legacy rename removes the old key regardless           → block 3
 //   * group-event queue migration removes regardless         → block 4
-//   * support ticket: old key removed before the list lands  → block 5
-//   * old requests: marker set although a chat did not land  → block 6
+//   * old requests: marker set although a chat did not land  → block 5
 //
 // Run:  npx tsx tests/write-before-remove.smoke.mjs
 
@@ -293,23 +292,7 @@ const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
   roomy();
 }
 
-// ── 5) Support ticket migration ─────────────────────────────────────────────
-{
-  reset();
-  const legacy = JSON.stringify({ issueNumber: 7, token: "tok", messages: [{ id: "m", from: "me", text: val("hilfe|", 300) }] });
-  localStorage.setItem("aregoland_support_ticket", legacy);
-  fullWith(50);
-  const st = await import("../src/app/lib/supportTickets.ts");
-  st.loadSupportTickets();
-  ok("5: full device — the old ticket stays", localStorage.getItem("aregoland_support_ticket") === legacy);
-  roomy();
-  st.loadSupportTickets();
-  ok("5: with room it lands in the list, and only then the old key goes",
-     JSON.parse(localStorage.getItem("aregoland_support_tickets") ?? "[]").some((x) => x.issueNumber === 7)
-     && localStorage.getItem("aregoland_support_ticket") === null);
-}
-
-// ── 6) Old requests → chats ─────────────────────────────────────────────────
+// ── 5) Old requests → chats ─────────────────────────────────────────────────
 {
   reset();
   const legacy = JSON.stringify([{ id: "req1", name: "Jemand", preview: val("hallo|", 300), timestamp: 1 }]);
@@ -317,12 +300,12 @@ const { SPACES_KEY } = await import("../src/app/lib/spaces-domain.ts");
   fullWith(50);
   const mu = await import("../src/app/lib/menschen-unknown.ts");
   mu.migratePendingRequestsOnce();
-  ok("6: full device — the old requests stay and no marker is set",
+  ok("5: full device — the old requests stay and no marker is set",
      localStorage.getItem("aregoland_pending_requests") === legacy
      && localStorage.getItem("aregoland_unknown_policy_migrated_v1") === null);
   roomy();
   mu.migratePendingRequestsOnce();
-  ok("6: with room they land as chats, and only then the old key goes",
+  ok("5: with room they land as chats, and only then the old key goes",
      JSON.parse(localStorage.getItem("aregoland_chats") ?? "[]").some((c) => c.id === "req1")
      && localStorage.getItem("aregoland_pending_requests") === null);
 }

@@ -42,7 +42,6 @@
 // Lauf: `node signaling-server/space-founder-transfer-werkzeug.smoke.mjs`
 // Im Deploy-Gate: ja — Phase 1b sammelt `signaling-server/*.smoke.mjs` per GLOB.
 
-import { createServer } from 'http';
 import { webcrypto as webcryptoMod } from 'crypto';
 import { unlinkSync, existsSync } from 'fs';
 import { execFile } from 'child_process';
@@ -65,35 +64,13 @@ for (const p of [TEST_DB, TEST_DB + '-wal', TEST_DB + '-shm']) {
 }
 
 const TEST_PORT = await smokePort();
-const FORGEJO_PORT = await smokePort();
 const TOTER_PORT = await smokePort();  // horcht bewusst NIEMAND
 const ADMIN_TOKEN = 'werkzeug-token-1617';
-
-// Gefälschtes Forgejo — ohne angelegtes Issue entsteht keine Antrags-Zeile.
-// Hier wird zwar direkt in die Tabelle geseedet, der Server ruft es aber beim
-// Start nicht; es steht da, damit ein späterer Ausbau dieses Laufs nicht an
-// einer fehlenden Gegenstelle scheitert.
-const forgejo = createServer((req, res) => {
-  let roh = '';
-  req.on('data', (c) => { roh += c; });
-  req.on('end', () => {
-    if (req.method === 'POST' && req.url.endsWith('/issues')) {
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ number: 7, html_url: 'x' }));
-      return;
-    }
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end('[]');
-  });
-});
-await new Promise((r) => forgejo.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
 
 process.env.DB_PATH = TEST_DB;
 process.env.PORT = TEST_PORT;
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
-process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
-process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
 process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
 // 1617 Schritt S: Der Server unterschreibt jede Freigabe und gibt OHNE
 // Schlüssel gar nicht frei (503 `approval_key_missing`, fail-closed). Ohne ein
@@ -192,7 +169,6 @@ try {
   failed = true;
   console.error('FEHLER:', e?.stack || e?.message || e);
 } finally {
-  try { forgejo.close(); } catch {}
   console.log(`\n${ok} ok, ${bad} gefallen`);
   process.exit(bad > 0 || failed ? 1 : 0);
 }

@@ -64,10 +64,10 @@ export async function nativeHttpRequest(req: NativeHttpRequest): Promise<NativeH
  * unterliegt (derselbe Weg, den der S3-Transfer schon nutzt) — Backend-Eingriff
  * unnötig, eiserne Regel unberührt (reiner Transport, Inhalt bleibt E2E).
  *
- * Body-Typen der Backend-Aufrufe: JSON-Strings, roher Datei-Body (Support-Upload
- * `body: File`), ArrayBuffer/TypedArray, URLSearchParams. `FormData`/`ReadableStream`
+ * Body-Typen der Backend-Aufrufe: JSON-Strings, roher Datei-Body (`body: File`),
+ * ArrayBuffer/TypedArray, URLSearchParams. `FormData`/`ReadableStream`
  * kommen auf den umgebogenen Pfaden nicht vor → klarer Fehler statt stiller
- * Fehlzustellung (die Support-/Backend-Calls tragen rohe Bodies, kein multipart).
+ * Fehlzustellung (die Backend-Calls tragen rohe Bodies, kein multipart).
  * Cookies spielen keine Rolle (Auth ist signatur-, nicht cookie-basiert).
  */
 export async function fetchViaNative(

@@ -16,10 +16,9 @@ import { test, expect, type Page } from '@playwright/test';
  * beim nächsten Umbau heraus, bekäme JEDER Gründer wieder Aras' Meldung, und
  * kein Lauf würde rot. Genau diese Hälfte steht hier.
  *
- * Alle drei stehen zusammen, weil es derselbe Nachweis ist: der Adress-Antrag
- * hat ihn mit 1422 vom Schutz-Antrag aus 1206 übernommen, der FSK-Status-Abruf
- * mit 1266. Ein Riegel, der nur einen der Zwillinge deckt, lädt die Schieflage
- * ein, aus der das hier kam.
+ * Beide stehen zusammen, weil es derselbe Nachweis ist: der Adress-Antrag hat
+ * ihn mit 1422 bekommen, der FSK-Status-Abruf mit 1266. Ein Riegel, der nur
+ * einen der Zwillinge deckt, lädt die Schieflage ein, aus der das hier kam.
  *
  * 1266: Der FSK-Status-Abruf ist der erste GET in der Reihe — dort reisen die
  * vier Teile als Query-Parameter. Bricht seine Unterschrift, sieht der Gründer
@@ -31,7 +30,6 @@ import { test, expect, type Page } from '@playwright/test';
 
 const SIGNIERTE_AUFRUFE = [
   { name: 'Adress-Antrag', fn: 'adressAntrag', pfad: '/space-url-request' },
-  { name: 'Schutz-Antrag', fn: 'schutzAntrag', pfad: '/space-protection-request' },
   { name: 'FSK-Status-Abruf', fn: 'fskStatusAbruf', pfad: '/fsk/status/' },
 ] as const;
 
@@ -82,7 +80,7 @@ for (const antrag of SIGNIERTE_AUFRUFE) {
 /**
  * Der Weg zum Webauftritt (Deckblatt 1545q, Card 6.111).
  *
- * Steht als eigener Block, weil die Zusicherung eine andere ist als bei den drei
+ * Steht als eigener Block, weil die Zusicherung eine andere ist als bei den zwei
  * darüber: dort geht es darum, dass die Unterschrift stimmt — hier zuerst darum,
  * dass der Aufruf ÜBERHAUPT stattfindet.
  *

@@ -126,7 +126,6 @@ import {
 } from "@/app/lib/share-consent";
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
-import { dueSupportTickets, refreshSupportTicket } from "@/app/lib/supportTickets";
 import i18n from "@/i18n/i18n";
 
 import {
@@ -1423,64 +1422,6 @@ export default function App() {
   };
 
   const openHelp = () => navigateTo("help");
-
-  // 625j: Support-Antworten im Hintergrund entdecken, solange die App offen (sichtbar)
-  // ist. Jeder eigene Support-Faden wird gegen den schmalen Check /support/replies
-  // abgeglichen (kein Server-Verzeichnis — nur die lokal gemerkten Anliegen, 570b).
-  // Kommt eine neue Team-Antwort rein: Toast (flüchtiger Bonus) + der Profil-Punkt
-  // geht über das app-weite Signal an (refreshSupportTicket meldet es). `lastTeamId`
-  // bleibt unberührt — gelesen wird erst im Chat. Push-Benachrichtigung kommt später.
-  //
-  // 924 — SPARSAM: pro Takt geht höchstens EIN Abruf raus, und nur für ein Anliegen,
-  // das laut seinem Takt gerade dran ist (`dueSupportTickets`). Vorher wurden ALLE
-  // gemerkten Anliegen jede Minute gleichzeitig abgefragt — auf einem Gerät mit ~90
-  // Anliegen ein Anfragen-Sturm pro Minute, der sich selbst staute und den
-  // Diagnose-Ring in drei Minuten vollschrieb (damit war er für die Fehlersuche
-  // wertlos). Der Reihum-Abruf hält den Verkehr konstant bei höchstens 1/Minute,
-  // unabhängig davon, wie viele Anliegen ein Gerät kennt.
-  useEffect(() => {
-    let cancelled = false;
-    let running = false;
-    const sweep = async () => {
-      if (document.visibilityState !== "visible") return;
-      // Doppel-Läufe verhindern: der Takt und der Sichtbar-Wechsel können sich
-      // überholen, solange eine Anfrage noch unterwegs ist.
-      if (running) return;
-      running = true;
-      let fresh = 0;
-      try {
-        for (const tk of dueSupportTickets(Date.now(), 1)) {
-          const { newTeam } = await refreshSupportTicket(tk);
-          if (cancelled) return;
-          fresh += newTeam.length;
-        }
-      } finally {
-        running = false;
-      }
-      if (fresh > 0) {
-        showAppToast({
-          text: i18n.t("help.supportNewReplyToast"),
-          type: "info",
-          onClick: () => {
-            navigateTo("help");
-            setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-tickets")), 100);
-          },
-        });
-      }
-    };
-    sweep();
-    const iv = setInterval(sweep, 60000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") sweep();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      clearInterval(iv);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const [pendingBedienungFile, setPendingBedienungFile] = useState<string | null>(null);
   // 607d: Deep-Link in die Wolke-Geräteverwaltung. Der „Geräte"-Eintrag in Mein
@@ -4147,7 +4088,6 @@ export default function App() {
         {currentScreen === "help" && (
           <HelpScreen
             onBack={goBackToReturnTo}
-            identity={identity}
             initialBedienungFile={pendingBedienungFile}
             onInitialBedienungConsumed={() => setPendingBedienungFile(null)}
             onOpenProfile={() => navigateTo("profile")}
@@ -4581,10 +4521,6 @@ export default function App() {
       <AfterPaint><ContactLinkDialog
         payload={linkContactPayload}
         onClose={() => setLinkContactPayload(null)}
-        // 1563: Steht das Konto ohne Nachweis vor der Mauer, führt der Hinweis im
-        // Dialog in den Support — sonst wäre der Grund da und der Ausgang nicht
-        // (**P14**). Der Dialog schließt sich selbst, bevor er hierher wechselt.
-        onOpenHelp={() => navigateTo("help")}
         onAdded={() => {
           // Kein Erfolgs-Toast: der Dialog zeigt seine eigene Bestätigung
           // („Kontakt hinzugefügt" samt Haken und Fertig-Knopf) und bleibt
@@ -4602,7 +4538,7 @@ export default function App() {
           Meldung beim Anmelden kommt und den Menschen erreichen muss, egal auf
           welchem Bildschirm er gerade ist. Holt sich alles selbst (Speicher +
           Ereignis); von hier kommt nur der Weg in die Hilfe für den Widerspruch. */}
-      <AfterPaint><AlIdForcedNoticeDialog onOpenHelp={openHelp} /></AfterPaint>
+      <AfterPaint><AlIdForcedNoticeDialog /></AfterPaint>
 
       {/* 343a: Antwort-Dialog auf eine eingehende Kontakt-Anfrage. */}
       <AfterPaint><ContactRequestDialog

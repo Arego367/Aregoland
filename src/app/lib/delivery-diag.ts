@@ -43,8 +43,7 @@
  * sie an der Tür eine einzige Abfrage des Schalters — kein `getStats`, kein
  * Merker, keine Uhr. Nichts davon geht irgendwohin: `getStats` fragt die
  * eigene Leitung, und Adressen, Ports und Server-Adressen der Kandidaten werden
- * gar nicht erst gelesen. Kennungen stehen nur als `device=` im Text, und genau
- * dieses Feld nimmt die Redigierung für den Support-Ausgang heraus.
+ * gar nicht erst gelesen. Kennungen stehen nur gekürzt als `device=` im Text.
  *
  * DIE TÜR WARTET AUF NICHTS VON HIER. Alles, was Zeit kostet (Weg-Messung,
  * Antwort auf den Weckruf, Quittung), läuft neben der Zustellung her und
@@ -515,8 +514,8 @@ export function wakeSeriesText(s: WakeSeriesSnapshot): string {
  * Das Ende einer Serie: das Ziel hat ein Lebenszeichen gegeben. Daraus liest
  * die Messung (1924c), nach wie vielen Weckrufen und nach welcher Zeit ein Ziel
  * zurückkam und in welcher Pause der Kurve das lag. Standardmäßig aus wie
- * jede Zeile hier (`logDiag` fragt den Schalter); die Kennung steht nur als
- * `device=`, das die Redigierung herausnimmt.
+ * jede Zeile hier (`logDiag` fragt den Schalter); die Kennung steht nur
+ * gekürzt als `device=`.
  */
 onWakeSeriesEnd((targetDeviceId, s) => {
   logDiag(PROBE, T.seriesEnd, `${wakeSeriesText(s)} · device=${shortId(targetDeviceId)}`);

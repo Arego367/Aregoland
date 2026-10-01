@@ -135,7 +135,6 @@
 
 import { spawn } from 'child_process';
 import { webcrypto } from 'crypto';
-import { createServer } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
@@ -149,25 +148,8 @@ import { gebundeneHausKennung } from './test-space-anchor.mjs';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEST_DB = smokeDbPath('haus-ohne-anmeldung-smoke.db');
 const TEST_PORT = await smokePort();
-const FORGEJO_PORT = await smokePort();
 const ADMIN_TOKEN = 'haus-ohne-anmeldung-admin-1617';
 
-// Gefälschtes Forgejo — ohne angelegtes Anliegen entsteht keine Antrags-Zeile,
-// und ohne Zeile ließe sich der Gründer-Wechsel in R6 nicht herstellen.
-const forgejoStub = createServer((req, res) => {
-  let roh = '';
-  req.on('data', (c) => { roh += c; });
-  req.on('end', () => {
-    if (req.method === 'POST' && req.url.endsWith('/issues')) {
-      res.writeHead(201, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ number: 1, html_url: 'x' }));
-      return;
-    }
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end('[]');
-  });
-});
-await new Promise((r) => forgejoStub.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const JSON_H = { 'Content-Type': 'application/json' };
 
@@ -323,11 +305,8 @@ async function run() {
       // wäre grün, ohne den geprüften Riegel je berührt zu haben.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({ [founder.deviceId]: 18, [fremd.deviceId]: 18 }),
       // 1617 Schritt E: Ein Haus wechselt den Gründer seither NUR über den
-      // Übertragungs-Antrag ([[6.117]]) — und der legt ein Forgejo-Anliegen an
-      // und braucht eine Freigabe von Hand. R6 unten fährt genau diesen Weg;
-      // ohne diese drei Werte entstünde gar keine Antrags-Zeile.
-      FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
-      FORGEJO_SUPPORT_BOT_TOKEN: 'smoke-token',
+      // Übertragungs-Antrag ([[6.117]]), und der braucht eine Freigabe von
+      // Hand. R6 unten fährt genau diesen Weg — dafür das Token.
       AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN,
       // 1617 Schritt S: Der Server unterschreibt seit dahin jede Freigabe und
       // gibt OHNE Schlüssel gar nicht frei (503 `approval_key_missing`,

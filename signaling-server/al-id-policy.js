@@ -1663,9 +1663,9 @@ const AL_ID_VOUCHER_FORM = new RegExp(`^[${AL_ID_VOUCHER_ZEICHEN}]+(-[${AL_ID_VO
 // Die längste Kennung, die es geben kann — die GANZE, samt Vorsilbe. 37 ist die
 // längste Form, die es schon vor 1431g gab (`AL-H-` und 32 Zeichen Kern), und für
 // die sind Profil, Kontaktliste und QR-Kachel gebaut (1100e). Dieselbe Zahl steht
-// in den beiden Form-Prüfungen für fremde Kennungen (`AL_ID_SHAPE` im Client,
-// `sanitizeSupportAlId` im Server) — sie darf dort nie kleiner sein als hier,
-// sonst fiele eine Kennung, die wir vergeben haben, dort STILL durch.
+// in der Form-Prüfung für fremde Kennungen (`AL_ID_SHAPE` im Client) — sie darf
+// dort nie kleiner sein als hier, sonst fiele eine Kennung, die wir vergeben
+// haben, dort STILL durch.
 export const AL_ID_MAX_LEN = 37;
 
 export function normalizeVoucherAlId(raw, { exempt = null } = {}) {

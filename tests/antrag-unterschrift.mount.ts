@@ -9,7 +9,7 @@
  * ABSCHICKT. Ob der Server richtig prüft, hängt an
  * `signaling-server/antrag-kennung.smoke.mjs` bzw. `fsk-space-floor.smoke.mjs`;
  * genau diese Hälfte konnte bisher niemand sehen. Vorbild:
- * `public-space-report.mount.ts`.
+ * `public-space-seite.mount.ts`.
  *
  * 1266: Dazugekommen ist der FSK-Status-Abruf. Er ist der erste hier, der als
  * GET läuft — die vier Teile reisen darum als Query-Parameter statt im Body.
@@ -18,7 +18,7 @@
  * eigenes Haus nicht mehr (kein Erlöschen-Hinweis, kein zweiter Weg zur
  * Stufen-Menge) — und ohne diese Hälfte würde kein Lauf rot.
  */
-import { submitSpaceUrlRequest, submitSpaceProtectionRequest, fetchFskStatus } from '@/app/lib/spaces-api';
+import { submitSpaceUrlRequest, fetchFskStatus } from '@/app/lib/spaces-api';
 import { activateSite } from '@/app/lib/space-site-publish';
 
 export interface Abgeschickt {
@@ -75,7 +75,7 @@ async function unterschriftTraegt(
  * calls a different one — `gesendet` stays null, `adresse` stays empty, and the
  * run goes red exactly as before. Foreign requests are passed through to the
  * real `fetch` rather than handed an answer that does not fit them. Which makes
- * `public-space-report.mount.ts` a real model again — it has always done it this
+ * `public-space-seite.mount.ts` a real model again — it has always done it this
  * way.
  */
 async function abfangen(pfad: string, lauf: (auth: {
@@ -150,20 +150,11 @@ export async function adressAntrag(): Promise<Befund> {
   return pruefe(gesendet, publicKey, 'space-url-request');
 }
 
-/** Der Schutz-Antrag (`POST /space-protection-request`, 1206) — derselbe Nachweis. */
-export async function schutzAntrag(): Promise<Befund> {
-  const { gesendet, publicKey } = await abfangen('/space-protection-request', (auth) => submitSpaceProtectionRequest({
-    space_id: 'haus-1', gruender_id: 'aabbccddeeff', field: 'fsk', target_value: '6',
-    institution: 'Tischlerei Vogt', email: 'info@example.de', justification: 'Werkstatt-Haus',
-  }, auth));
-  return pruefe(gesendet, publicKey, 'space-protection-request');
-}
-
 /**
  * Der FSK-Status-Abruf (`GET /fsk/status/:id`, 1266) — derselbe Nachweis, nur
  * ohne Body. Die Haus-Kennung steht im Pfad, Kennung/Unterschrift/Zeitstempel/
  * Public-Key in der Query. Hier zurück in die Body-Form gehoben, damit an ihn
- * wortwörtlich dieselben Fragen gestellt werden wie an die beiden Anträge —
+ * wortwörtlich dieselben Fragen gestellt werden wie an den Adress-Antrag —
  * eine eigene, mildere Prüfung wäre genau die Schieflage, aus der 1420 kam.
  */
 export async function fskStatusAbruf(): Promise<Befund> {
@@ -189,15 +180,15 @@ export async function fskStatusAbruf(): Promise<Befund> {
 /**
  * Den Webauftritt einschalten (`POST /spaces/:id/site-activate`, 1545q).
  *
- * **Warum er hier steht und nicht bei den drei darüber:** Diese Zusicherung ist
- * eine andere. Bei den drei geht es darum, dass die Unterschrift stimmt; hier
+ * **Warum er hier steht und nicht bei den zwei darüber:** Diese Zusicherung ist
+ * eine andere. Bei den zwei geht es darum, dass die Unterschrift stimmt; hier
  * geht es zuerst darum, dass der Aufruf ÜBERHAUPT stattfindet. Genau das fehlte:
  * der Server konnte das Einschalten seit 1545d, und die App rief es nirgends auf
  * — der Weg war gebaut und für keinen Menschen erreichbar (**P5**). Ein Lauf,
  * der nur die Unterschrift misst, hätte das nie bemerkt; darum misst dieser
  * zuerst die Adresse.
  *
- * Der Aufruf ist auch anders GEBAUT als die drei: er nimmt keine Auth von außen,
+ * Der Aufruf ist auch anders GEBAUT als die zwei: er nimmt keine Auth von außen,
  * sondern lädt die Kennung des Geräts selbst. Darum wird sie hier abgelegt statt
  * hereingereicht, und die Felder heißen `sender_id`/`public_key_jwk` statt
  * `gruender_id`/`gruender_public_key_jwk`.

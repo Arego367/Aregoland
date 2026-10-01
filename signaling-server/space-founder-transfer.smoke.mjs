@@ -68,6 +68,7 @@
 //     3  Urkunden-Formprüfung weg ...................... 18 rot, stirbt an A6
 //     4  Übertragung an sich selbst erlaubt ............ 20 rot, stirbt an A5
 //     5  Geräte-Kennung wieder ins Issue ................ 1 rot, stirbt an B2
+//        (Punkt 5 und B2–B5 gingen mit dem Forgejo-Vorgang, 2648af)
 //     6  GET ohne Beteiligungs-Filter ................... 1 rot, stirbt an C3
 //     7  Urkunde schon bei `pending` herausgeben ........ 1 rot, stirbt an C2b
 //     8  Empfänger bekommt den Vorgang des anderen ...... 2 rot, stirbt an C2c
@@ -194,10 +195,9 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const ADMIN_TOKEN = 'smoke-admin-1617';
 
 // ── Gefälschtes Forgejo ──────────────────────────────────────────────────────
-// Ohne es entsteht gar keine Antrags-Zeile (die Zeile wird bei einem
-// Forgejo-Fehler wieder gelöscht) — und ohne Zeile ließe sich nichts freigeben,
-// annehmen oder zurückziehen. `/labels` antwortet 404; `resolveLabelIds` fängt
-// das ab und legt das Issue ohne Etikett an.
+// Seit 2648af darf hier NICHTS ankommen: der Antrag geht nicht mehr als Issue
+// raus (B2). Es läuft weiter mit, damit ein Weg, der still zurückkommt, hier
+// landet und nicht im echten Repo.
 const gesendet = [];
 const forgejo = createServer((req, res) => {
   let roh = '';
@@ -225,7 +225,6 @@ process.env.PORT = TEST_PORT;
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
 process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
-process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
 process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
 
 // 1617s: Der Server unterschreibt seit diesem Schritt jede Freigabe. Ohne
@@ -311,12 +310,13 @@ function zeilenFuer(spaceId) {
   const r = db.exec(`SELECT id, status, founder_verified_at FROM space_founder_transfer_requests WHERE space_id = ?`, [spaceId]);
   return r.length ? r[0].values : [];
 }
-// Welche Spalten die Zeile überhaupt hat. Gemessen wird damit die andere
-// Richtung von **R6**: dass Name, Institution, Rückfrage-Adresse und Begründung
-// NICHT abgelegt werden — sie stehen im Forgejo-Issue und nur dort.
-function spaltenDerZeile() {
-  const r = db.exec(`SELECT * FROM space_founder_transfer_requests LIMIT 1`);
-  return r.length ? r[0].columns : [];
+// Die Angaben, an denen ein Mensch prüft (Name, Institution, Rückfrage-Adresse,
+// Begründung) — sie stehen an der Zeile, solange über den Antrag noch zu
+// entscheiden ist, und nicht länger (**R6**, 2648af).
+function angabenDerZeile(id) {
+  const r = db.exec(
+    `SELECT empfaenger_name, institution, email, begruendung FROM space_founder_transfer_requests WHERE id = ?`, [id]);
+  return r.length && r[0].values.length ? r[0].values[0] : null;
 }
 
 // Die Urkunde, die der abgebende Gründer normalerweise mit seinem KONTO-Schlüssel
@@ -452,32 +452,23 @@ try {
   check(zeile.length === 1 && zeile[0][1] === 'pending', 'B1c genau eine Zeile, Zustand pending');
   check(!!zeile[0][2], 'B1d die Zeile hält fest, DASS der Nachweis geführt wurde');
 
-  const issue = gesendet.at(-1) || {};
-  const text = `${issue.title || ''}\n${issue.body || ''}`;
-  check(!text.includes(gruender.id), 'B2 die Geräte-Kennung des Abgebenden steht nirgends im Issue');
-  check(!text.includes(nachfolger.id), 'B2b die Geräte-Kennung des künftigen Gründers steht nirgends im Issue');
-  check(text.includes(`| **AL-H-ID des Hauses** | \`${HAUS_ALHID}\` |`),
-    'B3 die AL-H-ID des Hauses steht sichtbar in der Tabelle');
-  check(text.includes(`| **Haus-ID** | \`${HAUS}\` |`), 'B3b die Haus-ID bleibt sichtbar');
-  check(text.includes(`<!-- al-id:${ANTRAGSTELLER_ALID} -->`),
-    'B4 die AL-ID des Antragstellers läuft unsichtbar im Fuß mit (daran erkennt AL das Profil)');
-  check(text.includes('Maria Muster') && text.includes('Gemeinde Musterstadt'),
-    'B5 woran ein Mensch prüft, steht wirklich drin');
-  check(text.includes('kontakt@musterstadt.de') && text.includes('Wechsel im Vorstand'),
-    'B5b Rückfrage-Adresse und Begründung ebenso');
+  // ── Kein Forgejo-Vorgang mehr (2648af) ──────────────────────────────────
+  check(gut.json?.issue_number === undefined && gut.json?.html_url === undefined,
+    'B2 die Antwort trägt keine Issue-Nummer und keinen Issue-Link');
+  check(gesendet.length === 0, `B2b beim gefälschten Forgejo kam nichts an (${gesendet.length})`);
 
-  // ── R6: was NICHT abgelegt wird ──────────────────────────────────────────
-  // Die Angaben über Menschen gehen ins Issue und nur dorthin. Sie zusätzlich in
-  // der Zeile zu halten hieße, Klar-Angaben zu speichern, die der Server nie
-  // wieder liest — und die dann sechs Monate lang irgendwo liegen.
-  const spalten = spaltenDerZeile();
-  check(spalten.length > 0, 'B6 die Zeile ist lesbar (Anker der Messung)');
-  for (const verboten of ['empfaenger_name', 'institution', 'email', 'begruendung']) {
-    check(!spalten.includes(verboten), `B6 die Zeile hat KEINE Spalte \`${verboten}\` (R6)`);
-  }
-  const roh = JSON.stringify(db.exec(`SELECT * FROM space_founder_transfer_requests`));
-  check(!roh.includes('Maria Muster') && !roh.includes('kontakt@musterstadt.de') && !roh.includes('Wechsel im Vorstand'),
-    'B6b und in keiner Zeile steht der Name, die Adresse oder die Begründung');
+  // ── R6: woran geprüft wird, steht nur, solange zu prüfen ist ─────────────
+  const angaben = angabenDerZeile(antragId);
+  check(angaben?.[0] === 'Maria Muster' && angaben?.[1] === 'Gemeinde Musterstadt',
+    'B5 woran ein Mensch prüft, steht an der offenen Zeile');
+  check(angaben?.[2] === 'kontakt@musterstadt.de' && String(angaben?.[3]).includes('Wechsel im Vorstand'),
+    'B5b Rückfrage-Adresse und Begründung ebenso');
+  const liste = await ruf('GET', '/admin/space-founder-transfer', undefined, { Authorization: `Bearer ${ADMIN_TOKEN}` });
+  const inListe = (liste.json?.requests || []).find((r) => r.id === antragId);
+  check(inListe?.institution === 'Gemeinde Musterstadt' && inListe?.email === 'kontakt@musterstadt.de',
+    'B5c die Liste des Prüfers liefert sie');
+  check(inListe?.gruender_id === undefined && inListe?.neuer_gruender_id === undefined,
+    'B5d und keine Geräte-Kennung (1146a)');
 
   // ══ I. Höchstens ein offener Antrag je Haus ═══════════════════════════════
   const zweiter = await antrag(HAUS, gruender, gruender.id, fremd.id);
@@ -495,7 +486,7 @@ try {
   check(sichtGruender.json?.request?.neuer_gruender_id === nachfolger.id,
     'C1b und wem er ihn gestellt hat — daraus rechnet seine App den Namen aus seiner eigenen Liste aus');
   check(sichtGruender.json?.request?.begruendung === undefined && sichtGruender.json?.request?.email === undefined,
-    'C1c der Server gibt keine Klar-Angaben zurück, weil er sie gar nicht hat (R6)');
+    'C1c die App bekommt die Klar-Angaben nicht zurück — sie sind für den Prüfer');
 
   const sichtNachfolger = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfNachfolger);
   check(sichtNachfolger.json?.request?.rolle === 'empfangend',
@@ -555,6 +546,8 @@ try {
   check(freigabe.status === 200 && freigabe.json?.status === 'approved', `C4 Freigabe angenommen (${freigabe.status})`);
   check(ankerVon(HAUS) === gruender.id,
     'C5 NACH der Freigabe steht der Anker immer noch beim alten Gründer — sie überträgt nichts');
+  check((angabenDerZeile(antragId) || []).every((v) => v === null),
+    'C5b mit der Entscheidung sind Name, Institution, Adresse und Begründung aus der Zeile weg (R6)');
 
   const jetztSichtbar = await get(`/space-founder-transfer?space_id=${HAUS}`, kopfNachfolger);
   check(jetztSichtbar.json?.request?.status === 'approved', 'C6 der künftige Gründer sieht die Freigabe');

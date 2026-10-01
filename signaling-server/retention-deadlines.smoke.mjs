@@ -8,9 +8,9 @@
 //   sondern: nach `purgeSpaceBoundRows` ist von diesem Haus KEINE Zeile mehr da —
 //   und die eines Nachbar-Hauses ist unangetastet.
 //
-//   1018d — DIE VIER ECHTEN FRISTEN. Sperren/Banns (6 Monate nach Wirkungsende),
-//   EUDI-Hash-Spur (6 Monate), Raum-Adress-Anträge (6 Monate) und
-//   Support-Schlüssel (30 Tage). Jede Datenart wird in zwei Ausfertigungen
+//   1018d — DIE ECHTEN FRISTEN. Sperren/Banns (6 Monate nach Wirkungsende),
+//   EUDI-Hash-Spur (6 Monate) und Raum-Adress-Anträge (6 Monate); die
+//   Support-Schlüssel gingen mit dem Support-Weg (2648af). Jede Datenart wird in zwei Ausfertigungen
 //   geseedet: eine knapp diesseits der Frist (muss bleiben) und eine jenseits
 //   (muss weg). Ein Lauf, der einfach alles löscht, fällt damit genauso auf wie
 //   einer, der nichts löscht.
@@ -304,31 +304,6 @@ seedUrlRequest(106, 'approved', 400);
 // approved OHNE Adresse, vor 200 Tagen gestempelt → weg.
 seedUrlRequest(107, 'approved', 400, { addressRemovedAt: ago(200) });
 
-// — Support-Antwort-Schlüssel —
-const seedToken = (issue, createdDaysAgo, lastUsedDaysAgo, closedDaysAgo) => {
-  db.run(
-    `INSERT INTO support_reply_tokens (issue_number, token_hash, created_at, last_used_at, closed_at)
-     VALUES (?, 'hash', ?, ?, ?)`,
-    [
-      issue, ago(createdDaysAgo),
-      lastUsedDaysAgo === null ? null : ago(lastUsedDaysAgo),
-      closedDaysAgo === null ? null : ago(closedDaysAgo),
-    ]
-  );
-};
-// Offen, gestern noch abgerufen → bleibt.
-seedToken(201, 400, 1, null);
-// Vor 20 Tagen geschlossen → bleibt (30 Tage noch nicht um).
-seedToken(202, 400, 1, 20);
-// Vor 40 Tagen geschlossen → weg.
-seedToken(203, 400, 1, 40);
-// Offen, aber seit 40 Tagen kein Abruf mehr → weg (äußerer Deckel).
-seedToken(204, 400, 40, null);
-// Alt-Zeile ganz ohne Stempel, vor 5 Tagen angelegt → bleibt (created_at-Rückfall).
-seedToken(205, 5, null, null);
-// Alt-Zeile ganz ohne Stempel, vor 40 Tagen angelegt → weg.
-seedToken(206, 40, null, null);
-
 // — Beitritts-Anfragen und die Antworten darauf (1220) —
 // Vor 1220 starb die Zeile mit der Entscheidung des Gründers und brauchte
 // deshalb nie eine eigene Frist. Jetzt bleibt die ANTWORT darin liegen, bis der
@@ -419,12 +394,6 @@ expect(
   'Antrag mit aktiver Adresse bleibt ungestempelt'
 );
 
-expect(alive('support_reply_tokens', 'issue_number', 201), 'Support-Schlüssel, offen und benutzt: bleibt');
-expect(alive('support_reply_tokens', 'issue_number', 202), 'Support-Schlüssel, 20 Tage geschlossen: bleibt');
-expect(!alive('support_reply_tokens', 'issue_number', 203), 'Support-Schlüssel, 40 Tage geschlossen: weg');
-expect(!alive('support_reply_tokens', 'issue_number', 204), 'Support-Schlüssel, 40 Tage unbenutzt: weg');
-expect(alive('support_reply_tokens', 'issue_number', 205), 'Support-Schlüssel, Alt-Zeile 5 Tage alt: bleibt');
-expect(!alive('support_reply_tokens', 'issue_number', 206), 'Support-Schlüssel, Alt-Zeile 40 Tage alt: weg');
 
 expect(alive('join_requests', 'user_id', 'JR-OFFEN-JUNG'), 'Beitritts-Anfrage, 5 Tage offen: bleibt');
 expect(!alive('join_requests', 'user_id', 'JR-OFFEN-ALT'), 'Beitritts-Anfrage, 40 Tage unbeantwortet: weg');

@@ -3,7 +3,6 @@ import { User, QrCode, Settings, HelpCircle, Phone, Video } from "lucide-react";
 import AppMenu, { type AppMenuAction } from "./AppMenu";
 import Button from "./Button";
 import ProfileAvatar from "./ProfileAvatar";
-import { useSupportUnread } from "@/app/hooks/use-support-unread";
 import { useHeaderAppearance } from "@/app/hooks/use-header-appearance";
 import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
 
@@ -185,12 +184,6 @@ export default function AppHeader({
   onOpenHelp,
 }: AppHeaderProps) {
   const { t } = useTranslation();
-  // 642g (#34): Ungelesene Support-Antwort? Der rote Punkt reicht vom Avatar in
-  // den Menü-Eintrag „Hilfe" durch. Ein Tipp auf den markierten Eintrag springt
-  // direkt in „Meine Anliegen" (Deep-Link-Event, das der Hilfe-Screen abfängt),
-  // statt nur ins Hilfe-Hauptmenü — so folgt der Nutzer der Punkt-Spur bis zur Quelle.
-  const supportUnread = useSupportUnread();
-
   // 723a: Kopf-Personalisierung (0.1.1) — austauschbares Zurück-Symbol, Profil-
   // Größe und ein eigenes Kopf-Hintergrundbild, alles lokal pro Gerät. Der
   // Kern-Aufbau (Zurück/Titel — Profil-Menü) bleibt fix; nur das Aussehen wandert.
@@ -217,27 +210,7 @@ export default function AppHeader({
             id: "account-help",
             label: t("common.help"),
             icon: HelpCircle,
-            onClick: () => {
-              onOpenHelp();
-              // Bei ungelesener Support-Antwort direkt zu „Meine Anliegen"
-              // durchreichen. Der Hilfe-Screen mountet durch onOpenHelp neu
-              // und fängt das Event in seinem useEffect ab — kurzer Verzug,
-              // bis der Hörer steht (gleiche Mechanik wie der Antwort-Toast).
-              if (supportUnread) {
-                setTimeout(
-                  () => window.dispatchEvent(new CustomEvent("aregoland-open-tickets")),
-                  100,
-                );
-              }
-            },
-            trailing: supportUnread ? (
-              // EAA: als Bild mit Namen für Screenreader; ans Zeilenende (ms-auto).
-              <span
-                className="ms-auto w-2.5 h-2.5 rounded-full bg-danger shrink-0"
-                role="img"
-                aria-label={t("help.supportUnreadBadge")}
-              />
-            ) : undefined,
+            onClick: onOpenHelp,
           } satisfies AppMenuAction,
         ]
       : []),

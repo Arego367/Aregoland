@@ -26,7 +26,6 @@
 //      quittiert (Text: msgId, sonst die der Tuer), im richtigen Raum, einmal.
 //   6  „Quittung fehlt" nur fuer live Angenommenes; eine spaete steht als spaet.
 //   7  die Netzart sagt „unbekannt", wenn das Geraet es nicht verraet.
-//   8  der Support-Ausgang traegt weder Geraete- noch Raum-Kennung (Bedingung 2).
 //   9  die Tuer tut mit Sonde dieselben Griffe in derselben Reihenfolge und
 //      liefert dasselbe Ergebnis.
 //  10  sie wartet auf nichts von der Sonde (Weg und Weckruf haengen -> fertig).
@@ -46,8 +45,8 @@
 // Die festen Wendungen stehen in `PROBE_TEXT` (delivery-diag.ts), und dieser
 // Lauf holt sie von dort. Wer eine umformuliert, macht nichts rot — solange
 // sie verschieden bleiben; das pruefen die Vorbedingungen in 3 und 7.
-// WOERTLICH steht nur, was ein Vertrag ist: `device=` (daran haengt die
-// Redigierung), HTTP-Codes und ICE-Rohzustaende (Werte, keine Prosa).
+// WOERTLICH steht nur, was ein Vertrag ist: `device=` (das feste Kennungs-Feld),
+// HTTP-Codes und ICE-Rohzustaende (Werte, keine Prosa).
 //
 // WAS ER NICHT DECKT — benannt: keinen echten Relay. Die Stats-Listen sind
 // nachgebaut, und zwar nach der Form, die echtes Chromium liefert (gegen eine
@@ -139,9 +138,6 @@
 //   M34  Netzart immer unbekannt                    3/3 rot  „Mobilfunk wird als Mobilfunk gemeldet"
 //   M11  ohne Angabe -> WLAN                        3/3 rot  „ohne Angabe: unbekannt …"
 //   M35  ohne Schnittstelle -> WLAN                 3/3 rot  „ohne Netz-Schnittstelle: unbekannt"
-//   M12  zweites Kennungs-Feld (`ziel=`)            3/3 rot  „der Support-Block traegt keine Geraete-Kennung"
-//   M12b Redigierung ohne `device`                  3/3 rot  „der Support-Block traegt keine Geraete-Kennung"
-//   M36  Raum im Text (`raum=`)                     3/3 rot  „und keinen Raum"
 //   M13  Tuer greift mit Sonde zusaetzlich          3/3 rot  „mit Sonde: dieselben Griffe in derselben Reihenfolge"
 //   M37  Sonde veraendert das Ergebnis              3/3 rot  „mit Sonde: dasselbe Ergebnis"
 //   M14  Tuer wartet 1,5 s auf die Sonde            3/3 rot  „die Zustellung ist fertig, obwohl Weg und Weckruf haengen"
@@ -284,7 +280,7 @@ const { openResendWave } = sonde;
 const { addTaskPending, flushTaskPendingQueue } = await import("../src/app/lib/task-invitations.ts");
 const { addCalendarPending, flushCalendarPendingQueue } = await import("../src/app/lib/calendar-invitations.ts");
 const diag = await import("../src/app/lib/diagnostics.ts");
-const { setProbeEnabled, clearProbe, buildSupportDiagnostics, shortId } = diag;
+const { setProbeEnabled, clearProbe } = diag;
 
 let failed = 0;
 function ok(cond, msg) { if (!cond) { console.error("FAIL:", msg); failed++; } else console.log("ok:", msg); }
@@ -457,8 +453,8 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
     const zielA = text(finde(z, "ziel", 1, 2));
     const zielB = text(finde(z, "ziel", 2, 2));
     const schluss = text(finde(z, "schluss"));
-    // `device=` ist keine Wendung, sondern der Vertrag mit der Redigierung
-    // (`PUBLIC_REDACT_RE` in diagnostics.ts) — darum steht es hier woertlich.
+    // `device=` ist keine Wendung, sondern das feste Kennungs-Feld — darum
+    // steht es hier woertlich.
     const pflicht = [T.attempt, "device=", T.route];
     const hatAlle = (l) => !!l && pflicht.every((p) => l.includes(p));
     ok(hatAlle(zielA) && zielA.includes(T.accepted) && !zielA.includes(T.notReached), `${kind}: Ziel A — angenommen, Versuch, Geraet, Weg`);
@@ -708,29 +704,6 @@ function draht({ erreicht, protokoll = [], acks = new Map(), weck = "echt" }) {
      "Gegenprobe: nennt der Browser die Netzart, steht kein Verweis da");
   netz.connection = undefined;
   leitungen.delete(zn.roomId);
-}
-
-// ── Abschnitt 8: der Support-Ausgang nimmt die Kennungen heraus ─────────────
-//
-// Bedingung 2: die Redigierung im einzigen Ausgang deckt die neuen Felder mit.
-// Gegenprobe in beide Richtungen: lokal STEHT die gekuerzte Kennung da (sonst
-// hiesse ihr Fehlen im Support-Block nichts), und der Support-Block traegt die
-// Zustellung (sonst hiesse er leer).
-{
-  const r = "red-r-1234567890abcdef";
-  const [zr] = deliveryTargetsFor("message", { fromDeviceId: ICH, anchors: [r] });
-  leitungen.set(zr.roomId, leitung({ gewaehlt: "relay" }));
-  clearProbe("delivery");
-  store.delete("aregoland_diag_delivery_sent_until");
-  await deliver("message", { fromDeviceId: ICH, anchors: [r], receiptId: "m-red" }, draht({ erreicht: new Set([r]) }));
-  await eintraege();
-  const lokal = diag.getProbeText("delivery", "Zustellung");
-  const kurz = shortId(r).replace("…", "");
-  ok(lokal.includes(kurz), `Gegenprobe: lokal steht die gekuerzte Kennung (${kurz})`);
-  const aus = buildSupportDiagnostics((id) => id).text ?? "";
-  ok(aus.includes("(message)") && aus.includes(T.relayYes), "der Support-Block traegt die Zustellung");
-  ok(!aus.includes(kurz) && !aus.includes(r.slice(0, 6)), "der Support-Block traegt keine Geraete-Kennung");
-  ok(!aus.includes(zr.roomId.slice(0, 12)), "und keinen Raum");
 }
 
 // ── Abschnitt 9: die Tuer tut mit Sonde genau dasselbe ─────────────────────

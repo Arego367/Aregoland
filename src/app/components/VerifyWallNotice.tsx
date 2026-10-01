@@ -3,7 +3,6 @@ import { useTranslation } from "@/i18n/react";
 import { loadAlId, loadIdentity } from "@/app/auth/identity";
 import { isAccountUnverified } from "@/app/lib/child-lock";
 import NoticeBox from "./NoticeBox";
-import Button from "./Button";
 
 /**
  * 1056n — der Hinweis an der FSK-0-Mauer.
@@ -14,10 +13,8 @@ import Button from "./Button";
  * zum abgeschafften Warte-Bildschirm war „warten auf NICHTS, weil keiner bekommt
  * Info das da einer online ist".
  *
- * Also drei Dinge, mehr nicht: **ein Satz**, was fehlt und wie es kommt; **die
- * Nummer**, die der Mensch uns dabei nennen muss; **ein Knopf**, der ihn in den
- * Support-Chat bringt. Der ist die Gegenstelle, die vorher fehlte — was dort
- * geschrieben wird, landet als Ticket bei uns.
+ * Also zwei Dinge, mehr nicht: **ein Satz**, was fehlt und wie es kommt; **die
+ * Nummer**, die der Mensch uns dabei nennen muss.
  *
  * Bewusst KEIN eigener Bildschirm und kein Text-Berg (Aras: „ich hasse so viel
  * Text das ich durchlesen oder durchklicken muss").
@@ -25,7 +22,7 @@ import Button from "./Button";
  * Rendert nichts, solange das Konto eine Stufe hat — die Box darf nur dort
  * stehen, wo gerade wirklich eine Mauer ist.
  */
-export default function VerifyWallNotice({ onOpenHelp }: { onOpenHelp?: () => void }) {
+export default function VerifyWallNotice() {
   const { t } = useTranslation();
   if (!isAccountUnverified()) return null;
 
@@ -42,22 +39,6 @@ export default function VerifyWallNotice({ onOpenHelp }: { onOpenHelp?: () => vo
         <p className="mt-1">
           {t("verifyWall.yourId")} <span className="font-mono font-semibold text-fg">{kennung}</span>
         </p>
-      )}
-      {onOpenHelp && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="mt-2"
-          onClick={() => {
-            // Gleiche Deep-Link-Mechanik wie „AL-ID melden" im Profil (997b):
-            // erst auf die Hilfe wechseln, dann das Ereignis — sonst gibt es die
-            // Seite, die zuhört, im Moment des Feuerns noch gar nicht.
-            onOpenHelp();
-            setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-support")), 100);
-          }}
-        >
-          {t("verifyWall.askUs")}
-        </Button>
       )}
     </NoticeBox>
   );

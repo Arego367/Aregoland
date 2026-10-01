@@ -133,7 +133,6 @@ if (befehl === 'liste') {
     Kuenftiger G.   ${r.empfaenger_name}        (Angabe des Antragstellers, ungeprueft)
     Institution     ${r.institution}
     E-Mail          ${r.email}
-    Forgejo         ${r.forgejo_issue_number ?? '—'}
     Begruendung     ${String(r.begruendung).replace(/\n/g, '\n                    ')}`);
   }
   console.log('');

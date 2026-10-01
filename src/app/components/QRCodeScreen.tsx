@@ -335,7 +335,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
     // weiterhin keine Stufe. Das ist etwas anderes als 1345d, wo zwei frische
     // Konten sich gegenseitig eine STUFE setzten.
     if (isAccountUnverified() && !scanResult.inPerson) {
-      setScanError(t('verifyWall.socialBlockedHint'));
+      setScanError(t('verifyWall.socialBlocked'));
       return;
     }
     if (Date.now() > p.exp) { setScanError(t('addContact.codeExpired')); return; }
@@ -362,7 +362,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       // für immer in der Warteschlange. Stattdessen der Weg, den es wirklich
       // gibt: derselbe Satz wie an der Mauer, mit dem Weg in den Support.
       if (getVerwalter().length === 0) {
-        setScanError(t('verifyWall.socialBlockedHint'));
+        setScanError(t('verifyWall.socialBlocked'));
         return;
       }
       // 2158: „Bitte ist raus" nur, wenn sie wirklich wartet. Liegt sie
@@ -1088,7 +1088,7 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
                           {t(
                             scanResult.reason === 'offline' ? 'addContact.connectionError'
                             : scanResult.reason === 'in-person-only' ? 'addContact.qrOnlyHint'
-                            : scanResult.reason === 'blocked' ? 'verifyWall.socialBlockedHint'
+                            : scanResult.reason === 'blocked' ? 'verifyWall.socialBlocked'
                             : 'addContact.codeNotFound',
                           )}
                         </p>

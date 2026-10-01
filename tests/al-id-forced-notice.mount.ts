@@ -43,16 +43,11 @@ async function untilAppDialogMounted(): Promise<void> {
  * Zustand, den `noteForcedAlIdNotice` beim Anmelden hinterlässt (das `auth_ok`
  * selbst kommt hier nicht vor, der WS-Weg hat seine eigene Regression im
  * Signaling-Smoke).
- *
- * `onOpenHelp` wird nur mitgeschrieben statt wirklich zu navigieren — geprüft
- * wird, DASS der Widerspruch in den Support abbiegt, nicht der Support selbst.
  */
 export async function mountForcedNotice(notice: ForcedAlIdNotice | null): Promise<void> {
   // Card 0.31: Ohne gemerkte Wahl startet die App in der Sprachwahl. Dieser
   // Prüfstand misst deutsche Texte, also fordert er Deutsch ausdrücklich an.
   await i18n.changeLanguage('de');
-
-  localStorage.removeItem('aregoland_draft:support-message');
 
   // IMPORTANT — wait first, then store: the real app renders the same dialog
   // (App.tsx), and its output hangs as a portal on the document body, not in
@@ -72,16 +67,7 @@ export async function mountForcedNotice(notice: ForcedAlIdNotice | null): Promis
   if (root) root.style.display = 'none';
   document.body.appendChild(host);
 
-  const w = window as unknown as { __forcedOpenedHelp?: number; __forcedOpenSupport?: number };
-  w.__forcedOpenedHelp = 0;
-  w.__forcedOpenSupport = 0;
-  window.addEventListener('aregoland-open-support', () => { w.__forcedOpenSupport = (w.__forcedOpenSupport ?? 0) + 1; });
-
-  createRoot(host).render(
-    React.createElement(AlIdForcedNoticeDialog, {
-      onOpenHelp: () => { w.__forcedOpenedHelp = (w.__forcedOpenedHelp ?? 0) + 1; },
-    }),
-  );
+  createRoot(host).render(React.createElement(AlIdForcedNoticeDialog, {}));
   await new Promise((r) => setTimeout(r, 250));
 }
 
@@ -89,12 +75,11 @@ export async function mountForcedNotice(notice: ForcedAlIdNotice | null): Promis
  * Dasselbe für eine HAUS-Meldung (1099d) — derselbe Dialog, anderer Speicher.
  * Gebraucht seit 1100m: eine von Hand gesetzte Adresse (`kind: 'assigned'`) ist
  * der einzige Anlass, bei dem nichts weggenommen wurde, und der Dialog lässt
- * dafür zwei Absätze und den Widerspruch-Knopf weg. Ohne diesen Prüfstand wäre
+ * dafür einen Absatz weg. Ohne diesen Prüfstand wäre
  * genau dieser Zweig ungetestet.
  */
 export async function mountForcedSpaceNotice(notice: ForcedSpaceAlIdNotice | null): Promise<void> {
   await i18n.changeLanguage('de');
-  localStorage.removeItem('aregoland_draft:support-message');
   localStorage.removeItem(AL_ID_FORCED_KEY);   // Konto hat Vorrang — hier soll das Haus dran sein
 
   // Same order as above: the app's own dialog reads first, then we store.

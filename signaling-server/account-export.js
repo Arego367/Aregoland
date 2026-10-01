@@ -353,7 +353,7 @@ export const EXPORT_TABELLEN = {
     beschreibung: 'Von Hand erteilte Altersfreigaben für deine Häuser.',
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['space_id', 'fsk_stufe', 'fsk_stufen', 'code_erstellt_am', 'code_gueltig_bis',
-      'code_eingeloest', 'letzter_heartbeat', 'gruender_id', 'revoked_at', 'revoked_reported_at'],
+      'code_eingeloest', 'letzter_heartbeat', 'gruender_id', 'revoked_at'],
     weggelassen: {
       freischaltcode: 'Zugangs-Wert (Alt-Feld). Wer ihn hat, kann eine Freigabe einlösen.',
     },
@@ -387,7 +387,7 @@ export const EXPORT_TABELLEN = {
     wo: (ctx) => ({ sql: inListe('gruender_id', ctx.geraete), params: ctx.geraete }),
     spalten: ['id', 'space_id', 'gruender_id', 'slug_wish', 'impressum_name',
       'impressum_address', 'impressum_contact', 'anmerkung', 'disclaimer_accepted_at',
-      'forgejo_issue_number', 'status', 'created_at', 'updated_at', 'rejection_reason',
+      'status', 'created_at', 'updated_at', 'rejection_reason',
       'address_removed_at',
       // 1422: Wann du dich beim Antrag als Gründer ausgewiesen hast. Dein
       // eigener Zeitstempel, kein Wert eines anderen Menschen — er geht mit
@@ -410,9 +410,10 @@ export const EXPORT_TABELLEN = {
   // Kennung fällt.
   //
   // Was ein Mensch bei uns zur Prüfung liest — Name des künftigen Gründers,
-  // Institution, Rückfrage-Adresse, Begründung — steht in dieser Tabelle gar
-  // nicht (**R6**, Card 6.117): es liegt nur im Forgejo-Vorgang. Es kann hier
-  // also weder eingeordnet werden noch fehlen.
+  // Institution, Rückfrage-Adresse, Begründung — sind Angaben des
+  // Antragstellers. Sie gehen an IHN mit hinaus und an den künftigen Gründer
+  // nicht (`nachbereiten` unten): der bekommt Kontakt und Begründung des
+  // anderen auch in der App nie.
   space_founder_transfer_requests: {
     gruppe: 'gruender_uebertragungen',
     beschreibung: 'Anträge auf Gründer-Übertragung eines Hauses: die du gestellt hast und die, in denen du als künftiger Gründer benannt bist — mit Zustand, Zeitpunkten und dem Grund einer Ablehnung.',
@@ -420,7 +421,8 @@ export const EXPORT_TABELLEN = {
       sql: `(${inListe('gruender_id', ctx.geraete)} OR ${inListe('neuer_gruender_id', ctx.geraete)})`,
       params: [...ctx.geraete, ...ctx.geraete],
     }),
-    spalten: ['id', 'space_id', 'gruender_id', 'neuer_gruender_id', 'forgejo_issue_number',
+    spalten: ['id', 'space_id', 'gruender_id', 'neuer_gruender_id',
+      'empfaenger_name', 'institution', 'email', 'begruendung',
       'status', 'rejection_reason', 'founder_verified_at', 'approved_at', 'completed_at',
       'created_at', 'updated_at'],
     weggelassen: {
@@ -454,6 +456,10 @@ export const EXPORT_TABELLEN = {
         // Menschen. Was DU in diesem Vorgang warst, steht stattdessen da.
         gruender_id: gestellt ? z.gruender_id : null,
         neuer_gruender_id: gestellt ? null : z.neuer_gruender_id,
+        empfaenger_name: gestellt ? z.empfaenger_name : null,
+        institution: gestellt ? z.institution : null,
+        email: gestellt ? z.email : null,
+        begruendung: gestellt ? z.begruendung : null,
         deine_rolle: gestellt ? 'du hast die Übertragung beantragt' : 'du bist als künftiger Gründer benannt',
       };
     }),
@@ -636,7 +642,6 @@ export const EXPORT_TABELLEN = {
   // als der Code selbst, und die Stufe kennt der Server ohnehin am Anker.
   pairing_codes: { nicht_im_export: 'Kopplungs-Codes: fünf Minuten Lebensdauer, beim ersten Einlösen weg. Zuordenbar wären sie über die Geräte-ID in der Nutzlast — aber zum Zeitpunkt eines Exports existiert keine Zeile mehr, die etwas zu sagen hätte.' },
   calendar_subscriptions: { nicht_im_export: 'Kalender-Abos sind absichtlich anonym — die Zeile trägt nur einen Zugangs-Wert und die Haus-ID, keinen Menschen. Wer abonniert hat, wissen wir nicht.' },
-  support_reply_tokens: { nicht_im_export: 'Ein Prüfwert je Support-Anliegen (Ticket-Nummer + Hash). Keine Personen-Spalte — wir können die Zeile keinem Konto zuordnen.' },
   deleted_device_ids: { nicht_im_export: 'Grabstein einer gelöschten Geräte-ID. Was die ID einem Konto zuordnen würde (die Zeile in eudi_identity_link), ist bei der Löschung gerade mitgegangen — der Server kann den Grabstein also keinem lebenden Konto mehr zuordnen.' },
   deleted_eudi_traces: { nicht_im_export: 'Spur eines GELÖSCHTEN Kontos. Existiert das Konto noch, gibt es die Zeile nicht; existiert die Zeile, gibt es kein Konto, das exportieren könnte.' },
 };

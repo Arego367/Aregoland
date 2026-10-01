@@ -17,7 +17,7 @@
  * anzeigt. Ob der Server richtig prüft, hängt an
  * `signaling-server/antrag-kennung.smoke.mjs` (Punkt 14).
  *
- * Vorbild: `public-space-report.mount.ts` (echte Komponente, vorgetäuschter
+ * Vorbild: `public-space-seite.mount.ts` (echte Komponente, vorgetäuschter
  * Server) und `action-row-disabled-reason.mount.ts` (am gerenderten Baustein
  * gemessen, nicht am Quelltext).
  */

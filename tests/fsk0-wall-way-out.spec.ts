@@ -18,16 +18,12 @@ import { nimmFskWahl } from './fsk-choice-step';
  *
  * 2. DIE KENNUNG STEHT DABEI. Ohne sie weiß niemand, wen er freischalten soll.
  *
- * 3. ES GIBT EINE GEGENSTELLE. Der Knopf führt in den Support-Chat — was dort
- *    geschrieben wird, landet als Ticket bei uns. Der Hilfe-Bereich darf für ein
- *    FSK-0-Konto also NICHT zu sein; genau das war die Frage im Auftrag.
- *
- * 4. DER HINWEIS VERSCHWINDET WIEDER, sobald das Konto eine Stufe hat — er darf
+ * 3. DER HINWEIS VERSCHWINDET WIEDER, sobald das Konto eine Stufe hat — er darf
  *    nur dort stehen, wo gerade wirklich eine Mauer ist.
  *
  * Gegenproben (Quelltext gebrochen, jedes Mal rot, zurückgebaut grün):
- *   • `VerifyWallNotice` aus `AddContactScreen` entfernt → 1/2/3 rot.
- *   • Das `if (!isAccountUnverified()) return null` im Bauteil gestrichen → 4 rot.
+ *   • `VerifyWallNotice` aus `AddContactScreen` entfernt → 1/2 rot.
+ *   • Das `if (!isAccountUnverified()) return null` im Bauteil gestrichen → 3 rot.
  */
 
 /** Frisches Konto anlegen und drin sein — der Weg aus 1056m. */
@@ -49,7 +45,7 @@ async function openAddContact(page: import('@playwright/test').Page) {
 }
 
 test.describe('FSK-0-Mauer', () => {
-  test('zeigt den Weg nach draußen — Satz, Kennung, Knopf', async ({ page }) => {
+  test('zeigt den Weg nach draußen — Satz und Kennung', async ({ page }) => {
     await freshAccount(page);
     await openAddContact(page);
 
@@ -65,17 +61,6 @@ test.describe('FSK-0-Mauer', () => {
       ?? JSON.parse(localStorage.getItem('aregoland_identity') || '{}').deviceId ?? null);
     expect(kennung, 'Konto ohne jede Kennung — dann ist der Hinweis wertlos').toBeTruthy();
     await expect(page.getByText(kennung as string, { exact: false }).first()).toBeVisible();
-
-    // 3) Der Knopf ist da, groß genug (EAA) und führt in den Support-Chat.
-    const knopf = page.getByRole('button', { name: 'Uns schreiben' });
-    await expect(knopf).toBeVisible();
-    const box = await knopf.boundingBox();
-    expect(box!.height, 'Touch-Ziel unter 44 px (R5)').toBeGreaterThanOrEqual(44);
-
-    await knopf.click();
-    // Der Hilfe-Bereich ist für ein FSK-0-Konto offen — sonst wäre der Weg nach
-    // draußen zu und der Mensch säße wirklich fest.
-    await expect(page.getByText('Support-Chat').first()).toBeVisible({ timeout: 15_000 });
   });
 
   test('verschwindet, sobald das Konto eine Stufe hat', async ({ page }) => {
@@ -94,6 +79,5 @@ test.describe('FSK-0-Mauer', () => {
     await openAddContact(page);
 
     await expect(page.getByText('müssen wir einmal dein Alter prüfen')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Uns schreiben' })).toHaveCount(0);
   });
 });

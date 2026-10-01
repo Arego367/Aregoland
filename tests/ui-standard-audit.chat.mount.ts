@@ -29,10 +29,9 @@ const CHAT_ROOM = 'AL-TEST-ANNA-0002:AL-TEST-SELBST-0001';
  * Nachricht, die gehalten wird, unter den Fensterrand — das Halte-Menue haengt
  * sich an den Druckpunkt und stuende dann ausserhalb des gemessenen Fensters.
  *
- * Gehalten wird eine Nachricht der GEGENSEITE (`them`): nur an einer fremden
- * Nachricht steht „Nachricht melden" im Menue, und damit ist das die einzige
- * Fassung, die alle drei Farb-Rollen zeigt — normal (Antworten, Kopieren),
- * Warnung (Melden) und Gefahr (die beiden Loeschen-Eintraege).
+ * Gehalten wird eine Nachricht der GEGENSEITE (`them`): ihr Menue zeigt beide
+ * Farb-Rollen — normal (Antworten, Kopieren) und Gefahr (die beiden
+ * Loeschen-Eintraege).
  */
 const VERLAUF = [
   {
@@ -230,16 +229,6 @@ export const CASES: AuditCases = {
   'chat/kontakt-loeschen': {
     deck: '913',
     open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Kontakt löschen")'],
-    render: chatScreen,
-    seed: seedVerlauf,
-  },
-  /**
-   * Kopf-Menue → „Kontakt melden". Der einzige Chat-Dialog mit einem Feld darin
-   * (mehrzeiliges Textfeld, 0.1.37).
-   */
-  'chat/melden': {
-    deck: '913',
-    open: ['[aria-label="Menü"]', '[role="menuitem"]:has-text("Kontakt melden")'],
     render: chatScreen,
     seed: seedVerlauf,
   },

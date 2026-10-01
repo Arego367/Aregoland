@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Flag, Copy, History, RotateCw, AlertCircle } from "lucide-react";
+import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { lineDownReasonKeys, requestLineHere } from "@/app/lib/signaling-line-state";
 import { ImageWithFallback } from "@/app/components/ImageWithFallback";
@@ -9,9 +9,6 @@ import { ShieldedContext } from "@/app/components/ui/overlay";
 import AppMenu, { AppContextMenu } from "./AppMenu";
 import {
   CenteredAlertDialog,
-  CenteredDialog,
-  DialogTitle,
-  DialogDescription,
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogAction,
@@ -70,7 +67,7 @@ import { ContactDetailModal } from './ContactDetailModal';
 import { blockContact, isBlocked, loadContacts } from "@/app/auth/contacts";
 import { getContactNote, saveContactNote } from "@/app/lib/contact-notes";
 import type { Contact } from "@/app/types";
-import { loadIdentity, loadAlId, getSigningKey } from "@/app/auth/identity";
+import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { sendCallCancelPush, sendCallRejectPush } from "@/app/lib/signal/push-wakeup";
 import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/app/lib/calls";
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
@@ -79,7 +76,6 @@ import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-cal
 import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
-import { appStateLabel } from "@/app/lib/app-state";
 // Der Emoji-Waehler wird erst beim Antippen des Smiley-Knopfes geholt — er
 // bringt die komplette Emoji-Datenbank mit und gehoert darum nicht ins
 // Start-Buendel. Siehe EmojiPicker.tsx.
@@ -639,7 +635,7 @@ export default function ChatScreen({
   onOpenSettings,
   onOpenHelp,
 }: ChatScreenProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   // 838b: Zentraler Link-Schalter — steuert, ob nackte URLs im Chat klickbar sind.
   // Nachrichtenverlauf: aus localStorage laden (enthält auch Hintergrund-Nachrichten)
   const [messages, setMessages] = useState<Message[]>(() =>
@@ -788,9 +784,6 @@ export default function ChatScreen({
   // darunter, und bleibt stehen (`0 App Module.md` 0.1.56). Ein Toast war hier
   // besonders schlecht: wer anruft, hält das Gerät ans Ohr und liest nicht.
   const [callError, setCallError] = useState<string | null>(null);
-  // Absage im Melde-Dialog — unter dessen Absende-Knopf; das Blatt bleibt offen.
-  const [reportError, setReportError] = useState<string | null>(null);
-  const [reportSent, setReportSent] = useState(false);
   // Was aus dem Löschen wurde: „für beide" kann beim Gegenüber liegen bleiben.
   // Der Satz gehört an die Stelle, an der gelöscht wurde, und bleibt dort.
   const [clearResult, setClearResult] = useState<{ text: string; ok: boolean } | null>(null);
@@ -853,18 +846,6 @@ export default function ChatScreen({
   const [showContactDetail, setShowContactDetail] = useState(false);
   // 63b: editierbarer Detail-Kontakt mit eigenen lokalen Notiz-Feldern.
   const [contactDetailData, setContactDetailData] = useState<Contact | null>(null);
-  // 555b: Melde-Funktion im direkten Chat. Im Haus gibt es ein rollen-internes
-  // Melde-System (an Gründer/Admin) — im P2P-Chat gibt es keinen Moderator, also
-  // geht die Meldung an den Aregoland-Support (gleicher /support-Kanal wie die
-  // Support-Kachel im Haus, der ein Forgejo-Issue anlegt). DSA Art. 28: überall
-  // ein einfach erreichbarer Meldeweg, gerade für Kinder mit nur P2P-Kontakten.
-  const [reportTarget, setReportTarget] = useState<
-    | { kind: 'contact' }
-    | { kind: 'message'; messageId: string; preview: string }
-    | null
-  >(null);
-  const [reportNote, setReportNote] = useState("");
-  const [reportSending, setReportSending] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   // 1188: Mitglieder-Zähler für Gruppen-Header.
   const [groupMemberCount, setGroupMemberCount] = useState<number>(() => isGroup ? loadGroupMembers(chatId).length : 0);
@@ -2310,87 +2291,6 @@ export default function ChatScreen({
     sendP2PDelete(msgId);
   };
 
-  // 555b: Melden im direkten Chat — öffnet den Melde-Dialog (Kontakt/Gruppe oder
-  // einzelne Nachricht). Die Meldung selbst geht beim Absenden an den Support.
-  const openReportContact = () => { setReportNote(""); setReportTarget({ kind: 'contact' }); };
-  const openReportMessage = (msg: Message) => {
-    const preview = (msg.text || msg.fileName || '').slice(0, 200);
-    setReportNote("");
-    setReportTarget({ kind: 'message', messageId: msg.id, preview });
-  };
-
-  // Plattform fürs Support-Issue grob bestimmen (analog Haus-Support-Kachel).
-  const detectReportPlatform = (): string => {
-    const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
-    if (/Android/i.test(ua)) return 'Mobile/Android';
-    if (/iPhone|iPad|iPod/i.test(ua)) return 'Mobile/iOS';
-    if (/Mobile/i.test(ua)) return 'Mobile';
-    if (/Macintosh|Mac OS X/i.test(ua)) return 'Desktop/macOS';
-    if (/Windows/i.test(ua)) return 'Desktop/Windows';
-    if (/Linux/i.test(ua)) return 'Desktop/Linux';
-    return 'Desktop';
-  };
-
-  const submitReport = async () => {
-    setReportError(null);
-    if (!reportTarget || reportSending) return;
-    const identity = loadIdentity();
-    if (!identity) return;
-    setReportSending(true);
-    const note = reportNote.trim();
-    const kindLabel = reportTarget.kind === 'message'
-      ? t('chat.report.kindMessage')
-      : isGroup ? t('chat.report.kindGroup') : t('chat.report.kindContact');
-    // Klartext-Body fürs Support-Issue. Der gemeldete Chat-Partner wird über
-    // Anzeigename + chatId (Geräte-/Gruppen-ID) identifiziert, damit der Support
-    // den Fall zuordnen kann. Inhalt der gemeldeten Nachricht nur als kurzer
-    // Auszug — der Server speichert sonst nichts vom Chat.
-    const lines = [
-      t('chat.report.issueIntro'),
-      '',
-      `${t('chat.report.issueKind')}: ${kindLabel}`,
-      `${t('chat.report.issueTarget')}: ${displayName} (ID: ${chatId})`,
-    ];
-    if (reportTarget.kind === 'message') {
-      lines.push(`${t('chat.report.issueMessage')}: "${reportTarget.preview}"`);
-    }
-    lines.push(`${t('chat.report.issueNote')}: ${note || t('chat.report.issueNoteEmpty')}`);
-    try {
-      const platform = detectReportPlatform();
-      const isMobile = platform.startsWith('Mobile');
-      // 625: AL-ID des meldenden Kontos automatisch mitsenden (kein Tippfeld) — die
-      // KZ liest sie beim Reinkommen aus. Sichtbar, kein Geheimnis; fehlt sie, geht
-      // die Meldung ohne sie raus.
-      const alId = loadAlId();
-      const res = await fetch('/support', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: lines.join('\n'),
-          device_id: identity.deviceId,
-          version: appStateLabel(),
-          platform,
-          locale: i18n.language || 'de',
-          labels: ['triage', 'report', 'abuse', isMobile ? 'mobile' : 'desktop'],
-          ...(alId ? { al_id: alId } : {}),
-        }),
-      });
-      if (res.ok) {
-        // Die Meldung ist raus und hinterlässt hier nichts Sichtbares — darum
-        // weicht das Formular der Bestätigung, statt sich zu schließen und einen
-        // Toast hinterherzuschicken (0.1.56).
-        setReportSent(true);
-      } else if (res.status === 429) {
-        setReportError(t('chat.report.errRate'));
-      } else {
-        setReportError(t('chat.report.errSend'));
-      }
-    } catch {
-      setReportError(t('chat.report.errNetwork'));
-    }
-    setReportSending(false);
-  };
-
   /**
    * Lokales Aufräumen (UI + localStorage) — gemeinsam für „Nur lokal" und „Für
    * beide". Räumt 1:1 UND Gruppe, darum `isPersistableRoom`: `clearChatLocal`
@@ -2521,18 +2421,12 @@ export default function ChatScreen({
             onClick: () => { const next = !muted; setMuted(next); setChatMuted(chatId, next); },
           },
           {
-            id: "report",
-            label: isGroup ? t('chat.report.reportGroup') : t('chat.report.reportContact'),
-            icon: Flag,
-            onClick: () => openReportContact(),
-            separatorBefore: true,
-          },
-          {
             id: "clearHistory",
             label: t('chat.menu.clearHistory'),
             icon: Trash2,
             danger: true,
             onClick: () => setIsClearDialogOpen(true),
+            separatorBefore: true,
           },
           ...(!isGroup && !isBlocked(chatId)
             ? [{ id: "block", label: t('chat.menu.block'), icon: Ban, onClick: () => { blockContact(chatId); onBack(); } }]
@@ -2925,16 +2819,6 @@ export default function ChatScreen({
                 ...(msg.sender === 'me'
                   ? [{ id: 'edit', label: t('chat.actions.edit'), icon: Pencil, onClick: () => handleEdit(msg) }]
                   : []),
-                // 555b: fremde Nachricht melden — eigene Nachrichten meldet man nicht.
-                ...(msg.sender !== 'me'
-                  ? [{
-                      id: 'report',
-                      label: t('chat.report.reportMessage'),
-                      icon: Flag,
-                      warning: true,
-                      onClick: () => openReportMessage(msg),
-                    }]
-                  : []),
                 // Löschen flach statt seitlichem Untermenü — Flyouts werden auf
                 // schmalen Handy-Schirmen am Rand abgeschnitten (der Menü-Baustein
                 // 0.1.33 kennt darum gar keine seitlichen Untermenüs).
@@ -3254,82 +3138,6 @@ export default function ChatScreen({
           </div>
         </div>
       </CenteredAlertDialog>
-
-      {/* 555b: Melde-Dialog (Kontakt/Gruppe oder einzelne Nachricht). Geht an den
-          Aregoland-Support, kein Server-Verlauf. */}
-      <CenteredDialog
-        open={reportTarget !== null}
-        onClose={() => { if (!reportSending) { setReportTarget(null); setReportNote(""); } }}
-        size="md"
-        ariaLabel={t('chat.report.dialogTitle')}
-      >
-        <div className="flex flex-col gap-4">
-          <div className="flex items-start gap-3">
-            <div className="p-3 bg-warning-soft rounded-full text-warning shrink-0"><Flag size={22} aria-hidden="true" /></div>
-            <div className="min-w-0">
-              <DialogTitle className="text-lg font-semibold text-fg">{t('chat.report.dialogTitle')}</DialogTitle>
-              <DialogDescription className="text-sm text-fg-muted mt-1">{t('chat.report.dialogDesc')}</DialogDescription>
-            </div>
-          </div>
-
-          {reportTarget?.kind === 'message' && reportTarget.preview && (
-            <div className="bg-surface-2 border border-line rounded-lg px-3 py-2">
-              <div className="text-[10px] uppercase tracking-wider text-fg-muted mb-0.5">{t('chat.report.previewLabel')}</div>
-              <p className="text-sm text-fg line-clamp-3 break-words">{reportTarget.preview}</p>
-            </div>
-          )}
-
-          <TextField
-            form="multiline"
-            id="chat-report-note"
-            value={reportNote}
-            onChange={setReportNote}
-            label={t('chat.report.noteLabel')}
-            rows={3}
-            maxLength={1000}
-            placeholder={t('chat.report.notePlaceholder')}
-          />
-
-          {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung kommt nach dem
-              Senden — sonst bliebe sie beim Erscheinen stumm. */}
-          <LiveRegion tone="polite">
-            {reportSent && (
-              <NoticeBox tone="accent" icon={<Check size={16} aria-hidden="true" />}>
-                <p>{t('chat.report.sentToast')}</p>
-              </NoticeBox>
-            )}
-          </LiveRegion>
-
-          {reportSent ? (
-            <>
-              <Button block onClick={() => { setReportTarget(null); setReportNote(""); setReportSent(false); }}>
-                {t('common.close')}
-              </Button>
-            </>
-          ) : (
-            <>
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-              <Button variant="ghost" block className="border border-line sm:w-auto" disabled={reportSending} onClick={() => { setReportTarget(null); setReportNote(""); setReportError(null); }}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                block
-                className="sm:w-auto"
-                disabled={reportSending}
-                onClick={() => void submitReport()}
-                aria-describedby={reportError ? "chat-melden-absage" : undefined}
-              >
-                <Flag size={16} aria-hidden="true" />
-                {reportSending ? t('chat.report.sending') : t('chat.report.send')}
-              </Button>
-            </div>
-            {/* Immer gerendert, nur der Satz ist bedingt (0.1.64). */}
-            <InlineError id="chat-melden-absage">{reportError}</InlineError>
-            </>
-          )}
-        </div>
-      </CenteredDialog>
 
       {/* Kontakt-Detail Modal */}
       {showContactDetail && contactDetailData && (

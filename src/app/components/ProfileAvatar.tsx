@@ -1,9 +1,7 @@
 import { useState, useEffect, forwardRef } from "react";
 import type { ButtonHTMLAttributes } from "react";
-import { useTranslation } from "@/i18n/react";
 import { loadAlId } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
-import { useSupportUnread } from "@/app/hooks/use-support-unread";
 
 function loadAvatar(): { avatarBase64: string | null; initials: string } {
   try {
@@ -43,15 +41,7 @@ interface ProfileAvatarProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
   function ProfileAvatar({ size = 44, className, ...rest }, ref) {
-    const { t } = useTranslation();
     const [avatar, setAvatar] = useState(loadAvatar);
-    // 625j: Ungelesene Support-Antwort? Der Punkt am Avatar blubbert den Hinweis bis
-    // zum Profil hoch (Einstieg „Mein Konto"), damit man eine Antwort sofort sieht,
-    // ohne erst nach Mein Konto → Hilfe → Meine Anliegen zu navigieren.
-    // 642g: gemeinsamer Hook — dieselbe ungelesen-Quelle für Avatar, Konto-Menü
-    // („Hilfe") und Hilfe-Screen („Meine Anliegen"), damit die Punkt-Spur überall
-    // synchron an-/ausgeht.
-    const supportUnread = useSupportUnread();
 
     useEffect(() => {
       const refresh = () => setAvatar(loadAvatar());
@@ -71,12 +61,11 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
       <button
         ref={ref}
         type="button"
-        className={`relative rounded-full border-2 border-transparent hover:border-accent transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent bg-icon-blue-solid text-white flex items-center justify-center shrink-0 ${className ?? ""}`}
+        className={`rounded-full border-2 border-transparent hover:border-accent transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent bg-icon-blue-solid text-white flex items-center justify-center shrink-0 ${className ?? ""}`}
         style={{ width: size, height: size }}
         {...rest}
       >
-        {/* Avatar-Inhalt rund beschneiden — Beschnitt liegt auf diesem inneren
-            Element, damit der Support-Punkt unten NICHT mit weggeschnitten wird. */}
+        {/* Avatar-Inhalt rund beschneiden. */}
         <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
           {avatar.avatarBase64 ? (
             <img src={avatar.avatarBase64} alt="" className="w-full h-full object-cover" />
@@ -84,15 +73,6 @@ const ProfileAvatar = forwardRef<HTMLButtonElement, ProfileAvatarProps>(
             <span className="text-sm font-bold text-fg select-none" aria-hidden="true">{avatar.initials}</span>
           )}
         </span>
-        {supportUnread && (
-          <span
-            // EAA: 3:1-Kontrast gegen den Avatar (heller roter Punkt) und gegen den
-            // dunklen Kopf (Ring) — als Bild mit Namen für Screenreader gemeldet.
-            className="absolute -top-0.5 -end-0.5 w-3 h-3 rounded-full bg-danger ring-2 ring-line"
-            role="img"
-            aria-label={t("help.supportUnreadBadge")}
-          />
-        )}
       </button>
     );
   },

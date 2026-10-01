@@ -143,15 +143,6 @@ async function languageState(page: Page) {
   });
 }
 
-async function languageLines(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
-    const { getSettingsInfo } = await import('/src/app/lib/diagnostics.ts');
-    return getSettingsInfo()
-      .filter((r: { label: string }) => r.label.startsWith('Sprache'))
-      .map((r: { label: string; value: string }) => `${r.label}=${r.value}`);
-  });
-}
-
 test('Cold start with the choice on the shelf — the app still runs on German', async ({ page }) => {
   const hold = await holdBootLikeTheShell(page);
   await choiceLiesOnTheShelf(page, 'de');
@@ -188,97 +179,4 @@ test('Cold start with the choice on the shelf — the app still runs on German',
   expect(screen).not.toContain('Welcome title');
   expect(screen).not.toContain('Dev phase');
   expect(screen).not.toContain('Consent read link');
-});
-
-test('The diagnostics say what the app is really running on', async ({ page }) => {
-  // In Support #135 the attached report read „Sprache: de — Deutsch" while the
-  // app was running on the first-start vocabulary: the line reported the CHOICE
-  // and thereby hid the very state it was about.
-  await page.goto('/');
-  await page.waitForSelector('button', { state: 'visible' });
-
-  // Running on the chosen language: nothing to put beside it.
-  expect(await languageLines(page)).toEqual(['Sprache=de — Deutsch']);
-
-  // Drifted apart: it stands there.
-  await page.evaluate(async () => {
-    await (await import('/src/i18n/i18n.ts')).default.changeLanguage('boot');
-  });
-  const apart = await languageLines(page);
-  expect(apart[0]).toBe('Sprache=de — Deutsch');
-  expect(apart[1]).toBe('Sprache läuft auf=Erst-Start-Wortschatz (Wahl nicht angewendet)');
-});
-
-test('The diagnostics also catch the state where the code matches but the file is missing', async ({ page }) => {
-  // 2079i: the second reachable state. The choice IS in the store, the start
-  // binds it, and the language file then fails to load — `i18n.language` stands
-  // on „de" while every text comes out of the first-start vocabulary. Read off
-  // the language CODE alone the two sides agree, and the drift line above stays
-  // silent: the next such report would hide the state exactly as #135 did.
-  await page.route('**/locales/**', (route) => route.abort());
-  await page.goto('/');
-  await page.waitForSelector('button', { state: 'visible' });
-
-  const state = await languageState(page);
-  // The state really is the reported one, and it really does say „de".
-  expect(state.runningOn).toBe('de');
-  expect(state.fileMissing).toBe(true);
-  expect(state.retry).toBe('Retry');
-
-  // So the dump must not claim the app is running on German.
-  expect(await languageLines(page)).toEqual([
-    'Sprache=de — Deutsch',
-    'Sprache läuft auf=Erst-Start-Wortschatz (Sprachdatei nicht geladen)',
-  ]);
-});
-
-test('The diagnostics say whether the key store refused anything', async ({ page }) => {
-  // 2079l: the whole shelf explanation rests on the key store having refused
-  // writes, and nothing reported that. The storage line beside this one comes
-  // from `navigator.storage.estimate()`, which does not count the key store at
-  // all — so the dump in #135 could neither confirm nor refute our own premise.
-  const storageRow = async () =>
-    page.evaluate(async () => {
-      const { getSettingsInfo } = await import('/src/app/lib/diagnostics.ts');
-      return getSettingsInfo().find((r: { label: string }) => r.label === 'Schlüssel-Speicher')?.value ?? null;
-    });
-
-  await page.goto('/');
-  await page.waitForSelector('button', { state: 'visible' });
-
-  // Nothing refused — and the line says so, instead of being absent. A row that
-  // only appears in the bad case cannot be told from one that was never built.
-  expect(await storageRow()).toBe('nichts abgelehnt');
-
-  // Now let the store refuse, and write through the door. The row is read in
-  // the SAME step, while the refusal still stands: the moment the store takes
-  // something again, `placeLocal` drains the shelf and clears the marker — that
-  // is the line working correctly, and it would leave nothing here to measure.
-  const { placement, row } = await page.evaluate(async () => {
-    const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key === 'aregoland_probe_2079l') {
-        throw new DOMException('quota', 'QuotaExceededError');
-      }
-      return original.call(this, key, value);
-    };
-    try {
-      const ls = await import('/src/app/lib/local-store.ts');
-      const { getSettingsInfo } = await import('/src/app/lib/diagnostics.ts');
-      const key = ls.localKey('aregoland_probe_2079l', {
-        stays: 'marker',
-        why: 'Prüflauf 2079l — misst, dass eine Ablehnung in der Auskunft steht.',
-      });
-      const placement = ls.placeLocal(key, 'x');
-      const row = getSettingsInfo().find((r: { label: string }) => r.label === 'Schlüssel-Speicher')?.value ?? null;
-      return { placement, row };
-    } finally {
-      Storage.prototype.setItem = original;
-    }
-  });
-
-  // The refusal really happened and the shelf caught it — otherwise the row
-  // below would be measuring nothing.
-  expect(placement).toBe('shelved');
-  expect(row).toBe('1 Ablehnung seit dem Start · 1 auf dem Nachhol-Brett · gerade voll');
 });

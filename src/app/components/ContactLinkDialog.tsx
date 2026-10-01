@@ -17,11 +17,6 @@ interface ContactLinkDialogProps {
   onClose: () => void;
   /** Wird nach erfolgreichem Hinzufügen gerufen (Kontaktliste auffrischen). */
   onAdded: (displayName: string) => void;
-  /**
-   * 1563: Weg in den Support für ein Konto ohne Nachweis (`VerifyWallNotice`).
-   * Ohne ihn steht an der Mauer nur ein Satz und kein Ausgang (**P14**).
-   */
-  onOpenHelp?: () => void;
 }
 
 /**
@@ -76,7 +71,7 @@ function initial(name: string): string {
  * („Scanne den QR-Code der anderen Person"). Kein stummes Nein und keine
  * Altersangabe — der Wächter `tests/fsk-no-age-hints.smoke.mjs` hält beides.
  */
-export function ContactLinkDialog({ payload, onClose, onAdded, onOpenHelp }: ContactLinkDialogProps) {
+export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDialogProps) {
   const { t } = useTranslation();
   const [added, setAdded] = useState(false);
   const [error, setError] = useState('');
@@ -88,7 +83,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded, onOpenHelp }: Con
     // gesperrte Schaltfläche ist Höflichkeit, kein Schutz (Katalog-Regel 2).
     const grund = linkBlock();
     if (grund === 'child') { setError(t('childLock.addContactBlocked')); return; }
-    if (grund === 'wall') { setError(t('verifyWall.socialBlockedHint')); return; }
+    if (grund === 'wall') { setError(t('verifyWall.socialBlocked')); return; }
     if (grund === 'inPerson') { setError(t('addContact.qrOnlyHint')); return; }
     if (Date.now() > payload.exp) { setError(t('addContact.codeExpired')); return; }
     if (isNonceUsed(payload.n)) { setError(t('addContact.codeUsed')); return; }
@@ -160,11 +155,9 @@ export function ContactLinkDialog({ payload, onClose, onAdded, onOpenHelp }: Con
                 </div>
               )}
               {/* 1563: dieselbe Box wie an der Mauer in „Kontakt hinzufügen"
-                  (1056n) — ein Satz, die eigene Kennung, ein Knopf in den
-                  Support. Sie rendert sich selbst weg, sobald eine Stufe da ist. */}
-              {block === 'wall' && (
-                <VerifyWallNotice onOpenHelp={onOpenHelp ? () => { close(); onOpenHelp(); } : undefined} />
-              )}
+                  (1056n) — ein Satz und die eigene Kennung. Sie rendert sich
+                  selbst weg, sobald eine Stufe da ist. */}
+              {block === 'wall' && <VerifyWallNotice />}
               {/* 1563: wortgleich zur Stelle in `AddContactScreen` (441k) — sie
                   beschreibt, was DA ist, und nennt keine Altersgrenze. */}
               {block === 'inPerson' && (

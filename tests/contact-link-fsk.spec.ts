@@ -51,7 +51,6 @@ import { test, expect, type Page } from '@playwright/test';
  *     die Oberflaeche unveraendert           → 3 rot: genau die drei Handler-Halte
  *   • nur die Sperre in der Oberflaeche raus,
  *     der Griff unveraendert                 → 4 rot: die vier Schirm-Halte
- *   • `VerifyWallNotice` ohne `onOpenHelp`   → 1 rot: der Ausgang in den Support
  *   • REINE UMBENENNUNG (linkBlock/LinkBlock/
  *     block/grund durchgehend)               → 0 rot, 9 von 9 GRUEN — der Lauf
  *                                              haengt an der Zusicherung, nicht
@@ -150,9 +149,8 @@ test.describe('Kontakt-Teilen-Link — dieselben Schranken wie jeder Kontakt-Weg
     const payload = await fremdesPayload(page);
     await oeffneLink(page, payload, FSK_FRISCH, false);
 
-    // Der Grund steht da und nennt den Ausgang (P14) — nicht bloß ein toter Knopf.
+    // Der Grund steht da (P14) — nicht bloß ein toter Knopf.
     await expect(page.getByText('müssen wir einmal dein Alter prüfen').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Uns schreiben' })).toBeVisible();
 
     const knopf = page.getByRole('button', { name: 'Kontakt hinzufügen' });
     await expect(knopf).toBeDisabled();

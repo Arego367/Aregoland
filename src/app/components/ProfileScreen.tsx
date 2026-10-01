@@ -3,7 +3,6 @@ import { Camera, Copy, Check, Phone, Mail, MapPin, Link as LinkIcon, AlertTriang
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation, Trans } from "@/i18n/react";
 import { loadIdentity, isChildAccount, loadAlId, saveAlId, changeAlIdOnServer, buildWhoamiUrl, wishAlIdOnServer, checkAlIdAvailable, AL_ID_WISH_MIN_LEN, redeemAlIdVoucherOnServer, type AlIdAvailability, type AlIdWishReason, type AlIdVoucherReason, type AlIdVoucherMuster, IDENTITY_STORAGE_KEY } from "@/app/auth/identity";
-import { appendSupportDraft } from "@/app/lib/supportTickets";
 import { SELF_DETERMINATION_FSK } from "@/app/lib/child-lock";
 import { isDeviceId } from "@/app/auth/crypto";
 import Button from "./Button";
@@ -268,18 +267,13 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
   // nach (Server vergibt sie lazy) — bis dahin Platzhalter statt Geräte-ID.
   const uniqueId = alId ?? "";
   const [copied, setCopied] = useState(false);
-  // ── 997b: AL-ID wechseln und melden ────────────────────────────────────────
+  // ── 997b: AL-ID wechseln ───────────────────────────────────────────────────
   const [showIdChange, setShowIdChange] = useState(false);
   const [idChanging, setIdChanging] = useState(false);
   // Absage der AL-ID-Wege (wechseln, aussuchen, Gutschein), soweit sie NICHT am
   // getippten Text liegt — die Text-Absagen stehen weiter am Feld. Diese hier
   // steht unter der Knopf-Reihe und bleibt bis zum nächsten Versuch (0.1.56).
   const [idActionError, setIdActionError] = useState<string | null>(null);
-  const [showIdReport, setShowIdReport] = useState(false);
-  const [reportId, setReportId] = useState("");
-  const [reportLang, setReportLang] = useState("");
-  const [reportMeaning, setReportMeaning] = useState("");
-  const [reportError, setReportError] = useState<string | null>(null);
   // ── 1001: AL-ID aussuchen (erst ab FSK 18) ─────────────────────────────────
   const [showIdWish, setShowIdWish] = useState(false);
   const [wishInput, setWishInput] = useState("");
@@ -708,38 +702,6 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     && voucherDeniedNow.reason !== 'rate_limit'
     && voucherDeniedNow.reason !== 'wish_required';
 
-  const openIdReport = () => {
-    // Die eigene ID ist der häufigste Fall und steht darum schon drin — sie lässt
-    // sich überschreiben, um eine fremde zu melden.
-    setReportId(alId ?? "");
-    setReportLang("");
-    setReportMeaning("");
-    setReportError(null);
-    setShowIdReport(true);
-  };
-
-  /**
-   * 997b: Die Meldung läuft über den bestehenden Support-Weg (2.3.1), damit ein
-   * Mensch entscheidet — sie ändert von selbst NICHTS. Abgeschickt wird hier
-   * nichts: der fertige Text landet als Entwurf im Support-Chat, der Nutzer sieht
-   * ihn, kann ergänzen und drückt selbst auf Senden.
-   */
-  const handleIdReport = () => {
-    const id = reportId.trim();
-    const lang = reportLang.trim();
-    const meaning = reportMeaning.trim();
-    if (!id || !lang || !meaning) {
-      setReportError(t('profile.idReportMissing'));
-      return;
-    }
-    appendSupportDraft(t('profile.idReportText', { id, lang, meaning }));
-    setShowIdReport(false);
-    onOpenHelp?.();
-    // Erst wechselt App.tsx auf die Hilfe, dann wählt der Deep-Link den
-    // Support-Chat — gleiche Reihenfolge wie bei Notfall/Anliegen.
-    setTimeout(() => window.dispatchEvent(new CustomEvent("aregoland-open-support")), 100);
-  };
-
   const handleSave = () => {
     const clean: ProfileData = {
       firstName: profile.firstName ?? "",
@@ -934,10 +896,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               {t(fskLevel >= 18 ? 'profile.idUniqueAdult' : 'profile.idUnique')}
             </p>
             {/*
-              997b: Wechseln und Melden. Beides sind Neben-Aktionen an der Anzeige,
-              also die leisen Stufen (0.1.7) — „wechseln" weich im Warn-Ton, weil
-              die alte ID danach tot ist, „melden" als reine Neben-Aktion.
-              Gewechselt werden kann nur, wenn schon eine ID da ist.
+              997b: Wechseln ist eine Neben-Aktion an der Anzeige, also eine der
+              leisen Stufen (0.1.7) — weich im Warn-Ton, weil die alte ID danach
+              tot ist. Gewechselt werden kann nur, wenn schon eine ID da ist.
             */}
           </div>
 
@@ -951,18 +912,15 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
             neutralen Flaechen (0.1.2), nicht ueber einer zweiten Toenung.
             Gemessen: 3,94 : 1 bei 14 px statt der noetigen 4,5 (R5).
             Hier unten liegt neutraler Grund, und die Zusage haelt wieder —
-            fuer alle vier Knoepfe und fuer jeden, der spaeter dazukommt.
+            fuer alle Knoepfe und fuer jeden, der spaeter dazukommt.
             Gefunden vom Ansichts-Modus des UI-Standard-Pruefers.
           */}
           <div className="w-full flex flex-wrap items-center justify-center gap-2 mb-4">
               {/*
                 1057d: „Wechseln" gibt es ab FSK 12 — darunter erscheint der Knopf
                 gar nicht (Katalog `Rules/FSK-Levels.md`). Kein Hinweis, kein
-                grauer Knopf. Wer eine unglückliche Nummer trägt und die Stufe
-                nicht hat, geht über „AL-ID melden" — das trägt NIE eine Stufe,
-                denn wer melden will, ist gerade in Not. Entschieden wird die
-                Grenze am Server (`account:al-id-change`), das hier ist nur der
-                Spiegel.
+                grauer Knopf. Entschieden wird die Grenze am Server
+                (`account:al-id-change`), das hier ist nur der Spiegel.
               */}
               {hasFskFor('account:al-id-change') && (
                 <Button
@@ -978,7 +936,7 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               {/*
                 1001: „Aussuchen" gibt es erst ab FSK 18 — darunter erscheint der
                 Knopf gar nicht. Bewusst OHNE Hinweis „ab 18 möglich": das weckt
-                bei Kindern nur Begehrlichkeiten. Melden (oben) bleibt für alle.
+                bei Kindern nur Begehrlichkeiten.
                 Die Sichtbarkeit ist reine Höflichkeit; entschieden wird die
                 Altersgrenze am Server, aus user_auth.
               */}
@@ -999,16 +957,9 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                 size="sm"
                 onClick={openIdVoucher}
                 disabled={!uniqueId || voucherBusy}
-              >
-                {t('profile.idVoucher')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={openIdReport}
                 aria-describedby={idActionError ? "al-id-absage" : undefined}
               >
-                {t('profile.idReport')}
+                {t('profile.idVoucher')}
               </Button>
           </div>
           {/* Die Absage zu den AL-ID-Wegen — unter der Reihe, aus der sie kam,
@@ -1227,61 +1178,6 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
               >
                 {t(voucherMuster ? 'profile.idVoucherWishSubmit' : 'profile.idVoucherSubmit')}
               </Button>
-            </div>
-          </BottomSheet>
-
-          {/* 997b: Melde-Formular. Geht an den Support, nicht an eine Automatik. */}
-          <BottomSheet
-            open={showIdReport}
-            onClose={() => setShowIdReport(false)}
-            ariaLabel={t('profile.idReportTitle')}
-          >
-            <div className="flex items-center justify-between px-5 py-3">
-              <DialogTitle className="font-bold text-lg text-fg">{t('profile.idReportTitle')}</DialogTitle>
-              <DialogClose asChild>
-                <Button variant="ghost" size="icon" aria-label={t('common.close')}>
-                  <X size={20} aria-hidden="true" />
-                </Button>
-              </DialogClose>
-            </div>
-            <div className="px-5 pb-6 space-y-4">
-              <NoticeBox tone="info" icon={<AlertCircle size={14} />}>
-                {t('profile.idReportIntro')}
-              </NoticeBox>
-              <TextField
-                value={reportId}
-                onChange={(v) => { setReportId(v); setReportError(null); }}
-                label={t('profile.idReportWhich')}
-                hint={t('profile.idReportWhichHint')}
-                charwise
-                autoCapitalize="characters"
-                autoCorrect="off"
-              />
-              <TextField
-                value={reportLang}
-                onChange={(v) => { setReportLang(v); setReportError(null); }}
-                label={t('profile.idReportLanguage')}
-                placeholder={t('profile.idReportLanguagePlaceholder')}
-              />
-              <TextField
-                form="multiline"
-                rows={3}
-                value={reportMeaning}
-                onChange={(v) => { setReportMeaning(v); setReportError(null); }}
-                label={t('profile.idReportMeaning')}
-                hint={t('profile.idReportMeaningHint')}
-              />
-              {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
-                  Absenden — sonst bliebe sie beim Erscheinen stumm. */}
-              <LiveRegion tone="assertive">
-                {reportError && (
-                  <p className="flex items-start gap-2 text-sm text-danger">
-                    <AlertTriangle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-                    {reportError}
-                  </p>
-                )}
-              </LiveRegion>
-              <Button block onClick={handleIdReport}>{t('profile.idReportSubmit')}</Button>
             </div>
           </BottomSheet>
 

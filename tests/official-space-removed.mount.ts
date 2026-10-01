@@ -105,7 +105,7 @@ export async function mountOfficialRemoved(opts: MountOptions): Promise<void> {
   const headerProps = { onBack: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop };
   const screens: Record<MountOptions['screen'], () => React.ReactElement> = {
     spaces: () => React.createElement(SpacesScreen, { ...headerProps, onOpenHelp: noop }),
-    help: () => React.createElement(HelpScreen, { ...headerProps, identity: null, onOpenSettings: noop }),
+    help: () => React.createElement(HelpScreen, { ...headerProps, onOpenSettings: noop }),
   };
 
   createRoot(host).render(screens[opts.screen]());

@@ -2209,11 +2209,9 @@ export type UrlSlugReason = 'invalid_format' | 'reserved' | 'taken' | 'blocked';
 export interface SpaceUrlRequest {
   id: number;
   slug_wish: string;
-  forgejo_issue_number: number | null;
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
   updated_at: string;
-  html_url: string | null;
   // Aufgabe 1178b: Reject-Grund (vom Admin-Reject-Body) — wird im Settings-Tab
   // als Sub-Hinweis unter „Antrag abgelehnt" angezeigt.
   rejection_reason?: string | null;
@@ -2264,7 +2262,7 @@ export async function fetchSpaceUrlRequest(spaceId: string): Promise<SpaceUrlReq
 }
 
 /**
- * Reicht einen URL-Antrag ein. Server legt parallel ein Forgejo-Issue an.
+ * Reicht einen URL-Antrag ein.
  *
  * 1422: Der Antrag ist gründer-signiert — wie der Schutz-Antrag seit 1206.
  * `gruender_id` war bis dahin eine blanke Behauptung, und `GET /spaces` gibt
@@ -2284,7 +2282,7 @@ export async function submitSpaceUrlRequest(data: {
   anmerkung?: string;
   version?: string;
   platform?: string;
-}, auth: SpaceOwnerAuth): Promise<{ ok: true; request_id: number; issue_number: number | null; html_url: string | null } | { ok: false; error: string; reason?: UrlSlugReason }> {
+}, auth: SpaceOwnerAuth): Promise<{ ok: true; request_id: number } | { ok: false; error: string; reason?: UrlSlugReason }> {
   try {
     const timestamp = Date.now();
     const canonical = `space-url-request|${data.space_id}|${data.gruender_id}|${timestamp}`;
@@ -2298,7 +2296,7 @@ export async function submitSpaceUrlRequest(data: {
     if (!res.ok) {
       return { ok: false, error: json.error || `http_${res.status}`, reason: json.reason };
     }
-    return { ok: true, request_id: json.request_id, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
+    return { ok: true, request_id: json.request_id };
   } catch (e: any) {
     return { ok: false, error: 'network_error' };
   }
@@ -2311,7 +2309,7 @@ export async function submitSpaceUrlRequest(data: {
  * Bewusst freizügig — Umlaute und Apostroph sind in echten Adressen normal
  * (`info@münchen.de`, `o'neill@…`), und ob eine Adresse ernst gemeint ist,
  * kann niemand am Text sehen. Diese Prüfung steht bewusst so auch im
- * Signaling-Server (`/space-protection-request`): laufen die beiden
+ * Signaling-Server (`/space-founder-transfer-request`): laufen die beiden
  * auseinander, sperrt die eine Seite, was die andere durchlässt — und der
  * Gründer bekommt eine Absage, die er sich nicht erklären kann (1103p).
  */
@@ -2320,23 +2318,10 @@ export function isEmailShaped(value: string): boolean {
 }
 
 /**
- * Reicht einen Schutz-Schalter-Antrag ein (6.49). Der Server legt das
- * Forgejo-Issue an — nicht die App: nur der Server hat das Bot-Token. Vorher
- * versuchte der Browser das selbst, mit einem Token, das es nie gab; dabei ist
- * nie ein Antrag entstanden (1103a).
- *
- * 1206: Der Antrag ist gründer-signiert. `gruender_id` war bis dahin eine
- * blanke Behauptung, und seit 1156 weist der Endpunkt einen Zielwert ab, den
- * die Gründungs-Stufe des Hauses nicht hergibt — wer eine Haus-ID kannte,
- * konnte daraus das Alter des Gründers ablesen (**R4**). Signiert wird mit der
- * EIGENEN Identität; sie ist die einzige, die wir beweisen können, und der
- * Server hält sie gegen den Gründer, den er zum Haus kennt.
- */
-/**
  * 1714 — Der Gründer stellt die FSK-Stufen seines Hauses selbst ein.
  *
  * Löst den Antrags-Weg für die Stufe ab (Aras, 1714q: „das der Haus selber
- * entscheiden kann, ohne den Weg zu mir"). Der Antrag bleibt für das Modul-Aus.
+ * entscheiden kann, ohne den Weg zu mir").
  *
  * **Die Menge steht MIT in der unterschriebenen Zeile** — kanonisch, also
  * aufsteigend und doppelfrei, damit beide Seiten dieselbe Zeichenkette bilden.
@@ -2372,44 +2357,6 @@ export async function setSpaceFskLevels(
     return { ok: true, fsk_stufen: normalizeFskLevels(json.fsk_stufen) ?? menge };
   } catch {
     return { ok: false, error: 'offline' };
-  }
-}
-
-export async function submitSpaceProtectionRequest(data: {
-  space_id: string;
-  gruender_id: string;
-  field: 'fsk' | 'featureFsk';
-  target_value: string;
-  institution: string;
-  email: string;
-  justification: string;
-  space_name?: string;
-  website?: string;
-  al_id?: string;
-  version?: string;
-  platform?: string;
-}, auth: SpaceOwnerAuth): Promise<{ ok: true; issue_number: number | null; html_url: string | null } | { ok: false; error: string; fields?: string[] }> {
-  try {
-    const timestamp = Date.now();
-    const canonical = `space-protection-request|${data.space_id}|${data.gruender_id}|${timestamp}`;
-    const signature = await signData(auth.signingKey, canonical);
-    const res = await fetch(`${BASE}/space-protection-request`, {
-      method: 'POST',
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ ...data, signature, timestamp, gruender_public_key_jwk: auth.publicKeyJwk }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      // 1103p: Grund UND betroffenes Feld durchreichen — die App soll sagen
-      // können, woran es lag, statt nur „hat nicht geklappt".
-      const fields: string[] = Array.isArray(json.fields)
-        ? json.fields
-        : typeof json.field === 'string' ? [json.field] : [];
-      return { ok: false, error: json.error || `http_${res.status}`, fields };
-    }
-    return { ok: true, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
-  } catch {
-    return { ok: false, error: 'network_error' };
   }
 }
 
@@ -2527,11 +2474,10 @@ export interface FounderTransferRequest {
    * Nur für den Abgebenden: die Kennung des künftigen Gründers. Daraus rechnet
    * seine App „beantragt für <Name>" aus der EIGENEN Mitglieder-Liste aus — den
    * Namen legt der Server dafür nicht ab (**R6**). Name, Institution,
-   * Rückfrage-Adresse und Begründung stehen im Forgejo-Issue und nur dort; da
-   * liegt der Fall, und da liest ein Mensch.
+   * Rückfrage-Adresse und Begründung liegen am Antrag auf dem Server und gehen
+   * nicht an die App zurück; da liegt der Fall, und da liest ein Mensch.
    */
   neuer_gruender_id?: string;
-  forgejo_issue_number?: number | null;
   /**
    * Nur für den künftigen Gründer und nur bei `approved`: die vom abgebenden
    * Gründer unterschriebene P2P-Übergabe. Ohne sie verwerfen die Mitglieder den
@@ -2584,7 +2530,7 @@ export async function submitFounderTransferRequest(data: {
   version?: string;
   platform?: string;
 }, auth: SpaceOwnerAuth): Promise<
-  | { ok: true; request_id: number; issue_number: number | null; html_url: string | null }
+  | { ok: true; request_id: number }
   | { ok: false; error: string; fields?: string[]; field?: string }
 > {
   try {
@@ -2599,7 +2545,7 @@ export async function submitFounderTransferRequest(data: {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) return { ok: false, error: json.error || `http_${res.status}`, fields: json.fields, field: json.field };
-    return { ok: true, request_id: json.request_id, issue_number: json.issue_number ?? null, html_url: json.html_url ?? null };
+    return { ok: true, request_id: json.request_id };
   } catch {
     return { ok: false, error: 'network_error' };
   }

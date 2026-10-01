@@ -34,7 +34,7 @@ import EmergencyContactCard from "./EmergencyContactCard";
  * ── Was hier bewusst NICHT steht ─────────────────────────────────────────────
  *  • Kein Konto-Menü im Kopf (kein `AppHeader`): aus einer Sperre heraus ist
  *    ausschließlich die Liste erreichbar, kein Profil, kein QR-Code, keine
- *    Einstellungen, kein Support-Chat.
+ *    Einstellungen, keine Hilfe.
  *  • Kein `lazy()`: die Liste gehört fest ins Haupt-Bundle. Die Geräte-Sperre
  *    hält `fetch` und `WebSocket` zu, das Offline-Gate steht per Definition ohne
  *    Verbindung — ein nachzuladendes Stück wäre dort ein Fehlschlag statt einer

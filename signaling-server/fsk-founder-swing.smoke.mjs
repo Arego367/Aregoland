@@ -14,13 +14,10 @@
 //      wird auf 18 angehoben.
 //   3. Das Lebenszeichen ist für BEIDE tot (410 approval_revoked) — der neue
 //      Gründer bekommt den echten Grund, nicht „du bist nicht der Gründer".
-//   4. Was in der Meldung an uns steht (1179): KEINE Geräte-ID — weder die des
-//      alten noch die des neuen Gründers —, dafür die AL-H-ID des Hauses und
-//      weiter die Haus-ID (`MANUAL_FSK_APPROVALS` nimmt sie). Dafür läuft ein
-//      GEFÄLSCHTES Forgejo mit: der Server legt sein Issue wirklich an, und wir
-//      lesen mit, was er sendet. Ohne diesen Punkt könnten die Gründer-Zeilen
-//      still zurückkommen, und auffallen würde es erst an einem angelegten
-//      Issue.
+//   4. Es geht KEINE Meldung mehr nach Forgejo (2648af: der Support-Weg ist
+//      weg, bis 2648af stand hier, was im Issue steht). Dafür läuft weiter ein
+//      GEFÄLSCHTES Forgejo mit: käme die Meldung still zurück, landete sie
+//      hier und nicht im echten Repo.
 //   5. DIE FALLE: `MANUAL_FSK_APPROVALS` ist die Quelle, die DB-Zeile nur der
 //      Abgleich. Ein Neustart mit unveränderter Hand-Liste darf die Freigabe
 //      NICHT wiederbeleben (`reconcileFskApprovals` fasst bestehende Zeilen
@@ -75,16 +72,6 @@ const forgejo = createServer((req, res) => {
   });
 });
 await new Promise((r) => forgejo.listen(Number(FORGEJO_PORT), '127.0.0.1', r));
-
-/** Die Meldung geht fire-and-forget raus (der Widerruf wartet nicht auf sie). */
-async function warteAufIssue(timeoutMs = 5000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (gesendeteIssues.length) return gesendeteIssues.at(-1);
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error('kein Issue beim gefälschten Forgejo angekommen');
-}
 
 let checksOk = 0;
 let checksFail = 0;
@@ -316,7 +303,6 @@ async function startServer(approvals) {
       // 1179: Die Widerruf-Meldung fährt nur mit Token los; ohne beides bliebe
       // Punkt 4 blind.
       FORGEJO_BASE: `http://127.0.0.1:${FORGEJO_PORT}`,
-      FORGEJO_SUPPORT_BOT_TOKEN: 'smoke-token',
       // 1617 Schritt E: Der Gründer-Wechsel läuft seither über den
       // Übertragungs-Antrag, und dessen Freigabe hängt am Admin-Token.
       AREGOLAND_ADMIN_TOKEN: ADMIN_TOKEN,
@@ -489,52 +475,14 @@ async function run() {
       assertEq(json.error, 'approval_revoked', 'error');
     });
 
-    // ── 4) Die Meldung an uns: Kennung statt Geräte-ID (1179) ─────────────────
+    // ── 4) Keine Meldung mehr an Forgejo (2648af) ─────────────────────────────
     //
-    // Aras 1136f: „Es reicht AL-H-ID und das im Hintergrund AL-ID vorerst."
-    // Die Meldung bittet um eine Arbeit am HAUS (Eintrag aus der Hand-Liste
-    // nehmen) — wer die beiden Menschen sind, sagen zwei Geräte-IDs ohnehin
-    // nicht, und dass gewechselt wurde, steht im ersten Satz.
-
-    const meldung = await warteAufIssue().catch(() => null);
-    const meldungText = meldung ? `${meldung.title || ''}\n${meldung.body || ''}` : '';
-
-    await check('Meldung: sie geht überhaupt raus', async () => {
-      assertTrue(!!meldung, 'Issue beim gefälschten Forgejo angekommen');
-      assertTrue(meldungText.includes('FSK-Freigabe erloschen'), 'Betreff der Meldung');
-    });
-
-    await check('Meldung: keine Geräte-ID des alten Gründers', async () => {
-      assertTrue(!meldungText.includes(founder.deviceId), `${founder.deviceId} steht nirgends`);
-    });
-
-    await check('Meldung: keine Geräte-ID des neuen Gründers', async () => {
-      assertTrue(!meldungText.includes(heir.deviceId), `${heir.deviceId} steht nirgends`);
-    });
-
-    await check('Meldung: AL-H-ID des Hauses steht als eigene Tabellenzeile drin', async () => {
-      assertTrue(meldungText.includes(`| **AL-H-ID des Hauses** | \`${hausAlId}\` |`),
-        `Zeile mit ${hausAlId} fehlt`);
-    });
-
-    await check('Meldung: Haus-ID bleibt sichtbar (die Hand-Liste nimmt sie)', async () => {
-      assertTrue(meldungText.includes(`| **Haus-ID** | \`${SPACE_ID}\` |`), 'Haus-ID-Zeile');
-      assertTrue(meldungText.includes(`'${SPACE_ID}'`), 'Eintrag-Zeile für MANUAL_FSK_APPROVALS');
-    });
-
-    // 1140: Die Freigabe ist eine MENGE. Die Hand-Liste bekam hier die blanke
-    // `12` — das heißt „12 und alles darüber", also {12,16,18}, und genau so
-    // muss es dastehen: wer den Eintrag später wieder setzt, schreibt von hier
-    // ab.
-    await check('Meldung: die widerrufene Stufen-Menge steht ganz drin', async () => {
-      assertTrue(meldungText.includes('| **Freigegeben war** | FSK 12, 16, 18 |'),
-        `Stufen-Zeile fehlt — gesendet wurde:\n${meldungText}`);
-    });
-
-    // Kein AL-ID-Marker: die Meldung läuft in der KZ zur Sichtung bei Aras ein,
-    // sie gehört keinem Nutzer-Profil. Ein Marker wäre eine eigene Entscheidung.
-    await check('Meldung: kein AL-ID-Marker im Footer (Routing unverändert)', async () => {
-      assertTrue(!meldungText.includes('al-id:'), 'kein <!-- al-id:… -->');
+    // Der Widerruf ist geschehen (Punkt 2/3). Bis 2648af ging dazu ein Issue ins
+    // Support-Repo; der Weg ist weg, die Warnzeile im Server-Log bleibt. Eine
+    // Sekunde reicht: die Meldung lief fire-and-forget im selben Takt.
+    await new Promise((r) => setTimeout(r, 1000));
+    await check('Keine Meldung: beim gefälschten Forgejo kommt kein Issue an', async () => {
+      assertEq(gesendeteIssues.length, 0, 'Issues');
     });
 
     // ── 5) Die Falle: Neustart darf die Freigabe nicht wiederbeleben ──────────

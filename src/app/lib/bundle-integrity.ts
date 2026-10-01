@@ -32,7 +32,7 @@ const HEADER_NAME = "X-Aregoland-Bundle-Commit";
  *      unbekannte Bundles loggen kann.
  *   2. **Backend-Rewrite im eingebetteten Modus** (799, Weg A): läuft die App
  *      als lokales Bundle (Origin `tauri.localhost`), zeigt jeder same-origin-
- *      Pfad (`fetch('/version')`, `/support`, `/identity/…` …) ins leere lokale
+ *      Pfad (`fetch('/version')`, `/identity/…` …) ins leere lokale
  *      Bundle. Hier werden ALLE same-origin-Backend-Aufrufe an EINER Stelle auf
  *      die absolute Backend-Adresse umgebogen (`rewriteForBackend`) — die ~145
  *      HTTP-Aufrufstellen bleiben unangetastet. Im Web/Dev ist der Rewrite ein

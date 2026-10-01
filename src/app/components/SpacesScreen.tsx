@@ -73,7 +73,7 @@ import WorldTab from "./spaces/WorldTab";
 import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, submitSpaceProtectionRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, sendJoinRequest, buildJoinSealed, fetchJoinRequests, respondJoinRequest, loadPendingRequests, savePendingRequest, removePendingRequest, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, fetchCaldavToken, enableCaldavToken, disableCaldavToken, buildCaldavFeedUrl, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, checkUrlSlugAvailable, fetchSpaceUrlRequest, submitSpaceUrlRequest, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, type FounderTransferRequest, maybeMirrorFounderGoneAction, postInviteCode, inviteCreateCanonical, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type SpaceUrlRequest, type UrlSlugReason } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, DEFAULT_FOUNDER_GONE_ACTION, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -1334,33 +1334,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // CreateRoomSheet — kein separater "room"-Branch mehr.)
   const [pendingCreateChannel, setPendingCreateChannel] = useState<null | "create" | "edit">(null);
   const [deleteStep, setDeleteStep] = useState(0); // 0=none, 1=confirm, 2=transfer, 3=final
-  // 1266: Schutz-Schalter-Antrag (generisches Schema). Ersetzt den reinen FSK-
-  // Antrag aus 1258d — selber Forgejo-Pfad, erweitert um den FSK-Modul-Toggle.
-  // States `fskAntragInstitution`/`fskAntragWebsite`/`fskAntragEmail`/
-  // `fskAntragSent` bleiben — sie werden für den Schutz-Antrag gebraucht.
-  // (366ad: Freischaltcode-Eingabe entfernt — kein Selbst-Freischalten mehr.)
-  const [fskAntragInstitution, setFskAntragInstitution] = useState("");
-  const [fskAntragWebsite, setFskAntragWebsite] = useState("");
-  const [fskAntragEmail, setFskAntragEmail] = useState("");
-  // 1714: Hier stand die Stufen-Auswahl des Antrags (`fskAntragStufen`,
-  // `fskAntragAngebot`, `fskAntragGewaehlt`) samt der Obergrenze aus 1156. Die
-  // Stufe wird nicht mehr beantragt, sondern eingestellt — der Zustand dafür
-  // steht weiter unten als `spaceFskFrom`/`spaceFskTo`.
-  const [fskAntragSent, setFskAntragSent] = useState(false);
-  // 1103a: sperrt den Absende-Knopf, solange der Server antwortet — sonst legt
-  // ein Doppeltipp zwei Anträge an.
-  const [fskAntragSubmitting, setFskAntragSubmitting] = useState(false);
-  // Die Absage zum Antrag — sie steht unter dem Absende-Knopf und bleibt dort
-  // stehen, bis der nächste Versuch startet (0.1.56). Vorher war sie ein Toast
-  // und damit nach sechs Sekunden weg, während der Gründer noch überlegte,
-  // was er ändern soll.
-  const [fskAntragError, setFskAntragError] = useState<string | null>(null);
-  // 1714: `fsk` ist als Antrags-Feld weg — die Stufe wird eingestellt, nicht
-  // beantragt. Damit hat die Schalter-Wahl nur noch eine Antwort und fällt weg;
-  // ein Auswahl-Feld mit einem Eintrag ist keine Wahl, sondern eine Beschriftung
-  // (0.1.32). Der Typ bleibt eng, damit die Absende-Stelle unten nicht
-  // versehentlich wieder `fsk` schickt.
-  const protectionField = "featureFsk" as const;
 
   // ── 1714: Die eigene Altersfreigabe des Hauses (Entwurf: Haus-Stufe-1714) ──
   //
@@ -1401,7 +1374,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // durch das eigene Übernehmen und drehte die Felder dann sofort zurück.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSpace?.id]);
-  const [protectionJustification, setProtectionJustification] = useState("");
   /**
    * 1714 — Der Grund, den die Oberfläche hinschreibt (**P14**). Ein „geht nicht"
    * ohne Grund ist keine Antwort; jede Server-Absage bekommt hier ihren Satz.
@@ -3149,9 +3121,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return resolveMemberName(deviceId, identity?.deviceId ?? "");
   }, [selectedSpace, identity?.deviceId]);
 
-  // 570a: Der Support-Chat ist aus dem Official-Raum in die Hilfe herausgelöst
-  // (Hilfe → Support-Chat, SupportChatTab.tsx). Hier lebt keine Support-Logik mehr.
-
   // Scan invite
   const [scanInput, setScanInput] = useState("");
   const inviteScanContainerRef = useRef<HTMLDivElement>(null);
@@ -3668,7 +3637,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // setzen und als „erledigt" (true) zurückgeben, damit der Aufrufer nicht die
     // generische „Code ungültig"-Meldung drüberschreibt.
     if (isAccountUnverified()) {
-      setInviteScanError(t('verifyWall.socialBlockedHint'));
+      setInviteScanError(t('verifyWall.socialBlocked'));
       return true;
     }
     // 1129a: Ohne Verwalter kommt ein Konto unter FSK 12 nirgends rein — dann
@@ -7733,17 +7702,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // gleichem Namen machen die namensbasierte Rechte-Zuordnung
   // (member.role = cr.name) mehrdeutig. Liefert einen i18n-Fehlertext
   // oder null, wenn der Name ok ist (leerer Name = null, Button ist eh aus).
-  // 1103p: Formfehler der Antrags-E-Mail, direkt am Feld (Muster wie
-  // `roleNameError` darunter). Solange nichts getippt ist: kein Fehler —
-  // dass das Feld ausgefüllt sein MUSS, sagt schon der gesperrte Knopf.
-  const fskAntragEmailError = (() => {
-    const trimmed = fskAntragEmail.trim();
-    if (!trimmed) return null;
-    return isEmailShaped(trimmed) ? null : t('spaces.protectionEmailInvalid');
-  })();
-
-  // 1617 Schritt D: Formfehler der Rückfrage-Adresse, direkt am Feld — Muster
-  // wie `fskAntragEmailError` darüber. Solange nichts getippt ist: kein Fehler.
+  // 1617 Schritt D: Formfehler der Rückfrage-Adresse, direkt am Feld (Muster wie
+  // `roleNameError` darunter). Solange nichts getippt ist: kein Fehler — dass
+  // das Feld ausgefüllt sein MUSS, sagt schon der gesperrte Knopf.
   const ftEmailError = (() => {
     const trimmed = ftEmail.trim();
     if (!trimmed) return null;
@@ -14377,7 +14338,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     {(() => {
                       const isPublic = (selectedSpace.visibility ?? "private") === "public";
                       const status = urlRequest?.status ?? (urlRequest ? "pending" : null);
-                      const issueNumber = urlRequest?.forgejo_issue_number ?? null;
                       const slug = urlRequest?.slug_wish ?? null;
                       return (
                         <div className="space-y-4">
@@ -14401,17 +14361,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             <div className="flex items-center gap-3 bg-warning-soft border border-warning/30 rounded-xl p-3">
                               <div className="w-3 h-3 rounded-full bg-warning" />
                               <div className="flex-1 min-w-0">
-                                <p className="text-sm font-medium text-warning">{t('spaces.publicUrlStatusPending', { number: issueNumber ?? '–' })}</p>
+                                <p className="text-sm font-medium text-warning">{t('spaces.publicUrlStatusPending')}</p>
                                 <p className="text-[10px] text-warning truncate">{t('spaces.publicUrlStatusPendingHint', { slug: slug ?? '' })}</p>
                               </div>
-                              {urlRequest.html_url && (
-                                <button
-                                  onClick={() => window.open(urlRequest.html_url!, '_blank')}
-                                  className="shrink-0 text-[10px] font-medium text-warning hover:text-warning underline"
-                                >
-                                  {t('spaces.publicUrlOpenIssue')}
-                                </button>
-                              )}
                             </div>
                           )}
                           {/* 1018p: Ein wartender Antrag läuft seit 1018d nach sechs Monaten
@@ -14428,7 +14380,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               sagen wir es, solange der Antrag noch läuft: dann weiß der
                               Nutzer beim leeren Formular, was passiert ist, statt zu rätseln.
 
-                              Ton `info` wie beim ruhenden Support-Faden (1018l) — es geht
+                              Ton `info` — es geht
                               nichts kaputt und nichts verloren, der Weg hinaus (neu stellen)
                               steht im Text. */}
                           {urlRequest && status === "pending" && (
@@ -15142,197 +15094,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               <p className="text-xs text-warning leading-relaxed">{t('spaces.protectionExplanation')}</p>
                             </div>
 
-                            {/* Antrag-Formular */}
-                            {!fskAntragSent && (
-                              <div className="space-y-3">
-                                <p className="text-xs font-medium text-fg-muted uppercase tracking-wider">{t('spaces.protectionApplicationTitle')}</p>
-
-                                {/* 1714: Der Schalter-Picker ist weg — beantragt
-                                    wird nur noch das Modul-Aus. Ein Auswahl-Feld
-                                    mit einem Eintrag ist keine Wahl (0.1.32). */}
-                                <div className="space-y-1">
-                                  <label className="text-[11px] text-fg-muted">{t('spaces.protectionTargetLabel')}</label>
-                                  <div className="bg-surface rounded-xl px-3 py-2 text-xs text-fg-muted">{t('spaces.protectionTargetFeatureOff')}</div>
-                                </div>
-
-                                {/* Institutions-Felder */}
-                                <TextField
-                                  value={fskAntragInstitution}
-                                  onChange={setFskAntragInstitution}
-                                  label={t('spaces.fskInstitution')}
-                                  placeholder={t('spaces.fskInstitutionPlaceholder')}
-                                  size="sm"
-                                />
-                                <TextField
-                                  value={fskAntragWebsite}
-                                  onChange={setFskAntragWebsite}
-                                  label={t('spaces.fskWebsite')}
-                                  placeholder="https://..."
-                                  inputMode="url"
-                                  autoComplete="url"
-                                  size="sm"
-                                />
-                                <TextField
-                                  value={fskAntragEmail}
-                                  onChange={setFskAntragEmail}
-                                  label={t('spaces.fskEmail')}
-                                  placeholder="kontakt@institution.de"
-                                  inputMode="email"
-                                  autoComplete="email"
-                                  size="sm"
-                                  // 1103p: Formfehler direkt AM Feld sagen, nicht erst als
-                                  // Absage nach dem Absenden — sonst muss der Gründer raten,
-                                  // welches der Felder gemeint ist. Erst ab dem ersten
-                                  // Tippen, damit das leere Formular nicht sofort rot ist.
-                                  error={fskAntragEmailError ?? undefined}
-                                />
-                                <TextField
-                                  form="multiline"
-                                  value={protectionJustification}
-                                  onChange={setProtectionJustification}
-                                  label={t('spaces.protectionJustification')}
-                                  placeholder={t('spaces.protectionJustificationPlaceholder')}
-                                  rows={3}
-                                  size="sm"
-                                />
-
-                                <Button
-                                  disabled={!fskAntragInstitution.trim() || !fskAntragEmail.trim() || !!fskAntragEmailError || !protectionJustification.trim() || fskAntragSubmitting}
-                                  block
-                                  // Wer später zum Knopf zurückkehrt, hört sonst nur
-                                  // „Antrag senden" und nicht, warum es beim letzten
-                                  // Mal nicht ging — die Ansage ist einmalig, die
-                                  // Zeile bleibt (0.1.56).
-                                  aria-describedby={fskAntragError ? "fsk-antrag-absage" : undefined}
-                                  onClick={async () => {
-                                    // 1266: Generisches Issue-Schema. `field` ist der Schutz-Schalter,
-                                    // `target_value` der Wunsch-Wert (FSK-Stufe / "off").
-                                    //
-                                    // 1103a: Das Issue legt der SERVER an (`/space-protection-request`),
-                                    // nicht mehr der Browser. Vorher rief die App die Forgejo-API direkt
-                                    // mit `window.__AREGO_FORGEJO_TOKEN` — eine Variable, die nirgends
-                                    // gesetzt wird. Der Aufruf schlug immer fehl, der Rückfall öffnete
-                                    // nur ein vorausgefülltes Formular-Fenster (in der eigenen App ohne
-                                    // Wirkung), und „Antrag gesendet" wurde trotzdem gemeldet. Es ist
-                                    // nie ein Antrag angekommen. Jetzt entscheidet die Server-Antwort,
-                                    // ob der Erfolgs-Zustand gesetzt wird.
-                                    if (fskAntragSubmitting) return;
-                                    // 1206: Ohne eigene Identität gibt es keine
-                                    // Unterschrift — und ohne Konto auch kein Haus,
-                                    // dessen Gründer man wäre. Der Knopf steht dann
-                                    // gar nicht da; die Abfrage ist nur der Riegel
-                                    // davor, damit unten nichts Ungesichertes rausgeht.
-                                    if (!identity) return;
-                                    // Die alte Absage geht, BEVOR es erneut losläuft
-                                    // — sonst stünde beim zweiten Versuch noch der
-                                    // Grund des ersten da (0.1.56).
-                                    setFskAntragError(null);
-                                    setFskAntragSubmitting(true);
-                                    try {
-                                      const result = await submitSpaceProtectionRequest({
-                                        space_id: selectedSpace.id,
-                                        // 1206: Der Antrag ist jetzt gründer-signiert, und
-                                        // unterschreiben können wir nur mit der EIGENEN
-                                        // Identität — darum steht hier `identity.deviceId`
-                                        // statt der lokal gemerkten `founderId`. Für einen
-                                        // Gründer ist das dieselbe ID (die Sektion ist
-                                        // gründer-only); laufen die beiden auseinander,
-                                        // sagt der Server das ehrlich, statt eine fremde
-                                        // Kennung unbewiesen durchzuwinken.
-                                        gruender_id: identity.deviceId,
-                                        field: protectionField,
-                                        // 1714: fest `off` — die Stufe läuft nicht mehr
-                                        // über diesen Weg, sie wird oben eingestellt.
-                                        // 1156: Die Menge geht KANONISCH raus — aufsteigend,
-                                        // doppelfrei, mit Komma verbunden („0,6,12"). Der
-                                        // Server nimmt nur diese Schreibweise an: sein
-                                        // Zielwert landet in der Betreffzeile des Issues,
-                                        // dort darf nichts Unvorhergesehenes stehen.
-                                        target_value: "off",
-                                        institution: fskAntragInstitution.trim(),
-                                        email: fskAntragEmail.trim(),
-                                        justification: protectionJustification.trim(),
-                                        space_name: selectedSpace.name,
-                                        website: fskAntragWebsite.trim(),
-                                        al_id: loadAlId() ?? undefined,
-                                        version: window.__APP_VERSION ?? '',
-                                        platform: /Mobi|Android/i.test(navigator.userAgent) ? 'Mobile' : 'Desktop',
-                                      }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
-                                      if (result.ok) {
-                                        setFskAntragSent(true);
-                                        // Kein Erfolgs-Toast (0.1.20): das Formular
-                                        // weicht der Bestätigungs-Box „Antrag
-                                        // gesendet" — der geänderte Zustand IST die
-                                        // Rückmeldung, und er bleibt stehen.
-                                      } else {
-                                        // 1103p: Jede Absage nennt den Grund. Vorher fielen alle
-                                        // Fälle außer der Bremse in EINEN Satz („konnte nicht
-                                        // gesendet werden"), und der Gründer musste raten, was
-                                        // er ändern soll — Aras hat daraufhin die E-Mail
-                                        // geändert, ohne zu wissen, ob sie überhaupt schuld war.
-                                        // Getrennt wird auch: liegt es an einer Eingabe (dann
-                                        // sagen wir welche) oder an uns (dann sagen wir das).
-                                        const feldNamen: Record<string, string> = {
-                                          institution: t('spaces.fskInstitution'),
-                                          email: t('spaces.fskEmail'),
-                                          justification: t('spaces.protectionJustification'),
-                                        };
-                                        const genannt = (result.fields ?? [])
-                                          .map(f => feldNamen[f])
-                                          .filter(Boolean)
-                                          .join(', ');
-                                        const meldung =
-                                          result.error === 'rate_limited' ? t('spaces.protectionRequestRateLimited') :
-                                          result.error === 'invalid_email' ? t('spaces.protectionEmailInvalid') :
-                                          result.error === 'missing_fields' && genannt ? t('spaces.protectionRequestMissing', { fields: genannt }) :
-                                          result.error === 'network_error' ? t('spaces.protectionRequestNoConnection') :
-                                          result.error === 'invalid_field' || result.error === 'invalid_target'
-                                            ? t('spaces.protectionRequestInvalidTarget') :
-                                          // 1206: Der Gründer-Nachweis hat nicht getragen. Für
-                                          // einen echten Gründer bleibt genau ein Grund übrig:
-                                          // der Server kennt sein Haus noch nicht (die
-                                          // Anker-Zeile entsteht beim Öffnen des Hauses mit
-                                          // Internet). Das ist behebbar, also sagen wir wie —
-                                          // ein „geht nicht" ohne Grund ist keine Antwort (P14).
-                                          result.error === 'not_space_founder'
-                                          || result.error === 'signature_required'
-                                          || result.error === 'invalid_signature'
-                                          || result.error === 'timestamp_skew'
-                                            ? t('spaces.protectionRequestNotFounder')
-                                            // Rest sind Server-/Forgejo-Störungen: nicht seine
-                                            // Schuld, also auch nicht nach einer Änderung an den
-                                            // Feldern verlangen. Der Code steht dabei, damit ein
-                                            // Screenshot uns weiterhilft.
-                                            : t('spaces.protectionRequestServerProblem', { code: result.error });
-                                        setFskAntragError(meldung);
-                                      }
-                                    } finally {
-                                      setFskAntragSubmitting(false);
-                                    }
-                                  }}
-                                >
-                                  <Send size={14}  aria-hidden="true" />
-                                  {t('spaces.fskSendApplication')}
-                                </Button>
-                                {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
-                                <InlineError id="fsk-antrag-absage">{fskAntragError}</InlineError>
-                              </div>
-                            )}
-
-                            {/* Ansage-Bereich steht vorher schon da (0.1.64): die Bestätigung
-                                kommt erst nach dem Absenden und bliebe sonst stumm. */}
-                            <LiveRegion tone="polite">
-                              {fskAntragSent && (
-                                <div className="bg-accent-soft border border-accent/30 rounded-xl p-3 flex gap-2">
-                                  <Check size={16} className="text-accent shrink-0 mt-0.5"  aria-hidden="true" />
-                                  <p className="text-xs text-accent">{t('spaces.fskApplicationSent')}</p>
-                                </div>
-                              )}
-                            </LiveRegion>
-
-                            {/* 366ad: Kein Selbst-Freischalten mehr (Code/Token raus).
-                                Nach geprüftem Antrag setzt die Kommandozentrale die
-                                Altersfreigabe zentral — der Gründer muss nichts eingeben. */}
+                            {/* 366ad: Kein Selbst-Freischalten mehr (Code/Token raus). */}
                             <div className="space-y-2 pt-2 border-t border-line">
                               <p className="text-[11px] text-fg-muted">{t('spaces.fskManualHint')}</p>
                             </div>
@@ -18354,7 +18116,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     }, { signingKey: getSigningKey(identity), publicKeyJwk: identity.publicKeyJwk });
                     if (result.ok) {
                       // Kein Erfolgs-Toast: die Karte trägt danach „Antrag in
-                      // Prüfung (Issue #…)" — derselbe Satz, aber er bleibt
+                      // Prüfung" — derselbe Satz, aber er bleibt
                       // stehen, statt nach sechs Sekunden zu verschwinden.
                       const fresh = await fetchSpaceUrlRequest(selectedSpace.id);
                       setUrlRequest(fresh);

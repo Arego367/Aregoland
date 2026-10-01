@@ -295,10 +295,6 @@ async function run() {
         // 1714: Hand-Freigabe, die von der eigenen Einstellung überstimmt wird.
         [SET_APPROVED_SPACE]: 0,
       }),
-      // 1156: Der Antrags-Endpunkt läuft hier mit — der Server darf dabei NIE ein
-      // echtes Issue anlegen, auch nicht, wenn die Bau-Umgebung ein Token gesetzt
-      // hat. Ein gültiger Antrag kommt so genau bis zum Token-Check (503).
-      FORGEJO_SUPPORT_BOT_TOKEN: '',
       // 1057c: Gründer brauchen mindestens 16 zum Veröffentlichen; die beiden
       // Betrachter stehen für die zwei Sichten aufs Verzeichnis.
       AREGOLAND_ACCOUNT_FSK: JSON.stringify({
@@ -614,7 +610,8 @@ async function run() {
       assertEq(json.fsk_requestable, undefined, 'keine Obergrenze am Status-Endpunkt');
     });
 
-    // Der ANTRAG auf eine Stufe ist weg — sie wird eingestellt.
+    // Der ANTRAG auf eine Stufe ist weg — sie wird eingestellt; seit 2648af gibt
+    // es den Antrags-Weg überhaupt nicht mehr.
     let antragIp = 0;
     async function antrag(spaceId, targetValue, wer = youngFounder) {
       const ts = Date.now();
@@ -636,13 +633,13 @@ async function run() {
       return { status: res.status, json: await res.json().catch(() => ({})) };
     }
 
-    await check('1714: ein FSK-Antrag ist kein Antrag mehr → 400 invalid_field', async () => {
+    await check('1714/2648af: der Antrags-Weg ist ganz weg → 410', async () => {
       for (const ziel of ['12', '16', '0,6,12']) {
         // YOUNG_SPACE, nicht SET_SPACE: ein abgewiesener Antrag ändert nichts,
         // und dieses Haus hat hier schon seinen Anker.
         const { status, json } = await antrag(YOUNG_SPACE, ziel);
-        assertEq(status, 400, `status für "${ziel}"`);
-        assertEq(json.error, 'invalid_field', `error für "${ziel}"`);
+        assertEq(status, 410, `status für "${ziel}"`);
+        assertEq(json.error, 'protection_request_removed', `error für "${ziel}"`);
       }
     });
 

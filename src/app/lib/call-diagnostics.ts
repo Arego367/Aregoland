@@ -209,14 +209,6 @@ export function callDiagnosticsCount(): number {
   return buffer.length;
 }
 
-/**
- * 619 — Anzahl NEUER Anruf-Ereignisse seit einem Wasserzeichen (Support-Versand).
- * Bis zum Wasserzeichen gilt als bereits gesendet.
- */
-export function callDiagnosticsCountSince(since: number): number {
-  return buffer.reduce((n, e) => (e.t > since ? n + 1 : n), 0);
-}
-
 function two(n: number): string { return n < 10 ? `0${n}` : String(n); }
 function three(n: number): string { return n < 10 ? `00${n}` : n < 100 ? `0${n}` : String(n); }
 
@@ -230,27 +222,7 @@ function clockTime(ms: number): string {
  * wir beim Lesen wissen, welche App-Version und welche Hülle das Gerät fährt.
  */
 export function getCallDiagnosticsText(): string {
-  return buildCallText(buffer);
-}
-
-/**
- * 619 — Anruf-Mitschnitt mit NUR den Ereignissen seit `since` (Support-Versand-
- * Wasserzeichen) als teilbaren Text plus dem höchsten enthaltenen Zeitstempel
- * (`maxT`, neues Wasserzeichen) und der Anzahl (`count`). `count === 0` heißt: nichts
- * Neues — der Aufrufer lässt die Anruf-Diagnose dann weg.
- */
-export function getCallDiagnosticsTextSince(since: number): { text: string; maxT: number; count: number } {
-  const fresh = buffer.filter((e) => e.t > since);
-  return {
-    text: buildCallText(fresh),
-    maxT: fresh.reduce((m, e) => Math.max(m, e.t), since),
-    count: fresh.length,
-  };
-}
-
-/** Den Mitschnitt aus einer konkreten Ereignis-Liste bauen (gemeinsame Basis für
- *  den vollen Text und den „nur Neues"-Block, 619). */
-function buildCallText(entries: DiagEntry[]): string {
+  const entries = buffer;
   const info = getShellInfo();
   const platform = info
     ? `Android-Hülle ${info.versionName} (Build ${info.versionCode})`

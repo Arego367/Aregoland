@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
-import { Tag, Check, MessageSquare } from 'lucide-react';
+import { Tag, Check } from 'lucide-react';
 
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
 import Button from './Button';
-import { appendSupportDraft } from '@/app/lib/supportTickets';
 import {
   AL_ID_FORCED_EVENT,
   SPACE_AL_ID_FORCED_EVENT,
@@ -46,13 +45,7 @@ const languageName = (code: string, uiLang: string): string => {
  * — dem einen sagt man „da steckte ein Schimpfwort drin", dem anderen „der Name
  * gehört jemandem".
  *
- * Der Widerspruch läuft über den Support-Chat, den es schon gibt (2.3.1) — kein
- * eigener Kanal: der Knopf legt den fertigen Text als Entwurf in die
- * Support-Schreibzeile und wechselt dorthin, genauso wie „AL-ID melden" (2.1.13).
- * Abgeschickt wird nichts von selbst; der Mensch sieht, was rausgeht, kann
- * ergänzen und drückt selbst auf Senden.
- *
- * Weggeklickt wird nur über die beiden Knöpfe. Esc/Schließen versteckt ihn nur für
+ * Weggeklickt wird nur über den Knopf. Esc/Schließen versteckt ihn nur für
  * diese Sitzung — beim nächsten Start steht er wieder da (der Server wiederholt
  * die Meldung bis zu seiner Frist). Eine Erklärung, die man versehentlich für
  * immer verliert, wäre keine.
@@ -60,13 +53,13 @@ const languageName = (code: string, uiLang: string): string => {
  * 1099d — DERSELBE Dialog trägt auch die HAUS-Meldung. Seit 1099d tauscht der
  * Nachlauf auch eine gesperrte AL-H-ID (Aras: „AL-H-ID behandeln wir genauso wie
  * AL-ID"), und der Gründer erfährt es beim nächsten Heartbeat seines Hauses. Die
- * Sache ist dieselbe — eine Adresse, die wir getauscht haben, mit Grund, neuer
- * Nummer und Weg zum Widerspruch —, also ist es auch derselbe Dialog: ein zweiter
+ * Sache ist dieselbe — eine Adresse, die wir getauscht haben, mit Grund und
+ * neuer Nummer —, also ist es auch derselbe Dialog: ein zweiter
  * mit gleichem Aufbau liefe irgendwann davon weg. Verschieden sind nur die vier
  * Sätze, die vom Konto sprechen, und die Zeile mit dem Haus-Namen. Kommt beides
  * zusammen, hat das KONTO Vorrang: es ist der Name des Menschen selbst.
  */
-export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void }) {
+export function AlIdForcedNoticeDialog() {
   const { t, i18n } = useTranslation();
   const [notice, setNotice] = useState<ForcedAlIdNotice | null>(null);
   const [spaceNotice, setSpaceNotice] = useState<ForcedSpaceAlIdNotice | null>(null);
@@ -98,7 +91,7 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
   // 1100m: Der dritte Anlass, und der einzige freundliche — WIR haben die
   // Adresse eines Hauses gesetzt, weil sein Gründer sie nachgewiesen hat. Es
   // wurde nichts weggenommen, sondern etwas gegeben: kein getroffenes Wort, kein
-  // Grund zum Nachlesen, nichts zum Widersprechen. Nur bei einem Haus möglich —
+  // Grund zum Nachlesen. Nur bei einem Haus möglich —
   // für ein Konto gibt es diesen Weg nicht (dort ist es der Gutschein).
   const zugeteilt = !!haus && aktiv.kind === 'assigned';
   const sprache = aktiv.lang ? languageName(aktiv.lang, i18n.language) : null;
@@ -111,27 +104,6 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
     }
     dismissForcedAlIdNotice();
     setNotice(null);
-  };
-
-  const widersprechen = () => {
-    // Zwei Vorlagen, weil im Entwurf die BESCHRIFTUNG mit steht: „Sprache: …"
-    // passt beim geschützten Namen nicht, dort gehört „Warum geschützt: …" hin.
-    appendSupportDraft(geschuetzt
-      ? t('profile.idForcedReportTextReserved', {
-        word: aktiv.word,
-        note: aktiv.note ?? '—',
-        id: aktiv.alId ?? '—',
-      })
-      : t('profile.idForcedReportText', {
-        word: aktiv.word,
-        lang: sprache ?? '—',
-        id: aktiv.alId ?? '—',
-      }));
-    abhaken();
-    onOpenHelp?.();
-    // Erst wechselt App.tsx auf die Hilfe, dann wählt der Deep-Link den
-    // Support-Chat — gleiche Reihenfolge wie bei „AL-ID melden" (2.1.13).
-    setTimeout(() => window.dispatchEvent(new CustomEvent('aregoland-open-support')), 100);
   };
 
   return (
@@ -203,32 +175,20 @@ export function AlIdForcedNoticeDialog({ onOpenHelp }: { onOpenHelp?: () => void
           {t(zugeteilt ? 'profile.idAssignedSpaceKeep' : (haus ? 'profile.idForcedSpaceKeep' : 'profile.idForcedKeep'))}
         </p>
         {/*
-          1100m: Beim Zuteilen fallen zwei Absätze weg, und zwar mit Absicht.
+          1100m: Beim Zuteilen fällt ein Absatz weg, und zwar mit Absicht.
           „Das ist kein Urteil über dich" wäre seltsam, wo niemand etwas
-          vorgeworfen bekommt — und ein Widerspruch-Knopf lädt zum Widerspruch
-          gegen etwas ein, das der Gründer selbst beantragt hat.
+          vorgeworfen bekommt.
         */}
         {!zugeteilt && (
-          <>
-            <p className="text-sm text-fg-muted leading-relaxed">
-              {t(geschuetzt ? 'profile.idForcedNoJudgementReserved' : 'profile.idForcedNoJudgement')}
-            </p>
-            <p className="text-sm text-fg-muted leading-relaxed">{t('profile.idForcedObject')}</p>
-          </>
+          <p className="text-sm text-fg-muted leading-relaxed">
+            {t(geschuetzt ? 'profile.idForcedNoJudgementReserved' : 'profile.idForcedNoJudgement')}
+          </p>
         )}
 
-        <div className="space-y-2">
-          <Button variant="primary" block size="lg" onClick={abhaken}>
-            <Check size={18} aria-hidden="true" />
-            {t('profile.idForcedOk')}
-          </Button>
-          {!zugeteilt && (
-            <Button variant="secondary" block onClick={widersprechen}>
-              <MessageSquare size={18} aria-hidden="true" />
-              {t('profile.idForcedObjectButton')}
-            </Button>
-          )}
-        </div>
+        <Button variant="primary" block size="lg" onClick={abhaken}>
+          <Check size={18} aria-hidden="true" />
+          {t('profile.idForcedOk')}
+        </Button>
       </div>
     </CenteredAlertDialog>
   );

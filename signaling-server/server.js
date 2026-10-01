@@ -35,10 +35,7 @@
  *  GET  /fsk/status/:id         → FSK-Status eines Spaces prüfen (Hand-Freigabe + Lebenszeichen)
  *                                gründer-signiert (1266): ?gruender_id&sig&ts[&pubkey]
  *
- *  POST /support               → Support-Nachricht als Forgejo-Issue/Kommentar
- *                                (anonym, optional Screenshots, 15-Min-Aggregation
- *                                über issue_number-Parameter vom Client gesteuert)
- *  POST /support/close         → Forgejo-Issue schließen (für KZ-Poller bei „erledigt")
+ *  /support*                   → 410 support_removed (2648af: der Support-Weg ist entfernt)
  *
  *  GET  /push/vapid-public-key  → Öffentlicher VAPID-Schlüssel für Web-Push (350a)
  *  POST /push/register          → Push-Token/Abo registrieren (ECDSA-signiert; fcm | webpush)
@@ -106,7 +103,6 @@
 
 import { totalmem } from 'node:os';
 import { createServer } from 'http';
-import { request as httpsRequest } from 'https';
 import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './websocket-server.js';
 import { readFileSync, existsSync, statSync } from 'fs';
 import { openDb } from './db.js';
@@ -122,8 +118,6 @@ import {
 import { createHmac, randomBytes as nodeRandomBytes, createHash as nodeCreateHash, randomUUID, timingSafeEqual, X509Certificate } from 'crypto';
 import { Resolver as DnsResolver } from 'dns/promises';
 import { loadOrCreateVapidKeys, sendWebPush } from './web-push.js';
-// 990 — Erkennung „Anliegen endgültig abgeschlossen" (siehe support-final.js).
-import { supportTicketFinalClosed, stripSupportFinalMarker } from './support-final.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
 import {
   canonAlId, alIdCanonSql, alIdWordBlock, normalizeWishAlId, canonVoucherCode, openVoucherLeadSql,
@@ -196,8 +190,8 @@ const SITE_DORMANT_KEEP_DAYS = 182;
 //
 // R6 verlangt für JEDE Datenart eine feste Frist, nach der sie von selbst
 // verschwindet. Vier Datenarten hatten gar keine: Sperren/Banns, die EUDI-Hash-
-// Spur, Raum-Adress-Anträge und die Support-Antwort-Schlüssel. Sie bekommen hier
-// eine — und zwar keine gewürfelte:
+// Spur, Raum-Adress-Anträge und die Support-Antwort-Schlüssel (die gingen mit
+// dem Support-Weg, 2648af). Sie bekommen hier eine — und zwar keine gewürfelte:
 //
 // SECHS MONATE überall dort, wo wir eine Entscheidung ÜBER EINEN MENSCHEN
 // getroffen haben oder eine Identitäts-Spur halten. Der DSA nennt diese Zahl
@@ -223,10 +217,6 @@ const SITE_DORMANT_KEEP_DAYS = 182;
 // Konto-Inaktivität: dort ist die 6-Monats-Angabe eine Hausnummer, hier ist sie
 // eine Rechtsfrist, die nicht zu kurz ausfallen darf.
 const DSA_DECISION_RETENTION_MS = 182 * 24 * 60 * 60 * 1000;
-// Der Support-Antwort-Schlüssel ist keine Entscheidung über einen Menschen,
-// sondern ein reiner Zugangs-Prüfwert. Ist sein Anliegen erledigt, hat er keinen
-// Grund weiterzuleben — kein Gesetz verlangt hier mehr.
-const SUPPORT_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // 1220: Beitritts-Anfragen hatten bisher gar keine eigene Frist — sie
 // verschwanden, sobald der Gründer entschied, und sonst nur über die
 // Lösch-Kette (Haus oder eines der beiden Konten). Seit die ANTWORT liegen
@@ -250,8 +240,8 @@ const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // ACHTUNG, DIESE LISTE IST SEIT 1714ab NICHT MEHR DER WEG (Aras, 1714q: "ohne
 // den Weg zu mir. Das wars dann."). Der Gruender stellt die Stufen seines
 // Hauses SELBST ein, gruender-signiert ueber `POST /fsk/space-set`, und
-// `settableSpaceFskLevels()` gibt ihm alle fuenf. Ein Antrag ist nur noch das
-// Modul-Aus (`PROTECTION_FIELD_TARGETS` = `featureFsk: {off}`).
+// `settableSpaceFskLevels()` gibt ihm alle fuenf. Der letzte Antrag, das
+// Modul-Aus, ging mit dem Support-Weg (2648af); die Liste pflegt nur noch Aras.
 //
 // Bis dahin galt (366ab/366ac/366ad): ein Haus konnte seine Altersfreigabe
 // NICHT selbst herabsetzen, der Gruender stellte einen Schutz-Antrag, Aras
@@ -290,13 +280,12 @@ const JOIN_REQUEST_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 // eingestellt, aendert der Widerruf an den Stufen gar nichts (gemessen 1714cr).
 // **Diese Liste hier weiß davon nichts.** Der Eintrag muss darum von Hand raus, sonst legt der
 // nächste Serverstart eine frische Zeile an und die Freigabe wäre wieder scharf.
-// Damit das niemand vergisst, meldet sich der Server von selbst: ein
-// Forgejo-Issue im privaten Support-Repo (`flushFskRevocationReports`) und eine
-// Warnzeile bei jedem Start, solange der Eintrag noch hier steht. Braucht das
-// Haus die Freigabe unter dem neuen Gründer weiter, stellt er den Schutz-Antrag
-// neu (er sieht den Hinweis an seinem Haus) — und nach geprüftem Antrag wird der
-// Eintrag erst RAUSgenommen (Reconcile löscht die widerrufene Zeile) und dann
-// wieder eingetragen; zwei Schritte, sonst bleibt der Widerruf-Stempel stehen.
+// Damit das niemand vergisst, meldet sich der Server von selbst: eine
+// Warnzeile beim Widerruf und bei jedem Start, solange der Eintrag noch hier
+// steht (das Forgejo-Issue dazu ging mit dem Support-Weg, 2648af). Soll das Haus
+// die Freigabe unter dem neuen Gründer wieder bekommen, wird der Eintrag erst
+// RAUSgenommen (Reconcile löscht die widerrufene Zeile) und dann wieder
+// eingetragen; zwei Schritte, sonst bleibt der Widerruf-Stempel stehen.
 //
 // 1140: Der Wert ist eine MENGE von Stufen, keine einzelne. Zwei Schreibweisen:
 //   '<space_id>': 12        → Kurzform für die Stufe UND alles darüber ({12,16,18})
@@ -661,9 +650,8 @@ function reconcileFskApprovals() {
     db.run(`DELETE FROM fsk_approved_spaces`);
   }
   // 1134a: Widerrufene Freigaben, die noch in der Hand-Liste stehen, sind ein
-  // offener Pflegefall — bei jedem Start laut sagen. Die Meldung an uns läuft
-  // zwar über ein Forgejo-Issue, aber die darf nicht der einzige Kanal sein:
-  // fehlt das Bot-Token oder ist Forgejo weg, bliebe der Widerruf sonst still.
+  // offener Pflegefall — bei jedem Start laut sagen. Seit 2648af ist das der
+  // einzige Kanal: das Forgejo-Issue dazu ging mit dem Support-Weg.
   try {
     const offen = db.exec(
       `SELECT space_id FROM fsk_approved_spaces WHERE revoked_at IS NOT NULL`
@@ -911,25 +899,20 @@ function clampFskLevelsToApproval(spaceId, requestedLevels) {
 }
 const FORGEJO_BASE = process.env.FORGEJO_BASE || 'https://forgejo.aregoland.de';
 const FORGEJO_REPO = process.env.FORGEJO_REPO || 'Aregoland/aregoland';
-// 565e: Support-Tickets landen in einem EIGENEN, PRIVATEN Repo (nur Team sieht
-// sie), getrennt vom oeffentlichen Code-Repo (FORGEJO_REPO bleibt unveraendert
-// oeffentlich — AGPL/Transparenz). Nur die /support-Endpunkte nutzen dieses Repo;
-// Release-Downloads und Raum-URL-Antraege bleiben auf FORGEJO_REPO.
-const FORGEJO_SUPPORT_REPO = process.env.FORGEJO_SUPPORT_REPO || 'Aregoland/aregoland-support';
-const FORGEJO_SUPPORT_BOT_TOKEN = process.env.FORGEJO_SUPPORT_BOT_TOKEN || '';
+// 2648af: Nach Forgejo SCHREIBT der Server nichts mehr — kein Support-Repo,
+// kein Bot-Token. Er liest nur noch die Releases des öffentlichen Code-Repos
+// (/api/downloads, Desktop-Update), ohne Token.
 
 // 1139: EUDI-Riegel scharfstellen — tauscht `globalThis.fetch` und die
 // `console`-Methoden. Damit sind die beiden Kanäle ohne eigene Sammelstelle zu:
-// jeder ausgehende HTTP-Aufruf (alle 9 Forgejo-Ausgänge, Push, S3) und jede
+// jeder ausgehende HTTP-Aufruf (die Forgejo-Lesungen, Push, S3) und jede
 // Log-Zeile, auch die, die morgen jemand dazuschreibt.
 //
 // Forgejo steht als `strict` drin: dorthin fällt schon die FORM des Ankers raus
-// (64 Hex), nicht nur ein bekannter Wert. Ein Issue-Body trägt nie etwas
-// Rechtmäßiges dieser Form — Geräte-IDs sind 24 Zeichen, Haus-IDs
-// `space-<base36>`, AL-IDs `AL-…`. Das schließt den Weg, den der Merk-Topf
-// allein nicht sieht: ein Anker, der direkt aus dem Anfrage-Körper in einen
-// Antrags-Text wandert, ohne je aus der Datenbank gelesen worden zu sein.
-// Beim Code-Repo wiegt das doppelt: das ist anonym lesbar.
+// (64 Hex), nicht nur ein bekannter Wert. Seit 2648af gehen dorthin nur noch
+// zwei Lesungen der Releases, kein Issue-Text mehr — der Riegel bleibt, damit
+// ein Weg, der morgen wieder nach Forgejo schreibt, von Anfang an darunter
+// steht. Das Code-Repo ist anonym lesbar.
 installOutboundGuard({ strictUrlPrefixes: [FORGEJO_BASE] });
 
 // 449c: TURN-Zugangsdaten werden server-seitig ausgegeben (Endpoint
@@ -946,15 +929,6 @@ const TURN_HOST = process.env.TURN_HOST || '';
 // darum getrennt ausgewiesen und auch ohne TURN_SECRET nutzbar. Default = TURN_HOST.
 const STUN_HOST = process.env.STUN_HOST || TURN_HOST;
 const TURN_TTL = 60 * 60;
-const SUPPORT_LABEL_DEFAULTS = ['triage', 'support'];
-
-// 566b — unsichtbare Markierung (HTML-Kommentar, im gerenderten Markdown nicht
-// sichtbar) an JEDER vom Nutzer geschriebenen Support-Nachricht. So lassen sich
-// beim Antwort-Abruf (GET /support/replies) die Nutzer-Nachrichten von den
-// Team-Antworten trennen: Team-Antworten (aus der KZ/forgejo-antwort oder direkt
-// im Forgejo getippt) tragen diese Markierung NICHT. Beide Seiten schreiben mit
-// demselben Bot-Token, ein Autoren-Vergleich allein würde sie nicht trennen.
-const SUPPORT_USER_MARKER = '<!-- al-user -->';
 
 // Aufgabe 375: Cache für /api/downloads (Forgejo-Release-Assets). Releases sind
 // selten — 10 Min Cache reicht, hält die Forgejo-API von Last frei.
@@ -1080,12 +1054,11 @@ function compareVersions(a, b) {
   return 0;
 }
 
-// Download-Payload für /api/downloads. Public-Read — Token nur als Fallback,
-// falls das Repo nicht-öffentlich gestellt wird. Gruppiert nach Betriebssystem,
-// Android trägt den Sideload-Hinweis.
+// Download-Payload für /api/downloads. Public-Read, ohne Token (das Repo ist
+// öffentlich; der Fallback auf das Support-Bot-Token ging mit 2648af).
+// Gruppiert nach Betriebssystem, Android trägt den Sideload-Hinweis.
 async function buildDownloadsPayload() {
   const headers = { Accept: 'application/json' };
-  if (FORGEJO_SUPPORT_BOT_TOKEN) headers.Authorization = `token ${FORGEJO_SUPPORT_BOT_TOKEN}`;
   const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
 
   // Release-Liste (neueste zuerst). Prereleases sind eingeschlossen — die
@@ -1192,7 +1165,6 @@ function tauriTargetForAsset(name) {
 // Rückgabe: { 'windows-x86_64': { version, signature, url, notes, pub_date }, … }
 async function buildDesktopUpdateEntries() {
   const headers = { Accept: 'application/json' };
-  if (FORGEJO_SUPPORT_BOT_TOKEN) headers.Authorization = `token ${FORGEJO_SUPPORT_BOT_TOKEN}`;
   const api = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
 
   const listRes = await fetch(`${api}/releases?limit=30`, { headers });
@@ -1298,41 +1270,6 @@ function desktopUpdateManifestLegacy(entries) {
 // werden die /admin/* Endpoints mit 503 ausgeliefert.
 const AREGOLAND_ADMIN_TOKEN = process.env.AREGOLAND_ADMIN_TOKEN || '';
 
-// Aufgabe 1178a: URL-Antrag-Flow
-const URL_REQUEST_LABEL_DEFAULTS = ['triage', 'url-request'];
-
-// Aufgabe 1103a: Schutz-Schalter-Antrag (6.49). Landet BEWUSST im PRIVATEN
-// Support-Repo, nicht im öffentlichen Code-Repo: der Antrag trägt die Begründung
-// einer Institution, ihre Kontakt-E-Mail und im Footer die AL-ID des
-// Antragstellers. Das Code-Repo ist anonym lesbar — dort wäre das eine
-// Veröffentlichung personenbezogener Daten. Der Impressum-Weg (URL-Antrag) darf
-// öffentlich sein, weil ein Impressum von Rechts wegen öffentlich IST; ein
-// Schutz-Antrag ist es nicht.
-const PROTECTION_REQUEST_LABEL_DEFAULTS = ['triage', 'schutz-antrag'];
-// 1617 Schritt D: Der Gründer-Übertragungs-Antrag geht ins PRIVATE Support-Repo,
-// nicht ins anonym lesbare Code-Repo: er nennt eine Institution, eine
-// Kontakt-Adresse und eine Begründung im Klartext. Eigenes Etikett neben
-// `schutz-antrag`, damit die beiden Anträge in der Warteschlange auseinander
-// zu halten sind — sie brauchen verschiedene Prüfungen.
-const FOUNDER_TRANSFER_LABEL_DEFAULTS = ['triage', 'gruender-uebertragung'];
-// Welche Schalter beantragbar sind und welche Zielwerte je Schalter erlaubt
-// sind. Allowlist statt Freitext: Titel und Body des Issues werden daraus
-// gebaut, es darf nichts frei Getipptes in die Betreffzeile wandern.
-//
-// 1714: Hier standen `fskTargetAllowlist()` (alle 31 Teilmengen von FSK_LEVELS
-// als Zielwert-Allowlist) und `parseFskTargetLevels()`. Beide sind weg, weil ihr
-// einziger Aufrufer weg ist — die Stufe wird nicht mehr beantragt. Toter Code an
-// dieser Stelle wäre besonders irreführend: er läse sich wie ein zweiter,
-// stillgelegter Weg zur Haus-Stufe, den es nicht gibt.
-// 1714: `fsk` ist hier raus — die Stufe wird nicht mehr BEANTRAGT, sie wird
-// EINGESTELLT (`POST /fsk/space-set`). Beantragt wird nur noch das Modul-Aus.
-//
-// Ein alter Client, der `field: 'fsk'` schickt, bekommt jetzt `invalid_field`.
-// Das ist die richtige Antwort und keine Härte: sein Antrag hätte auf einen
-// Prüfer gewartet, den es nicht mehr gibt, und wäre still liegengeblieben.
-const PROTECTION_FIELD_TARGETS = {
-  featureFsk: new Set(['off']),
-};
 // Slug-Format: alphanumerisch + Unterstrich + Bindestrich, 3–40 Zeichen
 const SLUG_FORMAT_RE = /^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/;
 // Reservierte Slugs (Aregoland-Routing, Subdomains, Marken). Erweiterbar.
@@ -2237,32 +2174,8 @@ async function initDb() {
       created_at   TEXT NOT NULL
     )
   `);
-  // 566b — Support-Antwort-Token: verknüpft eine Ticket-Nummer (Forgejo-Issue)
-  // mit dem sha256-Hash eines auf dem Gerät erzeugten Geheimnisses. Damit kann
-  // GENAU der Ersteller die Team-Antworten zu SEINEM Ticket abrufen, ohne dass
-  // jemand fremde Ticket-Nummern durchprobieren kann. Keine AL-ID, keine Geräte-
-  // ID, keine IP — nur Ticket-Nummer ↔ Token-Hash. Der Token selbst liegt nur
-  // auf dem Gerät; der Server kennt nur den Hash und kann ihn nicht zurückrechnen.
-  db.run(`
-    CREATE TABLE IF NOT EXISTS support_reply_tokens (
-      issue_number INTEGER PRIMARY KEY,
-      token_hash   TEXT NOT NULL,
-      created_at   TEXT NOT NULL
-    )
-  `);
-  // 1018d (R6): Der Schlüssel geht mit dem geschlossenen Anliegen, spätestens 30
-  // Tage danach. Dafür braucht die Zeile zwei Zeitstempel, die es bisher nicht gab:
-  //   * `closed_at` — wann der Server das Anliegen zuletzt als `closed` gesehen hat
-  //     (gesetzt beim Antwort-Abruf, geleert beim Wiederöffnen). Das ist der
-  //     eigentliche Startpunkt der Frist.
-  //   * `last_used_at` — wann der Schlüssel zuletzt benutzt wurde. Er ist der
-  //     ÄUSSERE Deckel: ein Anliegen, das nie geschlossen wird und das auch
-  //     niemand mehr abruft, liefe sonst wieder auf „keine feste Frist" hinaus.
-  //     Eine lebende App fragt ihr offenes Anliegen spätestens alle 6 Stunden ab
-  //     (`supportCheckIntervalMs`), ein geschlossenes alle 12 — 30 Tage erreicht
-  //     also nur, wer wirklich weg ist.
-  try { db.run(`ALTER TABLE support_reply_tokens ADD COLUMN last_used_at TEXT DEFAULT NULL`); } catch {}
-  try { db.run(`ALTER TABLE support_reply_tokens ADD COLUMN closed_at TEXT DEFAULT NULL`); } catch {}
+  // 566b/2648af — the support reply keys went with the support path.
+  try { db.run(`DROP TABLE IF EXISTS support_reply_tokens`); } catch {}
   db.run(`
     CREATE TABLE IF NOT EXISTS fsk_approved_spaces (
       space_id          TEXT PRIMARY KEY,
@@ -2295,10 +2208,10 @@ async function initDb() {
   // `reconcileFskApprovals` bestehende Zeilen mit INSERT OR IGNORE in Ruhe lässt
   // — der Widerruf übersteht damit jeden Neustart und verschwindet genau dann,
   // wenn der Eintrag aus MANUAL_FSK_APPROVALS genommen wird (Reconcile löscht
-  // die Zeile). `revoked_reported_at` hält fest, ob die Meldung an uns
-  // (Forgejo-Issue, damit jemand die Hand-Liste pflegt) schon rausging.
+  // die Zeile). `revoked_reported_at` hielt fest, ob das Forgejo-Issue dazu
+  // schon rausging; mit dem Support-Weg ist beides weg (2648af).
   try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN revoked_at TEXT DEFAULT NULL`); } catch {}
-  try { db.run(`ALTER TABLE fsk_approved_spaces ADD COLUMN revoked_reported_at TEXT DEFAULT NULL`); } catch {}
+  try { db.run(`ALTER TABLE fsk_approved_spaces DROP COLUMN revoked_reported_at`); } catch {}
   // 1133g: Die Stufe, mit der ein Haus GEGRÜNDET wurde — die zweite Quelle der
   // Haus-Stufe neben der Hand-Freigabe (`spaceBaseFskLevels`).
   //
@@ -3291,8 +3204,9 @@ async function initDb() {
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_space_channel_acl_space ON space_channel_acl(space_id)`); } catch {}
 
   // Aufgabe 1178a: Antrag auf öffentliche URL (aregoland.eu/<slug>) für einen
-  // öffentlichen Raum. Antrag wird hier persistiert UND als Forgejo-Issue
-  // angelegt; Aras prüft manuell und triggert die Aktivierung (Sub b).
+  // öffentlichen Raum. Antrag wird hier persistiert (seit 2648af nur hier,
+  // kein Forgejo-Issue mehr); Aras prüft manuell und triggert die Aktivierung
+  // über `POST /admin/space-url-activate` / `-reject` (Sub b).
   db.run(`
     CREATE TABLE IF NOT EXISTS space_url_requests (
       id                     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3304,7 +3218,6 @@ async function initDb() {
       impressum_contact      TEXT NOT NULL,
       anmerkung              TEXT DEFAULT '',
       disclaimer_accepted_at TEXT NOT NULL,
-      forgejo_issue_number   INTEGER DEFAULT NULL,
       status                 TEXT NOT NULL DEFAULT 'pending',
       created_at             TEXT NOT NULL,
       updated_at             TEXT NOT NULL
@@ -3339,6 +3252,9 @@ async function initDb() {
   // darum nicht ungeprüft durch — sie müssen neu gestellt werden. Kein Verlust:
   // live gab es zu diesem Zeitpunkt weder einen Antrag noch eine Adresse.
   try { db.run(`ALTER TABLE space_url_requests ADD COLUMN founder_verified_at TEXT DEFAULT NULL`); } catch {}
+  // 2648af: Der Antrag geht nicht mehr als Forgejo-Issue raus — die Nummer
+  // dazu hat keinen Zweck mehr.
+  try { db.run(`ALTER TABLE space_url_requests DROP COLUMN forgejo_issue_number`); } catch {}
   // Aufgabe 521d (Eiserne Regel): Alt-Bestand säubern — bereits abgelehnte
   // Anträge dürfen keine personenbezogenen Impressum-Daten mehr halten (keine
   // Nutzer-Einwilligung). Einmaliger Lauf; betrifft nur Zeilen, die noch Daten
@@ -3379,13 +3295,11 @@ async function initDb() {
   // (`POST /space-founder-transfer-accept`). Eine Kennung aufzulösen wäre keine
   // Prüfung — im Ersetzungs-Fall löste sie genau den Falschen auf.
   //
-  // WAS HIER NICHT STEHT, obwohl der Antrag es trägt: der Name des künftigen
-  // Gründers, die Institution, die Rückfrage-Adresse und die Begründung. Die
-  // gehen ins Forgejo-Issue und NUR dorthin — dort liegt der Fall, dort liest
-  // ein Mensch, dort wird entschieden. Sie hier zusätzlich abzulegen hieße,
-  // Klar-Angaben über Menschen zu speichern, die der Server nie wieder liest
-  // (**R6**: nur so lange wie nötig — und nötig ist hier gar nicht). Der Weg
-  // von Hand arbeitet ohnehin am Issue; diese Zeile trägt nur die Mechanik.
+  // WAS NUR AUF ZEIT HIER STEHT: der Name des künftigen Gründers, die
+  // Institution, die Rückfrage-Adresse und die Begründung. Bis 2648af gingen
+  // sie ins Forgejo-Issue und nur dorthin; seitdem stehen sie an der Zeile,
+  // aber nur, solange über den Antrag zu entscheiden ist — Freigabe, Ablehnung
+  // und Zurückziehen leeren sie (**R6**, die Spalten unten).
   //
   // Was der Gründer in seiner App als „beantragt für …" liest, rechnet seine App
   // selbst aus: `neuer_gruender_id` steht in seiner eigenen Mitglieder-Liste. Es
@@ -3404,7 +3318,6 @@ async function initDb() {
       gruender_id          TEXT NOT NULL,
       neuer_gruender_id    TEXT NOT NULL,
       uebergabe_json       TEXT NOT NULL,
-      forgejo_issue_number INTEGER DEFAULT NULL,
       status               TEXT NOT NULL DEFAULT 'pending',
       rejection_reason     TEXT DEFAULT NULL,
       founder_verified_at  TEXT DEFAULT NULL,
@@ -3419,6 +3332,20 @@ async function initDb() {
   // erst sie macht den Wechsel auf fremden Geräten prüfbar (`transfer-approval.js`).
   // Per ALTER, damit Bestands-Zeilen sie bekommen (Wert NULL = vor 1617s).
   try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN approval_signature TEXT DEFAULT NULL`); } catch {}
+  // Die Nummer des Forgejo-Vorgangs: den gibt es nicht mehr (2648af).
+  try { db.run(`ALTER TABLE space_founder_transfer_requests DROP COLUMN forgejo_issue_number`); } catch {}
+  // Woran ein Mensch bei uns den Antrag prüft — der Name des künftigen Gründers,
+  // die Institution, die Rückfrage-Adresse und die Begründung, alles Angaben des
+  // Antragstellers. Bis 2648af standen sie nur im Forgejo-Vorgang; jetzt an der
+  // Zeile — aber nur, solange über den Antrag noch zu entscheiden ist: Freigabe,
+  // Ablehnung und Zurückziehen leeren sie (**R6**: danach liest sie niemand
+  // mehr, und liegen bleiben sie nicht). Sie stehen bewusst NICHT in
+  // `FOUNDER_TRANSFER_COLS`: der künftige Gründer liest
+  // seinen Antrag über denselben Leser und bekommt Kontakt und Begründung nie.
+  // Nur die Liste des Prüfers holt sie ab.
+  for (const spalte of ['empfaenger_name', 'institution', 'email', 'begruendung']) {
+    try { db.run(`ALTER TABLE space_founder_transfer_requests ADD COLUMN ${spalte} TEXT DEFAULT NULL`); } catch {}
+  }
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_space ON space_founder_transfer_requests(space_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_gruender ON space_founder_transfer_requests(gruender_id)`); } catch {}
   try { db.run(`CREATE INDEX IF NOT EXISTS idx_sftr_neuer ON space_founder_transfer_requests(neuer_gruender_id)`); } catch {}
@@ -4913,10 +4840,9 @@ function swingFounderAnchor(spaceId, newFounderId, oldFounderId) {
 // Haus ohne erkennbaren Grund auf FSK 18.
 //
 // Kein Übertragen auf den neuen Gründer: geprüft haben wir eine Person, keinen
-// Raum. Wer die Freigabe weiter braucht, stellt den Schutz-Antrag neu (6.49).
+// Raum.
 //
-// Idempotent — ein zweiter Gründer-Wechsel überschreibt weder den Stempel noch
-// löst er eine zweite Meldung aus.
+// Idempotent — ein zweiter Gründer-Wechsel überschreibt den Stempel nicht.
 function revokeFskApprovalOnFounderChange(spaceId, newFounderId, oldFounderId) {
   if (!db || !spaceId || !newFounderId) return false;
   const sid = String(spaceId);
@@ -4934,144 +4860,16 @@ function revokeFskApprovalOnFounderChange(spaceId, newFounderId, oldFounderId) {
   if (row[1]) return false;    // schon widerrufen
   const nowIso = new Date().toISOString();
   db.run(
-    `UPDATE fsk_approved_spaces SET revoked_at = ?, revoked_reported_at = NULL WHERE space_id = ?`,
+    `UPDATE fsk_approved_spaces SET revoked_at = ? WHERE space_id = ?`,
     [nowIso, sid]
   );
   console.warn(
     `[FSK-Widerruf] Haus ${sid}: Freigabe erloschen (Gründer-Wechsel). ` +
     `Eintrag aus MANUAL_FSK_APPROVALS nehmen — sonst legt der nächste Serverstart eine frische Zeile an.`
   );
-  // Meldung an uns, damit jemand die Hand-Liste pflegt. Fire-and-forget: der
-  // Widerruf steht schon in der Datenbank und wirkt sofort; scheitert das Issue
-  // (kein Token, Forgejo weg), bleibt `revoked_reported_at` NULL und der
-  // stündliche Wartungs-Tick versucht es erneut.
-  flushFskRevocationReports().catch((err) => {
-    console.error('[FSK-Widerruf] Meldung fehlgeschlagen:', err?.message || err);
-  });
   return true;
 }
 
-// Schickt für jeden noch nicht gemeldeten Widerruf ein Issue ins PRIVATE
-// Support-Repo — dorthin, wo auch der Schutz-Antrag liegt, den diese Meldung
-// zurücknimmt (6.49): dieselbe Liste, dieselben Labels, ein Vorgang an einem Ort.
-// Erst nach erfolgreich angelegtem Issue wird `revoked_reported_at` gesetzt;
-// jeder andere Ausgang lässt die Zeile für den nächsten Versuch stehen.
-let _fskRevocationFlushRunning = false;
-async function flushFskRevocationReports() {
-  if (!db) return;
-  // Ohne Token gar nicht erst losfahren — der nächste Tick probiert es wieder.
-  if (!FORGEJO_SUPPORT_BOT_TOKEN) return;
-  // Widerruf und stündlicher Tick können sich überschneiden; zwei Läufe lesen
-  // dann dieselbe ungemeldete Zeile und legen zwei Issues für dasselbe Haus an.
-  if (_fskRevocationFlushRunning) return;
-  _fskRevocationFlushRunning = true;
-  try {
-    await sendFskRevocationReports();
-  } finally {
-    _fskRevocationFlushRunning = false;
-  }
-}
-
-async function sendFskRevocationReports() {
-  let pending = [];
-  try {
-    const rows = db.exec(
-      `SELECT space_id, fsk_stufe, revoked_at, fsk_stufen FROM fsk_approved_spaces
-        WHERE revoked_at IS NOT NULL AND revoked_reported_at IS NULL`
-    );
-    if (rows.length) pending = rows[0].values;
-  } catch {}
-  if (!pending.length) return;
-  const authHeaders = {
-    'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-    'Accept': 'application/json',
-  };
-  const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-  const labelIds = await resolveLabelIds(PROTECTION_REQUEST_LABEL_DEFAULTS, authHeaders, repoUrl);
-  // Eine Tabellen-Zelle darf weder umbrechen noch die Spalten sprengen (wie im
-  // Schutz-Antrag). Die Werte hier stammen zwar aus unserer eigenen Hand-Liste
-  // und nicht von einem Gerät — aber eine Haus-ID mit `|` oder Zeilenumbruch
-  // würde die Meldung unlesbar machen, und lesbar muss sie sein.
-  const cell = (v, max) => String(v ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
-  for (const [spaceId, stufe, revokedAt, stufenJson] of pending) {
-    // 1140: Die Freigabe war eine MENGE — die Meldung nennt sie ganz, sonst
-    // stünde für ein Kinder-Haus {0,6,12} nur „FSK 0" da, und wer sie wieder
-    // eintragen soll, trüge die falsche Freigabe ein. Alt-Zeilen ohne die
-    // Spalte fallen auf die Untergrenze zurück.
-    const stufenText = (storedFskLevels(stufenJson) ?? [stufe]).join(', ');
-    // 1179: Die Geräte-IDs des alten und des neuen Gründers stehen hier NICHT
-    // mehr — sichtbar ist die AL-H-ID des Hauses, wie in beiden Anträgen
-    // (1146a). Aras 1136f: „Wir speichern Geräte ID nicht, also uns bringt diese
-    // Infos auch nichts was wir nutzen können. Es reicht AL-H-ID und das im
-    // Hintergrund AL-ID vorerst." Die Meldung bittet um genau eine Arbeit —
-    // Eintrag aus `MANUAL_FSK_APPROVALS` nehmen —, und die hängt am HAUS. Wer
-    // die beiden Menschen sind, sagen zwei Geräte-IDs ohnehin nicht, und DASS
-    // gewechselt wurde, steht schon im ersten Satz. Braucht das Haus die
-    // Freigabe unter dem neuen Gründer weiter, stellt er den Antrag neu — der
-    // trägt seine Kennung mit.
-    //
-    // Nachgeschlagen wird die Kennung, nicht vergeben (`readSpaceAlId`): eine
-    // Vergabe hier verbrennte für ein dem Server unbekanntes Haus eine Nummer
-    // aus dem Zähler, der nur vorwärts läuft. Kennt er das Haus nicht, steht ein
-    // `—` da; die Haus-ID daneben bleibt sichtbar, die Freigabe hängt an ihr.
-    const spaceAlId = readSpaceAlId(spaceId);
-    const issueTitle = `FSK-Freigabe erloschen: ${cell(spaceId, 60)}`;
-    const issueBody = [
-      `## FSK-Freigabe erloschen (Gründer-Wechsel)`,
-      ``,
-      `Das Haus hat einen neuen Gründer. Die Freigabe hing an der Person, die den`,
-      `Schutz-Antrag gestellt hat — sie ist deshalb **sofort erloschen**.`,
-      ``,
-      `**Auf welche Stufen das Haus dadurch fällt, sagt diese Meldung bewusst NICHT.**`,
-      `Seit 1714 steht die eigene Einstellung des Gründers VOR der Freigabe`,
-      `(\`spaceBaseFskLevels\`: eigene Einstellung ?? Freigabe ?? Gründungs-Stufe ?? {18}).`,
-      `Hat der Gründer selbst etwas eingestellt, ändert der Widerruf an den Stufen`,
-      `gar nichts; sonst greift die Gründungs-Stufe, und erst ohne die gilt FSK 18.`,
-      `Den geltenden Stand liefert \`GET /fsk/status/:id\`. Diese Meldung entsteht`,
-      `automatisch.`,
-      ``,
-      `| Feld | Wert |`,
-      `|------|------|`,
-      `| **Haus-ID** | \`${cell(spaceId, 100)}\` |`,
-      `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${cell(spaceAlId, 100)}\`` : '—'} |`,
-      `| **Freigegeben war** | FSK ${cell(stufenText, 20)} |`,
-      `| **Erloschen am** | ${cell(revokedAt, 40)} |`,
-      ``,
-      `### Zu tun`,
-      ``,
-      `Den Eintrag \`'${cell(spaceId, 100)}'\` aus \`MANUAL_FSK_APPROVALS\``,
-      `(\`signaling-server/server.js\`) nehmen und ausrollen. Solange er drinsteht,`,
-      `legt jeder Serverstart eine frische Zeile für dieses Haus an — der Widerruf`,
-      `hält zwar (er steht in derselben Zeile), aber die Liste behauptet weiter eine`,
-      `Freigabe, die es nicht mehr gibt.`,
-      ``,
-      `Braucht das Haus die Freigabe unter dem neuen Gründer weiter, stellt er den`,
-      `Schutz-Antrag neu (er sieht den Hinweis an seinem Haus). Nach geprüftem Antrag:`,
-      `erst raus aus der Liste, ausrollen, dann wieder eintragen — sonst bleibt der`,
-      `Widerruf-Stempel an der alten Zeile stehen.`,
-    ].join('\n');
-    try {
-      const createRes = await fetch(`${repoUrl}/issues`, {
-        method: 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
-      });
-      if (!createRes.ok) {
-        console.error('[FSK-Widerruf] Forgejo lehnte die Meldung ab:', createRes.status);
-        continue;
-      }
-    } catch (err) {
-      console.error('[FSK-Widerruf] Forgejo nicht erreichbar:', err?.message || err);
-      continue;
-    }
-    try {
-      db.run(
-        `UPDATE fsk_approved_spaces SET revoked_reported_at = ? WHERE space_id = ?`,
-        [new Date().toISOString(), spaceId]
-      );
-    } catch {}
-  }
-}
 // 1617 Schritt E: Hier standen `acceptHeirOnServer` und `declineHeirOnServer` —
 // der Erbe nimmt an, der Erbe lehnt ab, der Index rückt weiter. Beide sind weg,
 // samt ihren Rufen `space_heir_accepted` und `space_heir_advanced`.
@@ -5249,18 +5047,18 @@ function collectSpaceInsiderSockets(spaceId) {
 // auseinander, und dann liest ein Weg etwas anderes als der andere.
 const FOUNDER_TRANSFER_COLS =
   'id, space_id, gruender_id, neuer_gruender_id, uebergabe_json, ' +
-  'forgejo_issue_number, status, rejection_reason, ' +
+  'status, rejection_reason, ' +
   'founder_verified_at, approved_at, approval_signature, completed_at, created_at, updated_at';
 
 function founderTransferRow(values) {
   const [
     id, space_id, gruender_id, neuer_gruender_id, uebergabe_json,
-    forgejo_issue_number, status, rejection_reason,
+    status, rejection_reason,
     founder_verified_at, approved_at, approval_signature, completed_at, created_at, updated_at,
   ] = values;
   return {
     id, space_id, gruender_id, neuer_gruender_id, uebergabe_json,
-    forgejo_issue_number, status, rejection_reason,
+    status, rejection_reason,
     founder_verified_at, approved_at, approval_signature, completed_at, created_at, updated_at,
   };
 }
@@ -5324,7 +5122,7 @@ function retireDeadFounderTransfers(spaceId) {
     for (const [id, gruenderId] of rows[0].values) {
       if (isSpaceFounderActor(spaceId, gruenderId)) continue;
       db.run(
-        `UPDATE space_founder_transfer_requests SET status = 'withdrawn', updated_at = ? WHERE id = ?`,
+        `UPDATE space_founder_transfer_requests SET status = 'withdrawn', empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ?`,
         [nowIso, id]
       );
       // Der Benannte hat womöglich ein Angebot gesehen, das es nicht mehr gibt.
@@ -5504,8 +5302,8 @@ function markExpiredSoftBlocks() {
 
 // ── Die Fristen der Datenarten, die Konto UND Haus überleben (1018d) ─────────
 //
-// Sperren/Banns, EUDI-Hash-Spur, Raum-Adress-Anträge und Support-Schlüssel
-// hatten bis hier gar keine Frist — auf keine der Tabellen gab es irgendwo ein
+// Sperren/Banns, EUDI-Hash-Spur, Raum-Adress-Anträge (und bis 2648af die
+// Support-Schlüssel) hatten bis hier gar keine Frist — auf keine der Tabellen gab es irgendwo ein
 // DELETE. `markExpiredSoftBlocks` setzte eine abgelaufene Zeit-Sperre nur auf
 // `status = 'expired'`; die Zeile blieb für immer stehen. Das ist der Rest von
 // R6, den die Lösch-Kette (1018c) nicht abdecken kann: hier ist kein Elternteil
@@ -5525,7 +5323,6 @@ export function runRetentionSweep1018() {
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const decisionCutoff = new Date(nowMs - DSA_DECISION_RETENTION_MS).toISOString();
-  const supportCutoff = new Date(nowMs - SUPPORT_TOKEN_RETENTION_MS).toISOString();
 
   // ── Sperren und Banns: sechs Monate nach ABLAUF bzw. AUFHEBUNG ──────────────
   // Eine noch laufende Sperre bleibt — ihr Zweck besteht fort. Gezählt wird ab
@@ -5659,33 +5456,6 @@ export function runRetentionSweep1018() {
     console.error('[Retention-1018] Übertragungs-Anträge räumen fehlgeschlagen:', err.message);
   }
 
-  // ── Support-Antwort-Schlüssel: 30 Tage ──────────────────────────────────────
-  // Mit dem geschlossenen Anliegen weg, spätestens 30 Tage danach. `closed_at`
-  // setzt der Antwort-Abruf, sobald er das Anliegen als geschlossen sieht (und
-  // leert es beim Wiederöffnen) — das ist der gemeinte Startpunkt.
-  // `last_used_at` ist der äußere Deckel für Anliegen, die nie geschlossen
-  // werden: 30 Tage ohne jede Benutzung des Schlüssels. Eine lebende App fragt
-  // ihr offenes Anliegen spätestens alle 6 Stunden ab, ein geschlossenes alle 12
-  // (`supportCheckIntervalMs`) — 30 Tage erreicht also nur, wer wirklich weg ist.
-  // Alt-Zeilen ohne beide Stempel fallen über `created_at` zurück.
-  //
-  // Das Wiederöffnen zerbricht daran NICHT: `POST /support` mit bekannter
-  // Anliegen-Nummer verlangt gar keinen Schlüssel, sieht die fehlende Zeile,
-  // vergibt einen frischen und gibt ihn als `reply_token` zurück; der Client
-  // merkt ihn (SupportChatTab, `openData.reply_token`). Der Antwort-Abruf davor
-  // läuft in ein 404, das der Client als Fehlgriff zählt und das Anliegen nach
-  // drei Versuchen still legt (`SUPPORT_CHECK_MISS_LIMIT`) — kein Fehler-Bild,
-  // kein kaputtes Anliegen.
-  try {
-    db.run(
-      `DELETE FROM support_reply_tokens
-        WHERE (closed_at IS NOT NULL AND closed_at < ?)
-           OR COALESCE(last_used_at, created_at) < ?`,
-      [supportCutoff, supportCutoff]
-    );
-  } catch (err) {
-    console.error('[Retention-1018] Support-Schlüssel räumen fehlgeschlagen:', err.message);
-  }
 
   // 1617 Schritt E: Hier stand der Bestands-Aufräumer für aufgelöste
   // Erben-Übergabe-Zeilen (1183). Die Tabelle gibt es nicht mehr — sie wird
@@ -7099,12 +6869,6 @@ export function runMaintenanceTick() {
   // Lebenszeichen wieder an (steht ja noch in der Hand-Liste) → Freigabe
   // ungewollt wiederbelebt. Entfernen einer Freigabe geschieht ausschließlich
   // über die Hand-Liste (Reconcile löscht dann die Zeile).
-  // 1134a: Was hier läuft, ist nur der zweite Anlauf für die Widerruf-Meldung
-  // (Gründer-Wechsel). Der Widerruf selbst steht sofort in der Zeile; scheitert
-  // das Forgejo-Issue, holt es der nächste Tick nach.
-  flushFskRevocationReports().catch((err) => {
-    console.error('[FSK-Widerruf] Tick-Meldung fehlgeschlagen:', err?.message || err);
-  });
   // Auto-Cleanup 180d/365d (Aufgabe 1212, abgelöst 1137c): Inaktivitäts-Fristen
   // durchsetzen. EUDI-Gruppen-Ebene wenn EUDI-Hash vorhanden, sonst pro Aregoland-ID.
   // Fire-and-forget — Cron-Tick wartet nicht auf das Cleanup-Promise.
@@ -7125,9 +6889,9 @@ export function runMaintenanceTick() {
   try { markExpiredSoftBlocks(); } catch (err) {
     console.error('[Soft-Block-1176] Tick-Aufruf fehlgeschlagen:', err.message);
   }
-  // 1018d: Die vier Datenarten, die Konto und Haus überleben, auf ihre Frist
+  // 1018d: Die Datenarten, die Konto und Haus überleben, auf ihre Frist
   // bringen — Sperren/Banns (6 Monate nach Wirkungsende), EUDI-Hash-Spur
-  // (6 Monate), Raum-Adress-Anträge (6 Monate) und Support-Schlüssel (30 Tage).
+  // (6 Monate) und Raum-Adress-Anträge (6 Monate).
   // Läuft NACH markExpiredSoftBlocks, damit eine gerade abgelaufene Sperre im
   // selben Lauf schon den richtigen Status trägt.
   try { runRetentionSweep1018(); } catch (err) {
@@ -7285,66 +7049,21 @@ const rooms        = new Map(); // roomId → Set<WebSocket>
 // hält der Server nichts mehr — er schickt nur einen inhaltsfreien Weck-Ruf
 // (wakeupTargetDevices); die Zustellung läuft live, sobald beide erreichbar sind.
 
-// Rate-Limiting für Support-Chat: max 5 Nachrichten pro 10 Sekunden pro Arego-ID
-const supportRateLimit = new Map(); // deviceId → [timestamp, timestamp, ...]
-
-// Primäre Support-Bremse pro Client-IP (Audit 188b): die mitgeschickte
-// device_id ist frei wählbar und damit als alleiniger Schlüssel wertlos —
-// wer pro Anfrage eine neue Zufalls-ID schickt, umgeht supportRateLimit komplett
-// und die Map wächst dabei unbegrenzt. Die IP lässt sich nicht pro Request
-// rotieren, begrenzt die Forgejo-Issue-Flut und hält die Map klein.
-// Dieser Satz trägt erst seit 1845h: der Schlüssel kommt aus `callerIp` und
-// damit aus der Kopfzeile, die nginx überschreibt. Bis dahin las jede IP-Bremse
-// den ERSTEN x-forwarded-for-Eintrag — den schickt der Aufrufer selbst, und
-// damit war genau dieses Rotieren möglich. Begründung dort, Prüflauf in
-// `caller-ip-key.smoke.mjs`.
-const supportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
-
-// 566b — Bremse für den schmalen Antwort-Abruf (GET /support/replies). Das ist
-// ein reiner Lese-Check (pollt regelmäßig), darum großzügig: 240/60 s pro IP
-// deckt eine Schule hinter einer NAT-IP (viele Geräte, ~alle 25 s ein Poll) ab.
-const supportPollIpRateLimit = new Map(); // client-IP → [timestamp, ...]
-
-// 651c — Bremse für den Anhang-Stream (/support/attachment + /support/finalize). Eine
-// Sendung mit 20 Anhängen sind allein 21 Aufrufe; darum deutlich großzügiger als die
-// Nachrichten-Bremse: 120/60 s pro IP (deckt mehrere Sendungen mit vielen Anhängen und
-// eine NAT-Schule ab), gedeckelt gegen Dauer-Upload.
-const supportAttachIpRateLimit = new Map(); // client-IP → [timestamp, ...]
-// 651c — Grenzen für den Stream-Upload: pro Anhang bis 1 GB (Fotos + Videos), bis 20
-// Anhänge pro Anliegen. Muss zu Forgejo (app.ini [attachment] MAX_SIZE=1024/MAX_FILES=20),
-// zur nginx-Grenze (client_max_body_size auf /support) und zum Client (SUPPORT_MAX_*
-// in SupportChatTab.tsx) passen.
-const SUPPORT_MAX_ATTACHMENT_BYTES = 1024 * 1024 * 1024;
-const SUPPORT_MAX_ATTACHMENTS = 20;
-
 // Rate-Limiting für URL-Antrag (1178a): max 10 Anträge pro Tag pro Arego-ID
 const urlRequestRateLimit = new Map(); // deviceId → [timestamp, ...]
 
-// Pro-IP-Bremse für URL-Anträge (241b): gruender_id im Body ist — wie die
-// device_id beim Support — frei wählbar und als alleiniger Schlüssel
-// umgehbar. Wer sie pro Anfrage rotiert, hebelt das Tages-Limit aus und könnte
-// beliebig viele Slugs belegen und Forgejo-Issues erzeugen. Die IP deckelt
-// diese Flut (analog supportIpRateLimit, Audit 188b).
+// Pro-IP-Bremse für URL-Anträge (241b): gruender_id im Body ist frei wählbar
+// und als alleiniger Schlüssel umgehbar. Wer sie pro Anfrage rotiert, hebelt
+// das Tages-Limit aus und könnte beliebig viele Slugs belegen. Die IP deckelt
+// diese Flut (Audit 188b).
 const urlRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
-// Rate-Limiting für Schutz-Anträge (1103a), dieselbe Zwei-Schlüssel-Bremse wie
-// beim URL-Antrag: gruender_id deckelt den Normalfall, die IP fängt das
-// Rotieren der frei wählbaren gruender_id ab.
-const protectionRequestRateLimit = new Map();   // gruender_id → [timestamp, ...]
-const protectionRequestIpRateLimit = new Map(); // client-IP → [timestamp, ...]
-// 1617 Schritt D: dieselben zwei Bremsen wie an den beiden Antrags-Zwillingen.
+// 1617 Schritt D: dieselben zwei Bremsen wie am URL-Antrag.
 // Der Tages-Schlüssel ist eine NACHGEWIESENE Gründer-Kennung (der Nachweis steht
 // vor der Bremse) — eine behauptete wäre durch Rotieren zu umgehen und die
 // Bremse damit nur Zierde (1206/1422).
 const founderTransferRateLimit = new Map();   // gruender_id → [timestamp, ...]
 const founderTransferIpRateLimit = new Map(); // client-IP → [timestamp, ...]
-
-// Aufgabe 1421: Meldungen zu einer öffentlichen Haus-Seite (DSA Art. 16). Hier
-// gibt es NUR die IP als Schlüssel — der Melder hat kein Konto, und das ist
-// Absicht: die Seite ist ohne Konto erreichbar, also muss der Melde-Weg es auch
-// sein (R12: melden trägt nie eine Altersgrenze, und wer erst ein Konto anlegen
-// muss, meldet nicht).
-const reportIpRateLimit = new Map(); // client-IP → [timestamp, ...]
 
 // Rate-Limiting für Verwalter-Einstellungen: 20/h pro Verwalter, 5/h pro Kategorie
 const guardianRateLimit = new Map(); // guardianId → { total: [ts], categories: { cat: [ts] } }
@@ -7473,8 +7192,8 @@ const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
 // Der Absender-Topf allein trägt nicht. Sein Schlüssel ist eine Arego-ID, und
 // die kostet nichts: wer sich 100 frische Kennungen zieht, hat hundertmal fünf
 // Weckrufe auf dasselbe Gerät — gemessen, 500 kamen an (1845d). Derselbe Fall
-// wie bei der frei wählbaren `device_id` am Support und der `gruender_id` an
-// den beiden Anträgen, also dieselbe Antwort (A13). Und es ist **S12**: eine
+// wie bei der frei wählbaren `gruender_id` an den Anträgen, also dieselbe
+// Antwort (A13). Und es ist **S12**: eine
 // Bremse an einer kostenlosen Kennung VERBIETET die Flut, sie macht sie nicht
 // unmöglich.
 //
@@ -7484,8 +7203,7 @@ const pushCallRateLimit = new Map(); // deviceId → [timestamp, ...]
 // rotieren" stimmt, gilt WEGEN `callerIp` und nicht von Natur aus.
 //
 // DIE ZAHL: 240 je 60 s. DER MASSSTAB dazu: eine Schule hinter EINER
-// NAT-Adresse darf nie anschlagen. Zahl und Maßstab sind dieselben wie bei
-// `supportPollIpRateLimit` oben; hier rechnen sie sich so auf: Der IP-Topf
+// NAT-Adresse darf nie anschlagen. Hier rechnen sie sich so auf: Der IP-Topf
 // sieht nur, was der Absender-Topf schon durchgelassen hat — der steht davor
 // und nimmt seinen Platz zuerst, also höchstens 5 je Minute und Gerät. 240
 // deckt damit 48 Geräte, die GLEICHZEITIG an ihrer absoluten Obergrenze
@@ -8754,49 +8472,18 @@ setInterval(() => {
   // 1368: Rate-Limit-Maps. Einträge sind reine Timestamp-Arrays — wenn alle
   // Einträge älter als das Rate-Limit-Fenster sind, kann der Map-Eintrag weg.
   // Sonst sammeln sich Aregoland-IDs unbegrenzt an (Code-Audit 1363 Hoch 5).
-  const tenSecAgo  = now - 10_000;
   const minuteAgo  = now - 60_000;
   const hourAgo    = now - 3_600_000;
   const dayAgo     = now - 24 * 60 * 60 * 1000;
-  for (const [k, stamps] of supportRateLimit) {
-    const fresh = stamps.filter(t => t > tenSecAgo);
-    if (fresh.length === 0) supportRateLimit.delete(k);
-    else                    supportRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of supportIpRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) supportIpRateLimit.delete(k);
-    else                    supportIpRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of supportPollIpRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) supportPollIpRateLimit.delete(k);
-    else                    supportPollIpRateLimit.set(k, fresh);
-  }
   for (const [k, stamps] of urlRequestIpRateLimit) {
     const fresh = stamps.filter(t => t > minuteAgo);
     if (fresh.length === 0) urlRequestIpRateLimit.delete(k);
     else                    urlRequestIpRateLimit.set(k, fresh);
   }
-  for (const [k, stamps] of reportIpRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) reportIpRateLimit.delete(k);
-    else                    reportIpRateLimit.set(k, fresh);
-  }
   for (const [k, stamps] of urlRequestRateLimit) {
     const fresh = stamps.filter(t => t > dayAgo);
     if (fresh.length === 0) urlRequestRateLimit.delete(k);
     else                    urlRequestRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of protectionRequestIpRateLimit) {
-    const fresh = stamps.filter(t => t > minuteAgo);
-    if (fresh.length === 0) protectionRequestIpRateLimit.delete(k);
-    else                    protectionRequestIpRateLimit.set(k, fresh);
-  }
-  for (const [k, stamps] of protectionRequestRateLimit) {
-    const fresh = stamps.filter(t => t > dayAgo);
-    if (fresh.length === 0) protectionRequestRateLimit.delete(k);
-    else                    protectionRequestRateLimit.set(k, fresh);
   }
   // 1617 Schritt D: dieselben zwei Töpfe für den Übertragungs-Antrag. Sie MÜSSEN
   // hier mitgeräumt werden — ein liegengebliebener Eintrag verriete, welche
@@ -9636,8 +9323,9 @@ export function backfillSpaceAlIds() {
 
 // ── Kennung eines Hauses NACHSCHLAGEN, ohne sie zu vergeben (1146a) ─────────
 //
-// Beide Antrags-Wege (Schutz-Antrag 6.49, URL-Antrag 6.66) schreiben die AL-H-ID
-// des Hauses in ihr Forgejo-Issue. Sie dürfen dafür NICHT `assignAlIdIfAbsent`
+// Beide Antrags-Wege (Schutz-Antrag 6.49, URL-Antrag 6.66) schrieben bis 2648af
+// die AL-H-ID des Hauses in ihr Forgejo-Issue; heute stehen sie nur noch in der
+// eigenen Zeile. Sie dürfen dafür NICHT `assignAlIdIfAbsent`
 // nehmen, obwohl das der bequemere Weg wäre: beide Endpunkte stehen ohne
 // Gründer-Nachweis offen. Eine Vergabe dort ließe jeden Fremden mit erfundenen
 // Haus-Kennungen Nummern aus dem Häuser-Zähler verbrennen (er läuft nur
@@ -11424,20 +11112,6 @@ const SITE_BLOCKS = new Map([
 const JOIN_MAX_BODY_BYTES = 16_384;
 const SITE_BLOCK_MAX_BODY_BYTES = 262_144;
 
-// ── Aufgabe 1421: Melde-Weg der öffentlichen Haus-Seite (DSA Art. 16) ──────
-//
-// Feste Gründe, nichts frei Getipptes — der Grund geht in die Betreffzeile des
-// Anliegens, und dort darf nichts stehen, was ein Fremder bestimmt. Was er
-// erzählen will, gehört in den Freitext.
-const REPORT_REASONS = new Map([
-  ['illegal',   'Verstößt gegen ein Gesetz'],
-  ['impressum', 'Impressum fehlt oder stimmt nicht'],
-  ['privacy',   'Hier stehen Daten über mich'],
-  ['scam',      'Betrug oder Täuschung'],
-  ['minors',    'Gefährdet Kinder oder Jugendliche'],
-  ['other',     'Etwas anderes'],
-]);
-
 /**
  * Nimmt einem Text die Steuer-Marker, mit denen die KZ Anliegen einordnet.
  *
@@ -11774,270 +11448,6 @@ function buildIcs({ spaceId, spaceName, events }) {
   }
   push('END:VCALENDAR');
   return lines.join('\r\n') + '\r\n';
-}
-
-/** Binären Body lesen (max 10 MB für Backup-Dateien). */
-function readBinaryBody(req, maxBytes = 10 * 1024 * 1024) {
-  return new Promise((resolve, reject) => {
-    const chunks = [];
-    let totalLen = 0;
-    req.on('data', c => {
-      totalLen += c.length;
-      if (totalLen > maxBytes) { req.destroy(); reject(new Error('too large')); return; }
-      chunks.push(c);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
-    req.on('error', reject);
-  });
-}
-
-// Forgejo-Labels: Name → ID übersetzen (gecacht). Labels mit unbekanntem Namen
-// werden stillschweigend ausgelassen.
-const _forgejoLabelCache = new Map();
-async function resolveLabelIds(names, headers, repoUrl) {
-  if (!Array.isArray(names) || !names.length) return [];
-  if (!_forgejoLabelCache.size) {
-    try {
-      const r = await fetch(`${repoUrl}/labels`, { headers });
-      if (r.ok) {
-        const list = await r.json();
-        for (const l of list) _forgejoLabelCache.set(l.name, l.id);
-      }
-    } catch {}
-  }
-  return names.map(n => _forgejoLabelCache.get(n)).filter(Number.isInteger);
-}
-
-// Dateiname für Forgejo-Asset-Upload entschärfen (kein Pfad, keine Steuerzeichen).
-function sanitizeFilename(name) {
-  const base = String(name).split(/[\\/]/).pop() || 'screenshot.png';
-  return base.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'screenshot.png';
-}
-
-// 651c — Support-Token prüfen: das beim Anlegen erzeugte Antwort-Token (566b) gegen
-// den gespeicherten sha256-Hash abgleichen (zeitkonstant). Gate für den Stream-
-// Upload /support/attachment und den Abschluss /support/finalize, damit der anonyme
-// Endpunkt nicht als fremder Datei-Ablage-Dienst missbraucht werden kann: nur wer
-// das Token seines eigenen Tickets hat, darf Anhänge hochladen.
-function supportTokenMatches(issueNumber, token) {
-  if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) return false;
-  try {
-    const rows = db.exec(`SELECT token_hash FROM support_reply_tokens WHERE issue_number = ?`, [issueNumber]);
-    if (!rows.length || !rows[0].values.length) return false;
-    const storedHash = String(rows[0].values[0][0]);
-    const givenHash = nodeCreateHash('sha256').update(token).digest('hex');
-    const a = Buffer.from(givenHash, 'hex');
-    const b = Buffer.from(storedHash, 'hex');
-    return a.length === b.length && timingSafeEqual(a, b);
-  } catch { return false; }
-}
-
-// 651c — AL-ID aus dem anonymen Body streng prüfen (AL-… / AL-H-…, Crockford-Base32),
-// damit nichts Fremdes als Markdown/HTML in die Issue gelangt. Passt es nicht, null
-// (Anliegen geht ohne AL-ID raus, kein Hard-Fail).
-//
-// 1042a: Kleinbuchstaben gehören dazu. Seit dem AL-ID-Gutschein (2.1.17) trägt eine
-// AL-ID die Anzeige-Schreibweise vom Gutschein — `AL-Arego`, nicht `AL-AREGO`. Mit
-// der reinen Großbuchstaben-Prüfung fiel genau die durch, und das Anliegen ging
-// STILL ohne den `al-id:`-Marker raus; die KZ konnte es dann keinem Profil mehr
-// zuordnen und legte es bei Aras statt beim CEO ab. Der Schutzzweck bleibt
-// unberührt: erlaubt sind weiterhin nur Buchstaben und Ziffern.
-//
-// 1342dx: Dazu kommt der Bindestrich IM Kern (`AL-ST26-7`), den ein Gutschein
-// seither mitbringen darf. Ohne ihn liefe genau der Fehler von 1042a noch einmal
-// ab, nur für die Kampagnen-Nummern: das Anliegen ginge STILL ohne Marker raus.
-// Erlaubt ist er nur einzeln und nur zwischen zwei Zeichen — nie am Rand, nie
-// zwei hintereinander; der Vorausblick deckelt den Kern weiter bei 32 Zeichen.
-// Dieselbe Form steht im Client (`src/app/auth/identity.ts`, `AL_ID_SHAPE`).
-//
-// 1342em: Und dazu die europäischen Buchstaben (`AL-ST26-München`) — zum dritten
-// Mal derselbe Fehler, wenn er hier fehlte. Geprüft wird über die SCHRIFT
-// (`\p{Script=Latin}`), nicht über eine abgetippte Zeichenliste: die stünde
-// dann an drei Stellen und liefe irgendwann von `al-id-policy.js` weg. Über die
-// Schrift ist diese Prüfung eine Spur weiter als das, was ein Gutschein annimmt
-// — und genau so herum muss es sein. Sie entscheidet nicht, welche AL-ID es
-// geben darf (das tut `normalizeVoucherAlId`), sondern nur, ob ein Wert wie eine
-// AL-ID aussieht. Zu eng wäre der stille Ausfall von 1042a, zu weit ist folgenlos.
-//
-// Nicht-lateinische Schriften bleiben trotzdem draußen: die Schrift ist genau
-// das Kriterium, an dem das kyrillische `А` scheitert.
-//
-// 1431g: Und ohne `AL-` davor — zum vierten Mal derselbe Fehler, wenn es hier
-// fehlte. Was wir von Hand vergeben, darf jede Vorsilbe tragen oder keine
-// (`Arego`, `ST-Lisa`); der Deckel liegt darum auf der GANZEN Kennung, bei 37
-// Zeichen — der längsten Form, die es vorher schon gab (`AL-H-` und 32).
-function sanitizeSupportAlId(alId) {
-  // Zusammengesetzt geschrieben: ein zerlegtes `Ü` (`U` + zwei Punkte) trüge ein
-  // Zeichen, das gar keine Schrift hat, und fiele durch — wieder still.
-  const s = typeof alId === 'string' ? alId.normalize('NFC').trim() : '';
-  return /^(?=[0-9\p{Script=Latin}-]{1,37}$)[0-9\p{Script=Latin}]+(-[0-9\p{Script=Latin}]+)*$/u.test(s)
-    ? s : null;
-}
-
-// 651c — schlanker anonymer Footer der Support-Nachricht. SUPPORT_USER_MARKER
-// kennzeichnet sie als Nutzer-Beitrag (566b), damit /support/replies sie von
-// Team-Antworten trennt; die AL-ID ist ein maschinen-lesbarer Marker für die KZ-
-// Zuweisung (625). Geteilt von /support und /support/finalize.
-function buildSupportFooter({ version, platform, locale, alId }) {
-  const parts = [];
-  if (version) parts.push(`Version ${version}`);
-  if (platform) parts.push(platform);
-  if (locale) parts.push(locale);
-  const alIdMarker = alId ? `\n<!-- al-id:${alId} -->` : '';
-  return `\n\n— Aregoland Support${parts.length ? ' · ' + parts.join(' · ') : ''}\n${SUPPORT_USER_MARKER}${alIdMarker}`;
-}
-
-/**
- * Der Rumpf einer Support-Nachricht: erst den Nutzer-Teil entschärfen, dann
- * unseren Fuß anhängen. Nie umgekehrt — der Fuß ist das, was gelten soll.
- *
- * Warum der Schnitt hier sitzt und nicht an jedem einzelnen Feld: die KZ nimmt
- * beim Einordnen den ERSTEN `al-id`-Marker im Anliegen, und ihr Muster erlaubt
- * zwischen Kennung und `-->` beliebigen Leerraum — auch einen Zeilenumbruch.
- * Zwei Felder, die je für sich harmlos aussehen, ergeben zusammengesetzt also
- * einen gültigen Marker (Nachricht endet auf `<!-- al-id:AL-FREMD`, die erste
- * Anhang-Zeile beginnt mit `-->`). Geschnitten wird darum der FERTIG
- * ZUSAMMENGESETZTE Nutzer-Teil, nicht seine Bausteine.
- *
- * Das ist **S13** und **S17**: was ein Aufrufer über sich behauptet, gilt nicht —
- * wer ein Anliegen welchem Profil zuordnet, entscheidet die Maschine (der Fuß,
- * den die App anhängt), nicht der Text, den jemand tippt.
- */
-function buildSupportBody(nutzerTeil, footer) {
-  return `${stripKzMarkers(nutzerTeil)}${footer}`;
-}
-
-/**
- * Betreff eines neuen Support-Anliegens: die erste Zeile der Nachricht.
- *
- * Auch hier fliegen die Marker raus. Fürs Einordnen liest die KZ zwar nur den
- * Rumpf (`forgejoZiel(issue.body)`), aber der Betreff geht als Aufgaben-Titel
- * durch die ganze KZ — ein HTML-Kommentar darin ist bestenfalls Müll und
- * schlimmstenfalls die nächste Stelle, die ihn doch auswertet.
- */
-function buildSupportTitle(message) {
-  const ersteZeile = stripKzMarkers(message).split('\n')[0].trim();
-  const gekappt = ersteZeile.slice(0, 80) + (ersteZeile.length > 80 ? '…' : '');
-  return gekappt || 'Support-Anfrage';
-}
-
-// 651c — EINE Support-Datei live zu Forgejo durchreichen (streamen), OHNE sie komplett
-// in den Speicher zu laden. Der Client-Body (die rohe Datei) fließt Chunk für Chunk in
-// einen multipart/form-data-Strom zum Forgejo-Asset-Endpunkt. Nur ein kleines Fenster
-// pro Chunk liegt je im RAM — so bleibt der Server bei 1-GB-Videos × bis zu 20 Anhängen
-// klein ('Server bleibt klein', eiserne Regel). Ersetzt den früheren Weg, bei dem alle
-// base64-Anhänge in EINEM /support-Body gepuffert wurden. Backpressure: bei vollem
-// Forgejo-Socket den Client-Strom pausieren, bei 'drain' fortsetzen. Größe wird beim
-// Durchreichen hart gedeckelt (maxBytes), unabhängig vom deklarierten Content-Length.
-function streamSupportAssetToForgejo({ issueNumber, filename, contentType, req, maxBytes }) {
-  return new Promise((resolve) => {
-    const boundary = '----aregoland' + nodeRandomBytes(16).toString('hex');
-    const safeName = sanitizeFilename(filename);
-    // Nur Bild/Video zulassen; alles andere sicher auf octet-stream (kein beliebiger
-    // MIME aus dem anonymen Body in die Forgejo-Verarbeitung).
-    const rawCt = typeof contentType === 'string' ? contentType : '';
-    const ct = rawCt.startsWith('image/') || rawCt.startsWith('video/') ? rawCt : 'application/octet-stream';
-    const preamble = Buffer.from(
-      `--${boundary}\r\n` +
-        `Content-Disposition: form-data; name="attachment"; filename="${safeName}"\r\n` +
-        `Content-Type: ${ct}\r\n\r\n`,
-      'utf8',
-    );
-    const epilogue = Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8');
-
-    const url = new URL(
-      `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}/issues/${issueNumber}/assets?name=${encodeURIComponent(safeName)}`,
-    );
-    const headers = {
-      Authorization: `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-      Accept: 'application/json',
-      'Content-Type': `multipart/form-data; boundary=${boundary}`,
-    };
-    // Content-Length setzen, wenn der Client die Dateigröße mitschickt (Browser-File-
-    // Upload tut das) — verlässlicher als chunked für Forgejos Multipart-Leser. Fehlt
-    // sie, nutzt Node automatisch chunked.
-    const declaredLen = Number(req.headers['content-length'] || 0);
-    if (declaredLen > 0 && declaredLen <= maxBytes) {
-      headers['Content-Length'] = String(preamble.length + declaredLen + epilogue.length);
-    }
-
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-
-    const fReq = httpsRequest(
-      { method: 'POST', hostname: url.hostname, port: url.port || 443, path: url.pathname + url.search, headers },
-      (fRes) => {
-        const chunks = [];
-        let len = 0;
-        fRes.on('data', (c) => { if (len < 8192) { chunks.push(c); len += c.length; } });
-        fRes.on('end', () => {
-          const body = Buffer.concat(chunks).toString('utf8');
-          if (fRes.statusCode >= 200 && fRes.statusCode < 300) {
-            try {
-              const asset = JSON.parse(body);
-              done({ ok: true, browser_download_url: asset.browser_download_url });
-            } catch { done({ ok: false, status: 502, error: 'bad_asset_json' }); }
-          } else {
-            done({ ok: false, status: fRes.statusCode || 502, error: body.slice(0, 200) });
-          }
-        });
-      },
-    );
-    fReq.on('error', (e) => done({ ok: false, status: 502, error: String(e?.message || e) }));
-    // Inaktivitäts-Timeout gegen ein hängendes Forgejo (Socket akzeptiert, antwortet aber
-    // nie): der Timer setzt sich bei aktivem Upload immer zurück, greift also nur bei
-    // echtem Stillstand — sonst würde der Handler-`await` unbegrenzt hängen und Sockets
-    // lecken. 120 s Stillstand reicht; ein langsamer Body wird vorher schon von nginx
-    // (client_body_timeout) gedeckelt.
-    fReq.setTimeout(120_000, () => {
-      if (settled) return;
-      try { fReq.destroy(); } catch {}
-      done({ ok: false, status: 504, error: 'forgejo_timeout' });
-    });
-
-    fReq.write(preamble);
-
-    let total = 0;
-    let aborted = false;
-    let requestEnded = false;
-    req.on('data', (chunk) => {
-      if (aborted) return;
-      total += chunk.length;
-      if (total > maxBytes) {
-        aborted = true;
-        try { req.destroy(); } catch {}
-        try { fReq.destroy(new Error('too_large')); } catch {}
-        done({ ok: false, status: 413, error: 'too_large' });
-        return;
-      }
-      if (!fReq.write(chunk)) {
-        req.pause();
-        fReq.once('drain', () => { if (!aborted) req.resume(); });
-      }
-    });
-    req.on('end', () => {
-      if (aborted) return;
-      requestEnded = true;
-      fReq.end(epilogue);
-    });
-    req.on('error', (e) => {
-      if (aborted) return;
-      aborted = true;
-      try { fReq.destroy(); } catch {}
-      done({ ok: false, status: 400, error: String(e?.message || e) });
-    });
-    // Vorzeitiger Verbindungsabbruch (Client weg, bevor der Body fertig war): den Forgejo-
-    // Request SOFORT schließen, statt auf dessen fernes Timeout zu warten (sonst leckt bei
-    // wackligem Mobilfunk pro Abbruch ein offener Forgejo-Socket + eine pending Promise).
-    // 'close' feuert auch normal nach 'end' — dann ist requestEnded/settled gesetzt und wir
-    // fassen nichts an, damit eine gerade laufende Forgejo-Antwort nicht abgewürgt wird.
-    req.on('close', () => {
-      if (requestEnded || settled || aborted) return;
-      aborted = true;
-      try { fReq.destroy(new Error('client_aborted')); } catch {}
-      done({ ok: false, status: 499, error: 'client_aborted' });
-    });
-  });
 }
 
 // Vergleicht zwei ECDSA-JWK-Public-Keys auf strikte Gleichheit der relevanten Felder.
@@ -21027,768 +20437,13 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /support — Support-Nachricht als Forgejo-Issue/Kommentar ───────────
-  // Body (JSON):
-  //   message         — Pflicht, Chat-Text
-  //   device_id    — Pflicht (sekundärer Rate-Limit-Schlüssel, frei wählbar,
-  //                     landet nicht im Issue; primäre Bremse ist die Client-IP)
-  //   issue_number    — optional: wenn gesetzt, wird ein Kommentar am bestehenden
-  //                     Issue angehängt (15-Min-Aggregation, Entscheidung Client-seitig)
-  //   version, platform, locale — Footer-Metadaten
-  //   labels          — optional, Default ['triage','support']
-  //   screenshots     — optional, Array von { filename, contentType, dataBase64 }
-  // Antwort: { ok, kind:'issue'|'comment', issue_number, html_url }
-  if (req.method === 'POST' && req.url === '/support') {
-    try {
-      // Pro-IP-Bremse ZUERST — vor dem 20-MB-Body-Read, damit ein Flooder mit
-      // rotierenden Aregoland-IDs nicht erst Megabytes hochlädt (Audit 188b).
-      // max 20 Anfragen / 60 s pro IP — großzügig genug für eine Schule hinter
-      // einer NAT-IP, deckelt aber die anonyme Issue-Flut.
-      const nowIp = Date.now();
-      const clientIp = callerIp(req);
-      const ipHits = (supportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (ipHits.length >= 20) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      ipHits.push(nowIp);
-      supportIpRateLimit.set(clientIp, ipHits);
-
-      // 651c: /support trägt nur noch die (kleine) Text-Nachricht + Metadaten. Große
-      // Anhänge laufen NICHT mehr hier durch den Body, sondern einzeln gestreamt über
-      // /support/attachment (jede Datei direkt zu Forgejo, nichts komplett im RAM —
-      // 'Server bleibt klein'). Darum ist der gepufferte Body wieder klein gedeckelt
-      // (32 MB). Das `screenshots`-base64-Feld bleibt als Rückfall für ältere, noch
-      // nicht aktualisierte App-Bundles erhalten (kleine Inline-Fotos), zählt aber
-      // gegen dieselben 32 MB. Neue Bundles senden Fotos/Videos über den Stream-Weg.
-      const raw = await readBinaryBody(req, 32 * 1024 * 1024);
-      let payload;
-      try { payload = JSON.parse(raw.toString('utf8')); } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_json' }));
-        return;
-      }
-      const { message, device_id, issue_number, version, platform, locale, labels, screenshots, al_id } = payload;
-      // 625: AL-ID des eingeloggten Kontos. Die App hängt sie automatisch an (kein
-      // Tippfeld); die KZ liest sie beim Reinkommen aus und weist ein Anliegen der
-      // bekannten AL-ID automatisch dem CEO zu.
-      const alId = sanitizeSupportAlId(al_id);
-      if (!message || !device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'message und device_id erforderlich' }));
-        return;
-      }
-
-      // Rate-Limiting: max 5 Nachrichten pro 10 Sekunden pro Aregoland-ID
-      const now = Date.now();
-      const timestamps = (supportRateLimit.get(device_id) ?? []).filter(t => t > now - 10_000);
-      if (timestamps.length >= 5) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      timestamps.push(now);
-      supportRateLimit.set(device_id, timestamps);
-
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-
-      const supportFooter = () => buildSupportFooter({ version, platform, locale, alId });
-
-      // Schritt 1: Issue anlegen ODER bestehendes übernehmen
-      let issueNumber = Number.isInteger(issue_number) && issue_number > 0 ? issue_number : null;
-      let htmlUrl = null;
-      let replyToken = null; // 566b — nur beim Anlegen eines neuen Tickets gesetzt
-      const isComment = !!issueNumber;
-
-      if (!isComment) {
-        const title = buildSupportTitle(message);
-        const initialBody = buildSupportBody(message, supportFooter());
-        const labelIds = await resolveLabelIds(Array.isArray(labels) ? labels : SUPPORT_LABEL_DEFAULTS, authHeaders, repoUrl);
-        const createRes = await fetch(`${repoUrl}/issues`, {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title, body: initialBody, labels: labelIds }),
-        });
-        if (!createRes.ok) {
-          const errText = await createRes.text();
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
-          return;
-        }
-        const issue = await createRes.json();
-        issueNumber = issue.number;
-        htmlUrl = issue.html_url;
-
-        // 566b — Antwort-Token erzeugen: das Gerät bekommt es einmalig zurück und
-        // merkt es lokal. Server speichert NUR den sha256-Hash (nicht zurückrechenbar)
-        // neben der Ticket-Nummer. Damit kann später genau dieses Gerät die
-        // Team-Antworten zu seinem Ticket abrufen, ohne fremde Nummern zu erraten.
-        replyToken = nodeRandomBytes(24).toString('hex');
-        try {
-          const tokenHash = nodeCreateHash('sha256').update(replyToken).digest('hex');
-          db.run(
-            `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at) VALUES (?, ?, ?)`,
-            [issueNumber, tokenHash, new Date().toISOString()],
-          );
-        } catch (e) {
-          // Token-Speichern darf das Anlegen nicht scheitern lassen; ohne Token
-          // kann das Gerät später nur keine Antworten abrufen.
-          console.warn('[support] reply-token store failed:', String(e?.message || e));
-          replyToken = null;
-        }
-      }
-
-      // 990 — Bestehendes Anliegen: VOR jedem Schreiben prüfen, ob es endgültig
-      // abgeschlossen ist (Abschluss-Kommentar + geschlossen). Muss vor Schritt 2
-      // (Anhang-Upload) und Schritt 3 (Kommentar) stehen, sonst lägen Anhänge in
-      // einem Anliegen, dessen Nachricht danach abgelehnt wird. Kann das Issue nicht
-      // geladen werden, wird NICHT gesperrt — dann scheitert Schritt 3 wie bisher.
-      // Das Issue wird gleich in Schritt 3 weiterverwendet (spart einen Abruf).
-      let existingIssue = null;
-      if (isComment) {
-        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-        existingIssue = iRes.ok ? await iRes.json() : null;
-        if (await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, existingIssue)) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'ticket_closed_final' }));
-          return;
-        }
-      }
-
-      // Schritt 2: Screenshots als Issue-Assets hochladen, Markdown sammeln.
-      // 651c: RÜCKFALL-Pfad für ältere App-Bundles, die Fotos noch als base64 im Body
-      // mitschicken. Neue Bundles nutzen den Stream-Weg (/support/attachment) und senden
-      // hier KEIN `screenshots` mehr. Durch den kleinen 32-MB-Body (oben) sind diese
-      // Inline-Fotos natürlich klein gedeckelt — der maxPerFile-Wert ist nur die
-      // Obergrenze, die 32 MB greifen zuerst.
-      const attachmentLines = [];
-      if (Array.isArray(screenshots) && screenshots.length) {
-        const maxPerFile = 32 * 1024 * 1024;
-        for (const s of screenshots.slice(0, 20)) { // 524ci: 5 → 20 Anhaenge
-          if (!s || typeof s.dataBase64 !== 'string') continue;
-          const buf = Buffer.from(s.dataBase64, 'base64');
-          if (buf.length === 0 || buf.length > maxPerFile) continue;
-          const filename = sanitizeFilename(s.filename || 'screenshot.png');
-          // 651a: Fotos UND Videos zulassen; alles andere faellt sicher auf image/png
-          // zurueck (kein beliebiger MIME aus dem anonymen Body).
-          const rawCt = typeof s.contentType === 'string' ? s.contentType : '';
-          const isVideo = rawCt.startsWith('video/');
-          const ct = rawCt.startsWith('image/') || isVideo ? rawCt : 'image/png';
-          const form = new FormData();
-          form.append('attachment', new Blob([buf], { type: ct }), filename);
-          form.append('name', filename);
-          const upRes = await fetch(`${repoUrl}/issues/${issueNumber}/assets`, {
-            method: 'POST',
-            headers: authHeaders,
-            body: form,
-          });
-          if (upRes.ok) {
-            const asset = await upRes.json();
-            // 651a: Bild inline einbetten (![]), Video als anklickbaren Link — ein
-            // Video-Asset rendert nicht als Bild.
-            attachmentLines.push(
-              isVideo
-                ? `[🎬 ${filename}](${asset.browser_download_url})`
-                : `![${filename}](${asset.browser_download_url})`,
-            );
-          }
-        }
-      }
-
-      // Schritt 3: Bei Kommentar einen neuen Comment anhängen; bei neuem Issue
-      // PATCH den Body, damit Screenshots inline erscheinen
-      if (isComment) {
-        const commentBody = buildSupportBody(
-          `${message}${attachmentLines.length ? '\n\n' + attachmentLines.join('\n') : ''}`,
-          supportFooter(),
-        );
-        const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: commentBody }),
-        });
-        if (!cRes.ok) {
-          const errText = await cRes.text();
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'forgejo_comment_failed', detail: errText.slice(0, 200) }));
-          return;
-        }
-        // html_url aus dem oben (990) bereits geladenen Issue.
-        if (existingIssue) {
-          htmlUrl = existingIssue.html_url;
-          // 618: Ein bestehendes Anliegen ist „dasselbe" — schreibt der Nutzer erneut,
-          // wird ein bereits geschlossenes Issue wieder geöffnet (Reaktivierung), damit
-          // das Team es erneut sieht. Bei offenem Issue passiert nichts. 990: Das gilt
-          // nur noch für den Routine-Abschluss — endgültig abgeschlossene Anliegen sind
-          // oben schon mit 409 abgewiesen und kommen hier gar nicht an.
-          if (existingIssue.state === 'closed') {
-            await fetch(`${repoUrl}/issues/${issueNumber}`, {
-              method: 'PATCH',
-              headers: { ...authHeaders, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ state: 'open' }),
-            });
-          }
-        }
-      } else if (attachmentLines.length) {
-        const newBody = buildSupportBody(`${message}\n\n${attachmentLines.join('\n')}`, supportFooter());
-        await fetch(`${repoUrl}/issues/${issueNumber}`, {
-          method: 'PATCH',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: newBody }),
-        });
-      }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        kind: isComment ? 'comment' : 'issue',
-        issue_number: issueNumber,
-        html_url: htmlUrl,
-        // 566b — nur bei neuem Ticket: das Gerät merkt das Token lokal und ruft
-        // damit später die Team-Antworten ab. Bei Folge-Kommentaren null.
-        reply_token: replyToken,
-      }));
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
-    }
-    return;
-  }
-
-  // ── POST /support/open — Anliegen für Stream-Anhänge vorbereiten (651c) ──────
-  // Erster Schritt des Stream-Uploads, wenn die Sendung Dateien enthält. Stellt das
-  // Forgejo-Issue sicher (neu anlegen ODER bestehendes wieder öffnen), damit die
-  // Anhänge über /support/attachment daran gestreamt werden können. Postet bei einem
-  // BESTEHENDEN Anliegen noch keinen Kommentar — das macht /support/finalize mit den
-  // fertigen Anhang-Links. Bei einem NEUEN Anliegen ist die Nachricht direkt der Issue-
-  // Body (Rückfall-sicher: schlägt das Anhängen später fehl, steht die Nachricht schon).
-  // Body (JSON): message, device_id, issue_number?, version, platform, locale, labels, al_id
-  // Antwort: { ok, issue_number, is_new, reply_token? , html_url? }
-  if (req.method === 'POST' && req.url === '/support/open') {
-    try {
-      const nowIp = Date.now();
-      const clientIp = callerIp(req);
-      const ipHits = (supportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (ipHits.length >= 20) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      ipHits.push(nowIp);
-      supportIpRateLimit.set(clientIp, ipHits);
-
-      const raw = await readBinaryBody(req, 256 * 1024); // nur Text + Metadaten
-      let payload;
-      try { payload = JSON.parse(raw.toString('utf8')); } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_json' }));
-        return;
-      }
-      const { message, device_id, issue_number, version, platform, locale, labels, al_id } = payload;
-      const alId = sanitizeSupportAlId(al_id);
-      if (!message || !device_id) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'message und device_id erforderlich' }));
-        return;
-      }
-
-      const now = Date.now();
-      const timestamps = (supportRateLimit.get(device_id) ?? []).filter(t => t > now - 10_000);
-      if (timestamps.length >= 5) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      timestamps.push(now);
-      supportRateLimit.set(device_id, timestamps);
-
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-      const authHeaders = { 'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`, 'Accept': 'application/json' };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-      const footer = buildSupportFooter({ version, platform, locale, alId });
-
-      const existing = Number.isInteger(issue_number) && issue_number > 0 ? issue_number : null;
-      if (existing) {
-        // Bestehendes Anliegen: prüfen, dass es existiert, und ggf. wieder öffnen. Der
-        // Client hat das Antwort-Token bereits lokal (566b) und nutzt es für den
-        // Anhang-Stream; hier wird kein neues Token vergeben.
-        const iRes = await fetch(`${repoUrl}/issues/${existing}`, { headers: authHeaders });
-        if (!iRes.ok) {
-          res.writeHead(404, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'issue_not_found' }));
-          return;
-        }
-        const issue = await iRes.json();
-        // 990 — Endgültig abgeschlossen? Dann hier abbrechen, BEVOR das Anliegen
-        // wieder geöffnet wird und bevor auch nur eine Datei daran gestreamt wird.
-        if (await supportTicketFinalClosed(repoUrl, authHeaders, existing, issue)) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'ticket_closed_final' }));
-          return;
-        }
-        if (issue.state === 'closed') {
-          await fetch(`${repoUrl}/issues/${existing}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ state: 'open' }),
-          });
-        }
-        // Anhänge brauchen ein Antwort-Token (Gate für /support/attachment). Tickets
-        // seit 566b haben eines; fehlt es (Alt-Ticket vor 566b), hier eines vergeben und
-        // zurückgeben — der Client merkt es dann lokal. Existiert schon eines, NICHT
-        // überschreiben (das lokal gemerkte des Clients bleibt gültig) → reply_token null.
-        // 1018d: Genau hier landet auch, wessen Schlüssel nach 30 Tagen Ruhe
-        // abgelaufen ist — der Fall ist vom Alt-Ticket-Fall (vor 566b) nicht zu
-        // unterscheiden und wird deshalb schon richtig behandelt: fehlt die
-        // Zeile, wird ein frischer Schlüssel vergeben und zurückgegeben, der
-        // Client merkt ihn. Das Wiederöffnen zerbricht an der Frist also nicht.
-        let mintedToken = null;
-        try {
-          const rows = db.exec(`SELECT 1 FROM support_reply_tokens WHERE issue_number = ?`, [existing]);
-          const hasToken = rows.length && rows[0].values.length;
-          const nowIso = new Date().toISOString();
-          if (!hasToken) {
-            mintedToken = nodeRandomBytes(24).toString('hex');
-            const tokenHash = nodeCreateHash('sha256').update(mintedToken).digest('hex');
-            db.run(
-              `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at, last_used_at, closed_at) VALUES (?, ?, ?, ?, NULL)`,
-              [existing, tokenHash, nowIso, nowIso],
-            );
-          } else {
-            // 1018d: Der Nutzer schreibt gerade — das Anliegen läuft wieder.
-            // `closed_at` muss weg, sonst räumt der Wartungs-Lauf den Schlüssel
-            // eines aktiven Gesprächs weg, weil noch der alte Abschluss darin
-            // steht (das Issue wird ein paar Zeilen weiter oben wieder geöffnet).
-            db.run(
-              `UPDATE support_reply_tokens SET last_used_at = ?, closed_at = NULL WHERE issue_number = ?`,
-              [nowIso, existing],
-            );
-          }
-        } catch (e) {
-          console.warn('[support] reply-token check/mint failed:', String(e?.message || e));
-        }
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: true, issue_number: existing, is_new: false, reply_token: mintedToken, html_url: issue.html_url }));
-        return;
-      }
-
-      // Neues Anliegen: Issue mit der Nachricht als Body anlegen + Antwort-Token vergeben.
-      const title = buildSupportTitle(message);
-      const initialBody = buildSupportBody(message, footer);
-      const labelIds = await resolveLabelIds(Array.isArray(labels) ? labels : SUPPORT_LABEL_DEFAULTS, authHeaders, repoUrl);
-      const createRes = await fetch(`${repoUrl}/issues`, {
-        method: 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, body: initialBody, labels: labelIds }),
-      });
-      if (!createRes.ok) {
-        const errText = await createRes.text();
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
-        return;
-      }
-      const issue = await createRes.json();
-      const issueNumber = issue.number;
-      let replyToken = nodeRandomBytes(24).toString('hex');
-      try {
-        const tokenHash = nodeCreateHash('sha256').update(replyToken).digest('hex');
-        db.run(
-          `INSERT OR REPLACE INTO support_reply_tokens (issue_number, token_hash, created_at) VALUES (?, ?, ?)`,
-          [issueNumber, tokenHash, new Date().toISOString()],
-        );
-      } catch (e) {
-        console.warn('[support] reply-token store failed:', String(e?.message || e));
-        replyToken = null;
-      }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, issue_number: issueNumber, is_new: true, reply_token: replyToken, html_url: issue.html_url }));
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
-    }
-    return;
-  }
-
-  // ── POST /support/attachment?issue_number=<n>&token=<t> — EINE Datei streamen ─
-  // Zweiter Schritt (651c): der rohe Datei-Body wird live zu Forgejo durchgereicht,
-  // NICHTS komplett im Speicher gepuffert ('Server bleibt klein'). Token-gated: nur
-  // wer das Antwort-Token seines Anliegens hat, darf Anhänge hochladen (sonst würde der
-  // anonyme Endpunkt zur fremden Datei-Ablage). Datei-Metadaten aus Headern:
-  //   x-filename    — URL-kodierter Dateiname
-  //   content-type  — Bild/Video-MIME (sonst octet-stream)
-  // Antwort: { ok, markdown } — die fertige Markdown-Zeile (Bild inline / Video als Link).
-  if (req.method === 'POST' && req.url?.startsWith('/support/attachment')) {
-    try {
-      const nowIp = Date.now();
-      const clientIp = callerIp(req);
-      const hits = (supportAttachIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (hits.length >= 120) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      hits.push(nowIp);
-      supportAttachIpRateLimit.set(clientIp, hits);
-
-      const u = new URL(req.url, 'http://localhost');
-      const issueNumber = parseInt(u.searchParams.get('issue_number') || '', 10);
-      const token = (u.searchParams.get('token') || '').trim();
-      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'bad_request' }));
-        return;
-      }
-      if (!supportTokenMatches(issueNumber, token)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forbidden' }));
-        return;
-      }
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-      // Früh-Abweisung, wenn der Client schon eine zu große Datei ankündigt.
-      const declaredLen = Number(req.headers['content-length'] || 0);
-      if (declaredLen > SUPPORT_MAX_ATTACHMENT_BYTES) {
-        res.writeHead(413, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'too_large' }));
-        return;
-      }
-      let filename = 'screenshot.png';
-      try { filename = decodeURIComponent(String(req.headers['x-filename'] || '')) || filename; } catch { /* roher Header */ }
-      const contentType = String(req.headers['content-type'] || '');
-      const isVideo = contentType.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi|3gp|3gpp|ogv|ogg|mpg|mpeg|ts)$/i.test(filename);
-
-      const result = await streamSupportAssetToForgejo({
-        issueNumber,
-        filename,
-        contentType,
-        req,
-        maxBytes: SUPPORT_MAX_ATTACHMENT_BYTES,
-      });
-      if (!result.ok) {
-        const status = result.status && result.status >= 400 && result.status < 600 ? result.status : 502;
-        res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'upload_failed', detail: String(result.error || '').slice(0, 200) }));
-        return;
-      }
-      const safeName = sanitizeFilename(filename);
-      const markdown = isVideo
-        ? `[🎬 ${safeName}](${result.browser_download_url})`
-        : `![${safeName}](${result.browser_download_url})`;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, markdown }));
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
-    }
-    return;
-  }
-
-  // ── POST /support/finalize?issue_number=<n>&token=<t> — Sendung abschließen ───
-  // Dritter Schritt (651c): nach dem Streamen der Anhänge die Text-Nachricht mit den
-  // Anhang-Links posten. Bei einem NEUEN Anliegen (is_new) wird der Issue-Body um die
-  // Links ergänzt (PATCH); bei einem bestehenden wird ein Kommentar angehängt (und ein
-  // geschlossenes Issue wieder geöffnet). Token-gated wie /support/attachment.
-  // Body (JSON): message, attachments:[markdown], is_new, version, platform, locale, al_id
-  // Antwort: { ok, issue_number, html_url }
-  if (req.method === 'POST' && req.url?.startsWith('/support/finalize')) {
-    try {
-      const nowIp = Date.now();
-      const clientIp = callerIp(req);
-      const hits = (supportAttachIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (hits.length >= 120) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      hits.push(nowIp);
-      supportAttachIpRateLimit.set(clientIp, hits);
-
-      const u = new URL(req.url, 'http://localhost');
-      const issueNumber = parseInt(u.searchParams.get('issue_number') || '', 10);
-      const token = (u.searchParams.get('token') || '').trim();
-      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'bad_request' }));
-        return;
-      }
-      if (!supportTokenMatches(issueNumber, token)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forbidden' }));
-        return;
-      }
-      const raw = await readBinaryBody(req, 256 * 1024); // nur Text + Anhang-Links
-      let payload;
-      try { payload = JSON.parse(raw.toString('utf8')); } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_json' }));
-        return;
-      }
-      const { message, attachments, is_new, version, platform, locale, al_id } = payload;
-      if (!message) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'message erforderlich' }));
-        return;
-      }
-      // Anhang-Links entschärfen: nur Strings, max 20, je gedeckelt. Es ist das eigene
-      // Anliegen des Nutzers (Token-gated) — dieselbe Markdown-Freiheit wie im Text.
-      const lines = Array.isArray(attachments)
-        ? attachments.filter(x => typeof x === 'string').slice(0, SUPPORT_MAX_ATTACHMENTS).map(x => x.slice(0, 500))
-        : [];
-      const alId = sanitizeSupportAlId(al_id);
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-      const authHeaders = { 'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`, 'Accept': 'application/json' };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-      const footer = buildSupportFooter({ version, platform, locale, alId });
-      const linkBlock = lines.length ? `\n\n${lines.join('\n')}` : '';
-
-      let htmlUrl = null;
-      if (is_new) {
-        // Body um die Anhang-Links ergänzen (Nachricht steht seit /support/open bereits
-        // als Body). Nur nötig, wenn es Links gibt.
-        if (lines.length) {
-          const newBody = buildSupportBody(`${message}${linkBlock}`, footer);
-          const pRes = await fetch(`${repoUrl}/issues/${issueNumber}`, {
-            method: 'PATCH',
-            headers: { ...authHeaders, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ body: newBody }),
-          });
-          if (!pRes.ok) {
-            const errText = await pRes.text();
-            res.writeHead(502, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ error: 'forgejo_patch_failed', detail: errText.slice(0, 200) }));
-            return;
-          }
-          const issue = await pRes.json();
-          htmlUrl = issue.html_url;
-        } else {
-          const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-          if (iRes.ok) htmlUrl = (await iRes.json()).html_url;
-        }
-      } else {
-        // Bestehendes Anliegen: Kommentar mit Nachricht + Links anhängen, geschlossenes
-        // Issue wieder öffnen.
-        // 990 — Zustand ZUERST holen und prüfen: ein endgültig abgeschlossenes Anliegen
-        // wird abgewiesen, bevor der Kommentar entsteht. Ein alter Client, der /support/open
-        // übersprungen hat oder dessen Sendung dort schon abgelehnt wurde, kommt hier nicht
-        // vorbei. Kann das Issue nicht geladen werden, wird NICHT gesperrt (harmlose Richtung).
-        const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-        const issue = iRes.ok ? await iRes.json() : null;
-        if (await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, issue)) {
-          res.writeHead(409, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'ticket_closed_final' }));
-          return;
-        }
-        const commentBody = buildSupportBody(`${message}${linkBlock}`, footer);
-        const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: commentBody }),
-        });
-        if (!cRes.ok) {
-          const errText = await cRes.text();
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'forgejo_comment_failed', detail: errText.slice(0, 200) }));
-          return;
-        }
-        if (issue) {
-          htmlUrl = issue.html_url;
-          if (issue.state === 'closed') {
-            await fetch(`${repoUrl}/issues/${issueNumber}`, {
-              method: 'PATCH',
-              headers: { ...authHeaders, 'Content-Type': 'application/json' },
-              body: JSON.stringify({ state: 'open' }),
-            });
-          }
-        }
-      }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, issue_number: issueNumber, html_url: htmlUrl }));
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
-    }
-    return;
-  }
-
-  // ── POST /support/close — Forgejo-Issue schließen (für KZ-Poller) ───────────
-  if (req.method === 'POST' && req.url === '/support/close') {
-    try {
-      const body = await readBody(req);
-      const { issue_number, reason } = JSON.parse(body);
-      if (!issue_number || !FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(400); res.end(); return;
-      }
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-
-      const comment = reason === 'rejected' ? 'Abgelehnt — Issue geschlossen.' : 'Erledigt — Issue geschlossen.';
-      await fetch(`${repoUrl}/issues/${issue_number}/comments`, {
-        method: 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: comment }),
-      });
-      await fetch(`${repoUrl}/issues/${issue_number}`, {
-        method: 'PATCH',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: 'closed' }),
-      });
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true }));
-    } catch {
-      res.writeHead(400); res.end();
-    }
-    return;
-  }
-
-  // ── GET /support/replies?issue_number=<n>&token=<t> — schmaler Antwort-Abruf ──
-  // 566b: Gibt NUR die Team-Antworten GENAU dieses einen Tickets zurück und prüft
-  // das beim Anlegen erzeugte Token. Ohne passendes Token: 403 — so kann niemand
-  // fremde Ticket-Nummern durchprobieren. Der Forgejo-Bot-Token bleibt server-
-  // seitig; die App bekommt nie einen Schlüssel, der alle Tickets öffnet.
-  // Antwort: { ok, state: 'open'|'closed', replies: [{ id, body, created_at }] }
-  // Team-Antworten = Kommentare OHNE die SUPPORT_USER_MARKER (Nutzer-Kommentare
-  // tragen sie, siehe supportFooter). Der Issue-Body (= erste Nutzer-Nachricht)
-  // ist nie dabei, da nur Kommentare betrachtet werden.
-  if (req.method === 'GET' && req.url?.startsWith('/support/replies')) {
-    try {
-      // Lese-Bremse pro IP (großzügig, da regelmäßiges Pollen) — vor allem
-      // sonstigen Arbeiten, damit ein Flooder nichts erzwingt.
-      const nowIp = Date.now();
-      const clientIp = callerIp(req);
-      const hits = (supportPollIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (hits.length >= 240) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      hits.push(nowIp);
-      supportPollIpRateLimit.set(clientIp, hits);
-
-      const u = new URL(req.url, 'http://localhost');
-      const issueNumber = parseInt(u.searchParams.get('issue_number') || '', 10);
-      const token = (u.searchParams.get('token') || '').trim();
-      if (!Number.isInteger(issueNumber) || issueNumber <= 0 || !token) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'bad_request' }));
-        return;
-      }
-
-      // Token gegen den gespeicherten Hash prüfen (zeitkonstanter Vergleich).
-      const rows = db.exec(`SELECT token_hash FROM support_reply_tokens WHERE issue_number = ?`, [issueNumber]);
-      if (!rows.length || !rows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_found' }));
-        return;
-      }
-      const storedHash = String(rows[0].values[0][0]);
-      const givenHash = nodeCreateHash('sha256').update(token).digest('hex');
-      let ok = false;
-      try {
-        const a = Buffer.from(givenHash, 'hex');
-        const b = Buffer.from(storedHash, 'hex');
-        ok = a.length === b.length && timingSafeEqual(a, b);
-      } catch { ok = false; }
-      if (!ok) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forbidden' }));
-        return;
-      }
-
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-
-      const iRes = await fetch(`${repoUrl}/issues/${issueNumber}`, { headers: authHeaders });
-      if (!iRes.ok) {
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_failed' }));
-        return;
-      }
-      const issue = await iRes.json();
-
-      // Kommentare laden (Standard-Seite reicht: ein Support-Faden hat selten >50
-      // Beiträge; limit großzügig gesetzt).
-      const cRes = await fetch(`${repoUrl}/issues/${issueNumber}/comments?limit=50`, { headers: authHeaders });
-      const comments = cRes.ok ? await cRes.json() : [];
-      // 990: Der Endgültig-Marker wird hier herausgeschnitten — er ist ein Merkmal für
-      // uns, nichts für den Nutzer. Die App zeigt Team-Antworten als REINEN TEXT, ein
-      // HTML-Kommentar stünde dort also wörtlich in der Sprechblase. Beurteilt wird
-      // weiter unten auf den ROHEN `comments` (dort steckt der Marker noch drin).
-      const replies = (Array.isArray(comments) ? comments : [])
-        .filter(c => !String(c.body || '').includes(SUPPORT_USER_MARKER))
-        .map(c => ({ id: c.id, body: stripSupportFinalMarker(c.body), created_at: c.created_at }))
-        .filter(c => c.body.length > 0);
-
-      // 990 — `final` sagt der App, ob dieses Anliegen ENDGÜLTIG zu ist (Abschluss-
-      // Kommentar + geschlossen) und deshalb nicht mehr beschrieben werden darf. Die
-      // Kommentare sind hier schon geladen, es kostet also keinen weiteren Abruf.
-      // Nur `state: 'closed'` reicht der App NICHT als Sperr-Grund — siehe
-      // supportTicketFinalClosed.
-      const final = await supportTicketFinalClosed(repoUrl, authHeaders, issueNumber, issue, comments);
-
-      // 1018d (R6): Der Schlüssel geht mit dem geschlossenen Anliegen, spätestens
-      // 30 Tage danach. Dieser Abruf ist die einzige Stelle, an der der Server
-      // erfährt, ob das Anliegen offen oder zu ist — hier wird der Startpunkt der
-      // Frist gesetzt. `closed_at` wird beim Wiederöffnen ausdrücklich wieder
-      // geleert: sonst liefe die Frist eines längst wieder laufenden Gesprächs
-      // aus dem alten Abschluss weiter. `last_used_at` ist der äußere Deckel für
-      // Anliegen, die nie geschlossen werden.
-      // COALESCE lässt ein bereits gesetztes `closed_at` stehen — sonst schöbe
-      // jeder Abruf eines geschlossenen Anliegens die Frist um weitere 30 Tage
-      // nach hinten und sie liefe nie ab.
-      try {
-        const closed = issue.state === 'closed';
-        db.run(
-          `UPDATE support_reply_tokens
-              SET last_used_at = ?,
-                  closed_at = CASE WHEN ? = 1 THEN COALESCE(closed_at, ?) ELSE NULL END
-            WHERE issue_number = ?`,
-          [new Date().toISOString(), closed ? 1 : 0, new Date().toISOString(), issueNumber]
-        );
-      } catch (e) {
-        console.warn('[support] Aufbewahrungs-Stempel fehlgeschlagen:', String(e?.message || e));
-      }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, state: issue.state === 'closed' ? 'closed' : 'open', final, replies }));
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
-    }
+  // ── /support* — gone (2648af) ────────────────────────────────────────────
+  // The support chat and its tickets in Forgejo were removed completely; a new
+  // support agent is built from scratch later. An older app still calls these
+  // paths, so every one of them gets a clear 410 instead of a 404 or a 500.
+  if (req.url === '/support' || req.url?.startsWith('/support/') || req.url?.startsWith('/support?')) {
+    res.writeHead(410, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'support_removed' }));
     return;
   }
 
@@ -21868,7 +20523,7 @@ const server = createServer(async (req, res) => {
       // rejected ein neuer pending/approved-Antrag existiert, gewinnt dieser
       // (ORDER BY status-Priorität, dann id DESC).
       const rows = db.exec(
-        `SELECT id, slug_wish, forgejo_issue_number, status, created_at, updated_at, rejection_reason
+        `SELECT id, slug_wish, status, created_at, updated_at, rejection_reason
          FROM space_url_requests
          WHERE space_id = ?
          ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, id DESC
@@ -21880,7 +20535,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ request: null }));
         return;
       }
-      const [id, slug_wish, issue_number, status, created_at, updated_at, rejection_reason] = rows[0].values[0];
+      const [id, slug_wish, status, created_at, updated_at, rejection_reason] = rows[0].values[0];
 
       // Aufgabe 1421l: die angeschriebene Laufzeit der Seite und ob sie ruht.
       // Der Gründer sieht in seiner Sektion „läuft bis <Datum>", statt es zu
@@ -21903,11 +20558,8 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({
         request: {
-          id, slug_wish, forgejo_issue_number: issue_number, status, created_at, updated_at,
+          id, slug_wish, status, created_at, updated_at,
           rejection_reason: rejection_reason || null,
-          html_url: issue_number
-            ? `${FORGEJO_BASE}/${FORGEJO_REPO}/issues/${issue_number}`
-            : null,
           laeuft_bis: laufzeit.laeuft_bis,
           ruht_seit: laufzeit.ruht_seit,
         },
@@ -21923,7 +20575,7 @@ const server = createServer(async (req, res) => {
   // Body (JSON):
   //   space_id            — Pflicht
   //   gruender_id         — Pflicht (Rate-Limit-Schlüssel + Rückkanal zum
-  //                         Gründer; steht seit 1146a NICHT mehr im Issue).
+  //                         Gründer).
   //                         Seit 1422 nachgewiesen statt behauptet.
   //   signature           — Pflicht (1422), ECDSA über
   //                         `space-url-request|<space_id>|<gruender_id>|<ts>`
@@ -21934,8 +20586,11 @@ const server = createServer(async (req, res) => {
   //   impressum_address   — Pflicht (Freitext: Straße, PLZ, Ort, Land)
   //   impressum_contact   — Pflicht (E-Mail ODER Telefon, Format-Check)
   //   anmerkung           — optional, Freitext an Aregoland
-  //   version, platform   — Footer-Metadaten
-  // Antwort: { ok, request_id, issue_number, html_url }
+  // Antwort: { ok, request_id }
+  //
+  // 2648af: Der Antrag geht nicht mehr als Forgejo-Issue raus. Er steht als
+  // `pending`-Zeile in `space_url_requests`; geprüft wird er über
+  // `POST /admin/space-url-activate` / `-reject` mit seiner `requestId`.
   if (req.method === 'POST' && req.url === '/space-url-request') {
     let founderSlot = null;
     try {
@@ -21964,7 +20619,7 @@ const server = createServer(async (req, res) => {
       }
       const {
         space_id, gruender_id, slug_wish, impressum_name, impressum_address,
-        impressum_contact, anmerkung, version, platform,
+        impressum_contact, anmerkung,
         signature, timestamp, gruender_public_key_jwk,
       } = payload;
 
@@ -22063,30 +20718,12 @@ const server = createServer(async (req, res) => {
 
       // ── Die Freitext-Felder des Antrags, entschärft ─────────────────────────
       //
-      // 1423: Der Antrag geht als Forgejo-Issue raus, und die KZ ordnet JEDES
-      // eingehende Issue über den ERSTEN `<!-- al-id:… -->`-Marker im Rumpf
-      // einem Profil zu — auch im Code-Repo. `klassifiziereIssue`
-      // (`server/forgejoPoller.ts`) hat drei Zweige: Support-Repo, CI-Fehler am
-      // Titel, und „alles andere" — der ruft ebenfalls `forgejoZiel(issue.body)`.
-      // Ein untergeschobener Marker schickt den Antrag also `an: ceo` samt
-      // „Diese Aufgabe kommt von «fremder Name»" statt `an: aras`. Genau dagegen
-      // steht dort der Vorgabewert `aras`: kein blinder Auto-Spawn auf
-      // ungeprüftem Fremdtext. **S13** und **S17**.
-      //
-      // Anders als beim Support-Anliegen trägt dieser Rumpf gar keinen echten
-      // Marker — der Fuß hier führt nur Version und Plattform (das Repo ist
-      // anonym lesbar, die AL-ID gehört nicht hinein). Nach dem Schnitt ist der
-      // Rumpf also markerfrei, und das Routing landet verlässlich bei Aras.
-      //
-      // Geschnitten wird pro Feld, nicht am zusammengesetzten Rumpf wie beim
-      // Support-Weg: zwischen zwei Feldern steht hier immer eigener Text von uns
-      // (`**Anschrift:**`, `**Kontakt:**`, `### Anmerkung an Aregoland`) bzw. ein
-      // Tabellen-`|`. Das Muster der KZ lässt zwischen Kennung und `-->` nur
-      // Leerraum zu — über eine solche Feldgrenze kommt kein halber Marker.
-      //
-      // Der Schnitt sitzt VOR der Formprüfung und vor dem Speichern: geprüft und
-      // abgelegt wird der Wert, der auch rausgeht, und der Impressum-Text landet
-      // später unverändert auf der öffentlichen Seite.
+      // 1423: Die Marker, mit denen die KZ Forgejo-Issues einem Profil zuordnete
+      // (`<!-- al-id:… -->`, `<!-- al-user -->`), fliegen aus jedem Feld. Ihr
+      // Anlass — der Antrag als Issue — ist mit 2648af weg; der Schnitt bleibt,
+      // weil geprüft und gespeichert der Wert wird, der später unverändert auf
+      // der öffentlichen Seite steht, und ein HTML-Kommentar dort nichts verloren
+      // hat.
       const nameStr = stripKzMarkers(impressum_name).trim();
       const addressStr = stripKzMarkers(impressum_address).trim();
       // Kontakt-Format-Check (E-Mail ODER Telefon — mindestens ein gültiges Format).
@@ -22112,10 +20749,8 @@ const server = createServer(async (req, res) => {
       }
 
       // Rate-Limit: max 10 Anträge pro Gründer-ID pro Tag. The slot is taken
-      // now and given back on every failed exit (241b: a server-side error —
-      // 503 token, 502 Forgejo — must not cost the founder one of their ten
-      // daily tries). Taking it only after the Forgejo `await` let concurrent
-      // requests all pass. Die Flut-Bremse ist die IP
+      // now and given back on every failed exit (241b: a server-side error
+      // must not cost the founder one of their ten daily tries). Die Flut-Bremse ist die IP
       // (oben), die jeden Versuch zählt.
       //
       // 1422: Diese Bremse trägt erst jetzt wirklich. Ihr Schlüssel war eine
@@ -22130,19 +20765,9 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        founderSlot.release();
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-
       const nowIso = new Date(now).toISOString();
       const anmerkungClean = typeof anmerkung === 'string' ? stripKzMarkers(anmerkung).trim() : '';
 
-      // Persistierung (zuerst, damit Issue-Nummer später nachgetragen werden
-      // kann). Bei Forgejo-Fehler wird die Zeile unten wieder entfernt (241b),
-      // damit kein Waisen-Eintrag den Slug dauerhaft blockiert.
       try {
         db.run(
           `INSERT INTO space_url_requests
@@ -22167,111 +20792,8 @@ const server = createServer(async (req, res) => {
       const idRows = db.exec(`SELECT last_insert_rowid()`);
       const requestId = idRows[0].values[0][0];
 
-      // Forgejo-Issue anlegen
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
-
-      const footerParts = [];
-      if (version) footerParts.push(`Version ${version}`);
-      if (platform) footerParts.push(platform);
-      const footer = footerParts.length ? `\n\n— ${footerParts.join(' · ')}` : '';
-
-      // 1146a: Die Geräte-ID des Gründers steht hier NICHT mehr. Sie belegte
-      // nichts (frei wählbare Client-Angabe, gegen nichts geprüft), gebraucht
-      // wurde sie für nichts — entschieden wird der Antrag am Haus, nicht an der
-      // Person — und dieses Repo ist anonym lesbar, die Kennung stand dort also
-      // dauerhaft öffentlich. Sichtbar ist jetzt die AL-H-ID des Hauses (Aras
-      // 1136f: „Es reicht AL-H-ID"), nachgeschlagen beim Server statt vom Client
-      // geglaubt. Die Haus-ID bleibt daneben stehen: sie ist der Schlüssel, mit
-      // dem der Antrag bearbeitet wird.
-      const spaceAlId = readSpaceAlId(space_id);
-      // 1423: Auch die Haus-ID wird nur ENTSCHÄRFT angezeigt. Sie ist eine
-      // Client-Angabe: `POST /spaces` prüft ihre Form nicht, ein Gründer kann
-      // sein Haus also unter einer Kennung eintragen, in der ein Marker steckt —
-      // und sie steht hier im Rumpf. Nachgeschlagen und gespeichert wird
-      // weiterhin der ROHE Wert (Signatur, `isSpaceFounderActor`, die Zeile in
-      // `space_url_requests`): er ist der Schlüssel und darf sich nicht ändern.
-      // Bearbeitet wird der Antrag ohnehin über die **Antrag-ID** darunter
-      // (`POST /admin/space-url-activate` nimmt `requestId`, nicht die Haus-ID),
-      // hier steht sie also zum Mitlesen und nicht zum Abtippen.
-      const spaceIdAnzeige = stripKzMarkers(space_id);
-      const issueTitle = `URL-Antrag: ${slug} für Haus ${spaceIdAnzeige}`;
-      const issueBody = [
-        `## URL-Antrag`,
-        ``,
-        `| Feld | Wert |`,
-        `|------|------|`,
-        `| **Slug-Wunsch** | \`${slug}\` |`,
-        `| **Ziel-URL** | https://aregoland.eu/${slug} |`,
-        `| **Haus-ID** | \`${spaceIdAnzeige}\` |`,
-        `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${spaceAlId}\`` : '—'} |`,
-        `| **Antrag-ID** | \`${requestId}\` |`,
-        ``,
-        `### Impressum (Gründer-Angabe, ungeprüft)`,
-        ``,
-        `**Name / Verantwortlich:**`,
-        nameStr,
-        ``,
-        `**Anschrift:**`,
-        addressStr,
-        ``,
-        `**Kontakt:**`,
-        contactStr,
-        ``,
-        anmerkungClean ? `### Anmerkung an Aregoland\n\n${anmerkungClean}\n` : '',
-        `---`,
-        `Disclaimer wurde am ${nowIso} bestätigt (§ 5 DDG — Verantwortung beim Gründer).${footer}`,
-      ].filter(Boolean).join('\n');
-
-      const labelIds = await resolveLabelIds(URL_REQUEST_LABEL_DEFAULTS, authHeaders, repoUrl);
-
-      let issueNumber = null;
-      let htmlUrl = null;
-      try {
-        const createRes = await fetch(`${repoUrl}/issues`, {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
-        });
-        if (createRes.ok) {
-          const issue = await createRes.json();
-          issueNumber = issue.number;
-          htmlUrl = issue.html_url;
-          db.run(
-            `UPDATE space_url_requests SET forgejo_issue_number = ?, updated_at = ? WHERE id = ?`,
-            [issueNumber, new Date().toISOString(), requestId]
-          );
-        } else {
-          const errText = await createRes.text();
-          // 241b: Waisen-Eintrag vermeiden — eine pending-Zeile ohne Issue würde
-          // den Slug dauerhaft als 'taken' sperren und im Settings-Tab als
-          // „Antrag in Prüfung (Issue #–)" hängen bleiben, obwohl Aras nie ein
-          // Issue sieht. Bei Forgejo-Fehler die Zeile wieder entfernen.
-          db.run(`DELETE FROM space_url_requests WHERE id = ?`, [requestId]);
-          founderSlot.release();
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
-          return;
-        }
-      } catch (e) {
-        // 241b: dito — Waisen-Eintrag bei nicht erreichbarem Forgejo entfernen.
-        db.run(`DELETE FROM space_url_requests WHERE id = ?`, [requestId]);
-        founderSlot.release();
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
-        return;
-      }
-
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
-        ok: true,
-        request_id: requestId,
-        issue_number: issueNumber,
-        html_url: htmlUrl,
-      }));
+      res.end(JSON.stringify({ ok: true, request_id: requestId }));
     } catch (e) {
       founderSlot?.release();
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -22280,316 +20802,12 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /space-protection-request — Schutz-Schalter-Antrag stellen (1103a) ──
-  // Body (JSON):
-  //   space_id      — Pflicht (Haus, um das es geht)
-  //   gruender_id   — Pflicht (Rate-Limit-Schlüssel; steht seit 1146a NICHT
-  //                   mehr im Issue). Seit 1206 nachgewiesen statt behauptet.
-  //   signature     — Pflicht (1206), ECDSA über
-  //                   `space-protection-request|<space_id>|<gruender_id>|<ts>`
-  //   timestamp     — Pflicht (1206), ±5 min
-  //   gruender_public_key_jwk — optional, für Aufrufer ohne offene WS-Verbindung
-  //   field         — Pflicht, 'fsk' | 'featureFsk' (Allowlist)
-  //   target_value  — Pflicht, je Schalter erlaubte Werte (Allowlist)
-  //   institution   — Pflicht (Träger, der den Antrag stellt)
-  //   email         — Pflicht (Rückfrage-Adresse, Format-Check)
-  //   justification — Pflicht (Begründung, Freitext)
-  //   space_name, website, al_id — optional
-  //   version, platform          — Footer-Metadaten
-  // Antwort: { ok, issue_number, html_url }
-  //
-  // Vorher (bis 1103a) baute die App das Forgejo-Issue SELBST im Browser —
-  // gegen die Forgejo-API, mit einem Token aus `window.__AREGO_FORGEJO_TOKEN`,
-  // das nirgends gesetzt wird. Der Aufruf konnte gar nicht gelingen (fremder
-  // Ursprung, kein Token), und der Rückfall öffnete nur ein Formular-Fenster.
-  // Die App meldete trotzdem „Antrag gesendet". Deshalb hat diese Kette nie
-  // getragen: es ist nie ein Issue entstanden. Das Anlegen gehört auf den
-  // Server, weil nur er das Bot-Token hat (S3-Haltung: ein Geheimnis, das jedes
-  // Gerät hätte, ist keins).
+  // ── POST /space-protection-request — gone (2648af) ──────────────────────────
+  // The request to switch the protection off went into the private support
+  // repo; it was removed with the support path. An older app gets a 410.
   if (req.method === 'POST' && req.url === '/space-protection-request') {
-    let founderSlot = null;
-    try {
-      // Pro-IP-Bremse ZUERST — vor dem Body-Read, wie beim URL-Antrag (241b).
-      const nowIp = Date.now();
-      const clientIp = callerIp(req);
-      const ipHits = (protectionRequestIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (ipHits.length >= 20) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      ipHits.push(nowIp);
-      protectionRequestIpRateLimit.set(clientIp, ipHits);
-
-      // 32 KB: die Begründung ist Freitext (unten auf 4000 Zeichen gekappt),
-      // der 8-KB-Default von readBody wäre bei Umlauten zu knapp.
-      const body = await readBody(req, 32 * 1024);
-      let payload;
-      try { payload = JSON.parse(body); } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_json' }));
-        return;
-      }
-      const {
-        space_id, gruender_id, field, target_value, institution, email,
-        justification, space_name, website, al_id, version, platform,
-        signature, timestamp, gruender_public_key_jwk,
-      } = payload;
-
-      // 1103p: Jede Absage sagt, WELCHES Feld sie meint. Vorher kam nur
-      // `missing_fields` ohne Feld, die App machte daraus ein blankes „Fehler",
-      // und der Gründer musste raten (Aras: „wenn wir sagen es geht nicht,
-      // bitte auch den grund nennen"). Leerzeichen zählen als leer — sonst
-      // erfüllt ein Feld mit einem Leerschlag die Prüfung und der Antrag geht
-      // mit leerer Begründung raus.
-      const fehlt = (v) => typeof v !== 'string' ? !v : v.trim() === '';
-      const fehlendeFelder = Object.entries({
-        space_id, gruender_id, field, target_value, institution, email, justification,
-      }).filter(([, v]) => fehlt(v)).map(([k]) => k);
-      if (fehlendeFelder.length) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'missing_fields', fields: fehlendeFelder }));
-        return;
-      }
-
-      // ── 1206: Gründer-Nachweis. Er steht VOR der Obergrenzen-Prüfung ────────
-      //
-      // Bis hierher war `gruender_id` eine blanke Behauptung: sie diente als
-      // Schlüssel der Tages-Bremse und wurde gegen nichts geprüft. Seit 1156
-      // weist der Endpunkt einen Zielwert ab, den die Gründungs-Stufe des
-      // HAUSES nicht hergibt — wer eine Haus-ID kennt, konnte damit Stufen
-      // anklopfen und aus der Absage lesen, dass der Gründer jünger ist als
-      // diese Stufe. Das ist eine Alters-Auskunft über einen Dritten (**R4**),
-      // derselbe Fall wie der Einladungs-Heartbeat vor 1150.
-      //
-      // Die REIHENFOLGE ist der Kern, nicht der Nachweis allein: stünde er
-      // hinter der Obergrenze, antwortete der Endpunkt weiter jedem, und die
-      // Auskunft bliebe wortgleich dieselbe. Darum gilt hier wie an den
-      // Einladungscodes „der Nachweis kommt vor der Stufe"
-      // (`Rules/FSK-Levels.md`) — wer daran umbaut, tauscht die beiden
-      // nicht. Aus demselben Grund steht er vor der Zielwert-Allowlist: alles,
-      // was über das HAUS entscheidet, liegt hinter ihm.
-      //
-      // Mechanik wörtlich vom Anker (`POST /spaces/:id/subscription`, 338a):
-      // Signatur über einen kanonischen String mit Zeitstempel, geprüft via
-      // `verifyIdentityOwnership` (Live-Schlüssel der offenen WS-Verbindung ODER
-      // mitgelieferter selbst-zertifizierender Public-Key). Der Server speichert
-      // dabei keinen Schlüssel (374).
-      if (!signature || typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'signature_required' }));
-        return;
-      }
-      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'timestamp_skew' }));
-        return;
-      }
-      const antragCanonical = `space-protection-request|${String(space_id)}|${String(gruender_id)}|${timestamp}`;
-      const antragJwk = gruender_public_key_jwk && typeof gruender_public_key_jwk === 'object'
-        ? gruender_public_key_jwk : null;
-      if (!(await verifyIdentityOwnership(String(gruender_id), signature, antragCanonical, antragJwk))) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_signature' }));
-        return;
-      }
-      // Die Signatur belegt nur den Schlüsselbesitz — noch nicht, dass diese ID
-      // dieses Haus gegründet hat. Das sagt allein der Server-Stand
-      // (`public_spaces.gruender_id`, sonst der Anker `space_subscriptions`,
-      // beide beim Erb-Wechsel synchron geschwenkt). Fail-closed wie überall:
-      // kennt der Server das Haus nicht, ist niemand sein Gründer.
-      //
-      // Was diese Antwort verrät, weiß der Aufrufer schon: er hat seinen eigenen
-      // Schlüssel bewiesen und erfährt nur, dass ER dieses Haus nicht gegründet
-      // hat. Ein Haus, das es nicht gibt, ist davon nicht zu unterscheiden.
-      if (!isSpaceFounderActor(space_id, gruender_id)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_space_founder' }));
-        return;
-      }
-
-      // Schalter + Zielwert gegen die Allowlist. Beide gehen in die Betreffzeile
-      // des Issues — dort darf nichts frei Getipptes landen. Getrennte Codes,
-      // damit die App sagen kann, welches der beiden nicht passt.
-      const fieldKey = String(field);
-      const targetKey = String(target_value);
-      if (!Object.prototype.hasOwnProperty.call(PROTECTION_FIELD_TARGETS, fieldKey)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_field', field: 'field' }));
-        return;
-      }
-      if (!PROTECTION_FIELD_TARGETS[fieldKey].has(targetKey)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_target', field: 'target_value' }));
-        return;
-      }
-
-      // 1714: Hier stand der FSK-Zweig samt Obergrenze (1156). Beides ist weg —
-      // die Stufe wird nicht mehr beantragt, sondern eingestellt
-      // (`POST /fsk/space-set`). Beantragt wird über diesen Endpunkt nur noch das
-      // Modul-Aus, und das trägt keine Stufen-Menge.
-      const fskZielStufen = null;
-
-      // E-Mail-Form. Geprüft wird die FORM, nicht die Ernsthaftigkeit — ob eine
-      // Adresse echt benutzt wird, sieht der Server ohnehin nicht, und
-      // „a@a.de" ist formal gültig.
-      //
-      // 1103p: Die frühere Fassung ließ nur ASCII zu und wies damit gültige
-      // Adressen ab — `info@münchen.de` oder `jörg@…` sind im deutschen Raum
-      // normal, und ein Apostroph (`o'neill@…`) ist ebenfalls erlaubt. Jetzt
-      // gilt nur noch: genau ein @, keine Leerzeichen, und rechts davon ein
-      // Punkt mit etwas dahinter. Die App prüft dieselbe Form schon im Feld
-      // (`isEmailShaped` in `spaces-api.ts`) — beide müssen zusammenpassen,
-      // sonst sperrt die eine Seite, was die andere durchlässt.
-      const emailStr = String(email).trim();
-      if (!/^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/u.test(emailStr)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_email', field: 'email' }));
-        return;
-      }
-
-      // Tages-Limit pro Gründer. The slot is taken now and given back on every
-      // failed exit (241b: a server error must not cost the founder a try).
-      // Taking it only after the Forgejo `await` let concurrent requests pass.
-      //
-      // 1206: Diese Bremse trägt erst jetzt wirklich. Ihr Schlüssel war eine
-      // frei behauptete `gruender_id` — wer sie rotierte, hatte beliebig viele
-      // Tages-Kontingente, und gedeckelt hat den Fall allein die IP-Bremse
-      // oben. Seit dem Nachweis darüber ist der Schlüssel eine bewiesene ID,
-      // die zum Haus gehört: fünf Anträge pro Tag und Gründer, nicht pro
-      // Behauptung.
-      const now = Date.now();
-      founderSlot = takeRateSlot(protectionRequestRateLimit, String(gruender_id), 5, 24 * 60 * 60 * 1000);
-      if (!founderSlot) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        founderSlot.release();
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-
-      // Eine Tabellen-Zelle darf weder umbrechen noch die Spalten sprengen.
-      //
-      // 1423: und sie darf der KZ nichts vormachen. Ein Schutz-Antrag ist ein
-      // Anliegen im Support-Repo wie jedes andere — die KZ ordnet ihn über den
-      // ERSTEN `al-id`-Marker im Text einem Profil zu. Ohne den Schnitt hier
-      // reicht ein `<!-- al-id:AL-FREMD -->` in der Begründung (oder als
-      // E-Mail-Ortsteil, der Prüf-Ausdruck lässt spitze Klammern durch), und
-      // der Antrag steht unter dem Namen eines anderen Menschen (**S13**).
-      // Der Marker, der gilt, kommt aus `buildSupportFooter` — von uns, nicht
-      // aus dem Antrag.
-      const cell = (v, max) => stripKzMarkers(v).replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
-      const institutionStr = cell(institution, 200);
-      const websiteStr = cell(website, 200);
-      const spaceNameStr = cell(space_name, 100);
-      // Begründung steht als eigener Absatz unter der Tabelle, darf also
-      // mehrzeilig bleiben; nur gedeckelt.
-      const justificationStr = stripKzMarkers(justification).trim().slice(0, 4000);
-      const fieldLabel = fieldKey === 'fsk' ? 'FSK-Stufe des Hauses' : 'FSK-Modul abschalten';
-      // 1156: Die Menge steht ausgeschrieben da („FSK 0, 6, 12") — sie geht in
-      // die Betreffzeile und muss ohne Nachschlagen lesbar sein.
-      const targetLabel = fieldKey === 'fsk' ? `FSK ${fskZielStufen.join(', ')}` : 'aus';
-      const alId = sanitizeSupportAlId(al_id);
-      // 1146a: statt der Geräte-ID des Gründers steht die AL-H-ID des Hauses in
-      // der Tabelle. Die Geräte-ID belegte nichts (frei wählbare Client-Angabe,
-      // gegen nichts geprüft — der Antrag entscheidet sich am Haus) und wir
-      // speichern sie nicht, also lässt sich mit ihr auch nichts nachschlagen.
-      // Nachgeschlagen wird die Kennung beim Server, nicht vom Client geglaubt.
-      // Die persönliche AL-ID des Antragstellers läuft wie bisher unsichtbar im
-      // Footer mit (`buildSupportFooter`) — daran erkennt die KZ das Profil.
-      // Die Haus-ID bleibt sichtbar: `MANUAL_FSK_APPROVALS` nimmt sie, die
-      // Freigabe hängt an ihr.
-      const spaceAlId = readSpaceAlId(space_id);
-
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-
-      const nowIso = new Date(now).toISOString();
-      const issueTitle = `Schutz-Antrag: ${spaceNameStr || cell(space_id, 40)} → ${fieldLabel} (${targetLabel})`;
-      const issueBody = [
-        `## Schutz-Schalter-Antrag`,
-        ``,
-        `| Feld | Wert |`,
-        `|------|------|`,
-        `| **Haus** | ${spaceNameStr || '—'} |`,
-        `| **Haus-ID** | \`${cell(space_id, 100)}\` |`,
-        `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${cell(spaceAlId, 100)}\`` : '—'} |`,
-        `| **Schalter** | \`${fieldKey}\` (${fieldLabel}) |`,
-        `| **Zielwert** | ${targetLabel} |`,
-        `| **Institution** | ${institutionStr} |`,
-        `| **Webseite** | ${websiteStr || '—'} |`,
-        // Auch die Adresse läuft durch `cell` — die Formprüfung oben lässt `|`
-        // durch (`[^\s@]+` vor dem `@`), eine Zelle mit Pipe zerlegt die Tabelle.
-        // Deckel 254 statt 200: das ist die RFC-Obergrenze einer Adresse, also
-        // kappt er keine gültige. Bei einem Schutz-Antrag geht das über Kosmetik
-        // hinaus — der Antragsteller ist NUR über diese Adresse erreichbar
-        // (in seiner App entsteht dabei kein Anliegen, siehe `Work/Tasks.md`).
-        `| **E-Mail** | ${cell(emailStr, 254)} |`,
-        `| **Datum** | ${nowIso} |`,
-        ``,
-        `### Begründung (Angabe des Gründers, ungeprüft)`,
-        ``,
-        justificationStr,
-        ``,
-        `---`,
-        `Freigabe erfolgt von Hand über \`MANUAL_FSK_APPROVALS\` in \`signaling-server/server.js\` — es gibt keinen Selbst-Freischalt-Weg.`,
-        // 1156: Die Eintrag-Zeile gleich mitliefern, in der LISTEN-Form. In
-        // `MANUAL_FSK_APPROVALS` bedeutet eine blanke Zahl die Stufe UND alles
-        // darüber (`12` = {12,16,18}); beantragt sind aber genau die Stufen aus
-        // dem Antrag. Wer die Zahl abschreibt, trüge etwas anderes ein als das,
-        // was hier steht.
-        ...(fieldKey === 'fsk' ? [
-          `Eintrag nach geprüftem Nachweis (genau diese Stufen, Listen-Form — eine blanke Zahl hieße „Stufe und alles darüber"):`,
-          '',
-          '```js',
-          `'${cell(space_id, 100)}': [${fskZielStufen.join(', ')}],`,
-          '```',
-        ] : []),
-        buildSupportFooter({ version, platform, locale: undefined, alId }).trimStart(),
-      ].join('\n');
-
-      const labelIds = await resolveLabelIds(PROTECTION_REQUEST_LABEL_DEFAULTS, authHeaders, repoUrl);
-
-      let issueNumber = null;
-      let htmlUrl = null;
-      try {
-        const createRes = await fetch(`${repoUrl}/issues`, {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
-        });
-        if (!createRes.ok) {
-          const errText = await createRes.text();
-          founderSlot.release();
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
-          return;
-        }
-        const issue = await createRes.json();
-        issueNumber = issue.number;
-        htmlUrl = issue.html_url;
-      } catch (e) {
-        founderSlot.release();
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
-        return;
-      }
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, issue_number: issueNumber, html_url: htmlUrl }));
-    } catch (e) {
-      founderSlot?.release();
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'internal', detail: String(e?.message || e).slice(0, 200) }));
-    }
+    res.writeHead(410, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'protection_request_removed' }));
     return;
   }
 
@@ -22665,10 +20883,9 @@ const server = createServer(async (req, res) => {
         // ihm nichts Neues: es ist ein Mitglied seines eigenen Hauses. Den Namen
         // legen wir dafür nicht ab (**R6**).
         antwort.neuer_gruender_id = row.neuer_gruender_id;
-        antwort.forgejo_issue_number = row.forgejo_issue_number ?? null;
       } else {
-        // Der künftige Gründer bekommt NICHT die Kontakt-Adresse, die
-        // Begründung oder die Vorgangsnummer des anderen: er braucht sie nicht,
+        // Der künftige Gründer bekommt NICHT die Kontakt-Adresse oder die
+        // Begründung des anderen: er braucht sie nicht,
         // und was nicht rausgeht, kann auch nicht verrutschen. Die
         // ÜBERGABE-URKUNDE bekommt er — aber erst mit der Freigabe, und nur er:
         // sie ist der P2P-Nachweis, ohne den seine Mitglieder den Wechsel
@@ -22717,8 +20934,12 @@ const server = createServer(async (req, res) => {
   //   institution, email, begruendung — Pflicht
   //   signature, timestamp            — Pflicht, ECDSA über
   //     `space-founder-transfer-request|<space_id>|<gruender_id>|<neuer_gruender_id>|<ts>`
-  //   gruender_public_key_jwk, version, platform — optional
-  // Antwort: { ok, request_id, issue_number, html_url }
+  //   gruender_public_key_jwk — optional
+  // Antwort: { ok, request_id }
+  //
+  // 2648af: Der Antrag geht nicht mehr als Forgejo-Vorgang raus. Die Angaben,
+  // an denen ein Mensch prüft, stehen an der Antrags-Zeile; die Liste dazu
+  // liefert `GET /admin/space-founder-transfer`.
   if (req.method === 'POST' && req.url === '/space-founder-transfer-request') {
     let founderSlot = null;
     try {
@@ -22748,7 +20969,7 @@ const server = createServer(async (req, res) => {
       }
       const {
         space_id, gruender_id, neuer_gruender_id, uebergabe, empfaenger_name,
-        institution, email, begruendung, version, platform,
+        institution, email, begruendung,
         signature, timestamp, gruender_public_key_jwk,
       } = payload;
 
@@ -22880,8 +21101,7 @@ const server = createServer(async (req, res) => {
 
       // Tages-Limit pro NACHGEWIESENEM Gründer. The slot is taken now and given
       // back on every failed exit (241b: a server error must not cost the
-      // founder a try). Taking it only after the Forgejo `await` let
-      // concurrent requests pass.
+      // founder a try).
       const now = Date.now();
       founderSlot = takeRateSlot(founderTransferRateLimit, String(gruender_id), 5, 24 * 60 * 60 * 1000);
       if (!founderSlot) {
@@ -22890,20 +21110,11 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        founderSlot.release();
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-
-      // Nichts Getipptes wird zum AL-Marker. Der Antrag ist ein Anliegen im
-      // Support-Repo wie jedes andere — AL ordnet ihn über den ERSTEN
-      // `al-id`-Marker im Text einem Profil zu. Ohne den Schnitt reicht ein
-      // untergeschobenes `<!-- al-id:AL-FREMD -->` in der Begründung (oder als
-      // E-Mail-Ortsteil, der Prüf-Ausdruck lässt spitze Klammern durch), und der
-      // Antrag stünde unter dem Namen eines anderen Menschen (**S13**, **S17**).
-      // Der Marker, der gilt, kommt aus `buildSupportFooter` — von uns.
+      // Die Angaben landen einzeilig und gekappt an der Antrags-Zeile und von
+      // dort in der Liste des Prüfers (`space-founder-transfer.mjs
+      // liste`). Die KZ-Marker (`<!-- al-id:… -->`) fliegen weiter raus: ihr
+      // Anlass, der Forgejo-Vorgang, ist weg (2648af), aber ein HTML-Kommentar
+      // hat in der Angabe eines Menschen nichts verloren.
       const cell = (v, max) => stripKzMarkers(v).replace(/[\r\n|]+/g, ' ').trim().slice(0, max);
       const empfaengerStr = cell(empfaenger_name, 200);
       const institutionStr = cell(institution, 200);
@@ -22919,26 +21130,18 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'missing_fields', fields: leerNachSchnitt }));
         return;
       }
-      const alId = sanitizeSupportAlId(payload.al_id);
-      // 1146a: KEINE Geräte-Kennung ins Issue — weder die des Abgebenden noch
-      // die des künftigen Gründers. Sie belegen nichts, wir sprechen sie
-      // niemandem zu, und geprüft wird an dem, was ein Mensch nachvollziehen
-      // kann: Institution, Name des Empfängers, Begründung. Sichtbar steht die
-      // AL-H-ID des Hauses da, unsichtbar im Fuß die AL-ID des Antragstellers.
-      const spaceAlId = readSpaceAlId(space_id);
       const nowIso = new Date(now).toISOString();
 
-      // Zeile ZUERST, Issue danach — wie beim Adress-Antrag. Scheitert Forgejo,
-      // wird die Zeile wieder gelöscht: kein Waisen-Eintrag, der das Haus für
-      // weitere Anträge sperrt.
       let requestId = null;
       try {
         db.run(
           `INSERT INTO space_founder_transfer_requests
              (space_id, gruender_id, neuer_gruender_id, uebergabe_json,
+              empfaenger_name, institution, email, begruendung,
               status, founder_verified_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
           [String(space_id), String(gruender_id), String(neuer_gruender_id), uebergabeJson,
+           empfaengerStr, institutionStr, emailStr.slice(0, 254), begruendungStr,
            nowIso, nowIso, nowIso]
         );
         const idRows = db.exec(`SELECT last_insert_rowid()`);
@@ -22951,80 +21154,8 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-      const issueTitle = `Gründer-Übertragung: Haus ${cell(space_id, 60)}`;
-      const issueBody = [
-        `## Antrag auf Gründer-Übertragung`,
-        ``,
-        `| Feld | Wert |`,
-        `|------|------|`,
-        `| **Haus-ID** | \`${cell(space_id, 100)}\` |`,
-        `| **AL-H-ID des Hauses** | ${spaceAlId ? `\`${cell(spaceAlId, 100)}\`` : '—'} |`,
-        `| **Künftiger Gründer (Angabe des Antragstellers, ungeprüft)** | ${empfaengerStr} |`,
-        `| **Institution** | ${institutionStr} |`,
-        // Deckel 254 = RFC-Obergrenze einer Adresse, kappt also keine gültige.
-        // Auch sie läuft durch `cell`: die Formprüfung oben lässt `|` durch
-        // (`[^\s@]+` vor dem `@`), eine Zelle mit Pipe zerlegt die Tabelle.
-        `| **E-Mail für Rückfragen** | ${cell(emailStr, 254)} |`,
-        `| **Antrag-ID** | ${requestId} |`,
-        `| **Datum** | ${nowIso} |`,
-        ``,
-        `### Begründung (Angabe des Antragstellers, ungeprüft)`,
-        ``,
-        begruendungStr,
-        ``,
-        `---`,
-        `**Wie es weitergeht.** Freigabe von Hand:`,
-        '',
-        '```',
-        `docker exec aregoland-signaling node space-founder-transfer.mjs freigeben ${requestId} "<worauf die Prüfung stand>"`,
-        `docker exec aregoland-signaling node space-founder-transfer.mjs ablehnen  ${requestId} "<Grund, den der Gründer lesen soll>"`,
-        '```',
-        '',
-        `Die Freigabe überträgt noch nichts: sie legt die Übergabe für den künftigen Gründer bereit,`,
-        `und der muss sie in seiner App selbst annehmen. Erst dann wandert der Anker.`,
-        `Ein abgelehnter Antrag zeigt seinen Grund im Haus des Antragstellers — er wird also gelesen.`,
-        buildSupportFooter({ version, platform, locale: undefined, alId }).trimStart(),
-      ].join('\n');
-
-      const labelIds = await resolveLabelIds(FOUNDER_TRANSFER_LABEL_DEFAULTS, authHeaders, repoUrl);
-      let issueNumber = null;
-      let htmlUrl = null;
-      try {
-        const createRes = await fetch(`${repoUrl}/issues`, {
-          method: 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: issueTitle, body: issueBody, labels: labelIds }),
-        });
-        if (!createRes.ok) {
-          const errText = await createRes.text();
-          try { db.run(`DELETE FROM space_founder_transfer_requests WHERE id = ?`, [requestId]); } catch {}
-          founderSlot.release();
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'forgejo_create_failed', detail: errText.slice(0, 200) }));
-          return;
-        }
-        const issue = await createRes.json();
-        issueNumber = issue.number;
-        htmlUrl = issue.html_url;
-      } catch (e) {
-        try { db.run(`DELETE FROM space_founder_transfer_requests WHERE id = ?`, [requestId]); } catch {}
-        founderSlot.release();
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_unreachable', detail: String(e?.message || e).slice(0, 200) }));
-        return;
-      }
-      try {
-        db.run(`UPDATE space_founder_transfer_requests SET forgejo_issue_number = ?, updated_at = ? WHERE id = ?`,
-          [issueNumber, new Date().toISOString(), requestId]);
-      } catch {}
-
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, request_id: requestId, issue_number: issueNumber, html_url: htmlUrl }));
+      res.end(JSON.stringify({ ok: true, request_id: requestId }));
     } catch (e) {
       founderSlot?.release();
       res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -23085,7 +21216,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const nowIso = new Date().toISOString();
-      db.run(`UPDATE space_founder_transfer_requests SET status = 'withdrawn', updated_at = ? WHERE id = ?`,
+      db.run(`UPDATE space_founder_transfer_requests SET status = 'withdrawn', empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ?`,
         [nowIso, row.id]);
       // Der künftige Gründer erfährt es — ihm war eine Übergabe angeboten
       // worden, die es jetzt nicht mehr gibt. Ein Angebot, das still
@@ -23237,29 +21368,6 @@ const server = createServer(async (req, res) => {
     if (!match) return { ok: false, status: 401, error: 'unauthorized' };
     if (match[1] !== AREGOLAND_ADMIN_TOKEN) return { ok: false, status: 403, error: 'forbidden' };
     return { ok: true };
-  }
-
-  async function closeUrlRequestIssue(issueNumber, comment) {
-    if (!issueNumber || !FORGEJO_SUPPORT_BOT_TOKEN) return;
-    const authHeaders = {
-      'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-      'Accept': 'application/json',
-    };
-    const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_REPO}`;
-    try {
-      await fetch(`${repoUrl}/issues/${issueNumber}/comments`, {
-        method: 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: comment }),
-      });
-      await fetch(`${repoUrl}/issues/${issueNumber}`, {
-        method: 'PATCH',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ state: 'closed' }),
-      });
-    } catch (e) {
-      console.error('[1178b] Forgejo close failed:', e?.message);
-    }
   }
 
   function notifyFounderSpaceUrlChanged(gruenderId, payload) {
@@ -23559,7 +21667,7 @@ const server = createServer(async (req, res) => {
 
       const reqRows = db.exec(
         `SELECT space_id, gruender_id, slug_wish, impressum_name, impressum_address,
-                impressum_contact, forgejo_issue_number, status, founder_verified_at
+                impressum_contact, status, founder_verified_at
          FROM space_url_requests WHERE id = ?`,
         [requestId]
       );
@@ -23568,7 +21676,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'request_not_found' }));
         return;
       }
-      const [spaceId, gruenderId, slugWish, impressumName, impressumAddress, impressumContact, issueNumber, currentStatus, founderVerifiedAt] = reqRows[0].values[0];
+      const [spaceId, gruenderId, slugWish, impressumName, impressumAddress, impressumContact, currentStatus, founderVerifiedAt] = reqRows[0].values[0];
       if (currentStatus === 'rejected') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'already_rejected' }));
@@ -23664,9 +21772,7 @@ const server = createServer(async (req, res) => {
         );
 
         // Der Gründer erfährt es dort, wo er die Adresse bestellt hat — in der
-        // App (Aras zur Ablauf-Warnung: „nicht anderswo"). Das Forgejo-Anliegen
-        // bleibt unangetastet: es ist mit der Freischaltung geschlossen worden,
-        // und die Umbenennung ist unsere Korrektur, nicht seine Nachfrage.
+        // App (Aras zur Ablauf-Warnung: „nicht anderswo").
         const neueUrl = `https://aregoland.eu/${finalSlugRaw}`;
         notifyFounderSpaceUrlChanged(gruenderId, {
           space_id: spaceId, status: 'approved', slug: finalSlugRaw, html_url: neueUrl,
@@ -23734,7 +21840,6 @@ const server = createServer(async (req, res) => {
       }
 
       const publicUrl = `https://aregoland.eu/${slug}`;
-      await closeUrlRequestIssue(issueNumber, `Aktiviert unter ${publicUrl}`);
       notifyFounderSpaceUrlChanged(gruenderId, {
         space_id: spaceId, status: 'approved', slug, html_url: publicUrl,
       });
@@ -23786,21 +21891,27 @@ const server = createServer(async (req, res) => {
           ${alle ? '' : `WHERE status IN ('pending','approved')`}
           ORDER BY id DESC LIMIT 100`
       );
+      const angabenVon = (id) => {
+        const d = db.exec(
+          `SELECT empfaenger_name, institution, email, begruendung
+             FROM space_founder_transfer_requests WHERE id = ?`, [id]);
+        const [empfaenger_name, institution, email, begruendung] =
+          d.length && d[0].values.length ? d[0].values[0] : [null, null, null, null];
+        return { empfaenger_name, institution, email, begruendung };
+      };
       const liste = (rows.length ? rows[0].values : []).map(founderTransferRow).map(r => ({
         id: r.id,
         space_id: r.space_id,
         status: r.status,
-        forgejo_issue_number: r.forgejo_issue_number,
         created_at: r.created_at,
         updated_at: r.updated_at,
-        // Mehr steht hier nicht, und das ist kein Sparen an der falschen Stelle:
-        // WORAN geprüft wird — Name, Institution, Rückfrage-Adresse, Begründung
-        // — steht im Forgejo-Issue, dort liegt der Fall. Diese Liste sagt nur,
-        // welche Anträge offen sind und zu welchem Issue sie gehören.
-        //
-        // Die beiden Geräte-Kennungen stehen ebenfalls nicht da (1146a): sie
-        // sagen einem Menschen nichts, und was nicht rausgeht, kann auch nicht
-        // in einen Screenshot rutschen.
+        // WORAN geprüft wird — Name des künftigen Gründers, Institution,
+        // Rückfrage-Adresse, Begründung (2648af: bis dahin nur im Forgejo-
+        // Vorgang). Das ist die Liste des Prüfers, und nur er holt sie ab.
+        ...angabenVon(r.id),
+        // Die beiden Geräte-Kennungen stehen nicht da (1146a): sie sagen einem
+        // Menschen nichts, und was nicht rausgeht, kann auch nicht in einen
+        // Screenshot rutschen.
       }));
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ requests: liste }));
@@ -23854,7 +21965,7 @@ const server = createServer(async (req, res) => {
       if (aktion === 'ablehnen') {
         db.run(
           `UPDATE space_founder_transfer_requests
-              SET status = 'rejected', rejection_reason = ?, updated_at = ? WHERE id = ?`,
+              SET status = 'rejected', rejection_reason = ?, empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ?`,
           [notizStr.slice(0, 1000), nowIso, row.id]
         );
         notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'rejected', reason: notizStr.slice(0, 1000) });
@@ -23905,7 +22016,7 @@ const server = createServer(async (req, res) => {
       }
       db.run(
         `UPDATE space_founder_transfer_requests
-            SET status = 'approved', approved_at = ?, approval_signature = ?, updated_at = ? WHERE id = ?`,
+            SET status = 'approved', approved_at = ?, approval_signature = ?, empfaenger_name = NULL, institution = NULL, email = NULL, begruendung = NULL, updated_at = ? WHERE id = ?`,
         [nowIso, freigabeSig, nowIso, row.id]
       );
       notifyFounderTransfer(row.gruender_id, { space_id: row.space_id, status: 'approved' });
@@ -23943,7 +22054,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       const reqRows = db.exec(
-        `SELECT space_id, gruender_id, slug_wish, forgejo_issue_number, status
+        `SELECT space_id, gruender_id, slug_wish, status
          FROM space_url_requests WHERE id = ?`,
         [requestId]
       );
@@ -23952,7 +22063,7 @@ const server = createServer(async (req, res) => {
         res.end(JSON.stringify({ error: 'request_not_found' }));
         return;
       }
-      const [spaceId, gruenderId, slugWish, issueNumber, currentStatus] = reqRows[0].values[0];
+      const [spaceId, gruenderId, slugWish, currentStatus] = reqRows[0].values[0];
       if (currentStatus === 'approved') {
         res.writeHead(409, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'already_approved' }));
@@ -23975,7 +22086,6 @@ const server = createServer(async (req, res) => {
       );
       // Slug wird durch das Filter (status IN pending,approved) automatisch frei.
 
-      await closeUrlRequestIssue(issueNumber, `Abgelehnt${reason ? `: ${reason}` : ''} — Slug \`${slugWish}\` wieder freigegeben.`);
       notifyFounderSpaceUrlChanged(gruenderId, {
         space_id: spaceId, status: 'rejected', slug: slugWish, reason,
       });
@@ -24416,140 +22526,13 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  // ── POST /public-space/<slug>/report — eine Seite melden ──────────────────
-  //
-  // Aufgabe 1421. DSA Art. 16 verlangt für Hosting-Dienste ein Melde- und
-  // Abhilfeverfahren, und zwar OHNE Größen-Ausnahme (die viel zitierte
-  // Kleinunternehmen-Ausnahme aus Art. 19 deckt Art. 19–28, nicht 16–18).
-  // Bis hierher hatte die öffentliche Haus-Seite keinen Melde-Weg: kein Knopf,
-  // kein Hinweis, kein Wort.
-  //
-  // Drei Sachen, die nicht zur Auswahl stehen:
-  //   * KEIN KONTO. Die Seite ist ohne Konto erreichbar, also muss der Weg es
-  //     auch sein. Wer erst ein Konto anlegen muss, meldet nicht.
-  //   * KEINE ALTERSFRAGE (**R12**). Melden trägt nie eine Altersgrenze.
-  //   * NICHT ABSCHALTBAR. Der Weg ist kein Baustein, den der Gründer
-  //     einschaltet — die Pflicht ist unsere, nicht seine.
-  //
-  // Die Meldung endet bei UNS, nicht beim Gründer: sie geht ins PRIVATE
-  // Support-Repo. Das Code-Repo ist anonym lesbar, und eine Meldung trägt
-  // regelmäßig personenbezogene Daten („hier steht meine Adresse").
-  //
-  // Was wir mit einer Meldung dann tun, steht ausdrücklich nicht hier — das ist
-  // die offene Stelle zwischen Art. 16 und **P11**. Dieser Endpunkt ist der Weg
-  // dorthin, mehr nicht.
-  const reportMatch = req.method === 'POST' && req.url?.match(/^\/public-space\/([A-Za-z0-9_-]+)\/report$/);
-  if (reportMatch) {
-    try {
-      const clientIp = callerIp(req);
-      const nowIp = Date.now();
-      const ipHits = (reportIpRateLimit.get(clientIp) || []).filter(t => t > nowIp - 60_000);
-      if (ipHits.length >= 10) {
-        res.writeHead(429, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'rate_limited' }));
-        return;
-      }
-      ipHits.push(nowIp);
-      reportIpRateLimit.set(clientIp, ipHits);
-
-      const slug = decodeURIComponent(reportMatch[1]).toLowerCase();
-      const urlRows = db.exec(`SELECT space_id FROM public_space_urls WHERE slug = ? LIMIT 1`, [slug]);
-      if (!urlRows.length || !urlRows[0].values.length) {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'not_found' }));
-        return;
-      }
-      const spaceId = urlRows[0].values[0][0];
-
-      const body = await readBody(req);
-      let payload;
-      try { payload = JSON.parse(body); } catch {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'invalid_json' }));
-        return;
-      }
-
-      const reason = typeof payload?.reason === 'string' ? payload.reason : '';
-      if (!REPORT_REASONS.has(reason)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'unknown_reason' }));
-        return;
-      }
-      // Freitext ist Pflicht: eine Meldung ohne Angabe, worum es geht, hilft
-      // niemandem und wäre nur ein Knopf, der Arbeit erzeugt.
-      const detail = stripKzMarkers(payload?.detail).trim().slice(0, 4_000);
-      if (detail.length < 5) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'detail_required' }));
-        return;
-      }
-      const stelle = stripKzMarkers(payload?.where).trim().slice(0, 200);
-      // Die Rück-Adresse ist FREIWILLIG — ohne sie geht die Meldung genauso
-      // durch, sie bleibt dann nur unbeantwortet.
-      const kontakt = stripKzMarkers(payload?.email).trim().slice(0, 200);
-
-      if (!FORGEJO_SUPPORT_BOT_TOKEN) {
-        res.writeHead(503, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'forgejo_token_missing' }));
-        return;
-      }
-      const authHeaders = {
-        'Authorization': `token ${FORGEJO_SUPPORT_BOT_TOKEN}`,
-        'Accept': 'application/json',
-      };
-      const repoUrl = `${FORGEJO_BASE}/api/v1/repos/${FORGEJO_SUPPORT_REPO}`;
-
-      // Betreff aus FESTEN Teilen: Slug (Format ist geprüft) und der Klartext
-      // des Grundes aus unserer eigenen Liste. Nichts frei Getipptes.
-      const titel = `Meldung: aregoland.eu/${slug} — ${REPORT_REASONS.get(reason)}`;
-      const zeilen = [
-        `| | |`,
-        `| --- | --- |`,
-        `| Seite | \`aregoland.eu/${slug}\` |`,
-        `| Haus-ID | \`${spaceId}\` |`,
-        `| AL-H-ID des Hauses | \`${readSpaceAlId(spaceId) || '—'}\` |`,
-        `| Grund | ${REPORT_REASONS.get(reason)} |`,
-        stelle ? `| Stelle | ${stelle.replace(/[|\r\n]/g, ' ')} |` : null,
-        `| Rückmeldung an | ${kontakt ? kontakt.replace(/[|\r\n]/g, ' ') : '— (nicht angegeben)'} |`,
-        ``,
-        `**Was gemeldet wurde**`,
-        ``,
-        detail,
-        ``,
-        `---`,
-        `Diese Meldung kam über den Melde-Weg der öffentlichen Haus-Seite (DSA Art. 16).`,
-        `Der Melder hat **kein Aregoland-Konto** — es gibt zu ihm nichts außer dem, was oben steht.`,
-      ].filter(Boolean);
-
-      const createRes = await fetch(`${repoUrl}/issues`, {
-        method: 'POST',
-        headers: { ...authHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: titel.slice(0, 200),
-          body: zeilen.join('\n'),
-          labels: await resolveLabelIds(['triage', 'meldung'], authHeaders, repoUrl),
-        }),
-      });
-      if (!createRes.ok) {
-        // **P16** — ein Ja der App muss wahr sein. Ist die Meldung NICHT
-        // angekommen, gibt es hier keine Nummer und kein „ok". Der Melder
-        // erfährt, dass es nicht geklappt hat, und kann es erneut versuchen;
-        // ein stilles Verschlucken wäre die schlimmste Antwort von allen.
-        const errText = await createRes.text();
-        console.error('[1421] Meldung konnte nicht angelegt werden:', errText.slice(0, 200));
-        res.writeHead(502, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'report_failed' }));
-        return;
-      }
-      const issue = await createRes.json();
-
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, reference: `M-${issue.number}` }));
-    } catch (e) {
-      console.error('[1421] report error:', e?.message);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'report_failed' }));
-    }
+  // ── POST /public-space/<slug>/report — gone (2648af) ─────────────────────────
+  // The DSA Art. 16 report of a public page went into the private support repo;
+  // Aras removed it with the support path for the development phase (no real
+  // users). An older app gets a 410.
+  if (req.method === 'POST' && /^\/public-space\/[A-Za-z0-9_-]+\/report$/.test(req.url || '')) {
+    res.writeHead(410, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'report_removed' }));
     return;
   }
 

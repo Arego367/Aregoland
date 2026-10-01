@@ -7,8 +7,8 @@
  * hat keinen naechsten Ort mehr.
  *
  * WAS DIE HILFE AN PORTALEN HAT (1258): das Konto-Menue am Avatar, sonst
- * nichts. Alle acht Unterseiten — Anliegen, Meine Anliegen, Bedienung,
- * Sicherheits-Fragen, Notfall, Diagnose, Datenschutz, Nutzungsbedingungen — sind reine Lese- und
+ * nichts. Alle sechs Unterseiten — Bedienung, Sicherheits-Fragen, Notfall,
+ * Diagnose, Datenschutz, Nutzungsbedingungen — sind reine Lese- und
  * Listen-Schirme; keine oeffnet einen Dialog, ein Blatt oder ein Punkt-Menue,
  * und eine handgebaute Ueberlagerung (`fixed inset-0` ohne Dialog-Rolle, die
  * tueckischste Blindstelle aus 0.1.8) steht in keiner von ihnen.
@@ -25,19 +25,17 @@ import React from 'react';
 
 import HelpScreen from '@/app/components/HelpScreen';
 
-import { makeCaseApi, IDENTITY, NOOP, type AuditCases } from './ui-standard-audit.base';
+import { makeCaseApi, NOOP, type AuditCases } from './ui-standard-audit.base';
 
 /**
  * Der Hilfe-Schirm mit allem, was er verlangt.
  *
- * Er nimmt die Identitaet als Eigenschaft (nicht aus dem Speicher) — mehrere
- * seiner Bereiche haengen daran (Anliegen, Diagnose). Sein Untermenue ist
- * INNERER Zustand; der Weg dorthin ist darum derselbe Griff wie beim Nutzer.
+ * Sein Untermenue ist INNERER Zustand; der Weg dorthin ist darum derselbe Griff
+ * wie beim Nutzer.
  */
 function hilfe(): React.ReactElement {
   return React.createElement(HelpScreen, {
     onBack: NOOP,
-    identity: IDENTITY,
     initialBedienungFile: null,
     onInitialBedienungConsumed: NOOP,
     onOpenProfile: NOOP,
@@ -127,45 +125,6 @@ export const CASES: AuditCases = {
     deck: '2',
     open: ['[aria-label="Menü"]'],
     render: hilfe,
-  },
-  /**
-   * Dasselbe Menue mit dem roten Punkt an „Hilfe" — die Spur zu einer
-   * ungelesenen Support-Antwort (Ticket #34).
-   *
-   * Eigener Fall, weil der Punkt eine eigene Flaeche mitbringt und genau hier
-   * hingehoert: er ist der einzige Zusatz, den dieses Modul dem app-weiten
-   * Menue gibt. Er sitzt auf dem Menue-Grund statt auf einer Kachel, traegt
-   * seine Bedeutung nicht nur ueber die Farbe (er meldet sich als Bild MIT
-   * Namen) — und beides faellt nur auf, wenn er wirklich dasteht.
-   *
-   * Der Bestand muss die UNGELESEN-Rechnung treffen, nicht bloss ein Anliegen
-   * hinlegen: gezaehlt wird, ob die hoechste Nachrichten-Kennung des Teams
-   * ueber dem zuletzt gelesenen Stand liegt (`hasUnreadReply`). Ein Anliegen
-   * ohne Team-Antwort — oder mit `lastTeamId` auf gleicher Hoehe — laesst den
-   * Punkt aus, und der Fall maesse stumm dasselbe wie der darueber.
-   */
-  'hilfe/kopf-menue-antwort': {
-    deck: '2',
-    open: ['[aria-label="Menü"]'],
-    render: hilfe,
-    seed: () => {
-      localStorage.setItem(
-        'aregoland_support_tickets',
-        JSON.stringify([
-          {
-            issueNumber: 4242,
-            token: 'ui-standard-audit',
-            state: 'open',
-            messages: [
-              { id: '1', from: 'me', text: 'Mein Kalender zeigt den Feiertag doppelt.', ts: '2026-03-01T10:00:00.000Z' },
-              { id: '7', from: 'team', text: 'Danke fuer die Meldung — wir schauen uns das an.', ts: '2026-03-01T11:00:00.000Z' },
-            ],
-            lastTeamId: 0,
-            updatedAt: '2026-03-01T11:00:00.000Z',
-          },
-        ]),
-      );
-    },
   },
 };
 

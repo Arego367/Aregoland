@@ -8,7 +8,7 @@
  *
  * `fetch` wird ersetzt statt einen Server zu starten: gemessen wird, was die
  * Seite AUS den Antworten macht, nicht die Leitung. Vorbild:
- * `public-space-report.mount.ts`.
+ * `public-space-seite.mount.ts`.
  */
 import { rootSpaceSlug, seitenZiel } from '@/public-root';
 

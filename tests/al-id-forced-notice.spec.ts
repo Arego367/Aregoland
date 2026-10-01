@@ -12,8 +12,6 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  *     wäre es die stille Umstellung, die es nicht geben soll.
  *   - Es steht ausdrücklich da, dass es kein Urteil über ihn ist (S11) und dass
  *     seine Kontakte bleiben.
- *   - Der Widerspruch geht über den Support-Chat, den es schon gibt: der Text
- *     landet als ENTWURF, abgeschickt wird nichts von selbst.
  *   - „Verstanden" hakt ab — und die Meldung kommt nicht wieder.
  *   - Esc hakt NICHT ab: eine Erklärung, die man versehentlich für immer
  *     verliert, wäre keine.
@@ -21,7 +19,7 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  *     Künstlernamen abgeben muss, darf nicht den Schimpfwort-Satz lesen.
  *   - Steht das Wort nicht mehr auf der Liste (keine Sprache, keine Bedeutung),
  *     bleibt der Dialog trotzdem lesbar.
- *   - Jeder Knopf hat einen Screenreader-Namen (WCAG 4.1.2) und ein Tap-Ziel von
+ *   - Der Knopf hat einen Screenreader-Namen (WCAG 4.1.2) und ein Tap-Ziel von
  *     mindestens 44×44 px (EAA).
  *
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners
@@ -38,10 +36,6 @@ const NOTICE = {
 };
 
 const AL_ID_FORCED_KEY = 'aregoland_al_id_forced';
-// Der Entwurf liegt unter dem Präfix der Entwurfs-Ablage (`drafts.ts`), nicht
-// unter dem nackten Schlüssel — hier bewusst wörtlich, damit ein stiller
-// Umbau der Ablage hier auffällt und nicht im Support.
-const SUPPORT_DRAFT_KEY = 'aregoland_draft:support-message';
 
 /**
  * Counts, before any app code runs, every listener registered for the forced
@@ -82,7 +76,6 @@ async function mount(page: Page, notice: Record<string, unknown> | null): Promis
 
 const dialog = (page: Page) => page.getByRole('alertdialog');
 const okBtn = (page: Page) => dialog(page).getByRole('button', { name: 'Verstanden' });
-const objectBtn = (page: Page) => dialog(page).getByRole('button', { name: 'Widerspruch schreiben' });
 
 test('Die Meldung nennt Wort, Sprache, Bedeutung und die neue AL-ID', async ({ page }) => {
   await mount(page, NOTICE);
@@ -105,29 +98,28 @@ test('Die Meldung nennt Wort, Sprache, Bedeutung und die neue AL-ID', async ({ p
   await expect(d).toContainText('Kontakte bleiben');
 });
 
-test('Beide Knöpfe sind benannt und groß genug zum Tippen', async ({ page }) => {
+test('Der Knopf ist benannt und groß genug zum Tippen', async ({ page }) => {
   await mount(page, NOTICE);
 
-  for (const btn of [okBtn(page), objectBtn(page)]) {
-    await expect(btn).toBeVisible();
-    await stableBoundingBox(btn);
-    const box = await btn.boundingBox();
-    expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
-    expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
-  }
+  const btn = okBtn(page);
+  await expect(btn).toBeVisible();
+  await stableBoundingBox(btn);
+  const box = await btn.boundingBox();
+  expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+  expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
 });
 
 // Der Text ist mit Absicht LANG (der Mensch hat sich seine ID nicht ausgesucht) —
-// und damit läuft der Dialog auf einem kleinen Schirm über. Genau daran ist das
-// Melde-Blatt schon einmal gescheitert (2.1.13: „Weiter zum Support" lag
+// und damit läuft der Dialog auf einem kleinen Schirm über. Genau daran ist ein
+// Blatt im Profil schon einmal gescheitert (Support #100: der Sende-Knopf lag
 // unterhalb des Fensterrands und war unerreichbar). Darum an mehreren Größen
 // messen, nicht an einer: bei 375 × 667 endete der Knopf dort 0,6 px zu tief.
 for (const groesse of [{ w: 320, h: 568 }, { w: 375, h: 667 }, { w: 320, h: 400 }]) {
-  test(`Der Widerspruch-Knopf ist bei ${groesse.w} × ${groesse.h} erreichbar`, async ({ page }) => {
+  test(`Der Verstanden-Knopf ist bei ${groesse.w} × ${groesse.h} erreichbar`, async ({ page }) => {
     await page.setViewportSize({ width: groesse.w, height: groesse.h });
     await mount(page, NOTICE);
 
-    const btn = objectBtn(page);
+    const btn = okBtn(page);
     await btn.scrollIntoViewIfNeeded();
     await stableBoundingBox(btn);
     const box = await btn.boundingBox();
@@ -165,28 +157,6 @@ test('Esc hakt NICHT ab — die Erklärung geht nicht versehentlich verloren', a
   expect(gespeichert?.seen, 'weggeklickt ist nicht gelesen').not.toBe(true);
 });
 
-test('Der Widerspruch legt einen Entwurf in den Support — abgeschickt wird nichts', async ({ page }) => {
-  await mount(page, NOTICE);
-
-  await objectBtn(page).click();
-  await expect(dialog(page)).toHaveCount(0);
-
-  const entwurf = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null')?.v ?? null, SUPPORT_DRAFT_KEY);
-  expect(entwurf, 'der fertige Text liegt in der Support-Schreibzeile').toContain('FUCK');
-  expect(entwurf).toContain('Englisch');
-  expect(entwurf).toContain('AL-10042');
-  expect(entwurf).toContain('Warum ich widerspreche');
-
-  // Und der Weg dorthin: erst die Hilfe, dann — kurz danach — der Deep-Link auf
-  // den Support-Chat. Die Reihenfolge ist Absicht (App.tsx wechselt zuerst den
-  // Bildschirm), darum wird auf den zweiten Schritt gewartet statt sofort gemessen.
-  const hilfe = await page.evaluate(() => (window as unknown as { __forcedOpenedHelp?: number }).__forcedOpenedHelp ?? 0);
-  expect(hilfe).toBe(1);
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { __forcedOpenSupport?: number }).__forcedOpenSupport ?? 0))
-    .toBe(1);
-});
-
 test('Beim geschützten Namen steht der andere Grund da — kein Schimpfwort-Satz', async ({ page }) => {
   // 1094d: Zweiter Anlass. Ein Künstler weist seinen Namensschutz nach, der Name
   // kommt in Liste 2 — wer ihn trägt, muss ihn abgeben. Dem Menschen davor darf
@@ -209,13 +179,6 @@ test('Beim geschützten Namen steht der andere Grund da — kein Schimpfwort-Sat
   await expect(d).not.toContainText('Gesperrtes Wort:');
   await expect(d).not.toContainText('Sprache:');
   await expect(d).toContainText('kein Urteil über dich');
-
-  // Und der Widerspruch trägt den passenden Grund, nicht „Sprache: …".
-  await objectBtn(page).click();
-  const entwurf = await page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null')?.v ?? null, SUPPORT_DRAFT_KEY);
-  expect(entwurf).toContain('Geschützter Name: AREGO');
-  expect(entwurf).toContain('Warum geschützt: unser eigener Name');
-  expect(entwurf).not.toContain('Sprache:');
 });
 
 test('Ohne Sprache und Bedeutung bleibt die Meldung lesbar', async ({ page }) => {
@@ -241,9 +204,9 @@ test('Ohne Meldung steht kein Dialog im Weg', async ({ page }) => {
 // ── Haus-Meldungen (1099d) und die von Hand gesetzte Adresse (1100m) ────────
 //
 // Derselbe Dialog trägt drei Anlässe. Zwei davon nehmen etwas weg und brauchen
-// darum Grund, Entlastung und einen Weg zum Widerspruch. Der dritte gibt etwas —
-// dort wären „das ist kein Urteil über dich" und ein Widerspruch-Knopf schief:
-// der Gründer hat die Adresse selbst beantragt und nachgewiesen.
+// darum Grund und Entlastung. Der dritte gibt etwas — dort wäre „das ist kein
+// Urteil über dich" schief: der Gründer hat die Adresse selbst beantragt und
+// nachgewiesen.
 async function mountHaus(page: Page, notice: Record<string, unknown> | null): Promise<void> {
   await markAppDialogListening(page);
   await page.goto('/');
@@ -260,7 +223,7 @@ const HAUS_GETAUSCHT = {
   at: '2026-08-12T10:00:00.000Z', alId: 'AL-H-10007',
 };
 
-test('Eine getauschte Haus-Adresse nennt Grund und Weg zum Widerspruch', async ({ page }) => {
+test('Eine getauschte Haus-Adresse nennt Grund und neue Adresse', async ({ page }) => {
   await mountHaus(page, HAUS_GETAUSCHT);
 
   const d = dialog(page);
@@ -268,10 +231,9 @@ test('Eine getauschte Haus-Adresse nennt Grund und Weg zum Widerspruch', async (
   await expect(d).toContainText('Nachbarschaft Nord');
   await expect(d).toContainText('SHIT');
   await expect(d).toContainText('AL-H-10007');
-  await expect(objectBtn(page)).toBeVisible();
 });
 
-test('Eine von Hand gesetzte Haus-Adresse ist keine Wegnahme — kein Grund, kein Widerspruch', async ({ page }) => {
+test('Eine von Hand gesetzte Haus-Adresse ist keine Wegnahme — kein Grund', async ({ page }) => {
   await mountHaus(page, {
     spaceId: 'haus-2', spaceName: 'Musikschule Musterstadt',
     kind: 'assigned', at: '2026-08-12T11:00:00.000Z', alId: 'AL-H-42',
@@ -287,7 +249,6 @@ test('Eine von Hand gesetzte Haus-Adresse ist keine Wegnahme — kein Grund, kei
   await expect(d).not.toContainText('gesperrt');
   await expect(d).not.toContainText('Schimpfwort');
   await expect(d).not.toContainText('Getroffenes Wort');
-  await expect(objectBtn(page)).toHaveCount(0);
   // Weggeklickt wird sie trotzdem wie jede andere.
   await expect(okBtn(page)).toBeVisible();
   await okBtn(page).click();

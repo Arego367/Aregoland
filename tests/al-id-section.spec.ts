@@ -2,8 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { stableBoundingBox, waitForAppCss } from './stable-box';
 
 /**
- * AL-ID wechseln, melden und aussuchen im Profil (997b/1001, `2 Account
- * Module.md` 2.1.12 / 2.1.13 / 2.1.16), am echt gerenderten `ProfileScreen`.
+ * AL-ID wechseln und aussuchen im Profil (997b/1001, `2 Account Module.md`
+ * 2.1.12 / 2.1.16), am echt gerenderten `ProfileScreen`.
  *
  * Der Server-Teil (997a) hat seine eigene Regression
  * (`signaling-server/al-id-account-anchor.smoke.mjs`). Hier wird geprüft, was
@@ -13,8 +13,6 @@ import { stableBoundingBox, waitForAppCss } from './stable-box';
  *   - Die neue ID steht danach sofort in der Anzeige (kein Neu-Öffnen nötig).
  *   - Die Sperrfrist des Servers kommt beim Nutzer als Satz mit Zeitpunkt an,
  *     nicht als stiller Nicht-Effekt.
- *   - Die Meldung schickt NICHTS von selbst ab: sie legt den Text vor und
- *     biegt in den Support ab, wo ein Mensch entscheidet.
  *   - Das Aussuchen (1001) erscheint erst ab FSK 18 — und darunter gibt es auch
  *     KEINEN Hinweis darauf, dass es das ab 18 gäbe.
  *   - Jede Ablehnung kommt als Satz beim Nutzer an, nie als Fehlercode.
@@ -149,30 +147,26 @@ async function erwarteKeinToast(page: Page, wobei: string): Promise<void> {
 }
 
 const changeBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID wechseln' });
-const reportBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID melden' }).first();
 
-test('Beide Knöpfe stehen an der AL-ID, sind benannt und groß genug zum Tippen', async ({ page }) => {
+test('Der Wechsel-Knopf steht an der AL-ID, ist benannt und groß genug zum Tippen', async ({ page }) => {
   await mount(page, OLD_ID, { fskLevel: 12 });
 
-  for (const btn of [changeBtn(page), reportBtn(page)]) {
-    await expect(btn).toBeVisible();
-    await stableBoundingBox(btn);
-    const box = await btn.boundingBox();
-    expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
-    expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
-  }
+  const btn = changeBtn(page);
+  await expect(btn).toBeVisible();
+  await stableBoundingBox(btn);
+  const box = await btn.boundingBox();
+  expect(box!.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
+  expect(box!.width, 'EAA-Tap-Ziel mindestens 44 px breit').toBeGreaterThanOrEqual(44);
 });
 
 test('Unter FSK 12 gibt es den Wechsel-Knopf gar nicht — und keinen Hinweis darauf', async ({ page }) => {
   // 1057d: „AL-ID wechseln" liegt laut Katalog (`Rules/FSK-Levels.md`) bei 12.
   // Regel 1 ist schärfer als „gesperrt": darunter steht der Knopf NICHT da, und
   // es gibt auch keinen Satz, der ihn erwähnt — ein Hinweis weckt bei Kindern
-  // nur Begehrlichkeiten. „Melden" bleibt für JEDE Stufe da: wer melden will,
-  // ist gerade in Not.
+  // nur Begehrlichkeiten.
   await mount(page, OLD_ID, { fskLevel: 6 });
 
   await expect(changeBtn(page)).toHaveCount(0);
-  await expect(reportBtn(page)).toBeVisible();
 
   const text = (await host(page).innerText()).toLowerCase();
   for (const wort of ['wechseln', 'ab 12', 'ab 18', 'gesperrt']) {
@@ -185,8 +179,6 @@ test('Ohne AL-ID gibt es nichts zu wechseln — der Knopf ist gesperrt', async (
 
   await expect(host(page).getByText('Wird geladen …')).toBeVisible();
   await expect(changeBtn(page)).toBeDisabled();
-  // Melden geht trotzdem: man kann eine FREMDE ID melden.
-  await expect(reportBtn(page)).toBeEnabled();
 });
 
 test('Der Wechsel warnt vorher — und die neue ID steht sofort in der Anzeige', async ({ page }) => {
@@ -247,127 +239,6 @@ test('Scheitert der Wechsel, sagt die App es — statt so zu tun, als sei nichts
   await expect(host(page).getByText(OLD_ID, { exact: true })).toBeVisible();
 });
 
-test('Melden legt den Text vor und biegt in den Support ab — schickt aber nichts von selbst', async ({ page }) => {
-  // Käme hier ein POST an, wäre genau das Versprechen gebrochen, dass eine
-  // Meldung nichts automatisch auslöst.
-  let posted = 0;
-  await page.route('**/support', (route) => { posted += 1; return route.abort(); });
-
-  await mount(page, OLD_ID);
-  await reportBtn(page).click();
-
-  const sheet = page.getByRole('dialog', { name: 'AL-ID melden' });
-  await expect(sheet).toBeVisible();
-  await expect(sheet).toContainText('ein Mensch schaut sich das an');
-  // 1094b: Die Meldung selbst ändert weiterhin nichts — die frühere Zusage
-  // „Niemand wird aus seiner ID gedrängt" gilt dagegen NICHT mehr: steht das Wort
-  // erst auf der Sperrliste, tauscht der Zwangstausch (2.1.19) die AL-ID.
-  await expect(sheet).toContainText('ändert von allein nichts');
-  await expect(sheet, 'die überholte Zusage darf nicht zurückkommen').not.toContainText('gedrängt');
-  // Die eigene ID steht schon drin — der häufigste Fall.
-  await expect(sheet.getByLabel('Welche AL-ID?')).toHaveValue(OLD_ID);
-
-  // Halb ausgefüllt → sichtbarer Hinweis, kein stilles Nichts.
-  await sheet.getByRole('button', { name: 'Weiter zum Support' }).click();
-  await expect(sheet.locator(GEFUELLT_ALERT)).toContainText('Bitte alle drei Felder ausfüllen.');
-
-  await sheet.getByLabel('In welcher Sprache klingt sie übel?').fill('Türkisch');
-  await sheet.getByLabel('Was heißt sie dort?').fill('klingt wie ein Schimpfwort');
-  await sheet.getByRole('button', { name: 'Weiter zum Support' }).click();
-
-  await expect(sheet).toBeHidden();
-  const state = await page.evaluate(() => {
-    const w = window as unknown as { __alIdOpenedHelp?: number; __alIdOpenSupport?: number };
-    const raw = localStorage.getItem('aregoland_draft:support-message');
-    return { help: w.__alIdOpenedHelp ?? 0, support: w.__alIdOpenSupport ?? 0, raw };
-  });
-  expect(state.help, 'Die Hilfe muss geöffnet worden sein').toBe(1);
-  expect(state.support, 'Der Deep-Link auf den Support-Chat muss gefeuert haben').toBe(1);
-  expect(posted, 'Die Meldung darf NICHT von selbst abgeschickt werden').toBe(0);
-
-  const draft = JSON.parse(state.raw ?? '{}').v as string;
-  expect(draft).toContain(`AL-ID: ${OLD_ID}`);
-  expect(draft).toContain('Sprache: Türkisch');
-  expect(draft).toContain('Bedeutung dort: klingt wie ein Schimpfwort');
-});
-
-test('Eine fremde AL-ID lässt sich genauso melden', async ({ page }) => {
-  await mount(page, OLD_ID);
-  await reportBtn(page).click();
-
-  const sheet = page.getByRole('dialog', { name: 'AL-ID melden' });
-  await sheet.getByLabel('Welche AL-ID?').fill('AL-4XZ');
-  await sheet.getByLabel('In welcher Sprache klingt sie übel?').fill('Polnisch');
-  await sheet.getByLabel('Was heißt sie dort?').fill('unschöne Bedeutung');
-  await sheet.getByRole('button', { name: 'Weiter zum Support' }).click();
-
-  const draft = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('aregoland_draft:support-message') ?? '{}').v as string);
-  expect(draft).toContain('AL-ID: AL-4XZ');
-  expect(draft).not.toContain(OLD_ID);
-});
-
-test('Ein schon getippter Support-Entwurf geht durch die Meldung nicht verloren', async ({ page }) => {
-  await mount(page, OLD_ID);
-  await page.evaluate(() => localStorage.setItem(
-    'aregoland_draft:support-message',
-    JSON.stringify({ v: 'Mein halb getippter Text', at: Date.now() }),
-  ));
-
-  await reportBtn(page).click();
-  const sheet = page.getByRole('dialog', { name: 'AL-ID melden' });
-  await sheet.getByLabel('In welcher Sprache klingt sie übel?').fill('Türkisch');
-  await sheet.getByLabel('Was heißt sie dort?').fill('klingt übel');
-  await sheet.getByRole('button', { name: 'Weiter zum Support' }).click();
-
-  const draft = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('aregoland_draft:support-message') ?? '{}').v as string);
-  expect(draft.startsWith('Mein halb getippter Text'), 'Der eigene Text muss vorne stehen bleiben').toBe(true);
-  expect(draft).toContain('AL-ID melden');
-});
-
-/**
- * Support #100 (1024): Auf einem kleinen Schirm lag der Sende-Knopf des
- * Melde-Blattes UNTERHALB des Fensterrands und war nicht bloß abgeschnitten,
- * sondern unerreichbar — das Blatt deckelt sich auf 92 % der Fensterhöhe, konnte
- * aber nicht rollen (`BottomSheet`, 0.1.8). Auf 320 × 568 fehlten 126 px, auf
- * 375 × 667 ging es nur aus Zufall (0,6 px übrig) — deshalb wirkte derselbe
- * Bildschirm mal kaputt, mal heil.
- *
- * Geprüft wird an mehreren Fenstergrößen, denn genau EINE Größe hätte den Fehler
- * damals nicht gesehen. „Erreichbar" heißt: hinrollen und wirklich drücken
- * können — sichtbar allein reicht nicht.
- */
-for (const fenster of [
-  { name: 'schmal', width: 320, height: 568 },
-  { name: 'mittel', width: 375, height: 667 },
-  { name: 'breit und niedrig', width: 425, height: 568 },
-  { name: 'sehr niedrig', width: 320, height: 400 },
-]) {
-  test(`Der Sende-Knopf der Meldung steht ganz im Bild — ${fenster.name}`, async ({ page }) => {
-    await page.setViewportSize({ width: fenster.width, height: fenster.height });
-    await mount(page, OLD_ID);
-    await reportBtn(page).click();
-
-    const sheet = page.getByRole('dialog', { name: 'AL-ID melden' });
-    await expect(sheet).toBeVisible();
-    const submit = sheet.getByRole('button', { name: 'Weiter zum Support' });
-    await submit.scrollIntoViewIfNeeded();
-    await stableBoundingBox(submit);
-
-    const box = (await submit.boundingBox())!;
-    expect(box.y, 'Knopf ragt oben aus dem Fenster').toBeGreaterThanOrEqual(-1);
-    expect(box.y + box.height, 'Knopf ragt unten aus dem Fenster').toBeLessThanOrEqual(fenster.height + 1);
-    expect(box.height, 'EAA-Tap-Ziel mindestens 44 px hoch').toBeGreaterThanOrEqual(44);
-    // Die Beschriftung muss IN den Knopf passen — ein Knopf ohne lesbaren Text
-    // ist derselbe Fehler noch einmal, nur waagerecht.
-    const eng = await submit.evaluate((b) => b.scrollWidth > b.clientWidth + 1);
-    expect(eng, 'Beschriftung passt nicht in den Knopf').toBe(false);
-    // Sichtbar reicht nicht: er muss auch drückbar sein (nichts liegt darüber).
-    await submit.click({ trial: true });
-  });
-}
-
 // ── 1001: AL-ID aussuchen ────────────────────────────────────────────────────
 
 const wishBtn = (page: Page) => host(page).getByRole('button', { name: 'AL-ID aussuchen' });
@@ -379,8 +250,6 @@ test('Unter 18 gibt es das Aussuchen nicht — und keinen Hinweis, dass es das g
   await mount(page, OLD_ID, { fskLevel: 16, sessionToken: 'tok' });
 
   await expect(wishBtn(page)).toHaveCount(0);
-  // Melden bleibt für alle sichtbar.
-  await expect(reportBtn(page)).toBeVisible();
   // Der Satz unter der ID bleibt der alte — und nirgends steht „ab 18".
   await expect(host(page).getByText(/Aussuchen kannst du sie nicht/)).toBeVisible();
   await expect(host(page).getByText(/ab 18/i), 'kein Hinweis, der Begehrlichkeiten weckt').toHaveCount(0);
@@ -662,8 +531,8 @@ test('Das Gutschein-Blatt warnt vorher — und sagt kein Wort über Geld', async
 });
 
 // Das Blatt hat mit Warn-Kasten, Feld und Knopf genug Höhe, um auf einem kleinen
-// Schirm unter den 92-%-Deckel des BottomSheet zu rutschen — genau das ist dem
-// Melde-Blatt schon passiert (2.1.13). Darum an mehreren Größen messen, dass der
+// Schirm unter den 92-%-Deckel des BottomSheet zu rutschen — genau das ist einem
+// Blatt im Profil schon passiert (Support #100). Darum an mehreren Größen messen, dass der
 // Knopf im Bild steht und drückbar ist; eine einzelne Größe hätte den Fehler
 // damals grün gemeldet.
 for (const [name, w, h] of [['schmal', 320, 568], ['mittel', 375, 667], ['sehr niedrig', 320, 400]] as const) {
@@ -677,8 +546,7 @@ for (const [name, w, h] of [['schmal', 320, 568], ['mittel', 375, 667], ['sehr n
 
     const btn = voucherSubmit(page);
     await expect(btn).toBeVisible();
-    // „Erreichbar" heißt hinrollen und drücken können — genau wie beim
-    // Melde-Blatt (2.1.13); das Blatt selbst scrollt.
+    // „Erreichbar" heißt hinrollen und drücken können; das Blatt selbst scrollt.
     await btn.scrollIntoViewIfNeeded();
     await stableBoundingBox(btn);
     const box = (await btn.boundingBox())!;

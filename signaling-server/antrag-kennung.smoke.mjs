@@ -1,43 +1,27 @@
-// Kennung in den beiden Anträgen (Deckblatt 1146a, Cards 6.49 / 6.66).
+// Der URL-Antrag ohne Forgejo (Deckblatt 1146a, seit 2648af; Card 6.66).
 //
-// Aras 1136f: „Wir speichern Geräte ID nicht, also uns bringt diese Infos auch
-// nichts was wir nutzen können. Es reicht AL-H-ID und das im Hintergrund AL-ID
-// vorerst." Beide Antrags-Wege schrieben die Geräte-ID des Gründers sichtbar in
-// ihr Forgejo-Issue — beim URL-Antrag sogar in ein anonym lesbares Repo.
+// Bis 2648af prüfte dieser Smoke, was in den Forgejo-Issues des Schutz- und des
+// URL-Antrags stand (keine Geräte-ID, die AL-H-ID sichtbar, die AL-ID nur im
+// privaten Repo). Der Schutz-Antrag ist weg, und der URL-Antrag geht nicht mehr
+// als Issue raus — er steht nur noch als Zeile in `space_url_requests`. Was von
+// 1146a bleibt:
 //
-// Warum es diesen Test gibt: Der bestehende Smoke des Schutz-Antrags
-// (`space-protection-request.smoke.mjs`) läuft BEWUSST ohne Forgejo-Token und
-// endet damit beim 503 — er sieht den Issue-Text nie. Der Text ist aber genau
-// das, was hier zugesichert wird. Ohne diesen Test könnte die Zeile jederzeit
-// still zurückkommen, und auffallen würde es erst an einem veröffentlichten
-// Issue. Deshalb läuft hier ein GEFÄLSCHTES Forgejo mit: der Server legt seine
-// Issues wirklich an, und wir lesen mit, was er sendet.
-//
-// Geprüft wird für BEIDE Wege:
-//   1. Die Geräte-ID des Gründers steht in nichts, was rausgeht — nicht im
-//      Body, nicht im Titel.
-//   2. Die AL-H-ID des Hauses steht sichtbar in der Tabelle.
-//   3. Die Haus-ID steht weiter da (`MANUAL_FSK_APPROVALS` nimmt sie — ohne sie
-//      ließe sich die Freigabe nicht setzen).
-//   4. Die persönliche AL-ID läuft beim Schutz-Antrag weiter unsichtbar im
-//      Footer mit (`<!-- al-id:… -->`, die KZ erkennt daran das Profil) — und
-//      taucht beim URL-Antrag NICHT auf: dessen Repo ist öffentlich.
-//   5. Ein Haus ohne Kennung bricht nichts (`—`) und lockt die Geräte-ID nicht
-//      als Ersatz zurück.
+//   1. Der URL-Antrag wird angenommen, gibt seine `request_id` zurück — und
+//      beim GEFÄLSCHTEN Forgejo, das hier mit gesetztem Token mitläuft, kommt
+//      KEIN Issue an. Käme es still zurück, landete es hier und nicht im
+//      echten Repo.
+//   5. Ein Haus ohne Kennung bricht nichts.
 //   6. Kein Endpunkt VERGIBT eine Kennung — eine Vergabe dort ließe Nummern aus
 //      dem Zähler verbrennen und Zeilen für Häuser anlegen, die es nicht gibt
 //      (S2). Nötig ist sie auch nicht: der Gründer-Anker vergibt sie bei jedem
 //      Mount, hier steht nur der Nachschlag (`readSpaceAlId`).
-//   7. Die Tages-Bremse je Gründer greift unverändert (5 Schutz-Anträge,
-//      10 URL-Anträge) — sie hängt an der Geräte-ID, und die darf beim Umbau
-//      nicht mit ihr aus dem Code verschwinden. Gemessen wird sie mit je
-//      frischer Absender-IP, sonst schlägt die IP-Bremse zuerst zu und der
-//      Punkt wäre blind.
+//   7. Die Tages-Bremse je Gründer greift unverändert (10 URL-Anträge). Gemessen
+//      wird sie mit je frischer Absender-IP, sonst schlägt die IP-Bremse zuerst
+//      zu und der Punkt wäre blind.
 //
 // Seit 1422 kommen zwei Punkte dazu, die den GRÜNDER-NACHWEIS am URL-Antrag
 // festnageln. Sie stehen hier und nicht in einem zweiten Smoke daneben, weil
-// dieser hier beide Antrags-Wege ohnehin schon fährt und das gefälschte Forgejo
-// mitbringt — ohne angelegtes Issue gibt es keine Antrags-Zeile, und ohne Zeile
+// dieser hier den Antrags-Weg ohnehin schon fährt — ohne Antrags-Zeile gibt es
 // nichts freizuschalten:
 //
 //   8. Der Antrag verlangt den Nachweis: ohne Unterschrift 401 und KEINE Zeile
@@ -136,9 +120,8 @@ const BASE = `http://127.0.0.1:${TEST_PORT}`;
 const ADMIN_TOKEN = 'smoke-admin-1422';
 
 // ── Gefälschtes Forgejo ──────────────────────────────────────────────────────
-// Nimmt Issues an und legt sie ab. `/labels` antwortet 404 — `resolveLabelIds`
-// fängt das ab und legt das Issue ohne Label an; genau dieser Pfad soll hier
-// laufen, sonst bräuchte der Test eine Label-Verwaltung, die nichts beweist.
+// Nimmt Issues an und legt sie ab. Seit 2648af darf hier nichts mehr ankommen
+// (Punkt 1 und das Ende des Laufs).
 const gesendet = [];
 const forgejo = createServer((req, res) => {
   let roh = '';
@@ -211,7 +194,6 @@ process.env.PORT = TEST_PORT;
 process.env.NODE_ENV = 'test';
 process.env.S3_BUCKET = '';
 process.env.FORGEJO_BASE = `http://127.0.0.1:${FORGEJO_PORT}`;
-process.env.FORGEJO_SUPPORT_BOT_TOKEN = 'smoke-token';
 // 1422: Punkt 8/9 fahren die Freischaltung mit — sie hängt am Admin-Token.
 process.env.AREGOLAND_ADMIN_TOKEN = ADMIN_TOKEN;
 
@@ -254,10 +236,6 @@ async function post(pfad, body, kopf = {}) {
   });
   return { status: r.status, json: await r.json().catch(() => null) };
 }
-const letztes = () => {
-  const g = gesendet.at(-1) || {};
-  return `${g.title || ''}\n${g.body || ''}`;
-};
 
 // Die Geräte-ID ist eine ECHTE — der Fingerabdruck eines frisch erzeugten
 // Schlüssels. An einer erfundenen Zeichenkette wie „AL-SMOKE" ließe sich nicht
@@ -286,7 +264,6 @@ const HAUS_OHNE = 'space-smoke-1146-ohne';
 // gebunden. Vorher genügte dafür eine zweite frei erfundene Kennung.
 const HAUS_ZWEI = 'space-smoke-1206-zwei';
 const HAUS_ZWEI_ALHID = 'AL-H-1206ZWEI';
-const ANTRAGSTELLER_ALID = 'AL-1146ANTRAG';
 // 1422: die Häuser des Nachweis-Blocks.
 const HAUS_NACHWEIS = 'space-smoke-1422';
 const HAUS_ERBE = 'space-smoke-1422-erbe';
@@ -309,7 +286,6 @@ async function antragSigniert(praefix, body, identity, { alter = 0 } = {}) {
     gruender_public_key_jwk: identity.jwk,
   };
 }
-const schutzSigniert = (body, identity) => antragSigniert('space-protection-request', body, identity);
 const urlSigniert = (body, identity, opt) => antragSigniert('space-url-request', body, identity, opt);
 // Der Server erfährt erst über den Gründer-Anker, wem ein Haus gehört. Im
 // Betrieb legt ihn der Gründer bei jedem Mount an; hier wird die Zeile geseedet
@@ -349,21 +325,6 @@ try {
   seedeAnker(HAUS_NACHWEIS, nachweis.id);
   seedeAnker(HAUS_ERBE, nachweis.id);
 
-  const schutzAntrag = (extra = {}) => ({
-    space_id: HAUS,
-    gruender_id: GRUENDER,
-    // 1714: `featureFsk`, nicht mehr `fsk` — die Stufe wird eingestellt statt
-    // beantragt. Gemessen wird hier ohnehin nicht die Stufe, sondern was im
-    // Issue landet; der Antrag ist nur das Fahrzeug dafür.
-    field: 'featureFsk',
-    target_value: 'off',
-    institution: 'Beispiel-Träger e.V.',
-    email: 'kontakt@beispiel-traeger.de',
-    justification: 'Betreute Gruppe, Kinder ab 6.',
-    space_name: 'Smoke-Haus',
-    al_id: ANTRAGSTELLER_ALID,
-    ...extra,
-  });
   const urlAntrag = (slug, extra = {}) => ({
     space_id: HAUS,
     gruender_id: GRUENDER,
@@ -374,54 +335,23 @@ try {
     ...extra,
   });
 
-  // ── 1./2./3./4. Schutz-Antrag ─────────────────────────────────────────────
-  const schutz = await post('/space-protection-request',
-    await schutzSigniert(schutzAntrag(), gruender));
-  check(schutz.status === 200, `1 Schutz-Antrag angenommen (${schutz.status})`);
-  const schutzText = letztes();
-  check(!schutzText.includes(GRUENDER), '1 Schutz-Antrag: Geräte-ID des Gründers steht nirgends');
-  check(schutzText.includes(HAUS_ALHID), '2 Schutz-Antrag: AL-H-ID des Hauses steht drin');
-  check(schutzText.includes(`| **AL-H-ID des Hauses** | \`${HAUS_ALHID}\` |`),
-    '2b Schutz-Antrag: sichtbar als eigene Tabellenzeile');
-  check(schutzText.includes(`| **Haus-ID** | \`${HAUS}\` |`),
-    '3 Schutz-Antrag: Haus-ID bleibt sichtbar (MANUAL_FSK_APPROVALS nimmt sie)');
-  check(schutzText.includes(`<!-- al-id:${ANTRAGSTELLER_ALID} -->`),
-    '4 Schutz-Antrag: AL-ID des Antragstellers läuft unsichtbar im Footer mit');
-
-  // ── 4b. 1714: Der Stufen-Antrag ist weg ──────────────────────────────────
-  //
-  // Hier stand seit 1156 die Stufen-MENGE samt fertiger Eintrag-Zeile für den
-  // Reviewer („`'<haus>': [0, 6, 12],`") — sie sollte verhindern, dass er aus
-  // „FSK 0, 6, 12" eine blanke `12` abschreibt und damit etwas anderes einträgt,
-  // als beantragt war. Beides ist mit 1714 gegenstandslos: es gibt keinen
-  // Reviewer und keinen Stufen-Antrag mehr, der Gründer stellt selbst ein
-  // (`POST /fsk/space-set`, gemessen in `fsk-space-floor.smoke.mjs`).
-  //
-  // Dass der Weg wirklich zu ist, misst `space-protection-request.smoke.mjs`
-  // (`field: 'fsk'` → 400 invalid_field). Hier bliebe nur eine Absage übrig, die
-  // dort schon steht.
-
-  // ── 1./2./3./4. URL-Antrag ────────────────────────────────────────────────
+  // ── 1. URL-Antrag, ohne Issue ─────────────────────────────────────────────
   const url = await post('/space-url-request', await urlSigniert(urlAntrag('smoke-haus'), gruender));
   check(url.status === 200, `1 URL-Antrag angenommen (${url.status})`);
-  const urlText = letztes();
-  check(!urlText.includes(GRUENDER), '1 URL-Antrag: Geräte-ID des Gründers steht nirgends');
-  check(urlText.includes(`| **AL-H-ID des Hauses** | \`${HAUS_ALHID}\` |`),
-    '2 URL-Antrag: AL-H-ID des Hauses steht sichtbar drin');
-  check(urlText.includes(`| **Haus-ID** | \`${HAUS}\` |`),
-    '3 URL-Antrag: Haus-ID bleibt sichtbar');
-  // Der Footer-Marker gehört NICHT hierher: dieses Repo ist anonym lesbar, ein
-  // AL-ID-Marker wäre dort dieselbe Veröffentlichung wie die Geräte-ID vorher.
-  check(!urlText.includes('al-id:'), '4 URL-Antrag: kein AL-ID-Marker im öffentlichen Repo');
+  check(Number.isInteger(url.json?.request_id), '1b er gibt seine request_id zurück');
+  check(url.json?.issue_number === undefined && url.json?.html_url === undefined,
+    '1c und keine Issue-Nummer, keinen Issue-Link');
+  const urlZeile = db.exec(
+    `SELECT status, impressum_name FROM space_url_requests WHERE id = ?`, [url.json?.request_id ?? -1]);
+  check(urlZeile.length && urlZeile[0].values[0]?.[0] === 'pending'
+    && urlZeile[0].values[0]?.[1] === 'Beispiel-Träger e.V.',
+    '1d der Antrag steht als pending-Zeile samt Impressum in der Datenbank');
+  check(gesendet.length === 0, `1e beim gefälschten Forgejo kam kein Issue an (${gesendet.length})`);
 
   // ── 5. Haus ohne Kennung ──────────────────────────────────────────────────
-  const ohne = await post('/space-protection-request',
-    await schutzSigniert(schutzAntrag({ space_id: HAUS_OHNE }), gruender));
+  const ohne = await post('/space-url-request',
+    await urlSigniert(urlAntrag('smoke-ohne-kennung', { space_id: HAUS_OHNE }), gruender));
   check(ohne.status === 200, `5 Antrag für Haus ohne Kennung geht durch (${ohne.status})`);
-  const ohneText = letztes();
-  check(ohneText.includes('| **AL-H-ID des Hauses** | — |'),
-    '5b ohne Kennung steht ein Strich in der Zeile');
-  check(!ohneText.includes(GRUENDER), '5c und die Geräte-ID rutscht nicht als Ersatz zurück');
 
   // ── 6. Kein Endpunkt vergibt eine Kennung ─────────────────────────────────
   const zeilen = db.exec(
@@ -430,26 +360,16 @@ try {
     '6 der Antrag hat dem unbekannten Haus KEINE Kennung vergeben');
 
   // ── 7. Tages-Bremse je Gründer ────────────────────────────────────────────
-  // Schutz-Antrag: 5 pro Tag. Zwei sind oben schon verbraucht.
-  let schutzBremse = null;
-  for (let i = 0; i < 6 && schutzBremse === null; i++) {
-    const r = await post('/space-protection-request',
-      await schutzSigniert(schutzAntrag(), gruender));
-    if (r.status === 429) schutzBremse = { nach: i, json: r.json };
-  }
-  check(schutzBremse !== null, '7 Schutz-Antrag: Tages-Bremse je Gründer greift weiter');
-  check(schutzBremse?.json?.error === 'rate_limited', '7b sie meldet rate_limited');
-  check(schutzBremse?.nach === 3, `7c und zwar beim 6. Antrag des Tages (hier nach ${schutzBremse?.nach})`);
-
-  // URL-Antrag: 10 pro Tag, einer ist verbraucht. Jeder Slug nur einmal —
-  // ein zweites Mal derselbe wäre 409 und würde die Bremse nie erreichen.
+  // URL-Antrag: 10 pro Tag, zwei sind oben schon verbraucht. Jeder Slug nur
+  // einmal — ein zweites Mal derselbe wäre 409 und würde die Bremse nie erreichen.
   let urlBremse = null;
   for (let i = 0; i < 12 && urlBremse === null; i++) {
     const r = await post('/space-url-request', await urlSigniert(urlAntrag(`smoke-haus-${i}`), gruender));
     if (r.status === 429) urlBremse = { nach: i, json: r.json };
   }
-  check(urlBremse !== null, '7d URL-Antrag: Tages-Bremse je Gründer greift weiter');
-  check(urlBremse?.nach === 9, `7e und zwar beim 11. Antrag des Tages (hier nach ${urlBremse?.nach})`);
+  check(urlBremse !== null, '7 URL-Antrag: Tages-Bremse je Gründer greift weiter');
+  check(urlBremse?.json?.error === 'rate_limited', '7b sie meldet rate_limited');
+  check(urlBremse?.nach === 8, `7c und zwar beim 11. Antrag des Tages (hier nach ${urlBremse?.nach})`);
 
   // ── 8. Gründer-Nachweis am URL-Antrag (1422) ──────────────────────────────
   //
@@ -1439,6 +1359,10 @@ try {
     '16ab der Haus-Abbau räumt die mitgebrachten Adressen mit weg');
   check(adressenVon(HAUS_ANTRAG).length === 0,
     `16ac und das Haus hat danach gar keine Adresse mehr (${adressenVon(HAUS_ANTRAG).join(',')})`);
+
+  // 2648af — über den ganzen Lauf (Anträge, Freischalten, Ablehnen, Umbenennen)
+  // hat der Server kein einziges Issue angelegt oder geschlossen.
+  check(gesendet.length === 0, `Ende: beim gefälschten Forgejo kam nichts an (${gesendet.length})`);
 
   console.log(`\n${ok} ok, ${bad} fehlgeschlagen`);
   failed = bad > 0;

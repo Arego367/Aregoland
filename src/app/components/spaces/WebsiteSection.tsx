@@ -25,10 +25,9 @@
 import { useEffect, useState } from "react";
 import {
   Globe, FileText, Home, Star, MapPin, Newspaper, Calendar, Package,
-  Lock, Pencil, Trash2, Info, Users, Link2,
+  Lock, Pencil, Trash2, Users, Link2,
 } from "lucide-react";
 import Button from "../Button";
-import NoticeBox from "../NoticeBox";
 import InlineError from "../InlineError";
 import { ConfirmDialog } from "@/app/components/ui/AppDialog";
 import Toggle from "../Toggle";
@@ -584,11 +583,6 @@ export default function WebsiteSection({
           })}
         </div>
       </div>
-
-      <NoticeBox tone="info" icon={<Info size={14} aria-hidden="true" />}>
-        Auf jeder Seite steht unten „Diese Seite melden". Den Weg gibt es immer —
-        er ist kein Baustein und lässt sich nicht ausschalten.
-      </NoticeBox>
 
       {!ruht && (
         <>

@@ -16,7 +16,7 @@ import { test, expect, type Page } from '@playwright/test';
  * Läuft über die baseURL gegen den Dev-Server DIESES Arbeitsordners.
  */
 
-const HOST = '#public-space-report-test-host';
+const HOST = '#public-space-seite-test-host';
 
 // Hoher Ausschnitt, damit die ganze Seite auf einmal sichtbar ist — die
 // App-Hülle sperrt das Scrollen am Body und ein Vorfahre trägt
@@ -32,7 +32,7 @@ async function mount(
   // (card 0.88): a tap-target height measured before that is the unstyled one.
   await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: 90_000 });
   await page.evaluate(async ([z, w]) => {
-    const m = await import('/tests/public-space-report.mount.ts');
+    const m = await import('/tests/public-space-seite.mount.ts');
     await m.mount(z as 'leer' | 'voll', w as 'kuerzel' | 'wurzel');
   }, [zustand, wo]);
   await page.waitForSelector(HOST);

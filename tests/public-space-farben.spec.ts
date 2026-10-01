@@ -14,8 +14,8 @@ import { test, expect, type Page } from '@playwright/test';
  * Kopf-Skript und dem Einstieg `public-main.tsx`. Genau daran haengt die
  * Zusicherung: das Farbschema entsteht VOR dem Rumpf, im Kopf des Dokuments.
  * Wer `PublicSpace` stattdessen in die App-Huelle mountet, misst deren
- * Theme-Klasse und sieht von alldem nichts (der Melde-Weg-Lauf tut das, und er
- * soll es auch — er misst etwas anderes).
+ * Theme-Klasse und sieht von alldem nichts (die Seiten-Spec tut das, und sie
+ * soll es auch — sie misst etwas anderes).
  *
  * Die Haus-Daten kommen aus der Leitung (`page.route`), damit kein
  * Signaling-Server noetig ist.

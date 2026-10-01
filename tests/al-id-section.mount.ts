@@ -107,13 +107,6 @@ export async function mountAlIdSection(
   if (root) root.style.display = 'none';
   document.body.appendChild(host);
 
-  // „Hilfe öffnen" nur mitschreiben statt wirklich navigieren — der Test prüft,
-  // DASS der Melde-Weg dorthin abbiegt, nicht die Hilfe selbst.
-  const w = window as unknown as { __alIdOpenedHelp?: number; __alIdOpenSupport?: number };
-  w.__alIdOpenedHelp = 0;
-  w.__alIdOpenSupport = 0;
-  window.addEventListener('aregoland-open-support', () => { w.__alIdOpenSupport = (w.__alIdOpenSupport ?? 0) + 1; });
-
   const noop = () => {};
   // Der Toast-Halter wird MITGEMOUNTET: in der echten App hängt er an `App`
   // (`#root`), und das ist hier ausgeblendet. Ohne ihn liefe jede Rückmeldung
@@ -126,7 +119,7 @@ export async function mountAlIdSection(
         onBack: noop,
         onOpenQRCode: noop,
         onOpenSettings: noop,
-        onOpenHelp: () => { w.__alIdOpenedHelp = (w.__alIdOpenedHelp ?? 0) + 1; },
+        onOpenHelp: noop,
       }),
       React.createElement(AppToastHost),
     ),

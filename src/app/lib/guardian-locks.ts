@@ -2,12 +2,11 @@
  * Verwalter-Sperren auf dem KIND-Gerät (989) — was hat der Verwalter für dieses
  * Kind festgesetzt, und WER war es.
  *
- * Gegenpol zum Diagnose-Block (959): im Support sehen wir nur an/aus, ohne zu
- * wissen, wer es gesetzt hat. Das Kind dagegen sieht auf seinem eigenen Gerät
- * die volle Erklärung — die Einstellung steht sichtbar da, ausgegraut, mit dem
- * Namen des Verwalters daneben. Der Name kommt aus dem LOKALEN Kontakt-Eintrag
- * und verlässt das Gerät nie (hier liegt nur die Verwalter-Geräte-ID; aufgelöst
- * wird erst in der Anzeige, siehe `useGuardianLock`).
+ * Das Kind sieht auf seinem eigenen Gerät die volle Erklärung — die Einstellung
+ * steht sichtbar da, ausgegraut, mit dem Namen des Verwalters daneben. Der Name
+ * kommt aus dem LOKALEN Kontakt-Eintrag und verlässt das Gerät nie (hier liegt
+ * nur die Verwalter-Geräte-ID; aufgelöst wird erst in der Anzeige, siehe
+ * `useGuardianLock`).
  *
  * Zwei Quellen, warum eine Kategorie als gesperrt gilt — bewusst beide, damit
  * auch ein Gerät, auf dem der Verwalter schon VOR dieser Aufgabe etwas gesetzt
