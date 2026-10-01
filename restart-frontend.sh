@@ -79,8 +79,11 @@ esac
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 NGINX_SERVICE="nginx"
 
-if [[ $EUID -ne 0 ]]; then
-  echo "Fehler: muss als root laufen" >&2
+# 2650s: a build account (build-core) builds without root and signs through
+# the signing account — only in build mode, only with AREGOLAND_SIGNER set.
+# Publishing stays root's (or the delivery receiver's) business.
+if [[ $EUID -ne 0 ]] && ! [[ "$MODE" == "build" && -n "${AREGOLAND_SIGNER:-}" ]]; then
+  echo "Fehler: muss als root laufen (ohne root nur: --build-only mit AREGOLAND_SIGNER)" >&2
   exit 1
 fi
 
@@ -105,6 +108,12 @@ fi
 # der Aufrufer behandelt Exit != 0 als „nicht signiert, Hülle bleibt eingebettet".
 sign_shell_bundle() {
   local env_file="$1" tar_path="$2"
+  # 2650s: through the signing account — the file goes over stdin, the key
+  # never comes near this account (deploy/hosts/aregoland-sign on the CC trunk).
+  if [[ -n "${AREGOLAND_SIGNER:-}" ]]; then
+    sudo -n -u "$AREGOLAND_SIGNER" /usr/local/sbin/aregoland-sign ota "$(git -C "$SCRIPT_DIR" rev-parse HEAD)" < "$tar_path"
+    return
+  fi
   (
     set -a; . "$env_file"; set +a
     command -v cargo >/dev/null 2>&1 || { [[ -f "$HOME/.cargo/env" ]] && . "$HOME/.cargo/env"; }
@@ -124,6 +133,11 @@ sign_shell_bundle() {
     tr -d '\n' < "$sig_path"   # .sig-Inhalt ist bereits base64 → direkt ins Feld
     rm -f "$sig_path"
   )
+}
+
+# Can this build sign at all: the signing account (2650s) or the key here.
+signieren_moeglich() {
+  [[ -n "${AREGOLAND_SIGNER:-}" || -f "$SCRIPT_DIR/secrets/tauri-signing.env" ]]
 }
 
 # 1396b: signierte Pruefsummen-Liste der Auslieferung. `SHA256SUMS` traegt die
@@ -159,7 +173,7 @@ write_signed_checksums() {
   echo "  ✓ SHA256SUMS: $(wc -l < "$sums") Dateien"
 
   local sig=""
-  if [[ -f "$SCRIPT_DIR/secrets/tauri-signing.env" ]] \
+  if signieren_moeglich \
      && sig="$(sign_shell_bundle "$SCRIPT_DIR/secrets/tauri-signing.env" "$sums")" \
      && [[ -n "$sig" ]] \
      && printf '%s' "$sig" | base64 -d > "$sums.minisig" 2>/dev/null \
@@ -257,7 +271,7 @@ build_target() {
     chmod 644 "$shell_tar_path"
     # GUARD: fehlt der Schlüssel oder scheitert die Signierung → Shell-Bundle NICHT
     # bewerben (Hülle bleibt beim eingebetteten Bundle). Deploy NIE scheitern lassen.
-    if [[ -f "$SCRIPT_DIR/secrets/tauri-signing.env" ]] \
+    if signieren_moeglich \
        && shell_sig="$(sign_shell_bundle "$SCRIPT_DIR/secrets/tauri-signing.env" "$shell_tar_path")" \
        && [[ -n "$shell_sig" ]]; then
       shell_fields=",

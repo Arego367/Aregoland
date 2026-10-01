@@ -1,0 +1,65 @@
+name: Core — build, sign, deliver (2650s)
+
+# THE NEW DELIVERY PATH FOR THE WEB APP (cover sheet 2650s). It replaces the
+# root path of deploy.yml step by step: no ssh as root anywhere.
+#
+#   * BUILD — on the core build account's own runner (label `core`, the account
+#     `build-core` on the build server, no root, its own workspace).
+#   * SIGN — through the signing account: restart-frontend.sh hands each file
+#     to `sudo -u signer /usr/local/sbin/aregoland-sign ota <commit>` over
+#     stdin. The key never comes near this job.
+#   * DELIVER — the bundle goes to the delivery receiver on the app server
+#     (`deploy@`, forced command /usr/local/sbin/aregoland-receive). It checks
+#     the signature against our release key, every file against SHA256SUMS and
+#     the commit, and only then switches the channel.
+#
+# ONE CHANNEL, ONE COMMIT OF MAIN PER RUN, started on request: dev for a
+# candidate, live by the nightly routine for what is green (2650r). A commit
+# that is not on main is refused here, by the signer and by the receiver.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "dev or live"
+        required: true
+        default: dev
+      commit:
+        description: "full commit sha on main"
+        required: true
+
+concurrency:
+  group: core-build
+  cancel-in-progress: false
+
+jobs:
+  core:
+    runs-on: core
+    timeout-minutes: 45
+    steps:
+      - name: Build, sign, deliver
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          COMMIT: ${{ inputs.commit }}
+          # The app server; its host key stands in build-core's known_hosts.
+          APP_HOST: 46.225.115.51
+        run: |
+          set -euo pipefail
+          case "$CHANNEL" in
+            dev)  ZIEL=dev;  SUFFIX=dev ;;
+            live) ZIEL=prod; SUFFIX=app ;;
+            *) echo "channel must be dev or live, not '$CHANNEL'"; exit 1 ;;
+          esac
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full sha, not '$COMMIT'"; exit 1; }
+          W="$HOME/workspace/Aregoland"
+          [ -d "$W/.git" ] || git clone -q https://forgejo.aregoland.de/Aregoland/aregoland.git "$W"
+          cd "$W"
+          git fetch -q origin main
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main — nothing is built"; exit 1; }
+          git reset -q --hard "$COMMIT"
+          git clean -fdxq -e node_modules
+          echo "[core] building $CHANNEL at $COMMIT as $(id -un)"
+          CI=true AREGOLAND_SIGNER=signer ./restart-frontend.sh "$ZIEL" --build-only
+          echo "[core] delivering dist-$SUFFIX to $CHANNEL"
+          tar -czf - -C "dist-$SUFFIX" . \
+            | ssh -i "$HOME/.ssh/deliver" -o IdentitiesOnly=yes -o BatchMode=yes -p 1612 \
+                "deploy@$APP_HOST" receive "$CHANNEL" "$COMMIT"
