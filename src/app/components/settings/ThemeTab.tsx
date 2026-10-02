@@ -950,7 +950,6 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
             options={[
               { value: "soft", label: t("settings.themeVividSoft") },
               { value: "standard", label: t("settings.themeVividStandard") },
-              { value: "vivid", label: t("settings.themeVividVivid") },
             ]}
           />
           {/* Vorschau der mehrfarbigen Palette — bleibt immer bunt (Abschnitt C). */}

@@ -14,6 +14,8 @@
 //   • public/boot-theme.js liest denselben Schlüssel mit derselben Regel
 //   • Teilen-Code: alte Codes lesen sich unverändert, „system" kommt hin und zurück
 //   • alte gesicherte Themes (`dark: boolean`) werden hell bzw. dunkel
+//   • Icon-Lebendigkeit endet bei 0,14 (2194b): ein gespeichertes, gesichertes
+//     oder geteiltes „Kräftig" (vivid) landet auf „standard", --icon-c nie > 0,14
 //
 // Gegenprobe (händisch): in readThemeMode `if (raw === "dark")` durch
 // `if (raw !== "light")` ersetzen -> der Fall „ohne Wert" wird rot.
@@ -35,7 +37,8 @@ globalThis.localStorage = {
   get length() { return store.size; },
 };
 const classes = new Set();
-const htmlStyle = { setProperty() {}, background: "" };
+const cssVars = new Map();
+const htmlStyle = { setProperty: (k, v) => cssVars.set(k, v), background: "" };
 globalThis.window = globalThis;
 globalThis.location = { protocol: "https:", host: "localhost", hostname: "localhost", href: "https://localhost/", origin: "https://localhost" };
 globalThis.document = {
@@ -183,6 +186,27 @@ check("alte gesicherte Themes werden hell bzw. dunkel", () => {
   assert.strictEqual("dark" in a.config, false);
   assert.strictEqual(b.config.mode, "dark");
   assert.strictEqual(c.config.mode, "system");
+});
+
+check("Kräftig gibt es nicht mehr: gespeichert, gesichert und geteilt wird es Standard", () => {
+  store.clear();
+  store.set(THEME_KEY, JSON.stringify({ iconVivid: "vivid", fontSize: "small" }));
+  const cfg = loadTheme();
+  assert.strictEqual(cfg.iconVivid, "standard");
+  assert.strictEqual(cfg.fontSize, "small");
+  store.set(THEME_KEY, JSON.stringify({ iconVivid: "soft" }));
+  assert.strictEqual(loadTheme().iconVivid, "soft");
+  store.set(THEME_PROFILES_KEY, JSON.stringify([{ id: "v", name: "Alt kräftig", config: { iconVivid: "vivid" } }]));
+  assert.strictEqual(loadThemeProfiles()[0].config.iconVivid, "standard");
+  // Ziffer 5 ist die Icon-Lebendigkeit: 1 war „vivid", 2 bleibt „soft".
+  assert.strictEqual(decodeThemeShare("AT10000100000").iconVivid, "standard");
+  assert.strictEqual(decodeThemeShare("AT10000200000").iconVivid, "soft");
+  assert.strictEqual(encodeThemeShare({ ...DEFAULT_THEME, iconVivid: "standard" })[7], "0");
+  assert.strictEqual(encodeThemeShare({ ...DEFAULT_THEME, iconVivid: "soft" })[7], "2");
+  for (const iconVivid of ["standard", "soft", "vivid"]) {
+    applyTheme({ ...DEFAULT_THEME, iconVivid });
+    assert.ok(Number(cssVars.get("--icon-c")) <= 0.14, `${iconVivid} → --icon-c ${cssVars.get("--icon-c")}`);
+  }
 });
 
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }

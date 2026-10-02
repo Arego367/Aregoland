@@ -63,8 +63,20 @@ const TEXT_TINT_C = 0.03;  // Text: dezent, L bleibt geklemmt → lesbar
 
 // Icon-Lebendigkeit: Sättigung der mehrfarbigen Icon-Palette. Glyphen & relative
 // Farbtöne bleiben fest (Abschnitt C) — nur wie kräftig die Farben sind.
-export type IconVivid = "standard" | "vivid" | "soft";
-const ICON_C: Record<IconVivid, number> = { standard: 0.14, vivid: 0.18, soft: 0.09 };
+// Der Regler endet bei 0,14 (2194b, 0 App Module.md 0.1.2): darüber verlässt
+// die Palette bei L 0,44 bzw. 0,53 auf den meisten Tönen sRGB, der Browser
+// klemmt, die Fläche wird heller — Weiß auf teal/cyan-solid und der teal-Glyph
+// auf der Tönung reißen dann 4,5. ICON_C ist der ganze Wertebereich von
+// --icon-c, also die eine Stelle, die die Linie hält: wer hier einen Wert über
+// 0,14 einträgt, misst beide Paare neu. Das frühere „Kräftig" (0,18) wird beim
+// Lesen als „standard" gedeutet, nie abgewiesen (readIconVivid).
+export type IconVivid = "standard" | "soft";
+const ICON_C: Record<IconVivid, number> = { standard: 0.14, soft: 0.09 };
+
+/** Gespeicherten/fremden Wert deuten: alles außer "soft" — auch das alte "vivid" — ist "standard". */
+export function readIconVivid(raw: unknown): IconVivid {
+  return raw === "soft" ? "soft" : "standard";
+}
 
 // Schriftgröße (405b): vier diskrete Stufen statt freier Regler — vorhersehbar
 // und bricht das Layout nicht. Alles ist rem-basiert, der eine Basis-Wert
@@ -166,7 +178,7 @@ export function loadTheme(): ThemeConfig {
   let rest: Partial<ThemeConfig> & { dark?: unknown } = {};
   try { rest = JSON.parse(localStorage.getItem(THEME_KEY) ?? "{}"); } catch { /* defaults */ }
   const { dark: _old, mode: _mode, ...style } = rest;
-  return { ...DEFAULT_THEME, ...style, mode };
+  return { ...DEFAULT_THEME, ...style, iconVivid: readIconVivid(style.iconVivid), mode };
 }
 
 /**
@@ -276,7 +288,7 @@ export function applyTheme(cfg: ThemeConfig): void {
   }
 
   // Icon-Sättigung (Palette bleibt mehrfarbig, gleiche L pro Ton).
-  s.setProperty("--icon-c", String(ICON_C[cfg.iconVivid]));
+  s.setProperty("--icon-c", String(ICON_C[readIconVivid(cfg.iconVivid)]));
 
   // Schriftgröße — skaliert die rem-basierte ganze App (html { font-size }).
   s.setProperty("--font-size", `${FONT_SIZE_PX[cfg.fontSize]}px`);
@@ -330,7 +342,7 @@ function profileConfig(raw: unknown): ThemeConfig {
   const resolved: ThemeMode = known.includes(mode as ThemeMode)
     ? (mode as ThemeMode)
     : typeof dark === "boolean" ? (dark ? "dark" : "light") : DEFAULT_THEME.mode;
-  return { ...DEFAULT_THEME, ...style, mode: resolved };
+  return { ...DEFAULT_THEME, ...style, iconVivid: readIconVivid(style.iconVivid), mode: resolved };
 }
 
 function persistThemeProfiles(list: SavedTheme[]): boolean {
@@ -408,7 +420,9 @@ export const THEME_SHARE_PREFIX = "AT1";
 // umsortieren. Neue Werte nur hinten anhängen, damit alte Codes stabil bleiben.
 const SHARE_ACCENTS: AccentChoice[] = ["blue", "indigo", "violet", "teal", "cyan", "green", "amber", "pink"];
 const SHARE_TINTS: TintChoice[] = ["neutral", "blue", "green", "violet", "warm"];
-const SHARE_ICONS: IconVivid[] = ["standard", "vivid", "soft"];
+// Platz 1 war „vivid" (Kräftig) — seit 2194b liest er sich als „standard",
+// damit alte Codes weiter aufgehen und die Ziffer für „soft" stehen bleibt.
+const SHARE_ICONS: IconVivid[] = ["standard", "standard", "soft"];
 const SHARE_FONT_SIZES: FontSize[] = ["small", "normal", "large", "xlarge"];
 const SHARE_FONTS: FontChoice[] = ["system", "serif", "legible", "dyslexic"];
 const SHARE_ROUNDNESS: Roundness[] = ["square", "normal", "round"];
@@ -488,7 +502,7 @@ const ACCENT_KEY: Record<AccentChoice, string> = {
   amber: "themeColorAmber", pink: "themeColorPink",
 };
 const ICON_KEY: Record<IconVivid, string> = {
-  soft: "themeVividSoft", standard: "themeVividStandard", vivid: "themeVividVivid",
+  soft: "themeVividSoft", standard: "themeVividStandard",
 };
 const FONT_SIZE_KEY: Record<FontSize, string> = {
   small: "fontSizeSmall", normal: "fontSizeNormal", large: "fontSizeLarge", xlarge: "fontSizeXLarge",
