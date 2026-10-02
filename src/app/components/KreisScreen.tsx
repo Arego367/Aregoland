@@ -187,6 +187,7 @@ import {
   confirmSettlement,
   removeSettlement,
   computeDebts,
+  costStoredName,
   announceCostItem,
   type Expense,
   type CostParticipant,
@@ -3860,6 +3861,11 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
   const expenses = loadExpenses(groupId);
   const debts = computeDebts(groupId);
   const claimed = claimedSettlements(groupId);
+  // Wer kein Kontakt ist, heißt so, wie ihn die Posten mitbringen — nicht
+  // „Unbekannt" (2828): sonst stehen mehrere Schuldner ununterscheidbar da.
+  const costName = (deviceId: string) => resolveGroupSenderName({
+    groupId, senderDeviceId: deviceId, wireName: costStoredName(groupId, deviceId) ?? undefined, myDeviceId,
+  });
   // Der Ausgleich reist an alle Mitglieder: Namen aus der Sende-Fassung, nie
   // die Titel-Zeile darunter — die trägt meinen Spitznamen für den Gläubiger
   // (0.1.60).
@@ -3867,7 +3873,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
     onAnnounce("settlement", claimSettlement(
       groupId,
       { deviceId: myDeviceId, name: ownShareableName() },
-      { deviceId: toDeviceId, name: resolveKnownShareableName(toDeviceId) ?? NO_NAME },
+      { deviceId: toDeviceId, name: resolveKnownShareableName(toDeviceId) ?? costStoredName(groupId, toDeviceId) ?? NO_NAME },
       amount,
       { deviceId: myDeviceId },
     ));
@@ -3896,7 +3902,7 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
               {e.receiptId && <CostReceipt receiptId={e.receiptId} groupId={e.groupId} />}
               <span className="flex-1 min-w-0 text-sm text-fg">
                 <span className="truncate">{e.note}</span>
-                <span className="text-xs text-fg-muted"> · {resolveMemberName(e.payerDeviceId, myDeviceId)}</span>
+                <span className="text-xs text-fg-muted"> · {costName(e.payerDeviceId)}</span>
               </span>
               <span className="shrink-0 text-sm font-semibold text-fg tabular-nums">{formatCents(e.amountCents)}</span>
               {e.createdBy === myDeviceId && !readOnly && (
@@ -3921,8 +3927,8 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
           <p className="text-[11px] font-bold uppercase tracking-wide text-fg-muted">{t("kreis.costDebtsTitle")}</p>
           <div className="divide-y divide-line/60">
             {debts.map((d) => {
-              const fromName = resolveMemberName(d.fromDeviceId, myDeviceId);
-              const toName = resolveMemberName(d.toDeviceId, myDeviceId);
+              const fromName = costName(d.fromDeviceId);
+              const toName = costName(d.toDeviceId);
               const title = `${fromName} → ${toName}: ${formatCents(d.amountCents)}`;
               const pending = claimed.find((s) => s.fromDeviceId === d.fromDeviceId && s.toDeviceId === d.toDeviceId);
               if (readOnly) {

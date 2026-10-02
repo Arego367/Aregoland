@@ -136,6 +136,27 @@ export function loadSettlements(groupId: string): Settlement[] {
   return readArr<Settlement>(SETTLE_KEY).filter((s) => s.groupId === groupId && !s.deleted);
 }
 
+/**
+ * Der Name, den die Kosten-Posten einer Gruppe für ein Gerät mitbringen —
+ * Zahler oder Teilnehmer einer Ausgabe, sonst Schuldner/Gläubiger eines
+ * Ausgleichs; die neueste Ausgabe zuerst. Rückfall für ein Mitglied, das
+ * kein Kontakt ist: ohne ihn stünden mehrere Schuldner als gleiches
+ * „Unbekannt" in der Übersicht (2828). `null`, wenn kein Posten einen trägt.
+ */
+export function costStoredName(groupId: string, deviceId: string): ShareableName | null {
+  const named = (n: ShareableName | undefined) => (n && n.trim() ? n : null);
+  for (const e of loadExpenses(groupId)) {
+    if (e.payerDeviceId === deviceId && named(e.payerName)) return e.payerName;
+    const p = e.participants.find((x) => x.deviceId === deviceId && named(x.name));
+    if (p) return p.name;
+  }
+  for (const s of loadSettlements(groupId)) {
+    if (s.fromDeviceId === deviceId && named(s.fromName)) return s.fromName;
+    if (s.toDeviceId === deviceId && named(s.toName)) return s.toName;
+  }
+  return null;
+}
+
 /** Zahl der Ausgaben — fürs Aktivitäts-Signal des Bereichs. */
 export function costCount(groupId: string): number {
   return readArr<Expense>(EXPENSE_KEY).filter((e) => e.groupId === groupId && !e.deleted).length;

@@ -39,6 +39,7 @@ const {
   splitByWeight,
   splitExpense,
   computeDebts,
+  costStoredName,
   applyReceivedCostItem,
   announceCostItem,
   loadCostPending,
@@ -86,6 +87,12 @@ let debts = computeDebts(G);
 const oweA = debts.filter((d) => d.toDeviceId === "a");
 ok(oweA.length === 2 && oweA.every((d) => d.amountCents === 10), "computeDebts: b und c schulden a je 10");
 ok(debts.every((d) => d.fromDeviceId !== d.toDeviceId), "keine Selbst-Schuld");
+
+// 3b. Mitgebrachter Name (2828): Teilnehmer, die kein Kontakt sind, bleiben
+//     unterscheidbar — die Übersicht fällt auf ihn zurück, nicht auf „Unbekannt".
+ok(costStoredName(G, "b") === "B" && costStoredName(G, "c") === "C", "costStoredName: Teilnehmer-Name aus der Ausgabe");
+ok(costStoredName(G, "a") === "A", "costStoredName: Zahler-Name");
+ok(costStoredName(G, "x") === null, "costStoredName: unbekanntes Gerät → null");
 
 // 4. Ausgleich zweiseitig: claimed verrechnet NICHT, confirmed schon
 const st = claimSettlement(G, { deviceId: "b", name: "B" }, { deviceId: "a", name: "A" }, 10, { deviceId: "b" });
