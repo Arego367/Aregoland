@@ -146,5 +146,44 @@ const dropFromQueue = (relayId) => {
   ok(open("level").length === 0, "6 a level that is set takes the Bitte's place");
 }
 
+// ── 7) what a scanned QR may put into the record (2786e) ───────────────────
+// The device id goes into the queue cut to 64 characters, the record keeps the
+// whole one, and a withdrawal finds the entry by the record — a longer id would
+// miss it. And the AL-ID is shown in the Menschen row: only in AL-ID shape.
+{
+  reset();
+  const long = "a".repeat(65);
+  ok(state.askGuardiansForContact({ fromDeviceId: long, fromDisplayName: "Lang" }) === "refused",
+     "7 a device id the queue would cut is refused");
+  ok(open("contact").length === 0 && !relay.loadGuardianRelays().some((i) => i.payload?.t === "contact_scan_request"),
+     "7 … nothing recorded, nothing queued");
+  ok(state.askGuardiansForCalendar({ id: "h".repeat(65), name: "Lang" }) === "refused",
+     "7 the same for a space id");
+
+  state.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea", alId: "x".repeat(80) });
+  ok(open("contact")[0] && open("contact")[0].bitte.alId === undefined, "7 an over-long AL-ID from the QR is not kept");
+  reset();
+  state.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea", alId: "<b>AL</b>" });
+  ok(open("contact")[0]?.bitte.alId === undefined, "7 a value that is no AL-ID is not kept");
+  reset();
+  state.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea", alId: " AL-LEA-7 " });
+  ok(open("contact")[0]?.bitte.alId === "AL-LEA-7", "7 a real AL-ID is kept, trimmed");
+
+  // A record written before this check reads back without the bad value.
+  const stored = JSON.parse(localStorage.getItem("aregoland_child_guardian_bitten"));
+  stored[0].alId = "y".repeat(80);
+  localStorage.setItem("aregoland_child_guardian_bitten", JSON.stringify(stored));
+  ok(bitten.loadGuardianBitten()[0]?.alId === undefined, "7 an old record's bad AL-ID is dropped on reading");
+
+  // The withdrawal finds its entry: record id and queue id are the same id.
+  reset();
+  state.askGuardiansForContact({ fromDeviceId: "e".repeat(64), fromDisplayName: "Grenze" });
+  const [edge] = open("contact");
+  ok(state.withdrawGuardianBitteAt(edge.bitte) === true, "7 withdrawing a 64-character id is stored");
+  await relay.flushGuardianRelayOutbox();
+  ok(!relay.loadGuardianRelays().some((i) => i.payload?.t === "contact_scan_request"),
+     "7 … and the queue lets exactly that request go");
+}
+
 if (failed) { console.error(`\n${failed} failed`); process.exit(1); }
 console.log("\nall passed");

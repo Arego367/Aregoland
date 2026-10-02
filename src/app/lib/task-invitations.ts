@@ -318,6 +318,26 @@ export function firstTaskInvitationReachedBy(
 }
 
 /**
+ * 2786e: what a task receipt reaches — the entries it really removed, each as
+ * the sending it belongs to plus, for an invitation, the first-invitation
+ * record. The packet-receipt handler (`use-p2p-handlers.ts`) notes exactly
+ * these, and it alone writes „reached" (`sending-ledger.ts`); the smoke drives
+ * this function instead of a copy of the loop.
+ */
+export function taskReceiptsReached(roomId: string, ackIds: string[]): Array<{ sending: string; target: string; receipt: string }> {
+  const out: Array<{ sending: string; target: string; receipt: string }> = [];
+  for (const weg of removeTaskPendingByAckIds(roomId, ackIds)) {
+    const sending = sendingOfTaskItem(weg.item);
+    if (sending) out.push({ sending, target: weg.target, receipt: weg.receipt });
+    // 2755: any version of a task or list invitation reaching this member
+    // means the first one arrived — that decides „Einladung" or „Änderung".
+    const first = firstTaskInvitationReachedBy(weg.item, weg.target);
+    if (first) out.push({ sending: first.sending, target: weg.target, receipt: first.receipt });
+  }
+  return out;
+}
+
+/**
  * 1831: Setzt die Frist der wartenden Aufgaben-Eintraege eines Raums.
  *
  * Ohne `until` bekommen nur Bestands-Eintraege ihre Frist (**S15**); mit `until`

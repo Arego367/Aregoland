@@ -151,9 +151,11 @@ import {
 import { buildAccountExport, einordnungsLuecken, einordnungsBericht, EINORDNUNG_EXIT } from './account-export.js';
 import {
   SUPPORT_BODY_MAX_BYTES, SUPPORT_LIMITS, SUPPORT_TICKET_LIMITS, SUPPORT_TICKET_RETENTION_MS,
-  bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply,
+  SUPPORT_UPLOAD_BUDGET_MS,
+  bearerMatches, createSupportIssue, isTicketId, newTicketId, readSupportPayload, readSupportReply, readSupportRequestId,
+  ticketIdForRequest,
 } from './support-intake.js';
-import { anhangHochladen } from './support-attachment.js';
+import { ANHANG_UPLOAD_TIMEOUT_MS, anhangHochladen } from './support-attachment.js';
 
 const PORT = process.env.PORT || 3001;
 const CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -3250,6 +3252,9 @@ async function initDb() {
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN acked_at INTEGER`); } catch {}
   // 2729ap — the manual place an answer links to (JSON {file, heading}), cleared with the answer.
   try { db.run(`ALTER TABLE support_tickets ADD COLUMN reply_section TEXT`); } catch {}
+  // 2786d — how many of the message's attachments did not reach the issue, so
+  // a retry that finds the ticket standing can say it too.
+  try { db.run(`ALTER TABLE support_tickets ADD COLUMN attachments_missing INTEGER`); } catch {}
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -7208,6 +7213,9 @@ const supportIpRateLimit = new Map(); // ip → [timestamp, ...]
 const supportDeviceRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportDeviceDayRateLimit = new Map(); // deviceId → [timestamp, ...]
 const supportGlobalRateLimit = new Map(); // 'all' → [timestamp, ...]
+// 2786d — a message still being handled, by its derived ticket: a retry that
+// arrives meanwhile waits for the first one's answer instead of making a second issue.
+const supportInFlight = new Map(); // key → Promise<{ status, body }>
 
 // Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
 const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
@@ -20512,9 +20520,19 @@ const server = createServer(async (req, res) => {
   //
   // WHO MAY SEND: an app with a proven identity (the `x-session-token` of a
   // signed WS login). The device id only keys the brake — it is not written
-  // anywhere. The address brake comes first, before the body is read.
+  // anywhere. Every brake bites before the body (up to 36 MiB) is read (2786d).
+  //
+  // A RETRY MAKES NO SECOND ISSUE (2786d): the app names each message with an
+  // `x-support-request` id and sends the same id again when it retries; the
+  // ticket is derived from AL-ID and id (ticketIdForRequest), so no second
+  // identifier is kept. The ticket row is written as soon as the issue exists — before the attachments
+  // go up — so a retry after a timeout finds it and gets the same ticket; one
+  // that arrives while the first is still running waits for its answer. The
+  // uploads share one deadline (SUPPORT_UPLOAD_BUDGET_MS), so the whole request
+  // stays well inside the 180 s of nginx and the app.
   if (req.method === 'POST' && req.url === '/support/message') {
     const reply = (status, body) => {
+      if (!req.complete) req.resume(); // a refusal before the body: let it drain
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(body));
     };
@@ -20522,20 +20540,24 @@ const server = createServer(async (req, res) => {
     if (!ipSlot) return reply(429, { error: 'rate_limited' });
     const deviceId = provenCallerFromSession(req);
     if (!deviceId) return reply(401, { error: 'session_required' });
-    let raw;
-    try {
-      raw = await readBody(req, SUPPORT_BODY_MAX_BYTES);
-    } catch (e) {
-      return reply(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'attachments_too_large' : 'invalid_json' });
-    }
-    let payload;
-    try { payload = JSON.parse(raw); } catch { return reply(400, { error: 'invalid_json' }); }
-    const read = readSupportPayload(payload);
-    if (!read.ok) return reply(400, { error: read.error });
     if (!SUPPORT_INTAKE_TOKEN) return reply(503, { error: 'support_not_configured' });
     // 2729x — whose ticket: the AL-ID of the PROVEN caller, never a body field (S17).
     const alId = currentAlId(deviceId, 'person');
     if (!alId) return reply(403, { error: 'no_al_id' });
+    const requestId = readSupportRequestId(req.headers['x-support-request']);
+    if (requestId === false) return reply(400, { error: 'invalid_request_id' });
+    const ticket = requestId ? ticketIdForRequest(nodeCreateHash, alId, requestId) : newTicketId(nodeRandomBytes);
+    if (requestId) {
+      const stood = db.exec(`SELECT ticket, attachments_missing FROM support_tickets WHERE ticket = ? AND al_id = ?`, [ticket, alId]);
+      if (stood[0]?.values.length) {
+        return reply(200, { ok: true, ticket, attachmentsMissing: stood[0].values[0][1] ?? 0 });
+      }
+      const running = supportInFlight.get(ticket);
+      if (running) {
+        const first = await running;
+        return reply(first.status, first.body);
+      }
+    }
     {
       const since = Date.now() - 24 * 60 * 60_000;
       const today = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, since]);
@@ -20543,9 +20565,8 @@ const server = createServer(async (req, res) => {
       const open = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND answered_at IS NULL`, [alId]);
       if ((open[0]?.values[0][0] ?? 0) >= SUPPORT_TICKET_LIMITS.open) return reply(429, { error: 'ticket_open_limit' });
     }
-    const ticket = newTicketId(nodeRandomBytes);
     // Taken in one synchronous turn and given back when the issue did not come
-    // about — a Forgejo outage must not use up the person's day.
+    // about — a Forgejo outage or a refused body must not use up the person's day.
     const slots = [];
     for (const [map, key, lim] of [
       [supportDeviceRateLimit, deviceId, SUPPORT_LIMITS.perDevice],
@@ -20559,44 +20580,79 @@ const server = createServer(async (req, res) => {
       }
       slots.push(slot);
     }
-    const made = await createSupportIssue({
-      base: FORGEJO_BASE,
-      repo: SUPPORT_INTAKE_REPO,
-      token: SUPPORT_INTAKE_TOKEN,
-      fields: { ...read.value, ticket, alId },
-      timeoutMs: 30_000,
-    });
-    if (!made.ok) {
-      for (const s of slots) s.release();
-      console.warn(`[support] issue not created: ${made.error}`);
-      return reply(502, { error: made.error });
-    }
-    // 2729bc — the files go as attachments of the same issue, one by one. The
-    // body already names them, so one that did not come through is visible to
-    // Aras; the app hears how many are missing and says so.
-    let attachmentsMissing = 0;
-    for (const file of read.value.attachments) {
-      const up = made.number === null ? { ok: false } : await anhangHochladen({
-        base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
-        issue: made.number, buf: file.buf, mime: file.mime, name: file.name,
+    const handle = async () => {
+      const refuse = (status, body) => {
+        for (const s of slots) s.release();
+        return { status, body };
+      };
+      let raw;
+      try {
+        raw = await readBody(req, SUPPORT_BODY_MAX_BYTES);
+      } catch (e) {
+        return refuse(e?.code === 'body_too_large' ? 413 : 400, { error: e?.code === 'body_too_large' ? 'attachments_too_large' : 'invalid_json' });
+      }
+      let payload;
+      try { payload = JSON.parse(raw); } catch { return refuse(400, { error: 'invalid_json' }); }
+      const read = readSupportPayload(payload);
+      if (!read.ok) return refuse(400, { error: read.error });
+      const made = await createSupportIssue({
+        base: FORGEJO_BASE,
+        repo: SUPPORT_INTAKE_REPO,
+        token: SUPPORT_INTAKE_TOKEN,
+        fields: { ...read.value, ticket, alId },
+        timeoutMs: 30_000,
       });
-      if (!up.ok) attachmentsMissing++;
-    }
-    if (attachmentsMissing) console.warn(`[support] issue #${made.number ?? '?'}: ${attachmentsMissing} attachment(s) not stored`);
+      if (!made.ok) {
+        console.warn(`[support] issue not created: ${made.error}`);
+        return refuse(502, { error: made.error });
+      }
+      // The issue stands: its row goes in NOW, before the attachments — a
+      // timeout during the uploads must neither lose the reply path nor let a
+      // retry open a second issue.
+      try {
+        db.run(`INSERT INTO support_tickets (ticket, al_id, created_at) VALUES (?, ?, ?)`, [ticket, alId, Date.now()]);
+        // 2729aa — the day's numbers, without the AL-ID: how many, and the most from one person today.
+        const day = new Date().toISOString().slice(0, 10);
+        const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, Date.parse(`${day}T00:00:00Z`)]);
+        const n = heute[0]?.values[0][0] ?? 1;
+        db.run(`INSERT INTO support_day_counts (day, tickets, max_per_al) VALUES (?, 1, ?)
+                ON CONFLICT(day) DO UPDATE SET tickets = tickets + 1, max_per_al = MAX(max_per_al, excluded.max_per_al)`, [day, n]);
+      } catch (e) {
+        // The issue stands; without the row its reply cannot be delivered. Said, not hidden.
+        console.error(`[support] ticket row not stored for issue #${made.number ?? '?'}: ${e?.message || e}`);
+      }
+      // 2729bc — the files go as attachments of the same issue, one by one,
+      // under one shared deadline (2786d). The body already names them, so one
+      // that did not come through is visible to Aras; the app hears how many
+      // are missing and says so.
+      const deadline = Date.now() + SUPPORT_UPLOAD_BUDGET_MS;
+      let attachmentsMissing = 0;
+      for (const file of read.value.attachments) {
+        const left = deadline - Date.now();
+        const up = made.number === null || left <= 0 ? { ok: false } : await anhangHochladen({
+          base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN,
+          issue: made.number, buf: file.buf, mime: file.mime, name: file.name,
+          timeoutMs: Math.min(ANHANG_UPLOAD_TIMEOUT_MS, left),
+        });
+        if (!up.ok) attachmentsMissing++;
+      }
+      if (attachmentsMissing) {
+        console.warn(`[support] issue #${made.number ?? '?'}: ${attachmentsMissing} attachment(s) not stored`);
+        try { db.run(`UPDATE support_tickets SET attachments_missing = ? WHERE ticket = ?`, [attachmentsMissing, ticket]); } catch {}
+      }
+      console.log(`[support] issue #${made.number ?? '?'} created`);
+      return { status: 200, body: { ok: true, ticket, attachmentsMissing } };
+    };
+    const key = requestId ? ticket : null;
+    const running = handle();
+    if (key) supportInFlight.set(key, running);
+    let result;
     try {
-      db.run(`INSERT INTO support_tickets (ticket, al_id, created_at) VALUES (?, ?, ?)`, [ticket, alId, Date.now()]);
-      // 2729aa — the day's numbers, without the AL-ID: how many, and the most from one person today.
-      const day = new Date().toISOString().slice(0, 10);
-      const heute = db.exec(`SELECT COUNT(*) FROM support_tickets WHERE al_id = ? AND created_at >= ?`, [alId, Date.parse(`${day}T00:00:00Z`)]);
-      const n = heute[0]?.values[0][0] ?? 1;
-      db.run(`INSERT INTO support_day_counts (day, tickets, max_per_al) VALUES (?, 1, ?)
-              ON CONFLICT(day) DO UPDATE SET tickets = tickets + 1, max_per_al = MAX(max_per_al, excluded.max_per_al)`, [day, n]);
-    } catch (e) {
-      // The issue stands; without the row its reply cannot be delivered. Said, not hidden.
-      console.error(`[support] ticket row not stored for issue #${made.number ?? '?'}: ${e?.message || e}`);
+      result = await running;
+    } finally {
+      if (key) supportInFlight.delete(key);
     }
-    console.log(`[support] issue #${made.number ?? '?'} created`);
-    return reply(200, { ok: true, ticket, attachmentsMissing });
+    return reply(result.status, result.body);
   }
 
   // ── POST /admin/support-reply — CC hands over a released reply (2729x) ───

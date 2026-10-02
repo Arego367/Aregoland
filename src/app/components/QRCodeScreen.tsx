@@ -16,7 +16,7 @@ import CodeReadout from "./CodeReadout";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter } from "@/app/auth/identity";
+import { loadIdentity, decodeChildLinkPayload, loadAlId, saveAlId, buildWhoamiUrl, getVerwalter, normalizeAlId } from "@/app/auth/identity";
 import { guardianName } from "@/app/lib/guardian-name";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName, resolveContactRequestName } from "@/app/lib/app-helpers";
@@ -393,7 +393,8 @@ export default function QRCodeScreen({ onBack, initialMode = "display", onOpenPr
       displayName: p.displayName,
       publicKeyJwk: p.publicKeyJwk,
       addedAt: new Date().toISOString(),
-      ...(p.al_id ? { alId: p.al_id } : {}),
+      // 2786e: an AL-ID from a QR is kept only in the shape an AL-ID has.
+      ...(normalizeAlId(p.al_id) ? { alId: normalizeAlId(p.al_id)! } : {}),
       // 635 (Schicht 2): an den Konto-Schlüssel binden (TOFU, stabiler Anker).
       // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
       ...(await provenAccountAnchor(p)),

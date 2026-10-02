@@ -267,5 +267,21 @@ saveRestoreChoice(["people"], null, NOW);
 ok("„Alles“ in Kraft → keine Stufe außer Alles", restorePeriodInForce() === null);
 ok("eine Kopplung von vorn wirft das Holen weg", (() => { widenRestoreChoice(["chats"], null, LATER); beginRestoreChoice(); return heldBackRows().length === 0; })());
 
+// 2786f: no floor is the widest — widening the chats must not create one.
+beginRestoreChoice();
+saveRestoreChoice(["people", "calendar"], 30, NOW);
+ok("(2786f) stage: chats unticked set a floor", restoreHistoryFloor() !== null);
+localStorage.removeItem("aregoland_restore_floor");
+ok("(2786f) stage: the floor is gone", restoreHistoryFloor() === null);
+widenRestoreChoice(["chats"], 30, LATER);
+ok("(2786f) widening the chats with 30 days keeps „no floor“ — it does not narrow to 30 days", restoreHistoryFloor() === null);
+completeRestore();
+beginRestoreChoice();
+saveRestoreChoice(["people", "calendar"], 30, NOW);
+widenRestoreChoice(["chats"], 30, LATER);
+ok("(2786f) counter-check: from „ab jetzt“ the floor widens to 30 days back",
+   restoreHistoryFloor() === new Date(LATER - 30 * DAY).toISOString());
+completeRestore();
+
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} Fehler.`);
 process.exit(failed === 0 ? 0 : 1);

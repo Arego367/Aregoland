@@ -53,6 +53,25 @@ export const SUPPORT_LIMITS = Object.freeze({
 
 // Per AL-ID (2729u): a few tickets a day, and only so many waiting for an answer.
 export const SUPPORT_TICKET_LIMITS = Object.freeze({ perDay: 3, open: 10 });
+/**
+ * 2786d — all attachments of one message share this deadline. With the 30 s
+ * for the issue the request stays at ≤ 120 s, inside the 180 s of nginx's
+ * proxy_read_timeout and of the app's abort; what does not make it counts as
+ * missing, and the app says so. A smoke may shorten it (NODE_ENV=test only).
+ */
+export const SUPPORT_UPLOAD_BUDGET_MS =
+  (process.env.NODE_ENV === 'test' && Number(process.env.SUPPORT_UPLOAD_BUDGET_MS)) || 90_000;
+
+/**
+ * 2786d — the app's id for one message, from the `x-support-request` header:
+ * 32 hex characters, or absent (an older app). `null` when absent, `false`
+ * when present but malformed.
+ */
+export function readSupportRequestId(value) {
+  if (value === undefined) return null;
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) ? value : false;
+}
+
 /** A reply is held for its person at most this long, answered or not. */
 export const SUPPORT_TICKET_RETENTION_MS = 30 * 24 * 60 * 60_000;
 export const SUPPORT_REPLY_MAX = 2000;
@@ -149,6 +168,17 @@ export function supportIssueBody({ text, version, platform, locale, ticket, alId
 /** A fresh ticket id: 128 random bits, hex — unguessable, names nobody. */
 export function newTicketId(randomBytes) {
   return randomBytes(16).toString('hex');
+}
+
+/**
+ * 2786d — the ticket of a message the app named with a request id: the same
+ * AL-ID and the same id give the same ticket, so a retry finds the row that
+ * already stands without the server keeping a second identifier for it. The
+ * request id is 128 random bits from the device; nobody can aim at another
+ * person's ticket, because the AL-ID of the proven caller goes into the hash.
+ */
+export function ticketIdForRequest(createHash, alId, requestId) {
+  return createHash('sha256').update(`support-ticket\0${alId}\0${requestId}`).digest('hex').slice(0, 32);
 }
 
 export function isTicketId(value) {

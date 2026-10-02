@@ -43,6 +43,7 @@ const COMMIT = '5c2607061ebf4ee1eb4cbb1888d0000000000000';
 // `log` collects what the script wrote.
 let issues = [];
 let answer = {};
+let existingComments = {};
 let log = { comments: [], closed: [], patches: [] };
 
 const server = createServer((req, res) => {
@@ -61,6 +62,10 @@ const server = createServer((req, res) => {
       return send(200, issues.slice((page - 1) * limit, page * limit));
     }
     const m = url.pathname.match(/^\/api\/v1\/repos\/o\/r\/issues\/(\d+)(\/comments)?$/);
+    if (m && req.method === 'GET' && m[2]) {
+      if (answer.comments) return send(answer.comments, { message: 'nope' });
+      return send(200, existingComments[Number(m[1])] ?? []);
+    }
     if (m && req.method === 'POST' && m[2]) {
       if (answer.comment) return send(answer.comment, { message: 'refused' });
       log.comments.push({ n: Number(m[1]), body: JSON.parse(body).body });
@@ -97,9 +102,10 @@ function run(titles, env = {}) {
     p.on('close', (code) => resolve({ code, out }));
   });
 }
-function reset(list, over = {}) {
+function reset(list, over = {}, comments = {}) {
   issues = list;
   answer = over;
+  existingComments = comments;
   log = { comments: [], closed: [], patches: [] };
 }
 const issue = (number, title, extra = {}) => ({ number, title, state: 'open', ...extra });
@@ -165,6 +171,26 @@ r = await run([]);
 ok(r.code === 0 && log.patches.length === 0 && log.comments.length === 0,
   'no title given: nothing closed');
 
+// ── 4b. A run never closes its own report (2786f) ────────────────────────────
+// The run in `run()` is runs/7384. A report it wrote — in the body, or as the
+// repeat comment on an older issue — stays open even though the job ends green.
+const OWN = 'https://forgejo.example/o/r/actions/runs/7384';
+reset([
+  issue(400, UNSIGNED, { body: `**Forgejo run:** ${OWN} (Run #7384)` }),
+  issue(401, UNSIGNED, { body: '**Forgejo run:** https://forgejo.example/o/r/actions/runs/7001' }),
+  issue(402, UNSIGNED, { body: '**Forgejo run:** https://forgejo.example/o/r/actions/runs/7002' }),
+], {}, { 402: [{ body: `**Again** — ${OWN}` }] });
+r = await run([DEPLOY, UNSIGNED]);
+ok(r.code === 0 && !log.closed.includes(400), `a report whose body names this run stays open (closed: ${log.closed})`);
+ok(!log.closed.includes(402), 'a report this run commented on stays open');
+ok(log.closed.includes(401), 'counter-check: an older run\'s report is closed');
+ok(!log.comments.some((c) => c.n === 400 || c.n === 402), 'the left ones got no „green again" comment');
+
+reset([issue(403, UNSIGNED, { body: 'older' })], { comments: 500 });
+r = await run([UNSIGNED]);
+ok(r.code === 0 && log.closed.length === 0 && /left open/.test(r.out),
+  'comments not readable: it is not known who wrote it — left open, exit 0');
+
 server.close();
 
 // ── 5. deploy.yml: each job closes exactly the titles it opens ──────────────
@@ -190,6 +216,23 @@ for (const job of ['core-flows-gate', 'deploy', 'deploy-manual']) {
     `${job}: closes on green (if: success())`);
   ok(opened.size === closed.size && [...opened].every((t) => closed.has(t)),
     `${job}: closes exactly the titles it opens (opens ${[...opened].join(' | ')}; closes ${[...closed].join(' | ')})`);
+
+  // 2786f: every title it closes is opened by a step that ENDS THE JOB RED —
+  // so a run that reported never reaches its own close step. A reporting step
+  // under `if: failure()` is red already; any other must `exit 1` and must not
+  // carry `continue-on-error`.
+  const steps = block.split(/\n(?=\s+- name:)/);
+  for (const title of closed) {
+    const opener = steps.find((st) => st.includes(`"title": "${title}"`));
+    const red = !!opener && !/continue-on-error:\s*true/.test(opener)
+      && (/if:\s*failure\(\)/.test(opener) || /\n\s+exit 1\s*$/.test(opener.trimEnd() + '\n') || /\bexit 1\s*\n/.test(opener));
+    ok(red, `${job}: the step that opens „${title}" ends the job red`);
+  }
+  const closeStep = steps.find((st) => st.includes('--resolved')) ?? '';
+  for (const id of [...block.matchAll(/if: steps\.(\w+)\.outputs\.ota_unsigniert == '1'/g)].map((m) => m[1])) {
+    ok(closeStep.includes(`steps.${id}.outputs.ota_unsigniert != '1'`),
+      `${job}: the close step leaves out the run that reported the unsigned build (steps.${id})`);
+  }
 }
 
 if (failed) {

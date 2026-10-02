@@ -14,19 +14,23 @@
 //   * 2729bc: images and PDFs travel as attachments of the issue — typed by their
 //     bytes, image metadata out, file names never; a wrong type, a too large file
 //     or too much in sum refuses the message before any issue exists;
+//   * 2786d: every brake answers before the body is read; a retry with the same
+//     `x-support-request` id gets the same ticket and makes no second issue —
+//     also while the first is still uploading; the uploads share one deadline;
 //   * every OLD /support* path still answers 410.
 //
 // Runs in the deploy gate by itself: Phase 1b collects every
 // signaling-server/*.smoke.mjs.
 import { spawn } from 'child_process';
-import { createServer } from 'http';
+import { createServer, request as httpRequest } from 'http';
 import { unlinkSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, resolve } from 'path';
 import { makeIdentity, online } from './test-child-identity.mjs';
 import { smokePort } from './test-port.mjs';
 import { smokeDbPath } from './test-db.mjs';
-import { SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, fenceFor, supportIssueBody } from './support-intake.js';
+import { SUPPORT_ISSUE_TITLE, SUPPORT_TEXT_MAX, createSupportIssue, fenceFor, supportIssueBody, ticketIdForRequest, isTicketId } from './support-intake.js';
+import { createHash } from 'crypto';
 import { ANHANG_DATEI_MAX, anhangPruefen, anhangTyp } from './support-attachment.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +62,7 @@ const received = [];
 const assets = [];
 let forgejoStatus = 201;
 let assetStatus = 201;
+let assetDelayMs = 0;
 const forgejo = createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => { chunks.push(c); });
@@ -65,8 +70,10 @@ const forgejo = createServer((req, res) => {
     const buf = Buffer.concat(chunks);
     if (req.url.includes('/assets')) {
       assets.push({ url: req.url, auth: req.headers.authorization, buf });
-      res.writeHead(assetStatus, { 'Content-Type': 'application/json' });
-      res.end('{}');
+      setTimeout(() => {
+        res.writeHead(assetStatus, { 'Content-Type': 'application/json' });
+        res.end('{}');
+      }, assetDelayMs);
       return;
     }
     received.push({ method: req.method, url: req.url, auth: req.headers.authorization, raw: buf.toString('utf8') });
@@ -139,6 +146,14 @@ await check('image metadata goes, the picture stays (2729bc)', async () => {
   eq(anhangPruefen(Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 1, 2, 3, 4, 5, 6])).error, 'attachment_broken', 'a cut jpeg');
 });
 
+await check('a request id gives one ticket per person, never another person\'s (2786d)', async () => {
+  const id = 'c'.repeat(32);
+  const t1 = ticketIdForRequest(createHash, 'AL-AAAA', id);
+  truthy(isTicketId(t1), `ticket form: ${t1}`);
+  eq(ticketIdForRequest(createHash, 'AL-AAAA', id), t1, 'same AL-ID, same id');
+  truthy(ticketIdForRequest(createHash, 'AL-BBBB', id) !== t1, 'another AL-ID with the same id got the same ticket');
+});
+
 // ── Against the real server ────────────────────────────────────────────────
 const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
   env: {
@@ -147,6 +162,8 @@ const child = spawn(process.execPath, [resolve(__dirname, 'server.js')], {
     SUPPORT_INTAKE_REPO: REPO,
     SUPPORT_INTAKE_TOKEN: TOKEN,
     SUPPORT_REPLY_TOKEN: REPLY_TOKEN,
+    // 2786d — the uploads' shared deadline, short enough to measure here.
+    SUPPORT_UPLOAD_BUDGET_MS: '1500',
   },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
@@ -179,14 +196,20 @@ try {
   };
   const a = await makeIdentity();
   const b = await makeIdentity();
+  const c = await makeIdentity();
+  const d = await makeIdentity();
   await bring(a);
   await bring(b);
+  await bring(c);
+  await bring(d);
 
-  const send = (who, body, ip) => fetch(`${BASE}/support/message`, {
+  const send = (who, body, ip, extra = {}) => fetch(`${BASE}/support/message`, {
     method: 'POST',
+    ...(extra.signal ? { signal: extra.signal } : {}),
     headers: {
       'Content-Type': 'application/json',
       ...(who ? { 'x-session-token': tokens[who.id] } : {}),
+      ...(extra.requestId ? { 'x-support-request': extra.requestId } : {}),
       // Each case its own address, so the address brake never decides a case
       // that is about something else.
       'x-real-ip': ip,
@@ -313,6 +336,88 @@ try {
     assetStatus = 201;
     eq(r.status, 200, 'status');
     eq((await r.json()).attachmentsMissing, 1, 'missing count');
+  });
+
+  // ── 2786d: brakes before the body, a retry makes no second issue ────────
+  // A request that announces 37 MB and sends 1 KB: the answer must come
+  // without the rest — a server that read the body first would wait for it.
+  const announceBig = (who, ip) => new Promise((resolveIt, rejectIt) => {
+    const r = httpRequest({
+      host: '127.0.0.1', port: TEST_PORT, path: '/support/message', method: 'POST',
+      headers: {
+        'Content-Type': 'application/json', 'Content-Length': String(37 * 1024 * 1024), 'x-real-ip': ip,
+        ...(who ? { 'x-session-token': tokens[who.id] } : {}),
+      },
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (x) => chunks.push(x));
+      res.on('end', () => { r.destroy(); resolveIt({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }); });
+    });
+    r.on('error', () => {});
+    r.setTimeout(3000, () => { r.destroy(); rejectIt(new Error('no answer before the body — the body was read first')); });
+    r.write('x'.repeat(1024));
+  });
+  await check('no session: 401 before the body is read (2786d)', async () => {
+    const r = await announceBig(null, '10.0.3.1');
+    eq(r.status, 401, 'status');
+  });
+  await check('the daily cap per AL-ID: 429 before the body is read (2786d)', async () => {
+    const r = await announceBig(a, '10.0.3.2');
+    eq(r.status, 429, 'status');
+    eq(JSON.parse(r.body).error, 'ticket_daily_limit', 'error');
+  });
+  await check('a malformed request id is refused, no issue (2786d)', async () => {
+    const before = received.length;
+    const r = await send(c, { text: 'kaputte id' }, '10.0.3.3', { requestId: 'nicht-hex' });
+    eq(r.status, 400, 'status');
+    eq((await r.json()).error, 'invalid_request_id', 'error');
+    eq(received.length, before, 'no issue');
+  });
+  await check('the same request id twice: the same ticket, one issue (2786d)', async () => {
+    const before = received.length;
+    const id = 'a'.repeat(32);
+    const r1 = await send(c, { text: 'einmal' }, '10.0.3.4', { requestId: id });
+    eq(r1.status, 200, 'first');
+    const t1 = (await r1.json()).ticket;
+    const r2 = await send(c, { text: 'einmal' }, '10.0.3.5', { requestId: id });
+    eq(r2.status, 200, 'retry');
+    eq((await r2.json()).ticket, t1, 'retry ticket');
+    eq(received.length, before + 1, 'one issue');
+  });
+  await check('a retry while the first still uploads: the same ticket, one issue, the row already stands (2786d)', async () => {
+    const before = received.length;
+    const id = 'b'.repeat(32);
+    assetDelayMs = 1000;
+    const abort = new AbortController();
+    const first = send(d, { text: 'langsam', attachments: [{ data: b64(PNG) }] }, '10.0.3.6', { requestId: id, signal: abort.signal })
+      .then((r) => r.json()).catch(() => null);
+    // The app gives up early (its 180 s, here 400 ms) and the person tries again.
+    await new Promise((r) => setTimeout(r, 400));
+    abort.abort();
+    await first;
+    const r = await send(d, { text: 'langsam', attachments: [{ data: b64(PNG) }] }, '10.0.3.7', { requestId: id });
+    eq(r.status, 200, 'retry status');
+    const body = await r.json();
+    truthy(/^[0-9a-f]{32}$/.test(body.ticket), `retry ticket: ${JSON.stringify(body)}`);
+    eq(received.length, before + 1, 'one issue');
+    await new Promise((r) => setTimeout(r, 1200));
+    assetDelayMs = 0;
+    const again = await send(d, { text: 'langsam', attachments: [{ data: b64(PNG) }] }, '10.0.3.8', { requestId: id });
+    eq((await again.json()).ticket, body.ticket, 'after the upload the same ticket');
+    eq(received.length, before + 1, 'still one issue');
+  });
+  await check('the uploads share one deadline: what is late counts as missing (2786d)', async () => {
+    assetDelayMs = 1000;
+    const started = Date.now();
+    const r = await send(c, { text: 'drei Bilder', attachments: [{ data: b64(PNG) }, { data: b64(PNG) }, { data: b64(PNG) }] }, '10.0.3.9');
+    const took = Date.now() - started;
+    assetDelayMs = 0;
+    eq(r.status, 200, 'status');
+    const missing = (await r.json()).attachmentsMissing;
+    // 1.5 s budget, 1 s per file: the first arrives, the second is cut at the
+    // deadline, the third is not tried — sequential 60 s timeouts would take 3 s.
+    eq(missing, 2, 'missing count');
+    truthy(took < 2500, `took ${took} ms — the deadline did not hold`);
   });
 
   await check('the address brake bites after 10 per hour', async () => {

@@ -3343,6 +3343,9 @@ function MultiTapCounter({
         onMouseLeave={cancel}
         onTouchStart={(e) => { e.stopPropagation(); start(); }}
         onTouchEnd={cancel}
+        // 2786f: the row's menu starts its hold on pointerdown, not on
+        // mouse/touch — without this a long press here opened it as well.
+        onPointerDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         className={target}
         aria-label={t("day.multiTapCountName")}
@@ -3357,6 +3360,10 @@ function MultiTapCounter({
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); onDecrement(); }}
+        // 2786f: a long press on the minus is no long press on the row — its
+        // menu (hold on pointerdown, right click) stays shut, as at the number.
+        onPointerDown={(e) => e.stopPropagation()}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         className={target}
         aria-label={t("day.multiTapDecrement")}
       >

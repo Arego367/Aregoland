@@ -103,7 +103,18 @@ export function supportResultFromResponse(status: number, error: unknown, ticket
   return { ok: false, reason: "unavailable" };
 }
 
-export async function sendSupportMessage(text: string, locale: string, files: ReadonlyArray<File> = []): Promise<SupportSendResult> {
+/**
+ * 2786d — the id of one message. The window keeps it while the same message
+ * is retried, so a retry after a timeout gets the ticket that already stands
+ * instead of opening a second issue; a new message gets a new id.
+ */
+export function newSupportRequestId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function sendSupportMessage(
+  text: string, locale: string, files: ReadonlyArray<File> = [], requestId: string = newSupportRequestId(),
+): Promise<SupportSendResult> {
   const token = getSessionToken();
   if (!token) return { ok: false, reason: "no-session" };
   if (text.trim().length > SUPPORT_TEXT_MAX) return { ok: false, reason: "too-long" };
@@ -120,7 +131,7 @@ export async function sendSupportMessage(text: string, locale: string, files: Re
   try {
     res = await fetch(`${BASE}/support/message`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-session-token": token },
+      headers: { "Content-Type": "application/json", "x-session-token": token, "x-support-request": requestId },
       body: JSON.stringify({
         text,
         // The shell's version and the bundle's commit: „0.0.48+abc1234", on the

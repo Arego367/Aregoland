@@ -39,7 +39,7 @@ import NoticeBox from "./NoticeBox";
 import SettingsCard from "./SettingsCard";
 import TextField from "./TextField";
 import {
-  SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, sendSupportMessage, type SupportSendFailure,
+  SUPPORT_FILE_TYPES, SUPPORT_TEXT_MAX, checkSupportFiles, newSupportRequestId, sendSupportMessage, type SupportSendFailure,
 } from "@/app/lib/support-message";
 import {
   SUPPORT_TICKETS_EVENT, fetchSupportAnswers, loadSupportTickets, recordSupportTicket, type SupportTicket,
@@ -122,6 +122,10 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [files, setFiles] = useState<File[]>([]);
   const [filesMissing, setFilesMissing] = useState(0);
   const filePicker = useRef<HTMLInputElement | null>(null);
+  // 2786d — the id of the message being sent: the same message retried keeps
+  // it (the server then answers with the ticket that already stands), a changed
+  // text or file list gets a new one.
+  const attempt = useRef<{ what: string; id: string } | null>(null);
 
   const tooLong = text.trim().length > SUPPORT_TEXT_MAX;
   const fieldError = tooLong || failure === "too-long" ? t("help.supportWindowTooLong", { max: SUPPORT_TEXT_MAX }) : undefined;
@@ -152,13 +156,16 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
     setFailure(null);
     setFilesMissing(0);
     setSending(true);
-    const result = await sendSupportMessage(message, i18n.language || "de", files);
+    const what = JSON.stringify([message, files.map((f) => [f.name, f.size, f.lastModified])]);
+    if (attempt.current?.what !== what) attempt.current = { what, id: newSupportRequestId() };
+    const result = await sendSupportMessage(message, i18n.language || "de", files, attempt.current.id);
     setSending(false);
     if (!result.ok) {
       // The text stays in the field — nothing typed is lost on a refusal.
       setFailure(result.reason);
       return;
     }
+    attempt.current = null;
     const names = files.map((f) => f.name);
     if (result.ticket) recordSupportTicket(result.ticket, message, names);
     else setSent((prev) => [...prev, { id: prev.length, text: message, files: names }]);

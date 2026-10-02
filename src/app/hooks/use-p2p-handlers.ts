@@ -126,9 +126,7 @@ import {
   handleTaskApprovalReport,
   handleTaskApprovalDecision,
   flushTaskPendingQueue,
-  removeTaskPendingByAckIds,
-  sendingOfTaskItem,
-  firstTaskInvitationReachedBy,
+  taskReceiptsReached,
   registerTaskContactRebuilders,
 } from "@/app/lib/task-invitations";
 import {
@@ -235,7 +233,7 @@ import {
 } from "@/app/lib/delivery-wake";
 import i18n from "@/i18n/i18n";
 import { showAppToast } from "@/app/lib/app-toast";
-import { groupMembershipEnded, isMyGroupEntry, noteGroupMembershipEnded } from "@/app/lib/group-membership-ended";
+import { endMyGroupMembership, groupMembershipEnded, isMyGroupEntry } from "@/app/lib/group-membership-ended";
 
 /**
  * Die Bytes eines wartenden Datei-Eintrags fürs Nachsenden (879).
@@ -1412,7 +1410,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (item.groupId) {
               if (!flushMe || !flushPeerId) break;
               const members = loadGroupMembers(item.groupId);
-              if (!members.some((m) => m.deviceId === flushPeerId)) {
+              // 2786e: or *I* am no longer in the circle (0.1.78) — the same
+              // sure no, the entry stays as „nicht zugestellt".
+              if (groupMembershipEnded(item.groupId, flushMe.deviceId) || !members.some((m) => m.deviceId === flushPeerId)) {
                 // 1831n: DER EMPFÄNGER IST NICHT MEHR IM KREIS — das Gerät weiß
                 // damit sicher, dass nichts ankommt, und hört sofort auf
                 // (**S2** „Warten hat eine Frist — ein Nein kommt sofort").
@@ -1565,7 +1565,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (f.groupId) {
               if (!fileMe || !filePeerId) break;
               const members = loadGroupMembers(f.groupId);
-              if (!members.some((m) => m.deviceId === filePeerId)) {
+              if (groupMembershipEnded(f.groupId, fileMe.deviceId) || !members.some((m) => m.deviceId === filePeerId)) {
                 // 1831n: wie beim Kreis-Text — sicheres Nein, Versuchen zu
                 // Ende, Eintrag bleibt liegen (samt Bytes).
                 await endPendingFileTrying(roomId, f.msgId);
@@ -3736,9 +3736,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (targetRole === 'owner') return neverFiled(TIMELINE_OWNER_PROTECTED_WHY);
         // 0.1.78: it is ME who is taken out. The mark goes on first, so the one
         // state my other devices receive carries both — the mark and the list
-        // without me (`group-membership-ended.ts`).
-        if (isMyGroupEntry(evt.memberDeviceId, me.deviceId)) noteGroupMembershipEnded(evt.groupId);
-        removeGroupMember(evt.groupId, evt.memberDeviceId);
+        // without me (`group-membership-ended.ts`). One step, so the watch
+        // cannot drop the mark in between (2786e).
+        if (isMyGroupEntry(evt.memberDeviceId, me.deviceId)) endMyGroupMembership(evt.groupId, evt.memberDeviceId);
+        else removeGroupMember(evt.groupId, evt.memberDeviceId);
       } else if (evt.action === 'meta_updated' && evt.groupMeta) {
         if (!senderPrivileged) return notYetFiled(TIMELINE_NOT_ALLOWED_WHY);
         const current = loadGroupMeta(evt.groupId);
@@ -4059,14 +4060,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     manager.onPacketAck((roomId, ackIds) => {
       // 2076: a task or task-list withdrawal the receipt really removed is
       // reached, the same fact as below.
-      for (const weg of removeTaskPendingByAckIds(roomId, ackIds)) {
-        const sending = sendingOfTaskItem(weg.item);
-        if (sending) noteSendingReached(sending, weg.target, weg.receipt);
-        // 2755: any version of a task or list invitation reaching this member
-        // means the first one arrived — that decides „Einladung" or „Änderung".
-        const first = firstTaskInvitationReachedBy(weg.item, weg.target);
-        if (first) noteSendingReached(first.sending, weg.target, first.receipt);
-      }
+      // 2755: an invitation reaching a member also reaches its first version
+      // (`taskReceiptsReached` says which records).
+      for (const hit of taskReceiptsReached(roomId, ackIds)) noteSendingReached(hit.sending, hit.target, hit.receipt);
       // 1834 (Card 0.89): an invitation or an answer the receipt really removed
       // is reached — the one other place that writes this fact.
       for (const weg of removeCalendarPendingByAckIds(roomId, ackIds)) {

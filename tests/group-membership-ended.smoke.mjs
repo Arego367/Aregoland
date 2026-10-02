@@ -19,8 +19,15 @@
 //                   mark, so a later `device-gone` is never read as a removal.
 //   (7) NO LEFT   — removing the group in this state does not announce `left`;
 //                   outside it, it does.
+//   (8) WATCH     — with the watch running and events firing synchronously
+//                   (as in the browser): the receive path's one step keeps the
+//                   mark; being taken back in drops it by itself (2786e).
+//   (9) NO SEND   — in this state the group fanout sends nothing, below every
+//                   screen; as a member it does (2786e).
 //
 // Runs as:  npx tsx tests/group-membership-ended.smoke.mjs
+
+import { readFileSync } from "node:fs";
 
 const store = new Map();
 globalThis.localStorage = {
@@ -43,7 +50,9 @@ if (!globalThis.crypto) globalThis.crypto = (await import("node:crypto")).webcry
 
 const {
   groupMembershipEnded, noteGroupMembershipEnded, settleGroupMembershipEnded,
+  endMyGroupMembership, initGroupMembershipEndedWatch,
 } = await import("../src/app/lib/group-membership-ended.ts");
+const { sendGroupEventToMembers } = await import("../src/app/lib/group-fanout.ts");
 const {
   saveGroupMembers, saveGroupMeta, loadGroupMeta, loadGroupMembers, addGroupMember, removeGroupMember,
   applyIncomingGroup,
@@ -139,6 +148,53 @@ makeGroup(G);
 let announcedAsMember = 0;
 removeGroupForMe(G, () => { announcedAsMember++; });
 ok(announcedAsMember === 1, "(7) leaving as a member no longer announces `left`");
+
+// ── (8) WATCH — real, synchronous events from here on ──────────────────────
+// Until here `dispatchEvent` did nothing, so the watch never ran. In the
+// browser it runs inside `saveGroupMeta`, synchronously.
+{
+  const bus = new EventTarget();
+  globalThis.addEventListener = bus.addEventListener.bind(bus);
+  globalThis.removeEventListener = bus.removeEventListener.bind(bus);
+  globalThis.dispatchEvent = bus.dispatchEvent.bind(bus);
+  store.clear();
+  asDevice(ME);
+  initGroupMembershipEndedWatch();
+
+  makeGroup(G);
+  noteGroupMembershipEnded(G);
+  removeGroupMember(G, ME);
+  stage(!loadGroupMeta(G)?.membershipEndedAt,
+        "(8) the two separate calls kept the mark — the events do not fire synchronously, the watch is not exercised");
+
+  makeGroup(G);
+  endMyGroupMembership(G, ME);
+  ok(!!loadGroupMeta(G)?.membershipEndedAt, "(8) the receive path's one step lost the mark to the watch");
+  ok(groupMembershipEnded(G, ME) === true, "(8) after the one step the state does not stand");
+
+  addGroupMember(G, { deviceId: ME, displayName: "Ich", role: "member" });
+  ok(!loadGroupMeta(G)?.membershipEndedAt, "(8) taken back in, the watch did not drop the mark");
+  ok(groupMembershipEnded(G, ME) === false, "(8) taken back in, still reads as removed");
+
+  const handlers = readFileSync(new URL("../src/app/hooks/use-p2p-handlers.ts", import.meta.url), "utf8");
+  ok(/isMyGroupEntry\(evt\.memberDeviceId, me\.deviceId\)\) endMyGroupMembership\(evt\.groupId, evt\.memberDeviceId\)/.test(handlers),
+     "(8) the receive path for `member_removed` does not take the one step");
+}
+
+// ── (9) NO SEND ─────────────────────────────────────────────────────────────
+{
+  store.clear();
+  asDevice(ME);
+  makeGroup(G);
+  const sent = [];
+  const dispatch = async (evt, recipients) => { sent.push({ evt, recipients }); return true; };
+  const me = { deviceId: ME, displayName: "Ich" };
+  await sendGroupEventToMembers(me, G, { action: "meta_updated", groupMeta: { name: "x" } }, dispatch);
+  stage(sent.length === 1, "(9) as a member the fanout sent nothing — the stage does not stand");
+  endMyGroupMembership(G, ME);
+  await sendGroupEventToMembers(me, G, { action: "meta_updated", groupMeta: { name: "y" } }, dispatch);
+  ok(sent.length === 1, "(9) taken out, the fanout still sent a group event");
+}
 
 console.log(fail === 0 ? `OK: ${pass} passed, 0 failed` : `${pass} passed, ${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

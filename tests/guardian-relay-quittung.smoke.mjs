@@ -329,5 +329,29 @@ beGuardian();
      "11: die Wiederholungen DERSELBEN Anmeldung tragen dieselbe Kennung");
 }
 
+// ── 12) A real receipt gives the child's own Bitte its Haken (2786e) ────────
+// `markDelivered` → `noteGuardianBitteReached`: the record learns that one
+// guardian device has it — through the real receipt chain, not by calling the
+// note by hand.
+{
+  const bitten = await import("../src/app/lib/guardian-bitten.ts");
+  const bitteState = await import("../src/app/lib/guardian-bitte-state.ts");
+  beChild();
+  bitteState.askGuardiansForContact({ fromDeviceId: "0f0f0f0f0f0f0f0f0f0f0f0f", fromDisplayName: "Lea" });
+  const [record] = bitten.loadGuardianBitten();
+  ok(record?.kind === "contact" && !!record.relayId && !record.reached, "12: the Bitte is recorded at its entry, not yet reached");
+  const kindStand = new Map(store);
+  beGuardian();
+  const gebaut = await relay.buildGuardianRelayAck(
+    { ...guardian, displayName: "Mama", createdAt: "2026-01-01T00:00:00.000Z", keyType: "jwk" },
+    child.deviceId, record.relayId,
+  );
+  store.clear();
+  for (const [k, v] of kindStand) store.set(k, v);
+  ok(await relay.handleGuardianRelayAck(gebaut), "12: the child takes the guardian device's receipt");
+  ok(bitten.loadGuardianBitten()[0]?.reached === true, "12: the record is reached — the Haken stands");
+  ok(relay.loadGuardianRelays().length === 0, "12: and the entry went, every guardian device has it");
+}
+
 console.log(failed === 0 ? "\nguardian-relay-quittung: ALL PASS" : `\n✗ guardian-relay-quittung: ${failed} Prüfung(en) rot`);
 process.exit(failed === 0 ? 0 : 1);

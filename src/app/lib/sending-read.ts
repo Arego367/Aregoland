@@ -237,6 +237,24 @@ export interface TaskSendingState {
   nextChangeAt: number | null;
 }
 
+/**
+ * 2786e: may this ended order of a task's or a list's line go out again? An
+ * invitation or a state only to somebody who is still a member, an
+ * un-invitation only to somebody who still is not — a member taken out since
+ * must not be invited back by „Erneut senden", and one taken back in must not
+ * receive a stale un-invitation. Same person counts (another device of theirs).
+ */
+export function taskOrderFitsMembers(
+  object: TaskObject,
+  kind: unknown,
+  target: string,
+  members: readonly string[],
+  samePerson: (a: string, b: string) => boolean,
+): boolean {
+  const isMember = members.some((m) => m === target || samePerson(m, target));
+  return kind === TASK_ORDER_KINDS[object].revoke ? !isMember : isMember;
+}
+
 /** The orders of a task's or a list's Sendungen that still lie here, and the field that names the object. */
 const TASK_ORDER_KINDS: Record<TaskObject, { key: "taskId" | "listId"; invite: string; sentOn: string; revoke: string }> = {
   task: { key: "taskId", invite: "task_invite", sentOn: "task_status_update", revoke: "task_invite_revoke" },
@@ -310,7 +328,8 @@ export function readTaskSendingState(
   return {
     state,
     word: !firstOpen && changed ? "change" : "invitation",
-    hasEnded: state === "not-delivered" && mine.some((o) => tryingEnded(o.triesUntil, now)),
+    hasEnded: state === "not-delivered" && mine.some((o) => tryingEnded(o.triesUntil, now)
+      && taskOrderFitsMembers(object, (o.order as Record<string, unknown>)?.kind, o.target, members, samePerson)),
     nextChangeAt,
   };
 }

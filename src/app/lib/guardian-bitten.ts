@@ -29,6 +29,7 @@
  */
 
 import { readLocal, placeLocal, dropLocal, localKey } from "@/app/lib/local-store";
+import { normalizeAlId } from "@/app/auth/identity";
 
 export type GuardianBitteKind = "calendar" | "contact" | "level";
 
@@ -103,7 +104,8 @@ function parse(raw: unknown): GuardianBitte | null {
       kind: "contact",
       deviceId: o.deviceId,
       displayName: typeof o.displayName === "string" ? o.displayName : "",
-      ...(typeof o.alId === "string" && o.alId ? { alId: o.alId } : {}),
+      // 2786e: read back in the same shape it may be written in.
+      ...(normalizeAlId(o.alId) ? { alId: normalizeAlId(o.alId)! } : {}),
     };
   }
   if (o.kind === "level" && typeof o.level === "number") {

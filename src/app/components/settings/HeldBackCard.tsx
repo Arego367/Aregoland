@@ -26,6 +26,7 @@ import ActionRow from "../ActionRow";
 import RestoreChoiceDialog from "../RestoreChoiceDialog";
 import { GROUP_LOOK, spreadTones } from "../restore-group-look";
 import { RESTORE_CHANGED_EVENT, heldBackRows, type HeldBackRow } from "@/app/lib/restore-choice";
+import { formatNameList } from "@/app/lib/list-format";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -60,7 +61,7 @@ export default function HeldBackCard({ t, siblingsOnline }: {
   const answering = siblingsOnline.length
     ? t("restore.heldBack.answering", {
         count: siblingsOnline.length,
-        devices: new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(siblingsOnline),
+        devices: formatNameList(i18n.language, siblingsOnline),
       })
     : t("restore.heldBack.noneAnswering");
 

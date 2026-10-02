@@ -33,6 +33,7 @@
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { P2PGroupEvent } from "@/app/lib/p2p-manager";
 import { buildGroupRecipients } from "@/app/lib/app-helpers";
+import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 import {
   groupWireMeta,
   loadGroupMembers,
@@ -88,6 +89,9 @@ export function sendGroupEventToMembers(
   partial: GroupEventPartial,
   dispatch: GroupEventDispatch,
 ): Promise<void> {
+  // 2786e: taken out of this group (0.1.78) — no event of mine goes into it.
+  // The screens hide every way there; this is the layer below them.
+  if (groupMembershipEnded(groupId, me.deviceId)) return Promise.resolve();
   const recipients = buildGroupRecipients(me.deviceId, loadGroupMembers(groupId));
   return deliverGroupEvent(me, groupId, partial, recipients, dispatch);
 }

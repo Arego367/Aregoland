@@ -16,6 +16,7 @@
  */
 
 import { loadContacts } from "@/app/auth/contacts";
+import { normalizeAlId } from "@/app/auth/identity";
 import { loadFskLevel, loadVerwalterApproved } from "@/app/lib/child-lock";
 import { loadSubscriptions, requestChildCalendarSubscription } from "@/app/lib/calendar-subscriptions";
 import { currentGuardianRelay, flushGuardianRelayOutbox, guardianRelayWaiting } from "@/app/lib/guardian-relay-outbox";
@@ -57,8 +58,18 @@ function record(
   addGuardianBitte({ ...bitte, relayId, askedAt: Date.now() } as GuardianBitte);
 }
 
+/**
+ * 2786e: an id the queue would cut. The relay payload carries an id cut to
+ * MAX_ID_LEN, the record the whole id, and a withdrawal finds the entry by the
+ * record's id — for a longer one it would miss, and the request would keep
+ * waiting after the child took it back. No real device or space id is that
+ * long; such a value comes from a forged QR, and it is refused, not cut.
+ */
+const fitsQueue = (id: string): boolean => !!id && id.length <= MAX_ID_LEN;
+
 /** The calendar subscription of a space, asked of the guardians. */
 export function askGuardiansForCalendar(space: { id: string; name: string }): GuardianRelaySent {
+  if (!fitsQueue(space.id)) return "refused";
   const sent = requestChildCalendarSubscription(space);
   record(
     sent,
@@ -75,6 +86,10 @@ export function askGuardiansForContact(req: {
   fromPublicKeyJwk?: JsonWebKey;
   alId?: string;
 }): GuardianRelaySent {
+  if (!fitsQueue(req.fromDeviceId)) return "refused";
+  // 2786e: the AL-ID comes from the scanned QR — kept only in the shape an
+  // AL-ID has, else not at all (the row then shows the name alone).
+  const alId = normalizeAlId(req.alId);
   const sent = requestContactApproval(req);
   record(
     sent,
@@ -83,7 +98,7 @@ export function askGuardiansForContact(req: {
       kind: "contact",
       deviceId: req.fromDeviceId,
       displayName: String(req.fromDisplayName ?? ""),
-      ...(req.alId ? { alId: req.alId } : {}),
+      ...(alId ? { alId } : {}),
     },
   );
   return sent;

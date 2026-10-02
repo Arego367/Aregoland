@@ -1031,6 +1031,33 @@ def befund_lesen(titel, text, payload, ident=None):
     return rote_pruefungen(text, titel, ident)
 
 
+def eigener_lauf_nennt(api, token, issue, lauf):
+    """Does this issue name THIS run — in its body or a comment? (2786f)
+
+    True also when the comments cannot be read: then it is not known, and an
+    open report is the safe side. Without a named run (`RUN_URL` unset) there
+    is nothing to compare, and nothing is held back.
+    """
+    nummer = issue.get("number")
+    if not lauf or lauf == "(run not named)":
+        return False
+    if lauf in (issue.get("body") or ""):
+        print("[resolved] #%s was written by this run — left open." % nummer)
+        return True
+    status, leib = request("GET", "%s/%s/comments" % (api, nummer), token)
+    try:
+        kommentare = json.loads(leib) if status == 200 and leib is not None else None
+    except ValueError:
+        kommentare = None
+    if not isinstance(kommentare, list):
+        print("[resolved] Comments of #%s not readable — left open." % nummer)
+        return True
+    if any(lauf in (k.get("body") or "") for k in kommentare if isinstance(k, dict)):
+        print("[resolved] #%s carries a comment of this run — left open." % nummer)
+        return True
+    return False
+
+
 def schliessen_wenn_gruen(titel_liste):
     """Closes the open reports under these titles — the job that writes them is green.
 
@@ -1051,6 +1078,13 @@ def schliessen_wenn_gruen(titel_liste):
     can close a newer red. Nothing is lost by closing: CC's intake already
     holds the issue as a task, done or not, and a relapse opens a NEW issue,
     because closed ones silence nothing (offenes_issue_finden()).
+
+    A RUN NEVER CLOSES ITS OWN REPORT (2786f). If a reporting step of this
+    very run went on without failing it (a `continue-on-error`, an `exit` that
+    moved), the job would end green and close the report it wrote a minute
+    ago. So an issue whose body or comments name this run (`RUN_URL`) stays
+    open; if the comments cannot be read, it stays open too — open is the safe
+    side here.
 
     Each closed issue gets a comment first, naming the green run and the
     tested commit, so whoever opens it sees why it is closed. Every failure
@@ -1093,6 +1127,8 @@ def schliessen_wenn_gruen(titel_liste):
     geschlossen = 0
     for issue in offen:
         nummer = issue.get("number")
+        if eigener_lauf_nennt(api, token, issue, lauf):
+            continue
         kommentar = (
             "**Green again** — run %s tested %s green. What this report says no "
             "longer holds on the current state, so the workflow closes it. If it "

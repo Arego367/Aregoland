@@ -161,7 +161,7 @@ export function TaskSendingLine({
     EMPTY_TASK,
   );
   if (!read.state) return null;
-  const resend = read.hasEnded ? () => { resendTaskSendings(object, id); } : null;
+  const resend = read.hasEnded ? () => { resendTaskSendings(object, id, members); } : null;
   const words = read.word === "change" ? CHANGE_WORD : INVITATION_WORD;
   return <Line state={read.state} word={words[read.state]} onResend={resend} />;
 }
@@ -207,7 +207,7 @@ export function TaskRowSendingState({
           size="sm"
           className="shrink-0"
           aria-label={t("day.taskResendAria", { task: title })}
-          onClick={() => { resendTaskSendings(object, id); }}
+          onClick={() => { resendTaskSendings(object, id, members); }}
         >
           {t("calendar.resend")}
         </Button>

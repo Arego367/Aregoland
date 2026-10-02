@@ -642,11 +642,13 @@ export function widenRestoreChoice(groups: string[], days: number | null, nowMs:
     fetchAsk: crypto.randomUUID(),
   };
   if (!writeRaw(CHOICE_KEY, JSON.stringify(next))) { announce(); return false; }
-  // Chats fetched again: the bound for house channels widens with them, never narrows.
+  // Chats fetched again: the bound for house channels widens with them, never
+  // narrows. No floor at all is the widest there is — it stays none (2786f);
+  // taking the new bound there would CREATE a floor the person never had.
   if (groups.includes("chats") && ticked.has("chats")) {
     const chatsBound = widened.chats?.minUpdatedAtMs ?? null;
     const cur = restoreHistoryFloor();
-    const nextFloor = chatsBound == null ? null : Math.min(chatsBound, cur ? Date.parse(cur) : chatsBound);
+    const nextFloor = chatsBound == null || cur == null ? null : Math.min(chatsBound, Date.parse(cur));
     writeRaw(FLOOR_KEY, nextFloor == null ? null : new Date(nextFloor).toISOString());
   }
   const ok = writeRaw(PHASE_KEY, "chosen");

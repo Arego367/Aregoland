@@ -32,6 +32,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import {
   loadGroupMembers,
   loadGroupMeta,
+  removeGroupMember,
   setGroupMembershipEnded,
   subscribeGroupMembersChanged,
 } from "@/app/lib/menschen-group-members";
@@ -61,6 +62,29 @@ export function noteGroupMembershipEnded(groupId: string): void {
   setGroupMembershipEnded(groupId, true);
 }
 
+/** Groups whose end is being written right now — the watch keeps out (2786e). */
+const ending = new Set<string>();
+
+/**
+ * I was taken out: the mark goes on, then my entry goes — as ONE step.
+ *
+ * Why one step (2786e): setting the mark saves the meta, the save fires the
+ * change event, and the browser runs its listeners synchronously. The watch
+ * below would then see me still in the list and drop the mark again before my
+ * entry is gone — the state would never stand. While the step runs, the watch
+ * leaves this group alone; afterwards I am missing from the list and the mark
+ * stays.
+ */
+export function endMyGroupMembership(groupId: string, entryDeviceId: string): void {
+  ending.add(groupId);
+  try {
+    noteGroupMembershipEnded(groupId);
+    removeGroupMember(groupId, entryDeviceId);
+  } finally {
+    ending.delete(groupId);
+  }
+}
+
 /**
  * The mark stays only while I am missing from the list. Returns true when it
  * was dropped here, i.e. I was taken back in.
@@ -84,7 +108,7 @@ export function initGroupMembershipEndedWatch(): void {
   if (watching) return;
   watching = true;
   subscribeGroupMembersChanged((groupId) => {
-    if (groupId) settleGroupMembershipEnded(groupId);
+    if (groupId && !ending.has(groupId)) settleGroupMembershipEnded(groupId);
   });
 }
 

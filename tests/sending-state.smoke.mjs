@@ -631,21 +631,20 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
 
 // ── 10) 2755: die Zeile ueber dem Mitglieder-Auswaehler faltet jede Sendung ─
 //
-// Jeder Fall beginnt wie das Ticket: vorgemerkt, keine Quittung. Die Quittung
-// laeuft ueber denselben Weg wie im Handler (`sendingOfTaskItem` +
-// `firstTaskInvitationReachedBy`).
+// Jeder Fall beginnt wie das Ticket: vorgemerkt, keine Quittung. The receipt
+// runs through the handler's own function (`taskReceiptsReached`, 2786e) — only
+// the write of „reached" stays here, because the ledger lets the two receipt
+// handlers alone write it (2a).
 {
   const aufgaben = await import("../src/app/lib/task-invitations.ts");
   const nachsenden = await import("../src/app/lib/sending-resend.ts");
   const rA = raum(ICH, ANNA), rB = raum(ICH, BEN);
   const quittiere = (r, ids) => {
-    for (const weg of aufgaben.removeTaskPendingByAckIds(r, ids)) {
-      const id = aufgaben.sendingOfTaskItem(weg.item);
-      if (id) buch.noteSendingReached(id, weg.target, weg.receipt);
-      const erste = aufgaben.firstTaskInvitationReachedBy(weg.item, weg.target);
-      if (erste) buch.noteSendingReached(erste.sending, weg.target, erste.receipt);
-    }
+    for (const hit of aufgaben.taskReceiptsReached(r, ids)) buch.noteSendingReached(hit.sending, hit.target, hit.receipt);
   };
+  const handlerQuelle = ohneKommentare(quelle("src/app/hooks/use-p2p-handlers.ts"));
+  ok(/for \(const hit of taskReceiptsReached\(roomId, ackIds\)\) noteSendingReached\(hit\.sending, hit\.target, hit\.receipt\)/.test(handlerQuelle),
+     "10-: the packet-receipt handler notes exactly what `taskReceiptsReached` returns — the wiring this section drives");
   const einladung = (r, ack) => aufgaben.addTaskPending(r, { kind: "task_invite", taskId: "a-20", ackId: ack, msg: { _t: "task_invite", taskId: "a-20" } });
   const mitglieder = [ICH, ANNA, BEN];
 
@@ -667,7 +666,7 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   jetzt += 1;
   z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
   ok(z.state === "not-delivered" && z.word === "change" && z.hasEnded, `10d: der Status endete ohne Quittung — X, und „Erneut senden" hat etwas zu senden (${z.state})`);
-  const raeume = nachsenden.resendTaskSendings("task", "a-20", jetzt);
+  const raeume = nachsenden.resendTaskSendings("task", "a-20", mitglieder, jetzt);
   z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
   ok(raeume.join() === rA && z.state === "in-delivery", `10e: „Erneut senden" oeffnet genau den beendeten Auftrag (an Anna) — wieder Uhr (${raeume.join()}, ${z.state})`);
   quittiere(rA, ["ack-20s"]);
@@ -680,6 +679,23 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   jetzt += 1;
   z = lesen.readTaskSendingState("task", "a-20", [ICH, ANNA], ICH, jetzt);
   ok(z.state === "not-delivered" && z.hasEnded, `10g: die Ausladung Bens endete — die Zeile faltet sie mit: X (${z.state})`);
+
+  // 2786e: „Erneut senden" reopens only what still fits the member list NOW.
+  // Ben was taken back in: his ended un-invitation must not go out again.
+  const zurueck = nachsenden.resendTaskSendings("task", "a-20", mitglieder, jetzt);
+  ok(!zurueck.includes(rB), `10g3: Ben is a member again — his stale un-invitation is not reopened (${zurueck.join()})`);
+  ok(nachsenden.resendTaskSendings("task", "a-20", [ICH, ANNA], jetzt).includes(rB),
+     "10g4: counter-check — while Ben is out, his un-invitation is reopened");
+  // A state that ended towards Anna, who has been taken out since: not reopened.
+  aufgaben.addTaskPending(rA, { kind: "task_status_update", taskId: "a-20", ackId: "ack-20t", msg: { _t: "task_status_update", taskId: "a-20" } });
+  q.setOrderDeadlines(ANNA, jetzt);
+  jetzt += 1;
+  ok(nachsenden.resendTaskSendings("task", "a-20", [ICH, BEN], jetzt).length === 0,
+     "10g5: Anna was taken out — the state that ended towards her is not sent to her again");
+  z = lesen.readTaskSendingState("task", "a-20", [ICH, BEN], ICH, jetzt);
+  ok(!z.hasEnded, `10g6: … and the line offers no „Erneut senden" that would do nothing (${z.state}, ${z.hasEnded})`);
+  ok(nachsenden.resendTaskSendings("task", "a-20", [ICH, ANNA], jetzt).includes(rA),
+     "10g7: counter-check — with Anna a member, it is reopened");
 
   // Eine Aenderung, bevor die erste Einladung ankam, bleibt „Einladung".
   frisch();

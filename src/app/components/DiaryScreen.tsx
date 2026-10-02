@@ -253,7 +253,15 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
   const showDaily = settings.questionsEnabled && settings.questions.length > 0 && !dailySkipped;
 
+  // 2786f: which composer a media read belongs to. Every open, reset and the
+  // unmount move it on; a read that comes back for an earlier one (entry A,
+  // while B is open now) writes nothing — otherwise A's „could not check"
+  // landed in B's composer, or cleared B's.
+  const composerRun = useRef(0);
+  useEffect(() => () => { composerRun.current++; }, []);
+
   const resetComposer = useCallback(() => {
+    composerRun.current++;
     setWriting(false);
     // Entwürfe direkt abschließen (nicht über die State-Setzer): resetComposer
     // läuft auch aus Abläufen, die den Schreiber im selben Zug zumachen.
@@ -279,6 +287,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
 
   const openEntry = async (entry: DiaryEntry) => {
+    composerRun.current++;
     const media = [...(entry.photos ?? []), ...(entry.voices ?? [])];
     setEditingId(entry.id);
     setDraft(entry.text);
@@ -303,6 +312,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   };
 
   const readComposerMedia = async (ids: string[]) => {
+    const run = composerRun.current;
     const loaded: Record<string, string> = {};
     const unchecked: string[] = [];
     let failure: StorageReadFailure | null = null;
@@ -320,6 +330,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         failure ??= read.failure;
       }
     }
+    if (run !== composerRun.current) return;
     setMediaCache((cache) => ({ ...cache, ...loaded }));
     setMediaUnchecked(failure ? { ids: unchecked, failure } : null);
   };

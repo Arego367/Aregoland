@@ -8,8 +8,12 @@
 //     answering `null` („liegt nicht") — measured against the real store code,
 //     with the browser storage swapped for one that fails the given way
 //   • a store that opens and has nothing answers `null` without a failure
-//   • source points (warn): the moment full view and both diary photo rows
-//     carry the notice, no button at `denied`, the area is `polite`, texts in de
+//   • the texts of the notice stand in German
+//   • what a person sees and does is measured on the rendered screen, not here:
+//     `storage-unreadable.spec.ts` (2786f) — no button at `denied`, pressed =
+//     disabled + aria-busy + described, the polite area, both diary rows, and
+//     the composer's alive guard. Left here as a source point (warn): the
+//     moment full view, whose screen (KreisScreen) has no mount of its own.
 //
 // Run:  npx tsx tests/storage-unreadable.smoke.mjs
 
@@ -101,21 +105,14 @@ ok("moment store opens, medium there: its address", found.value === "data:image/
 const diaryChecked = await readStorage(() => getDiaryMediaView("d-none"));
 ok("diary store opens, nothing there: checked, no failure", diaryChecked.value === null && diaryChecked.failure === null);
 
-// ── 3. Source points (warn) ──────────────────────────────────────────────────
+// ── 3. The texts, and the one source point left (warn) ───────────────────────
 {
   const read = (f) => fs.readFileSync(path.resolve(import.meta.dirname, "..", f), "utf8");
-  const notice = read("src/app/components/MissingMediaNotice.tsx");
-  const fn = notice.slice(notice.indexOf("export function StorageCheckNotice("), notice.indexOf("const ATTACHMENT_ROW"));
-  warnPoint(/failure && failure !== "denied" && \(\s*<Button/.test(fn), "„Noch einmal nachsehen“ never at denied (0.1.69)");
-  warnPoint(/<LiveRegion tone="polite">\{spoken && body\}<\/LiveRegion>/.test(fn), "the sentences move into a standing polite area only after a re-check (0.1.64)");
-  warnPoint(/disabled=\{busy\}/.test(fn) && /aria-busy=\{busy\}/.test(fn) && /aria-describedby=/.test(fn) && /<AlertCircle size=\{16\}/.test(fn), "pressed: disabled + aria-busy, described by the sentences, warning glyph (0.1.7, 0.1.56)");
   const kreis = read("src/app/components/KreisScreen.tsx");
   const moment = kreis.slice(kreis.indexOf("function MomentFullMedia("), kreis.indexOf("function MomentTileMedia("));
   warnPoint(/settled && \(\s*<StorageCheckNotice/.test(moment) && /failure=\{failure\}/.test(moment), "moment full view: the notice, only after the device looked");
-  const diary = read("src/app/components/DiaryScreen.tsx");
-  warnPoint((diary.match(/<DiaryPhotoRowState\s/g) ?? []).length === 2, "diary: reading row and composer row both carry the notice");
   const de = JSON.parse(read("src/i18n/locales/de.json")).common.notChecked ?? {};
-  warnPoint(["photo", "video", "photos_one", "photos_other", "held", "denied", "failed", "retry"].every((k) => typeof de[k] === "string" && de[k]), "all texts of the notice stand in German");
+  ok("all texts of the notice stand in German", ["photo", "video", "photos_one", "photos_other", "held", "denied", "failed", "retry"].every((k) => typeof de[k] === "string" && de[k]));
 }
 
 console.log(failed ? `\n${failed} Fehler` : "\nalles grün");

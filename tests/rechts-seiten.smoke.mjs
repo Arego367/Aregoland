@@ -77,6 +77,31 @@ pruefe(ohneKontakt.length === 0, `Kontakt-Adresse steht in allen 27 Sprachen${oh
 pruefe(altSchluessel.length === 0, `der alte Platzhalter-Schlüssel ist überall weg${altSchluessel.length ? ' — noch da in: ' + altSchluessel.join(', ') : ''}`);
 pruefe(mitPlatzhalter.length === 0, `kein Platzhalter mehr in den Sprachdateien${mitPlatzhalter.length ? ' — noch da in: ' + mitPlatzhalter.join(', ') : ''}`);
 
+// ── The whole privacy text stands in every language (2786c) ─────────────────
+// The consent at onboarding is given to THIS text, in the person's language.
+// 2729bg added section 11 and the new hosting paragraph in de only, so in 26
+// languages the build filled them in German: a person consented to a text
+// they may not read. Every privacy key de.json carries must stand, non-empty,
+// in every locale — and no locale may keep a privacy key de.json dropped
+// (a removed statement goes in all 27 at once). The words after the link may
+// be empty where a language ends the sentence with it (ru).
+const dePrivacy = Object.keys(JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces)
+  .filter((k) => k.startsWith('officialPrivacy'));
+const component = readFileSync('src/app/components/PrivacyPolicy.tsx', 'utf-8');
+const calledKeys = [...new Set(component.match(/officialPrivacy\w+/g) ?? [])];
+const notInDe = calledKeys.filter((k) => !dePrivacy.includes(k));
+pruefe(notInDe.length === 0, `every privacy key PrivacyPolicy.tsx calls stands in de.json${notInDe.length ? ' — missing: ' + notInDe.join(', ') : ''}`);
+const gaps = [], stale = [];
+for (const name of sprachen) {
+  const s = JSON.parse(readFileSync(`${ordner}/${name}`, 'utf-8')).spaces ?? {};
+  const missing = dePrivacy.filter((k) => typeof s[k] !== 'string' || (!s[k].trim() && k !== 'officialPrivacyS9P1Post'));
+  if (missing.length) gaps.push(`${name}: ${missing.join(', ')}`);
+  const extra = Object.keys(s).filter((k) => k.startsWith('officialPrivacy') && !dePrivacy.includes(k));
+  if (extra.length) stale.push(`${name}: ${extra.join(', ')}`);
+}
+pruefe(gaps.length === 0, `all ${dePrivacy.length} privacy keys stand in all 27 languages${gaps.length ? ' — missing in ' + gaps.join('; ') : ''}`);
+pruefe(stale.length === 0, `no language keeps a privacy key de.json dropped${stale.length ? ' — ' + stale.join('; ') : ''}`);
+
 // ── Und beide Fassungen müssen dieselbe Anschrift tragen ─────────────────────
 const statisch = readFileSync('public/datenschutz.html', 'utf-8');
 const appFassung = JSON.parse(readFileSync(`${ordner}/de.json`, 'utf-8')).spaces.officialPrivacyS1P2;

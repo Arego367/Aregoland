@@ -1145,8 +1145,10 @@ jobs:
       # routine read an old red as a current one. Only this job's own titles;
       # the reasons and limits at schliessen_wenn_gruen() in the script.
       # Never turns the run red: an open report is the old state, not a fault.
+      # 2786f: and not when this run itself reported the unsigned build — that
+      # step ends the job red today; this keeps it so if that ever moves.
       - name: Deploy green → close its open reports
-        if: success()
+        if: success() && steps.bauen.outputs.ota_unsigniert != '1'
         continue-on-error: true
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1497,8 +1499,9 @@ jobs:
       # routine read an old red as a current one. Only this job's own titles;
       # the reasons and limits at schliessen_wenn_gruen() in the script.
       # Never turns the run red: an open report is the old state, not a fault.
+      # 2786f: not when this run itself reported the unsigned build (as above).
       - name: Manual deploy green → close its open reports
-        if: success()
+        if: success() && steps.redeploy.outputs.ota_unsigniert != '1'
         continue-on-error: true
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

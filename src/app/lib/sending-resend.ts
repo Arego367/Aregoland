@@ -16,6 +16,9 @@ import { loadOrdersOfFamily, resendOrder, roomOfTarget } from "@/app/lib/deliver
 import { loadAllPendingFiles, resendPendingFile } from "@/app/lib/chats";
 import { reopenEndedCircleEntries } from "@/app/lib/circle-receipt-queues";
 import { circleSending, type CircleObject } from "@/app/lib/sending-ledger";
+import { taskOrderFitsMembers } from "@/app/lib/sending-read";
+import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
+import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 
 /** Asks the resend flush to run for these pair rooms (`use-p2p-handlers.ts`). */
 export const SENDING_RESEND_EVENT = "aregoland-sending-resend";
@@ -33,12 +36,16 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
   const rooms = new Set<string>();
   for (const order of loadOrdersOfFamily("text")) {
     if (order.receipt !== msgId) continue;
+    // 2786e: a circle text into a group I was taken out of stays „nicht zugestellt".
+    const groupId = (order.order as { groupId?: unknown } | undefined)?.groupId;
+    if (typeof groupId === "string" && groupId && groupMembershipEnded(groupId)) continue;
     if (!resendOrder(order.target, order.receipt, now)) continue;
     const room = roomOfTarget(order.target);
     if (room) rooms.add(room);
   }
   for (const { roomId, file } of await loadAllPendingFiles()) {
     if (file.msgId !== msgId) continue;
+    if (file.groupId && groupMembershipEnded(file.groupId)) continue;
     if (await resendPendingFile(roomId, msgId, now)) rooms.add(roomId);
   }
   const list = [...rooms];
@@ -64,7 +71,8 @@ function askForFlush(rooms: string[]): void {
  * left alone. Returns the pair rooms that got something.
  */
 export function resendCircleGroup(groupId: string, now: number = Date.now()): string[] {
-  if (!groupId) return [];
+  // 2786e: taken out of the group (0.1.78) — nothing of mine goes into it again.
+  if (!groupId || groupMembershipEnded(groupId)) return [];
   const rooms = reopenEndedCircleEntries((g) => g === groupId, now);
   askForFlush(rooms);
   return rooms;
@@ -74,7 +82,7 @@ export function resendCircleGroup(groupId: string, now: number = Date.now()): st
 export function resendCircleObject(object: CircleObject, id: string, now: number = Date.now()): string[] {
   if (!id) return [];
   const sending = circleSending(object, id);
-  const rooms = reopenEndedCircleEntries((_g, key) => key === sending, now);
+  const rooms = reopenEndedCircleEntries((g, key) => key === sending && !(g && groupMembershipEnded(g)), now);
   askForFlush(rooms);
   return rooms;
 }
@@ -91,14 +99,22 @@ const TASK_LINE_KINDS = {
  * object's Sendungen whose trying ENDED, then the flush — the invitation, a
  * state or an un-invitation goes out again exactly as it was parked, to exactly
  * the members it did not reach. Returns the pair rooms that got something.
+ *
+ * 2786e: `members` is the object's member list NOW — an order whose target
+ * left or came back since is not reopened (`taskOrderFitsMembers`).
  */
-export function resendTaskSendings(object: "task" | "task-list", id: string, now: number = Date.now()): string[] {
+export function resendTaskSendings(
+  object: "task" | "task-list", id: string, members: readonly string[], now: number = Date.now(),
+): string[] {
   if (!id) return [];
   const spec = TASK_LINE_KINDS[object];
   const rooms = new Set<string>();
+  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
+  const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
   for (const order of loadOrdersOfFamily("task")) {
     const q = order.order as Record<string, unknown>;
     if (q?.[spec.key] !== id || !(spec.kinds as readonly unknown[]).includes(q.kind)) continue;
+    if (!taskOrderFitsMembers(object, q.kind, order.target, members, samePerson)) continue;
     if (!resendOrder(order.target, order.receipt, now)) continue;
     const room = roomOfTarget(order.target);
     if (room) rooms.add(room);

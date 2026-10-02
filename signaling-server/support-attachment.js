@@ -115,8 +115,11 @@ export function anhangPruefen(buf) {
   }
 }
 
+/** The most one upload may take; the server shortens it to what is left of the message's deadline (2786d). */
+export const ANHANG_UPLOAD_TIMEOUT_MS = 60_000;
+
 /** Uploads one checked file as an attachment of the issue. `fetchFn` injected for the smoke. */
-export async function anhangHochladen({ base, repo, token, issue, buf, mime, name, fetchFn = fetch }) {
+export async function anhangHochladen({ base, repo, token, issue, buf, mime, name, timeoutMs = ANHANG_UPLOAD_TIMEOUT_MS, fetchFn = fetch }) {
   const form = new FormData();
   form.append('attachment', new Blob([buf], { type: mime }), name);
   let res;
@@ -125,7 +128,7 @@ export async function anhangHochladen({ base, repo, token, issue, buf, mime, nam
       method: 'POST',
       headers: { Authorization: `token ${token}`, Accept: 'application/json' },
       body: form,
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { ok: false, error: 'support_unreachable' };

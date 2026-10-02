@@ -127,6 +127,7 @@ import {
 import { sendSymPairing, sendContactRequest, learnPairedSignalBundle } from "@/app/lib/contact-pairing";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import i18n from "@/i18n/i18n";
+import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 
 import {
   loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof,
@@ -2688,6 +2689,9 @@ export default function App() {
     const me = identity ?? loadIdentity();
     if (!me) return false;
     if (data.isGroup && isGroupId(data.roomId)) {
+      // 2786e: taken out of the circle (0.1.78) — nothing goes out, whatever
+      // the screen shows. The composer is gone there; this is the layer below.
+      if (groupMembershipEnded(data.roomId, me.deviceId)) return false;
       // 1188: Gruppen-Fanout über die jeweiligen 1:1-Pair-Rooms.
       const members = loadGroupMembers(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
@@ -2767,6 +2771,7 @@ export default function App() {
     const me = identity ?? loadIdentity();
     if (!me) return false;
     if (data.isGroup && isGroupId(data.roomId)) {
+      if (groupMembershipEnded(data.roomId, me.deviceId)) return false; // 2786e, as for text
       const members = loadGroupMembers(data.roomId);
       const recipients = buildGroupRecipients(me.deviceId, members);
       if (recipients.length === 0) return true;
@@ -3961,6 +3966,8 @@ export default function App() {
             isGroup={activeChatData.isGroup}
             roomId={activeChatData.roomId}
             onStartGroupCall={(type, onLateReason) => {
+              // 2786e: no call into a circle I was taken out of (0.1.78).
+              if (groupMembershipEnded(activeChatData.id)) return i18n.t("kreis.membershipEnded");
               const members = loadGroupMembers(activeChatData.id);
               // Der Grund geht zurück an den Chat — dort steht er unter dem
               // Kopf, in dem der Anruf-Knopf sitzt (`0 App Module.md` 0.1.56).

@@ -99,3 +99,35 @@ test('a done row is not dimmed', async ({ page }) => {
     });
   expect(opacities).toEqual([]);
 });
+
+/**
+ * 2786f — a long press or a right click on the counter is not one on the row:
+ * the row's menu (snooze, hold on pointerdown after 700 ms, or contextmenu)
+ * stays shut on the minus and on the number. The counter-check opens it from
+ * the title, so a menu that never opens cannot make this green.
+ */
+test('a long press on the minus or the number does not open the row menu', async ({ page }) => {
+  await mount(page, 3);
+  const menuItem = page.getByRole('menuitem').first();
+  // The handle is taken first: an open menu hides the rest of the page from
+  // role queries, and the finding must read as „the menu opened", not as a
+  // button that cannot be found.
+  const hold = async (name: string, role: 'button' | 'spinbutton') => {
+    const target = await page.getByRole(role, { name }).elementHandle();
+    await target!.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true, bubbles: true });
+    await page.waitForTimeout(900);
+    await target!.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true, bubbles: true });
+  };
+
+  await hold(MINUS, 'button');
+  await expect(menuItem, 'long press on the minus opened the row menu').toHaveCount(0);
+  await page.getByRole('button', { name: MINUS }).click({ button: 'right' });
+  await expect(menuItem, 'right click on the minus opened the row menu').toHaveCount(0);
+  await hold(NAME, 'spinbutton');
+  await expect(menuItem, 'long press on the number opened the row menu').toHaveCount(0);
+  await expect(page.getByRole('spinbutton', { name: NAME })).toHaveAttribute('aria-valuenow', '3');
+
+  const title = page.getByText('Ein Glas Wasser, jedes Mal wenn ich aufstehe');
+  await title.click({ button: 'right' });
+  await expect(menuItem, 'counter-check: the title opens the row menu').toBeVisible();
+});

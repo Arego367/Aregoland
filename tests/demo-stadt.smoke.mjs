@@ -8,7 +8,10 @@
  *    landet dort bei Aras Wilkat wie jeder unbekannte Wert. Auf dev.aregoland.*
  *    und am eigenen Dev-Server (`http:` auf Loopback) startet es als Jonas. Eine
  *    Tauri-Hülle läuft auch auf `localhost`, aber nicht über `http:` — sie
- *    gehört zur echten App und muss draußen bleiben.
+ *    gehört zur echten App und muss draußen bleiben. Gemessen an beiden Stellen,
+ *    die die Schranke fragen: `sichtAus(…, false)` gibt für `jonas` Aras, und
+ *    die Liste der Sichten, die `demo-stelle` dem einbettenden Fenster schickt,
+ *    nennt die Leute auf dev nur auf dev (2786f).
  * 2. NICHTS ECHTES. Rufnummern aus den Drama-Blöcken, E-Mail unter
  *    `example.com`, jede AL-ID im Vorrat des Servers (sonst bekäme sie
  *    irgendwann ein echter Mensch, und der stünde in einem Video).
@@ -35,6 +38,8 @@ import {
 import { MENSCHEN, SICHT_NEU } from '../src/demo/demo-menschen.ts';
 import { AL_ID_VORRAT_DEMO } from '../signaling-server/al-id-reserved-vorrat.js';
 import { GROUP_AREA_KEYS } from '../src/app/lib/group-areas.ts';
+import { sichtAus } from '../src/demo/demo-boot.ts';
+import { startDemoStelleMeldung, SICHTEN_TYP } from '../src/demo/demo-stelle.ts';
 
 let geprueft = 0;
 const ok = (wahr, satz) => { assert.ok(wahr, satz); geprueft++; };
@@ -50,6 +55,34 @@ for (const url of ['https://app.aregoland.eu/', 'https://app.aregoland.de/', 'ht
   'https://dev.aregoland.de.example.com/', 'https://xdev.aregoland.de/']) {
   ok(stadtFreigegeben(ort(url)) === false, `1 auf ${url} darf es die Leute auf dev NICHT geben`);
 }
+
+// Die beiden Stellen, die die Schranke fragen (2786f).
+const stadtId = STADT_MENSCHEN[0].id;
+ok(sichtAus(`?demo=${stadtId}`, false) === 'aras', `1 sichtAus: ?demo=${stadtId} landet auf der echten App bei Aras`);
+ok(sichtAus(`?demo=${stadtId.toUpperCase()}`, false) === 'aras', `1 sichtAus: auch groß geschrieben bei Aras`);
+ok(sichtAus(`?demo=${stadtId}`, true) === `stadt:${stadtId}`, `1 sichtAus: auf dev startet ?demo=${stadtId} als ${stadtId}`);
+// demo-stelle meldet die Sichten dem einbettenden Fenster — gemessen mit einem
+// nachgestellten Fenster, an der echten Funktion, auf dev und außerhalb.
+const sichtenAuf = (url) => {
+  const gesendet = [];
+  const u = new URL(url);
+  globalThis.location = { hostname: u.hostname, protocol: u.protocol };
+  globalThis.document = { referrer: 'https://aregoland.de/', documentElement: { getAttribute: () => null } };
+  globalThis.window = { parent: { postMessage: (m) => gesendet.push(m) } };
+  globalThis.MutationObserver = class { observe() {} };
+  try { startDemoStelleMeldung(); } finally {
+    delete globalThis.location; delete globalThis.document; delete globalThis.window; delete globalThis.MutationObserver;
+  }
+  const liste = gesendet.find((m) => m?.typ === SICHTEN_TYP);
+  assert.ok(liste, `auf ${url} ging keine Liste der Sichten hinaus`);
+  return liste.sichten.map((x) => x.id);
+};
+for (const url of ['https://app.aregoland.de/', 'tauri://localhost/']) {
+  const ids = sichtenAuf(url);
+  ok(!STADT_MENSCHEN.some((m) => ids.includes(m.id)), `1 demo-stelle: auf ${url} nennt die Liste keinen der Leute auf dev`);
+  ok(ids.includes(SICHT_NEU), `1 demo-stelle: auf ${url} steht die Wilkat-Liste weiter da`);
+}
+ok(STADT_MENSCHEN.every((m) => sichtenAuf('https://dev.aregoland.de/').includes(m.id)), '1 demo-stelle: auf dev nennt die Liste alle Leute auf dev');
 
 // ── 2. Nichts Echtes ─────────────────────────────────────────────────────────
 const wilkatNummern = new Set(MENSCHEN.flatMap((m) => [m.mobile, m.landline]).filter(Boolean));
