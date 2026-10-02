@@ -1448,13 +1448,13 @@
     "addAddress": "Adresse hinzufügen",
     "editAddress": "Adresse bearbeiten",
     "addressLabel": "Bezeichnung",
-    "addressLabelPlaceholder": "z.B. Zuhause, Arbeit...",
+    "addressLabelPlaceholder": "z. B. Zuhause, Arbeit …",
     "contact": "Kontakt",
     "addContact": "Kontakt hinzufügen",
     "editContact": "Kontakt bearbeiten",
     "contactType": "Typ",
     "contactLabel": "Bezeichnung",
-    "contactLabelPlaceholder": "z.B. Privat, Arbeit..."
+    "contactLabelPlaceholder": "z. B. Privat, Arbeit …"
   },
   "settings": {
     "title": "Einstellungen",
