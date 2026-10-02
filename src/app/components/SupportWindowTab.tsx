@@ -20,7 +20,7 @@
  * answers live on this device (support-tickets.ts); opening the window fetches
  * what is waiting. Still no draft is kept.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Info, Send } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
@@ -72,6 +72,11 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
   const [text, setText] = useState("");
   const [sent, setSent] = useState<SentMessage[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>(() => loadSupportTickets());
+  // 2729ax — the newest entry is what the person came for: the thread opens at
+  // its end and follows a new message or answer (the tester saw the newest card
+  // cut off below the first screen).
+  const verlauf = useRef<HTMLDivElement | null>(null);
+  const antworten = tickets.filter((x) => x.answer).length;
 
   useEffect(() => {
     const refresh = () => setTickets(loadSupportTickets());
@@ -79,6 +84,11 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
     void fetchSupportAnswers();
     return () => window.removeEventListener(SUPPORT_TICKETS_EVENT, refresh);
   }, []);
+
+  useEffect(() => {
+    const el = verlauf.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [tickets.length, antworten, sent.length]);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<SupportSendFailure | null>(null);
 
@@ -114,7 +124,7 @@ export default function SupportWindowTab({ onBack, onOpenProfile, onOpenQRCode, 
         onOpenHelp={onOpenHelp}
       />
 
-      <div className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-4`}>
+      <div ref={verlauf} className={`flex-1 overflow-y-auto ${SCREEN_EDGE} ${SCREEN_BODY_TOP} pb-4`}>
         <div className="max-w-lg mx-auto space-y-3" role="log" aria-label={t("help.supportWindow")}>
           <NoticeBox tone="info" icon={<Info size={14} />} className="me-10">
             {t("help.supportWindowIntro")}

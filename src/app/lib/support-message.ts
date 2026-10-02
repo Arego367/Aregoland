@@ -11,7 +11,7 @@
  * server binds the ticket to the AL-ID of the proven session — nothing in this
  * request names the person.
  *
- * WHAT TRAVELS: the text, the shell's version and system (`getEditionInfo`;
+ * WHAT TRAVELS: the text, the shell's version plus the bundle's commit and the system (`getEditionInfo`;
  * `web` where there is no shell) and the interface language. The session token
  * goes as a header — the server needs it to know an app with an identity
  * sends, and keys its brake on it; it writes none of it into the issue.
@@ -24,6 +24,9 @@
  */
 import { getSessionToken } from "@/app/auth/session-token";
 import { getEditionInfo } from "@/app/lib/edition-version";
+
+/** The bundle's commit (vite `define`) — the web app has no shell version (2729ax). */
+declare const __GIT_HASH__: string;
 
 const BASE = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_SIGNALING_HTTP_URL ?? "";
 
@@ -70,7 +73,9 @@ export async function sendSupportMessage(text: string, locale: string): Promise<
       headers: { "Content-Type": "application/json", "x-session-token": token },
       body: JSON.stringify({
         text,
-        version: edition?.version ?? "",
+        // The shell's version and the bundle's commit: „0.0.48+abc1234", on the
+        // web the commit alone — a ticket then names the build it came from.
+        version: [edition?.version, typeof __GIT_HASH__ === "string" ? __GIT_HASH__ : ""].filter(Boolean).join("+"),
         platform: edition?.system ?? (edition ? "" : "web"),
         locale,
       }),
