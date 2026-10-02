@@ -249,6 +249,11 @@ export default function RestoreChoiceDialog({ wayBack }: { wayBack?: WayBack } =
             // weil keines da wäre. Dann steht SOFORT der Grund des Hinweises da,
             // auch vor dem Ablauf der Frist (A22: derselbe Text).
             <NoticeBox tone="warning">{t(latchReason.desc)}</NoticeBox>
+          ) : isWayBack ? (
+            // 2779c: Auf dem Rückweg hat die Karte schon gesucht und „Gerade
+            // meldet sich kein Gerät" gesagt — kein „wird gesucht", kein Warnton.
+            // Die Region bleibt leer stehen, damit der Riegel-Fall angesagt wird.
+            null
           ) : graceOver ? (
             <NoticeBox tone="warning">{t("restore.noDevices")}</NoticeBox>
           ) : (

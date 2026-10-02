@@ -229,6 +229,37 @@ test.describe('Neuverbinden — was soll zurückkommen?', () => {
     await expect(page.getByText(SEARCHING)).toHaveCount(0);
   });
 
+  // 2779: Auf dem Rückweg hat die Karte schon gesagt, dass sich gerade kein
+  // Gerät meldet — der Dialog sucht nicht noch einmal und warnt nicht.
+  test('Rückweg ohne Geschwister: kein „wird gesucht", keine Warnung', async ({ page }) => {
+    await page.clock.install();
+    await mount(page, { language: 'de', withOffers: false, wayBackSiblings: 0 });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 250));
+    await expect(page.getByText(SEARCHING)).toHaveCount(0);
+    await expect(page.getByText(NO_DEVICES)).toHaveCount(0);
+    await page.clock.fastForward(GRACE_MS + 200);
+    await expect(page.getByText(SEARCHING)).toHaveCount(0);
+    await expect(page.getByText(NO_DEVICES)).toHaveCount(0);
+    // Die Ansage-Region bleibt stehen, nur leer.
+    await expect(page.locator('[role="dialog"] [aria-live]').first()).toBeEmpty();
+  });
+
+  test('Rückweg, Empfang bekannt ausgefallen: der Grund bleibt', async ({ page }) => {
+    const de = JSON.parse(readFileSync(new URL('../src/i18n/locales/de.json', import.meta.url), 'utf8'));
+    await page.route('**/src/app/components/BackgroundPiece.tsx*', () => { /* nie beantwortet */ });
+    await page.clock.install();
+    await page.goto('/');
+    await page.evaluate(async () => {
+      const latch = await import('/src/app/lib/listen-latch.ts');
+      latch.reportListenSetupFailure(new Error('probe: setup threw'));
+      const m = await import('/tests/restore-choice-dialog.mount.ts');
+      await m.mountRestoreChoice({ language: 'de', withOffers: false, wayBackSiblings: 0 });
+    });
+    await page.waitForSelector('[role="dialog"]');
+    await expect(page.getByText(de.listenLatch.desc, { exact: true })).toBeVisible();
+    await expect(page.getByText(SEARCHING)).toHaveCount(0);
+  });
+
   test('kein Weg vorbei: Esc lässt die Frage stehen', async ({ page }) => {
     await mount(page, { language: 'de', withOffers: true });
 

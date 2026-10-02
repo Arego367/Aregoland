@@ -20,6 +20,8 @@ export interface MountOptions {
   language: string;
   /** Angebote der Geschwister-Geräte einspielen (sonst: „niemand meldet sich"). */
   withOffers?: boolean;
+  /** 2779: als Rückweg aus Geräte & Sicherung öffnen, mit so vielen antwortenden Geschwistern. */
+  wayBackSiblings?: number;
 }
 
 export async function mountRestoreChoice(opts: MountOptions): Promise<void> {
@@ -67,7 +69,10 @@ export async function mountRestoreChoice(opts: MountOptions): Promise<void> {
   const host = document.createElement('div');
   host.id = HOST_ID;
   document.body.appendChild(host);
-  createRoot(host).render(React.createElement(RestoreChoiceDialog));
+  const props = opts.wayBackSiblings === undefined
+    ? {}
+    : { wayBack: { onClose: () => {}, siblingsOnline: opts.wayBackSiblings } };
+  createRoot(host).render(React.createElement(RestoreChoiceDialog, props));
   await new Promise(resolve => setTimeout(resolve, 80));
 }
 
