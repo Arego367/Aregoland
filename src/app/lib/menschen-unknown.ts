@@ -10,6 +10,7 @@
  * spielt keine Rolle, weil Anfragen via Verwalter-Inbox laufen.
  */
 
+import { clockStamp } from "@/app/lib/clock-format";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { savePersistedChat, loadPersistedChats } from "@/app/lib/chats";
 import { canSelfUnlockReachability } from "@/app/lib/child-lock";
@@ -200,7 +201,7 @@ export function migratePendingRequestsOnce(): void {
               avatarUrl: typeof req.avatar === "string" ? req.avatar : "",
               isGroup: false,
               lastMessage: typeof req.preview === "string" ? req.preview : "",
-              time: new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              time: clockStamp(ts),
               sortKey: ts,
               unreadCount: req.kind === "message" ? 1 : 0,
               roomId: "",

@@ -1,5 +1,6 @@
 /** Suche über alle Menschen-Daten — Personen, Gruppen, Räume, Nachrichten, Anrufe (Aufgabe 1021s). */
 
+import { formatClock, formatDate } from "@/app/lib/clock-format";
 import type { MenschenEntry } from "@/app/lib/menschen";
 import { loadPersistedChats, isPersistableRoom } from "@/app/lib/chats";
 import { loadCallLog, type CallLogEntry } from "@/app/lib/calls";
@@ -192,8 +193,8 @@ function callMatches(c: CallLogEntry, needle: string): boolean {
   if (normalize(c.contactName).includes(needle)) return true;
   // Datum / Uhrzeit (formatiert wie in der Liste)
   const d = new Date(c.timestamp);
-  const dateStr = d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const timeStr = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const dateStr = formatDate(d, { day: "2-digit", month: "2-digit", year: "numeric" });
+  const timeStr = formatClock(d);
   if (normalize(`${dateStr} ${timeStr}`).includes(needle)) return true;
   // Typ-Schlüsselwörter
   if (needle === "audio" && c.callType === "audio") return true;

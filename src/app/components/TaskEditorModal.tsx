@@ -16,6 +16,7 @@
  * zentrale Tokens.
  */
 
+import { appLocale } from "@/app/lib/clock-format";
 import { useState, useMemo, useId } from "react";
 import SelectField from "./SelectField";
 import { useDraft } from "@/app/hooks/use-draft";
@@ -484,7 +485,7 @@ export default function TaskEditorModal({
       const ev = calendarEvents?.find((e) => e.id === b.sourceEventId);
       if (!ev) return t("day.editorBlockerEventGone");
       const date = b.sourceEventDate ?? ev.date;
-      return `${ev.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString()}`;
+      return `${ev.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString(appLocale())}`;
     }
     const source = allTasks?.find((s) => s.id === b.sourceTaskId);
     if (!source) return t("day.editorBlockerEventGone");
@@ -1124,7 +1125,7 @@ export default function TaskEditorModal({
                 ...selectableEventChoices.map(({ event, date }) => ({
                   value: `event:${event.id}`,
                   group: t("day.editorBlockerGroupEvents"),
-                  label: `${event.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString()}`,
+                  label: `${event.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString(appLocale())}`,
                 })),
               ]}
             />

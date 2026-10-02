@@ -1,3 +1,4 @@
+import { appLocale, formatClock } from "@/app/lib/clock-format";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useRef, useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
 import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal";
@@ -10859,7 +10860,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               </div>
                               <div>
                                 <div className="text-sm font-medium">{(() => { const m = selectedSpace.members.find(mm => memberHasDevice(mm, post.authorId)); return m ? memberDisplayName(m) : memberDisplayName({ deviceId: post.authorId, displayName: post.authorName }); })()}</div>
-                                <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString()}</div>
+                                <div className="text-xs text-fg-muted">{t(`spaces.role_${post.authorRole}`)} · {new Date(post.createdAt).toLocaleDateString(appLocale())}</div>
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -10873,7 +10874,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           {post.badge === "event" && post.eventDate && (
                             <div className="mt-2 bg-icon-violet-soft border border-icon-violet/30 rounded-lg p-3 space-y-2">
                               <div className="flex items-center gap-4 text-sm">
-                                <span className="flex items-center gap-1.5 text-icon-violet"><Calendar size={14}  aria-hidden="true" /> {new Date(post.eventDate + "T00:00").toLocaleDateString()}{post.eventTime ? ` · ${post.eventTime}` : ""}</span>
+                                <span className="flex items-center gap-1.5 text-icon-violet"><Calendar size={14}  aria-hidden="true" /> {new Date(post.eventDate + "T00:00").toLocaleDateString(appLocale())}{post.eventTime ? ` · ${post.eventTime}` : ""}</span>
                                 {post.eventLocation && <span className="flex items-center gap-1.5 text-fg-muted"><Home size={14}  aria-hidden="true" /> {post.eventLocation}</span>}
                               </div>
                               {/* Zusage — Auswahl-Pillen (0.1.15). Die drei
@@ -11270,7 +11271,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     {preview}
                                   </span>
                                   <span className="block text-[10px] text-fg-muted mt-0.5">
-                                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                    {formatClock(new Date(msg.timestamp))}
                                   </span>
                                 </span>
                               </button>
@@ -11351,7 +11352,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 )}
                               </div>
                               <span className={`text-[10px] text-fg-muted mt-0.5 flex items-center gap-1 ${isMe ? "justify-end me-1" : "ms-1"}`}>
-                                <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                                <span>{formatClock(new Date(msg.timestamp))}</span>
                                 {isUnsignedMessage(msg) && (
                                   <span
                                     title={t('spaces.unsignedMessageHint')}
@@ -11934,7 +11935,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                       {ch.lastMessageTime && (
                         <span className="text-[10px] text-fg-muted shrink-0">
-                          {new Date(ch.lastMessageTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {formatClock(new Date(ch.lastMessageTime))}
                         </span>
                       )}
                       {ch.unreadCount > 0 ? (
@@ -12096,7 +12097,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
 
               const formatJoinDate = (iso: string) => {
                 const d = new Date(iso);
-                return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" });
+                return d.toLocaleDateString(appLocale(), { day: "2-digit", month: "2-digit", year: "numeric" });
               };
 
               const allCustomRoles = selectedSpace.customRoles ?? [];
@@ -16510,7 +16511,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return toDateStr(d); })();
                       if (dayPlanDate === today) return t('spaces.dayPlanToday');
                       if (dayPlanDate === tomorrow) return t('spaces.dayPlanTomorrow');
-                      return parseDate(dayPlanDate).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+                      return parseDate(dayPlanDate).toLocaleDateString(appLocale(), { weekday: 'short', day: 'numeric', month: 'short' });
                     })();
 
                     // Filter for child view: only lessons and breaks

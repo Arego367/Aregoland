@@ -23,6 +23,7 @@
  * Eiserne Regel: rein lokal + P2P. Der Chat-Eintrag liegt auf dem Gerät, der
  * Room-Beitritt ist Signaling (Vermitteln) — kein Server-Speicher, kein Index.
  */
+import { clockStamp } from "@/app/lib/clock-format";
 import { deriveRoomId } from "@/app/auth/share";
 import { loadPersistedChats, savePersistedChat, getContactStatus } from "@/app/lib/chats";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
@@ -48,7 +49,7 @@ export function ensureContactChat(
       avatarUrl: "",
       isGroup: false,
       lastMessage: "",
-      time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      time: clockStamp(now),
       sortKey: now.getTime(),
       unreadCount: 0,
       roomId,

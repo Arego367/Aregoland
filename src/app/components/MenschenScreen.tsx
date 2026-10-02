@@ -1,3 +1,4 @@
+import { formatClock, formatDate } from "@/app/lib/clock-format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import {
@@ -127,13 +128,13 @@ function formatRelativeTime(ts: number, t: (k: string, p?: Record<string, unknow
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   const isYesterday = date.toDateString() === yesterday.toDateString();
-  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = formatClock(date);
   if (isYesterday) return `${t("menschen.yesterday")}, ${time}`;
-  return date.toLocaleDateString([], { day: "2-digit", month: "2-digit", year: "2-digit" }) + `, ${time}`;
+  return formatDate(date, { day: "2-digit", month: "2-digit", year: "2-digit" }) + `, ${time}`;
 }
 
 function formatTimeOfDay(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatClock(ts);
 }
 
 function highlight(text: string, query: string): React.ReactNode {
@@ -984,7 +985,7 @@ function CallHitRow({ hit, query, t, onOpenCallContact }: {
       ? t("menschen.search.callOutgoing")
       : t("menschen.search.callIncoming");
   const dur = formatDuration(c.durationSeconds);
-  const dateStr = new Date(c.timestamp).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  const dateStr = formatDate(c.timestamp, { day: "2-digit", month: "2-digit", year: "2-digit" });
   const timeStr = formatTimeOfDay(c.timestamp);
   return (
     <li

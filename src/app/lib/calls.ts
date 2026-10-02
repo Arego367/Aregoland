@@ -1,5 +1,6 @@
 /** Anrufhistorie — lokaler Speicher, kein Server (siehe 33.1) */
 
+import { clockStamp } from "@/app/lib/clock-format";
 import { loadHistory, saveHistory, isPersistableRoom, type StoredMessage } from '@/app/lib/chats';
 import { writeLocal, localKey } from "@/app/lib/local-store";
 
@@ -80,7 +81,7 @@ export function buildCallChatMessage(p: {
     id: `call-${p.timestamp}-${rand}`,
     text: '',
     sender: p.direction === 'outgoing' ? 'me' : 'them',
-    timestamp: new Date(p.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    timestamp: clockStamp(p.timestamp),
     status: 'sent',
     type: 'call',
     callMediaType: p.callType,

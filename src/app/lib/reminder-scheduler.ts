@@ -14,6 +14,7 @@
  * leer (Erinnerungen feuerten nie).
  */
 
+import { formatClock } from "@/app/lib/clock-format";
 import type { CalendarEvent, EventReminder, EventReminderPreset, CalendarBirthday, BirthdayReminderPreset, TimeBlock, TimeBlockReminder, Task } from "@/app/types";
 import { resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { loadTimeBlocksRaw } from "@/app/lib/block-dnd";
@@ -269,7 +270,7 @@ export async function scheduleSlotReminder(
   await planReminder(await getSW(), {
     eventId: `slot:${slot.slotId}`,
     title: `Buchung: ${slot.title}`,
-    body: `Startet um ${new Date(slot.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} Uhr`,
+    body: `Startet um ${formatClock(slot.startTime)} Uhr`,
     fireAt,
   });
 }

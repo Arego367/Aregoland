@@ -1,3 +1,4 @@
+import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
@@ -3167,7 +3168,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <div key={entry.id} className="p-3 hover:bg-surface-2">
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs font-medium text-accent bg-accent-soft px-2 py-0.5 rounded">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
-                          <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
+                          <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString(appLocale())}</span>
                         </div>
                         {/* Der Klartext-Name liegt weiterhin AUSSCHLIESSLICH hier
                             (368g, Weg A) — der Server hat ihn nie gesehen und
@@ -4368,7 +4369,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                       <div key={entry.id} className="py-2">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium text-accent">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
-                          <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString('de-DE')}</span>
+                          <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString(appLocale())}</span>
                         </div>
                       </div>
                     ))}

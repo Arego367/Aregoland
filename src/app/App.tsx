@@ -1,3 +1,4 @@
+import { clockStamp } from "@/app/lib/clock-format";
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { GROUP_CREATED_BY_APPROVAL_EVENT } from "@/app/lib/group-create-request";
 import { MotionConfig } from "@/app/components/ui/motion";
@@ -1578,7 +1579,7 @@ export default function App() {
       savePersistedChat({
         id: chatData.id, name: chatData.name, avatarUrl: chatData.avatarUrl,
         isGroup: chatData.isGroup, lastMessage: '', roomId: chatData.roomId,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: clockStamp(),
         sortKey: Date.now(), unreadCount: 0,
       });
     }
@@ -1729,7 +1730,7 @@ export default function App() {
         savePersistedChat({
           id: req.deviceId, name: req.displayName, avatarUrl: '',
           isGroup: false, lastMessage: '', roomId: rid,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: clockStamp(),
           sortKey: Date.now(), unreadCount: 0,
         });
       }
@@ -3142,7 +3143,7 @@ export default function App() {
       id: msgId,
       text: trimmed,
       sender: 'me',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      timestamp: clockStamp(),
       status: 'sent',
       type: 'text',
     });
@@ -4159,7 +4160,7 @@ export default function App() {
                 savePersistedChat({
                   id: meta.id, name: meta.name, avatarUrl: meta.avatar ?? '',
                   isGroup: true, lastMessage: '', roomId: meta.id,
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: clockStamp(),
                   sortKey: Date.now(), unreadCount: 0,
                 });
                 openChat(meta.id, {
@@ -4194,7 +4195,7 @@ export default function App() {
                 savePersistedChat({
                   id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
                   isGroup: false, lastMessage: '', roomId: rid,
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: clockStamp(),
                   sortKey: Date.now(), unreadCount: 0,
                 });
                 openChat(member.deviceId, {
@@ -4402,7 +4403,7 @@ export default function App() {
                 savePersistedChat({
                   id: deviceId, name: displayName, avatarUrl: '',
                   isGroup: false, lastMessage: '', roomId: rid,
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: clockStamp(),
                   sortKey: Date.now(), unreadCount: 0,
                 });
                 openChat(deviceId, {

@@ -1,5 +1,6 @@
 /** Persistente Chat-Liste + Nachrichtenverlauf — localStorage, kein Server */
 
+import { clockStamp } from "@/app/lib/clock-format";
 import { idbGetFiles, idbPutFiles, idbAllRoomIdsWithFiles } from './pending-file-store';
 import { isMovedAwayGroupId } from '@/app/lib/group-move-log';
 import { groupRemovedByMe } from '@/app/lib/group-removal';
@@ -156,7 +157,7 @@ export function updateChatLastMessage(id: string, text: string): void {
   const updated: PersistedChat = {
     ...all[idx],
     lastMessage: text,
-    time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    time: clockStamp(now),
     sortKey: now.getTime(),
   };
   all.splice(idx, 1);
@@ -186,7 +187,7 @@ function rowForMirroredRoom(roomId: string): PersistedChat | null {
 
 /** Uhrzeit-Etikett einer Zeile. Ohne brauchbare Zeit lieber leer als 01:00. */
 function timeLabel(at: number): string {
-  return at > 0 ? new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  return at > 0 ? clockStamp(at) : "";
 }
 
 /**
@@ -256,7 +257,7 @@ export function applyMirroredChatPreview(roomId: string, text: string): void {
   const updated: PersistedChat = {
     ...all[idx],
     lastMessage: text,
-    time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    time: clockStamp(now),
     sortKey: now.getTime(),
   };
   all.splice(idx, 1);

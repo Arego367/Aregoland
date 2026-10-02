@@ -111,8 +111,12 @@ addPocketMoneyPending("room-1", { kind: "config", config: newer });
 const pend = loadPocketMoneyPending("room-1");
 check("Outbox hält je Kind nur die neueste Einstellung", pend.length === 1 && pend[0].config.amountCents === 400);
 
-// 6) Anzeige
-check("formatCents: 12,50 €", formatCents(1250).includes("12,50"));
+// 6) Anzeige — in der App-Sprache (0.1.84), nicht in der des Geräts (2820)
+const { default: i18n } = await import("../src/i18n/i18n.ts");
+await i18n.changeLanguage("de");
+check("formatCents de: 12,50 €", formatCents(1250).includes("12,50"));
+await i18n.changeLanguage("en");
+check("formatCents en: €12.50", formatCents(1250).includes("12.50"));
 
 // ── Teil 2: Ausgaben, Wünsche, Bargeld-Quittung ─────────────────────────────
 localStorage.setItem("aregoland_pocket_money_ledger", "[]");

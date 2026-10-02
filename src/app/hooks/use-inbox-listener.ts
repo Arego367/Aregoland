@@ -1,3 +1,4 @@
+import { clockStamp } from "@/app/lib/clock-format";
 import { listenEarly } from "@/app/lib/early-events";
 import { wireName } from "@/app/lib/shareable-name";
 import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
@@ -1175,7 +1176,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   savePersistedChat({
                     id: fc.deviceId, name: familyName, avatarUrl: '',
                     isGroup: false, lastMessage: '', roomId: rid,
-                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    time: clockStamp(),
                     sortKey: Date.now(), unreadCount: 0,
                   });
                 }
@@ -3633,7 +3634,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 savePersistedChat({
                   id: p.deviceId, name: displayName, avatarUrl: '',
                   isGroup: false, lastMessage: '', roomId: rid,
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: clockStamp(),
                   sortKey: Date.now(), unreadCount: 0,
                 });
               }
@@ -3870,7 +3871,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 savePersistedChat({
                   id: reverse.deviceId, name: reverseName, avatarUrl: '',
                   isGroup: false, lastMessage: '', roomId: rid,
-                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: clockStamp(),
                   sortKey: Date.now(), unreadCount: 0,
                 });
               }
@@ -3957,7 +3958,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             savePersistedChat({
               id: p.deviceId, name: pName, avatarUrl: '',
               isGroup: false, lastMessage: '', roomId: rid,
-              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              time: clockStamp(),
               sortKey: Date.now(), unreadCount: 0,
             });
           }

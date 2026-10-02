@@ -1,3 +1,4 @@
+import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
 import { useState, useRef, useEffect, useCallback, useMemo, useContext, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, Mic, Send, Smile, Check, Image as ImageIcon, Camera, FileText, X, Trash2, Reply, Pencil, Download, Play, Pause, Square, Search, FolderOpen, Ban, Plus, PhoneIncoming, PhoneOutgoing, PhoneMissed, Bell, BellOff, Copy, History, RotateCw, AlertCircle } from "lucide-react";
@@ -1051,7 +1052,7 @@ export default function ChatScreen({
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     const base64 = dataUrl.split(',')[1];
     const msgId = Date.now().toString();
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = clockStamp();
 
     const newMsg: Message = {
       id: msgId,
@@ -2111,7 +2112,7 @@ export default function ChatScreen({
         id: Date.now().toString(),
         text: inputText,
         sender: "me",
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: clockStamp(),
         status: "sent",
         type: "text",
         replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? "Du" : chatName } : undefined,
@@ -2182,7 +2183,7 @@ export default function ChatScreen({
     // der Platz auf der Platte.
     const isImage = file.type.startsWith('image/');
     const msgId = Date.now().toString();
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = clockStamp();
 
     const newMsg: Message = {
       id: msgId,
@@ -2239,7 +2240,7 @@ export default function ChatScreen({
           const dataUrl = reader.result as string;
           const base64 = dataUrl.split(',')[1];
           const msgId = Date.now().toString();
-          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const ts = clockStamp();
 
           const newMsg: Message = {
             id: msgId, text: 'Sprachnachricht', sender: 'me', timestamp: ts,
@@ -2531,7 +2532,7 @@ export default function ChatScreen({
                           {audio.map((m) => (
                             <div key={m.id} className="bg-surface border border-line rounded-xl p-3">
                               <AudioMessage msg={m} />
-                              <span className="text-[10px] text-fg-muted">{m.timestamp}</span>
+                              <span className="text-[10px] text-fg-muted">{formatClockStamp(m.timestamp)}</span>
                             </div>
                           ))}
                         </div>
@@ -2546,7 +2547,7 @@ export default function ChatScreen({
                               <FileText size={20} className="text-accent shrink-0" aria-hidden="true" />
                               <div className="flex-1 min-w-0">
                                 <p className="text-sm text-fg truncate">{m.fileName ?? t('chat.file.fallbackName')}</p>
-                                <p className="text-[10px] text-fg-muted">{m.timestamp}</p>
+                                <p className="text-[10px] text-fg-muted">{formatClockStamp(m.timestamp)}</p>
                               </div>
                               <Download size={16} className="text-fg-muted shrink-0" aria-hidden="true" />
                             </GalleryFile>
@@ -2726,7 +2727,7 @@ export default function ChatScreen({
                     </>
                   )}
                   <span aria-hidden="true">·</span>
-                  <span className="text-xs whitespace-nowrap">{msg.timestamp}</span>
+                  <span className="text-xs whitespace-nowrap">{formatClockStamp(msg.timestamp)}</span>
                 </div>
               </div>
             );
@@ -2779,7 +2780,7 @@ export default function ChatScreen({
                         {preview}
                       </span>
                       <span className="flex items-center gap-1 text-[10px] text-fg-muted mt-0.5">
-                        <span>{msg.timestamp}</span>
+                        <span>{formatClockStamp(msg.timestamp)}</span>
                         <SendingSign state={sendingStateOf(msg)} />
                       </span>
                     </span>
@@ -2909,7 +2910,7 @@ export default function ChatScreen({
                     <ImageBubble msg={msg} onPreview={setPreviewImage} />
                   )}
                   {isVoiceMessage(msg) && hasMedia(msg) && (
-                    <AudioMessage msg={msg} timestamp={msg.timestamp} sendingState={sendingStateOf(msg)} />
+                    <AudioMessage msg={msg} timestamp={formatClockStamp(msg.timestamp)} sendingState={sendingStateOf(msg)} />
                   )}
                   {msg.type === 'file' && !isVoiceMessage(msg) && hasMedia(msg) && (
                     <FileBubble msg={msg} />
@@ -2937,7 +2938,7 @@ export default function ChatScreen({
                     // reisst WCAG-AA. Die Kursive unterscheidet es genug.
                     <div className="flex items-center justify-end gap-1 mt-1 opacity-80">
                       {msg.isEdited && <span className="text-[10px] italic me-1">{t('chat.edited')}</span>}
-                      <span className="text-[10px]">{msg.timestamp}</span>
+                      <span className="text-[10px]">{formatClockStamp(msg.timestamp)}</span>
                       {/* 1834 (0.1.68): der Zustand der EIGENEN Sendung, direkt
                           hinter der Uhrzeit — nie „gelesen", nie ein Grund, und
                           wo das Gerät es nicht weiß, gar nichts. 454az hatte das

@@ -20,6 +20,7 @@
  *   - Kein Pending-/Replay-Queue im v1 (best-effort).
  */
 
+import { clockStamp, formatClockStamp } from "@/app/lib/clock-format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { MessageSquare, Send, ExternalLink, UsersRound } from "lucide-react";
@@ -133,7 +134,7 @@ export default function MiniChat({
         text: m.text,
         isMe: m.sender === "me",
         authorName: m.sender === "me" ? myName || t("day.miniChatYou") : peerName ?? "",
-        timeLabel: m.timestamp,
+        timeLabel: formatClockStamp(m.timestamp),
       }));
   }, [is1on1Mode, oneOnOneMessages, containerId, myName, peerName, t]);
 
@@ -166,7 +167,7 @@ export default function MiniChat({
       id: msgId,
       text,
       sender: "me",
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      timestamp: clockStamp(),
       status: "sent",
       type: "task_discussion_marker",
       relatedTaskId: containerId,

@@ -16,6 +16,7 @@
  * ({@link GROUP_CREATED_BY_APPROVAL_EVENT}).
  */
 
+import { clockStamp } from "@/app/lib/clock-format";
 import {
   createGroup,
   type GroupMember,
@@ -53,7 +54,7 @@ export async function createGroupWithCard(args: {
     isGroup: true,
     lastMessage: "",
     roomId: meta.id,
-    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    time: clockStamp(),
     sortKey: Date.now(),
     unreadCount: 0,
   });

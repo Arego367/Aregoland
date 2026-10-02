@@ -1,3 +1,4 @@
+import { clockStamp } from "@/app/lib/clock-format";
 import { wireName } from "@/app/lib/shareable-name";
 import { saveContact, loadContacts, removeContact } from "@/app/auth/contacts";
 import { showAppToast } from '@/app/lib/app-toast';
@@ -455,7 +456,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       savePersistedChat({
         id: contactId, name: displayName, avatarUrl: '',
         isGroup: false, lastMessage: '', roomId: rid,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        time: clockStamp(),
         sortKey: Date.now(), unreadCount: 0,
       });
     }

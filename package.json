@@ -97,6 +97,7 @@
     "test:pending-rooms": "tsx tests/pending-rooms.smoke.mjs",
     "test:content-send-fail-closed": "tsx tests/content-send-fail-closed.smoke.mjs",
     "test:text-format": "tsx tests/text-format.smoke.mjs",
+    "test:clock-format": "tsx tests/clock-format.smoke.mjs",
     "test:formatted-text": "tsx tests/formatted-text.smoke.mjs",
     "test:help-link": "tsx tests/help-link.smoke.mjs",
     "test:no-price-claims": "tsx tests/no-price-claims.smoke.mjs",

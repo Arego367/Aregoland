@@ -18,6 +18,7 @@
  * Termin-Klick öffnet den vollen Termin-Detail-Modal des CalendarScreen.
  */
 
+import { appLocale, clockStamp } from "@/app/lib/clock-format";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
@@ -700,7 +701,7 @@ export default function DayView({
         id: msgId,
         text: rejectText,
         sender: "me",
-        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        timestamp: clockStamp(),
         status: "sent",
         type: "task_discussion_marker",
         relatedTaskId: task.id,
@@ -3435,7 +3436,7 @@ function blockedHint(
       parts.push(
         t("day.blockedPartEvent", {
           title: ev.title,
-          date: new Date(`${date}T00:00:00`).toLocaleDateString(),
+          date: new Date(`${date}T00:00:00`).toLocaleDateString(appLocale()),
         }),
       );
       continue;

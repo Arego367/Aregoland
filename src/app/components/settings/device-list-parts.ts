@@ -11,6 +11,7 @@
  * `ActionRow` aus `0 App Module.md`.
  */
 
+import { appLocale } from "@/app/lib/clock-format";
 import { Laptop, Monitor, MonitorSmartphone, Smartphone, type LucideIcon } from "lucide-react";
 import type { DeviceKind } from "@/app/lib/device-profile";
 
@@ -53,6 +54,6 @@ export function formatDeviceLastSeen(
   try {
     return new Date(ms).toLocaleDateString(locale);
   } catch {
-    return new Date(ms).toLocaleDateString();
+    return new Date(ms).toLocaleDateString(appLocale());
   }
 }

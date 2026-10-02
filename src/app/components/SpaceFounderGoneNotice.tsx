@@ -41,6 +41,7 @@
  * Nutzer das nächste Mal hinsieht, der Zustand ist es nicht. Er geht von allein,
  * wenn das Haus fällt.
  */
+import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Hourglass } from "lucide-react";
@@ -63,7 +64,7 @@ function tagAusIso(iso: string | null): string | null {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
   try {
-    return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+    return d.toLocaleDateString(appLocale(), { day: "numeric", month: "long", year: "numeric" });
   } catch {
     return null;
   }

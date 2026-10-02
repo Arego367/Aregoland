@@ -14,6 +14,7 @@
  * Lesezeichen-Dateien — beides hat keine Versions-Mechanik im Aregoland-
  * Storage. Der Caller filtert diese Fälle vor dem Öffnen.
  */
+import { appLocale } from "@/app/lib/clock-format";
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from "@/i18n/react";
 import { AdaptiveSheet, DialogTitle, DialogClose } from '@/app/components/ui/AppDialog';
@@ -60,7 +61,7 @@ export interface FileVersionsSheetProps {
 function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '–';
-  return d.toLocaleString('de-DE', {
+  return d.toLocaleString(appLocale(), {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });

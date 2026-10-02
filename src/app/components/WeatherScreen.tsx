@@ -1,3 +1,4 @@
+import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from "@/i18n/react";
 import {
@@ -101,7 +102,7 @@ interface WeatherScreenProps {
 function formatHour(iso: string): string {
   try {
     const d = new Date(iso);
-    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' });
   } catch {
     return iso;
   }
@@ -116,9 +117,9 @@ function formatTideTime(iso: string): string {
       d.getFullYear() === now.getFullYear() &&
       d.getMonth() === now.getMonth() &&
       d.getDate() === now.getDate();
-    const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const time = d.toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' });
     if (sameDay) return time;
-    const day = d.toLocaleDateString('de-DE', { weekday: 'short' });
+    const day = d.toLocaleDateString(appLocale(), { weekday: 'short' });
     return `${day} ${time}`;
   } catch {
     return iso;
@@ -129,7 +130,7 @@ function formatClock(iso: string): string {
   if (!iso) return '—';
   try {
     const d = new Date(iso);
-    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' });
   } catch {
     return iso;
   }
@@ -138,7 +139,7 @@ function formatClock(iso: string): string {
 function formatWeekday(iso: string): string {
   try {
     const d = new Date(iso);
-    return d.toLocaleDateString('de-DE', { weekday: 'short' });
+    return d.toLocaleDateString(appLocale(), { weekday: 'short' });
   } catch {
     return iso;
   }
@@ -887,7 +888,7 @@ function renderCurrent({
           })()}
           <p className="text-[10px] text-fg-muted mt-3">
             {t('weather.lastUpdate', {
-              time: new Date(snapshot.fetchedAt).toLocaleTimeString('de-DE', {
+              time: new Date(snapshot.fetchedAt).toLocaleTimeString(appLocale(), {
                 hour: '2-digit',
                 minute: '2-digit',
               }),

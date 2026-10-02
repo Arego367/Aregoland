@@ -11,6 +11,7 @@
  *  4. peer_left → PC abreißen, WS offen lassen, auf nächsten Peer warten
  */
 
+import { clockStamp } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   generateEphemeralKeyPair,
@@ -5278,7 +5279,7 @@ export class P2PManager {
       await dropIncoming(key);
       return;
     }
-    const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const ts = clockStamp();
     const isAudio = entry.fileMime?.startsWith('audio/') || /^voice\./i.test(entry.fileName ?? '');
     const base = {
       text: isAudio ? 'Sprachnachricht' : (entry.fileName || 'Datei'),
@@ -5975,7 +5976,7 @@ export class P2PManager {
                 buf.received++;
                 if (buf.received === buf.totalChunks) {
                   const fileData = buf.chunks.join('');
-                  const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const ts = clockStamp();
                   const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
                   const handledGroupFile = this.groupMessageCb?.(buf.roomId, {
                     text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
@@ -6016,7 +6017,7 @@ export class P2PManager {
                 // Alle Chunks empfangen → zusammensetzen
                 if (buf.received === buf.totalChunks) {
                   const fileData = buf.chunks.join('');
-                  const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const ts = clockStamp();
                   const isAudio = buf.fileMime?.startsWith('audio/') || /^voice\./i.test(buf.fileName ?? '');
                   const handled = this.messageCb?.(buf.roomId, {
                     text: isAudio ? 'Sprachnachricht' : (buf.fileName ?? 'Datei'),
@@ -6040,7 +6041,7 @@ export class P2PManager {
           } catch { /* ignorieren */ }
         } else {
           // Reguläre Chat-Nachricht oder Datei
-          const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          const ts = clockStamp();
           try {
             const parsed = JSON.parse(text);
             // 507b: Sicherheitsnetz gegen geleakte Steuerpakete. Hat das Paket

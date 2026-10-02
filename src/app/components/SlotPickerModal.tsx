@@ -18,6 +18,7 @@
  * über die Verfügbarkeits-Sicht des Empfängers.
  */
 
+import { appLocale } from "@/app/lib/clock-format";
 import { useState, useMemo } from "react";
 import { useTranslation } from "@/i18n/react";
 import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
@@ -196,7 +197,7 @@ function evaluateSlot(
 function formatDateLabel(dateStr: string): string {
   try {
     const d = new Date(`${dateStr}T12:00:00`);
-    return d.toLocaleDateString(undefined, { weekday: "short", day: "2-digit", month: "2-digit" });
+    return d.toLocaleDateString(appLocale(), { weekday: "short", day: "2-digit", month: "2-digit" });
   } catch { return dateStr; }
 }
 

@@ -26,6 +26,7 @@
  * identifier (`evaluateGroupFounderBinding`).
  */
 
+import { clockStamp } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import {
   retireHeldGroupInvitation,
@@ -150,7 +151,7 @@ export async function applyHeldGroupInvitation(
     isGroup: true,
     lastMessage: "",
     roomId: inv.groupId,
-    time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    time: clockStamp(),
     sortKey: Date.now(),
     unreadCount: 0,
   });

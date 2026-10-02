@@ -22,6 +22,7 @@
  * dort als eine `SettingsSection` wie jede andere.
  */
 
+import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useState } from "react";
 import {
   Globe, FileText, Home, Star, MapPin, Newspaper, Calendar, Package,
@@ -795,7 +796,7 @@ function tageBis(iso: string): number | null {
 }
 
 function datum(iso: string): string {
-  try { return new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" }); }
+  try { return new Date(iso).toLocaleDateString(appLocale(), { day: "2-digit", month: "long", year: "numeric" }); }
   catch { return iso.slice(0, 10); }
 }
 
@@ -819,9 +820,9 @@ function standText(def: BausteinDef, payload?: SiteBlockPayload): string {
   // wiedererkennt. Eine reine Zeichenzahl sagt ihm nicht, WAS dort steht.
   const kopf = String(inhalt.heading ?? "").trim();
   const text = String(inhalt.text ?? "");
-  if (kopf && text.trim()) return `${einzeilig(kopf)} · ${text.length.toLocaleString("de-DE")} Zeichen`;
+  if (kopf && text.trim()) return `${einzeilig(kopf)} · ${text.length.toLocaleString(appLocale())} Zeichen`;
   if (kopf) return einzeilig(kopf);
-  if (text.trim()) return `${text.length.toLocaleString("de-DE")} Zeichen`;
+  if (text.trim()) return `${text.length.toLocaleString(appLocale())} Zeichen`;
 
   // Alles Übrige — Kontakt zum Beispiel hat gar kein `text`-Feld und stand bis
   // 1435 auch mit voller Anschrift auf „Noch nichts eingetragen". Hier zählt,

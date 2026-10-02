@@ -34,6 +34,7 @@
  * (Rollen-Matrix in `applyPocketMoneyEntryFromPeer`: Gutschriften NIE als
  * Buchung über P2P — die rechnet jede Seite aus der Einstellung).
  */
+import { appLocale } from "@/app/lib/clock-format";
 import { registerSyncPot, syncUpsert, definePot } from "@/app/lib/sync-engine";
 import { childAliasSet } from "@/app/lib/child-device-aliases";
 import { readLocal, readLocalList, placeLocal, placeLocalList, localKey, localKeyFamily, type LocalPlacement } from "@/app/lib/local-store";
@@ -1158,7 +1159,7 @@ export function pocketMoneyBalanceCents(childId: string, today = new Date().toIS
 
 /** Anzeige-Format „12,50 €" — Standard-Formatierung statt Eigenbau. */
 export function formatCents(cents: number): string {
-  return new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(cents / 100);
+  return new Intl.NumberFormat(appLocale(), { style: "currency", currency: "EUR" }).format(cents / 100);
 }
 
 // ── Pending-Outbox (Kind/Mit-Verwalter offline) ──────────────────────────────

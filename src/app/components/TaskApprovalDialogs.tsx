@@ -13,6 +13,7 @@
  * Container über AppDialog/BottomSheet — gleiche Hülle wie der Aufgaben-Editor.
  */
 
+import { formatDateTime } from "@/app/lib/clock-format";
 import { useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { Camera, Check, Clock, X } from "lucide-react";
@@ -175,7 +176,7 @@ export function TaskApprovalDecideDialog({
 
   const report = member.pendingApproval;
   const reportedLabel = report
-    ? new Date(report.reportedAt).toLocaleString([], {
+    ? formatDateTime(report.reportedAt, {
         day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
       })
     : "";

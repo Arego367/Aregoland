@@ -1,3 +1,4 @@
+import { appLocale } from "@/app/lib/clock-format";
 import { useState, useEffect, useCallback } from "react";
 import {
   WifiOff,
@@ -671,13 +672,13 @@ export default function SecuritySettingsTab({
                   tone="accent"
                   icon={<ShieldCheck size={18} aria-hidden="true" />}
                   title={t('settings.linkSafetyReadyTitle', {
-                    count: listStatus.entryCount.toLocaleString(),
+                    count: listStatus.entryCount.toLocaleString(appLocale()),
                   })}
                   description={t('settings.linkSafetyReadyDesc', {
                     stored: formatBytes(listStatus.storedBytes),
                     transfer: formatBytes(listStatus.transferBytes),
                     date: listStatus.fetchedAt
-                      ? new Date(listStatus.fetchedAt).toLocaleDateString()
+                      ? new Date(listStatus.fetchedAt).toLocaleDateString(appLocale())
                       : '—',
                   })}
                 />

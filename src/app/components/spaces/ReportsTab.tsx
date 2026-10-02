@@ -2,6 +2,7 @@
 // Aufgabe 1171b: Rollenspezifische Meldungs-Inbox. Setzen/Aufheben von
 // Soft-Blocks bzw. Permanent-Bans übernehmen die Handler im Parent (SpacesScreen).
 
+import { appLocale } from "@/app/lib/clock-format";
 import { AlertTriangle, MessageCircle, User, Ban, Lock, Unlock, Check } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { memberHasDevice } from "@/app/lib/spaces-domain";
@@ -68,7 +69,7 @@ export default function ReportsTab({
   const findMember = (aid: string | undefined) => aid ? selectedSpace.members.find(m => memberHasDevice(m, aid)) : undefined;
   const formatTs = (iso: string) => {
     const d = new Date(iso);
-    return d.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString(appLocale(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   };
 
   const renderRow = (r: SpaceReport) => {

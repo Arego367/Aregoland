@@ -1,3 +1,4 @@
+import { clockStamp } from "@/app/lib/clock-format";
 import { listenEarly } from "@/app/lib/early-events";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useEffect, type MutableRefObject } from "react";
@@ -3138,7 +3139,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           isGroup: true,
           lastMessage: msg.text,
           roomId: groupRoomId,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: clockStamp(),
           sortKey: Date.now(),
           unreadCount: 0,
         });
@@ -3654,7 +3655,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           isGroup: true,
           lastMessage: '',
           roomId: evt.groupId,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          time: clockStamp(),
           sortKey: Date.now(),
           unreadCount: 0,
         });
@@ -4278,7 +4279,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               savePersistedChat({
                 id: info.deviceId, name: info.displayName, avatarUrl: '',
                 isGroup: false, lastMessage: '', roomId: matchingRoom,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                time: clockStamp(),
                 sortKey: Date.now(), unreadCount: 0,
               });
               setChatListVersion((v) => v + 1);
@@ -4302,7 +4303,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           savePersistedChat({
             id: info.deviceId, name: info.displayName, avatarUrl: '',
             isGroup: false, lastMessage: '', roomId: matchingRoom,
-            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            time: clockStamp(),
             sortKey: Date.now(), unreadCount: 0,
           });
         }

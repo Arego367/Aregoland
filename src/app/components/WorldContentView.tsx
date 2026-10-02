@@ -1,3 +1,4 @@
+import { appLocale } from "@/app/lib/clock-format";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "@/i18n/react";
 import { BookmarkPlus, Eye, EyeOff, Plus, Check, ChevronDown } from "lucide-react";
@@ -690,7 +691,7 @@ function formatRelativeTime(iso: string, t: (key: string, opts?: Record<string, 
   if (hours < 24) return t("world.hoursAgo", { count: hours });
   const days = Math.round(hours / 24);
   if (days < 30) return t("world.daysAgo", { count: days });
-  return new Date(iso).toLocaleDateString("de-DE");
+  return new Date(iso).toLocaleDateString(appLocale());
 }
 
 function broadcasterLabel(id: string): string {

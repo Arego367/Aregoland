@@ -1,3 +1,4 @@
+import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "@/i18n/react";
@@ -2186,7 +2187,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 <div className="min-w-0">
                   <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
                   <p className="text-xs text-fg-muted">
-                    {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
+                    {new Intl.DateTimeFormat(appLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
                   </p>
                 </div>
               </div>
@@ -2217,7 +2218,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               <div className="min-w-0">
                 <DialogTitle className="text-base font-bold text-fg truncate">{momentAuthorLabel(live.authorDeviceId, live.authorName)}</DialogTitle>
                 <p className="text-xs text-fg-muted">
-                  {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
+                  {new Intl.DateTimeFormat(appLocale(), { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
                 </p>
                 {/* 2754 (0.1.68): the moment's own place for its state — under
                     author and time, at my own moment only. Sign and word,
@@ -2657,7 +2658,7 @@ function PocketMoneySection({
                 <div key={r.entry.id} className="py-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className={`truncate ${r.amountCents === 0 && r.correction ? "text-fg-muted line-through" : "text-fg-muted"}`}>
-                      {new Date(r.entry.date + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}
+                      {new Date(r.entry.date + "T00:00:00").toLocaleDateString(appLocale(), { day: "2-digit", month: "2-digit" })}
                       {" · "}
                       {pocketRowLabel(t, r)}
                     </span>
@@ -2973,7 +2974,7 @@ function PocketMoneyLedgerSheet({
                 <div key={r.entry.id} className="py-2">
                   <div className="flex items-center justify-between gap-2 text-sm">
                     <span className={`truncate ${r.amountCents === 0 && r.correction ? "text-fg-muted line-through" : "text-fg-muted"}`}>
-                      {new Date(r.entry.date + "T00:00:00").toLocaleDateString("de-DE")}
+                      {new Date(r.entry.date + "T00:00:00").toLocaleDateString(appLocale())}
                       {" · "}
                       {pocketRowLabel(t, r)}
                     </span>
@@ -2987,7 +2988,7 @@ function PocketMoneyLedgerSheet({
                           size="sm"
                           onClick={() => onCorrect(r)}
                           aria-label={t("kreis.pocketCorrectAria", {
-                            date: new Date(r.entry.date + "T00:00:00").toLocaleDateString("de-DE"),
+                            date: new Date(r.entry.date + "T00:00:00").toLocaleDateString(appLocale()),
                             amount: formatCents(r.amountCents),
                           })}
                         >
@@ -3058,7 +3059,7 @@ function PocketCorrectionSheet({
           <DialogTitle className="text-lg font-bold text-fg">{t("kreis.pocketCorrectTitle")}</DialogTitle>
           <NoticeBox tone="info">
             {t("kreis.pocketCorrectOriginal", {
-              date: new Date(target.row.entry.date + "T00:00:00").toLocaleDateString("de-DE"),
+              date: new Date(target.row.entry.date + "T00:00:00").toLocaleDateString(appLocale()),
               amount: formatCents(target.row.entry.amountCents),
             })}
           </NoticeBox>
@@ -3625,7 +3626,7 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce, readOnly }: {
       <CircleObjectLine object="poll" id={poll.id} className="mt-0.5" />
       {poll.deadline && (
         <p className="mt-0.5 text-[11px] text-fg-muted">
-          {closed ? t("kreis.pollClosedNote") : t("kreis.pollDeadlineNote", { date: new Date(poll.deadline).toLocaleDateString() })}
+          {closed ? t("kreis.pollClosedNote") : t("kreis.pollDeadlineNote", { date: new Date(poll.deadline).toLocaleDateString(appLocale()) })}
         </p>
       )}
       <div className="mt-2 space-y-1.5">
@@ -4364,7 +4365,7 @@ function BudgetLedgerSheet({ target, myDeviceId, onClose }: {
               {ledger.map((e) => (
                 <div key={e.id} className="flex items-center justify-between gap-2 py-2 text-sm">
                   <span className="text-fg-muted truncate">
-                    {new Date(e.date + "T00:00:00").toLocaleDateString("de-DE")}
+                    {new Date(e.date + "T00:00:00").toLocaleDateString(appLocale())}
                     {" · "}
                     {e.kind === "credit" ? t("kreis.budgetCredit") : e.note ?? t("kreis.budgetExpense")}
                   </span>
