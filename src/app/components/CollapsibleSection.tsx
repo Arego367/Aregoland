@@ -109,14 +109,27 @@ const HEADER_LAYOUT: Record<SectionVariant, string> = {
  * Was nur ein KNOPF traegt: Hover-Faerbung und Fokus-Ring. Eine Zeile ohne
  * etwas zum Aufklappen bekommt das nicht — sie ist nichts zum Druecken.
  */
-const HEADER_INTERACTIVE =
-  "hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors";
+const HEADER_FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+const HEADER_INTERACTIVE = `hover:bg-surface-2 ${HEADER_FOCUS} transition-colors`;
 
 const HEADER: Record<SectionVariant, string> = {
   slim: `${HEADER_LAYOUT.slim} ${HEADER_INTERACTIVE}`,
-  card: `${HEADER_LAYOUT.card} ${HEADER_INTERACTIVE}`,
+  // `card`: die Faerbung sitzt an der REIHE, nicht am Knopf (0.1.5
+  // „Open-header band") — sonst endet das Band vor dem `pe-2` der Reihe und
+  // neben dem Pfeil bleibt ein weisser Streifen (2837).
+  card: `${HEADER_LAYOUT.card} ${HEADER_FOCUS}`,
   inline: `${HEADER_LAYOUT.inline} ${HEADER_INTERACTIVE}`,
 };
+
+/**
+ * Das Kopf-Band der offenen `card` (0.1.5 „Open-header band"): von Kartenrand
+ * zu Kartenrand, ueber `headerStart`, Knopf, `headerEnd` und den Endabstand
+ * der Reihe. Hover faerbt dieselbe Flaeche, aber nur ueber dem Aufklapp-Knopf
+ * selbst — nicht ueber einem Rand-Knopf, der etwas anderes tut.
+ */
+function cardRowState(isOpen: boolean): string {
+  return `transition-colors ${isOpen ? "bg-surface-2" : "has-[>button:hover]:bg-surface-2"}`;
+}
 
 /**
  * Das geteilte Zeilen-Stueck von `CollapsibleSection` UND `SectionRow` (0.1.36).
@@ -137,9 +150,12 @@ function SectionRowShell({
   headerEnd,
   middle,
   below,
+  rowState,
 }: {
   variant: SectionVariant;
   className?: string;
+  /** Zustands-Faerbung der Kopf-Reihe (nur der Aufklapper, `card`). */
+  rowState?: string;
   headerStart?: ReactNode;
   headerEnd?: ReactNode;
   middle: ReactNode;
@@ -149,7 +165,7 @@ function SectionRowShell({
     <div className={className ?? CONTAINER[variant]}>
       {/* Tastatur-Reihenfolge = Lese-Reihenfolge (0.1.36): headerStart, Mitte,
           headerEnd. Das ergibt sich aus der DOM-Reihenfolge — kein tabIndex. */}
-      <div className={HEADER_ROW[variant]}>
+      <div className={rowState ? `${HEADER_ROW[variant]} ${rowState}` : HEADER_ROW[variant]}>
         {headerStart && <div className="shrink-0 ps-2">{headerStart}</div>}
         {middle}
         {headerEnd && <div className="shrink-0">{headerEnd}</div>}
@@ -250,6 +266,7 @@ export default function CollapsibleSection({
       className={className}
       headerStart={headerStart}
       headerEnd={headerEnd}
+      rowState={variant === "card" ? cardRowState(isOpen) : undefined}
       middle={
         <button
           type="button"

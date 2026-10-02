@@ -91,6 +91,9 @@ function Harness() {
 export async function mountCollapsibleHeader(): Promise<void> {
   fired.length = 0;
   await i18n.changeLanguage('de');
+  // Der Band-Test misst Farben und Breiten — erst mit dem App-Stil rendern.
+  await import('@/styles/index.css');
+  await document.fonts.ready;
 
   // Die echte App aus dem Weg räumen — sonst liegt sie darunter, schiebt den
   // Host aus dem Bild und fängt Klicks ab. Ausblenden statt entfernen, damit

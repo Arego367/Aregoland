@@ -128,4 +128,44 @@ test.describe('Aufklapp-Bereich: Kopfzeilen-Ränder (0.1.36)', () => {
       .getByRole('button');
     expect(await plainHeaderButtons.count()).toBe(1);
   });
+
+  test('offene Karte: das Kopf-Band läuft von Rand zu Rand (0.1.5, 2837)', async ({ page }) => {
+    await mount(page);
+    const host = page.locator(HOST);
+    const toggle = host.getByRole('button', { name: 'Eintrag auf- und zuklappen' });
+
+    // Misst Reihe (Eltern des Knopfs), Karte (deren Eltern) und Knopf.
+    const read = () =>
+      toggle.evaluate((btn) => {
+        const row = btn.parentElement!;
+        const card = row.parentElement!;
+        const r = row.getBoundingClientRect();
+        const c = card.getBoundingClientRect();
+        return {
+          rowBg: getComputedStyle(row).backgroundColor,
+          cardBg: getComputedStyle(card).backgroundColor,
+          btnBg: getComputedStyle(btn).backgroundColor,
+          rowLeft: r.left,
+          rowRight: r.right,
+          cardInnerLeft: c.left + parseFloat(getComputedStyle(card).borderLeftWidth),
+          cardInnerRight: c.right - parseFloat(getComputedStyle(card).borderRightWidth),
+        };
+      });
+
+    // Zu: kein Band — die Reihe trägt die Kartenfläche.
+    await page.mouse.move(0, 0);
+    const closed = await read();
+    expect(closed.rowBg).toBe('rgba(0, 0, 0, 0)');
+
+    // Auf: die REIHE ist gefärbt, nicht der Knopf, und sie füllt die Karte
+    // bis an beide Innenkanten — kein weisser Streifen neben dem Pfeil.
+    await toggle.click();
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await read()).rowBg).not.toBe('rgba(0, 0, 0, 0)');
+    const open = await read();
+    expect(open.rowBg).not.toBe(open.cardBg);
+    expect(open.btnBg).toBe('rgba(0, 0, 0, 0)');
+    expect(Math.abs(open.rowLeft - open.cardInnerLeft)).toBeLessThan(0.5);
+    expect(Math.abs(open.rowRight - open.cardInnerRight)).toBeLessThan(0.5);
+  });
 });
