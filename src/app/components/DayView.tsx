@@ -23,6 +23,7 @@ import { useTranslation } from "@/i18n/react";
 import { AnimatePresence, motion } from "@/app/components/ui/motion";
 import {
   Plus,
+  Minus,
   Check,
   Clock,
   Cake,
@@ -2997,9 +2998,12 @@ function ItemRow({
     <div className={`relative ${nested ? "ps-6" : ""}`}>
       <AppContextMenu actions={snoozeActions(day, t, (until) => onSnooze(item.id, until))}>
       <div
-        className={`flex items-start gap-2 px-2 py-1.5 rounded-xl ${
-          isDone ? "opacity-70" : ""
-        } ${nested ? "" : "hover:bg-surface-2"}`}
+        /* 0.1.83: `gap-1` and no negative side margin on any control in the
+           row — three 44-px targets side by side leave no gap to pull a
+           transparent extension out of. No `opacity-70` on a done row either:
+           every control in it stays live, and done-ness is said by the ticked
+           box, `line-through` and `text-fg-muted` (0.1.2). */
+        className={`flex items-start gap-1 px-2 py-1.5 rounded-xl ${nested ? "" : "hover:bg-surface-2"}`}
       >
         {nested && (
           <CornerDownRight size={12} className="mt-1.5 text-fg-muted shrink-0" aria-hidden="true" />
@@ -3026,15 +3030,14 @@ function ItemRow({
              selbst nur 16 × 16 und riss damit das EAA-Ziel (R5) um fast das
              Dreifache. Dieselbe Form wie beim Loesch-Abzeichen am Profilbild
              (0.1.7): der Knopf traegt die Trefferflaeche, der innere Kasten die
-             Optik. Die negativen Seiten-Kanten (`-ms-3.5 -me-3.5` = je 14 px)
-             heben die zusaetzliche BREITE wieder auf, damit die Zeile so dicht
-             bleibt wie bisher — senkrecht braucht es nichts, weil die
-             Titel-Zeile daneben jetzt ohnehin 44 px hoch ist.
-             Gefunden vom Ansichts-Modus des UI-Standard-Pruefers. */
+             Optik. Gefunden vom Ansichts-Modus des UI-Standard-Pruefers.
+             0.1.83: the former `-ms-3.5 -me-3.5` pulled the extra width back
+             out of the row's 8-px gap and handed 7 px of this box to the title
+             button (2151j) — the button now owns its full 44 px of layout. */
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); onToggle(item.id); }}
-            className="w-11 h-11 -ms-3.5 -me-3.5 shrink-0 flex items-center justify-center"
+            className="w-11 h-11 shrink-0 flex items-center justify-center"
             aria-label={
               ownPendingApproval
                 ? t("day.approvalWithdraw")
@@ -3236,9 +3239,14 @@ function TimeBlockPill({
 }
 
 /**
- * Multi-Tap-Counter-Pille (1155c) — Tap = +1, Long-Press = -1 (Counter-Korrektur).
- * Wird neben der Checkbox gerendert, wenn `completedDates[day] > 0` (1161d: ab
- * Zähler 1, weil das Häkchen togglet und das Hochzählen über die Pille läuft).
+ * Multi-tap counter (0.1.83) — two targets side by side: the number is one
+ * more, the named minus beside it one less. Each half owns 44 × 44 px (the
+ * floor in px, so it does not shrink with the density levers); the face
+ * inside stays the 16-px capsule, as wide as its target, centred in its
+ * height. 4 px of ground between the halves keep both focus rings whole.
+ * Keyboard: arrow up / down on the number (spinbutton convention), the minus
+ * is a real button. The long press on the number stays as a shortcut only.
+ * Rendered beside the tick box when `completedDates[day] > 0` (1161d).
  */
 function MultiTapCounter({
   count,
@@ -3274,26 +3282,60 @@ function MultiTapCounter({
     }
     onIncrement();
   };
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      e.stopPropagation();
+      onIncrement();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      e.stopPropagation();
+      onDecrement();
+    }
+  };
 
-  // Beim Überfahren wird nur die Fläche kräftiger, nicht voll gefüllt — dieselbe
-  // Stufe wie die weiche Knopf-Variante (0.1.7). `hover:bg-accent` stand hier
-  // voll gedeckt unter `text-accent`: die Zahl verschwand beim Überfahren.
+  // Target = the 44-px button, picture = the face inside it. The face carries
+  // the edge standard (`border-line-strong`, rest → hover → pressed) and the
+  // focus ring, so what is seen is what is tapped.
+  const target =
+    "group min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center focus-visible:outline-none";
+  const face =
+    "flex items-center justify-center w-full h-4 px-1.5 rounded-full text-[10px] font-bold bg-accent-soft border border-line-strong text-accent group-hover:border-fg-muted group-active:border-fg group-focus-visible:ring-2 group-focus-visible:ring-accent";
+
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      onMouseDown={(e) => { e.stopPropagation(); start(); }}
-      onMouseUp={cancel}
-      onMouseLeave={cancel}
-      onTouchStart={(e) => { e.stopPropagation(); start(); }}
-      onTouchEnd={cancel}
-      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
-      className="mt-0.5 inline-flex items-center justify-center h-4 px-1.5 rounded-full text-[10px] font-bold bg-accent-soft border border-accent/30 text-accent shrink-0 hover:bg-accent/25"
-      aria-label={t("day.multiTapIncrement")}
-      title={`${t("day.multiTapIncrement")} · ${t("day.multiTapDecrement")}`}
-    >
-      {t("day.multiTapCount", { count })}
-    </button>
+    <span className="inline-flex gap-1 shrink-0">
+      <button
+        type="button"
+        role="spinbutton"
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
+        onMouseDown={(e) => { e.stopPropagation(); start(); }}
+        onMouseUp={cancel}
+        onMouseLeave={cancel}
+        onTouchStart={(e) => { e.stopPropagation(); start(); }}
+        onTouchEnd={cancel}
+        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+        className={target}
+        aria-label={t("day.multiTapCountName")}
+        aria-valuenow={count}
+        aria-valuemin={0}
+        aria-valuetext={t("day.multiTapCount", { count })}
+      >
+        <span className={face} aria-hidden="true">
+          {t("day.multiTapCount", { count })}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); onDecrement(); }}
+        className={target}
+        aria-label={t("day.multiTapDecrement")}
+      >
+        <span className={face} aria-hidden="true">
+          <Minus size={10} strokeWidth={3} />
+        </span>
+      </button>
+    </span>
   );
 }
 

@@ -6711,7 +6711,7 @@
     "blockedHintGeneric": "Wartet auf Quelle",
     "newForYou": "Neu für dich",
     "multiTapCount": "{{count}}x",
-    "multiTapIncrement": "Eins mehr",
+    "multiTapCountName": "Wie oft heute erledigt",
     "multiTapDecrement": "Eins weniger",
     "miniChatHeader": "{{count}} Nachrichten",
     "miniChatHeader_one": "{{count}} Nachricht",

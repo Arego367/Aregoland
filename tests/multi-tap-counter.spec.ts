@@ -1,0 +1,101 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * The multi-tap counter's way back (0 App Module.md 0.1.83) — on the real
+ * rendered day view, not on its classes.
+ *
+ * What is held down here, each because it once failed in exactly this row:
+ *  - both halves own 44 × 44 px, the number no less than the minus (the pill
+ *    used to be one target of 27,42 × 16 px, 2151k);
+ *  - every point inside each target's own box hits that target and not a
+ *    neighbour painted over it (the tick box lost 7 px to the title, 2151j);
+ *  - the way back is reachable without a gesture: a named button, and arrow
+ *    down on the number (no keyboard path existed, 2146a);
+ *  - the done row is not dimmed (`opacity-70` read every contrast through 30 %).
+ */
+
+test.use({ viewport: { width: 390, height: 800 } });
+
+const DAY = new Date().toISOString().slice(0, 10);
+const NAME = 'Wie oft heute erledigt';
+const MINUS = 'Eins weniger';
+
+async function mount(page: Page, count: number, dark = false): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(
+    async ({ d, c, k }) => {
+      const m = await import('/tests/multi-tap-counter.mount.ts');
+      await m.mountCounter(d, c, k);
+    },
+    { d: DAY, c: count, k: dark },
+  );
+  await page.getByRole('spinbutton', { name: NAME }).waitFor();
+}
+
+test('both halves are 44 × 44 and own every point of their box', async ({ page }) => {
+  await mount(page, 3);
+  const row = page.getByRole('spinbutton', { name: NAME }).locator('xpath=../..');
+  const targets = row.locator(':scope > button, :scope > span > button');
+  const n = await targets.count();
+  expect(n, 'tick box, number, minus, title').toBe(4);
+  const report = await targets.evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const misses: string[] = [];
+      for (const fx of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+        for (const fy of [0.02, 0.5, 0.98]) {
+          const x = r.left + r.width * fx;
+          const y = r.top + r.height * fy;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !el.contains(hit)) misses.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+        }
+      }
+      return { name: el.getAttribute('aria-label'), w: r.width, h: r.height, misses };
+    }),
+  );
+  for (const t of report.slice(0, 3)) {
+    expect(t.w, `${t.name} width`).toBeGreaterThanOrEqual(43.5);
+    expect(t.h, `${t.name} height`).toBeGreaterThanOrEqual(43.5);
+  }
+  for (const t of report) expect(t.misses, `${t.name} loses points to a neighbour`).toEqual([]);
+});
+
+test('the way back: the named minus, and arrow down on the number', async ({ page }) => {
+  await mount(page, 3);
+  const num = page.getByRole('spinbutton', { name: NAME });
+  await expect(num).toHaveAttribute('aria-valuenow', '3');
+
+  await num.click();
+  await expect(num).toHaveAttribute('aria-valuenow', '4');
+
+  await page.getByRole('button', { name: MINUS }).click();
+  await expect(num).toHaveAttribute('aria-valuenow', '3');
+
+  await num.focus();
+  const scrollBefore = await page.evaluate(() => document.getElementById('multi-tap-counter-host')!.scrollTop);
+  await page.keyboard.press('ArrowUp');
+  await expect(num).toHaveAttribute('aria-valuenow', '4');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(num).toHaveAttribute('aria-valuenow', '2');
+  const scrollAfter = await page.evaluate(() => document.getElementById('multi-tap-counter-host')!.scrollTop);
+  expect(scrollAfter).toBe(scrollBefore);
+
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: MINUS })).toBeFocused();
+});
+
+test('a done row is not dimmed', async ({ page }) => {
+  await mount(page, 1);
+  const opacities = await page
+    .getByRole('spinbutton', { name: NAME })
+    .evaluate((el) => {
+      const out: string[] = [];
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const o = getComputedStyle(n).opacity;
+        if (o !== '1') out.push(`${n.className}: ${o}`);
+      }
+      return out;
+    });
+  expect(opacities).toEqual([]);
+});

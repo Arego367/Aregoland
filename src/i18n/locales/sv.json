@@ -4542,7 +4542,6 @@
     "blockedHintGeneric": "Väntar på källa",
     "newForYou": "Nytt för dig",
     "multiTapCount": "{{count}}x",
-    "multiTapIncrement": "En till",
     "multiTapDecrement": "En mindre",
     "miniChatHeader": "{{count}} meddelanden",
     "miniChatHeader_one": "{{count}} meddelande",

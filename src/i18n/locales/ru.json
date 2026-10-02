@@ -4546,7 +4546,6 @@
     "blockedHintGeneric": "Ждёт источника",
     "newForYou": "Новое для вас",
     "multiTapCount": "{{count}}x",
-    "multiTapIncrement": "На один больше",
     "multiTapDecrement": "На один меньше",
     "miniChatHeader": "{{count}} сообщений",
     "miniChatHeader_one": "{{count}} сообщение",

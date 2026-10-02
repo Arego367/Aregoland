@@ -4550,7 +4550,6 @@
     "blockedHintGeneric": "Espera a la fuente",
     "newForYou": "Nuevo para ti",
     "multiTapCount": "{{count}}x",
-    "multiTapIncrement": "Uno más",
     "multiTapDecrement": "Uno menos",
     "miniChatHeader": "{{count}} mensajes",
     "miniChatHeader_one": "{{count}} mensaje",
