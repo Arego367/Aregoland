@@ -8824,7 +8824,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           // Abzeichen ANSTELLE des Knopfes, und wer nie eine Antwort
                           // bekam, kam an diesem Haus nicht mehr vorbei (**P14**).
                           <>
-                            <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
+                            <Badge tone="neutral">{t('spaces.joinWaitingGuardian')}</Badge>
                             <Button
                               variant="secondary"
                               size="sm"
@@ -8898,7 +8898,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           // Die Tür behält nur, was eine Tür behält: dass die
                           // Bitte raus ist — kein Zeichen, kein zweites Fragen.
                           // Das Zeichen steht einmal, an ihrem Platz (0.1.59).
-                          <Badge tone="warning">{t('spaces.joinWaitingGuardian')}</Badge>
+                          <Badge tone="neutral">{t('spaces.joinWaitingGuardian')}</Badge>
                         ) : isChildCalendarSubscribeRequiresApproval() ? (
                           <Button
                             variant="soft"
