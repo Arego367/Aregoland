@@ -125,6 +125,7 @@ import NestSection from "./NestSection";
 import TransferRateCard from "./TransferRateCard";
 import { TransferPrioritySection } from "./TransferSettingsTab";
 import AddDeviceByQrCard from "./AddDeviceByQrCard";
+import HeldBackCard from "./HeldBackCard";
 import { writeLocal } from "@/app/lib/local-store";
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
@@ -1082,6 +1083,18 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
               Codes und erklärte sich über Reparatur, also klappte sie niemand
               auf, der nur ein zweites Gerät dazunehmen wollte. Ein Gerät hat
               einen Code, und der liegt dort, wo man Geräte verbindet. */}
+          {/* 2757 (0.1.72): Was beim Verbinden draußen blieb — die Wahl der
+              Neuverbinden-Abfrage handelt davon, was auf DIESES Gerät kommt,
+              also steht sie hier und nirgendwo sonst. Direkt unter der Liste:
+              erst die Liste darüber macht „die anderen Geräte" konkret. Steht
+              nur, solange die Wahl etwas festhält. */}
+          <HeldBackCard
+            t={t}
+            siblingsOnline={devices
+              .filter((d) => d.deviceId !== ownDeviceId && d.online)
+              .map((d) => deviceLabel(d.deviceId))}
+          />
+
           <AddDeviceByQrCard t={t} onLinked={refresh} showCodeSignal={showCodeSignal} />
 
           {/* NEST (577b) — ersetzt die frühere versteckte Box „Zusätzliche

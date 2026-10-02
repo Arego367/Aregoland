@@ -48,6 +48,10 @@ const {
   beginRestoreChoice,
   completeRestore,
   filterDropsEntry,
+  heldBackGroupIds,
+  heldBackRows,
+  restorePeriodInForce,
+  widenRestoreChoice,
   getRestorePhase,
   groupForPot,
   isRestoreQuestionOpen,
@@ -205,6 +209,54 @@ saveRestoreChoice(["people", "chats", "calendar", "tasks", "diary", "money", "cl
 ok("alles gewählt → es gibt gar keinen Filter", activeRestoreFilter() === null);
 ok("… auch kein unbekannter Topf fällt raus", !drops(activeRestoreFilter(), "was_ganz_neues", BEFORE));
 ok("… und keine Verlaufs-Grenze", restoreHistoryFloor() === null);
+
+// ── 9) Der Weg zurück (2757, 0.1.72) ──────────────────────────────────────
+// Die Wahl hat einen Ort, solange sie etwas festhält; von dort führt dieselbe
+// Frage ein zweites Mal zum Holen. Auf dem Spiel: dass der Ort genau das sagt,
+// was der Empfänger festhält — und dass der Rückweg nie etwas ENGER macht.
+beginRestoreChoice();
+ok("offene Frage → kein Ort", heldBackRows().length === 0);
+saveRestoreChoice(["people", "chats", "calendar", "tasks", "money", "cloud", "world", "other"], 30, NOW);
+const place = heldBackRows();
+const rowOf = (id) => place.find((r) => r.id === id);
+ok("abgewählte Zeile steht ganz", rowOf("diary")?.state === "whole" && rowOf("circles")?.state === "whole");
+ok("gewählte Zeile mit Zeitraum steht ab einem Alter", rowOf("calendar")?.state === "older" && rowOf("calendar")?.days === 30);
+ok("die Grundlagen stehen nie da", !rowOf("basics"));
+ok("der geltende Zeitraum ist 30", restorePeriodInForce() === 30);
+
+const LATER = NOW + 5 * DAY;
+ok("Holen ohne Speicher-Fehler geht durch", widenRestoreChoice(["diary"], 90, LATER));
+ok("… Phase zurück auf chosen (der nächste Stand kommt gefiltert)", getRestorePhase() === "chosen");
+const widened = activeRestoreFilter();
+ok("… das Tagebuch kommt jetzt", !drops(widened, "diary_entry", LATER - 60 * DAY));
+ok("… aber nicht weiter zurück als gewählt", drops(widened, "diary_entry", LATER - 100 * DAY));
+ok("… die Kreise bleiben draußen", drops(widened, "moment", BEFORE));
+ok("… der Kalender behält seine 30 Tage", drops(widened, "cal_event", NOW - 40 * DAY));
+ok("… die Zeile sagt „wird geholt“", heldBackRows().find((r) => r.id === "diary")?.state === "fetching");
+const wire = requestRestoreFilter();
+ok(
+  "ein Sender auf altem Stand bekommt die weiteste Grenze, nie eine engere",
+  wire.minChangedAtMs === LATER - 90 * DAY && !drops({ ...wire, minChangedAtByGroup: undefined }, "diary_entry", LATER - 60 * DAY),
+);
+completeRestore();
+ok("angekommen → die Zeile steht mit ihrem neuen Alter", heldBackRows().find((r) => r.id === "diary")?.state === "older");
+
+ok("nie enger: 7 Tage ändern am Kalender nichts", widenRestoreChoice(["calendar"], 7, LATER));
+ok("… der Kalender holt weiter 30 Tage", !drops(activeRestoreFilter(), "cal_event", NOW - 20 * DAY));
+completeRestore();
+
+widenRestoreChoice(["circles", "diary", "calendar", "people", "chats", "tasks", "money", "cloud", "world", "other"], null, LATER);
+ok("alles geholt → die Zeilen sind unterwegs", heldBackRows().every((r) => r.state === "fetching"));
+ok("… und der Rückweg hat keine Zeile mehr", heldBackGroupIds().length === 0);
+ok("… die Kanal-Grenze fällt mit den Chats", restoreHistoryFloor() === null);
+completeRestore();
+ok("angekommen → der Ort ist weg", heldBackRows().length === 0);
+ok("… und der Empfänger hält nichts mehr fest", activeRestoreFilter() === null);
+
+beginRestoreChoice();
+saveRestoreChoice(["people"], null, NOW);
+ok("„Alles“ in Kraft → keine Stufe außer Alles", restorePeriodInForce() === null);
+ok("eine Kopplung von vorn wirft das Holen weg", (() => { widenRestoreChoice(["chats"], null, LATER); beginRestoreChoice(); return heldBackRows().length === 0; })());
 
 console.log(failed === 0 ? "\nAlles grün." : `\n${failed} Fehler.`);
 process.exit(failed === 0 ? 0 : 1);

@@ -138,6 +138,14 @@ export interface RestoreFilter {
    * der Zeitraum begrenzt, was geholt wird, nicht was durchkommt.
    */
   minChangedAtMs?: number;
+  /**
+   * The period per row where the way back (0.1.72) widened it: group →
+   * lower bound, `null` = everything. A row named here asks this instead of
+   * {@link minChangedAtMs}. A sender on an older state does not know the field;
+   * that is why the request lowers `minChangedAtMs` to the widest bound
+   * ({@link requestRestoreFilter}) and the receiver decides per row.
+   */
+  minChangedAtByGroup?: Record<string, number | null>;
 }
 
 /** Woher ein Eintrag kommt — daran hängt, ob der Zeitraum gilt. */
@@ -152,6 +160,22 @@ export interface RestoreChoice {
   /** Aus `days` gerechnete Untergrenze (Epoch ms) — beim Entscheiden fixiert. */
   minUpdatedAtMs: number | null;
   decidedAt: string;
+  /**
+   * 2757: rows widened from the way back (0.1.72) — group → its own period,
+   * always at least as wide as the one before. A row named here is ticked.
+   */
+  widened?: Record<string, RestorePeriod>;
+  /**
+   * 2757: rows chosen on the way back that are on their way — until the next
+   * state answer of a device has been taken over completely ({@link completeRestore}).
+   */
+  fetching?: string[];
+}
+
+/** A period in days (`null` = everything) and the bound it was fixed at. */
+export interface RestorePeriod {
+  days: number | null;
+  minUpdatedAtMs: number | null;
 }
 
 /**
@@ -311,6 +335,9 @@ export function selectableGroupIds(): string[] {
   return RESTORE_GROUPS.filter((g) => !g.always).map((g) => g.id);
 }
 
+const ALWAYS_GROUPS = new Set(alwaysGroupIds());
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 // ── Phase + Wahl ─────────────────────────────────────────────────────────────
 
 function readRaw(key: string): string | null {
@@ -365,10 +392,27 @@ export function loadRestoreChoice(): RestoreChoice | null {
       days: typeof parsed.days === "number" ? parsed.days : null,
       minUpdatedAtMs: typeof parsed.minUpdatedAtMs === "number" ? parsed.minUpdatedAtMs : null,
       decidedAt: typeof parsed.decidedAt === "string" ? parsed.decidedAt : "",
+      ...(parsed.widened && typeof parsed.widened === "object" ? { widened: readWidened(parsed.widened) } : {}),
+      ...(Array.isArray(parsed.fetching)
+        ? { fetching: parsed.fetching.filter((g: unknown) => typeof g === "string") }
+        : {}),
     };
   } catch {
     return null;
   }
+}
+
+function readWidened(raw: Record<string, unknown>): Record<string, RestorePeriod> {
+  const out: Record<string, RestorePeriod> = {};
+  for (const [group, value] of Object.entries(raw)) {
+    if (!value || typeof value !== "object") continue;
+    const v = value as Record<string, unknown>;
+    out[group] = {
+      days: typeof v.days === "number" ? v.days : null,
+      minUpdatedAtMs: typeof v.minUpdatedAtMs === "number" ? v.minUpdatedAtMs : null,
+    };
+  }
+  return out;
 }
 
 /**
@@ -377,7 +421,7 @@ export function loadRestoreChoice(): RestoreChoice | null {
  * wanderte sie während des Holens mit der Uhr weiter.
  */
 export function saveRestoreChoice(groups: string[], days: number | null, nowMs: number = Date.now()): boolean {
-  const minUpdatedAtMs = days == null ? null : nowMs - days * 24 * 60 * 60 * 1000;
+  const minUpdatedAtMs = days == null ? null : nowMs - days * DAY_MS;
   const choice: RestoreChoice = {
     groups: [...new Set(groups)],
     days,
@@ -407,6 +451,12 @@ export function saveRestoreChoice(groups: string[], days: number | null, nowMs: 
  */
 export function completeRestore(): void {
   if (getRestorePhase() === "none") return;
+  // 2757: what was chosen on the way back has arrived — its rows stop saying
+  // „wird geholt". If this write fails they keep saying it until the next answer.
+  const choice = loadRestoreChoice();
+  if (choice?.fetching?.length) {
+    writeRaw(CHOICE_KEY, JSON.stringify({ ...choice, fetching: undefined }));
+  }
   writeRaw(PHASE_KEY, "done");
   writeRaw(OFFERS_KEY, null);
   announce();
@@ -425,10 +475,18 @@ export function completeRestore(): void {
  * Was die Anfrage mitträgt, sagt {@link requestRestoreFilter}.
  */
 export function activeRestoreFilter(): RestoreFilter | null {
+  const choice = choiceInForce();
+  return choice ? filterOf(choice) : null;
+}
+
+/** The choice, while it is in force (`chosen` or `done`). */
+function choiceInForce(): RestoreChoice | null {
   const phase = getRestorePhase();
   if (phase !== "chosen" && phase !== "done") return null;
-  const choice = loadRestoreChoice();
-  if (!choice) return null;
+  return loadRestoreChoice();
+}
+
+function filterOf(choice: RestoreChoice): RestoreFilter | null {
   const keep = new Set([...choice.groups, ...alwaysGroupIds()]);
   const unticked = RESTORE_GROUPS.filter((g) => !keep.has(g.id)).map((g) => g.id);
   const decidedMs = Date.parse(choice.decidedAt);
@@ -437,9 +495,131 @@ export function activeRestoreFilter(): RestoreFilter | null {
     filter.unticked = unticked;
     filter.untickedBeforeMs = decidedMs;
   }
-  if (choice.minUpdatedAtMs != null) filter.minChangedAtMs = choice.minUpdatedAtMs;
-  if (!filter.unticked && filter.minChangedAtMs == null) return null;
+  // The period in force speaks only for ticked rows the way back has not widened.
+  const ownPeriod = selectableGroupIds().some((g) => keep.has(g) && !choice.widened?.[g]);
+  if (choice.minUpdatedAtMs != null && ownPeriod) filter.minChangedAtMs = choice.minUpdatedAtMs;
+  const widened = Object.entries(choice.widened ?? {});
+  if (widened.length) {
+    filter.minChangedAtByGroup = Object.fromEntries(widened.map(([g, p]) => [g, p.minUpdatedAtMs]));
+  }
+  const anyPeriod = filter.minChangedAtMs != null ||
+    widened.some(([, p]) => p.minUpdatedAtMs != null);
+  if (!filter.unticked && !anyPeriod) return null;
   return filter;
+}
+
+/**
+ * What a row of the choice still holds back (0.1.72) — the same answer the
+ * receiver gives through {@link filterDropsEntry}, read per row:
+ * `whole` = unticked, everything from before the choice; `older` = everything
+ * changed before the period of `days`; `null` = nothing.
+ */
+export type RestoreHold = { kind: "whole" } | { kind: "older"; days: number };
+
+function holdOf(choice: RestoreChoice, group: string): RestoreHold | null {
+  if (ALWAYS_GROUPS.has(group)) return null;
+  if (!choice.groups.includes(group)) {
+    return Number.isFinite(Date.parse(choice.decidedAt)) ? { kind: "whole" } : null;
+  }
+  const period = choice.widened?.[group] ?? { days: choice.days, minUpdatedAtMs: choice.minUpdatedAtMs };
+  if (period.minUpdatedAtMs == null) return null;
+  // A choice from before `days` was stored still holds back by its bound; the
+  // row then names the age it amounts to at the moment of the choice.
+  const days = period.days ?? Math.max(1, Math.round((Date.parse(choice.decidedAt) - period.minUpdatedAtMs) / DAY_MS));
+  return { kind: "older", days };
+}
+
+/** One row of the place where the choice stands (0.1.72). */
+export interface HeldBackRow {
+  id: string;
+  /** `fetching` = chosen on the way back and on its way. */
+  state: "whole" | "older" | "fetching";
+  /** For `older`: the period in days. */
+  days?: number;
+}
+
+/**
+ * The rows of the place, in the order of the question. Empty = the place does
+ * not stand: the choice holds nothing back (any more), or there never was one.
+ */
+export function heldBackRows(): HeldBackRow[] {
+  const choice = choiceInForce();
+  if (!choice) return [];
+  const fetching = new Set(choice.fetching ?? []);
+  const rows: HeldBackRow[] = [];
+  for (const id of selectableGroupIds()) {
+    if (fetching.has(id)) { rows.push({ id, state: "fetching" }); continue; }
+    const hold = holdOf(choice, id);
+    if (hold) rows.push(hold.kind === "whole" ? { id, state: "whole" } : { id, state: "older", days: hold.days });
+  }
+  return rows;
+}
+
+/**
+ * The way back: the rows that are still held back, for the second entrance
+ * into the question — a row that is fully here is not in question.
+ */
+export function heldBackGroupIds(): string[] {
+  const choice = choiceInForce();
+  if (!choice) return [];
+  return selectableGroupIds().filter((id) => holdOf(choice, id) !== null);
+}
+
+/**
+ * The period in force on the way back — no pill narrower than this one is
+ * offered. `null` = everything (then no pill but „Alles" is left).
+ */
+export function restorePeriodInForce(): number | null {
+  return choiceInForce()?.days ?? null;
+}
+
+/**
+ * The second entrance into the question (0.1.72): fetch these rows after all.
+ * It replaces the choice in force — there stays one. A row only ever widens:
+ * an unticked row becomes ticked with this period, a row held back by age keeps
+ * the wider of its own bound and the new one. Nothing is unticked here.
+ *
+ * The phase goes back to `chosen`, so the next state answer comes filtered
+ * against the new choice; the caller asks every sibling for its full state
+ * again. `false` = the choice could not be stored, nothing changed.
+ */
+export function widenRestoreChoice(groups: string[], days: number | null, nowMs: number = Date.now()): boolean {
+  const choice = choiceInForce();
+  if (!choice) return false;
+  const bound = days == null ? null : nowMs - days * DAY_MS;
+  const ticked = new Set(choice.groups);
+  const widened = { ...(choice.widened ?? {}) };
+  const fetching = new Set(choice.fetching ?? []);
+  for (const group of groups) {
+    const hold = holdOf(choice, group);
+    if (!hold) continue;
+    if (hold.kind === "whole") {
+      widened[group] = { days, minUpdatedAtMs: bound };
+    } else {
+      const cur = choice.widened?.[group] ?? { days: choice.days, minUpdatedAtMs: choice.minUpdatedAtMs };
+      const wider = bound == null || (cur.minUpdatedAtMs != null && bound < cur.minUpdatedAtMs);
+      widened[group] = wider ? { days, minUpdatedAtMs: bound } : cur;
+    }
+    ticked.add(group);
+    fetching.add(group);
+  }
+  const next: RestoreChoice = {
+    ...choice,
+    groups: [...ticked],
+    widened,
+    fetching: [...fetching],
+  };
+  if (!writeRaw(CHOICE_KEY, JSON.stringify(next))) { announce(); return false; }
+  // Chats fetched again: the bound for house channels widens with them, never narrows.
+  if (groups.includes("chats") && ticked.has("chats")) {
+    const chatsBound = widened.chats?.minUpdatedAtMs ?? null;
+    const cur = restoreHistoryFloor();
+    const nextFloor = chatsBound == null ? null : Math.min(chatsBound, cur ? Date.parse(cur) : chatsBound);
+    writeRaw(FLOOR_KEY, nextFloor == null ? null : new Date(nextFloor).toISOString());
+  }
+  const ok = writeRaw(PHASE_KEY, "chosen");
+  announce();
+  return ok;
 }
 
 /**
@@ -450,10 +630,15 @@ export function activeRestoreFilter(): RestoreFilter | null {
  */
 export function requestRestoreFilter(): RestoreFilter | null {
   if (getRestorePhase() !== "chosen") return null;
-  return activeRestoreFilter();
+  const filter = activeRestoreFilter();
+  if (!filter?.minChangedAtByGroup) return filter;
+  // A sender on an older state reads only `minChangedAtMs` and applies it to
+  // every row — so it carries the widest bound, and the receiver decides per row.
+  const bounds = [filter.minChangedAtMs ?? null, ...Object.values(filter.minChangedAtByGroup)];
+  const widest = bounds.some((b) => b == null) ? undefined : Math.min(...(bounds as number[]));
+  return { ...filter, minChangedAtMs: widest };
 }
 
-const ALWAYS_GROUPS = new Set(alwaysGroupIds());
 
 /**
  * Fällt dieser Eintrag unter die Wahl? `true` = auslassen. Beide Seiten benutzen
@@ -487,7 +672,10 @@ export function filterDropsEntry(
   if (filter.unticked?.includes(group) && filter.untickedBeforeMs != null && changedAtMs < filter.untickedBeforeMs) {
     return true;
   }
-  return kind === "full" && filter.minChangedAtMs != null && changedAtMs < filter.minChangedAtMs;
+  if (kind !== "full") return false;
+  const byGroup = filter.minChangedAtByGroup;
+  const bound = byGroup && group in byGroup ? byGroup[group] : filter.minChangedAtMs;
+  return bound != null && changedAtMs < bound;
 }
 
 /**

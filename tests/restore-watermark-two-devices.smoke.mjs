@@ -164,6 +164,10 @@ if (!isMainThread) {
         parentPort.postMessage({ kind: "reply", id: msg.id, value: rows.map((r) => `${r.id}:${r.items}`) });
         return;
       } else if (msg.cmd === "choose") { rc.saveRestoreChoice(msg.groups, msg.days ?? null); sync.resumeAfterRestoreChoice(); }
+      // 2757: the way back (0.1.72) — the same question, entered from the place.
+      else if (msg.cmd === "wayBack") { rc.widenRestoreChoice(msg.groups, msg.days ?? null); engine.fetchAgainAfterRestoreChoice(); }
+      else if (msg.cmd === "leave") { reachable.delete(msg.peer); }
+      else if (msg.cmd === "heldBack") { parentPort.postMessage({ kind: "reply", id: msg.id, value: rc.heldBackRows() }); return; }
       else if (msg.cmd === "freeSpace") { rejecting = false; }
       else if (msg.cmd === "idle") { await idle(); }
       else if (msg.cmd === "dump") { parentPort.postMessage({ kind: "reply", id: msg.id, value: [...store] }); return; }
@@ -344,6 +348,51 @@ if (!isMainThread) {
     console.log("  after pairing again, all kept:", JSON.stringify(repaired));
     ok("pairing again with every row kept brings back what was unticked before", repaired.groupHere && repaired.tasks.includes("t-old"));
     ok("… from every sibling reachable at that moment", repaired.tabletGroupHere && repaired.tasks.includes("t-old-tablet"));
+    await stop("HANDY"); await stop("TABLET"); await stop("PC");
+  }
+
+  // ── The way back (2757, 0.1.72) ──────────────────────────────────────────
+  // No second device to scan, no pairing again: from the place where the choice
+  // stands, the same question once more. The tablet is away at that moment and
+  // shows up later — what it holds comes then, because every watermark is gone.
+  {
+    console.log("\n── the way back: fetch the circles after all, the tablet comes later");
+    await spawn("HANDY", "PC");
+    await spawn("TABLET", "PC");
+    await spawn("PC", "HANDY");
+    await call("HANDY", { cmd: "createGroup" });
+    await call("HANDY", { cmd: "createTask", taskId: "t-old" });
+    await call("TABLET", { cmd: "createGroup", groupId: "g-tablet" });
+    await call("PC", { cmd: "pair" });
+    await meet("PC", "HANDY");
+    await meet("PC", "TABLET");
+    await call("PC", { cmd: "choose", groups: without("circles", "tasks") });
+    await settle();
+    const before = await call("PC", { cmd: "report" });
+    const placeBefore = await call("PC", { cmd: "heldBack" });
+    console.log("  after the choice:", JSON.stringify(before), JSON.stringify(placeBefore));
+    ok("counter-check: circles and tasks stayed out, both watermarks moved",
+      !before.groupHere && !before.tabletGroupHere && !before.tasks.includes("t-old") && !!before.peerSeq?.HANDY && !!before.peerSeq?.TABLET);
+    ok("the place names exactly the two rows held back",
+      JSON.stringify(placeBefore) === JSON.stringify([{ id: "tasks", state: "whole" }, { id: "circles", state: "whole" }]));
+
+    await call("PC", { cmd: "leave", peer: "TABLET" });
+    await call("PC", { cmd: "wayBack", groups: ["circles"] });
+    const fetching = await call("PC", { cmd: "heldBack" });
+    ok("right after Holen the circles row is on its way",
+      fetching.some((r) => r.id === "circles" && r.state === "fetching"));
+    await settle();
+    const afterPhone = await call("PC", { cmd: "report" });
+    const placeAfter = await call("PC", { cmd: "heldBack" });
+    console.log("  after Holen, phone reachable:", JSON.stringify(afterPhone), JSON.stringify(placeAfter));
+    ok("the way back brings the circle from the reachable phone — no pairing, no scan", afterPhone.groupHere);
+    ok("… the row left out stays out", !afterPhone.tasks.includes("t-old"));
+    ok("… and the place clears itself: one row left", JSON.stringify(placeAfter) === JSON.stringify([{ id: "tasks", state: "whole" }]));
+
+    await meet("PC", "TABLET");
+    const afterTablet = await call("PC", { cmd: "report" });
+    console.log("  after the tablet comes back: ", JSON.stringify(afterTablet));
+    ok("the tablet, away at the moment of Holen, brings its circle when it shows up", afterTablet.tabletGroupHere);
     await stop("HANDY"); await stop("TABLET"); await stop("PC");
   }
 

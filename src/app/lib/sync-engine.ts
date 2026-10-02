@@ -61,7 +61,7 @@ import {
   tombstonedAt,
 } from "@/app/lib/device-sync-tombstones";
 import { clampFutureMs } from "@/app/lib/device-sync-clock";
-import { localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { dropLocal, localWriteFailure, localWriteRejections, readLocal, readLocalList, writeLocal, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
 import { getOwnDeviceName } from "@/app/auth/identity";
 import { logDiag } from "@/app/lib/diagnostics";
 import {
@@ -577,6 +577,20 @@ function savePeerSeq(map: Record<string, number>): void {
   // Scheitert das, fragt dieses Gerät den Peer beim nächsten Treffen noch einmal
   // ab derselben Sequenz — es bekommt zu viel, nie zu wenig.
   writeLocal(PEER_SEQ_KEY, JSON.stringify(map));
+}
+
+/**
+ * 2757: the way back (0.1.72) — rows chosen after all are fetched again from
+ * every sibling. Dropping the watermarks makes the next request to each
+ * sibling „since never", now and at the next meeting with one that is not
+ * reachable at this moment; the receiver lets in what the widened choice
+ * allows and declines what is already here (LWW). Then ask the reachable ones
+ * at once instead of waiting for the heal tick.
+ */
+export function fetchAgainAfterRestoreChoice(): void {
+  // Dropping always succeeds — a full storage cannot leave the old watermarks in place.
+  dropLocal(PEER_SEQ_KEY);
+  try { getDeviceSync().resumeAfterRestoreChoice(); } catch { /* sync not started yet */ }
 }
 
 // ── Schreibseite (lokale Änderungen) ──────────────────────────────────────────

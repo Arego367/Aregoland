@@ -11,6 +11,12 @@
  * Bausteine ausschließlich aus `0 App Module.md` 0.1: CenteredDialog (0.1.8),
  * SettingRow (0.1.17), ChoicePills (0.1.15), NoticeBox (0.1.12), Button (0.1.7),
  * SectionTile (0.1.11), LiveRegion (0.1.64).
+ *
+ * 2757 (0.1.72): the same dialog is the way back. Opened a second time from
+ * the place where the choice stands (`HeldBackCard` in „Geräte & Sicherung"),
+ * it differs in exactly three points: it can be dismissed (the second button
+ * cancels and changes nothing), it shows only the rows still held back, and it
+ * offers no period narrower than the one in force.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,19 +25,8 @@ import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
 import { useLineElsewhere } from "@/app/hooks/use-line-elsewhere";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import i18nInstance from "@/i18n/i18n";
-import {
-  CalendarDays,
-  CheckSquare,
-  Cloud,
-  Globe2,
-  MessageSquare,
-  NotebookPen,
-  Package,
-  PiggyBank,
-  Users,
-} from "lucide-react";
-import CircleOfPeople from "@/app/components/icons/CircleOfPeople";
-import { CenteredDialog, DialogTitle } from "@/app/components/ui/AppDialog";
+import { X } from "lucide-react";
+import { CenteredDialog, DialogClose, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "@/app/components/Button";
 import ChoicePills from "@/app/components/ChoicePills";
 import NoticeBox from "@/app/components/NoticeBox";
@@ -40,7 +35,10 @@ import SectionTile from "@/app/components/SectionTile";
 import SettingRow from "@/app/components/SettingRow";
 import {
   RESTORE_CHANGED_EVENT,
+  heldBackGroupIds,
   isRestoreQuestionOpen,
+  restorePeriodInForce,
+  widenRestoreChoice,
   listRestoreOffers,
   saveRestoreChoice,
   selectableGroupIds,
@@ -48,29 +46,10 @@ import {
   type RestoreGroupSummary,
 } from "@/app/lib/restore-choice";
 import { getDeviceSync } from "@/app/lib/device-sync";
+import { fetchAgainAfterRestoreChoice } from "@/app/lib/sync-engine";
+import { GROUP_LOOK, spreadTones } from "@/app/components/restore-group-look";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { RESTORE_STORAGE_KEYS } from "@/app/lib/restore-choice";
-
-/**
- * Symbol + Farbton je Datenart (Kachel aus der 8er-Palette, 0.1.11). Steht eine
- * Zeile für ein ganzes Modul, trägt sie dessen Symbol und Ton (0.1.71).
- *
- * `hint`: die Zeile hält mehrere Arten, die ihr Titel nicht alle nennt — dann
- * sagt `restore.groupHint.<id>` darunter, was mitgeht. Keine Zeile darf mehr
- * wegwerfen, als dasteht (**P14**).
- */
-const GROUP_LOOK: Record<string, { icon: typeof Users; tone: "amber" | "green" | "teal" | "cyan" | "blue" | "indigo" | "violet" | "pink"; hint?: true }> = {
-  people: { icon: Users, tone: "pink" },
-  chats: { icon: MessageSquare, tone: "indigo" },
-  calendar: { icon: CalendarDays, tone: "violet" },
-  tasks: { icon: CheckSquare, tone: "amber", hint: true },
-  diary: { icon: NotebookPen, tone: "pink" },
-  money: { icon: PiggyBank, tone: "green" },
-  cloud: { icon: Cloud, tone: "cyan" },
-  world: { icon: Globe2, tone: "teal" },
-  circles: { icon: CircleOfPeople, tone: "blue", hint: true },
-  other: { icon: Package, tone: "teal", hint: true },
-};
 
 /**
  * So lange nach dem Öffnen gilt „noch keine Antwort" als „wird gesucht", nicht
@@ -100,23 +79,40 @@ function unnamedDeviceLabel(): string {
   return i18nInstance.t("settings.deviceFallbackUnknown");
 }
 
-export default function RestoreChoiceDialog(): JSX.Element | null {
+/** Periods not narrower than the one in force (0.1.72); `null` = everything. */
+function periodsFrom(inForce: number | null): DayOption[] {
+  return DAY_OPTIONS.filter((v) => v === "all" || (inForce != null && Number(v) >= inForce));
+}
+
+interface WayBack {
+  onClose: () => void;
+  /** How many of the own other devices are answering right now. */
+  siblingsOnline: number;
+}
+
+export default function RestoreChoiceDialog({ wayBack }: { wayBack?: WayBack } = {}): JSX.Element | null {
   const { t, i18n } = useTranslation();
   // 1902r: auch ein anderes Fenster, das die Leitung hält, lässt kein Gerät
   // antworten — der Hook sorgt dafür, dass der Grund mit dem Zustand wechselt.
   const listenFailure = useListenLatchFailure();
   useLineElsewhere();
   const latchReason = lineDownReasonKeys(listenFailure);
-  const [open, setOpen] = useState(() => isRestoreQuestionOpen());
+  const isWayBack = !!wayBack;
+  const [open, setOpen] = useState(() => isWayBack || isRestoreQuestionOpen());
+  // The way back: only what is still held back, and no narrower period.
+  const [heldBack, setHeldBack] = useState<string[]>(() => (isWayBack ? heldBackGroupIds() : []));
+  const periods = useMemo(() => (isWayBack ? periodsFrom(restorePeriodInForce()) : [...DAY_OPTIONS]), [isWayBack]);
   const [summaries, setSummaries] = useState<RestoreGroupSummary[]>(
     // 1187: Gerät ohne Namen bekommt „Gerät" — nie den Anfang seiner Kennung.
     () => summarizeOffers(listRestoreOffers(), unnamedDeviceLabel()),
   );
-  const [deviceCount, setDeviceCount] = useState(() => listRestoreOffers().length);
+  const [offerCount, setOfferCount] = useState(() => listRestoreOffers().length);
+  const deviceCount = wayBack ? wayBack.siblingsOnline : offerCount;
   // Vorbelegung: alles an. Wer nichts anfasst, bekommt den bisherigen Stand —
   // die Frage soll etwas WEGLASSEN können, nicht heimlich etwas vorenthalten.
-  const [selected, setSelected] = useState<string[]>(() => selectableGroupIds());
-  const [days, setDays] = useState<DayOption>("all");
+  const [selected, setSelected] = useState<string[]>(() => (isWayBack ? heldBackGroupIds() : selectableGroupIds()));
+  // Vorbelegung des Zeitraums: beim Verbinden alles, auf dem Rückweg der geltende.
+  const [days, setDays] = useState<DayOption>(() => (isWayBack ? periods[0] : "all"));
   const [saving, setSaving] = useState(false);
   // Einmal vorbei, bleibt vorbei: „wird gesucht" kommt nach der Warnung nie
   // zurück — sonst pumpte der Kasten, und das wäre schlimmer als das Flackern.
@@ -134,9 +130,10 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
       // Koppeln, und darauf folgt ohnehin ein Neustart. Ginge sie schon beim
       // Setzen des Merkers auf, blitzte sie für ein, zwei Sekunden über der
       // gerade laufenden Kopplung auf.
+      if (isWayBack) { setHeldBack(heldBackGroupIds()); return; }
       if (!isRestoreQuestionOpen()) setOpen(false);
       const offers = listRestoreOffers();
-      setDeviceCount(offers.length);
+      setOfferCount(offers.length);
       setSummaries(summarizeOffers(offers, unnamedDeviceLabel()));
     };
     window.addEventListener(RESTORE_CHANGED_EVENT, refresh);
@@ -147,9 +144,12 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
       window.removeEventListener(RESTORE_CHANGED_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, []);
+  }, [isWayBack]);
 
   const rows = useMemo(() => {
+    if (isWayBack) {
+      return spreadTones(summaries.filter((s) => heldBack.includes(s.id) && GROUP_LOOK[s.id]));
+    }
     const known = summaries.filter((s) => s.id !== "basics" && GROUP_LOOK[s.id]);
     // Hat sich ein Gerät gemeldet, zeigen wir nur, was es auch wirklich hat —
     // sonst stünden acht leere Zeilen da. Ohne Auskunft (niemand erreichbar
@@ -159,7 +159,7 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
     if (deviceCount === 0) return known;
     const withData = known.filter((s) => s.items > 0);
     return withData.length ? withData : known;
-  }, [summaries, deviceCount]);
+  }, [summaries, deviceCount, heldBack, isWayBack]);
 
   const toggle = useCallback((id: string, next: boolean) => {
     setSelected((cur) => (next ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)));
@@ -169,6 +169,19 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
     (groups: string[]) => {
       if (saving) return;
       setSaving(true);
+      if (wayBack) {
+        // Replaces the choice in force; nothing ticked changes nothing.
+        const chosen = groups.filter((g) => heldBack.includes(g));
+        if (chosen.length) {
+          if (!widenRestoreChoice(chosen, days === "all" ? null : Number(days))) {
+            setSaving(false);
+            return;
+          }
+          fetchAgainAfterRestoreChoice();
+        }
+        wayBack.onClose();
+        return;
+      }
       // 1409f: Nichts abgelegt ⇒ die Frage bleibt stehen. Die Wahl liegt sonst
       // nirgends, und der Abgleich holte ALLES statt der gewählten Gruppen. Der
       // Speicher-Hinweis darüber sagt, woran es liegt und was hilft.
@@ -180,7 +193,7 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
       try { getDeviceSync().resumeAfterRestoreChoice(); } catch { /* Sync noch nicht gestartet */ }
       setOpen(false);
     },
-    [days, saving],
+    [days, saving, wayBack, heldBack],
   );
 
   if (!open) return null;
@@ -188,14 +201,30 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
   return (
     <CenteredDialog
       open
-      onClose={() => { /* Es gibt keinen Weg vorbei: erst entscheiden. */ }}
-      dismissable={false}
+      // Beim Verbinden gibt es keinen Weg vorbei: erst entscheiden. Auf dem
+      // Rückweg hat der Mensch selbst geöffnet und darf es sich anders überlegen.
+      onClose={wayBack ? wayBack.onClose : () => {}}
+      dismissable={!!wayBack}
       size="lg"
       radius="3xl"
       layer="stacked"
     >
-      <DialogTitle className="text-lg font-bold text-fg">{t("restore.title")}</DialogTitle>
-      <p className="mt-1 text-sm text-fg-muted">{t("restore.intro")}</p>
+      {wayBack ? (
+        <div className="flex items-start justify-between gap-3">
+          <DialogTitle className="text-lg font-bold text-fg">{t("restore.wayBackTitle")}</DialogTitle>
+          <DialogClose asChild>
+            <button
+              aria-label={t("common.close")}
+              className="p-2 text-fg-muted hover:text-fg hover:bg-fg/10 rounded-full focus-visible:ring-2 focus-visible:ring-accent focus:outline-none min-w-[44px] min-h-[44px] flex items-center justify-center"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </DialogClose>
+        </div>
+      ) : (
+        <DialogTitle className="text-lg font-bold text-fg">{t("restore.title")}</DialogTitle>
+      )}
+      <p className="mt-1 text-sm text-fg-muted">{t(wayBack ? "restore.wayBackIntro" : "restore.intro")}</p>
 
       <div className="mt-4 space-y-3">
         {/* 1409f: Nimmt der Speicher die Wahl nicht an, bleibt das Blatt stehen —
@@ -227,11 +256,13 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
           )}
         </LiveRegion>
 
-        <div>
+        {/* Bleibt nur eine Stufe übrig, ist die Reihe keine Wahl mehr und fällt
+            samt Überschrift weg (0.1.72). */}
+        {periods.length > 1 && <div>
           <div className="text-sm font-medium text-fg">{t("restore.periodTitle")}</div>
           <p className="mb-2 text-xs text-fg-muted">{t("restore.periodHint")}</p>
           <ChoicePills<DayOption>
-            options={DAY_OPTIONS.map((value) => ({
+            options={periods.map((value) => ({
               value,
               label: value === "all" ? t("restore.periodAll") : t("restore.periodDays", { count: Number(value) }),
             }))}
@@ -239,10 +270,10 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
             onChange={setDays}
             ariaLabel={t("restore.periodTitle")}
           />
-        </div>
+        </div>}
 
         <div className="space-y-2">
-          <div className="text-sm font-medium text-fg">{t("restore.kindsTitle")}</div>
+          <div className="text-sm font-medium text-fg">{t(wayBack ? "restore.wayBackKindsTitle" : "restore.kindsTitle")}</div>
           {rows.map((row) => {
             const look = GROUP_LOOK[row.id];
             const Icon = look.icon;
@@ -253,7 +284,10 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
                   className="flex-1"
                   title={t(`restore.group.${row.id}`)}
                   description={
-                    row.items > 0
+                    // Auf dem Rückweg keine Mengen: ein Teil liegt längst hier,
+                    // wie viel, weiß niemand (0.1.72, **A17**).
+                    wayBack ? undefined
+                    : row.items > 0
                       ? t("restore.groupAmount", {
                           // `count` wählt die Ein-/Mehrzahl, `items` ist die
                           // ANGEZEIGTE Zahl (mit Tausender-Punkt) — i18next
@@ -278,14 +312,21 @@ export default function RestoreChoiceDialog(): JSX.Element | null {
           })}
         </div>
 
-        {/* Kein Ansage-Bereich nötig (1745): stehender Erklärsatz im Blatt, keine Ansage. */}
-        <NoticeBox tone="info">{t("restore.basicsHint")}</NoticeBox>
+        {/* Kein Ansage-Bereich nötig (1745): stehender Erklärsatz im Blatt, keine
+            Ansage. Auf dem Rückweg liegen die Grundlagen längst hier. */}
+        {!wayBack && <NoticeBox tone="info">{t("restore.basicsHint")}</NoticeBox>}
       </div>
 
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" onClick={() => decide([])} disabled={saving}>
-          {t("restore.nothing")}
-        </Button>
+        {wayBack ? (
+          <Button variant="secondary" onClick={wayBack.onClose} disabled={saving}>
+            {t("common.cancel")}
+          </Button>
+        ) : (
+          <Button variant="secondary" onClick={() => decide([])} disabled={saving}>
+            {t("restore.nothing")}
+          </Button>
+        )}
         <Button variant="primary" onClick={() => decide(selected)} disabled={saving}>
           {t("restore.confirm")}
         </Button>
