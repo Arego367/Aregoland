@@ -3215,22 +3215,25 @@ export default function CalendarScreen({
                   <div className="px-4 pb-3 space-y-3 border-t border-line pt-3">
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-fg-muted mb-1.5">{t('calendar.searchFilterDate')}</div>
+                      {/* `min-w-0`: without it each date field keeps its input's
+                          min-content width and the „bis" field runs off the right
+                          edge on a phone (2845). */}
                       <div className="flex items-center gap-2">
                         <TextField
                           form="date"
                           size="sm"
                           value={searchDateFrom}
                           onChange={setSearchDateFrom}
-                          className="flex-1"
+                          className="flex-1 min-w-0"
                           ariaLabel={t('calendar.searchFilterDateFrom')}
                         />
-                        <span className="text-xs text-fg-muted">–</span>
+                        <span className="shrink-0 text-xs text-fg-muted">–</span>
                         <TextField
                           form="date"
                           size="sm"
                           value={searchDateTo}
                           onChange={setSearchDateTo}
-                          className="flex-1"
+                          className="flex-1 min-w-0"
                           ariaLabel={t('calendar.searchFilterDateTo')}
                         />
                       </div>
