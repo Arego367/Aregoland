@@ -521,6 +521,12 @@ export default function GroupProfileScreen({
         </AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted mt-2">
           {membershipEnded ? t("groupProfile.leaveGroupDescEnded") : t("groupProfile.leaveGroupDesc")}
+          {/* 2754 (0.1.68, 11.26): my leaving is the one Sendung without a
+              place — with it the group goes, and the row above the group list
+              with it. So the dialog says it before the act: what the device
+              does, nothing about the others, no deadline, no count. Not in the
+              ended state: there nothing goes out. */}
+          {!membershipEnded && <span className="block mt-2">{t("kreis.leaveStillSending")}</span>}
         </AlertDialogDescription>
         <div className="flex gap-2 mt-6">
           <AlertDialogCancel asChild>

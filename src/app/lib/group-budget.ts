@@ -25,7 +25,8 @@
  * an, wenn der Absender konto-gebunden zum `memberDeviceId` ist (niemand setzt oder
  * bebucht ein fremdes Budget) UND Mitglied der Gruppe ist.
  */
-import { stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -572,6 +573,14 @@ export function loadBudgetPending(roomId: string): PendingBudgetItem[] {
   return readLocalList<PendingBudgetItem>(PENDING_PREFIX + roomId);
 }
 
+/**
+ * 2754 (0.1.68): the key of a budget line's ledger record — the same slot the
+ * queue keeps one entry per, so a newer state of the same line re-parks it.
+ */
+export function budgetSendingKey(p: PendingBudgetItem): string {
+  return slotOf(p);
+}
+
 function slotOf(p: PendingBudgetItem): string {
   return p.kind === "config"
     ? `c:${budgetConfigKey((p.item as BudgetConfig).groupId, (p.item as BudgetConfig).memberDeviceId)}`
@@ -587,22 +596,27 @@ function slotOf(p: PendingBudgetItem): string {
  */
 export function addBudgetPending(roomId: string, item: PendingBudgetItem, ack: AckId = null): boolean {
   const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
-  queue.push(stampReceipt(item, "group-area", ack));
-  return writeLocalList(pendingKey(roomId), queue.slice(-PENDING_CAP_PER_ROOM));
+  // 2754 (0.1.68): the budget line carries its state at its place — note the park.
+  const stamped = stampReceipt(item, "group-area", ack, circleSending("budget", budgetSendingKey(item)));
+  queue.push(stamped);
+  const stored = writeLocalList(pendingKey(roomId), queue.slice(-PENDING_CAP_PER_ROOM));
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 /** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
 export function writeBudgetPending(roomId: string, items: PendingBudgetItem[]): boolean {
-  return writeLocalList(pendingKey(roomId), items);
+  const stored = writeLocalList(pendingKey(roomId), items);
+  announceCirclePending();
+  return stored;
 }
 
 export function removeBudgetPending(roomId: string, item: PendingBudgetItem): boolean {
-  const queue = loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item));
-  return writeLocalList(pendingKey(roomId), queue);
+  return writeBudgetPending(roomId, loadBudgetPending(roomId).filter((p) => slotOf(p) !== slotOf(item)));
 }
 
 /** Alle Leitungen mit wartenden Budget-Ständen (nur fürs Aufräumen gebraucht). */
-function listBudgetPendingRooms(): string[] {
+export function listBudgetPendingRooms(): string[] {
   return listLocalKeys(PENDING_PREFIX).map((key) => key.slice(PENDING_PREFIX.length));
 }
 

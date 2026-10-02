@@ -65,6 +65,11 @@
 //   2755 (Abschnitt 10):
 //   M20 Aufgaben-Zeile faltet die weitergeschickten Zustaende nicht → 4 Halte (10c, 10d, 10e, 10j)
 //   M21 Erst-Einladung der Aufgabe bei jeder Aenderung neu vorgemerkt → 1 Halt (10i)
+//   2754 (Abschnitt 11):
+//   M22 Quittungs-Handler notiert die Kreis-Sendung nicht           → 11b (kein Haken)
+//   M23 Gruppen-Zeile faltet alle Auftraege als EINE Sendung        → 11f
+//   M24 `reopenEnded` oeffnet auch, was noch versucht wird          → 11e2
+//   M25 Menschen-Zeile ohne die Aufgaben-Einladung                  → 11h
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -258,7 +263,9 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
     .filter((d) => d !== "src/app/lib/sending-ledger.ts");
   // 2076: the task queue's park grip joins — a task or list withdrawal has a
   // surface for its state (the Nachklang, 0.1.68), and a surface reads the ledger.
-  const parkGriffe = new Set(["src/app/lib/chats.ts", "src/app/lib/calendar-invitations.ts", "src/app/lib/task-invitations.ts"]);
+  // 2754: and the circle queues' one grip — a moment and an area object have a
+  // place for their state too (the full view, the object line).
+  const parkGriffe = new Set(["src/app/lib/chats.ts", "src/app/lib/calendar-invitations.ts", "src/app/lib/task-invitations.ts", "src/app/lib/circle-receipts.ts"]);
   warnPoint(parkStellen.length > 0 && parkStellen.every((d) => parkGriffe.has(d)),
      `2e: „vorgemerkt" schreiben nur die Park-Griffe der Warteschlangen (${[...new Set(parkStellen)].join(", ")})`);
 }
@@ -722,6 +729,106 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
      "10n: die Sendungen einer stehenden Aufgabe und Liste ueberleben den Kehrer");
   ok(!da(buch.taskStatusSending("a-weg")) && !da(buch.listItemStatusSending("l-weg", "e-1")) && gekehrt.removed === 2,
      `10o: Gegenprobe — die einer verschwundenen kehrt er weg (${gekehrt.removed} weg)`);
+}
+
+// ── 11) 2754: Sendungen ohne Blase — Kreis, Bereiche, Momente, Menschen ─────
+//
+// Die Quittung laeuft ueber denselben Weg wie im Handler: erst die Kreis-
+// Sendungen lesen, die sie beantwortet, dann die Warteschlangen raeumen.
+{
+  const kreis = await import("../src/app/lib/circle-receipt-queues.ts");
+  const pinnwand = await import("../src/app/lib/pinboard.ts");
+  const umfrage = await import("../src/app/lib/poll.ts");
+  const momente = await import("../src/app/lib/moments.ts");
+  const nachsenden = await import("../src/app/lib/sending-resend.ts");
+  const aufgaben = await import("../src/app/lib/task-invitations.ts");
+  const G = "grp-2754", H = "grp-andere";
+  const rA = raum(ICH, ANNA), rB = raum(ICH, BEN);
+  const quittiere = (r, ids) => {
+    for (const weg of kreis.circleSendingsAnsweredBy(r, ids)) buch.noteSendingReached(weg.sending, weg.target, weg.receipt);
+    kreis.removeCirclePendingByAckIds(r, ids);
+  };
+  const eintrag = { id: "p-1", groupId: G, authorDeviceId: ICH, authorName: "Ich", text: "Tor 4711", order: 1, createdAt: "x", updatedAt: "x" };
+
+  frisch();
+  pinnwand.addPinboardPending(rA, eintrag, "ob-a");
+  pinnwand.addPinboardPending(rB, eintrag, "ob-b");
+  let o = lesen.readCircleObjectState("pinboard", "p-1", jetzt);
+  let g = lesen.readCircleGroupStates(jetzt);
+  ok(o.state === "in-delivery" && g.states.get(G) === "in-delivery", `11a: der Eintrag ist unterwegs — Uhr am Ding und in der Zeile ueber der Liste (${o.state}, ${g.states.get(G)})`);
+  quittiere(rA, ["ob-a"]);
+  quittiere(rB, ["ob-b"]);
+  o = lesen.readCircleObjectState("pinboard", "p-1", jetzt);
+  g = lesen.readCircleGroupStates(jetzt);
+  ok(o.state === "delivered" && !g.states.has(G), `11b: beide quittiert — Haken am Ding, die Zeile ueber der Liste geht (${o.state}, ${g.states.get(G)})`);
+  ok(lesen.readCircleObjectState("pinboard", "p-nie", jetzt).state === null, "11c: nichts gesendet — keine Zeile am Ding");
+
+  // Ein Eintrag ohne Quittungs-Kennung (das Mitglied quittiert nicht): er haelt
+  // den Haken zurueck, statt ihn falsch durchzulassen.
+  frisch();
+  pinnwand.addPinboardPending(rA, eintrag, "ob-a");
+  pinnwand.addPinboardPending(rB, eintrag, null);
+  quittiere(rA, ["ob-a"]);
+  pinnwand.removePinboardPending(rB, "p-1", "x");
+  ok(lesen.readCircleObjectState("pinboard", "p-1", jetzt).state === null, "11c2: Ben quittiert nicht — kein Haken, nur die Zeit (nichts)");
+
+  // Die Frist endet: X am Ding und in der Zeile; „Erneut senden" oeffnet genau das Beendete.
+  frisch();
+  const frage = { id: "u-1", groupId: G, question: "Grill?", options: [], multi: false, votes: [], createdBy: ICH, createdAt: "x", updatedAt: "x" };
+  umfrage.addPollPending(rA, frage, "ob-u");
+  umfrage.addPollPending(rB, frage, "ob-u2");
+  pinnwand.addPinboardPending(rB, eintrag, "ob-p");
+  kreis.pollReceipts.endTrying(rA, "ob-u", jetzt);
+  const fristBen = umfrage.loadPollPending(rB)[0]?._receipt?.triesUntil;
+  jetzt += 1;
+  o = lesen.readCircleObjectState("poll", "u-1", jetzt);
+  g = lesen.readCircleGroupStates(jetzt);
+  ok(o.state === "not-delivered" && o.hasEnded && g.states.get(G) === "not-delivered", `11d: die Abstimmung endete — X am Ding und X geht in der Zeile vor die Uhr (${o.state}, ${g.states.get(G)})`);
+  const raeume = nachsenden.resendCircleObject("poll", "u-1", jetzt);
+  o = lesen.readCircleObjectState("poll", "u-1", jetzt);
+  ok(raeume.join() === rA && o.state === "in-delivery", `11e: „Erneut senden" am Ding oeffnet genau seinen Eintrag — wieder Uhr (${raeume.join()}, ${o.state})`);
+  ok(raeume.length === 1 && umfrage.loadPollPending(rB)[0]?._receipt?.triesUntil === fristBen,
+     "11e2: … und laesst den Eintrag an Ben, der noch versucht wird, in Ruhe (seine Frist bleibt)");
+
+  // Die Zeile faltet je Sendung: ein Rueckzug, der an Anna endete, ist X, auch
+  // wenn fuer Anna noch eine ANDERE Sendung laeuft.
+  frisch();
+  momente.addMomentPending(rA, { kind: "revoke", momentId: "m-9", msg: { _t: "moment_revoke", momentId: "m-9" }, groupId: G }, "ob-r");
+  pinnwand.addPinboardPending(rA, eintrag, "ob-p");
+  kreis.momentReceipts.endTrying(rA, "ob-r", jetzt);
+  jetzt += 1;
+  g = lesen.readCircleGroupStates(jetzt);
+  ok(g.states.get(G) === "not-delivered", `11f: der Rueckzug endete, der Eintrag laeuft noch — die Zeile zeigt X (${g.states.get(G)})`);
+  ok(!g.states.has(H), "11f2: Gegenprobe — eine andere Gruppe bleibt ohne Zeile");
+  const gruppe = nachsenden.resendCircleGroup(G, jetzt);
+  g = lesen.readCircleGroupStates(jetzt);
+  ok(gruppe.join() === rA && g.states.get(G) === "in-delivery", `11g: „Erneut senden" in der Zeile oeffnet den Rueckzug — wieder Uhr (${gruppe.join()}, ${g.states.get(G)})`);
+
+  // Die Aufgaben-Einladung stellt sich in die Menschen-Zeile.
+  frisch();
+  localStorage.setItem("aregoland_chats", JSON.stringify([{ id: ANNA, name: "Anna", avatarUrl: "", isGroup: false, lastMessage: "", time: "", sortKey: jetzt - TAG, unreadCount: 0, roomId: rA }]));
+  aufgaben.addTaskPending(rA, { kind: "task_invite", taskId: "a-54", ackId: "ack-54", msg: { _t: "task_invite", taskId: "a-54" } });
+  q.setOrderDeadlines(ANNA, jetzt);
+  jetzt += 1;
+  let menschen = await lesen.readUndeliveredChats(jetzt);
+  ok(menschen.chatIds.has(ANNA), "11h: die Einladung an Anna endete — „Nicht zugestellt\" in ihrer Zeile");
+  localStorage.setItem(`aregoland_msg_${rA}`, JSON.stringify([{ id: "m-anna", text: "hi", sender: "them", timestamp: "10:00" }]));
+  // `queuedAt` steht auf der echten Uhr (`new Date()`), nicht auf der des Laufs.
+  const eingereiht = Date.parse(q.loadOrdersOf(ANNA, "task")[0]?.queuedAt ?? "");
+  localStorage.setItem("aregoland_chats", JSON.stringify([{ id: ANNA, name: "Anna", avatarUrl: "", isGroup: false, lastMessage: "hi", time: "", sortKey: eingereiht + 1000, unreadCount: 1, roomId: rA }]));
+  menschen = await lesen.readUndeliveredChats(jetzt);
+  ok(!menschen.chatIds.has(ANNA), "11i: Anna hat seither geschrieben — ihre Nachricht geht in der Zeile vor");
+
+  // Der Kehrer behaelt die Sendung eines stehenden Dings und kehrt die eines verschwundenen.
+  const kehrer = await import("../src/app/lib/sending-sweep.ts");
+  frisch();
+  localStorage.setItem("aregoland_chats", JSON.stringify([{ id: G, name: "Grill", avatarUrl: "", isGroup: true, lastMessage: "", time: "", sortKey: 1, unreadCount: 0, roomId: G }]));
+  localStorage.setItem(pinnwand.PINBOARD_KEY, JSON.stringify([eintrag]));
+  buch.noteSendingParked(buch.circleSending("pinboard", "p-1"), ANNA, "x");
+  buch.noteSendingParked(buch.circleSending("pinboard", "p-weg"), ANNA, "x");
+  kehrer.sweepSendingLedgerAtStart();
+  ok(buch.readSending(buch.circleSending("pinboard", "p-1")) !== null && buch.readSending(buch.circleSending("pinboard", "p-weg")) === null,
+     "11j: der Kehrer behaelt die Sendung des stehenden Eintrags und kehrt die des verschwundenen");
 }
 
 if (failed > 0) {

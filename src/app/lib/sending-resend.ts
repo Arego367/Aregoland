@@ -14,6 +14,8 @@
 
 import { loadOrdersOfFamily, resendOrder, roomOfTarget } from "@/app/lib/delivery-queue";
 import { loadAllPendingFiles, resendPendingFile } from "@/app/lib/chats";
+import { reopenEndedCircleEntries } from "@/app/lib/circle-receipt-queues";
+import { circleSending, type CircleObject } from "@/app/lib/sending-ledger";
 
 /** Asks the resend flush to run for these pair rooms (`use-p2p-handlers.ts`). */
 export const SENDING_RESEND_EVENT = "aregoland-sending-resend";
@@ -46,6 +48,35 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
     } catch { /* no window — the next regular flush takes it along */ }
   }
   return list;
+}
+
+function askForFlush(rooms: string[]): void {
+  if (rooms.length === 0 || typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent<SendingResendDetail>(SENDING_RESEND_EVENT, { detail: { rooms } }));
+  } catch { /* no window — the next regular flush takes it along */ }
+}
+
+/**
+ * 2754 (0.1.68): „Erneut senden" at the row above the group list — a fresh
+ * deadline for every Sendung of mine into this group whose trying ENDED: the
+ * timeline, the areas, the moments. What still tries or already arrived is
+ * left alone. Returns the pair rooms that got something.
+ */
+export function resendCircleGroup(groupId: string, now: number = Date.now()): string[] {
+  if (!groupId) return [];
+  const rooms = reopenEndedCircleEntries((g) => g === groupId, now);
+  askForFlush(rooms);
+  return rooms;
+}
+
+/** 2754 (0.1.68): „Erneut senden" at a moment or an area object — exactly its own ended entries. */
+export function resendCircleObject(object: CircleObject, id: string, now: number = Date.now()): string[] {
+  if (!id) return [];
+  const sending = circleSending(object, id);
+  const rooms = reopenEndedCircleEntries((_g, key) => key === sending, now);
+  askForFlush(rooms);
+  return rooms;
 }
 
 /** The order kinds a task's or a list's line folds (2755) — what its „Erneut senden" reopens. */

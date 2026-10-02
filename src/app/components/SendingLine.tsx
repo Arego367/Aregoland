@@ -14,8 +14,12 @@ import { Check, Clock, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
-import { readAnswerState, readInvitationState, readTaskSendingState, type InvitationState, type TaskSendingState } from "@/app/lib/sending-read";
-import { resendTaskSendings } from "@/app/lib/sending-resend";
+import {
+  readAnswerState, readCircleObjectState, readInvitationState, readTaskSendingState,
+  type CircleObjectState, type InvitationState, type TaskSendingState,
+} from "@/app/lib/sending-read";
+import { resendCircleObject, resendTaskSendings } from "@/app/lib/sending-resend";
+import type { CircleObject } from "@/app/lib/sending-ledger";
 import type { SendingState } from "@/app/lib/sending-state";
 import { loadInvitations, shieldWithheldDelivery } from "@/app/lib/calendar-invitations";
 import type { CalendarEvent } from "@/app/types";
@@ -46,11 +50,19 @@ const ANSWER_WORD: Record<SendingState, string> = {
   "not-delivered": "calendar.answerNotDelivered",
 };
 
-function Line({ state, word, onResend }: { state: SendingState; word: string; onResend: (() => void) | null }) {
+// 2754: the bare words at an object that names itself (0.1.68) — a moment, an
+// area object, the row above the group list.
+const BARE_WORD: Record<SendingState, string> = {
+  "in-delivery": "kreis.sendingInDelivery",
+  delivered: "kreis.sendingDelivered",
+  "not-delivered": "kreis.sendingNotDelivered",
+};
+
+function Line({ state, word, onResend, className = "mb-1.5" }: { state: SendingState; word: string; onResend: (() => void) | null; className?: string }) {
   const { t } = useTranslation();
   const Icon = ICON[state];
   return (
-    <div className="mb-1.5" data-sending-state={state}>
+    <div className={className} data-sending-state={state}>
       <p className="flex items-center gap-1.5 text-xs text-fg-muted">
         <Icon size={13} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
         <span>{t(word)}</span>
@@ -152,6 +164,88 @@ export function TaskSendingLine({
   const resend = read.hasEnded ? () => { resendTaskSendings(object, id); } : null;
   const words = read.word === "change" ? CHANGE_WORD : INVITATION_WORD;
   return <Line state={read.state} word={words[read.state]} onResend={resend} />;
+}
+
+/**
+ * 2754 (0.1.68): the task row's own line — level 2. Only the X, with the word
+ * „Nicht zugestellt" in the danger role, because the row has to hold its own
+ * in a whole list; and unlike the Menschen row it carries the way out beside
+ * it: the row stands for exactly one task, so for exactly one invitation. The
+ * owner's only; whoever taps the title lands in the editor, where the whole
+ * state stands.
+ */
+export function TaskRowSendingState({
+  object,
+  id,
+  title,
+  members,
+  myDeviceId,
+}: {
+  object: "task" | "task-list";
+  id: string;
+  title: string;
+  members: readonly string[];
+  myDeviceId: string;
+}) {
+  const { t } = useTranslation();
+  const key = members.join(",");
+  const read = useSendingRead<TaskSendingState>(
+    `row|${object}|${id}|${key}|${myDeviceId}`,
+    (now) => readTaskSendingState(object, id, members, myDeviceId, now),
+    EMPTY_TASK,
+  );
+  if (read.state !== "not-delivered") return null;
+  return (
+    <div className="flex items-center justify-between gap-2" data-sending-state={read.state}>
+      <p className="flex items-center gap-1.5 text-xs text-danger min-w-0">
+        <X size={12} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">{t("day.taskNotDelivered")}</span>
+      </p>
+      {read.hasEnded && (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="shrink-0"
+          aria-label={t("day.taskResendAria", { task: title })}
+          onClick={() => { resendTaskSendings(object, id); }}
+        >
+          {t("calendar.resend")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** 2754 (0.1.68): sign and bare word under a group's name in the row above the group list. */
+export function GroupSendingWord({ state }: { state: "in-delivery" | "not-delivered" }) {
+  const { t } = useTranslation();
+  const Icon = ICON[state];
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-fg-muted mt-0.5">
+      <Icon size={13} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
+      <span>{t(BARE_WORD[state])}</span>
+    </p>
+  );
+}
+
+const EMPTY_CIRCLE_OBJECT: CircleObjectState = { state: null, hasEnded: false, nextChangeAt: null };
+
+/**
+ * 2754 (0.1.68): the line at a circle object I sent — a moment in its full
+ * view, a pinboard entry, a bring list, a poll, a timetable, an expense, a
+ * budget line. Level 1: all three states, sign and bare word (the object names
+ * itself), muted; at the X the secondary button below. Before this device
+ * sent it, no line.
+ */
+export function CircleObjectLine({ object, id, className = "mt-1.5" }: { object: CircleObject; id: string; className?: string }) {
+  const read = useSendingRead<CircleObjectState>(
+    `circle|${object}|${id}`,
+    (now) => readCircleObjectState(object, id, now),
+    EMPTY_CIRCLE_OBJECT,
+  );
+  if (!read.state) return null;
+  const resend = read.hasEnded ? () => { resendCircleObject(object, id); } : null;
+  return <Line state={read.state} word={BARE_WORD[read.state]} onResend={resend} className={className} />;
 }
 
 const EMPTY_ANSWER = { state: null, nextChangeAt: null } as const;

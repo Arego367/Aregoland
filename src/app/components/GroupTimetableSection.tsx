@@ -63,6 +63,7 @@ import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { getEntriesBySpace } from "@/app/lib/timetable";
 import { getHolidayForDate } from "@/app/lib/school-schedule";
 import { loadSpaces } from "@/app/lib/spaces-domain";
+import { CircleObjectLine } from "./SendingLine";
 
 /**
  * Der Wochentag von heute als 0–4 (Montag–Freitag).
@@ -910,6 +911,8 @@ export default function GroupTimetableSection({ groupId, groupName, myDeviceId, 
               ariaLabel={t("kreis.timetableWhosePlan")}
             />
           )}
+          {/* 2754 (0.1.68): the timetable's own line, once I sent it. */}
+          <CircleObjectLine object="timetable" id={plan.id} className="" />
           {/* Die drei Quellen als Schalter am SELBEN Plan — nicht drei getrennte
               Sachen. Umschalten wirft nie etwas weg; was bei den anderen liegt,
               steht darunter. */}

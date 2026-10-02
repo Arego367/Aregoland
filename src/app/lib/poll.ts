@@ -11,7 +11,8 @@
  * eigene Stimme; zwei gleichzeitige Stimmen verschiedener Wähler überleben
  * beide, dieselbe Person überschreibt ihre alte Stimme mit der neueren.
  */
-import { stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -336,7 +337,9 @@ export function loadPollPending(roomId: string): Poll[] {
 }
 
 export function writePollPending(roomId: string, items: Poll[]): boolean {
-  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  announceCirclePending();
+  return stored;
 }
 
 /**
@@ -348,7 +351,11 @@ export function writePollPending(roomId: string, items: Poll[]): boolean {
  */
 export function addPollPending(roomId: string, poll: Poll, ack: AckId = null): boolean {
   const rest = loadPollPending(roomId).filter((p) => p.id !== poll.id);
-  return writePollPending(roomId, [...rest, stampReceipt(poll, "group-area", ack)]);
+  // 2754 (0.1.68): the poll carries its state at its place — note the park.
+  const stamped = stampReceipt(poll, "group-area", ack, circleSending("poll", poll.id));
+  const stored = writePollPending(roomId, [...rest, stamped]);
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 

@@ -8,7 +8,8 @@
  * wiederbelebt. Foto/Datei-Anhang folgt (teilt den chunked Anhang-Transport
  * mit den Kosten-Belegen) — dieser erste Bau trägt Text + Link.
  */
-import { stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -233,7 +234,9 @@ export function loadPinboardPending(roomId: string): PinboardEntry[] {
 }
 
 export function writePinboardPending(roomId: string, items: PinboardEntry[]): boolean {
-  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  announceCirclePending();
+  return stored;
 }
 
 /**
@@ -245,7 +248,11 @@ export function writePinboardPending(roomId: string, items: PinboardEntry[]): bo
  */
 export function addPinboardPending(roomId: string, entry: PinboardEntry, ack: AckId = null): boolean {
   const rest = loadPinboardPending(roomId).filter((e) => e.id !== entry.id);
-  return writePinboardPending(roomId, [...rest, stampReceipt(entry, "group-area", ack)]);
+  // 2754 (0.1.68): the entry carries its state at its place — note the park.
+  const stamped = stampReceipt(entry, "group-area", ack, circleSending("pinboard", entry.id));
+  const stored = writePinboardPending(roomId, [...rest, stamped]);
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 

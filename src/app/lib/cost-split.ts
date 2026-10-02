@@ -15,7 +15,8 @@
  * dieselbe Schuld-Übersicht. Die Schuld-Übersicht (`computeDebts`) rechnet aus
  * allen Ausgaben + bestätigten Ausgleichen die vereinfachten Paar-Schulden.
  */
-import { stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -485,7 +486,9 @@ export function loadCostPending(roomId: string): PendingCostItem[] {
 }
 
 export function writeCostPending(roomId: string, items: PendingCostItem[]): boolean {
-  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  announceCirclePending();
+  return stored;
 }
 
 /**
@@ -497,7 +500,12 @@ export function writeCostPending(roomId: string, items: PendingCostItem[]): bool
  */
 export function addCostPending(roomId: string, kind: CostItemKind, item: Expense | Settlement, ack: AckId = null): boolean {
   const rest = loadCostPending(roomId).filter((p) => p.item.id !== item.id);
-  return writeCostPending(roomId, [...rest, stampReceipt({ kind, item }, "group-area", ack)]);
+  // 2754 (0.1.68): the expense carries its state at its place — note the park.
+  // A settlement has no place of its own — it folds into the row above the group list.
+  const stamped = stampReceipt({ kind, item }, "group-area", ack, kind === "expense" ? circleSending("cost", item.id) : undefined);
+  const stored = writeCostPending(roomId, [...rest, stamped]);
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 

@@ -2739,38 +2739,59 @@ export default function ChatScreen({
             const verb = t('day.taskDiscussionVerb', { title: msg.relatedTaskTitle ?? t('day.miniChatFallbackTitle') });
             const preview = msg.text.length > 80 ? msg.text.slice(0, 80) + '…' : msg.text;
             const clickable = !!onOpenTaskDiscussion;
+            // 2754 (0.1.68): the pill stands in the history and has a time, so
+            // it carries the sign behind it like a bubble. Its way out is no
+            // menu — its tap leads into the discussion — but the inline action
+            // under the time line, outside the tap (no button in a button).
+            const notDelivered = sendingStateOf(msg) === 'not-delivered';
             return (
               <div
                 key={msg.id}
                 data-msg-id={msg.id}
                 className={`flex justify-center transition-all ${highlightedMsgId === msg.id ? 'ring-2 ring-warning rounded-2xl' : ''}`}
               >
-                <button
-                  type="button"
-                  disabled={!clickable}
-                  onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
-                  /* Deckendes bg-surface aus demselben Grund wie die Anruf-Pille:
-                     eine -soft-Tönung liesse eine dunkle Hintergrund-Vorlage
-                     durchscheinen und der Auto-Kontrast (rechnet gegen
-                     --background) würde daneben liegen. „Von mir" trägt der
-                     Akzent-Rand, nicht die Fläche. */
-                  className={`max-w-[85%] flex items-start gap-2 px-3 py-2 rounded-xl border text-start transition-colors bg-surface hover:bg-surface-2 ${
+                {/* Deckendes bg-surface aus demselben Grund wie die Anruf-Pille:
+                    eine -soft-Tönung liesse eine dunkle Hintergrund-Vorlage
+                    durchscheinen und der Auto-Kontrast (rechnet gegen
+                    --background) würde daneben liegen. „Von mir" trägt der
+                    Akzent-Rand, nicht die Fläche. */}
+                <div
+                  className={`max-w-[85%] rounded-xl border bg-surface overflow-hidden ${
                     isMe ? 'border-accent/40' : 'border-line'
-                  } ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
+                  }`}
                 >
-                  <span className="text-base shrink-0 mt-0.5" aria-hidden="true">📋</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] text-fg-muted">
-                      <span className="font-semibold">{authorLabel}</span>
-                      <span className="mx-1" aria-hidden="true">·</span>
-                      <span>{verb}</span>
+                  <button
+                    type="button"
+                    disabled={!clickable}
+                    onClick={() => onOpenTaskDiscussion?.(msg.relatedTaskId!, msg.id)}
+                    className={`w-full flex items-start gap-2 px-3 py-2 text-start transition-colors hover:bg-surface-2 ${
+                      clickable ? 'cursor-pointer' : 'cursor-default'
+                    }`}
+                  >
+                    <span className="text-base shrink-0 mt-0.5" aria-hidden="true">📋</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12px] text-fg-muted">
+                        <span className="font-semibold">{authorLabel}</span>
+                        <span className="mx-1" aria-hidden="true">·</span>
+                        <span>{verb}</span>
+                      </span>
+                      <span className="block text-[13px] text-fg mt-0.5 line-clamp-2">
+                        {preview}
+                      </span>
+                      <span className="flex items-center gap-1 text-[10px] text-fg-muted mt-0.5">
+                        <span>{msg.timestamp}</span>
+                        <SendingSign state={sendingStateOf(msg)} />
+                      </span>
                     </span>
-                    <span className="block text-[13px] text-fg mt-0.5 line-clamp-2">
-                      {preview}
-                    </span>
-                    <span className="block text-[10px] text-fg-muted mt-0.5">{msg.timestamp}</span>
-                  </span>
-                </button>
+                  </button>
+                  {notDelivered && (
+                    <div className="px-3 pb-2 ps-9">
+                      <Button variant="secondary" size="sm" onClick={() => { void resendChatSending(msg.id); }}>
+                        {t('chat.actions.resend')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
             );
           }

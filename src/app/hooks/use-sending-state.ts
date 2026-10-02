@@ -13,10 +13,16 @@ import { DELIVERY_QUEUE_CHANGED } from "@/app/lib/delivery-queue";
 import { SENDING_LEDGER_CHANGED } from "@/app/lib/sending-ledger";
 import { PENDING_FILES_CHANGED } from "@/app/lib/pending-file-store";
 import { WITHDRAWAL_ECHO_CHANGED, readShownEchoes, type ShownEcho } from "@/app/lib/withdrawal-echo";
+import { CIRCLE_PENDING_CHANGED } from "@/app/lib/circle-receipts";
+import { GROUP_EVENT_PENDING_EVENT } from "@/app/lib/group-event-pending";
 
 // 2076: a new Nachklang snapshot changes what a surface shows as much as a
-// ledger write does.
-const EVENTS = [DELIVERY_QUEUE_CHANGED, SENDING_LEDGER_CHANGED, PENDING_FILES_CHANGED, WITHDRAWAL_ECHO_CHANGED] as const;
+// ledger write does. 2754: and so does a circle queue — areas, moments, the
+// timeline (0.1.68, the row above the group list and the object lines).
+const EVENTS = [
+  DELIVERY_QUEUE_CHANGED, SENDING_LEDGER_CHANGED, PENDING_FILES_CHANGED, WITHDRAWAL_ECHO_CHANGED,
+  CIRCLE_PENDING_CHANGED, GROUP_EVENT_PENDING_EVENT,
+] as const;
 
 /** Longest single timeout a browser keeps (2^31 − 1 ms); beyond it, wake and re-read. */
 const MAX_TIMEOUT_MS = 2_147_483_647;

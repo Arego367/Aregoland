@@ -160,6 +160,7 @@ import {
 import { loadHistory, saveHistory, type StoredMessage } from "@/app/lib/chats";
 import MiniChat from "./MiniChat";
 import { WithdrawnEventRow, WithdrawnListHead, WithdrawnTaskRow } from "./WithdrawnRows";
+import { TaskRowSendingState } from "./SendingLine";
 import { useWithdrawalEchoes } from "@/app/hooks/use-sending-state";
 import { withdrawnFreeTaskStandsOn, type EventEcho, type ShownEcho, type TaskEcho, type TaskListEcho } from "@/app/lib/withdrawal-echo";
 import StatusDot from "./StatusDot";
@@ -2786,6 +2787,19 @@ function ContainerBubble({
             </button>
           )}
         </div>
+        {/* 2754 (0.1.68): the list's bubble head carries the X of its own
+            invitation, as the task row does — the owner's only. */}
+        {list && (list.invitedMembers?.length ?? 0) > 0 && !list.revoked && !isContentLockedFor(list, myDeviceId) && (
+          <div className="px-4 pb-2">
+            <TaskRowSendingState
+              object="task-list"
+              id={list.id}
+              title={title}
+              members={(list.invitedMembers ?? []).map((m) => m.deviceId)}
+              myDeviceId={myDeviceId}
+            />
+          </div>
+        )}
         {list?.revoked && (
           <div className="px-4 pt-1 pb-2">
             <NoticeBox tone="warning" icon={<AlertTriangle size={16} aria-hidden="true" />}>
@@ -3122,6 +3136,21 @@ function ItemRow({
         </button>
       </div>
       </AppContextMenu>
+      {/* 2754 (0.1.68): the task row carries the X of its own invitation —
+          level 2, danger role, with „Erneut senden" beside it: the row stands
+          for exactly one task and so for exactly one invitation. Only the
+          owner's, and outside the title button (no button in a button). */}
+      {isInvited && !nested && !master.revoked && !isContentLockedFor(master, myDeviceId) && (
+        <div className="ms-8 mb-1">
+          <TaskRowSendingState
+            object="task"
+            id={master.id}
+            title={master.title}
+            members={(master.invitedMembers ?? []).map((m) => m.deviceId)}
+            myDeviceId={myDeviceId}
+          />
+        </div>
+      )}
       {/* Rückzugs-Banner (817g): der Ersteller hat die geteilte Aufgabe gelöscht
           oder mich entfernt → Behalten (eigene, entkoppelte Aufgabe) / Löschen.
           Außerhalb des Titel-Buttons (kein Button im Button), eingerückt wie der

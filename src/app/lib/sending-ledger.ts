@@ -138,6 +138,22 @@ export function listItemStatusPrefix(listId: string): string {
   return `list-item-status:${listId}:`;
 }
 
+/**
+ * The circle objects that have a place of their own for their state (2754,
+ * 0.1.68): a moment I posted, and the six areas — pinboard entry, bring list,
+ * poll, timetable, expense, budget line. The circle timeline has none (its
+ * only place is the row above the group list, which reads the queues).
+ */
+export type CircleObject = "moment" | "pinboard" | "bring" | "poll" | "timetable" | "cost" | "budget";
+
+/**
+ * The version of a circle object I sent last, per member device (2754). Every
+ * later send re-parks it with a new receipt, like an appointment's invitation.
+ */
+export function circleSending(object: CircleObject, id: string): string {
+  return `circle:${object}:${id}`;
+}
+
 function emitChanged(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(SENDING_LEDGER_CHANGED)); } catch { /* no window */ }

@@ -29,6 +29,8 @@ import {
   type AckId,
   type DeliveryKind,
 } from "@/app/lib/delivery-pipeline";
+import { noteSendingParked } from "@/app/lib/sending-ledger";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
 
 /** The rows whose queues carry these marks (1758l: areas and moments, 1758m: the timeline). */
 export type CircleReceiptKind = Extract<DeliveryKind, "group-area" | "group-moment" | "group-timeline">;
@@ -41,6 +43,12 @@ export interface PendingReceipt {
   attempts?: number;
   /** Until when the entry is tried (the deadline column). Written once. */
   triesUntil?: number;
+  /**
+   * 2754 (0.1.68): the ledger record this entry belongs to — set only where the
+   * object has a place of its own that shows its state (a moment, an area
+   * object). The receipt handler reads it to note the fact.
+   */
+  sending?: string;
 }
 
 /** A queue entry with its receipt marks. */
@@ -50,13 +58,50 @@ export type WithReceipt<T> = T & { _receipt?: PendingReceipt };
  * Stamp an entry at parking time. `ack` is the id the door minted for THIS target —
  * `null` when the target does not acknowledge.
  */
-export function stampReceipt<T extends object>(item: T, kind: CircleReceiptKind, ack: AckId): WithReceipt<T> {
+export function stampReceipt<T extends object>(item: T, kind: CircleReceiptKind, ack: AckId, sending?: string): WithReceipt<T> {
   const receipt: PendingReceipt = {};
   if (typeof ack === "string" && ack) receipt.ackId = ack;
+  if (sending) receipt.sending = sending;
   const until = triesUntilFor(kind);
   if (until !== null) receipt.triesUntil = until;
   return { ...item, _receipt: receipt };
 }
+
+/**
+ * 2754 (0.1.68): a circle queue changed — an entry parked, cleared, ended or
+ * reopened. The state lines re-read on it (`use-sending-state.ts`); the group
+ * timeline has its own (`GROUP_EVENT_PENDING_EVENT`).
+ */
+export const CIRCLE_PENDING_CHANGED = "aregoland-circle-pending-changed";
+
+export function announceCirclePending(): void {
+  if (typeof window === "undefined") return;
+  try { window.dispatchEvent(new Event(CIRCLE_PENDING_CHANGED)); } catch { /* no window */ }
+}
+
+/**
+ * 2754 (0.1.68): the park grip of the circle queues towards the ledger. Called
+ * by a store right AFTER its entry really landed (nothing stored ⇒ nothing
+ * noted, 1409f), and only for an entry that names its record. Every target is
+ * noted, the one that does not acknowledge too — so the set is complete, and a
+ * member whose entry the own send success clears holds the Haken back instead
+ * of letting a false one through.
+ */
+export function noteCircleParked(roomId: string, item: unknown): void {
+  announceCirclePending();
+  const r = receiptOf(item);
+  if (!r.sending) return;
+  const target = targetOfRoom(roomId);
+  if (target) noteSendingParked(r.sending, target, r.ackId ?? NO_RECEIPT);
+}
+
+/**
+ * The receipt a member that does not acknowledge is parked under — no receipt
+ * ever comes back with it, so that member stays „unknown" in the fold and
+ * holds the Haken back once its entry is gone (the same as a chat target whose
+ * order the own send success removed).
+ */
+const NO_RECEIPT = "no-receipt";
 
 /** The marks of an entry — empty for an entry from before 1758l. */
 export function receiptOf(item: unknown): PendingReceipt {
@@ -93,6 +138,18 @@ export interface ReceiptQueueOps<T extends object> {
   ensureDeadlines(roomId: string, now?: number): void;
   /** The ids a question before resending may ask for (Card 0.69). */
   askIds(roomId: string): string[];
+  /**
+   * 2754 (0.1.68): „Erneut senden" — a fresh deadline and a fresh count for every
+   * entry `pick` names whose trying ENDED. An entry that still tries is left
+   * alone. Returns how many were reopened.
+   */
+  reopenEnded(roomId: string, pick: (item: WithReceipt<T>) => boolean, now?: number): number;
+  /**
+   * 2754: the ledger records a receipt on this line answers — read BEFORE the
+   * queue is cleared, so the receipt handler can note them reached. Only
+   * entries that name a record; the target is the other side of the line.
+   */
+  sendingsAnsweredBy(roomId: string, ackIds: readonly string[]): Array<{ sending: string; target: string; receipt: string }>;
 }
 
 export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
@@ -144,6 +201,33 @@ export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: R
     },
     askIds(roomId) {
       return store.load(roomId).map((item) => receiptOf(item).ackId).filter((id): id is string => !!id);
+    },
+    reopenEnded(roomId, pick, now = Date.now()) {
+      const items = store.load(roomId);
+      const until = triesUntilFor(kind, now);
+      let n = 0;
+      const next = items.map((item) => {
+        const r = receiptOf(item);
+        if (!tryingEnded(r.triesUntil, now) || !pick(item)) return item;
+        n++;
+        const fresh: PendingReceipt = { ...r, attempts: 0 };
+        if (until !== null) fresh.triesUntil = until; else delete fresh.triesUntil;
+        return { ...item, _receipt: fresh };
+      });
+      if (n > 0 && !store.write(roomId, next)) return 0;
+      return n;
+    },
+    sendingsAnsweredBy(roomId, ackIds) {
+      if (ackIds.length === 0) return [];
+      const target = targetOfRoom(roomId);
+      if (!target) return [];
+      const set = new Set(ackIds);
+      const out: Array<{ sending: string; target: string; receipt: string }> = [];
+      for (const item of store.load(roomId)) {
+        const r = receiptOf(item);
+        if (r.sending && r.ackId && set.has(r.ackId)) out.push({ sending: r.sending, target, receipt: r.ackId });
+      }
+      return out;
     },
   };
 }

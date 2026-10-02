@@ -189,7 +189,7 @@ import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
   budgetReceipts, bringReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
-  removeCirclePendingByAckIds, timetableReceipts,
+  circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
@@ -4077,6 +4077,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const first = weg.item.kind === "invite" ? firstInvitationReachedBy(weg.item.eventId, weg.target) : null;
         if (first) noteSendingReached(first.sending, weg.target, first.receipt);
       }
+      // 2754 (0.1.68): a moment or an area object this receipt answers is
+      // reached — read before the queues below clear their entries.
+      for (const weg of circleSendingsAnsweredBy(roomId, ackIds)) noteSendingReached(weg.sending, weg.target, weg.receipt);
       removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
       // 1817: die Quittung der Geräte-Liste. Erst hier steht fest, dass die
       // Gegenseite sie WIRKLICH liegen hat — und ob als Beweis oder als

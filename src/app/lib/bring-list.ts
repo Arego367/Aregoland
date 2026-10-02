@@ -11,7 +11,8 @@
  * Zeitstempel (`titleUpdatedAt`/`deletedAt`). Posten werden nie hart gelöscht,
  * sondern `removed`-markiert (LWW), damit ein Nachzügler nichts wiederbelebt.
  */
-import { stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
@@ -298,7 +299,9 @@ export function loadBringPending(roomId: string): BringList[] {
 }
 
 export function writeBringPending(roomId: string, items: BringList[]): boolean {
-  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  announceCirclePending();
+  return stored;
 }
 
 /**
@@ -310,7 +313,11 @@ export function writeBringPending(roomId: string, items: BringList[]): boolean {
  */
 export function addBringPending(roomId: string, list: BringList, ack: AckId = null): boolean {
   const rest = loadBringPending(roomId).filter((l) => l.id !== list.id);
-  return writeBringPending(roomId, [...rest, stampReceipt(list, "group-area", ack)]);
+  // 2754 (0.1.68): the list carries its state at its place — note the park.
+  const stamped = stampReceipt(list, "group-area", ack, circleSending("bring", list.id));
+  const stored = writeBringPending(roomId, [...rest, stamped]);
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 

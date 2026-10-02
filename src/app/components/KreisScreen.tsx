@@ -77,7 +77,10 @@ import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
-import { readDeclinedAnswersOnTheirWay } from "@/app/lib/sending-read";
+import { readCircleGroupStates, readDeclinedAnswersOnTheirWay, type CircleGroupStates } from "@/app/lib/sending-read";
+import { useSendingRead } from "@/app/hooks/use-sending-state";
+import { resendCircleGroup } from "@/app/lib/sending-resend";
+import { CircleObjectLine, GroupSendingWord } from "./SendingLine";
 import { loadPersistedChats, CHATS_CHANGED_EVENT, type PersistedChat } from "@/app/lib/chats";
 import { loadGroupMeta, loadGroupMembers, subscribeGroupMembersChanged } from "@/app/lib/menschen-group-members";
 import { groupMembershipEnded, membershipEndedSentence } from "@/app/lib/group-membership-ended";
@@ -104,7 +107,7 @@ import {
 import {
   getBudgetConfig, setBudgetConfig, listBudgetConfigs, listAllBudgetConfigs,
   migrateBudgetConfig, budgetBalanceCents, loadBudgetLedger, addBudgetExpense, removeBudgetExpense,
-  announceBudgetItem, budgetCount, BUDGET_EVENT,
+  announceBudgetItem, budgetCount, budgetSendingKey, BUDGET_EVENT,
   type BudgetConfig, type BudgetEntry, type BudgetRhythm,
 } from "@/app/lib/group-budget";
 import { getFamilyRound, FAMILY_ROUND_EVENT } from "@/app/lib/family-round";
@@ -395,6 +398,8 @@ function loadKreisGroupChats(): PersistedChat[] {
   }
   return groupChats;
 }
+
+const EMPTY_CIRCLE_GROUP_STATES: CircleGroupStates = { states: new Map(), nextChangeAt: null };
 
 export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, identity, onOpenGroupChat, onOpenPersonChat, onGroupCreated, onRetryInvite, onOpenGroupProfile, onOpenCalendar, onCreateCircleEvent, onCreateCircleTask, onCreateCircleList, onManageChildren, onAddChild, onOpenFamily, onLinkGuardian, onStartGroupCall, onRemoveGroup, initialOpenGroupId = null, onInitialOpenGroupConsumed }: KreisScreenProps) {
   const { t } = useTranslation();
@@ -714,6 +719,13 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [inviteRetryError, setInviteRetryError] = useState<string | null>(null);
   const [inviteRetrying, setInviteRetrying] = useState<string | null>(null);
   const [uncheckableDismissError, setUncheckableDismissError] = useState<string | null>(null);
+  // 2754 (0.1.68): the state of my Sendungen into each group — the timeline,
+  // the areas, the moments. Only Uhr or X; what arrived leaves the row.
+  const circleSending = useSendingRead<CircleGroupStates>(
+    "kreis-groups",
+    (now) => readCircleGroupStates(now),
+    EMPTY_CIRCLE_GROUP_STATES,
+  );
 
   // BEITRAGEN in einer Gruppe, die es schon gibt — Moment teilen, Pinnwand,
   // Wer-bringt-was, Abstimmung, Kosten, Stundenplan. Das trägt KEINE Stufe:
@@ -1509,7 +1521,33 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 );
               }
               const stand = groupInviteStatus(chat.id);
-              if (stand !== "on-the-way" && stand !== "stopped" && stand !== "lost") return null;
+              if (stand !== "on-the-way" && stand !== "stopped" && stand !== "lost") {
+                // 2754 (0.1.68): ONE row per group — the invitation's own
+                // sentence above wins, it carries a reason. Otherwise the fold
+                // of every Sendung of mine into this group: sign and bare word,
+                // muted, „Erneut senden" only at the X and below the word.
+                // Never which sort, never which human, never a count (**P9**).
+                const zustand = circleSending.states.get(chat.id);
+                if (!zustand) return null;
+                return (
+                  <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2" data-sending-state={zustand}>
+                    <div>
+                      <p className="text-sm font-medium text-fg truncate">{chat.name}</p>
+                      <GroupSendingWord state={zustand} />
+                    </div>
+                    {zustand === "not-delivered" && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={t("kreis.sendingRetryAria", { name: chat.name })}
+                        onClick={() => { resendCircleGroup(chat.id); }}
+                      >
+                        {t("calendar.resend")}
+                      </Button>
+                    )}
+                  </div>
+                );
+              }
               const ruhig = stand === "on-the-way";
               return (
                 <div key={chat.id} className="rounded-2xl bg-surface-2 border border-line px-4 py-3 space-y-2">
@@ -2181,6 +2219,10 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                 <p className="text-xs text-fg-muted">
                   {new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(live.createdAt))}
                 </p>
+                {/* 2754 (0.1.68): the moment's own place for its state — under
+                    author and time, at my own moment only. Sign and word,
+                    because hearts and comments of others stand beside it. */}
+                {ownDeviceIds.has(live.authorDeviceId) && <CircleObjectLine object="moment" id={live.id} />}
               </div>
             </div>
             <MomentFullMedia moment={live} />
@@ -3228,6 +3270,8 @@ function GroupPinboardSection({ entries, myDeviceId, canAdd, onAdd, onRemove, on
                   </button>
                 )}
               </div>
+              {/* 2754 (0.1.68): the entry's own line, once I sent it. */}
+              <CircleObjectLine object="pinboard" id={e.id} className="mt-1" />
             </li>
           ))}
         </ul>
@@ -3365,6 +3409,8 @@ function BringListCard({ list, myDeviceId, myName, onAnnounce, readOnly }: {
           </button>
         )}
       </div>
+      {/* 2754 (0.1.68): the list's own line, once I sent it. */}
+      <CircleObjectLine object="bring" id={list.id} className="mt-0.5" />
       <ul className="mt-1 divide-y divide-line/60">
         {list.items.length === 0 && <li className="py-1 text-xs text-fg-muted">{t("kreis.bringNoItems")}</li>}
         {list.items.map((it) => {
@@ -3575,6 +3621,8 @@ function PollCard({ poll, myDeviceId, myName, onAnnounce, readOnly }: {
           </button>
         )}
       </div>
+      {/* 2754 (0.1.68): the poll's own line, once I sent it. */}
+      <CircleObjectLine object="poll" id={poll.id} className="mt-0.5" />
       {poll.deadline && (
         <p className="mt-0.5 text-[11px] text-fg-muted">
           {closed ? t("kreis.pollClosedNote") : t("kreis.pollDeadlineNote", { date: new Date(poll.deadline).toLocaleDateString() })}
@@ -3860,6 +3908,8 @@ function GroupCostSection({ groupId, myDeviceId, canAdd, readOnly, onCreate, onA
                   <X size={14} aria-hidden="true" />
                 </button>
               )}
+              {/* 2754 (0.1.68): the expense's own line, once I sent it. */}
+              <CircleObjectLine object="cost" id={e.id} className="basis-full" />
             </li>
           ))}
         </ul>
@@ -4056,11 +4106,13 @@ function GroupBudgetSection({ groupId, myDeviceId, readOnly, onConfigure, onSpen
               {formatCents(balance)}
             </span>
           </div>
+          {/* 2754 (0.1.68): my budget setting's own line, once I sent it. */}
+          <CircleObjectLine object="budget" id={budgetSendingKey({ kind: "config", item: mine })} className="px-2.5" />
 
           {recent.length > 0 && (
             <ul className="space-y-1">
               {recent.map((e) => (
-                <li key={e.id} className="flex items-center gap-2 px-2.5 text-xs">
+                <li key={e.id} className="flex flex-wrap items-center gap-x-2 px-2.5 text-xs">
                   <span className="flex-1 min-w-0 truncate text-fg-muted">
                     {e.kind === "credit" ? t("kreis.budgetCredit") : (e.note || t("kreis.budgetExpense"))}
                   </span>
@@ -4077,6 +4129,8 @@ function GroupBudgetSection({ groupId, myDeviceId, readOnly, onConfigure, onSpen
                       <X size={14} aria-hidden="true" />
                     </button>
                   )}
+                  {/* 2754 (0.1.68): the budget line's own state, once I sent it. */}
+                  <CircleObjectLine object="budget" id={budgetSendingKey({ kind: "entry", item: e })} className="basis-full" />
                 </li>
               ))}
             </ul>
@@ -4652,6 +4706,9 @@ function GroupAreaManagerSheet({ group, identity, memberDeviceIds, onClose, onOp
         </AlertDialogTitle>
         <AlertDialogDescription className="text-sm text-fg-muted mt-2">
           {membershipEnded ? t("kreis.groupRemoveDescEnded") : t("kreis.groupRemoveDesc")}
+          {/* 2754 (0.1.68, 11.26): the leaving has no place for its state
+              afterwards — the sentence stands before the act instead. */}
+          {!membershipEnded && <span className="block mt-2">{t("kreis.leaveStillSending")}</span>}
         </AlertDialogDescription>
         <div className="flex gap-2 mt-6">
           <AlertDialogCancel asChild>

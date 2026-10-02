@@ -14,15 +14,20 @@
  * evaluated yet. The stores only stamp at call time and hand over their writer.
  */
 import { registerAskSource } from "@/app/lib/delivery-ask";
-import { receiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
-import { loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
-import { loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
-import { loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
-import { loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
-import { loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
-import { loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
-import { loadMomentPending, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
-import { loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent } from "@/app/lib/group-event-pending";
+import { receiptOf, receiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
+import { listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
+import { listBringPendingRooms, loadBringPending, writeBringPending, type BringList } from "@/app/lib/bring-list";
+import { listPollPendingRooms, loadPollPending, writePollPending, type Poll } from "@/app/lib/poll";
+import { listTimetablePendingRooms, loadTimetablePending, writeTimetablePending, type TimetablePlan } from "@/app/lib/group-timetable";
+import { listCostPendingRooms, loadCostPending, writeCostPending, type PendingCostItem } from "@/app/lib/cost-split";
+import { budgetSendingKey, listBudgetPendingRooms, loadBudgetPending, writeBudgetPending, type PendingBudgetItem } from "@/app/lib/group-budget";
+import { listMomentPendingRooms, loadMomentPending, loadMoments, writeMomentPending, type PendingMomentItem } from "@/app/lib/moments";
+import {
+  GROUP_EVENT_PENDING_PREFIX, loadGroupEventPending, writeGroupEventPending, type PendingGroupEvent,
+} from "@/app/lib/group-event-pending";
+import { circleSending } from "@/app/lib/sending-ledger";
+import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { listLocalKeys } from "@/app/lib/local-store";
 
 export const pinboardReceipts = receiptQueue<PinboardEntry>("group-area", {
   load: (roomId) => loadPinboardPending(roomId) as WithReceipt<PinboardEntry>[],
@@ -74,6 +79,128 @@ export function removeCirclePendingByAckIds(roomId: string, ackIds: readonly str
   let n = 0;
   for (const q of CIRCLE_RECEIPT_QUEUES) n += q.removeByAckIds(roomId, ackIds);
   return n;
+}
+
+/**
+ * 2754 (0.1.68): the ledger records a receipt on this line answers — read
+ * BEFORE {@link removeCirclePendingByAckIds} clears them, so the receipt
+ * handler can note exactly those reached.
+ */
+export function circleSendingsAnsweredBy(roomId: string, ackIds: readonly string[]): Array<{ sending: string; target: string; receipt: string }> {
+  return CIRCLE_RECEIPT_QUEUES.flatMap((q) => q.sendingsAnsweredBy(roomId, ackIds));
+}
+
+/**
+ * One waiting entry of a circle queue, as the state reads it (2754, 0.1.68):
+ * which group, which Sendung, towards which device, until when.
+ */
+export interface CirclePendingEntry {
+  /** The group the Sendung went into. Missing: this device cannot tell — the entry joins no row. */
+  groupId: string | null;
+  /**
+   * The Sendung across its targets. For an object with a place of its own it is
+   * its ledger record ({@link circleSending}); otherwise a key of the queue.
+   */
+  key: string;
+  roomId: string;
+  target: string;
+  triesUntil?: number;
+}
+
+/** How each queue names a Sendung's group and key — the scan's half of the table above. */
+interface CircleScan<T extends object> {
+  ops: ReceiptQueueOps<T>;
+  rooms(): string[];
+  load(roomId: string): WithReceipt<T>[];
+  groupOf(item: T, momentGroup: (momentId: string) => string | null): string | null;
+  keyOf(item: T): string;
+}
+
+function scan<T extends object>(s: CircleScan<T>): CircleScan<object> {
+  return s as unknown as CircleScan<object>;
+}
+
+function momentKey(item: PendingMomentItem): string {
+  if (item.kind === "post") return circleSending("moment", item.momentId);
+  if (item.kind === "react") return `moment-react:${item.momentId}`;
+  if (item.kind === "comment") return `moment-comment:${item.msg.comment.id}`;
+  return `moment-revoke:${item.momentId}`;
+}
+
+const CIRCLE_SCANS: readonly CircleScan<object>[] = [
+  scan<PinboardEntry>({ ops: pinboardReceipts, rooms: listPinboardPendingRooms, load: loadPinboardPending,
+    groupOf: (e) => e.groupId || null, keyOf: (e) => circleSending("pinboard", e.id) }),
+  scan<BringList>({ ops: bringReceipts, rooms: listBringPendingRooms, load: loadBringPending,
+    groupOf: (l) => l.groupId || null, keyOf: (l) => circleSending("bring", l.id) }),
+  scan<Poll>({ ops: pollReceipts, rooms: listPollPendingRooms, load: loadPollPending,
+    groupOf: (p) => p.groupId || null, keyOf: (p) => circleSending("poll", p.id) }),
+  scan<TimetablePlan>({ ops: timetableReceipts, rooms: listTimetablePendingRooms, load: loadTimetablePending,
+    groupOf: (p) => p.groupId || null, keyOf: (p) => circleSending("timetable", p.id) }),
+  scan<PendingCostItem>({ ops: costReceipts, rooms: listCostPendingRooms, load: loadCostPending,
+    groupOf: (p) => p.item?.groupId || null, keyOf: (p) => circleSending("cost", p.item?.id ?? "") }),
+  scan<PendingBudgetItem>({ ops: budgetReceipts, rooms: listBudgetPendingRooms, load: loadBudgetPending,
+    groupOf: (p) => p.item?.groupId || null, keyOf: (p) => circleSending("budget", budgetSendingKey(p)) }),
+  scan<PendingMomentItem>({ ops: momentReceipts, rooms: listMomentPendingRooms, load: loadMomentPending,
+    groupOf: (m, momentGroup) => (m.kind === "post" ? m.moment?.groupId : m.kind === "revoke" ? m.groupId : undefined) || momentGroup(m.momentId),
+    keyOf: momentKey }),
+  scan<PendingGroupEvent>({ ops: groupEventReceipts,
+    rooms: () => listLocalKeys(GROUP_EVENT_PENDING_PREFIX).map((k) => k.slice(GROUP_EVENT_PENDING_PREFIX.length)),
+    load: loadGroupEventPending, groupOf: (q) => q.evt?.groupId || null, keyOf: (q) => `timeline:${q.key}` }),
+];
+
+/** A heart or a comment names its moment, not its group — looked up once per scan. */
+function momentGroupLookup(): (momentId: string) => string | null {
+  let moments: Map<string, string> | null = null;
+  return (momentId) => {
+    if (!moments) {
+      moments = new Map();
+      for (const m of loadMoments()) if (m.groupId) moments.set(m.id, m.groupId);
+    }
+    return moments.get(momentId) ?? null;
+  };
+}
+
+/**
+ * 2754 (0.1.68): every circle entry that still lies on this device — the
+ * Sendungen of mine into a group that have not come back acknowledged. An
+ * empty list is „nothing lies here", never „it arrived" (the ledger knows
+ * that).
+ */
+export function readCirclePending(): CirclePendingEntry[] {
+  const momentGroup = momentGroupLookup();
+  const out: CirclePendingEntry[] = [];
+  for (const s of CIRCLE_SCANS) {
+    for (const roomId of s.rooms()) {
+      const target = targetOfRoom(roomId);
+      if (!target) continue;
+      for (const item of s.load(roomId)) {
+        out.push({
+          groupId: s.groupOf(item, momentGroup),
+          key: s.keyOf(item),
+          roomId,
+          target,
+          triesUntil: receiptOf(item).triesUntil,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 2754 (0.1.68): „Erneut senden" for circle Sendungen — a fresh deadline for
+ * every entry `pick` names whose trying ENDED, nothing else. Returns the pair
+ * rooms that got something; the caller asks for their flush.
+ */
+export function reopenEndedCircleEntries(pick: (groupId: string | null, key: string) => boolean, now: number = Date.now()): string[] {
+  const momentGroup = momentGroupLookup();
+  const rooms = new Set<string>();
+  for (const s of CIRCLE_SCANS) {
+    for (const roomId of s.rooms()) {
+      if (s.ops.reopenEnded(roomId, (item) => pick(s.groupOf(item, momentGroup), s.keyOf(item)), now) > 0) rooms.add(roomId);
+    }
+  }
+  return [...rooms];
 }
 
 // Only entries WITH a receipt id can be asked for — the answer clears through

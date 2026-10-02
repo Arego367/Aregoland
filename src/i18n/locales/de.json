@@ -680,7 +680,12 @@
     "momentGone": "Diesen Moment gibt es hier nicht mehr.",
     "storageFullTitle": "Momente kommen gerade nicht an",
     "storageFullBody": "Der Speicher dieses Geräts ist voll. Neue Momente werden nicht gespeichert — auch nicht die, die dir jemand schickt. Schaffe Platz, dann geht es weiter.",
-    "storageBlockedBody": "Dein Browser lässt uns auf diesem Gerät nichts speichern. Neue Momente werden nicht abgelegt. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind."
+    "storageBlockedBody": "Dein Browser lässt uns auf diesem Gerät nichts speichern. Neue Momente werden nicht abgelegt. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind.",
+    "sendingInDelivery": "In Zustellung",
+    "sendingDelivered": "Zugestellt",
+    "sendingNotDelivered": "Nicht zugestellt",
+    "sendingRetryAria": "In die Gruppe {{name}} erneut senden",
+    "leaveStillSending": "Dein Gerät schickt den anderen noch, dass du nicht mehr dabei bist. Die Gruppe ist danach bei dir weg — du siehst dann nicht mehr, ob es angekommen ist."
   },
   "diary": {
     "title": "Tagebuch",
@@ -6745,7 +6750,9 @@
     "miniChatYou": "Du",
     "miniChatGroupPending": "Diese Sache hat mehrere Mitglieder. Gruppen-Chat-Sendung folgt.",
     "miniChatFallbackTitle": "Aufgabe",
-    "taskDiscussionVerb": "kommentiert in {{title}}"
+    "taskDiscussionVerb": "kommentiert in {{title}}",
+    "taskNotDelivered": "Nicht zugestellt",
+    "taskResendAria": "{{task}} erneut senden"
   },
   "version": {
     "updateApplying": "Wird aktualisiert …",

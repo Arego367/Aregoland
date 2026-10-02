@@ -5,14 +5,15 @@
  * A record belongs to a message in a history, to one of my appointments or to
  * an invitation I answered — or (2076) to a withdrawal whose Nachklang, order,
  * task or list still stands — and (2755) to the Sendungen of a task or a list
- * that still stands. Once that is gone here — deleted, cleared, trimmed
+ * that still stands — and (2754) to a moment or a circle area object that
+ * still stands. Once that is gone here — deleted, cleared, trimmed
  * off the 500-message end of a history — the record goes too. Locally only
  * (see {@link sweepSendingLedger}); runs once at start.
  */
 
 import { sweepSendingLedger } from "@/app/lib/sending-ledger";
 import { foldSendingState } from "@/app/lib/sending-state";
-import { listHistoryRoomIds, loadHistory } from "@/app/lib/chats";
+import { listHistoryRoomIds, loadHistory, loadPersistedChats } from "@/app/lib/chats";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -23,6 +24,15 @@ import {
 } from "@/app/lib/sending-ledger";
 import { loadWithdrawalEchoes } from "@/app/lib/withdrawal-echo";
 import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
+import { circleSending } from "@/app/lib/sending-ledger";
+import { readCirclePending } from "@/app/lib/circle-receipt-queues";
+import { loadMoments } from "@/app/lib/moments";
+import { loadPinboardEntries } from "@/app/lib/pinboard";
+import { loadBringLists } from "@/app/lib/bring-list";
+import { loadPolls } from "@/app/lib/poll";
+import { loadTimetablePlans } from "@/app/lib/group-timetable";
+import { loadExpenses } from "@/app/lib/cost-split";
+import { budgetSendingKey, listAllBudgetConfigs, loadBudgetLedger } from "@/app/lib/group-budget";
 
 export function sweepSendingLedgerAtStart(): { removed: number; folded: number } {
   const shown = new Set<string>();
@@ -69,6 +79,24 @@ export function sweepSendingLedgerAtStart(): { removed: number; folded: number }
     listPrefixes.push(listItemStatusPrefix(l.id));
   }
   for (const inv of loadInvitations()) shown.add(`answer:${inv.eventId}`);
+  // 2754: a circle object's record lives as long as the object stands here —
+  // a moment, an area object of a group I am in — or one of its entries still
+  // waits in a queue (its state reads the record's targets).
+  for (const m of loadMoments()) shown.add(circleSending("moment", m.id));
+  for (const g of loadPersistedChats().filter((c) => c.isGroup)) {
+    for (const e of loadPinboardEntries(g.id)) shown.add(circleSending("pinboard", e.id));
+    for (const l of loadBringLists(g.id)) shown.add(circleSending("bring", l.id));
+    for (const p of loadPolls(g.id)) shown.add(circleSending("poll", p.id));
+    for (const p of loadTimetablePlans(g.id)) shown.add(circleSending("timetable", p.id));
+    for (const e of loadExpenses(g.id)) shown.add(circleSending("cost", e.id));
+  }
+  for (const c of listAllBudgetConfigs()) {
+    shown.add(circleSending("budget", budgetSendingKey({ kind: "config", item: c })));
+    for (const e of loadBudgetLedger(c.groupId, c.memberDeviceId)) {
+      shown.add(circleSending("budget", budgetSendingKey({ kind: "entry", item: e })));
+    }
+  }
+  for (const e of readCirclePending()) shown.add(e.key);
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   return sweepSendingLedger(
     (id) => shown.has(id) || listPrefixes.some((p) => id.startsWith(p)),

@@ -13,10 +13,11 @@
 
 import { foldSendingState, type SendingOrder, type SendingState } from "@/app/lib/sending-state";
 import {
-  answerSending, chatSending, firstInvitationSending, firstTaskInvitationSending, invitationSending, listItemStatusPrefix,
+  answerSending, chatSending, circleSending, firstInvitationSending, firstTaskInvitationSending, invitationSending, listItemStatusPrefix,
   readSending, readSendingsWithPrefix, taskInvitationSending, taskStatusSending, withdrawalSending,
-  type SendingRecord, type TaskObject, type WithdrawalObject,
+  type CircleObject, type SendingRecord, type TaskObject, type WithdrawalObject,
 } from "@/app/lib/sending-ledger";
+import { readCirclePending, type CirclePendingEntry } from "@/app/lib/circle-receipt-queues";
 import { loadOrdersOfFamily, targetOfRoom } from "@/app/lib/delivery-queue";
 import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes, type PendingFile } from "@/app/lib/chats";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
@@ -314,6 +315,87 @@ export function readTaskSendingState(
   };
 }
 
+export interface CircleGroupStates {
+  /**
+   * Group → the less free state of my Sendungen into it that still lie here —
+   * only Uhr or X: once everything arrived the row goes instead of reporting
+   * „Zugestellt" (0.1.68, the row above the group list).
+   */
+  states: Map<string, "in-delivery" | "not-delivered">;
+  nextChangeAt: number | null;
+}
+
+/**
+ * 2754 (0.1.68): the row above the group list — every Sendung of mine into a
+ * group that still lies here: the timeline, the six areas, the moments with
+ * their hearts, comments and withdrawals. Folded per Sendung (device → person),
+ * then per group: any X → X, otherwise any Uhr → Uhr. Never which sort, never
+ * which human, never a count (**P9**).
+ */
+export function readCircleGroupStates(now: number = Date.now()): CircleGroupStates {
+  const states = new Map<string, "in-delivery" | "not-delivered">();
+  let nextChangeAt: number | null = null;
+  const bySending = new Map<string, { groupId: string; entries: CirclePendingEntry[] }>();
+  for (const e of readCirclePending()) {
+    if (!e.groupId) continue;
+    const id = `${e.groupId}|${e.key}`;
+    const slot = bySending.get(id);
+    if (slot) slot.entries.push(e); else bySending.set(id, { groupId: e.groupId, entries: [e] });
+  }
+  if (bySending.size === 0) return { states, nextChangeAt };
+  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
+  const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
+  for (const { groupId, entries } of bySending.values()) {
+    // Unrecorded on purpose: the queue alone can say Uhr or X, never the Haken.
+    const fold = foldSendingState({
+      recipients: [], parked: {}, reached: {},
+      orders: entries.map((e) => ({ target: e.target, triesUntil: e.triesUntil })),
+      samePerson, now,
+    });
+    nextChangeAt = earliest(nextChangeAt, fold.nextChangeAt);
+    if (fold.state === "not-delivered") states.set(groupId, "not-delivered");
+    else if (fold.state === "in-delivery" && !states.has(groupId)) states.set(groupId, "in-delivery");
+  }
+  return { states, nextChangeAt };
+}
+
+export interface CircleObjectState {
+  state: SendingState | null;
+  /** Is there anything „Erneut senden" can send again? Never shown. */
+  hasEnded: boolean;
+  nextChangeAt: number | null;
+}
+
+/**
+ * 2754 (0.1.68): the line at a circle object I sent — a moment in its full
+ * view, a pinboard entry, a bring list, a poll, a timetable, an expense, a
+ * budget line. All three states: the ledger knows which member devices it was
+ * parked for and which acknowledged; the queue knows what still tries. Before
+ * this device sent it, nothing.
+ */
+export function readCircleObjectState(object: CircleObject, id: string, now: number = Date.now()): CircleObjectState {
+  const sending = circleSending(object, id);
+  const record = readSending(sending);
+  const orders: SendingOrder[] = readCirclePending()
+    .filter((e) => e.key === sending)
+    .map((e) => ({ target: e.target, triesUntil: e.triesUntil }));
+  if (!record && orders.length === 0) return { state: null, hasEnded: false, nextChangeAt: null };
+  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
+  const fold = foldSendingState({
+    recipients: Object.keys(record?.parked ?? {}),
+    parked: record?.parked ?? {},
+    reached: record?.reached ?? {},
+    orders,
+    samePerson: (a, b) => (index ??= buildDeliveryIndex()).sameAccount(a, b),
+    now,
+  });
+  return {
+    state: fold.state,
+    hasEnded: fold.state === "not-delivered" && orders.some((o) => tryingEnded(o.triesUntil, now)),
+    nextChangeAt: fold.nextChangeAt,
+  };
+}
+
 /** The state of my answer to an invitation. `null` before the first answer. */
 export function readAnswerState(eventId: string, now: number = Date.now()): { state: SendingState | null; nextChangeAt: number | null } {
   const record = readSending(answerSending(eventId));
@@ -345,6 +427,72 @@ export function readAnswerState(eventId: string, now: number = Date.now()): { st
  * ended order are folded at all — the list stays cheap for everybody else.
  */
 export async function readUndeliveredChats(now: number = Date.now()): Promise<{ chatIds: Set<string>; nextChangeAt: number | null }> {
+  const messages = await readUndeliveredMessageChats(now);
+  // 2754 (0.1.68): a task invitation is a Sendung to these humans too, and the
+  // row already counts „any Sendung in this chat".
+  const tasks = readUndeliveredTaskInvitationChats(now);
+  for (const id of tasks.chatIds) messages.chatIds.add(id);
+  return { chatIds: messages.chatIds, nextChangeAt: earliest(messages.nextChangeAt, tasks.nextChangeAt) };
+}
+
+/** The task invitations whose order kind joins the Menschen row, and the field that names their object. */
+const TASK_INVITATION_KINDS: Record<string, { object: TaskObject; key: "taskId" | "listId" }> = {
+  task_invite: { object: "task", key: "taskId" },
+  task_list_invite: { object: "task-list", key: "listId" },
+};
+
+/**
+ * 2754 (0.1.68): the 1:1 chats with somebody my task or task-list invitation
+ * did not reach. Only an ENDED order can make it so, so only those are folded.
+ * Not for a chat in which the other one has written since: their message goes
+ * first. An order has no place in the history, so „since" is read off the chat
+ * itself — its last message is theirs and came after the order was queued.
+ */
+function readUndeliveredTaskInvitationChats(now: number): { chatIds: Set<string>; nextChangeAt: number | null } {
+  const chatIds = new Set<string>();
+  let nextChangeAt: number | null = null;
+  const orders = loadOrdersOfFamily("task").filter((o) => !!TASK_INVITATION_KINDS[(o.order as { kind?: string })?.kind ?? ""]);
+  const ended = orders.filter((o) => {
+    if (tryingEnded(o.triesUntil, now)) return true;
+    if (typeof o.triesUntil === "number") nextChangeAt = earliest(nextChangeAt, o.triesUntil);
+    return false;
+  });
+  if (ended.length === 0) return { chatIds, nextChangeAt };
+
+  const index = buildDeliveryIndex();
+  const samePerson = (a: string, b: string) => index.sameAccount(a, b);
+  const chats = loadPersistedChats().filter((c) => !c.isGroup);
+  for (const o of ended) {
+    const q = o.order as Record<string, unknown>;
+    const spec = TASK_INVITATION_KINDS[q.kind as string];
+    const id = q[spec.key];
+    if (typeof id !== "string") continue;
+    const chat = chats.find((c) => samePerson(c.id, o.target));
+    if (!chat || chatIds.has(chat.id)) continue;
+    const record = readSending(taskInvitationSending(spec.object, id));
+    const fold = foldSendingState({
+      recipients: [o.target],
+      parked: record?.parked ?? {},
+      reached: record?.reached ?? {},
+      orders: orders
+        .filter((x) => {
+          const xq = x.order as Record<string, unknown>;
+          return xq?.kind === q.kind && xq[spec.key] === id;
+        })
+        .map((x) => ({ target: x.target, triesUntil: x.triesUntil })),
+      samePerson,
+      now,
+    });
+    if (fold.state !== "not-delivered") continue;
+    const last = loadHistory(chat.roomId).at(-1);
+    const queuedAt = Date.parse(o.queuedAt);
+    if (last?.sender === "them" && Number.isFinite(queuedAt) && chat.sortKey > queuedAt) continue;
+    chatIds.add(chat.id);
+  }
+  return { chatIds, nextChangeAt };
+}
+
+async function readUndeliveredMessageChats(now: number): Promise<{ chatIds: Set<string>; nextChangeAt: number | null }> {
   const chatIds = new Set<string>();
   const candidates = new Set<string>();
   let nextChangeAt: number | null = null;

@@ -9,7 +9,8 @@
  * Pending-Outbox beim nächsten gemeinsamen Online-Fenster.
  */
 
-import { receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, receiptOf, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -2132,7 +2133,9 @@ export function loadMomentPending(roomId: string): PendingMomentItem[] {
  */
 export function addMomentPending(roomId: string, item: PendingMomentItem, ack: AckId = null): boolean {
   const before = loadMomentPending(roomId);
-  const stamped = stampReceipt(item, "group-moment", ack);
+  // 2754 (0.1.68): only the post has a place for its state (the full view);
+  // a heart, a comment and a withdrawal fold into the row above the group list.
+  const stamped = stampReceipt(item, "group-moment", ack, item.kind === "post" ? circleSending("moment", item.momentId) : undefined);
   if (item.kind === "revoke") {
     // 1758l: DROPPED ONLY IF THE POST NEVER WENT OUT. A post entry with a receipt
     // id lies until its receipt comes back — it may well have arrived already,
@@ -2142,16 +2145,20 @@ export function addMomentPending(roomId: string, item: PendingMomentItem, ack: A
     const unsentPost = before.some((x) => x.momentId === item.momentId && x.kind === "post" && !receiptOf(x).ackId);
     const items: PendingMomentItem[] = before.filter((x) => x.momentId !== item.momentId);
     if (!unsentPost) items.push(stamped);
+    announceCirclePending();
     if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
     return writeLocal(pendingKey(roomId), JSON.stringify(items.slice(-PENDING_CAP_PER_ROOM)));
   }
   const slot = pendingSlot(item);
   const items = [...before.filter((x) => pendingSlot(x) !== slot), stamped].slice(-PENDING_CAP_PER_ROOM);
-  return writeLocal(pendingKey(roomId), JSON.stringify(items));
+  const stored = writeLocal(pendingKey(roomId), JSON.stringify(items));
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 /** 1758l: write the whole queue of one line — the writer the receipt operations need (`circle-receipt-queues.ts`). */
 export function writeMomentPending(roomId: string, items: PendingMomentItem[]): boolean {
+  announceCirclePending();
   if (items.length === 0) { dropLocal(pendingKey(roomId)); return true; }
   return writeLocal(pendingKey(roomId), JSON.stringify(items));
 }
@@ -2161,6 +2168,7 @@ export function removeMomentPending(roomId: string, item: PendingMomentItem): vo
   const items = loadMomentPending(roomId).filter((x) => pendingSlot(x) !== slot);
   if (items.length === 0) dropLocal(pendingKey(roomId));
   else writeLocal(pendingKey(roomId), JSON.stringify(items));
+  announceCirclePending();
 }
 
 export function listMomentPendingRooms(): string[] {

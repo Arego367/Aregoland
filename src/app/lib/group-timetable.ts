@@ -23,7 +23,8 @@
  * gelöscht, sondern `removed`-markiert (LWW) — sonst holte ein Nachzügler aus
  * der Outbox eine gestrichene Stunde zurück.
  */
-import { stampReceipt } from "@/app/lib/circle-receipts";
+import { announceCirclePending, noteCircleParked, stampReceipt } from "@/app/lib/circle-receipts";
+import { circleSending } from "@/app/lib/sending-ledger";
 import type { AckId } from "@/app/lib/delivery-pipeline";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
@@ -1042,7 +1043,9 @@ export function loadTimetablePending(roomId: string): TimetablePlan[] {
 }
 
 export function writeTimetablePending(roomId: string, items: TimetablePlan[]): boolean {
-  return writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  const stored = writeLocalList(pendingKey(roomId), items.slice(-PENDING_CAP_PER_ROOM));
+  announceCirclePending();
+  return stored;
 }
 
 /**
@@ -1054,7 +1057,11 @@ export function writeTimetablePending(roomId: string, items: TimetablePlan[]): b
  */
 export function addTimetablePending(roomId: string, plan: TimetablePlan, ack: AckId = null): boolean {
   const rest = loadTimetablePending(roomId).filter((p) => p.id !== plan.id);
-  return writeTimetablePending(roomId, [...rest, stampReceipt(plan, "group-area", ack)]);
+  // 2754 (0.1.68): the timetable carries its state at its place — note the park.
+  const stamped = stampReceipt(plan, "group-area", ack, circleSending("timetable", plan.id));
+  const stored = writeTimetablePending(roomId, [...rest, stamped]);
+  if (stored) noteCircleParked(roomId, stamped);
+  return stored;
 }
 
 
