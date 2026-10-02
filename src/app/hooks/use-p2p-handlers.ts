@@ -128,6 +128,7 @@ import {
   flushTaskPendingQueue,
   removeTaskPendingByAckIds,
   sendingOfTaskItem,
+  firstTaskInvitationReachedBy,
   registerTaskContactRebuilders,
 } from "@/app/lib/task-invitations";
 import {
@@ -4043,6 +4044,10 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       for (const weg of removeTaskPendingByAckIds(roomId, ackIds)) {
         const sending = sendingOfTaskItem(weg.item);
         if (sending) noteSendingReached(sending, weg.target, weg.receipt);
+        // 2755: any version of a task or list invitation reaching this member
+        // means the first one arrived — that decides „Einladung" or „Änderung".
+        const first = firstTaskInvitationReachedBy(weg.item, weg.target);
+        if (first) noteSendingReached(first.sending, weg.target, first.receipt);
       }
       // 1834 (Card 0.89): an invitation or an answer the receipt really removed
       // is reached — the one other place that writes this fact.

@@ -47,3 +47,36 @@ export async function resendChatSending(msgId: string, now: number = Date.now())
   }
   return list;
 }
+
+/** The order kinds a task's or a list's line folds (2755) — what its „Erneut senden" reopens. */
+const TASK_LINE_KINDS = {
+  task: { key: "taskId", kinds: ["task_invite", "task_status_update", "task_invite_revoke"] },
+  "task-list": { key: "listId", kinds: ["task_list_invite", "task_list_item_status", "task_list_invite_revoke"] },
+} as const;
+
+/**
+ * 2755 (0.1.68): „Erneut senden" at the line above a task's or a list's member
+ * picker. The same cut as at the chat: a new deadline for every order of this
+ * object's Sendungen whose trying ENDED, then the flush — the invitation, a
+ * state or an un-invitation goes out again exactly as it was parked, to exactly
+ * the members it did not reach. Returns the pair rooms that got something.
+ */
+export function resendTaskSendings(object: "task" | "task-list", id: string, now: number = Date.now()): string[] {
+  if (!id) return [];
+  const spec = TASK_LINE_KINDS[object];
+  const rooms = new Set<string>();
+  for (const order of loadOrdersOfFamily("task")) {
+    const q = order.order as Record<string, unknown>;
+    if (q?.[spec.key] !== id || !(spec.kinds as readonly unknown[]).includes(q.kind)) continue;
+    if (!resendOrder(order.target, order.receipt, now)) continue;
+    const room = roomOfTarget(order.target);
+    if (room) rooms.add(room);
+  }
+  const list = [...rooms];
+  if (list.length > 0 && typeof window !== "undefined") {
+    try {
+      window.dispatchEvent(new CustomEvent<SendingResendDetail>(SENDING_RESEND_EVENT, { detail: { rooms: list } }));
+    } catch { /* no window — the next regular flush takes it along */ }
+  }
+  return list;
+}

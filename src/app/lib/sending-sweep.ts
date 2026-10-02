@@ -4,7 +4,8 @@
  *
  * A record belongs to a message in a history, to one of my appointments or to
  * an invitation I answered — or (2076) to a withdrawal whose Nachklang, order,
- * task or list still stands. Once that is gone here — deleted, cleared, trimmed
+ * task or list still stands — and (2755) to the Sendungen of a task or a list
+ * that still stands. Once that is gone here — deleted, cleared, trimmed
  * off the 500-message end of a history — the record goes too. Locally only
  * (see {@link sweepSendingLedger}); runs once at start.
  */
@@ -16,7 +17,10 @@ import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { loadOrdersOfFamily } from "@/app/lib/delivery-queue";
-import { firstInvitationSending, withdrawalSending, type WithdrawalObject } from "@/app/lib/sending-ledger";
+import {
+  firstInvitationSending, firstTaskInvitationSending, listItemStatusPrefix, taskInvitationSending, taskStatusSending,
+  withdrawalSending, type WithdrawalObject,
+} from "@/app/lib/sending-ledger";
 import { loadWithdrawalEchoes } from "@/app/lib/withdrawal-echo";
 import { loadTaskLists, loadTasks } from "@/app/lib/tasks";
 
@@ -48,12 +52,26 @@ export function sweepSendingLedgerAtStart(): { removed: number; folded: number }
       if (q?.kind === kind && typeof q[key] === "string") shown.add(withdrawalSending(object, q[key] as string));
     }
   }
-  for (const t of loadTasks()) shown.add(withdrawalSending("task", t.id));
-  for (const l of loadTaskLists()) shown.add(withdrawalSending("task-list", l.id));
+  // 2755: the line above a task's or a list's member picker reads its
+  // invitation, its first invitation, the states it sent on — for a list one
+  // record per entry, so they are kept by their common start.
+  const listPrefixes: string[] = [];
+  for (const t of loadTasks()) {
+    shown.add(withdrawalSending("task", t.id));
+    shown.add(taskInvitationSending("task", t.id));
+    shown.add(firstTaskInvitationSending("task", t.id));
+    shown.add(taskStatusSending(t.id));
+  }
+  for (const l of loadTaskLists()) {
+    shown.add(withdrawalSending("task-list", l.id));
+    shown.add(taskInvitationSending("task-list", l.id));
+    shown.add(firstTaskInvitationSending("task-list", l.id));
+    listPrefixes.push(listItemStatusPrefix(l.id));
+  }
   for (const inv of loadInvitations()) shown.add(`answer:${inv.eventId}`);
   let index: ReturnType<typeof buildDeliveryIndex> | null = null;
   return sweepSendingLedger(
-    (id) => shown.has(id),
+    (id) => shown.has(id) || listPrefixes.some((p) => id.startsWith(p)),
     // Every parked person reached, read without any order: a person without a
     // receipt comes out unknown and holds the fold back — so „delivered" here
     // means exactly „everyone acknowledged".

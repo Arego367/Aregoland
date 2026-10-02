@@ -14,7 +14,8 @@ import { Check, Clock, X } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "./Button";
 import { useSendingRead } from "@/app/hooks/use-sending-state";
-import { readAnswerState, readInvitationState, type InvitationState } from "@/app/lib/sending-read";
+import { readAnswerState, readInvitationState, readTaskSendingState, type InvitationState, type TaskSendingState } from "@/app/lib/sending-read";
+import { resendTaskSendings } from "@/app/lib/sending-resend";
 import type { SendingState } from "@/app/lib/sending-state";
 import { loadInvitations, shieldWithheldDelivery } from "@/app/lib/calendar-invitations";
 import type { CalendarEvent } from "@/app/types";
@@ -119,6 +120,38 @@ function NeverSentLine() {
       </p>
     </div>
   );
+}
+
+const EMPTY_TASK: TaskSendingState = { state: null, word: "invitation", hasEnded: false, nextChangeAt: null };
+
+/**
+ * 2755 (0.1.68): the owner's line above the member picker of a task or a task
+ * list — the appointment line's rule and words, unchanged. It folds every
+ * Sendung of the object: the invitation, its changes, the states it sends on
+ * and the un-invitations. „Erneut senden" reopens exactly the ended ones.
+ * Never at a single name; before anything was sent, no line.
+ */
+export function TaskSendingLine({
+  object,
+  id,
+  members,
+  myDeviceId,
+}: {
+  object: "task" | "task-list";
+  id: string;
+  members: readonly string[];
+  myDeviceId: string;
+}) {
+  const key = members.join(",");
+  const read = useSendingRead<TaskSendingState>(
+    `${object}|${id}|${key}|${myDeviceId}`,
+    (now) => readTaskSendingState(object, id, members, myDeviceId, now),
+    EMPTY_TASK,
+  );
+  if (!read.state) return null;
+  const resend = read.hasEnded ? () => { resendTaskSendings(object, id); } : null;
+  const words = read.word === "change" ? CHANGE_WORD : INVITATION_WORD;
+  return <Line state={read.state} word={words[read.state]} onResend={resend} />;
 }
 
 const EMPTY_ANSWER = { state: null, nextChangeAt: null } as const;

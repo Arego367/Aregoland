@@ -72,6 +72,7 @@ import { toPaletteTone } from "@/app/lib/palette-color";
 import NoticeBox from "./NoticeBox";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
+import { TaskSendingLine } from "./SendingLine";
 
 export interface TaskEditorPatch {
   title: string;
@@ -1175,6 +1176,18 @@ export default function TaskEditorModal({
             <span className="text-xs text-fg-muted font-bold mb-1 block">
               {t("day.editorMembers")}
             </span>
+            {/* 2755 (0.1.68): the line above the picker — the picker is the
+                recipient list. Only the owner sees it: at the recipient the
+                picker is locked, and they sent nothing. It reads what was
+                SENT, so the saved members, not an unsaved selection. */}
+            {initial && myDeviceId && !readOnly && (
+              <TaskSendingLine
+                object="task"
+                id={initial.id}
+                members={(initial.invitedMembers ?? []).map((m) => m.deviceId)}
+                myDeviceId={myDeviceId}
+              />
+            )}
             {memberIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {/* One badge per PERSON (1967b): a selection from before the fold

@@ -13,8 +13,9 @@
 
 import { foldSendingState, type SendingOrder, type SendingState } from "@/app/lib/sending-state";
 import {
-  answerSending, chatSending, firstInvitationSending, invitationSending, readSending, withdrawalSending,
-  type WithdrawalObject,
+  answerSending, chatSending, firstInvitationSending, firstTaskInvitationSending, invitationSending, listItemStatusPrefix,
+  readSending, readSendingsWithPrefix, taskInvitationSending, taskStatusSending, withdrawalSending,
+  type SendingRecord, type TaskObject, type WithdrawalObject,
 } from "@/app/lib/sending-ledger";
 import { loadOrdersOfFamily, targetOfRoom } from "@/app/lib/delivery-queue";
 import { loadAllPendingFiles, loadHistory, loadPersistedChats, pendingFileHasBytes, type PendingFile } from "@/app/lib/chats";
@@ -221,6 +222,96 @@ export function readWithdrawalState(object: WithdrawalObject, id: string, now: n
     ? recipients.filter((t) => foldSendingState({ ...base, recipients: [t] }).state === "not-delivered")
     : [];
   return { state: fold.state, endedTargets, recipients: recipients.length, nextChangeAt: fold.nextChangeAt };
+}
+
+export interface TaskSendingState {
+  state: SendingState | null;
+  /** „invitation" while a member's first invitation is open, „change" once something later is what the state is about. Never which change. */
+  word: "invitation" | "change";
+  /**
+   * Is there anything „Erneut senden" can send again — an order of this task
+   * whose trying ended? Never shown; it only decides whether the button stands.
+   */
+  hasEnded: boolean;
+  nextChangeAt: number | null;
+}
+
+/** The orders of a task's or a list's Sendungen that still lie here, and the field that names the object. */
+const TASK_ORDER_KINDS: Record<TaskObject, { key: "taskId" | "listId"; invite: string; sentOn: string; revoke: string }> = {
+  task: { key: "taskId", invite: "task_invite", sentOn: "task_status_update", revoke: "task_invite_revoke" },
+  "task-list": { key: "listId", invite: "task_list_invite", sentOn: "task_list_item_status", revoke: "task_list_invite_revoke" },
+};
+
+/**
+ * 2755 (0.1.68): the state of the line above the member picker of one of my
+ * tasks or task lists. It folds EVERY Sendung of that object — the invitation
+ * in its current version, the states it sends on (for a list: each entry's),
+ * and the un-invitations of removed members. Any X → X, else any Uhr → Uhr,
+ * else the Haken; a part this device knows nothing about does not hold the
+ * other back. The appointment line's twin ({@link readInvitationState}).
+ */
+export function readTaskSendingState(
+  object: TaskObject,
+  id: string,
+  members: readonly string[],
+  myDeviceId: string,
+  now: number = Date.now(),
+): TaskSendingState {
+  const spec = TASK_ORDER_KINDS[object];
+  const invitees = members.filter((d) => !!d && d !== myDeviceId);
+  const removal = readWithdrawalState(object, id, now);
+  const folded = new Set([spec.invite, spec.sentOn, spec.revoke]);
+  const mine = loadOrdersOfFamily("task").filter((o) => {
+    const q = o.order as Record<string, unknown>;
+    return q?.[spec.key] === id && folded.has(q.kind as string);
+  });
+  const ordersOf = (kind: string, match: (q: Record<string, unknown>) => boolean = () => true): SendingOrder[] =>
+    mine
+      .filter((o) => {
+        const q = o.order as Record<string, unknown>;
+        return q?.kind === kind && match(q);
+      })
+      .map((o) => ({ target: o.target, triesUntil: o.triesUntil }));
+  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
+  const samePerson = (a: string, b: string) => (index ??= buildDeliveryIndex()).sameAccount(a, b);
+  const foldRecord = (record: SendingRecord | null, orders: SendingOrder[], recipients: readonly string[]) =>
+    foldSendingState({ recipients, parked: record?.parked ?? {}, reached: record?.reached ?? {}, orders, samePerson, now });
+
+  const invite = readSending(taskInvitationSending(object, id));
+  const inviteFold = invitees.length > 0 ? foldRecord(invite, ordersOf(spec.invite), invitees) : { state: null, nextChangeAt: null };
+
+  // The states it sends on: one record for a task, one per entry for a list.
+  const statusRecords = object === "task"
+    ? [readSending(taskStatusSending(id))].filter((r): r is SendingRecord => r !== null)
+    : readSendingsWithPrefix(listItemStatusPrefix(id));
+  const statusFolds = statusRecords.map((r) => {
+    const entry = object === "task" ? null : r.id.slice(listItemStatusPrefix(id).length);
+    return foldRecord(r, ordersOf(spec.sentOn, (q) => entry === null || q.taskId === entry), Object.keys(r.parked));
+  });
+
+  const state = combineStates([inviteFold.state, removal.state, ...statusFolds.map((f) => f.state)]);
+  let nextChangeAt = earliest(inviteFold.nextChangeAt, removal.nextChangeAt);
+  for (const f of statusFolds) nextChangeAt = earliest(nextChangeAt, f.nextChangeAt);
+
+  // The word, as at the appointment: „Einladung" while a member's FIRST
+  // invitation is still open; otherwise „Änderung" if anything later was sent
+  // — a new version, a state, an un-invitation. A task from before the first
+  // record existed keeps the word it always had (**S15**).
+  const first = readSending(firstTaskInvitationSending(object, id));
+  const firstOpen = invitees.some((d) => {
+    if (first?.parked[d] === undefined) return false;
+    const group = invitees.filter((x) => x === d || samePerson(x, d));
+    return !group.some((x) => first?.parked[x] !== undefined && first?.reached[x] === first?.parked[x]);
+  });
+  const changed = removal.recipients > 0
+    || statusRecords.some((r) => Object.keys(r.parked).length > 0)
+    || invitees.some((d) => first?.parked[d] !== undefined && invite?.parked[d] !== undefined && invite.parked[d] !== first.parked[d]);
+  return {
+    state,
+    word: !firstOpen && changed ? "change" : "invitation",
+    hasEnded: state === "not-delivered" && mine.some((o) => tryingEnded(o.triesUntil, now)),
+    nextChangeAt,
+  };
 }
 
 /** The state of my answer to an invitation. `null` before the first answer. */

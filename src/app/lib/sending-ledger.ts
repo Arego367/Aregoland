@@ -99,6 +99,45 @@ export function withdrawalSending(object: WithdrawalObject, id: string): string 
   return `withdraw:${object}:${id}`;
 }
 
+/** What a task line folds — a task or a task list (2755, 0.1.68). */
+export type TaskObject = "task" | "task-list";
+
+/**
+ * The invitation of a task or a task list — the version currently on its way
+ * (2755, 0.1.68). A change re-parks it with a new receipt, like the
+ * appointment's ({@link invitationSending}).
+ */
+export function taskInvitationSending(object: TaskObject, id: string): string {
+  return object === "task" ? `task-invite:${id}` : `list-invite:${id}`;
+}
+
+/**
+ * The FIRST invitation of a task or a task list, per member (2755) — the same
+ * job as {@link firstInvitationSending}: it decides „Einladung" or „Änderung".
+ */
+export function firstTaskInvitationSending(object: TaskObject, id: string): string {
+  return object === "task" ? `task-invite-first:${id}` : `list-invite-first:${id}`;
+}
+
+/** The state a task sends on — „erledigt", „wieder offen" (2755). */
+export function taskStatusSending(taskId: string): string {
+  return `task-status:${taskId}`;
+}
+
+/**
+ * The state of one entry of a task list, sent on (2755). One record per entry:
+ * two entries checked off one after the other are two Sendungen, and the second
+ * must not make the first one's receipt stale.
+ */
+export function listItemStatusSending(listId: string, taskId: string): string {
+  return `${listItemStatusPrefix(listId)}${taskId}`;
+}
+
+/** The common start of every entry record of one list — see {@link readSendingsWithPrefix}. */
+export function listItemStatusPrefix(listId: string): string {
+  return `list-item-status:${listId}:`;
+}
+
 function emitChanged(): void {
   if (typeof window === "undefined") return;
   try { window.dispatchEvent(new Event(SENDING_LEDGER_CHANGED)); } catch { /* no window */ }
@@ -142,6 +181,12 @@ function nowIso(): string {
 /** The record of one sending, or `null` when this device knows nothing of it. */
 export function readSending(id: string): SendingRecord | null {
   return readAll().get(id) ?? null;
+}
+
+/** Every record whose id starts with `prefix` — the entries of one list (2755). */
+export function readSendingsWithPrefix(prefix: string): SendingRecord[] {
+  if (!prefix) return [];
+  return [...readAll().values()].filter((r) => r.id.startsWith(prefix));
 }
 
 /**

@@ -63,7 +63,10 @@ import {
 } from "@/app/lib/delivery-queue";
 import { askBeforeResend, registerAskSource } from "@/app/lib/delivery-ask";
 import { quietAfterFor, receiptIdToward, tryingEnded, type DeliveryKind } from "@/app/lib/delivery-pipeline";
-import { noteSendingParked, withdrawalSending } from "@/app/lib/sending-ledger";
+import {
+  firstTaskInvitationSending, listItemStatusSending, noteSendingParked, readSending, taskInvitationSending,
+  taskStatusSending, withdrawalSending, type TaskObject,
+} from "@/app/lib/sending-ledger";
 import { withdrawHeldShare } from "@/app/lib/share-consent";
 
 // ── Pending-Outbox pro Room ─────────────────────────────────────────────────
@@ -258,20 +261,60 @@ export function addTaskPending(roomId: string, item: PendingTaskItem): void {
   const receipt = receiptOf(item);
   const parked = enqueueOrder("task", deliveryKindOfPendingTask(item.kind) ?? null, target, receipt, auftrag as unknown as Record<string, unknown>, schon ?? 0);
   // 2076 (Card 0.89): a withdrawal learns its target and receipt the moment it
-  // is parked — the sender's Nachklang reads its state from here.
+  // is parked — the sender's Nachklang reads its state from here. 2755: so do
+  // the invitation, its changes and the states the task sends on — the line
+  // above the member picker folds them all.
   const sending = sendingOfTaskItem(item);
   if (parked && sending) noteSendingParked(sending, target, receipt);
+  // 2755: the first invitation to this target is parked once and never again —
+  // a change must not overwrite what it remembers (as the appointment's, 2076).
+  const object = invitedObjectOf(item);
+  if (parked && object) {
+    const first = firstTaskInvitationSending(object.object, object.id);
+    if (readSending(first)?.parked[target] === undefined) noteSendingParked(first, target, receipt);
+  }
+}
+
+/** The task or list an invitation entry invites to — `null` for every other sort. */
+function invitedObjectOf(item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string }): { object: TaskObject; id: string } | null {
+  if (item.kind === "task_invite" && item.taskId) return { object: "task", id: item.taskId };
+  if (item.kind === "task_list_invite" && item.listId) return { object: "task-list", id: item.listId };
+  return null;
 }
 
 /**
- * The sending an entry belongs to in the ledger (Card 0.89, 2076) — `null` for
- * the sorts that have no surface for their state yet. The task and task-list
- * invitations get theirs with the line above the member picker (1992).
+ * The sending an entry belongs to in the ledger (Card 0.89, 2076, 2755) —
+ * `null` for the sorts that have no surface for their state. A task's line
+ * folds its invitation, the states it sends on and its un-invitations; a list's
+ * the same with its entries' states.
  */
 export function sendingOfTaskItem(item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string }): string | null {
   if (item.kind === "task_invite_revoke" && item.taskId) return withdrawalSending("task", item.taskId);
   if (item.kind === "task_list_invite_revoke" && item.listId) return withdrawalSending("task-list", item.listId);
+  if (item.kind === "task_invite" && item.taskId) return taskInvitationSending("task", item.taskId);
+  if (item.kind === "task_list_invite" && item.listId) return taskInvitationSending("task-list", item.listId);
+  if (item.kind === "task_status_update" && item.taskId) return taskStatusSending(item.taskId);
+  if (item.kind === "task_list_item_status" && item.listId && item.taskId) return listItemStatusSending(item.listId, item.taskId);
   return null;
+}
+
+/**
+ * 2755: the first-invitation record learns that this member has the task or
+ * the list — ANY version of the invitation reaching them means the first one
+ * did its job. Returns the pair for the receipt handler to note; `null` when
+ * there is nothing to note. The twin of `firstInvitationReachedBy` (2076).
+ */
+export function firstTaskInvitationReachedBy(
+  item: Pick<PendingTaskItem, "kind"> & { taskId?: string; listId?: string },
+  target: string,
+): { sending: string; receipt: string } | null {
+  const object = invitedObjectOf(item);
+  if (!object) return null;
+  const sending = firstTaskInvitationSending(object.object, object.id);
+  const record = readSending(sending);
+  const receipt = record?.parked[target];
+  if (!receipt || record?.reached[target] === receipt) return null;
+  return { sending, receipt };
 }
 
 /**

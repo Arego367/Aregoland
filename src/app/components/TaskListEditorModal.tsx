@@ -26,6 +26,7 @@ import TextField from "./TextField";
 import NoticeBox from "./NoticeBox";
 import type { TaskList, TaskListInvitedMember } from "@/app/types";
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
+import { TaskSendingLine } from "./SendingLine";
 
 export interface TaskListEditorPatch {
   title: string;
@@ -207,6 +208,16 @@ const TaskListEditorModal: FC<Props> = ({
               {t("day.editorListMembers")}
             </span>
             <p className="text-xs text-fg-muted mb-2">{t("day.editorListMembersHint")}</p>
+            {/* 2755 (0.1.68): the line above the picker, as at the task —
+                every Sendung of this list folded, only for the owner. */}
+            {initial && myDeviceId && !readOnly && (
+              <TaskSendingLine
+                object="task-list"
+                id={initial.id}
+                members={(initial.invitedMembers ?? []).map((m) => m.deviceId)}
+                myDeviceId={myDeviceId}
+              />
+            )}
             {memberIds.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {/* One badge per PERSON (1967b). */}

@@ -62,6 +62,9 @@
 //   M18 verwaiste Listen-Aufgabe nicht als frei gezaehlt       → 1 Halt (8w)
 //   2076aq:
 //   M19 die Welle liest aus dem Topf wieder nur Text            → 2 Halte (9a, 9b)
+//   2755 (Abschnitt 10):
+//   M20 Aufgaben-Zeile faltet die weitergeschickten Zustaende nicht → 4 Halte (10c, 10d, 10e, 10j)
+//   M21 Erst-Einladung der Aufgabe bei jeder Aenderung neu vorgemerkt → 1 Halt (10i)
 //
 // ER LIEST MIT `readFileSync`, NICHT mit einer baumweiten Suche: ein NUL-Byte
 // macht eine `.ts`-Datei fuer ripgrep zur Binaerdatei (Card 0.56).
@@ -606,6 +609,108 @@ const ohneKommentare = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[
   ok(!liste.includes(rC), "9c: Gegenprobe — ein Raum ohne Wartendes nicht");
   chats.savePendingMessage(rC, "m-9c", "Text");
   ok((await chats.getRoomsWithPending()).includes(rC), "9d: und Text wie bisher");
+}
+
+// ── 10) 2755: die Zeile ueber dem Mitglieder-Auswaehler faltet jede Sendung ─
+//
+// Jeder Fall beginnt wie das Ticket: vorgemerkt, keine Quittung. Die Quittung
+// laeuft ueber denselben Weg wie im Handler (`sendingOfTaskItem` +
+// `firstTaskInvitationReachedBy`).
+{
+  const aufgaben = await import("../src/app/lib/task-invitations.ts");
+  const nachsenden = await import("../src/app/lib/sending-resend.ts");
+  const rA = raum(ICH, ANNA), rB = raum(ICH, BEN);
+  const quittiere = (r, ids) => {
+    for (const weg of aufgaben.removeTaskPendingByAckIds(r, ids)) {
+      const id = aufgaben.sendingOfTaskItem(weg.item);
+      if (id) buch.noteSendingReached(id, weg.target, weg.receipt);
+      const erste = aufgaben.firstTaskInvitationReachedBy(weg.item, weg.target);
+      if (erste) buch.noteSendingReached(erste.sending, weg.target, erste.receipt);
+    }
+  };
+  const einladung = (r, ack) => aufgaben.addTaskPending(r, { kind: "task_invite", taskId: "a-20", ackId: ack, msg: { _t: "task_invite", taskId: "a-20" } });
+  const mitglieder = [ICH, ANNA, BEN];
+
+  frisch();
+  einladung(rA, "ack-20a");
+  einladung(rB, "ack-20b");
+  let z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
+  ok(z.state === "in-delivery" && z.word === "invitation" && !z.hasEnded, `10a: die Einladung unterwegs — Uhr, „Einladung" (${z.state}, ${z.word})`);
+  quittiere(rA, ["ack-20a"]);
+  quittiere(rB, ["ack-20b"]);
+  z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
+  ok(z.state === "delivered" && z.word === "invitation", `10b: beide quittiert, nichts geaendert — „Einladung zugestellt" (${z.state}, ${z.word})`);
+
+  // Ein Status, den die Aufgabe weiterschickt: die Zeile faellt auf die Uhr, das Wort wird „Änderung".
+  aufgaben.addTaskPending(rA, { kind: "task_status_update", taskId: "a-20", ackId: "ack-20s", msg: { _t: "task_status_update", taskId: "a-20" } });
+  z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
+  ok(z.state === "in-delivery" && z.word === "change", `10c: „erledigt" unterwegs — die Zeile faltet ihn: Uhr, „Änderung" (${z.state}, ${z.word})`);
+  q.setOrderDeadlines(ANNA, jetzt);
+  jetzt += 1;
+  z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
+  ok(z.state === "not-delivered" && z.word === "change" && z.hasEnded, `10d: der Status endete ohne Quittung — X, und „Erneut senden" hat etwas zu senden (${z.state})`);
+  const raeume = nachsenden.resendTaskSendings("task", "a-20", jetzt);
+  z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
+  ok(raeume.join() === rA && z.state === "in-delivery", `10e: „Erneut senden" oeffnet genau den beendeten Auftrag (an Anna) — wieder Uhr (${raeume.join()}, ${z.state})`);
+  quittiere(rA, ["ack-20s"]);
+  z = lesen.readTaskSendingState("task", "a-20", mitglieder, ICH, jetzt);
+  ok(z.state === "delivered" && z.word === "change", `10f: quittiert — „Änderung zugestellt" (${z.state}, ${z.word})`);
+
+  // Ein entferntes Mitglied: sein Rueckzug gehoert zur Zeile der lebenden Aufgabe.
+  aufgaben.addTaskPending(rB, { kind: "task_invite_revoke", taskId: "a-20", ackId: "ack-20r", msg: { _t: "task_invite_revoke", taskId: "a-20" } });
+  q.setOrderDeadlines(BEN, jetzt);
+  jetzt += 1;
+  z = lesen.readTaskSendingState("task", "a-20", [ICH, ANNA], ICH, jetzt);
+  ok(z.state === "not-delivered" && z.hasEnded, `10g: die Ausladung Bens endete — die Zeile faltet sie mit: X (${z.state})`);
+
+  // Eine Aenderung, bevor die erste Einladung ankam, bleibt „Einladung".
+  frisch();
+  einladung(rA, "ack-21a");
+  einladung(rA, "ack-21b");
+  z = lesen.readTaskSendingState("task", "a-20", [ANNA], ICH, jetzt);
+  ok(z.state === "in-delivery" && z.word === "invitation", `10h: geaendert, bevor die erste ankam — noch „Einladung" (${z.word})`);
+  quittiere(rA, ["ack-21b"]);
+  z = lesen.readTaskSendingState("task", "a-20", [ANNA], ICH, jetzt);
+  ok(z.state === "delivered" && z.word === "change", `10i: die neue Fassung kam an — damit auch die erste; es war eine „Änderung" (${z.word})`);
+
+  // Die Liste: ihre Eintraege sind je eine Sendung — die zweite macht die erste nicht stumm.
+  frisch();
+  aufgaben.addTaskPending(rA, { kind: "task_list_invite", listId: "l-20", ackId: "ack-l20", msg: { _t: "task_list_invite", listId: "l-20" } });
+  quittiere(rA, ["ack-l20"]);
+  aufgaben.addTaskPending(rA, { kind: "task_list_item_status", listId: "l-20", taskId: "e-1", ackId: "ack-e1", msg: { _t: "task_list_item_status", listId: "l-20", taskId: "e-1" } });
+  aufgaben.addTaskPending(rA, { kind: "task_list_item_status", listId: "l-20", taskId: "e-2", ackId: "ack-e2", msg: { _t: "task_list_item_status", listId: "l-20", taskId: "e-2" } });
+  q.setOrderDeadlines(ANNA, jetzt, "ack-e1");
+  jetzt += 1;
+  quittiere(rA, ["ack-e2"]);
+  z = lesen.readTaskSendingState("task-list", "l-20", [ANNA], ICH, jetzt);
+  ok(z.state === "not-delivered" && z.word === "change", `10j: Eintrag 2 kam an, Eintrag 1 endete — die Liste zeigt X, „Änderung" (${z.state}, ${z.word})`);
+  ok(lesen.readTaskSendingState("task", "l-20", [ANNA], ICH, jetzt).state === null,
+     "10k: Gegenprobe — eine Aufgabe gleicher Kennung liest die Liste nicht mit");
+
+  // Bestand: eine Aufgabe ohne Erst-Eintrag behaelt ihr Wort; vor jedem Senden steht keine Zeile.
+  frisch();
+  buch.noteSendingParked(buch.taskInvitationSending("task", "a-alt"), ANNA, "ack-alt");
+  q.enqueueOrder("task", "task", ANNA, "ack-alt", { kind: "task_invite", taskId: "a-alt" });
+  z = lesen.readTaskSendingState("task", "a-alt", [ANNA], ICH, jetzt);
+  ok(z.state === "in-delivery" && z.word === "invitation", `10l: eine Aufgabe von vor dem Erst-Eintrag behaelt „Einladung" (**S15**) (${z.word})`);
+  ok(lesen.readTaskSendingState("task", "a-nie", [ANNA], ICH, jetzt).state === null, "10m: nichts gesendet — keine Zeile");
+
+  // Der Kehrer behaelt, was die Zeile einer stehenden Aufgabe und Liste liest.
+  const kehrer = await import("../src/app/lib/sending-sweep.ts");
+  const speicher = await import("../src/app/lib/tasks.ts");
+  frisch();
+  localStorage.setItem(speicher.TASKS_KEY, JSON.stringify([{ id: "a-steht", title: "A", status: "open" }]));
+  localStorage.setItem(speicher.TASK_LISTS_KEY, JSON.stringify([{ id: "l-steht", title: "L", items: [] }]));
+  for (const id of [buch.taskInvitationSending("task", "a-steht"), buch.firstTaskInvitationSending("task", "a-steht"), buch.taskStatusSending("a-steht"),
+    buch.taskInvitationSending("task-list", "l-steht"), buch.listItemStatusSending("l-steht", "e-1"),
+    buch.taskStatusSending("a-weg"), buch.listItemStatusSending("l-weg", "e-1")]) buch.noteSendingParked(id, ANNA, "x");
+  const gekehrt = kehrer.sweepSendingLedgerAtStart();
+  const da = (id) => buch.readSending(id) !== null;
+  ok(da(buch.taskInvitationSending("task", "a-steht")) && da(buch.firstTaskInvitationSending("task", "a-steht")) && da(buch.taskStatusSending("a-steht"))
+     && da(buch.taskInvitationSending("task-list", "l-steht")) && da(buch.listItemStatusSending("l-steht", "e-1")),
+     "10n: die Sendungen einer stehenden Aufgabe und Liste ueberleben den Kehrer");
+  ok(!da(buch.taskStatusSending("a-weg")) && !da(buch.listItemStatusSending("l-weg", "e-1")) && gekehrt.removed === 2,
+     `10o: Gegenprobe — die einer verschwundenen kehrt er weg (${gekehrt.removed} weg)`);
 }
 
 if (failed > 0) {
