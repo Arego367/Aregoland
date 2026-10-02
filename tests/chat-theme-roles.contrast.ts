@@ -37,7 +37,7 @@ export async function measure(dark: boolean) {
     { id: '6', text: '', sender: 'them', timestamp: '09:21', type: 'call', callDirection: 'incoming', callMediaType: 'audio', callDurationSeconds: 65 },
   ] as never);
   await mountChatForTest('neutral');
-  applyTheme({ ...loadTheme(), dark, bgTint: 'neutral' });
+  applyTheme({ ...loadTheme(), mode: (dark ? 'dark' : 'light') as const, bgTint: 'neutral' });
   await new Promise((r) => setTimeout(r, 250));
 
   const toRgb = makeToRgb();

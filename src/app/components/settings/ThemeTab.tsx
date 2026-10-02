@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "@/i18n/react";
-import { Sun, Moon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
+import { Sun, Moon, SunMoon, Palette, Square, Type, Sparkles, Check, RotateCcw, ALargeSmall, CaseSensitive, Frame, Rows3, Zap, ImageIcon, Trash2, Bookmark, Plus, Share2, Camera, Copy, X, AlertCircle, XCircle, PanelTop, UserCircle, LayoutGrid } from "lucide-react";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
 import ScannedElsewhereNotice from "@/app/components/ScannedElsewhereNotice";
 import CollapsibleSection from "../CollapsibleSection";
@@ -614,7 +614,7 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
       <CollapsibleSection
         variant="card"
         title={t("settings.themeAppearance")}
-        leading={<SectionTile icon={cfg.dark ? Moon : Sun} tone="indigo" />}
+        leading={<SectionTile icon={cfg.mode === "system" ? SunMoon : cfg.mode === "dark" ? Moon : Sun} tone="indigo" />}
         isOpen={openSection === "appearance"}
         onToggle={() => toggleSection("appearance")}
       >
@@ -622,9 +622,10 @@ export function ThemeSettingsSections({ openSection, onToggle }: ThemeSettingsSe
           <p className="text-xs text-fg-muted">{t("settings.themeAppearanceDesc")}</p>
           <RadioCardGroup
             ariaLabel={t("settings.themeAppearance")}
-            value={cfg.dark ? "dark" : "light"}
-            onChange={(v) => update({ dark: v === "dark" })}
+            value={cfg.mode}
+            onChange={(mode) => update({ mode })}
             options={[
+              { value: "system", label: t("settings.appearanceSystem"), description: t("settings.themeSystemDesc"), icon: <SunMoon size={18} /> },
               { value: "light", label: t("settings.appearanceLight"), description: t("settings.themeLightDesc"), icon: <Sun size={18} /> },
               { value: "dark", label: t("settings.appearanceDark"), description: t("settings.themeDarkDesc"), icon: <Moon size={18} /> },
             ]}

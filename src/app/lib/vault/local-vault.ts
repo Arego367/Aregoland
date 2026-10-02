@@ -31,7 +31,7 @@ export const VAULT_ENTRY_PREFIX = 'av1.';
  */
 export const VAULT_PLAIN_KEYS: Readonly<Record<string, string>> = {
   aregoland_dark_mode:
-    'Read by public/boot-theme.js, a classic script that runs before any module, to paint the start screen in the chosen light or dark theme. A theme choice, no content.',
+    'Read by public/boot-theme.js, a classic script that runs before any module, to paint the start screen light, dark or as the device is set. A theme choice, no content.',
 };
 
 const FORMAT = 1;

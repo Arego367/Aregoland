@@ -109,8 +109,14 @@ const SPACING_REM: Record<Density, number> = {
   compact: 0.22, normal: 0.25, airy: 0.3,
 };
 
+// Hell oder Dunkel (0.1.92): drei ausdrückliche Werte, „system" ist der
+// Default. Bewusst ein WERT und kein „nichts gespeichert": saveTheme schreibt
+// den Schlüssel bei jeder Änderung im Erscheinungsbild mit — wer nur die
+// Schrift vergrößert, darf dabei nicht unbemerkt aus „Wie das Gerät" fallen.
+export type ThemeMode = "system" | "light" | "dark";
+
 export interface ThemeConfig {
-  dark: boolean;
+  mode: ThemeMode;
   accent: AccentChoice;
   bgTint: TintChoice;
   textTint: TintChoice;
@@ -125,7 +131,7 @@ export interface ThemeConfig {
 }
 
 export const DEFAULT_THEME: ThemeConfig = {
-  dark: true,
+  mode: "system",
   accent: "blue",
   bgTint: "neutral",
   textTint: "neutral",
@@ -137,13 +143,30 @@ export const DEFAULT_THEME: ThemeConfig = {
   reduceMotion: false,
 };
 
+/**
+ * Den gespeicherten Wert unter aregoland_dark_mode lesen. `public/boot-theme.js`
+ * liest denselben Schlüssel mit derselben Regel — wer hier etwas ändert, ändert
+ * beide.
+ *
+ * Die alten Werte bis 2762: "false" war immer eine Wahl (hell war nie der
+ * Default) und bleibt hell. "true" dagegen schrieb saveTheme bei jeder Änderung
+ * mit, solange dunkel der Default war — es heißt fast immer „nie gewählt" und
+ * steht darum auf „Wie das Gerät".
+ */
+export function readThemeMode(raw: string | null): ThemeMode {
+  if (raw === "light" || raw === "false") return "light";
+  if (raw === "dark") return "dark";
+  return "system";
+}
+
 export function loadTheme(): ThemeConfig {
-  // Dunkel/Hell lebt seit jeher unter aregoland_dark_mode (App.tsx, AppSettingsTab) —
-  // diesen Schlüssel weiter als Quelle nehmen, den Rest aus aregoland_theme.
-  const dark = localStorage.getItem(DARK_MODE_KEY) !== "false";
-  let rest: Partial<ThemeConfig> = {};
+  // Hell/Dunkel lebt seit jeher unter aregoland_dark_mode — diesen Schlüssel
+  // weiter als Quelle nehmen, den Rest aus aregoland_theme.
+  const mode = readThemeMode(localStorage.getItem(DARK_MODE_KEY));
+  let rest: Partial<ThemeConfig> & { dark?: unknown } = {};
   try { rest = JSON.parse(localStorage.getItem(THEME_KEY) ?? "{}"); } catch { /* defaults */ }
-  return { ...DEFAULT_THEME, ...rest, dark };
+  const { dark: _old, mode: _mode, ...style } = rest;
+  return { ...DEFAULT_THEME, ...style, mode };
 }
 
 /**
@@ -163,8 +186,8 @@ export function loadTheme(): ThemeConfig {
  * nicht abgelegt wurde.
  */
 export function saveTheme(cfg: ThemeConfig): boolean {
-  const okDark = writeLocal(DARK_MODE_KEY, String(cfg.dark));
-  const { dark: _dark, ...rest } = cfg;
+  const okDark = writeLocal(DARK_MODE_KEY, cfg.mode);
+  const { mode: _mode, ...rest } = cfg;
   const okRest = writeLocal(THEME_KEY, JSON.stringify(rest));
   // Reduced-Motion wirkt nicht nur über CSS (theme.css), sondern auch auf die
   // JS-getriebenen JS-Animationen (ui/motion): App.tsx hält dafür ein MotionConfig
@@ -176,13 +199,59 @@ export function saveTheme(cfg: ThemeConfig): boolean {
 }
 
 /**
+ * Will das Gerät hell? Gefragt wird nach `light`, nicht nach `dark` — wie in
+ * `public/public-theme.js` (1436): ein Browser ohne Antwort fällt so auf dunkel,
+ * nicht auf die falsche Seite.
+ */
+function deviceWantsLight(): boolean {
+  try {
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+  } catch {
+    return false;
+  }
+}
+
+/** Steht die App mit diesem Wert gerade dunkel? */
+export function isDarkMode(mode: ThemeMode): boolean {
+  return mode === "system" ? !deviceWantsLight() : mode === "dark";
+}
+
+function setDarkClass(dark: boolean): void {
+  const html = document.documentElement;
+  html.classList.toggle("dark", dark);
+  html.classList.toggle("light", !dark);
+  // boot-theme.js malt <html> inline vor, damit kein Blitz entsteht. Steht das
+  // noch, zieht es mit — sonst bliebe nach einem Umschalten des Geräts der
+  // Rand in der alten Farbe stehen.
+  if (html.style.background) html.style.background = dark ? "#1c1c1c" : "#fafafa";
+}
+
+// Der Wert, dem die App gerade folgt — der eine Geräte-Lauscher liest ihn, statt
+// dass jedes applyTheme einen eigenen anhängt.
+let appliedMode: ThemeMode = DEFAULT_THEME.mode;
+let followingDevice = false;
+
+function followDevice(): void {
+  if (followingDevice) return;
+  followingDevice = true;
+  try {
+    const query = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = () => { if (appliedMode === "system") setDarkClass(isDarkMode("system")); };
+    if (query.addEventListener) query.addEventListener("change", onChange);
+    else if (query.addListener) query.addListener(onChange);
+  } catch { /* alter Browser: es bleibt bei der Entscheidung beim Anwenden */ }
+}
+
+/**
  * Theme auf <html> anwenden: Hell/Dunkel-Klasse + die Farb-Kanal-Variablen.
  * Idempotent — beim Start (App.tsx) und nach jeder Änderung (ThemeTab) gerufen.
+ * Bei „Wie das Gerät" zieht die App mit, sobald das Gerät umgestellt wird.
  */
 export function applyTheme(cfg: ThemeConfig): void {
   const html = document.documentElement;
-  html.classList.toggle("dark", cfg.dark);
-  html.classList.toggle("light", !cfg.dark);
+  appliedMode = cfg.mode;
+  setDarkClass(isDarkMode(cfg.mode));
+  if (cfg.mode === "system") followDevice();
 
   const s = html.style;
   // Akzent-Farbton (Helligkeit/Sättigung bleiben aus der CSS).
@@ -247,10 +316,21 @@ export function loadThemeProfiles(): SavedTheme[] {
     // Themes vollständig laden (wie loadTheme es für das aktive Theme tut).
     return raw
       .filter((p): p is SavedTheme => p && typeof p.id === "string" && typeof p.name === "string")
-      .map((p) => ({ id: p.id, name: p.name, config: { ...DEFAULT_THEME, ...p.config } }));
+      .map((p) => ({ id: p.id, name: p.name, config: profileConfig(p.config) }));
   } catch {
     return [];
   }
+}
+
+// Themes von vor 2762 tragen `dark: boolean` statt `mode`. Ein gesichertes Theme
+// war eine Wahl, also wird daraus hell oder dunkel — nicht „Wie das Gerät".
+function profileConfig(raw: unknown): ThemeConfig {
+  const { dark, mode, ...style } = (raw && typeof raw === "object" ? raw : {}) as Partial<ThemeConfig> & { dark?: unknown };
+  const known: ThemeMode[] = ["system", "light", "dark"];
+  const resolved: ThemeMode = known.includes(mode as ThemeMode)
+    ? (mode as ThemeMode)
+    : typeof dark === "boolean" ? (dark ? "dark" : "light") : DEFAULT_THEME.mode;
+  return { ...DEFAULT_THEME, ...style, mode: resolved };
 }
 
 function persistThemeProfiles(list: SavedTheme[]): boolean {
@@ -295,7 +375,7 @@ export function renameThemeProfile(id: string, name: string): ThemeProfileResult
 /** Zwei Einstellungen vergleichen — so erkennt die UI das gerade aktive Theme. */
 export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
   return (
-    a.dark === b.dark &&
+    a.mode === b.mode &&
     a.accent === b.accent &&
     a.bgTint === b.bgTint &&
     a.textTint === b.textTint &&
@@ -333,12 +413,15 @@ const SHARE_FONT_SIZES: FontSize[] = ["small", "normal", "large", "xlarge"];
 const SHARE_FONTS: FontChoice[] = ["system", "serif", "legible", "dyslexic"];
 const SHARE_ROUNDNESS: Roundness[] = ["square", "normal", "round"];
 const SHARE_DENSITY: Density[] = ["compact", "normal", "airy"];
+// Erste Ziffer: 0 hell, 1 dunkel waren das alte Hell/Dunkel — „Wie das Gerät"
+// kam als 2 hinten dazu, alte Codes lesen sich also unverändert.
+const SHARE_MODES: ThemeMode[] = ["light", "dark", "system"];
 
 /** Theme in den kompakten, selbst-enthaltenden Teilen-Code wandeln. */
 export function encodeThemeShare(cfg: ThemeConfig): string {
   const at = <V,>(list: V[], v: V): number => Math.max(0, list.indexOf(v));
   const digits = [
-    cfg.dark ? 1 : 0,
+    at(SHARE_MODES, cfg.mode),
     at(SHARE_ACCENTS, cfg.accent),
     at(SHARE_TINTS, cfg.bgTint),
     at(SHARE_TINTS, cfg.textTint),
@@ -365,7 +448,7 @@ export function decodeThemeShare(input: string): ThemeConfig | null {
   const d = m[1].split("").map(Number);
   const pick = <V,>(list: V[], i: number, fallback: V): V => list[i] ?? fallback;
   return {
-    dark: d[0] === 1,
+    mode: pick(SHARE_MODES, d[0], DEFAULT_THEME.mode),
     accent: pick(SHARE_ACCENTS, d[1], DEFAULT_THEME.accent),
     bgTint: pick(SHARE_TINTS, d[2], DEFAULT_THEME.bgTint),
     textTint: pick(SHARE_TINTS, d[3], DEFAULT_THEME.textTint),
@@ -390,6 +473,9 @@ export function buildThemeShareUrl(cfg: ThemeConfig): string {
 // i18n-Schlüssel pro Parameter-Wert — für die Vorschau („was steckt im Theme")
 // in ThemeTab und im Link-Dialog. Explizite Maps statt abgeleiteter Namen, weil
 // die Schlüssel nicht durchgängig dem Wert folgen (z.B. fontSizeXLarge).
+const MODE_KEY: Record<ThemeMode, string> = {
+  system: "appearanceSystem", light: "appearanceLight", dark: "appearanceDark",
+};
 // Exportiert, weil der Haus-Look (space-look.ts) dieselben fünf Tönungen zur
 // Wahl stellt — zwei Namens-Listen derselben Farben liefen auseinander.
 export const TINT_KEY: Record<TintChoice, string> = {
@@ -426,7 +512,7 @@ const DENSITY_KEY: Record<Density, string> = {
 export function themeShareSummary(cfg: ThemeConfig): { labelKey: string; valueKey: string }[] {
   const s = (k: string) => `settings.${k}`;
   return [
-    { labelKey: s("themeAppearance"), valueKey: s(cfg.dark ? "appearanceDark" : "appearanceLight") },
+    { labelKey: s("themeAppearance"), valueKey: s(MODE_KEY[cfg.mode]) },
     { labelKey: s("themeAccent"), valueKey: s(ACCENT_KEY[cfg.accent]) },
     { labelKey: s("themeBackground"), valueKey: s(TINT_KEY[cfg.bgTint]) },
     { labelKey: s("themeText"), valueKey: s(TINT_KEY[cfg.textTint]) },

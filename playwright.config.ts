@@ -46,7 +46,15 @@ export default defineConfig({
       origins: [
         {
           origin: DEV_SERVER_URL,
-          localStorage: [{ name: 'aregoland_language', value: 'de' }],
+          // 0.1.92: ohne eigene Wahl folgt die App dem Gerät, und das Prüf-
+          // Gerät ist hell. Die Läufe stehen darum auf einer gespeicherten
+          // Wahl „Dunkel" — der Ausgangspunkt, den sie vorher durch den festen
+          // Dunkel-Default hatten. Bewusst KEIN `colorScheme: 'dark'`: das
+          // ändert mehr als die Klasse (gemessen: space-look.spec.ts kippt).
+          localStorage: [
+            { name: 'aregoland_language', value: 'de' },
+            { name: 'aregoland_dark_mode', value: 'dark' },
+          ],
         },
       ],
     },

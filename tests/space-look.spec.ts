@@ -55,6 +55,13 @@ async function kanaele(page: Page): Promise<Kanaele> {
 /** Fall aufbauen — der Schirm startet in der Haus-LISTE, also ausserhalb des Hauses. */
 async function fall(page: Page, id: string): Promise<void> {
   await page.goto('/');
+  // Erst warten, bis die App im ausgeblendeten `#root` ihr eigenes Theme
+  // angewendet hat (App.tsx, `applyTheme(loadTheme())` setzt `--accent-h` als
+  // Inline-Wert; boot-theme.js tut das nie). Kommt dieser Start NACH dem Gang
+  // ins Haus, überschreibt er den Haus-Look mit dem des Nutzers — die Messung
+  // sähe dann einen Fehler, den es nicht gibt (gemessen in 2762: je nach
+  // Hell/Dunkel des Starts kippte „Modul-Wechsel“ in bis zu 2 von 3 Läufen).
+  await page.waitForFunction(() => document.documentElement.style.getPropertyValue('--accent-h') !== '', null, { timeout: 15_000 });
   await page.evaluate(
     async ({ modul, fallId }) => {
       const m = (await import(modul)) as MountModule;

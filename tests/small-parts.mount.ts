@@ -721,7 +721,7 @@ function sichtbareFlaeche(el: HTMLElement, toRgb: ReturnType<typeof makeToRgb>):
 export async function measureAddEntryContrast(
   dark: boolean,
 ): Promise<{ ruhe: number; ueberfahren: number; toenung: string }> {
-  applyTheme({ ...loadTheme(), dark });
+  applyTheme({ ...loadTheme(), mode: (dark ? 'dark' : 'light') as const });
   const host = document.getElementById('add-entry')!;
   const btn = host.querySelector('button')!;
   await settled(btn);

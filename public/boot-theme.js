@@ -11,7 +11,17 @@
  */
 (function () {
   try {
-    var dark = localStorage.getItem('aregoland_dark_mode') !== 'false';
+    // Hell oder Dunkel (0.1.92): dieselbe Regel wie readThemeMode in
+    // src/app/lib/theme.ts — wer eine ändert, ändert beide. "false" (alt) und
+    // "light" heißen hell, "dark" dunkel; alles andere — auch das alte "true",
+    // das früher bei jeder Änderung mitgeschrieben wurde — ist „Wie das Gerät".
+    // Gefragt wird nach `light`, nicht nach `dark` (wie public-theme.js): ein
+    // Browser ohne Antwort fällt so auf dunkel.
+    var raw = localStorage.getItem('aregoland_dark_mode');
+    var dark;
+    if (raw === 'light' || raw === 'false') dark = false;
+    else if (raw === 'dark') dark = true;
+    else dark = !(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
     var el = document.documentElement;
     el.classList.add(dark ? 'dark' : 'light');
     var s = el.style;

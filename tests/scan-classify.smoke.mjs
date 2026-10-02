@@ -135,7 +135,7 @@ await istTyp("Design-Code als Web-Adresse (so steht er im QR)", themeUrl, "theme
 await istTyp("Design-Code nackt (so fügt man ihn ein)", themeCode, "theme");
 {
   const r = await classifyScanAsync(themeUrl);
-  pruefe("  …und die Einstellungen kommen mit", r.type === "theme" && !!r.config && typeof r.config.dark === "boolean",
+  pruefe("  …und die Einstellungen kommen mit", r.type === "theme" && !!r.config && ["system", "light", "dark"].includes(r.config.mode),
     JSON.stringify(r).slice(0, 120));
 }
 

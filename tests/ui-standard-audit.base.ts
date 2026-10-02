@@ -438,7 +438,7 @@ async function mountCase(cases: AuditCases, caseId: string, dark: boolean): Prom
   // weiter und wendet ihr gespeichertes Theme beim Hochfahren selbst an —
   // wuerde hier nur angewendet, ueberschriebe sie den ersten Fall wieder mit
   // ihrem Standard (dunkel) und der „Hell"-Durchgang maesse in Wahrheit Dunkel.
-  const cfg = { ...loadTheme(), dark };
+  const cfg = { ...loadTheme(), mode: (dark ? 'dark' : 'light') as const };
   saveTheme(cfg);
   applyTheme(cfg);
 
