@@ -70,7 +70,8 @@ import {
 } from "@/app/lib/diary-media";
 import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
-import { FetchRowButton, NotOnDeviceSentence } from "@/app/components/MissingMediaNotice";
+import { FetchRowButton, NotOnDeviceSentence, StorageCheckNotice } from "@/app/components/MissingMediaNotice";
+import { readStorage, type StorageReadFailure } from "@/app/lib/storage-read";
 
 /**
  * Tagebuch — schnell schreiben ohne Pflicht-Vorlage, Stimmung pro Eintrag +
@@ -190,6 +191,11 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     window.addEventListener(DIARY_EVENT, onChange);
     return () => { alive = false; window.removeEventListener(DIARY_EVENT, onChange); };
   }, [missingMediaKey]);
+  // Photos of the edited entry this device could not look for (0.1.69, „Wenn
+  // das Gerät nicht nachsehen konnte") — their `""` in `mediaCache` is then not
+  // „not here".
+  const [mediaUnchecked, setMediaUnchecked] = useState<{ ids: string[]; failure: StorageReadFailure } | null>(null);
+  const [mediaRechecking, setMediaRechecking] = useState(false);
   const [promptIndex, setPromptIndex] = useState(0);
   const [impulseHidden, setImpulseHidden] = useState(false);
   const [formatOpen, setFormatOpen] = useState(false);
@@ -261,6 +267,7 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setPlace(null);
     clearAnswersDraft();
     setInitialMedia([]);
+    setMediaUnchecked(null);
     setFormatOpen(false);
     setImpulseHidden(false);
     setDailySkipped(false);
@@ -291,17 +298,36 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setDailySkipped(!(entry.answers && Object.keys(entry.answers).length > 0));
     setWriting(true);
 
+    setMediaUnchecked(null);
+    await readComposerMedia(media);
+  };
+
+  const readComposerMedia = async (ids: string[]) => {
     const loaded: Record<string, string> = {};
-    for (const id of media) {
+    const unchecked: string[] = [];
+    let failure: StorageReadFailure | null = null;
+    for (const id of ids) {
       // Beim Bearbeiten reicht die kleine Vorschau als Miniatur, falls dieses
       // Gerät das Foto aufs Spiegelbild reduziert hat (Behalten je Gerät, 851):
       // die Medien-Id bleibt beim Speichern erhalten, das Original in der Cloud.
       // `""` heißt: nachgesehen, liegt hier nicht (0.1.69) — anders als ein
-      // fehlender Eintrag, der noch gelesen wird.
-      const view = await getDiaryMediaView(id).catch(() => null);
-      loaded[id] = view?.full ?? view?.preview ?? "";
+      // fehlender Eintrag, der noch gelesen wird — unless the id is in
+      // `mediaUnchecked`: then the device could not look.
+      const read = await readStorage(() => getDiaryMediaView(id));
+      loaded[id] = read.value?.full ?? read.value?.preview ?? "";
+      if (read.failure) {
+        unchecked.push(id);
+        failure ??= read.failure;
+      }
     }
     setMediaCache((cache) => ({ ...cache, ...loaded }));
+    setMediaUnchecked(failure ? { ids: unchecked, failure } : null);
+  };
+
+  const recheckComposerMedia = () => {
+    if (!mediaUnchecked || mediaRechecking) return;
+    setMediaRechecking(true);
+    void readComposerMedia(mediaUnchecked.ids).finally(() => setMediaRechecking(false));
   };
 
   /** Abbrechen: neu angelegte Medien wieder wegräumen, nichts bleibt liegen. */
@@ -606,15 +632,13 @@ export default function DiaryScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                       </span>
                     ))}
                   </div>
-                  {photos.some((id) => mediaCache[id] === "") && (
-                    <>
-                      <NotOnDeviceSentence
-                        className="mt-1.5 justify-start"
-                        text={t("common.notOnDevice.photos", { count: photos.filter((id) => mediaCache[id] === "").length })}
-                      />
-                      <DiaryCloudSearch ids={photos.filter((id) => mediaCache[id] === "")} kind="photo" />
-                    </>
-                  )}
+                  <DiaryPhotoRowState
+                    missing={photos.filter((id) => mediaCache[id] === "" && !mediaUnchecked?.ids.includes(id))}
+                    unchecked={photos.filter((id) => mediaCache[id] === "" && mediaUnchecked?.ids.includes(id))}
+                    failure={photos.some((id) => mediaCache[id] === "" && mediaUnchecked?.ids.includes(id)) ? mediaUnchecked?.failure ?? null : null}
+                    busy={mediaRechecking}
+                    onRetry={recheckComposerMedia}
+                  />
                 </div>
               )}
 
@@ -1178,21 +1202,34 @@ function isPhotoMissing(view: DiaryPhotoView | null | undefined): boolean {
 /**
  * Lädt die Medien eines gelesenen Eintrags aus der lokalen IndexedDB. Bis
  * nachgesehen ist, steht nichts da; danach sagt jede fehlende Stelle, dass sie
- * hier nicht liegt, statt wegzufallen (0.1.69).
+ * hier nicht liegt, statt wegzufallen (0.1.69). Photos whose read failed are
+ * not „not here": the row says once that the app could not check them, and why
+ * (0.1.69, „Wenn das Gerät nicht nachsehen konnte").
  */
 function ReadMedia({ entry }: { entry: DiaryEntry }) {
-  const { t } = useTranslation();
   const [media, setMedia] = useState<{
     photos: Record<string, DiaryPhotoView | null>;
+    /** Photos this device could not look for — the storage is one, so one reason. */
+    unchecked: string[];
+    failure: StorageReadFailure | null;
     voices: Record<string, string>;
   } | null>(null);
+  const [rechecking, setRechecking] = useState(false);
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       const photos: Record<string, DiaryPhotoView | null> = {};
+      const unchecked: string[] = [];
+      let failure: StorageReadFailure | null = null;
       for (const id of entry.photos ?? []) {
-        photos[id] = await getDiaryMediaView(id).catch(() => null);
+        const read = await readStorage(() => getDiaryMediaView(id));
+        photos[id] = read.value;
+        if (read.failure) {
+          unchecked.push(id);
+          failure ??= read.failure;
+        }
       }
       // Sprachnotizen werden nie reduziert: da ist die Datei oder nichts.
       const voices: Record<string, string> = {};
@@ -1200,17 +1237,23 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
         const found = await getDiaryMedia(id).catch(() => null);
         if (found?.dataUrl) voices[id] = found.dataUrl;
       }
-      if (alive) setMedia({ photos, voices });
+      if (!alive) return;
+      setMedia({ photos, unchecked, failure, voices });
+      setRechecking(false);
     };
     void load();
     const onChange = () => { void load(); };
     window.addEventListener(DIARY_EVENT, onChange);
     return () => { alive = false; window.removeEventListener(DIARY_EVENT, onChange); };
-  }, [entry]);
+  }, [entry, round]);
 
   if (!media) return null;
   const photos = entry.photos ?? [];
-  const missingPhotos = photos.filter((id) => isPhotoMissing(media.photos[id]));
+  const missingPhotos = photos.filter((id) => isPhotoMissing(media.photos[id]) && !media.unchecked.includes(id));
+  const recheck = () => {
+    setRechecking(true);
+    setRound((n) => n + 1);
+  };
   return (
     <>
       {photos.length > 0 && (
@@ -1218,12 +1261,13 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
           <div className="flex flex-wrap gap-2">
             {photos.map((id) => <DiaryPhoto key={id} id={id} view={media.photos[id] ?? null} />)}
           </div>
-          {missingPhotos.length > 0 && (
-            <>
-              <NotOnDeviceSentence className="mt-1.5 justify-start" text={t("common.notOnDevice.photos", { count: missingPhotos.length })} />
-              <DiaryCloudSearch ids={missingPhotos} kind="photo" />
-            </>
-          )}
+          <DiaryPhotoRowState
+            missing={missingPhotos}
+            unchecked={media.unchecked}
+            failure={media.failure}
+            busy={rechecking}
+            onRetry={recheck}
+          />
         </div>
       )}
       {(entry.voices ?? []).map((id) => (
@@ -1234,6 +1278,56 @@ function ReadMedia({ entry }: { entry: DiaryEntry }) {
           action={media.voices[id] ? undefined : <DiaryCloudSearch ids={[id]} kind="voice" />}
         />
       ))}
+    </>
+  );
+}
+
+/**
+ * What stands once below a diary photo row (0.1.69): for photos the device
+ * could not look for, that and why ({@link StorageCheckNotice}); for photos it
+ * checked and did not find, the counted sentence and „In deiner Wolke suchen".
+ * The notice stays mounted after a successful re-check, so the now-true
+ * sentence is announced in its place.
+ */
+function DiaryPhotoRowState({ missing, unchecked, failure, busy, onRetry }: {
+  missing: string[];
+  unchecked: string[];
+  failure: StorageReadFailure | null;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  // Once a failure stood here, the notice carries the row's state from then
+  // on — it unmounting after the re-check would swallow the announcement.
+  const [checking, setChecking] = useState(false);
+  useEffect(() => { if (failure) setChecking(true); }, [failure]);
+  if (failure || checking) {
+    const count = failure ? unchecked.length : missing.length;
+    return (
+      <>
+        {(failure || count > 0) && (
+          <StorageCheckNotice
+            className="mt-1.5"
+            align="start"
+            failure={failure}
+            question={t("common.notChecked.photos", { count })}
+            notThere={t("common.notOnDevice.photos", { count })}
+            busy={busy}
+            onRetry={onRetry}
+          />
+        )}
+        {failure && missing.length > 0 && (
+          <NotOnDeviceSentence className="mt-1.5 justify-start" text={t("common.notOnDevice.photos", { count: missing.length })} />
+        )}
+        {missing.length > 0 && <DiaryCloudSearch ids={missing} kind="photo" />}
+      </>
+    );
+  }
+  if (missing.length === 0) return null;
+  return (
+    <>
+      <NotOnDeviceSentence className="mt-1.5 justify-start" text={t("common.notOnDevice.photos", { count: missing.length })} />
+      <DiaryCloudSearch ids={missing} kind="photo" />
     </>
   );
 }

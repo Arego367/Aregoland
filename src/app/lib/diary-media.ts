@@ -50,6 +50,8 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
+    // The browser grants no storage at all — „denied", not „failed" (0.1.69, `storage-read.ts`).
+    if (typeof indexedDB === "undefined") { reject(new Error("diary_media_db_missing")); return; }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     // Ein anderer Tab hält noch die ALTE Fassung dieser Datenbank offen und
     // blockiert damit die Versions-Anhebung. Ohne diese beiden Handler bliebe

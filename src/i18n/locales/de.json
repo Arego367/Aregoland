@@ -72,6 +72,16 @@
       "photos_one": "Ein Foto liegt nicht auf diesem Gerät.",
       "photos_other": "{{count}} Fotos liegen nicht auf diesem Gerät."
     },
+    "notChecked": {
+      "photo": "Ob das Foto auf diesem Gerät liegt, konnte die App nicht nachsehen.",
+      "video": "Ob das Video auf diesem Gerät liegt, konnte die App nicht nachsehen.",
+      "photos_one": "Ob das Foto auf diesem Gerät liegt, konnte die App nicht nachsehen.",
+      "photos_other": "Ob die {{count}} Fotos auf diesem Gerät liegen, konnte die App nicht nachsehen.",
+      "held": "Aregoland ist noch in einem anderen Fenster offen und hält den Speicher fest. Schließe es, dann sieh noch einmal nach.",
+      "denied": "Dein Browser lässt Aregoland diesen Speicher nicht öffnen. Prüfe, ob du ein privates Fenster benutzt oder ob Seiten-Daten gesperrt sind.",
+      "failed": "Versuch es noch einmal — hilft das nicht, starte Aregoland neu.",
+      "retry": "Noch einmal nachsehen"
+    },
     "tapToOpen": "Antippen zum Öffnen",
     "open": "Öffnen",
     "save": "Speichern",

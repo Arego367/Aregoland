@@ -536,7 +536,7 @@ link(true);
     && !/NotOnDeviceSentence/.test(tile.slice(0, tile.indexOf("\n}\n"))), "Moment-Kachel: nach dem Nachsehen der Platzhalter, kein Satz (0.1.69)");
   const moment = kreis.slice(kreis.indexOf("function MomentFullMedia("), kreis.indexOf("function MomentTileMedia("));
   warnPoint(
-    /settled && \(\s*<NotOnDeviceSentence/.test(moment), "Moment-Vollansicht sagt den Satz erst nach dem Nachsehen (0.1.69, P13)");
+    /settled && \(\s*<StorageCheckNotice/.test(moment) && /common\.notOnDevice\.(video|photo)/.test(moment), "Moment-Vollansicht sagt den Satz erst nach dem Nachsehen (0.1.69, P13)");
   warnPoint((chat.match(/<MissingMediaNotice /g) ?? []).length >= 4 && (space.match(/<MissingMediaNotice /g) ?? []).length >= 4, "beide Bildschirme nutzen die Fehlt-Stelle");
   const notice = read("src/app/components/MissingMediaNotice.tsx");
   // Der Knopf steht in EINER Komponente, die Chat-Blase und Anhang-Stellen teilen.
@@ -588,6 +588,19 @@ link(true);
   const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
   for (const line of out.split("\n").filter((l) => /^[✓✗] /.test(l))) console.log("  " + line);
   ok("Tagebuch-Wolke: `tests/diary-cloud-search.smoke.mjs` grün", run.status === 0 && /alles grün/.test(out));
+}
+
+// ── 12. Speicher nicht lesbar (2756): „konnte nicht nachsehen" statt „liegt nicht" ──
+// Own process, own browser storage stand-in that fails on purpose.
+{
+  const { spawnSync } = await import("node:child_process");
+  const run = spawnSync(process.execPath, ["--import", "tsx", path.resolve(import.meta.dirname, "storage-unreadable.smoke.mjs")], {
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+  for (const line of out.split("\n").filter((l) => /^[✓✗] |^\s*WARN-POINT/.test(l))) console.log("  " + line.trim());
+  ok("Speicher nicht lesbar: `tests/storage-unreadable.smoke.mjs` grün", run.status === 0 && /alles grün/.test(out));
 }
 
 clearInterval(keep);

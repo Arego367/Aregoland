@@ -22,6 +22,7 @@ import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
 import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { registerSyncPot, syncUpsert, syncResend, syncRemove, definePot } from "@/app/lib/sync-engine";
 import { writeLocal, dropLocal, localWriteFailure, type LocalWriteFailure, localKey, localKeyFamily, type LocalKey } from "@/app/lib/local-store";
+import { readStorage, type StorageRead } from "@/app/lib/storage-read";
 import {
   newMomentMediaId, putMomentMedia, getMomentMedia, listMomentMediaMeta, deleteMomentMedia,
   readMomentMediaFlag, writeMomentMediaFlag, type MomentMediaKind,
@@ -430,18 +431,13 @@ export async function inlineMomentMedia(moment: Moment, keepId = false): Promise
 }
 
 /**
- * Die anzeigbare Adresse eines Mediums — für die Kachel und die Vollansicht.
- * `null`, wenn nichts (mehr) da ist; die Oberfläche zeigt bis dahin ihren
- * Platzhalter, statt eine kaputte Bildfläche zu behaupten.
+ * The displayable address of a medium — for the tile and the full view.
+ * `value: null` means: checked, not here; `failure`: the device could not
+ * check — only the first may say „liegt nicht auf diesem Gerät" (0.1.69).
  */
-export async function loadMomentMediaUrl(mediaId: string): Promise<string | null> {
-  if (!mediaId) return null;
-  try {
-    const media = await getMomentMedia(mediaId);
-    return media?.dataUrl || null;
-  } catch {
-    return null;
-  }
+export async function readMomentMediaUrl(mediaId: string): Promise<StorageRead<string>> {
+  if (!mediaId) return { value: null, failure: null };
+  return readStorage(async () => (await getMomentMedia(mediaId))?.dataUrl || null);
 }
 
 /**

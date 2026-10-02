@@ -28,7 +28,10 @@ import { lineDownReasonKeys } from "@/app/lib/signaling-line-state";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
 import { useLineElsewhere } from "@/app/hooks/use-line-elsewhere";
 import LiveRegion from "@/app/components/LiveRegion";
-import { Image as ImageIcon, Download, Search, Loader2 } from "lucide-react";
+import { Image as ImageIcon, Download, Search, Loader2, AlertCircle } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import Button from "@/app/components/Button";
+import type { StorageReadFailure } from "@/app/lib/storage-read";
 import { useMissingMedia, useMissingAttachment, type MissingMediaView } from "@/app/hooks/use-chat-media";
 import type { TFunction } from "@/i18n/lookup";
 import type { ReactNode } from "react";
@@ -134,6 +137,78 @@ export function NotOnDeviceSentence({ text, className = "", glyph = true }: {
       {glyph && <ImageIcon size={16} className="shrink-0" aria-hidden="true" />}
       <span>{text}</span>
     </p>
+  );
+}
+
+const NOT_CHECKED_REASON = {
+  held: "common.notChecked.held",
+  denied: "common.notChecked.denied",
+  failed: "common.notChecked.failed",
+} as const satisfies Record<StorageReadFailure, string>;
+
+/**
+ * A spot whose medium this device could not look for (0.1.69, „Wenn das Gerät
+ * nicht nachsehen konnte") — moment full view and diary photo row. With
+ * `failure` it says two sentences: that the app could not check (`question`,
+ * naming the thing), then why and who resolves it (P14). „Noch einmal
+ * nachsehen" stands only where a new read can change something: not at
+ * `denied`, which reads the same in the same session.
+ *
+ * Without `failure` the spot was checked and the medium is not here: the bare
+ * sentence (`notThere`). That is also what a new look may end in — then it is
+ * true and is read out.
+ *
+ * The announcement (0.1.64, `polite`): the area stands from the start, but the
+ * sentences only move into it once a re-check has ended — on merely opening
+ * nothing is announced, after a tap the new reason or the now-true sentence
+ * is. The button stays outside the area, so it keeps its focus across the move.
+ */
+export function StorageCheckNotice({ failure, question, notThere, busy, onRetry, align = "center", className = "" }: {
+  failure: StorageReadFailure | null;
+  question: string;
+  notThere: string;
+  busy: boolean;
+  onRetry: () => void;
+  align?: "center" | "start";
+  className?: string;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [spoken, setSpoken] = useState(false);
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !busy) setSpoken(true);
+    wasBusy.current = busy;
+  }, [busy]);
+  const start = align === "start";
+  const body = failure ? (
+    <div className={`flex flex-col gap-1 text-xs text-fg-muted ${start ? "items-start text-start" : "items-center text-center"}`}>
+      <p id={`${id}-q`} className="flex items-start gap-2">
+        <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
+        <span>{question}</span>
+      </p>
+      <p id={`${id}-r`}>{t(NOT_CHECKED_REASON[failure])}</p>
+    </div>
+  ) : (
+    <NotOnDeviceSentence text={notThere} className={start ? "justify-start" : ""} />
+  );
+  return (
+    <div className={`flex flex-col gap-2 ${start ? "items-start" : "items-center"} ${className}`}>
+      {!spoken && body}
+      <LiveRegion tone="polite">{spoken && body}</LiveRegion>
+      {failure && failure !== "denied" && (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={onRetry}
+          disabled={busy}
+          aria-busy={busy}
+          aria-describedby={`${id}-q ${id}-r`}
+        >
+          {t("common.notChecked.retry")}
+        </Button>
+      )}
+    </div>
   );
 }
 

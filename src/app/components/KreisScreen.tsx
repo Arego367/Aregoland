@@ -70,7 +70,8 @@ import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import { MOMENTS_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import { useDraft } from "@/app/hooks/use-draft";
 import ContentLink from "@/app/components/ContentLink";
-import { MissingAttachmentNotice, NotOnDeviceSentence } from "@/app/components/MissingMediaNotice";
+import { MissingAttachmentNotice, StorageCheckNotice } from "@/app/components/MissingMediaNotice";
+import type { StorageReadFailure } from "@/app/lib/storage-read";
 import { ImagePlaceholder } from "@/app/components/ImageWithFallback";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { buildPersonIndex } from "@/app/lib/person-identity";
@@ -211,7 +212,7 @@ import {
   compressPhotoToDataUrl,
   dropMomentFromPending,
   isMomentRemoved,
-  loadMomentMediaUrl,
+  readMomentMediaUrl,
   loadMoments,
   momentHasMedia,
   momentMediaKind,
@@ -4931,22 +4932,35 @@ function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void })
  * Bestands-Momente, die ihre Bytes noch am Eintrag tragen (der Umzug ist im
  * Hintergrund noch nicht bei ihnen gewesen), kommen ohne Umweg durch.
  */
-function useMomentMedia(moment: Moment, wanted = true): { url: string | null; settled: boolean } {
+function useMomentMedia(moment: Moment, wanted = true): {
+  url: string | null;
+  settled: boolean;
+  /** The device could not look (0.1.69) — then `url: null` does NOT mean „not here". */
+  failure: StorageReadFailure | null;
+  /** Looks again; `rechecking` while that read runs. */
+  recheck: () => void;
+  rechecking: boolean;
+} {
   const inline = wanted ? (moment.photo ?? moment.video ?? null) : null;
   const mediaId = wanted ? (moment.mediaId ?? null) : null;
   // `settled`: nachgesehen. Erst dann heißt `url: null` „liegt hier nicht" statt
   // „wird noch gelesen" (0.1.69).
-  const [read, setRead] = useState<{ id: string; url: string | null } | null>(null);
+  const [read, setRead] = useState<{ id: string; url: string | null; failure: StorageReadFailure | null } | null>(null);
   const [arrived, setArrived] = useState(0);
+  const [rechecking, setRechecking] = useState(false);
   useEffect(() => {
     if (inline || !mediaId) return;
     let alive = true;
-    void loadMomentMediaUrl(mediaId).then((next) => { if (alive) setRead({ id: mediaId, url: next }); });
+    void readMomentMediaUrl(mediaId).then((next) => {
+      if (!alive) return;
+      setRead({ id: mediaId, url: next.value, failure: next.failure });
+      setRechecking(false);
+    });
     return () => { alive = false; };
   }, [inline, mediaId, arrived]);
   // Fehlt das Medium, horcht die Stelle, ob es nachträglich hier abgelegt wird —
   // sonst stünde der Satz noch da, wenn die Bytes längst liegen (P16).
-  const absent = !inline && !!mediaId && read?.id === mediaId && read.url === null;
+  const absent = !inline && !!mediaId && read?.id === mediaId && read.url === null && !read.failure;
   useEffect(() => {
     if (!absent || !mediaId) return;
     const on = (e: Event) => {
@@ -4955,27 +4969,42 @@ function useMomentMedia(moment: Moment, wanted = true): { url: string | null; se
     window.addEventListener(MOMENT_MEDIA_STORED_EVENT, on);
     return () => window.removeEventListener(MOMENT_MEDIA_STORED_EVENT, on);
   }, [absent, mediaId]);
-  if (inline) return { url: inline, settled: true };
-  if (!mediaId) return { url: null, settled: true };
-  return read?.id === mediaId ? { url: read.url, settled: true } : { url: null, settled: false };
+  const recheck = useCallback(() => {
+    setRechecking(true);
+    setArrived((n) => n + 1);
+  }, []);
+  const base = { recheck, rechecking };
+  if (inline) return { url: inline, settled: true, failure: null, ...base };
+  if (!mediaId) return { url: null, settled: true, failure: null, ...base };
+  return read?.id === mediaId
+    ? { url: read.url, settled: true, failure: read.failure, ...base }
+    : { url: null, settled: false, failure: null, ...base };
 }
 
 /**
  * Foto/Video in der Vollansicht — lädt aus dem Medien-Speicher (1461). Liegt es
  * hier nicht, sagt dieselbe Fläche das (0.1.69); einen Weg zurück gibt es für
  * diesen Speicher nicht, also steht dort kein Knopf. Solange nachgesehen wird,
- * bleibt die Fläche leer.
+ * bleibt die Fläche leer. Could the device not look at all, the same surface
+ * says that and why, with „Noch einmal nachsehen" where a new read can change
+ * something (0.1.69, „Wenn das Gerät nicht nachsehen konnte").
  */
 function MomentFullMedia({ moment }: { moment: Moment }) {
   const { t } = useTranslation();
-  const { url, settled } = useMomentMedia(moment);
+  const { url, settled, failure, recheck, rechecking } = useMomentMedia(moment);
   const kind = momentMediaKind(moment);
   if (!kind) return null;
   if (!url) {
     return (
-      <div className="w-full rounded-2xl bg-surface-2 aspect-video flex items-center justify-center px-4">
+      <div className="w-full rounded-2xl bg-surface-2 aspect-video flex items-center justify-center px-4 py-3">
         {settled && (
-          <NotOnDeviceSentence text={t(kind === "video" ? "common.notOnDevice.video" : "common.notOnDevice.photo")} />
+          <StorageCheckNotice
+            failure={failure}
+            question={t(kind === "video" ? "common.notChecked.video" : "common.notChecked.photo")}
+            notThere={t(kind === "video" ? "common.notOnDevice.video" : "common.notOnDevice.photo")}
+            busy={rechecking}
+            onRetry={recheck}
+          />
         )}
       </div>
     );
