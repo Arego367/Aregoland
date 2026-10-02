@@ -11,17 +11,15 @@
 //     and here that starts with the issue page itself;
 //   • the app version, the platform and the interface language — none of them
 //     names a person, all of them help read a bug report.
-//   • NO Aregoland-ID, no device id, no IP. The session token below proves
-//     that an app with an identity sends; WHO it is does not travel. There is
-//     no reply channel (no agent writes to a human, 2030), so nobody needs it.
+//   • the AL-ID of the proven sender (2729bb, Aras) — no device id, no IP.
 //
 // WHY THE REPO IS PRIVATE: the code repo is readable without an account, and a
 // support message often says who wrote it.
 //
 // THE TICKET (2729x). Since Aras' 2729p the agent answers. The issue carries a
-// random ticket id — never the AL-ID: signaling keeps `ticket → AL-ID` in its
-// own table (`support_tickets`), so the AL-ID reaches neither Forgejo, nor CC,
-// nor a model prompt; it is used only where the reply is delivered.
+// random ticket id; signaling keeps `ticket → AL-ID` in its own table
+// (`support_tickets`) for the delivery. Since 2729bb the issue also names the
+// AL-ID (Aras: he must see who wrote) — it still never reaches a model prompt.
 //
 // THE TITLE IS FIXED. A title is what the board shows in every overview; a
 // user-chosen one would put user text in front of every seat that lists tasks.
@@ -90,14 +88,18 @@ export function fenceFor(text) {
  * out by its fence (`text` as the info string), so the footer never reaches
  * the classifier.
  */
-export function supportIssueBody({ text, version, platform, locale, ticket }) {
+export function supportIssueBody({ text, version, platform, locale, ticket, alId }) {
   const f = fenceFor(text);
   const meta = [
     `App: ${version || '?'}`,
     `Plattform: ${platform || '?'}`,
     `Sprache: ${locale || '?'}`,
   ].join(' · ');
-  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}`;
+  // 2729bb — Aras: the AL-ID stands with the ticket, so he sees who wrote. It
+  // comes from the proven session (the caller of `supportIssueBody` passes
+  // it), never from the body, and stands after the text like meta and ticket.
+  const al = typeof alId === 'string' && /^[A-Za-z0-9-]{3,40}$/.test(alId) ? `AL-ID: ${alId}\n` : '';
+  return `${f}text\n${text}\n${f}\n\n${meta}\n${ticket ? `Ticket: ${ticket}\n` : ''}${al}`;
 }
 
 /** A fresh ticket id: 128 random bits, hex — unguessable, names nobody. */

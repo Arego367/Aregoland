@@ -20561,7 +20561,7 @@ const server = createServer(async (req, res) => {
       base: FORGEJO_BASE,
       repo: SUPPORT_INTAKE_REPO,
       token: SUPPORT_INTAKE_TOKEN,
-      fields: { ...read.value, ticket },
+      fields: { ...read.value, ticket, alId },
     });
     if (!made.ok) {
       for (const s of slots) s.release();

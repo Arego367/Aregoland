@@ -8,7 +8,7 @@
 //     text fenced (a fence the text cannot close), version/platform/language,
 //     and NO device id anywhere in what Forgejo receives;
 //   * the daily ticket cap per AL-ID bites at the 4th, and a Forgejo failure gives the slots back;
-//   * 2729x: the answer carries a ticket, the issue the ticket and never the AL-ID; a
+//   * 2729x: the answer carries a ticket, the issue the ticket (and since 2729bb the session's AL-ID, never a body field); a
 //     reply handed over by CC (own token) is pushed to the person's proven session,
 //     listed only for that person's AL-ID, deleted by its receipt;
 //   * every OLD /support* path still answers 410.
@@ -177,7 +177,9 @@ try {
     truthy(issue.body.includes('App: 9.9.9 · Plattform: web · Sprache: de'), 'meta missing');
     truthy(!got.raw.includes(a.id), 'the device id reached Forgejo');
     truthy(!got.raw.includes(tokens[a.id]), 'the session token reached Forgejo');
-    truthy(alIds[a.id] && !got.raw.includes(alIds[a.id]), `the AL-ID reached Forgejo (or none was issued: ${alIds[a.id]})`);
+    // 2729bb — Aras: the AL-ID stands with the ticket, after the text, from the session.
+    truthy(alIds[a.id] && issue.body.includes(`\nAL-ID: ${alIds[a.id]}\n`), `the AL-ID line is missing: ${alIds[a.id]}`);
+    truthy(issue.body.indexOf(`AL-ID: ${alIds[a.id]}`) > issue.body.indexOf('````\n\n'), 'the AL-ID stands after the text block');
     truthy(issue.body.includes(`\nTicket: ${firstTicket}\n`), 'the ticket line is missing in the issue');
   });
 
