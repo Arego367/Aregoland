@@ -3151,7 +3151,6 @@
     "officialPrivacyS1P3Pre": "Kontakt andmekaitsepäringuteks:",
     "officialPrivacyS1P3Contact": "info@aregoland.de",
     "officialPrivacyS2Title": "2. Hostimine",
-    "officialPrivacyS2P1": "Aregolandi hostitakse ettevõtte Hetzner Online GmbH serverites Nürnbergis, Saksamaal (EL). Hetzner töötleb andmeid ainult juhiste alusel andmetöötluslepingu raames.",
     "officialPrivacyS3Title": "3. Krüptitud edastus",
     "officialPrivacyS3P1": "Ühendus sinu seadme ja meie serverite vahel toimub ainult HTTPS-i (TLS) kaudu.",
     "officialPrivacyS4Title": "4. Rakenduse andmed ja läbiv krüptimine",

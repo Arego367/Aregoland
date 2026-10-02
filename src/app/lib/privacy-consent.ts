@@ -19,7 +19,7 @@ export const CONSENT_KEY = localKey("aregoland_privacy_consent", {
 });
 
 /** Aktuelle Fassung der Datenschutzerklärung (vgl. `officialPrivacyDate`). */
-export const PRIVACY_POLICY_VERSION = "2026-08";
+export const PRIVACY_POLICY_VERSION = "2026-10";
 
 interface PrivacyConsent {
   version: string;

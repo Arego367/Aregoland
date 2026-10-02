@@ -10,6 +10,7 @@ import {
   ScrollText,
   RefreshCw,
   Scale,
+  LifeBuoy,
 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 
@@ -52,7 +53,7 @@ export default function PrivacyPolicy() {
       body: (
         <>
           <p className="text-sm text-fg-muted leading-relaxed mb-2">
-            {t("spaces.officialPrivacyS2P1")}
+            {t("spaces.officialPrivacyS2P1Eu")}
           </p>
           <p className="text-sm text-fg-muted leading-relaxed">
             {t("spaces.officialPrivacyS2P2")}
@@ -180,6 +181,25 @@ export default function PrivacyPolicy() {
           </p>
           <p className="text-sm text-fg-muted leading-relaxed">
             {t("spaces.officialPrivacyS10P4")}
+          </p>
+        </>
+      ),
+    },
+    {
+      // 2729bg — the support window (Aras 2729av/2729bj): what is kept, with
+      // the AL-ID and the attachments, and when it is finally gone. No
+      // provider or place is named, only that it stays in the EU.
+      icon: <LifeBuoy size={14} className="text-icon-teal" aria-hidden="true" />,
+      title: t("spaces.officialPrivacyS11Title"),
+      body: (
+        <>
+          {(["officialPrivacyS11P1", "officialPrivacyS11P2", "officialPrivacyS11P3", "officialPrivacyS11P4"] as const).map((key) => (
+            <p key={key} className="text-sm text-fg-muted leading-relaxed mb-2">
+              {t(`spaces.${key}`)}
+            </p>
+          ))}
+          <p className="text-sm text-fg-muted leading-relaxed">
+            {t("spaces.officialPrivacyS11P5")}
           </p>
         </>
       ),
